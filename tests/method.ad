@@ -1,0 +1,125 @@
+// 言語に組み込まれている型のメソッド
+
+struct Person { name: string, age: i32 }
+
+fn length(s: &string) -> i32 { s.len() }
+
+fn largest(v: &Vec<i64>) -> i64 {
+    let mut result = v[0];
+    let mut i = 1;
+    while i < v.len() {
+        result = result.max(v[i]);
+        i += 1;
+    }
+    result
+}
+
+fn string_methods() {
+    let s = " Hello, World\n";
+    assert_eq!(s.len(), 14);
+    assert_eq!(s.trim(), "Hello, World");
+    assert_eq!(s.trim_start(), "Hello, World\n");
+    assert_eq!(s.trim_end(), " Hello, World");
+    assert_eq!(s.trim().to_uppercase(), "HELLO, WORLD");
+    assert_eq!(s.trim().to_lowercase(), "hello, world");
+    assert_eq!(s.to_string(), s);
+
+    assert!(s.contains("lo, W"));
+    assert!(!s.contains("lo, w"));
+    assert!(s.starts_with(" H"));
+    assert!(!s.starts_with("H"));
+    assert!(s.ends_with("ld\n"));
+    assert!(!s.ends_with("ld"));
+    assert!("".is_empty());
+    assert!(!s.is_empty());
+
+    let parts = "a,bc,,d".split(",");
+    assert_eq!(parts.len(), 4);
+    assert_eq!(parts[1], "bc");
+    assert_eq!(parts[2], "");
+    assert_eq!("a--b".split("--")[1], "b");
+    assert_eq!("abc".split("").len(), 1);
+
+    let chars = "xyz".chars();
+    assert_eq!(chars.len(), 3);
+    assert_eq!(chars[2], 'z');
+}
+
+fn number_methods() {
+    assert_eq!((-5).abs(), 5);
+    assert_eq!(3.min(2), 2);
+    assert_eq!(3.max(2), 3);
+    assert_eq!(2.pow(10), 1024);
+    assert_eq!((-3).pow(3), -27);
+    assert_eq!(7.pow(0), 1);
+
+    let a: i64 = -5000000000;
+    assert_eq!(a.abs().to_string(), "5000000000");
+    assert_eq!(a.min(1), a);
+    assert_eq!(10.max(1).pow(2), 100);
+
+    assert_eq!(9.0.sqrt(), 3.0);
+    assert_eq!(2.5.floor(), 2.0);
+    assert_eq!(2.1.ceil(), 3.0);
+    assert_eq!(2.5.round(), 3.0);
+    assert_eq!((-2.5).round(), -3.0);
+    assert_eq!(2.0.powf(3.0), 8.0);
+    assert_eq!((-1.5).abs(), 1.5);
+    assert_eq!(1.5.max(2.5), 2.5);
+    let nan = 0.0 / 0.0;
+    assert_eq!(nan.max(1.0), 1.0);
+    assert_eq!(1.0.min(nan), 1.0);
+    let b: f32 = 16.0;
+    assert_eq!(b.sqrt(), 4.0f32);
+    assert_eq!(b.to_string(), "16");
+}
+
+fn other_methods() {
+    assert!('a'.is_alphabetic());
+    assert!(!'1'.is_alphabetic());
+    assert!('1'.is_numeric());
+    assert!(' '.is_whitespace());
+    assert_eq!('a'.to_string(), "a");
+    assert_eq!(true.to_string(), "True");
+}
+
+// 型の決まっていないリテラル
+fn literals() {
+    // `to_string`は、型が決まる前に呼び出せる
+    let a = 5;
+    assert_eq!(a.to_string(), "5");
+    let b: i64 = a;
+    assert_eq!(b.to_string(), "5");
+    // 他のメソッドを呼び出すと、`i32`になる
+    let c = -5;
+    let d = c.abs();
+    assert_eq!(d.CompareTo(c), 1);
+}
+
+fn receivers() {
+    let person = Person { name: "abc", age: -20 };
+    assert_eq!(person.name.len(), 3);
+    assert_eq!(person.age.abs(), 20);
+    assert_eq!(length(&person.name), 3);
+    let name = &person.name;
+    let reference = &name;
+    assert_eq!(reference.to_uppercase(), "ABC");
+    assert_eq!("a".len() + { if person.age > 0 { return; } "bcd".len() }, 4);
+
+    let mut v: Vec<i64> = Vec::new();
+    v.push(3000000000);
+    v.push(-1);
+    v.push(4000000000);
+    assert_eq!(largest(&v), 4000000000);
+    let n = 2;
+    let f = || { assert_eq!(n.max(3) + v.len(), 6); };
+    f.Invoke();
+}
+
+fn main() {
+    string_methods();
+    number_methods();
+    other_methods();
+    literals();
+    receivers();
+}

@@ -1,0 +1,29 @@
+// Adelieの標準ライブラリ
+//
+// コンパイラに埋め込まれ、使ったものだけがプログラムに出力される。
+// `prelude.ad`に書いた名前は、`use`しなくても使える。それ以外は、`std::`から始まるパスで使う。
+// ファイルを追加した場合は、`src/standard.rs`にも書く必要がある。
+// トレイトの`impl`は、トレイトと対象の型のどちらかと、同じファイルに書く必要がある
+
+pub mod boxed;
+pub mod clone;
+pub mod cmp;
+pub mod default;
+pub mod env;
+pub mod fmt;
+pub mod iter;
+pub mod marker;
+pub mod ops;
+pub mod option;
+pub mod prelude;
+pub mod process;
+pub mod result;
+pub mod thread;
+pub mod time;
+pub mod vec;
+
+// 言語に組み込まれている型のメソッド。`use`しなくても使える
+mod number;
+mod text;
+
+mod rt;

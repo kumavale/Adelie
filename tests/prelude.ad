@@ -1,0 +1,54 @@
+// `use`しなくても使える名前よりも、自分で書いたものを優先する
+
+mod own {
+    pub struct Vec { x: i32 }
+
+    impl Vec {
+        pub fn new() -> Vec { Vec { x: 1 } }
+        pub fn push(&self, x: i32) -> i32 { self.x + x }
+    }
+
+    pub fn default() -> i32 {
+        let mut v = std::vec::Vec::new();
+        v.push(3);
+        v[0]
+    }
+}
+
+mod glob {
+    use super::own::*;
+    pub fn push() -> i32 { Vec::new().push(1) }
+}
+
+mod renamed {
+    use std::{boxed, vec::Vec as List};
+
+    pub fn first(list: List<boxed::Box<i32>>) -> i32 { *list[0] }
+
+    pub fn list() -> List<boxed::Box<i32>> {
+        let mut list = List::new();
+        list.push(boxed::Box::new(4));
+        list
+    }
+}
+
+// マクロの名前は、`!`を付けない場合は普通の名前になる
+fn assert(x: i32) -> i32 { x }
+
+mod print {
+    pub fn println() -> i32 { 6 }
+}
+
+fn main() {
+    assert_eq!(own::Vec::new().push(1), 2);
+    assert_eq!(glob::push(), 2);
+    assert_eq!(own::default(), 3);
+    assert_eq!(renamed::first(renamed::list()), 4);
+
+    let read_line = 5;
+    assert_eq!(assert(read_line), 5);
+    assert_eq!(print::println(), 6);
+
+    let nested: Vec<Box<Vec<i32>>> = Vec::new();
+    let v: std::prelude::Vec<i32> = std::prelude::Vec::new();
+}

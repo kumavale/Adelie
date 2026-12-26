@@ -1,0 +1,106 @@
+#[link(name="System.Runtime.dll", publickeytoken="B0 3F 5F 7F 11 D5 0A 3A")]
+extern {
+    mod System {
+        class EventHandler {}
+        class EventArgs {}
+        class AppDomain {}
+        impl AppDomain {
+            fn get_CurrentDomain() -> System::AppDomain {}
+            // 登録したクロージャは、プログラムの終了時に順番に呼ばれる
+            fn add_ProcessExit(&self, handler: System::EventHandler) {}
+        }
+    }
+}
+
+struct Point { x: i32, y: i32, }
+impl Point {
+    fn sum(&self) -> i32 { self.x + self.y }
+}
+
+fn helper() -> i32 { 5 }
+
+fn params(ignore: i32, a: i32, p: Point) {
+    let domain = System::AppDomain::get_CurrentDomain();
+    println!(a);
+    domain.add_ProcessExit(|sender: Box<i32>, e: System::EventArgs| {
+        println!("params: {} {} {}", a, p.x, p.sum());
+    });
+    println!("{} {}", ignore, a);
+}
+
+fn main() {
+    let domain = System::AppDomain::get_CurrentDomain();
+
+    // クロージャの前後で変更した値を共有する
+    let mut count: i32 = 1;
+    domain.add_ProcessExit(|sender: Box<i32>, e: System::EventArgs| {
+        count += 1;
+        println!("count: {}", count);
+    });
+    count += 10;
+    domain.add_ProcessExit(|sender: Box<i32>, e: System::EventArgs| {
+        println!("count: {}", count + helper());
+    });
+    println!(count);
+
+    // 型を省略した変数、宣言した後で代入した変数
+    let mut inferred = 1;
+    let later: i32;
+    if count == 11 { later = 3; } else { later = 4; }
+    {
+        domain.add_ProcessExit(|sender: Box<i32>, e: System::EventArgs| {
+            inferred += 1;
+            println!("inferred: {} {}", inferred, later);
+        });
+    }
+
+    // 同じ名前の別の変数
+    let x: i32 = 1;
+    domain.add_ProcessExit(|sender: Box<i32>, e: System::EventArgs| { println!("x: {}", x); });
+    let x: string = "two";
+    domain.add_ProcessExit(|sender: Box<i32>, e: System::EventArgs| { println!("x: {}", x); });
+    println!(x);
+
+    // クロージャの中のローカル変数
+    let mut v = "abc".chars();
+    v[1] = 'B';
+    domain.add_ProcessExit(|sender: Box<i32>, e: System::EventArgs| {
+        let mut i = 0;
+        let x: i32 = 7;
+        v[2] = 'C';
+        while i < 3 {
+            print!(v[i]);
+            i += 1;
+        }
+        println!(x);
+    });
+
+    params(8, 9, Point { x: 1, y: 2 });
+
+    // 参照した変数の参照
+    let mut point = Point { x: 1, y: 2 };
+    let mut num = 1;
+    domain.add_ProcessExit(|sender: Box<i32>, e: System::EventArgs| {
+        let p = &point;
+        let n = &num;
+        p.x += 10;
+        *n = p.sum();
+        println!("reference: {} {}", num, point.x);
+    });
+    let p = &point;
+    p.y = 5;
+}
+
+// stdout:
+// 11
+// two
+// 9
+// 8 9
+// count: 12
+// count: 17
+// inferred: 2 3
+// x: 1
+// x: two
+// aBC7
+// params: 9 1 3
+// reference: 16 11

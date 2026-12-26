@@ -1,0 +1,37 @@
+// パスは、最初のファイルがあるディレクトリから始まる
+#[link(name="lib/Test-Shapes.dll")]
+extern {}
+
+use Shapes::{Circle, IShape, Shape, Vector};
+
+mod area {
+    use Shapes::*;
+    pub fn total(a: Circle, b: Circle) -> i32 { Util::Total(a, b) }
+}
+
+fn main() {
+    let mut circle = Circle::.ctor(2);
+    println!(circle.Area());
+    println!(circle.Name);
+    circle.Name = "renamed";
+    println!((circle as Shape).Describe());
+    println!((circle as IShape).Area());
+    println!(area::total(circle, Circle::.ctor(1)));
+    println!(Shape::Kinds);
+
+    let mut v = Vector::.ctor(1, 2);
+    v.Scale(3);
+    v.X += 1;
+    println!("{} {}", v.X, v.Y);
+    let literal = Vector { X: 5, Y: 6 };
+    println!(literal.X + literal.Y);
+
+    circle.Visit(|n, name| { println!("{} {}", n, name); });
+
+    // `System.Action`を受け取って返す関数
+    let twice: fn(i32) = Shapes::Util::Twice(|n| println!(n));
+    twice(7);
+
+    // `Test-Shapes.dll`が使っている、別のdll
+    println!(circle.Scaled(Base::Ratio::.ctor(10)));
+}

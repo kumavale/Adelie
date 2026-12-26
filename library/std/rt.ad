@@ -1,0 +1,92 @@
+// 演算子とマクロを展開したコードが使う関数。`std`の外からは見えない
+
+/// `panic!`の`message`を表示して、プログラムを終了する
+pub fn begin_panic(message: string, location: string) -> ! {
+    System::Console::WriteLine(System::String::Concat("panicked at '", message, "', ", location));
+    crate::process::exit(101)
+}
+
+// `assert_eq!`は、値の型が`Eq`と`Display`を実装しているかによって、次の4つのどれかを使う。
+// 実装していない場合は、.NETの`Equals`と`ToString`を使う
+
+pub fn assert_equals(left: System::Object, right: System::Object, location: string) {
+    if !System::Object::Equals(left, right) { assert_eq_failed(left, right, location); }
+}
+
+pub fn assert_equals_displayed<T: Display>(left: System::Object, right: System::Object, location: string) {
+    if !System::Object::Equals(left, right) { assert_eq_failed((left as T).to_string(), (right as T).to_string(), location); }
+}
+
+pub fn assert_eq<T: Eq>(left: T, right: T, location: string) {
+    if left != right { assert_eq_failed(left, right, location); }
+}
+
+pub fn assert_eq_displayed<T: Eq + Display>(left: T, right: T, location: string) {
+    if left != right { assert_eq_failed(left.to_string(), right.to_string(), location); }
+}
+
+fn assert_eq_failed(left: System::Object, right: System::Object, location: string) -> ! {
+    let format = "assertion failed: `(left == right)`\n  left: `{0}`\n right: `{1}`";
+    begin_panic(System::String::Format(format, left, right), location)
+}
+
+/// `Eq`を実装している型の`==`
+pub fn eq<T: Eq>(left: T, right: T) -> bool {
+    left.eq(&right)
+}
+
+/// `Ord`を実装している型の`<`など。結果を`0`と比べると、`left`と`right`を比べたことになる
+pub fn compare<T: Ord>(left: T, right: T) -> i32 {
+    left.cmp(&right) as i32 - 1
+}
+
+/// `Display`を実装している型の`println!`など
+pub fn to_string<T: Display>(value: T) -> string {
+    value.to_string()
+}
+
+/// `place`に`value`を入れて、元の値を返す。
+/// 値の移動の検査では、このモジュールだけは、参照の先にある値を移動できる
+pub fn replace<T>(place: &T, value: T) -> T {
+    let old = *place;
+    *place = value;
+    old
+}
+
+// `panic!`などを使うだけのプログラムに、`Option`を出力しないように、モジュールを分けている
+mod range {
+    use crate::ops::{Range, RangeInclusive};
+
+    /// `start..end`
+    pub fn exclusive<T>(start: T, end: T) -> Range<T> {
+        Range { start, end }
+    }
+
+    /// `start..=end`
+    pub fn inclusive<T>(start: T, end: T) -> RangeInclusive<T> {
+        RangeInclusive::new(start, end)
+    }
+}
+
+pub mod vec {
+    use crate::vec::IntoIter;
+
+    /// `Vec`の`iter`と`into_iter`
+    pub fn into_iter<T>(items: Vec<T>) -> IntoIter<T> {
+        IntoIter::new(items)
+    }
+
+    /// `items`の値を移動する。同じ場所の値を、2回以上使ってはいけない
+    pub fn get<T>(items: &Vec<T>, index: i32) -> T {
+        items[index]
+    }
+
+    /// `Vec`の`pop`。`Vec`は.NETのクラスなので、呼び出した場所の`Vec`が変わる
+    pub fn pop<T>(mut items: Vec<T>) -> Option<T> {
+        let last = items.len() - 1;
+        if last < 0 { return None; }
+        let value = items[last];
+        items.RemoveAt(last);
+        Some(value)
+    }
+}

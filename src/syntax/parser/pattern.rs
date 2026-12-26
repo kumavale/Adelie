@@ -1,0 +1,396 @@
+//! パターン
+//!
+//! ```text
+//! Pattern :
+//!     `|` ? PatternWithoutOr ( `|` PatternWithoutOr ) *
+//! PatternWithoutOr :
+//!     `_`
+//!   | `mut` ? IDENTIFIER
+//!   | PatternLiteral
+//!   | PatternLiteral ? ( `..` | `..=` ) PatternLiteral ?
+//!   | PathExpression ( `(` PatternFields ? `)` | `{` NamedPatternFields ? `}` ) ?
+//!   | `(` Pattern `)`
+//! PatternLiteral :
+//!     `-` ? LiteralExpression
+//! PatternFields :
+//!     ( Pattern | `..` ) ( `,` ( Pattern | `..` ) ) * `,` ?
+//! NamedPatternFields :
+//!     `..`
+//!   | NamedPattern ( `,` NamedPattern ) * ( `,` `..` | `,` ? )
+//! NamedPattern :
+//!     IDENTIFIER `:` Pattern
+//!   | `mut` ? IDENTIFIER
+//! ```
+
+use crate::error::{Location, e0000, e0001};
+use crate::program::object::Object;
+use crate::program::types::{RRType, Type};
+use crate::syntax::ast::{FieldName, Node, NodeKind};
+use crate::syntax::builder::{new_bool_node, new_float_node, new_num_node};
+use crate::syntax::keyword::Keyword;
+use crate::syntax::parser::Parser;
+use crate::syntax::pattern::{Pattern, PatternFields, PatternKind};
+use crate::syntax::token::{Delimiter, TokenKind};
+use std::cell::RefCell;
+use std::rc::Rc;
+
+/// パターンの中で宣言した変数
+pub(super) type Variable = Rc<RefCell<Object>>;
+
+impl<'a> Parser<'a> {
+    /// `|`で区切ったパターンと、その中で宣言した変数。`known`は、同じ分岐の、`|`より前のパターンで宣言した変数。
+    /// 構文エラーの場合は`None`を返す
+    pub(super) fn parse_pattern(
+        &mut self,
+        known: &[Variable],
+    ) -> Option<(Pattern<'a>, Vec<Variable>)> {
+        self.nested(|this| this.parse_or_pattern(known))
+    }
+
+    fn parse_or_pattern(&mut self, known: &[Variable]) -> Option<(Pattern<'a>, Vec<Variable>)> {
+        let begin = self.idx;
+        self.eat(TokenKind::Or);
+        let (first, variables) = self.parse_pattern_without_or(known)?;
+        let mut patterns = vec![first];
+        let known = [known, &variables].concat();
+        while self.eat(TokenKind::Or) {
+            let (pattern, others) = self.parse_pattern_without_or(&known)?;
+            let is_in = |variables: &[Variable], name: &str| {
+                variables.iter().any(|other| other.borrow().name == name)
+            };
+            let is_missing = |variable: &&Variable| {
+                let name = &variable.borrow().name;
+                !is_in(&variables, name) || !is_in(&others, name)
+            };
+            if let Some(variable) = variables.iter().chain(&others).find(is_missing) {
+                let at = Location::new(&self.errors, pattern.token);
+                e0000(
+                    at,
+                    &format!(
+                        "the variable `{}` is not declared in all the patterns separated by `|`",
+                        variable.borrow().name
+                    ),
+                );
+            }
+            patterns.push(pattern);
+        }
+        if self.check(TokenKind::OrOr) {
+            e0000(self.here(), "unexpected `||` in a pattern");
+            self.here().help("use a single `|` to separate patterns");
+            return None;
+        }
+        let pattern = if patterns.len() == 1 {
+            patterns.remove(0)
+        } else {
+            Pattern {
+                kind: PatternKind::Or(patterns),
+                token: &self.tokens[begin..self.idx],
+            }
+        };
+        Some((pattern, variables))
+    }
+
+    fn parse_pattern_without_or(
+        &mut self,
+        known: &[Variable],
+    ) -> Option<(Pattern<'a>, Vec<Variable>)> {
+        let begin = self.idx;
+        let mut variables = vec![];
+        let kind = match self.token_kind() {
+            _ if self.eat_unit() => PatternKind::Unit,
+            TokenKind::OpenDelim(Delimiter::Parenthesis) => {
+                self.bump();
+                let result = self.parse_pattern(known)?;
+                if !self.check(TokenKind::CloseDelim(Delimiter::Parenthesis)) {
+                    e0001(self.here(), TokenKind::CloseDelim(Delimiter::Parenthesis));
+                    return None;
+                }
+                self.bump();
+                return Some(result);
+            }
+            TokenKind::Identifier(name) if name == "_" => {
+                self.bump();
+                PatternKind::Wildcard
+            }
+            TokenKind::Keyword(Keyword::Mut) => {
+                self.bump();
+                let name = self.expect_ident();
+                if name.is_empty() {
+                    return None;
+                }
+                self.declare_pattern_variable(name, true, known, &mut variables)
+            }
+            TokenKind::Identifier(name) if self.is_pattern_variable(name) => {
+                self.bump();
+                self.declare_pattern_variable(name.to_string(), false, known, &mut variables)
+            }
+            TokenKind::Identifier(_)
+            | TokenKind::Keyword(
+                Keyword::Crate | Keyword::SelfLower | Keyword::SelfUpper | Keyword::Super,
+            ) => {
+                let first = self.token_kind().to_string();
+                self.bump();
+                let path = if first == "Self" {
+                    self.self_type()?.path.clone()
+                } else {
+                    self.path(vec![first])
+                };
+                let path = self.parse_path_rest(path, true);
+                let delimiter = [Delimiter::Parenthesis, Delimiter::Brace]
+                    .into_iter()
+                    .find(|delimiter| self.eat(TokenKind::OpenDelim(*delimiter)));
+                let fields = match delimiter {
+                    Some(delimiter) => {
+                        Some(self.parse_pattern_fields(delimiter, known, &mut variables)?)
+                    }
+                    None => None,
+                };
+                PatternKind::Constructor {
+                    path,
+                    fields,
+                    found: Default::default(),
+                }
+            }
+            TokenKind::Literal(_)
+            | TokenKind::Minus
+            | TokenKind::DotDot
+            | TokenKind::DotDotEq
+            | TokenKind::Keyword(Keyword::True | Keyword::False) => self.parse_literal_pattern()?,
+            TokenKind::And | TokenKind::AndAnd => {
+                e0000(self.here(), "a reference cannot be written in a pattern");
+                self.here().help("write only the pattern of the value: the variables in it refer to the parts of the value");
+                return None;
+            }
+            kind => {
+                e0000(self.here(), &format!("expected a pattern, found `{kind}`"));
+                return None;
+            }
+        };
+        Some((
+            Pattern {
+                kind,
+                token: &self.tokens[begin..self.idx],
+            },
+            variables,
+        ))
+    }
+
+    /// 次にある`name`が、値を入れる変数か。大文字で始まる名前は、`enum`の値や構造体になる
+    fn is_pattern_variable(&self, name: &str) -> bool {
+        let is_path = matches!(
+            self.tokens[self.idx + 1].kind,
+            TokenKind::PathSep | TokenKind::OpenDelim(_)
+        );
+        !is_path && !name.starts_with(|c: char| c.is_ascii_uppercase())
+    }
+
+    /// `known`に同じ名前の変数がある場合は、同じ変数にする
+    fn declare_pattern_variable(
+        &mut self,
+        name: String,
+        is_mutable: bool,
+        known: &[Variable],
+        variables: &mut Vec<Variable>,
+    ) -> PatternKind<'a> {
+        if name == "_" {
+            e0000(
+                self.prev(),
+                "`mut` must be followed by the name of a variable",
+            );
+        }
+        let obj = match known.iter().find(|variable| variable.borrow().name == name) {
+            Some(obj) => Rc::clone(obj),
+            None => self.declare_local(name.clone(), RRType::new(Type::Unknown), is_mutable),
+        };
+        if obj.borrow().is_mutable() != is_mutable {
+            e0000(
+                self.prev(),
+                &format!(
+                    "`mut` must be written for `{name}` in all the patterns separated by `|`, or in none of them"
+                ),
+            );
+        }
+        variables.push(Rc::clone(&obj));
+        PatternKind::Variable(obj)
+    }
+
+    /// 開き括弧より後ろの、フィールドのパターン。宣言した変数を、`variables`に加える
+    fn parse_pattern_fields(
+        &mut self,
+        delimiter: Delimiter,
+        known: &[Variable],
+        variables: &mut Vec<Variable>,
+    ) -> Option<PatternFields<'a>> {
+        let fields = self.parse_pattern_fields_inner(delimiter, known, variables);
+        // 呼び出し元は、外側の`{ }`を読み飛ばす
+        if fields.is_none() && delimiter == Delimiter::Brace {
+            self.close_delimiter(delimiter);
+        }
+        fields
+    }
+
+    fn parse_pattern_fields_inner(
+        &mut self,
+        delimiter: Delimiter,
+        known: &[Variable],
+        variables: &mut Vec<Variable>,
+    ) -> Option<PatternFields<'a>> {
+        let mut fields = PatternFields::new(delimiter);
+        while !self.eat_close(delimiter) {
+            // `..5`は、値の範囲になる
+            if self.check(TokenKind::DotDot)
+                && !matches!(
+                    self.tokens[self.idx + 1].kind,
+                    TokenKind::Literal(_) | TokenKind::Minus
+                )
+            {
+                self.bump();
+                if fields.rest.replace(fields.patterns.len()).is_some() {
+                    e0000(self.prev(), "`..` can be used only once in the fields");
+                } else if delimiter == Delimiter::Brace
+                    && !self.check(TokenKind::CloseDelim(delimiter))
+                {
+                    e0000(self.prev(), "`..` must be at the end of the fields");
+                    return None;
+                }
+            } else {
+                let (pattern, declared) = if delimiter == Delimiter::Brace {
+                    let (name, pattern, declared) = self.parse_named_pattern(known)?;
+                    fields.names.push(name);
+                    (pattern, declared)
+                } else {
+                    self.parse_pattern(known)?
+                };
+                for variable in declared {
+                    let name = variable.borrow().name.clone();
+                    if variables.iter().any(|other| other.borrow().name == name) {
+                        let at = Location::new(&self.errors, pattern.token);
+                        e0000(
+                            at,
+                            &format!(
+                                "the variable `{name}` is declared more than once in the same pattern"
+                            ),
+                        );
+                    }
+                    variables.push(variable);
+                }
+                fields.patterns.push(pattern);
+            }
+            if !self.eat(TokenKind::Comma) && !self.check(TokenKind::CloseDelim(delimiter)) {
+                e0001(self.here(), TokenKind::CloseDelim(delimiter));
+                return None;
+            }
+        }
+        Some(fields)
+    }
+
+    /// `x: 0`や、`x: x`を省略した`x`
+    fn parse_named_pattern(
+        &mut self,
+        known: &[Variable],
+    ) -> Option<(FieldName<'a>, Pattern<'a>, Vec<Variable>)> {
+        let begin = self.idx;
+        let is_mutable = self.check(TokenKind::Keyword(Keyword::Mut)) && self.is_field_shorthand(1);
+        if is_mutable {
+            self.bump();
+        }
+        let is_shorthand = self.is_field_shorthand(0);
+        let Some(field) = self.parse_field_name() else {
+            e0000(self.here(), "expected the name of a field");
+            self.here().help(
+                "write the name of the field before the pattern: `name: pattern`, or `..` for the rest of the fields",
+            );
+            return None;
+        };
+        if !is_shorthand {
+            let (pattern, declared) = self.parse_pattern(known)?;
+            return Some((field, pattern, declared));
+        }
+        self.bump();
+        let mut variables = vec![];
+        let name = field.name.clone();
+        let pattern = Pattern {
+            kind: self.declare_pattern_variable(name, is_mutable, known, &mut variables),
+            token: &self.tokens[begin..self.idx],
+        };
+        Some((field, pattern, variables))
+    }
+
+    /// 値か、値の範囲を表すパターン
+    fn parse_literal_pattern(&mut self) -> Option<PatternKind<'a>> {
+        let has_begin = !matches!(self.token_kind(), TokenKind::DotDot | TokenKind::DotDotEq);
+        let begin = if has_begin {
+            Some(Box::new(self.parse_pattern_literal()?))
+        } else {
+            None
+        };
+        let is_inclusive = self.check(TokenKind::DotDotEq);
+        if !is_inclusive && !self.check(TokenKind::DotDot) {
+            return begin.map(PatternKind::Literal);
+        }
+        self.bump();
+        let has_end = matches!(self.token_kind(), TokenKind::Literal(_) | TokenKind::Minus);
+        if !has_end && (is_inclusive || begin.is_none()) {
+            e0000(self.prev(), "the end of the range is missing");
+            return None;
+        }
+        let end = if has_end {
+            Some(Box::new(self.parse_pattern_literal()?))
+        } else {
+            None
+        };
+        for node in begin.iter().chain(&end) {
+            let is_ordered = match &node.kind {
+                NodeKind::Integer { ty, .. } => ty.get_type() != Type::Bool,
+                NodeKind::Float { .. } => true,
+                _ => false,
+            };
+            if !is_ordered {
+                e0000(
+                    Location::new(&self.errors, node.token),
+                    "only numbers and characters can be used in a range",
+                );
+                return None;
+            }
+        }
+        Some(PatternKind::Range {
+            begin,
+            end,
+            is_inclusive,
+        })
+    }
+
+    /// パターンに書いたリテラル。負の数も書ける
+    fn parse_pattern_literal(&mut self) -> Option<Node<'a>> {
+        let begin = self.idx;
+        let is_negative = self.eat(TokenKind::Minus);
+        let kind = self.token_kind();
+        self.bump();
+        let node = match kind {
+            TokenKind::Literal(lit) => self.parse_lit(lit),
+            _ => new_bool_node(
+                *kind == TokenKind::Keyword(Keyword::True),
+                &self.tokens[begin..self.idx],
+            ),
+        };
+        if !is_negative {
+            return Some(node);
+        }
+        let token = &self.tokens[begin..self.idx];
+        match node.kind {
+            NodeKind::Integer { ty, num } if let Type::Numeric(ty) = ty.get_type() => {
+                Some(new_num_node(ty, -num, token))
+            }
+            NodeKind::Float { ty, num } => {
+                Some(new_float_node(ty.get_type(), &format!("-{num}"), token))
+            }
+            _ => {
+                e0000(
+                    self.at(begin..=begin),
+                    "`-` must be followed by a number in a pattern",
+                );
+                None
+            }
+        }
+    }
+}

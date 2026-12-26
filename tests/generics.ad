@@ -1,0 +1,273 @@
+// 自分で定義する、ジェネリックな構造体と関数
+
+use System::Collections::Generic::Dictionary;
+use System::Linq::Enumerable;
+use System::Threading::Tasks::Task;
+
+struct Stack<T> { items: Vec<T> }
+impl<T> Stack<T> {
+    fn new() -> Stack<T> { Stack { items: Vec::new() } }
+    // `Self`は、`Stack<T>`と同じ
+    fn with(first: T) -> Self {
+        let mut stack = Self::new();
+        stack.push(first);
+        stack
+    }
+    fn push(&mut self, value: T) { self.items.push(value); }
+    fn len(&self) -> i32 { self.items.len() }
+    fn last(&self) -> &T { &self.items[self.items.len() - 1] }
+    fn each(&self, f: fn(&T)) {
+        let mut i = 0;
+        while i < self.items.len() {
+            f(&self.items[i]);
+            i += 1;
+        }
+    }
+    fn fold<A>(&self, init: A, f: fn(A, &T) -> A) -> A {
+        let mut acc = init;
+        let mut i = 0;
+        while i < self.items.len() {
+            acc = f(acc, &self.items[i]);
+            i += 1;
+        }
+        acc
+    }
+}
+
+struct Pair<A, B> { first: A, second: B }
+// 型引数の名前と順番は、構造体の宣言と違ってもよい
+impl<U, T> Pair<T, U> {
+    fn replace<V>(&self, second: V, first: T) -> Pair<T, V> { Pair { first, second } }
+    fn second_type(value: U) -> string { value.GetType().get_Name() }
+}
+
+struct Point { x: i32 }
+enum Color { Red, Green }
+
+fn id<T>(x: T) -> T { x }
+fn swap<T, U>(p: Pair<T, U>) -> Pair<U, T> { Pair { first: p.second, second: p.first } }
+fn pick<T>(cond: bool, a: T, b: T) -> T { if cond { a } else { b } }
+fn unreachable<T>() -> T { panic!("unreachable") }
+
+fn structs() {
+    // 型引数は、使い方から決まる
+    let mut s = Stack::new();
+    s.push(1);
+    s.push(2);
+    assert_eq!(2, s.len());
+    assert_eq!(2, *s.last());
+    let t = Stack::<string>::new();
+    assert_eq!(0, t.len());
+    assert_eq!(1.5, *Stack::with(1.5).last());
+    let mut nested: Stack<Stack<i32>> = Stack::new();
+    nested.push(s);
+    assert_eq!(2, *nested.last().last());
+
+    let p = swap(Pair { first: 1, second: "a" });
+    assert_eq!("a", p.first);
+    assert_eq!(1, p.second);
+    let q = p.replace(true, "b");
+    assert_eq!("b", q.first);
+    assert!(q.second);
+    assert_eq!('x', p.replace::<char>('x', "c").second);
+    assert_eq!("Boolean", Pair::<i32, bool>::second_type(true));
+
+    let mut p = Pair { first: Pair { first: 1, second: 2 }, second: Color::Red };
+    p.first.second = 5;
+    p.second = Color::Green;
+    assert_eq!(5, p.first.second);
+    assert_eq!(1, p.second as i32);
+    let long: Pair<i64, f32> = Pair { first: 5000000000, second: 0.5 };
+    assert_eq!(5000000000, long.first);
+}
+
+fn functions() {
+    assert_eq!(5, id(5));
+    assert_eq!("a", id("a"));
+    assert_eq!(5000000000, id::<i64>(5000000000));
+    assert_eq!(3, id(Point { x: 3 }).x);
+    assert_eq!("b", pick(false, "a", "b"));
+    if false {
+        let n: i32 = unreachable();
+    }
+
+    // 値として使う
+    let f = id::<i32>;
+    assert_eq!(2, f(2));
+    let g: fn(string) -> string = id;
+    assert_eq!("a", g("a"));
+}
+
+fn assign<T>(target: &T, value: T) { *target = value; }
+fn boxed<T>(value: T) -> T {
+    let b = Box::new(value);
+    *b
+}
+
+fn max<T>(v: &Vec<T>, less: fn(&T, &T) -> bool) -> &T {
+    let mut result = 0;
+    let mut i = 1;
+    while i < v.len() {
+        if less(&v[result], &v[i]) { result = i; }
+        i += 1;
+    }
+    &v[result]
+}
+
+fn references() {
+    let mut n = 1;
+    assign(&n, 7);
+    assert_eq!(7, n);
+    let mut s = "a";
+    assign(&s, "b");
+    assert_eq!("b", s);
+    assert_eq!(4, boxed(4));
+    assert_eq!("c", boxed("c"));
+
+    let mut v = Vec::new();
+    v.push(3i64);
+    v.push(9);
+    v.push(4);
+    assert_eq!(9, *max(&v, |a, b| *a < *b));
+}
+
+fn describe<T>(x: T) -> string { x.ToString() + ":" + x.GetType().get_Name() }
+fn equals<T>(a: &T, b: T) -> bool { a.Equals(b) }
+fn cast<T>(x: System::Object) -> T { x as T }
+
+// どの型の値でも、`System.Object`のメソッドを使える
+fn object_methods() {
+    assert_eq!("1:Int32", describe(1));
+    assert_eq!("a:String", describe("a"));
+    assert_eq!("Green:Color", describe(Color::Green));
+    assert!(equals(&1, 1));
+    assert!(!equals(&"a", "b"));
+    assert_eq!(5, cast::<i32>(5));
+    assert_eq!("a", cast::<string>("a"));
+}
+
+fn map<T, U>(v: &Vec<T>, f: fn(&T) -> U) -> Vec<U> {
+    let mut result = Vec::new();
+    let mut i = 0;
+    while i < v.len() {
+        result.push(f(&v[i]));
+        i += 1;
+    }
+    result
+}
+
+fn compose<A, B, C>(f: fn(A) -> B, g: fn(B) -> C) -> fn(A) -> C { |x| g(f(x)) }
+
+struct Memo<K, V> { cache: Dictionary<K, V>, f: fn(K) -> V }
+impl<K, V> Memo<K, V> {
+    fn new(f: fn(K) -> V) -> Memo<K, V> { Memo { cache: Dictionary::.ctor(), f } }
+    // 型の型引数と、関数の型引数の両方を、クロージャの中で使う
+    fn describer<T>(&self, prefix: T) -> fn(V) -> string {
+        let size = self.cache.get_Count();
+        let mut calls = 0;
+        |value: V| {
+            let nested = || {
+                calls += 1;
+                prefix.ToString() + "!!'" + value.ToString() + size.ToString() + calls.ToString()
+            };
+            nested()
+        }
+    }
+}
+
+fn closures() {
+    let mut v = Vec::new();
+    v.push(1);
+    v.push(2);
+    let names = map(&v, |x| "n" + (*x).ToString());
+    assert_eq!("n2", names[1]);
+    let f = compose(|x: i32| x + 1, |x| x.ToString() + "?");
+    assert_eq!("5?", f(4));
+
+    let memo: Memo<string, i32> = Memo::new(|key| key.get_Length());
+    assert_eq!(3, (memo.f)("abc"));
+    let describer = memo.describer(1.5);
+    assert_eq!("1.5!!'701", describer(7));
+    assert_eq!("1.5!!'802", describer(8));
+
+    let mut s = Stack::with(1);
+    s.push(5);
+    let mut sum = 0;
+    s.each(|x| { sum += *x; });
+    assert_eq!(6, sum);
+    assert_eq!("15", s.fold("", |acc, x| acc + (*x).ToString()));
+}
+
+fn entries<K, V>(d: Dictionary<K, V>) -> Vec<Pair<K, V>> {
+    Enumerable::ToList(Enumerable::Select(d, |entry| Pair { first: entry.get_Key(), second: entry.get_Value() }))
+}
+fn run<T>(f: fn() -> T) -> T { Task::Run(f).get_Result() }
+
+// .NETのジェネリックな型と組み合わせる
+fn library() {
+    let d = Dictionary::.ctor();
+    d.Add("x", 1);
+    d.Add("y", 2);
+    let e = entries(d);
+    assert_eq!("y", e[1].first);
+    assert_eq!(2, Enumerable::First(Enumerable::OrderByDescending(&e, |entry| entry.second)).second);
+    assert_eq!(42, run(|| 42));
+}
+
+struct Tree<T> { value: T, children: Vec<Tree<T>> }
+impl<T> Tree<T> {
+    fn count(&self) -> i32 {
+        let mut n = 1;
+        let mut i = 0;
+        while i < self.children.len() {
+            n += self.children[i].count();
+            i += 1;
+        }
+        n
+    }
+}
+
+struct Wrap<T> { value: T }
+// 呼び出すたびに、違う型になる
+fn wrap<T>(value: T, depth: i32) -> string {
+    if depth == 0 { value.ToString() } else { wrap(Wrap { value }, depth - 1) }
+}
+
+fn recursion() {
+    let mut tree = Tree { value: 1, children: Vec::new() };
+    tree.children.push(Tree { value: 2, children: Vec::new() });
+    assert_eq!(2, tree.count());
+    assert_eq!("Wrap`1[Wrap`1[System.Int32]]", wrap(1, 2));
+}
+
+mod shapes {
+    pub struct Cell<T> { pub value: T, count: i32 }
+    impl<T> Cell<T> {
+        pub fn new(value: T) -> Cell<T> { Cell { value, count: super::one::<T>() } }
+        pub fn count(&self) -> i32 { self.count }
+    }
+    pub fn make<T>(value: T) -> Cell<T> { Cell::new(value) }
+}
+fn one<T>() -> i32 { 1 }
+use shapes::Cell as C;
+
+fn modules() {
+    let mut c = C::new(1);
+    c.value += 1;
+    assert_eq!(2, c.value);
+    assert_eq!(1, c.count());
+    assert_eq!("a", shapes::make::<string>("a").value);
+    let c: shapes::Cell<i64> = shapes::Cell::<_>::new(3);
+    assert_eq!(1, shapes::Cell::count(&c));
+}
+
+fn main() {
+    structs();
+    functions();
+    references();
+    object_methods();
+    closures();
+    library();
+    recursion();
+    modules();
+}

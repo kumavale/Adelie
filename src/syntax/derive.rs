@@ -1,0 +1,267 @@
+//! `#[derive(..)]`に書いたトレイトの`impl`を作る
+//!
+//! `impl`は、型と同じモジュールに書いたソースコードとして作る。
+//! 全てのフィールドの型が、同じトレイトを実装していることは、`Program::check_traits`で調べる
+
+use crate::error::Errors;
+use crate::program::class::Variant;
+use crate::program::traits::StdTrait;
+use crate::source::{Source, SourceFile};
+use crate::standard::STD_MODULE;
+use crate::syntax::item::ItemKind;
+use crate::syntax::keyword::Keyword;
+use crate::syntax::lexer;
+use crate::syntax::lexer::Lexer;
+use crate::syntax::token::{Delimiter, Token, TokenKind};
+use std::cell::RefCell;
+use std::rc::Rc;
+
+/// `item`に、`traits`のトレイトを実装するソース。`is_std`は、標準ライブラリの中にあるか。
+/// エラーは、`#[derive(..)]`に書いたトレイトの名前の位置に報告する
+pub fn implement(
+    item: &ItemKind,
+    traits: &[(StdTrait, &Token)],
+    is_std: bool,
+    errors: &Rc<RefCell<Errors>>,
+) -> Source {
+    let mut tokens = vec![];
+    for (of_trait, at) in traits {
+        let file = Rc::new(SourceFile {
+            path: String::new(),
+            text: write_impl(item, *of_trait, if is_std { "crate" } else { "crate::std" }),
+        });
+        tokens.pop(); // 前の`impl`の`Eof`
+        tokens.extend(
+            lexer::tokenize(&mut Lexer::new(&file, Rc::clone(errors)))
+                .into_iter()
+                .map(|token| Token {
+                    kind: token.kind,
+                    ..(*at).clone()
+                }),
+        );
+    }
+    for i in 2..tokens.len() {
+        // プログラムに`std`という名前のモジュールがあっても、標準ライブラリを使う
+        if tokens[i - 2].kind == TokenKind::Keyword(Keyword::Crate)
+            && tokens[i].kind == TokenKind::Identifier("std".to_string())
+        {
+            tokens[i].kind = TokenKind::Identifier(STD_MODULE.to_string());
+        }
+    }
+    Source::new(Rc::clone(&traits[0].1.file), tokens)
+}
+
+/// `std`は、標準ライブラリを表すパス
+fn write_impl(item: &ItemKind, of_trait: StdTrait, std: &str) -> String {
+    let (module, name) = of_trait.location();
+    let of_trait_path = format!("{std}::{module}::{name}");
+    let (self_ty, generics, body) = match item {
+        ItemKind::Class(cl) if let Some(variants) = &cl.variants => (
+            &cl.name,
+            &cl.generics[..],
+            write_variants_body(variants, of_trait, &of_trait_path, std),
+        ),
+        ItemKind::Class(cl) => {
+            let fields = cl
+                .field
+                .objs
+                .iter()
+                .map(|obj| obj.borrow().name.clone())
+                .collect::<Vec<_>>();
+            (
+                &cl.name,
+                &cl.generics[..],
+                write_struct_body(&fields, of_trait, &of_trait_path, std),
+            )
+        }
+        ItemKind::Enum(ed) => (
+            &ed.name,
+            &[][..],
+            write_enum_body(ed.default.as_deref(), of_trait, &of_trait_path, std),
+        ),
+        _ => unreachable!(),
+    };
+    if generics.is_empty() {
+        return format!("impl {of_trait_path} for {self_ty} {{ {body} }}");
+    }
+    let params = generics
+        .iter()
+        .map(|param| format!("{}: {of_trait_path}", param.name))
+        .collect::<Vec<_>>()
+        .join(", ");
+    let args = generics
+        .iter()
+        .map(|param| param.name.clone())
+        .collect::<Vec<_>>()
+        .join(", ");
+    format!("impl<{params}> {of_trait_path} for {self_ty}<{args}> {{ {body} }}")
+}
+
+/// `x: 0, y: 0`のような、`{ }`の中のフィールド
+fn write_named_fields<'n>(
+    names: impl Iterator<Item = &'n String>,
+    write: &dyn Fn(usize, &String) -> String,
+) -> String {
+    names
+        .enumerate()
+        .map(|(i, name)| format!("{name}: {}", write(i, name)))
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
+/// 全てのフィールドに、宣言した順番に同じことをする
+fn write_struct_body(fields: &[String], of_trait: StdTrait, path: &str, std: &str) -> String {
+    let join = |separator: &str, write: &dyn Fn(&String) -> String| {
+        fields.iter().map(write).collect::<Vec<_>>().join(separator)
+    };
+    match of_trait {
+        StdTrait::Copy => String::new(),
+        StdTrait::Clone => format!(
+            "fn clone(&self) -> Self {{ Self {{ {} }} }}",
+            write_named_fields(fields.iter(), &|_, field| format!(
+                "{path}::clone(&self.{field})"
+            ))
+        ),
+        StdTrait::Default => format!(
+            "fn default() -> Self {{ Self {{ {} }} }}",
+            write_named_fields(fields.iter(), &|_, _| format!("{path}::default()"))
+        ),
+        // 最初に見つかった、等しくないフィールドで決まる
+        StdTrait::Eq => {
+            let body = join(" ", &|field| {
+                format!("if !{path}::eq(&self.{field}, &other.{field}) {{ return false; }}")
+            });
+            format!("fn eq(&self, other: &Self) -> bool {{ {body} true }}")
+        }
+        StdTrait::Ord => {
+            let body = join(" ", &|field| {
+                format!(
+                    "let order = {path}::cmp(&self.{field}, &other.{field}); if order as i32 != 1 {{ return order; }}"
+                )
+            });
+            format!(
+                "fn cmp(&self, other: &Self) -> {std}::cmp::Ordering {{ {body} {std}::cmp::Ordering::Equal }}"
+            )
+        }
+        _ => unreachable!("cannot derive `{path}`"),
+    }
+}
+
+/// フィールドのある`enum`の場合。値ごとに、全てのフィールドに同じことをする
+fn write_variants_body(variants: &[Variant], of_trait: StdTrait, path: &str, std: &str) -> String {
+    // `E::A(x0, x1)`のような、値かパターン
+    let write_value = |variant: &Variant, write_field: &dyn Fn(usize) -> String| {
+        let name = &variant.name;
+        match variant.delimiter {
+            None => format!("Self::{name}"),
+            Some(Delimiter::Brace) => {
+                let names = variant
+                    .fields
+                    .iter()
+                    .map(|field| field.borrow().name.clone());
+                let names = names.collect::<Vec<_>>();
+                let fields = write_named_fields(names.iter(), &|i, _| write_field(i));
+                format!("Self::{name} {{ {fields} }}")
+            }
+            Some(_) => {
+                let fields = (0..variant.fields.len()).map(write_field);
+                format!("Self::{name}({})", fields.collect::<Vec<_>>().join(", "))
+            }
+        }
+    };
+    let write_match = |value: &str, write_arm: &dyn Fn(usize, &Variant) -> String| {
+        let arms = variants
+            .iter()
+            .enumerate()
+            .map(|(i, variant)| write_arm(i, variant))
+            .collect::<Vec<_>>()
+            .join(", ");
+        format!("match {value} {{ {arms} }}")
+    };
+    // 2つの値が同じ種類の場合だけ、`write_field`で、フィールドを順番に比べる
+    let write_comparison = |write_field: &dyn Fn(usize) -> String, equal: &str, other: &str| {
+        write_match("self", &|_, variant| {
+            let fields = (0..variant.fields.len())
+                .map(write_field)
+                .collect::<String>();
+            let rest = if variants.len() == 1 {
+                String::new()
+            } else {
+                format!(", _ => {other}")
+            };
+            let [left, right] =
+                ["_left", "_right"].map(|name| write_value(variant, &|i| format!("{name}{i}")));
+            format!("{left} => match other {{ {right} => {{ {fields} {equal} }}{rest} }}")
+        })
+    };
+    match of_trait {
+        StdTrait::Copy => String::new(),
+        StdTrait::Clone => {
+            let body = write_match("self", &|_, variant| {
+                format!(
+                    "{} => {}",
+                    write_value(variant, &|i| format!("_field{i}")),
+                    write_value(variant, &|i| format!("{path}::clone(_field{i})"))
+                )
+            });
+            format!("fn clone(&self) -> Self {{ {body} }}")
+        }
+        StdTrait::Default => format!(
+            "fn default() -> Self {{ Self::{} }}",
+            variants
+                .iter()
+                .find(|variant| variant.is_default)
+                .unwrap()
+                .name
+        ),
+        StdTrait::Eq => {
+            let body = write_comparison(
+                &|i| format!("if !{path}::eq(_left{i}, _right{i}) {{ return false; }} "),
+                "true",
+                "false",
+            );
+            format!("fn eq(&self, other: &Self) -> bool {{ {body} }}")
+        }
+        StdTrait::Ord => {
+            // 種類が違う場合は、宣言した順番で決まる
+            let write_index = |value: &str| {
+                write_match(value, &|index, variant| {
+                    format!("{} => {index}", write_value(variant, &|_| "_".to_string()))
+                })
+            };
+            let equal = format!("{std}::cmp::Ordering::Equal");
+            let fields = write_comparison(
+                &|i| {
+                    format!(
+                        "let order = {path}::cmp(_left{i}, _right{i}); if order as i32 != 1 {{ return order; }} "
+                    )
+                },
+                &equal,
+                &equal,
+            );
+            let body = format!(
+                "let left: i32 = {}; let right: i32 = {}; if left != right {{ return {path}::cmp(&left, &right); }} {fields}",
+                write_index("self"),
+                write_index("other")
+            );
+            format!("fn cmp(&self, other: &Self) -> {std}::cmp::Ordering {{ {body} }}")
+        }
+        _ => unreachable!("cannot derive `{path}`"),
+    }
+}
+
+/// `default`は、`#[default]`を付けた値の名前
+fn write_enum_body(default: Option<&str>, of_trait: StdTrait, path: &str, std: &str) -> String {
+    match of_trait {
+        StdTrait::Copy => String::new(),
+        StdTrait::Clone => "fn clone(&self) -> Self { *self }".to_string(),
+        StdTrait::Default => format!("fn default() -> Self {{ Self::{} }}", default.unwrap()),
+        StdTrait::Eq => {
+            "fn eq(&self, other: &Self) -> bool { *self as i32 == *other as i32 }".to_string()
+        }
+        StdTrait::Ord => format!(
+            "fn cmp(&self, other: &Self) -> {std}::cmp::Ordering {{ {path}::cmp(&(*self as i32), &(*other as i32)) }}"
+        ),
+        _ => unreachable!("cannot derive `{path}`"),
+    }
+}

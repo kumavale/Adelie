@@ -1,0 +1,37 @@
+// Calculates the same value in three ways, and compares the time
+use std::time::Instant;
+use System::Linq::Enumerable;
+
+fn main() {
+    let n = 1000000;
+
+    measure("for loop", || {
+        let mut sum = 0i64;
+        for x in 0..n {
+            if x % 3 == 0 {
+                sum += x as i64 * 2;
+            }
+        }
+        sum
+    });
+
+    // The iterators of Adelie
+    measure("Iterator", || (0..n).filter(|x| *x % 3 == 0).map(|x| x as i64 * 2).sum());
+
+    // LINQ of .NET
+    measure("LINQ", || {
+        let multiples = Enumerable::Where(Enumerable::Range(0, n), |x| x % 3 == 0);
+        Enumerable::Sum(Enumerable::Select(multiples, |x| x as i64 * 2))
+    });
+}
+
+fn measure(name: string, f: fn() -> i64) {
+    // .NET optimizes the program while it is running, so the first calls are slow
+    let fastest = (0..10).map(|_| {
+        let start = Instant::now();
+        f();
+        start.elapsed().as_micros()
+    }).min().unwrap();
+
+    println!("{}: {} ({} us)", name, f(), fastest);
+}

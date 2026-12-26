@@ -1,0 +1,77 @@
+name: Test
+
+on:
+  push:
+    branches:
+      - main
+    paths-ignore:
+      - docs/**
+      - "**.md"
+  pull_request:
+    paths-ignore:
+      - docs/**
+      - "**.md"
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  test:
+    name: Test (${{ matrix.os }})
+
+    runs-on: ${{ matrix.os }}
+
+    timeout-minutes: 20
+
+    permissions:
+      contents: read
+
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            rid: linux-x64
+          - os: windows-latest
+            rid: win-x64
+
+    # There are no dependencies to cache. Skip what is only useful for building again and debugging
+    env:
+      CARGO_INCREMENTAL: 0
+      CARGO_PROFILE_DEV_DEBUG: 0
+      CARGO_TERM_COLOR: always
+      ILASM_VERSION: 11.0.1
+
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@v6.1.0
+        with:
+          dotnet-version: 10.0.x
+          check-latest: false # Use the one that is already installed on the runner
+
+      - name: Cache ilasm
+        id: ilasm
+        uses: actions/cache@v6.1.0
+        with:
+          path: ~/.nuget/packages/runtime.${{ matrix.rid }}.microsoft.netcore.ilasm
+          key: ilasm-${{ matrix.rid }}-${{ env.ILASM_VERSION }}
+
+      # The same commands as the ones shown by the compiler, except that the version is fixed
+      - name: Install ilasm
+        if: steps.ilasm.outputs.cache-hit != 'true'
+        shell: bash
+        working-directory: ${{ runner.temp }}
+        env:
+          RID: ${{ matrix.rid }}
+        run: |
+          dotnet new classlib -o ilasm
+          dotnet add ilasm package "runtime.$RID.Microsoft.NETCore.ILAsm" --version "$ILASM_VERSION"
+
+      - name: Test
+        run: cargo test --locked

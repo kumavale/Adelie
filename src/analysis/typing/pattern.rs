@@ -1,0 +1,354 @@
+//! パターンの型検査。全ての値に当てはまる分岐があるかどうかは、`analysis/coverage.rs`で調べる
+
+use crate::analysis::typing::field::{check_missing_patterns, find_fields};
+use crate::analysis::typing::infer::type_inference_both;
+use crate::analysis::typing::typing;
+use crate::error::{Location, Result, e0000, e0012};
+use crate::program::class::ClassKind;
+use crate::program::object::{Object, SymbolTable};
+use crate::program::resolve::{Def, NameKind, wrong_arity};
+use crate::program::types::{RRType, Type, TypeArgs};
+use crate::program::{Declaration, Program};
+use crate::syntax::ast::{Access, Path};
+use crate::syntax::pattern::{Constructor, Pattern, PatternFields, PatternKind};
+use crate::syntax::token::{Delimiter, Token};
+use std::cell::RefCell;
+use std::rc::Rc;
+
+impl Constructor {
+    /// `ty`型の値の、パターンで取り出せるフィールド
+    pub fn fields(&self, p: &Program, ty: &Type) -> Vec<Rc<RefCell<Object>>> {
+        match self {
+            Constructor::Struct => p.struct_fields(ty).unwrap_or_default(),
+            Constructor::Value(..) => vec![],
+            Constructor::Variant(index) => p.variant_fields(ty, *index),
+        }
+    }
+}
+
+/// `path`の値のフィールドを囲んだ括弧`actual`が、宣言した時の`expect`と違う場合は、エラーを報告する
+pub fn check_delimiter(
+    at: Location,
+    path: &Path,
+    expect: Option<Delimiter>,
+    actual: Option<Delimiter>,
+) -> Result<()> {
+    if expect == actual {
+        return Ok(());
+    }
+    let (name, full_name) = (path.name(), path.segments.join("::"));
+    let (fields, delimiters) = match expect {
+        None => {
+            e0000(at, &format!("the enum value `{name}` has no fields"));
+            at.help(&format!("remove the fields: `{full_name}`"));
+            return Err(());
+        }
+        Some(Delimiter::Brace) => (" { .. }", "{ }"),
+        Some(_) => ("(..)", "( )"),
+    };
+    e0000(
+        at,
+        &format!("the fields of the enum value `{name}` must be written in `{delimiters}`"),
+    );
+    at.help(&format!("write `{full_name}{fields}`"));
+    Err(())
+}
+
+/// `name`の`actual`個のフィールドを書いたが、`expect`個のフィールドが必要であることを報告する
+pub fn report_field_count(at: Location, target: &str, name: &str, actual: usize, expect: usize) {
+    let count = |count: usize| format!("{count} field{}", if count == 1 { "" } else { "s" });
+    e0000(
+        at,
+        &format!(
+            "this {target} has {}, but `{name}` has {}",
+            count(actual),
+            count(expect)
+        ),
+    );
+}
+
+/// パターンの型検査。`ty`は、調べる値の型。`is_ref`は、参照の先にある値を調べているか
+pub fn typing_pattern(
+    p: &Program,
+    st: &RefCell<SymbolTable>,
+    pattern: &Pattern,
+    ty: &RRType,
+    is_ref: bool,
+) -> Result<()> {
+    let is_ref = is_ref || matches!(ty.get_type(), Type::Ptr(_));
+    let target = ty.clone().auto_deref();
+    match &pattern.kind {
+        PatternKind::Wildcard => Ok(()),
+        PatternKind::Unit => {
+            unify_pattern(p.at(pattern.token), p, &RRType::new(Type::Unit), &target)
+        }
+        PatternKind::Variable(obj) => {
+            typing_pattern_variable(p, st, pattern.token, obj, ty, is_ref)
+        }
+        PatternKind::Literal(node) => {
+            let own_ty = typing((**node).clone(), st, p, Access::Value)?;
+            unify_pattern(p.at(pattern.token), p, &own_ty, &target)
+        }
+        PatternKind::Range { begin, end, .. } => {
+            for node in begin.iter().chain(end) {
+                let own_ty = typing((**node).clone(), st, p, Access::Value)?;
+                unify_pattern(p.at(node.token), p, &own_ty, &target)?;
+            }
+            Ok(())
+        }
+        PatternKind::Constructor {
+            path,
+            fields,
+            found,
+        } => {
+            let delimiter = fields.as_ref().map(|fields| fields.delimiter);
+            let (constructor, own_ty) =
+                find_constructor(p.at(pattern.token), p, path, delimiter, &target.get_type())?;
+            unify_pattern(p.at(pattern.token), p, &own_ty, &target).inspect_err(|()| {
+                suggest_variant(p.at(pattern.token), p, path, &target.get_type())
+            })?;
+            if let Some(fields) = fields {
+                let own_ty = own_ty.get_type();
+                let declared = constructor.fields(p, &own_ty);
+                let at = p.at(pattern.token);
+                let indexes = if fields.delimiter == Delimiter::Brace {
+                    let owner = match constructor {
+                        Constructor::Struct => own_ty.to_string(),
+                        _ => path.segments.join("::"),
+                    };
+                    let indexes = find_fields(p, &owner, &fields.names, &declared)?;
+                    if fields.rest.is_none() {
+                        check_missing_patterns(at, p, &owner, &indexes, &declared)?;
+                    }
+                    indexes
+                } else {
+                    find_positions(at, path.name(), fields, declared.len())?
+                };
+                fields.indexes.replace(indexes);
+                for (field, pattern) in fields.zip(&declared) {
+                    typing_pattern(p, st, pattern, &field.borrow().ty, is_ref)?;
+                }
+            }
+            found.replace(Some(constructor));
+            Ok(())
+        }
+        PatternKind::Or(patterns) => patterns
+            .iter()
+            .try_for_each(|pattern| typing_pattern(p, st, pattern, ty, is_ref)),
+    }
+}
+
+fn typing_pattern_variable(
+    p: &Program,
+    st: &RefCell<SymbolTable>,
+    token: &[Token],
+    obj: &Rc<RefCell<Object>>,
+    ty: &RRType,
+    is_ref: bool,
+) -> Result<()> {
+    // 値の全体を入れる場合は、`ty`が既に参照になっている
+    let ty = if is_ref && !matches!(ty.get_type(), Type::Ptr(_)) {
+        RRType::new(Type::Ptr(ty.clone()))
+    } else {
+        ty.clone()
+    };
+    if obj.borrow().is_mutable() && is_ref {
+        e0000(
+            p.at(token),
+            "`mut` cannot be used here, because the variable refers to a part of the matched value",
+        );
+        p.at(token)
+            .help("copy the value into another variable in the arm: `let mut x = *x;`");
+        return Err(());
+    }
+    let var_ty = obj.borrow().ty.clone();
+    type_inference_both(p, &var_ty, &ty);
+    if st.borrow().objs.iter().any(|other| Rc::ptr_eq(other, obj)) {
+        // `|`の前のパターンで宣言した変数
+        let (expect, actual) = (var_ty.get_type(), ty.get_type());
+        if !expect.accepts(&actual) {
+            e0012(p.at(token), &expect, &actual);
+            p.at(token)
+                .help("a variable must have the same type in all the patterns separated by `|`");
+            return Err(());
+        }
+        return Ok(());
+    }
+    p.declared.borrow_mut().push(Declaration {
+        obj: Rc::clone(obj),
+        token: token.to_vec(),
+        diverges: ty.get_type() == Type::Never,
+    });
+    st.borrow_mut().push(Rc::clone(obj));
+    Ok(())
+}
+
+/// `path`が、`ty`とは別の`enum`の値だが、`ty`にも同じ名前の値がある場合の説明
+fn suggest_variant(at: Location, p: &Program, path: &Path, ty: &Type) {
+    let name = path.name();
+    if path.segments.len() == 1 && p.variant_names(ty).iter().any(|other| other == name) {
+        at.help(&format!(
+            "write the name of the enum: `{}::{name}`",
+            name_without_args(ty)
+        ));
+    }
+}
+
+/// パターンの型`own_ty`と、調べる値の型`ty`を、同じ型にする
+fn unify_pattern(at: Location, p: &Program, own_ty: &RRType, ty: &RRType) -> Result<()> {
+    type_inference_both(p, own_ty, ty);
+    let (expect, actual) = (ty.get_type(), own_ty.get_type());
+    if expect == Type::Never || expect.accepts(&actual) {
+        return Ok(());
+    }
+    e0012(at, &expect, &actual);
+    if let Type::Box(content) = expect
+        && content.get_type().may_equal(&actual)
+    {
+        at.help("match on the value in the `Box`: `match &*x { .. }`");
+    }
+    Err(())
+}
+
+/// `path`が指す`enum`の値か構造体と、その型。`ty`は、調べる値の型
+fn find_constructor(
+    at: Location,
+    p: &Program,
+    path: &Path,
+    delimiter: Option<Delimiter>,
+    ty: &Type,
+) -> Result<(Constructor, RRType)> {
+    let name = path.name();
+    let (constructor, own_ty) = if let (Some(base), [_]) = (&path.base, &path.segments[..]) {
+        // `Self { .. }`
+        (Constructor::Struct, base.clone())
+    } else {
+        // 同じ名前の型と値がある場合は、書き方に合う方を使う
+        let kinds = if delimiter == Some(Delimiter::Brace) {
+            [NameKind::Type, NameKind::Value]
+        } else {
+            [NameKind::Value, NameKind::Type]
+        };
+        let kind = kinds
+            .into_iter()
+            .find(|kind| p.find_def(path, *kind).is_ok())
+            .unwrap_or(NameKind::Value);
+        let def = p.resolve(path, kind).map_err(|e| {
+            e.report(at, |at, _| {
+                e0000(
+                    at,
+                    &format!("cannot find the enum value or the struct `{name}` in this scope"),
+                );
+                if p.variant_names(ty).iter().any(|variant| variant == name) {
+                    at.help(&format!(
+                        "write the name of the enum: `{}::{name}`",
+                        name_without_args(ty)
+                    ));
+                } else if path.segments.len() == 1 && delimiter.is_none() {
+                    at.help(
+                        "in a pattern, the name of a variable must start with a lowercase letter",
+                    );
+                }
+            })
+        })?;
+        match def {
+            Def::Variant(ed, field) => {
+                check_delimiter(at, path, None, delimiter)?;
+                let ty = RRType::new(ed.ty());
+                return Ok((Constructor::Value(ed, field), ty));
+            }
+            Def::Constructor(cl, index) => {
+                let cl = cl.borrow();
+                check_delimiter(
+                    at,
+                    path,
+                    cl.variants.as_ref().unwrap()[index].delimiter,
+                    delimiter,
+                )?;
+                let constructor = Program::constructor(path, &cl, index)
+                    .map_err(|message| e0000(at, &message))?;
+                return Ok((Constructor::Variant(index), constructor.rettype));
+            }
+            Def::Class(cl)
+                if cl.borrow().kind == ClassKind::Struct
+                    && cl.borrow().lang.is_none()
+                    && cl.borrow().variants.is_none() =>
+            {
+                (
+                    Constructor::Struct,
+                    instantiate(at, path, &cl.borrow().ty())?,
+                )
+            }
+            Def::LibraryType(types) if types[0].is_valuetype() => {
+                (Constructor::Struct, instantiate(at, path, &types[0])?)
+            }
+            def => {
+                e0000(
+                    at,
+                    &format!(
+                        "expected an enum value or a struct, found {} `{name}`",
+                        def.kind_name()
+                    ),
+                );
+                return Err(());
+            }
+        }
+    };
+    if delimiter != Some(Delimiter::Brace) {
+        e0000(
+            at,
+            &format!("the pattern of the struct `{name}` must have its fields"),
+        );
+        at.help(&format!(
+            "write the patterns of the fields: `{name} {{ x, .. }}`"
+        ));
+        return Err(());
+    }
+    Ok((constructor, own_ty))
+}
+
+/// 型引数を除いた、型の名前
+pub fn name_without_args(ty: &Type) -> String {
+    let name = ty.to_string();
+    name.split('<').next().unwrap_or(&name).to_string()
+}
+
+/// `path`に型引数を書いた場合はそれを使い、書いていない場合は型推論で決める
+fn instantiate(at: Location, path: &Path, ty: &Type) -> Result<RRType> {
+    let count = ty.type_args().len();
+    let args = path
+        .generics_from_end(0)
+        .cloned()
+        .unwrap_or_else(|| (0..count).map(|_| RRType::new(Type::Unknown)).collect());
+    if args.len() != count {
+        e0000(at, &wrong_arity(path.name(), &[count], args.len()));
+        return Err(());
+    }
+    Ok(RRType::new(ty.substitute(TypeArgs {
+        of_type: &args,
+        of_method: &[],
+    })))
+}
+
+/// `( )`の中のそれぞれのパターンが、`count`個のうち何番目のフィールドに対応するか。`name`は、エラーに表示する名前
+fn find_positions(
+    at: Location,
+    name: &str,
+    fields: &PatternFields,
+    count: usize,
+) -> Result<Vec<usize>> {
+    let written = fields.patterns.len();
+    if written > count || fields.rest.is_none() && written < count {
+        report_field_count(at, "pattern", name, written, count);
+        if written < count {
+            at.help(
+                "write `_` for each field that is not used, or `..` for the rest of the fields",
+            );
+        }
+        return Err(());
+    }
+    let begin = fields.rest.unwrap_or(written);
+    let skipped = count - written;
+    let index = |i: usize| if i < begin { i } else { i + skipped };
+    Ok((0..written).map(index).collect())
+}

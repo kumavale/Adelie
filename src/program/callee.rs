@@ -1,0 +1,420 @@
+//! 呼び出す関数
+
+use crate::program::assoc::is_assoc_name;
+use crate::program::class::LangType;
+use crate::program::function::Function;
+use crate::program::il_types::{il_type_args, il_types};
+use crate::program::traits::Bound;
+use crate::program::types::{RRType, Type, TypeArgs};
+use std::cell::{Cell, RefCell};
+use std::rc::Rc;
+
+/// デリゲートの値を呼び出すメソッドの名前
+pub const DELEGATE_METHOD: &str = "Invoke";
+
+/// 可変長引数の渡し方。最後の仮引数は配列になっている
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Variadic {
+    /// 可変長引数ではない
+    No,
+    /// 配列を渡す
+    Packed,
+    /// 要素を並べて渡す
+    Expanded,
+}
+
+/// ジェネリックな型や関数の、型引数の宣言
+#[derive(Clone, Debug, PartialEq)]
+pub struct GenericParam {
+    pub name: String,
+    /// 参照型でなければならないか
+    pub needs_reference: bool,
+    /// 値型でなければならないか
+    pub needs_value: bool,
+    /// 引数を受け取らないコンストラクタが必要か
+    pub needs_ctor: bool,
+    /// 継承か実装をしていなければならない型
+    pub bases: Vec<RRType>,
+}
+
+impl GenericParam {
+    /// どの型でもよい型引数
+    pub fn any(name: &str) -> Self {
+        GenericParam {
+            name: name.to_string(),
+            needs_reference: false,
+            needs_value: false,
+            needs_ctor: false,
+            bases: vec![],
+        }
+    }
+}
+
+/// ジェネリックな型に属する関数や、ジェネリックな関数の宣言。型引数は`Type::Param`になっている
+#[derive(Clone, Debug, PartialEq)]
+pub struct Signature {
+    pub params: Vec<RRType>,
+    pub rettype: RRType,
+    /// 関数の型引数
+    pub generics: Vec<GenericParam>,
+    /// 型引数が満たさなければならない条件
+    pub bounds: Vec<Bound>,
+}
+
+/// 呼び出す関数
+#[derive(Clone, Debug, PartialEq)]
+pub struct Callee {
+    /// 関数がある型。型に属さない場合と、`Callee::delegate`の場合は`None`
+    pub owner: Option<Type>,
+    /// ILでの名前
+    pub name: String,
+    /// 仮引数の型。`self`と、呼び出した場所を受け取る仮引数は含まない
+    pub params: Vec<RRType>,
+    /// 最後の仮引数で、呼び出した場所を受け取るか
+    pub takes_location: bool,
+    pub rettype: RRType,
+    /// 型引数を実際の型に置き換える前の宣言。型引数がない場合は`None`
+    pub declared: Option<Rc<Signature>>,
+    /// 関数の型引数。型推論で決まるまでは`Type::Unknown`になる
+    pub type_args: Vec<RRType>,
+    /// ILで、`Signature::bounds`のそれぞれの実装を表す型。コード生成で決まる
+    pub witnesses: Vec<RRType>,
+    /// トレイトの関数の場合は、そのトレイト。`type_args`は、`Self`、関連型、関数の型引数の順番になる
+    pub of_trait: Option<Type>,
+    pub variadic: Variadic,
+    pub is_static: bool,
+    pub is_ctor: bool,
+    /// `&mut self`を受け取るメソッドか
+    pub takes_mut_self: bool,
+    /// `&`のない`self`を受け取るメソッドの場合は、宣言での`self`の型
+    pub self_value: Option<RRType>,
+    /// `self_value`のうち、値を移動しないもの。`Vec`の`iter`
+    pub borrows_self: bool,
+    /// 標準ライブラリにある、言語に組み込まれている型のメソッドか
+    pub is_extension: bool,
+    /// `Vec::new`のように、中身がコンパイラにある型の値を作る関数の場合は、その型
+    pub lang: Option<LangType>,
+}
+
+/// 型検査で決まった、呼び出す関数。型検査とコード生成には、複製した式を渡すので、`Rc`で共有する
+pub type CalleeCell = Rc<RefCell<Option<Callee>>>;
+
+/// フィールドのある`enum`の値を`{ }`で作る関数と、引数の渡し方
+#[derive(Clone, Debug, PartialEq)]
+pub struct VariantCall {
+    pub callee: Callee,
+    /// 書いた順番が、宣言した順番と違う場合に、値を入れておく一時的な変数の名前。
+    /// 書いた順番に並んでいて、それぞれ、何番目の引数に渡すかとの組になっている
+    pub temporaries: Vec<(usize, String)>,
+}
+
+pub type VariantCell = Rc<RefCell<Option<VariantCall>>>;
+
+/// `Box`の中身のメソッドかフィールドを使う場合に、その前にある式に付ける`*`の数。型検査で決まる
+pub type Derefs = Rc<Cell<usize>>;
+
+impl Callee {
+    pub fn new(func: &Function, owner: Option<Type>) -> Self {
+        let (locations, params): (Vec<_>, Vec<_>) = func
+            .params()
+            .into_iter()
+            .partition(|param| param.borrow().is_caller_location);
+        // `extern`の中の関数の型は、.NETの関数の宣言を表す
+        let is_foreign =
+            func.extends.is_none() && matches!(owner, Some(Type::Class(_, Some(_), ..)));
+        let convert = |ty: &RRType| {
+            if is_foreign {
+                RRType::new(ty.get_type().into_foreign())
+            } else {
+                ty.clone()
+            }
+        };
+        let params = params
+            .iter()
+            .map(|param| convert(&param.borrow().ty))
+            .collect::<Vec<_>>();
+        let rettype = convert(&func.rettype);
+        let is_generic = !func.generics.is_empty()
+            || !func.bounds.is_empty()
+            || owner
+                .as_ref()
+                .is_some_and(|owner| !owner.type_args().is_empty());
+        let declared = is_generic.then(|| {
+            Rc::new(Signature {
+                params: params.iter().map(RRType::to_declared).collect(),
+                rettype: rettype.to_declared(),
+                generics: func
+                    .generics
+                    .iter()
+                    .map(|param| GenericParam::any(&param.name))
+                    .collect(),
+                bounds: func.bounds.clone(),
+            })
+        });
+        let callee = Callee {
+            name: if owner.is_some() && func.extends.is_none() {
+                func.name.clone()
+            } else {
+                func.il_name()
+            },
+            owner,
+            params,
+            takes_location: !locations.is_empty(),
+            rettype,
+            declared,
+            type_args: vec![],
+            witnesses: vec![],
+            of_trait: None,
+            variadic: Variadic::No,
+            is_static: func.is_static,
+            is_ctor: func.is_ctor,
+            takes_mut_self: func.takes_mut_self(),
+            self_value: func.self_value().map(|ty| ty.to_declared()),
+            borrows_self: false,
+            is_extension: func.extends.is_some(),
+            lang: None,
+        };
+        callee.instantiate(
+            func.generics
+                .iter()
+                .map(|_| RRType::new(Type::Unknown))
+                .collect(),
+        )
+    }
+
+    /// トレイトの関数。`self_ty`は`Self`が表す型
+    pub fn of_trait(of_trait: Type, func: &Function, self_ty: RRType) -> Self {
+        let mut callee = Callee::new(func, None);
+        callee.name = func.name.clone();
+        callee.of_trait = Some(of_trait);
+        let type_args = [vec![self_ty], callee.type_args.split_off(1)].concat();
+        callee.instantiate(type_args)
+    }
+
+    /// `Vec`の`iter`か`into_iter`。`func`は、`Vec`を受け取る関数
+    pub fn into_iter(func: &Function, item_ty: &RRType, borrows_self: bool) -> Self {
+        let mut callee = Callee::new(func, None).instantiate(vec![item_ty.clone()]);
+        let declared = Rc::make_mut(callee.declared.as_mut().unwrap());
+        callee.self_value = Some(declared.params.remove(0));
+        callee.params.remove(0);
+        callee.is_static = false;
+        callee.borrows_self = borrows_self;
+        callee
+    }
+
+    /// 中身がコンパイラにある型の`new`。`ty`は作る値の型
+    pub fn lang(lang: LangType, ty: Type) -> Self {
+        Callee {
+            owner: None,
+            name: "new".to_string(),
+            params: vec![],
+            takes_location: false,
+            rettype: RRType::new(ty),
+            declared: None,
+            type_args: vec![],
+            witnesses: vec![],
+            of_trait: None,
+            variadic: Variadic::No,
+            is_static: true,
+            is_ctor: true,
+            takes_mut_self: false,
+            self_value: None,
+            borrows_self: false,
+            is_extension: false,
+            lang: Some(lang),
+        }
+    }
+
+    /// `fn`型か、まだデリゲートの型が決まっていない値の呼び出し
+    pub fn delegate(params: Vec<RRType>, rettype: RRType) -> Self {
+        Callee {
+            owner: None,
+            name: DELEGATE_METHOD.to_string(),
+            params,
+            takes_location: false,
+            rettype,
+            declared: None,
+            type_args: vec![],
+            witnesses: vec![],
+            of_trait: None,
+            variadic: Variadic::No,
+            is_static: false,
+            is_ctor: false,
+            takes_mut_self: false,
+            self_value: None,
+            borrows_self: false,
+            is_extension: false,
+            lang: None,
+        }
+    }
+
+    /// デリゲートの値を呼び出すメソッドか
+    pub fn is_delegate(&self) -> bool {
+        !self.is_static && self.name == DELEGATE_METHOD
+    }
+
+    pub fn has_same_signature(&self, other: &Callee) -> bool {
+        self.is_static == other.is_static
+            && self.type_args.len() == other.type_args.len()
+            && self.params == other.params
+    }
+
+    /// 仮引数と戻り値の型を、関数の型引数を`type_args`に置き換えたものにする
+    pub fn instantiate(mut self, type_args: Vec<RRType>) -> Self {
+        if let Some(declared) = &self.declared {
+            let of_type = self
+                .owner
+                .as_ref()
+                .map(|owner| owner.type_args())
+                .unwrap_or_default();
+            let args = TypeArgs {
+                of_type: &of_type,
+                of_method: &type_args,
+            };
+            self.params = declared
+                .params
+                .iter()
+                .map(|ty| ty.substitute(args))
+                .collect();
+            if !self.is_ctor {
+                self.rettype = declared.rettype.substitute(args);
+            }
+            self.type_args = type_args;
+        }
+        self
+    }
+
+    /// `f::<i32>()`のように、呼び出す場所に書ける型引数か。トレイトの`Self`と、関連型は書けない
+    fn is_explicit(&self) -> impl Iterator<Item = bool> {
+        let of_self = self.of_trait.is_some() as usize;
+        self.declared
+            .iter()
+            .flat_map(|declared| &declared.generics)
+            .enumerate()
+            .map(move |(i, param)| i >= of_self && !is_assoc_name(&param.name))
+    }
+
+    /// `f::<i32>()`のように、呼び出す場所に書ける型引数の数
+    pub fn arity(&self) -> usize {
+        self.is_explicit()
+            .filter(|is_explicit| *is_explicit)
+            .count()
+    }
+
+    /// 呼び出す場所に書いた型引数を使う
+    pub fn specify(self, args: &[RRType]) -> Self {
+        let mut args = args.iter().peekable();
+        let type_args = self.type_args.iter().zip(self.is_explicit());
+        let type_args = type_args
+            .map(|(ty, is_explicit)| args.next_if(|_| is_explicit).unwrap_or(ty).clone())
+            .collect();
+        self.instantiate(type_args)
+    }
+
+    /// トレイトの関数の場合は、トレイトのインターフェイスに渡す型引数。`Self`と、関連型の順番になる
+    pub fn trait_args(&self) -> &[RRType] {
+        let count = self
+            .declared
+            .as_ref()
+            .filter(|_| self.of_trait.is_some())
+            .map_or(0, |declared| declared.bounds[0].trait_args().len());
+        &self.type_args[..count]
+    }
+
+    /// ILで、関数の名前の後ろに書く型引数
+    pub fn to_il_type_args(&self) -> String {
+        // トレイトの場合は、`Self`と関連型と、`Self`の実装は、関数の型引数ではない
+        let begin = self.of_trait.is_some() as usize;
+        il_type_args(
+            &[
+                &self.type_args[self.trait_args().len()..],
+                &self.witnesses[begin..],
+            ]
+            .concat(),
+        )
+    }
+
+    /// ILでの仮引数の型の並び。型引数は、番号で表す
+    pub fn to_il_params(&self) -> String {
+        let params = self
+            .declared
+            .as_ref()
+            .map_or(&self.params, |declared| &declared.params);
+        let location = self.takes_location.then(|| RRType::new(Type::String));
+        il_types(
+            &self
+                .self_value
+                .iter()
+                .chain(params)
+                .chain(&location)
+                .cloned()
+                .collect::<Vec<_>>(),
+        )
+    }
+
+    /// ILでの戻り値の型。型引数は、番号で表す
+    pub fn to_il_rettype(&self) -> String {
+        self.declared
+            .as_ref()
+            .map_or(&self.rettype, |declared| &declared.rettype)
+            .get_type()
+            .to_il_rettype()
+    }
+
+    /// 呼び出した後で、スタックに戻り値が残るか。戻り値の型引数が`()`になった場合は、`()`型の値が残る
+    pub fn returns_value(&self) -> bool {
+        self.declared
+            .as_ref()
+            .map_or(&self.rettype, |declared| &declared.rettype)
+            .get_type()
+            .has_value()
+    }
+
+    /// 可変長引数の、要素を並べて渡す部分の始まりと、要素の型。配列を渡す場合は`None`
+    pub fn expanded(&self) -> Option<(usize, RRType)> {
+        self.expand(&self.params)
+    }
+
+    fn expand(&self, params: &[RRType]) -> Option<(usize, RRType)> {
+        let Type::Array(ty) = params
+            .last()
+            .filter(|_| self.variadic == Variadic::Expanded)?
+            .get_type()
+        else {
+            return None;
+        };
+        Some((params.len() - 1, ty))
+    }
+
+    /// `argc`個の引数を渡せるか
+    pub fn accepts_argc(&self, argc: usize) -> bool {
+        self.expanded()
+            .map_or(argc == self.params.len(), |(begin, _)| argc >= begin)
+    }
+
+    /// `i`番目の引数を渡す仮引数の型
+    pub fn param(&self, i: usize) -> Option<RRType> {
+        self.param_in(&self.params, i)
+    }
+
+    /// `i`番目の引数を渡す仮引数の、型引数を置き換える前の型
+    pub fn declared_param(&self, i: usize) -> Option<RRType> {
+        self.param_in(&self.declared.as_ref()?.params, i)
+    }
+
+    fn param_in(&self, params: &[RRType], i: usize) -> Option<RRType> {
+        match self.expand(params) {
+            Some((begin, ty)) if i >= begin => Some(ty),
+            _ => params.get(i).cloned(),
+        }
+    }
+
+    /// 呼び出した結果の型
+    pub fn result_type(&self) -> RRType {
+        match self.rettype.get_type() {
+            Type::Array(ty) => RRType::new(Type::Vec(ty)),
+            Type::Action(params) => RRType::new(Type::Fn(params, RRType::new(Type::Unit))),
+            _ => self.rettype.clone(),
+        }
+    }
+}

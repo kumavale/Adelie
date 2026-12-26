@@ -1,0 +1,71 @@
+name: Security
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  # Run `gh actions-lock` after changing `uses` in the workflows
+  lockfile:
+    name: Lockfile of the workflows
+
+    runs-on: ubuntu-slim
+
+    timeout-minutes: 5
+
+    permissions:
+      contents: read
+
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: github/gh-actions-lock@verify/v0.5.1
+
+  zizmor:
+    name: Static analysis of the workflows
+
+    runs-on: ubuntu-slim
+
+    timeout-minutes: 5
+
+    permissions:
+      contents: read
+
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: zizmorcore/zizmor-action@v0.9.2
+        with:
+          # Fail on findings, instead of uploading them with `security-events: write`
+          advanced-security: false
+
+  dependencies:
+    name: Vulnerabilities in the changed dependencies
+
+    if: github.event_name == 'pull_request'
+
+    runs-on: ubuntu-slim
+
+    timeout-minutes: 5
+
+    permissions:
+      contents: read
+
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/dependency-review-action@v5.0.1

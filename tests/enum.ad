@@ -9,6 +9,61 @@ enum Animals {
     Bird = 4,
     Bear = 8,
 }
+impl Color {
+    fn first() -> Self { Color::Red }
+    fn code(&self) -> i32 { *self as i32 * 10 }
+    fn next(&self) -> Color {
+        if self.code() == Self::first().code() { Color::Green } else { Self::Blue }
+    }
+    fn set(&mut self, color: Color) { *self = color; }
+    fn pair<T>(&self, value: T) -> T { value }
+}
+
+trait Name {
+    fn name(&self) -> string;
+    fn default() -> Self;
+}
+impl Name for Color {
+    fn name(&self) -> string { if self.code() == 0 { "red" } else { "not red" } }
+    fn default() -> Self { Self::Blue }
+}
+fn name<T: Name>(x: T) -> string { x.name() + ", " + T::default().name() }
+
+mod shape {
+    // 同じ名前の列挙型があってもよい
+    pub enum Color { None }
+    impl Color { pub fn code(&self) -> i32 { -1 } }
+    impl super::Animals { pub fn is_bird(&self) -> bool { *self as i32 == 4 } }
+}
+
+struct Paint { color: Color }
+
+fn methods() {
+    let mut color = Color::first();
+    assert_eq!(0, color.code());
+    assert_eq!(Color::Green, color.next());
+    assert_eq!(20, color.next().next().code());
+    color.set(Color::Green);
+    assert_eq!(10, Color::code(&color));
+    assert_eq!("a", Color::Blue.pair("a"));
+    assert_eq!(-1, shape::Color::None.code());
+    assert!(Animals::Bird.is_bird());
+
+    let mut paint = Paint { color: Color::Red };
+    paint.color.set(paint.color.next());
+    assert_eq!(10, paint.color.code());
+    let mut v = Vec::new();
+    v.push(Color::Red);
+    v[0].set(Color::Blue);
+    assert_eq!(20, v[0].code());
+    let first = Color::first;
+    assert_eq!(0, first().code());
+
+    assert_eq!("red", Color::Red.name());
+    assert_eq!("not red", Color::default().name());
+    assert_eq!("red, not red", name(Color::Red));
+}
+
 fn main() {
     let red:   Color = Color::Red;
     let green: Color = Color::Green;
@@ -27,5 +82,5 @@ fn main() {
     assert_eq!(4, Animals::Bird as i32);
     assert_eq!(8, Animals::Bear as i32);
 
-    println!("ok");
+    methods();
 }

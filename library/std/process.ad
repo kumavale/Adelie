@@ -1,0 +1,7 @@
+// プログラム自体の操作
+
+/// プログラムを終了する。`code`は終了コードで、`0`は成功を表す
+pub fn exit(code: i32) -> ! {
+    System::Environment::Exit(code);
+    loop {}
+}

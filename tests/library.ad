@@ -1,0 +1,192 @@
+use System::{Console, DateTime, DayOfWeek, Math};
+use System::IO::{Path, StringReader};
+use System::Text as text;
+use System::Threading::{Thread, ThreadStart};
+use System::Math::{Max as larger, PI};
+
+struct Event { date: DateTime, days: Vec<DayOfWeek> }
+impl Event {
+    fn next_year(&self) -> DateTime { self.date.AddYears(1) }
+}
+
+struct Point { x: i32 }
+
+mod nested {
+    // `use`しなくても、どのモジュールからでも使える
+    pub fn root(n: f64) -> f64 { System::Math::Sqrt(n) }
+
+    pub mod glob {
+        use System::Text::*;
+        pub fn build() -> StringBuilder { StringBuilder::.ctor("built") }
+    }
+}
+
+fn overloads() {
+    // 引数の型に合うものを選ぶ
+    Console::WriteLine("string");
+    Console::WriteLine(1);
+    Console::WriteLine(2.5);
+    Console::WriteLine('c');
+    Console::WriteLine(true);
+    let long: i64 = 2147483648;
+    Console::WriteLine(long);
+    assert_eq!(3, Math::Max(3, 2));
+    assert_eq!(3.5, Math::Max(3.5, 2.0));
+    assert_eq!(2, larger(1, 2));
+
+    // `System.Object`には、何でも渡せる
+    Console::WriteLine(Point { x: 1 });
+    Console::WriteLine(DayOfWeek::Friday);
+    Console::WriteLine("{0} {1} {2}", 1, "a", 'b');
+
+    // 可変長引数
+    assert_eq!("a-b-c-d-e", System::String::Join("-", "a", "b", "c", "d", "e"));
+    assert_eq!("0 1 2 3", System::String::Format("{0} {1} {2} {3}", 0, 1, 2, 3));
+}
+
+fn fields() {
+    assert_eq!(3.141592653589793, PI);
+    assert_eq!("", System::String::Empty);
+    assert_eq!(2147483647, System::Int32::MaxValue);
+    let min: i64 = System::Int64::MinValue;
+    assert!(min < 0);
+    assert!(System::Double::NaN != System::Double::NaN);
+    assert_eq!(1, DateTime::MinValue.get_Year());
+}
+
+fn instances() {
+    let sb = text::StringBuilder::.ctor();
+    sb.Append("a").Append(1).Append('b').Append(2.5);
+    assert_eq!("a1b2.5", sb.ToString());
+    assert_eq!(6, sb.get_Length());
+    text::StringBuilder::Append(&sb, "!");
+    assert_eq!(7, sb.get_Length());
+    assert_eq!("built", nested::glob::build().ToString());
+    assert_eq!(3.0, nested::root(9.0));
+
+    let reader = StringReader::.ctor("x\ny");
+    assert_eq!("x", reader.ReadLine());
+    assert_eq!("y", reader.ReadLine());
+}
+
+fn builtin_types() {
+    let s = "a,b;c";
+    assert_eq!(5, s.get_Length());
+    assert_eq!("A,B;C", s.ToUpper());
+    assert!(s.Contains("b"));
+    assert_eq!("7", (7).ToString());
+    assert_eq!(-1, (1).CompareTo(2));
+    assert_eq!("True", true.ToString());
+    assert_eq!(12, System::Int32::Parse("12"));
+
+    // 配列は、`Vec`に変換する
+    let parts = s.Split(',', ';');
+    assert_eq!("b", parts[1]);
+    assert_eq!("abc", System::String::Concat(parts));
+
+    // 参照
+    let mut n = 0;
+    assert!(System::Int32::TryParse("77", &n));
+    assert_eq!(77, n);
+}
+
+fn structs() {
+    let leap = DateTime::.ctor(2024, 2, 29);
+    assert_eq!("2024-03-01", leap.AddDays(1.0).ToString("yyyy-MM-dd"));
+    assert_eq!(DayOfWeek::Thursday, leap.get_DayOfWeek());
+    assert_eq!("Thursday", leap.get_DayOfWeek().ToString());
+
+    // 構造体と`enum`はコピーされる
+    let copied = leap;
+    assert!(copied.Equals(leap));
+
+    let mut days = Vec::new();
+    days.push(DayOfWeek::Monday);
+    let mut event = Event { date: leap, days };
+    assert_eq!(2025, event.next_year().get_Year());
+    event.date = event.next_year();
+    assert_eq!(28, event.date.get_Day());
+    assert_eq!(1, event.days[0] as i32);
+}
+
+fn casts() {
+    let object = 5 as System::Object;
+    assert_eq!("5", object.ToString());
+    assert_eq!(6, object as i32 + 1);
+    let error = System::ArgumentException::.ctor("message");
+    assert_eq!("message", (error as System::Exception).get_Message());
+    assert_eq!("message", (error as System::Object as System::Exception).get_Message());
+    assert_eq!("Wednesday", (3 as DayOfWeek).ToString());
+
+    // 言語にない数値の型
+    let bytes = text::Encoding::get_UTF8().GetBytes("AB");
+    assert_eq!(66, bytes[1] as i32);
+    assert_eq!("255", (255 as System::Byte).ToString());
+    assert_eq!(4294967295.0, (-1 as System::UInt32) as f64);
+}
+
+fn enums() {
+    use System::IO::FileAttributes;
+    let attributes = FileAttributes::ReadOnly | FileAttributes::Hidden;
+    assert_eq!("ReadOnly, Hidden", attributes.ToString());
+    assert!((attributes & FileAttributes::System) != FileAttributes::System);
+    // 型の中にある型
+    assert_eq!("Desktop", System::Environment::SpecialFolder::Desktop.ToString());
+}
+
+fn interfaces() {
+    let list = System::Collections::ArrayList::.ctor();
+    list.Add(1);
+    list.Add("two");
+    let items = list.GetEnumerator();
+    while items.MoveNext() {
+        println!(items.get_Current().ToString());
+    }
+}
+
+fn closures() {
+    let mut count = 0;
+    // デリゲートの型は、渡す引数から決まる
+    let thread = Thread::.ctor(|| { count += 1; });
+    thread.Start();
+    thread.Join();
+    let thread = Thread::.ctor(|value| { println!(value.ToString()); count += 1; });
+    thread.Start("value");
+    thread.Join();
+    let start: ThreadStart = || { count += 1; };
+    start.Invoke();
+    let action = || { count += 1; };
+    action.Invoke();
+    let handler = |sender, e| { println!(sender.ToString()); };
+    handler.Invoke(1, System::EventArgs::Empty);
+    assert_eq!(4, count);
+}
+
+fn main() {
+    overloads();
+    fields();
+    instances();
+    builtin_types();
+    structs();
+    casts();
+    enums();
+    interfaces();
+    closures();
+    println!("ok");
+}
+
+// stdout:
+// string
+// 1
+// 2.5
+// c
+// True
+// 2147483648
+// Point
+// Friday
+// 1 a b
+// 1
+// two
+// value
+// 1
+// ok

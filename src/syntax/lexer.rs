@@ -1,0 +1,585 @@
+//! 字句解析
+
+use crate::error::{Errors, Location, e0000, is_bidi_control};
+use crate::program::types::{Float, Numeric, Type};
+use crate::source::SourceFile;
+use crate::syntax::keyword::Keyword;
+use crate::syntax::token::{Delimiter, LiteralKind, Token, TokenKind};
+use std::cell::RefCell;
+use std::rc::Rc;
+
+/// 記号。先頭が同じものは、長いものを先に書く。
+/// `Box<Box<i32>>`を解析できるように、`>`で始まる演算子は1文字ずつに分けて、構文解析でまとめる
+const SYMBOLS: &[(&str, TokenKind)] = &[
+    ("+=", TokenKind::PlusEq),
+    ("+", TokenKind::Plus),
+    ("-=", TokenKind::MinusEq),
+    ("->", TokenKind::RArrow),
+    ("-", TokenKind::Minus),
+    ("*=", TokenKind::StarEq),
+    ("*", TokenKind::Star),
+    ("/=", TokenKind::SlashEq),
+    ("/", TokenKind::Slash),
+    ("%=", TokenKind::PercentEq),
+    ("%", TokenKind::Percent),
+    ("^=", TokenKind::CaretEq),
+    ("^", TokenKind::Caret),
+    ("&=", TokenKind::AndEq),
+    ("&&", TokenKind::AndAnd),
+    ("&", TokenKind::And),
+    ("|=", TokenKind::OrEq),
+    ("||", TokenKind::OrOr),
+    ("|", TokenKind::Or),
+    ("==", TokenKind::EqEq),
+    ("=>", TokenKind::FatArrow),
+    ("=", TokenKind::Assign),
+    ("<<=", TokenKind::ShlEq),
+    ("<<", TokenKind::Shl),
+    ("<=", TokenKind::Le),
+    ("<", TokenKind::Lt),
+    (">", TokenKind::Gt),
+    ("!=", TokenKind::Ne),
+    ("!", TokenKind::Not),
+    ("(", TokenKind::OpenDelim(Delimiter::Parenthesis)),
+    (")", TokenKind::CloseDelim(Delimiter::Parenthesis)),
+    ("{", TokenKind::OpenDelim(Delimiter::Brace)),
+    ("}", TokenKind::CloseDelim(Delimiter::Brace)),
+    ("[", TokenKind::OpenDelim(Delimiter::Bracket)),
+    ("]", TokenKind::CloseDelim(Delimiter::Bracket)),
+    ("#", TokenKind::Pound),
+    ("?", TokenKind::Question),
+    ("..=", TokenKind::DotDotEq),
+    ("..", TokenKind::DotDot),
+    (".", TokenKind::Dot),
+    (",", TokenKind::Comma),
+    (";", TokenKind::Semi),
+    ("::", TokenKind::PathSep),
+    (":", TokenKind::Colon),
+];
+
+/// 識別子と同じ形をしているが、特別な意味を持つもの
+fn reserved_word(ident: &str) -> Option<TokenKind> {
+    Some(match ident {
+        "i32" => TokenKind::Type(Type::Numeric(Numeric::I32)),
+        "i64" => TokenKind::Type(Type::Numeric(Numeric::I64)),
+        "f32" => TokenKind::Type(Type::Float(Float::F32)),
+        "f64" => TokenKind::Type(Type::Float(Float::F64)),
+        "bool" => TokenKind::Type(Type::Bool),
+        "char" => TokenKind::Type(Type::Char),
+        "string" => TokenKind::Type(Type::String),
+
+        "as" => TokenKind::Keyword(Keyword::As),
+        "break" => TokenKind::Keyword(Keyword::Break),
+        "class" => TokenKind::Keyword(Keyword::Class),
+        "continue" => TokenKind::Keyword(Keyword::Continue),
+        "crate" => TokenKind::Keyword(Keyword::Crate),
+        "else" => TokenKind::Keyword(Keyword::Else),
+        "enum" => TokenKind::Keyword(Keyword::Enum),
+        "extern" => TokenKind::Keyword(Keyword::Extern),
+        "false" => TokenKind::Keyword(Keyword::False),
+        "fn" => TokenKind::Keyword(Keyword::Fn),
+        "for" => TokenKind::Keyword(Keyword::For),
+        "if" => TokenKind::Keyword(Keyword::If),
+        "impl" => TokenKind::Keyword(Keyword::Impl),
+        "let" => TokenKind::Keyword(Keyword::Let),
+        "loop" => TokenKind::Keyword(Keyword::Loop),
+        "match" => TokenKind::Keyword(Keyword::Match),
+        "mod" => TokenKind::Keyword(Keyword::Mod),
+        "mut" => TokenKind::Keyword(Keyword::Mut),
+        "return" => TokenKind::Keyword(Keyword::Return),
+        "self" => TokenKind::Keyword(Keyword::SelfLower),
+        "Self" => TokenKind::Keyword(Keyword::SelfUpper),
+        "struct" => TokenKind::Keyword(Keyword::Struct),
+        "super" => TokenKind::Keyword(Keyword::Super),
+        "trait" => TokenKind::Keyword(Keyword::Trait),
+        "true" => TokenKind::Keyword(Keyword::True),
+        "in" => TokenKind::Keyword(Keyword::In),
+        "pub" => TokenKind::Keyword(Keyword::Pub),
+        "use" => TokenKind::Keyword(Keyword::Use),
+        "where" => TokenKind::Keyword(Keyword::Where),
+        "while" => TokenKind::Keyword(Keyword::While),
+        _ => return None,
+    })
+}
+
+fn is_ident_char(c: char) -> bool {
+    c.is_ascii_alphanumeric() || c == '_'
+}
+
+/// 文字の位置
+#[derive(Clone, Copy)]
+struct Position {
+    line: usize, // 1から始まる
+    col: usize,  // 0から始まる
+}
+
+pub struct Lexer {
+    file: Rc<SourceFile>,
+    errors: Rc<RefCell<Errors>>,
+    chars: Vec<char>,
+    idx: usize,
+    position: Position,
+}
+
+impl Lexer {
+    pub fn new(file: &Rc<SourceFile>, errors: Rc<RefCell<Errors>>) -> Self {
+        Lexer {
+            file: Rc::clone(file),
+            errors,
+            chars: file.text.chars().collect(),
+            idx: 0,
+            position: Position { line: 1, col: 0 },
+        }
+    }
+
+    /// `n`文字先の文字。`0`の場合は、次に読む文字
+    fn peek(&self, n: usize) -> Option<char> {
+        self.chars.get(self.idx + n).copied()
+    }
+
+    /// 1文字読む
+    fn bump(&mut self) -> Option<char> {
+        let c = self.peek(0)?;
+        let begin = self.position;
+        self.idx += 1;
+        if c == '\n' {
+            self.position.line += 1;
+            self.position.col = 0;
+        } else {
+            self.position.col += 1;
+        }
+        if is_bidi_control(c) {
+            let code = c as u32;
+            self.error(
+                begin,
+                &format!(
+                    "the character U+{code:04X} changes the direction of the text, so it can hide what the code does"
+                ),
+            );
+            Location::new(&self.errors, &[]).help(&format!(
+                "remove it, or write it as `\\u{{{code:04x}}}` in a string"
+            ));
+        }
+        Some(c)
+    }
+
+    /// 次が`s`の場合は、読んで`true`を返す
+    fn eat(&mut self, s: &str) -> bool {
+        let is_matched = s.chars().enumerate().all(|(i, c)| self.peek(i) == Some(c));
+        if is_matched {
+            s.chars().for_each(|_| {
+                self.bump();
+            });
+        }
+        is_matched
+    }
+
+    /// 条件に合う文字が続く間、読む
+    fn read_while(&mut self, is_matched: impl Fn(char) -> bool) -> String {
+        let begin = self.idx;
+        while self.peek(0).is_some_and(&is_matched) {
+            self.bump();
+        }
+        self.chars[begin..self.idx].iter().collect()
+    }
+
+    /// `begin`から、最後に読んだ文字までのトークン。複数行にまたがる場合は、最初の行の行末までになる
+    fn token(&self, kind: TokenKind, begin: Position) -> Token {
+        let end = if self.position.line == begin.line {
+            self.position.col
+        } else {
+            self.file
+                .text
+                .lines()
+                .nth(begin.line - 1)
+                .unwrap_or_default()
+                .chars()
+                .count()
+        };
+        Token::new(
+            kind,
+            begin.col..end.max(begin.col + 1),
+            begin.line,
+            &self.file,
+        )
+    }
+
+    #[track_caller]
+    fn error(&self, begin: Position, message: &str) {
+        let token = self.token(TokenKind::Unknown(String::new()), begin);
+        e0000(Location::new(&self.errors, &[token]), message);
+    }
+
+    fn next_token(&mut self) -> Token {
+        self.skip_whitespace_and_comments();
+        let begin = self.position;
+        let kind = match self.peek(0) {
+            None => TokenKind::Eof,
+            Some('0'..='9') => self.read_number(),
+            Some('\'') => self.read_label().unwrap_or_else(|| self.read_char()),
+            Some('"') => self.read_string(),
+            Some(c) if is_ident_char(c) => {
+                let ident = self.read_while(is_ident_char);
+                reserved_word(&ident).unwrap_or(TokenKind::Identifier(ident))
+            }
+            Some(c) => self.read_symbol().unwrap_or_else(|| {
+                self.bump();
+                TokenKind::Unknown(c.to_string())
+            }),
+        };
+        self.token(kind, begin)
+    }
+
+    // TODO: TokenKind::Comment
+    fn skip_whitespace_and_comments(&mut self) {
+        loop {
+            self.read_while(char::is_whitespace);
+            let begin = self.position;
+            if self.eat("//") {
+                self.read_while(|c| c != '\n');
+            } else if self.eat("/*") {
+                // コメントの中のコメントの深さ
+                let mut depth = 1;
+                while depth > 0 {
+                    if self.eat("/*") {
+                        depth += 1;
+                    } else if self.eat("*/") {
+                        depth -= 1;
+                    } else if self.bump().is_none() {
+                        self.error(begin, "unterminated block comment");
+                        return;
+                    }
+                }
+            } else {
+                return;
+            }
+        }
+    }
+
+    fn read_symbol(&mut self) -> Option<TokenKind> {
+        if !self.peek(".ctor".len()).is_some_and(is_ident_char) && self.eat(".ctor") {
+            return Some(TokenKind::Keyword(Keyword::Ctor));
+        }
+        SYMBOLS
+            .iter()
+            .find(|(symbol, _)| self.eat(symbol))
+            .map(|(_, kind)| kind.clone())
+    }
+
+    fn read_number(&mut self) -> TokenKind {
+        let begin = self.position;
+        let mut num = self.read_while(|c| c.is_ascii_digit());
+        // `1.max(2)`は、整数のメソッドの呼び出しになる。`1..=9`は、整数の範囲になる
+        let is_integer = self
+            .peek(1)
+            .is_some_and(|c| c.is_ascii_alphabetic() || matches!(c, '_' | '.'));
+        if !is_integer && self.eat(".") {
+            num.push('.');
+            num.push_str(&self.read_while(|c| c.is_ascii_digit()));
+            return TokenKind::Literal(LiteralKind::Float(num));
+        }
+        let num = num.parse::<i128>().unwrap_or_else(|_| {
+            self.error(begin, "integer literal is too large");
+            0
+        });
+        TokenKind::Literal(LiteralKind::Integer(num))
+    }
+
+    /// `'a`のような、ループの名前。`'a'`のように閉じている場合は、文字なので`None`を返す
+    fn read_label(&mut self) -> Option<TokenKind> {
+        let len = (1..)
+            .take_while(|i| self.peek(*i).is_some_and(is_ident_char))
+            .count();
+        if len == 0
+            || self.peek(1).is_some_and(|c| c.is_ascii_digit())
+            || self.peek(len + 1) == Some('\'')
+        {
+            return None;
+        }
+        self.bump();
+        Some(TokenKind::Label(self.read_while(is_ident_char)))
+    }
+
+    fn read_char(&mut self) -> TokenKind {
+        let begin = self.position;
+        let c = match self.read_quoted('\'').map(|s| s.parse::<char>()) {
+            Some(Ok(c)) => {
+                if c.len_utf16() != 1 {
+                    self.error(
+                        begin,
+                        &format!("character literal `{c}` does not fit in `char` (16 bits)"),
+                    );
+                }
+                c
+            }
+            Some(Err(_)) => {
+                self.error(
+                    begin,
+                    "character literal must contain exactly one character",
+                );
+                ' '
+            }
+            None => {
+                self.error(begin, "unterminated character literal");
+                ' '
+            }
+        };
+        TokenKind::Literal(LiteralKind::Char(c))
+    }
+
+    fn read_string(&mut self) -> TokenKind {
+        let begin = self.position;
+        let s = self.read_quoted('"').unwrap_or_else(|| {
+            self.error(begin, "unterminated double quote string");
+            String::new()
+        });
+        TokenKind::Literal(LiteralKind::String(s))
+    }
+
+    /// `quote`で囲まれた文字列を読む。閉じていない場合は`None`を返す
+    fn read_quoted(&mut self, quote: char) -> Option<String> {
+        let mut s = String::new();
+        self.bump();
+        loop {
+            if quote == '\'' && self.peek(0) == Some('\n') {
+                return None;
+            }
+            let begin = self.position;
+            match self.bump()? {
+                '\\' => s.extend(self.read_escape(begin)),
+                '\r' if self.peek(0) == Some('\n') => (), // 改行は`\n`に統一する
+                c if c == quote => return Some(s),
+                c => s.push(c),
+            }
+        }
+    }
+
+    /// `\u{3042}`の、`\u`より後ろを読む
+    fn read_unicode_escape(&mut self) -> Option<char> {
+        if !self.eat("{") {
+            return None;
+        }
+        let digits = self.read_while(|c| c.is_ascii_hexdigit());
+        if !self.eat("}") {
+            return None;
+        }
+        char::from_u32(u32::from_str_radix(&digits, 16).ok()?)
+    }
+
+    /// エスケープの`\`より後ろを読む
+    fn read_escape(&mut self, begin: Position) -> Option<char> {
+        match self.bump()? {
+            'n' => Some('\n'),
+            'r' => Some('\r'),
+            't' => Some('\t'),
+            '0' => Some('\0'),
+            c @ ('\\' | '\'' | '"') => Some(c),
+            'u' => {
+                let c = self.read_unicode_escape();
+                if c.is_none() {
+                    self.error(
+                        begin,
+                        "invalid unicode escape: write the code point, such as `\\u{3042}`",
+                    );
+                }
+                c
+            }
+            '\r' | '\n' => {
+                // 行末の`\`は、改行と次の行の先頭の空白を無視する
+                self.read_while(char::is_whitespace);
+                None
+            }
+            c => {
+                self.error(begin, &format!("unknown character escape: `{c}`"));
+                None
+            }
+        }
+    }
+}
+
+pub fn tokenize(lexer: &mut Lexer) -> Vec<Token> {
+    let mut tokens = vec![lexer.next_token()];
+    while tokens[tokens.len() - 1].kind != TokenKind::Eof {
+        tokens.push(lexer.next_token());
+    }
+    tokens
+}
+
+/// 括弧の対応を確認する。構文解析で、どこが閉じていないのか分からなくなるのを防ぐ
+pub fn check_delimiters(tokens: &[Token], errors: &RefCell<Errors>) {
+    let at = |i: usize| Location::new(errors, &tokens[i..=i]);
+    let mut opened = vec![];
+    for (i, token) in tokens.iter().enumerate() {
+        match token.kind {
+            TokenKind::OpenDelim(delim) => opened.push((delim, i)),
+            TokenKind::CloseDelim(delim) => match opened.pop() {
+                Some((open, _)) if open == delim => (),
+                Some((open, begin)) => {
+                    let message = format!(
+                        "mismatched closing delimiter: expected `{}`, but got `{}`",
+                        TokenKind::CloseDelim(open),
+                        token.kind
+                    );
+                    e0000(at(i), &message);
+                    e0000(at(begin), "unclosed delimiter");
+                    return;
+                }
+                None => {
+                    let message = format!("unexpected closing delimiter: `{}`", token.kind);
+                    e0000(at(i), &message);
+                    return;
+                }
+            },
+            _ => (),
+        }
+    }
+    if let Some((_, begin)) = opened.pop() {
+        e0000(at(begin), "this file contains an unclosed delimiter");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::syntax::lexer::*;
+
+    #[test]
+    fn tokenize_test() {
+        let tests = [
+            (r#""#, vec![]),
+            (r#"0"#, vec!["0"]),
+            (r#"123456789"#, vec!["123456789"]),
+            (r#"1+2"#, vec!["1", "+", "2"]),
+            (r#" 42 * 1 "#, vec!["42", "*", "1"]),
+            (r#"42--1"#, vec!["42", "-", "-", "1"]),
+            (r#"4/2"#, vec!["4", "/", "2"]),
+            (r#"4%2"#, vec!["4", "%", "2"]),
+            (r#"1(2)3"#, vec!["1", "(", "2", ")", "3"]),
+            (r#"1==2"#, vec!["1", "==", "2"]),
+            (r#"1<2"#, vec!["1", "<", "2"]),
+            (r#"1<=2"#, vec!["1", "<=", "2"]),
+            (r#"1!=2"#, vec!["1", "!=", "2"]),
+            (r#"1>2"#, vec!["1", ">", "2"]),
+            (r#"1>=2"#, vec!["1", ">", "=", "2"]),
+            (r#"return;"#, vec!["return", ";"]),
+            (r#"return 0;"#, vec!["return", "0", ";"]),
+            (r#"a=1"#, vec!["a", "=", "1"]),
+            (r#"z=1"#, vec!["z", "=", "1"]),
+            (r#"a+=1"#, vec!["a", "+=", "1"]),
+            (r#"a-=1"#, vec!["a", "-=", "1"]),
+            (r#"a*=1"#, vec!["a", "*=", "1"]),
+            (r#"a/=1"#, vec!["a", "/=", "1"]),
+            (r#"a%=1"#, vec!["a", "%=", "1"]),
+            (r#"1.5"#, vec!["1.5"]),
+            (r#"1.;"#, vec!["1.", ";"]),
+            (r#"1.max(2)"#, vec!["1", ".", "max", "(", "2", ")"]),
+            (r#"1.5.max(2.)"#, vec!["1.5", ".", "max", "(", "2.", ")"]),
+            (r#"a0"#, vec!["a0"]),
+            (r#"z9"#, vec!["z9"]),
+            (r#"Aa"#, vec!["Aa"]),
+            (r#"Zz"#, vec!["Zz"]),
+            (r#"_A"#, vec!["_A"]),
+            (r#"_Z"#, vec!["_Z"]),
+            (r#"__"#, vec!["__"]),
+            (r#"let foo;"#, vec!["let", "foo", ";"]),
+            (
+                r#"if 1==1{}else{}"#,
+                vec!["if", "1", "==", "1", "{", "}", "else", "{", "}"],
+            ),
+            (r#"while 1<1 {}"#, vec!["while", "1", "<", "1", "{", "}"]),
+            (r#"foo()"#, vec!["foo", "(", ")"]),
+            (r#"foo(1,2)"#, vec!["foo", "(", "1", ",", "2", ")"]),
+            (r#"fn main() {}"#, vec!["fn", "main", "(", ")", "{", "}"]),
+            (r#"let a:i32;"#, vec!["let", "a", ":", "i32", ";"]),
+            (
+                r#"fn foo() -> i32 {}"#,
+                vec!["fn", "foo", "(", ")", "->", "i32", "{", "}"],
+            ),
+            (r#""str""#, vec![r#""str""#]),
+            (r#""a\n\"b\"""#, vec![r#""a\n\"b\"""#]),
+            ("\"a\r\nb\"", vec![r#""a\nb""#]),
+            ("\"a\\\n    b\"", vec![r#""ab""#]),
+            (r#"'\n' '\'' '"'"#, vec![r#"'\n'"#, r#"'\''"#, r#"'"'"#]),
+            (r#"let a:string;"#, vec!["let", "a", ":", "string", ";"]),
+            (r#"//comment"#, vec![]),
+            (&"//comment\n".repeat(100000), vec![]),
+            (r#"/**/"#, vec![]),
+            (r#"/*1*/"#, vec![]),
+            (r#"let a:bool;"#, vec!["let", "a", ":", "bool", ";"]),
+            (r#"true"#, vec!["true"]),
+            (r#"false"#, vec!["false"]),
+            (r#"!true"#, vec!["!", "true"]),
+            (r#"1^1"#, vec!["1", "^", "1"]),
+            (r#"1&1"#, vec!["1", "&", "1"]),
+            (r#"1|1"#, vec!["1", "|", "1"]),
+            (r#"1^=1"#, vec!["1", "^=", "1"]),
+            (r#"1&=1"#, vec!["1", "&=", "1"]),
+            (r#"1|=1"#, vec!["1", "|=", "1"]),
+            (r#"&a"#, vec!["&", "a"]),
+            (r#"*a"#, vec!["*", "a"]),
+            (r#"'a'"#, vec!["'a'"]),
+            (r#"let a:char;"#, vec!["let", "a", ":", "char", ";"]),
+            (r#"a as i32"#, vec!["a", "as", "i32"]),
+            (r#"asuka i32"#, vec!["asuka", "i32"]),
+            (r#"loop{}"#, vec!["loop", "{", "}"]),
+            (r#"&&"#, vec!["&&"]),
+            (r#"& &"#, vec!["&", "&"]),
+            (r#"||"#, vec!["||"]),
+            (r#"| |"#, vec!["|", "|"]),
+            (r#"<<"#, vec!["<<"]),
+            (r#"< <"#, vec!["<", "<"]),
+            (r#">>"#, vec![">", ">"]),
+            (r#"<<="#, vec!["<<="]),
+            (r#"< <="#, vec!["<", "<="]),
+            (r#"<< ="#, vec!["<<", "="]),
+            (r#">>="#, vec![">", ">", "="]),
+            (
+                r#"struct a{x:i32}"#,
+                vec!["struct", "a", "{", "x", ":", "i32", "}"],
+            ),
+            (r#"impl Foo{}"#, vec!["impl", "Foo", "{", "}"]),
+            (r#".ctor()"#, vec![".ctor", "(", ")"]),
+            (r#"foo.bar"#, vec!["foo", ".", "bar"]),
+            (r#"foo.ctor_x"#, vec!["foo", ".", "ctor_x"]),
+            (r#"break"#, vec!["break"]),
+            (r#"continue;"#, vec!["continue", ";"]),
+            (
+                r#"'a:loop{break 'a;}"#,
+                vec!["'a", ":", "loop", "{", "break", "'a", ";", "}"],
+            ),
+            (r#"'_b1 'c'"#, vec!["'_b1", "'c'"]),
+            (r#"mod m{}"#, vec!["mod", "m", "{", "}"]),
+            (r#"foo::bar"#, vec!["foo", "::", "bar"]),
+            (r#"println!()"#, vec!["println", "!", "(", ")"]),
+            (r#"let mut a;"#, vec!["let", "mut", "a", ";"]),
+            (
+                r#"let a:Box<i32>;"#,
+                vec!["let", "a", ":", "Box", "<", "i32", ">", ";"],
+            ),
+            (r#"Box::new(1)"#, vec!["Box", "::", "new", "(", "1", ")"]),
+            (r#"extern{}"#, vec!["extern", "{", "}"]),
+            (r#"class a{}"#, vec!["class", "a", "{", "}"]),
+            (r#"class a:b{}"#, vec!["class", "a", ":", "b", "{", "}"]),
+            (r#"||{}"#, vec!["||", "{", "}"]),
+            (r#"|a:i32|{}"#, vec!["|", "a", ":", "i32", "|", "{", "}"]),
+            (r#"let a:f32;"#, vec!["let", "a", ":", "f32", ";"]),
+            (r#"let a:f64;"#, vec!["let", "a", ":", "f64", ";"]),
+            (r#"enum a{}"#, vec!["enum", "a", "{", "}"]),
+            (r#"let a:i64;"#, vec!["let", "a", ":", "i64", ";"]),
+            (r#"#[link]"#, vec!["#", "[", "link", "]"]),
+        ];
+        for (input, expect) in tests {
+            let errors = Rc::new(RefCell::new(Errors::new()));
+            let file = Rc::new(SourceFile {
+                path: "test.ad".to_string(),
+                text: input.to_string(),
+            });
+            let mut lexer = Lexer::new(&file, Rc::clone(&errors));
+            let tokens = tokenize(&mut lexer)
+                .into_iter()
+                .map(|t| t.kind.to_string())
+                .collect::<Vec<_>>();
+            assert_eq!(tokens[..tokens.len() - 1], expect);
+            assert!(!errors.borrow().any_deny());
+        }
+    }
+}

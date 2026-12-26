@@ -1,4 +1,104 @@
+struct Stack { items: Vec<i32> }
+impl Stack {
+    fn push(&mut self, n: i32) { self.items.push(n); }
+    fn get(&self, i: i32) -> i32 { self.items[i] }
+    fn set(&mut self, i: i32, n: i32) { self.items[i] = n; }
+    fn double(&mut self, i: i32) { self.items[i] *= 2; }
+}
+struct Point { x: i32, y: i32 }
+struct Counter { count: i32 }
+impl Counter {
+    fn next(&mut self) -> i32 { self.count += 1; self.count - 1 }
+}
+fn pair(a: i32, b: i32) -> Vec<i32> {
+    let mut v = Vec::new();
+    v.push(a);
+    v.push(b);
+    v
+}
+mod m {
+    pub fn single() -> Vec<string> { let mut v = Vec::new(); v.push("single"); v }
+}
+fn elements() {
+    // 要素への代入
+    let mut v = pair(1, 2);
+    v[0] = 5;
+    v[0 + 1] = v[0] + 1;
+    assert_eq!(5, v[0]);
+    assert_eq!(6, v[1]);
+    v[0] += 10;
+    v[1] -= v[0];
+    assert_eq!(15, v[0]);
+    assert_eq!(-9, v[1]);
+    let mut i = 0;
+    while i < 2 {
+        v[i] = i * 10;
+        i += 1;
+    }
+    assert_eq!(0, v[0]);
+    assert_eq!(10, v[1]);
+
+    // いろいろな型の要素
+    let mut s = m::single();
+    s[0] += "!";
+    assert_eq!("single!", s[0]);
+    let mut c = "abc".chars();
+    c[0] = c[2];
+    assert_eq!('c', c[0]);
+    let mut n: Vec<i64> = Vec::new();
+    n.push(1);
+    n[0] = 5000000000;
+    assert!(n[0] > 4999999999);
+    let mut points = Vec::new();
+    points.push(Point { x: 1, y: 2 });
+    points[0] = Point { x: 3, y: 4 };
+    assert_eq!(7, points[0].x + points[0].y);
+    let mut boxes = Vec::new();
+    boxes.push(Box::new(Point { x: 1, y: 2 }));
+    (*boxes[0]).x += 5;
+    assert_eq!(6, (*boxes[0]).x);
+
+    // 変数以外の式の要素
+    let mut stack = Stack { items: pair(3, 4) };
+    assert_eq!(4, stack.items[1]);
+    stack.items[1] = 7;
+    stack.items[1] += 1;
+    assert_eq!(8, stack.get(1));
+    stack.set(0, 6);
+    stack.double(0);
+    assert_eq!(12, stack.items[0]);
+    assert_eq!(2, pair(1, 2)[1]);
+    assert_eq!("single", m::single()[0]);
+    assert_eq!('b', "abc".chars()[1]);
+    let mut nested = Vec::new();
+    nested.push(pair(1, 2));
+    nested.push(pair(3, 4));
+    nested[1][0] = 9;
+    nested[1][nested[0][0]] += 1;
+    assert_eq!(1, nested[0][0]);
+    assert_eq!(9, nested[1][0]);
+    assert_eq!(5, nested[1][1]);
+    let mut boxed = Box::new(pair(1, 2));
+    (*boxed)[0] = 4;
+    assert_eq!(4, (*boxed)[0]);
+
+    // 左辺の式は、1回だけ計算する
+    let mut counter = Counter { count: 0 };
+    v[counter.next()] += 1;
+    nested[counter.next()][counter.next() - 2] += 1;
+    (*boxes[counter.next() - 3]).y += 1;
+    assert_eq!(4, counter.count);
+    assert_eq!(1, v[0]);
+    assert_eq!(10, nested[1][0]);
+    assert_eq!(3, (*boxes[0]).y);
+}
+struct Cell { n: i32 }
+impl Cell { fn double(&mut self) { self.n *= 2; } }
+struct Row { cells: Vec<Cell>, name: string }
+
 fn main() {
+    elements();
+
     let mut a: Vec<i32> = Vec::new();
     a.push(1);
     a.push(2);
@@ -11,10 +111,50 @@ fn main() {
     assert_eq!('a', a[0]);
     assert_eq!('b', a[1]);
 
+    // 構造体の要素と、構造体のフィールド
+    let mut stack = Stack { items: Vec::new() };
+    stack.push(3);
+    stack.items.push(4);
+    let mut stacks = Vec::new();
+    stacks.push(stack);
+    stacks[0].items.push(5);
+    let items = &stacks[0].items;
+    assert_eq!(3, items[0]);
+    assert_eq!(4, items[1]);
+    assert_eq!(5, items[2]);
+
     let abc = "abc".chars();
     assert_eq!('a', abc[0]);
     assert_eq!('b', abc[1]);
     assert_eq!('c', abc[2]);
 
-    println!("ok");
+    // 要素そのものの変更
+    let mut cells = Vec::new();
+    cells.push(Cell { n: 1 });
+    cells.push(Cell { n: 2 });
+    cells[0].n = 5;
+    cells[1].n += cells[0].n;
+    cells[1].double();
+    assert_eq!(5, cells[0].n);
+    assert_eq!(14, cells[1].n);
+    let cell = &cells[0];
+    cell.n = 6;
+    cell.double();
+    assert_eq!(12, cells[0].n);
+    *cell = Cell { n: 7 };
+    assert_eq!(7, cells[0].n);
+    let mut grid = Vec::new();
+    grid.push(Row { cells, name: "first" });
+    grid[0].cells[1].n = 20;
+    grid[0].cells.push(Cell { n: 30 });
+    grid[0].name = "renamed";
+    assert_eq!(20, grid[0].cells[1].n);
+    assert_eq!(30, grid[0].cells[2].n);
+    assert_eq!("renamed", grid[0].name);
+    let mut nums = Vec::new();
+    nums.push(1);
+    nums.push(2);
+    let num = &nums[1];
+    *num += 5;
+    assert_eq!(7, nums[1]);
 }

@@ -13,6 +13,13 @@ fn main() {
     assert_eq!(-2,  !( 1  as i32));
     assert_eq!(-50, !('1' as i32));
 
+    assert_eq!((-2147483648).to_string(), "-2147483648");
+    assert_eq!((2147483647).to_string(), "2147483647");
+    let a: i64 = -9223372036854775808;
+    assert_eq!(a.to_string(), "-9223372036854775808");
+    let a: i64 = 9223372036854775807;
+    assert_eq!(a.to_string(), "9223372036854775807");
+
     // should compile error
     //assert_eq!(-1, -'a');
     //assert_eq!(-1, -"a");
@@ -25,6 +32,4 @@ fn main() {
     //assert_eq!(-1, *print!());
     //assert_eq!(-1, !'1');
     //assert_eq!(-1, !"a");
-
-    println!("ok");
 }

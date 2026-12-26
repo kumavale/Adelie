@@ -1,0 +1,420 @@
+use super::check;
+
+fn check_main(stmts: &str, expect: &[&str]) {
+    check(&format!("fn main() {{ {stmts} }}"), expect);
+}
+
+#[test]
+fn not_found() {
+    check(
+        "use System::Texxt::StringBuilder; fn main() {}",
+        &[
+            "error[E0032]",
+            "could not find `Texxt` in `System`",
+            "test.ad:1:5\n",
+        ],
+    );
+    check(
+        "use System::Consol; fn main() {}",
+        &["error[E0032]", "`System::Consol`"],
+    );
+    check_main(
+        "System::Console::WriteLin(1);",
+        &["error[E0014]", "`WriteLin`", "`Console`"],
+    );
+    check_main(
+        "System::Random::.ctor().Nxt();",
+        &["error[E0014]", "`Nxt`", "`Random`"],
+    );
+    check_main("\"a\".foo();", &["error[E0014]", "`foo`", "`string`"]);
+    check_main(
+        "System::DayOfWeek::Monday.foo();",
+        &["error[E0014]", "`foo`", "`DayOfWeek`"],
+    );
+    check_main("System::DayOfWeek::Foo;", &["error[E0007]", "`Foo`"]);
+    check_main("System::Math::Pi;", &["error[E0007]", "`Pi`"]);
+    check_main("System::Random;", &["error[E0007]", "`Random`"]);
+    check_main(
+        "let a: System::IO = 1;",
+        &["expected type, found module `System::IO`"],
+    );
+    // 自分で書いたモジュールを優先する
+    check(
+        "mod System {} fn main() { System::Console::WriteLine(1); }",
+        &["could not find `Console` in `System`"],
+    );
+}
+
+#[test]
+fn suggestion() {
+    check_main(
+        "Console::WriteLine(1);",
+        &["help: consider importing it: `use System::Console;`"],
+    );
+    check_main(
+        "let a: StringBuilder = 1;",
+        &[
+            "error[E0016]",
+            "help: consider importing it: `use System::Text::StringBuilder;`",
+        ],
+    );
+    check(
+        "use System::Threading::*; use System::Timers::*; fn f(t: Timer) {} fn main() {}",
+        &["`Timer` is ambiguous", "`use System::Threading::Timer;`"],
+    );
+}
+
+#[test]
+fn unsupported() {
+    check(
+        "use System::Span; fn main() {}",
+        &["error[E0032]", "`Span<..>` can only be stored on the stack"],
+    );
+    check_main(
+        "System::IO::Stream::.ctor();",
+        &["cannot create an instance of `Stream`"],
+    );
+    check_main(
+        "System::Random {};",
+        &["`Random` is not a struct", "help:", "`Random::.ctor(..)`"],
+    );
+    check(
+        "use System::Console::*; fn main() {}",
+        &["`Console` is not a module or an enum"],
+    );
+    check(
+        "impl System::Random { fn f() {} } fn main() {}",
+        &["cannot write `impl` for `Random`", "test.ad:1:6\n"],
+    );
+}
+
+#[test]
+fn arguments() {
+    check_main(
+        "System::Threading::Thread::Sleep(\"a\");",
+        &[
+            "no overload of `Sleep` takes `(string)`",
+            "help: available: `(i32)`, `(TimeSpan)`",
+        ],
+    );
+    check_main(
+        "System::Random::.ctor().NextDouble(1);",
+        &["error[E0029]", "takes 0 argument but 1 argument"],
+    );
+    check_main(
+        "let n: i32 = 5; System::TimeSpan::FromTicks(n);",
+        &["error[E0012]", "test.ad:1:57\n"],
+    );
+    check_main(
+        "let mut v = Vec::new(); v.push(\"a\"); System::String::Concat(v); v;",
+        &["use of moved value: `v`"],
+    );
+}
+
+#[test]
+fn mutability() {
+    let check_point = |stmts: &str, expect: &[&str]| {
+        check(
+            &format!("use System::Drawing::Point; fn main() {{ {stmts} }}"),
+            expect,
+        )
+    };
+    check_point(
+        "let p = Point::.ctor(1, 2); p.set_X(3);",
+        &["error[E0030]", "`set_X`", "`p`"],
+    );
+    check_point(
+        "let p = Point::.ctor(1, 2); p.Offset(1, 1);",
+        &["error[E0030]", "`Offset`", "`p`"],
+    );
+}
+
+#[test]
+fn closure() {
+    let add_handler = "System::AppDomain::get_CurrentDomain().add_ProcessExit";
+    check_main(
+        &format!("{add_handler}(|a| {{}});"),
+        &["a closure for `EventHandler` must take `(Object, EventArgs)`"],
+    );
+    check_main(
+        &format!("{add_handler}(|a: i32, b| {{}});"),
+        &["a closure for `EventHandler` must take `(Object, EventArgs)`"],
+    );
+    check_main(
+        "System::Threading::Thread::.ctor(|a, b| {});",
+        &[
+            "no overload of `.ctor` takes `(|_, _| ..)`",
+            "`(ThreadStart)`",
+        ],
+    );
+    check_main(
+        "System::Threading::Thread::Sleep(|| {});",
+        &["takes `(|| ..)`"],
+    );
+    check_main(
+        "System::Threading::SpinWait::SpinUntil(|| 1);",
+        &[
+            "takes `(|| -> {integer})`",
+            "help: available: `(fn() -> bool)`",
+        ],
+    );
+    check_main(
+        "let f = |a| {};",
+        &[
+            "type annotations needed for this closure",
+            "help:",
+            "test.ad:1:21\n",
+        ],
+    );
+    check_main(
+        "let f: System::Random = || {};",
+        &["expect `Random`, found a closure"],
+    );
+    check_main("let a: i32 = || {};", &["expect `i32`, found a closure"]);
+    check_main(
+        "let f: fn() = || {}; let g: System::Threading::ThreadStart = f;",
+        &["error[E0012]", "test.ad:1:38\n"],
+    );
+    check_main(
+        "let f: fn() = || {}; System::Threading::Thread::.ctor(f);",
+        &["no overload of `.ctor` takes `(fn())`"],
+    );
+    check_main(
+        &format!("let f: fn(System::Object, System::EventArgs) = |a, b| {{}}; {add_handler}(f);"),
+        &[
+            "error[E0012]",
+            "help: call it in a closure, such as `|x| f(x)`",
+        ],
+    );
+    check_main(
+        "let f: System::Func<i32> = || true;",
+        &["error[E0012]", "test.ad:1:43\n"],
+    );
+    check_main(
+        "let f: System::Comparison<i32> = |a| a;",
+        &["a closure for `Comparison<i32>` must take `(i32, i32)`"],
+    );
+    check_main(
+        "let f = || { let g = |a| {}; };",
+        &["type annotations needed for this closure"],
+    );
+    // 外側と内側のクロージャの、両方のエラーを報告する
+    check_main(
+        "let f = || { let g = || { foo(); }; bar(); };",
+        &["`foo`", "`bar`"],
+    );
+    check("fn f(a) {} fn main() {}", &["error[E0001]"]);
+}
+
+#[test]
+fn generic_types() {
+    let check_generic = |stmts: &str, expect: &[&str]| {
+        check(
+            &format!(
+                "use System::Collections::Generic::*; use System::Threading::Tasks::Task; fn main() {{ {stmts} }}"
+            ),
+            expect,
+        );
+    };
+    check_generic(
+        "let d: Dictionary = Dictionary::.ctor();",
+        &["missing generics for `Dictionary`"],
+    );
+    check_generic(
+        "let d: Dictionary<i32> = Dictionary::.ctor();",
+        &["`Dictionary` takes 2 generic arguments but 1 generic argument was supplied"],
+    );
+    check_generic(
+        "Dictionary::<i32>::.ctor();",
+        &["`Dictionary` takes 2 generic arguments but 1 generic argument was supplied"],
+    );
+    check_generic(
+        "let t: Task<i32, i32> = 1;",
+        &["`Task` takes 0 or 1 generic arguments but 2 generic arguments were supplied"],
+    );
+    check_generic(
+        "let d = Dictionary::.ctor();",
+        &["type annotations needed for `d`"],
+    );
+    check_generic(
+        "Dictionary::.ctor();",
+        &[
+            "type annotations needed for the generic arguments of `Dictionary`",
+            "help:",
+            "`Dictionary::<i32, i32>`",
+        ],
+    );
+    check_generic(
+        "let d = Dictionary::<string, i32>::.ctor(); d.Add(1, 1);",
+        &["error[E0012]", "test.ad:1:136\n"],
+    );
+    check_generic(
+        "let d = Dictionary::<string, i32>::.ctor(); d.Foo();",
+        &["error[E0014]", "`Foo`", "`Dictionary<string, i32>`"],
+    );
+    check_generic(
+        "let a = 1; let s = HashSet::.ctor(); s.Add(&a);",
+        &[
+            "generic argument `T` of `HashSet`",
+            "a reference cannot be stored",
+        ],
+    );
+    check_generic(
+        "System::Nullable::<string>::.ctor(\"a\");",
+        &["`string` as the generic argument `T` of `Nullable`: it must be a value type"],
+    );
+    check_generic(
+        "System::Collections::<i32>::Hashtable::.ctor();",
+        &["`Collections` takes no generic arguments"],
+    );
+    check(
+        "fn f(d: System::Nullable<&i32>) {} fn main() {}",
+        &[
+            "cannot use a reference as a generic argument of `Nullable`",
+            "test.ad:1:9\n",
+        ],
+    );
+    check(
+        "impl System::Nullable<i32> { fn f() {} } fn main() {}",
+        &["cannot write `impl` for `Nullable`", "test.ad:1:6\n"],
+    );
+}
+
+#[test]
+fn generic_methods() {
+    check_main(
+        "System::Activator::CreateInstance();",
+        &[
+            "type annotations needed for the generic arguments of `CreateInstance`",
+            "help:",
+            "`CreateInstance::<i32>`",
+        ],
+    );
+    check_main(
+        "System::Threading::Tasks::Task::FromResult::<i32, i32>(1);",
+        &["`FromResult` takes 1 generic argument but 2 generic arguments were supplied"],
+    );
+    check_main(
+        "System::Threading::Tasks::Task::Run::<i32>(|| \"a\");",
+        &[
+            "no overload of `Run` takes `(|| -> string)`",
+            "`(fn() -> i32)`",
+        ],
+    );
+    check_main(
+        "let f = System::Threading::Tasks::Task::FromResult;",
+        &[
+            "type annotations needed for this function",
+            "help:",
+            "`f::<i32>`",
+        ],
+    );
+    check_main(
+        "let v = Vec::<string>::new(); System::Linq::Enumerable::Sum(&v);",
+        &["no overload of `Sum`", "`(IEnumerable<i32>)`"],
+    );
+    check_main(
+        "let v = Vec::<i32>::new(); System::Linq::Enumerable::Count(v); v.len();",
+        &["use of moved value: `v`"],
+    );
+    check_main(
+        "let v = Vec::<i32>::new(); v.Sort();",
+        &["error[E0030]", "`Sort`", "`v`"],
+    );
+    check_main(
+        "let mut v = Vec::<i32>::new(); v.Sort(1, 2);",
+        &["no overload of `Sort`", "`(Comparison<i32>)`"],
+    );
+    check_main(
+        "System::Math::PI::<i32>;",
+        &["`PI` takes no generic arguments"],
+    );
+}
+
+#[test]
+fn cast() {
+    check_main(
+        "System::Random::.ctor() as System::Text::StringBuilder;",
+        &["error[E0020]", "`StringBuilder`"],
+    );
+    check_main("\"a\" as System::Byte;", &["error[E0020]", "`Byte`"]);
+    check_main(
+        "System::DayOfWeek::Monday == System::DateTimeKind::Utc;",
+        &["error[E0012]"],
+    );
+    check_main(
+        "System::DayOfWeek::Monday + System::DayOfWeek::Monday;",
+        &["error[E0024]"],
+    );
+}
+
+#[test]
+fn invalid_link() {
+    let extern_a = "extern { struct A {} impl A { fn f() {} } } fn main() { A::f(); }";
+    for name in [
+        "//server/share/a.dll",
+        r"\\\\server\\share\\a.dll",
+        r"\\\\?\\UNC\\server\\share\\a.dll",
+        r"\\??\\UNC\\server\\share\\a.dll",
+    ] {
+        check(
+            &format!("#[link(name=\"{name}\")]\n{extern_a}"),
+            &["is a file on the network", "test.ad:2:1\n"],
+        );
+    }
+    // ILに、別の内容を書き込めないようにする
+    for name in [
+        ".dll",
+        "lib/.dll",
+        "a'b.dll",
+        "a' {} .assembly 'b.dll",
+        r#"a\"b.dll"#,
+        "a[b].dll",
+        r"a\nb.dll",
+    ] {
+        check(
+            &format!("#[link(name=\"{name}\")]\n{extern_a}"),
+            &["invalid file name: ", "test.ad:2:1\n"],
+        );
+    }
+    for token in [
+        "",
+        "00",
+        "B0 3F 5F 7F 11 D5 0A 3",
+        "B0 3F 5F 7F 11 D5 0A 3A 00",
+        "00 00 00 00 00 00 00 0) }",
+    ] {
+        check(
+            &format!("#[link(name=\"a.dll\", publickeytoken=\"{token}\")]\n{extern_a}"),
+            &[
+                "invalid `publickeytoken`: ",
+                "write 16 hexadecimal digits",
+                "test.ad:2:1\n",
+            ],
+        );
+    }
+}
+
+#[test]
+fn link() {
+    check(
+        "#[link(name=\"lib/Nothing.dll\")] extern {} fn main() {}",
+        &["file not found: `lib/Nothing.dll`", "help:", "`test.ad`"],
+    );
+}
+
+#[test]
+#[cfg(not(windows))]
+fn windows_forms() {
+    check(
+        "use System::Windows::Forms::Form; fn main() {}",
+        &["error[E0032]", "help: Windows Forms"],
+    );
+    check_main(
+        "System::Windows::Forms::Form::.ctor();",
+        &[
+            "could not find `Forms` in `System::Windows`",
+            "help: Windows Forms",
+        ],
+    );
+}

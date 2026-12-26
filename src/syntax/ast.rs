@@ -1,0 +1,449 @@
+//! 構文木の、式と文
+
+use crate::program::callee::{Callee, CalleeCell, Derefs, VariantCell};
+use crate::program::class::EnumDef;
+use crate::program::library::member::StaticField;
+use crate::program::object::{EnumObject, Object};
+use crate::program::types::{FloatLit, RRType, Type};
+use crate::syntax::builder::new_unary_op_node;
+use crate::syntax::pattern::{Arm, MatchKind};
+use crate::syntax::token::Token;
+use std::borrow::Cow;
+use std::cell::RefCell;
+use std::fmt;
+use std::rc::Rc;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum UnaryOpKind {
+    Neg,   // -
+    Not,   // !
+    Ref,   // &
+    Deref, // *
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BinaryOpKind {
+    Add,    // +
+    Sub,    // -
+    Mul,    // *
+    Div,    // /
+    Rem,    // %
+    BitXor, // ^
+    BitAnd, // &
+    BitOr,  // |
+    Shl,    // <<
+    Shr,    // >>
+    Eq,     // ==
+    Lt,     // <
+    Le,     // <=
+    Ne,     // !=
+    Gt,     // >
+    Ge,     // >=
+}
+
+impl BinaryOpKind {
+    pub fn is_shift(self) -> bool {
+        matches!(self, BinaryOpKind::Shl | BinaryOpKind::Shr)
+    }
+
+    pub fn is_arithmetic(self) -> bool {
+        matches!(
+            self,
+            BinaryOpKind::Add
+                | BinaryOpKind::Sub
+                | BinaryOpKind::Mul
+                | BinaryOpKind::Div
+                | BinaryOpKind::Rem
+        )
+    }
+
+    /// 結果が`bool`になる演算子か
+    pub fn is_comparison(self) -> bool {
+        matches!(
+            self,
+            BinaryOpKind::Eq
+                | BinaryOpKind::Lt
+                | BinaryOpKind::Le
+                | BinaryOpKind::Ne
+                | BinaryOpKind::Gt
+                | BinaryOpKind::Ge
+        )
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ShortCircuitOpKind {
+    And, // &&
+    Or,  // ||
+}
+
+/// 式の結果を、どのような形で使うか
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Access {
+    /// 値を使う
+    Value,
+    /// メソッドやフィールドの前にある式。値型の場合は、値ではなくアドレスを使う
+    Receiver,
+    /// `&`の後ろにある式。型に関わらず、アドレスを使う
+    Address,
+    /// トレイトのメソッドの前にある式。参照の場合はそのまま使い、それ以外の場合はアドレスを使う
+    Reference,
+}
+
+impl Access {
+    /// `ty`型の式の場合に、値ではなくアドレスを使うか
+    pub fn needs_address(self, ty: &Type) -> bool {
+        match self {
+            Access::Value => false,
+            Access::Receiver => ty.may_be_valuetype(),
+            Access::Address => *ty != Type::Never,
+            Access::Reference => !matches!(ty, Type::Never | Type::Ptr(_)),
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Node<'a> {
+    pub kind: NodeKind<'a>,
+    pub token: &'a [Token],
+}
+
+impl<'a> Node<'a> {
+    /// 場所を表す式かどうか。それ以外の式の値は、アドレスを得るために一時変数に格納する必要がある
+    pub fn is_place(&self) -> bool {
+        matches!(
+            self.kind,
+            NodeKind::Variable { .. } | NodeKind::Field { .. } | NodeKind::ArrayRef { .. }
+        )
+    }
+
+    /// 式の値になる式。エラーを報告する場所に使う
+    pub fn result_token(&self) -> &'a [Token] {
+        match &self.kind {
+            NodeKind::Block { stmts } if !stmts.is_empty() => stmts.last().unwrap().token,
+            NodeKind::Match {
+                kind: MatchKind::WhileLet,
+                arms,
+                ..
+            } => arms[0].body.result_token(),
+            _ => self.token,
+        }
+    }
+
+    /// 式が表す場所を含む変数。例えば`a.b.c`の場合は`a`になる。一時的な値の場合は`None`
+    pub fn root_variable(&self) -> Option<Rc<RefCell<Object>>> {
+        match &self.kind {
+            NodeKind::Variable { obj } => Some(Rc::clone(obj)),
+            NodeKind::Field { expr, .. }
+            | NodeKind::ArrayRef { expr, .. }
+            | NodeKind::UnaryOp {
+                kind: UnaryOpKind::Deref,
+                expr,
+            } => expr.root_variable(),
+            _ => None,
+        }
+    }
+
+    /// 前に`derefs`個の`*`を付けた式
+    pub fn into_dereferenced(self, derefs: &Derefs) -> Self {
+        (0..derefs.get()).fold(self, |node, _| {
+            let token = node.token;
+            new_unary_op_node(UnaryOpKind::Deref, node, token)
+        })
+    }
+
+    pub fn dereferenced(&self, derefs: &Derefs) -> Cow<'_, Self> {
+        if derefs.get() == 0 {
+            Cow::Borrowed(self)
+        } else {
+            Cow::Owned(self.clone().into_dereferenced(derefs))
+        }
+    }
+
+    /// `Vec`の要素や、そのフィールドを表す式か
+    pub fn is_element(&self) -> bool {
+        match &self.kind {
+            NodeKind::ArrayRef { .. } => true,
+            NodeKind::Field { expr, .. } => expr.is_element(),
+            _ => false,
+        }
+    }
+}
+
+/// `a::b::c`のような、変数ではない名前。何を指すのかは、`Program::resolve`で調べる
+#[derive(Clone, Debug, PartialEq)]
+pub struct Path {
+    /// パスを書いたモジュール
+    pub scope: Vec<String>,
+    /// 1つ以上の名前
+    pub segments: Vec<String>,
+    /// `T::f`や`i32::f`のように、1つ目の名前が、モジュールの中から探すものではない場合は、それが表す型
+    pub base: Option<RRType>,
+    /// 式の中で、`Vec::<i32>::new`のように書いた型引数と、それが何番目の名前の後ろにあるか
+    pub generics: Vec<(usize, Vec<RRType>)>,
+}
+
+impl Path {
+    /// 最後の名前
+    pub fn name(&self) -> &str {
+        self.segments.last().unwrap()
+    }
+
+    /// 後ろから`i`番目の名前に書いた型引数
+    pub fn generics_from_end(&self, i: usize) -> Option<&Vec<RRType>> {
+        self.generics
+            .iter()
+            .find(|(index, _)| index + i + 1 == self.segments.len())
+            .map(|(_, args)| args)
+    }
+}
+
+/// 呼び出しではないパスが表す値
+#[derive(Clone, Debug, PartialEq)]
+pub enum PathValue {
+    Variant(Rc<EnumDef>, EnumObject),
+    /// フィールドのある`enum`の、フィールドのない値を作る関数
+    Constructor(Callee),
+    StaticField(StaticField),
+    /// 値として使う関数と、その値の型。クロージャと同じように、型は型検査で決まる
+    Function(Callee, RRType),
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum NodeKind<'a> {
+    Integer {
+        ty: RRType,
+        num: i128, // -?[1-9][0-9]*
+    },
+    Float {
+        ty: RRType,
+        num: FloatLit, // -?[1-9][0-9]*\.[0-9]+
+    },
+    String {
+        ty: RRType,
+        str: String, // ".*"
+    },
+    Builtin {
+        kind: Builtin,
+        args: Vec<Node<'a>>,
+    },
+    Let {
+        obj: Rc<RefCell<Object>>,
+        init: Option<Box<Node<'a>>>,
+    },
+    Call {
+        path: Path,
+        args: Vec<Node<'a>>,
+        callee: CalleeCell,
+    },
+    Method {
+        expr: Box<Node<'a>>,
+        ident: String,
+        /// `a.f::<i32>()`の`<i32>`
+        generics: Option<Vec<RRType>>,
+        args: Vec<Node<'a>>,
+        /// 式を書いたモジュール。使えるトレイトを調べるために使う
+        scope: Rc<[String]>,
+        /// 言語に組み込まれているメソッドの場合は、中身は`None`のままになる
+        callee: CalleeCell,
+        derefs: Derefs,
+    },
+    /// `f(..)`の形の、変数や式の値の呼び出し。`f.Invoke(..)`と同じ意味になる
+    CallValue {
+        expr: Box<Node<'a>>,
+        /// 変数の場合は、その名前。変数の値を呼び出せない場合は、同じ名前の関数を呼び出す
+        path: Option<Path>,
+        args: Vec<Node<'a>>,
+        callee: CalleeCell,
+    },
+    /// クロージャの本体は、外側の関数の`closures`にある
+    Lambda {
+        name: String,
+    },
+    /// `Point { x: 1, y: 2 }`か`Shape::Circle { radius: 1.0 }`。フィールドの値は、書いた順番に計算する
+    Struct {
+        /// 構造体の値を作るための、一時的な変数
+        obj: Rc<RefCell<Object>>,
+        path: Path,
+        names: Vec<FieldName<'a>>,
+        values: Vec<Node<'a>>,
+        /// `enum`の値の場合は、値を作る関数。型検査で決まる
+        constructor: VariantCell,
+    },
+    Field {
+        expr: Box<Node<'a>>,
+        ident: String,
+        derefs: Derefs,
+    },
+    Variable {
+        obj: Rc<RefCell<Object>>,
+    },
+    ArrayRef {
+        expr: Box<Node<'a>>,
+        idx: Box<Node<'a>>,
+    },
+    /// `enum`の値と、.NETの静的なフィールドと、呼び出さずに値として使う関数
+    Path {
+        path: Path,
+        /// 型検査で決まる
+        value: Rc<RefCell<Option<PathValue>>>,
+    },
+    Block {
+        stmts: Vec<Node<'a>>,
+    },
+    If {
+        cond: Box<Node<'a>>,
+        then: Box<Node<'a>>,
+        els: Option<Box<Node<'a>>>,
+    },
+    Match {
+        kind: MatchKind,
+        expr: Box<Node<'a>>,
+        /// `expr`の型。型検査で決まる
+        ty: RRType,
+        arms: Vec<Arm<'a>>,
+    },
+    While {
+        cond: Box<Node<'a>>,
+        then: Box<Node<'a>>,
+        loop_seq: usize,
+    },
+    Loop {
+        then: Box<Node<'a>>,
+        loop_seq: usize,
+        has_break: bool,
+    },
+    /// `for pattern in iter { .. }`
+    For {
+        iter: Box<Node<'a>>,
+        /// パターンと、本体
+        arm: Box<Arm<'a>>,
+        loop_seq: usize,
+    },
+    /// `begin..end`か`begin..=end`
+    Range {
+        begin: Box<Node<'a>>,
+        end: Box<Node<'a>>,
+        is_inclusive: bool,
+        /// `for`に直接書いた場合以外で、範囲の値を作る関数
+        callee: CalleeCell,
+    },
+    Assign {
+        lhs: Box<Node<'a>>,
+        rhs: Box<Node<'a>>,
+    },
+    Return {
+        expr: Option<Box<Node<'a>>>,
+        func_retty: RRType,
+    },
+    Break {
+        loop_seq: usize,
+    },
+    Continue {
+        loop_seq: usize,
+    },
+    /// `expr?`
+    Try {
+        expr: Box<Node<'a>>,
+        /// `expr`の型。型検査で決まる
+        ty: RRType,
+        func_retty: RRType,
+    },
+    Cast {
+        ty: RRType,
+        expr: Box<Node<'a>>,
+    },
+    UnaryOp {
+        kind: UnaryOpKind,
+        expr: Box<Node<'a>>,
+    },
+    BinaryOp {
+        kind: BinaryOpKind,
+        lhs: Box<Node<'a>>,
+        rhs: Box<Node<'a>>,
+    },
+    ShortCircuitOp {
+        kind: ShortCircuitOpKind,
+        lhs: Box<Node<'a>>,
+        rhs: Box<Node<'a>>,
+    },
+    Semi {
+        expr: Box<Node<'a>>,
+    },
+    Empty,
+}
+
+impl fmt::Display for UnaryOpKind {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        match self {
+            UnaryOpKind::Neg => write!(f, "-"),
+            UnaryOpKind::Not => write!(f, "!"),
+            UnaryOpKind::Ref => write!(f, "&"),
+            UnaryOpKind::Deref => write!(f, "*"),
+        }
+    }
+}
+
+impl fmt::Display for BinaryOpKind {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        match self {
+            BinaryOpKind::Add => write!(f, "+"),
+            BinaryOpKind::Sub => write!(f, "-"),
+            BinaryOpKind::Mul => write!(f, "*"),
+            BinaryOpKind::Div => write!(f, "/"),
+            BinaryOpKind::Rem => write!(f, "%"),
+            BinaryOpKind::BitXor => write!(f, "^"),
+            BinaryOpKind::BitAnd => write!(f, "&"),
+            BinaryOpKind::BitOr => write!(f, "|"),
+            BinaryOpKind::Shl => write!(f, "<<"),
+            BinaryOpKind::Shr => write!(f, ">>"),
+            BinaryOpKind::Eq => write!(f, "=="),
+            BinaryOpKind::Lt => write!(f, "<"),
+            BinaryOpKind::Le => write!(f, "<="),
+            BinaryOpKind::Ne => write!(f, "!="),
+            BinaryOpKind::Gt => write!(f, ">"),
+            BinaryOpKind::Ge => write!(f, ">="),
+        }
+    }
+}
+
+impl fmt::Display for ShortCircuitOpKind {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        match self {
+            ShortCircuitOpKind::And => write!(f, "&&"),
+            ShortCircuitOpKind::Or => write!(f, "||"),
+        }
+    }
+}
+
+/// `Point { x: 1, y }`や、そのパターンに書いた、フィールドの名前
+#[derive(Clone, Debug, PartialEq)]
+pub struct FieldName<'a> {
+    pub name: String,
+    pub token: &'a [Token],
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Builtin {
+    Assert,
+    AssertEq,
+    Panic,
+    Print,
+    Println,
+    ReadLine,
+}
+
+impl Builtin {
+    /// `name!(..)`の`name`から探す
+    pub fn from_name(name: &str) -> Option<Self> {
+        Some(match name {
+            "assert" => Builtin::Assert,
+            "assert_eq" => Builtin::AssertEq,
+            "panic" => Builtin::Panic,
+            "print" => Builtin::Print,
+            "println" => Builtin::Println,
+            "read_line" => Builtin::ReadLine,
+            _ => return None,
+        })
+    }
+}

@@ -1,0 +1,14 @@
+// The contents of the module are in `shape.ad`
+mod shape;
+
+use shape::{Circle, Rect, Shape, square};
+
+fn main() {
+    print_shape(&Circle::new(1.0));
+    print_shape(&Rect::new(3.0, 4.0));
+    print_shape(&square(5.0));
+}
+
+fn print_shape<T: Shape>(shape: &T) {
+    println!("{}: area = {}, perimeter = {}", shape.name(), shape.area(), shape.perimeter());
+}

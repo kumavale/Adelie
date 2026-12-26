@@ -1,0 +1,198 @@
+//! 関数の本体から、ILを生成する
+
+mod builtin;
+mod call;
+mod check;
+mod control;
+mod field;
+mod for_loop;
+pub mod il;
+pub mod item;
+mod literal;
+mod operator;
+mod pattern;
+mod trait_item;
+mod try_op;
+pub mod unit;
+mod variable;
+
+use crate::codegen::builtin::gen_il_builtin;
+use crate::codegen::call::{gen_il_call, gen_il_lambda, gen_il_method};
+use crate::codegen::control::{
+    break_label, continue_label, gen_il_block, gen_il_if, gen_il_jump, gen_il_loop, gen_il_match,
+    gen_il_return, gen_il_semi, gen_il_while,
+};
+use crate::codegen::field::{gen_il_field, gen_il_struct, gen_il_variant};
+use crate::codegen::for_loop::gen_il_for;
+use crate::codegen::literal::{gen_il_float, gen_il_integer, gen_il_string};
+use crate::codegen::operator::{
+    gen_il_assign, gen_il_binaryop, gen_il_cast, gen_il_deref, gen_il_shortcircuitop,
+    gen_il_unaryop,
+};
+use crate::codegen::try_op::gen_il_try;
+use crate::codegen::unit::push_il_unit;
+use crate::codegen::variable::{
+    gen_il_array_ref, gen_il_let, gen_il_path, gen_il_variable, push_il_load_indirect,
+};
+use crate::error::Result;
+use crate::program::Program;
+use crate::program::callee::DELEGATE_METHOD;
+use crate::program::types::{RRType, Type};
+use crate::syntax::ast::{Access, Node, NodeKind, UnaryOpKind};
+
+/// 式や文のILを出力する。型検査が成功していることを前提にしている。
+/// `access`によっては、値ではなくアドレスを積む。`()`型の値は積まない
+pub fn gen_il(node: Node, p: &Program, access: Access) -> Result<RRType> {
+    let needs_temporary = access != Access::Value && !node.is_place();
+    let mut is_address = false; // 既にアドレスを積んだか
+    let token = node.token;
+    let ty = match node.kind {
+        NodeKind::Integer { ty, num } => gen_il_integer(token, p, ty, num),
+        NodeKind::Float { ty, num } => gen_il_float(token, p, ty, num),
+        NodeKind::String { ty, str } => gen_il_string(p, ty, &str),
+        NodeKind::Builtin { kind, args } => gen_il_builtin(token, p, kind, args),
+        NodeKind::Let { obj, init } => gen_il_let(token, p, &obj.borrow(), init),
+        NodeKind::Call { args, callee, .. } => gen_il_call(token, p, callee.take().unwrap(), args),
+        NodeKind::Method {
+            expr,
+            ident,
+            args,
+            callee,
+            derefs,
+            ..
+        } => gen_il_method(
+            token,
+            p,
+            expr.into_dereferenced(&derefs),
+            &ident,
+            callee.take(),
+            args,
+        ),
+        NodeKind::CallValue {
+            expr, args, callee, ..
+        } => match callee.take().unwrap() {
+            callee if callee.is_delegate() => {
+                gen_il_method(token, p, *expr, DELEGATE_METHOD, Some(callee), args)
+            }
+            callee => gen_il_call(token, p, callee, args),
+        },
+        NodeKind::Lambda { name } => gen_il_lambda(p, &name),
+        NodeKind::Struct {
+            obj,
+            names,
+            values,
+            constructor,
+            ..
+        } => match constructor.take() {
+            Some(constructor) => gen_il_variant(token, p, constructor, values),
+            None => gen_il_struct(token, p, &obj.borrow(), &names, values),
+        },
+        NodeKind::Field {
+            expr,
+            ident,
+            derefs,
+        } => gen_il_field(p, access, expr.into_dereferenced(&derefs), &ident),
+        NodeKind::Variable { obj } => Ok(gen_il_variable(p, access, &obj.borrow())),
+        NodeKind::ArrayRef { expr, idx } => gen_il_array_ref(p, access, *expr, *idx),
+        NodeKind::Path { value, .. } => gen_il_path(token, p, value.take().unwrap()),
+        NodeKind::Block { stmts } => gen_il_block(p, stmts),
+        NodeKind::If { cond, then, els } => gen_il_if(token, p, *cond, *then, els),
+        NodeKind::Match {
+            kind, expr, arms, ..
+        } => gen_il_match(token, p, kind, *expr, arms),
+        NodeKind::While {
+            cond,
+            then,
+            loop_seq,
+        } => gen_il_while(p, *cond, *then, loop_seq),
+        NodeKind::Loop {
+            then,
+            loop_seq,
+            has_break,
+        } => gen_il_loop(p, *then, loop_seq, has_break),
+        NodeKind::For {
+            iter,
+            arm,
+            loop_seq,
+        } => gen_il_for(p, *iter, *arm, loop_seq),
+        NodeKind::Range {
+            begin, end, callee, ..
+        } => gen_il_call(token, p, callee.take().unwrap(), vec![*begin, *end]),
+        NodeKind::Assign { lhs, rhs } => gen_il_assign(token, p, *lhs, *rhs),
+        NodeKind::Return { expr, func_retty } => gen_il_return(token, p, expr, func_retty),
+        NodeKind::Break { loop_seq } => gen_il_jump(p, loop_seq, &break_label(loop_seq)),
+        NodeKind::Continue { loop_seq } => gen_il_jump(p, loop_seq, &continue_label(loop_seq)),
+        NodeKind::Try {
+            expr, func_retty, ..
+        } => gen_il_try(token, p, *expr, &func_retty),
+        NodeKind::Cast { ty: new_type, expr } => gen_il_cast(token, p, new_type, *expr),
+        NodeKind::UnaryOp {
+            kind: UnaryOpKind::Deref,
+            expr,
+        } => gen_il_deref(token, p, access, *expr).map(|(ty, pushed_address)| {
+            is_address = pushed_address;
+            ty
+        }),
+        NodeKind::UnaryOp { kind, expr } => gen_il_unaryop(token, p, kind, *expr),
+        NodeKind::BinaryOp { kind, lhs, rhs } => gen_il_binaryop(token, p, kind, *lhs, *rhs),
+        NodeKind::ShortCircuitOp { kind, lhs, rhs } => gen_il_shortcircuitop(p, kind, *lhs, *rhs),
+        NodeKind::Semi { expr } => gen_il_semi(p, *expr),
+        NodeKind::Empty => Ok(RRType::new(Type::Unit)),
+    };
+    if needs_temporary {
+        let name = p.next_temporary();
+        if let Ok(ty) = &ty
+            && access.needs_address(&ty.get_type())
+            && !is_address
+        {
+            // `()`型の値はどれも同じなので、変数に入れなくてもよい
+            if !ty.is_type(&Type::Unit) {
+                p.push_il_text(format!("stloc {name}"));
+            }
+            p.push_il_text(format!("ldloca {name}"));
+        }
+    }
+    ty
+}
+
+/// 変数や引数などに入れる値の式。`gen_il`とは違って、`()`型の値も積む。
+/// `stacked`は、この式より前に積んで、スタックに残っている値の数
+pub fn gen_il_operand(node: Node, p: &Program, stacked: usize) -> Result<RRType> {
+    let outer = p.stacked.get();
+    p.stacked.set(outer + stacked);
+    let ty = gen_il(node, p, Access::Value);
+    p.stacked.set(outer);
+    if ty.as_ref().is_ok_and(|ty| ty.is_type(&Type::Unit)) {
+        push_il_unit(p);
+    }
+    ty
+}
+
+/// トレイトのメソッドの前にある式。値の型に関わらず、アドレスを積む
+fn gen_il_reference(node: Node, p: &Program) -> Result<()> {
+    let mut ty = gen_il(node, p, Access::Reference)?.get_type();
+    while let Type::Ptr(target) = ty {
+        ty = target.get_type();
+        if matches!(ty, Type::Ptr(_)) {
+            push_il_load_indirect(p, &ty);
+        }
+    }
+    Ok(())
+}
+
+/// メソッドやフィールドの前にある式。値型の場合は、アドレスを積む。
+/// 参照の場合は、参照先の値かアドレスを積んで、参照先の型を返す
+fn gen_il_receiver(node: Node, p: &Program) -> Result<Type> {
+    let mut ty = gen_il(node, p, Access::Receiver)?.get_type();
+    while let Type::Ptr(target) = ty {
+        ty = target.get_type();
+        if !Access::Receiver.needs_address(&ty) {
+            push_il_load_indirect(p, &ty);
+        }
+    }
+    Ok(ty)
+}
+
+fn label_seq() -> usize {
+    crate::seq!()
+}

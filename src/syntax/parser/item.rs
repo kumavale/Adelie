@@ -1,0 +1,516 @@
+//! モジュール、`use`、`extern`、型の宣言
+//!
+//! ```text
+//! Program :
+//!     ItemWithAttrs *
+//! ItemWithAttrs :
+//!     OuterAttr * Item
+//! Item :
+//!     Visibility ?
+//!   (
+//!     Function
+//!   | Mod
+//!   | ForeignMod
+//!   | Struct
+//!   | Enum
+//!   | Trait
+//!   | Implementation
+//!   | UseDeclaration
+//!   )
+//! Mod :
+//!     `mod` IDENTIFIER ( `{` Item * `}` | `;` )
+//! UseDeclaration :
+//!     `use` UseTree `;`
+//! UseTree :
+//!     ( SimplePath `::` ) ? ( `*` | `{` ( UseTree ( `,` UseTree ) * `,` ? ) ? `}` )
+//!   | SimplePath ( `as` IDENTIFIER ) ?
+//! ForeignMod :
+//!     `extern` `{` ForeignItem * `}`
+//! ForeignItem :
+//!     Function
+//!   | Struct
+//!   | Implementation
+//! Struct :
+//!     `struct` IDENTIFIER GenericParams ? `{` StructFields ? `}`
+//! StructFields :
+//!     StructField ( `,` StructField ) * `,` ?
+//! StructField :
+//!     Visibility ? IDENTIFIER `:` Type
+//! Enum :
+//!     `enum` IDENTIFIER `{` ( EnumVariant ( `,` EnumVariant ) * `,` ? ) ? `}`
+//! EnumVariant :
+//!     ( `#` `[` `default` `]` ) ? IDENTIFIER ( `=` INTEGER_LITERAL | `(` Type ( `,` Type ) * `,` ? `)` | `{` StructFields ? `}` ) ?
+//! ```
+
+use crate::dotnet::assembly::{assembly_name, is_network_path, is_valid_assembly_name};
+use crate::error::{Location, e0000, e0001, e0005, e0008};
+use crate::program::class::{Class, ClassKind, EnumDef, Variant};
+use crate::program::function::Function;
+use crate::program::namespace::{FOREIGN_MODULE, Import, Visibility, is_block};
+use crate::program::object::{EnumObject, Object, ObjectKind};
+use crate::program::types::{RRType, Type};
+use crate::source::Source;
+use crate::syntax::item::{Attribute, Item, ItemKind};
+use crate::syntax::keyword::Keyword;
+use crate::syntax::parser::attribute::parse_public_key_token;
+use crate::syntax::parser::pattern::Variable;
+use crate::syntax::parser::{Link, Parser};
+use crate::syntax::token::{Delimiter, LiteralKind, TokenKind};
+use std::cell::RefCell;
+use std::rc::Rc;
+
+impl<'a> Parser<'a> {
+    pub(super) fn parse_item_mod(&mut self) -> ItemKind<'a> {
+        let name_idx = self.idx;
+        let id = self.expect_ident();
+        self.current_mod.push(id.to_string());
+        let items = if self.eat(TokenKind::Semi) {
+            self.parse_file(name_idx)
+        } else {
+            self.parse_braced_items()
+        };
+        self.current_mod.pop();
+        ItemKind::Mod(id, items)
+    }
+
+    /// `mod foo;`で読み込んだファイル。`name_idx`は、`foo`のトークンの位置
+    fn parse_file(&mut self, name_idx: usize) -> Vec<Item<'a>> {
+        self.source
+            .modules
+            .get(&name_idx)
+            .map_or(vec![], |source| self.parse_source(source))
+    }
+
+    pub(super) fn parse_source(&mut self, source: &'a Source) -> Vec<Item<'a>> {
+        let outer_source = std::mem::replace(&mut self.source, source);
+        let outer_tokens = std::mem::replace(&mut self.tokens, &source.tokens);
+        let outer_idx = std::mem::replace(&mut self.idx, 0);
+        let items = self.parse_items();
+        self.source = outer_source;
+        self.tokens = outer_tokens;
+        self.idx = outer_idx;
+        items
+    }
+
+    pub(super) fn parse_items(&mut self) -> Vec<Item<'a>> {
+        std::iter::from_fn(|| self.parse_item_with_attrs()).collect()
+    }
+
+    /// `{` Item * `}`
+    fn parse_braced_items(&mut self) -> Vec<Item<'a>> {
+        self.expect(TokenKind::OpenDelim(Delimiter::Brace));
+        let items = self.nested(Self::parse_items);
+        self.expect(TokenKind::CloseDelim(Delimiter::Brace));
+        items
+    }
+
+    pub(super) fn parse_item_use(&mut self, vis: &Visibility) {
+        let err_count = self.errors.borrow().err_count();
+        self.parse_use_tree(vis, vec![]);
+        if self.errors.borrow().err_count() == err_count {
+            self.expect(TokenKind::Semi);
+            return;
+        }
+        // 同じ原因のエラーが続くので、`;`まで読み飛ばす
+        while !self.is_eof() && !self.eat(TokenKind::Semi) {
+            self.bump();
+        }
+    }
+
+    /// `segments`は、外側の`{`より前にあるパス
+    fn parse_use_tree(&mut self, vis: &Visibility, mut segments: Vec<String>) {
+        let begin = self.idx;
+        // `use a::{self};`は、`a`を取り込む
+        let is_self = !segments.is_empty() && self.eat_keyword(Keyword::SelfLower);
+        loop {
+            if is_self {
+                break;
+            }
+            if self.eat(TokenKind::OpenDelim(Delimiter::Brace)) {
+                while !self.eat_close(Delimiter::Brace) {
+                    self.nested(|this| this.parse_use_tree(vis, segments.clone()));
+                    if !self.eat(TokenKind::Comma)
+                        && !self.check(TokenKind::CloseDelim(Delimiter::Brace))
+                    {
+                        e0008(self.here());
+                        self.close_delimiter(Delimiter::Brace);
+                        break;
+                    }
+                }
+                return;
+            }
+            if !segments.is_empty() && self.eat(TokenKind::Star) {
+                self.push_import(vis, segments, None, false, begin);
+                return;
+            }
+            let segment = self.expect_segment(&segments);
+            if segment.is_empty() {
+                return;
+            }
+            segments.push(segment);
+            if !self.eat(TokenKind::PathSep) {
+                break;
+            }
+        }
+        let name = if self.eat_keyword(Keyword::As) {
+            self.expect_ident()
+        } else {
+            segments.last().unwrap().clone()
+        };
+        if matches!(name.as_str(), "crate" | "self" | "super") {
+            let path = segments.join("::");
+            e0000(
+                self.at(begin..self.idx),
+                &format!("`{path}` must be imported with a name: `use {path} as name;`"),
+            );
+            return;
+        }
+        self.push_import(vis, segments, Some(name), is_self, begin);
+    }
+
+    pub(super) fn push_import(
+        &mut self,
+        vis: &Visibility,
+        segments: Vec<String>,
+        name: Option<String>,
+        is_self: bool,
+        begin: usize,
+    ) {
+        let path = self.path(segments);
+        self.imports.push(Import {
+            path,
+            name,
+            is_self,
+            vis: vis.clone(),
+            token: &self.tokens[begin..self.idx],
+        });
+    }
+
+    pub(super) fn parse_item_foreign_mod(&mut self, attrs: &[Attribute]) -> Vec<Item<'a>> {
+        let begin = self.idx - 1;
+        let at = self.at(begin..=begin + 1);
+        let attr = attrs.iter().find(|attr| attr.find_item("link").is_some());
+        let mut reference = attr
+            .and_then(|attr| attr.find_value("name"))
+            .filter(|name| name.ends_with(".dll"));
+        match reference {
+            None => e0000(at, "specify the `.dll` file"),
+            Some(name) if is_network_path(name) => {
+                e0000(at, &format!("`{name}` is a file on the network"));
+                at.help("copy it next to the source file, and specify the relative path");
+                reference = None;
+            }
+            Some(name) if !is_valid_assembly_name(assembly_name(name)) => {
+                e0000(at, &format!("invalid file name: `{name}`"));
+                reference = None;
+            }
+            Some(_) => (),
+        }
+        if let Some(token) = attr.and_then(|attr| attr.find_value("publickeytoken"))
+            && parse_public_key_token(token).is_none()
+        {
+            e0000(at, &format!("invalid `publickeytoken`: `{token}`"));
+            at.help("write 16 hexadecimal digits, such as `B0 3F 5F 7F 11 D5 0A 3A`");
+        }
+        let link = reference.map(|name| name.to_string());
+        let reference = reference.map(|name| assembly_name(name).to_string());
+
+        let outer_reference = std::mem::replace(&mut self.foreign_reference, reference);
+        let outer_is_foreign = std::mem::replace(&mut self.is_foreign, true);
+        self.current_mod.push(FOREIGN_MODULE.to_string());
+        let mut items = self.parse_braced_items();
+        self.current_mod.pop();
+        self.foreign_reference = outer_reference;
+        self.is_foreign = outer_is_foreign;
+        if let Some(name) = link {
+            self.links.push(Link {
+                name,
+                is_empty: items.is_empty(),
+                token: &self.tokens[begin..=begin + 1],
+            });
+        }
+
+        items.retain(|item| {
+            let is_supported = !matches!(item.kind, ItemKind::ForeignMod(_) | ItemKind::Trait(_));
+            if !is_supported {
+                e0000(
+                    Location::new(&self.errors, &item.token[..1]),
+                    "not supported in `extern` blocks",
+                );
+            }
+            is_supported
+        });
+        items
+    }
+
+    /// 解析中のモジュールにある型の、ILでの場所。`extern`の中の場合は、.NETの名前空間になる
+    pub(super) fn type_path(&self) -> Vec<String> {
+        let begin = self
+            .current_mod
+            .iter()
+            .rposition(|segment| segment == FOREIGN_MODULE)
+            .map_or(0, |i| i + 1);
+        self.current_mod[begin..]
+            .iter()
+            .filter(|segment| !is_block(segment))
+            .cloned()
+            .collect()
+    }
+
+    /// `name`という名前のフィールドの型
+    fn parse_field_type(&mut self, name: &str) -> Option<RRType> {
+        let begin = self.idx;
+        let ty = self.type_no_bounds()?;
+        if matches!(ty.get_type(), Type::Ptr(_)) {
+            // .NETでは、参照を変数や引数以外に入れることができない
+            e0000(
+                self.at(begin..self.idx),
+                &format!("cannot store a reference in the field `{name}`"),
+            );
+        }
+        Some(ty)
+    }
+
+    /// `enum`の値の、フィールドの宣言。開き括弧は、既に読んでいる
+    fn parse_variant_fields(&mut self, delimiter: Delimiter) -> Vec<Variable> {
+        let mut fields: Vec<Variable> = vec![];
+        while !self.eat_close(delimiter) {
+            let name = if delimiter == Delimiter::Brace {
+                let name = self.expect_ident();
+                if name.is_empty() {
+                    self.close_delimiter(delimiter);
+                    break;
+                }
+                if fields.iter().any(|field| field.borrow().name == name) {
+                    e0005(self.prev(), &name);
+                }
+                self.expect(TokenKind::Colon);
+                name
+            } else {
+                fields.len().to_string()
+            };
+            let Some(ty) = self.parse_field_type(&name) else {
+                self.close_delimiter(delimiter);
+                break;
+            };
+            fields.push(Rc::new(RefCell::new(Object::new(
+                name,
+                fields.len(),
+                ObjectKind::Field,
+                ty,
+                false,
+            ))));
+            if !self.eat(TokenKind::Comma) && !self.check(TokenKind::CloseDelim(delimiter)) {
+                e0001(self.here(), TokenKind::CloseDelim(delimiter));
+                self.close_delimiter(delimiter);
+                break;
+            }
+        }
+        fields
+    }
+
+    pub(super) fn parse_item_enum(&mut self) -> ItemKind<'a> {
+        let name_idx = self.idx;
+        let name = self.expect_ident();
+        let mut ed = EnumDef::new(
+            name.clone(),
+            self.type_path(),
+            self.foreign_reference.clone(),
+        );
+        let mut cl = Class::new(
+            ClassKind::Struct,
+            name.clone(),
+            self.type_path(),
+            self.foreign_reference.clone(),
+        );
+        cl.generics = self.parse_type_generics(&name, "an enum");
+        self.expect(TokenKind::OpenDelim(Delimiter::Brace));
+        let mut variants: Vec<Variant> = vec![];
+        let mut value: i64 = 0;
+        // `= 1`のように、値を指定した場所
+        let mut explicit = None;
+        while !self.eat_close(Delimiter::Brace) {
+            let attr_idx = self.idx;
+            let is_default = self.eat(TokenKind::Pound) && self.parse_default_attr();
+            let ident = self.expect_ident();
+            if ident.is_empty() {
+                self.close_delimiter(Delimiter::Brace);
+                break;
+            }
+            if is_default && let Some(default) = ed.default.replace(ident.clone()) {
+                e0000(
+                    self.at(attr_idx..self.idx),
+                    &format!("`{default}` is already the default value of `{}`", ed.name),
+                );
+            }
+            if ed.fields.iter().any(|field| field.name == ident) {
+                e0005(self.prev(), &ident);
+            }
+
+            let delimiter = [Delimiter::Parenthesis, Delimiter::Brace]
+                .into_iter()
+                .find(|delimiter| self.eat(TokenKind::OpenDelim(*delimiter)));
+            let fields = delimiter
+                .map(|delimiter| self.parse_variant_fields(delimiter))
+                .unwrap_or_default();
+            if is_default && delimiter.is_some() {
+                e0000(
+                    self.at(attr_idx..self.idx),
+                    "`#[default]` can be used only for a value without fields",
+                );
+                self.at(attr_idx..self.idx).help(&format!(
+                    "implement the trait: `impl Default for {name} {{ .. }}`"
+                ));
+            }
+            let mut constructor = Function::new(&ident, self.type_path(), false);
+            constructor.rettype = RRType::new(cl.ty());
+            for (i, field) in fields.iter().enumerate() {
+                let field = field.borrow();
+                constructor
+                    .symbol_table
+                    .borrow_mut()
+                    .push(Object::new_param(
+                        field.name.clone(),
+                        i,
+                        field.ty.clone(),
+                        false,
+                    ));
+            }
+            variants.push(Variant {
+                name: ident.clone(),
+                delimiter,
+                fields,
+                constructor: Rc::new(constructor),
+                is_default,
+            });
+
+            if self.check(TokenKind::Assign) {
+                explicit = Some(self.idx);
+            }
+            if self.eat(TokenKind::Assign) {
+                if let TokenKind::Literal(LiteralKind::Integer(new_value)) = self.token_kind() {
+                    // enumの値は`int32`になる
+                    if let Ok(new_value) = i32::try_from(*new_value) {
+                        value = new_value as i64;
+                    } else {
+                        e0000(self.here(), "literal out of range for `i32`");
+                    }
+                } else {
+                    let message = format!("expected `isize`, found `{}`", self.token_kind());
+                    e0000(self.here(), &message);
+                }
+                self.bump();
+            }
+
+            if value > i32::MAX as i64 {
+                let message = format!(
+                    "enum discriminant overflowed: the value of `{ident}` does not fit in `i32`"
+                );
+                e0000(self.prev(), &message);
+            }
+            ed.fields.push(EnumObject::new(ident, value));
+            value += 1;
+
+            if !self.eat(TokenKind::Comma) && !self.check(TokenKind::CloseDelim(Delimiter::Brace)) {
+                e0008(self.here());
+            }
+        }
+        self.type_params.clear();
+        self.reject_assoc_types("an enum");
+        if cl.generics.is_empty() && variants.iter().all(|variant| variant.delimiter.is_none()) {
+            return ItemKind::Enum(ed);
+        }
+        if self.is_foreign {
+            e0000(
+                self.at(name_idx..=name_idx),
+                "the values of a .NET enum cannot have fields",
+            );
+        } else if let Some(idx) = explicit {
+            e0000(
+                self.at(idx..=idx + 1),
+                "a number cannot be specified for the values of an enum with fields",
+            );
+        }
+        self.structs
+            .push((cl.ty(), &self.tokens[name_idx..=name_idx]));
+        cl.variants = Some(variants);
+        ItemKind::Class(cl)
+    }
+
+    pub(super) fn parse_item_class(&mut self, kind: ClassKind) -> Class<'a> {
+        if !self.is_foreign && matches!(kind, ClassKind::Class | ClassKind::NestedClass(_)) {
+            e0000(
+                self.at(self.idx - 1..=self.idx),
+                "`class` must be inside an extern block",
+            );
+        }
+        let name_idx = self.idx;
+        let name = self.expect_ident();
+        self.current_class.push(name.to_string());
+        let mut cl = Class::new(
+            kind.clone(),
+            name,
+            self.type_path(),
+            self.foreign_reference.clone(),
+        );
+        cl.generics = self.parse_type_generics(&cl.name, "a struct");
+        if !self.is_foreign {
+            self.structs
+                .push((cl.ty(), &self.tokens[name_idx..=name_idx]));
+        }
+
+        if self.eat(TokenKind::Colon) {
+            // クラスの継承
+            cl.base = self.type_no_bounds();
+        }
+
+        self.expect(TokenKind::OpenDelim(Delimiter::Brace));
+        while !self.eat_close(Delimiter::Brace) {
+            if self.eat_keyword(Keyword::Class) {
+                // nested class
+                let class = self.parse_item_class(ClassKind::NestedClass(cl.name.to_string()));
+                cl.nested_class.push(class);
+                self.eat(TokenKind::Comma);
+            } else if self.eat_keyword(Keyword::Impl) {
+                // impl of nested class
+                self.parse_item_impl();
+                self.eat(TokenKind::Comma);
+            } else {
+                // field
+                let vis = self.parse_visibility();
+                let ident = self.expect_ident();
+                if ident.is_empty() {
+                    self.close_delimiter(Delimiter::Brace);
+                    break;
+                }
+
+                self.expect(TokenKind::Colon);
+                let ty = self.parse_field_type(&ident);
+
+                if cl.field.contains(&ident) {
+                    e0005(self.prev(), &ident);
+                }
+                if let Some(ty) = ty {
+                    let mut obj = Object::new(
+                        ident,
+                        cl.field.offset(ObjectKind::Field),
+                        ObjectKind::Field,
+                        ty,
+                        false,
+                    );
+                    obj.vis = vis;
+                    cl.field.push(Rc::new(RefCell::new(obj)));
+                }
+                if !self.eat(TokenKind::Comma)
+                    && !self.check(TokenKind::CloseDelim(Delimiter::Brace))
+                {
+                    e0008(self.here());
+                }
+            }
+        }
+        self.current_class.pop();
+        self.type_params.clear();
+        self.reject_assoc_types("a struct");
+        cl
+    }
+}

@@ -1,0 +1,232 @@
+// 演算子で計算できるようにする、標準のトレイト
+
+use std::ops::{Add, Div, Mul, Neg, Rem, Sub};
+
+#[derive(Copy, Eq, Default)]
+struct Point { x: i32, y: i32 }
+
+impl Add for Point { fn add(self, other: Point) -> Point { Point { x: self.x + other.x, y: self.y + other.y } } }
+impl Sub for Point { fn sub(self, other: Self) -> Self { Self { x: self.x - other.x, y: self.y - other.y } } }
+impl Mul for Point { fn mul(self, other: Point) -> Point { Point { x: self.x * other.x, y: self.y * other.y } } }
+impl Div for Point { fn div(self, other: Point) -> Point { Point { x: self.x / other.x, y: self.y / other.y } } }
+impl Rem for Point { fn rem(self, other: Point) -> Point { Point { x: self.x % other.x, y: self.y % other.y } } }
+impl Neg for Point { fn neg(self) -> Point { Point { x: -self.x, y: -self.y } } }
+
+fn point(x: i32, y: i32) -> Point { Point { x, y } }
+
+fn structs() {
+    let a = point(7, 9);
+    let b = point(2, 4);
+    assert!(a + b == point(9, 13));
+    assert!(a - b == point(5, 5));
+    assert!(a * b == point(14, 36));
+    assert!(a / b == point(3, 2));
+    assert!(a % b == point(1, 1));
+    assert!(-a == point(-7, -9));
+    // 優先順位は、数値の場合と同じ
+    assert!(a + b * a == point(21, 45));
+    assert!((a + b) * a == point(63, 117));
+    assert!(-a + b == point(-5, -5));
+    assert!(a - b - b == point(3, 1));
+    assert!(a.add(b).neg() == Add::add(-a, Point::neg(b)));
+
+    let p = &a;
+    assert!(*p + b == point(9, 13));
+    let boxed = Box::new(a);
+    assert!(*boxed + b == point(9, 13));
+}
+
+struct Holder { point: Point, points: Vec<Point> }
+
+impl Holder {
+    fn shift(&mut self, by: Point) {
+        self.point += by;
+        self.points[0] -= by;
+    }
+}
+
+fn index(count: &Vec<i32>) -> i32 { count.push(0); 0 }
+
+fn assignment() {
+    let mut p = point(1, 2);
+    p += point(10, 10);
+    p -= point(1, 1);
+    p *= point(2, 3);
+    p /= point(4, 3);
+    p %= point(3, 7);
+    assert!(p == point(2, 4));
+
+    let mut points = Vec::new();
+    points.push(p);
+    let mut count = Vec::new();
+    points[index(&count)] += p;
+    assert_eq!(1, count.len());
+    let mut holder = Holder { point: p, points };
+    holder.shift(point(1, 1));
+    assert!(holder.point == point(3, 5));
+    assert!(holder.points[0] == point(3, 7));
+
+    let add = |by: Point| p += by;
+    add(point(5, 5));
+    add(point(5, 5));
+    assert!(p == point(12, 14));
+}
+
+/// 移動する型。計算すると、両方の値を使えなくなる
+#[derive(Clone, Eq)]
+struct List { items: Vec<i32> }
+
+impl Add for List {
+    fn add(mut self, other: List) -> List {
+        let mut i = 0;
+        while i < other.items.len() {
+            self.items.push(other.items[i]);
+            i += 1;
+        }
+        self
+    }
+}
+
+impl List {
+    fn of(item: i32) -> List {
+        let mut items = Vec::new();
+        items.push(item);
+        List { items }
+    }
+
+    fn sum(&self) -> i32 { sum(&self.items) }
+}
+
+struct Lists { total: List, parts: Vec<List> }
+
+impl Lists {
+    // `+=`の場合は、すぐに新しい値が入るので、移動する型の値が参照の先にあってもよい
+    fn put(&mut self, list: List) {
+        self.parts[0] += list.clone();
+        self.total += list;
+    }
+}
+
+fn moved_values() {
+    let list = List::of(1) + List::of(2) + List::of(3);
+    assert_eq!(3, list.items.len());
+    assert_eq!(6, list.sum());
+    let doubled = list.clone() + list;
+    assert_eq!(12, doubled.sum());
+
+    let mut lists = Lists { total: doubled, parts: Vec::new() };
+    lists.parts.push(List::of(5));
+    lists.put(List::of(10));
+    assert_eq!(22, lists.total.sum());
+    assert_eq!(15, lists.parts[0].sum());
+
+    let mut total = List::of(0);
+    let add = |list: List| total += list;
+    add(List::of(4));
+    add(List::of(5));
+    assert_eq!(9, total.sum());
+}
+
+fn sum<T: Add + Copy + Default>(items: &Vec<T>) -> T {
+    let mut total = T::default();
+    let mut i = 0;
+    while i < items.len() {
+        total += items[i];
+        i += 1;
+    }
+    total
+}
+
+trait Number: Add + Sub + Mul + Div + Rem + Neg + Copy {}
+impl Number for i32 {}
+impl Number for i64 {}
+impl Number for f32 {}
+impl Number for f64 {}
+impl Number for Point {}
+
+fn calculate<T: Number>(a: T, b: T) -> T { -((a + b) * a - a / b) % b }
+
+fn power<T: Mul + Copy>(x: T, n: i32) -> T { if n == 1 { x } else { x * power(x, n - 1) } }
+
+/// 計算できる型を含む場合に、計算できる型
+#[derive(Clone, Eq)]
+struct Pair<T> { a: T, b: T }
+
+impl<T: Add> Add for Pair<T> { fn add(self, other: Pair<T>) -> Pair<T> { Pair { a: self.a + other.a, b: self.b + other.b } } }
+impl<T: Neg> Neg for Pair<T> { fn neg(self) -> Self { Self { a: -self.a, b: -self.b } } }
+
+fn generics() {
+    let mut items = Vec::new();
+    items.push(point(1, 2));
+    items.push(point(3, 4));
+    assert!(sum(&items) == point(4, 6));
+
+    assert_eq!(-3, calculate(7, 5));
+    let a: i64 = 3000000000;
+    let b = 7;
+    assert_eq!(-((a + b) * a - a / b) % b, calculate(a, b));
+    let a: f32 = 7.5;
+    let b = 2.0;
+    assert_eq!(-((a + b) * a - a / b) % b, calculate(a, b));
+    assert_eq!(-1.5, calculate(7.5, 2.0));
+    assert!(calculate(point(7, 7), point(5, 5)) == point(-3, -3));
+
+    assert_eq!(81, power(3, 4));
+    assert_eq!(2.25, power(1.5, 2));
+    assert!(power(point(2, 3), 3) == point(8, 27));
+
+    assert!(Pair { a: 1, b: 2 } + Pair { a: 3, b: 4 } == Pair { a: 4, b: 6 });
+    let nested = Pair { a: Pair { a: "a", b: "b" }, b: Pair { a: "c", b: "d" } };
+    assert_eq!("bb", (nested.clone() + nested).a.b);
+    let nested = -(Pair { a: Pair { a: 1, b: 2 }, b: Pair { a: 3, b: 4 } } + Pair { a: Pair { a: 1, b: 1 }, b: Pair { a: 1, b: 1 } });
+    assert_eq!(-5, nested.b.b);
+}
+
+enum Parity { Even, Odd }
+impl Add for Parity {
+    fn add(self, other: Parity) -> Parity { if self as i32 == other as i32 { Parity::Even } else { Parity::Odd } }
+}
+
+impl<T> Add for Vec<T> {
+    fn add(self, other: Vec<T>) -> Vec<T> { if self.len() < other.len() { other } else { self } }
+}
+
+// 標準ライブラリで実装していない演算子は、組み込みの型にも実装できる
+impl Sub for string { fn sub(self, other: string) -> string { self.Replace(other, "") } }
+impl Add for System::DayOfWeek {
+    fn add(self, other: Self) -> Self { ((self as i32 + other as i32) % 7) as System::DayOfWeek }
+}
+
+fn difference<T: Sub>(a: T, b: T) -> T { a - b }
+
+fn other_types() {
+    assert_eq!(1, (Parity::Even + Parity::Odd) as i32);
+    assert_eq!(0, (Parity::Odd + Parity::Odd) as i32);
+    let mut items = Vec::new();
+    items.push(1);
+    assert_eq!(1, (Vec::new() + items).len());
+    assert_eq!("ac", "abcb" - "b");
+    assert_eq!("ac", difference("abcb", "b"));
+    assert!(System::DayOfWeek::Saturday + System::DayOfWeek::Tuesday == System::DayOfWeek::Monday);
+}
+
+/// 左から順番に計算する
+fn order() {
+    let mut log = "";
+    let value = |x: i32| -> Point { log += x.to_string(); point(x, x) };
+    assert!(value(1) + value(2) * value(3) == point(7, 7));
+    assert_eq!("123", log);
+
+    let mut a = point(1, 1);
+    assert!(a + { a = point(10, 10); a } == point(11, 11));
+    assert!(a.add({ a = point(20, 20); a }) == point(30, 30));
+}
+
+fn main() {
+    structs();
+    assignment();
+    moved_values();
+    generics();
+    other_types();
+    order();
+}

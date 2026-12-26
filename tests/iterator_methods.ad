@@ -1,0 +1,205 @@
+// `Iterator`のメソッドと、`Vec`の`iter`と`into_iter`
+
+struct Countdown { n: i32 }
+
+impl Iterator for Countdown {
+    type Item = i32;
+
+    fn next(&mut self) -> Option<i32> {
+        if self.n == 0 { return None; }
+        self.n -= 1;
+        Some(self.n + 1)
+    }
+}
+
+// `Copy`ではない型
+#[derive(Clone, Eq, Ord)]
+struct Word { text: string, items: Vec<i32> }
+
+fn word(text: string) -> Word { Word { text, items: Vec::new() } }
+
+fn words() -> Vec<Word> {
+    let mut words = Vec::new();
+    words.push(word("b"));
+    words.push(word("ccc"));
+    words.push(word("aa"));
+    words
+}
+
+fn join<I: Iterator>(items: I) -> string where I::Item: Display {
+    items.fold("", |joined, x| joined + x.to_string() + ",")
+}
+
+fn sum_of_doubled<I: Iterator<Item = i32>>(items: I) -> i32 {
+    items.map(|x| x * 2).filter(|x| *x > 2).sum()
+}
+
+fn skip_first<I: Iterator>(items: I) -> Vec<I::Item> { items.skip(1).collect() }
+
+fn adapters() {
+    assert_eq!(join((0..4).map(|x| x * x)), "0,1,4,9,");
+    assert_eq!(join((0..3).map(|x| x.ToString() + "!")), "0!,1!,2!,");
+    assert_eq!(join((0..10).filter(|x| *x % 3 == 0)), "0,3,6,9,");
+    assert_eq!(join((0..10).filter(|x| *x % 2 == 0).map(|x| x * x)), "0,4,16,36,64,");
+    // 元の値を参照するクロージャ
+    let min = 7;
+    assert_eq!(join((0..10).filter(|x| *x >= min)), "7,8,9,");
+
+    assert_eq!(join((0..10).take(3)), "0,1,2,");
+    assert_eq!(join((0..2).take(3)), "0,1,");
+    assert_eq!(join((0..2).take(0)), "");
+    assert_eq!(join((0..2).take(-1)), "");
+    assert_eq!(join((0..10).take_while(|x| *x < 3)), "0,1,2,");
+    assert_eq!(join((Countdown { n: 5 }).take_while(|x| *x != 3)), "5,4,");
+    assert_eq!(join((0..5).skip(3)), "3,4,");
+    assert_eq!(join((0..5).skip(7)), "");
+    assert_eq!(join((0..5).skip(-1)), "0,1,2,3,4,");
+    assert_eq!(join((0..10).step_by(4)), "0,4,8,");
+    assert_eq!(join((0..9).step_by(4)), "0,4,8,");
+    assert_eq!(join((0..=4).step_by(1)), "0,1,2,3,4,");
+    assert_eq!(join((0..0).step_by(2)), "");
+    assert_eq!(join((0..2).chain(Countdown { n: 2 })), "0,1,2,1,");
+    assert_eq!(join((0..0).chain(5..6).chain(8..=9)), "5,8,9,");
+
+    // 終わった後も、値を取り出さない
+    let mut it = (0..10).take_while(|x| *x != 1);
+    assert_eq!(it.next().unwrap(), 0);
+    assert!(it.next().is_none());
+    assert!(it.next().is_none());
+
+    // 値を取り出すまでは、何もしない
+    let mut calls = 0;
+    let mut it = (0..10).map(|x| { calls += 1; x });
+    assert_eq!(calls, 0);
+    it.next();
+    it.next();
+    assert_eq!(calls, 2);
+
+    // `for`でも使える
+    let mut total = 0;
+    for x in (0..10).step_by(5).map(|x| x + 1) { total = total * 10 + x; }
+    assert_eq!(total, 16);
+}
+
+fn consumers() {
+    let squares = (1..=4).map(|x| x * x).collect();
+    assert_eq!(squares.len(), 4);
+    assert_eq!(squares[3], 16);
+    let longs: Vec<i64> = (0..3).collect();
+    assert_eq!(longs[2], 2 as i64);
+
+    assert_eq!((0..10).count(), 10);
+    assert_eq!((0..0).count(), 0);
+    assert_eq!((1..=10).sum(), 55);
+    assert_eq!((1..1).sum(), 0);
+    assert_eq!((1..=3).map(|x| x as f64 / 2.0).sum(), 3.0);
+    assert_eq!(('a'..='c').map(|c| c.ToString()).sum(), "abc");
+
+    assert_eq!((3..6).min().unwrap(), 3);
+    assert_eq!((3..6).max().unwrap(), 5);
+    assert!((3..3).min().is_none());
+    assert!((3..3).max().is_none());
+    assert_eq!(words().into_iter().min().unwrap().text, "aa");
+    assert_eq!(words().into_iter().max().unwrap().text, "ccc");
+
+    assert_eq!((1..=4).fold(1, |product, x| product * x), 24);
+    assert_eq!((1..=3).fold("", |s, x| x.ToString() + s), "321");
+
+    assert!((0..5).any(|x| x == 3));
+    assert!(!(0..5).any(|x| x == 5));
+    assert!(!(0..0).any(|x| true));
+    assert!((0..5).all(|x| x < 5));
+    assert!(!(0..5).all(|x| x < 4));
+    assert!((0..0).all(|x| false));
+    assert_eq!((0..5).find(|x| *x * *x > 5).unwrap(), 3);
+    assert!((0..5).find(|x| *x > 5).is_none());
+
+    // 結果が分かった後の、残りの値
+    let mut r = 0..10;
+    assert!(r.any(|x| x == 3));
+    assert_eq!(join(r), "4,5,6,7,8,9,");
+
+    assert_eq!(sum_of_doubled(0..4), 10);
+    assert_eq!(skip_first('a'..'d').len(), 2);
+    assert_eq!(Iterator::count(0..3), 3);
+}
+
+fn vec_iterators() {
+    let mut v = Vec::new();
+    v.push(3);
+    v.push(1);
+    v.push(2);
+    assert_eq!(join(v.iter()), "3,1,2,");
+    // `iter`は値をコピーするので、クロージャは値を受け取る
+    assert_eq!(join(v.iter().map(|x| x * 2)), "6,2,4,");
+    assert_eq!(v.iter().max().unwrap(), 3);
+    let r = &v;
+    assert_eq!(r.iter().sum(), 6);
+    let mut total = 0;
+    for x in v.iter() { total = total * 10 + x; }
+    assert_eq!(total, 312);
+    assert_eq!(v.len(), 3);
+
+    // 途中で`Vec`が変わっても、終わる
+    let mut it = v.iter();
+    it.next();
+    v.pop();
+    assert_eq!(it.next().unwrap(), 1);
+    assert!(it.next().is_none());
+    let mut it = v.iter();
+    v.push(5);
+    assert_eq!(join(it), "3,1,");
+
+    let texts = words().into_iter().map(|w| w.text).collect();
+    assert_eq!(join(texts.into_iter()), "b,ccc,aa,");
+    let words = words();
+    for w in words.clone().into_iter().filter(|w| w.text.len() > 1) {
+        let mut w = w;
+        w.items.push(1);
+    }
+    assert_eq!(words.len(), 3);
+    assert_eq!(words.into_iter().map(|w| w.items.len()).sum(), 0);
+
+    let mut boxed = Box::new(Vec::new());
+    boxed.push("x");
+    assert_eq!(join(boxed.iter()), "x,");
+    assert_eq!("a-b-c".Split('-').iter().map(|s| s + ".").sum(), "a.b.c.");
+}
+
+fn reversed() {
+    assert_eq!(join((0..4).rev()), "3,2,1,0,");
+    assert_eq!(join((0..=4).rev()), "4,3,2,1,0,");
+    assert_eq!(join(('a'..='c').rev()), "c,b,a,");
+    assert_eq!(join((3..3).rev()), "");
+    assert_eq!(join((3..=3).rev()), "3,");
+    assert_eq!(join((4..=3).rev()), "");
+    // 最小の値でも、あふれずに終わる
+    let min = -2147483647 - 1;
+    assert_eq!(join((min..=min + 1).rev()), "-2147483647,-2147483648,");
+    assert_eq!(join(('\0'..='\0').rev().map(|c| c as i32)), "0,");
+
+    let mut v = Vec::new();
+    v.push("a");
+    v.push("b");
+    v.push("c");
+    assert_eq!(join(v.iter().rev()), "c,b,a,");
+    assert_eq!(join(v.iter().rev().skip(1)), "b,a,");
+    let mut n = 0;
+    for x in (0..5).rev().step_by(2) { n = n * 10 + x; }
+    assert_eq!(n, 420);
+
+    // 途中まで取り出した後で、逆の順番にする
+    let mut r = 0..5;
+    r.next();
+    assert_eq!(join(r.rev()), "4,3,2,1,");
+    let mut it = v.into_iter();
+    it.next();
+    assert_eq!(join(it.rev()), "c,b,");
+}
+
+fn main() {
+    adapters();
+    consumers();
+    vec_iterators();
+    reversed();
+}

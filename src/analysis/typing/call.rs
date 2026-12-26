@@ -1,0 +1,409 @@
+//! 関数の呼び出しと、オーバーロードの選択
+
+use crate::analysis::typing::closure::{delegate_signature, infer_closure_params};
+use crate::analysis::typing::field::{find_constructor, typing_constructor};
+use crate::analysis::typing::infer::{
+    check_known, conversion, infer_assoc_types, infer_never, push_projection, type_inference_both,
+};
+use crate::analysis::typing::method::{MethodName, typing_method_as_function, typing_method_call};
+use crate::analysis::typing::typing;
+use crate::analysis::typing::value::typing_lang_new;
+use crate::error::{Location, Result, e0000, e0013, e0014, e0029};
+use crate::program::Program;
+use crate::program::callee::{Callee, CalleeCell, DELEGATE_METHOD, Variadic};
+use crate::program::object::SymbolTable;
+use crate::program::resolve::{Def, NameKind, wrong_arity};
+use crate::program::types::{RRType, Type, TypeParam};
+use crate::syntax::ast::{Access, Builtin, Node, Path};
+use crate::syntax::token::{Delimiter, Token};
+use std::cell::RefCell;
+
+/// e.g. `(i32, string)`
+pub(super) fn describe_params(params: &[RRType]) -> String {
+    format!(
+        "`({})`",
+        params
+            .iter()
+            .map(|ty| ty.get_type().to_string())
+            .collect::<Vec<_>>()
+            .join(", ")
+    )
+}
+
+/// 可変長引数よりも、引数の数が同じ関数を優先する
+const EXPANDED_COST: usize = 50;
+
+/// 引数の型検査をして、呼び出す関数を`candidates`から選ぶ。`name`は、エラーに表示する関数の名前
+pub(super) fn typing_args(
+    token: &[Token],
+    st: &RefCell<SymbolTable>,
+    p: &Program,
+    name: &str,
+    mut candidates: Vec<Callee>,
+    args: Vec<Node>,
+) -> Result<Callee> {
+    let expanded = candidates
+        .iter()
+        .filter(|candidate| candidate.variadic == Variadic::Packed)
+        .map(|candidate| Callee {
+            variadic: Variadic::Expanded,
+            ..candidate.clone()
+        })
+        .collect::<Vec<_>>();
+    candidates.extend(expanded);
+    let only = if let [only] = &candidates[..] {
+        Some(only.clone())
+    } else {
+        None
+    };
+    if let Some(only) = &only
+        && only.params.len() != args.len()
+    {
+        e0029(p.at(token), only.params.len(), args.len());
+    }
+    if let Some(only) = &only {
+        push_projection(p, only);
+    }
+    let mut arguments = vec![];
+    for (i, arg) in args.into_iter().enumerate() {
+        arguments.push(
+            if let Some(param) = only.as_ref().and_then(|only| only.param(i)) {
+                let ty = typing(arg, st, p, Access::Value)?;
+                type_inference_both(p, &param, &ty);
+                // `map(items, |x| x + 1)`のように、クロージャの仮引数の型が、前の引数の関連型から決まることもある
+                only.iter().for_each(|only| infer_assoc_types(p, only));
+                ty
+            } else {
+                typing(arg, st, p, Access::Value)?
+            },
+        );
+    }
+    if let Some(only) = only {
+        return Ok(only);
+    }
+
+    arguments
+        .iter()
+        .for_each(|argument| infer_never(p, argument));
+    let callee = loop {
+        let available = candidates
+            .iter()
+            .filter(|candidate| candidate.accepts_argc(arguments.len()))
+            .filter_map(|candidate| infer_type_args(p, candidate, &arguments))
+            .filter_map(|candidate| Some((conversion_cost(p, &candidate, &arguments)?, candidate)))
+            .collect::<Vec<_>>();
+        // クロージャの仮引数の型が決まると、戻り値の型も使って選べるようになる
+        if !infer_closure_params(
+            p,
+            available.iter().map(|(_, candidate)| candidate),
+            &arguments,
+        ) {
+            // 同じ場合は、ジェネリックではない関数と、値を返さない関数を受け取るものと、継承先の型にあるものを優先する
+            let returns_unit =
+                |candidate: &Callee| candidate.type_args.iter().any(|ty| ty.is_type(&Type::Unit));
+            break available.into_iter().min_by_key(|(cost, candidate)| {
+                (
+                    *cost,
+                    !candidate.type_args.is_empty(),
+                    returns_unit(candidate),
+                )
+            });
+        }
+    };
+    let Some((_, callee)) = callee else {
+        report_overload(p.at(token), name, candidates, &arguments);
+        return Err(());
+    };
+    for (i, argument) in arguments.iter().enumerate() {
+        type_inference_both(p, &callee.param(i).unwrap(), argument);
+    }
+    Ok(callee)
+}
+
+/// `arguments`を渡せる関数が、`candidates`にないことを報告する
+fn report_overload(at: Location, name: &str, mut candidates: Vec<Callee>, arguments: &[RRType]) {
+    let types = arguments
+        .iter()
+        .map(|argument| argument.get_type())
+        .collect::<Vec<_>>();
+    if let Some(i) = types
+        .iter()
+        .position(|ty| ty.has_unknown() && !matches!(ty, Type::Closure(..)))
+    {
+        e0000(
+            at,
+            &format!("type annotations needed for argument {} of `{name}`", i + 1),
+        );
+        return;
+    }
+    let actual = types
+        .iter()
+        .map(|ty| ty.to_string())
+        .collect::<Vec<_>>()
+        .join(", ");
+    candidates.retain(|candidate| candidate.variadic != Variadic::Expanded);
+    candidates.sort_by_key(|candidate| candidate.params.len().abs_diff(arguments.len()));
+    // 決まっていない型引数は、名前で表示する
+    let describe = |candidate: &Callee| {
+        let Some(declared) = &candidate.declared else {
+            return describe_params(&candidate.params);
+        };
+        let type_args = declared
+            .generics
+            .iter()
+            .zip(&candidate.type_args)
+            .enumerate()
+            .map(|(index, (param, arg))| {
+                let param = Type::Param(TypeParam {
+                    name: param.name.clone(),
+                    index,
+                    is_method: true,
+                });
+                if arg.get_type() == Type::Unknown {
+                    RRType::new(param)
+                } else {
+                    arg.clone()
+                }
+            });
+        describe_params(&candidate.clone().instantiate(type_args.collect()).params)
+    };
+    let available = candidates
+        .iter()
+        .take(5)
+        .map(describe)
+        .collect::<Vec<_>>()
+        .join(", ");
+    e0000(at, &format!("no overload of `{name}` takes `({actual})`"));
+    at.help(&format!(
+        "available: {available}{}",
+        if candidates.len() > 5 { ", .." } else { "" }
+    ));
+}
+
+/// 引数を`callee`に渡すための変換の大きさ。渡せない場合は`None`
+fn conversion_cost(p: &Program, callee: &Callee, arguments: &[RRType]) -> Option<usize> {
+    let conversions = arguments
+        .iter()
+        .enumerate()
+        .map(|(i, argument)| conversion(p, &argument.get_type(), &callee.param(i)?.get_type()));
+    let cost = conversions.sum::<Option<usize>>()?;
+    Some(if callee.variadic == Variadic::Expanded {
+        cost + EXPANDED_COST
+    } else {
+        cost
+    })
+}
+
+/// ジェネリックな関数の、省略した型引数を、引数の型から決める。決められないものは`Type::Unknown`のままになる。
+/// 候補を選ぶ前に使うので、引数の型は変えない。型引数にできない型の場合は`None`を返す
+fn infer_type_args(p: &Program, callee: &Callee, arguments: &[RRType]) -> Option<Callee> {
+    if callee.type_args.is_empty() {
+        return Some(callee.clone());
+    }
+    let mut type_args = callee.type_args.clone();
+    for (i, argument) in arguments.iter().enumerate() {
+        bind_type_args(
+            p,
+            &callee.declared_param(i)?.get_type(),
+            argument,
+            &mut type_args,
+        )?;
+    }
+    Some(callee.clone().instantiate(type_args))
+}
+
+/// `param`型の仮引数に`argument`型の値を渡せるように、`param`に含まれる、関数の型引数を決める
+fn bind_type_args(
+    p: &Program,
+    param: &Type,
+    argument: &RRType,
+    type_args: &mut Vec<RRType>,
+) -> Option<()> {
+    let ty = argument.get_type();
+    let mut bind_all = |params: &[RRType], arguments: &[RRType]| {
+        params
+            .iter()
+            .zip(arguments)
+            .try_for_each(|(param, argument)| {
+                bind_type_args(p, &param.get_type(), argument, type_args)
+            })
+    };
+    match (param, &ty) {
+        (_, Type::Never) => Some(()),
+        // 参照は、型引数にできない
+        (
+            Type::Param(TypeParam {
+                is_method: true, ..
+            }),
+            Type::Ptr(_),
+        ) => None,
+        (
+            Type::Param(TypeParam {
+                is_method: true,
+                index,
+                ..
+            }),
+            _,
+        ) => {
+            let bound = type_args[*index].get_type();
+            // 複数の引数から決まる場合は、全ての引数を渡せる型にする
+            let is_wider = !bound.accepts(&ty)
+                && (ty.accepts(&bound)
+                    || ty != Type::Unknown && p.conversion(&bound, &ty).is_some());
+            if bound == Type::Unknown || is_wider {
+                type_args[*index] = argument.clone();
+            }
+            Some(())
+        }
+        (Type::Array(_) | Type::Class(..), Type::Ptr(ty))
+            if matches!(ty.get_type(), Type::Vec(_)) =>
+        {
+            bind_type_args(p, param, ty, type_args)
+        }
+        (Type::Ptr(param), Type::Ptr(argument))
+        | (Type::Box(param), Type::Box(argument))
+        | (Type::Vec(param), Type::Vec(argument))
+        | (Type::Array(param), Type::Vec(argument) | Type::Array(argument)) => {
+            bind_type_args(p, &param.get_type(), argument, type_args)
+        }
+        (Type::Fn(..) | Type::Action(_) | Type::Class(..), Type::Closure(params, rettype))
+        | (Type::Fn(..) | Type::Action(_), Type::Fn(params, rettype)) => {
+            match delegate_signature(p, param) {
+                Ok(expect) if expect.params.len() == params.len() => {
+                    bind_all(&expect.params, params)?;
+                    bind_all(&[expect.rettype], std::slice::from_ref(rettype))
+                }
+                _ => Some(()),
+            }
+        }
+        (Type::Class(.., args), _) if !args.is_empty() => bind_all(
+            args,
+            &p.library().ok()?.args_as(&ty, param).unwrap_or_default(),
+        ),
+        _ => Some(()),
+    }
+}
+
+/// `f::<i32>(..)`のように、呼び出す場所に書いた、関数の型引数を使う
+pub(super) fn specify_type_args(
+    at: Location,
+    name: &str,
+    mut candidates: Vec<Callee>,
+    generics: Option<&Vec<RRType>>,
+) -> Result<Vec<Callee>> {
+    let Some(args) = generics else {
+        return Ok(candidates);
+    };
+    let mut expect = candidates.iter().map(Callee::arity).collect::<Vec<_>>();
+    expect.sort();
+    expect.dedup();
+    if !expect.contains(&args.len()) {
+        e0000(at, &wrong_arity(name, &expect, args.len()));
+        return Err(());
+    }
+    candidates.retain(|candidate| candidate.arity() == args.len());
+    Ok(candidates
+        .into_iter()
+        .map(|candidate| candidate.specify(args))
+        .collect())
+}
+
+/// 関数や、型に属する関数の呼び出し
+pub(super) fn typing_call(
+    token: &[Token],
+    st: &RefCell<SymbolTable>,
+    p: &Program,
+    path: &Path,
+    args: Vec<Node>,
+    callee: &CalleeCell,
+) -> Result<RRType> {
+    let mut candidates = match p.resolve(path, NameKind::Value) {
+        Ok(Def::LangFn(lang)) => return typing_lang_new(token, st, p, lang, path, args, callee),
+        Ok(def @ (Def::Constructor(..) | Def::Variant(..))) => {
+            let constructor =
+                find_constructor(p.at(token), path, &def, Some(Delimiter::Parenthesis))?;
+            return typing_constructor(token, st, p, path, constructor, args, callee);
+        }
+        Ok(def) => p
+            .callees(path, &def)
+            .ok_or_else(|| e0013(p.at(token), path.name()))?,
+        Err(e) => {
+            e.report(p.at(token), |at, class| match class {
+                Some(class) => e0014(at, path.name(), &class),
+                None => e0013(at, path.name()),
+            });
+            if let [name] = &path.segments[..]
+                && Builtin::from_name(name).is_some()
+            {
+                p.at(token)
+                    .help(&format!("use `!` to call the macro: `{name}!(..)`"));
+            }
+            return Err(());
+        }
+    };
+    if candidates.iter().all(|candidate| !candidate.is_static) {
+        return typing_method_as_function(token, st, p, candidates, path, args, callee);
+    }
+    candidates.retain(|candidate| candidate.is_static);
+    let candidates = specify_type_args(
+        p.at(token),
+        path.name(),
+        candidates,
+        path.generics_from_end(0),
+    )?;
+    let func = callee
+        .borrow_mut()
+        .insert(typing_args(token, st, p, path.name(), candidates, args)?)
+        .clone();
+    Ok(func.result_type())
+}
+
+pub(super) fn typing_call_value(
+    token: &[Token],
+    st: &RefCell<SymbolTable>,
+    p: &Program,
+    expr: Node,
+    path: Option<Path>,
+    args: Vec<Node>,
+    callee: &CalleeCell,
+) -> Result<RRType> {
+    let variable = expr.root_variable();
+    let ty = typing(expr, st, p, Access::Receiver)?.auto_deref();
+    if is_callable(p, &ty.get_type()) {
+        return typing_method_call(
+            token,
+            st,
+            p,
+            ty,
+            &variable,
+            MethodName {
+                ident: DELEGATE_METHOD,
+                generics: None,
+                scope: &[],
+            },
+            args,
+            callee,
+        );
+    }
+    if let Some(path) = path
+        && p.resolve(&path, NameKind::Value).is_ok()
+    {
+        return typing_call(token, st, p, &path, args, callee);
+    }
+    check_known(p.at(token), &ty.get_type())?;
+    e0000(
+        p.at(token),
+        &format!("expected a function, found `{}`", ty.get_type()),
+    );
+    Err(())
+}
+
+/// `f(..)`の形で呼び出せる値の型か
+pub(super) fn is_callable(p: &Program, ty: &Type) -> bool {
+    // よく使うものは、ライブラリを読み込まなくても分かる
+    matches!(ty, Type::Closure(..) | Type::Fn(..))
+        || *ty == Type::system_class("EventHandler")
+        || matches!(ty, Type::Class(_, Some(_), ..))
+            && p.library()
+                .is_ok_and(|library| library.delegate(ty).is_some())
+}

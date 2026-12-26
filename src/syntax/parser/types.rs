@@ -1,0 +1,426 @@
+//! 型と、名前のパス
+//!
+//! ```text
+//! SimplePath :
+//!     ( `crate` | `self` | `super` | IDENTIFIER ) ( `::` ( `super` | IDENTIFIER ) ) *
+//! GenericArgs :
+//!     `<` Type ( `,` Type ) * `,` ? `>`
+//! Type :
+//!     TypeNoBounds
+//! TypeNoBounds :
+//!     TYPES
+//!   | ReferenceType
+//!   | FunctionType
+//! ReferenceType :
+//!     `&` TypeNoBounds
+//! FunctionType :
+//!     `fn` `(` ( FunctionTypeParam ( `,` FunctionTypeParam ) * `,` ? ) ? `)` FunctionReturnType ?
+//! FunctionTypeParam :
+//!     ( IDENTIFIER `:` ) ? Type
+//! ```
+
+use crate::error::{Location, e0000, e0002, e0009};
+use crate::program::assoc::{AssocType, assoc_name};
+use crate::program::class::{Impl, ImplKind};
+use crate::program::resolve::named_type::NamedType;
+use crate::program::types::{MAX_FN_PARAMS, RRType, Type};
+use crate::syntax::ast::Path;
+use crate::syntax::keyword::Keyword;
+use crate::syntax::parser::Parser;
+use crate::syntax::token::{Delimiter, Token, TokenKind};
+
+impl<'a> Parser<'a> {
+    /// 関数の中で書く型。推論できる部分は、`_`で省略できる
+    pub(super) fn inferred_type(&mut self) -> Option<RRType> {
+        self.allow_placeholder = true;
+        let ty = self.type_no_bounds();
+        self.allow_placeholder = false;
+        ty
+    }
+
+    /// `()`があれば読み進める
+    pub(super) fn eat_unit(&mut self) -> bool {
+        let is_unit = matches!(
+            &self.tokens[self.idx..],
+            [
+                Token {
+                    kind: TokenKind::OpenDelim(Delimiter::Parenthesis),
+                    ..
+                },
+                Token {
+                    kind: TokenKind::CloseDelim(Delimiter::Parenthesis),
+                    ..
+                },
+                ..
+            ]
+        );
+        if is_unit {
+            self.idx += 2;
+        }
+        is_unit
+    }
+
+    pub(super) fn type_no_bounds(&mut self) -> Option<RRType> {
+        self.nested(Self::parse_type)
+    }
+
+    fn parse_type(&mut self) -> Option<RRType> {
+        if self.eat(TokenKind::And) {
+            Some(RRType::new(Type::Ptr(self.type_no_bounds()?)))
+        } else if self.eat(TokenKind::AndAnd) {
+            Some(RRType::new(Type::Ptr(RRType::new(Type::Ptr(
+                self.type_no_bounds()?,
+            )))))
+        } else if let TokenKind::Type(ty) = self.token_kind() {
+            self.bump();
+            Some(RRType::new(ty.clone()))
+        } else if self.eat_unit() {
+            Some(RRType::new(Type::Unit))
+        } else if self.eat_keyword(Keyword::SelfUpper) {
+            let self_ty = self.self_type()?.self_ty.clone();
+            Some(if self.eat(TokenKind::PathSep) {
+                self.self_assoc_type()
+            } else {
+                self_ty
+            })
+        } else if self.eat_keyword(Keyword::Fn) {
+            self.parse_fn_type()
+        } else if matches!(self.token_kind(), TokenKind::Identifier(name) if name == "_") {
+            self.bump();
+            if !self.allow_placeholder {
+                e0000(
+                    self.prev(),
+                    "the placeholder `_` is not allowed in the types of items",
+                );
+            }
+            Some(RRType::new(Type::Unknown))
+        } else if self.is_path_start() {
+            let begin = self.idx;
+            let path = self.parse_path();
+            if let [name] = &path.segments[..]
+                && let Some(param) = self
+                    .type_params
+                    .iter()
+                    .find(|param| param.name == *name)
+                    .cloned()
+            {
+                if !self.parse_type_arguments()?.is_empty() {
+                    e0000(
+                        self.at(begin..self.idx),
+                        &format!("`{name}` takes no generic arguments"),
+                    );
+                }
+                return Some(RRType::new(Type::Param(param)));
+            }
+            if let [param, name, rest @ ..] = &path.segments[..]
+                && self.type_params.iter().any(|other| other.name == *param)
+            {
+                if !rest.is_empty() {
+                    e0000(
+                        self.at(begin..self.idx),
+                        &format!(
+                            "[compiler unimplemented!()] the associated type of `{param}::{name}`"
+                        ),
+                    );
+                    self.at(begin..self.idx).help(&format!(
+                        "use another generic parameter, such as `T` of `{param}: Trait<{name} = T>`"
+                    ));
+                }
+                return Some(self.assoc_type(param, name, begin));
+            }
+            let args = self.parse_type_arguments()?;
+            Some(self.named_type(path, args, false, &self.tokens[begin..self.idx]))
+        } else {
+            e0002(self.here());
+            None
+        }
+    }
+
+    /// 型引数`param`の、`name`という名前の関連型。`begin`は、`param`の位置
+    pub(super) fn assoc_type(&mut self, param: &str, name: &str, begin: usize) -> RRType {
+        let assoc_type = AssocType::new(param, name, &self.tokens[begin..self.idx]);
+        let ty = assoc_type.ty.clone();
+        self.assoc_types.push(assoc_type);
+        ty
+    }
+
+    /// `Self::Item`の、`::`より後ろ
+    pub(super) fn self_assoc_type(&mut self) -> RRType {
+        let begin = self.idx - 2;
+        let name = self.expect_ident();
+        let im = self.current_impl.as_ref().unwrap();
+        if let Some(item) = im.assoc.iter().find(|item| item.name == name) {
+            return item.ty.clone();
+        }
+        if !name.is_empty() {
+            let at = self.at(begin..self.idx);
+            match im.kind {
+                ImplKind::Inherent => e0000(
+                    at,
+                    &format!("`Self::{name}` can be used only in a trait and its implementations"),
+                ),
+                ImplKind::Trait => {
+                    e0000(
+                        at,
+                        &format!("cannot find the associated type `{name}` in this `impl`"),
+                    );
+                    at.help(&format!(
+                        "write it in the `impl`, such as `type {name} = i32;`"
+                    ));
+                }
+                ImplKind::TraitDef => {
+                    e0000(
+                        at,
+                        &format!("cannot find the associated type `{name}` in this trait"),
+                    );
+                    at.help(&format!("declare it in the trait: `type {name};`"));
+                }
+            }
+        }
+        RRType::new(Type::RRIdent(format!("Self::{name}")))
+    }
+
+    /// 式の中の`I::Item::f`の、`::Item`。関連型に属する関数を使う場合だけ、読み進める
+    pub(super) fn eat_assoc_segment(&mut self) -> bool {
+        let is_assoc = matches!(
+            &self.tokens[self.idx..],
+            [
+                Token {
+                    kind: TokenKind::PathSep,
+                    ..
+                },
+                Token {
+                    kind: TokenKind::Identifier(_),
+                    ..
+                },
+                Token {
+                    kind: TokenKind::PathSep,
+                    ..
+                },
+                Token {
+                    kind: TokenKind::Identifier(_),
+                    ..
+                },
+                ..
+            ]
+        );
+        if is_assoc {
+            self.bump();
+        }
+        is_assoc
+    }
+
+    /// 型の宣言には条件を書けないので、`I::Item`を使えない
+    pub(super) fn reject_assoc_types(&mut self, kind: &str) {
+        for AssocType {
+            ty,
+            param,
+            name,
+            token,
+        } in std::mem::take(&mut self.assoc_types)
+        {
+            let at = Location::new(&self.errors, token);
+            e0000(
+                at,
+                &format!("cannot find the associated type `{name}` of `{param}`"),
+            );
+            at.help(&format!(
+                "bounds are not allowed for {kind}, so add another generic parameter for the type"
+            ));
+            ty.set_type(Type::RRIdent(assoc_name(&param, &name)));
+        }
+    }
+
+    /// `fn(i32, name: string) -> bool`の、`fn`より後ろ
+    fn parse_fn_type(&mut self) -> Option<RRType> {
+        let begin = self.idx - 1;
+        let mut params = vec![];
+        self.expect(TokenKind::OpenDelim(Delimiter::Parenthesis));
+        while !self.eat_close(Delimiter::Parenthesis) {
+            // 仮引数の名前は、読む人への説明になるだけで、意味はない
+            if let [
+                Token {
+                    kind: TokenKind::Identifier(_),
+                    ..
+                },
+                Token {
+                    kind: TokenKind::Colon,
+                    ..
+                },
+                ..,
+            ] = &self.tokens[self.idx..]
+            {
+                self.idx += 2;
+            }
+            let param_idx = self.idx;
+            let param = self.type_no_bounds()?;
+            if let Type::Ptr(ty) = param.get_type()
+                && matches!(ty.get_type(), Type::Ptr(_))
+            {
+                e0000(
+                    self.at(param_idx..self.idx),
+                    "[compiler unimplemented!()] a function value with a reference to a reference",
+                );
+            }
+            params.push(param);
+            if !self.eat(TokenKind::Comma)
+                && !self.check(TokenKind::CloseDelim(Delimiter::Parenthesis))
+            {
+                e0009(self.here());
+                self.close_delimiter(Delimiter::Parenthesis);
+                break;
+            }
+        }
+        self.check_fn_params(begin, params.len());
+        let rettype = if self.eat(TokenKind::RArrow) {
+            self.parse_return_type()?
+        } else {
+            RRType::new(Type::Unit)
+        };
+        Some(RRType::new(Type::Fn(params, rettype)))
+    }
+
+    /// `begin`から始まる`fn`型やクロージャの、仮引数の数を調べる
+    pub(super) fn check_fn_params(&self, begin: usize, count: usize) {
+        if count > MAX_FN_PARAMS {
+            e0000(
+                self.at(begin..self.idx),
+                &format!(
+                    "a function value can take at most {MAX_FN_PARAMS} parameters, but this takes {count}"
+                ),
+            );
+        }
+    }
+
+    /// 戻り値の型の、`->`より後ろ
+    pub(super) fn parse_return_type(&mut self) -> Option<RRType> {
+        if self.eat(TokenKind::Not) {
+            Some(RRType::new(Type::Never))
+        } else {
+            self.type_no_bounds()
+        }
+    }
+
+    /// `Self`が表す型の`impl`。`Self`は既に読んでいる
+    pub(super) fn self_type(&self) -> Option<&Impl<'a>> {
+        if self.current_impl.is_none() {
+            e0000(self.prev(), "`Self` is only available in impls");
+        }
+        self.current_impl.as_ref()
+    }
+
+    /// 型のパス
+    pub(super) fn parse_path(&mut self) -> Path {
+        let first = self.expect_segment(&[]);
+        self.parse_path_rest(self.path(vec![first]), false)
+    }
+
+    /// 解析中のモジュールに書いたパス
+    pub(super) fn path(&self, segments: Vec<String>) -> Path {
+        Path {
+            scope: self.current_mod.clone(),
+            segments,
+            base: None,
+            generics: vec![],
+        }
+    }
+
+    pub(super) fn is_path_start(&self) -> bool {
+        matches!(
+            self.token_kind(),
+            TokenKind::Identifier(_)
+                | TokenKind::Keyword(Keyword::Crate | Keyword::SelfLower | Keyword::Super)
+        )
+    }
+
+    /// パスの続き。`path`は、既に読んだ部分。式の中では、`::`の後ろに型引数を書ける
+    pub(super) fn parse_path_rest(&mut self, mut path: Path, is_expr: bool) -> Path {
+        while self.eat(TokenKind::PathSep) {
+            if is_expr && self.check(TokenKind::Lt) && path.generics_from_end(0).is_none() {
+                let args = self.parse_inferred_type_arguments();
+                path.generics.push((path.segments.len() - 1, args));
+                continue;
+            }
+            let segment = if self.eat_keyword(Keyword::Ctor) {
+                ".ctor".to_string()
+            } else {
+                self.expect_segment(&path.segments)
+            };
+            path.segments.push(segment);
+        }
+        path
+    }
+
+    /// パスの次の名前。`segments`は、その前にある名前
+    pub(super) fn expect_segment(&mut self, segments: &[String]) -> String {
+        let is_allowed = match self.token_kind() {
+            TokenKind::Keyword(Keyword::Crate | Keyword::SelfLower) => segments.is_empty(),
+            // `self::super::super::a`のように、先頭にだけ書ける
+            TokenKind::Keyword(Keyword::Super) => segments
+                .iter()
+                .all(|segment| matches!(segment.as_str(), "self" | "super")),
+            _ => false,
+        };
+        if is_allowed {
+            self.bump();
+            return self.tokens[self.idx - 1].kind.to_string();
+        }
+        self.expect_ident()
+    }
+
+    /// エラーを報告した後で、型引数の終わりまで読み飛ばす
+    pub(super) fn skip_to_gt(&mut self) {
+        while !matches!(self.token_kind(), TokenKind::OpenDelim(_))
+            && !self.is_eof()
+            && !self.eat(TokenKind::Gt)
+        {
+            self.bump();
+        }
+    }
+
+    /// `Box<T>`の`<T>`。ない場合は空になる
+    pub(super) fn parse_type_arguments(&mut self) -> Option<Vec<RRType>> {
+        let mut args = vec![];
+        if !self.eat(TokenKind::Lt) {
+            return Some(args);
+        }
+        loop {
+            args.push(self.type_no_bounds()?);
+            if !self.eat(TokenKind::Comma) || self.check(TokenKind::Gt) {
+                break;
+            }
+        }
+        self.expect(TokenKind::Gt);
+        Some(args)
+    }
+
+    /// 式の中に書いた型引数。推論できる部分は、`_`で省略できる
+    pub(super) fn parse_inferred_type_arguments(&mut self) -> Vec<RRType> {
+        self.allow_placeholder = true;
+        let args = self.parse_type_arguments();
+        self.allow_placeholder = false;
+        args.unwrap_or_default()
+    }
+
+    /// `enum`、`struct`、`class`のいずれかの型。名前を示す仮の型を返して、`Program::resolve_type`で置き換える。
+    /// `is_inferred`は、型引数を全て省略できるか
+    pub(super) fn named_type(
+        &mut self,
+        path: Path,
+        args: Vec<RRType>,
+        is_inferred: bool,
+        token: &'a [Token],
+    ) -> RRType {
+        let ty = RRType::new(Type::RRIdent(path.name().to_string()));
+        self.named_types.push(NamedType {
+            ty: ty.clone(),
+            is_trait: false,
+            path,
+            args,
+            assoc: vec![],
+            is_inferred,
+            token,
+        });
+        ty
+    }
+}

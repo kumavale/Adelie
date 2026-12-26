@@ -1,0 +1,61 @@
+// 戻らない関数
+
+fn fail(message: string) -> ! {
+    println!("fail: {}", message);
+    panic!(message)
+}
+
+fn stop() -> ! {
+    loop {}
+}
+
+struct A { x: i32 }
+
+impl A {
+    fn fail(&self) -> ! { fail("method") }
+
+    fn get(&self) -> i32 {
+        if self.x == 0 { self.fail() } else { self.x }
+    }
+}
+
+fn value(a: i32) -> i32 {
+    if a > 0 { a } else { fail("value") }
+}
+
+fn take(a: A) -> i32 { a.x }
+
+fn uninitialized(a: i32) -> i32 {
+    let b: i32;
+    if a > 0 {
+        b = a;
+    } else {
+        std::process::exit(1);
+    }
+    b
+}
+
+fn moved(a: i32) -> i32 {
+    let b = A { x: a };
+    if a == 0 {
+        take(b);
+        stop();
+    }
+    b.x
+}
+
+fn operand(a: i32) -> i32 {
+    1 + (if a > 0 { a } else { stop() })
+}
+
+fn main() {
+    assert_eq!(value(1), 1);
+    assert_eq!(uninitialized(2), 2);
+    assert_eq!(moved(3), 3);
+    assert_eq!(operand(4), 5);
+    assert_eq!(A { x: 5 }.get(), 5);
+    let a: i32 = if true { 6 } else { fail("let") };
+    assert_eq!(a, 6);
+    std::process::exit(0);
+    println!("unreachable");
+}

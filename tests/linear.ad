@@ -10,7 +10,6 @@
 ///         Type::Class(..)   |
 ///         Type::Void        |
 ///         Type::Ptr(_)      => true,
-///         Type::_Self(..)   |
 ///         Type::Enum(..)    |
 ///         Type::Box(_)      |
 ///         Type::Unknown     |
@@ -58,3 +57,6 @@ fn main() {
 
     println!({let ok:string="ok";ok;ok});
 }
+
+// stdout:
+// ok

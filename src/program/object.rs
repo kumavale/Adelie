@@ -1,0 +1,183 @@
+//! 変数とフィールド
+
+use crate::program::namespace::Visibility;
+use crate::program::types::RRType;
+use std::cell::RefCell;
+use std::rc::Rc;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ObjectKind {
+    Field,
+    Local,
+    Param,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Object {
+    pub name: String,
+    pub kind: ObjectKind,
+    pub offset: usize,
+    pub ty: RRType,
+    /// 宣言した時から値が入っているか
+    pub assigned: bool,
+    pub mutable: bool,
+    /// クロージャが参照する変数の場合は、変数を区別する番号。
+    /// 関数が終わった後も使えるように、`library/std.il`の`cell`に値を入れて、クロージャと共有する
+    pub cell: Option<usize>,
+    /// フィールドの公開範囲
+    pub vis: Visibility,
+    /// ジェネリックな型のフィールドの場合は、型引数を実際の型に置き換える前の型
+    pub declared: Option<RRType>,
+    /// 標準ライブラリの関数で、`#[caller_location]`を付けた仮引数か。関数を呼び出した場所を受け取る
+    pub is_caller_location: bool,
+}
+
+impl Object {
+    pub fn new(name: String, offset: usize, kind: ObjectKind, ty: RRType, mutable: bool) -> Self {
+        Object {
+            name,
+            kind,
+            offset,
+            ty,
+            assigned: false,
+            mutable,
+            cell: None,
+            vis: Visibility::PUBLIC,
+            declared: None,
+            is_caller_location: false,
+        }
+    }
+
+    /// 仮引数。最初から値が入っている
+    pub fn new_param(name: String, offset: usize, ty: RRType, mutable: bool) -> Rc<RefCell<Self>> {
+        let mut obj = Object::new(name, offset, ObjectKind::Param, ty, mutable);
+        obj.assigned = true;
+        Rc::new(RefCell::new(obj))
+    }
+
+    pub fn is_mutable(&self) -> bool {
+        self.mutable
+    }
+
+    /// メソッドの`&self`か`&mut self`か
+    pub fn is_self(&self) -> bool {
+        self.name == "self"
+    }
+
+    pub fn is_param(&self) -> bool {
+        self.kind == ObjectKind::Param
+    }
+
+    /// フィールドを指定する時に書く、ILでの型。型引数は、番号で表す
+    pub fn to_il_field(&self) -> String {
+        self.declared.as_ref().unwrap_or(&self.ty).to_ilstr()
+    }
+
+    /// クロージャのクラスの中で、`cell`を入れるフィールドの名前
+    pub fn capture_name(&self) -> String {
+        format!("{}:{}", self.name, self.cell.unwrap())
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct EnumObject {
+    pub name: String,
+    pub value: i64,
+}
+
+impl EnumObject {
+    pub fn new(name: String, value: i64) -> Self {
+        EnumObject { name, value }
+    }
+}
+
+type Vars = Vec<Rc<RefCell<Object>>>;
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct SymbolTable {
+    pub objs: Vars,
+    pub scopes: Vec<Vars>,
+}
+
+impl SymbolTable {
+    pub fn new() -> Self {
+        SymbolTable {
+            objs: vec![],
+            scopes: vec![vec![]],
+            //           ^^^^^^ 仮引数用
+        }
+    }
+
+    pub fn enter_scope(&mut self) {
+        self.scopes.push(vec![]);
+    }
+
+    pub fn leave_scope(&mut self) {
+        self.scopes.pop();
+    }
+
+    pub fn push(&mut self, obj: Rc<RefCell<Object>>) {
+        self.objs.push(Rc::clone(&obj));
+        if let Some(current_scope) = self.scopes.last_mut() {
+            current_scope.push(obj);
+        }
+    }
+
+    pub fn contains(&self, name: &str) -> bool {
+        self.find(name).is_some()
+    }
+
+    pub fn offset(&self, kind: ObjectKind) -> usize {
+        self.objs.iter().fold(0, |acc, x| {
+            if x.borrow().kind == kind {
+                acc + 1
+            } else {
+                acc
+            }
+        })
+    }
+
+    /// `objs`の`old`を、`new`に置き換える。
+    /// `scopes`は変えないので、名前で検索すると`old`が見つかる
+    pub fn replace(&mut self, old: &Rc<RefCell<Object>>, new: Rc<RefCell<Object>>) {
+        let i = self
+            .objs
+            .iter()
+            .position(|obj| Rc::ptr_eq(obj, old))
+            .unwrap();
+        self.objs[i] = new;
+    }
+
+    pub fn clear_local(&mut self) {
+        self.objs.retain(|o| o.borrow().kind != ObjectKind::Local);
+    }
+
+    pub fn repair_offset(&mut self) {
+        // とりあえずObjectKind::Localだけ修正
+        self.objs
+            .iter()
+            .filter(|o| o.borrow().kind == ObjectKind::Local)
+            .fold(0, |acc, o| {
+                o.borrow_mut().offset = acc;
+                acc + 1
+            });
+    }
+}
+
+pub trait FindSymbol {
+    type Item;
+    fn find(&self, name: &str) -> Option<&Self::Item>;
+}
+
+impl FindSymbol for SymbolTable {
+    type Item = Rc<RefCell<Object>>;
+
+    fn find(&self, name: &str) -> Option<&Self::Item> {
+        for scope in self.scopes.iter().rev() {
+            if let Some(obj) = scope.iter().rev().find(|o| o.borrow().name == name) {
+                return Some(obj);
+            }
+        }
+        None
+    }
+}

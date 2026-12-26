@@ -1,0 +1,77 @@
+// 時間の長さと、時刻
+
+use System::Diagnostics::Stopwatch;
+
+/// 時間の長さ
+#[derive(Copy, Default, Eq, Ord)]
+pub struct Duration { nanos: i64 }
+
+impl Duration {
+    pub fn from_secs(secs: i64) -> Duration {
+        Duration::from_units(secs, 1000000000)
+    }
+
+    pub fn from_millis(millis: i64) -> Duration {
+        Duration::from_units(millis, 1000000)
+    }
+
+    pub fn from_micros(micros: i64) -> Duration {
+        Duration::from_units(micros, 1000)
+    }
+
+    pub fn from_nanos(nanos: i64) -> Duration {
+        Duration::from_units(nanos, 1)
+    }
+
+    fn from_units(count: i64, nanos: i64) -> Duration {
+        if count < 0 {
+            panic!("a duration must not be negative: {}", count);
+        }
+        if count > 9223372036854775807 / nanos {
+            panic!("a duration is too long: {}", count);
+        }
+        Duration { nanos: count * nanos }
+    }
+
+    pub fn as_secs(&self) -> i64 {
+        self.nanos / 1000000000
+    }
+
+    pub fn as_millis(&self) -> i64 {
+        self.nanos / 1000000
+    }
+
+    pub fn as_micros(&self) -> i64 {
+        self.nanos / 1000
+    }
+
+    pub fn as_nanos(&self) -> i64 {
+        self.nanos
+    }
+
+    pub fn as_secs_f64(&self) -> f64 {
+        self.nanos as f64 / 1000000000.0
+    }
+}
+
+/// 時刻。経過した時間を測るために使う
+#[derive(Copy, Eq, Ord)]
+pub struct Instant { timestamp: i64 }
+
+impl Instant {
+    pub fn now() -> Instant {
+        Instant { timestamp: Stopwatch::GetTimestamp() }
+    }
+
+    /// `earlier`から、この時刻までの時間。`earlier`の方が後の場合は、0になる
+    pub fn duration_since(&self, earlier: &Instant) -> Duration {
+        // 1ティックは100ナノ秒
+        let ticks = Stopwatch::GetElapsedTime(earlier.timestamp, self.timestamp).get_Ticks();
+        Duration::from_nanos(ticks.max(0) * 100)
+    }
+
+    /// この時刻から、今までの時間
+    pub fn elapsed(&self) -> Duration {
+        Instant::now().duration_since(self)
+    }
+}

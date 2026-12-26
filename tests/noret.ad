@@ -5,3 +5,6 @@ fn a() {
 fn main() {
     a();
 }
+
+// stdout:
+// ok

@@ -1,0 +1,142 @@
+use System::Collections::Generic::{Dictionary, HashSet};
+use System::IO::{File, Path};
+use System::Linq::Enumerable;
+
+fn collections() {
+    let ages = Dictionary::<string, i32>::.ctor();
+    ages.Add("a", 1);
+    ages.Add("b", 20);
+    let mut names = "";
+    let mut sum = 0;
+    for entry in ages {
+        names += entry.get_Key();
+        sum += entry.get_Value();
+    }
+    // .NETの型の値は、移動しない
+    for name in ages.get_Keys() { names += name; }
+    for entry in &ages { sum += 100; }
+    assert_eq!("abab", names);
+    assert_eq!(221, sum);
+
+    // 要素の型は、後で決まってもよい
+    let set = HashSet::.ctor();
+    for x in set { let y: i64 = x; }
+    set.Add(5);
+    let mut n = 0;
+    for x in set { n += x; }
+    let expected: i64 = 5;
+    assert_eq!(expected, n);
+
+    // `Dictionary`は、回している間に削除できる
+    for entry in ages { ages.Remove(entry.get_Key()); }
+    assert_eq!(0, ages.get_Count());
+
+    // 空の場合と、全ての値に当てはまるパターン
+    for x in Enumerable::Empty::<string>() { panic!(x); }
+    for _ in Enumerable::Range(0, 3) { sum += 1; }
+    assert_eq!(224, sum);
+
+    // 値型のコレクション
+    for x in System::ArraySegment::<i32>::get_Empty() { sum = 0; }
+    assert_eq!(224, sum);
+}
+
+fn linq() {
+    let mut v = Vec::<i32>::new();
+    for i in 1..=5 { v.push(i); }
+    let mut sum = 0;
+    for x in Enumerable::Where(&v, |x: i32| x % 2 == 1) { sum = sum * 10 + x; }
+    assert_eq!(135, sum);
+    // 配列は、`Vec`になる
+    let mut total = 0;
+    for chunk in Enumerable::Chunk(&v, 2) {
+        total = total * 10 + chunk.len();
+        for x in chunk { total += x * 1000; }
+    }
+    assert_eq!(1000 * (3 * 100 + 7 * 10 + 5) + 221, total);
+    // 型引数のない`IEnumerable`
+    let list = System::Collections::ArrayList::.ctor();
+    list.Add("x"); list.Add("y");
+    let mut found = "";
+    for word in Enumerable::Cast::<string>(list) { found += word; }
+    assert_eq!("xy", found);
+    // `IEnumerable`と`IEnumerable<Match>`を実装している
+    for word in System::Text::RegularExpressions::Regex::Matches("a1b22c333", "[0-9]+") { found += word.get_Value(); }
+    assert_eq!("xy122333", found);
+}
+
+struct Source { path: string }
+impl Source {
+    fn new() -> Source {
+        let path = Path::GetTempFileName();
+        File::WriteAllText(path, "first\nsecond\nthird\n");
+        Source { path }
+    }
+    // ファイルを開いたままの場合は、削除できない(Windowsの場合)
+    fn delete(&self) -> bool {
+        File::Delete(self.path);
+        !File::Exists(self.path)
+    }
+}
+
+fn add(a: i32, b: i32) -> i32 { a + b }
+
+fn returns(path: string, word: string) -> i32 {
+    let mut i = 0;
+    for line in File::ReadLines(path) {
+        if line == word { return add(i, 1); }
+        i += 1;
+    }
+    -1
+}
+
+fn returns_nothing(path: string) {
+    for line in File::ReadLines(path) { for other in File::ReadLines(path) { return; } }
+}
+
+fn tries(path: string) -> Result<i32, string> {
+    for line in File::ReadLines(path) {
+        let r: Result<i32, string> = Err(line);
+        let n = 1 + r?;
+    }
+    Ok(0)
+}
+
+// ループを抜ける時に、ファイルを閉じる
+fn dispose() {
+    let source = Source::new();
+    let mut n = 0;
+    for line in File::ReadLines(source.path) { n += line.len(); }
+    assert_eq!(16, n);
+    assert_eq!(true, source.delete());
+
+    let source = Source::new();
+    for line in File::ReadLines(source.path) { break; }
+    assert_eq!(true, source.delete());
+
+    // 計算の途中で抜ける
+    let source = Source::new();
+    'outer: for i in 0..3 {
+        for line in File::ReadLines(source.path) {
+            for other in File::ReadLines(source.path) {
+                n = add(n, { if i == 0 { continue 'outer; } if i == 1 { break 'outer; } 1 });
+            }
+        }
+    }
+    assert_eq!(true, source.delete());
+
+    let source = Source::new();
+    assert_eq!(2, returns(source.path, "second"));
+    assert_eq!(-1, returns(source.path, "fourth"));
+    returns_nothing(source.path);
+    assert_eq!("first", tries(source.path).unwrap_err());
+    let f = |path: string| { for line in File::ReadLines(path) { return line; } "" };
+    assert_eq!("first", f(source.path));
+    assert_eq!(true, source.delete());
+}
+
+fn main() {
+    collections();
+    linq();
+    dispose();
+}

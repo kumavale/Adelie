@@ -1,0 +1,235 @@
+use super::check;
+
+const HEADER: &str = "use std::ops::{Add, Neg}; #[derive(Copy)] struct S { x: i32 } impl Add for S { fn add(self, other: S) -> S { self } }
+        struct A { x: i32 } struct P<T> { x: T } impl<T: Add> Add for P<T> { fn add(self, other: P<T>) -> P<T> { P { x: self.x + other.x } } }";
+
+fn check_main(body: &str, expect: &[&str]) {
+    check(
+        &format!("{HEADER} fn main() {{ let s = S {{ x: 1 }}; let a = A {{ x: 1 }};\n{body} }}"),
+        expect,
+    );
+}
+
+#[test]
+fn not_implemented() {
+    check_main(
+        "a + a;",
+        &[
+            "error[E0024]",
+            "`A` + `A`",
+            "help:",
+            "`impl Add for A { .. }`",
+            "test.ad:3:1\n",
+        ],
+    );
+    check_main(
+        "s - s;",
+        &[
+            "error[E0024]",
+            "`S` - `S`",
+            "help:",
+            "`impl std::ops::Sub for S { .. }`",
+        ],
+    );
+    check_main(
+        "-s;",
+        &["error[E0021]", "`S`", "help:", "`impl Neg for S { .. }`"],
+    );
+    check_main(
+        "let mut b = a; b += A { x: 2 };",
+        &["error[E0024]", "`A` + `A`", "help:"],
+    );
+    check_main(
+        "P { x: a } + P { x: A { x: 2 } };",
+        &["error[E0024]", "help:", "`impl Add for A { .. }`"],
+    );
+    check_main(
+        "P { x: 1 } * P { x: 2 };",
+        &[
+            "error[E0024]",
+            "help:",
+            "`impl std::ops::Mul for P<i32> { .. }`",
+        ],
+    );
+    check_main("s << s;", &["error[E0024]"]);
+    check_main("s & s;", &["error[E0024]"]);
+    check(
+        "fn f<T: Eq>(x: T) -> T { -x } fn main() {}",
+        &["error[E0021]", "help:", "`T: std::ops::Neg`"],
+    );
+    check(
+        "fn f<T: std::ops::Add>(x: T) {} fn main() { f(true); }",
+        &["the trait `Add` is not implemented for `bool`"],
+    );
+    check(
+        "struct S {} fn f<T: std::ops::Add>(x: T) {} fn main() { f(S {}); }",
+        &[
+            "is not implemented for `S`",
+            "help:",
+            "`impl std::ops::Add for S { .. }`",
+        ],
+    );
+    check(
+        "struct S {} impl Add for S {} fn main() {}",
+        &[
+            "cannot find the trait `Add`",
+            "help:",
+            "`use std::ops::Add;`",
+        ],
+    );
+    check(
+        "struct S {} impl AddAssign for S {} fn main() {}",
+        &[
+            "cannot find the trait `AddAssign`",
+            "help:",
+            "implement `std::ops::Add` instead",
+        ],
+    );
+    check(
+        "#[derive(Add)] struct S {} fn main() {}",
+        &[
+            "the trait `Add` cannot be derived",
+            "help:",
+            "`impl std::ops::Add for S { .. }`",
+        ],
+    );
+    check(
+        "fn main() { 1.add(2); }",
+        &["error[E0014]", "`add`", "help:", "`use std::ops::Add;`"],
+    );
+}
+
+/// 同じ型の値だけを計算できる
+#[test]
+fn mismatched_operands() {
+    let same_type = "both operands of `+` must have the same type";
+    check_main(
+        "s + 1;",
+        &[
+            "error[E0024]",
+            "`S` + `",
+            "help:",
+            same_type,
+            "test.ad:3:1\n",
+        ],
+    );
+    check_main("s + a;", &["error[E0024]", "`S` + `A`", "help:", same_type]);
+    check_main("1 + s;", &["error[E0012]", "test.ad:3:1\n"]);
+    check_main(
+        "let r = &s; r + r;",
+        &[
+            "error[E0024]",
+            "`&S` + `&S`",
+            "help:",
+            "add `*` to use the value that the reference points to",
+        ],
+    );
+    check_main("let r = &s; s + r;", &["error[E0024]", "help:", "add `*`"]);
+    check_main("let r = &1; r + 1;", &["error[E0024]", "help:", "add `*`"]);
+    check_main("let r = &1; -r;", &["error[E0021]", "help:", "add `*`"]);
+    check_main(
+        "Box::new(s) + Box::new(s);",
+        &[
+            "error[E0024]",
+            "help:",
+            "add `*` to use the value in the `Box`",
+        ],
+    );
+    check(
+        &format!("{HEADER} fn f<T: Add, U: Add>(a: T, b: U) {{ a + b; }} fn main() {{}}"),
+        &["error[E0024]", "`T` + `U`", "help:", same_type],
+    );
+    check(
+        &format!("{HEADER} fn f<T: Add>(a: T) -> T {{ a + 1 }} fn main() {{}}"),
+        &["error[E0024]", "help:", same_type],
+    );
+}
+
+#[test]
+fn moved_value() {
+    check_main(
+        "P { x: \"\" } + P { x: \"\" }; let p = P { x: \"\" }; p + p;",
+        &["use of moved value: `p`"],
+    );
+    check_main(
+        "let mut p = P { x: \"\" }; p += p;",
+        &["use of moved value: `p`"],
+    );
+    check(
+        "fn f<T: std::ops::Add>(a: T) -> T { a + a } fn main() {}",
+        &["use of moved value: `a`", "help:", "`T: Copy`"],
+    );
+    check(
+        "fn f<T: std::ops::Neg>(a: &T) -> T { -*a } fn main() {}",
+        &["cannot move a value of type `T` out of a reference"],
+    );
+    // `+=`の場合だけは、参照の先にある値も計算できる
+    let check_total = |body: &str, expect: &[&str]| {
+        check(
+            &format!(
+                "struct S<T> {{ total: T }} impl<T: std::ops::Add + Clone> S<T> {{ fn f(&mut self, x: T) {{\n{body} }} }} fn main() {{}}"
+            ),
+            expect,
+        );
+    };
+    let out_of_reference = "cannot move a value of type `T` out of a reference";
+    check_total(
+        "self.total = self.total + x;",
+        &[
+            out_of_reference,
+            "help:",
+            "use `.clone()`",
+            "due to 1 previous error",
+        ],
+    );
+    check_total(
+        "self.total += self.total;",
+        &[out_of_reference, "due to 1 previous error"],
+    );
+    check_total(
+        "self.total += x; self.total += x;",
+        &["use of moved value: `x`", "due to 1 previous error"],
+    );
+    check_total(
+        "let mut y = x.clone(); let f = || { y += y; };",
+        &[
+            "cannot move `y` out of a closure",
+            "due to 1 previous error",
+        ],
+    );
+}
+
+#[test]
+fn implementation() {
+    check(
+        "use std::ops::Add; struct S {} impl Add for S { fn add(self, other: i32) -> S { self } } fn main() {}",
+        &[
+            "the type of `add` is different",
+            "help:",
+            "expected `fn add(self, S) -> S`, found `fn add(self, i32) -> S`",
+        ],
+    );
+    check(
+        "use std::ops::Add; struct S {} impl Add for S { fn add(self, other: S) -> i32 { 1 } } fn main() {}",
+        &["the type of `add` is different"],
+    );
+    check(
+        "use std::ops::Add; struct S {} impl Add for S { fn add(&self, other: S) -> S { S {} } } fn main() {}",
+        &[
+            "the type of `add` is different",
+            "found `fn add(&self, S) -> S`",
+        ],
+    );
+    check(
+        "use std::ops::Add; struct S {} impl Add<i32> for S { fn add(self, other: i32) -> S { self } } fn main() {}",
+        &["generic parameters are not allowed for a trait"],
+    );
+    check(
+        "impl std::ops::Add for i32 { fn add(self, other: i32) -> i32 { 1 } } fn main() {}",
+        &[
+            "conflicting implementations of the trait `Add` for `i32`",
+            "help:",
+            "in the standard library",
+        ],
+    );
+}

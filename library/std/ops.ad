@@ -1,0 +1,94 @@
+// 演算子で計算できる型と、範囲。演算子を使うだけの場合は、`use`は必要ない
+
+use crate::iter::Rev;
+
+/// `a + b`で計算できる型。`a += b`は、`a = a + b`と同じになる
+pub trait Add {
+    fn add(self, other: Self) -> Self;
+}
+
+/// `a - b`で計算できる型
+pub trait Sub {
+    fn sub(self, other: Self) -> Self;
+}
+
+/// `a * b`で計算できる型
+pub trait Mul {
+    fn mul(self, other: Self) -> Self;
+}
+
+/// `a / b`で計算できる型
+pub trait Div {
+    fn div(self, other: Self) -> Self;
+}
+
+/// `a % b`で計算できる型
+pub trait Rem {
+    fn rem(self, other: Self) -> Self;
+}
+
+/// `-a`で計算できる型
+pub trait Neg {
+    fn neg(self) -> Self;
+}
+
+impl Add for i32 { fn add(self, other: i32) -> i32 { self + other } }
+impl Sub for i32 { fn sub(self, other: i32) -> i32 { self - other } }
+impl Mul for i32 { fn mul(self, other: i32) -> i32 { self * other } }
+impl Div for i32 { fn div(self, other: i32) -> i32 { self / other } }
+impl Rem for i32 { fn rem(self, other: i32) -> i32 { self % other } }
+impl Neg for i32 { fn neg(self) -> i32 { -self } }
+
+impl Add for i64 { fn add(self, other: i64) -> i64 { self + other } }
+impl Sub for i64 { fn sub(self, other: i64) -> i64 { self - other } }
+impl Mul for i64 { fn mul(self, other: i64) -> i64 { self * other } }
+impl Div for i64 { fn div(self, other: i64) -> i64 { self / other } }
+impl Rem for i64 { fn rem(self, other: i64) -> i64 { self % other } }
+impl Neg for i64 { fn neg(self) -> i64 { -self } }
+
+impl Add for f32 { fn add(self, other: f32) -> f32 { self + other } }
+impl Sub for f32 { fn sub(self, other: f32) -> f32 { self - other } }
+impl Mul for f32 { fn mul(self, other: f32) -> f32 { self * other } }
+impl Div for f32 { fn div(self, other: f32) -> f32 { self / other } }
+impl Rem for f32 { fn rem(self, other: f32) -> f32 { self % other } }
+impl Neg for f32 { fn neg(self) -> f32 { -self } }
+
+impl Add for f64 { fn add(self, other: f64) -> f64 { self + other } }
+impl Sub for f64 { fn sub(self, other: f64) -> f64 { self - other } }
+impl Mul for f64 { fn mul(self, other: f64) -> f64 { self * other } }
+impl Div for f64 { fn div(self, other: f64) -> f64 { self / other } }
+impl Rem for f64 { fn rem(self, other: f64) -> f64 { self % other } }
+impl Neg for f64 { fn neg(self) -> f64 { -self } }
+
+/// 2つの文字列をつなげる
+impl Add for string { fn add(self, other: string) -> string { self + other } }
+
+/// `start..end`の値。`end`を含まない
+#[derive(Clone, Eq)]
+pub struct Range<T> {
+    pub start: T,
+    pub end: T,
+}
+
+/// `start..=end`の値。`end`を含む
+#[derive(Clone, Eq)]
+pub struct RangeInclusive<T> {
+    pub(crate) start: T,
+    pub(crate) end: T,
+    /// 最後の値まで取り出したか
+    pub(crate) is_empty: bool,
+}
+
+impl<T> Range<T> {
+    /// 最後の値から順番に取り出すイテレータ
+    pub fn rev(self) -> Rev<Range<T>> { Rev::new(self) }
+}
+
+impl<T> RangeInclusive<T> {
+    pub fn new(start: T, end: T) -> RangeInclusive<T> {
+        RangeInclusive { start, end, is_empty: false }
+    }
+
+    /// 最後の値から順番に取り出すイテレータ
+    pub fn rev(self) -> Rev<RangeInclusive<T>> { Rev::new(self) }
+}

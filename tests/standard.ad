@@ -1,0 +1,60 @@
+use std::process;
+use std::thread;
+use std::time::{Duration, Instant};
+
+// 標準ライブラリと同じ名前でも、自分で書いたものを優先する
+mod own {
+    mod std {
+        pub mod process {
+            pub fn exit(code: i32) { println!("own {}", code); }
+        }
+    }
+    pub fn exit() { std::process::exit(1); }
+}
+
+mod nested {
+    use std::process::exit as quit;
+    pub fn exit(code: i32) { quit(code); }
+}
+
+struct Timer { start: Instant, limit: Duration }
+
+impl Timer {
+    fn is_over(&self) -> bool {
+        self.start.elapsed().as_nanos() >= self.limit.as_nanos()
+    }
+}
+
+fn time() {
+    let duration = Duration::from_millis(1500);
+    assert_eq!(duration.as_secs().to_string(), "1");
+    assert_eq!(duration.as_millis().to_string(), "1500");
+    assert_eq!(duration.as_micros().to_string(), "1500000");
+    assert_eq!(duration.as_nanos().to_string(), "1500000000");
+    assert_eq!(duration.as_secs_f64(), 1.5);
+    assert_eq!(Duration::from_secs(2).as_millis().to_string(), "2000");
+    assert_eq!(Duration::from_micros(3).as_nanos().to_string(), "3000");
+
+    let timer = Timer { start: Instant::now(), limit: Duration::from_millis(20) };
+    assert!(!Timer { start: Instant::now(), limit: Duration::from_secs(1000) }.is_over());
+    thread::sleep(Duration::from_millis(20));
+    assert!(timer.is_over());
+
+    let now = Instant::now();
+    assert!(now.duration_since(&timer.start).as_millis() > 19);
+    assert_eq!(timer.start.duration_since(&now).as_nanos().to_string(), "0");
+}
+
+fn main() {
+    time();
+    own::exit();
+    if false {
+        process::exit(1);
+        std::process::exit(1);
+    }
+    nested::exit(0);
+    println!("unreachable");
+}
+
+// stdout:
+// own 1

@@ -1,0 +1,182 @@
+// `Option`と`Result`のメソッド
+
+struct NoTraits { x: i32 }
+
+enum ParseError { Empty, Unknown(string) }
+
+impl Display for ParseError {
+    fn to_string(&self) -> string {
+        match self { ParseError::Empty => "empty", ParseError::Unknown(s) => "unknown " + *s }
+    }
+}
+
+fn parse(s: string) -> Result<i32, ParseError> {
+    match s {
+        "" => Err(ParseError::Empty),
+        "one" => Ok(1),
+        "two" => Ok(2),
+        s => Err(ParseError::Unknown(s)),
+    }
+}
+
+fn option() {
+    let some = Some(5);
+    let none: Option<i32> = None;
+    assert!(some.is_some() && !none.is_some());
+    assert!(none.is_none() && !some.is_none());
+    assert!(some.is_some_and(|x| x > 4) && !some.is_some_and(|x| x > 5) && !none.is_some_and(|x| true));
+    assert_eq!(some.unwrap(), 5);
+    assert_eq!(some.expect("message"), 5);
+    assert_eq!(some.unwrap_or(1) + none.unwrap_or(1), 6);
+    assert_eq!(some.unwrap_or_else(|| 2) + none.unwrap_or_else(|| 2), 7);
+    assert_eq!(some.unwrap_or_default() + none.unwrap_or_default(), 5);
+    assert_eq!(some.map(|x| x.to_string() + "!"), Some("5!"));
+    assert_eq!(none.map(|x| x.to_string() + "!"), None);
+    assert_eq!(some.map_or(0, |x| x * 2) + none.map_or(3, |x| x * 2), 13);
+    assert_eq!(some.and_then(|x| if x > 5 { Some(x) } else { None }), None);
+    assert_eq!(some.filter(|x| *x > 4), Some(5));
+    assert_eq!(some.filter(|x| *x > 5), None);
+    assert_eq!(some.or(Some(1)), Some(5));
+    assert_eq!(none.or(Some(1)), Some(1));
+    assert_eq!(some.or_else(|| None), Some(5));
+    assert_eq!(none.or_else(|| Some(2)), Some(2));
+    assert_eq!(some.ok_or("none"), Ok(5));
+    assert_eq!(none.ok_or("none"), Err("none"));
+    assert_eq!(none.ok_or_else(|| 1 + 2), Err(3));
+}
+
+fn result() {
+    let ok = || parse("one");
+    let err = || parse("");
+    assert!(ok().is_ok() && !err().is_ok());
+    assert!(err().is_err() && !ok().is_err());
+    assert_eq!(ok().ok(), Some(1));
+    assert_eq!(err().ok(), None);
+    assert_eq!(ok().err().map(|e| e.to_string()), None);
+    assert_eq!(err().err().map(|e| e.to_string()), Some("empty"));
+    assert_eq!(ok().unwrap(), 1);
+    assert_eq!(ok().expect("message"), 1);
+    assert_eq!(err().unwrap_err().to_string(), "empty");
+    assert_eq!(ok().unwrap_or(7) + err().unwrap_or(7), 8);
+    assert_eq!(ok().unwrap_or_else(|e| 8) + parse("a").unwrap_or_else(|e| e.to_string().len()), 10);
+    assert_eq!(ok().unwrap_or_default() + err().unwrap_or_default(), 1);
+    assert_eq!(ok().map(|x| x + 1).to_string(), "Ok(2)");
+    assert_eq!(err().map(|x| x + 1).to_string(), "Err(empty)");
+    assert_eq!(ok().map_or(0, |x| x + 1) + err().map_or(4, |x| x + 1), 6);
+    assert_eq!(ok().map_err(|e| e.to_string()), Ok(1));
+    assert_eq!(err().map_err(|e| e.to_string()), Err("empty"));
+    assert_eq!(ok().and_then(|x| parse("b")).to_string(), "Err(unknown b)");
+    assert_eq!(err().or_else(|e| parse("two")).to_string(), "Ok(2)");
+}
+
+struct Node { value: string, next: Option<Box<Node>> }
+
+struct List { head: Option<Box<Node>> }
+
+impl List {
+    fn push(&mut self, value: string) {
+        let next = self.head.take();
+        self.head = Some(Box::new(Node { value, next }));
+    }
+
+    fn pop(&mut self) -> Option<string> {
+        let node = self.head.take()?;
+        self.head = node.next;
+        Some(node.value)
+    }
+}
+
+fn replace() {
+    let mut items = Some(Vec::<i32>::new());
+    let taken = items.take();
+    assert!(taken.is_some() && items.is_none());
+    assert!(items.replace(Vec::new()).is_none() && items.is_some());
+
+    let mut n = Some(1);
+    assert_eq!(n.replace(2), Some(1));
+    assert_eq!(n.take(), Some(2));
+    assert_eq!(n, None);
+
+    let mut list = List { head: None };
+    list.push("a");
+    list.push("b");
+    assert_eq!(list.pop(), Some("b"));
+    assert_eq!(list.pop(), Some("a"));
+    assert_eq!(list.pop(), None);
+}
+
+#[derive(Copy, Clone, Eq, Ord, Default)]
+struct Pair { left: Option<i32>, right: Option<string> }
+
+/// `Option`と`Result`が実装しているトレイト
+fn traits() {
+    let a = Some("a");
+    let b = a;
+    assert!(a == b && a.clone() == b && a != None);
+    assert!(None < Some(1) && Some(1) < Some(2));
+    let ok: Result<i32, string> = Ok(9);
+    assert!(ok < Err("") && ok == ok);
+
+    let mut pair = Pair::default();
+    assert_eq!(pair.left, None);
+    assert!(pair == Pair { left: None, right: None });
+    pair.left = Some(1);
+    assert!(pair > Pair { left: Some(0), right: Some("z") });
+
+    // 中身が実装していないトレイトは、使わなければよい
+    let no_traits = Some(NoTraits { x: 3 });
+    assert_eq!(no_traits.map(|s| s.x), Some(3));
+
+    assert_eq!(Some(Some(1.5)).to_string(), "Some(Some(1.5))");
+    let nested: Result<Option<char>, i64> = Ok(None);
+    assert_eq!(nested.to_string(), "Ok(None)");
+}
+
+fn pop() {
+    let mut v = Vec::new();
+    assert_eq!(v.pop(), None);
+    v.push(1);
+    v.push(2);
+    assert_eq!(v.pop(), Some(2));
+    assert_eq!(v.len(), 1);
+
+    let mut nested = Vec::new();
+    nested.push(v);
+    let mut last = nested.pop().unwrap();
+    assert_eq!(last.pop(), Some(1));
+    assert!(nested.pop().is_none());
+}
+
+/// 自分で定義した、同じ名前のものを優先する
+mod own {
+    pub enum Option { None, Some(i32, i32) }
+
+    pub fn sum(option: Option) -> i32 {
+        match option { Option::None => 0, Option::Some(x, y) => x + y }
+    }
+
+    pub fn std(x: i32) -> std::option::Option<i32> { Some(x) }
+
+    fn Ok(x: i32) -> i32 { x + 1 }
+
+    pub fn ok() -> i32 { Ok(1) }
+}
+
+fn main() {
+    option();
+    result();
+    replace();
+    traits();
+    pop();
+
+    assert_eq!(own::sum(own::Option::Some(1, 2)) + own::sum(own::Option::None), 3);
+    assert_eq!(own::std(1), Some(1));
+    assert_eq!(own::ok(), 2);
+
+    // 値を作る関数も、関数の値として使える
+    assert_eq!(Some(1).map(Some), Some(Some(1)));
+    let none = Option::<i32>::None;
+    assert_eq!(none, std::option::Option::None);
+    let functions: Option<fn(i32) -> i32> = Some(|x| x + 1);
+    assert_eq!(functions.map(|f| f(1)), Some(2));
+}

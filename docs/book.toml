@@ -1,0 +1,34 @@
+[book]
+authors = ["kumavale"]
+language = "en"
+src = "src"
+title = "The Adelie Programming Language"
+
+[build]
+extra-watch-dirs = ["po"]
+
+# Translate the text with `po/<language>.po`. There is none for English, so it is not changed
+[preprocessor.gettext]
+after = ["links"]
+
+# Write the English docs to `book/html`
+[output.html]
+git-repository-url = "https://github.com/kumavale/Adelie"
+site-url = "/Adelie/"
+
+[output.html.fold]
+enable = true
+level = 1
+
+[output.html.playground]
+line-numbers = true
+runnable = false
+
+# Write the other languages to `book/html/<language>`. This runs in `book/translations`, after `output.html`.
+# The warning `Error writing the RenderContext to the backend` is harmless, as the script does not need it
+[output.translations]
+command = "sh ../../build-translations.sh"
+
+# Write the text to translate to `book/xgettext/messages.pot`
+[output.xgettext]
+granularity = 0

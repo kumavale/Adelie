@@ -1,0 +1,309 @@
+use System::{Console, DateTime, DayOfWeek, Delegate, EventArgs, Math, Object};
+use System::Text::RegularExpressions::Regex;
+use System::Threading::SpinWait;
+use System::Threading::Tasks::{Parallel, Task};
+
+struct Point { x: i32, y: i32 }
+impl Point {
+    fn new(x: i32, y: i32) -> Point { Point { x, y } }
+    fn sum(&self) -> i32 { self.x + self.y }
+    fn add(&mut self, n: i32) { self.x += n; }
+    fn map(&self, f: fn(i32) -> i32) -> Point { Point { x: f(self.x), y: f(self.y) } }
+    // `self`は参照なので、フィールドの値を変数に入れてから使う
+    fn adder(&self) -> fn(i32) -> i32 {
+        let x = self.x;
+        |n| x + n
+    }
+}
+
+struct Operator { name: string, apply: fn(i32, i32) -> i32, }
+
+enum Sign { Minus, Plus }
+
+mod math {
+    pub fn square(x: i32) -> i32 { x * x }
+}
+
+fn double(x: i32) -> i32 { x * 2 }
+fn apply(f: fn(i32) -> i32, x: i32) -> i32 { f(x) }
+fn repeat(f: fn(), count: i32) { let mut i = 0; while i < count { f(); i += 1; } }
+fn compose(f: fn(i32) -> i32, g: fn(i32) -> i32) -> fn(i32) -> i32 { |x| g(f(x)) }
+
+fn inferred() {
+    // 仮引数と戻り値の型は、本体や、呼び出す時の引数から決まる
+    let increment = |x: i32| x + 1;
+    assert_eq!(3, increment(2));
+    let add = |a, b| a + b;
+    assert_eq!(3, add(1, 2));
+    assert_eq!(7, add(3, 4));
+    let concat = |a, b| a + b;
+    assert_eq!("ab", concat("a", "b"));
+    let length = |s| s.len();
+    assert_eq!(3, length("abc"));
+    let half = |x| x / 2.0;
+    assert_eq!(1.5, half(3.0));
+
+    // リテラルの型は、後から決まることもある
+    let twice = |x| x * 2;
+    let long: i64 = twice(3);
+    assert_eq!(6i64, long);
+    let large: fn(i64) -> i64 = |x| x * 3000000000;
+    assert_eq!(6000000000, large(2));
+
+    // 要素の型が決まった後で、クロージャの型検査をする
+    let mut values = Vec::new();
+    let id = |x| x;
+    let first = || id(values[0]);
+    values.push(5);
+    assert_eq!(6, first() + 1);
+
+    // 後から代入する
+    let later;
+    later = |x: i32| x - 1;
+    assert_eq!(0, later(1));
+    let mut changed = |x: i32| x;
+    changed = |x| x + 10;
+    assert_eq!(11, changed(1));
+
+    // すぐに呼び出す
+    assert_eq!(3, (|x: i32| x + 1)(2));
+    assert_eq!(7, (|| 7)());
+}
+
+fn annotated() {
+    let f = |x: i32| -> i32 { x * 2 };
+    assert_eq!(8, f(4));
+    let empty = || -> Vec<i32> { Vec::new() };
+    assert_eq!(0, empty().len());
+    let long = |x: i32| -> i64 { 3000000000 };
+    assert_eq!(3000000000, long(1));
+    let partial = || -> Vec<_> { let mut v = Vec::new(); v.push("a"); v };
+    assert_eq!("a", partial()[0]);
+    // 型の一部を省略する
+    let g: fn(_, _) -> _ = |s: string, n: i32| s.len() * n;
+    assert_eq!(6, g("abc", 2));
+}
+
+fn bodies() {
+    let describe = |n: i32| {
+        if n < 0 { return "negative"; }
+        if n == 0 { return "zero"; }
+        "positive"
+    };
+    assert_eq!("negative", describe(-1));
+    assert_eq!("zero", describe(0));
+    assert_eq!("positive", describe(1));
+
+    let sign = |n: i32| if n < 0 { Sign::Minus } else { Sign::Plus };
+    assert_eq!(1, sign(5) as i32);
+    let is_both = |a: bool, b: bool| a && b;
+    assert!(is_both(true, true));
+    assert!(!is_both(true, false));
+
+    let squares = |count: i32| {
+        let mut v = Vec::new();
+        let mut i = 0;
+        while i < count { v.push(i * i); i += 1; }
+        v
+    };
+    assert_eq!(9, squares(4)[3]);
+    assert_eq!(6, squares(6).len());
+
+    // 構造体を返す
+    let point = |x, y| Point { x, y };
+    assert_eq!(3, point(1, 2).sum());
+    assert_eq!(1, point(1, 2).x);
+
+    // 戻らないクロージャは、どの型を返す場所にも入れられる
+    let mut f = || panic!("not called");
+    if true { f = || 5; }
+    assert_eq!(5, f());
+
+    // 使わない値は捨てられる
+    increment_twice();
+}
+
+fn increment_twice() {
+    let mut count = 0;
+    let increment = || { count += 1; count };
+    increment();
+    assert_eq!(2, increment());
+}
+
+fn function_types() {
+    assert_eq!(15, apply(|x| x * 3, 5));
+    assert_eq!(50, compose(|x| x + 1, |x| x * 10)(4));
+    let mut count = 0;
+    repeat(|| { count += 1; }, 3);
+    assert_eq!(3, count);
+
+    // 構造体のフィールド
+    let operator = Operator { name: "-", apply: |a, b| a - b };
+    assert_eq!("-", operator.name);
+    assert_eq!(1, (operator.apply)(3, 2));
+
+    // `Vec`の要素と`Box`の中身
+    let mut functions: Vec<fn(i32) -> i32> = Vec::new();
+    functions.push(|x| x + 1);
+    functions.push(double);
+    functions.push(|x| x * x);
+    let mut i = 0;
+    let mut total = 0;
+    while i < functions.len() { total += functions[i](5); i += 1; }
+    assert_eq!(41, total);
+    let mut inferred = Vec::new();
+    inferred.push(|x: i32| x + 1);
+    inferred.push(|x| x * x);
+    assert_eq!(49, inferred[1](7));
+    let boxed: Box<fn(i32) -> i32> = Box::new(|x| x * 2);
+    assert_eq!(8, (*boxed)(4));
+
+    // 仮引数の名前は、説明のために書ける
+    let named: fn(text: string, count: i32,) -> string = |s, n| s + n.to_string();
+    assert_eq!("a1", named("a", 1));
+
+    // 関数を受け取る関数
+    let twice: fn(fn(i32) -> i32) -> i32 = |f| f(f(1));
+    assert_eq!(4, twice(|x| x * 2));
+
+    // `System::Action`は、`fn()`と同じ型
+    let action: System::Action = || { count += 10; };
+    repeat(action, 2);
+    let function: fn() = action;
+    function();
+    function.Invoke();
+    assert_eq!(43, count);
+}
+
+fn returned() {
+    // 呼び出すたびに、別の変数を参照するクロージャを作る
+    let counter = || { let mut n = 0; || { n += 1; n } };
+    let a = counter();
+    let b = counter();
+    a();
+    a();
+    assert_eq!(3, a());
+    assert_eq!(1, b());
+
+    let add = |a| |b| a + b;
+    assert_eq!(3, add(1)(2));
+    let add = |a: i32| -> fn(i32) -> i32 { |b| a + b };
+    assert_eq!(7, add(3)(4));
+
+    let p = Point { x: 1, y: 2 };
+    assert_eq!(11, p.adder()(10));
+    assert_eq!(9, p.map(|x| x + 1).map(double).map(|x| x - 1).x * 3);
+
+    // 自分自身を呼び出す
+    let mut factorial: fn(i32) -> i32 = |n| n;
+    factorial = |n| if n <= 1 { 1 } else { n * factorial(n - 1) };
+    assert_eq!(3628800, factorial(10));
+}
+
+fn functions_as_values() {
+    let f = double;
+    assert_eq!(8, f(4));
+    assert_eq!(25, apply(math::square, 5));
+    assert_eq!(16, compose(double, math::square)(2));
+    let new = Point::new;
+    assert_eq!(7, new(3, 4).sum());
+    let sqrt: fn(f64) -> f64 = Math::Sqrt;
+    assert_eq!(4.0, sqrt(16.0));
+    let f = if f(1) == 2 { math::square } else { |x| x };
+    assert_eq!(9, f(3));
+    assert_eq!(10, (double as fn(i32) -> i32)(5));
+}
+
+/// 参照を受け取るか返す関数
+fn references() {
+    let sum = |p: &Point| p.x + p.y;
+    let mut point = Point { x: 3, y: 4 };
+    assert_eq!(7, sum(&point));
+    assert_eq!(11, sum(&Point { x: 5, y: 6 }));
+
+    let add = |p: &Point, n: i32| { p.x += n; };
+    add(&point, 10);
+    let add: fn(&Point) = |p| p.add(100);
+    add(&point);
+    assert_eq!(113, point.x);
+
+    let y: fn(&Point) -> &i32 = |p| &p.y;
+    *y(&point) = 8;
+    assert_eq!(8, point.y);
+
+    let mut getters: Vec<fn(&Point) -> i32> = Vec::new();
+    getters.push(|p| p.x);
+    getters.push(|p| p.y);
+    assert_eq!(121, getters[0](&point) + getters[1](&point));
+
+    let count = |v: &Vec<i32>, f: fn(&i32) -> bool| {
+        let mut n = 0;
+        let mut i = 0;
+        while i < v.len() { if f(&v[i]) { n += 1; } i += 1; }
+        n
+    };
+    let mut v = Vec::new();
+    v.push(1);
+    v.push(2);
+    v.push(3);
+    assert_eq!(2, count(&v, |n| *n % 2 == 1));
+
+    // 参照を受け取る関数のための型の、ILでの名前と同じ書き方の文字列
+    assert_eq!("'<fn>'".len(), "'<fn>_'".len() - 1);
+}
+
+fn libraries() {
+    // 名前の付いたデリゲートと、`System.Func`と`System.Action`
+    assert_eq!("a<1>b<22>", Regex::Replace("a1b22", "[0-9]+", |found| "<" + found.get_Value() + ">"));
+    let mut count = 0;
+    SpinWait::SpinUntil(|| { count += 1; count == 5 });
+    assert_eq!(5, count);
+    // クロージャの戻り値の型も使って、関数を選ぶ
+    Task::Run(|| { count += 1; }).Wait();
+    assert_eq!(6, count);
+    let mut total = Vec::new();
+    total.push(0);
+    Parallel::For(0, 1, |i| { total.push(i + 7); });
+    assert_eq!(7, total[1]);
+
+    // 型が決まる前に呼び出してもよい
+    let handler = |sender, e| { count += 1; };
+    handler("sender", EventArgs::Empty);
+    let handler: System::EventHandler = |sender, e| { count += 1; };
+    handler("sender", EventArgs::Empty);
+    assert_eq!(8, count);
+
+    let year = |date: DateTime| date.get_Year();
+    assert_eq!(2024, year(DateTime::.ctor(2024, 2, 29)));
+    let is_monday = |day| day == DayOfWeek::Monday;
+    assert!(is_monday(DayOfWeek::Monday));
+
+    // `System.Object`などに変換する
+    let object = (|x: i32| x + 1) as Object;
+    assert_eq!(4, (object as fn(i32) -> i32)(3));
+    let combined = Delegate::Combine(|x: i32| x, |x: i32| x + 1);
+    assert_eq!(6, (combined as fn(i32) -> i32)(5));
+    Console::WriteLine(|x: i32| x == 1);
+}
+
+fn many_parameters() {
+    let sum = |a: i32, b: i32, c: i32, d: i32, e: i32, f: i32, g: i32, h: i32, i: i32, j: i32, k: i32, l: i32, m: i32, n: i32, o: i32, p: i32| {
+        a + b + c + d + e + f + g + h + i + j + k + l + m + n + o + p
+    };
+    assert_eq!(136, sum(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16));
+}
+
+fn main() {
+    inferred();
+    annotated();
+    bodies();
+    function_types();
+    returned();
+    functions_as_values();
+    references();
+    libraries();
+    many_parameters();
+}
+
+// stdout:
+// System.Func`2[System.Int32,System.Boolean]

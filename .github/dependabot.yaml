@@ -1,0 +1,16 @@
+version: 2
+
+updates:
+  # It also updates `.github/workflows/actions.lock`
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    # Avoid new releases for a while, as malicious ones are usually found within days.
+    # It does not delay security updates
+    cooldown:
+      default-days: 7
+    groups:
+      actions:
+        patterns:
+          - "*"

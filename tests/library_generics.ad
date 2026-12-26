@@ -1,0 +1,241 @@
+// .NETの、ジェネリックな型とメソッド
+
+use System::{Activator, Comparison, EventHandler, Lazy, Nullable, Object, String, Tuple, ValueTuple};
+use System::Collections::Generic::*;
+use System::Collections::Immutable::ImmutableList;
+use System::Linq::Enumerable;
+use System::Text::StringBuilder;
+use System::Threading::Tasks::Task;
+
+struct Point { x: i32, y: i32 }
+impl Point { fn sum(&self) -> i32 { self.x + self.y } }
+
+enum Color { Red, Green }
+
+struct Table { rows: Dictionary<string, Point>, colors: List<Color> }
+impl Table {
+    fn new() -> Table { Table { rows: Dictionary::.ctor(), colors: Vec::new() } }
+    fn add(&self, name: string, x: i32) { self.rows.Add(name, Point { x, y: x + 1 }); }
+    fn get(&self, name: string) -> i32 { self.rows.get_Item(name).sum() }
+}
+
+fn numbers() -> Vec<i32> {
+    let mut v = Vec::new();
+    v.push(3);
+    v.push(1);
+    v.push(2);
+    v
+}
+
+fn dictionary() {
+    let ages: Dictionary<string, i32> = Dictionary::.ctor();
+    ages.Add("a", 1);
+    ages.set_Item("b", 2);
+    assert_eq!(2, ages.get_Count());
+    assert_eq!(2, ages.get_Item("b"));
+    assert!(!ages.ContainsKey("c"));
+    let mut value = 0;
+    assert!(ages.TryGetValue("a", &value));
+    assert_eq!(1, value);
+
+    let mut sum = 0;
+    let mut e = ages.GetEnumerator();
+    while e.MoveNext() {
+        let pair = e.get_Current();
+        assert!(ages.ContainsKey(pair.get_Key()));
+        sum += pair.get_Value();
+    }
+    assert_eq!(3, sum);
+
+    // 型引数は、使い方から決まる
+    let inferred = Dictionary::.ctor();
+    inferred.Add('x', 1.5);
+    assert_eq!(1.5, inferred.get_Item('x'));
+
+    // `_`で、一部だけを省略できる
+    let long = Dictionary::<_, i64>::.ctor();
+    long.Add(Color::Red, 5000000000);
+    assert_eq!(5000000000, long.get_Item(Color::Red));
+
+    // インスタンスを最初の引数にして呼び出す
+    Dictionary::Add(&long, Color::Green, 1);
+    assert_eq!(2, Dictionary::<Color, i64>::get_Count(&long));
+}
+
+fn nested() {
+    let table = Table::new();
+    table.add("a", 1);
+    table.add("b", 5);
+    assert_eq!(11, table.get("b"));
+    assert_eq!(0, table.colors.len());
+
+    let outer: Dictionary<string, Dictionary<i32, Vec<string>>> = Dictionary::.ctor();
+    let inner = Dictionary::.ctor();
+    let mut v = Vec::new();
+    v.push("deep");
+    inner.Add(1, v);
+    outer.Add("x", inner);
+    assert_eq!("deep", outer.get_Item("x").get_Item(1)[0]);
+    let count = |key| outer.get_Item(key).get_Count();
+    assert_eq!(1, count("x"));
+}
+
+fn collections() {
+    let set = HashSet::.ctor();
+    assert!(set.Add("a"));
+    assert!(!set.Add("a"));
+    let queue = Queue::.ctor();
+    queue.Enqueue(1i64);
+    queue.Enqueue(2);
+    assert_eq!(3, queue.Dequeue() + queue.Peek());
+    // `&v`を渡すと、`v`は移動しない
+    let v = numbers();
+    let stack = Stack::.ctor(&v);
+    assert_eq!(2, stack.Pop());
+    assert_eq!(3, v.len());
+
+    // 同じ名前で、型引数の数が違う型
+    let list: ImmutableList<string> = ImmutableList::Empty;
+    assert_eq!("a", list.Add("a").get_Item(0));
+    assert_eq!(2, ImmutableList::Create(1, 2).get_Count());
+}
+
+fn vec() {
+    let mut v = numbers();
+    v.Sort();
+    assert_eq!("1,2,3", String::Join(",", &v));
+    v.Sort(|a, b| b - a);
+    assert_eq!("3,2,1", String::Join(",", &v));
+    v.Sort(Comparer::<i32>::Create(|a, b| a - b));
+    assert_eq!(1, v[0]);
+    assert!(v.Contains(3));
+    assert_eq!(2, v.IndexOf(3));
+    assert_eq!(2, v.Find(|x| x > 1));
+    assert_eq!("1!2!3!", String::Concat(v.ConvertAll(|x| x.ToString() + "!")));
+    let mut sum = 0;
+    v.ForEach(|x| { sum += x; });
+    assert_eq!(6, sum);
+    v.AddRange(numbers());
+    v.Insert(0, 9);
+    v.RemoveAt(1);
+    assert_eq!("9,2,3,3,1,2", String::Join(",", &v));
+    assert_eq!(2, v.RemoveAll(|x| x == 2));
+    v.Clear();
+    assert_eq!(0, v.len());
+
+    // `List<T>`と書いても同じ
+    let list: List<i32> = Vec::<i32>::new();
+    assert_eq!(0, list.get_Count());
+}
+
+fn double(x: i32) -> i32 { x * 2 }
+
+fn linq() {
+    let v: Vec<i32> = Enumerable::ToList(Enumerable::Range(1, 10));
+    let even = Enumerable::Where(&v, |x| x % 2 == 0);
+    assert_eq!("2 4 6 8 10", String::Join(" ", even));
+    assert_eq!(385, Enumerable::Sum(Enumerable::Select(&v, |x| x * x)));
+    assert_eq!(110, Enumerable::Sum(Enumerable::Select(&v, double)));
+    // クロージャの戻り値の型から、関数を選ぶ
+    assert_eq!(110, Enumerable::Sum(&v, |x| x * 2));
+    assert_eq!(27.5, Enumerable::Sum(&v, |x| x as f64 / 2.0));
+    assert_eq!(55, Enumerable::Aggregate(&v, 0, |acc, x| acc + x));
+    assert_eq!(7, Enumerable::Count(&v, |x| x > 3));
+    assert_eq!(10, Enumerable::Max(&v));
+    let words = "bb a cc".Split(' ');
+    let sorted = Enumerable::ThenByDescending(Enumerable::OrderBy(&words, |s| s.get_Length()), |s| s);
+    assert_eq!("a cc bb", String::Join(" ", sorted));
+    let squares = Enumerable::ToDictionary(&v, |x| x, |x| x * x);
+    assert_eq!(9, squares.get_Item(3));
+    let groups = Enumerable::GroupBy(&v, |x| x % 3).GetEnumerator();
+    assert!(groups.MoveNext());
+    assert_eq!(1, groups.get_Current().get_Key());
+    assert_eq!("1,4,7,10", String::Join(",", groups.get_Current()));
+}
+
+fn count(objects: IEnumerable<Object>) -> i32 { Enumerable::Count(objects) }
+fn first(list: IList<i32>) -> i32 { list.get_Item(0) }
+
+fn interfaces() {
+    assert_eq!(3, first(&numbers()));
+    assert_eq!(3, first(numbers()));
+    // `IEnumerable<string>`は、`IEnumerable<Object>`として使える
+    assert_eq!(2, count("a b".Split(' ')));
+    let e = numbers() as IEnumerable<_>;
+    assert_eq!(1, (e as Vec<i32>)[1]);
+    let d = Dictionary::<i32, i32>::.ctor() as Object as IDictionary<i32, i32>;
+    d.Add(1, 2);
+    assert_eq!(1, d.get_Count());
+}
+
+fn methods() {
+    // 引数から決まらない型引数は、名前の後ろに書くか、使い方から決まる
+    let sb = Activator::CreateInstance::<StringBuilder>();
+    assert_eq!("a", sb.Append("a").ToString());
+    let sb: StringBuilder = Activator::CreateInstance();
+    assert_eq!(0, sb.get_Length());
+    assert_eq!(1, System::Enum::Parse::<System::DayOfWeek>("Monday") as i32);
+    assert_eq!(0, System::Array::Empty::<i32>().len());
+
+    let mut a = 1;
+    assert_eq!(1, System::Threading::Interlocked::Exchange(&a, 9));
+    assert_eq!(9, a);
+
+    // 値として使う
+    let from_result: fn(i32) -> Task<i32> = Task::FromResult;
+    assert_eq!(4, from_result(4).get_Result());
+    let from_result = Task::FromResult::<string>;
+    assert_eq!("a", from_result("a").get_Result());
+}
+
+fn values() {
+    let n = Nullable::<i32>::.ctor(5);
+    assert!(n.get_HasValue());
+    assert_eq!(5, n.get_Value());
+    let t = Tuple::Create(1, "a");
+    assert_eq!("a", t.get_Item2());
+    let mut t = ValueTuple::Create(1, "a");
+    t.Item1 = 7;
+    assert_eq!(7, t.Item1);
+    assert_eq!("(7, a)", t.ToString());
+    let t = ValueTuple::<i32, i64> { Item1: 3, Item2: 4 };
+    assert_eq!(4, t.Item2);
+    let pair = KeyValuePair::Create("a", 1);
+    assert_eq!("[a, 1]", pair.ToString());
+}
+
+fn apply(f: System::Func<i32, i32>, x: i32) -> i32 { f(x) }
+
+fn delegates() {
+    // `System::Func<i32, i32>`は、`fn(i32) -> i32`と同じ
+    let f: fn(i32) -> i32 = |x| x + 1;
+    assert_eq!(3, apply(f, 2));
+    let compare: Comparison<string> = |a, b| a.CompareTo(b);
+    assert!(compare("a", "b") < 0);
+    let mut received = 0;
+    let handler: EventHandler<i32> = |sender, n| { received += n; };
+    handler("sender", 5);
+    assert_eq!(5, received);
+
+    let mut called = 0;
+    let lazy = Lazy::.ctor(|| { called += 1; 5 });
+    assert_eq!(10, lazy.get_Value() + lazy.get_Value());
+    assert_eq!(1, called);
+    let task = Task::Run(|| numbers());
+    assert_eq!(3, task.get_Result().len());
+    let task = Task::Run(|| { called += 1; });
+    task.Wait();
+    assert_eq!(2, called);
+}
+
+fn main() {
+    dictionary();
+    nested();
+    collections();
+    vec();
+    linq();
+    interfaces();
+    methods();
+    values();
+    delegates();
+}

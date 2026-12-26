@@ -1,10 +1,9 @@
 # <img width="32" src="./logo/adelie-logo.svg?sanitize=true"> The Adelie Programming Language
 
-[![Windows](https://github.com/kumavale/Adelie/actions/workflows/windows.yml/badge.svg)](https://github.com/kumavale/Adelie/actions/workflows/windows.yml)
-[![Linux](https://github.com/kumavale/Adelie/actions/workflows/linux.yml/badge.svg)](https://github.com/kumavale/Adelie/actions/workflows/linux.yml)
+[![Test](https://github.com/kumavale/Adelie/actions/workflows/test.yaml/badge.svg)](https://github.com/kumavale/Adelie/actions/workflows/test.yaml)
 [![license](https://img.shields.io/badge/license-MIT-blue.svg?style=flat)](LICENSE)
 
-Adelie is a .Net-compatible statically typed language that aims to combine the benefits of Rust and C#.
+Adelie is a .NET-compatible statically typed language that aims to combine the benefits of Rust and C#.
 
 ## Goals
 
@@ -13,53 +12,58 @@ Adelie is a .Net-compatible statically typed language that aims to combine the b
 
 ## Getting started
 
-Please see [Docs](https://kumavale.github.io/Adelie-book/)
+Please see [Docs](https://kumavale.github.io/Adelie/) ([日本語](https://kumavale.github.io/Adelie/ja/)) and [examples](examples).
 
-## Sample
+### Install
 
-### FizzBuzz
+The following are required.
 
-```rust
-fn main() {
-    let mut i: i32 = 1;
+- [Rust](https://www.rust-lang.org/tools/install)
+- [.NET SDK](https://dotnet.microsoft.com/download) 8.0 or later (10.0 LTS is recommended)
 
-    while i <= 100 {
-        if i % 15 == 0 {
-            println!("FizzBuzz");
-        } else if i % 3 == 0 {
-            println!("Fizz");
-        } else if i % 5 == 0 {
-            println!("Buzz");
-        } else {
-            println!(i);
-        }
-        i += 1;
-    }
-}
+```sh
+cargo install --git https://github.com/kumavale/Adelie
 ```
 
-### MessageBox
+The compiler also requires ilasm, the IL assembler of .NET. If it is not installed, the compiler shows the commands to install it.
 
-```rust
-#[link(name="System.Windows.Forms.dll", publickeytoken="B7 7A 5C 56 19 34 E0 89")]
-extern {
-    mod System {
-        mod Windows {
-            mod Forms {
-                enum DialogResult {}
-                struct MessageBox {}
-                impl MessageBox {
-                    fn Show(text: string) -> DialogResult {}
-                }
-            }
-        }
-    }
-}
-fn main() {
-    System::Windows::Forms::MessageBox::Show("hello!");
-}
+### Compile and run
+
+```sh
+adelie run main.ad
+```
+
+| Command                         | Description                                                                 |
+| :------------------------------ | :-------------------------------------------------------------------------- |
+| `adelie build main.ad`          | Compile the program to a single executable file: `main.exe` (`main` on Linux) |
+| `adelie run main.ad [ARGS]...`  | Compile the program and run it                                              |
+| `adelie check main.ad`          | Report the errors without writing any files                                 |
+
+| Option                | Description                                                                                |
+| :-------------------- | :----------------------------------------------------------------------------------------- |
+| `-o`, `--output PATH` | Write the output to the file or the directory `PATH`                                       |
+| `--emit dll`          | Output `main.dll` and the other files to run with `dotnet main.dll`, instead of `main.exe`  |
+| `--emit il`           | Output only the IL. It does not require ilasm                                              |
+| `--color WHEN`        | Color the messages: `auto` (default), `always` or `never`. `auto` respects `NO_COLOR`     |
+| `-q`, `--quiet`       | Do not print the progress                                                                  |
+
+The options must be placed before the file for `adelie run`, as the arguments after the file are passed to the program.
+
+The executable file contains everything except the .NET runtime and [your own `.dll`](https://kumavale.github.io/Adelie/syntax/foreign-function-interface.html). It runs on computers with the .NET runtime and the same OS and CPU architecture.
+Programs using Windows Forms run only on Windows, and their executable files do not open a console window.
+
+### Development
+
+```sh
+cargo run -- run examples/fizzbuzz.ad
+cargo test
 ```
 
 ## LICENSE
 
-MIT
+- The compiler: [MIT](LICENSE)
+- The standard library (`library`) and any other code that the compiler writes into compiled programs: [MIT-0](library/LICENSE)
+
+You can distribute the programs compiled by Adelie under any license, without including the copyright notice or the license of Adelie. This also applies to `adelie_std.dll`.
+
+The executable file also contains the executable host of [.NET](https://github.com/dotnet/runtime/blob/main/LICENSE.TXT) (MIT), as the executable files of C# do. The compiler writes its copyright notice and license text into the executable file.

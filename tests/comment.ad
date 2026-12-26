@@ -1,8 +1,12 @@
 fn a() -> i32 { // return 1;
     return 2;//comment
 }
-fn b() -> i32 { /* return 1; */ return 2; /**/ }
+fn b() -> i32 { /* return 1; */return 2; /**/ }
 fn c() { return; }
+/* 入れ子 /* のコメント
+   // */ panic!("comment");
+   /**//*/ */
+*/
 fn main() {
     if a() == 2 {
         if b() == 2 {
@@ -13,3 +17,6 @@ fn main() {
     }
     println!("failed");
 }
+
+// stdout:
+// ok

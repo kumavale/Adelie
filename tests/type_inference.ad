@@ -4,9 +4,211 @@ fn f() -> f32 { 1.0 }
 fn b() -> bool { true }
 fn c() -> char { '1' }
 fn s() -> string { "1" }
+fn mut_i() -> i32 { let mut a = 1; a += 1; a }
+fn mut_l() -> i64 { let mut a = 1; a += 1; a }
 struct Foo {
     a: i32,
 }
+
+struct Long { n: i64 }
+
+fn first(v: &Vec<i64>) -> i64 { v[0] }
+
+fn long() -> i64 {
+    let a = 3000000000;
+    let b = a;
+    let c = a;
+    b
+}
+
+// 別々の変数の型が、後から1つの型に決まる
+fn linked_types() {
+    // どの変数で決まっても、全ての変数に伝わる
+    let a = 3000000000;
+    let b = a;
+    let c = b;
+    let d: i64 = a;
+    assert_eq!(a, d);
+    assert_eq!(b, d);
+    assert_eq!(c, d);
+
+    let mut a = 1;
+    let mut b = 2;
+    let c = 3;
+    a = b;
+    b = c;
+    let d: i64 = c;
+    a = 3000000000;
+    assert_eq!(a - b, d + 2999999994);
+
+    // `Vec`の要素
+    let mut v = Vec::new();
+    v.push(3000000000);
+    v.push(-1);
+    let last = 5;
+    v.push(last);
+    assert_eq!(first(&v), long());
+    assert_eq!(v[2], last);
+
+    let mut outer = Vec::new();
+    let mut inner = Vec::new();
+    inner.push(1);
+    outer.push(inner);
+    let mut inner = Vec::new();
+    inner.push(3000000000);
+    outer.push(inner);
+    let a: i64 = outer[1][0];
+    assert_eq!(outer[0][0] + 2999999999, a);
+
+    // 式を通した場合
+    let a = 1;
+    let b = 3000000000;
+    let c = if a == 1 { a } else { b };
+    let d = Box::new(-c);
+    let e = Long { n: *d };
+    assert_eq!(b + e.n, 2999999999);
+
+    let a = 0.1;
+    let b = a;
+    let c = b;
+    let d: f32 = a;
+    assert_eq!(b as f64, 0.1f32 as f64);
+    assert_eq!(c, d);
+
+    // 決まらない場合は、`i32`になる
+    let a = 2;
+    let b = a;
+    let c: i32 = b * a;
+    assert_eq!(c, 4);
+}
+
+// クロージャの中で決まった型は、外側の変数にも伝わる
+fn closures() {
+    let a = 3000000000;
+    let b = a;
+    let mut v = Vec::new();
+    let f = || {
+        let c: i64 = b;
+        v.push(c);
+    };
+    let g = || { assert_eq!(v[0], a); };
+    f.Invoke();
+    g.Invoke();
+    assert_eq!(a, b);
+    assert_eq!(v.len(), 1);
+}
+
+// `as`と接尾辞で、リテラルの型が決まる
+fn literals() {
+    assert_eq!(3000000000 as i64, l3g());
+    assert_eq!(-3000000000 as i64, 0 - l3g());
+    assert_eq!((if b() { 3000000000 } else { 0 }) as i64, l3g());
+    assert_eq!(1.1 as f32, 1.1f32);
+    let a = 5;       // a: integer -> i32
+    let b = a as i64;  // 変数の型は、`as`では決まらない
+    let c: i32 = a;
+    assert_eq!(b, 5i64);
+    assert_eq!(c, 5i32);
+
+    let a = 3000000000i64;  // a: i64
+    assert_eq!(a, l3g());
+    assert_eq!(-9223372036854775808i64 + 1, -9223372036854775807);
+    assert_eq!(1f32, 1.0f32);
+    assert_eq!(2f64, 2.0);
+}
+
+fn l3g() -> i64 { 3000000000 }
+
+// メソッドの引数や戻り値の型と、リテラルの型を合わせる
+fn literal_methods() {
+    let big = l3g();
+    assert_eq!(3.max(big), big);
+    assert_eq!(6000000000.max(big), 6000000000);
+    let a = 3;                 // a: integer -> i64
+    let b = a.min(4).pow(2);   // b: integer -> i64
+    let c: i64 = b;
+    assert_eq!(a + c, 12);
+    let a: f32 = 2.25.sqrt();  // 2.25: f32
+    assert_eq!(a.max(1.0), 1.5f32);
+
+    let a = 3.max(4);  // a: integer -> i32
+    let b: i32 = a;
+    assert_eq!(b, 4);
+    let mut v = Vec::new();
+    let f = || assert_eq!(3.max(v[0]), 9);  // v: Vec<integer> -> Vec<i64>
+    v.push(9i64);
+    f();
+}
+
+// 型の一部を`_`で省略する
+fn placeholders() {
+    let a: _ = 1;          // a: integer -> i64
+    let b: i64 = a;
+    let v: Vec<_> = Vec::new();  // v: Vec<_> -> Vec<i64>
+    let mut v = v;
+    v.push(b);
+    assert_eq!(v[0], l3g() - 2999999999);
+    let boxes: Vec<Box<_>>;
+    boxes = Vec::new();    // boxes: Vec<Box<_>> -> Vec<Box<string>>
+    let mut others = boxes;
+    others.push(Box::new("a"));
+    assert_eq!(*others[0], "a");
+    let r: &_ = &b;
+    assert_eq!(*r, 1);
+    let c = 300;
+    let d: i64 = c as _;
+    assert_eq!(d + b, 301);
+    let _: _ = 1;
+}
+
+// 初期値の式が`return`などで終わっても、変数の型は`!`に決まらない
+fn never(is_first: bool) {
+    let mut a = if is_first { never(false); 1 } else { return; };
+    a = 2;
+    assert_eq!(a, 2);
+    let mut b = if is_first { return; } else { return; };
+    b = 1i64;
+    let c: i64 = b;
+    // 値を入れることのない変数は、`!`になる
+    let d = { panic!("unreachable"); };
+    let e = &d;
+    let f = Box::new({ return; });
+    let mut g = Vec::new();
+    g.push(d);
+    let h = { return; };
+    System::Console::WriteLine(h);
+}
+
+fn operators() {
+    // ずらす幅の型は、左辺の型と違ってもよい
+    let a: i64 = 1;
+    let n = 40;            // n: integer -> i32
+    assert_eq!(a << n, 1099511627776);
+    let b: i32 = n;
+    let mut c = 1024;      // c: integer -> i32
+    c >>= a + 1;
+    assert_eq!(b >> 3, 5);
+    let d: i32 = c;
+    assert_eq!(d, 256);
+
+    // 条件と添字の型
+    let mut flags = Vec::new();    // flags: Vec<bool>
+    let mut indexes = Vec::new();  // indexes: Vec<i32>
+    let mut count = 0;
+    let check = || {
+        if flags[0] { count += 1; }
+        while !flags[1] { flags[1] = true; count += 10; }
+        assert_eq!(1 << indexes[1], 4);
+        assert_eq!(flags[indexes[0]], true);
+    };
+    flags.push(true);
+    flags.push(false);
+    indexes.push(1);
+    indexes.push(2);
+    check();
+    assert_eq!(count, 11);
+}
+
 fn main() {
     let a      = 1;        // a: integer
     let b: i32 = 2;        // b: i32
@@ -55,7 +257,7 @@ fn main() {
     let a = s();            // a: string
     assert_eq!(a, "1");     // a: string, l: string
 
-    let a = Foo { 1 };   // a: Foo
+    let a = Foo { a: 1 };   // a: Foo
     assert_eq!(a.a, 1);  // a.a: i32, l: integer -> i32
 
     let a = Box::new(1);  // a: Box<integer> -> Box<i32>
@@ -65,5 +267,19 @@ fn main() {
     // should compile error
     //assert_eq!({let a:i32=1;a}, {let a:i64=1;a});
 
-    println!("ok");
+    let l: i64 = 2;
+    assert_eq!(2, mut_i());
+    assert_eq!(l, mut_l());
+
+    let g = 1;
+    assert_eq!(g, g);  // 両辺が同じ変数
+    assert_eq!(g + g, 2);
+
+    linked_types();
+    closures();
+    literals();
+    literal_methods();
+    operators();
+    placeholders();
+    never(true);
 }

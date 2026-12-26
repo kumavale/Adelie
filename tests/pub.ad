@@ -1,0 +1,92 @@
+// `pub`を付けたものは、別のモジュールから使える
+mod account {
+    pub struct Account { pub id: i32, balance: i32, pub(crate) limit: i32 }
+    impl Account {
+        pub fn open(id: i32) -> Self { Self { id, balance: first(), limit: 100 } }
+        pub fn deposit(&mut self, n: i32) {
+            if check(n, self.limit) { self.add(n); }
+        }
+        pub fn balance(&self) -> i32 { self.balance }
+        fn add(&mut self, n: i32) { self.balance += n; }
+    }
+    // 付けないものは、このモジュールと、その中にあるモジュールだけで使える
+    fn first() -> i32 { 1 }
+    fn check(n: i32, limit: i32) -> bool { n <= limit }
+    enum Secret { Code = 42 }
+
+    pub mod audit {
+        use super::{Account, Secret};
+        pub fn inspect(a: &Account) -> i32 {
+            a.balance * 100 + Secret::Code as i32 + super::first() + detail::rate()
+        }
+        pub fn reset(a: Account) -> Account { Account { id: a.id, balance: 0, limit: a.limit } }
+
+        mod detail {
+            // `pub`を付けても、外側のモジュールが見えない場所からは使えない
+            pub fn rate() -> i32 { base() + step() }
+            pub(super) fn base() -> i32 { 1000 }
+            pub(in crate::account) fn step() -> i32 { private() }
+            pub(self) fn private() -> i32 { 2000 }
+        }
+        // 内側のモジュールにあるものを、公開し直す
+        pub use detail::rate as audit_rate;
+        pub(super) use detail::step;
+    }
+    pub fn step() -> i32 { audit::step() }
+}
+
+// 内部の構成を隠して、必要なものだけを公開する
+mod shapes {
+    mod circle {
+        pub struct Circle { pub r: i32 }
+        impl Circle { pub fn area(&self) -> i32 { self.r * self.r * 3 } }
+    }
+    mod square {
+        pub struct Square { pub a: i32 }
+        impl Square { pub fn area(&self) -> i32 { self.a * self.a } }
+        pub fn unit() -> Square { Square { a: 1 } }
+    }
+    pub use circle::Circle;
+    pub use square::*;
+    pub enum Kind { Round, Flat }
+    pub use Kind::{Round, Flat};
+}
+// 公開し直したものを、さらに公開し直す
+mod prelude {
+    pub use super::shapes::{*, Circle as Ring};
+}
+use prelude::*;
+
+// 見える型の値は、型の名前が見えない場所でも使える
+mod hidden {
+    mod inner {
+        pub struct Value { pub n: i32 }
+        impl Value { pub fn get(&self) -> i32 { self.n } }
+    }
+    pub fn create() -> inner::Value { inner::Value { n: 9 } }
+}
+
+pub fn main() {
+    let mut a = account::Account::open(7);
+    a.deposit(20);
+    a.deposit(200);
+    assert_eq!(7, a.id);
+    assert_eq!(21, a.balance());
+    a.limit = 300;
+    a.deposit(200);
+    assert_eq!(221, a.balance());
+    assert_eq!(25143, account::audit::inspect(&a));
+    assert_eq!(0, account::audit::reset(a).balance());
+    assert_eq!(3000, account::audit::audit_rate());
+    assert_eq!(2000, account::step());
+
+    assert_eq!(12, shapes::Circle { r: 2 }.area());
+    assert_eq!(27, Ring { r: 3 }.area());
+    assert_eq!(12, Circle { r: 2 }.area());
+    assert_eq!(1, unit().area());
+    assert_eq!(16, Square { a: 4 }.area());
+    assert_eq!(1, Flat as i32);
+
+    let v = hidden::create();
+    assert_eq!(18, v.get() + v.n);
+}

@@ -14,6 +14,4 @@ fn main() {
     //assert_eq!( 2, { let i:i32=42; i=2; i });
     //assert_eq!( 3, { let i:i32=42; i=2; i=3 i });
     //assert_eq!( 3, { let i:i32; i=2; i=3; i });
-
-    println!("ok");
 }

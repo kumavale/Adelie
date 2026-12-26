@@ -1,0 +1,384 @@
+// 値を1つずつ取り出すもの
+
+use crate::cmp::Ordering;
+use crate::ops::{Add, Range, RangeInclusive};
+use crate::rt;
+use crate::vec::IntoIter;
+
+/// 値を1つずつ取り出せる型。`for`で繰り返せる
+pub trait Iterator {
+    /// 取り出す値の型
+    type Item;
+
+    /// 次の値を取り出す。もうない場合は`None`
+    fn next(&mut self) -> Option<Self::Item>;
+
+    // 別のイテレータを作る関数。値を取り出すまでは、何もしない
+
+    /// それぞれの値を、`f`で変換する
+    #[final]
+    fn map<U>(self, f: fn(Self::Item) -> U) -> Map<Self, Self::Item, U> {
+        Map { items: self, f }
+    }
+
+    /// `f`が`true`を返す値だけを残す
+    #[final]
+    fn filter(self, f: fn(&Self::Item) -> bool) -> Filter<Self, Self::Item> {
+        Filter { items: self, f }
+    }
+
+    /// 最初の`n`個だけを残す
+    #[final]
+    fn take(self, n: i32) -> Take<Self> {
+        Take { items: self, n }
+    }
+
+    /// `f`が最初に`false`を返す値の前までを残す
+    #[final]
+    fn take_while(self, f: fn(&Self::Item) -> bool) -> TakeWhile<Self, Self::Item> {
+        TakeWhile { items: self, f, is_done: false }
+    }
+
+    /// 最初の`n`個を取り除く
+    #[final]
+    fn skip(self, n: i32) -> Skip<Self> {
+        Skip { items: self, n }
+    }
+
+    /// 最初の値から、`step`個ごとの値だけを残す
+    #[final]
+    fn step_by(self, step: i32, #[caller_location] location: string) -> StepBy<Self> {
+        if step <= 0 { rt::begin_panic("the step of `step_by` must be positive", location); }
+        StepBy { items: self, step, is_first: true }
+    }
+
+    /// 最後の値の後に、`other`の値を続ける
+    #[final]
+    fn chain<J: Iterator<Item = Self::Item>>(self, other: J) -> Chain<Self, J> {
+        Chain { items: self, other, is_other: false }
+    }
+
+    // 最後まで値を取り出す関数
+
+    /// 全ての値を、`Vec`に入れる
+    #[final]
+    fn collect(self) -> Vec<Self::Item> {
+        let mut items = Vec::new();
+        for x in self { items.push(x); }
+        items
+    }
+
+    /// 値の数
+    #[final]
+    fn count(self) -> i32 {
+        let mut n = 0;
+        for _ in self { n += 1; }
+        n
+    }
+
+    /// 全ての値を足した結果。値がない場合は、型の初期値
+    #[final]
+    fn sum(self) -> Self::Item where Self::Item: Add + Default {
+        let mut total = Self::Item::default();
+        for x in self { total += x; }
+        total
+    }
+
+    /// 最も小さい値。同じ値が2つ以上ある場合は、最初のもの
+    #[final]
+    fn min(self) -> Option<Self::Item> where Self::Item: Ord {
+        let mut items = self;
+        let mut min = items.next()?;
+        for x in items {
+            if x.cmp(&min) == Ordering::Less { min = x; }
+        }
+        Some(min)
+    }
+
+    /// 最も大きい値。同じ値が2つ以上ある場合は、最後のもの
+    #[final]
+    fn max(self) -> Option<Self::Item> where Self::Item: Ord {
+        let mut items = self;
+        let mut max = items.next()?;
+        for x in items {
+            if x.cmp(&max) != Ordering::Less { max = x; }
+        }
+        Some(max)
+    }
+
+    /// `init`から始めて、それまでの結果とそれぞれの値から、`f`で次の結果を作る
+    #[final]
+    fn fold<B>(self, init: B, f: fn(B, Self::Item) -> B) -> B {
+        let mut result = init;
+        for x in self { result = f(result, x); }
+        result
+    }
+
+    // 結果が分かるまで値を取り出す関数。残りの値は、後で取り出せる
+
+    /// `f`が`true`を返す値があるか
+    #[final]
+    fn any(&mut self, f: fn(Self::Item) -> bool) -> bool {
+        while let Some(x) = self.next() {
+            if f(x) { return true; }
+        }
+        false
+    }
+
+    /// 全ての値で、`f`が`true`を返すか
+    #[final]
+    fn all(&mut self, f: fn(Self::Item) -> bool) -> bool {
+        while let Some(x) = self.next() {
+            if !f(x) { return false; }
+        }
+        true
+    }
+
+    /// `f`が`true`を返す最初の値
+    #[final]
+    fn find(&mut self, f: fn(&Self::Item) -> bool) -> Option<Self::Item> {
+        while let Some(x) = self.next() {
+            if f(&x) { return Some(x); }
+        }
+        None
+    }
+}
+
+/// `Iterator::map`の結果
+pub struct Map<I, T, U> { items: I, f: fn(T) -> U }
+
+impl<I: Iterator<Item = T>, T, U> Iterator for Map<I, T, U> {
+    type Item = U;
+
+    #[inline]
+    fn next(&mut self) -> Option<U> {
+        match self.items.next() { Some(x) => Some((self.f)(x)), None => None }
+    }
+}
+
+/// `Iterator::filter`の結果
+pub struct Filter<I, T> { items: I, f: fn(&T) -> bool }
+
+impl<I: Iterator<Item = T>, T> Iterator for Filter<I, T> {
+    type Item = T;
+
+    #[inline]
+    fn next(&mut self) -> Option<T> {
+        while let Some(x) = self.items.next() {
+            if (self.f)(&x) { return Some(x); }
+        }
+        None
+    }
+}
+
+/// `Iterator::take`の結果
+pub struct Take<I> { items: I, n: i32 }
+
+impl<I: Iterator> Iterator for Take<I> {
+    type Item = I::Item;
+
+    #[inline]
+    fn next(&mut self) -> Option<I::Item> {
+        if self.n <= 0 { return None; }
+        self.n -= 1;
+        self.items.next()
+    }
+}
+
+/// `Iterator::take_while`の結果
+pub struct TakeWhile<I, T> { items: I, f: fn(&T) -> bool, is_done: bool }
+
+impl<I: Iterator<Item = T>, T> Iterator for TakeWhile<I, T> {
+    type Item = T;
+
+    #[inline]
+    fn next(&mut self) -> Option<T> {
+        if self.is_done { return None; }
+        if let Some(x) = self.items.next() {
+            if (self.f)(&x) { return Some(x); }
+        }
+        self.is_done = true;
+        None
+    }
+}
+
+/// `Iterator::skip`の結果。`n`は、これから取り除く値の数
+pub struct Skip<I> { items: I, n: i32 }
+
+impl<I: Iterator> Iterator for Skip<I> {
+    type Item = I::Item;
+
+    #[inline]
+    fn next(&mut self) -> Option<I::Item> {
+        while self.n > 0 {
+            self.n -= 1;
+            self.items.next()?;
+        }
+        self.items.next()
+    }
+}
+
+/// `Iterator::step_by`の結果
+pub struct StepBy<I> { items: I, step: i32, is_first: bool }
+
+impl<I: Iterator> Iterator for StepBy<I> {
+    type Item = I::Item;
+
+    fn next(&mut self) -> Option<I::Item> {
+        if self.is_first {
+            self.is_first = false;
+        } else {
+            for _ in 1..self.step { self.items.next()?; }
+        }
+        self.items.next()
+    }
+}
+
+/// `Iterator::chain`の結果
+pub struct Chain<I, J> { items: I, other: J, is_other: bool }
+
+impl<I: Iterator, J: Iterator<Item = I::Item>> Iterator for Chain<I, J> {
+    type Item = I::Item;
+
+    #[inline]
+    fn next(&mut self) -> Option<I::Item> {
+        if !self.is_other {
+            if let Some(x) = self.items.next() { return Some(x); }
+            self.is_other = true;
+        }
+        self.other.next()
+    }
+}
+
+/// 最後の値から順番に取り出せる型
+trait Backward {
+    type Item;
+
+    /// 最後の値を取り出す
+    fn next_back(&mut self) -> Option<Self::Item>;
+}
+
+/// `rev`の結果
+pub struct Rev<I> { items: I }
+
+impl<I> Rev<I> {
+    pub(crate) fn new(items: I) -> Rev<I> { Rev { items } }
+}
+
+impl<I: Backward> Iterator for Rev<I> {
+    type Item = I::Item;
+    #[inline] fn next(&mut self) -> Option<I::Item> { self.items.next_back() }
+}
+
+impl<T> Iterator for IntoIter<T> {
+    type Item = T;
+
+    #[inline]
+    fn next(&mut self) -> Option<T> {
+        // `iter`の場合は、作った後で`Vec`が短くなることもある
+        if self.index >= self.end || self.index >= self.items.len() { return None; }
+        self.index += 1;
+        Some(rt::vec::get(&self.items, self.index - 1))
+    }
+}
+
+impl<T> Backward for IntoIter<T> {
+    type Item = T;
+
+    #[inline]
+    fn next_back(&mut self) -> Option<T> {
+        if self.end > self.items.len() { self.end = self.items.len(); }
+        if self.index >= self.end { return None; }
+        self.end -= 1;
+        Some(rt::vec::get(&self.items, self.end))
+    }
+}
+
+/// `a..b`と`a..=b`で、値を順番に繰り返せる型
+pub trait Step: Copy {
+    /// `other`より前の値か
+    fn is_before(self, other: Self) -> bool;
+
+    /// 次の値。最大の値で使ってはいけない
+    fn forward(self) -> Self;
+
+    /// 前の値。最小の値で使ってはいけない
+    fn backward(self) -> Self;
+}
+
+impl Step for i32 {
+    #[inline] fn is_before(self, other: i32) -> bool { self < other }
+    #[inline] fn forward(self) -> i32 { self + 1 }
+    #[inline] fn backward(self) -> i32 { self - 1 }
+}
+
+impl Step for i64 {
+    #[inline] fn is_before(self, other: i64) -> bool { self < other }
+    #[inline] fn forward(self) -> i64 { self + 1 as i64 }
+    #[inline] fn backward(self) -> i64 { self - 1 as i64 }
+}
+
+impl Step for char {
+    #[inline] fn is_before(self, other: char) -> bool { self < other }
+    #[inline] fn forward(self) -> char { (self as i32 + 1) as char }
+    #[inline] fn backward(self) -> char { (self as i32 - 1) as char }
+}
+
+impl<T: Step> Iterator for Range<T> {
+    type Item = T;
+
+    #[inline]
+    fn next(&mut self) -> Option<T> {
+        if !self.start.is_before(self.end) { return None; }
+        let value = self.start;
+        self.start = value.forward();
+        Some(value)
+    }
+}
+
+impl<T: Step> Backward for Range<T> {
+    type Item = T;
+
+    #[inline]
+    fn next_back(&mut self) -> Option<T> {
+        if !self.start.is_before(self.end) { return None; }
+        self.end = self.end.backward();
+        Some(self.end)
+    }
+}
+
+impl<T: Step> Iterator for RangeInclusive<T> {
+    type Item = T;
+
+    #[inline]
+    fn next(&mut self) -> Option<T> {
+        if self.is_empty { return None; }
+        let value = self.start;
+        if value.is_before(self.end) {
+            self.start = value.forward();
+        } else {
+            // `end`が最大の値の場合もあるので、`start`は進めない
+            self.is_empty = true;
+            if self.end.is_before(value) { return None; }
+        }
+        Some(value)
+    }
+}
+
+impl<T: Step> Backward for RangeInclusive<T> {
+    type Item = T;
+
+    #[inline]
+    fn next_back(&mut self) -> Option<T> {
+        if self.is_empty { return None; }
+        let value = self.end;
+        if self.start.is_before(value) {
+            self.end = value.backward();
+        } else {
+            // `start`が最小の値の場合もあるので、`end`は進めない
+            self.is_empty = true;
+            if value.is_before(self.start) { return None; }
+        }
+        Some(value)
+    }
+}

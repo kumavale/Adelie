@@ -8,7 +8,7 @@ struct Point {
     y: i32,
 }
 impl Rectangle {
-    fn new() -> Rectangle { Rectangle { 1, 2, Point { 3, 4 } } }
+    fn new() -> Rectangle { Rectangle { width: 1, height: 2, point: Point { x: 3, y: 4 } } }
     fn print_ok() { println!("ok"); }
     fn max(&self, a: i32, b: i32,) -> i32 { if a > b { a } else { b } }
     fn min(a: i32, b: i32,) -> i32 { if a < b { a } else { b } }
@@ -16,9 +16,67 @@ impl Rectangle {
     fn area2(this: Self) -> i32 { this.width * this.height }
     fn update(&mut self, w: i32, h: i32) { self.width = w; self.height = h; }
     fn assign_param(mut a: i32) -> i32 { a = 3; a }
+
+    // 自分のメソッドの呼び出し
+    fn double_area(&self) -> i32 { self.area() + self.area() }
+    fn grow(&mut self, n: i32) { self.update(self.width + n, self.max(self.height, n)); }
+    fn sum(&self, n: i32) -> i32 { if n == 0 { self.width } else { n + self.sum(n - 1) } }
+    fn volume(&self) -> i32 { self.area() * self.depth() }
+    fn copy(&self) -> Rectangle { Rectangle { width: self.width, height: self.height, point: Point { x: 0, y: 0 } } }
+    fn copy_area(&self) -> i32 { self.copy().area() }
 }
+impl Rectangle {
+    fn depth(&self) -> i32 { 10 }
+}
+// ILの予約語と同じ名前
+struct value { int32: i32 }
+impl value {
+    fn new() -> value { value { int32: 4 } }
+    fn call(&self) -> i32 { self.int32 }
+}
+fn point_x(p: Point) -> i32 { p.x }
+// `struct`より前の`impl`
+impl ImplBeforeStruct { fn get(&self) -> i32 { self.n } }
+struct ImplBeforeStruct { n: i32 }
+
+// 値を書いた順番は、計算する順番になる
+struct Ordered { a: i32, b: string, c: Vec<i32> }
+fn next(log: &Vec<i32>, n: i32) -> i32 { log.push(n); n }
+fn ordered(log: &Vec<i32>) -> Ordered {
+    let c = Vec::new();
+    Ordered { c, b: { next(log, 1); "b" }, a: next(log, 2) }
+}
+struct Pair<A, B> { first: A, second: B }
+fn swapped<A, B>(first: A, second: B) -> Pair<B, A> { Pair { second: first, first: second } }
+fn try_fields(a: Option<i32>, b: Option<i32>) -> Option<Point> { Some(Point { y: b?, x: a? }) }
+
+struct CallAsFunction { n: i32 }
+impl CallAsFunction {
+    fn get(&self) -> i32 { self.n }
+    fn add(&mut self, n: i32) { self.n += n; }
+}
+
 fn main() {
-    let mut rect: Rectangle = Rectangle { 30, 50, Point { 128, 255 } };
+    let mut log = Vec::new();
+    let ordered = ordered(&log);
+    assert_eq!(ordered.a * 100 + log[0] * 10 + log[1], 212);
+    assert_eq!(ordered.b, "b");
+    assert_eq!(ordered.c.len(), 0);
+    let x = 5;
+    let y = 6;
+    let point = Point { y, x };
+    assert_eq!(point.x * 10 + point.y, 56);
+    let point = Point { y: x, x: y, };
+    assert_eq!(point.x * 10 + point.y, 65);
+    let pair = swapped(1, "a");
+    assert_eq!(pair.first, "a");
+    assert_eq!(pair.second, 1);
+    match try_fields(Some(1), Some(2)) { Some(Point { y, x }) => assert_eq!(x * 10 + y, 12), None => panic!() }
+    assert!(match try_fields(None, Some(2)) { None => true, _ => false });
+
+    assert_eq!(4, value::new().call());
+
+    let mut rect: Rectangle = Rectangle { width: 30, height: 50, point: Point { x: 128, y: 255 } };
     rect.width = 42;
     rect.point.x = 64;
     assert!(rect.width == 42 && rect.height == 50 && rect.point.x == 64 && rect.point.y == 255);
@@ -33,6 +91,41 @@ fn main() {
     assert!(rect2.width == 5 && rect2.height == 6);
     assert_eq!(3, Rectangle::assign_param(2));
 
+    assert_eq!(60, rect2.double_area());
+    rect2.grow(3);
+    assert!(rect2.width == 8 && rect2.height == 6);
+    assert_eq!(14, rect2.sum(3));
+    assert_eq!(480, rect2.volume());
+    assert_eq!(48, rect2.copy_area());
+    assert_eq!(20, Rectangle::new().volume());
+
+    assert_eq!(3, ImplBeforeStruct { n: 3 }.get());
+
+    // メソッドを関数として呼び出す
+    {
+        let mut c = CallAsFunction { n: 1 };
+        CallAsFunction::add(&c, 5);
+        assert_eq!(6, CallAsFunction::get(&c));
+        let r = &c;
+        CallAsFunction::add(r, 1);
+        assert_eq!(7, c.get());
+    }
+
+    // `&mut self`のメソッドは、変更できる変数と一時的な値から呼び出せる
+    let rect3 = Rectangle::new();
+    let mut rect4 = rect3;
+    rect4.update(7, 8);
+    assert_eq!(56, rect4.area());
+    let mut boxed = Box::new(rect4);
+    (*boxed).update(2, 3);
+    (*boxed).point.x = 9;
+    assert_eq!(6, (*boxed).area());
+    assert_eq!(9, (*boxed).point.x);
+    Rectangle::new().update(1, 1);
+
+    // 条件の中でも、括弧の中なら構造体を作れる
+    assert_eq!(1, if point_x(Point { x: 1, y: 2 }) == 1 { 1 } else { 2 });
+
     // should compile error
     // let r: Rectangle; r.width;
     // let p: Point=Point{1,2}; p.x=1;
@@ -41,3 +134,6 @@ fn main() {
 
     Rectangle::print_ok();
 }
+
+// stdout:
+// ok

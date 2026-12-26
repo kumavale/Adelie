@@ -1,0 +1,26 @@
+// 値の複製
+
+/// 同じ値をもう1つ作れる型。`Copy`の型は、`impl`を書かなくても`Clone`になる
+pub trait Clone {
+    fn clone(&self) -> Self;
+}
+
+impl<T: Copy> Clone for T {
+    fn clone(&self) -> T { *self }
+}
+
+impl<T: Clone> Clone for Vec<T> {
+    fn clone(&self) -> Vec<T> {
+        let mut cloned = Vec::new();
+        let mut i = 0;
+        while i < self.len() {
+            cloned.push(self[i].clone());
+            i += 1;
+        }
+        cloned
+    }
+}
+
+impl<T: Clone> Clone for Box<T> {
+    fn clone(&self) -> Box<T> { Box::new((**self).clone()) }
+}

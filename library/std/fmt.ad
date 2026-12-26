@@ -1,0 +1,42 @@
+// 値の表示
+
+/// `println!`などで表示できる型
+pub trait Display {
+    fn to_string(&self) -> string;
+}
+
+impl Display for i32 {
+    fn to_string(&self) -> string { self.ToString() }
+}
+
+impl Display for i64 {
+    fn to_string(&self) -> string { self.ToString() }
+}
+
+impl Display for f32 {
+    fn to_string(&self) -> string { self.ToString() }
+}
+
+impl Display for f64 {
+    fn to_string(&self) -> string { self.ToString() }
+}
+
+impl Display for bool {
+    fn to_string(&self) -> string { self.ToString() }
+}
+
+impl Display for char {
+    fn to_string(&self) -> string { self.ToString() }
+}
+
+impl Display for string {
+    fn to_string(&self) -> string { *self }
+}
+
+impl Display for () {
+    fn to_string(&self) -> string { "()" }
+}
+
+impl<T: Display> Display for Box<T> {
+    fn to_string(&self) -> string { (**self).to_string() }
+}

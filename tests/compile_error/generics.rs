@@ -1,0 +1,241 @@
+use super::check;
+
+#[test]
+fn arguments() {
+    check(
+        "fn f<T>() {} fn main() { f(); }",
+        &[
+            "type annotations needed for the generic arguments of `f`",
+            "help:",
+            "`f::<i32>`",
+        ],
+    );
+    check(
+        "struct S<T> { v: Vec<T> } fn main() { let s = S { v: Vec::new() }; }",
+        &["type annotations needed for `s`", "test.ad:1:43\n"],
+    );
+    check(
+        "struct S<T> { x: i32 } fn main() { S { x: 1 }; }",
+        &["type annotations needed for the generic arguments of `S`"],
+    );
+    check(
+        "fn f<T>(x: T) { let v = Vec::new(); f(v); } fn main() {}",
+        &["type annotations needed for `v`"],
+    );
+    check(
+        "fn f<T>(x: T) {} fn main() { let g = f; }",
+        &["type annotations needed for this function"],
+    );
+    check(
+        "struct S<T> { x: T } fn f(s: S) {} fn main() {}",
+        &["missing generics for `S`", "test.ad:1:30\n"],
+    );
+    check(
+        "struct S<T> { x: T } fn f(s: S<i32, i32>) {} fn main() {}",
+        &["`S` takes 1 generic argument but 2 generic arguments were supplied"],
+    );
+    check(
+        "fn f<T>(x: T) {} fn main() { f::<i32, i32>(1); }",
+        &["`f` takes 1 generic argument but 2 generic arguments were supplied"],
+    );
+    check(
+        "fn f<T>(x: T) {} fn main() { f::<i32>(\"a\"); }",
+        &["error[E0012]", "test.ad:1:39\n"],
+    );
+    check(
+        "fn f<T>(a: T, b: T) {} fn main() { f(1, \"a\"); }",
+        &["error[E0012]", "test.ad:1:41\n"],
+    );
+    check(
+        "struct P<T> { a: T, b: T } fn main() { P { a: 1, b: \"a\" }; }",
+        &["error[E0012]", "test.ad:1:53\n"],
+    );
+    check(
+        "struct S<T> { x: T } fn main() { let mut s = S { x: 1 }; s.x = \"a\"; }",
+        &["error[E0012]", "test.ad:1:58\n"],
+    );
+    // .NETの型引数にできない型
+    check(
+        "fn f<T>(x: T) {} fn main() { let a = 1; f(&a); }",
+        &[
+            "generic argument `T` of `f`",
+            "a reference cannot be stored",
+        ],
+    );
+    check(
+        "struct S<T> { x: T } fn main() { let a = 1; S { x: &a }; }",
+        &[
+            "generic argument `T` of `S`",
+            "a reference cannot be stored",
+        ],
+    );
+    check(
+        "struct S<T> { x: T } fn f(s: S<&i32>) {} fn main() {}",
+        &["cannot use a reference as a generic argument of `S`"],
+    );
+    check(
+        "fn main() { Some(1).map(|x| -> ! { panic!() }); }",
+        &["cannot use `!` as the generic argument `U` of `map`: it must have a value"],
+    );
+}
+
+/// 型引数は、どの型になるか分からないので、どの型でもできることだけができる
+#[test]
+fn opaque() {
+    check(
+        "fn f<T>(a: T, b: T) -> T { a + b } fn main() {}",
+        &["error[E0024]", "`T` + `T`", "help:", "`T: std::ops::Add`"],
+    );
+    check(
+        "fn f<T>(a: T, b: T) -> bool { a == b } fn main() {}",
+        &["error[E0024]", "`T` == `T`", "help:", "`T: Eq`"],
+    );
+    check(
+        "fn f<T>(a: T) { a.foo(); } fn main() {}",
+        &["error[E0014]", "`foo` found for type `T`"],
+    );
+    check(
+        "fn f<T>(a: T) { a.x; } fn main() {}",
+        &["error[E0015]", "no field `x` on type `T`"],
+    );
+    check(
+        "fn f<T>(a: T) { println!(a); } fn main() {}",
+        &["cannot print a value of type `T`", "help:", "`T: Display`"],
+    );
+    check(
+        "fn f<T>(a: T) -> i32 { a } fn main() {}",
+        &["error[E0012]", "test.ad:1:24\n"],
+    );
+    check(
+        "fn f<T>() -> T { 1 } fn main() {}",
+        &["error[E0012]", "test.ad:1:18\n"],
+    );
+    check(
+        "fn f<T, U>(a: T, b: U) -> T { b } fn main() {}",
+        &["error[E0012]", "test.ad:1:31\n"],
+    );
+    check(
+        "fn f<T>(a: T) { a as i32; } fn main() {}",
+        &["error[E0020]"],
+    );
+    check(
+        "fn f<T>() { T::new(); } fn main() {}",
+        &["error[E0014]", "`new` found for type `T`", "test.ad:1:13\n"],
+    );
+    check("fn f<T>() { T {}; } fn main() {}", &["error[E0016]", "`T`"]);
+    // `Vec`などの、移動する型になることもある
+    check(
+        "fn g<T>(x: T) {} fn f<T>(x: T) { g(x); g(x); } fn main() {}",
+        &["use of moved value: `x`"],
+    );
+    check(
+        "fn f<T>(x: &T) -> T { *x } fn main() {}",
+        &["cannot move a value of type `T` out of a reference"],
+    );
+    check(
+        "fn f<T>(v: Vec<T>) -> T { v[0] } fn main() {}",
+        &["cannot move a value of type `T` out of `Vec`"],
+    );
+    check(
+        "struct P<T> { a: T } fn f<T>(p: P<T>) { let a = p.a; let q = p; } fn main() {}",
+        &["use of moved value: `p.a`"],
+    );
+}
+
+#[test]
+fn declaration() {
+    check(
+        "fn f<T, T>() {} fn main() {}",
+        &[
+            "the name `T` is already used for a generic parameter",
+            "test.ad:1:9\n",
+        ],
+    );
+    check(
+        "struct S<T> { x: T } impl<T> S<T> { fn f<T>() {} } fn main() {}",
+        &["the name `T` is already used", "test.ad:1:42\n"],
+    );
+    check(
+        "fn f<T(x: T) {} fn main() {}",
+        &["error[E0001]", "test.ad:1:7\n"],
+    );
+    check(
+        "fn f<T>(x: T<i32>) {} fn main() {}",
+        &["`T` takes no generic arguments"],
+    );
+    check(
+        "fn f<T>() {} fn g(x: T) {} fn main() {}",
+        &["error[E0016]", "`T`", "test.ad:1:22\n"],
+    );
+    check(
+        "fn main<T>() {}",
+        &["`main` cannot have generic parameters"],
+    );
+    check(
+        "enum E<T: Copy> { A(T) } fn main() {}",
+        &[
+            "bounds are not allowed for an enum",
+            "help: write them on `impl`, such as `impl<T: Show> E<T>`",
+        ],
+    );
+    check(
+        "#[link(name=\"System.Runtime\")] extern { class A<T> {} } fn main() {}",
+        &["generic parameters are not allowed in `extern` blocks"],
+    );
+}
+
+#[test]
+fn implementation() {
+    let check_impl = |im: &str, expect: &[&str]| {
+        check(
+            &format!("struct S<T, U> {{ x: T, y: U }} {im} {{ fn f() {{}} }} fn main() {{}}"),
+            expect,
+        )
+    };
+    check_impl(
+        "impl S<i32, i32>",
+        &[
+            "cannot write `impl` for the specific type `S<i32, i32>`",
+            "help:",
+            "`impl<T1, T2> S<T1, T2>`",
+            "test.ad:1:36\n",
+        ],
+    );
+    check_impl(
+        "impl<T> S<T, T>",
+        &["cannot write `impl` for the specific type `S<T, T>`"],
+    );
+    check_impl(
+        "impl<T, U> S<Vec<T>, U>",
+        &["cannot write `impl` for the specific type `S<Vec<T>, U>`"],
+    );
+    check_impl("impl S<T, U>", &["error[E0016]", "`T`"]);
+    check_impl("impl<T, U> S", &["missing generics for `S`"]);
+    check_impl(
+        "impl<T, U, V> S<T, U>",
+        &["the generic parameter `V` is not used in `S<T, U>`"],
+    );
+    check(
+        "impl<T> Vec<T> { fn f() {} } fn main() {}",
+        &["cannot write `impl` for `Vec`"],
+    );
+}
+
+/// 自分自身を直接含む構造体は、大きさが決まらない
+#[test]
+fn recursive_struct() {
+    let expect = "the struct `A` contains itself";
+    check(
+        "struct A { x: A } fn main() {}",
+        &[expect, "help:", "`Vec`", "test.ad:1:8\n"],
+    );
+    check(
+        "struct A { x: B } struct B { x: A } fn main() {}",
+        &[expect, "the struct `B` contains itself"],
+    );
+    check("struct A<T> { x: A<A<T>> } fn main() {}", &[expect]);
+    check(
+        "struct A { x: B<A> } struct B<T> { x: C<i32, T> } struct C<T, U> { x: Vec<T>, y: U } fn main() {}",
+        &[expect],
+    );
+}

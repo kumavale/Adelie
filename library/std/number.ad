@@ -1,0 +1,155 @@
+// 数値のメソッド
+
+impl i32 {
+    pub fn abs(&self) -> i32 {
+        if *self < 0 { -*self } else { *self }
+    }
+
+    pub fn min(&self, other: i32) -> i32 {
+        if other < *self { other } else { *self }
+    }
+
+    pub fn max(&self, other: i32) -> i32 {
+        if other > *self { other } else { *self }
+    }
+
+    /// `exponent`回掛ける。`exponent`は0以上でなければならない
+    pub fn pow(&self, exponent: i32) -> i32 {
+        if exponent < 0 {
+            panic!("the exponent must not be negative: {}", exponent);
+        }
+        let mut result: i32 = 1;
+        let mut base = *self;
+        let mut rest = exponent;
+        while rest > 0 {
+            if rest % 2 == 1 {
+                result *= base;
+            }
+            base *= base;
+            rest /= 2;
+        }
+        result
+    }
+
+    pub fn to_string(&self) -> string {
+        self.ToString()
+    }
+}
+
+impl i64 {
+    pub fn abs(&self) -> i64 {
+        if *self < 0 { -*self } else { *self }
+    }
+
+    pub fn min(&self, other: i64) -> i64 {
+        if other < *self { other } else { *self }
+    }
+
+    pub fn max(&self, other: i64) -> i64 {
+        if other > *self { other } else { *self }
+    }
+
+    /// `exponent`回掛ける。`exponent`は0以上でなければならない
+    pub fn pow(&self, exponent: i32) -> i64 {
+        if exponent < 0 {
+            panic!("the exponent must not be negative: {}", exponent);
+        }
+        let mut result: i64 = 1;
+        let mut base = *self;
+        let mut rest = exponent;
+        while rest > 0 {
+            if rest % 2 == 1 {
+                result *= base;
+            }
+            base *= base;
+            rest /= 2;
+        }
+        result
+    }
+
+    pub fn to_string(&self) -> string {
+        self.ToString()
+    }
+}
+
+impl f32 {
+    pub fn abs(&self) -> f32 {
+        System::MathF::Abs(*self)
+    }
+
+    /// 片方が数値ではない場合は、もう片方になる
+    pub fn min(&self, other: f32) -> f32 {
+        if *self != *self || other < *self { other } else { *self }
+    }
+
+    /// 片方が数値ではない場合は、もう片方になる
+    pub fn max(&self, other: f32) -> f32 {
+        if *self != *self || other > *self { other } else { *self }
+    }
+
+    pub fn powf(&self, exponent: f32) -> f32 {
+        System::MathF::Pow(*self, exponent)
+    }
+
+    pub fn sqrt(&self) -> f32 {
+        System::MathF::Sqrt(*self)
+    }
+
+    pub fn floor(&self) -> f32 {
+        System::MathF::Floor(*self)
+    }
+
+    pub fn ceil(&self) -> f32 {
+        System::MathF::Ceiling(*self)
+    }
+
+    /// 四捨五入する。負の数の場合は、0から遠い方になる
+    pub fn round(&self) -> f32 {
+        System::MathF::Round(*self, System::MidpointRounding::AwayFromZero)
+    }
+
+    pub fn to_string(&self) -> string {
+        self.ToString()
+    }
+}
+
+impl f64 {
+    pub fn abs(&self) -> f64 {
+        System::Math::Abs(*self)
+    }
+
+    /// 片方が数値ではない場合は、もう片方になる
+    pub fn min(&self, other: f64) -> f64 {
+        if *self != *self || other < *self { other } else { *self }
+    }
+
+    /// 片方が数値ではない場合は、もう片方になる
+    pub fn max(&self, other: f64) -> f64 {
+        if *self != *self || other > *self { other } else { *self }
+    }
+
+    pub fn powf(&self, exponent: f64) -> f64 {
+        System::Math::Pow(*self, exponent)
+    }
+
+    pub fn sqrt(&self) -> f64 {
+        System::Math::Sqrt(*self)
+    }
+
+    pub fn floor(&self) -> f64 {
+        System::Math::Floor(*self)
+    }
+
+    pub fn ceil(&self) -> f64 {
+        System::Math::Ceiling(*self)
+    }
+
+    /// 四捨五入する。負の数の場合は、0から遠い方になる
+    pub fn round(&self) -> f64 {
+        System::Math::Round(*self, System::MidpointRounding::AwayFromZero)
+    }
+
+    pub fn to_string(&self) -> string {
+        self.ToString()
+    }
+}

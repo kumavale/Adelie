@@ -1,23 +1,194 @@
 mod name_space_1 {
-    fn name_space_1_function() -> i32 { 1 }
-    mod name_space_2 {
-        fn name_space_2_function() -> i32 { 2 }
-        fn name_space_2_function2(a: i32) -> i32 { 3 }
-        mod name_space_3 {
-            fn name_space_3_function() -> i32 { 4 }
+    pub fn name_space_1_function() -> i32 { 1 }
+    pub mod name_space_2 {
+        pub fn name_space_2_function() -> i32 { 2 }
+        pub fn name_space_2_function2(a: i32) -> i32 { 3 }
+        pub mod name_space_3 {
+            pub fn name_space_3_function() -> i32 { 4 }
         }
     }
-    struct Rectangle {
-        width: i32,
-        height: i32,
+    pub struct Rectangle {
+        pub width: i32,
+        pub height: i32,
     }
     impl Rectangle {
-        fn new() -> Rectangle { Rectangle { 2, 3 } }
-        fn print_ok() { println!("ok"); }
-        fn area(&self) -> i32 { self.width * self.height }
+        pub fn new() -> Rectangle { Rectangle { width: 2, height: 3 } }
+        pub fn print_ok() { println!("ok"); }
+        pub fn area(&self) -> i32 { self.width * self.height }
     }
 }
+// 別のモジュールにある同じ名前のもの
+fn same() -> i32 { 1 }
+struct Same { a: i32 }
+impl Same {
+    fn new() -> Same { Same { a: 10 } }
+    fn get(&self) -> i32 { self.a }
+}
+enum SameEnum { A = 1 }
+mod other {
+    pub fn same() -> i32 { 2 }
+    pub fn sum(n: i32) -> i32 { if n == 0 { 0 } else { n + super::other::sum(n - 1) } }
+    pub struct Same { pub a: i32, b: i32 }
+    impl Same {
+        pub fn new() -> Same { Same { a: 20, b: 30 } }
+        pub fn get(&self) -> i32 { self.b }
+        pub fn sum(n: i32) -> i32 { if n == 0 { 0 } else { n * self::Same::sum2(n) } }
+    }
+    impl Same {
+        pub fn sum2(n: i32) -> i32 { n + crate::other::Same::sum(n - 1) }
+    }
+    pub enum SameEnum { A = 2 }
+    pub mod other {
+        pub fn same() -> i32 { 3 }
+    }
+}
+// モジュールの中のものは、モジュールの名前を付けずに使える。外側のものには、`super`か`crate`を付ける
+struct Outer { a: i32 }
+fn outer(o: Outer) -> i32 { o.a }
+mod relative {
+    pub struct Item { pub n: i32, pub kind: Kind, pub inner: nested::Inner }
+    impl Item {
+        pub fn new(n: i32) -> Item { Self { n, kind: Kind::Second, inner: nested::Inner { n: n * 2 } } }
+        pub fn pair(n: i32) -> i32 { Item::new(n).get() + Self::new(n + 1).get() }
+        pub fn get(&self) -> i32 { self.n + self.inner.n }
+        pub fn get_as_function(&self) -> i32 { Item::get(self) }
+    }
+    pub enum Kind { First, Second }
+    pub fn same() -> i32 { 4 }
+    pub fn call_same() -> i32 { same() }
+    pub fn kind(item: Item) -> i32 { item.kind as i32 + Kind::Second as i32 }
+    pub fn create() -> i32 { let item: Item = Item::new(3); kind(item) }
+    pub fn call_nested() -> i32 { let inner = nested::Inner { n: nested::one() }; inner.n + nested::Inner::two() }
+    pub fn call_outer() -> i32 { let o = super::Outer { a: 5 }; crate::outer(o) }
+    pub mod nested {
+        pub struct Inner { pub n: i32 }
+        impl Inner { pub fn two() -> i32 { one() + 1 } }
+        pub fn one() -> i32 { 1 }
+        pub fn same() -> i32 { 5 }
+        pub fn paths() {
+            // 同じ名前の関数を区別する
+            assert_eq!(5, same());
+            assert_eq!(5, self::same());
+            assert_eq!(4, super::same());
+            assert_eq!(4, self::super::same());
+            assert_eq!(1, super::super::same());
+            assert_eq!(1, crate::same());
+            assert_eq!(2, crate::other::same());
+            assert_eq!(3, super::super::other::other::same());
+            // 型と、`enum`の値
+            let inner: super::nested::Inner = crate::relative::nested::Inner { n: 1 };
+            let item = super::Item { n: 1, kind: super::Kind::Second, inner };
+            assert_eq!(2, item.get());
+            assert_eq!(1, crate::SameEnum::A as i32);
+            // 変数と同じ名前の関数
+            let same = 6;
+            assert_eq!(5, self::same());
+            assert_eq!(6, same);
+        }
+    }
+}
+// `impl`は、対象の型とは別のモジュールに書いてもよい
+mod extension {
+    pub fn helper() -> i32 { 7 }
+    impl super::Outer {
+        pub fn new() -> Self { Self { a: helper() } }
+        pub fn twice(&self) -> i32 { self.a * 2 + helper() }
+    }
+    impl crate::other::Same {
+        pub fn total(&self) -> i32 { self.a + Self::new().get() }
+    }
+}
+fn helper() -> i32 { 8 }
+// モジュールの中の`extern`とクロージャ。`extern`の中のものは、`extern`を書いたモジュールにあるものとして扱う
+mod exit {
+    #[link(name="System.Runtime.dll", publickeytoken="B0 3F 5F 7F 11 D5 0A 3A")]
+    extern {
+        mod System {
+            class EventHandler {}
+            class EventArgs {}
+            class AppDomain {}
+            impl AppDomain {
+                fn get_CurrentDomain() -> System::AppDomain {}
+                fn add_ProcessExit(&self, handler: System::EventHandler) {}
+            }
+            class Random {}
+            impl Random { fn .ctor(seed: i32) {} }
+        }
+    }
+    use self::System::{AppDomain, EventArgs};
+
+    fn helper() -> i32 { 100 }
+    pub fn on_exit(n: i32) {
+        let mut count = n;
+        AppDomain::get_CurrentDomain().add_ProcessExit(|sender: Box<i32>, e: EventArgs| {
+            count += helper();
+            println!("exit: {}", count);
+        });
+        count += 1;
+    }
+    pub mod nested {
+        use super::System::*;
+        pub fn on_exit(text: string) {
+            // `use`があるブロックの中
+            use super::helper;
+            AppDomain::get_CurrentDomain().add_ProcessExit(|sender: Box<i32>, e: EventArgs| {
+                use crate::helper as outer;
+                println!("nested: {} {} {}", text, helper(), outer());
+            });
+        }
+    }
+    pub fn random() -> System::Random { System::Random::.ctor(1) }
+}
+// 同じ.NETの型の別の部分を、別のモジュールで宣言できる
+mod random {
+    #[link(name="System.Runtime.dll", publickeytoken="B0 3F 5F 7F 11 D5 0A 3A")]
+    extern {
+        mod System {
+            class Random {}
+            impl Random { fn Next(&self, max: i32) -> i32 {} }
+        }
+    }
+    pub fn next(r: System::Random) -> i32 { r.Next(1) }
+}
+// `extern`の中の名前空間は、同じ名前の別のモジュールと区別する
+mod System {
+    pub struct Random { pub seed: i32 }
+}
 fn main() {
+    assert_eq!(4, relative::call_same());
+    assert_eq!(21, relative::Item::pair(3));
+    assert_eq!(9, relative::Item::new(3).get_as_function());
+    assert_eq!(9, relative::Item::get(&relative::Item::new(3)));
+    assert_eq!(2, relative::create());
+    assert_eq!(3, relative::call_nested());
+    assert_eq!(5, relative::call_outer());
+    relative::nested::paths();
+    assert_eq!(21, Outer::new().twice());
+    assert_eq!(50, other::Same::new().total());
+    assert_eq!(8, self::helper());
+
+    exit::on_exit(1);
+    exit::nested::on_exit("a");
+    assert_eq!(0, random::next(exit::random()));
+    assert_eq!(0, exit::random().Next(1));
+    assert_eq!(3, System::Random { seed: 3 }.seed);
+    let item = relative::Item { n: 1, kind: relative::Kind::First, inner: relative::nested::Inner { n: 2 } };
+    assert_eq!(3, item.get());
+
+    assert_eq!(1, same());
+    assert_eq!(2, other::same());
+    assert_eq!(3, other::other::same());
+    assert_eq!(10, Same::new().get());
+    let s = other::Same::new();
+    assert_eq!(20, s.a);
+    assert_eq!(30, s.get());
+    assert_eq!(1, SameEnum::A as i32);
+    assert_eq!(2, other::SameEnum::A as i32);
+
+    // 再帰
+    assert_eq!(6, other::sum(3));
+    assert_eq!(6, other::Same::sum(2));
+
     assert_eq!(1, name_space_1::name_space_1_function());
     assert_eq!(2, name_space_1::name_space_2::name_space_2_function());
     assert_eq!(3, name_space_1::name_space_2::name_space_2_function2(2));
@@ -32,3 +203,8 @@ fn main() {
 
     name_space_1::Rectangle::print_ok();
 }
+
+// stdout:
+// ok
+// exit: 102
+// nested: a 100 8

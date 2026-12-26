@@ -1,0 +1,188 @@
+// トレイトの関連型
+
+trait Source {
+    type Item;
+    fn next(&mut self) -> Option<Self::Item>;
+
+    fn count_all(&mut self) -> i32 {
+        let mut n = 0;
+        while let Some(_) = self.next() { n += 1; }
+        n
+    }
+
+    fn last_or(&mut self, other: Self::Item) -> Self::Item {
+        let mut last = other;
+        while let Some(x) = self.next() { last = x; }
+        last
+    }
+
+    fn map_all<U>(&mut self, f: fn(Self::Item) -> U) -> Vec<U> {
+        let mut result = Vec::new();
+        while let Some(x) = self.next() { result.push(f(x)); }
+        result
+    }
+}
+
+struct Countdown { n: i32 }
+
+impl Source for Countdown {
+    type Item = i32;
+    fn next(&mut self) -> Option<i32> {
+        if self.n == 0 { return None; }
+        self.n -= 1;
+        Some(self.n + 1)
+    }
+}
+
+struct Pop<T> { items: Vec<T> }
+
+impl<T> Source for Pop<T> {
+    // 関数の後に書いてもよい
+    fn next(&mut self) -> Option<Self::Item> { self.items.pop() }
+    type Item = T;
+}
+
+struct Take<I> { inner: I, n: i32 }
+
+impl<I: Source> Source for Take<I> {
+    type Item = I::Item;
+    fn next(&mut self) -> Option<I::Item> {
+        if self.n == 0 { return None; }
+        self.n -= 1;
+        self.inner.next()
+    }
+}
+
+impl<I: Source> Take<I> {
+    fn first(&mut self) -> Option<I::Item> { self.next() }
+    fn first_with<T>(&mut self, tag: T) -> Pair<T, Option<I::Item>> { Pair { a: tag, b: self.next() } }
+}
+
+struct Pair<A, B> { a: A, b: B }
+
+struct Map<I, T, U> { inner: I, f: fn(T) -> U }
+
+// 条件に、後ろの型引数を書ける
+impl<I: Source<Item = T>, T, U> Source for Map<I, T, U> {
+    type Item = U;
+    fn next(&mut self) -> Option<U> {
+        match self.inner.next() {
+            Some(x) => Some((self.f)(x)),
+            None => None,
+        }
+    }
+}
+
+// 関連型が2つあるトレイトと、`self`を受け取らない関数
+trait Convert {
+    type From;
+    type To;
+    fn convert(from: Self::From) -> Self::To;
+    fn twice(from: Self::From) -> Pair<Self::To, i32> { Pair { a: Self::convert(from), b: 2 } }
+}
+
+struct Length {}
+
+impl Convert for Length {
+    type To = i64;
+    type From = string;
+    fn convert(from: string) -> i64 { from.get_Length() as i64 }
+}
+
+fn convert_all<C: Convert>(items: Vec<C::From>) -> Vec<C::To> {
+    let mut result = Vec::new();
+    for item in items { result.push(C::convert(item)); }
+    result
+}
+
+fn print_all<S: Source>(mut source: S) where S::Item: Display {
+    while let Some(x) = source.next() { println!("item {}", x); }
+}
+
+fn sum<S: Source<Item = i32>>(mut source: S) -> i32 {
+    let mut total = 0;
+    while let Some(x) = source.next() { total += x; }
+    total
+}
+
+fn collect<S: Source>(mut source: S) -> Vec<S::Item> {
+    let mut result: Vec<S::Item> = Vec::new();
+    while let Some(x) = source.next() { result.push(x); }
+    result
+}
+
+fn apply<S: Source, U>(mut source: S, f: fn(S::Item) -> U) -> Vec<U> {
+    // クロージャの中でも、関連型を使える
+    let g = |x| f(x);
+    let mut result = Vec::new();
+    while let Some(x) = source.next() { result.push(g(x)); }
+    result
+}
+
+// 関連型の関数を、直接呼び出す
+fn default_of<S: Source>(source: &S) -> S::Item where S::Item: Default { S::Item::default() }
+
+fn largest<S: Source>(mut source: S) -> Option<S::Item> where S::Item: Ord + Copy {
+    let mut max = source.next()?;
+    while let Some(x) = source.next() {
+        if x > max { max = x; }
+    }
+    Some(max)
+}
+
+fn words() -> Vec<string> {
+    let mut words = Vec::new();
+    words.push("a");
+    words.push("bb");
+    words.push("ccc");
+    words
+}
+
+fn main() {
+    print_all(Countdown { n: 3 });
+    assert_eq!(sum(Take { inner: Countdown { n: 10 }, n: 3 }), 27);
+
+    let v = collect(Take { inner: Pop { items: words() }, n: 2 });
+    assert_eq!(v.len(), 2);
+    assert_eq!(v[0], "ccc");
+    assert_eq!(v[1], "bb");
+
+    assert_eq!((Countdown { n: 7 }).count_all(), 7);
+    assert_eq!((Countdown { n: 7 }).last_or(9), 1);
+    assert_eq!((Countdown { n: 0 }).last_or(9), 9);
+    let doubled = (Countdown { n: 3 }).map_all(|x| x * 2);
+    assert_eq!(doubled[0] + doubled[1] + doubled[2], 12);
+
+    let lengths = apply(Pop { items: words() }, |s| s.get_Length());
+    assert_eq!(lengths[0], 3);
+    assert_eq!(lengths[2], 1);
+
+    let mut t = Take { inner: Countdown { n: 5 }, n: 2 };
+    assert_eq!(t.first().unwrap(), 5);
+    let p = t.first_with("tag");
+    assert_eq!(p.a, "tag");
+    assert_eq!(p.b.unwrap(), 4);
+    assert!(t.first().is_none());
+
+    print_all(Map { inner: Countdown { n: 2 }, f: |x| x * 10 });
+    // 重ねても、要素の型は自動で決まる
+    let nested = collect(Map { inner: Map { inner: Countdown { n: 3 }, f: |x| x as i64 * 10000000000 }, f: |x| "<" + x.ToString() });
+    assert_eq!(nested[2], "<10000000000");
+
+    let lengths = convert_all::<Length>(words());
+    assert_eq!(lengths[2], 3 as i64);
+    assert_eq!(Length::twice("abcd").a, 4 as i64);
+
+    assert_eq!(default_of(&Countdown { n: 3 }), 0);
+    assert_eq!(default_of(&Pop { items: words() }), "");
+    assert_eq!(largest(Pop { items: words() }).unwrap(), "ccc");
+    assert_eq!(largest(Countdown { n: 4 }).unwrap(), 4);
+    assert!(largest(Countdown { n: 0 }).is_none());
+}
+
+// stdout:
+// item 3
+// item 2
+// item 1
+// item 20
+// item 10

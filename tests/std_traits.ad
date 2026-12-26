@@ -1,0 +1,333 @@
+// 標準ライブラリのトレイトと、それを使う演算子やマクロ
+
+use std::cmp::Ordering;
+
+struct Version { major: i32, minor: i32, label: string }
+impl Clone for Version {
+    fn clone(&self) -> Version { Version { major: self.major, minor: self.minor, label: self.label + "'" } }
+}
+impl Default for Version {
+    fn default() -> Self { Self { major: 1, minor: 0, label: "" } }
+}
+impl Display for Version {
+    fn to_string(&self) -> string { self.major.to_string() + "." + self.minor.to_string() + self.label }
+}
+// `label`は比較しない
+impl Eq for Version {
+    fn eq(&self, other: &Version) -> bool { self.major == other.major && self.minor == other.minor }
+}
+impl Ord for Version {
+    fn cmp(&self, other: &Self) -> Ordering { self.major.cmp(&other.major).then(self.minor.cmp(&other.minor)) }
+}
+fn version(major: i32, minor: i32) -> Version { Version { major, minor, label: "" } }
+
+fn operators() {
+    let a = version(1, 2);
+    let b = version(1, 10);
+    assert!(a == a);
+    assert!(!(a == b));
+    assert!(a != b);
+    assert!(!(a != a));
+    assert!(a < b);
+    assert!(!(a < a));
+    assert!(a <= a);
+    assert!(!(b <= a));
+    assert!(b > a);
+    assert!(!(a > a));
+    assert!(a >= a);
+    assert!(!(a >= b));
+    assert!(version(1, 2) == version(1, 2));
+    assert!(version(2, 0) > b);
+
+    // 比較しても、値は移動しない
+    assert_eq!(a, a);
+    assert_eq!(2, a.minor);
+    let moved = a;
+    assert_eq!("1.2", moved.to_string());
+
+    // 参照は、参照先の値を比較する
+    let r = &b;
+    assert!(r == &version(1, 10));
+    assert!(r > &moved);
+    assert!(*r == b);
+    assert_eq!(r, &b);
+    let one = 1;
+    assert!(&one == &1);
+    assert!(&one < &2);
+    assert_eq!(&one, &1);
+
+    let mut count = 0;
+    let mut current = version(0, 0);
+    while current < version(0, 5) && current != version(0, 3) {
+        current.minor += 1;
+        count += 1;
+    }
+    assert_eq!(3, count);
+}
+
+fn functions() {
+    let a = version(1, 2);
+    assert!(a.eq(&version(1, 2)));
+    assert!(Eq::eq(&a, &a));
+    assert_eq!(Ordering::Less, a.cmp(&version(1, 3)));
+    assert_eq!(Ordering::Greater, Ord::cmp(&a, &version(1, 1)));
+    assert_eq!("1.2'", a.clone().to_string());
+    assert_eq!("1.0", Version::default().to_string());
+    let default: Version = Default::default();
+    assert_eq!(version(1, 0), default);
+    let make = Version::default;
+    assert_eq!(version(1, 0), make());
+}
+
+fn builtin_types() {
+    assert_eq!(0, i32::default());
+    assert_eq!(0i64, i64::default());
+    assert_eq!(0.0, f64::default());
+    assert_eq!(0f32, f32::default());
+    assert_eq!(false, bool::default());
+    assert_eq!('\0', char::default());
+    assert_eq!("", string::default());
+    assert_eq!(0, Vec::<Version>::default().len());
+    assert_eq!(1, (*Box::<Version>::default()).major);
+
+    assert_eq!(5, 5.clone());
+    assert_eq!("a", "a".clone());
+    assert_eq!(2.5, 2.5.clone());
+
+    assert!(1.eq(&1) && !1.eq(&2) && 'a'.eq(&'a') && "a".eq(&"a") && !"a".eq(&"b"));
+    assert_eq!(Ordering::Less, 1.cmp(&2));
+    assert_eq!(Ordering::Greater, 3000000000i64.cmp(&1));
+    assert_eq!(Ordering::Equal, 1.5.cmp(&1.5));
+    assert_eq!(Ordering::Less, false.cmp(&true));
+    assert_eq!(Ordering::Greater, 'b'.cmp(&'a'));
+    assert_eq!(Ordering::Less, "a".cmp(&"b"));
+
+    assert_eq!("true", true.to_string().ToLower());
+    assert_eq!("c", 'c'.to_string());
+    assert_eq!("text", "text".to_string());
+}
+
+fn ordering() {
+    assert!(Ordering::Less < Ordering::Equal && Ordering::Equal < Ordering::Greater);
+    assert_eq!(Ordering::Greater, Ordering::Less.reverse());
+    assert_eq!(Ordering::Equal, Ordering::Equal.reverse());
+    assert_eq!(Ordering::Less, Ordering::Greater.reverse());
+    assert_eq!(Ordering::Less, Ordering::Less.then(Ordering::Greater));
+    assert_eq!(Ordering::Greater, Ordering::Equal.then(Ordering::Greater));
+}
+
+fn same<T: Eq>(a: T, b: T) -> bool { a == b }
+fn less<T: Ord>(a: T, b: T) -> bool { a < b }
+
+// トレイトを通した比較では、数値ではない値を、最小の値として扱う
+fn not_a_number() {
+    let nan = 0.0 / 0.0;
+    assert!(nan != nan);
+    assert!(!(nan < 1.0));
+    assert!(same(nan, nan));
+    assert!(!same(nan, 1.0));
+    assert!(less(nan, -1.0));
+    assert!(!less(1.0, nan));
+    assert_eq!(Ordering::Equal, nan.cmp(&nan));
+    assert!(same(0f32 / 0f32, 0f32 / 0f32));
+    assert!(less(0f32 / 0f32, 0f32));
+}
+
+fn list<T: Copy>(a: T, b: T) -> Vec<T> {
+    let mut v = Vec::new();
+    v.push(a);
+    v.push(b);
+    v
+}
+
+fn vec_and_box() {
+    let v = list(1, 2);
+    let mut w = v.clone();
+    assert!(v == w);
+    w.push(3);
+    // 複製した方だけが変わる
+    assert_eq!(2, v.len());
+    assert!(v != w);
+    assert!(v < w);
+    assert!(list(1, 3) > w);
+    assert!(list(1, 2) >= v);
+    assert_eq!(list("a", "b"), list("a", "b"));
+    let empty: Vec<i32> = Vec::new();
+    assert!(empty == Vec::new() && empty < v);
+
+    let mut nested = Vec::new();
+    nested.push(v);
+    let copy = nested.clone();
+    nested[0].push(5);
+    assert_eq!(2, copy[0].len());
+    assert!(copy < nested);
+
+    let mut boxed = Box::new(version(1, 2));
+    let clone = boxed.clone();
+    assert!(boxed == clone);
+    (*boxed).minor = 3;
+    assert!(boxed > clone);
+    assert_eq!("1.2'", clone.to_string());
+}
+
+// 全ての値が`Copy`なので、移動しない
+struct Point { x: i32, y: i32 }
+impl Copy for Point {}
+struct Pair<A, B> { a: A, b: B }
+impl<A: Copy, B: Copy> Copy for Pair<A, B> {}
+enum Color { Red, Green }
+impl Copy for Color {}
+fn sum(p: Point) -> i32 { p.x + p.y }
+fn is_red(c: Color) -> bool { c as i32 == 0 }
+fn twice<T: Copy>(value: T) -> Pair<T, T> {
+    let same = value;
+    Pair { a: value, b: same }
+}
+fn first<T: Copy>(v: &Vec<T>) -> T { v[0] }
+
+fn copy() {
+    let mut p = Point { x: 1, y: 2 };
+    let q = p;
+    p.x = 10;
+    assert_eq!(12, sum(p));
+    assert_eq!(12, sum(p));
+    assert_eq!(3, sum(q));
+    assert_eq!(3, sum(q.clone()));
+
+    let pair = twice(p);
+    let other = pair;
+    assert_eq!(24, sum(pair.a) + sum(other.b));
+    let points = list(p, q);
+    assert_eq!(12, sum(points[0]));
+    assert_eq!(12, sum(first(&points)));
+    let r = &q;
+    assert_eq!(3, sum(*r));
+    let boxed = Box::new(q);
+    assert_eq!(6, sum(*boxed) + sum(*boxed));
+
+    let c = Color::Green;
+    assert!(!is_red(c) && !is_red(c));
+    let read = || sum(p);
+    assert_eq!(24, read() + read());
+
+    // `Copy`ではない型も、別の値にできる
+    let items = Pair { a: list(1, 2), b: 3 };
+    let moved = items;
+    assert_eq!(2, moved.a.len());
+}
+
+fn largest<T: Ord + Copy>(items: &Vec<T>) -> T {
+    let mut largest = items[0];
+    let mut i = 1;
+    while i < items.len() {
+        if items[i] > largest { largest = items[i]; }
+        i += 1;
+    }
+    largest
+}
+fn position<T: Eq>(items: &Vec<T>, item: &T) -> i32 {
+    let mut i = 0;
+    while i < items.len() {
+        if items[i] == *item { return i; }
+        i += 1;
+    }
+    -1
+}
+fn or_default<T: Default + Eq>(value: T, other: T) -> T { if value == T::default() { other } else { value } }
+fn compare_with<T: Ord>(a: T, b: T) -> bool {
+    let is_less = |x: &T, y: &T| x < y;
+    is_less(&a, &b)
+}
+trait Named: Display + Eq {
+    fn title(&self) -> string { "<" + self.to_string() + ">" }
+    fn is_same(&self, other: &Self) -> bool { self == other }
+}
+impl Named for Version {}
+impl Named for i32 {}
+fn title<T: Named>(a: T, b: T) -> string { if a == b { a.title() } else { a.title() + b.title() } }
+
+fn bounds() {
+    assert_eq!(9, largest(&list(9, 5)));
+    assert_eq!("b", largest(&list("a", "b")));
+    assert_eq!(1, position(&list(9, 5), &5));
+    assert_eq!(-1, position(&list("a", "b"), &"c"));
+    assert_eq!(5, or_default(0, 5));
+    assert_eq!("a", or_default("a", "b"));
+    assert!(compare_with(1, 2) && !compare_with(version(1, 0), version(0, 1)));
+    assert_eq!("<1.2>", title(version(1, 2), version(1, 2)));
+    assert_eq!("<1><2>", title(1, 2));
+    assert!(version(1, 2).is_same(&version(1, 2)));
+}
+
+struct Event { date: System::DateTime, day: System::DayOfWeek }
+impl Copy for Event {}
+impl Eq for System::DateTime {
+    fn eq(&self, other: &System::DateTime) -> bool { self.Equals(*other) }
+}
+
+// .NETの型は`Copy`で、`enum`は`Eq`になる
+fn dotnet_types() {
+    let date = System::DateTime::.ctor(2000, 1, 2);
+    let event = Event { date, day: date.get_DayOfWeek() };
+    let other = event;
+    assert!(event.date == other.date);
+    assert_eq!(event.date, date.clone());
+    assert!(event.day == System::DayOfWeek::Sunday);
+    assert!(same(event.day, other.day) && !same(event.day, System::DayOfWeek::Monday));
+
+    // クラスの場合は、同じものを指す
+    let builder = System::Text::StringBuilder::.ctor();
+    builder.clone().Append("a");
+    assert_eq!("a", builder.ToString());
+}
+
+fn show<T: Display>(value: T) { println!("[{}]", value); }
+fn show_later<T: Display + Copy>(value: T) {
+    let show = || println!("later {}", value);
+    show();
+    show();
+}
+
+fn display() {
+    let a = version(1, 2);
+    println!("{} {}", a, version(3, 4));
+    println!(a);
+    print!("{}\n", a);
+    let r = &a;
+    println!("{} {}", r, Box::new(a));
+    let one = 1;
+    println!("{} {}", &one, Box::new(Box::new("nested")));
+    show(1);
+    show('c');
+    show(2.5);
+    show("text");
+    show(version(5, 6));
+    show_later(true);
+}
+
+fn main() {
+    operators();
+    functions();
+    builtin_types();
+    ordering();
+    not_a_number();
+    vec_and_box();
+    copy();
+    bounds();
+    dotnet_types();
+    display();
+}
+
+// stdout:
+// 1.2 3.4
+// 1.2
+// 1.2
+// 1.2 1.2
+// 1 nested
+// [1]
+// [c]
+// [2.5]
+// [text]
+// [5.6]
+// later True
+// later True

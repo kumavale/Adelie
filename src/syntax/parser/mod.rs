@@ -1,0 +1,351 @@
+//! 構文解析
+
+pub mod attribute;
+mod control;
+mod expr;
+mod function;
+mod generics;
+mod item;
+mod pattern;
+mod register;
+mod statement;
+mod traits;
+mod types;
+
+use crate::error::{Errors, FatalError, Location, e0000, e0001, e0003};
+use crate::program::Program;
+use crate::program::assoc::AssocType;
+use crate::program::class::Impl;
+use crate::program::function::{Capture, Function};
+use crate::program::namespace::{Import, Visibility};
+use crate::program::resolve::named_type::NamedType;
+use crate::program::traits::TraitImpl;
+use crate::program::types::{RRType, Type, TypeParam};
+use crate::source::Source;
+use crate::standard::STD_MODULE;
+use crate::syntax::ast::{Node, NodeKind};
+use crate::syntax::builder::new_block_node;
+use crate::syntax::keyword::Keyword;
+use crate::syntax::token::{Delimiter, LiteralKind, Token, TokenKind};
+use std::cell::RefCell;
+use std::rc::Rc;
+
+/// 式、ブロック、型、パターン、モジュールなどを、入れ子にできる深さ。
+/// 構文木は再帰で処理するので、制限しないと、スタックがあふれて異常終了する
+pub const MAX_DEPTH: usize = 500;
+
+#[derive(Debug)]
+pub struct Parser<'a> {
+    source: &'a Source, // 解析中のファイル
+    std_source: &'a Source,
+    tokens: &'a [Token],
+    idx: usize,
+    errors: Rc<RefCell<Errors>>,
+    functions: Vec<FunctionScope<'a>>, // 解析中の関数。クロージャの場合は、外側の関数の後ろに入れる
+    current_impl: Option<Impl<'a>>,
+    current_class: Vec<String>,
+    current_mod: Vec<String>, // `extern`の中の場合は`FOREIGN_MODULE`、`use`があるブロックの中の場合は`block_name`を含む
+    loops: Vec<Loop<'a>>,     // 解析中のループ。クロージャの外側のものは含まない
+    allow_struct_expr: bool,  // `if`などの条件では、`{`が本体の始まりになる
+    allow_placeholder: bool,  // 型の一部を、`_`で省略できるか
+    is_foreign: bool,
+    is_derived: bool, // `#[derive(..)]`から作ったソースか
+    foreign_reference: Option<String>,
+    named_types: Vec<NamedType<'a>>,
+    type_params: Vec<TypeParam>, // 解析中の場所で使える型引数。型のもの、関数のものの順番になる
+    assoc_types: Vec<AssocType<'a>>, // 解析中の関数か、`impl`の関数以外の部分に書いた、`I::Item`
+    structs: Vec<(Type, &'a [Token])>, // 定義した構造体と、その名前
+    generic_impls: Vec<(RRType, Vec<TypeParam>, &'a [Token])>, // 型引数を宣言した`impl`の対象の型と、その型引数
+    imports: Vec<Import<'a>>,
+    links: Vec<Link<'a>>,
+    impls: Vec<(Impl<'a>, &'a [Token])>, // `impl`から対象の型までのトークンとの組
+    extensions: Vec<Impl<'a>>,           // 言語に組み込まれている型の`impl`
+    trait_impls: Vec<Rc<TraitImpl<'a>>>,
+    depth: usize,  // 解析中の構文の、入れ子の深さ
+    height: usize, // `depth`と同じ深さで、既に解析した構文の、構文木の高さ
+}
+
+/// 解析中の関数かクロージャ
+#[derive(Debug)]
+struct FunctionScope<'a> {
+    func: Function<'a>,
+    /// 本体の先頭に追加する文
+    prologue: Vec<Node<'a>>,
+    /// クロージャが参照する、外側の変数
+    captures: Vec<Capture<'a>>,
+}
+
+/// `#[link(name="...")] extern { .. }`
+#[derive(Debug)]
+struct Link<'a> {
+    name: String,
+    /// `{ .. }`の中が空の場合は、dllに入っている型を使うために書かれている
+    is_empty: bool,
+    token: &'a [Token],
+}
+
+/// 解析中のループ
+#[derive(Debug)]
+struct Loop<'a> {
+    loop_seq: usize,
+    label: Option<&'a str>,
+    has_break: bool,
+    /// ループの条件を解析しているか
+    is_condition: bool,
+}
+
+impl<'a> Parser<'a> {
+    pub fn new(source: &'a Source, std_source: &'a Source, errors: Rc<RefCell<Errors>>) -> Self {
+        Parser {
+            source,
+            std_source,
+            tokens: &source.tokens,
+            idx: 0,
+            errors,
+            functions: vec![],
+            current_impl: None,
+            current_class: vec![],
+            current_mod: vec![],
+            loops: vec![],
+            allow_struct_expr: true,
+            allow_placeholder: false,
+            is_foreign: false,
+            is_derived: false,
+            foreign_reference: None,
+            named_types: vec![],
+            type_params: vec![],
+            assoc_types: vec![],
+            structs: vec![],
+            generic_impls: vec![],
+            imports: vec![],
+            links: vec![],
+            impls: vec![],
+            extensions: vec![],
+            trait_impls: vec![],
+            depth: 0,
+            height: 0,
+        }
+    }
+
+    /// 式の中の式のように、入れ子になる構文を解析する。再帰する時は、必ずこれを使う
+    fn nested<T>(&mut self, parse: impl FnOnce(&mut Self) -> T) -> T {
+        let outer_height = std::mem::take(&mut self.height);
+        self.depth += 1;
+        self.check_depth();
+        let result = parse(self);
+        self.depth -= 1;
+        self.height = outer_height.max(self.height + 1);
+        result
+    }
+
+    /// `a + b + c`のように、既に解析した式を含む式を作る。再帰はしなくても、構文木は高くなる
+    fn grow(&mut self) {
+        self.height += 1;
+        self.check_depth();
+    }
+
+    fn check_depth(&self) {
+        if self.depth + self.height > MAX_DEPTH {
+            e0000(self.here(), "the code is nested too deeply");
+            self.here().help(&format!(
+                "split it into variables or functions, as the limit is {MAX_DEPTH} levels"
+            ));
+            FatalError.raise();
+        }
+    }
+
+    /// `name`は、出力するアセンブリの名前
+    pub fn gen_ast(&mut self, name: &str) -> Program<'a> {
+        let mut program = Program::new(name, &self.source.file.path, Rc::clone(&self.errors));
+        self.current_class.push(program.name.to_string());
+        let items = self.parse_items();
+        self.register_items(&mut program, items);
+        self.check_links(&program);
+        let named_types = std::mem::take(&mut self.named_types);
+        let std_traits = self.parse_std(&mut program);
+        for import in std::mem::take(&mut self.imports) {
+            program.push_import(import);
+        }
+        program.check_imports();
+        self.register_impls(&mut program);
+        named_types
+            .iter()
+            .chain(&std_traits)
+            .for_each(|named_type| program.resolve_type(named_type));
+        program.complete_bounds();
+        self.check_impls();
+        self.check_recursive_structs(&program);
+        program.check_traits(false);
+        self.check_main(&program);
+        program
+    }
+
+    /// 標準ライブラリを、`STD_MODULE`という名前のモジュールとして登録する。
+    /// `Program::complete_bounds`で、すぐに必要になる、条件などに書いたトレイトの名前を返す
+    fn parse_std(&mut self, program: &mut Program<'a>) -> Vec<NamedType<'a>> {
+        let own_impls = std::mem::take(&mut self.trait_impls);
+        self.current_mod.push(STD_MODULE.to_string());
+        let items = self.parse_source(self.std_source);
+        self.current_mod.pop();
+        self.register_mod(program, STD_MODULE, Visibility::PUBLIC, items, false);
+        program.extensions = std::mem::take(&mut self.extensions);
+        // 標準ライブラリと同じ`impl`があれば、プログラムの方に報告する
+        program.trait_impls = std::mem::take(&mut self.trait_impls);
+        program.trait_impls.extend(own_impls);
+        let (traits, types) = std::mem::take(&mut self.named_types)
+            .into_iter()
+            .partition(|named_type| named_type.is_trait);
+        program.set_std_types(types);
+        traits
+    }
+
+    /// エラーを報告する場所
+    fn at<R>(&self, token_range: R) -> Location<'_>
+    where
+        R: std::slice::SliceIndex<[Token], Output = [Token]>,
+    {
+        Location::new(&self.errors, &self.tokens[token_range])
+    }
+
+    /// 次に読むトークンの場所
+    fn here(&self) -> Location<'_> {
+        self.at(self.idx..=self.idx)
+    }
+
+    /// 最後に読んだトークンの場所
+    fn prev(&self) -> Location<'_> {
+        self.at(self.idx - 1..self.idx)
+    }
+
+    fn token_kind(&self) -> &'a TokenKind {
+        &self.tokens[self.idx].kind
+    }
+
+    fn is_eof(&self) -> bool {
+        self.check(TokenKind::Eof)
+    }
+
+    fn check(&self, kind: TokenKind) -> bool {
+        *self.token_kind() == kind
+    }
+
+    /// 次のトークンに進む。最後の`Eof`より先には進まない
+    fn bump(&mut self) {
+        if !self.is_eof() {
+            self.idx += 1;
+        }
+    }
+
+    fn eat(&mut self, kind: TokenKind) -> bool {
+        let is_eaten = self.check(kind);
+        if is_eaten {
+            self.bump();
+        }
+        is_eaten
+    }
+
+    fn eat_keyword(&mut self, kw: Keyword) -> bool {
+        self.eat(TokenKind::Keyword(kw))
+    }
+
+    fn eat_ident(&mut self) -> Option<String> {
+        let TokenKind::Identifier(ident) = self.token_kind() else {
+            return None;
+        };
+        self.bump();
+        Some(ident.to_string())
+    }
+
+    /// 閉じ括弧があれば進めて、`true`を返す。ファイルの終わりの場合も`true`を返す
+    fn eat_close(&mut self, delim: Delimiter) -> bool {
+        if self.is_eof() {
+            self.expect(TokenKind::CloseDelim(delim));
+            return true;
+        }
+        self.eat(TokenKind::CloseDelim(delim))
+    }
+
+    /// 対応する閉じ括弧の次まで読み飛ばす
+    fn close_delimiter(&mut self, delim: Delimiter) {
+        let mut depth = 1;
+        while !self.is_eof() {
+            if self.check(TokenKind::OpenDelim(delim)) {
+                depth += 1;
+            } else if self.check(TokenKind::CloseDelim(delim)) {
+                depth -= 1;
+            }
+            self.bump();
+            if depth == 0 {
+                return;
+            }
+        }
+        self.expect(TokenKind::CloseDelim(delim));
+    }
+
+    fn expect(&mut self, kind: TokenKind) {
+        // ファイルの終わりでは同じ原因のエラーが続くので、最初のものだけにする
+        if !self.check(kind.clone()) && (!self.is_eof() || !self.errors.borrow().any_deny()) {
+            e0001(self.here(), kind);
+        }
+        self.bump();
+    }
+
+    fn expect_ident(&mut self) -> String {
+        self.eat_ident().unwrap_or_else(|| {
+            e0003(self.here());
+            String::new()
+        })
+    }
+
+    fn expect_string_literal(&mut self) -> String {
+        let s = if let TokenKind::Literal(LiteralKind::String(s)) = self.token_kind() {
+            s.to_string()
+        } else {
+            let message = format!("expect string literal, but got {}", self.token_kind());
+            e0000(self.here(), &message);
+            String::new()
+        };
+        self.bump();
+        s
+    }
+
+    fn current_fn(&self) -> &Function<'a> {
+        &self.functions.last().unwrap().func
+    }
+
+    fn current_fn_mut(&mut self) -> &mut Function<'a> {
+        &mut self.functions.last_mut().unwrap().func
+    }
+
+    fn enter_function(&mut self, func: Function<'a>) {
+        self.functions.push(FunctionScope {
+            func,
+            prologue: vec![],
+            captures: vec![],
+        });
+    }
+
+    /// 関数の本体の解析を終える。クロージャの場合は、参照する変数も返す
+    fn leave_function(&mut self, mut body: Node<'a>) -> (Function<'a>, Vec<Capture<'a>>) {
+        let FunctionScope {
+            mut func,
+            prologue,
+            captures,
+        } = self.functions.pop().unwrap();
+        if let NodeKind::Block { stmts } = &mut body.kind {
+            stmts.splice(0..0, prologue);
+        } else if !prologue.is_empty() {
+            let token = body.token;
+            body = new_block_node(prologue.into_iter().chain([body]).collect(), token);
+        }
+        func.statements = body;
+        (func, captures)
+    }
+
+    /// 解析中の関数がエントリーポイントかどうか。メソッドやモジュールの中の`main`は普通の関数として扱う
+    fn is_main_function(&self) -> bool {
+        self.current_fn().name == "main"
+            && self.current_impl.is_none()
+            && self.current_mod.is_empty()
+    }
+}
