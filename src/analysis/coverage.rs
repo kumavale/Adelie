@@ -1,0 +1,572 @@
+//! `match`の分岐が、全ての値に当てはまるかと、実行されない分岐がないかを調べる
+//!
+//! パターンの表を、1列目の値の種類ごとに分けていき、どの行にも当てはまらない値を探す
+
+use crate::analysis::typing::pattern::name_without_args;
+use crate::error::e0000;
+use crate::program::Program;
+use crate::program::object::Object;
+use crate::program::types::{Float, Numeric, Type};
+use crate::syntax::ast::NodeKind;
+use crate::syntax::pattern::{Arm, Constructor, MatchKind, Pattern, PatternKind};
+use crate::syntax::token::{Delimiter, Token};
+use std::cell::{OnceCell, RefCell};
+use std::rc::Rc;
+
+/// 探す値の数の上限
+const LIMIT: usize = 100;
+
+/// エラーに表示する値の数
+const SHOWN: usize = 3;
+
+/// 変数の名前などを取り除いたパターン
+#[derive(Clone, Debug)]
+enum Pat {
+    Any,
+    /// 値の種類と、そのフィールド
+    Kind(Kind, Vec<Pat>),
+    Or(Vec<Pat>),
+}
+
+/// 値の種類
+#[derive(Clone, Debug, PartialEq)]
+enum Kind {
+    /// 構造体か`()`
+    Struct,
+    /// フィールドのある`enum`の、値の番号
+    Variant(usize),
+    /// 整数、文字、`bool`、フィールドのない`enum`の、連続した値
+    Range(i128, i128),
+    /// 種類を数えられない値。エラーに表示する書き方で表す
+    Constant(String),
+    /// 他のパターンと比べられないもの
+    Opaque,
+}
+
+impl Kind {
+    /// `part`の全ての値を含むか
+    fn contains(&self, part: &Kind) -> bool {
+        match (self, part) {
+            (Kind::Range(begin, end), Kind::Range(part_begin, part_end)) => {
+                begin <= part_begin && part_end <= end
+            }
+            (Kind::Opaque, _) => false,
+            _ => self == part,
+        }
+    }
+}
+
+/// `match`の分岐を調べて、誤りがある場合はエラーを報告する。`ty`は調べる値の型、`token`はその式
+pub fn check_arms(p: &Program, kind: MatchKind, token: &[Token], ty: &Type, arms: &[Arm]) {
+    let ty = ty.clone().auto_deref();
+    if ty == Type::Never
+        || arms.is_empty() && kinds_of(p, &ty).is_some_and(|kinds| kinds.is_empty())
+    {
+        return;
+    }
+    if arms.is_empty() {
+        e0000(
+            p.at(token),
+            &format!("non-exhaustive patterns: there are no arms for the values of type `{ty}`"),
+        );
+        return p.at(token).help("add `_ => ..` for all the values");
+    }
+    let mut rows = vec![];
+    let mut guarded = vec![];
+    for (i, arm) in arms.iter().enumerate() {
+        let mut own_rows: Vec<Vec<Pat>> = vec![];
+        for pattern in arm.pattern.alternatives() {
+            let Some(pat) = lower(p, pattern, &ty) else {
+                return;
+            };
+            let above = [&rows[..], &own_rows].concat();
+            if uncovered(
+                p,
+                &above,
+                std::slice::from_ref(&pat),
+                std::slice::from_ref(&ty),
+            )
+            .is_empty()
+            {
+                return match kind {
+                    MatchKind::IfLet { .. } | MatchKind::WhileLet if i > 0 => {
+                        report_irrefutable(p, kind, &arms[0].pattern)
+                    }
+                    _ => report_unreachable(p, pattern, arms),
+                };
+            }
+            own_rows.push(vec![pat]);
+        }
+        if arm.guard.is_some() {
+            &mut guarded
+        } else {
+            &mut rows
+        }
+        .extend(own_rows);
+    }
+    let missing = uncovered(p, &rows, &[Pat::Any], std::slice::from_ref(&ty))
+        .into_iter()
+        .map(|mut values| values.remove(0))
+        .collect::<Vec<_>>();
+    if missing.is_empty() {
+        return;
+    }
+    let shown = missing
+        .iter()
+        .take(SHOWN)
+        .map(|value| format!("`{value}`"))
+        .collect::<Vec<_>>();
+    let list = match (&shown[..], missing.len()) {
+        ([value], _) => format!("{value} is"),
+        ([values @ .., last], count) if count <= SHOWN => {
+            format!("{} and {last} are", values.join(", "))
+        }
+        (values, count) => {
+            // 上限まで見つかった場合は、他にもある
+            let or_more = if count >= LIMIT { " or" } else { "" };
+            format!(
+                "{} and {}{or_more} more are",
+                values.join(", "),
+                count - SHOWN
+            )
+        }
+    };
+    if kind == MatchKind::For {
+        let at = p.at(arms[0].pattern.token);
+        e0000(
+            at,
+            &format!("the pattern of `for` must match all of the values, but {list} not covered"),
+        );
+        return at.help("use a variable, and `if let` in the body of the loop");
+    }
+    e0000(
+        p.at(token),
+        &format!("non-exhaustive patterns: {list} not covered"),
+    );
+    rows.extend(guarded);
+    p.at(token)
+        .help(&if uncovered(p, &rows, &[Pat::Any], &[ty]).is_empty() {
+            "the arms with `if` do not cover any values, because the condition may be false"
+                .to_string()
+        } else if missing[0] == "_" {
+            "add `_ => ..` for all the other values".to_string()
+        } else {
+            format!(
+                "add the arm `{} => ..`, or `_ => ..` for all the other values",
+                missing[0]
+            )
+        });
+}
+
+/// `if let`か`while let`のパターンが、全ての値に当てはまることを報告する
+fn report_irrefutable(p: &Program, kind: MatchKind, pattern: &Pattern) {
+    let (name, help) = match kind {
+        MatchKind::WhileLet => (
+            "while let",
+            "use `loop { .. }`, or a pattern that does not match some of the values",
+        ),
+        _ if matches!(pattern.kind, PatternKind::Variable(_)) => (
+            "if let",
+            "declare the variable with `let`, or use a pattern that does not match some of the values",
+        ),
+        _ => (
+            "if let",
+            "use `match`, or a pattern that does not match some of the values",
+        ),
+    };
+    e0000(
+        p.at(pattern.token),
+        &format!(
+            "the condition of `{name}` is always true: this pattern matches all of the values"
+        ),
+    );
+    p.at(pattern.token).help(help);
+}
+
+/// 前の分岐が全ての値に当てはまるので、`pattern`を使わないことを報告する
+fn report_unreachable(p: &Program, pattern: &Pattern, arms: &[Arm]) {
+    e0000(
+        p.at(pattern.token),
+        "unreachable pattern: the patterns above match all of its values",
+    );
+    let is_above = |arm: &&Arm| {
+        !arm.pattern
+            .alternatives()
+            .iter()
+            .any(|other| std::ptr::eq(other, pattern))
+    };
+    let variable = arms
+        .iter()
+        .take_while(is_above)
+        .filter(|arm| arm.guard.is_none())
+        .find_map(|arm| match &arm.pattern.kind {
+            PatternKind::Variable(obj) => Some(obj.borrow().name.clone()),
+            _ => None,
+        });
+    if let Some(variable) = variable {
+        p.at(pattern.token).help(&format!(
+            "`{variable}` in the arm above is a variable, which matches all values"
+        ));
+    }
+}
+
+/// `ty`型の値を調べるパターンを、比べやすい形にする。誤りがある場合は、エラーを報告する
+fn lower(p: &Program, pattern: &Pattern, ty: &Type) -> Option<Pat> {
+    let at = p.at(pattern.token);
+    Some(match &pattern.kind {
+        PatternKind::Wildcard => Pat::Any,
+        PatternKind::Unit => Pat::Kind(Kind::Struct, vec![]),
+        PatternKind::Variable(obj) => {
+            let name = &obj.borrow().name;
+            let ty = &ty.clone().auto_deref();
+            if p.variant_names(ty).contains(name) {
+                let ty = name_without_args(ty);
+                e0000(
+                    at,
+                    &format!(
+                        "the variable `{name}` has the same name as a value of the enum `{ty}`"
+                    ),
+                );
+                at.help(&format!("to match the value, write `{ty}::{name}`"));
+                return None;
+            }
+            Pat::Any
+        }
+        PatternKind::Literal(node) => Pat::Kind(
+            match &node.kind {
+                NodeKind::Integer { num, .. } => Kind::Range(*num, *num),
+                NodeKind::Float { ty, num } => Kind::Constant(normalize_float(num, &ty.get_type())),
+                NodeKind::String { str, .. } => Kind::Constant(format!("{str:?}")),
+                _ => unreachable!(),
+            },
+            vec![],
+        ),
+        PatternKind::Range {
+            begin,
+            end,
+            is_inclusive,
+        } => {
+            let value = |node: &crate::syntax::ast::Node| {
+                if let NodeKind::Integer { num, .. } = node.kind {
+                    Some(num)
+                } else {
+                    None
+                }
+            };
+            let Some((min, max)) = bounds(ty) else {
+                return Some(Pat::Kind(Kind::Opaque, vec![]));
+            };
+            let begin = begin.as_ref().and_then(|node| value(node)).unwrap_or(min);
+            let end = end
+                .as_ref()
+                .and_then(|node| value(node))
+                .map_or(max, |end| if *is_inclusive { end } else { end - 1 });
+            if begin > end {
+                e0000(at, "this range contains no values");
+                return None;
+            }
+            Pat::Kind(Kind::Range(begin, end), vec![])
+        }
+        PatternKind::Constructor { fields, found, .. } => {
+            let found = found.borrow();
+            let constructor = found.as_ref()?;
+            let kind = match constructor {
+                Constructor::Value(_, field) => {
+                    Kind::Range(field.value as i128, field.value as i128)
+                }
+                Constructor::Struct => Kind::Struct,
+                Constructor::Variant(index) => Kind::Variant(*index),
+            };
+            let types = constructor
+                .fields(p, ty)
+                .iter()
+                .map(|field| field.borrow().ty.get_type())
+                .collect::<Vec<_>>();
+            let mut pats = vec![Pat::Any; types.len()];
+            let indexes = (0..types.len()).collect::<Vec<_>>();
+            for (i, pattern) in fields.iter().flat_map(|fields| fields.zip(&indexes)) {
+                pats[i] = lower(p, pattern, &types[i])?;
+            }
+            Pat::Kind(kind, pats)
+        }
+        PatternKind::Or(patterns) => Pat::Or(
+            patterns
+                .iter()
+                .map(|pattern| lower(p, pattern, ty))
+                .collect::<Option<_>>()?,
+        ),
+    })
+}
+
+/// 整数か文字の型の、最小値と最大値
+fn bounds(ty: &Type) -> Option<(i128, i128)> {
+    match ty {
+        Type::Numeric(Numeric::I32 | Numeric::Integer) => {
+            Some((i32::MIN as i128, i32::MAX as i128))
+        }
+        Type::Numeric(Numeric::I64) => Some((i64::MIN as i128, i64::MAX as i128)),
+        Type::Char => Some((0, u16::MAX as i128)),
+        _ => None,
+    }
+}
+
+/// `ty`型の値の種類。数えられない場合は`None`
+fn kinds_of(p: &Program, ty: &Type) -> Option<Vec<Kind>> {
+    if let Some((min, max)) = bounds(ty) {
+        return Some(vec![Kind::Range(min, max)]);
+    }
+    match ty {
+        Type::Unit => Some(vec![Kind::Struct]),
+        Type::Bool => Some(vec![Kind::Range(0, 0), Kind::Range(1, 1)]),
+        // .NETの`enum`は、宣言していない値になることもある
+        Type::Enum(None, ..) => {
+            let mut kinds = vec![];
+            for field in &p.find_enum(ty)?.fields {
+                let kind = Kind::Range(field.value as i128, field.value as i128);
+                if !kinds.contains(&kind) {
+                    kinds.push(kind);
+                }
+            }
+            Some(kinds)
+        }
+        _ => match p
+            .find_class(ty)
+            .and_then(|cl| cl.borrow().variants.as_ref().map(Vec::len))
+        {
+            Some(count) => Some((0..count).map(Kind::Variant).collect()),
+            None => p.struct_fields(ty).map(|_| vec![Kind::Struct]),
+        },
+    }
+}
+
+/// `kind`のフィールドの型
+fn field_types(p: &Program, kind: &Kind, ty: &Type) -> Vec<Type> {
+    let fields = match kind {
+        Kind::Struct => Constructor::Struct.fields(p, ty),
+        Kind::Variant(index) => p.variant_fields(ty, *index),
+        _ => vec![],
+    };
+    fields
+        .iter()
+        .map(|field| field.borrow().ty.get_type())
+        .collect()
+}
+
+/// `kind`を、`used`のそれぞれに全体が含まれるか、全く含まれない部分に分ける
+fn split(kind: &Kind, used: &[Kind]) -> Vec<Kind> {
+    let Kind::Range(begin, end) = kind else {
+        return vec![kind.clone()];
+    };
+    let mut begins = vec![*begin];
+    for kind in used {
+        if let Kind::Range(used_begin, used_end) = kind {
+            begins.extend(
+                [*used_begin, used_end + 1]
+                    .into_iter()
+                    .filter(|value| begin < value && value <= end),
+            );
+        }
+    }
+    begins.sort();
+    begins.dedup();
+    let ends = begins.iter().skip(1).map(|begin| begin - 1).chain([*end]);
+    begins
+        .iter()
+        .zip(ends)
+        .map(|(begin, end)| Kind::Range(*begin, end))
+        .collect()
+}
+
+/// `row`の1列目が`kind`の値に当てはまる場合は、1列目を、そのフィールドに置き換える
+fn specialize(row: &[Pat], kind: &Kind, count: usize) -> Option<Vec<Pat>> {
+    let fields = match &row[0] {
+        Pat::Any => vec![Pat::Any; count],
+        Pat::Kind(own, fields) if own.contains(kind) => fields.clone(),
+        _ => return None,
+    };
+    Some([&fields[..], &row[1..]].concat())
+}
+
+/// 1列目の`|`を、別々の行に分ける
+fn expand(row: &[Pat]) -> Vec<Vec<Pat>> {
+    match &row[0] {
+        Pat::Or(pats) => pats
+            .iter()
+            .flat_map(|pat| expand(&[std::slice::from_ref(pat), &row[1..]].concat()))
+            .collect(),
+        _ => vec![row.to_vec()],
+    }
+}
+
+/// `query`に当てはまり、`rows`のどれにも当てはまらない値の、エラーに表示する書き方。`types`は、それぞれの列の値の型
+fn uncovered(p: &Program, rows: &[Vec<Pat>], query: &[Pat], types: &[Type]) -> Vec<Vec<String>> {
+    let Some((ty, rest_types)) = types.split_first() else {
+        return if rows.is_empty() {
+            vec![vec![]]
+        } else {
+            vec![]
+        };
+    };
+    if let Pat::Or(_) = query[0] {
+        return expand(query)
+            .iter()
+            .flat_map(|query| uncovered(p, rows, query, types))
+            .take(LIMIT)
+            .collect();
+    }
+    let rows = rows.iter().flat_map(|row| expand(row)).collect::<Vec<_>>();
+    let used = rows
+        .iter()
+        .filter_map(|row| {
+            if let Pat::Kind(kind, _) = &row[0] {
+                Some(kind.clone())
+            } else {
+                None
+            }
+        })
+        .collect::<Vec<_>>();
+    // 数えられない値の場合は、パターンに書いたもの以外にも値がある
+    let kinds = if let Pat::Kind(kind, _) = &query[0] {
+        Some(vec![kind.clone()])
+    } else {
+        kinds_of(p, ty)
+    };
+    let is_countable = kinds.is_some();
+    let kinds = kinds.unwrap_or_else(|| {
+        used.iter()
+            .filter(|kind| **kind != Kind::Opaque)
+            .cloned()
+            .collect()
+    });
+
+    // どの行のパターンにも書いていない種類の値は、1列目が何にでも当てはまる行だけで決まる
+    let others = OnceCell::new();
+    let find_others = || {
+        others
+            .get_or_init(|| {
+                let rows = rows
+                    .iter()
+                    .filter(|row| matches!(row[0], Pat::Any))
+                    .map(|row| row[1..].to_vec())
+                    .collect::<Vec<_>>();
+                uncovered(p, &rows, &query[1..], rest_types)
+            })
+            .iter()
+    };
+    let mut found = vec![];
+    if is_countable && used.is_empty() && matches!(query[0], Pat::Any) {
+        return if kinds.is_empty() {
+            found
+        } else {
+            find_others()
+                .map(|rest| [&["_".to_string()], &rest[..]].concat())
+                .collect()
+        };
+    }
+    for kind in kinds.iter().flat_map(|kind| split(kind, &used)) {
+        let types = field_types(p, &kind, ty);
+        if matches!(query[0], Pat::Any) && !used.iter().any(|used| used.contains(&kind)) {
+            let value = describe(p, &kind, ty, vec!["_".to_string(); types.len()]);
+            found.extend(find_others().map(|rest| [std::slice::from_ref(&value), rest].concat()));
+            if found.len() >= LIMIT {
+                break;
+            }
+            continue;
+        }
+        let rows = rows
+            .iter()
+            .filter_map(|row| specialize(row, &kind, types.len()))
+            .collect::<Vec<_>>();
+        let fields = if let Pat::Kind(_, fields) = &query[0] {
+            fields.clone()
+        } else {
+            vec![Pat::Any; types.len()]
+        };
+        let query = [&fields[..], &query[1..]].concat();
+        for mut values in uncovered(p, &rows, &query, &[&types[..], rest_types].concat()) {
+            let rest = values.split_off(types.len());
+            found.push([vec![describe(p, &kind, ty, values)], rest].concat());
+        }
+        if found.len() >= LIMIT {
+            break;
+        }
+    }
+    if !is_countable {
+        found.extend(find_others().map(|rest| [&["_".to_string()], &rest[..]].concat()));
+    }
+    found.truncate(LIMIT);
+    found
+}
+
+/// `ty`型の値のうち、`kind`のものを表すパターン。`fields`は、フィールドのパターン
+fn describe(p: &Program, kind: &Kind, ty: &Type, fields: Vec<String>) -> String {
+    let describe_value = |value: i128| match ty {
+        Type::Char => char::from_u32(value as u32)
+            .map_or_else(|| format!("'\\u{{{value:x}}}'"), |c| format!("{c:?}")),
+        Type::Bool => (value == 1).to_string(),
+        Type::Enum(..) => {
+            let name = p.find_enum(ty).and_then(|ed| {
+                ed.fields
+                    .iter()
+                    .find(|field| field.value as i128 == value)
+                    .map(|field| field.name.clone())
+            });
+            format!("{ty}::{}", name.unwrap_or_default())
+        }
+        _ => value.to_string(),
+    };
+    let name = name_without_args(ty);
+    // どの値でも良いフィールドは、`..`で省略する
+    let braces = |fields: Vec<String>, declared: Vec<Rc<RefCell<Object>>>| {
+        let is_any = |field: &String| field == "_";
+        let rest = fields.iter().any(is_any).then(|| "..".to_string());
+        let fields = fields
+            .iter()
+            .zip(declared)
+            .filter(|(field, _)| !is_any(field))
+            .map(|(field, declared)| format!("{}: {field}", declared.borrow().name))
+            .chain(rest)
+            .collect::<Vec<_>>();
+        format!("{{ {} }}", fields.join(", "))
+    };
+    match kind {
+        Kind::Struct if *ty == Type::Unit => name,
+        Kind::Struct => {
+            let declared = p.struct_fields(ty).unwrap_or_default();
+            format!("{name} {}", braces(fields, declared))
+        }
+        Kind::Variant(index) => {
+            let cl = p.find_class(ty).unwrap();
+            let cl = cl.borrow();
+            let variant = &cl.variants.as_ref().unwrap()[*index];
+            let name = format!("{name}::{}", variant.name);
+            match variant.delimiter {
+                None => name,
+                Some(Delimiter::Brace) => {
+                    format!("{name} {}", braces(fields, variant.fields.clone()))
+                }
+                Some(_) => format!("{name}({})", fields.join(", ")),
+            }
+        }
+        Kind::Range(begin, end) if begin == end => describe_value(*begin),
+        Kind::Range(begin, end) => match bounds(ty) {
+            Some((min, max)) if *begin == min && *end == max => "_".to_string(),
+            Some((min, _)) if *begin == min => format!("..={}", describe_value(*end)),
+            Some((_, max)) if *end == max => format!("{}..", describe_value(*begin)),
+            _ => format!("{}..={}", describe_value(*begin), describe_value(*end)),
+        },
+        Kind::Constant(value) => value.clone(),
+        Kind::Opaque => "_".to_string(),
+    }
+}
+
+/// 小数のリテラルを、値で比べられるようにする
+pub fn normalize_float(num: &str, ty: &Type) -> String {
+    let num = match ty {
+        Type::Float(Float::F32) => num.parse::<f32>().map(f64::from),
+        _ => num.parse::<f64>(),
+    }
+    .unwrap_or_default();
+    // `-0.0`は`0.0`と等しい
+    format!("{:?}", if num == 0.0 { 0.0 } else { num })
+}

@@ -1,0 +1,292 @@
+use std::fmt::Display;
+
+// 値を書いた順番は、計算する順番になる
+enum Ordered<T> { All { a: i32, b: string, c: T, d: Option<T> }, None }
+fn next(log: &Vec<i32>, n: i32) -> i32 { log.push(n); n }
+fn all(log: &Vec<i32>) -> Ordered<i32> {
+    Ordered::All { d: Some(next(log, 4)), b: { next(log, 2); "b" }, a: next(log, 1), c: next(log, 3) }
+}
+fn nested(x: Option<i32>) -> Option<Ordered<Ordered<i32>>> {
+    let d = None;
+    Some(Ordered::All { d, c: Ordered::All { c: x?, d: None, a: x? + 1, b: "in" }, b: "out", a: 0 })
+}
+fn boxed() -> Ordered<Box<i32>> {
+    let mut i = 0;
+    let mut last = Ordered::None;
+    while i < 3 { last = Ordered::All { c: Box::new(i), d: if i == 1 { continue_with(&i) } else { None }, a: i, b: "" }; i += 1; }
+    last
+}
+fn continue_with(i: &i32) -> Option<Box<i32>> { *i += 1; Some(Box::new(*i * 10)) }
+fn test_order() {
+    // コンパイラが作る変数とは、別のものになる
+    let field_0 = 1;
+    let field_1 = 2;
+    let field_2 = 3;
+    match (Ordered::All { d: Some(field_0), c: field_1, b: "", a: field_2 }) {
+        Ordered::All { a, c, d: Some(d), .. } => assert_eq!(a * 100 + c * 10 + d + field_0 + field_1 + field_2, 327),
+        _ => panic!(),
+    }
+
+    let mut log = Vec::new();
+    match all(&log) {
+        Ordered::All { d: Some(d), c, b, a } => { assert_eq!(a * 1000 + c * 10 + d, 1034); assert_eq!(b, "b"); }
+        _ => panic!(),
+    }
+    assert_eq!(log[0] * 1000 + log[1] * 100 + log[2] * 10 + log[3], 4213);
+    match nested(Some(5)) {
+        Some(Ordered::All { c: Ordered::All { a, c, b, .. }, b: outer, .. }) => { assert_eq!(a * 10 + c, 65); assert_eq!(outer + b, "outin"); }
+        _ => panic!(),
+    }
+    assert!(match nested(None) { None => true, _ => false });
+    match boxed() { Ordered::All { a, d: Some(d), c, .. } => assert_eq!(a * 1000 + *d * 10 + *c, 2201), _ => panic!() }
+}
+
+enum Expr {
+    Number(f64),
+    Add(Box<Expr>, Box<Expr>),
+    Call { name: string, arg: Box<Expr> },
+    Unit,
+}
+impl Expr {
+    fn number(x: f64) -> Box<Self> { Box::new(Self::Number(x)) }
+
+    fn eval(&self) -> f64 {
+        match self {
+            Expr::Number(x) => *x,
+            Expr::Add(l, r) => l.eval() + r.eval(),
+            Self::Call { name: "neg", arg } => -arg.eval(),
+            Self::Call { name: "twice", arg } => arg.eval() * 2.0,
+            Self::Call { .. } => panic!("unknown function"),
+            Expr::Unit => 0.0,
+        }
+    }
+
+    // 値を移動しながら、新しい値を作る
+    fn simplify(self) -> Self {
+        match self {
+            Expr::Add(l, r) => match *r {
+                Expr::Number(0.0) => l.simplify(),
+                r => Expr::Add(Box::new(l.simplify()), Box::new(r.simplify())),
+            },
+            Expr::Call { name, arg } => Expr::Call { name, arg: Box::new(arg.simplify()) },
+            other => other,
+        }
+    }
+
+    fn count(&self) -> i32 {
+        1 + match self {
+            Expr::Add(l, r) => l.count() + r.count(),
+            Expr::Call { name: _, arg } => arg.count(),
+            Expr::Number(_) | Expr::Unit => 0,
+        }
+    }
+}
+impl Display for Expr {
+    fn to_string(&self) -> string {
+        match self {
+            Expr::Number(x) => x.to_string(),
+            Expr::Add(l, r) => "(" + l.to_string() + " + " + r.to_string() + ")",
+            Expr::Call { name, arg } => name.to_string() + "(" + arg.to_string() + ")",
+            Expr::Unit => "()",
+        }
+    }
+}
+
+// 同じ型の複数のフィールドと、別々の型のフィールド
+enum Mixed { Ints(i32, i32, i32), Pair(string, i32), Long(i64), Nested(Point, Level), Empty() }
+struct Point { x: i32, y: i32 }
+enum Level { Low, High }
+
+fn sum(m: &Mixed) -> i64 {
+    match m {
+        Mixed::Ints(a, b, c) => (*a * 100 + *b * 10 + *c) as i64,
+        Mixed::Pair(s, n) => (s.len() + *n) as i64,
+        Mixed::Long(n) => *n,
+        Mixed::Nested(Point { x, y }, Level::High) => (*x * *y) as i64,
+        Mixed::Nested(p, Level::Low) => (p.x + p.y) as i64,
+        Mixed::Empty() => -1,
+    }
+}
+
+enum Tree<T> { Leaf, Node(Box<Tree<T>>, T, Box<Tree<T>>) }
+impl<T: Ord + Copy> Tree<T> {
+    fn new() -> Self { Self::Leaf }
+    fn insert(self, value: T) -> Self {
+        match self {
+            Self::Leaf => Tree::Node(Box::new(Tree::Leaf), value, Box::new(Tree::Leaf)),
+            Self::Node(l, v, r) => if value < v {
+                Self::Node(Box::new(l.insert(value)), v, r)
+            } else {
+                Self::Node(l, v, Box::new(r.insert(value)))
+            }
+        }
+    }
+    fn min(&self) -> Maybe<T> {
+        match self {
+            Tree::Leaf => Maybe::Nothing,
+            Tree::Node(l, v, _) => match l.min() { Nothing => Just(*v), found => found },
+        }
+    }
+    fn depth(&self) -> i32 {
+        match self {
+            Tree::Leaf => 0,
+            Tree::Node(l, _, r) => 1 + l.depth().max(r.depth()),
+        }
+    }
+    fn push_to(&self, values: &Vec<T>) {
+        match self {
+            Tree::Leaf => {}
+            Tree::Node(l, v, r) => { l.push_to(values); values.push(*v); r.push_to(values); }
+        }
+    }
+}
+
+enum Maybe<T> { Nothing, Just(T) }
+use Maybe::*;
+impl<T> Maybe<T> {
+    fn map<U>(self, f: fn(T) -> U) -> Maybe<U> {
+        match self { Just(x) => Just(f(x)), Nothing => Nothing }
+    }
+    fn or(self, default: T) -> T { match self { Just(x) => x, Nothing => default } }
+    fn is_just(&self) -> bool { match self { Just(_) => true, Nothing => false } }
+}
+trait Size { fn size(&self) -> i32; }
+impl<T: Size> Size for Maybe<T> {
+    fn size(&self) -> i32 { match self { Just(x) => 1 + x.size(), Nothing => 0 } }
+}
+impl Size for i32 { fn size(&self) -> i32 { *self } }
+fn total<T: Size>(x: &T) -> i32 { x.size() }
+
+mod shapes {
+    #[derive(Clone, Default, Eq, Ord)]
+    pub enum Shape { #[default] Dot, Circle(i32), Rect { w: i32, h: i32 } }
+    impl Shape {
+        pub fn square(w: i32) -> Shape { Shape::Rect { w, h: w } }
+        pub fn area(&self) -> i32 {
+            match self { Self::Dot => 0, Self::Circle(r) => *r * *r * 3, Self::Rect { w, h } => *w * *h }
+        }
+        pub fn grow(&mut self) {
+            match self {
+                Self::Dot => *self = Shape::Circle(1),
+                Self::Circle(r) => *r += 1,
+                Self::Rect { w, h } => { *w += 1; *h += 1; }
+            }
+        }
+    }
+}
+use shapes::Shape::{self, Circle};
+
+#[derive(Clone, Eq, Ord)]
+enum Message<T> { Quit, Text(string, T), Move { x: i32, y: i32 }, List(Vec<i32>) }
+#[derive(Clone, Copy, Eq, Ord)]
+enum Only { One(i32) }
+#[derive(Clone, Copy, Eq, Ord)]
+enum Generic<T> { A, B, C }
+
+fn order(a: Message<i32>, b: Message<i32>) -> i32 { a.cmp(&b) as i32 - 1 }
+
+fn apply(f: fn(i32) -> Maybe<i32>, x: i32) -> i32 { f(x).or(-1) }
+
+// `Box`の中身のメソッドとフィールドは、`*`を付けなくても使える
+struct Account { owner: string, balance: i32, home: Point, log: Vec<i32> }
+impl Account {
+    fn total(&self) -> i32 { self.balance + self.log.len() }
+    fn pay(&mut self, n: i32) { self.balance -= n; self.log.push(n); }
+    fn close(self) -> Vec<i32> { self.log }
+}
+fn account(balance: i32) -> Box<Account> { Box::new(Account { owner: "a", balance, home: Point { x: 1, y: 2 }, log: Vec::new() }) }
+fn read(account: &Box<Account>) -> i32 { account.balance + account.home.y + account.total() }
+
+fn main() {
+    test_order();
+    // `enum`の値を作る
+    let e = Expr::Add(Expr::number(1.5), Box::new(Expr::Call { name: "neg", arg: Expr::number(4.0) }));
+    assert_eq!(e.eval(), -2.5);
+    assert_eq!(e.to_string(), "(1.5 + neg(4))");
+    assert_eq!(e.count(), 4);
+    let e = Expr::Add(Box::new(Expr::Add(Box::new(e), Expr::number(0.0))), Expr::number(0.0));
+    assert_eq!(e.simplify().to_string(), "(1.5 + neg(4))");
+    assert_eq!(Expr::Unit.eval(), 0.0);
+
+    assert_eq!(sum(&Mixed::Ints(1, 2, 3)), 123);
+    assert_eq!(sum(&Mixed::Pair("abc", 4)), 7);
+    assert_eq!(sum(&Mixed::Long(5000000000)), 5000000000);
+    assert_eq!(sum(&Mixed::Nested(Point { x: 3, y: 4 }, Level::High)) * 100 + sum(&Mixed::Nested(Point { x: 3, y: 4 }, Level::Low)), 1207);
+    assert_eq!(sum(&Mixed::Empty()), -1);
+
+    // ジェネリックな`enum`
+    let tree = Tree::new().insert(5).insert(3).insert(8).insert(1);
+    assert_eq!(tree.depth(), 3);
+    assert_eq!(tree.min().or(0), 1);
+    let values = Vec::new();
+    tree.push_to(&values);
+    assert_eq!(values[0] * 1000 + values[1] * 100 + values[2] * 10 + values[3], 1358);
+    let empty: Tree<string> = Tree::Leaf;
+    assert!(!empty.min().is_just());
+    assert_eq!(Just(3).map(|x| x.to_string() + "!").or(""), "3!");
+    assert_eq!(Just(3).map(Just).or(Nothing).or(0), 3);
+    assert!(!Nothing::<i32>.is_just() && !Maybe::<string>::Nothing.is_just() && Just::<i64>(5).is_just());
+    assert_eq!(total(&Just(Just(5))), 7);
+    assert_eq!(apply(Just, 5) + apply(Maybe::Just, 6) + apply(|x| Nothing, 7), 10);
+    match Just(Just(2)) {
+        Just(Just(1)) => panic!("unreachable"),
+        Just(Just(n)) => assert_eq!(n, 2),
+        Just(Nothing) | Nothing => panic!("unreachable"),
+    }
+
+    // `#[derive(..)]`
+    assert!(Shape::default() == Shape::Dot);
+    assert_eq!(Shape::square(3).area() + Circle(2).area(), 21);
+    let mut shape = Shape::Dot;
+    shape.grow();
+    assert!(shape == Circle(1));
+    shape.grow();
+    assert!(shape == Circle(2) && shape != Circle(3) && shape != Shape::Dot);
+    let mut copied = Shape::Rect { w: 1, h: 2 };
+    let original = copied.clone();
+    copied.grow();
+    assert_eq!(original.area() * 10 + copied.area(), 26);
+    assert!(Shape::Dot < Circle(-5) && Circle(5) < Circle(6) && Circle(100) < Shape::Rect { w: 0, h: 0 });
+    assert_eq!(order(Message::Quit, Message::Text("a", 1)), -1);
+    assert_eq!(order(Message::Text("a", 2), Message::Text("a", 1)), 1);
+    assert_eq!(order(Message::Text("a", 2), Message::Text("b", 1)), -1);
+    assert_eq!(order(Message::Move { x: 1, y: 2 }, Message::Move { x: 1, y: 2 }), 0);
+    let list = Message::List::<string>(Vec::new());
+    match &list { Message::List(values) => values.push(1), _ => {} }
+    match list.clone() { Message::List(mut values) => { values.push(2); } _ => {} }
+    match list { Message::List(values) => assert_eq!(values.len(), 1), _ => panic!("unreachable") }
+    let only = Only::One(3);
+    let same = only;
+    assert!(only == same && only < Only::One(4));
+    assert!(Generic::A::<i32> < Generic::B && Generic::<i32>::C == Generic::C);
+
+    // `Vec`、構造体、クロージャに入れる
+    let mut shapes = Vec::new();
+    shapes.push(Circle(1));
+    shapes.push(Shape::Rect { w: 2, h: 3 });
+    shapes[0] = Shape::Dot;
+    match &shapes[1] { Shape::Rect { w, h: _ } => *w = 5, _ => {} }
+    let mut i = 0;
+    let mut area = 0;
+    while i < shapes.len() { area += shapes[i].area(); i += 1; }
+    assert_eq!(area, 15);
+    let x = Just(4);
+    let get = || match x { Just(n) => n, Nothing => 0 };
+    assert_eq!(get() + get(), 8);
+
+    // `Box`の中身
+    let mut a = account(10);
+    a.pay(3);
+    a.balance += 1;
+    a.home.y = 7;
+    a.log.push(5);
+    assert_eq!(a.balance * 100 + a.log.len() * 10 + a.home.y, 827);
+    assert_eq!(read(&a), 8 + 7 + 10);
+    assert_eq!(account(3).balance + account(4).total(), 7);
+    assert_eq!(a.close().len(), 2);
+    let nested = Box::new(account(6));
+    assert_eq!(nested.total() + nested.home.x, 7);
+    let mut boxed = Box::new(Vec::new());
+    boxed.push("abc");
+    assert_eq!(boxed.len() + Box::new("abcd").len(), 5);
+}

@@ -1,0 +1,130 @@
+// `if let`と`while let`
+
+struct Point { x: i32, y: i32 }
+
+enum Shape { Circle(f64), Rect { w: f64, h: f64 }, Empty }
+
+fn describe(n: Option<i32>) -> string {
+    if let Some(0) = n {
+        "zero"
+    } else if let Some(1) = n {
+        "one"
+    } else if let Some(x) = n {
+        if x < 0 { "negative" } else { x.to_string() }
+    } else if n.is_some() {
+        "unreachable"
+    } else {
+        "none"
+    }
+}
+
+fn width(shape: &Shape) -> f64 {
+    if let Shape::Circle(r) = shape {
+        return *r * 2.0;
+    }
+    if let Shape::Rect { w, .. } = shape { *w } else { 0.0 }
+}
+
+fn first_or_return(v: &Vec<i32>, n: Option<i32>) -> i32 {
+    // 当てはまらない場合に関数から戻る。`1 +`の値が、スタックに残っている
+    1 + if let Some(i) = n { v[i] } else { return -1; }
+}
+
+fn if_let() {
+    let x = Some(3);
+    // 調べる式の中の`x`は、外側の変数になる
+    if let Some(x) = x.map(|x| x + 1) { assert_eq!(x, 4); } else { panic!(); }
+    assert_eq!(x, Some(3));
+
+    if let Point { x, y: 2 } = (Point { x: 1, y: 2 }) { assert_eq!(x, 1); } else { panic!(); }
+    if let 1 | 2 | 5..=9 = x.unwrap() { panic!(); }
+    if let "a" = "b" { panic!(); }
+
+    // 値が入っているかどうかを、分岐ごとに調べる
+    let y: i32;
+    if let Some(x) = x { y = x; } else { y = 0; }
+    assert_eq!(y, 3);
+
+    // 参照を調べる場合は、変数も参照になる
+    let mut items = Some(Vec::new());
+    if let Some(v) = &items { assert_eq!(v.len(), 0); }
+    if let Some(mut v) = items {
+        v.push(1);
+        items = Some(v);
+    }
+    let mut n = Some(1);
+    if let Some(n) = &n { *n += 1; }
+    assert_eq!(n, Some(2));
+    // 当てはまらない場合は、値を移動しない
+    if let Some(v) = items { assert_eq!(v.len(), 1); } else { assert!(items.is_none()); }
+}
+
+fn while_let() {
+    let mut stack = Vec::new();
+    stack.push(3);
+    let mut popped = "";
+    while let Some(n) = stack.pop() {
+        popped += n.to_string();
+        if n > 1 {
+            stack.push(n - 1);
+            stack.push(n - 2);
+        }
+    }
+    assert_eq!(popped, "31201");
+
+    let mut n = 0;
+    while let Some(x) = Some(n) {
+        n += 1;
+        if x == 2 { break; }
+        // 内側のループだけを抜ける
+        while let Some(y) = Some(x) { break; }
+        loop { break; }
+    }
+    assert_eq!(n, 3);
+
+    // クロージャは、繰り返すたびに新しい変数を参照する
+    let mut functions = Vec::new();
+    let mut next = Some(0);
+    while let Some(i) = next {
+        functions.push(|| i * 10);
+        next = if i < 2 { Some(i + 1) } else { None };
+    }
+    assert_eq!(functions[0]() + functions[1]() + functions[2](), 30);
+
+    let mut point = Point { x: 0, y: 0 };
+    while let Point { x: 0, y } = point { point = Point { x: y, y: 5 }; }
+    assert_eq!(point.x, 5);
+}
+
+fn sum(option: Option<i32>) -> i32 {
+    let mut rest = option;
+    let mut total = 0;
+    while let Some(n) = rest {
+        if n == 100 { return total; }
+        total += n;
+        rest = if n > 0 { Some(n - 1) } else { None };
+    }
+    total * 10
+}
+
+fn main() {
+    assert_eq!(describe(Some(0)), "zero");
+    assert_eq!(describe(Some(1)), "one");
+    assert_eq!(describe(Some(-1)), "negative");
+    assert_eq!(describe(Some(12)), "12");
+    assert_eq!(describe(None), "none");
+    assert_eq!(width(&Shape::Circle(1.5)), 3.0);
+    assert_eq!(width(&Shape::Rect { w: 2.0, h: 1.0 }), 2.0);
+    assert_eq!(width(&Shape::Empty), 0.0);
+
+    let mut v = Vec::new();
+    v.push(4);
+    assert_eq!(first_or_return(&v, Some(0)), 5);
+    assert_eq!(first_or_return(&v, None), -1);
+
+    if_let();
+    while_let();
+    assert_eq!(sum(Some(4)), 100);
+    assert_eq!(sum(Some(100)), 0);
+    assert_eq!(sum(None), 0);
+}

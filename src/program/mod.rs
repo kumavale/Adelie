@@ -1,0 +1,501 @@
+//! プログラムにある、型や関数などの情報
+
+pub mod assoc;
+pub mod callee;
+pub mod class;
+pub mod function;
+pub mod il_types;
+pub mod library;
+pub mod member;
+pub mod namespace;
+pub mod object;
+pub mod resolve;
+pub mod traits;
+pub mod types;
+
+use crate::codegen::unit::Adapter;
+use crate::dotnet::assembly::{LinkedAssembly, load_linked};
+use crate::error::{Errors, Location};
+use crate::program::callee::Callee;
+use crate::program::class::{Class, ClassKind, EnumDef, Impl};
+use crate::program::function::{Closure, Function};
+use crate::program::il_types::escape_il_name;
+use crate::program::library::Library;
+use crate::program::member::Callable;
+use crate::program::namespace::{Import, Module, NameSpace, is_block};
+use crate::program::object::Object;
+use crate::program::resolve::Def;
+use crate::program::resolve::named_type::NamedType;
+use crate::program::traits::{Bound, TraitDef, TraitImpl};
+use crate::program::types::{RRType, Type};
+use crate::standard::{STD_MODULE, is_std};
+use crate::syntax::item::Attribute;
+use crate::syntax::token::Token;
+use std::cell::{Cell, OnceCell, RefCell};
+use std::collections::{BTreeSet, HashMap, HashSet};
+use std::path::{Path, PathBuf};
+use std::rc::{Rc, Weak};
+
+/// 変数と、それを宣言した場所
+#[derive(Clone)]
+pub struct Declaration {
+    pub obj: Rc<RefCell<Object>>,
+    pub token: Vec<Token>,
+    /// 初期値の式が、`return`などで終わるか
+    pub diverges: bool,
+}
+
+/// 標準ライブラリのうち、プログラムで使ったもの
+#[derive(Clone)]
+pub enum Reached<'a> {
+    Class(Rc<RefCell<Class<'a>>>),
+    Enum(Rc<EnumDef>),
+    Fn(Rc<Function<'a>>),
+    /// 型に属する関数
+    AssociatedFn(Rc<RefCell<Class<'a>>>, Rc<Function<'a>>),
+    /// トレイトの`#[final]`の関数
+    FinalFn(Rc<TraitDef<'a>>, Rc<Function<'a>>),
+    Trait(Rc<TraitDef<'a>>),
+    TraitImpl(Rc<TraitImpl<'a>>),
+}
+
+/// 生成中のループ
+#[derive(Clone, Debug)]
+pub struct ActiveLoop {
+    pub loop_seq: usize,
+    /// 先頭でスタックに残っている値の数
+    pub stacked: usize,
+    /// ループを抜ける時に`Dispose`を呼び出す変数
+    pub enumerator: Option<String>,
+}
+
+pub struct Program<'a> {
+    /// 出力するアセンブリの、ILでの名前
+    pub name: String,
+    /// 最初のファイルがあるディレクトリ
+    pub dir: PathBuf,
+    pub namespace: Rc<RefCell<NameSpace<'a>>>,
+    pub current_namespace: Rc<RefCell<NameSpace<'a>>>,
+    /// `extern`の中の型。`extern`を書いたモジュールに関わらず、同じ名前空間の同じ名前の型は、同じ型になる
+    pub foreign_classes: Vec<Rc<RefCell<Class<'a>>>>,
+    pub errors: Rc<RefCell<Errors>>,
+    /// 生成中の関数の命令
+    il_stmts: RefCell<Vec<String>>,
+    pub references: Vec<Attribute>,
+    /// 型検査とコード生成をしているモジュール
+    pub current_mod: RefCell<Vec<String>>,
+    /// 生成中の式より前に積んで、スタックに残っている値の数
+    pub stacked: Cell<usize>,
+    /// 生成中のループ。外側から順に並べる
+    pub loops: RefCell<Vec<ActiveLoop>>,
+    /// 型検査中の関数で宣言された変数
+    pub declared: RefCell<Vec<Declaration>>,
+    /// 型検査とコード生成をしている関数の中にあるクロージャ
+    pub closures: RefCell<Vec<Rc<Closure<'a>>>>,
+    /// 型検査中の関数で、値として使ったクロージャと関数
+    pub callables: RefCell<Vec<Callable>>,
+    /// 仮引数の型が決まるのを待っていて、本体の型検査をしていないクロージャ
+    pub pending_closures: RefCell<Vec<Rc<Closure<'a>>>>,
+    /// 型検査中の関数で使った、条件に関連型のある関数。関連型は、型引数が決まってから推論する
+    pub projections: RefCell<Vec<Callee>>,
+    /// クロージャの本体の型検査で報告したエラーの数
+    pub closure_errors: Cell<usize>,
+    /// 作る命令は生成したが、本体は生成していないクロージャ
+    pub created_closures: RefCell<Vec<Rc<Closure<'a>>>>,
+    /// 本体を生成しているクロージャ
+    pub current_closure: RefCell<Option<Rc<Closure<'a>>>>,
+    /// 型検査かコード生成をしている関数で使った、一時的な変数の数
+    temporaries: Cell<usize>,
+    /// `references`のうち、自作のアセンブリ
+    linked: OnceCell<Result<Vec<LinkedAssembly>, String>>,
+    /// .NETのライブラリ。使わないプログラムのコンパイルが遅くならないように、必要になった時に読み込む
+    library: OnceCell<Result<Library, String>>,
+    /// `enum`の`impl`と、標準ライブラリにある、言語に組み込まれている型の`impl`
+    pub extensions: Vec<Impl<'a>>,
+    pub traits: Vec<Rc<TraitDef<'a>>>,
+    pub trait_impls: Vec<Rc<TraitImpl<'a>>>,
+    /// 型検査とコード生成をしている関数で成り立つ、型引数の条件
+    pub bounds: RefCell<Vec<Bound>>,
+    /// 生成中の関数が、`self`のアドレスではなく値を受け取っているか。`Type::to_il_self`で決まる
+    pub takes_self_value: Cell<bool>,
+    /// 生成中の関数の戻り値が`()`型で、ILでは`void`ではなく、`()`型の値を返すか
+    pub returns_unit: Cell<bool>,
+    /// デリゲートを変換するために使った関数
+    pub adapters: RefCell<BTreeSet<Adapter>>,
+    /// 標準ライブラリの、まだ使っていないモジュールで、名前で指定した型
+    std_types: RefCell<HashMap<Vec<String>, Vec<NamedType<'a>>>>,
+    /// 標準ライブラリのうち、使ったもの
+    reached: RefCell<Vec<Reached<'a>>>,
+    /// `reached`に入れたことがあるもの
+    reached_ids: RefCell<HashSet<*const ()>>,
+}
+
+impl<'a> Program<'a> {
+    /// `name`は、出力するアセンブリの名前。`path`は、最初のファイルのパス
+    pub fn new(name: &str, path: &str, errors: Rc<RefCell<Errors>>) -> Self {
+        let namespace = Rc::new(RefCell::new(NameSpace::new("crate", None)));
+        Program {
+            name: escape_il_name(name),
+            dir: Path::new(&path)
+                .parent()
+                .map(Path::to_path_buf)
+                .unwrap_or_default(),
+            namespace: Rc::clone(&namespace),
+            current_namespace: namespace,
+            foreign_classes: vec![],
+            errors,
+            il_stmts: RefCell::new(vec![]),
+            references: vec![],
+            current_mod: RefCell::new(vec![]),
+            stacked: Cell::new(0),
+            loops: RefCell::new(vec![]),
+            declared: RefCell::new(vec![]),
+            closures: RefCell::new(vec![]),
+            callables: RefCell::new(vec![]),
+            pending_closures: RefCell::new(vec![]),
+            projections: RefCell::new(vec![]),
+            closure_errors: Cell::new(0),
+            created_closures: RefCell::new(vec![]),
+            current_closure: RefCell::new(None),
+            temporaries: Cell::new(0),
+            linked: OnceCell::new(),
+            library: OnceCell::new(),
+            extensions: vec![],
+            traits: vec![],
+            trait_impls: vec![],
+            bounds: RefCell::new(vec![]),
+            takes_self_value: Cell::new(false),
+            returns_unit: Cell::new(false),
+            adapters: RefCell::new(BTreeSet::new()),
+            std_types: RefCell::new(HashMap::new()),
+            reached: RefCell::new(vec![]),
+            reached_ids: RefCell::new(HashSet::new()),
+        }
+    }
+
+    /// 標準ライブラリの、最も外側のモジュール
+    pub fn std_module(&self) -> Module<'a> {
+        self.namespace.borrow().find_child(STD_MODULE).unwrap()
+    }
+
+    /// 標準ライブラリの型は、使わないプログラムのコンパイルが遅くならないように、モジュールを使った時に置き換える
+    pub fn set_std_types(&mut self, named_types: Vec<NamedType<'a>>) {
+        for named_type in named_types {
+            let module = named_type
+                .path
+                .scope
+                .iter()
+                .take_while(|name| !is_block(name))
+                .cloned()
+                .collect();
+            self.std_types
+                .get_mut()
+                .entry(module)
+                .or_default()
+                .push(named_type);
+        }
+    }
+
+    /// `def`が標準ライブラリのものの場合は、プログラムに出力する
+    pub fn reach(&self, def: &Def<'a>) {
+        let (reached, id, module) = match def {
+            // 中身がコンパイラにある
+            Def::Class(cl) if cl.borrow().lang.is_some() => return,
+            Def::Class(cl) | Def::Constructor(cl, _) => (
+                Reached::Class(Rc::clone(cl)),
+                Rc::as_ptr(cl) as *const (),
+                cl.borrow().path.clone(),
+            ),
+            Def::Enum(ed) | Def::Variant(ed, _) => (
+                Reached::Enum(Rc::clone(ed)),
+                Rc::as_ptr(ed) as *const (),
+                ed.path.clone(),
+            ),
+            Def::Fn(func) => (
+                Reached::Fn(Rc::clone(func)),
+                Rc::as_ptr(func) as *const (),
+                func.path.clone(),
+            ),
+            Def::AssociatedFn(cl, func) => (
+                Reached::AssociatedFn(Rc::clone(cl), Rc::clone(func)),
+                Rc::as_ptr(func) as *const (),
+                func.path.clone(),
+            ),
+            // トレイトは、ILで使う時に、`il_interface`で出力する
+            Def::TraitFn(tr, ..) => return self.load_std(&tr.path),
+            _ => return,
+        };
+        self.push_reached(reached, id, &module);
+    }
+
+    pub fn reach_trait(&self, tr: &Rc<TraitDef<'a>>) {
+        self.push_reached(
+            Reached::Trait(Rc::clone(tr)),
+            Rc::as_ptr(tr) as *const (),
+            &tr.path,
+        );
+    }
+
+    pub fn reach_impl(&self, im: &Rc<TraitImpl<'a>>) {
+        self.push_reached(
+            Reached::TraitImpl(Rc::clone(im)),
+            Rc::as_ptr(im) as *const (),
+            &im.scope,
+        );
+    }
+
+    pub fn reach_final(&self, tr: &Rc<TraitDef<'a>>, func: &Rc<Function<'a>>) {
+        self.push_reached(
+            Reached::FinalFn(Rc::clone(tr), Rc::clone(func)),
+            Rc::as_ptr(func) as *const (),
+            &tr.path,
+        );
+    }
+
+    /// `module`は、`reached`を書いたモジュール。`id`は、同じものを2回出力しないようにするための値
+    fn push_reached(&self, reached: Reached<'a>, id: *const (), module: &[String]) {
+        if is_std(module) && self.reached_ids.borrow_mut().insert(id) {
+            self.reached.borrow_mut().push(reached);
+            self.load_std(module);
+        }
+    }
+
+    /// 標準ライブラリの`module`で名前で指定した型を、名前が指す型に置き換える
+    pub fn load_std(&self, module: &[String]) {
+        let named_types = self
+            .std_types
+            .borrow_mut()
+            .remove(module)
+            .unwrap_or_default();
+        named_types
+            .iter()
+            .for_each(|named_type| self.resolve_type(named_type));
+    }
+
+    /// 演算子とマクロを展開したコードなどが使う、標準ライブラリの関数。`path`は、`rt`の中でのパス
+    pub fn runtime_fn(&self, path: &str) -> Rc<Function<'a>> {
+        let (modules, name) = path.rsplit_once("::").unwrap_or(("", path));
+        let modules = ["rt"]
+            .into_iter()
+            .chain(modules.split("::").filter(|name| !name.is_empty()));
+        let module = modules.fold(self.std_module(), |module, name| {
+            module.borrow().find_child(name).unwrap()
+        });
+        let func = module.borrow().find_fn(name).unwrap();
+        self.reach(&Def::Fn(Rc::clone(&func)));
+        func
+    }
+
+    /// 型引数を決めた、`runtime_fn`の関数
+    pub fn runtime_callee(&self, path: &str, type_args: Vec<RRType>) -> Callee {
+        Callee::new(&self.runtime_fn(path), None).instantiate(type_args)
+    }
+
+    /// 型検査をしている関数が、`runtime_fn`で使う関数か
+    pub fn is_in_runtime(&self) -> bool {
+        let module = self.current_mod.borrow();
+        is_std(&module) && module.get(1).is_some_and(|name| name == "rt")
+    }
+
+    /// 標準ライブラリのうち、使っていて、まだ出力していないもの
+    pub fn next_reached(&self) -> Option<Reached<'a>> {
+        self.reached.borrow_mut().pop()
+    }
+
+    /// `#[link(name="...")]`で指定された、自作のアセンブリ。読み込めない場合は、その理由を返す
+    pub fn linked(&self) -> Result<&[LinkedAssembly], &str> {
+        let names = || {
+            self.references
+                .iter()
+                .filter_map(|attr| attr.find_value("name").map(|name| name.to_string()))
+        };
+        let linked = self.linked.get_or_init(|| load_linked(&self.dir, names()));
+        linked.as_deref().map_err(|message| message.as_str())
+    }
+
+    /// .NETのライブラリ。読み込めない場合は、その理由を返す
+    pub fn library(&self) -> Result<&Library, &str> {
+        self.library
+            .get_or_init(|| Library::load(self.linked()?))
+            .as_ref()
+            .map_err(|message| message.as_str())
+    }
+
+    /// 型検査をしている関数で使う、.NETのライブラリ
+    fn used_library(&self) -> Result<&Library, &str> {
+        let library = self.library()?;
+        if !is_std(&self.current_mod.borrow()) {
+            library.set_used();
+        }
+        Ok(library)
+    }
+
+    /// 既に読み込んだ場合だけ、.NETのライブラリを返す
+    pub fn loaded_library(&self) -> Option<&Library> {
+        self.library.get()?.as_ref().ok()
+    }
+
+    /// エラーを報告する場所
+    pub fn at<'b>(&'b self, token: &'b [Token]) -> Location<'b> {
+        Location::new(&self.errors, token)
+    }
+
+    /// `path`にあるモジュール
+    pub fn find_namespace(&self, path: &[String]) -> Option<Rc<RefCell<NameSpace<'a>>>> {
+        path.iter()
+            .try_fold(Rc::clone(&self.namespace), |ns, name| {
+                ns.borrow().find_child(name)
+            })
+    }
+
+    /// `from`型の値を`to`型の引数に渡せる場合は、変換の大きさを返す。値が小さいほど、元の型に近い
+    pub fn conversion(&self, from: &Type, to: &Type) -> Option<usize> {
+        /// 何でも渡せるので、他の型の引数を優先する
+        const TO_OBJECT: usize = 100;
+        let is_any = |ty: &RRType| ty.get_type() == Type::Unknown;
+        if from == to {
+            return Some(0);
+        }
+        if to.accepts(from) {
+            // 指定のない数値リテラルは、`i32`と`f64`を優先する
+            let is_default = from.dotnet_name() == to.dotnet_name() || *from == Type::Never;
+            return Some(if is_default { 0 } else { 1 });
+        }
+        if let Some(distance) = from.distance_to_base(to) {
+            return Some(distance);
+        }
+        match (from, to) {
+            (Type::Fn(params, rettype), Type::Action(expect))
+                if rettype.is_type(&Type::Unit) && params == expect =>
+            {
+                Some(0)
+            }
+            // 要素は変換できない
+            (Type::Vec(_), Type::Array(to)) if matches!(to.get_type(), Type::Action(_)) => None,
+            // 要素の型は、渡すことが決まってから推論する
+            (Type::Vec(from), Type::Vec(to) | Type::Array(to))
+                if is_any(from) || is_any(to) || to.get_type().accepts(&from.get_type()) =>
+            {
+                Some(1)
+            }
+            // `Vec`を移動せずに、`System.Collections.Generic.IEnumerable<T>`などとして渡す
+            (Type::Ptr(from), Type::Array(_)) | (Type::Ptr(from), Type::Class(..))
+                if matches!(from.get_type(), Type::Vec(_)) && !to.is_object() =>
+            {
+                self.conversion(&from.get_type(), to).map(|cost| cost + 1)
+            }
+            (Type::Ptr(_) | Type::Unknown, _) => None,
+            // 型引数が決まっていない場合は、型引数の一部が決まっている型を優先する
+            (_, Type::Unknown) => Some(1),
+            _ if to.is_object() => Some(TO_OBJECT),
+            (_, Type::Class(kind, Some(_), .., args))
+                if *kind != ClassKind::Struct || !args.is_empty() =>
+            {
+                self.library().ok()?.distance(from, to)
+            }
+            (Type::Class(_, Some(_), ..), Type::Vec(_)) => self.library().ok()?.distance(from, to),
+            _ => None,
+        }
+    }
+
+    /// 型検査とコード生成をしている関数の中にあるクロージャ
+    pub fn find_closure(&self, name: &str) -> Rc<Closure<'a>> {
+        self.closures
+            .borrow()
+            .iter()
+            .find(|closure| closure.func.name == name)
+            .map(Rc::clone)
+            .unwrap()
+    }
+
+    /// 関数やクロージャの、型検査かコード生成をする。一時的な変数の番号は、本体ごとに付ける
+    pub fn with_body<T>(&self, f: impl FnOnce() -> T) -> T {
+        let outer = self.temporaries.replace(0);
+        let result = f();
+        self.temporaries.set(outer);
+        result
+    }
+
+    /// 一時的な変数の名前。型検査とコード生成で、同じ順番で呼び出す必要がある。
+    /// `$`は名前に使えないので、変数の名前と同じにならない
+    pub fn next_temporary(&self) -> String {
+        let i = self.temporaries.get();
+        self.temporaries.set(i + 1);
+        format!("temporary${i}")
+    }
+
+    /// 最後に使った、一時的な変数の名前
+    pub fn last_temporary(&self) -> String {
+        format!("temporary${}", self.temporaries.get() - 1)
+    }
+
+    pub fn enter_namespace(&mut self, id: &str) {
+        let same_ns = self
+            .current_namespace
+            .borrow()
+            .children
+            .iter()
+            .find(|child| child.borrow().name == id)
+            .map(Rc::clone);
+        if let Some(ns) = same_ns {
+            self.current_namespace = ns;
+        } else {
+            let child = Rc::new(RefCell::new(NameSpace::new(
+                id,
+                Some(Rc::clone(&self.current_namespace)),
+            )));
+            self.current_namespace
+                .borrow_mut()
+                .children
+                .push(Rc::clone(&child));
+            self.current_namespace = child;
+        }
+    }
+
+    /// `use`を、書かれたモジュールに登録する。`use`があるブロックは、まだ登録されていないので、ここで登録する
+    pub fn push_import(&mut self, import: Import<'a>) {
+        for name in &import.path.scope {
+            self.enter_namespace(name);
+        }
+        let module = std::mem::replace(&mut self.current_namespace, Rc::clone(&self.namespace));
+        module.borrow_mut().imports.push(import);
+    }
+
+    pub fn leave_namespace(&mut self) {
+        let parent = Weak::clone(&self.current_namespace.borrow().parent);
+        self.current_namespace = Rc::clone(&parent.upgrade().unwrap());
+    }
+
+    /// 命令を1つ出力する
+    pub fn push_il_text(&self, inst: impl std::fmt::Display) {
+        self.il_stmts
+            .borrow_mut()
+            .push(self.localize_il(format!("\t{inst}")));
+    }
+
+    /// 命令を、書き換えずに1つ出力する
+    pub fn push_il_raw(&self, inst: impl std::fmt::Display) {
+        self.il_stmts.borrow_mut().push(format!("\t{inst}"));
+    }
+
+    /// 生成中の本体で使うIL。クロージャのクラスでは、外側の関数の型引数も、クラスの型引数になる
+    pub fn localize_il(&self, il: String) -> String {
+        match &*self.current_closure.borrow() {
+            Some(closure) if !closure.generics.is_empty() => il.replace("!!'", "!'"),
+            _ => il,
+        }
+    }
+
+    /// 命令を順番に出力する
+    pub fn push_il_insts(&self, insts: &[&str]) {
+        insts.iter().for_each(|inst| self.push_il_text(inst));
+    }
+
+    pub fn push_il_label(&self, label: &str) {
+        self.il_stmts.borrow_mut().push(format!("{label}:"));
+    }
+
+    pub fn drain_il_stmts(&self) -> Vec<String> {
+        self.il_stmts.take()
+    }
+}

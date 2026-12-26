@@ -1,0 +1,76 @@
+//! キーワード
+
+use std::fmt;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Keyword {
+    As,
+    Class,
+    Crate,
+    Ctor,
+    Break,
+    Continue,
+    Else,
+    Enum,
+    Extern,
+    False,
+    Fn,
+    For,
+    If,
+    In,
+    Impl,
+    Let,
+    Loop,
+    Match,
+    Pub,
+    Mod,
+    Mut,
+    SelfLower,
+    SelfUpper,
+    Return,
+    Struct,
+    Super,
+    Trait,
+    True,
+    Use,
+    Where,
+    While,
+}
+
+impl fmt::Display for Keyword {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        match self {
+            Keyword::As => write!(f, "as"),
+            Keyword::Break => write!(f, "break"),
+            Keyword::Class => write!(f, "class"),
+            Keyword::Continue => write!(f, "continue"),
+            Keyword::Crate => write!(f, "crate"),
+            Keyword::Ctor => write!(f, ".ctor"),
+            Keyword::Else => write!(f, "else"),
+            Keyword::Enum => write!(f, "enum"),
+            Keyword::Extern => write!(f, "extern"),
+            Keyword::False => write!(f, "false"),
+            Keyword::Fn => write!(f, "fn"),
+            Keyword::If => write!(f, "if"),
+            Keyword::In => write!(f, "in"),
+            Keyword::Impl => write!(f, "impl"),
+            Keyword::Let => write!(f, "let"),
+            Keyword::Loop => write!(f, "loop"),
+            Keyword::Match => write!(f, "match"),
+            Keyword::Pub => write!(f, "pub"),
+            Keyword::Mod => write!(f, "mod"),
+            Keyword::Mut => write!(f, "mut"),
+            Keyword::SelfLower => write!(f, "self"),
+            Keyword::SelfUpper => write!(f, "Self"),
+            Keyword::Struct => write!(f, "struct"),
+            Keyword::Super => write!(f, "super"),
+            Keyword::True => write!(f, "true"),
+            Keyword::Return => write!(f, "return"),
+            Keyword::Use => write!(f, "use"),
+            Keyword::For => write!(f, "for"),
+            Keyword::Trait => write!(f, "trait"),
+            Keyword::Where => write!(f, "where"),
+            Keyword::While => write!(f, "while"),
+        }
+    }
+}

@@ -2,6 +2,11 @@ fn one() -> i32 { return 1; 2; 3; }
 fn two() -> i32 { 1; return 2; 3; }
 fn three() -> i32 { 1; 2; return 3; }
 fn loop_return() -> i32 { let x: i32 = 3; loop { return x + 2; } }
+fn early(a: i32) -> i32 { if a == 1 { return 10; } if a == 2 { return 20; } else {} 30 }
+fn either(a: i32) -> i32 { let b = if a == 1 { return 10; } else { a * 2 }; b + 1 }
+fn from_while(a: i32) -> i32 { let mut i = 0; while true { i += 1; if i * i > a { return i; } } 0 }
+fn from_loop(a: i32) -> i32 { let mut i = 0; loop { i += 1; if i > a { break; } if i == 5 { return 50; } } i }
+fn not_used(a: i32) -> i32 { if a == 1 { return 10; } else { 2 } 3 }
 
 // should compile error
 //fn four() -> i32 { return; }
@@ -16,5 +21,14 @@ fn main() {
 
     assert_eq!(5, loop_return());
 
-    println!("ok");
+    assert_eq!(10, early(1));
+    assert_eq!(20, early(2));
+    assert_eq!(30, early(3));
+    assert_eq!(10, either(1));
+    assert_eq!(5, either(2));
+    assert_eq!(4, from_while(10));
+    assert_eq!(3, from_loop(2));
+    assert_eq!(50, from_loop(9));
+    assert_eq!(10, not_used(1));
+    assert_eq!(3, not_used(2));
 }

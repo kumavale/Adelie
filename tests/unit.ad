@@ -1,0 +1,441 @@
+// 値が1つしかない`()`型
+
+use std::cmp::Ordering;
+use System::{Action, Console, Delegate, EventArgs, EventHandler, Object};
+use System::Threading::{CancellationTokenSource, ThreadStart};
+use System::Threading::Tasks::{Parallel, Task};
+
+fn nothing() {}
+
+fn explicit() -> () { return (); }
+
+fn check(ok: bool) -> Result<(), string> {
+    if ok { Ok(()) } else { Err("failed") }
+}
+
+/// `Ok(())`の値は使わない
+fn check_all(a: bool, b: bool) -> Result<(), string> {
+    check(a)?;
+    check(b)?;
+    Ok(())
+}
+
+fn some_unit(is_some: bool) -> Option<()> {
+    let x = if is_some { Some(()) } else { None }?;
+    Some(x)
+}
+
+fn results() {
+    assert_eq!(check_all(true, true), Ok(()));
+    assert_eq!(check_all(true, false), Err("failed"));
+    assert_eq!(check_all(false, true).unwrap_err(), "failed");
+    check(true).unwrap();
+    let unit = check(true).unwrap();
+    assert_eq!((), unit);
+    assert_eq!(check(false).unwrap_or(()), ());
+    assert_eq!(check(false).ok(), None);
+    assert_eq!(some_unit(true), Some(()));
+    assert_eq!(some_unit(false), None);
+    match check_all(true, true) {
+        Ok(()) => (),
+        Err(e) => panic!(e),
+    }
+    let message = match check(false) { Ok(()) => "ok", Err(e) => e };
+    assert_eq!("failed", message);
+    if let Ok(x) = check(true) { assert_eq!((), x); } else { panic!("Err"); }
+
+    // 値を返さないクロージャ
+    let mut sum = 0;
+    let unit = Some(1).map(|x| sum += x);
+    assert_eq!(unit, Some(()));
+    Some(2).map(|x| { sum += x; });
+    let none: Option<i32> = None;
+    assert_eq!(none.map(|x| sum += x), None);
+    assert_eq!(check(true).map(|_| sum += 10), Ok(()));
+    assert_eq!(check(true).and_then(|_| check(false)), Err("failed"));
+    assert_eq!(check(false).map_err(|e| { sum += e.len(); }), Err(()));
+    assert_eq!(none.map_or((), |x| nothing()), ());
+    assert_eq!(none.unwrap_or_else(|| { sum += 100; 0 }), 0);
+    assert_eq!(none.ok_or(()), Err(()));
+    assert_eq!(119, sum);
+}
+
+#[derive(Copy, Eq, Ord, Default)]
+struct Marked { x: i32, mark: () }
+
+#[derive(Clone, Eq, Ord)]
+enum Event { Nothing, Unit(()), Named { value: (), n: i32 } }
+
+struct Holder<T> { value: T, others: Vec<T> }
+
+impl<T: Clone> Holder<T> {
+    fn new(value: T) -> Holder<T> { Holder { value, others: Vec::new() } }
+    fn swap(&mut self, value: T) -> T {
+        let old = self.value.clone();
+        self.value = value;
+        old
+    }
+    fn get(&self) -> &T { &self.value }
+}
+
+/// 値として、変数やフィールドなどに入れる
+fn values() {
+    let a = nothing();
+    let b: () = explicit();
+    let mut c = ();
+    c = a;
+    c = nothing();
+    assert_eq!(a, c);
+    let late;
+    late = b;
+    assert_eq!(late, ());
+
+    // ブロックなどの値
+    let n = 3;
+    let x = if n > 2 { nothing() } else { explicit() };
+    let y = match n { 1 => (), 2 => { nothing(); } _ => explicit(), };
+    let z = { nothing(); };
+    let mut i = 0;
+    let w = while i < 3 { i += 1; };
+    let l = loop { i += 1; if i > 5 { break; } };
+    assert_eq!(6, i);
+    assert!(x == y && z == w && l == ());
+    let assigned = i = 7;
+    assert_eq!(assigned, ());
+    assert_eq!(7, i);
+
+    let mut marked = Marked { x: 1, mark: () };
+    marked.mark = nothing();
+    let mark = marked.mark;
+    marked.mark;
+    assert_eq!(mark, ());
+    assert_eq!(marked, Marked { x: 1, mark });
+    assert!(marked > Marked::default());
+
+    let events = Event::Unit(nothing());
+    assert_eq!(events.clone(), Event::Unit(()));
+    assert!(Event::Named { value: (), n: 1 } < Event::Named { value: (), n: 2 });
+    let n = match (Event::Named { value: (), n: 4 }) {
+        Event::Nothing | Event::Unit(()) => 0,
+        Event::Named { value, n } => { let copy = value; n }
+    };
+    assert_eq!(4, n);
+
+    let mut units = Vec::new();
+    units.push(());
+    units.push(nothing());
+    units[0] = units[1];
+    units[1];
+    assert_eq!(2, units.len());
+    assert_eq!(units.pop(), Some(()));
+    let boxed = Box::new(nothing());
+    let unboxed: () = *boxed;
+    *boxed;
+    assert_eq!(unboxed, ());
+
+    let mut holder = Holder::new(());
+    let old = holder.swap(());
+    holder.swap(());
+    holder.others.push(old);
+    assert_eq!(holder.get(), &());
+    assert_eq!(1, holder.others.len());
+}
+
+fn set(target: &(), value: ()) -> i32 { *target = value; 5 }
+
+fn first(a: (), b: &()) -> &() { b }
+
+/// `()`型の値への参照
+fn references() {
+    let mut x = ();
+    let r = &x;
+    *r;
+    let copy = *r;
+    *r = nothing();
+    assert_eq!(5, set(&x, ()));
+    assert_eq!(*first((), &x), copy);
+    assert_eq!(&nothing(), r);
+    // クロージャが参照する変数
+    let mut unit = ();
+    let mut count = 0;
+    let set = |x| { unit = x; count += 1; unit };
+    assert_eq!(set(()), ());
+    set(nothing());
+    assert_eq!(unit, ());
+    assert_eq!(2, count);
+}
+
+fn matches() {
+    match () { () => (), }
+    match nothing() { _ => (), }
+    let n = match () { x if x != () => 1, x => 2 };
+    assert_eq!(2, n);
+    let n = match &() { () => 3 };
+    assert_eq!(3, n);
+    let nested: Result<Option<()>, ()> = Ok(Some(()));
+    let n = match nested { Ok(Some(())) => 1, Ok(None) => 2, Err(()) => 3 };
+    assert_eq!(1, n);
+}
+
+trait Make {
+    fn make() -> Self;
+    fn same(&self) -> Self;
+    fn choose(&self, other: Self, is_self: bool) -> Self;
+    fn run(&self);
+}
+
+impl Make for () {
+    fn make() -> () { nothing() }
+    fn same(&self) -> Self {
+        if *self == () { return; }
+        return *self;
+    }
+    fn choose(&self, other: (), is_self: bool) {
+        let run = || { if is_self { return; } nothing(); };
+        run();
+        if is_self { *self } else { other }
+    }
+    fn run(&self) {}
+}
+
+impl Make for i32 {
+    fn make() -> i32 { 1 }
+    fn same(&self) -> i32 { *self }
+    fn choose(&self, other: i32, is_self: bool) -> i32 { if is_self { *self } else { other } }
+    fn run(&self) {}
+}
+
+fn make<T: Make>() -> T {
+    let x = T::make();
+    x.run();
+    T::make();
+    x.same().choose(x.same(), true)
+}
+
+fn id<T>(x: T) -> T { x }
+
+fn call<T>(f: fn() -> T) -> T { f(); f() }
+
+fn max<T: Ord>(a: T, b: T) -> T { if a < b { b } else { a } }
+
+fn show<T: Display>(x: T) -> string { x.to_string() }
+
+fn default<T: Default>() -> T { T::default() }
+
+/// 型引数が`()`になる場合
+fn generics() {
+    id(());
+    let x = id(nothing());
+    assert_eq!(id::<()>(x), ());
+    let unit: () = make();
+    assert_eq!(unit, make());
+    let n: i32 = make();
+    assert_eq!(1, n);
+    ().run();
+    assert_eq!(().same(), ().choose((), false));
+    let mut n = 0;
+    call(|| { n += 1; });
+    call(nothing);
+    call(|| nothing());
+    assert_eq!(call(explicit), ());
+    assert_eq!(2, n);
+
+    // 標準ライブラリのトレイト
+    assert!(() == () && !(() != ()) && !(() < ()) && () <= () && () >= nothing());
+    assert_eq!(Ordering::Equal, ().cmp(&()));
+    assert_eq!(max((), ()), ().clone());
+    let unit: () = default();
+    assert_eq!(unit, default::<()>());
+    assert_eq!("()", show(()));
+    assert_eq!("()", Box::new(()).to_string());
+    assert_eq!("Some(())", Some(()).to_string());
+    println!(());
+    println!("{} {}", (), nothing());
+}
+
+/// 型が後から決まる場合
+fn inferred() {
+    let mut v = Vec::new();
+    let f = |x| {};
+    let g = || { let a = f(v[0]); let b = &f(v[0]); Box::new(a) };
+    v.push(1);
+    assert_eq!(*g(), ());
+    let mut late = None;
+    if v.len() == 1 { late = Some(f(2)); }
+    assert_eq!(late, Some(()));
+}
+
+/// スタックに値が残っている間に計算する式
+fn take(a: i32, b: (), c: i32) -> i32 { a + c }
+
+fn arguments() -> Result<(), string> {
+    let mut i = 0;
+    assert_eq!(3, take(1, while i < 5 { i += 1; }, 2));
+    assert_eq!(5, take(1, match i { 5 => nothing(), _ => () }, 4));
+    assert_eq!(7, take(1, check(true)?, 6));
+    assert_eq!(9, take(1, if i == 5 { () } else { return Err("5"); }, 8));
+    assert_eq!(2, take(1, { nothing() }, 1));
+    Ok(())
+}
+
+struct Button { on_click: fn(), on_move: Option<fn(i32)> }
+
+fn hello() { println!("hello"); }
+
+fn show_number(x: i32) { println!("number {}", x); }
+
+fn double(x: &i32) { *x = *x * 2; }
+
+fn on_event(sender: Object, e: EventArgs) { println!("event"); }
+
+fn never(x: i32) -> ! { panic!("never") }
+
+fn each<T>(v: &Vec<T>, f: fn(&T)) {
+    let mut i = 0;
+    while i < v.len() { f(&v[i]); i += 1; }
+}
+
+fn compose<A, B, C>(f: fn(A) -> B, g: fn(B) -> C) -> fn(A) -> C { |a| g(f(a)) }
+
+fn wait<T>(f: fn() -> T) -> T { Task::Run(f).get_Result() }
+
+fn sum16(a: i32, b: i32, c: i32, d: i32, e: i32, f: i32, g: i32, h: i32, i: i32, j: i32, k: i32, l: i32, m: i32, n: i32, o: i32, p: i32) {
+    println!(a + b + c + d + e + f + g + h + i + j + k + l + m + n + o + p);
+}
+
+/// 値を返さない関数の型
+fn function_types() {
+    // `fn(i32)`と`fn(i32) -> ()`は同じ型
+    let f: fn(i32) = show_number;
+    let mut g: fn(i32) -> () = f;
+    assert_eq!(g(1), ());
+    g = |x| show_number(x + 1);
+    g(1);
+    let h = if true { hello } else { || () };
+    h();
+    let nested: fn(fn(i32)) = |f| f(3);
+    nested(show_number);
+    let maker: fn() -> fn() = || || hello();
+    maker()();
+    let button = Button { on_click: hello, on_move: Some(|x| show_number(x)) };
+    (button.on_click)();
+    button.on_move.unwrap()(4);
+
+    let mut n = 1;
+    let by_ref: fn(&i32) = double;
+    by_ref(&n);
+    each(&vec_of(5), |x| { n += *x; });
+    each(&vec_of(5), double);
+    assert_eq!(7, n);
+    let mut unit = ();
+    let unit_ref: fn(&()) -> &() = |x| x;
+    assert_eq!(*unit_ref(&unit), unit);
+
+    compose(|x: i32| x * 5, show_number)(1);
+    assert_eq!(6, compose(show_number, |x| 6)(5));
+    let f: fn(i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32) = sum16;
+    f(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16);
+    if n == 0 {
+        let f: fn(i32) = never;
+        f(1);
+        let f: fn() = || panic!("never");
+        f();
+    }
+}
+
+fn vec_of<T>(x: T) -> Vec<T> {
+    let mut v = Vec::new();
+    v.push(x);
+    v
+}
+
+/// .NETのデリゲートとの変換
+fn delegates() {
+    let f: fn() = hello;
+    let v = vec_of(7);
+    // `System.Action`を受け取る関数
+    v.ForEach(show_number);
+    v.ForEach(|x| show_number(x + 1));
+    v.ForEach(|x| { if x == 7 { return; } show_number(x); });
+    let show: fn(i32) = |x| show_number(x + 2);
+    v.ForEach(show);
+    Task::Run(f).Wait();
+    Task::Run(hello).Wait();
+    Task::Run(|| hello()).Wait();
+    Parallel::For(10, 11, show_number);
+    Parallel::Invoke(hello);
+    let mut count = 0;
+    Parallel::Invoke(|| { count += 1; });
+    assert_eq!(1, count);
+    let source = CancellationTokenSource::.ctor();
+    source.get_Token().Register(|| println!("cancelled"));
+    source.Cancel();
+
+    // `System.Func`の戻り値
+    assert_eq!(wait(explicit), ());
+    assert_eq!(wait(|| nothing()), ());
+    assert_eq!(wait(|| 5), 5);
+    assert_eq!(v.ConvertAll(|x| ()).len(), 1);
+    assert_eq!(v.ConvertAll(show_number)[0], ());
+    assert_eq!(Task::FromResult(()).get_Result(), ());
+
+    // 名前の付いたデリゲートは、値を返さない
+    let handler: EventHandler = on_event;
+    handler("sender", EventArgs::Empty);
+    let handler: EventHandler = |sender, e| on_event(sender, e);
+    handler("sender", EventArgs::Empty);
+    let start: ThreadStart = hello;
+    start();
+
+    // `System.Object`などに変換する
+    let action: Action<i32> = show_number;
+    let object = action as Object;
+    (object as fn(i32))(12);
+    let both = Delegate::Combine(show, show) as fn(i32);
+    both(13);
+    Console::WriteLine(());
+    assert_eq!(() as Object as (), ());
+}
+
+fn main() {
+    results();
+    values();
+    references();
+    matches();
+    generics();
+    inferred();
+    arguments().unwrap();
+    function_types();
+    delegates();
+}
+
+// stdout:
+// ()
+// () ()
+// number 1
+// number 2
+// hello
+// number 3
+// hello
+// hello
+// number 4
+// number 5
+// number 5
+// 136
+// number 7
+// number 8
+// number 9
+// hello
+// hello
+// hello
+// number 10
+// hello
+// cancelled
+// number 7
+// event
+// event
+// hello
+// number 12
+// number 15
+// number 15
+// ()

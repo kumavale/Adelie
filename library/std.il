@@ -1,59 +1,33 @@
-//$ ilasm /output:test/adelie_std.dll /dll library/std.il
+// 標準ライブラリのうち、Adelieではまだ書けないもの。
+// コンパイラに埋め込まれ、コンパイル時に`adelie_std.dll`として出力される
 
-.assembly extern mscorlib {}
+.assembly extern System.Runtime {}
+.assembly extern System.Collections {}
+.assembly extern System.Runtime.InteropServices {}
 .assembly 'adelie_std' {}
+.module 'adelie_std.dll'
 
-.class public auto ansi sealed 'std' extends [mscorlib]System.Object {
-    // panic!
-    .method public static hidebysig specialname void 'panic'(string msg, string locate) cil managed {
-        .maxstack 4
-        ldstr "paniced at '"
-        ldarg msg
-        ldstr "', "
-        ldarg locate
-        call string [mscorlib]System.String::Concat(string, string, string, string)
-        call void [mscorlib]System.Console::WriteLine(string)
-        ldc.i4 101
-        call void [mscorlib]System.Environment::Exit(int32)
+// クロージャが参照する変数の値を入れる。変数を宣言した関数と、クロージャが、同じインスタンスを共有する
+.class public auto ansi sealed beforefieldinit 'cell`1'<T> extends [System.Runtime]System.Object {
+    .field public !T 'value'
+    .method public hidebysig specialname rtspecialname instance void .ctor() cil managed {
+        ldarg.0
+        call instance void [System.Runtime]System.Object::.ctor()
         ret
     }
+}
 
-    // assert!
-    .method public static hidebysig specialname void 'assert'(bool cond, string stringify, string locate) cil managed {
+.class public auto ansi sealed 'std' extends [System.Runtime]System.Object {
+    // `Vec`の要素のアドレス
+    .method public static hidebysig !!T& 'element'<T>(class [System.Collections]System.Collections.Generic.List`1<!!T> vec, int32 index) cil managed {
         .maxstack 2
-        ldarg cond
-        brtrue IL_assert_end
-        ldstr "assertion failed: "
-        ldarg stringify
-        call string [mscorlib]System.String::Concat(string, string)
-        ldarg locate
-        call void [adelie_std]std::'panic'(string, string)
-        IL_assert_end:
-        ret
-    }
-
-    // assert_eq!
-    .method public static hidebysig specialname void 'assert_eq'(object left, object right, string locate) cil managed {
-        .maxstack 32
-        ldarg left
-        ldarg right
-        call bool [mscorlib]System.Object::Equals(object, object)
-        brtrue IL_assert_eq_end
-        ldstr "assertion failed: `(left == right)`\n"
-        ldstr "  left: `"
-        ldarg left
-        callvirt instance string [mscorlib]System.Object::ToString()
-        ldstr "`\n"
-        call string [mscorlib]System.String::Concat(string, string, string)
-        ldstr " right: `"
-        ldarg right
-        callvirt instance string [mscorlib]System.Object::ToString()
-        ldstr "`"
-        call string [mscorlib]System.String::Concat(string, string, string)
-        call string [mscorlib]System.String::Concat(string, string, string)
-        ldarg locate
-        call void [adelie_std]std::'panic'(string, string)
-        IL_assert_eq_end:
+        .locals init (valuetype [System.Runtime]System.Span`1<!!T> span)
+        ldarg vec
+        call valuetype [System.Runtime]System.Span`1<!!0> [System.Runtime.InteropServices]System.Runtime.InteropServices.CollectionsMarshal::AsSpan<!!T>(class [System.Collections]System.Collections.Generic.List`1<!!0>)
+        stloc span
+        ldloca span
+        ldarg index
+        call instance !0& valuetype [System.Runtime]System.Span`1<!!T>::get_Item(int32)
         ret
     }
 }

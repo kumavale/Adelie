@@ -1,0 +1,362 @@
+//! 構造体と`enum`の値と、そのフィールド。`{ }`の中のフィールドは名前で対応させるので、順番は自由に書ける
+
+use crate::analysis::typing::call::typing_args;
+use crate::analysis::typing::infer::{check_known, type_inference_both};
+use crate::analysis::typing::method::typing_receiver;
+use crate::analysis::typing::pattern::{check_delimiter, report_field_count};
+use crate::analysis::typing::{declare_temporary, typing};
+use crate::error::{Location, Result, e0000, e0015, e0016, e0017, e0031};
+use crate::program::Program;
+use crate::program::callee::{Callee, CalleeCell, Derefs, VariantCall, VariantCell};
+use crate::program::object::{Object, SymbolTable};
+use crate::program::resolve::{Def, NameKind};
+use crate::program::types::{RRType, Type};
+use crate::syntax::ast::{Access, FieldName, Node, Path};
+use crate::syntax::token::{Delimiter, Token};
+use crate::utils::remove_seq;
+use std::cell::RefCell;
+use std::rc::Rc;
+
+/// `def`の`enum`の値を作る関数。`delimiter`は、フィールドを囲んだ括弧
+pub(super) fn find_constructor(
+    at: Location,
+    path: &Path,
+    def: &Def,
+    delimiter: Option<Delimiter>,
+) -> Result<Callee> {
+    let Def::Constructor(cl, index) = def else {
+        check_delimiter(at, path, None, delimiter)?;
+        return Err(());
+    };
+    let cl = cl.borrow();
+    check_delimiter(
+        at,
+        path,
+        cl.variants.as_ref().unwrap()[*index].delimiter,
+        delimiter,
+    )?;
+    Program::constructor(path, &cl, *index).map_err(|message| e0000(at, &message))
+}
+
+/// `E::A(..)`
+pub(super) fn typing_constructor(
+    token: &[Token],
+    st: &RefCell<SymbolTable>,
+    p: &Program,
+    path: &Path,
+    constructor: Callee,
+    args: Vec<Node>,
+    callee: &CalleeCell,
+) -> Result<RRType> {
+    if constructor.params.len() != args.len() {
+        report_field_count(
+            p.at(token),
+            "value",
+            path.name(),
+            args.len(),
+            constructor.params.len(),
+        );
+        return Err(());
+    }
+    let func = callee
+        .borrow_mut()
+        .insert(typing_args(
+            token,
+            st,
+            p,
+            path.name(),
+            vec![constructor],
+            args,
+        )?)
+        .clone();
+    Ok(func.result_type())
+}
+
+/// `E::A { x: 1 }`。値を作る関数を決める
+#[allow(clippy::too_many_arguments)]
+fn typing_variant(
+    token: &[Token],
+    st: &RefCell<SymbolTable>,
+    p: &Program,
+    path: &Path,
+    def: &Def,
+    names: &[FieldName],
+    values: Vec<Node>,
+    constructor: &VariantCell,
+) -> Result<RRType> {
+    let callee = find_constructor(p.at(token), path, def, Some(Delimiter::Brace))?;
+    let Def::Constructor(cl, index) = def else {
+        return Err(());
+    };
+    let declared = cl.borrow().variants.as_ref().unwrap()[*index]
+        .fields
+        .clone();
+    let owner = path.segments.join("::");
+    let indexes = find_fields(p, &owner, names, &declared)?;
+    check_missing(p.at(token), p, &owner, &indexes, &declared)?;
+
+    // 値は、書いた順番に型検査をして、書いた順番に計算する
+    let written = Callee {
+        params: indexes.iter().map(|i| callee.params[*i].clone()).collect(),
+        ..callee.clone()
+    };
+    let written = typing_args(token, st, p, path.name(), vec![written], values)?;
+    let temporaries = if indexes.is_sorted() {
+        vec![]
+    } else {
+        let declare = |(index, ty): (&usize, &RRType)| {
+            // `$`は名前に使えないので、変数の名前と同じにならない
+            let name = format!("field${}", crate::seq!());
+            declare_temporary(st, name.clone(), ty);
+            (*index, name)
+        };
+        indexes.iter().zip(&written.params).map(declare).collect()
+    };
+    let callee = Callee {
+        params: callee.params,
+        ..written
+    };
+    let ty = callee.result_type();
+    constructor.replace(Some(VariantCall {
+        callee,
+        temporaries,
+    }));
+    Ok(ty)
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(super) fn typing_struct(
+    token: &[Token],
+    st: &RefCell<SymbolTable>,
+    p: &Program,
+    obj: Rc<RefCell<Object>>,
+    path: &Path,
+    names: &[FieldName],
+    values: Vec<Node>,
+    constructor: &VariantCell,
+) -> Result<RRType> {
+    let ty = obj.borrow().ty.clone();
+    if matches!(ty.get_type(), Type::RRIdent(_))
+        && let Ok(def @ (Def::Constructor(..) | Def::Variant(..))) =
+            p.resolve(path, NameKind::Value)
+    {
+        ty.set_same(&typing_variant(
+            token,
+            st,
+            p,
+            path,
+            &def,
+            names,
+            values,
+            constructor,
+        )?);
+        return Ok(ty);
+    }
+    if let Some(variant) = p.variant_names(&ty.get_type()).first() {
+        e0000(
+            p.at(token),
+            &format!("expected a struct, found enum `{}`", path.name()),
+        );
+        p.at(token).help(&format!(
+            "write one of its values, such as `{}::{variant}`",
+            path.segments.join("::")
+        ));
+        return Err(());
+    }
+    let Some(fields) = p.struct_fields(&ty.get_type()) else {
+        if matches!(ty.get_type(), Type::Class(_, Some(_), ..))
+            || ty.get_type().dotnet_name().is_some()
+        {
+            e0000(p.at(token), &format!("`{}` is not a struct", ty.get_type()));
+            p.at(token).help(&format!(
+                "call the constructor: `{}::.ctor(..)`",
+                ty.get_type()
+            ));
+        } else {
+            e0016(p.at(token), &remove_seq(&obj.borrow().name));
+        }
+        return Err(());
+    };
+    let name = ty.get_type().to_string();
+    let indexes = find_fields(p, &name, names, &fields)?;
+    check_missing(p.at(token), p, &name, &indexes, &fields)?;
+    for (value, index) in values.into_iter().zip(indexes) {
+        let field_ty = fields[index].borrow().ty.clone();
+        let ty = typing(value, st, p, Access::Value)?;
+        type_inference_both(p, &field_ty, &ty);
+    }
+    st.borrow_mut().push(obj);
+    Ok(ty)
+}
+
+/// 型検査をしているモジュールから、`class_name`型のフィールドが見えない場合は、エラーを報告する
+pub fn check_field_visibility(at: Location, p: &Program, class_name: &str, field: &Object) {
+    if !field.vis.is_visible_from(&p.current_mod.borrow()) {
+        e0031(
+            at,
+            &format!("field `{}` of struct `{class_name}`", field.name),
+        );
+    }
+}
+
+/// `parent_ty`型のフィールドを探す。見つからない場合は、エラーを報告する
+pub(super) fn find_field(
+    at: Location,
+    p: &Program,
+    parent_ty: &Type,
+    ident: &str,
+) -> Result<Rc<RefCell<Object>>> {
+    check_known(at, parent_ty)?;
+    if let Some((owner, field)) = p.find_field(parent_ty, ident) {
+        if let Type::Class(_, _, _, name, ..) = &owner {
+            check_field_visibility(at, p, name, &field.borrow());
+        }
+        return Ok(field);
+    }
+    if matches!(parent_ty, Type::Class(..) | Type::Param(_) | Type::Unit) {
+        e0015(at, ident, &parent_ty.to_string());
+        if !p.variant_names(parent_ty).is_empty() {
+            at.help("use `match` to get the fields of the value of an enum");
+        }
+    } else {
+        e0000(
+            at,
+            &format!("[compiler unimplemented!()] fields of type `{parent_ty}`"),
+        );
+    }
+    Err(())
+}
+
+pub(super) fn typing_field(
+    token: &[Token],
+    st: &RefCell<SymbolTable>,
+    p: &Program,
+    expr: Node,
+    ident: &str,
+    derefs: &Derefs,
+) -> Result<RRType> {
+    let parent_ty = typing_receiver(expr, st, p, derefs, |_| false)?
+        .get_type()
+        .auto_deref();
+    let field = find_field(p.at(token), p, &parent_ty, ident)?;
+    Ok(field.borrow().ty.clone())
+}
+
+/// `` `x` ``や`` `x` and `y` ``のように、エラーに表示する名前
+fn list(fields: &[Rc<RefCell<Object>>]) -> String {
+    let names = fields
+        .iter()
+        .map(|field| format!("`{}`", field.borrow().name))
+        .collect::<Vec<_>>();
+    match &names[..] {
+        [names @ .., last] if !names.is_empty() => format!("{} and {last}", names.join(", ")),
+        _ => names.concat(),
+    }
+}
+
+/// `names`が、それぞれ何番目のフィールドを指すか。`owner`は、エラーに表示する、構造体や`enum`の値の名前
+pub fn find_fields(
+    p: &Program,
+    owner: &str,
+    names: &[FieldName],
+    declared: &[Rc<RefCell<Object>>],
+) -> Result<Vec<usize>> {
+    let mut indexes = vec![];
+    for FieldName { name, token } in names {
+        let at = p.at(token);
+        let Some(index) = declared
+            .iter()
+            .position(|field| field.borrow().name == *name)
+        else {
+            e0015(at, name, owner);
+            let visible = visible_fields(p, declared.iter());
+            if visible.is_empty() {
+                at.help(&format!("`{owner}` has no fields that can be used here"));
+            } else {
+                at.help(&format!("`{owner}` has {}", list(&visible)));
+            }
+            return Err(());
+        };
+        if indexes.contains(&index) {
+            e0000(at, &format!("the field `{name}` is written more than once"));
+            return Err(());
+        }
+        check_field_visibility(at, p, owner, &declared[index].borrow());
+        indexes.push(index);
+    }
+    Ok(indexes)
+}
+
+/// 型検査をしているモジュールから見えるフィールド
+fn visible_fields<'f>(
+    p: &Program,
+    fields: impl Iterator<Item = &'f Rc<RefCell<Object>>>,
+) -> Vec<Rc<RefCell<Object>>> {
+    fields
+        .filter(|field| field.borrow().vis.is_visible_from(&p.current_mod.borrow()))
+        .map(Rc::clone)
+        .collect()
+}
+
+/// 値を作る時に書いていないフィールドがある場合は、エラーを報告する。`indexes`は、`find_fields`の結果
+pub fn check_missing(
+    at: Location,
+    p: &Program,
+    owner: &str,
+    indexes: &[usize],
+    declared: &[Rc<RefCell<Object>>],
+) -> Result<()> {
+    let missing = missing_fields(indexes, declared);
+    if missing.is_empty() {
+        return Ok(());
+    }
+    let visible = visible_fields(p, missing.iter());
+    if visible.is_empty() {
+        check_field_visibility(at, p, owner, &missing[0].borrow());
+    } else {
+        e0017(at, &list(&visible), visible.len(), owner);
+    }
+    Err(())
+}
+
+/// パターンに書いていないフィールドがある場合は、エラーを報告する。`..`がある場合は、呼び出す必要はない
+pub fn check_missing_patterns(
+    at: Location,
+    p: &Program,
+    owner: &str,
+    indexes: &[usize],
+    declared: &[Rc<RefCell<Object>>],
+) -> Result<()> {
+    let missing = missing_fields(indexes, declared);
+    if missing.is_empty() {
+        return Ok(());
+    }
+    let visible = visible_fields(p, missing.iter());
+    if let Some(field) = visible.first() {
+        let plural = if visible.len() == 1 { "" } else { "s" };
+        e0000(
+            at,
+            &format!(
+                "this pattern does not have the field{plural} {} of `{owner}`",
+                list(&visible)
+            ),
+        );
+        at.help(&format!(
+            "write `{}: _` for a field that is not used, or `..` for the rest of the fields",
+            field.borrow().name
+        ));
+    } else {
+        e0000(
+            at,
+            &format!("`{owner}` has private fields that cannot be used here"),
+        );
+        at.help("write `..` at the end of the fields");
+    }
+    Err(())
+}
+
+fn missing_fields(indexes: &[usize], declared: &[Rc<RefCell<Object>>]) -> Vec<Rc<RefCell<Object>>> {
+    let is_missing = |(i, _): &(usize, &Rc<RefCell<Object>>)| !indexes.contains(i);
+    let missing = declared.iter().enumerate().filter(is_missing);
+    missing.map(|(_, field)| Rc::clone(field)).collect()
+}

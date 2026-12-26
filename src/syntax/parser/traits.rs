@@ -1,0 +1,439 @@
+//! トレイトの宣言と、`impl`
+//!
+//! ```text
+//! Trait :
+//!     `trait` IDENTIFIER ( `:` Bounds ) ? `{` TraitItem * `}`
+//! TraitItem :
+//!     FunctionSignature ( BlockExpression | `;` )
+//!   | `type` IDENTIFIER `;`
+//! Implementation :
+//!     `impl` GenericParams ? ( SimplePath `for` ) ? Type WhereClause ? `{` AssociatedItem * `}`
+//! AssociatedItem :
+//!     Visibility ? Function
+//!   | `type` IDENTIFIER `=` Type `;`
+//! ```
+
+use crate::error::{Location, e0000, e0001, e0005};
+use crate::program::assoc::{AssocItem, assoc_name, is_assoc_name};
+use crate::program::class::{Impl, ImplKind};
+use crate::program::namespace::Visibility;
+use crate::program::object::FindSymbol;
+use crate::program::resolve::named_type::NamedType;
+use crate::program::traits::{Bound, TraitDef, TraitImpl};
+use crate::program::types::{RRType, Type, TypeParam};
+use crate::standard::is_std;
+use crate::syntax::ast::Path;
+use crate::syntax::keyword::Keyword;
+use crate::syntax::parser::Parser;
+use crate::syntax::token::{Delimiter, Token, TokenKind};
+use std::rc::Rc;
+
+impl<'a> Parser<'a> {
+    /// トレイトの宣言
+    pub(super) fn parse_item_trait(&mut self) -> TraitDef<'a> {
+        let name = self.expect_ident();
+        let mut tr = TraitDef {
+            name,
+            path: self.type_path(),
+            vis: Visibility::PUBLIC,
+            supertraits: vec![],
+            assoc: vec![],
+            functions: vec![],
+        };
+        if self.check(TokenKind::Lt) {
+            e0000(
+                self.here(),
+                "generic parameters are not allowed for a trait",
+            );
+            self.skip_to_gt();
+        }
+        if self.eat(TokenKind::Colon) {
+            loop {
+                let begin = self.idx;
+                let Some((ty, _)) = self.parse_trait_name(false) else {
+                    break;
+                };
+                tr.supertraits.push((ty, &self.tokens[begin..self.idx]));
+                if !self.eat(TokenKind::Plus) {
+                    break;
+                }
+            }
+        }
+        // 宣言の中の関数は、`Self: Show`を満たす型引数`Self`を受け取る関数になる
+        let param = TypeParam {
+            name: "Self".to_string(),
+            index: 0,
+            is_method: true,
+        };
+        let self_ty = RRType::new(Type::Param(param.clone()));
+        let witness = TypeParam {
+            name: format!("Self: {}", tr.name),
+            index: 0,
+            is_method: true,
+        };
+        self.type_params.push(param);
+        self.current_impl = Some(Impl {
+            kind: ImplKind::TraitDef,
+            path: Path {
+                base: Some(self_ty.clone()),
+                ..self.path(vec!["Self".to_string()])
+            },
+            self_ty: self_ty.clone(),
+            is_foreign: false,
+            bounds: vec![Bound {
+                ty: self_ty,
+                of_trait: RRType::new(tr.ty()),
+                assoc: vec![],
+                witness,
+            }],
+            assoc: vec![],
+            assoc_types: vec![],
+            functions: vec![],
+        });
+        Impl {
+            assoc: tr.assoc,
+            functions: tr.functions,
+            ..
+        } = self.parse_impl_body();
+        tr
+    }
+
+    /// `impl Show for S { .. }`の、`impl`の型引数より後ろ
+    fn parse_trait_impl(&mut self, generics: Vec<TypeParam>, mut bounds: Vec<Bound>) {
+        let begin = self.idx;
+        let of_trait = self.parse_trait_name(false);
+        self.expect(TokenKind::Keyword(Keyword::For));
+        let ty_idx = self.idx;
+        let self_ty = self.type_no_bounds().unwrap_or_else(|| {
+            self.bump();
+            RRType::new(Type::Unknown)
+        });
+        let token = &self.tokens[begin..self.idx];
+        if self.is_foreign {
+            e0000(
+                self.at(begin..self.idx),
+                "an implementation of a trait is not supported in `extern` blocks",
+            );
+        }
+        let path = match self.named_types.last() {
+            Some(named_type) if named_type.ty.is_same(&self_ty) => {
+                let NamedType { path, args, .. } = named_type;
+                let args = if args.is_empty() {
+                    vec![]
+                } else {
+                    vec![(path.segments.len() - 1, args.clone())]
+                };
+                Path {
+                    generics: args,
+                    ..path.clone()
+                }
+            }
+            _ => {
+                let name = self.tokens[ty_idx..self.idx]
+                    .iter()
+                    .map(|token| token.kind.to_string())
+                    .collect();
+                Path {
+                    base: Some(self_ty.clone()),
+                    ..self.path(vec![name])
+                }
+            }
+        };
+        bounds.extend(self.parse_where_clause());
+        let bounds = self.declare_bounds(bounds, generics.len(), false);
+        self.current_impl = Some(Impl {
+            kind: ImplKind::Trait,
+            path,
+            self_ty,
+            is_foreign: false,
+            bounds,
+            assoc: vec![],
+            assoc_types: vec![],
+            functions: vec![],
+        });
+        let Impl {
+            self_ty,
+            bounds,
+            assoc,
+            assoc_types,
+            functions,
+            ..
+        } = self.parse_impl_body();
+        if let Some((of_trait, _)) = of_trait {
+            let scope = self.current_mod.clone();
+            let is_derived = self.is_derived;
+            self.trait_impls.push(Rc::new(TraitImpl {
+                of_trait,
+                self_ty,
+                generics,
+                bounds,
+                assoc,
+                assoc_types,
+                functions,
+                scope,
+                is_derived,
+                token,
+            }));
+        }
+    }
+
+    /// `{ fn f(&self) { .. } .. }`。中の関数を`current_impl`に入れて返す
+    fn parse_impl_body(&mut self) -> Impl<'a> {
+        let kind = self.current_impl.as_ref().unwrap().kind;
+        self.expect(TokenKind::OpenDelim(Delimiter::Brace));
+        self.parse_assoc_items();
+        while self.check(TokenKind::Keyword(Keyword::Fn))
+            || self.check(TokenKind::Keyword(Keyword::Pub))
+            || self.is_assoc_item()
+            || self.is_std_attr()
+        {
+            if self.is_assoc_item() {
+                // `parse_assoc_items`で、既に解析している
+                while !self.eat(TokenKind::Semi)
+                    && !self.check(TokenKind::CloseDelim(Delimiter::Brace))
+                    && !self.is_eof()
+                {
+                    self.bump();
+                }
+                continue;
+            }
+            let attr = if self.is_std_attr() {
+                self.parse_std_attr()
+            } else {
+                String::new()
+            };
+            let begin = self.idx;
+            let vis = self.parse_visibility();
+            if self.idx != begin && kind != ImplKind::Inherent {
+                e0000(
+                    self.at(begin..self.idx),
+                    "`pub` is not permitted on the functions of a trait, because they are as visible as the trait",
+                );
+            }
+            self.expect(TokenKind::Keyword(Keyword::Fn));
+            let mut func = self.parse_item_fn();
+            func.vis = vis;
+            func.is_inline = attr == "inline";
+            func.is_final = attr == "final";
+            // トレイトの`impl`の場合は、トレイトの宣言と比べる時に調べる
+            if kind != ImplKind::Trait
+                && !func.is_ctor
+                && self
+                    .current_impl
+                    .as_ref()
+                    .unwrap()
+                    .functions
+                    .find(&func.name)
+                    .is_some()
+            {
+                e0005(Location::new(&self.errors, func.token), &func.name);
+            }
+            self.current_impl
+                .as_mut()
+                .unwrap()
+                .functions
+                .push(Rc::new(func));
+        }
+        self.expect(TokenKind::CloseDelim(Delimiter::Brace));
+        self.type_params.clear();
+        Impl {
+            assoc_types: std::mem::take(&mut self.assoc_types),
+            ..self.current_impl.take().unwrap()
+        }
+    }
+
+    /// `type`は予約語ではない
+    fn is_assoc_item(&self) -> bool {
+        matches!(self.token_kind(), TokenKind::Identifier(name) if name == "type")
+    }
+
+    /// `parse_impl_body`の中の関連型。関数より後ろに書いてもよいので、先に全てを解析する
+    fn parse_assoc_items(&mut self) {
+        let begin = self.idx;
+        let mut depth = 0;
+        while !self.is_eof() {
+            let is_item_start = matches!(
+                self.tokens[self.idx - 1].kind,
+                TokenKind::OpenDelim(_) | TokenKind::CloseDelim(_) | TokenKind::Semi
+            );
+            match self.token_kind() {
+                TokenKind::OpenDelim(_) => depth += 1,
+                TokenKind::CloseDelim(_) if depth == 0 => break,
+                TokenKind::CloseDelim(_) => depth -= 1,
+                _ if depth == 0 && is_item_start && self.is_assoc_item() => {
+                    self.parse_assoc_item();
+                    continue;
+                }
+                _ => (),
+            }
+            self.bump();
+        }
+        self.idx = begin;
+    }
+
+    /// `type Item = i32;`か、トレイトの宣言の中の`type Item;`
+    fn parse_assoc_item(&mut self) {
+        let begin = self.idx;
+        self.bump();
+        let name = self.expect_ident();
+        let token = &self.tokens[begin..self.idx];
+        let at = Location::new(&self.errors, token);
+        let kind = self.current_impl.as_ref().unwrap().kind;
+        let ty = match kind {
+            ImplKind::Inherent => {
+                e0000(
+                    at,
+                    "associated types can be written only in a trait and its implementations",
+                );
+                None
+            }
+            ImplKind::Trait => {
+                self.expect(TokenKind::Assign);
+                self.type_no_bounds()
+            }
+            ImplKind::TraitDef => {
+                if self.check(TokenKind::Colon) {
+                    e0000(
+                        at,
+                        "[compiler unimplemented!()] a bound of an associated type",
+                    );
+                    at.help(&format!("write it on the functions that need it, such as `where Self::{name}: Display`"));
+                } else if self.check(TokenKind::Assign) {
+                    e0000(
+                        at,
+                        "[compiler unimplemented!()] a default type of an associated type",
+                    );
+                } else if self
+                    .current_impl
+                    .as_ref()
+                    .unwrap()
+                    .assoc
+                    .iter()
+                    .any(|item| item.name == name)
+                {
+                    e0005(at, &name);
+                }
+                // トレイトの関数は、`Self`の次の型引数として受け取る
+                let param = TypeParam {
+                    name: assoc_name("Self", &name),
+                    index: self.type_params.len(),
+                    is_method: true,
+                };
+                self.type_params.push(param.clone());
+                let ty = RRType::new(Type::Param(param));
+                self.current_impl.as_mut().unwrap().bounds[0]
+                    .assoc
+                    .push((name.clone(), ty.clone()));
+                Some(ty)
+            }
+        };
+        if let Some(ty) = ty {
+            self.current_impl
+                .as_mut()
+                .unwrap()
+                .assoc
+                .push(AssocItem { name, ty, token });
+        }
+        while !matches!(
+            self.token_kind(),
+            TokenKind::Semi | TokenKind::CloseDelim(Delimiter::Brace) | TokenKind::Eof
+        ) {
+            self.bump();
+        }
+        if !self.eat(TokenKind::Semi) {
+            e0001(self.here(), TokenKind::Semi);
+        }
+    }
+
+    pub(super) fn parse_item_impl(&mut self) {
+        let (generics, mut bounds) = self.parse_generic_params(false, vec![]);
+        let is_end = |token: &&Token| {
+            matches!(
+                token.kind,
+                TokenKind::OpenDelim(Delimiter::Brace) | TokenKind::Semi
+            )
+        };
+        if self.tokens[self.idx..]
+            .iter()
+            .take_while(|token| !is_end(token))
+            .any(|token| token.kind == TokenKind::Keyword(Keyword::For))
+        {
+            return self.parse_trait_impl(generics, bounds);
+        }
+        let begin = self.idx;
+        let extends = if let TokenKind::Type(ty) = self.token_kind() {
+            Some(ty)
+        } else {
+            None
+        };
+        let (path, self_ty);
+        if let Some(ty) = extends {
+            if !is_std(&self.current_mod) {
+                e0000(
+                    self.here(),
+                    &format!("cannot write `impl` for `{ty}`, which is a primitive type"),
+                );
+            }
+            self.bump();
+            path = self.path(vec![ty.to_string()]);
+            self_ty = RRType::new(ty.clone());
+        } else {
+            let mut ty_path = self.parse_path();
+            let args = self.parse_type_arguments().unwrap_or_default();
+            let token = &self.tokens[begin..self.idx.max(begin + 1)];
+            // `impl<T, U> A<U, T>`のように、宣言とは違う順番でもよい。ILでは、構造体での番号で表す
+            for (index, arg) in args.iter().enumerate() {
+                if let Type::Param(param) = arg.get_type()
+                    && !is_assoc_name(&param.name)
+                {
+                    let param = TypeParam { index, ..param };
+                    self.type_params
+                        .iter_mut()
+                        .filter(|other| other.name == param.name)
+                        .for_each(|other| other.index = index);
+                    arg.set_type(Type::Param(param));
+                }
+            }
+            self.type_params.sort_by_key(|param| param.index);
+            for bound in &bounds {
+                let Type::Param(param) = bound.ty.get_type() else {
+                    continue;
+                };
+                self.type_params
+                    .iter()
+                    .filter(|other| other.name == param.name)
+                    .for_each(|other| bound.ty.set_type(Type::Param(other.clone())));
+            }
+            self_ty = self.named_type(ty_path.clone(), args.clone(), false, token);
+            if !args.is_empty() {
+                // `Self::new`は、`A::<T>::new`と同じ
+                ty_path.generics.push((ty_path.segments.len() - 1, args));
+                self.generic_impls.push((self_ty.clone(), generics, token));
+            }
+            path = ty_path;
+        }
+        let token = &self.tokens[begin - 1..self.idx.max(begin + 1)];
+        bounds.extend(self.parse_where_clause());
+        let is_foreign = self.is_foreign;
+        self.current_impl = Some(Impl {
+            kind: ImplKind::Inherent,
+            path,
+            self_ty,
+            is_foreign,
+            bounds,
+            assoc: vec![],
+            assoc_types: vec![],
+            functions: vec![],
+        });
+        let mut impl_item = self.parse_impl_body();
+        if extends.is_some() {
+            impl_item
+                .functions
+                .iter_mut()
+                .for_each(|func| Rc::get_mut(func).unwrap().extends = extends.cloned());
+            self.extensions.push(impl_item);
+        } else {
+            self.impls.push((impl_item, token));
+        }
+    }
+}

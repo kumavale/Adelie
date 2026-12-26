@@ -1,0 +1,82 @@
+// 文字列と文字のメソッド。
+// 文字列はUTF-16で表されているので、長さや位置は、UTF-16の単位で数える
+
+impl string {
+    pub fn len(&self) -> i32 {
+        self.get_Length()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.len() == 0
+    }
+
+    pub fn contains(&self, pattern: string) -> bool {
+        self.Contains(pattern, System::StringComparison::Ordinal)
+    }
+
+    pub fn starts_with(&self, pattern: string) -> bool {
+        self.StartsWith(pattern, System::StringComparison::Ordinal)
+    }
+
+    pub fn ends_with(&self, pattern: string) -> bool {
+        self.EndsWith(pattern, System::StringComparison::Ordinal)
+    }
+
+    pub fn to_uppercase(&self) -> string {
+        self.ToUpperInvariant()
+    }
+
+    pub fn to_lowercase(&self) -> string {
+        self.ToLowerInvariant()
+    }
+
+    /// 両端の空白を取り除く
+    pub fn trim(&self) -> string {
+        self.Trim()
+    }
+
+    pub fn trim_start(&self) -> string {
+        self.TrimStart()
+    }
+
+    pub fn trim_end(&self) -> string {
+        self.TrimEnd()
+    }
+
+    /// `separator`で区切る。`separator`が空の場合は、区切らない
+    pub fn split(&self, separator: string) -> Vec<string> {
+        self.Split(separator, System::StringSplitOptions::None)
+    }
+
+    pub fn chars(&self) -> Vec<char> {
+        self.ToCharArray()
+    }
+
+    pub fn to_string(&self) -> string {
+        *self
+    }
+}
+
+impl char {
+    pub fn is_alphabetic(&self) -> bool {
+        System::Char::IsLetter(*self)
+    }
+
+    pub fn is_numeric(&self) -> bool {
+        System::Char::IsNumber(*self)
+    }
+
+    pub fn is_whitespace(&self) -> bool {
+        System::Char::IsWhiteSpace(*self)
+    }
+
+    pub fn to_string(&self) -> string {
+        self.ToString()
+    }
+}
+
+impl bool {
+    pub fn to_string(&self) -> string {
+        self.ToString()
+    }
+}

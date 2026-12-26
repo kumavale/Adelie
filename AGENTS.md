@@ -1,0 +1,77 @@
+# AGENTS.md
+
+Adelie is a statically typed language with a Rust-like syntax that runs on .NET. This repository contains its compiler, which is written in Rust without any dependencies on other crates.
+
+## Commands
+
+```sh
+cargo fmt
+cargo clippy --locked --all-targets -- -D warnings
+cargo test --locked
+
+# Run only some of the tests: `for_loop.ad`, and the tests of compile errors whose names contain `closure`
+cargo test --test e2e for_loop
+cargo test --test compile_error closure
+
+# Compile and run a program, or output only the IL to see what is generated
+cargo run -- run examples/fizzbuzz.ad
+cargo run -- build --emit il --output target/ examples/fizzbuzz.ad
+```
+
+- Before every commit, run `cargo fmt`, and make sure that clippy and all of the tests pass. Use the default settings of rustfmt.
+- The .NET SDK and ilasm are required. If ilasm is not installed, the compiler shows the commands to install it.
+
+## Structure
+
+| Path        | Description                                                                                                |
+| :---------- | :--------------------------------------------------------------------------------------------------------- |
+| `src`       | The compiler                                                                                               |
+| `library`   | The standard library, which is embedded in the compiler. See [library/README.md](library/README.md)        |
+| `tests`     | The tests. See [below](#tests)                                                                             |
+| `docs`      | The docs for the users of the language, in English and Japanese. See [docs/README.md](docs/README.md)      |
+| `examples`  | The sample programs. See [examples/README.md](examples/README.md)                                          |
+
+`compile` in `src/main.rs` runs the following phases. The errors are collected in `Errors` (`src/error.rs`), and reported after each phase.
+
+1. `source.rs` loads the files, including the ones of `mod name;`, and `syntax/lexer.rs` splits them into tokens.
+2. `syntax/parser` creates the AST (`syntax/ast.rs`) and registers the items in `Program` (`program`). `program/resolve` finds what a name refers to, and `program/traits` handles the traits and their implementations.
+3. `codegen/item.rs` processes each function: `analysis/flow` checks that the variables are initialized, `analysis/typing` infers and checks the types, `analysis/flow` checks that moved values are not used, and `codegen` generates the IL (`codegen/il.rs`).
+4. `dotnet` assembles the IL with ilasm, and `dotnet/apphost.rs` creates the executable file.
+
+The types of the .NET libraries are read from the assemblies by `dotnet/assembly.rs` and `dotnet/metadata.rs`, and converted to the types of Adelie by `program/library`.
+
+Most of the syntax is handled by files with the same name in `syntax/parser`, `analysis/typing` and `codegen`, such as `pattern.rs` and `control.rs`. If a file or a function grows too large, split it by role.
+
+## Tests
+
+Add tests for every change in behavior.
+
+- `tests/*.ad`: programs that must compile and exit successfully. Check the values with `assert_eq!`. If the program prints something, write the expected output in comments after `// stdout:` at the end of the file. Add the name of a new file to `e2e_tests!` in `tests/e2e.rs`.
+- `tests/compile_error/*.rs`: programs that must not compile, one file for each topic. Add the name of a new file to `main.rs`. Check the message and its position. A wrong program must always be reported as an error, and must never make the compiler panic or ilasm fail.
+- `tests/cli.rs`: the command line options.
+- The tests must pass on both Windows and Linux. Mark the ones that require Windows with `#[cfg_attr(not(windows), ignore = "..")]`.
+
+## Security
+
+People compile programs written by others, so do not trust the source files, the linked `.dll` files, or the names of the files. Only running a compiled program may execute its code.
+
+- Do not use `unsafe`. It is forbidden in `Cargo.toml`.
+- Wrong input must be reported as an error. Do not use `unwrap`, indexing or unchecked arithmetic on values read from a file unless they have been checked, and make sure that every loop and recursion ends, even if a `.dll` contains circular references. In `syntax/parser`, recurse only through `Parser::nested`, which limits the depth.
+- Escape everything that comes from the input: names in the IL with `escape_il_name`, strings in the IL with `push_il_ldstr`, and text shown in the terminal with `printable`.
+- Start other programs with `std::process::Command` and separate arguments, never through a shell. Pass paths with `to_argument`, so that they are not taken as options. Do not search for programs in the current directory or in relative paths.
+- The compiler must not access the network, including network paths such as `\\server\share`.
+- Create temporary files only in `TempDir`, which other users cannot access.
+- In the workflows, give each job only the permissions that it needs, and pass values to `run` through `env` instead of `${{ }}`.
+- Add a test that reproduces the problem when fixing a vulnerability.
+
+## Rules
+
+- Write comments and commit messages in Japanese. Write the messages of the compiler, the README files, and the comments in `examples` and the workflows in English.
+- Write `docs` in English in `docs/src`, and translate every text into Japanese in `docs/po/ja.po`. See [docs/README.md](docs/README.md#translation).
+- When the language, the standard library or the command line options change, update `docs` and its translation in the same commit. The code in the docs must compile. Do not explain the language in the README files.
+- The compiled programs must run on .NET 8.0 or later.
+- Code that is included in the compiled programs must be licensed under MIT-0, so that users can distribute their programs without the license of Adelie. Do not add features that can make users violate other licenses unintentionally, such as embedding the .NET runtime.
+- Do not install external tools such as ilasm automatically, and do not add files to manage them. Only show how to install them.
+- Windows Forms is the only GUI library to support. Do not add cross-platform ones.
+- After changing `uses` in `.github/workflows`, update `actions.lock` with [`gh actions-lock`](https://github.com/github/gh-actions-lock). Do not edit it by hand.
+- Commit each change separately, and do not push unless asked.

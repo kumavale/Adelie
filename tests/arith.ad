@@ -69,6 +69,13 @@ fn main() {
     assert_eq!(-1, { let mut i:i32=-1; i });
     assert_eq!(-1, { let mut i:i32=-1; i>>=1; i });
 
+    // 優先順位
+    assert_eq!(5, 1 | 8 >> 1);
+    assert_eq!(2, 3 & 8 >> 2);
+    assert_eq!(4, 16 >> 1 + 1);
+    assert_eq!(true, 1 < 8 >> 1);
+    assert_eq!(16, { let mut i:i32=64; i>>=1+1; i });
+
     // should compile error
     // 'a' + 1 + 'a';
     // 'a' - 1;
@@ -79,6 +86,4 @@ fn main() {
     // "a" | 1;
     // true & 1;
     // print!() << 1;
-
-    println!("ok");
 }

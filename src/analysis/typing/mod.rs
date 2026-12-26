@@ -1,0 +1,155 @@
+//! 型検査。式の型を推論して、合っているかを調べる
+
+pub mod builtin;
+mod call;
+pub mod closure;
+mod control;
+mod field;
+pub mod for_loop;
+pub mod infer;
+mod method;
+mod operator;
+pub mod pattern;
+pub mod try_op;
+mod value;
+
+use crate::analysis::typing::builtin::typing_builtin;
+use crate::analysis::typing::call::{typing_call, typing_call_value};
+use crate::analysis::typing::closure::typing_lambda;
+use crate::analysis::typing::control::{
+    typing_block, typing_if, typing_loop, typing_match, typing_return, typing_while,
+};
+use crate::analysis::typing::field::{typing_field, typing_struct};
+use crate::analysis::typing::for_loop::typing_for;
+use crate::analysis::typing::method::{MethodName, typing_method};
+use crate::analysis::typing::operator::{
+    typing_assign, typing_binaryop, typing_cast, typing_shortcircuitop, typing_unaryop,
+};
+use crate::analysis::typing::try_op::typing_try;
+use crate::analysis::typing::value::{
+    typing_array_ref, typing_let, typing_path, typing_range, typing_variable,
+};
+use crate::error::Result;
+use crate::program::Program;
+use crate::program::object::{Object, ObjectKind, SymbolTable};
+use crate::program::types::{RRType, Type};
+use crate::syntax::ast::{Access, Node, NodeKind};
+use std::cell::RefCell;
+use std::rc::Rc;
+
+/// 型検査
+/// 型推論
+///
+/// `access`は、`gen_il`に渡すものと同じでなければならない
+pub fn typing(
+    node: Node,
+    st: &RefCell<SymbolTable>,
+    p: &Program,
+    access: Access,
+) -> Result<RRType> {
+    let needs_temporary = access != Access::Value && !node.is_place();
+    let token = node.token;
+    let ty = match node.kind {
+        NodeKind::Integer { ty, .. } | NodeKind::Float { ty, .. } | NodeKind::String { ty, .. } => {
+            Ok(ty)
+        }
+        NodeKind::Lambda { name } => Ok(typing_lambda(token, p, &name)),
+        NodeKind::Builtin { kind, args } => typing_builtin(token, st, p, kind, args),
+        NodeKind::Let { obj, init } => typing_let(token, st, p, obj, init),
+        NodeKind::Call { path, args, callee } => typing_call(token, st, p, &path, args, &callee),
+        NodeKind::Method {
+            expr,
+            ident,
+            generics,
+            args,
+            scope,
+            callee,
+            derefs,
+        } => typing_method(
+            token,
+            st,
+            p,
+            *expr,
+            MethodName {
+                ident: &ident,
+                generics: generics.as_ref(),
+                scope: &scope,
+            },
+            args,
+            &callee,
+            &derefs,
+        ),
+        NodeKind::CallValue {
+            expr,
+            path,
+            args,
+            callee,
+        } => typing_call_value(token, st, p, *expr, path, args, &callee),
+        NodeKind::Struct {
+            obj,
+            path,
+            names,
+            values,
+            constructor,
+        } => typing_struct(token, st, p, obj, &path, &names, values, &constructor),
+        NodeKind::Field {
+            expr,
+            ident,
+            derefs,
+        } => typing_field(token, st, p, *expr, &ident, &derefs),
+        NodeKind::Variable { obj } => typing_variable(token, st, p, &obj),
+        NodeKind::ArrayRef { expr, idx } => typing_array_ref(token, st, p, *expr, *idx),
+        NodeKind::Path { path, value } => typing_path(token, p, &path, &value),
+        NodeKind::Block { stmts } => typing_block(st, p, stmts),
+        NodeKind::If { cond, then, els } => typing_if(st, p, *cond, *then, els),
+        NodeKind::Match {
+            kind,
+            expr,
+            ty,
+            arms,
+        } => typing_match(st, p, kind, *expr, &ty, arms),
+        NodeKind::While { cond, then, .. } => typing_while(st, p, *cond, *then),
+        NodeKind::Loop {
+            then, has_break, ..
+        } => typing_loop(st, p, *then, has_break),
+        NodeKind::For { iter, arm, .. } => typing_for(st, p, *iter, *arm),
+        NodeKind::Range {
+            begin,
+            end,
+            is_inclusive,
+            callee,
+        } => typing_range(token, st, p, *begin, *end, is_inclusive, &callee),
+        NodeKind::Assign { lhs, rhs } => typing_assign(token, st, p, *lhs, *rhs),
+        NodeKind::Return { expr, func_retty } => typing_return(st, p, expr, func_retty),
+        NodeKind::Cast { ty: new_type, expr } => typing_cast(st, p, new_type, *expr),
+        NodeKind::UnaryOp { kind, expr } => typing_unaryop(token, st, p, kind, *expr),
+        NodeKind::BinaryOp { kind, lhs, rhs } => typing_binaryop(st, p, kind, *lhs, *rhs),
+        NodeKind::ShortCircuitOp { lhs, rhs, .. } => typing_shortcircuitop(st, p, *lhs, *rhs),
+        NodeKind::Semi { expr } => {
+            typing(*expr, st, p, Access::Value).map(|ty| ty.get_type().without_value())
+        }
+        NodeKind::Break { .. } | NodeKind::Continue { .. } => Ok(RRType::new(Type::Never)),
+        NodeKind::Try {
+            expr,
+            ty,
+            func_retty,
+        } => typing_try(token, st, p, *expr, &ty, &func_retty),
+        NodeKind::Empty => Ok(RRType::new(Type::Unit)),
+    };
+    if needs_temporary {
+        let name = p.next_temporary();
+        if let Ok(ty) = &ty
+            && access.needs_address(&ty.get_type())
+        {
+            declare_temporary(st, name, ty);
+        }
+    }
+    ty
+}
+
+/// `ty`型の値を入れる、一時的な変数
+pub fn declare_temporary(st: &RefCell<SymbolTable>, name: String, ty: &RRType) {
+    let offset = st.borrow().offset(ObjectKind::Local);
+    let obj = Object::new(name, offset, ObjectKind::Local, ty.clone(), false);
+    st.borrow_mut().push(Rc::new(RefCell::new(obj)));
+}

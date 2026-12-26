@@ -1,0 +1,184 @@
+// `Iterator`と、範囲の値
+
+use std::iter::Step;
+use std::ops::{Range, RangeInclusive};
+
+struct Countdown { n: i32 }
+
+impl Iterator for Countdown {
+    type Item = i32;
+
+    fn next(&mut self) -> Option<i32> {
+        if self.n == 0 { return None; }
+        self.n -= 1;
+        Some(self.n + 1)
+    }
+}
+
+struct Repeat<T> { value: T, n: i32 }
+
+impl<T: Clone> Iterator for Repeat<T> {
+    type Item = T;
+
+    fn next(&mut self) -> Option<T> {
+        if self.n == 0 { return None; }
+        self.n -= 1;
+        Some(self.value.clone())
+    }
+}
+
+// 他のイテレータを使うイテレータ
+struct Doubled<I> { inner: I }
+
+impl<I: Iterator<Item = i32>> Iterator for Doubled<I> {
+    type Item = i32;
+    fn next(&mut self) -> Option<i32> { Some(self.inner.next()? * 2) }
+}
+
+fn sum<I: Iterator<Item = i32>>(items: I) -> i32 {
+    let mut total = 0;
+    for x in items { total += x; }
+    total
+}
+
+fn join<I: Iterator>(items: I) -> string where I::Item: Display {
+    let mut joined = "";
+    for x in items { joined += x.to_string() + ","; }
+    joined
+}
+
+fn total(range: Range<i64>) -> i64 {
+    let mut total = 0;
+    for x in range { total += x; }
+    total
+}
+
+fn first<T: Step>(range: RangeInclusive<T>) -> Option<T> {
+    for x in range { return Some(x); }
+    None
+}
+
+fn define_iterator() {
+    assert_eq!(join(Countdown { n: 3 }), "3,2,1,");
+    assert_eq!(join(Repeat { value: "a", n: 2 }), "a,a,");
+    assert_eq!(sum(Doubled { inner: Countdown { n: 4 } }), 20);
+    assert_eq!(sum(Doubled { inner: Doubled { inner: 0..3 } }), 12);
+
+    // 要素の型は、使い方から決まる
+    let mut n = 0;
+    for v in (Repeat { value: Vec::new(), n: 2 }) {
+        let mut v = v;
+        v.push(n as i64);
+        n += v.len();
+    }
+    assert_eq!(n, 2);
+
+    // `()`も、取り出す値になる
+    let mut n = 0;
+    for () in (Repeat { value: (), n: 4 }) { n += 1; }
+    assert_eq!(n, 4);
+
+    // 途中まで使って、残りを`for`で繰り返す
+    let mut c = Countdown { n: 5 };
+    c.next();
+    c.next();
+    assert_eq!(join(c), "3,2,1,");
+    let mut c = Countdown { n: 5 };
+    while let Some(x) = c.next() {
+        if x == 3 { break; }
+    }
+    assert_eq!(c.n, 2);
+}
+
+fn control_loop() {
+    // `continue`は、次の値に進む
+    let mut n = 0;
+    for x in (Countdown { n: 5 }) {
+        if x == 4 { continue; }
+        if x == 2 { break; }
+        n = n * 10 + x;
+    }
+    assert_eq!(n, 53);
+
+    let mut n = 0;
+    'outer: for x in (Countdown { n: 5 }) {
+        for y in (Countdown { n: x }) {
+            if y == 3 { continue 'outer; }
+            if x == 2 { break 'outer; }
+            n = n * 100 + x * 10 + y;
+        }
+    }
+    assert_eq!(n, 555444);
+
+    // 変数は、繰り返すたびに新しくなる
+    let mut fs = Vec::new();
+    for x in (Countdown { n: 3 }) { fs.push(|| x * 10); }
+    assert_eq!((fs[0])() + (fs[2])(), 40);
+}
+
+fn range() {
+    let r = 0..5;
+    assert_eq!(r.start, 0);
+    assert_eq!(r.end, 5);
+    assert_eq!(sum(r.clone()), 10);
+    assert_eq!(join(r), "0,1,2,3,4,");
+    assert_eq!(join(0..=5), "0,1,2,3,4,5,");
+    assert_eq!(join('a'..'d'), "a,b,c,");
+    assert_eq!(join('a'..='d'), "a,b,c,d,");
+    assert_eq!(join(3..3), "");
+    assert_eq!(join(3..=3), "3,");
+    assert_eq!(join(3..0), "");
+    assert_eq!(join(3..=2), "");
+    assert_eq!(total(0..5), 10 as i64);
+
+    // 演算子の優先順位
+    let n = 3;
+    let r = n - 1..n + 1;
+    assert_eq!(join(r), "2,3,");
+
+    // 最大の値でも、あふれずに終わる
+    let max = 2147483647;
+    assert_eq!(join(max - 1..=max), "2147483646,2147483647,");
+    let max: i64 = 9223372036854775807;
+    assert_eq!(join(max..=max), "9223372036854775807,");
+    let max = 65535 as char;
+    let mut n = 0;
+    let r = 65534 as char..=max;
+    for c in r { n += c as i32; }
+    assert_eq!(n, 131069);
+
+    // 最後まで取り出した後も、`None`になる
+    let mut r = 1..=2;
+    assert_eq!(r.next().unwrap(), 1);
+    assert_eq!(r.next().unwrap(), 2);
+    assert!(r.next().is_none());
+    assert!(r.next().is_none());
+    let mut r = 1..2;
+    r.next();
+    assert!(r.next().is_none());
+    assert_eq!(r.start, 2);
+
+    assert!((1..3) == (1..3));
+    assert!((1..3) != (1..4));
+    assert_eq!(first(RangeInclusive::new('x', 'z')).unwrap(), 'x');
+    assert_eq!(join(Range { start: 1, end: 3 }), "1,2,");
+
+    // 範囲を、他の値の中に入れる
+    let mut ranges = Vec::new();
+    ranges.push(0..2);
+    ranges.push(5..7);
+    let mut n = 0;
+    for r in &ranges {
+        for x in r.clone() { n = n * 10 + x; }
+    }
+    assert_eq!(n, 156);
+    let choose = |is_long| if is_long { 0..100 } else { 0..2 };
+    assert_eq!(sum(choose(true)), 4950);
+    assert_eq!(sum(choose(false)), 1);
+}
+
+fn main() {
+    define_iterator();
+    control_loop();
+    range();
+}

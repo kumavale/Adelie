@@ -1,0 +1,108 @@
+// 値がない可能性があるもの
+
+use crate::rt;
+
+/// 値があるか、ないか
+#[derive(Copy, Clone, Eq, Ord)]
+pub enum Option<T> {
+    None,
+    Some(T),
+}
+
+impl<T> Option<T> {
+    pub fn is_some(&self) -> bool {
+        match self { Some(_) => true, None => false }
+    }
+
+    pub fn is_none(&self) -> bool {
+        !self.is_some()
+    }
+
+    /// 値があって、`f`が`true`を返すか
+    pub fn is_some_and(self, f: fn(T) -> bool) -> bool {
+        match self { Some(value) => f(value), None => false }
+    }
+
+    /// 値を取り出す。値がない場合は、プログラムを終了する
+    pub fn unwrap(self, #[caller_location] location: string) -> T {
+        match self { Some(value) => value, None => rt::begin_panic("called `Option::unwrap()` on a `None` value", location) }
+    }
+
+    /// 値を取り出す。値がない場合は、`message`を表示して、プログラムを終了する
+    pub fn expect(self, message: string, #[caller_location] location: string) -> T {
+        match self { Some(value) => value, None => rt::begin_panic(message, location) }
+    }
+
+    /// 値がない場合は、`default`を使う
+    pub fn unwrap_or(self, default: T) -> T {
+        match self { Some(value) => value, None => default }
+    }
+
+    pub fn unwrap_or_else(self, f: fn() -> T) -> T {
+        match self { Some(value) => value, None => f() }
+    }
+
+    /// 値がある場合は、`f`で変換する
+    pub fn map<U>(self, f: fn(T) -> U) -> Option<U> {
+        match self { Some(value) => Some(f(value)), None => None }
+    }
+
+    pub fn map_or<U>(self, default: U, f: fn(T) -> U) -> U {
+        match self { Some(value) => f(value), None => default }
+    }
+
+    /// 値がある場合は、`f`の結果になる
+    pub fn and_then<U>(self, f: fn(T) -> Option<U>) -> Option<U> {
+        match self { Some(value) => f(value), None => None }
+    }
+
+    /// `f`が`true`を返す値だけを残す
+    pub fn filter(self, f: fn(&T) -> bool) -> Option<T> {
+        match self { Some(value) => if f(&value) { Some(value) } else { None }, None => None }
+    }
+
+    /// 値がない場合は、`other`を使う
+    pub fn or(self, other: Option<T>) -> Option<T> {
+        match self { Some(value) => Some(value), None => other }
+    }
+
+    pub fn or_else(self, f: fn() -> Option<T>) -> Option<T> {
+        match self { Some(value) => Some(value), None => f() }
+    }
+
+    /// 値がない場合は、`error`を持つ`Err`にする
+    pub fn ok_or<E>(self, error: E) -> Result<T, E> {
+        match self { Some(value) => Ok(value), None => Err(error) }
+    }
+
+    pub fn ok_or_else<E>(self, f: fn() -> E) -> Result<T, E> {
+        match self { Some(value) => Ok(value), None => Err(f()) }
+    }
+
+    /// 値を取り出して、代わりに`None`を入れる
+    pub fn take(&mut self) -> Option<T> {
+        rt::replace(self, None)
+    }
+
+    /// `value`を入れて、元の値を返す
+    pub fn replace(&mut self, value: T) -> Option<T> {
+        rt::replace(self, Some(value))
+    }
+}
+
+impl<T: Default> Option<T> {
+    /// 値がない場合は、`T::default()`を使う
+    pub fn unwrap_or_default(self) -> T {
+        match self { Some(value) => value, None => T::default() }
+    }
+}
+
+impl<T> Default for Option<T> {
+    fn default() -> Option<T> { None }
+}
+
+impl<T: Display> Display for Option<T> {
+    fn to_string(&self) -> string {
+        match self { Some(value) => "Some(" + value.to_string() + ")", None => "None" }
+    }
+}

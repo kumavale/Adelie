@@ -1,0 +1,13 @@
+// `use`しなくても、全てのモジュールで使える名前。
+// プログラムに同じ名前のものがある場合は、そちらを優先する
+
+pub use crate::boxed::Box;
+pub use crate::clone::Clone;
+pub use crate::cmp::{Eq, Ord};
+pub use crate::default::Default;
+pub use crate::fmt::Display;
+pub use crate::iter::Iterator;
+pub use crate::marker::Copy;
+pub use crate::option::Option::{self, None, Some};
+pub use crate::result::Result::{self, Err, Ok};
+pub use crate::vec::Vec;

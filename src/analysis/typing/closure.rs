@@ -1,0 +1,288 @@
+//! クロージャとデリゲート
+
+use crate::analysis::typing::call::describe_params;
+use crate::analysis::typing::infer::{
+    infer_rettype, is_same_in_il, type_inference, type_inference_both,
+};
+use crate::analysis::typing::typing;
+use crate::error::{Result, e0000};
+use crate::program::Program;
+use crate::program::callee::Callee;
+use crate::program::function::{Closure, Function};
+use crate::program::member::Callable;
+use crate::program::types::{RRType, Type};
+use crate::syntax::ast::Access;
+use crate::syntax::token::Token;
+use std::rc::Rc;
+
+/// クロージャか関数を、`delegate`型の場所に入れる
+pub(super) fn infer_delegate(
+    p: &Program,
+    delegate: &RRType,
+    callable: &RRType,
+    params: &[RRType],
+    rettype: &RRType,
+) {
+    // `f = f(f)`のように、自分自身を含む型は作れない
+    if delegate.contains(callable) {
+        return;
+    }
+    let ty = delegate.get_type();
+    match delegate_signature(p, &ty) {
+        Ok(expect) if takes_same(&expect.params, params) => {
+            expect
+                .params
+                .iter()
+                .zip(params)
+                .for_each(|(expect, param)| type_inference_both(p, expect, param));
+            // 型が合わない場合は、`gen_il`でエラーにする
+            infer_rettype(p, &expect.rettype, rettype);
+        }
+        // `System.Object`のように、デリゲートの継承元の型の場所
+        Err(None)
+            if p.conversion(&Type::Fn(params.to_vec(), rettype.clone()), &ty)
+                .is_some() =>
+        {
+            // エラーは報告しているので、クロージャの外側の型検査を続ける
+            _ = infer_default_delegate(p, callable);
+            return;
+        }
+        result => {
+            let Callable {
+                token, is_function, ..
+            } = find_callable(p, callable);
+            let kind = if is_function { "function" } else { "closure" };
+            e0000(
+                p.at(&token),
+                &match result {
+                    Ok(expect) => format!(
+                        "a {kind} for `{ty}` must take {}",
+                        describe_params(&expect.params)
+                    ),
+                    Err(None) => format!("expect `{ty}`, found a {kind}"),
+                    Err(Some(message)) => message,
+                },
+            );
+        }
+    }
+    callable.set_same(delegate);
+    infer_closures(p);
+}
+
+fn find_callable(p: &Program, ty: &RRType) -> Callable {
+    p.callables
+        .borrow()
+        .iter()
+        .find(|callable| callable.ty.is_same(ty))
+        .unwrap()
+        .clone()
+}
+
+/// 仮引数の型が決まったクロージャの、本体の型検査をする
+pub(super) fn infer_closures(p: &Program) {
+    let next = || {
+        let mut pending = p.pending_closures.borrow_mut();
+        let is_ready = |closure: &Rc<Closure>| {
+            closure
+                .func
+                .params()
+                .iter()
+                .all(|param| param.borrow().ty.get_type() != Type::Unknown)
+        };
+        let i = pending.iter().position(is_ready)?;
+        Some(pending.remove(i))
+    };
+    while let Some(closure) = next() {
+        let errors = (p.errors.borrow().err_count(), p.closure_errors.get());
+        // エラーは報告しているので、クロージャの外側の型検査を続ける
+        let result = infer_body(p, &closure.func);
+        p.closure_errors
+            .set(errors.1 + p.errors.borrow().err_count() - errors.0);
+        // 戻らないクロージャ。誤りがある場合も、呼び出した場所で別のエラーにならないようにする
+        if result.map_or(true, |ty| ty.get_type() == Type::Never)
+            && closure.func.rettype.get_type() == Type::Unknown
+        {
+            closure.func.rettype.set_type(Type::Never);
+        }
+    }
+}
+
+/// 関数かクロージャの、本体の型検査をする。本体の値の型を返す
+pub(super) fn infer_body(p: &Program, func: &Function) -> Result<RRType> {
+    func.symbol_table.borrow_mut().clear_local();
+    let rettype = p.with_body(|| {
+        typing(
+            func.statements.clone(),
+            &func.symbol_table,
+            p,
+            Access::Value,
+        )
+    })?;
+    // 暗黙の戻り値の型推論
+    type_inference_both(p, &func.rettype, &rettype);
+    Ok(rettype)
+}
+
+/// `ty`型のデリゲートの値を呼び出す関数。デリゲートではない場合は`Err(None)`、使えない場合はその理由を返す
+pub fn delegate_signature(p: &Program, ty: &Type) -> std::result::Result<Callee, Option<String>> {
+    match ty {
+        Type::Fn(params, rettype) => return Ok(Callee::delegate(params.clone(), rettype.clone())),
+        Type::Action(params) => {
+            return Ok(Callee::delegate(params.clone(), RRType::new(Type::Unit)));
+        }
+        _ => (),
+    }
+    // よく使うものは、ライブラリを読み込まなくても使えるようにする
+    if *ty == Type::system_class("EventHandler") {
+        let params = ["Object", "EventArgs"].map(|name| RRType::new(Type::system_class(name)));
+        return Ok(Callee::delegate(params.to_vec(), RRType::new(Type::Unit)));
+    }
+    if !matches!(ty, Type::Class(_, Some(_), ..)) {
+        return Err(None);
+    }
+    let func = p
+        .library()
+        .map_err(|message| message.to_string())?
+        .delegate(ty)
+        .ok_or(None)??;
+    let used = func
+        .params
+        .iter()
+        .chain([&func.rettype])
+        .find_map(|ty| match ty.get_type() {
+            Type::Array(_) => Some("an array"),
+            Type::Action(_) => Some("`System.Action`"),
+            _ => None,
+        });
+    match used {
+        Some(used) => Err(Some(format!(
+            "`{ty}` uses {used}, which is not supported by closures yet"
+        ))),
+        None => Ok(func),
+    }
+}
+
+/// `ty`型のデリゲートを呼び出した後で、スタックに戻り値が残るか
+pub fn delegate_returns_value(p: &Program, ty: &Type) -> bool {
+    match ty {
+        // `fn`型の場合は、`()`型の値も返す
+        Type::Fn(_, rettype) => !rettype.is_type(&Type::Never),
+        ty => delegate_signature(p, ty).is_ok_and(|callee| callee.returns_value()),
+    }
+}
+
+/// クロージャの本体が、ILでは`void`ではなく、`()`型の値を返すか
+pub fn closure_returns_unit(p: &Program, closure: &Closure) -> bool {
+    closure.func.rettype.is_type(&Type::Unit) && delegate_returns_value(p, &closure.ty.get_type())
+}
+
+/// `params`を仮引数とするクロージャを、`expect`を仮引数とするデリゲートにできるか
+pub(super) fn takes_same(expect: &[RRType], params: &[RRType]) -> bool {
+    expect.len() == params.len()
+        && expect
+            .iter()
+            .zip(params)
+            .all(|(expect, param)| is_same_in_il(&expect.get_type(), &param.get_type()))
+}
+
+/// クロージャ。デリゲートの型は、変数や引数に入れる時に決まる
+pub(super) fn typing_lambda(token: &[Token], p: &Program, name: &str) -> RRType {
+    let closure = p.find_closure(name);
+    let ty = closure.ty.clone();
+    p.callables.borrow_mut().push(Callable {
+        ty: ty.clone(),
+        is_function: false,
+        token: token.to_vec(),
+    });
+    p.pending_closures.borrow_mut().push(closure);
+    infer_closures(p);
+    ty
+}
+
+/// デリゲートの型が決まっていないクロージャか関数を、`fn`型にする
+pub(super) fn infer_default_delegate(p: &Program, callable: &RRType) -> Result<()> {
+    let Type::Closure(params, rettype) = callable.get_type() else {
+        unreachable!()
+    };
+    if params.iter().any(|param| param.get_type() == Type::Unknown) {
+        return check_callable(p, &find_callable(p, callable));
+    }
+    callable.set_type(Type::Fn(params, rettype));
+    infer_closures(p);
+    Ok(())
+}
+
+/// クロージャか関数の型が、最後まで決まったかを調べる
+pub(super) fn check_callable(
+    p: &Program,
+    Callable {
+        ty,
+        token,
+        is_function,
+    }: &Callable,
+) -> Result<()> {
+    let (Type::Closure(params, rettype) | Type::Fn(params, rettype)) = ty.get_type() else {
+        return Ok(());
+    };
+    let is_unknown = |ty: &RRType| ty.get_type().has_unknown();
+    let is_nested = |ty: &RRType| matches!(ty.get_type(), Type::Ptr(ty) if matches!(ty.get_type(), Type::Ptr(_)));
+    let at = p.at(token);
+    if params.iter().chain([&rettype]).any(is_unknown) && *is_function {
+        e0000(at, "type annotations needed for this function");
+        at.help("write the generic arguments, such as `f::<i32>`");
+    } else if params.iter().chain([&rettype]).any(is_unknown) {
+        e0000(at, "type annotations needed for this closure");
+        at.help(if params.iter().any(is_unknown) {
+            "write the types of the parameters, such as `|x: i32| x + 1`"
+        } else {
+            "write the type of the result, such as `|| -> Vec<i32> { Vec::new() }`"
+        });
+    } else if params.iter().chain([&rettype]).any(is_nested) {
+        e0000(
+            at,
+            "[compiler unimplemented!()] a function value with a reference to a reference",
+        );
+    } else {
+        return Ok(());
+    }
+    Err(())
+}
+
+/// どの候補を選んでもクロージャの仮引数の型が同じになる場合は、その型にする。型が決まったものがあるかを返す
+pub(super) fn infer_closure_params<'c>(
+    p: &Program,
+    candidates: impl Iterator<Item = &'c Callee>,
+    arguments: &[RRType],
+) -> bool {
+    let candidates = candidates.collect::<Vec<_>>();
+    let mut is_inferred = false;
+    for (i, argument) in arguments.iter().enumerate() {
+        let Type::Closure(params, _) = argument.get_type() else {
+            continue;
+        };
+        let expect = candidates
+            .iter()
+            .map(|candidate| delegate_signature(p, &candidate.param(i)?.get_type()).ok());
+        let Some(expect) = expect.collect::<Option<Vec<_>>>() else {
+            continue;
+        };
+        for (j, param) in params
+            .iter()
+            .enumerate()
+            .filter(|(_, param)| param.get_type() == Type::Unknown)
+        {
+            let mut types = expect.iter().filter_map(|expect| expect.params.get(j));
+            if let Some(ty) = types.next()
+                && !ty.get_type().has_unknown()
+                && types.all(|other| other == ty)
+            {
+                type_inference(p, ty, param);
+                is_inferred |= param.get_type() != Type::Unknown;
+            }
+        }
+    }
+    if is_inferred {
+        infer_closures(p);
+    }
+    is_inferred
+}

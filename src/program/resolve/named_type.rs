@@ -1,0 +1,175 @@
+//! 型の名前の解決
+
+use crate::error::{e0000, e0005, e0016};
+use crate::program::Program;
+use crate::program::assoc::AssocItem;
+use crate::program::resolve::{Def, NameKind, wrong_arity};
+use crate::program::traits::{StdTrait, TraitDef};
+use crate::program::types::{RRType, Type, TypeArgs};
+use crate::syntax::ast::Path as ItemPath;
+use crate::syntax::token::Token;
+
+/// 名前で指定した型。後から定義される場合もあるので、解析が終わってから、名前が示す型に置き換える
+#[derive(Debug)]
+pub struct NamedType<'a> {
+    pub ty: RRType,
+    /// 型ではなく、`T: Show`などの条件に書いたトレイトか
+    pub is_trait: bool,
+    pub path: ItemPath,
+    /// `Vec<T>`の`T`。型引数を書いていない場合は空になる
+    pub args: Vec<RRType>,
+    /// `Iterator<Item = i32>`の`Item = i32`
+    pub assoc: Vec<AssocItem<'a>>,
+    /// 式の中の型のように、型引数を省略した場合は推論するか
+    pub is_inferred: bool,
+    pub token: &'a [Token],
+}
+
+impl<'a> Program<'a> {
+    /// 名前で指定した型を、名前が指す型に置き換える
+    pub fn resolve_type(
+        &self,
+        NamedType {
+            ty,
+            is_trait,
+            path,
+            args,
+            assoc,
+            is_inferred,
+            token,
+        }: &NamedType,
+    ) {
+        let at = self.at(token);
+        let def = self.resolve(path, NameKind::Type);
+        if *is_trait {
+            return match def {
+                Ok(Def::Trait(tr)) => {
+                    ty.set_type(tr.ty());
+                    self.check_assoc_items(&tr, assoc);
+                }
+                Ok(def) => e0000(
+                    at,
+                    &format!(
+                        "expected a trait, found {} `{}`",
+                        def.kind_name(),
+                        path.name()
+                    ),
+                ),
+                Err(_) if path.name().is_empty() => (),
+                Err(e) => {
+                    e.report(at, |at, _| {
+                        e0000(
+                            at,
+                            &format!("cannot find the trait `{}` in this scope", path.name()),
+                        )
+                    });
+                    if let Some(name) = path.name().strip_suffix("Assign")
+                        && StdTrait::from_name(name).is_some_and(StdTrait::is_operator)
+                        && self.traits.iter().all(|tr| tr.name != path.name())
+                    {
+                        at.help(&format!("implement `std::ops::{name}` instead: it is also used for the assignment"));
+                    }
+                }
+            };
+        }
+        let mut args = args.clone();
+        if let Ok(def) = &def {
+            let expect = def.arities();
+            if let [expect] = expect[..]
+                && *is_inferred
+                && args.is_empty()
+            {
+                args.resize_with(expect, || RRType::new(Type::Unknown));
+            }
+            if !expect.contains(&args.len()) {
+                return e0000(at, &wrong_arity(path.name(), &expect, args.len()));
+            }
+        }
+        let check_args = |ty: &RRType| {
+            if matches!(ty.get_type(), Type::Class(..))
+                && args
+                    .iter()
+                    .any(|arg| matches!(arg.get_type(), Type::Ptr(_)))
+            {
+                e0000(
+                    at,
+                    &format!(
+                        "cannot use a reference as a generic argument of `{}`",
+                        path.name()
+                    ),
+                );
+            }
+        };
+        match def {
+            Ok(Def::Class(cl)) => {
+                ty.set_type(match cl.borrow().lang {
+                    Some(lang) => lang.ty(args[0].clone()),
+                    None => cl.borrow().ty().substitute(TypeArgs {
+                        of_type: &args,
+                        of_method: &[],
+                    }),
+                });
+                check_args(ty);
+            }
+            Ok(Def::Enum(ed)) => ty.set_type(ed.ty()),
+            Ok(Def::LibraryType(types)) => {
+                let library_ty = types
+                    .into_iter()
+                    .find(|ty| ty.arity() == args.len())
+                    .unwrap();
+                ty.set_type(library_ty.substitute(TypeArgs {
+                    of_type: &args,
+                    of_method: &[],
+                }));
+                check_args(ty);
+            }
+            Ok(Def::Trait(tr)) => {
+                e0000(at, &format!("expected type, found trait `{}`", tr.name));
+                at.help(&format!(
+                    "use a generic parameter with a bound, such as `fn f<T: {}>(x: T)`",
+                    tr.name
+                ));
+            }
+            Ok(_) => e0000(
+                at,
+                &format!("expected type, found module `{}`", path.segments.join("::")),
+            ),
+            // 名前がない場合は、構文エラーを報告している
+            Err(_) if path.name().is_empty() => (),
+            // `E::A { .. }`のような`enum`の値は、型検査で調べる
+            Err(_)
+                if *is_inferred
+                    && matches!(
+                        self.find_def(path, NameKind::Value),
+                        Ok(Def::Constructor(..) | Def::Variant(..))
+                    ) => {}
+            Err(e) => e.report(at, |at, _| e0016(at, path.name())),
+        }
+    }
+
+    /// 条件に書いた`Iterator<Item = i32>`の、`Item = i32`が正しいかを調べる
+    fn check_assoc_items(&self, tr: &TraitDef, assoc: &[AssocItem]) {
+        for (i, item) in assoc.iter().enumerate() {
+            let at = self.at(item.token);
+            if !tr.has_assoc(&item.name) {
+                e0000(
+                    at,
+                    &format!(
+                        "`{}` is not an associated type of the trait `{}`",
+                        item.name, tr.name
+                    ),
+                );
+            } else if assoc[..i].iter().any(|other| other.name == item.name) {
+                e0005(at, &item.name);
+            } else if matches!(item.ty.get_type(), Type::Ptr(_)) {
+                e0000(
+                    at,
+                    &format!(
+                        "cannot use a reference as the associated type `{}`",
+                        item.name
+                    ),
+                );
+            }
+        }
+    }
+}

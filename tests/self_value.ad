@@ -1,0 +1,150 @@
+// `&`のない`self`を受け取るメソッド。呼び出すと、値を移動する
+
+struct Person { name: string, tags: Vec<string> }
+
+impl Person {
+    fn new(name: string) -> Self { Self { name, tags: Vec::new() } }
+
+    fn into_name(self) -> string { self.name }
+
+    fn with_tag(mut self, tag: string) -> Self {
+        self.tags.push(tag);
+        self
+    }
+
+    fn renamed(mut self, name: string) -> Person {
+        self.name = name;
+        self
+    }
+
+    fn older(self, other: Person) -> Person { if self.tags.len() < other.tags.len() { other } else { self } }
+
+    fn count(&self) -> i32 { self.tags.len() }
+
+    fn describe(self, separator: string, times: i32, last: &string) -> string {
+        self.name + separator + (self.tags.len() * times).to_string() + *last
+    }
+}
+
+fn structs() {
+    let person = Person::new("Taro").with_tag("a").with_tag("b");
+    assert_eq!(2, person.count());
+    let person = person.renamed("Jiro").older(Person::new("Hanako"));
+    assert_eq!("Jiro", person.name);
+    assert_eq!("Jiro: 6.", person.describe(": ", 3, &"."));
+
+    let person = Person::with_tag(Person::new("Saburo"), "a");
+    assert_eq!("Saburo", Person::into_name(person));
+    let boxed = Box::new(Person::new("Shiro"));
+    assert_eq!("Shiro", (*boxed).into_name());
+    let f = |person: Person| person.into_name();
+    assert_eq!("Goro", f(Person::new("Goro")));
+}
+
+#[derive(Copy, Eq)]
+struct Counter { count: i32 }
+
+impl Counter {
+    fn next(mut self) -> Counter { self.count += 1; self }
+    fn twice(self) -> Counter { self.next().next() }
+    fn get(self) -> i32 { self.count }
+
+    fn captured(self, n: i32) -> i32 {
+        let add = |x: i32| self.count + x + n;
+        add(1) + add(2)
+    }
+
+    fn captured_mut(mut self) -> i32 {
+        let add = |x: i32| { self.count += x; };
+        add(1);
+        add(2);
+        self.count
+    }
+}
+
+/// コピーする型の場合は、元の値を変更せずに、何度でも呼び出せる
+fn copied_values() {
+    let counter = Counter { count: 1 };
+    assert_eq!(2, counter.next().get());
+    assert_eq!(3, counter.twice().get());
+    assert_eq!(25, counter.captured(10));
+    assert_eq!(4, counter.captured_mut());
+    assert_eq!(1, counter.count);
+
+    let reference = &counter;
+    assert_eq!(2, reference.next().get());
+    let mut counters = Vec::new();
+    counters.push(counter);
+    assert_eq!(3, counters[0].twice().get());
+    assert_eq!(1, counters[0].get());
+}
+
+enum Direction { Left, Right }
+
+impl Direction {
+    fn turn(self) -> Direction { if self.is_left() { Direction::Right } else { Direction::Left } }
+    fn is_left(&self) -> bool { *self as i32 == 0 }
+}
+
+struct Pair<T, U> { first: T, second: U }
+
+impl<T, U> Pair<T, U> {
+    fn into_first(self) -> T { self.first }
+    fn swap(self) -> Pair<U, T> { Pair { first: self.second, second: self.first } }
+    fn replace<V>(self, value: V) -> Pair<T, V> { Pair { first: self.first, second: value } }
+}
+
+fn other_types() {
+    assert!(Direction::Right.turn().is_left());
+    assert!(!Direction::turn(Direction::Right).turn().is_left());
+
+    let pair = Pair { first: 1, second: "a" }.swap();
+    assert_eq!("a", pair.into_first());
+    let pair = Pair { first: Pair { first: 1.5, second: 'c' }, second: 2 }.replace(Vec::<i64>::new());
+    assert_eq!('c', pair.into_first().swap().into_first());
+}
+
+trait Consume {
+    fn consume(self) -> string;
+    fn consume_all(self, other: Self) -> string { self.consume() + other.consume() }
+    fn consume_twice(self) -> string where Self: Copy { self.consume() + self.consume() }
+}
+
+impl Consume for i32 { fn consume(self) -> string { self.to_string() } }
+impl Consume for string { fn consume(self) -> string { self } }
+impl Consume for Person { fn consume(mut self) -> string { self.name += "!"; self.name } }
+impl Consume for Direction { fn consume(self) -> string { if self.is_left() { "left" } else { "right" } } }
+impl Consume for System::DateTime { fn consume(self) -> string { self.get_Year().to_string() } }
+impl Consume for System::Text::StringBuilder { fn consume(self) -> string { self.ToString() } }
+impl<T: Consume, U: Consume> Consume for Pair<T, U> { fn consume(self) -> string { self.first.consume() + self.second.consume() } }
+impl<T: Consume + Clone> Consume for Vec<T> { fn consume(self) -> string { self[0].clone().consume() } }
+
+fn consume<T: Consume>(value: T) -> string { value.consume() }
+fn consume_copy<T: Consume + Copy>(value: &T) -> string { value.consume() }
+
+fn traits() {
+    assert_eq!("5", 5.consume());
+    assert_eq!("56", 5.consume_all(6));
+    assert_eq!("55", 5.consume_twice());
+    assert_eq!("ab", consume(Pair { first: "a", second: "b" }));
+    assert_eq!("Taro!Jiro!", Person::new("Taro").consume_all(Person::new("Jiro")));
+    assert_eq!("right7left", Pair { first: Direction::Right, second: Pair { first: 7, second: Direction::Left } }.consume());
+    let mut items = Vec::new();
+    items.push("x");
+    assert_eq!("x", consume(items));
+    assert_eq!("8", consume_copy(&8));
+    assert_eq!("9", Consume::consume(9));
+    assert_eq!("yy", string::consume_twice("y"));
+
+    assert_eq!("2000", consume(System::DateTime::.ctor(2000, 1, 1)));
+    let builder = System::Text::StringBuilder::.ctor();
+    builder.Append("z");
+    assert_eq!("z", builder.consume());
+}
+
+fn main() {
+    structs();
+    copied_values();
+    other_types();
+    traits();
+}

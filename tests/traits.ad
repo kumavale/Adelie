@@ -1,0 +1,377 @@
+// トレイトの宣言と実装
+
+trait Shape {
+    fn area(&self) -> f64;
+    fn unit() -> Self;
+    // 本体を書くと、`impl`で省略できる
+    fn describe(&self) -> string { Self::kind() + ": " + self.area().to_string() }
+    fn kind() -> string { "shape" }
+}
+struct Square { size: f64 }
+struct Rect { w: f64, h: f64 }
+impl Shape for Square {
+    fn area(&self) -> f64 { self.size * self.size }
+    fn unit() -> Self { Self { size: 1.0 } }
+    fn kind() -> string { "square" }
+}
+impl Shape for Rect {
+    fn area(&self) -> f64 { self.w * self.h }
+    fn unit() -> Rect { Rect { w: 1.0, h: 2.0 } }
+}
+fn describe<T: Shape>(shape: &T) -> string { shape.describe() }
+fn make<T>() -> T where T: Shape { T::unit() }
+fn area_of<T: Shape, U: Shape>(a: T, b: &U) -> f64 { a.area() * 10.0 + b.area() }
+
+fn basic() {
+    let square = Square { size: 3.0 };
+    assert_eq!(9.0, square.area());
+    assert_eq!("square: 9", square.describe());
+    assert_eq!("square: 9", describe(&square));
+    assert_eq!("shape: 1.5", describe(&Rect { w: 0.5, h: 3.0 }));
+    assert_eq!(29.0, area_of(Rect { w: 1.0, h: 2.0 }, &square));
+
+    assert_eq!(1.0, Square::unit().area());
+    assert_eq!(2.0, make::<Rect>().area());
+    let rect: Rect = make();
+    assert_eq!(2.0, rect.area());
+    // `Self`は、使い方から決まる
+    let rect: Rect = Shape::unit();
+    assert_eq!(2.0, Shape::area(&rect));
+    let unit = Square::unit;
+    assert_eq!(1.0, unit().area());
+}
+
+trait Show {
+    fn show(&self) -> string;
+    fn zero() -> Self;
+    fn twice(&self) -> string { self.show() + self.show() }
+}
+impl Show for i32 {
+    fn show(&self) -> string { "i" + self.to_string() }
+    fn zero() -> Self { 0 }
+}
+impl Show for i64 {
+    fn show(&self) -> string { "l" + self.to_string() }
+    fn zero() -> Self { 0i64 }
+}
+impl Show for bool {
+    fn show(&self) -> string { if *self { "yes" } else { "no" } }
+    fn zero() -> Self { false }
+}
+impl Show for string {
+    fn show(&self) -> string { "<" + *self + ">" }
+    fn zero() -> Self { "" }
+}
+// 要素の型が`Show`を実装している場合だけ
+impl<T: Show> Show for Vec<T> {
+    fn show(&self) -> string {
+        let mut s = "[";
+        let mut i = 0;
+        while i < self.len() {
+            s += self[i].show();
+            i += 1;
+        }
+        s + "]"
+    }
+    fn zero() -> Self { Vec::new() }
+}
+fn show_with_zero<T: Show>(x: T) -> string { x.show() + T::zero().show() }
+
+struct Item { name: string, tags: Vec<string> }
+
+fn builtin_types() {
+    assert_eq!("i5", 5.show());
+    assert_eq!("l5l5", 5i64.twice());
+    assert_eq!("yes", (1 < 2).show());
+    assert_eq!("<<a>>", "a".show().show());
+    let local = "b";
+    assert_eq!("<b><b>", local.twice());
+    assert_eq!("<bc>", (local + "c").show());
+    let f = || local.show();
+    assert_eq!("<b>", f());
+
+    let mut v = Vec::new();
+    v.push(1);
+    v.push(2);
+    assert_eq!("[i1i2]", v.show());
+    let mut nested = Vec::new();
+    nested.push(v);
+    assert_eq!("[[i1i2]][[i1i2]]", nested.twice());
+    assert_eq!("[[i1i2]][]", show_with_zero(nested));
+    assert_eq!("i3i0", show_with_zero(3));
+    assert_eq!("<>", string::zero().show());
+    assert_eq!("[]", Vec::<i64>::zero().show());
+
+    let mut tags = Vec::new();
+    tags.push("t");
+    let item = Item { name: "n", tags };
+    assert_eq!("<n><t>", item.name.show() + item.tags[0].show());
+}
+
+// `i64`だけが実装している場合は、リテラルの型が`i64`になる
+trait Big { fn big(&self) -> i64; }
+impl Big for i64 { fn big(&self) -> i64 { *self * 5000000000 } }
+
+fn literals() {
+    assert_eq!(10000000000, 2.big());
+    let n = 3;
+    assert_eq!(15000000000, n.big());
+}
+
+trait Named { fn name(&self) -> string; }
+trait Greet: Named { fn greet(&self) -> string { "hello, " + self.name() } }
+trait Part: Named { fn part(&self) -> i32; }
+trait Whole: Greet + Part {}
+impl Named for Item { fn name(&self) -> string { self.name } }
+impl Greet for Item {}
+impl Part for Item { fn part(&self) -> i32 { self.tags.len() } }
+impl Whole for Item {}
+fn name<T: Named>(x: &T) -> string { x.name() }
+fn whole<T: Whole>(x: &T) -> string { name(x) + "/" + x.greet() + "/" + x.name() + "/" + x.part().to_string() }
+
+fn supertraits() {
+    assert_eq!("x/hello, x/x/0", whole(&Item { name: "x", tags: Vec::new() }));
+}
+
+trait Counter {
+    fn increment(&mut self);
+    fn count(&self) -> i32;
+    fn increment_twice(&mut self) {
+        self.increment();
+        self.increment();
+    }
+}
+struct Clicks { count: i32 }
+impl Counter for Clicks {
+    fn increment(&mut self) { self.count += 1; }
+    fn count(&self) -> i32 { self.count }
+}
+impl Counter for i32 {
+    fn increment(&mut self) { *self += 1; }
+    fn count(&self) -> i32 { *self }
+}
+impl Counter for string {
+    fn increment(&mut self) { *self += "x"; }
+    fn count(&self) -> i32 { self.len() }
+}
+fn count_twice<T: Counter>(x: T) -> i32 {
+    let mut x = x;
+    x.increment_twice();
+    x.count()
+}
+
+fn mutable_self() {
+    let mut clicks = Clicks { count: 1 };
+    clicks.increment();
+    clicks.increment_twice();
+    assert_eq!(4, clicks.count());
+    let mut n = 5;
+    n.increment_twice();
+    assert_eq!(7, n);
+    let mut s = "a";
+    s.increment_twice();
+    assert_eq!("axx", s);
+    assert_eq!(12, count_twice(10));
+    assert_eq!(4, count_twice("zz"));
+}
+
+trait Num {
+    fn plus(&self, other: &Self) -> Self;
+    fn one() -> Self;
+}
+impl Num for i32 {
+    fn plus(&self, other: &i32) -> i32 { *self + *other }
+    fn one() -> i32 { 1 }
+}
+impl Num for f64 {
+    fn plus(&self, other: &Self) -> Self { *self + *other }
+    fn one() -> Self { 1.5 }
+}
+struct Pair<T, U> { first: T, second: U }
+// 条件のある、普通の`impl`
+impl<U, T: Num> Pair<T, U> {
+    fn next(&self) -> T { self.first.plus(&T::one()) }
+    fn both(&self) -> string where T: Show, U: Show { self.first.show() + self.second.show() }
+    fn adder<V: Num>(&self, base: V) -> fn(V) -> V {
+        let one = V::one();
+        |x| {
+            let add = |y: &V| base.plus(y);
+            add(&x).plus(&one)
+        }
+    }
+}
+impl<T: Num, U: Num> Num for Pair<T, U> {
+    fn plus(&self, other: &Self) -> Self { Pair { first: self.first.plus(&other.first), second: self.second.plus(&other.second) } }
+    fn one() -> Self { Pair { first: T::one(), second: U::one() } }
+}
+fn add_one<T: Num>(x: T) -> T {
+    let add = |y: &T| y.plus(&T::one());
+    add(&x)
+}
+
+fn generic_structs() {
+    let p = Pair { first: 1, second: 2.0 };
+    assert_eq!(2, p.next());
+    assert_eq!(6.5, p.adder(3.0)(2.0));
+    let q = add_one(p);
+    assert_eq!(2, q.first);
+    assert_eq!(3.5, q.second);
+    let q: Pair<Pair<i32, i32>, f64> = Num::one();
+    assert_eq!(1, q.first.second);
+    assert_eq!("i1<a>", Pair { first: 1, second: "a" }.both());
+}
+
+// 関数に型引数と条件がある場合。条件を書く順番は、`impl`と違ってもよい
+trait Visit {
+    fn visit<T: Show + Num, U>(&self, x: T, y: U) -> string where U: Show;
+    fn visit_one<T: Num>(&self, x: T) -> T { x.plus(&T::one()) }
+}
+impl Visit for i32 {
+    fn visit<A, B: Show>(&self, x: A, y: B) -> string where A: Num, A: Show {
+        let f = || x.plus(&x).show() + y.show();
+        f() + self.show()
+    }
+}
+impl Visit for string {
+    // 条件は減らしてもよい
+    fn visit<T, U: Show>(&self, x: T, y: U) -> string { *self + y.show() }
+    fn visit_one<T>(&self, x: T) -> T { x }
+}
+fn visit<T: Visit>(x: T) -> string { x.visit(1, "a") + x.visit_one(5).show() }
+
+fn generic_functions() {
+    assert_eq!("i2<a>i7i6", visit(7));
+    assert_eq!("s<a>i5", visit("s"));
+    assert_eq!("i4i5i6", 6.visit::<i32, i32>(2, 5));
+}
+
+// 条件には、型引数以外の型も書ける
+fn show_vec<T>(x: T) -> string where Vec<T>: Show {
+    let mut v = Vec::new();
+    v.push(x);
+    v.show()
+}
+fn nest<T: Show>(x: T, depth: i32) -> string {
+    if depth == 0 { return x.show(); }
+    let mut v = Vec::new();
+    v.push(x);
+    nest(v, depth - 1)
+}
+// 全ての型に実装する
+trait Label { fn label(&self) -> string; }
+impl<T: Show> Label for T { fn label(&self) -> string { "label " + self.show() } }
+
+fn bounds() {
+    assert_eq!("[i1]", show_vec(1));
+    assert_eq!("[[[i1]]]", nest(1, 3));
+    assert_eq!("label <a>", "a".label());
+}
+
+// 同じ名前の関数
+trait Left { fn side(&self) -> string { "left" } fn len(&self) -> i32 { 100 } }
+trait Right: Left { fn side(&self) -> string { "right of " + Left::side(self) } }
+impl Left for i32 {}
+impl Right for i32 {}
+impl Left for string {}
+impl Left for Square {}
+impl Square { fn side(&self) -> string { "side" } }
+fn sides<T: Right>(x: &T) -> string { Left::side(x) + ", " + Right::side(x) }
+
+fn same_name() {
+    assert_eq!("left, right of left", sides(&1));
+    // 型が元々持っているメソッドを優先する
+    assert_eq!("side", Square { size: 1.0 }.side());
+    assert_eq!("left", Left::side(&Square { size: 1.0 }));
+    assert_eq!(3, "abc".len());
+    assert_eq!(100, Left::len(&"abc"));
+}
+
+trait Year { fn year(&self) -> i32; }
+impl Year for System::DateTime { fn year(&self) -> i32 { self.get_Year() } }
+impl Year for System::Uri { fn year(&self) -> i32 { self.get_Port() } }
+impl<T> Year for System::Collections::Generic::List<T> { fn year(&self) -> i32 { self.get_Count() } }
+impl Year for fn(i32) -> i32 { fn year(&self) -> i32 { self(2000) } }
+fn year<T: Year>(x: T) -> i32 { x.year() }
+
+fn dotnet_types() {
+    assert_eq!(2020, year(System::DateTime::.ctor(2020, 1, 1)));
+    assert_eq!(8080, System::Uri::.ctor("http://localhost:8080").year());
+    assert_eq!(0, year(System::Collections::Generic::List::<string>::.ctor()));
+    assert_eq!(2001, year(|x: i32| x + 1));
+}
+
+mod shapes {
+    pub trait Corners { fn corners(&self) -> i32; }
+    impl Corners for super::Square { fn corners(&self) -> i32 { 4 } }
+    pub mod prelude { pub use super::Corners as _; }
+}
+mod by_name {
+    use crate::shapes::Corners;
+    pub fn corners() -> i32 { crate::Square { size: 1.0 }.corners() }
+}
+mod by_glob {
+    pub fn corners() -> i32 {
+        use crate::shapes::prelude::*;
+        crate::Square { size: 1.0 }.corners()
+    }
+}
+// 条件に書いたトレイトは、取り込まなくても使える
+fn corners<T: shapes::Corners>(x: &T) -> i32 { x.corners() }
+
+fn modules() {
+    assert_eq!(4, by_name::corners());
+    assert_eq!(4, by_glob::corners());
+    assert_eq!(4, corners(&Square { size: 1.0 }));
+    assert_eq!(4, shapes::Corners::corners(&Square { size: 1.0 }));
+}
+
+trait Fallible {
+    fn fail(&self) -> !;
+    fn same(&self) -> &Self;
+    fn all(&self) -> Vec<Self>;
+    fn each(&self, f: fn(&Self)) {
+        let all = self.all();
+        let mut i = 0;
+        while i < all.len() {
+            f(&all[i]);
+            i += 1;
+        }
+    }
+}
+impl Fallible for string {
+    fn fail(&self) -> ! { panic!("{}", *self) }
+    fn same(&self) -> &string { self }
+    fn all(&self) -> Vec<string> {
+        let mut v = Vec::new();
+        v.push(*self);
+        v.push(*self + "!");
+        v
+    }
+}
+fn check<T: Fallible>(x: &T, ok: bool) -> i32 { if ok { 1 } else { x.fail() } }
+
+fn signatures() {
+    assert_eq!(1, check(&"a", true));
+    let s = "abc";
+    assert_eq!(3, s.same().len());
+    s.each(|x| println!("{}", *x));
+}
+
+fn main() {
+    basic();
+    builtin_types();
+    literals();
+    supertraits();
+    mutable_self();
+    generic_structs();
+    generic_functions();
+    bounds();
+    same_name();
+    dotnet_types();
+    modules();
+    signatures();
+}
+
+// stdout:
+// abc
+// abc!

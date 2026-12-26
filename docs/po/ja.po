@@ -1,0 +1,6435 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: The Adelie Programming Language\n"
+"POT-Creation-Date: 2026-12-26T11:18:32+09:00\n"
+"PO-Revision-Date: \n"
+"Last-Translator: \n"
+"Language-Team: \n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Language: ja\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+
+#: src/SUMMARY.md
+msgid "The Adelie Programming Language"
+msgstr "The Adelie Programming Language"
+
+#: src/SUMMARY.md
+#: src/introduction.md
+msgid "Introduction"
+msgstr "はじめに"
+
+#: src/SUMMARY.md
+#: src/getting-started/getting-started.md
+msgid "Getting started"
+msgstr "事始め"
+
+#: src/SUMMARY.md
+#: src/getting-started/installation.md
+msgid "Installation"
+msgstr "インストール"
+
+#: src/SUMMARY.md
+#: src/getting-started/compile-and-run.md
+msgid "Compiling and running"
+msgstr "コンパイルと実行"
+
+#: src/SUMMARY.md
+#: src/syntax/syntax.md
+msgid "Syntax"
+msgstr "構文"
+
+#: src/SUMMARY.md
+#: src/syntax/data-types.md
+msgid "Data types"
+msgstr "データ型"
+
+#: src/SUMMARY.md
+#: src/syntax/variable.md
+msgid "Variables"
+msgstr "変数"
+
+#: src/SUMMARY.md
+#: src/syntax/type-inference.md
+msgid "Type inference"
+msgstr "型推論"
+
+#: src/SUMMARY.md
+#: src/syntax/control.md
+msgid "Control flow"
+msgstr "制御フロー"
+
+#: src/SUMMARY.md
+#: src/syntax/function.md
+msgid "Functions"
+msgstr "関数"
+
+#: src/SUMMARY.md
+#: src/syntax/closure.md
+#: src/syntax/dotnet-library.md
+msgid "Closures"
+msgstr "クロージャ"
+
+#: src/SUMMARY.md
+#: src/syntax/struct.md
+msgid "Structs and methods"
+msgstr "構造体とメソッド"
+
+#: src/SUMMARY.md
+#: src/syntax/ownership.md
+msgid "Ownership and references"
+msgstr "所有権と参照"
+
+#: src/SUMMARY.md
+#: src/syntax/pattern.md
+msgid "Pattern matching"
+msgstr "パターンマッチ"
+
+#: src/SUMMARY.md
+#: src/syntax/option-result.md
+msgid "Option and Result"
+msgstr "OptionとResult"
+
+#: src/SUMMARY.md
+#: src/syntax/generics.md
+msgid "Generics"
+msgstr "ジェネリクス"
+
+#: src/SUMMARY.md
+#: src/syntax/trait.md
+msgid "Traits"
+msgstr "トレイト"
+
+#: src/SUMMARY.md
+#: src/syntax/standard-trait.md
+msgid "Standard traits"
+msgstr "標準のトレイト"
+
+#: src/SUMMARY.md
+#: src/syntax/iterator.md
+msgid "Iterators"
+msgstr "イテレータ"
+
+#: src/SUMMARY.md
+#: src/syntax/module.md
+msgid "Modules"
+msgstr "モジュール"
+
+#: src/SUMMARY.md
+#: src/syntax/comment.md
+msgid "Comments"
+msgstr "コメント"
+
+#: src/SUMMARY.md
+#: src/syntax/dotnet-library.md
+msgid ".NET libraries"
+msgstr ".NETライブラリ"
+
+#: src/SUMMARY.md
+#: src/syntax/foreign-function-interface.md
+msgid "External dlls"
+msgstr "外部dll"
+
+#: src/SUMMARY.md
+#: src/standard-library/standard-library.md
+msgid "Standard library"
+msgstr "標準ライブラリ"
+
+#: src/SUMMARY.md
+#: src/standard-library/builtin.md
+msgid "Built-in functions"
+msgstr "組み込み関数"
+
+#: src/SUMMARY.md
+#: src/standard-library/primitive.md
+msgid "Methods of primitive types"
+msgstr "プリミティブ型のメソッド"
+
+#: src/SUMMARY.md
+#: src/standard-library/std.md
+msgid "std"
+msgstr "std"
+
+#: src/SUMMARY.md
+#: src/sample/sample.md
+msgid "Sample programs"
+msgstr "サンプルプログラム"
+
+#: src/SUMMARY.md
+#: src/sample/hello-world.md
+msgid "Hello, world!"
+msgstr "Hello, world!"
+
+#: src/SUMMARY.md
+#: src/sample/calculator.md
+msgid "Calculator"
+msgstr "電卓"
+
+#: src/SUMMARY.md
+#: src/sample/windows-forms-application.md
+msgid "Windows Forms Application"
+msgstr "Windows Forms Application"
+
+#: src/introduction.md
+msgid "What is Adelie?"
+msgstr "Adelie とは"
+
+#: src/introduction.md
+msgid "Adelie is a statically typed language that is compatible with [.NET](https://dotnet.microsoft.com). It aims to combine the advantages of Rust and C#. Rust is excellent in speed and safety, but developing GUI applications with it is difficult. C# has the rich libraries of .NET, but its programs tend to suffer from bugs such as runtime errors. Adelie combines the two: it checks more at compile time, and can use the existing C# libraries."
+msgstr "Adelie(アデリー)は[.NET](https://dotnet.microsoft.com)互換の静的型付け言語です。RustとC#のメリットを活かした言語を目指しています。 Rustは速度や安全性において非常に優れた言語ですが、GUIアプリケーションの開発は難易度が高いです。一方のC#は.NETの優れたライブラリが充実していますが、実行時エラーなどのバグに悩まされがちです。Adelieではそれらを組み合わせ、コンパイル時のチェックを強化した上で既存のC#ライブラリを使用することができます。"
+
+#: src/introduction.md
+msgid "The basic syntax is similar to Rust, so it is easy to write for Rustaceans[^1]."
+msgstr "基本的な文法はRustに似ているため、Rustacean[^1]であれば容易にコーディングすることが可能です。"
+
+#: src/introduction.md
+msgid "Features"
+msgstr "特徴"
+
+#: src/introduction.md
+msgid "Strong data types"
+msgstr "強力なデータ型"
+
+#: src/introduction.md
+msgid "Variables that are immutable by default"
+msgstr "既定ではimmutableな変数"
+
+#: src/introduction.md
+msgid "[Type inference](syntax/type-inference.md)"
+msgstr "[型推論](syntax/type-inference.md)"
+
+#: src/introduction.md
+msgid "[Closures](syntax/closure.md)"
+msgstr "[クロージャ](syntax/closure.md)"
+
+#: src/introduction.md
+msgid "[Modules](syntax/module.md)"
+msgstr "[モジュール](syntax/module.md)"
+
+#: src/introduction.md
+msgid "[Using .NET libraries](syntax/dotnet-library.md)"
+msgstr "[.NETライブラリの利用](syntax/dotnet-library.md)"
+
+#: src/introduction.md
+msgid "[Generics](syntax/generics.md)"
+msgstr "[ジェネリクス](syntax/generics.md)"
+
+#: src/introduction.md
+msgid "[Traits](syntax/trait.md)"
+msgstr "[トレイト](syntax/trait.md)"
+
+#: src/introduction.md
+msgid "Lifetimes"
+msgstr "ライフタイム"
+
+#: src/introduction.md
+msgid "Ownership (the use of moved values is [checked](syntax/ownership.md))"
+msgstr "所有権 (移動した値の使用は[検査します](syntax/ownership.md))"
+
+#: src/introduction.md
+msgid "[Pattern matching](syntax/pattern.md)"
+msgstr "[パターンマッチング](syntax/pattern.md)"
+
+#: src/introduction.md
+msgid "[Handling missing values and errors](syntax/option-result.md)"
+msgstr "[値がない場合とエラーの処理](syntax/option-result.md)"
+
+#: src/introduction.md
+msgid "Comparison with the languages that influenced it"
+msgstr "影響を受けた言語との比較"
+
+#: src/introduction.md
+msgid "This includes features that have not been developed yet."
+msgstr "※開発前の機能を含む"
+
+#: src/introduction.md
+#: src/syntax/data-types.md
+#: src/syntax/dotnet-library.md
+msgid "Adelie"
+msgstr "Adelie"
+
+#: src/introduction.md
+msgid "Rust"
+msgstr "Rust"
+
+#: src/introduction.md
+#: src/syntax/dotnet-library.md
+msgid "C#"
+msgstr "C#"
+
+#: src/introduction.md
+msgid "**Architecture**"
+msgstr "**アーキテクチャ**"
+
+#: src/introduction.md
+msgid ".NET"
+msgstr ".NET"
+
+#: src/introduction.md
+msgid "Native"
+msgstr "ネイティブ"
+
+#: src/introduction.md
+msgid "**Paradigm**"
+msgstr "**パラダイム**"
+
+#: src/introduction.md
+msgid "Multi-paradigm"
+msgstr "マルチパラダイム"
+
+#: src/introduction.md
+msgid "**Typing**"
+msgstr "**型付け**"
+
+#: src/introduction.md
+msgid "Strong, static"
+msgstr "強い静的型付け"
+
+#: src/introduction.md
+msgid "**Type inference**"
+msgstr "**型推論**"
+
+#: src/introduction.md
+msgid "✅"
+msgstr "✅"
+
+#: src/introduction.md
+msgid "**Garbage collection**"
+msgstr "**ガベージコレクション**"
+
+#: src/introduction.md
+msgid "**Shadowing**"
+msgstr "**シャドーイング**"
+
+#: src/introduction.md
+msgid "**Function overloading**[^2]"
+msgstr "**関数オーバーロード**[^2]"
+
+#: src/introduction.md
+msgid "**Properties**"
+msgstr "**プロパティ**"
+
+#: src/introduction.md
+msgid "**Class inheritance**"
+msgstr "**クラス継承**"
+
+#: src/introduction.md
+msgid "**Variadic functions**"
+msgstr "**可変長引数**"
+
+#: src/introduction.md
+msgid "**Memory safety**"
+msgstr "**メモリ安全**"
+
+#: src/introduction.md
+msgid "**Ownership**"
+msgstr "**所有権**"
+
+#: src/introduction.md
+msgid "**Lifetimes**"
+msgstr "**ライフタイム**"
+
+#: src/introduction.md
+msgid "**Pattern matching**"
+msgstr "**パターンマッチング**"
+
+#: src/introduction.md
+msgid "Rustacean: a person who writes Rust"
+msgstr "Rustacean: Rustを書く人のこと"
+
+#: src/introduction.md
+msgid "For now, you can only call the overloaded methods of .NET."
+msgstr "現在は、オーバーロードされた.NETのメソッドを呼び出すことだけができます。"
+
+#: src/getting-started/getting-started.md
+msgid "Installing Adelie"
+msgstr "Adelieのインストール"
+
+#: src/getting-started/getting-started.md
+msgid "Compiling and running a program"
+msgstr "プログラムのコンパイルと実行"
+
+#: src/getting-started/installation.md
+msgid "Adelie is tested on Windows and Linux."
+msgstr "WindowsとLinuxで動作を確認しています。"
+
+#: src/getting-started/installation.md
+msgid "Requirements"
+msgstr "必要なもの"
+
+#: src/getting-started/installation.md
+msgid "[Rust](https://www.rust-lang.org/tools/install)"
+msgstr "[Rust](https://www.rust-lang.org/tools/install)"
+
+#: src/getting-started/installation.md
+msgid "[.NET SDK](https://dotnet.microsoft.com/download) 8.0 or later (10.0 LTS is recommended)"
+msgstr "[.NET SDK](https://dotnet.microsoft.com/download) 8.0以降 (10.0 LTSを推奨)"
+
+#: src/getting-started/installation.md
+msgid "Steps"
+msgstr "手順"
+
+#: src/getting-started/installation.md
+msgid ""
+"```\n"
+"$ cargo install --git https://github.com/kumavale/Adelie\n"
+"```"
+msgstr ""
+"```\n"
+"$ cargo install --git https://github.com/kumavale/Adelie\n"
+"```"
+
+#: src/getting-started/installation.md
+msgid "Now you can use the `adelie` command."
+msgstr "これで`adelie`コマンドが使えるようになります。"
+
+#: src/getting-started/installation.md
+msgid "Run the same command to update to a new version. To remove it, run `cargo uninstall adelie`."
+msgstr "新しいバージョンに更新する時も、同じコマンドを実行します。削除する時は、`cargo uninstall adelie`を実行します。"
+
+#: src/getting-started/installation.md
+msgid "Getting ilasm"
+msgstr "ilasmの入手"
+
+#: src/getting-started/installation.md
+msgid "The compiler uses `ilasm`, the IL assembler of .NET. If it is not installed, the compiler shows the commands to install it from NuGet when you compile a program."
+msgstr "コンパイラは、`ilasm`(.NETのILアセンブラ)を使います。`ilasm`がない場合は、コンパイルした時に、NuGetからインストールするためのコマンドを表示します。"
+
+#: src/getting-started/installation.md
+msgid "The name of the package depends on the OS and the CPU, so run the commands that are shown. They create a temporary project named `ilasm`, and use it to download the package from NuGet. After that, you can delete the `ilasm` directory."
+msgstr "パッケージの名前は、OSとCPUによって異なるので、表示されたコマンドを実行してください。このコマンドは、`ilasm`という一時的なプロジェクトを作り、それを使ってNuGetのパッケージをダウンロードします。実行した後は、作られた`ilasm`ディレクトリを削除してもかまいません。"
+
+#: src/getting-started/installation.md
+msgid "To use an `ilasm` in another place, set the environment variable `ADELIE_ILASM` to its path."
+msgstr "別の場所にある`ilasm`を使う場合は、環境変数`ADELIE_ILASM`にパスを指定します。"
+
+#: src/getting-started/installation.md
+msgid "Running in the repository"
+msgstr "リポジトリの中での実行"
+
+#: src/getting-started/installation.md
+msgid "You can also run the compiler in the repository without installing it."
+msgstr "コンパイラをインストールせずに、リポジトリの中で実行することもできます。"
+
+#: src/getting-started/installation.md
+msgid ""
+"```\n"
+"$ git clone https://github.com/kumavale/Adelie\n"
+"$ cd Adelie\n"
+"$ cargo run -- run examples/fizzbuzz.ad\n"
+"```"
+msgstr ""
+"```\n"
+"$ git clone https://github.com/kumavale/Adelie\n"
+"$ cd Adelie\n"
+"$ cargo run -- run examples/fizzbuzz.ad\n"
+"```"
+
+#: src/getting-started/compile-and-run.md
+msgid "Running a program right away"
+msgstr "すぐに実行する"
+
+#: src/getting-started/compile-and-run.md
+msgid "Pass the file that contains the `main` function to `adelie run` to compile it and then run it."
+msgstr "`adelie run`に、`main`関数があるファイルを指定すると、コンパイルしてから実行します。"
+
+#: src/getting-started/compile-and-run.md
+msgid "All arguments after the file are passed to the program. [`std::env`](../standard-library/std.md#stdenv) explains how to receive them."
+msgstr "ファイルの後ろに書いた引数は、全てプログラムに渡します。受け取り方は[`std::env`](../standard-library/std.md#stdenv)で説明しています。"
+
+#: src/getting-started/compile-and-run.md
+msgid "The exit code is the same as the one of the program. If there is a compile error, the program does not run."
+msgstr "終了コードは、実行したプログラムと同じになります。コンパイルエラーがある場合は、実行しません。"
+
+#: src/getting-started/compile-and-run.md
+msgid "Even if the program is split into several files, specify only the first one. The other files are loaded with [`mod`](../syntax/module.md)."
+msgstr "プログラムを複数のファイルに分けた場合も、指定するのは最初のファイルだけです。残りのファイルは[`mod`](../syntax/module.md)で読み込みます。"
+
+#: src/getting-started/compile-and-run.md
+msgid "Compiling"
+msgstr "コンパイル"
+
+#: src/getting-started/compile-and-run.md
+msgid "`adelie build` only compiles the program, and creates a single executable file."
+msgstr "`adelie build`は、コンパイルだけをして、実行ファイルを1つ作ります。"
+
+#: src/getting-started/compile-and-run.md
+msgid "`main.exe` (`main` on systems other than Windows) is created in the same directory as the specified file. Everything needed to run it is embedded except the .NET runtime, so it still runs if you move only this file. The [dlls specified with `#[link]`](../syntax/foreign-function-interface.md) are not embedded but copied next to it, so move them together."
+msgstr "指定したファイルと同じディレクトリに、`main.exe`(Windows以外では`main`)が作られます。実行に必要なものは、.NETのランタイム以外は全て埋め込まれているので、このファイルだけを移動しても実行できます。[`#[link]`で指定したdll](../syntax/foreign-function-interface.md)は埋め込まれずに隣にコピーされるので、一緒に移動してください。"
+
+#: src/getting-started/compile-and-run.md
+msgid "To run it on another computer, the following conditions must be met."
+msgstr "別のパソコンで実行するには、次の条件があります。"
+
+#: src/getting-started/compile-and-run.md
+msgid "The .NET runtime is installed"
+msgstr ".NETのランタイムがインストールされていること"
+
+#: src/getting-started/compile-and-run.md
+msgid "The OS and the type of the CPU are the same as those of the computer that compiled it"
+msgstr "OSとCPUの種類が、コンパイルしたパソコンと同じであること"
+
+#: src/getting-started/compile-and-run.md
+msgid "To write it to another place, specify a file or a directory with `-o`. If the directory does not exist, add `/` at the end."
+msgstr "別の場所に出力するには、`-o`でファイルかディレクトリを指定します。存在しないディレクトリを指定する場合は、最後に`/`を付けます。"
+
+#: src/getting-started/compile-and-run.md
+msgid "The executable files of programs that use [Windows Forms](../sample/windows-forms-application.md) do not open a console when they start. To see the output of `println!` and `panic!`, run them with `adelie run`."
+msgstr "[Windows Forms](../sample/windows-forms-application.md)を使うプログラムの実行ファイルは、起動してもコンソールを開きません。`println!`や`panic!`の表示を見るには、`adelie run`で実行します。"
+
+#: src/getting-started/compile-and-run.md
+msgid "Licenses when distributing"
+msgstr "配布する時のライセンス"
+
+#: src/getting-started/compile-and-run.md
+msgid "The parts of Adelie that are included in the executable file, such as the standard library, are licensed under [MIT-0](https://github.com/kumavale/Adelie/blob/main/library/LICENSE). You can distribute it without showing the copyright notice or the license of Adelie, and choose any license for your program."
+msgstr "実行ファイルに入るAdelieの標準ライブラリなどは、[MIT-0](https://github.com/kumavale/Adelie/blob/main/library/LICENSE)ライセンスです。Adelieの著作権やライセンスを表示しなくても配布できます。プログラムのライセンスは、自由に選べます。"
+
+#: src/getting-started/compile-and-run.md
+msgid "For everything that is not part of Adelie, follow the respective licenses."
+msgstr "Adelie以外のものは、それぞれのライセンスに従ってください。"
+
+#: src/getting-started/compile-and-run.md
+msgid "The executable file also contains the program that starts .NET ([MIT](https://github.com/dotnet/runtime/blob/main/LICENSE.TXT)). The compiler writes its copyright notice and license into the executable file."
+msgstr "実行ファイルには、.NETの起動用のプログラム([MIT](https://github.com/dotnet/runtime/blob/main/LICENSE.TXT))も入ります。その著作権とライセンスの文章は、コンパイラが実行ファイルの中に書き込みます。"
+
+#: src/getting-started/compile-and-run.md
+msgid "The [dlls specified with `#[link]`](../syntax/foreign-function-interface.md) are separate from the executable file."
+msgstr "[`#[link]`で指定したdll](../syntax/foreign-function-interface.md)は、実行ファイルとは別のファイルになります。"
+
+#: src/getting-started/compile-and-run.md
+msgid "Creating a dll"
+msgstr "dllを作る場合"
+
+#: src/getting-started/compile-and-run.md
+msgid "With `--emit dll`, files to be run with the `dotnet` command are created instead of an executable file."
+msgstr "`--emit dll`を付けると、実行ファイルの代わりに、`dotnet`コマンドで実行するためのファイルを作ります。"
+
+#: src/getting-started/compile-and-run.md
+msgid "File"
+msgstr "ファイル"
+
+#: src/getting-started/compile-and-run.md
+#: src/syntax/closure.md
+#: src/syntax/struct.md
+#: src/syntax/module.md
+#: src/standard-library/builtin.md
+#: src/standard-library/primitive.md
+#: src/standard-library/std.md
+#: src/sample/sample.md
+msgid "Description"
+msgstr "説明"
+
+#: src/getting-started/compile-and-run.md
+msgid "`main.dll`"
+msgstr "`main.dll`"
+
+#: src/getting-started/compile-and-run.md
+msgid "The program itself"
+msgstr "プログラム本体"
+
+#: src/getting-started/compile-and-run.md
+msgid "`main.runtimeconfig.json`"
+msgstr "`main.runtimeconfig.json`"
+
+#: src/getting-started/compile-and-run.md
+msgid "Information needed to run the program, such as the version of .NET"
+msgstr "実行に必要な.NETのバージョンなど"
+
+#: src/getting-started/compile-and-run.md
+msgid "`adelie_std.dll`"
+msgstr "`adelie_std.dll`"
+
+#: src/getting-started/compile-and-run.md
+msgid "Helper functions used by the compiler"
+msgstr "コンパイラが使う補助的な関数"
+
+#: src/getting-started/compile-and-run.md
+msgid "`*.il`"
+msgstr "`*.il`"
+
+#: src/getting-started/compile-and-run.md
+msgid "Files created during the compilation. They are not needed to run the program"
+msgstr "コンパイルの途中で作るファイル。実行には必要ありません"
+
+#: src/getting-started/compile-and-run.md
+msgid "`adelie run` also creates these files and runs them."
+msgstr "`adelie run`も、これらのファイルを作って実行します。"
+
+#: src/getting-started/compile-and-run.md
+msgid "Compile errors"
+msgstr "コンパイルエラー"
+
+#: src/getting-started/compile-and-run.md
+msgid "If there is a mistake in the program, its position and the reason are shown. Sometimes `help` also shows how to fix it."
+msgstr "プログラムに誤りがある場合は、その場所と理由が表示されます。`help`に直し方が表示されることもあります。"
+
+#: src/getting-started/compile-and-run.md
+msgid "`adelie check` only looks for errors, without creating any files."
+msgstr "`adelie check`を使うと、ファイルを作らずに、エラーだけを調べることができます。"
+
+#: src/getting-started/compile-and-run.md
+#: src/syntax/variable.md
+#: src/syntax/type-inference.md
+#: src/syntax/control.md
+#: src/syntax/closure.md
+#: src/syntax/struct.md
+#: src/syntax/ownership.md
+#: src/syntax/pattern.md
+#: src/syntax/option-result.md
+#: src/syntax/generics.md
+#: src/syntax/trait.md
+#: src/syntax/standard-trait.md
+#: src/syntax/iterator.md
+#: src/syntax/module.md
+msgid "// compile error\n"
+msgstr "// compile error\n"
+
+#: src/getting-started/compile-and-run.md
+msgid "Options"
+msgstr "オプション"
+
+#: src/getting-started/compile-and-run.md
+msgid "`adelie --help` shows the usage."
+msgstr "`adelie --help`で、使い方を表示します。"
+
+#: src/getting-started/compile-and-run.md
+msgid "`-o`, `--output <PATH>`"
+msgstr "`-o`、`--output <PATH>`"
+
+#: src/getting-started/compile-and-run.md
+msgid "The file or directory to write to. The extension of the file can be omitted"
+msgstr "出力するファイルかディレクトリを指定します。ファイルの拡張子は省略できます"
+
+#: src/getting-started/compile-and-run.md
+msgid "`--emit <KIND>`"
+msgstr "`--emit <KIND>`"
+
+#: src/getting-started/compile-and-run.md
+msgid "What `build` creates: `exe` (default), `dll` or `il`. `il` creates only the `.il` file, and does not use `ilasm`"
+msgstr "`build`で作るものを選びます。`exe`(既定)、`dll`、`il`のどれかです。`il`の場合は`.il`ファイルだけを作り、`ilasm`は使いません"
+
+#: src/getting-started/compile-and-run.md
+msgid "`--color <WHEN>`"
+msgstr "`--color <WHEN>`"
+
+#: src/getting-started/compile-and-run.md
+msgid "When to color the messages: `auto` (default), `always` or `never`"
+msgstr "メッセージの色を選びます。`auto`(既定)、`always`、`never`のどれかです"
+
+#: src/getting-started/compile-and-run.md
+msgid "`-q`, `--quiet`"
+msgstr "`-q`、`--quiet`"
+
+#: src/getting-started/compile-and-run.md
+msgid "Do not show the progress, such as `Compiling`"
+msgstr "`Compiling`などの途中経過を表示しません"
+
+#: src/getting-started/compile-and-run.md
+msgid "`-h`, `--help`"
+msgstr "`-h`、`--help`"
+
+#: src/getting-started/compile-and-run.md
+msgid "Show the usage"
+msgstr "使い方を表示します"
+
+#: src/getting-started/compile-and-run.md
+msgid "`-V`, `--version`"
+msgstr "`-V`、`--version`"
+
+#: src/getting-started/compile-and-run.md
+msgid "Show the version"
+msgstr "バージョンを表示します"
+
+#: src/getting-started/compile-and-run.md
+msgid "With `adelie run`, write the options before the file. Everything after the file becomes an argument of the program."
+msgstr "`adelie run`では、オプションはファイルより前に書きます。後ろに書いたものは、プログラムの引数になります。"
+
+#: src/getting-started/compile-and-run.md
+msgid "With `--color auto`, the messages are colored only when they are shown in a terminal. If the environment variable `NO_COLOR` is set, they are not colored."
+msgstr "`--color auto`では、メッセージを端末に表示する場合だけ、色を付けます。環境変数`NO_COLOR`を設定すると、色を付けません。"
+
+#: src/syntax/syntax.md
+msgid "The syntax of Adelie is based on Rust. The main differences from Rust are as follows."
+msgstr "Adelieの構文は、Rustを基にしています。Rustとの主な違いは次の通りです。"
+
+#: src/syntax/syntax.md
+msgid "A `&T` reference can also be used to change the value it refers to. There is no `&mut T` type."
+msgstr "`&T`の参照を使って、参照先の値を書き換えることもできます。`&mut T`型はありません。"
+
+#: src/syntax/syntax.md
+msgid "Integer calculations do not `panic!` when they overflow."
+msgstr "整数の計算があふれても、`panic!`しません。"
+
+#: src/syntax/syntax.md
+msgid "The only traits for comparison are [`Eq` and `Ord`](standard-trait.md#eq-and-ord). There are no `PartialEq` and `PartialOrd`."
+msgstr "比較のためのトレイトは、[`Eq`と`Ord`](standard-trait.md#eqとord)だけです。`PartialEq`と`PartialOrd`はありません。"
+
+#: src/syntax/syntax.md
+msgid "[Operators](standard-trait.md#operators) such as `+` can only calculate with two values of the same type. There are no traits for `+=`, which uses the same `Add` as `+`."
+msgstr "`+`などの[演算子](standard-trait.md#演算子)で計算できるのは、同じ型の値同士だけです。`+=`のためのトレイトはなく、`+`と同じ`Add`を使います。"
+
+#: src/syntax/syntax.md
+msgid "In [patterns](pattern.md), names that start with an uppercase letter are variants of enums, and names that start with a lowercase letter are variables. A pattern that is never used is an error."
+msgstr "[パターン](pattern.md)では、大文字で始まる名前が列挙型の値、小文字で始まる名前が変数になります。使われることがないパターンは、エラーになります。"
+
+#: src/syntax/syntax.md
+msgid "[`?`](option-result.md#the--operator) does not convert the type of the error. Use `map_err` to convert it if the types are different."
+msgstr "[`?`](option-result.md#演算子)は、エラーの型を変換しません。違う型の場合は、`map_err`で変換します。"
+
+#: src/syntax/syntax.md
+msgid "References cannot be used as type arguments, as in `Option<&T>`."
+msgstr "`Option<&T>`のように、参照を型引数にすることはできません。"
+
+#: src/syntax/syntax.md
+msgid "After `in` of [`for`](control.md#for), you can write ranges, `Vec`, types that implement [`Iterator`](iterator.md), and .NET collections. There is no `IntoIterator`."
+msgstr "[`for`](control.md#for)の`in`の後ろに書けるのは、範囲、`Vec`、[`Iterator`](iterator.md)を実装している型、.NETのコレクションです。`IntoIterator`はありません。"
+
+#: src/syntax/syntax.md
+msgid "An [`Iterator`](iterator.md) cannot return references. `v.iter()` copies the elements."
+msgstr "[`Iterator`](iterator.md)から、参照を取り出すことはできません。`v.iter()`は、要素をコピーします。"
+
+#: src/syntax/syntax.md
+msgid "The memory is managed by the garbage collector of .NET."
+msgstr "メモリの管理は、.NETのガベージコレクションが行います。"
+
+#: src/syntax/syntax.md
+msgid "Expressions, blocks, types and so on can be nested up to 500 levels deep. This includes the number of chained operators, as in `a + b + c`."
+msgstr "式やブロック、型などの入れ子は、500段までです。`a + b + c`のように、演算子などをつなげた数も含みます。"
+
+#: src/syntax/syntax.md
+msgid "The following syntax is not supported yet."
+msgstr "次の構文には、まだ対応していません。"
+
+#: src/syntax/syntax.md
+msgid "Patterns in `let` and parameters, such as `let Point { x, y } = p;`"
+msgstr "`let`や仮引数でのパターン。`let Point { x, y } = p;`など"
+
+#: src/syntax/syntax.md
+msgid "Copying the remaining fields from another value, as in `Point { x: 1, ..p }`"
+msgstr "`Point { x: 1, ..p }`のように、残りのフィールドを別の値からコピーすること"
+
+#: src/syntax/syntax.md
+msgid "Combining `if let` with other conditions using `&&`"
+msgstr "`if let`と他の条件を`&&`でつなぐこと"
+
+#: src/syntax/syntax.md
+msgid "Tuples such as `(i32, string)`. Only [`()`](data-types.md#unit-type) can be used"
+msgstr "`(i32, string)`のようなタプル。[`()`](data-types.md#ユニット型)だけは使えます"
+
+#: src/syntax/syntax.md
+msgid "Returning a `Result` from `main`"
+msgstr "`main`から`Result`を返すこと"
+
+#: src/syntax/syntax.md
+msgid "`break` with a value"
+msgstr "値を返す`break`"
+
+#: src/syntax/syntax.md
+msgid "Some features of [traits](trait.md#not-supported-yet), such as `dyn` and traits with type parameters"
+msgstr "[トレイト](trait.md#まだ対応していないこと)の一部。`dyn`や、型引数のあるトレイトなど"
+
+#: src/syntax/syntax.md
+msgid "`const` and `static`"
+msgstr "`const`、`static`"
+
+#: src/syntax/data-types.md
+msgid "All primitive types of Adelie correspond to .NET types."
+msgstr "Adelieでは全てのプリミティブ型を.NET型に置き換えることができます。"
+
+#: src/syntax/data-types.md
+msgid "Value types"
+msgstr "値型"
+
+#: src/syntax/data-types.md
+msgid "Integer types"
+msgstr "整数型"
+
+#: src/syntax/data-types.md
+msgid "Range"
+msgstr "範囲"
+
+#: src/syntax/data-types.md
+msgid "Size"
+msgstr "サイズ"
+
+#: src/syntax/data-types.md
+#: src/syntax/dotnet-library.md
+msgid ".NET type"
+msgstr ".NET型"
+
+#: src/syntax/data-types.md
+msgid "i32"
+msgstr "i32"
+
+#: src/syntax/data-types.md
+msgid "\\-2,147,483,648 to 2,147,483,647"
+msgstr "\\-2,147,483,648 ～ 2,147,483,647"
+
+#: src/syntax/data-types.md
+msgid "Signed 32-bit integer"
+msgstr "符号付き32ビット整数"
+
+#: src/syntax/data-types.md
+msgid "System.Int32"
+msgstr "System.Int32"
+
+#: src/syntax/data-types.md
+msgid "i64"
+msgstr "i64"
+
+#: src/syntax/data-types.md
+msgid "\\-9,223,372,036,854,775,808 to 9,223,372,036,854,775,807"
+msgstr "\\-9,223,372,036,854,775,808 ～ 9,223,372,036,854,775,807"
+
+#: src/syntax/data-types.md
+msgid "Signed 64-bit integer"
+msgstr "符号付き64ビット整数"
+
+#: src/syntax/data-types.md
+msgid "System.Int64"
+msgstr "System.Int64"
+
+#: src/syntax/data-types.md
+msgid ""
+"Integers are written in decimal. You can add `i32` or `i64` to specify the type.  \n"
+"If the type is not specified, it is [inferred](type-inference.md) from how the value is used. If that does not determine it, it is `i32`."
+msgstr ""
+"整数型は10進数での指定ができます。`i32`または`i64`を付けて、型を指定することもできます。  \n"
+"型を指定しない場合は使い方から[推論](type-inference.md)され、それでも決まらない場合は`i32`になります。"
+
+#: src/syntax/data-types.md
+#: src/syntax/type-inference.md
+msgid "// i32\n"
+msgstr "// i32\n"
+
+#: src/syntax/data-types.md
+msgid "If the result of a calculation is out of range, it does not `panic!`, and the overflowing part is discarded."
+msgstr "計算の結果が範囲を超えた場合は、`panic!`せずに、あふれた部分を捨てた値になります。"
+
+#: src/syntax/data-types.md
+msgid "// -2147483648\n"
+msgstr "// -2147483648\n"
+
+#: src/syntax/data-types.md
+msgid "Floating-point types"
+msgstr "浮動小数点数型"
+
+#: src/syntax/data-types.md
+msgid "Approximate range"
+msgstr "おおよその範囲"
+
+#: src/syntax/data-types.md
+msgid "Precision"
+msgstr "有効桁数"
+
+#: src/syntax/data-types.md
+msgid "f32"
+msgstr "f32"
+
+#: src/syntax/data-types.md
+msgid "±1.5 x 10<sup>−45</sup> to ±3.4 x 10<sup>38</sup>"
+msgstr "±1.5 x 10<sup>−45</sup> から ±3.4 x 10<sup>38</sup>"
+
+#: src/syntax/data-types.md
+msgid "~6-9 digits"
+msgstr "～6-9 桁"
+
+#: src/syntax/data-types.md
+msgid "4 bytes"
+msgstr "4 バイト"
+
+#: src/syntax/data-types.md
+msgid "System.Single"
+msgstr "System.Single"
+
+#: src/syntax/data-types.md
+msgid "f64"
+msgstr "f64"
+
+#: src/syntax/data-types.md
+msgid "±5.0 x 10<sup>−324</sup> to ±1.7 x 10<sup>308</sup>"
+msgstr "±5.0 x 10<sup>−324</sup> から ±1.7 x 10<sup>308</sup>"
+
+#: src/syntax/data-types.md
+msgid "~15-17 digits"
+msgstr "～15-17 桁"
+
+#: src/syntax/data-types.md
+msgid "8 bytes"
+msgstr "8 バイト"
+
+#: src/syntax/data-types.md
+msgid "System.Double"
+msgstr "System.Double"
+
+#: src/syntax/data-types.md
+msgid ""
+"You can add `f32` or `f64` to specify the type.  \n"
+"If the type is not specified, it is inferred from how the value is used. If that does not determine it, it is `f64`."
+msgstr ""
+"`f32`または`f64`を付けて、型を指定することができます。  \n"
+"型を指定しない場合は使い方から推論され、それでも決まらない場合は`f64`になります。"
+
+#: src/syntax/data-types.md
+msgid "Boolean type"
+msgstr "論理値型"
+
+#: src/syntax/data-types.md
+#: src/standard-library/primitive.md
+msgid "bool"
+msgstr "bool"
+
+#: src/syntax/data-types.md
+msgid "System.Boolean"
+msgstr "System.Boolean"
+
+#: src/syntax/data-types.md
+msgid "The value is `true` or `false`."
+msgstr "`true`または`false`を指定することができます。"
+
+#: src/syntax/data-types.md
+msgid "Character type"
+msgstr "文字型"
+
+#: src/syntax/data-types.md
+#: src/standard-library/primitive.md
+msgid "char"
+msgstr "char"
+
+#: src/syntax/data-types.md
+msgid "U+0000 to U+FFFF"
+msgstr "U+0000 ～ U+FFFF"
+
+#: src/syntax/data-types.md
+msgid "16 bits"
+msgstr "16ビット"
+
+#: src/syntax/data-types.md
+msgid "System.Char"
+msgstr "System.Char"
+
+#: src/syntax/data-types.md
+msgid "The `char` type represents a Unicode UTF-16 character."
+msgstr "`char`型は内部でUnicode UTF-16文字を表します。"
+
+#: src/syntax/data-types.md
+msgid "Write a single character enclosed in `'` (single quotes)."
+msgstr "「`'`(シングルクォート)」で囲った一文字を指定できます。"
+
+#: src/syntax/data-types.md
+#: src/syntax/control.md
+#: src/syntax/pattern.md
+#: src/syntax/iterator.md
+#: src/standard-library/std.md
+msgid "'a'"
+msgstr "'a'"
+
+#: src/syntax/data-types.md
+msgid "'☺'"
+msgstr "'☺'"
+
+#: src/syntax/data-types.md
+msgid "'\\n'"
+msgstr "'\\n'"
+
+#: src/syntax/data-types.md
+msgid "You can use the following escape sequences. They are the same in strings."
+msgstr "次のエスケープシーケンスを使用できます。文字列でも同じです。"
+
+#: src/syntax/data-types.md
+#: src/syntax/control.md
+#: src/syntax/closure.md
+#: src/syntax/iterator.md
+#: src/syntax/module.md
+msgid "Notation"
+msgstr "書き方"
+
+#: src/syntax/data-types.md
+msgid "Character"
+msgstr "文字"
+
+#: src/syntax/data-types.md
+msgid "`\\n`"
+msgstr "`\\n`"
+
+#: src/syntax/data-types.md
+msgid "Line feed"
+msgstr "改行"
+
+#: src/syntax/data-types.md
+msgid "`\\r`"
+msgstr "`\\r`"
+
+#: src/syntax/data-types.md
+msgid "Carriage return"
+msgstr "復帰"
+
+#: src/syntax/data-types.md
+msgid "`\\t`"
+msgstr "`\\t`"
+
+#: src/syntax/data-types.md
+msgid "Tab"
+msgstr "タブ"
+
+#: src/syntax/data-types.md
+msgid "`\\0`"
+msgstr "`\\0`"
+
+#: src/syntax/data-types.md
+msgid "Null character"
+msgstr "ヌル文字"
+
+#: src/syntax/data-types.md
+msgid "`\\\\`"
+msgstr "`\\\\`"
+
+#: src/syntax/data-types.md
+msgid "`\\`"
+msgstr "`\\`"
+
+#: src/syntax/data-types.md
+msgid "`\\'`, `\\\"`"
+msgstr "`\\'`, `\\\"`"
+
+#: src/syntax/data-types.md
+msgid "`'`, `\"`"
+msgstr "`'`、`\"`"
+
+#: src/syntax/data-types.md
+msgid "`\\u{3042}`"
+msgstr "`\\u{3042}`"
+
+#: src/syntax/data-types.md
+msgid "The character with the hexadecimal code point. This example is `あ`"
+msgstr "16進数のコードポイントで指定した文字。この例では`あ`"
+
+#: src/syntax/data-types.md
+msgid "The characters that change the direction of the text (U+202A to U+202E and U+2066 to U+2069) cannot be written directly in the source, because they can make the source look different from what it really is. If you need them, write them as in `\\u{202e}`."
+msgstr "文字を並べる向きを変える文字(U+202A～U+202EとU+2066～U+2069)を、ソースに直接書くことはできません。ソースを、実際とは違う内容に見せかけることができるためです。必要な場合は、`\\u{202e}`のように書きます。"
+
+#: src/syntax/data-types.md
+msgid "Unit type"
+msgstr "ユニット型"
+
+#: src/syntax/data-types.md
+#: src/syntax/standard-trait.md
+msgid "`()`"
+msgstr "`()`"
+
+#: src/syntax/data-types.md
+msgid "System.ValueTuple (`void` as a return value)"
+msgstr "System.ValueTuple (戻り値では`void`)"
+
+#: src/syntax/data-types.md
+msgid "This type has only one value, which is also written as `()`."
+msgstr "値が1つしかない型です。その値も`()`と書きます。"
+
+#: src/syntax/data-types.md
+msgid "It is the type of expressions that do not return a value, such as [functions without a return type](function.md#return-values), `if` without `else`, and `while`."
+msgstr "[戻り値を指定しない関数](function.md#戻り値)や、`else`のない`if`、`while`など、値を返さない式の型になります。"
+
+#: src/syntax/data-types.md
+#: src/syntax/foreign-function-interface.md
+#: src/standard-library/builtin.md
+msgid "\"hello\""
+msgstr "\"hello\""
+
+#: src/syntax/data-types.md
+msgid "// ()\n"
+msgstr "// ()\n"
+
+#: src/syntax/data-types.md
+msgid "It is mainly used as a type argument that shows that there is no value to return, as in [`Result<(), E>`](option-result.md#result)."
+msgstr "主に、[`Result<(), E>`](option-result.md#result)のように、返す値がないことを型引数で表すために使います。"
+
+#: src/syntax/data-types.md
+msgid "// The result of a closure that returns no value is `()`, so this is a value of type `Option<()>`\n"
+msgstr "// 値を返さないクロージャの結果は`()`になるので、`Option<()>`型の値になる\n"
+
+#: src/syntax/data-types.md
+#: src/syntax/closure.md
+#: src/syntax/struct.md
+#: src/syntax/ownership.md
+#: src/syntax/generics.md
+#: src/syntax/comment.md
+#: src/syntax/dotnet-library.md
+msgid "// 1\n"
+msgstr "// 1\n"
+
+#: src/syntax/data-types.md
+msgid "// Some(())\n"
+msgstr "// Some(())\n"
+
+#: src/syntax/data-types.md
+msgid "There are no types that contain several values yet, such as `(i32, string)`."
+msgstr "`(i32, string)`のように、複数の値を並べた型はまだありません。"
+
+#: src/syntax/data-types.md
+msgid "Struct types"
+msgstr "構造体型"
+
+#: src/syntax/data-types.md
+msgid "struct"
+msgstr "struct"
+
+#: src/syntax/data-types.md
+msgid "System.ValueType"
+msgstr "System.ValueType"
+
+#: src/syntax/data-types.md
+msgid "// Definition of a struct\n"
+msgstr "// 構造体定義\n"
+
+#: src/syntax/data-types.md
+msgid "// Definition of a method\n"
+msgstr "// メソッド定義\n"
+
+#: src/syntax/data-types.md
+msgid "// Create an instance\n"
+msgstr "// インスタンス化\n"
+
+#: src/syntax/data-types.md
+msgid "See [Structs and methods](struct.md) for the details."
+msgstr "詳しくは[構造体とメソッド](struct.md)で説明します。"
+
+#: src/syntax/data-types.md
+msgid "Enum types"
+msgstr "列挙型"
+
+#: src/syntax/data-types.md
+msgid "enum (without fields)"
+msgstr "enum (フィールドなし)"
+
+#: src/syntax/data-types.md
+msgid "System.Enum"
+msgstr "System.Enum"
+
+#: src/syntax/data-types.md
+msgid "enum (with fields)"
+msgstr "enum (フィールドあり)"
+
+#: src/syntax/data-types.md
+msgid "The value of an enum is one of several variants."
+msgstr "いくつかの値のうちの、どれか1つになる型です。"
+
+#: src/syntax/data-types.md
+msgid "Internally, the variants are named constants numbered from 0. You can also specify the numbers with `=`."
+msgstr "内部では「0」からの連番を振られた名前付き定数になります。`=`で値を指定することもできます。"
+
+#: src/syntax/data-types.md
+msgid "You can define methods with `impl`, in the same way as for [structs](struct.md#methods)."
+msgstr "[構造体](struct.md#メソッド)と同じように、`impl`でメソッドを定義することもできます。"
+
+#: src/syntax/data-types.md
+#: src/syntax/option-result.md
+#: src/syntax/trait.md
+#: src/syntax/standard-trait.md
+#: src/syntax/iterator.md
+#: src/syntax/dotnet-library.md
+#: src/standard-library/primitive.md
+#: src/standard-library/std.md
+msgid "// True\n"
+msgstr "// True\n"
+
+#: src/syntax/data-types.md
+#: src/syntax/standard-trait.md
+#: src/syntax/dotnet-library.md
+msgid "// False\n"
+msgstr "// False\n"
+
+#: src/syntax/data-types.md
+msgid "If you write `#[derive(Copy, Eq)]` before the declaration, the values can be compared with `==`, and are no longer moved when they are assigned to another variable. See [Standard traits](standard-trait.md) for the details."
+msgstr "宣言の前に`#[derive(Copy, Eq)]`と書くと、`==`で比較できるようになり、別の変数に入れても移動しなくなります。詳しくは[標準のトレイト](standard-trait.md)で説明します。"
+
+#: src/syntax/data-types.md
+msgid "Variants with fields"
+msgstr "フィールドのある値"
+
+#: src/syntax/data-types.md
+msgid "The variants of an enum can have fields. Declare them by writing only the types in `( )`, or the names and the types in `{ }`."
+msgstr "列挙型の値は、フィールドを持つことができます。フィールドは、`( )`の中に型だけを並べるか、`{ }`の中に名前と型を並べて宣言します。"
+
+#: src/syntax/data-types.md
+msgid "\"bye\""
+msgstr "\"bye\""
+
+#: src/syntax/data-types.md
+#: src/syntax/control.md
+#: src/syntax/pattern.md
+#: src/syntax/standard-trait.md
+msgid "\"{}, {}\""
+msgstr "\"{}, {}\""
+
+#: src/syntax/data-types.md
+msgid ""
+"// hello\n"
+"    // Write the names and the values of the fields, like a struct\n"
+msgstr ""
+"// hello\n"
+"    // 構造体と同じように、フィールドの名前と値を書く\n"
+
+#: src/syntax/data-types.md
+#: src/syntax/trait.md
+msgid "// 1, 2\n"
+msgstr "// 1, 2\n"
+
+#: src/syntax/data-types.md
+msgid "// bye\n"
+msgstr "// bye\n"
+
+#: src/syntax/data-types.md
+msgid "To use the values of the fields, find out which variant it is with [`match`](pattern.md#enums)."
+msgstr "フィールドの値を使うには、[`match`](pattern.md#列挙型)で、どの値なのかを調べます。"
+
+#: src/syntax/data-types.md
+msgid "For an enum that contains itself, use [`Box`](#box-type)."
+msgstr "自分自身を含む列挙型では、[`Box`](#box型)を使います。"
+
+#: src/syntax/data-types.md
+msgid "// -0.5\n"
+msgstr "// -0.5\n"
+
+#: src/syntax/data-types.md
+msgid "An enum that has a variant with fields cannot be converted to an integer with `as`, and the numbers cannot be specified with `=`."
+msgstr "フィールドのある値が1つでもある列挙型は、`as`で整数に変換できません。`=`で値を指定することもできません。"
+
+#: src/syntax/data-types.md
+msgid "You can also define [generic](generics.md#enums) enums."
+msgstr "[ジェネリクス](generics.md#列挙型)の列挙型も定義できます。"
+
+#: src/syntax/data-types.md
+msgid "Reference types"
+msgstr "参照型"
+
+#: src/syntax/data-types.md
+msgid "Strings"
+msgstr "文字列型"
+
+#: src/syntax/data-types.md
+#: src/standard-library/primitive.md
+msgid "string"
+msgstr "string"
+
+#: src/syntax/data-types.md
+msgid "System.String"
+msgstr "System.String"
+
+#: src/syntax/data-types.md
+msgid "In Adelie, the `string` type represents a sequence of UTF-16."
+msgstr "Adelieでは`string`型はUTF-16のシーケンスを表します。"
+
+#: src/syntax/data-types.md
+#: src/syntax/type-inference.md
+#: src/standard-library/builtin.md
+msgid "\"foo\""
+msgstr "\"foo\""
+
+#: src/syntax/data-types.md
+msgid "Strings can be concatenated with `+`, and compared with `==`, `<` and so on."
+msgstr "`+`で連結、`==`や`<`などで比較することができます。"
+
+#: src/syntax/data-types.md
+msgid "\"bar\""
+msgstr "\"bar\""
+
+#: src/syntax/data-types.md
+msgid "\"foobar\""
+msgstr "\"foobar\""
+
+#: src/syntax/data-types.md
+msgid "See [Methods of primitive types](../standard-library/primitive.md#string) for the methods you can use."
+msgstr "使用できるメソッドは[プリミティブ型のメソッド](../standard-library/primitive.md#string)にあります。"
+
+#: src/syntax/data-types.md
+msgid "Box type"
+msgstr "Box型"
+
+#: src/syntax/data-types.md
+msgid "Puts a value on the heap. Use `*` to get the value inside. The methods and fields of the value inside can be used without `*`."
+msgstr "値をヒープに置きます。中の値は`*`で取り出します。中の値のメソッドとフィールドは、`*`を付けずに使えます。"
+
+#: src/syntax/data-types.md
+#: src/standard-library/std.md
+msgid "Box"
+msgstr "Box"
+
+#: src/syntax/data-types.md
+msgid "System.Object"
+msgstr "System.Object"
+
+#: src/syntax/data-types.md
+msgid "Vec type"
+msgstr "Vec型"
+
+#: src/syntax/data-types.md
+msgid "An array whose length can be changed."
+msgstr "長さを変えられる配列です。"
+
+#: src/syntax/data-types.md
+#: src/syntax/iterator.md
+#: src/standard-library/std.md
+msgid "Vec"
+msgstr "Vec"
+
+#: src/syntax/data-types.md
+msgid "System.Collections.Generic.List"
+msgstr "System.Collections.Generic.List"
+
+#: src/syntax/data-types.md
+msgid "`pop()` removes the last element, and returns it as an [`Option`](option-result.md)."
+msgstr "`pop()`は、最後の要素を取り除いて、[`Option`](option-result.md)で返します。"
+
+#: src/syntax/data-types.md
+msgid "Using an element that is out of range throws a .NET exception, and the program exits."
+msgstr "範囲外の要素を使うと、.NETの例外が発生してプログラムが終了します。"
+
+#: src/syntax/data-types.md
+msgid "Classes"
+msgstr "クラス型"
+
+#: src/syntax/data-types.md
+msgid "class"
+msgstr "class"
+
+#: src/syntax/data-types.md
+msgid "These are the classes of the [.NET libraries](dotnet-library.md). You cannot define new classes in Adelie."
+msgstr "[.NETライブラリ](dotnet-library.md)のクラスです。Adelieで新しいクラスを定義することはできません。"
+
+#: src/syntax/data-types.md
+msgid "// foo42\n"
+msgstr "// foo42\n"
+
+#: src/syntax/data-types.md
+#: src/syntax/closure.md
+#: src/syntax/ownership.md
+#: src/syntax/standard-trait.md
+msgid "Function types"
+msgstr "関数型"
+
+#: src/syntax/data-types.md
+msgid "`fn(i32)`"
+msgstr "`fn(i32)`"
+
+#: src/syntax/data-types.md
+msgid "`System.Func<int, ValueTuple>`"
+msgstr "`System.Func<int, ValueTuple>`"
+
+#: src/syntax/data-types.md
+msgid "`fn(i32) -> string`"
+msgstr "`fn(i32) -> string`"
+
+#: src/syntax/data-types.md
+msgid "`System.Func<int, string>`"
+msgstr "`System.Func<int, string>`"
+
+#: src/syntax/data-types.md
+msgid "These are the types of functions and [closures](closure.md). `fn(i32)` is the same type as `fn(i32) -> ()`. When they are passed to a .NET method, they are [converted to `System.Action<int>`](dotnet-library.md#corresponding-types)."
+msgstr "関数や[クロージャ](closure.md)の型です。`fn(i32)`は、`fn(i32) -> ()`と同じ型です。.NETのメソッドに渡す時は、[`System.Action<int>`に変換されます](dotnet-library.md#型の対応)。"
+
+#: src/syntax/data-types.md
+#: src/syntax/ownership.md
+#: src/syntax/option-result.md
+msgid "References"
+msgstr "参照"
+
+#: src/syntax/data-types.md
+msgid "`&T` is the type that represents the place of a value of type `T`. See [Ownership and references](ownership.md) for the details."
+msgstr "`&T`は、`T`型の値がある場所を表す型です。詳しくは[所有権と参照](ownership.md)で説明します。"
+
+#: src/syntax/data-types.md
+msgid "Type conversion"
+msgstr "型変換"
+
+#: src/syntax/data-types.md
+msgid "You cannot calculate with two different numeric types. Convert them with `as`."
+msgstr "異なる数値型同士の計算はできません。`as`を使って変換します。"
+
+#: src/syntax/data-types.md
+msgid "// 3000000042\n"
+msgstr "// 3000000042\n"
+
+#: src/syntax/data-types.md
+#: src/syntax/type-inference.md
+#: src/syntax/closure.md
+#: src/syntax/pattern.md
+#: src/syntax/trait.md
+#: src/syntax/standard-trait.md
+#: src/syntax/iterator.md
+#: src/syntax/dotnet-library.md
+#: src/syntax/foreign-function-interface.md
+msgid "// 3\n"
+msgstr "// 3\n"
+
+#: src/syntax/data-types.md
+msgid "// 97\n"
+msgstr "// 97\n"
+
+#: src/syntax/data-types.md
+#: src/syntax/generics.md
+msgid "// a\n"
+msgstr "// a\n"
+
+#: src/syntax/data-types.md
+msgid "Type after the conversion"
+msgstr "変換後の型"
+
+#: src/syntax/data-types.md
+msgid "Types that can be converted"
+msgstr "変換できる型"
+
+#: src/syntax/data-types.md
+msgid "`i32`, `i64`"
+msgstr "`i32`, `i64`"
+
+#: src/syntax/data-types.md
+msgid "Integer types, floating-point types, boolean type, character type, enums without fields"
+msgstr "整数型、浮動小数点数型、論理値型、文字型、フィールドのない列挙型"
+
+#: src/syntax/data-types.md
+msgid "`f32`, `f64`"
+msgstr "`f32`, `f64`"
+
+#: src/syntax/data-types.md
+msgid "Integer types, floating-point types"
+msgstr "整数型、浮動小数点数型"
+
+#: src/syntax/data-types.md
+msgid "`char`"
+msgstr "`char`"
+
+#: src/syntax/data-types.md
+msgid "See [.NET libraries](dotnet-library.md#converting-types) for the conversion of .NET classes."
+msgstr ".NETのクラスの変換については、[.NETライブラリ](dotnet-library.md#型の変換)で説明します。"
+
+#: src/syntax/data-types.md
+msgid "To convert a value to a string, use `to_string()`. To convert a string to a number, use `System::Int32::Parse()` and so on."
+msgstr "文字列にするには`to_string()`、文字列から数値にするには`System::Int32::Parse()`などを使います。"
+
+#: src/syntax/variable.md
+msgid "Declaration and assignment"
+msgstr "宣言と代入"
+
+#: src/syntax/variable.md
+msgid ""
+"Variables are declared with `let`.  \n"
+"In most cases, the type can be omitted."
+msgstr ""
+"変数は`let`を使用して宣言します。  \n"
+"多くの場合、型名は省略可能です。"
+
+#: src/syntax/variable.md
+msgid "See [Type inference](type-inference.md) for how the type is determined if it is omitted."
+msgstr "型名を省略した場合の型の決まり方は、[型推論](type-inference.md)で説明します。"
+
+#: src/syntax/variable.md
+msgid "You do not have to initialize a variable when you declare it, but you cannot use it before it is initialized."
+msgstr "初期化は必須ではありませんが、未初期化の状態で変数を参照することはできません。"
+
+#: src/syntax/variable.md
+msgid "Mutability"
+msgstr "可変性"
+
+#: src/syntax/variable.md
+msgid "Variables are **immutable** by default."
+msgstr "変数は標準で **不変** になります。"
+
+#: src/syntax/variable.md
+msgid "To change the value, make the variable mutable with the `mut` keyword."
+msgstr "値を変更したい場合は、`mut`キーワードを使用して可変にすることができます。"
+
+#: src/syntax/variable.md
+msgid "// OK!!\n"
+msgstr "// OK!!\n"
+
+#: src/syntax/variable.md
+msgid "Shadowing"
+msgstr "シャドーイング"
+
+#: src/syntax/variable.md
+msgid ""
+"A variable hides the previous variables with the same name in its scope.  \n"
+"The types of the variables do not have to be the same."
+msgstr ""
+"スコープ毎に現れた同名の変数は前の変数を覆い隠します。  \n"
+"また、変数の型は同一である必要はありません。"
+
+#: src/syntax/type-inference.md
+msgid "In most cases, the type of a variable can be omitted. It is determined not only by the first value, but also by how the variable is used later."
+msgstr "変数の型は、多くの場合省略できます。最初の値だけではなく、後の使い方からも型が決まります。"
+
+#: src/syntax/type-inference.md
+msgid "// string\n"
+msgstr "// string\n"
+
+#: src/syntax/type-inference.md
+#: src/syntax/generics.md
+#: src/standard-library/primitive.md
+msgid "\"adelie\""
+msgstr "\"adelie\""
+
+#: src/syntax/type-inference.md
+msgid "// This makes it a `Vec<string>`\n"
+msgstr "// `Vec<string>`になる\n"
+
+#: src/syntax/type-inference.md
+#: src/syntax/struct.md
+#: src/syntax/pattern.md
+#: src/syntax/generics.md
+#: src/syntax/standard-trait.md
+#: src/syntax/iterator.md
+#: src/syntax/dotnet-library.md
+#: src/standard-library/std.md
+msgid "// 6\n"
+msgstr "// 6\n"
+
+#: src/syntax/type-inference.md
+msgid "The types of literals are also determined by how they are used. If that does not determine it, an integer is `i32`, and a floating-point number is `f64`."
+msgstr "リテラルの型も、使い方から決まります。使い方から決まらない場合は、整数は`i32`、浮動小数点数は`f64`になります。"
+
+#: src/syntax/type-inference.md
+msgid "// `i64`, because of the type of the parameter of `add`\n"
+msgstr "// `add`の仮引数の型から、`i64`になる\n"
+
+#: src/syntax/type-inference.md
+msgid "// 3000000001\n"
+msgstr "// 3000000001\n"
+
+#: src/syntax/type-inference.md
+msgid "Omitting a part of a type"
+msgstr "型の一部の省略"
+
+#: src/syntax/type-inference.md
+msgid "Write `_` for the part of the type that you want to omit."
+msgstr "型の中で省略したい部分には、「`_`」を書きます。"
+
+#: src/syntax/type-inference.md
+msgid "\"a b c\""
+msgstr "\"a b c\""
+
+#: src/syntax/type-inference.md
+#: src/syntax/trait.md
+#: src/syntax/iterator.md
+msgid "\" \""
+msgstr "\" \""
+
+#: src/syntax/type-inference.md
+msgid "Where the types are required"
+msgstr "型を書く必要がある場所"
+
+#: src/syntax/type-inference.md
+msgid "The types cannot be omitted in the following places."
+msgstr "次の場所の型は省略できません。"
+
+#: src/syntax/type-inference.md
+msgid "The parameters and the return value of a function"
+msgstr "関数の仮引数と戻り値"
+
+#: src/syntax/type-inference.md
+msgid "The fields of a struct"
+msgstr "構造体のフィールド"
+
+#: src/syntax/type-inference.md
+msgid "It is also a compile error if there is nothing that determines the type."
+msgstr "また、型を決めるための手がかりがない場合は、コンパイルエラーになります。"
+
+#: src/syntax/type-inference.md
+#: src/syntax/control.md
+#: src/syntax/ownership.md
+#: src/syntax/pattern.md
+#: src/syntax/option-result.md
+#: src/syntax/generics.md
+#: src/syntax/trait.md
+#: src/syntax/standard-trait.md
+#: src/standard-library/primitive.md
+msgid "// 0\n"
+msgstr "// 0\n"
+
+#: src/syntax/type-inference.md
+msgid "The types of the parameters and the return value of a [closure](closure.md) are also inferred from how it is used."
+msgstr "[クロージャ](closure.md)の仮引数と戻り値の型も、使い方から推論されます。"
+
+#: src/syntax/control.md
+msgid "if expressions"
+msgstr "if式"
+
+#: src/syntax/control.md
+msgid ""
+"`if` is an **expression** in Adelie, so it returns a value.  \n"
+"The types of `if` and `else` must be the same, and the result can be bound to a variable.  \n"
+"The condition must be of type `bool`."
+msgstr ""
+"Adelieの`if`は **式** であるため、値を返します。  \n"
+"`if`と`else`の型が一致している場合のみコンパイルが通り、変数に束縛することができます。  \n"
+"条件は`bool`型でなければなりません。"
+
+#: src/syntax/control.md
+msgid "\"FizzBuzz\""
+msgstr "\"FizzBuzz\""
+
+#: src/syntax/control.md
+msgid "\"Fizz\""
+msgstr "\"Fizz\""
+
+#: src/syntax/control.md
+msgid "\"Buzz\""
+msgstr "\"Buzz\""
+
+#: src/syntax/control.md
+msgid "match expressions"
+msgstr "match式"
+
+#: src/syntax/control.md
+msgid "`match` chooses what to do depending on a value. It returns a value, like `if`."
+msgstr "値によって処理を分けます。`if`と同じように、値を返します。"
+
+#: src/syntax/control.md
+msgid "\"Sunday\""
+msgstr "\"Sunday\""
+
+#: src/syntax/control.md
+msgid "\"Saturday\""
+msgstr "\"Saturday\""
+
+#: src/syntax/control.md
+msgid "\"weekday\""
+msgstr "\"weekday\""
+
+#: src/syntax/control.md
+msgid "\"invalid day\""
+msgstr "\"invalid day\""
+
+#: src/syntax/control.md
+msgid "// Saturday\n"
+msgstr "// Saturday\n"
+
+#: src/syntax/control.md
+msgid "It can also take out the values inside enums and structs. See [Pattern matching](pattern.md) for the details."
+msgstr "列挙型や構造体の中の値を取り出すこともできます。詳しくは[パターンマッチ](pattern.md)で説明します。"
+
+#: src/syntax/control.md
+msgid "If you check only one pattern, you can also use `if let` and `while let`. See [if let and while let](pattern.md#if-let-and-while-let) for the details."
+msgstr "1つのパターンだけを調べる場合は、`if let`と`while let`も使えます。詳しくは[if letとwhile let](pattern.md#if-letとwhile-let)で説明します。"
+
+#: src/syntax/control.md
+#: src/syntax/pattern.md
+msgid "// 80\n"
+msgstr "// 80\n"
+
+#: src/syntax/control.md
+msgid "Loops"
+msgstr "ループ"
+
+#: src/syntax/control.md
+msgid "There are three kinds of loops: `for`, `while` and `loop`."
+msgstr "ループには、`for`、`while`、`loop`を使用できます。"
+
+#: src/syntax/control.md
+#: src/syntax/dotnet-library.md
+msgid "for"
+msgstr "for"
+
+#: src/syntax/control.md
+msgid "`for` takes the values out of a range, a `Vec` and so on one by one, and repeats the body for each of them."
+msgstr "`for`は、範囲や`Vec`などの値を1つずつ取り出して、繰り返します。"
+
+#: src/syntax/control.md
+msgid "// 0 1 2\n"
+msgstr "// 0 1 2\n"
+
+#: src/syntax/control.md
+#: src/syntax/iterator.md
+#: src/standard-library/std.md
+msgid "'c'"
+msgstr "'c'"
+
+#: src/syntax/control.md
+#: src/syntax/iterator.md
+msgid "// a b c\n"
+msgstr "// a b c\n"
+
+#: src/syntax/control.md
+#: src/syntax/option-result.md
+#: src/syntax/iterator.md
+#: src/syntax/dotnet-library.md
+msgid "\"Taro\""
+msgstr "\"Taro\""
+
+#: src/syntax/control.md
+#: src/syntax/iterator.md
+#: src/syntax/dotnet-library.md
+msgid "\"Hanako\""
+msgstr "\"Hanako\""
+
+#: src/syntax/control.md
+msgid "// 4 6\n"
+msgstr "// 4 6\n"
+
+#: src/syntax/control.md
+msgid "You can write the following values after `in`."
+msgstr "`in`の後ろには、次の値を書けます。"
+
+#: src/syntax/control.md
+msgid "Value of the variable"
+msgstr "変数に入る値"
+
+#: src/syntax/control.md
+#: src/standard-library/std.md
+msgid "`a..b`"
+msgstr "`a..b`"
+
+#: src/syntax/control.md
+msgid "From `a` up to, but not including, `b`. If `a` is greater than or equal to `b`, the body never runs"
+msgstr "`a`から`b`の前まで。`a`が`b`以上の場合は、1回も繰り返さない"
+
+#: src/syntax/control.md
+msgid "`a..=b`"
+msgstr "`a..=b`"
+
+#: src/syntax/control.md
+msgid "From `a` to `b`, including `b`"
+msgstr "`a`から`b`まで"
+
+#: src/syntax/control.md
+msgid "[Iterators](iterator.md)"
+msgstr "[イテレータ](iterator.md)"
+
+#: src/syntax/control.md
+msgid "The values taken out of a type that implements `Iterator`"
+msgstr "`Iterator`を実装している型から取り出した値"
+
+#: src/syntax/control.md
+msgid "`&v`"
+msgstr "`&v`"
+
+#: src/syntax/control.md
+msgid "References to the elements of the `Vec`"
+msgstr "`Vec`の要素の参照"
+
+#: src/syntax/control.md
+#: src/syntax/iterator.md
+msgid "`v`"
+msgstr "`v`"
+
+#: src/syntax/control.md
+msgid "The elements of the `Vec`. `v` is [moved](ownership.md), so it cannot be used afterwards"
+msgstr "`Vec`の要素。`v`は[移動](ownership.md)するので、後では使えない"
+
+#: src/syntax/control.md
+msgid ".NET collections"
+msgstr ".NETのコレクション"
+
+#: src/syntax/control.md
+msgid "The elements of a type that implements [`IEnumerable<T>`](dotnet-library.md#for), such as `Dictionary`"
+msgstr "`Dictionary`など、[`IEnumerable<T>`](dotnet-library.md#for)を実装している型の要素"
+
+#: src/syntax/control.md
+msgid "Both ends of a range are of type `i32`, `i64` or `char`. They are calculated only once, before the loop starts. A range can also be [stored in a variable](iterator.md#ranges)."
+msgstr "範囲の両端は、`i32`、`i64`、`char`のどれかです。繰り返す前に、1回だけ計算します。[変数に入れる](iterator.md#範囲)こともできます。"
+
+#: src/syntax/control.md
+msgid "You can change the elements of a `Vec` through the references."
+msgstr "参照を使って、`Vec`の要素を変更できます。"
+
+#: src/syntax/control.md
+msgid "While looping with `for x in &v`, you cannot change the length with `v.push(..)` and so on."
+msgstr "`for x in &v`で繰り返している間に、`v.push(..)`などで長さを変えることはできません。"
+
+#: src/syntax/control.md
+msgid "To take the characters out of a string, write `for c in text.chars()`."
+msgstr "文字列の文字を取り出すには、`for c in text.chars()`と書きます。"
+
+#: src/syntax/control.md
+#: src/syntax/struct.md
+#: src/syntax/ownership.md
+#: src/syntax/pattern.md
+#: src/syntax/trait.md
+msgid "// 11\n"
+msgstr "// 11\n"
+
+#: src/syntax/control.md
+msgid "// 63\n"
+msgstr "// 63\n"
+
+#: src/syntax/control.md
+msgid "You can also write a [pattern](pattern.md) between `for` and `in`. Only patterns that match all values can be used. If you do not use the value, write `_`."
+msgstr "`for`と`in`の間には、[パターン](pattern.md)も書けます。全ての値に当てはまるパターンだけを使えます。値を使わない場合は、`_`と書きます。"
+
+#: src/syntax/control.md
+msgid "\"!\""
+msgstr "\"!\""
+
+#: src/syntax/control.md
+msgid "// !!!\n"
+msgstr "// !!!\n"
+
+#: src/syntax/control.md
+msgid "while and loop"
+msgstr "whileとloop"
+
+#: src/syntax/control.md
+msgid "`while` repeats the body while the condition is `true`. `loop` repeats it until it is exited with `break`."
+msgstr "`while`は、条件が`true`の間、繰り返します。`loop`は、`break`で抜けるまで繰り返します。"
+
+#: src/syntax/control.md
+#: src/syntax/trait.md
+#: src/syntax/iterator.md
+msgid "// 10\n"
+msgstr "// 10\n"
+
+#: src/syntax/control.md
+msgid "break and continue"
+msgstr "breakとcontinue"
+
+#: src/syntax/control.md
+msgid "`break` exits the loop. `continue` skips the rest of the body, and goes on to the next iteration. Both can be used in all loops."
+msgstr "`break`はループを抜けます。`continue`は、本体の残りを飛ばして、次の繰り返しに進みます。どちらも、全てのループで使えます。"
+
+#: src/syntax/control.md
+msgid "// 1 3 5\n"
+msgstr "// 1 3 5\n"
+
+#: src/syntax/control.md
+msgid "In nested loops, they apply to the innermost one. To apply them to an outer loop, write a label such as `'name:` before the loop, and write `break 'name;` or `continue 'name;`."
+msgstr "ループが重なっている場合は、最も内側のループが対象になります。外側のループを対象にするには、ループの前に`'名前:`というラベルを付けて、`break '名前;`や`continue '名前;`と書きます。"
+
+#: src/syntax/control.md
+msgid "// The prime numbers less than 20\n"
+msgstr "// 20より小さい素数\n"
+
+#: src/syntax/control.md
+msgid "// 2 3 5 7 11 13 17 19\n"
+msgstr "// 2 3 5 7 11 13 17 19\n"
+
+#: src/syntax/control.md
+msgid "`break` cannot return a value yet, as in `break value;`."
+msgstr "`break 値;`のように、`break`で値を返すことは、まだできません。"
+
+#: src/syntax/control.md
+msgid "Block expressions"
+msgstr "ブロック式"
+
+#: src/syntax/control.md
+msgid "A block enclosed in `{` and `}` is also an **expression**. If you omit the `;` of the last expression, its value becomes the value of the block."
+msgstr "`{`から`}`で囲まれたブロックも **式** です。最後の式の`;`を省略すると、その値がブロックの値になります。"
+
+#: src/syntax/function.md
+msgid ""
+"A function declaration starts with `fn`.  \n"
+"In Adelie, the program starts at the function `main()`."
+msgstr ""
+"`fn`から始まる文は関数宣言になります。  \n"
+"Adelieでは`main()`から始まる関数がエントリーポイントになります。"
+
+#: src/syntax/function.md
+msgid "\"foo!\""
+msgstr "\"foo!\""
+
+#: src/syntax/function.md
+msgid "Parameters"
+msgstr "引数"
+
+#: src/syntax/function.md
+msgid "A function receives arguments if you specify the names and the types of the parameters."
+msgstr "仮引数名及び型名を指定することで、引数を受け取ることができます。"
+
+#: src/syntax/function.md
+msgid "Return values"
+msgstr "戻り値"
+
+#: src/syntax/function.md
+msgid ""
+"A function returns a value if you specify the type after `->`.  \n"
+"If you do not specify it, the function returns the [`()` type](data-types.md#unit-type). `fn foo()` means the same as `fn foo() -> ()`."
+msgstr ""
+"「`->`」の後に型名を指定することで、値を返すことができます。  \n"
+"戻り値を指定しない場合は、[`()`型](data-types.md#ユニット型)を返す関数になります。`fn foo()`は、`fn foo() -> ()`と同じ意味です。"
+
+#: src/syntax/function.md
+msgid "In the last expression, `return` and `;` can be omitted."
+msgstr "最後の式は`return`と`;`を省略することができます。"
+
+#: src/syntax/function.md
+msgid "Functions that never return"
+msgstr "戻らない関数"
+
+#: src/syntax/function.md
+msgid ""
+"If a function never returns to its caller, for example because it exits the program, write `!` as the type of the return value.  \n"
+"It can be called wherever a value of any type is needed."
+msgstr ""
+"プログラムを終了する場合など、呼び出し元に戻らない関数の戻り値は、「`!`」と書きます。  \n"
+"どの型の値が必要な場所でも呼び出すことができます。"
+
+#: src/syntax/function.md
+#: src/syntax/closure.md
+#: src/syntax/struct.md
+#: src/syntax/ownership.md
+#: src/syntax/generics.md
+#: src/syntax/standard-trait.md
+#: src/syntax/iterator.md
+msgid "// 2\n"
+msgstr "// 2\n"
+
+#: src/syntax/function.md
+#: src/sample/calculator.md
+msgid "\"division by zero\""
+msgstr "\"division by zero\""
+
+#: src/syntax/function.md
+#: src/sample/calculator.md
+msgid "\"error: {}\""
+msgstr "\"error: {}\""
+
+#: src/syntax/function.md
+#: src/syntax/generics.md
+msgid "Functions as values"
+msgstr "値としての関数"
+
+#: src/syntax/function.md
+msgid "Functions can be stored in variables and passed to other functions. See [Closures](closure.md) for the details."
+msgstr "関数は、変数に入れたり、別の関数に渡したりすることができます。詳しくは[クロージャ](closure.md)で説明します。"
+
+#: src/syntax/function.md
+#: src/syntax/struct.md
+#: src/syntax/ownership.md
+msgid "// 7\n"
+msgstr "// 7\n"
+
+#: src/syntax/closure.md
+msgid "A closure is a function that can be written directly in an expression. It can be stored in a variable, or passed to another function."
+msgstr "クロージャは、式の中に直接書ける関数です。変数に入れたり、別の関数に渡したりすることができます。"
+
+#: src/syntax/closure.md
+msgid "Write the parameters between `|` and `|`, followed by the expression that is the body."
+msgstr "「`|`」と「`|`」の間に仮引数を、その後ろに本体となる式を書きます。"
+
+#: src/syntax/closure.md
+msgid "`\\|x: i32\\| x + 1`"
+msgstr "`\\|x: i32\\| x + 1`"
+
+#: src/syntax/closure.md
+msgid "One parameter"
+msgstr "仮引数が1つ"
+
+#: src/syntax/closure.md
+msgid "`\\|\\| 42`"
+msgstr "`\\|\\| 42`"
+
+#: src/syntax/closure.md
+msgid "No parameters"
+msgstr "仮引数なし"
+
+#: src/syntax/closure.md
+msgid "`\\|x: i32\\| { .. }`"
+msgstr "`\\|x: i32\\| { .. }`"
+
+#: src/syntax/closure.md
+msgid "The body is a block. `return` can also be used"
+msgstr "本体がブロック。`return`も使える"
+
+#: src/syntax/closure.md
+msgid "`\\|x: i32\\| -> i64 { .. }`"
+msgstr "`\\|x: i32\\| -> i64 { .. }`"
+
+#: src/syntax/closure.md
+msgid "With the type of the return value. The body must be a block"
+msgstr "戻り値の型を指定。本体はブロックに限る"
+
+#: src/syntax/closure.md
+msgid "Omitting the types"
+msgstr "型の省略"
+
+#: src/syntax/closure.md
+msgid "The types of the parameters can be omitted if they can be inferred from how the closure is used."
+msgstr "仮引数の型は、クロージャの使い方から推論できる場合は省略できます。"
+
+#: src/syntax/closure.md
+msgid "// Determined by the arguments of the first call\n"
+msgstr "// 最初に呼び出す時の引数から決まる\n"
+
+#: src/syntax/closure.md
+msgid "// Determined by the type of the parameter it is passed to\n"
+msgstr "// 渡す先の型から決まる\n"
+
+#: src/syntax/closure.md
+msgid "// 50\n"
+msgstr "// 50\n"
+
+#: src/syntax/closure.md
+msgid ""
+"A closure cannot be called with arguments of different types.  \n"
+"It is a compile error if nothing determines the type."
+msgstr ""
+"1つのクロージャを、異なる型の引数で呼び出すことはできません。  \n"
+"どこからも型が決まらない場合は、コンパイルエラーになります。"
+
+#: src/syntax/closure.md
+msgid "Capturing variables"
+msgstr "変数の参照"
+
+#: src/syntax/closure.md
+msgid "A closure can use the variables of the outer function. The variables are **shared** by the outer function and the closure."
+msgstr "クロージャの中では、外側の関数の変数を使うことができます。変数は、外側の関数とクロージャで **共有** します。"
+
+#: src/syntax/closure.md
+msgid "The shared variables can be used even after the outer function has ended."
+msgstr "共有した変数は、外側の関数が終わった後も使うことができます。"
+
+#: src/syntax/closure.md
+msgid "However, `&T` [references](ownership.md) cannot be used in a closure. `&self` is also a reference, so store the fields you need in variables first."
+msgstr "ただし、`&T`の[参照](ownership.md)は、クロージャの中では使えません。`&self`も参照なので、必要なフィールドを変数に入れてから使います。"
+
+#: src/syntax/closure.md
+msgid "\"clicked: {}\""
+msgstr "\"clicked: {}\""
+
+#: src/syntax/closure.md
+#: src/syntax/pattern.md
+msgid "\"OK\""
+msgstr "\"OK\""
+
+#: src/syntax/closure.md
+msgid "The type of a function or a closure is written as `fn(types of the parameters) -> type of the return value`. If there is no return value, omit `->` and everything after it."
+msgstr "関数やクロージャの型は、`fn(仮引数の型) -> 戻り値の型`と書きます。戻り値がない場合は、`->`から後ろを省略します。"
+
+#: src/syntax/closure.md
+msgid "\"double\""
+msgstr "\"double\""
+
+#: src/syntax/closure.md
+msgid "\"square\""
+msgstr "\"square\""
+
+#: src/syntax/closure.md
+msgid "// Enclose the field in `()` to call the function in it\n"
+msgstr "// フィールドに入っている関数を呼び出すには、`()`で囲む\n"
+
+#: src/syntax/closure.md
+#: src/syntax/dotnet-library.md
+msgid "\"{}: {}\""
+msgstr "\"{}: {}\""
+
+#: src/syntax/closure.md
+msgid "A function can also receive a function and return a new one."
+msgstr "関数を受け取って、新しい関数を返すこともできます。"
+
+#: src/syntax/closure.md
+#: src/syntax/trait.md
+#: src/syntax/standard-trait.md
+msgid "// 8\n"
+msgstr "// 8\n"
+
+#: src/syntax/closure.md
+msgid ""
+"Functions declared with `fn` can also be used as values, like `double` in the example above.  \n"
+"[Generic functions](generics.md) can be used if you write the type arguments, as in `id::<i32>`, or if the type they are assigned to determines them.  \n"
+"Methods, constructors, `Vec::new` and overloaded .NET methods cannot be used as values. Call them in a closure instead."
+msgstr ""
+"上の例の`double`のように、`fn`で宣言した関数も値として使うことができます。  \n"
+"[ジェネリックな関数](generics.md)は、`id::<i32>`のように型引数を書くか、入れる先の型から決まる場合に使えます。  \n"
+"メソッド、コンストラクタ、`Vec::new`と、オーバーロードされた.NETのメソッドは、値として使えません。クロージャの中で呼び出してください。"
+
+#: src/syntax/closure.md
+#: src/syntax/iterator.md
+#: src/syntax/dotnet-library.md
+#: src/standard-library/primitive.md
+msgid "// 5\n"
+msgstr "// 5\n"
+
+#: src/syntax/closure.md
+msgid "Closures that do not return a value"
+msgstr "値を返さないクロージャ"
+
+#: src/syntax/closure.md
+msgid "A closure that returns a value cannot be used where the type is `fn(i32)`, which has no return value. Add `;` to discard the value."
+msgstr "戻り値のない`fn(i32)`型の場所に、値を返すクロージャを入れることはできません。`;`を付けて値を捨てます。"
+
+#: src/syntax/struct.md
+msgid "Defining a struct"
+msgstr "構造体の定義"
+
+#: src/syntax/struct.md
+msgid "`struct` defines a type that combines several values."
+msgstr "`struct`で、複数の値をまとめた型を定義します。"
+
+#: src/syntax/struct.md
+msgid "To create the value of a struct, write the names and the values of all fields. The fields can be written in any order, and the values are calculated in the order you write them."
+msgstr "構造体の値は、全てのフィールドの名前と値を書いて作ります。フィールドはどの順番に書いても良く、値は書いた順番に計算します。"
+
+#: src/syntax/struct.md
+msgid "If a variable has the same name as the field, you can write only the name."
+msgstr "フィールドと同じ名前の変数がある場合は、名前だけを書くことができます。"
+
+#: src/syntax/struct.md
+msgid "// The same as `Point { y: 4, x: x }`\n"
+msgstr "// `Point { y: 4, x: x }`と同じ\n"
+
+#: src/syntax/struct.md
+msgid "To change the value of a field, the variable must be `mut`."
+msgstr "フィールドの値を変更するには、変数を`mut`にする必要があります。"
+
+#: src/syntax/struct.md
+#: src/syntax/option-result.md
+#: src/syntax/iterator.md
+msgid "Methods"
+msgstr "メソッド"
+
+#: src/syntax/struct.md
+msgid "Define the functions of a struct in `impl`. `Self` represents the type of the `impl`."
+msgstr "`impl`の中に、構造体の関数を定義します。`Self`は、`impl`の型を表します。"
+
+#: src/syntax/struct.md
+msgid "// A function that does not receive `self` is called as `Counter::new()`\n"
+msgstr "// `self`を受け取らない関数は、`Counter::new()`のように呼び出す\n"
+
+#: src/syntax/struct.md
+msgid "// A method that reads the value\n"
+msgstr "// 値を読むメソッド\n"
+
+#: src/syntax/struct.md
+msgid "// A method that changes the value\n"
+msgstr "// 値を変更するメソッド\n"
+
+#: src/syntax/struct.md
+msgid "First parameter"
+msgstr "仮引数の先頭"
+
+#: src/syntax/struct.md
+#: src/standard-library/std.md
+msgid "None"
+msgstr "なし"
+
+#: src/syntax/struct.md
+msgid "Called as `Type::function()`"
+msgstr "`型名::関数名()`で呼び出す"
+
+#: src/syntax/struct.md
+msgid "`&self`"
+msgstr "`&self`"
+
+#: src/syntax/struct.md
+msgid "Called as `value.function()`. It cannot change the values of the fields"
+msgstr "`値.関数名()`で呼び出す。フィールドの値は変更できない"
+
+#: src/syntax/struct.md
+msgid "`&mut self`"
+msgstr "`&mut self`"
+
+#: src/syntax/struct.md
+msgid "Called as `value.function()`. It can change the values of the fields. The variable must be `mut`"
+msgstr "`値.関数名()`で呼び出す。フィールドの値を変更できる。変数は`mut`に限る"
+
+#: src/syntax/struct.md
+#: src/syntax/module.md
+msgid "`self`"
+msgstr "`self`"
+
+#: src/syntax/struct.md
+msgid "Called as `value.function()`. It [moves](ownership.md) the value"
+msgstr "`値.関数名()`で呼び出す。値を[移動](ownership.md)する"
+
+#: src/syntax/struct.md
+msgid "Use a method that receives `self` without `&` to take a value out and return it, or to change the value and return it. If the type does not implement [`Copy`](standard-trait.md#copy), the original variable cannot be used after the call. With `mut self`, the method can change the value it received."
+msgstr "`&`のない`self`を受け取るメソッドは、値を取り出して返す場合や、値を作り替えて返す場合に使います。[`Copy`](standard-trait.md#copy)を実装していない型の場合、呼び出した後は、元の変数を使えません。`mut self`と書くと、受け取った値を変更できます。"
+
+#: src/syntax/struct.md
+#: src/syntax/generics.md
+#: src/syntax/trait.md
+#: src/syntax/standard-trait.md
+#: src/syntax/iterator.md
+#: src/syntax/dotnet-library.md
+#: src/standard-library/builtin.md
+msgid "\"a\""
+msgstr "\"a\""
+
+#: src/syntax/struct.md
+#: src/syntax/generics.md
+#: src/syntax/trait.md
+#: src/syntax/standard-trait.md
+msgid "\"b\""
+msgstr "\"b\""
+
+#: src/syntax/struct.md
+msgid "Notes"
+msgstr "注意点"
+
+#: src/syntax/struct.md
+msgid "After assigning the value of a struct to another variable, the original variable cannot be used. See [Ownership and references](ownership.md) for the details."
+msgstr "構造体の値を別の変数に入れると、元の変数は使えなくなります。詳しくは[所有権と参照](ownership.md)で説明します。"
+
+#: src/syntax/struct.md
+msgid "To compare structs with `==`, calculate with `+`, or show them with `println!`, implement the [standard traits](standard-trait.md)."
+msgstr "構造体の値を、`==`で比較したり、`+`で計算したり、`println!`で表示したりするには、[標準のトレイト](standard-trait.md)を実装します。"
+
+#: src/syntax/struct.md
+msgid "A field cannot directly contain a value of the same type as the struct itself, because its size could not be determined. It can contain it in a `Vec<T>`."
+msgstr "自分自身と同じ型の値を、直接フィールドに入れることはできません。大きさが決まらないためです。`Vec<T>`に入れると、持つことができます。"
+
+#: src/syntax/struct.md
+msgid "To decide the types of the fields later, use [generics](generics.md)."
+msgstr "フィールドの型を後から決めたい場合は、[ジェネリクス](generics.md)を使います。"
+
+#: src/syntax/struct.md
+msgid "To define methods that several types have in common, use [traits](trait.md)."
+msgstr "複数の型に共通するメソッドを定義したい場合は、[トレイト](trait.md)を使います。"
+
+#: src/syntax/ownership.md
+#: src/syntax/pattern.md
+msgid "Moving values"
+msgstr "値の移動"
+
+#: src/syntax/ownership.md
+msgid "When you assign the value of a struct or a `Vec` to another variable, or pass it to a function, the value is **moved**. The variable cannot be used after the move."
+msgstr "構造体や`Vec`の値を、別の変数に入れたり、関数に渡したりすると、値は **移動** します。移動した後の変数は使えません。"
+
+#: src/syntax/ownership.md
+msgid "A value is also moved in the following cases."
+msgstr "次の場合も、値は移動します。"
+
+#: src/syntax/ownership.md
+msgid "Calling a method that receives [`self`](struct.md#methods) without `&`"
+msgstr "`&`のない[`self`](struct.md#メソッド)を受け取るメソッドを呼び出す時"
+
+#: src/syntax/ownership.md
+msgid "Calculating with an [operator](standard-trait.md#operators) such as `+`"
+msgstr "`+`などの[演算子](standard-trait.md#演算子)で計算する時"
+
+#: src/syntax/ownership.md
+msgid "Taking a value out into a variable with [`match` or `if let`](pattern.md#moving-values)"
+msgstr "[`match`や`if let`](pattern.md#値の移動)で、値を変数に取り出す時"
+
+#: src/syntax/ownership.md
+msgid "Taking a value out with [`?`](option-result.md#the--operator)"
+msgstr "[`?`](option-result.md#演算子)で、値を取り出す時"
+
+#: src/syntax/ownership.md
+msgid "Comparing values with `==` and so on, or passing them to built-in functions such as `println!`, does not move them."
+msgstr "`==`などで比較する時と、`println!`などの組み込み関数に渡す時は、値は移動しません。"
+
+#: src/syntax/ownership.md
+msgid "To keep the original value, pass a copy created with [`clone()`](standard-trait.md#clone)."
+msgstr "元の値を残したい場合は、[`clone()`](standard-trait.md#clone)で複製した値を渡します。"
+
+#: src/syntax/ownership.md
+msgid "A `mut` variable can be used again after assigning a new value to it."
+msgstr "`mut`の変数には、新しい値を入れて、もう一度使うことができます。"
+
+#: src/syntax/ownership.md
+msgid "Types that are copied"
+msgstr "コピーされる型"
+
+#: src/syntax/ownership.md
+msgid "The values of the following types are copied instead of moved. The original variable can still be used."
+msgstr "次の型の値は、移動せずにコピーされます。元の変数もそのまま使えます。"
+
+#: src/syntax/ownership.md
+msgid "Integer types, floating-point types, the boolean type, the character type and the unit type"
+msgstr "整数型、浮動小数点数型、論理値型、文字型、ユニット型"
+
+#: src/syntax/ownership.md
+msgid "`string`"
+msgstr "`string`"
+
+#: src/syntax/ownership.md
+#: src/syntax/dotnet-library.md
+msgid "`&T`"
+msgstr "`&T`"
+
+#: src/syntax/ownership.md
+msgid "The types of .NET libraries. For classes, both variables refer to the same object"
+msgstr ".NETライブラリの型。クラスの場合は、どちらの変数も同じオブジェクトを指します"
+
+#: src/syntax/ownership.md
+msgid "The values of the following types are moved."
+msgstr "次の型の値は移動します。"
+
+#: src/syntax/ownership.md
+msgid "`Vec<T>` and `Box<T>`"
+msgstr "`Vec<T>`と`Box<T>`"
+
+#: src/syntax/ownership.md
+msgid "Structs and enums that you define"
+msgstr "自分で定義した構造体と列挙型"
+
+#: src/syntax/ownership.md
+msgid "The type parameter `T` of [generics](generics.md), because it is not known which type it will be"
+msgstr "[ジェネリクス](generics.md)の型引数`T`。どの型になるか分からないためです"
+
+#: src/syntax/ownership.md
+msgid "The types that you define are copied if they implement [`Copy`](standard-trait.md#copy). Type parameters are copied if they have the bound `T: Copy`."
+msgstr "自分で定義した型は、[`Copy`](standard-trait.md#copy)を実装すると、コピーされるようになります。型引数は、`T: Copy`という条件を付けると、コピーされるようになります。"
+
+#: src/syntax/ownership.md
+#: src/syntax/generics.md
+#: src/syntax/standard-trait.md
+#: src/syntax/iterator.md
+msgid "\"{} {}\""
+msgstr "\"{} {}\""
+
+#: src/syntax/ownership.md
+msgid "// 1 5\n"
+msgstr "// 1 5\n"
+
+#: src/syntax/ownership.md
+msgid "To pass a value to a function without moving it, use a reference. `&T` is the type of a reference, and `&a` is a reference to `a`."
+msgstr "値を移動せずに関数に渡すには、参照を使います。`&T`が参照の型、`&a`が`a`の参照です。"
+
+#: src/syntax/ownership.md
+msgid "Add `*` to use the value that a reference refers to. You can omit `*` when you call a method, or use a field or an element."
+msgstr "参照先の値を使うには`*`を付けます。メソッドを呼び出す時と、フィールドや要素を使う時は、`*`を省略できます。"
+
+#: src/syntax/ownership.md
+msgid "As in this example, you can also change the value through a `&T` reference."
+msgstr "この例のように、`&T`の参照を使って、参照先の値を変更することもできます。"
+
+#: src/syntax/ownership.md
+msgid "Changes through references are not checked yet. They can also change the value of a variable that is not `mut`, so it is recommended to make the variables you change `mut`."
+msgstr "参照を使った変更は、まだ検査していません。`mut`ではない変数の値も変更できてしまうので、変更する変数は`mut`にしておくことをお勧めします。"
+
+#: src/syntax/ownership.md
+msgid "Restrictions on references"
+msgstr "参照の制限"
+
+#: src/syntax/ownership.md
+msgid "There are restrictions on references, so that they never refer to a variable that no longer exists."
+msgstr "参照が、なくなった変数を指すことがないように、参照の使い方には制限があります。"
+
+#: src/syntax/ownership.md
+msgid "You cannot return a reference to a local variable. You can return a reference to a field and so on of a reference that was received as an argument."
+msgstr "ローカル変数の参照を返すことはできません。引数で受け取った参照の、フィールドなどの参照は返せます。"
+
+#: src/syntax/ownership.md
+msgid "You cannot store references in the fields of structs or the elements of a `Vec`."
+msgstr "構造体のフィールドや、`Vec`の要素に、参照を入れることはできません。"
+
+#: src/syntax/ownership.md
+msgid "You cannot use references in [closures](closure.md#capturing-variables)."
+msgstr "参照を、[クロージャ](closure.md#変数の参照)の中で使うことはできません。"
+
+#: src/syntax/pattern.md
+msgid "`match` compares a value with **patterns** from top to bottom, and runs the arm of the first one that matches."
+msgstr "`match`は、値を **パターン** と上から順番に比べて、最初に当てはまったものの処理を実行します。"
+
+#: src/syntax/pattern.md
+msgid "// zero\n"
+msgstr "// zero\n"
+
+#: src/syntax/pattern.md
+msgid "// small odd number\n"
+msgstr "// small odd number\n"
+
+#: src/syntax/pattern.md
+msgid "// small even number\n"
+msgstr "// small even number\n"
+
+#: src/syntax/pattern.md
+msgid "// negative number\n"
+msgstr "// negative number\n"
+
+#: src/syntax/pattern.md
+#: src/syntax/trait.md
+msgid "\"zero\""
+msgstr "\"zero\""
+
+#: src/syntax/pattern.md
+msgid "\"small odd number\""
+msgstr "\"small odd number\""
+
+#: src/syntax/pattern.md
+msgid "\"small even number\""
+msgstr "\"small even number\""
+
+#: src/syntax/pattern.md
+msgid "\"negative number\""
+msgstr "\"negative number\""
+
+#: src/syntax/pattern.md
+msgid "\"large number\""
+msgstr "\"large number\""
+
+#: src/syntax/pattern.md
+msgid "Write the arms in the form `pattern => expression,`. If the expression is a block, the `,` after it can be omitted."
+msgstr "`パターン => 式,`の形で、処理を並べます。式がブロックの場合は、後ろの`,`を省略できます。"
+
+#: src/syntax/pattern.md
+msgid "`match` is an **expression** like `if`, so it returns a value. The types of all arms must be the same."
+msgstr "`match`は`if`と同じように **式** なので、値を返します。全ての処理の型が一致している必要があります。"
+
+#: src/syntax/pattern.md
+msgid "Kinds of patterns"
+msgstr "パターンの種類"
+
+#: src/syntax/pattern.md
+msgid "Pattern"
+msgstr "パターン"
+
+#: src/syntax/pattern.md
+msgid "Values that match"
+msgstr "当てはまる値"
+
+#: src/syntax/pattern.md
+msgid "`1`, `-2.5`, `'a'`, `\"a\"`, `true`"
+msgstr "`1`、`-2.5`、`'a'`、`\"a\"`、`true`"
+
+#: src/syntax/pattern.md
+msgid "The same value"
+msgstr "同じ値"
+
+#: src/syntax/pattern.md
+msgid "`1..=5`, `1..5`, `1..`, `..5`"
+msgstr "`1..=5`、`1..5`、`1..`、`..5`"
+
+#: src/syntax/pattern.md
+msgid "The values in the range. They can be used with numeric types and the character type"
+msgstr "範囲の中の値。数値型と文字型で使える"
+
+#: src/syntax/pattern.md
+msgid "`Color::Red`"
+msgstr "`Color::Red`"
+
+#: src/syntax/pattern.md
+msgid "The variant of an [enum](data-types.md#enum-types)"
+msgstr "[列挙型](data-types.md#列挙型)の値"
+
+#: src/syntax/pattern.md
+msgid "`Shape::Circle(x)`"
+msgstr "`Shape::Circle(x)`"
+
+#: src/syntax/pattern.md
+msgid "The variant of an enum with fields. The fields are also compared with patterns"
+msgstr "フィールドのある列挙型の値。フィールドも、パターンと比べる"
+
+#: src/syntax/pattern.md
+msgid "`Point { x, y: 0 }`"
+msgstr "`Point { x, y: 0 }`"
+
+#: src/syntax/pattern.md
+msgid "The value of a [struct](struct.md). The fields are also compared with patterns"
+msgstr "[構造体](struct.md)の値。フィールドも、パターンと比べる"
+
+#: src/syntax/pattern.md
+msgid "`x`, `mut x`"
+msgstr "`x`、`mut x`"
+
+#: src/syntax/pattern.md
+msgid "All values. The value is stored in the variable `x`"
+msgstr "全ての値。その値を、変数`x`に入れる"
+
+#: src/syntax/pattern.md
+msgid "`_`"
+msgstr "`_`"
+
+#: src/syntax/pattern.md
+msgid "All values"
+msgstr "全ての値"
+
+#: src/syntax/pattern.md
+msgid "`1 \\| 2`"
+msgstr "`1 \\| 2`"
+
+#: src/syntax/pattern.md
+msgid "The values that match either of the patterns"
+msgstr "どちらかのパターンに当てはまる値"
+
+#: src/syntax/pattern.md
+msgid "Names that start with an uppercase letter are variants of enums, and names that start with a lowercase letter are variables."
+msgstr "大文字で始まる名前は列挙型の値、小文字で始まる名前は変数になります。"
+
+#: src/syntax/pattern.md
+msgid "If you write `if condition` after the pattern, it matches only if the condition is also true."
+msgstr "パターンの後ろに`if 条件`を書くと、条件も成り立つ場合だけ当てはまります。"
+
+#: src/syntax/pattern.md
+msgid "// A\n"
+msgstr "// A\n"
+
+#: src/syntax/pattern.md
+#: src/syntax/trait.md
+msgid "// B\n"
+msgstr "// B\n"
+
+#: src/syntax/pattern.md
+msgid "// C\n"
+msgstr "// C\n"
+
+#: src/syntax/pattern.md
+#: src/syntax/trait.md
+msgid "\"A\""
+msgstr "\"A\""
+
+#: src/syntax/pattern.md
+#: src/syntax/trait.md
+msgid "\"B\""
+msgstr "\"B\""
+
+#: src/syntax/pattern.md
+msgid "\"C\""
+msgstr "\"C\""
+
+#: src/syntax/pattern.md
+#: src/syntax/generics.md
+msgid "Enums"
+msgstr "列挙型"
+
+#: src/syntax/pattern.md
+msgid "The fields of a variant are received with the variables in the pattern."
+msgstr "列挙型の値のフィールドは、パターンに書いた変数で受け取ります。"
+
+#: src/syntax/pattern.md
+msgid "// `Self` is the same as `Shape`\n"
+msgstr "// `Self`は、`Shape`と同じ\n"
+
+#: src/syntax/pattern.md
+msgid "// 12.56\n"
+msgstr "// 12.56\n"
+
+#: src/syntax/pattern.md
+msgid "If you import the variants with `use`, you can omit the name of the enum."
+msgstr "`use`で取り込むと、列挙型の名前を省略できます。"
+
+#: src/syntax/pattern.md
+msgid "// OK\n"
+msgstr "// OK\n"
+
+#: src/syntax/pattern.md
+msgid "\"maybe\""
+msgstr "\"maybe\""
+
+#: src/syntax/pattern.md
+msgid "// maybe?\n"
+msgstr "// maybe?\n"
+
+#: src/syntax/pattern.md
+msgid "\"NG\""
+msgstr "\"NG\""
+
+#: src/syntax/pattern.md
+#: src/syntax/generics.md
+msgid "\"?\""
+msgstr "\"?\""
+
+#: src/syntax/pattern.md
+msgid "Patterns of fields"
+msgstr "フィールドのパターン"
+
+#: src/syntax/pattern.md
+msgid "In `( )`, write the patterns of the fields in the order of their declaration. In `{ }`, write the names and the patterns of the fields, such as `x: 0`, in any order. If you write only the name, such as `x`, the value is stored in the variable `x`."
+msgstr "`( )`の中には、フィールドのパターンを、宣言した順番に並べます。`{ }`の中には、`x: 0`のように、フィールドの名前とパターンを書きます。順番は自由です。`x`のように名前だけを書くと、値が変数`x`に入ります。"
+
+#: src/syntax/pattern.md
+msgid "Write `_` as the pattern of the fields you do not use. If you do not use any of the remaining fields, write `..` at the end."
+msgstr "使わないフィールドのパターンには、`_`を書きます。残りの全てのフィールドを使わない場合は、最後に`..`と書きます。"
+
+#: src/syntax/pattern.md
+msgid "You can also write patterns inside patterns."
+msgstr "パターンの中に、別のパターンを書くこともできます。"
+
+#: src/syntax/pattern.md
+msgid "// left edge: 5\n"
+msgstr "// left edge: 5\n"
+
+#: src/syntax/pattern.md
+msgid "// right button\n"
+msgstr "// right button\n"
+
+#: src/syntax/pattern.md
+msgid "// 3, 4\n"
+msgstr "// 3, 4\n"
+
+#: src/syntax/pattern.md
+msgid "'q'"
+msgstr "'q'"
+
+#: src/syntax/pattern.md
+msgid "// quit\n"
+msgstr "// quit\n"
+
+#: src/syntax/pattern.md
+msgid "\"left edge: {}\""
+msgstr "\"left edge: {}\""
+
+#: src/syntax/pattern.md
+msgid "\"right button\""
+msgstr "\"right button\""
+
+#: src/syntax/pattern.md
+msgid "\"quit\""
+msgstr "\"quit\""
+
+#: src/syntax/pattern.md
+msgid "To store the value of a field in a variable with a different name, write the name of the variable as the pattern."
+msgstr "フィールドの値を違う名前の変数に入れるには、パターンに変数の名前を書きます。"
+
+#: src/syntax/pattern.md
+msgid "You cannot write the value of a struct directly after `match`, as in `match Point { 1, 2 } { .. }`. Enclose it in `( )`, as in `match (Point { 1, 2 }) { .. }`."
+msgstr "`match Point { 1, 2 } { .. }`のように、`match`のすぐ後ろに構造体の値を書くことはできません。`match (Point { 1, 2 }) { .. }`のように、`( )`で囲みます。"
+
+#: src/syntax/pattern.md
+msgid "Handling all values"
+msgstr "全ての値の処理"
+
+#: src/syntax/pattern.md
+msgid "`match` must handle all values. If some are missing, the error shows which ones."
+msgstr "`match`には、全ての値の処理を書く必要があります。足りない場合は、足りない値がエラーに表示されます。"
+
+#: src/syntax/pattern.md
+msgid "\"red\""
+msgstr "\"red\""
+
+#: src/syntax/pattern.md
+msgid "\"green\""
+msgstr "\"green\""
+
+#: src/syntax/pattern.md
+msgid "This also helps you notice what you forgot to handle when you add a variant to the enum later."
+msgstr "後から列挙型に値を追加した時も、処理の書き忘れに気付くことができます。"
+
+#: src/syntax/pattern.md
+msgid "A pattern with `if` is treated as missing even if it is written, because the condition may not be true."
+msgstr "`if`を付けたパターンは、条件が成り立たない可能性があるので、書いてあっても足りないものとして扱います。"
+
+#: src/syntax/pattern.md
+msgid "Enums of .NET need `_`, because their values can be ones that are not declared."
+msgstr ".NETの列挙型は、宣言していない値になる可能性があるので、`_`が必要です。"
+
+#: src/syntax/pattern.md
+msgid "A pattern that is never used, because the patterns above it match all of its values, is also an error."
+msgstr "それより上のパターンに全て当てはまってしまうため、使われることがないパターンも、エラーになります。"
+
+#: src/syntax/pattern.md
+msgid "\"one digit\""
+msgstr "\"one digit\""
+
+#: src/syntax/pattern.md
+msgid "\"five\""
+msgstr "\"five\""
+
+#: src/syntax/pattern.md
+msgid "if let and while let"
+msgstr "if letとwhile let"
+
+#: src/syntax/pattern.md
+msgid "If you check only one pattern, `if let` is shorter than `match`. It runs the code in `{ }` if the value matches the pattern. The variables of the pattern can be used only in `{ }`."
+msgstr "1つのパターンだけを調べる場合は、`match`の代わりに`if let`を使うと、短く書けます。値がパターンに当てはまる場合に、`{ }`の中を実行します。パターンの変数は、`{ }`の中だけで使えます。"
+
+#: src/syntax/pattern.md
+msgid "// click: 3, 4\n"
+msgstr "// click: 3, 4\n"
+
+#: src/syntax/pattern.md
+msgid "// other\n"
+msgstr "// other\n"
+
+#: src/syntax/pattern.md
+msgid "\"click: {}, {}\""
+msgstr "\"click: {}, {}\""
+
+#: src/syntax/pattern.md
+msgid "\"other\""
+msgstr "\"other\""
+
+#: src/syntax/pattern.md
+msgid "It can also return a value, like `if`. In that case, `else` is required."
+msgstr "`if`と同じように、値を返すこともできます。その場合は`else`が必要です。"
+
+#: src/syntax/pattern.md
+msgid "\"no score\""
+msgstr "\"no score\""
+
+#: src/syntax/pattern.md
+msgid "`while let` repeats the body while the value matches the pattern."
+msgstr "`while let`は、値がパターンに当てはまる間、繰り返します。"
+
+#: src/syntax/pattern.md
+msgid "// `pop` removes the last element, and returns it as an `Option`\n"
+msgstr "// `pop`は、最後の要素を取り除いて、`Option`で返す\n"
+
+#: src/syntax/pattern.md
+msgid "[`Some` and `None`](option-result.md) are the variants of an enum in the standard library."
+msgstr "[`Some`と`None`](option-result.md)は、標準ライブラリの列挙型の値です。"
+
+#: src/syntax/pattern.md
+msgid "A pattern that matches all values is an error, because there is no point in checking it."
+msgstr "全ての値に当てはまるパターンを書くと、調べる意味がないので、エラーになります。"
+
+#: src/syntax/pattern.md
+msgid "You cannot combine it with other conditions using `&&` yet, as in `if let Some(n) = score && n > 60`. Write another `if` in `{ }`."
+msgstr "`if let Some(n) = score && n > 60`のように、`&&`で他の条件とつなぐことは、まだできません。`{ }`の中に別の`if`を書きます。"
+
+#: src/syntax/pattern.md
+msgid "You can also write patterns before `in` of [`for`](control.md#for). Unlike `if let`, only patterns that match all values can be used."
+msgstr "[`for`](control.md#for)の`in`の前にもパターンを書けます。`if let`とは逆に、全ての値に当てはまるパターンだけを使えます。"
+
+#: src/syntax/pattern.md
+msgid "The values that are stored in variables with `match`, `if let`, `while let` and `for` are [moved](ownership.md). After a value has been taken out, the original variable cannot be used."
+msgstr "`match`、`if let`、`while let`、`for`で変数に入れた値は[移動](ownership.md)します。値を取り出した後は、元の変数は使えません。"
+
+#: src/syntax/pattern.md
+msgid "If you add `&` to match a reference, the variables refer to the fields. The value is not moved, so the original variable can still be used. This also applies to matching `self` in a method with `&self`."
+msgstr "`&`を付けて参照を調べると、変数には、フィールドの参照が入ります。値は移動しないので、元の変数もそのまま使えます。`&self`のメソッドで`self`を調べる場合も同じです。"
+
+#: src/syntax/pattern.md
+msgid "You can also change the values of the fields through the references."
+msgstr "参照を使って、フィールドの値を変更することもできます。"
+
+#: src/syntax/pattern.md
+msgid "You cannot take a value out of a reference or an element of a `Vec`. In this case, also add `&` to match a reference."
+msgstr "参照の先や`Vec`の要素から、値を取り出すことはできません。この場合も、`&`を付けて参照を調べます。"
+
+#: src/syntax/option-result.md
+msgid "`Option` is an [enum](data-types.md#enum-types) that shows that a value may be missing, and `Result` is one that shows that an operation may fail. Unlike `null` and the exceptions of .NET, it is a compile error if you forget to handle a missing value or a failure."
+msgstr "`Option`は値がない可能性があること、`Result`は処理が失敗する可能性があることを表す[列挙型](data-types.md#列挙型)です。.NETの`null`や例外と違って、値がない場合や失敗した場合の処理を書き忘れると、コンパイルエラーになります。"
+
+#: src/syntax/option-result.md
+msgid "Both are defined in the standard library. They can be used without `use`, including `Some`, `None`, `Ok` and `Err`."
+msgstr "どちらも標準ライブラリで定義されています。`Some`、`None`、`Ok`、`Err`も含めて、`use`を書かずに使えます。"
+
+#: src/syntax/option-result.md
+#: src/standard-library/std.md
+msgid "Option"
+msgstr "Option"
+
+#: src/syntax/option-result.md
+msgid "The value of an `Option<T>` is either `Some(value)`, which contains a value of type `T`, or `None`, which contains no value."
+msgstr "`Option<T>`の値は、`T`型の値がある`Some(値)`か、値がない`None`のどちらかです。"
+
+#: src/syntax/option-result.md
+msgid ""
+"// Some(8)\n"
+"    // Remove the last element and return it\n"
+msgstr ""
+"// Some(8)\n"
+"    // 最後の要素を取り除いて返す\n"
+
+#: src/syntax/option-result.md
+msgid "// Some(8)\n"
+msgstr "// Some(8)\n"
+
+#: src/syntax/option-result.md
+#: src/standard-library/std.md
+msgid "// None\n"
+msgstr "// None\n"
+
+#: src/syntax/option-result.md
+msgid "Use [`match`](pattern.md) or [`if let`](pattern.md#if-let-and-while-let) to take the value out."
+msgstr "中の値は、[`match`](pattern.md)や[`if let`](pattern.md#if-letとwhile-let)で取り出します。"
+
+#: src/syntax/option-result.md
+msgid "// Hello, Taro\n"
+msgstr "// Hello, Taro\n"
+
+#: src/syntax/option-result.md
+msgid "// Hello, guest\n"
+msgstr "// Hello, guest\n"
+
+#: src/syntax/option-result.md
+#: src/syntax/trait.md
+msgid "\"Hello, \""
+msgstr "\"Hello, \""
+
+#: src/syntax/option-result.md
+msgid "\"Hello, guest\""
+msgstr "\"Hello, guest\""
+
+#: src/syntax/option-result.md
+#: src/standard-library/std.md
+msgid "Result"
+msgstr "Result"
+
+#: src/syntax/option-result.md
+msgid "The value of a `Result<T, E>` is either `Ok(value)` if it succeeded, or `Err(error)` if it failed. The error can be of any type."
+msgstr "`Result<T, E>`の値は、成功した場合の`Ok(値)`か、失敗した場合の`Err(エラー)`のどちらかです。エラーには、どの型でも使えます。"
+
+#: src/syntax/option-result.md
+msgid "// OK: 20\n"
+msgstr "// OK: 20\n"
+
+#: src/syntax/option-result.md
+msgid "// negative\n"
+msgstr "// negative\n"
+
+#: src/syntax/option-result.md
+msgid "// too large: 999\n"
+msgstr "// too large: 999\n"
+
+#: src/syntax/option-result.md
+msgid "\"OK: {}\""
+msgstr "\"OK: {}\""
+
+#: src/syntax/option-result.md
+msgid "\"negative\""
+msgstr "\"negative\""
+
+#: src/syntax/option-result.md
+msgid "\"too large: {}\""
+msgstr "\"too large: {}\""
+
+#: src/syntax/option-result.md
+msgid "If there is no value to return on success, use the [`()` type](data-types.md#unit-type) and write `Result<(), E>`. The value on success is `Ok(())`."
+msgstr "成功した時に返す値がない場合は、[`()`型](data-types.md#ユニット型)を使って、`Result<(), E>`と書きます。成功した場合の値は`Ok(())`です。"
+
+#: src/syntax/option-result.md
+msgid "// Ok(())\n"
+msgstr "// Ok(())\n"
+
+#: src/syntax/option-result.md
+#: src/syntax/iterator.md
+#: src/sample/calculator.md
+msgid "\"\""
+msgstr "\"\""
+
+#: src/syntax/option-result.md
+msgid "\"ok\""
+msgstr "\"ok\""
+
+#: src/syntax/option-result.md
+msgid "// empty name\n"
+msgstr "// empty name\n"
+
+#: src/syntax/option-result.md
+msgid "\"empty name\""
+msgstr "\"empty name\""
+
+#: src/syntax/option-result.md
+msgid "The ? operator"
+msgstr "?演算子"
+
+#: src/syntax/option-result.md
+msgid "If you add `?` after an expression, the value inside `Some` or `Ok` is taken out. If it is `None` or `Err`, the function returns that value."
+msgstr "式の後ろに`?`を付けると、`Some`か`Ok`の場合は、中の値を取り出します。`None`か`Err`の場合は、その値を返して、関数から戻ります。"
+
+#: src/syntax/option-result.md
+msgid "\"1\""
+msgstr "\"1\""
+
+#: src/syntax/option-result.md
+msgid "\"2\""
+msgstr "\"2\""
+
+#: src/syntax/option-result.md
+msgid "// Ok(3)\n"
+msgstr "// Ok(3)\n"
+
+#: src/syntax/option-result.md
+msgid "\"x\""
+msgstr "\"x\""
+
+#: src/syntax/option-result.md
+msgid "// Err(not a digit: x)\n"
+msgstr "// Err(not a digit: x)\n"
+
+#: src/syntax/option-result.md
+#: src/sample/windows-forms-application.md
+msgid "\"0\""
+msgstr "\"0\""
+
+#: src/syntax/option-result.md
+msgid "\"not a digit: \""
+msgstr "\"not a digit: \""
+
+#: src/syntax/option-result.md
+msgid "`digit(a)?` means the same as the following `match`."
+msgstr "`digit(a)?`は、次の`match`と同じ意味です。"
+
+#: src/syntax/option-result.md
+msgid "// Ok(2)\n"
+msgstr "// Ok(2)\n"
+
+#: src/syntax/option-result.md
+msgid "If you add it to a value of type `Result<(), E>`, the function returns only if it failed."
+msgstr "`Result<(), E>`の値に付けると、失敗した場合だけ、関数から戻ります。"
+
+#: src/syntax/option-result.md
+msgid "// Err(5 is less than 6)\n"
+msgstr "// Err(5 is less than 6)\n"
+
+#: src/syntax/option-result.md
+msgid "\" is less than \""
+msgstr "\" is less than \""
+
+#: src/syntax/option-result.md
+msgid "`?` can only be used in functions that return the same kind of value: a function that returns an `Option` for an `Option`, and a function that returns a `Result` for a `Result`."
+msgstr "`?`を使えるのは、同じ種類の値を返す関数の中だけです。`Option`に付ける場合は`Option`、`Result`に付ける場合は`Result`を返す関数でなければなりません。"
+
+#: src/syntax/option-result.md
+msgid "If the kinds are different, convert the value with a [method](../standard-library/std.md#option). The type of the error is not converted automatically either, so use `map_err` if it is different."
+msgstr "種類が違う場合は、[メソッド](../standard-library/std.md#option)で変換します。エラーの型も自動的には変換されないので、違う場合は`map_err`で変換します。"
+
+#: src/syntax/option-result.md
+msgid "// Err(no value)\n"
+msgstr "// Err(no value)\n"
+
+#: src/syntax/option-result.md
+msgid "// Err(error 404)\n"
+msgstr "// Err(error 404)\n"
+
+#: src/syntax/option-result.md
+msgid "\"no value\""
+msgstr "\"no value\""
+
+#: src/syntax/option-result.md
+msgid "\"error \""
+msgstr "\"error \""
+
+#: src/syntax/option-result.md
+msgid "`?` in a [closure](closure.md) returns from the closure, not from the outer function."
+msgstr "[クロージャ](closure.md)の中の`?`は、外側の関数ではなく、クロージャから戻ります。"
+
+#: src/syntax/option-result.md
+#: src/standard-library/std.md
+msgid "// Some(3)\n"
+msgstr "// Some(3)\n"
+
+#: src/syntax/option-result.md
+msgid "This section shows the methods that are used often. See the page of the [standard library](../standard-library/std.md#option) for all of them."
+msgstr "よく使うメソッドを紹介します。全てのメソッドは、[標準ライブラリ](../standard-library/std.md#option)のページにあります。"
+
+#: src/syntax/option-result.md
+msgid "// Use another value if there is no value\n"
+msgstr "// 値がない場合に、代わりの値を使う\n"
+
+#: src/syntax/option-result.md
+msgid ""
+"// 6\n"
+"    // Convert the value only if there is one\n"
+msgstr ""
+"// 6\n"
+"    // 値がある場合だけ、変換する\n"
+
+#: src/syntax/option-result.md
+msgid "// Some(10)\n"
+msgstr "// Some(10)\n"
+
+#: src/syntax/option-result.md
+msgid ""
+"// None\n"
+"    // Do the next step only if there is a value\n"
+msgstr ""
+"// None\n"
+"    // 値がある場合だけ、次の処理をする\n"
+
+#: src/syntax/option-result.md
+msgid "\"large\""
+msgstr "\"large\""
+
+#: src/syntax/option-result.md
+msgid "`unwrap()` takes the value out. If it is `None` or `Err`, the program shows where `unwrap()` was called and exits. Use it only when you know that there is a value."
+msgstr "`unwrap()`は、値を取り出します。`None`か`Err`の場合は、`unwrap()`を呼び出した場所を表示して、プログラムを終了します。値があることが分かっている場合にだけ使います。"
+
+#: src/syntax/option-result.md
+msgid "If you take out the value of a type that is [not copied](ownership.md#types-that-are-copied), such as `Vec` and `Box`, the `Option` is moved. If the variable is `mut`, `take()` takes the value out and leaves `None` in its place."
+msgstr "`Vec`や`Box`など、[コピーされない型](ownership.md#コピーされる型)の値を取り出すと、`Option`の値は移動します。`mut`の変数の場合は、`take()`を使うと、代わりに`None`を入れて、値を取り出せます。"
+
+#: src/syntax/option-result.md
+msgid "// Some(2)\n"
+msgstr "// Some(2)\n"
+
+#: src/syntax/option-result.md
+msgid "// Some(1)\n"
+msgstr "// Some(1)\n"
+
+#: src/syntax/option-result.md
+msgid "Implemented traits"
+msgstr "実装しているトレイト"
+
+#: src/syntax/option-result.md
+msgid "If the type of the value inside implements them, `Option` and `Result` also implement the [standard traits](standard-trait.md) `Copy`, `Clone`, `Eq`, `Ord` and `Display`. `Option` also implements `Default`, whose value is `None`."
+msgstr "中の値の型が実装していれば、`Option`と`Result`も、[標準のトレイト](standard-trait.md)の`Copy`、`Clone`、`Eq`、`Ord`、`Display`を実装します。`Option`は`Default`も実装していて、初期値は`None`です。"
+
+#: src/syntax/option-result.md
+msgid "Because of the restrictions of .NET, they cannot contain references, as in `Option<&T>`. To use the value inside without moving it, add `&` to match a reference."
+msgstr ".NETの制限により、`Option<&T>`のように、参照を入れることはできません。値を移動せずに中の値を使うには、`&`を付けて調べます。"
+
+#: src/syntax/generics.md
+msgid "You can define structs and functions whose types are decided later."
+msgstr "型を後から決める構造体や関数を定義することができます。"
+
+#: src/syntax/generics.md
+msgid "// b\n"
+msgstr "// b\n"
+
+#: src/syntax/generics.md
+msgid "`<T>` after the name is a **type parameter**. `T` is replaced with an actual type such as `i32` or `string` when the function is called. You can also write several of them, as in `<T, U>`."
+msgstr "名前の後ろの`<T>`が **型引数** です。`T`は、呼び出す時に、`i32`や`string`などの実際の型に置き換わります。`<T, U>`のように、複数書くこともできます。"
+
+#: src/syntax/generics.md
+msgid "Structs"
+msgstr "構造体"
+
+#: src/syntax/generics.md
+msgid "Write the type parameters after the name of the `struct`. For `impl`, also write them after `impl`."
+msgstr "`struct`の名前の後ろに、型引数を書きます。`impl`では、`impl`の後ろにも型引数を書きます。"
+
+#: src/syntax/generics.md
+msgid "// `Self` is the same as `Stack<T>`\n"
+msgstr "// `Self`は、`Stack<T>`と同じ\n"
+
+#: src/syntax/generics.md
+msgid "You cannot write an `impl` only for a specific type, such as `impl Stack<i32>`. This is possible for the `impl` of a [trait](trait.md)."
+msgstr "`impl Stack<i32>`のように、特定の型だけの`impl`を書くことはできません。[トレイト](trait.md)の`impl`では書くことができます。"
+
+#: src/syntax/generics.md
+msgid "Methods can also have their own type parameters, in addition to those of the struct."
+msgstr "メソッドにも、構造体とは別の型引数を書くことができます。"
+
+#: src/syntax/generics.md
+msgid "// 2 True\n"
+msgstr "// 2 True\n"
+
+#: src/syntax/generics.md
+msgid "Enums can also have type parameters."
+msgstr "列挙型にも、型引数を書くことができます。"
+
+#: src/syntax/generics.md
+msgid "// two\n"
+msgstr "// two\n"
+
+#: src/syntax/generics.md
+msgid "// ?\n"
+msgstr "// ?\n"
+
+#: src/syntax/generics.md
+msgid "\"one\""
+msgstr "\"one\""
+
+#: src/syntax/generics.md
+msgid "\"two\""
+msgstr "\"two\""
+
+#: src/syntax/generics.md
+msgid "Specifying the type arguments"
+msgstr "型引数の指定"
+
+#: src/syntax/generics.md
+msgid "The type arguments are [inferred](type-inference.md) from the arguments and how the value is used. If they cannot be inferred, write them as `::<..>` after the name."
+msgstr "型引数は、引数や使い方から[推論](type-inference.md)されます。推論できない場合は、名前の後ろに`::<..>`を付けて書きます。"
+
+#: src/syntax/generics.md
+msgid "// System.Collections.Generic.List`1[System.Int32]\n"
+msgstr "// System.Collections.Generic.List`1[System.Int32]\n"
+
+#: src/syntax/generics.md
+msgid "References such as `&i32` cannot be used as type arguments."
+msgstr "型引数に、`&i32`のような参照を使うことはできません。"
+
+#: src/syntax/generics.md
+msgid "What you can do with values of type parameters"
+msgstr "型引数の値でできること"
+
+#: src/syntax/generics.md
+msgid "`T` can be any type, so you can only do things with a value of type `T` that are possible with the values of all types."
+msgstr "`T`はどの型にもなるので、`T`型の値には、どの型の値でもできることだけができます。"
+
+#: src/syntax/generics.md
+msgid "Storing it in a variable or a field, passing it as an argument, and returning it"
+msgstr "変数やフィールドに入れる、引数に渡す、戻り値にする"
+
+#: src/syntax/generics.md
+msgid "Calling the methods of `System.Object`: `ToString`, `Equals`, `GetHashCode` and `GetType`"
+msgstr "`System.Object`のメソッド、`ToString`、`Equals`、`GetHashCode`、`GetType`を呼び出す"
+
+#: src/syntax/generics.md
+msgid "Converting it to `System::Object` with `as`, and back from `System::Object`"
+msgstr "`as`で`System::Object`に変換する、`System::Object`から元に戻す"
+
+#: src/syntax/generics.md
+msgid "To do anything else, restrict the types that can be used with a [trait](trait.md#trait-bounds). For example, to calculate with `+`, restrict them to the types that implement `Add` of the standard library."
+msgstr "それ以外のことをするには、[トレイト](trait.md#条件)で、使える型を絞り込みます。例えば、`+`で計算するには、標準ライブラリの`Add`を実装している型に限ります。"
+
+#: src/syntax/generics.md
+msgid "\"c\""
+msgstr "\"c\""
+
+#: src/syntax/generics.md
+msgid "// abc\n"
+msgstr "// abc\n"
+
+#: src/syntax/generics.md
+msgid "In the same way, `T: Eq` lets you use `==`, and `T: Display` lets you use `println!`. See [Standard traits](standard-trait.md#using-them-as-bounds) for the details. You can also use the traits that you define."
+msgstr "同じように、`T: Eq`と書くと`==`、`T: Display`と書くと`println!`を使えるようになります。詳しくは[標準のトレイト](standard-trait.md#条件に使う)で説明します。自分で定義したトレイトを使うこともできます。"
+
+#: src/syntax/generics.md
+msgid "If you want to do something different for each call, receive it as a [function](closure.md#function-types)."
+msgstr "呼び出す度に処理を変えたい場合は、[関数](closure.md#関数型)として受け取ります。"
+
+#: src/syntax/generics.md
+msgid "\"fig\""
+msgstr "\"fig\""
+
+#: src/syntax/generics.md
+msgid "\"banana\""
+msgstr "\"banana\""
+
+#: src/syntax/generics.md
+msgid "\"apple\""
+msgstr "\"apple\""
+
+#: src/syntax/generics.md
+msgid "// banana\n"
+msgstr "// banana\n"
+
+#: src/syntax/generics.md
+msgid "A value of type `T` may be of a type that is moved, such as `Vec`, so using it [moves](ownership.md) it. To take a value out of an element of a `Vec` or a reference, add the bound `T: Copy`, or add the bound `T: Clone` and use `clone()`. Without a bound, return a reference, as in the example above."
+msgstr "`T`型の値は、`Vec`などの移動する型かもしれないので、使うと[移動](ownership.md)します。`Vec`の要素や参照先の値を取り出すには、`T: Copy`という条件を付けるか、`T: Clone`という条件を付けて`clone()`を使います。条件がない場合は、上の例のように、参照を返します。"
+
+#: src/syntax/generics.md
+msgid "When you use a generic function as a value, the type arguments are fixed."
+msgstr "ジェネリックな関数を値として使う時は、型引数を1つに決めます。"
+
+#: src/syntax/generics.md
+#: src/syntax/trait.md
+msgid "Relation to .NET"
+msgstr ".NETとの対応"
+
+#: src/syntax/generics.md
+msgid "Generic structs and functions become generics of .NET. They can also be combined with the types of the [.NET libraries](dotnet-library.md#generic-types-and-methods)."
+msgstr "ジェネリックな構造体と関数は、.NETのジェネリクスになります。[.NETライブラリ](dotnet-library.md#ジェネリックな型とメソッド)の型と組み合わせることもできます。"
+
+#: src/syntax/trait.md
+msgid "A trait defines what several types have in common."
+msgstr "複数の型に共通する機能を定義することができます。"
+
+#: src/syntax/trait.md
+#: src/syntax/module.md
+#: src/syntax/dotnet-library.md
+msgid "// 9\n"
+msgstr "// 9\n"
+
+#: src/syntax/trait.md
+msgid "// Accepts only the values of types that implement `Shape`\n"
+msgstr "// `Shape`を実装している型の値だけを受け取る\n"
+
+#: src/syntax/trait.md
+msgid "Write the names and the types of the functions in `trait`, and what they do for a type in `impl Trait for Type`. It is a compile error if you do not implement all functions of the `trait`."
+msgstr "`trait`の中に、関数の名前と型を書きます。`impl トレイト for 型`の中に、その型での処理を書きます。`trait`に書いた関数を全て実装しないと、コンパイルエラーになります。"
+
+#: src/syntax/trait.md
+msgid "The functions of a trait have the same visibility as the trait, so do not add `pub`. Besides `&self`, they can also receive [`&mut self` and `self`](struct.md#methods). In `impl`, write them in the same way as in `trait`."
+msgstr "トレイトの関数は、トレイトと同じ範囲に公開されるので、`pub`は付けません。`&self`の他に、[`&mut self`や`self`](struct.md#メソッド)を受け取る関数も書けます。`impl`では、`trait`と同じ書き方にします。"
+
+#: src/syntax/trait.md
+msgid "See [Standard traits](standard-trait.md) for the traits that the standard library provides for comparing with `==`, calculating with `+`, showing with `println!` and so on."
+msgstr "`==`での比較、`+`での計算、`println!`での表示などのために、標準ライブラリに用意されているトレイトは、[標準のトレイト](standard-trait.md)で説明します。"
+
+#: src/syntax/trait.md
+msgid "Functions with a body"
+msgstr "本体のある関数"
+
+#: src/syntax/trait.md
+msgid "If you write the body of a function in `trait`, it can be omitted in `impl`. If it is also written in `impl`, that one is used."
+msgstr "`trait`の中に関数の本体を書くと、`impl`で省略できます。`impl`にも書いた場合は、`impl`の方を使います。"
+
+#: src/syntax/trait.md
+#: src/syntax/dotnet-library.md
+msgid "\"dog\""
+msgstr "\"dog\""
+
+#: src/syntax/trait.md
+#: src/syntax/dotnet-library.md
+msgid "\"cat\""
+msgstr "\"cat\""
+
+#: src/syntax/trait.md
+msgid "\"Meow\""
+msgstr "\"Meow\""
+
+#: src/syntax/trait.md
+msgid "// Hello, dog\n"
+msgstr "// Hello, dog\n"
+
+#: src/syntax/trait.md
+msgid "// Meow\n"
+msgstr "// Meow\n"
+
+#: src/syntax/trait.md
+msgid "Functions without a value"
+msgstr "値のいらない関数"
+
+#: src/syntax/trait.md
+msgid "You can also write functions that do not receive `self`. `Self` represents the type that implements the trait."
+msgstr "`self`を受け取らない関数も書くことができます。`Self`は、トレイトを実装する型を表します。"
+
+#: src/syntax/trait.md
+msgid ""
+"// zero\n"
+"    // The type is also determined by how the value is used\n"
+msgstr ""
+"// zero\n"
+"    // 型は、使い方からも決まる\n"
+
+#: src/syntax/trait.md
+msgid "Types that can implement traits"
+msgstr "実装できる型"
+
+#: src/syntax/trait.md
+msgid "You can implement a trait not only for the structs and enums that you define, but also for built-in types such as `i32` and `string`, `Vec<T>`, and the types of the [.NET libraries](dotnet-library.md)."
+msgstr "自分で定義した構造体と列挙型だけでなく、`i32`や`string`などの組み込みの型、`Vec<T>`、[.NETライブラリ](dotnet-library.md)の型にも実装できます。"
+
+#: src/syntax/trait.md
+msgid "\"yes\""
+msgstr "\"yes\""
+
+#: src/syntax/trait.md
+msgid "\"no\""
+msgstr "\"no\""
+
+#: src/syntax/trait.md
+msgid "\"year \""
+msgstr "\"year \""
+
+#: src/syntax/trait.md
+msgid "// yes\n"
+msgstr "// yes\n"
+
+#: src/syntax/trait.md
+msgid "// year 2020\n"
+msgstr "// year 2020\n"
+
+#: src/syntax/trait.md
+msgid "You cannot implement a trait for references such as `&T`. You also cannot implement the same trait twice for one type."
+msgstr "`&T`などの参照には実装できません。また、1つの型に、同じトレイトを2回実装することはできません。"
+
+#: src/syntax/trait.md
+msgid "Trait bounds"
+msgstr "条件"
+
+#: src/syntax/trait.md
+msgid "If you write a trait after a [type parameter](generics.md), as in `T: Shape`, `T` is restricted to the types that implement `Shape`. You can then call the functions of the trait with values of type `T`."
+msgstr "`T: Shape`のように、[型引数](generics.md)の後ろにトレイトを書くと、`T`は`Shape`を実装している型に限られます。`T`型の値で、トレイトの関数を呼び出せるようになります。"
+
+#: src/syntax/trait.md
+msgid "Connect several traits with `+`. If it gets long, you can write the bounds in `where` before the body. In `where`, you can also write bounds for types other than type parameters, as in `Vec<T>: Show`."
+msgstr "複数のトレイトは、`+`でつなげて書きます。長くなる場合は、`where`で本体の前に書くことができます。`where`には、`Vec<T>: Show`のように、型引数以外の型の条件も書けます。"
+
+#: src/syntax/trait.md
+msgid "// 106\n"
+msgstr "// 106\n"
+
+#: src/syntax/trait.md
+msgid "You can also write bounds in `impl`. In the following example, `Vec<T>` implements `Show` only if the type of the elements implements `Show`."
+msgstr "`impl`にも条件を書くことができます。次の例では、要素の型が`Show`を実装している`Vec<T>`だけが、`Show`を実装します。"
+
+#: src/syntax/trait.md
+msgid "\"[\""
+msgstr "\"[\""
+
+#: src/syntax/trait.md
+msgid "\" ]\""
+msgstr "\" ]\""
+
+#: src/syntax/trait.md
+msgid "// A method that can be used only if the bounds are satisfied\n"
+msgstr "// 条件を満たす場合だけ使えるメソッド\n"
+
+#: src/syntax/trait.md
+#: src/syntax/standard-trait.md
+#: src/syntax/dotnet-library.md
+#: src/standard-library/primitive.md
+msgid "\", \""
+msgstr "\", \""
+
+#: src/syntax/trait.md
+msgid "// [ 1 2 ]\n"
+msgstr "// [ 1 2 ]\n"
+
+#: src/syntax/trait.md
+msgid "You cannot write bounds in the declaration of a struct. Write them in `impl`."
+msgstr "構造体の宣言には、条件を書くことができません。`impl`に書いてください。"
+
+#: src/syntax/trait.md
+msgid "Supertraits"
+msgstr "継承元のトレイト"
+
+#: src/syntax/trait.md
+msgid "If you write `trait Part: Name`, the types that implement `Part` must also implement `Name`. In `Part`, and wherever there is the bound `T: Part`, you can also use the functions of `Name`."
+msgstr "`trait Part: Name`と書くと、`Part`を実装する型は、`Name`も実装しなければなりません。`Part`の中と、`T: Part`という条件のある場所では、`Name`の関数も使えます。"
+
+#: src/syntax/trait.md
+msgid "\": \""
+msgstr "\": \""
+
+#: src/syntax/trait.md
+msgid "\"bolt\""
+msgstr "\"bolt\""
+
+#: src/syntax/trait.md
+msgid "\" / \""
+msgstr "\" / \""
+
+#: src/syntax/trait.md
+msgid "// bolt / bolt: 10\n"
+msgstr "// bolt / bolt: 10\n"
+
+#: src/syntax/trait.md
+msgid "Associated types"
+msgstr "関連型"
+
+#: src/syntax/trait.md
+msgid "If you write `type Name;` in a trait, each `impl` can use a different type. Write `type Name = Type;` in `impl`. Such a type is called an associated type."
+msgstr "トレイトの中に`type 名前;`と書くと、`impl`ごとに違う型を使えます。`impl`には、`type 名前 = 型;`と書きます。このような型を、関連型と言います。"
+
+#: src/syntax/trait.md
+msgid "// In the trait and `impl`, write `Self::Name`\n"
+msgstr "// トレイトと`impl`の中では、`Self::名前`と書く\n"
+
+#: src/syntax/trait.md
+msgid "\"on\""
+msgstr "\"on\""
+
+#: src/syntax/trait.md
+msgid "\"abc\""
+msgstr "\"abc\""
+
+#: src/syntax/trait.md
+msgid "For a type parameter `P` with the bound `P: Parse`, the associated type is written as `P::Output`. In `where`, you can also write bounds for `P::Output`. To restrict the associated type to a specific type, write `P: Parse<Output = i32>`."
+msgstr "`P: Parse`という条件のある型引数`P`の関連型は、`P::Output`と書きます。`where`には、`P::Output`の条件も書けます。関連型を決まった型に限る場合は、`P: Parse<Output = i32>`と書きます。"
+
+#: src/syntax/trait.md
+#: src/syntax/standard-trait.md
+msgid "\"[{}]\""
+msgstr "\"[{}]\""
+
+#: src/syntax/trait.md
+msgid "\"off\""
+msgstr "\"off\""
+
+#: src/syntax/trait.md
+msgid "// [False]\n"
+msgstr "// [False]\n"
+
+#: src/syntax/trait.md
+msgid "References cannot be used as associated types."
+msgstr "参照を関連型にすることはできません。"
+
+#: src/syntax/trait.md
+msgid "[Iterators](iterator.md) are a trait that uses an associated type."
+msgstr "[イテレータ](iterator.md)は、関連型を使ったトレイトです。"
+
+#: src/syntax/trait.md
+msgid "Where traits can be used"
+msgstr "トレイトを使える場所"
+
+#: src/syntax/trait.md
+msgid "The functions of a trait can be used where the trait is defined, or where it is imported with [`use`](module.md). If it is written as a bound, you do not have to import it."
+msgstr "トレイトの関数は、そのトレイトを定義した場所か、[`use`](module.md)で取り込んだ場所で使えます。条件に書いた場合は、取り込む必要はありません。"
+
+#: src/syntax/trait.md
+#: src/syntax/iterator.md
+msgid "// 4\n"
+msgstr "// 4\n"
+
+#: src/syntax/trait.md
+msgid "Functions with the same name"
+msgstr "同じ名前の関数"
+
+#: src/syntax/trait.md
+msgid "The methods written in the `impl` of a struct and so on, and the methods that types such as `string` already have, take precedence over the functions of traits. To call the function of a trait, write `Trait::function`. This also applies if several traits have functions with the same name."
+msgstr "構造体などの`impl`に書いたメソッドと、`string`などが元々持っているメソッドは、トレイトの関数よりも優先されます。トレイトの関数を呼び出すには、`トレイト::関数名`と書きます。複数のトレイトに同じ名前の関数がある場合も同じです。"
+
+#: src/syntax/trait.md
+msgid "// 100\n"
+msgstr "// 100\n"
+
+#: src/syntax/trait.md
+msgid "Not supported yet"
+msgstr "まだ対応していないこと"
+
+#: src/syntax/trait.md
+msgid "Values whose types are decided at runtime, such as `dyn Shape`"
+msgstr "`dyn Shape`のような、実行時に型を決める値"
+
+#: src/syntax/trait.md
+msgid "Traits with type parameters, such as `trait From<T>`"
+msgstr "`trait From<T>`のような、型引数のあるトレイト"
+
+#: src/syntax/trait.md
+msgid "Bounds and defaults of associated types, such as `type Item: Display;`"
+msgstr "関連型の条件と、省略した場合の型。`type Item: Display;`など"
+
+#: src/syntax/trait.md
+msgid "Supertraits with associated types, and the notation `<T as Trait>::Item`"
+msgstr "関連型のあるトレイトの継承と、`<T as Trait>::Item`という書き方"
+
+#: src/syntax/trait.md
+msgid "A trait becomes a .NET interface with `static` functions. An `impl` becomes a struct without values that implements the interface. When a function with the bound `T: Shape` is called, the compiler passes the struct of the `impl` it chose as a type argument. The function to call is determined before the program runs."
+msgstr "トレイトは、`static`な関数を持つ.NETのインターフェイスになります。`impl`は、そのインターフェイスを実装する、値のない構造体になります。`T: Shape`という条件のある関数を呼び出す時は、コンパイラが選んだ`impl`の構造体を、型引数として渡します。呼び出す関数は、実行する前に決まります。"
+
+#: src/syntax/standard-trait.md
+msgid "To compare the structs and enums that you define with `==`, calculate with `+`, or show them with `println!`, implement the [traits](trait.md) of the standard library."
+msgstr "自分で定義した構造体や列挙型を、`==`で比較したり、`+`で計算したり、`println!`で表示したりするには、標準ライブラリの[トレイト](trait.md)を実装します。"
+
+#: src/syntax/standard-trait.md
+#: src/standard-library/std.md
+msgid "Trait"
+msgstr "トレイト"
+
+#: src/syntax/standard-trait.md
+msgid "What it lets you do"
+msgstr "できるようになること"
+
+#: src/syntax/standard-trait.md
+msgid "Can be derived"
+msgstr "自動的な実装"
+
+#: src/syntax/standard-trait.md
+msgid "[`Copy`](#copy)"
+msgstr "[`Copy`](#copy)"
+
+#: src/syntax/standard-trait.md
+msgid "Copy the value instead of moving it"
+msgstr "移動せずにコピーする"
+
+#: src/syntax/standard-trait.md
+msgid "Yes"
+msgstr "○"
+
+#: src/syntax/standard-trait.md
+msgid "[`Clone`](#clone)"
+msgstr "[`Clone`](#clone)"
+
+#: src/syntax/standard-trait.md
+msgid "Copy the value with `a.clone()`"
+msgstr "`a.clone()`で複製する"
+
+#: src/syntax/standard-trait.md
+msgid "[`Default`](#default)"
+msgstr "[`Default`](#default)"
+
+#: src/syntax/standard-trait.md
+msgid "Create a fixed initial value with `T::default()`"
+msgstr "`T::default()`で、決まった初期値を作る"
+
+#: src/syntax/standard-trait.md
+msgid "[`Eq`](#eq-and-ord)"
+msgstr "[`Eq`](#eqとord)"
+
+#: src/syntax/standard-trait.md
+msgid "Compare with `==` and `!=`"
+msgstr "`==`、`!=`で比較する"
+
+#: src/syntax/standard-trait.md
+msgid "[`Ord`](#eq-and-ord)"
+msgstr "[`Ord`](#eqとord)"
+
+#: src/syntax/standard-trait.md
+msgid "Compare with `<`, `<=`, `>` and `>=`"
+msgstr "`<`、`<=`、`>`、`>=`で比較する"
+
+#: src/syntax/standard-trait.md
+msgid "[`Display`](#display)"
+msgstr "[`Display`](#display)"
+
+#: src/syntax/standard-trait.md
+msgid "Show the value with `println!` and so on, and convert it to a string with `to_string()`"
+msgstr "`println!`などで表示する、`to_string()`で文字列にする"
+
+#: src/syntax/standard-trait.md
+msgid "No"
+msgstr "×"
+
+#: src/syntax/standard-trait.md
+msgid "[`Add`, `Sub`, `Mul`, `Div`, `Rem`, `Neg`](#operators)"
+msgstr "[`Add`、`Sub`、`Mul`、`Div`、`Rem`、`Neg`](#演算子)"
+
+#: src/syntax/standard-trait.md
+msgid "Calculate with `+`, `-`, `*`, `/` and `%`"
+msgstr "`+`、`-`、`*`、`/`、`%`で計算する"
+
+#: src/syntax/standard-trait.md
+msgid "[`Iterator`](iterator.md)"
+msgstr "[`Iterator`](iterator.md)"
+
+#: src/syntax/standard-trait.md
+msgid "Take the values out one by one with `for`, and use `map` and so on"
+msgstr "`for`で値を1つずつ取り出す、`map`などを使う"
+
+#: src/syntax/standard-trait.md
+msgid "Import the names of the operator traits before using them, as in `use std::ops::Add;`. The other traits can be used without `use`."
+msgstr "演算子のトレイトの名前は、`use std::ops::Add;`のように取り込んでから使います。それ以外のトレイトは、`use`を書かずに使えます。"
+
+#: src/syntax/standard-trait.md
+msgid "Deriving traits"
+msgstr "自動的な実装"
+
+#: src/syntax/standard-trait.md
+msgid "The traits with \"Yes\" in the table above are implemented automatically if you write `#[derive(..)]` before the declaration."
+msgstr "上の表で○が付いているトレイトは、宣言の前に`#[derive(..)]`と書くと、自動的に実装されます。"
+
+#: src/syntax/standard-trait.md
+msgid "The types of all fields must implement the same trait."
+msgstr "全てのフィールドの型が、同じトレイトを実装している必要があります。"
+
+#: src/syntax/standard-trait.md
+msgid "For a [generic](generics.md) struct, the trait can be used only if the type arguments also implement it."
+msgstr "[ジェネリクス](generics.md)の構造体では、型引数も同じトレイトを実装している場合だけ、使えるようになります。"
+
+#: src/syntax/standard-trait.md
+msgid ""
+"// True\n"
+"    // `Vec` is not `Copy`, so it is moved\n"
+msgstr ""
+"// True\n"
+"    // `Vec`は`Copy`ではないので、移動する\n"
+
+#: src/syntax/standard-trait.md
+msgid "Copy"
+msgstr "Copy"
+
+#: src/syntax/standard-trait.md
+msgid "The values of a type that implements `Copy` are copied instead of [moved](ownership.md). The original variable can still be used."
+msgstr "`Copy`を実装した型の値は、[移動](ownership.md)せずにコピーされます。元の変数もそのまま使えます。"
+
+#: src/syntax/standard-trait.md
+msgid "`Copy` has no functions, so write nothing in `impl`. It cannot be implemented if the type has a field whose type is not `Copy`, such as `Vec` and `Box`."
+msgstr "`Copy`には関数がないので、`impl`の中には何も書きません。`Vec`や`Box`などの、`Copy`ではない型のフィールドがある場合は、実装できません。"
+
+#: src/syntax/standard-trait.md
+msgid "Clone"
+msgstr "Clone"
+
+#: src/syntax/standard-trait.md
+msgid "`clone()` creates another copy of the same value. For a `Vec`, the elements are also copied."
+msgstr "`clone()`は、同じ値をもう1つ作ります。`Vec`の場合は、要素も複製します。"
+
+#: src/syntax/standard-trait.md
+msgid "// 1 0\n"
+msgstr "// 1 0\n"
+
+#: src/syntax/standard-trait.md
+msgid "The types that implement `Copy` can use `clone()` even if they do not implement `Clone`."
+msgstr "`Copy`を実装した型は、`Clone`を実装しなくても、`clone()`を使えます。"
+
+#: src/syntax/standard-trait.md
+msgid "Default"
+msgstr "Default"
+
+#: src/syntax/standard-trait.md
+msgid "`default()` creates a fixed initial value: `0` for numbers, `false` for `bool`, `'\\0'` for `char`, and an empty one for `string` and `Vec`."
+msgstr "`default()`は、決まった初期値を作ります。数値は`0`、`bool`は`false`、`char`は`'\\0'`、`string`と`Vec`は空になります。"
+
+#: src/syntax/standard-trait.md
+msgid "For an enum, add `#[default]` to the variant that is the initial value. It cannot be added to a variant with fields."
+msgstr "列挙型では、初期値にする値に`#[default]`を付けます。フィールドのある値には付けられません。"
+
+#: src/syntax/standard-trait.md
+msgid "\"{} [{}]\""
+msgstr "\"{} [{}]\""
+
+#: src/syntax/standard-trait.md
+msgid "// 0 []\n"
+msgstr "// 0 []\n"
+
+#: src/syntax/standard-trait.md
+msgid ""
+"// True\n"
+"    // The type is also determined by how the value is used\n"
+msgstr ""
+"// True\n"
+"    // 型は、使い方からも決まる\n"
+
+#: src/syntax/standard-trait.md
+msgid "Eq and Ord"
+msgstr "EqとOrd"
+
+#: src/syntax/standard-trait.md
+msgid "`Eq` lets you compare with `==` and `!=`, and `Ord` with `<`, `<=`, `>` and `>=`. To implement `Ord`, you must also implement `Eq`."
+msgstr "`Eq`は`==`と`!=`、`Ord`は`<`、`<=`、`>`、`>=`で比較できるようにします。`Ord`を実装するには、`Eq`も実装する必要があります。"
+
+#: src/syntax/standard-trait.md
+msgid "If they are implemented with `#[derive(..)]`, the order is as follows."
+msgstr "`#[derive(..)]`で実装した場合は、次の順番になります。"
+
+#: src/syntax/standard-trait.md
+msgid "Structs: the fields are compared in the order of their declaration, and the first one that is different decides"
+msgstr "構造体: 先に宣言したフィールドから順番に比較して、最初に違ったフィールドで決まります"
+
+#: src/syntax/standard-trait.md
+msgid "Enums: the order of the values converted to integers. If you do not specify them, the variant written first is smaller. If the variants are the same, the fields are compared in the same way as for structs"
+msgstr "列挙型: 整数に変換した値の順番になります。値を指定していない場合は、先に書いた方が小さくなります。同じ種類の値の場合は、構造体と同じように、フィールドを比較します"
+
+#: src/syntax/standard-trait.md
+msgid "To implement them yourself, write the function `eq` for `Eq`, and `cmp` for `Ord`. `cmp` returns the enum `std::cmp::Ordering`."
+msgstr "自分で実装する場合は、`Eq`には`eq`、`Ord`には`cmp`という関数を書きます。`cmp`は、`std::cmp::Ordering`という列挙型を返します。"
+
+#: src/syntax/standard-trait.md
+msgid "// The one with the larger `priority` comes first. If it is the same, sort by `name`\n"
+msgstr "// `priority`が大きい方が先、同じ場合は`name`の順番\n"
+
+#: src/syntax/standard-trait.md
+msgid "`a.cmp(&b)`"
+msgstr "`a.cmp(&b)`"
+
+#: src/syntax/standard-trait.md
+msgid "Meaning"
+msgstr "意味"
+
+#: src/syntax/standard-trait.md
+msgid "`Ordering::Less`"
+msgstr "`Ordering::Less`"
+
+#: src/syntax/standard-trait.md
+msgid "`a` is smaller"
+msgstr "`a`の方が小さい"
+
+#: src/syntax/standard-trait.md
+msgid "`Ordering::Equal`"
+msgstr "`Ordering::Equal`"
+
+#: src/syntax/standard-trait.md
+msgid "They are equal"
+msgstr "等しい"
+
+#: src/syntax/standard-trait.md
+msgid "`Ordering::Greater`"
+msgstr "`Ordering::Greater`"
+
+#: src/syntax/standard-trait.md
+msgid "`a` is larger"
+msgstr "`a`の方が大きい"
+
+#: src/syntax/standard-trait.md
+msgid "`Ordering` has the methods `reverse()`, which reverses the order, and `then(other)`, which uses another result if they are equal."
+msgstr "`Ordering`には、逆の順番にする`reverse()`と、等しい場合に別の結果を使う`then(other)`があります。"
+
+#: src/syntax/standard-trait.md
+msgid "Comparing references"
+msgstr "参照の比較"
+
+#: src/syntax/standard-trait.md
+msgid "Comparing values does not move them. Comparing two references compares the values they refer to. You cannot compare a reference with a value."
+msgstr "比較しても、値は移動しません。参照同士を比較すると、参照先の値を比較します。参照と値を比較することはできません。"
+
+#: src/syntax/standard-trait.md
+msgid "Values that are not numbers"
+msgstr "数値ではない値"
+
+#: src/syntax/standard-trait.md
+msgid "If you directly compare two `f64` values and one of them is not a number (`NaN`), such as `0.0 / 0.0`, the result is always `false`, except for `!=`."
+msgstr "`0.0 / 0.0`のような、数値ではない値(`NaN`)を`f64`同士で直接比較すると、`!=`以外の結果は、いつも`false`になります。"
+
+#: src/syntax/standard-trait.md
+msgid "In comparisons through a bound such as `T: Ord`, and in the ones implemented with `#[derive(..)]`, `NaN` is equal to `NaN`, and smaller than any other number."
+msgstr "`T: Ord`などの条件を通した比較と、`#[derive(..)]`で実装した比較では、`NaN`は`NaN`と等しく、他のどの数値よりも小さい値になります。"
+
+#: src/syntax/standard-trait.md
+msgid "`f64` also implements `Eq` and `Ord`, so there are no traits that correspond to `PartialEq` and `PartialOrd` of Rust."
+msgstr "`f64`も`Eq`と`Ord`を実装しているので、Rustの`PartialEq`と`PartialOrd`にあたるトレイトはありません。"
+
+#: src/syntax/standard-trait.md
+msgid "Display"
+msgstr "Display"
+
+#: src/syntax/standard-trait.md
+msgid "For `Display`, write the function `to_string`. It is used when the value is shown with `println!`, `print!`, `panic!` and `assert_eq!`."
+msgstr "`Display`には、`to_string`という関数を書きます。`println!`、`print!`、`panic!`、`assert_eq!`で表示する時に使われます。"
+
+#: src/syntax/standard-trait.md
+msgid "\"(\""
+msgstr "\"(\""
+
+#: src/syntax/standard-trait.md
+msgid "\")\""
+msgstr "\")\""
+
+#: src/syntax/standard-trait.md
+msgid "// (1, 2)\n"
+msgstr "// (1, 2)\n"
+
+#: src/syntax/standard-trait.md
+msgid "\"{} - {}\""
+msgstr "\"{} - {}\""
+
+#: src/syntax/standard-trait.md
+msgid "// (1, 2) - (3, 4)\n"
+msgstr "// (1, 2) - (3, 4)\n"
+
+#: src/syntax/standard-trait.md
+msgid "Operators"
+msgstr "演算子"
+
+#: src/syntax/standard-trait.md
+msgid "If you implement the traits in `std::ops`, you can calculate with operators such as `+` and `-`."
+msgstr "`std::ops`にあるトレイトを実装すると、`+`や`-`などの演算子で計算できるようになります。"
+
+#: src/syntax/standard-trait.md
+msgid "// 11, 22\n"
+msgstr "// 11, 22\n"
+
+#: src/syntax/standard-trait.md
+msgid "// 10, 20\n"
+msgstr "// 10, 20\n"
+
+#: src/syntax/standard-trait.md
+#: src/standard-library/std.md
+msgid "Function"
+msgstr "関数"
+
+#: src/syntax/standard-trait.md
+#: src/standard-library/std.md
+msgid "`Add`"
+msgstr "`Add`"
+
+#: src/syntax/standard-trait.md
+msgid "`fn add(self, other: Self) -> Self`"
+msgstr "`fn add(self, other: Self) -> Self`"
+
+#: src/syntax/standard-trait.md
+msgid "`a + b`, `a += b`"
+msgstr "`a + b`、`a += b`"
+
+#: src/syntax/standard-trait.md
+msgid "`Sub`"
+msgstr "`Sub`"
+
+#: src/syntax/standard-trait.md
+msgid "`fn sub(self, other: Self) -> Self`"
+msgstr "`fn sub(self, other: Self) -> Self`"
+
+#: src/syntax/standard-trait.md
+msgid "`a - b`, `a -= b`"
+msgstr "`a - b`、`a -= b`"
+
+#: src/syntax/standard-trait.md
+msgid "`Mul`"
+msgstr "`Mul`"
+
+#: src/syntax/standard-trait.md
+msgid "`fn mul(self, other: Self) -> Self`"
+msgstr "`fn mul(self, other: Self) -> Self`"
+
+#: src/syntax/standard-trait.md
+msgid "`a * b`, `a *= b`"
+msgstr "`a * b`、`a *= b`"
+
+#: src/syntax/standard-trait.md
+msgid "`Div`"
+msgstr "`Div`"
+
+#: src/syntax/standard-trait.md
+msgid "`fn div(self, other: Self) -> Self`"
+msgstr "`fn div(self, other: Self) -> Self`"
+
+#: src/syntax/standard-trait.md
+msgid "`a / b`, `a /= b`"
+msgstr "`a / b`、`a /= b`"
+
+#: src/syntax/standard-trait.md
+msgid "`Rem`"
+msgstr "`Rem`"
+
+#: src/syntax/standard-trait.md
+msgid "`fn rem(self, other: Self) -> Self`"
+msgstr "`fn rem(self, other: Self) -> Self`"
+
+#: src/syntax/standard-trait.md
+msgid "`a % b`, `a %= b`"
+msgstr "`a % b`、`a %= b`"
+
+#: src/syntax/standard-trait.md
+msgid "`Neg`"
+msgstr "`Neg`"
+
+#: src/syntax/standard-trait.md
+msgid "`fn neg(self) -> Self`"
+msgstr "`fn neg(self) -> Self`"
+
+#: src/syntax/standard-trait.md
+msgid "`-a`"
+msgstr "`-a`"
+
+#: src/syntax/standard-trait.md
+msgid "`a += b` calculates the same as `a = a + b`. There is no trait that corresponds to `AddAssign` of Rust."
+msgstr "`a += b`は、`a = a + b`と同じ計算をします。Rustの`AddAssign`にあたるトレイトはありません。"
+
+#: src/syntax/standard-trait.md
+msgid "Calculating with different types"
+msgstr "違う型の計算"
+
+#: src/syntax/standard-trait.md
+msgid "You can only calculate with two values of the same type, and the result is of the same type, too. To calculate with a value of a different type, use a normal method."
+msgstr "計算できるのは、同じ型の値同士だけです。結果も、同じ型になります。違う型の値と計算するには、普通のメソッドを使います。"
+
+#: src/syntax/standard-trait.md
+msgid "// 4.5\n"
+msgstr "// 4.5\n"
+
+#: src/syntax/standard-trait.md
+msgid "Moving the values"
+msgstr "値の移動"
+
+#: src/syntax/standard-trait.md
+msgid "Calculating with an operator [moves](ownership.md) the values. To use the same value many times, implement `Copy` like `Point` above, or copy it with `clone()`."
+msgstr "演算子で計算すると、値は[移動](ownership.md)します。同じ値を何度も使うには、上の`Point`のように`Copy`を実装するか、`clone()`で複製します。"
+
+#: src/syntax/standard-trait.md
+msgid "\"start\""
+msgstr "\"start\""
+
+#: src/syntax/standard-trait.md
+msgid "Using them as bounds"
+msgstr "条件に使う"
+
+#: src/syntax/standard-trait.md
+msgid "If you write a standard trait as a [bound](trait.md#trait-bounds), you can use operators, `println!` and so on with values of type `T`."
+msgstr "[条件](trait.md#条件)に標準のトレイトを書くと、`T`型の値で、演算子や`println!`などを使えるようになります。"
+
+#: src/syntax/standard-trait.md
+msgid "With the operator traits, you can write functions that calculate both with numbers and with the types that you define."
+msgstr "演算子のトレイトを使うと、数値でも、自分で定義した型でも計算できる関数を書けます。"
+
+#: src/syntax/standard-trait.md
+msgid "// 3.5\n"
+msgstr "// 3.5\n"
+
+#: src/syntax/standard-trait.md
+msgid "// 350\n"
+msgstr "// 350\n"
+
+#: src/syntax/standard-trait.md
+msgid "Types that already implement them"
+msgstr "元々実装している型"
+
+#: src/syntax/standard-trait.md
+#: src/standard-library/std.md
+msgid "Type"
+msgstr "型"
+
+#: src/syntax/standard-trait.md
+msgid "`Copy`"
+msgstr "`Copy`"
+
+#: src/syntax/standard-trait.md
+msgid "`Clone`"
+msgstr "`Clone`"
+
+#: src/syntax/standard-trait.md
+msgid "`Default`"
+msgstr "`Default`"
+
+#: src/syntax/standard-trait.md
+msgid "`Eq`"
+msgstr "`Eq`"
+
+#: src/syntax/standard-trait.md
+msgid "`Ord`"
+msgstr "`Ord`"
+
+#: src/syntax/standard-trait.md
+msgid "`Display`"
+msgstr "`Display`"
+
+#: src/syntax/standard-trait.md
+msgid "Numbers, `bool`, `char`, `string`"
+msgstr "数値、`bool`、`char`、`string`"
+
+#: src/syntax/standard-trait.md
+#: src/syntax/dotnet-library.md
+msgid "`Vec<T>`"
+msgstr "`Vec<T>`"
+
+#: src/syntax/standard-trait.md
+msgid "`Box<T>`"
+msgstr "`Box<T>`"
+
+#: src/syntax/standard-trait.md
+msgid "Types of .NET libraries"
+msgstr ".NETライブラリの型"
+
+#: src/syntax/standard-trait.md
+msgid "Only enums"
+msgstr "列挙型だけ"
+
+#: src/syntax/standard-trait.md
+msgid "For `Vec<T>` and `Box<T>`, `T` must implement the same trait. However, `Default` of `Vec<T>` can be used with any `T`."
+msgstr "`Vec<T>`と`Box<T>`は、`T`が同じトレイトを実装している必要があります。ただし、`Vec<T>`の`Default`は、`T`がどの型でも使えます。"
+
+#: src/syntax/standard-trait.md
+msgid "All numbers implement the operator traits. `string` implements only `Add`."
+msgstr "演算子のトレイトは、数値が全て、`string`が`Add`だけを実装しています。"
+
+#: src/syntax/standard-trait.md
+msgid "A copy of the value of a .NET class refers to the same object as the original."
+msgstr ".NETのクラスの値を複製すると、元の値と同じオブジェクトを指します。"
+
+#: src/syntax/standard-trait.md
+msgid "To compare .NET types with `==`, implement `Eq` yourself, or use the `Equals` method."
+msgstr ".NETの型を`==`で比較するには、`Eq`を自分で実装するか、`Equals`メソッドを使います。"
+
+#: src/syntax/standard-trait.md
+msgid "The implementations of `Eq` and `Ord` are not used in comparisons inside .NET libraries, such as when a `Dictionary` looks for a key."
+msgstr "`Dictionary`のキーを探す時など、.NETライブラリの中で行う比較には、`Eq`や`Ord`の実装は使われません。"
+
+#: src/syntax/iterator.md
+msgid "Something that values can be taken out of one by one is called an iterator. An iterator is a value of a type that implements the [trait](trait.md) `Iterator`. You can loop over it with [`for`](control.md#for), or convert it with methods such as `map` and `collect`."
+msgstr "値を1つずつ取り出せるものを、イテレータと言います。イテレータは、`Iterator`という[トレイト](trait.md)を実装している型の値です。[`for`](control.md#for)で繰り返したり、`map`や`collect`などのメソッドで変換したりできます。"
+
+#: src/syntax/iterator.md
+msgid "// Square the even numbers from 0 to 9, and put them in a `Vec`\n"
+msgstr "// 0から9までの偶数を2乗して、`Vec`に入れる\n"
+
+#: src/syntax/iterator.md
+msgid "// 64\n"
+msgstr "// 64\n"
+
+#: src/syntax/iterator.md
+msgid "// 120\n"
+msgstr "// 120\n"
+
+#: src/syntax/iterator.md
+msgid "Ranges"
+msgstr "範囲"
+
+#: src/syntax/iterator.md
+msgid "`a..b` and `a..=b` are iterators. You can not only write them directly in `for`, but also store them in variables and pass them to functions. They work with values of type `i32`, `i64` and `char`."
+msgstr "`a..b`と`a..=b`は、イテレータです。`for`に直接書くだけでなく、変数に入れたり、関数に渡したりできます。`i32`、`i64`、`char`の値を繰り返せます。"
+
+#: src/syntax/iterator.md
+msgid "// 1 4\n"
+msgstr "// 1 4\n"
+
+#: src/syntax/iterator.md
+msgid "`a..b` is of type `Range<T>`, and `a..=b` is of type `RangeInclusive<T>`. Both are in [`std::ops`](../standard-library/std.md#stdops)."
+msgstr "`a..b`は`Range<T>`型、`a..=b`は`RangeInclusive<T>`型です。どちらも[`std::ops`](../standard-library/std.md#stdops)にあります。"
+
+#: src/syntax/iterator.md
+msgid "Ranges are not `Copy`, so passing them [moves](ownership.md) them. To use the same range twice, copy it with `clone()`."
+msgstr "範囲は`Copy`ではないので、渡すと[移動](ownership.md)します。同じ範囲を2回使うには、`clone()`で複製します。"
+
+#: src/syntax/iterator.md
+msgid "`a..` and `..b` can only be used in [patterns](pattern.md)."
+msgstr "`a..`、`..b`は、[パターン](pattern.md)でだけ使えます。"
+
+#: src/syntax/iterator.md
+msgid "Use the following methods to create an iterator from a `Vec`."
+msgstr "`Vec`からイテレータを作るには、次のメソッドを使います。"
+
+#: src/syntax/iterator.md
+msgid "Values"
+msgstr "取り出す値"
+
+#: src/syntax/iterator.md
+#: src/standard-library/std.md
+msgid "`v.iter()`"
+msgstr "`v.iter()`"
+
+#: src/syntax/iterator.md
+msgid "Copies of the elements"
+msgstr "要素のコピー"
+
+#: src/syntax/iterator.md
+msgid "Can be used afterwards"
+msgstr "後でも使える"
+
+#: src/syntax/iterator.md
+#: src/standard-library/std.md
+msgid "`v.into_iter()`"
+msgstr "`v.into_iter()`"
+
+#: src/syntax/iterator.md
+msgid "The elements"
+msgstr "要素"
+
+#: src/syntax/iterator.md
+msgid "Moved"
+msgstr "移動する"
+
+#: src/syntax/iterator.md
+msgid "`v.iter()` can only be used if the type of the elements is [`Copy`](standard-trait.md#copy), such as numbers and `string`. Unlike Rust, it returns values instead of references."
+msgstr "`v.iter()`は、数値や`string`などの、[`Copy`](standard-trait.md#copy)の型だけで使えます。Rustとは違って、参照ではなく値を取り出します。"
+
+#: src/syntax/iterator.md
+msgid "// 95\n"
+msgstr "// 95\n"
+
+#: src/syntax/iterator.md
+msgid "// 248\n"
+msgstr "// 248\n"
+
+#: src/syntax/iterator.md
+msgid "If the type is not `Copy` and you want to use the `Vec` afterwards, get references with [`for x in &v`](control.md#for), or write `v.clone().into_iter()`."
+msgstr "`Copy`ではない型の`Vec`を後でも使う場合は、[`for x in &v`](control.md#for)で参照を取り出すか、`v.clone().into_iter()`と書きます。"
+
+#: src/syntax/iterator.md
+msgid "The following methods return another iterator. They do not calculate anything until the values are taken out."
+msgstr "次のメソッドは、別のイテレータを返します。値を取り出すまでは、何も計算しません。"
+
+#: src/syntax/iterator.md
+#: src/standard-library/primitive.md
+msgid "Method"
+msgstr "メソッド"
+
+#: src/syntax/iterator.md
+msgid "`it.map(f)`"
+msgstr "`it.map(f)`"
+
+#: src/syntax/iterator.md
+msgid "Each value converted with `f`"
+msgstr "それぞれの値を`f`で変換したもの"
+
+#: src/syntax/iterator.md
+msgid "`it.filter(f)`"
+msgstr "`it.filter(f)`"
+
+#: src/syntax/iterator.md
+msgid "The values for which `f` returns `true`. A reference to the value is passed to `f`"
+msgstr "`f`が`true`を返す値。`f`には値の参照を渡す"
+
+#: src/syntax/iterator.md
+msgid "`it.take(n)`"
+msgstr "`it.take(n)`"
+
+#: src/syntax/iterator.md
+msgid "The first `n` values"
+msgstr "最初の`n`個"
+
+#: src/syntax/iterator.md
+msgid "`it.take_while(f)`"
+msgstr "`it.take_while(f)`"
+
+#: src/syntax/iterator.md
+msgid "The values before the first one for which `f` returns `false`. A reference to the value is passed to `f`"
+msgstr "`f`が最初に`false`を返す値の前まで。`f`には値の参照を渡す"
+
+#: src/syntax/iterator.md
+msgid "`it.skip(n)`"
+msgstr "`it.skip(n)`"
+
+#: src/syntax/iterator.md
+msgid "The values after the first `n` ones"
+msgstr "最初の`n`個を除いた残り"
+
+#: src/syntax/iterator.md
+msgid "`it.step_by(n)`"
+msgstr "`it.step_by(n)`"
+
+#: src/syntax/iterator.md
+msgid "Every `n`\\-th value, starting from the first one. It `panic!`s if `n` is `0` or less"
+msgstr "最初の値から、`n`個ごとの値。`n`が`0`以下の場合は`panic!`する"
+
+#: src/syntax/iterator.md
+msgid "`it.chain(other)`"
+msgstr "`it.chain(other)`"
+
+#: src/syntax/iterator.md
+msgid "The values of `it`, followed by the values of `other`"
+msgstr "`it`の値の後に、`other`の値"
+
+#: src/syntax/iterator.md
+msgid "`it.rev()`"
+msgstr "`it.rev()`"
+
+#: src/syntax/iterator.md
+msgid "The values in the reverse order. It can only be used with ranges, `v.iter()` and `v.into_iter()`"
+msgstr "逆の順番の値。範囲、`v.iter()`、`v.into_iter()`だけで使える"
+
+#: src/syntax/iterator.md
+msgid "The following methods take the values out, and calculate the result."
+msgstr "次のメソッドは、値を取り出して、結果を計算します。"
+
+#: src/syntax/iterator.md
+msgid "Returns"
+msgstr "結果"
+
+#: src/syntax/iterator.md
+msgid "`it.collect()`"
+msgstr "`it.collect()`"
+
+#: src/syntax/iterator.md
+msgid "A `Vec` that contains all values"
+msgstr "全ての値を入れた`Vec`"
+
+#: src/syntax/iterator.md
+msgid "`it.count()`"
+msgstr "`it.count()`"
+
+#: src/syntax/iterator.md
+msgid "The number of values"
+msgstr "値の数"
+
+#: src/syntax/iterator.md
+msgid "`it.sum()`"
+msgstr "`it.sum()`"
+
+#: src/syntax/iterator.md
+msgid "The sum of all values. The type of the values must implement [`Add`](standard-trait.md#operators) and [`Default`](standard-trait.md#default)"
+msgstr "全ての値を足したもの。値の型は、[`Add`](standard-trait.md#演算子)と[`Default`](standard-trait.md#default)を実装している必要がある"
+
+#: src/syntax/iterator.md
+msgid "`it.min()`, `it.max()`"
+msgstr "`it.min()`、`it.max()`"
+
+#: src/syntax/iterator.md
+msgid "The smallest and the largest value, as an [`Option`](option-result.md)"
+msgstr "最も小さい値と、最も大きい値。[`Option`](option-result.md)で返す"
+
+#: src/syntax/iterator.md
+msgid "`it.fold(init, f)`"
+msgstr "`it.fold(init, f)`"
+
+#: src/syntax/iterator.md
+msgid "The result of starting from `init`, and repeating `result = f(result, value)`"
+msgstr "`init`から始めて、`結果 = f(結果, 値)`を繰り返したもの"
+
+#: src/syntax/iterator.md
+msgid "`it.any(f)`, `it.all(f)`"
+msgstr "`it.any(f)`、`it.all(f)`"
+
+#: src/syntax/iterator.md
+msgid "Whether `f` returns `true` for any value, or for all values"
+msgstr "`f`が`true`を返す値があるか、全ての値で`true`を返すか"
+
+#: src/syntax/iterator.md
+msgid "`it.find(f)`"
+msgstr "`it.find(f)`"
+
+#: src/syntax/iterator.md
+msgid "The first value for which `f` returns `true`, as an `Option`. A reference to the value is passed to `f`"
+msgstr "`f`が`true`を返す最初の値。`Option`で返す。`f`には値の参照を渡す"
+
+#: src/syntax/iterator.md
+msgid "// 7 8 9\n"
+msgstr "// 7 8 9\n"
+
+#: src/syntax/iterator.md
+msgid "// 0 4 8\n"
+msgstr "// 0 4 8\n"
+
+#: src/syntax/iterator.md
+msgid "// 0 1 2 7 8\n"
+msgstr "// 0 1 2 7 8\n"
+
+#: src/syntax/iterator.md
+msgid "// 2 1 0\n"
+msgstr "// 2 1 0\n"
+
+#: src/syntax/iterator.md
+msgid "// 1 4 9 16\n"
+msgstr "// 1 4 9 16\n"
+
+#: src/syntax/iterator.md
+msgid "Defining your own iterator"
+msgstr "自分で定義する"
+
+#: src/syntax/iterator.md
+msgid "To implement `Iterator`, write the function `next`. It returns the next value as `Some`, and `None` when there are no more values. Write the type of the values as `type Item = Type;`. The methods above can then be used without writing them."
+msgstr "`Iterator`を実装するには、`next`という関数を書きます。`next`は、次の値を`Some`で返し、値がなくなったら`None`を返します。値の型は、`type Item = 型;`と書きます。上のメソッドは、書かなくても使えるようになります。"
+
+#: src/syntax/iterator.md
+msgid "// 0 1 1 2 3 5 8\n"
+msgstr "// 0 1 1 2 3 5 8\n"
+
+#: src/syntax/iterator.md
+msgid "// 88\n"
+msgstr "// 88\n"
+
+#: src/syntax/iterator.md
+msgid "To write the value of a struct directly after `in` of `for`, enclose it in `( )`."
+msgstr "`for`の`in`の後ろに構造体の値を直接書く場合は、`( )`で囲みます。"
+
+#: src/syntax/iterator.md
+msgid "An iterator cannot return references. It is an error to write `type Item = &T;`."
+msgstr "参照を取り出すことはできません。`type Item = &T;`と書くとエラーになります。"
+
+#: src/syntax/iterator.md
+msgid "You cannot override the methods other than `next` in `impl`."
+msgstr "`next`以外のメソッドを、`impl`で上書きすることはできません。"
+
+#: src/syntax/iterator.md
+msgid "`for` moves the iterator. To take some values out and use the rest later, call `next` with `while let`."
+msgstr "`for`は、イテレータを移動します。途中まで取り出して、残りを後で使う場合は、`while let`で`next`を呼び出します。"
+
+#: src/syntax/iterator.md
+msgid "Receiving iterators in functions"
+msgstr "関数で受け取る"
+
+#: src/syntax/iterator.md
+msgid "To write a function that receives any iterator, add the [bound](trait.md#trait-bounds) `I: Iterator`. The type of the values is `I::Item`."
+msgstr "どのイテレータでも受け取る関数は、`I: Iterator`という[条件](trait.md#条件)を付けて書きます。取り出す値の型は、`I::Item`になります。"
+
+#: src/syntax/iterator.md
+msgid "// An iterator whose values can be shown\n"
+msgstr "// 値を表示できるイテレータ\n"
+
+#: src/syntax/iterator.md
+msgid "// An iterator of `i32` values\n"
+msgstr "// `i32`の値を取り出すイテレータ\n"
+
+#: src/syntax/iterator.md
+msgid "// 2.5\n"
+msgstr "// 2.5\n"
+
+#: src/syntax/iterator.md
+msgid "`Iterator` and `IEnumerable<T>` of .NET are different things. You cannot pass a value that implements `Iterator` to a .NET method that receives an `IEnumerable<T>`. Convert it to a `Vec` with `collect()` first."
+msgstr "`Iterator`と.NETの`IEnumerable<T>`は、別のものです。`Iterator`を実装した値を、`IEnumerable<T>`を受け取る.NETのメソッドに渡すことはできません。`collect()`で`Vec`にすると渡せます。"
+
+#: src/syntax/module.md
+msgid "As the number of functions and structs grows, you can organize them into modules. They work almost the same as in Rust."
+msgstr "関数や構造体が増えてきたら、モジュールに分けて整理することができます。Rustのモジュールとほぼ同じ仕組みです。"
+
+#: src/syntax/module.md
+msgid "// Without `pub`, it cannot be used outside of the module\n"
+msgstr "// `pub`を付けないものは、モジュールの外からは使えない\n"
+
+#: src/syntax/module.md
+msgid "// 12\n"
+msgstr "// 12\n"
+
+#: src/syntax/module.md
+msgid "Visibility"
+msgstr "公開範囲"
+
+#: src/syntax/module.md
+msgid "By default, functions, structs, enums, traits, modules, fields and methods can only be used in the module that defines them and the modules inside it. `pub` makes them visible in more places."
+msgstr "関数、構造体、列挙型、トレイト、モジュール、フィールド、メソッドは、既定では、定義したモジュールとその中のモジュールからだけ使えます。`pub`を付けると、使える範囲が広がります。"
+
+#: src/syntax/module.md
+msgid "Where it can be used"
+msgstr "使える範囲"
+
+#: src/syntax/module.md
+msgid "None, `pub(self)`"
+msgstr "なし、`pub(self)`"
+
+#: src/syntax/module.md
+msgid "In the module that defines it"
+msgstr "定義したモジュールの中"
+
+#: src/syntax/module.md
+msgid "`pub`"
+msgstr "`pub`"
+
+#: src/syntax/module.md
+msgid "Everywhere"
+msgstr "どこからでも"
+
+#: src/syntax/module.md
+msgid "`pub(crate)`"
+msgstr "`pub(crate)`"
+
+#: src/syntax/module.md
+msgid "In the whole program"
+msgstr "プログラム全体"
+
+#: src/syntax/module.md
+msgid "`pub(super)`"
+msgstr "`pub(super)`"
+
+#: src/syntax/module.md
+msgid "In the parent module"
+msgstr "1つ外側のモジュールの中"
+
+#: src/syntax/module.md
+msgid "`pub(in path)`"
+msgstr "`pub(in path)`"
+
+#: src/syntax/module.md
+msgid "In the module `path`"
+msgstr "`path`のモジュールの中"
+
+#: src/syntax/module.md
+msgid "The value of a struct with fields that are not `pub` cannot be created outside of the module. Provide a function that creates the value, as in the example above."
+msgstr "`pub`ではないフィールドがある構造体の値は、モジュールの外では作れません。上の例のように、値を作る関数を用意します。"
+
+#: src/syntax/module.md
+#: src/standard-library/std.md
+msgid "`use`"
+msgstr "`use`"
+
+#: src/syntax/module.md
+msgid "With `use`, you can omit the path."
+msgstr "`use`を使うと、パスを省略することができます。"
+
+#: src/syntax/module.md
+msgid "\"cm\""
+msgstr "\"cm\""
+
+#: src/syntax/module.md
+msgid "// 27\n"
+msgstr "// 27\n"
+
+#: src/syntax/module.md
+msgid "// cm\n"
+msgstr "// cm\n"
+
+#: src/syntax/module.md
+msgid "`use a::b;`"
+msgstr "`use a::b;`"
+
+#: src/syntax/module.md
+msgid "Use it as `b`"
+msgstr "`b`として使う"
+
+#: src/syntax/module.md
+msgid "`use a::b as c;`"
+msgstr "`use a::b as c;`"
+
+#: src/syntax/module.md
+msgid "Use it as `c`"
+msgstr "`c`として使う"
+
+#: src/syntax/module.md
+msgid "`use a::{b, c};`"
+msgstr "`use a::{b, c};`"
+
+#: src/syntax/module.md
+msgid "Use `b` and `c`"
+msgstr "`b`と`c`を使う"
+
+#: src/syntax/module.md
+msgid "`use a::*;`"
+msgstr "`use a::*;`"
+
+#: src/syntax/module.md
+msgid "Use all names in `a`"
+msgstr "`a`の中の全ての名前を使う"
+
+#: src/syntax/module.md
+msgid "`pub use a::b;`"
+msgstr "`pub use a::b;`"
+
+#: src/syntax/module.md
+msgid "Also make it visible to the outside as a name of this module"
+msgstr "このモジュールの名前として、外側にも公開する"
+
+#: src/syntax/module.md
+msgid "You can also write `use` in a block."
+msgstr "`use`は、ブロックの中に書くこともできます。"
+
+#: src/syntax/module.md
+msgid "Paths"
+msgstr "パス"
+
+#: src/syntax/module.md
+msgid "Paths start from the current module. You can use the following keywords at the beginning."
+msgstr "パスは、今いるモジュールからたどります。先頭には、次のキーワードを使うことができます。"
+
+#: src/syntax/module.md
+msgid "Keyword"
+msgstr "キーワード"
+
+#: src/syntax/module.md
+msgid "`crate`"
+msgstr "`crate`"
+
+#: src/syntax/module.md
+msgid "The first file (the one with the `main` function)"
+msgstr "最初のファイル(`main`関数があるファイル)"
+
+#: src/syntax/module.md
+msgid "The current module"
+msgstr "今いるモジュール"
+
+#: src/syntax/module.md
+msgid "`super`"
+msgstr "`super`"
+
+#: src/syntax/module.md
+msgid "The parent module"
+msgstr "1つ外側のモジュール"
+
+#: src/syntax/module.md
+msgid "// 40\n"
+msgstr "// 40\n"
+
+#: src/syntax/module.md
+msgid "Splitting files"
+msgstr "ファイルの分割"
+
+#: src/syntax/module.md
+msgid "If you write `mod name;`, another file is loaded as a module."
+msgstr "`mod 名前;`と書くと、別のファイルをモジュールとして読み込みます。"
+
+#: src/syntax/module.md
+#: src/sample/hello-world.md
+msgid "// main.ad\n"
+msgstr "// main.ad\n"
+
+#: src/syntax/module.md
+msgid "// shape.ad\n"
+msgstr "// shape.ad\n"
+
+#: src/syntax/module.md
+msgid "// shape/rect.ad\n"
+msgstr "// shape/rect.ad\n"
+
+#: src/syntax/module.md
+msgid "The files are searched for in the following order."
+msgstr "ファイルは、次の順に探します。"
+
+#: src/syntax/module.md
+msgid "Written in"
+msgstr "書いた場所"
+
+#: src/syntax/module.md
+msgid "Declaration"
+msgstr "宣言"
+
+#: src/syntax/module.md
+msgid "File to load"
+msgstr "読み込むファイル"
+
+#: src/syntax/module.md
+msgid "`main.ad`"
+msgstr "`main.ad`"
+
+#: src/syntax/module.md
+msgid "`mod shape;`"
+msgstr "`mod shape;`"
+
+#: src/syntax/module.md
+msgid "`shape.ad` or `shape/mod.ad`"
+msgstr "`shape.ad`または`shape/mod.ad`"
+
+#: src/syntax/module.md
+msgid "`shape.ad`"
+msgstr "`shape.ad`"
+
+#: src/syntax/module.md
+msgid "`mod rect;`"
+msgstr "`mod rect;`"
+
+#: src/syntax/module.md
+msgid "`shape/rect.ad` or `shape/rect/mod.ad`"
+msgstr "`shape/rect.ad`または`shape/rect/mod.ad`"
+
+#: src/syntax/module.md
+msgid "When compiling, specify only `main.ad`."
+msgstr "コンパイルする時に指定するのは、`main.ad`だけです。"
+
+#: src/syntax/comment.md
+msgid "Line comments"
+msgstr "行コメント"
+
+#: src/syntax/comment.md
+msgid "The characters from `//` to the end of the line are a line comment."
+msgstr "`//`から行末までの文字は行コメントになります。"
+
+#: src/syntax/comment.md
+msgid "// this is a comment\n"
+msgstr "// this is a comment\n"
+
+#: src/syntax/comment.md
+msgid "// comment too\n"
+msgstr "// comment too\n"
+
+#: src/syntax/comment.md
+msgid "Block comments"
+msgstr "ブロックコメント"
+
+#: src/syntax/comment.md
+msgid ""
+"The characters enclosed in `/*` and `*/` are a block comment.  \n"
+"Block comments can be nested, and can span several lines."
+msgstr ""
+"`/*`から`*/`で囲まれた範囲の文字はブロックコメントになります。  \n"
+"ネスト、複数行も可能です。"
+
+#: src/syntax/comment.md
+msgid "/* comment */"
+msgstr "/* comment */"
+
+#: src/syntax/comment.md
+msgid ""
+"/*\n"
+"    /* comment\n"
+"       // comment\n"
+"    */\n"
+"*/"
+msgstr ""
+"/*\n"
+"    /* comment\n"
+"       // comment\n"
+"    */\n"
+"*/"
+
+#: src/syntax/comment.md
+msgid "/* 1 + */"
+msgstr "/* 1 + */"
+
+#: src/syntax/dotnet-library.md
+msgid "You can use the .NET libraries without declaring them. Write the namespaces in the same way as modules."
+msgstr ".NETのライブラリは、宣言せずに使うことができます。名前空間はモジュールと同じように書きます。"
+
+#: src/syntax/dotnet-library.md
+msgid "\"yyyy-MM-dd\""
+msgstr "\"yyyy-MM-dd\""
+
+#: src/syntax/dotnet-library.md
+msgid "// 2024-02-29\n"
+msgstr "// 2024-02-29\n"
+
+#: src/syntax/dotnet-library.md
+msgid "\"main.ad\""
+msgstr "\"main.ad\""
+
+#: src/syntax/dotnet-library.md
+msgid "// .ad\n"
+msgstr "// .ad\n"
+
+#: src/syntax/dotnet-library.md
+msgid "// You can also write the whole path from the namespace, without `use`\n"
+msgstr "// `use`を使わずに、名前空間から書くこともできる\n"
+
+#: src/syntax/dotnet-library.md
+msgid "Corresponding syntax"
+msgstr "書き方の対応"
+
+#: src/syntax/dotnet-library.md
+msgid "`using System.IO;`"
+msgstr "`using System.IO;`"
+
+#: src/syntax/dotnet-library.md
+msgid "`use System::IO::*;`"
+msgstr "`use System::IO::*;`"
+
+#: src/syntax/dotnet-library.md
+msgid "`new Button()`"
+msgstr "`new Button()`"
+
+#: src/syntax/dotnet-library.md
+msgid "`Button::.ctor()`"
+msgstr "`Button::.ctor()`"
+
+#: src/syntax/dotnet-library.md
+msgid "`Math.Max(3, 5)`"
+msgstr "`Math.Max(3, 5)`"
+
+#: src/syntax/dotnet-library.md
+msgid "`Math::Max(3, 5)`"
+msgstr "`Math::Max(3, 5)`"
+
+#: src/syntax/dotnet-library.md
+msgid "`Math.PI`"
+msgstr "`Math.PI`"
+
+#: src/syntax/dotnet-library.md
+msgid "`Math::PI`"
+msgstr "`Math::PI`"
+
+#: src/syntax/dotnet-library.md
+msgid "`text.Length`"
+msgstr "`text.Length`"
+
+#: src/syntax/dotnet-library.md
+msgid "`text.get_Length()`"
+msgstr "`text.get_Length()`"
+
+#: src/syntax/dotnet-library.md
+msgid "`button.Text = \"OK\";`"
+msgstr "`button.Text = \"OK\";`"
+
+#: src/syntax/dotnet-library.md
+msgid "`button.set_Text(\"OK\");`"
+msgstr "`button.set_Text(\"OK\");`"
+
+#: src/syntax/dotnet-library.md
+msgid "`button.Click += (s, e) => { }`"
+msgstr "`button.Click += (s, e) => { }`"
+
+#: src/syntax/dotnet-library.md
+msgid "`button.add_Click(\\|s, e\\| { });`"
+msgstr "`button.add_Click(\\|s, e\\| { });`"
+
+#: src/syntax/dotnet-library.md
+msgid "`DayOfWeek.Monday`"
+msgstr "`DayOfWeek.Monday`"
+
+#: src/syntax/dotnet-library.md
+msgid "`DayOfWeek::Monday`"
+msgstr "`DayOfWeek::Monday`"
+
+#: src/syntax/dotnet-library.md
+msgid "`(Button)sender`"
+msgstr "`(Button)sender`"
+
+#: src/syntax/dotnet-library.md
+msgid "`sender as Button`"
+msgstr "`sender as Button`"
+
+#: src/syntax/dotnet-library.md
+msgid "The name of constructors is `.ctor`."
+msgstr "コンストラクタの名前は`.ctor`です。"
+
+#: src/syntax/dotnet-library.md
+msgid "Adelie has no properties, so use the methods with the prefix `get_` to read them, and `set_` to write them."
+msgstr "Adelieには「プロパティ」がないため、値を読む時は`get_`、書く時は`set_`を付けたメソッドを使います。"
+
+#: src/syntax/dotnet-library.md
+msgid "Use the methods with the prefix `add_` to add event handlers, and `remove_` to remove them."
+msgstr "イベントハンドラの追加には`add_`、削除には`remove_`を付けたメソッドを使います。"
+
+#: src/syntax/dotnet-library.md
+msgid "\"PI = \""
+msgstr "\"PI = \""
+
+#: src/syntax/dotnet-library.md
+msgid "// PI = 3.14\n"
+msgstr "// PI = 3.14\n"
+
+#: src/syntax/dotnet-library.md
+msgid "For overloaded methods, the one that fits the types of the arguments is chosen."
+msgstr "オーバーロードされたメソッドは、引数の型に合うものが選ばれます。"
+
+#: src/syntax/dotnet-library.md
+msgid "Corresponding types"
+msgstr "型の対応"
+
+#: src/syntax/dotnet-library.md
+msgid "The types of the arguments and return values correspond as follows."
+msgstr "引数と戻り値の型は、次のように対応します。"
+
+#: src/syntax/dotnet-library.md
+msgid "`int`, `long`, `float`, `double`"
+msgstr "`int`、`long`、`float`、`double`"
+
+#: src/syntax/dotnet-library.md
+msgid "`i32`, `i64`, `f32`, `f64`"
+msgstr "`i32`、`i64`、`f32`、`f64`"
+
+#: src/syntax/dotnet-library.md
+msgid "`bool`, `char`, `string`"
+msgstr "`bool`、`char`、`string`"
+
+#: src/syntax/dotnet-library.md
+msgid "`T[]`, `List<T>`"
+msgstr "`T[]`、`List<T>`"
+
+#: src/syntax/dotnet-library.md
+msgid "`ref T`, `out T`"
+msgstr "`ref T`、`out T`"
+
+#: src/syntax/dotnet-library.md
+msgid "`Action<int>`, `Func<int, string>`"
+msgstr "`Action<int>`、`Func<int, string>`"
+
+#: src/syntax/dotnet-library.md
+msgid "`fn(i32)`, `fn(i32) -> string`"
+msgstr "`fn(i32)`、`fn(i32) -> string`"
+
+#: src/syntax/dotnet-library.md
+msgid "Delegates such as `EventHandler`"
+msgstr "`EventHandler`などのデリゲート"
+
+#: src/syntax/dotnet-library.md
+msgid "The type with the same name. Closures can be passed"
+msgstr "同じ名前の型。クロージャを渡せる"
+
+#: src/syntax/dotnet-library.md
+msgid "\"a,b,c\""
+msgstr "\"a,b,c\""
+
+#: src/syntax/dotnet-library.md
+msgid "','"
+msgstr "','"
+
+#: src/syntax/dotnet-library.md
+msgid "\"-\""
+msgstr "\"-\""
+
+#: src/syntax/dotnet-library.md
+msgid "// a-b-c\n"
+msgstr "// a-b-c\n"
+
+#: src/syntax/dotnet-library.md
+msgid "\"42\""
+msgstr "\"42\""
+
+#: src/syntax/dotnet-library.md
+#: src/standard-library/std.md
+msgid "// 43\n"
+msgstr "// 43\n"
+
+#: src/syntax/dotnet-library.md
+msgid "If there is a corresponding type, as for `System::Int32`, both names mean the same type."
+msgstr "`System::Int32`のように、対応する型があるものは、どちらの名前でも同じ型になります。"
+
+#: src/syntax/dotnet-library.md
+msgid "`Action` is converted to a `fn` type only in the arguments and return values of methods. Methods that have `Action` in a type argument, such as `IEnumerable<Action>`, cannot be used. You cannot pass a `Vec` to a method that receives an `Action[]`, but you can pass the closures one after another as variadic arguments, as in `Parallel::Invoke(f, g)`."
+msgstr "`Action`は、メソッドの引数と戻り値の場合だけ、`fn`型に変換されます。`IEnumerable<Action>`のように、型引数の中に`Action`があるメソッドは使えません。`Action[]`を受け取るメソッドには、`Vec`は渡せませんが、`Parallel::Invoke(f, g)`のように、可変長引数として並べて渡せます。"
+
+#: src/syntax/dotnet-library.md
+msgid "Generic types and methods"
+msgstr "ジェネリックな型とメソッド"
+
+#: src/syntax/dotnet-library.md
+msgid "You can also use generic types such as `Dictionary<TKey, TValue>`, and generic methods. The type arguments can be omitted if [type inference](type-inference.md) determines them."
+msgstr "`Dictionary<TKey, TValue>`などのジェネリックな型と、ジェネリックなメソッドも使えます。型引数は、[型推論](type-inference.md)で決まる場合は省略できます。"
+
+#: src/syntax/dotnet-library.md
+msgid "\"penguin\""
+msgstr "\"penguin\""
+
+#: src/syntax/dotnet-library.md
+msgid "// 9, 25\n"
+msgstr "// 9, 25\n"
+
+#: src/syntax/dotnet-library.md
+msgid "To write the type arguments, add `::<..>` after the name."
+msgstr "型引数を書く場合は、名前の後ろに`::<..>`を付けます。"
+
+#: src/syntax/dotnet-library.md
+msgid "`new Dictionary<string, int>()`"
+msgstr "`new Dictionary<string, int>()`"
+
+#: src/syntax/dotnet-library.md
+msgid "`Dictionary::<string, i32>::.ctor()`"
+msgstr "`Dictionary::<string, i32>::.ctor()`"
+
+#: src/syntax/dotnet-library.md
+msgid "`Enumerable.Empty<int>()`"
+msgstr "`Enumerable.Empty<int>()`"
+
+#: src/syntax/dotnet-library.md
+msgid "`Enumerable::Empty::<i32>()`"
+msgstr "`Enumerable::Empty::<i32>()`"
+
+#: src/syntax/dotnet-library.md
+msgid "`list.Select(x => x * x)`"
+msgstr "`list.Select(x => x * x)`"
+
+#: src/syntax/dotnet-library.md
+msgid "`Enumerable::Select(&list, \\|x\\| x * x)`"
+msgstr "`Enumerable::Select(&list, \\|x\\| x * x)`"
+
+#: src/syntax/dotnet-library.md
+msgid "`Vec<T>` is `List<T>`, so you can call the methods of `List<T>` directly. If you pass `&v` to a parameter that receives an `IEnumerable<T>` and so on, you can still use `v` afterwards."
+msgstr "`Vec<T>`は`List<T>`なので、`List<T>`のメソッドをそのまま呼び出すことができます。`IEnumerable<T>`などを受け取る引数に`&v`を渡すと、`v`を後からも使えます。"
+
+#: src/syntax/dotnet-library.md
+msgid "\",\""
+msgstr "\",\""
+
+#: src/syntax/dotnet-library.md
+msgid "// 1,2,3\n"
+msgstr "// 1,2,3\n"
+
+#: src/syntax/dotnet-library.md
+msgid "You can take the elements out one by one with [`for`](control.md#for) if the type implements `System.Collections.Generic.IEnumerable<T>`."
+msgstr "`System.Collections.Generic.IEnumerable<T>`を実装している型の値は、[`for`](control.md#for)で要素を1つずつ取り出せます。"
+
+#: src/syntax/dotnet-library.md
+msgid "`Dispose` is called when the loop ends, and also when it is exited with `break`, `return`, `?` and so on. In the following example, the file is closed when the loop is exited."
+msgstr "最後まで繰り返した時と、`break`、`return`、`?`などで途中で抜けた時に、`Dispose`を呼び出します。次の例では、ループを抜けた時にファイルを閉じます。"
+
+#: src/syntax/dotnet-library.md
+msgid "For types that only implement `IEnumerable` without a type argument, such as `ArrayList`, specify the type of the elements."
+msgstr "`ArrayList`のように、型引数のない`IEnumerable`だけを実装している型は、要素の型を指定します。"
+
+#: src/syntax/dotnet-library.md
+msgid "You can pass [closures](closure.md) to parameters that receive a delegate."
+msgstr "デリゲートを受け取る引数には、[クロージャ](closure.md)を渡すことができます。"
+
+#: src/syntax/dotnet-library.md
+msgid "\"a1b22\""
+msgstr "\"a1b22\""
+
+#: src/syntax/dotnet-library.md
+msgid "\"[0-9]+\""
+msgstr "\"[0-9]+\""
+
+#: src/syntax/dotnet-library.md
+msgid "\"<\""
+msgstr "\"<\""
+
+#: src/syntax/dotnet-library.md
+msgid "\">\""
+msgstr "\">\""
+
+#: src/syntax/dotnet-library.md
+msgid "// a<1>b<22>\n"
+msgstr "// a<1>b<22>\n"
+
+#: src/syntax/dotnet-library.md
+msgid "Converting types"
+msgstr "型の変換"
+
+#: src/syntax/dotnet-library.md
+msgid ""
+"The value of a class can be converted to its base classes and `Object`. It is converted automatically when it is passed as an argument.  \n"
+"Use `as` to convert it back from a base class to the original type. If the actual type is different, a .NET exception is thrown."
+msgstr ""
+"クラスの値は、継承元のクラスや`Object`に変換できます。引数に渡す時は、自動的に変換されます。  \n"
+"`as`を使うと、継承元から元の型に戻すことができます。実際の型と異なる場合は、.NETの例外が発生します。"
+
+#: src/syntax/dotnet-library.md
+msgid "// 42\n"
+msgstr "// 42\n"
+
+#: src/syntax/dotnet-library.md
+msgid "What cannot be used"
+msgstr "使えないもの"
+
+#: src/syntax/dotnet-library.md
+msgid "Types that can only be placed on the stack, such as `Span<T>`"
+msgstr "`Span<T>`のように、スタックにだけ置ける型"
+
+#: src/syntax/dotnet-library.md
+msgid "Calling extension methods like `v.Select(..)`. Write `Enumerable::Select(&v, ..)`"
+msgstr "拡張メソッドの、`v.Select(..)`のような呼び出し方。`Enumerable::Select(&v, ..)`と書きます"
+
+#: src/syntax/dotnet-library.md
+msgid "Omitting optional arguments. Write all arguments"
+msgstr "省略可能な引数の省略。全ての引数を書きます"
+
+#: src/syntax/dotnet-library.md
+msgid "`try` and `catch` of exceptions. The program exits if an exception is thrown"
+msgstr "例外の`try`と`catch`。例外が発生すると、プログラムは終了します"
+
+#: src/syntax/dotnet-library.md
+msgid "Inheriting classes, and implementing interfaces"
+msgstr "クラスの継承と、インターフェイスの実装"
+
+#: src/syntax/dotnet-library.md
+msgid "Versions of .NET"
+msgstr ".NETのバージョン"
+
+#: src/syntax/dotnet-library.md
+msgid ""
+"The information about the types is read from the version of the .NET SDK that the `dotnet` command uses. That version of .NET or a later one is required to run the program.  \n"
+"Programs that use only the standard library of Adelie run on .NET 8.0 or later."
+msgstr ""
+"型の情報は、`dotnet`コマンドが使うバージョンの.NET SDKから読み込みます。プログラムの実行には、そのバージョン以降の.NETが必要です。  \n"
+"Adelieの標準ライブラリだけを使うプログラムは、.NET 8.0以降で動作します。"
+
+#: src/syntax/dotnet-library.md
+msgid "Programs that use Windows Forms run only on Windows."
+msgstr "Windows Formsを使うプログラムは、Windowsでのみ動作します。"
+
+#: src/syntax/foreign-function-interface.md
+msgid "With `#[link]`, you can also use managed dlls that are not included in the .NET SDK."
+msgstr "`#[link]`を使用することで、.NETのSDKに含まれていないマネージドdllも使うことができます。"
+
+#: src/syntax/foreign-function-interface.md
+msgid "The following C# library is used as an example."
+msgstr "例として、次のC#のライブラリを使います。"
+
+#: src/syntax/foreign-function-interface.md
+msgid ""
+"```csharp\n"
+"namespace MyLibrary;\n"
+"\n"
+"public class Greeter\n"
+"{\n"
+"    public string Name;\n"
+"\n"
+"    public Greeter(string name) { Name = name; }\n"
+"\n"
+"    public string Greet(int count) => $\"Hello, {Name}! x{count}\";\n"
+"\n"
+"    public static int Add(int a, int b) => a + b;\n"
+"}\n"
+"```"
+msgstr ""
+"```csharp\n"
+"namespace MyLibrary;\n"
+"\n"
+"public class Greeter\n"
+"{\n"
+"    public string Name;\n"
+"\n"
+"    public Greeter(string name) { Name = name; }\n"
+"\n"
+"    public string Greet(int count) => $\"Hello, {Name}! x{count}\";\n"
+"\n"
+"    public static int Add(int a, int b) => a + b;\n"
+"}\n"
+"```"
+
+#: src/syntax/foreign-function-interface.md
+msgid "Set `name` to the path of the dll, relative to the first file (the one with the `main` function). Files on the network cannot be specified, such as `\\\\server\\share`."
+msgstr "`name`に、最初のファイル(`main`関数があるファイル)から見たdllのパスを指定します。`\\\\server\\share`のような、ネットワークの先にあるファイルは指定できません。"
+
+#: src/syntax/foreign-function-interface.md
+msgid "\"lib/MyLibrary.dll\""
+msgstr "\"lib/MyLibrary.dll\""
+
+#: src/syntax/foreign-function-interface.md
+msgid "\"Adelie\""
+msgstr "\"Adelie\""
+
+#: src/syntax/foreign-function-interface.md
+msgid "// Hello, Adelie! x3\n"
+msgstr "// Hello, Adelie! x3\n"
+
+#: src/syntax/foreign-function-interface.md
+msgid "\"Penguin\""
+msgstr "\"Penguin\""
+
+#: src/syntax/foreign-function-interface.md
+msgid "// Penguin\n"
+msgstr "// Penguin\n"
+
+#: src/syntax/foreign-function-interface.md
+msgid ""
+"When you compile the program, the dll is copied to the same directory as the executable file. It is not embedded in the executable file, so it is also needed to run the program.  \n"
+"It is used in the same way as the [.NET libraries](dotnet-library.md)."
+msgstr ""
+"dllは、コンパイルする時に、実行ファイルと同じディレクトリにコピーされます。実行ファイルには埋め込まれないので、実行する時にも必要です。  \n"
+"使い方は[.NETライブラリ](dotnet-library.md)と同じです。"
+
+#: src/syntax/foreign-function-interface.md
+msgid "Declaring the types"
+msgstr "型の宣言"
+
+#: src/syntax/foreign-function-interface.md
+msgid "You can also declare the `class`, `struct`, `enum` and `fn` defined in the dll in an `extern` block. This is usually not necessary."
+msgstr "`extern`ブロックの中で、dllに定義されている`class`、`struct`、`enum`、`fn`を宣言することもできます。通常は必要ありません。"
+
+#: src/syntax/foreign-function-interface.md
+msgid "\"System.Console.dll\""
+msgstr "\"System.Console.dll\""
+
+#: src/syntax/foreign-function-interface.md
+msgid "\"B0 3F 5F 7F 11 D5 0A 3A\""
+msgstr "\"B0 3F 5F 7F 11 D5 0A 3A\""
+
+#: src/syntax/foreign-function-interface.md
+msgid ""
+"In the `link` attribute, set `name` to the name of the dll, and `publickeytoken` to the public key token with 16 hexadecimal digits.  \n"
+"The namespaces of .NET are represented with the `mod` keyword.  \n"
+"You do not have to declare everything that is defined in the dll. It is enough to declare the names of the structs, fields and so on that you use in Adelie."
+msgstr ""
+"`link`属性の`name`にdll名、`publickeytoken`に16桁の16進数のパブリックキートークンを指定します。  \n"
+".NETでいうところの「名前空間」は`mod`キーワードで再現します。  \n"
+"dll内で定義されている全てを宣言する必要はありません。Adelie側で使用する構造体名やフィールド名のみの宣言で問題ありません。"
+
+#: src/standard-library/standard-library.md
+msgid "This chapter describes the standard library of Adelie."
+msgstr "Adelieの標準ライブラリについて記載する。"
+
+#: src/standard-library/standard-library.md
+msgid "[Built-in functions](builtin.md): `println!`, `assert!` and so on"
+msgstr "[組み込み関数](builtin.md): `println!`や`assert!`など"
+
+#: src/standard-library/standard-library.md
+msgid "[Methods of primitive types](primitive.md): `\"a\".len()`, `1.5.sqrt()` and so on"
+msgstr "[プリミティブ型のメソッド](primitive.md): `\"a\".len()`や`1.5.sqrt()`など"
+
+#: src/standard-library/standard-library.md
+msgid "[std](std.md): `Box`, `Vec`, `Option`, `Result`, and the items that need `use`"
+msgstr "[std](std.md): `Box`、`Vec`、`Option`、`Result`と、`use`して使うもの"
+
+#: src/standard-library/standard-library.md
+msgid "You can also use the [.NET libraries](../syntax/dotnet-library.md)."
+msgstr "この他に、[.NETライブラリ](../syntax/dotnet-library.md)も使うことができる。"
+
+#: src/standard-library/builtin.md
+msgid "Built-in functions are called by adding `!` after their names."
+msgstr "組み込み関数は、識別名の後に「`!`」を付けることで呼び出すことができる。"
+
+#: src/standard-library/builtin.md
+msgid "`print!`"
+msgstr "`print!`"
+
+#: src/standard-library/builtin.md
+msgid ""
+"Calls `System.Console.Write()`, and writes to the standard output of the console.  \n"
+"If the first argument is a string literal, the [format](#format) is checked at compile time."
+msgstr ""
+"内部で`System.Console.Write()`を呼び出し、コンソールに標準出力を行う。  \n"
+"第一引数に文字列リテラルを指定した場合、コンパイル時に[フォーマット](#フォーマット)を検査する。"
+
+#: src/standard-library/builtin.md
+msgid "Arguments"
+msgstr "引数"
+
+#: src/standard-library/builtin.md
+msgid "`print!(i32)`"
+msgstr "`print!(i32)`"
+
+#: src/standard-library/builtin.md
+msgid "The same as `Write(Int32)`"
+msgstr "`Write(Int32)`と同等の処理"
+
+#: src/standard-library/builtin.md
+msgid "`print!(i64)`"
+msgstr "`print!(i64)`"
+
+#: src/standard-library/builtin.md
+msgid "The same as `Write(Int64)`"
+msgstr "`Write(Int64)`と同等の処理"
+
+#: src/standard-library/builtin.md
+msgid "`print!(f32)`"
+msgstr "`print!(f32)`"
+
+#: src/standard-library/builtin.md
+msgid "The same as `Write(Single)`"
+msgstr "`Write(Single)`と同等の処理"
+
+#: src/standard-library/builtin.md
+msgid "`print!(f64)`"
+msgstr "`print!(f64)`"
+
+#: src/standard-library/builtin.md
+msgid "The same as `Write(Double)`"
+msgstr "`Write(Double)`と同等の処理"
+
+#: src/standard-library/builtin.md
+msgid "`print!(bool)`"
+msgstr "`print!(bool)`"
+
+#: src/standard-library/builtin.md
+msgid "The same as `Write(Boolean)`"
+msgstr "`Write(Boolean)`と同等の処理"
+
+#: src/standard-library/builtin.md
+msgid "`print!(char)`"
+msgstr "`print!(char)`"
+
+#: src/standard-library/builtin.md
+msgid "The same as `Write(Char)`"
+msgstr "`Write(Char)`と同等の処理"
+
+#: src/standard-library/builtin.md
+msgid "`print!(string)`"
+msgstr "`print!(string)`"
+
+#: src/standard-library/builtin.md
+msgid "The same as `Write(String)`"
+msgstr "`Write(String)`と同等の処理"
+
+#: src/standard-library/builtin.md
+msgid "`print!(T)`"
+msgstr "`print!(T)`"
+
+#: src/standard-library/builtin.md
+msgid "Shows the result of `to_string()` if `T` implements [`Display`](../syntax/standard-trait.md#display)"
+msgstr "`T`が[`Display`](../syntax/standard-trait.md#display)を実装している場合に、`to_string()`の結果を表示する"
+
+#: src/standard-library/builtin.md
+msgid "`print!(string, ...)`"
+msgstr "`print!(string, ...)`"
+
+#: src/standard-library/builtin.md
+msgid "The same as `Write(String, Object[])`"
+msgstr "`Write(String, Object[])`と同等の処理"
+
+#: src/standard-library/builtin.md
+msgid "\"{}\""
+msgstr "\"{}\""
+
+#: src/standard-library/builtin.md
+msgid "`println!`"
+msgstr "`println!`"
+
+#: src/standard-library/builtin.md
+msgid ""
+"Calls `System.Console.WriteLine()`, and writes to the standard output of the console.  \n"
+"If the first argument is a string literal, the [format](#format) is checked at compile time."
+msgstr ""
+"内部で`System.Console.WriteLine()`を呼び出し、コンソールに標準出力を行う。  \n"
+"第一引数に文字列リテラルを指定した場合、コンパイル時に[フォーマット](#フォーマット)を検査する。"
+
+#: src/standard-library/builtin.md
+msgid "`println!()`"
+msgstr "`println!()`"
+
+#: src/standard-library/builtin.md
+msgid "The same as `WriteLine()`"
+msgstr "`WriteLine()`と同等の処理"
+
+#: src/standard-library/builtin.md
+msgid "`println!(i32)`"
+msgstr "`println!(i32)`"
+
+#: src/standard-library/builtin.md
+msgid "The same as `WriteLine(Int32)`"
+msgstr "`WriteLine(Int32)`と同等の処理"
+
+#: src/standard-library/builtin.md
+msgid "`println!(i64)`"
+msgstr "`println!(i64)`"
+
+#: src/standard-library/builtin.md
+msgid "The same as `WriteLine(Int64)`"
+msgstr "`WriteLine(Int64)`と同等の処理"
+
+#: src/standard-library/builtin.md
+msgid "`println!(f32)`"
+msgstr "`println!(f32)`"
+
+#: src/standard-library/builtin.md
+msgid "The same as `WriteLine(Single)`"
+msgstr "`WriteLine(Single)`と同等の処理"
+
+#: src/standard-library/builtin.md
+msgid "`println!(f64)`"
+msgstr "`println!(f64)`"
+
+#: src/standard-library/builtin.md
+msgid "The same as `WriteLine(Double)`"
+msgstr "`WriteLine(Double)`と同等の処理"
+
+#: src/standard-library/builtin.md
+msgid "`println!(bool)`"
+msgstr "`println!(bool)`"
+
+#: src/standard-library/builtin.md
+msgid "The same as `WriteLine(Boolean)`"
+msgstr "`WriteLine(Boolean)`と同等の処理"
+
+#: src/standard-library/builtin.md
+msgid "`println!(char)`"
+msgstr "`println!(char)`"
+
+#: src/standard-library/builtin.md
+msgid "The same as `WriteLine(Char)`"
+msgstr "`WriteLine(Char)`と同等の処理"
+
+#: src/standard-library/builtin.md
+msgid "`println!(string)`"
+msgstr "`println!(string)`"
+
+#: src/standard-library/builtin.md
+msgid "The same as `WriteLine(String)`"
+msgstr "`WriteLine(String)`と同等の処理"
+
+#: src/standard-library/builtin.md
+msgid "`println!(T)`"
+msgstr "`println!(T)`"
+
+#: src/standard-library/builtin.md
+msgid "`println!(string, ...)`"
+msgstr "`println!(string, ...)`"
+
+#: src/standard-library/builtin.md
+msgid "The same as `WriteLine(String, Object[])`"
+msgstr "`WriteLine(String, Object[])`と同等の処理"
+
+#: src/standard-library/builtin.md
+msgid "Format"
+msgstr "フォーマット"
+
+#: src/standard-library/builtin.md
+msgid "The `{}` in the string are replaced with the values of the arguments after it, in order. To show `{` and `}`, write `{{` and `}}`."
+msgstr "文字列の中の`{}`が、後ろの引数の値に順番に置き換えられる。`{`と`}`を表示するには、`{{`と`}}`と書く。"
+
+#: src/standard-library/builtin.md
+msgid "\"{} + {} = {}\""
+msgstr "\"{} + {} = {}\""
+
+#: src/standard-library/builtin.md
+msgid "// 1 + 2 = 3\n"
+msgstr "// 1 + 2 = 3\n"
+
+#: src/standard-library/builtin.md
+msgid "\"{{{}}}\""
+msgstr "\"{{{}}}\""
+
+#: src/standard-library/builtin.md
+msgid "// {a}\n"
+msgstr "// {a}\n"
+
+#: src/standard-library/builtin.md
+msgid "Specifiers such as `{:?}` and `{0}` are not supported yet. To specify the number of digits and so on, use `ToString` or `String.Format` of .NET."
+msgstr "`{:?}`や`{0}`のような指定には、まだ対応していない。桁数などを指定するには、.NETの`ToString`や`String.Format`を使う。"
+
+#: src/standard-library/builtin.md
+#: src/standard-library/primitive.md
+msgid "\"F2\""
+msgstr "\"F2\""
+
+#: src/standard-library/builtin.md
+#: src/standard-library/primitive.md
+msgid "// 3.14\n"
+msgstr "// 3.14\n"
+
+#: src/standard-library/builtin.md
+msgid "\"{0:D5}\""
+msgstr "\"{0:D5}\""
+
+#: src/standard-library/builtin.md
+msgid "// 00042\n"
+msgstr "// 00042\n"
+
+#: src/standard-library/builtin.md
+msgid "`read_line!`"
+msgstr "`read_line!`"
+
+#: src/standard-library/builtin.md
+msgid "Calls `System.Console.ReadLine()`, and waits for input from the console."
+msgstr "内部で`System.Console.ReadLine()`を呼び出し、コンソールからの入力を待つ。"
+
+#: src/standard-library/builtin.md
+msgid "`read_line!()`"
+msgstr "`read_line!()`"
+
+#: src/standard-library/builtin.md
+msgid "Calls `ReadLine()`, and returns a `string`"
+msgstr "`ReadLine()`を呼び、`string`を返す。"
+
+#: src/standard-library/builtin.md
+msgid "`assert!`"
+msgstr "`assert!`"
+
+#: src/standard-library/builtin.md
+msgid ""
+"Asserts at runtime that the given value is `true`.  \n"
+"If the assertion fails, it `panic!`s, and the program exits."
+msgstr ""
+"実行時に、与えられた真偽値が`true`であることをアサートする。  \n"
+"アサートに失敗した場合は`panic!`し、プログラムは終了する。"
+
+#: src/standard-library/builtin.md
+msgid "If it fails, the expression is shown as it is written."
+msgstr "失敗した場合は、式がそのまま表示される。"
+
+#: src/standard-library/builtin.md
+msgid "`assert_eq!`"
+msgstr "`assert_eq!`"
+
+#: src/standard-library/builtin.md
+msgid ""
+"Asserts at runtime that the two given values are equal.  \n"
+"If the assertion fails, it `panic!`s, and the program exits."
+msgstr ""
+"実行時に、与えられた両辺が同値であることをアサートする。  \n"
+"アサートに失敗した場合は`panic!`し、プログラムは終了する。"
+
+#: src/standard-library/builtin.md
+msgid "The values are compared with [`Eq`](../syntax/standard-trait.md#eq-and-ord) if the type implements it. Otherwise, they are compared with the `Equals` method of .NET."
+msgstr "[`Eq`](../syntax/standard-trait.md#eqとord)を実装している型では、`Eq`で比較する。実装していない型では、.NETの`Equals`メソッドで比較する。"
+
+#: src/standard-library/builtin.md
+msgid "If it fails, both values are shown. If the type does not implement [`Display`](../syntax/standard-trait.md#display), the result of the `ToString` method of .NET is shown."
+msgstr "失敗した場合は、両辺の値が表示される。[`Display`](../syntax/standard-trait.md#display)を実装していない型では、.NETの`ToString`メソッドの結果が表示される。"
+
+#: src/standard-library/builtin.md
+msgid "`panic!`"
+msgstr "`panic!`"
+
+#: src/standard-library/builtin.md
+msgid ""
+"Shows the message and the position of the `panic!`, and then calls `System.Environment.Exit(Int32)` to exit the current program.  \n"
+"The exit code is `101`."
+msgstr ""
+"メッセージと`panic!`を書いた場所を表示した後、内部で`System.Environment.Exit(Int32)`を呼び出し、現在のプログラムを終了する。  \n"
+"終了コードは`101`になる。"
+
+#: src/standard-library/builtin.md
+msgid "`panic!()`"
+msgstr "`panic!()`"
+
+#: src/standard-library/builtin.md
+msgid "Shows `explicit panic`"
+msgstr "`explicit panic`と表示する"
+
+#: src/standard-library/builtin.md
+msgid "`panic!(string, ...)`"
+msgstr "`panic!(string, ...)`"
+
+#: src/standard-library/builtin.md
+msgid "Shows the message, with the same format as `println!`"
+msgstr "`println!`と同じフォーマットのメッセージを表示する"
+
+#: src/standard-library/builtin.md
+msgid "\"panic with a message: {}\""
+msgstr "\"panic with a message: {}\""
+
+#: src/standard-library/primitive.md
+msgid "These methods can be used without `use`."
+msgstr "`use`を書かずに使うことができる。"
+
+#: src/standard-library/primitive.md
+msgid "// ADELIE\n"
+msgstr "// ADELIE\n"
+
+#: src/standard-library/primitive.md
+msgid "// 1024\n"
+msgstr "// 1024\n"
+
+#: src/standard-library/primitive.md
+msgid "To call a method of a negative literal, enclose it in `()`. `-5.abs()` means the same as `-(5.abs())`."
+msgstr "負の数のリテラルのメソッドを呼び出すには、`()`で囲む必要がある。`-5.abs()`は、`-(5.abs())`と同じ意味になる。"
+
+#: src/standard-library/primitive.md
+msgid "// -5\n"
+msgstr "// -5\n"
+
+#: src/standard-library/primitive.md
+msgid "You can also use the functions of the [standard traits](../syntax/standard-trait.md)."
+msgstr "[標準のトレイト](../syntax/standard-trait.md)の関数も使うことができる。"
+
+#: src/standard-library/primitive.md
+msgid "You can also use the methods of the corresponding .NET type, such as `System.String` for `string`."
+msgstr "これらの他に、対応する.NET型(`string`の場合は`System.String`)のメソッドも使うことができる。"
+
+#: src/standard-library/primitive.md
+msgid "// ade\n"
+msgstr "// ade\n"
+
+#: src/standard-library/primitive.md
+msgid "\"X\""
+msgstr "\"X\""
+
+#: src/standard-library/primitive.md
+msgid "// FF\n"
+msgstr "// FF\n"
+
+#: src/standard-library/primitive.md
+msgid "i32, i64"
+msgstr "i32, i64"
+
+#: src/standard-library/primitive.md
+msgid "`abs()`"
+msgstr "`abs()`"
+
+#: src/standard-library/primitive.md
+msgid "The absolute value"
+msgstr "絶対値"
+
+#: src/standard-library/primitive.md
+msgid "`min(other)`"
+msgstr "`min(other)`"
+
+#: src/standard-library/primitive.md
+msgid "The smaller value"
+msgstr "小さい方の値"
+
+#: src/standard-library/primitive.md
+msgid "`max(other)`"
+msgstr "`max(other)`"
+
+#: src/standard-library/primitive.md
+msgid "The larger value"
+msgstr "大きい方の値"
+
+#: src/standard-library/primitive.md
+msgid "`pow(exponent)`"
+msgstr "`pow(exponent)`"
+
+#: src/standard-library/primitive.md
+msgid "The power. `exponent` is an `i32`"
+msgstr "べき乗。`exponent`は`i32`"
+
+#: src/standard-library/primitive.md
+msgid "`to_string()`"
+msgstr "`to_string()`"
+
+#: src/standard-library/primitive.md
+msgid "Converts it to a string"
+msgstr "文字列にする"
+
+#: src/standard-library/primitive.md
+msgid "f32, f64"
+msgstr "f32, f64"
+
+#: src/standard-library/primitive.md
+msgid "`powf(exponent)`"
+msgstr "`powf(exponent)`"
+
+#: src/standard-library/primitive.md
+msgid "The power"
+msgstr "べき乗"
+
+#: src/standard-library/primitive.md
+msgid "`sqrt()`"
+msgstr "`sqrt()`"
+
+#: src/standard-library/primitive.md
+msgid "The square root"
+msgstr "平方根"
+
+#: src/standard-library/primitive.md
+msgid "`floor()`"
+msgstr "`floor()`"
+
+#: src/standard-library/primitive.md
+msgid "Rounds it down"
+msgstr "切り捨て"
+
+#: src/standard-library/primitive.md
+msgid "`ceil()`"
+msgstr "`ceil()`"
+
+#: src/standard-library/primitive.md
+msgid "Rounds it up"
+msgstr "切り上げ"
+
+#: src/standard-library/primitive.md
+msgid "`round()`"
+msgstr "`round()`"
+
+#: src/standard-library/primitive.md
+msgid "Rounds it to the nearest integer"
+msgstr "四捨五入"
+
+#: src/standard-library/primitive.md
+msgid "Converts it to a string: `\"True\"` or `\"False\"`"
+msgstr "文字列にする。`\"True\"`または`\"False\"`になる"
+
+#: src/standard-library/primitive.md
+msgid "`is_alphabetic()`"
+msgstr "`is_alphabetic()`"
+
+#: src/standard-library/primitive.md
+msgid "Whether it is a letter"
+msgstr "文字かどうか"
+
+#: src/standard-library/primitive.md
+msgid "`is_numeric()`"
+msgstr "`is_numeric()`"
+
+#: src/standard-library/primitive.md
+msgid "Whether it is a digit"
+msgstr "数字かどうか"
+
+#: src/standard-library/primitive.md
+msgid "`is_whitespace()`"
+msgstr "`is_whitespace()`"
+
+#: src/standard-library/primitive.md
+msgid "Whether it is a whitespace character"
+msgstr "空白かどうか"
+
+#: src/standard-library/primitive.md
+msgid "`len()`"
+msgstr "`len()`"
+
+#: src/standard-library/primitive.md
+msgid "The length: the number of UTF-16 characters"
+msgstr "長さ。UTF-16での文字数"
+
+#: src/standard-library/primitive.md
+msgid "`is_empty()`"
+msgstr "`is_empty()`"
+
+#: src/standard-library/primitive.md
+msgid "Whether the string is empty"
+msgstr "空文字列かどうか"
+
+#: src/standard-library/primitive.md
+msgid "`contains(pattern)`"
+msgstr "`contains(pattern)`"
+
+#: src/standard-library/primitive.md
+msgid "Whether it contains `pattern`"
+msgstr "`pattern`を含むかどうか"
+
+#: src/standard-library/primitive.md
+msgid "`starts_with(pattern)`"
+msgstr "`starts_with(pattern)`"
+
+#: src/standard-library/primitive.md
+msgid "Whether it starts with `pattern`"
+msgstr "`pattern`で始まるかどうか"
+
+#: src/standard-library/primitive.md
+msgid "`ends_with(pattern)`"
+msgstr "`ends_with(pattern)`"
+
+#: src/standard-library/primitive.md
+msgid "Whether it ends with `pattern`"
+msgstr "`pattern`で終わるかどうか"
+
+#: src/standard-library/primitive.md
+msgid "`to_uppercase()`"
+msgstr "`to_uppercase()`"
+
+#: src/standard-library/primitive.md
+msgid "Converts it to uppercase"
+msgstr "大文字にする"
+
+#: src/standard-library/primitive.md
+msgid "`to_lowercase()`"
+msgstr "`to_lowercase()`"
+
+#: src/standard-library/primitive.md
+msgid "Converts it to lowercase"
+msgstr "小文字にする"
+
+#: src/standard-library/primitive.md
+msgid "`trim()`"
+msgstr "`trim()`"
+
+#: src/standard-library/primitive.md
+msgid "Removes the whitespace at both ends"
+msgstr "前後の空白を取り除く"
+
+#: src/standard-library/primitive.md
+msgid "`trim_start()`"
+msgstr "`trim_start()`"
+
+#: src/standard-library/primitive.md
+msgid "Removes the whitespace at the start"
+msgstr "先頭の空白を取り除く"
+
+#: src/standard-library/primitive.md
+msgid "`trim_end()`"
+msgstr "`trim_end()`"
+
+#: src/standard-library/primitive.md
+msgid "Removes the whitespace at the end"
+msgstr "末尾の空白を取り除く"
+
+#: src/standard-library/primitive.md
+msgid "`split(separator)`"
+msgstr "`split(separator)`"
+
+#: src/standard-library/primitive.md
+msgid "Splits it at `separator`, and returns a `Vec<string>`"
+msgstr "`separator`で分割して、`Vec<string>`を返す"
+
+#: src/standard-library/primitive.md
+msgid "`chars()`"
+msgstr "`chars()`"
+
+#: src/standard-library/primitive.md
+msgid "Returns a `Vec<char>` of the characters"
+msgstr "文字の`Vec<char>`を返す"
+
+#: src/standard-library/primitive.md
+msgid "Returns the same string"
+msgstr "同じ文字列を返す"
+
+#: src/standard-library/primitive.md
+msgid "\"Hello, world\""
+msgstr "\"Hello, world\""
+
+#: src/standard-library/primitive.md
+msgid "// world\n"
+msgstr "// world\n"
+
+#: src/standard-library/primitive.md
+msgid "// o\n"
+msgstr "// o\n"
+
+#: src/standard-library/std.md
+msgid ""
+"The standard library is written in Adelie itself. The source is in [library/std](https://github.com/kumavale/Adelie/tree/main/library/std).  \n"
+"Only the items that are used by the program are included in the output."
+msgstr ""
+"標準ライブラリは、Adelie自身で書かれている。ソースは[library/std](https://github.com/kumavale/Adelie/tree/main/library/std)にある。  \n"
+"プログラムで使用したものだけが、出力に含まれる。"
+
+#: src/standard-library/std.md
+msgid "Name"
+msgstr "名前"
+
+#: src/standard-library/std.md
+msgid "[Built-in functions](builtin.md)"
+msgstr "[組み込み関数](builtin.md)"
+
+#: src/standard-library/std.md
+msgid "Not needed"
+msgstr "不要"
+
+#: src/standard-library/std.md
+msgid "`println!` and so on"
+msgstr "`println!`など"
+
+#: src/standard-library/std.md
+msgid "[Methods of primitive types](primitive.md)"
+msgstr "[プリミティブ型のメソッド](primitive.md)"
+
+#: src/standard-library/std.md
+msgid "`\"a\".len()` and so on"
+msgstr "`\"a\".len()`など"
+
+#: src/standard-library/std.md
+msgid "[`Box`](#box), [`Vec`](#vec)"
+msgstr "[`Box`](#box)、[`Vec`](#vec)"
+
+#: src/standard-library/std.md
+msgid "Types that contain values"
+msgstr "値を入れる型"
+
+#: src/standard-library/std.md
+msgid "[`Option`](#option), [`Result`](#result)"
+msgstr "[`Option`](#option)、[`Result`](#result)"
+
+#: src/standard-library/std.md
+msgid "Types for missing values and failures"
+msgstr "値がない場合と、失敗した場合を表す型"
+
+#: src/standard-library/std.md
+msgid "[Standard traits](../syntax/standard-trait.md)"
+msgstr "[標準のトレイト](../syntax/standard-trait.md)"
+
+#: src/standard-library/std.md
+msgid "`Copy`, `Eq`, `Display` and so on"
+msgstr "`Copy`、`Eq`、`Display`など"
+
+#: src/standard-library/std.md
+msgid "[`std::cmp`](#stdcmp)"
+msgstr "[`std::cmp`](#stdcmp)"
+
+#: src/standard-library/std.md
+msgid "Needed"
+msgstr "必要"
+
+#: src/standard-library/std.md
+msgid "The result of a comparison"
+msgstr "比較した結果"
+
+#: src/standard-library/std.md
+msgid "[`std::env`](#stdenv)"
+msgstr "[`std::env`](#stdenv)"
+
+#: src/standard-library/std.md
+msgid "The environment of the program"
+msgstr "実行環境"
+
+#: src/standard-library/std.md
+msgid "[`std::iter`](#stditer)"
+msgstr "[`std::iter`](#stditer)"
+
+#: src/standard-library/std.md
+msgid "The results of the methods of iterators"
+msgstr "イテレータのメソッドの結果"
+
+#: src/standard-library/std.md
+msgid "[`std::ops`](#stdops)"
+msgstr "[`std::ops`](#stdops)"
+
+#: src/standard-library/std.md
+msgid "The operator traits, and ranges"
+msgstr "演算子のトレイトと、範囲"
+
+#: src/standard-library/std.md
+msgid "[`std::process`](#stdprocess)"
+msgstr "[`std::process`](#stdprocess)"
+
+#: src/standard-library/std.md
+msgid "Exiting the program"
+msgstr "プログラムの終了"
+
+#: src/standard-library/std.md
+msgid "[`std::thread`](#stdthread)"
+msgstr "[`std::thread`](#stdthread)"
+
+#: src/standard-library/std.md
+msgid "Threads"
+msgstr "スレッド"
+
+#: src/standard-library/std.md
+msgid "[`std::time`](#stdtime)"
+msgstr "[`std::time`](#stdtime)"
+
+#: src/standard-library/std.md
+msgid "Time"
+msgstr "時間"
+
+#: src/standard-library/std.md
+msgid ""
+"The items that need `use` can also be used by writing the whole path, as in `std::process::exit(0)`.  \n"
+"The names that you define take precedence over the names of the standard library."
+msgstr ""
+"`use`が必要なものは、`std::process::exit(0)`のように、パスを全て書いて使うこともできる。  \n"
+"自分で定義した名前は、標準ライブラリの名前よりも優先される。"
+
+#: src/standard-library/std.md
+msgid "`Box::new(value)`"
+msgstr "`Box::new(value)`"
+
+#: src/standard-library/std.md
+msgid "Puts the value on the heap"
+msgstr "値をヒープに置く"
+
+#: src/standard-library/std.md
+msgid "`Vec::new()`"
+msgstr "`Vec::new()`"
+
+#: src/standard-library/std.md
+msgid "Creates an empty `Vec`"
+msgstr "空の`Vec`を作る"
+
+#: src/standard-library/std.md
+msgid "`v.push(value)`"
+msgstr "`v.push(value)`"
+
+#: src/standard-library/std.md
+msgid "Adds a value to the end"
+msgstr "最後に値を追加する"
+
+#: src/standard-library/std.md
+msgid "`v.pop()`"
+msgstr "`v.pop()`"
+
+#: src/standard-library/std.md
+msgid "Removes the last element, and returns it as an [`Option`](#option). Returns `None` if it is empty"
+msgstr "最後の要素を取り除いて、[`Option`](#option)で返す。空の場合は`None`を返す"
+
+#: src/standard-library/std.md
+msgid "`v.len()`"
+msgstr "`v.len()`"
+
+#: src/standard-library/std.md
+msgid "Returns the number of elements"
+msgstr "要素の数を返す"
+
+#: src/standard-library/std.md
+msgid "`v[index]`"
+msgstr "`v[index]`"
+
+#: src/standard-library/std.md
+msgid "Reads or writes an element"
+msgstr "要素を読み書きする"
+
+#: src/standard-library/std.md
+msgid "Creates an [iterator](../syntax/iterator.md#vec) that copies the elements one by one. It can only be used if the type of the elements is `Copy`"
+msgstr "要素をコピーして、1つずつ取り出す[イテレータ](../syntax/iterator.md#vec)を作る。要素の型が`Copy`の場合だけ使える"
+
+#: src/standard-library/std.md
+msgid "Moves `v`, and creates an iterator that takes the elements out one by one"
+msgstr "`v`を移動して、要素を1つずつ取り出すイテレータを作る"
+
+#: src/standard-library/std.md
+msgid "// 13\n"
+msgstr "// 13\n"
+
+#: src/standard-library/std.md
+msgid "`Vec` implements the [standard traits](../syntax/standard-trait.md#types-that-already-implement-them) `Clone`, `Default`, `Eq` and `Ord`."
+msgstr "`Vec`は、[標準のトレイト](../syntax/standard-trait.md#元々実装している型)の`Clone`、`Default`、`Eq`、`Ord`を実装している。"
+
+#: src/standard-library/std.md
+msgid "An enum that is either `Some(value)`, which shows that there is a value, or `None`, which shows that there is none. See [Option and Result](../syntax/option-result.md) for how to use it."
+msgstr "値があることを表す`Some(値)`か、値がないことを表す`None`のどちらかになる列挙型。使い方は、[OptionとResult](../syntax/option-result.md)で説明する。"
+
+#: src/standard-library/std.md
+msgid "`o.is_some()`, `o.is_none()`"
+msgstr "`o.is_some()`、`o.is_none()`"
+
+#: src/standard-library/std.md
+msgid "Whether there is a value, or none"
+msgstr "値があるか、ないか"
+
+#: src/standard-library/std.md
+msgid "`o.is_some_and(f)`"
+msgstr "`o.is_some_and(f)`"
+
+#: src/standard-library/std.md
+msgid "Whether there is a value, and `f` returns `true` for it"
+msgstr "値があって、`f`が`true`を返すか"
+
+#: src/standard-library/std.md
+msgid "`o.unwrap()`"
+msgstr "`o.unwrap()`"
+
+#: src/standard-library/std.md
+msgid "Takes the value out. `panic!`s if it is `None`"
+msgstr "値を取り出す。`None`の場合は`panic!`する"
+
+#: src/standard-library/std.md
+msgid "`o.expect(message)`"
+msgstr "`o.expect(message)`"
+
+#: src/standard-library/std.md
+msgid "The same as `unwrap()`, but shows `message` if it is `None`"
+msgstr "`unwrap()`と同じ。`None`の場合は`message`を表示する"
+
+#: src/standard-library/std.md
+msgid "`o.unwrap_or(value)`"
+msgstr "`o.unwrap_or(value)`"
+
+#: src/standard-library/std.md
+msgid "Takes the value out. Returns `value` if it is `None`"
+msgstr "値を取り出す。`None`の場合は`value`を返す"
+
+#: src/standard-library/std.md
+msgid "`o.unwrap_or_else(f)`"
+msgstr "`o.unwrap_or_else(f)`"
+
+#: src/standard-library/std.md
+msgid "Takes the value out. Returns the result of `f()` if it is `None`"
+msgstr "値を取り出す。`None`の場合は`f()`の結果を返す"
+
+#: src/standard-library/std.md
+msgid "`o.unwrap_or_default()`"
+msgstr "`o.unwrap_or_default()`"
+
+#: src/standard-library/std.md
+msgid "Takes the value out. Returns `T::default()` if it is `None`"
+msgstr "値を取り出す。`None`の場合は`T::default()`を返す"
+
+#: src/standard-library/std.md
+msgid "`o.map(f)`"
+msgstr "`o.map(f)`"
+
+#: src/standard-library/std.md
+msgid "Converts the value with `f`"
+msgstr "値を`f`で変換する"
+
+#: src/standard-library/std.md
+msgid "`o.map_or(value, f)`"
+msgstr "`o.map_or(value, f)`"
+
+#: src/standard-library/std.md
+msgid "Converts the value with `f`, and returns it. Returns `value` if it is `None`"
+msgstr "値を`f`で変換して返す。`None`の場合は`value`を返す"
+
+#: src/standard-library/std.md
+msgid "`o.and_then(f)`"
+msgstr "`o.and_then(f)`"
+
+#: src/standard-library/std.md
+msgid "Passes the value to `f`, and returns the resulting `Option`"
+msgstr "値を`f`に渡して、結果の`Option`を返す"
+
+#: src/standard-library/std.md
+msgid "`o.filter(f)`"
+msgstr "`o.filter(f)`"
+
+#: src/standard-library/std.md
+msgid "Becomes `None` if `f` returns `false`. A reference to the value is passed to `f`"
+msgstr "`f`が`false`を返す場合は`None`にする。`f`には値の参照を渡す"
+
+#: src/standard-library/std.md
+msgid "`o.or(other)`, `o.or_else(f)`"
+msgstr "`o.or(other)`、`o.or_else(f)`"
+
+#: src/standard-library/std.md
+msgid "Returns `other` or the result of `f()` if it is `None`"
+msgstr "`None`の場合は、`other`か`f()`の結果を返す"
+
+#: src/standard-library/std.md
+msgid "`o.ok_or(error)`, `o.ok_or_else(f)`"
+msgstr "`o.ok_or(error)`、`o.ok_or_else(f)`"
+
+#: src/standard-library/std.md
+msgid "Converts it to a `Result`. If it is `None`, the error is `error` or the result of `f()`"
+msgstr "`Result`に変換する。`None`の場合は、`error`か`f()`の結果のエラーにする"
+
+#: src/standard-library/std.md
+msgid "`o.take()`"
+msgstr "`o.take()`"
+
+#: src/standard-library/std.md
+msgid "Returns the current value, and leaves `None` in its place"
+msgstr "今の値を返して、代わりに`None`を入れる"
+
+#: src/standard-library/std.md
+msgid "`o.replace(value)`"
+msgstr "`o.replace(value)`"
+
+#: src/standard-library/std.md
+msgid "Returns the current value, and leaves `Some(value)` in its place"
+msgstr "今の値を返して、代わりに`Some(value)`を入れる"
+
+#: src/standard-library/std.md
+msgid "// Some(4)\n"
+msgstr "// Some(4)\n"
+
+#: src/standard-library/std.md
+msgid "An enum that is either `Ok(value)`, which shows success, or `Err(error)`, which shows failure."
+msgstr "成功したことを表す`Ok(値)`か、失敗したことを表す`Err(エラー)`のどちらかになる列挙型。"
+
+#: src/standard-library/std.md
+msgid "`r.is_ok()`, `r.is_err()`"
+msgstr "`r.is_ok()`、`r.is_err()`"
+
+#: src/standard-library/std.md
+msgid "Whether it succeeded, or failed"
+msgstr "成功したか、失敗したか"
+
+#: src/standard-library/std.md
+msgid "`r.ok()`"
+msgstr "`r.ok()`"
+
+#: src/standard-library/std.md
+msgid "Returns the value of `Ok` as an `Option`"
+msgstr "`Ok`の値を、`Option`で返す"
+
+#: src/standard-library/std.md
+msgid "`r.err()`"
+msgstr "`r.err()`"
+
+#: src/standard-library/std.md
+msgid "Returns the error of `Err` as an `Option`"
+msgstr "`Err`のエラーを、`Option`で返す"
+
+#: src/standard-library/std.md
+msgid "`r.unwrap()`"
+msgstr "`r.unwrap()`"
+
+#: src/standard-library/std.md
+msgid "Takes the value out. If it is `Err`, shows the error and `panic!`s"
+msgstr "値を取り出す。`Err`の場合は、エラーを表示して`panic!`する"
+
+#: src/standard-library/std.md
+msgid "`r.expect(message)`"
+msgstr "`r.expect(message)`"
+
+#: src/standard-library/std.md
+msgid "The same as `unwrap()`, but shows `message` and the error if it is `Err`"
+msgstr "`unwrap()`と同じ。`Err`の場合は、`message`とエラーを表示する"
+
+#: src/standard-library/std.md
+msgid "`r.unwrap_err()`"
+msgstr "`r.unwrap_err()`"
+
+#: src/standard-library/std.md
+msgid "Takes the error out. If it is `Ok`, shows the value and `panic!`s"
+msgstr "エラーを取り出す。`Ok`の場合は、値を表示して`panic!`する"
+
+#: src/standard-library/std.md
+msgid "`r.unwrap_or(value)`"
+msgstr "`r.unwrap_or(value)`"
+
+#: src/standard-library/std.md
+msgid "Takes the value out. Returns `value` if it is `Err`"
+msgstr "値を取り出す。`Err`の場合は`value`を返す"
+
+#: src/standard-library/std.md
+msgid "`r.unwrap_or_else(f)`"
+msgstr "`r.unwrap_or_else(f)`"
+
+#: src/standard-library/std.md
+msgid "Takes the value out. If it is `Err`, returns the result of passing the error to `f`"
+msgstr "値を取り出す。`Err`の場合は、エラーを`f`に渡した結果を返す"
+
+#: src/standard-library/std.md
+msgid "`r.unwrap_or_default()`"
+msgstr "`r.unwrap_or_default()`"
+
+#: src/standard-library/std.md
+msgid "Takes the value out. Returns `T::default()` if it is `Err`"
+msgstr "値を取り出す。`Err`の場合は`T::default()`を返す"
+
+#: src/standard-library/std.md
+msgid "`r.map(f)`"
+msgstr "`r.map(f)`"
+
+#: src/standard-library/std.md
+msgid "`r.map_or(value, f)`"
+msgstr "`r.map_or(value, f)`"
+
+#: src/standard-library/std.md
+msgid "Converts the value with `f`, and returns it. Returns `value` if it is `Err`"
+msgstr "値を`f`で変換して返す。`Err`の場合は`value`を返す"
+
+#: src/standard-library/std.md
+msgid "`r.map_err(f)`"
+msgstr "`r.map_err(f)`"
+
+#: src/standard-library/std.md
+msgid "Converts the error with `f`"
+msgstr "エラーを`f`で変換する"
+
+#: src/standard-library/std.md
+msgid "`r.and_then(f)`"
+msgstr "`r.and_then(f)`"
+
+#: src/standard-library/std.md
+msgid "Passes the value to `f`, and returns the resulting `Result`"
+msgstr "値を`f`に渡して、結果の`Result`を返す"
+
+#: src/standard-library/std.md
+msgid "`r.or_else(f)`"
+msgstr "`r.or_else(f)`"
+
+#: src/standard-library/std.md
+msgid "Passes the error to `f`, and returns the resulting `Result`"
+msgstr "エラーを`f`に渡して、結果の`Result`を返す"
+
+#: src/standard-library/std.md
+msgid "\"failed\""
+msgstr "\"failed\""
+
+#: src/standard-library/std.md
+msgid "// Ok(4)\n"
+msgstr "// Ok(4)\n"
+
+#: src/standard-library/std.md
+msgid "// Err(6)\n"
+msgstr "// Err(6)\n"
+
+#: src/standard-library/std.md
+msgid "To use `unwrap()` and `expect()`, the type of the error must implement [`Display`](../syntax/standard-trait.md#display)."
+msgstr "`unwrap()`と`expect()`を使うには、エラーの型が[`Display`](../syntax/standard-trait.md#display)を実装している必要がある。"
+
+#: src/standard-library/std.md
+msgid "std::cmp"
+msgstr "std::cmp"
+
+#: src/standard-library/std.md
+msgid "`Ordering` is an enum that represents the result of a comparison with [`cmp`](../syntax/standard-trait.md#eq-and-ord): `Less`, `Equal` or `Greater`."
+msgstr "`Ordering`は、[`cmp`](../syntax/standard-trait.md#eqとord)で比較した結果を表す列挙型。`Less`、`Equal`、`Greater`のどれかになる。"
+
+#: src/standard-library/std.md
+msgid "`o.reverse()`"
+msgstr "`o.reverse()`"
+
+#: src/standard-library/std.md
+msgid "Reverses the order"
+msgstr "逆の順番にする"
+
+#: src/standard-library/std.md
+msgid "`o.then(other)`"
+msgstr "`o.then(other)`"
+
+#: src/standard-library/std.md
+msgid "Returns `other` if it is `Equal`, and `o` otherwise"
+msgstr "`Equal`の場合は`other`、それ以外の場合は`o`を返す"
+
+#: src/standard-library/std.md
+msgid "std::env"
+msgstr "std::env"
+
+#: src/standard-library/std.md
+msgid "`args()`"
+msgstr "`args()`"
+
+#: src/standard-library/std.md
+msgid "Returns the command line arguments as a `Vec<string>`. The first element is the path of the program itself"
+msgstr "コマンドライン引数を`Vec<string>`で返す。最初の要素は、プログラム自体のパス"
+
+#: src/standard-library/std.md
+msgid "std::iter"
+msgstr "std::iter"
+
+#: src/standard-library/std.md
+msgid "[`Iterator`](../syntax/iterator.md) can be used without `use`. The others are used when you write their types."
+msgstr "[`Iterator`](../syntax/iterator.md)は、`use`しなくても使える。それ以外は、型を書く場合に使う。"
+
+#: src/standard-library/std.md
+msgid "`Iterator`"
+msgstr "`Iterator`"
+
+#: src/standard-library/std.md
+msgid "The types whose values can be taken out one by one"
+msgstr "値を1つずつ取り出せる型"
+
+#: src/standard-library/std.md
+msgid "`Map`, `Filter`, `Take`, `TakeWhile`, `Skip`, `StepBy`, `Chain`, `Rev`"
+msgstr "`Map`、`Filter`、`Take`、`TakeWhile`、`Skip`、`StepBy`、`Chain`、`Rev`"
+
+#: src/standard-library/std.md
+msgid "The results of the methods with the same names"
+msgstr "同じ名前のメソッドの結果"
+
+#: src/standard-library/std.md
+msgid "`Step`"
+msgstr "`Step`"
+
+#: src/standard-library/std.md
+msgid "The types that can be used in ranges. It is implemented by `i32`, `i64` and `char`"
+msgstr "範囲で繰り返せる型。`i32`、`i64`、`char`が実装している"
+
+#: src/standard-library/std.md
+msgid "// Some(b)\n"
+msgstr "// Some(b)\n"
+
+#: src/standard-library/std.md
+msgid "std::ops"
+msgstr "std::ops"
+
+#: src/standard-library/std.md
+msgid "These traits represent the types that can calculate with [operators](../syntax/standard-trait.md#operators) such as `+`. You do not need `use` if you only use the operators."
+msgstr "`+`などの[演算子](../syntax/standard-trait.md#演算子)で計算できる型を表すトレイト。演算子を使うだけの場合は、`use`は必要ない。"
+
+#: src/standard-library/std.md
+msgid "Types that implement it"
+msgstr "実装している型"
+
+#: src/standard-library/std.md
+msgid "Numbers, `string`"
+msgstr "数値、`string`"
+
+#: src/standard-library/std.md
+msgid "`Sub`, `Mul`, `Div`, `Rem`, `Neg`"
+msgstr "`Sub`、`Mul`、`Div`、`Rem`、`Neg`"
+
+#: src/standard-library/std.md
+msgid "Numbers"
+msgstr "数値"
+
+#: src/standard-library/std.md
+msgid "// 25\n"
+msgstr "// 25\n"
+
+#: src/standard-library/std.md
+msgid "// 1.25\n"
+msgstr "// 1.25\n"
+
+#: src/standard-library/std.md
+msgid "The types of [ranges](../syntax/iterator.md#ranges) are also in `std::ops`."
+msgstr "[範囲](../syntax/iterator.md#範囲)の型も、`std::ops`にある。"
+
+#: src/standard-library/std.md
+msgid "How to create it"
+msgstr "作り方"
+
+#: src/standard-library/std.md
+msgid "Fields"
+msgstr "フィールド"
+
+#: src/standard-library/std.md
+msgid "`Range<T>`"
+msgstr "`Range<T>`"
+
+#: src/standard-library/std.md
+msgid "`start`, `end`"
+msgstr "`start`、`end`"
+
+#: src/standard-library/std.md
+msgid "`RangeInclusive<T>`"
+msgstr "`RangeInclusive<T>`"
+
+#: src/standard-library/std.md
+msgid "`a..=b`, `RangeInclusive::new(a, b)`"
+msgstr "`a..=b`、`RangeInclusive::new(a, b)`"
+
+#: src/standard-library/std.md
+msgid "std::process"
+msgstr "std::process"
+
+#: src/standard-library/std.md
+msgid "`exit(code)`"
+msgstr "`exit(code)`"
+
+#: src/standard-library/std.md
+msgid "Exits the program. `code` is the exit code, and `0` means success"
+msgstr "プログラムを終了する。`code`は終了コードで、`0`は成功を表す"
+
+#: src/standard-library/std.md
+msgid "\"done\""
+msgstr "\"done\""
+
+#: src/standard-library/std.md
+msgid "std::thread"
+msgstr "std::thread"
+
+#: src/standard-library/std.md
+msgid "`sleep(duration)`"
+msgstr "`sleep(duration)`"
+
+#: src/standard-library/std.md
+msgid "Stops the current thread for at least `duration`"
+msgstr "今のスレッドを、少なくとも`duration`の間、止める"
+
+#: src/standard-library/std.md
+msgid "std::time"
+msgstr "std::time"
+
+#: src/standard-library/std.md
+msgid "`Duration` represents a length of time."
+msgstr "`Duration`は、時間の長さを表す。"
+
+#: src/standard-library/std.md
+msgid "`Duration::from_secs(n)`"
+msgstr "`Duration::from_secs(n)`"
+
+#: src/standard-library/std.md
+msgid "Creates it from seconds"
+msgstr "秒から作る"
+
+#: src/standard-library/std.md
+msgid "`Duration::from_millis(n)`"
+msgstr "`Duration::from_millis(n)`"
+
+#: src/standard-library/std.md
+msgid "Creates it from milliseconds"
+msgstr "ミリ秒から作る"
+
+#: src/standard-library/std.md
+msgid "`Duration::from_micros(n)`"
+msgstr "`Duration::from_micros(n)`"
+
+#: src/standard-library/std.md
+msgid "Creates it from microseconds"
+msgstr "マイクロ秒から作る"
+
+#: src/standard-library/std.md
+msgid "`Duration::from_nanos(n)`"
+msgstr "`Duration::from_nanos(n)`"
+
+#: src/standard-library/std.md
+msgid "Creates it from nanoseconds"
+msgstr "ナノ秒から作る"
+
+#: src/standard-library/std.md
+msgid "`d.as_secs()`, `d.as_millis()`, `d.as_micros()`, `d.as_nanos()`"
+msgstr "`d.as_secs()`、`d.as_millis()`、`d.as_micros()`、`d.as_nanos()`"
+
+#: src/standard-library/std.md
+msgid "Converts it to an integer. The fraction is discarded"
+msgstr "整数にする。端数は切り捨てる"
+
+#: src/standard-library/std.md
+msgid "`d.as_secs_f64()`"
+msgstr "`d.as_secs_f64()`"
+
+#: src/standard-library/std.md
+msgid "Returns the seconds as an `f64`"
+msgstr "秒を`f64`で返す"
+
+#: src/standard-library/std.md
+msgid "`Instant` represents a point in time. It is used to measure how much time has passed."
+msgstr "`Instant`は、時刻を表す。経過した時間を測るために使う。"
+
+#: src/standard-library/std.md
+msgid "`Instant::now()`"
+msgstr "`Instant::now()`"
+
+#: src/standard-library/std.md
+msgid "The current time"
+msgstr "今の時刻"
+
+#: src/standard-library/std.md
+msgid "`a.elapsed()`"
+msgstr "`a.elapsed()`"
+
+#: src/standard-library/std.md
+msgid "The time from `a` until now"
+msgstr "`a`から今までの時間"
+
+#: src/standard-library/std.md
+msgid "`b.duration_since(&a)`"
+msgstr "`b.duration_since(&a)`"
+
+#: src/standard-library/std.md
+msgid "The time from `a` to `b`"
+msgstr "`a`から`b`までの時間"
+
+#: src/standard-library/std.md
+msgid "Both can be compared with `==`, `<` and so on. They are [`Copy`](../syntax/standard-trait.md#copy), so they are not moved."
+msgstr "どちらも、`==`や`<`で比較でき、[`Copy`](../syntax/standard-trait.md#copy)なので移動しない。"
+
+#: src/standard-library/std.md
+msgid "// 1.5\n"
+msgstr "// 1.5\n"
+
+#: src/sample/sample.md
+msgid "[Hello, world!](hello-world.md): the simplest program, which shows \"Hello, world!\""
+msgstr "[Hello, world!](hello-world.md): 「Hello, world!」を表示する最もシンプルなプログラム"
+
+#: src/sample/sample.md
+msgid "[Calculator](calculator.md): a program that calculates the expressions you enter"
+msgstr "[電卓](calculator.md): 入力した式を計算するプログラム"
+
+#: src/sample/sample.md
+msgid "[Windows Forms Application](windows-forms-application.md): a counter application that uses Windows Forms"
+msgstr "[Windows Forms Application](windows-forms-application.md): Windows Formsを使用したカウンターアプリ"
+
+#: src/sample/sample.md
+msgid "The [`examples`](https://github.com/kumavale/Adelie/tree/main/examples) directory of the repository contains the following programs."
+msgstr "リポジトリの[`examples`](https://github.com/kumavale/Adelie/tree/main/examples)には、次のプログラムがあります。"
+
+#: src/sample/sample.md
+msgid "Program"
+msgstr "プログラム"
+
+#: src/sample/sample.md
+msgid "`fizzbuzz.ad`"
+msgstr "`fizzbuzz.ad`"
+
+#: src/sample/sample.md
+msgid "FizzBuzz with `for` and `if`"
+msgstr "`for`と`if`を使ったFizzBuzz"
+
+#: src/sample/sample.md
+msgid "`modules/main.ad`"
+msgstr "`modules/main.ad`"
+
+#: src/sample/sample.md
+msgid "[Splitting files](../syntax/module.md#splitting-files), and a [trait](../syntax/trait.md) implemented by two structs"
+msgstr "[ファイルの分割](../syntax/module.md#ファイルの分割)と、2つの構造体で実装する[トレイト](../syntax/trait.md)"
+
+#: src/sample/sample.md
+msgid "`calculator.ad`"
+msgstr "`calculator.ad`"
+
+#: src/sample/sample.md
+msgid "[Calculator](calculator.md)"
+msgstr "[電卓](calculator.md)"
+
+#: src/sample/sample.md
+msgid "`benchmark.ad`"
+msgstr "`benchmark.ad`"
+
+#: src/sample/sample.md
+msgid "Comparison of the speed of `for`, the [iterators](../syntax/iterator.md) of Adelie, and LINQ of .NET"
+msgstr "`for`、Adelieの[イテレータ](../syntax/iterator.md)、.NETのLINQの速さの比較"
+
+#: src/sample/sample.md
+msgid "`counter.ad`"
+msgstr "`counter.ad`"
+
+#: src/sample/sample.md
+msgid "[A counter with Windows Forms](windows-forms-application.md)"
+msgstr "[Windows Formsのカウンター](windows-forms-application.md)"
+
+#: src/sample/sample.md
+msgid "Run them in the repository as follows."
+msgstr "リポジトリの中で、次のように実行します。"
+
+#: src/sample/hello-world.md
+msgid ""
+"A program starts at `fn main()`.  \n"
+"The recommended extension of the files is `.ad`."
+msgstr ""
+"プログラムは`fn main()`から始まります。  \n"
+"プログラムの拡張子は「`.ad`」を推奨します。"
+
+#: src/sample/hello-world.md
+msgid "\"Hello, world!\""
+msgstr "\"Hello, world!\""
+
+#: src/sample/hello-world.md
+msgid "See [Compiling and running](../getting-started/compile-and-run.md) for the details."
+msgstr "詳しくは[コンパイルと実行](../getting-started/compile-and-run.md)で説明しています。"
+
+#: src/sample/calculator.md
+msgid "This program calculates the expressions you enter. You can use `+`, `-`, `*`, `/` and parentheses. Enter an empty line to exit."
+msgstr "入力した式を計算するプログラムです。`+`、`-`、`*`、`/`と、括弧を使えます。空の行を入力すると終了します。"
+
+#: src/sample/calculator.md
+msgid "The program does not exit when you enter an expression that cannot be calculated. The functions that can fail return the error with [`Result`](../syntax/option-result.md)."
+msgstr "計算できない式を入力しても、プログラムは終了しません。失敗する可能性のある関数は、[`Result`](../syntax/option-result.md)でエラーを返します。"
+
+#: src/sample/calculator.md
+msgid "\"unexpected `\""
+msgstr "\"unexpected `\""
+
+#: src/sample/calculator.md
+msgid "\"`\""
+msgstr "\"`\""
+
+#: src/sample/calculator.md
+msgid "\"unexpected end of the expression\""
+msgstr "\"unexpected end of the expression\""
+
+#: src/sample/calculator.md
+msgid "\"invalid number `\""
+msgstr "\"invalid number `\""
+
+#: src/sample/calculator.md
+msgid "\"Enter an expression, or an empty line to quit\""
+msgstr "\"Enter an expression, or an empty line to quit\""
+
+#: src/sample/calculator.md
+msgid "\"> \""
+msgstr "\"> \""
+
+#: src/sample/calculator.md
+msgid "// It is null at the end of the input\n"
+msgstr "// 入力が終わった時は、.NETの`null`になる\n"
+
+#: src/sample/calculator.md
+msgid "// Reads the expression from left to right, and calculates it at the same time\n"
+msgstr "// 式を左から順に読みながら計算する\n"
+
+#: src/sample/calculator.md
+msgid "// sum = product { (\"+\" | \"-\") product }\n"
+msgstr "// 和 = 積 { (\"+\" | \"-\") 積 }\n"
+
+#: src/sample/calculator.md
+msgid "'+'"
+msgstr "'+'"
+
+#: src/sample/calculator.md
+msgid "'-'"
+msgstr "'-'"
+
+#: src/sample/calculator.md
+msgid "// product = factor { (\"*\" | \"/\") factor }\n"
+msgstr "// 積 = 因子 { (\"*\" | \"/\") 因子 }\n"
+
+#: src/sample/calculator.md
+msgid "'*'"
+msgstr "'*'"
+
+#: src/sample/calculator.md
+msgid "'/'"
+msgstr "'/'"
+
+#: src/sample/calculator.md
+msgid "// factor = number | \"-\" factor | \"(\" sum \")\"\n"
+msgstr "// 因子 = 数 | \"-\" 因子 | \"(\" 和 \")\"\n"
+
+#: src/sample/calculator.md
+msgid "'('"
+msgstr "'('"
+
+#: src/sample/calculator.md
+msgid "')'"
+msgstr "')'"
+
+#: src/sample/calculator.md
+msgid "'0'"
+msgstr "'0'"
+
+#: src/sample/calculator.md
+msgid "'9'"
+msgstr "'9'"
+
+#: src/sample/calculator.md
+msgid "'.'"
+msgstr "'.'"
+
+#: src/sample/calculator.md
+msgid "// Takes the next character only if it is `expected`\n"
+msgstr "// 次の文字が`expected`の場合だけ、読み進める\n"
+
+#: src/sample/calculator.md
+msgid "// The next character other than spaces\n"
+msgstr "// 空白を除いた、次の文字\n"
+
+#: src/sample/calculator.md
+msgid "When an error occurs during the calculation, the functions return one after another from the one with [`?`](../syntax/option-result.md#the--operator), and finally `main` shows the error."
+msgstr "計算の途中でエラーが起きると、[`?`](../syntax/option-result.md#演算子)を付けた関数から順に戻り、最後に`main`でエラーを表示します。"
+
+#: src/sample/calculator.md
+msgid "The error is an [enum](../syntax/data-types.md#enum-types) whose variants have values. It implements [`Display`](../syntax/standard-trait.md#display), so it can be shown with `println!`."
+msgstr "エラーは、値を持つ[列挙型](../syntax/data-types.md#列挙型)です。[`Display`](../syntax/standard-trait.md#display)を実装しているので、`println!`で表示できます。"
+
+#: src/sample/calculator.md
+msgid "`peek` and `current` return `None` if there is no next character."
+msgstr "次の文字がない場合は、`peek`と`current`が`None`を返します。"
+
+#: src/sample/calculator.md
+msgid "`sum` calls `product`, and `product` calls `factor`. This is why `*` and `/` are calculated before `+` and `-`."
+msgstr "`sum`は`product`を、`product`は`factor`を呼び出します。そのため、`*`と`/`を、`+`と`-`よりも先に計算します。"
+
+#: src/sample/windows-forms-application.md
+msgid "This is a counter application that uses Windows Forms. The buttons increase and decrease the number, which is shown in green if it is positive and in red if it is negative. It runs only on Windows. You can start the `.exe` file created by `adelie build` with a double click."
+msgstr "Windows Formsを使用したカウンターアプリです。ボタンで数を増減し、正の数は緑、負の数は赤で表示します。Windowsでのみ動作します。`adelie build`で作った`.exe`ファイルは、ダブルクリックで起動できます。"
+
+#: src/sample/windows-forms-application.md
+msgid "Adelie does not support properties, so add the prefix `set_` or `get_` to use them. To add an event handler, use the prefix `add_`."
+msgstr "Adelieでは「プロパティ」をサポートしていないため、プロパティを使用する際には「`set_`」または「`get_`」を接頭辞にする必要があります。また、イベントハンドラの追加には「`add_`」を接頭辞にします。"
+
+#: src/sample/windows-forms-application.md
+msgid "`.ctor()` is a special name that calls the constructor of a .NET class. See [.NET libraries](../syntax/dotnet-library.md) for the details."
+msgstr "`.ctor()`は特別な名前であり、.NETのクラスのコンストラクタを呼び出します。詳しくは[.NETライブラリ](../syntax/dotnet-library.md)で説明しています。"
+
+#: src/sample/windows-forms-application.md
+msgid "\"Counter\""
+msgstr "\"Counter\""
+
+#: src/sample/windows-forms-application.md
+msgid "\"Segoe UI\""
+msgstr "\"Segoe UI\""
+
+#: src/sample/windows-forms-application.md
+msgid "// `update` is called by the three buttons below. All closures share `counter`\n"
+msgstr "// `update`は、下の3つのボタンから呼び出される。`counter`は、全てのクロージャで共有する\n"
+
+#: src/sample/windows-forms-application.md
+msgid "\"-1\""
+msgstr "\"-1\""
+
+#: src/sample/windows-forms-application.md
+msgid "\"Reset\""
+msgstr "\"Reset\""
+
+#: src/sample/windows-forms-application.md
+msgid "\"+1\""
+msgstr "\"+1\""
+
+#: src/sample/windows-forms-application.md
+msgid "The operations of the buttons are represented by an [`enum`](../syntax/data-types.md) with values, and [`match`](../syntax/pattern.md) chooses what to do."
+msgstr "ボタンごとの操作は、値を持つ[`enum`](../syntax/data-types.md)で表し、[`match`](../syntax/pattern.md)で処理を分けています。"
+
+#: src/sample/windows-forms-application.md
+msgid "The `button` function receives what to do when the button is clicked as a [closure](../syntax/closure.md)."
+msgstr "`button`関数は、押された時の処理を[クロージャ](../syntax/closure.md)で受け取ります。"
+
+#: src/sample/windows-forms-application.md
+msgid "`Application::EnableVisualStyles()` gives the buttons and other controls the look of the current version of Windows."
+msgstr "`Application::EnableVisualStyles()`を呼び出すと、ボタンなどが現在のWindowsの見た目になります。"

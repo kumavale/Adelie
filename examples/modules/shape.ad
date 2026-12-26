@@ -1,0 +1,17 @@
+// `shape/circle.ad` and `shape/rect.ad`
+mod circle;
+mod rect;
+
+// Items are private to the module unless they are marked as `pub`
+pub use circle::Circle;
+pub use rect::Rect;
+
+pub trait Shape {
+    fn name(&self) -> string;
+    fn area(&self) -> f64;
+    fn perimeter(&self) -> f64;
+}
+
+pub fn square(size: f64) -> Rect {
+    Rect::new(size, size)
+}

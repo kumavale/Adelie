@@ -1,0 +1,112 @@
+# Compiling and running
+
+## Running a program right away
+
+Pass the file that contains the `main` function to `adelie run` to compile it and then run it.
+
+```
+$ adelie run main.ad
+```
+
+All arguments after the file are passed to the program. [`std::env`](../standard-library/std.md#stdenv) explains how to receive them.
+
+```
+$ adelie run main.ad foo bar
+```
+
+The exit code is the same as the one of the program. If there is a compile error, the program does not run.
+
+Even if the program is split into several files, specify only the first one. The other files are loaded with [`mod`](../syntax/module.md).
+
+## Compiling
+
+`adelie build` only compiles the program, and creates a single executable file.
+
+```
+$ adelie build main.ad
+$ ./main
+```
+
+`main.exe` (`main` on systems other than Windows) is created in the same directory as the specified file. Everything needed to run it is embedded except the .NET runtime, so it still runs if you move only this file. The [dlls specified with `#[link]`](../syntax/foreign-function-interface.md) are not embedded but copied next to it, so move them together.
+
+To run it on another computer, the following conditions must be met.
+
+- The .NET runtime is installed
+- The OS and the type of the CPU are the same as those of the computer that compiled it
+
+To write it to another place, specify a file or a directory with `-o`. If the directory does not exist, add `/` at the end.
+
+```
+$ adelie build main.ad -o out/app
+$ adelie build main.ad -o out/
+```
+
+The executable files of programs that use [Windows Forms](../sample/windows-forms-application.md) do not open a console when they start. To see the output of `println!` and `panic!`, run them with `adelie run`.
+
+### Licenses when distributing
+
+The parts of Adelie that are included in the executable file, such as the standard library, are licensed under [MIT-0](https://github.com/kumavale/Adelie/blob/main/library/LICENSE). You can distribute it without showing the copyright notice or the license of Adelie, and choose any license for your program.
+
+For everything that is not part of Adelie, follow the respective licenses.
+
+- The executable file also contains the program that starts .NET ([MIT](https://github.com/dotnet/runtime/blob/main/LICENSE.TXT)). The compiler writes its copyright notice and license into the executable file.
+- The [dlls specified with `#[link]`](../syntax/foreign-function-interface.md) are separate from the executable file.
+
+### Creating a dll
+
+With `--emit dll`, files to be run with the `dotnet` command are created instead of an executable file.
+
+```
+$ adelie build main.ad --emit dll
+$ dotnet main.dll
+```
+
+| File                      | Description                                                                  |
+| :------------------------ | :--------------------------------------------------------------------------- |
+| `main.dll`                | The program itself                                                           |
+| `main.runtimeconfig.json` | Information needed to run the program, such as the version of .NET           |
+| `adelie_std.dll`          | Helper functions used by the compiler                                        |
+| `*.il`                    | Files created during the compilation. They are not needed to run the program |
+
+`adelie run` also creates these files and runs them.
+
+## Compile errors
+
+If there is a mistake in the program, its position and the reason are shown. Sometimes `help` also shows how to fix it.
+
+`adelie check` only looks for errors, without creating any files.
+
+```
+$ adelie check main.ad
+```
+
+```rust
+fn main() {
+    let numbers: Vec<i32> = Vec::new();
+    numbers.push(1);  // compile error
+}
+```
+
+```
+error[E0030]: cannot call `push` that takes `&mut self`, as `numbers` is not declared as mutable
+ --> main.ad:3:13
+3 |     numbers.push(1);
+  |             ^^^^^^^
+```
+
+## Options
+
+`adelie --help` shows the usage.
+
+| Options                 | Description                                                                                                      |
+| :---------------------- | :--------------------------------------------------------------------------------------------------------------- |
+| `-o`, `--output <PATH>` | The file or directory to write to. The extension of the file can be omitted                                      |
+| `--emit <KIND>`         | What `build` creates: `exe` (default), `dll` or `il`. `il` creates only the `.il` file, and does not use `ilasm` |
+| `--color <WHEN>`        | When to color the messages: `auto` (default), `always` or `never`                                                |
+| `-q`, `--quiet`         | Do not show the progress, such as `Compiling`                                                                    |
+| `-h`, `--help`          | Show the usage                                                                                                   |
+| `-V`, `--version`       | Show the version                                                                                                 |
+
+With `adelie run`, write the options before the file. Everything after the file becomes an argument of the program.
+
+With `--color auto`, the messages are colored only when they are shown in a terminal. If the environment variable `NO_COLOR` is set, they are not colored.

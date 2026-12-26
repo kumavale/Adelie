@@ -7,7 +7,7 @@ extern {
         }
     }
 }
-#[link(name="mscorlib.dll")]
+#[link(name="System.Runtime.dll", publickeytoken="B0 3F 5F 7F 11 D5 0A 3A")]
 extern {
     mod System {
         class Random {}
@@ -30,8 +30,34 @@ extern {
         }
     }
 }
+#[link(name="System.Runtime.dll", publickeytoken="B0 3F 5F 7F 11 D5 0A 3A")]
+extern {
+    mod System {
+        mod Threading {
+            mod Tasks {
+                class Task {}
+                impl Task {
+                    // `fn()`は`System.Action`を表す
+                    fn .ctor(action: fn()) {}
+                    fn RunSynchronously(&self) {}
+                }
+            }
+        }
+    }
+}
+fn hello() { System::Console::WriteLine("hello"); }
 fn main() {
     //System::Windows::Forms::MessageBox::Show("hello!");
     let r: System::Random = System::Random::.ctor();
     System::Console::WriteLine("ok");
+    System::Threading::Tasks::Task::.ctor(hello).RunSynchronously();
+    let mut count = 1;
+    let add = || { count += 1; };
+    System::Threading::Tasks::Task::.ctor(add).RunSynchronously();
+    System::Threading::Tasks::Task::.ctor(|| add()).RunSynchronously();
+    assert_eq!(3, count);
 }
+
+// stdout:
+// ok
+// hello

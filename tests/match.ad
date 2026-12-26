@@ -1,0 +1,258 @@
+use System::DateTime;
+use System::DayOfWeek;
+
+enum Color { Red, Green, Blue }
+enum Level { Low = 1, Middle, High = 10 }
+enum Never { }
+
+impl Color {
+    fn code(&self) -> i32 {
+        match self {
+            Self::Red => 1,
+            Color::Green | Color::Blue => 2,
+        }
+    }
+}
+
+struct Point { x: i32, y: i32 }
+impl Point {
+    fn place(&self) -> string {
+        match self {
+            Self { x: 0, y: 0 } => "origin",
+            Point { x: _, y: 0 } => "x axis",
+            Point { x: 0, y: _ } => "y axis",
+            Point { x, y } if *x == *y => "diagonal",
+            Point { x, y } => (*x * *y).to_string(),
+        }
+    }
+}
+
+struct Line { begin: Point, end: Point, name: string }
+struct Pair<A, B> { first: A, second: B }
+struct Items { values: Vec<i32>, others: Vec<i32>, count: i32 }
+
+fn color_name(color: Color) -> string {
+    match color {
+        Color::Red => "red",
+        Color::Green => "green",
+        Color::Blue => "blue",
+    }
+}
+
+fn size(n: i32) -> string {
+    match n {
+        ..=-1 => "negative",
+        0 => "zero",
+        1..=9 => "small",
+        10..100 => "medium",
+        x if x == 500 => "five hundred",
+        _ => "large",
+    }
+}
+
+fn all_ranges(n: i64) -> i32 {
+    match n {
+        ..-1 => 0,
+        -1 => 1,
+        0..5000000000 => 2,
+        5000000000.. => 3,
+    }
+}
+
+fn letter(c: char) -> i32 {
+    match c {
+        'a'..='z' | 'A'..='Z' => 1,
+        '0'..='9' => 2,
+        '\n' | ' ' => 3,
+        'あ' => 4,
+        _ => 5,
+    }
+}
+
+fn word(s: &string) -> i32 {
+    match s {
+        "one" => 1,
+        "two" => 2,
+        "" => 0,
+        other => other.len(),
+    }
+}
+
+fn float(x: f64) -> string {
+    match x {
+        0.0 => "zero",
+        -1.5 => "minus",
+        0.0..1.0 => "small",
+        1.0.. => "large",
+        ..0.0 => "negative",
+        _ => "not a number",
+    }
+}
+
+// 入れ子のパターンと、`|`の中の変数
+fn neighbor(line: &Line) -> i32 {
+    match line {
+        Line { begin: Point { x: 1, y: k } | Point { x: k, y: 1 }, .. } => *k,
+        Line { end: Point { x, y: _ }, name: "last", .. } => -*x,
+        Line { name, .. } => name.len() * 100,
+    }
+}
+
+fn both(a: bool, b: bool) -> i32 {
+    match (Pair { first: a, second: b }) {
+        Pair { first: true, second: true } => 3,
+        Pair { first: true, second: false } => 2,
+        Pair { first: false, second: b } => if b { 1 } else { 0 },
+    }
+}
+
+fn swap<A, B>(pair: Pair<A, B>) -> Pair<B, A> {
+    match pair { Pair { first: a, second: b } => Pair { first: b, second: a } }
+}
+
+fn day(d: DayOfWeek) -> string {
+    match d {
+        DayOfWeek::Saturday | DayOfWeek::Sunday => "rest",
+        _ => "work",
+    }
+}
+
+fn returns(n: i32) -> i32 {
+    // 途中で抜ける分岐の型は、他の分岐の型に合わせる
+    let x = match n {
+        0 => return 100,
+        1 => { return 200; }
+        2 => panic!("unreachable"),
+        n => n * 2,
+    };
+    x + match n { 3 => return x, _ => 1 }
+}
+
+fn impossible(value: Never) -> i32 { match value { } }
+fn forever() -> i32 {
+    match loop { } { _ => 1 }
+}
+
+fn total(values: Vec<i32>) -> i32 {
+    let mut i = 0;
+    let mut sum = 0;
+    while i < values.len() { sum += values[i]; i += 1; }
+    sum
+}
+// 使う部分だけを移動する
+fn take(items: Items) -> i32 {
+    match items {
+        Items { values, others: _, count: 1 } => total(values),
+        Items { values: _, others, count: n } => total(others) * n,
+    }
+}
+fn take_first(items: Items) -> i32 {
+    let n = match items { Items { values, .. } => total(values) };
+    n + total(items.others)
+}
+fn first_values(items: &Items) -> &Vec<i32> {
+    match items { Items { values, .. } => values }
+}
+
+fn items(count: i32) -> Items {
+    let mut values = Vec::new();
+    values.push(1);
+    values.push(2);
+    let mut others = Vec::new();
+    others.push(10);
+    Items { values, others, count }
+}
+
+fn main() {
+    assert_eq!(color_name(Color::Red) + color_name(Color::Green) + color_name(Color::Blue), "redgreenblue");
+    assert_eq!(Color::Red.code() * 10 + Color::Blue.code(), 12);
+    let level = match Level::Middle { Level::Low => 1, Level::Middle => 2, Level::High => 3 };
+    assert_eq!(level, 2);
+
+    // 数値、文字、文字列
+    assert_eq!(size(-5) + size(0) + size(1) + size(9), "negativezerosmallsmall");
+    assert_eq!(size(10) + size(99) + size(100) + size(500), "mediummediumlargefive hundred");
+    assert_eq!(all_ranges(-2) * 1000 + all_ranges(-1) * 100 + all_ranges(4999999999) * 10 + all_ranges(5000000000), 123);
+    assert_eq!(letter('q') * 10000 + letter('0') * 1000 + letter(' ') * 100 + letter('あ') * 10 + letter('!'), 12345);
+    assert_eq!(word(&"one") * 1000 + word(&"two") * 100 + word(&"") * 10 + word(&"three"), 1205);
+    assert_eq!(float(-0.0) + float(0.5) + float(1.0) + float(-1.5) + float(-2.0), "zerosmalllargeminusnegative");
+    assert_eq!(float(0.0 / 0.0), "not a number");
+    let single: f32 = 0.1;
+    assert!(match single { 0.1 => true, _ => false });
+
+    // 構造体
+    assert_eq!(Point { x: 0, y: 0 }.place() + Point { x: 3, y: 0 }.place() + Point { x: 0, y: 3 }.place(), "originx axisy axis");
+    assert_eq!(Point { x: 3, y: 3 }.place() + Point { x: 3, y: 4 }.place(), "diagonal12");
+    assert_eq!(neighbor(&Line { begin: Point { x: 1, y: 7 }, end: Point { x: 0, y: 0 }, name: "" }), 7);
+    assert_eq!(neighbor(&Line { begin: Point { x: 8, y: 1 }, end: Point { x: 0, y: 0 }, name: "last" }), 8);
+    assert_eq!(neighbor(&Line { begin: Point { x: 8, y: 2 }, end: Point { x: 5, y: 0 }, name: "last" }), -5);
+    assert_eq!(neighbor(&Line { begin: Point { x: 8, y: 2 }, end: Point { x: 5, y: 0 }, name: "ab" }), 200);
+    assert_eq!(both(true, true) * 1000 + both(true, false) * 100 + both(false, true) * 10 + both(false, false), 3210);
+    match swap(Pair { first: 1, second: "a" }) {
+        Pair { first: a, second: b } => { assert_eq!(a, "a"); assert_eq!(b, 1); }
+    }
+    assert!(match DateTime::.ctor(2020, 1, 2) { DateTime { .. } => true });
+    assert_eq!(day(DayOfWeek::Sunday) + day(DayOfWeek::Monday), "restwork");
+
+    // 途中で抜ける分岐
+    assert_eq!(returns(0) + returns(1) + returns(3) + returns(4), 100 + 200 + 6 + 9);
+    let mut i = 0;
+    let mut sum = 0;
+    loop {
+        sum = sum + match i {
+            5 => break,
+            2 => { i += 1; 0 }
+            n => { i += 1; n }
+        };
+    }
+    assert_eq!(sum, 8);
+
+    // 最初の代入
+    let assigned: i32;
+    match i { 1 => assigned = 1, 2 => { return; } _ => assigned = 3 }
+    assert_eq!(assigned, 3);
+
+    // 移動と参照
+    assert_eq!(take(items(1)) + take(items(3)), 33);
+    assert_eq!(take_first(items(1)), 13);
+    let mut kept = items(1);
+    match &kept {
+        Items { values, others: _, count } => { values.push(3); *count = 5; }
+    }
+    assert_eq!(first_values(&kept).len() * 10 + kept.count, 35);
+    match kept.count { mut n => { n += 1; assert_eq!(n, 6); } }
+    match kept { Items { mut values, .. } => { values.push(4); assert_eq!(total(values), 10); } }
+
+    let mut points = Vec::new();
+    points.push(Point { x: 1, y: 2 });
+    match &points[0] { Point { x, y: _ } => *x = 9 }
+    match points[0] { Point { x, y } => assert_eq!(x * 10 + y, 92) }
+    let boxed = Box::new(Point { x: 3, y: 4 });
+    match &*boxed { Point { x, y } => assert_eq!(*x + *y, 7) }
+
+    // 変数は、分岐の中だけで使える
+    let x = 1;
+    match 5 { x => assert_eq!(x, 5) }
+    assert_eq!(x, 1);
+
+    // クロージャが参照する変数は、実行するたびに新しくなる
+    let mut closures = Vec::new();
+    let mut i = 0;
+    while i < 3 {
+        match i { n => closures.push(|| n * 10) }
+        i += 1;
+    }
+    assert_eq!(closures[0]() + closures[1]() + closures[2](), 30);
+
+    // 式の途中
+    assert_eq!(1 + match x { 1 => 10, _ => 20 } * 2, 21);
+    let n = match x { 1 => 1, _ => 2 } + if x == 1 { 10 } else { 20 };
+    assert_eq!(n, 11);
+    let long: i64 = match x { 1 => 5000000000, _ => 0 };
+    assert_eq!(long, 5000000000);
+    assert_eq!(match x { 1 => "one", _ => "other" }.len(), 3);
+    let added = match x { 1 => |x: i32| x + 1, _ => |x: i32| x + 2 };
+    assert_eq!(added(1), 2);
+    match x { 1 => {} _ => panic!("unreachable") }
+    match x { | 1 | 2 => {}, (3 | 4) => panic!("unreachable"), _ => panic!("unreachable"), }
+}

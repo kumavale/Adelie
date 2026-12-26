@@ -1,0 +1,138 @@
+//! Adelieの標準ライブラリ。`library/std`にあるソースを、コンパイラに埋め込む
+//!
+//! 毎回、構文解析までを行い、型検査とコード生成は、使ったものだけに行う
+
+/// 標準ライブラリの、最も外側のモジュールの名前。
+/// 識別子には使えない文字を含むので、プログラムに書いた`std`という名前のモジュールとは重ならない
+pub const STD_MODULE: &str = "<std>";
+
+/// 埋め込んだファイルのパスと内容。最初のファイルから、`mod foo;`で読み込む
+pub const FILES: &[(&str, &str)] = &[
+    ("std/mod.ad", include_str!("../library/std/mod.ad")),
+    ("std/boxed.ad", include_str!("../library/std/boxed.ad")),
+    ("std/clone.ad", include_str!("../library/std/clone.ad")),
+    ("std/cmp.ad", include_str!("../library/std/cmp.ad")),
+    ("std/default.ad", include_str!("../library/std/default.ad")),
+    ("std/env.ad", include_str!("../library/std/env.ad")),
+    ("std/fmt.ad", include_str!("../library/std/fmt.ad")),
+    ("std/iter.ad", include_str!("../library/std/iter.ad")),
+    ("std/marker.ad", include_str!("../library/std/marker.ad")),
+    ("std/number.ad", include_str!("../library/std/number.ad")),
+    ("std/ops.ad", include_str!("../library/std/ops.ad")),
+    ("std/option.ad", include_str!("../library/std/option.ad")),
+    ("std/prelude.ad", include_str!("../library/std/prelude.ad")),
+    ("std/process.ad", include_str!("../library/std/process.ad")),
+    ("std/result.ad", include_str!("../library/std/result.ad")),
+    ("std/rt.ad", include_str!("../library/std/rt.ad")),
+    ("std/text.ad", include_str!("../library/std/text.ad")),
+    ("std/thread.ad", include_str!("../library/std/thread.ad")),
+    ("std/time.ad", include_str!("../library/std/time.ad")),
+    ("std/vec.ad", include_str!("../library/std/vec.ad")),
+];
+
+/// 標準ライブラリの中のモジュールか
+pub fn is_std(module: &[String]) -> bool {
+    module.first().is_some_and(|name| name == STD_MODULE)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::FILES;
+    use crate::codegen::item::gen_program;
+    use crate::error::Errors;
+    use crate::program::Program;
+    use crate::program::namespace::Module;
+    use crate::program::resolve::Def;
+    use crate::source;
+    use crate::syntax::parser::Parser;
+    use std::cell::RefCell;
+    use std::path::Path;
+    use std::rc::Rc;
+
+    /// 使っていないものも含めて、全てを使ったことにする
+    fn reach_all<'a>(program: &Program<'a>, module: &Module<'a>) {
+        let module = module.borrow();
+        program.load_std(&module.path);
+        for tr in &module.traits {
+            program.reach_trait(tr);
+            tr.functions
+                .iter()
+                .filter(|func| func.is_final)
+                .for_each(|func| program.reach_final(tr, func));
+        }
+        module
+            .enums
+            .iter()
+            .for_each(|ed| program.reach(&Def::Enum(Rc::clone(ed))));
+        module
+            .functions
+            .iter()
+            .for_each(|func| program.reach(&Def::Fn(Rc::clone(func))));
+        for cl in &module.classes {
+            program.reach(&Def::Class(Rc::clone(cl)));
+            let funcs = cl
+                .borrow()
+                .impls
+                .iter()
+                .flat_map(|im| im.functions.clone())
+                .collect::<Vec<_>>();
+            funcs
+                .into_iter()
+                .for_each(|func| program.reach(&Def::AssociatedFn(Rc::clone(cl), func)));
+        }
+        let extensions = program.extensions.iter().flat_map(|im| &im.functions);
+        extensions.for_each(|func| program.reach(&Def::Fn(Rc::clone(func))));
+        module
+            .children
+            .iter()
+            .for_each(|child| reach_all(program, child));
+    }
+
+    /// 普段は使ったものだけを調べるので、ここで全体を調べる
+    #[test]
+    fn compiles() {
+        let errors = Rc::new(RefCell::new(Errors::new()));
+        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("examples/fizzbuzz.ad");
+        let source = source::load(path.to_str().unwrap(), &errors).unwrap();
+        let std_source = source::load_std(&errors);
+        let program = Parser::new(&source, &std_source, Rc::clone(&errors)).gen_ast("main");
+        program.check_imports_of(&program.std_module());
+        reach_all(&program, &program.std_module());
+        program.check_traits(true);
+        program
+            .trait_impls
+            .iter()
+            .for_each(|im| program.reach_impl(im));
+        gen_program(&program);
+        errors.borrow().display(false);
+        assert!(!errors.borrow().any_deny());
+    }
+
+    #[test]
+    fn all_files_are_listed() {
+        fn visit(dir: &Path, name: &str, files: &mut Vec<String>) {
+            for entry in dir.read_dir().unwrap() {
+                let entry = entry.unwrap();
+                let name = format!("{name}/{}", entry.file_name().to_str().unwrap());
+                if entry.path().is_dir() {
+                    visit(&entry.path(), &name, files);
+                } else {
+                    files.push(name);
+                }
+            }
+        }
+        let mut files = vec![];
+        visit(
+            &Path::new(env!("CARGO_MANIFEST_DIR")).join("library/std"),
+            "std",
+            &mut files,
+        );
+        files.sort();
+        let mut listed = FILES
+            .iter()
+            .map(|(path, _)| path.to_string())
+            .collect::<Vec<_>>();
+        listed.sort();
+        assert_eq!(files, listed);
+    }
+}

@@ -1,0 +1,648 @@
+//! `tests/*.ad`をコンパイルして実行し、正常終了することを確認する。
+//! 標準出力は、ファイルの最後の`// stdout:`より後ろに書いたものと一致する。何も書いていない場合は、何も出力しない。
+
+use std::collections::BTreeSet;
+use std::env::consts::EXE_SUFFIX;
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+
+macro_rules! e2e_tests {
+    ($($(#[$attr:meta])* $name:ident,)*) => {
+        $(
+            #[test]
+            $(#[$attr])*
+            fn $name() {
+                compile_and_run(&file_stem(stringify!($name)));
+            }
+        )*
+
+        /// `.ad`ファイルを追加したのに、下の一覧に書き忘れるのを防ぐ
+        #[test]
+        fn all_files_are_listed() {
+            let listed = BTreeSet::from([$(file_stem(stringify!($name))),*]);
+            let files = fs::read_dir(tests_dir())
+                .unwrap()
+                .map(|entry| entry.unwrap().path())
+                .filter(|path| path.extension().is_some_and(|ext| ext == "ad"))
+                .map(|path| path.file_stem().unwrap().to_str().unwrap().to_string())
+                .collect::<BTreeSet<_>>();
+            assert_eq!(listed, files);
+        }
+    };
+}
+
+e2e_tests! {
+    arith,
+    assign,
+    assoc_type,
+    block,
+    r#box,
+    builtin,
+    call_before_fndec,
+    cast,
+    closure,
+    closure_scope,
+    closure_value,
+    comment,
+    compare,
+    control,
+    derive,
+    entrypoint,
+    r#enum,
+    enum_fields,
+    r#extern,
+    float,
+    format,
+    for_enumerable,
+    for_loop,
+    function,
+    generics,
+    if_let,
+    implicitret,
+    iterator,
+    iterator_methods,
+    #[cfg_attr(not(windows), ignore = "Windows Forms is only available on Windows")]
+    inheritance,
+    library,
+    library_generics,
+    #[cfg_attr(not(windows), ignore = "Windows Forms is only available on Windows")]
+    linear,
+    loop_control,
+    r#match,
+    method,
+    r#mod,
+    never,
+    noret,
+    operators,
+    option,
+    pointer,
+    prelude,
+    r#pub,
+    r#return,
+    self_value,
+    standard,
+    std_traits,
+    string,
+    r#struct,
+    temporary,
+    traits,
+    try_op,
+    type_inference,
+    unary,
+    unit,
+    r#use,
+    variable,
+    vec,
+    #[cfg_attr(not(windows), ignore = "Windows Forms is only available on Windows")]
+    windows_forms,
+}
+
+/// `box`などの予約語は`r#box`と書く必要があるので、`r#`を取り除く
+fn file_stem(test_name: &str) -> String {
+    test_name.trim_start_matches("r#").to_string()
+}
+
+fn tests_dir() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("tests")
+}
+
+/// テストごとの出力先。テストは並列に実行されるので、出力先を分ける
+fn output_dir(name: &str) -> PathBuf {
+    let dir = Path::new(env!("CARGO_TARGET_TMPDIR"))
+        .join("e2e")
+        .join(name);
+    fs::create_dir_all(&dir).unwrap();
+    dir
+}
+
+/// コンパイルに成功したら、実行するコマンドを返す
+fn compile(name: &str, source: &str) -> Command {
+    let dir = output_dir(name);
+    fs::write(dir.join(format!("{name}.ad")), source).unwrap();
+    compile_file(&dir, name)
+}
+
+/// `dir`にある`{name}.ad`をコンパイルする
+fn compile_file(dir: &Path, name: &str) -> Command {
+    run(Command::new(env!("CARGO_BIN_EXE_adelie"))
+        .args(["build", &format!("{name}.ad")])
+        .current_dir(dir));
+    let mut command = Command::new(executable(dir, name));
+    command.current_dir(dir);
+    command
+}
+
+/// `compile_file`で作られる実行ファイル
+fn executable(dir: &Path, name: &str) -> PathBuf {
+    dir.join(format!("{name}{EXE_SUFFIX}"))
+}
+
+/// `compile`で作った実行ファイルに、`text`が含まれているか。埋め込まれたファイルは、圧縮されていない
+fn contains(name: &str, text: &str) -> bool {
+    let data = fs::read(executable(&output_dir(name), name)).unwrap();
+    data.windows(text.len())
+        .any(|bytes| bytes == text.as_bytes())
+}
+
+/// `from`の中のファイルを、ディレクトリも含めて`to`にコピーする
+fn copy_dir(from: &Path, to: &Path) {
+    fs::create_dir_all(to).unwrap();
+    for entry in fs::read_dir(from).unwrap() {
+        let path = entry.unwrap().path();
+        let to = to.join(path.file_name().unwrap());
+        if path.is_dir() {
+            copy_dir(&path, &to);
+        } else {
+            fs::copy(&path, &to).unwrap();
+        }
+    }
+}
+
+fn compile_and_run(name: &str) {
+    let source = fs::read_to_string(tests_dir().join(format!("{name}.ad"))).unwrap();
+    let stdout = run(&mut compile(name, &source));
+    assert_eq!(stdout.replace("\r\n", "\n"), expected_stdout(&source));
+}
+
+/// `// stdout:`より後ろに、コメントで書いた出力
+fn expected_stdout(source: &str) -> String {
+    source
+        .lines()
+        .skip_while(|line| *line != "// stdout:")
+        .skip(1)
+        .map(|line| {
+            let line = line.strip_prefix("//").expect("expected a comment");
+            line.strip_prefix(' ').unwrap_or(line).to_string() + "\n"
+        })
+        .collect()
+}
+
+fn run(command: &mut Command) -> String {
+    let output = command
+        .stdin(Stdio::null())
+        .output()
+        .unwrap_or_else(|e| panic!("failed to execute {command:?}: {e}"));
+    assert!(
+        output.status.success(),
+        "{command:?}: {}\n--- stdout\n{}\n--- stderr\n{}",
+        output.status,
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr),
+    );
+    String::from_utf8_lossy(&output.stdout).into_owned()
+}
+
+/// `main`の中で`stmt`を実行するとpanicして、`message`が標準出力に出力されることを確認する
+#[track_caller]
+fn check_panic(name: &str, stmt: &str, message: &str) {
+    check_panic_at(name, stmt, message, "2:5");
+}
+
+/// `position`は、panicした場所の行と列
+#[track_caller]
+fn check_panic_at(name: &str, stmt: &str, message: &str, position: &str) {
+    let mut command = compile(name, &format!("fn main() {{\n    {stmt}\n}}\n"));
+    let output = command.stdin(Stdio::null()).output().unwrap();
+    let stdout = String::from_utf8_lossy(&output.stdout).replace("\r\n", "\n");
+    assert_eq!(output.status.code(), Some(101), "{output:?}");
+    assert_eq!(
+        stdout.trim_end(),
+        format!("panicked at '{message}', {name}.ad:{position}")
+    );
+}
+
+/// 上限に近い深さまで入れ子にしたプログラム
+#[test]
+fn deep_nesting() {
+    let nest = |before: &str, center: &str, after: &str| {
+        [&before.repeat(400), center, &after.repeat(400)].concat()
+    };
+    let source = format!(
+        "fn main() {{ let a = 1; println!({}); println!({}); {} }}",
+        nest("(", "a", ")"),
+        nest("", "a", " + a"),
+        nest("if true {", "println!(a);", "}"),
+    );
+    let stdout = run(&mut compile("deep_nesting", &source));
+    assert_eq!(stdout.replace("\r\n", "\n"), "1\n401\n1\n");
+}
+
+/// 複数のファイルに分けたプログラム
+#[test]
+fn modules() {
+    let dir = output_dir("modules");
+    copy_dir(&tests_dir().join("modules"), &dir);
+    let output = compile_file(&dir, "main")
+        .stdin(Stdio::null())
+        .output()
+        .unwrap();
+    let stdout = String::from_utf8_lossy(&output.stdout).replace("\r\n", "\n");
+    assert_eq!(output.status.code(), Some(101), "{output:?}");
+    // 位置は、`panic!`を書いたファイルの中での位置になる
+    assert_eq!(
+        stdout.trim_end(),
+        "ok\npanicked at 'message', number/two.ad:3:5"
+    );
+}
+
+#[test]
+fn example_modules() {
+    let dir = output_dir("example_modules");
+    copy_dir(&tests_dir().join("../examples/modules"), &dir);
+    let stdout = run(&mut compile_file(&dir, "main"));
+    let expected = "circle: area = 3.141592653589793, perimeter = 6.283185307179586\n\
+        rect: area = 12, perimeter = 14\n\
+        rect: area = 25, perimeter = 20\n";
+    assert_eq!(stdout.replace("\r\n", "\n"), expected);
+}
+
+#[test]
+fn example_fizzbuzz() {
+    let stdout = run(&mut compile_example("fizzbuzz"));
+    let lines = stdout.lines().collect::<Vec<_>>();
+    assert_eq!(lines.len(), 100);
+    assert_eq!(lines[..5], ["1", "2", "Fizz", "4", "Buzz"]);
+    assert_eq!(lines[14], "FizzBuzz");
+}
+
+#[test]
+fn example_calculator() {
+    let cases = [
+        ("1 + 2 * (3 - 4)", "-1"),
+        ("8 - 3 - 2", "3"),
+        ("-(-3) * 2.5 / 3", "2.5"),
+        ("1 / (2 - 2)", "error: division by zero"),
+        ("(1 + 2", "error: unexpected end of the expression"),
+        ("1 2", "error: unexpected `2`"),
+        ("1.2.3", "error: invalid number `1.2.3`"),
+    ];
+    let mut command = compile_example("calculator");
+    // 最後の行の後は、入力が終わる
+    let input = cases.map(|(expression, _)| expression).join("\n");
+    let path = output_dir("example_calculator_input").join("input.txt");
+    fs::write(&path, input).unwrap();
+    let output = command
+        .stdin(fs::File::open(&path).unwrap())
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{output:?}");
+    let stdout = String::from_utf8_lossy(&output.stdout).replace("\r\n", "\n");
+    let expected = cases.map(|(_, result)| format!("> {result}\n")).concat();
+    assert_eq!(
+        stdout,
+        format!("Enter an expression, or an empty line to quit\n{expected}> ")
+    );
+}
+
+/// 時間は実行するたびに変わるので、計算の結果だけを確認する
+#[test]
+fn example_benchmark() {
+    let stdout = run(&mut compile_example("benchmark"));
+    let results = stdout
+        .lines()
+        .map(|line| line.split(" (").next().unwrap())
+        .collect::<Vec<_>>();
+    assert_eq!(
+        results,
+        [
+            "for loop: 333333666666",
+            "Iterator: 333333666666",
+            "LINQ: 333333666666"
+        ]
+    );
+}
+
+fn compile_example(name: &str) -> Command {
+    let dir = output_dir(&format!("example_{name}"));
+    let file = format!("{name}.ad");
+    fs::copy(tests_dir().join("../examples").join(&file), dir.join(&file)).unwrap();
+    compile_file(&dir, name)
+}
+
+/// ウィンドウを表示し続けるので、コンパイルだけを確認する
+#[test]
+#[cfg_attr(not(windows), ignore = "Windows Forms is only available on Windows")]
+fn example_counter() {
+    let dir = output_dir("counter");
+    fs::copy(
+        tests_dir().join("../examples/counter.ad"),
+        dir.join("counter.ad"),
+    )
+    .unwrap();
+    compile_file(&dir, "counter");
+    // 起動した時に、コンソールを開かない
+    assert_eq!(subsystem(&executable(&dir, "counter")), 2);
+    compile("console", "fn main() {}");
+    assert_eq!(subsystem(&executable(&output_dir("console"), "console")), 3);
+    let framework = r#""name": "Microsoft.WindowsDesktop.App""#;
+    assert!(contains("counter", framework) && !contains("console", framework));
+}
+
+/// 実行ファイルのPEヘッダの`Subsystem`。`2`はGUI、`3`はコンソールを表す
+fn subsystem(path: &Path) -> u16 {
+    let exe = fs::read(path).unwrap();
+    let header = u32::from_le_bytes(exe[0x3c..0x40].try_into().unwrap()) as usize;
+    u16::from_le_bytes(exe[header + 0x5c..header + 0x5e].try_into().unwrap())
+}
+
+/// コンパイラが使うものと同じパッケージのilasm
+fn ilasm() -> PathBuf {
+    if let Some(path) = std::env::var_os("ADELIE_ILASM") {
+        return PathBuf::from(path);
+    }
+    let packages = std::env::var_os("NUGET_PACKAGES")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| {
+            std::env::home_dir()
+                .unwrap()
+                .join(".nuget")
+                .join("packages")
+        });
+    let os = if cfg!(windows) {
+        "win"
+    } else if cfg!(target_os = "macos") {
+        "osx"
+    } else {
+        "linux"
+    };
+    let arch = if cfg!(target_arch = "aarch64") {
+        "arm64"
+    } else {
+        "x64"
+    };
+    let rid = format!("{os}-{arch}");
+    let versions = fs::read_dir(packages.join(format!("runtime.{rid}.microsoft.netcore.ilasm")));
+    versions
+        .into_iter()
+        .flatten()
+        .map(|entry| {
+            entry
+                .unwrap()
+                .path()
+                .join("runtimes")
+                .join(&rid)
+                .join("native")
+                .join(format!("ilasm{EXE_SUFFIX}"))
+        })
+        .find(|path| path.is_file())
+        .expect("ilasm is not installed")
+}
+
+/// `#[link(name="...")]`で指定した、自作のdll
+#[test]
+fn linked_assembly() {
+    let dir = output_dir("linked_assembly");
+    copy_dir(&tests_dir().join("linked"), &dir);
+    fs::create_dir_all(dir.join("lib")).unwrap();
+    for name in ["Test-Base", "Test-Shapes"] {
+        let output = format!("-OUTPUT=lib/{name}.dll");
+        run(Command::new(ilasm())
+            .args(["-QUIET", "-NOLOGO", "-DLL", &output, &format!("{name}.il")])
+            .current_dir(&dir));
+    }
+    let mut command = compile_file(&dir, "main");
+    // 実行ファイルの隣にコピーした方を使う。それらを差し替えられるように、実行ファイルには埋め込まない
+    fs::remove_dir_all(dir.join("lib")).unwrap();
+    let stdout = run(&mut command);
+    let expect = "12\ncircle\nshape renamed\n12\n15\n-3\n4 6\n11\n2 renamed\n7\n7\n120\n";
+    assert_eq!(stdout.replace("\r\n", "\n"), expect);
+    let exe = fs::read(executable(&dir, "main")).unwrap();
+    for name in ["Test-Base", "Test-Shapes"] {
+        let dll = fs::read(dir.join(format!("{name}.dll"))).unwrap();
+        assert!(!exe.windows(dll.len()).any(|bytes| bytes == dll), "{name}");
+    }
+}
+
+/// 循環している型や、.NETと同じ名前で形の違う型が入っている、壊れたdll。
+/// コンパイルできなくても、panicしたり、終わらなくなったりしてはならない
+#[test]
+fn broken_assembly() {
+    let dir = output_dir("broken_assembly");
+    fs::copy(tests_dir().join("linked/Broken.il"), dir.join("Broken.il")).unwrap();
+    run(Command::new(ilasm())
+        .args([
+            "-QUIET",
+            "-NOLOGO",
+            "-DLL",
+            "-OUTPUT=Broken.dll",
+            "Broken.il",
+        ])
+        .current_dir(&dir));
+    let compile = |args: &[&str], stmt: &str| {
+        let source =
+            format!("#[link(name=\"Broken.dll\")]\nextern {{}}\nuse N::*;\nfn main() {{ {stmt} }}");
+        fs::write(dir.join("main.ad"), source).unwrap();
+        let mut command = Command::new(env!("CARGO_BIN_EXE_adelie"));
+        let output = command.args(args).current_dir(&dir).output().unwrap();
+        let stderr = String::from_utf8_lossy(&output.stderr).into_owned();
+        assert!(!stderr.contains("ilasm failed"), "{stderr}");
+        (output.status.code(), stderr)
+    };
+    for stmt in [
+        "A::S(); G::<i32>::S(); C::S(); List::S();",
+        "let list = List::list(); let func = List::func(); let quote = List::quote();",
+    ] {
+        let (code, stderr) = compile(&["build", "--emit", "dll", "main.ad"], stmt);
+        assert_eq!(code, Some(0), "{stderr}");
+    }
+    for (stmt, expect) in [
+        ("A::Nothing();", "no method named `Nothing`"),
+        ("G::<i32>::Nothing();", "no method named `Nothing`"),
+        (
+            "let c = C::New(); let i = c as I<string>;",
+            "cannot cast as `I<string>`",
+        ),
+    ] {
+        let (code, stderr) = compile(&["build", "--emit", "dll", "main.ad"], stmt);
+        assert_eq!(code, Some(1), "{stderr}");
+        assert!(stderr.contains(expect), "{stderr}");
+    }
+    // 切り詰めたものと、メタデータの一部を書き換えたもの
+    let dll = fs::read(dir.join("Broken.dll")).unwrap();
+    let metadata = dll.windows(4).position(|bytes| bytes == b"BSJB").unwrap();
+    for i in 0..30 {
+        let mut dll = dll.clone();
+        if i < 5 {
+            dll.truncate(dll.len() * i / 5);
+        } else {
+            let position = metadata + (dll.len() - metadata) * (i - 5) / 25;
+            dll[position..position + 4].fill([0x00, 0x01, 0xff][i % 3]);
+        }
+        fs::write(dir.join("Broken.dll"), dll).unwrap();
+        let (code, stderr) = compile(
+            &["check", "main.ad"],
+            "let c = C::New(); A::S(); G::<i32>::S(); List::list();",
+        );
+        assert!(matches!(code, Some(0 | 1)), "{i}: {code:?}\n{stderr}");
+    }
+}
+
+/// 実行ファイルには、.NETの起動用のプログラムが入るので、そのライセンスの文章も入れる
+#[test]
+fn license_of_apphost() {
+    compile("license_of_apphost", "fn main() {}");
+    for text in [
+        "Copyright (c) .NET Foundation and Contributors",
+        "Permission is hereby granted, free of charge",
+    ] {
+        assert!(contains("license_of_apphost", text), "{text}");
+    }
+}
+
+/// 標準ライブラリのうち、使っていないものは出力しない
+#[test]
+fn unused_std_items() {
+    let has_option = |name: &str, source: &str| {
+        compile(name, source);
+        contains(name, "Option`1")
+    };
+    let source = "fn main() { let mut v = Vec::new(); v.push(1); assert_eq!(v.len(), 1); if v[0] == 2 { panic!(\"{}\", v[0]); } }";
+    assert!(!has_option("unused_option", source));
+    assert!(has_option(
+        "used_option",
+        "fn main() { let mut v = Vec::<i32>::new(); v.pop(); }"
+    ));
+}
+
+/// 標準ライブラリだけを使うプログラムは、新しい.NETでコンパイルしても、対応している最も古い.NETで実行できる
+#[test]
+fn required_version() {
+    let source = "fn main() { let start = std::time::Instant::now(); println!(\"a b\".split(\" \").len()); assert_eq!(1, 1); }";
+    assert_eq!(
+        run(&mut compile("required_version", source)).trim_end(),
+        "2"
+    );
+    assert!(contains("required_version", r#""version": "8.0.0""#));
+}
+
+#[test]
+fn command_line_arguments() {
+    let source = "fn main() { let args = std::env::args(); println!(\"{} {} {}\", args.len(), args[1], args[2]); }";
+    let stdout = run(compile("command_line_arguments", source).args(["a", "b c"]));
+    assert_eq!(stdout.trim_end(), "3 a b c");
+}
+
+#[test]
+fn exit_code() {
+    let mut command = compile(
+        "exit_code",
+        "fn f() -> i32 { std::process::exit(3) } fn main() { println!(1); f(); println!(2); }",
+    );
+    let output = command.stdin(Stdio::null()).output().unwrap();
+    assert_eq!(output.status.code(), Some(3), "{output:?}");
+    assert_eq!(String::from_utf8_lossy(&output.stdout).trim_end(), "1");
+}
+
+#[test]
+fn panic_messages() {
+    check_panic("panic_explicit", "panic!();", "explicit panic");
+    check_panic("panic_string", r#"panic!("a{{b}}");"#, "a{b}");
+    check_panic("panic_value", "panic!(1 + 2);", "3");
+    check_panic("panic_format", r#"panic!("{} {{{}}}", 1, 'x');"#, "1 {x}");
+    check_panic(
+        "panic_assert",
+        r#"assert!("a" == "b");"#,
+        r#"assertion failed: "a" == "b""#,
+    );
+    check_panic(
+        "panic_assert_eq",
+        "assert_eq!(1, 2);",
+        "assertion failed: `(left == right)`\n  left: `1`\n right: `2`",
+    );
+    check_panic(
+        "panic_assert_eq_string",
+        r#"assert_eq!("{0}", "{1}");"#,
+        "assertion failed: `(left == right)`\n  left: `{0}`\n right: `{1}`",
+    );
+}
+
+/// `unwrap`などは、呼び出した場所を表示する
+#[test]
+fn panic_messages_of_unwrap() {
+    let none = "let a: Option<Vec<i32>> = None;\n    ";
+    check_panic_at(
+        "panic_unwrap",
+        &format!("{none}a.unwrap();"),
+        "called `Option::unwrap()` on a `None` value",
+        "3:7",
+    );
+    check_panic_at(
+        "panic_expect",
+        &format!("{none}let v = a.expect(\"no {{0}}\");"),
+        "no {0}",
+        "3:15",
+    );
+    let err = "let a: Result<i32, string> = Err(\"x\");\n    ";
+    check_panic_at(
+        "panic_unwrap_result",
+        &format!("{err}a.unwrap();"),
+        "called `Result::unwrap()` on an `Err` value: x",
+        "3:7",
+    );
+    check_panic_at(
+        "panic_expect_result",
+        &format!("{err}Result::expect(a, \"message\");"),
+        "message: x",
+        "3:5",
+    );
+    let ok = "let a: Result<i32, string> = Ok(1);\n    ";
+    check_panic_at(
+        "panic_unwrap_err",
+        &format!("{ok}a.unwrap_err();"),
+        "called `Result::unwrap_err()` on an `Ok` value: 1",
+        "3:7",
+    );
+    // クロージャの中では、クロージャの中の位置になる
+    check_panic_at(
+        "panic_unwrap_closure",
+        "let f = |x: Option<i32>|\n        x.unwrap();\n    f(None);",
+        "called `Option::unwrap()` on a `None` value",
+        "3:11",
+    );
+    check_panic_at(
+        "panic_step_by",
+        "(0..3).step_by(0);",
+        "the step of `step_by` must be positive",
+        "2:12",
+    );
+}
+
+/// `Display`を実装している型は、`Display`で表示する。実装していない型は、.NETの`ToString`で表示する
+#[test]
+fn panic_messages_by_traits() {
+    let check = |name: &str, stmt: &str, items: &str, message: &str| {
+        check_panic(name, &format!("{stmt} }} {items} fn end() {{"), message)
+    };
+    let display = "struct P { x: i32 } impl Display for P { fn to_string(&self) -> string { \"P\" + self.x.to_string() } }";
+    let eq = "impl Eq for P { fn eq(&self, other: &P) -> bool { self.x == other.x } }";
+    check(
+        "panic_display",
+        "panic!(\"{} {}\", P { x: 1 }, 2);",
+        display,
+        "P1 2",
+    );
+
+    let assert_eq = "assert_eq!(P { x: 1 }, P { x: 2 });";
+    let message = |left: &str, right: &str| {
+        format!("assertion failed: `(left == right)`\n  left: `{left}`\n right: `{right}`")
+    };
+    check(
+        "panic_assert_eq_display",
+        assert_eq,
+        display,
+        &message("P1", "P2"),
+    );
+    check(
+        "panic_assert_eq_by_traits",
+        assert_eq,
+        &format!("{display} {eq}"),
+        &message("P1", "P2"),
+    );
+    check(
+        "panic_assert_eq_by_eq",
+        assert_eq,
+        "#[derive(Eq)] struct P { x: i32 }",
+        &message("P", "P"),
+    );
+}

@@ -1,0 +1,282 @@
+// クロージャが参照する変数の範囲と、クロージャを書ける場所
+
+use System::{Action, EventArgs, EventHandler};
+use System::Threading::{Thread, ThreadStart};
+
+struct Point { x: i32, y: i32 }
+
+impl Point {
+    fn new(x: i32, y: i32) -> Point {
+        let mut sum = 0;
+        let add = || { sum = x + y; };
+        add.Invoke();
+        println!("new: {}", sum);
+        Point { x, y }
+    }
+
+    // `self`は参照なので、フィールドをコピーして使う
+    fn show(&self, count: i32) {
+        let x = self.x;
+        let mut n = 0;
+        let show = || {
+            n += count;
+            println!("show: {} {}", x, n);
+        };
+        show.Invoke();
+        show.Invoke();
+    }
+
+    fn move_by(&mut self, distance: i32) {
+        let mut x = self.x;
+        let outer = || {
+            let inner = || { x += distance; };
+            inner.Invoke();
+            inner.Invoke();
+        };
+        outer.Invoke();
+        self.x = x;
+    }
+}
+
+mod shapes {
+    pub struct Square { size: i32 }
+
+    impl Square {
+        pub fn new(size: i32) -> Square { Square { size } }
+
+        pub fn area(&self) -> i32 {
+            let size = self.size;
+            let mut area = 0;
+            let f = || { area = square(size); };
+            f.Invoke();
+            area
+        }
+    }
+
+    fn square(n: i32) -> i32 { n * n }
+}
+
+// ループの中で宣言した変数は、繰り返すたびに新しい変数になる
+fn loops() {
+    let mut closures = Vec::new();
+    let mut total = 0;
+    let mut i = 0;
+    while i < 3 {
+        let n = i * 10;
+        let mut calls = 0;
+        closures.push(|| {
+            calls += 1;
+            total += n;
+            println!("{} {} {}", n, calls, total);
+        });
+        i += 1;
+    }
+    i = 0;
+    while i < 6 {
+        closures[i % 3].Invoke();
+        i += 1;
+    }
+
+    let mut last: Action = || {};
+    let mut n = 0;
+    loop {
+        let value: i32;
+        if n == 2 { value = 20; } else { value = n; }
+        if n == 2 {
+            last = || { println!("last: {}", value); };
+            break;
+        }
+        n += 1;
+    }
+    last.Invoke();
+}
+
+fn repeat(count: i32, f: Action) {
+    if count > 0 {
+        repeat(count - 1, || {
+            print!("{} ", count);
+            f.Invoke();
+        });
+    } else {
+        f.Invoke();
+    }
+}
+
+fn nested() {
+    let mut a = 1;
+    let f = || {
+        let b = 10;
+        let g = || {
+            let c = 100;
+            let h = || { a += b + c; };
+            h.Invoke();
+            h.Invoke();
+        };
+        g.Invoke();
+    };
+    f.Invoke();
+    println!("nested: {}", a);
+
+    // 内側のクロージャから、外側のクロージャの引数を参照する
+    let handler: EventHandler = |sender, e| {
+        let show = || println!("sender: {}", sender.ToString());
+        show.Invoke();
+    };
+    handler.Invoke("button", EventArgs::.ctor());
+
+    // 自分自身を呼び出す
+    let mut rest = 3;
+    let mut countdown: Action = || {};
+    countdown = || {
+        print!("{} ", rest);
+        rest -= 1;
+        if rest > 0 { countdown.Invoke(); } else { println!("go"); }
+    };
+    countdown.Invoke();
+}
+
+struct Items { values: Vec<i32>, count: i32 }
+
+fn collect(count: i32) -> Items {
+    let mut items = Items { values: Vec::new(), count: 0 };
+    let add = || {
+        items.values.push(items.count);
+        items.count += 1;
+    };
+    let mut i = 0;
+    while i < count { add.Invoke(); i += 1; }
+    // クロージャをもう使わない場合は、参照していた変数を移動してもよい
+    items
+}
+
+fn twice(f: Action) { f(); f(); }
+
+fn printer(text: string) -> Action { || print!("{} ", text) }
+
+fn one() -> i32 { 1 }
+
+// `f()`は、`f.Invoke()`と同じ
+fn calls() {
+    let mut count = 0;
+    let add = || { count += 1; };
+    add();
+    twice(add);
+    twice(|| { add(); add(); });
+    println!(count);
+
+    printer("a")();
+    let mut printers = Vec::new();
+    printers.push(printer("b"));
+    printers.push(printer("c"));
+    printers[1]();
+    let task = Task { run: || print!("d ") };
+    (task.run)();
+    (|| println!("e"))();
+
+    let handler: EventHandler = |sender, e| println!(sender.ToString());
+    handler("f", EventArgs::Empty);
+
+    // 変数の値を呼び出せない場合は、同じ名前の関数を呼び出す
+    let one = one() + one();
+    println!(one + one());
+}
+
+fn moves() {
+    let mut items = collect(3);
+    let show = || println!("{} {}", items.count, items.values.len());
+    show();
+    // 新しい値を入れれば、移動した後でもクロージャを使える
+    let before = items;
+    items = collect(before.count + 1);
+    show.Invoke();
+    // 参照していない部分は、移動してもよい
+    let values = before.values;
+    let count = || println!(before.count);
+    count.Invoke();
+}
+
+struct Task { run: ThreadStart }
+
+fn start() -> ThreadStart {
+    || { println!("start"); }
+}
+
+fn stop(name: string) -> ThreadStart {
+    return || { println!("stop {}", name); };
+}
+
+// デリゲートの型は、クロージャを入れる場所から決まる
+fn delegates() {
+    let mut task = Task { run: start() };
+    task.run.Invoke();
+    task.run = stop("a");
+    task.run.Invoke();
+    task.run = || { println!("run"); };
+    task.run.Invoke();
+
+    let mut starts: Vec<ThreadStart> = Vec::new();
+    starts.push(|| { println!("first"); });
+    starts.push(if starts.len() == 1 { || { println!("second"); } } else { stop("b") });
+    starts[0].Invoke();
+    starts[1].Invoke();
+
+    // 変数に入れた後で決まる場合
+    let mut count = 0;
+    let work = || { count += 1; };
+    let thread = Thread::.ctor(work);
+    thread.Start();
+    thread.Join();
+    println!(count);
+
+    // 外側の変数の型が、クロージャの中で決まる場合
+    let mut points = Vec::new();
+    let add = || { points.push(Point { x: 5, y: 6 }); };
+    add.Invoke();
+    println!(points[0].x + points[0].y);
+}
+
+fn main() {
+    let mut p = Point::new(1, 2);
+    p.show(3);
+    p.move_by(10);
+    println!(p.x);
+    println!(shapes::Square::new(4).area());
+    loops();
+    repeat(3, || println!("end"));
+    nested();
+    calls();
+    moves();
+    delegates();
+}
+
+// stdout:
+// new: 3
+// show: 1 3
+// show: 1 6
+// 21
+// 16
+// 0 1 0
+// 10 1 10
+// 20 1 30
+// 0 2 30
+// 10 2 40
+// 20 2 60
+// last: 20
+// 1 2 3 end
+// nested: 221
+// sender: button
+// 3 2 1 go
+// 7
+// a c d e
+// f
+// 3
+// 3 3
+// 4 4
+// 3
+// start
+// stop a
+// run
+// first
+// second
+// 1
+// 11

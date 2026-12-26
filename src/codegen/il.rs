@@ -1,0 +1,334 @@
+//! ILの組み立て
+
+use crate::program::il_types::REF_FN_PREFIX;
+use std::collections::{BTreeSet, HashSet};
+use std::fs::File;
+use std::io::{BufWriter, Result, Write};
+use std::path::Path;
+
+/// 出力するILの全体
+#[derive(Clone, Debug)]
+pub struct Il {
+    pub manifest: IlManifest,
+    pub enums: Vec<IlEnum>,
+    pub classes: Vec<IlClass>,
+}
+
+impl Il {
+    pub fn write(&self, path: &Path) -> Result<()> {
+        let mut writer = BufWriter::new(File::create(path)?);
+        self.manifest.write(&mut writer)?;
+        let mut types = vec![];
+        self.write_types(&mut types)?;
+        writer.write_all(&types)?;
+        for shape in ref_fn_shapes(&String::from_utf8_lossy(&types)) {
+            write_ref_fn(&mut writer, shape)?;
+        }
+        writer.flush()
+    }
+
+    fn write_types(&self, writer: &mut impl Write) -> Result<()> {
+        for ilenum in &self.enums {
+            ilenum.write(writer)?;
+        }
+        for class in &self.classes {
+            class.write(writer)?;
+        }
+        Ok(())
+    }
+
+    /// 型の名前の前に`[...]`で書かれている、アセンブリの名前
+    pub fn used_assemblies(&self) -> HashSet<String> {
+        let mut il = vec![];
+        self.write_types(&mut il).unwrap();
+        String::from_utf8_lossy(&il)
+            .split('[')
+            .skip(1)
+            .filter_map(|rest| rest.split_once(']'))
+            .map(|(name, _)| name.trim_matches('\'').to_string())
+            .collect()
+    }
+}
+
+/// `il`で使っている、参照を受け取るか返す`fn`型の種類。`Type::to_il_owner`で、名前に使っている。
+/// 仮引数と戻り値が、参照(`r`)なのか値(`v`)なのかを表す。`rv_v`は、参照と値を受け取って、値を返す。
+/// 文字列リテラルに同じ書き方があっても、使わない型が増えるだけになる
+fn ref_fn_shapes(il: &str) -> BTreeSet<&str> {
+    let is_shape = |shape: &&str| {
+        let (params, rettype) = shape.split_once('_').unwrap_or((shape, "v"));
+        shape.contains('r')
+            && rettype.len() == 1
+            && params
+                .chars()
+                .chain(rettype.chars())
+                .all(|c| matches!(c, 'r' | 'v'))
+    };
+    il.split(&format!("'{REF_FN_PREFIX}"))
+        .skip(1)
+        .filter_map(|rest| rest.split('\'').next())
+        .filter(is_shape)
+        .collect()
+}
+
+/// 参照を受け取るか返す`fn`型を表すデリゲート。
+/// `System.Func`などの型引数には参照を渡せないので、参照先の型を型引数にする
+fn write_ref_fn(writer: &mut impl Write, shape: &str) -> Result<()> {
+    let mut types = shape
+        .chars()
+        .filter(|kind| *kind != '_')
+        .enumerate()
+        .map(|(i, kind)| format!("!{i}{}", if kind == 'r' { "&" } else { "" }))
+        .collect::<Vec<_>>();
+    let generics = (0..types.len())
+        .map(|i| format!("T{i}"))
+        .collect::<Vec<_>>()
+        .join(", ");
+    let rettype = if shape.contains('_') {
+        types.pop().unwrap()
+    } else {
+        "void".to_string()
+    };
+    writeln!(
+        writer,
+        ".class private auto ansi sealed '{REF_FN_PREFIX}{shape}'<{generics}> extends [System.Runtime]System.MulticastDelegate {{"
+    )?;
+    writeln!(
+        writer,
+        "\t.method public hidebysig specialname rtspecialname instance void .ctor(object, native int) runtime managed {{}}"
+    )?;
+    writeln!(
+        writer,
+        "\t.method public hidebysig newslot virtual instance {rettype} 'Invoke'({}) runtime managed {{}}",
+        types.join(", ")
+    )?;
+    writeln!(writer, "}}")
+}
+
+#[derive(Clone, Debug)]
+pub struct IlManifest {
+    name: String,
+    asms: Vec<IlAsm>,
+}
+
+#[derive(Clone, Debug)]
+struct IlAsm {
+    name: String,
+    public_key_token: Option<[u8; 8]>,
+}
+
+impl IlManifest {
+    pub fn new(name: &str) -> Self {
+        IlManifest {
+            name: name.to_string(),
+            asms: vec![],
+        }
+    }
+
+    pub fn push_asm(&mut self, name: &str, public_key_token: Option<[u8; 8]>) {
+        if self.asms.iter().any(|asm| asm.name == name) {
+            return;
+        }
+        self.asms.push(IlAsm {
+            name: name.to_string(),
+            public_key_token,
+        });
+    }
+
+    fn write(&self, writer: &mut impl Write) -> Result<()> {
+        writeln!(writer, ".assembly '{}' {{}}", self.name)?;
+        // 省略すると、出力する場所のパスが書き込まれることがある
+        writeln!(writer, ".module '{}.dll'", self.name)?;
+        for asm in &self.asms {
+            writeln!(writer, ".assembly extern '{}' {{", asm.name)?;
+            if let Some(token) = &asm.public_key_token {
+                let token = token.map(|byte| format!("{byte:02X}")).join(" ");
+                writeln!(writer, "    .publickeytoken = ({token})")?;
+            }
+            writeln!(writer, "}}")?;
+        }
+        Ok(())
+    }
+}
+
+#[derive(Clone, Debug)]
+pub struct IlEnum {
+    pub name: String,
+    pub fields: Vec<String>, // TODO: Vec<IlField>
+}
+
+impl IlEnum {
+    fn write(&self, writer: &mut impl Write) -> Result<()> {
+        writeln!(
+            writer,
+            ".class private auto ansi sealed '{}' extends [System.Runtime]System.Enum {{",
+            self.name
+        )?;
+        for field in &self.fields {
+            writeln!(writer, "\t{}", field)?;
+        }
+        writeln!(writer, "}}")
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum IlClassKind {
+    /// 型に属さない関数を入れるクラス
+    Static,
+    Struct,
+    /// クロージャの本体と、参照する変数を入れるクラス
+    Closure,
+    /// トレイト
+    Interface,
+}
+
+/// 型や関数の宣言で、名前の後ろに書く型引数。ない場合は空になる
+fn il_generics(generics: &[String]) -> String {
+    if generics.is_empty() {
+        String::new()
+    } else {
+        format!("<{}>", generics.join(", "))
+    }
+}
+
+#[derive(Clone, Debug)]
+pub struct IlClass {
+    pub name: String,
+    pub generics: Vec<String>,
+    pub kind: IlClassKind,
+    /// 実装するインターフェイス
+    pub interfaces: Vec<String>,
+    pub fields: Vec<String>,
+    pub funcs: Vec<IlFunc>,
+}
+
+impl IlClass {
+    fn write(&self, writer: &mut impl Write) -> Result<()> {
+        let (attrs, base) = match self.kind {
+            IlClassKind::Static => (
+                "private auto ansi abstract sealed beforefieldinit",
+                " extends [System.Runtime]System.Object",
+            ),
+            IlClassKind::Struct => (
+                "private sequential auto sealed beforefieldinit",
+                " extends [System.Runtime]System.ValueType",
+            ),
+            IlClassKind::Closure => (
+                "private auto ansi sealed beforefieldinit",
+                " extends [System.Runtime]System.Object",
+            ),
+            IlClassKind::Interface => ("interface private auto ansi abstract", ""),
+        };
+        let interfaces = if self.interfaces.is_empty() {
+            String::new()
+        } else {
+            format!(" implements {}", self.interfaces.join(", "))
+        };
+        writeln!(
+            writer,
+            ".class {attrs} '{}'{}{base}{interfaces} {{",
+            self.name,
+            il_generics(&self.generics)
+        )?;
+
+        if self.kind == IlClassKind::Closure {
+            writeln!(
+                writer,
+                "\t.method public hidebysig specialname rtspecialname instance void .ctor() cil managed {{"
+            )?;
+            writeln!(writer, "\t\tldarg.0")?;
+            writeln!(
+                writer,
+                "\t\tcall instance void [System.Runtime]System.Object::.ctor()"
+            )?;
+            writeln!(writer, "\t\tret")?;
+            writeln!(writer, "\t}}")?;
+        }
+
+        for field in &self.fields {
+            writeln!(writer, "\t{}", field)?;
+        }
+        for func in &self.funcs {
+            func.write(writer)?;
+        }
+        writeln!(writer, "}}")
+    }
+}
+
+/// 関数と、トレイトの関係
+#[derive(Clone, Debug)]
+pub enum IlFuncKind {
+    /// トレイトとは関係のない関数
+    Normal,
+    /// トレイトの関数の宣言
+    Abstract,
+    /// 指定したトレイトの関数の実装
+    Override(String),
+}
+
+#[derive(Clone, Debug)]
+pub struct IlFunc {
+    pub name: String,
+    pub kind: IlFuncKind,
+    pub is_static: bool,
+    pub is_entrypoint: bool,
+    /// C#の`[STAThread]`が付いているか。Windows Formsのダイアログなどを使うために必要になる
+    pub is_sta_thread: bool,
+    /// 呼び出す場所に展開するか。小さな関数を何度も呼び出す場合に、速くなる
+    pub is_inline: bool,
+    pub generics: Vec<String>,
+    pub rettype: String,
+    pub params: Vec<String>,
+    pub locals: Vec<String>,
+    pub stmts: Vec<String>,
+}
+
+impl IlFunc {
+    fn write(&self, writer: &mut impl Write) -> Result<()> {
+        let attrs = match (&self.kind, self.is_static) {
+            (IlFuncKind::Normal, true) => "assembly static",
+            (IlFuncKind::Normal, false) => "assembly instance",
+            (IlFuncKind::Abstract, _) => "public hidebysig static abstract virtual",
+            (IlFuncKind::Override(_), _) => "public hidebysig static",
+        };
+        let inline = if self.is_inline {
+            " aggressiveinlining"
+        } else {
+            ""
+        };
+        write!(
+            writer,
+            ".method {attrs} {} '{}'{}({}) cil managed{inline} {{",
+            self.rettype,
+            self.name,
+            il_generics(&self.generics),
+            self.params.join(", ")
+        )?;
+        if matches!(self.kind, IlFuncKind::Abstract) {
+            return writeln!(writer, "}}");
+        }
+        writeln!(writer)?;
+        if let IlFuncKind::Override(method) = &self.kind {
+            writeln!(writer, "\t.override method {method}")?;
+        }
+        if self.is_entrypoint {
+            writeln!(writer, "\t.entrypoint")?;
+        }
+        if self.is_sta_thread {
+            writeln!(
+                writer,
+                "\t.custom instance void [System.Runtime]System.STAThreadAttribute::.ctor() = (01 00 00 00)"
+            )?;
+        }
+        writeln!(writer, "\t.maxstack 32")?;
+        if !self.locals.is_empty() {
+            writeln!(writer, "\t.locals init (")?;
+            writeln!(writer, "\t\t{}", self.locals.join(",\n\t\t"))?;
+            writeln!(writer, "\t)")?;
+        }
+        for stmt in &self.stmts {
+            writeln!(writer, "{}", stmt)?;
+        }
+        writeln!(writer, "\tret")?;
+        writeln!(writer, "}}")
+    }
+}

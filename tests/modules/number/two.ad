@@ -1,0 +1,4 @@
+pub fn two() -> i32 { 2 }
+pub fn fail() {
+    panic!("message");
+}

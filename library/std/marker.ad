@@ -1,0 +1,9 @@
+// 型の性質を表すトレイト
+
+/// 移動せずに、コピーして使う型。数値や`string`、.NETの型は、いつでも`Copy`になる。
+/// 自分で定義した構造体と`enum`では、全てのフィールドの型が`Copy`の場合に実装できる
+pub trait Copy {}
+
+// 全ての型に対する`impl`は、型ごとの`impl`がない場合に使う。
+// どの型に使うかは、`src/program/traits/search.rs`の`uses_automatic_impl`で決まる
+impl<T> Copy for T {}

@@ -1,0 +1,82 @@
+//! コンパイルエラーになるべきコードで、期待したエラーが出ることを確認する。
+
+mod assoc_types;
+mod box_content;
+mod closure;
+mod definitions;
+mod derive;
+mod enum_fields;
+mod float;
+mod for_loop;
+mod format;
+mod generics;
+mod import;
+mod inference;
+mod library;
+mod literal;
+mod loops;
+mod module_file;
+mod operators;
+mod option;
+mod pattern;
+mod position;
+mod standard;
+mod std_traits;
+mod struct_fields;
+mod syntax;
+mod traits;
+mod types;
+mod visibility;
+
+use std::fs;
+use std::path::Path;
+use std::process::{Command, Stdio};
+
+/// `source`をコンパイルして失敗することと、`expects`が全てエラー出力に含まれることを確認する。
+/// ファイル名は`test.ad`になる。エラー出力を返す。
+#[track_caller]
+fn check(source: &str, expects: &[&str]) -> String {
+    check_files(&[("test.ad", source)], expects)
+}
+
+/// 複数のファイルの場合。`files`は、パスと内容の並び。`test.ad`をコンパイルする
+#[track_caller]
+fn check_files(files: &[(&str, &str)], expects: &[&str]) -> String {
+    // テストは並列に実行されるので、出力先を分ける
+    let thread = std::thread::current();
+    let dir = Path::new(env!("CARGO_TARGET_TMPDIR"))
+        .join("compile_error")
+        .join(thread.name().unwrap().replace(':', "_"));
+    // 同じテストの、前の`check`のファイルを残さない
+    let _ = fs::remove_dir_all(&dir);
+    for (path, source) in files {
+        let path = dir.join(path);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, source).unwrap();
+    }
+
+    let output = Command::new(env!("CARGO_BIN_EXE_adelie"))
+        .args(["build", "test.ad"])
+        .current_dir(&dir)
+        .stdin(Stdio::null())
+        .output()
+        .unwrap();
+    let stderr = remove_colors(&String::from_utf8_lossy(&output.stderr));
+    // panicした場合は101になる
+    assert_eq!(output.status.code(), Some(1), "{stderr}");
+    for expect in expects {
+        assert!(
+            stderr.contains(expect),
+            "`{expect}` is not found in:\n{stderr}"
+        );
+    }
+    stderr
+}
+
+fn remove_colors(s: &str) -> String {
+    let mut parts = s.split("\x1b[");
+    let first = parts.next().unwrap_or_default().to_string();
+    parts.fold(first, |acc, part| {
+        acc + part.split_once('m').map_or(part, |(_, rest)| rest)
+    })
+}

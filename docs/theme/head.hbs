@@ -1,0 +1,84 @@
+<style>
+    .languages {
+        display: inline-block;
+        position: relative;
+    }
+    .languages summary {
+        color: var(--icons); /* The same as the icons next to it */
+        list-style: none; /* Hide the triangle */
+    }
+    .languages ul {
+        position: absolute;
+        right: 0;
+        z-index: 1000;
+        margin: 0;
+        padding: 0;
+        overflow: hidden;
+        border: 1px solid var(--theme-popup-border);
+        border-radius: 4px;
+        background: var(--theme-popup-bg);
+        list-style: none;
+    }
+    .languages a {
+        display: block;
+        padding: 4px 20px;
+        color: var(--fg);
+        line-height: normal;
+        white-space: nowrap;
+    }
+    .languages a:hover {
+        background: var(--theme-hover);
+    }
+    .languages a[aria-current] {
+        font-weight: bold;
+    }
+</style>
+<template id="fa-globe">{{fa "solid" "globe"}}</template>
+<script>
+    // Add a menu to open the same page in another language.
+    // The English docs are at the root of the site, and the others are in the directories named after the languages
+    document.addEventListener("DOMContentLoaded", () => {
+        const languages = {
+            en: "English",
+            ja: "日本語",
+        };
+        const current = document.documentElement.lang;
+        const root = new URL(path_to_root || "./", document.baseURI);
+        const page = location.pathname.slice(root.pathname.length);
+
+        const menu = document.createElement("details");
+        menu.className = "languages";
+        const summary = document.createElement("summary");
+        summary.title = "Change language";
+        summary.ariaLabel = summary.title;
+        summary.append(document.getElementById("fa-globe").content.cloneNode(true));
+        const list = document.createElement("ul");
+        for (const [language, name] of Object.entries(languages)) {
+            const link = document.createElement("a");
+            link.href = new URL((current === "en" ? "" : "../") + (language === "en" ? "" : language + "/") + page, root);
+            link.lang = language;
+            link.hreflang = language;
+            link.textContent = name;
+            if (language === current) {
+                link.setAttribute("aria-current", "true");
+            }
+            const item = document.createElement("li");
+            item.append(link);
+            list.append(item);
+        }
+        menu.append(summary, list);
+        document.querySelector(".right-buttons").prepend(menu);
+
+        document.addEventListener("click", (event) => {
+            if (!menu.contains(event.target)) {
+                menu.open = false;
+            }
+        });
+        menu.addEventListener("keydown", (event) => {
+            if (event.key === "Escape" && menu.open) {
+                menu.open = false;
+                summary.focus();
+            }
+        });
+    });
+</script>

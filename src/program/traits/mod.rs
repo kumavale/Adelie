@@ -1,0 +1,501 @@
+//! トレイトの宣言と実装。
+//!
+//! ILでは、トレイトは`Self`を型引数とするインターフェイス、`impl`はそれを実装する空の構造体になる。
+//! `T: Show`という条件のある関数は、`T`の`impl`の構造体を、見えない型引数として受け取る。
+//! 関連型は、インターフェイスの、`Self`の次の型引数になる
+
+mod check;
+pub mod search;
+
+use crate::program::assoc::{AssocItem, AssocType, is_assoc_name};
+use crate::program::class::ClassKind;
+use crate::program::function::Function;
+use crate::program::il_types::il_name;
+use crate::program::namespace::Visibility;
+use crate::program::object::FindSymbol;
+use crate::program::types::{Float, Numeric, RRType, Type, TypeParam};
+use crate::standard::{STD_MODULE, is_std};
+use crate::syntax::ast::BinaryOpKind;
+use crate::syntax::token::Token;
+use std::rc::Rc;
+
+/// 演算子やマクロなどのために、コンパイラが特別に扱う、標準ライブラリのトレイト
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum StdTrait {
+    Add,
+    Clone,
+    Copy,
+    Default,
+    Display,
+    Div,
+    Eq,
+    Iterator,
+    Mul,
+    Neg,
+    Ord,
+    Rem,
+    Step,
+    Sub,
+}
+
+impl StdTrait {
+    const ALL: [StdTrait; 14] = [
+        StdTrait::Add,
+        StdTrait::Clone,
+        StdTrait::Copy,
+        StdTrait::Default,
+        StdTrait::Display,
+        StdTrait::Div,
+        StdTrait::Eq,
+        StdTrait::Iterator,
+        StdTrait::Mul,
+        StdTrait::Neg,
+        StdTrait::Ord,
+        StdTrait::Rem,
+        StdTrait::Step,
+        StdTrait::Sub,
+    ];
+
+    /// 標準ライブラリの中での、モジュールと名前
+    pub fn location(self) -> (&'static str, &'static str) {
+        match self {
+            StdTrait::Add => ("ops", "Add"),
+            StdTrait::Clone => ("clone", "Clone"),
+            StdTrait::Copy => ("marker", "Copy"),
+            StdTrait::Default => ("default", "Default"),
+            StdTrait::Display => ("fmt", "Display"),
+            StdTrait::Div => ("ops", "Div"),
+            StdTrait::Eq => ("cmp", "Eq"),
+            StdTrait::Iterator => ("iter", "Iterator"),
+            StdTrait::Mul => ("ops", "Mul"),
+            StdTrait::Neg => ("ops", "Neg"),
+            StdTrait::Ord => ("cmp", "Ord"),
+            StdTrait::Rem => ("ops", "Rem"),
+            StdTrait::Step => ("iter", "Step"),
+            StdTrait::Sub => ("ops", "Sub"),
+        }
+    }
+
+    pub fn ty(self) -> Type {
+        let (module, name) = self.location();
+        Type::Trait(
+            vec![STD_MODULE.to_string(), module.to_string()],
+            name.to_string(),
+        )
+    }
+
+    pub fn from_name(name: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|tr| tr.location().1 == name)
+    }
+
+    fn from_type(ty: &Type) -> Option<Self> {
+        let Type::Trait(path, name) = ty else {
+            return None;
+        };
+        let [root, module] = &path[..] else {
+            return None;
+        };
+        Self::from_name(name).filter(|tr| root == STD_MODULE && tr.location().0 == module)
+    }
+
+    /// 二項演算子で値を計算するための、トレイト。`Eq`と`Ord`は含まない
+    pub fn from_operator(kind: BinaryOpKind) -> Option<Self> {
+        Some(match kind {
+            BinaryOpKind::Add => StdTrait::Add,
+            BinaryOpKind::Sub => StdTrait::Sub,
+            BinaryOpKind::Mul => StdTrait::Mul,
+            BinaryOpKind::Div => StdTrait::Div,
+            BinaryOpKind::Rem => StdTrait::Rem,
+            _ => return None,
+        })
+    }
+
+    /// 演算子で値を計算するためのトレイトか
+    pub fn is_operator(self) -> bool {
+        self.location().0 == "ops"
+    }
+
+    /// 値を計算するための演算子。`-a`と`a - b`は、同じ書き方になる
+    pub fn operator(self) -> &'static str {
+        match self {
+            StdTrait::Add => "+",
+            StdTrait::Sub | StdTrait::Neg => "-",
+            StdTrait::Mul => "*",
+            StdTrait::Div => "/",
+            StdTrait::Rem => "%",
+            _ => unreachable!(),
+        }
+    }
+
+    /// `#[derive(..)]`で、自動的に実装できるか
+    pub fn is_derivable(self) -> bool {
+        matches!(
+            self,
+            StdTrait::Clone | StdTrait::Copy | StdTrait::Default | StdTrait::Eq | StdTrait::Ord
+        )
+    }
+}
+
+/// `T: Show`などの条件
+#[derive(Clone, Debug, PartialEq)]
+pub struct Bound {
+    /// 条件を満たさなければならない型
+    pub ty: RRType,
+    /// `Type::Trait`。名前が見つからない場合は、`Type::RRIdent`のままになる
+    pub of_trait: RRType,
+    /// `I: Iterator<Item = i32>`の、`Item`と`i32`。
+    /// `Program::complete_bounds`の後では、書いていないものも含めて、トレイトの宣言と同じ順番に並ぶ
+    pub assoc: Vec<(String, RRType)>,
+    /// ILで、`impl`の構造体を受け取る型引数
+    pub witness: TypeParam,
+}
+
+impl Bound {
+    /// `name`という名前の関連型
+    pub fn find_assoc(&self, name: &str) -> Option<RRType> {
+        self.assoc
+            .iter()
+            .find(|(other, _)| other == name)
+            .map(|(_, ty)| ty.clone())
+    }
+
+    /// エラーに表示する、条件の書き方
+    fn describe(&self) -> String {
+        let is_hidden =
+            |ty: &RRType| matches!(ty.get_type(), Type::Param(param) if is_assoc_name(&param.name));
+        let assoc = self
+            .assoc
+            .iter()
+            .filter(|(_, ty)| !is_hidden(ty))
+            .map(|(name, ty)| format!("{name} = {}", ty.get_type()))
+            .collect::<Vec<_>>()
+            .join(", ");
+        let assoc = if assoc.is_empty() {
+            assoc
+        } else {
+            format!("<{assoc}>")
+        };
+        format!(
+            "{}: {}{assoc}",
+            self.ty.get_type(),
+            self.of_trait.get_type()
+        )
+    }
+
+    /// ILで、トレイトのインターフェイスに渡す型引数。`Self`と、関連型の順番になる
+    pub fn trait_args(&self) -> Vec<RRType> {
+        [&self.ty]
+            .into_iter()
+            .chain(self.assoc.iter().map(|(_, ty)| ty))
+            .cloned()
+            .collect()
+    }
+}
+
+#[derive(Clone, Debug)]
+pub struct TraitDef<'a> {
+    pub name: String,
+    pub path: Vec<String>,
+    pub vis: Visibility,
+    /// `trait A: B + C`の`B`と`C`
+    pub supertraits: Vec<(RRType, &'a [Token])>,
+    /// `type Item;`。型は、`Self::Item`を表す型引数になっている
+    pub assoc: Vec<AssocItem<'a>>,
+    /// `Self`は1つ目の型引数、関連型は、その次の型引数になっている
+    pub functions: Vec<Rc<Function<'a>>>,
+}
+
+/// トレイトと、その関数
+pub type TraitFn<'a> = (Rc<TraitDef<'a>>, Rc<Function<'a>>);
+
+impl<'a> TraitDef<'a> {
+    pub fn ty(&self) -> Type {
+        Type::Trait(self.path.clone(), self.name.clone())
+    }
+
+    fn is(&self, ty: &Type) -> bool {
+        matches!(ty, Type::Trait(path, name) if *name == self.name && *path == self.path)
+    }
+
+    /// 本体のある関数の、ILでの名前
+    pub fn il_default_name(&self, name: &str) -> String {
+        il_name(&self.path, &format!("{}.{name}", self.name))
+    }
+
+    /// 別のモジュールで使うためのパス
+    pub fn import_path(&self) -> String {
+        let is_std = is_std(&self.path);
+        let root = if is_std { "std" } else { "crate" };
+        [
+            &[root.to_string()],
+            &self.path[is_std as usize..],
+            std::slice::from_ref(&self.name),
+        ]
+        .concat()
+        .join("::")
+    }
+
+    pub fn find_fn(&self, name: &str) -> Option<Rc<Function<'a>>> {
+        self.functions.find(name).map(Rc::clone)
+    }
+
+    /// ILでの、インターフェイスの型引数の数
+    pub fn arity(&self) -> usize {
+        1 + self.assoc.len()
+    }
+
+    pub fn has_assoc(&self, name: &str) -> bool {
+        self.assoc.iter().any(|item| item.name == name)
+    }
+}
+
+/// `impl Show for S { .. }`
+#[derive(Clone, Debug)]
+pub struct TraitImpl<'a> {
+    pub of_trait: RRType,
+    pub self_ty: RRType,
+    pub generics: Vec<TypeParam>,
+    pub bounds: Vec<Bound>,
+    /// `type Item = i32;`
+    pub assoc: Vec<AssocItem<'a>>,
+    /// 関数以外の部分に書いた、`I::Item`
+    pub assoc_types: Vec<AssocType<'a>>,
+    pub functions: Vec<Rc<Function<'a>>>,
+    /// `impl`を書いたモジュール
+    pub scope: Vec<String>,
+    /// `#[derive(..)]`で実装したか
+    pub is_derived: bool,
+    /// `Show for S`
+    pub token: &'a [Token],
+}
+
+impl TraitImpl<'_> {
+    /// 標準ライブラリにある、全ての型に対する`impl`か。
+    /// 型ごとの`impl`がない場合に、`Program::uses_automatic_impl`で決まる型だけに使う
+    fn is_automatic(&self) -> bool {
+        is_std(&self.scope) && matches!(self.self_ty.get_type(), Type::Param(_))
+    }
+
+    /// この`impl`を表す構造体。`args`は、`impl`の型引数と、条件の実装
+    pub fn witness(&self, args: Vec<RRType>) -> Type {
+        let (path, name) = match self.of_trait.get_type() {
+            Type::Trait(path, name) => (path, name),
+            ty => (vec![], ty.to_string()),
+        };
+        Type::Class(
+            ClassKind::Struct,
+            None,
+            path,
+            format!("{name} for {:#}", self.self_ty.get_type()),
+            None,
+            args,
+        )
+    }
+
+    /// この`impl`の中での、自分自身を表す構造体
+    pub fn own_witness(&self) -> Type {
+        let params = self
+            .generics
+            .iter()
+            .chain(self.bounds.iter().map(|bound| &bound.witness));
+        self.witness(
+            params
+                .map(|param| RRType::new(Type::Param(param.clone())))
+                .collect(),
+        )
+    }
+
+    /// `ty`型に当てはまる場合は、`impl`の型引数を返す。`ty`から決まらないものは`None`になる。
+    /// `is_final`は、型推論が終わっているか
+    fn matches(&self, ty: &Type, is_final: bool) -> Option<Vec<Option<RRType>>> {
+        let mut args = vec![None; self.generics.len()];
+        bind(
+            &self.self_ty.get_type(),
+            &RRType::new(ty.clone()),
+            &mut args,
+            is_final,
+        )
+        .then_some(args)
+    }
+
+    /// `tr`の関連型。宣言と同じ順番に並べる
+    fn assoc_types(&self, tr: &TraitDef) -> Vec<RRType> {
+        let find = |name: &str| {
+            self.assoc
+                .iter()
+                .find(|item| item.name == name)
+                .map(|item| item.ty.clone())
+        };
+        tr.assoc
+            .iter()
+            .map(|item| find(&item.name).unwrap_or_else(|| RRType::new(Type::Unknown)))
+            .collect()
+    }
+
+    /// ILで、`tr`のインターフェイスに渡す型引数
+    pub fn trait_args(&self, tr: &TraitDef) -> Vec<RRType> {
+        [vec![self.self_ty.clone()], self.assoc_types(tr)].concat()
+    }
+
+    /// `visited`ではない条件のうち、条件を満たさなければならない型が、型引数`args`から決まるもの
+    fn next_bound(&self, args: &[Option<RRType>], visited: &[bool]) -> Option<usize> {
+        fn is_determined(ty: &RRType, args: &[Option<RRType>]) -> bool {
+            match ty.get_type() {
+                Type::Param(param) => args[param.index].is_some(),
+                ty => ty.contents().iter().all(|ty| is_determined(ty, args)),
+            }
+        }
+        (0..self.bounds.len()).find(|i| !visited[*i] && is_determined(&self.bounds[*i].ty, args))
+    }
+
+    /// 両方の`impl`に当てはまる型があるか
+    fn overlaps(&self, other: &TraitImpl) -> bool {
+        let count = self.generics.len();
+        let shifted = other.self_ty.map_params(&|param| {
+            Some(RRType::new(Type::Param(TypeParam {
+                index: param.index + count,
+                ..param.clone()
+            })))
+        });
+        unify(
+            &self.self_ty,
+            &shifted,
+            &mut vec![None; count + other.generics.len()],
+        )
+    }
+}
+
+/// 同じ種類の型の場合は、対応する部分の組を返す。違う型の場合は`None`
+fn corresponding_parts(l: &Type, r: &Type) -> Option<Vec<(RRType, RRType)>> {
+    let zip =
+        |l: &[RRType], r: &[RRType]| l.iter().cloned().zip(r.iter().cloned()).collect::<Vec<_>>();
+    match (l, r) {
+        (Type::Box(l), Type::Box(r))
+        | (Type::Vec(l), Type::Vec(r))
+        | (Type::Array(l), Type::Array(r))
+        | (Type::Ptr(l), Type::Ptr(r)) => Some(vec![(l.clone(), r.clone())]),
+        (Type::Fn(lparams, lret), Type::Fn(rparams, rret) | Type::Closure(rparams, rret))
+            if lparams.len() == rparams.len() =>
+        {
+            Some([zip(lparams, rparams), vec![(lret.clone(), rret.clone())]].concat())
+        }
+        (Type::Class(.., largs), Type::Class(.., rargs))
+            if largs.len() == rargs.len() && l.is_same_definition(r) =>
+        {
+            Some(zip(largs, rargs))
+        }
+        // 型の決まっていないリテラルは、`i32`か`f64`になる
+        _ => (l == r || l.dotnet_name().is_some() && l.dotnet_name() == r.dotnet_name())
+            .then(Vec::new),
+    }
+}
+
+/// 型推論が終わった後で、同じ型になるか
+pub fn is_same_type(l: &Type, r: &Type) -> bool {
+    corresponding_parts(l, r).is_some_and(|parts| {
+        parts
+            .iter()
+            .all(|(l, r)| is_same_type(&l.get_type(), &r.get_type()))
+    })
+}
+
+/// `impl`の対象の型`pattern`に、`ty`型が当てはまるように、`impl`の型引数を決める
+fn bind(pattern: &Type, ty: &RRType, args: &mut Vec<Option<RRType>>, is_final: bool) -> bool {
+    let actual = ty.get_type();
+    if actual == Type::Unknown {
+        // 後で決まる型と、同じ型になる
+        if let Type::Param(param) = pattern {
+            args[param.index].get_or_insert_with(|| ty.clone());
+        }
+        return !is_final;
+    }
+    if let Type::Param(param) = pattern {
+        if let Some(bound) = &args[param.index] {
+            let bound = bound.get_type();
+            return if is_final {
+                is_same_type(&bound, &actual)
+            } else {
+                bound.may_equal(&actual)
+            };
+        }
+        args[param.index] = Some(ty.clone());
+        return true;
+    }
+    if !is_final
+        && matches!(
+            actual,
+            Type::Numeric(Numeric::Integer) | Type::Float(Float::F)
+        )
+    {
+        return pattern.may_equal(&actual);
+    }
+    corresponding_parts(pattern, &actual).is_some_and(|parts| {
+        parts
+            .iter()
+            .all(|(l, r)| bind(&l.get_type(), r, args, is_final))
+    })
+}
+
+/// `l`と`r`が同じ型になるように、両方の型引数`args`を決められるか
+fn unify(l: &RRType, r: &RRType, args: &mut Vec<Option<RRType>>) -> bool {
+    let resolve = |ty: &RRType, args: &[Option<RRType>]| {
+        let mut ty = ty.clone();
+        while let Type::Param(param) = ty.get_type()
+            && let Some(bound) = &args[param.index]
+        {
+            ty = bound.clone();
+        }
+        ty
+    };
+    let (l, r) = (resolve(l, args), resolve(r, args));
+    match (l.get_type(), r.get_type()) {
+        (Type::Param(lparam), Type::Param(rparam)) if lparam.index == rparam.index => true,
+        (Type::Param(param), _) => {
+            args[param.index] = Some(r);
+            true
+        }
+        (_, Type::Param(param)) => {
+            args[param.index] = Some(l);
+            true
+        }
+        (l, r) => corresponding_parts(&l, &r)
+            .is_some_and(|parts| parts.iter().all(|(l, r)| unify(l, r, args))),
+    }
+}
+
+/// 型引数の一部が決まった、`impl`の型
+fn substitute(ty: &RRType, args: &[Option<RRType>]) -> RRType {
+    ty.map_params(&|param| {
+        Some(
+            args[param.index]
+                .clone()
+                .unwrap_or_else(|| RRType::new(Type::Unknown)),
+        )
+    })
+}
+
+/// トレイトの関数の型を、ILで書くために、`Self`と関連型を`trait_args`に、関数の型引数を番号にする
+pub fn to_il_trait_type(ty: &RRType, trait_args: &[RRType]) -> RRType {
+    ty.map_params(&|param| {
+        Some(trait_args.get(param.index).cloned().unwrap_or_else(|| {
+            RRType::new(Type::Param(TypeParam {
+                name: String::new(),
+                index: param.index - trait_args.len(),
+                is_method: true,
+            }))
+        }))
+    })
+}
+
+/// インターフェイスの中での、`Self`と関連型。`arity`は、その数
+pub fn interface_args(arity: usize) -> Vec<RRType> {
+    (0..arity)
+        .map(|index| {
+            RRType::new(Type::Param(TypeParam {
+                name: String::new(),
+                index,
+                is_method: false,
+            }))
+        })
+        .collect()
+}

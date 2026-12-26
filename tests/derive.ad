@@ -1,0 +1,190 @@
+// `#[derive(..)]`で実装する標準のトレイト
+
+use std::cmp::Ordering;
+
+#[derive(Copy, Eq, Ord, Default)]
+struct Point { x: i32, y: i32 }
+
+fn copy_of(p: Point) -> Point { p }
+
+fn structs() {
+    let p = Point { x: 1, y: 2 };
+    let mut q = p;
+    assert!(p == q);
+    q.y = 3;
+    assert_eq!(2, p.y);
+    assert!(p != q);
+    // 先に書いたフィールドから順番に比較する
+    assert!(p < q);
+    assert!(Point { x: 0, y: 9 } < p);
+    assert!(Point { x: 2, y: 0 } > q);
+    assert!(p <= copy_of(p) && p >= copy_of(p));
+    assert_eq!(Ordering::Equal, p.cmp(&p.clone()));
+    assert_eq!(Point { x: 0, y: 0 }, Point::default());
+}
+
+#[derive(Clone, Eq, Ord, Default)]
+struct Line { name: string, points: Vec<Point>, weight: f64, is_closed: bool, style: Style }
+
+#[derive(Copy, Eq, Ord, Default)]
+enum Style { Dotted, #[default] Solid, Double }
+
+fn fields() {
+    let mut line = Line::default();
+    assert_eq!("", line.name);
+    assert_eq!(0, line.points.len());
+    assert!(!line.is_closed && line.style == Style::Solid);
+
+    line.points.push(Point { x: 1, y: 2 });
+    let mut copy = line.clone();
+    assert_eq!(line, copy);
+    copy.points[0].x = 5;
+    // 要素も複製している
+    assert_eq!(1, line.points[0].x);
+    assert!(line < copy);
+    copy.points = line.points.clone();
+    copy.weight = 0.0 / 0.0;
+    // 数値ではない値も、等しいことにする
+    assert_eq!(copy, copy);
+    assert!(copy < line);
+    copy.weight = line.weight;
+    copy.style = Style::Double;
+    assert!(copy > line);
+}
+
+// 値が小さい順に並ぶ
+#[derive(Clone, Eq, Ord)]
+enum Level { High = 10, Low = 1, Middle = 5, }
+
+fn enums() {
+    let style = Style::Dotted;
+    let same = style;
+    assert!(style == same && style != Style::Double);
+    assert!(style < Style::Solid && Style::Double > Style::Solid);
+    assert_eq!(Style::Solid, Style::default());
+    let level = Level::Middle;
+    assert_eq!(level, level.clone());
+    assert!(Level::Low < level && level < Level::High);
+}
+
+#[derive(Copy, Clone, Eq, Ord, Default)]
+struct Pair<A, B> { first: A, second: B }
+
+#[derive(Clone, Eq, Ord, Default)]
+struct Tree<T> { value: T, children: Vec<Tree<T>> }
+
+fn largest<T: Ord + Copy>(a: T, b: T) -> T { if a < b { b } else { a } }
+
+fn generics() {
+    let pair = Pair { first: 1, second: "a" };
+    let same = pair;
+    assert_eq!(pair, same);
+    assert!(pair < Pair { first: 1, second: "b" });
+    assert_eq!("b", largest(pair, Pair { first: 1, second: "b" }).second);
+    let nested: Pair<Pair<i32, bool>, string> = Default::default();
+    assert_eq!(Pair { first: Pair { first: 0, second: false }, second: "" }, nested);
+    // 型引数が`Clone`の場合は`Clone`だけ、`Copy`の場合は両方になる
+    let mut items = Pair { first: Vec::new(), second: Point { x: 1, y: 2 } };
+    let copy = items.clone();
+    items.first.push(1);
+    assert!(items != copy && items > copy);
+
+    let mut tree = Tree { value: Point { x: 1, y: 2 }, children: Vec::new() };
+    let leaf = tree.clone();
+    tree.children.push(leaf.clone());
+    assert!(leaf < tree);
+    assert_eq!(tree, tree.clone());
+    assert_eq!(leaf, tree.children[0]);
+    let empty: Tree<string> = Tree::default();
+    assert_eq!("", empty.value);
+}
+
+// 自分で書いた`impl`と組み合わせる
+#[derive(Copy, Eq)]
+struct Counter { count: i32 }
+impl Clone for Counter {
+    fn clone(&self) -> Counter { Counter { count: self.count + 1 } }
+}
+impl Default for Counter {
+    fn default() -> Counter { Counter { count: 100 } }
+}
+impl Ord for Counter {
+    // 大きい順
+    fn cmp(&self, other: &Counter) -> Ordering { other.count.cmp(&self.count) }
+}
+#[derive(Clone, Default, Eq, Ord)]
+struct Counters { a: Counter, b: Counter }
+
+fn written_by_hand() {
+    let c = Counter { count: 1 };
+    let d = c;
+    assert_eq!(1, d.count);
+    assert_eq!(2, c.clone().count);
+    assert!(Counter { count: 5 } < Counter { count: 1 });
+    let counters = Counters::default();
+    assert_eq!(100, counters.a.count);
+    assert_eq!(101, counters.clone().b.count);
+    assert!(Counters { a: c, b: Counter { count: 3 } } > Counters { a: c, b: Counter { count: 4 } });
+}
+
+#[derive(Copy, Eq, Ord, Default)]
+struct Empty {}
+
+// 書き方
+#[derive()]
+#[derive(Copy,)]
+#[derive(Eq, Ord)]
+pub struct Attributes { derive: i32 }
+
+fn syntax() {
+    let a = Attributes { derive: 1 };
+    let b = a;
+    assert!(a == b && a < Attributes { derive: 2 });
+    assert!(Empty::default() == Empty {} && !(Empty {} < Empty {}));
+}
+
+// トレイトと同じ名前や、`std`という名前があっても、標準のトレイトを実装する
+mod names {
+    pub mod std { pub mod cmp { pub trait Eq {} } }
+    trait Ord {}
+    #[derive(Eq, Ord, Default)]
+    pub struct Eq<Default, order> { std: Default, order: order, other: i32 }
+    impl<A, B> Eq<A, B> {
+        pub fn new(a: A, b: B) -> Eq<A, B> { Eq { std: a, order: b, other: 0 } }
+    }
+    // 外からは見えないフィールドも比較する
+    #[derive(Copy, Eq, Ord)]
+    pub(crate) enum Clone { A, B }
+}
+
+fn modules() {
+    assert!(names::Eq::new(1, "a") == names::Eq::new(1, "a"));
+    assert!(names::Eq::new(1, "a") < names::Eq::new(1, "b"));
+    assert!(names::Eq::default() != names::Eq::new(1, 'a'));
+    assert!(names::Clone::A < names::Clone::B);
+}
+
+#[derive(Copy, Eq)]
+struct Meeting { day: System::DayOfWeek, room: i32 }
+#[derive(Copy)]
+struct Handler { run: fn(i32) -> i32, date: System::DateTime }
+
+fn dotnet_types() {
+    let meeting = Meeting { day: System::DayOfWeek::Monday, room: 1 };
+    assert_eq!(meeting, meeting.clone());
+    assert!(meeting != Meeting { day: System::DayOfWeek::Friday, room: 1 });
+    let handler = Handler { run: |x| x + 1, date: System::DateTime::get_Now() };
+    let same = handler;
+    assert_eq!(3, (handler.run)(1) + (same.run)(0));
+}
+
+fn main() {
+    structs();
+    fields();
+    enums();
+    generics();
+    written_by_hand();
+    syntax();
+    modules();
+    dotnet_types();
+}

@@ -1,0 +1,266 @@
+//! ブロックと文
+//!
+//! ```text
+//! BlockExpression :
+//!     `{` Statements ? `}`
+//! Statements :
+//!     Statement +
+//!   | Statement + ExpressionWithoutBlock
+//!   | ExpressionWithoutBlock
+//! Statement :
+//!     `;`
+//!   | UseDeclaration
+//!   | LetStatement
+//!   | ExpressionStatement
+//! LetStatement :
+//!     `let` `mut` ? IDENTIFIER ( `:` Type ) ? ( `=` Expression ) ? `;`
+//! ExpressionStatement :
+//!     ExpressionWithoutBlock `;`
+//!   | ExpressionWithBlock `;` ?
+//! ReturnExpression :
+//!     `return` Expression ?
+//! ```
+
+use crate::error::{Location, e0000};
+use crate::program::namespace::{Visibility, block_name};
+use crate::program::object::{Object, ObjectKind};
+use crate::program::types::{RRType, Type};
+use crate::syntax::ast::Node;
+use crate::syntax::builder::{
+    new_block_node, new_break_node, new_continue_node, new_empty_node, new_let_node,
+    new_return_node, new_semi_node,
+};
+use crate::syntax::keyword::Keyword;
+use crate::syntax::parser::Parser;
+use crate::syntax::token::{Delimiter, Token, TokenKind};
+use std::cell::RefCell;
+use std::rc::Rc;
+
+impl<'a> Parser<'a> {
+    /// `{`より後ろ
+    pub(super) fn parse_block_expr(&mut self) -> Node<'a> {
+        self.nested(Self::parse_block)
+    }
+
+    fn parse_block(&mut self) -> Node<'a> {
+        let begin = self.idx - 1;
+        let has_use = self.has_use();
+        if has_use {
+            self.current_mod.push(block_name(crate::seq!()));
+        }
+        self.current_fn_mut()
+            .symbol_table
+            .borrow_mut()
+            .enter_scope();
+        let stmts = self.with_struct_expr(true, |this| {
+            let mut stmts = vec![];
+            while !this.check(TokenKind::CloseDelim(Delimiter::Brace)) && !this.is_eof() {
+                stmts.push(this.parse_stmt());
+            }
+            stmts
+        });
+        self.expect(TokenKind::CloseDelim(Delimiter::Brace));
+        self.current_fn_mut()
+            .symbol_table
+            .borrow_mut()
+            .leave_scope();
+        if has_use {
+            self.current_mod.pop();
+        }
+        new_block_node(stmts, &self.tokens[begin..self.idx])
+    }
+
+    /// 解析を始めるブロックに、`use`があるか。`use`で取り込んだ名前は、`use`より前でも使える
+    fn has_use(&self) -> bool {
+        let mut depth = 0;
+        for token in &self.tokens[self.idx..] {
+            match token.kind {
+                TokenKind::Keyword(Keyword::Use) if depth == 0 => return true,
+                TokenKind::OpenDelim(Delimiter::Brace) => depth += 1,
+                TokenKind::CloseDelim(Delimiter::Brace) if depth == 0 => return false,
+                TokenKind::CloseDelim(Delimiter::Brace) => depth -= 1,
+                _ => (),
+            }
+        }
+        false
+    }
+
+    fn parse_stmt(&mut self) -> Node<'a> {
+        let begin = self.idx;
+        if self.eat(TokenKind::Semi) {
+            new_empty_node()
+        } else if self.eat_keyword(Keyword::Let) {
+            self.parse_let_stmt()
+        } else if self.eat_keyword(Keyword::Return) {
+            let has_value = !self.check(TokenKind::Semi);
+            let mut node = self.parse_return_expr(has_value);
+            self.expect(TokenKind::Semi);
+            node.token = &self.tokens[begin..self.idx];
+            node
+        } else if self.eat_keyword(Keyword::Break) || self.eat_keyword(Keyword::Continue) {
+            let node = self.parse_jump_expr();
+            self.expect(TokenKind::Semi);
+            node
+        } else if self.eat_keyword(Keyword::Use) {
+            self.parse_item_use(&Visibility::within(&self.current_mod));
+            new_empty_node()
+        } else {
+            // ブロックで終わる式は、そこで文が終わる。後ろの`-1`などは、次の文になる
+            let node = self
+                .parse_expr_with_block()
+                .unwrap_or_else(|| self.parse_expr());
+            if self.eat(TokenKind::Semi) {
+                new_semi_node(node, &self.tokens[begin..self.idx])
+            } else {
+                node
+            }
+        }
+    }
+
+    fn parse_let_stmt(&mut self) -> Node<'a> {
+        let begin = self.idx;
+        let is_mutable = self.eat_keyword(Keyword::Mut);
+        let ident = match &*self.expect_ident() {
+            "_" => format!("<ignored>local_{}", crate::seq!()),
+            ident => ident.to_string(),
+        };
+        let ty = self
+            .eat(TokenKind::Colon)
+            .then(|| self.inferred_type())
+            .flatten()
+            .unwrap_or_else(|| RRType::new(Type::Unknown));
+        let token = &self.tokens[begin..self.idx];
+        // 初期値の中では、まだこの変数を使えない
+        let init = self.eat(TokenKind::Assign).then(|| self.parse_expr());
+        let obj = self.declare_local(ident, ty, is_mutable);
+        self.expect(TokenKind::Semi);
+        new_let_node(obj, init, token)
+    }
+
+    pub(super) fn declare_local(
+        &mut self,
+        name: String,
+        ty: RRType,
+        is_mutable: bool,
+    ) -> Rc<RefCell<Object>> {
+        let mut symbol_table = self.current_fn_mut().symbol_table.borrow_mut();
+        let offset = symbol_table.offset(ObjectKind::Local);
+        let obj = Rc::new(RefCell::new(Object::new(
+            name,
+            offset,
+            ObjectKind::Local,
+            ty,
+            is_mutable,
+        )));
+        symbol_table.push(Rc::clone(&obj));
+        obj
+    }
+
+    /// `return`の後ろ
+    pub(super) fn parse_return_expr(&mut self, has_value: bool) -> Node<'a> {
+        let begin = self.idx - 1;
+        let expr = has_value.then(|| self.parse_expr());
+        new_return_node(
+            expr,
+            self.current_fn().rettype.clone(),
+            &self.tokens[begin..self.idx],
+        )
+    }
+
+    /// `break`か`continue`の後ろ。後ろの`;`は含まない
+    pub(super) fn parse_jump_expr(&mut self) -> Node<'a> {
+        let begin = self.idx - 1;
+        let keyword = &self.tokens[begin].kind;
+        let label = if let TokenKind::Label(name) = self.token_kind() {
+            self.bump();
+            Some(name.as_str())
+        } else {
+            None
+        };
+        let token = &self.tokens[begin..self.idx];
+        if !matches!(
+            self.token_kind(),
+            TokenKind::Semi
+                | TokenKind::Comma
+                | TokenKind::CloseDelim(Delimiter::Brace)
+                | TokenKind::Eof
+        ) {
+            self.report_jump_value(keyword, label);
+            return new_empty_node();
+        }
+        let Some(target) = self
+            .loops
+            .iter_mut()
+            .rev()
+            .find(|target| label.is_none() || target.label == label)
+        else {
+            let at = Location::new(&self.errors, token);
+            match label {
+                Some(label) => {
+                    e0000(
+                        at,
+                        &format!("cannot find the label `'{label}` in this scope"),
+                    );
+                    let labels = self
+                        .loops
+                        .iter()
+                        .rev()
+                        .filter_map(|target| Some(format!("`'{}`", target.label?)))
+                        .collect::<Vec<_>>();
+                    if !labels.is_empty() {
+                        at.help(&format!(
+                            "the labels of the enclosing loops: {}",
+                            labels.join(", ")
+                        ));
+                    }
+                }
+                None => e0000(at, &format!("cannot `{keyword}` outside of a loop")),
+            }
+            if self.functions.len() > 1 {
+                Location::new(&self.errors, token).help(&format!(
+                    "a closure cannot `{keyword}` a loop outside of it"
+                ));
+            }
+            return new_empty_node();
+        };
+        if target.is_condition {
+            e0000(
+                Location::new(&self.errors, token),
+                &format!("cannot `{keyword}` in the condition of a loop"),
+            );
+            return new_empty_node();
+        }
+        if *keyword == TokenKind::Keyword(Keyword::Continue) {
+            return new_continue_node(target.loop_seq, token);
+        }
+        target.has_break = true;
+        new_break_node(target.loop_seq, token)
+    }
+
+    /// `break`や`continue`の後ろに書いた、ラベル以外のものを報告して、読み飛ばす
+    fn report_jump_value(&mut self, keyword: &TokenKind, label: Option<&str>) {
+        let begin = self.idx;
+        self.parse_expr();
+        let at = self.at(begin..self.idx.max(begin + 1));
+        let name = match &self.tokens[begin..self.idx] {
+            [
+                Token {
+                    kind: TokenKind::Identifier(name),
+                    ..
+                },
+            ] if label.is_none() => Some(name.as_str()),
+            _ => None,
+        };
+        if let Some(name) = name
+            && self.loops.iter().any(|target| target.label == Some(name))
+        {
+            e0000(at, &format!("expected a label, found `{name}`"));
+            at.help(&format!("write the label with `'`: `{keyword} '{name}`"));
+        } else if *keyword == TokenKind::Keyword(Keyword::Continue) {
+            e0000(at, "`continue` cannot have a value");
+        } else {
+            // TODO: `break EXPR`, `break 'label EXPR`
+            e0000(at, "[compiler unimplemented!()] `break` with a value");
+        }
+    }
+}

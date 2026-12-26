@@ -1,0 +1,146 @@
+# Structs and methods
+
+## Defining a struct
+
+`struct` defines a type that combines several values.
+
+```rust
+struct Point {
+    x: i32,
+    y: i32,
+}
+fn main() {
+    let p = Point { x: 1, y: 2 };
+    println!(p.x);  // 1
+    println!(p.y);  // 2
+}
+```
+
+To create the value of a struct, write the names and the values of all fields. The fields can be written in any order, and the values are calculated in the order you write them.
+
+If a variable has the same name as the field, you can write only the name.
+
+```rust
+struct Point { x: i32, y: i32 }
+fn main() {
+    let x = 3;
+    let p = Point { y: 4, x };  // The same as `Point { y: 4, x: x }`
+    println!("{}, {}", p.x, p.y);  // 3, 4
+
+    let p = Point { x: 1 };  // compile error
+    let p = Point { 1, 2 };  // compile error
+}
+```
+
+To change the value of a field, the variable must be `mut`.
+
+```rust
+struct Point { x: i32, y: i32 }
+fn main() {
+    let mut p = Point { x: 1, y: 2 };
+    p.x += 10;
+    println!(p.x);  // 11
+
+    let q = Point { x: 1, y: 2 };
+    q.x += 10;  // compile error
+}
+```
+
+## Methods
+
+Define the functions of a struct in `impl`. `Self` represents the type of the `impl`.
+
+```rust
+struct Counter {
+    count: i32,
+}
+impl Counter {
+    // A function that does not receive `self` is called as `Counter::new()`
+    fn new() -> Self {
+        Self { count: 0 }
+    }
+    // A method that reads the value
+    fn get(&self) -> i32 {
+        self.count
+    }
+    // A method that changes the value
+    fn add(&mut self, n: i32) {
+        self.count += n;
+    }
+}
+fn main() {
+    let mut counter = Counter::new();
+    counter.add(3);
+    counter.add(4);
+    println!(counter.get());  // 7
+}
+```
+
+| First parameter | Description                                                                                      |
+| :-------------- | :----------------------------------------------------------------------------------------------- |
+| None            | Called as `Type::function()`                                                                     |
+| `&self`         | Called as `value.function()`. It cannot change the values of the fields                          |
+| `&mut self`     | Called as `value.function()`. It can change the values of the fields. The variable must be `mut` |
+| `self`          | Called as `value.function()`. It [moves](ownership.md) the value                                 |
+
+```rust
+struct Counter { count: i32 }
+impl Counter {
+    fn add(&mut self, n: i32) { self.count += n; }
+}
+fn main() {
+    let counter = Counter { count: 0 };
+    counter.add(1);  // compile error
+}
+```
+
+Use a method that receives `self` without `&` to take a value out and return it, or to change the value and return it. If the type does not implement [`Copy`](standard-trait.md#copy), the original variable cannot be used after the call. With `mut self`, the method can change the value it received.
+
+```rust
+struct Message { words: Vec<string> }
+impl Message {
+    fn new() -> Self { Self { words: Vec::new() } }
+    fn with(mut self, word: string) -> Self {
+        self.words.push(word);
+        self
+    }
+    fn into_words(self) -> Vec<string> { self.words }
+}
+fn main() {
+    let message = Message::new().with("a").with("b");
+    let words = message.into_words();
+    println!(words.len());  // 2
+    message.into_words();  // compile error
+}
+```
+
+## Notes
+
+- After assigning the value of a struct to another variable, the original variable cannot be used. See [Ownership and references](ownership.md) for the details.
+- To compare structs with `==`, calculate with `+`, or show them with `println!`, implement the [standard traits](standard-trait.md).
+- A field cannot directly contain a value of the same type as the struct itself, because its size could not be determined. It can contain it in a `Vec<T>`.
+- To decide the types of the fields later, use [generics](generics.md).
+- To define methods that several types have in common, use [traits](trait.md).
+
+```rust
+struct Node {
+    value: i32,
+    children: Vec<Node>,
+}
+impl Node {
+    fn new(value: i32) -> Self { Self { value, children: Vec::new() } }
+    fn sum(&self) -> i32 {
+        let mut total = self.value;
+        for child in &self.children {
+            total += child.sum();
+        }
+        total
+    }
+}
+fn main() {
+    let mut root = Node::new(1);
+    root.children.push(Node::new(2));
+    root.children.push(Node::new(3));
+    println!(root.sum());  // 6
+}
+```

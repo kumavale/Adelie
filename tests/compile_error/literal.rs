@@ -1,0 +1,184 @@
+use super::check;
+
+#[test]
+fn suffix() {
+    check(
+        "fn main() { println!(3000000000i32); }",
+        &["literal out of range for `i32`", "test.ad:1:22\n"],
+    );
+    check(
+        "fn main() { let a: i32 = 5i64; }",
+        &["error[E0012]", "test.ad:1:17\n"],
+    );
+    check(
+        "fn main() { let a: f64 = 5f32; }",
+        &["error[E0012]", "test.ad:1:17\n"],
+    );
+    check(
+        "fn main() { println!(3000000000 as i32); }",
+        &["literal out of range for `i32`", "test.ad:1:22\n"],
+    );
+    check(
+        "fn main() { let a = 3000000000; println!(a as i64); }",
+        &["literal out of range for `i32`", "test.ad:1:21\n"],
+    );
+}
+
+#[test]
+fn shift() {
+    check(
+        "fn main() { 1 << 1.0; }",
+        &["error[E0024]", "test.ad:1:13\n"],
+    );
+    check(
+        "fn main() { 1.0 << 1; }",
+        &["error[E0024]", "test.ad:1:13\n"],
+    );
+    check("fn main() { true >> true; }", &["error[E0024]"]);
+    check(
+        "fn main() { let a: i64 = 1; let b: i32 = 1 << a; let c: i32 = a << b; }",
+        &["error[E0012]", "test.ad:1:54\n", "due to 1 previous"],
+    );
+    check(
+        "fn main() { let v = Vec::new(); v[1.0]; }",
+        &["error[E0012]", "test.ad:1:35\n"],
+    );
+}
+
+#[test]
+fn integer_out_of_range() {
+    check(
+        "fn main() {\n    let a: i32 = 2147483648;\n    let b: i32 = -2147483649;\n    println!(99999999999);\n}\n",
+        &[
+            "literal out of range for `i32`",
+            "test.ad:2:18\n",
+            "test.ad:3:18\n",
+            "test.ad:4:14\n",
+        ],
+    );
+    check(
+        "fn main() { let a: i64 = 9223372036854775808; }",
+        &["literal out of range for `i64`", "test.ad:1:26\n"],
+    );
+    check(
+        "fn main() { let a: i64 = 999999999999999999999999999999999999999999; }",
+        &["integer literal is too large", "test.ad:1:26\n"],
+    );
+}
+
+#[test]
+fn enum_out_of_range() {
+    check(
+        "enum A { X = 2147483648 } fn main() {}",
+        &["literal out of range for `i32`", "test.ad:1:14\n"],
+    );
+    check(
+        "enum A { X = 2147483647, Y } fn main() {}",
+        &["the value of `Y` does not fit in `i32`", "test.ad:1:26\n"],
+    );
+}
+
+#[test]
+fn unterminated_string() {
+    check(
+        "fn main() {\n    println!(\"a);\n}\n",
+        &["unterminated double quote string", "test.ad:2:14\n"],
+    );
+}
+
+#[test]
+fn unterminated_char() {
+    check(
+        "fn main() {\n    let c = 'a;\n}\n",
+        &["unterminated character literal", "test.ad:2:13\n"],
+    );
+}
+
+#[test]
+fn unterminated_block_comment() {
+    check(
+        "fn main() {\n    /* a\n}\n",
+        &["unterminated block comment", "test.ad:2:5\n"],
+    );
+    check(
+        "fn main() { /* a /* b */ }",
+        &["unterminated block comment", "test.ad:1:13\n"],
+    );
+}
+
+#[test]
+fn char_length() {
+    check(
+        "fn main() { let a = ''; let b = 'ab'; let c = '😀'; }",
+        &[
+            "must contain exactly one character",
+            "test.ad:1:21\n",
+            "test.ad:1:33\n",
+            "`😀` does not fit in `char`",
+        ],
+    );
+}
+
+#[test]
+fn unknown_escape() {
+    check(
+        r#"fn main() { println!("\q"); }"#,
+        &[r"unknown character escape: `q`", "test.ad:1:23\n"],
+    );
+}
+
+#[test]
+fn invalid_unicode_escape() {
+    for escape in [
+        r"\u",
+        r"\u3042",
+        r"\u{}",
+        r"\u{3042",
+        r"\u{g}",
+        r"\u{d800}",
+        r"\u{110000}",
+        r"\u{100000041}",
+    ] {
+        check(
+            &format!("fn main() {{ println!(\"{escape}\"); }}"),
+            &["invalid unicode escape", "test.ad:1:23\n"],
+        );
+    }
+    check(
+        r"fn main() { println!('\u{1f427}'); }",
+        &["does not fit in `char`", "test.ad:1:22\n"],
+    );
+}
+
+/// 文字を並べる向きを変えて、ソースを違う内容に見せかけることを防ぐ
+#[test]
+fn bidirectional_text() {
+    for c in ['\u{202a}', '\u{202e}', '\u{2066}', '\u{2069}'] {
+        let code = c as u32;
+        let expects = [
+            &format!("the character U+{code:04X} changes the direction of the text"),
+            &format!("write it as `\\u{{{code:x}}}`"),
+            "test.ad:1:16\n",
+        ];
+        check(&format!("fn main() {{ // {c} }}\n}}"), &expects);
+        check(&format!("fn main() {{ /* {c} */ }}"), &expects);
+        check(&format!("fn main() {{   \"{c}\"; }}"), &expects);
+        check(&format!("fn main() {{    {c} }}"), &expects);
+    }
+}
+
+#[test]
+fn error_after_multiline_string() {
+    check(
+        "fn main() {\n    println!(\"a\nb\"); let a: i32 = 'x';\n}\n",
+        &["error[E0012]", "test.ad:3:10\n"],
+    );
+}
+
+#[test]
+fn multiline_string_in_error() {
+    check(
+        "fn main() {\n    let a: i32 = \"a\nb\";\n}\n",
+        &["error[E0012]", "test.ad:2:9\n"],
+    );
+}

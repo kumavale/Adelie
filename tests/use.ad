@@ -1,0 +1,129 @@
+// `use`で取り込んだ名前は、`use`より前でも使える
+fn before() -> i32 { area(Rect { width: 2, height: 3 }) }
+
+use shape::{area, Rect};
+use shape::color::{self, Color, Color::Blue, mix as blend};
+use shape::unit::*;
+use self::shape::nested as inner;
+use crate::shape::nested::deep::{self as deepest, three};
+use twice::twice;
+
+#[link(name="System.Runtime.dll", publickeytoken="B0 3F 5F 7F 11 D5 0A 3A")]
+extern {
+    mod System {
+        class Random {}
+        impl Random { fn .ctor(seed: i32) {} fn Next(&self, max: i32) -> i32 {} }
+        class Math {}
+        impl Math { fn Max(a: i32, b: i32) -> i32 {} }
+        mod IO {
+            class Path {}
+            impl Path { fn GetFileName(path: string) -> string {} }
+        }
+    }
+}
+use System::{IO::Path, Math};
+
+mod shape {
+    pub struct Rect { pub width: i32, pub height: i32 }
+    impl Rect {
+        pub fn new(n: i32) -> Self { Self { width: n, height: n } }
+        pub fn area(&self) -> i32 { area(Self { width: self.width, height: self.height }) }
+    }
+    pub fn area(r: Rect) -> i32 { r.width * r.height }
+    pub mod color {
+        pub enum Color { Red = 1, Green, Blue }
+        pub fn mix(a: Color, b: Color) -> i32 { a as i32 * 10 + b as i32 }
+        // 取り込んだ名前も、このモジュールにあるものとして使える
+        use super::Rect as Canvas;
+        pub fn canvas() -> Canvas { Canvas::new(4) }
+    }
+    pub mod unit {
+        pub struct Meter { pub n: i32 }
+        impl Meter { pub fn value(&self) -> i32 { self.n } }
+        pub fn centi(m: Meter) -> i32 { m.n * 100 }
+        pub fn hidden() -> i32 { 1 }
+        pub use super::nested::*;
+    }
+    pub mod nested {
+        pub fn one() -> i32 { 1 }
+        pub mod deep {
+            use super::super::unit::*;
+            pub fn three() -> i32 { one() + 2 }
+        }
+    }
+}
+// モジュールと関数に、同じ名前を付けられる
+mod twice {
+    pub fn twice(n: i32) -> i32 { n * 2 }
+    pub fn thrice(n: i32) -> i32 { twice(n) + n }
+}
+// `*`で取り込んだものよりも、このモジュールにあるものを優先する
+fn hidden() -> i32 { 2 }
+
+mod user {
+    use super::*;
+    use super::shape::Rect as Shape;
+    pub fn total() -> i32 { let s: Shape = Shape::new(3); area(s) + hidden() }
+    impl Shape { pub fn scaled(&self, n: i32) -> Shape { Shape { width: self.width * n, height: self.height * n } } }
+}
+
+struct Local { n: i32 }
+impl Local {
+    // ブロックで同じ名前を取り込んでも、`Self`は`impl`の対象の型を表す
+    fn new() -> Local {
+        use shape::Rect as Local;
+        let rect = Local::new(5);
+        Self { n: rect.width }
+    }
+}
+
+fn blocks(flag: bool) -> i32 {
+    if flag {
+        use shape::color::Color::*;
+        let c = Green;
+        c as i32
+    } else {
+        // 外側のブロックで取り込んだ名前も使える
+        use shape::nested::deep;
+        {
+            use deep::three as f;
+            f() + deep::three()
+        }
+    }
+}
+
+// 変数は、取り込んだ名前よりも優先する
+fn variable() -> i32 {
+    use shape::color::Color::Red;
+    let before = Red as i32;
+    let Red = 7;
+    before + Red
+}
+
+fn main() {
+    assert_eq!(6, before());
+    assert_eq!(16, color::canvas().area());
+    assert_eq!(23, blend(Color::Green, Blue));
+    assert_eq!(300, centi(Meter { n: 3 }));
+    assert_eq!(5, Meter { n: 5 }.value());
+    assert_eq!(1, inner::one());
+    assert_eq!(1, one());
+    assert_eq!(3, three());
+    assert_eq!(3, deepest::three());
+    assert_eq!(2, hidden());
+    assert_eq!(8, twice(4));
+    assert_eq!(12, twice::thrice(4));
+    assert_eq!(11, user::total());
+    assert_eq!(24, Rect::new(2).scaled(2).area() + blend(Color::Red, Blue) - 5);
+    assert_eq!(5, Local::new().n);
+    assert_eq!(2, blocks(true));
+    assert_eq!(6, blocks(false));
+    assert_eq!(8, variable());
+
+    // .NETの型
+    assert_eq!(5, Math::Max(3, 5));
+    assert_eq!("b.txt", Path::GetFileName("a/b.txt"));
+    use System::Random;
+    let r: Random = Random::.ctor(1);
+    assert_eq!(0, r.Next(1));
+}

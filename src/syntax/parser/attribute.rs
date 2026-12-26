@@ -1,0 +1,323 @@
+//! 項目の前に書く、属性と`pub`
+//!
+//! ```text
+//! OuterAttr :
+//!     `#` `[` MetaItem `]`
+//! MetaItem :
+//!     IDENTIFIER `(` IDENTIFIER `=` STRING_LITERAL ( `,` IDENTIFIER `=` STRING_LITERAL ) * `)`
+//!   | `derive` `(` ( IDENTIFIER ( `,` IDENTIFIER ) * `,` ? ) ? `)`
+//! Visibility :
+//!     `pub`
+//!   | `pub` `(` ( `crate` | `self` | `super` | `in` SimplePath ) `)`
+//! ```
+
+use crate::error::{Location, e0000, e0001, e0004};
+use crate::program::class::ClassKind;
+use crate::program::namespace::Visibility;
+use crate::program::traits::StdTrait;
+use crate::standard::is_std;
+use crate::syntax::derive;
+use crate::syntax::item::{AttrItem, Attribute, Item, ItemKind};
+use crate::syntax::keyword::Keyword;
+use crate::syntax::parser::Parser;
+use crate::syntax::token::{Delimiter, TokenKind};
+
+/// `publickeytoken`に書いた、8バイトの16進数。空白は無視する
+pub fn parse_public_key_token(token: &str) -> Option<[u8; 8]> {
+    let digits = token
+        .chars()
+        .filter(|c| !c.is_ascii_whitespace())
+        .map(|c| c.to_digit(16).map(|digit| digit as u8))
+        .collect::<Option<Vec<_>>>()?;
+    let bytes = digits.chunks(2).map(|pair| match pair {
+        [high, low] => Some(high << 4 | low),
+        _ => None,
+    });
+    bytes.collect::<Option<Vec<_>>>()?.try_into().ok()
+}
+
+impl<'a> Parser<'a> {
+    pub(super) fn parse_item_with_attrs(&mut self) -> Option<Item<'a>> {
+        let mut attrs = vec![];
+        while self.eat(TokenKind::Pound) {
+            attrs.push(self.parse_outer_attr());
+        }
+        let vis_idx = self.idx;
+        let vis = self.parse_visibility();
+        let begin = self.idx;
+        let err_count = self.errors.borrow().err_count();
+        if begin != vis_idx
+            && matches!(
+                self.token_kind(),
+                TokenKind::Keyword(Keyword::Impl | Keyword::Extern)
+            )
+        {
+            e0000(
+                self.at(vis_idx..begin),
+                &format!("`pub` is not permitted on `{}`", self.token_kind()),
+            );
+        }
+        let kind = if self.eat_keyword(Keyword::Struct) {
+            ItemKind::Class(self.parse_item_class(ClassKind::Struct))
+        } else if self.eat_keyword(Keyword::Class) {
+            ItemKind::Class(self.parse_item_class(ClassKind::Class))
+        } else if self.eat_keyword(Keyword::Enum) {
+            self.parse_item_enum()
+        } else if self.eat_keyword(Keyword::Trait) {
+            ItemKind::Trait(self.parse_item_trait())
+        } else if self.eat_keyword(Keyword::Impl) {
+            self.parse_item_impl();
+            ItemKind::Impl
+        } else if self.eat_keyword(Keyword::Use) {
+            self.parse_item_use(&vis);
+            ItemKind::Use
+        } else if self.eat_keyword(Keyword::Mod) {
+            self.parse_item_mod()
+        } else if self.eat_keyword(Keyword::Extern) {
+            ItemKind::ForeignMod(self.parse_item_foreign_mod(&attrs))
+        } else if self.eat_keyword(Keyword::Fn) {
+            ItemKind::Fn(Box::new(self.parse_item_fn()))
+        } else {
+            if begin != vis_idx
+                || !self.is_eof() && !self.check(TokenKind::CloseDelim(Delimiter::Brace))
+            {
+                e0004(self.here());
+            }
+            return None;
+        };
+        let is_valid = self.errors.borrow().err_count() == err_count;
+        for attr in &attrs {
+            if let AttrItem::Derive(idx, traits) = &attr.item {
+                self.derive_traits(&kind, *idx, traits, is_valid);
+            }
+        }
+        if let Some((name, default)) = kind.default_variant()
+            && !attrs.iter().any(|attr| attr.derives("Default"))
+        {
+            e0000(
+                self.at(begin..begin + 2),
+                &format!("`#[default]` of `{default}` is not used"),
+            );
+            self.at(begin..begin + 2)
+                .help(&format!("add `#[derive(Default)]` to `{name}`"));
+        }
+        // 名前の前でファイルが終わる場合でも、名前の位置のトークンまで含める
+        Some(Item {
+            attrs,
+            vis,
+            kind,
+            token: &self.tokens[begin..self.idx.max(begin + 2)],
+        })
+    }
+
+    /// `#[derive(..)]`に書いたトレイトを、`item`に実装する。`idx`は、`derive`のトークンの位置。
+    /// `is_valid`は、`item`にエラーがないか
+    fn derive_traits(
+        &mut self,
+        item: &ItemKind<'a>,
+        idx: usize,
+        traits: &[(String, usize)],
+        is_valid: bool,
+    ) {
+        let (name, has_default) = match item {
+            ItemKind::Class(cl) if !self.is_foreign => (
+                &cl.name,
+                cl.variants.is_none() || item.default_variant().is_some(),
+            ),
+            ItemKind::Enum(ed) if !self.is_foreign => (&ed.name, ed.default.is_some()),
+            _ => {
+                e0000(
+                    self.at(idx..=idx),
+                    "`derive` can be used only for the structs and the enums in the program",
+                );
+                return;
+            }
+        };
+        let mut derived = vec![];
+        for (of_trait, idx) in traits {
+            let token = &self.tokens[*idx];
+            let at = Location::new(&self.errors, std::slice::from_ref(token));
+            match StdTrait::from_name(of_trait) {
+                Some(StdTrait::Default) if !has_default => {
+                    e0000(
+                        at,
+                        &format!("no default value is specified for the enum `{name}`"),
+                    );
+                    at.help("write `#[default]` before one of its values");
+                }
+                Some(of_trait) if of_trait.is_derivable() => derived.push((of_trait, token)),
+                of_std => {
+                    e0000(at, &format!("the trait `{of_trait}` cannot be derived"));
+                    at.help(&match of_trait.as_str() {
+                        "PartialEq" => "derive `Eq` instead: `f64` also implements it".to_string(),
+                        "PartialOrd" => {
+                            "derive `Ord` instead: `f64` also implements it".to_string()
+                        }
+                        _ if of_std.is_some_and(StdTrait::is_operator) => format!(
+                            "implement the trait: `impl std::ops::{of_trait} for {name} {{ .. }}`"
+                        ),
+                        _ if of_std.is_some() => {
+                            format!("implement the trait: `impl {of_trait} for {name} {{ .. }}`")
+                        }
+                        _ => {
+                            "`Clone`, `Copy`, `Default`, `Eq` and `Ord` can be derived".to_string()
+                        }
+                    });
+                }
+            }
+        }
+        if is_valid && !derived.is_empty() {
+            let source = self.source.derived[&idx].get_or_init(|| {
+                derive::implement(item, &derived, is_std(&self.current_mod), &self.errors)
+            });
+            self.is_derived = true;
+            self.parse_source(source);
+            self.is_derived = false;
+        }
+    }
+
+    /// 公開範囲。省略した場合は、解析中のモジュールの中だけで使える
+    pub(super) fn parse_visibility(&mut self) -> Visibility {
+        let begin = self.idx;
+        let is_pub = self.eat_keyword(Keyword::Pub);
+        let module = if is_pub && self.eat(TokenKind::OpenDelim(Delimiter::Parenthesis)) {
+            let module = self.parse_restriction();
+            self.expect(TokenKind::CloseDelim(Delimiter::Parenthesis));
+            module
+        } else if is_pub {
+            Some(vec![])
+        } else {
+            None
+        };
+        if self.is_foreign {
+            // .NETの型は、どこからでも使える
+            if module.is_some_and(|module| !module.is_empty()) {
+                e0000(
+                    self.at(begin..self.idx),
+                    "items in an extern block are always public",
+                );
+            }
+            return Visibility::PUBLIC;
+        }
+        module.map_or_else(
+            || Visibility::within(&self.current_mod),
+            |module| Visibility::within(&module),
+        )
+    }
+
+    /// `pub(..)`の`(`の後に書いた、名前を使えるモジュール。誤りがある場合は`None`
+    fn parse_restriction(&mut self) -> Option<Vec<String>> {
+        let has_in = self.eat_keyword(Keyword::In);
+        let begin = self.idx;
+        let segments = self.parse_path().segments;
+        if segments.iter().any(String::is_empty) {
+            return None;
+        }
+        let at = self.at(begin..self.idx);
+        let path = segments.join("::");
+        if !has_in && !matches!(path.as_str(), "crate" | "self" | "super") {
+            e0000(
+                at,
+                &format!("expected `crate`, `self`, `super` or `in`, found `{path}`"),
+            );
+            return None;
+        }
+        let mut module = self.current_mod.clone();
+        for segment in segments {
+            match segment.as_str() {
+                "crate" => module.truncate(is_std(&module) as usize),
+                "self" => (),
+                "super" if module.len() > is_std(&module) as usize => _ = module.pop(),
+                "super" => {
+                    e0000(
+                        at,
+                        "failed to resolve: there are too many leading `super` keywords",
+                    );
+                    return None;
+                }
+                _ => module.push(segment),
+            }
+        }
+        if !self.current_mod.starts_with(&module) {
+            e0000(
+                at,
+                "visibilities can only be restricted to ancestor modules",
+            );
+            return None;
+        }
+        Some(module)
+    }
+
+    /// `#[link(name = "..")]`か`#[derive(Copy, Eq)]`の、`#`より後ろ
+    fn parse_outer_attr(&mut self) -> Attribute {
+        let mut kvs = vec![];
+        self.expect(TokenKind::OpenDelim(Delimiter::Bracket));
+        let begin = self.idx;
+        let ident = self.expect_ident();
+        self.expect(TokenKind::OpenDelim(Delimiter::Parenthesis));
+        if ident == "derive" {
+            let mut traits = vec![];
+            while !self.eat_close(Delimiter::Parenthesis) {
+                let of_trait = self.expect_ident();
+                if of_trait.is_empty() {
+                    self.close_delimiter(Delimiter::Parenthesis);
+                    break;
+                }
+                traits.push((of_trait, self.idx - 1));
+                if !self.eat(TokenKind::Comma)
+                    && !self.check(TokenKind::CloseDelim(Delimiter::Parenthesis))
+                {
+                    e0001(self.here(), TokenKind::CloseDelim(Delimiter::Parenthesis));
+                    self.close_delimiter(Delimiter::Parenthesis);
+                    break;
+                }
+            }
+            self.expect(TokenKind::CloseDelim(Delimiter::Bracket));
+            return Attribute {
+                item: AttrItem::Derive(begin, traits),
+            };
+        }
+        loop {
+            let key = self.expect_ident();
+            self.expect(TokenKind::Assign);
+            kvs.push((key, self.expect_string_literal()));
+            if !self.eat(TokenKind::Comma) {
+                break;
+            }
+        }
+        self.expect(TokenKind::CloseDelim(Delimiter::Parenthesis));
+        self.expect(TokenKind::CloseDelim(Delimiter::Bracket));
+        Attribute {
+            item: AttrItem::Delimited(ident, kvs),
+        }
+    }
+
+    /// `#[default]`の、`#`より後ろ。`default`の場合は`true`を返す
+    pub(super) fn parse_default_attr(&mut self) -> bool {
+        self.expect(TokenKind::OpenDelim(Delimiter::Bracket));
+        let begin = self.idx;
+        let name = self.expect_ident();
+        if !matches!(name.as_str(), "" | "default") {
+            e0000(
+                self.at(begin..=begin),
+                &format!("the attribute `{name}` cannot be used for a value of an enum"),
+            );
+        }
+        self.expect(TokenKind::CloseDelim(Delimiter::Bracket));
+        name == "default"
+    }
+
+    /// 標準ライブラリだけで使う、`#[inline]`などの始まりか
+    pub(super) fn is_std_attr(&self) -> bool {
+        is_std(&self.current_mod) && self.check(TokenKind::Pound)
+    }
+
+    /// `#[inline]`など。中の名前を返す
+    pub(super) fn parse_std_attr(&mut self) -> String {
+        self.bump();
+        self.expect(TokenKind::OpenDelim(Delimiter::Bracket));
+        let name = self.expect_ident();
+        self.expect(TokenKind::CloseDelim(Delimiter::Bracket));
+        name
+    }
+}

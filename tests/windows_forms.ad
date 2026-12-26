@@ -1,0 +1,34 @@
+use System::Drawing::{Color, Point, Size};
+use System::Threading::{ApartmentState, Thread};
+use System::Windows::Forms::*;
+
+fn main() {
+    let form = Form::.ctor();
+    form.set_Text("title");
+    form.set_ClientSize(Size::.ctor(300, 200));
+    let button = Button::.ctor();
+    button.set_Location(Point::.ctor(1, 2));
+    button.set_Anchor(AnchorStyles::Top | AnchorStyles::Right);
+    form.get_Controls().Add(button);
+
+    // 継承元の型にある関数
+    assert_eq!("title", form.get_Text());
+    assert_eq!(1, form.get_Controls().get_Count());
+    assert_eq!(2, button.get_Top());
+    assert_eq!("Top, Right", button.get_Anchor().ToString());
+    let controls: Control::ControlCollection = form.get_Controls();
+    assert_eq!(300, controls.get_Owner().get_ClientSize().get_Width());
+
+    let mut clicked = 0;
+    button.add_MouseClick(|sender, e| { clicked += e.get_X(); });
+    button.add_TextChanged(|sender, e| {
+        clicked += 1;
+        (sender as Button).set_BackColor(Color::get_Red());
+    });
+    button.set_Text("changed");
+    assert_eq!(1, clicked);
+    assert!(button.get_BackColor().Equals(Color::get_Red()));
+
+    // ダイアログやクリップボードを使うために必要になる
+    assert_eq!(ApartmentState::STA, Thread::get_CurrentThread().GetApartmentState());
+}

@@ -1,256 +1,153 @@
-mod ast;
-mod builtin;
-mod class;
+mod analysis;
+mod cli;
 mod codegen;
+mod dotnet;
 mod error;
-mod function;
-mod keyword;
-mod lexer;
-mod namespace;
-mod object;
-mod parser;
 mod program;
-mod token;
-mod typing;
+mod source;
+mod standard;
+mod syntax;
 mod utils;
 
-use crate::class::{Class, ClassKind};
-use crate::error::Errors;
-use crate::function::Function;
-use crate::keyword::{Type, RRType};
-use crate::object::ObjectKind;
-use crate::namespace::NameSpace;
-use crate::program::{Program, IlEnum, IlManifest, IlFunc, IlClass};
+use crate::cli::{Action, Command, Emit, Options};
+use crate::codegen::item::{dependencies, gen_program};
+use crate::dotnet::assembly;
+use crate::error::{Errors, FatalError, print_error, print_warning, printable};
+use crate::syntax::parser::Parser;
 use std::cell::RefCell;
-use std::io::{self, Write};
-use std::path::Path;
-use std::process::Command;
+use std::panic::{AssertUnwindSafe, catch_unwind, resume_unwind};
+use std::path::PathBuf;
+use std::process::exit;
 use std::rc::Rc;
 
-fn main() {
-    // 引数解析
-    let path = std::env::args().nth(1).unwrap();
+/// コンパイルできなかった場合の終了コード
+const FAILURE: i32 = 1;
+/// 引数に誤りがあった場合の終了コード
+const WRONG_USAGE: i32 = 2;
 
+/// 構文木や型を再帰で処理するので、`parser::MAX_DEPTH`まで入れ子にしても、あふれない大きさにする。
+/// 使った分だけ、メモリが割り当てられる
+const STACK_SIZE: usize = 128 * 1024 * 1024;
+
+fn main() {
+    let thread = std::thread::Builder::new()
+        .name("main".to_string())
+        .stack_size(STACK_SIZE)
+        .spawn(run)
+        .expect("failed to create a thread");
+    if let Err(payload) = thread.join() {
+        resume_unwind(payload);
+    }
+}
+
+fn run() {
+    let options = match cli::parse(std::env::args_os().skip(1)) {
+        Ok(Action::Compile(options)) => options,
+        Ok(Action::Print(text)) => return print!("{text}"),
+        Err(message) => {
+            print_error(&message, cli::use_color());
+            eprintln!("\nfor more information, try `adelie --help`");
+            exit(WRONG_USAGE);
+        }
+    };
+    let exit_with = |message: String| -> ! {
+        print_error(&message, options.color);
+        exit(FAILURE);
+    };
+
+    compile(&options).unwrap_or_else(|message| exit_with(message));
+    if options.command == Command::Run {
+        exit(
+            dotnet::run(&options.il_path, &options.args)
+                .unwrap_or_else(|message| exit_with(message)),
+        );
+    }
+}
+
+/// プログラムのエラーは、表示して終了する。それ以外の理由で失敗した場合は、その理由を返す
+fn compile(options: &Options) -> Result<(), String> {
+    let Options { input, il_path, .. } = options;
+    if !options.quiet {
+        let progress = if options.command == Command::Check {
+            "Checking"
+        } else {
+            "Compiling"
+        };
+        eprintln!("{progress:>10} '{}'", printable(input));
+    }
 
     // コンパイル: Adelie to il
-    println!(" Compiling '{}'", &path);
-    let input = std::fs::read_to_string(&path).unwrap();
-
-    let mut lexer = lexer::Lexer::new(&input);
-    let tokens = lexer::tokenize(&mut lexer);
-    //eprintln!("{:?}", tokens.iter().map(|t|t.kind.clone()).collect::<Vec<token::TokenKind>>());
-    //eprintln!("{:?}", tokens);
-
     let errors = Rc::new(RefCell::new(Errors::new()));
-    let mut g_symbol_table = object::SymbolTable::new();
-    let mut parser = parser::Parser::new(&path, &input, &tokens, &mut g_symbol_table, errors);
-    let program = parser.gen_ast();
+    let source = source::load(input, &errors).map_err(|e| format!("{input}: {e}"))?;
+
+    // ファイルの読み込みと、字句解析の段階のエラーを表示
+    report_errors(&errors, options);
+
+    let std_source = source::load_std(&errors);
+
+    let mut parser = Parser::new(&source, &std_source, Rc::clone(&errors));
+    let name = il_path.file_stem().unwrap_or_default().to_string_lossy();
+    let program =
+        catch_unwind(AssertUnwindSafe(|| parser.gen_ast(&name))).unwrap_or_else(|payload| {
+            if payload.is::<FatalError>() {
+                report_errors(&errors, options);
+            }
+            resume_unwind(payload)
+        });
 
     // パース段階のエラーを表示
-    program.errors.borrow().display();
-    if program.errors.borrow().any_deny() {
-        error_exit(&program);
-    }
+    report_errors(&program.errors, options);
 
     // il生成
-    gen_manifest(&program);
-    gen_items(&program, &program.namespace.borrow());
+    let il = gen_program(&program);
 
     // il生成段階のエラーを表示
-    program.errors.borrow().display();
-    if program.errors.borrow().any_deny() {
-        error_exit(&program);
+    report_errors(&program.errors, options);
+    if options.command == Command::Check {
+        return Ok(());
     }
 
-    // ilをファイルに出力
-    program.write_il().unwrap();
-
-
-    // コンパイル: il to exe
-    let ilasm = if cfg!(windows) {
-        "C:/Windows/Microsoft.NET/Framework64/v4.0.30319/ilasm.exe"
-    } else if cfg!(unix) {
-        "ilasm"
-    } else {
-        unimplemented!();
-    };
-    let infile = Path::new(&path)
-        .with_extension("il");
-    let outfile = Path::new(&path)
-        .with_extension("exe");
-    let output = Command::new(ilasm)
-        .args([&format!("/OUTPUT={}", outfile.to_string_lossy()), &infile.to_string_lossy().to_string()])
-        .output()
-        .unwrap();
-    let _ = io::stdout().write_all(&output.stdout);
-    let _ = io::stderr().write_all(&output.stderr);
-
-    if !output.status.success() {
-        match output.status.code() {
-            Some(code) => std::process::exit(code),
-            None       => std::process::exit(1),
-        }
-    }
-}
-
-fn gen_manifest<'a>(program: &'a Program<'a>) {
-    let mut ilman = IlManifest::new(&program.name);
-
-    // 内部で使用
-    ilman.push_asm("mscorlib", None);
-    ilman.push_asm("adelie_std", None);
-
-    // externブロックで使用
-    for assembly in &program.references {
-        let name = assembly.find_value("name").unwrap();
-        ilman.push_asm(&name[..name.len()-4], assembly.find_value("publickeytoken"));
-    }
-
-    program.push_il_mani(ilman);
-}
-
-fn gen_items<'a, 'b>(program: &'a Program<'a>, namespace: &'b NameSpace<'a>) {
-    if namespace.is_foreign {
-        return;
-    }
-    gen_structs(program, namespace);
-    gen_enums(program, namespace);
-    gen_functions(program, namespace);
-    for child in &namespace.children {
-        gen_items(program, &child.borrow());
-    }
-}
-
-fn gen_structs<'a, 'b>(program: &'a Program<'a>, namespace: &'b NameSpace<'a>) {
-    for st in &namespace.classes {
-        let fields = st.borrow()
-            .field
-            .objs
-            .iter()
-            .map(|obj| format!("\t.field public {} '{}'", obj.borrow().ty.to_ilstr(), obj.borrow().name))
-            .collect();
-        for im in &st.borrow().impls {
-            for func in &im.functions {
-                if let Some(nested_class) = &func.nested_class {
-                    gen_nested_class(program, nested_class, func);
-                }
-                gen_function(program, func);
-            }
-        }
-        let funcs  = program.drain_il_funcs();
-        let nested = program.drain_il_nested_classes();
-        let ilclass = IlClass::new(&st.borrow().name, ClassKind::Struct, fields, funcs, nested);
-        program.push_il_class(ilclass);
-    }
-}
-
-fn gen_nested_class<'a, 'b>(program: &'a Program<'a>, nested_class: &'b Rc<RefCell<Class>>, func: &'b Function<'a>) {
-    let fields = nested_class.borrow()
-        .field
-        .objs
-        .iter()
-        .map(|obj| format!("\t.field public {} '{}'", obj.borrow().ty.to_ilstr(), obj.borrow().name))
-        .collect();
-    for local_func in &func.local_funcs {
-        gen_function(program, local_func);
-    }
-    let funcs = program.drain_il_funcs();
-    let ilclass = IlClass::new(&nested_class.borrow().name, nested_class.borrow().kind.clone(), fields, funcs, vec![]);
-
-    program.push_il_class(ilclass);
-}
-
-fn gen_enums<'a, 'b>(program: &'a Program<'a>, namespace: &'b NameSpace<'a>) {
-    for ed in &namespace.enums {
-        let mut ilenum = IlEnum::new(&ed.name);
-        ilenum.push_field(".field public specialname rtspecialname int32 '<>value__'");
-        for enumobj in &ed.fields {
-            ilenum.push_field(format!(".field public static literal valuetype '{}' '{}' = int32({})", ed.name, enumobj.name, enumobj.value));
-        }
-        program.push_il_enum(ilenum);
-    }
-}
-
-fn gen_functions<'a, 'b>(program: &'a Program<'a>, namespace: &'b NameSpace<'a>) {
-    for func in &namespace.functions {
-        if let Some(nested_class) = &func.nested_class {
-            gen_nested_class(program, nested_class, func);
-        }
-        gen_function(program, func);
-    }
-    let funcs  = program.drain_il_funcs();
-    let nested = program.drain_il_nested_classes();
-    let ilclass = IlClass::new(&program.name, ClassKind::Class, vec![], funcs, nested);
-    program.push_il_class(ilclass);
-}
-
-fn gen_function<'a, 'b>(program: &'a Program<'a>, func: &'b Function<'a>) {
-    // 型検査
-    //dbg!(&func.symbol_table.borrow());
-    func.symbol_table.borrow_mut().clear_local();
-    if let Ok(rettype) = typing::typing(func.statements.clone(), &mut func.symbol_table.borrow_mut(), program, false) {
-        // 暗黙の戻り値の型推論
-        let mut func_rettype = func.rettype.clone();
-        typing::type_inference(&mut func_rettype, &rettype);
-    } else {
-        // 型検査段階のエラーを表示
-        program.errors.borrow().display();
-        if program.errors.borrow().any_deny() {
-            error_exit(program);
-        }
-    }
-    func.symbol_table.borrow_mut().repair_offset();
-
-    // コード生成
-    if let Ok(rettype) = codegen::gen_il(func.statements.clone(), &func.symbol_table.borrow(), program, false) {
-        if rettype.get_type() != func.rettype.get_type() {
-            if let ast::NodeKind::Block { stmts } = &func.statements.kind {
-                let token = if stmts.is_empty() {
-                    func.statements.token
-                } else {
-                    stmts.last().unwrap().token
-                };
-                error::e0012(Rc::clone(&program.errors), (program.path, &program.lines, token), &func.rettype.get_type(), &rettype.get_type());
-            } else {
-                unreachable!();
+    // ファイルに出力
+    let dependencies = dependencies(&program, &il);
+    let mut emit = options.emit;
+    let mut template = PathBuf::new();
+    if emit == Emit::Exe {
+        match assembly::find_apphost() {
+            Ok(path) => template = path,
+            Err(reason) => {
+                let message = format!(
+                    "the executable file cannot be created, as {reason}\nthe files to run with the `dotnet` command are created instead"
+                );
+                print_warning(&message, options.color);
+                emit = Emit::Dll;
             }
         }
     }
-    let params = func
-            .symbol_table
-            .borrow()
-            .objs
-            .iter()
-            .filter(|obj| obj.borrow().kind == ObjectKind::Param)
-            .skip((!func.is_static) as usize)
-            .map(|obj|format!("{} '{}'", obj.borrow().ty.to_ilstr(), obj.borrow().name))
-            .collect::<Vec<String>>()
-            .join(", ");
-    let locals = func
-        .symbol_table
-        .borrow()
-        .objs
-        .iter()
-        .filter(|obj| obj.borrow().kind == ObjectKind::Local)
-        .map(|obj| format!("\t\t{} '{}'", obj.borrow().ty.to_ilstr(), obj.borrow().name))
-        .collect::<Vec<String>>()
-        .join(",\n");
-    let inits = func.symbol_table
-        .borrow()
-        .objs
-        .iter()
-        .filter(|obj| obj.borrow().kind == ObjectKind::Local)
-        .filter(|obj| matches!(&obj.borrow().ty.get_type(), Type::Class(ClassKind::NestedClass(_), ..)))
-        .map(Rc::clone)
-        .collect::<Vec<_>>();
-    let stmts = program.drain_il_stmts();
-
-    let ilfunc = IlFunc::new(&func.name, func.is_static, RRType::clone(&func.rettype), params, locals, inits, stmts);
-    program.push_il_func(ilfunc);
+    dotnet::prepare(options, emit, &dependencies)?;
+    if emit == Emit::Il {
+        return dotnet::write_il(&il, il_path);
+    }
+    let ilasm = dotnet::find_ilasm()?;
+    if emit == Emit::Exe {
+        dotnet::write_executable(&il, il_path, &ilasm, &template, &dependencies)
+    } else {
+        dotnet::write_dll(&il, il_path, &ilasm, &dependencies)
+    }
 }
 
-fn error_exit(program: &Program) {
-    let err_count = program.errors.borrow().err_count();
-    eprintln!("\x1b[31merror\x1b[0m: could not compile due to {} previous errors", err_count);
-    std::process::exit(1);
+/// 溜まっているエラーと警告を表示する。エラーがあれば終了する
+fn report_errors(errors: &RefCell<Errors>, options: &Options) {
+    let errors = errors.borrow();
+    errors.display(options.color);
+    if errors.any_deny() {
+        let count = errors.err_count();
+        print_error(
+            &format!(
+                "could not compile due to {count} previous error{}",
+                if count == 1 { "" } else { "s" }
+            ),
+            options.color,
+        );
+        exit(FAILURE);
+    }
 }

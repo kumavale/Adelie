@@ -23,6 +23,4 @@ fn main() {
     // let a: i32; a += 1;
     // let a: i32; a = 1; a = 1;
     // let _: i32 = 42; _;
-
-    println!("ok");
 }

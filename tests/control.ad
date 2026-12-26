@@ -1,4 +1,183 @@
+struct Point { x: i32 }
+fn take(p: Point) -> i32 { p.x }
+
+// 分岐の中での、変数への最初の代入
+fn assign(n: i32) -> i32 {
+    let a: i32;
+    if n == 0 { a = 10; } else if n == 1 { a = 20; } else { a = 30; }
+
+    let b: i32;
+    if n == 2 { b = 1; } else { if n == 1 { b = 2; } else { b = 3; } }
+
+    // 途中で抜ける分岐では、代入しなくてもよい
+    let c: i32;
+    if n < 5 { c = 100; } else { return -1; }
+    let d: i32;
+    if n > 5 { panic!("unreachable"); } else { d = 1000; }
+
+    a + b + c + d
+}
+fn assign_in_loop(n: i32) -> i32 {
+    let found: i32;
+    let mut i = 0;
+    loop {
+        let next: i32;
+        if i < 2 { next = 1; } else { next = 2; }
+        if i >= n { found = i; break; }
+        i += next;
+    }
+    found
+}
+// 繰り返すたびに、新しい変数になるか、移動した後で代入する
+fn move_in_loop(n: i32) -> i32 {
+    let mut total = 0;
+    let mut p = Point { x: 1 };
+    let last = Point { x: 100 };
+    let mut i = 0;
+    loop {
+        let q = Point { x: i };
+        total += take(p) + take(q);
+        p = Point { x: 10 };
+        if i == n { total += take(last); break; }
+        i += 1;
+    }
+    total + p.x
+}
+// 変数の一部の移動
+struct Shape { origin: Point, sides: Vec<i32>, name: Box<string> }
+fn new_shape(n: i32) -> Shape {
+    let mut sides = Vec::new();
+    sides.push(n);
+    Shape { origin: Point { x: n }, sides, name: Box::new("shape") }
+}
+fn first(v: Vec<i32>) -> i32 { v[0] }
+fn move_fields() {
+    let mut s = new_shape(1);
+    let mut sides = s.sides;
+    sides.push(2);
+    // 移動していない部分は使える
+    assert_eq!(1, s.origin.x);
+    assert_eq!("shape", *s.name);
+    // 新しい値を入れると、また使える
+    s.sides = new_shape(3).sides;
+    assert_eq!(3, first(s.sides));
+    s = new_shape(4);
+    assert_eq!(4, first(s.sides));
+    let mut i = 0;
+    while i < 3 {
+        s.sides = Vec::new();
+        s.sides.push(i);
+        assert_eq!(i, first(s.sides));
+        i += 1;
+    }
+    // 中身を共有しない値は、コピーになる
+    let mut points = Vec::new();
+    points.push(Point { x: 5 });
+    let mut p = points[0];
+    p.x = 6;
+    assert_eq!(5, points[0].x);
+    let r = &points[0];
+    let mut q = *r;
+    q.x = 7;
+    assert_eq!(5, r.x);
+}
+// 引数の参照や、その先の値の参照は返せる
+fn point_x(p: &Point) -> &i32 { let q = p; &q.x }
+fn choose(a: &i32, b: &i32, c: bool) -> &i32 { let mut p = a; if c { p = b; } return p; }
+fn element(v: &Vec<i32>, i: i32) -> &i32 { &v[i] }
+fn return_references() {
+    let p = Point { x: 1 };
+    *point_x(&p) = 5;
+    assert_eq!(5, p.x);
+    let a = 1;
+    let b = 2;
+    assert_eq!(1, *choose(&a, &b, false));
+    assert_eq!(2, *choose(&a, &b, true));
+    let mut v = Vec::new();
+    v.push(3);
+    *element(&v, 0) += 4;
+    assert_eq!(7, v[0]);
+}
+// 分岐の中での移動
+fn move_in_branch(n: i32) -> i32 {
+    let p = Point { x: n };
+    if n < 0 { take(p); return 0; }
+    let mut q = Point { x: 5 };
+    if n == 0 { take(q); q = Point { x: 6 }; }
+    if n > 1 { take(p) + q.x } else { take(p) - q.x }
+}
+
+// 値を返さずに終わる分岐は、もう片方の分岐の型になる
+fn add(a: i32, b: i32) -> i32 { a + b }
+fn diverge(n: i32) -> i32 {
+    let x = if n < 0 { return -1; } else { n };
+    let y = if n < 5 { 10 } else if n < 10 { panic!("unreachable") } else { return 0; };
+    let s = if n == 4 { return 4; } else { "s" };
+    if x + y > 10 { x + y } else { panic!("unreachable: {}", s); }
+}
+fn diverge_void(n: i32) {
+    let x = if n > 0 { n } else { return; };
+    assert_eq!(true, x > 0);
+}
+fn diverge_in_loop() -> i32 {
+    let mut i = 0;
+    let mut sum = 0;
+    loop {
+        let x = if i == 5 { break; } else { i };
+        sum += x;
+        i += 1;
+    }
+    sum
+}
+fn endless_loop(n: i32) -> i32 {
+    let mut i = 0;
+    loop { if i * i >= n { return i; } i += 1; }
+}
+fn always_panic(n: i32) -> i32 {
+    if n > 0 { return n; }
+    panic!("unreachable");
+}
+// 計算の途中の値を残したまま抜ける
+fn diverge_in_operand(n: i32) -> i32 {
+    let p = Point { x: if n == 0 { return 100; } else { 1 } };
+    let mut v = Vec::new();
+    v.push(p.x);
+    v[0] = if n == 1 { return 101; } else { 2 };
+    let x = 1 + { if n == 2 { return 102; } add(v[0], { if n == 3 { return 103; } 3 }) };
+    let b = true && { if n == 4 { return 104; } true };
+    assert_eq!(b, { if n == 5 { return 105; } true });
+    let mut i = 0;
+    loop { i = add(i, { if i == n { break; } 1 }); }
+    x + i
+}
+
 fn main() {
+    assert_eq!(1113, assign(0));
+    assert_eq!(1122, assign(1));
+    assert_eq!(1131, assign(2));
+    assert_eq!(-1, assign(5));
+    assert_eq!(0, assign_in_loop(0));
+    assert_eq!(6, assign_in_loop(5));
+    assert_eq!(0, move_in_branch(-1));
+    assert_eq!(-6, move_in_branch(0));
+    assert_eq!(7, move_in_branch(2));
+    assert_eq!(111, move_in_loop(0));
+    assert_eq!(134, move_in_loop(2));
+    move_fields();
+    return_references();
+    assert_eq!(-1, diverge(-1));
+    assert_eq!(13, diverge(3));
+    assert_eq!(4, diverge(4));
+    assert_eq!(0, diverge(10));
+    diverge_void(0);
+    diverge_void(1);
+    assert_eq!(10, diverge_in_loop());
+    assert_eq!(4, endless_loop(15));
+    assert_eq!(7, always_panic(7));
+    let mut n = 0;
+    while n < 6 { assert_eq!(100 + n, diverge_in_operand(n)); n += 1; }
+    assert_eq!(12, diverge_in_operand(6));
+
     assert_eq!(2, {let mut x: i32; if true  { x=2 } else { x=3 } x });
     assert_eq!(3, {let mut x: i32; if false { x=2 } else { x=3 } x });
 
@@ -16,6 +195,4 @@ fn main() {
     assert_eq!(3, { let mut i:i32=0; while true{loop{break;}if i==3{break;}i+=1;}i });
 
     assert_eq!(2, { if false { 1 } else if true { 2 } else { 3 } });
-
-    println!("ok");
 }

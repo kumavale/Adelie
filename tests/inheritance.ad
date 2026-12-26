@@ -39,18 +39,21 @@ struct Form1 {
 impl Form1 {
     fn new() -> Form1 {
         Form1 {
-            System::Windows::Forms::Form::.ctor(),
-            System::Windows::Forms::Button::.ctor(),
+            form: System::Windows::Forms::Form::.ctor(),
+            button: System::Windows::Forms::Button::.ctor(),
         }
     }
     fn Text(&mut self, text: string) { self.form.set_Text(text) }
 }
+fn set_text(control: System::Windows::Forms::Control, text: string) { control.set_Text(text); }
 fn main() {
     // class継承、ネストclassのテスト
     let mut form1: Form1 = Form1::new();
     form1.Text("inheritance test");
     form1.button.set_Text("Button");
+    set_text(form1.button, "Button");
     form1.form.get_Controls().Add(form1.button);
+    let controls = form1.form.get_Controls();
+    controls.Add(form1.button);
     //System::Windows::Forms::Application::Run(form1.form);
-    println!("ok");
 }

@@ -1,0 +1,152 @@
+// 値の比較
+
+/// 比較した結果
+#[derive(Copy, Eq, Ord)]
+pub enum Ordering {
+    /// 左辺の方が小さい
+    Less,
+    Equal,
+    /// 左辺の方が大きい
+    Greater,
+}
+
+impl Ordering {
+    /// 逆の順番にする
+    pub fn reverse(&self) -> Ordering {
+        order(*self == Ordering::Greater, *self == Ordering::Less)
+    }
+
+    /// 等しい場合は、`other`の結果を使う
+    pub fn then(&self, other: Ordering) -> Ordering {
+        if *self == Ordering::Equal { other } else { *self }
+    }
+}
+
+/// `==`と`!=`で比較できる型
+pub trait Eq {
+    fn eq(&self, other: &Self) -> bool;
+}
+
+/// `<`などで比較できる型。`==`で等しい値は、`cmp`でも`Ordering::Equal`にする
+pub trait Ord: Eq {
+    fn cmp(&self, other: &Self) -> Ordering;
+}
+
+fn order(is_less: bool, is_greater: bool) -> Ordering {
+    if is_less { Ordering::Less } else if is_greater { Ordering::Greater } else { Ordering::Equal }
+}
+
+impl Eq for i32 {
+    fn eq(&self, other: &i32) -> bool { *self == *other }
+}
+
+impl Ord for i32 {
+    fn cmp(&self, other: &i32) -> Ordering { order(*self < *other, *self > *other) }
+}
+
+impl Eq for i64 {
+    fn eq(&self, other: &i64) -> bool { *self == *other }
+}
+
+impl Ord for i64 {
+    fn cmp(&self, other: &i64) -> Ordering { order(*self < *other, *self > *other) }
+}
+
+// 数値ではない値(`NaN`)も並べ替えられるように、.NETの`CompareTo`と同じく、最小の値として扱う。
+// 数値の型の値を、直接`==`や`<`で比較する場合とは違う
+
+impl Eq for f32 {
+    fn eq(&self, other: &f32) -> bool { *self == *other || *self != *self && *other != *other }
+}
+
+impl Ord for f32 {
+    fn cmp(&self, other: &f32) -> Ordering {
+        order(*self < *other || *self != *self && *other == *other, *self > *other || *self == *self && *other != *other)
+    }
+}
+
+impl Eq for f64 {
+    fn eq(&self, other: &f64) -> bool { *self == *other || *self != *self && *other != *other }
+}
+
+impl Ord for f64 {
+    fn cmp(&self, other: &f64) -> Ordering {
+        order(*self < *other || *self != *self && *other == *other, *self > *other || *self == *self && *other != *other)
+    }
+}
+
+impl Eq for bool {
+    fn eq(&self, other: &bool) -> bool { *self == *other }
+}
+
+/// `false`は`true`より小さい
+impl Ord for bool {
+    fn cmp(&self, other: &bool) -> Ordering { order(*self < *other, *self > *other) }
+}
+
+impl Eq for char {
+    fn eq(&self, other: &char) -> bool { *self == *other }
+}
+
+impl Ord for char {
+    fn cmp(&self, other: &char) -> Ordering { order(*self < *other, *self > *other) }
+}
+
+impl Eq for string {
+    fn eq(&self, other: &string) -> bool { *self == *other }
+}
+
+impl Ord for string {
+    fn cmp(&self, other: &string) -> Ordering {
+        let result = self.CompareTo(*other);
+        order(result < 0, result > 0)
+    }
+}
+
+/// 値が1つしかないので、いつも等しい
+impl Eq for () {
+    fn eq(&self, other: &()) -> bool { true }
+}
+
+impl Ord for () {
+    fn cmp(&self, other: &()) -> Ordering { Ordering::Equal }
+}
+
+/// 長さと、全ての要素が等しい場合に、等しいことにする
+impl<T: Eq> Eq for Vec<T> {
+    fn eq(&self, other: &Vec<T>) -> bool {
+        if self.len() != other.len() { return false; }
+        let mut i = 0;
+        while i < self.len() {
+            if !self[i].eq(&other[i]) { return false; }
+            i += 1;
+        }
+        true
+    }
+}
+
+/// 最初に違う要素で比較する。片方が、もう片方の始まりと同じ場合は、短い方が小さい
+impl<T: Ord> Ord for Vec<T> {
+    fn cmp(&self, other: &Vec<T>) -> Ordering {
+        let mut i = 0;
+        while i < self.len() && i < other.len() {
+            let ordering = self[i].cmp(&other[i]);
+            if ordering != Ordering::Equal { return ordering; }
+            i += 1;
+        }
+        self.len().cmp(&other.len())
+    }
+}
+
+impl<T: Eq> Eq for Box<T> {
+    fn eq(&self, other: &Box<T>) -> bool { (**self).eq(&**other) }
+}
+
+impl<T: Ord> Ord for Box<T> {
+    fn cmp(&self, other: &Box<T>) -> Ordering { (**self).cmp(&**other) }
+}
+
+// .NETの`enum`。`Copy`と同じように、使う型はコンパイラが決める
+impl<T: Copy> Eq for T {
+    fn eq(&self, other: &T) -> bool { self.Equals(*other) }
+}

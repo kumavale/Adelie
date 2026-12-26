@@ -1,0 +1,401 @@
+# Standard traits
+
+To compare the structs and enums that you define with `==`, calculate with `+`, or show them with `println!`, implement the [traits](trait.md) of the standard library.
+
+| Trait                                                  | What it lets you do                                                                     | Can be derived |
+| :----------------------------------------------------- | :-------------------------------------------------------------------------------------- | :------------: |
+| [`Copy`](#copy)                                        | Copy the value instead of moving it                                                     | Yes            |
+| [`Clone`](#clone)                                      | Copy the value with `a.clone()`                                                         | Yes            |
+| [`Default`](#default)                                  | Create a fixed initial value with `T::default()`                                        | Yes            |
+| [`Eq`](#eq-and-ord)                                    | Compare with `==` and `!=`                                                              | Yes            |
+| [`Ord`](#eq-and-ord)                                   | Compare with `<`, `<=`, `>` and `>=`                                                    | Yes            |
+| [`Display`](#display)                                  | Show the value with `println!` and so on, and convert it to a string with `to_string()` | No             |
+| [`Add`, `Sub`, `Mul`, `Div`, `Rem`, `Neg`](#operators) | Calculate with `+`, `-`, `*`, `/` and `%`                                               | No             |
+| [`Iterator`](iterator.md)                              | Take the values out one by one with `for`, and use `map` and so on                      | No             |
+
+Import the names of the operator traits before using them, as in `use std::ops::Add;`. The other traits can be used without `use`.
+
+## Deriving traits
+
+The traits with "Yes" in the table above are implemented automatically if you write `#[derive(..)]` before the declaration.
+
+```rust
+#[derive(Copy, Eq)]
+struct Point { x: i32, y: i32 }
+
+fn main() {
+    let a = Point { x: 1, y: 2 };
+    let b = a;
+    println!(a == b);  // True
+    println!(a == Point { x: 1, y: 3 });  // False
+}
+```
+
+The types of all fields must implement the same trait.
+
+```rust
+struct Name { value: string }
+#[derive(Eq)]  // compile error
+struct User { id: i32, name: Name }
+```
+
+For a [generic](generics.md) struct, the trait can be used only if the type arguments also implement it.
+
+```rust
+#[derive(Copy, Clone, Eq)]
+struct Pair<A, B> { first: A, second: B }
+
+fn main() {
+    let a = Pair { first: 1, second: "a" };
+    let b = a;
+    println!(a == b);  // True
+
+    let c = Pair { first: 1, second: Vec::<i32>::new() };
+    println!(c == c.clone());  // True
+    // `Vec` is not `Copy`, so it is moved
+    let d = c;
+    println!(c.first);  // compile error
+}
+```
+
+## Copy
+
+The values of a type that implements `Copy` are copied instead of [moved](ownership.md). The original variable can still be used.
+
+`Copy` has no functions, so write nothing in `impl`. It cannot be implemented if the type has a field whose type is not `Copy`, such as `Vec` and `Box`.
+
+```rust
+struct Point { x: i32, y: i32 }
+impl Copy for Point {}
+
+struct Line { points: Vec<Point> }
+impl Copy for Line {}  // compile error
+```
+
+## Clone
+
+`clone()` creates another copy of the same value. For a `Vec`, the elements are also copied.
+
+```rust
+#[derive(Clone)]
+struct Line { name: string, points: Vec<i32> }
+
+fn main() {
+    let mut a = Line { name: "a", points: Vec::new() };
+    let b = a.clone();
+    a.points.push(1);
+    println!("{} {}", a.points.len(), b.points.len());  // 1 0
+}
+```
+
+The types that implement `Copy` can use `clone()` even if they do not implement `Clone`.
+
+## Default
+
+`default()` creates a fixed initial value: `0` for numbers, `false` for `bool`, `'\0'` for `char`, and an empty one for `string` and `Vec`.
+
+For an enum, add `#[default]` to the variant that is the initial value. It cannot be added to a variant with fields.
+
+```rust
+#[derive(Copy, Eq, Default)]
+enum Mode { Slow, #[default] Normal, Fast }
+
+#[derive(Default)]
+struct Config { size: i32, name: string, mode: Mode }
+
+fn main() {
+    let config = Config::default();
+    println!("{} [{}]", config.size, config.name);  // 0 []
+    println!(config.mode == Mode::Normal);  // True
+    // The type is also determined by how the value is used
+    let n: f64 = Default::default();
+    println!(n);  // 0
+}
+```
+
+## Eq and Ord
+
+`Eq` lets you compare with `==` and `!=`, and `Ord` with `<`, `<=`, `>` and `>=`. To implement `Ord`, you must also implement `Eq`.
+
+If they are implemented with `#[derive(..)]`, the order is as follows.
+
+- Structs: the fields are compared in the order of their declaration, and the first one that is different decides
+- Enums: the order of the values converted to integers. If you do not specify them, the variant written first is smaller. If the variants are the same, the fields are compared in the same way as for structs
+
+```rust
+#[derive(Copy, Eq, Ord)]
+struct Version { major: i32, minor: i32 }
+#[derive(Copy, Eq, Ord)]
+enum Level { Low, Middle, High }
+#[derive(Copy, Eq, Ord)]
+enum Rank { None, Number(i32) }
+
+fn main() {
+    println!(Version { major: 1, minor: 9 } < Version { major: 2, minor: 0 });  // True
+    println!(Version { major: 1, minor: 9 } < Version { major: 1, minor: 10 });  // True
+    println!(Level::High > Level::Middle);  // True
+    println!(Rank::None < Rank::Number(-1));  // True
+    println!(Rank::Number(1) < Rank::Number(2));  // True
+}
+```
+
+To implement them yourself, write the function `eq` for `Eq`, and `cmp` for `Ord`. `cmp` returns the enum `std::cmp::Ordering`.
+
+```rust
+use std::cmp::Ordering;
+
+struct Task { priority: i32, name: string }
+impl Eq for Task {
+    fn eq(&self, other: &Self) -> bool {
+        self.priority == other.priority && self.name == other.name
+    }
+}
+// The one with the larger `priority` comes first. If it is the same, sort by `name`
+impl Ord for Task {
+    fn cmp(&self, other: &Self) -> Ordering {
+        other.priority.cmp(&self.priority).then(self.name.cmp(&other.name))
+    }
+}
+fn main() {
+    println!(Task { priority: 5, name: "b" } < Task { priority: 1, name: "a" });  // True
+    println!(Task { priority: 5, name: "b" } < Task { priority: 5, name: "a" });  // False
+}
+```
+
+| `a.cmp(&b)`         | Meaning        |
+| :------------------ | :------------- |
+| `Ordering::Less`    | `a` is smaller |
+| `Ordering::Equal`   | They are equal |
+| `Ordering::Greater` | `a` is larger  |
+
+`Ordering` has the methods `reverse()`, which reverses the order, and `then(other)`, which uses another result if they are equal.
+
+### Comparing references
+
+Comparing values does not move them. Comparing two references compares the values they refer to. You cannot compare a reference with a value.
+
+```rust
+#[derive(Eq)]
+struct Name { value: string }
+
+fn is_same(a: &Name, b: &Name) -> bool { a == b }
+fn main() {
+    let a = Name { value: "a" };
+    println!(is_same(&a, &Name { value: "a" }));  // True
+    println!(a == *&a);  // True
+    println!(a == &a);  // compile error
+}
+```
+
+### Values that are not numbers
+
+If you directly compare two `f64` values and one of them is not a number (`NaN`), such as `0.0 / 0.0`, the result is always `false`, except for `!=`.
+
+In comparisons through a bound such as `T: Ord`, and in the ones implemented with `#[derive(..)]`, `NaN` is equal to `NaN`, and smaller than any other number.
+
+```rust
+fn is_less<T: Ord>(a: T, b: T) -> bool { a < b }
+fn main() {
+    let nan = 0.0 / 0.0;
+    println!(nan < 1.0);  // False
+    println!(is_less(nan, 1.0));  // True
+}
+```
+
+`f64` also implements `Eq` and `Ord`, so there are no traits that correspond to `PartialEq` and `PartialOrd` of Rust.
+
+## Display
+
+For `Display`, write the function `to_string`. It is used when the value is shown with `println!`, `print!`, `panic!` and `assert_eq!`.
+
+```rust
+struct Point { x: i32, y: i32 }
+impl Display for Point {
+    fn to_string(&self) -> string {
+        "(" + self.x.to_string() + ", " + self.y.to_string() + ")"
+    }
+}
+fn main() {
+    let a = Point { x: 1, y: 2 };
+    println!(a);  // (1, 2)
+    println!("{} - {}", a, Point { x: 3, y: 4 });  // (1, 2) - (3, 4)
+    println!(a.to_string().len());  // 6
+}
+```
+
+## Operators
+
+If you implement the traits in `std::ops`, you can calculate with operators such as `+` and `-`.
+
+```rust
+use std::ops::{Add, Neg};
+
+#[derive(Copy)]
+struct Point { x: i32, y: i32 }
+impl Add for Point {
+    fn add(self, other: Point) -> Point {
+        Point { x: self.x + other.x, y: self.y + other.y }
+    }
+}
+impl Neg for Point {
+    fn neg(self) -> Point { Point { x: -self.x, y: -self.y } }
+}
+fn main() {
+    let a = Point { x: 1, y: 2 };
+    let mut b = a + Point { x: 10, y: 20 };
+    println!("{}, {}", b.x, b.y);  // 11, 22
+    b += -a;
+    println!("{}, {}", b.x, b.y);  // 10, 20
+    b - a;  // compile error
+}
+```
+
+| Trait | Function                            | Operators         |
+| :---- | :---------------------------------- | :---------------- |
+| `Add` | `fn add(self, other: Self) -> Self` | `a + b`, `a += b` |
+| `Sub` | `fn sub(self, other: Self) -> Self` | `a - b`, `a -= b` |
+| `Mul` | `fn mul(self, other: Self) -> Self` | `a * b`, `a *= b` |
+| `Div` | `fn div(self, other: Self) -> Self` | `a / b`, `a /= b` |
+| `Rem` | `fn rem(self, other: Self) -> Self` | `a % b`, `a %= b` |
+| `Neg` | `fn neg(self) -> Self`              | `-a`              |
+
+`a += b` calculates the same as `a = a + b`. There is no trait that corresponds to `AddAssign` of Rust.
+
+### Calculating with different types
+
+You can only calculate with two values of the same type, and the result is of the same type, too. To calculate with a value of a different type, use a normal method.
+
+```rust
+use std::ops::Mul;
+
+struct Meter { value: f64 }
+impl Mul for Meter {
+    fn mul(self, other: Meter) -> Meter { Meter { value: self.value * other.value } }
+}
+impl Meter {
+    fn times(self, n: f64) -> Meter { Meter { value: self.value * n } }
+}
+fn main() {
+    println!(Meter { value: 1.5 }.times(3.0).value);  // 4.5
+    Meter { value: 1.5 } * 3.0;  // compile error
+}
+```
+
+### Moving the values
+
+Calculating with an operator [moves](ownership.md) the values. To use the same value many times, implement `Copy` like `Point` above, or copy it with `clone()`.
+
+```rust
+use std::ops::Add;
+
+#[derive(Clone)]
+struct Log { lines: Vec<string> }
+impl Add for Log {
+    fn add(mut self, other: Log) -> Log {
+        for line in other.lines {
+            self.lines.push(line);
+        }
+        self
+    }
+}
+fn main() {
+    let mut a = Log { lines: Vec::new() };
+    a.lines.push("start");
+    let b = a.clone() + a.clone();
+    println!(b.lines.len());  // 2
+    let c = a + b;
+    println!(c.lines.len());  // 3
+    println!(b.lines.len());  // compile error
+}
+```
+
+## Using them as bounds
+
+If you write a standard trait as a [bound](trait.md#trait-bounds), you can use operators, `println!` and so on with values of type `T`.
+
+```rust
+fn largest<T: Ord + Copy>(items: &Vec<T>) -> T {
+    let mut result = items[0];
+    for item in items {
+        if *item > result { result = *item; }
+    }
+    result
+}
+fn show<T: Display>(value: T) { println!("[{}]", value); }
+
+fn main() {
+    let mut numbers = Vec::new();
+    numbers.push(3);
+    numbers.push(8);
+    numbers.push(5);
+    println!(largest(&numbers));  // 8
+    show("a");
+}
+```
+
+```text
+8
+[a]
+```
+
+With the operator traits, you can write functions that calculate both with numbers and with the types that you define.
+
+```rust
+use std::ops::Add;
+
+#[derive(Copy, Default)]
+struct Money { yen: i32 }
+impl Add for Money {
+    fn add(self, other: Money) -> Money { Money { yen: self.yen + other.yen } }
+}
+fn sum<T: Add + Default + Copy>(items: &Vec<T>) -> T {
+    let mut total = T::default();
+    for item in items {
+        total += *item;
+    }
+    total
+}
+fn main() {
+    let mut numbers = Vec::new();
+    numbers.push(1.5);
+    numbers.push(2.0);
+    println!(sum(&numbers));  // 3.5
+    let mut prices = Vec::new();
+    prices.push(Money { yen: 100 });
+    prices.push(Money { yen: 250 });
+    println!(sum(&prices).yen);  // 350
+}
+```
+
+## Types that already implement them
+
+| Type                              | `Copy` | `Clone` | `Default` | `Eq`       | `Ord` | `Display` |
+| :-------------------------------- | :----: | :-----: | :-------: | :--------: | :---: | :-------: |
+| Numbers, `bool`, `char`, `string` | Yes    | Yes     | Yes       | Yes        | Yes   | Yes       |
+| `()`                              | Yes    | Yes     | Yes       | Yes        | Yes   | Yes       |
+| `Vec<T>`                          | No     | Yes     | Yes       | Yes        | Yes   | No        |
+| `Box<T>`                          | No     | Yes     | Yes       | Yes        | Yes   | Yes       |
+| Function types                    | Yes    | Yes     | No        | No         | No    | No        |
+| Types of .NET libraries           | Yes    | Yes     | No        | Only enums | No    | No        |
+
+For `Vec<T>` and `Box<T>`, `T` must implement the same trait. However, `Default` of `Vec<T>` can be used with any `T`.
+
+All numbers implement the operator traits. `string` implements only `Add`.
+
+A copy of the value of a .NET class refers to the same object as the original.
+
+To compare .NET types with `==`, implement `Eq` yourself, or use the `Equals` method.
+
+```rust
+use System::DateTime;
+
+impl Eq for DateTime {
+    fn eq(&self, other: &Self) -> bool { self.Equals(*other) }
+}
+fn main() {
+    let date = DateTime::.ctor(2020, 1, 1);
+    println!(date == date.AddDays(0.0));  // True
+}
+```
+
+> The implementations of `Eq` and `Ord` are not used in comparisons inside .NET libraries, such as when a `Dictionary` looks for a key.

@@ -3,6 +3,7 @@ fn foo_infarence() -> f32 { 1.1 }
 fn bar(a: f32) -> f32 { a }
 struct Foo { a: f32, }
 impl Foo { fn baz(&self, b: f32) -> f32 { self.a } }
+fn half(n: f64) -> f64 { n / 2.0 }
 fn main() {
     0.0;
     0.0f32;
@@ -26,7 +27,7 @@ fn main() {
     assert_eq!(1.1f32, foo());
     assert_eq!(1.1f32, bar(1.1f32));
     assert_eq!(1.1f32, bar({ let a: f32 = 1.1f32; a }));
-    assert_eq!(2.2f32, { let a: Foo = Foo { 2.2f32 }; a.baz(3.3f32) });
+    assert_eq!(2.2f32, { let a: Foo = Foo { a: 2.2f32 }; a.baz(3.3f32) });
 
     assert_eq!( 2, 2.2f32 as i32);
     assert_eq!( 2.0f32, 2.2f32 as i32 as f32);
@@ -92,6 +93,36 @@ fn main() {
     assert_eq!(false,  2.2 >  2.2f32);
     assert_eq!( 4.4, { let mut a = 2.2; a += 2.2; a });
 
+    // f64
+    let d: f64 = 3.3;
+    assert_eq!(d, 3.3f64);
+    assert_eq!(3.3, d);
+    assert_eq!(1.1, half(2.2));
+    assert_eq!(3, d as i32);
+    assert_eq!(3.0f64, 3 as f64);
+    assert_eq!(0.5f64, 0.5f32 as f64);
+    assert_eq!(0.5f32, 0.5f64 as f32);
+    assert_eq!(0.5f32, 0.5 as f32);
+    // 指定のないリテラルは、使われ方から型が決まる
+    let inferred = 0.1;
+    assert_eq!(0.05, half(inferred));
+    let long: i64 = d as i64;
+    assert_eq!(long, 3);
+    let max = 2147483647 as i64;
+    let one: i64 = 1;
+    let next: i64 = 2147483648;
+    assert_eq!(next, max + one);
+    assert_eq!(97 as i64, 'a' as i64);
+
+    // NaNは、`!=`以外の比較が全て偽になる
+    let nan = 0.0 / 0.0f32;
+    assert_eq!(false, nan == nan);
+    assert_eq!( true, nan != nan);
+    assert_eq!(false, nan <= 1.0);
+    assert_eq!(false, nan >= 1.0);
+    assert_eq!(false, nan <  1.0);
+    assert_eq!(false, nan >  1.0);
+
     // should compile error
     //let a: f32 = 1;
     //let a: i32 = 1.0;
@@ -104,6 +135,10 @@ fn main() {
     //assert_eq!( 1.1f32, 2.2f32 >> 2.2f32);
     //assert_eq!( 1.1f32, 2.2f32 && 2.2f32);
     //assert_eq!( 1.1f32, 2.2f32 || 2.2f32);
-
-    println!("ok");
 }
+
+// stdout:
+// println!(12.34f32) => 12.34
+// println!({ let a: f32 = 12.34f32; a }) => 12.34
+// println!(12.34) => 12.34
+// println!({ let a = 12.34; a }) => 12.34

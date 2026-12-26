@@ -1,0 +1,23 @@
+// 別のファイルにあるモジュール
+mod number;
+mod shape;
+mod inline {
+    // `inline`ディレクトリの中から探す
+    pub mod inner;
+    pub fn five() -> i32 { inner::four() + 1 }
+}
+
+fn main() {
+    assert_eq!(1, number::one());
+    assert_eq!(2, number::two::two());
+    assert_eq!(5, inline::five());
+
+    let rect = shape::Rect::new(3, 4);
+    assert_eq!(12, rect.area());
+    let same = rect;
+    assert_eq!(rect, same);
+    assert_eq!(3, shape::nested::deep::three());
+
+    println!("ok");
+    number::two::fail();
+}

@@ -1,0 +1,274 @@
+//! 構造体と`enum`
+
+use crate::program::assoc::{AssocItem, AssocType};
+use crate::program::function::Function;
+use crate::program::namespace::Visibility;
+use crate::program::object::{EnumObject, FindSymbol, Object, SymbolTable};
+use crate::program::traits::Bound;
+use crate::program::types::{RRType, Type, TypeParam};
+use crate::syntax::ast::Path;
+use crate::syntax::token::Delimiter;
+use std::cell::RefCell;
+use std::rc::Rc;
+
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub enum ClassKind {
+    Struct,
+    Class,
+    NestedClass(String), // parent name
+}
+
+impl ClassKind {
+    /// 外側の型の名前も含む名前
+    pub fn full_name(&self, name: &str) -> String {
+        match self {
+            ClassKind::NestedClass(parent) => format!("{parent}/{name}"),
+            _ => name.to_string(),
+        }
+    }
+}
+
+/// 標準ライブラリで`#[lang(name="..")]`を付けて宣言する、中身がコンパイラにある型。型引数を1つ受け取る
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LangType {
+    Box,
+    Vec,
+}
+
+impl LangType {
+    pub fn from_name(name: &str) -> Option<Self> {
+        match name {
+            "Box" => Some(LangType::Box),
+            "Vec" => Some(LangType::Vec),
+            _ => None,
+        }
+    }
+
+    pub fn ty(self, arg: RRType) -> Type {
+        match self {
+            LangType::Box => Type::Box(arg),
+            LangType::Vec => Type::Vec(arg),
+        }
+    }
+}
+
+/// フィールドのある`enum`の値
+#[derive(Clone, Debug, PartialEq)]
+pub struct Variant<'a> {
+    pub name: String,
+    /// フィールドを囲む括弧。フィールドがない場合は`None`
+    pub delimiter: Option<Delimiter>,
+    /// `( .. )`の場合は、名前の代わりに番号になる
+    pub fields: Vec<Rc<RefCell<Object>>>,
+    /// フィールドの値を受け取って、`enum`の値を作る関数
+    pub constructor: Rc<Function<'a>>,
+    /// `#[default]`を付けた値か
+    pub is_default: bool,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Class<'a> {
+    pub kind: ClassKind,
+    pub name: String,
+    /// `struct S<T>`の`T`
+    pub generics: Vec<TypeParam>,
+    pub field: SymbolTable,
+    /// フィールドのある`enum`の場合は、その値。フィールドのない`enum`は、`EnumDef`で表す
+    pub variants: Option<Vec<Variant<'a>>>,
+    pub path: Vec<String>,
+    pub reference: Option<String>,
+    pub impls: Vec<Rc<Impl<'a>>>,
+    /// 継承元クラス
+    pub base: Option<RRType>,
+    pub nested_class: Vec<Class<'a>>,
+    pub vis: Visibility,
+    pub lang: Option<LangType>,
+}
+
+impl<'a> Class<'a> {
+    pub fn new(
+        kind: ClassKind,
+        name: String,
+        path: Vec<String>,
+        reference: Option<String>,
+    ) -> Self {
+        Class {
+            kind,
+            name,
+            generics: vec![],
+            field: SymbolTable::new(),
+            variants: None,
+            path,
+            reference,
+            impls: vec![],
+            base: None,
+            nested_class: vec![],
+            vis: Visibility::PUBLIC,
+            lang: None,
+        }
+    }
+
+    /// このクラスの値の型。型引数は、`Type::Param`になっている
+    pub fn ty(&self) -> Type {
+        if self.reference.is_some()
+            && self.path == ["System"]
+            && let Some(ty) = Type::from_dotnet_name(&self.name)
+        {
+            return ty;
+        }
+        let args = self
+            .generics
+            .iter()
+            .map(|param| RRType::new(Type::Param(param.clone())))
+            .collect();
+        Type::Class(
+            self.kind.clone(),
+            self.reference.clone(),
+            self.path.clone(),
+            self.name.clone(),
+            self.base.clone(),
+            args,
+        )
+    }
+
+    /// `impl`にある関数
+    pub fn find_fn(&self, name: &str) -> Option<Rc<Function<'a>>> {
+        self.impls
+            .iter()
+            .find_map(|im| im.functions.find(name).map(Rc::clone))
+    }
+
+    /// 値の中に入るフィールド。`enum`の場合は、全ての値のフィールド
+    pub fn fields(&self) -> Vec<Rc<RefCell<Object>>> {
+        match &self.variants {
+            Some(variants) => variants
+                .iter()
+                .flat_map(|variant| variant.fields.iter().cloned())
+                .collect(),
+            None => self.field.objs.clone(),
+        }
+    }
+
+    /// エラーに表示する、`fields`の名前
+    pub fn field_names(&self) -> Vec<String> {
+        match &self.variants {
+            Some(variants) => variants
+                .iter()
+                .flat_map(|variant| {
+                    variant
+                        .fields
+                        .iter()
+                        .map(|field| format!("{}.{}", variant.name, field.borrow().name))
+                })
+                .collect(),
+            None => self
+                .field
+                .objs
+                .iter()
+                .map(|field| field.borrow().name.clone())
+                .collect(),
+        }
+    }
+
+    pub fn find_variant(&self, name: &str) -> Option<usize> {
+        self.variants
+            .as_ref()?
+            .iter()
+            .position(|variant| variant.name == name)
+    }
+
+    /// `enum`のフィールドを入れる、ILでのフィールドの型と、それぞれの値のフィールドを入れるILのフィールドの番号。
+    /// 使うのは1つの値のフィールドだけなので、別の値にある同じ型のフィールドは、同じ場所に入れる
+    pub fn slots(&self) -> (Vec<RRType>, Vec<Vec<usize>>) {
+        let mut slots: Vec<RRType> = vec![];
+        let indexes = self
+            .variants
+            .iter()
+            .flatten()
+            .map(|variant| {
+                let mut used = vec![];
+                for field in &variant.fields {
+                    let ty = field.borrow().ty.clone();
+                    let index = (0..slots.len())
+                        .find(|i| !used.contains(i) && slots[*i].to_ilstr() == ty.to_ilstr())
+                        .unwrap_or_else(|| {
+                            slots.push(ty);
+                            slots.len() - 1
+                        });
+                    used.push(index);
+                }
+                used
+            })
+            .collect();
+        (slots, indexes)
+    }
+}
+
+/// ILで、`enum`のどの値かを表す番号を入れるフィールドの名前
+pub const VARIANT_TAG: &str = "<tag>";
+
+/// ILで、`Class::slots`の`index`番目の型の値を入れるフィールドの名前
+pub fn slot_name(index: usize) -> String {
+    format!("<value>{index}")
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ImplKind {
+    /// `impl S { .. }`
+    Inherent,
+    /// `impl Show for S { .. }`
+    Trait,
+    /// `trait Show { .. }`。中の関数を、`Self`型の`impl`として解析する
+    TraitDef,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Impl<'a> {
+    pub kind: ImplKind,
+    /// 対象の型
+    pub path: Path,
+    /// 対象の型。`Self`が表す型
+    pub self_ty: RRType,
+    /// `extern`の中にあるか
+    pub is_foreign: bool,
+    /// `impl<T: Show> S<T>`の`T: Show`
+    pub bounds: Vec<Bound>,
+    /// トレイトと、トレイトの`impl`の場合の、`type Item = i32;`
+    pub assoc: Vec<AssocItem<'a>>,
+    /// 関数以外の部分に書いた、`I::Item`
+    pub assoc_types: Vec<AssocType<'a>>,
+    pub functions: Vec<Rc<Function<'a>>>,
+}
+
+/// フィールドのある値がない`enum`。.NETの`enum`になる
+#[derive(Clone, Debug, PartialEq)]
+pub struct EnumDef {
+    pub name: String,
+    pub path: Vec<String>,
+    pub reference: Option<String>,
+    pub fields: Vec<EnumObject>,
+    /// `#[default]`を付けた値の名前
+    pub default: Option<String>,
+    /// 値が`i64`になる、.NETの`enum`か
+    pub is_long: bool,
+    pub vis: Visibility,
+}
+
+impl EnumDef {
+    pub fn new(name: String, path: Vec<String>, reference: Option<String>) -> Self {
+        EnumDef {
+            name,
+            path,
+            reference,
+            fields: vec![],
+            default: None,
+            is_long: false,
+            vis: Visibility::PUBLIC,
+        }
+    }
+
+    /// この`enum`の値の型
+    pub fn ty(&self) -> Type {
+        Type::Enum(self.reference.clone(), self.path.clone(), self.name.clone())
+    }
+}

@@ -1,0 +1,31 @@
+struct Foo { a: i32 }
+impl Foo {
+    fn main(&self) -> i32 { self.a }
+}
+
+mod foo {
+    pub fn bar() -> i32 { 2 }
+}
+
+fn count_down(n: i32) {
+    if n > 0 {
+        println!(n);
+        count_down(n - 1);
+    }
+    if false {
+        main();
+    }
+}
+
+fn main() {
+    println!(Foo { a: 1 }.main());
+    println!(foo::bar());
+    count_down(3);
+}
+
+// stdout:
+// 1
+// 2
+// 3
+// 2
+// 1

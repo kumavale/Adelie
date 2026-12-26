@@ -1,0 +1,102 @@
+name: Docs
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - docs/**
+      - .github/workflows/docs.yaml
+  pull_request:
+    paths:
+      - docs/**
+      - .github/workflows/docs.yaml
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  build:
+    name: Build
+
+    runs-on: ubuntu-latest
+
+    timeout-minutes: 10
+
+    permissions:
+      contents: read
+
+    env:
+      I18N_HELPERS_VERSION: 0.4.0 # Dependabot does not update it
+
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      # The version and the checksum of mdBook are included in the action, so Dependabot updates them with it
+      - name: Install mdBook
+        uses: taiki-e/install-action@v2.91.4
+        with:
+          tool: mdbook
+          fallback: none
+
+      # install-action does not support it, so it is built from source
+      - name: Cache mdbook-i18n-helpers
+        id: i18n-helpers
+        uses: actions/cache@v6.1.0
+        with:
+          path: ~/.cargo/bin/mdbook-*
+          key: mdbook-i18n-helpers-${{ runner.os }}-${{ runner.arch }}-${{ env.I18N_HELPERS_VERSION }}
+
+      - name: Install mdbook-i18n-helpers
+        if: steps.i18n-helpers.outputs.cache-hit != 'true'
+        run: cargo install --locked "mdbook-i18n-helpers@$I18N_HELPERS_VERSION"
+
+      - name: Build
+        run: mdbook build docs
+
+      # The text without a translation is shown in English, which is not an error of mdBook
+      - name: Check that everything is translated
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends gettext
+          for po in docs/po/*.po; do
+            echo "$po"
+            msgcmp "$po" docs/book/xgettext/messages.pot
+          done
+
+      - name: Upload the site
+        if: github.ref == 'refs/heads/main'
+        uses: actions/upload-pages-artifact@v5.0.1
+        with:
+          path: docs/book/html
+
+  # The source of GitHub Pages must be "GitHub Actions" in the settings of the repository
+  deploy:
+    name: Deploy
+
+    if: github.ref == 'refs/heads/main'
+
+    needs: build
+
+    runs-on: ubuntu-latest
+
+    timeout-minutes: 10
+
+    permissions:
+      pages: write # To publish the site
+      id-token: write # To prove to GitHub Pages that the site comes from this workflow
+
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v5.0.1

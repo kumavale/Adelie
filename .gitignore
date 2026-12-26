@@ -1,8 +1,10 @@
-cargo.lock
 /target
+/docs/book
 **/*.il
 **/*.exe
 **/*.dll
+**/*.runtimeconfig.json
 */.vs
 
 !library/*.il
+!tests/linked/*.il

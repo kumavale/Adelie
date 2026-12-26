@@ -1,0 +1,608 @@
+//! 名前解決
+//!
+//! パスの先頭の名前は、パスを書いたモジュールから探す。別のモジュールにあるものは、
+//! - `use`で取り込む
+//! - `crate`(最も外側のモジュール)、`self`(パスを書いたモジュール)、`super`(1つ外側のモジュール)から始まるパスを書く
+//!
+//! のどちらかで使える。関数の中に`use`を書いた場合は、そのブロックを、`use`だけがあるモジュールとして扱う
+//!
+//! モジュールで見つからない名前は、標準ライブラリの`prelude`にある名前と`std`、.NETのライブラリの名前空間と型の順に探す。
+//! `extern`に書いた名前空間と型の中で見つからない名前も、同じ名前の.NETのものから探す
+
+pub mod named_type;
+mod resolver;
+
+use crate::error::{Location, e0000, e0005, e0031, e0032};
+use crate::program::Program;
+use crate::program::class::{Class, ClassKind, EnumDef, LangType};
+use crate::program::function::Function;
+use crate::program::library::LibraryItem;
+use crate::program::library::member::StaticField;
+use crate::program::namespace::{FOREIGN_MODULE, Import, Module, NameSpace, Visibility, is_block};
+use crate::program::object::EnumObject;
+use crate::program::resolve::resolver::{Resolver, find_own_item};
+use crate::program::traits::TraitDef;
+use crate::program::types::{RRType, Type, TypeArgs};
+use crate::standard::{STD_MODULE, is_std};
+use crate::syntax::ast::Path;
+use std::cell::RefCell;
+use std::rc::Rc;
+
+/// 名前の種類。種類が違う場合は、同じ名前を付けられる
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum NameKind {
+    /// モジュールと型
+    Type,
+    /// 関数と、`enum`の値
+    Value,
+}
+
+/// 名前が指すもの
+#[derive(Clone, Debug)]
+pub enum Def<'a> {
+    Module(Module<'a>),
+    Class(Rc<RefCell<Class<'a>>>),
+    Enum(Rc<EnumDef>),
+    Fn(Rc<Function<'a>>),
+    /// 型に属する関数
+    AssociatedFn(Rc<RefCell<Class<'a>>>, Rc<Function<'a>>),
+    /// 中身がコンパイラにある型の`new`
+    LangFn(LangType),
+    /// `enum`の値
+    Variant(Rc<EnumDef>, EnumObject),
+    /// フィールドのある`enum`の、値の番号
+    Constructor(Rc<RefCell<Class<'a>>>, usize),
+    /// .NETの名前空間
+    Namespace(String),
+    /// .NETの、`enum`ではない型。同じ名前で、型引数の数が違う型を指すことがある
+    LibraryType(Vec<Type>),
+    /// .NETの型に属する関数。同じ名前の複数の関数を指すことがある。型の型引数は、`Type::Param`になっている
+    LibraryFn(Type, String),
+    /// .NETの型に属するフィールド。型の型引数は、`Type::Param`になっている
+    StaticField(StaticField),
+    Trait(Rc<TraitDef<'a>>),
+    /// トレイトの関数と、`Self`が表す型。`Show::f`のように、トレイトの名前で指定した場合は、型は型推論で決める
+    TraitFn(Rc<TraitDef<'a>>, Rc<Function<'a>>, Option<RRType>),
+}
+
+impl Def<'_> {
+    fn is_same(&self, other: &Def) -> bool {
+        match (self, other) {
+            (Def::Module(l), Def::Module(r)) => std::ptr::addr_eq(Rc::as_ptr(l), Rc::as_ptr(r)),
+            (Def::Class(l), Def::Class(r)) => std::ptr::addr_eq(Rc::as_ptr(l), Rc::as_ptr(r)),
+            (Def::Enum(l), Def::Enum(r)) => std::ptr::addr_eq(Rc::as_ptr(l), Rc::as_ptr(r)),
+            (Def::Fn(l), Def::Fn(r)) => std::ptr::addr_eq(Rc::as_ptr(l), Rc::as_ptr(r)),
+            (Def::Variant(l, lf), Def::Variant(r, rf)) => {
+                std::ptr::addr_eq(Rc::as_ptr(l), Rc::as_ptr(r)) && lf == rf
+            }
+            (Def::Constructor(l, li), Def::Constructor(r, ri)) => {
+                std::ptr::addr_eq(Rc::as_ptr(l), Rc::as_ptr(r)) && li == ri
+            }
+            (Def::Namespace(l), Def::Namespace(r)) => l == r,
+            (Def::LibraryType(l), Def::LibraryType(r)) => l == r,
+            (Def::LibraryFn(l, lname), Def::LibraryFn(r, rname)) => l == r && lname == rname,
+            (Def::StaticField(l), Def::StaticField(r)) => l == r,
+            (Def::Trait(l), Def::Trait(r)) => Rc::ptr_eq(l, r),
+            _ => false,
+        }
+    }
+
+    /// 定義した時に指定した公開範囲
+    fn vis(&self) -> Visibility {
+        match self {
+            Def::Module(module) => module.borrow().vis.clone(),
+            Def::Class(cl) | Def::Constructor(cl, _) => cl.borrow().vis.clone(),
+            Def::Enum(ed) | Def::Variant(ed, _) => ed.vis.clone(),
+            Def::Fn(func) | Def::AssociatedFn(_, func) => func.vis.clone(),
+            Def::Trait(tr) => tr.vis.clone(),
+            // トレイトを使える場所では、その関数も使える
+            Def::TraitFn(..) => Visibility::PUBLIC,
+            // 公開されているものだけを読み込んでいる
+            Def::LangFn(_)
+            | Def::Namespace(_)
+            | Def::LibraryType(_)
+            | Def::LibraryFn(..)
+            | Def::StaticField(_) => Visibility::PUBLIC,
+        }
+    }
+
+    pub fn kind_name(&self) -> &'static str {
+        match self {
+            Def::Module(_) => "module",
+            Def::Class(cl) if cl.borrow().variants.is_some() => "enum",
+            Def::Class(cl) if cl.borrow().kind == ClassKind::Struct => "struct",
+            Def::Class(_) => "class",
+            Def::Enum(_) => "enum",
+            Def::Fn(_) => "function",
+            Def::Trait(_) => "trait",
+            Def::AssociatedFn(..) | Def::LangFn(_) | Def::LibraryFn(..) | Def::TraitFn(..) => {
+                "associated function"
+            }
+            Def::Variant(..) | Def::Constructor(..) => "variant",
+            Def::Namespace(_) => "namespace",
+            Def::LibraryType(types) if types[0].is_valuetype() => "struct",
+            Def::LibraryType(_) => "class",
+            Def::StaticField(_) => "static field",
+        }
+    }
+
+    /// 型の場合は、受け取る型引数の数。同じ名前で、型引数の数が違う型もある
+    pub fn arities(&self) -> Vec<usize> {
+        match self {
+            Def::Class(cl) if cl.borrow().lang.is_some() => vec![1],
+            Def::Class(cl) => vec![cl.borrow().generics.len()],
+            Def::LibraryType(types) => types.iter().map(Type::arity).collect(),
+            _ => vec![0],
+        }
+    }
+}
+
+/// `name`の型引数の数が誤っている場合のエラー。`expect`は、正しい数の候補
+pub fn wrong_arity(name: &str, expect: &[usize], actual: usize) -> String {
+    let plural = |count: usize| if count == 1 { "" } else { "s" };
+    let supplied = format!(
+        "{actual} generic argument{} {} supplied",
+        plural(actual),
+        if actual == 1 { "was" } else { "were" }
+    );
+    match expect {
+        [0] => format!("`{name}` takes no generic arguments"),
+        _ if actual == 0 => format!("missing generics for `{name}`"),
+        [expect] => format!(
+            "`{name}` takes {expect} generic argument{} but {supplied}",
+            plural(*expect)
+        ),
+        _ => {
+            let expect = expect
+                .iter()
+                .map(|count| count.to_string())
+                .collect::<Vec<_>>()
+                .join(" or ");
+            format!("`{name}` takes {expect} generic arguments but {supplied}")
+        }
+    }
+}
+
+/// 見つかった名前
+#[derive(Clone, Debug)]
+struct Found<'a> {
+    def: Def<'a>,
+    /// この名前の公開範囲。`use`で取り込んだものは、定義とは違う公開範囲になる
+    vis: Visibility,
+    is_import: bool,
+}
+
+impl From<LibraryItem> for Def<'_> {
+    fn from(item: LibraryItem) -> Self {
+        match item {
+            LibraryItem::Namespace(name) => Def::Namespace(name),
+            LibraryItem::Types(types) => Def::LibraryType(types),
+            LibraryItem::Enum(ed) => Def::Enum(ed),
+        }
+    }
+}
+
+impl<'a> From<Def<'a>> for Found<'a> {
+    fn from(def: Def<'a>) -> Self {
+        Found {
+            vis: def.vis(),
+            def,
+            is_import: false,
+        }
+    }
+}
+
+impl<'a> Found<'a> {
+    /// `import`で取り込んだもの。公開範囲を、元の名前よりも広げることはできない
+    fn imported(self, import: &Import) -> Self {
+        let vis = if self.vis.includes(&import.vis) {
+            import.vis.clone()
+        } else {
+            self.vis
+        };
+        Found {
+            def: self.def,
+            vis,
+            is_import: true,
+        }
+    }
+
+    fn describe(&self, name: &str) -> String {
+        format!(
+            "{}{} `{name}`",
+            self.def.kind_name(),
+            if self.is_import { " import" } else { "" }
+        )
+    }
+}
+
+#[derive(Clone, Debug)]
+enum Cause {
+    /// パスの最後の名前が見つからない。型の中を探した場合は、その型の名前
+    NotFound(Option<String>),
+    /// パスの途中の名前が見つからない場合など
+    Other(String),
+    /// 名前を使う場所から見えない
+    Private(String),
+    /// 名前を取り込む`use`が誤っている。`check_imports`で報告する
+    InvalidImport,
+    /// 名前を調べるために、同じ名前を調べる必要がある
+    Cyclic,
+}
+
+#[derive(Debug)]
+pub struct ResolveError {
+    cause: Cause,
+    help: Option<String>,
+}
+
+impl ResolveError {
+    /// `not_found`は、パスの最後の名前が見つからない場合のエラーを報告する関数
+    #[track_caller]
+    pub fn report(self, at: Location, not_found: impl FnOnce(Location, Option<String>)) {
+        match self.cause {
+            Cause::NotFound(class) => not_found(at, class),
+            Cause::Other(message) => e0000(at, &format!("failed to resolve: {message}")),
+            Cause::Private(item) => e0031(at, &item),
+            Cause::InvalidImport | Cause::Cyclic if at.any_deny() => return,
+            Cause::InvalidImport | Cause::Cyclic => not_found(at, None),
+        }
+        if let Some(help) = self.help {
+            at.help(&help);
+        }
+    }
+}
+
+type Result<T> = std::result::Result<T, Cause>;
+
+impl<'a> Program<'a> {
+    /// `path`が指すもの。標準ライブラリのものの場合は、プログラムに出力する
+    pub fn resolve(
+        &self,
+        path: &Path,
+        kind: NameKind,
+    ) -> std::result::Result<Def<'a>, ResolveError> {
+        let def = self.find_def(path, kind)?;
+        if !is_std(&path.scope)
+            && let Some(library) = self.loaded_library()
+        {
+            match &def {
+                Def::LibraryType(_) | Def::LibraryFn(..) | Def::StaticField(_) => {
+                    library.set_used()
+                }
+                Def::Enum(ed) | Def::Variant(ed, _) if library.has_enum(ed) => library.set_used(),
+                _ => (),
+            }
+        }
+        self.reach(&def);
+        Ok(def)
+    }
+
+    /// `path`が指すもの
+    pub fn find_def(
+        &self,
+        path: &Path,
+        kind: NameKind,
+    ) -> std::result::Result<Def<'a>, ResolveError> {
+        self.lookup(path, kind).map_err(|(cause, help)| {
+            if path.base.is_some() || help.is_some() {
+                return ResolveError { cause, help };
+            }
+            let kind = if path.segments.len() == 1 {
+                kind
+            } else {
+                NameKind::Type
+            };
+            let is_missing = Resolver::new(self)
+                .find_from(&path.scope, &path.segments[0], kind)
+                .is_err();
+            let help = if is_missing {
+                self.suggest_import(&path.scope, &path.segments[0], kind)
+            } else {
+                None
+            };
+            ResolveError {
+                cause,
+                help: help.or_else(|| self.explain_missing_library(&path.segments)),
+            }
+        })
+    }
+
+    /// `path`が指すもの。見つからない場合は、その原因と、分かっている場合は見つかるようにする方法を返す
+    fn lookup(
+        &self,
+        path: &Path,
+        kind: NameKind,
+    ) -> std::result::Result<Def<'a>, (Cause, Option<String>)> {
+        if let Some(base) = &path.base {
+            return match &path.segments[..] {
+                [_, name] if kind == NameKind::Value => {
+                    self.find_associated_fn(base, name, &path.scope)
+                }
+                _ => Err((Cause::NotFound(Some(base.get_type().to_string())), None)),
+            };
+        }
+        match (Resolver::new(self).resolve(path, kind), &path.segments[..]) {
+            (Ok(found), _) => Ok(found.def),
+            // 型に属する関数は、トレイトの関数からも探す
+            (Err(Cause::NotFound(class)), [owner @ .., name])
+                if kind == NameKind::Value && !owner.is_empty() =>
+            {
+                let owner = Path {
+                    segments: owner.to_vec(),
+                    ..path.clone()
+                };
+                let ty = Resolver::new(self)
+                    .resolve(&owner, NameKind::Type)
+                    .ok()
+                    .and_then(|found| Self::def_type(path, &found.def));
+                let found = ty.map(|ty| self.find_associated_fn(&ty, name, &path.scope));
+                found
+                    .unwrap_or(Err((Cause::NotFound(None), None)))
+                    .map_err(|(cause, help)| match cause {
+                        Cause::NotFound(_) => (Cause::NotFound(class), help),
+                        cause => (cause, help),
+                    })
+            }
+            (Err(cause), _) => Err((cause, None)),
+        }
+    }
+
+    /// `path`の最後の名前の前にある`def`が型の場合は、その型。省略した型引数は、型推論で決める
+    fn def_type(path: &Path, def: &Def) -> Option<RRType> {
+        let args = path.generics_from_end(1);
+        let ty = match def {
+            Def::Class(cl) => match cl.borrow().lang {
+                Some(lang) => {
+                    lang.ty(args.map_or_else(|| RRType::new(Type::Unknown), |args| args[0].clone()))
+                }
+                None => cl.borrow().ty(),
+            },
+            Def::Enum(ed) => ed.ty(),
+            Def::LibraryType(types) => {
+                let has_same_arity = |ty: &&Type| args.is_some_and(|args| args.len() == ty.arity());
+                types
+                    .iter()
+                    .find(has_same_arity)
+                    .unwrap_or(&types[0])
+                    .clone()
+            }
+            _ => return None,
+        };
+        Some(RRType::new(ty.substitute(TypeArgs {
+            of_type: &Self::owner_args(path, &ty),
+            of_method: &[],
+        })))
+    }
+
+    /// `ty`型に属する、`name`という名前の関数。モジュールの中から探せる型の場合は、トレイトの関数だけを探す
+    fn find_associated_fn(
+        &self,
+        ty: &RRType,
+        name: &str,
+        scope: &[String],
+    ) -> std::result::Result<Def<'a>, (Cause, Option<String>)> {
+        let own_ty = ty.get_type();
+        if let Some(func) = self.find_extension(&own_ty, name) {
+            return Ok(Def::Fn(Rc::clone(func)));
+        }
+        match self.find_trait_fn(&own_ty, name, scope, false) {
+            Ok(Some((tr, func))) => Ok(Def::TraitFn(tr, func, Some(ty.clone()))),
+            Ok(None) => Err((
+                Cause::NotFound(Some(own_ty.to_string())),
+                self.suggest_trait(&own_ty, name, scope, false),
+            )),
+            Err(message) => Err((Cause::Other(message), None)),
+        }
+    }
+
+    /// `scope`で、`tr`のメソッドを使えるか。トレイトを定義したか、`use`で取り込んだ場所で使える
+    pub fn is_trait_in_scope(&self, tr: &Rc<TraitDef<'a>>, scope: &[String]) -> bool {
+        let has_trait =
+            |module: &Module<'a>| Resolver::new(self).has_trait(module, tr, None, &mut vec![]);
+        let mut scope = scope;
+        loop {
+            if self
+                .find_namespace(scope)
+                .is_some_and(|module| has_trait(&module))
+            {
+                return true;
+            }
+            if !scope.last().is_some_and(|name| is_block(name)) {
+                break;
+            }
+            scope = &scope[..scope.len() - 1];
+        }
+        has_trait(&self.std_module().borrow().find_child("prelude").unwrap())
+    }
+
+    /// `path`が、戻り値の型が`!`の関数か
+    pub fn is_diverging(&self, path: &Path) -> bool {
+        match self.lookup(path, NameKind::Value) {
+            Ok(Def::Fn(func) | Def::AssociatedFn(_, func) | Def::TraitFn(_, func, _)) => {
+                func.rettype.get_type() == Type::Never
+            }
+            _ => false,
+        }
+    }
+
+    /// .NETのライブラリがインストールされていないために、`segments`が見つからない場合の説明
+    fn explain_missing_library(&self, segments: &[String]) -> Option<String> {
+        let is_library = |names: &[&str]| {
+            segments
+                .iter()
+                .zip(names)
+                .all(|(segment, name)| segment == name)
+        };
+        match self.library() {
+            Err(message) if is_library(&["System"]) || is_library(&["Microsoft"]) => {
+                Some(message.to_string())
+            }
+            Ok(library)
+                if !library.assemblies().has_windows_desktop()
+                    && is_library(&["System", "Windows"]) =>
+            {
+                Some(
+                    "Windows Forms and WPF are included only in the .NET SDK for Windows"
+                        .to_string(),
+                )
+            }
+            _ => None,
+        }
+    }
+
+    /// 別のモジュールにある`name`を、`scope`で使う方法
+    fn suggest_import(&self, scope: &[String], name: &str, kind: NameKind) -> Option<String> {
+        let mut found = vec![];
+        let mut modules = vec![("crate".to_string(), Rc::clone(&self.namespace))];
+        while let Some((path, module)) = modules.pop() {
+            let module = module.borrow();
+            if module
+                .find_item(name, kind)
+                .is_some_and(|def| def.vis().is_visible_from(scope))
+            {
+                found.push(format!("`use {path}::{name};`"));
+            }
+            for child in module.children.iter().rev() {
+                let NameSpace { name, vis, .. } = &*child.borrow();
+                if name == FOREIGN_MODULE {
+                    modules.push((path.clone(), Rc::clone(child)));
+                } else if name == STD_MODULE {
+                    modules.push(("std".to_string(), Rc::clone(child)));
+                } else if !is_block(name) && vis.is_visible_from(scope) {
+                    modules.push((format!("{path}::{name}"), Rc::clone(child)));
+                }
+            }
+        }
+        if found.is_empty()
+            && kind == NameKind::Type
+            && let Ok(library) = self.library()
+        {
+            // 同じ名前の型が多い場合もあるので、いくつかだけを表示する
+            found.extend(
+                library
+                    .suggest(name)
+                    .iter()
+                    .take(3)
+                    .map(|path| format!("`use {path};`")),
+            );
+        }
+        match found.len() {
+            0 => None,
+            1 => Some(format!("consider importing it: {}", found[0])),
+            _ => Some(format!(
+                "consider importing one of these: {}",
+                found.join(", ")
+            )),
+        }
+    }
+
+    /// 全ての`use`が正しいかを調べる。標準ライブラリの`use`は、テストで調べているので、毎回は調べない
+    pub fn check_imports(&self) {
+        self.check_imports_of(&self.namespace);
+    }
+
+    pub fn check_imports_of(&self, module: &Module<'a>) {
+        let mut invalid = vec![];
+        self.check_imports_in(module, &mut invalid);
+        // 誤っている`use`どうしが、互いに参照している場合
+        if let Some((at, path)) = invalid.first()
+            && !at.any_deny()
+        {
+            e0032(*at, path, None);
+        }
+    }
+
+    /// `invalid`は、別の`use`が誤っているために、取り込めないもの
+    fn check_imports_in<'s>(
+        &'s self,
+        module: &Module<'a>,
+        invalid: &mut Vec<(Location<'s>, String)>,
+    ) {
+        let module = module.borrow();
+        let mut imported: Vec<(&str, NameKind)> = vec![];
+        for import in &module.imports {
+            let at = self.at(import.token);
+            let mut report = |cause| {
+                let path = import.path.segments.join("::");
+                let help = match cause {
+                    Cause::NotFound(_) | Cause::Other(_) => {
+                        self.explain_missing_library(&import.path.segments)
+                    }
+                    _ => None,
+                };
+                match cause {
+                    Cause::NotFound(Some(class)) => e0032(
+                        at,
+                        &path,
+                        Some(&format!("`{class}` is not a module or an enum")),
+                    ),
+                    Cause::NotFound(None) | Cause::Cyclic => e0032(at, &path, None),
+                    Cause::Other(message) => e0032(at, &path, Some(&message)),
+                    Cause::Private(item) => e0031(at, &item),
+                    Cause::InvalidImport => invalid.push((at, path)),
+                }
+                if let Some(help) = help {
+                    at.help(&help);
+                }
+            };
+            let Some(name) = &import.name else {
+                match Resolver::new(self).resolve(&import.path, NameKind::Type) {
+                    Ok(Found {
+                        def: Def::Module(_) | Def::Enum(_) | Def::Namespace(_),
+                        ..
+                    }) => (),
+                    Ok(Found {
+                        def: Def::Class(cl),
+                        ..
+                    }) if cl.borrow().variants.is_some() => (),
+                    Ok(_) => e0000(
+                        at,
+                        &format!("`{}` is not a module or an enum", import.path.name()),
+                    ),
+                    Err(cause) => report(cause),
+                }
+                continue;
+            };
+            let mut causes = vec![];
+            let mut hidden = vec![];
+            for kind in [NameKind::Type, NameKind::Value] {
+                match Resolver::new(self).resolve_import(import, kind) {
+                    Ok(found) => {
+                        if !found.vis.includes(&import.vis) {
+                            hidden.push(found.describe(import.path.name()));
+                        }
+                        let is_duplicated = imported.contains(&(name, kind))
+                            || find_own_item(&module, name, kind).is_some();
+                        if is_duplicated && name != "_" {
+                            e0005(at, name);
+                            break;
+                        }
+                        imported.push((name, kind));
+                    }
+                    Err(cause) => causes.push(cause),
+                }
+            }
+            if causes.len() == 2 {
+                // 関数が見つからないことよりも、途中のモジュールが見つからないことなどを優先する
+                let i = causes
+                    .iter()
+                    .position(|cause| !matches!(cause, Cause::NotFound(None) | Cause::Cyclic))
+                    .unwrap_or(0);
+                report(causes.swap_remove(i));
+            } else if hidden.len() + causes.len() == 2 {
+                e0000(
+                    at,
+                    &format!("{} is private, and cannot be re-exported", hidden[0]),
+                );
+            }
+        }
+        for child in module
+            .children
+            .iter()
+            .filter(|child| child.borrow().name != STD_MODULE)
+        {
+            self.check_imports_in(child, invalid);
+        }
+    }
+}

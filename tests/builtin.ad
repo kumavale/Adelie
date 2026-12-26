@@ -8,6 +8,4 @@ fn main() {
     // should panic
     //assert!({let a:bool=false;a});
     //assert_eq!({let a:i32=1;a}, 2);
-
-    println!("ok");
 }

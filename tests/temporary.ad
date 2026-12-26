@@ -1,0 +1,93 @@
+struct Point { x: i32, y: i32, }
+impl Point {
+    fn new(x: i32, y: i32) -> Point { Point { x, y } }
+    fn sum(&self) -> i32 { self.x + self.y }
+}
+
+struct Line { begin: Point, end: Point, }
+
+fn make_point(n: i32) -> Point { Point::new(n, n + 1) }
+
+fn string_param(n: i32) -> string { n.to_string() }
+fn field_param(p: Point) -> i32 { p.x }
+fn method_param(p: Point) -> i32 { p.sum() }
+fn nested_param(l: Line) -> i32 { l.begin.sum() + l.end.y }
+fn vec_param(skip: i32, v: Vec<i32>) -> i32 { v[1] + skip }
+fn index_param(v: Vec<i32>, i: i32) -> string { v[i].to_string() }
+
+fn numbers() -> Vec<i32> {
+    let mut v: Vec<i32> = Vec::new();
+    v.push(10);
+    v.push(20);
+    v
+}
+
+fn main() {
+    // 一部を使うだけなら、変数の値は移動しない
+    let kept = Point::new(1, 2);
+    assert_eq!(kept.x + kept.sum(), 4);
+    assert_eq!(Point::new(kept.x, kept.y).sum(), 3);
+    let line = Line { begin: kept, end: make_point(3) };
+    assert_eq!(line.begin.sum() + line.begin.x + line.end.y, 8);
+    assert_eq!(nested_param(line), 7);
+
+    // 引数
+    assert_eq!(string_param(3), "3");
+    assert_eq!(field_param(Point::new(1, 2)), 1);
+    assert_eq!(method_param(Point::new(1, 2)), 3);
+    assert_eq!(nested_param(Line { begin: Point::new(1, 2), end: Point::new(3, 4) }), 7);
+    assert_eq!(vec_param(5, numbers()), 25);
+    assert_eq!(index_param(numbers(), 1), "20");
+
+    // 関数の戻り値
+    assert_eq!(Point::new(1, 2).x, 1);
+    assert_eq!(Point::new(1, 2).sum(), 3);
+    assert_eq!(make_point(4).y, 5);
+    assert_eq!(make_point(4).sum().to_string(), "9");
+
+    // その他の式
+    let a: i32 = 1;
+    assert_eq!((5).to_string(), "5");
+    assert_eq!((a + 1).to_string(), "2");
+    assert_eq!((-a).to_string(), "-1");
+    assert_eq!(('a' as i32).to_string(), "97");
+    assert_eq!(({ let b: i32 = 6; b }).to_string(), "6");
+    assert_eq!((if a == 1 { 7 } else { 8 }).to_string(), "7");
+    assert_eq!(({ 9 }).to_string(), "9");
+    assert_eq!((Point { x: 1, y: 2 }).sum(), 3);
+
+    // Vecの要素
+    let mut points = Vec::new();
+    points.push(Point::new(1, 2));
+    points.push(Point::new(3, 4));
+    assert_eq!(points[1].x, 3);
+    assert_eq!(points[0].sum(), 3);
+    let v = numbers();
+    println!(v[0]);
+    println!("{} {}", v[1], v[a].to_string());
+
+    // Box
+    let b: Box<i32> = Box::new(42);
+    assert_eq!((*b).to_string(), "42");
+    let b: Box<Point> = Box::new(Point::new(5, 6));
+    let p = *b;
+    assert_eq!(p.sum(), 11);
+
+    names();
+}
+
+// コンパイラが作る変数とは、別のものになる
+fn names() {
+    let temporary_0 = 1;
+    let temporary_1 = 2;
+    let temporary_2 = 3;
+    let temporary_3 = 4;
+    let mut sum = 0;
+    for x in temporary_0..=make_point(temporary_3).sum() { sum += x; }
+    match make_point(sum) { Point { x, y } => assert_eq!(x + y, 91) }
+    assert_eq!(temporary_0 * 1000 + temporary_1 * 100 + temporary_2 * 10 + temporary_3, 1234);
+}
+
+// stdout:
+// 10
+// 20 20

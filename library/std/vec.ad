@@ -1,0 +1,26 @@
+// 可変長の配列
+
+use crate::iter::Rev;
+
+/// 同じ型の値を並べたもの。型引数を受け取る型はまだ書けないので、中身はコンパイラにある
+#[lang(name="Vec")]
+pub struct Vec {}
+
+/// `Vec`の値を1つずつ取り出すイテレータ。`into_iter`の場合は値を移動し、`iter`の場合は値をコピーする
+pub struct IntoIter<T> {
+    pub(crate) items: Vec<T>,
+    /// 次の値の番号
+    pub(crate) index: i32,
+    /// 最後の値の次の番号
+    pub(crate) end: i32,
+}
+
+impl<T> IntoIter<T> {
+    pub(crate) fn new(items: Vec<T>) -> IntoIter<T> {
+        let end = items.len();
+        IntoIter { items, index: 0, end }
+    }
+
+    /// 最後の値から順番に取り出すイテレータ
+    pub fn rev(self) -> Rev<IntoIter<T>> { Rev::new(self) }
+}

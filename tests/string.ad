@@ -1,0 +1,47 @@
+fn main() {
+    // エスケープ
+    let s = "\n\r\t\\\"\'\0a".chars();
+    assert_eq!(s[0] as i32, 10);
+    assert_eq!(s[1] as i32, 13);
+    assert_eq!(s[2] as i32, 9);
+    assert_eq!(s[3] as i32, 92);
+    assert_eq!(s[4] as i32, 34);
+    assert_eq!(s[5] as i32, 39);
+    assert_eq!(s[6] as i32, 0);
+    assert_eq!(s[7], 'a');
+
+    assert_eq!('\n' as i32, 10);
+    assert_eq!('\\' as i32, 92);
+    assert_eq!('\'' as i32, 39);
+    assert_eq!('"' as i32, 34);
+
+    let s = "\u{41}\u{3042}\u{01F427}\u{202e}".chars();
+    assert_eq!(s.len(), 5);
+    assert_eq!(s[0], 'A');
+    assert_eq!(s[1], 'あ');
+    assert_eq!("\u{1f427}", "🐧");
+    assert_eq!('\u{7d}', '}');
+    assert_eq!('\u{0}' as i32, 0);
+
+    // 複数行
+    assert_eq!("a
+b", "a\nb");
+    assert_eq!("a\
+        b", "ab");
+
+    // ASCII以外
+    let s = "あ\0い".chars();
+    assert_eq!(s[0], 'あ');
+    assert_eq!(s[2], 'い');
+
+    // 文字列化される式に、エスケープが必要な文字を含む場合
+    assert!("\"\\\n" == "\"\\\n");
+
+    print!("a\tb \"q\" \\\n");
+    println!("{}\t{}\n", "c", "d");
+}
+
+// stdout:
+// a	b "q" \
+// c	d
+//

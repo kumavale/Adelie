@@ -1,0 +1,386 @@
+//! コマンドラインの引数
+
+use std::env::consts::EXE_EXTENSION;
+use std::ffi::OsString;
+use std::io::IsTerminal;
+use std::path::{Path, PathBuf, is_separator};
+use std::{env, io};
+
+const HELP: &str = "\
+The compiler of the Adelie programming language
+
+Usage: adelie build [OPTIONS] <FILE>
+       adelie run [OPTIONS] <FILE> [ARGS]...
+       adelie check [OPTIONS] <FILE>
+
+Commands:
+  build  Compile the program
+  run    Compile the program and run it. The arguments after <FILE> are passed to the program
+  check  Report the errors without writing any files
+
+Options:
+  -o, --output <PATH>  Write the output to the file or the directory <PATH>
+      --emit <KIND>    What `build` outputs:
+                         `exe` (default): a single executable file
+                         `dll`: the files to run with the `dotnet` command
+                         `il`: only the IL, which does not require ilasm
+      --color <WHEN>   Color the messages: `auto` (default), `always` or `never`
+  -q, --quiet          Do not print the progress
+  -h, --help           Print this help
+  -V, --version        Print the version
+
+Environment variables:
+  ADELIE_ILASM  The path of ilasm. By default, the one installed from NuGet is used
+  NO_COLOR      Do not color the messages, unless `--color always` is specified
+";
+
+type Result<T> = std::result::Result<T, String>;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Command {
+    Build,
+    Run,
+    Check,
+}
+
+impl Command {
+    fn find(name: &str) -> Option<Self> {
+        match name {
+            "build" => Some(Command::Build),
+            "run" => Some(Command::Run),
+            "check" => Some(Command::Check),
+            _ => None,
+        }
+    }
+}
+
+/// 出力するもの
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Emit {
+    /// `Dll`を埋め込んだ、1つの実行ファイル
+    Exe,
+    /// `dotnet`コマンドで実行できる一式
+    Dll,
+    /// `.il`だけ
+    Il,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub struct Options {
+    pub command: Command,
+    /// 最初のファイル
+    pub input: String,
+    /// 出力する`.il`の場所。他のファイルは、同じディレクトリに出力する。
+    /// `.il`を出力しない場合も、他のファイルの名前を決めるために使う
+    pub il_path: PathBuf,
+    pub emit: Emit,
+    /// メッセージに色を付けるか
+    pub color: bool,
+    pub quiet: bool,
+    /// 実行するプログラムに渡す引数
+    pub args: Vec<OsString>,
+}
+
+/// 引数で指定されたこと
+#[derive(Debug, PartialEq, Eq)]
+pub enum Action {
+    Compile(Options),
+    /// 標準出力に表示して終了する
+    Print(String),
+}
+
+/// `args`は、コンパイラ自身のパスを含まない。使い方の誤りは`Err`になる
+pub fn parse(args: impl IntoIterator<Item = OsString>) -> Result<Action> {
+    let mut args = args.into_iter();
+    let (mut command, mut input) = (None, None::<String>);
+    let (mut output, mut emit, mut color, mut quiet) = (None, None, None, false);
+
+    // `run`では、ファイルより後ろの引数は、全てプログラムに渡す
+    while !(command == Some(Command::Run) && input.is_some()) {
+        let Some(arg) = args.next() else { break };
+        let arg = utf8(arg)?;
+        // `--name=value`
+        let (name, mut inline) = match arg.split_once('=') {
+            Some((name, value)) if name.starts_with("--") => (name, Some(value.to_string())),
+            _ => (arg.as_str(), None),
+        };
+        let mut value = || match inline.take() {
+            Some(value) => Ok(value),
+            None => args
+                .next()
+                .map_or_else(|| Err(format!("`{name}` requires a value")), utf8),
+        };
+        match name {
+            "-h" | "--help" => return Ok(Action::Print(HELP.to_string())),
+            "-V" | "--version" => {
+                return Ok(Action::Print(format!(
+                    "adelie {}\n",
+                    env!("CARGO_PKG_VERSION")
+                )));
+            }
+            "-q" | "--quiet" => quiet = true,
+            "-o" | "--output" => output = Some(value()?),
+            "--emit" => {
+                emit = Some(choose(
+                    name,
+                    &value()?,
+                    &[("exe", Emit::Exe), ("dll", Emit::Dll), ("il", Emit::Il)],
+                )?)
+            }
+            "--color" => {
+                color = Some(choose(
+                    name,
+                    &value()?,
+                    &[
+                        ("auto", None),
+                        ("always", Some(true)),
+                        ("never", Some(false)),
+                    ],
+                )?)
+            }
+            _ if name.starts_with('-') => return Err(format!("unknown option `{name}`")),
+            _ if command.is_none() => match Command::find(&arg) {
+                Some(found) => command = Some(found),
+                None if Path::new(&arg).extension().is_some() => {
+                    return Err(format!(
+                        "no command is specified: to compile the program, use `adelie build {arg}`"
+                    ));
+                }
+                None => return Err(format!("unknown command `{arg}`")),
+            },
+            _ if input.is_none() => input = Some(arg.clone()),
+            _ => {
+                return Err(format!(
+                    "unexpected argument `{arg}`: only the first file of the program can be specified"
+                ));
+            }
+        }
+        if inline.is_some() {
+            return Err(format!("`{name}` does not take a value"));
+        }
+    }
+
+    let command = command.ok_or("no command is specified")?;
+    let input = input.ok_or("no file is specified")?;
+    if command == Command::Check && output.is_some() {
+        return Err(
+            "`--output` cannot be used with `check`, which does not write any files".to_string(),
+        );
+    }
+    if command != Command::Build && emit.is_some() {
+        return Err("`--emit` can be used only with `build`".to_string());
+    }
+    // `run`は、`dotnet`コマンドで実行する
+    let emit = emit.unwrap_or(if command == Command::Build {
+        Emit::Exe
+    } else {
+        Emit::Dll
+    });
+    Ok(Action::Compile(Options {
+        command,
+        il_path: il_path(&input, output.as_deref(), emit)?,
+        input,
+        emit,
+        color: color.flatten().unwrap_or_else(use_color),
+        quiet,
+        // `cargo run`のように、`--`で区切ることもできる
+        args: args
+            .enumerate()
+            .filter(|(i, arg)| !(*i == 0 && arg == "--"))
+            .map(|(_, arg)| arg)
+            .collect(),
+    }))
+}
+
+fn utf8(arg: OsString) -> Result<String> {
+    arg.into_string()
+        .map_err(|arg| format!("the argument is not valid UTF-8: `{}`", arg.display()))
+}
+
+/// `choices`は、書き方と値の組
+fn choose<T: Copy>(name: &str, value: &str, choices: &[(&str, T)]) -> Result<T> {
+    choices
+        .iter()
+        .find(|(choice, _)| *choice == value)
+        .map(|(_, choice)| *choice)
+        .ok_or_else(|| {
+            let choices = choices
+                .iter()
+                .map(|(choice, _)| format!("`{choice}`"))
+                .collect::<Vec<_>>();
+            format!(
+                "invalid value `{value}` for `{name}`: expected one of {}",
+                choices.join(", ")
+            )
+        })
+}
+
+/// `output`は、`--output`の値。省略した場合は、最初のファイルと同じ場所に出力する。
+/// ファイルの場合は、拡張子を省略できる
+fn il_path(input: &str, output: Option<&str>, emit: Emit) -> Result<PathBuf> {
+    let default = Path::new(input).with_extension("il");
+    let Some(output) = output else {
+        return Ok(default);
+    };
+    let path = Path::new(output);
+    if output.ends_with(is_separator) || path.is_dir() {
+        return Ok(path.join(default.file_name().unwrap_or_default()));
+    }
+    let extensions: &[&str] = match emit {
+        Emit::Exe => &[EXE_EXTENSION],
+        Emit::Dll => &["dll"],
+        Emit::Il => &["il"],
+    };
+    let extension = path
+        .extension()
+        .and_then(|ext| ext.to_str())
+        .unwrap_or_default();
+    if extensions.contains(&extension) && !extension.is_empty() {
+        return Ok(path.with_extension("il"));
+    }
+    if ["ad", "il", "dll", "exe"].contains(&extension) {
+        let hint = if emit == Emit::Exe && ["il", "dll"].contains(&extension) {
+            format!(" without `--emit {extension}`")
+        } else {
+            String::new()
+        };
+        return Err(format!(
+            "the output file cannot end with `.{extension}`{hint}: `{output}`"
+        ));
+    }
+    // `my.app`の`.app`のように、拡張子ではない場合もある
+    let name = path
+        .file_name()
+        .ok_or_else(|| format!("invalid output file `{output}`"))?;
+    Ok(path.with_file_name(format!("{}.il", name.display())))
+}
+
+/// `--color auto`の場合に、メッセージに色を付けるか
+pub fn use_color() -> bool {
+    env::var_os("NO_COLOR").is_none_or(|value| value.is_empty()) && io::stderr().is_terminal()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn parse(args: &[&str]) -> Result<Action> {
+        super::parse(args.iter().map(OsString::from))
+    }
+
+    #[track_caller]
+    fn options(args: &[&str]) -> Options {
+        match parse(args) {
+            Ok(Action::Compile(options)) => options,
+            result => panic!("{result:?}"),
+        }
+    }
+
+    #[test]
+    fn commands() {
+        assert_eq!(options(&["build", "main.ad"]).command, Command::Build);
+        assert_eq!(options(&["check", "main.ad"]).command, Command::Check);
+        assert_eq!(
+            options(&["-q", "run", "main.ad"]),
+            options(&["run", "-q", "main.ad"])
+        );
+        // コマンドの後ろは、ファイルの名前になる
+        assert_eq!(options(&["run", "check"]).input, "check");
+    }
+
+    #[test]
+    fn program_args() {
+        assert_eq!(
+            options(&["run", "-q", "main.ad", "-q", "--help", "x"]).args,
+            ["-q", "--help", "x"]
+        );
+        assert_eq!(
+            options(&["run", "main.ad", "--", "a", "--"]).args,
+            ["a", "--"]
+        );
+        assert!(options(&["run", "main.ad"]).args.is_empty());
+    }
+
+    #[test]
+    fn output() {
+        let check = |args: &[&str], expect: &str| {
+            let args = [&["build", "a/main.ad"], args].concat();
+            assert_eq!(options(&args).il_path, Path::new(expect));
+        };
+        check(&[], "a/main.il");
+        check(&["-o", "b/app"], "b/app.il");
+        check(&["--emit=dll", "-o", "b/app.dll"], "b/app.il");
+        check(&["--output=my.app"], "my.app.il");
+        check(&["--emit=dll", "--output=my.app.dll"], "my.app.il");
+        check(&["-o", "missing/"], "missing/main.il");
+        check(&["-o", "src"], "src/main.il");
+        check(&["--emit", "il", "-o", "app"], "app.il");
+        check(&["--emit", "il", "-o", "app.il"], "app.il");
+        #[cfg(windows)]
+        check(&["-o", "app.exe"], "app.il");
+    }
+
+    #[test]
+    fn emit() {
+        assert_eq!(options(&["build", "main.ad"]).emit, Emit::Exe);
+        assert_eq!(options(&["build", "--emit=dll", "main.ad"]).emit, Emit::Dll);
+        assert_eq!(options(&["run", "main.ad"]).emit, Emit::Dll);
+    }
+
+    #[test]
+    fn wrong_usage() {
+        let check = |args: &[&str], expect: &str| assert_eq!(parse(args), Err(expect.to_string()));
+        check(&[], "no command is specified");
+        check(&["-q"], "no command is specified");
+        check(
+            &["main.ad"],
+            "no command is specified: to compile the program, use `adelie build main.ad`",
+        );
+        check(&["biuld", "main.ad"], "unknown command `biuld`");
+        check(&["build"], "no file is specified");
+        check(
+            &["build", "main.ad", "sub.ad"],
+            "unexpected argument `sub.ad`: only the first file of the program can be specified",
+        );
+        check(&["build", "main.ad", "-x"], "unknown option `-x`");
+        check(&["build", "main.ad", "--foo=1"], "unknown option `--foo`");
+        check(&["build", "main.ad", "-o"], "`-o` requires a value");
+        check(
+            &["build", "main.ad", "--quiet=1"],
+            "`--quiet` does not take a value",
+        );
+        check(
+            &["build", "main.ad", "--color", "red"],
+            "invalid value `red` for `--color`: expected one of `auto`, `always`, `never`",
+        );
+        check(
+            &["build", "main.ad", "-o", "app.ad"],
+            "the output file cannot end with `.ad`: `app.ad`",
+        );
+        check(
+            &["build", "main.ad", "-o", "app.il"],
+            "the output file cannot end with `.il` without `--emit il`: `app.il`",
+        );
+        check(
+            &["build", "main.ad", "-o", "app.dll"],
+            "the output file cannot end with `.dll` without `--emit dll`: `app.dll`",
+        );
+        check(&["build", "main.ad", "-o", ""], "invalid output file ``");
+        check(
+            &["build", "main.ad", "--emit=il", "-o", "app.dll"],
+            "the output file cannot end with `.dll`: `app.dll`",
+        );
+        check(
+            &["build", "main.ad", "--emit=dll", "-o", "app.exe"],
+            "the output file cannot end with `.exe`: `app.exe`",
+        );
+        check(
+            &["run", "--emit", "dll", "main.ad"],
+            "`--emit` can be used only with `build`",
+        );
+        check(
+            &["check", "main.ad", "-o", "app.dll"],
+            "`--output` cannot be used with `check`, which does not write any files",
+        );
+    }
+}

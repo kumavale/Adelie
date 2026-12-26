@@ -1,0 +1,156 @@
+// `Option`と`Result`の値を取り出す演算子`?`
+
+struct Point { x: i32, y: i64, label: string }
+
+fn small(n: i32) -> Option<i32> { if n > 2 { None } else { Some(n) } }
+
+fn check(n: i32) -> Result<i32, string> { if n < 0 { Err(n.to_string() + " is negative") } else { Ok(n) } }
+
+fn next(n: i32) -> Result<Option<i32>, string> {
+    if n > 5 { Err("too big") } else if n > 3 { Ok(None) } else { Ok(Some(n + 1)) }
+}
+
+fn sum(a: i32, b: i32, c: i32) -> i32 { a * 100 + b * 10 + c }
+
+/// 途中まで計算した値が、スタックに残っている状態で戻る
+fn args(n: i32) -> Option<i32> { Some(1000 + sum(small(n)?, small(n + 1)?, small(n + 2)?)) }
+
+fn fields(n: i32) -> Option<Point> { Some(Point { x: small(n)?, y: 5i64, label: "#" + small(n + 1)?.to_string() }) }
+
+fn conditions(n: i32) -> Option<bool> { Some(small(n)? > 0 && small(n + 1)? > 1 || small(n + 2)? == 2) }
+
+fn elements(n: i32) -> Option<i32> {
+    let mut v = Vec::new();
+    v.push(small(n)?);
+    v.push(5);
+    v[small(n)?] = small(n + 1)?;
+    v[1] += small(n + 1)?;
+    let r = &v;
+    Some(-small(n)? + r[small(n)?] + r[1])
+}
+
+fn branches(n: i32) -> Option<string> {
+    Some(match small(n)? {
+        0 => "zero",
+        x if small(x + 1)? > 1 => "one",
+        _ => "other",
+    })
+}
+
+fn loops(start: i32) -> Result<i32, string> {
+    let mut n = start;
+    let mut count = 0;
+    while let Some(x) = next(n)? {
+        n = x;
+        count += 1;
+    }
+    while check(count)? > 100 {}
+    loop {
+        count += 10 * check(1)?;
+        if count > 25 { return Ok(count); }
+    }
+}
+
+/// エラーの型は、`map_err`で変換する。値の型は違っていてもよい
+fn convert(n: i32) -> Result<string, i32> {
+    let n = check(n).map_err(|e| e.len())?;
+    let small = small(n).ok_or(-1)?;
+    check(small).ok();
+    Ok(small.to_string())
+}
+
+fn nested(n: i32) -> Option<i32> { Some(next(n).ok()?? + 1) }
+
+/// 使わない値は捨てる
+fn discard(n: i32) -> Result<bool, string> {
+    check(n)?;
+    check(n)?.to_string();
+    Ok(true)
+}
+
+fn moved(v: Option<Vec<i32>>) -> Option<i32> {
+    let v = v?;
+    Some(v.len() + v[0])
+}
+
+struct Stack<T> { items: Vec<T> }
+
+impl<T> Stack<T> {
+    fn pop_pair(&mut self) -> Option<Vec<T>> {
+        let mut pair = Vec::new();
+        pair.push(self.items.pop()?);
+        pair.push(self.items.pop()?);
+        Some(pair)
+    }
+}
+
+trait Size {
+    fn size(&self) -> Option<i32>;
+    fn double(&self) -> Option<i32> { Some(self.size()? * 2) }
+}
+
+impl Size for i32 {
+    fn size(&self) -> Option<i32> { small(*self) }
+}
+
+fn closures() {
+    let add = |n: i32| Some(small(n)? + 1);
+    assert_eq!(add(1), Some(2));
+    assert_eq!(add(5), None);
+    let text = |n: i32| {
+        let n = check(n)?;
+        Ok(n.to_string())
+    };
+    assert_eq!(text(1), Ok("1"));
+    assert_eq!(text(-1), Err("-1 is negative"));
+    // クロージャの中の`?`は、クロージャから戻る
+    assert_eq!(Some(2).and_then(|x| Some(small(x)? + small(x + 1)?)), None);
+    let annotated = |n: i32| -> Option<i32> { Some(small(n)?) };
+    assert_eq!(annotated(3), None);
+}
+
+fn main() {
+    assert_eq!(args(0), Some(1012));
+    assert_eq!(args(1), None);
+    assert_eq!(args(2), None);
+    assert_eq!(args(3), None);
+    let point = fields(1).unwrap();
+    assert_eq!(point.x.to_string() + point.y.to_string() + point.label, "15#2");
+    assert!(fields(2).is_none());
+    assert_eq!(conditions(0), Some(true));
+    assert_eq!(conditions(1), Some(true));
+    assert_eq!(conditions(3), None);
+    assert_eq!(elements(0), Some(7));
+    assert_eq!(elements(1), Some(7));
+    assert_eq!(elements(2), None);
+    assert_eq!(branches(0), Some("zero"));
+    assert_eq!(branches(1), Some("one"));
+    assert_eq!(branches(2), None);
+    assert_eq!(loops(0), Ok(34));
+    assert_eq!(loops(6), Err("too big"));
+    assert_eq!(convert(1), Ok("1"));
+    assert_eq!(convert(3), Err(-1));
+    assert_eq!(convert(-5), Err(14));
+    assert_eq!(nested(1), Some(3));
+    assert_eq!(nested(4), None);
+    assert_eq!(nested(6), None);
+    assert_eq!(discard(1), Ok(true));
+    assert_eq!(discard(-1), Err("-1 is negative"));
+    assert_eq!(moved(None), None);
+    let mut v = Vec::new();
+    v.push(8);
+    assert_eq!(moved(Some(v)), Some(9));
+
+    let mut stack = Stack { items: Vec::new() };
+    stack.items.push("a");
+    stack.items.push("b");
+    stack.items.push("c");
+    let pair = stack.pop_pair().unwrap();
+    assert_eq!(pair[0] + pair[1], "cb");
+    assert!(stack.pop_pair().is_none());
+    assert_eq!(stack.items.len(), 0);
+
+    assert_eq!(1.double(), Some(2));
+    assert_eq!(3.double(), None);
+    closures();
+}

@@ -1,0 +1,186 @@
+# Iterators
+
+Something that values can be taken out of one by one is called an iterator. An iterator is a value of a type that implements the [trait](trait.md) `Iterator`. You can loop over it with [`for`](control.md#for), or convert it with methods such as `map` and `collect`.
+
+```rust
+fn main() {
+    // Square the even numbers from 0 to 9, and put them in a `Vec`
+    let squares = (0..10).filter(|x| *x % 2 == 0).map(|x| x * x).collect();
+    println!(squares.len());  // 5
+    println!(squares[4]);  // 64
+    println!(squares.iter().sum());  // 120
+}
+```
+
+## Ranges
+
+`a..b` and `a..=b` are iterators. You can not only write them directly in `for`, but also store them in variables and pass them to functions. They work with values of type `i32`, `i64` and `char`.
+
+```rust
+use std::ops::Range;
+
+fn sum(range: Range<i32>) -> i32 {
+    let mut total = 0;
+    for x in range { total += x; }
+    total
+}
+fn main() {
+    let range = 1..4;
+    println!("{} {}", range.start, range.end);  // 1 4
+    println!(sum(range.clone()));  // 6
+    println!(sum(range));  // 6
+    println!(sum(range));  // compile error
+}
+```
+
+- `a..b` is of type `Range<T>`, and `a..=b` is of type `RangeInclusive<T>`. Both are in [`std::ops`](../standard-library/std.md#stdops).
+- Ranges are not `Copy`, so passing them [moves](ownership.md) them. To use the same range twice, copy it with `clone()`.
+- `a..` and `..b` can only be used in [patterns](pattern.md).
+
+## Vec
+
+Use the following methods to create an iterator from a `Vec`.
+
+| Notation        | Values                 | `v`                    |
+| :-------------- | :--------------------- | :--------------------- |
+| `v.iter()`      | Copies of the elements | Can be used afterwards |
+| `v.into_iter()` | The elements           | Moved                  |
+
+`v.iter()` can only be used if the type of the elements is [`Copy`](standard-trait.md#copy), such as numbers and `string`. Unlike Rust, it returns values instead of references.
+
+```rust
+struct Name { text: string }
+
+fn main() {
+    let mut scores = Vec::new();
+    scores.push(70);
+    scores.push(95);
+    scores.push(80);
+    println!(scores.iter().max().unwrap());  // 95
+    println!(scores.iter().map(|x| x + 1).sum());  // 248
+    println!(scores.len());  // 3
+
+    let mut names = Vec::new();
+    names.push(Name { text: "Taro" });
+    names.push(Name { text: "Hanako" });
+    names.iter();  // compile error
+    println!(names.into_iter().map(|name| name.text.len()).sum());  // 10
+}
+```
+
+If the type is not `Copy` and you want to use the `Vec` afterwards, get references with [`for x in &v`](control.md#for), or write `v.clone().into_iter()`.
+
+## Methods
+
+The following methods return another iterator. They do not calculate anything until the values are taken out.
+
+| Method             | Values                                                                                                   |
+| :----------------- | :------------------------------------------------------------------------------------------------------- |
+| `it.map(f)`        | Each value converted with `f`                                                                            |
+| `it.filter(f)`     | The values for which `f` returns `true`. A reference to the value is passed to `f`                       |
+| `it.take(n)`       | The first `n` values                                                                                     |
+| `it.take_while(f)` | The values before the first one for which `f` returns `false`. A reference to the value is passed to `f` |
+| `it.skip(n)`       | The values after the first `n` ones                                                                      |
+| `it.step_by(n)`    | Every `n`-th value, starting from the first one. It `panic!`s if `n` is `0` or less                      |
+| `it.chain(other)`  | The values of `it`, followed by the values of `other`                                                    |
+| `it.rev()`         | The values in the reverse order. It can only be used with ranges, `v.iter()` and `v.into_iter()`         |
+
+The following methods take the values out, and calculate the result.
+
+| Method                   | Returns                                                                                                                                      |
+| :----------------------- | :------------------------------------------------------------------------------------------------------------------------------------------- |
+| `it.collect()`           | A `Vec` that contains all values                                                                                                             |
+| `it.count()`             | The number of values                                                                                                                         |
+| `it.sum()`               | The sum of all values. The type of the values must implement [`Add`](standard-trait.md#operators) and [`Default`](standard-trait.md#default) |
+| `it.min()`, `it.max()`   | The smallest and the largest value, as an [`Option`](option-result.md)                                                                       |
+| `it.fold(init, f)`       | The result of starting from `init`, and repeating `result = f(result, value)`                                                                |
+| `it.any(f)`, `it.all(f)` | Whether `f` returns `true` for any value, or for all values                                                                                  |
+| `it.find(f)`             | The first value for which `f` returns `true`, as an `Option`. A reference to the value is passed to `f`                                      |
+
+```rust
+fn show<I: Iterator<Item = i32>>(items: I) {
+    println!(items.fold("", |text, x| text + x.to_string() + " "));
+}
+fn main() {
+    show((0..10).skip(7));  // 7 8 9
+    show((0..10).step_by(4));  // 0 4 8
+    show((0..3).chain(7..9));  // 0 1 2 7 8
+    show((0..3).rev());  // 2 1 0
+    show((1..100).map(|x| x * x).take_while(|x| *x < 20));  // 1 4 9 16
+
+    println!((1..=5).any(|x| x == 3));  // True
+    println!((1..=5).find(|x| *x * *x > 10).unwrap());  // 4
+    println!((1..1).max().is_none());  // True
+}
+```
+
+## Defining your own iterator
+
+To implement `Iterator`, write the function `next`. It returns the next value as `Some`, and `None` when there are no more values. Write the type of the values as `type Item = Type;`. The methods above can then be used without writing them.
+
+```rust
+struct Fibonacci { a: i32, b: i32 }
+
+impl Iterator for Fibonacci {
+    type Item = i32;
+
+    fn next(&mut self) -> Option<i32> {
+        let value = self.a;
+        self.a = self.b;
+        self.b += value;
+        Some(value)
+    }
+}
+
+fn main() {
+    for x in (Fibonacci { a: 0, b: 1 }) {
+        if x > 10 { break; }
+        println!(x);  // 0 1 1 2 3 5 8
+    }
+    println!((Fibonacci { a: 0, b: 1 }).take(10).sum());  // 88
+}
+```
+
+- To write the value of a struct directly after `in` of `for`, enclose it in `( )`.
+- An iterator cannot return references. It is an error to write `type Item = &T;`.
+- You cannot override the methods other than `next` in `impl`.
+
+`for` moves the iterator. To take some values out and use the rest later, call `next` with `while let`.
+
+```rust
+fn main() {
+    let mut range = 0..5;
+    while let Some(x) = range.next() {
+        if x == 2 { break; }
+    }
+    println!(range.count());  // 2
+}
+```
+
+## Receiving iterators in functions
+
+To write a function that receives any iterator, add the [bound](trait.md#trait-bounds) `I: Iterator`. The type of the values is `I::Item`.
+
+```rust
+// An iterator whose values can be shown
+fn print_all<I: Iterator>(items: I) where I::Item: Display {
+    for item in items { println!(item); }
+}
+// An iterator of `i32` values
+fn average<I: Iterator<Item = i32>>(items: I) -> f64 {
+    let mut total = 0;
+    let mut count = 0;
+    for item in items {
+        total += item;
+        count += 1;
+    }
+    total as f64 / count as f64
+}
+fn main() {
+    print_all('a'..='c');  // a b c
+    println!(average(1..=4));  // 2.5
+    average("a".chars().into_iter());  // compile error
+}
+```
+
+> `Iterator` and `IEnumerable<T>` of .NET are different things. You cannot pass a value that implements `Iterator` to a .NET method that receives an `IEnumerable<T>`. Convert it to a `Vec` with `collect()` first.

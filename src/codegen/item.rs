@@ -1,0 +1,517 @@
+//! モジュール、型、関数ごとに、型検査とコード生成を行う
+
+use crate::analysis::flow::{Check, check_flow};
+use crate::analysis::typing::closure::closure_returns_unit;
+use crate::analysis::typing::infer::infer_function;
+use crate::codegen::call::report_result_type;
+use crate::codegen::gen_il;
+use crate::codegen::il::{Il, IlClass, IlClassKind, IlEnum, IlFunc, IlFuncKind, IlManifest};
+use crate::codegen::trait_item::{gen_trait, gen_trait_functions, gen_trait_impl};
+use crate::codegen::unit::{Adapter, push_il_unit};
+use crate::dotnet::assembly::{WINDOWS_DESKTOP, assembly_name};
+use crate::dotnet::{Dependencies, GUI_ASSEMBLIES};
+use crate::error::{e0000, e0012};
+use crate::program::class::{Class, EnumDef, VARIANT_TAG, slot_name};
+use crate::program::function::{Closure, Function};
+use crate::program::il_types::{il_class_name, il_name};
+use crate::program::namespace::{NameSpace, is_block};
+use crate::program::object::{Object, ObjectKind, SymbolTable};
+use crate::program::traits::Bound;
+use crate::program::types::{RRType, Type, TypeParam};
+use crate::program::{Declaration, Program, Reached};
+use crate::standard::{STD_MODULE, is_std};
+use crate::syntax::ast::Access;
+use crate::syntax::parser::attribute::parse_public_key_token;
+use std::rc::Rc;
+
+/// プログラム全体のILを生成する。エラーがある場合は、`program.errors`に報告して、途中までの結果を返す
+pub fn gen_program(program: &Program) -> Il {
+    let mut il = Il {
+        manifest: gen_manifest(program),
+        enums: vec![],
+        classes: vec![],
+    };
+    gen_namespace(program, &mut il, &program.namespace.borrow(), &[]);
+    let extended = program
+        .extensions
+        .iter()
+        .flat_map(|im| &im.functions)
+        .filter(|func| !is_std(&func.path));
+    let funcs = gen_functions(program, &mut il, extended, |func| func.il_name());
+    if !funcs.is_empty() {
+        il.classes.push(gen_static_class(program, funcs));
+    }
+    program
+        .traits
+        .iter()
+        .filter(|tr| !is_std(&tr.path))
+        .for_each(|tr| gen_trait(program, &mut il, tr));
+    program
+        .trait_impls
+        .iter()
+        .filter(|im| !is_std(&im.scope))
+        .for_each(|im| gen_trait_impl(program, &mut il, im));
+    gen_std(program, &mut il);
+    let adapters = program.adapters.take();
+    if !adapters.is_empty() {
+        il.classes.push(gen_static_class(
+            program,
+            adapters.iter().map(Adapter::gen_il).collect(),
+        ));
+    }
+    if let Some(library) = program.loaded_library() {
+        let mut used = il
+            .used_assemblies()
+            .into_iter()
+            .filter(|name| library.assemblies().has_assembly(name))
+            .collect::<Vec<_>>();
+        used.sort();
+        used.iter()
+            .for_each(|name| il.manifest.push_asm(name, None));
+
+        let frameworks = library
+            .frameworks(&used.into_iter().collect())
+            .unwrap_or_default();
+        let uses_windows_desktop = frameworks
+            .iter()
+            .any(|framework| framework.name == WINDOWS_DESKTOP);
+        for func in il.classes.iter_mut().flat_map(|class| &mut class.funcs) {
+            func.is_sta_thread = func.is_entrypoint && uses_windows_desktop;
+        }
+    }
+    il
+}
+
+/// 生成したILを実行するために必要なもの
+pub fn dependencies(program: &Program, il: &Il) -> Dependencies {
+    let used_assemblies = il.used_assemblies();
+    Dependencies {
+        frameworks: program
+            .loaded_library()
+            .and_then(|library| library.frameworks(&used_assemblies)),
+        is_gui: GUI_ASSEMBLIES
+            .iter()
+            .any(|name| used_assemblies.contains(*name)),
+        assemblies: program
+            .linked()
+            .unwrap_or_default()
+            .iter()
+            .map(|linked| linked.path.clone())
+            .collect(),
+    }
+}
+
+fn gen_manifest(program: &Program) -> IlManifest {
+    let mut manifest = IlManifest::new(&program.name);
+
+    // 内部で使用
+    manifest.push_asm("System.Runtime", None);
+    manifest.push_asm("System.Console", None);
+    manifest.push_asm("System.Collections", None);
+    manifest.push_asm("adelie_std", None);
+
+    // externブロックで使用
+    for assembly in &program.references {
+        let name = assembly.find_value("name").unwrap();
+        let token = assembly.find_value("publickeytoken");
+        manifest.push_asm(assembly_name(name), token.and_then(parse_public_key_token));
+    }
+
+    manifest
+}
+
+fn gen_namespace<'a>(
+    program: &Program<'a>,
+    il: &mut Il,
+    namespace: &NameSpace<'a>,
+    path: &[String],
+) {
+    if namespace.is_foreign || is_block(&namespace.name) || namespace.name == STD_MODULE {
+        return;
+    }
+    for cl in &namespace.classes {
+        let cl = cl.borrow();
+        let funcs = gen_functions(
+            program,
+            il,
+            cl.impls.iter().flat_map(|im| &im.functions),
+            |func| func.name.clone(),
+        );
+        il.classes.push(gen_struct(&cl, funcs));
+    }
+    il.enums
+        .extend(namespace.enums.iter().map(|ed| gen_enum(ed, path)));
+
+    let funcs = gen_functions(program, il, &namespace.functions, |func| {
+        il_name(path, &func.name)
+    });
+    il.classes.push(gen_static_class(program, funcs));
+
+    for child in &namespace.children {
+        let child = child.borrow();
+        gen_namespace(
+            program,
+            il,
+            &child,
+            &[path, std::slice::from_ref(&child.name)].concat(),
+        );
+    }
+}
+
+/// 標準ライブラリのうち、使ったもの。それを生成する時に、さらに別のものを使うこともある
+fn gen_std(program: &Program, il: &mut Il) {
+    let mut structs = vec![];
+    let mut methods = vec![];
+    let mut static_funcs = vec![];
+    while let Some(reached) = program.next_reached() {
+        match reached {
+            Reached::Class(cl) => structs.push(cl),
+            Reached::Enum(ed) => il.enums.push(gen_enum(&ed, &ed.path)),
+            Reached::Fn(func) => {
+                static_funcs.extend(gen_functions(program, il, [&func], |func| func.il_name()))
+            }
+            Reached::AssociatedFn(cl, func) => methods.push((
+                cl,
+                gen_functions(program, il, [&func], |func| func.name.clone()),
+            )),
+            Reached::FinalFn(tr, func) => {
+                static_funcs.extend(gen_functions(program, il, [&func], |func| {
+                    tr.il_default_name(&func.name)
+                }))
+            }
+            Reached::Trait(tr) => gen_trait(program, il, &tr),
+            Reached::TraitImpl(im) => gen_trait_impl(program, il, &im),
+        }
+    }
+    il.classes.extend(structs.into_iter().map(|cl| {
+        let funcs = methods
+            .iter()
+            .filter(|(owner, _)| Rc::ptr_eq(owner, &cl))
+            .flat_map(|(_, funcs)| funcs.clone())
+            .collect();
+        gen_struct(&cl.borrow(), funcs)
+    }));
+    if !static_funcs.is_empty() {
+        il.classes.push(gen_static_class(program, static_funcs));
+    }
+}
+
+/// 型に属さない関数を入れるクラス。ILでは、同じ名前のクラスは1つにまとまる
+pub(super) fn gen_static_class(program: &Program, funcs: Vec<IlFunc>) -> IlClass {
+    IlClass {
+        name: program.name.clone(),
+        generics: vec![],
+        kind: IlClassKind::Static,
+        interfaces: vec![],
+        fields: vec![],
+        funcs,
+    }
+}
+
+/// 型や関数の宣言に書く型引数
+pub(super) fn gen_generics(generics: &[TypeParam]) -> Vec<String> {
+    generics
+        .iter()
+        .map(|param| format!("'{}'", param.name))
+        .collect()
+}
+
+/// 条件の実装を受け取る型引数。`convert`は、条件に含まれる型引数を番号で表す関数
+pub(super) fn gen_bounds(
+    program: &Program,
+    bounds: &[Bound],
+    convert: impl Fn(&RRType) -> RRType,
+) -> Vec<String> {
+    let interface = |bound: &Bound| {
+        program.il_interface(
+            &bound.of_trait,
+            &bound.trait_args().iter().map(&convert).collect::<Vec<_>>(),
+        )
+    };
+    bounds
+        .iter()
+        .map(|bound| format!("({}) '{}'", interface(bound), bound.witness.name))
+        .collect()
+}
+
+fn gen_struct(cl: &Class, mut funcs: Vec<IlFunc>) -> IlClass {
+    let mut fields = gen_fields(&cl.field);
+    if let Some(variants) = &cl.variants {
+        fields.push(format!(".field public int32 '{VARIANT_TAG}'"));
+        fields.extend(
+            cl.slots()
+                .0
+                .iter()
+                .enumerate()
+                .map(|(i, ty)| format!(".field public {} '{}'", ty.to_ilstr(), slot_name(i))),
+        );
+        funcs.extend((0..variants.len()).map(|index| gen_constructor(cl, index)));
+    }
+    IlClass {
+        name: il_class_name(&cl.path, &cl.name, cl.generics.len()),
+        generics: gen_generics(&cl.generics),
+        kind: IlClassKind::Struct,
+        interfaces: vec![],
+        fields,
+        funcs,
+    }
+}
+
+/// フィールドの値を受け取って、`enum`の`index`番目の値を作る関数
+fn gen_constructor(cl: &Class, index: usize) -> IlFunc {
+    let variant = &cl.variants.as_ref().unwrap()[index];
+    let ty = cl.ty();
+    let owner = ty.to_il_owner();
+    let mut insts = vec![
+        "ldloca 0".to_string(),
+        format!("ldc.i4 {index}"),
+        format!("stfld int32 {owner}::'{VARIANT_TAG}'"),
+    ];
+    for (i, (field, slot)) in variant.fields.iter().zip(&cl.slots().1[index]).enumerate() {
+        let field_ty = field.borrow().ty.to_declared().to_ilstr();
+        insts.extend([
+            "ldloca 0".to_string(),
+            format!("ldarg {i}"),
+            format!("stfld {field_ty} {owner}::'{}'", slot_name(*slot)),
+        ]);
+    }
+    insts.push("ldloc 0".to_string());
+    IlFunc {
+        name: variant.name.clone(),
+        kind: IlFuncKind::Normal,
+        is_static: true,
+        is_entrypoint: false,
+        is_sta_thread: false,
+        // 展開しないと、`Option`を返す`Iterator::next`を繰り返す場合などに、遅くなる
+        is_inline: true,
+        generics: vec![],
+        rettype: ty.to_il_rettype(),
+        params: variant
+            .fields
+            .iter()
+            .map(|field| typed_name(&field.borrow()))
+            .collect(),
+        locals: vec![format!("{} 'value'", ty.to_ilstr())],
+        stmts: insts.iter().map(|inst| format!("\t{inst}")).collect(),
+    }
+}
+
+fn gen_fields(field: &SymbolTable) -> Vec<String> {
+    field
+        .objs
+        .iter()
+        .map(|obj| format!(".field public {}", typed_name(&obj.borrow())))
+        .collect()
+}
+
+/// 変数の宣言に使う、型と名前
+fn typed_name(obj: &Object) -> String {
+    let ty = if obj.cell.is_some() {
+        obj.ty.get_type().to_il_cell()
+    } else {
+        obj.ty.to_ilstr()
+    };
+    format!("{ty} '{}'", obj.name)
+}
+
+fn gen_enum(ed: &EnumDef, path: &[String]) -> IlEnum {
+    let name = il_name(path, &ed.name);
+    let mut fields = vec![".field public specialname rtspecialname int32 '<>value__'".to_string()];
+    for field in &ed.fields {
+        fields.push(format!(
+            ".field public static literal valuetype '{}' '{}' = int32({})",
+            name, field.name, field.value
+        ));
+    }
+    IlEnum { name, fields }
+}
+
+/// 関数を生成する。その中のクロージャは、`il`に追加する
+pub(super) fn gen_functions<'f, 'a: 'f>(
+    program: &Program<'a>,
+    il: &mut Il,
+    funcs: impl IntoIterator<Item = &'f Rc<Function<'a>>>,
+    name: impl Fn(&Function) -> String,
+) -> Vec<IlFunc> {
+    gen_trait_functions(program, il, funcs, name, |_| false)
+}
+
+/// 生成した関数の中のクロージャ。クロージャを生成する時に、その中のクロージャが見つかることもある
+pub(super) fn gen_closures(program: &Program) -> Vec<IlClass> {
+    let next = || program.created_closures.borrow_mut().pop();
+    std::iter::from_fn(next)
+        .filter_map(|closure| gen_closure(program, closure))
+        .collect()
+}
+
+fn gen_closure<'a>(program: &Program<'a>, closure: Rc<Closure<'a>>) -> Option<IlClass> {
+    program.current_closure.replace(Some(Rc::clone(&closure)));
+    let fields = closure
+        .captures
+        .iter()
+        .map(|capture| {
+            let obj = capture.obj.borrow();
+            program.localize_il(format!(
+                ".field public {} '{}'",
+                obj.ty.get_type().to_il_cell(),
+                obj.capture_name()
+            ))
+        })
+        .collect();
+    program
+        .returns_unit
+        .set(closure_returns_unit(program, &closure));
+    let func = gen_function(program, &closure.func, "invoke".to_string());
+    program.current_closure.replace(None);
+    let bounds = program.bounds.borrow();
+    let generics = closure
+        .generics
+        .iter()
+        .map(
+            |param| match bounds.iter().find(|bound| bound.witness == *param) {
+                Some(bound) => gen_bounds(program, std::slice::from_ref(bound), |ty| {
+                    closure.to_declared(ty)
+                })
+                .remove(0),
+                None => gen_generics(std::slice::from_ref(param)).remove(0),
+            },
+        )
+        .collect();
+    Some(IlClass {
+        name: closure.func.name.clone(),
+        generics,
+        kind: IlClassKind::Closure,
+        interfaces: vec![],
+        fields,
+        funcs: vec![func?],
+    })
+}
+
+/// エラーがある場合は`None`を返す。他の関数のエラーも表示するために、ここでは終了しない
+pub(super) fn gen_function(program: &Program, func: &Function, name: String) -> Option<IlFunc> {
+    let err_count = program.errors.borrow().err_count();
+    let has_error = || program.errors.borrow().err_count() != err_count;
+    func.symbol_table.borrow_mut().repair_offset();
+    let locals = func
+        .symbol_table
+        .borrow()
+        .objs
+        .iter()
+        .filter(|obj| obj.borrow().kind == ObjectKind::Local)
+        .map(Rc::clone)
+        .collect::<Vec<_>>();
+
+    let rettype = program.with_body(|| gen_il(func.statements.clone(), program, Access::Value));
+    if program.returns_unit.get() && rettype.as_ref().is_ok_and(|ty| ty.is_type(&Type::Unit)) {
+        push_il_unit(program);
+    }
+    let stmts = program.drain_il_stmts();
+    if has_error() {
+        return None;
+    }
+    let (expect, actual) = (
+        func.rettype.get_type(),
+        rettype.expect("codegen failed without errors").get_type(),
+    );
+    if actual != Type::Never && expect != actual {
+        let at = program.at(func.result_token());
+        if program.current_closure.borrow().is_some() {
+            report_result_type(at, &expect, &actual);
+        } else {
+            e0012(at, &expect, &actual);
+        }
+        return None;
+    }
+
+    let is_self_value = func.self_value().is_some();
+    let receiver = match &func.extends {
+        _ if func.is_static => None,
+        _ if func.is_trait_fn || is_self_value => {
+            Some(typed_name(&func.symbol_table.borrow().objs[0].borrow()))
+        }
+        Some(ty) => Some(format!("{} 'self'", ty.to_il_self())),
+        None => None,
+    };
+    let params = func.params();
+    let params = params.iter().map(|obj| typed_name(&obj.borrow()));
+    Some(IlFunc {
+        name,
+        kind: IlFuncKind::Normal,
+        is_static: func.is_static || func.extends.is_some() || func.is_trait_fn || is_self_value,
+        // メソッドやモジュールの中の`main`は、エントリーポイントではない
+        is_entrypoint: program
+            .namespace
+            .borrow()
+            .find_fn("main")
+            .is_some_and(|main| std::ptr::addr_eq(&*main, func)),
+        is_sta_thread: false,
+        is_inline: func.is_inline,
+        generics: [
+            gen_generics(&func.generics),
+            gen_bounds(program, &func.bounds, RRType::to_declared),
+        ]
+        .concat(),
+        rettype: if program.returns_unit.get() {
+            Type::Unit.to_ilstr()
+        } else {
+            program.localize_il(func.rettype.get_type().to_il_rettype())
+        },
+        params: receiver
+            .into_iter()
+            .chain(params)
+            .map(|param| program.localize_il(param))
+            .collect(),
+        locals: locals
+            .iter()
+            .map(|obj| program.localize_il(typed_name(&obj.borrow())))
+            .collect(),
+        stmts,
+    })
+}
+
+/// 関数と、その中のクロージャの型検査。エラーがある場合は`None`を返す
+pub(super) fn check_function(program: &Program, func: &Function) -> Option<()> {
+    let err_count = program.errors.borrow().err_count();
+    let count_errors = || program.errors.borrow().err_count() - err_count;
+    let result = || (count_errors() == 0).then_some(());
+    check_flow(program, func, Check::Assignment);
+    result()?;
+    program.closure_errors.set(0);
+    let is_inferred = infer_function(program, func).is_ok();
+    let declared = program.declared.take();
+    if is_inferred
+        && result().is_none()
+        && count_errors() == program.closure_errors.get()
+        && !declared
+            .iter()
+            .any(|declaration| declaration.obj.borrow().ty.get_type().has_unknown())
+    {
+        // 外側の関数の誤りが、クロージャのエラーの原因になっていることもあるので、両方を報告する
+        gen_function(program, func, String::new());
+    }
+    result()?;
+    for Declaration { obj, token, .. } in declared {
+        let obj = obj.borrow();
+        let ty = obj.ty.get_type();
+        if ty.has_unknown() {
+            e0000(
+                program.at(&token),
+                &format!("type annotations needed for `{}`", obj.name),
+            );
+        } else if obj.cell.is_some() && matches!(ty, Type::Ptr(_)) {
+            // クロージャが参照する変数は、クラスのフィールドになる
+            e0000(
+                program.at(&token),
+                &format!("cannot capture a reference `{}` in a closure", obj.name),
+            );
+            if obj.is_self() {
+                program.at(&token).help(
+                    "copy the field into a variable before creating the closure: `let x = self.x;`",
+                );
+            }
+        }
+    }
+    result()?;
+    check_flow(program, func, Check::Move);
+    result()
+}
