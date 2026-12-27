@@ -336,7 +336,8 @@ fn client() -> Shared<HttpClient> {
         handler.set_AllowAutoRedirect(false);
         // 関係のない要求の間で、クッキーを共有しない
         handler.set_UseCookies(false);
-        handler.set_AutomaticDecompression(DecompressionMethods::All);
+        // `All`に含まれる形式は、.NETのバージョンによって違う。どのバージョンでも、同じ要求を送る
+        handler.set_AutomaticDecompression(DecompressionMethods::GZip | DecompressionMethods::Deflate | DecompressionMethods::Brotli);
         // サーバーのアドレスが変わった場合に、古いものを使い続けない
         handler.set_PooledConnectionLifetime(TimeSpan::FromMinutes(5.0));
         let client = HttpClient::.ctor(handler);
