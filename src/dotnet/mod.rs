@@ -18,7 +18,9 @@ pub mod metadata;
 
 use crate::cli::{Emit, Options};
 use crate::codegen::il::{Il, RESOURCE_EXTENSION};
-use crate::dotnet::assembly::{Framework, dotnet_roots, find_newest, is_framework_assembly};
+use crate::dotnet::assembly::{
+    Framework, OLDEST_DOTNET, dotnet_roots, find_newest, is_framework_assembly,
+};
 use std::collections::HashSet;
 use std::env::consts::{ARCH, EXE_EXTENSION, EXE_SUFFIX, OS};
 use std::ffi::OsString;
@@ -300,10 +302,24 @@ pub fn write_executable(
     })?;
     let path = il_path.with_extension(EXE_EXTENSION);
     write_if_changed(&path, &host)?;
-    // Windows以外では、実行できるようにするための権限が必要になる
-    fs::metadata(template)
-        .and_then(|metadata| fs::set_permissions(&path, metadata.permissions()))
-        .map_err(|e| io_error(&path, e))
+    allow_execution(&path).map_err(|e| io_error(&path, e))
+}
+
+/// `path`を読める利用者が、実行もできるようにする。
+/// `apphost`の権限は、Microsoftが配布している.NET SDKでは実行できないものになっているので、使わない
+#[cfg(unix)]
+fn allow_execution(path: &Path) -> io::Result<()> {
+    use std::os::unix::fs::PermissionsExt;
+    let mut permissions = fs::metadata(path)?.permissions();
+    let mode = permissions.mode();
+    permissions.set_mode(mode | (mode & 0o444) >> 2);
+    fs::set_permissions(path, permissions)
+}
+
+/// Windowsには、実行するための権限がない
+#[cfg(not(unix))]
+fn allow_execution(_path: &Path) -> io::Result<()> {
+    Ok(())
 }
 
 /// 使い終わったら削除する、空のディレクトリ。他の利用者は、中を見ることも変更することもできない
@@ -453,12 +469,12 @@ fn assemble(
     }
 }
 
-/// .NETのライブラリを`use`していないプログラムに必要なフレームワーク。.NET 8以降で実行できる。
+/// .NETのライブラリを`use`していないプログラムに必要なフレームワーク。対応している全ての.NETで実行できる。
 /// `used_assemblies`は、`extern`で宣言して使っているものも含む
 pub fn default_frameworks(used_assemblies: &HashSet<String>) -> Vec<Framework> {
     let framework = |name| Framework {
         name,
-        version: "8.0.0".to_string(),
+        version: format!("{OLDEST_DOTNET}.0.0"),
     };
     let mut frameworks = vec![framework("Microsoft.NETCore.App")];
     // 宣言しただけで使っていない場合は、Windows以外でも実行できるように含めない
@@ -502,4 +518,29 @@ fn runtimeconfig(frameworks: &[Framework]) -> String {
 
 fn io_error(path: &Path, e: io::Error) -> String {
     format!("{}: {e}", path.display())
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::{TempDir, allow_execution};
+    use std::os::unix::fs::PermissionsExt;
+    use std::{env, fs};
+
+    #[test]
+    fn executable_permissions() {
+        let dir = TempDir::new(&env::temp_dir()).unwrap();
+        let path = dir.0.join("main");
+        fs::write(&path, "").unwrap();
+        for (mode, expect) in [
+            (0o644, 0o755),
+            (0o600, 0o700),
+            (0o640, 0o750),
+            (0o755, 0o755),
+        ] {
+            fs::set_permissions(&path, fs::Permissions::from_mode(mode)).unwrap();
+            allow_execution(&path).unwrap();
+            let mode = fs::metadata(&path).unwrap().permissions().mode();
+            assert_eq!(mode & 0o777, expect, "{mode:o}");
+        }
+    }
 }

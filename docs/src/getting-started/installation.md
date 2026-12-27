@@ -5,7 +5,7 @@ Adelie is tested on Windows and Linux.
 ## Requirements
 
 - [Rust](https://www.rust-lang.org/tools/install)
-- [.NET SDK](https://dotnet.microsoft.com/download) 8.0 or later (10.0 LTS is recommended)
+- [.NET SDK](https://dotnet.microsoft.com/download) 10.0 or later
 
 ## Steps
 

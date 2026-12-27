@@ -20,7 +20,7 @@ concurrency:
 
 jobs:
   test:
-    name: Test (${{ matrix.os }})
+    name: Test (${{ matrix.os }}, .NET ${{ matrix.dotnet }})
 
     runs-on: ${{ matrix.os }}
 
@@ -32,6 +32,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
+        os: [ubuntu-latest, windows-latest]
+        dotnet: ["10.0", "11.0"] # The versions that Microsoft supports
         include:
           - os: ubuntu-latest
             rid: linux-x64
@@ -50,10 +52,14 @@ jobs:
         with:
           persist-credentials: false
 
+      # The compiler and the compiled programs use the newest version in the directory of .NET.
+      # The runner has several versions, so install only the one to test in another directory
       - uses: actions/setup-dotnet@v6.1.0
         with:
-          dotnet-version: 10.0.x
-          check-latest: false # Use the one that is already installed on the runner
+          dotnet-version: ${{ matrix.dotnet }}.x
+          skip-lts-prepass: true
+        env:
+          DOTNET_INSTALL_DIR: ${{ runner.temp }}/dotnet
 
       - name: Cache ilasm
         id: ilasm

@@ -72,7 +72,8 @@ People compile programs written by others, so do not trust the source files, the
 - Write comments and commit messages in Japanese. Write the messages of the compiler, the README files, and the comments in `examples` and the workflows in English.
 - Write `docs` in English in `docs/src`, and translate every text into Japanese in `docs/po/ja.po`. See [docs/README.md](docs/README.md#translation).
 - When the language, the standard library or the command line options change, update `docs` and its translation in the same commit. The code in the docs must compile. Do not explain the language in the README files.
-- The compiled programs must run on .NET 8.0 or later.
+- Support the versions of .NET that [Microsoft supports](https://dotnet.microsoft.com/platform/support/policy), which are 10.0 and 11.0 now. The oldest one is `OLDEST_DOTNET` in `src/dotnet/assembly.rs`. Run the tests with each of them in `.github/workflows/test.yaml`.
+- Until 1.0.0, increase the minor version for incompatible changes, such as dropping a version of .NET, and the patch version for the others, such as supporting a new one. Do not increase the version just because a new version of .NET is released.
 - Code that is included in the compiled programs must be licensed under MIT-0, so that users can distribute their programs without the license of Adelie. Do not add features that can make users violate other licenses unintentionally, such as embedding the .NET runtime.
 - Do not install external tools such as ilasm automatically, and do not add files to manage them. Only show how to install them.
 - Windows Forms is the only GUI library to support, except for `std::webview`, which shows HTML in a window of Windows Forms. Do not add cross-platform ones.

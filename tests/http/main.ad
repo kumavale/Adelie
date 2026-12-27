@@ -188,12 +188,8 @@ fn invalid_requests(url: string) {
     check(Request::get("http://user:password@127.0.0.1/"), "the URL must not contain a user name or a password");
     let mut long = "0123456789abcdef";
     while long.len() < 100000 { long += long; }
-    // .NET 10より前では、65519文字までに制限されている
     for request in [Request::get(url + "?" + long), Request::get(url).query("a", long)] {
-        match request.send() {
-            Ok(response) => assert!(response.text().contains(long)),
-            Err(error) => assert!(error.kind() == ErrorKind::InvalidInput),
-        }
+        assert!(request.send().unwrap().text().contains(long));
     }
 
     // 他のヘッダーや要求を加えられないようにする

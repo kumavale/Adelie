@@ -19,7 +19,7 @@ Please see [Docs](https://kumavale.github.io/Adelie/) ([日本語](https://kumav
 The following are required.
 
 - [Rust](https://www.rust-lang.org/tools/install)
-- [.NET SDK](https://dotnet.microsoft.com/download) 8.0 or later (10.0 LTS is recommended)
+- [.NET SDK](https://dotnet.microsoft.com/download) 10.0 or later
 
 ```sh
 cargo install --git https://github.com/kumavale/Adelie

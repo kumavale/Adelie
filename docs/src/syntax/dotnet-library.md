@@ -361,6 +361,6 @@ fn sum(a: string, b: string) -> Result<i32, Exception> {
 ## Versions of .NET
 
 The information about the types is read from the version of the .NET SDK that the `dotnet` command uses. That version of .NET or a later one is required to run the program.  
-Programs that use only the standard library of Adelie run on .NET 8.0 or later.
+Programs that use only the standard library of Adelie run on .NET 10.0 or later.
 
 Programs that use Windows Forms run only on Windows.

@@ -372,8 +372,8 @@ msgid "[Rust](https://www.rust-lang.org/tools/install)"
 msgstr "[Rust](https://www.rust-lang.org/tools/install)"
 
 #: src/getting-started/installation.md
-msgid "[.NET SDK](https://dotnet.microsoft.com/download) 8.0 or later (10.0 LTS is recommended)"
-msgstr "[.NET SDK](https://dotnet.microsoft.com/download) 8.0以降 (10.0 LTSを推奨)"
+msgid "[.NET SDK](https://dotnet.microsoft.com/download) 10.0 or later"
+msgstr "[.NET SDK](https://dotnet.microsoft.com/download) 10.0以降"
 
 #: src/getting-started/installation.md
 msgid "Steps"
@@ -5729,10 +5729,10 @@ msgstr ".NETのバージョン"
 #: src/syntax/dotnet-library.md
 msgid ""
 "The information about the types is read from the version of the .NET SDK that the `dotnet` command uses. That version of .NET or a later one is required to run the program.  \n"
-"Programs that use only the standard library of Adelie run on .NET 8.0 or later."
+"Programs that use only the standard library of Adelie run on .NET 10.0 or later."
 msgstr ""
 "型の情報は、`dotnet`コマンドが使うバージョンの.NET SDKから読み込みます。プログラムの実行には、そのバージョン以降の.NETが必要です。  \n"
-"Adelieの標準ライブラリだけを使うプログラムは、.NET 8.0以降で動作します。"
+"Adelieの標準ライブラリだけを使うプログラムは、.NET 10.0以降で動作します。"
 
 #: src/syntax/dotnet-library.md
 msgid "Programs that use Windows Forms run only on Windows."
