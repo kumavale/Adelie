@@ -18,7 +18,9 @@ pub mod metadata;
 
 use crate::cli::{Emit, Options};
 use crate::codegen::il::{Il, RESOURCE_EXTENSION};
-use crate::dotnet::assembly::{Framework, dotnet_roots, find_newest, is_framework_assembly};
+use crate::dotnet::assembly::{
+    Framework, OLDEST_DOTNET, dotnet_roots, find_newest, is_framework_assembly,
+};
 use std::collections::HashSet;
 use std::env::consts::{ARCH, EXE_EXTENSION, EXE_SUFFIX, OS};
 use std::ffi::OsString;
@@ -453,12 +455,12 @@ fn assemble(
     }
 }
 
-/// .NETのライブラリを`use`していないプログラムに必要なフレームワーク。.NET 8以降で実行できる。
+/// .NETのライブラリを`use`していないプログラムに必要なフレームワーク。対応している全ての.NETで実行できる。
 /// `used_assemblies`は、`extern`で宣言して使っているものも含む
 pub fn default_frameworks(used_assemblies: &HashSet<String>) -> Vec<Framework> {
     let framework = |name| Framework {
         name,
-        version: "8.0.0".to_string(),
+        version: format!("{OLDEST_DOTNET}.0.0"),
     };
     let mut frameworks = vec![framework("Microsoft.NETCore.App")];
     // 宣言しただけで使っていない場合は、Windows以外でも実行できるように含めない

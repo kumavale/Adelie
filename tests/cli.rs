@@ -510,6 +510,30 @@ fn at_the_same_time() {
     }
 }
 
+/// 対応していない古い.NET SDKが、`PATH`の先頭にあっても使わない
+#[test]
+fn old_sdk() {
+    let source = "use System::Environment; fn main() { println!(Environment::get_Version().get_Major() >= 10); }";
+    let dir = setup("old_sdk", &[("main.ad", source)]);
+    let root = dir.join("dotnet");
+    let apphost = root.join("sdk/9.0.100/AppHostTemplate");
+    fs::create_dir_all(root.join("packs/Microsoft.NETCore.App.Ref/9.0.0/ref/net9.0")).unwrap();
+    fs::create_dir_all(&apphost).unwrap();
+    fs::write(apphost.join(format!("apphost{EXE_SUFFIX}")), "").unwrap();
+    fs::write(root.join(format!("dotnet{EXE_SUFFIX}")), "").unwrap();
+    let path = std::env::var_os("PATH").unwrap();
+    let path = std::env::join_paths([root].into_iter().chain(std::env::split_paths(&path)));
+    let output = command(&dir, &["build", "main.ad"])
+        .env("PATH", path.unwrap())
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{output:?}");
+    let output = Command::new(dir.join(format!("main{EXE_SUFFIX}")))
+        .output()
+        .unwrap();
+    assert_eq!(text(&output.stdout), "True\n", "{output:?}");
+}
+
 /// 環境変数に相対パスがあっても、コンパイルするプログラムと一緒に置かれた、偽物のコマンドを実行しない
 #[test]
 fn fake_commands() {

@@ -808,7 +808,7 @@ fn required_version() {
         run(&mut compile("required_version", source)).trim_end(),
         "2"
     );
-    assert!(contains("required_version", r#""version": "8.0.0""#));
+    assert!(contains("required_version", r#""version": "10.0.0""#));
 }
 
 #[test]

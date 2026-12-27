@@ -9,6 +9,10 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::{env, fs};
 
+/// 対応している最も古い.NETのメジャーバージョン。サポートが終わった.NETには対応しない
+pub const OLDEST_DOTNET: u32 = 10;
+const INSTALL_SDK: &str =
+    "install the .NET SDK 10.0 or later (https://dotnet.microsoft.com/download)";
 const NETCORE: &str = "Microsoft.NETCore.App";
 pub const WINDOWS_DESKTOP: &str = "Microsoft.WindowsDesktop.App";
 
@@ -214,9 +218,9 @@ fn with_arity(name: &str, arity: usize) -> String {
 impl Assemblies {
     /// 自作のアセンブリの`linked`と、インストールされている.NETのアセンブリを読み込む
     pub fn load(linked: &[LinkedAssembly]) -> Result<Self, String> {
-        let (netcore, netcore_dir) = find_framework(NETCORE, None).ok_or(
-            "the reference assemblies of .NET are not found: install the .NET SDK (https://dotnet.microsoft.com/download)",
-        )?;
+        let (netcore, netcore_dir) = find_framework(NETCORE, None).ok_or_else(|| {
+            format!("the reference assemblies of .NET are not found: {INSTALL_SDK}")
+        })?;
         let windows_desktop = find_framework(WINDOWS_DESKTOP, Some(netcore.major));
         let mut assemblies = Assemblies {
             list: vec![],
@@ -523,7 +527,7 @@ fn full_name(namespace: &str, name: &str) -> String {
     }
 }
 
-/// `name`の参照用のアセンブリの、最も新しいバージョンと場所
+/// `name`の参照用のアセンブリの、最も新しいバージョンと場所。対応していない古いものは使わない
 fn find_framework(name: &str, major: Option<u32>) -> Option<(Version, PathBuf)> {
     let packs = dotnet_roots()
         .into_iter()
@@ -535,7 +539,9 @@ fn find_framework(name: &str, major: Option<u32>) -> Option<(Version, PathBuf)> 
             let dir = dir
                 .join("ref")
                 .join(format!("net{}.{}", version.major, version.minor));
-            (dir.is_dir() && major.is_none_or(|major| major == version.major)).then_some(dir)
+            let is_supported = version.major >= OLDEST_DOTNET;
+            (is_supported && dir.is_dir() && major.is_none_or(|major| major == version.major))
+                .then_some(dir)
         })
     })
 }
@@ -578,20 +584,21 @@ pub fn find_newest(
 }
 
 /// 実行ファイルのテンプレート。.NET SDKに含まれている。使えない場合は、その理由を返す
-pub fn find_apphost() -> Result<PathBuf, &'static str> {
+pub fn find_apphost() -> Result<PathBuf, String> {
     // 書き換えた後に署名しないと起動できない
     if cfg!(target_os = "macos") {
-        return Err("macOS is not supported yet");
+        return Err("macOS is not supported yet".to_string());
     }
     let name = format!("apphost{}", env::consts::EXE_SUFFIX);
-    let find = |dir: &Path, _: &Version| {
-        Some(dir.join("AppHostTemplate").join(&name)).filter(|path| path.is_file())
+    let find = |dir: &Path, version: &Version| {
+        Some(dir.join("AppHostTemplate").join(&name))
+            .filter(|path| version.major >= OLDEST_DOTNET && path.is_file())
     };
     dotnet_roots()
         .iter()
         .find_map(|root| find_newest(&root.join("sdk"), find))
         .map(|(_, path)| path)
-        .ok_or("its template is not found: install the .NET SDK (https://dotnet.microsoft.com/download)")
+        .ok_or_else(|| format!("its template is not found: {INSTALL_SDK}"))
 }
 
 /// .NETがインストールされている可能性がある場所。プログラムの実行に使われる、`PATH`にあるものを優先する。
