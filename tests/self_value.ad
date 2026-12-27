@@ -39,7 +39,15 @@ fn structs() {
     assert_eq!("Shiro", (*boxed).into_name());
     let f = |person: Person| person.into_name();
     assert_eq!("Goro", f(Person::new("Goro")));
+
+    // 引数の型が、呼び出すメソッドから決まる
+    assert_eq!("nobody", Person::into_name(Default::default()));
+    let mut people = Vec::new();
+    assert_eq!("Rokuro", Person::into_name(people.pop().unwrap_or(Person::new("Rokuro"))));
+    people.push(Person::new("Shichiro"));
 }
+
+impl Default for Person { fn default() -> Person { Person::new("nobody") } }
 
 #[derive(Copy, Eq)]
 struct Counter { count: i32 }
@@ -135,6 +143,8 @@ fn traits() {
     assert_eq!("8", consume_copy(&8));
     assert_eq!("9", Consume::consume(9));
     assert_eq!("yy", string::consume_twice("y"));
+    assert_eq!("0", i32::consume(Default::default()));
+    assert_eq!("", string::consume(Default::default()));
 
     assert_eq!("2000", consume(System::DateTime::.ctor(2000, 1, 1)));
     let builder = System::Text::StringBuilder::.ctor();

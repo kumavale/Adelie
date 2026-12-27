@@ -1,4 +1,79 @@
+struct Point {
+    x: i32,
+    pair: (i32, i32),
+}
+
+struct Shape {
+    points: [Point; 1],
+    origin: Point,
+    boxed: Box<Point>,
+}
+
+impl Shape {
+    fn origin(&mut self) -> &mut Point {
+        &mut self.origin
+    }
+}
+
+fn point(x: i32) -> Point {
+    Point { x: x, pair: (0, 0) }
+}
+
+fn same(shape: &mut Shape) -> &mut Shape {
+    shape
+}
+
+// 参照を返す式の先にある場所。式は1回だけ計算する
+fn places_in_references() {
+    let mut s = Shape { points: [point(1)], origin: point(2), boxed: Box::new(point(3)) };
+    same(&mut s).origin.x += 1;
+    same(&mut s).origin.pair.1 = 5;
+    (*same(&mut s)).origin.pair.0 -= 1;
+    same(&mut s).points[0].x += 10;
+    same(&mut s).boxed.x *= 2;
+    s.origin().x += 1;
+    s.origin().pair.1 += 1;
+    assert_eq!(s.origin.x, 4);
+    assert_eq!(s.origin.pair.0, -1);
+    assert_eq!(s.origin.pair.1, 6);
+    assert_eq!(s.points[0].x, 11);
+    assert_eq!(s.boxed.x, 6);
+
+    let mut count = 0;
+    let mut other = point(20);
+    (if { count += 1; count == 1 } { &mut s.origin } else { &mut other }).x += 5;
+    ({ while true { count += 1; break; } &mut other }).pair.0 += count;
+    assert_eq!(s.origin.x, 9);
+    assert_eq!(other.x, 20);
+    assert_eq!(other.pair.0, 1);
+    assert_eq!(count, 2);
+}
+
+fn replace(b: &mut Box<Point>) {
+    b.x = { *b = Box::new(point(1)); 5 };
+}
+
+// 右辺と添字は、左辺の場所を決める前に計算する
+fn order() {
+    let mut b = Box::new(point(0));
+    replace(&mut b);
+    assert_eq!(b.x, 5);
+
+    let mut v = [[1, 2], [10, 20]];
+    let mut i = 0;
+    v[i][{ i += 1; i }] += 100;
+    assert_eq!(v[0][1], 102);
+    assert_eq!(v[1][1], 20);
+
+    let mut a = 10;
+    v[{ a = 100; 0 }][0] += a;
+    assert_eq!(v[0][0], 11);
+}
+
 fn main() {
+    places_in_references();
+    order();
+
     assert_eq!(42, { let     i: i32 = 42; i });
     assert_eq!(42, { let mut i: i32 = 42; i });
 

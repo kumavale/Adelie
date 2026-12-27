@@ -1,3 +1,4 @@
+#[derive(Copy)]
 struct Point { x: i32 }
 fn take(p: Point) -> i32 { p.x }
 
@@ -70,7 +71,7 @@ fn move_fields() {
         assert_eq!(i, first(s.sides));
         i += 1;
     }
-    // 中身を共有しない値は、コピーになる
+    // `Copy`を実装している値は、コピーになる
     let mut points = Vec::new();
     points.push(Point { x: 5 });
     let mut p = points[0];

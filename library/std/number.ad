@@ -1,5 +1,8 @@
 // 数値のメソッド
 
+use crate::rt;
+use System::Globalization::CultureInfo;
+
 impl i32 {
     pub fn abs(&self) -> i32 {
         if *self < 0 { -*self } else { *self }
@@ -14,9 +17,9 @@ impl i32 {
     }
 
     /// `exponent`回掛ける。`exponent`は0以上でなければならない
-    pub fn pow(&self, exponent: i32) -> i32 {
+    pub fn pow(&self, #[caller_location] location: string, exponent: i32) -> i32 {
         if exponent < 0 {
-            panic!("the exponent must not be negative: {}", exponent);
+            rt::begin_panic("the exponent must not be negative: " + exponent.to_string(), location);
         }
         let mut result: i32 = 1;
         let mut base = *self;
@@ -32,7 +35,7 @@ impl i32 {
     }
 
     pub fn to_string(&self) -> string {
-        self.ToString()
+        self.ToString(CultureInfo::get_InvariantCulture())
     }
 }
 
@@ -50,9 +53,9 @@ impl i8 {
     }
 
     /// `exponent`回掛ける。`exponent`は0以上でなければならない
-    pub fn pow(&self, exponent: i32) -> i8 {
+    pub fn pow(&self, #[caller_location] location: string, exponent: i32) -> i8 {
         if exponent < 0 {
-            panic!("the exponent must not be negative: {}", exponent);
+            rt::begin_panic("the exponent must not be negative: " + exponent.to_string(), location);
         }
         let mut result: i8 = 1;
         let mut base = *self;
@@ -68,7 +71,7 @@ impl i8 {
     }
 
     pub fn to_string(&self) -> string {
-        self.ToString()
+        self.ToString(CultureInfo::get_InvariantCulture())
     }
 }
 
@@ -86,9 +89,9 @@ impl i16 {
     }
 
     /// `exponent`回掛ける。`exponent`は0以上でなければならない
-    pub fn pow(&self, exponent: i32) -> i16 {
+    pub fn pow(&self, #[caller_location] location: string, exponent: i32) -> i16 {
         if exponent < 0 {
-            panic!("the exponent must not be negative: {}", exponent);
+            rt::begin_panic("the exponent must not be negative: " + exponent.to_string(), location);
         }
         let mut result: i16 = 1;
         let mut base = *self;
@@ -104,7 +107,7 @@ impl i16 {
     }
 
     pub fn to_string(&self) -> string {
-        self.ToString()
+        self.ToString(CultureInfo::get_InvariantCulture())
     }
 }
 
@@ -118,9 +121,9 @@ impl u8 {
     }
 
     /// `exponent`回掛ける。`exponent`は0以上でなければならない
-    pub fn pow(&self, exponent: i32) -> u8 {
+    pub fn pow(&self, #[caller_location] location: string, exponent: i32) -> u8 {
         if exponent < 0 {
-            panic!("the exponent must not be negative: {}", exponent);
+            rt::begin_panic("the exponent must not be negative: " + exponent.to_string(), location);
         }
         let mut result: u8 = 1;
         let mut base = *self;
@@ -136,7 +139,7 @@ impl u8 {
     }
 
     pub fn to_string(&self) -> string {
-        self.ToString()
+        self.ToString(CultureInfo::get_InvariantCulture())
     }
 }
 
@@ -150,9 +153,9 @@ impl u16 {
     }
 
     /// `exponent`回掛ける。`exponent`は0以上でなければならない
-    pub fn pow(&self, exponent: i32) -> u16 {
+    pub fn pow(&self, #[caller_location] location: string, exponent: i32) -> u16 {
         if exponent < 0 {
-            panic!("the exponent must not be negative: {}", exponent);
+            rt::begin_panic("the exponent must not be negative: " + exponent.to_string(), location);
         }
         let mut result: u16 = 1;
         let mut base = *self;
@@ -168,7 +171,7 @@ impl u16 {
     }
 
     pub fn to_string(&self) -> string {
-        self.ToString()
+        self.ToString(CultureInfo::get_InvariantCulture())
     }
 }
 
@@ -182,9 +185,9 @@ impl u32 {
     }
 
     /// `exponent`回掛ける。`exponent`は0以上でなければならない
-    pub fn pow(&self, exponent: i32) -> u32 {
+    pub fn pow(&self, #[caller_location] location: string, exponent: i32) -> u32 {
         if exponent < 0 {
-            panic!("the exponent must not be negative: {}", exponent);
+            rt::begin_panic("the exponent must not be negative: " + exponent.to_string(), location);
         }
         let mut result: u32 = 1;
         let mut base = *self;
@@ -200,7 +203,7 @@ impl u32 {
     }
 
     pub fn to_string(&self) -> string {
-        self.ToString()
+        self.ToString(CultureInfo::get_InvariantCulture())
     }
 }
 
@@ -214,9 +217,9 @@ impl u64 {
     }
 
     /// `exponent`回掛ける。`exponent`は0以上でなければならない
-    pub fn pow(&self, exponent: i32) -> u64 {
+    pub fn pow(&self, #[caller_location] location: string, exponent: i32) -> u64 {
         if exponent < 0 {
-            panic!("the exponent must not be negative: {}", exponent);
+            rt::begin_panic("the exponent must not be negative: " + exponent.to_string(), location);
         }
         let mut result: u64 = 1;
         let mut base = *self;
@@ -232,7 +235,7 @@ impl u64 {
     }
 
     pub fn to_string(&self) -> string {
-        self.ToString()
+        self.ToString(CultureInfo::get_InvariantCulture())
     }
 }
 
@@ -250,9 +253,9 @@ impl i64 {
     }
 
     /// `exponent`回掛ける。`exponent`は0以上でなければならない
-    pub fn pow(&self, exponent: i32) -> i64 {
+    pub fn pow(&self, #[caller_location] location: string, exponent: i32) -> i64 {
         if exponent < 0 {
-            panic!("the exponent must not be negative: {}", exponent);
+            rt::begin_panic("the exponent must not be negative: " + exponent.to_string(), location);
         }
         let mut result: i64 = 1;
         let mut base = *self;
@@ -268,7 +271,7 @@ impl i64 {
     }
 
     pub fn to_string(&self) -> string {
-        self.ToString()
+        self.ToString(CultureInfo::get_InvariantCulture())
     }
 }
 
@@ -309,7 +312,7 @@ impl f32 {
     }
 
     pub fn to_string(&self) -> string {
-        self.ToString()
+        self.ToString(CultureInfo::get_InvariantCulture())
     }
 }
 
@@ -350,6 +353,6 @@ impl f64 {
     }
 
     pub fn to_string(&self) -> string {
-        self.ToString()
+        self.ToString(CultureInfo::get_InvariantCulture())
     }
 }

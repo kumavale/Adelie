@@ -7,6 +7,8 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
+mod linked;
+
 macro_rules! e2e_tests {
     ($($(#[$attr:meta])* $name:ident,)*) => {
         $(
@@ -44,6 +46,7 @@ e2e_tests! {
     call_before_fndec,
     cast,
     closure,
+    closure_borrow,
     closure_scope,
     closure_value,
     comment,
@@ -55,6 +58,7 @@ e2e_tests! {
     drop,
     drop_containers,
     drop_exception,
+    drop_order,
     entrypoint,
     r#enum,
     enum_fields,
@@ -98,6 +102,7 @@ e2e_tests! {
     string,
     r#struct,
     temporary,
+    trait_search,
     traits,
     try_op,
     tuple,
@@ -240,6 +245,38 @@ fn deep_nesting() {
     );
     let stdout = run(&mut compile("deep_nesting", &source));
     assert_eq!(stdout.replace("\r\n", "\n"), "1\n401\n1\n");
+}
+
+/// Windowsのエディタなどが先頭に付ける、BOMは無視する
+#[test]
+fn byte_order_mark() {
+    let source = "\u{feff}fn main() { println!(1); }";
+    let stdout = run(&mut compile("byte_order_mark", source));
+    assert_eq!(stdout.trim_end(), "1");
+}
+
+/// 前のものを何度も使うクロージャや、入れ子にしたループとクロージャ。
+/// 使うたびに中身を調べると、1段ごとに時間が2倍になって、終わらなくなる
+#[test]
+fn repeated_analysis() {
+    let calls = (1..=60)
+        .map(|i| format!("let c{i} = || c{0}() + c{0}();", i - 1))
+        .collect::<String>();
+    let nest = |before: &dyn Fn(i32) -> String, after: &str| {
+        let before = (1..=25).map(before).collect::<String>();
+        before + &after.repeat(25)
+    };
+    let body = "while n < 3 { n += 1; ";
+    let loops = nest(
+        &|i| format!("let mut a{i}: i32; {body} a{i} = n; print!(a{i});"),
+        "}",
+    );
+    let closures = nest(&|_| format!("let f = || {{ {body} print!(n);"), "} }; f();");
+    let source = format!(
+        "fn main() {{ let c0 = || 1; {calls} println!(c5()); let mut n = 0; if n > 0 {{ c60(); }} {loops} n = 0; {closures} }}"
+    );
+    let stdout = run(&mut compile("repeated_analysis", &source));
+    assert_eq!(stdout.replace("\r\n", "\n"), "32\n123123");
 }
 
 /// 複数のファイルに分けたプログラム
@@ -484,6 +521,27 @@ fn broken_assembly() {
             "let c = C::New(); let i = c as I<string>;",
             "cannot cast as `I<string>`",
         ),
+        ("Params::Outer(1);", "it uses an invalid signature"),
+        ("Params::Outer::<i32>(1);", "it uses an invalid signature"),
+        ("Params::Type();", "it uses an invalid signature"),
+        ("Params::Count();", "it uses an invalid signature"),
+        ("Params::None();", "it uses an invalid signature"),
+        ("Params::Field;", "it uses an invalid signature"),
+        ("Params::Text;", "its value is invalid"),
+        ("Params::Number;", "its value is invalid"),
+        (
+            "0 as N::Real;",
+            "`Real` is not supported yet, because it is an enum whose values are not integers",
+        ),
+        ("0 as N::Empty;", "`Empty` is not supported yet"),
+        (
+            "let c = Diamond::New(); let i = c as I<string>;",
+            "cannot cast as `I<string>`",
+        ),
+        (
+            "let c = Loop::<i32>::New(); let i = c as In<Loop<i32>, Loop<i32>>;",
+            "cannot cast as `In<Loop<i32>, Loop<i32>>`",
+        ),
     ] {
         let (code, stderr) = compile(&["build", "--emit", "dll", "main.ad"], stmt);
         assert_eq!(code, Some(1), "{stderr}");
@@ -571,10 +629,33 @@ fn panic_messages() {
     check_panic("panic_string", r#"panic!("a{{b}}");"#, "a{b}");
     check_panic("panic_value", "panic!(1 + 2);", "3");
     check_panic("panic_format", r#"panic!("{} {{{}}}", 1, 'x');"#, "1 {x}");
+    // 数値は、地域の設定に関係なく、同じ形で表示する
+    let culture = "let culture = System::Globalization::CultureInfo::.ctor(\"\"); \
+        culture.get_NumberFormat().set_NumberDecimalSeparator(\",\"); \
+        System::Globalization::CultureInfo::set_CurrentCulture(culture);\n    ";
+    check_panic_at(
+        "panic_culture",
+        &format!("{culture}panic!(1.5);"),
+        "1.5",
+        "3:5",
+    );
+    check_panic_at(
+        "panic_assert_eq_culture",
+        &format!("{culture}assert_eq!(1.5, 2.5);"),
+        "assertion failed: `(left == right)`\n  left: `1.5`\n right: `2.5`",
+        "3:5",
+    );
     check_panic(
         "panic_assert",
         r#"assert!("a" == "b");"#,
         r#"assertion failed: "a" == "b""#,
+    );
+    // 空白は、書いてあるとおりに表示する
+    check_panic_at(
+        "panic_assert_source",
+        "let s = \"あ\"; assert!(s.is_empty()\n    || s.len()>=2 ,);",
+        "assertion failed: s.is_empty() || s.len()>=2",
+        "2:18",
     );
     check_panic(
         "panic_assert_eq",
@@ -630,6 +711,25 @@ fn panic_messages_of_unwrap() {
         "let f = |x: Option<i32>|\n        x.unwrap();\n    f(None);",
         "called `Option::unwrap()` on a `None` value",
         "3:11",
+    );
+    check_panic_at(
+        "panic_pow",
+        "let n = -1;\n    2.pow(n);",
+        "the exponent must not be negative: -1",
+        "3:7",
+    );
+    check_panic_at(
+        "panic_duration",
+        "std::time::Duration::from_millis(-1);",
+        "a duration must not be negative: -1",
+        "2:5",
+    );
+    // 関数を値として使う場合は、値にした場所になる
+    check_panic_at(
+        "panic_duration_function",
+        "let f = std::time::Duration::from_secs;\n    f(10000000000);",
+        "a duration is too long: 10000000000",
+        "2:13",
     );
     check_panic_at(
         "panic_step_by",

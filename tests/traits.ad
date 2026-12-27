@@ -315,6 +315,46 @@ mod by_glob {
         crate::Square { size: 1.0 }.corners()
     }
 }
+mod hidden_glob {
+    mod a { pub trait T { fn t(&self) -> i32 { 1 } } impl T for i32 {} }
+    mod b { pub trait T { fn t(&self) -> i32 { 2 } fn u(&self) -> i32 { 3 } } impl T for i32 {} }
+    // 名前を指定して取り込んだものと、定義したものは、`*`で取り込んだものを隠す
+    pub mod by_import { use super::a::*; use super::b::T; pub fn f() -> i32 { 1.t() } }
+    pub mod by_definition {
+        use super::a::*;
+        trait T { fn t(&self) -> i32 { 4 } }
+        impl T for i32 {}
+        pub fn f() -> i32 { 1.t() }
+    }
+    // 別の種類の名前は、隠さない
+    pub mod by_value { use super::a::*; fn T() -> i32 { 5 } pub fn f() -> i32 { 1.t() + T() } }
+    // 同じ名前の違うトレイトも、`*`で取り込めば、メソッドを使える
+    mod c { pub trait T { fn v(&self) -> i32 { 6 } } impl T for i32 {} }
+    pub mod by_globs { use super::b::*; use super::c::*; pub fn f() -> i32 { 1.u() + 1.v() } }
+}
+mod nested_glob {
+    mod a { pub(super) trait T { fn t(&self) -> i32 { 1 } } impl T for i32 {} }
+    pub use self::a::*;
+    pub mod inner { use super::*; pub fn f() -> i32 { 1.t() } }
+}
+mod private_methods {
+    pub trait Get { fn get(&self) -> i32; fn new() -> i32; }
+    #[derive(Default)]
+    pub struct S {}
+    impl S {
+        fn get(&self) -> i32 { 1 }
+        fn new() -> i32 { 1 }
+        pub fn sum(&self) -> i32 { self.get() + Self::new() + S::new() }
+    }
+    impl Get for S { fn get(&self) -> i32 { 2 } fn new() -> i32 { 2 } }
+    pub enum E { A }
+    impl E {
+        fn get(&self) -> i32 { 3 }
+        fn new() -> i32 { 3 }
+        pub fn sum(&self) -> i32 { self.get() + Self::new() + E::new() }
+    }
+    impl Get for E { fn get(&self) -> i32 { 4 } fn new() -> i32 { 4 } }
+}
 // 条件に書いたトレイトは、取り込まなくても使える
 fn corners<T: shapes::Corners>(x: &T) -> i32 { x.corners() }
 
@@ -323,6 +363,46 @@ fn modules() {
     assert_eq!(4, by_glob::corners());
     assert_eq!(4, corners(&Square { size: 1.0 }));
     assert_eq!(4, shapes::Corners::corners(&Square { size: 1.0 }));
+    assert_eq!(2, hidden_glob::by_import::f());
+    assert_eq!(4, hidden_glob::by_definition::f());
+    assert_eq!(6, hidden_glob::by_value::f());
+    assert_eq!(9, hidden_glob::by_globs::f());
+    assert_eq!(1, nested_glob::inner::f());
+}
+
+// 見えないメソッドは、トレイトのメソッドを隠さない
+fn hidden_methods() {
+    use private_methods::{E, Get, S};
+    let s = S::default();
+    assert_eq!(2, s.get());
+    assert_eq!(2, S::get(&s));
+    assert_eq!(2, S::new());
+    assert_eq!(3, s.sum());
+    assert_eq!(4, E::A.get());
+    assert_eq!(4, E::get(&E::A));
+    assert_eq!(4, E::new());
+    assert_eq!(9, E::A.sum());
+}
+
+// .NETの型のメソッドは、トレイトのメソッドよりも優先する
+trait Shown { fn get_Length(&self) -> string { "trait" } fn ToString(&self) -> string { "trait" } }
+impl Shown for string {}
+impl Shown for System::Text::StringBuilder {}
+impl Shown for System::IO::MemoryStream {}
+impl Shown for i32 {}
+fn shown<T: Shown>(x: T) -> string { x.ToString() }
+
+fn dotnet_methods() {
+    assert_eq!(3, "abc".get_Length());
+    assert_eq!("trait", Shown::get_Length(&"abc"));
+    assert_eq!(0, System::Text::StringBuilder::.ctor().get_Length());
+    let stream = System::IO::MemoryStream::.ctor();
+    assert_eq!(0, stream.get_Length());
+    assert_eq!("trait", Shown::get_Length(&stream));
+    assert_eq!("1", 1.ToString());
+    assert_eq!("trait", 1.get_Length());
+    // 型引数の場合は、条件に書いたトレイトを優先する
+    assert_eq!("trait", shown(1));
 }
 
 trait Fallible {
@@ -369,6 +449,8 @@ fn main() {
     same_name();
     dotnet_types();
     modules();
+    hidden_methods();
+    dotnet_methods();
     signatures();
 }
 

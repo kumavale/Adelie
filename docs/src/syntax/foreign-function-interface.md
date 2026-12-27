@@ -19,7 +19,7 @@ public class Greeter
 }
 ```
 
-Set `name` to the path of the dll, relative to the first file (the one with the `main` function). Files on the network cannot be specified, such as `\\server\share`.
+Set `name` to the path of the dll, relative to the first file (the one with the `main` function). Files on the network cannot be specified, such as `\\server\share`. The file must have the same name as the assembly in it, because .NET finds it by this name.
 
 ```rust
 #[link(name="lib/MyLibrary.dll")]
@@ -40,6 +40,8 @@ fn main() {
 
 When you compile the program, the dll is copied to the same directory as the executable file. It is not embedded in the executable file, so it is also needed to run the program.  
 It is used in the same way as the [.NET libraries](dotnet-library.md).
+
+If several dlls contain a type with the same name, they are different types, and the program cannot use that name. Functions that receive and return such types can still be called.
 
 ## Declaring the types
 
@@ -64,3 +66,26 @@ fn main() {
 In the `link` attribute, set `name` to the name of the dll, and `publickeytoken` to the public key token with 16 hexadecimal digits.  
 The namespaces of .NET are represented with the `mod` keyword.  
 You do not have to declare everything that is defined in the dll. It is enough to declare the names of the structs, fields and so on that you use in Adelie.
+
+A class can contain other classes. Write the name of the outer class to use them, as in `Control::ControlCollection`. It can be omitted inside the outer class.
+
+```rust
+#[link(name="System.Windows.Forms.dll", publickeytoken="B7 7A 5C 56 19 34 E0 89")]
+extern {
+    mod System {
+        mod Windows {
+            mod Forms {
+                class Control {
+                    class ControlCollection {}
+                    impl ControlCollection {
+                        fn Add(&self, _: Control) {}
+                    }
+                }
+                impl Control {
+                    fn get_Controls(&self) -> Control::ControlCollection {}
+                }
+            }
+        }
+    }
+}
+```

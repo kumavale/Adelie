@@ -15,7 +15,7 @@ impl Library {
         // 壊れたアセンブリで、継承が循環している場合は、継承元の型を使えないものとして扱う
         self.types
             .borrow_mut()
-            .insert(id, Err("circular inheritance".to_string()));
+            .insert(id, Err("a class with circular inheritance".to_string()));
         let ty = self.make_type(id);
         self.types.borrow_mut().insert(id, ty.clone());
         ty
@@ -23,8 +23,10 @@ impl Library {
 
     fn make_type(&self, id: TypeId) -> Result<Type> {
         let (path, name) = self.location(id);
+        let is_linked = self.assemblies.is_linked(id);
         if let [namespace] = &path[..]
             && namespace == "System"
+            && !is_linked
             && let Some(ty) = Type::from_dotnet_name(&name)
         {
             return Ok(ty);
@@ -39,7 +41,13 @@ impl Library {
                 }))
             })
             .collect::<Vec<_>>();
-        match (path.join(".").as_str(), strip_arity(&name), &args[..]) {
+        // 言語に組み込まれている型。`List<T>.Enumerator`のように、中にある型は含まない
+        let namespace = (!is_linked && !name.contains('/')).then(|| path.join("."));
+        match (
+            namespace.unwrap_or_default().as_str(),
+            strip_arity(&name),
+            &args[..],
+        ) {
             ("System.Collections.Generic", "List", [item]) => return Ok(Type::Vec(item.clone())),
             ("System", "ValueTuple", [_, ..]) if args.len() <= MAX_TUPLE_LEN => {
                 return Ok(Type::Tuple(args));
@@ -50,32 +58,50 @@ impl Library {
             }
             _ => (),
         }
-        let reference = Some(self.assemblies.assembly_name(id).to_string());
+        let bases = self.assemblies.bases(id);
+        if bases.len() == MAX_NESTING {
+            return Err("a class with too many base classes".to_string());
+        }
+        let reference = Some(self.dll(id));
         let base = self.assemblies.base(id);
-        Ok(match base.map(|base| self.describe(base)).as_deref() {
-            Some("Enum") => Type::Enum(reference, path, name),
-            // `System.Enum`自体は、`System.ValueType`を継承したクラスになっている
-            Some("ValueType") if name != "Enum" => {
-                if self.assemblies.is_stack_only(id) {
-                    return Err(self.describe(id));
-                }
-                Type::Class(ClassKind::Struct, reference, path, name, None, args)
+        let is_base = |name: &str| base.is_some() && self.assemblies.find(name) == base;
+        if is_base("System.Enum") {
+            // 外側の型の型引数も、型の一部になる
+            if !args.is_empty() {
+                return Err("an enum in a generic type".to_string());
             }
-            _ => {
-                // ジェネリック型を継承している場合は、さらに継承元の型にする。ジェネリック型も含めた継承関係は、`distance`で調べる
-                let base = (self.assemblies.bases(id).into_iter())
-                    .filter(|id| self.type_params(*id).is_empty())
-                    .find_map(|id| self.type_of(id).ok());
-                let (kind, name) = match name.rsplit_once('/') {
-                    Some((parent, name)) => {
-                        (ClassKind::NestedClass(parent.to_string()), name.to_string())
-                    }
-                    None if self.is_disposable(id) => (ClassKind::Disposable, name),
-                    None => (ClassKind::Class, name),
+            if self.enum_repr_of(id).is_none() {
+                return Err("an enum whose values are not integers".to_string());
+            }
+            return Ok(Type::Enum(reference, path, name));
+        }
+        // `System.Enum`自体は、`System.ValueType`を継承したクラスになっている
+        if is_base("System.ValueType") && self.assemblies.find("System.Enum") != Some(id) {
+            if self.assemblies.is_stack_only(id) {
+                return Err(self.describe(id));
+            }
+            let kind = ClassKind::Struct;
+            return Ok(Type::Class(kind, reference, path, name, None, args));
+        }
+        // ジェネリック型を継承している場合は、さらに継承元の型にする。ジェネリック型も含めた継承関係は、`distance`で調べる
+        let base = (bases.into_iter())
+            .filter(|id| self.type_params(*id).is_empty())
+            .find_map(|id| self.type_of(id).ok());
+        let is_disposable = self.is_disposable(id);
+        let (kind, name) = match name.rsplit_once('/') {
+            Some((parent, name)) => {
+                let parent = parent.to_string();
+                let kind = ClassKind::NestedClass {
+                    parent,
+                    is_disposable,
                 };
-                Type::Class(kind, reference, path, name, base.map(RRType::new), args)
+                (kind, name.to_string())
             }
-        })
+            None if is_disposable => (ClassKind::Disposable, name),
+            None => (ClassKind::Class, name),
+        };
+        let base = base.map(RRType::new);
+        Ok(Type::Class(kind, reference, path, name, base, args))
     }
 
     /// 使い終わった時に、`Dispose`を呼び出すクラスか
@@ -114,13 +140,25 @@ impl Library {
             .map_or(name.to_string(), |(name, _)| format!("{name}<..>"))
     }
 
-    /// シグネチャの先頭にある型。`signature`を、その型の後ろまで進める
-    pub(super) fn decode(&self, id: TypeId, signature: &mut &[u8]) -> Result<Type> {
-        self.decode_nested(id, signature, MAX_NESTING)
+    /// シグネチャの先頭にある型。`signature`を、その型の後ろまで進める。
+    /// `id`と`method_arity`は、シグネチャを使っている型と、関数の型引数の数
+    pub(super) fn decode(
+        &self,
+        id: TypeId,
+        method_arity: usize,
+        signature: &mut &[u8],
+    ) -> Result<Type> {
+        self.decode_nested(id, method_arity, signature, MAX_NESTING)
     }
 
     /// `depth`は、型の中の型を読める残りの深さ
-    fn decode_nested(&self, id: TypeId, signature: &mut &[u8], depth: usize) -> Result<Type> {
+    fn decode_nested(
+        &self,
+        id: TypeId,
+        method_arity: usize,
+        signature: &mut &[u8],
+        depth: usize,
+    ) -> Result<Type> {
         let broken = || "an invalid signature".to_string();
         let depth = depth.checked_sub(1).ok_or_else(broken)?;
         let (kind, rest) = signature.split_first().ok_or_else(broken)?;
@@ -155,19 +193,22 @@ impl Library {
             0x19 => system("UIntPtr"),
             0x1C => system("Object"),
             // 配列は、関数の引数と戻り値としてだけ使える
-            0x10 => match self.decode_nested(id, signature, depth)? {
+            0x10 => match self.decode_nested(id, method_arity, signature, depth)? {
                 Type::ForeignArray(_) => Err("a reference to an array".to_string()),
                 Type::Action(_) => Err("a reference to `System.Action`".to_string()),
                 ty => Ok(Type::Ptr(RefKind::Mut, RRType::new(ty))),
             },
-            0x1D => match self.decode_nested(id, signature, depth)? {
+            0x1D => match self.decode_nested(id, method_arity, signature, depth)? {
                 Type::ForeignArray(_) => Err("a nested array".to_string()),
                 ty => Ok(Type::ForeignArray(RRType::new(ty))),
             },
             0x11 | 0x12 => {
                 let token = read(signature)?;
-                self.type_of(self.decode_type_id(id, token).ok_or_else(broken)?)
-                    .map(Type::into_foreign)
+                let id = self.decode_type_id(id, token).ok_or_else(broken)?;
+                if self.type_param_count(id) != 0 {
+                    return Err(broken());
+                }
+                self.type_of(id).map(Type::into_foreign)
             }
             0x15 => {
                 *signature = signature.get(1..).ok_or_else(broken)?;
@@ -175,19 +216,24 @@ impl Library {
                 let generic = self.decode_type_id(id, token).ok_or_else(broken)?;
                 let ty = self.type_of(generic)?;
                 let args = (0..read(signature)?)
-                    .map(|_| match self.decode_nested(id, signature, depth)? {
-                        Type::Ptr(..) => Err(self.describe(generic)),
-                        // `Vec`の要素や、クロージャの仮引数にすると、配列の値を使えてしまう
-                        Type::ForeignArray(_)
-                            if matches!(ty, Type::Vec(_) | Type::Tuple(_) | Type::Fn(..)) =>
-                        {
-                            Err(self.describe(generic))
-                        }
-                        // 型引数にすると、`fn`型に変換できない
-                        Type::Action(_) => Err(self.describe(generic)),
-                        ty => Ok(RRType::new(ty)),
-                    })
+                    .map(
+                        |_| match self.decode_nested(id, method_arity, signature, depth)? {
+                            Type::Ptr(..) => Err(self.describe(generic)),
+                            // `Vec`の要素や、クロージャの仮引数にすると、配列の値を使えてしまう
+                            Type::ForeignArray(_)
+                                if matches!(ty, Type::Vec(_) | Type::Tuple(_) | Type::Fn(..)) =>
+                            {
+                                Err(self.describe(generic))
+                            }
+                            // 型引数にすると、`fn`型に変換できない
+                            Type::Action(_) => Err(self.describe(generic)),
+                            ty => Ok(RRType::new(ty)),
+                        },
+                    )
                     .collect::<Result<Vec<_>>>()?;
+                if args.len() != self.type_param_count(generic) {
+                    return Err(broken());
+                }
                 Ok(ty
                     .substitute(TypeArgs {
                         of_type: &args,
@@ -199,6 +245,14 @@ impl Library {
             0x13 | 0x1E => {
                 let index = read(signature)? as usize;
                 let is_method = *kind == 0x1E;
+                let count = if is_method {
+                    method_arity
+                } else {
+                    self.type_param_count(id)
+                };
+                if index >= count {
+                    return Err(broken());
+                }
                 Ok(Type::Param(TypeParam {
                     name: String::new(),
                     index,
@@ -206,14 +260,25 @@ impl Library {
                 }))
             }
             0x14 => Err("a multidimensional array".to_string()),
-            0x1F | 0x20 => Err("a read-only reference".to_string()),
+            // 呼び出す時にも同じものを書く必要があるので、無視できない
+            0x1F | 0x20 => {
+                let token = read(signature)?;
+                let modifier = self.decode_type_id(id, token);
+                Err(match modifier.map(|id| self.assemblies.def(id).name) {
+                    Some("InAttribute") => "a read-only reference",
+                    Some("IsExternalInit") => "an `init` accessor",
+                    Some("IsVolatile") => "the `volatile` modifier",
+                    _ => "a custom modifier",
+                }
+                .to_string())
+            }
             _ => Err(broken()),
         }
     }
 
     /// フィールドの型
     pub(super) fn decode_field(&self, id: TypeId, signature: &[u8]) -> Result<Type> {
-        match self.decode(id, &mut signature.get(1..).unwrap_or_default())? {
+        match self.decode(id, 0, &mut signature.get(1..).unwrap_or_default())? {
             ty @ (Type::ForeignArray(_) | Type::Action(_)) => Err(ty.to_string()),
             ty => Ok(ty),
         }

@@ -215,6 +215,13 @@ fn implementation() {
         "impl<T, U, V> S<T, U>",
         &["the generic parameter `V` is not used in `S<T, U>`"],
     );
+    // 型引数のない型の場合
+    for item in ["struct P {}", "enum P { A }", "enum P { A(i32) }"] {
+        check(
+            &format!("impl<U> P {{ fn f(u: U) {{}} }} {item} fn main() {{}}"),
+            &["the generic parameter `U` is not used in `P`"],
+        );
+    }
     check(
         "impl<T> Vec<T> { fn f() {} } fn main() {}",
         &["cannot write `impl` for `Vec`"],
@@ -237,5 +244,46 @@ fn recursive_struct() {
     check(
         "struct A { x: B<A> } struct B<T> { x: C<i32, T> } struct C<T, U> { x: Vec<T>, y: U } fn main() {}",
         &[expect],
+    );
+}
+
+/// 型引数が大きくなり続ける、同じ型を含む型は、.NETが読み込めない
+#[test]
+fn expanding_struct() {
+    let expect = |name: &str| {
+        format!("the struct `{name}` contains itself with generic arguments that grow without end")
+    };
+    for ty in [
+        "Option<Box<A<(T, T)>>>",
+        "Option<Box<A<Option<T>>>>",
+        "Vec<A<W<T>>>",
+        "Option<fn() -> A<W<T>>>",
+        "Vec<A<R<T, T>>>",
+        "Vec<A<R<i32, T>>>",
+    ] {
+        check(
+            &format!(
+                "struct W<T> {{ x: T }} struct R<T, U> {{ x: T, y: U }} fn main() {{}}\nstruct A<T> {{ v: T, next: {ty} }}"
+            ),
+            &[
+                &expect("A"),
+                "help:",
+                "test.ad:2:8\n",
+                "due to 1 previous error",
+            ],
+        );
+    }
+    check(
+        "enum A<T> { Leaf(T), Node(Box<A<(T, T)>>) } fn main() {}",
+        &["the enum `A` contains itself with generic arguments that grow without end"],
+    );
+    // 別の型を通して含む場合
+    check(
+        "struct A<T> { x: Vec<B<i32, T>> } struct B<T, U> { x: Vec<A<Vec<U>>>, y: T } fn main() {}",
+        &[&expect("A"), &expect("B")],
+    );
+    check(
+        "struct A<T, U> { x: T, y: U, next: Vec<A<U, Option<T>>> } fn main() {}",
+        &[&expect("A")],
     );
 }

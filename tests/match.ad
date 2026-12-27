@@ -128,6 +128,42 @@ fn returns(n: i32) -> i32 {
     x + match n { 3 => return x, _ => 1 }
 }
 
+// 条件が成り立たない場合は、`|`で区切った次のパターンも試す
+fn over_three(t: (Option<i32>, Option<i32>)) -> i32 {
+    match t {
+        (Some(x), _) | (_, Some(x)) if x > 3 => x,
+        (Some(x), _) if x == 1 => -1,
+        _ => 0,
+    }
+}
+
+// 値のない型を含む値は、書かなくてもよいし、書いてもよい
+fn never_some(value: Option<Never>) -> i32 { match value { None => 1 } }
+fn some_never(value: Option<Never>) -> i32 { match value { None => 1, Some(_) => 2 } }
+fn always_ok(value: Result<i32, (Never, i32)>) -> i32 {
+    let Ok(x) = value;
+    x
+}
+
+struct Flags {
+    a: bool, b: bool, c: bool, d: bool, e: bool, f: bool, g: bool, h: bool, i: bool, j: bool,
+    k: bool, l: bool, m: bool, n: bool, o: bool, p: bool, q: bool, r: bool, s: bool, t: bool,
+}
+
+// 組み合わせは多いが、すぐに調べ終わる
+fn first_flag(flags: Flags) -> i32 {
+    match flags {
+        Flags { a: true, .. } => 1, Flags { b: true, .. } => 2, Flags { c: true, .. } => 3,
+        Flags { d: true, .. } => 4, Flags { e: true, .. } => 5, Flags { f: true, .. } => 6,
+        Flags { g: true, .. } => 7, Flags { h: true, .. } => 8, Flags { i: true, .. } => 9,
+        Flags { j: true, .. } => 10, Flags { k: true, .. } => 11, Flags { l: true, .. } => 12,
+        Flags { m: true, .. } => 13, Flags { n: true, .. } => 14, Flags { o: true, .. } => 15,
+        Flags { p: true, .. } => 16, Flags { q: true, .. } => 17, Flags { r: true, .. } => 18,
+        Flags { s: true, .. } => 19, Flags { t: true, .. } => 20,
+        _ => 0,
+    }
+}
+
 fn impossible(value: Never) -> i32 { match value { } }
 fn forever() -> i32 {
     match loop { } { _ => 1 }
@@ -254,5 +290,37 @@ fn main() {
     let added = match x { 1 => |x: i32| x + 1, _ => |x: i32| x + 2 };
     assert_eq!(added(1), 2);
     match x { 1 => {} _ => panic!("unreachable") }
+
+    assert_eq!(over_three((Some(1), Some(5))), 5);
+    assert_eq!(over_three((Some(7), Some(9))), 7);
+    assert_eq!(over_three((None, Some(9))), 9);
+    assert_eq!(over_three((Some(1), Some(2))), -1);
+    assert_eq!(over_three((None, None)), 0);
+    let mut count = 0;
+    let found = match (1, 2) { (x, _) | (_, x) if { count += 1; x == 2 } => x * 10, _ => 0 };
+    assert_eq!(found, 20);
+    assert_eq!(count, 2);
+    let closure = match (1, 2) { (x, _) | (_, x) if x == 2 => || x + 1, _ => || 0 };
+    assert_eq!(closure(), 3);
+
+    assert_eq!(never_some(None), 1);
+    assert_eq!(some_never(None), 1);
+    assert_eq!(always_ok(Ok(5)), 5);
+    assert_eq!(first_flag(Flags {
+        a: false, b: false, c: false, d: false, e: false, f: false, g: false, h: false, i: false,
+        j: false, k: false, l: false, m: false, n: false, o: false, p: false, q: true, r: false,
+        s: false, t: false,
+    }), 17);
     match x { | 1 | 2 => {}, (3 | 4) => panic!("unreachable"), _ => panic!("unreachable"), }
+
+    // 値を移動するのは、条件が成り立った後なので、他の分岐では、元の値の参照を使える
+    let name = Some(Vec::<i32>::new());
+    let shared = &name;
+    let mut checked = 0;
+    match name {
+        Some(v) if { checked += 1; v.len() > 0 } => panic!("unreachable"),
+        Some(v) if v.len() > checked => panic!("unreachable"),
+        _ => assert!(shared.is_some()),
+    }
+    assert_eq!(checked, 1);
 }

@@ -71,7 +71,7 @@ pub fn create(
         entries.push(embed(&mut host, name, Kind::Assembly, data));
     }
     let name = dll_name.strip_suffix(".dll")?;
-    let deps = deps_json(name, assemblies.iter().map(|(name, _)| name).chain(linked));
+    let deps = deps_json(assemblies, linked);
     let deps = embed(
         &mut host,
         &format!("{name}.deps.json"),
@@ -154,13 +154,24 @@ fn write_string(host: &mut Vec<u8>, text: &str) {
     host.extend(text.as_bytes());
 }
 
-/// 実行に使うアセンブリの一覧。
-/// これがないと、実行ファイルと同じディレクトリにある、関係のないファイルも読み込もうとする
-fn deps_json<'a>(name: &str, assemblies: impl Iterator<Item = &'a String>) -> String {
-    let escape = |text: &str| text.replace('\\', "\\\\").replace('"', "\\\"");
-    let name = escape(name);
+/// 実行に使うアセンブリの一覧。`assemblies`と`linked`は、`create`と同じ。
+/// これがないと、同じディレクトリにある、関係のないファイルも読み込もうとする
+pub fn deps_json(assemblies: &[(String, Vec<u8>)], linked: &[String]) -> String {
+    let escape = |c| match c {
+        '"' | '\\' => format!("\\{c}"),
+        _ if c.is_ascii_control() => format!("\\u{:04x}", c as u32),
+        _ => c.to_string(),
+    };
     let assemblies = assemblies
-        .map(|name| format!(r#""{}": {{}}"#, escape(name)))
+        .iter()
+        .map(|(name, _)| name)
+        .chain(linked)
+        .map(|name| {
+            format!(
+                r#""{}": {{}}"#,
+                name.chars().map(escape).collect::<String>()
+            )
+        })
         .collect::<Vec<_>>()
         .join(", ");
     format!(
@@ -168,11 +179,11 @@ fn deps_json<'a>(name: &str, assemblies: impl Iterator<Item = &'a String>) -> St
   "runtimeTarget": {{ "name": ".NETCoreApp" }},
   "targets": {{
     ".NETCoreApp": {{
-      "{name}/1.0.0": {{ "runtime": {{ {assemblies} }} }}
+      "program/1.0.0": {{ "runtime": {{ {assemblies} }} }}
     }}
   }},
   "libraries": {{
-    "{name}/1.0.0": {{ "type": "project", "serviceable": false, "sha512": "" }}
+    "program/1.0.0": {{ "type": "project", "serviceable": false, "sha512": "" }}
   }}
 }}
 "#

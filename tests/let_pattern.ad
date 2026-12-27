@@ -10,6 +10,7 @@ fn main() {
     matches();
     loops();
     moves();
+    parts();
     diverge(1);
 }
 
@@ -129,6 +130,28 @@ fn loops() {
     // 短い方に合わせて終わる
     assert_eq!(0, (0..0).zip(0..5).count());
     assert_eq!(2, (0..5).zip(0..2).count());
+}
+
+struct Lists { a: Vec<i32>, b: Vec<i32>, n: i32 }
+
+/// 一部を移動した値から、残りの部分を取り出す
+fn parts() {
+    let lists = Lists { a: numbers(), b: numbers(), n: 5 };
+    let a = lists.a;
+    let Lists { n, .. } = lists;
+    assert_eq!((1, 5), (a.len(), n));
+    match lists { Lists { n: 1, .. } => assert!(false), Lists { b, a: _, n } => assert_eq!(6, b.len() + n) }
+    let t = ((numbers(), 1), 2);
+    let whole = t.0;
+    let (_, n) = t;
+    match t { _ => assert_eq!(3, whole.1 + n) }
+
+    // 別の部分の参照を使っていてもよい
+    let mut lists = Lists { a: numbers(), b: numbers(), n: 5 };
+    let p = &mut lists.a;
+    let Lists { b, n, .. } = lists;
+    p.push(b.len() + n);
+    assert_eq!(6, lists.a[1]);
 }
 
 fn numbers() -> Vec<i32> {

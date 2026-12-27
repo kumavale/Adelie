@@ -1,0 +1,211 @@
+// クロージャが使う変数の、変更と移動
+
+use System::IO::MemoryStream;
+
+struct State { count: i32 }
+struct App { handler: fn(&mut State), calls: i32 }
+impl App {
+    /// 引数に渡した`self.handler`と`state`は、別の値
+    fn handle(&mut self, state: &mut State) {
+        self.calls += 1;
+        (self.handler)(state);
+    }
+}
+
+struct Button { handlers: Vec<fn(i32)> }
+impl Button {
+    fn on(&mut self, handler: fn(i32)) { self.handlers.push(handler); }
+    fn click(&self, n: i32) { for handler in &self.handlers { handler(n); } }
+}
+
+struct Command { name: string, run: fn() }
+struct Lists { a: Vec<i32>, b: Vec<i32>, items: std::vec::IntoIter<i32> }
+impl Lists {
+    fn reset(&mut self) { self.items = self.a.clone().into_iter(); }
+    fn set(&mut self, items: &Vec<i32>) { self.items = items.iter(); }
+}
+
+struct Guard { f: fn() }
+impl Drop for Guard { fn drop(&mut self) { (self.f)(); } }
+
+fn vec(a: i32, b: i32) -> Vec<i32> { let mut v = Vec::new(); v.push(a); v.push(b); v }
+
+fn find(commands: &Vec<Command>, name: string) -> &Command {
+    for command in commands { if command.name == name { return command; } }
+    &commands[0]
+}
+fn max<T>(items: &Vec<T>, less: fn(&T, &T) -> bool) -> &T {
+    let mut result = 0;
+    for i in 1..items.len() { if less(&items[result], &items[i]) { result = i; } }
+    &items[result]
+}
+fn adder(n: &i32) -> fn(i32) -> i32 { let n = *n; |x| x + n }
+fn apply(make: fn() -> fn() -> i32) -> fn() -> i32 { make() }
+fn next(items: std::vec::IntoIter<i32>) -> fn() -> Option<i32> { let mut items = items; || items.next() }
+fn swap(a: &mut &i32, b: &mut &i32) { let old = *a; *a = *b; *b = old; }
+
+/// 値を渡しただけでは、結果や他の引数が、その値を使うことにはならない
+fn arguments() {
+    let mut state = State { count: 0 };
+    let mut app = App { handler: |state| state.count += 1, calls: 0 };
+    app.handle(&mut state);
+    app.handle(&mut state);
+    assert_eq!((state.count, app.calls), (2, 2));
+
+    let mut n = 1;
+    let add = adder(&n);
+    n += 1;
+    assert_eq!((add(5), n), (6, 2));
+    let add = apply(|| { let k = n; || k + n });
+    n += 1;
+    assert_eq!(add(), 5);
+
+    let mut calls = 0;
+    let v = vec(1, 5);
+    let m = max(&v, |a, b| { calls += 1; *a < *b });
+    assert_eq!((calls, *m), (1, 5));
+
+    let mut log = Vec::new();
+    let mut commands = Vec::new();
+    commands.push(Command { name: "add", run: || log.push(1) });
+    let command = find(&commands, "add");
+    assert_eq!(log.len(), 0);
+    (command.run)();
+    assert_eq!(log.len(), 1);
+
+    let (a, b) = (1, 2);
+    let mut p = &a;
+    let mut q = &b;
+    swap(&mut p, &mut q);
+    assert_eq!((*p, *q), (2, 1));
+}
+
+/// 後で呼び出すクロージャが使う変数も、呼び出していない間は変更できる
+fn shared() {
+    let mut sum = 0;
+    let mut log = Vec::new();
+    let mut button = Button { handlers: Vec::new() };
+    button.on(|n| sum += n);
+    button.on(|n| log.push(n));
+    button.click(1);
+    assert_eq!(sum, 1);
+    button.click(2);
+    assert_eq!((sum, log.len()), (3, 2));
+    log.clear();
+    sum = 0;
+    button.click(3);
+    assert_eq!((sum, log[0]), (3, 3));
+
+    let mut v = vec(1, 2);
+    let first = || &v[0];
+    let p = first();
+    assert_eq!(*p, 1);
+    v[0] = 5;
+    assert_eq!(*first(), 5);
+
+    // 値を使っている間に、同じ値を読むだけのクロージャを呼び出す
+    let mut sum = 0;
+    let each = |f: fn(i32)| for x in &v { f(*x); };
+    each(|x| sum += x);
+    each(|x| sum += x * v.len());
+    assert_eq!(sum, 21);
+
+    // 自分自身を呼び出すクロージャ
+    let mut calls = 0;
+    let mut fibonacci: fn(i32) -> i32 = |n| n;
+    fibonacci = |n| { calls += 1; if n < 2 { n } else { fibonacci(n - 1) + fibonacci(n - 2) } };
+    assert_eq!(fibonacci(10), 55);
+    assert_eq!(calls, 177);
+
+    // 別のフィールド
+    let mut lists = Lists { a: vec(1, 2), b: vec(3, 4), items: vec(5, 6).into_iter() };
+    let push = || lists.a.push(1);
+    let p = &lists.b[0];
+    push();
+    assert_eq!((lists.a.len(), *p), (3, 3));
+    let b = lists.b;
+    push();
+    assert_eq!((lists.a.len(), b.len()), (4, 2));
+}
+
+fn iterators() {
+    let mut v = vec(1, 2);
+    let mut items = Vec::new().into_iter();
+    let reset = || items = v.iter();
+    v[0] = 7;
+    reset();
+    assert_eq!(items.next(), Some(7));
+    v[0] = 5;
+
+    let mut count = 0;
+    assert_eq!(v.iter().map(|x| { count += 1; x * 2 }).filter(|x| *x > 4).sum(), 10);
+    assert_eq!(count, 2);
+    v.push(3);
+
+    // `into_iter`のイテレータは、`v`を使わない
+    let get = next(v.clone().into_iter());
+    v[0] = 6;
+    assert_eq!(get(), Some(5));
+
+    let mut lists = Lists { a: vec(1, 2), b: vec(3, 4), items: vec(5, 6).into_iter() };
+    lists.reset();
+    lists.a[0] = 9;
+    assert_eq!(lists.items.next(), Some(1));
+    lists.set(&v);
+    let mut items = std::mem::replace(&mut lists.items, Vec::new().into_iter());
+    lists.b.push(1);
+    assert_eq!(items.next(), Some(6));
+}
+
+/// 移動した変数に新しい値を入れると、クロージャもその値を使える
+fn moved() {
+    let mut v = vec(1, 2);
+    let mut fs: Vec<fn() -> i32> = Vec::new();
+    fs.push(|| v.len());
+    let old = v;
+    v = Vec::new();
+    assert_eq!((fs[0](), old.len()), (0, 2));
+
+    let mut lengths = Vec::new();
+    for i in 0..3 {
+        let v = vec(i, i);
+        let len = || v.len();
+        lengths.push(len() + i);
+        let last = v;
+        assert_eq!(last[0], i);
+    }
+    assert_eq!((lengths[0], lengths[2]), (2, 4));
+
+    let mut stream = MemoryStream::.ctor();
+    let reset = || { stream = MemoryStream::.ctor(); stream.WriteByte(1); };
+    reset();
+    let old = stream;
+    stream = MemoryStream::.ctor();
+    reset();
+    assert_eq!((old.get_Length(), stream.get_Length()), (1, 1));
+}
+
+/// `Drop`が呼び出すクロージャ
+fn dropped() {
+    let mut n = 1;
+    {
+        let _guard = Guard { f: || n += 10 };
+        n = 5;
+    }
+    let mut guard = Guard { f: || n += 100 };
+    let p = &n;
+    assert_eq!(*p, 15);
+    guard = Guard { f: || n += 1000 };
+    assert_eq!(n, 115);
+    let moved = guard;
+    std::mem::drop(moved);
+    assert_eq!(n, 1115);
+}
+
+fn main() {
+    arguments();
+    shared();
+    iterators();
+    moved();
+    dropped();
+}

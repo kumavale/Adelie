@@ -190,15 +190,15 @@ bar
 
 Reads and writes files. The text is in UTF-8. The results are a [`Result`](#result) whose error is [`std::io::Error`](#stdio), except for `exists`.
 
-| Function               | Description                                                          |
-| :--------------------- | :------------------------------------------------------------------- |
-| `read_to_string(path)` | Returns the whole text of the file                                   |
-| `write(path, text)`    | Writes `text` to the file. The original text is removed              |
-| `copy(from, to)`       | Copies the file. If `to` already exists, it is overwritten           |
-| `rename(from, to)`     | Renames or moves the file. If `to` already exists, it is overwritten |
-| `remove_file(path)`    | Removes the file                                                     |
-| `create_dir_all(path)` | Creates the directory, together with the directories that contain it |
-| `exists(path)`         | Returns whether there is a file or a directory, as a `bool`          |
+| Function               | Description                                                                      |
+| :--------------------- | :------------------------------------------------------------------------------- |
+| `read_to_string(path)` | Returns the whole text of the file                                               |
+| `write(path, text)`    | Writes `text` to the file. The original text is removed                          |
+| `copy(from, to)`       | Copies the file. If `to` already exists, it is overwritten                       |
+| `rename(from, to)`     | Renames or moves the file or the directory. If `to` is a file, it is overwritten |
+| `remove_file(path)`    | Removes the file                                                                 |
+| `create_dir_all(path)` | Creates the directory, together with the directories that contain it             |
+| `exists(path)`         | Returns whether there is a file or a directory, as a `bool`                      |
 
 `File` is an open file. It is closed when it is [dropped](../syntax/ownership.md#dropping-values), so you do not need to close it yourself.
 
@@ -207,7 +207,7 @@ Reads and writes files. The text is in UTF-8. The results are a [`Result`](#resu
 | `File::open(path)`   | Opens the file for reading                                                                                                          |
 | `File::create(path)` | Opens the file for writing. The original text is removed                                                                            |
 | `File::append(path)` | Opens the file for adding text to the end                                                                                           |
-| `f.read_line()`      | Reads the next line as an `Option<string>`, without the line break. It is `None` at the end of the file                             |
+| `f.read_line()`      | Reads the next line as an `Option<string>`, without the line break (`\n` or `\r\n`). It is `None` at the end of the file            |
 | `f.read_to_string()` | Reads the rest of the text                                                                                                          |
 | `f.lines()`          | Moves `f`, and creates an [iterator](../syntax/iterator.md) that reads the lines one by one. The values are `Result<string, Error>` |
 | `f.write(text)`      | Writes `text`. It does not add a line break                                                                                         |
@@ -239,7 +239,7 @@ fn save(path: string) -> Result<(), Error> {
 }
 ```
 
-If the text cannot be written when the file is closed, a .NET exception is thrown. Call `flush()` at the end to receive the error as a `Result`.
+If the text cannot be written when the file is closed, a .NET exception is thrown. Call `flush()` at the end to receive the error as a `Result`. If `write` or `flush` fails, the file is closed.
 
 ## std::io
 
@@ -256,6 +256,7 @@ If the text cannot be written when the file is closed, a .NET exception is throw
 | `NotFound`         | The file or the directory does not exist                         |
 | `PermissionDenied` | You are not allowed to read or write it                          |
 | `InvalidInput`     | The path is not correct                                          |
+| `InvalidData`      | The text is not in UTF-8                                         |
 | `Other`            | The other errors, such as when another program is using the file |
 
 ```rust

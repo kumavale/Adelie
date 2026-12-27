@@ -17,13 +17,17 @@
     }
 }
 
-// `Box`の中身。型引数を指定せずに使うためにある
-.class interface public abstract auto ansi 'boxed' {
-    .method public hidebysig newslot abstract virtual instance object '<content>'() cil managed {}
+// `Drop`を実装しているか、後始末が必要な値をフィールドに持つ、構造体と`enum`。
+// プログラムの型には、名前に`<`を含む関数はないので、同じ名前にならない
+.class interface public abstract auto ansi 'droppable' {
+    // `Drop`の`drop`を呼び出した後で、フィールドの後始末をする
+    .method public hidebysig newslot abstract virtual instance void '<drop>'() cil managed {}
+    // フィールドの後始末が必要なくても、`<drop>`を呼び出す必要があるか
+    .method public hidebysig newslot abstract virtual instance bool '<has drop>'() cil managed {}
 }
 
 // `Box`。.NETのクラスとして使う場合は、中身の値と同じように表示したり比較したりする
-.class public auto ansi sealed beforefieldinit 'box`1'<T> extends [System.Runtime]System.Object implements 'boxed' {
+.class public auto ansi sealed beforefieldinit 'box`1'<T> extends [System.Runtime]System.Object implements 'droppable' {
     .field public !T 'value'
     .method public hidebysig specialname rtspecialname instance void .ctor(!T 'value') cil managed {
         ldarg.0
@@ -33,10 +37,14 @@
         stfld !0 class 'box`1'<!T>::'value'
         ret
     }
-    .method public hidebysig newslot virtual final instance object '<content>'() cil managed {
+    .method public hidebysig newslot virtual final instance void '<drop>'() cil managed {
         ldarg.0
-        ldfld !0 class 'box`1'<!T>::'value'
-        box !T
+        ldflda !0 class 'box`1'<!T>::'value'
+        call void 'std'::'drop_at'<!T>(!!0&)
+        ret
+    }
+    .method public hidebysig newslot virtual final instance bool '<has drop>'() cil managed {
+        ldc.i4.0
         ret
     }
     .method public hidebysig virtual instance string ToString() cil managed {
@@ -71,15 +79,6 @@
         ldc.i4.0
         ret
     }
-}
-
-// `Drop`を実装しているか、後始末が必要な値をフィールドに持つ、構造体と`enum`。
-// プログラムの型には、名前に`<`を含む関数はないので、同じ名前にならない
-.class interface public abstract auto ansi 'droppable' {
-    // `Drop`の`drop`を呼び出した後で、フィールドの後始末をする
-    .method public hidebysig newslot abstract virtual instance void '<drop>'() cil managed {}
-    // フィールドの後始末が必要なくても、`<drop>`を呼び出す必要があるか
-    .method public hidebysig newslot abstract virtual instance bool '<has drop>'() cil managed {}
 }
 
 // `System.IDisposable`を実装している.NETのクラスの、所有している値。使い終わると、`Dispose`を呼び出す。
@@ -143,11 +142,20 @@
     }
 }
 
-// `T`型の値の後始末が必要か。型ごとに1回だけ調べる
+// `T`型の値の後始末について、型ごとに1回だけ調べた結果
 .class public abstract auto ansi sealed beforefieldinit 'drops`1'<T> extends [System.Runtime]System.Object {
+    // 後始末が必要か
     .field public static initonly bool 'needed'
+    // `droppable`の`<drop>`だけで、後始末ができるか
+    .field public static initonly bool 'is_droppable'
     .method private hidebysig specialname rtspecialname static void .cctor() cil managed {
         .maxstack 2
+        ldtoken 'droppable'
+        call class [System.Runtime]System.Type [System.Runtime]System.Type::GetTypeFromHandle(valuetype [System.Runtime]System.RuntimeTypeHandle)
+        ldtoken !T
+        call class [System.Runtime]System.Type [System.Runtime]System.Type::GetTypeFromHandle(valuetype [System.Runtime]System.RuntimeTypeHandle)
+        callvirt instance bool [System.Runtime]System.Type::IsAssignableFrom(class [System.Runtime]System.Type)
+        stsfld bool class 'drops`1'<!T>::'is_droppable'
         ldtoken !T
         call class [System.Runtime]System.Type [System.Runtime]System.Type::GetTypeFromHandle(valuetype [System.Runtime]System.RuntimeTypeHandle)
         newobj instance void class [System.Collections]System.Collections.Generic.HashSet`1<class [System.Runtime]System.Type>::.ctor()
@@ -158,6 +166,118 @@
 }
 
 .class public auto ansi sealed 'std' extends [System.Runtime]System.Object {
+    // 小数から整数への変換。ILの`conv`は、範囲を超えた場合の結果が決まっていないので、最も近い値にする。NaNは0になる
+    .method public static hidebysig int64 'to_int'(float64 'value', int64 'min', int64 'max') cil managed {
+        .maxstack 2
+        ldarg 'value'
+        ldarg 'value'
+        beq IL_number
+        ldc.i4.0
+        conv.i8
+        ret
+    IL_number:
+        ldarg 'value'
+        ldarg 'min'
+        conv.r8
+        bgt IL_above
+        ldarg 'min'
+        ret
+    IL_above:
+        ldarg 'value'
+        ldarg 'max'
+        conv.r8
+        blt IL_below
+        ldarg 'max'
+        ret
+    IL_below:
+        ldarg 'value'
+        conv.i8
+        ret
+    }
+
+    .method public static hidebysig unsigned int64 'to_u64'(float64 'value') cil managed {
+        .maxstack 2
+        ldarg 'value'
+        ldc.r8 0.0
+        bgt IL_positive
+        ldc.i4.0
+        conv.i8
+        ret
+    IL_positive:
+        ldarg 'value'
+        ldc.r8 18446744073709551616.0
+        blt IL_below
+        ldc.i4.m1
+        conv.i8
+        ret
+    IL_below:
+        ldarg 'value'
+        conv.u8
+        ret
+    }
+
+    // 割り算。ILの`div`と`rem`は、最小値を`-1`で割ると例外になるので、範囲を超えた部分を捨てる
+    .method public static hidebysig int32 'div'(int32 'left', int32 'right') cil managed aggressiveinlining {
+        .maxstack 2
+        ldarg 'right'
+        ldc.i4.m1
+        beq IL_wrap
+        ldarg 'left'
+        ldarg 'right'
+        div
+        ret
+    IL_wrap:
+        ldarg 'left'
+        neg
+        ret
+    }
+
+    .method public static hidebysig int32 'rem'(int32 'left', int32 'right') cil managed aggressiveinlining {
+        .maxstack 2
+        ldarg 'right'
+        ldc.i4.m1
+        beq IL_wrap
+        ldarg 'left'
+        ldarg 'right'
+        rem
+        ret
+    IL_wrap:
+        ldc.i4.0
+        ret
+    }
+
+    .method public static hidebysig int64 'div'(int64 'left', int64 'right') cil managed aggressiveinlining {
+        .maxstack 2
+        ldarg 'right'
+        ldc.i4.m1
+        conv.i8
+        beq IL_wrap
+        ldarg 'left'
+        ldarg 'right'
+        div
+        ret
+    IL_wrap:
+        ldarg 'left'
+        neg
+        ret
+    }
+
+    .method public static hidebysig int64 'rem'(int64 'left', int64 'right') cil managed aggressiveinlining {
+        .maxstack 2
+        ldarg 'right'
+        ldc.i4.m1
+        conv.i8
+        beq IL_wrap
+        ldarg 'left'
+        ldarg 'right'
+        rem
+        ret
+    IL_wrap:
+        ldc.i4.0
+        conv.i8
+        ret
+    }
+
     // `type`型の値の後始末が必要か。`visited`は、既に調べた型
     .method public static hidebysig bool 'needs_drop'(class [System.Runtime]System.Type 'type', class [System.Collections]System.Collections.Generic.HashSet`1<class [System.Runtime]System.Type> visited) cil managed {
         .maxstack 3
@@ -217,16 +337,12 @@
         ldarg 'type'
         callvirt instance bool [System.Runtime]System.Type::get_IsGenericType()
         brfalse IL_no
-        // `Vec`、`Box`、タプル
+        // `Vec`とタプル
         ldarg 'type'
         callvirt instance class [System.Runtime]System.Type [System.Runtime]System.Type::GetGenericTypeDefinition()
         stloc definition
         ldloc definition
         ldtoken [System.Collections]System.Collections.Generic.List`1
-        call class [System.Runtime]System.Type [System.Runtime]System.Type::GetTypeFromHandle(valuetype [System.Runtime]System.RuntimeTypeHandle)
-        beq IL_container
-        ldloc definition
-        ldtoken 'box`1'
         call class [System.Runtime]System.Type [System.Runtime]System.Type::GetTypeFromHandle(valuetype [System.Runtime]System.RuntimeTypeHandle)
         beq IL_container
         ldtoken [System.Runtime]System.Runtime.CompilerServices.ITuple
@@ -266,8 +382,8 @@
 
     // `type`型だと宣言した場所にある、`value`の後始末をする。`type`型の値の後始末が必要な場合だけ呼び出す
     .method private static hidebysig void 'drop_object'(class [System.Runtime]System.Type 'type', object 'value') cil managed {
-        .maxstack 3
-        .locals init (class [System.Runtime]System.Collections.IList items, class [System.Runtime]System.Runtime.CompilerServices.ITuple 'tuple', class [System.Runtime]System.Type[] args, int32 i)
+        .maxstack 4
+        .locals init (class [System.Runtime]System.Collections.IList items, class [System.Runtime]System.Runtime.CompilerServices.ITuple 'tuple', class [System.Runtime]System.Type[] args, int32 i, class [System.Runtime]System.Exception 'first')
         ldarg 'value'
         isinst 'droppable'
         brfalse IL_not_droppable
@@ -294,23 +410,32 @@
         callvirt instance class [System.Runtime]System.Type [System.Runtime]System.Type::GetElementType()
     IL_element_type:
         starg 'type'
-        br IL_next_item
-    IL_item:
-        ldarg 'type'
-        ldloc items
-        ldloc i
-        callvirt instance object [System.Runtime]System.Collections.IList::get_Item(int32)
-        call void 'std'::'drop_object'(class [System.Runtime]System.Type, object)
-        ldloc i
-        ldc.i4.1
-        add
-        stloc i
-    IL_next_item:
-        ldloc i
-        ldloc items
-        callvirt instance int32 [System.Runtime]System.Collections.ICollection::get_Count()
-        blt IL_item
-        ret
+    IL_items:
+        .try {
+            br IL_next_item
+        IL_item:
+            ldloc i
+            ldc.i4.1
+            add
+            stloc i
+            ldarg 'type'
+            ldloc items
+            ldloc i
+            ldc.i4.1
+            sub
+            callvirt instance object [System.Runtime]System.Collections.IList::get_Item(int32)
+            call void 'std'::'drop_object'(class [System.Runtime]System.Type, object)
+        IL_next_item:
+            ldloc i
+            ldloc items
+            callvirt instance int32 [System.Runtime]System.Collections.ICollection::get_Count()
+            blt IL_item
+            leave IL_end
+        } catch [System.Runtime]System.Exception {
+            ldloca 'first'
+            call void 'std'::'keep_first'(class [System.Runtime]System.Exception, class [System.Runtime]System.Exception&)
+            leave IL_items
+        }
     IL_not_list:
         ldarg 'type'
         callvirt instance bool [System.Runtime]System.Type::get_IsGenericType()
@@ -319,60 +444,98 @@
         callvirt instance class [System.Runtime]System.Type[] [System.Runtime]System.Type::GetGenericArguments()
         stloc args
         ldarg 'value'
-        isinst 'boxed'
-        brfalse IL_not_box
-        ldloc args
-        ldc.i4.0
-        ldelem.ref
-        ldarg 'value'
-        castclass 'boxed'
-        callvirt instance object 'boxed'::'<content>'()
-        call void 'std'::'drop_object'(class [System.Runtime]System.Type, object)
-        ret
-    IL_not_box:
-        ldarg 'value'
         isinst [System.Runtime]System.Runtime.CompilerServices.ITuple
         stloc 'tuple'
         ldloc 'tuple'
         brfalse IL_end
-        br IL_next_field
-    IL_field:
-        ldloc args
-        ldloc i
-        ldelem.ref
-        newobj instance void class [System.Collections]System.Collections.Generic.HashSet`1<class [System.Runtime]System.Type>::.ctor()
-        call bool 'std'::'needs_drop'(class [System.Runtime]System.Type, class [System.Collections]System.Collections.Generic.HashSet`1<class [System.Runtime]System.Type>)
-        brfalse IL_dropped
-        ldloc args
-        ldloc i
-        ldelem.ref
-        ldloc 'tuple'
-        ldloc i
-        callvirt instance object [System.Runtime]System.Runtime.CompilerServices.ITuple::get_Item(int32)
-        call void 'std'::'drop_object'(class [System.Runtime]System.Type, object)
-    IL_dropped:
-        ldloc i
-        ldc.i4.1
-        add
-        stloc i
-    IL_next_field:
-        ldloc i
-        ldloc args
-        ldlen
-        conv.i4
-        blt IL_field
+    IL_fields:
+        .try {
+            br IL_next_field
+        IL_field:
+            ldloc args
+            ldloc i
+            ldelem.ref
+            starg 'type'
+            ldloc 'tuple'
+            ldloc i
+            callvirt instance object [System.Runtime]System.Runtime.CompilerServices.ITuple::get_Item(int32)
+            starg 'value'
+            ldloc i
+            ldc.i4.1
+            add
+            stloc i
+            ldarg 'type'
+            newobj instance void class [System.Collections]System.Collections.Generic.HashSet`1<class [System.Runtime]System.Type>::.ctor()
+            call bool 'std'::'needs_drop'(class [System.Runtime]System.Type, class [System.Collections]System.Collections.Generic.HashSet`1<class [System.Runtime]System.Type>)
+            brfalse IL_next_field
+            ldarg 'type'
+            ldarg 'value'
+            call void 'std'::'drop_object'(class [System.Runtime]System.Type, object)
+        IL_next_field:
+            ldloc i
+            ldloc args
+            ldlen
+            conv.i4
+            blt IL_field
+            leave IL_end
+        } catch [System.Runtime]System.Exception {
+            ldloca 'first'
+            call void 'std'::'keep_first'(class [System.Runtime]System.Exception, class [System.Runtime]System.Exception&)
+            leave IL_fields
+        }
+    IL_end:
+        ldloc 'first'
+        call void 'std'::'rethrow'(class [System.Runtime]System.Exception)
+        ret
+    }
+
+    // 後始末の途中で例外が発生しても、残りの値の後始末をするために、最初の例外を`first`に入れておく
+    .method public static hidebysig void 'keep_first'(class [System.Runtime]System.Exception 'error', class [System.Runtime]System.Exception& 'first') cil managed {
+        .maxstack 2
+        ldarg 'first'
+        ldind.ref
+        brtrue IL_end
+        ldarg 'first'
+        ldarg 'error'
+        stind.ref
+    IL_end:
+        ret
+    }
+
+    // `keep_first`で入れた例外を、もう一度発生させる。例外がなかった場合は、何もしない
+    .method public static hidebysig void 'rethrow'(class [System.Runtime]System.Exception 'first') cil managed aggressiveinlining {
+        ldarg 'first'
+        brfalse IL_end
+        ldarg 'first'
+        call void [System.Runtime]System.Runtime.ExceptionServices.ExceptionDispatchInfo::Throw(class [System.Runtime]System.Exception)
     IL_end:
         ret
     }
 
     // 使い終わった`value`の後始末をする
     .method public static hidebysig void 'drop'<T>(!!T 'value') cil managed {
+        ldarga 'value'
+        call void 'std'::'drop_at'<!!T>(!!0&)
+        ret
+    }
+
+    // `place`にある、使い終わった値の後始末をする。
+    // 長いリストでもスタックが足りるように、`droppable`の場合は、他の関数を挟まずに呼び出す
+    .method public static hidebysig void 'drop_at'<T>(!!T& place) cil managed {
         .maxstack 2
         ldsfld bool class 'drops`1'<!!T>::'needed'
         brfalse IL_end
+        ldsfld bool class 'drops`1'<!!T>::'is_droppable'
+        brfalse IL_object
+        ldarg place
+        constrained. !!T
+        callvirt instance void 'droppable'::'<drop>'()
+        ret
+    IL_object:
         ldtoken !!T
         call class [System.Runtime]System.Type [System.Runtime]System.Type::GetTypeFromHandle(valuetype [System.Runtime]System.RuntimeTypeHandle)
-        ldarg 'value'
+        ldarg place
+        ldobj !!T
         box !!T
         call void 'std'::'drop_object'(class [System.Runtime]System.Type, object)
     IL_end:
@@ -398,6 +561,14 @@
     .method public static hidebysig void 'store_item'<T>(class [System.Collections]System.Collections.Generic.List`1<!!T> items, int32 index, !!T 'value') cil managed {
         .maxstack 3
         .locals init (!!T old)
+        // 番号が範囲の外の場合は、`get_Item`で例外が発生するので、先に`value`の後始末をする
+        ldarg index
+        ldarg items
+        callvirt instance int32 class [System.Collections]System.Collections.Generic.List`1<!!T>::get_Count()
+        blt.un IL_found
+        ldarg 'value'
+        call void 'std'::'drop'<!!T>(!!0)
+    IL_found:
         ldarg items
         ldarg index
         callvirt instance !0 class [System.Collections]System.Collections.Generic.List`1<!!T>::get_Item(int32)
@@ -413,6 +584,14 @@
     .method public static hidebysig void 'store_item'<T>(!!T[] items, int32 index, !!T 'value') cil managed {
         .maxstack 3
         .locals init (!!T old)
+        ldarg index
+        ldarg items
+        ldlen
+        conv.i4
+        blt.un IL_found
+        ldarg 'value'
+        call void 'std'::'drop'<!!T>(!!0)
+    IL_found:
         ldarg items
         ldarg index
         ldelem !!T
@@ -423,6 +602,23 @@
         stelem !!T
         ldloc old
         call void 'std'::'drop'<!!T>(!!0)
+        ret
+    }
+
+    // `Vec`の`insert`。番号が範囲の外の場合は、`Insert`で例外が発生するので、先に`value`の後始末をする
+    .method public static hidebysig void 'insert'<T>(class [System.Collections]System.Collections.Generic.List`1<!!T> items, int32 index, !!T 'value') cil managed {
+        .maxstack 3
+        ldarg index
+        ldarg items
+        callvirt instance int32 class [System.Collections]System.Collections.Generic.List`1<!!T>::get_Count()
+        ble.un IL_insert
+        ldarg 'value'
+        call void 'std'::'drop'<!!T>(!!0)
+    IL_insert:
+        ldarg items
+        ldarg index
+        ldarg 'value'
+        callvirt instance void class [System.Collections]System.Collections.Generic.List`1<!!T>::Insert(int32, !0)
         ret
     }
 
@@ -462,23 +658,37 @@
     // `items`の、`index`番目から後ろの値の後始末をする
     .method public static hidebysig void 'drop_rest'<T>(class [System.Runtime]System.Collections.Generic.IList`1<!!T> items, int32 index) cil managed {
         .maxstack 2
+        .locals init (!!T 'value', class [System.Runtime]System.Exception 'first')
         ldsfld bool class 'drops`1'<!!T>::'needed'
         brfalse IL_end
-        br IL_next
-    IL_item:
-        ldarg items
-        ldarg index
-        callvirt instance !0 class [System.Runtime]System.Collections.Generic.IList`1<!!T>::get_Item(int32)
-        call void 'std'::'drop'<!!T>(!!0)
-        ldarg index
-        ldc.i4.1
-        add
-        starg index
-    IL_next:
-        ldarg index
-        ldarg items
-        callvirt instance int32 class [System.Runtime]System.Collections.Generic.ICollection`1<!!T>::get_Count()
-        blt IL_item
+    IL_items:
+        .try {
+            br IL_next
+        IL_item:
+            ldarg items
+            ldarg index
+            callvirt instance !0 class [System.Runtime]System.Collections.Generic.IList`1<!!T>::get_Item(int32)
+            stloc 'value'
+            ldarg index
+            ldc.i4.1
+            add
+            starg index
+            ldloca 'value'
+            call void 'std'::'drop_at'<!!T>(!!0&)
+        IL_next:
+            ldarg index
+            ldarg items
+            callvirt instance int32 class [System.Runtime]System.Collections.Generic.ICollection`1<!!T>::get_Count()
+            blt IL_item
+            leave IL_dropped
+        } catch [System.Runtime]System.Exception {
+            ldloca 'first'
+            call void 'std'::'keep_first'(class [System.Runtime]System.Exception, class [System.Runtime]System.Exception&)
+            leave IL_items
+        }
+    IL_dropped:
+        ldloc 'first'
+        call void 'std'::'rethrow'(class [System.Runtime]System.Exception)
     IL_end:
         ret
     }

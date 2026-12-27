@@ -172,6 +172,39 @@ fn generic_param() {
         &["the associated type `X::T` is defined by itself", ONE],
     );
     check_fn(
+        "fn f<X: A<T = Vec<X::T>>>(x: X) {}",
+        &[
+            "the associated type `X::T` is defined by itself",
+            "test.ad:2:19\n",
+            ONE,
+        ],
+    );
+    check_fn(
+        "fn f<X: A<T = Vec<Y::T>>, Y: A<T = Vec<X::T>>>(x: X, y: Y) -> X::T { x.f(1) }",
+        &["is defined by itself", ONE],
+    );
+    // 関数がいくつあっても、1回だけ報告する
+    for ty in ["X::T", "Vec<X::T>"] {
+        check_fn(
+            &format!(
+                "struct S<X> {{ x: X }} impl<X: A<T = {ty}>> S<X> {{ fn f(&self) {{}} fn g(&self) {{}} }}"
+            ),
+            &["the associated type `X::T` is defined by itself", ONE],
+        );
+    }
+    let params = (0..30).map(|i| format!("X{i}: A<T = (X{0}::T, X{0}::T)>", i + 1));
+    check_fn(
+        &format!(
+            "fn f<{}, X30: A<T = i32>>() {{}}",
+            params.collect::<Vec<_>>().join(", ")
+        ),
+        &[
+            "the associated type `X1::T` is too large",
+            "test.ad:2:17\n",
+            ONE,
+        ],
+    );
+    check_fn(
         "fn f<X: A>(x: X::T::T) {}",
         &[
             "the associated types of `X::T` are not supported yet",
@@ -205,6 +238,44 @@ fn generic_param() {
             "`X: A`",
             ONE,
         ],
+    );
+}
+
+/// `where Self: A<T = i32>`と書いた、トレイトの関数
+#[test]
+fn restricted_self() {
+    let header = "trait A { type T; fn g(&self) -> Self::T;\nfn f(&self) -> i32 where Self: A<T = i32> { self.g() }";
+    let mismatch = |ty: &str, actual: &str| {
+        format!("expected the associated type `T` of `{ty}` to be `i32`, found `{actual}`")
+    };
+    check(
+        &format!(
+            "{header} }} impl A for i64 {{ type T = string; fn g(&self) -> string {{ \"\" }} }} fn main() {{\n(1 as i64).f(); }}"
+        ),
+        &[
+            &mismatch("i64", "string"),
+            "required by a bound of `f`",
+            "test.ad:3:12\n",
+            ONE,
+        ],
+    );
+    check(
+        &format!("{header} }} fn h<X: A>(x: X) {{\nx.f(); }} fn main() {{}}"),
+        &[&mismatch("X", "X::T"), "test.ad:3:3\n", ONE],
+    );
+    check(
+        &format!("{header}\nfn h(&self) -> i32 {{ self.f() }} }} fn main() {{}}"),
+        &[&mismatch("Self", "Self::T"), "test.ad:3:27\n", ONE],
+    );
+    check(
+        &format!(
+            "{header}\nfn h(&self) -> Self::T where Self: A<T = i32> {{ \"\" }} }} fn main() {{}}"
+        ),
+        &["error[E0012]: expected `i32`, found `string`", ONE],
+    );
+    check(
+        &format!("{header}\nfn h(&self) where Self: A<T = Vec<Self::T>> {{}} }} fn main() {{}}"),
+        &["the associated type `Self::T` is defined by itself", ONE],
     );
 }
 

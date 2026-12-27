@@ -126,7 +126,7 @@ pub fn push_il_ldfld(p: &Program, access: Access, owner: &Type, field: &Object) 
 }
 
 /// `owner`型の`field`フィールド
-fn il_field(owner: &Type, field: &Object) -> IlField {
+pub fn il_field(owner: &Type, field: &Object) -> IlField {
     IlField {
         ty: field.to_il_field(),
         owner: owner.to_il_owner(),

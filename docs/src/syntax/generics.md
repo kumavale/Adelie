@@ -81,6 +81,8 @@ fn find(n: i32) -> Maybe<string> {
 }
 ```
 
+A struct or an enum can contain itself, as in `struct List<T> { value: T, next: Option<Box<List<T>>> }`. It is a compile error if the type arguments grow without end, as in `next: Option<Box<List<Vec<T>>>>`.
+
 ## Specifying the type arguments
 
 The type arguments are [inferred](type-inference.md) from the arguments and how the value is used. If they cannot be inferred, write them as `::<..>` after the name.

@@ -137,6 +137,20 @@ fn implementation() {
             "test.ad:2:6\n",
         ],
     );
+    for item in [
+        "#[derive(Copy)] struct S<T> { x: T }",
+        "#[derive(Copy)] enum S<T> { A(T), B }",
+        "struct S<T> { x: T } impl<T: Copy> Copy for S<T> {}",
+        "struct S<T> { x: T } impl Copy for S<i32> {}",
+    ] {
+        check(
+            &format!("{item}\nimpl<T> Drop for S<T> {{ fn drop(&mut self) {{}} }} fn main() {{}}"),
+            &[
+                "cannot implement `Drop` for `S<T>`, because it implements `Copy`",
+                "test.ad:2:9\n",
+            ],
+        );
+    }
     check(
         "#[derive(Copy)] struct S { l: L } struct L {}\nimpl Drop for L { fn drop(&mut self) {} } fn main() {}",
         &["`Copy`", "test.ad:1:10\n"],
@@ -374,4 +388,43 @@ fn foreign_type_params() {
             "test.ad:4:1\n",
         ],
     );
+}
+
+/// `a += b`は、`a`の値を`add`に渡してから、新しい値を入れる。
+/// `add`で例外が発生すると、参照の先などには元の値が残るので、後始末を2回行ってしまう
+#[test]
+fn compound_assignment() {
+    let header = "struct A { n: i32 }
+        impl Drop for A { fn drop(&mut self) {} }
+        impl std::ops::Add for A { fn add(self, other: A) -> A { A { n: self.n + other.n } } }
+        struct B { a: A }";
+    for (func, message, position) in [
+        (
+            "fn f(r: &mut A) {\n*r += A { n: 1 }; }",
+            "cannot move a value of type `A` out of a reference",
+            "test.ad:6:1\n",
+        ),
+        (
+            "fn f(v: &mut Vec<A>) {\nv[0] += A { n: 1 }; }",
+            "cannot move a value of type `A` out of `Vec`",
+            "test.ad:6:2\n",
+        ),
+        (
+            "fn f(b: &mut B) {\nb.a += A { n: 1 }; }",
+            "cannot move a value of type `A` out of a reference",
+            "test.ad:6:3\n",
+        ),
+        (
+            "fn f<T: std::ops::Add>(r: &mut T, x: T) {\n*r += x; }",
+            "cannot move a value of type `T` out of a reference",
+            "test.ad:6:1\n",
+        ),
+    ] {
+        let stderr = check(
+            &format!("{header}\n{func} fn main() {{}}"),
+            &[message, position],
+        );
+        // `Drop`を実装している型は、`Copy`を実装できない
+        assert!(!stderr.contains("Copy)"), "{stderr}");
+    }
 }

@@ -153,6 +153,15 @@ mod random {
 // `extern`の中の名前空間は、同じ名前の別のモジュールと区別する
 mod System {
     pub struct Random { pub seed: i32 }
+
+    // .NETが特別に扱う型と、同じ名前の型
+    pub struct Object { pub x: i32 }
+    pub struct ValueType<T> { pub value: T }
+    pub enum String { Empty, Text(i32) }
+    pub enum Enum { A, B }
+    pub trait Array { fn len(&self) -> i32 { 2 } }
+    impl Array for Object {}
+    impl Object { pub fn get(&self) -> i32 { self.x + self.len() } }
 }
 fn main() {
     assert_eq!(4, relative::call_same());
@@ -172,6 +181,10 @@ fn main() {
     assert_eq!(0, random::next(exit::random()));
     assert_eq!(0, exit::random().Next(1));
     assert_eq!(3, System::Random { seed: 3 }.seed);
+    assert_eq!(7, System::ValueType { value: System::Object { x: 5 } }.value.get());
+    assert_eq!(1, System::Enum::B as i32);
+    let text = System::String::Text(4);
+    assert_eq!(4, if let System::String::Text(n) = text { n } else { 0 });
     let item = relative::Item { n: 1, kind: relative::Kind::First, inner: relative::nested::Inner { n: 2 } };
     assert_eq!(3, item.get());
 

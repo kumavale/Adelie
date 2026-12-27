@@ -5,9 +5,7 @@ use crate::codegen::inst::{IlMethod, Inst};
 use crate::codegen::stack::max_stack;
 use crate::program::il_types::REF_FN_PREFIX;
 use std::collections::{BTreeSet, HashSet};
-use std::fs::File;
-use std::io::{BufWriter, Result, Write};
-use std::path::Path;
+use std::io::{Result, Write};
 
 /// 出力するILの全体
 #[derive(Clone, Debug)]
@@ -18,14 +16,20 @@ pub struct Il {
 }
 
 impl Il {
-    pub fn write(&self, path: &Path) -> Result<()> {
-        let mut writer = BufWriter::new(File::create(path)?);
-        self.manifest.write(&mut writer)?;
-        self.write_types(&mut writer, |_| true)?;
+    /// `.il`ファイルの内容
+    pub fn to_bytes(&self) -> Vec<u8> {
+        let mut il = vec![];
+        self.write(&mut il).unwrap();
+        il
+    }
+
+    fn write(&self, writer: &mut impl Write) -> Result<()> {
+        self.manifest.write(writer)?;
+        self.write_types(writer, |_| true)?;
         for shape in ref_fn_shapes(&self.names()) {
-            write_ref_fn(&mut writer, shape)?;
+            write_ref_fn(writer, shape)?;
         }
-        writer.flush()
+        Ok(())
     }
 
     /// `is_written`は、関数の命令を書き込むか
@@ -47,14 +51,22 @@ impl Il {
         String::from_utf8_lossy(&il).into_owned()
     }
 
-    /// 型の名前の前に`[...]`で書かれている、アセンブリの名前
+    /// 型の名前の前に`[...]`か`['...']`で書かれている、アセンブリの名前
     pub fn used_assemblies(&self) -> HashSet<String> {
-        self.names()
-            .split('[')
-            .skip(1)
+        // `escape_il_name`でエスケープした文字
+        let il = self.names().replace(r"\\", "").replace(r"\'", "");
+        // 偶数番目は`'`の外側、奇数番目は内側になる。内側には、ファイルの名前のように、`[`を含むものもある
+        let parts = il.split('\'').collect::<Vec<_>>();
+        let quoted = parts.windows(3).step_by(2).filter_map(|parts| {
+            (parts[0].ends_with('[') && parts[2].starts_with(']')).then_some(parts[1])
+        });
+        let unquoted = parts
+            .iter()
+            .step_by(2)
+            .flat_map(|part| part.split('[').skip(1))
             .filter_map(|rest| rest.split_once(']'))
-            .map(|(name, _)| name.trim_matches('\'').to_string())
-            .collect()
+            .map(|(name, _)| name);
+        quoted.chain(unquoted).map(str::to_string).collect()
     }
 }
 

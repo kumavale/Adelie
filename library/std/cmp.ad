@@ -146,7 +146,7 @@ impl Eq for string {
 
 impl Ord for string {
     fn cmp(&self, other: &string) -> Ordering {
-        let result = self.CompareTo(*other);
+        let result = System::String::CompareOrdinal(*self, *other);
         order(result < 0, result > 0)
     }
 }

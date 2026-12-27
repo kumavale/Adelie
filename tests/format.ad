@@ -1,3 +1,5 @@
+use System::Globalization::CultureInfo;
+
 fn main() {
     println!("{{}}");           // {}
     println!("{{{}}}", 42);     // {42}
@@ -21,6 +23,24 @@ fn main() {
     Point { x: 1, y: 2 }.show();
 
     joined();
+    culture();
+}
+
+/// 地域の設定に関係なく、数値をいつも同じ形で表示する
+fn culture() {
+    let culture = CultureInfo::.ctor("");
+    culture.get_NumberFormat().set_NegativeSign("~");
+    culture.get_NumberFormat().set_NumberDecimalSeparator(",");
+    let original = CultureInfo::get_CurrentCulture();
+    CultureInfo::set_CurrentCulture(culture);
+    println!(-1);
+    println!(-1.5);
+    println!("{} {}", -1i8, -2.5f32);
+    println!("{} {} {} {} {}", -1i64, 1.5, &-1, Box::new(-1.5), Some(-1));
+    assert_eq!((-1).to_string() + (-1i64).to_string() + (-1.5).to_string() + 2.5f32.to_string(), "-1-1-1.52.5");
+    // .NETの関数を呼び出した場合は、設定に従う
+    assert_eq!((-1.5).ToString(), "~1,5");
+    CultureInfo::set_CurrentCulture(original);
 }
 
 /// 値が2つ以上ある場合は、全ての値を計算した後で、1回だけ書き込む
@@ -130,3 +150,7 @@ fn params(a: i32, b: i32, s: string, c: char, d: bool) {
 // 1
 // 1 2 1
 // 1 2 3 4 5 1
+// -1
+// -1.5
+// -1 -2.5
+// -1 1.5 -1 -1.5 Some(-1)

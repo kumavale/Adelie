@@ -1,48 +1,50 @@
 // 値の表示
 
+use System::Globalization::CultureInfo;
+
 /// `println!`などで表示できる型
 pub trait Display {
     fn to_string(&self) -> string;
 }
 
 impl Display for i32 {
-    fn to_string(&self) -> string { self.ToString() }
+    fn to_string(&self) -> string { self.ToString(CultureInfo::get_InvariantCulture()) }
 }
 
 impl Display for i8 {
-    fn to_string(&self) -> string { self.ToString() }
+    fn to_string(&self) -> string { self.ToString(CultureInfo::get_InvariantCulture()) }
 }
 
 impl Display for i16 {
-    fn to_string(&self) -> string { self.ToString() }
+    fn to_string(&self) -> string { self.ToString(CultureInfo::get_InvariantCulture()) }
 }
 
 impl Display for u8 {
-    fn to_string(&self) -> string { self.ToString() }
+    fn to_string(&self) -> string { self.ToString(CultureInfo::get_InvariantCulture()) }
 }
 
 impl Display for u16 {
-    fn to_string(&self) -> string { self.ToString() }
+    fn to_string(&self) -> string { self.ToString(CultureInfo::get_InvariantCulture()) }
 }
 
 impl Display for u32 {
-    fn to_string(&self) -> string { self.ToString() }
+    fn to_string(&self) -> string { self.ToString(CultureInfo::get_InvariantCulture()) }
 }
 
 impl Display for u64 {
-    fn to_string(&self) -> string { self.ToString() }
+    fn to_string(&self) -> string { self.ToString(CultureInfo::get_InvariantCulture()) }
 }
 
 impl Display for i64 {
-    fn to_string(&self) -> string { self.ToString() }
+    fn to_string(&self) -> string { self.ToString(CultureInfo::get_InvariantCulture()) }
 }
 
 impl Display for f32 {
-    fn to_string(&self) -> string { self.ToString() }
+    fn to_string(&self) -> string { self.ToString(CultureInfo::get_InvariantCulture()) }
 }
 
 impl Display for f64 {
-    fn to_string(&self) -> string { self.ToString() }
+    fn to_string(&self) -> string { self.ToString(CultureInfo::get_InvariantCulture()) }
 }
 
 impl Display for bool {

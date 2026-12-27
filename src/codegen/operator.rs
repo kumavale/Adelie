@@ -8,7 +8,7 @@ use crate::codegen::control::gen_il_condition;
 use crate::codegen::drops::Operands;
 use crate::codegen::field::gen_il_assign_field;
 use crate::codegen::inst::{IlField, IlMethod, Inst};
-use crate::codegen::unit::push_il_drop_unit;
+use crate::codegen::unit::{push_il_cast_to_fn, push_il_drop_unit};
 use crate::codegen::variable::{
     Target, gen_il_store, gen_il_store_element, push_il_deref, push_il_load_indirect,
 };
@@ -99,7 +99,16 @@ pub(super) fn gen_il_cast(
         if matches!(inst, Inst::UnboxAny(_)) {
             check_unboxed(p, token, &new_type.get_type());
         }
-        p.push_il(inst);
+        match new_type.get_type() {
+            Type::Fn(params, rettype)
+                if rettype.is_type(&Type::Unit)
+                    && matches!(inst, Inst::UnboxAny(_))
+                    && new_type.get_type().delegate_name().is_some() =>
+            {
+                push_il_cast_to_fn(p, &params)
+            }
+            _ => p.push_il(inst),
+        }
         push_il_drop_unit(p, &new_type);
         return Ok(new_type);
     }
@@ -109,6 +118,7 @@ pub(super) fn gen_il_cast(
     let is_number = matches!(old_type, Type::Numeric(_) | Type::Float(_)) || is_native(&old_type);
     // 符号のない値は、上の桁を0で埋めて拡張する
     let is_unsigned = old_type.is_unsigned()
+        || matches!(old_type, Type::Enum(..)) && p.enum_repr(&old_type).is_unsigned()
         || matches!(old_type, Type::Bool | Type::Char)
         || old_type.il_keyword() == Some("native uint");
     let (castable, insts): (bool, &[Inst]) = match new_type.get_type() {
@@ -116,7 +126,6 @@ pub(super) fn gen_il_cast(
             is_number || matches!(old_type, Type::Enum(..) | Type::Bool | Type::Char),
             match ty {
                 Numeric::I64 | Numeric::U64 if is_unsigned => &[Inst::ConvU8],
-                Numeric::U64 if matches!(old_type, Type::Float(_)) => &[Inst::ConvU8],
                 _ => &[ty.conv_inst()],
             },
         ),
@@ -152,8 +161,35 @@ pub(super) fn gen_il_cast(
                 .help("only an enum whose values have no fields can be converted into a number");
         }
     }
-    p.push_il_insts(insts);
+    if let (Type::Float(_), Type::Numeric(ty)) = (&old_type, new_type.get_type()) {
+        push_il_float_to_int(p, ty);
+    } else {
+        p.push_il_insts(insts);
+    }
     Ok(new_type)
+}
+
+/// スタックにある小数を、`ty`型の、最も近い値に変換する
+fn push_il_float_to_int(p: &Program, ty: Numeric) {
+    p.push_il(Inst::ConvR8);
+    if ty == Numeric::U64 {
+        let params = &["float64"];
+        let method = IlMethod::new("unsigned int64", "[adelie_std]'std'", "to_u64", params);
+        return p.push_il(Inst::Call(method));
+    }
+    let (min, max) = ty.range();
+    let params = &["float64", "int64", "int64"];
+    p.push_il_insts(&[
+        Inst::LdcI8(min as i64),
+        Inst::LdcI8(max as i64),
+        Inst::Call(IlMethod::new(
+            "int64",
+            "[adelie_std]'std'",
+            "to_int",
+            params,
+        )),
+        ty.conv_inst(),
+    ]);
 }
 
 /// `System.IntPtr`か`System.UIntPtr`か
@@ -179,11 +215,11 @@ fn foreign_cast_inst(p: &Program, from: &Type, to: &Type) -> Option<Inst> {
         return None;
     }
     if matches!(to, Type::Enum(Some(_), ..)) && matches!(from, Type::Numeric(_)) {
-        let is_long = p.library().is_ok_and(|library| library.is_long_enum(to));
-        return Some(match is_long {
-            true if from.is_unsigned() => Inst::ConvU8,
-            true => Inst::ConvI8,
-            false => Inst::ConvI4,
+        let repr = p.enum_repr(to);
+        return Some(if repr.is_long() && from.is_unsigned() {
+            Inst::ConvU8
+        } else {
+            repr.conv_inst()
         });
     }
     let is_reference =
@@ -346,6 +382,28 @@ fn calculate_inst(kind: BinaryOpKind, ty: &Type) -> Option<Inst> {
     })
 }
 
+/// スタックにある2つの`ty`型の値を割り算する、標準ライブラリの関数。
+/// ILの`div`と`rem`は、最小値を`-1`で割ると、範囲を超えた部分を捨てずに例外になる。
+/// 小さい整数型は`int32`で計算するので、この関数を使わなくてよい
+fn division_fn(kind: BinaryOpKind, ty: &Type) -> Option<Inst> {
+    let name = match kind {
+        BinaryOpKind::Div => "div",
+        BinaryOpKind::Rem => "rem",
+        _ => return None,
+    };
+    let ty = match ty {
+        Type::Numeric(Numeric::I32 | Numeric::Integer) => "int32",
+        Type::Numeric(Numeric::I64) => "int64",
+        _ => return None,
+    };
+    Some(Inst::Call(IlMethod::new(
+        ty,
+        "[adelie_std]'std'",
+        name,
+        &[ty, ty],
+    )))
+}
+
 /// 2つの文字列を受け取る、`System.String`の関数
 pub(super) fn string_fn(rettype: &str, name: &str) -> IlMethod {
     IlMethod::new(rettype, "System.String", name, &["string", "string"])
@@ -478,6 +536,12 @@ pub(super) fn gen_il_binaryop(
     } else {
         gen_il_operand
     };
+    let shift = match rhs.kind {
+        NodeKind::Integer { num, .. } => Some(num),
+        _ => None,
+    };
+    // `-1`以外の数で割る場合は、範囲を超えない
+    let is_safe_divisor = matches!(rhs.kind, NodeKind::Integer { num, .. } if num != -1);
     let mut operands = Operands::new(std::slice::from_ref(&rhs), 1);
     let lhs_ty = gen_il_side(lhs, p, 0)?.get_type();
     if !kind.is_comparison() {
@@ -500,6 +564,12 @@ pub(super) fn gen_il_binaryop(
         }
         if matches!(rtype, Type::Numeric(ty) if ty.is_long()) {
             p.push_il(Inst::ConvI4);
+        }
+        // ビット数以上ずらした時の.NETの結果は、CPUによって違うので、ビット数で割った余りだけずらす
+        if let Type::Numeric(ty) = &ltype
+            && !shift.is_some_and(|shift| (0..ty.bits().into()).contains(&shift))
+        {
+            p.push_il_insts(&[Inst::LdcI4(ty.bits() - 1), Inst::And]);
         }
         p.push_il(match kind {
             BinaryOpKind::Shl => Inst::Shl,
@@ -525,7 +595,8 @@ pub(super) fn gen_il_binaryop(
                 report_operands(p.at(token), p, kind, &ltype, &rtype);
                 return Err(());
             };
-            p.push_il(inst);
+            let division = division_fn(kind, &ltype).filter(|_| !is_safe_divisor);
+            p.push_il(division.unwrap_or(inst));
             push_il_wrap(p, &ltype);
         }
 
@@ -539,12 +610,7 @@ pub(super) fn gen_il_binaryop(
             p.push_il(Inst::Call(string_fn("bool", "op_Inequality")))
         }
         (Type::String, _, Some(insts)) => {
-            p.push_il(Inst::Callvirt(IlMethod::instance(
-                "int32",
-                "System.String",
-                "CompareTo",
-                &["string"],
-            )));
+            p.push_il(Inst::Call(string_fn("int32", "CompareOrdinal")));
             p.push_il(Inst::LdcI4(0));
             p.push_il_insts(insts);
         }

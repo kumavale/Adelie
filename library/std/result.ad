@@ -79,7 +79,7 @@ impl<T, E: Display> Result<T, E> {
     }
 
     /// 成功した場合の値を取り出す。失敗した場合は、`message`とエラーを表示して、プログラムを終了する
-    pub fn expect(self, message: string, #[caller_location] location: string) -> T {
+    pub fn expect(self, #[caller_location] location: string, message: string) -> T {
         match self {
             Ok(value) => value,
             Err(error) => rt::begin_panic(message + ": " + error.to_string(), location),

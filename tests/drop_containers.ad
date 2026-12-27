@@ -93,6 +93,31 @@ fn generics() {
     let _nested = Guard { value: Guard { value: make(8), id: 9 }, id: 10 };
 }
 
+/// 後始末が必要なのは、`T`とは別の型の値だけ
+fn replace_with<T, U: Default>(place: &mut Option<U>, items: &mut Vec<U>, fixed: &mut Option<Loud>, value: T) -> T {
+    *place = None;
+    items[0] = U::default();
+    items.pop();
+    *fixed = None;
+    value
+}
+
+fn mixed() {
+    println!("mixed");
+    let mut place = Some(make(1));
+    let mut items = numbers(3);
+    let mut fixed = Some(make(4));
+    println!("  {}", replace_with(&mut place, &mut items, &mut fixed, 5));
+    println!("  number {}", replace_with(&mut Some(1), &mut vec(2), &mut fixed, 6));
+    println!("  end {}", items.len());
+}
+
+fn vec(value: i32) -> Vec<i32> {
+    let mut items = Vec::new();
+    items.push(value);
+    items
+}
+
 fn lists() {
     println!("lists");
     let list = List::Cons(make(1), Box::new(List::Cons(make(2), Box::new(List::Nil))));
@@ -105,6 +130,25 @@ fn lists() {
         }
         List::Nil => (),
     }
+}
+
+struct Node { value: Quiet, next: Option<Box<Node>> }
+
+struct Quiet { id: i32 }
+
+impl Drop for Quiet {
+    fn drop(&mut self) {
+        if self.id % 1000 == 0 { println!("  drop {}", self.id); }
+    }
+}
+
+/// 長いリストの後始末でも、スタックが足りなくならない
+fn long_list() {
+    println!("long list");
+    let mut head: Option<Box<Node>> = None;
+    for id in 0..3000 { head = Some(Box::new(Node { value: Quiet { id }, next: head })); }
+    drop(head);
+    println!("  end");
 }
 
 fn results() {
@@ -136,7 +180,9 @@ fn main() {
     vectors();
     iterators();
     generics();
+    mixed();
     lists();
+    long_list();
     results();
     memory();
 }
@@ -193,6 +239,16 @@ fn main() {
 //   guard 7
 //   drop 6
 //   drop 2
+// mixed
+//   drop 1
+//   drop 0
+//   drop 2
+//   drop 4
+//   5
+//   number 6
+//   end 2
+//   drop 0
+//   drop 1
 // lists
 //   first 1
 //   moved 1
@@ -200,6 +256,11 @@ fn main() {
 //   drop 2
 //   end
 //   drop 1
+// long list
+//   drop 2000
+//   drop 1000
+//   drop 0
+//   end
 // results
 //   drop 1
 //   2

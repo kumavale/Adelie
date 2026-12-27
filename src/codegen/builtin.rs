@@ -8,9 +8,10 @@ use crate::codegen::{gen_il, gen_il_read};
 use crate::error::{Location, Result, e0000, e0012, e0029};
 use crate::program::Program;
 use crate::program::traits::StdTrait;
-use crate::program::types::{Numeric, RRType, Type};
+use crate::program::types::{RRType, Type};
+use crate::snippet::source_text;
 use crate::syntax::ast::{Access, Builtin, Node};
-use crate::syntax::token::Token;
+use crate::syntax::token::{Token, TokenKind};
 
 pub fn gen_il_builtin(
     token: &[Token],
@@ -45,19 +46,20 @@ fn gen_il_builtin_assert(token: &[Token], p: &Program, mut args: Vec<Node>) -> R
         return Err(());
     }
     let arg = args.pop().unwrap();
-    let stringizing_arg = arg
-        .token
-        .iter()
-        .map(|t| format!("{}", t.kind))
-        .collect::<Vec<_>>()
-        .join(" ");
+    // `assert!(`と`)`の間
+    let tokens = match token {
+        [_, _, _, tokens @ .., last_arg, _] if last_arg.kind == TokenKind::Comma => tokens,
+        [_, _, _, tokens @ .., _] => tokens,
+        _ => &[],
+    };
+    let expr = source_text(tokens);
     let ty = gen_il(arg, p, Access::Value)?;
     if !Type::Bool.accepts(&ty.get_type()) {
         e0012(p.at(token), &Type::Bool, &ty.get_type());
     }
     let label = format!("IL_assert{}", crate::seq!());
     p.push_il(Inst::Brtrue(label.clone()));
-    p.push_il(Inst::Ldstr(format!("assertion failed: {stringizing_arg}")));
+    p.push_il(Inst::Ldstr(format!("assertion failed: {expr}")));
     push_il_begin_panic(p, token)?;
     p.push_il_label(&label);
     Ok(RRType::new(Type::Unit))
@@ -105,8 +107,8 @@ fn gen_il_builtin_panic(token: &[Token], p: &Program, args: Vec<Node>) -> Result
             // 配列、`dup`した配列、添字
             let ty = push_il_deref(p, &gen_il_read(arg, p, 3)?.get_type());
             // `Display`を実装していない型は、.NETの`ToString`で表示する
-            let ty = if !ty.is_primitive() && p.implements(&ty, StdTrait::Display) {
-                push_il_display(p.at(token), p, &ty)?
+            let ty = if ty.is_primitive() || p.implements(&ty, StdTrait::Display) {
+                push_il_display(p.at(token), p, ty)?
             } else {
                 ty
             };
@@ -127,9 +129,31 @@ fn push_il_begin_panic(p: &Program, token: &[Token]) -> Result<()> {
     Ok(())
 }
 
-/// スタックにある`ty`型の値を、`Display`を使って`string`に変換する。変換した後の型を返す
-fn push_il_display(at: Location, p: &Program, ty: &Type) -> Result<Type> {
-    push_il_call_runtime(at, p, "to_string", &[ty])?;
+/// スタックにある`ty`型の値を、`Console.Write`と`Convert.ToString`に渡せる型に変換する。変換した後の型を返す
+fn push_il_display(at: Location, p: &Program, ty: Type) -> Result<Type> {
+    match ty {
+        // 地域の設定によって結果が変わらないように、設定を使わない`CultureInfo`を渡す
+        Type::Numeric(_) | Type::Float(_) => {
+            let culture = "[System.Runtime]System.Globalization.CultureInfo";
+            p.push_il(Inst::Call(IlMethod::new(
+                &format!("class {culture}"),
+                culture,
+                "get_InvariantCulture",
+                &[],
+            )));
+            p.push_il(Inst::Call(IlMethod::new(
+                "string",
+                "[System.Runtime]System.Convert",
+                "ToString",
+                &[
+                    &ty.to_ilstr(),
+                    "class [System.Runtime]System.IFormatProvider",
+                ],
+            )));
+        }
+        _ if ty.is_primitive() || ty == Type::Never => return Ok(ty),
+        _ => push_il_call_runtime(at, p, "to_string", &[&ty])?,
+    }
     Ok(Type::String)
 }
 
@@ -195,22 +219,18 @@ fn concat(params: &[&str]) -> IlMethod {
 /// `Console.Write`と`Convert.ToString`に渡せる型の値。スタックには、先に`stacked`個の値がある
 fn gen_il_displayed(p: &Program, arg: Node, stacked: usize) -> Result<Type> {
     let token = arg.token;
-    let mut ty = push_il_deref(p, &gen_il_read(arg, p, stacked)?.get_type());
-    if ty != Type::Never && !ty.is_primitive() {
-        if let Err(causes) = p.check_implemented(&ty, &StdTrait::Display.ty()) {
-            e0000(p.at(token), &format!("cannot print a value of type `{ty}`"));
-            if let Some(help) = p.suggest_cause(&causes) {
-                p.at(token).help(&help);
-            }
-            return Err(());
+    let ty = push_il_deref(p, &gen_il_read(arg, p, stacked)?.get_type());
+    if ty != Type::Never
+        && !ty.is_primitive()
+        && let Err(causes) = p.check_implemented(&ty, &StdTrait::Display.ty())
+    {
+        e0000(p.at(token), &format!("cannot print a value of type `{ty}`"));
+        if let Some(help) = p.suggest_cause(&causes) {
+            p.at(token).help(&help);
         }
-        ty = push_il_display(p.at(token), p, &ty)?;
+        return Err(());
     }
-    // `u8`などを表示する関数はない。値は、スタックでは32ビットの整数になっている
-    if matches!(ty, Type::Numeric(ty) if ty.is_small()) {
-        ty = Type::Numeric(Numeric::I32);
-    }
-    Ok(ty)
+    push_il_display(p.at(token), p, ty)
 }
 
 fn gen_il_builtin_read_line(p: &Program) -> Result<RRType> {

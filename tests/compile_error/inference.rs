@@ -86,6 +86,17 @@ fn unknown_closure() {
         21,
         "help: write the type of the result, such as `|| -> Vec<i32> { Vec::new() }`",
     );
+    // 結果の型が合わないことが原因の場合
+    for (closure, found) in [("|x| x + 1", "{integer}"), ("next", "i32")] {
+        check(
+            &format!("fn next(x: i32) -> i32 {{ x }} fn main() {{ Some(1).and_then({closure}); }}"),
+            &[
+                &format!("error[E0012]: expected `Option<_>`, found `{found}`"),
+                "test.ad:1:59\n",
+                "due to 1 previous",
+            ],
+        );
+    }
     // 引数の数が違うことが原因なので、型が決まらないことは報告しない
     check(
         "fn f() {} fn main() { f(|x| x); }",

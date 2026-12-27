@@ -7,7 +7,6 @@ use crate::analysis::typing::{declare_temporary, typing};
 use crate::error::{Result, e0000, e0012, e0014, e0029, e0031};
 use crate::program::Program;
 use crate::program::callee::{Callee, CalleeCell, DELEGATE_METHOD, Derefs};
-use crate::program::class::ClassKind;
 use crate::program::member::VEC_METHODS;
 use crate::program::object::SymbolTable;
 use crate::program::resolve::wrong_arity;
@@ -140,7 +139,8 @@ pub(super) fn typing_method(
         p.find_methods(ty, method.ident, method.scope)
             .map_or(true, |methods| {
                 // `Type::Owned`の中身の場合。所有していない値は複製できるが、所有している値を複製したことにはならない
-                let is_content = matches!(ty.get_type(), Type::Class(ClassKind::Disposable, ..));
+                let is_content =
+                    matches!(ty.get_type(), Type::Class(kind, ..) if kind.is_disposable());
                 let clone = StdTrait::Clone.ty();
                 let mut methods = methods.iter();
                 methods.any(|method| !is_content || method.of_trait.as_ref() != Some(&clone))
@@ -238,13 +238,18 @@ pub(super) fn typing_method_call(
             Ok(runtime.rettype)
         }
         ty => {
-            let candidates = p
+            let mut candidates = p
                 .find_methods(&parent_ty, ident, scope)
                 .map_err(|message| e0000(p.at(token), &message))?;
             if candidates.is_empty() {
-                let help = if ident == "rev"
-                    && p.infer_assoc_types(ty, &StdTrait::Iterator.ty()).is_some()
-                {
+                // 満たしていない条件は、`check_callee`で報告する
+                candidates.extend(
+                    p.find_unsatisfied_fn(ty, ident, scope, true)
+                        .map(|(tr, func)| Callee::of_trait(tr.ty(), &func, parent_ty.clone())),
+                );
+            }
+            if candidates.is_empty() {
+                let help = if ident == "rev" && p.may_implement(ty, &StdTrait::Iterator.ty()) {
                     Some("it can be used only for a range, `v.iter()` and `v.into_iter()`, so call it before the other methods".to_string())
                 } else {
                     p.suggest_trait(ty, ident, scope, true)
@@ -269,7 +274,8 @@ pub(super) fn typing_method_call(
                 }
                 return Err(());
             }
-            if !p.is_method_visible(ty, ident) {
+            let is_own = candidates[0].of_trait.is_none() && !candidates[0].is_foreign();
+            if is_own && !p.is_method_visible(ty, ident) {
                 e0031(p.at(token), &format!("method `{ident}`"));
                 return Err(());
             }

@@ -60,6 +60,22 @@ fn circular() {
     );
 }
 
+/// 同じ宣言の数だけファイルを読み込むと、ディレクトリの深さに対して指数的に時間がかかる
+#[test]
+fn duplicated() {
+    let files = (0..40)
+        .map(|depth| (format!("{}a.ad", "a/".repeat(depth)), "mod a; mod a;"))
+        .collect::<Vec<_>>();
+    let mut files = files
+        .iter()
+        .map(|(path, source)| (path.as_str(), *source))
+        .collect::<Vec<_>>();
+    files.last_mut().unwrap().1 = "";
+    files.push(("test.ad", "mod a; mod a; fn main() {}"));
+    let message = "the name `a` is defined multiple times";
+    check_files(&files, &[message, " --> test.ad:1:8\n"]);
+}
+
 /// エラーの位置は、そのファイルの中での位置になる
 #[test]
 fn position() {

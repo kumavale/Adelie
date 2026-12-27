@@ -56,7 +56,16 @@ impl CallAsFunction {
     fn add(&mut self, n: i32) { self.n += n; }
 }
 
+// `ctor`は予約語ではない
+struct Named { ctor: i32 }
+impl Named { fn ctor(&self) -> i32 { self.ctor + 1 } }
+
 fn main() {
+    let mut named = Named { ctor: 1 };
+    named.ctor += 1;
+    assert_eq!(2, named.ctor);
+    assert_eq!(3, named.ctor());
+
     let mut log = Vec::new();
     let ordered = ordered(&mut log);
     assert_eq!(ordered.a * 100 + log[0] * 10 + log[1], 212);

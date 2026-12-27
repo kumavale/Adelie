@@ -36,6 +36,50 @@ fn in_drop() -> i32 {
     0
 }
 
+struct Pair { a: Loud, b: Loud }
+
+struct Outer { pair: Pair, items: Vec<Loud>, tuple: (Loud, i32) }
+
+impl Drop for Outer {
+    fn drop(&mut self) {
+        println!("  drop outer");
+        divide(0);
+    }
+}
+
+fn pair(a: i32, b: i32) -> Pair { Pair { a: make(a), b: make(b) } }
+
+fn numbers(ids: [i32; 3]) -> Vec<Loud> {
+    let mut items = Vec::new();
+    for id in ids { items.push(make(id)); }
+    items
+}
+
+/// 後始末の途中で例外が発生しても、残りの値の後始末をする
+fn remaining() {
+    println!("return");
+    println!("  {}", catch(|| { let _a = make(1); let _b = make(-1); let _c = make(-2); return 0; }).is_err());
+    println!("fields");
+    println!("  {}", catch(|| { let _a = pair(-1, 1); 0 }).is_err());
+    println!("  {}", catch(|| { let _a = Outer { pair: pair(-1, 1), items: numbers([-2, 2, 3]), tuple: (make(4), 0) }; 0 }).is_err());
+    println!("  {}", catch(|| { let _a = Some(Some((make(-1), numbers([-2, -3, 4])))); 0 }).is_err());
+    println!("assign");
+    println!("  {}", catch(|| { let mut a = make(-1); println!("  {}", a.id); a = make(1); a.id }).is_err());
+    println!("  {}", catch(|| { let mut p = pair(-1, 1); let _b = p.b; p.a = make(2); p.a.id }).is_err());
+    println!("vectors");
+    println!("  {}", catch(|| { let mut v = numbers([1, -2, 3]); v.truncate(1); println!("  not reached"); }).is_err());
+    println!("  {}", catch(|| { let mut v = numbers([1, 2, 3]); v[3] = make(4); }).is_err());
+    println!("  {}", catch(|| { let mut v = numbers([1, 2, 3]); v.insert(4, make(4)); }).is_err());
+    println!("  {}", catch(|| { let mut a = [make(1)]; let i = -1; a[i] = make(2); }).is_err());
+
+    // 最初に発生した例外を受け取る
+    println!("first error");
+    match catch(|| { let _a = make(-1); System::Int32::Parse("not a number") }) {
+        Ok(_) => println!("  no error"),
+        Err(error) => println!("  {}", error.GetType().get_Name()),
+    }
+}
+
 fn read(path: string) -> i32 {
     for line in File::ReadLines(path) {
         println!("  {}", line);
@@ -49,6 +93,7 @@ fn main() {
     println!("  {}", catch(nested).is_err());
     println!("in drop");
     println!("  {}", catch(in_drop).is_err());
+    remaining();
     println!("moved");
     let mut kept = None;
     let result = catch(|| Some(make(5)));
@@ -79,6 +124,58 @@ fn main() {
 //   drop -1
 //   drop 1
 //   True
+// return
+//   drop -2
+//   drop -1
+//   drop 1
+//   True
+// fields
+//   drop -1
+//   drop 1
+//   True
+//   drop outer
+//   drop -1
+//   drop 1
+//   drop -2
+//   drop 2
+//   drop 3
+//   drop 4
+//   True
+//   drop -1
+//   drop -2
+//   drop -3
+//   drop 4
+//   True
+// assign
+//   -1
+//   drop -1
+//   drop 1
+//   True
+//   drop -1
+//   drop 2
+//   drop 1
+//   True
+// vectors
+//   drop -2
+//   drop 3
+//   drop 1
+//   True
+//   drop 4
+//   drop 1
+//   drop 2
+//   drop 3
+//   True
+//   drop 4
+//   drop 1
+//   drop 2
+//   drop 3
+//   True
+//   drop 2
+//   drop 1
+//   True
+// first error
+//   drop -1
+//   FormatException
 // moved
 //   True
 //   drop 5

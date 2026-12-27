@@ -29,7 +29,7 @@ impl<T> Option<T> {
     }
 
     /// 値を取り出す。値がない場合は、`message`を表示して、プログラムを終了する
-    pub fn expect(self, message: string, #[caller_location] location: string) -> T {
+    pub fn expect(self, #[caller_location] location: string, message: string) -> T {
         match self { Some(value) => value, None => rt::begin_panic(message, location) }
     }
 

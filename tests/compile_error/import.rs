@@ -73,7 +73,10 @@ fn unresolved() {
 fn circular() {
     check_use(
         "use self::x; mod d {}",
-        &["unresolved import `self::x`", "due to 1 previous error"],
+        &[
+            "unresolved import `self::x`: it refers to itself\n",
+            "due to 1 previous error",
+        ],
     );
     check_use(
         "use d::x; mod d { use super::x; }",
@@ -82,6 +85,10 @@ fn circular() {
     check_use(
         "use d::*; mod d { use super::*; } fn h() { x(); }",
         &["error[E0013]", "`x`", "due to 1 previous error"],
+    );
+    check_use(
+        "use d::x; use x::d;",
+        &["unresolved import `d::x`", "due to 1 previous error"],
     );
     check_use(
         "use d::*; use x::*;",
@@ -134,6 +141,29 @@ fn ambiguous() {
             "`use crate::a::f;`",
             "`use crate::c::f;`",
         ],
+    );
+}
+
+/// 外側の変数と同じ名前の関数を、ブロックの中で取り込んだ場合
+#[test]
+fn outer_variable() {
+    check_use(
+        "fn h(f: i32) { { use a::f;\nf; f; } }",
+        &[
+            "`f` is ambiguous: it is a variable outside of this block, and a function imported in this block",
+            "help:",
+            "test.ad:2:1\n",
+            "due to 1 previous error",
+        ],
+    );
+    check_use(
+        "fn h() { let X = 1; || { use a::E::*;\nprintln!(\"{X}\"); }; }",
+        &["and a variant imported", "test.ad:2:10\n"],
+    );
+    // 関数や値ではないものと、使っていない変数は、同じ名前でもよい
+    check_use(
+        "fn h(b: i32, S: i32, f: i32) { use a::*; println!(b); println!(S); { let f = f; println!(f); } }",
+        &["`f` is ambiguous", "due to 1 previous error"],
     );
 }
 

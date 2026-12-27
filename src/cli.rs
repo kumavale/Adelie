@@ -119,7 +119,7 @@ pub fn parse(args: impl IntoIterator<Item = OsString>) -> Result<Action> {
                 )));
             }
             "-q" | "--quiet" => quiet = true,
-            "-o" | "--output" => output = Some(value()?),
+            "-o" | "--output" => output = Some(remove_verbatim_prefix(&value()?).to_string()),
             "--emit" => {
                 emit = Some(choose(
                     name,
@@ -148,7 +148,7 @@ pub fn parse(args: impl IntoIterator<Item = OsString>) -> Result<Action> {
                 }
                 None => return Err(format!("unknown command `{arg}`")),
             },
-            _ if input.is_none() => input = Some(arg.clone()),
+            _ if input.is_none() => input = Some(remove_verbatim_prefix(&arg).to_string()),
             _ => {
                 return Err(format!(
                     "unexpected argument `{arg}`: only the first file of the program can be specified"
@@ -192,6 +192,12 @@ pub fn parse(args: impl IntoIterator<Item = OsString>) -> Result<Action> {
     }))
 }
 
+/// Windowsの`\\?\C:\main.ad`のような書き方では、`/`で区切ったパスを使えないので、普通の書き方にする
+fn remove_verbatim_prefix(path: &str) -> &str {
+    let is_drive = |rest: &&str| cfg!(windows) && rest.as_bytes().get(1) == Some(&b':');
+    path.strip_prefix(r"\\?\").filter(is_drive).unwrap_or(path)
+}
+
 fn utf8(arg: OsString) -> Result<String> {
     arg.into_string()
         .map_err(|arg| format!("the argument is not valid UTF-8: `{}`", arg.display()))
@@ -231,10 +237,16 @@ fn il_path(input: &str, output: Option<&str>, emit: Emit) -> Result<PathBuf> {
         Emit::Dll => &["dll"],
         Emit::Il => &["il"],
     };
-    let extension = path
+    let mut extension = path
         .extension()
         .and_then(|ext| ext.to_str())
-        .unwrap_or_default();
+        .unwrap_or_default()
+        .to_string();
+    // Windowsでは、`app.EXE`と`app.exe`は同じファイルになる
+    if cfg!(windows) {
+        extension.make_ascii_lowercase();
+    }
+    let extension = extension.as_str();
     if extensions.contains(&extension) && !extension.is_empty() {
         return Ok(path.with_extension("il"));
     }
@@ -316,8 +328,16 @@ mod tests {
         check(&["-o", "src"], "src/main.il");
         check(&["--emit", "il", "-o", "app"], "app.il");
         check(&["--emit", "il", "-o", "app.il"], "app.il");
-        #[cfg(windows)]
-        check(&["-o", "app.exe"], "app.il");
+        if cfg!(windows) {
+            check(&["-o", "app.exe"], "app.il");
+            check(&["-o", "app.EXE"], "app.il");
+            check(&["--emit=dll", "-o", "app.Dll"], "app.il");
+            check(&["-o", r"\\?\C:\a\app.exe"], r"C:\a\app.il");
+            assert!(parse(&["build", "main.ad", "-o", "app.DLL"]).is_err());
+            let input = |path| options(&["build", path]).input;
+            assert_eq!(input(r"\\?\C:\a\main.ad"), r"C:\a\main.ad");
+            assert_eq!(input(r"\\?\UNC\a\main.ad"), r"\\?\UNC\a\main.ad");
+        }
     }
 
     #[test]

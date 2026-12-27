@@ -64,7 +64,25 @@ fn methods() {
     assert_eq!("red, not red", name(Color::Red));
 }
 
+enum Signed {
+    Low = -5,
+    Next,
+    Min = -2147483648,
+    Max = 2147483647,
+}
+
+fn negative() {
+    assert_eq!(Signed::Low as i32, -5);
+    assert_eq!(Signed::Next as i32, -4);
+    assert_eq!(Signed::Min as i32, -2147483648);
+    assert_eq!(Signed::Max as i32, 2147483647);
+    let is_low = match Signed::Next { Signed::Low => true, Signed::Next | Signed::Min | Signed::Max => false };
+    assert!(!is_low);
+}
+
 fn main() {
+    negative();
+
     let red:   Color = Color::Red;
     let green: Color = Color::Green;
     let blue:  Color = Color::Blue;

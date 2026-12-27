@@ -5,6 +5,17 @@ use std::ops::{Range, RangeInclusive};
 
 struct Countdown { n: i32 }
 
+struct Pairs { n: i32 }
+
+impl Iterator for Pairs {
+    type Item = [i32; 2];
+
+    fn next(&mut self) -> Option<[i32; 2]> {
+        self.n += 1;
+        if self.n > 2 { None } else { Some([self.n, self.n * 2]) }
+    }
+}
+
 impl Iterator for Countdown {
     type Item = i32;
 
@@ -58,7 +69,21 @@ fn first<T: Step>(range: RangeInclusive<T>) -> Option<T> {
     None
 }
 
+/// 型引数の値の範囲も、`for`に直接書ける
+fn between<T: Step + Display>(begin: T, end: T) -> string {
+    let mut joined = "";
+    for x in begin..end {
+        for y in x..=end { joined += y.to_string(); }
+        joined += ",";
+        if joined.len() > 8 { break; }
+    }
+    joined
+}
+
 fn define_iterator() {
+    assert_eq!(between(1, 4), "1234,234,");
+    assert_eq!(between('a', 'c') + between(254u8, 255), "abc,bc,254255,");
+    assert_eq!(between(2, 1), "");
     assert_eq!(join(Countdown { n: 3 }), "3,2,1,");
     assert_eq!(join(Repeat { value: "a", n: 2 }), "a,a,");
     assert_eq!(sum(Doubled { inner: Countdown { n: 4 } }), 20);
@@ -178,6 +203,9 @@ fn range() {
 }
 
 fn main() {
+    for (i, pair) in (Pairs { n: 0 }).enumerate() {
+        assert_eq!(pair[1], (i + 1) * 2);
+    }
     define_iterator();
     control_loop();
     range();

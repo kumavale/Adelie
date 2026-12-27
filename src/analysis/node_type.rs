@@ -33,7 +33,10 @@ pub fn type_of(p: &Program, node: &Node) -> Option<Type> {
         NodeKind::UnaryOp {
             kind: UnaryOpKind::Ref(kind),
             expr,
-        } => Some(Type::Ptr(*kind, RRType::new(type_of(p, expr)?))),
+        } => Some(match type_of(p, expr)? {
+            Type::Never => Type::Never,
+            ty => Type::Ptr(*kind, RRType::new(ty)),
+        }),
         NodeKind::UnaryOp { expr, .. } => type_of(p, expr),
         NodeKind::BinaryOp { kind, lhs, .. } if !kind.is_comparison() => type_of(p, lhs),
         NodeKind::Cast { ty, .. } => Some(ty.get_type()),
@@ -62,8 +65,22 @@ pub fn type_of(p: &Program, node: &Node) -> Option<Type> {
             Some(callee.borrow().as_ref()?.result_type().get_type())
         }
         NodeKind::Block { stmts } => type_of(p, stmts.last()?),
-        NodeKind::If { then, els, .. } => type_of(p, then).or_else(|| type_of(p, els.as_ref()?)),
-        NodeKind::Match { arms, .. } => arms.iter().find_map(|arm| type_of(p, &arm.body)),
+        NodeKind::If { then, els, .. } => {
+            let branches = [Some(&**then), els.as_deref()].into_iter().flatten();
+            type_of_branches(p, branches)
+        }
+        NodeKind::Match { arms, .. } => type_of_branches(p, arms.iter().map(|arm| &arm.body)),
         _ => None,
     }
+}
+
+/// 分岐の型。`std::process::exit(1)`などで終わる分岐がある場合は、他の分岐の型になる。
+/// `&T`と`&mut T`の分岐がある場合は、`&T`になる
+fn type_of_branches<'n, 'a: 'n>(
+    p: &Program,
+    branches: impl Iterator<Item = &'n Node<'a>>,
+) -> Option<Type> {
+    branches
+        .filter_map(|branch| type_of(p, branch))
+        .reduce(|l, r| l.unify(&r).unwrap_or(l))
 }

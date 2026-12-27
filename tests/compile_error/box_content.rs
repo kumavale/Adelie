@@ -39,6 +39,10 @@ fn members() {
         ],
     );
     check_main(
+        "let mut c = b; let f = |s: &mut S| s.n = 1; let r = &mut c; f(r);",
+        &["help: to use the content of `Box`, write `&mut **x`"],
+    );
+    check_main(
         "let r = &b; eat(r.v);",
         &["cannot move a value of type `Vec<i32>` out of a reference"],
     );

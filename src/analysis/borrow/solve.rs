@@ -1,17 +1,13 @@
 //! 参照を使っている間の、値の変更を探す
 
-use crate::analysis::borrow::{Access, BlockId, Body, Loan, LoanId, Local, LocalId, Place, Step};
+use crate::analysis::borrow::content::Content;
+use crate::analysis::borrow::effect::{Effect, Effects, Flow};
+use crate::analysis::borrow::state::{State, Transfer};
+use crate::analysis::borrow::{Access, BlockId, Body, Hold, LoanId, Local, LocalId, Place, Step};
 use crate::program::types::RefKind;
 use crate::syntax::token::Token;
-use std::collections::{BTreeMap, BTreeSet};
-use std::rc::Rc;
+use std::collections::BTreeSet;
 
-/// 参照と、それがクロージャの使う変数を表すだけかどうか
-type Held = (LoanId, bool);
-/// 同じものを持つ変数が多くても遅くならないように、変わらない間は共有する
-type Loans = Rc<BTreeSet<Held>>;
-/// それぞれの変数に入っている可能性がある参照。参照を持たない変数は含まない
-type State = BTreeMap<LocalId, Loans>;
 /// 後で使う変数
 type Live = BTreeSet<LocalId>;
 
@@ -26,6 +22,24 @@ pub(super) enum Problem<'t> {
         holder: LocalId,
         /// `holder`を次に使う場所。同じ式の中の場合や、ループの先頭の場合は`None`
         next_use: Option<&'t [Token]>,
+        /// `Drop`が使うのか
+        is_drop: bool,
+    },
+    /// クロージャ`loan`が値を使っている間に呼び出した、別のクロージャ`other`が、同じ値を使う
+    Reentry {
+        loan: LoanId,
+        /// 呼び出している間の、値の借用
+        kind: RefKind,
+        other: LoanId,
+        token: &'t [Token],
+    },
+    /// クロージャ`loan`が使う値を、クロージャを作った後で移動している
+    Moved {
+        place: Place,
+        loan: LoanId,
+        token: &'t [Token],
+        /// クロージャが入っている変数などの書き方
+        name: Option<String>,
     },
     /// 関数の結果が、関数が終わるとなくなる値を指している
     Return {
@@ -33,6 +47,10 @@ pub(super) enum Problem<'t> {
         is_ref: bool,
         token: &'t [Token],
     },
+    /// 関数が終わった後も使えるクロージャが、引数の参照の先にある`Vec`のイテレータを使う
+    Outside { token: &'t [Token] },
+    /// 引数の参照の先に、同じ引数の参照の先にある値の参照を入れている
+    Itself { loan: LoanId, token: &'t [Token] },
 }
 
 /// 使い方が`access`の場所`place`と、同じ変数の中にある、参照の先の場所`borrowed`が、同じ値を含むか
@@ -47,10 +65,24 @@ impl Access {
     /// 種類が`kind`の参照がある間に、できない使い方か
     fn conflicts(self, kind: RefKind) -> bool {
         match self {
-            Access::Read | Access::Borrow(RefKind::Shared) | Access::Run(RefKind::Shared) => {
-                kind == RefKind::Mut
-            }
+            Access::Read
+            | Access::Borrow(RefKind::Shared)
+            | Access::Reserve(_)
+            | Access::Run(RefKind::Shared) => kind == RefKind::Mut,
             _ => true,
+        }
+    }
+}
+
+impl<'t> Problem<'t> {
+    pub(super) fn token(&self) -> &'t [Token] {
+        match self {
+            Problem::Conflict { token, .. }
+            | Problem::Reentry { token, .. }
+            | Problem::Moved { token, .. }
+            | Problem::Return { token, .. }
+            | Problem::Outside { token }
+            | Problem::Itself { token, .. } => token,
         }
     }
 }
@@ -65,74 +97,86 @@ impl Step<'_> {
     }
 
     /// 入っている値を使う変数
-    fn used(&self) -> [Option<LocalId>; 2] {
-        match self {
+    fn used(&self) -> impl Iterator<Item = LocalId> {
+        let (first, second, args) = match self {
             // 変数の全体に入れる場合は、元の値を使わない
             Step::Access {
                 place,
                 access: Access::Write,
                 ..
-            } if place.path.is_empty() => [None; 2],
-            Step::Access { place, .. } => [Some(place.local), None],
-            Step::Store { from, to } => [Some(*from), Some(*to)],
-            Step::Assign { from, .. } => [*from, None],
+            } if place.path.is_empty() => (None, None, &[][..]),
+            Step::Access { place, .. } => (Some(place.local), None, &[][..]),
+            Step::Write { from, place, .. } => (*from, Some(place.local), &[][..]),
+            Step::Assign { from, .. } => (*from, None, &[][..]),
             Step::Flow { from: value, .. }
-            | Step::Yield { from: value, .. }
+            | Step::Take { from: value, .. }
             | Step::Use(value)
             | Step::Run { value, .. }
-            | Step::Return { value, .. } => [Some(*value), None],
-            Step::Borrow { .. } | Step::End(_) => [None; 2],
-        }
+            | Step::Return { value, .. }
+            | Step::Leave { local: value, .. } => (Some(*value), None, &[][..]),
+            Step::Call { args, .. } => (None, None, &args[..]),
+            Step::Borrow { .. } | Step::End(_) => (None, None, &[][..]),
+        };
+        let args = args.iter().map(|arg| arg.value);
+        first.into_iter().chain(second).chain(args)
     }
 
     fn uses(&self, local: LocalId) -> bool {
-        self.used().contains(&Some(local))
+        self.used().any(|used| used == local)
     }
 }
 
 struct Solver<'b, 't> {
     body: &'b Body<'t>,
-    /// それぞれの変数かその一部への参照
-    loans: Vec<Vec<LoanId>>,
+    transfer: Transfer<'b, 't>,
+    /// クロージャの本体での、外側の変数の使い方
+    effects: Effects,
+    problems: Vec<Problem<'t>>,
 }
 
-/// `target`に`loans`を加える。変わった場合は`true`
-fn extend(target: &mut Loans, loans: &Loans) -> bool {
-    if Rc::ptr_eq(target, loans) || loans.is_subset(target) {
-        return false;
-    }
-    if target.is_subset(loans) {
-        *target = Rc::clone(loans);
-    } else {
-        Rc::make_mut(target).extend(loans.iter());
-    }
-    true
+/// 調べている場所
+struct Position<'s> {
+    block: BlockId,
+    /// ブロックの中の、次の処理の番号
+    next: usize,
+    /// 実行する前の状態
+    state: &'s State,
+    /// 後で使う変数
+    live: &'s Live,
 }
 
-/// 誤りを、書いた順番に返す
-pub(super) fn solve<'t>(body: &Body<'t>) -> Vec<Problem<'t>> {
-    // 参照がなければ、誤りもない
-    if body.loans.iter().all(|loan| loan.is_closure) {
-        return vec![];
+/// 誤りを書いた順番に並べたものと、クロージャの本体の場合は、外側の変数の使い方を返す
+pub(super) fn solve<'t>(body: &Body<'t>) -> (Vec<Problem<'t>>, Vec<Effect<LocalId>>) {
+    let effects = Effects::new(body);
+    // 参照もクロージャもなければ、誤りもない
+    if body.loans.is_empty() {
+        return (vec![], effects.0);
     }
-    let mut loans = vec![vec![]; body.locals.len()];
-    for (id, loan) in body.loans.iter().enumerate() {
-        loans[loan.place.local].push(id);
-    }
-    let solver = Solver { body, loans };
+    let mut solver = Solver {
+        body,
+        transfer: Transfer::new(body),
+        effects,
+        problems: vec![],
+    };
     let live = solver.live_in();
     let states = solver.states(&live);
-    let mut problems = vec![];
     for (block, state) in states.into_iter().enumerate() {
         if let Some(state) = state {
-            solver.check(block, state, &live, &mut problems);
+            solver.check(block, state, &live);
         }
     }
+    let mut problems = solver.problems;
     problems.sort_by_key(|problem| {
-        let (Problem::Conflict { token, .. } | Problem::Return { token, .. }) = problem;
-        token.first().map(|token| (token.line, token.cur.start))
+        // 同じ式の誤りは1つだけ報告するので、計算した後の誤りを優先する
+        let access = match problem {
+            Problem::Conflict { access, .. } => Some(access),
+            _ => None,
+        };
+        let is_reserved = matches!(access, Some(Access::Reserve(_)));
+        let token = problem.token().first();
+        token.map(|token| (token.line, token.cur.start, is_reserved))
     });
-    problems
+    (problems, solver.effects.0)
 }
 
 impl<'t> Solver<'_, 't> {
@@ -141,7 +185,7 @@ impl<'t> Solver<'_, 't> {
         if let Some(local) = step.defined() {
             live.remove(&local);
         }
-        live.extend(step.used().into_iter().flatten());
+        live.extend(step.used());
     }
 
     fn live_out(&self, block: BlockId, live_in: &[Live]) -> Live {
@@ -173,28 +217,25 @@ impl<'t> Solver<'_, 't> {
         live_in
     }
 
-    /// それぞれのブロックの先頭で、変数に入っている可能性がある参照。到達しない場合は`None`
+    /// それぞれのブロックの先頭の状態。到達しない場合は`None`
     fn states(&self, live_in: &[Live]) -> Vec<Option<State>> {
         let mut states = vec![None; self.body.blocks.len()];
-        states[0] = Some(State::new());
+        states[0] = Some(self.transfer.begin());
         let mut pending = BTreeSet::from([0]);
         while let Some(block) = pending.pop_first() {
             let Some(mut state) = states[block].clone() else {
                 continue;
             };
             for step in &self.body.blocks[block].steps {
-                self.apply(step, &mut state);
+                self.transfer.apply(step, &mut state);
             }
             for next in &self.body.blocks[block].next {
-                let mut is_changed = states[*next].is_none();
+                let is_new = states[*next].is_none();
+                let is_kept = |local: LocalId| {
+                    live_in[*next].contains(&local) || self.transfer.is_captured(local)
+                };
                 let target = states[*next].get_or_insert_default();
-                // 後で使わない変数の参照は、残っていても誤りにならない
-                for (local, loans) in &state {
-                    if live_in[*next].contains(local) {
-                        is_changed |= extend(target.entry(*local).or_default(), loans);
-                    }
-                }
-                if is_changed {
+                if target.join(&state, is_kept) || is_new {
                     pending.insert(*next);
                 }
             }
@@ -202,106 +243,15 @@ impl<'t> Solver<'_, 't> {
         states
     }
 
-    /// `step`の後の状態にする
-    fn apply(&self, step: &Step, state: &mut State) {
-        let held = |state: &State, local: &LocalId| state.get(local).cloned().unwrap_or_default();
-        let add = |state: &mut State, local: LocalId, loans: &Loans| {
-            if !loans.is_empty() {
-                extend(state.entry(local).or_default(), loans);
-            }
-        };
-        match step {
-            Step::Borrow { loan, dest } => {
-                let Loan { place, depth, .. } = &self.body.loans[*loan];
-                let mut loans = held(state, &place.local);
-                if loans
-                    .iter()
-                    .any(|(loan, _)| self.body.loans[*loan].depth > *depth)
-                {
-                    Rc::make_mut(&mut loans)
-                        .retain(|(loan, _)| self.body.loans[*loan].depth <= *depth);
-                }
-                // `&T`の先にある値は、変数に別の値を入れても変わらない
-                if !place.is_shared() {
-                    let held = (*loan, self.body.loans[*loan].is_closure);
-                    Rc::make_mut(&mut loans).insert(held);
-                }
-                add(state, *dest, &loans);
-            }
-            Step::Flow { from, to } => {
-                let loans = held(state, from);
-                add(state, *to, &loans);
-            }
-            Step::Yield { from, to, depth } => {
-                let loans = held(state, from);
-                let loans = loans.iter().map(|(loan, _)| *loan);
-                let loans = loans.filter(|loan| self.body.loans[*loan].depth < *depth);
-                let loans = loans.map(|loan| (loan, false)).collect();
-                add(state, *to, &Rc::new(loans));
-            }
-            Step::Store { from, to } => {
-                let loans = held(state, from);
-                let targets = held(state, to);
-                let targets = targets
-                    .iter()
-                    .map(|(loan, _)| &self.body.loans[*loan])
-                    .filter(|loan| loan.is_holder)
-                    .map(|loan| loan.place.local)
-                    .chain([*to])
-                    .collect::<BTreeSet<_>>();
-                for target in targets {
-                    add(state, target, &loans);
-                }
-            }
-            Step::Assign { from, to } => {
-                let loans = from.map(|from| held(state, &from)).unwrap_or_default();
-                state.remove(to);
-                add(state, *to, &loans);
-                self.forget(*to, state);
-            }
-            Step::End(local) => {
-                state.remove(local);
-                self.forget(*local, state);
-            }
-            Step::Access { .. } | Step::Use(_) | Step::Run { .. } | Step::Return { .. } => (),
-        }
-    }
-
-    /// `local`に別の値が入ったので、元の値への参照を忘れる
-    fn forget(&self, local: LocalId, state: &mut State) {
-        let forgotten = &self.loans[local];
-        if forgotten.is_empty() {
-            return;
-        }
-        state.retain(|_, held| {
-            let is_held =
-                |loan: &LoanId| held.contains(&(*loan, false)) || held.contains(&(*loan, true));
-            if forgotten.iter().any(is_held) {
-                Rc::make_mut(held).retain(|(loan, _)| self.body.loans[*loan].place.local != local);
-            }
-            !held.is_empty()
-        });
-    }
-
     /// ブロックの中の誤りを探す。`state`は、ブロックの先頭の状態
-    fn check(
-        &self,
-        block: BlockId,
-        mut state: State,
-        live_in: &[Live],
-        problems: &mut Vec<Problem<'t>>,
-    ) {
+    fn check(&mut self, block: BlockId, mut state: State, live_in: &[Live]) {
         let steps = &self.body.blocks[block].steps;
         // `step`の後で使う変数は、後ろから順番に決まる。`changes`は、`step`の前に戻る時に変えたもの
         let mut live = self.live_out(block, live_in);
         let mut changes = Vec::with_capacity(steps.len());
         for step in steps.iter().rev() {
             let removed = step.defined().filter(|local| live.remove(local));
-            let used = step.used();
-            let added = used
-                .into_iter()
-                .flatten()
-                .filter(|local| live.insert(*local));
+            let added = step.used().filter(|local| live.insert(*local));
             changes.push((removed, added.collect::<Vec<_>>()));
         }
         for (index, step) in steps.iter().enumerate() {
@@ -311,75 +261,319 @@ impl<'t> Solver<'_, 't> {
                 }
                 live.extend(removed);
             }
-            let position = (block, index + 1);
-            match step {
-                Step::Access {
-                    place,
-                    access,
-                    token,
-                } => problems.extend(self.conflict(place, *access, token, &state, &live, position)),
-                Step::End(local) if self.body.is_owned(*local) => {
-                    let place = Place::new(*local);
-                    problems.extend(self.conflict(
-                        &place,
-                        Access::End,
-                        &[],
-                        &state,
-                        &live,
-                        position,
-                    ));
-                }
-                Step::Run { value, token } => {
-                    let held = state.get(value).into_iter().flat_map(|held| held.iter());
-                    problems.extend(held.filter(|(_, is_closure)| *is_closure).find_map(
-                        |(loan, _)| {
-                            let loan = &self.body.loans[*loan];
-                            self.conflict(
-                                &loan.place,
-                                Access::Run(loan.kind),
-                                token,
-                                &state,
-                                &live,
-                                position,
-                            )
-                        },
-                    ));
-                }
-                Step::Return {
-                    value,
-                    is_ref,
-                    token,
-                } => {
-                    let held = state.get(value).into_iter().flat_map(|held| held.iter());
-                    let found = held
-                        .filter(|(_, is_closure)| !is_closure)
-                        .find(|(loan, _)| {
-                            let place = &self.body.loans[*loan].place;
-                            self.body.is_owned(place.local) && !place.outlives(0)
-                        });
-                    problems.extend(found.map(|(loan, _)| Problem::Return {
-                        loan: *loan,
-                        is_ref: *is_ref,
-                        token,
-                    }));
-                }
-                _ => (),
-            }
-            self.apply(step, &mut state);
+            let position = Position {
+                block,
+                next: index + 1,
+                state: &state,
+                live: &live,
+            };
+            self.check_step(step, &position);
+            self.transfer.apply(step, &mut state);
         }
     }
 
-    /// `place`を使うと、後で使う変数`live`が持つ参照の先の値が変わる場合は、その誤りを返す
+    fn check_step(&mut self, step: &Step<'t>, position: &Position) {
+        match step {
+            Step::Access {
+                place,
+                access,
+                token,
+            } => {
+                let found = self.conflict(place, *access, token, None, position);
+                self.problems.extend(found);
+            }
+            Step::End(local) if self.body.is_owned(*local) => {
+                let place = Place::new(*local);
+                let found = self.conflict(&place, Access::End, &[], None, position);
+                self.problems.extend(found);
+            }
+            Step::Run {
+                value,
+                token,
+                name,
+                call,
+                is_drop,
+            } => self.check_run(*value, token, name, (call, *is_drop), position),
+            Step::Call { args, token, .. } => {
+                let values = args.iter().map(|arg| arg.value).collect::<Vec<_>>();
+                self.check_reentry(&values, token, position);
+            }
+            Step::Return {
+                value,
+                content,
+                token,
+            } => self.check_return(*value, content, token, position),
+            Step::Leave {
+                local,
+                content,
+                token,
+            } => self.check_leave(*local, content, token, position),
+            _ => (),
+        }
+    }
+
+    /// `value`が持つクロージャの呼び出し。`call`は、呼び出す式と、`Drop`が呼び出すかどうか
+    fn check_run(
+        &mut self,
+        value: LocalId,
+        token: &'t [Token],
+        name: &Option<String>,
+        call: (&'t [Token], bool),
+        position: &Position,
+    ) {
+        let (call, is_drop) = call;
+        let state = position.state;
+        let mut is_unknown = false;
+        for id in state.closures(value) {
+            if let Some(place) = state.moved(id) {
+                self.problems.push(Problem::Moved {
+                    place: place.clone(),
+                    loan: id,
+                    token,
+                    name: name.clone(),
+                });
+                return;
+            }
+            is_unknown |= self.is_unknown(id);
+            let loan = &self.body.loans[id];
+            let access = Access::Run(loan.kind);
+            if let Some(mut found) = self.conflict(&loan.place, access, call, Some(value), position)
+            {
+                if let Problem::Conflict { is_drop: by, .. } = &mut found {
+                    *by = is_drop;
+                }
+                self.problems.push(found);
+                return;
+            }
+        }
+        if is_drop {
+            self.check_reentry(&[value], call, position);
+        }
+        // どのクロージャなのかは分からないので、参照を使っている間に呼び出すことを、作った場所に伝える
+        if is_unknown && !self.effects.0.is_empty() {
+            for holder in position.live {
+                for (id, _) in state.loans(*holder).filter(|(_, hold)| hold.is_reference()) {
+                    let loan = &self.body.loans[id];
+                    self.effects.update(&loan.place, |flow| {
+                        flow.during = flow.during.max(Some(loan.kind));
+                    });
+                }
+            }
+        }
+    }
+
+    /// 最初から変数に入っていて、何をするのかが分からないクロージャか
+    fn is_unknown(&self, loan: LoanId) -> bool {
+        let local = self.body.loans[loan].place.local;
+        matches!(self.body.locals[local], Local::Outside { .. })
+    }
+
+    /// 同じ呼び出しで使う`values`が持つクロージャの1つが、値を使っている間に、同じ値を使う別のクロージャを
+    /// 呼び出すことがないかを調べる
+    fn check_reentry(&mut self, values: &[LocalId], token: &'t [Token], position: &Position) {
+        let closures = values.iter();
+        let closures = closures.flat_map(|value| position.state.closures(*value));
+        let closures = closures.collect::<BTreeSet<_>>();
+        let is_unknown = closures.iter().any(|id| self.is_unknown(*id));
+        for id in &closures {
+            let loan = &self.body.loans[*id];
+            let Some(kind) = loan.flow.as_ref().and_then(|flow| flow.during) else {
+                continue;
+            };
+            if is_unknown {
+                self.effects.update(&loan.place, |flow| {
+                    flow.during = flow.during.max(Some(kind));
+                });
+            }
+            let mut others = self.transfer.closures[loan.place.local].iter();
+            let other = others.find(|other_id| {
+                let other = &self.body.loans[**other_id];
+                closures.contains(other_id)
+                    && (kind == RefKind::Mut || other.kind == RefKind::Mut)
+                    && overlaps(&loan.place, Access::Read, &other.place)
+                    && (!std::ptr::eq(loan.token, other.token)
+                        || self.is_recursive(*id, position.state))
+            });
+            if let Some(other) = other {
+                self.problems.push(Problem::Reentry {
+                    loan: *id,
+                    kind,
+                    other: *other,
+                    token,
+                });
+                return;
+            }
+        }
+    }
+
+    /// クロージャ`loan`が、自分自身が入っている変数を使うか
+    fn is_recursive(&self, loan: LoanId, state: &State) -> bool {
+        let token = self.body.loans[loan].token;
+        let mut variables = self
+            .body
+            .loans
+            .iter()
+            .filter(|other| other.flow.is_some() && std::ptr::eq(other.token, token));
+        variables.any(|other| {
+            let mut closures = state.closures(other.place.local);
+            closures.any(|closure| closure == loan)
+        })
+    }
+
+    /// 関数の結果`value`の型は`content`
+    fn check_return(
+        &mut self,
+        value: LocalId,
+        content: &Content,
+        token: &'t [Token],
+        position: &Position,
+    ) {
+        let state = position.state;
+        for (id, hold) in state.loans(value) {
+            let place = &self.body.loans[id].place;
+            if hold == Hold::Closure {
+                if let Some(moved) = state.moved(id) {
+                    self.problems.push(Problem::Moved {
+                        place: moved.clone(),
+                        loan: id,
+                        token,
+                        name: None,
+                    });
+                    return;
+                }
+            } else if self.body.is_owned(place.local) && !place.outlives(0) {
+                self.problems.push(Problem::Return {
+                    loan: id,
+                    is_ref: !content.refs.is_empty(),
+                    token,
+                });
+                return;
+            } else if self.is_captured_outside(id, hold, content) {
+                self.problems.push(Problem::Outside { token });
+                return;
+            }
+            self.give(id, hold);
+        }
+    }
+
+    /// `content`型の値が持つ`loan`が、引数の参照の先にある`Vec`のイテレータを使うクロージャか。
+    /// 呼び出す側では、結果のクロージャが引数を使うことが分からない
+    fn is_captured_outside(&self, loan: LoanId, hold: Hold, content: &Content) -> bool {
+        let local = self.body.loans[loan].place.local;
+        matches!(
+            self.body.locals[local],
+            Local::Outside {
+                is_borrowed: true,
+                ..
+            }
+        ) && hold == Hold::Captured
+            && !content.has_reference()
+    }
+
+    /// 外側の変数の参照`id`を、クロージャの結果か、`&mut`の引数の先に入れる
+    fn give(&mut self, id: LoanId, hold: Hold) {
+        let loan = &self.body.loans[id];
+        if hold == Hold::Closure {
+            if let Some(flow) = &loan.flow {
+                let flow = self.escape(flow);
+                self.effects.update(&loan.place, |other| other.merge(&flow));
+            }
+            return;
+        }
+        match self.body.locals[loan.place.local] {
+            Local::Outside { of, .. } => {
+                self.effects
+                    .update(&Place::new(of), |flow| flow.shares = true);
+            }
+            _ => self.effects.update(&loan.place, |flow| flow.gives = true),
+        }
+    }
+
+    /// 内側のクロージャの`flow`のうち、本体が終わった後も残る変数に関係するもの
+    fn escape(&self, flow: &Flow<LocalId>) -> Flow<LocalId> {
+        let is_captured = |local: &LocalId| self.is_captured(*local);
+        let mut flow = flow.clone();
+        // 本体の変数に入れたものは、クロージャを呼び出すと、受け取ることができるかもしれない
+        flow.gives |= flow.stores.iter().any(|(to, _)| !is_captured(to));
+        flow.shares |= !flow.copies.iter().all(is_captured);
+        flow.stores.retain(|(to, _)| is_captured(to));
+        flow.copies.retain(is_captured);
+        flow
+    }
+
+    /// クロージャの外側の変数か
+    fn is_captured(&self, local: LocalId) -> bool {
+        matches!(self.body.locals[local], Local::Captured(_))
+    }
+
+    /// 関数が終わった後も使える`local`に入れたもの。`content`は、そこにある値の型
+    fn check_leave(
+        &mut self,
+        local: LocalId,
+        content: &Content,
+        token: &'t [Token],
+        position: &Position,
+    ) {
+        let state = position.state;
+        for (id, hold) in state.loans(local) {
+            let loan = &self.body.loans[id];
+            let place = &loan.place;
+            if let Some(moved) = state.moved(id).filter(|_| hold == Hold::Closure) {
+                self.problems.push(Problem::Moved {
+                    place: moved.clone(),
+                    loan: id,
+                    token: loan.token,
+                    name: None,
+                });
+                continue;
+            }
+            if self.is_captured_outside(id, hold, content) {
+                self.problems.push(Problem::Outside { token });
+                continue;
+            }
+            if !self.is_captured(local) {
+                // 全体の参照を入れる場合は、入れる時に、参照がある間の変更として報告している
+                if place.local == local && place.path.len() > 1 {
+                    self.problems.push(Problem::Itself {
+                        loan: id,
+                        token: loan.token,
+                    });
+                }
+                self.give(id, hold);
+                continue;
+            }
+            match self.body.locals[place.local] {
+                Local::Outside { of, .. } if of == local => (),
+                Local::Outside { of, .. } if self.is_captured(of) => {
+                    self.effects
+                        .update(&Place::new(of), |flow| flow.copy(local));
+                }
+                Local::Outside { .. } => {
+                    self.effects
+                        .update(&Place::new(local), |flow| flow.accepts = true);
+                }
+                _ => {
+                    let inner = loan.flow.as_ref().filter(|_| hold == Hold::Closure);
+                    let inner = inner.map(|flow| self.escape(flow)).unwrap_or_default();
+                    self.effects.update(place, |flow| {
+                        flow.merge(&inner);
+                        flow.store((local, hold));
+                    });
+                }
+            }
+        }
+    }
+
+    /// `place`を使うと、後で使う変数か、`user`が持つ参照の先の値が変わる場合は、その誤りを返す
     fn conflict(
         &self,
         place: &Place,
         access: Access,
         token: &'t [Token],
-        state: &State,
-        live: &Live,
-        position: (BlockId, usize),
+        user: Option<LocalId>,
+        position: &Position,
     ) -> Option<Problem<'t>> {
-        let conflicting = self.loans[place.local].iter().filter(|loan| {
+        let conflicting = self.transfer.references[place.local].iter().filter(|loan| {
             let loan = &self.body.loans[**loan];
             access.conflicts(loan.kind) && overlaps(place, access, &loan.place)
         });
@@ -387,20 +581,21 @@ impl<'t> Solver<'_, 't> {
         if conflicting.is_empty() {
             return None;
         }
-        let found = live.iter().filter_map(|holder| {
-            let held = state.get(holder)?;
+        let holders = position.live.iter().chain(&user);
+        let found = holders.filter_map(|holder| {
             let mut loans = conflicting.iter();
-            let loan = loans.find(|loan| held.contains(&(***loan, false)))?;
+            let loan = loans.find(|loan| position.state.refers(*holder, ***loan))?;
             Some((*holder, **loan))
         });
         // 説明しやすいものを選ぶ
         let (holder, loan) = found.min_by_key(|(holder, _)| match self.body.locals[*holder] {
-            Local::Iterated => 0,
+            Local::Iterated | Local::Matched => 0,
             Local::Variable(_) | Local::Captured(_) => 1,
-            Local::Temporary | Local::Value => 2,
+            Local::Temporary | Local::Value | Local::Outside { .. } => 2,
         })?;
+        let next = (position.block, position.next);
         if access == Access::End
-            && let Some(is_ref) = self.is_returned(holder, position)
+            && let Some(is_ref) = self.is_returned(holder, next)
         {
             let token = self.body.loans[loan].token;
             return Some(Problem::Return {
@@ -419,21 +614,22 @@ impl<'t> Solver<'_, 't> {
             },
             loan,
             holder,
-            next_use: self.next_use(holder, position),
+            next_use: self.next_use(holder, next),
+            is_drop: false,
         })
     }
 
-    /// `position`の後で、`local`が持つ参照を、他のことに使わずに関数の結果にするか。
+    /// `next`の後で、`local`が持つ参照を、他のことに使わずに関数の結果にするか。
     /// 結果にする場合は、結果が参照かどうかを返す
-    fn is_returned(&self, local: LocalId, position: (BlockId, usize)) -> Option<bool> {
+    fn is_returned(&self, local: LocalId, next: (BlockId, usize)) -> Option<bool> {
         let mut holders = BTreeSet::from([local]);
         let mut visited = BTreeSet::new();
-        let (mut block, mut begin) = position;
+        let (mut block, mut begin) = next;
         loop {
             for step in self.body.blocks[block].steps.iter().skip(begin) {
                 match step {
-                    Step::Return { value, is_ref, .. } if holders.contains(value) => {
-                        return Some(*is_ref);
+                    Step::Return { value, content, .. } if holders.contains(value) => {
+                        return Some(!content.refs.is_empty());
                     }
                     Step::Flow { from, to } if holders.contains(from) => {
                         holders.insert(*to);
@@ -453,22 +649,29 @@ impl<'t> Solver<'_, 't> {
         }
     }
 
-    /// `position`の後で、`local`を最初に使う場所
-    fn next_use(&self, local: LocalId, position: (BlockId, usize)) -> Option<&'t [Token]> {
-        let mut pending = vec![position];
+    /// `next`の後で、`local`を最初に使う場所
+    fn next_use(&self, local: LocalId, next: (BlockId, usize)) -> Option<&'t [Token]> {
+        let mut pending = vec![next];
         let mut visited = BTreeSet::new();
         while let Some((block, begin)) = pending.pop() {
             let block = &self.body.blocks[block];
             let mut is_defined = false;
             for step in block.steps.iter().skip(begin) {
-                if let Step::Access { token, .. } = step
-                    && step.uses(local)
-                {
-                    return Some(token);
-                }
-                if step.defined() == Some(local) {
-                    is_defined = true;
-                    break;
+                match step {
+                    Step::Access { token, .. } if step.uses(local) => return Some(token),
+                    Step::Run { is_drop: true, .. } if step.uses(local) => return None,
+                    Step::Borrow { loan, .. } => {
+                        // クロージャを作る場所
+                        let loan = &self.body.loans[*loan];
+                        if loan.flow.is_some() && loan.place.local == local {
+                            return Some(loan.token);
+                        }
+                    }
+                    _ if step.defined() == Some(local) => {
+                        is_defined = true;
+                        break;
+                    }
+                    _ => (),
                 }
             }
             if !is_defined {

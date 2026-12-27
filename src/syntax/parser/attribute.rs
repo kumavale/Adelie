@@ -40,7 +40,7 @@ impl<'a> Parser<'a> {
     pub(super) fn parse_item_with_attrs(&mut self) -> Option<Item<'a>> {
         let mut attrs = vec![];
         while self.eat(TokenKind::Pound) {
-            attrs.push(self.parse_outer_attr());
+            attrs.extend(self.parse_outer_attr());
         }
         let vis_idx = self.idx;
         let vis = self.parse_visibility();
@@ -79,6 +79,7 @@ impl<'a> Parser<'a> {
             ItemKind::Fn(Box::new(self.parse_item_fn()))
         } else {
             if begin != vis_idx
+                || !attrs.is_empty()
                 || !self.is_eof() && !self.check(TokenKind::CloseDelim(Delimiter::Brace))
             {
                 e0004(self.here());
@@ -249,11 +250,21 @@ impl<'a> Parser<'a> {
     }
 
     /// `#[link(name = "..")]`か`#[derive(Copy, Eq)]`の、`#`より後ろ
-    fn parse_outer_attr(&mut self) -> Attribute {
+    fn parse_outer_attr(&mut self) -> Option<Attribute> {
         let mut kvs = vec![];
         self.expect(TokenKind::OpenDelim(Delimiter::Bracket));
         let begin = self.idx;
         let ident = self.expect_ident();
+        // `#[lang(..)]`は、標準ライブラリだけで使う
+        let is_lang = ident == "lang" && is_std(&self.current_mod);
+        if !matches!(ident.as_str(), "derive" | "link") && !is_lang {
+            if !ident.is_empty() {
+                let message = format!("cannot find attribute `{ident}` in this scope");
+                e0000(self.prev(), &message);
+            }
+            self.close_delimiter(Delimiter::Bracket);
+            return None;
+        }
         self.expect(TokenKind::OpenDelim(Delimiter::Parenthesis));
         if ident == "derive" {
             let mut traits = vec![];
@@ -273,9 +284,9 @@ impl<'a> Parser<'a> {
                 }
             }
             self.expect(TokenKind::CloseDelim(Delimiter::Bracket));
-            return Attribute {
+            return Some(Attribute {
                 item: AttrItem::Derive(begin, traits),
-            };
+            });
         }
         loop {
             let key = self.expect_ident();
@@ -287,9 +298,18 @@ impl<'a> Parser<'a> {
         }
         self.expect(TokenKind::CloseDelim(Delimiter::Parenthesis));
         self.expect(TokenKind::CloseDelim(Delimiter::Bracket));
-        Attribute {
-            item: AttrItem::Delimited(ident, kvs),
+        if !is_lang
+            && !self.check(TokenKind::Pound)
+            && !self.check(TokenKind::Keyword(Keyword::Extern))
+        {
+            e0000(
+                self.at(begin..self.idx - 1),
+                "`#[link(..)]` can be used only for an `extern` block",
+            );
         }
+        Some(Attribute {
+            item: AttrItem::Delimited(ident, kvs),
+        })
     }
 
     /// `#[default]`の、`#`より後ろ。`default`の場合は`true`を返す

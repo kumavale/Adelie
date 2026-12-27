@@ -254,6 +254,10 @@ impl<'a> Program<'a> {
         let (fields, names) = match &self_ty {
             Type::Class(ClassKind::Struct, None, ..) => {
                 let cl = self.find_class(&self_ty).unwrap();
+                if cl.borrow().variants.is_some() && tr.is(&StdTrait::Default.ty()) {
+                    // `#[default]`を付けた値には、フィールドがない
+                    return;
+                }
                 (
                     self.struct_fields(&self_ty).unwrap_or_default(),
                     cl.borrow().field_names(),
@@ -308,7 +312,12 @@ impl<'a> Program<'a> {
             );
             return at.help("write `impl<T> Drop for S<T>`, without any bounds");
         }
-        if self.is_copy(&self_ty) {
+        // 型引数によっては`Copy`を実装しない場合も、同じ値の`drop`を何度も呼び出すことになる
+        let copy = StdTrait::Copy.ty();
+        let is_copy = self.trait_impls.iter().any(|im| {
+            im.of_trait.is_type(&copy) && im.self_ty.get_type().is_same_definition(&self_ty)
+        });
+        if is_copy || self.is_copy(&self_ty) {
             e0000(
                 at,
                 &format!("cannot implement `Drop` for `{self_ty}`, because it implements `Copy`"),

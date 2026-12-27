@@ -150,6 +150,8 @@ pub enum Inst {
     // `System.Object`への変換
     Box(String),
     UnboxAny(String),
+    /// 型が違う場合は`null`になる
+    Isinst(String),
 
     // 配列
     Ldelem(String),
@@ -188,11 +190,13 @@ pub enum Inst {
     Ret,
     Throw,
 
-    // 例外が発生した場合の処理。`.try { .. } finally { .. }`のように囲む
+    // 例外が発生した場合の処理。`.try { .. } fault { .. }`のように囲む
     Try,
-    Finally,
+    Fault,
+    /// 指定した型の例外を、スタックに積む
+    Catch(String),
     EndTry,
-    Endfinally,
+    Endfault,
     /// 囲んだ範囲から外に移動する
     Leave(String),
 
@@ -205,8 +209,16 @@ pub enum Inst {
     Drop(usize),
     /// スタックにある値を残したまま、別の場所にも入れる
     Guard(usize),
-    /// 後始末をしない場合の命令と、する場合の命令。スタックへの影響は同じ
-    Either(Box<(Inst, Inst)>),
+    Either(Box<Either>),
+}
+
+/// 後始末が必要かどうかによって変わる命令。スタックへの影響は同じ
+#[derive(Clone, Debug)]
+pub struct Either {
+    pub plain: Inst,
+    pub dropping: Inst,
+    /// 後始末が必要な場合がある、型引数のILでの型。必ず必要な場合は空になる
+    pub params: Vec<String>,
 }
 
 impl Inst {
@@ -233,7 +245,7 @@ impl Inst {
     pub fn is_end(&self) -> bool {
         matches!(
             self,
-            Inst::Br(_) | Inst::Ret | Inst::Throw | Inst::Leave(_) | Inst::Endfinally
+            Inst::Br(_) | Inst::Ret | Inst::Throw | Inst::Leave(_) | Inst::Endfault
         )
     }
 
@@ -245,6 +257,7 @@ impl Inst {
             | Inst::Stobj(ty)
             | Inst::Box(ty)
             | Inst::UnboxAny(ty)
+            | Inst::Isinst(ty)
             | Inst::Ldelem(ty)
             | Inst::Ldelema(ty)
             | Inst::Newarr(ty)
@@ -331,6 +344,7 @@ impl fmt::Display for Inst {
             Inst::Stobj(ty) => write!(f, "stobj {ty}"),
             Inst::Box(ty) => write!(f, "box {ty}"),
             Inst::UnboxAny(ty) => write!(f, "unbox.any {ty}"),
+            Inst::Isinst(ty) => write!(f, "isinst {ty}"),
             Inst::Ldelem(ty) => write!(f, "ldelem {ty}"),
             Inst::Ldelema(ty) => write!(f, "ldelema {ty}"),
             Inst::Ldlen => write!(f, "ldlen"),
@@ -360,9 +374,10 @@ impl fmt::Display for Inst {
             Inst::Ret => write!(f, "ret"),
             Inst::Throw => write!(f, "throw"),
             Inst::Try => write!(f, ".try {{"),
-            Inst::Finally => write!(f, "}} finally {{"),
+            Inst::Fault => write!(f, "}} fault {{"),
+            Inst::Catch(ty) => write!(f, "}} catch {ty} {{"),
             Inst::EndTry => write!(f, "}}"),
-            Inst::Endfinally => write!(f, "endfinally"),
+            Inst::Endfault => write!(f, "endfault"),
             Inst::Leave(label) => write!(f, "leave {label}"),
             Inst::Own(_) | Inst::Disown(_) | Inst::Drop(_) | Inst::Guard(_) | Inst::Either(_) => {
                 unreachable!("replaced by `codegen/drops.rs`")

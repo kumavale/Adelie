@@ -261,7 +261,29 @@ fn modules() {
     assert_eq!(1, shapes::Cell::count(&c));
 }
 
+// 自分自身を含む型。型引数が大きくなり続けなければ、別の型引数にしてもよい
+struct List<T> { value: T, next: Option<Box<List<T>>> }
+struct Swapped<T, U> { x: T, y: U, next: Option<Box<Swapped<U, T>>> }
+struct Fixed<T> { x: T, items: Vec<Fixed<Vec<i32>>> }
+struct Outer<T> { inner: Option<Box<Inner<T, Outer<i32>>>>, x: T }
+struct Inner<T, U> { outer: Option<Box<Outer<T>>>, items: Vec<T>, x: U }
+
+fn recursive_structs() {
+    let list = List { value: 1, next: Some(Box::new(List { value: 2, next: None })) };
+    assert_eq!(2, list.next.unwrap().value);
+    let inner = Swapped { x: "a", y: 1, next: None };
+    let swapped = Swapped { x: 2, y: "b", next: Some(Box::new(inner)) };
+    assert_eq!("a", swapped.next.unwrap().x);
+    let fixed = Fixed { x: "a", items: Vec::new() };
+    assert_eq!(0, fixed.items.len());
+    let last = Outer { inner: None, x: 3 };
+    let inner = Inner { outer: None, items: Vec::<string>::new(), x: last };
+    let outer = Outer { inner: Some(Box::new(inner)), x: "a" };
+    assert_eq!(3, outer.inner.unwrap().x.x);
+}
+
 fn main() {
+    recursive_structs();
     structs();
     functions();
     references();

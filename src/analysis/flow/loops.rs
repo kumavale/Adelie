@@ -1,6 +1,6 @@
 //! ループの中の、変数の状態
 
-use crate::analysis::flow::{FlowChecker, State, VarState};
+use crate::analysis::flow::{FlowChecker, State};
 use crate::syntax::ast::{Node, NodeKind, UnaryOpKind};
 use crate::syntax::pattern::Pattern;
 use std::rc::Rc;
@@ -63,6 +63,12 @@ impl<'p, 'a> FlowChecker<'p, 'a> {
         // 繰り返した後の状態も含めて、ループの先頭の状態を決める
         let is_silent = std::mem::replace(&mut self.is_silent, true);
         let mut head = self.state.clone();
+        // 外側のループを繰り返すたびに、状態を最初から求め直すと、終わらなくなる。
+        // 外側の状態は、可能性が増えるだけなので、前の結果から始めても、同じ結果になる
+        let known = self.loop_heads.borrow().get(&loop_seq).cloned();
+        if let Some(known) = known.filter(|_| head.is_reachable) {
+            head.join(known);
+        }
         let mut result = loop {
             self.state = head.clone();
             let (after_cond, exits) = self.visit_loop_once(loop_seq, kind, then);
@@ -75,6 +81,7 @@ impl<'p, 'a> FlowChecker<'p, 'a> {
             head = next_head;
         };
         self.is_silent = is_silent;
+        self.loop_heads.borrow_mut().insert(loop_seq, head.clone());
 
         // エラーを報告しない場合は、もう一度調べても結果は変わらない。
         // 何重ものループの中を、そのたびに2回以上調べると、終わらなくなる
@@ -109,11 +116,7 @@ impl<'p, 'a> FlowChecker<'p, 'a> {
             LoopHead::Pattern(pattern) => {
                 exit = self.state.clone();
                 // 繰り返すたびに新しい変数になる
-                for obj in pattern.variables() {
-                    self.state
-                        .vars
-                        .insert(Rc::as_ptr(obj), VarState::INITIALIZED);
-                }
+                self.initialize_pattern(pattern);
             }
         }
         self.visit(then);

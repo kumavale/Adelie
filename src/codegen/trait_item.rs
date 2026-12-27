@@ -8,7 +8,7 @@ use crate::codegen::item::{
 };
 use crate::program::Program;
 use crate::program::function::Function;
-use crate::program::il_types::{il_class_name, il_name};
+use crate::program::il_types::{STATIC_CLASS, il_class_name, il_type_name};
 use crate::program::object::FindSymbol;
 use crate::program::traits::{Bound, TraitDef, TraitImpl, interface_args, to_il_trait_type};
 use crate::program::types::{RRType, Type};
@@ -89,7 +89,7 @@ pub(super) fn gen_trait<'a>(program: &Program<'a>, il: &mut Il, tr: &TraitDef<'a
         .map(declare)
         .collect();
     il.classes.push(IlClass {
-        name: il_name(&tr.path, &tr.name),
+        name: il_type_name(&tr.path, &tr.name),
         generics: [
             vec!["'Self'".to_string()],
             tr.assoc
@@ -114,7 +114,7 @@ pub(super) fn gen_trait<'a>(program: &Program<'a>, il: &mut Il, tr: &TraitDef<'a
         .filter(|func| func.has_body && !func.is_final);
     let defaults = gen_functions(program, il, defaults, |func| tr.il_default_name(&func.name));
     if !defaults.is_empty() {
-        il.classes.push(gen_static_class(program, defaults));
+        il.classes.push(gen_static_class(defaults));
     }
 }
 
@@ -248,7 +248,7 @@ pub(super) fn gen_trait_impl<'a>(program: &Program<'a>, il: &mut Il, im: &TraitI
         let call = Inst::Call(IlMethod {
             is_instance: false,
             rettype: func.rettype.to_declared().get_type().to_il_rettype(),
-            owner: format!("'{}'", program.name),
+            owner: format!("'{STATIC_CLASS}'"),
             name: tr.il_default_name(&func.name),
             type_args: format!("<{}>", args.join(", ")),
             params: il_trait_params(func, RRType::to_declared),
@@ -284,7 +284,7 @@ pub(super) fn gen_trait_impl<'a>(program: &Program<'a>, il: &mut Il, im: &TraitI
                 Inst::Constrained(witness.clone()),
                 Inst::Call(il_trait_method(program, tr, func, self_arg, generics)),
             ];
-            let name = format!("{}.{}", il_name(&tr.path, &tr.name), func.name);
+            let name = tr.il_default_name(&func.name);
             funcs.push(gen_trait_fn(
                 program,
                 func,

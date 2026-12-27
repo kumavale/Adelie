@@ -1,6 +1,6 @@
 //! リテラル、変数、パスが指す値
 
-use crate::analysis::typing::call::{specify_type_args, typing_args};
+use crate::analysis::typing::call::{report_vec_method, specify_type_args, typing_args};
 use crate::analysis::typing::field::find_constructor;
 use crate::analysis::typing::infer::{
     check_known, push_projection, type_inference, type_inference_both,
@@ -8,7 +8,7 @@ use crate::analysis::typing::infer::{
 use crate::analysis::typing::typing;
 use crate::error::{Result, e0000, e0007, e0012, e0029};
 use crate::program::callee::{Callee, CalleeCell};
-use crate::program::class::{ClassKind, LangType};
+use crate::program::class::LangType;
 use crate::program::member::Callable;
 use crate::program::object::{Object, SymbolTable};
 use crate::program::resolve::{Def, NameKind, wrong_arity};
@@ -58,7 +58,7 @@ fn typing_shared(
             } else {
                 "write `Shared::new(&x)`, or `Shared::leak(x)` to give up the ownership"
             });
-        } else if matches!(owner, Type::Class(ClassKind::Disposable, ..)) {
+        } else if matches!(&owner, Type::Class(kind, ..) if kind.is_disposable()) {
             at.help(&format!(
                 "the type is already `{owner}`, so use the value as it is"
             ));
@@ -173,12 +173,7 @@ pub(super) fn typing_range(
     is_inclusive: bool,
     callee: &CalleeCell,
 ) -> Result<RRType> {
-    let name = if is_inclusive {
-        "range::inclusive"
-    } else {
-        "range::exclusive"
-    };
-    let candidate = p.runtime_callee(name, vec![RRType::new(Type::Unknown)]);
+    let candidate = range_callee(p, RRType::new(Type::Unknown), is_inclusive);
     let func = callee
         .borrow_mut()
         .insert(typing_args(
@@ -191,6 +186,16 @@ pub(super) fn typing_range(
         )?)
         .clone();
     Ok(func.result_type())
+}
+
+/// `ty`型の値の範囲を作る関数
+pub(super) fn range_callee(p: &Program, ty: RRType, is_inclusive: bool) -> Callee {
+    let name = if is_inclusive {
+        "range::inclusive"
+    } else {
+        "range::exclusive"
+    };
+    p.runtime_callee(name, vec![ty])
 }
 
 pub(super) fn typing_variable(
@@ -312,9 +317,11 @@ pub(super) fn typing_path(
     value: &RefCell<Option<PathValue>>,
 ) -> Result<RRType> {
     let at = p.at(token);
-    let def = p
-        .resolve(path, NameKind::Value)
-        .map_err(|e| e.report(at, |at, _| e0007(at, path.name())))?;
+    let def = p.resolve(path, NameKind::Value).map_err(|e| {
+        if !report_vec_method(at, path) {
+            e.report(at, |at, _| e0007(at, path.name()));
+        }
+    })?;
     if matches!(def, Def::Variant(..) | Def::StaticField(_))
         && let Some(generics) = path.generics_from_end(0)
     {
@@ -351,8 +358,12 @@ pub(super) fn typing_path(
                         at,
                         &format!("cannot use the {kind} `{}` as a value", path.name()),
                     );
+                    let params = match &def {
+                        Def::LangFn(LangType::Vec) => "",
+                        _ => "x",
+                    };
                     at.help(&format!(
-                        "call it in a closure, such as `|x| {}(x)`",
+                        "call it in a closure, such as `|{params}| {}({params})`",
                         path.segments.join("::")
                     ));
                 })?;
@@ -370,14 +381,16 @@ pub(super) fn typing_path(
                     RRType::new(ty.get_type())
                 }
             };
+            let rettype = copy(&func.rettype);
             let ty = RRType::new(Type::Closure(
                 func.params.iter().map(copy).collect(),
-                copy(&func.rettype),
+                rettype.clone(),
             ));
             p.callables.borrow_mut().push(Callable {
                 ty: ty.clone(),
                 is_function: true,
                 token: token.to_vec(),
+                result: Some(rettype),
             });
             (PathValue::Function(func, ty.clone()), ty)
         }

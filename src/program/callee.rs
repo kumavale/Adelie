@@ -1,7 +1,7 @@
 //! 呼び出す関数
 
 use crate::program::assoc::is_assoc_name;
-use crate::program::class::{ClassKind, LangType};
+use crate::program::class::LangType;
 use crate::program::function::Function;
 use crate::program::il_types::{il_type_args, il_types};
 use crate::program::traits::Bound;
@@ -96,6 +96,13 @@ pub struct Callee {
     pub is_external: bool,
     /// `Vec::new`のように、中身がコンパイラにある型の値を作る関数の場合は、その型
     pub lang: Option<LangType>,
+}
+
+/// 条件のある関数の呼び出し
+pub struct Projection {
+    pub callee: Callee,
+    /// 条件にある関連型が、全て決まったか
+    pub is_decided: Cell<bool>,
 }
 
 /// 型検査で決まった、呼び出す関数。型検査とコード生成には、複製した式を渡すので、`Rc`で共有する
@@ -274,7 +281,7 @@ impl Callee {
         let content = arg.clone().auto_deref();
         match content.get_type() {
             Type::Owned(ty) => ty,
-            Type::Class(ClassKind::Disposable, ..) => content,
+            Type::Class(kind, ..) if kind.is_disposable() => content,
             _ => arg.clone(),
         }
     }
@@ -384,8 +391,8 @@ impl Callee {
             &self
                 .self_value
                 .iter()
-                .chain(params)
                 .chain(&location)
+                .chain(params)
                 .cloned()
                 .collect::<Vec<_>>(),
         )

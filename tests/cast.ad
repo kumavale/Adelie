@@ -1,4 +1,36 @@
+use System::Collections::Generic::IEnumerable;
+
+enum Color { Red, Green }
+struct Point { x: i32 }
+
+/// コピーできる値は、変換した後も使える
+fn copied() {
+    let color = Color::Green;
+    assert_eq!(1, color as i32);
+    assert_eq!(1, color as i32 + Color::Red as i32);
+    let n = 1.5;
+    assert_eq!(1.5, n as i32 as f64 + n - 1.0);
+    let f = |x: i32| x + 1;
+    let object = f as System::Object;
+    assert_eq!(5, f(1) + (object as fn(i32) -> i32)(2));
+}
+
+/// コピーできない値は移動する
+fn moved() {
+    let point = Point { x: 3 };
+    let object = point as System::Object;
+    assert_eq!(3, (object as Point).x);
+    let mut v = Vec::new();
+    v.push(4);
+    let mut sum = 0;
+    for x in v.clone() as IEnumerable<i32> { sum += x; }
+    for x in v as IEnumerable<i32> { sum += x; }
+    assert_eq!(8, sum);
+}
+
 fn main() {
+    copied();
+    moved();
     assert_eq!('a', 97 as char);
     assert_eq!(97, 'a' as i32);
     assert_eq!(1, true as i32);
@@ -7,6 +39,19 @@ fn main() {
     assert_eq!(1, 1 as i32);
     assert_eq!('a', 'a' as char);
     assert_eq!(true, true as bool);
+
+    // 範囲を超える小数は、最も近い値になる
+    assert_eq!((255, 0), (300.5 as u8, -1.5 as u8));
+    assert_eq!((127, -128), (10000000000.0 as i8, -10000000000.0 as i8));
+    assert_eq!((32767, 65535), (32768f32 as i16, 65535f32 as u16));
+    assert_eq!((2147483647, 4294967295u32), (3000000000.0 as i32, 100000000000000000000.0 as u32));
+    assert_eq!((9223372036854775807i64, -9223372036854775807i64 - 1), (10000000000000000000.0 as i64, -10000000000000000000.0 as i64));
+    assert_eq!((10000000000000000000u64, 18446744073709551615u64, 0u64), (10000000000000000000.0 as u64, 100000000000000000000.0 as u64, -1f32 as u64));
+    let zero = 0.0;
+    let nan = zero / zero;
+    assert_eq!((0, 0, 0), (nan as i32, nan as u64, nan as f32 as i8));
+    assert_eq!((2147483647, -2147483647 - 1), ((1.0 / zero) as i32, (-1.0 / zero) as i32));
+    assert_eq!((3, -3), (3.9 as i32, -3.9 as i64));
 
     // Should compile error
     //assert_eq!(true, 1 as bool);

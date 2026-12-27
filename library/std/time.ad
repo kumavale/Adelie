@@ -1,5 +1,6 @@
 // 時間の長さと、時刻
 
+use crate::rt;
 use System::Diagnostics::Stopwatch;
 
 /// 時間の長さ
@@ -7,28 +8,28 @@ use System::Diagnostics::Stopwatch;
 pub struct Duration { nanos: i64 }
 
 impl Duration {
-    pub fn from_secs(secs: i64) -> Duration {
-        Duration::from_units(secs, 1000000000)
+    pub fn from_secs(#[caller_location] location: string, secs: i64) -> Duration {
+        Duration::from_units(location, secs, 1000000000)
     }
 
-    pub fn from_millis(millis: i64) -> Duration {
-        Duration::from_units(millis, 1000000)
+    pub fn from_millis(#[caller_location] location: string, millis: i64) -> Duration {
+        Duration::from_units(location, millis, 1000000)
     }
 
-    pub fn from_micros(micros: i64) -> Duration {
-        Duration::from_units(micros, 1000)
+    pub fn from_micros(#[caller_location] location: string, micros: i64) -> Duration {
+        Duration::from_units(location, micros, 1000)
     }
 
-    pub fn from_nanos(nanos: i64) -> Duration {
-        Duration::from_units(nanos, 1)
+    pub fn from_nanos(#[caller_location] location: string, nanos: i64) -> Duration {
+        Duration::from_units(location, nanos, 1)
     }
 
-    fn from_units(count: i64, nanos: i64) -> Duration {
+    fn from_units(location: string, count: i64, nanos: i64) -> Duration {
         if count < 0 {
-            panic!("a duration must not be negative: {}", count);
+            rt::begin_panic("a duration must not be negative: " + count.to_string(), location);
         }
         if count > 9223372036854775807 / nanos {
-            panic!("a duration is too long: {}", count);
+            rt::begin_panic("a duration is too long: " + count.to_string(), location);
         }
         Duration { nanos: count * nanos }
     }

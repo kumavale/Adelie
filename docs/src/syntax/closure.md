@@ -72,6 +72,20 @@ fn main() {
 }
 ```
 
+If a variable that a closure uses is moved, you cannot call the closure until you assign a new value to the variable.
+
+```rust
+fn main() {
+    let mut numbers = Vec::new();
+    numbers.push(1);
+    let count = || numbers.len();
+    let moved = numbers;
+    println!(count());  // compile error
+    numbers = Vec::new();
+    println!("{} {}", count(), moved.len());  // 0 1
+}
+```
+
 The shared variables can be used even after the outer function has ended.
 
 ```rust
@@ -110,6 +124,8 @@ fn main() {
 ```text
 clicked: OK
 ```
+
+An [iterator](iterator.md#arrays-and-vec) created with `v.iter()` also refers to `v`. If `v` is a reference received as an argument, a closure that uses the iterator cannot be returned from the function. Create the iterator with `v.clone().into_iter()` instead.
 
 If the type of a variable contains a [type parameter](generics.md) `T`, add the bound `T: Copy` to use it in a closure, because `T` may be a type that calls `drop`.
 

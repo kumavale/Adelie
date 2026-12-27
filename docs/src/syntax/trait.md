@@ -230,7 +230,7 @@ fn main() {
 }
 ```
 
-For a type parameter `P` with the bound `P: Parse`, the associated type is written as `P::Output`. In `where`, you can also write bounds for `P::Output`. To restrict the associated type to a specific type, write `P: Parse<Output = i32>`.
+For a type parameter `P` with the bound `P: Parse`, the associated type is written as `P::Output`. In `where`, you can also write bounds for `P::Output`. To restrict the associated type to a specific type, write `P: Parse<Output = i32>`. A function of the trait `Parse` with `where Self: Parse<Output = i32>` can be used only for the types whose `Output` is `i32`.
 
 ```rust
 trait Parse {
@@ -284,7 +284,7 @@ fn main() {
 
 ## Functions with the same name
 
-The methods written in the `impl` of a struct and so on, and the methods that types such as `string` already have, take precedence over the functions of traits. To call the function of a trait, write `Trait::function`. This also applies if several traits have functions with the same name.
+The methods written in the `impl` of a struct and so on, and the methods that types such as `string` already have, take precedence over the functions of traits. However, methods that cannot be used because they are not `pub` are skipped. To call the function of a trait, write `Trait::function`. This also applies if several traits have functions with the same name.
 
 ```rust
 trait Length { fn len(&self) -> i32; }

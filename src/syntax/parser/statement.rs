@@ -50,7 +50,8 @@ impl<'a> Parser<'a> {
 
     fn parse_block(&mut self) -> Node<'a> {
         let begin = self.idx - 1;
-        let has_items = self.has_items();
+        let (functions, has_use) = self.find_items();
+        let has_items = has_use || !functions.is_empty();
         if has_items {
             let name = block_name(&self.functions[0].func.name, crate::seq!());
             self.current_mod.push(name);
@@ -59,6 +60,9 @@ impl<'a> Parser<'a> {
             .symbol_table
             .borrow_mut()
             .enter_scope();
+        if has_items {
+            self.enter_item_block(functions, has_use);
+        }
         let stmts = self.with_struct_expr(true, |this| {
             let mut stmts = vec![];
             while !this.check(TokenKind::CloseDelim(Delimiter::Brace)) && !this.is_eof() {
@@ -72,25 +76,30 @@ impl<'a> Parser<'a> {
             .borrow_mut()
             .leave_scope();
         if has_items {
+            self.item_blocks.pop();
             self.current_mod.pop();
         }
         new_block_node(stmts, &self.tokens[begin..self.idx])
     }
 
-    /// 解析を始めるブロックに、`use`か関数があるか。取り込んだ名前と関数は、それより前でも使える
-    fn has_items(&self) -> bool {
+    /// 解析を始めるブロックにある関数の名前と、`use`があるか。取り込んだ名前と関数は、それより前でも使える
+    fn find_items(&self) -> (Vec<String>, bool) {
+        let mut functions = vec![];
+        let mut has_use = false;
         let mut depth = 0;
         for (i, token) in self.tokens.iter().enumerate().skip(self.idx) {
             match token.kind {
-                TokenKind::Keyword(Keyword::Use) if depth == 0 => return true,
-                TokenKind::Keyword(Keyword::Fn) if depth == 0 && self.is_item_fn(i) => return true,
+                TokenKind::Keyword(Keyword::Use) if depth == 0 => has_use = true,
+                TokenKind::Keyword(Keyword::Fn) if depth == 0 && self.is_item_fn(i) => {
+                    functions.push(self.tokens[i + 1].kind.to_string());
+                }
                 TokenKind::OpenDelim(Delimiter::Brace) => depth += 1,
-                TokenKind::CloseDelim(Delimiter::Brace) if depth == 0 => return false,
+                TokenKind::CloseDelim(Delimiter::Brace) if depth == 0 => break,
                 TokenKind::CloseDelim(Delimiter::Brace) => depth -= 1,
                 _ => (),
             }
         }
-        false
+        (functions, has_use)
     }
 
     /// `idx`にある`fn`が、`fn(i32)`のような型ではなく、関数の宣言か
@@ -116,9 +125,11 @@ impl<'a> Parser<'a> {
             .extend(type_params.iter().map(|param| param.name.clone()));
         let functions = std::mem::take(&mut self.functions);
         let loops = std::mem::take(&mut self.loops);
+        let item_blocks = std::mem::take(&mut self.item_blocks);
         let current_impl = self.current_impl.take();
         let func = self.parse_item_fn();
         self.current_impl = current_impl;
+        self.item_blocks = item_blocks;
         self.loops = loops;
         self.functions = functions;
         self.type_params = type_params;
@@ -139,14 +150,15 @@ impl<'a> Parser<'a> {
         } else if self.eat_keyword(Keyword::Let) {
             self.parse_let_stmt()
         } else if self.eat_keyword(Keyword::Return) {
-            let has_value = !self.check(TokenKind::Semi);
+            let has_value = !self.check(TokenKind::Semi)
+                && !self.check(TokenKind::CloseDelim(Delimiter::Brace));
             let mut node = self.parse_return_expr(has_value);
-            self.expect(TokenKind::Semi);
+            self.expect_end_of_jump();
             node.token = &self.tokens[begin..self.idx];
             node
         } else if self.eat_keyword(Keyword::Break) || self.eat_keyword(Keyword::Continue) {
             let node = self.parse_jump_expr();
-            self.expect(TokenKind::Semi);
+            self.expect_end_of_jump();
             node
         } else if self.eat_keyword(Keyword::Use) {
             self.parse_item_use(&Visibility::within(&self.current_mod));
@@ -189,6 +201,13 @@ impl<'a> Parser<'a> {
         }
     }
 
+    /// `return`などの文の終わり。ブロックの最後では、`;`を省略できる
+    fn expect_end_of_jump(&mut self) {
+        if !self.check(TokenKind::CloseDelim(Delimiter::Brace)) {
+            self.expect(TokenKind::Semi);
+        }
+    }
+
     /// 関数の中には書けない項目を報告して、読み飛ばす
     fn skip_unsupported_item(&mut self) {
         let message = format!("`{}` cannot be used in a function", self.token_kind());
@@ -224,6 +243,7 @@ impl<'a> Parser<'a> {
             ident => ident.to_string(),
         };
         let name = &self.tokens[self.idx - 1..self.idx];
+        self.check_variable_name(&ident, name);
         let order = self.variables.len();
         let ty = self.parse_let_type();
         let token = &self.tokens[begin..self.idx];

@@ -33,7 +33,10 @@ pub struct Object {
     pub vis: Visibility,
     /// ジェネリックな型のフィールドの場合は、型引数を実際の型に置き換える前の型
     pub declared: Option<RRType>,
-    /// 標準ライブラリの関数で、`#[caller_location]`を付けた仮引数か。関数を呼び出した場所を受け取る
+    /// .NETの`readonly`のフィールドか
+    pub is_readonly: bool,
+    /// 標準ライブラリの関数で、`#[caller_location]`を付けた仮引数か。関数を呼び出した場所を受け取る。
+    /// 関数を値として使う場合に、デリゲートのインスタンスとして渡せるように、`self`以外の最初の仮引数にする
     pub is_caller_location: bool,
 }
 
@@ -51,6 +54,7 @@ impl Object {
             moved_parts: BTreeSet::new(),
             vis: Visibility::PUBLIC,
             declared: None,
+            is_readonly: false,
             is_caller_location: false,
         }
     }
@@ -69,6 +73,11 @@ impl Object {
     /// 値を使わない`_`か
     pub fn is_ignored(&self) -> bool {
         self.name.starts_with(IGNORED_PREFIX)
+    }
+
+    /// 式の途中の値を入れるために、コンパイラが作った変数か
+    pub fn is_operand(&self) -> bool {
+        self.name.starts_with(OPERAND_PREFIX)
     }
 
     /// メソッドの`&self`か`&mut self`か
@@ -108,6 +117,9 @@ type Vars = Vec<Rc<RefCell<Object>>>;
 /// 値を使わない`_`の、内部での名前の先頭
 const IGNORED_PREFIX: &str = "<ignored>";
 
+/// 式の途中の値を入れるために、コンパイラが作る変数の名前の先頭
+pub const OPERAND_PREFIX: &str = "operand:";
+
 /// `_`と書いた変数や仮引数の、他とぶつからない名前
 pub fn ignored_name() -> String {
     format!("{IGNORED_PREFIX}{}", crate::seq!())
@@ -141,6 +153,14 @@ impl SymbolTable {
         if let Some(current_scope) = self.scopes.last_mut() {
             current_scope.push(obj);
         }
+    }
+
+    /// `name`という名前の、最も内側の変数と、それがある`scopes`の番号
+    pub fn find_with_scope(&self, name: &str) -> Option<(usize, &Rc<RefCell<Object>>)> {
+        self.scopes.iter().enumerate().rev().find_map(|(i, scope)| {
+            let obj = scope.iter().rev().find(|obj| obj.borrow().name == name)?;
+            Some((i, obj))
+        })
     }
 
     pub fn contains(&self, name: &str) -> bool {
@@ -193,11 +213,6 @@ impl FindSymbol for SymbolTable {
     type Item = Rc<RefCell<Object>>;
 
     fn find(&self, name: &str) -> Option<&Self::Item> {
-        for scope in self.scopes.iter().rev() {
-            if let Some(obj) = scope.iter().rev().find(|o| o.borrow().name == name) {
-                return Some(obj);
-            }
-        }
-        None
+        self.find_with_scope(name).map(|(_, obj)| obj)
     }
 }

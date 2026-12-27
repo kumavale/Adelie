@@ -40,6 +40,9 @@ const GENERIC_PARAM_CONSTRAINT: u8 = 0x2C;
 /// 使われていない番号
 const NONE: u8 = 0xFF;
 
+/// 名前のバイト数の上限
+const MAX_NAME_LENGTH: usize = 1023;
+
 const TYPE_DEF_OR_REF: Column = Column::Coded(2, &[TYPE_DEF, TYPE_REF, TYPE_SPEC]);
 const HAS_CONSTANT: Column = Column::Coded(2, &[FIELD, PARAM, 0x17]);
 const HAS_CUSTOM_ATTRIBUTE: Column = Column::Coded(
@@ -203,6 +206,7 @@ impl TypeDef<'_> {
 
 #[derive(Clone, Debug)]
 pub struct Field<'m> {
+    pub row: u32,
     pub flags: u32,
     pub name: &'m str,
     pub signature: &'m [u8],
@@ -215,6 +219,11 @@ impl Field<'_> {
 
     pub fn is_static(&self) -> bool {
         self.flags & 0x10 != 0
+    }
+
+    /// コンストラクタの中だけで変更できるか
+    pub fn is_readonly(&self) -> bool {
+        self.flags & 0x20 != 0
     }
 
     /// `const`か。値はメタデータにだけある
@@ -239,6 +248,10 @@ impl Method<'_> {
 
     pub fn is_static(&self) -> bool {
         self.flags & 0x10 != 0
+    }
+
+    pub fn is_abstract(&self) -> bool {
+        self.flags & 0x400 != 0
     }
 }
 
@@ -376,11 +389,14 @@ impl Metadata {
         .unwrap_or(0)
     }
 
+    /// 長すぎる名前は、.NETでも使えないので、空にする。
+    /// 同じ文字列を何度も指す小さなファイルから、大きな表が作られるのを防ぐ
     fn string(&self, table: u8, row: u32, column: usize) -> &str {
         let heap = &self.data[self.strings.clone()];
         let bytes = heap
             .get(self.cell(table, row, column)..)
             .unwrap_or_default();
+        let bytes = &bytes[..bytes.len().min(MAX_NAME_LENGTH + 1)];
         let len = bytes.iter().position(|c| *c == 0).unwrap_or(0);
         std::str::from_utf8(&bytes[..len]).unwrap_or_default()
     }
@@ -459,6 +475,11 @@ impl Metadata {
         self.generic_params((TYPE_DEF, row))
     }
 
+    /// `type_params`の数
+    pub fn type_param_count(&self, row: u32) -> usize {
+        self.rows_of(GENERIC_PARAM, 2, (TYPE_DEF, row)).len()
+    }
+
     pub fn method_params(&self, method: &Method) -> impl Iterator<Item = GenericParam<'_>> {
         self.generic_params((METHOD_DEF, method.row))
     }
@@ -529,6 +550,7 @@ impl Metadata {
 
     pub fn field(&self, row: u32) -> Field<'_> {
         Field {
+            row,
             flags: self.cell(FIELD, row, 0) as u32,
             name: self.string(FIELD, row, 1),
             signature: self.blob(FIELD, row, 2),

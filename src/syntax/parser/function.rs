@@ -25,7 +25,7 @@
 use crate::error::{Location, e0000, e0001, e0005, e0008};
 use crate::program::class::ImplKind;
 use crate::program::function::{Capture, Closure, Function};
-use crate::program::object::{FindSymbol, Object, ObjectKind, ignored_name};
+use crate::program::object::{Object, ObjectKind, ignored_name};
 use crate::program::types::{RRType, Type};
 use crate::standard::is_std;
 use crate::syntax::ast::Node;
@@ -261,6 +261,7 @@ impl<'a> Parser<'a> {
         if self.is_param_name(params, &ident) {
             e0005(self.prev(), &ident);
         }
+        self.check_variable_name(&ident, &self.tokens[self.idx - 1..self.idx]);
         let ty = if self.check(TokenKind::Colon)
             && self.tokens[self.idx + 1].kind == TokenKind::DotDotDot
         {
@@ -420,17 +421,7 @@ impl<'a> Parser<'a> {
 
     /// ローカル変数か引数を探す。クロージャの中では、外側の関数の変数も参照できる
     pub(super) fn find_variable(&mut self, name: &str) -> Option<Rc<RefCell<Object>>> {
-        let (depth, obj) =
-            self.functions
-                .iter()
-                .enumerate()
-                .rev()
-                .find_map(|(depth, function)| {
-                    Some((
-                        depth,
-                        Rc::clone(function.func.symbol_table.borrow().find(name)?),
-                    ))
-                })?;
+        let (depth, obj) = self.find_nearest_variable(name)?;
         if depth + 1 < self.functions.len() {
             self.capture_variable(depth, &obj);
         }

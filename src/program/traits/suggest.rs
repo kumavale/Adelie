@@ -1,0 +1,159 @@
+//! 型がトレイトを実装していない場合の、エラーの説明
+
+use crate::program::Program;
+use crate::program::class::ClassKind;
+use crate::program::traits::search::{Reason, Unsatisfied};
+use crate::program::traits::{StdTrait, TraitDef};
+use crate::program::types::Type;
+use crate::standard::is_std;
+use std::rc::Rc;
+
+impl<'a> Program<'a> {
+    /// トレイトの`name`関数を、`ty`型では使えない場合に、使えるようにする方法
+    pub fn suggest_trait(
+        &self,
+        ty: &Type,
+        name: &str,
+        scope: &[String],
+        is_method: bool,
+    ) -> Option<String> {
+        if let Some(tr) = self
+            .find_trait_fns(ty, name, scope, is_method)
+            .hidden
+            .first()
+        {
+            let path = tr.import_path();
+            return Some(if tr.vis.is_visible_from(scope) {
+                format!("the trait must be in scope: `use {path};`")
+            } else {
+                format!("the trait `{path}` is private")
+            });
+        }
+        let is_known = |tr: &&Rc<TraitDef>| {
+            tr.find_fn(name)
+                .is_some_and(|func| !is_method || !func.is_static)
+                && tr.vis.is_visible_from(scope)
+        };
+        // 自分で定義したトレイトの場合は、同じ名前の関数があるだけで、関係がないこともある
+        let is_suggested = |tr: &&Rc<TraitDef>| matches!(ty, Type::Param(_)) || is_std(&tr.path);
+        self.traits
+            .iter()
+            .filter(is_known)
+            .filter(is_suggested)
+            .find_map(|tr| self.suggest_impl(ty, &tr.ty()))
+    }
+
+    /// 満たしていない条件`causes`を、満たせるようにする方法
+    pub fn suggest_cause(&self, causes: &[Unsatisfied]) -> Option<String> {
+        let Unsatisfied {
+            ty,
+            of_trait,
+            reason,
+        } = &causes[0];
+        match reason {
+            Reason::NotImplemented => self.suggest_impl(ty, of_trait),
+            Reason::Mismatch {
+                name,
+                expect,
+                actual,
+            } => Some(format!(
+                "expected the associated type `{name}` of `{ty}` to be `{}`, found `{}`",
+                expect.get_type(),
+                actual.get_type()
+            )),
+            Reason::TooDeep => {
+                // 原因になった条件の型は、とても大きいことがある
+                let Unsatisfied { ty, of_trait, .. } = &causes[causes.len() - 1];
+                Some(format!(
+                    "the implementation of `{of_trait}` for `{ty}` depends on too many other implementations"
+                ))
+            }
+        }
+    }
+
+    /// `ty`型の値を、2回以上使えるようにする方法
+    pub fn suggest_copy(&self, ty: &Type) -> Option<String> {
+        let is_param = matches!(ty, Type::Param(_));
+        let is_copyable = is_param
+            || self
+                .struct_fields(ty)
+                .unwrap_or_default()
+                .iter()
+                .all(|field| self.is_copy(&field.borrow().ty.get_type()))
+                // `Copy`と`Drop`は、両方を実装できない
+                && !self.implements_drop(ty);
+        let by_copy = self
+            .suggest_impl(ty, &StdTrait::Copy.ty())
+            .filter(|_| is_copyable);
+        let by_clone = || {
+            self.implements(ty, StdTrait::Clone)
+                .then(|| "use `.clone()` to pass a copy of the value".to_string())
+        };
+        if is_param {
+            by_clone().or(by_copy)
+        } else {
+            by_copy.or_else(by_clone)
+        }
+    }
+
+    /// 調べている場所での、`of_trait`の書き方
+    fn usable_name(&self, of_trait: &Type) -> String {
+        let hidden = self.find_trait(of_trait).filter(|tr| {
+            is_std(&tr.path) && !self.is_trait_in_scope(tr, &self.current_mod.borrow())
+        });
+        hidden.map_or_else(|| of_trait.to_string(), |tr| tr.import_path())
+    }
+
+    /// `ty`型で`of_trait`を使えるようにする方法
+    pub fn suggest_impl(&self, ty: &Type, of_trait: &Type) -> Option<String> {
+        let of_std = StdTrait::from_type(of_trait);
+        if of_std == Some(StdTrait::Step) && !matches!(ty, Type::Param(_)) {
+            return Some("the ends of the range must be integers or `char`".to_string());
+        }
+        match ty {
+            Type::Vec(_) | Type::Array(..) if of_std == Some(StdTrait::Iterator) => Some(
+                "use `.iter()` or `.into_iter()` to get the iterator over the items".to_string(),
+            ),
+            Type::Param(_) => Some(format!(
+                "add a bound to the generic parameter: `{ty}: {}`",
+                self.usable_name(of_trait)
+            )),
+            Type::Class(ClassKind::Struct, None, path, name, ..) | Type::Enum(None, path, name)
+                if !is_std(path) && of_std.is_some_and(StdTrait::is_derivable) =>
+            {
+                let needs_eq = of_std == Some(StdTrait::Ord) && !self.implements(ty, StdTrait::Eq);
+                Some(format!(
+                    "add `#[derive({}{of_trait})]` to `{name}`",
+                    if needs_eq { "Eq, " } else { "" }
+                ))
+            }
+            Type::Class(_, Some(_), ..)
+            | Type::Enum(Some(_), ..)
+            | Type::Tuple(_)
+            | Type::Owned(_)
+                if of_std == Some(StdTrait::Display) =>
+            {
+                Some("convert it to `string` with `.ToString()`".to_string())
+            }
+            Type::Class(..)
+            | Type::Enum(..)
+            | Type::Vec(_)
+            | Type::Array(..)
+            | Type::Tuple(_)
+            | Type::Box(_)
+            | Type::Owned(_)
+                if of_std != Some(StdTrait::Copy) =>
+            {
+                let ty = ty
+                    .to_string()
+                    .replace("{integer}", "i32")
+                    .replace("{float}", "f64");
+                Some(format!(
+                    "implement the trait: `impl {} for {ty} {{ .. }}`",
+                    self.usable_name(of_trait)
+                ))
+            }
+            _ => None,
+        }
+    }
+}

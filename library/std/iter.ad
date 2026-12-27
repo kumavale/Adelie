@@ -47,7 +47,7 @@ pub trait Iterator {
 
     /// 最初の値から、`step`個ごとの値だけを残す
     #[final]
-    fn step_by(self, step: i32, #[caller_location] location: string) -> StepBy<Self> {
+    fn step_by(self, #[caller_location] location: string, step: i32) -> StepBy<Self> {
         if step <= 0 { rt::begin_panic("the step of `step_by` must be positive", location); }
         StepBy { items: self, step, is_first: true }
     }

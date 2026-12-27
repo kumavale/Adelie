@@ -22,6 +22,19 @@ fn delimiters() {
 }
 
 #[test]
+fn invalid_left_side() {
+    let message = "invalid left-hand side of assignment";
+    check("fn main() { 1 += 2; }", &[message, "test.ad:1:13\n"]);
+    // 左辺を複製すると、入れ子の深さに対して指数的に時間がかかる
+    let nested = format!(
+        "fn main() {{ let mut a = 1; {}a{}; }}",
+        "(".repeat(100),
+        " += 1)".repeat(100)
+    );
+    check(&nested, &[message]);
+}
+
+#[test]
 fn deep_nesting() {
     let nest = |before: &str, center: &str, after: &str| {
         [&before.repeat(5000), center, &after.repeat(5000)].concat()
@@ -57,6 +70,10 @@ fn deep_nesting() {
     let main = "fn main() {}\n";
     for item in [
         nest("mod a {", "", "}"),
+        format!(
+            "#[link(name=\"a.dll\")] extern {{ {} }}",
+            nest("class A {", "", "}")
+        ),
         format!("use {};", nest("a::{", "b", "}")),
     ] {
         check(
@@ -131,6 +148,15 @@ fn leading_block() {
 fn long_line() {
     let source = format!("fn main() {{{}let a: i32 = 'x'; }}", " ".repeat(100000));
     check(&source, &["error[E0012]", "test.ad:1:100016\n"]);
+}
+
+#[test]
+fn long_name() {
+    let name = "a".repeat(256);
+    check(
+        &format!("fn main() {{}}\nfn {name}() {{}}"),
+        &["a name can have at most 255 characters", "test.ad:2:4\n"],
+    );
 }
 
 #[test]

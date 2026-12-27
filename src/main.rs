@@ -14,9 +14,10 @@ use crate::analysis::unused::check_unused;
 use crate::cli::{Action, Command, Emit, Options};
 use crate::codegen::item::{dependencies, gen_program};
 use crate::dotnet::assembly;
-use crate::error::{Errors, FatalError, print_error, print_warning, printable};
+use crate::error::{Errors, FatalError, print_error, print_line, print_warning, printable};
 use crate::syntax::parser::Parser;
 use std::cell::RefCell;
+use std::io::{Write, stdout};
 use std::panic::{AssertUnwindSafe, catch_unwind, resume_unwind};
 use std::path::PathBuf;
 use std::process::exit;
@@ -45,10 +46,11 @@ fn main() {
 fn run() {
     let options = match cli::parse(std::env::args_os().skip(1)) {
         Ok(Action::Compile(options)) => options,
-        Ok(Action::Print(text)) => return print!("{text}"),
+        // `print!`は、表示できない場合に、異常終了する
+        Ok(Action::Print(text)) => return drop(stdout().write_all(text.as_bytes())),
         Err(message) => {
             print_error(&message, cli::use_color());
-            eprintln!("\nfor more information, try `adelie --help`");
+            print_line("\nfor more information, try `adelie --help`");
             exit(WRONG_USAGE);
         }
     };
@@ -75,7 +77,7 @@ fn compile(options: &Options) -> Result<(), String> {
         } else {
             "Compiling"
         };
-        eprintln!("{progress:>10} '{}'", printable(input));
+        print_line(&format!("{progress:>10} '{}'", printable(input)));
     }
 
     // コンパイル: Adelie to il

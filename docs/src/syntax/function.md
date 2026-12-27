@@ -110,7 +110,7 @@ fn fail(message: string) -> ! {
 
 ## Functions in functions
 
-A function that is used only in one place can be written in the function that uses it. It can be used anywhere in the block where it is written, even before its declaration.
+A function that is used only in one place can be written in the function that uses it. It can be used anywhere in the block where it is written, even before its declaration. It hides the variables with the same name outside of the block.
 
 ```rust
 fn main() {

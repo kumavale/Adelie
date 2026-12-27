@@ -3,6 +3,7 @@
 use crate::codegen::inst::Inst;
 use crate::dotnet::assembly::strip_arity;
 use crate::program::class::ClassKind;
+use crate::program::dll::{Dll, DllOrigin};
 use crate::standard::is_std;
 use std::cell::RefCell;
 use std::fmt;
@@ -38,7 +39,7 @@ impl TypeArgs<'_> {
 }
 
 /// 参照の種類
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum RefKind {
     /// 値を読むだけの`&T`
     Shared,
@@ -78,12 +79,12 @@ pub enum Type {
     Char,
     String,
     // TODO: Classにする
-    Enum(Option<String>, Vec<String>, String), // (dll, path, name)
+    Enum(Option<Dll>, Vec<String>, String), // (dll, path, name)
     // TODO: Rc<RefCell<Class<'a>>>を持たせることを検討
     // ジェネリックな型の名前は、.NETと同じように、型引数の数を含む。e.g. `` Dictionary`2 ``
     Class(
         ClassKind,
-        Option<String>,
+        Option<Dll>,
         Vec<String>,
         String,
         Option<RRType>,
@@ -125,7 +126,7 @@ pub enum Type {
     RRIdent(String),
 }
 
-// dllと継承元クラスは無視して比較する
+// 継承元クラスは無視して比較する
 impl PartialEq for Type {
     fn eq(&self, other: &Self) -> bool {
         match (self, other) {
@@ -134,12 +135,9 @@ impl PartialEq for Type {
             (Type::Bool, Type::Bool) => true,
             (Type::Char, Type::Char) => true,
             (Type::String, Type::String) => true,
-            // .NETの型は、同じ型を別の名前の`.dll`からも参照できるので、`.dll`の名前は比べない
-            (Type::Enum(rl, pl, nl), Type::Enum(rr, pr, nr)) => {
-                rl.is_some() == rr.is_some() && pl == pr && nl == nr
-            }
+            (Type::Enum(rl, pl, nl), Type::Enum(rr, pr, nr)) => rl == rr && pl == pr && nl == nr,
             (Type::Class(kl, rl, pl, nl, _, al), Type::Class(kr, rr, pr, nr, _, ar)) => {
-                kl == kr && rl.is_some() == rr.is_some() && pl == pr && nl == nr && al == ar
+                kl == kr && rl == rr && pl == pr && nl == nr && al == ar
             }
             (Type::Box(l), Type::Box(r)) => l == r,
             (Type::Owned(l), Type::Owned(r)) => l == r,
@@ -293,23 +291,49 @@ impl Type {
         }
     }
 
-    /// 含まれる型の数が、上限を超えるか
-    pub fn is_too_large(&self) -> bool {
+    /// 含まれる型の数。上限を超えた場合は、そこで数えるのをやめる
+    pub fn size(&self) -> usize {
         let mut count = 0;
         let mut rest = self.contents().into_iter().cloned().collect::<Vec<_>>();
-        while let Some(ty) = rest.pop() {
+        while let Some(ty) = rest.pop()
+            && count <= MAX_TYPE_SIZE
+        {
             count += 1;
-            if count > MAX_TYPE_SIZE {
-                return true;
-            }
-            rest.extend(ty.get_type().contents().into_iter().cloned());
+            ty.with_type(|ty| rest.extend(ty.contents().into_iter().cloned()));
         }
-        false
+        count
+    }
+
+    /// 含まれる型の数が、上限を超えるか
+    pub fn is_too_large(&self) -> bool {
+        self.size() > MAX_TYPE_SIZE
     }
 
     /// 型推論で決まらなかった部分があるか
     pub fn has_unknown(&self) -> bool {
-        *self == Type::Unknown || self.contents().iter().any(|ty| ty.get_type().has_unknown())
+        self.has(&|ty| *ty == Type::Unknown)
+    }
+
+    /// 型推論が終わるまでに、変わる可能性がある部分があるか
+    pub fn is_undecided(&self) -> bool {
+        self.has(&|ty| {
+            matches!(
+                ty,
+                Type::Unknown
+                    | Type::Numeric(Numeric::Integer)
+                    | Type::Float(Float::F)
+                    | Type::Closure(..)
+            )
+        })
+    }
+
+    /// この型か、含まれる型のいずれかで、`is_matched`が成り立つか
+    fn has(&self, is_matched: &dyn Fn(&Type) -> bool) -> bool {
+        is_matched(self)
+            || self
+                .contents()
+                .iter()
+                .any(|ty| ty.with_type(|ty| ty.has(is_matched)))
     }
 
     /// .NETの型としての型引数
@@ -375,6 +399,12 @@ impl Type {
         }
     }
 
+    /// 型の宣言の型引数が含まれるか。関数の型引数は含まない
+    pub fn uses_type_param(&self) -> bool {
+        matches!(self, Type::Param(param) if !param.is_method)
+            || (self.contents().iter()).any(|ty| ty.get_type().uses_type_param())
+    }
+
     /// 決まっていない部分を推論すると、`other`と同じ型になる可能性があるか
     pub fn may_equal(&self, other: &Type) -> bool {
         let may_equal = |l: &RRType, r: &RRType| l.get_type().may_equal(&r.get_type());
@@ -411,7 +441,7 @@ impl Type {
     pub fn is_same_definition(&self, other: &Type) -> bool {
         match (self, other) {
             (Type::Class(kl, rl, pl, nl, ..), Type::Class(kr, rr, pr, nr, ..)) => {
-                kl == kr && rl.is_some() == rr.is_some() && pl == pr && nl == nr
+                kl == kr && rl == rr && pl == pr && nl == nr
             }
             _ => false,
         }
@@ -455,7 +485,7 @@ impl Type {
     pub fn system_class(name: &str) -> Type {
         Type::Class(
             ClassKind::Class,
-            Some("System.Runtime".to_string()),
+            Some(Dll::new("System.Runtime", DllOrigin::Framework)),
             vec!["System".to_string()],
             name.to_string(),
             None,
@@ -520,7 +550,7 @@ impl Type {
     /// `System.IDisposable`を実装している.NETのクラスの場合は、値を所有する型
     pub fn into_owned(self) -> Type {
         match self {
-            Type::Class(ClassKind::Disposable, ..) => Type::Owned(RRType::new(self)),
+            Type::Class(ref kind, ..) if kind.is_disposable() => Type::Owned(RRType::new(self)),
             ty => ty,
         }
     }
@@ -578,11 +608,11 @@ pub enum Float {
 
 pub type FloatLit = String;
 
-/// `{:#}`では、型があるモジュールも表示する
+/// `{:#}`では、型があるモジュールか、自作の`.dll`も表示する
 impl fmt::Display for Type {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
         match self {
-            Type::Class(ClassKind::Disposable, ..) => {
+            Type::Class(kind, ..) if kind.is_disposable() => {
                 write!(f, "Shared<")?;
                 self.fmt_name(f)?;
                 write!(f, ">")
@@ -650,10 +680,17 @@ impl fmt::Display for Type {
 impl Type {
     /// クラス、構造体、`enum`の名前
     fn fmt_name(&self, f: &mut fmt::Formatter) -> fmt::Result {
-        let (Type::Enum(dll, path, name) | Type::Class(_, dll, path, name, ..)) = self else {
-            return Ok(());
+        let (dll, path, name) = match self {
+            Type::Enum(dll, path, name) => (dll, path, name.to_string()),
+            Type::Class(kind, dll, path, name, ..) => (dll, path, kind.full_name(name)),
+            _ => return Ok(()),
         };
-        if f.alternate() && dll.is_some() {
+        if f.alternate()
+            && let Some(dll) = dll
+        {
+            if dll.is_linked() {
+                write!(f, "[{}]", dll.name)?;
+            }
             path.iter()
                 .try_for_each(|segment| write!(f, "{segment}."))?;
         } else if f.alternate() {
@@ -740,7 +777,7 @@ impl Type {
             Type::String                               |
             Type::Class(ClassKind::Class, ..)          |
             Type::Class(ClassKind::Disposable, ..)     |
-            Type::Class(ClassKind::NestedClass(_), ..) |
+            Type::Class(ClassKind::NestedClass { .. }, ..) |
             // .NETの構造体と`enum`は、いつでもコピーできる
             Type::Class(ClassKind::Struct, Some(_), ..) |
             Type::Enum(Some(_), ..)                    |
@@ -856,6 +893,15 @@ impl Numeric {
         self.range().0 == 0
     }
 
+    pub fn bits(self) -> i32 {
+        match self {
+            Numeric::I8 | Numeric::U8 => 8,
+            Numeric::I16 | Numeric::U16 => 16,
+            Numeric::Integer | Numeric::I32 | Numeric::U32 => 32,
+            Numeric::I64 | Numeric::U64 => 64,
+        }
+    }
+
     /// 64ビットの整数か。それ以外の整数は、スタックでは32ビットになる
     pub fn is_long(self) -> bool {
         matches!(self, Numeric::I64 | Numeric::U64)
@@ -895,7 +941,7 @@ enum TypeCell {
 
 impl PartialEq for RRType {
     fn eq(&self, other: &Self) -> bool {
-        self.get_type() == other.get_type()
+        self.is_same(other) || self.with_type(|l| other.with_type(|r| l == r))
     }
 }
 
@@ -928,15 +974,20 @@ impl RRType {
 
     pub fn get_type(&self) -> Type {
         // TODO: cloneしないで参照を返す
+        self.with_type(Type::clone)
+    }
+
+    /// 型を複製しないで、`f`に渡す。`f`の中では、型を変えられない
+    pub fn with_type<T>(&self, f: impl FnOnce(&Type) -> T) -> T {
         match &*self.root().inner.borrow() {
-            TypeCell::Type(ty) => ty.clone(),
+            TypeCell::Type(ty) => f(ty),
             TypeCell::Same(_) => unreachable!(),
         }
     }
 
     /// `get_type() == *ty`と同じ。型を複製しないので、多くの型と比べる場合に使う
     pub fn is_type(&self, ty: &Type) -> bool {
-        matches!(&*self.root().inner.borrow(), TypeCell::Type(own) if own == ty)
+        self.with_type(|own| own == ty)
     }
 
     pub fn set_type(&self, ty: Type) {
@@ -959,11 +1010,7 @@ impl RRType {
     /// `other`と同じ型変数が、この型に含まれるか
     pub fn contains(&self, other: &RRType) -> bool {
         self.is_same(other)
-            || self
-                .get_type()
-                .contents()
-                .iter()
-                .any(|ty| ty.contains(other))
+            || self.with_type(|ty| ty.contents().iter().any(|ty| ty.contains(other)))
     }
 
     /// 宣言に含まれる型引数を、実際の型に置き換える。推論した結果で宣言が変わらないように、型引数以外は複製する
@@ -1015,6 +1062,6 @@ impl RRType {
     }
 
     pub fn to_ilstr(&self) -> String {
-        self.get_type().to_ilstr()
+        self.with_type(Type::to_ilstr)
     }
 }

@@ -1,33 +1,40 @@
 //! 変数や、その一部を表す式
 
+use crate::analysis::borrow::call::Passed;
+use crate::analysis::borrow::content::{Content, carries};
 use crate::analysis::borrow::lower::Lowering;
 use crate::analysis::borrow::report::describe;
-use crate::analysis::borrow::{Access, LocalId, Place, Segment, Step, carries};
+use crate::analysis::borrow::{Access, LocalId, Place, Segment, Step};
 use crate::analysis::node_type::type_of;
 use crate::program::class::ClassKind;
 use crate::program::types::{RefKind, Type};
 use crate::syntax::ast::{Node, NodeKind, UnaryOpKind};
+use crate::syntax::token::Token;
 
 impl<'t> Lowering<'_, '_, 't> {
-    /// 構造体などを比べる場合は、値の参照を渡してメソッドを呼び出す
-    pub(super) fn compare(&mut self, lhs: &Node<'t>, rhs: &Node<'t>) {
-        let is_ref = matches!(
-            type_of(self.p, lhs),
-            Some(
-                Type::Class(..) | Type::Enum(..) | Type::Tuple(_) | Type::Array(..) | Type::Vec(_)
-            )
-        );
-        self.read(lhs);
-        let held = (is_ref && lhs.denotes_place()).then(|| {
-            let place = self.place(lhs);
-            let held = self.new_value();
-            self.add_loan(place, None, RefKind::Shared, lhs.token, held);
-            held
-        });
-        self.read(rhs);
-        if let Some(held) = held {
-            self.emit(Step::Use(held));
+    /// 比べるか、表示する`nodes`。構造体などの場合は、値の参照を渡してメソッドを呼び出すので、
+    /// 全ての値を計算するまでは、計算した値を変更できない
+    pub(super) fn inspect(&mut self, nodes: &[&Node<'t>], token: &'t [Token]) {
+        let held = self.new_value();
+        let mut passed = vec![];
+        for node in nodes {
+            let ty = type_of(self.p, node);
+            let value = if node.denotes_place() {
+                let place = self.receiver(node);
+                self.access(&place, Access::Read, node.token);
+                let local = place.local;
+                let ty = ty.clone().map(Type::auto_deref);
+                if !ty.as_ref().is_some_and(is_primitive) {
+                    self.add_loan(place, None, RefKind::Shared, node.token, held);
+                }
+                ty.is_some_and(|ty| carries(self.p, &ty)).then_some(local)
+            } else {
+                self.value(node, None)
+            };
+            passed.push(Passed::new(node, value, ty));
         }
+        self.release(held);
+        self.finish_call(token, passed, None);
     }
 
     /// 比べたり表示したりするだけで、値を移動しない式
@@ -69,12 +76,15 @@ impl<'t> Lowering<'_, '_, 't> {
         } else {
             Access::Read
         };
+        let content = Content::new(self.p, &ty);
+        let value = content.holds().then(|| {
+            let to = self.new_value();
+            let from = place.local;
+            self.emit(Step::Take { from, to, content });
+            to
+        });
         self.access(&place, access, node.token);
-        carries(self.p, &ty).then(|| {
-            let value = self.new_value();
-            self.flow(Some(place.local), value);
-            value
-        })
+        value
     }
 
     /// 式が表す場所。場所を表さない式の場合は、値を入れた一時的な変数
@@ -92,14 +102,16 @@ impl<'t> Lowering<'_, '_, 't> {
                 let expr = expr.dereferenced(derefs);
                 let mut place = self.receiver(&expr);
                 let ty = type_of(self.p, &expr).map(Type::auto_deref);
-                if let Some(Type::Class(
-                    ClassKind::Class | ClassKind::Disposable | ClassKind::NestedClass(_),
-                    ..,
-                )) = ty
-                {
+                let is_readonly = matches!(ty, Some(Type::Class(_, Some(_), ..)))
+                    && (ty.as_ref())
+                        .and_then(|ty| self.p.find_field(ty, ident))
+                        .is_some_and(|(_, field)| field.borrow().is_readonly);
+                if matches!(ty, Some(Type::Class(kind, ..)) if kind != ClassKind::Struct) {
                     place.path.push(Segment::Object);
                 }
-                place.then(Segment::Field(ident.clone()))
+                place.path.push(Segment::Field(ident.clone()));
+                place.path.extend(is_readonly.then_some(Segment::ReadOnly));
+                place
             }
             NodeKind::UnaryOp {
                 kind: UnaryOpKind::Deref,
@@ -114,17 +126,18 @@ impl<'t> Lowering<'_, '_, 't> {
             NodeKind::ArrayRef { expr, idx } => {
                 let place = self.receiver(expr);
                 // 添字を計算している間に、`Vec`が別のものになってはいけない
-                let held = self.new_value();
-                self.add_loan(place.clone(), None, RefKind::Shared, expr.token, held);
+                let held =
+                    has_effect(idx).then(|| self.reserve(&place, RefKind::Shared, node.token));
                 self.value(idx, None);
-                self.emit(Step::Use(held));
+                if let Some(held) = held {
+                    self.release(held);
+                }
                 place.then(Segment::Element)
             }
             _ => {
                 let is_extended = self.take_extends();
                 let value = self.value(node, None);
-                let ty = type_of(self.p, node);
-                Place::new(self.new_temporary(value, ty.as_ref(), is_extended))
+                Place::new(self.new_temporary(value, node, is_extended))
             }
         }
     }
@@ -139,4 +152,37 @@ impl<'t> Lowering<'_, '_, 't> {
         }
         place
     }
+}
+
+/// 計算している間に、変数などの値を変更する可能性があるか
+fn has_effect(node: &Node) -> bool {
+    match &node.kind {
+        NodeKind::Integer { .. } | NodeKind::Path { .. } | NodeKind::Variable { .. } => false,
+        NodeKind::Field { expr, .. }
+        | NodeKind::UnaryOp { expr, .. }
+        | NodeKind::Cast { expr, .. } => has_effect(expr),
+        NodeKind::BinaryOp { lhs, rhs, .. }
+        | NodeKind::ArrayRef {
+            expr: lhs,
+            idx: rhs,
+        } => has_effect(lhs) || has_effect(rhs),
+        _ => true,
+    }
+}
+
+/// 計算した値を取っておくだけで、後から変わらない型か
+fn is_primitive(ty: &Type) -> bool {
+    matches!(
+        ty,
+        Type::Numeric(_)
+            | Type::Float(_)
+            | Type::Bool
+            | Type::Char
+            | Type::String
+            | Type::Unit
+            | Type::Never
+            | Type::Unknown
+            | Type::Fn(..)
+            | Type::Closure(..)
+    )
 }

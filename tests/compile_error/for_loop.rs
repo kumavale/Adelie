@@ -110,6 +110,13 @@ fn range() {
             "test.ad:2:10\n",
         ],
     );
+    check(
+        "fn f<T>(x: T, y: T) { for z in x..y {} } fn main() {}",
+        &[
+            "cannot iterate over a range of `T`",
+            "add a bound to the generic parameter: `T: std::iter::Step`",
+        ],
+    );
     check_main(
         "for x in \"a\"..=\"b\" {}",
         &["cannot iterate over a range of `string`"],
@@ -230,7 +237,7 @@ fn iterator_methods() {
     check_main(
         "let mut v = Vec::new(); v.push(1); f(v);",
         &[
-            "the trait `Iterator` is not implemented for `Vec<{integer}>`",
+            "the trait `Iterator` is not implemented for `Vec<i32>`",
             "`.iter()` or `.into_iter()`",
             "test.ad:2:36\n",
             one,

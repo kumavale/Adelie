@@ -3,7 +3,7 @@
 //! パターンは上から順番に調べて、値が当てはまる最初の分岐を実行する。
 //! 参照の先にある値を調べる場合は、変数には、値の代わりに参照を入れる
 
-use crate::codegen::drops::{self, Temporary};
+use crate::codegen::drops::{self, SlotId, Temporary};
 use crate::codegen::field::push_il_ldfld;
 use crate::codegen::gen_il;
 use crate::codegen::inst::{IlField, Inst};
@@ -190,7 +190,7 @@ pub fn gen_il_pattern(
                 Constructor::Struct => constructor.fields(p, &ty),
                 Constructor::Value(ed, field) => {
                     matched.push_il_value(p);
-                    p.push_il(enum_value(ed, field));
+                    p.push_il(enum_value(p, ed, field));
                     p.push_il(Inst::BneUn(fail.to_string()));
                     vec![]
                 }
@@ -224,7 +224,7 @@ pub fn gen_il_pattern(
 }
 
 /// 後始末が必要な値を、パターンの変数に移動するか
-fn moves_value(p: &Program, pattern: &Pattern) -> bool {
+pub fn moves_value(p: &Program, pattern: &Pattern) -> bool {
     let is_moved = |obj: &&Rc<RefCell<Object>>| drops::is_droppable(p, &obj.borrow().ty.get_type());
     pattern.variables().iter().any(is_moved)
 }
@@ -243,7 +243,7 @@ pub fn own_pattern(
         Source::Variable(obj, path) => gen_il_move(p, pattern, matched, Some((obj, path))),
         Source::Temporary(temporary, path) => {
             drops::push_il_disown_part(p, temporary, path);
-            own_unbound(p, pattern, matched)?;
+            own_unbound(p, pattern, matched, Some(temporary.0))?;
             gen_il_move(p, pattern, matched, None)
         }
         Source::Fixed => Ok(()),
@@ -297,11 +297,19 @@ fn gen_il_matched(
     Ok(())
 }
 
-/// 元の場所から移動した`matched`の値のうち、`pattern`の変数に入れない部分の後始末をする。
-/// スコープの終わりには、後ろの場所から後始末するので、フィールドの順番になるように、逆に並べる
-fn own_unbound(p: &Program, pattern: &Pattern, matched: &Matched) -> Result<()> {
+/// 元の場所`whole`から移動した`matched`の値のうち、`pattern`の変数に入れない部分を、元の値と同じ時に後始末する。
+/// 後ろの場所から後始末するので、フィールドの順番になるように、逆に並べる
+fn own_unbound(
+    p: &Program,
+    pattern: &Pattern,
+    matched: &Matched,
+    whole: Option<SlotId>,
+) -> Result<()> {
+    let own = |matched: &Matched| {
+        drops::own_part(p, &matched.target(), whole, || matched.push_il_value(p));
+    };
     if !moves_value(p, pattern) {
-        drops::own_part(p, &matched.target(), || matched.push_il_value(p));
+        own(matched);
         return Ok(());
     }
     match &pattern.kind {
@@ -316,14 +324,14 @@ fn own_unbound(p: &Program, pattern: &Pattern, matched: &Matched) -> Result<()> 
             for (field, pattern) in fields.into_iter().rev() {
                 let matched = matched.field(field);
                 match pattern {
-                    Some(pattern) => own_unbound(p, pattern, &matched)?,
-                    None => drops::own_part(p, &matched.target(), || matched.push_il_value(p)),
+                    Some(pattern) => own_unbound(p, pattern, &matched, whole)?,
+                    None => own(&matched),
                 }
             }
             Ok(())
         }
         PatternKind::Or(patterns) => gen_il_matched(p, patterns, matched, |pattern| {
-            own_unbound(p, pattern, matched)
+            own_unbound(p, pattern, matched, whole)
         }),
         _ => Ok(()),
     }
@@ -340,11 +348,10 @@ fn gen_il_move(
     if !moves_value(p, pattern) {
         return Ok(());
     }
-    let disown = || {
-        if let Some((obj, path)) = place {
-            drops::push_il_disown(p, &drops::find_slots(p, &obj.borrow(), path));
-        }
-    };
+    let slots = place.map_or(vec![], |(obj, path)| {
+        drops::find_slots(p, &obj.borrow(), path)
+    });
+    let disown = || drops::push_il_disown(p, &slots);
     match &pattern.kind {
         PatternKind::Variable(obj) => {
             disown();
@@ -361,7 +368,7 @@ fn gen_il_move(
             if place.is_some() && matches!(constructor, Constructor::Variant(_)) {
                 // `enum`の値の一部を移動した場合は、全体を使えなくする
                 disown();
-                own_unbound(p, pattern, matched)?;
+                own_unbound(p, pattern, matched, slots.first().copied())?;
             }
             let place = place.filter(|_| *constructor == Constructor::Struct);
             for (field, pattern) in pattern_fields(p, patterns, constructor, &ty) {

@@ -123,6 +123,12 @@ fn vec() {
     v.Clear();
     assert_eq!(0, v.len());
 
+    // `List<T>`の中にある型は、`List<T>`とは別の型になる
+    let mut numbers = Vec::new();
+    numbers.push(1);
+    numbers.push(5);
+    assert_eq!(5, last(numbers.GetEnumerator()));
+
     // `List<T>`と書いても同じ
     let list: List<i32> = Vec::<i32>::new();
     assert_eq!(0, list.get_Count());
@@ -155,6 +161,11 @@ fn linq() {
 
 fn count(objects: IEnumerable<Object>) -> i32 { Enumerable::Count(objects) }
 fn first(list: IList<i32>) -> i32 { list.get_Item(0) }
+fn last(mut e: System::Collections::Generic::List::Enumerator<i32>) -> i32 {
+    let mut last = 0;
+    while e.MoveNext() { last = e.get_Current(); }
+    last
+}
 
 fn interfaces() {
     assert_eq!(3, first(&numbers()));
@@ -228,7 +239,22 @@ fn delegates() {
     assert_eq!(2, called);
 }
 
+fn tasks() {
+    // 継承元の`Task`にも、`Task`を受け取るクロージャを渡す`ContinueWith`がある
+    assert_eq!(6, Task::Run(|| 5).ContinueWith(|task| task.get_Result() + 1).get_Result());
+    let print = Task::Run(|| "task").ContinueWith(|task| println!(task.get_Result()));
+    print.Wait();
+    Task::Run(|| 5).ContinueWith(|task: Task| assert!(task.get_IsCompleted())).Wait();
+}
+
+fn interface_statics() {
+    // 本体のある静的な関数は、インターフェイスからも呼び出せる
+    assert_eq!(2, System::Numerics::INumber::<i32>::Max(1, 2));
+}
+
 fn main() {
+    interface_statics();
+    tasks();
     dictionary();
     nested();
     collections();
@@ -239,3 +265,6 @@ fn main() {
     values();
     delegates();
 }
+
+// stdout:
+// task

@@ -9,10 +9,14 @@ fn ignore_value() {
     let _ = a;
     let _ = a.items;
     let _: Items = a;
+    let r = &mut a;
+    let _ = *r;
+    let _ = a;
+    r.items.push(2);
     let ignore = || { let _ = a; };
     ignore();
     ignore();
-    assert_eq!(1, a.items.len());
+    assert_eq!(2, a.items.len());
 
     let b = Box::new(Items { items: Vec::new() });
     let _ = *b;
@@ -20,8 +24,11 @@ fn ignore_value() {
 
     let mut list = Vec::new();
     list.push(a);
+    // 移動した後でもよい
+    let _ = a;
+    let _ = a.items;
     let _ = list[0];
-    assert_eq!(1, list[0].items.len());
+    assert_eq!(2, list[0].items.len());
 }
 
 // 名前が`_`で始まる変数と、仮引数は、使わなくてもよい

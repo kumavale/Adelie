@@ -9,6 +9,7 @@ fn main() {
 
     recursion();
     scopes();
+    hidden_variables(|| 0);
     generics();
     values();
 
@@ -74,6 +75,41 @@ fn scopes() {
     }
     assert_eq!(name(), 1);
     assert_eq!(self::name(), 0);
+}
+
+/// ブロックの中の関数は、そのブロックの外側にある、同じ名前の変数を隠す
+fn hidden_variables(param: fn() -> i32) {
+    let f = || 1;
+    {
+        assert_eq!(f(), 2);
+        fn f() -> i32 {
+            2
+        }
+        let g = || f();
+        assert_eq!(g(), 2);
+        // 同じブロックか、内側のブロックの変数は隠さない
+        let f = || 3;
+        assert_eq!(f(), 3);
+    }
+    assert_eq!(f(), 1);
+    // 関数の仮引数は、本体のブロックの外側にある
+    assert_eq!(param(), 4);
+    fn param() -> i32 {
+        4
+    }
+    // 中の関数の仮引数は、外側の関数とは関係がない
+    fn twice(param: i32) -> i32 {
+        param * 2
+    }
+    assert_eq!(twice(5), 10);
+    match 5 {
+        _x => {
+            fn _x() -> i32 {
+                6
+            }
+            assert_eq!(_x(), 6);
+        }
+    }
 }
 
 fn generics() {

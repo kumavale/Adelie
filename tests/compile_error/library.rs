@@ -70,9 +70,29 @@ fn unsupported() {
         "use System::Span; fn main() {}",
         &["error[E0032]", "`Span<..>` can only be stored on the stack"],
     );
+    check(
+        "use System::*; fn f(a: Span<i32>) {} fn main() {}",
+        &[
+            "`Span<..>` can only be stored on the stack",
+            "test.ad:1:24\n",
+            "due to 1 previous error",
+        ],
+    );
+    check(
+        "use System::*; fn main() { ArgIterator::.ctor(); }",
+        &["`ArgIterator` can only be stored on the stack"],
+    );
     check_main(
         "System::IO::Stream::.ctor();",
         &["cannot create an instance of `Stream`"],
+    );
+    check_main(
+        "System::Numerics::INumberBase::<i32>::get_One();",
+        &[
+            "`get_One` of",
+            "it is a static abstract method",
+            "test.ad:1:13\n",
+        ],
     );
     check_main(
         "System::Random {};",
@@ -133,6 +153,40 @@ fn mutability() {
 }
 
 #[test]
+fn readonly_field() {
+    let check_entry = |stmts: &str, expect: &[&str]| {
+        check(
+            &format!(
+                "use System::Reflection::PortableExecutable::DirectoryEntry;
+fn main() {{ let mut d = DirectoryEntry::.ctor(1, 2);
+{stmts} }}"
+            ),
+            expect,
+        );
+    };
+    for stmts in ["d.Size = 9;", "d.Size += 1;"] {
+        let message = "cannot assign to field `Size`, as `d.Size` is a `readonly` field";
+        check_entry(stmts, &["error[E0030]", message, "test.ad:3:1\n"]);
+    }
+    check_entry(
+        "let r = &mut d; r.Size = 9;",
+        &["error[E0030]", "is a `readonly` field", "test.ad:3:17\n"],
+    );
+    check_entry(
+        "std::mem::replace(&mut d.Size, 9);",
+        &[
+            "error[E0030]",
+            "cannot borrow `d.Size` as mutable, as `d.Size` is a `readonly` field",
+            "test.ad:3:19\n",
+        ],
+    );
+    check_entry(
+        "match &mut d { DirectoryEntry { Size, .. } => *Size = 9 }",
+        &["error[E0030]", "`Size` is a `&` reference"],
+    );
+}
+
+#[test]
 fn closure() {
     let add_handler = "System::AppDomain::get_CurrentDomain().add_ProcessExit";
     check_main(
@@ -171,9 +225,9 @@ fn closure() {
     );
     check_main(
         "let f: System::Random = || {};",
-        &["expected `Random`, found a closure"],
+        &["expected `Random`, found `fn()`"],
     );
-    check_main("let a: i32 = || {};", &["expected `i32`, found a closure"]);
+    check_main("let a: i32 = || {};", &["expected `i32`, found `fn()`"]);
     check_main(
         "let f: fn() = || {}; let g: System::Threading::ThreadStart = f;",
         &["error[E0012]", "test.ad:1:38\n"],
@@ -267,6 +321,10 @@ fn generic_types() {
         &["`string` as the generic argument `T` of `Nullable`: it must be a value type"],
     );
     check_generic(
+        "System::Nullable::.ctor(System::Nullable::.ctor(5));",
+        &["argument `T` of `Nullable`: it must be a value type that is not `Nullable`"],
+    );
+    check_generic(
         "System::Collections::<i32>::Hashtable::.ctor();",
         &["`Collections` takes no generic arguments"],
     );
@@ -285,6 +343,15 @@ fn generic_types() {
 
 #[test]
 fn generic_methods() {
+    // 書いた型引数を表示する
+    check_main(
+        "System::Collections::Generic::Dictionary::<string, i32>::Nope();",
+        &["error[E0014]", "for type `Dictionary<string, i32>`"],
+    );
+    check_main(
+        "Vec::<i32>::nope();",
+        &["error[E0014]", "for type `Vec<i32>`"],
+    );
     check_main(
         "System::Activator::CreateInstance();",
         &[

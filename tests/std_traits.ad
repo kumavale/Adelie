@@ -294,7 +294,7 @@ fn display() {
     println!(a);
     print!("{}\n", a);
     let r = &a;
-    println!("{} {}", r, Box::new(a));
+    println!("{} {}", r, Box::new(version(1, 2)));
     let one = 1;
     println!("{} {}", &one, Box::new(Box::new("nested")));
     show(1);

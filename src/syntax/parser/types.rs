@@ -273,7 +273,12 @@ impl<'a> Parser<'a> {
         let name = self.expect_ident();
         let im = self.current_impl.as_ref().unwrap();
         if let Some(item) = im.assoc.iter().find(|item| item.name == name) {
-            return item.ty.clone();
+            return if im.kind == ImplKind::TraitDef {
+                // 関数の条件から決まることもある
+                self.assoc_type("Self", &name, begin)
+            } else {
+                item.ty.clone()
+            };
         }
         if !name.is_empty() {
             let at = self.at(begin..self.idx);

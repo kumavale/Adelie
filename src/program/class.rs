@@ -1,6 +1,7 @@
 //! 構造体と`enum`
 
 use crate::program::assoc::{AssocItem, AssocType};
+use crate::program::dll::Dll;
 use crate::program::function::Function;
 use crate::program::namespace::Visibility;
 use crate::program::object::{EnumObject, FindSymbol, Object, SymbolTable};
@@ -17,7 +18,13 @@ pub enum ClassKind {
     Class,
     /// `System.IDisposable`を実装している、.NETのクラス。値を所有する型は、`Type::Owned`で表す
     Disposable,
-    NestedClass(String), // parent name
+    /// 他のクラスの中にあるクラス
+    NestedClass {
+        /// 外側のクラスの名前。外側も入れ子の場合は、`A/B`のようにつなぐ
+        parent: String,
+        /// `Disposable`と同じように、`System.IDisposable`を実装しているか
+        is_disposable: bool,
+    },
 }
 
 // `extern`で宣言した型の場合は、`IDisposable`を実装しているかどうかが分からないので、区別しない
@@ -29,7 +36,10 @@ impl PartialEq for ClassKind {
                 ClassKind::Class | ClassKind::Disposable,
                 ClassKind::Class | ClassKind::Disposable,
             ) => true,
-            (ClassKind::NestedClass(l), ClassKind::NestedClass(r)) => l == r,
+            (
+                ClassKind::NestedClass { parent: l, .. },
+                ClassKind::NestedClass { parent: r, .. },
+            ) => l == r,
             _ => false,
         }
     }
@@ -39,8 +49,17 @@ impl ClassKind {
     /// 外側の型の名前も含む名前
     pub fn full_name(&self, name: &str) -> String {
         match self {
-            ClassKind::NestedClass(parent) => format!("{parent}/{name}"),
+            ClassKind::NestedClass { parent, .. } => format!("{parent}/{name}"),
             _ => name.to_string(),
+        }
+    }
+
+    /// `System.IDisposable`を実装しているクラスか
+    pub fn is_disposable(&self) -> bool {
+        match self {
+            ClassKind::Disposable => true,
+            ClassKind::NestedClass { is_disposable, .. } => *is_disposable,
+            _ => false,
         }
     }
 }
@@ -104,7 +123,7 @@ pub struct Class<'a> {
     /// フィールドのある`enum`の場合は、その値。フィールドのない`enum`は、`EnumDef`で表す
     pub variants: Option<Vec<Variant<'a>>>,
     pub path: Vec<String>,
-    pub reference: Option<String>,
+    pub reference: Option<Dll>,
     pub impls: Vec<Rc<Impl<'a>>>,
     /// 継承元クラス
     pub base: Option<RRType>,
@@ -114,12 +133,7 @@ pub struct Class<'a> {
 }
 
 impl<'a> Class<'a> {
-    pub fn new(
-        kind: ClassKind,
-        name: String,
-        path: Vec<String>,
-        reference: Option<String>,
-    ) -> Self {
+    pub fn new(kind: ClassKind, name: String, path: Vec<String>, reference: Option<Dll>) -> Self {
         Class {
             kind,
             name,
@@ -136,9 +150,19 @@ impl<'a> Class<'a> {
         }
     }
 
+    /// 外側のクラスの名前も含む名前
+    pub fn full_name(&self) -> String {
+        self.kind.full_name(&self.name)
+    }
+
+    pub fn is_nested(&self) -> bool {
+        matches!(self.kind, ClassKind::NestedClass { .. })
+    }
+
     /// このクラスの値の型。型引数は、`Type::Param`になっている
     pub fn ty(&self) -> Type {
         if self.reference.is_some()
+            && !self.is_nested()
             && self.path == ["System"]
             && let Some(ty) = Type::from_dotnet_name(&self.name)
         {
@@ -273,24 +297,21 @@ pub struct Impl<'a> {
 pub struct EnumDef {
     pub name: String,
     pub path: Vec<String>,
-    pub reference: Option<String>,
+    pub reference: Option<Dll>,
     pub fields: Vec<EnumObject>,
     /// `#[default]`を付けた値の名前
     pub default: Option<String>,
-    /// 値が`i64`になる、.NETの`enum`か
-    pub is_long: bool,
     pub vis: Visibility,
 }
 
 impl EnumDef {
-    pub fn new(name: String, path: Vec<String>, reference: Option<String>) -> Self {
+    pub fn new(name: String, path: Vec<String>, reference: Option<Dll>) -> Self {
         EnumDef {
             name,
             path,
             reference,
             fields: vec![],
             default: None,
-            is_long: false,
             vis: Visibility::PUBLIC,
         }
     }

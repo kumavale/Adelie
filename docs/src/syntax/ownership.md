@@ -29,6 +29,7 @@ A value is also moved in the following cases.
 - Calculating with an [operator](standard-trait.md#operators) such as `+`
 - Taking a value out into a variable with [`match` or `if let`](pattern.md#moving-values)
 - Taking a value out with [`?`](option-result.md#the--operator)
+- [Converting](dotnet-library.md#converting-types) a value to `Object` and so on with `as`
 
 Comparing values with `==` and so on, or passing them to built-in functions such as `println!`, does not move them. `let _ = a;` does not move `a` either, because `_` does not receive the value.
 
@@ -110,6 +111,18 @@ fn sum(numbers: &Vec<i32>) -> i32 {
 ```
 
 Add `*` to use the value that a reference refers to. You can omit `*` when you call a method, or use a field or an element.
+
+If the type is not [copied](#types-that-are-copied), the value cannot be moved out of a reference, an array or a `Vec`. Use it through a reference, or take a copy created with `clone()`.
+
+```rust
+struct Counter { count: i32 }
+fn main() {
+    let counters = [Counter { count: 1 }, Counter { count: 2 }];
+    let first = &counters[0];
+    let second = counters[1];  // compile error
+    println!(first.count);
+}
+```
 
 To change the value, use a `&mut T` reference, which is created with `&mut a`. The variable `a` must be `mut`.
 
@@ -234,6 +247,8 @@ Values are dropped at the following times.
 - When you assign a new value to a variable, the old value is dropped
 - A value that is not stored in a variable is dropped at the end of the statement
 - A value that is removed from a `Vec` with `clear()` and so on is dropped immediately
+
+If an exception is thrown while a value is dropped, the remaining values are still dropped. The first exception is the one that you receive.
 
 When a value is moved, it is dropped where it was moved to, and not at the end of the scope of the original variable. The values in structs, enums, tuples, arrays, `Vec` and `Box` are dropped together with them.
 

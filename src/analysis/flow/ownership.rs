@@ -79,7 +79,10 @@ impl<'p, 'a> FlowChecker<'p, 'a> {
             let name = closure.func.name.clone();
             let is_silent = self.is_silent || self.reported_closures.contains(&name);
             let err_count = self.p.errors.borrow().err_count();
-            self.visit_closure_body(closure, is_silent);
+            let mut checker = self.closure_checker(&closure);
+            checker.is_silent = is_silent;
+            checker.is_repeated = true;
+            checker.visit(&closure.func.statements);
             if self.p.errors.borrow().err_count() != err_count {
                 self.reported_closures.insert(name);
             }
@@ -131,10 +134,16 @@ impl<'p, 'a> FlowChecker<'p, 'a> {
             self.check_owned(token, place, &action);
         }
     }
+}
 
-    /// `ty`型の値を、所有している他のクラスの値に変換するか
-    pub(super) fn is_owned_cast(&self, node: &Node, ty: &Type) -> bool {
-        matches!(ty, Type::Owned(_)) && matches!(self.type_of(node), Some(Type::Owned(_)))
+/// `as`で`from`型の値を`to`型に変換すると、値を移動するか
+pub fn is_moved_by_cast(from: &Type, to: &Type) -> bool {
+    match (from, to) {
+        // `enum`の値を、番号に変換するだけ
+        (Type::Enum(..), Type::Numeric(_)) => false,
+        // .NETのクラスの値を、所有せずに使う
+        (Type::Owned(_), to) => matches!(to, Type::Owned(_)),
+        _ => true,
     }
 }
 

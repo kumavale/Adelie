@@ -96,7 +96,7 @@ The types that implement `Copy` can use `clone()` even if they do not implement 
 
 `default()` creates a fixed initial value: `0` for numbers, `false` for `bool`, `'\0'` for `char`, and an empty one for `string` and `Vec`.
 
-For an enum, add `#[default]` to the variant that is the initial value. It cannot be added to a variant with fields.
+For an enum, add `#[default]` to the variant that is the initial value. It cannot be added to a variant with fields. The fields of the other variants do not have to implement `Default`.
 
 ```rust
 #[derive(Copy, Eq, Default)]
@@ -284,6 +284,8 @@ fn main() {
 | `Neg` | `fn neg(self) -> Self`              | `-a`              |
 
 `a += b` calculates the same as `a = a + b`. There is no trait that corresponds to `AddAssign` of Rust.
+
+If the type implements `Drop`, or contains such a type, `a` must be a variable or its field. The value cannot be moved out of a reference or a `Vec`, not even for the calculation.
 
 ### Calculating with different types
 

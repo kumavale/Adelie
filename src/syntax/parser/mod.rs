@@ -9,6 +9,7 @@ mod generics;
 mod item;
 mod pattern;
 mod register;
+mod scope;
 mod statement;
 mod traits;
 mod types;
@@ -18,6 +19,7 @@ use crate::error::{Errors, FatalError, Location, e0000, e0001, e0003};
 use crate::program::Program;
 use crate::program::assoc::AssocType;
 use crate::program::class::Impl;
+use crate::program::dll::Dll;
 use crate::program::function::{Capture, Function};
 use crate::program::namespace::{Import, Visibility};
 use crate::program::resolve::named_type::NamedType;
@@ -25,10 +27,11 @@ use crate::program::traits::TraitImpl;
 use crate::program::types::{RRType, Type, TypeParam};
 use crate::source::Source;
 use crate::standard::STD_MODULE;
-use crate::syntax::ast::{Node, NodeKind};
+use crate::syntax::ast::{Node, NodeKind, Path};
 use crate::syntax::builder::new_block_node;
 use crate::syntax::item::Item;
 use crate::syntax::keyword::Keyword;
+use crate::syntax::parser::scope::{ItemBlock, OuterName};
 use crate::syntax::token::{Delimiter, LiteralKind, Token, TokenKind};
 use std::cell::RefCell;
 use std::collections::HashSet;
@@ -51,6 +54,8 @@ pub struct Parser<'a> {
     functions: Vec<FunctionScope<'a>>, // 解析中の関数。クロージャの場合は、外側の関数の後ろに入れる
     outer_names: HashSet<String>, // 関数の中の関数を解析している場合は、外側の関数の、変数と型引数の名前
     local_items: Vec<(Vec<String>, Item<'a>)>, // 関数の中に書いた関数と、書いたブロック
+    item_blocks: Vec<ItemBlock>, // 解析中の、`use`か関数があるブロック。関数の中の関数の、外側のものは含まない
+    used_outer_names: Vec<OuterName<'a>>,
     current_impl: Option<Impl<'a>>,
     current_class: Vec<String>,
     current_mod: Vec<String>, // `extern`の中の場合は`FOREIGN_MODULE`、`use`か関数があるブロックの中の場合は`block_name`を含む
@@ -60,11 +65,12 @@ pub struct Parser<'a> {
     allow_placeholder: bool, // 型の一部を、`_`で省略できるか
     is_foreign: bool,
     is_derived: bool, // `#[derive(..)]`から作ったソースか
-    foreign_reference: Option<String>,
+    foreign_reference: Option<Dll>,
     named_types: Vec<NamedType<'a>>,
     type_params: Vec<TypeParam>, // 解析中の場所で使える型引数。型のもの、関数のものの順番になる
     assoc_types: Vec<AssocType<'a>>, // 解析中の関数か、`impl`の関数以外の部分に書いた、`I::Item`
     structs: Vec<(Type, &'a [Token])>, // 定義した構造体と、その名前
+    uppercase_variables: Vec<(Path, &'a [Token])>, // 大文字で始まる変数
     generic_impls: Vec<(RRType, Vec<TypeParam>, &'a [Token])>, // 型引数を宣言した`impl`の対象の型と、その型引数
     imports: Vec<Import<'a>>,
     links: Vec<Link<'a>>,
@@ -126,6 +132,8 @@ impl<'a> Parser<'a> {
             functions: vec![],
             outer_names: HashSet::new(),
             local_items: vec![],
+            item_blocks: vec![],
+            used_outer_names: vec![],
             current_impl: None,
             current_class: vec![],
             current_mod: vec![],
@@ -140,6 +148,7 @@ impl<'a> Parser<'a> {
             type_params: vec![],
             assoc_types: vec![],
             structs: vec![],
+            uppercase_variables: vec![],
             generic_impls: vec![],
             imports: vec![],
             links: vec![],
@@ -205,6 +214,7 @@ impl<'a> Parser<'a> {
             program.push_import(import);
         }
         program.check_imports();
+        self.check_outer_names(&program);
         self.register_impls(&mut program);
         named_types
             .iter()
@@ -212,6 +222,7 @@ impl<'a> Parser<'a> {
             .for_each(|named_type| program.resolve_type(named_type));
         program.complete_bounds();
         self.check_impls();
+        self.check_variable_names(&program);
         self.check_recursive_structs(&program);
         program.check_traits(false);
         self.check_main(&program);

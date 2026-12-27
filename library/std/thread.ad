@@ -1,10 +1,18 @@
 // スレッド
 
 use crate::time::Duration;
+use System::Threading::Thread;
 
 /// 今のスレッドを、少なくとも`duration`の間、止める
 pub fn sleep(duration: Duration) {
     // ミリ秒より短い部分は無視されるので、切り上げる
-    let millis = (duration.as_nanos() + 999999) / 1000000;
-    System::Threading::Thread::Sleep(System::TimeSpan::FromTicks(millis * 10000));
+    let mut millis = duration.as_millis();
+    if duration.as_nanos() % 1000000 > 0 { millis += 1; }
+    // 1回で止められる時間には、上限がある
+    let max: i64 = 2147483647;
+    while millis > max {
+        Thread::Sleep(max as i32);
+        millis -= max;
+    }
+    Thread::Sleep(millis as i32);
 }

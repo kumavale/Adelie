@@ -83,7 +83,20 @@ fn linked_types() {
 }
 
 // クロージャの中で決まった型は、外側の変数にも伝わる
+fn apply_to<T, U>(f: fn(T) -> U, x: T) -> U { f(x) }
+
+fn question() -> Option<i32> {
+    let y = apply_to(|x| Some(x + 1), 1)?;
+    Some(y)
+}
+
 fn closures() {
+    // クロージャの仮引数の型は、後ろの引数で決まる。すぐに戻り値の型を使える
+    assert_eq!(apply_to(|x| x.to_string(), 12).len(), 2);
+    assert_eq!(apply_to(|x| Foo { a: x + 1 }, 1).a, 2);
+    assert_eq!(apply_to(|x| [x, x + 1], 1)[1], 2);
+    assert_eq!(question().unwrap(), 2);
+
     let a = 3000000000;
     let b = a;
     let mut v = Vec::new();

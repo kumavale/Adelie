@@ -7,21 +7,24 @@
 //! 3. `report`は、見つかった誤りを報告する
 
 mod call;
+mod content;
+mod effect;
 mod lower;
 mod pattern;
 mod place;
 mod report;
 mod solve;
+mod state;
 
+use crate::analysis::borrow::content::Content;
+use crate::analysis::borrow::effect::{Effect, Flow};
 use crate::analysis::borrow::lower::lower;
 use crate::analysis::borrow::report::report;
 use crate::analysis::borrow::solve::solve;
 use crate::program::Program;
-use crate::program::class::ClassKind;
 use crate::program::function::Function;
 use crate::program::object::Object;
-use crate::program::types::{RefKind, Type};
-use crate::standard::is_std;
+use crate::program::types::RefKind;
 use crate::syntax::token::Token;
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -40,12 +43,20 @@ enum Local {
     Temporary,
     /// `for`で繰り返す値
     Iterated,
+    /// 分岐の条件を調べている間の、`match`で調べる値の参照
+    Matched,
     /// 途中の計算の結果が持つ参照
     Value,
+    /// 仮引数か、クロージャの外側の変数`of`に、最初から入っている値が指すもの。
+    /// `is_borrowed`は、関数が終わると、変更できるようになるか
+    Outside {
+        of: LocalId,
+        is_borrowed: bool,
+    },
 }
 
 /// 変数の中の場所をたどる方法
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 enum Segment {
     Field(String),
     /// `Vec`か配列の要素。どの要素なのかは区別しない
@@ -56,10 +67,12 @@ enum Segment {
     Object,
     /// 参照の先
     Target(RefKind),
+    /// .NETの`readonly`のフィールドの値。フィールドの後ろに付ける
+    ReadOnly,
 }
 
 /// 変数か、その一部
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 struct Place {
     local: LocalId,
     path: Vec<Segment>,
@@ -71,15 +84,36 @@ struct Loan<'t> {
     /// 参照の先にある場所
     place: Place,
     kind: RefKind,
-    /// `place`にある値の型が、何重の参照か。`&i32`型の値は、`i32`型の場所だけを指していて、
-    /// `&&i32`型の値は、`&i32`型の場所と、その場所が指す`i32`型の場所を指している
-    depth: usize,
-    /// `place`に、参照やクロージャを入れられるか
-    is_holder: bool,
+    /// `place`にある値が持つもの
+    content: Content,
     token: &'t [Token],
-    /// クロージャが、外側の変数を使うことを表すものか。クロージャと外側の関数は変数を共有するので、
+    /// クロージャが、外側の変数を使うことを表す場合は、呼び出した時に、変数の参照などが入る場所
+    flow: Option<Flow<LocalId>>,
+}
+
+/// 参照の持ち方
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+enum Hold {
+    /// `&T`か`&mut T`。値は、`T`が何重の参照か。`&&i32`型の値は、`&i32`型の場所を1、
+    /// その場所が指す`i32`型の場所を0で持っている
+    Reference(usize),
+    /// `Vec`を参照しているイテレータ
+    Iterator,
+    /// クロージャが使う変数に入っている`Iterator`
+    Captured,
+    /// クロージャが、外側の変数を使う。クロージャと外側の関数は変数を共有するので、
     /// クロージャがあるだけでは誤りにならず、呼び出す時に調べる
-    is_closure: bool,
+    Closure,
+}
+
+impl Hold {
+    const MIN: Hold = Hold::Reference(0);
+    const MAX: Hold = Hold::Closure;
+
+    /// 参照の先にある値を、変更できなくするか
+    fn is_reference(self) -> bool {
+        self != Hold::Closure
+    }
 }
 
 /// 場所の使い方
@@ -90,10 +124,21 @@ enum Access {
     Write,
     Move,
     Borrow(RefKind),
+    /// 引数などを計算した後で、`Borrow`になる。計算している間は、値を読むことができる
+    Reserve(RefKind),
     /// クロージャが使う
     Run(RefKind),
     /// 変数がなくなる
     End,
+}
+
+/// 呼び出す関数に渡す値
+#[derive(Debug)]
+struct Argument {
+    value: LocalId,
+    content: Content,
+    /// 呼び出すクロージャか
+    is_callee: bool,
 }
 
 /// 変数と参照の使い方。`Vec`を持つものは、入っている変数の全てを表す
@@ -108,27 +153,57 @@ enum Step<'t> {
     Borrow { loan: LoanId, dest: LocalId },
     /// `from`が持つ参照を、`to`にも加える
     Flow { from: LocalId, to: LocalId },
-    /// `from`を渡して呼び出した関数の結果`to`に、`from`が持つ参照のうち、`depth`より浅いものを加える。
-    /// `to`は参照なので、クロージャが使う変数を指している可能性もある
-    Yield {
+    /// `from`の一部の、`content`の値を取り出して、`to`に加える
+    Take {
         from: LocalId,
         to: LocalId,
-        depth: usize,
+        content: Content,
     },
-    /// `to`に新しい値を入れる
-    Assign { from: Option<LocalId>, to: LocalId },
-    /// `from`が持つ参照が、参照`to`の先に入る可能性がある
-    Store { from: LocalId, to: LocalId },
+    /// `to`に新しい値を入れる。`is_new`は、変数の宣言かどうか
+    Assign {
+        from: Option<LocalId>,
+        to: LocalId,
+        is_new: bool,
+    },
+    /// 変数の一部か、参照の先にある`place`に、`from`を入れる。`content`は、`place`にある値が持つもの
+    Write {
+        from: Option<LocalId>,
+        place: Place,
+        content: Content,
+    },
     /// ここまで使う
     Use(LocalId),
-    /// クロージャかもしれない値を呼び出す
-    Run { value: LocalId, token: &'t [Token] },
+    /// 値が持つクロージャを呼び出すかもしれない
+    Run {
+        value: LocalId,
+        /// 値の式と、変数などに入っている場合は、その書き方
+        token: &'t [Token],
+        name: Option<String>,
+        /// 呼び出す式
+        call: &'t [Token],
+        /// `Drop`が呼び出すのか
+        is_drop: bool,
+    },
+    /// `args`を渡して、関数を呼び出す
+    Call {
+        args: Vec<Argument>,
+        /// 結果と、その値が持つもの
+        result: Option<(LocalId, Content)>,
+        token: &'t [Token],
+    },
     /// 変数がなくなる
     End(LocalId),
-    /// 関数の結果。`is_ref`は、結果が参照かどうか
+    /// 関数の結果
     Return {
         value: LocalId,
-        is_ref: bool,
+        content: Content,
+        token: &'t [Token],
+    },
+    /// 関数が終わった後も使える、`&mut T`の引数の先か、クロージャの外側の変数。
+    /// `content`は、そこにある値が持つもの。`token`は、関数の名前
+    Leave {
+        local: LocalId,
+        content: Content,
         token: &'t [Token],
     },
 }
@@ -145,10 +220,9 @@ struct Body<'t> {
     locals: Vec<Local>,
     loans: Vec<Loan<'t>>,
     blocks: Vec<Block<'t>>,
+    /// 最初から変数に入っているもの
+    outside: Vec<(LocalId, LoanId, Hold)>,
 }
-
-/// クロージャが使う外側の変数と、変更するかどうか
-type Effect = (Rc<RefCell<Object>>, RefKind);
 
 impl Place {
     fn new(local: LocalId) -> Self {
@@ -161,6 +235,12 @@ impl Place {
     fn then(mut self, segment: Segment) -> Self {
         self.path.push(segment);
         self
+    }
+
+    /// .NETの`readonly`のフィールドか、その値の一部か。フィールドに入っているオブジェクトの中身は含まない
+    fn is_readonly(&self) -> bool {
+        let is_part = |segment: &&Segment| matches!(segment, Segment::Field(_) | Segment::ReadOnly);
+        (self.path.iter().rev().take_while(is_part)).any(|segment| *segment == Segment::ReadOnly)
     }
 
     /// 参照の先にあるか
@@ -184,108 +264,28 @@ impl Place {
 }
 
 impl Body<'_> {
-    /// 関数が終わるとなくなる値か。クロージャと共有する変数は、クロージャがある間は残る
+    /// 関数が終わるとなくなる値か
     fn is_owned(&self, local: LocalId) -> bool {
-        match &self.locals[local] {
-            Local::Variable(obj) => obj.borrow().cell.is_none(),
-            Local::Temporary => true,
-            _ => false,
-        }
-    }
-
-    /// 本体が使う、クロージャの外側の変数
-    fn effects(&self) -> Vec<Effect> {
-        let mut effects: Vec<Effect> = vec![];
-        let accesses = self.blocks.iter().flat_map(|block| &block.steps);
-        let accesses = accesses.filter_map(|step| match step {
-            Step::Access { place, access, .. } => {
-                let kind = match access {
-                    Access::Read | Access::Borrow(RefKind::Shared) => RefKind::Shared,
-                    _ => RefKind::Mut,
-                };
-                Some((place, kind))
-            }
-            _ => None,
-        });
-        let closures = self.loans.iter().filter(|loan| loan.is_closure);
-        for (place, kind) in accesses.chain(closures.map(|loan| (&loan.place, loan.kind))) {
-            let Local::Captured(obj) = &self.locals[place.local] else {
-                continue;
-            };
-            match effects.iter_mut().find(|(other, _)| Rc::ptr_eq(other, obj)) {
-                Some((_, other)) if kind == RefKind::Mut => *other = kind,
-                Some(_) => (),
-                None => effects.push((Rc::clone(obj), kind)),
-            }
-        }
-        effects
+        matches!(
+            self.locals[local],
+            Local::Variable(_) | Local::Temporary | Local::Iterated
+        )
     }
 }
 
 /// 関数の本体を調べる。中にあるクロージャも調べる
 pub fn check_borrows(p: &Program, func: &Function) {
-    check_body(p, func);
+    check_body(p, func, false);
 }
 
-/// 関数かクロージャの本体を調べて、使っている外側の変数を返す
-fn check_body(p: &Program, func: &Function) -> Vec<Effect> {
-    let body = lower(p, func);
-    report(p, &body, solve(&body));
-    body.effects()
-}
-
-/// `ty`型が、何重の参照か
-fn depth(ty: &Type) -> usize {
-    match ty {
-        Type::Ptr(_, ty) => 1 + depth(&ty.get_type()),
-        _ => 0,
-    }
-}
-
-/// `ty`型の値が、参照かクロージャを持つ可能性があるか
-fn carries(p: &Program, ty: &Type) -> bool {
-    carries_in(p, ty, &mut vec![])
-}
-
-/// `outer`は、調べている途中の型の名前。型引数は別に調べるので、同じ定義を繰り返し調べなくてもよい
-fn carries_in(p: &Program, ty: &Type, outer: &mut Vec<(Vec<String>, String)>) -> bool {
-    if matches!(
-        ty,
-        Type::Ptr(..) | Type::Fn(..) | Type::Closure(..) | Type::Action(_)
-    ) {
-        return true;
-    }
-    if ty
-        .contents()
-        .into_iter()
-        .any(|ty| carries_in(p, &ty.get_type(), outer))
-    {
-        return true;
-    }
-    let Type::Class(kind, dll, path, name, ..) = ty else {
-        return false;
+/// 関数かクロージャの本体を調べる。クロージャの場合は、外側の変数の使い方を返す
+fn check_body(p: &Program, func: &Function, is_closure: bool) -> Vec<Effect<Rc<RefCell<Object>>>> {
+    let body = lower(p, func, is_closure);
+    let (problems, effects) = solve(&body);
+    report(p, &body, problems);
+    let variable = |local: &LocalId| match &body.locals[*local] {
+        Local::Captured(obj) => Rc::clone(obj),
+        _ => unreachable!("not a captured variable"),
     };
-    if dll.is_some() {
-        // 既に読み込んだライブラリだけを調べて、ライブラリを使わないプログラムのコンパイルを遅くしない
-        return *kind == ClassKind::Class
-            && (*ty == Type::system_class("EventHandler")
-                || p.loaded_library()
-                    .is_some_and(|library| library.delegate(ty).is_some()));
-    }
-    let definition = (path.clone(), name.clone());
-    if outer.contains(&definition) {
-        return false;
-    }
-    // `Vec`の値を1つずつ取り出すイテレータは、元の`Vec`を参照している
-    if is_std(path) && path[1..] == ["vec"] && name == "IntoIter" {
-        return true;
-    }
-    outer.push(definition);
-    let Some(class) = p.find_class(ty) else {
-        return false;
-    };
-    let fields = class.borrow().fields();
-    fields
-        .iter()
-        .any(|field| carries_in(p, &field.borrow().ty.get_type(), outer))
+    effects.iter().map(|effect| effect.map(variable)).collect()
 }

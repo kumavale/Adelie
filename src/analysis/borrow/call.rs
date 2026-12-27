@@ -1,7 +1,9 @@
 //! 関数とクロージャの呼び出し
 
+use crate::analysis::borrow::content::Content;
 use crate::analysis::borrow::lower::Lowering;
-use crate::analysis::borrow::{LocalId, Place, Step, carries, depth};
+use crate::analysis::borrow::{Argument, Local, LocalId, Place, Segment, Step};
+use crate::analysis::flow::describe_place;
 use crate::analysis::node_type::type_of;
 use crate::program::callee::{Callee, CalleeCell};
 use crate::program::member::VEC_METHODS;
@@ -10,8 +12,35 @@ use crate::syntax::ast::{Node, UnaryOpKind};
 use crate::syntax::builder::new_unary_op_node;
 use crate::syntax::token::Token;
 
-/// 渡した値が持つ参照と、仮引数の型
-type Argument = (Option<LocalId>, Option<Type>);
+/// 関数に渡す式
+pub(super) struct Passed<'t> {
+    /// 値が持つ参照
+    value: Option<LocalId>,
+    /// 仮引数の型。分からない場合は、値の型
+    ty: Option<Type>,
+    token: &'t [Token],
+    /// 変数などに入っている場合は、その書き方
+    name: Option<String>,
+    /// 呼び出すクロージャか
+    is_callee: bool,
+}
+
+impl<'t> Passed<'t> {
+    pub(super) fn new(node: &Node<'t>, value: Option<LocalId>, ty: Option<Type>) -> Self {
+        Passed {
+            value,
+            ty,
+            token: node.token,
+            name: value.and_then(|_| describe(node)),
+            is_callee: false,
+        }
+    }
+}
+
+/// 場所を表す式の書き方
+pub(super) fn describe(node: &Node) -> Option<String> {
+    node.denotes_place().then(|| describe_place(node))
+}
 
 /// 中身がコンパイラにある、`Vec`を変更するメソッドか
 fn is_builtin_mut(ident: &str) -> bool {
@@ -19,7 +48,7 @@ fn is_builtin_mut(ident: &str) -> bool {
 }
 
 impl<'t> Lowering<'_, '_, 't> {
-    fn arguments(&mut self, args: &[Node<'t>], callee: Option<&Callee>) -> Vec<Argument> {
+    fn arguments(&mut self, args: &[Node<'t>], callee: Option<&Callee>) -> Vec<Passed<'t>> {
         args.iter()
             .enumerate()
             .map(|(i, arg)| {
@@ -35,7 +64,7 @@ impl<'t> Lowering<'_, '_, 't> {
                 } else {
                     self.value(arg, ty.as_ref())
                 };
-                (value, ty)
+                Passed::new(arg, value, ty.or_else(|| type_of(self.p, arg)))
             })
             .collect()
     }
@@ -56,50 +85,56 @@ impl<'t> Lowering<'_, '_, 't> {
     }
 
     /// 引数を計算した後の処理。`result`は、結果の型
-    fn finish_call(
+    pub(super) fn finish_call(
         &mut self,
         token: &'t [Token],
-        args: Vec<Argument>,
+        args: Vec<Passed<'t>>,
         result: Option<Type>,
     ) -> Option<LocalId> {
-        let values = args.iter().filter_map(|(value, _)| *value);
-        let values = values.collect::<Vec<_>>();
-        for value in &values {
-            self.emit(Step::Run {
-                value: *value,
-                token,
-            });
+        let is_never = result == Some(Type::Never);
+        let args = args
+            .into_iter()
+            .filter(|arg| arg.value.is_some())
+            .collect::<Vec<_>>();
+        if args.is_empty() {
+            if is_never {
+                self.diverge();
+            }
+            return None;
         }
-        // 呼び出している間は、全ての引数を使っている
-        values.iter().for_each(|value| self.emit(Step::Use(*value)));
-        for (to, ty) in args {
-            // `&mut T`の先に、他の引数の参照が入ることがある
-            if let (Some(to), Some(Type::Ptr(RefKind::Mut, ty))) = (to, ty)
-                && carries(self.p, &ty.get_type())
-            {
-                for from in values.iter().filter(|from| **from != to) {
-                    self.emit(Step::Store { from: *from, to });
-                }
+        for arg in &args {
+            self.run(arg.value, arg.token, arg.name.clone(), token, false);
+        }
+        let args = args.into_iter().filter_map(|arg| {
+            let content = arg.ty.map(|ty| Content::new(self.p, &ty));
+            Some(Argument {
+                value: arg.value?,
+                content: content.unwrap_or_default(),
+                is_callee: arg.is_callee,
+            })
+        });
+        let args = args.collect::<Vec<_>>();
+        let values = args.iter().map(|arg| arg.value).collect::<Vec<_>>();
+        let result = result
+            .map(|ty| Content::new(self.p, &ty))
+            .filter(Content::holds)
+            .map(|content| (self.new_value(), content));
+        let value = result.as_ref().map(|(value, _)| *value);
+        self.emit(Step::Call {
+            args,
+            result,
+            token,
+        });
+        // 途中の計算の結果は、もう使わない。残しておくと、呼び出しの多い関数を調べるのが遅くなる
+        for value in values {
+            if matches!(self.body.locals[value], Local::Value) {
+                self.emit(Step::End(value));
             }
         }
-        if result == Some(Type::Never) {
+        if is_never {
             self.diverge();
         }
-        // 結果は、どの引数の参照と同じ値を指しているか分からない
-        let result = result.filter(|ty| carries(self.p, ty) && !values.is_empty())?;
-        let to = self.new_value();
-        for from in values {
-            self.emit(if matches!(result, Type::Ptr(..)) {
-                Step::Yield {
-                    from,
-                    to,
-                    depth: depth(&result),
-                }
-            } else {
-                Step::Flow { from, to }
-            });
-        }
-        Some(to)
+        value
     }
 
     /// `f(..)`の形の、クロージャか関数の値の呼び出し
@@ -116,7 +151,10 @@ impl<'t> Lowering<'_, '_, 't> {
             return self.call(token, args, callee);
         }
         let func = self.read(expr);
-        let mut arguments = vec![(func, None)];
+        let mut arguments = vec![Passed {
+            is_callee: true,
+            ..Passed::new(expr, func, None)
+        }];
         arguments.extend(self.arguments(args, found.as_ref()));
         self.finish_call(
             token,
@@ -145,27 +183,33 @@ impl<'t> Lowering<'_, '_, 't> {
         let takes_value = found
             .as_ref()
             .is_some_and(|callee| callee.self_value.is_some() && !callee.borrows_self);
-        let receiver = if takes_value {
+        let (value, ty, arguments) = if takes_value {
             let value = self.self_value(expr);
             let arguments = self.arguments(args, found.as_ref());
-            [vec![(value, None)], arguments].concat()
+            (value, receiver_ty.clone(), arguments)
         } else {
             let kind = if takes_mut_self {
                 RefKind::Mut
             } else {
                 RefKind::Shared
             };
-            let place = self.receiver(expr);
+            let mut place = self.receiver(expr);
+            // `readonly`のフィールドにある`Vec`の要素は、C#と同じように変更できる
+            if matches!(receiver_ty, Some(Type::Vec(_)))
+                && (found.as_ref())
+                    .is_none_or(|callee| callee.of_trait.is_none() && !callee.is_extension)
+            {
+                _ = place.path.pop_if(|segment| *segment == Segment::ReadOnly);
+            }
             // `v.push(v.len())`のように、`&mut self`の場合でも、引数を計算している間は値を読める
-            let held = self.new_value();
-            self.add_loan(place.clone(), None, RefKind::Shared, expr.token, held);
+            let held = self.reserve(&place, kind, token);
             let arguments = self.arguments(args, found.as_ref());
-            self.emit(Step::Use(held));
+            self.release(held);
             let value = self.borrow_receiver(place, receiver_ty.as_ref(), kind, ident, token);
             let ty = receiver_ty
                 .clone()
                 .map(|ty| Type::Ptr(kind, RRType::new(ty)));
-            [vec![(Some(value), ty)], arguments].concat()
+            (Some(value), ty, arguments)
         };
         let result = match found {
             Some(callee) => Some(callee.result_type().get_type()),
@@ -173,7 +217,10 @@ impl<'t> Lowering<'_, '_, 't> {
             None if is_builtin_mut(ident) => receiver_ty,
             None => None,
         };
-        self.finish_call(token, receiver, result)
+        let receiver = Passed::new(expr, value, ty);
+        let mut passed = vec![receiver];
+        passed.extend(arguments);
+        self.finish_call(token, passed, result)
     }
 
     fn borrow_receiver(

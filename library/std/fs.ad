@@ -1,11 +1,13 @@
 // ファイルの読み書き。文字列は、UTF-8で読み書きする
 
+use crate::exception::catch;
 use crate::io::{self, Error, ErrorKind};
 use System::IO::{Directory, Path, StreamReader, StreamWriter};
+use System::Text::{StringBuilder, UTF8Encoding};
 
 /// ファイルの内容の全体
 pub fn read_to_string(path: string) -> Result<string, Error> {
-    io::run(|| System::IO::File::ReadAllText(path))
+    File::open(path)?.read_to_string()
 }
 
 /// ファイルに`text`を書く。ファイルがある場合は、元の内容を消す
@@ -18,9 +20,13 @@ pub fn copy(from: string, to: string) -> Result<(), Error> {
     io::run(|| System::IO::File::Copy(from, to, true))
 }
 
-/// ファイルの名前を変える。`to`がある場合は、上書きする
+/// ファイルかディレクトリの名前を変える。`to`がファイルの場合は、上書きする
 pub fn rename(from: string, to: string) -> Result<(), Error> {
-    io::run(|| System::IO::File::Move(from, to, true))
+    io::run(|| if Directory::Exists(from) {
+        Directory::Move(from, to)
+    } else {
+        System::IO::File::Move(from, to, true)
+    })
 }
 
 /// ファイルを削除する
@@ -46,6 +52,9 @@ pub fn exists(path: string) -> bool {
 pub struct File {
     /// 読むために開いた場合だけ入っている
     reader: Option<StreamReader>,
+    /// `reader`から読んだ文字列。`position`文字目から後ろは、まだ使っていない
+    buffer: string,
+    position: i32,
     /// 書くために開いた場合だけ入っている
     writer: Option<StreamWriter>,
 }
@@ -53,8 +62,10 @@ pub struct File {
 impl File {
     /// ファイルを読むために開く
     pub fn open(path: string) -> Result<File, Error> {
-        let reader = io::run(|| StreamReader::.ctor(path))?;
-        Ok(File { reader: Some(reader), writer: None })
+        // UTF-8として正しくない場合は、例外を発生させる。最初にBOMがある場合は、取り除く
+        let encoding = UTF8Encoding::.ctor(true, true);
+        let reader = io::run(|| StreamReader::.ctor(path, encoding, false))?;
+        Ok(File { reader: Some(reader), buffer: "", position: 0, writer: None })
     }
 
     /// ファイルを書くために開く。ファイルがある場合は、元の内容を消す
@@ -69,7 +80,7 @@ impl File {
 
     fn open_writer(path: string, append: bool) -> Result<File, Error> {
         let writer = io::run(|| StreamWriter::.ctor(path, append))?;
-        Ok(File { reader: None, writer: Some(writer) })
+        Ok(File { reader: None, buffer: "", position: 0, writer: Some(writer) })
     }
 
     fn reader(&self) -> Result<Shared<StreamReader>, Error> {
@@ -86,16 +97,47 @@ impl File {
         }
     }
 
-    /// 次の1行を読む。改行は含まない。ファイルの終わりの場合は`None`を返す
+    /// 次の1行を読む。改行は含まない。ファイルの終わりの場合は`None`を返す。
+    /// `ReadLine`は、`\r`だけでも行を分けるので使わない
     pub fn read_line(&mut self) -> Result<Option<string>, Error> {
         let reader = self.reader()?;
-        io::run(|| if reader.get_EndOfStream() { None } else { Some(reader.ReadLine()) })
+        if let Some(line) = self.buffered_line() { return Ok(Some(trim_return(line))); }
+        let line = StringBuilder::.ctor();
+        loop {
+            line.Append(self.take_buffer());
+            self.buffer = io::run(|| read_block(reader))?;
+            if self.buffer.is_empty() {
+                return Ok(if line.get_Length() == 0 { None } else { Some(line.ToString()) });
+            }
+            if let Some(end) = self.buffered_line() {
+                line.Append(end);
+                return Ok(Some(trim_return(line.ToString())));
+            }
+        }
     }
 
     /// 残りの全体を読む
     pub fn read_to_string(&mut self) -> Result<string, Error> {
         let reader = self.reader()?;
-        io::run(|| reader.ReadToEnd())
+        let rest = self.take_buffer();
+        io::run(|| rest + reader.ReadToEnd())
+    }
+
+    /// `buffer`にある、`\n`の前まで
+    fn buffered_line(&mut self) -> Option<string> {
+        let begin = self.position;
+        let end = self.buffer.IndexOf('\n', begin);
+        if end < 0 { return None; }
+        self.position = end + 1;
+        Some(self.buffer.Substring(begin, end - begin))
+    }
+
+    /// `buffer`の残り
+    fn take_buffer(&mut self) -> string {
+        let rest = self.buffer.Substring(self.position);
+        self.buffer = "";
+        self.position = 0;
+        rest
     }
 
     /// 残りを1行ずつ読むイテレータ
@@ -104,14 +146,32 @@ impl File {
     /// `text`を書く。改行は加えない
     pub fn write(&mut self, text: string) -> Result<(), Error> {
         let writer = self.writer()?;
-        io::run(|| writer.Write(text))
+        close_on_error(writer, io::run(|| writer.Write(text)))
     }
 
     /// 書いた内容を、すぐにファイルに入れる。閉じる時にも、自動で行う
     pub fn flush(&mut self) -> Result<(), Error> {
         let writer = self.writer()?;
-        io::run(|| writer.Flush())
+        close_on_error(writer, io::run(|| writer.Flush()))
     }
+}
+
+/// 次の文字列を読む。終わりの場合は、空になる
+fn read_block(reader: Shared<StreamReader>) -> string {
+    let mut chars = ['\0'; 4096];
+    let len = reader.Read(&mut chars, 0, 4096);
+    System::String::.ctor(&chars, 0, len)
+}
+
+/// `\n`の前にある`\r`を取り除く
+fn trim_return(line: string) -> string {
+    if line.ends_with("\r") { line.Substring(0, line.len() - 1) } else { line }
+}
+
+/// 書けなかった内容は、`writer`に残っている。後始末で、もう一度書こうとして例外が発生しないように、ここで閉じる
+fn close_on_error(writer: Shared<StreamWriter>, result: Result<(), Error>) -> Result<(), Error> {
+    if result.is_err() { catch(|| writer.Dispose()); }
+    result
 }
 
 /// ファイルを1行ずつ読むイテレータ

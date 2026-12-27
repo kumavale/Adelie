@@ -218,6 +218,12 @@ pub(super) fn find_field(
         }
         return Ok(field);
     }
+    if parent_ty.is_foreign()
+        && let Some(message) = p.explain_field(parent_ty, ident)
+    {
+        e0000(at, &message);
+        return Err(());
+    }
     e0015(at, ident, &parent_ty.clone().into_owned().to_string());
     if let Type::Tuple(types) = parent_ty {
         at.help(&match types.len() {
@@ -232,6 +238,11 @@ pub(super) fn find_field(
     Err(())
 }
 
+/// `Box`と`Type::Owned`には、フィールドがない。中身のフィールドを使う
+pub(super) fn is_not_container(ty: &RRType) -> bool {
+    !matches!(ty.get_type(), Type::Box(_) | Type::Owned(_))
+}
+
 pub(super) fn typing_field(
     token: &[Token],
     st: &RefCell<SymbolTable>,
@@ -240,11 +251,9 @@ pub(super) fn typing_field(
     ident: &str,
     derefs: &Derefs,
 ) -> Result<RRType> {
-    let parent_ty = typing_receiver(expr, st, p, derefs, |ty| {
-        !matches!(ty.get_type(), Type::Box(_) | Type::Owned(_))
-    })?
-    .get_type()
-    .auto_deref();
+    let parent_ty = typing_receiver(expr, st, p, derefs, is_not_container)?
+        .get_type()
+        .auto_deref();
     let field = find_field(p.at(token), p, &parent_ty, ident)?;
     Ok(field.borrow().ty.clone())
 }

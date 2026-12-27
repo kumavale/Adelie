@@ -8,6 +8,7 @@ fn check_main(main: &str, expect: &[&str]) {
         "fn swap(a: &mut i32, b: &mut i32) { let old = *a; *a = *b; *b = old; } ",
         "fn put(place: &mut &i32, value: &i32) { *place = value; } ",
         "fn id(p: &i32) -> &i32 { p } fn eat(s: S) {} fn run(f: fn()) { f(); } ",
+        "fn inner(p: &mut &mut i32) -> &i32 { &**p } ",
         "fn new() -> S { S { v: Vec::new(), n: 1 } }",
     );
     let main = format!("{header}\nfn main() {{ let mut v = Vec::new(); v.push(1);\n{main}\n}}");
@@ -89,6 +90,19 @@ fn shared() {
             "test.ad:3:20\n",
         ],
     );
+    // 後ろに進まない分岐は、式の型に影響しない
+    check_main(
+        "*(if v.len() > 5 { std::process::exit(1) } else { &v[0] }) = 2;",
+        &["as it is a `&` reference"],
+    );
+    check_main(
+        "let o = Some(new()); let s = *(match &o { None => std::process::exit(1), Some(s) => s });",
+        &["cannot move a value of type `S` out of a reference"],
+    );
+    check_main(
+        "let n = 1; *(if v.len() > 5 { &mut v[0] } else { &n }) = 2;",
+        &["as it is a `&` reference"],
+    );
     // .NETの`ref`と`out`の引数
     check_main(
         "let mut n = 0; System::Int32::TryParse(\"1\", &n); n = 1; println!(n);",
@@ -149,6 +163,27 @@ fn conflict() {
         "let mut a = 1; let mut b = 2; let p = if v.len() > 1 { &mut a } else { &mut b }; b = 3; *p = b;",
         &["cannot assign to `b` because it is mutably borrowed"],
     );
+    // `&mut &mut T`を通して作った参照を使っている間は、内側の`&mut T`からも変更できない
+    check_main(
+        "let mut p = &mut v; let q = &mut p; let r = &(**q)[0]; p[0] = 50; println!(*r);",
+        &["cannot assign to `p[..]` because it is mutably borrowed"],
+    );
+    check_main(
+        "let mut a = 1; let mut p = &mut a; let q = &mut p; let r = &mut **q; *p = 5; *r += 1;",
+        &["cannot assign to `*p` because it is mutably borrowed"],
+    );
+    check_main(
+        "let mut p = &mut v; let q = &p; for x in &**q { p.push(*x); }",
+        &["cannot borrow `*p` as mutable because it is already borrowed"],
+    );
+    check_main(
+        "let mut a = 1; let mut p = &mut a; let r = inner(&mut p); *p = 5; println!(*r);",
+        &["cannot assign to `*p` because it is mutably borrowed"],
+    );
+    check_main(
+        "let mut a = 1; let mut p = &mut a; let q = &p; let r = id(id(&**q)); *p = 5; println!(*r);",
+        &["cannot assign to `*p` because it is borrowed"],
+    );
     check_main(
         "let a = 1; let mut b = 2; let mut p = &a; put(&mut p, &b); b = 3; println!(\"{} {}\", *p, b);",
         &["cannot assign to `b` because it is borrowed"],
@@ -179,6 +214,53 @@ fn expression() {
     check(
         "#[derive(Eq)] struct P { x: i32 } fn main() { let mut p = P { x: 1 }; println!(p == { p = P { x: 2 }; P { x: 2 } }); }",
         &["cannot assign to `p` because it is borrowed"],
+    );
+    // 引数や添字を計算する前から、`v`の`&mut`を使っている
+    check_main(
+        "let r = &mut v; v.push({ *r = Vec::new(); 5 });",
+        &[
+            "cannot borrow `v` as mutable because it is already mutably borrowed",
+            "test.ad:3:19\n",
+        ],
+    );
+    check_main(
+        "let r = &mut v; println!(v[{ r.clear(); 0 }]);",
+        &[
+            "cannot borrow `v` because it is mutably borrowed",
+            "test.ad:3:27\n",
+        ],
+    );
+}
+
+/// 比べたり表示したりする値は、全ての値を計算するまで変更できない
+#[test]
+fn inspected() {
+    let check_main = |main: &str, expect: &[&str]| {
+        let items = concat!(
+            "struct A { n: i32 } impl Drop for A { fn drop(&mut self) {} } ",
+            "impl Eq for A { fn eq(&self, other: &A) -> bool { self.n == other.n } } ",
+            "impl Display for A { fn to_string(&self) -> string { self.n.to_string() } } ",
+            "fn a(n: i32) -> A { A { n } }",
+        );
+        let main = format!("{items}\nfn main() {{ {main} }}");
+        check(&main, &[expect, &["due to 1 previous error"]].concat());
+    };
+    let expect = ["cannot assign to `x` because it is borrowed"];
+    check_main(
+        "let mut x = Box::new(a(1)); println!(x == { x = Box::new(a(2)); Box::new(a(1)) });",
+        &expect,
+    );
+    check_main(
+        "let mut x = a(1); println!(\"{} {}\", x, { x = a(2); 0 });",
+        &[expect[0], "test.ad:2:54\n"],
+    );
+    check_main(
+        "let mut x = a(1); assert_eq!(x, { x = a(2); a(3) });",
+        &expect,
+    );
+    check(
+        "fn f<T: Eq>(x: T, y: T, z: T) -> bool { let mut x = x; x == { x = y; z } } fn main() {}",
+        &expect,
     );
 }
 
@@ -238,6 +320,66 @@ fn lifetime() {
     returned(
         "fn f() -> std::vec::IntoIter<i32> { let mut n = Vec::new(); n.push(1); n.iter() }",
         "cannot return a value that refers to the local variable `n`",
+    );
+    // クロージャが使う変数
+    returned(
+        "fn f() -> &i32 { let mut n = 1; let g = || n += 1; g(); &n }",
+        local,
+    );
+    check_main(
+        "let f: fn(); let p; { let mut n = 1; f = || n = 9; p = &n; } f(); println!(*p);",
+        &["`n` does not live long enough"],
+    );
+    // 引数の参照の先に入れる
+    let short = "`n` does not live long enough";
+    returned("fn f(p: &mut &i32) { let n = 1; *p = &n; }", short);
+    returned("fn f(p: &mut &i32, n: i32) { *p = &n; }", short);
+    returned(
+        "fn f(p: &mut &i32) { let n = 1; if n == 1 { *p = &n; return; } println!(n); }",
+        short,
+    );
+    returned(
+        "fn f(p: &mut std::vec::IntoIter<i32>) { let mut n = Vec::new(); n.push(1); *p = n.iter(); }",
+        short,
+    );
+    check(
+        "struct H { v: Vec<i32>, it: std::vec::IntoIter<i32> }\nimpl H { fn reset(&mut self) { self.it = self.v.iter(); } } fn main() {}",
+        &[
+            "cannot store a reference to `self.v` in `self` itself",
+            "help: iterate over a copy of the items: `.clone().into_iter()`",
+            "test.ad:2:49\n",
+            "due to 1 previous error",
+        ],
+    );
+}
+
+/// 関数が終わった後も使えるクロージャが、引数の参照の先にある`Vec`のイテレータを使う
+#[test]
+fn captured_iterator() {
+    let expect = [
+        "a closure that uses an iterator over a reference cannot be used after the function",
+        "help: iterate over a copy of the items: `.clone().into_iter()`",
+        "due to 1 previous error",
+    ];
+    check(
+        "fn f(v: &Vec<i32>) -> fn() -> Option<i32> { let mut it = v.iter(); || it.next() } fn main() {}",
+        &[&expect[..], &["test.ad:1:68\n"]].concat(),
+    );
+    check(
+        "struct S { f: fn() -> Option<i32> } impl S { fn set(&mut self, v: &Vec<i32>) { let mut it = v.iter(); self.f = || it.next(); } } fn main() {}",
+        &expect,
+    );
+    check_main(
+        "let f = |v: &Vec<i32>| { let mut it = v.iter(); || it.next() }; println!(f(&v)());",
+        &expect[..2],
+    );
+    // 参照ではなく、イテレータを受け取る場合は、呼び出す側で調べる
+    let next = "fn next(it: std::vec::IntoIter<i32>) -> fn() -> Option<i32> { let mut it = it; || it.next() }";
+    check(
+        &format!(
+            "{next} fn main() {{ let mut v = Vec::new(); v.push(1); let f = next(v.iter()); v[0] = 2; println!(f()); }}"
+        ),
+        &["cannot assign to `v[..]` because it is borrowed"],
     );
 }
 
@@ -313,4 +455,166 @@ fn closure() {
         "let f = |p: &Vec<i32>| p.push(1); f(&v);",
         &["`p` is a `&` reference"],
     );
+}
+
+/// 自作の型の値は、`Copy`を実装していなければ、参照の先や`Vec`の中からコピーせずに、移動しようとする
+#[test]
+fn move_out_of_a_place() {
+    for (value, column, place) in [
+        ("*r", 9, "a reference"),
+        ("v[0]", 10, "`Vec`"),
+        ("r.up()", 9, "a reference"),
+    ] {
+        check(
+            &format!(
+                "struct C {{ n: i32 }} impl C {{ fn up(self) -> C {{ self }} }}
+fn main() {{ let r = &C {{ n: 1 }}; let mut v = Vec::new(); v.push(C {{ n: 1 }});
+let c = {value};
+println!(c.n + r.n + v[0].n); }}"
+            ),
+            &[
+                &format!("cannot move a value of type `C` out of {place}"),
+                &format!("test.ad:3:{column}\n"),
+                "help: add `#[derive(Copy)]` to `C`",
+                "due to 1 previous error",
+            ],
+        );
+    }
+    check(
+        "struct C { n: i32 } struct O { c: C } fn eat(c: C) {}
+fn main() { let o = O { c: C { n: 1 } }; eat(o.c); eat(o.c); }",
+        &["use of moved value: `o.c`", "test.ad:2:56\n"],
+    );
+}
+
+/// 後からクロージャの中身や、クロージャが使う変数が変わる場合
+#[test]
+fn changed_closure() {
+    let change = "the closure cannot change `v` because it is borrowed";
+    // クロージャは変数を共有しているので、別の値を入れた後も、その変数を使う
+    check_main(
+        "let f = || v[0] = 9; v = Vec::new(); v.push(7); let p = &v[0]; f(); println!(*p);",
+        &[change],
+    );
+    check_main(
+        "let mut f: fn() = || {}; let g = || f(); f = || v[0] = 9; let p = &v[0]; g(); println!(*p);",
+        &[change],
+    );
+    let fs = "let mut fs: Vec<fn()> = Vec::new();";
+    check_main(
+        &format!(
+            "{fs} let add = |f: fn()| fs.push(f); add(|| v[0] = 9); let p = &v[0]; fs[0](); println!(*p);"
+        ),
+        &[change],
+    );
+    check_main(
+        &format!(
+            "{fs} let add = || fs.push(|| v[0] = 9); add(); let p = &v[0]; fs[0](); println!(*p);"
+        ),
+        &[change],
+    );
+}
+
+/// クロージャが値を使っている間に、同じ値を変更する別のクロージャを呼び出す
+#[test]
+fn reentry() {
+    let expect = [
+        "the closure cannot change `v` because it is borrowed",
+        "help: the closure created at line 3 uses `v` while it calls the other closure",
+        "test.ad:4:1\n",
+    ];
+    check_main(
+        "let each = |f: fn(i32)| { for x in &v { f(*x); } };\neach(|x| v.push(x));",
+        &expect,
+    );
+    check_main(
+        "let add = || v.push(1); let each = || for x in &v { add(); println!(*x); };\neach();",
+        &expect,
+    );
+    check_main(
+        "let mut f: fn(i32) = |_| {}; f = |n| { for _ in &v { if n > 0 { f(n - 1); } } v.push(n); };\nf(2);",
+        &expect,
+    );
+    check_main(
+        "let get = |f: fn(&i32)| f(&v[0]); get(|x| { v.clear(); println!(*x); });",
+        &expect[..1],
+    );
+}
+
+/// クロージャが返したり、変数に入れたりするイテレータ
+#[test]
+fn iterator_of_closure() {
+    let expect = [
+        "cannot assign to `v[..]` because it is borrowed",
+        "through `it`",
+    ];
+    let end = "v[0] = 9; println!(it.next());";
+    check_main(
+        &format!("let items = || v.iter(); let mut it = items(); {end}"),
+        &expect,
+    );
+    let it = "let mut it = Vec::new().into_iter();";
+    check_main(
+        &format!("{it} let set = || it = v.iter(); set(); {end}"),
+        &expect,
+    );
+    check_main(
+        &format!(
+            "{it} let set = |p: &mut std::vec::IntoIter<i32>| *p = v.iter(); set(&mut it); {end}"
+        ),
+        &expect,
+    );
+    // 変更した後で作ったクロージャも、前に作ったイテレータを使う
+    check_main(
+        "let mut it = v.iter(); v[0] = 9; let next = || it.next(); println!(next());",
+        &expect,
+    );
+    check_main(
+        "let mut it = v.iter(); let f = || it.next(); v[0] = 9; let g = || f(); println!(g());",
+        &[expect[0], "through `f`"],
+    );
+    check_main(
+        "let make = || { let mut it = v.iter(); || it.next() }; let f = make(); v[0] = 9; println!(f());",
+        &[expect[0], "through `f`"],
+    );
+}
+
+/// 演算子や`Drop`などが呼び出すクロージャ
+#[test]
+fn implicit_call() {
+    let check_main = |main: &str, expect: &[&str]| {
+        let items = concat!(
+            "struct A { f: fn() } impl Drop for A { fn drop(&mut self) { (self.f)(); } } ",
+            "struct B { f: fn() -> i32 } impl Eq for B { fn eq(&self, other: &B) -> bool { (self.f)() == (other.f)() } } ",
+            "impl Display for B { fn to_string(&self) -> string { (self.f)().to_string() } } ",
+            "impl std::ops::Neg for B { fn neg(self) -> B { println!((self.f)()); self } }",
+        );
+        let main = format!(
+            "{items}\nfn main() {{ let mut v = Vec::new(); v.push(1);\n{main}\nprintln!(*p); }}"
+        );
+        let change = "the closure cannot change `v` because it is borrowed";
+        check(
+            &main,
+            &[expect, &[change, "due to 1 previous error"]].concat(),
+        );
+    };
+    let dropped = "help: the closure is called when the value is dropped, but the reference created at line 3 is used later through `p` at line 4";
+    check_main(
+        "let p = &v[0]; { let _x = A { f: || v[0] = 9 }; }",
+        &[dropped, "test.ad:3:22\n"],
+    );
+    check_main(
+        "let mut x = A { f: || v[0] = 9 }; let p = &v[0]; x = A { f: || {} };",
+        &[dropped, "test.ad:3:50\n"],
+    );
+    let after = |main: &str| {
+        let help = "help: the reference created at line 3 is used later through `p` at line 4";
+        check_main(
+            &format!("let x = B {{ f: || {{ v[0] = 9; 1 }} }}; let p = &v[0]; {main}"),
+            &[help],
+        );
+    };
+    after("println!(x == B { f: || 1 });");
+    after("println!(x);");
+    after("let _y = -x;");
 }

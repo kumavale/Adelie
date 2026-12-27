@@ -1,16 +1,19 @@
 //! 関数の呼び出しと、オーバーロードの選択
 
+use crate::analysis::typing::closure::infer_closures;
 use crate::analysis::typing::closure::{delegate_signature, infer_closure_params};
 use crate::analysis::typing::field::{find_constructor, typing_constructor};
 use crate::analysis::typing::infer::{
     check_known, conversion, infer_assoc_types, infer_never, push_projection, type_inference_both,
 };
 use crate::analysis::typing::method::{MethodName, typing_method_as_function, typing_method_call};
+use crate::analysis::typing::overload::{is_ambiguous, most_derived, report_ambiguity};
 use crate::analysis::typing::typing;
 use crate::analysis::typing::value::typing_lang_new;
 use crate::error::{Location, Result, e0000, e0013, e0014, e0029};
 use crate::program::Program;
 use crate::program::callee::{Callee, CalleeCell, DELEGATE_METHOD, Variadic};
+use crate::program::member::VEC_METHODS;
 use crate::program::object::SymbolTable;
 use crate::program::resolve::{Def, NameKind, wrong_arity};
 use crate::program::types::{RRType, Type, TypeParam};
@@ -98,45 +101,55 @@ pub(super) fn typing_args(
         );
     }
     if let Some(only) = only {
+        // 後ろの引数で仮引数の型が決まったクロージャ。`f(|x| .., 1).len()`のように、すぐに戻り値の型を使うこともある
+        infer_closures(p);
         return Ok(only);
     }
 
     arguments
         .iter()
         .for_each(|argument| infer_never(p, argument));
-    let callee = loop {
-        let available = candidates
+    let available = loop {
+        let mut available = candidates
             .iter()
             .filter(|candidate| candidate.accepts_argc(arguments.len()))
             .filter_map(|candidate| infer_type_args(p, candidate, &arguments))
             .filter_map(|candidate| Some((conversion_cost(p, &candidate, &arguments)?, candidate)))
             .collect::<Vec<_>>();
         // クロージャの仮引数の型が決まると、戻り値の型も使って選べるようになる
-        if !infer_closure_params(
-            p,
-            available.iter().map(|(_, candidate)| candidate),
-            &arguments,
-        ) {
+        let all = available.iter().map(|(_, candidate)| candidate);
+        if !infer_closure_params(p, all, &arguments)
+            && !infer_closure_params(p, most_derived(&available), &arguments)
+        {
             // 同じ場合は、ジェネリックではない関数と、値を返さない関数を受け取るものと、継承先の型にあるものを優先する
             let returns_unit =
                 |candidate: &Callee| candidate.type_args.iter().any(|ty| ty.is_type(&Type::Unit));
-            break available.into_iter().min_by_key(|(cost, candidate)| {
+            let key = |(cost, candidate): &(usize, Callee)| {
                 (
                     *cost,
                     !candidate.type_args.is_empty(),
                     returns_unit(candidate),
                 )
-            });
+            };
+            let best = available.iter().map(key).min();
+            available.retain(|candidate| Some(key(candidate)) == best);
+            break available;
         }
     };
-    let Some((_, callee)) = callee else {
+    let mut available = available.into_iter().map(|(_, candidate)| candidate);
+    let Some(callee) = available.next() else {
         report_overload(p.at(token), name, candidates, &arguments);
         return Err(());
     };
+    if let Some(other) = available.find(|other| is_ambiguous(p, &callee, other, &arguments)) {
+        report_ambiguity(p.at(token), name, &callee, &other);
+        return Err(());
+    }
     for (i, argument) in arguments.iter().enumerate() {
         let param = callee.param(i).unwrap();
         type_inference_both(p, &param, &callee.passed_type(&param.get_type(), argument));
     }
+    infer_closures(p);
     Ok(callee)
 }
 
@@ -362,6 +375,21 @@ pub(super) fn specify_type_args(
         .collect())
 }
 
+/// `path`が、`Vec::len`のように、`impl`にはない`Vec`のメソッドを指す場合は、エラーを報告する
+pub(super) fn report_vec_method(at: Location, path: &Path) -> bool {
+    let [ty, name] = &path.segments[..] else {
+        return false;
+    };
+    let is_method = ["len", "push", "iter", "into_iter"].contains(&name.as_str())
+        || VEC_METHODS.contains(&name.as_str());
+    if ty != "Vec" || !is_method {
+        return false;
+    }
+    e0000(at, &format!("cannot use `Vec::{name}` as a function"));
+    at.help(&format!("call it as a method, such as `v.{name}(..)`"));
+    true
+}
+
 /// 関数や、型に属する関数の呼び出し
 pub(super) fn typing_call(
     token: &[Token],
@@ -381,6 +409,7 @@ pub(super) fn typing_call(
         Ok(def) => p
             .callees(path, &def)
             .ok_or_else(|| e0013(p.at(token), path.name()))?,
+        Err(_) if report_vec_method(p.at(token), path) => return Err(()),
         Err(e) => {
             e.report(p.at(token), |at, class| match class {
                 Some(class) => e0014(at, path.name(), &class),

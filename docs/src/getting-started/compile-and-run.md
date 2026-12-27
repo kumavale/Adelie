@@ -8,7 +8,7 @@ Pass the file that contains the `main` function to `adelie run` to compile it an
 $ adelie run main.ad
 ```
 
-All arguments after the file are passed to the program. [`std::env`](../standard-library/std.md#stdenv) explains how to receive them.
+All arguments after the file are passed to the program, except for a `--` directly after the file. [`std::env`](../standard-library/std.md#stdenv) explains how to receive them.
 
 ```
 $ adelie run main.ad foo bar
@@ -65,8 +65,9 @@ $ dotnet main.dll
 | :------------------------ | :--------------------------------------------------------------------------- |
 | `main.dll`                | The program itself                                                           |
 | `main.runtimeconfig.json` | Information needed to run the program, such as the version of .NET           |
+| `main.deps.json`          | The list of the dlls that the program uses                                   |
 | `adelie_std.dll`          | Helper functions used by the compiler                                        |
-| `*.il`                    | Files created during the compilation. They are not needed to run the program |
+| `main.il`                 | The IL that `main.dll` is made from. It is not needed to run the program     |
 
 `adelie run` also creates these files and runs them.
 
@@ -108,6 +109,6 @@ error[E0030]: cannot call `push` that takes `&mut self`, as `numbers` is not dec
 | `-h`, `--help`          | Show the usage                                                                                                   |
 | `-V`, `--version`       | Show the version                                                                                                 |
 
-With `adelie run`, write the options before the file. Everything after the file becomes an argument of the program.
+With `adelie run`, write the options before the file. Everything after the file becomes an argument of the program. To pass `--` as the first argument, write `-- --`.
 
 With `--color auto`, the messages are colored only when they are shown in a terminal. If the environment variable `NO_COLOR` is set, they are not colored.

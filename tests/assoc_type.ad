@@ -138,7 +138,67 @@ fn words() -> Vec<string> {
     words
 }
 
+trait Provide { type Out; fn get(&self) -> Self::Out; }
+impl Provide for i32 { type Out = i32; fn get(&self) -> i32 { *self + 1 } }
+impl Provide for string { type Out = Pair<Vec<string>, i32>; fn get(&self) -> Pair<Vec<string>, i32> { Pair { a: words(), b: self.len() } } }
+
+// 型引数の順番は、構造体の宣言と違ってもよい
+struct Reordered<I, J, A, B> { inner: I, other: J, a: A, b: B }
+impl<B, J: Provide<Out = A>, A, I: Provide<Out = Pair<Vec<B>, A>>> Reordered<I, J, A, B> {
+    fn inner(&self) -> Pair<Vec<B>, A> { self.inner.get() }
+    fn other(&self) -> A { self.other.get() }
+    fn values(self) -> (B, A) { (self.b, self.a) }
+}
+
+// 関連型が決まった型の場合だけ使える関数
+trait Cell {
+    type Value;
+    fn value(&self) -> Self::Value;
+    fn plus(&self, n: i32) -> i32 where Self: Cell<Value = i32> { self.value() + n }
+    // この関数では、`Self::Value`は`i32`と同じ型になる
+    fn plus_twice(&self, n: Self::Value) -> Self::Value where Self: Cell<Value = i32> {
+        let value: Self::Value = self.value();
+        let add = |x: Self::Value| x + n;
+        add(value) + self.plus(n)
+    }
+    fn replaced(&self, n: Self::Value) -> i32 where Self: Cell<Value = i32> { n }
+    fn text(&self) -> i32 where Self: Cell<Value = string> { self.value().len() }
+    fn split<A, B>(&self) -> (B, A) where Self: Cell<Value = (A, B)> {
+        let (a, b) = self.value();
+        (b, a)
+    }
+    fn same(&self) -> Self::Value where Self: Cell<Value = Self::Value> { self.value() }
+}
+impl Cell for i32 {
+    type Value = i32;
+    fn value(&self) -> i32 { *self }
+    fn replaced(&self, n: Self::Value) -> i32 where Self: Cell<Value = i32> { n * 100 }
+}
+impl Cell for i64 { type Value = string; fn value(&self) -> string { "abc" } }
+impl Cell for bool { type Value = (i32, string); fn value(&self) -> (i32, string) { (1, "b") } }
+fn plus<T: Cell<Value = i32>>(x: T) -> i32 { x.plus(1) }
+
+fn restricted() {
+    assert_eq!(8, 5.plus(3));
+    assert_eq!(6, plus(5));
+    assert_eq!(16, 5.plus_twice(3));
+    assert_eq!(200, 5.replaced(2));
+    assert_eq!(3, (5 as i64).text());
+    let (b, a) = true.split();
+    assert_eq!("b", b);
+    assert_eq!(1, a);
+    assert_eq!(5, 5.same());
+}
+
+// `impl`の条件の関連型が、他の条件の関連型で決まる場合
+struct Chain<A, B, C> { a: A, b: B, c: C }
+impl<A: Cell<Value = B::Value>, B: Cell<Value = C::Value>, C: Cell<Value = i32>> Chain<A, B, C> {
+    fn sum(&self) -> A::Value { self.a.value() + self.b.value() * 10 + self.c.value() * 100 }
+}
+
 fn main() {
+    restricted();
+    assert_eq!(321, (Chain { a: 1, b: 2, c: 3 }).sum());
     print_all(Countdown { n: 3 });
     assert_eq!(sum(Take { inner: Countdown { n: 10 }, n: 3 }), 27);
 
@@ -178,6 +238,12 @@ fn main() {
     assert_eq!(largest(Pop { items: words() }).unwrap(), "ccc");
     assert_eq!(largest(Countdown { n: 4 }).unwrap(), 4);
     assert!(largest(Countdown { n: 0 }).is_none());
+
+    let reordered = Reordered { inner: "abcd", other: 7, a: 1, b: "b" };
+    assert_eq!(reordered.inner().a[0], "a");
+    assert_eq!(reordered.inner().b, 4);
+    assert_eq!(reordered.other(), 8);
+    assert_eq!(reordered.values().0, "b");
 }
 
 // stdout:
