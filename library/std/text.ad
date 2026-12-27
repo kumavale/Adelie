@@ -1,6 +1,9 @@
 // 文字列と文字のメソッド。
 // 文字列はUTF-16で表されているので、長さや位置は、UTF-16の単位で数える
 
+use crate::io::{self, Error};
+use System::Text::{Encoding, UTF8Encoding};
+
 impl string {
     pub fn len(&self) -> i32 {
         self.get_Length()
@@ -50,6 +53,17 @@ impl string {
 
     pub fn chars(&self) -> Vec<char> {
         self.ToCharArray()
+    }
+
+    /// UTF-8に変換する。正しくない文字は、`U+FFFD`になる
+    pub fn to_bytes(&self) -> Vec<u8> {
+        Encoding::get_UTF8().GetBytes(*self)
+    }
+
+    /// UTF-8の`bytes`を変換する。正しくない場合は、`InvalidData`のエラーになる
+    pub fn from_utf8(bytes: &Vec<u8>) -> Result<string, Error> {
+        let bytes = bytes.ToArray();
+        io::run(|| UTF8Encoding::.ctor(false, true).GetString(&bytes))
     }
 
     pub fn to_string(&self) -> string {

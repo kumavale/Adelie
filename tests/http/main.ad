@@ -1,0 +1,237 @@
+use std::http::{self, Error, ErrorKind, Request, Response};
+use std::json::FromJson;
+use std::time::{Duration, Instant};
+use System::DateTimeOffset;
+use System::Net::{IPAddress, IPEndPoint};
+use System::Net::Security::SslStream;
+use System::Net::Sockets::TcpListener;
+use System::Security::Cryptography::{HashAlgorithmName, RSA, RSASignaturePadding};
+use System::Security::Cryptography::X509Certificates::{CertificateRequest, X509Certificate2, X509ContentType};
+use System::Threading::Tasks::Task;
+
+#[derive(ToJson, FromJson)]
+struct Item { id: i32, name: string }
+
+fn main() {
+    let args = std::env::args();
+    let server = "http://127.0.0.1:" + args[1];
+    requests(server + "/echo");
+    responses(server);
+    redirects(server, "http://127.0.0.1:" + args[2]);
+    failures(server);
+    invalid_requests(server + "/echo");
+    certificate();
+}
+
+/// `/echo`が返す、受け取った要求
+fn echo(request: Request) -> string {
+    request.send().unwrap().text()
+}
+
+fn requests(url: string) {
+    let default = "Accept-Encoding: gzip, deflate, br\nConnection: close\n";
+    let request = |url: string| Request::get(url).header("Connection", "close");
+    assert_eq!(echo(request(url)), "GET /echo HTTP/1.1\n" + default + "User-Agent: adelie\n\n");
+    assert_eq!(http::get(url).unwrap().status(), 200);
+
+    // ヘッダーは、大文字と小文字を区別せずに置き換える
+    let text = echo(request(url).header("X-Test", "1").header("x-test", "a, b").header("User-Agent", "test"));
+    assert_eq!(text, "GET /echo HTTP/1.1\n" + default + "User-Agent: test\nx-test: a, b\n\n");
+
+    let first_line = |request: Request| echo(request).split("\n")[0];
+    assert_eq!(first_line(Request::get(url).query("a b", "&=あ/")), "GET /echo?a%20b=%26%3D%E3%81%82%2F HTTP/1.1");
+    assert_eq!(first_line(Request::get(url + "?a=1#b").query("c", "").query("a", "2")), "GET /echo?a=1&c=&a=2 HTTP/1.1");
+    assert_eq!(first_line(Request::get(url + "?").query("a", "1")), "GET /echo?a=1 HTTP/1.1");
+    assert_eq!(first_line(Request::put(url)), "PUT /echo HTTP/1.1");
+    assert_eq!(first_line(Request::patch(url)), "PATCH /echo HTTP/1.1");
+    assert_eq!(first_line(Request::delete(url)), "DELETE /echo HTTP/1.1");
+    assert_eq!(first_line(Request::new("Test", url)), "TEST /echo HTTP/1.1");
+    assert_eq!(Request::new("HEAD", url).send().unwrap().text(), "");
+
+    let content = |request: Request| {
+        let lines = echo(request).split("\n");
+        lines[3] + "|" + lines[4] + "|" + lines[lines.len() - 1]
+    };
+    let item = Item { id: 1, name: "あ" };
+    assert_eq!(content(Request::post(url).json(&item)), "Content-Type: application/json|User-Agent: adelie|{\"id\":1,\"name\":\"あ\"}");
+    assert_eq!(content(Request::post(url).text("あ")), "Content-Type: text/plain; charset=utf-8|User-Agent: adelie|あ");
+    assert_eq!(content(Request::post(url).bytes(System::Text::Encoding::get_UTF8().GetBytes("ab"))), "Content-Type: application/octet-stream|User-Agent: adelie|ab");
+    // 指定した`Content-Type`は、順番に関係なく優先する
+    assert_eq!(content(Request::post(url).header("content-type", "text/csv").text("a")), "Content-Type: text/csv|User-Agent: adelie|a");
+    assert_eq!(content(Request::post(url).json(&item).header("Content-Type", "text/csv").text("b")), "Content-Type: text/csv|User-Agent: adelie|b");
+}
+
+fn responses(server: string) {
+    let response = http::get(server + "/headers").unwrap();
+    assert_eq!(response.status(), 200);
+    assert_eq!(response.url(), server + "/headers");
+    // `,`を含む値を分けない
+    assert_eq!(response.header("x-test").unwrap(), "a, b");
+    assert_eq!(response.header("Set-Cookie").unwrap(), "a=1");
+    assert_eq!(System::String::Join("|", response.headers("SET-COOKIE")), "a=1|b=2");
+    assert!(response.header("X-None").is_none());
+    assert_eq!(response.headers("X-None").len(), 0);
+    assert_eq!(response.text(), "");
+
+    // クッキーは、次の要求で送らない
+    assert!(!http::get(server + "/echo").unwrap().text().contains("Cookie"));
+
+    let response = http::get(server + "/json").unwrap();
+    assert_eq!(response.status(), 201);
+    let item: Item = response.json().unwrap();
+    assert_eq!(item.id, 1);
+    assert_eq!(item.name, "あ");
+    let result: Result<Vec<i32>, Error> = response.json();
+    let error = result.err().unwrap();
+    assert!(error.kind() == ErrorKind::InvalidData);
+    assert_eq!(error.to_string(), "invalid JSON: expected an array, found an object");
+
+    assert_eq!(http::get(server + "/shift_jis").unwrap().text(), "あ");
+    assert_eq!(http::get(server + "/unknown-charset").unwrap().text(), "あ\0");
+    assert_eq!(http::get(server + "/invalid-utf8").unwrap().text(), "a\u{fffd}");
+    let bytes = http::get(server + "/invalid-utf8").unwrap().bytes();
+    assert_eq!(bytes.len(), 2);
+    assert_eq!(bytes[1], 255);
+    assert_eq!(http::get(server + "/gzip").unwrap().bytes().len(), 200000);
+}
+
+fn redirects(server: string, other: string) {
+    let secret = |request: Request| request
+        .header("Authorization", "secret").header("Cookie", "secret").header("X-Api-Key", "secret").header("Accept", "text/plain").text("body");
+    for (status, first_line, body) in [
+        (301, "GET /echo?moved HTTP/1.1", ""),
+        (302, "GET /echo?moved HTTP/1.1", ""),
+        (303, "GET /echo?moved HTTP/1.1", ""),
+        (307, "POST /echo?moved HTTP/1.1", "body"),
+        (308, "POST /echo?moved HTTP/1.1", "body"),
+    ] {
+        let response = secret(Request::post(server + "/" + status.to_string())).send().unwrap();
+        assert_eq!(response.url(), server + "/echo?moved");
+        let lines = response.text().split("\n");
+        assert_eq!(lines[0], first_line);
+        assert_eq!(lines[lines.len() - 1], body);
+        // 同じサーバーなので、全てのヘッダーを送る
+        assert!(response.text().contains("Authorization: secret"));
+        assert_eq!(response.text().contains("Content-Type"), body != "");
+    }
+    assert_eq!(echo(Request::put(server + "/302")).split("\n")[0], "PUT /echo?moved HTTP/1.1");
+    assert_eq!(echo(Request::put(server + "/303")).split("\n")[0], "GET /echo?moved HTTP/1.1");
+    assert_eq!(Request::new("HEAD", server + "/303").send().unwrap().text(), "");
+
+    // 他のサーバーには、鍵などを含むかもしれないヘッダーを送らない
+    let response = secret(Request::post(server + "/other")).send().unwrap();
+    assert_eq!(response.url(), other + "/echo");
+    let text = response.text();
+    assert!(!text.contains("secret"));
+    assert!(text.contains("Accept: text/plain\n"));
+    assert!(text.contains("Content-Type: text/plain; charset=utf-8\n"));
+    assert!(text.ends_with("\n\nbody"));
+}
+
+/// 失敗した要求の、エラーの種類とメッセージを確認する
+fn check(request: Request, kind: ErrorKind, message: string) {
+    match request.send() {
+        Ok(response) => panic!("expected `{message}`, found the status {} from {}", response.status(), response.url()),
+        Err(error) => {
+            if error.kind() != kind || !error.to_string().contains(message) { panic!("expected `{message}`, found `{error}`"); }
+        }
+    }
+}
+
+fn failures(server: string) {
+    let error = http::get(server + "/not-found").err().unwrap();
+    assert!(error.kind() == ErrorKind::Status(404));
+    assert_eq!(error.to_string(), "the server responded with the status 404");
+    let response = error.into_response().unwrap();
+    assert_eq!(response.status(), 404);
+    assert_eq!(response.text(), "no such item");
+    let error = http::get(server + "/no-location").err().unwrap();
+    assert!(error.kind() == ErrorKind::Status(302));
+    assert_eq!(error.into_response().unwrap().text(), "nowhere");
+
+    let get = |path: string| Request::get(server + path);
+    check(get("/loop"), ErrorKind::Redirect, "too many times");
+    check(get("/file"), ErrorKind::Redirect, "unsafe URL");
+    check(get("/password"), ErrorKind::Redirect, "unsafe URL");
+    check(get("/invalid-location"), ErrorKind::Redirect, "invalid URL");
+    check(get("/cut"), ErrorKind::Connection, "");
+    check(get("/garbage"), ErrorKind::Other, "invalid status line");
+    check(get("/not-gzip"), ErrorKind::Other, "");
+    // WSLでは、`127.0.0.1`の使っていないポートへの接続が、拒否されずに待たされることがある
+    let error = http::get("http://127.0.0.2:1/").err().unwrap();
+    assert!(error.kind() == ErrorKind::Connection);
+    assert!(error.to_string().contains("127.0.0.2:1"));
+    assert!(error.into_response().is_none());
+    check(Request::get("https" + server.Substring(4)), ErrorKind::Tls, "a secure connection could not be established");
+
+    // 圧縮されている場合は、元に戻した後の大きさで判断する
+    assert_eq!(get("/gzip").max_size(200000).send().unwrap().bytes().len(), 200000);
+    check(get("/gzip").max_size(199999), ErrorKind::TooLarge, "the response is larger than 199999 bytes");
+    check(get("/endless"), ErrorKind::TooLarge, "the response is larger than 10485760 bytes");
+
+    for path in ["/slow", "/silent"] {
+        let start = Instant::now();
+        check(get(path).timeout(Duration::from_millis(200)), ErrorKind::TimedOut, "the request timed out");
+        let elapsed = start.elapsed().as_millis();
+        assert!(elapsed >= 150 && elapsed < 10000);
+    }
+}
+
+fn invalid_requests(url: string) {
+    let check = |request: Request, message: string| check(request, ErrorKind::InvalidInput, message);
+    check(Request::get(""), "");
+    check(Request::get("example.com"), "");
+    check(Request::get("http://["), "");
+    for url in ["ftp://example.com/", "file:///etc/hosts", "javascript:alert(1)"] {
+        check(Request::get(url), "the URL must begin with `http://` or `https://`");
+    }
+    check(Request::get("http://user:password@127.0.0.1/"), "the URL must not contain a user name or a password");
+    let mut long = "0123456789abcdef";
+    while long.len() < 100000 { long += long; }
+    // .NET 10より前では、65519文字までに制限されている
+    for request in [Request::get(url + "?" + long), Request::get(url).query("a", long)] {
+        match request.send() {
+            Ok(response) => assert!(response.text().contains(long)),
+            Err(error) => assert!(error.kind() == ErrorKind::InvalidInput),
+        }
+    }
+
+    // 他のヘッダーや要求を加えられないようにする
+    for value in ["a\r\nX-Test: b", "a\n", "a\0", "あ", "\u{7f}"] {
+        check(Request::get(url).header("X-Test", value), "the header `X-Test` contains a character that cannot be used");
+    }
+    for name in ["", "X Test", "X-Test:", "あ", "X\r\nY"] {
+        check(Request::get(url).header(name, "a"), "cannot be used as the name of a header");
+    }
+    for name in ["Content-Length", "transfer-encoding"] {
+        check(Request::get(url).header(name, "1"), "the header `" + name + "` is decided automatically");
+    }
+    for method in ["", "GET /", "GET\r\n"] {
+        check(Request::new(method, url), "cannot be used as a method");
+    }
+    check(Request::get(url).timeout(Duration::from_secs(0)), "the time limit must be");
+    check(Request::get(url).timeout(Duration::from_secs(2147484)), "the time limit must be");
+}
+
+/// 信頼できない証明書のサーバーには、要求を送らない
+fn certificate() {
+    let key = RSA::Create(2048);
+    let request = CertificateRequest::.ctor("CN=localhost", key, HashAlgorithmName::get_SHA256(), RSASignaturePadding::get_Pkcs1());
+    let now = DateTimeOffset::get_UtcNow();
+    let created = request.CreateSelfSigned(now.AddDays(-1.0), now.AddDays(1.0));
+    let certificate = X509Certificate2::.ctor(created.Export(X509ContentType::Pfx, ""), "");
+    let listener = TcpListener::.ctor(IPAddress::Loopback, 0);
+    listener.Start();
+    let port = (listener.get_LocalEndpoint() as IPEndPoint).get_Port();
+    let (server, shared) = (Shared::new(&listener), Shared::new(&certificate));
+    let received = Task::Run(|| {
+        let stream = SslStream::.ctor(server.AcceptTcpClient().GetStream());
+        // 相手が接続を切ると、例外になるか、0バイトを受け取る
+        std::exception::catch(|| {
+            stream.AuthenticateAsServer(shared);
+            stream.Read([0u8; 100], 0, 100)
+        }).unwrap_or(0)
+    });
+    check(Request::get("https://localhost:" + port.to_string() + "/"), ErrorKind::Tls, "a secure connection could not be established: ");
+    assert_eq!(received.get_Result(), 0);
+}

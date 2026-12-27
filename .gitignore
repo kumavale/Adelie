@@ -3,6 +3,7 @@
 **/*.il
 **/*.exe
 **/*.dll
+**/*.embedded
 **/*.deps.json
 **/*.runtimeconfig.json
 */.vs

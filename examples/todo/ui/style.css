@@ -1,0 +1,47 @@
+:root {
+    color-scheme: light dark;
+    font-family: "Segoe UI", system-ui, sans-serif;
+}
+
+body {
+    margin: 20px;
+}
+
+form {
+    display: flex;
+    gap: 8px;
+}
+
+#title {
+    flex: 1;
+    padding: 8px;
+}
+
+button {
+    padding: 4px 12px;
+}
+
+#error {
+    min-height: 1.5em;
+    margin: 4px 0;
+    color: #d33;
+}
+
+ul {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+li {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 8px 0;
+    border-bottom: 1px solid #8884;
+}
+
+input:checked + span {
+    color: #888;
+    text-decoration: line-through;
+}

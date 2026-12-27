@@ -22,6 +22,9 @@ pub fn gen_il_builtin(
     match kind {
         Builtin::Assert => gen_il_builtin_assert(token, p, args),
         Builtin::AssertEq => gen_il_builtin_assert_eq(token, p, args),
+        Builtin::IncludeBytes => gen_il_include(token, p, args, "embed::bytes"),
+        Builtin::IncludeDir => gen_il_include(token, p, args, "embed::dir"),
+        Builtin::IncludeStr => gen_il_include(token, p, args, "embed::text"),
         Builtin::Panic => gen_il_builtin_panic(token, p, args),
         Builtin::Print => gen_il_write(p, args, "Write"),
         Builtin::Println => gen_il_write(p, args, "WriteLine"),
@@ -92,6 +95,19 @@ fn gen_il_builtin_assert_eq(token: &[Token], p: &Program, mut args: Vec<Node>) -
         (true, true) => push_il_call_runtime(p.at(token), p, "assert_eq_displayed", &[&ty])?,
     }
     Ok(RRType::new(Type::Unit))
+}
+
+/// 引数は、リソースの中の位置。短い`include_str!`の場合は、文字列リテラルになる。
+/// `name`は、リソースから取り出す関数
+fn gen_il_include(token: &[Token], p: &Program, args: Vec<Node>, name: &str) -> Result<RRType> {
+    for arg in args {
+        let ty = gen_il(arg, p, Access::Value)?;
+        if ty.get_type() == Type::String {
+            return Ok(ty);
+        }
+    }
+    push_il_call_runtime(p.at(token), p, name, &[])?;
+    Ok(p.runtime_callee(name, vec![]).result_type())
 }
 
 /// panicked at '{msg}', src/main.rs:2:5

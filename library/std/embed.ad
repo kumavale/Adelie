@@ -1,0 +1,30 @@
+// コンパイルする時に、プログラムに埋め込んだファイル
+
+use crate::rt;
+use System::Collections::Generic::Dictionary;
+
+/// `include_dir!`で埋め込んだディレクトリ。ファイルのパスは、`css/main.css`のように`/`で区切る
+pub struct Dir {
+    /// パスと、埋め込んだ位置
+    files: Dictionary<string, i32>,
+}
+
+impl Dir {
+    pub(crate) fn new() -> Dir { Dir { files: Dictionary::.ctor() } }
+
+    pub(crate) fn insert(&mut self, path: string, start: i32) { self.files.Add(path, start); }
+
+    /// `path`のファイルの内容。ない場合は`None`になる
+    pub fn get(&self, path: string) -> Option<Vec<u8>> {
+        if self.contains(path) { Some(rt::embed::bytes(self.files.get_Item(path))) } else { None }
+    }
+
+    pub fn contains(&self, path: string) -> bool { self.files.ContainsKey(path) }
+
+    /// 全てのファイルのパス
+    pub fn paths(&self) -> Vec<string> {
+        let mut paths = Vec::new();
+        for file in self.files { paths.push(file.get_Key()); }
+        paths
+    }
+}

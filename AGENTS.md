@@ -34,7 +34,7 @@ cargo run -- build --emit il --output target/ examples/fizzbuzz.ad
 `compile` in `src/main.rs` runs the following phases. The errors are collected in `Errors` (`src/error.rs`), and reported after each phase.
 
 1. `source.rs` loads the files, including the ones of `mod name;`, and `syntax/lexer.rs` splits them into tokens.
-2. `syntax/parser` creates the AST (`syntax/ast.rs`) and registers the items in `Program` (`program`). `program/resolve` finds what a name refers to, and `program/traits` handles the traits and their implementations.
+2. `syntax/parser` creates the AST (`syntax/ast.rs`) and registers the items in `Program` (`program`). `embed.rs` reads the files of `include_str!` and so on. `program/resolve` finds what a name refers to, and `program/traits` handles the traits and their implementations.
 3. `codegen/item.rs` processes each function: `analysis/flow` checks that the variables are initialized, `analysis/typing` infers and checks the types, `analysis/flow` checks that moved values are not used, `analysis/borrow` checks that values are not changed while they are borrowed, and `codegen` generates the IL (`codegen/il.rs`) from the instructions (`codegen/inst.rs`), including the calls of `drop` for the values that are not used anymore (`codegen/drops.rs`). If there are no errors, `analysis/unused.rs` checks that every variable is used.
 4. `dotnet` assembles the IL with ilasm, and `dotnet/apphost.rs` creates the executable file.
 
@@ -49,7 +49,9 @@ Add tests for every change in behavior.
 - `tests/*.ad`: programs that must compile and exit successfully. Check the values with `assert_eq!`. If the program prints something, write the expected output in comments after `// stdout:` at the end of the file. Add the name of a new file to `e2e_tests!` in `tests/e2e.rs`.
 - `tests/compile_error/*.rs`: programs that must not compile, one file for each topic. Add the name of a new file to `main.rs`. Check the message and its position. A wrong program must always be reported as an error, and must never make the compiler panic or ilasm fail.
 - `tests/linked`: programs that use `.dll` files, which are assembled from the `.il` files in the same directory. Write the tests in `mod.rs`.
+- `tests/http`: a program that uses `std::http`. The server that it communicates with is in `mod.rs`.
 - `tests/cli.rs`: the command line options.
+- `tests/webview`: a program that opens a window with `std::webview`. It is not run by default. After changing `std::webview`, run `cargo test --test e2e webview -- --ignored` on Windows.
 - The tests must pass on both Windows and Linux. Mark the ones that require Windows with `#[cfg_attr(not(windows), ignore = "..")]`.
 
 ## Security
@@ -73,6 +75,6 @@ People compile programs written by others, so do not trust the source files, the
 - The compiled programs must run on .NET 8.0 or later.
 - Code that is included in the compiled programs must be licensed under MIT-0, so that users can distribute their programs without the license of Adelie. Do not add features that can make users violate other licenses unintentionally, such as embedding the .NET runtime.
 - Do not install external tools such as ilasm automatically, and do not add files to manage them. Only show how to install them.
-- Windows Forms is the only GUI library to support. Do not add cross-platform ones.
+- Windows Forms is the only GUI library to support, except for `std::webview`, which shows HTML in a window of Windows Forms. Do not add cross-platform ones.
 - After changing `uses` in `.github/workflows`, update `actions.lock` with [`gh actions-lock`](https://github.com/github/gh-actions-lock). Do not edit it by hand.
 - Commit each change separately, and do not push unless asked.

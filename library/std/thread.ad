@@ -1,7 +1,43 @@
 // スレッド
 
+use crate::exception::catch;
+use crate::rt;
 use crate::time::Duration;
 use System::Threading::Thread;
+
+/// 別のスレッドで`f`を実行する。プログラムは、`f`が終わるのを待たずに終了する
+pub fn spawn<T>(f: fn() -> T) -> JoinHandle<T> {
+    spawn_with((), |_: ()| f())
+}
+
+/// 別のスレッドに`value`を渡して、`f`を実行する。クロージャの中で使えない、後始末が必要な値を渡すために使う
+pub fn spawn_with<V, T>(value: V, f: fn(V) -> T) -> JoinHandle<T> {
+    let value = rt::into_object(value);
+    let mut result = None;
+    let thread = Thread::.ctor(|| {
+        let finished = catch(|| rt::into_object(f(rt::from_object::<V>(value))));
+        // `join`を呼び出さない場合も、失敗したことに気付けるようにする
+        if let Err(exception) = finished {
+            System::Console::get_Error().WriteLine("Unhandled exception in a thread. " + exception.ToString());
+        }
+        result = Some(finished);
+    });
+    thread.set_IsBackground(true);
+    thread.Start();
+    JoinHandle { wait: || {
+        thread.Join();
+        result.unwrap().map(|value| rt::from_object::<T>(value))
+    } }
+}
+
+/// `spawn`で始めたスレッド
+pub struct JoinHandle<T> { wait: fn() -> Result<T, System::Exception> }
+
+impl<T> JoinHandle<T> {
+    /// スレッドが終わるまで待って、関数の結果を返す。例外が発生した場合は、`Err`になる。
+    /// 呼び出さない場合、結果の値の後始末は行われない
+    pub fn join(self) -> Result<T, System::Exception> { (self.wait)() }
+}
 
 /// 今のスレッドを、少なくとも`duration`の間、止める
 pub fn sleep(duration: Duration) {

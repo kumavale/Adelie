@@ -6,7 +6,7 @@ use crate::program::object::FindSymbol;
 use crate::program::resolve::{Cause, Def, Found, NameKind, Result, wrong_arity};
 use crate::program::traits::TraitDef;
 use crate::program::types::Type;
-use crate::standard::is_std;
+use crate::standard::{is_std, is_windows_only};
 use crate::syntax::ast::Path;
 use std::collections::HashMap;
 use std::rc::Rc;
@@ -247,6 +247,16 @@ impl<'p, 'a> Resolver<'p, 'a> {
     /// `def`の中にある`name`
     fn find_member(&mut self, def: &Def<'a>, name: &str, kind: NameKind) -> Result<Found<'a>> {
         match (def, kind) {
+            (Def::Module(module), _)
+                if is_windows_only(&module.borrow().path)
+                    && let Ok(library) = self.p.library()
+                    && !library.assemblies().has_windows_desktop() =>
+            {
+                Err(Cause::Other(format!(
+                    "`std::{}` can be used only on Windows",
+                    module.borrow().name
+                )))
+            }
             (Def::Module(module), _) => match self.find_in_module(module, name, kind) {
                 // `extern`には、.NETの名前空間の一部だけを書いてもよい
                 Err(Cause::NotFound(_)) if module.borrow().is_foreign => {

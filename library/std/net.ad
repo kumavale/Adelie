@@ -1,0 +1,400 @@
+// TCPとUDPでの通信。暗号化はしない
+
+use crate::exception::catch;
+use crate::io::{self, Error, ErrorKind};
+use crate::time::Duration;
+use System::{ArraySegment, Environment, OperatingSystem, TimeSpan, UInt16};
+use System::Globalization::{CultureInfo, NumberStyles};
+use System::Net::{Dns, EndPoint, IPAddress, IPEndPoint};
+use System::Net::Sockets::{AddressFamily, ProtocolType, SelectMode, Socket, SocketError, SocketException, SocketFlags, SocketShutdown, SocketType};
+use System::Text::UTF8Encoding;
+use System::Threading::{CancellationToken, CancellationTokenSource, CountdownEvent};
+
+/// TCPの接続。使い終わると切る
+pub struct TcpStream {
+    socket: SharedSocket,
+    local_addr: string,
+    peer_addr: string,
+    /// 受け取ったデータ。`position`番目から後ろは、まだ使っていない
+    buffer: Vec<u8>,
+    position: i32,
+    timeout: Option<Duration>,
+    max_size: i32,
+}
+
+impl TcpStream {
+    /// `address`に接続する。`example.com:80`、`127.0.0.1:80`、`[::1]:80`のように、ポート番号も書く
+    pub fn connect(address: string) -> Result<TcpStream, Error> {
+        connect(address, CancellationToken::get_None())
+    }
+
+    /// `timeout`が過ぎても接続できない場合は、`TimedOut`のエラーになる
+    pub fn connect_timeout(address: string, timeout: Duration) -> Result<TcpStream, Error> {
+        // 指定できる時間には、上限がある
+        let millis = timeout.as_millis().min(2147483647);
+        let source = CancellationTokenSource::.ctor(TimeSpan::FromMilliseconds(millis as f64));
+        connect(address, source.get_Token())
+    }
+
+    fn new(socket: SharedSocket) -> Result<TcpStream, Error> {
+        let raw = socket.raw;
+        let local_addr = run(|| raw.get_LocalEndPoint().ToString())?;
+        let peer_addr = run(|| raw.get_RemoteEndPoint().ToString())?;
+        Ok(TcpStream { socket, local_addr, peer_addr, buffer: Vec::new(), position: 0, timeout: None, max_size: 10485760 })
+    }
+
+    /// 自分のアドレス
+    pub fn local_addr(&self) -> string { self.local_addr }
+
+    /// 相手のアドレス
+    pub fn peer_addr(&self) -> string { self.peer_addr }
+
+    /// 読み書きする関数を1回呼び出した時に、待つ時間の上限。`None`の場合は、ずっと待つ
+    pub fn set_timeout(&mut self, timeout: Option<Duration>) { self.timeout = timeout; }
+
+    /// `read_line`、`read_to_string`、`read_exact`で読む大きさの上限
+    pub fn set_max_size(&mut self, bytes: i32) { self.max_size = bytes; }
+
+    /// 小さなデータを、まとめずにすぐ送るか
+    pub fn set_nodelay(&mut self, nodelay: bool) -> Result<(), Error> {
+        let socket = self.socket.raw;
+        run(|| socket.set_NoDelay(nodelay))
+    }
+
+    /// 次の1行を読む。改行は含まない。相手が送り終えていて、残りがない場合は`None`を返す
+    pub fn read_line(&mut self) -> Result<Option<string>, Error> {
+        let deadline = deadline(self.timeout);
+        // 改行がないことが分かっている長さ
+        let mut searched = 0;
+        loop {
+            let end = self.buffer.IndexOf('\n' as u8, self.position + searched);
+            let len = if end < 0 { self.available() } else { end - self.position };
+            self.check_size(len)?;
+            if end < 0 && self.fill(deadline)? {
+                searched = len;
+                continue;
+            }
+            if end < 0 && len == 0 { return Ok(None); }
+            let line = self.take(len);
+            if end >= 0 { self.position += 1; }
+            let line = string::from_utf8(&line)?;
+            return Ok(Some(if line.ends_with("\r") { line.Substring(0, line.len() - 1) } else { line }));
+        }
+    }
+
+    /// 相手が送り終えるまで待って、残りの全体を読む
+    pub fn read_to_string(&mut self) -> Result<string, Error> {
+        let deadline = deadline(self.timeout);
+        self.check_size(self.available())?;
+        while self.fill(deadline)? { self.check_size(self.available())?; }
+        let rest = self.take(self.available());
+        string::from_utf8(&rest)
+    }
+
+    /// 届いているデータを、`max`バイトまで読む。ない場合は、届くまで待つ。相手が送り終えた場合は、空になる
+    pub fn read_bytes(&mut self, max: i32) -> Result<Vec<u8>, Error> {
+        if max <= 0 { return Err(Error::new(ErrorKind::InvalidInput, "The number of bytes to read must be positive.")); }
+        if self.available() == 0 { self.fill(deadline(self.timeout))?; }
+        Ok(self.take(self.available().min(max)))
+    }
+
+    /// ちょうど`len`バイトを読む。その前に相手が送り終えた場合は、`UnexpectedEof`のエラーになる
+    pub fn read_exact(&mut self, len: i32) -> Result<Vec<u8>, Error> {
+        if len < 0 { return Err(Error::new(ErrorKind::InvalidInput, "The number of bytes to read must not be negative.")); }
+        self.check_size(len)?;
+        let deadline = deadline(self.timeout);
+        while self.available() < len {
+            if !self.fill(deadline)? {
+                return Err(Error::new(ErrorKind::UnexpectedEof, "The connection was closed before all of the data was received."));
+            }
+        }
+        Ok(self.take(len))
+    }
+
+    /// `text`をUTF-8で送る。改行は加えない
+    pub fn write(&mut self, text: string) -> Result<(), Error> {
+        let bytes: Vec<u8> = run(|| UTF8Encoding::.ctor(false, true).GetBytes(text))?;
+        self.write_bytes(&bytes)
+    }
+
+    /// `bytes`の全体を送る。失敗した場合は、どこまで送ったのか分からないので、接続を切る
+    pub fn write_bytes(&mut self, bytes: &Vec<u8>) -> Result<(), Error> {
+        let socket = self.socket.raw;
+        let bytes = bytes.ToArray();
+        let deadline = deadline(self.timeout);
+        let result = run(|| {
+            let mut sent = 0;
+            while sent < bytes.len() {
+                // 0は、上限がないことを表す
+                let millis = if deadline == 0 { 0 } else { remaining(deadline).max(1) };
+                socket.set_SendTimeout(millis);
+                sent += socket.Send(&bytes, sent, bytes.len() - sent, SocketFlags::None);
+            }
+        });
+        if result.is_err() { socket.Dispose(); }
+        result
+    }
+
+    /// 送り終えたことを、相手に伝える。その後も、読むことはできる
+    pub fn shutdown_write(&mut self) -> Result<(), Error> {
+        let socket = self.socket.raw;
+        run(|| socket.Shutdown(SocketShutdown::Send))
+    }
+
+    /// `buffer`の、まだ使っていない長さ
+    fn available(&self) -> i32 { self.buffer.len() - self.position }
+
+    /// `buffer`から、`len`バイトを取り出す
+    fn take(&mut self, len: i32) -> Vec<u8> {
+        let bytes = self.buffer.GetRange(self.position, len);
+        self.position += len;
+        bytes
+    }
+
+    /// 届いたデータを、`buffer`に加える。相手が送り終えていて、もうない場合は`false`を返す
+    fn fill(&mut self, deadline: i64) -> Result<bool, Error> {
+        self.buffer.RemoveRange(0, self.position);
+        self.position = 0;
+        let socket = self.socket.raw;
+        let bytes = [0u8; 8192];
+        let len = receive(socket, deadline, || socket.Receive(&bytes))?;
+        self.buffer.AddRange(ArraySegment::.ctor(&bytes, 0, len));
+        Ok(len > 0)
+    }
+
+    fn check_size(&self, len: i32) -> Result<(), Error> {
+        if len <= self.max_size { return Ok(()); }
+        Err(Error::new(ErrorKind::TooLarge, "The received data is larger than " + self.max_size.to_string() + " bytes."))
+    }
+}
+
+/// 同じ接続を使う値を作る。全てを使い終わると切る。別のスレッドで書くために使う。
+/// `self`が既に受け取ったデータは、新しい値からは読めない
+impl Clone for TcpStream {
+    fn clone(&self) -> TcpStream {
+        TcpStream {
+            socket: self.socket.clone(), local_addr: self.local_addr, peer_addr: self.peer_addr,
+            buffer: Vec::new(), position: 0, timeout: self.timeout, max_size: self.max_size,
+        }
+    }
+}
+
+/// TCPの接続を受け付ける。使い終わると、受け付けを終える
+pub struct TcpListener { socket: SharedSocket, local_addr: string }
+
+impl TcpListener {
+    /// `127.0.0.1:7878`のような、自分の`address`で受け付ける。ポート番号が0の場合は、空いているものを選ぶ
+    pub fn bind(address: string) -> Result<TcpListener, Error> {
+        try_each(address, CancellationToken::get_None(), |address| {
+            let socket = new_socket(address, SocketType::Stream);
+            socket.Bind(address);
+            socket.Listen();
+            let local_addr = socket.get_LocalEndPoint().ToString();
+            TcpListener { socket: SharedSocket::new(socket), local_addr }
+        })
+    }
+
+    /// 受け付けているアドレス
+    pub fn local_addr(&self) -> string { self.local_addr }
+
+    /// 接続されるまで待って、その接続を返す
+    pub fn accept(&self) -> Result<TcpStream, Error> {
+        let socket = self.socket.raw;
+        loop {
+            match run(|| socket.Accept()) {
+                // 相手が既に接続を切っていると失敗するので、次の接続を待つ
+                Ok(accepted) => if let Ok(stream) = TcpStream::new(SharedSocket::from_shared(accepted)) { return Ok(stream); },
+                Err(error) if error.kind() == ErrorKind::ConnectionReset => {}
+                Err(error) => return Err(error),
+            }
+        }
+    }
+}
+
+/// UDPで、データを1つずつ送受信する。届くことや、届く順番は保証されない
+#[derive(Clone)]
+pub struct UdpSocket { socket: SharedSocket, local_addr: string, timeout: Option<Duration> }
+
+impl UdpSocket {
+    /// `127.0.0.1:7878`のような、自分の`address`を使う。ポート番号が0の場合は、空いているものを選ぶ
+    pub fn bind(address: string) -> Result<UdpSocket, Error> {
+        try_each(address, CancellationToken::get_None(), |address| {
+            let socket = new_socket(address, SocketType::Dgram);
+            if OperatingSystem::IsWindows() {
+                // Windowsでは、送った相手がいない場合に、次の受信が失敗する。
+                // 他の人が、受信を止められることになるので、無効にする(`SIO_UDP_CONNRESET`)
+                socket.IOControl(-1744830452, [0u8; 4], [0u8; 4]);
+            }
+            socket.Bind(address);
+            let local_addr = socket.get_LocalEndPoint().ToString();
+            UdpSocket { socket: SharedSocket::new(socket), local_addr, timeout: None }
+        })
+    }
+
+    /// 使っているアドレス
+    pub fn local_addr(&self) -> string { self.local_addr }
+
+    /// `recv_from`で待つ時間の上限。`None`の場合は、ずっと待つ
+    pub fn set_timeout(&mut self, timeout: Option<Duration>) { self.timeout = timeout; }
+
+    /// `address`に、`bytes`を1つのデータとして送る
+    pub fn send_to(&self, bytes: &Vec<u8>, address: string) -> Result<(), Error> {
+        let socket = self.socket.raw;
+        let bytes = bytes.ToArray();
+        try_each(address, CancellationToken::get_None(), |address| { socket.SendTo(&bytes, address); })
+    }
+
+    /// 次のデータと、送った相手のアドレスを返す
+    pub fn recv_from(&self) -> Result<(Vec<u8>, string), Error> {
+        let socket = self.socket.raw;
+        // 1つのデータの大きさは、65535バイトを超えない
+        let bytes = [0u8; 65535];
+        let any = if socket.get_AddressFamily() == AddressFamily::InterNetworkV6 { IPAddress::IPv6Any } else { IPAddress::Any };
+        let mut from = IPEndPoint::.ctor(any, 0) as EndPoint;
+        let len = receive(socket, deadline(self.timeout), || socket.ReceiveFrom(&bytes, &mut from))?;
+        let mut data = Vec::new();
+        data.AddRange(ArraySegment::.ctor(&bytes, 0, len));
+        Ok((data, from.ToString()))
+    }
+}
+
+/// 複数の値で共有するソケット。`clone`したものを含めて、全てを使い終わると閉じる
+struct SharedSocket {
+    raw: Shared<Socket>,
+    /// 使っている値の数
+    users: Shared<CountdownEvent>,
+}
+
+impl SharedSocket {
+    fn new(socket: Socket) -> SharedSocket { SharedSocket::from_shared(Shared::leak(socket)) }
+
+    /// 他では使っていない`socket`を閉じる責任を、引き受ける
+    fn from_shared(socket: Shared<Socket>) -> SharedSocket {
+        SharedSocket { raw: socket, users: Shared::leak(CountdownEvent::.ctor(1)) }
+    }
+}
+
+impl Clone for SharedSocket {
+    fn clone(&self) -> SharedSocket {
+        self.users.AddCount();
+        SharedSocket { raw: self.raw, users: self.users }
+    }
+}
+
+impl Drop for SharedSocket {
+    fn drop(&mut self) {
+        if self.users.Signal() {
+            self.raw.Dispose();
+            self.users.Dispose();
+        }
+    }
+}
+
+fn new_socket(address: IPEndPoint, socket_type: SocketType) -> Socket {
+    let protocol = if socket_type == SocketType::Stream { ProtocolType::Tcp } else { ProtocolType::Udp };
+    Socket::.ctor(address.get_AddressFamily(), socket_type, protocol)
+}
+
+fn connect(address: string, token: CancellationToken) -> Result<TcpStream, Error> {
+    let socket = try_each(address, token, |address| {
+        let socket = new_socket(address, SocketType::Stream);
+        // `ValueTask`のままでは、終わるまで待てない
+        socket.ConnectAsync(address, token).AsTask().GetAwaiter().GetResult();
+        SharedSocket::new(socket)
+    })?;
+    TcpStream::new(socket)
+}
+
+/// `address`が表すアドレスで、順番に`f`を実行して、最初に成功した結果を返す
+fn try_each<T>(address: string, token: CancellationToken, f: fn(IPEndPoint) -> T) -> Result<T, Error> {
+    let (host, port) = split_address(address)?;
+    let mut ip = IPAddress::Any;
+    let addresses: Vec<IPAddress> = if IPAddress::TryParse(host, &mut ip) {
+        let mut addresses = Vec::new();
+        addresses.push(ip);
+        addresses
+    } else {
+        run(|| Dns::GetHostAddressesAsync(host, token).GetAwaiter().GetResult())?
+    };
+    let mut error = Error::new(ErrorKind::NotFound, "Could not find the address of `" + host + "`.");
+    for ip in &addresses {
+        let ip = *ip;
+        match run(|| f(IPEndPoint::.ctor(ip, port as i32))) {
+            Ok(value) => return Ok(value),
+            Err(e) => error = e,
+        }
+    }
+    Err(error)
+}
+
+/// `localhost:80`のような`address`を、名前とポート番号に分ける
+fn split_address(address: string) -> Result<(string, u16), Error> {
+    let error = |message: string| Error::new(ErrorKind::InvalidInput, "Invalid address `" + address + "`: " + message);
+    let colon = address.LastIndexOf(':');
+    let mut port = 0u16;
+    if colon < 0 || !UInt16::TryParse(address.Substring(colon + 1), NumberStyles::None, CultureInfo::get_InvariantCulture(), &mut port) {
+        return Err(error("expected a port number at the end, as in `localhost:80`."));
+    }
+    let host = address.Substring(0, colon);
+    if host.starts_with("[") && host.ends_with("]") { return Ok((host.Substring(1, host.len() - 2), port)); }
+    if host.contains(":") { return Err(error("write `[` and `]` around the IPv6 address, as in `[::1]:80`.")); }
+    // 空の場合は、.NETでは自分のアドレスになる
+    if host == "" { return Err(error("expected a name or an IP address before `:`.")); }
+    Ok((host, port))
+}
+
+/// `timeout`が過ぎる時刻。上限がない場合は0
+fn deadline(timeout: Option<Duration>) -> i64 {
+    match timeout {
+        // 1ミリ秒より短い部分は、切り上げる
+        Some(timeout) => Environment::get_TickCount64() + timeout.as_millis() + if timeout.as_nanos() % 1000000 > 0 { 1 } else { 0 },
+        None => 0,
+    }
+}
+
+/// `deadline`までのミリ秒。`Poll`で待てる時間に収める
+fn remaining(deadline: i64) -> i32 {
+    (deadline - Environment::get_TickCount64()).max(0).min(2000000) as i32
+}
+
+/// データが届くまで`deadline`まで待って、`f`で受け取る。
+/// `ReceiveTimeout`は、Windowsでは時間切れになった時にデータを失うことがあるので使わない
+fn receive(socket: Shared<Socket>, deadline: i64, f: fn() -> i32) -> Result<i32, Error> {
+    let len = run(|| {
+        while deadline != 0 {
+            let millis = remaining(deadline);
+            if socket.Poll(millis * 1000, SelectMode::SelectRead) { break; }
+            if remaining(deadline) == 0 { return -1; }
+        }
+        f()
+    })?;
+    if len < 0 { Err(Error::new(ErrorKind::TimedOut, "The operation timed out.")) } else { Ok(len) }
+}
+
+/// `f`を実行する。例外が発生した場合は、`Err`として返す
+fn run<T>(f: fn() -> T) -> Result<T, Error> {
+    catch(f).map_err(|exception| from_exception(exception))
+}
+
+fn from_exception(exception: System::Exception) -> Error {
+    // `SocketException`を継承した型の場合もある
+    let kind = match catch(|| (exception as SocketException).get_SocketErrorCode()) {
+        Ok(SocketError::ConnectionRefused) => ErrorKind::ConnectionRefused,
+        Ok(SocketError::ConnectionReset | SocketError::ConnectionAborted | SocketError::NotConnected | SocketError::Shutdown) => ErrorKind::ConnectionReset,
+        Ok(SocketError::TimedOut) => ErrorKind::TimedOut,
+        Ok(SocketError::AddressAlreadyInUse) => ErrorKind::AddrInUse,
+        Ok(SocketError::AddressNotAvailable) => ErrorKind::InvalidInput,
+        Ok(SocketError::AccessDenied) => ErrorKind::PermissionDenied,
+        Ok(SocketError::HostNotFound | SocketError::NoData | SocketError::TryAgain) => ErrorKind::NotFound,
+        Ok(SocketError::MessageSize) => ErrorKind::TooLarge,
+        Ok(_) => ErrorKind::Other,
+        Err(_) => match exception.GetType().get_FullName() {
+            "System.OperationCanceledException" | "System.Threading.Tasks.TaskCanceledException" => return Error::new(ErrorKind::TimedOut, "The operation timed out."),
+            // `write`に失敗して、接続を切った後
+            "System.ObjectDisposedException" => return Error::new(ErrorKind::ConnectionReset, "The connection is closed."),
+            "System.ArgumentOutOfRangeException" => ErrorKind::InvalidInput,
+            _ => return Error::from_exception(exception),
+        },
+    };
+    Error::new(kind, exception.get_Message())
+}

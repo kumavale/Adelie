@@ -6,7 +6,10 @@ use std::env::consts::EXE_SUFFIX;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::thread;
+use std::time::{Duration, Instant};
 
+mod http;
 mod linked;
 
 macro_rules! e2e_tests {
@@ -75,6 +78,7 @@ e2e_tests! {
     implicitret,
     iterator,
     iterator_methods,
+    json,
     let_pattern,
     #[cfg_attr(not(windows), ignore = "Windows Forms is only available on Windows")]
     inheritance,
@@ -88,6 +92,7 @@ e2e_tests! {
     r#match,
     method,
     r#mod,
+    net,
     never,
     noret,
     operators,
@@ -102,6 +107,7 @@ e2e_tests! {
     string,
     r#struct,
     temporary,
+    thread,
     trait_search,
     traits,
     try_op,
@@ -297,6 +303,98 @@ fn modules() {
     );
 }
 
+/// `include_str!`などで埋め込んだファイルは、実行する時にはなくてもよい
+#[test]
+fn embedded_files() {
+    let dir = output_dir("embedded_files");
+    fs::remove_dir_all(&dir).unwrap();
+    // 文字列リテラルとして出力できる長さを超えるもの
+    let long = "あ".repeat(400_000) + "end";
+    let bytes = (0..=255).collect::<Vec<u8>>();
+    let files: [(&str, &[u8]); 12] = [
+        ("main.ad", EMBEDDING.as_bytes()),
+        ("sub/inner.ad", EMBEDDING_INNER.as_bytes()),
+        ("message.txt", "{x}\r\n\"\\日本語😀\0".as_bytes()),
+        ("bom.txt", "\u{feff}bom".as_bytes()),
+        ("long.txt", long.as_bytes()),
+        ("bytes.bin", &bytes),
+        ("empty.txt", b""),
+        ("ui/index.html", b"<html>"),
+        ("ui/css/main.css", b"body {}"),
+        ("ui/日本語/a b.txt", b"text"),
+        ("ui/.env", b"HIDDEN_FILE"),
+        ("ui/.git/config", b"HIDDEN_DIRECTORY"),
+    ];
+    for (path, content) in files {
+        let path = dir.join(path);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, content).unwrap();
+    }
+    fs::create_dir(dir.join("ui/empty")).unwrap();
+    compile_file(&dir, "main");
+
+    let data = fs::read(executable(&dir, "main")).unwrap();
+    let contains = |text: &[u8]| data.windows(text.len()).any(|bytes| bytes == text);
+    assert!(contains(b"body {}"));
+    assert!(!contains(b"HIDDEN"));
+
+    let other = output_dir("embedded_files_moved");
+    fs::copy(executable(&dir, "main"), executable(&other, "main")).unwrap();
+    run(Command::new(executable(&other, "main")).current_dir(&other));
+}
+
+const EMBEDDING: &str = r#"
+use std::embed::Dir;
+mod sub { pub mod inner; }
+
+struct App { files: Dir, icon: Vec<u8> }
+
+fn main() {
+    assert_eq!(include_str!("message.txt"), "{x}\r\n\"\\日本語😀\0");
+    assert_eq!("{}".len() + include_str!("bom.txt",).len(), 5);
+    assert_eq!(include_str!("bom.txt"), "bom");
+    assert_eq!(include_str!("empty.txt"), "");
+    let long = include_str!("long.txt");
+    assert_eq!(long.len(), 400003);
+    assert!(long.starts_with("ああ"));
+    assert!(long.ends_with("あend"));
+
+    let mut bytes = include_bytes!("bytes.bin");
+    assert_eq!(bytes.len(), 256);
+    for i in 0..256 { assert_eq!(bytes[i] as i32, i); }
+    // 毎回、新しい値になる
+    bytes[0] = 1u8;
+    for _ in 0..2 { assert_eq!(include_bytes!("bytes.bin")[0], 0u8); }
+    assert_eq!(include_bytes!("empty.txt").len(), 0);
+
+    let app = App { files: include_dir!("ui"), icon: include_bytes!("./ui/../bytes.bin") };
+    assert_eq!(app.icon.len(), 256);
+    let paths = app.files.paths();
+    assert_eq!(paths.len(), 3);
+    assert_eq!(paths[0], "css/main.css");
+    assert_eq!(paths[1], "index.html");
+    assert_eq!(paths[2], "日本語/a b.txt");
+    assert_eq!(text(&app.files, "index.html"), "<html>");
+    assert_eq!(text(&app.files, "css/main.css"), "body {}");
+    assert_eq!(text(&app.files, "日本語/a b.txt"), "text");
+    assert!(app.files.contains("index.html"));
+    for path in [".env", ".git/config", "css", "Index.html", "./index.html", ""] {
+        assert!(!app.files.contains(path));
+        assert!(app.files.get(path).is_none());
+    }
+    assert_eq!(include_dir!("ui/empty").paths().len(), 0);
+    assert_eq!(sub::inner::index(), "<html>");
+}
+
+fn text(files: &Dir, path: string) -> string {
+    System::Text::Encoding::get_UTF8().GetString(files.get(path).unwrap())
+}
+"#;
+
+const EMBEDDING_INNER: &str = r#"
+pub fn index() -> string { include_str!("../ui/index.html") }
+"#;
+
 #[test]
 fn example_modules() {
     let dir = output_dir("example_modules");
@@ -390,6 +488,114 @@ fn example_counter() {
     compile("console", "fn main() {}");
     assert_eq!(subsystem(&executable(&output_dir("console"), "console")), 3);
     assert!(contains("counter", WINDOWS_DESKTOP) && !contains("console", WINDOWS_DESKTOP));
+}
+
+/// `std::webview`を使うプログラム。ウィンドウを開かずに確認できることだけを確認する
+#[test]
+#[cfg_attr(not(windows), ignore = "std::webview is only available on Windows")]
+fn webview_program() {
+    let name = "webview_program";
+    let dir = output_dir(name);
+    fs::create_dir_all(dir.join("ui")).unwrap();
+    fs::write(dir.join("ui/index.html"), "").unwrap();
+    let source = |stmts: &str| format!("use std::webview::Window; fn main() {{ {stmts} }}");
+    let run = |stmts: &str| {
+        let output = compile(name, &source(stmts)).output().unwrap();
+        (
+            output.status.code().unwrap(),
+            String::from_utf8_lossy(&output.stdout).into_owned(),
+        )
+    };
+
+    // 標準ライブラリだけがWindows Formsを使う場合も、ウィンドウを表示するプログラムになる
+    let new = "let mut window = Window::new(\"com.example.test\", include_dir!(\"ui\"));";
+    let (code, stdout) = run(&format!(
+        "{new} if std::env::args().len() > 1 {{ window.run(); }}"
+    ));
+    assert_eq!((code, stdout.as_str()), (0, ""));
+    assert_eq!(subsystem(&executable(&dir, name)), 2);
+    assert!(contains(name, WINDOWS_DESKTOP));
+    assert!(contains(name, "STAThreadAttribute"));
+
+    for identifier in [
+        "",
+        "test",
+        "com.",
+        "..",
+        "com..a",
+        "com.a/b",
+        "com.a\\\\b",
+        "c:.a",
+        "com.テスト",
+    ] {
+        let (code, stdout) = run(&format!(
+            "Window::new(\"{identifier}\", include_dir!(\"ui\"));"
+        ));
+        assert_eq!(code, 101, "{identifier}");
+        assert!(
+            stdout.contains("cannot be used as an identifier")
+                && stdout.contains(&format!("{name}.ad:1:")),
+            "{stdout}"
+        );
+    }
+    let (code, stdout) = run(&format!(
+        "{new} window.command(\"a\", |n: i32| n); window.command(\"a\", |n: i32| n);"
+    ));
+    assert_eq!(code, 101);
+    assert!(
+        stdout.contains("the command `a` already exists"),
+        "{stdout}"
+    );
+    let (code, stdout) = run(&format!("{new} window.set_size(0, 1);"));
+    assert_eq!(code, 101);
+    assert!(stdout.contains("must be positive"), "{stdout}");
+
+    fs::rename(dir.join("ui/index.html"), dir.join("ui/a.html")).unwrap();
+    let (code, stdout) = run("Window::new(\"com.example.test\", include_dir!(\"ui\"));");
+    assert_eq!(code, 101);
+    assert!(stdout.contains("does not contain `index.html`"), "{stdout}");
+}
+
+/// ウィンドウを開いて、ページとの間の通信を確認する。
+/// WebView2は、`%LOCALAPPDATA%\com.example.adelie-test`に、ページのデータを保存する
+#[test]
+#[ignore = "requires the WebView2 Runtime, and opens a window"]
+fn webview_window() {
+    let dir = output_dir("webview");
+    copy_dir(&tests_dir().join("webview"), &dir);
+    fs::write(dir.join("ui/sub/名前 1.txt"), "こんにちは").unwrap();
+    let mut child = compile_file(&dir, "main")
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    // エラーのダイアログを表示した場合は、終了しない
+    let start = Instant::now();
+    while child.try_wait().unwrap().is_none() {
+        if start.elapsed() > Duration::from_secs(60) {
+            child.kill().unwrap();
+        }
+        thread::sleep(Duration::from_millis(50));
+    }
+    let output = child.wait_with_output().unwrap();
+    let source = fs::read_to_string(dir.join("main.ad")).unwrap();
+    assert_eq!(
+        String::from_utf8_lossy(&output.stdout).replace("\r\n", "\n"),
+        expected_stdout(&source),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert!(output.status.success());
+}
+
+/// ウィンドウを表示し続けるので、コンパイルだけを確認する
+#[test]
+#[cfg_attr(not(windows), ignore = "std::webview is only available on Windows")]
+fn example_todo() {
+    let dir = output_dir("todo");
+    copy_dir(&tests_dir().join("../examples/todo"), &dir);
+    compile_file(&dir, "main");
 }
 
 /// 文字列リテラルに、ILでの型の書き方があっても、その型を使うプログラムにはならない

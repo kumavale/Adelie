@@ -21,6 +21,7 @@ use crate::codegen::drops::Drops;
 use crate::codegen::inst::Inst;
 use crate::codegen::unit::Adapter;
 use crate::dotnet::assembly::{LinkedAssembly, load_linked};
+use crate::embed::Resource;
 use crate::error::{Errors, Location, e0000, e0012};
 use crate::program::callee::{Callee, Projection};
 use crate::program::class::{Class, ClassKind, EnumDef, Impl};
@@ -80,6 +81,8 @@ pub struct Program<'a> {
     pub name: String,
     /// 最初のファイルがあるディレクトリ
     pub dir: PathBuf,
+    /// `include_str!`などで読み込んだファイル
+    pub resource: Resource,
     pub namespace: Rc<RefCell<NameSpace<'a>>>,
     pub current_namespace: Rc<RefCell<NameSpace<'a>>>,
     /// `extern`の中の型。`extern`を書いたモジュールに関わらず、同じ名前空間の同じ名前の型は、同じ型になる
@@ -160,6 +163,7 @@ impl<'a> Program<'a> {
                 .parent()
                 .map(Path::to_path_buf)
                 .unwrap_or_default(),
+            resource: Resource::default(),
             namespace: Rc::clone(&namespace),
             current_namespace: namespace,
             foreign_classes: vec![],

@@ -161,7 +161,8 @@ impl<'a> Parser<'a> {
                             format!("implement the trait: `impl {of_trait} for {name} {{ .. }}`")
                         }
                         _ => {
-                            "`Clone`, `Copy`, `Default`, `Eq` and `Ord` can be derived".to_string()
+                            "`Clone`, `Copy`, `Default`, `Eq`, `FromJson`, `Ord` and `ToJson` can be derived"
+                                .to_string()
                         }
                     });
                 }

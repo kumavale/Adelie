@@ -171,6 +171,11 @@ msgstr "電卓"
 msgid "Windows Forms Application"
 msgstr "Windows Forms Application"
 
+#: src/SUMMARY.md
+#: src/sample/webview-application.md
+msgid "WebView Application"
+msgstr "WebView Application"
+
 #: src/introduction.md
 msgid "What is Adelie?"
 msgstr "Adelie とは"
@@ -479,8 +484,8 @@ msgid "To write it to another place, specify a file or a directory with `-o`. If
 msgstr "別の場所に出力するには、`-o`でファイルかディレクトリを指定します。存在しないディレクトリを指定する場合は、最後に`/`を付けます。"
 
 #: src/getting-started/compile-and-run.md
-msgid "The executable files of programs that use [Windows Forms](../sample/windows-forms-application.md) do not open a console when they start. To see the output of `println!` and `panic!`, run them with `adelie run`."
-msgstr "[Windows Forms](../sample/windows-forms-application.md)を使うプログラムの実行ファイルは、起動してもコンソールを開きません。`println!`や`panic!`の表示を見るには、`adelie run`で実行します。"
+msgid "The executable files of programs that use [Windows Forms](../sample/windows-forms-application.md) or [`std::webview`](../standard-library/std.md#stdwebview) do not open a console when they start. To see the output of `println!` and `panic!`, run them with `adelie run`."
+msgstr "[Windows Forms](../sample/windows-forms-application.md)か[`std::webview`](../standard-library/std.md#stdwebview)を使うプログラムの実行ファイルは、起動した時にコンソールを開きません。`println!`や`panic!`の出力を見る場合は、`adelie run`で実行してください。"
 
 #: src/getting-started/compile-and-run.md
 msgid "Licenses when distributing"
@@ -497,6 +502,10 @@ msgstr "Adelie以外のものは、それぞれのライセンスに従ってく
 #: src/getting-started/compile-and-run.md
 msgid "The executable file also contains the program that starts .NET ([MIT](https://github.com/dotnet/runtime/blob/main/LICENSE.TXT)). The compiler writes its copyright notice and license into the executable file."
 msgstr "実行ファイルには、.NETの起動用のプログラム([MIT](https://github.com/dotnet/runtime/blob/main/LICENSE.TXT))も入ります。その著作権とライセンスの文章は、コンパイラが実行ファイルの中に書き込みます。"
+
+#: src/getting-started/compile-and-run.md
+msgid "The executable file contains the files embedded with [`include_str!`](../standard-library/builtin.md#include_str) and so on."
+msgstr "実行ファイルには、[`include_str!`](../standard-library/builtin.md#include_str)などで埋め込んだファイルも含まれます。"
 
 #: src/getting-started/compile-and-run.md
 msgid "The [dlls specified with `#[link]`](../syntax/foreign-function-interface.md) are separate from the executable file."
@@ -518,6 +527,7 @@ msgstr "ファイル"
 #: src/syntax/closure.md
 #: src/syntax/struct.md
 #: src/syntax/module.md
+#: src/syntax/dotnet-library.md
 #: src/standard-library/builtin.md
 #: src/standard-library/primitive.md
 #: src/standard-library/std.md
@@ -566,6 +576,14 @@ msgid "The IL that `main.dll` is made from. It is not needed to run the program"
 msgstr "`main.dll`の元になるIL。実行には必要ありません"
 
 #: src/getting-started/compile-and-run.md
+msgid "`main.embedded`"
+msgstr "`main.embedded`"
+
+#: src/getting-started/compile-and-run.md
+msgid "The files embedded with [`include_bytes!`](../standard-library/builtin.md#include_str) and so on, which `main.il` uses. It is not needed to run the program"
+msgstr "[`include_bytes!`](../standard-library/builtin.md#include_str)などで埋め込んだファイル。`main.il`が使う。実行には必要ない"
+
+#: src/getting-started/compile-and-run.md
 msgid "`adelie run` also creates these files and runs them."
 msgstr "`adelie run`も、これらのファイルを作って実行します。"
 
@@ -582,9 +600,11 @@ msgid "`adelie check` only looks for errors, without creating any files."
 msgstr "`adelie check`を使うと、ファイルを作らずに、エラーだけを調べることができます。"
 
 #: src/getting-started/compile-and-run.md
+#: src/syntax/data-types.md
 #: src/syntax/variable.md
 #: src/syntax/type-inference.md
 #: src/syntax/control.md
+#: src/syntax/function.md
 #: src/syntax/closure.md
 #: src/syntax/struct.md
 #: src/syntax/ownership.md
@@ -595,6 +615,7 @@ msgstr "`adelie check`を使うと、ファイルを作らずに、エラーだ�
 #: src/syntax/standard-trait.md
 #: src/syntax/iterator.md
 #: src/syntax/module.md
+#: src/syntax/dotnet-library.md
 msgid "// compile error\n"
 msgstr "// compile error\n"
 
@@ -775,6 +796,7 @@ msgid "Value types"
 msgstr "値型"
 
 #: src/syntax/data-types.md
+#: src/standard-library/primitive.md
 msgid "Integer types"
 msgstr "整数型"
 
@@ -1176,6 +1198,7 @@ msgstr "ユニット型"
 
 #: src/syntax/data-types.md
 #: src/syntax/standard-trait.md
+#: src/standard-library/std.md
 msgid "`()`"
 msgstr "`()`"
 
@@ -1194,6 +1217,7 @@ msgstr "[戻り値を指定しない関数](function.md#戻り値)や、`else`�
 #: src/syntax/data-types.md
 #: src/syntax/foreign-function-interface.md
 #: src/standard-library/builtin.md
+#: src/standard-library/std.md
 msgid "\"hello\""
 msgstr "\"hello\""
 
@@ -1210,12 +1234,15 @@ msgid "// The result of a closure that returns no value is `()`, so this is a va
 msgstr "// 値を返さないクロージャの結果は`()`になるので、`Option<()>`型の値になる\n"
 
 #: src/syntax/data-types.md
+#: src/syntax/variable.md
 #: src/syntax/closure.md
 #: src/syntax/struct.md
 #: src/syntax/ownership.md
 #: src/syntax/generics.md
+#: src/syntax/standard-trait.md
 #: src/syntax/comment.md
 #: src/syntax/dotnet-library.md
+#: src/standard-library/std.md
 msgid "// 1\n"
 msgstr "// 1\n"
 
@@ -1232,6 +1259,7 @@ msgid "Tuple types"
 msgstr "タプル型"
 
 #: src/syntax/data-types.md
+#: src/syntax/dotnet-library.md
 msgid "`(i32, string)`"
 msgstr "`(i32, string)`"
 
@@ -1382,6 +1410,7 @@ msgstr "\"bye\""
 
 #: src/syntax/data-types.md
 #: src/syntax/control.md
+#: src/syntax/struct.md
 #: src/syntax/pattern.md
 #: src/syntax/standard-trait.md
 msgid "\"{}, {}\""
@@ -1488,6 +1517,7 @@ msgid "A sequence of values of the same type. The length is part of the type, an
 msgstr "同じ型の値を並べたものです。長さは型の一部で、変えられません。"
 
 #: src/syntax/data-types.md
+#: src/syntax/standard-trait.md
 msgid "`[T; N]`"
 msgstr "`[T; N]`"
 
@@ -1537,7 +1567,6 @@ msgid "An array whose length can be changed."
 msgstr "長さを変えられる配列です。"
 
 #: src/syntax/data-types.md
-#: src/syntax/iterator.md
 #: src/standard-library/std.md
 msgid "Vec"
 msgstr "Vec"
@@ -1640,6 +1669,7 @@ msgid "// 3000000042\n"
 msgstr "// 3000000042\n"
 
 #: src/syntax/data-types.md
+#: src/syntax/variable.md
 #: src/syntax/type-inference.md
 #: src/syntax/closure.md
 #: src/syntax/pattern.md
@@ -1648,6 +1678,7 @@ msgstr "// 3000000042\n"
 #: src/syntax/iterator.md
 #: src/syntax/dotnet-library.md
 #: src/syntax/foreign-function-interface.md
+#: src/standard-library/std.md
 msgid "// 3\n"
 msgstr "// 3\n"
 
@@ -1765,6 +1796,7 @@ msgid "If you do not need the value, write `_` instead of the name, or start the
 msgstr "値が不要な場合は、名前の代わりに`_`を書くか、名前を`_`で始めます。"
 
 #: src/syntax/variable.md
+#: src/standard-library/std.md
 msgid "\"Hello\""
 msgstr "\"Hello\""
 
@@ -1791,6 +1823,7 @@ msgid "// This makes it a `Vec<string>`\n"
 msgstr "// `Vec<string>`になる\n"
 
 #: src/syntax/type-inference.md
+#: src/syntax/function.md
 #: src/syntax/struct.md
 #: src/syntax/pattern.md
 #: src/syntax/generics.md
@@ -1830,6 +1863,7 @@ msgid "\"a b c\""
 msgstr "\"a b c\""
 
 #: src/syntax/type-inference.md
+#: src/syntax/closure.md
 #: src/syntax/trait.md
 #: src/syntax/iterator.md
 msgid "\" \""
@@ -1855,8 +1889,11 @@ msgstr "構造体のフィールド"
 msgid "It is also a compile error if there is nothing that determines the type."
 msgstr "また、型を決めるための手がかりがない場合は、コンパイルエラーになります。"
 
+#: src/syntax/data-types.md
 #: src/syntax/type-inference.md
 #: src/syntax/control.md
+#: src/syntax/function.md
+#: src/syntax/struct.md
 #: src/syntax/ownership.md
 #: src/syntax/pattern.md
 #: src/syntax/option-result.md
@@ -1864,6 +1901,7 @@ msgstr "また、型を決めるための手がかりがない場合は、コン
 #: src/syntax/trait.md
 #: src/syntax/standard-trait.md
 #: src/standard-library/primitive.md
+#: src/standard-library/std.md
 msgid "// 0\n"
 msgstr "// 0\n"
 
@@ -1970,7 +2008,9 @@ msgstr "'c'"
 msgid "// a b c\n"
 msgstr "// a b c\n"
 
+#: src/syntax/data-types.md
 #: src/syntax/control.md
+#: src/syntax/pattern.md
 #: src/syntax/option-result.md
 #: src/syntax/iterator.md
 #: src/syntax/dotnet-library.md
@@ -2230,6 +2270,8 @@ msgstr ""
 #: src/syntax/generics.md
 #: src/syntax/standard-trait.md
 #: src/syntax/iterator.md
+#: src/standard-library/primitive.md
+#: src/standard-library/std.md
 msgid "// 2\n"
 msgstr "// 2\n"
 
@@ -2367,8 +2409,8 @@ msgid "The shared variables can be used even after the outer function has ended.
 msgstr "共有した変数は、外側の関数が終わった後も使うことができます。"
 
 #: src/syntax/closure.md
-msgid "However, `&T` [references](ownership.md) and the values that call [`drop`](ownership.md#dropping-values) cannot be used in a closure. `&self` is also a reference, so store the fields you need in variables first."
-msgstr "ただし、`&T`の[参照](ownership.md)と、[`drop`](ownership.md#値の破棄)を呼び出す値は、クロージャの中で使えません。`&self`も参照なので、必要なフィールドを、先に変数に入れてください。"
+msgid "However, `&T` [references](ownership.md) and the values that call [`drop`](ownership.md#dropping-values) cannot be used in a closure. `&self` is also a reference, so store the fields you need in variables first. To pass a value that calls `drop` to another thread, use [`std::thread::spawn_with`](../standard-library/std.md#stdthread)."
+msgstr "ただし、`&T`の[参照](ownership.md)と、[`drop`](ownership.md#値の破棄)を呼び出す値は、クロージャの中で使えません。`&self`も参照なので、必要なフィールドを、先に変数に入れてください。`drop`を呼び出す値を別のスレッドに渡すには、[`std::thread::spawn_with`](../standard-library/std.md#stdthread)を使ってください。"
 
 #: src/syntax/closure.md
 msgid "An [iterator](iterator.md#arrays-and-vec) created with `v.iter()` also refers to `v`. If `v` is a reference received as an argument, a closure that uses the iterator cannot be returned from the function. Create the iterator with `v.clone().into_iter()` instead."
@@ -2436,6 +2478,7 @@ msgstr ""
 "[ジェネリックな関数](generics.md)は、`id::<i32>`のように型引数を書くか、入れる先の型から決まる場合に使えます。  \n"
 "メソッド、コンストラクタ、`Vec::new`と、オーバーロードされた.NETのメソッドは、値として使えません。クロージャの中で呼び出してください。"
 
+#: src/syntax/data-types.md
 #: src/syntax/closure.md
 #: src/syntax/iterator.md
 #: src/syntax/dotnet-library.md
@@ -2539,6 +2582,7 @@ msgstr "`値.関数名()`で呼び出す。値を[移動](ownership.md)する"
 msgid "Use a method that receives `self` without `&` to take a value out and return it, or to change the value and return it. If the type does not implement [`Copy`](standard-trait.md#copy), the original variable cannot be used after the call. With `mut self`, the method can change the value it received."
 msgstr "`&`のない`self`を受け取るメソッドは、値を取り出して返す場合や、値を作り替えて返す場合に使います。[`Copy`](standard-trait.md#copy)を実装していない型の場合、呼び出した後は、元の変数を使えません。`mut self`と書くと、受け取った値を変更できます。"
 
+#: src/syntax/data-types.md
 #: src/syntax/struct.md
 #: src/syntax/generics.md
 #: src/syntax/trait.md
@@ -2546,9 +2590,11 @@ msgstr "`&`のない`self`を受け取るメソッドは、値を取り出して
 #: src/syntax/iterator.md
 #: src/syntax/dotnet-library.md
 #: src/standard-library/builtin.md
+#: src/standard-library/std.md
 msgid "\"a\""
 msgstr "\"a\""
 
+#: src/syntax/data-types.md
 #: src/syntax/struct.md
 #: src/syntax/generics.md
 #: src/syntax/trait.md
@@ -2557,6 +2603,7 @@ msgid "\"b\""
 msgstr "\"b\""
 
 #: src/syntax/struct.md
+#: src/syntax/dotnet-library.md
 msgid "Notes"
 msgstr "注意点"
 
@@ -2674,10 +2721,13 @@ msgstr "[ジェネリクス](generics.md)の型引数`T`。どの型になるか
 msgid "The types that you define are copied if they implement [`Copy`](standard-trait.md#copy). Type parameters are copied if they have the bound `T: Copy`."
 msgstr "自分で定義した型は、[`Copy`](standard-trait.md#copy)を実装すると、コピーされるようになります。型引数は、`T: Copy`という条件を付けると、コピーされるようになります。"
 
+#: src/syntax/data-types.md
+#: src/syntax/closure.md
 #: src/syntax/ownership.md
 #: src/syntax/generics.md
 #: src/syntax/standard-trait.md
 #: src/syntax/iterator.md
+#: src/standard-library/std.md
 msgid "\"{} {}\""
 msgstr "\"{} {}\""
 
@@ -2730,6 +2780,7 @@ msgid "// `first` is not used anymore\n"
 msgstr "// `first`は、もう使わない\n"
 
 #: src/syntax/ownership.md
+#: src/standard-library/std.md
 msgid "// 2 1\n"
 msgstr "// 2 1\n"
 
@@ -3111,6 +3162,7 @@ msgstr "// left edge: 5\n"
 msgid "// right button\n"
 msgstr "// right button\n"
 
+#: src/syntax/struct.md
 #: src/syntax/pattern.md
 msgid "// 3, 4\n"
 msgstr "// 3, 4\n"
@@ -3255,6 +3307,8 @@ msgstr "関数や[クロージャ](closure.md)の仮引数"
 msgid "Before `in` of [`for`](control.md#for)"
 msgstr "[`for`](control.md#for)の`in`の前"
 
+#: src/syntax/data-types.md
+#: src/syntax/type-inference.md
 #: src/syntax/pattern.md
 msgid "\"{a} {b}\""
 msgstr "\"{a} {b}\""
@@ -3385,7 +3439,9 @@ msgstr "// Ok(())\n"
 
 #: src/syntax/option-result.md
 #: src/syntax/iterator.md
+#: src/standard-library/std.md
 #: src/sample/calculator.md
+#: src/sample/webview-application.md
 msgid "\"\""
 msgstr "\"\""
 
@@ -3410,14 +3466,17 @@ msgid "If you add `?` after an expression, the value inside `Some` or `Ok` is ta
 msgstr "式の後ろに`?`を付けると、`Some`か`Ok`の場合は、中の値を取り出します。`None`か`Err`の場合は、その値を返して、関数から戻ります。"
 
 #: src/syntax/option-result.md
+#: src/syntax/dotnet-library.md
 msgid "\"1\""
 msgstr "\"1\""
 
 #: src/syntax/option-result.md
+#: src/syntax/dotnet-library.md
 msgid "\"2\""
 msgstr "\"2\""
 
 #: src/syntax/option-result.md
+#: src/syntax/dotnet-library.md
 msgid "// Ok(3)\n"
 msgstr "// Ok(3)\n"
 
@@ -3556,6 +3615,7 @@ msgid "You can define structs and functions whose types are decided later."
 msgstr "型を後から決める構造体や関数を定義することができます。"
 
 #: src/syntax/generics.md
+#: src/standard-library/std.md
 msgid "// b\n"
 msgstr "// b\n"
 
@@ -3604,6 +3664,7 @@ msgid "\"one\""
 msgstr "\"one\""
 
 #: src/syntax/generics.md
+#: src/syntax/dotnet-library.md
 msgid "\"two\""
 msgstr "\"two\""
 
@@ -3671,6 +3732,7 @@ msgstr "\"fig\""
 msgid "\"banana\""
 msgstr "\"banana\""
 
+#: src/syntax/function.md
 #: src/syntax/generics.md
 msgid "\"apple\""
 msgstr "\"apple\""
@@ -3896,6 +3958,7 @@ msgid "\"on\""
 msgstr "\"on\""
 
 #: src/syntax/trait.md
+#: src/syntax/dotnet-library.md
 msgid "\"abc\""
 msgstr "\"abc\""
 
@@ -4071,8 +4134,16 @@ msgid "Take the values out one by one with `for`, and use `map` and so on"
 msgstr "`for`で値を1つずつ取り出す、`map`などを使う"
 
 #: src/syntax/standard-trait.md
-msgid "Import the names of the operator traits before using them, as in `use std::ops::Add;`. The other traits can be used without `use`."
-msgstr "演算子のトレイトの名前は、`use std::ops::Add;`のように取り込んでから使います。それ以外のトレイトは、`use`を書かずに使えます。"
+msgid "[`ToJson`, `FromJson`](../standard-library/std.md#stdjson)"
+msgstr "[`ToJson`, `FromJson`](../standard-library/std.md#stdjson)"
+
+#: src/syntax/standard-trait.md
+msgid "Convert to and from JSON"
+msgstr "JSONとの変換"
+
+#: src/syntax/standard-trait.md
+msgid "Import the names of the operator traits, `ToJson` and `FromJson` before using them, as in `use std::ops::Add;`. This is not necessary to derive them. The other traits can be used without `use`."
+msgstr "演算子のトレイトと、`ToJson`、`FromJson`の名前は、`use std::ops::Add;`のように取り込んでから使います。`#[derive(..)]`に書くだけの場合は、必要ありません。それ以外のトレイトは、`use`を書かずに使えます。"
 
 #: src/syntax/standard-trait.md
 msgid "Deriving traits"
@@ -4311,6 +4382,7 @@ msgid "// 10, 20\n"
 msgstr "// 10, 20\n"
 
 #: src/syntax/standard-trait.md
+#: src/syntax/dotnet-library.md
 #: src/standard-library/std.md
 msgid "Function"
 msgstr "関数"
@@ -4417,6 +4489,7 @@ msgid "Calculating with an operator [moves](ownership.md) the values. To use the
 msgstr "演算子で計算すると、値は[移動](ownership.md)します。同じ値を何度も使うには、上の`Point`のように`Copy`を実装するか、`clone()`で複製します。"
 
 #: src/syntax/standard-trait.md
+#: src/standard-library/std.md
 msgid "\"start\""
 msgstr "\"start\""
 
@@ -4487,6 +4560,7 @@ msgid "`Vec<T>`"
 msgstr "`Vec<T>`"
 
 #: src/syntax/standard-trait.md
+#: src/standard-library/std.md
 msgid "`Box<T>`"
 msgstr "`Box<T>`"
 
@@ -4542,6 +4616,7 @@ msgstr "範囲"
 msgid "`a..b` and `a..=b` are iterators. You can not only write them directly in `for`, but also store them in variables and pass them to functions. They work with integers and characters."
 msgstr "`a..b`と`a..=b`は、イテレータです。`for`に直接書くだけでなく、変数に入れたり、関数に渡したりできます。整数と文字の値を繰り返せます。"
 
+#: src/syntax/pattern.md
 #: src/syntax/iterator.md
 msgid "// 1 4\n"
 msgstr "// 1 4\n"
@@ -5490,6 +5565,7 @@ msgstr ""
 "クラスの値は、継承元のクラスや`Object`に変換できます。引数に渡す時は、自動的に変換されます。  \n"
 "`as`を使うと、継承元から元の型に戻すことができます。実際の型と異なる場合は、.NETの例外が発生します。"
 
+#: src/syntax/variable.md
 #: src/syntax/dotnet-library.md
 msgid "// 42\n"
 msgstr "// 42\n"
@@ -5711,6 +5787,7 @@ msgid "\"lib/MyLibrary.dll\""
 msgstr "\"lib/MyLibrary.dll\""
 
 #: src/syntax/foreign-function-interface.md
+#: src/standard-library/builtin.md
 msgid "\"Adelie\""
 msgstr "\"Adelie\""
 
@@ -6051,6 +6128,87 @@ msgid "Calls `ReadLine()`, and returns a `string`"
 msgstr "`ReadLine()`を呼び、`string`を返す。"
 
 #: src/standard-library/builtin.md
+msgid "`include_str!`"
+msgstr "`include_str!`"
+
+#: src/standard-library/builtin.md
+msgid "Reads a file when the program is compiled, and embeds it in the program. The file is not needed to run the program."
+msgstr "コンパイルする時にファイルを読み込んで、プログラムに埋め込みます。プログラムを実行する時には、そのファイルは必要ありません。"
+
+#: src/standard-library/builtin.md
+msgid "`include_str!(\"a.txt\")`"
+msgstr "`include_str!(\"a.txt\")`"
+
+#: src/standard-library/builtin.md
+msgid "Returns the text of the file as a `string`. It is a compile error if the file is not in UTF-8"
+msgstr "ファイルの内容を`string`で返す。UTF-8でなければコンパイルエラーになる"
+
+#: src/standard-library/builtin.md
+msgid "`include_bytes!(\"a.png\")`"
+msgstr "`include_bytes!(\"a.png\")`"
+
+#: src/standard-library/builtin.md
+msgid "Returns the content of the file as a `Vec<u8>`"
+msgstr "ファイルの内容を`Vec<u8>`で返す"
+
+#: src/standard-library/builtin.md
+msgid "`include_dir!(\"assets\")`"
+msgstr "`include_dir!(\"assets\")`"
+
+#: src/standard-library/builtin.md
+msgid "Embeds all files in the directory and its subdirectories, and returns a [`std::embed::Dir`](std.md#stdembed)"
+msgstr "ディレクトリとその中のディレクトリにある、全てのファイルを埋め込んで、[`std::embed::Dir`](std.md#stdembed)を返す"
+
+#: src/standard-library/builtin.md
+msgid "\"help.txt\""
+msgstr "\"help.txt\""
+
+#: src/standard-library/builtin.md
+#: src/standard-library/std.md
+msgid "\"assets\""
+msgstr "\"assets\""
+
+#: src/standard-library/builtin.md
+msgid "\"images/logo.png\""
+msgstr "\"images/logo.png\""
+
+#: src/standard-library/builtin.md
+msgid "\"{} bytes\""
+msgstr "\"{} bytes\""
+
+#: src/standard-library/builtin.md
+msgid "\"not found\""
+msgstr "\"not found\""
+
+#: src/standard-library/builtin.md
+msgid "Write the path as a string literal. It is relative to the directory of the source file, and separated by `/`."
+msgstr "パスは、文字列リテラルで書きます。ソースファイルのあるディレクトリからの相対パスで、`/`で区切ります。"
+
+#: src/standard-library/builtin.md
+msgid "To prevent unrelated files from being embedded when you compile a program written by someone else, there are the following restrictions."
+msgstr "他の人が書いたプログラムをコンパイルした時に、関係のないファイルが埋め込まれないように、次の制限があります。"
+
+#: src/standard-library/builtin.md
+msgid "Only the files in the directory of the first source file, or in its subdirectories, can be embedded"
+msgstr "最初のソースファイルと同じディレクトリか、その中のディレクトリにあるファイルだけを埋め込める"
+
+#: src/standard-library/builtin.md
+msgid "Symbolic links cannot be embedded"
+msgstr "シンボリックリンクは埋め込めない"
+
+#: src/standard-library/builtin.md
+msgid "`include_dir!` ignores the files and directories whose names start with `.`, such as `.env` and `.git`. It cannot embed the directory of the first source file itself"
+msgstr "`include_dir!`は、`.env`や`.git`のように、名前が`.`で始まるファイルとディレクトリを無視する。最初のソースファイルのあるディレクトリ自体は埋め込めない"
+
+#: src/standard-library/builtin.md
+msgid "The total size of the files is limited to 256 MiB."
+msgstr "ファイルの大きさは、合計で256MiBまでです。"
+
+#: src/standard-library/builtin.md
+msgid "Anyone who has the program can take the files out of it, so do not embed secrets such as passwords. If you embed files made by others, follow their licenses when you distribute the program."
+msgstr "プログラムを持っている人は、埋め込んだファイルを取り出せます。パスワードなどの秘密の情報は埋め込まないでください。他の人が作ったファイルを埋め込んだプログラムを配布する場合は、そのファイルのライセンスに従ってください。"
+
+#: src/standard-library/builtin.md
 msgid "`assert!`"
 msgstr "`assert!`"
 
@@ -6371,6 +6529,14 @@ msgid "Returns a `Vec<char>` of the characters"
 msgstr "文字の`Vec<char>`を返す"
 
 #: src/standard-library/primitive.md
+msgid "`to_bytes()`"
+msgstr "`to_bytes()`"
+
+#: src/standard-library/primitive.md
+msgid "Returns a `Vec<u8>` of the text in UTF-8"
+msgstr "UTF-8に変換して、`Vec<u8>`で返す"
+
+#: src/standard-library/primitive.md
 msgid "Returns the same string"
 msgstr "同じ文字列を返す"
 
@@ -6385,6 +6551,18 @@ msgstr "// world\n"
 #: src/standard-library/primitive.md
 msgid "// o\n"
 msgstr "// o\n"
+
+#: src/standard-library/primitive.md
+msgid "`string::from_utf8(&bytes)` converts a `Vec<u8>` in UTF-8 to a `string`. The result is a [`Result`](std.md#result). If the bytes are not in UTF-8, it is an error of [`std::io`](std.md#stdio)."
+msgstr "`string::from_utf8(&bytes)`は、UTF-8の`Vec<u8>`を`string`に変換します。結果は[`Result`](std.md#result)です。UTF-8として正しくない場合は、[`std::io`](std.md#stdio)のエラーになります。"
+
+#: src/standard-library/primitive.md
+msgid "\"π\""
+msgstr "\"π\""
+
+#: src/standard-library/primitive.md
+msgid "// π\n"
+msgstr "// π\n"
 
 #: src/standard-library/std.md
 msgid ""
@@ -6463,6 +6641,14 @@ msgid "The result of a comparison"
 msgstr "比較した結果"
 
 #: src/standard-library/std.md
+msgid "[`std::embed`](#stdembed)"
+msgstr "[`std::embed`](#stdembed)"
+
+#: src/standard-library/std.md
+msgid "Files embedded in the program"
+msgstr "プログラムに埋め込んだファイル"
+
+#: src/standard-library/std.md
 msgid "[`std::env`](#stdenv)"
 msgstr "[`std::env`](#stdenv)"
 
@@ -6487,12 +6673,20 @@ msgid "Files"
 msgstr "ファイル"
 
 #: src/standard-library/std.md
+msgid "[`std::http`](#stdhttp)"
+msgstr "[`std::http`](#stdhttp)"
+
+#: src/standard-library/std.md
+msgid "Communicating with HTTP"
+msgstr "HTTPでの通信"
+
+#: src/standard-library/std.md
 msgid "[`std::io`](#stdio)"
 msgstr "[`std::io`](#stdio)"
 
 #: src/standard-library/std.md
-msgid "The errors of reading and writing files"
-msgstr "ファイルの読み書きのエラー"
+msgid "The errors of files and communication"
+msgstr "ファイルや通信のエラー"
 
 #: src/standard-library/std.md
 msgid "[`std::iter`](#stditer)"
@@ -6507,8 +6701,24 @@ msgid "Replacing the values of variables"
 msgstr "変数の値の入れ替え"
 
 #: src/standard-library/std.md
+msgid "[`std::net`](#stdnet)"
+msgstr "[`std::net`](#stdnet)"
+
+#: src/standard-library/std.md
+msgid "Communicating with TCP and UDP"
+msgstr "TCPとUDPでの通信"
+
+#: src/standard-library/std.md
 msgid "The results of the methods of iterators"
 msgstr "イテレータのメソッドの結果"
+
+#: src/standard-library/std.md
+msgid "[`std::json`](#stdjson)"
+msgstr "[`std::json`](#stdjson)"
+
+#: src/standard-library/std.md
+msgid "Converting values to JSON and back"
+msgstr "値とJSONの変換"
 
 #: src/standard-library/std.md
 msgid "[`std::ops`](#stdops)"
@@ -6541,6 +6751,14 @@ msgstr "[`std::time`](#stdtime)"
 #: src/standard-library/std.md
 msgid "Time"
 msgstr "時間"
+
+#: src/standard-library/std.md
+msgid "[`std::webview`](#stdwebview)"
+msgstr "[`std::webview`](#stdwebview)"
+
+#: src/standard-library/std.md
+msgid "Windows written in HTML"
+msgstr "HTMLで作るウィンドウ"
 
 #: src/standard-library/std.md
 msgid ""
@@ -6927,6 +7145,46 @@ msgid "Returns `other` if it is `Equal`, and `o` otherwise"
 msgstr "`Equal`の場合は`other`、それ以外の場合は`o`を返す"
 
 #: src/standard-library/std.md
+msgid "std::embed"
+msgstr "std::embed"
+
+#: src/standard-library/std.md
+msgid "`Dir` is a directory embedded in the program with [`include_dir!`](builtin.md#include_str)."
+msgstr "`Dir`は、[`include_dir!`](builtin.md#include_str)でプログラムに埋め込んだディレクトリです。"
+
+#: src/standard-library/std.md
+msgid "`dir.get(path)`"
+msgstr "`dir.get(path)`"
+
+#: src/standard-library/std.md
+msgid "Returns the content of the file as an `Option<Vec<u8>>`. It is `None` if there is no file"
+msgstr "ファイルの内容を`Option<Vec<u8>>`で返す。ファイルがない場合は`None`になる"
+
+#: src/standard-library/std.md
+msgid "`dir.contains(path)`"
+msgstr "`dir.contains(path)`"
+
+#: src/standard-library/std.md
+msgid "Returns whether there is a file"
+msgstr "ファイルがあるかを返す"
+
+#: src/standard-library/std.md
+msgid "`dir.paths()`"
+msgstr "`dir.paths()`"
+
+#: src/standard-library/std.md
+msgid "Returns the paths of all files as a `Vec<string>`, in order"
+msgstr "全てのファイルのパスを、順番に並べた`Vec<string>`で返す"
+
+#: src/standard-library/std.md
+msgid "The paths are relative to the embedded directory and separated by `/`, such as `images/logo.png`. Upper and lower case letters are distinguished."
+msgstr "パスは、`images/logo.png`のように、埋め込んだディレクトリからの相対パスを`/`で区切ったものです。大文字と小文字は区別します。"
+
+#: src/standard-library/std.md
+msgid "\"{path}: {} bytes\""
+msgstr "\"{path}: {} bytes\""
+
+#: src/standard-library/std.md
 msgid "std::env"
 msgstr "std::env"
 
@@ -7103,12 +7361,232 @@ msgid "If the text cannot be written when the file is closed, a .NET exception i
 msgstr "閉じる時に書けなかった場合は、.NETの例外が発生します。エラーを`Result`として受け取るには、最後に`flush()`を呼び出してください。`write`か`flush`に失敗した場合は、その時にファイルが閉じます。"
 
 #: src/standard-library/std.md
+msgid "std::http"
+msgstr "std::http"
+
+#: src/standard-library/std.md
+msgid "Sends requests to servers with HTTP or HTTPS, and receives the responses. With [`std::json`](#stdjson), you can send and receive the values of your types."
+msgstr "HTTPかHTTPSでサーバーに要求を送り、応答を受け取ります。[`std::json`](#stdjson)と組み合わせて、自分で定義した型の値を送受信できます。"
+
+#: src/standard-library/std.md
+msgid "\"{count} left\""
+msgstr "\"{count} left\""
+
+#: src/standard-library/std.md
+msgid "\"cannot update the list: {error}\""
+msgstr "\"cannot update the list: {error}\""
+
+#: src/standard-library/std.md
+msgid "\"Read the docs\""
+msgstr "\"Read the docs\""
+
+#: src/standard-library/std.md
+msgid "\"https://example.com/todos\""
+msgstr "\"https://example.com/todos\""
+
+#: src/standard-library/std.md
+msgid "`http::get(url)` is the same as `Request::get(url).send()`. It waits until the whole response is received. In a program with a window, call it on another thread, as in the example of [`Handle`](#handle), because the window does not respond while it is waiting."
+msgstr "`http::get(url)`は、`Request::get(url).send()`と同じです。応答の全体を受け取るまで待ちます。待っている間はウィンドウが反応しなくなるので、ウィンドウのあるプログラムでは、[`Handle`](#handle)の例のように、別のスレッドで呼び出してください。"
+
+#: src/standard-library/std.md
+msgid "Request"
+msgstr "Request"
+
+#: src/standard-library/std.md
+msgid "`Request::get(url)`"
+msgstr "`Request::get(url)`"
+
+#: src/standard-library/std.md
+msgid "Creates a request that receives data. `url` begins with `https://` or `http://`"
+msgstr "データを取得する要求を作る。`url`は、`https://`か`http://`で始まる"
+
+#: src/standard-library/std.md
+msgid "`Request::post(url)`"
+msgstr "`Request::post(url)`"
+
+#: src/standard-library/std.md
+msgid "Creates a request that sends data. There are also `put`, `patch` and `delete`"
+msgstr "データを送る要求を作る。`put`、`patch`、`delete`もある"
+
+#: src/standard-library/std.md
+msgid "`Request::new(method, url)`"
+msgstr "`Request::new(method, url)`"
+
+#: src/standard-library/std.md
+msgid "Creates a request with another method, such as `\"HEAD\"`"
+msgstr "`\"HEAD\"`などの、他のメソッドの要求を作る"
+
+#: src/standard-library/std.md
+msgid "`request.query(name, value)`"
+msgstr "`request.query(name, value)`"
+
+#: src/standard-library/std.md
+msgid "Adds `name=value` to the end of the URL. Characters such as `&` are converted"
+msgstr "URLの後ろに`name=value`を加える。`&`などの文字は変換する"
+
+#: src/standard-library/std.md
+msgid "`request.header(name, value)`"
+msgstr "`request.header(name, value)`"
+
+#: src/standard-library/std.md
+msgid "Sets a header. The original one with the same name is replaced"
+msgstr "ヘッダーを指定する。同じ名前のものがある場合は、置き換える"
+
+#: src/standard-library/std.md
+msgid "`request.json(&value)`"
+msgstr "`request.json(&value)`"
+
+#: src/standard-library/std.md
+msgid "Sends the value as JSON. Its type must implement [`ToJson`](#stdjson)"
+msgstr "値をJSONにして送る。値の型は、[`ToJson`](#stdjson)を実装している必要がある"
+
+#: src/standard-library/std.md
+msgid "`request.text(text)`"
+msgstr "`request.text(text)`"
+
+#: src/standard-library/std.md
+msgid "Sends the text in UTF-8"
+msgstr "文字列をUTF-8で送る"
+
+#: src/standard-library/std.md
+msgid "`request.bytes(bytes)`"
+msgstr "`request.bytes(bytes)`"
+
+#: src/standard-library/std.md
+msgid "Sends a `Vec<u8>`"
+msgstr "`Vec<u8>`を送る"
+
+#: src/standard-library/std.md
+msgid "`request.timeout(duration)`"
+msgstr "`request.timeout(duration)`"
+
+#: src/standard-library/std.md
+msgid "Sets the time limit until the whole response is received. It is 30 seconds by default"
+msgstr "応答の全体を受け取るまでの、時間の上限を指定する。指定しない場合は30秒"
+
+#: src/standard-library/std.md
+msgid "`request.max_size(bytes)`"
+msgstr "`request.max_size(bytes)`"
+
+#: src/standard-library/std.md
+msgid "Sets the maximum size of the body to receive. It is 10485760 bytes (10 MiB) by default"
+msgstr "受け取る本体の大きさの上限を指定する。指定しない場合は10485760バイト(10 MiB)"
+
+#: src/standard-library/std.md
+msgid "`request.send()`"
+msgstr "`request.send()`"
+
+#: src/standard-library/std.md
+msgid "Sends the request, and returns a `Result<Response, Error>`"
+msgstr "要求を送って、`Result<Response, Error>`を返す"
+
+#: src/standard-library/std.md
+msgid "The functions other than `send` move the request and return it, so you can call them one after another. If a value is not correct, `send` returns an `Err`."
+msgstr "`send`以外の関数は、要求をムーブして返すので、続けて呼び出せます。正しくない値を指定した場合は、`send`が`Err`を返します。"
+
+#: src/standard-library/std.md
+msgid "\"https://example.com/search\""
+msgstr "\"https://example.com/search\""
+
+#: src/standard-library/std.md
+msgid "\"q\""
+msgstr "\"q\""
+
+#: src/standard-library/std.md
+msgid "// https://example.com/search?q=..\n"
+msgstr "// https://example.com/search?q=..\n"
+
+#: src/standard-library/std.md
+msgid "\"Authorization\""
+msgstr "\"Authorization\""
+
+#: src/standard-library/std.md
+msgid "\"Bearer \""
+msgstr "\"Bearer \""
+
+#: src/standard-library/std.md
+msgid "Use `query` instead of joining the text to the URL. Otherwise, characters such as `&` in the text can change the meaning of the URL."
+msgstr "文字列をURLにつなげる代わりに、`query`を使ってください。つなげると、文字列に含まれる`&`などの文字によって、URLの意味が変わることがあります。"
+
+#: src/standard-library/std.md
+msgid "Do not write secrets such as API keys in the source, because they can be read from the executable file."
+msgstr "APIキーなどの秘密の値を、ソースコードに書かないでください。実行ファイルから読み取れます。"
+
+#: src/standard-library/std.md
+msgid "Response"
+msgstr "Response"
+
+#: src/standard-library/std.md
+msgid "`response.json()`"
+msgstr "`response.json()`"
+
+#: src/standard-library/std.md
+msgid "Converts the body from JSON to a type that implements [`FromJson`](#stdjson), and returns a `Result`"
+msgstr "本体を、JSONから[`FromJson`](#stdjson)を実装している型に変換して、`Result`を返す"
+
+#: src/standard-library/std.md
+msgid "`response.text()`"
+msgstr "`response.text()`"
+
+#: src/standard-library/std.md
+msgid "Returns the body as a `string`. The encoding is the one in `Content-Type`, or UTF-8 if there is none"
+msgstr "本体を`string`で返す。文字コードは`Content-Type`で決まり、書かれていない場合はUTF-8になる"
+
+#: src/standard-library/std.md
+msgid "`response.bytes()`"
+msgstr "`response.bytes()`"
+
+#: src/standard-library/std.md
+msgid "Moves the response, and returns the body as a `Vec<u8>`"
+msgstr "応答をムーブして、本体を`Vec<u8>`で返す"
+
+#: src/standard-library/std.md
+msgid "`response.status()`"
+msgstr "`response.status()`"
+
+#: src/standard-library/std.md
+msgid "Returns the status, such as `200`"
+msgstr "`200`などの、ステータスを返す"
+
+#: src/standard-library/std.md
+msgid "`response.header(name)`"
+msgstr "`response.header(name)`"
+
+#: src/standard-library/std.md
+msgid "Returns the value of the header as an `Option<string>`. If there are several, it returns the first one"
+msgstr "ヘッダーの値を`Option<string>`で返す。複数ある場合は、最初のものを返す"
+
+#: src/standard-library/std.md
+msgid "`response.headers(name)`"
+msgstr "`response.headers(name)`"
+
+#: src/standard-library/std.md
+msgid "Returns all the values of the header as a `Vec<string>`"
+msgstr "ヘッダーの全ての値を`Vec<string>`で返す"
+
+#: src/standard-library/std.md
+msgid "`response.url()`"
+msgstr "`response.url()`"
+
+#: src/standard-library/std.md
+msgid "Returns the URL of the response. If the request was redirected, it is different from the original one"
+msgstr "応答したURLを返す。転送された場合は、元のURLとは違うものになる"
+
+#: src/standard-library/std.md
+msgid "Error"
+msgstr "Error"
+
+#: src/standard-library/std.md
+msgid "`std::http::Error` is the error of the communication. `println!` shows its message."
+msgstr "`std::http::Error`は、通信のエラーです。`println!`で、メッセージを表示できます。"
+
+#: src/standard-library/std.md
 msgid "std::io"
 msgstr "std::io"
 
 #: src/standard-library/std.md
-msgid "`Error` is the error of reading and writing files. `println!` shows its message."
-msgstr "`Error`は、ファイルの読み書きのエラーです。`println!`は、そのメッセージを表示します。"
+msgid "`Error` is the error of [`std::fs`](#stdfs) and [`std::net`](#stdnet). `println!` shows its message."
+msgstr "`Error`は、[`std::fs`](#stdfs)と[`std::net`](#stdnet)のエラーです。`println!`で、メッセージを表示できます。"
 
 #: src/standard-library/std.md
 msgid "`e.kind()`"
@@ -7127,6 +7605,14 @@ msgid "Returns the message"
 msgstr "メッセージを返す"
 
 #: src/standard-library/std.md
+msgid "`e.into_response()`"
+msgstr "`e.into_response()`"
+
+#: src/standard-library/std.md
+msgid "Moves the error, and returns the response of `ErrorKind::Status` as an `Option<Response>`"
+msgstr "エラーをムーブして、`ErrorKind::Status`の場合の応答を、`Option<Response>`で返す"
+
+#: src/standard-library/std.md
 msgid "`Error::new(kind, message)`"
 msgstr "`Error::new(kind, message)`"
 
@@ -7139,40 +7625,176 @@ msgid "`ErrorKind`"
 msgstr "`ErrorKind`"
 
 #: src/standard-library/std.md
+msgid "`Status(i32)`"
+msgstr "`Status(i32)`"
+
+#: src/standard-library/std.md
+msgid "The server responded with a status other than 200 to 299, such as `404`"
+msgstr "サーバーが、`404`のような、200から299まで以外のステータスを返した"
+
+#: src/standard-library/std.md
+msgid "`Connection`"
+msgstr "`Connection`"
+
+#: src/standard-library/std.md
+msgid "The program could not connect to the server, or the connection was closed before the end"
+msgstr "サーバーに接続できないか、途中で接続が切れた"
+
+#: src/standard-library/std.md
+msgid "`Tls`"
+msgstr "`Tls`"
+
+#: src/standard-library/std.md
+msgid "A secure connection could not be established, for example because the certificate is not correct"
+msgstr "証明書が正しくないなどの理由で、安全な接続ができない"
+
+#: src/standard-library/std.md
+msgid "`TimedOut`"
+msgstr "`TimedOut`"
+
+#: src/standard-library/std.md
+msgid "The time limit was exceeded"
+msgstr "時間の上限を超えた"
+
+#: src/standard-library/std.md
+msgid "`TooLarge`"
+msgstr "`TooLarge`"
+
+#: src/standard-library/std.md
+msgid "The body is larger than the maximum size"
+msgstr "本体が、大きさの上限を超えた"
+
+#: src/standard-library/std.md
+msgid "`Redirect`"
+msgstr "`Redirect`"
+
+#: src/standard-library/std.md
+msgid "The request was redirected too many times, or to a URL that is not safe"
+msgstr "転送された回数が多すぎるか、安全ではないURLに転送された"
+
+#: src/standard-library/std.md
 msgid "`NotFound`"
 msgstr "`NotFound`"
 
 #: src/standard-library/std.md
-msgid "The file or the directory does not exist"
-msgstr "ファイルかディレクトリがない"
+msgid "The file, the directory or the name of the other computer does not exist"
+msgstr "ファイル、ディレクトリ、または相手のコンピューターの名前がない"
 
 #: src/standard-library/std.md
 msgid "`PermissionDenied`"
 msgstr "`PermissionDenied`"
 
 #: src/standard-library/std.md
-msgid "You are not allowed to read or write it"
-msgstr "読み書きが許可されていない"
+msgid "You are not allowed to do it"
+msgstr "権限がない"
+
+#: src/standard-library/std.md
+msgid "The path, the address or another argument is not correct"
+msgstr "パスやアドレスなどの引数が正しくない"
 
 #: src/standard-library/std.md
 msgid "`InvalidInput`"
 msgstr "`InvalidInput`"
 
 #: src/standard-library/std.md
-msgid "The path is not correct"
-msgstr "パスが正しくない"
+msgid "The URL, a header or another value of the request is not correct"
+msgstr "URLやヘッダーなどの、要求の値が正しくない"
 
 #: src/standard-library/std.md
 msgid "`InvalidData`"
 msgstr "`InvalidData`"
 
 #: src/standard-library/std.md
+msgid "`json()` could not convert the body"
+msgstr "`json()`で、本体を変換できない"
+
+#: src/standard-library/std.md
 msgid "The text is not in UTF-8"
 msgstr "UTF-8の文字列ではない"
 
 #: src/standard-library/std.md
+msgid "`ConnectionRefused`"
+msgstr "`ConnectionRefused`"
+
+#: src/standard-library/std.md
+msgid "The other side does not accept connections"
+msgstr "相手が接続を受け付けていない"
+
+#: src/standard-library/std.md
+msgid "`ConnectionReset`"
+msgstr "`ConnectionReset`"
+
+#: src/standard-library/std.md
+msgid "The connection was closed by the other side"
+msgstr "相手が接続を切った"
+
+#: src/standard-library/std.md
+msgid "`AddrInUse`"
+msgstr "`AddrInUse`"
+
+#: src/standard-library/std.md
+msgid "Another program is using the same address and port number"
+msgstr "他のプログラムが、同じアドレスとポート番号を使っている"
+
+#: src/standard-library/std.md
+msgid "`UnexpectedEof`"
+msgstr "`UnexpectedEof`"
+
+#: src/standard-library/std.md
+msgid "The other side finished sending before all of the data was received"
+msgstr "全てのデータを受け取る前に、相手が送り終えた"
+
+#: src/standard-library/std.md
+msgid "The data is larger than the maximum size"
+msgstr "データが、大きさの上限を超えた"
+
+#: src/standard-library/std.md
 msgid "`Other`"
 msgstr "`Other`"
+
+#: src/standard-library/std.md
+msgid "The other errors, such as when the response is not in the form of HTTP"
+msgstr "応答がHTTPの形になっていない場合などの、その他のエラー"
+
+#: src/standard-library/std.md
+msgid "\"https://example.com/todos/1\""
+msgstr "\"https://example.com/todos/1\""
+
+#: src/standard-library/std.md
+msgid "\"there is no such item\""
+msgstr "\"there is no such item\""
+
+#: src/standard-library/std.md
+msgid "Behavior"
+msgstr "動作"
+
+#: src/standard-library/std.md
+msgid "The certificate of the server is always checked with HTTPS, and this cannot be disabled."
+msgstr "HTTPSでは、サーバーの証明書を必ず検査します。無効にすることはできません。"
+
+#: src/standard-library/std.md
+msgid "Redirects are followed up to 10 times, but not from HTTPS to HTTP. When the server, the port or the scheme changes, only the headers `Accept`, `Accept-Language`, `Content-Type` and `User-Agent` are sent, because the others may contain secrets."
+msgstr "転送には、10回まで従います。ただし、HTTPSからHTTPへの転送には従いません。サーバー、ポート、`https`などのスキームのどれかが変わる場合は、`Accept`、`Accept-Language`、`Content-Type`、`User-Agent`以外のヘッダーは、秘密の値を含むかもしれないので送りません。"
+
+#: src/standard-library/std.md
+msgid "Cookies are not saved. To send them, use `header`."
+msgstr "クッキーは保存しません。送る場合は、`header`で指定してください。"
+
+#: src/standard-library/std.md
+msgid "Compressed responses are decompressed."
+msgstr "圧縮された応答は、元に戻します。"
+
+#: src/standard-library/std.md
+msgid "`User-Agent` is `adelie` by default. To change it, use `header`."
+msgstr "`User-Agent`は、指定しない場合は`adelie`になります。変えるには、`header`で指定してください。"
+
+#: src/standard-library/std.md
+msgid "The proxy server that is set in Windows, or in environment variables such as `HTTPS_PROXY`, is used."
+msgstr "Windowsの設定や、`HTTPS_PROXY`などの環境変数で指定された、プロキシサーバーを使います。"
+
+#: src/standard-library/std.md
+msgid "To do something else, such as receiving large files little by little, use `System::Net::Http::HttpClient` of [.NET](../syntax/dotnet-library.md)."
+msgstr "大きなファイルを少しずつ受け取るなど、他のことをする場合は、[.NET](../syntax/dotnet-library.md)の`System::Net::Http::HttpClient`を使ってください。"
 
 #: src/standard-library/std.md
 msgid "The other errors, such as when another program is using the file"
@@ -7243,6 +7865,270 @@ msgid "[Drops](../syntax/ownership.md#dropping-values) the value. It can be used
 msgstr "値を[破棄](../syntax/ownership.md#値の破棄)する。`use`なしで使える"
 
 #: src/standard-library/std.md
+msgid "std::net"
+msgstr "std::net"
+
+#: src/standard-library/std.md
+msgid ""
+"Communicates with TCP and UDP. The results are a [`Result`](#result) whose error is [`std::io::Error`](#stdio).  \n"
+"The data is not encrypted. To communicate with web servers, use [`std::http`](#stdhttp)."
+msgstr ""
+"TCPとUDPで通信します。結果は[`Result`](#result)で、エラーは[`std::io::Error`](#stdio)です。  \n"
+"データは暗号化しません。Webサーバーとの通信には、[`std::http`](#stdhttp)を使ってください。"
+
+#: src/standard-library/std.md
+msgid "TcpListener"
+msgstr "TcpListener"
+
+#: src/standard-library/std.md
+msgid "Accepts the connections from other programs. The following program returns the lines that it receives."
+msgstr "他のプログラムからの接続を受け付けます。次のプログラムは、受け取った行をそのまま返します。"
+
+#: src/standard-library/std.md
+msgid "\"127.0.0.1:7878\""
+msgstr "\"127.0.0.1:7878\""
+
+#: src/standard-library/std.md
+msgid "// Handle the connections at the same time\n"
+msgstr "// 複数の接続を同時に処理する\n"
+
+#: src/standard-library/std.md
+msgid "\"disconnected: {error}\""
+msgstr "\"disconnected: {error}\""
+
+#: src/standard-library/std.md
+msgid "\"\\n\""
+msgstr "\"\\n\""
+
+#: src/standard-library/std.md
+msgid "`TcpListener::bind(address)`"
+msgstr "`TcpListener::bind(address)`"
+
+#: src/standard-library/std.md
+msgid "Starts accepting connections at `address`"
+msgstr "`address`で、接続の受け付けを始める"
+
+#: src/standard-library/std.md
+msgid "`listener.accept()`"
+msgstr "`listener.accept()`"
+
+#: src/standard-library/std.md
+msgid "Waits for a connection, and returns it as a `TcpStream`"
+msgstr "接続されるまで待って、その接続を`TcpStream`で返す"
+
+#: src/standard-library/std.md
+msgid "`listener.local_addr()`"
+msgstr "`listener.local_addr()`"
+
+#: src/standard-library/std.md
+msgid "Returns the address as a `string`"
+msgstr "アドレスを`string`で返す"
+
+#: src/standard-library/std.md
+msgid "An address consists of a host and a port number, such as `127.0.0.1:7878`, `localhost:7878` and `[::1]:7878`. If the port number is `0`, an unused one is chosen."
+msgstr "アドレスは、`127.0.0.1:7878`、`localhost:7878`、`[::1]:7878`のように、ホストとポート番号で書きます。ポート番号が`0`の場合は、使われていないものを選びます。"
+
+#: src/standard-library/std.md
+msgid "With `127.0.0.1`, only the programs on the same computer can connect. To accept connections from other computers, use `0.0.0.0`. In that case, anyone who can reach the computer can connect, so do not trust the data that you receive."
+msgstr "`127.0.0.1`には、同じコンピューターのプログラムだけが接続できます。他のコンピューターからの接続を受け付けるには、`0.0.0.0`を使います。その場合は、このコンピューターと通信できる人なら誰でも接続できるので、受け取ったデータを信用しないでください。"
+
+#: src/standard-library/std.md
+msgid "TcpStream"
+msgstr "TcpStream"
+
+#: src/standard-library/std.md
+msgid "A connection. It is closed when it is [dropped](../syntax/ownership.md#dropping-values)."
+msgstr "1つの接続です。[破棄される](../syntax/ownership.md#値の破棄)時に切ります。"
+
+#: src/standard-library/std.md
+msgid "`TcpStream::connect(address)`"
+msgstr "`TcpStream::connect(address)`"
+
+#: src/standard-library/std.md
+msgid "Connects to `address`, such as `example.com:80`"
+msgstr "`example.com:80`のような`address`に接続する"
+
+#: src/standard-library/std.md
+msgid "`TcpStream::connect_timeout(address, duration)`"
+msgstr "`TcpStream::connect_timeout(address, duration)`"
+
+#: src/standard-library/std.md
+msgid "Same as `connect`, but with a time limit"
+msgstr "`connect`と同じ。時間の上限を指定できる"
+
+#: src/standard-library/std.md
+msgid "`stream.read_line()`"
+msgstr "`stream.read_line()`"
+
+#: src/standard-library/std.md
+msgid "Reads the next line as an `Option<string>`, without the line break (`\\n` or `\\r\\n`). It is `None` if the other side finished sending"
+msgstr "次の1行を`Option<string>`で読む。改行(`\\n`か`\\r\\n`)は含まない。相手が送り終えた場合は`None`になる"
+
+#: src/standard-library/std.md
+msgid "`stream.read_to_string()`"
+msgstr "`stream.read_to_string()`"
+
+#: src/standard-library/std.md
+msgid "Reads the rest of the text until the other side finishes sending"
+msgstr "相手が送り終えるまで待って、残りの全体を読む"
+
+#: src/standard-library/std.md
+msgid "`stream.read_bytes(max)`"
+msgstr "`stream.read_bytes(max)`"
+
+#: src/standard-library/std.md
+msgid "Waits for data, and returns up to `max` bytes as a `Vec<u8>`. It is empty if the other side finished sending"
+msgstr "データが届くまで待って、`max`バイトまでを`Vec<u8>`で返す。相手が送り終えた場合は空になる"
+
+#: src/standard-library/std.md
+msgid "`stream.read_exact(len)`"
+msgstr "`stream.read_exact(len)`"
+
+#: src/standard-library/std.md
+msgid "Reads exactly `len` bytes as a `Vec<u8>`"
+msgstr "ちょうど`len`バイトを`Vec<u8>`で読む"
+
+#: src/standard-library/std.md
+msgid "`stream.write(text)`"
+msgstr "`stream.write(text)`"
+
+#: src/standard-library/std.md
+msgid "Sends `text` in UTF-8. It does not add a line break"
+msgstr "`text`をUTF-8で送る。改行は加えない"
+
+#: src/standard-library/std.md
+msgid "`stream.write_bytes(&bytes)`"
+msgstr "`stream.write_bytes(&bytes)`"
+
+#: src/standard-library/std.md
+msgid "`stream.shutdown_write()`"
+msgstr "`stream.shutdown_write()`"
+
+#: src/standard-library/std.md
+msgid "Tells the other side that you finished sending. You can still read"
+msgstr "送り終えたことを相手に伝える。その後も、読むことはできる"
+
+#: src/standard-library/std.md
+msgid "`stream.set_timeout(duration)`"
+msgstr "`stream.set_timeout(duration)`"
+
+#: src/standard-library/std.md
+msgid "Sets the time limit of each call that reads or writes, as an `Option<Duration>`. There is no limit by default"
+msgstr "読み書きを1回呼び出した時の、時間の上限を`Option<Duration>`で指定する。指定しない場合は、上限がない"
+
+#: src/standard-library/std.md
+msgid "`stream.set_max_size(bytes)`"
+msgstr "`stream.set_max_size(bytes)`"
+
+#: src/standard-library/std.md
+msgid "Sets the maximum size that `read_line`, `read_to_string` and `read_exact` read at once. It is 10485760 bytes (10 MiB) by default"
+msgstr "`read_line`、`read_to_string`、`read_exact`が1回で読む大きさの上限を指定する。指定しない場合は10485760バイト(10 MiB)"
+
+#: src/standard-library/std.md
+msgid "`stream.set_nodelay(true)`"
+msgstr "`stream.set_nodelay(true)`"
+
+#: src/standard-library/std.md
+msgid "Sends small data immediately, without putting it together with the following data"
+msgstr "小さなデータを、後のデータとまとめずに、すぐに送る"
+
+#: src/standard-library/std.md
+msgid "`stream.local_addr()`, `stream.peer_addr()`"
+msgstr "`stream.local_addr()`, `stream.peer_addr()`"
+
+#: src/standard-library/std.md
+msgid "Returns the address of this side or the other side as a `string`"
+msgstr "自分か相手のアドレスを`string`で返す"
+
+#: src/standard-library/std.md
+msgid "`stream.clone()`"
+msgstr "`stream.clone()`"
+
+#: src/standard-library/std.md
+msgid "Returns another value that uses the same connection. The connection is closed when all of them are dropped"
+msgstr "同じ接続を使う、別の値を返す。全てが破棄された時に、接続を切る"
+
+#: src/standard-library/std.md
+msgid "The data may be received in different units from the ones in which it was sent, so `read_bytes` does not always return everything that the other side sent at once. Use lines, or send the length first and read with `read_exact`."
+msgstr "データは、送った時とは違う単位で届くことがあります。そのため、相手が1回で送ったものの全体を、`read_bytes`が返すとは限りません。行で区切るか、先に長さを送って`read_exact`で読んでください。"
+
+#: src/standard-library/std.md
+msgid "If `write` fails, the connection is closed, because it is not known how much was sent. If a read exceeds the time limit, you can read again."
+msgstr "`write`に失敗した場合は、どこまで送ったのか分からないので、接続を切ります。読む時に時間の上限を超えた場合は、もう一度読めます。"
+
+#: src/standard-library/std.md
+msgid "To read and write at the same time, move the value returned by `clone()` to another thread with [`spawn_with`](#stdthread). Read with only one of the values."
+msgstr "同時に読み書きするには、`clone()`で作った値を、[`spawn_with`](#stdthread)で別のスレッドにムーブしてください。読むのは、どちらか1つの値だけにしてください。"
+
+#: src/standard-library/std.md
+msgid "Read everything that the other side sends before you close the connection. Otherwise, the data that you sent last may not reach the other side."
+msgstr "相手が送ったデータを全て読んでから、接続を切ってください。そうしないと、最後に送ったデータが、相手に届かないことがあります。"
+
+#: src/standard-library/std.md
+msgid "UdpSocket"
+msgstr "UdpSocket"
+
+#: src/standard-library/std.md
+msgid "Sends and receives data in units of up to about 65000 bytes, without connecting. The data may be lost, or arrive in a different order."
+msgstr "接続せずに、1つが約65000バイトまでのデータを送受信します。データは、届かないことや、違う順番で届くことがあります。"
+
+#: src/standard-library/std.md
+msgid "\"127.0.0.1:0\""
+msgstr "\"127.0.0.1:0\""
+
+#: src/standard-library/std.md
+msgid "// hello\n"
+msgstr "// hello\n"
+
+#: src/standard-library/std.md
+msgid "`UdpSocket::bind(address)`"
+msgstr "`UdpSocket::bind(address)`"
+
+#: src/standard-library/std.md
+msgid "Uses `address` to send and receive data"
+msgstr "`address`を使って、データを送受信する"
+
+#: src/standard-library/std.md
+msgid "`socket.send_to(&bytes, address)`"
+msgstr "`socket.send_to(&bytes, address)`"
+
+#: src/standard-library/std.md
+msgid "Sends a `Vec<u8>` to `address`"
+msgstr "`Vec<u8>`を`address`に送る"
+
+#: src/standard-library/std.md
+msgid "`socket.recv_from()`"
+msgstr "`socket.recv_from()`"
+
+#: src/standard-library/std.md
+msgid "Waits for data, and returns it as a `Vec<u8>`, together with the address of the sender"
+msgstr "データが届くまで待って、`Vec<u8>`と、送った相手のアドレスを返す"
+
+#: src/standard-library/std.md
+msgid "`socket.set_timeout(duration)`"
+msgstr "`socket.set_timeout(duration)`"
+
+#: src/standard-library/std.md
+msgid "Sets the time limit of `recv_from`, as an `Option<Duration>`. There is no limit by default"
+msgstr "`recv_from`の時間の上限を、`Option<Duration>`で指定する。指定しない場合は、上限がない"
+
+#: src/standard-library/std.md
+msgid "`socket.local_addr()`"
+msgstr "`socket.local_addr()`"
+
+#: src/standard-library/std.md
+msgid "`socket.clone()`"
+msgstr "`socket.clone()`"
+
+#: src/standard-library/std.md
+msgid "Returns another value that uses the same address"
+msgstr "同じアドレスを使う、別の値を返す"
+
+#: src/standard-library/std.md
+msgid "Anyone can send data to the address, so check `from` and the data."
+msgstr "このアドレスには、誰でもデータを送れます。`from`とデータの内容を確認してください。"
+
+#: src/standard-library/std.md
 msgid "[`Iterator`](../syntax/iterator.md) can be used without `use`. The others are used when you write their types."
 msgstr "[`Iterator`](../syntax/iterator.md)は、`use`しなくても使える。それ以外は、型を書く場合に使う。"
 
@@ -7275,6 +8161,298 @@ msgid "// Some(b)\n"
 msgstr "// Some(b)\n"
 
 #: src/standard-library/std.md
+msgid "std::json"
+msgstr "std::json"
+
+#: src/standard-library/std.md
+msgid "Converts values to JSON, and JSON to values. To convert a struct or an enum that you define, write `#[derive(ToJson, FromJson)]` before its declaration."
+msgstr "値をJSONに変換したり、JSONを値に変換したりします。自分で定義した構造体や列挙型を変換するには、宣言の前に`#[derive(ToJson, FromJson)]`を書きます。"
+
+#: src/standard-library/std.md
+msgid "// {\"name\":\"a\",\"sizes\":[1],\"theme\":\"Dark\",\"path\":null}\n"
+msgstr "// {\"name\":\"a\",\"sizes\":[1],\"theme\":\"Dark\",\"path\":null}\n"
+
+#: src/standard-library/std.md
+msgid "\"{\\\"name\\\":\\\"b\\\",\\\"sizes\\\":[2,3],\\\"theme\\\":\\\"Light\\\"}\""
+msgstr "\"{\\\"name\\\":\\\"b\\\",\\\"sizes\\\":[2,3],\\\"theme\\\":\\\"Light\\\"}\""
+
+#: src/standard-library/std.md
+msgid "\"{\\\"name\\\":\\\"b\\\",\\\"sizes\\\":[2,\\\"3\\\"]}\""
+msgstr "\"{\\\"name\\\":\\\"b\\\",\\\"sizes\\\":[2,\\\"3\\\"]}\""
+
+#: src/standard-library/std.md
+msgid "// `sizes[1]`: expected an integer, found a string\n"
+msgstr "// `sizes[1]`: expected an integer, found a string\n"
+
+#: src/standard-library/std.md
+msgid "`to_string(&value)`"
+msgstr "`to_string(&value)`"
+
+#: src/standard-library/std.md
+msgid "Converts a value to JSON"
+msgstr "値をJSONに変換する"
+
+#: src/standard-library/std.md
+msgid "`to_string_pretty(&value)`"
+msgstr "`to_string_pretty(&value)`"
+
+#: src/standard-library/std.md
+msgid "Converts a value to JSON with line breaks and indentation"
+msgstr "値を、改行と字下げのあるJSONに変換する"
+
+#: src/standard-library/std.md
+msgid "`parse(text)`"
+msgstr "`parse(text)`"
+
+#: src/standard-library/std.md
+msgid "Converts JSON to a value. The error of the `Result` is `std::json::Error`"
+msgstr "JSONを値に変換する。`Result`のエラーは`std::json::Error`"
+
+#: src/standard-library/std.md
+msgid "The form of JSON"
+msgstr "JSONの形"
+
+#: src/standard-library/std.md
+msgid "JSON"
+msgstr "JSON"
+
+#: src/standard-library/std.md
+msgid "Integers and floating-point numbers"
+msgstr "整数と浮動小数点数"
+
+#: src/standard-library/std.md
+msgid "A number. `NaN` and infinities become `null`"
+msgstr "数値。`NaN`と無限大は`null`になる"
+
+#: src/standard-library/std.md
+msgid "`bool`"
+msgstr "`bool`"
+
+#: src/standard-library/std.md
+msgid "`true` or `false`"
+msgstr "`true`か`false`"
+
+#: src/standard-library/std.md
+msgid "`string`, `char`"
+msgstr "`string`、`char`"
+
+#: src/standard-library/std.md
+msgid "A string"
+msgstr "文字列"
+
+#: src/standard-library/std.md
+msgid "`Vec<T>`, `[T; N]`, tuples"
+msgstr "`Vec<T>`、`[T; N]`、タプル"
+
+#: src/standard-library/std.md
+msgid "An array. An array of Adelie (`[T; N]`) cannot be created from JSON"
+msgstr "配列。Adelieの配列(`[T; N]`)は、JSONから作れない"
+
+#: src/standard-library/std.md
+msgid "`Option<T>`"
+msgstr "`Option<T>`"
+
+#: src/standard-library/std.md
+msgid "The value, or `null` for `None`"
+msgstr "値。`None`の場合は`null`"
+
+#: src/standard-library/std.md
+msgid "`null`"
+msgstr "`null`"
+
+#: src/standard-library/std.md
+msgid "The same as `T`"
+msgstr "`T`と同じ"
+
+#: src/standard-library/std.md
+msgid "`struct S { x: i32 }`"
+msgstr "`struct S { x: i32 }`"
+
+#: src/standard-library/std.md
+msgid "`{\"x\":1}`"
+msgstr "`{\"x\":1}`"
+
+#: src/standard-library/std.md
+msgid "`enum E { A }`"
+msgstr "`enum E { A }`"
+
+#: src/standard-library/std.md
+msgid "`\"A\"`"
+msgstr "`\"A\"`"
+
+#: src/standard-library/std.md
+msgid "`enum E { A(i32) }`"
+msgstr "`enum E { A(i32) }`"
+
+#: src/standard-library/std.md
+msgid "`{\"A\":1}`"
+msgstr "`{\"A\":1}`"
+
+#: src/standard-library/std.md
+msgid "`enum E { A(i32, i32) }`"
+msgstr "`enum E { A(i32, i32) }`"
+
+#: src/standard-library/std.md
+msgid "`{\"A\":[1,2]}`"
+msgstr "`{\"A\":[1,2]}`"
+
+#: src/standard-library/std.md
+msgid "`enum E { A { x: i32 } }`"
+msgstr "`enum E { A { x: i32 } }`"
+
+#: src/standard-library/std.md
+msgid "`{\"A\":{\"x\":1}}`"
+msgstr "`{\"A\":{\"x\":1}}`"
+
+#: src/standard-library/std.md
+msgid "`parse` returns an `Err` if the JSON does not fit the type."
+msgstr "JSONが型に合わない場合、`parse`は`Err`を返します。"
+
+#: src/standard-library/std.md
+msgid "All fields are required, except for those whose type is `Option`, which become `None`. Unknown fields are ignored"
+msgstr "全てのフィールドが必要です。ただし、型が`Option`のフィールドは、省略すると`None`になります。知らないフィールドは無視します"
+
+#: src/standard-library/std.md
+msgid "Numbers outside the range of the type, and numbers such as `1.0` for an integer type, are errors"
+msgstr "型の範囲に入らない数値と、整数型に対する`1.0`のような数値は、エラーになります"
+
+#: src/standard-library/std.md
+msgid "It is an error if an object has the same name twice, or if arrays and objects are nested more than 64 levels deep"
+msgstr "オブジェクトに同じ名前が2回ある場合と、配列やオブジェクトの入れ子が64段を超える場合は、エラーになります"
+
+#: src/standard-library/std.md
+msgid ""
+"JavaScript cannot represent integers larger than 9007199254740991 exactly. If a program written in JavaScript reads the JSON, convert large `i64` and `u64` values to strings.  \n"
+"Characters such as `<` are not escaped, so do not insert the JSON directly into HTML."
+msgstr ""
+"JavaScriptは、9007199254740991より大きい整数を正確に表せません。JavaScriptのプログラムがJSONを読み込む場合は、大きな`i64`と`u64`の値を文字列に変換してください。  \n"
+"`<`などの文字はエスケープしないので、JSONをHTMLに直接埋め込まないでください。"
+
+#: src/standard-library/std.md
+msgid "Handling any JSON"
+msgstr "形が決まっていないJSON"
+
+#: src/standard-library/std.md
+msgid "`Value` is an enum that represents any JSON: `Null`, `Bool`, `Number`, `String`, `Array` and `Object`. Use it if the form of the JSON is not fixed."
+msgstr "`Value`は、どのようなJSONでも表せる列挙型です。値は`Null`、`Bool`、`Number`、`String`、`Array`、`Object`のどれかになります。JSONの形が決まっていない場合に使います。"
+
+#: src/standard-library/std.md
+msgid "\"[1,[2,{\\\"a\\\":3}],\\\"4\\\"]\""
+msgstr "\"[1,[2,{\\\"a\\\":3}],\\\"4\\\"]\""
+
+#: src/standard-library/std.md
+msgid "\"id\""
+msgstr "\"id\""
+
+#: src/standard-library/std.md
+msgid "\"name\""
+msgstr "\"name\""
+
+#: src/standard-library/std.md
+msgid "// {\"id\":1,\"name\":\"a\"}\n"
+msgstr "// {\"id\":1,\"name\":\"a\"}\n"
+
+#: src/standard-library/std.md
+msgid "`value.into_array()`, `value.into_object()`"
+msgstr "`value.into_array()`、`value.into_object()`"
+
+#: src/standard-library/std.md
+msgid "Moves the value, and returns the `Vec<Value>` or the `Object`. It is an `Err` if it is something else"
+msgstr "値を移動して、`Vec<Value>`か`Object`を返す。それ以外の値の場合は`Err`になる"
+
+#: src/standard-library/std.md
+msgid "`number.as_i64()`, `as_u64()`, `as_f64()`"
+msgstr "`number.as_i64()`、`as_u64()`、`as_f64()`"
+
+#: src/standard-library/std.md
+msgid "Returns the number as an `Option`. It is `None` if the type cannot represent it"
+msgstr "数値を`Option`で返す。その型で表せない場合は`None`になる"
+
+#: src/standard-library/std.md
+msgid "`Object::new()`"
+msgstr "`Object::new()`"
+
+#: src/standard-library/std.md
+msgid "Creates an empty object"
+msgstr "空のオブジェクトを作る"
+
+#: src/standard-library/std.md
+msgid "`object.insert(name, value)`"
+msgstr "`object.insert(name, value)`"
+
+#: src/standard-library/std.md
+msgid "Adds a value. If there is already one with the same name, it is replaced and returned as an `Option`"
+msgstr "値を加える。同じ名前の値がある場合は置き換えて、元の値を`Option`で返す"
+
+#: src/standard-library/std.md
+msgid "`object.remove(name)`"
+msgstr "`object.remove(name)`"
+
+#: src/standard-library/std.md
+msgid "Removes a value, and returns it as an `Option`"
+msgstr "値を取り除いて、`Option`で返す"
+
+#: src/standard-library/std.md
+msgid "`object.take(name)`"
+msgstr "`object.take(name)`"
+
+#: src/standard-library/std.md
+msgid "Removes a value, and converts it to the required type. The result is a `Result`"
+msgstr "値を取り除いて、必要な型に変換する。結果は`Result`になる"
+
+#: src/standard-library/std.md
+msgid "`object.contains_key(name)`"
+msgstr "`object.contains_key(name)`"
+
+#: src/standard-library/std.md
+msgid "Returns whether there is a value with the name"
+msgstr "その名前の値があるかを返す"
+
+#: src/standard-library/std.md
+msgid "`object.keys()`"
+msgstr "`object.keys()`"
+
+#: src/standard-library/std.md
+msgid "Returns the names as a `Vec<string>`"
+msgstr "名前を`Vec<string>`で返す"
+
+#: src/standard-library/std.md
+msgid "`object.len()`, `object.is_empty()`"
+msgstr "`object.len()`、`object.is_empty()`"
+
+#: src/standard-library/std.md
+msgid "Returns the number of the values, and whether there are none"
+msgstr "値の数と、空かどうかを返す"
+
+#: src/standard-library/std.md
+msgid "Deciding the form yourself"
+msgstr "JSONの形を自分で決める"
+
+#: src/standard-library/std.md
+msgid "Implement `ToJson` and `FromJson` for a type to decide its JSON, for example if a name in the JSON cannot be the name of a field."
+msgstr "型に`ToJson`と`FromJson`を実装すると、JSONの形を自分で決められます。たとえば、JSONの中の名前を、フィールドの名前にできない場合に使います。"
+
+#: src/standard-library/std.md
+msgid "\"the size must not be negative\""
+msgstr "\"the size must not be negative\""
+
+#: src/standard-library/std.md
+msgid "// [1,2]\n"
+msgstr "// [1,2]\n"
+
+#: src/standard-library/std.md
+msgid "\"[[1,2],[3,-4]]\""
+msgstr "\"[[1,2],[3,-4]]\""
+
+#: src/standard-library/std.md
+msgid "// `[1]`: the size must not be negative\n"
+msgstr "// `[1]`: the size must not be negative\n"
+
+#: src/standard-library/std.md
+msgid "`Error::unexpected(\"a date\", &value)` creates an error such as `expected a date, found a number`."
+msgstr "`Error::unexpected(\"a date\", &value)`は、`expected a date, found a number`のようなエラーを作ります。"
+
+#: src/standard-library/std.md
 msgid "std::ops"
 msgstr "std::ops"
 
@@ -7298,6 +8476,8 @@ msgstr "`Sub`、`Mul`、`Div`、`Rem`、`Neg`"
 msgid "Numbers"
 msgstr "数値"
 
+#: src/syntax/function.md
+#: src/syntax/pattern.md
 #: src/standard-library/std.md
 msgid "// 25\n"
 msgstr "// 25\n"
@@ -7346,6 +8526,7 @@ msgstr "`exit(code)`"
 msgid "Exits the program. `code` is the exit code, and `0` means success"
 msgstr "プログラムを終了する。`code`は終了コードで、`0`は成功を表す"
 
+#: src/syntax/ownership.md
 #: src/standard-library/std.md
 msgid "\"done\""
 msgstr "\"done\""
@@ -7355,12 +8536,76 @@ msgid "std::thread"
 msgstr "std::thread"
 
 #: src/standard-library/std.md
+msgid "`spawn(f)`"
+msgstr "`spawn(f)`"
+
+#: src/standard-library/std.md
+msgid "Starts another thread that runs `f`, and returns a `JoinHandle`"
+msgstr "別のスレッドを始めて`f`を実行し、`JoinHandle`を返す"
+
+#: src/standard-library/std.md
+msgid "`spawn_with(value, f)`"
+msgstr "`spawn_with(value, f)`"
+
+#: src/standard-library/std.md
+msgid "Same as `spawn`, but moves `value` to the thread, and passes it to `f`"
+msgstr "`spawn`と同じ。`value`をスレッドにムーブして、`f`に渡す"
+
+#: src/standard-library/std.md
+msgid "`handle.join()`"
+msgstr "`handle.join()`"
+
+#: src/standard-library/std.md
+msgid "Waits until the thread ends, and returns the return value of `f` as a `Result`. If a .NET exception was thrown, it is `Err`"
+msgstr "スレッドが終わるまで待って、`f`の戻り値を`Result`で返す。.NETの例外が発生した場合は`Err`になる"
+
+#: src/standard-library/std.md
 msgid "`sleep(duration)`"
 msgstr "`sleep(duration)`"
 
 #: src/standard-library/std.md
 msgid "Stops the current thread for at least `duration`"
 msgstr "今のスレッドを、少なくとも`duration`の間、止める"
+
+#: src/standard-library/std.md
+msgid "\"waiting\""
+msgstr "\"waiting\""
+
+#: src/standard-library/std.md
+msgid "// waiting\n"
+msgstr "// waiting\n"
+
+#: src/standard-library/std.md
+msgid "// 5050\n"
+msgstr "// 5050\n"
+
+#: src/standard-library/std.md
+msgid "The values that call `drop`, such as files, [cannot be used in a closure](../syntax/closure.md#capturing-variables). Pass them with `spawn_with`."
+msgstr "ファイルなどの、`drop`を呼び出す値は、[クロージャの中で使えません](../syntax/closure.md#変数の参照)。`spawn_with`で渡してください。"
+
+#: src/standard-library/std.md
+msgid "\"log.txt\""
+msgstr "\"log.txt\""
+
+#: src/standard-library/std.md
+msgid "\"done\\n\""
+msgstr "\"done\\n\""
+
+#: src/standard-library/std.md
+msgid "The program exits when `main` ends, even if other threads are still running. Call `join` to wait for them."
+msgstr "`main`が終わると、他のスレッドが動いていても、プログラムは終了します。終わるのを待つ場合は、`join`を呼び出してください。"
+
+#: src/standard-library/std.md
+msgid "If a .NET exception is thrown, only the thread ends, and the exception is written to the standard error. `panic!` exits the whole program."
+msgstr ".NETの例外が発生した場合は、そのスレッドだけが終わり、例外の内容を標準エラー出力に表示します。`panic!`は、プログラム全体を終了します。"
+
+#: src/standard-library/std.md
+msgid "The threads share the variables that their closures use. If a thread changes a variable while another thread is using it, the result is not predictable. Return the result from `f` instead."
+msgstr "スレッドは、クロージャの中で使う変数を共有します。あるスレッドが使っている変数を、別のスレッドが同時に変更すると、結果は決まりません。代わりに、結果を`f`から返してください。"
+
+#: src/standard-library/std.md
+msgid "If `f` never ends, write the type of the return value, as in `|| -> () { loop { .. } }`."
+msgstr "`f`が終わらない場合は、`|| -> () { loop { .. } }`のように、戻り値の型を書いてください。"
 
 #: src/standard-library/std.md
 msgid "std::time"
@@ -7454,6 +8699,27 @@ msgstr "どちらも、`==`や`<`で比較でき、[`Copy`](../syntax/standard-t
 msgid "// 1.5\n"
 msgstr "// 1.5\n"
 
+#: src/standard-library/std.md
+msgid "std::webview"
+msgstr "std::webview"
+
+#: src/standard-library/std.md
+msgid "`Window` is a window whose content is written in HTML, CSS and JavaScript. It is shown with [WebView2](https://developer.microsoft.com/microsoft-edge/webview2/), the engine of Microsoft Edge. It can be used only on Windows, and compiling a program that uses it also requires Windows."
+msgstr "`Window`は、中身をHTML、CSS、JavaScriptで作るウィンドウです。Microsoft Edgeのエンジンである[WebView2](https://developer.microsoft.com/microsoft-edge/webview2/)で表示します。Windowsだけで使えます。使っているプログラムのコンパイルにも、Windowsが必要です。"
+
+#: src/standard-library/std.md
+msgid "// Shows `ui/index.html`\n"
+msgstr "// `ui/index.html`を表示する\n"
+
+#: src/standard-library/std.md
+msgid "\"com.example.counter\""
+msgstr "\"com.example.counter\""
+
+#: src/standard-library/std.md
+#: src/sample/webview-application.md
+msgid "\"ui\""
+msgstr "\"ui\""
+
 #: src/sample/sample.md
 msgid "[Hello, world!](hello-world.md): the simplest program, which shows \"Hello, world!\""
 msgstr "[Hello, world!](hello-world.md): 「Hello, world!」を表示する最もシンプルなプログラム"
@@ -7465,6 +8731,10 @@ msgstr "[電卓](calculator.md): 入力した式を計算するプログラム"
 #: src/sample/sample.md
 msgid "[Windows Forms Application](windows-forms-application.md): a counter application that uses Windows Forms"
 msgstr "[Windows Forms Application](windows-forms-application.md): Windows Formsを使用したカウンターアプリ"
+
+#: src/sample/sample.md
+msgid "[WebView Application](webview-application.md): a to-do list whose window is written in HTML"
+msgstr "[WebView Application](webview-application.md): HTMLでウィンドウを作った、やることリスト"
 
 #: src/sample/sample.md
 msgid "The [`examples`](https://github.com/kumavale/Adelie/tree/main/examples) directory of the repository contains the following programs."
@@ -7513,6 +8783,14 @@ msgstr "`counter.ad`"
 #: src/sample/sample.md
 msgid "[A counter with Windows Forms](windows-forms-application.md)"
 msgstr "[Windows Formsのカウンター](windows-forms-application.md)"
+
+#: src/sample/sample.md
+msgid "`todo/main.ad`"
+msgstr "`todo/main.ad`"
+
+#: src/sample/sample.md
+msgid "[A to-do list whose window is written in HTML](webview-application.md)"
+msgstr "[HTMLでウィンドウを作った、やることリスト](webview-application.md)"
 
 #: src/sample/sample.md
 msgid "Run them in the repository as follows."
@@ -7658,9 +8936,211 @@ msgstr "Adelieでは「プロパティ」をサポートしていないため、
 msgid "`.ctor()` is a special name that calls the constructor of a .NET class. See [.NET libraries](../syntax/dotnet-library.md) for the details."
 msgstr "`.ctor()`は特別な名前であり、.NETのクラスのコンストラクタを呼び出します。詳しくは[.NETライブラリ](../syntax/dotnet-library.md)で説明しています。"
 
+#: src/standard-library/std.md
 #: src/sample/windows-forms-application.md
 msgid "\"Counter\""
 msgstr "\"Counter\""
+
+#: src/standard-library/std.md
+#: src/sample/webview-application.md
+msgid "\"add\""
+msgstr "\"add\""
+
+#: src/standard-library/std.md
+msgid "A script such as `ui/main.js` calls the function with `invoke`."
+msgstr "`ui/main.js`などのスクリプトからは、`invoke`で関数を呼び出します。"
+
+#: src/standard-library/std.md
+msgid "See [WebView application](../sample/webview-application.md) for a whole program."
+msgstr "プログラムの全体は、[WebView Application](../sample/webview-application.md)を見てください。"
+
+#: src/standard-library/std.md
+msgid "Window"
+msgstr "Window"
+
+#: src/standard-library/std.md
+msgid "`Window::new(identifier, files)`"
+msgstr "`Window::new(identifier, files)`"
+
+#: src/standard-library/std.md
+msgid "Creates a window that shows `index.html` in `files`, which is a directory embedded with [`include_dir!`](builtin.md#include_str)"
+msgstr "`files`の中の`index.html`を表示するウィンドウを作る。`files`は、[`include_dir!`](builtin.md#include_str)で埋め込んだディレクトリ"
+
+#: src/standard-library/std.md
+msgid "`window.set_title(title)`"
+msgstr "`window.set_title(title)`"
+
+#: src/standard-library/std.md
+msgid "Sets the text of the title bar"
+msgstr "タイトルバーの文字列を設定する"
+
+#: src/standard-library/std.md
+msgid "`window.set_size(width, height)`"
+msgstr "`window.set_size(width, height)`"
+
+#: src/standard-library/std.md
+msgid "Sets the size of the content. The unit is a pixel at the display scale of 100%"
+msgstr "中身の大きさを設定する。単位は、画面の拡大率が100%の場合のピクセル"
+
+#: src/standard-library/std.md
+msgid "`window.command(name, f)`"
+msgstr "`window.command(name, f)`"
+
+#: src/standard-library/std.md
+msgid "Lets scripts call `f` with `invoke(name, args)`"
+msgstr "スクリプトから、`invoke(name, args)`で`f`を呼び出せるようにする"
+
+#: src/standard-library/std.md
+msgid "`window.try_command(name, f)`"
+msgstr "`window.try_command(name, f)`"
+
+#: src/standard-library/std.md
+msgid "Same as `command`, but `f` returns a `Result`. `Err` becomes an exception in the script"
+msgstr "`command`と同じで、`f`が`Result`を返す。`Err`は、スクリプトでは例外になる"
+
+#: src/standard-library/std.md
+msgid "`window.handle()`"
+msgstr "`window.handle()`"
+
+#: src/standard-library/std.md
+msgid "Returns a [`Handle`](#handle)"
+msgstr "[`Handle`](#handle)を返す"
+
+#: src/standard-library/std.md
+msgid "`window.run()`"
+msgstr "`window.run()`"
+
+#: src/standard-library/std.md
+msgid "Opens the window, and waits until it is closed"
+msgstr "ウィンドウを開いて、閉じるまで待つ"
+
+#: src/standard-library/std.md
+msgid "`identifier` is a name that no other program uses, such as `com.example.counter`. It consists of letters, digits, `-` and `.`, and must contain a `.`. The data of the page, such as `localStorage`, is saved in the directory with this name in `%LOCALAPPDATA%`."
+msgstr "`identifier`は、`com.example.counter`のような、他のプログラムが使わない名前です。英数字と`-`と`.`だけを使い、`.`を含む必要があります。`localStorage`などのページのデータは、`%LOCALAPPDATA%`の中の、この名前のディレクトリに保存されます。"
+
+#: src/standard-library/std.md
+msgid "The argument of a command can be any type that implements [`FromJson`](#stdjson), and the return value any type that implements [`ToJson`](#stdjson). To receive multiple values, use a struct. To receive nothing, write `|_: ()|`."
+msgstr "コマンドの引数は、[`FromJson`](#stdjson)を実装している型であれば何でもよく、戻り値は、[`ToJson`](#stdjson)を実装している型であれば何でもかまいません。複数の値を受け取るには、構造体を使います。何も受け取らない場合は、`|_: ()|`と書きます。"
+
+#: src/standard-library/std.md
+msgid "\"com.example.random\""
+msgstr "\"com.example.random\""
+
+#: src/standard-library/std.md
+msgid "// invoke(\"random\", { min: 1, max: 6 })\n"
+msgstr "// invoke(\"random\", { min: 1, max: 6 })\n"
+
+#: src/standard-library/std.md
+msgid "\"random\""
+msgstr "\"random\""
+
+#: src/standard-library/std.md
+msgid "// invoke(\"read\", \"a.txt\")\n"
+msgstr "// invoke(\"read\", \"a.txt\")\n"
+
+#: src/standard-library/std.md
+msgid "\"read\""
+msgstr "\"read\""
+
+#: src/standard-library/std.md
+msgid "The commands run one at a time, on the thread that called `run`. The window does not respond while a command is running, so do work that takes long on another thread, and send the result with a `Handle`."
+msgstr "コマンドは、`run`を呼び出したスレッドで、1つずつ動きます。コマンドが動いている間は、ウィンドウが反応しなくなるので、時間のかかる処理は別のスレッドで行い、結果を`Handle`で送ってください。"
+
+#: src/standard-library/std.md
+msgid "If a .NET exception is thrown in a command, it becomes an exception in the script. `panic!` exits the program."
+msgstr "コマンドの中で.NETの例外が発生すると、スクリプトの例外になります。`panic!`は、プログラムを終了します。"
+
+#: src/standard-library/std.md
+msgid "Handle"
+msgstr "Handle"
+
+#: src/standard-library/std.md
+msgid "`Handle` operates the window while it is open. It can be used in the commands and on other threads."
+msgstr "`Handle`は、開いているウィンドウを操作します。コマンドの中や、別のスレッドでも使えます。"
+
+#: src/standard-library/std.md
+msgid "`handle.emit(event, value)`"
+msgstr "`handle.emit(event, value)`"
+
+#: src/standard-library/std.md
+msgid "Passes `value` to the functions that the page registered with `listen(event, f)`"
+msgstr "ページが`listen(event, f)`で登録した関数に、`value`を渡す"
+
+#: src/standard-library/std.md
+msgid "`handle.close()`"
+msgstr "`handle.close()`"
+
+#: src/standard-library/std.md
+msgid "Closes the window"
+msgstr "ウィンドウを閉じる"
+
+#: src/standard-library/std.md
+msgid "They do nothing before the window is opened and after it is closed."
+msgstr "ウィンドウを開く前と、閉じた後は、何もしません。"
+
+#: src/standard-library/std.md
+msgid "\"com.example.timer\""
+msgstr "\"com.example.timer\""
+
+#: src/standard-library/std.md
+msgid "\"tick\""
+msgstr "\"tick\""
+
+#: src/standard-library/std.md
+msgid "Functions for the page"
+msgstr "ページで使える関数"
+
+#: src/standard-library/std.md
+msgid "The scripts of the page can use the following functions of `window.adelie`."
+msgstr "ページのスクリプトでは、`window.adelie`にある次の関数を使えます。"
+
+#: src/standard-library/std.md
+msgid "`invoke(name, args)`"
+msgstr "`invoke(name, args)`"
+
+#: src/standard-library/std.md
+msgid "Calls the command, and returns a `Promise` of the result. It is rejected with an `Error` if the command does not exist, the type of `args` is wrong, or the command fails"
+msgstr "コマンドを呼び出して、結果の`Promise`を返す。コマンドがない場合、`args`の型が違う場合、コマンドが失敗した場合は、`Error`で拒否される"
+
+#: src/standard-library/std.md
+msgid "`listen(event, f)`"
+msgstr "`listen(event, f)`"
+
+#: src/standard-library/std.md
+msgid "Calls `f` with the value every time `emit` is called. It returns a function that stops it"
+msgstr "`emit`が呼び出される度に、その値を渡して`f`を呼び出す。やめるための関数を返す"
+
+#: src/standard-library/std.md
+msgid "Restrictions on the page"
+msgstr "ページの制限"
+
+#: src/standard-library/std.md
+msgid "The page can call the functions of your program, so only the files that you embedded are used, and a mistake in the page is less likely to let someone else's code run."
+msgstr "ページからはプログラムの関数を呼び出せるので、埋め込んだファイルだけを使い、ページに誤りがあっても、他の人のコードが実行されにくいようにしています。"
+
+#: src/standard-library/std.md
+msgid "Scripts and styles are read only from the embedded files. A script written directly in the HTML, such as `<script>..</script>` and `onclick=\"..\"`, does not run. Styles and `data:` images can be written in the HTML."
+msgstr "スクリプトとスタイルは、埋め込んだファイルからだけ読み込みます。`<script>..</script>`や`onclick=\"..\"`のように、HTMLに直接書いたスクリプトは動きません。スタイルと`data:`の画像は、HTMLに書けます。"
+
+#: src/standard-library/std.md
+msgid "The page cannot communicate with the outside, for example with `fetch`, and it cannot open other pages. Do it in a command instead, for example with [`std::http`](#stdhttp)."
+msgstr "ページからは、`fetch`などで外部と通信することも、他のページを開くこともできません。代わりに、コマンドの中で、[`std::http`](#stdhttp)などを使って行ってください。"
+
+#: src/standard-library/std.md
+msgid "Do not show received text with `innerHTML`. Use `textContent`."
+msgstr "受け取った文字列は、`innerHTML`では表示しないでください。`textContent`を使ってください。"
+
+#: src/standard-library/std.md
+msgid "The developer tools can be opened with F12 only when the program is run with `adelie run`."
+msgstr "開発者ツールは、`adelie run`で実行した場合だけ、F12で開けます。"
+
+#: src/standard-library/std.md
+msgid "WebView2 Runtime"
+msgstr "WebView2 Runtime"
+
+#: src/standard-library/std.md
+msgid "Running the program requires the WebView2 Runtime. Windows 11 includes it. If it is not installed, the program shows a message with the [download page](https://developer.microsoft.com/microsoft-edge/webview2/) and exits with the code 1. Adelie does not include it in the programs or install it."
+msgstr "プログラムの実行には、WebView2 Runtimeが必要です。Windows 11には含まれています。インストールされていない場合は、[ダウンロードのページ](https://developer.microsoft.com/microsoft-edge/webview2/)を案内して、終了コード1で終了します。Adelieは、プログラムに含めることも、インストールすることもありません。"
 
 #: src/sample/windows-forms-application.md
 msgid "\"Segoe UI\""
@@ -7697,3 +9177,179 @@ msgstr "`form.get_Controls().Add(label)`は、`label`の所有権をフォーム
 #: src/sample/windows-forms-application.md
 msgid "`Application::EnableVisualStyles()` gives the buttons and other controls the look of the current version of Windows."
 msgstr "`Application::EnableVisualStyles()`を呼び出すと、ボタンなどが現在のWindowsの見た目になります。"
+
+#: src/sample/webview-application.md
+msgid "This is a to-do list whose window is written in HTML, CSS and JavaScript with [`std::webview`](../standard-library/std.md#stdwebview). It runs only on Windows. The files are in [examples/todo](https://github.com/kumavale/Adelie/tree/main/examples/todo)."
+msgstr "[`std::webview`](../standard-library/std.md#stdwebview)を使って、HTML、CSS、JavaScriptでウィンドウを作った、やることリストです。Windowsだけで動きます。ファイルは、[examples/todo](https://github.com/kumavale/Adelie/tree/main/examples/todo)にあります。"
+
+#: src/sample/webview-application.md
+msgid "`main.ad` has the list, and the commands that change it."
+msgstr "`main.ad`には、リストと、それを変更するコマンドがあります。"
+
+#: src/sample/webview-application.md
+msgid "// The files in `ui` are embedded in the program\n"
+msgstr "// `ui`の中のファイルは、プログラムに埋め込まれる\n"
+
+#: src/sample/webview-application.md
+msgid "\"com.example.todo\""
+msgstr "\"com.example.todo\""
+
+#: src/sample/webview-application.md
+msgid "\"To-do list\""
+msgstr "\"To-do list\""
+
+#: src/sample/webview-application.md
+msgid "// `ui/main.js` calls these commands, and receives the values that they return\n"
+msgstr "// `ui/main.js`が、これらのコマンドを呼び出して、戻り値を受け取る\n"
+
+#: src/sample/webview-application.md
+msgid "\"load\""
+msgstr "\"load\""
+
+#: src/sample/webview-application.md
+msgid "\"write something to do\""
+msgstr "\"write something to do\""
+
+#: src/sample/webview-application.md
+msgid "\"toggle\""
+msgstr "\"toggle\""
+
+#: src/sample/webview-application.md
+msgid "\"remove\""
+msgstr "\"remove\""
+
+#: src/sample/webview-application.md
+msgid "`ui/main.js` calls the commands and shows the result."
+msgstr "`ui/main.js`は、コマンドを呼び出して、結果を表示します。"
+
+#: src/sample/webview-application.md
+msgid "\"#form\""
+msgstr "\"#form\""
+
+#: src/sample/webview-application.md
+msgid "\"#title\""
+msgstr "\"#title\""
+
+#: src/sample/webview-application.md
+msgid "\"#error\""
+msgstr "\"#error\""
+
+#: src/sample/webview-application.md
+msgid "\"#todos\""
+msgstr "\"#todos\""
+
+#: src/sample/webview-application.md
+msgid "// Calls a command of `main.ad`, and shows the list that it returns\n"
+msgstr "// `main.ad`のコマンドを呼び出して、返ってきたリストを表示する\n"
+
+#: src/sample/webview-application.md
+msgid "\"input\""
+msgstr "\"input\""
+
+#: src/sample/webview-application.md
+msgid "\"checkbox\""
+msgstr "\"checkbox\""
+
+#: src/sample/webview-application.md
+msgid "\"change\""
+msgstr "\"change\""
+
+#: src/sample/webview-application.md
+msgid "// `textContent` does not treat the text as HTML\n"
+msgstr "// `textContent`は、文字列をHTMLとして扱わない\n"
+
+#: src/sample/webview-application.md
+msgid "\"label\""
+msgstr "\"label\""
+
+#: src/sample/webview-application.md
+msgid "\"span\""
+msgstr "\"span\""
+
+#: src/sample/webview-application.md
+msgid "\"button\""
+msgstr "\"button\""
+
+#: src/sample/webview-application.md
+msgid "\"Remove\""
+msgstr "\"Remove\""
+
+#: src/sample/webview-application.md
+msgid "\"click\""
+msgstr "\"click\""
+
+#: src/sample/webview-application.md
+msgid "\"li\""
+msgstr "\"li\""
+
+#: src/sample/webview-application.md
+msgid "\"submit\""
+msgstr "\"submit\""
+
+#: src/sample/webview-application.md
+msgid "`ui/index.html` only has the elements that the script uses. `ui/style.css` is omitted here."
+msgstr "`ui/index.html`には、スクリプトが使う要素だけがあります。`ui/style.css`は、ここでは省略しています。"
+
+#: src/sample/webview-application.md
+msgid "\"en\""
+msgstr "\"en\""
+
+#: src/sample/webview-application.md
+msgid "\"utf-8\""
+msgstr "\"utf-8\""
+
+#: src/sample/webview-application.md
+msgid "\"stylesheet\""
+msgstr "\"stylesheet\""
+
+#: src/sample/webview-application.md
+msgid "\"style.css\""
+msgstr "\"style.css\""
+
+#: src/sample/webview-application.md
+msgid "\"module\""
+msgstr "\"module\""
+
+#: src/sample/webview-application.md
+msgid "\"main.js\""
+msgstr "\"main.js\""
+
+#: src/sample/webview-application.md
+msgid "\"form\""
+msgstr "\"form\""
+
+#: src/sample/webview-application.md
+msgid "\"title\""
+msgstr "\"title\""
+
+#: src/sample/webview-application.md
+msgid "\"What needs to be done?\""
+msgstr "\"What needs to be done?\""
+
+#: src/sample/webview-application.md
+msgid "\"error\""
+msgstr "\"error\""
+
+#: src/sample/webview-application.md
+msgid "\"todos\""
+msgstr "\"todos\""
+
+#: src/sample/webview-application.md
+msgid "`include_dir!` embeds the files in the program, so `adelie build` creates a single `.exe` file."
+msgstr "`include_dir!`は、ファイルをプログラムに埋め込むので、`adelie build`で作られるものは、1つの`.exe`ファイルになります。"
+
+#: src/sample/webview-application.md
+msgid "[`#[derive(FromJson, ToJson)]`](../standard-library/std.md#stdjson) converts `Todo` to a JavaScript object, such as `{ title: \"Read the docs\", is_done: false }`."
+msgstr "[`#[derive(FromJson, ToJson)]`](../standard-library/std.md#stdjson)によって、`Todo`は、`{ title: \"Read the docs\", is_done: false }`のようなJavaScriptのオブジェクトに変換されます。"
+
+#: src/sample/webview-application.md
+msgid "All commands share `todos`, because they are [closures](../syntax/closure.md)."
+msgstr "全てのコマンドは、[クロージャ](../syntax/closure.md)なので、`todos`を共有しています。"
+
+#: src/sample/webview-application.md
+msgid "The string of `Err` is the `message` of the exception in JavaScript."
+msgstr "`Err`の文字列は、JavaScriptでは例外の`message`になります。"
+
+#: src/sample/webview-application.md
+msgid "If `index` is out of the range, `todos[index]` throws an exception, and the page shows its message."
+msgstr "`index`が範囲外の場合は、`todos[index]`で例外が発生して、ページにその内容が表示されます。"

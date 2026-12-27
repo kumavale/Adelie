@@ -32,6 +32,7 @@ pub enum StdTrait {
     Div,
     Drop,
     Eq,
+    FromJson,
     Iterator,
     Mul,
     Neg,
@@ -39,10 +40,11 @@ pub enum StdTrait {
     Rem,
     Step,
     Sub,
+    ToJson,
 }
 
 impl StdTrait {
-    const ALL: [StdTrait; 15] = [
+    const ALL: [StdTrait; 17] = [
         StdTrait::Add,
         StdTrait::Clone,
         StdTrait::Copy,
@@ -51,6 +53,7 @@ impl StdTrait {
         StdTrait::Div,
         StdTrait::Drop,
         StdTrait::Eq,
+        StdTrait::FromJson,
         StdTrait::Iterator,
         StdTrait::Mul,
         StdTrait::Neg,
@@ -58,6 +61,7 @@ impl StdTrait {
         StdTrait::Rem,
         StdTrait::Step,
         StdTrait::Sub,
+        StdTrait::ToJson,
     ];
 
     /// 標準ライブラリの中での、モジュールと名前
@@ -71,6 +75,7 @@ impl StdTrait {
             StdTrait::Div => ("ops", "Div"),
             StdTrait::Drop => ("ops", "Drop"),
             StdTrait::Eq => ("cmp", "Eq"),
+            StdTrait::FromJson => ("json", "FromJson"),
             StdTrait::Iterator => ("iter", "Iterator"),
             StdTrait::Mul => ("ops", "Mul"),
             StdTrait::Neg => ("ops", "Neg"),
@@ -78,6 +83,7 @@ impl StdTrait {
             StdTrait::Rem => ("ops", "Rem"),
             StdTrait::Step => ("iter", "Step"),
             StdTrait::Sub => ("ops", "Sub"),
+            StdTrait::ToJson => ("json", "ToJson"),
         }
     }
 
@@ -136,7 +142,13 @@ impl StdTrait {
     pub fn is_derivable(self) -> bool {
         matches!(
             self,
-            StdTrait::Clone | StdTrait::Copy | StdTrait::Default | StdTrait::Eq | StdTrait::Ord
+            StdTrait::Clone
+                | StdTrait::Copy
+                | StdTrait::Default
+                | StdTrait::Eq
+                | StdTrait::FromJson
+                | StdTrait::Ord
+                | StdTrait::ToJson
         )
     }
 }

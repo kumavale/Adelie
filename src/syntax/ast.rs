@@ -470,6 +470,9 @@ pub struct FieldName<'a> {
 pub enum Builtin {
     Assert,
     AssertEq,
+    IncludeBytes,
+    IncludeDir,
+    IncludeStr,
     Panic,
     Print,
     Println,
@@ -482,6 +485,9 @@ impl Builtin {
         Some(match name {
             "assert" => Builtin::Assert,
             "assert_eq" => Builtin::AssertEq,
+            "include_bytes" => Builtin::IncludeBytes,
+            "include_dir" => Builtin::IncludeDir,
+            "include_str" => Builtin::IncludeStr,
             "panic" => Builtin::Panic,
             "print" => Builtin::Print,
             "println" => Builtin::Println,

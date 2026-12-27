@@ -1,0 +1,80 @@
+use std::thread::{self, JoinHandle};
+use std::time::Duration;
+use System::Threading::{CountdownEvent, ManualResetEvent, Thread};
+
+struct Door { name: string }
+impl Drop for Door {
+    fn drop(&mut self) { println!("close {}", self.name); }
+}
+
+fn main() {
+    // 別のスレッドで動き、クロージャと変数を共有する
+    let main_id = Thread::get_CurrentThread().get_ManagedThreadId();
+    let mut count = 1;
+    let handle = thread::spawn(|| {
+        count += 1;
+        Thread::get_CurrentThread().get_ManagedThreadId() != main_id
+    });
+    assert!(handle.join().unwrap());
+    assert_eq!(count, 2);
+
+    // 始めた後は、同時に動く
+    let (first, second) = (ManualResetEvent::.ctor(false), ManualResetEvent::.ctor(false));
+    let (a, b) = (Shared::new(&first), Shared::new(&second));
+    let handle = thread::spawn(|| { a.Set(); b.WaitOne() });
+    assert!(a.WaitOne());
+    b.Set();
+    assert!(handle.join().unwrap());
+
+    // 後始末が必要な値は、渡した先で1度だけ後始末する
+    let front = Door { name: "front" };
+    thread::spawn_with(front, |door| println!("open {}", door.name)).join().unwrap();
+    println!("joined");
+    // 受け取った値は、受け取った側で後始末する
+    let door = thread::spawn_with(Door { name: "back" }, |door| Door { name: door.name + "2" }).join().unwrap();
+    println!("returned {}", door.name);
+    drop(door);
+
+    let mut numbers = Vec::new();
+    numbers.push(1);
+    let numbers = thread::spawn_with(numbers, |mut numbers| { numbers.push(2); numbers }).join().unwrap();
+    assert_eq!(numbers.len(), 2);
+    assert!(thread::spawn(|| None::<i32>).join().unwrap().is_none());
+    assert_eq!(thread::spawn(|| Some(3)).join().unwrap().unwrap(), 3);
+    let (text, n) = thread::spawn_with(("a", 4), |(text, n)| (text + "b", n + 1)).join().unwrap();
+    assert_eq!(text, "ab");
+    assert_eq!(n, 5);
+
+    // 例外が発生しても、渡した値の後始末をして、他のスレッドは続ける
+    let result = thread::spawn_with(Door { name: "side" }, |door| numbers_of(&door)[5]).join();
+    assert_eq!(result.err().unwrap().GetType().get_Name(), "ArgumentOutOfRangeException");
+
+    let mut handles: Vec<JoinHandle<i32>> = Vec::new();
+    for i in 0..20 { handles.push(thread::spawn(|| { thread::sleep(Duration::from_millis(1)); i * i })); }
+    let mut sum = 0;
+    for handle in handles { sum += handle.join().unwrap(); }
+    assert_eq!(sum, 2470);
+
+    // 終わらないスレッドがあっても、プログラムは終了する
+    let started = CountdownEvent::.ctor(1);
+    let shared = Shared::new(&started);
+    thread::spawn(|| -> () { shared.Signal(); loop { thread::sleep(Duration::from_secs(1)); } });
+    started.Wait();
+    println!("end");
+}
+
+fn numbers_of(door: &Door) -> Vec<i32> {
+    println!("read {}", door.name);
+    Vec::new()
+}
+
+// stdout:
+// open front
+// close front
+// joined
+// close back
+// returned back2
+// close back2
+// read side
+// close side
+// end

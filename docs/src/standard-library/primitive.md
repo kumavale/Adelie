@@ -84,10 +84,19 @@ println!(3.14159.ToString("F2"));  // 3.14
 | `trim_end()`           | Removes the whitespace at the end                     |
 | `split(separator)`     | Splits it at `separator`, and returns a `Vec<string>` |
 | `chars()`              | Returns a `Vec<char>` of the characters               |
+| `to_bytes()`           | Returns a `Vec<u8>` of the text in UTF-8              |
 | `to_string()`          | Returns the same string                               |
 
 ```rust
 let words = "Hello, world".split(", ");
 println!(words[1]);  // world
 println!(words[0].chars()[4]);  // o
+```
+
+`string::from_utf8(&bytes)` converts a `Vec<u8>` in UTF-8 to a `string`. The result is a [`Result`](std.md#result). If the bytes are not in UTF-8, it is an error of [`std::io`](std.md#stdio).
+
+```rust
+let bytes = "π".to_bytes();
+println!(bytes.len());  // 2
+println!(string::from_utf8(&bytes).unwrap());  // π
 ```

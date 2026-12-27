@@ -2,10 +2,11 @@
 
 The standard library of Adelie, which is embedded in the compiler. See the [docs](https://kumavale.github.io/Adelie/standard-library/standard-library.html) for how to use it.
 
-| Source           | Description                                                                                                                     |
-| :--------------- | :------------------------------------------------------------------------------------------------------------------------------ |
-| [std](std)       | The library written in Adelie. Only the items that are used are included in the compiled program                                |
-| [std.il](std.il) | The parts that cannot be written in Adelie yet. It is assembled into `adelie_std.dll`, which is included in every compiled program |
+| Source                   | Description                                                                                                                        |
+| :----------------------- | :--------------------------------------------------------------------------------------------------------------------------------- |
+| [std](std)               | The library written in Adelie. Only the items that are used are included in the compiled program                                   |
+| [std.il](std.il)         | The parts that cannot be written in Adelie yet. It is assembled into `adelie_std.dll`, which is included in every compiled program |
+| [webview.il](webview.il) | The calls to WebView2 for `std::webview`. It is a part of `adelie_std.dll`                                                         |
 
 ## Development
 

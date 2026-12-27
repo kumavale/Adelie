@@ -17,7 +17,7 @@ use crate::codegen::pattern::variant_tag;
 use crate::codegen::stack::{MAX_STACK, max_stack};
 use crate::codegen::trait_item::{gen_trait, gen_trait_functions, gen_trait_impl};
 use crate::codegen::unit::push_il_unit;
-use crate::dotnet::assembly::{WINDOWS_DESKTOP, assembly_name};
+use crate::dotnet::assembly::{Framework, WINDOWS_DESKTOP, assembly_name};
 use crate::dotnet::{Dependencies, GUI_ASSEMBLIES, default_frameworks};
 use crate::error::{e0000, e0012};
 use crate::program::class::{Class, EnumDef, VARIANT_TAG, slot_name};
@@ -34,6 +34,7 @@ use crate::syntax::ast::{Access, Node, NodeKind};
 use crate::syntax::parser::attribute::parse_public_key_token;
 use crate::syntax::pattern::MatchKind;
 use std::cell::RefCell;
+use std::collections::HashSet;
 use std::rc::Rc;
 
 /// プログラム全体のILを生成する。エラーがある場合は、`program.errors`に報告して、途中までの結果を返す
@@ -42,6 +43,7 @@ pub fn gen_program(program: &Program) -> Il {
         manifest: gen_manifest(program),
         enums: vec![],
         classes: vec![],
+        resource: Rc::clone(&program.resource.data),
     };
     gen_namespace(program, &mut il, &program.namespace.borrow(), &[]);
     let extended = program
@@ -74,37 +76,38 @@ pub fn gen_program(program: &Program) -> Il {
     il.classes
         .iter_mut()
         .for_each(|class| expand(class, uses_drop));
+    let used_assemblies = il.used_assemblies();
     if let Some(library) = program.loaded_library() {
-        let mut used = il
-            .used_assemblies()
-            .into_iter()
+        let mut used = used_assemblies
+            .iter()
             .filter(|name| library.assemblies().has_assembly(name))
             .collect::<Vec<_>>();
         used.sort();
         used.iter()
             .for_each(|name| il.manifest.push_asm(name, None));
-
-        let frameworks = library
-            .frameworks(&used.into_iter().collect())
-            .unwrap_or_default();
-        let uses_windows_desktop = frameworks
-            .iter()
-            .any(|framework| framework.name == WINDOWS_DESKTOP);
-        for func in il.classes.iter_mut().flat_map(|class| &mut class.funcs) {
-            func.is_sta_thread = func.is_entrypoint && uses_windows_desktop;
-        }
+    }
+    let uses_windows_desktop = frameworks(program, &used_assemblies)
+        .iter()
+        .any(|framework| framework.name == WINDOWS_DESKTOP);
+    for func in il.classes.iter_mut().flat_map(|class| &mut class.funcs) {
+        func.is_sta_thread = func.is_entrypoint && uses_windows_desktop;
     }
     il
+}
+
+/// `used_assemblies`を使うプログラムの実行に必要なフレームワーク
+fn frameworks(program: &Program, used_assemblies: &HashSet<String>) -> Vec<Framework> {
+    program
+        .loaded_library()
+        .and_then(|library| library.frameworks(used_assemblies))
+        .unwrap_or_else(|| default_frameworks(used_assemblies))
 }
 
 /// 生成したILを実行するために必要なもの
 pub fn dependencies(program: &Program, il: &Il) -> Dependencies {
     let used_assemblies = il.used_assemblies();
     Dependencies {
-        frameworks: program
-            .loaded_library()
-            .and_then(|library| library.frameworks(&used_assemblies))
-            .unwrap_or_else(|| default_frameworks(&used_assemblies)),
+        frameworks: frameworks(program, &used_assemblies),
         is_gui: GUI_ASSEMBLIES
             .iter()
             .any(|name| used_assemblies.contains(*name)),
@@ -114,6 +117,7 @@ pub fn dependencies(program: &Program, il: &Il) -> Dependencies {
             .iter()
             .map(|linked| linked.path.clone())
             .collect(),
+        embedded: program.resource.files.clone(),
     }
 }
 
