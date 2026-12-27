@@ -1,0 +1,168 @@
+// 関数の中に書いた関数
+
+fn main() {
+    // 宣言より前でも使える
+    assert_eq!(double(4), 8);
+    fn double(x: i32) -> i32 {
+        x * 2
+    }
+
+    recursion();
+    scopes();
+    generics();
+    values();
+
+    let counter = Counter { count: 3 };
+    assert_eq!(counter.next(), 4);
+    assert_eq!(counter.describe(), "3 times");
+    assert_eq!(shapes::area(), 6);
+
+    // 関数の中の`main`は、普通の関数になる
+    fn main(name: string) {
+        println!("Hello, {name}!");
+    }
+    main("Adelie");
+}
+
+fn recursion() {
+    fn factorial(n: i64) -> i64 {
+        if n == 0 { 1 } else { n * factorial(n - 1) }
+    }
+    assert_eq!(factorial(10), 3628800);
+
+    // 同じブロックにある関数は、互いに呼び出せる
+    fn is_even(n: i32) -> bool {
+        if n == 0 { true } else { is_odd(n - 1) }
+    }
+    fn is_odd(n: i32) -> bool {
+        if n == 0 { false } else { is_even(n - 1) }
+    }
+    assert!(is_even(10));
+    assert!(!is_odd(10));
+}
+
+fn name() -> i32 {
+    0
+}
+
+/// 同じ名前の関数は、内側のものを使う
+fn scopes() {
+    assert_eq!(name(), 1);
+    fn name() -> i32 {
+        1
+    }
+    {
+        assert_eq!(name(), 2);
+        fn name() -> i32 {
+            // 入れ子にもできる
+            fn name() -> i32 {
+                2
+            }
+            name()
+        }
+    }
+    if true {
+        fn name() -> i32 {
+            3
+        }
+        assert_eq!(name(), 3);
+    } else {
+        fn name() -> i32 {
+            4
+        }
+        assert_eq!(name(), 4);
+    }
+    assert_eq!(name(), 1);
+    assert_eq!(self::name(), 0);
+}
+
+fn generics() {
+    fn identity<T>(x: T) -> T {
+        x
+    }
+    fn largest<T: Ord + Copy>(a: T, b: T) -> T {
+        if a > b { a } else { b }
+    }
+    assert_eq!(identity(1), 1);
+    assert_eq!(identity("a"), "a");
+    assert_eq!(largest(3, 5), 5);
+}
+
+fn values() {
+    fn increment(x: i32) -> i32 {
+        x + 1
+    }
+    let f = increment;
+    assert_eq!(f(1), 2);
+    let f: fn(i32) -> i32 = increment;
+    assert_eq!(f(2), 3);
+
+    // クロージャの中にも書ける
+    let base = 10;
+    let add = |x| {
+        fn negate(x: i32) -> i32 {
+            -x
+        }
+        base + negate(x)
+    };
+    assert_eq!(add(3), 7);
+
+    // `return`は、内側の関数から戻る
+    fn sign((x, _): (i32, i32)) -> i32 {
+        let is_negative = || x < 0;
+        if is_negative() {
+            return -1;
+        }
+        1
+    }
+    assert_eq!(sign((-5, 0)), -1);
+}
+
+struct Counter {
+    count: i32,
+}
+
+trait Describe {
+    fn count(&self) -> i32;
+    fn describe(&self) -> string {
+        fn plural(count: i32) -> string {
+            if count == 1 { " time" } else { " times" }
+        }
+        self.count().to_string() + plural(self.count())
+    }
+}
+
+impl Counter {
+    fn next(&self) -> i32 {
+        fn increment(counter: &Counter) -> i32 {
+            counter.count + 1
+        }
+        increment(self)
+    }
+}
+
+impl Describe for Counter {
+    fn count(&self) -> i32 {
+        fn get(counter: &Counter) -> i32 {
+            counter.count
+        }
+        get(self)
+    }
+}
+
+mod shapes {
+    fn width() -> i32 {
+        2
+    }
+
+    pub fn area() -> i32 {
+        fn area(height: i32) -> i32 {
+            // 外側のモジュールの関数を使える
+            width() * height
+        }
+        area(3)
+    }
+}
+
+// stdout:
+// Hello, Adelie!

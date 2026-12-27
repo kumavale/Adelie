@@ -161,7 +161,7 @@ fn invalid_target() {
 
 #[test]
 fn syntax() {
-    check_use("use a::f", &["error[E0001]: expected `;`, but got `mod`"]);
+    check_use("use a::f", &["error[E0001]: expected `;`, found `mod`"]);
     check_use("use a::;", &["error[E0003]", "due to 1 previous error"]);
     check_use("use ;", &["error[E0003]", "due to 1 previous error"]);
     check_use("use *;", &["error[E0003]", "due to 1 previous error"]);

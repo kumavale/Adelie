@@ -1,0 +1,8 @@
+// .NETの例外
+
+use crate::rt;
+
+/// `f`を実行する。例外が発生した場合は、プログラムを終了せずに、`Err`として返す
+pub fn catch<T>(f: fn() -> T) -> Result<T, System::Exception> {
+    rt::catch(|| Ok(f()), |error| Err(error))
+}

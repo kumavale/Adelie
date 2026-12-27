@@ -1,0 +1,88 @@
+// 例外によって途中で抜ける時も、使い終わった値の後始末をする
+use std::exception::catch;
+use System::IO::{File, FileAccess, FileMode, FileShare, Path};
+
+struct Loud { id: i32 }
+
+impl Drop for Loud {
+    fn drop(&mut self) {
+        println!("  drop {}", self.id);
+        if self.id < 0 { divide(0); }
+    }
+}
+
+fn make(id: i32) -> Loud { Loud { id } }
+
+fn divide(n: i32) -> i32 { 10 / n }
+
+fn add(a: Loud, b: i32, c: Loud) -> i32 { a.id + b + c.id }
+
+fn nested() -> i32 {
+    let _a = make(1);
+    let mut v = Vec::new();
+    v.push(make(2));
+    for i in 0..3 {
+        let _b = make(10 + i);
+        // 先に積んだ値も、後始末する
+        if i == 1 { add(make(3), divide(0), make(4)); }
+    }
+    0
+}
+
+fn in_drop() -> i32 {
+    let _a = make(1);
+    let _b = make(-1);
+    let _c = make(2);
+    0
+}
+
+fn read(path: string) -> i32 {
+    for line in File::ReadLines(path) {
+        println!("  {}", line);
+        divide(0);
+    }
+    0
+}
+
+fn main() {
+    println!("nested");
+    println!("  {}", catch(nested).is_err());
+    println!("in drop");
+    println!("  {}", catch(in_drop).is_err());
+    println!("moved");
+    let mut kept = None;
+    let result = catch(|| Some(make(5)));
+    if let Ok(value) = result { kept = value; }
+    println!("  {}", kept.is_some());
+    kept = None;
+    println!("  {}", kept.is_none());
+
+    // `for`で使っている途中のファイルも閉じる。閉じていないと、`FileShare::None`で開けない
+    println!("file");
+    let path = Path::GetTempFileName();
+    File::WriteAllText(path, "first\nsecond\n");
+    println!("  {}", catch(|| read(path)).is_err());
+    File::Open(path, FileMode::Open, FileAccess::ReadWrite, FileShare::None).Dispose();
+    File::Delete(path);
+}
+
+// stdout:
+// nested
+//   drop 10
+//   drop 3
+//   drop 11
+//   drop 2
+//   drop 1
+//   True
+// in drop
+//   drop 2
+//   drop -1
+//   drop 1
+//   True
+// moved
+//   True
+//   drop 5
+//   True
+// file
+//   first
+//   True

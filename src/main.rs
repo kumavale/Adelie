@@ -4,11 +4,13 @@ mod codegen;
 mod dotnet;
 mod error;
 mod program;
+mod snippet;
 mod source;
 mod standard;
 mod syntax;
 mod utils;
 
+use crate::analysis::unused::check_unused;
 use crate::cli::{Action, Command, Emit, Options};
 use crate::codegen::item::{dependencies, gen_program};
 use crate::dotnet::assembly;
@@ -102,6 +104,8 @@ fn compile(options: &Options) -> Result<(), String> {
     let il = gen_program(&program);
 
     // il生成段階のエラーを表示
+    report_errors(&program.errors, options);
+    check_unused(&program);
     report_errors(&program.errors, options);
     if options.command == Command::Check {
         return Ok(());

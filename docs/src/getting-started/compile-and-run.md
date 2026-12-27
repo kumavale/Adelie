@@ -84,6 +84,7 @@ $ adelie check main.ad
 fn main() {
     let numbers: Vec<i32> = Vec::new();
     numbers.push(1);  // compile error
+    println!(numbers.len());
 }
 ```
 

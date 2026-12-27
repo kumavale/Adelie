@@ -9,8 +9,7 @@ If the first argument is a string literal, the [format](#format) is checked at c
 
 | Arguments             | Description                                                                                          |
 | :-------------------- | :--------------------------------------------------------------------------------------------------- |
-| `print!(i32)`         | The same as `Write(Int32)`                                                                           |
-| `print!(i64)`         | The same as `Write(Int64)`                                                                           |
+| `print!(i32)`         | The same as `Write(Int32)`. The other integer types are also shown in decimal                        |
 | `print!(f32)`         | The same as `Write(Single)`                                                                          |
 | `print!(f64)`         | The same as `Write(Double)`                                                                          |
 | `print!(bool)`        | The same as `Write(Boolean)`                                                                         |
@@ -33,8 +32,7 @@ If the first argument is a string literal, the [format](#format) is checked at c
 | Arguments               | Description                                                                                          |
 | :---------------------- | :--------------------------------------------------------------------------------------------------- |
 | `println!()`            | The same as `WriteLine()`                                                                            |
-| `println!(i32)`         | The same as `WriteLine(Int32)`                                                                       |
-| `println!(i64)`         | The same as `WriteLine(Int64)`                                                                       |
+| `println!(i32)`         | The same as `WriteLine(Int32)`. The other integer types are also shown in decimal                    |
 | `println!(f32)`         | The same as `WriteLine(Single)`                                                                      |
 | `println!(f64)`         | The same as `WriteLine(Double)`                                                                      |
 | `println!(bool)`        | The same as `WriteLine(Boolean)`                                                                     |
@@ -59,6 +57,15 @@ println!("{} + {} = {}", 1, 2, 1 + 2);  // 1 + 2 = 3
 println!("{{{}}}", "a");  // {a}
 ```
 
+To show a variable, you can also write its name in `{}`. To show the value of an expression, such as a field, pass it as an argument.
+
+```rust
+let name = "Adelie";
+let age = 3;
+println!("{name}: {age}");  // Adelie: 3
+println!("{name}: {}", age + 1);  // Adelie: 4
+```
+
 Specifiers such as `{:?}` and `{0}` are not supported yet. To specify the number of digits and so on, use `ToString` or `String.Format` of .NET.
 
 ```rust
@@ -76,6 +83,7 @@ Calls `System.Console.ReadLine()`, and waits for input from the console.
 
 ```rust
 let input: string = read_line!();
+println!(input);
 ```
 
 ## `assert!`

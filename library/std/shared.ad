@@ -1,0 +1,6 @@
+// 所有していない、.NETのクラスの値
+
+/// `System.IDisposable`を実装しているクラスの、所有していない値。使い終わっても、`Dispose`を呼び出さない。
+/// 型引数を受け取る型はまだ書けないので、中身はコンパイラにある
+#[lang(name="Shared")]
+pub struct Shared {}

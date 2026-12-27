@@ -1,10 +1,8 @@
-//! 値の移動と、参照を返せるか
+//! 値の移動
 
-use crate::analysis::flow::loops::LoopExits;
-use crate::analysis::flow::{
-    Assigned, Check, FlowChecker, Place, describe_place, path_of, takes_self_value,
-};
+use crate::analysis::flow::{Assigned, Check, FlowChecker, Place, describe_place};
 use crate::error::{e0000, e0027};
+use crate::program::Program;
 use crate::program::class::ClassKind;
 use crate::program::object::Object;
 use crate::program::traits::StdTrait;
@@ -85,20 +83,6 @@ impl<'p, 'a> FlowChecker<'p, 'a> {
         }
     }
 
-    /// `for`で繰り返している`Vec`の長さを変えた後で、ループの先頭に戻る場合は、エラーにする
-    pub(super) fn check_resizing(&mut self, token: &[Token], receiver: &Node) {
-        let Some(receiver) = path_of(receiver) else {
-            return;
-        };
-        for LoopExits { loop_seq, iter, .. } in &self.loops {
-            if iter.as_ref() == Some(&receiver)
-                && !self.state.resized.iter().any(|(seq, _)| seq == loop_seq)
-            {
-                self.state.resized.push((*loop_seq, token.to_vec()));
-            }
-        }
-    }
-
     /// 場所を表す式の値を使った後の処理。必要な場合は、その場所を移動した状態にする
     pub(super) fn move_out(&mut self, node: &Node) {
         self.move_out_or(node, |_| {
@@ -111,12 +95,15 @@ impl<'p, 'a> FlowChecker<'p, 'a> {
         let Some(ty) = self.type_of(node) else { return };
         // 変数の一部の場合は、コピーしても問題がなければ移動しない
         let is_variable = matches!(node.kind, NodeKind::Variable { .. });
-        if self.p.is_copy(&ty) || !is_variable && !self.has_shared_content(&ty, &mut vec![]) {
+        if self.p.is_copy(&ty) || !is_variable && !has_shared_content(self.p, &ty, &mut vec![]) {
             return;
         }
         // `rt`の関数は、移動した後の場所に別の値を入れるか、その場所を使えなくする
         if !is_variable && self.p.is_in_runtime() {
             return;
+        }
+        if let Some(owner) = self.find_drop_owner(node) {
+            return self.report_drop_owner(node.token, &ty, &owner);
         }
         if let Some(container) = self.move_from(node, node.token, &[]) {
             e0000(
@@ -126,6 +113,38 @@ impl<'p, 'a> FlowChecker<'p, 'a> {
             if self.p.implements(&ty, StdTrait::Clone) {
                 self.p.at(node.token).help(&help(&describe_place(node)));
             }
+        }
+    }
+
+    /// フィールドを表す式`node`を含む値のうち、`Drop`を実装しているものの型
+    pub(super) fn find_drop_owner(&self, node: &Node) -> Option<Type> {
+        let expr = match &node.kind {
+            NodeKind::Field { expr, derefs, .. } => expr.dereferenced(derefs),
+            NodeKind::UnaryOp {
+                kind: UnaryOpKind::Deref,
+                expr,
+            } => Cow::Borrowed(&**expr),
+            _ => return None,
+        };
+        let ty = self.type_of(&expr)?;
+        if self.p.implements_drop(&ty) {
+            return Some(ty);
+        }
+        self.find_drop_owner(&expr)
+    }
+
+    /// `Drop`を実装している値の一部を移動すると、`drop`で使えなくなる
+    fn report_drop_owner(&self, token: &[Token], ty: &Type, owner: &Type) {
+        if self.should_report(Check::Move) {
+            e0000(
+                self.p.at(token),
+                &format!(
+                    "cannot move a value of type `{ty}` out of `{owner}`, because `{owner}` implements `Drop`"
+                ),
+            );
+            self.p.at(token).help(
+                "use a reference to it, or `std::mem::replace` to put another value in its place",
+            );
         }
     }
 
@@ -148,6 +167,12 @@ impl<'p, 'a> FlowChecker<'p, 'a> {
                         .help("the closure may be called more than once");
                 }
                 return None;
+            }
+            let action = format!("move `{}`", place.describe(&place.path));
+            self.check_owned(token, &place, &action);
+            if self.check == Check::Move && !place.path.is_empty() {
+                let mut obj = place.obj.borrow_mut();
+                obj.moved_parts.insert(place.path.clone());
             }
             let id = Rc::as_ptr(&place.obj);
             let mut var = self.state.get(&id);
@@ -197,7 +222,7 @@ impl<'p, 'a> FlowChecker<'p, 'a> {
                 let Some(path) = path else {
                     return self.move_out(expr);
                 };
-                if self.p.is_copy(ty) || !self.has_shared_content(ty, &mut vec![]) {
+                if self.p.is_copy(ty) || !has_shared_content(self.p, ty, &mut vec![]) {
                     return;
                 }
                 if let Some(container) = self.move_from(expr, pattern.token, path) {
@@ -219,6 +244,15 @@ impl<'p, 'a> FlowChecker<'p, 'a> {
                 let Some(constructor) = found.as_ref() else {
                     return;
                 };
+                let moved = pattern.variables().into_iter().find_map(|obj| {
+                    let ty = obj.borrow().ty.get_type();
+                    has_shared_content(self.p, &ty, &mut vec![]).then_some(ty)
+                });
+                if let Some(moved) = moved
+                    && self.p.implements_drop(ty)
+                {
+                    return self.report_drop_owner(pattern.token, &moved, ty);
+                }
                 for (field, pattern) in fields.zip(&constructor.fields(self.p, ty)) {
                     let mut path = path.unwrap_or_default().to_vec();
                     // `enum`の値の一部を移動した場合は、全体を使えなくする
@@ -247,142 +281,45 @@ impl<'p, 'a> FlowChecker<'p, 'a> {
             .is_some_and(|closure| closure.captures(&place.obj.borrow()))
     }
 
-    /// コピーすると、`Vec`や`Box`の中身が共有されてしまう型か。`outer`は、`ty`をフィールドに持つ型
-    fn has_shared_content(&self, ty: &Type, outer: &mut Vec<Type>) -> bool {
-        match ty {
-            _ if self.p.is_copy(ty) => false,
-            // 型引数は、どの型になるか分からない
-            Type::Vec(_) | Type::Box(_) | Type::Param(_) => true,
-            Type::Class(ClassKind::Struct, None, ..) if !outer.contains(ty) => {
-                outer.push(ty.clone());
-                let fields = self.p.struct_fields(ty).unwrap_or_default();
-                fields
-                    .iter()
-                    .any(|field| self.has_shared_content(&field.borrow().ty.get_type(), outer))
-            }
-            _ => false,
-        }
-    }
-
     /// 値を移動できない場所にある場合は、その場所の説明を返す
-    fn container(&self, node: &Node) -> Option<&'static str> {
+    pub(super) fn container(&self, node: &Node) -> Option<&'static str> {
         let expr = match &node.kind {
             NodeKind::Field { expr, derefs, .. } => expr.dereferenced(derefs),
             NodeKind::UnaryOp {
                 kind: UnaryOpKind::Deref,
                 expr,
             } => Cow::Borrowed(&**expr),
-            NodeKind::ArrayRef { .. } => return Some("`Vec`"),
+            NodeKind::ArrayRef { expr, .. } => {
+                return Some(match self.type_of(expr)?.auto_deref() {
+                    Type::Array(..) => "an array",
+                    _ => "`Vec`",
+                });
+            }
             _ => return None,
         };
-        if matches!(self.type_of(&expr)?, Type::Ptr(_)) {
+        if matches!(self.type_of(&expr)?, Type::Ptr(..)) {
             Some("a reference")
         } else {
             self.container(&expr)
         }
     }
+}
 
-    /// 関数が返す式が、関数が終わるとなくなる値の参照の場合は、エラーを報告する
-    pub(super) fn check_returned(&self, node: &Node) {
-        match &node.kind {
-            NodeKind::Block { stmts } => {
-                if let Some(last) = stmts.last() {
-                    self.check_returned(last);
-                }
-            }
-            NodeKind::If { then, els, .. } => {
-                self.check_returned(then);
-                if let Some(els) = els {
-                    self.check_returned(els);
-                }
-            }
-            NodeKind::Match { arms, .. } => {
-                arms.iter().for_each(|arm| self.check_returned(&arm.body))
-            }
-            _ => {
-                if let Some(target) = self.local_target(node)
-                    && self.should_report(Check::Move)
-                {
-                    e0000(
-                        self.p.at(node.token),
-                        &format!("cannot return a reference to {target}"),
-                    );
-                }
-            }
+/// コピーすると、`Vec`や`Box`の中身が共有されてしまう型か。`outer`は、`ty`をフィールドに持つ型
+pub fn has_shared_content(p: &Program, ty: &Type, outer: &mut Vec<Type>) -> bool {
+    match ty {
+        _ if p.is_copy(ty) => false,
+        // 型引数は、どの型になるか分からない
+        Type::Vec(_) | Type::Array(..) | Type::Box(_) | Type::Owned(_) | Type::Param(_) => true,
+        Type::Class(ClassKind::Struct, None, ..) | Type::Tuple(_) if !outer.contains(ty) => {
+            outer.push(ty.clone());
+            let fields = p.struct_fields(ty).unwrap_or_default();
+            // `Drop`を実装している値をコピーすると、後始末を2回行ってしまう
+            p.has_drop(ty)
+                || fields
+                    .iter()
+                    .any(|field| has_shared_content(p, &field.borrow().ty.get_type(), outer))
         }
-    }
-
-    /// 参照の値が、関数が終わるとなくなる値を指している場合は、その値の説明を返す。
-    /// 関数が返す参照は、引数の参照と同じ値を指している可能性がある
-    pub(super) fn local_target(&self, node: &Node) -> Option<String> {
-        if let NodeKind::UnaryOp {
-            kind: UnaryOpKind::Ref,
-            expr,
-        } = &node.kind
-        {
-            return self.local_owner(expr);
-        }
-        if !matches!(self.type_of(node)?, Type::Ptr(_)) {
-            return None;
-        }
-        match &node.kind {
-            NodeKind::Variable { obj } => self.state.get(&Rc::as_ptr(obj)).local_target,
-            NodeKind::UnaryOp {
-                kind: UnaryOpKind::Deref,
-                expr,
-            } => self.local_target(expr),
-            NodeKind::Call { args, .. } | NodeKind::CallValue { args, .. } => {
-                args.iter().find_map(|arg| self.local_target(arg))
-            }
-            NodeKind::Method {
-                expr,
-                args,
-                callee,
-                derefs,
-                ..
-            } => {
-                let receiver = if takes_self_value(callee) {
-                    None
-                } else {
-                    self.local_receiver(&expr.dereferenced(derefs))
-                };
-                receiver.or_else(|| args.iter().find_map(|arg| self.local_target(arg)))
-            }
-            NodeKind::Block { stmts } => self.local_target(stmts.last()?),
-            NodeKind::If { then, els, .. } => self
-                .local_target(then)
-                .or_else(|| self.local_target(els.as_ref()?)),
-            NodeKind::Match { arms, .. } => {
-                arms.iter().find_map(|arm| self.local_target(&arm.body))
-            }
-            _ => None,
-        }
-    }
-
-    /// `&expr`が指す値が、関数が終わるとなくなる場合は、その値の説明を返す
-    fn local_owner(&self, node: &Node) -> Option<String> {
-        match &node.kind {
-            // クロージャが参照する変数は、関数が終わっても残る
-            NodeKind::Variable { obj } if obj.borrow().cell.is_some() => None,
-            NodeKind::Variable { obj } => {
-                Some(format!("the local variable `{}`", obj.borrow().name))
-            }
-            NodeKind::Field { expr, derefs, .. } => self.local_receiver(&expr.dereferenced(derefs)),
-            NodeKind::UnaryOp {
-                kind: UnaryOpKind::Deref,
-                expr,
-            } => self.local_target(expr),
-            NodeKind::ArrayRef { .. } => None,
-            _ => Some("a temporary value".to_string()),
-        }
-    }
-
-    /// `expr.field`や`expr.method()`の`expr`が、関数が終わるとなくなる値の場合は、その値の説明を返す
-    fn local_receiver(&self, node: &Node) -> Option<String> {
-        match self.type_of(node) {
-            Some(Type::Ptr(_)) => self.local_target(node),
-            Some(Type::Class(ClassKind::Class | ClassKind::NestedClass(_), ..)) => None,
-            _ => self.local_owner(node),
-        }
+        _ => false,
     }
 }

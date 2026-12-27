@@ -1,0 +1,47 @@
+// 入出力のエラー
+
+use crate::exception::catch;
+
+/// エラーの種類
+#[derive(Copy, Clone, Eq)]
+pub enum ErrorKind {
+    /// ファイルかディレクトリがない
+    NotFound,
+    /// 読み書きの権限がない
+    PermissionDenied,
+    /// パスに使えない文字を含むなど、引数が正しくない
+    InvalidInput,
+    /// 他のプログラムが使っている場合など
+    Other,
+}
+
+/// 入出力の失敗
+#[derive(Clone)]
+pub struct Error { kind: ErrorKind, message: string }
+
+impl Error {
+    pub fn new(kind: ErrorKind, message: string) -> Error {
+        Error { kind, message }
+    }
+
+    pub fn kind(&self) -> ErrorKind { self.kind }
+
+    fn from_exception(exception: System::Exception) -> Error {
+        let kind = match exception.GetType().get_FullName() {
+            "System.IO.FileNotFoundException" | "System.IO.DirectoryNotFoundException" => ErrorKind::NotFound,
+            "System.UnauthorizedAccessException" => ErrorKind::PermissionDenied,
+            "System.ArgumentException" | "System.ArgumentNullException" | "System.NotSupportedException" => ErrorKind::InvalidInput,
+            _ => ErrorKind::Other,
+        };
+        Error::new(kind, exception.get_Message())
+    }
+}
+
+impl Display for Error {
+    fn to_string(&self) -> string { self.message }
+}
+
+/// `f`を実行する。例外が発生した場合は、`Err`として返す
+pub(crate) fn run<T>(f: fn() -> T) -> Result<T, Error> {
+    catch(f).map_err(|exception| Error::from_exception(exception))
+}

@@ -30,6 +30,9 @@ fn assert_eq_failed(left: System::Object, right: System::Object, location: strin
     begin_panic(System::String::Format(format, left, right), location)
 }
 
+/// `f`の結果。例外が発生した場合は、`handler`の結果になる。本体は、`std.il`にある
+pub fn catch<T>(f: fn() -> T, handler: fn(System::Exception) -> T) -> T;
+
 /// `Eq`を実装している型の`==`
 pub fn eq<T: Eq>(left: T, right: T) -> bool {
     left.eq(&right)
@@ -47,10 +50,17 @@ pub fn to_string<T: Display>(value: T) -> string {
 
 /// `place`に`value`を入れて、元の値を返す。
 /// 値の移動の検査では、このモジュールだけは、参照の先にある値を移動できる
-pub fn replace<T>(place: &T, value: T) -> T {
+pub fn replace<T>(place: &mut T, value: T) -> T {
     let old = *place;
     *place = value;
     old
+}
+
+/// `a`と`b`の値を入れ替える
+pub fn swap<T>(a: &mut T, b: &mut T) {
+    let old = *a;
+    *a = *b;
+    *b = old;
 }
 
 // `panic!`などを使うだけのプログラムに、`Option`を出力しないように、モジュールを分けている
@@ -68,6 +78,21 @@ mod range {
     }
 }
 
+pub mod array {
+    use crate::vec::IntoIter;
+
+    /// 配列の`iter`と`into_iter`
+    pub fn into_iter<T>(items: [T; _]) -> IntoIter<T> {
+        let mut moved = Vec::new();
+        let mut i = 0;
+        while i < items.len() {
+            moved.push(items[i]);
+            i += 1;
+        }
+        IntoIter::new(moved)
+    }
+}
+
 pub mod vec {
     use crate::vec::IntoIter;
 
@@ -81,12 +106,39 @@ pub mod vec {
         items[index]
     }
 
-    /// `Vec`の`pop`。`Vec`は.NETのクラスなので、呼び出した場所の`Vec`が変わる
+    /// `begin`番目から`end`番目の前までの値だけを残す。残りの値は、既に移動していなければならない
+    pub fn keep<T>(items: &mut Vec<T>, begin: i32, end: i32) {
+        items.RemoveRange(end, items.len() - end);
+        items.RemoveRange(0, begin);
+    }
+
+    // 次の関数は、`Vec`のメソッドになる。`Vec`は.NETのクラスなので、呼び出した場所の`Vec`が変わる
+
     pub fn pop<T>(mut items: Vec<T>) -> Option<T> {
         let last = items.len() - 1;
         if last < 0 { return None; }
         let value = items[last];
         items.RemoveAt(last);
         Some(value)
+    }
+
+    /// `index`番目に`value`を入れて、後ろの値を1つずつずらす
+    pub fn insert<T>(mut items: Vec<T>, index: i32, value: T) {
+        items.Insert(index, value);
+    }
+
+    /// `index`番目の値を取り出して、後ろの値を1つずつ前にずらす
+    pub fn remove<T>(mut items: Vec<T>, index: i32) -> T {
+        let value = items[index];
+        items.RemoveAt(index);
+        value
+    }
+
+    /// 先頭の`len`個だけを残す。本体は、`std.il`にある
+    pub fn truncate<T>(items: Vec<T>, len: i32);
+
+    /// 全ての値を取り除く
+    pub fn clear<T>(items: Vec<T>) {
+        truncate(items, 0);
     }
 }

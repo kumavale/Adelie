@@ -3,6 +3,7 @@
 pub mod attribute;
 mod control;
 mod expr;
+mod format;
 mod function;
 mod generics;
 mod item;
@@ -12,6 +13,7 @@ mod statement;
 mod traits;
 mod types;
 
+use crate::analysis::unused::NamedVariable;
 use crate::error::{Errors, FatalError, Location, e0000, e0001, e0003};
 use crate::program::Program;
 use crate::program::assoc::AssocType;
@@ -25,14 +27,19 @@ use crate::source::Source;
 use crate::standard::STD_MODULE;
 use crate::syntax::ast::{Node, NodeKind};
 use crate::syntax::builder::new_block_node;
+use crate::syntax::item::Item;
 use crate::syntax::keyword::Keyword;
 use crate::syntax::token::{Delimiter, LiteralKind, Token, TokenKind};
 use std::cell::RefCell;
+use std::collections::HashSet;
 use std::rc::Rc;
 
 /// 式、ブロック、型、パターン、モジュールなどを、入れ子にできる深さ。
 /// 構文木は再帰で処理するので、制限しないと、スタックがあふれて異常終了する
 pub const MAX_DEPTH: usize = 500;
+
+/// 関数の仮引数と、`enum`の1つの値が持つフィールドの数の上限。.NETでは、8,000個くらいより多いと実行できない
+const MAX_PARAMS: usize = 1000;
 
 #[derive(Debug)]
 pub struct Parser<'a> {
@@ -42,12 +49,15 @@ pub struct Parser<'a> {
     idx: usize,
     errors: Rc<RefCell<Errors>>,
     functions: Vec<FunctionScope<'a>>, // 解析中の関数。クロージャの場合は、外側の関数の後ろに入れる
+    outer_names: HashSet<String>, // 関数の中の関数を解析している場合は、外側の関数の、変数と型引数の名前
+    local_items: Vec<(Vec<String>, Item<'a>)>, // 関数の中に書いた関数と、書いたブロック
     current_impl: Option<Impl<'a>>,
     current_class: Vec<String>,
-    current_mod: Vec<String>, // `extern`の中の場合は`FOREIGN_MODULE`、`use`があるブロックの中の場合は`block_name`を含む
-    loops: Vec<Loop<'a>>,     // 解析中のループ。クロージャの外側のものは含まない
-    allow_struct_expr: bool,  // `if`などの条件では、`{`が本体の始まりになる
-    allow_placeholder: bool,  // 型の一部を、`_`で省略できるか
+    current_mod: Vec<String>, // `extern`の中の場合は`FOREIGN_MODULE`、`use`か関数があるブロックの中の場合は`block_name`を含む
+    variables: Vec<NamedVariable<'a>>,
+    loops: Vec<Loop<'a>>,    // 解析中のループ。クロージャの外側のものは含まない
+    allow_struct_expr: bool, // `if`などの条件では、`{`が本体の始まりになる
+    allow_placeholder: bool, // 型の一部を、`_`で省略できるか
     is_foreign: bool,
     is_derived: bool, // `#[derive(..)]`から作ったソースか
     foreign_reference: Option<String>,
@@ -61,6 +71,7 @@ pub struct Parser<'a> {
     impls: Vec<(Impl<'a>, &'a [Token])>, // `impl`から対象の型までのトークンとの組
     extensions: Vec<Impl<'a>>,           // 言語に組み込まれている型の`impl`
     trait_impls: Vec<Rc<TraitImpl<'a>>>,
+    parsed_block: Option<ParsedBlock<'a>>,
     depth: usize,  // 解析中の構文の、入れ子の深さ
     height: usize, // `depth`と同じ深さで、既に解析した構文の、構文木の高さ
 }
@@ -73,6 +84,16 @@ struct FunctionScope<'a> {
     prologue: Vec<Node<'a>>,
     /// クロージャが参照する、外側の変数
     captures: Vec<Capture<'a>>,
+}
+
+/// 既に解析した、式の先頭にあるブロック
+#[derive(Debug)]
+struct ParsedBlock<'a> {
+    node: Node<'a>,
+    /// ブロックの次のトークン
+    end: usize,
+    /// 構文木の高さ
+    height: usize,
 }
 
 /// `#[link(name="...")] extern { .. }`
@@ -103,9 +124,12 @@ impl<'a> Parser<'a> {
             idx: 0,
             errors,
             functions: vec![],
+            outer_names: HashSet::new(),
+            local_items: vec![],
             current_impl: None,
             current_class: vec![],
             current_mod: vec![],
+            variables: vec![],
             loops: vec![],
             allow_struct_expr: true,
             allow_placeholder: false,
@@ -122,6 +146,7 @@ impl<'a> Parser<'a> {
             impls: vec![],
             extensions: vec![],
             trait_impls: vec![],
+            parsed_block: None,
             depth: 0,
             height: 0,
         }
@@ -154,6 +179,16 @@ impl<'a> Parser<'a> {
         }
     }
 
+    /// `begin`から始まる仮引数やフィールドの数を調べる。`owner`と`params`は、エラーに表示する名前
+    fn check_param_count(&self, begin: usize, count: usize, owner: &str, params: &str) {
+        if count > MAX_PARAMS {
+            e0000(
+                self.at(begin..self.idx),
+                &format!("{owner} can have at most {MAX_PARAMS} {params}, but this has {count}"),
+            );
+        }
+    }
+
     /// `name`は、出力するアセンブリの名前
     pub fn gen_ast(&mut self, name: &str) -> Program<'a> {
         let mut program = Program::new(name, &self.source.file.path, Rc::clone(&self.errors));
@@ -163,6 +198,9 @@ impl<'a> Parser<'a> {
         self.check_links(&program);
         let named_types = std::mem::take(&mut self.named_types);
         let std_traits = self.parse_std(&mut program);
+        for (scope, item) in std::mem::take(&mut self.local_items) {
+            program.within_module(&scope, |program| self.register_items(program, vec![item]));
+        }
         for import in std::mem::take(&mut self.imports) {
             program.push_import(import);
         }
@@ -177,6 +215,7 @@ impl<'a> Parser<'a> {
         self.check_recursive_structs(&program);
         program.check_traits(false);
         self.check_main(&program);
+        program.variables = std::mem::take(&mut self.variables);
         program
     }
 
@@ -282,6 +321,22 @@ impl<'a> Parser<'a> {
         self.expect(TokenKind::CloseDelim(delim));
     }
 
+    /// 構文エラーを報告した後で、`begin`から、括弧の外にある`is_end`のトークンか、外側の閉じ括弧の前まで読み飛ばす
+    fn skip_until(&mut self, begin: usize, is_end: impl Fn(&TokenKind) -> bool) {
+        self.idx = begin;
+        let mut depth = 0;
+        while !self.is_eof() {
+            match self.token_kind() {
+                TokenKind::OpenDelim(_) => depth += 1,
+                TokenKind::CloseDelim(_) if depth == 0 => return,
+                TokenKind::CloseDelim(_) => depth -= 1,
+                kind if depth == 0 && is_end(kind) => return,
+                _ => (),
+            }
+            self.bump();
+        }
+    }
+
     fn expect(&mut self, kind: TokenKind) {
         // ファイルの終わりでは同じ原因のエラーが続くので、最初のものだけにする
         if !self.check(kind.clone()) && (!self.is_eof() || !self.errors.borrow().any_deny()) {
@@ -301,7 +356,7 @@ impl<'a> Parser<'a> {
         let s = if let TokenKind::Literal(LiteralKind::String(s)) = self.token_kind() {
             s.to_string()
         } else {
-            let message = format!("expect string literal, but got {}", self.token_kind());
+            let message = format!("expected a string literal, found `{}`", self.token_kind());
             e0000(self.here(), &message);
             String::new()
         };

@@ -6,6 +6,7 @@ In most cases, the type of a variable can be omitted. It is determined not only 
 fn main() {
     let a = 42;           // i32
     let b = "foo";        // string
+    println!("{a} {b}");  // 42 foo
 
     let mut names = Vec::new();
     names.push("adelie"); // This makes it a `Vec<string>`

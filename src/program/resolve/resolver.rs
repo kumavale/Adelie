@@ -222,8 +222,8 @@ impl<'p, 'a> Resolver<'p, 'a> {
             },
             (Def::Namespace(namespace), _) => self.find_in_library(namespace, name, kind),
             (Def::Class(cl), NameKind::Value)
-                if name == "new"
-                    && let Some(lang) = cl.borrow().lang =>
+                if let Some(lang) = cl.borrow().lang
+                    && lang.functions().contains(&name) =>
             {
                 Ok(Def::LangFn(lang).into())
             }

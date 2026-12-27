@@ -137,10 +137,10 @@ fn main() {
     cells[1].double();
     assert_eq!(5, cells[0].n);
     assert_eq!(14, cells[1].n);
-    let cell = &cells[0];
+    let cell = &mut cells[0];
     cell.n = 6;
     cell.double();
-    assert_eq!(12, cells[0].n);
+    assert_eq!(12, cell.n);
     *cell = Cell { n: 7 };
     assert_eq!(7, cells[0].n);
     let mut grid = Vec::new();
@@ -154,7 +154,27 @@ fn main() {
     let mut nums = Vec::new();
     nums.push(1);
     nums.push(2);
-    let num = &nums[1];
+    let num = &mut nums[1];
     *num += 5;
     assert_eq!(7, nums[1]);
+
+    // 途中の要素を増減する
+    nums.insert(1, 10);
+    nums.insert(3, 20);
+    nums.insert(0, 30);
+    assert_eq!(1, nums.remove(1));
+    assert_eq!(4, nums.len());
+    assert_eq!(30, nums[0]);
+    assert_eq!(10, nums[1]);
+    nums.truncate(5);
+    assert_eq!(20, nums[3]);
+    nums.truncate(2);
+    assert_eq!(2, nums.len());
+    assert_eq!(10, nums[1]);
+    nums.clear();
+    assert_eq!(0, nums.len());
+    let changed = &mut nums;
+    changed.insert(0, 1);
+    changed.truncate(0);
+    assert_eq!(0, nums.len());
 }

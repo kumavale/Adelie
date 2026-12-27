@@ -2,22 +2,25 @@
 
 use crate::codegen::call::{gen_il_call, push_il_new_delegate, push_il_static};
 use crate::codegen::check::{check_callee, check_type};
-use crate::codegen::literal::push_il_ldstr;
+use crate::codegen::drops::{SlotId, push_il_drop};
+use crate::codegen::inst::{IlField, IlMethod, Inst};
 use crate::codegen::unit::push_il_drop_unit;
-use crate::codegen::{gen_il_operand, gen_il_receiver};
+use crate::codegen::{drops, gen_il_operand, gen_il_receiver, gen_il_stacked};
 use crate::error::{Result, e0000};
 use crate::program::Program;
+use crate::program::class::EnumDef;
 use crate::program::function::Closure;
+use crate::program::il_types::il_type_args;
 use crate::program::library::member::Constant;
-use crate::program::object::Object;
+use crate::program::object::{EnumObject, Object};
 use crate::program::types::{RRType, Type};
-use crate::syntax::ast::{Access, Node, PathValue};
+use crate::syntax::ast::{Access, Node, NodeKind, PathValue};
 use crate::syntax::token::Token;
 
 /// スタックにある`ty`型の値が参照の場合は、参照先の値に置き換える。値の型を返す
 pub fn push_il_deref(p: &Program, ty: &Type) -> Type {
     let mut ty = ty.clone();
-    while let Type::Ptr(target) = ty {
+    while let Type::Ptr(_, target) = ty {
         ty = target.get_type();
         push_il_load_indirect(p, &ty);
     }
@@ -26,29 +29,62 @@ pub fn push_il_deref(p: &Program, ty: &Type) -> Type {
 
 /// スタックにあるアドレスから、`ty`型の値を取り出す
 pub fn push_il_load_indirect(p: &Program, ty: &Type) {
-    p.push_il_text(match ty {
-        Type::Ptr(_) => "ldind.i".to_string(),
-        ty => format!("ldobj {}", ty.to_ilstr()),
+    p.push_il(match ty {
+        Type::Ptr(..) => Inst::LdindI,
+        ty => Inst::Ldobj(ty.to_ilstr()),
     });
 }
 
-/// スタックにあるアドレスに、`ty`型の値を入れる
-pub(super) fn push_il_store_indirect(p: &Program, ty: &Type) {
-    p.push_il_text(match ty {
-        Type::Ptr(_) => "stind.i".to_string(),
-        ty => format!("stobj {}", ty.to_ilstr()),
-    });
+/// スタックにあるアドレスに、`ty`型の値を入れる命令
+fn store_indirect(ty: &Type) -> Inst {
+    match ty {
+        Type::Ptr(..) => Inst::StindI,
+        ty => Inst::Stobj(ty.to_ilstr()),
+    }
+}
+
+/// 代入の左辺が表す場所の、元の値の後始末をどのように行うか
+pub(super) struct Target {
+    /// 変数の一部の値を、全体とは別に入れた場所
+    slots: Vec<SlotId>,
+    /// `a += b`のように、元の値を既に使っているか
+    is_compound: bool,
+}
+
+impl Target {
+    pub fn new(p: &Program, lhs: &Node, rhs: &Node) -> Self {
+        // `a += b`は、`a = a + b`に置き換えている
+        let is_compound = matches!(
+            &rhs.kind,
+            NodeKind::BinaryOp { lhs: old, .. } if std::ptr::eq(old.token, lhs.token)
+        );
+        Target {
+            slots: drops::find_assigned(p, lhs),
+            is_compound,
+        }
+    }
+
+    /// スタックにある`ty`型の値のアドレスと、新しい値を使って、値を置き換える
+    pub fn push_il_store(&self, p: &Program, ty: &Type) {
+        let store = store_indirect(ty);
+        if self.slots.is_empty() && !self.is_compound {
+            return drops::push_il_replace(p, ty, store);
+        }
+        push_il_drop(p, &self.slots);
+        p.push_il(store);
+        drops::push_il_own(p, &self.slots);
+    }
 }
 
 /// 宣言した変数を使えるようにする
 fn push_il_declare(p: &Program, obj: &Object) {
     if obj.cell.is_some() {
         // 実行するたびに新しい変数になる。ループの中で作ったクロージャは、それぞれ別の変数を参照する
-        p.push_il_text(format!(
-            "newobj instance void {}::.ctor()",
-            obj.ty.get_type().to_il_cell()
-        ));
-        p.push_il_text(format!("stloc {}", obj.offset));
+        p.push_il(Inst::Newobj(IlMethod::constructor(
+            &obj.ty.get_type().to_il_cell(),
+            &[],
+        )));
+        p.push_il(Inst::Stloc(obj.offset.to_string()));
     }
 }
 
@@ -70,41 +106,82 @@ pub(super) fn gen_il_let(
 ) -> Result<RRType> {
     push_il_declare(p, obj);
     let Some(init) = init else {
+        drops::declare(p, obj);
         return Ok(RRType::new(Type::Unit));
     };
-    Ok(gen_il_store(token, p, obj, *init)?.without_value())
+    let is_place = init.denotes_place();
+    let access = if obj.is_ignored() && is_place {
+        Access::Read
+    } else {
+        Access::Value
+    };
+    drops::extend_temporary(p, &init);
+    let ty = gen_il_new_value(token, p, obj, *init, access)?;
+    push_il_store(p, obj);
+    if !obj.is_ignored() {
+        drops::declare_owned(p, obj);
+    } else if !is_place && obj.cell.is_none() {
+        // `let _ = f();`の値は、文の終わりで使い終わる
+        drops::own_temporary(p, &obj.offset.to_string(), &ty, false);
+    }
+    Ok(ty.without_value())
 }
 
-/// 変数に`value`の値を入れる。`value`の型を返す
-pub(super) fn gen_il_store(
+/// 変数に入れる値を積む。値の型を返す
+fn gen_il_new_value(
     token: &[Token],
     p: &Program,
     obj: &Object,
     value: Node,
+    access: Access,
 ) -> Result<Type> {
     let is_shared = obj.cell.is_some();
     if is_shared {
         push_il_load_cell(p, obj);
     }
-    let ty = gen_il_operand(value, p, is_shared as usize)?;
+    let ty = gen_il_stacked(value, p, is_shared as usize, access)?;
     check_type(p.at(token), &obj.ty.get_type(), &ty.get_type());
-    push_il_store(p, obj);
     Ok(ty.get_type())
+}
+
+/// 宣言した後の変数に、`value`の値を入れる
+pub(super) fn gen_il_store(token: &[Token], p: &Program, obj: &Object, value: Node) -> Result<()> {
+    let obj_ty = obj.ty.get_type();
+    if drops::is_captured(p, obj) && drops::is_droppable(p, &obj_ty) {
+        // 変数を宣言した関数とは違い、必ず値が入っている
+        push_il_load_cell(p, obj);
+        p.push_il(Inst::Ldflda(cell_value(obj)));
+        let ty = gen_il_operand(value, p, 1)?;
+        check_type(p.at(token), &obj_ty, &ty.get_type());
+        drops::push_il_replace(p, &obj_ty, store_indirect(&obj_ty));
+        return Ok(());
+    }
+    gen_il_new_value(token, p, obj, value, Access::Value)?;
+    let slots = drops::find_slots(p, obj, &[]);
+    // 元の値の後始末は、新しい値を計算した後で行う
+    push_il_drop(p, &slots);
+    push_il_store(p, obj);
+    drops::push_il_own(p, &slots);
+    Ok(())
 }
 
 /// スタックにある値を変数に入れる。クロージャが参照する変数の場合は、値の下に`cell`を積んでおく必要がある
 fn push_il_store(p: &Program, obj: &Object) {
     if obj.cell.is_some() {
-        p.push_il_text(format!(
-            "stfld !0 {}::'value'",
-            obj.ty.get_type().to_il_cell()
-        ));
+        p.push_il(Inst::Stfld(cell_value(obj)));
+    } else if obj.is_param() {
+        p.push_il(Inst::Starg(obj.offset));
     } else {
-        p.push_il_text(format!(
-            "{} {}",
-            if obj.is_param() { "starg" } else { "stloc" },
-            obj.offset
-        ));
+        p.push_il(Inst::Stloc(obj.offset.to_string()));
+    }
+}
+
+/// クロージャが参照する変数の値を入れる、`cell`のフィールド
+fn cell_value(obj: &Object) -> IlField {
+    IlField {
+        ty: "!0".to_string(),
+        owner: obj.ty.get_type().to_il_cell(),
+        name: "value".to_string(),
     }
 }
 
@@ -112,53 +189,44 @@ fn push_il_store(p: &Program, obj: &Object) {
 pub(super) fn push_il_load_cell(p: &Program, obj: &Object) {
     match &*p.current_closure.borrow() {
         Some(closure) if closure.captures(obj) => {
-            p.push_il_text("ldarg.0");
-            p.push_il_text(format!("ldfld {}", il_captured(closure, obj)));
+            p.push_il(Inst::Ldarg(0));
+            p.push_il(Inst::Ldfld(il_captured(closure, obj)));
         }
-        _ => p.push_il_text(format!("ldloc {}", obj.offset)),
+        _ => p.push_il(Inst::Ldloc(obj.offset.to_string())),
     }
 }
 
 /// `closure`のクラスにある、変数`obj`の`cell`を入れるフィールド
-pub(super) fn il_captured(closure: &Closure, obj: &Object) -> String {
-    let ty = closure.to_declared(&obj.ty).get_type();
-    format!(
-        "{} {}::'{}'",
-        ty.to_il_cell(),
-        closure.to_il_owner(),
-        obj.capture_name()
-    )
+pub(super) fn il_captured(closure: &Closure, obj: &Object) -> IlField {
+    IlField {
+        ty: closure.to_declared(&obj.ty).get_type().to_il_cell(),
+        owner: closure.to_il_owner(),
+        name: obj.capture_name(),
+    }
 }
 
 pub(super) fn gen_il_variable(p: &Program, access: Access, obj: &Object) -> RRType {
     if access == Access::Value && obj.ty.is_type(&Type::Unit) {
         return obj.ty.clone();
     }
+    let is_address = access.needs_address(&obj.ty.get_type());
+    let is_param = obj.is_param();
     if obj.cell.is_some() {
         push_il_load_cell(p, obj);
-        let inst = if access.needs_address(&obj.ty.get_type()) {
-            "ldflda"
+        p.push_il(if is_address {
+            Inst::Ldflda(cell_value(obj))
         } else {
-            "ldfld"
-        };
-        p.push_il_text(format!(
-            "{inst} !0 {}::'value'",
-            obj.ty.get_type().to_il_cell()
-        ));
-    } else if obj.is_param() && obj.is_self() && p.takes_self_value.get() {
-        p.push_il_text("ldarga 0");
-    } else if access.needs_address(&obj.ty.get_type()) {
-        p.push_il_text(format!(
-            "{} {}",
-            if obj.is_param() { "ldarga" } else { "ldloca" },
-            obj.offset
-        ));
+            Inst::Ldfld(cell_value(obj))
+        });
+    } else if is_param && obj.is_self() && p.takes_self_value.get() {
+        p.push_il(Inst::Ldarga(0));
     } else {
-        p.push_il_text(format!(
-            "{} {}",
-            if obj.is_param() { "ldarg" } else { "ldloc" },
-            obj.offset
-        ));
+        p.push_il(match (is_param, is_address) {
+            (true, true) => Inst::Ldarga(obj.offset),
+            (true, false) => Inst::Ldarg(obj.offset),
+            (false, true) => Inst::Ldloca(obj.offset.to_string()),
+            (false, false) => Inst::Ldloc(obj.offset.to_string()),
+        });
     }
     obj.ty.clone()
 }
@@ -170,29 +238,53 @@ pub(super) fn gen_il_array_ref(
     expr: Node,
     idx: Node,
 ) -> Result<RRType> {
-    let vec_ty = gen_il_receiver(expr, p)?;
+    let container = gen_il_receiver(expr, p)?;
     gen_il_operand(idx, p, 1)?;
-    let Type::Vec(ty) = &vec_ty else {
-        unreachable!()
-    };
+    let ty = container.element().ok_or(())?;
     let is_address = access.needs_address(&ty.get_type());
-    push_il_element(p, &vec_ty, is_address);
+    push_il_element(p, &container, is_address);
     if !is_address {
-        push_il_drop_unit(p, ty);
+        push_il_drop_unit(p, &ty);
     }
-    Ok(ty.clone())
+    Ok(ty)
 }
 
-/// スタックにある`Vec`と番号を、その要素の値かアドレスに置き換える
-pub fn push_il_element(p: &Program, vec_ty: &Type, is_address: bool) {
-    p.push_il_text(if is_address {
-        let params = "class [System.Collections]System.Collections.Generic.List`1<!!0>, int32";
-        format!(
-            "call !!0& [adelie_std]std::'element'<{}>({params})",
-            vec_ty.type_args()[0].to_ilstr()
-        )
-    } else {
-        format!("call instance !0 {}::get_Item(int32)", vec_ty.to_ilstr())
+/// スタックにある`Vec`か配列を、その長さに置き換える
+pub fn push_il_len(p: &Program, container: &Type) {
+    if matches!(container, Type::Array(..)) {
+        return p.push_il_insts(&[Inst::Ldlen, Inst::ConvI4]);
+    }
+    p.push_il(Inst::Call(IlMethod::instance(
+        "int32",
+        &container.to_ilstr(),
+        "get_Count",
+        &[],
+    )));
+}
+
+/// スタックにある`Vec`か配列と番号を、その要素の値かアドレスに置き換える
+pub fn push_il_element(p: &Program, container: &Type, is_address: bool) {
+    p.push_il(match container {
+        Type::Array(ty, _) if is_address => Inst::Ldelema(ty.to_ilstr()),
+        Type::Array(ty, _) => Inst::Ldelem(ty.to_ilstr()),
+        Type::Vec(ty) if is_address => Inst::Call(IlMethod {
+            type_args: il_type_args(std::slice::from_ref(ty)),
+            ..IlMethod::new(
+                "!!0&",
+                "[adelie_std]std",
+                "element",
+                &[
+                    "class [System.Collections]System.Collections.Generic.List`1<!!0>",
+                    "int32",
+                ],
+            )
+        }),
+        vec_ty => Inst::Call(IlMethod::instance(
+            "!0",
+            &vec_ty.to_ilstr(),
+            "get_Item",
+            &["int32"],
+        )),
     });
 }
 
@@ -203,29 +295,43 @@ pub(super) fn gen_il_store_element(
     expr: Node,
     idx: Node,
     value: Node,
+    target: &Target,
 ) -> Result<()> {
-    let vec_ty = gen_il_receiver(expr, p)?;
+    let container = gen_il_receiver(expr, p)?;
     gen_il_operand(idx, p, 1)?;
     let ty = gen_il_operand(value, p, 2)?;
-    let Type::Vec(elem_ty) = &vec_ty else {
-        unreachable!()
-    };
+    let elem_ty = container.element().ok_or(())?;
     check_type(p.at(token), &elem_ty.get_type(), &ty.get_type());
-    p.push_il_text(format!(
-        "call instance void {}::set_Item(int32, !0)",
-        vec_ty.to_ilstr()
-    ));
+    let store = match &container {
+        Type::Array(ty, _) => Inst::Stelem(ty.to_ilstr()),
+        vec_ty => Inst::Call(IlMethod::instance(
+            "void",
+            &vec_ty.to_ilstr(),
+            "set_Item",
+            &["int32", "!0"],
+        )),
+    };
+    if target.is_compound {
+        p.push_il(store);
+    } else {
+        drops::push_il_replace_item(p, &container, &elem_ty.get_type(), store);
+    }
     Ok(())
+}
+
+/// フィールドのない`enum`の値を積む命令
+pub(super) fn enum_value(ed: &EnumDef, field: &EnumObject) -> Inst {
+    if ed.is_long {
+        Inst::LdcI8(field.value)
+    } else {
+        Inst::LdcI4(field.value as i32)
+    }
 }
 
 pub(super) fn gen_il_path(token: &[Token], p: &Program, value: PathValue) -> Result<RRType> {
     match value {
         PathValue::Variant(ed, field) => {
-            p.push_il_text(format!(
-                "{} {}",
-                if ed.is_long { "ldc.i8" } else { "ldc.i4" },
-                field.value
-            ));
+            p.push_il(enum_value(&ed, &field));
             Ok(RRType::new(ed.ty()))
         }
         PathValue::Constructor(constructor) => gen_il_call(token, p, constructor, vec![]),
@@ -240,32 +346,26 @@ pub(super) fn gen_il_path(token: &[Token], p: &Program, value: PathValue) -> Res
                 );
                 return Err(());
             }
-            match &field.constant {
-                Some(Constant::I32(value)) => p.push_il_text(format!("ldc.i4 {value}")),
-                Some(Constant::I64(value)) => p.push_il_text(format!("ldc.i8 {value}")),
-                // `NaN`なども表せるように、ビット列で書く
-                Some(Constant::F32(value)) => {
-                    p.push_il_text(format!("ldc.r4 float32(0x{:08X})", value.to_bits()))
-                }
-                Some(Constant::F64(value)) => {
-                    p.push_il_text(format!("ldc.r8 float64(0x{:016X})", value.to_bits()))
-                }
-                Some(Constant::String(value)) => push_il_ldstr(p, value),
-                None => p.push_il_text(format!(
-                    "ldsfld {} {}::'{}'",
-                    field.declared.to_ilstr(),
-                    field.owner.to_il_owner(),
-                    field.name
-                )),
-            }
+            p.push_il(match &field.constant {
+                Some(Constant::I32(value)) => Inst::LdcI4(*value),
+                Some(Constant::I64(value)) => Inst::LdcI8(*value),
+                Some(Constant::F32(value)) => Inst::LdcR4(*value),
+                Some(Constant::F64(value)) => Inst::LdcR8(*value),
+                Some(Constant::String(value)) => Inst::Ldstr(value.clone()),
+                None => Inst::Ldsfld(IlField {
+                    ty: field.declared.to_ilstr(),
+                    owner: field.owner.to_il_owner(),
+                    name: field.name.clone(),
+                }),
+            });
             push_il_drop_unit(p, &field.ty);
             Ok(field.ty)
         }
         PathValue::Function(mut callee, ty) => {
             check_callee(p.at(token), p, &mut callee)?;
             // `self`を受け取らない関数の場合は、インスタンスの代わりに`null`を渡す
-            p.push_il_text("ldnull");
-            push_il_static(p, "ldftn", &callee);
+            p.push_il(Inst::Ldnull);
+            push_il_static(p, Inst::Ldftn, &callee);
             push_il_new_delegate(
                 p.at(token),
                 p,

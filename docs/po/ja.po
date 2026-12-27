@@ -240,8 +240,8 @@ msgid "Comparison with the languages that influenced it"
 msgstr "影響を受けた言語との比較"
 
 #: src/introduction.md
-msgid "This includes features that have not been developed yet."
-msgstr "※開発前の機能を含む"
+msgid "The features marked with 🚧 are still being developed."
+msgstr "🚧の付いた機能は、まだ開発中です。"
 
 #: src/introduction.md
 #: src/syntax/data-types.md
@@ -325,6 +325,10 @@ msgstr "**メモリ安全**"
 #: src/introduction.md
 msgid "**Ownership**"
 msgstr "**所有権**"
+
+#: src/introduction.md
+msgid "🚧"
+msgstr "🚧"
 
 #: src/introduction.md
 msgid "**Lifetimes**"
@@ -655,8 +659,8 @@ msgid "The syntax of Adelie is based on Rust. The main differences from Rust are
 msgstr "Adelieの構文は、Rustを基にしています。Rustとの主な違いは次の通りです。"
 
 #: src/syntax/syntax.md
-msgid "A `&T` reference can also be used to change the value it refers to. There is no `&mut T` type."
-msgstr "`&T`の参照を使って、参照先の値を書き換えることもできます。`&mut T`型はありません。"
+msgid "[References](ownership.md#rules-for-borrowing) are checked in the same way as Rust, but there is no syntax for lifetimes such as `'a`. A reference that a function returns is treated as if it refers to all of its arguments."
+msgstr "[参照](ownership.md#借用の規則)は、Rustと同じように検査しますが、`'a`のようなライフタイムの構文はありません。関数が返す参照は、全ての引数を指しているものとして扱います。"
 
 #: src/syntax/syntax.md
 msgid "Integer calculations do not `panic!` when they overflow."
@@ -683,12 +687,16 @@ msgid "References cannot be used as type arguments, as in `Option<&T>`."
 msgstr "`Option<&T>`のように、参照を型引数にすることはできません。"
 
 #: src/syntax/syntax.md
-msgid "After `in` of [`for`](control.md#for), you can write ranges, `Vec`, types that implement [`Iterator`](iterator.md), and .NET collections. There is no `IntoIterator`."
-msgstr "[`for`](control.md#for)の`in`の後ろに書けるのは、範囲、`Vec`、[`Iterator`](iterator.md)を実装している型、.NETのコレクションです。`IntoIterator`はありません。"
+msgid "After `in` of [`for`](control.md#for), you can write ranges, arrays, `Vec`, types that implement [`Iterator`](iterator.md), and .NET collections. There is no `IntoIterator`."
+msgstr "[`for`](control.md#for)の`in`の後ろに書けるのは、範囲、配列、`Vec`、[`Iterator`](iterator.md)を実装している型、.NETのコレクションです。`IntoIterator`はありません。"
 
 #: src/syntax/syntax.md
 msgid "An [`Iterator`](iterator.md) cannot return references. `v.iter()` copies the elements."
 msgstr "[`Iterator`](iterator.md)から、参照を取り出すことはできません。`v.iter()`は、要素をコピーします。"
+
+#: src/syntax/syntax.md
+msgid "[Arrays](data-types.md#array-type) are moved even if their elements are `Copy`."
+msgstr "[配列](data-types.md#配列型)は、要素が`Copy`の場合も移動します。"
 
 #: src/syntax/syntax.md
 msgid "The memory is managed by the garbage collector of .NET."
@@ -699,12 +707,16 @@ msgid "Expressions, blocks, types and so on can be nested up to 500 levels deep.
 msgstr "式やブロック、型などの入れ子は、500段までです。`a + b + c`のように、演算子などをつなげた数も含みます。"
 
 #: src/syntax/syntax.md
+msgid "A function can have up to 1000 parameters, and a variant of an enum can have up to 1000 fields."
+msgstr "関数の引数は1000個まで、列挙型の1つの値が持つフィールドも1000個までです。"
+
+#: src/syntax/syntax.md
 msgid "The following syntax is not supported yet."
 msgstr "次の構文には、まだ対応していません。"
 
 #: src/syntax/syntax.md
-msgid "Patterns in `let` and parameters, such as `let Point { x, y } = p;`"
-msgstr "`let`や仮引数でのパターン。`let Point { x, y } = p;`など"
+msgid "`let` with `else`, such as `let Some(x) = y else { return; };`"
+msgstr "`let Some(x) = y else { return; };`のように、`else`を付けた`let`"
 
 #: src/syntax/syntax.md
 msgid "Copying the remaining fields from another value, as in `Point { x: 1, ..p }`"
@@ -715,8 +727,12 @@ msgid "Combining `if let` with other conditions using `&&`"
 msgstr "`if let`と他の条件を`&&`でつなぐこと"
 
 #: src/syntax/syntax.md
-msgid "Tuples such as `(i32, string)`. Only [`()`](data-types.md#unit-type) can be used"
-msgstr "`(i32, string)`のようなタプル。[`()`](data-types.md#ユニット型)だけは使えます"
+msgid "Tuple structs such as `struct Point(i32, i32);`, and assigning to several variables at once, as in `(a, b) = (b, a);`"
+msgstr "`struct Point(i32, i32);`のようなタプル構造体と、`(a, b) = (b, a);`のように複数の変数に一度に代入すること"
+
+#: src/syntax/syntax.md
+msgid "Slices such as `&[T]`, patterns for arrays, and type parameters for the length of an array"
+msgstr "`&[T]`のようなスライスと、配列のパターンと、配列の長さを表す型引数"
 
 #: src/syntax/syntax.md
 msgid "Returning a `Result` from `main`"
@@ -792,11 +808,119 @@ msgid "System.Int64"
 msgstr "System.Int64"
 
 #: src/syntax/data-types.md
+msgid "i8"
+msgstr "i8"
+
+#: src/syntax/data-types.md
+msgid "\\-128 to 127"
+msgstr "\\-128 ～ 127"
+
+#: src/syntax/data-types.md
+msgid "Signed 8-bit integer"
+msgstr "符号付き8ビット整数"
+
+#: src/syntax/data-types.md
+msgid "System.SByte"
+msgstr "System.SByte"
+
+#: src/syntax/data-types.md
+msgid "i16"
+msgstr "i16"
+
+#: src/syntax/data-types.md
+msgid "\\-32,768 to 32,767"
+msgstr "\\-32,768 ～ 32,767"
+
+#: src/syntax/data-types.md
+msgid "Signed 16-bit integer"
+msgstr "符号付き16ビット整数"
+
+#: src/syntax/data-types.md
+msgid "System.Int16"
+msgstr "System.Int16"
+
+#: src/syntax/data-types.md
+msgid "u8"
+msgstr "u8"
+
+#: src/syntax/data-types.md
+msgid "0 to 255"
+msgstr "0 ～ 255"
+
+#: src/syntax/data-types.md
+msgid "Unsigned 8-bit integer"
+msgstr "符号なし8ビット整数"
+
+#: src/syntax/data-types.md
+msgid "System.Byte"
+msgstr "System.Byte"
+
+#: src/syntax/data-types.md
+msgid "u16"
+msgstr "u16"
+
+#: src/syntax/data-types.md
+msgid "0 to 65,535"
+msgstr "0 ～ 65,535"
+
+#: src/syntax/data-types.md
+msgid "Unsigned 16-bit integer"
+msgstr "符号なし16ビット整数"
+
+#: src/syntax/data-types.md
+msgid "System.UInt16"
+msgstr "System.UInt16"
+
+#: src/syntax/data-types.md
+msgid "u32"
+msgstr "u32"
+
+#: src/syntax/data-types.md
+msgid "0 to 4,294,967,295"
+msgstr "0 ～ 4,294,967,295"
+
+#: src/syntax/data-types.md
+msgid "Unsigned 32-bit integer"
+msgstr "符号なし32ビット整数"
+
+#: src/syntax/data-types.md
+msgid "System.UInt32"
+msgstr "System.UInt32"
+
+#: src/syntax/data-types.md
+msgid "u64"
+msgstr "u64"
+
+#: src/syntax/data-types.md
+msgid "0 to 18,446,744,073,709,551,615"
+msgstr "0 ～ 18,446,744,073,709,551,615"
+
+#: src/syntax/data-types.md
+msgid "Unsigned 64-bit integer"
+msgstr "符号なし64ビット整数"
+
+#: src/syntax/data-types.md
+msgid "System.UInt64"
+msgstr "System.UInt64"
+
+#: src/syntax/data-types.md
+msgid "A literal that is out of range is a compile error."
+msgstr "範囲に入らないリテラルは、コンパイルエラーになります。"
+
+#: src/syntax/data-types.md
+msgid "\"{a} {b} {c} {d}\""
+msgstr "\"{a} {b} {c} {d}\""
+
+#: src/syntax/data-types.md
+msgid "// 42 3000000000 42 200\n"
+msgstr "// 42 3000000000 42 200\n"
+
+#: src/syntax/data-types.md
 msgid ""
-"Integers are written in decimal. You can add `i32` or `i64` to specify the type.  \n"
+"Integers are written in decimal. You can add the name of a type, such as `i64` or `u8`, to specify it.  \n"
 "If the type is not specified, it is [inferred](type-inference.md) from how the value is used. If that does not determine it, it is `i32`."
 msgstr ""
-"整数型は10進数での指定ができます。`i32`または`i64`を付けて、型を指定することもできます。  \n"
+"整数型は10進数での指定ができます。`i64`や`u8`のように、型の名前を付けて指定することもできます。  \n"
 "型を指定しない場合は使い方から[推論](type-inference.md)され、それでも決まらない場合は`i32`になります。"
 
 #: src/syntax/data-types.md
@@ -888,6 +1012,18 @@ msgstr "System.Boolean"
 #: src/syntax/data-types.md
 msgid "The value is `true` or `false`."
 msgstr "`true`または`false`を指定することができます。"
+
+#: src/syntax/data-types.md
+msgid "// f64\n"
+msgstr "// f64\n"
+
+#: src/syntax/data-types.md
+msgid "// 3.14 1.5\n"
+msgstr "// 3.14 1.5\n"
+
+#: src/syntax/data-types.md
+msgid "// True False\n"
+msgstr "// True False\n"
 
 #: src/syntax/data-types.md
 msgid "Character type"
@@ -1064,8 +1200,72 @@ msgid "// Some(())\n"
 msgstr "// Some(())\n"
 
 #: src/syntax/data-types.md
-msgid "There are no types that contain several values yet, such as `(i32, string)`."
-msgstr "`(i32, string)`のように、複数の値を並べた型はまだありません。"
+msgid "To put several values together, use a [tuple](#tuple-types)."
+msgstr "複数の値をまとめるには、[タプル](#タプル型)を使います。"
+
+#: src/syntax/data-types.md
+msgid "Tuple types"
+msgstr "タプル型"
+
+#: src/syntax/data-types.md
+msgid "`(i32, string)`"
+msgstr "`(i32, string)`"
+
+#: src/syntax/data-types.md
+msgid "System.ValueTuple\\<int, string\\>"
+msgstr "System.ValueTuple\\<int, string\\>"
+
+#: src/syntax/data-types.md
+msgid "A tuple puts several values together without naming them. The types of the values can be different."
+msgstr "タプルは、複数の値を、名前を付けずにまとめたものです。値の型は、それぞれ違っていても構いません。"
+
+#: src/syntax/data-types.md
+msgid "The values are named `0`, `1` and so on, in the order in which they are written."
+msgstr "値は、書いた順番に`0`、`1`という名前になります。"
+
+#: src/syntax/data-types.md
+msgid "// 1 Taro\n"
+msgstr "// 1 Taro\n"
+
+#: src/syntax/data-types.md
+msgid "// Store each value in a variable\n"
+msgstr "// それぞれの値を変数に入れる\n"
+
+#: src/syntax/data-types.md
+msgid "\"{id} {name}\""
+msgstr "\"{id} {name}\""
+
+#: src/syntax/data-types.md
+msgid "// 5 Taro\n"
+msgstr "// 5 Taro\n"
+
+#: src/syntax/data-types.md
+msgid "It is useful for functions that return more than one value. The part of `let` such as `(id, name)` is a [pattern](pattern.md)."
+msgstr "2つ以上の値を返す関数で便利です。`let`の`(id, name)`の部分は[パターン](pattern.md)です。"
+
+#: src/syntax/data-types.md
+msgid "\"{quotient} {remainder}\""
+msgstr "\"{quotient} {remainder}\""
+
+#: src/syntax/data-types.md
+msgid "// 3 1\n"
+msgstr "// 3 1\n"
+
+#: src/syntax/data-types.md
+msgid "Tuples can be compared with `==` and `<`, if all of their values can. The order is determined by the first values that are different, so `(1, 9) < (2, 0)` is `true`."
+msgstr "全ての値を比較できる場合は、タプルも`==`や`<`で比較できます。順番は、最初に違う値で決まるので、`(1, 9) < (2, 0)`は`true`です。"
+
+#: src/syntax/data-types.md
+msgid "A tuple is copied if all of its values are [`Copy`](standard-trait.md#copy). Otherwise, it is [moved](ownership.md)."
+msgstr "全ての値が[`Copy`](standard-trait.md#copy)の場合は、タプルも複製されます。それ以外の場合は[移動](ownership.md)します。"
+
+#: src/syntax/data-types.md
+msgid "A tuple with one value needs `,`, as in `(5,)`. `(5)` is the same as `5`."
+msgstr "値が1つのタプルには、`(5,)`のように`,`が必要です。`(5)`は`5`と同じです。"
+
+#: src/syntax/data-types.md
+msgid "A tuple can have up to 7 values. If you need more, or if it is hard to tell what each value means, define a [struct](struct.md)."
+msgstr "値は7個までです。それより多い場合や、それぞれの値の意味が分かりにくい場合は、[構造体](struct.md)を定義してください。"
 
 #: src/syntax/data-types.md
 msgid "Struct types"
@@ -1228,6 +1428,10 @@ msgid "\"foo\""
 msgstr "\"foo\""
 
 #: src/syntax/data-types.md
+msgid "// foo\n"
+msgstr "// foo\n"
+
+#: src/syntax/data-types.md
 msgid "Strings can be concatenated with `+`, and compared with `==`, `<` and so on."
 msgstr "`+`で連結、`==`や`<`などで比較することができます。"
 
@@ -1252,9 +1456,49 @@ msgid "Puts a value on the heap. Use `*` to get the value inside. The methods an
 msgstr "値をヒープに置きます。中の値は`*`で取り出します。中の値のメソッドとフィールドは、`*`を付けずに使えます。"
 
 #: src/syntax/data-types.md
+msgid "Array type"
+msgstr "配列型"
+
+#: src/syntax/data-types.md
+msgid "A sequence of values of the same type. The length is part of the type, and cannot be changed."
+msgstr "同じ型の値を並べたものです。長さは型の一部で、変えられません。"
+
+#: src/syntax/data-types.md
+msgid "`[T; N]`"
+msgstr "`[T; N]`"
+
+#: src/syntax/data-types.md
+msgid "`T[]`"
+msgstr "`T[]`"
+
+#: src/syntax/data-types.md
+msgid "Write the elements in `[ ]`. `[x; N]` creates an array that repeats `x` `N` times. `x` is calculated only once, and its type must be [`Copy`](standard-trait.md#copy)."
+msgstr "要素を`[ ]`の中に並べて書きます。`[x; N]`は、`x`を`N`個繰り返した配列を作ります。`x`は1回だけ計算し、その型は[`Copy`](standard-trait.md#copy)でなければなりません。"
+
+#: src/syntax/data-types.md
+msgid "The length must be an integer literal. If it is decided when the program runs, use [`Vec`](#vec-type)."
+msgstr "長さは、整数のリテラルで書きます。実行する時に長さが決まる場合は、[`Vec`](#vec型)を使います。"
+
+#: src/syntax/data-types.md
+msgid "An element can also be an array."
+msgstr "配列を要素にすることもできます。"
+
+#: src/syntax/data-types.md
+msgid "Unlike Rust, arrays are [moved](ownership.md) even if their elements are `Copy`. Use `clone()` to copy an array."
+msgstr "Rustとは違って、配列は、要素が`Copy`の場合も[移動](ownership.md)します。複製するには`clone()`を使います。"
+
+#: src/syntax/data-types.md
+msgid "If the index is a literal, using an element that is out of range is a compile error. Otherwise, it throws a .NET exception, and the program exits."
+msgstr "番号をリテラルで書いた場合は、範囲外の要素を使うとコンパイルエラーになります。それ以外の場合は、.NETの例外が発生して、プログラムが終了します。"
+
+#: src/syntax/data-types.md
 #: src/standard-library/std.md
 msgid "Box"
 msgstr "Box"
+
+#: src/syntax/data-types.md
+msgid "A class that inherits from `System.Object`"
+msgstr "`System.Object`を継承したクラス"
 
 #: src/syntax/data-types.md
 msgid "System.Object"
@@ -1336,8 +1580,8 @@ msgid "References"
 msgstr "参照"
 
 #: src/syntax/data-types.md
-msgid "`&T` is the type that represents the place of a value of type `T`. See [Ownership and references](ownership.md) for the details."
-msgstr "`&T`は、`T`型の値がある場所を表す型です。詳しくは[所有権と参照](ownership.md)で説明します。"
+msgid "`&T` is the type that represents the place of a value of type `T`. To change the value, use `&mut T`. See [Ownership and references](ownership.md#references) for the details."
+msgstr "`&T`は、`T`型の値がある場所を表す型です。値を変更する場合は、`&mut T`を使います。詳しくは[所有権と参照](ownership.md#参照)で説明します。"
 
 #: src/syntax/data-types.md
 msgid "Type conversion"
@@ -1346,6 +1590,18 @@ msgstr "型変換"
 #: src/syntax/data-types.md
 msgid "You cannot calculate with two different numeric types. Convert them with `as`."
 msgstr "異なる数値型同士の計算はできません。`as`を使って変換します。"
+
+#: src/syntax/data-types.md
+msgid "If an integer does not fit into the type after the conversion, only the lower digits in binary remain."
+msgstr "変換後の型に入らない整数の場合は、2進数での下の桁だけが残ります。"
+
+#: src/syntax/data-types.md
+msgid "// 44\n"
+msgstr "// 44\n"
+
+#: src/syntax/data-types.md
+msgid "// 4294967295\n"
+msgstr "// 4294967295\n"
 
 #: src/syntax/data-types.md
 msgid "// 3000000042\n"
@@ -1381,16 +1637,8 @@ msgid "Types that can be converted"
 msgstr "変換できる型"
 
 #: src/syntax/data-types.md
-msgid "`i32`, `i64`"
-msgstr "`i32`, `i64`"
-
-#: src/syntax/data-types.md
 msgid "Integer types, floating-point types, boolean type, character type, enums without fields"
 msgstr "整数型、浮動小数点数型、論理値型、文字型、フィールドのない列挙型"
-
-#: src/syntax/data-types.md
-msgid "`f32`, `f64`"
-msgstr "`f32`, `f64`"
 
 #: src/syntax/data-types.md
 msgid "Integer types, floating-point types"
@@ -1429,6 +1677,18 @@ msgid "You do not have to initialize a variable when you declare it, but you can
 msgstr "初期化は必須ではありませんが、未初期化の状態で変数を参照することはできません。"
 
 #: src/syntax/variable.md
+msgid "To store the values of a [tuple](data-types.md#tuple-types) or the fields of a struct in separate variables, write a [pattern](pattern.md#let-parameters-and-for)."
+msgstr "[タプル](data-types.md#タプル型)の値や構造体のフィールドを、別々の変数に入れるには、[パターン](pattern.md#let仮引数for)を書きます。"
+
+#: src/syntax/variable.md
+msgid "// 84\n"
+msgstr "// 84\n"
+
+#: src/syntax/variable.md
+msgid "// 57\n"
+msgstr "// 57\n"
+
+#: src/syntax/variable.md
 msgid "Mutability"
 msgstr "可変性"
 
@@ -1455,6 +1715,30 @@ msgid ""
 msgstr ""
 "スコープ毎に現れた同名の変数は前の変数を覆い隠します。  \n"
 "また、変数の型は同一である必要はありません。"
+
+#: src/syntax/variable.md
+msgid "Unused variables"
+msgstr "使っていない変数"
+
+#: src/syntax/variable.md
+msgid "If the value of a variable is never used, it is a compile error, because it is probably a mistake. Only assigning values to the variable does not count as using it."
+msgstr "変数の値を1回も使わない場合は、書き間違いの可能性が高いので、コンパイルエラーになります。値を代入するだけでは、使ったことになりません。"
+
+#: src/syntax/variable.md
+msgid "// 900\n"
+msgstr "// 900\n"
+
+#: src/syntax/variable.md
+msgid "If you do not need the value, write `_` instead of the name, or start the name with `_`."
+msgstr "値が不要な場合は、名前の代わりに`_`を書くか、名前を`_`で始めます。"
+
+#: src/syntax/variable.md
+msgid "\"Hello\""
+msgstr "\"Hello\""
+
+#: src/syntax/variable.md
+msgid "This applies to the variables of `let`, `for` and [patterns](pattern.md). The parameters of functions and closures do not have to be used."
+msgstr "対象は、`let`、`for`、[パターン](pattern.md)の変数です。関数とクロージャの仮引数は、使わなくてもエラーになりません。"
 
 #: src/syntax/type-inference.md
 msgid "In most cases, the type of a variable can be omitted. It is determined not only by the first value, but also by how the variable is used later."
@@ -1500,6 +1784,10 @@ msgstr "// 3000000001\n"
 #: src/syntax/type-inference.md
 msgid "Omitting a part of a type"
 msgstr "型の一部の省略"
+
+#: src/syntax/type-inference.md
+msgid "// 42 foo\n"
+msgstr "// 42 foo\n"
 
 #: src/syntax/type-inference.md
 msgid "Write `_` for the part of the type that you want to omit."
@@ -1701,12 +1989,12 @@ msgid "The values taken out of a type that implements `Iterator`"
 msgstr "`Iterator`を実装している型から取り出した値"
 
 #: src/syntax/control.md
-msgid "`&v`"
-msgstr "`&v`"
+msgid "`&v`, `&mut v`"
+msgstr "`&v`、`&mut v`"
 
 #: src/syntax/control.md
-msgid "References to the elements of the `Vec`"
-msgstr "`Vec`の要素の参照"
+msgid "References to the elements of the array or the `Vec`"
+msgstr "配列か`Vec`の要素の参照"
 
 #: src/syntax/control.md
 #: src/syntax/iterator.md
@@ -1714,8 +2002,8 @@ msgid "`v`"
 msgstr "`v`"
 
 #: src/syntax/control.md
-msgid "The elements of the `Vec`. `v` is [moved](ownership.md), so it cannot be used afterwards"
-msgstr "`Vec`の要素。`v`は[移動](ownership.md)するので、後では使えない"
+msgid "The elements of the array or the `Vec`. `v` is [moved](ownership.md), so it cannot be used afterwards"
+msgstr "配列か`Vec`の要素。`v`は[移動](ownership.md)するので、後では使えない"
 
 #: src/syntax/control.md
 msgid ".NET collections"
@@ -1726,16 +2014,16 @@ msgid "The elements of a type that implements [`IEnumerable<T>`](dotnet-library.
 msgstr "`Dictionary`など、[`IEnumerable<T>`](dotnet-library.md#for)を実装している型の要素"
 
 #: src/syntax/control.md
-msgid "Both ends of a range are of type `i32`, `i64` or `char`. They are calculated only once, before the loop starts. A range can also be [stored in a variable](iterator.md#ranges)."
-msgstr "範囲の両端は、`i32`、`i64`、`char`のどれかです。繰り返す前に、1回だけ計算します。[変数に入れる](iterator.md#範囲)こともできます。"
+msgid "Both ends of a range are integers or characters. They are calculated only once, before the loop starts. A range can also be [stored in a variable](iterator.md#ranges)."
+msgstr "範囲の両端は、整数か文字です。繰り返す前に、1回だけ計算します。[変数に入れる](iterator.md#範囲)こともできます。"
 
 #: src/syntax/control.md
-msgid "You can change the elements of a `Vec` through the references."
-msgstr "参照を使って、`Vec`の要素を変更できます。"
+msgid "With `&mut v`, you can change the elements through the references."
+msgstr "`&mut v`の場合は、参照を使って、要素を変更できます。"
 
 #: src/syntax/control.md
-msgid "While looping with `for x in &v`, you cannot change the length with `v.push(..)` and so on."
-msgstr "`for x in &v`で繰り返している間に、`v.push(..)`などで長さを変えることはできません。"
+msgid "While looping with `for x in &v`, you cannot change `v`, for example with `v.push(..)`."
+msgstr "`for x in &v`で繰り返している間は、`v.push(..)`などで`v`を変更することはできません。"
 
 #: src/syntax/control.md
 msgid "To take the characters out of a string, write `for c in text.chars()`."
@@ -1852,6 +2140,46 @@ msgid "In the last expression, `return` and `;` can be omitted."
 msgstr "最後の式は`return`と`;`を省略することができます。"
 
 #: src/syntax/function.md
+msgid "To return more than one value, use a [tuple](data-types.md#tuple-types)."
+msgstr "2つ以上の値を返すには、[タプル](data-types.md#タプル型)を使います。"
+
+#: src/syntax/function.md
+msgid "Variadic functions"
+msgstr "可変長引数"
+
+#: src/syntax/function.md
+msgid "A function receives any number of values if you write `...` before the type of the last parameter. In the function, the parameter is a [`Vec`](data-types.md#vec-type) of the values."
+msgstr "最後の仮引数の型の前に`...`を書くと、いくつでも値を受け取れます。関数の中では、受け取った値が入った[`Vec`](data-types.md#vec型)になります。"
+
+#: src/syntax/function.md
+msgid "\"fruits\""
+msgstr "\"fruits\""
+
+#: src/syntax/function.md
+msgid "\"orange\""
+msgstr "\"orange\""
+
+#: src/syntax/function.md
+msgid "\"{title}: {}\""
+msgstr "\"{title}: {}\""
+
+#: src/syntax/function.md
+msgid "// fruits: 2\n"
+msgstr "// fruits: 2\n"
+
+#: src/syntax/function.md
+msgid "If the values are already in a `Vec`, pass the `Vec` itself."
+msgstr "値が既に`Vec`に入っている場合は、`Vec`をそのまま渡せます。"
+
+#: src/syntax/function.md
+msgid "// Some(20)\n"
+msgstr "// Some(20)\n"
+
+#: src/syntax/function.md
+msgid "Methods can also be variadic, but closures cannot. The type of a variadic parameter cannot be a reference."
+msgstr "メソッドも、可変長引数を受け取れます。クロージャでは使えません。可変長引数の型を、参照にはできません。"
+
+#: src/syntax/function.md
 msgid "Functions that never return"
 msgstr "戻らない関数"
 
@@ -1882,6 +2210,22 @@ msgstr "\"division by zero\""
 #: src/sample/calculator.md
 msgid "\"error: {}\""
 msgstr "\"error: {}\""
+
+#: src/syntax/function.md
+msgid "Functions in functions"
+msgstr "関数の中の関数"
+
+#: src/syntax/function.md
+msgid "A function that is used only in one place can be written in the function that uses it. It can be used anywhere in the block where it is written, even before its declaration."
+msgstr "1か所でしか使わない関数は、それを使う関数の中に書けます。書いたブロックの中では、宣言より前でも使えます。"
+
+#: src/syntax/function.md
+msgid "It cannot use the variables and the generic parameters of the function outside of it. Pass the values as arguments, or use a [closure](closure.md)."
+msgstr "外側の関数の変数と型引数は使えません。引数として渡すか、[クロージャ](closure.md)を使います。"
+
+#: src/syntax/function.md
+msgid "// 15\n"
+msgstr "// 15\n"
 
 #: src/syntax/function.md
 #: src/syntax/generics.md
@@ -1975,12 +2319,28 @@ msgid "A closure can use the variables of the outer function. The variables are 
 msgstr "クロージャの中では、外側の関数の変数を使うことができます。変数は、外側の関数とクロージャで **共有** します。"
 
 #: src/syntax/closure.md
+msgid "While a [reference](ownership.md#rules-for-borrowing) to a shared variable is in use, you cannot call a closure that changes the variable."
+msgstr "共有した変数の[参照](ownership.md#借用の規則)を使っている間は、その変数を変更するクロージャを呼び出すことはできません。"
+
+#: src/syntax/closure.md
 msgid "The shared variables can be used even after the outer function has ended."
 msgstr "共有した変数は、外側の関数が終わった後も使うことができます。"
 
 #: src/syntax/closure.md
-msgid "However, `&T` [references](ownership.md) cannot be used in a closure. `&self` is also a reference, so store the fields you need in variables first."
-msgstr "ただし、`&T`の[参照](ownership.md)は、クロージャの中では使えません。`&self`も参照なので、必要なフィールドを変数に入れてから使います。"
+msgid "However, `&T` [references](ownership.md) and the values that call [`drop`](ownership.md#dropping-values) cannot be used in a closure. `&self` is also a reference, so store the fields you need in variables first."
+msgstr "ただし、`&T`の[参照](ownership.md)と、[`drop`](ownership.md#値の破棄)を呼び出す値は、クロージャの中で使えません。`&self`も参照なので、必要なフィールドを、先に変数に入れてください。"
+
+#: src/syntax/closure.md
+msgid "If the type of a variable contains a [type parameter](generics.md) `T`, add the bound `T: Copy` to use it in a closure, because `T` may be a type that calls `drop`."
+msgstr "変数の型に[型引数](generics.md)`T`が含まれる場合は、`T: Copy`という条件を加えると、クロージャの中で使えます。`T`が、`drop`を呼び出す型になる可能性があるからです。"
+
+#: src/syntax/closure.md
+msgid "\"Hi\""
+msgstr "\"Hi\""
+
+#: src/syntax/closure.md
+msgid "// Hi Hi Hi\n"
+msgstr "// Hi Hi Hi\n"
 
 #: src/syntax/closure.md
 msgid "\"clicked: {}\""
@@ -2206,8 +2566,8 @@ msgid "Taking a value out with [`?`](option-result.md#the--operator)"
 msgstr "[`?`](option-result.md#演算子)で、値を取り出す時"
 
 #: src/syntax/ownership.md
-msgid "Comparing values with `==` and so on, or passing them to built-in functions such as `println!`, does not move them."
-msgstr "`==`などで比較する時と、`println!`などの組み込み関数に渡す時は、値は移動しません。"
+msgid "Comparing values with `==` and so on, or passing them to built-in functions such as `println!`, does not move them. `let _ = a;` does not move `a` either, because `_` does not receive the value."
+msgstr "`==`などで比較する時と、`println!`などの組み込み関数に渡す時は、値は移動しません。`_`は値を受け取らないので、`let _ = a;`と書いた時も、`a`は移動しません。"
 
 #: src/syntax/ownership.md
 msgid "To keep the original value, pass a copy created with [`clone()`](standard-trait.md#clone)."
@@ -2226,6 +2586,10 @@ msgid "The values of the following types are copied instead of moved. The origin
 msgstr "次の型の値は、移動せずにコピーされます。元の変数もそのまま使えます。"
 
 #: src/syntax/ownership.md
+msgid "[Tuples](data-types.md#tuple-types) whose values are all copied"
+msgstr "全ての値が複製される[タプル](data-types.md#タプル型)"
+
+#: src/syntax/ownership.md
 msgid "Integer types, floating-point types, the boolean type, the character type and the unit type"
 msgstr "整数型、浮動小数点数型、論理値型、文字型、ユニット型"
 
@@ -2239,16 +2603,16 @@ msgid "`&T`"
 msgstr "`&T`"
 
 #: src/syntax/ownership.md
-msgid "The types of .NET libraries. For classes, both variables refer to the same object"
-msgstr ".NETライブラリの型。クラスの場合は、どちらの変数も同じオブジェクトを指します"
+msgid "The types of .NET libraries, except for the classes that must be [disposed of](dotnet-library.md#disposing-of-objects), such as files. For classes, both variables refer to the same object"
+msgstr ".NETライブラリの型。ただし、ファイルなど、[破棄](dotnet-library.md#オブジェクトの破棄)しなければならないクラスを除く。クラスの場合は、どちらの変数も同じオブジェクトを指します"
 
 #: src/syntax/ownership.md
 msgid "The values of the following types are moved."
 msgstr "次の型の値は移動します。"
 
 #: src/syntax/ownership.md
-msgid "`Vec<T>` and `Box<T>`"
-msgstr "`Vec<T>`と`Box<T>`"
+msgid "Arrays, `Vec<T>` and `Box<T>`"
+msgstr "配列と`Vec<T>`と`Box<T>`"
 
 #: src/syntax/ownership.md
 msgid "Structs and enums that you define"
@@ -2282,12 +2646,48 @@ msgid "Add `*` to use the value that a reference refers to. You can omit `*` whe
 msgstr "参照先の値を使うには`*`を付けます。メソッドを呼び出す時と、フィールドや要素を使う時は、`*`を省略できます。"
 
 #: src/syntax/ownership.md
-msgid "As in this example, you can also change the value through a `&T` reference."
-msgstr "この例のように、`&T`の参照を使って、参照先の値を変更することもできます。"
+msgid "To change the value, use a `&mut T` reference, which is created with `&mut a`. The variable `a` must be `mut`."
+msgstr "値を変更するには、`&mut a`で作る、`&mut T`型の参照を使います。変数`a`には、`mut`が必要です。"
 
 #: src/syntax/ownership.md
-msgid "Changes through references are not checked yet. They can also change the value of a variable that is not `mut`, so it is recommended to make the variables you change `mut`."
-msgstr "参照を使った変更は、まだ検査していません。`mut`ではない変数の値も変更できてしまうので、変更する変数は`mut`にしておくことをお勧めします。"
+msgid "You cannot change a value through a `&T` reference. A `&mut T` reference can also be passed to a function that receives `&T`."
+msgstr "`&T`の参照を使って、値を変更することはできません。`&mut T`の参照は、`&T`を受け取る関数にも渡せます。"
+
+#: src/syntax/ownership.md
+msgid "Rules for borrowing"
+msgstr "借用の規則"
+
+#: src/syntax/ownership.md
+msgid "Creating a reference is called **borrowing**. While a reference is in use, you cannot change the value it refers to in other ways. A reference is in use until the last place where it is used."
+msgstr "参照を作ることを、**借用**と言います。参照を使っている間は、参照先の値を、他の方法で変更することはできません。使っている間とは、参照を最後に使う場所までのことです。"
+
+#: src/syntax/ownership.md
+msgid "While a `&T` reference is in use, you can read the value, but you cannot change or move it. You can create several `&T` references to the same value."
+msgstr "`&T`の参照を使っている間は、値を読めますが、変更したり移動したりはできません。同じ値の`&T`の参照は、いくつでも作れます。"
+
+#: src/syntax/ownership.md
+msgid "While a `&mut T` reference is in use, you can only use the value through that reference."
+msgstr "`&mut T`の参照を使っている間は、その参照を通してだけ、値を使えます。"
+
+#: src/syntax/ownership.md
+msgid "You cannot use a reference after the variable it refers to is gone."
+msgstr "参照先の変数がなくなった後は、参照を使えません。"
+
+#: src/syntax/ownership.md
+msgid "// `first` is not used anymore\n"
+msgstr "// `first`は、もう使わない\n"
+
+#: src/syntax/ownership.md
+msgid "// 2 1\n"
+msgstr "// 2 1\n"
+
+#: src/syntax/ownership.md
+msgid "You can use references to different fields at the same time, such as `&mut p.x` and `&mut p.y`. The elements of an array or a `Vec` are not distinguished, so you cannot use `&mut v[0]` and `&mut v[1]` at the same time."
+msgstr "`&mut p.x`と`&mut p.y`のような、別々のフィールドの参照は、同時に使えます。配列や`Vec`の要素は区別しないので、`&mut v[0]`と`&mut v[1]`を同時に使うことはできません。"
+
+#: src/syntax/ownership.md
+msgid "There is no syntax for lifetimes such as `'a`. A reference that a function returns is treated as if it refers to all of the values whose references were passed to the function."
+msgstr "`'a`のような、ライフタイムの構文はありません。関数が返す参照は、関数に渡した参照の、全ての参照先を指しているものとして扱います。"
 
 #: src/syntax/ownership.md
 msgid "Restrictions on references"
@@ -2302,12 +2702,96 @@ msgid "You cannot return a reference to a local variable. You can return a refer
 msgstr "ローカル変数の参照を返すことはできません。引数で受け取った参照の、フィールドなどの参照は返せます。"
 
 #: src/syntax/ownership.md
-msgid "You cannot store references in the fields of structs or the elements of a `Vec`."
-msgstr "構造体のフィールドや、`Vec`の要素に、参照を入れることはできません。"
+msgid "You cannot store references in the fields of structs, or the elements of an array or a `Vec`."
+msgstr "構造体のフィールドや、配列や`Vec`の要素に、参照を入れることはできません。"
 
 #: src/syntax/ownership.md
 msgid "You cannot use references in [closures](closure.md#capturing-variables)."
 msgstr "参照を、[クロージャ](closure.md#変数の参照)の中で使うことはできません。"
+
+#: src/syntax/ownership.md
+msgid "Dropping values"
+msgstr "値の破棄"
+
+#: src/syntax/ownership.md
+msgid "\"close {}\""
+msgstr "\"close {}\""
+
+#: src/syntax/ownership.md
+msgid "\"front\""
+msgstr "\"front\""
+
+#: src/syntax/ownership.md
+msgid "\"back\""
+msgstr "\"back\""
+
+#: src/syntax/ownership.md
+msgid "\"open {} and {}\""
+msgstr "\"open {} and {}\""
+
+#: src/syntax/ownership.md
+msgid "\"lock {}\""
+msgstr "\"lock {}\""
+
+#: src/syntax/ownership.md
+msgid "\"{} lines\""
+msgstr "\"{} lines\""
+
+#: src/syntax/ownership.md
+msgid "\"end of {}\""
+msgstr "\"end of {}\""
+
+#: src/syntax/ownership.md
+msgid "A value is **dropped** when it is not used anymore. If its type implements the [`Drop`](standard-trait.md#drop) trait, the `drop` method is called at that time, so that something that was opened is always closed. The objects of .NET libraries, such as files, are also [closed](dotnet-library.md#disposing-of-objects) at that time."
+msgstr "使い終わった値は、**破棄**されます。型が[`Drop`](standard-trait.md#drop)トレイトを実装している場合は、その時に`drop`メソッドが呼び出されるので、開いたものを必ず閉じることができます。ファイルなどの.NETライブラリのオブジェクトも、その時に[閉じられます](dotnet-library.md#オブジェクトの破棄)。"
+
+#: src/syntax/ownership.md
+msgid "Values are dropped at the following times."
+msgstr "値は、次の時に破棄されます。"
+
+#: src/syntax/ownership.md
+msgid "The value of a variable is dropped when its scope ends, starting from the last declared variable. This also happens when the scope is left with `return`, `break`, `continue` or [`?`](option-result.md#the--operator), or by an [exception](dotnet-library.md#exceptions)"
+msgstr "変数の値は、スコープの終わりに、後から宣言した変数から順番に破棄されます。`return`、`break`、`continue`、[`?`](option-result.md#演算子)や、[例外](dotnet-library.md#例外)によってスコープを抜ける場合も同じです"
+
+#: src/syntax/ownership.md
+msgid "When you assign a new value to a variable, the old value is dropped"
+msgstr "変数に新しい値を代入すると、元の値が破棄されます"
+
+#: src/syntax/ownership.md
+msgid "A value that is not stored in a variable is dropped at the end of the statement"
+msgstr "変数に入れていない値は、文の終わりに破棄されます"
+
+#: src/syntax/ownership.md
+msgid "A value that is removed from a `Vec` with `clear()` and so on is dropped immediately"
+msgstr "`clear()`などで`Vec`から取り除いた値は、すぐに破棄されます"
+
+#: src/syntax/ownership.md
+msgid "When a value is moved, it is dropped where it was moved to, and not at the end of the scope of the original variable. The values in structs, enums, tuples, arrays, `Vec` and `Box` are dropped together with them."
+msgstr "移動した値は、元の変数のスコープの終わりではなく、移動した先で破棄されます。構造体、列挙型、タプル、配列、`Vec`、`Box`の中の値は、それらと一緒に破棄されます。"
+
+#: src/syntax/ownership.md
+msgid "To drop a value earlier, move it with the `drop` function. You cannot call the `drop` method directly."
+msgstr "早く破棄したい場合は、`drop`関数で値を移動します。`drop`メソッドを直接呼び出すことはできません。"
+
+#: src/syntax/ownership.md
+msgid "There are restrictions on the values that call `drop`."
+msgstr "`drop`を呼び出す値には、次の制限があります。"
+
+#: src/syntax/ownership.md
+msgid "You cannot move the fields out of a value whose type implements `Drop`. Use references, or [`std::mem::replace`](../standard-library/std.md#stdmem) to put another value there"
+msgstr "`Drop`を実装している型の値から、フィールドを移動することはできません。参照を使うか、[`std::mem::replace`](../standard-library/std.md#stdmem)で別の値と入れ替えてください"
+
+#: src/syntax/ownership.md
+msgid "You cannot use the variables that contain them in [closures](closure.md#capturing-variables), or pass the values to [.NET libraries](dotnet-library.md), because it is not known when they are not used anymore"
+msgstr "いつ使い終わるのか分からないので、値が入っている変数を[クロージャ](closure.md#変数の参照)で使ったり、値を[.NETのライブラリ](dotnet-library.md)に渡したりすることはできません"
+
+#: src/syntax/ownership.md
+msgid "These restrictions do not apply to the values that are [closed automatically](dotnet-library.md#disposing-of-objects) without implementing `Drop`, such as files."
+msgstr "ファイルのように、`Drop`を実装していなくても[自動で閉じられる](dotnet-library.md#オブジェクトの破棄)値には、これらの制限はありません。"
+
+#: src/syntax/ownership.md
+msgid "The values are not dropped when the program ends with [`panic!`](../standard-library/builtin.md#panic), `std::process::exit` or an exception that is not handled."
+msgstr "[`panic!`](../standard-library/builtin.md#panic)、`std::process::exit`、処理していない例外によってプログラムが終了する場合は、値は破棄されません。"
 
 #: src/syntax/pattern.md
 msgid "`match` compares a value with **patterns** from top to bottom, and runs the arm of the first one that matches."
@@ -2409,6 +2893,14 @@ msgstr "`Point { x, y: 0 }`"
 #: src/syntax/pattern.md
 msgid "The value of a [struct](struct.md). The fields are also compared with patterns"
 msgstr "[構造体](struct.md)の値。フィールドも、パターンと比べる"
+
+#: src/syntax/pattern.md
+msgid "`(x, 0)`"
+msgstr "`(x, 0)`"
+
+#: src/syntax/pattern.md
+msgid "The [tuple](data-types.md#tuple-types). The values are also compared with patterns"
+msgstr "[タプル](data-types.md#タプル型)。それぞれの値もパターンで調べます"
 
 #: src/syntax/pattern.md
 msgid "`x`, `mut x`"
@@ -2520,12 +3012,40 @@ msgid "In `( )`, write the patterns of the fields in the order of their declarat
 msgstr "`( )`の中には、フィールドのパターンを、宣言した順番に並べます。`{ }`の中には、`x: 0`のように、フィールドの名前とパターンを書きます。順番は自由です。`x`のように名前だけを書くと、値が変数`x`に入ります。"
 
 #: src/syntax/pattern.md
-msgid "Write `_` as the pattern of the fields you do not use. If you do not use any of the remaining fields, write `..` at the end."
-msgstr "使わないフィールドのパターンには、`_`を書きます。残りの全てのフィールドを使わない場合は、最後に`..`と書きます。"
+msgid "Write `_` as the pattern of the fields you do not use. If you do not use any of the remaining fields, write `..` instead of them."
+msgstr "使わないフィールドのパターンには`_`を書きます。残りのフィールドを全て使わない場合は、代わりに`..`を書きます。"
 
 #: src/syntax/pattern.md
 msgid "You can also write patterns inside patterns."
 msgstr "パターンの中に、別のパターンを書くこともできます。"
+
+#: src/syntax/pattern.md
+msgid "In `( )`, `..` can also be written at the beginning or in the middle. The same applies to tuples."
+msgstr "`( )`では、`..`を最初や途中にも書けます。タプルも同じです。"
+
+#: src/syntax/pattern.md
+msgid "\"{first} {last}\""
+msgstr "\"{first} {last}\""
+
+#: src/syntax/pattern.md
+msgid "// on the vertical axis\n"
+msgstr "// 縦軸の上\n"
+
+#: src/syntax/pattern.md
+msgid "\"origin\""
+msgstr "\"原点\""
+
+#: src/syntax/pattern.md
+msgid "\"on the vertical axis\""
+msgstr "\"縦軸の上\""
+
+#: src/syntax/pattern.md
+msgid "\"on the horizontal axis\""
+msgstr "\"横軸の上\""
+
+#: src/syntax/pattern.md
+msgid "\"{x}, {y}\""
+msgstr "\"{x}, {y}\""
 
 #: src/syntax/pattern.md
 msgid "// left edge: 5\n"
@@ -2564,8 +3084,8 @@ msgid "To store the value of a field in a variable with a different name, write 
 msgstr "フィールドの値を違う名前の変数に入れるには、パターンに変数の名前を書きます。"
 
 #: src/syntax/pattern.md
-msgid "You cannot write the value of a struct directly after `match`, as in `match Point { 1, 2 } { .. }`. Enclose it in `( )`, as in `match (Point { 1, 2 }) { .. }`."
-msgstr "`match Point { 1, 2 } { .. }`のように、`match`のすぐ後ろに構造体の値を書くことはできません。`match (Point { 1, 2 }) { .. }`のように、`( )`で囲みます。"
+msgid "You cannot write the value of a struct directly after `match`, as in `match Point { x: 1, y: 2 } { .. }`. Enclose it in `( )`, as in `match (Point { x: 1, y: 2 }) { .. }`."
+msgstr "`match Point { x: 1, y: 2 } { .. }`のように、`match`のすぐ後ろに構造体の値を書くことはできません。`match (Point { x: 1, y: 2 }) { .. }`のように、`( )`で囲みます。"
 
 #: src/syntax/pattern.md
 msgid "Handling all values"
@@ -2660,20 +3180,52 @@ msgid "You cannot combine it with other conditions using `&&` yet, as in `if let
 msgstr "`if let Some(n) = score && n > 60`のように、`&&`で他の条件とつなぐことは、まだできません。`{ }`の中に別の`if`を書きます。"
 
 #: src/syntax/pattern.md
-msgid "You can also write patterns before `in` of [`for`](control.md#for). Unlike `if let`, only patterns that match all values can be used."
-msgstr "[`for`](control.md#for)の`in`の前にもパターンを書けます。`if let`とは逆に、全ての値に当てはまるパターンだけを使えます。"
+msgid "let, parameters and for"
+msgstr "let、仮引数、for"
 
 #: src/syntax/pattern.md
-msgid "The values that are stored in variables with `match`, `if let`, `while let` and `for` are [moved](ownership.md). After a value has been taken out, the original variable cannot be used."
-msgstr "`match`、`if let`、`while let`、`for`で変数に入れた値は[移動](ownership.md)します。値を取り出した後は、元の変数は使えません。"
+msgid "Patterns can also be written in the following places. Unlike `if let`, only patterns that match all values can be used."
+msgstr "次の場所にもパターンを書けます。`if let`とは逆に、全ての値に当てはまるパターンだけを使えます。"
+
+#: src/syntax/pattern.md
+msgid "After `let`"
+msgstr "`let`の後ろ"
+
+#: src/syntax/pattern.md
+msgid "In the parameters of functions and [closures](closure.md)"
+msgstr "関数や[クロージャ](closure.md)の仮引数"
+
+#: src/syntax/pattern.md
+msgid "Before `in` of [`for`](control.md#for)"
+msgstr "[`for`](control.md#for)の`in`の前"
+
+#: src/syntax/pattern.md
+msgid "\"{a} {b}\""
+msgstr "\"{a} {b}\""
+
+#: src/syntax/pattern.md
+msgid "// 1 3\n"
+msgstr "// 1 3\n"
+
+#: src/syntax/pattern.md
+msgid "\"{i} {name}\""
+msgstr "\"{i} {name}\""
+
+#: src/syntax/pattern.md
+msgid "// 0 Taro\n"
+msgstr "// 0 Taro\n"
+
+#: src/syntax/pattern.md
+msgid "The values that are stored in variables with patterns are [moved](ownership.md). After a value has been taken out, the original variable cannot be used."
+msgstr "パターンで変数に入れた値は[移動](ownership.md)します。値を取り出した後は、元の変数は使えません。"
 
 #: src/syntax/pattern.md
 msgid "If you add `&` to match a reference, the variables refer to the fields. The value is not moved, so the original variable can still be used. This also applies to matching `self` in a method with `&self`."
 msgstr "`&`を付けて参照を調べると、変数には、フィールドの参照が入ります。値は移動しないので、元の変数もそのまま使えます。`&self`のメソッドで`self`を調べる場合も同じです。"
 
 #: src/syntax/pattern.md
-msgid "You can also change the values of the fields through the references."
-msgstr "参照を使って、フィールドの値を変更することもできます。"
+msgid "With `&mut`, you can also change the values of the fields through the references."
+msgstr "`&mut`を付けると、参照を使って、フィールドの値を変更することもできます。"
 
 #: src/syntax/pattern.md
 msgid "You cannot take a value out of a reference or an element of a `Vec`. In this case, also add `&` to match a reference."
@@ -3028,12 +3580,8 @@ msgid "Storing it in a variable or a field, passing it as an argument, and retur
 msgstr "変数やフィールドに入れる、引数に渡す、戻り値にする"
 
 #: src/syntax/generics.md
-msgid "Calling the methods of `System.Object`: `ToString`, `Equals`, `GetHashCode` and `GetType`"
-msgstr "`System.Object`のメソッド、`ToString`、`Equals`、`GetHashCode`、`GetType`を呼び出す"
-
-#: src/syntax/generics.md
-msgid "Converting it to `System::Object` with `as`, and back from `System::Object`"
-msgstr "`as`で`System::Object`に変換する、`System::Object`から元に戻す"
+msgid "Calling the methods of `System.Object`: `ToString`, `GetHashCode` and `GetType`"
+msgstr "`System.Object`のメソッド(`ToString`、`GetHashCode`、`GetType`)を呼び出す"
 
 #: src/syntax/generics.md
 msgid "To do anything else, restrict the types that can be used with a [trait](trait.md#trait-bounds). For example, to calculate with `+`, restrict them to the types that implement `Add` of the standard library."
@@ -3076,6 +3624,10 @@ msgid "A value of type `T` may be of a type that is moved, such as `Vec`, so usi
 msgstr "`T`型の値は、`Vec`などの移動する型かもしれないので、使うと[移動](ownership.md)します。`Vec`の要素や参照先の値を取り出すには、`T: Copy`という条件を付けるか、`T: Clone`という条件を付けて`clone()`を使います。条件がない場合は、上の例のように、参照を返します。"
 
 #: src/syntax/generics.md
+msgid "The bound `T: Copy` is also necessary to use a variable of type `T` in a [closure](closure.md#capturing-variables)."
+msgstr "`T`型の変数を[クロージャ](closure.md#変数の参照)の中で使う場合も、`T: Copy`という条件が必要です。"
+
+#: src/syntax/generics.md
 msgid "When you use a generic function as a value, the type arguments are fixed."
 msgstr "ジェネリックな関数を値として使う時は、型引数を1つに決めます。"
 
@@ -3087,6 +3639,10 @@ msgstr ".NETとの対応"
 #: src/syntax/generics.md
 msgid "Generic structs and functions become generics of .NET. They can also be combined with the types of the [.NET libraries](dotnet-library.md#generic-types-and-methods)."
 msgstr "ジェネリックな構造体と関数は、.NETのジェネリクスになります。[.NETライブラリ](dotnet-library.md#ジェネリックな型とメソッド)の型と組み合わせることもできます。"
+
+#: src/syntax/generics.md
+msgid "To use `T` as a type argument of a .NET type or method, add the bound `T: Copy`. .NET may copy the values, and does not [drop](ownership.md#dropping-values) them, so the types that need `Drop` cannot be used. The bound is also necessary to pass a value of type `T` to .NET, to convert it from or to `System::Object` with `as`, and to call most of the .NET methods of `Vec<T>`, such as `Sort`."
+msgstr "`T`を.NETの型やメソッドの型引数として使うには、`T: Copy`という条件を加えてください。.NETは、値をコピーすることがあり、[破棄](ownership.md#値の破棄)もしないので、`Drop`が必要な型は使えません。`T`型の値を.NETに渡す場合、`as`で`System::Object`との間で変換する場合、`Sort`など、`Vec<T>`の.NETのメソッドの多くを呼び出す場合も、同じ条件が必要です。"
 
 #: src/syntax/trait.md
 msgid "A trait defines what several types have in common."
@@ -3423,6 +3979,14 @@ msgid "[`Display`](#display)"
 msgstr "[`Display`](#display)"
 
 #: src/syntax/standard-trait.md
+msgid "[`Drop`](#drop)"
+msgstr "[`Drop`](#drop)"
+
+#: src/syntax/standard-trait.md
+msgid "Do something when the value is not used anymore"
+msgstr "値を使い終わった時に、処理を行う"
+
+#: src/syntax/standard-trait.md
 msgid "Show the value with `println!` and so on, and convert it to a string with `to_string()`"
 msgstr "`println!`などで表示する、`to_string()`で文字列にする"
 
@@ -3491,8 +4055,8 @@ msgid "Clone"
 msgstr "Clone"
 
 #: src/syntax/standard-trait.md
-msgid "`clone()` creates another copy of the same value. For a `Vec`, the elements are also copied."
-msgstr "`clone()`は、同じ値をもう1つ作ります。`Vec`の場合は、要素も複製します。"
+msgid "`clone()` creates another copy of the same value. For an array or a `Vec`, the elements are also copied."
+msgstr "`clone()`は、同じ値をもう1つ作ります。配列と`Vec`の場合は、要素も複製します。"
 
 #: src/syntax/standard-trait.md
 msgid "// 1 0\n"
@@ -3621,6 +4185,30 @@ msgstr "`f64`も`Eq`と`Ord`を実装しているので、Rustの`PartialEq`と`
 #: src/syntax/standard-trait.md
 msgid "Display"
 msgstr "Display"
+
+#: src/syntax/standard-trait.md
+msgid "Drop"
+msgstr "Drop"
+
+#: src/syntax/standard-trait.md
+msgid "\"stop {}\""
+msgstr "\"stop {}\""
+
+#: src/syntax/standard-trait.md
+msgid "\"first\""
+msgstr "\"first\""
+
+#: src/syntax/standard-trait.md
+msgid "\"start {}\""
+msgstr "\"start {}\""
+
+#: src/syntax/standard-trait.md
+msgid "`drop` is called automatically when a value is [dropped](ownership.md#dropping-values), which is when it is not used anymore."
+msgstr "値を使い終わって[破棄](ownership.md#値の破棄)される時に、`drop`が自動で呼び出されます。"
+
+#: src/syntax/standard-trait.md
+msgid "`Drop` can be implemented for structs, and for enums whose values have fields. A type that implements `Copy` cannot implement `Drop`, because the same value would be dropped more than once. Implement it for a generic type with all type arguments, as in `impl<T> Drop for Stack<T>`."
+msgstr "`Drop`は、構造体と、値がフィールドを持つ列挙型に実装できます。`Copy`を実装している型には、同じ値が2回以上破棄されてしまうので、実装できません。ジェネリックな型には、`impl<T> Drop for Stack<T>`のように、全ての型引数に対して実装してください。"
 
 #: src/syntax/standard-trait.md
 msgid "For `Display`, write the function `to_string`. It is used when the value is shown with `println!`, `print!`, `panic!` and `assert_eq!`."
@@ -3826,6 +4414,10 @@ msgid "Numbers, `bool`, `char`, `string`"
 msgstr "数値、`bool`、`char`、`string`"
 
 #: src/syntax/standard-trait.md
+msgid "`(T, U)`"
+msgstr "`(T, U)`"
+
+#: src/syntax/standard-trait.md
 #: src/syntax/dotnet-library.md
 msgid "`Vec<T>`"
 msgstr "`Vec<T>`"
@@ -3843,12 +4435,12 @@ msgid "Only enums"
 msgstr "列挙型だけ"
 
 #: src/syntax/standard-trait.md
-msgid "For `Vec<T>` and `Box<T>`, `T` must implement the same trait. However, `Default` of `Vec<T>` can be used with any `T`."
-msgstr "`Vec<T>`と`Box<T>`は、`T`が同じトレイトを実装している必要があります。ただし、`Vec<T>`の`Default`は、`T`がどの型でも使えます。"
+msgid "For tuples, `[T; N]`, `Vec<T>` and `Box<T>`, the types that they contain must implement the same trait. However, `Default` of `Vec<T>` can be used with any `T`."
+msgstr "タプルと`[T; N]`、`Vec<T>`、`Box<T>`の場合は、中の値の型も同じトレイトを実装している必要があります。ただし、`Vec<T>`の`Default`は、どの`T`でも使えます。"
 
 #: src/syntax/standard-trait.md
-msgid "All numbers implement the operator traits. `string` implements only `Add`."
-msgstr "演算子のトレイトは、数値が全て、`string`が`Add`だけを実装しています。"
+msgid "Numbers implement the operator traits, but unsigned integers do not implement `Neg`. `string` implements only `Add`."
+msgstr "数値は、演算子のトレイトを実装しています。ただし、符号なし整数は`Neg`を実装していません。`string`が実装しているのは`Add`だけです。"
 
 #: src/syntax/standard-trait.md
 msgid "A copy of the value of a .NET class refers to the same object as the original."
@@ -3883,8 +4475,8 @@ msgid "Ranges"
 msgstr "範囲"
 
 #: src/syntax/iterator.md
-msgid "`a..b` and `a..=b` are iterators. You can not only write them directly in `for`, but also store them in variables and pass them to functions. They work with values of type `i32`, `i64` and `char`."
-msgstr "`a..b`と`a..=b`は、イテレータです。`for`に直接書くだけでなく、変数に入れたり、関数に渡したりできます。`i32`、`i64`、`char`の値を繰り返せます。"
+msgid "`a..b` and `a..=b` are iterators. You can not only write them directly in `for`, but also store them in variables and pass them to functions. They work with integers and characters."
+msgstr "`a..b`と`a..=b`は、イテレータです。`for`に直接書くだけでなく、変数に入れたり、関数に渡したりできます。整数と文字の値を繰り返せます。"
 
 #: src/syntax/iterator.md
 msgid "// 1 4\n"
@@ -3903,8 +4495,12 @@ msgid "`a..` and `..b` can only be used in [patterns](pattern.md)."
 msgstr "`a..`、`..b`は、[パターン](pattern.md)でだけ使えます。"
 
 #: src/syntax/iterator.md
-msgid "Use the following methods to create an iterator from a `Vec`."
-msgstr "`Vec`からイテレータを作るには、次のメソッドを使います。"
+msgid "Use the following methods to create an iterator from an array or a `Vec`."
+msgstr "配列か`Vec`からイテレータを作るには、次のメソッドを使います。"
+
+#: src/syntax/iterator.md
+msgid "Arrays and Vec"
+msgstr "配列とVec"
 
 #: src/syntax/iterator.md
 msgid "Values"
@@ -3937,8 +4533,8 @@ msgid "Moved"
 msgstr "移動する"
 
 #: src/syntax/iterator.md
-msgid "`v.iter()` can only be used if the type of the elements is [`Copy`](standard-trait.md#copy), such as numbers and `string`. Unlike Rust, it returns values instead of references."
-msgstr "`v.iter()`は、数値や`string`などの、[`Copy`](standard-trait.md#copy)の型だけで使えます。Rustとは違って、参照ではなく値を取り出します。"
+msgid "`v.iter()` can only be used if the type of the elements is [`Copy`](standard-trait.md#copy), such as numbers and `string`. Unlike Rust, it returns values instead of references. You cannot change `v` while the iterator is [in use](ownership.md#rules-for-borrowing)."
+msgstr "`v.iter()`は、数値や`string`などの、[`Copy`](standard-trait.md#copy)の型だけで使えます。Rustとは違って、参照ではなく値を取り出します。イテレータを[使っている間](ownership.md#借用の規則)は、`v`を変更できません。"
 
 #: src/syntax/iterator.md
 msgid "// 95\n"
@@ -3949,8 +4545,8 @@ msgid "// 248\n"
 msgstr "// 248\n"
 
 #: src/syntax/iterator.md
-msgid "If the type is not `Copy` and you want to use the `Vec` afterwards, get references with [`for x in &v`](control.md#for), or write `v.clone().into_iter()`."
-msgstr "`Copy`ではない型の`Vec`を後でも使う場合は、[`for x in &v`](control.md#for)で参照を取り出すか、`v.clone().into_iter()`と書きます。"
+msgid "If the type is not `Copy` and you want to use `v` afterwards, get references with [`for x in &v`](control.md#for), or write `v.clone().into_iter()`."
+msgstr "`Copy`ではない型の`v`を後でも使う場合は、[`for x in &v`](control.md#for)で参照を取り出すか、`v.clone().into_iter()`と書きます。"
 
 #: src/syntax/iterator.md
 msgid "The following methods return another iterator. They do not calculate anything until the values are taken out."
@@ -4016,6 +4612,34 @@ msgstr "`it.chain(other)`"
 #: src/syntax/iterator.md
 msgid "The values of `it`, followed by the values of `other`"
 msgstr "`it`の値の後に、`other`の値"
+
+#: src/syntax/iterator.md
+msgid "`it.zip(other)`"
+msgstr "`it.zip(other)`"
+
+#: src/syntax/iterator.md
+msgid "Tuples of the values of `it` and `other`, such as `(1, 'a')`. It ends when either of them ends"
+msgstr "`it`の値と`other`の値を組にした、`(1, 'a')`のようなタプル。どちらかの値がなくなると終わります"
+
+#: src/syntax/iterator.md
+msgid "`it.enumerate()`"
+msgstr "`it.enumerate()`"
+
+#: src/syntax/iterator.md
+msgid "Tuples of the number of the value, starting from `0`, and the value"
+msgstr "`0`から始まる番号と、値を組にしたタプル"
+
+#: src/syntax/iterator.md
+msgid "\"{i} {c}\""
+msgstr "\"{i} {c}\""
+
+#: src/syntax/iterator.md
+msgid "// 0 a 1 b 2 c\n"
+msgstr "// 0 a 1 b 2 c\n"
+
+#: src/syntax/iterator.md
+msgid "// 32\n"
+msgstr "// 32\n"
 
 #: src/syntax/iterator.md
 msgid "`it.rev()`"
@@ -4490,6 +5114,14 @@ msgid "`new Button()`"
 msgstr "`new Button()`"
 
 #: src/syntax/dotnet-library.md
+msgid "`using var form = new Form();`"
+msgstr "`using var form = new Form();`"
+
+#: src/syntax/dotnet-library.md
+msgid "`let form = Form::.ctor();`"
+msgstr "`let form = Form::.ctor();`"
+
+#: src/syntax/dotnet-library.md
 msgid "`Button::.ctor()`"
 msgstr "`Button::.ctor()`"
 
@@ -4582,12 +5214,28 @@ msgid "The types of the arguments and return values correspond as follows."
 msgstr "引数と戻り値の型は、次のように対応します。"
 
 #: src/syntax/dotnet-library.md
-msgid "`int`, `long`, `float`, `double`"
-msgstr "`int`、`long`、`float`、`double`"
+msgid "`sbyte`, `short`, `int`, `long`"
+msgstr "`sbyte`、`short`、`int`、`long`"
 
 #: src/syntax/dotnet-library.md
-msgid "`i32`, `i64`, `f32`, `f64`"
-msgstr "`i32`、`i64`、`f32`、`f64`"
+msgid "`i8`, `i16`, `i32`, `i64`"
+msgstr "`i8`、`i16`、`i32`、`i64`"
+
+#: src/syntax/dotnet-library.md
+msgid "`byte`, `ushort`, `uint`, `ulong`"
+msgstr "`byte`、`ushort`、`uint`、`ulong`"
+
+#: src/syntax/dotnet-library.md
+msgid "`u8`, `u16`, `u32`, `u64`"
+msgstr "`u8`、`u16`、`u32`、`u64`"
+
+#: src/syntax/dotnet-library.md
+msgid "`float`, `double`"
+msgstr "`float`、`double`"
+
+#: src/syntax/dotnet-library.md
+msgid "`f32`, `f64`"
+msgstr "`f32`、`f64`"
 
 #: src/syntax/dotnet-library.md
 msgid "`bool`, `char`, `string`"
@@ -4602,6 +5250,18 @@ msgid "`ref T`, `out T`"
 msgstr "`ref T`、`out T`"
 
 #: src/syntax/dotnet-library.md
+msgid "`&mut T`"
+msgstr "`&mut T`"
+
+#: src/syntax/dotnet-library.md
+msgid "`in T`"
+msgstr "`in T`"
+
+#: src/syntax/dotnet-library.md
+msgid "`(int, string)` (`ValueTuple`)"
+msgstr "`(int, string)`(`ValueTuple`)"
+
+#: src/syntax/dotnet-library.md
 msgid "`Action<int>`, `Func<int, string>`"
 msgstr "`Action<int>`、`Func<int, string>`"
 
@@ -4612,6 +5272,14 @@ msgstr "`fn(i32)`、`fn(i32) -> string`"
 #: src/syntax/dotnet-library.md
 msgid "Delegates such as `EventHandler`"
 msgstr "`EventHandler`などのデリゲート"
+
+#: src/syntax/dotnet-library.md
+msgid "Classes that implement `IDisposable`"
+msgstr "`IDisposable`を実装しているクラス"
+
+#: src/syntax/dotnet-library.md
+msgid "The class for a value created with `.ctor`, and [`Shared<T>`](#shared) for the others"
+msgstr "`.ctor`で作った値はそのクラス、それ以外は[`Shared<T>`](#shared)"
 
 #: src/syntax/dotnet-library.md
 msgid "The type with the same name. Closures can be passed"
@@ -4645,6 +5313,10 @@ msgstr "// 43\n"
 #: src/syntax/dotnet-library.md
 msgid "If there is a corresponding type, as for `System::Int32`, both names mean the same type."
 msgstr "`System::Int32`のように、対応する型があるものは、どちらの名前でも同じ型になります。"
+
+#: src/syntax/dotnet-library.md
+msgid "An [array](data-types.md#array-type) can also be passed to a parameter of type `T[]`. It is not copied, so the method can change its elements. A `T[]` that a method returns is always a `Vec<T>`, because its length is not known at compile time."
+msgstr "`T[]`型の引数には、[配列](data-types.md#配列型)も渡せます。コピーせずに渡すので、メソッドが要素を変えることもあります。メソッドが返す`T[]`は、コンパイルする時に長さが分からないので、いつも`Vec<T>`になります。"
 
 #: src/syntax/dotnet-library.md
 msgid "`Action` is converted to a `fn` type only in the arguments and return values of methods. Methods that have `Action` in a type argument, such as `IEnumerable<Action>`, cannot be used. You cannot pass a `Vec` to a method that receives an `Action[]`, but you can pass the closures one after another as variadic arguments, as in `Parallel::Invoke(f, g)`."
@@ -4759,6 +5431,130 @@ msgid "// 42\n"
 msgstr "// 42\n"
 
 #: src/syntax/dotnet-library.md
+msgid "Disposing of objects"
+msgstr "オブジェクトの破棄"
+
+#: src/syntax/dotnet-library.md
+msgid "Objects such as files and windows must be closed when they are not used anymore. Adelie closes them automatically. When a value of a class that implements `System.IDisposable` is [dropped](ownership.md#dropping-values), its `Dispose` is called. You do not need to write anything like `using` in C#."
+msgstr "ファイルやウィンドウなどのオブジェクトは、使い終わったら閉じなければなりません。Adelieは、それらを自動で閉じます。`System.IDisposable`を実装しているクラスの値が[破棄](ownership.md#値の破棄)される時に、`Dispose`が呼び出されます。C#の`using`のようなものを書く必要はありません。"
+
+#: src/syntax/dotnet-library.md
+msgid "\"hello.txt\""
+msgstr "\"hello.txt\""
+
+#: src/syntax/dotnet-library.md
+msgid "\"Hello!\""
+msgstr "\"Hello!\""
+
+#: src/syntax/dotnet-library.md
+msgid "// Hello!\n"
+msgstr "// Hello!\n"
+
+#: src/syntax/dotnet-library.md
+msgid "// The file is closed here\n"
+msgstr "// ここでファイルが閉じられる\n"
+
+#: src/syntax/dotnet-library.md
+msgid "A value created with `.ctor` is **owned** by the program. It is [moved](ownership.md#moving-values) instead of copied, unlike the values of the other classes, so that `Dispose` is not called while the value is still in use. To pass it to a function without moving it, use a reference such as `&StreamWriter`."
+msgstr "`.ctor`で作った値は、プログラムが**所有**します。使っている間に`Dispose`が呼び出されないように、他のクラスの値とは違い、コピーではなく[移動](ownership.md#値の移動)します。移動せずに関数に渡すには、`&StreamWriter`のような参照を使います。"
+
+#: src/syntax/dotnet-library.md
+msgid "Passing values to .NET"
+msgstr ".NETに渡す"
+
+#: src/syntax/dotnet-library.md
+msgid "When you pass an owned value to a .NET method, its ownership is passed to .NET. `Dispose` is not called automatically anymore, because the receiver usually does it. For example, a form disposes of its buttons. You can still use the value after that, but you cannot move it."
+msgstr "所有している値を.NETのメソッドに渡すと、所有権が.NETに移ります。`Dispose`は、フォームがボタンを破棄するように、普通は受け取った側が呼び出すので、自動では呼び出されなくなります。渡した後も値を使うことはできますが、移動することはできません。"
+
+#: src/syntax/dotnet-library.md
+msgid "// Also closes `stream`\n"
+msgstr "// `stream`も閉じられる\n"
+
+#: src/syntax/dotnet-library.md
+msgid "If the method only uses the value while it is running, pass a reference to keep the ownership."
+msgstr "メソッドを実行している間だけ値を使う場合は、参照を渡すと、所有権を持ち続けることができます。"
+
+#: src/syntax/dotnet-library.md
+msgid "Shared"
+msgstr "Shared"
+
+#: src/syntax/dotnet-library.md
+msgid "The type of a value that is not owned by the program is `Shared<T>`. `Dispose` is not called for it automatically. The values that .NET methods return and pass to closures are `Shared<T>`, because they may also be used somewhere else. `Shared<T>` has the same methods as `T`, and is copied like the values of the other classes."
+msgstr "プログラムが所有していない値の型は、`Shared<T>`です。`Dispose`は、自動では呼び出されません。.NETのメソッドが返す値や、クロージャに渡す値は、他の場所でも使われているかもしれないので、`Shared<T>`になります。`Shared<T>`には`T`と同じメソッドがあり、他のクラスの値と同じようにコピーされます。"
+
+#: src/syntax/dotnet-library.md
+msgid "You can also create it from an owned value. Use it to refer to a value whose owner is somewhere else."
+msgstr "所有している値から作ることもできます。他の場所で所有している値を参照する時に使います。"
+
+#: src/syntax/dotnet-library.md
+msgid "`Shared::new(&x)`"
+msgstr "`Shared::new(&x)`"
+
+#: src/syntax/dotnet-library.md
+msgid "Refers to `x` without owning it"
+msgstr "所有せずに`x`を参照する"
+
+#: src/syntax/dotnet-library.md
+msgid "`Shared::leak(x)`"
+msgstr "`Shared::leak(x)`"
+
+#: src/syntax/dotnet-library.md
+msgid "Moves `x`, and gives up the ownership. `Dispose` is not called for it automatically"
+msgstr "`x`を移動して、所有権を手放す。`Dispose`は、自動では呼び出されない"
+
+#: src/syntax/dotnet-library.md
+msgid "If you use a `Shared<T>` value after `Dispose` was called, many methods throw a .NET exception."
+msgstr "`Dispose`が呼び出された後で`Shared<T>`の値を使うと、多くのメソッドで.NETの例外が発生します。"
+
+#: src/syntax/dotnet-library.md
+msgid "Timers, and windows opened with `form.Show()`, stop working when the variable goes out of scope. Store them in a variable that lives long enough, or use `Shared::leak`."
+msgstr "タイマーや、`form.Show()`で開いたウィンドウは、変数のスコープが終わると動かなくなります。必要な間は残っている変数に入れるか、`Shared::leak`を使ってください。"
+
+#: src/syntax/dotnet-library.md
+msgid "A value used in a [closure](closure.md#capturing-variables) is dropped at the end of the scope where the variable is declared, even if the closure is still used after that."
+msgstr "[クロージャ](closure.md#変数の参照)で使っている値は、その後でクロージャを使う場合でも、変数を宣言したスコープの終わりに破棄されます。"
+
+#: src/syntax/dotnet-library.md
+msgid ".NET collections such as `Dictionary` do not call `Dispose` for their values. `Vec` does."
+msgstr "`Dictionary`などの.NETのコレクションは、中の値の`Dispose`を呼び出しません。`Vec`は呼び出します。"
+
+#: src/syntax/dotnet-library.md
+msgid "You cannot pass a `Vec` of owned values to the generic methods of .NET, such as `Enumerable::Select`. Use a `for` loop, or a `Vec` of `Shared<T>`."
+msgstr "所有している値の`Vec`は、`Enumerable::Select`のような、.NETのジェネリックなメソッドに渡せません。`for`ループか、`Shared<T>`の`Vec`を使ってください。"
+
+#: src/syntax/dotnet-library.md
+msgid ".NET does not call `Dispose` for some of the values it receives, such as the font passed to `set_Font`, and a button removed with `Controls.Remove`. They are released by the garbage collector at some point. To release them earlier, call `Dispose()` yourself."
+msgstr "`set_Font`に渡したフォントや、`Controls.Remove`で取り除いたボタンのように、.NETが受け取った値の`Dispose`を呼び出さないこともあります。それらは、いつかガベージコレクションによって解放されます。早く解放したい場合は、自分で`Dispose()`を呼び出してください。"
+
+#: src/syntax/dotnet-library.md
+msgid "To pass a closure that creates such a value to .NET, give up the ownership, as in `|| Shared::leak(MemoryStream::.ctor())`."
+msgstr "値を作るクロージャを.NETに渡す場合は、`|| Shared::leak(MemoryStream::.ctor())`のように、所有権を手放してください。"
+
+#: src/syntax/dotnet-library.md
+msgid "Exceptions"
+msgstr "例外"
+
+#: src/syntax/dotnet-library.md
+msgid "If an exception is thrown, the program shows it and exits. To handle it, pass a closure to `std::exception::catch`. It returns the value of the closure in `Ok`, or the exception in `Err`, as a [`Result`](option-result.md#result)."
+msgstr "例外が発生すると、プログラムはそれを表示して終了します。例外に対処するには、`std::exception::catch`にクロージャを渡します。クロージャの値を`Ok`に、例外を`Err`に入れた[`Result`](option-result.md#result)を返します。"
+
+#: src/syntax/dotnet-library.md
+msgid "\"cannot calculate: {error}\""
+msgstr "\"cannot calculate: {error}\""
+
+#: src/syntax/dotnet-library.md
+msgid "`println!` shows the message of the exception. `error.GetType().get_Name()` returns the name of its type"
+msgstr "`println!`は、例外のメッセージを表示します。`error.GetType().get_Name()`は、例外の型の名前を返します"
+
+#: src/syntax/dotnet-library.md
+msgid "The changes that the closure made before the exception are not undone"
+msgstr "例外が発生する前にクロージャが行った変更は、元に戻りません"
+
+#: src/syntax/dotnet-library.md
+msgid "[`panic!`](../standard-library/builtin.md#panic) is not an exception, so the program exits even in `catch`"
+msgstr "[`panic!`](../standard-library/builtin.md#panic)は例外ではないので、`catch`の中でもプログラムを終了します"
+
+#: src/syntax/dotnet-library.md
 msgid "What cannot be used"
 msgstr "使えないもの"
 
@@ -4773,10 +5569,6 @@ msgstr "拡張メソッドの、`v.Select(..)`のような呼び出し方。`Enu
 #: src/syntax/dotnet-library.md
 msgid "Omitting optional arguments. Write all arguments"
 msgstr "省略可能な引数の省略。全ての引数を書きます"
-
-#: src/syntax/dotnet-library.md
-msgid "`try` and `catch` of exceptions. The program exits if an exception is thrown"
-msgstr "例外の`try`と`catch`。例外が発生すると、プログラムは終了します"
 
 #: src/syntax/dotnet-library.md
 msgid "Inheriting classes, and implementing interfaces"
@@ -4941,16 +5733,8 @@ msgid "`print!(i32)`"
 msgstr "`print!(i32)`"
 
 #: src/standard-library/builtin.md
-msgid "The same as `Write(Int32)`"
-msgstr "`Write(Int32)`と同等の処理"
-
-#: src/standard-library/builtin.md
-msgid "`print!(i64)`"
-msgstr "`print!(i64)`"
-
-#: src/standard-library/builtin.md
-msgid "The same as `Write(Int64)`"
-msgstr "`Write(Int64)`と同等の処理"
+msgid "The same as `Write(Int32)`. The other integer types are also shown in decimal"
+msgstr "`Write(Int32)`と同等の処理。他の整数型も10進数で表示する"
 
 #: src/standard-library/builtin.md
 msgid "`print!(f32)`"
@@ -5037,16 +5821,8 @@ msgid "`println!(i32)`"
 msgstr "`println!(i32)`"
 
 #: src/standard-library/builtin.md
-msgid "The same as `WriteLine(Int32)`"
-msgstr "`WriteLine(Int32)`と同等の処理"
-
-#: src/standard-library/builtin.md
-msgid "`println!(i64)`"
-msgstr "`println!(i64)`"
-
-#: src/standard-library/builtin.md
-msgid "The same as `WriteLine(Int64)`"
-msgstr "`WriteLine(Int64)`と同等の処理"
+msgid "The same as `WriteLine(Int32)`. The other integer types are also shown in decimal"
+msgstr "`WriteLine(Int32)`と同等の処理。他の整数型も10進数で表示する"
 
 #: src/standard-library/builtin.md
 msgid "`println!(f32)`"
@@ -5123,6 +5899,26 @@ msgstr "\"{{{}}}\""
 #: src/standard-library/builtin.md
 msgid "// {a}\n"
 msgstr "// {a}\n"
+
+#: src/standard-library/builtin.md
+msgid "To show a variable, you can also write its name in `{}`. To show the value of an expression, such as a field, pass it as an argument."
+msgstr "変数を表示する時は、`{}`の中に変数の名前を書くこともできる。フィールドなどの、式の値を表示する時は、引数に渡す。"
+
+#: src/standard-library/builtin.md
+msgid "\"{name}: {age}\""
+msgstr "\"{name}: {age}\""
+
+#: src/standard-library/builtin.md
+msgid "// Adelie: 3\n"
+msgstr "// Adelie: 3\n"
+
+#: src/standard-library/builtin.md
+msgid "\"{name}: {}\""
+msgstr "\"{name}: {}\""
+
+#: src/standard-library/builtin.md
+msgid "// Adelie: 4\n"
+msgstr "// Adelie: 4\n"
 
 #: src/standard-library/builtin.md
 msgid "Specifiers such as `{:?}` and `{0}` are not supported yet. To specify the number of digits and so on, use `ToString` or `String.Format` of .NET."
@@ -5271,12 +6067,12 @@ msgid "// FF\n"
 msgstr "// FF\n"
 
 #: src/standard-library/primitive.md
-msgid "i32, i64"
-msgstr "i32, i64"
-
-#: src/standard-library/primitive.md
 msgid "`abs()`"
 msgstr "`abs()`"
+
+#: src/standard-library/primitive.md
+msgid "The absolute value. Unsigned types do not have it"
+msgstr "絶対値。符号なしの型にはない"
 
 #: src/standard-library/primitive.md
 msgid "The absolute value"
@@ -5547,6 +6343,14 @@ msgid "Types for missing values and failures"
 msgstr "値がない場合と、失敗した場合を表す型"
 
 #: src/standard-library/std.md
+msgid "[`Shared`](../syntax/dotnet-library.md#shared)"
+msgstr "[`Shared`](../syntax/dotnet-library.md#shared)"
+
+#: src/standard-library/std.md
+msgid "References to .NET objects without owning them"
+msgstr ".NETのオブジェクトの、所有しない参照"
+
+#: src/standard-library/std.md
 msgid "[Standard traits](../syntax/standard-trait.md)"
 msgstr "[標準のトレイト](../syntax/standard-trait.md)"
 
@@ -5575,8 +6379,40 @@ msgid "The environment of the program"
 msgstr "実行環境"
 
 #: src/standard-library/std.md
+msgid "[`std::exception`](#stdexception)"
+msgstr "[`std::exception`](#stdexception)"
+
+#: src/standard-library/std.md
+msgid "Handling the exceptions of .NET"
+msgstr ".NETの例外の処理"
+
+#: src/standard-library/std.md
+msgid "[`std::fs`](#stdfs)"
+msgstr "[`std::fs`](#stdfs)"
+
+#: src/standard-library/std.md
+msgid "Files"
+msgstr "ファイル"
+
+#: src/standard-library/std.md
+msgid "[`std::io`](#stdio)"
+msgstr "[`std::io`](#stdio)"
+
+#: src/standard-library/std.md
+msgid "The errors of reading and writing files"
+msgstr "ファイルの読み書きのエラー"
+
+#: src/standard-library/std.md
 msgid "[`std::iter`](#stditer)"
 msgstr "[`std::iter`](#stditer)"
+
+#: src/standard-library/std.md
+msgid "[`std::mem`](#stdmem)"
+msgstr "[`std::mem`](#stdmem)"
+
+#: src/standard-library/std.md
+msgid "Replacing the values of variables"
+msgstr "変数の値の入れ替え"
 
 #: src/standard-library/std.md
 msgid "The results of the methods of iterators"
@@ -5655,6 +6491,38 @@ msgid "Removes the last element, and returns it as an [`Option`](#option). Retur
 msgstr "最後の要素を取り除いて、[`Option`](#option)で返す。空の場合は`None`を返す"
 
 #: src/standard-library/std.md
+msgid "`v.insert(index, value)`"
+msgstr "`v.insert(index, value)`"
+
+#: src/standard-library/std.md
+msgid "Inserts a value at `index`, and shifts the elements after it"
+msgstr "`index`番目に値を入れて、その後ろの要素をずらす"
+
+#: src/standard-library/std.md
+msgid "`v.remove(index)`"
+msgstr "`v.remove(index)`"
+
+#: src/standard-library/std.md
+msgid "Removes the element at `index`, and returns it"
+msgstr "`index`番目の要素を取り除いて返す"
+
+#: src/standard-library/std.md
+msgid "`v.truncate(len)`"
+msgstr "`v.truncate(len)`"
+
+#: src/standard-library/std.md
+msgid "Keeps the first `len` elements, and removes the rest"
+msgstr "先頭の`len`個の要素を残して、残りを取り除く"
+
+#: src/standard-library/std.md
+msgid "`v.clear()`"
+msgstr "`v.clear()`"
+
+#: src/standard-library/std.md
+msgid "Removes all elements"
+msgstr "全ての要素を取り除く"
+
+#: src/standard-library/std.md
 msgid "`v.len()`"
 msgstr "`v.len()`"
 
@@ -5671,8 +6539,8 @@ msgid "Reads or writes an element"
 msgstr "要素を読み書きする"
 
 #: src/standard-library/std.md
-msgid "Creates an [iterator](../syntax/iterator.md#vec) that copies the elements one by one. It can only be used if the type of the elements is `Copy`"
-msgstr "要素をコピーして、1つずつ取り出す[イテレータ](../syntax/iterator.md#vec)を作る。要素の型が`Copy`の場合だけ使える"
+msgid "Creates an [iterator](../syntax/iterator.md#arrays-and-vec) that copies the elements one by one. It can only be used if the type of the elements is `Copy`"
+msgstr "要素をコピーして、1つずつ取り出す[イテレータ](../syntax/iterator.md#配列とvec)を作る。要素の型が`Copy`の場合だけ使える"
 
 #: src/standard-library/std.md
 msgid "Moves `v`, and creates an iterator that takes the elements out one by one"
@@ -5979,8 +6847,300 @@ msgid "Returns the command line arguments as a `Vec<string>`. The first element 
 msgstr "コマンドライン引数を`Vec<string>`で返す。最初の要素は、プログラム自体のパス"
 
 #: src/standard-library/std.md
+msgid "std::exception"
+msgstr "std::exception"
+
+#: src/standard-library/std.md
+msgid "`catch(closure)`"
+msgstr "`catch(closure)`"
+
+#: src/standard-library/std.md
+msgid "Calls `closure`, and returns its value in `Ok`. If an [exception](../syntax/dotnet-library.md#exceptions) of .NET is thrown, returns it in `Err`"
+msgstr "`closure`を呼び出して、その値を`Ok`に入れて返す。.NETの[例外](../syntax/dotnet-library.md#例外)が発生した場合は、それを`Err`に入れて返す"
+
+#: src/standard-library/std.md
+msgid "std::fs"
+msgstr "std::fs"
+
+#: src/standard-library/std.md
+msgid "Reads and writes files. The text is in UTF-8. The results are a [`Result`](#result) whose error is [`std::io::Error`](#stdio), except for `exists`."
+msgstr "ファイルを読み書きします。文字列はUTF-8です。`exists`以外の結果は、エラーが[`std::io::Error`](#stdio)の[`Result`](#result)になります。"
+
+#: src/standard-library/std.md
+msgid "`read_to_string(path)`"
+msgstr "`read_to_string(path)`"
+
+#: src/standard-library/std.md
+msgid "Returns the whole text of the file"
+msgstr "ファイルの文字列の全体を返す"
+
+#: src/standard-library/std.md
+msgid "`write(path, text)`"
+msgstr "`write(path, text)`"
+
+#: src/standard-library/std.md
+msgid "Writes `text` to the file. The original text is removed"
+msgstr "ファイルに`text`を書く。元の内容は消える"
+
+#: src/standard-library/std.md
+msgid "`copy(from, to)`"
+msgstr "`copy(from, to)`"
+
+#: src/standard-library/std.md
+msgid "Copies the file. If `to` already exists, it is overwritten"
+msgstr "ファイルをコピーする。`to`が既にある場合は上書きする"
+
+#: src/standard-library/std.md
+msgid "`rename(from, to)`"
+msgstr "`rename(from, to)`"
+
+#: src/standard-library/std.md
+msgid "Renames or moves the file. If `to` already exists, it is overwritten"
+msgstr "ファイルの名前を変えるか、移動する。`to`が既にある場合は上書きする"
+
+#: src/standard-library/std.md
+msgid "`remove_file(path)`"
+msgstr "`remove_file(path)`"
+
+#: src/standard-library/std.md
+msgid "Removes the file"
+msgstr "ファイルを削除する"
+
+#: src/standard-library/std.md
+msgid "`create_dir_all(path)`"
+msgstr "`create_dir_all(path)`"
+
+#: src/standard-library/std.md
+msgid "Creates the directory, together with the directories that contain it"
+msgstr "ディレクトリを、それを含むディレクトリと一緒に作る"
+
+#: src/standard-library/std.md
+msgid "`exists(path)`"
+msgstr "`exists(path)`"
+
+#: src/standard-library/std.md
+msgid "Returns whether there is a file or a directory, as a `bool`"
+msgstr "ファイルかディレクトリがあるかを、`bool`で返す"
+
+#: src/standard-library/std.md
+msgid "`File` is an open file. It is closed when it is [dropped](../syntax/ownership.md#dropping-values), so you do not need to close it yourself."
+msgstr "`File`は、開いているファイルです。[破棄](../syntax/ownership.md#値の破棄)される時に閉じるので、自分で閉じる必要はありません。"
+
+#: src/standard-library/std.md
+msgid "`File::open(path)`"
+msgstr "`File::open(path)`"
+
+#: src/standard-library/std.md
+msgid "Opens the file for reading"
+msgstr "ファイルを、読むために開く"
+
+#: src/standard-library/std.md
+msgid "`File::create(path)`"
+msgstr "`File::create(path)`"
+
+#: src/standard-library/std.md
+msgid "Opens the file for writing. The original text is removed"
+msgstr "ファイルを、書くために開く。元の内容は消える"
+
+#: src/standard-library/std.md
+msgid "`File::append(path)`"
+msgstr "`File::append(path)`"
+
+#: src/standard-library/std.md
+msgid "Opens the file for adding text to the end"
+msgstr "ファイルを、最後に書き加えるために開く"
+
+#: src/standard-library/std.md
+msgid "`f.read_line()`"
+msgstr "`f.read_line()`"
+
+#: src/standard-library/std.md
+msgid "Reads the next line as an `Option<string>`, without the line break. It is `None` at the end of the file"
+msgstr "次の1行を、改行を除いて、`Option<string>`として読む。ファイルの終わりでは`None`になる"
+
+#: src/standard-library/std.md
+msgid "`f.read_to_string()`"
+msgstr "`f.read_to_string()`"
+
+#: src/standard-library/std.md
+msgid "Reads the rest of the text"
+msgstr "残りの文字列を読む"
+
+#: src/standard-library/std.md
+msgid "`f.lines()`"
+msgstr "`f.lines()`"
+
+#: src/standard-library/std.md
+msgid "Moves `f`, and creates an [iterator](../syntax/iterator.md) that reads the lines one by one. The values are `Result<string, Error>`"
+msgstr "`f`を移動して、1行ずつ読む[イテレータ](../syntax/iterator.md)を作る。値は`Result<string, Error>`になる"
+
+#: src/standard-library/std.md
+msgid "`f.write(text)`"
+msgstr "`f.write(text)`"
+
+#: src/standard-library/std.md
+msgid "Writes `text`. It does not add a line break"
+msgstr "`text`を書く。改行は加えない"
+
+#: src/standard-library/std.md
+msgid "`f.flush()`"
+msgstr "`f.flush()`"
+
+#: src/standard-library/std.md
+msgid "Writes the text that is still in memory to the file. This is also done when the file is closed"
+msgstr "まだメモリにある文字列を、ファイルに書く。閉じる時にも行われる"
+
+#: src/standard-library/std.md
+msgid "\"fruits.txt\""
+msgstr "\"fruits.txt\""
+
+#: src/standard-library/std.md
+msgid "\"cannot count: {error}\""
+msgstr "\"cannot count: {error}\""
+
+#: src/standard-library/std.md
+msgid "\"apple\\n\\n\""
+msgstr "\"apple\\n\\n\""
+
+#: src/standard-library/std.md
+msgid "\"banana\\n\""
+msgstr "\"banana\\n\""
+
+#: src/standard-library/std.md
+msgid "If the text cannot be written when the file is closed, a .NET exception is thrown. Call `flush()` at the end to receive the error as a `Result`."
+msgstr "閉じる時に書けなかった場合は、.NETの例外が発生します。エラーを`Result`として受け取るには、最後に`flush()`を呼び出してください。"
+
+#: src/standard-library/std.md
+msgid "std::io"
+msgstr "std::io"
+
+#: src/standard-library/std.md
+msgid "`Error` is the error of reading and writing files. `println!` shows its message."
+msgstr "`Error`は、ファイルの読み書きのエラーです。`println!`は、そのメッセージを表示します。"
+
+#: src/standard-library/std.md
+msgid "`e.kind()`"
+msgstr "`e.kind()`"
+
+#: src/standard-library/std.md
+msgid "Returns the kind of the error, as an `ErrorKind`"
+msgstr "エラーの種類を、`ErrorKind`で返す"
+
+#: src/standard-library/std.md
+msgid "`e.to_string()`"
+msgstr "`e.to_string()`"
+
+#: src/standard-library/std.md
+msgid "Returns the message"
+msgstr "メッセージを返す"
+
+#: src/standard-library/std.md
+msgid "`Error::new(kind, message)`"
+msgstr "`Error::new(kind, message)`"
+
+#: src/standard-library/std.md
+msgid "Creates an error"
+msgstr "エラーを作る"
+
+#: src/standard-library/std.md
+msgid "`ErrorKind`"
+msgstr "`ErrorKind`"
+
+#: src/standard-library/std.md
+msgid "`NotFound`"
+msgstr "`NotFound`"
+
+#: src/standard-library/std.md
+msgid "The file or the directory does not exist"
+msgstr "ファイルかディレクトリがない"
+
+#: src/standard-library/std.md
+msgid "`PermissionDenied`"
+msgstr "`PermissionDenied`"
+
+#: src/standard-library/std.md
+msgid "You are not allowed to read or write it"
+msgstr "読み書きが許可されていない"
+
+#: src/standard-library/std.md
+msgid "`InvalidInput`"
+msgstr "`InvalidInput`"
+
+#: src/standard-library/std.md
+msgid "The path is not correct"
+msgstr "パスが正しくない"
+
+#: src/standard-library/std.md
+msgid "`Other`"
+msgstr "`Other`"
+
+#: src/standard-library/std.md
+msgid "The other errors, such as when another program is using the file"
+msgstr "他のプログラムがファイルを使っている場合など、その他のエラー"
+
+#: src/standard-library/std.md
+msgid "\"settings.txt\""
+msgstr "\"settings.txt\""
+
+#: src/standard-library/std.md
+msgid "// Use the default settings if there is no file\n"
+msgstr "// ファイルがない場合は、デフォルトの設定を使う\n"
+
+#: src/standard-library/std.md
+msgid "\"default\""
+msgstr "\"default\""
+
+#: src/standard-library/std.md
+msgid "\"cannot read the settings: {error}\""
+msgstr "\"cannot read the settings: {error}\""
+
+#: src/standard-library/std.md
+msgid "// default\n"
+msgstr "// default\n"
+
+#: src/standard-library/std.md
 msgid "std::iter"
 msgstr "std::iter"
+
+#: src/standard-library/std.md
+msgid "std::mem"
+msgstr "std::mem"
+
+#: src/standard-library/std.md
+msgid "These functions are used to take a value out of a place that must always contain a value, such as a field that `&mut self` refers to."
+msgstr "`&mut self`の先にあるフィールドのように、必ず値が入っていなければならない場所から、値を取り出す時に使う関数です。"
+
+#: src/standard-library/std.md
+msgid "`replace(place, value)`"
+msgstr "`replace(place, value)`"
+
+#: src/standard-library/std.md
+msgid "Puts `value` in `place`, and returns the original value"
+msgstr "`place`に`value`を入れて、元の値を返す"
+
+#: src/standard-library/std.md
+msgid "`take(place)`"
+msgstr "`take(place)`"
+
+#: src/standard-library/std.md
+msgid "Puts `T::default()` in `place`, and returns the original value"
+msgstr "`place`に`T::default()`を入れて、元の値を返す"
+
+#: src/standard-library/std.md
+msgid "`swap(a, b)`"
+msgstr "`swap(a, b)`"
+
+#: src/standard-library/std.md
+msgid "Swaps the values of `a` and `b`"
+msgstr "`a`と`b`の値を入れ替える"
+
+#: src/standard-library/std.md
+msgid "`drop(value)`"
+msgstr "`drop(value)`"
+
+#: src/standard-library/std.md
+msgid "[Drops](../syntax/ownership.md#dropping-values) the value. It can be used without `use`"
+msgstr "値を[破棄](../syntax/ownership.md#値の破棄)する。`use`なしで使える"
 
 #: src/standard-library/std.md
 msgid "[`Iterator`](../syntax/iterator.md) can be used without `use`. The others are used when you write their types."
@@ -5995,8 +7155,8 @@ msgid "The types whose values can be taken out one by one"
 msgstr "値を1つずつ取り出せる型"
 
 #: src/standard-library/std.md
-msgid "`Map`, `Filter`, `Take`, `TakeWhile`, `Skip`, `StepBy`, `Chain`, `Rev`"
-msgstr "`Map`、`Filter`、`Take`、`TakeWhile`、`Skip`、`StepBy`、`Chain`、`Rev`"
+msgid "`Map`, `Filter`, `Take`, `TakeWhile`, `Skip`, `StepBy`, `Chain`, `Rev`, `Enumerate`, `Zip`"
+msgstr "`Map`、`Filter`、`Take`、`TakeWhile`、`Skip`、`StepBy`、`Chain`、`Rev`、`Enumerate`、`Zip`"
 
 #: src/standard-library/std.md
 msgid "The results of the methods with the same names"
@@ -6007,8 +7167,8 @@ msgid "`Step`"
 msgstr "`Step`"
 
 #: src/standard-library/std.md
-msgid "The types that can be used in ranges. It is implemented by `i32`, `i64` and `char`"
-msgstr "範囲で繰り返せる型。`i32`、`i64`、`char`が実装している"
+msgid "The types that can be used in ranges: integer types and `char`"
+msgstr "範囲で繰り返せる型。整数型と`char`"
 
 #: src/standard-library/std.md
 msgid "// Some(b)\n"
@@ -6429,6 +7589,10 @@ msgstr "ボタンごとの操作は、値を持つ[`enum`](../syntax/data-types.
 #: src/sample/windows-forms-application.md
 msgid "The `button` function receives what to do when the button is clicked as a [closure](../syntax/closure.md)."
 msgstr "`button`関数は、押された時の処理を[クロージャ](../syntax/closure.md)で受け取ります。"
+
+#: src/sample/windows-forms-application.md
+msgid "`form.get_Controls().Add(label)` passes the ownership of `label` to the form, which [disposes of](../syntax/dotnet-library.md#passing-values-to-net) its controls when it is closed. The closures can still use `label` after that."
+msgstr "`form.get_Controls().Add(label)`は、`label`の所有権をフォームに渡します。フォームは、閉じる時に部品を[破棄](../syntax/dotnet-library.md#netに渡す)します。クロージャは、渡した後も`label`を使えます。"
 
 #: src/sample/windows-forms-application.md
 msgid "`Application::EnableVisualStyles()` gives the buttons and other controls the look of the current version of Windows."

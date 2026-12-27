@@ -48,7 +48,7 @@ extern {
 fn hello() { System::Console::WriteLine("hello"); }
 fn main() {
     //System::Windows::Forms::MessageBox::Show("hello!");
-    let r: System::Random = System::Random::.ctor();
+    let _r: System::Random = System::Random::.ctor();
     System::Console::WriteLine("ok");
     System::Threading::Tasks::Task::.ctor(hello).RunSynchronously();
     let mut count = 1;

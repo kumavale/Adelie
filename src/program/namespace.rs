@@ -12,9 +12,9 @@ use std::rc::{Rc, Weak};
 /// `extern`の中のものを入れるモジュールの名前。予約語なので、他のモジュールの名前と重ならない
 pub const FOREIGN_MODULE: &str = "extern";
 
-/// `use`を書いたブロックの名前。`n`は、ブロックごとの番号
-pub fn block_name(n: usize) -> String {
-    format!("{{{n}}}")
+/// `use`か関数を書いたブロックの名前。`function`は、ブロックがある関数の名前。`n`は、ブロックごとの番号
+pub fn block_name(function: &str, n: usize) -> String {
+    format!("{{{function}:{n}}}")
 }
 
 /// `block_name`で付けた名前か

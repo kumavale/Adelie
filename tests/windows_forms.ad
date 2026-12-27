@@ -29,6 +29,39 @@ fn main() {
     assert_eq!(1, clicked);
     assert!(button.get_BackColor().Equals(Color::get_Red()));
 
+    disposed_with_form();
+
     // ダイアログやクリップボードを使うために必要になる
     assert_eq!(ApartmentState::STA, Thread::get_CurrentThread().GetApartmentState());
+}
+
+struct App { form: Form, label: Shared<Label>, count: i32 }
+impl App {
+    fn new() -> App {
+        let form = Form::.ctor();
+        let label = Label::.ctor();
+        form.get_Controls().Add(label);
+        App { form, label: Shared::new(&label), count: 0 }
+    }
+    fn increment(&mut self) {
+        self.count += 1;
+        self.label.set_Text(self.count.to_string());
+    }
+}
+
+/// フォームに追加した部品は、フォームと一緒に破棄される
+fn disposed_with_form() {
+    let mut app = App::new();
+    let button = Button::.ctor();
+    app.form.get_Controls().Add(button);
+    button.add_TextChanged(|sender, e| app.increment());
+    button.set_Text("changed");
+    assert_eq!("1", app.label.get_Text());
+
+    let form = App::new().form;
+    let label = Label::.ctor();
+    form.get_Controls().Add(label);
+    assert!(!label.get_IsDisposed());
+    drop(form);
+    assert!(label.get_IsDisposed());
 }

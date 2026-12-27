@@ -51,27 +51,46 @@ pub(super) fn typing_args(
         })
         .collect::<Vec<_>>();
     candidates.extend(expanded);
-    let only = if let [only] = &candidates[..] {
-        Some(only.clone())
-    } else {
-        None
+    let mut only = match &candidates[..] {
+        [only] => Some(only.clone()),
+        // Adelieの関数は、`Vec`を渡しているのかを、引数の型で決める
+        [_, expanded] if expanded.variadic_item().is_some() => Some(expanded.clone()),
+        _ => None,
     };
     if let Some(only) = &only
-        && only.params.len() != args.len()
+        && !only.accepts_argc(args.len())
     {
-        e0029(p.at(token), only.params.len(), args.len());
+        match only.expanded() {
+            Some((begin, _)) => e0029(p.at(token), begin, true, args.len()),
+            None => e0029(p.at(token), only.params.len(), false, args.len()),
+        }
     }
     if let Some(only) = &only {
         push_projection(p, only);
     }
     let mut arguments = vec![];
+    let argc = args.len();
     for (i, arg) in args.into_iter().enumerate() {
         arguments.push(
-            if let Some(param) = only.as_ref().and_then(|only| only.param(i)) {
+            if let Some(only) = &mut only
+                && let Some(mut param) = only.param(i)
+            {
                 let ty = typing(arg, st, p, Access::Value)?;
+                let ty = only.passed_type(&param.get_type(), &ty);
+                if let Type::Vec(item) = ty.get_type()
+                    && argc == only.params.len()
+                    && i + 1 == argc
+                    && let Some(expect) = only.variadic_item()
+                    && (may_be_same(&expect, &item.get_type())
+                        || !matches!(expect, Type::Vec(_))
+                            && p.conversion(&ty.get_type(), &expect).is_none())
+                {
+                    only.variadic = Variadic::Packed;
+                    param = only.params[i].clone();
+                }
                 type_inference_both(p, &param, &ty);
                 // `map(items, |x| x + 1)`のように、クロージャの仮引数の型が、前の引数の関連型から決まることもある
-                only.iter().for_each(|only| infer_assoc_types(p, only));
+                infer_assoc_types(p, only);
                 ty
             } else {
                 typing(arg, st, p, Access::Value)?
@@ -115,9 +134,19 @@ pub(super) fn typing_args(
         return Err(());
     };
     for (i, argument) in arguments.iter().enumerate() {
-        type_inference_both(p, &callee.param(i).unwrap(), argument);
+        let param = callee.param(i).unwrap();
+        type_inference_both(p, &param, &callee.passed_type(&param.get_type(), argument));
     }
     Ok(callee)
+}
+
+/// 型の決まっていない部分が決まると、同じ型になる可能性があるか
+fn may_be_same(l: &Type, r: &Type) -> bool {
+    match (l, r) {
+        (Type::Unknown, _) | (_, Type::Unknown) => true,
+        (Type::Vec(l), Type::Vec(r)) => may_be_same(&l.get_type(), &r.get_type()),
+        _ => l.unify(r).is_some(),
+    }
 }
 
 /// `arguments`を渡せる関数が、`candidates`にないことを報告する
@@ -145,6 +174,18 @@ fn report_overload(at: Location, name: &str, mut candidates: Vec<Callee>, argume
     candidates.sort_by_key(|candidate| candidate.params.len().abs_diff(arguments.len()));
     // 決まっていない型引数は、名前で表示する
     let describe = |candidate: &Callee| {
+        // .NETの関数には、値を所有している場合も、していない場合も渡せる
+        let describe_params = |params: &[RRType]| {
+            describe_params(
+                &params
+                    .iter()
+                    .map(|ty| match ty.get_type() {
+                        ty if candidate.is_foreign() => RRType::new(ty.into_owned()),
+                        ty => RRType::new(ty),
+                    })
+                    .collect::<Vec<_>>(),
+            )
+        };
         let Some(declared) = &candidate.declared else {
             return describe_params(&candidate.params);
         };
@@ -182,10 +223,10 @@ fn report_overload(at: Location, name: &str, mut candidates: Vec<Callee>, argume
 
 /// 引数を`callee`に渡すための変換の大きさ。渡せない場合は`None`
 fn conversion_cost(p: &Program, callee: &Callee, arguments: &[RRType]) -> Option<usize> {
-    let conversions = arguments
-        .iter()
-        .enumerate()
-        .map(|(i, argument)| conversion(p, &argument.get_type(), &callee.param(i)?.get_type()));
+    let conversions = arguments.iter().enumerate().map(|(i, argument)| {
+        let param = callee.param(i)?.get_type();
+        conversion(p, &callee.passed_type(&param, argument).get_type(), &param)
+    });
     let cost = conversions.sum::<Option<usize>>()?;
     Some(if callee.variadic == Variadic::Expanded {
         cost + EXPANDED_COST
@@ -202,10 +243,11 @@ fn infer_type_args(p: &Program, callee: &Callee, arguments: &[RRType]) -> Option
     }
     let mut type_args = callee.type_args.clone();
     for (i, argument) in arguments.iter().enumerate() {
+        let param = callee.declared_param(i)?.get_type();
         bind_type_args(
             p,
-            &callee.declared_param(i)?.get_type(),
-            argument,
+            &param,
+            &callee.passed_type(&param, argument),
             &mut type_args,
         )?;
     }
@@ -235,7 +277,7 @@ fn bind_type_args(
             Type::Param(TypeParam {
                 is_method: true, ..
             }),
-            Type::Ptr(_),
+            Type::Ptr(..),
         ) => None,
         (
             Type::Param(TypeParam {
@@ -255,17 +297,20 @@ fn bind_type_args(
             }
             Some(())
         }
-        (Type::Array(_) | Type::Class(..), Type::Ptr(ty))
-            if matches!(ty.get_type(), Type::Vec(_)) =>
+        (Type::ForeignArray(_) | Type::Class(..), Type::Ptr(_, ty))
+            if ty.get_type().element().is_some() =>
         {
             bind_type_args(p, param, ty, type_args)
         }
-        (Type::Ptr(param), Type::Ptr(argument))
+        (Type::Ptr(_, param), Type::Ptr(_, argument))
         | (Type::Box(param), Type::Box(argument))
+        | (Type::Owned(param), Type::Owned(argument))
         | (Type::Vec(param), Type::Vec(argument))
-        | (Type::Array(param), Type::Vec(argument) | Type::Array(argument)) => {
-            bind_type_args(p, &param.get_type(), argument, type_args)
-        }
+        | (Type::Array(param, _), Type::Array(argument, _))
+        | (
+            Type::ForeignArray(param),
+            Type::Vec(argument) | Type::Array(argument, _) | Type::ForeignArray(argument),
+        ) => bind_type_args(p, &param.get_type(), argument, type_args),
         (Type::Fn(..) | Type::Action(_) | Type::Class(..), Type::Closure(params, rettype))
         | (Type::Fn(..) | Type::Action(_), Type::Fn(params, rettype)) => {
             match delegate_signature(p, param) {
@@ -275,6 +320,9 @@ fn bind_type_args(
                 }
                 _ => Some(()),
             }
+        }
+        (Type::Tuple(params), Type::Tuple(types)) if params.len() == types.len() => {
+            bind_all(params, types)
         }
         (Type::Class(.., args), _) if !args.is_empty() => bind_all(
             args,
@@ -304,7 +352,13 @@ pub(super) fn specify_type_args(
     candidates.retain(|candidate| candidate.arity() == args.len());
     Ok(candidates
         .into_iter()
-        .map(|candidate| candidate.specify(args))
+        .map(|candidate| {
+            if candidate.is_foreign() {
+                candidate.specify(&args.iter().map(RRType::to_foreign_arg).collect::<Vec<_>>())
+            } else {
+                candidate.specify(args)
+            }
+        })
         .collect())
 }
 
@@ -367,7 +421,6 @@ pub(super) fn typing_call_value(
     args: Vec<Node>,
     callee: &CalleeCell,
 ) -> Result<RRType> {
-    let variable = expr.root_variable();
     let ty = typing(expr, st, p, Access::Receiver)?.auto_deref();
     if is_callable(p, &ty.get_type()) {
         return typing_method_call(
@@ -375,7 +428,6 @@ pub(super) fn typing_call_value(
             st,
             p,
             ty,
-            &variable,
             MethodName {
                 ident: DELEGATE_METHOD,
                 generics: None,

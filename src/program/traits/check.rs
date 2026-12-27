@@ -33,7 +33,7 @@ impl<'a> Program<'a> {
                 {
                     e0000(
                         self.at(token),
-                        "[compiler unimplemented!()] a supertrait with associated types",
+                        "supertraits with associated types are not supported yet",
                     );
                 }
             }
@@ -81,7 +81,7 @@ impl<'a> Program<'a> {
     fn check_trait_impl(&self, im: &TraitImpl<'a>, tr: &TraitDef<'a>) {
         let at = self.at(im.token);
         let self_ty = im.self_ty.get_type();
-        if matches!(self_ty, Type::Ptr(_)) {
+        if matches!(self_ty, Type::Ptr(..)) {
             return e0000(
                 at,
                 &format!("cannot implement a trait for the reference `{self_ty}`"),
@@ -184,6 +184,9 @@ impl<'a> Program<'a> {
         if im.is_derived || tr.is(&StdTrait::Copy.ty()) && !im.is_automatic() {
             self.check_fields(im, tr);
         }
+        if tr.is(&StdTrait::Drop.ty()) {
+            self.check_drop(im);
+        }
         self.bounds.take();
     }
 
@@ -208,7 +211,7 @@ impl<'a> Program<'a> {
                 }
             } else if im.assoc[..i].iter().any(|other| other.name == item.name) {
                 e0005(at, &item.name);
-            } else if matches!(item.ty.get_type(), Type::Ptr(_)) {
+            } else if matches!(item.ty.get_type(), Type::Ptr(..)) {
                 e0000(
                     at,
                     &format!(
@@ -285,6 +288,35 @@ impl<'a> Program<'a> {
         }
     }
 
+    /// 値を使い終わった時に、いつでも`drop`を呼び出せる型かを調べる
+    fn check_drop(&self, im: &TraitImpl<'a>) {
+        let at = self.at(im.token);
+        let self_ty = im.self_ty.get_type();
+        let is_own = matches!(&self_ty, Type::Class(ClassKind::Struct, None, path, ..) if is_std(path) == is_std(&im.scope));
+        if !is_own {
+            e0000(at, &format!("cannot implement `Drop` for `{self_ty}`"));
+            return at.help("it can be implemented only for the structs in the program, and the enums whose values have fields");
+        }
+        let args = self_ty.type_args();
+        let is_param = |i: usize| {
+            matches!(args[i].get_type(), Type::Param(_)) && !args[..i].contains(&args[i])
+        };
+        if !(0..args.len()).all(is_param) || !im.bounds.is_empty() {
+            e0000(
+                at,
+                "`Drop` must be implemented for all generic arguments of the type",
+            );
+            return at.help("write `impl<T> Drop for S<T>`, without any bounds");
+        }
+        if self.is_copy(&self_ty) {
+            e0000(
+                at,
+                &format!("cannot implement `Drop` for `{self_ty}`, because it implements `Copy`"),
+            );
+            at.help("the copies would be dropped more than once");
+        }
+    }
+
     /// `impl`の関数の型が、トレイトの宣言と同じかを調べる。`trait_args`は、`impl`の型と関連型
     fn check_signature(
         &self,
@@ -317,6 +349,7 @@ impl<'a> Program<'a> {
         let is_same = expect.has_same_receiver(func)
             && expect.generics.len() == func.generics.len() + trait_args.len()
             && expect_params == params
+            && expect.is_variadic == func.is_variadic
             && expect_rettype == func.rettype;
         if !is_same {
             e0000(

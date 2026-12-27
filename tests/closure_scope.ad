@@ -190,7 +190,7 @@ fn moves() {
     items = collect(before.count + 1);
     show.Invoke();
     // 参照していない部分は、移動してもよい
-    let values = before.values;
+    let _values = before.values;
     let count = || println!(before.count);
     count.Invoke();
 }

@@ -49,6 +49,7 @@ fn main() {
 | `Color::Red`                      | The variant of an [enum](data-types.md#enum-types)                                       |
 | `Shape::Circle(x)`                | The variant of an enum with fields. The fields are also compared with patterns      |
 | `Point { x, y: 0 }`               | The value of a [struct](struct.md). The fields are also compared with patterns      |
+| `(x, 0)`                          | The [tuple](data-types.md#tuple-types). The values are also compared with patterns  |
 | `x`, `mut x`                      | All values. The value is stored in the variable `x`                                 |
 | `_`                               | All values                                                                          |
 | `1 \| 2`                          | The values that match either of the patterns                                        |
@@ -122,7 +123,7 @@ fn message(answer: Answer) -> string {
 
 In `( )`, write the patterns of the fields in the order of their declaration. In `{ }`, write the names and the patterns of the fields, such as `x: 0`, in any order. If you write only the name, such as `x`, the value is stored in the variable `x`.
 
-Write `_` as the pattern of the fields you do not use. If you do not use any of the remaining fields, write `..` at the end.
+Write `_` as the pattern of the fields you do not use. If you do not use any of the remaining fields, write `..` instead of them.
 
 You can also write patterns inside patterns.
 
@@ -147,6 +148,25 @@ fn show(event: Event) {
 }
 ```
 
+In `( )`, `..` can also be written at the beginning or in the middle. The same applies to tuples.
+
+```rust
+fn main() {
+    let (first, .., last) = (1, 2, 3, 4);
+    println!("{first} {last}");  // 1 4
+    show((0, 5));  // on the vertical axis
+    show((3, 4));  // 3, 4
+}
+fn show(point: (i32, i32)) {
+    match point {
+        (0, 0) => println!("origin"),
+        (0, _) => println!("on the vertical axis"),
+        (_, 0) => println!("on the horizontal axis"),
+        (x, y) => println!("{x}, {y}"),
+    }
+}
+```
+
 To store the value of a field in a variable with a different name, write the name of the variable as the pattern.
 
 ```rust
@@ -160,7 +180,7 @@ fn main() {
 }
 ```
 
-> You cannot write the value of a struct directly after `match`, as in `match Point { 1, 2 } { .. }`. Enclose it in `( )`, as in `match (Point { 1, 2 }) { .. }`.
+> You cannot write the value of a struct directly after `match`, as in `match Point { x: 1, y: 2 } { .. }`. Enclose it in `( )`, as in `match (Point { x: 1, y: 2 }) { .. }`.
 
 ## Handling all values
 
@@ -169,7 +189,9 @@ fn main() {
 ```rust
 enum Color { Red, Green, Blue }
 fn main() {
-    let color = Color::Red;
+    show(Color::Red);
+}
+fn show(color: Color) {
     match color { Color::Red => println!("red"), Color::Green => println!("green") }  // compile error
 }
 ```
@@ -258,11 +280,40 @@ fn main() {
 
 > You cannot combine it with other conditions using `&&` yet, as in `if let Some(n) = score && n > 60`. Write another `if` in `{ }`.
 
-You can also write patterns before `in` of [`for`](control.md#for). Unlike `if let`, only patterns that match all values can be used.
+## let, parameters and for
+
+Patterns can also be written in the following places. Unlike `if let`, only patterns that match all values can be used.
+
+- After `let`
+- In the parameters of functions and [closures](closure.md)
+- Before `in` of [`for`](control.md#for)
+
+```rust
+struct Point { x: i32, y: i32 }
+
+fn length(Point { x, y }: Point) -> i32 { x * x + y * y }
+
+fn main() {
+    let (a, mut b) = (1, 2);
+    b += a;
+    println!("{a} {b}");  // 1 3
+
+    println!(length(Point { x: 3, y: 4 }));  // 25
+
+    let add = |(a, b), c| a + b + c;
+    println!(add((1, 2), 3));  // 6
+
+    for (i, name) in ["Taro"].iter().enumerate() {
+        println!("{i} {name}");  // 0 Taro
+    }
+
+    let Some(n) = Some(5);  // compile error
+}
+```
 
 ## Moving values
 
-The values that are stored in variables with `match`, `if let`, `while let` and `for` are [moved](ownership.md). After a value has been taken out, the original variable cannot be used.
+The values that are stored in variables with patterns are [moved](ownership.md). After a value has been taken out, the original variable cannot be used.
 
 ```rust
 enum Command { Add(Vec<i32>), Quit }
@@ -278,13 +329,13 @@ fn main() {
 
 If you add `&` to match a reference, the variables refer to the fields. The value is not moved, so the original variable can still be used. This also applies to matching `self` in a method with `&self`.
 
-You can also change the values of the fields through the references.
+With `&mut`, you can also change the values of the fields through the references.
 
 ```rust
 enum Command { Add(Vec<i32>), Move(i32), Quit }
 fn main() {
     let mut command = Command::Move(1);
-    match &command {
+    match &mut command {
         Command::Add(items) => println!(items.len()),
         Command::Move(n) => *n += 10,
         Command::Quit => {}

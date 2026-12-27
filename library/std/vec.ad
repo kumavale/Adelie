@@ -1,6 +1,7 @@
 // 可変長の配列
 
 use crate::iter::Rev;
+use crate::rt;
 
 /// 同じ型の値を並べたもの。型引数を受け取る型はまだ書けないので、中身はコンパイラにある
 #[lang(name="Vec")]
@@ -23,4 +24,9 @@ impl<T> IntoIter<T> {
 
     /// 最後の値から順番に取り出すイテレータ
     pub fn rev(self) -> Rev<IntoIter<T>> { Rev::new(self) }
+}
+
+/// 取り出した値は既に移動しているので、残りの値だけの後始末をする
+impl<T> Drop for IntoIter<T> {
+    fn drop(&mut self) { rt::vec::keep(&mut self.items, self.index, self.end); }
 }

@@ -149,7 +149,10 @@ fn if_let() {
     check_main("if let Some(x) = 1 {}", &["error[E0012]", "test.ad:1:20\n"]);
     check_main(
         "if let Some(x) = a() { x }",
-        &["error[E0018]", "`if` may be missing an `else` clause"],
+        &[
+            "error[E0018]: `if` may be missing an `else` clause: expected `()`, found `",
+            "help: without `else`, the value is `()`",
+        ],
     );
     check_main(
         "let n = if let Some(x) = a() { x };",
@@ -200,7 +203,7 @@ fn if_let() {
 fn if_let_syntax() {
     check_main(
         "if let Some(x) { x; } else {}",
-        &["error[E0001]: expected `=`, but got `{`"],
+        &["error[E0001]: expected `=`, found `{`"],
     );
     check_main(
         "if let &x = 1 { x; } else {}",
@@ -210,7 +213,7 @@ fn if_let_syntax() {
     check_main(
         "if let Some(x) = a() && x > 0 { x; }",
         &[
-            "`let` joined with another condition by `&&` or `||`",
+            "joining `let` with another condition by `&&` or `||` is not supported yet",
             help,
             "test.ad:1:34\n",
             "1 previous error\n",
@@ -219,14 +222,14 @@ fn if_let_syntax() {
     check_main(
         "if 1 > 0 && let Some(x) = a() { }",
         &[
-            "`let` joined with another condition by `&&` or `||`",
+            "joining `let` with another condition by `&&` or `||` is not supported yet",
             help,
             "test.ad:1:25\n",
         ],
     );
     check_main(
         "while let Some(x) = a() || true {}",
-        &["`let` joined with another condition by `&&` or `||`"],
+        &["joining `let` with another condition by `&&` or `||` is not supported yet"],
     );
     check_main(
         "loop { while let Some(x) = { break; a() } {} }",

@@ -100,7 +100,13 @@ impl<'a> Program<'a> {
     /// 型ごとの`impl`がない`ty`型に、全ての型に対する`impl`を使うか
     fn uses_automatic_impl(&self, ty: &Type, of_trait: &Type, is_final: bool) -> bool {
         match StdTrait::from_type(of_trait) {
-            Some(StdTrait::Copy) => ty.copyable(),
+            Some(StdTrait::Copy) => match ty {
+                Type::Tuple(types) => types.iter().all(|ty| {
+                    let ty = ty.get_type();
+                    self.is_copy(&ty) || !is_final && self.find_impl(&ty, of_trait, false).is_some()
+                }),
+                ty => ty.copyable(),
+            },
             Some(StdTrait::Clone) => {
                 self.is_copy(ty)
                     || !is_final && self.find_impl(ty, &StdTrait::Copy.ty(), false).is_some()
@@ -288,13 +294,23 @@ impl<'a> Program<'a> {
 
     /// 型の決まっていない数値リテラルの、メソッドを呼び出せる型。`i32`や`f64`のように、決めなくてもよい場合は`None`
     pub fn literal_type(&self, ty: &Type, of_trait: &Type) -> Option<Type> {
-        let other = match ty {
-            Type::Numeric(Numeric::Integer) => Type::Numeric(Numeric::I64),
-            Type::Float(Float::F) => Type::Float(Float::F32),
+        let others = match ty {
+            Type::Numeric(Numeric::Integer) => Numeric::ALL.map(Type::Numeric).to_vec(),
+            Type::Float(Float::F) => vec![Type::Float(Float::F32)],
             _ => return None,
         };
         let is_implemented = |ty: &Type| self.find_impl(ty, of_trait, true).is_some();
-        (!is_implemented(ty) && is_implemented(&other)).then_some(other)
+        if is_implemented(ty) {
+            return None;
+        }
+        let long = Type::Numeric(Numeric::I64);
+        let mut others = others.into_iter().filter(is_implemented);
+        match (others.next(), others.next()) {
+            (Some(other), None) => Some(other),
+            // 使える型が2つ以上ある場合は、`i64`を優先する
+            (Some(_), Some(_)) => is_implemented(&long).then_some(long),
+            _ => None,
+        }
     }
 
     /// `ty`型で使える、トレイトの`name`関数。`scope`は、関数を使う場所
@@ -456,10 +472,10 @@ impl<'a> Program<'a> {
     pub fn suggest_impl(&self, ty: &Type, of_trait: &Type) -> Option<String> {
         let of_std = StdTrait::from_type(of_trait);
         if of_std == Some(StdTrait::Step) && !matches!(ty, Type::Param(_)) {
-            return Some("the ends of the range must be `i32`, `i64` or `char`".to_string());
+            return Some("the ends of the range must be integers or `char`".to_string());
         }
         match ty {
-            Type::Vec(_) if of_std == Some(StdTrait::Iterator) => Some(
+            Type::Vec(_) | Type::Array(..) if of_std == Some(StdTrait::Iterator) => Some(
                 "use `.iter()` or `.into_iter()` to get the iterator over the items".to_string(),
             ),
             Type::Param(_) => Some(format!(
@@ -475,12 +491,21 @@ impl<'a> Program<'a> {
                     if needs_eq { "Eq, " } else { "" }
                 ))
             }
-            Type::Class(_, Some(_), ..) | Type::Enum(Some(_), ..)
+            Type::Class(_, Some(_), ..)
+            | Type::Enum(Some(_), ..)
+            | Type::Tuple(_)
+            | Type::Owned(_)
                 if of_std == Some(StdTrait::Display) =>
             {
                 Some("convert it to `string` with `.ToString()`".to_string())
             }
-            Type::Class(..) | Type::Enum(..) | Type::Vec(_) | Type::Box(_)
+            Type::Class(..)
+            | Type::Enum(..)
+            | Type::Vec(_)
+            | Type::Array(..)
+            | Type::Tuple(_)
+            | Type::Box(_)
+            | Type::Owned(_)
                 if of_std != Some(StdTrait::Copy) =>
             {
                 let ty = ty

@@ -553,6 +553,14 @@ impl Metadata {
             .find(|row| self.cell(PARAM, *row, 1) == index + 1)
     }
 
+    /// `index`番目の仮引数が、C#の`in`のように、呼び出した関数が読むだけの参照か
+    pub fn is_input(&self, method: &Method, index: usize) -> bool {
+        const IN: usize = 0x1;
+        const OUT: usize = 0x2;
+        self.param_row(method, index)
+            .is_some_and(|row| self.cell(PARAM, row, 0) & (IN | OUT) == IN)
+    }
+
     /// `namespace`の`name`属性のコンストラクタ
     pub fn attribute_ctors(&self, namespace: &str, name: &str) -> AttributeCtors {
         let methods = self

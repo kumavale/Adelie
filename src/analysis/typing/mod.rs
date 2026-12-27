@@ -25,11 +25,13 @@ use crate::analysis::typing::method::{MethodName, typing_method};
 use crate::analysis::typing::operator::{
     typing_assign, typing_binaryop, typing_cast, typing_shortcircuitop, typing_unaryop,
 };
+use crate::analysis::typing::pattern::typing_let_pattern;
 use crate::analysis::typing::try_op::typing_try;
 use crate::analysis::typing::value::{
-    typing_array_ref, typing_let, typing_path, typing_range, typing_variable,
+    typing_array, typing_array_ref, typing_let, typing_path, typing_range, typing_repeat,
+    typing_tuple, typing_variable,
 };
-use crate::error::Result;
+use crate::error::{Result, e0000};
 use crate::program::Program;
 use crate::program::object::{Object, ObjectKind, SymbolTable};
 use crate::program::types::{RRType, Type};
@@ -56,6 +58,9 @@ pub fn typing(
         NodeKind::Lambda { name } => Ok(typing_lambda(token, p, &name)),
         NodeKind::Builtin { kind, args } => typing_builtin(token, st, p, kind, args),
         NodeKind::Let { obj, init } => typing_let(token, st, p, obj, init),
+        NodeKind::LetPattern {
+            pattern, ty, init, ..
+        } => typing_let_pattern(st, p, &pattern, &ty, *init),
         NodeKind::Call { path, args, callee } => typing_call(token, st, p, &path, args, &callee),
         NodeKind::Method {
             expr,
@@ -99,6 +104,9 @@ pub fn typing(
         } => typing_field(token, st, p, *expr, &ident, &derefs),
         NodeKind::Variable { obj } => typing_variable(token, st, p, &obj),
         NodeKind::ArrayRef { expr, idx } => typing_array_ref(token, st, p, *expr, *idx),
+        NodeKind::Array { ty, items } => typing_array(st, p, ty, items),
+        NodeKind::Tuple { items } => typing_tuple(st, p, items),
+        NodeKind::Repeat { ty, value, len } => typing_repeat(st, p, ty, *value, len),
         NodeKind::Path { path, value } => typing_path(token, p, &path, &value),
         NodeKind::Block { stmts } => typing_block(st, p, stmts),
         NodeKind::If { cond, then, els } => typing_if(st, p, *cond, *then, els),
@@ -136,6 +144,12 @@ pub fn typing(
         } => typing_try(token, st, p, *expr, &ty, &func_retty),
         NodeKind::Empty => Ok(RRType::new(Type::Unit)),
     };
+    if let Ok(ty) = &ty
+        && ty.get_type().is_too_large()
+    {
+        e0000(p.at(token), "the type of this expression is too large");
+        return Err(());
+    }
     if needs_temporary {
         let name = p.next_temporary();
         if let Ok(ty) = &ty

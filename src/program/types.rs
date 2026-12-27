@@ -1,5 +1,6 @@
 //! Adelieの型
 
+use crate::codegen::inst::Inst;
 use crate::dotnet::assembly::strip_arity;
 use crate::program::class::ClassKind;
 use crate::standard::is_std;
@@ -36,6 +37,39 @@ impl TypeArgs<'_> {
     }
 }
 
+/// 参照の種類
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RefKind {
+    /// 値を読むだけの`&T`
+    Shared,
+    /// 値を変更できる`&mut T`
+    Mut,
+}
+
+impl RefKind {
+    /// 参照の先にある参照をたどる時の、全体の種類。途中に`&T`があると、値を変更できない
+    pub fn through(self, inner: RefKind) -> Self {
+        if self == RefKind::Mut {
+            inner
+        } else {
+            RefKind::Shared
+        }
+    }
+}
+
+impl fmt::Display for RefKind {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        write!(
+            f,
+            "{}",
+            match self {
+                RefKind::Shared => "&",
+                RefKind::Mut => "&mut ",
+            }
+        )
+    }
+}
+
 #[derive(Clone, Debug, Eq)]
 pub enum Type {
     Numeric(Numeric),
@@ -56,19 +90,30 @@ pub enum Type {
         Vec<RRType>,
     ), // (kind, dll, path, name, base, args)
     Box(RRType),
+    /// `System.IDisposable`を実装している.NETのクラスの、値を所有する型。使い終わると、`Dispose`を呼び出す。
+    /// 中身は、所有しない`Type::Class`で、プログラムでは`Shared<T>`と書く。.NETの関数の引数と戻り値も、所有しない型になる。
+    /// ILでは、`library/std.il`の`owned`に入れて、`Vec<T>`などのジェネリックな型の中でも区別できるようにする
+    Owned(RRType),
     Vec(RRType),
-    /// .NETの配列。ライブラリの関数の引数と戻り値だけに使う。呼び出す時に、`Vec`と相互に変換する
-    Array(RRType),
+    /// `[T; N]`。ILでは.NETの配列になるので、長さはプログラムの中だけで区別する。
+    /// 標準ライブラリに書く`[T; _]`の場合は、長さが`None`になり、どの長さの配列も表す
+    Array(RRType, Option<usize>),
+    /// .NETの配列。ライブラリの関数の引数と戻り値だけに使う。`Vec`と相互に変換し、`Array`はそのまま渡す
+    ForeignArray(RRType),
     /// .NETの`System.Action`。中身は、仮引数の型。ライブラリの関数の引数と戻り値だけに使う。
     /// 呼び出す時に、`fn`型と相互に変換する
     Action(Vec<RRType>),
-    Ptr(RRType),
+    /// `&T`か`&mut T`。ILでは、どちらも同じ型になる
+    Ptr(RefKind, RRType),
     /// `fn(i32) -> bool`のような関数の型。中身は、仮引数と戻り値の型。値は、.NETのデリゲートになる
     Fn(Vec<RRType>, RRType),
     /// どのデリゲートにするかが決まっていない、クロージャか関数。中身は、仮引数と戻り値の型
     Closure(Vec<RRType>, RRType),
     /// 値が1つしかない`()`型。値を返さない関数や式の型になる。ILでの表し方は、`codegen/unit.rs`で説明している
     Unit,
+    /// `(T, U)`のようなタプル。値は、.NETの`System.ValueTuple<T, U>`になる。
+    /// フィールドの名前は、プログラムでは`0`から、ILでは`Item1`から始まる
+    Tuple(Vec<RRType>),
     /// `return`や`panic!`のように、後ろに進まない式の型
     Never,
     Unknown,
@@ -97,14 +142,16 @@ impl PartialEq for Type {
                 kl == kr && rl.is_some() == rr.is_some() && pl == pr && nl == nr && al == ar
             }
             (Type::Box(l), Type::Box(r)) => l == r,
+            (Type::Owned(l), Type::Owned(r)) => l == r,
             (Type::Vec(l), Type::Vec(r)) => l == r,
-            (Type::Array(l), Type::Array(r)) => l == r,
-            (Type::Ptr(l), Type::Ptr(r)) => l == r,
+            (Type::Array(l, llen), Type::Array(r, rlen)) => l == r && llen == rlen,
+            (Type::ForeignArray(l), Type::ForeignArray(r)) => l == r,
+            (Type::Ptr(lkind, l), Type::Ptr(rkind, r)) => lkind == rkind && l == r,
             (Type::Fn(lparams, lret), Type::Fn(rparams, rret))
             | (Type::Closure(lparams, lret), Type::Closure(rparams, rret)) => {
                 lparams == rparams && lret == rret
             }
-            (Type::Action(lparams), Type::Action(rparams)) => lparams == rparams,
+            (Type::Action(l), Type::Action(r)) | (Type::Tuple(l), Type::Tuple(r)) => l == r,
             (Type::Unit, Type::Unit) => true,
             (Type::Never, Type::Never) => true,
             (Type::Unknown, Type::Unknown) => true,
@@ -123,9 +170,16 @@ impl Type {
             (Type::Numeric(..), Type::Numeric(Numeric::Integer)) => true,
             (Type::Float(..), Type::Float(Float::F)) => true,
             (_, Type::Never) => true,
-            (Type::Box(l), Type::Box(r)) | (Type::Ptr(l), Type::Ptr(r)) => {
-                l.get_type().accepts(&r.get_type())
+            (Type::Box(l), Type::Box(r)) => l.get_type().accepts(&r.get_type()),
+            // `&mut T`は、`&T`としても使える。`&mut &T`には、`&mut &mut T`を渡せない。
+            // 渡せると、`&T`を入れて、`&mut T`として取り出せてしまう
+            (Type::Ptr(RefKind::Shared, l), Type::Ptr(_, r)) => l.get_type().accepts(&r.get_type()),
+            (Type::Ptr(RefKind::Mut, l), Type::Ptr(RefKind::Mut, r)) => {
+                l.get_type().ref_kinds() == r.get_type().ref_kinds()
+                    && l.get_type().accepts(&r.get_type())
             }
+            (Type::Ptr(..), Type::Ptr(..)) => false,
+            (Type::Array(l, None), Type::Array(r, _)) => l == r,
             _ => self == value,
         }
     }
@@ -158,7 +212,10 @@ impl Type {
     /// `base`を継承している場合は、継承関係がどれだけ離れているかを返す
     pub fn distance_to_base(&self, base: &Type) -> Option<usize> {
         match (self, base) {
-            (Type::Box(l), Type::Box(r)) | (Type::Ptr(l), Type::Ptr(r)) => {
+            (Type::Box(l), Type::Box(r))
+            | (Type::Owned(l), Type::Owned(r))
+            // `&mut T`の場合は、継承元の型の別の値を入れられてしまう
+            | (Type::Ptr(_, l), Type::Ptr(RefKind::Shared, r)) => {
                 l.get_type().distance_to_base(&r.get_type())
             }
             (Type::Class(..), Type::Class(..)) => {
@@ -181,9 +238,26 @@ impl Type {
     /// 参照の場合は、参照先の型。`&&A`も`A`になる
     pub fn auto_deref(self) -> Type {
         match self {
-            Type::Ptr(ty) => ty.get_type().auto_deref(),
+            Type::Ptr(_, ty) => ty.get_type().auto_deref(),
             ty => ty,
         }
+    }
+
+    /// 何重もの参照の、それぞれの種類
+    fn ref_kinds(&self) -> Vec<RefKind> {
+        match self {
+            Type::Ptr(kind, ty) => [vec![*kind], ty.get_type().ref_kinds()].concat(),
+            _ => vec![],
+        }
+    }
+
+    /// 参照の場合は、参照先の値を変更できるか。参照の先にある参照もたどる
+    pub fn ref_kind(&self) -> Option<RefKind> {
+        let Type::Ptr(kind, ty) = self else {
+            return None;
+        };
+        let inner = ty.get_type().ref_kind();
+        Some(inner.map_or(*kind, |inner| kind.through(inner)))
     }
 
     /// 継承元クラス
@@ -194,16 +268,43 @@ impl Type {
         }
     }
 
+    /// `Vec`か配列の場合は、要素の型
+    pub fn element(&self) -> Option<RRType> {
+        match self {
+            Type::Vec(ty) | Type::Array(ty, _) => Some(ty.clone()),
+            _ => None,
+        }
+    }
+
     /// この型に直接含まれる型
     pub fn contents(&self) -> Vec<&RRType> {
         match self {
-            Type::Box(ty) | Type::Vec(ty) | Type::Array(ty) | Type::Ptr(ty) => vec![ty],
+            Type::Box(ty)
+            | Type::Owned(ty)
+            | Type::Vec(ty)
+            | Type::Array(ty, _)
+            | Type::ForeignArray(ty)
+            | Type::Ptr(_, ty) => vec![ty],
             Type::Fn(params, rettype) | Type::Closure(params, rettype) => {
                 params.iter().chain([rettype]).collect()
             }
-            Type::Class(.., args) | Type::Action(args) => args.iter().collect(),
+            Type::Class(.., args) | Type::Action(args) | Type::Tuple(args) => args.iter().collect(),
             _ => vec![],
         }
+    }
+
+    /// 含まれる型の数が、上限を超えるか
+    pub fn is_too_large(&self) -> bool {
+        let mut count = 0;
+        let mut rest = self.contents().into_iter().cloned().collect::<Vec<_>>();
+        while let Some(ty) = rest.pop() {
+            count += 1;
+            if count > MAX_TYPE_SIZE {
+                return true;
+            }
+            rest.extend(ty.get_type().contents().into_iter().cloned());
+        }
+        false
     }
 
     /// 型推論で決まらなかった部分があるか
@@ -215,7 +316,7 @@ impl Type {
     pub fn type_args(&self) -> Vec<RRType> {
         match self {
             Type::Vec(ty) => vec![ty.clone()],
-            Type::Class(.., args) | Type::Action(args) => args.clone(),
+            Type::Class(.., args) | Type::Action(args) | Type::Tuple(args) => args.clone(),
             Type::Fn(params, rettype) => fn_types(params, rettype),
             _ => vec![],
         }
@@ -234,6 +335,19 @@ impl Type {
         self.map_params(&|param| args.get(param).cloned())
     }
 
+    /// 型の宣言の型引数を、`args`に置き換える
+    pub fn instantiate(&self, args: &[RRType]) -> Type {
+        let args = if matches!(self, Type::Class(_, Some(_), ..)) {
+            args.iter().map(RRType::to_foreign_arg).collect()
+        } else {
+            args.to_vec()
+        };
+        self.substitute(TypeArgs {
+            of_type: &args,
+            of_method: &[],
+        })
+    }
+
     /// 型に含まれる型引数を、`f`が返す型に置き換える。`None`の場合は置き換えない
     pub fn map_params(&self, f: &dyn Fn(&TypeParam) -> Option<RRType>) -> Type {
         let map = |ty: &RRType| ty.map_params(f);
@@ -241,10 +355,13 @@ impl Type {
         match self {
             Type::Param(param) => f(param).map_or_else(|| self.clone(), |ty| ty.get_type()),
             Type::Box(ty) => Type::Box(map(ty)),
+            Type::Owned(ty) => Type::Owned(map(ty)),
             Type::Vec(ty) => Type::Vec(map(ty)),
-            Type::Array(ty) => Type::Array(map(ty)),
-            Type::Ptr(ty) => Type::Ptr(map(ty)),
+            Type::Array(ty, len) => Type::Array(map(ty), *len),
+            Type::ForeignArray(ty) => Type::ForeignArray(map(ty)),
+            Type::Ptr(kind, ty) => Type::Ptr(*kind, map(ty)),
             Type::Action(params) => Type::Action(map_all(params)),
+            Type::Tuple(types) => Type::Tuple(map_all(types)),
             Type::Fn(params, rettype) => Type::Fn(map_all(params), map(rettype)),
             Type::Class(kind, dll, path, name, base, types) => Type::Class(
                 kind.clone(),
@@ -261,26 +378,27 @@ impl Type {
     /// 決まっていない部分を推論すると、`other`と同じ型になる可能性があるか
     pub fn may_equal(&self, other: &Type) -> bool {
         let may_equal = |l: &RRType, r: &RRType| l.get_type().may_equal(&r.get_type());
+        let all_may_equal = |l: &[RRType], r: &[RRType]| {
+            l.len() == r.len() && l.iter().zip(r).all(|(l, r)| may_equal(l, r))
+        };
         match (self, other) {
             (Type::Unknown, _) | (_, Type::Unknown) => true,
             (Type::Numeric(l), Type::Numeric(r)) => l == r || [l, r].contains(&&Numeric::Integer),
             (Type::Float(l), Type::Float(r)) => l == r || [l, r].contains(&&Float::F),
             (Type::Box(l), Type::Box(r))
-            | (Type::Vec(l), Type::Vec(r))
-            | (Type::Ptr(l), Type::Ptr(r)) => may_equal(l, r),
+            | (Type::Owned(l), Type::Owned(r))
+            | (Type::Vec(l), Type::Vec(r)) => may_equal(l, r),
+            (Type::Ptr(lkind, l), Type::Ptr(rkind, r)) => lkind == rkind && may_equal(l, r),
+            (Type::Array(l, llen), Type::Array(r, rlen)) => llen == rlen && may_equal(l, r),
             (
                 Type::Fn(lparams, lret) | Type::Closure(lparams, lret),
                 Type::Fn(rparams, rret) | Type::Closure(rparams, rret),
-            ) => {
-                lparams.len() == rparams.len()
-                    && lparams.iter().zip(rparams).all(|(l, r)| may_equal(l, r))
-                    && may_equal(lret, rret)
-            }
+            ) => all_may_equal(lparams, rparams) && may_equal(lret, rret),
+            (Type::Tuple(l), Type::Tuple(r)) => all_may_equal(l, r),
             (Type::Class(.., largs), Type::Class(.., rargs))
                 if !largs.is_empty() && largs.len() == rargs.len() =>
             {
-                self.is_same_definition(other)
-                    && largs.iter().zip(rargs).all(|(l, r)| may_equal(l, r))
+                self.is_same_definition(other) && all_may_equal(largs, rargs)
             }
             // `System.EventHandler`のように、名前の付いたデリゲートにもできる
             (Type::Closure(..), Type::Class(_, Some(_), ..))
@@ -303,7 +421,12 @@ impl Type {
     pub fn is_foreign(&self) -> bool {
         matches!(
             self,
-            Type::Class(_, Some(_), ..) | Type::Enum(Some(_), ..) | Type::Vec(_) | Type::Fn(..)
+            Type::Class(_, Some(_), ..)
+                | Type::Enum(Some(_), ..)
+                | Type::Vec(_)
+                | Type::Array(..)
+                | Type::Tuple(_)
+                | Type::Fn(..)
         ) || self.dotnet_name().is_some()
     }
 
@@ -316,7 +439,9 @@ impl Type {
                 | Type::Bool
                 | Type::Char
                 | Type::Unit
+                | Type::Tuple(_)
                 | Type::Enum(..)
+                | Type::Owned(_)
                 | Type::Class(ClassKind::Struct, ..)
         )
     }
@@ -341,8 +466,7 @@ impl Type {
     /// 言語に組み込まれている型の、.NETでの名前。名前空間は`System`になる
     pub fn dotnet_name(&self) -> Option<&'static str> {
         Some(match self {
-            Type::Numeric(Numeric::I32 | Numeric::Integer) => "Int32",
-            Type::Numeric(Numeric::I64) => "Int64",
+            Type::Numeric(ty) => ty.dotnet_name(),
             Type::Float(Float::F64 | Float::F) => "Double",
             Type::Float(Float::F32) => "Single",
             Type::Bool => "Boolean",
@@ -354,9 +478,11 @@ impl Type {
 
     /// 言語に組み込まれている型の場合は、`System`名前空間にある`name`を表す型
     pub fn from_dotnet_name(name: &str) -> Option<Type> {
+        let mut integers = Numeric::ALL.into_iter();
+        if let Some(ty) = integers.find(|ty| ty.dotnet_name() == name) {
+            return Some(Type::Numeric(ty));
+        }
         Some(match name {
-            "Int32" => Type::Numeric(Numeric::I32),
-            "Int64" => Type::Numeric(Numeric::I64),
             "Double" => Type::Float(Float::F64),
             "Single" => Type::Float(Float::F32),
             "Boolean" => Type::Bool,
@@ -367,11 +493,59 @@ impl Type {
         })
     }
 
+    /// 型の指定のない数値リテラルの型を、`to`型にする場合に、よく使う型からどれだけ離れているか。
+    /// `i32`と`f64`、`i64`と`f32`、残りの型の順番に優先する
+    pub fn literal_distance(&self, to: &Type) -> usize {
+        match (self, to) {
+            (Type::Numeric(Numeric::Integer), Type::Numeric(Numeric::I64))
+            | (Type::Float(Float::F), Type::Float(Float::F32)) => 1,
+            (Type::Numeric(Numeric::Integer), Type::Numeric(ty)) if *ty != Numeric::I32 => 2,
+            _ => 0,
+        }
+    }
+
+    /// 0から始まる値だけの整数の型か
+    pub fn is_unsigned(&self) -> bool {
+        matches!(self, Type::Numeric(ty) if ty.is_unsigned())
+    }
+
     /// .NETの関数の宣言での型。値を返さない`fn`型は、`System.Action`を表す
     pub fn into_foreign(self) -> Type {
         match self {
             Type::Fn(params, rettype) if rettype.is_type(&Type::Unit) => Type::Action(params),
             ty => ty,
+        }
+    }
+
+    /// `System.IDisposable`を実装している.NETのクラスの場合は、値を所有する型
+    pub fn into_owned(self) -> Type {
+        match self {
+            Type::Class(ClassKind::Disposable, ..) => Type::Owned(RRType::new(self)),
+            ty => ty,
+        }
+    }
+
+    /// 値を所有する.NETのクラスの場合は、所有しない型
+    pub fn into_shared(self) -> Type {
+        match self {
+            Type::Owned(ty) => ty.get_type(),
+            ty => ty,
+        }
+    }
+
+    /// .NETのジェネリックな型の型引数や、`extern`の中の型として使う場合の型。.NETには、値を所有する型はない
+    pub fn into_foreign_arg(self) -> Type {
+        let map = |ty: &RRType| ty.to_foreign_arg();
+        let map_all = |types: &[RRType]| types.iter().map(map).collect();
+        match &self {
+            Type::Owned(ty) => ty.get_type(),
+            Type::Vec(ty) => Type::Vec(map(ty)),
+            Type::ForeignArray(ty) => Type::ForeignArray(map(ty)),
+            Type::Ptr(kind, ty) => Type::Ptr(*kind, map(ty)),
+            Type::Action(params) => Type::Action(map_all(params)),
+            Type::Tuple(types) => Type::Tuple(map_all(types)),
+            Type::Fn(params, rettype) => Type::Fn(map_all(params), map(rettype)),
+            _ => self,
         }
     }
 
@@ -381,11 +555,18 @@ impl Type {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Numeric {
+    /// 型の指定のない整数リテラル。決まらなかった場合は`i32`とする
     Integer,
+    I8,
+    I16,
     I32,
     I64,
+    U8,
+    U16,
+    U32,
+    U64,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -401,40 +582,26 @@ pub type FloatLit = String;
 impl fmt::Display for Type {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
         match self {
-            Type::Enum(dll, path, name) | Type::Class(_, dll, path, name, ..) => {
-                if f.alternate() && dll.is_some() {
-                    path.iter()
-                        .try_for_each(|segment| write!(f, "{segment}."))?;
-                } else if f.alternate() {
-                    let is_std = is_std(path);
-                    write!(f, "{}::", if is_std { "std" } else { "crate" })?;
-                    path[is_std as usize..]
-                        .iter()
-                        .try_for_each(|segment| write!(f, "{segment}::"))?;
-                }
-                write!(
-                    f,
-                    "{}",
-                    name.split('/')
-                        .map(strip_arity)
-                        .collect::<Vec<_>>()
-                        .join("::")
-                )?;
-                let args = self.type_args();
-                if !args.is_empty() {
-                    write!(f, "<")?;
-                    fmt_types(&args, f)?;
-                    write!(f, ">")?;
-                }
-                Ok(())
+            Type::Class(ClassKind::Disposable, ..) => {
+                write!(f, "Shared<")?;
+                self.fmt_name(f)?;
+                write!(f, ">")
             }
+            Type::Owned(ty) => ty.get_type().fmt_name(f),
+            Type::Class(..) | Type::Enum(..) => self.fmt_name(f),
             Type::Box(t) if f.alternate() => write!(f, "Box<{:#}>", t.get_type()),
             Type::Vec(t) if f.alternate() => write!(f, "Vec<{:#}>", t.get_type()),
-            Type::Array(t) if f.alternate() => write!(f, "[{:#}]", t.get_type()),
-            Type::Ptr(t) if f.alternate() => write!(f, "&{:#}", t.get_type()),
-            Type::Numeric(Numeric::Integer) => write!(f, "{{integer}}"),
-            Type::Numeric(Numeric::I32) => write!(f, "i32"),
-            Type::Numeric(Numeric::I64) => write!(f, "i64"),
+            Type::Array(t, len) => {
+                write!(f, "[")?;
+                fmt::Display::fmt(&t.get_type(), f)?;
+                match len {
+                    Some(len) => write!(f, "; {len}]"),
+                    None => write!(f, "; _]"),
+                }
+            }
+            Type::ForeignArray(t) if f.alternate() => write!(f, "[{:#}]", t.get_type()),
+            Type::Ptr(kind, t) if f.alternate() => write!(f, "{kind}{:#}", t.get_type()),
+            Type::Numeric(ty) => write!(f, "{}", ty.name()),
             Type::Float(Float::F) => write!(f, "{{float}}"),
             Type::Float(Float::F32) => write!(f, "f32"),
             Type::Float(Float::F64) => write!(f, "f64"),
@@ -443,8 +610,8 @@ impl fmt::Display for Type {
             Type::String => write!(f, "string"),
             Type::Box(t) => write!(f, "Box<{}>", t.get_type()),
             Type::Vec(t) => write!(f, "Vec<{}>", t.get_type()),
-            Type::Array(t) => write!(f, "[{}]", t.get_type()),
-            Type::Ptr(t) => write!(f, "&{}", t.get_type()),
+            Type::ForeignArray(t) => write!(f, "[{}]", t.get_type()),
+            Type::Ptr(kind, t) => write!(f, "{kind}{}", t.get_type()),
             Type::Fn(params, rettype) => {
                 write!(f, "fn(")?;
                 fmt_types(params, f)?;
@@ -466,12 +633,51 @@ impl fmt::Display for Type {
                 }
             }
             Type::Unit => write!(f, "()"),
+            Type::Tuple(types) => {
+                write!(f, "(")?;
+                fmt_types(types, f)?;
+                write!(f, "{})", if types.len() == 1 { "," } else { "" })
+            }
             Type::Never => write!(f, "!"),
             Type::Unknown => write!(f, "_"),
             Type::Param(param) => write!(f, "{}", param.name),
             Type::Trait(_, name) => write!(f, "{name}"),
             Type::RRIdent(n) => write!(f, "RRIdent<{}>", n),
         }
+    }
+}
+
+impl Type {
+    /// クラス、構造体、`enum`の名前
+    fn fmt_name(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        let (Type::Enum(dll, path, name) | Type::Class(_, dll, path, name, ..)) = self else {
+            return Ok(());
+        };
+        if f.alternate() && dll.is_some() {
+            path.iter()
+                .try_for_each(|segment| write!(f, "{segment}."))?;
+        } else if f.alternate() {
+            let is_std = is_std(path);
+            write!(f, "{}::", if is_std { "std" } else { "crate" })?;
+            path[is_std as usize..]
+                .iter()
+                .try_for_each(|segment| write!(f, "{segment}::"))?;
+        }
+        write!(
+            f,
+            "{}",
+            name.split('/')
+                .map(strip_arity)
+                .collect::<Vec<_>>()
+                .join("::")
+        )?;
+        let args = self.type_args();
+        if !args.is_empty() {
+            write!(f, "<")?;
+            fmt_types(&args, f)?;
+            write!(f, ">")?;
+        }
+        Ok(())
     }
 }
 
@@ -502,8 +708,18 @@ pub(super) fn fn_types(params: &[RRType], rettype: &RRType) -> Vec<RRType> {
         .collect()
 }
 
+/// 配列の長さの上限。.NETの`System.Array.MaxLength`と同じ
+pub const MAX_ARRAY_LEN: usize = 0x7fff_ffc7;
+
+/// 1つの型に含まれる型の数の上限。`let b = (a, a); let c = (b, b);`のように続けると、
+/// 短いプログラムでも型が大きくなり、コンパイルが終わらなくなる
+const MAX_TYPE_SIZE: usize = 1000;
+
 /// `fn`型の仮引数の数の上限。`System.Action`などの、型引数の数で決まる
 pub const MAX_FN_PARAMS: usize = 16;
+
+/// タプルの値の数の上限。`System.ValueTuple`は、8個目からは別のタプルの中に入れるようになっている
+pub const MAX_TUPLE_LEN: usize = 7;
 
 impl Type {
     /// 言語に組み込まれている、値そのものを表す型か
@@ -523,6 +739,7 @@ impl Type {
             Type::Char                                 |
             Type::String                               |
             Type::Class(ClassKind::Class, ..)          |
+            Type::Class(ClassKind::Disposable, ..)     |
             Type::Class(ClassKind::NestedClass(_), ..) |
             // .NETの構造体と`enum`は、いつでもコピーできる
             Type::Class(ClassKind::Struct, Some(_), ..) |
@@ -532,13 +749,17 @@ impl Type {
             Type::Action(_)                            |
             Type::Unit                                 |
             Type::Never                                |
-            Type::Ptr(_)                               => true,
+            Type::Ptr(..)                               => true,
 
             Type::Class(ClassKind::Struct, ..)         |
             Type::Enum(..)                             |
             Type::Box(_)                               |
+            Type::Owned(_)                             |
             Type::Vec(_)                               |
-            Type::Array(_)                             |
+            Type::Array(..)                            |
+            // 全ての値が`Copy`の場合は、`Copy`になる
+            Type::Tuple(_)                             |
+            Type::ForeignArray(_)                      |
             Type::Param(_)                             |
             Type::Trait(..)                            |
             Type::Unknown                              |
@@ -548,12 +769,104 @@ impl Type {
 }
 
 impl Numeric {
-    pub fn to_ilstr(&self) -> String {
+    /// `Integer`以外の型
+    pub const ALL: [Numeric; 8] = [
+        Numeric::I8,
+        Numeric::I16,
+        Numeric::I32,
+        Numeric::I64,
+        Numeric::U8,
+        Numeric::U16,
+        Numeric::U32,
+        Numeric::U64,
+    ];
+
+    pub fn name(self) -> &'static str {
         match self {
-            Numeric::I32 => "int32".to_string(),
-            Numeric::I64 => "int64".to_string(),
-            Numeric::Integer => "int32".to_string(), // 指定のない整数リテラルは`i32`とする
+            Numeric::Integer => "{integer}",
+            Numeric::I8 => "i8",
+            Numeric::I16 => "i16",
+            Numeric::I32 => "i32",
+            Numeric::I64 => "i64",
+            Numeric::U8 => "u8",
+            Numeric::U16 => "u16",
+            Numeric::U32 => "u32",
+            Numeric::U64 => "u64",
         }
+    }
+
+    pub fn from_name(name: &str) -> Option<Numeric> {
+        Self::ALL.into_iter().find(|ty| ty.name() == name)
+    }
+
+    fn dotnet_name(self) -> &'static str {
+        match self {
+            Numeric::Integer | Numeric::I32 => "Int32",
+            Numeric::I8 => "SByte",
+            Numeric::I16 => "Int16",
+            Numeric::I64 => "Int64",
+            Numeric::U8 => "Byte",
+            Numeric::U16 => "UInt16",
+            Numeric::U32 => "UInt32",
+            Numeric::U64 => "UInt64",
+        }
+    }
+
+    pub fn to_ilstr(self) -> &'static str {
+        match self {
+            Numeric::Integer | Numeric::I32 => "int32",
+            Numeric::I8 => "int8",
+            Numeric::I16 => "int16",
+            Numeric::I64 => "int64",
+            Numeric::U8 => "uint8",
+            Numeric::U16 => "uint16",
+            Numeric::U32 => "uint32",
+            Numeric::U64 => "uint64",
+        }
+    }
+
+    /// スタックにある整数を、この型にする命令。範囲に入らない部分は捨てる。`i64`と`u64`は、符号のある値として拡張する
+    pub fn conv_inst(self) -> Inst {
+        match self {
+            Numeric::Integer | Numeric::I32 => Inst::ConvI4,
+            Numeric::I8 => Inst::ConvI1,
+            Numeric::I16 => Inst::ConvI2,
+            Numeric::U8 => Inst::ConvU1,
+            Numeric::U16 => Inst::ConvU2,
+            Numeric::U32 => Inst::ConvU4,
+            Numeric::I64 | Numeric::U64 => Inst::ConvI8,
+        }
+    }
+
+    /// 最小値と最大値
+    pub fn range(self) -> (i128, i128) {
+        match self {
+            Numeric::Integer | Numeric::I32 => (i32::MIN.into(), i32::MAX.into()),
+            Numeric::I8 => (i8::MIN.into(), i8::MAX.into()),
+            Numeric::I16 => (i16::MIN.into(), i16::MAX.into()),
+            Numeric::I64 => (i64::MIN.into(), i64::MAX.into()),
+            Numeric::U8 => (0, u8::MAX.into()),
+            Numeric::U16 => (0, u16::MAX.into()),
+            Numeric::U32 => (0, u32::MAX.into()),
+            Numeric::U64 => (0, u64::MAX.into()),
+        }
+    }
+
+    pub fn is_unsigned(self) -> bool {
+        self.range().0 == 0
+    }
+
+    /// 64ビットの整数か。それ以外の整数は、スタックでは32ビットになる
+    pub fn is_long(self) -> bool {
+        matches!(self, Numeric::I64 | Numeric::U64)
+    }
+
+    /// 32ビットより小さい整数か。スタックにある計算の結果は、範囲を超えることがある
+    pub fn is_small(self) -> bool {
+        matches!(
+            self,
+            Numeric::I8 | Numeric::I16 | Numeric::U8 | Numeric::U16
+        )
     }
 }
 
@@ -678,7 +991,7 @@ impl RRType {
     /// 参照の場合は、参照先の型
     pub fn auto_deref(self) -> RRType {
         match self.get_type() {
-            Type::Ptr(ty) => ty.auto_deref(),
+            Type::Ptr(_, ty) => ty.auto_deref(),
             _ => self,
         }
     }
@@ -689,6 +1002,15 @@ impl RRType {
             RRType::new(Type::Never)
         } else {
             self
+        }
+    }
+
+    /// `Type::into_foreign_arg`と同じ。決まっていない部分は、元と同じ型を表す
+    pub fn to_foreign_arg(&self) -> RRType {
+        match self.get_type() {
+            Type::Owned(ty) => ty,
+            ty if ty.contents().is_empty() => self.clone(),
+            ty => RRType::new(ty.into_foreign_arg()),
         }
     }
 

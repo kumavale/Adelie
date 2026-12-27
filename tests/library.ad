@@ -86,7 +86,7 @@ fn builtin_types() {
 
     // 参照
     let mut n = 0;
-    assert!(System::Int32::TryParse("77", &n));
+    assert!(System::Int32::TryParse("77", &mut n));
     assert_eq!(77, n);
 }
 
@@ -118,11 +118,12 @@ fn casts() {
     assert_eq!("message", (error as System::Object as System::Exception).get_Message());
     assert_eq!("Wednesday", (3 as DayOfWeek).ToString());
 
-    // 言語にない数値の型
+    // .NETの数値の型は、言語の型と同じになる
     let bytes = text::Encoding::get_UTF8().GetBytes("AB");
     assert_eq!(66, bytes[1] as i32);
     assert_eq!("255", (255 as System::Byte).ToString());
-    assert_eq!(4294967295.0, (-1 as System::UInt32) as f64);
+    assert_eq!(4294967295.0, (-1i32 as System::UInt32) as f64);
+    assert_eq!(5, 5 as System::IntPtr as i32);
 }
 
 fn enums() {

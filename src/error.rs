@@ -1,9 +1,10 @@
 //! エラーと警告の報告
 
-use crate::program::types::Type;
+use crate::program::class::ClassKind;
+use crate::program::types::{RefKind, Type};
+use crate::snippet::snippet;
 use crate::syntax::ast::BinaryOpKind;
 use crate::syntax::token::{Token, TokenKind};
-use crate::utils::Digits;
 use std::cell::RefCell;
 
 /// エラーは`Errors`に報告済みなので、`Err`は値を持たない
@@ -20,7 +21,7 @@ pub struct AdError {
     kind: AdErrorKind,
     code: Option<usize>,
     message: String,
-    near_by: String,
+    snippet: String,
     /// 直し方
     help: Option<String>,
     /// コンパイラの中で、エラーを報告した場所
@@ -68,8 +69,8 @@ impl Errors {
                 &message_with_error_code(aderr.kind, aderr.code, &aderr.message),
                 color,
             );
-            if !aderr.near_by.is_empty() {
-                print_message(&aderr.near_by, color);
+            if !aderr.snippet.is_empty() {
+                print_message(&aderr.snippet, color);
             }
             if let Some(help) = &aderr.help {
                 print_message(&format!("\x1b[34m  =\x1b[0m help: {help}"), color);
@@ -111,7 +112,7 @@ impl<'a> Location<'a> {
             kind,
             code,
             message: printable(&message),
-            near_by: nearby(self.token).unwrap_or_default(),
+            snippet: snippet(self.token),
             help: None,
             #[cfg(debug_assertions)]
             reported_at: std::panic::Location::caller(),
@@ -183,6 +184,18 @@ fn message_with_error_code(kind: AdErrorKind, code: Option<usize>, msg: &str) ->
     }
 }
 
+/// `1 argument`、`2 arguments`など
+pub fn count_noun(count: usize, noun: &str) -> String {
+    let plural = if count == 1 { "" } else { "s" };
+    format!("{count} {noun}{plural}")
+}
+
+/// `1 argument was supplied`など
+pub fn supplied(count: usize, noun: &str) -> String {
+    let verb = if count == 1 { "was" } else { "were" };
+    format!("{} {verb} supplied", count_noun(count, noun))
+}
+
 /// any message with warning
 #[allow(dead_code)]
 #[track_caller]
@@ -196,45 +209,53 @@ pub fn e0000(at: Location, message: &str) {
     at.report(AdErrorKind::Deny, None, message.to_string());
 }
 
-/// expected `{}`, but got `{}`
+/// エラーに表示する、実際に書かれているトークン
+fn found(at: Location) -> String {
+    match &at.token[0].kind {
+        TokenKind::Eof => "end of file".to_string(),
+        kind => format!("`{kind}`"),
+    }
+}
+
+/// expected `{}`, found {}
 #[track_caller]
 pub fn e0001(at: Location, expect: TokenKind) {
-    let message = format!("expected `{}`, but got `{}`", expect, at.token[0].kind);
+    let message = format!("expected `{expect}`, found {}", found(at));
     at.report(AdErrorKind::Deny, Some(1), message);
 }
 
-/// expected type, but got `{}`
+/// expected a type, found {}
 #[track_caller]
 pub fn e0002(at: Location) {
-    let message = format!("expected type, but got `{}`", at.token[0].kind);
+    let message = format!("expected a type, found {}", found(at));
     at.report(AdErrorKind::Deny, Some(2), message);
 }
 
-/// expected identifier, but got `{}`
+/// expected an identifier, found {}
 #[track_caller]
 pub fn e0003(at: Location) {
-    let message = format!("expected identifier, but got `{}`", at.token[0].kind);
+    let message = format!("expected an identifier, found {}", found(at));
     at.report(AdErrorKind::Deny, Some(3), message);
 }
 
-/// expected item, but got `{}`
+/// expected an item, found {}
 #[track_caller]
 pub fn e0004(at: Location) {
-    let message = format!("expected item, but got `{}`", at.token[0].kind);
+    let message = format!("expected an item, found {}", found(at));
     at.report(AdErrorKind::Deny, Some(4), message);
 }
 
-/// tha name is defined multiple times
+/// the name `{}` is defined multiple times
 #[track_caller]
 pub fn e0005(at: Location, ident: &str) {
     let message = format!("the name `{}` is defined multiple times", ident);
     at.report(AdErrorKind::Deny, Some(5), message);
 }
 
-/// unknown start of token `{}`
+/// expected an expression, found {}
 #[track_caller]
 pub fn e0006(at: Location) {
-    let message = format!("unknown start of token `{}`", at.token[0].kind);
+    let message = format!("expected an expression, found {}", found(at));
     at.report(AdErrorKind::Deny, Some(6), message);
 }
 
@@ -245,50 +266,46 @@ pub fn e0007(at: Location, ident: &str) {
     at.report(AdErrorKind::Deny, Some(7), message);
 }
 
-/// expected `,`, or `}}`, found `{}`
+/// expected `,` or `{}`, found {}。`close`は、`,`で区切った並びの終わり
 #[track_caller]
-pub fn e0008(at: Location) {
-    let message = format!("expected `,`, or `}}`, found `{}`", at.token[0].kind);
+pub fn e0008(at: Location, close: TokenKind) {
+    let message = format!("expected `,` or `{close}`, found {}", found(at));
     at.report(AdErrorKind::Deny, Some(8), message);
 }
 
-/// expected one of `!`, `(`, `)`, `+`, `,`, `::`, or `<`, found `{}`
-#[track_caller]
-pub fn e0009(at: Location) {
-    let message = format!(
-        "expected one of `!`, `(`, `)`, `+`, `,`, `::`, or `<`, found `{}`",
-        at.token[0].kind
-    );
-    at.report(AdErrorKind::Deny, Some(9), message);
-}
-
-/// expected one of `)`, `,`, `.`, `?`, or an operator, found `{}`
-#[track_caller]
-pub fn e0010(at: Location) {
-    let message = format!(
-        "expected one of `)`, `,`, `.`, `?`, or an operator, found `{}`",
-        at.token[0].kind
-    );
-    at.report(AdErrorKind::Deny, Some(10), message);
-}
-
-/// expect `{type}`, found `{type}`
+/// expected `{type}`, found `{type}`
 #[track_caller]
 pub fn e0012(at: Location, expect: &Type, actual: &Type) {
-    let message = if cfg!(debug_assertions) {
-        format!("expect `{:?}`, found `{:?}`", expect, actual)
-    } else if expect.to_string() == actual.to_string() {
+    let message = if expect.to_string() == actual.to_string() {
         // 別のモジュールにある、同じ名前の型
-        format!("expect `{:#}`, found `{:#}`", expect, actual)
+        format!("expected `{:#}`, found `{:#}`", expect, actual)
     } else {
-        format!("expect `{}`, found `{}`", expect, actual)
+        format!("expected `{}`, found `{}`", expect, actual)
     };
     at.report(AdErrorKind::Deny, Some(12), message);
-    if let (Type::Ptr(expect), Type::Ptr(actual)) = (expect, actual)
+    if let (Type::Ptr(_, expect), Type::Ptr(_, actual)) = (expect, actual)
         && let Type::Box(content) = actual.get_type()
         && content == *expect
     {
         at.help("to use the content of `Box`, write `&**x`");
+    }
+    if let (Type::Ptr(RefKind::Mut, expect), Type::Ptr(RefKind::Shared, actual)) = (expect, actual)
+        && expect.get_type().accepts(&actual.get_type())
+    {
+        at.help("write `&mut` instead of `&` to allow changing the value");
+    }
+    let (expect, actual) = (expect.clone().auto_deref(), actual.clone().auto_deref());
+    if matches!(actual, Type::Owned(_)) && matches!(expect, Type::Class(ClassKind::Disposable, ..))
+    {
+        at.help("use `Shared::new(&x)` to refer to the value without owning it, or `Shared::leak(x)` to give up the ownership");
+    } else if matches!(actual, Type::Owned(_)) && expect == Type::system_class("Object") {
+        at.help("use `x as System::Object` to refer to the value without owning it");
+    } else if let Type::Owned(class) = &expect
+        && class.is_type(&actual)
+    {
+        at.help(&format!(
+            "the value is not owned by this program. If it is not necessary to own it, write the type `{actual}`"
+        ));
     }
 }
 
@@ -334,13 +351,15 @@ pub fn e0017(at: Location, fields: &str, count: usize, stname: &str) {
     at.report(AdErrorKind::Deny, Some(17), message);
 }
 
-/// `if` may be missing an `else` clause
+/// `if` may be missing an `else` clause: expected `()`, found `{}`
 #[track_caller]
 pub fn e0018(at: Location, then_type: &Type) {
-    let mut message = "`if` may be missing an `else` clause\n".to_string();
-    // ↓TODO: message details
-    message += &format!("              expect `()`, found `{}`", then_type);
+    let message =
+        format!("`if` may be missing an `else` clause: expected `()`, found `{then_type}`");
     at.report(AdErrorKind::Deny, Some(18), message);
+    at.help(
+        "without `else`, the value is `()`: add `;` to discard the value, or add `else { .. }`",
+    );
 }
 
 /// invalid left-hand side of assignment
@@ -379,7 +398,10 @@ pub fn e0023(at: Location, kind: BinaryOpKind, lty: &Type, rty: &Type) {
         BinaryOpKind::Sub => format!("cannot subtract `{}` from `{}`", rty, lty),
         BinaryOpKind::Mul => format!("cannot multiply `{}` by `{}`", lty, rty),
         BinaryOpKind::Div => format!("cannot divide `{}` by `{}`", lty, rty),
-        BinaryOpKind::Rem => format!("cannot mod `{}` by `{}`", lty, rty),
+        BinaryOpKind::Rem => format!(
+            "cannot calculate the remainder of `{}` divided by `{}`",
+            lty, rty
+        ),
         _ => unreachable!(),
     };
     at.report(AdErrorKind::Deny, Some(23), message);
@@ -406,18 +428,22 @@ pub fn e0028(at: Location, ident: &str) {
     at.report(AdErrorKind::Deny, Some(28), message);
 }
 
-/// this function takes {} argument[s] but {} argument[s] were supplied
+/// this function takes {} argument{s} but {} argument{s} were supplied
 #[track_caller]
-pub fn e0029(at: Location, expect: usize, actual: usize) {
-    let message =
-        format!("this function takes {expect} argument but {actual} argument were supplied");
+pub fn e0029(at: Location, expect: usize, is_variadic: bool, actual: usize) {
+    let message = format!(
+        "this function takes {}{} but {}",
+        if is_variadic { "at least " } else { "" },
+        count_noun(expect, "argument"),
+        supplied(actual, "argument")
+    );
     at.report(AdErrorKind::Deny, Some(29), message);
 }
 
 /// cannot {}, as `{}` is not declared as mutable
 #[track_caller]
-pub fn e0030(at: Location, action: &str, variable: &str) {
-    let message = format!("cannot {action}, as `{variable}` is not declared as mutable");
+pub fn e0030(at: Location, action: &str, reason: &str) {
+    let message = format!("cannot {action}, as {reason}");
     at.report(AdErrorKind::Deny, Some(30), message);
 }
 
@@ -443,83 +469,4 @@ pub fn e0032(at: Location, path: &str, reason: Option<&str>) {
 pub fn e0033(at: Location, name: &str) {
     let message = format!("file not found for module `{name}`");
     at.report(AdErrorKind::Deny, Some(33), message);
-}
-
-fn nearby(token: &[Token]) -> Result<String> {
-    let begin = &token.first().ok_or(())?;
-    let end = &token.last().ok_or(())?;
-    let path = printable(&begin.file.path);
-    let lines = begin
-        .file
-        .text
-        .lines()
-        .take(end.line)
-        .map(printable)
-        .collect::<Vec<_>>();
-    let digits = usize::digits(end.line);
-    // `{:1$}`で指定できる幅には、上限がある
-    let indent = " ".repeat(begin.cur.start);
-    let mut message = String::new();
-
-    message += &format!(
-        "\x1b[34m{1:>0$}-->\x1b[0m {2}:{3}:{4}\n",
-        digits,
-        "",
-        path,
-        begin.line,
-        begin.cur.start + 1
-    );
-    if begin.line == end.line {
-        let target_len = end.cur.end - begin.cur.start;
-        message += &format!(
-            "\x1b[34m{1:>0$} |\x1b[0m {2}\n",
-            digits,
-            begin.line,
-            lines.get(begin.line - 1).ok_or(())?
-        );
-        message += &format!(
-            "\x1b[34m{1:>0$} |\x1b[0m {2}\x1b[31m{3}\x1b[0m",
-            digits,
-            "",
-            indent,
-            "^".repeat(target_len)
-        );
-    } else {
-        // TODO: 行数が多い場合は、途中を省略する
-        message += if end.line - begin.line < 10 {
-            "[TODO: multiple line error message]\n"
-        } else {
-            "[TODO: multiple line split error message]\n"
-        };
-        message += &format!(
-            "\x1b[34m{1:>0$} |\x1b[0m {2}\n",
-            digits,
-            begin.line,
-            lines.get(begin.line - 1).ok_or(())?
-        );
-        message += &format!(
-            "\x1b[34m{1:>0$} |\x1b[0m {2}\x1b[31m{3}\x1b[0m\n",
-            digits,
-            "",
-            indent,
-            "^".repeat(begin.kind.to_string().len())
-        );
-        for line in begin.line + 1..=end.line {
-            message += &format!(
-                "\x1b[34m{1:>0$} |\x1b[0m {2}\n",
-                digits,
-                line,
-                lines.get(line - 1).ok_or(())?
-            );
-        }
-        message += &format!(
-            "\x1b[34m{1:>0$} |\x1b[0m {1:2$}\x1b[31m{3}\x1b[0m",
-            digits,
-            "",
-            end.cur.start,
-            "^".repeat(end.kind.to_string().len())
-        );
-    }
-
-    Ok(message)
 }

@@ -48,6 +48,7 @@ const SYMBOLS: &[(&str, TokenKind)] = &[
     ("]", TokenKind::CloseDelim(Delimiter::Bracket)),
     ("#", TokenKind::Pound),
     ("?", TokenKind::Question),
+    ("...", TokenKind::DotDotDot),
     ("..=", TokenKind::DotDotEq),
     ("..", TokenKind::DotDot),
     (".", TokenKind::Dot),
@@ -57,11 +58,19 @@ const SYMBOLS: &[(&str, TokenKind)] = &[
     (":", TokenKind::Colon),
 ];
 
+/// 変数として使える名前か。`self`も含む
+pub fn is_variable_name(name: &str) -> bool {
+    name.chars().all(is_ident_char)
+        && name.starts_with(|c: char| !c.is_ascii_digit())
+        && (name == "self" || reserved_word(name).is_none())
+}
+
 /// 識別子と同じ形をしているが、特別な意味を持つもの
 fn reserved_word(ident: &str) -> Option<TokenKind> {
+    if let Some(ty) = Numeric::from_name(ident) {
+        return Some(TokenKind::Type(Type::Numeric(ty)));
+    }
     Some(match ident {
-        "i32" => TokenKind::Type(Type::Numeric(Numeric::I32)),
-        "i64" => TokenKind::Type(Type::Numeric(Numeric::I64)),
         "f32" => TokenKind::Type(Type::Float(Float::F32)),
         "f64" => TokenKind::Type(Type::Float(Float::F64)),
         "bool" => TokenKind::Type(Type::Bool),
@@ -119,6 +128,8 @@ pub struct Lexer {
     chars: Vec<char>,
     idx: usize,
     position: Position,
+    /// 最後に読んだトークンが`.`か
+    is_after_dot: bool,
 }
 
 impl Lexer {
@@ -129,6 +140,7 @@ impl Lexer {
             chars: file.text.chars().collect(),
             idx: 0,
             position: Position { line: 1, col: 0 },
+            is_after_dot: false,
         }
     }
 
@@ -215,6 +227,10 @@ impl Lexer {
         let begin = self.position;
         let kind = match self.peek(0) {
             None => TokenKind::Eof,
+            // `t.0`や`t.0.1`の数字は、タプルのフィールドの名前になる
+            Some('0'..='9') if self.is_after_dot => {
+                TokenKind::Identifier(self.read_while(|c| c.is_ascii_digit()))
+            }
             Some('0'..='9') => self.read_number(),
             Some('\'') => self.read_label().unwrap_or_else(|| self.read_char()),
             Some('"') => self.read_string(),
@@ -227,6 +243,7 @@ impl Lexer {
                 TokenKind::Unknown(c.to_string())
             }),
         };
+        self.is_after_dot = kind == TokenKind::Dot;
         self.token(kind, begin)
     }
 
@@ -416,7 +433,7 @@ pub fn check_delimiters(tokens: &[Token], errors: &RefCell<Errors>) {
                 Some((open, _)) if open == delim => (),
                 Some((open, begin)) => {
                     let message = format!(
-                        "mismatched closing delimiter: expected `{}`, but got `{}`",
+                        "mismatched closing delimiter: expected `{}`, found `{}`",
                         TokenKind::CloseDelim(open),
                         token.kind
                     );

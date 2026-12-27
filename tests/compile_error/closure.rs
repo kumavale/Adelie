@@ -6,10 +6,16 @@ fn reference() {
         let input = "struct A { x: i32 } impl A { fn f(&self) {} } struct B { v: Vec<i32> } fn take(b: B) {} fn void() {}";
         check(&format!("{input} fn main() {{ {stmts} }}"), expect);
     };
-    check_main("let mut a = 1; let p = &a; *p = \"a\";", &["error[E0012]"]);
+    check_main(
+        "let mut a = 1; let p = &mut a; *p = \"a\";",
+        &["error[E0012]"],
+    );
     check_main("let mut a: i64 = 1; let p: &i32 = &a;", &["error[E0012]"]);
     check_main("let a = 1; *a = 2;", &["error[E0022]"]);
-    check_main("let a = 1; let p = &a; p.x;", &["fields of type"]);
+    check_main(
+        "let a = 1; let p = &a; p.x;",
+        &["no field `x` on type `{integer}`"],
+    );
     check_main("let a = A { x: 1 }; let p = &a; p.y;", &["error[E0015]"]);
     check_main("let a = A { x: 1 }; let p = &a; p.g();", &["error[E0014]"]);
     check_main("let p: &i32 = &void();", &["error[E0012]"]);
@@ -103,7 +109,7 @@ fn self_value() {
             "test.ad:1:66\n",
         ],
     );
-    check_method("{ *self = A { v: 1 }; }", &["error[E0030]", "`self`"]);
+    check_method("{ *self = A { x: 1 }; }", &["error[E0030]", "`self`"]);
 }
 
 /// `&`のない`self`を受け取るメソッドは、値を移動する
@@ -257,19 +263,19 @@ fn function_type() {
     );
     check(
         "fn f(g: fn(i32 i32)) {} fn main() {}",
-        &["error[E0009]", "test.ad:1:16\n"],
+        &["error[E0008]", "test.ad:1:16\n"],
     );
     check(
         "fn f(g: fn(&&i32)) {} fn main() {}",
         &[
-            "a function value with a reference to a reference",
+            "function values with a reference to a reference are not supported yet",
             "test.ad:1:12\n",
         ],
     );
     check(
         "fn main() { let f = |p: &&i32| **p; }",
         &[
-            "a function value with a reference to a reference",
+            "function values with a reference to a reference are not supported yet",
             "test.ad:1:21\n",
         ],
     );
@@ -312,7 +318,7 @@ fn function_value() {
     );
     check_main(
         "let g: i32 = f;",
-        &["expect `i32`, found a function", "test.ad:2:26\n"],
+        &["expected `i32`, found a function", "test.ad:2:26\n"],
     );
     check_main(
         "let g = A::m;",
@@ -523,13 +529,5 @@ fn captured_variable() {
     check(
         "fn main() { { let a: i32 = 1; let f = || { println!(a); }; } println!(a); }",
         &["error[E0007]"],
-    );
-}
-
-#[test]
-fn unsupported() {
-    check(
-        "fn main() { let mut b = Box::new(\"a\"); *b = \"b\"; }",
-        &["assign to the contents of `Box<string>`"],
     );
 }

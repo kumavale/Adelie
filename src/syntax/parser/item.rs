@@ -132,7 +132,7 @@ impl<'a> Parser<'a> {
                     if !self.eat(TokenKind::Comma)
                         && !self.check(TokenKind::CloseDelim(Delimiter::Brace))
                     {
-                        e0008(self.here());
+                        e0008(self.here(), TokenKind::CloseDelim(Delimiter::Brace));
                         self.close_delimiter(Delimiter::Brace);
                         break;
                     }
@@ -261,7 +261,7 @@ impl<'a> Parser<'a> {
     fn parse_field_type(&mut self, name: &str) -> Option<RRType> {
         let begin = self.idx;
         let ty = self.type_no_bounds()?;
-        if matches!(ty.get_type(), Type::Ptr(_)) {
+        if matches!(ty.get_type(), Type::Ptr(..)) {
             // .NETでは、参照を変数や引数以外に入れることができない
             e0000(
                 self.at(begin..self.idx),
@@ -274,6 +274,7 @@ impl<'a> Parser<'a> {
     /// `enum`の値の、フィールドの宣言。開き括弧は、既に読んでいる
     fn parse_variant_fields(&mut self, delimiter: Delimiter) -> Vec<Variable> {
         let mut fields: Vec<Variable> = vec![];
+        let open = self.idx - 1;
         while !self.eat_close(delimiter) {
             let name = if delimiter == Delimiter::Brace {
                 let name = self.expect_ident();
@@ -306,6 +307,7 @@ impl<'a> Parser<'a> {
                 break;
             }
         }
+        self.check_param_count(open, fields.len(), "a variant", "fields");
         fields
     }
 
@@ -412,7 +414,7 @@ impl<'a> Parser<'a> {
             value += 1;
 
             if !self.eat(TokenKind::Comma) && !self.check(TokenKind::CloseDelim(Delimiter::Brace)) {
-                e0008(self.here());
+                e0008(self.here(), TokenKind::CloseDelim(Delimiter::Brace));
             }
         }
         self.type_params.clear();
@@ -464,8 +466,17 @@ impl<'a> Parser<'a> {
             cl.base = self.type_no_bounds();
         }
 
-        self.expect(TokenKind::OpenDelim(Delimiter::Brace));
-        while !self.eat_close(Delimiter::Brace) {
+        let has_names = !self.eat(TokenKind::OpenDelim(Delimiter::Parenthesis));
+        if has_names {
+            self.expect(TokenKind::OpenDelim(Delimiter::Brace));
+        } else {
+            e0000(self.prev(), "tuple structs are not supported yet");
+            self.prev()
+                .help("write the names of the fields: `struct Point { x: i32, y: i32 }`");
+            self.close_delimiter(Delimiter::Parenthesis);
+            self.eat(TokenKind::Semi);
+        }
+        while has_names && !self.eat_close(Delimiter::Brace) {
             if self.eat_keyword(Keyword::Class) {
                 // nested class
                 let class = self.parse_item_class(ClassKind::NestedClass(cl.name.to_string()));
@@ -504,7 +515,7 @@ impl<'a> Parser<'a> {
                 if !self.eat(TokenKind::Comma)
                     && !self.check(TokenKind::CloseDelim(Delimiter::Brace))
                 {
-                    e0008(self.here());
+                    e0008(self.here(), TokenKind::CloseDelim(Delimiter::Brace));
                 }
             }
         }

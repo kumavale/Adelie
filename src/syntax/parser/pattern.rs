@@ -10,6 +10,7 @@
 //!   | PatternLiteral ? ( `..` | `..=` ) PatternLiteral ?
 //!   | PathExpression ( `(` PatternFields ? `)` | `{` NamedPatternFields ? `}` ) ?
 //!   | `(` Pattern `)`
+//!   | `(` PatternFields `)`
 //! PatternLiteral :
 //!     `-` ? LiteralExpression
 //! PatternFields :
@@ -90,6 +91,43 @@ impl<'a> Parser<'a> {
         Some((pattern, variables))
     }
 
+    /// 変数の名前だけではないパターンが、次にあるか
+    pub(super) fn is_destructuring(&self) -> bool {
+        match self.token_kind() {
+            TokenKind::Identifier(_)
+            | TokenKind::Keyword(
+                Keyword::Crate | Keyword::SelfLower | Keyword::SelfUpper | Keyword::Super,
+            ) => matches!(
+                self.tokens[self.idx + 1].kind,
+                TokenKind::PathSep | TokenKind::OpenDelim(_)
+            ),
+            TokenKind::Keyword(Keyword::Mut) => {
+                matches!(self.tokens[self.idx + 1].kind, TokenKind::OpenDelim(_))
+            }
+            TokenKind::OpenDelim(_)
+            | TokenKind::Literal(_)
+            | TokenKind::Keyword(Keyword::True | Keyword::False) => true,
+            _ => false,
+        }
+    }
+
+    /// `let`か仮引数のパターンと、その中で宣言した変数。変数は、`declare_variables`で使えるようにする
+    pub(super) fn parse_destructuring(&mut self) -> Option<(Pattern<'a>, Vec<Variable>)> {
+        let symbol_table = Rc::clone(&self.current_fn().symbol_table);
+        symbol_table.borrow_mut().enter_scope();
+        let pattern = self.nested(|this| this.parse_pattern_without_or(&[]));
+        symbol_table.borrow_mut().leave_scope();
+        pattern
+    }
+
+    /// `parse_destructuring`で宣言した変数を、今のスコープで使えるようにする
+    pub(super) fn declare_variables(&mut self, variables: Vec<Variable>) {
+        let mut symbol_table = self.current_fn_mut().symbol_table.borrow_mut();
+        if let Some(scope) = symbol_table.scopes.last_mut() {
+            scope.extend(variables);
+        }
+    }
+
     fn parse_pattern_without_or(
         &mut self,
         known: &[Variable],
@@ -100,13 +138,24 @@ impl<'a> Parser<'a> {
             _ if self.eat_unit() => PatternKind::Unit,
             TokenKind::OpenDelim(Delimiter::Parenthesis) => {
                 self.bump();
-                let result = self.parse_pattern(known)?;
-                if !self.check(TokenKind::CloseDelim(Delimiter::Parenthesis)) {
-                    e0001(self.here(), TokenKind::CloseDelim(Delimiter::Parenthesis));
-                    return None;
+                let mut fields =
+                    self.parse_pattern_fields(Delimiter::Parenthesis, known, &mut variables)?;
+                // `(a)`は、`a`と同じ意味になる。`(a,)`は、値が1つのタプルになる
+                let has_comma = self.tokens[self.idx - 2].kind == TokenKind::Comma;
+                if fields.patterns.len() == 1 && fields.rest.is_none() && !has_comma {
+                    return Some((fields.patterns.remove(0), variables));
                 }
-                self.bump();
-                return Some(result);
+                self.check_tuple_len(begin, fields.patterns.len());
+                PatternKind::Constructor {
+                    path: None,
+                    fields: Some(fields),
+                    found: Default::default(),
+                }
+            }
+            TokenKind::OpenDelim(Delimiter::Bracket) => {
+                e0000(self.here(), "array patterns are not supported yet");
+                self.here().help("use the elements, such as `a[0]`");
+                return None;
             }
             TokenKind::Identifier(name) if name == "_" => {
                 self.bump();
@@ -114,15 +163,24 @@ impl<'a> Parser<'a> {
             }
             TokenKind::Keyword(Keyword::Mut) => {
                 self.bump();
+                if self.is_destructuring() {
+                    e0000(
+                        self.prev(),
+                        "`mut` must be written before each variable in the pattern",
+                    );
+                    self.prev()
+                        .help("write it in the pattern, such as `(mut a, b)`");
+                    return None;
+                }
                 let name = self.expect_ident();
                 if name.is_empty() {
                     return None;
                 }
-                self.declare_pattern_variable(name, true, known, &mut variables)
+                self.declare_pattern_variable(name, true, false, known, &mut variables)
             }
             TokenKind::Identifier(name) if self.is_pattern_variable(name) => {
                 self.bump();
-                self.declare_pattern_variable(name.to_string(), false, known, &mut variables)
+                self.declare_pattern_variable(name.to_string(), false, false, known, &mut variables)
             }
             TokenKind::Identifier(_)
             | TokenKind::Keyword(
@@ -146,7 +204,7 @@ impl<'a> Parser<'a> {
                     None => None,
                 };
                 PatternKind::Constructor {
-                    path,
+                    path: Some(path),
                     fields,
                     found: Default::default(),
                 }
@@ -189,6 +247,7 @@ impl<'a> Parser<'a> {
         &mut self,
         name: String,
         is_mutable: bool,
+        is_field_shorthand: bool,
         known: &[Variable],
         variables: &mut Vec<Variable>,
     ) -> PatternKind<'a> {
@@ -200,7 +259,14 @@ impl<'a> Parser<'a> {
         }
         let obj = match known.iter().find(|variable| variable.borrow().name == name) {
             Some(obj) => Rc::clone(obj),
-            None => self.declare_local(name.clone(), RRType::new(Type::Unknown), is_mutable),
+            None => {
+                let ty = RRType::new(Type::Unknown);
+                let obj = self.declare_local(name.clone(), ty, is_mutable);
+                let token = &self.tokens[self.idx - 1..self.idx];
+                let order = self.variables.len();
+                self.name_variable(order, &obj, token, is_field_shorthand);
+                obj
+            }
         };
         if obj.borrow().is_mutable() != is_mutable {
             e0000(
@@ -310,7 +376,7 @@ impl<'a> Parser<'a> {
         let mut variables = vec![];
         let name = field.name.clone();
         let pattern = Pattern {
-            kind: self.declare_pattern_variable(name, is_mutable, known, &mut variables),
+            kind: self.declare_pattern_variable(name, is_mutable, true, known, &mut variables),
             token: &self.tokens[begin..self.idx],
         };
         Some((field, pattern, variables))

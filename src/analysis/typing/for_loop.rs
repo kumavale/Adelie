@@ -18,25 +18,10 @@ use crate::syntax::pattern::Arm;
 use crate::syntax::token::Token;
 use std::cell::RefCell;
 
-/// `Vec`の長さを変えるメソッド
-pub const RESIZING_METHODS: [&str; 11] = [
-    "push",
-    "pop",
-    "Add",
-    "AddRange",
-    "Clear",
-    "Insert",
-    "InsertRange",
-    "Remove",
-    "RemoveAll",
-    "RemoveAt",
-    "RemoveRange",
-];
-
 pub fn typing_for(st: &RefCell<SymbolTable>, p: &Program, iter: Node, arm: Arm) -> Result<RRType> {
     let ty = typing_iter(st, p, iter)?;
     st.borrow_mut().enter_scope();
-    typing_pattern(p, st, &arm.pattern, &ty, false)?;
+    typing_pattern(p, st, &arm.pattern, &ty, None)?;
     typing(arm.body, st, p, Access::Value)?;
     st.borrow_mut().leave_scope();
     Ok(if ty.get_type() == Type::Never {
@@ -66,13 +51,13 @@ fn typing_iter(st: &RefCell<SymbolTable>, p: &Program, iter: Node) -> Result<RRT
     let ty = typing(iter, st, p, Access::Value)?;
     let item_ty = match ty.get_type().auto_deref() {
         Type::Never => return Ok(ty),
-        Type::Vec(item_ty) if matches!(ty.get_type(), Type::Ptr(_)) => {
-            RRType::new(Type::Ptr(item_ty))
-        }
-        Type::Vec(item_ty) => item_ty,
+        Type::Vec(item_ty) | Type::Array(item_ty, _) => match ty.get_type().ref_kind() {
+            Some(kind) => RRType::new(Type::Ptr(kind, item_ty)),
+            None => item_ty,
+        },
         other => {
             check_known(p.at(token), &other)?;
-            if !matches!(ty.get_type(), Type::Ptr(_))
+            if !matches!(ty.get_type(), Type::Ptr(..))
                 && p.infer_assoc_types(&other, &StdTrait::Iterator.ty())
                     .is_some()
             {
@@ -84,7 +69,7 @@ fn typing_iter(st: &RefCell<SymbolTable>, p: &Program, iter: Node) -> Result<RRT
                     .for_each(declare);
                 return Ok(item_ty);
             }
-            if let Some(enumeration) = Enumeration::new(p, token, &other) {
+            if let Some(enumeration) = Enumeration::new(p, token, &other.into_shared()) {
                 let enumeration = enumeration?;
                 declare(&enumeration.start.rettype);
                 declare(&enumeration.item_ty());
@@ -182,7 +167,7 @@ pub fn report_iter(p: &Program, token: &[Token], ty: &Type) {
         }
         Type::String => "use `.chars()` to iterate over the characters".to_string(),
         Type::Class(_, None, path, name, ..) if is_std(&path) && name == "Option" => "use `if let` to get the value".to_string(),
-        inner if matches!(ty, Type::Ptr(_)) && p.check_implemented(&inner, &of_trait).is_ok() => {
+        inner if matches!(ty, Type::Ptr(..)) && p.check_implemented(&inner, &of_trait).is_ok() => {
             "iterate over the value instead of the reference to it, or use `while let Some(x) = value.next()`".to_string()
         }
         ty if is_untyped(&ty) => {
@@ -192,7 +177,7 @@ pub fn report_iter(p: &Program, token: &[Token], ty: &Type) {
             let suggest = |causes: Vec<Unsatisfied>| p.suggest_cause(&causes);
             let help = p.check_implemented(&ty, &of_trait).err().filter(|_| !ty.is_foreign()).and_then(suggest);
             help.unwrap_or_else(|| {
-                "it must be a range, `Vec`, or a value that implements `Iterator` or `System::Collections::Generic::IEnumerable`".to_string()
+                "it must be a range, an array, `Vec`, or a value that implements `Iterator` or `System::Collections::Generic::IEnumerable`".to_string()
             })
         }
     };

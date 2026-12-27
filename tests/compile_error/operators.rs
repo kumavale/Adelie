@@ -190,10 +190,10 @@ fn moved_value() {
         "self.total += x; self.total += x;",
         &["use of moved value: `x`", "due to 1 previous error"],
     );
-    check_total(
-        "let mut y = x.clone(); let f = || { y += y; };",
+    check_main(
+        "let mut p = P { x: \"\" }; let f = || { p += p; }; f();",
         &[
-            "cannot move `y` out of a closure",
+            "cannot move `p` out of a closure",
             "due to 1 previous error",
         ],
     );

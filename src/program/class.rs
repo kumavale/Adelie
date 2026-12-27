@@ -11,11 +11,28 @@ use crate::syntax::token::Delimiter;
 use std::cell::RefCell;
 use std::rc::Rc;
 
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Debug, Eq)]
 pub enum ClassKind {
     Struct,
     Class,
+    /// `System.IDisposable`を実装している、.NETのクラス。値を所有する型は、`Type::Owned`で表す
+    Disposable,
     NestedClass(String), // parent name
+}
+
+// `extern`で宣言した型の場合は、`IDisposable`を実装しているかどうかが分からないので、区別しない
+impl PartialEq for ClassKind {
+    fn eq(&self, other: &Self) -> bool {
+        match (self, other) {
+            (ClassKind::Struct, ClassKind::Struct) => true,
+            (
+                ClassKind::Class | ClassKind::Disposable,
+                ClassKind::Class | ClassKind::Disposable,
+            ) => true,
+            (ClassKind::NestedClass(l), ClassKind::NestedClass(r)) => l == r,
+            _ => false,
+        }
+    }
 }
 
 impl ClassKind {
@@ -32,6 +49,7 @@ impl ClassKind {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LangType {
     Box,
+    Shared,
     Vec,
 }
 
@@ -39,6 +57,7 @@ impl LangType {
     pub fn from_name(name: &str) -> Option<Self> {
         match name {
             "Box" => Some(LangType::Box),
+            "Shared" => Some(LangType::Shared),
             "Vec" => Some(LangType::Vec),
             _ => None,
         }
@@ -47,7 +66,16 @@ impl LangType {
     pub fn ty(self, arg: RRType) -> Type {
         match self {
             LangType::Box => Type::Box(arg),
+            LangType::Shared => arg.get_type().into_shared(),
             LangType::Vec => Type::Vec(arg),
+        }
+    }
+
+    /// 値を作る関数の名前
+    pub fn functions(self) -> &'static [&'static str] {
+        match self {
+            LangType::Box | LangType::Vec => &["new"],
+            LangType::Shared => &["new", "leak"],
         }
     }
 }

@@ -1,5 +1,8 @@
 //! ILの組み立て
 
+use crate::codegen::drops::Slot;
+use crate::codegen::inst::{IlMethod, Inst};
+use crate::codegen::stack::max_stack;
 use crate::program::il_types::REF_FN_PREFIX;
 use std::collections::{BTreeSet, HashSet};
 use std::fs::File;
@@ -18,30 +21,35 @@ impl Il {
     pub fn write(&self, path: &Path) -> Result<()> {
         let mut writer = BufWriter::new(File::create(path)?);
         self.manifest.write(&mut writer)?;
-        let mut types = vec![];
-        self.write_types(&mut types)?;
-        writer.write_all(&types)?;
-        for shape in ref_fn_shapes(&String::from_utf8_lossy(&types)) {
+        self.write_types(&mut writer, |_| true)?;
+        for shape in ref_fn_shapes(&self.names()) {
             write_ref_fn(&mut writer, shape)?;
         }
         writer.flush()
     }
 
-    fn write_types(&self, writer: &mut impl Write) -> Result<()> {
+    /// `is_written`は、関数の命令を書き込むか
+    fn write_types(&self, writer: &mut impl Write, is_written: fn(&Inst) -> bool) -> Result<()> {
         for ilenum in &self.enums {
             ilenum.write(writer)?;
         }
         for class in &self.classes {
-            class.write(writer)?;
+            class.write(writer, is_written)?;
         }
         Ok(())
     }
 
+    /// 使っている型を調べるためのIL。文字列リテラルの中身は、型の名前と間違えないように除く
+    fn names(&self) -> String {
+        let mut il = vec![];
+        self.write_types(&mut il, |inst| !matches!(inst, Inst::Ldstr(_)))
+            .unwrap();
+        String::from_utf8_lossy(&il).into_owned()
+    }
+
     /// 型の名前の前に`[...]`で書かれている、アセンブリの名前
     pub fn used_assemblies(&self) -> HashSet<String> {
-        let mut il = vec![];
-        self.write_types(&mut il).unwrap();
-        String::from_utf8_lossy(&il)
+        self.names()
             .split('[')
             .skip(1)
             .filter_map(|rest| rest.split_once(']'))
@@ -51,8 +59,7 @@ impl Il {
 }
 
 /// `il`で使っている、参照を受け取るか返す`fn`型の種類。`Type::to_il_owner`で、名前に使っている。
-/// 仮引数と戻り値が、参照(`r`)なのか値(`v`)なのかを表す。`rv_v`は、参照と値を受け取って、値を返す。
-/// 文字列リテラルに同じ書き方があっても、使わない型が増えるだけになる
+/// 仮引数と戻り値が、参照(`r`)なのか値(`v`)なのかを表す。`rv_v`は、参照と値を受け取って、値を返す
 fn ref_fn_shapes(il: &str) -> BTreeSet<&str> {
     let is_shape = |shape: &&str| {
         let (params, rettype) = shape.split_once('_').unwrap_or((shape, "v"));
@@ -199,10 +206,22 @@ pub struct IlClass {
     pub interfaces: Vec<String>,
     pub fields: Vec<String>,
     pub funcs: Vec<IlFunc>,
+    /// 後始末が必要な型の場合に、`library/std.il`の`droppable`を実装する関数
+    pub glue: Vec<IlFunc>,
 }
 
 impl IlClass {
-    fn write(&self, writer: &mut impl Write) -> Result<()> {
+    /// 関数を指定する時に使う、この型の名前。`args`は、名前の後ろに書く型引数
+    pub fn to_il_owner(&self, args: &str) -> String {
+        let keyword = match self.kind {
+            IlClassKind::Static => "",
+            IlClassKind::Struct => "valuetype ",
+            IlClassKind::Closure | IlClassKind::Interface => "class ",
+        };
+        format!("{keyword}'{}'{args}", self.name)
+    }
+
+    fn write(&self, writer: &mut impl Write, is_written: fn(&Inst) -> bool) -> Result<()> {
         let (attrs, base) = match self.kind {
             IlClassKind::Static => (
                 "private auto ansi abstract sealed beforefieldinit",
@@ -248,7 +267,7 @@ impl IlClass {
             writeln!(writer, "\t{}", field)?;
         }
         for func in &self.funcs {
-            func.write(writer)?;
+            func.write(writer, is_written)?;
         }
         writeln!(writer, "}}")
     }
@@ -262,7 +281,9 @@ pub enum IlFuncKind {
     /// トレイトの関数の宣言
     Abstract,
     /// 指定したトレイトの関数の実装
-    Override(String),
+    Override(IlMethod),
+    /// `library/std.il`のインターフェイスの実装
+    Virtual,
 }
 
 #[derive(Clone, Debug)]
@@ -279,16 +300,19 @@ pub struct IlFunc {
     pub rettype: String,
     pub params: Vec<String>,
     pub locals: Vec<String>,
-    pub stmts: Vec<String>,
+    pub insts: Vec<Inst>,
+    /// 後始末をする値を入れた場所
+    pub slots: Vec<Slot>,
 }
 
 impl IlFunc {
-    fn write(&self, writer: &mut impl Write) -> Result<()> {
+    fn write(&self, writer: &mut impl Write, is_written: fn(&Inst) -> bool) -> Result<()> {
         let attrs = match (&self.kind, self.is_static) {
             (IlFuncKind::Normal, true) => "assembly static",
             (IlFuncKind::Normal, false) => "assembly instance",
             (IlFuncKind::Abstract, _) => "public hidebysig static abstract virtual",
             (IlFuncKind::Override(_), _) => "public hidebysig static",
+            (IlFuncKind::Virtual, _) => "public hidebysig newslot virtual final instance",
         };
         let inline = if self.is_inline {
             " aggressiveinlining"
@@ -319,14 +343,17 @@ impl IlFunc {
                 "\t.custom instance void [System.Runtime]System.STAThreadAttribute::.ctor() = (01 00 00 00)"
             )?;
         }
-        writeln!(writer, "\t.maxstack 32")?;
+        writeln!(writer, "\t.maxstack {}", max_stack(&self.insts))?;
         if !self.locals.is_empty() {
             writeln!(writer, "\t.locals init (")?;
             writeln!(writer, "\t\t{}", self.locals.join(",\n\t\t"))?;
             writeln!(writer, "\t)")?;
         }
-        for stmt in &self.stmts {
-            writeln!(writer, "{}", stmt)?;
+        for inst in self.insts.iter().filter(|inst| is_written(inst)) {
+            match inst {
+                Inst::Label(_) => writeln!(writer, "{inst}")?,
+                _ => writeln!(writer, "\t{inst}")?,
+            }
         }
         writeln!(writer, "\tret")?;
         writeln!(writer, "}}")

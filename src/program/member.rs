@@ -7,11 +7,14 @@ use crate::program::function::Function;
 use crate::program::library::member::Field;
 use crate::program::object::{FindSymbol, Object, ObjectKind};
 use crate::program::resolve::{Def, wrong_arity};
-use crate::program::types::{RRType, Type, TypeArgs};
+use crate::program::types::{RRType, Type, TypeArgs, TypeParam};
 use crate::syntax::ast::Path as ItemPath;
 use crate::syntax::token::Token;
 use std::cell::RefCell;
 use std::rc::Rc;
+
+/// `library/std/rt.ad`の`vec`モジュールにある、`Vec`のメソッド
+pub const VEC_METHODS: [&str; 5] = ["pop", "insert", "remove", "truncate", "clear"];
 
 /// 式の値として使った、クロージャか関数
 #[derive(Clone)]
@@ -35,6 +38,22 @@ fn instantiate_field(ty: &Type, field: &Rc<RefCell<Object>>) -> Rc<RefCell<Objec
         of_method: &[],
     });
     Rc::new(RefCell::new(obj))
+}
+
+/// タプルのフィールド。名前は、`0`から始まる番号になる
+fn tuple_fields(types: &[RRType]) -> Vec<Rc<RefCell<Object>>> {
+    let fields = types.iter().enumerate().map(|(index, ty)| {
+        new_field(Field {
+            name: index.to_string(),
+            ty: ty.clone(),
+            declared: RRType::new(Type::Param(TypeParam {
+                name: String::new(),
+                index,
+                is_method: false,
+            })),
+        })
+    });
+    fields.collect()
 }
 
 /// .NETの型のフィールド
@@ -77,6 +96,11 @@ impl<'a> Program<'a> {
         self.find_namespace(path)?.borrow().find_enum(name)
     }
 
+    /// `VEC_METHODS`のメソッド`ident`。`Vec`を1つ目の引数で受け取る。`ty`は、要素の型
+    pub fn vec_method(&self, ident: &str, ty: &RRType) -> Callee {
+        self.runtime_callee(&format!("vec::{ident}"), vec![ty.clone()])
+    }
+
     /// `ty`型の`impl`にある、`ident`という名前のメソッド
     pub fn find_own_method(&self, ty: &Type, ident: &str) -> Option<Callee> {
         let func = self.find_method(ty, ident)?;
@@ -96,13 +120,17 @@ impl<'a> Program<'a> {
         if let Some(callee) = self.find_own_method(ty, ident) {
             return Ok(vec![callee]);
         }
-        if let Type::Vec(item_ty) = ty
+        if let Some(item_ty) = ty.element()
             && let "iter" | "into_iter" = ident
         {
             // 型引数を受け取る型のメソッドは、まだ標準ライブラリに書けない
+            let name = match ty {
+                Type::Array(..) => "array::into_iter",
+                _ => "vec::into_iter",
+            };
             return Ok(vec![Callee::into_iter(
-                &self.runtime_fn("vec::into_iter"),
-                item_ty,
+                &self.runtime_fn(name),
+                &item_ty,
                 ident == "iter",
             )]);
         }
@@ -176,25 +204,13 @@ impl<'a> Program<'a> {
             Def::AssociatedFn(cl, func) => {
                 let ty = cl.borrow().ty();
                 let args = Self::owner_args(path, &ty);
-                vec![Callee::new(
-                    func,
-                    Some(ty.substitute(TypeArgs {
-                        of_type: &args,
-                        of_method: &[],
-                    })),
-                )]
+                vec![Callee::new(func, Some(ty.instantiate(&args)))]
             }
             Def::LibraryFn(ty, name) => {
                 let args = Self::owner_args(path, ty);
                 self.library()
                     .unwrap()
-                    .find_functions(
-                        &ty.substitute(TypeArgs {
-                            of_type: &args,
-                            of_method: &[],
-                        }),
-                        name,
-                    )
+                    .find_functions(&ty.instantiate(&args), name)
                     .unwrap()
             }
             _ => return None,
@@ -240,6 +256,11 @@ impl<'a> Program<'a> {
 
     /// `ty`型のフィールドを、基底クラスも含めて探す。フィールドを持つクラスの型も返す
     pub fn find_field(&self, ty: &Type, ident: &str) -> Option<(Type, Rc<RefCell<Object>>)> {
+        if let Type::Tuple(types) = ty {
+            let mut fields = tuple_fields(types).into_iter();
+            let field = fields.find(|field| field.borrow().name == ident)?;
+            return Some((ty.clone(), field));
+        }
         if let Some(field) = self
             .find_classes(ty)
             .iter()
@@ -257,8 +278,11 @@ impl<'a> Program<'a> {
         Some((owner, new_field(field)))
     }
 
-    /// 構造体のフィールドを、宣言した順に返す。`enum`の場合は、全ての値のフィールドを返す。それ以外の場合は`None`
+    /// 構造体かタプルのフィールドを、宣言した順に返す。`enum`の場合は、全ての値のフィールドを返す。それ以外の場合は`None`
     pub fn struct_fields(&self, ty: &Type) -> Option<Vec<Rc<RefCell<Object>>>> {
+        if let Type::Tuple(types) = ty {
+            return Some(tuple_fields(types));
+        }
         if let Some(cl) = self.find_class(ty) {
             return Some(
                 cl.borrow()
@@ -387,8 +411,10 @@ impl<'a> Program<'a> {
             }
         }
         // `Pair<T, U>`のように、型引数の値が中に入ることもある
+        let is_tuple = matches!(ty, Type::Tuple(_));
         ty.type_args().iter().enumerate().any(|(i, arg)| {
-            self.embeds_param(ty, i, &mut vec![]) && self.embeds(&arg.get_type(), target, visited)
+            (is_tuple || self.embeds_param(ty, i, &mut vec![]))
+                && self.embeds(&arg.get_type(), target, visited)
         })
     }
 
@@ -410,6 +436,9 @@ impl<'a> Program<'a> {
     fn contains_param(&self, ty: &Type, index: usize, visited: &mut Vec<(Type, usize)>) -> bool {
         match ty {
             Type::Param(param) => param.index == index,
+            Type::Tuple(types) => types
+                .iter()
+                .any(|ty| self.contains_param(&ty.get_type(), index, visited)),
             Type::Class(ClassKind::Struct, None, .., args) => {
                 args.iter().enumerate().any(|(i, arg)| {
                     self.contains_param(&arg.get_type(), index, visited)

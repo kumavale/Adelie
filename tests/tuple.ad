@@ -1,0 +1,217 @@
+use std::cmp::Ordering;
+use System::Collections::Generic::Dictionary;
+use System::{Math, Object, ValueTuple};
+
+fn main() {
+    values();
+    places();
+    generics();
+    traits();
+    moves();
+    jumps();
+    closures();
+    contents();
+    dotnet();
+}
+
+fn swap(t: (i32, string)) -> (string, i32) { (t.1, t.0) }
+
+fn values() {
+    let t = (1, "x");
+    assert_eq!(1, t.0);
+    assert_eq!("x", t.1);
+    assert_eq!("x", swap(t).0);
+    // 値が1つの場合は、`,`が必要になる
+    let one: (i32,) = (5,);
+    assert_eq!(5, one.0);
+    let not_tuple: (i32) = (7);
+    assert_eq!(7, not_tuple);
+    // 型は、後から決まってもよい
+    let mut t = (None, Vec::new());
+    t.0 = Some(1);
+    t.1.push("a");
+    assert_eq!(1, t.0.unwrap());
+    let t: (i64, f32) = (1, 2.0);
+    let n: i64 = t.0;
+    assert_eq!(1, n);
+    let t = (1, 2.5, 'c', "s", true, (1, 2), [1, 2],);
+    println!("{} {} {} {} {} {} {}", t.0, t.1, t.2, t.3, t.4, t.5.1, t.6[1]);
+    let t = ((), 1);
+    assert_eq!(((), 1), t);
+}
+
+struct Rect { id: i32, size: (i32, (string, i32)) }
+
+fn places() {
+    // `1.0`は、小数にならない
+    let n = ((1, 2), (3, 4));
+    assert_eq!(5, n.0.1 + n.1.0);
+    for i in n.0.0..n.1.1 { print!("{i}"); }
+    println!("");
+
+    let mut t = (1, 2.5);
+    t.0 += 5;
+    t.1 = 0.5;
+    assert_eq!((6, 0.5), t);
+    let mut r = Rect { id: 1, size: (2, ("w", 3)) };
+    r.size.1.1 += 4;
+    r.size.1.0 = "k";
+    assert_eq!((2, ("k", 7)), r.size);
+    let mut t = (r, 1);
+    t.0.id += 1;
+    assert_eq!(2, t.0.id);
+
+    let mut v = Vec::new();
+    v.push((1, "a"));
+    v[0].0 = 9;
+    assert_eq!((9, "a"), v[0]);
+    let mut a = [(1, 2); 3];
+    a[1].1 = 7;
+    assert_eq!((2, 7), (a[0].1, a[1].1));
+    let mut b = Box::new((1, 2));
+    b.0 = 4;
+    assert_eq!((4, 2), *b);
+
+    let r = &t.1;
+    assert_eq!(1, *r);
+    let r = &v;
+    assert_eq!("a", r[0].1);
+    set(&mut v);
+    assert_eq!(10, v[0].0);
+}
+
+fn set(v: &mut Vec<(i32, string)>) { v[0].0 = 10; }
+
+fn pair<T, U>(a: T, b: U) -> (T, U) { (a, b) }
+fn first<T: Copy, U>(t: &(T, U)) -> T { t.0 }
+fn zero<T: Default>() -> T { T::default() }
+
+struct Wrap<T> { t: (T, i32) }
+
+fn generics() {
+    let p = pair(1, "k");
+    assert_eq!(1, first(&p));
+    assert_eq!("k", p.1);
+    let w = Wrap { t: (2.5, 3) };
+    assert_eq!((2.5, 3), w.t);
+    let t: (i32, string, (bool, f64)) = zero();
+    assert_eq!((0, "", (false, 0.0)), t);
+}
+
+#[derive(Clone, Eq, Ord, Default)]
+struct Item { a: (i32, string), v: (Vec<i32>, bool) }
+
+trait Area { fn area(&self) -> i32; }
+impl Area for (i32, i32) { fn area(&self) -> i32 { self.0 * self.1 } }
+impl<T: Display> Display for (T,) {
+    fn to_string(&self) -> string { System::String::Concat("one ", self.0.to_string()) }
+}
+
+fn traits() {
+    assert!((1, "a") == (1, "a"));
+    assert!((1, "a") != (1, "b"));
+    assert!((1, 2) < (1, 3));
+    assert!((2, 0) > (1, 9));
+    assert!((1, "a", 0.5).cmp(&(1, "a", 0.5)) == Ordering::Equal);
+    let mut v = Vec::new();
+    v.push(1);
+    let t = (v, "s");
+    let u = t.clone();
+    assert_eq!(t, u);
+    let i = Item { a: (1, "x"), v: (Vec::new(), true) };
+    assert!(i.clone() == i);
+    assert!(i < Item { a: (2, ""), v: (Vec::new(), false) });
+    assert!(Item::default().v == (Vec::new(), false));
+    assert_eq!((1, 2, 3, 4, 5, 6, 7), (1, 2, 3, 4, 5, 6, 7).clone());
+    assert_eq!(12, (3, 4).area());
+    println!("{}", (1,));
+}
+
+fn numbers() -> Vec<i32> {
+    let mut v = Vec::new();
+    v.push(1);
+    v
+}
+
+fn moves() {
+    // 全ての値が`Copy`の場合は、タプルも`Copy`になる
+    let t = (1, "a");
+    let u = t;
+    assert_eq!(t, u);
+    // 値は、1つずつ移動できる
+    let t = (numbers(), (numbers(), 3));
+    let a = t.0;
+    let b = t.1.0;
+    assert_eq!((1, 1, 3), (a.len(), b.len(), t.1.1));
+}
+
+fn early(x: i32) -> i32 {
+    let t = (1, if x > 0 { return 5; } else { 2 });
+    t.0 + t.1
+}
+
+fn both(a: Option<i32>, b: Option<i32>) -> Option<(i32, i32)> { Some((a?, b?)) }
+
+fn jumps() {
+    assert_eq!((5, 3), (early(1), early(0)));
+    assert!(both(Some(1), Some(2)) == Some((1, 2)));
+    assert!(both(Some(1), None) == None);
+    let mut n = 0;
+    loop {
+        n += 1;
+        let t = ("a", (n, if n > 2 { break; } else { n }));
+        print!("{} ", t.1.1);
+    }
+    println!("");
+}
+
+fn closures() {
+    let t = (|x: i32| x + 1, 3);
+    assert_eq!(5, t.0(4));
+    let u = (numbers(), 1);
+    let len = || u.0.len() + u.1;
+    assert_eq!(2, len());
+}
+
+struct Node { value: i32, children: Vec<(string, Node)> }
+
+enum List { Empty, Cons((i32, Box<List>)) }
+
+fn sum(node: &Node) -> i32 {
+    let mut result = node.value;
+    for child in &node.children { result += sum(&child.1); }
+    result
+}
+
+fn contents() {
+    let mut children = Vec::new();
+    children.push(("a", Node { value: 2, children: Vec::new() }));
+    assert_eq!(3, sum(&Node { value: 1, children }));
+    let list = List::Cons((1, Box::new(List::Empty)));
+    match &list {
+        List::Cons(t) => assert_eq!(1, t.0),
+        List::Empty => panic!("empty"),
+    }
+}
+
+fn show(value: Object) -> string { value.ToString() }
+
+fn dotnet() {
+    // `System.ValueTuple`は、タプルになる
+    let t = Math::DivRem(7, 2);
+    assert_eq!((3, 1), t);
+    assert_eq!((1, "a"), ValueTuple::Create(1, "a"));
+    assert_eq!("(1, a)", show((1, "a")));
+    assert!((1, 2).Equals((1, 2)));
+    assert_eq!(-1, (1, 2).CompareTo((1, 3)));
+    let names = Dictionary::<(i32, i32), string>::.ctor();
+    names.Add((1, 2), "x");
+    assert_eq!("x", names.get_Item((1, 2)));
+    assert!(!names.ContainsKey((2, 1)));
+}
+
+// stdout:
+// 1 2.5 c s True 2 2
+// 123
+// one 1
+// 1 2 

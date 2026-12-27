@@ -15,8 +15,10 @@ pub enum MatchKind {
         has_else: bool,
     },
     WhileLet,
-    /// 分岐は1つだけ
+    /// `for`、`let`、仮引数の分岐は1つだけ
     For,
+    Let,
+    Param,
 }
 
 /// `match`の分岐
@@ -50,9 +52,10 @@ pub enum PatternKind<'a> {
         end: Option<Box<Node<'a>>>,
         is_inclusive: bool,
     },
-    /// `Color::Red`や`Point { x, .. }`のような、`enum`の値か構造体
+    /// `Color::Red`や`Point { x, .. }`のような、`enum`の値か構造体か、`(a, b)`のようなタプル
     Constructor {
-        path: Path,
+        /// タプルの場合は`None`
+        path: Option<Path>,
         fields: Option<PatternFields<'a>>,
         /// 型検査で決まる
         found: Rc<RefCell<Option<Constructor>>>,
@@ -77,6 +80,7 @@ pub struct PatternFields<'a> {
 /// パターンに書いた名前が指すもの
 #[derive(Clone, Debug, PartialEq)]
 pub enum Constructor {
+    /// 構造体かタプル
     Struct,
     /// フィールドのない`enum`の値
     Value(Rc<EnumDef>, EnumObject),

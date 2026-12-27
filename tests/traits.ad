@@ -192,7 +192,7 @@ struct Pair<T, U> { first: T, second: U }
 impl<U, T: Num> Pair<T, U> {
     fn next(&self) -> T { self.first.plus(&T::one()) }
     fn both(&self) -> string where T: Show, U: Show { self.first.show() + self.second.show() }
-    fn adder<V: Num>(&self, base: V) -> fn(V) -> V {
+    fn adder<V: Num + Copy>(&self, base: V) -> fn(V) -> V {
         let one = V::one();
         |x| {
             let add = |y: &V| base.plus(y);
@@ -223,11 +223,11 @@ fn generic_structs() {
 
 // 関数に型引数と条件がある場合。条件を書く順番は、`impl`と違ってもよい
 trait Visit {
-    fn visit<T: Show + Num, U>(&self, x: T, y: U) -> string where U: Show;
+    fn visit<T: Show + Num + Copy, U: Copy>(&self, x: T, y: U) -> string where U: Show;
     fn visit_one<T: Num>(&self, x: T) -> T { x.plus(&T::one()) }
 }
 impl Visit for i32 {
-    fn visit<A, B: Show>(&self, x: A, y: B) -> string where A: Num, A: Show {
+    fn visit<A: Copy, B: Show + Copy>(&self, x: A, y: B) -> string where A: Num, A: Show {
         let f = || x.plus(&x).show() + y.show();
         f() + self.show()
     }

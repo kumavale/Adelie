@@ -10,10 +10,12 @@
 //! Statement :
 //!     `;`
 //!   | UseDeclaration
+//!   | Function
 //!   | LetStatement
 //!   | ExpressionStatement
 //! LetStatement :
 //!     `let` `mut` ? IDENTIFIER ( `:` Type ) ? ( `=` Expression ) ? `;`
+//!   | `let` PatternWithoutOr ( `:` Type ) ? `=` Expression `;`
 //! ExpressionStatement :
 //!     ExpressionWithoutBlock `;`
 //!   | ExpressionWithBlock `;` ?
@@ -21,17 +23,21 @@
 //!     `return` Expression ?
 //! ```
 
-use crate::error::{Location, e0000};
+use crate::analysis::unused::NamedVariable;
+use crate::error::{Location, e0000, e0001};
 use crate::program::namespace::{Visibility, block_name};
-use crate::program::object::{Object, ObjectKind};
+use crate::program::object::{Object, ObjectKind, ignored_name};
 use crate::program::types::{RRType, Type};
+use crate::standard::is_std;
 use crate::syntax::ast::Node;
 use crate::syntax::builder::{
     new_block_node, new_break_node, new_continue_node, new_empty_node, new_let_node,
-    new_return_node, new_semi_node,
+    new_let_pattern_node, new_return_node, new_semi_node,
 };
+use crate::syntax::item::{Item, ItemKind};
 use crate::syntax::keyword::Keyword;
 use crate::syntax::parser::Parser;
+use crate::syntax::pattern::MatchKind;
 use crate::syntax::token::{Delimiter, Token, TokenKind};
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -44,9 +50,10 @@ impl<'a> Parser<'a> {
 
     fn parse_block(&mut self) -> Node<'a> {
         let begin = self.idx - 1;
-        let has_use = self.has_use();
-        if has_use {
-            self.current_mod.push(block_name(crate::seq!()));
+        let has_items = self.has_items();
+        if has_items {
+            let name = block_name(&self.functions[0].func.name, crate::seq!());
+            self.current_mod.push(name);
         }
         self.current_fn_mut()
             .symbol_table
@@ -64,18 +71,19 @@ impl<'a> Parser<'a> {
             .symbol_table
             .borrow_mut()
             .leave_scope();
-        if has_use {
+        if has_items {
             self.current_mod.pop();
         }
         new_block_node(stmts, &self.tokens[begin..self.idx])
     }
 
-    /// 解析を始めるブロックに、`use`があるか。`use`で取り込んだ名前は、`use`より前でも使える
-    fn has_use(&self) -> bool {
+    /// 解析を始めるブロックに、`use`か関数があるか。取り込んだ名前と関数は、それより前でも使える
+    fn has_items(&self) -> bool {
         let mut depth = 0;
-        for token in &self.tokens[self.idx..] {
+        for (i, token) in self.tokens.iter().enumerate().skip(self.idx) {
             match token.kind {
                 TokenKind::Keyword(Keyword::Use) if depth == 0 => return true,
+                TokenKind::Keyword(Keyword::Fn) if depth == 0 && self.is_item_fn(i) => return true,
                 TokenKind::OpenDelim(Delimiter::Brace) => depth += 1,
                 TokenKind::CloseDelim(Delimiter::Brace) if depth == 0 => return false,
                 TokenKind::CloseDelim(Delimiter::Brace) => depth -= 1,
@@ -83,6 +91,45 @@ impl<'a> Parser<'a> {
             }
         }
         false
+    }
+
+    /// `idx`にある`fn`が、`fn(i32)`のような型ではなく、関数の宣言か
+    fn is_item_fn(&self, idx: usize) -> bool {
+        !matches!(
+            self.tokens[idx + 1].kind,
+            TokenKind::OpenDelim(Delimiter::Parenthesis)
+        )
+    }
+
+    /// 関数の中に書いた関数。`fn`は、既に読んでいる。外側の関数の変数、型引数、`Self`は使えない
+    fn parse_local_fn(&mut self) {
+        let begin = self.idx - 1;
+        let outer_names = self.outer_names.clone();
+        for scope in &self.functions {
+            let symbol_table = scope.func.symbol_table.borrow();
+            let variables = symbol_table.scopes.iter().flatten();
+            self.outer_names
+                .extend(variables.map(|obj| obj.borrow().name.clone()));
+        }
+        let type_params = std::mem::take(&mut self.type_params);
+        self.outer_names
+            .extend(type_params.iter().map(|param| param.name.clone()));
+        let functions = std::mem::take(&mut self.functions);
+        let loops = std::mem::take(&mut self.loops);
+        let current_impl = self.current_impl.take();
+        let func = self.parse_item_fn();
+        self.current_impl = current_impl;
+        self.loops = loops;
+        self.functions = functions;
+        self.type_params = type_params;
+        self.outer_names = outer_names;
+        let item = Item {
+            attrs: vec![],
+            vis: Visibility::within(&self.current_mod),
+            kind: ItemKind::Fn(Box::new(func)),
+            token: &self.tokens[begin..self.idx.max(begin + 2)],
+        };
+        self.local_items.push((self.current_mod.clone(), item));
     }
 
     fn parse_stmt(&mut self) -> Node<'a> {
@@ -104,37 +151,155 @@ impl<'a> Parser<'a> {
         } else if self.eat_keyword(Keyword::Use) {
             self.parse_item_use(&Visibility::within(&self.current_mod));
             new_empty_node()
-        } else {
-            // ブロックで終わる式は、そこで文が終わる。後ろの`-1`などは、次の文になる
-            let node = self
-                .parse_expr_with_block()
-                .unwrap_or_else(|| self.parse_expr());
-            if self.eat(TokenKind::Semi) {
-                new_semi_node(node, &self.tokens[begin..self.idx])
-            } else {
-                node
+        } else if self.check(TokenKind::Keyword(Keyword::Fn)) && self.is_item_fn(self.idx) {
+            self.bump();
+            self.parse_local_fn();
+            Node {
+                token: &self.tokens[begin..self.idx],
+                ..new_empty_node()
             }
+        } else if let TokenKind::Keyword(
+            Keyword::Pub
+            | Keyword::Struct
+            | Keyword::Enum
+            | Keyword::Trait
+            | Keyword::Impl
+            | Keyword::Mod
+            | Keyword::Extern,
+        ) = self.token_kind()
+        {
+            self.skip_unsupported_item();
+            new_empty_node()
+        } else {
+            // ブロックで終わる式は、`.`か`?`が続かなければ、そこで文が終わる。後ろの`-1`などは、次の文になる
+            let err_count = self.errors.borrow().err_count();
+            let block = self.parse_leading_block();
+            let is_block = block.is_some();
+            let node = block.unwrap_or_else(|| self.parse_expr());
+            if self.eat(TokenKind::Semi) {
+                return new_semi_node(node, &self.tokens[begin..self.idx]);
+            }
+            if !is_block
+                && !self.check(TokenKind::CloseDelim(Delimiter::Brace))
+                && self.errors.borrow().err_count() == err_count
+            {
+                e0001(self.here(), TokenKind::Semi);
+            }
+            node
+        }
+    }
+
+    /// 関数の中には書けない項目を報告して、読み飛ばす
+    fn skip_unsupported_item(&mut self) {
+        let message = format!("`{}` cannot be used in a function", self.token_kind());
+        e0000(self.here(), &message);
+        if self.eat_keyword(Keyword::Pub) {
+            self.prev()
+                .help("functions in a function can be used only in the same block");
+            return;
+        }
+        self.here().help("move it out of the function");
+        while !self.is_eof()
+            && !self.check(TokenKind::Semi)
+            && !self.check(TokenKind::OpenDelim(Delimiter::Brace))
+            && !self.check(TokenKind::CloseDelim(Delimiter::Brace))
+        {
+            self.bump();
+        }
+        if self.eat(TokenKind::OpenDelim(Delimiter::Brace)) {
+            self.close_delimiter(Delimiter::Brace);
+        } else {
+            self.eat(TokenKind::Semi);
         }
     }
 
     fn parse_let_stmt(&mut self) -> Node<'a> {
+        if self.is_destructuring() {
+            return self.parse_let_pattern();
+        }
         let begin = self.idx;
         let is_mutable = self.eat_keyword(Keyword::Mut);
         let ident = match &*self.expect_ident() {
-            "_" => format!("<ignored>local_{}", crate::seq!()),
+            "_" => ignored_name(),
             ident => ident.to_string(),
         };
-        let ty = self
-            .eat(TokenKind::Colon)
-            .then(|| self.inferred_type())
-            .flatten()
-            .unwrap_or_else(|| RRType::new(Type::Unknown));
+        let name = &self.tokens[self.idx - 1..self.idx];
+        let order = self.variables.len();
+        let ty = self.parse_let_type();
         let token = &self.tokens[begin..self.idx];
         // 初期値の中では、まだこの変数を使えない
         let init = self.eat(TokenKind::Assign).then(|| self.parse_expr());
         let obj = self.declare_local(ident, ty, is_mutable);
+        self.name_variable(order, &obj, name, false);
         self.expect(TokenKind::Semi);
         new_let_node(obj, init, token)
+    }
+
+    /// `let (a, b) = t;`の、`let`より後ろ
+    fn parse_let_pattern(&mut self) -> Node<'a> {
+        let begin = self.idx;
+        let Some((pattern, variables)) = self.parse_destructuring() else {
+            self.skip_until(begin, |kind| *kind == TokenKind::Semi);
+            self.eat(TokenKind::Semi);
+            return new_empty_node();
+        };
+        let ty = self.parse_let_type();
+        let token = &self.tokens[begin..self.idx];
+        if !self.eat(TokenKind::Assign) {
+            if self.check(TokenKind::Semi) {
+                let at = Location::new(&self.errors, token);
+                e0000(at, "a pattern in `let` must have a value");
+                at.help("write the value after `=`, or declare each variable with its own `let`");
+            } else {
+                e0001(self.here(), TokenKind::Assign);
+            }
+            self.skip_until(self.idx, |kind| *kind == TokenKind::Semi);
+            self.eat(TokenKind::Semi);
+            self.declare_variables(variables);
+            return new_empty_node();
+        }
+        let init = self.parse_expr();
+        self.declare_variables(variables);
+        if self.eat_keyword(Keyword::Else) {
+            e0000(self.prev(), "`let` with `else` is not supported yet");
+            self.prev().help(
+                "use `match`, such as `let x = match value { Some(x) => x, None => return };`",
+            );
+            self.skip_until(self.idx, |kind| *kind == TokenKind::Semi);
+        }
+        self.expect(TokenKind::Semi);
+        new_let_pattern_node(MatchKind::Let, pattern, ty, init, token)
+    }
+
+    /// `let`の、変数の名前かパターンの後ろに書いた型
+    fn parse_let_type(&mut self) -> RRType {
+        self.eat(TokenKind::Colon)
+            .then(|| self.inferred_type())
+            .flatten()
+            .unwrap_or_else(|| RRType::new(Type::Unknown))
+    }
+
+    /// 使っていない場合にエラーにする変数を、`order`番目に加える
+    pub(super) fn name_variable(
+        &mut self,
+        order: usize,
+        obj: &Rc<RefCell<Object>>,
+        token: &'a [Token],
+        is_field_shorthand: bool,
+    ) {
+        if obj.borrow().is_ignored()
+            || obj.borrow().name.starts_with('_')
+            || self.is_derived
+            || is_std(&self.current_mod)
+        {
+            return;
+        }
+        let variable = NamedVariable {
+            obj: Rc::clone(obj),
+            token,
+            is_field_shorthand,
+        };
+        self.variables.insert(order, variable);
     }
 
     pub(super) fn declare_local(
@@ -260,7 +425,7 @@ impl<'a> Parser<'a> {
             e0000(at, "`continue` cannot have a value");
         } else {
             // TODO: `break EXPR`, `break 'label EXPR`
-            e0000(at, "[compiler unimplemented!()] `break` with a value");
+            e0000(at, "`break` with a value is not supported yet");
         }
     }
 }

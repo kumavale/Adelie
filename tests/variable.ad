@@ -1,4 +1,45 @@
 fn ignore_param(_: i32, _: char) -> i32 { 1 }
+
+struct Items { items: Vec<i32> }
+
+// `let _ = ..`は、値を移動しない
+fn ignore_value() {
+    let mut a = Items { items: Vec::new() };
+    a.items.push(1);
+    let _ = a;
+    let _ = a.items;
+    let _: Items = a;
+    let ignore = || { let _ = a; };
+    ignore();
+    ignore();
+    assert_eq!(1, a.items.len());
+
+    let b = Box::new(Items { items: Vec::new() });
+    let _ = *b;
+    assert_eq!(0, b.items.len());
+
+    let mut list = Vec::new();
+    list.push(a);
+    let _ = list[0];
+    assert_eq!(1, list[0].items.len());
+}
+
+// 名前が`_`で始まる変数と、仮引数は、使わなくてもよい
+fn unused(a: i32, (b, c): (i32, i32)) -> i32 {
+    let _a = 1;
+    for _i in 0..2 {}
+    let f = |x: i32, (y, z): (i32, i32)| 1;
+    let count = 1;
+    println!("{count}");
+    let sum = 2;
+    // 書式文字列と、クロージャの中で使った変数も、使ったことになる
+    assert_eq!(1, { let g = || sum; g() - 1 });
+    match Some((1, 2)) {
+        Some((_x, _)) => f(1, (2, 3)),
+        None => 0,
+    }
+}
+
 fn main() {
     assert_eq!(3, { let a : i32 = 3; a });
     assert_eq!(8, { let a: i32=3; let b: i32=5; a+b });
@@ -14,13 +55,13 @@ fn main() {
     assert_eq!(8, { let foo_123: i32=3; let bar: i32=5; foo_123+bar });
     assert_eq!(1, { let f1: i32=-1; let f2: i32=2; f1+f2 });
     assert_eq!(3, { let A: i32=1; let _B: i32=2; let c99: i32=A+_B; c99 });
-    assert_eq!(2, { let a:i32=1; let a:i32=2; a });
+    assert_eq!(2, { let a:i32=1; let a:i32=a+1; a });
 
     assert_eq!(1, ignore_param(2, 'a'));
     assert_eq!(1, { let _:i32=1; let _:char='a'; 1 });
-
-    // should compile error
-    // let a: i32; a += 1;
-    // let a: i32; a = 1; a = 1;
-    // let _: i32 = 42; _;
+    ignore_value();
+    assert_eq!(1, unused(1, (2, 3)));
 }
+
+// stdout:
+// 1

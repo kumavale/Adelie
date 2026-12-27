@@ -53,7 +53,7 @@ fn if_let() {
         items = Some(v);
     }
     let mut n = Some(1);
-    if let Some(n) = &n { *n += 1; }
+    if let Some(n) = &mut n { *n += 1; }
     assert_eq!(n, Some(2));
     // 当てはまらない場合は、値を移動しない
     if let Some(v) = items { assert_eq!(v.len(), 1); } else { assert!(items.is_none()); }
@@ -77,7 +77,7 @@ fn while_let() {
         n += 1;
         if x == 2 { break; }
         // 内側のループだけを抜ける
-        while let Some(y) = Some(x) { break; }
+        while let Some(_y) = Some(x) { break; }
         loop { break; }
     }
     assert_eq!(n, 3);

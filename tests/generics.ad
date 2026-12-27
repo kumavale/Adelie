@@ -88,7 +88,7 @@ fn functions() {
     assert_eq!(3, id(Point { x: 3 }).x);
     assert_eq!("b", pick(false, "a", "b"));
     if false {
-        let n: i32 = unreachable();
+        let _n: i32 = unreachable();
     }
 
     // 値として使う
@@ -98,7 +98,7 @@ fn functions() {
     assert_eq!("a", g("a"));
 }
 
-fn assign<T>(target: &T, value: T) { *target = value; }
+fn assign<T>(target: &mut T, value: T) { *target = value; }
 fn boxed<T>(value: T) -> T {
     let b = Box::new(value);
     *b
@@ -116,10 +116,10 @@ fn max<T>(v: &Vec<T>, less: fn(&T, &T) -> bool) -> &T {
 
 fn references() {
     let mut n = 1;
-    assign(&n, 7);
+    assign(&mut n, 7);
     assert_eq!(7, n);
     let mut s = "a";
-    assign(&s, "b");
+    assign(&mut s, "b");
     assert_eq!("b", s);
     assert_eq!(4, boxed(4));
     assert_eq!("c", boxed("c"));
@@ -132,8 +132,8 @@ fn references() {
 }
 
 fn describe<T>(x: T) -> string { x.ToString() + ":" + x.GetType().get_Name() }
-fn equals<T>(a: &T, b: T) -> bool { a.Equals(b) }
-fn cast<T>(x: System::Object) -> T { x as T }
+fn equals<T: Copy>(a: &T, b: T) -> bool { a.Equals(b) }
+fn cast<T: Copy>(x: System::Object) -> T { x as T }
 
 // どの型の値でも、`System.Object`のメソッドを使える
 fn object_methods() {
@@ -159,10 +159,10 @@ fn map<T, U>(v: &Vec<T>, f: fn(&T) -> U) -> Vec<U> {
 fn compose<A, B, C>(f: fn(A) -> B, g: fn(B) -> C) -> fn(A) -> C { |x| g(f(x)) }
 
 struct Memo<K, V> { cache: Dictionary<K, V>, f: fn(K) -> V }
-impl<K, V> Memo<K, V> {
+impl<K: Copy, V: Copy> Memo<K, V> {
     fn new(f: fn(K) -> V) -> Memo<K, V> { Memo { cache: Dictionary::.ctor(), f } }
     // 型の型引数と、関数の型引数の両方を、クロージャの中で使う
-    fn describer<T>(&self, prefix: T) -> fn(V) -> string {
+    fn describer<T: Copy>(&self, prefix: T) -> fn(V) -> string {
         let size = self.cache.get_Count();
         let mut calls = 0;
         |value: V| {
@@ -198,10 +198,10 @@ fn closures() {
     assert_eq!("15", s.fold("", |acc, x| acc + (*x).ToString()));
 }
 
-fn entries<K, V>(d: Dictionary<K, V>) -> Vec<Pair<K, V>> {
+fn entries<K: Copy, V: Copy>(d: Dictionary<K, V>) -> Vec<Pair<K, V>> {
     Enumerable::ToList(Enumerable::Select(d, |entry| Pair { first: entry.get_Key(), second: entry.get_Value() }))
 }
-fn run<T>(f: fn() -> T) -> T { Task::Run(f).get_Result() }
+fn run<T: Copy>(f: fn() -> T) -> T { Task::Run(f).get_Result() }
 
 // .NETのジェネリックな型と組み合わせる
 fn library() {

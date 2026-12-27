@@ -1,0 +1,96 @@
+// .NETの例外を、`Result`として受け取る
+
+use std::exception;
+use std::exception::catch;
+use System::Exception;
+use System::FormatException;
+use System::Int32;
+
+fn main() {
+    assert_eq!(catch(|| Int32::Parse("12")).is_ok(), true);
+    assert_eq!(catch(|| Int32::Parse("12")).unwrap(), 12);
+    assert_eq!(catch(|| Int32::Parse("x")).is_err(), true);
+    assert_eq!(catch(|| Int32::Parse("x")).unwrap_or(-1), -1);
+    assert_eq!(kind(catch(|| Int32::Parse("x"))), "FormatException");
+    assert_eq!(kind(catch(|| Int32::Parse("9999999999"))), "OverflowException");
+
+    // Adelieの式で発生する例外
+    let zero = 0;
+    assert_eq!(kind(catch(|| 1 / zero)), "DivideByZeroException");
+    let index = 3;
+    assert_eq!(kind(catch(|| [1, 2, 3][index])), "IndexOutOfRangeException");
+
+    // 例外が発生するまでの処理は、取り消されない
+    let mut count = 0;
+    let result = catch(|| {
+        count += 1;
+        fail();
+        count += 1;
+    });
+    assert!(result.is_err());
+    assert_eq!(count, 1);
+
+    // 値がない関数と、関数の名前
+    assert_eq!(catch(|| {}).unwrap(), ());
+    assert!(catch(fail).is_err());
+    assert_eq!(catch(answer).unwrap(), 42);
+
+    // 入れ子にした場合は、内側で受け取る
+    let nested = catch(|| catch(fail).is_err());
+    assert_eq!(nested.unwrap(), true);
+
+    assert_eq!(attempt(|| Int32::Parse("z"), 7), 7);
+    assert_eq!(attempt(|| "a", "b"), "a");
+
+    assert_eq!(sum("1", "2").unwrap(), 3);
+    assert!(sum("1", "b").is_err());
+    match sum_or_message("a", "2") {
+        Ok(_) => panic!("wrong"),
+        Err(message) => assert_eq!(message, "not a number: a"),
+    }
+
+    // 例外の値は、`println!`などで表示できる
+    let error = Exception::.ctor("message");
+    println!(error);
+    println!("{error}, {}", error.get_Message());
+    let result: Result<i32, Exception> = Err(error);
+    println!(result);
+
+    // 元の型に戻す
+    let error = catch(|| Int32::Parse("x")).unwrap_err();
+    let error = error as FormatException;
+    assert_eq!(error.GetType().get_Name(), "FormatException");
+}
+
+fn kind(result: Result<i32, Exception>) -> string {
+    match result {
+        Ok(_) => "none",
+        Err(error) => error.GetType().get_Name(),
+    }
+}
+
+fn fail() {
+    Int32::Parse("");
+}
+
+fn answer() -> i32 {
+    42
+}
+
+fn attempt<T>(f: fn() -> T, default: T) -> T {
+    exception::catch(f).unwrap_or(default)
+}
+
+fn sum(a: string, b: string) -> Result<i32, Exception> {
+    Ok(catch(|| Int32::Parse(a))? + catch(|| Int32::Parse(b))?)
+}
+
+fn sum_or_message(a: string, b: string) -> Result<i32, string> {
+    let parse = |s: string| catch(|| Int32::Parse(s)).map_err(|_| "not a number: " + s);
+    Ok(parse(a)? + parse(b)?)
+}
+
+// stdout:
+// message
+// message, message
+// Err(message)

@@ -1,0 +1,164 @@
+use System::Linq::Enumerable;
+
+struct Point { x: i32, y: i32 }
+enum Shape { Rect { size: (i32, i32) }, Dot((i32, i32)) }
+
+fn main() {
+    lets();
+    params();
+    lambdas();
+    matches();
+    loops();
+    moves();
+    diverge(1);
+}
+
+fn lets() {
+    let (a, (b, c)) = (1, ("z", true));
+    println!("{a} {b} {c}");
+    let (x, ..) = (1, 2, 3);
+    let (.., y) = (1, 2, 3);
+    let (first, .., last) = (1, 2, 3, 4);
+    assert_eq!((1, 3, 1, 4), (x, y, first, last));
+    let (one,) = (5,);
+    assert_eq!(5, one);
+    // 型を書く場合
+    let (a, b): (i64, f32) = (1, 2.0);
+    let n: i64 = a;
+    assert_eq!((1, 2.0), (n, b));
+    // 同じ名前の変数は、値を計算してから宣言する
+    let (a, b) = (1, 2);
+    let (a, b) = (b, a);
+    assert_eq!((2, 1), (a, b));
+    let (mut n, step) = (1, 2);
+    n += step;
+    assert_eq!(3, n);
+    // タプル以外のパターン
+    let Point { x, y: height } = Point { x: 3, y: 4 };
+    assert_eq!((3, 4), (x, height));
+    let () = ();
+    let (0 | _, z) = (1, 2);
+    assert_eq!(2, z);
+    // 参照を調べる場合は、変数も参照になる
+    let t = (1, numbers());
+    let (a, b) = &t;
+    assert_eq!((1, 1), (*a, b.len()));
+    assert_eq!(1, t.1.len());
+}
+
+fn add((a, b): (i32, i32), c: i32) -> i32 { a + b + c }
+fn area(Point { x, y }: Point) -> i32 { x * y }
+fn len((n, v): &(i32, Vec<i32>)) -> i32 { *n + v.len() }
+fn increment((mut n, _): (i32, string)) -> i32 { n += 1; n }
+
+struct Scale { k: i32 }
+impl Scale {
+    fn apply(&self, (a, b): (i32, i32), c: i32) -> (i32, i32) {
+        let k = self.k;
+        let f = |n| n * k + c;
+        (f(a), f(b))
+    }
+}
+
+fn params() {
+    assert_eq!(6, add((1, 2), 3));
+    assert_eq!(12, area(Point { x: 3, y: 4 }));
+    assert_eq!(2, len(&(1, numbers())));
+    assert_eq!(2, increment((1, "a")));
+    assert_eq!((11, 21), Scale { k: 10 }.apply((1, 2), 1));
+}
+
+fn call(f: fn((i32, i32)) -> i32) -> i32 { f((3, 4)) }
+fn product((a, b): (i32, i32)) -> fn() -> i32 { || a * b }
+
+fn lambdas() {
+    assert_eq!(-1, call(|(a, b)| a - b));
+    assert_eq!(30, product((5, 6))());
+    let f = |(a, _): (i32, string), n| a + n;
+    assert_eq!(3, f((1, "a"), 2));
+    let mut fs = Vec::new();
+    for (i, x) in ["p", "q"].iter().enumerate() { fs.push(|| println!("{i} {x}")); }
+    for f in fs { f(); }
+}
+
+fn name(t: (i32, bool)) -> string {
+    match t {
+        (0, _) => "zero",
+        (n, true) if n > 5 => "big",
+        (1 | 2, true) | (_, false) => "small",
+        (_, true) => "other",
+    }
+}
+
+fn size(s: Shape) -> i32 {
+    match s {
+        Shape::Rect { size: (0, _) | (_, 0) } => 0,
+        Shape::Rect { size: (w, h) } => w * h,
+        Shape::Dot((_, _)) => 1,
+    }
+}
+
+fn matches() {
+    println!("{} {} {} {}", name((0, true)), name((9, true)), name((2, true)), name((3, true)));
+    println!("{}", name((3, false)));
+    let sizes = (size(Shape::Rect { size: (2, 3) }), size(Shape::Rect { size: (2, 0) }));
+    assert_eq!((6, 0), sizes);
+    assert_eq!(1, size(Shape::Dot((5, 5))));
+    if let (1, x) = (1, 5) { println!("{x}"); }
+    match (Some(1), None::<i32>) {
+        (Some(a), None) => println!("{a}"),
+        (None, _) | (_, Some(_)) => println!("wrong"),
+    }
+}
+
+fn loops() {
+    for (a, b) in [(1, "a"), (2, "b")] { print!("{a}{b} "); }
+    for (a, (b, c)) in (0..3).zip([1.5, 2.5].iter().zip(["x", "y", "z"].iter())) {
+        print!("{a}{b}{c} ");
+    }
+    // .NETの`IEnumerable`
+    for (a, b) in Enumerable::Zip([1, 2], ["a", "b"]) { print!("{a}{b} "); }
+    println!("");
+    let max = [3, 9, 2].iter().enumerate().fold((0, 0), |(j, m), (i, x)| {
+        if x > m { (i, x) } else { (j, m) }
+    });
+    assert_eq!((1, 9), max);
+    assert_eq!(40, (0..5).zip(1..9).map(|(a, b)| a * b).sum());
+    let mut numbers = (0..3).enumerate();
+    assert_eq!((0, 0), numbers.next().unwrap());
+    // 短い方に合わせて終わる
+    assert_eq!(0, (0..0).zip(0..5).count());
+    assert_eq!(2, (0..5).zip(0..2).count());
+}
+
+fn numbers() -> Vec<i32> {
+    let mut v = Vec::new();
+    v.push(1);
+    v
+}
+
+fn moves() {
+    let t = (numbers(), numbers());
+    let (a, _) = t;
+    // `_`の値は、移動しない
+    assert_eq!((1, 1), (a.len(), t.1.len()));
+    let b = Box::new((1, "x"));
+    let (n, s) = *b;
+    assert_eq!((1, "x"), (n, s));
+}
+
+fn diverge(n: i32) {
+    let (a, b) = if n == 0 { (1, 2) } else { println!("return"); return; };
+    println!("{a}{b}");
+}
+
+// stdout:
+// 1 z True
+// 0 p
+// 1 q
+// zero big small other
+// small
+// 5
+// 1
+// 1a 2b 01.5x 12.5y 1a 2b 
+// return

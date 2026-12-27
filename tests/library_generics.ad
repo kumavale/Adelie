@@ -35,7 +35,7 @@ fn dictionary() {
     assert_eq!(2, ages.get_Item("b"));
     assert!(!ages.ContainsKey("c"));
     let mut value = 0;
-    assert!(ages.TryGetValue("a", &value));
+    assert!(ages.TryGetValue("a", &mut value));
     assert_eq!(1, value);
 
     let mut sum = 0;
@@ -178,7 +178,7 @@ fn methods() {
     assert_eq!(0, System::Array::Empty::<i32>().len());
 
     let mut a = 1;
-    assert_eq!(1, System::Threading::Interlocked::Exchange(&a, 9));
+    assert_eq!(1, System::Threading::Interlocked::Exchange(&mut a, 9));
     assert_eq!(9, a);
 
     // 値として使う
@@ -195,11 +195,11 @@ fn values() {
     let t = Tuple::Create(1, "a");
     assert_eq!("a", t.get_Item2());
     let mut t = ValueTuple::Create(1, "a");
-    t.Item1 = 7;
-    assert_eq!(7, t.Item1);
+    t.0 = 7;
+    assert_eq!(7, t.0);
     assert_eq!("(7, a)", t.ToString());
-    let t = ValueTuple::<i32, i64> { Item1: 3, Item2: 4 };
-    assert_eq!(4, t.Item2);
+    let t = ValueTuple::<i32, i64>::.ctor(3, 4);
+    assert_eq!(4, t.1);
     let pair = KeyValuePair::Create("a", 1);
     assert_eq!("[a, 1]", pair.ToString());
 }

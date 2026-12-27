@@ -1,6 +1,7 @@
 //! トレイトと、その実装のコード生成
 
 use crate::codegen::il::{Il, IlClass, IlClassKind, IlFunc, IlFuncKind};
+use crate::codegen::inst::{IlMethod, Inst};
 use crate::codegen::item::{
     check_function, gen_bounds, gen_closures, gen_function, gen_functions, gen_generics,
     gen_static_class,
@@ -29,14 +30,14 @@ fn il_rettype(rettype: &RRType, convert: impl Fn(&RRType) -> RRType) -> String {
     }
 }
 
-/// トレイトの関数を実装する、本体が`stmts`の関数。`trait_args`は、`Self`と関連型が表す型
+/// トレイトの関数を実装する、本体が`insts`の関数。`trait_args`は、`Self`と関連型が表す型
 fn gen_trait_fn(
     program: &Program,
     func: &Function,
     trait_args: &[RRType],
     name: String,
     kind: IlFuncKind,
-    stmts: Vec<String>,
+    insts: Vec<Inst>,
 ) -> IlFunc {
     let convert = |ty: &RRType| to_il_trait_type(ty, trait_args);
     let receiver = il_trait_self(func, &trait_args[0]).map(|ty| format!("{ty} 'self'"));
@@ -63,7 +64,8 @@ fn gen_trait_fn(
         rettype: il_rettype(&func.rettype, convert),
         params: receiver.into_iter().chain(params).collect(),
         locals: vec![],
-        stmts,
+        insts,
+        slots: vec![],
     }
 }
 
@@ -104,6 +106,7 @@ pub(super) fn gen_trait<'a>(program: &Program<'a>, il: &mut Il, tr: &TraitDef<'a
             .collect(),
         fields: vec![],
         funcs,
+        glue: vec![],
     });
     let defaults = tr
         .functions
@@ -116,7 +119,7 @@ pub(super) fn gen_trait<'a>(program: &Program<'a>, il: &mut Il, tr: &TraitDef<'a
 }
 
 /// ILで、トレイトの関数を指定する時に書く、引数の型。`convert`は、型引数を番号で表す関数
-fn il_trait_params(func: &Function, convert: impl Fn(&RRType) -> RRType) -> String {
+fn il_trait_params(func: &Function, convert: impl Fn(&RRType) -> RRType) -> Vec<String> {
     let self_ty = convert(&RRType::new(Type::Param(func.generics[0].clone())));
     let params = func
         .params()
@@ -126,27 +129,27 @@ fn il_trait_params(func: &Function, convert: impl Fn(&RRType) -> RRType) -> Stri
     il_trait_self(func, &self_ty)
         .into_iter()
         .chain(params)
-        .collect::<Vec<_>>()
-        .join(", ")
+        .collect()
 }
 
-/// ILで、`impl`にある、トレイトの関数を指定する書き方。`trait_args`は、`impl`の型と関連型。`generics`は、名前の後ろに書く型引数
+/// `impl`にある、トレイトの関数。`trait_args`は、`impl`の型と関連型。`type_args`は、名前の後ろに書く型引数
 fn il_trait_method(
     program: &Program,
     tr: &TraitDef,
     func: &Function,
     trait_args: &[RRType],
-    generics: &str,
-) -> String {
+    type_args: String,
+) -> IlMethod {
     let interface_args = interface_args(trait_args.len());
     let convert = |ty: &RRType| to_il_trait_type(ty, &interface_args);
-    let params = il_trait_params(func, convert);
-    let rettype = convert(&func.rettype).get_type().to_il_rettype();
-    format!(
-        "{rettype} {}::'{}'{generics}({params})",
-        program.il_interface(&RRType::new(tr.ty()), trait_args),
-        func.name
-    )
+    IlMethod {
+        is_instance: false,
+        rettype: convert(&func.rettype).get_type().to_il_rettype(),
+        owner: program.il_interface(&RRType::new(tr.ty()), trait_args),
+        name: func.name.clone(),
+        type_args,
+        params: il_trait_params(func, convert),
+    }
 }
 
 /// トレイトの関数の、`Self`と関連型と、`Self`の実装以外の型引数の数
@@ -165,15 +168,13 @@ fn overriding(
         0 => String::new(),
         count => format!("<[{count}]>"),
     };
-    IlFuncKind::Override(il_trait_method(program, tr, func, trait_args, &generics))
+    IlFuncKind::Override(il_trait_method(program, tr, func, trait_args, generics))
 }
 
 /// トレイトの関数の引数をそのまま渡して、別の関数を`insts`で呼び出す本体
-fn gen_forwarding(func: &Function, insts: &[String]) -> Vec<String> {
-    let args = (0..func.params().len() + !func.is_static as usize).map(|i| format!("ldarg {i}"));
-    args.chain(insts.iter().cloned())
-        .map(|inst| format!("\t{inst}"))
-        .collect()
+fn gen_forwarding(func: &Function, insts: Vec<Inst>) -> Vec<Inst> {
+    let args = (0..func.params().len() + !func.is_static as usize).map(Inst::Ldarg);
+    args.chain(insts).collect()
 }
 
 /// トレイトの`impl`を表す構造体。継承元のトレイトの関数も実装する
@@ -244,14 +245,14 @@ pub(super) fn gen_trait_impl<'a>(program: &Program<'a>, il: &mut Il, im: &TraitI
             im.own_witness().to_ilstr(),
         );
         args.splice(0..0, trait_args.iter().map(RRType::to_ilstr));
-        let params = il_trait_params(func, RRType::to_declared);
-        let rettype = func.rettype.to_declared().get_type().to_il_rettype();
-        let name = tr.il_default_name(&func.name);
-        let call = format!(
-            "call {rettype} '{}'::'{name}'<{}>({params})",
-            program.name,
-            args.join(", ")
-        );
+        let call = Inst::Call(IlMethod {
+            is_instance: false,
+            rettype: func.rettype.to_declared().get_type().to_il_rettype(),
+            owner: format!("'{}'", program.name),
+            name: tr.il_default_name(&func.name),
+            type_args: format!("<{}>", args.join(", ")),
+            params: il_trait_params(func, RRType::to_declared),
+        });
         let kind = overriding(program, tr, func, trait_args);
         funcs.push(gen_trait_fn(
             program,
@@ -259,7 +260,7 @@ pub(super) fn gen_trait_impl<'a>(program: &Program<'a>, il: &mut Il, im: &TraitI
             trait_args,
             func.name.clone(),
             kind,
-            gen_forwarding(func, &[call]),
+            gen_forwarding(func, vec![call]),
         ));
     }
     program.bounds.replace(im.bounds.clone());
@@ -279,12 +280,9 @@ pub(super) fn gen_trait_impl<'a>(program: &Program<'a>, il: &mut Il, im: &TraitI
             } else {
                 format!("<{}>", args.join(", "))
             };
-            let insts = [
-                format!("constrained. {witness}"),
-                format!(
-                    "call {}",
-                    il_trait_method(program, tr, func, self_arg, &generics)
-                ),
+            let insts = vec![
+                Inst::Constrained(witness.clone()),
+                Inst::Call(il_trait_method(program, tr, func, self_arg, generics)),
             ];
             let name = format!("{}.{}", il_name(&tr.path, &tr.name), func.name);
             funcs.push(gen_trait_fn(
@@ -293,7 +291,7 @@ pub(super) fn gen_trait_impl<'a>(program: &Program<'a>, il: &mut Il, im: &TraitI
                 self_arg,
                 name,
                 overriding(program, tr, func, self_arg),
-                gen_forwarding(func, &insts),
+                gen_forwarding(func, insts),
             ));
         }
     }
@@ -322,6 +320,7 @@ pub(super) fn gen_trait_impl<'a>(program: &Program<'a>, il: &mut Il, im: &TraitI
             .collect(),
         fields: vec![],
         funcs,
+        glue: vec![],
     });
 }
 

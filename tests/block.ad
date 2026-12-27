@@ -16,9 +16,39 @@ fn main() {
     { 1 }
     if true { 2 } else { 3 }
     { { "a" } }
-    4
+    4;
     assert_eq!(6, { { 5 } 6 });
+
+    // ブロックで終わる式の後ろに、`.`か`?`が続く場合
+    { Value { x: 1 } }.print();
+    if true { Value { x: 2 } } else { Value { x: 3 } }.print();
+    match 1 { 1 => { Value { x: 4 } }.print(), _ => {} }
+    assert_eq!(15, last(true));
+    assert_eq!(26, last(false));
+    assert!(try_block(1).is_some());
+    assert!(try_block(2).is_none());
+    // `.`と`?`以外は、次の文になる
+    assert_eq!(-1, { { 5 } -1 });
+}
+
+struct Value { x: i32 }
+
+impl Value {
+    fn print(&self) { println!("{}", self.x); }
+}
+
+fn last(cond: bool) -> i32 {
+    if cond { Value { x: 1 } } else { Value { x: 2 } }.x * 10 + if cond { 5 } else { 6 }
+}
+
+fn try_block(x: i32) -> Option<i32> {
+    match x { 1 => Some(x), _ => None }?;
+    { Some(x) }?;
+    Some(x)
 }
 
 // stdout:
 // ok
+// 1
+// 2
+// 4

@@ -94,13 +94,13 @@ You can write the following values after `in`.
 | `a..b`                   | From `a` up to, but not including, `b`. If `a` is greater than or equal to `b`, the body never runs    |
 | `a..=b`                  | From `a` to `b`, including `b`                                                                         |
 | [Iterators](iterator.md) | The values taken out of a type that implements `Iterator`                                              |
-| `&v`                     | References to the elements of the `Vec`                                                                |
-| `v`                      | The elements of the `Vec`. `v` is [moved](ownership.md), so it cannot be used afterwards               |
+| `&v`, `&mut v`           | References to the elements of the array or the `Vec`                                                   |
+| `v`                      | The elements of the array or the `Vec`. `v` is [moved](ownership.md), so it cannot be used afterwards  |
 | .NET collections         | The elements of a type that implements [`IEnumerable<T>`](dotnet-library.md#for), such as `Dictionary` |
 
-- Both ends of a range are of type `i32`, `i64` or `char`. They are calculated only once, before the loop starts. A range can also be [stored in a variable](iterator.md#ranges).
-- You can change the elements of a `Vec` through the references.
-- While looping with `for x in &v`, you cannot change the length with `v.push(..)` and so on.
+- Both ends of a range are integers or characters. They are calculated only once, before the loop starts. A range can also be [stored in a variable](iterator.md#ranges).
+- With `&mut v`, you can change the elements through the references.
+- While looping with `for x in &v`, you cannot change `v`, for example with `v.push(..)`.
 - To take the characters out of a string, write `for c in text.chars()`.
 
 ```rust
@@ -109,10 +109,10 @@ fn main() {
     for i in 1..=3 {
         scores.push(i * 10);
     }
-    for score in &scores {
+    for score in &mut scores {
         *score += 1;
     }
-    for score in &scores {
+    for _ in &scores {
         scores.push(0);  // compile error
     }
     println!(scores[0]);  // 11

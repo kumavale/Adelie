@@ -5,7 +5,7 @@ use crate::program::il_types::{il_name, il_type_args};
 use crate::program::namespace::Visibility;
 use crate::program::object::{FindSymbol, Object, SymbolTable};
 use crate::program::traits::Bound;
-use crate::program::types::{RRType, Type, TypeParam};
+use crate::program::types::{RRType, RefKind, Type, TypeParam};
 use crate::syntax::ast::Node;
 use crate::syntax::builder::new_block_node;
 use crate::syntax::token::Token;
@@ -27,12 +27,14 @@ pub struct Function<'a> {
     pub assoc_types: Vec<AssocType<'a>>,
     pub rettype: RRType,
     pub statements: Node<'a>,
-    /// トレイトの宣言の中で、本体を省略した場合は`false`
+    /// トレイトの宣言の中で、本体を省略した場合と、本体が`std.il`にある場合は`false`
     pub has_body: bool,
     /// 関数の名前
     pub token: &'a [Token],
     pub symbol_table: Rc<RefCell<SymbolTable>>,
     pub is_static: bool,
+    /// 最後の仮引数で、0個以上の値を受け取るか。中では`Vec`になる
+    pub is_variadic: bool,
     pub is_ctor: bool,
     /// この関数の中にあるクロージャ。クロージャの中にあるものも含む
     pub closures: Vec<Rc<Closure<'a>>>,
@@ -64,6 +66,7 @@ impl<'a> Function<'a> {
             token: &[],
             symbol_table: Rc::new(RefCell::new(SymbolTable::new())),
             is_static: true,
+            is_variadic: false,
             is_ctor,
             closures: vec![],
             vis: Visibility::PUBLIC,
@@ -74,9 +77,15 @@ impl<'a> Function<'a> {
         }
     }
 
+    /// 標準ライブラリの関数で、本体が`std.il`にあるか
+    pub fn is_external(&self) -> bool {
+        !self.has_body && !self.is_trait_fn
+    }
+
     /// 型に属さない関数の、ILでの名前
     pub fn il_name(&self) -> String {
         match &self.extends {
+            _ if self.is_external() => self.name.clone(),
             // 別々のモジュールにある、同じ名前の`enum`と区別する
             Some(Type::Enum(_, path, name)) => il_name(path, &format!("{name}.{}", self.name)),
             Some(ty) => il_name(&self.path, &format!("{ty}.{}", self.name)),
@@ -97,9 +106,8 @@ impl<'a> Function<'a> {
 
     /// `&mut self`を受け取るメソッドか
     pub fn takes_mut_self(&self) -> bool {
-        self.self_param().is_some_and(|obj| {
-            obj.borrow().is_mutable() && matches!(obj.borrow().ty.get_type(), Type::Ptr(_))
-        })
+        self.self_param()
+            .is_some_and(|obj| matches!(obj.borrow().ty.get_type(), Type::Ptr(RefKind::Mut, _)))
     }
 
     /// `&`のない`self`を受け取るメソッドの場合は、その型。
@@ -107,7 +115,7 @@ impl<'a> Function<'a> {
     pub fn self_value(&self) -> Option<RRType> {
         self.self_param()
             .map(|obj| obj.borrow().ty.clone())
-            .filter(|ty| !matches!(ty.get_type(), Type::Ptr(_)))
+            .filter(|ty| !matches!(ty.get_type(), Type::Ptr(..)))
     }
 
     /// `self`の書き方。受け取らない場合は`None`
@@ -137,11 +145,21 @@ impl<'a> Function<'a> {
 
     /// エラーに表示する、関数の宣言
     pub fn describe(&self, generics: &[TypeParam], params: &[RRType], rettype: &RRType) -> String {
-        let params = self
-            .receiver()
-            .map(str::to_string)
-            .into_iter()
-            .chain(params.iter().map(|ty| ty.get_type().to_string()));
+        let params =
+            self.receiver()
+                .map(str::to_string)
+                .into_iter()
+                .chain(
+                    params
+                        .iter()
+                        .enumerate()
+                        .map(|(i, ty)| match ty.get_type() {
+                            Type::Vec(ty) if self.is_variadic && i + 1 == params.len() => {
+                                format!("...{}", ty.get_type())
+                            }
+                            ty => ty.to_string(),
+                        }),
+                );
         let params = params.collect::<Vec<_>>().join(", ");
         let generics = generics
             .iter()

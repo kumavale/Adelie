@@ -106,7 +106,7 @@ fn range() {
         "for x in 0.0..1.0 {}",
         &[
             "cannot iterate over a range of `{float}`",
-            "the ends of the range must be `i32`, `i64` or `char`",
+            "the ends of the range must be integers or `char`",
             "test.ad:2:10\n",
         ],
     );
@@ -140,7 +140,7 @@ fn range() {
     );
     check_main(
         "for i in 0..3..5 {}",
-        &["error[E0001]", "expected `{`, but got `..`"],
+        &["error[E0001]", "expected `{`, found `..`"],
     );
     // 範囲の値
     check_main("let r = 0..'a';", &["error[E0012]", "test.ad:2:12\n"]);
@@ -155,7 +155,7 @@ fn range() {
             "due to 1 previous error",
         ],
     );
-    let ends = "the ends of the range must be `i32`, `i64` or `char`";
+    let ends = "the ends of the range must be integers or `char`";
     check_main(
         "let r = 0.0..1.0; for x in r {}",
         &[
@@ -265,7 +265,7 @@ fn iterator_methods() {
         ],
     );
     // `iter`で繰り返している間の変更
-    let resize = "cannot change the length of `Vec` while iterating over it";
+    let resize = "cannot borrow `v` as mutable because it is already borrowed";
     check_main(
         "let mut v = Vec::new(); for x in v.iter() { v.push(x + 1); }",
         &[resize, "test.ad:2:47\n", one],
@@ -418,11 +418,11 @@ fn iterator() {
 fn syntax() {
     check_main(
         "for i 0..3 {}",
-        &["error[E0001]", "expected `in`, but got `0`"],
+        &["error[E0001]", "expected `in`, found `0`"],
     );
     check_main(
         "for (i in 0..3) {}",
-        &["error[E0001]", "expected `)`, but got `in`"],
+        &["error[E0001]", "expected `)`, found `in`"],
     );
     check_main("for i in 0..3 { 7 }", &["error[E0012]", "test.ad:2:17\n"]);
     check_main(
@@ -512,12 +512,13 @@ fn assignment() {
 
 #[test]
 fn resized() {
-    const MESSAGE: &str = "cannot change the length of `Vec` while iterating over it";
+    const MESSAGE: &str = "cannot borrow `v` as mutable because it is already borrowed";
     check_main(
         "for x in &v { v.push(\"a\"); }",
         &[
             MESSAGE,
-            "change it after the loop, or `break` after changing it",
+            "the loop is iterating over `v`",
+            "Change it after the loop, or `break` after changing it",
             "test.ad:2:17\n",
             "due to 1 previous error",
         ],
@@ -530,9 +531,12 @@ fn resized() {
         "for x in &v { for y in &v { v.push(\"a\"); break; } }",
         &[MESSAGE, "due to 1 previous error"],
     );
-    check_main("let r = &v; for x in r { r.push(\"a\"); }", &[MESSAGE]);
+    check_main(
+        "let r = &mut v; for x in &*r { r.push(\"a\"); }",
+        &["cannot borrow `*r` as mutable because it is already borrowed"],
+    );
     check(
-        "struct S { v: Vec<i32> } fn f(s: &S) { for x in &s.v { s.v.push(1); } } fn main() {}",
-        &[MESSAGE],
+        "struct S { v: Vec<i32> } fn f(s: &mut S) { for x in &s.v { s.v.push(1); } } fn main() {}",
+        &["cannot borrow `s.v` as mutable because it is already borrowed"],
     );
 }

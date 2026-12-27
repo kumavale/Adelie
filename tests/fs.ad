@@ -1,0 +1,133 @@
+use std::fs::{self, File};
+use std::io::{Error, ErrorKind};
+use System::IO::{FileAccess, FileMode, FileShare, FileStream, Path, StreamReader};
+
+fn main() {
+    let dir = Path::Combine(Path::GetTempPath(), "adelie-fs-" + System::Guid::NewGuid().ToString());
+    let result = run(dir);
+    System::IO::Directory::Delete(dir, true);
+    result.unwrap();
+}
+
+fn run(dir: string) -> Result<(), Error> {
+    let nested = Path::Combine(dir, "a", "b");
+    assert!(!fs::exists(nested));
+    fs::create_dir_all(nested)?;
+    fs::create_dir_all(nested)?;
+    assert!(fs::exists(nested));
+
+    whole(Path::Combine(dir, "whole.txt"))?;
+    lines(Path::Combine(dir, "lines.txt"))?;
+    closed(Path::Combine(dir, "closed.txt"))?;
+    failures(dir)?;
+    Ok(())
+}
+
+fn whole(path: string) -> Result<(), Error> {
+    fs::write(path, "こんにちは\nworld")?;
+    assert_eq!("こんにちは\nworld", fs::read_to_string(path)?);
+    fs::write(path, "new")?;
+    assert_eq!("new", fs::read_to_string(path)?);
+    // BOMは書かない
+    assert_eq!(3, System::IO::File::ReadAllBytes(path).len());
+
+    let copied = path + ".copy";
+    fs::write(copied, "old")?;
+    fs::copy(path, copied)?;
+    assert_eq!("new", fs::read_to_string(copied)?);
+    fs::write(path, "renamed")?;
+    fs::rename(path, copied)?;
+    assert!(!fs::exists(path));
+    assert_eq!("renamed", fs::read_to_string(copied)?);
+    fs::remove_file(copied)?;
+    assert!(!fs::exists(copied));
+    Ok(())
+}
+
+fn lines(path: string) -> Result<(), Error> {
+    {
+        let mut file = File::create(path)?;
+        file.write("a\n")?;
+        file.write("b")?;
+        file.flush()?;
+        file.write("\n\nc")?;
+    }
+    let mut file = File::open(path)?;
+    assert_eq!(Some("a"), file.read_line()?);
+    assert_eq!("b\n\nc", file.read_to_string()?);
+    assert_eq!(None, file.read_line()?);
+    drop(file);
+
+    let mut all = "";
+    for line in File::open(path)?.lines() { all += line? + ","; }
+    assert_eq!("a,b,,c,", all);
+    // 途中で抜けても閉じる
+    for line in File::open(path)?.lines() {
+        assert_eq!("a", line?);
+        break;
+    }
+
+    let mut file = File::append(path)?;
+    file.write("d")?;
+    drop(file);
+    assert_eq!("a\nb\n\ncd", fs::read_to_string(path)?);
+    assert_eq!(4, File::open(path)?.lines().count());
+
+    // クロージャの中でも使える
+    let mut file = File::create(path)?;
+    let mut write = |n: i32| file.write(n.to_string());
+    write(1)?;
+    write(2)?;
+    file.flush()?;
+    // 閉じる前でも、`flush`した内容は読める
+    let stream = FileStream::.ctor(path, FileMode::Open, FileAccess::Read, FileShare::ReadWrite);
+    assert_eq!("12", StreamReader::.ctor(stream).ReadToEnd());
+    Ok(())
+}
+
+/// 途中で失敗した場合も、閉じる
+fn closed(path: string) -> Result<(), Error> {
+    assert!(write_and_fail(path).is_err());
+    assert_eq!("before", fs::read_to_string(path)?);
+    fs::remove_file(path)
+}
+fn write_and_fail(path: string) -> Result<(), Error> {
+    let mut file = File::create(path)?;
+    file.write("before")?;
+    file.read_line()?;
+    file.write("after")
+}
+
+fn failures(dir: string) -> Result<(), Error> {
+    let missing = Path::Combine(dir, "missing.txt");
+    assert!(kind(fs::read_to_string(missing).map(|_| ())) == ErrorKind::NotFound);
+    assert!(kind(fs::remove_file(missing)) == ErrorKind::NotFound);
+    assert!(kind(fs::copy(missing, missing + "2")) == ErrorKind::NotFound);
+    assert!(kind(File::open(missing).map(|_| ())) == ErrorKind::NotFound);
+    assert!(kind(File::create(Path::Combine(missing, "a.txt")).map(|_| ())) == ErrorKind::NotFound);
+    assert!(kind(fs::write("", "a")) == ErrorKind::InvalidInput);
+    assert!(fs::read_to_string(missing).map_err(|e| e.to_string()).unwrap_err().contains("missing.txt"));
+    // ディレクトリは、ファイルとして開けない
+    assert!(kind(File::open(dir).map(|_| ())) == ErrorKind::PermissionDenied);
+
+    let path = Path::Combine(dir, "mode.txt");
+    let mut file = File::create(path)?;
+    assert!(kind(file.read_line().map(|_| ())) == ErrorKind::PermissionDenied);
+    println!(file.read_to_string());
+    drop(file);
+    let mut file = File::open(path)?;
+    println!(file.write("a"));
+    println!(Error::new(ErrorKind::Other, "my error"));
+    Ok(())
+}
+fn kind(result: Result<(), Error>) -> ErrorKind {
+    match result {
+        Ok(_) => panic!("must fail"),
+        Err(error) => error.kind(),
+    }
+}
+
+// stdout:
+// Err(The file is not opened for reading.)
+// Err(The file is not opened for writing.)
+// my error

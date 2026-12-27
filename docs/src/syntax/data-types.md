@@ -6,18 +6,33 @@ All primitive types of Adelie correspond to .NET types.
 
 ### Integer types
 
-| Adelie | Range                                                   | Size                  | .NET type    |
-| :----- | :------------------------------------------------------ | :-------------------- | :----------- |
-| i32    | -2,147,483,648 to 2,147,483,647                         | Signed 32-bit integer | System.Int32 |
-| i64    | -9,223,372,036,854,775,808 to 9,223,372,036,854,775,807 | Signed 64-bit integer | System.Int64 |
+| Adelie | Range                                                   | Size                    | .NET type     |
+| :----- | :------------------------------------------------------ | :---------------------- | :------------ |
+| i8     | -128 to 127                                             | Signed 8-bit integer    | System.SByte  |
+| i16    | -32,768 to 32,767                                       | Signed 16-bit integer   | System.Int16  |
+| i32    | -2,147,483,648 to 2,147,483,647                         | Signed 32-bit integer   | System.Int32  |
+| i64    | -9,223,372,036,854,775,808 to 9,223,372,036,854,775,807 | Signed 64-bit integer   | System.Int64  |
+| u8     | 0 to 255                                                | Unsigned 8-bit integer  | System.Byte   |
+| u16    | 0 to 65,535                                             | Unsigned 16-bit integer | System.UInt16 |
+| u32    | 0 to 4,294,967,295                                      | Unsigned 32-bit integer | System.UInt32 |
+| u64    | 0 to 18,446,744,073,709,551,615                         | Unsigned 64-bit integer | System.UInt64 |
 
-Integers are written in decimal. You can add `i32` or `i64` to specify the type.  
+Integers are written in decimal. You can add the name of a type, such as `i64` or `u8`, to specify it.  
 If the type is not specified, it is [inferred](type-inference.md) from how the value is used. If that does not determine it, it is `i32`.
 
 ```rust
 let a: i32 = 42;
 let b = 3000000000i64;
 let c = 42;  // i32
+let d: u8 = 200;
+println!("{a} {b} {c} {d}");  // 42 3000000000 42 200
+```
+
+A literal that is out of range is a compile error.
+
+```rust
+let a: u8 = 256;  // compile error
+let b = -1 as u32;  // compile error
 ```
 
 If the result of a calculation is out of range, it does not `panic!`, and the overflowing part is discarded.
@@ -25,6 +40,8 @@ If the result of a calculation is out of range, it does not `panic!`, and the ov
 ```rust
 let max: i32 = 2147483647;
 println!(max + 1);  // -2147483648
+let max: u8 = 255;
+println!(max + 1);  // 0
 ```
 
 ### Floating-point types
@@ -39,7 +56,8 @@ If the type is not specified, it is inferred from how the value is used. If that
 
 ```rust
 let a: f32 = 3.14f32;
-let b = 1.0;
+let b = 1.5;  // f64
+println!("{a} {b}");  // 3.14 1.5
 ```
 
 ### Boolean type
@@ -52,7 +70,8 @@ The value is `true` or `false`.
 
 ```rust
 let a: bool = true;
-let a: bool = false;
+let b: bool = false;
+println!("{a} {b}");  // True False
 ```
 
 ### Character type
@@ -67,8 +86,9 @@ Write a single character enclosed in `'` (single quotes).
 
 ```rust
 let a: char = 'a';
-let a: char = '☺';
-let a: char = '\n';
+let b: char = '☺';
+let c: char = '\n';
+println!(a < b && c < a);  // True
 ```
 
 You can use the following escape sequences. They are the same in strings.
@@ -115,7 +135,46 @@ fn main() {
 }
 ```
 
-There are no types that contain several values yet, such as `(i32, string)`.
+To put several values together, use a [tuple](#tuple-types).
+
+### Tuple types
+
+| Adelie           | .NET type                         |
+| :--------------- | :-------------------------------- |
+| `(i32, string)`  | System.ValueTuple\<int, string\> |
+
+A tuple puts several values together without naming them. The types of the values can be different.
+
+The values are named `0`, `1` and so on, in the order in which they are written.
+
+```rust
+fn main() {
+    let mut user = (1, "Taro");
+    println!("{} {}", user.0, user.1);  // 1 Taro
+    user.0 = 5;
+    println!(user.0);  // 5
+
+    // Store each value in a variable
+    let (id, name) = user;
+    println!("{id} {name}");  // 5 Taro
+}
+```
+
+It is useful for functions that return more than one value. The part of `let` such as `(id, name)` is a [pattern](pattern.md).
+
+```rust
+fn divide(a: i32, b: i32) -> (i32, i32) { (a / b, a % b) }
+
+fn main() {
+    let (quotient, remainder) = divide(7, 2);
+    println!("{quotient} {remainder}");  // 3 1
+}
+```
+
+- Tuples can be compared with `==` and `<`, if all of their values can. The order is determined by the first values that are different, so `(1, 9) < (2, 0)` is `true`.
+- A tuple is copied if all of its values are [`Copy`](standard-trait.md#copy). Otherwise, it is [moved](ownership.md).
+- A tuple with one value needs `,`, as in `(5,)`. `(5)` is the same as `5`.
+- A tuple can have up to 7 values. If you need more, or if it is hard to tell what each value means, define a [struct](struct.md).
 
 ### Struct types
 
@@ -282,6 +341,7 @@ In Adelie, the `string` type represents a sequence of UTF-16.
 
 ```rust
 let a: string = "foo";
+println!(a);  // foo
 ```
 
 Strings can be concatenated with `+`, and compared with `==`, `<` and so on.
@@ -298,15 +358,51 @@ See [Methods of primitive types](../standard-library/primitive.md#string) for th
 
 Puts a value on the heap. Use `*` to get the value inside. The methods and fields of the value inside can be used without `*`.
 
-| Adelie | .NET type     |
-| :----- | :------------ |
-| Box    | System.Object |
+| Adelie | .NET type                                      |
+| :----- | :--------------------------------------------- |
+| Box    | A class that inherits from `System.Object`     |
 
 ```rust
 let a: Box<i32> = Box::new(42);
 assert_eq!(*a, 42);
 assert_eq!(a.pow(2), 1764);
+
+let mut name = Box::new("a");
+*name = "b";
+assert_eq!(*name, "b");
 ```
+
+### Array type
+
+A sequence of values of the same type. The length is part of the type, and cannot be changed.
+
+| Adelie   | .NET type |
+| :------- | :-------- |
+| `[T; N]` | `T[]`     |
+
+Write the elements in `[ ]`. `[x; N]` creates an array that repeats `x` `N` times. `x` is calculated only once, and its type must be [`Copy`](standard-trait.md#copy).
+
+```rust
+let a: [i32; 3] = [1, 2, 3];
+let mut b = [0; 5];
+b[1] = a[2];
+assert_eq!(b, [0, 3, 0, 0, 0]);
+assert_eq!(b.len(), 5);
+```
+
+The length must be an integer literal. If it is decided when the program runs, use [`Vec`](#vec-type).
+
+An element can also be an array.
+
+```rust
+let mut table = [[0; 3], [1, 2, 3]];
+table[0][1] = table[1][2];
+assert_eq!(table[0], [0, 3, 0]);
+```
+
+Unlike Rust, arrays are [moved](ownership.md) even if their elements are `Copy`. Use `clone()` to copy an array.
+
+If the index is a literal, using an element that is out of range is a compile error. Otherwise, it throws a .NET exception, and the program exits.
 
 ### Vec type
 
@@ -363,12 +459,17 @@ assert_eq!(double(21), 42);
 
 ## References
 
-`&T` is the type that represents the place of a value of type `T`. See [Ownership and references](ownership.md) for the details.
+`&T` is the type that represents the place of a value of type `T`. To change the value, use `&mut T`. See [Ownership and references](ownership.md#references) for the details.
 
 ```rust
 let a: i32 = 42;
 let r: &i32 = &a;
 assert_eq!(*r, 42);
+
+let mut b: i32 = 1;
+let r: &mut i32 = &mut b;
+*r += 1;
+assert_eq!(b, 2);
 ```
 
 ## Type conversion
@@ -385,10 +486,19 @@ println!(97 as char);    // a
 println!(true as i32);   // 1
 ```
 
+If an integer does not fit into the type after the conversion, only the lower digits in binary remain.
+
+```rust
+let a = 300;
+println!(a as u8);   // 44
+let b = -1;
+println!(b as u32);  // 4294967295
+```
+
 | Type after the conversion | Types that can be converted                                                             |
 | :------------------------ | :-------------------------------------------------------------------------------------- |
-| `i32`, `i64`              | Integer types, floating-point types, boolean type, character type, enums without fields |
-| `f32`, `f64`              | Integer types, floating-point types                                                     |
+| Integer types             | Integer types, floating-point types, boolean type, character type, enums without fields |
+| Floating-point types      | Integer types, floating-point types                                                     |
 | `char`                    | Integer types                                                                           |
 
 See [.NET libraries](dotnet-library.md#converting-types) for the conversion of .NET classes.

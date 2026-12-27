@@ -3,18 +3,31 @@
 //! パターンは上から順番に調べて、値が当てはまる最初の分岐を実行する。
 //! 参照の先にある値を調べる場合は、変数には、値の代わりに参照を入れる
 
+use crate::codegen::drops::{self, Temporary};
 use crate::codegen::field::push_il_ldfld;
 use crate::codegen::gen_il;
-use crate::codegen::variable::{push_il_bind, push_il_load_indirect};
+use crate::codegen::inst::{IlField, Inst};
+use crate::codegen::operator::string_fn;
+use crate::codegen::variable::{enum_value, push_il_bind, push_il_load_indirect};
 use crate::error::Result;
 use crate::program::Program;
 use crate::program::class::VARIANT_TAG;
 use crate::program::object::Object;
 use crate::program::types::Type;
 use crate::syntax::ast::{Access, NodeKind};
-use crate::syntax::pattern::{Constructor, Pattern, PatternKind};
+use crate::syntax::pattern::{Constructor, Pattern, PatternFields, PatternKind};
 use std::cell::RefCell;
 use std::rc::Rc;
+
+/// パターンで調べる値の、元の場所。変数に値を移動すると、元の場所の値は使えなくなる
+pub enum Source {
+    /// 変数と、その中のパス
+    Variable(Rc<RefCell<Object>>, Vec<String>),
+    /// 後始末が必要な、一時的な値の中のパス
+    Temporary(Temporary, Vec<String>),
+    /// 値を移動できない場所か、後始末が必要ない値
+    Fixed,
+}
 
 /// パターンで調べる値がある場所
 #[derive(Clone)]
@@ -37,7 +50,7 @@ impl Matched {
     }
 
     fn is_ref(&self) -> bool {
-        matches!(self.ty, Type::Ptr(_))
+        matches!(self.ty, Type::Ptr(..))
     }
 
     /// 参照の場合は、参照先の値の型
@@ -57,15 +70,15 @@ impl Matched {
 
     /// 値のアドレスを積む
     fn push_il_address(&self, p: &Program) {
-        if let Type::Ptr(target) = &self.ty {
-            p.push_il_text(format!("ldloc {}", self.variable));
+        if let Type::Ptr(_, target) = &self.ty {
+            p.push_il(Inst::Ldloc(self.variable.clone()));
             let mut ty = target.get_type();
-            while let Type::Ptr(target) = &ty {
+            while let Type::Ptr(_, target) = &ty {
                 push_il_load_indirect(p, &ty);
                 ty = target.get_type();
             }
         } else {
-            p.push_il_text(format!("ldloca {}", self.variable));
+            p.push_il(Inst::Ldloca(self.variable.clone()));
         }
         self.fields
             .iter()
@@ -85,23 +98,39 @@ impl Matched {
             self.push_il_address(p);
             push_il_load_indirect(p, &self.target());
         } else {
-            p.push_il_text(format!("ldloc {}", self.variable));
+            p.push_il(Inst::Ldloc(self.variable.clone()));
         }
+    }
+}
+
+/// フィールドのある`enum`の`ty`型の値が、何番目の値かを入れるフィールド
+pub(super) fn variant_tag(ty: &Type) -> IlField {
+    IlField {
+        ty: "int32".to_string(),
+        owner: ty.to_il_owner(),
+        name: VARIANT_TAG.to_string(),
     }
 }
 
 /// スタックにあるアドレスの、フィールドのある`enum`の`ty`型の値が、何番目の値かを積む
 pub fn push_il_variant_tag(p: &Program, ty: &Type) {
-    p.push_il_text(format!("ldfld int32 {}::'{VARIANT_TAG}'", ty.to_il_owner()));
+    p.push_il(Inst::Ldfld(variant_tag(ty)));
 }
 
-/// `matched`の値を調べて、変数に値を入れる。当てはまらない場合は、`fail`に移動する
-pub fn gen_il_pattern(p: &Program, pattern: &Pattern, matched: &Matched, fail: &str) -> Result<()> {
+/// `matched`の値を調べて、当てはまらない場合は、`fail`に移動する。`binds`は、変数に値を入れるか
+pub fn gen_il_pattern(
+    p: &Program,
+    pattern: &Pattern,
+    matched: &Matched,
+    fail: &str,
+    binds: bool,
+) -> Result<()> {
     match &pattern.kind {
         PatternKind::Wildcard | PatternKind::Unit => (),
+        PatternKind::Variable(_) if !binds => (),
         PatternKind::Variable(obj) => push_il_bind(p, &obj.borrow(), || {
             if matched.fields.is_empty() {
-                p.push_il_text(format!("ldloc {}", matched.variable));
+                p.push_il(Inst::Ldloc(matched.variable.clone()));
             } else if matched.is_ref() {
                 matched.push_il_address(p);
             } else {
@@ -113,19 +142,20 @@ pub fn gen_il_pattern(p: &Program, pattern: &Pattern, matched: &Matched, fail: &
             match matched.target() {
                 Type::Bool => {
                     let is_true = matches!(node.kind, NodeKind::Integer { num: 1, .. });
-                    p.push_il_text(format!(
-                        "{} {fail}",
-                        if is_true { "brfalse" } else { "brtrue" }
-                    ));
+                    p.push_il(if is_true {
+                        Inst::Brfalse(fail.to_string())
+                    } else {
+                        Inst::Brtrue(fail.to_string())
+                    });
                 }
                 Type::String => {
                     gen_il((**node).clone(), p, Access::Value)?;
-                    p.push_il_text("call bool System.String::op_Equality(string, string)");
-                    p.push_il_text(format!("brfalse {fail}"));
+                    p.push_il(Inst::Call(string_fn("bool", "op_Equality")));
+                    p.push_il(Inst::Brfalse(fail.to_string()));
                 }
                 _ => {
                     gen_il((**node).clone(), p, Access::Value)?;
-                    p.push_il_text(format!("bne.un {fail}"));
+                    p.push_il(Inst::BneUn(fail.to_string()));
                 }
             }
         }
@@ -134,21 +164,22 @@ pub fn gen_il_pattern(p: &Program, pattern: &Pattern, matched: &Matched, fail: &
             end,
             is_inclusive,
         } => {
-            // 数値ではない値(`NaN`)は、どの範囲にも入らない
-            let unordered = if matches!(matched.target(), Type::Float(_)) {
-                ".un"
-            } else {
-                ""
+            // 数値ではない値(`NaN`)は、どの範囲にも入らない。符号のない整数の比較にも、同じ`.un`を付ける
+            let target = matched.target();
+            let is_unordered = matches!(target, Type::Float(_)) || target.is_unsigned();
+            let begin_inst = if is_unordered { Inst::BltUn } else { Inst::Blt };
+            let end_inst = match (*is_inclusive, is_unordered) {
+                (true, true) => Inst::BgtUn,
+                (true, false) => Inst::Bgt,
+                (false, true) => Inst::BgeUn,
+                (false, false) => Inst::Bge,
             };
-            let branches = [
-                (begin, "blt"),
-                (end, if *is_inclusive { "bgt" } else { "bge" }),
-            ];
-            for (node, inst) in branches {
+            let insts: [fn(String) -> Inst; 2] = [begin_inst, end_inst];
+            for (node, inst) in [begin, end].into_iter().zip(insts) {
                 let Some(node) = node else { continue };
                 matched.push_il_value(p);
                 gen_il((**node).clone(), p, Access::Value)?;
-                p.push_il_text(format!("{inst}{unordered} {fail}"));
+                p.push_il(inst(fail.to_string()));
             }
         }
         PatternKind::Constructor { fields, found, .. } => {
@@ -159,38 +190,191 @@ pub fn gen_il_pattern(p: &Program, pattern: &Pattern, matched: &Matched, fail: &
                 Constructor::Struct => constructor.fields(p, &ty),
                 Constructor::Value(ed, field) => {
                     matched.push_il_value(p);
-                    p.push_il_text(format!(
-                        "{} {}",
-                        if ed.is_long { "ldc.i8" } else { "ldc.i4" },
-                        field.value
-                    ));
-                    p.push_il_text(format!("bne.un {fail}"));
+                    p.push_il(enum_value(ed, field));
+                    p.push_il(Inst::BneUn(fail.to_string()));
                     vec![]
                 }
                 Constructor::Variant(index) => {
                     matched.push_il_address(p);
                     push_il_variant_tag(p, &ty);
-                    p.push_il_text(format!("ldc.i4 {index}"));
-                    p.push_il_text(format!("bne.un {fail}"));
+                    p.push_il(Inst::LdcI4(*index as i32));
+                    p.push_il(Inst::BneUn(fail.to_string()));
                     p.variant_slots(&ty, *index)
                 }
             };
             for (field, pattern) in fields.iter().flat_map(|fields| fields.zip(&slots)) {
-                gen_il_pattern(p, pattern, &matched.field(field), fail)?;
+                gen_il_pattern(p, pattern, &matched.field(field), fail, binds)?;
             }
         }
         PatternKind::Or(patterns) => {
             let seq = crate::seq!();
+            let matched_label = format!("IL_matched{seq}");
             let (last, others) = patterns.split_last().unwrap();
             for (i, pattern) in others.iter().enumerate() {
                 let next = format!("IL_or{seq}_{i}");
-                gen_il_pattern(p, pattern, matched, &next)?;
-                p.push_il_text(format!("br IL_matched{seq}"));
+                gen_il_pattern(p, pattern, matched, &next, binds)?;
+                p.push_il(Inst::Br(matched_label.clone()));
                 p.push_il_label(&next);
             }
-            gen_il_pattern(p, last, matched, fail)?;
-            p.push_il_label(&format!("IL_matched{seq}"));
+            gen_il_pattern(p, last, matched, fail, binds)?;
+            p.push_il_label(&matched_label);
         }
+    }
+    Ok(())
+}
+
+/// 後始末が必要な値を、パターンの変数に移動するか
+fn moves_value(p: &Program, pattern: &Pattern) -> bool {
+    let is_moved = |obj: &&Rc<RefCell<Object>>| drops::is_droppable(p, &obj.borrow().ty.get_type());
+    pattern.variables().iter().any(is_moved)
+}
+
+/// パターンに当てはまった後で、変数に入れた値を、元の場所から移動した状態にする
+pub fn own_pattern(
+    p: &Program,
+    pattern: &Pattern,
+    matched: &Matched,
+    source: &Source,
+) -> Result<()> {
+    if !moves_value(p, pattern) {
+        return Ok(());
+    }
+    match source {
+        Source::Variable(obj, path) => gen_il_move(p, pattern, matched, Some((obj, path))),
+        Source::Temporary(temporary, path) => {
+            drops::push_il_disown_part(p, temporary, path);
+            own_unbound(p, pattern, matched)?;
+            gen_il_move(p, pattern, matched, None)
+        }
+        Source::Fixed => Ok(()),
+    }
+}
+
+/// 構造体や`enum`の値を表すパターンの、それぞれのフィールドと、それに書いたパターン
+fn pattern_fields<'a, 'b>(
+    p: &Program,
+    patterns: &'b PatternFields<'a>,
+    constructor: &Constructor,
+    ty: &Type,
+) -> Vec<(Rc<RefCell<Object>>, Option<&'b Pattern<'a>>)> {
+    let fields = match constructor {
+        Constructor::Variant(index) => p.variant_slots(ty, *index),
+        _ => constructor.fields(p, ty),
+    };
+    let patterns = patterns.zip(&fields);
+    let find = |field: &Rc<RefCell<Object>>| {
+        let mut patterns = patterns.iter();
+        let found = patterns.find(|(matched, _)| Rc::ptr_eq(matched, field));
+        found.map(|(_, pattern)| *pattern)
+    };
+    let find_all = |field: Rc<RefCell<Object>>| {
+        let pattern = find(&field);
+        (field, pattern)
+    };
+    fields.into_iter().map(find_all).collect()
+}
+
+/// `|`で並べたパターンのうち、当てはまったものについての命令を、`gen_il`で生成する。
+/// 変数に入れなかった部分がパターンによって違うので、もう一度調べる
+fn gen_il_matched(
+    p: &Program,
+    patterns: &[Pattern],
+    matched: &Matched,
+    gen_il: impl Fn(&Pattern) -> Result<()>,
+) -> Result<()> {
+    let seq = crate::seq!();
+    let end_label = format!("IL_moved{seq}");
+    let (last, others) = patterns.split_last().unwrap();
+    for (i, pattern) in others.iter().enumerate() {
+        let next = format!("IL_unmoved{seq}_{i}");
+        gen_il_pattern(p, pattern, matched, &next, false)?;
+        gen_il(pattern)?;
+        p.push_il(Inst::Br(end_label.clone()));
+        p.push_il_label(&next);
+    }
+    gen_il(last)?;
+    p.push_il_label(&end_label);
+    Ok(())
+}
+
+/// 元の場所から移動した`matched`の値のうち、`pattern`の変数に入れない部分の後始末をする。
+/// スコープの終わりには、後ろの場所から後始末するので、フィールドの順番になるように、逆に並べる
+fn own_unbound(p: &Program, pattern: &Pattern, matched: &Matched) -> Result<()> {
+    if !moves_value(p, pattern) {
+        drops::own_part(p, &matched.target(), || matched.push_il_value(p));
+        return Ok(());
+    }
+    match &pattern.kind {
+        PatternKind::Constructor {
+            fields: Some(patterns),
+            found,
+            ..
+        } => {
+            let found = found.borrow();
+            let constructor = found.as_ref().unwrap();
+            let fields = pattern_fields(p, patterns, constructor, &matched.target());
+            for (field, pattern) in fields.into_iter().rev() {
+                let matched = matched.field(field);
+                match pattern {
+                    Some(pattern) => own_unbound(p, pattern, &matched)?,
+                    None => drops::own_part(p, &matched.target(), || matched.push_il_value(p)),
+                }
+            }
+            Ok(())
+        }
+        PatternKind::Or(patterns) => gen_il_matched(p, patterns, matched, |pattern| {
+            own_unbound(p, pattern, matched)
+        }),
+        _ => Ok(()),
+    }
+}
+
+/// `matched`の値を、`pattern`の変数に移動する。`place`は、値がある変数と、その中のパス。
+/// `None`の場合は、元の場所からは既に移動している
+fn gen_il_move(
+    p: &Program,
+    pattern: &Pattern,
+    matched: &Matched,
+    place: Option<(&Rc<RefCell<Object>>, &[String])>,
+) -> Result<()> {
+    if !moves_value(p, pattern) {
+        return Ok(());
+    }
+    let disown = || {
+        if let Some((obj, path)) = place {
+            drops::push_il_disown(p, &drops::find_slots(p, &obj.borrow(), path));
+        }
+    };
+    match &pattern.kind {
+        PatternKind::Variable(obj) => {
+            disown();
+            drops::declare_owned(p, &obj.borrow());
+        }
+        PatternKind::Constructor {
+            fields: Some(patterns),
+            found,
+            ..
+        } => {
+            let found = found.borrow();
+            let constructor = found.as_ref().unwrap();
+            let ty = matched.target();
+            if place.is_some() && matches!(constructor, Constructor::Variant(_)) {
+                // `enum`の値の一部を移動した場合は、全体を使えなくする
+                disown();
+                own_unbound(p, pattern, matched)?;
+            }
+            let place = place.filter(|_| *constructor == Constructor::Struct);
+            for (field, pattern) in pattern_fields(p, patterns, constructor, &ty) {
+                let Some(pattern) = pattern else { continue };
+                let path = place.map(|(_, path)| [path, &[field.borrow().name.clone()]].concat());
+                let place = place.map(|(obj, _)| obj).zip(path.as_deref());
+                gen_il_move(p, pattern, &matched.field(field), place)?;
+            }
+        }
+        PatternKind::Or(patterns) => gen_il_matched(p, patterns, matched, |pattern| {
+            gen_il_move(p, pattern, matched, place)
+        })?,
+        _ => (),
     }
     Ok(())
 }

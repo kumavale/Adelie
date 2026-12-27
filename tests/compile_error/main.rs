@@ -1,10 +1,14 @@
 //! コンパイルエラーになるべきコードで、期待したエラーが出ることを確認する。
 
+mod array;
 mod assoc_types;
+mod borrow;
 mod box_content;
 mod closure;
 mod definitions;
 mod derive;
+mod disposable;
+mod drop;
 mod enum_fields;
 mod float;
 mod for_loop;
@@ -12,8 +16,10 @@ mod format;
 mod generics;
 mod import;
 mod inference;
+mod integer;
 mod library;
 mod literal;
+mod local_fn;
 mod loops;
 mod module_file;
 mod operators;
@@ -25,7 +31,10 @@ mod std_traits;
 mod struct_fields;
 mod syntax;
 mod traits;
+mod tuple;
 mod types;
+mod unused;
+mod variadic;
 mod visibility;
 
 use std::fs;

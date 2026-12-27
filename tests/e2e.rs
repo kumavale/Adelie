@@ -34,9 +34,11 @@ macro_rules! e2e_tests {
 
 e2e_tests! {
     arith,
+    array,
     assign,
     assoc_type,
     block,
+    borrow,
     r#box,
     builtin,
     call_before_fndec,
@@ -47,13 +49,20 @@ e2e_tests! {
     comment,
     compare,
     control,
+    deep_stack,
     derive,
+    disposable,
+    drop,
+    drop_containers,
+    drop_exception,
     entrypoint,
     r#enum,
     enum_fields,
+    exception,
     r#extern,
     float,
     format,
+    fs,
     for_enumerable,
     for_loop,
     function,
@@ -62,12 +71,15 @@ e2e_tests! {
     implicitret,
     iterator,
     iterator_methods,
+    let_pattern,
     #[cfg_attr(not(windows), ignore = "Windows Forms is only available on Windows")]
     inheritance,
+    integer,
     library,
     library_generics,
     #[cfg_attr(not(windows), ignore = "Windows Forms is only available on Windows")]
     linear,
+    local_fn,
     loop_control,
     r#match,
     method,
@@ -88,11 +100,13 @@ e2e_tests! {
     temporary,
     traits,
     try_op,
+    tuple,
     type_inference,
     unary,
     unit,
     r#use,
     variable,
+    variadic,
     vec,
     #[cfg_attr(not(windows), ignore = "Windows Forms is only available on Windows")]
     windows_forms,
@@ -320,6 +334,9 @@ fn compile_example(name: &str) -> Command {
     compile_file(&dir, name)
 }
 
+/// `runtimeconfig.json`の中の、Windows Formsを使うための設定
+const WINDOWS_DESKTOP: &str = r#""name": "Microsoft.WindowsDesktop.App""#;
+
 /// ウィンドウを表示し続けるので、コンパイルだけを確認する
 #[test]
 #[cfg_attr(not(windows), ignore = "Windows Forms is only available on Windows")]
@@ -335,8 +352,22 @@ fn example_counter() {
     assert_eq!(subsystem(&executable(&dir, "counter")), 2);
     compile("console", "fn main() {}");
     assert_eq!(subsystem(&executable(&output_dir("console"), "console")), 3);
-    let framework = r#""name": "Microsoft.WindowsDesktop.App""#;
-    assert!(contains("counter", framework) && !contains("console", framework));
+    assert!(contains("counter", WINDOWS_DESKTOP) && !contains("console", WINDOWS_DESKTOP));
+}
+
+/// 文字列リテラルに、ILでの型の書き方があっても、その型を使うプログラムにはならない
+#[test]
+fn string_literals_are_not_types() {
+    let name = "string_literals";
+    let text = "[System.Windows.Forms] '<fn>rr_v'";
+    let source = format!("fn main() {{ println!(\"{text}\"); }}");
+    assert_eq!(run(&mut compile(name, &source)).trim_end(), text);
+    assert!(!contains(name, WINDOWS_DESKTOP));
+    // 文字列はUTF-16で、型の名前はUTF-8で書かれる
+    assert!(!contains(name, "<fn>rr_v"));
+    if cfg!(windows) {
+        assert_eq!(subsystem(&executable(&output_dir(name), name)), 3);
+    }
 }
 
 /// 実行ファイルのPEヘッダの`Subsystem`。`2`はGUI、`3`はコンソールを表す
@@ -441,7 +472,7 @@ fn broken_assembly() {
     };
     for stmt in [
         "A::S(); G::<i32>::S(); C::S(); List::S();",
-        "let list = List::list(); let func = List::func(); let quote = List::quote();",
+        "let _list = List::list(); let _func = List::func(); let _quote = List::quote();",
     ] {
         let (code, stderr) = compile(&["build", "--emit", "dll", "main.ad"], stmt);
         assert_eq!(code, Some(0), "{stderr}");
@@ -508,7 +539,7 @@ fn unused_std_items() {
 /// 標準ライブラリだけを使うプログラムは、新しい.NETでコンパイルしても、対応している最も古い.NETで実行できる
 #[test]
 fn required_version() {
-    let source = "fn main() { let start = std::time::Instant::now(); println!(\"a b\".split(\" \").len()); assert_eq!(1, 1); }";
+    let source = "fn main() { let _start = std::time::Instant::now(); println!(\"a b\".split(\" \").len()); assert_eq!(1, 1); }";
     assert_eq!(
         run(&mut compile("required_version", source)).trim_end(),
         "2"
@@ -569,9 +600,9 @@ fn panic_messages_of_unwrap() {
     );
     check_panic_at(
         "panic_expect",
-        &format!("{none}let v = a.expect(\"no {{0}}\");"),
+        &format!("{none}let _v = a.expect(\"no {{0}}\");"),
         "no {0}",
-        "3:15",
+        "3:16",
     );
     let err = "let a: Result<i32, string> = Err(\"x\");\n    ";
     check_panic_at(

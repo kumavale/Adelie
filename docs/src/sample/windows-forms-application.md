@@ -82,4 +82,5 @@ fn button(text: string, x: i32, on_click: fn()) -> Button {
 
 - The operations of the buttons are represented by an [`enum`](../syntax/data-types.md) with values, and [`match`](../syntax/pattern.md) chooses what to do.
 - The `button` function receives what to do when the button is clicked as a [closure](../syntax/closure.md).
+- `form.get_Controls().Add(label)` passes the ownership of `label` to the form, which [disposes of](../syntax/dotnet-library.md#passing-values-to-net) its controls when it is closed. The closures can still use `label` after that.
 - `Application::EnableVisualStyles()` gives the buttons and other controls the look of the current version of Windows.

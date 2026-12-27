@@ -29,15 +29,15 @@ println!((255).ToString("X"));  // FF
 println!(3.14159.ToString("F2"));  // 3.14
 ```
 
-## i32, i64
+## Integer types
 
-| Method          | Description                       |
-| :-------------- | :-------------------------------- |
-| `abs()`         | The absolute value                |
-| `min(other)`    | The smaller value                 |
-| `max(other)`    | The larger value                  |
-| `pow(exponent)` | The power. `exponent` is an `i32` |
-| `to_string()`   | Converts it to a string           |
+| Method          | Description                                       |
+| :-------------- | :------------------------------------------------ |
+| `abs()`         | The absolute value. Unsigned types do not have it |
+| `min(other)`    | The smaller value                                 |
+| `max(other)`    | The larger value                                  |
+| `pow(exponent)` | The power. `exponent` is an `i32`                 |
+| `to_string()`   | Converts it to a string                           |
 
 ## f32, f64
 
