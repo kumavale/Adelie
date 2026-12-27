@@ -5,25 +5,13 @@ use crate::analysis::typing::infer::{check_known, type_inference, type_inference
 use crate::analysis::typing::method::typing_receiver;
 use crate::analysis::typing::typing;
 use crate::analysis::typing::value::typing_array_ref;
-use crate::error::{Location, Result, e0000, e0019, e0022, e0030};
+use crate::error::{Location, Result, e0000, e0019, e0022};
 use crate::program::Program;
-use crate::program::object::{Object, SymbolTable};
+use crate::program::object::SymbolTable;
 use crate::program::types::{Float, Numeric, RRType, Type};
 use crate::syntax::ast::{Access, BinaryOpKind, Node, NodeKind, UnaryOpKind};
 use crate::syntax::token::Token;
 use std::cell::RefCell;
-use std::rc::Rc;
-
-/// `variable`に`mut`が付いていない場合は、エラーを報告する。
-/// 一時的な値(`None`)は、変更しても影響がない。参照は、`&self`以外は変更できる
-pub(super) fn check_mutable(at: Location, variable: &Option<Rc<RefCell<Object>>>, action: &str) {
-    if let Some(variable) = variable
-        && !variable.borrow().is_mutable()
-        && (variable.borrow().is_self() || !matches!(variable.borrow().ty.get_type(), Type::Ptr(_)))
-    {
-        e0030(at, action, &variable.borrow().name);
-    }
-}
 
 pub(super) fn typing_assign(
     token: &[Token],
@@ -41,10 +29,8 @@ pub(super) fn typing_assign(
             kind: UnaryOpKind::Deref,
             expr,
         } => {
-            let variable = expr.root_variable();
             let ptr_ty = typing(*expr, st, p, Access::Receiver)?.get_type();
             let lty = deref_type(p.at(token), &ptr_ty)?;
-            check_mutable(p.at(token), &variable, "assign to the dereferenced value");
             let rty = typing(rhs, st, p, Access::Value)?;
             type_inference_both(p, &lty, &rty);
         }
@@ -53,22 +39,16 @@ pub(super) fn typing_assign(
             ident,
             derefs,
         } => {
-            let variable = expr.root_variable();
+            let is_variable = expr.root_variable().is_some();
             let is_element = expr.is_element();
             let parent_ty = typing_receiver(*expr, st, p, &derefs, |_| false)?.get_type();
-            let is_reference = matches!(parent_ty, Type::Ptr(_));
+            let is_reference = matches!(parent_ty, Type::Ptr(..));
             let parent_ty = parent_ty.auto_deref();
             let field = find_field(p.at(lhs.token), p, &parent_ty, &ident)?;
             let field_ty = field.borrow().ty.clone();
             let rty = typing(rhs, st, p, Access::Value)?;
             type_inference_both(p, &field_ty, &rty);
-            if variable.is_some() || is_element || is_reference {
-                check_mutable(
-                    p.at(token),
-                    &variable,
-                    &format!("assign to field `{ident}`"),
-                );
-            } else {
+            if !is_variable && !is_element && !is_reference {
                 e0000(
                     p.at(token),
                     &format!("cannot assign to field `{ident}` of a temporary value"),
@@ -76,11 +56,14 @@ pub(super) fn typing_assign(
             }
         }
         NodeKind::ArrayRef { expr, idx } => {
-            let variable = expr.root_variable();
             let lty = typing_array_ref(lhs.token, st, p, *expr, *idx)?;
             let rty = typing(rhs, st, p, Access::Value)?;
             type_inference_both(p, &lty, &rty);
-            check_mutable(p.at(token), &variable, "assign to an element of `Vec`");
+        }
+        NodeKind::Tuple { .. } => {
+            let at = p.at(lhs.token);
+            e0000(at, "assigning to a tuple is not supported yet");
+            at.help("assign to each variable, or declare new ones: `let (a, b) = ..;`");
         }
         _ => e0019(p.at(token)),
     }
@@ -96,12 +79,12 @@ pub(super) fn typing_unaryop(
 ) -> Result<RRType> {
     match kind {
         UnaryOpKind::Not | UnaryOpKind::Neg => typing(expr, st, p, Access::Value),
-        UnaryOpKind::Ref => {
+        UnaryOpKind::Ref(kind) => {
             let ty = typing(expr, st, p, Access::Address)?;
             Ok(if ty.get_type() == Type::Never {
                 ty
             } else {
-                RRType::new(Type::Ptr(ty))
+                RRType::new(Type::Ptr(kind, ty))
             })
         }
         UnaryOpKind::Deref => {
@@ -114,7 +97,7 @@ pub(super) fn typing_unaryop(
 fn deref_type(at: Location, ty: &Type) -> Result<RRType> {
     check_known(at, ty)?;
     match ty {
-        Type::Ptr(ty) | Type::Box(ty) => Ok(ty.clone()),
+        Type::Ptr(_, ty) | Type::Box(ty) => Ok(ty.clone()),
         ty => {
             e0022(at, ty);
             Err(())
@@ -130,6 +113,16 @@ pub(super) fn typing_cast(
 ) -> Result<RRType> {
     let is_literal = is_literal(&expr);
     let ty = typing(expr, st, p, Access::Value)?;
+    // 所有していない値は、型を変えても、所有することにはならない。所有している値を他の型として使う場合は、中のインスタンスを使う
+    let ty = match (ty.get_type(), new_type.get_type()) {
+        (Type::Owned(_), Type::Owned(_)) => ty,
+        (Type::Owned(content), _) => content,
+        (_, Type::Owned(content)) => {
+            new_type.set_type(content.get_type());
+            ty
+        }
+        _ => ty,
+    };
     if is_literal || matches!(ty.get_type(), Type::Closure(..)) {
         // `3000000000 as i64`は、`i64`のリテラルになる
         type_inference(p, &new_type, &ty);

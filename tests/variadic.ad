@@ -1,0 +1,153 @@
+// 可変長引数
+
+use std::fmt::Display;
+use System::Object;
+
+fn main() {
+    assert_eq!(sum(), 0);
+    assert_eq!(sum(1), 1);
+    assert_eq!(sum(1, 2, 3), 6);
+    assert_eq!(sum(1, if true { 2 } else { 3 }, { 4 }, sum(5, 6)), 18);
+    assert_eq!(join("-"), "");
+    assert_eq!(join("-", "a", "b"), "a-b");
+
+    // `Vec`は、そのまま渡せる
+    let mut numbers = Vec::new();
+    numbers.push(4);
+    numbers.push(5);
+    assert_eq!(sum(numbers.clone()), 9);
+    assert_eq!(sum(Vec::new()), 0);
+    let f = sum;
+    assert_eq!(f(numbers), 9);
+
+    generics();
+    methods();
+
+    // 要素の型への変換
+    assert_eq!(apply(|x| x + 1, |x| x * 10), 20);
+    assert_eq!(present(Some(1), None, Some(3)), 4);
+    objects(1, "a", 'c', 2.5, true);
+}
+
+fn sum(values: ...i32) -> i32 {
+    let mut total = 0;
+    for value in values {
+        total += value;
+    }
+    total
+}
+
+fn join(separator: string, items: ...string) -> string {
+    System::String::Join(separator, items)
+}
+
+fn generics() {
+    fn count<T>(items: ...T) -> i32 {
+        items.len()
+    }
+    fn show<T: Display>(name: string, mut values: ...T) {
+        let last = values.pop();
+        print!(name);
+        for value in values {
+            print!(" {value}");
+        }
+        match last {
+            Some(last) => println!(" and {last}"),
+            None => println!(" none"),
+        }
+    }
+    assert_eq!(count::<i32>(), 0);
+    assert_eq!(count(1, 2), 2);
+    assert_eq!(count("a"), 1);
+    assert_eq!(count((), ()), 2);
+    show("numbers:", 1, 2, 3);
+    show("strings:", "a", "b");
+    show::<f64>("nothing:");
+
+    // `Vec`を1つだけ渡した場合は、`T`が`Vec`だと指定しない限り、その要素を渡したことになる
+    let mut a = Vec::new();
+    a.push(1);
+    a.push(2);
+    assert_eq!(count(a.clone()), 2);
+    assert_eq!(count(a.clone(), a.clone()), 2);
+    assert_eq!(count::<Vec<i32>>(a), 1);
+    let mut options = Vec::new();
+    options.push(None);
+    options.push(Some(1));
+    assert_eq!(present(options), 1);
+}
+
+struct Log {
+    lines: Vec<string>,
+}
+
+impl Log {
+    fn new(lines: ...string) -> Log {
+        Log { lines }
+    }
+
+    fn add(&mut self, lines: ...string) {
+        for line in lines {
+            self.lines.push(line);
+        }
+    }
+}
+
+trait Limit {
+    fn covers(&self, values: ...i32) -> bool;
+}
+
+impl Limit for i32 {
+    fn covers(&self, values: ...i32) -> bool {
+        for value in values {
+            if value > *self {
+                return false;
+            }
+        }
+        true
+    }
+}
+
+fn methods() {
+    let mut log = Log::new("a", "b");
+    log.add("c", "d");
+    log.add();
+    Log::add(&mut log, "e");
+    Log::add(&mut log);
+    assert_eq!(log.lines.len(), 5);
+    assert!(5.covers(1, 5));
+    assert!(!5.covers(1, 6));
+    assert!(5.covers());
+}
+
+fn apply(functions: ...fn(i32) -> i32) -> i32 {
+    let mut value = 1;
+    for f in functions {
+        value = f(value);
+    }
+    value
+}
+
+fn present(values: ...Option<i32>) -> i32 {
+    let mut total = 0;
+    for value in values {
+        total += value.unwrap_or(0);
+    }
+    total
+}
+
+fn objects(values: ...Object) {
+    for value in values {
+        println!(value.ToString());
+    }
+}
+
+// stdout:
+// numbers: 1 2 and 3
+// strings: a and b
+// nothing: none
+// 1
+// a
+// c
+// 2.5
+// True

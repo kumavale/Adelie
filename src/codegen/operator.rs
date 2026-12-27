@@ -1,15 +1,18 @@
 //! 演算子、代入、`as`
 
-use crate::codegen::call::{push_il_call_runtime, push_il_trait_fn};
-use crate::codegen::check::check_type;
+use crate::codegen::call::{
+    check_foreign, push_il_call_runtime, push_il_new_owned, push_il_owned_content, push_il_trait_fn,
+};
+use crate::codegen::check::{check_dropped, check_type};
 use crate::codegen::control::gen_il_condition;
-use crate::codegen::field::gen_il_store_field;
+use crate::codegen::drops::Operands;
+use crate::codegen::field::gen_il_assign_field;
+use crate::codegen::inst::{IlField, IlMethod, Inst};
 use crate::codegen::unit::push_il_drop_unit;
 use crate::codegen::variable::{
-    gen_il_store, gen_il_store_element, push_il_deref, push_il_load_indirect,
-    push_il_store_indirect,
+    Target, gen_il_store, gen_il_store_element, push_il_deref, push_il_load_indirect,
 };
-use crate::codegen::{gen_il, gen_il_operand, gen_il_receiver, label_seq};
+use crate::codegen::{gen_il, gen_il_operand, gen_il_read, gen_il_receiver, label_seq};
 use crate::error::{Location, Result, e0000, e0012, e0020, e0021, e0022, e0023, e0024};
 use crate::program::Program;
 use crate::program::callee::Callee;
@@ -20,6 +23,7 @@ use crate::syntax::ast::{Access, BinaryOpKind, Node, NodeKind, ShortCircuitOpKin
 use crate::syntax::token::Token;
 
 pub(super) fn gen_il_assign(token: &[Token], p: &Program, lhs: Node, rhs: Node) -> Result<RRType> {
+    let target = Target::new(p, &lhs, &rhs);
     match lhs.kind {
         NodeKind::Variable { obj } => {
             gen_il_store(token, p, &obj.borrow(), rhs)?;
@@ -30,33 +34,26 @@ pub(super) fn gen_il_assign(token: &[Token], p: &Program, lhs: Node, rhs: Node) 
             derefs,
         } => {
             let parent_ty = gen_il_receiver(expr.into_dereferenced(&derefs), p)?;
-            gen_il_store_field(token, p, &parent_ty, &ident, rhs)?;
+            gen_il_assign_field(token, p, &parent_ty, &ident, rhs, &target)?;
         }
-        NodeKind::ArrayRef { expr, idx } => gen_il_store_element(token, p, *expr, *idx, rhs)?,
+        NodeKind::ArrayRef { expr, idx } => {
+            gen_il_store_element(token, p, *expr, *idx, rhs, &target)?
+        }
         NodeKind::UnaryOp {
             kind: UnaryOpKind::Deref,
             expr,
         } => {
             let ptr_ty = gen_il(*expr, p, Access::Receiver)?.get_type();
-            let (Type::Ptr(lty) | Type::Box(lty)) = &ptr_ty else {
+            let (Type::Ptr(_, lty) | Type::Box(lty)) = &ptr_ty else {
                 unreachable!()
             };
             let lty = lty.get_type();
             if matches!(ptr_ty, Type::Box(_)) {
-                if !lty.is_valuetype() {
-                    e0000(
-                        p.at(token),
-                        &format!(
-                            "[compiler unimplemented!()] assign to the contents of `{ptr_ty}`"
-                        ),
-                    );
-                    return Err(());
-                }
-                p.push_il_text(format!("unbox {}", lty.to_ilstr()));
+                p.push_il(Inst::Ldflda(box_content(&ptr_ty)));
             }
             let rty = gen_il_operand(rhs, p, 1)?;
             check_type(p.at(token), &lty, &rty.get_type());
-            push_il_store_indirect(p, &lty);
+            target.push_il_store(p, &lty);
         }
         _ => unreachable!(),
     }
@@ -69,54 +66,81 @@ pub(super) fn gen_il_cast(
     new_type: RRType,
     expr: Node,
 ) -> Result<RRType> {
-    let old_type = gen_il_operand(expr, p, 0)?.get_type();
+    let owned_type = new_type.get_type();
+    if let Type::Owned(class) = &owned_type {
+        // 所有している値を、他のクラスの値として移動する
+        let old_type = gen_il_operand(expr, p, 0)?.get_type();
+        let Type::Owned(old_class) = &old_type else {
+            return Ok(new_type);
+        };
+        push_il_owned_content(p, &old_type);
+        let Some(inst) = foreign_cast_inst(p, &old_class.get_type(), &class.get_type()) else {
+            e0020(p.at(token), &owned_type);
+            return Err(());
+        };
+        p.push_il(inst);
+        push_il_new_owned(p, &owned_type);
+        return Ok(new_type);
+    }
+    let mut old_type = gen_il_read(expr, p, 0)?.get_type();
     if old_type == Type::Never {
         return Ok(new_type);
+    }
+    if let Type::Owned(class) = &old_type {
+        push_il_owned_content(p, &old_type);
+        old_type = class.get_type();
     }
     if new_type.get_type().has_unknown() {
         e0000(p.at(token), "type annotations needed for this cast");
         return Err(());
     }
     if let Some(inst) = foreign_cast_inst(p, &old_type, &new_type.get_type()) {
-        p.push_il_text(inst);
+        check_foreign(p, token, &old_type);
+        if matches!(inst, Inst::UnboxAny(_)) {
+            check_unboxed(p, token, &new_type.get_type());
+        }
+        p.push_il(inst);
         push_il_drop_unit(p, &new_type);
         return Ok(new_type);
     }
     if matches!(old_type, Type::Fn(..)) && old_type == new_type.get_type() {
         return Ok(new_type);
     }
-    let (castable, insts): (bool, &[&str]) = match new_type.get_type() {
-        Type::Numeric(Numeric::I32) => (
-            matches!(
-                old_type,
-                Type::Numeric(_) | Type::Float(_) | Type::Enum(..) | Type::Bool | Type::Char
-            ),
-            &["conv.i4"],
-        ),
-        Type::Numeric(Numeric::I64) => (
-            matches!(
-                old_type,
-                Type::Numeric(_) | Type::Float(_) | Type::Enum(..) | Type::Bool | Type::Char
-            ),
-            // `bool`と`char`は、符号のない値として拡張する
-            if matches!(old_type, Type::Bool | Type::Char) {
-                &["conv.u8"]
-            } else {
-                &["conv.i8"]
+    let is_number = matches!(old_type, Type::Numeric(_) | Type::Float(_)) || is_native(&old_type);
+    // 符号のない値は、上の桁を0で埋めて拡張する
+    let is_unsigned = old_type.is_unsigned()
+        || matches!(old_type, Type::Bool | Type::Char)
+        || old_type.il_keyword() == Some("native uint");
+    let (castable, insts): (bool, &[Inst]) = match new_type.get_type() {
+        Type::Numeric(ty) => (
+            is_number || matches!(old_type, Type::Enum(..) | Type::Bool | Type::Char),
+            match ty {
+                Numeric::I64 | Numeric::U64 if is_unsigned => &[Inst::ConvU8],
+                Numeric::U64 if matches!(old_type, Type::Float(_)) => &[Inst::ConvU8],
+                _ => &[ty.conv_inst()],
             },
         ),
-        Type::Float(Float::F32) => (
-            matches!(old_type, Type::Numeric(_) | Type::Float(_)),
-            &["conv.r4"],
+        Type::Float(ty) => (
+            is_number,
+            match ty {
+                Float::F32 if is_unsigned => &[Inst::ConvRUn, Inst::ConvR4],
+                Float::F32 => &[Inst::ConvR4],
+                _ if is_unsigned => &[Inst::ConvRUn, Inst::ConvR8],
+                _ => &[Inst::ConvR8],
+            },
         ),
-        Type::Float(Float::F64) => (
-            matches!(old_type, Type::Numeric(_) | Type::Float(_)),
-            &["conv.r8"],
+        ty if is_native(&ty) => (
+            is_number,
+            if is_unsigned {
+                &[Inst::ConvU]
+            } else {
+                &[Inst::ConvI]
+            },
         ),
-        Type::Bool => (old_type == Type::Bool, &["ldc.i4.0", "cgt"]),
+        Type::Bool => (old_type == Type::Bool, &[Inst::LdcI4(0), Inst::Cgt]),
         Type::Char => (
             matches!(old_type, Type::Char | Type::Numeric(_)),
-            &["conv.u2"],
+            &[Inst::ConvU2],
         ),
         _ => (false, &[]),
     };
@@ -132,71 +156,48 @@ pub(super) fn gen_il_cast(
     Ok(new_type)
 }
 
+/// `System.IntPtr`か`System.UIntPtr`か
+fn is_native(ty: &Type) -> bool {
+    matches!(ty.il_keyword(), Some("native int" | "native uint"))
+}
+
+/// .NETのオブジェクトから取り出した値は複製なので、後始末をすると、元の値の後始末と重なってしまう
+fn check_unboxed(p: &Program, token: &[Token], ty: &Type) {
+    let _ = check_dropped(
+        p.at(token),
+        p,
+        ty,
+        &format!("take a value of type `{ty}` out of a .NET object"),
+        |method| format!("its `{method}` would be called more than once"),
+        "keep the value in a variable or a `Vec` instead of a .NET object",
+    );
+}
+
 /// .NETの型から、または.NETの型に変換する命令。変換できない場合は`None`
-fn foreign_cast_inst(p: &Program, from: &Type, to: &Type) -> Option<String> {
-    let is_number = |ty: &Type| matches!(ty, Type::Numeric(_) | Type::Float(_));
-    let integer = |ty: &Type| ty.il_keyword().filter(|_| !ty.is_object());
-    let is_unsigned = |keyword: &str| keyword.contains('u');
-    match (integer(from), integer(to)) {
-        (Some(_), None) if !is_number(to) => return None,
-        (None, Some(_)) if !is_number(from) => return None,
-        (_, Some(to)) => {
-            return Some(
-                match to {
-                    "int8" => "conv.i1",
-                    "uint8" => "conv.u1",
-                    "int16" => "conv.i2",
-                    "uint16" => "conv.u2",
-                    "uint32" => "conv.u4",
-                    "uint64" => "conv.u8",
-                    "native int" => "conv.i",
-                    "native uint" => "conv.u",
-                    _ => return None,
-                }
-                .to_string(),
-            );
-        }
-        (Some(from), None) => {
-            return Some(match to {
-                Type::Numeric(Numeric::I64) => if is_unsigned(from) {
-                    "conv.u8"
-                } else {
-                    "conv.i8"
-                }
-                .to_string(),
-                Type::Float(Float::F32) => if is_unsigned(from) {
-                    "conv.r.un\n\tconv.r4"
-                } else {
-                    "conv.r4"
-                }
-                .to_string(),
-                Type::Float(_) => if is_unsigned(from) {
-                    "conv.r.un\n\tconv.r8"
-                } else {
-                    "conv.r8"
-                }
-                .to_string(),
-                _ => "conv.i4".to_string(),
-            });
-        }
-        (None, None) => (),
+fn foreign_cast_inst(p: &Program, from: &Type, to: &Type) -> Option<Inst> {
+    if matches!(from, Type::Ptr(..)) {
+        return None;
     }
     if matches!(to, Type::Enum(Some(_), ..)) && matches!(from, Type::Numeric(_)) {
         let is_long = p.library().is_ok_and(|library| library.is_long_enum(to));
-        return Some(if is_long { "conv.i8" } else { "conv.i4" }.to_string());
+        return Some(match is_long {
+            true if from.is_unsigned() => Inst::ConvU8,
+            true => Inst::ConvI8,
+            false => Inst::ConvI4,
+        });
     }
     let is_reference =
         |ty: &Type| matches!(ty, Type::Class(kind, Some(_), ..) if *kind != ClassKind::Struct);
     if is_reference(to) && p.conversion(from, to).is_some() {
         return Some(if from.may_be_valuetype() {
-            format!("box {}", from.to_ilstr())
+            Inst::Box(from.to_ilstr())
         } else {
-            "nop".to_string()
+            Inst::Nop
         });
     }
     if is_reference(from) && p.conversion(to, from).is_some() {
         // 実行時に、`to`型の値かどうかを検査する
-        return Some(format!("unbox.any {}", to.to_ilstr()));
+        return Some(Inst::UnboxAny(to.to_ilstr()));
     }
     None
 }
@@ -211,8 +212,11 @@ pub(super) fn gen_il_unaryop(
         UnaryOpKind::Not => {
             let ty = gen_il(expr, p, Access::Value)?;
             match ty.get_type() {
-                Type::Bool => p.push_il_insts(&["ldc.i4.0", "ceq"]),
-                Type::Numeric(_) => p.push_il_text("not"),
+                Type::Bool => p.push_il_insts(&[Inst::LdcI4(0), Inst::Ceq]),
+                Type::Numeric(_) => {
+                    p.push_il(Inst::Not);
+                    push_il_wrap(p, &ty.get_type());
+                }
                 Type::Never => (),
                 ty => e0000(
                     p.at(token),
@@ -224,7 +228,14 @@ pub(super) fn gen_il_unaryop(
         UnaryOpKind::Neg => {
             let ty = gen_il_operand(expr, p, 0)?;
             match ty.get_type() {
-                Type::Numeric(_) | Type::Float(_) => p.push_il_text("neg"),
+                ty if ty.is_unsigned() => {
+                    e0021(p.at(token), &ty);
+                    p.at(token).help("unsigned values cannot be negated");
+                }
+                Type::Numeric(_) | Type::Float(_) => {
+                    p.push_il(Inst::Neg);
+                    push_il_wrap(p, &ty.get_type());
+                }
                 Type::Never => (),
                 ty if p.implements(&ty, StdTrait::Neg) => {
                     push_il_operator(p.at(token), p, StdTrait::Neg, &ty)?
@@ -238,15 +249,24 @@ pub(super) fn gen_il_unaryop(
             }
             Ok(ty)
         }
-        UnaryOpKind::Ref => {
+        UnaryOpKind::Ref(kind) => {
             let ty = gen_il(expr, p, Access::Address)?;
             Ok(if ty.get_type() == Type::Never {
                 ty
             } else {
-                RRType::new(Type::Ptr(ty))
+                RRType::new(Type::Ptr(kind, ty))
             })
         }
         UnaryOpKind::Deref => unreachable!(),
+    }
+}
+
+/// `Box<T>`か`Type::Owned`の`ty`型の、中身の値を入れるフィールド
+pub(super) fn box_content(ty: &Type) -> IlField {
+    IlField {
+        ty: "!0".to_string(),
+        owner: ty.to_ilstr(),
+        name: "value".to_string(),
     }
 }
 
@@ -258,7 +278,7 @@ pub(super) fn gen_il_deref(
     expr: Node,
 ) -> Result<(RRType, bool)> {
     match gen_il(expr, p, Access::Receiver)?.get_type() {
-        Type::Ptr(ty) => {
+        Type::Ptr(_, ty) => {
             let is_address = access.needs_address(&ty.get_type());
             if !is_address {
                 push_il_load_indirect(p, &ty.get_type());
@@ -266,13 +286,15 @@ pub(super) fn gen_il_deref(
             }
             Ok((ty, is_address))
         }
-        Type::Box(ty) => {
-            let is_address = access != Access::Value && ty.get_type().is_valuetype();
-            p.push_il_text(format!(
-                "{} {}",
-                if is_address { "unbox" } else { "unbox.any" },
-                ty.to_ilstr()
-            ));
+        own_ty @ (Type::Box(_) | Type::Owned(_)) => {
+            let ty = own_ty.contents()[0].clone();
+            let is_address = access.needs_address(&ty.get_type());
+            let content = box_content(&own_ty);
+            p.push_il(if is_address {
+                Inst::Ldflda(content)
+            } else {
+                Inst::Ldfld(content)
+            });
             if !is_address {
                 push_il_drop_unit(p, &ty);
             }
@@ -285,26 +307,63 @@ pub(super) fn gen_il_deref(
     }
 }
 
-/// スタックにある2つの値を比較する命令。比較演算子でない場合は`None`
-fn compare_insts(kind: BinaryOpKind, is_float: bool) -> Option<&'static [&'static str]> {
+/// スタックにある2つの`ty`型の値を比較する命令。比較演算子でない場合は`None`
+fn compare_insts(kind: BinaryOpKind, ty: &Type) -> Option<&'static [Inst]> {
+    let is_unsigned = ty.is_unsigned();
+    // `<=`は「`>`ではない」で表すので、`NaN`の場合に`>`が成り立つことにする
+    let is_unordered = is_unsigned || matches!(ty, Type::Float(_));
     Some(match kind {
-        // `<=`は「`>`ではない」で表すので、`NaN`の場合に`>`が成り立つことにする
-        BinaryOpKind::Le if is_float => &["cgt.un", "ldc.i4.0", "ceq"],
-        BinaryOpKind::Ge if is_float => &["clt.un", "ldc.i4.0", "ceq"],
-        BinaryOpKind::Eq => &["ceq"],
-        BinaryOpKind::Lt => &["clt"],
-        BinaryOpKind::Gt => &["cgt"],
-        BinaryOpKind::Ne => &["ceq", "ldc.i4.0", "ceq"],
-        BinaryOpKind::Le => &["cgt", "ldc.i4.0", "ceq"],
-        BinaryOpKind::Ge => &["clt", "ldc.i4.0", "ceq"],
+        BinaryOpKind::Lt if is_unsigned => &[Inst::CltUn],
+        BinaryOpKind::Gt if is_unsigned => &[Inst::CgtUn],
+        BinaryOpKind::Le if is_unordered => &[Inst::CgtUn, Inst::LdcI4(0), Inst::Ceq],
+        BinaryOpKind::Ge if is_unordered => &[Inst::CltUn, Inst::LdcI4(0), Inst::Ceq],
+        BinaryOpKind::Eq => &[Inst::Ceq],
+        BinaryOpKind::Lt => &[Inst::Clt],
+        BinaryOpKind::Gt => &[Inst::Cgt],
+        BinaryOpKind::Ne => &[Inst::Ceq, Inst::LdcI4(0), Inst::Ceq],
+        BinaryOpKind::Le => &[Inst::Cgt, Inst::LdcI4(0), Inst::Ceq],
+        BinaryOpKind::Ge => &[Inst::Clt, Inst::LdcI4(0), Inst::Ceq],
         _ => return None,
     })
+}
+
+/// スタックにある2つの、整数か浮動小数点数の`ty`型の値を計算する命令。計算できない場合は`None`
+fn calculate_inst(kind: BinaryOpKind, ty: &Type) -> Option<Inst> {
+    let is_unsigned = ty.is_unsigned();
+    Some(match kind {
+        BinaryOpKind::Add => Inst::Add,
+        BinaryOpKind::Sub => Inst::Sub,
+        BinaryOpKind::Mul => Inst::Mul,
+        BinaryOpKind::Div if is_unsigned => Inst::DivUn,
+        BinaryOpKind::Div => Inst::Div,
+        BinaryOpKind::Rem if is_unsigned => Inst::RemUn,
+        BinaryOpKind::Rem => Inst::Rem,
+        _ if matches!(ty, Type::Float(_)) => return None,
+        BinaryOpKind::BitXor => Inst::Xor,
+        BinaryOpKind::BitAnd => Inst::And,
+        BinaryOpKind::BitOr => Inst::Or,
+        _ => return None,
+    })
+}
+
+/// 2つの文字列を受け取る、`System.String`の関数
+pub(super) fn string_fn(rettype: &str, name: &str) -> IlMethod {
+    IlMethod::new(rettype, "System.String", name, &["string", "string"])
+}
+
+/// スタックにある計算の結果のうち、`ty`型の範囲に入らない部分を捨てる
+fn push_il_wrap(p: &Program, ty: &Type) {
+    if let Type::Numeric(ty) = ty
+        && ty.is_small()
+    {
+        p.push_il(ty.conv_inst());
+    }
 }
 
 /// 2つの値の型が違うことを報告する
 pub fn report_mismatched_operands(at: Location, lhs: &Type, rhs: &Type) {
     e0012(at, lhs, rhs);
-    if let (Type::Ptr(ty), other) | (other, Type::Ptr(ty)) = (lhs, rhs)
+    if let (Type::Ptr(_, ty), other) | (other, Type::Ptr(_, ty)) = (lhs, rhs)
         && ty.get_type().unify(other).is_some()
     {
         at.help("add `*` to use the value that the reference points to");
@@ -328,7 +387,7 @@ fn gen_il_trait_comparison(
         if let Some(help) = p.suggest_cause(&causes) {
             let is_comparable = of_trait == StdTrait::Eq
                 && causes.len() == 1
-                && matches!(ltype, Type::Class(_, Some(_), ..));
+                && matches!(ltype, Type::Class(_, Some(_), ..) | Type::Owned(_));
             p.at(token).help(&if is_comparable {
                 format!("use `.Equals(..)`, or {help}")
             } else {
@@ -340,10 +399,10 @@ fn gen_il_trait_comparison(
     push_il_call_runtime(p.at(token), p, name, &[ltype])?;
     match kind {
         BinaryOpKind::Eq => (),
-        BinaryOpKind::Ne => p.push_il_insts(&["ldc.i4.0", "ceq"]),
+        BinaryOpKind::Ne => p.push_il_insts(&[Inst::LdcI4(0), Inst::Ceq]),
         _ => {
-            p.push_il_text("ldc.i4.0");
-            p.push_il_insts(compare_insts(kind, false).unwrap());
+            p.push_il(Inst::LdcI4(0));
+            p.push_il_insts(compare_insts(kind, &Type::Numeric(Numeric::I32)).unwrap());
         }
     }
     Ok(())
@@ -414,10 +473,20 @@ pub(super) fn gen_il_binaryop(
             ty.clone()
         }
     };
-    let lhs_ty = gen_il_operand(lhs, p, 0)?.get_type();
+    let gen_il_side = if kind.is_comparison() {
+        gen_il_read
+    } else {
+        gen_il_operand
+    };
+    let mut operands = Operands::new(std::slice::from_ref(&rhs), 1);
+    let lhs_ty = gen_il_side(lhs, p, 0)?.get_type();
+    if !kind.is_comparison() {
+        operands.push(p, &lhs_ty);
+    }
     let ltype = load(&lhs_ty);
-    let rhs_ty = gen_il_operand(rhs, p, 1)?.get_type();
+    let rhs_ty = gen_il_side(rhs, p, 1)?.get_type();
     let rtype = load(&rhs_ty);
+    operands.finish(p);
     if ltype == Type::Never {
         return Ok(RRType::new(ltype));
     }
@@ -429,21 +498,18 @@ pub(super) fn gen_il_binaryop(
             e0024(p.at(token), kind, &ltype, &rtype);
             return Err(());
         }
-        if rtype == Type::Numeric(Numeric::I64) {
-            p.push_il_text("conv.i4");
+        if matches!(rtype, Type::Numeric(ty) if ty.is_long()) {
+            p.push_il(Inst::ConvI4);
         }
-        p.push_il_text(if kind == BinaryOpKind::Shl {
-            "shl"
-        } else {
-            "shr"
+        p.push_il(match kind {
+            BinaryOpKind::Shl => Inst::Shl,
+            _ if ltype.is_unsigned() => Inst::ShrUn,
+            _ => Inst::Shr,
         });
+        push_il_wrap(p, &ltype);
         return Ok(RRType::new(ltype));
     }
-    match (
-        &ltype,
-        kind,
-        compare_insts(kind, matches!(ltype, Type::Float(_))),
-    ) {
+    match (&ltype, kind, compare_insts(kind, &ltype)) {
         (Type::Numeric(_) | Type::Float(_) | Type::Char | Type::Bool, _, Some(insts)) => {
             p.push_il_insts(insts)
         }
@@ -451,32 +517,35 @@ pub(super) fn gen_il_binaryop(
         (Type::Enum(Some(_), ..), BinaryOpKind::Eq | BinaryOpKind::Ne, Some(insts)) => {
             p.push_il_insts(insts)
         }
-        (Type::Enum(Some(_), ..), BinaryOpKind::BitXor, _) => p.push_il_text("xor"),
-        (Type::Enum(Some(_), ..), BinaryOpKind::BitAnd, _) => p.push_il_text("and"),
-        (Type::Enum(Some(_), ..), BinaryOpKind::BitOr, _) => p.push_il_text("or"),
-        (Type::Numeric(_) | Type::Float(_), BinaryOpKind::Add, _) => p.push_il_text("add"),
-        (Type::Numeric(_) | Type::Float(_), BinaryOpKind::Sub, _) => p.push_il_text("sub"),
-        (Type::Numeric(_) | Type::Float(_), BinaryOpKind::Mul, _) => p.push_il_text("mul"),
-        (Type::Numeric(_) | Type::Float(_), BinaryOpKind::Div, _) => p.push_il_text("div"),
-        (Type::Numeric(_) | Type::Float(_), BinaryOpKind::Rem, _) => p.push_il_text("rem"),
-        (Type::Numeric(_), BinaryOpKind::BitXor, _) => p.push_il_text("xor"),
-        (Type::Numeric(_), BinaryOpKind::BitAnd, _) => p.push_il_text("and"),
-        (Type::Numeric(_), BinaryOpKind::BitOr, _) => p.push_il_text("or"),
+        (Type::Enum(Some(_), ..), BinaryOpKind::BitXor, _) => p.push_il(Inst::Xor),
+        (Type::Enum(Some(_), ..), BinaryOpKind::BitAnd, _) => p.push_il(Inst::And),
+        (Type::Enum(Some(_), ..), BinaryOpKind::BitOr, _) => p.push_il(Inst::Or),
+        (Type::Numeric(_) | Type::Float(_), _, None) => {
+            let Some(inst) = calculate_inst(kind, &ltype) else {
+                report_operands(p.at(token), p, kind, &ltype, &rtype);
+                return Err(());
+            };
+            p.push_il(inst);
+            push_il_wrap(p, &ltype);
+        }
 
         (Type::String, BinaryOpKind::Add, _) => {
-            p.push_il_text("call string System.String::Concat(string, string)")
+            p.push_il(Inst::Call(string_fn("string", "Concat")))
         }
         (Type::String, BinaryOpKind::Eq, _) => {
-            p.push_il_text("call bool System.String::op_Equality(string, string)")
+            p.push_il(Inst::Call(string_fn("bool", "op_Equality")))
         }
         (Type::String, BinaryOpKind::Ne, _) => {
-            p.push_il_text("call bool System.String::op_Inequality(string, string)")
+            p.push_il(Inst::Call(string_fn("bool", "op_Inequality")))
         }
         (Type::String, _, Some(insts)) => {
-            p.push_il_insts(&[
-                "callvirt instance int32 System.String::CompareTo(string)",
-                "ldc.i4.0",
-            ]);
+            p.push_il(Inst::Callvirt(IlMethod::instance(
+                "int32",
+                "System.String",
+                "CompareTo",
+                &["string"],
+            )));
+            p.push_il(Inst::LdcI4(0));
             p.push_il_insts(insts);
         }
         (_, _, Some(_)) if ltype.unify(&rtype).is_some() => {
@@ -514,16 +583,16 @@ pub(super) fn gen_il_shortcircuitop(
     let end_label = format!("IL_end{}", label_seq());
     // 左辺だけで決まる場合の値と、その場合に右辺を飛ばす命令
     let (value, branch) = match kind {
-        ShortCircuitOpKind::And => ("ldc.i4.0", "brfalse"),
-        ShortCircuitOpKind::Or => ("ldc.i4.1", "brtrue"),
+        ShortCircuitOpKind::And => (0, Inst::Brfalse(end_label.clone())),
+        ShortCircuitOpKind::Or => (1, Inst::Brtrue(end_label.clone())),
     };
-    p.push_il_text(value);
+    p.push_il(Inst::LdcI4(value));
     let stacked = p.stacked.replace(p.stacked.get() + 1);
     let lty = gen_il_condition(p, lhs);
     p.stacked.set(stacked);
     lty?;
-    p.push_il_text(format!("{branch} {end_label}"));
-    p.push_il_text("pop");
+    p.push_il(branch);
+    p.push_il(Inst::Pop);
     gen_il_condition(p, rhs)?;
     p.push_il_label(&end_label);
     Ok(RRType::new(Type::Bool))

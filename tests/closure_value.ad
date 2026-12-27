@@ -221,14 +221,14 @@ fn references() {
     assert_eq!(7, sum(&point));
     assert_eq!(11, sum(&Point { x: 5, y: 6 }));
 
-    let add = |p: &Point, n: i32| { p.x += n; };
-    add(&point, 10);
-    let add: fn(&Point) = |p| p.add(100);
-    add(&point);
+    let add = |p: &mut Point, n: i32| { p.x += n; };
+    add(&mut point, 10);
+    let add: fn(&mut Point) = |p| p.add(100);
+    add(&mut point);
     assert_eq!(113, point.x);
 
-    let y: fn(&Point) -> &i32 = |p| &p.y;
-    *y(&point) = 8;
+    let y: fn(&mut Point) -> &mut i32 = |p| &mut p.y;
+    *y(&mut point) = 8;
     assert_eq!(8, point.y);
 
     let mut getters: Vec<fn(&Point) -> i32> = Vec::new();

@@ -28,6 +28,7 @@ pub enum StdTrait {
     Default,
     Display,
     Div,
+    Drop,
     Eq,
     Iterator,
     Mul,
@@ -39,13 +40,14 @@ pub enum StdTrait {
 }
 
 impl StdTrait {
-    const ALL: [StdTrait; 14] = [
+    const ALL: [StdTrait; 15] = [
         StdTrait::Add,
         StdTrait::Clone,
         StdTrait::Copy,
         StdTrait::Default,
         StdTrait::Display,
         StdTrait::Div,
+        StdTrait::Drop,
         StdTrait::Eq,
         StdTrait::Iterator,
         StdTrait::Mul,
@@ -65,6 +67,7 @@ impl StdTrait {
             StdTrait::Default => ("default", "Default"),
             StdTrait::Display => ("fmt", "Display"),
             StdTrait::Div => ("ops", "Div"),
+            StdTrait::Drop => ("ops", "Drop"),
             StdTrait::Eq => ("cmp", "Eq"),
             StdTrait::Iterator => ("iter", "Iterator"),
             StdTrait::Mul => ("ops", "Mul"),
@@ -112,7 +115,7 @@ impl StdTrait {
 
     /// 演算子で値を計算するためのトレイトか
     pub fn is_operator(self) -> bool {
-        self.location().0 == "ops"
+        self.location().0 == "ops" && self != StdTrait::Drop
     }
 
     /// 値を計算するための演算子。`-a`と`a - b`は、同じ書き方になる
@@ -213,7 +216,7 @@ impl<'a> TraitDef<'a> {
         Type::Trait(self.path.clone(), self.name.clone())
     }
 
-    fn is(&self, ty: &Type) -> bool {
+    pub fn is(&self, ty: &Type) -> bool {
         matches!(ty, Type::Trait(path, name) if *name == self.name && *path == self.path)
     }
 
@@ -371,14 +374,22 @@ fn corresponding_parts(l: &Type, r: &Type) -> Option<Vec<(RRType, RRType)>> {
         |l: &[RRType], r: &[RRType]| l.iter().cloned().zip(r.iter().cloned()).collect::<Vec<_>>();
     match (l, r) {
         (Type::Box(l), Type::Box(r))
+        | (Type::Owned(l), Type::Owned(r))
         | (Type::Vec(l), Type::Vec(r))
-        | (Type::Array(l), Type::Array(r))
-        | (Type::Ptr(l), Type::Ptr(r)) => Some(vec![(l.clone(), r.clone())]),
+        | (Type::ForeignArray(l), Type::ForeignArray(r))
+        | (Type::Ptr(_, l), Type::Ptr(_, r)) => Some(vec![(l.clone(), r.clone())]),
+        // 標準ライブラリの`[T; _]`は、どの長さの配列にも当てはまる
+        (Type::Array(l, llen), Type::Array(r, rlen))
+            if llen == rlen || llen.is_none() || rlen.is_none() =>
+        {
+            Some(vec![(l.clone(), r.clone())])
+        }
         (Type::Fn(lparams, lret), Type::Fn(rparams, rret) | Type::Closure(rparams, rret))
             if lparams.len() == rparams.len() =>
         {
             Some([zip(lparams, rparams), vec![(lret.clone(), rret.clone())]].concat())
         }
+        (Type::Tuple(l), Type::Tuple(r)) if l.len() == r.len() => Some(zip(l, r)),
         (Type::Class(.., largs), Type::Class(.., rargs))
             if largs.len() == rargs.len() && l.is_same_definition(r) =>
         {

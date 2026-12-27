@@ -1,5 +1,7 @@
 // 値の複製
 
+use crate::rt;
+
 /// 同じ値をもう1つ作れる型。`Copy`の型は、`impl`を書かなくても`Clone`になる
 pub trait Clone {
     fn clone(&self) -> Self;
@@ -21,6 +23,52 @@ impl<T: Clone> Clone for Vec<T> {
     }
 }
 
+impl<T: Clone> Clone for [T; _] {
+    fn clone(&self) -> [T; _] {
+        let mut items = Vec::new();
+        let mut i = 0;
+        while i < self.len() {
+            items.push(self[i].clone());
+            i += 1;
+        }
+        // 同じ長さの配列を作って、複製した値を移動する。元の値の後始末は、`self`の所有者が行う
+        let cloned = self.Clone() as [T; _];
+        items.CopyTo(&cloned);
+        rt::vec::keep(&mut items, 0, 0);
+        cloned
+    }
+}
+
 impl<T: Clone> Clone for Box<T> {
     fn clone(&self) -> Box<T> { Box::new((**self).clone()) }
+}
+
+// タプル
+
+impl<A: Clone> Clone for (A,) {
+    fn clone(&self) -> (A,) { (self.0.clone(),) }
+}
+
+impl<A: Clone, B: Clone> Clone for (A, B) {
+    fn clone(&self) -> (A, B) { (self.0.clone(), self.1.clone()) }
+}
+
+impl<A: Clone, B: Clone, C: Clone> Clone for (A, B, C) {
+    fn clone(&self) -> (A, B, C) { (self.0.clone(), self.1.clone(), self.2.clone()) }
+}
+
+impl<A: Clone, B: Clone, C: Clone, D: Clone> Clone for (A, B, C, D) {
+    fn clone(&self) -> (A, B, C, D) { (self.0.clone(), self.1.clone(), self.2.clone(), self.3.clone()) }
+}
+
+impl<A: Clone, B: Clone, C: Clone, D: Clone, E: Clone> Clone for (A, B, C, D, E) {
+    fn clone(&self) -> (A, B, C, D, E) { (self.0.clone(), self.1.clone(), self.2.clone(), self.3.clone(), self.4.clone()) }
+}
+
+impl<A: Clone, B: Clone, C: Clone, D: Clone, E: Clone, F: Clone> Clone for (A, B, C, D, E, F) {
+    fn clone(&self) -> (A, B, C, D, E, F) { (self.0.clone(), self.1.clone(), self.2.clone(), self.3.clone(), self.4.clone(), self.5.clone()) }
+}
+
+impl<A: Clone, B: Clone, C: Clone, D: Clone, E: Clone, F: Clone, G: Clone> Clone for (A, B, C, D, E, F, G) {
+    fn clone(&self) -> (A, B, C, D, E, F, G) { (self.0.clone(), self.1.clone(), self.2.clone(), self.3.clone(), self.4.clone(), self.5.clone(), self.6.clone()) }
 }

@@ -407,6 +407,34 @@ pub fn new_variable_node<'a>(obj: &Rc<RefCell<Object>>, token: &'a [Token]) -> N
     }
 }
 
+pub fn new_array_node<'a>(items: Vec<Node<'a>>, token: &'a [Token]) -> Node<'a> {
+    Node {
+        kind: NodeKind::Array {
+            ty: RRType::new(Type::Unknown),
+            items,
+        },
+        token,
+    }
+}
+
+pub fn new_tuple_node<'a>(items: Vec<Node<'a>>, token: &'a [Token]) -> Node<'a> {
+    Node {
+        kind: NodeKind::Tuple { items },
+        token,
+    }
+}
+
+pub fn new_repeat_node<'a>(value: Node<'a>, len: usize, token: &'a [Token]) -> Node<'a> {
+    Node {
+        kind: NodeKind::Repeat {
+            ty: RRType::new(Type::Unknown),
+            value: Box::new(value),
+            len,
+        },
+        token,
+    }
+}
+
 pub fn new_array_ref_node<'a>(expr: Node<'a>, idx: Node<'a>, token: &'a [Token]) -> Node<'a> {
     Node {
         kind: NodeKind::ArrayRef {
@@ -436,6 +464,25 @@ pub fn new_let_node<'a>(
         kind: NodeKind::Let {
             obj,
             init: init.map(Box::new),
+        },
+        token,
+    }
+}
+
+/// `ty`は、`init`の型。書いていない場合は、型検査で決まる
+pub fn new_let_pattern_node<'a>(
+    kind: MatchKind,
+    pattern: Pattern<'a>,
+    ty: RRType,
+    init: Node<'a>,
+    token: &'a [Token],
+) -> Node<'a> {
+    Node {
+        kind: NodeKind::LetPattern {
+            kind,
+            pattern: Box::new(pattern),
+            ty,
+            init: Box::new(init),
         },
         token,
     }

@@ -4,7 +4,8 @@ use crate::dotnet::assembly::{MAX_NESTING, TypeId, strip_arity};
 use crate::dotnet::metadata::read_compressed;
 use crate::program::class::ClassKind;
 use crate::program::library::{Library, Result};
-use crate::program::types::{RRType, Type, TypeArgs, TypeParam};
+use crate::program::types::{MAX_TUPLE_LEN, RRType, RefKind, Type, TypeArgs, TypeParam};
+use std::collections::HashSet;
 
 impl Library {
     pub(super) fn type_of(&self, id: TypeId) -> Result<Type> {
@@ -40,6 +41,9 @@ impl Library {
             .collect::<Vec<_>>();
         match (path.join(".").as_str(), strip_arity(&name), &args[..]) {
             ("System.Collections.Generic", "List", [item]) => return Ok(Type::Vec(item.clone())),
+            ("System", "ValueTuple", [_, ..]) if args.len() <= MAX_TUPLE_LEN => {
+                return Ok(Type::Tuple(args));
+            }
             ("System", "Action", _) => return Ok(Type::Fn(args, RRType::new(Type::Unit))),
             ("System", "Func", [params @ .., rettype]) => {
                 return Ok(Type::Fn(params.to_vec(), rettype.clone()));
@@ -66,11 +70,41 @@ impl Library {
                     Some((parent, name)) => {
                         (ClassKind::NestedClass(parent.to_string()), name.to_string())
                     }
+                    None if self.is_disposable(id) => (ClassKind::Disposable, name),
                     None => (ClassKind::Class, name),
                 };
                 Type::Class(kind, reference, path, name, base.map(RRType::new), args)
             }
         })
+    }
+
+    /// 使い終わった時に、`Dispose`を呼び出すクラスか
+    fn is_disposable(&self, id: TypeId) -> bool {
+        let Some(disposable) = self.assemblies.find("System.IDisposable") else {
+            return false;
+        };
+        // 終わる前に`Dispose`を呼び出すと、例外になる
+        let task = self.assemblies.find("System.Threading.Tasks.Task");
+        let mut pending = [vec![id], self.assemblies.bases(id)].concat();
+        if self.assemblies.def(id).is_interface()
+            || task.is_some_and(|task| pending.contains(&task))
+        {
+            return false;
+        }
+        // 壊れたアセンブリでは、インターフェースが循環していることもある
+        let mut visited = HashSet::new();
+        while let Some(id) = pending.pop() {
+            if id == disposable {
+                return true;
+            }
+            if visited.insert(id) {
+                let interfaces = self.assemblies.interfaces(id).iter();
+                pending.extend(
+                    interfaces.filter_map(|token| self.assemblies.resolve(id.assembly, *token)),
+                );
+            }
+        }
+        false
     }
 
     /// エラーに表示する、名前空間を含まない名前
@@ -122,13 +156,13 @@ impl Library {
             0x1C => system("Object"),
             // 配列は、関数の引数と戻り値としてだけ使える
             0x10 => match self.decode_nested(id, signature, depth)? {
-                Type::Array(_) => Err("a reference to an array".to_string()),
+                Type::ForeignArray(_) => Err("a reference to an array".to_string()),
                 Type::Action(_) => Err("a reference to `System.Action`".to_string()),
-                ty => Ok(Type::Ptr(RRType::new(ty))),
+                ty => Ok(Type::Ptr(RefKind::Mut, RRType::new(ty))),
             },
             0x1D => match self.decode_nested(id, signature, depth)? {
-                Type::Array(_) => Err("a nested array".to_string()),
-                ty => Ok(Type::Array(RRType::new(ty))),
+                Type::ForeignArray(_) => Err("a nested array".to_string()),
+                ty => Ok(Type::ForeignArray(RRType::new(ty))),
             },
             0x11 | 0x12 => {
                 let token = read(signature)?;
@@ -142,9 +176,11 @@ impl Library {
                 let ty = self.type_of(generic)?;
                 let args = (0..read(signature)?)
                     .map(|_| match self.decode_nested(id, signature, depth)? {
-                        Type::Ptr(_) => Err(self.describe(generic)),
+                        Type::Ptr(..) => Err(self.describe(generic)),
                         // `Vec`の要素や、クロージャの仮引数にすると、配列の値を使えてしまう
-                        Type::Array(_) if matches!(ty, Type::Vec(_) | Type::Fn(..)) => {
+                        Type::ForeignArray(_)
+                            if matches!(ty, Type::Vec(_) | Type::Tuple(_) | Type::Fn(..)) =>
+                        {
                             Err(self.describe(generic))
                         }
                         // 型引数にすると、`fn`型に変換できない
@@ -178,7 +214,7 @@ impl Library {
     /// フィールドの型
     pub(super) fn decode_field(&self, id: TypeId, signature: &[u8]) -> Result<Type> {
         match self.decode(id, &mut signature.get(1..).unwrap_or_default())? {
-            ty @ (Type::Array(_) | Type::Action(_)) => Err(ty.to_string()),
+            ty @ (Type::ForeignArray(_) | Type::Action(_)) => Err(ty.to_string()),
             ty => Ok(ty),
         }
     }

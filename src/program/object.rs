@@ -3,6 +3,7 @@
 use crate::program::namespace::Visibility;
 use crate::program::types::RRType;
 use std::cell::RefCell;
+use std::collections::BTreeSet;
 use std::rc::Rc;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -21,9 +22,13 @@ pub struct Object {
     /// 宣言した時から値が入っているか
     pub assigned: bool,
     pub mutable: bool,
+    /// プログラムの中で、値を使う場所の数。代入する場所は含まない
+    pub reads: usize,
     /// クロージャが参照する変数の場合は、変数を区別する番号。
     /// 関数が終わった後も使えるように、`library/std.il`の`cell`に値を入れて、クロージャと共有する
     pub cell: Option<usize>,
+    /// 変数の中の、他の場所に移動することがある部分。変数の全体は含まない。値の移動の検査で決まる
+    pub moved_parts: BTreeSet<Vec<String>>,
     /// フィールドの公開範囲
     pub vis: Visibility,
     /// ジェネリックな型のフィールドの場合は、型引数を実際の型に置き換える前の型
@@ -41,7 +46,9 @@ impl Object {
             ty,
             assigned: false,
             mutable,
+            reads: 0,
             cell: None,
+            moved_parts: BTreeSet::new(),
             vis: Visibility::PUBLIC,
             declared: None,
             is_caller_location: false,
@@ -57,6 +64,11 @@ impl Object {
 
     pub fn is_mutable(&self) -> bool {
         self.mutable
+    }
+
+    /// 値を使わない`_`か
+    pub fn is_ignored(&self) -> bool {
+        self.name.starts_with(IGNORED_PREFIX)
     }
 
     /// メソッドの`&self`か`&mut self`か
@@ -92,6 +104,14 @@ impl EnumObject {
 }
 
 type Vars = Vec<Rc<RefCell<Object>>>;
+
+/// 値を使わない`_`の、内部での名前の先頭
+const IGNORED_PREFIX: &str = "<ignored>";
+
+/// `_`と書いた変数や仮引数の、他とぶつからない名前
+pub fn ignored_name() -> String {
+    format!("{IGNORED_PREFIX}{}", crate::seq!())
+}
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct SymbolTable {

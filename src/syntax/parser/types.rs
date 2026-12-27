@@ -11,6 +11,12 @@
 //!     TYPES
 //!   | ReferenceType
 //!   | FunctionType
+//!   | ArrayType
+//!   | TupleType
+//! TupleType :
+//!     `(` ( TypeNoBounds ( `,` TypeNoBounds ) * `,` ? ) ? `)`
+//! ArrayType :
+//!     `[` TypeNoBounds `;` INTEGER_LITERAL `]`
 //! ReferenceType :
 //!     `&` TypeNoBounds
 //! FunctionType :
@@ -19,15 +25,16 @@
 //!     ( IDENTIFIER `:` ) ? Type
 //! ```
 
-use crate::error::{Location, e0000, e0002, e0009};
+use crate::error::{Location, e0000, e0002, e0008};
 use crate::program::assoc::{AssocType, assoc_name};
 use crate::program::class::{Impl, ImplKind};
 use crate::program::resolve::named_type::NamedType;
-use crate::program::types::{MAX_FN_PARAMS, RRType, Type};
+use crate::program::types::{MAX_ARRAY_LEN, MAX_FN_PARAMS, MAX_TUPLE_LEN, RRType, RefKind, Type};
+use crate::standard::is_std;
 use crate::syntax::ast::Path;
 use crate::syntax::keyword::Keyword;
 use crate::syntax::parser::Parser;
-use crate::syntax::token::{Delimiter, Token, TokenKind};
+use crate::syntax::token::{Delimiter, LiteralKind, Token, TokenKind};
 
 impl<'a> Parser<'a> {
     /// 関数の中で書く型。推論できる部分は、`_`で省略できる
@@ -64,18 +71,32 @@ impl<'a> Parser<'a> {
         self.nested(Self::parse_type)
     }
 
+    /// `&`の後ろの`mut`
+    pub(super) fn parse_ref_kind(&mut self) -> RefKind {
+        if self.eat_keyword(Keyword::Mut) {
+            RefKind::Mut
+        } else {
+            RefKind::Shared
+        }
+    }
+
     fn parse_type(&mut self) -> Option<RRType> {
         if self.eat(TokenKind::And) {
-            Some(RRType::new(Type::Ptr(self.type_no_bounds()?)))
+            let kind = self.parse_ref_kind();
+            Some(RRType::new(Type::Ptr(kind, self.type_no_bounds()?)))
         } else if self.eat(TokenKind::AndAnd) {
-            Some(RRType::new(Type::Ptr(RRType::new(Type::Ptr(
-                self.type_no_bounds()?,
-            )))))
+            let kind = self.parse_ref_kind();
+            let inner = RRType::new(Type::Ptr(kind, self.type_no_bounds()?));
+            Some(RRType::new(Type::Ptr(RefKind::Shared, inner)))
         } else if let TokenKind::Type(ty) = self.token_kind() {
             self.bump();
             Some(RRType::new(ty.clone()))
         } else if self.eat_unit() {
             Some(RRType::new(Type::Unit))
+        } else if self.eat(TokenKind::OpenDelim(Delimiter::Parenthesis)) {
+            self.parse_tuple_type()
+        } else if self.eat(TokenKind::OpenDelim(Delimiter::Bracket)) {
+            self.parse_array_type()
         } else if self.eat_keyword(Keyword::SelfUpper) {
             let self_ty = self.self_type()?.self_ty.clone();
             Some(if self.eat(TokenKind::PathSep) {
@@ -118,9 +139,7 @@ impl<'a> Parser<'a> {
                 if !rest.is_empty() {
                     e0000(
                         self.at(begin..self.idx),
-                        &format!(
-                            "[compiler unimplemented!()] the associated type of `{param}::{name}`"
-                        ),
+                        &format!("the associated types of `{param}::{name}` are not supported yet"),
                     );
                     self.at(begin..self.idx).help(&format!(
                         "use another generic parameter, such as `T` of `{param}: Trait<{name} = T>`"
@@ -134,6 +153,110 @@ impl<'a> Parser<'a> {
             e0002(self.here());
             None
         }
+    }
+
+    /// 次の型が、`(T, U)`や`[T; 3]`のように、名前のない型か
+    pub(super) fn is_builtin_type(&self) -> bool {
+        matches!(
+            self.token_kind(),
+            TokenKind::OpenDelim(Delimiter::Parenthesis | Delimiter::Bracket)
+                | TokenKind::And
+                | TokenKind::Keyword(Keyword::Fn)
+        )
+    }
+
+    /// `(T, U)`の、`(`より後ろ。`(T)`は、`T`と同じ型になる
+    fn parse_tuple_type(&mut self) -> Option<RRType> {
+        let begin = self.idx - 1;
+        let mut types = vec![];
+        let mut has_comma = false;
+        while !self.eat_close(Delimiter::Parenthesis) {
+            let type_idx = self.idx;
+            let ty = self.type_no_bounds()?;
+            let type_end = self.idx;
+            has_comma = self.eat(TokenKind::Comma);
+            if matches!(ty.get_type(), Type::Ptr(..)) && (has_comma || !types.is_empty()) {
+                e0000(
+                    self.at(type_idx..type_end),
+                    "cannot store a reference in a tuple",
+                );
+            }
+            types.push(ty);
+            if !has_comma && !self.check(TokenKind::CloseDelim(Delimiter::Parenthesis)) {
+                e0008(self.here(), TokenKind::CloseDelim(Delimiter::Parenthesis));
+                self.close_delimiter(Delimiter::Parenthesis);
+                break;
+            }
+        }
+        if types.len() == 1 && !has_comma {
+            return types.pop();
+        }
+        self.check_tuple_len(begin, types.len());
+        Some(RRType::new(Type::Tuple(types)))
+    }
+
+    /// `begin`から始まるタプルの、値の数を調べる
+    pub(super) fn check_tuple_len(&self, begin: usize, len: usize) {
+        if len > MAX_TUPLE_LEN {
+            let at = self.at(begin..self.idx);
+            e0000(
+                at,
+                &format!("a tuple can have at most {MAX_TUPLE_LEN} values, but this has {len}"),
+            );
+            at.help("define a struct, so that each value has a name");
+        }
+    }
+
+    /// `[T; 3]`の、`[`より後ろ
+    fn parse_array_type(&mut self) -> Option<RRType> {
+        let begin = self.idx - 1;
+        let ty = self.type_no_bounds()?;
+        if self.eat(TokenKind::CloseDelim(Delimiter::Bracket)) {
+            let at = self.at(begin..self.idx);
+            e0000(at, "slices are not supported yet");
+            at.help("use an array such as `[i32; 3]`, or `Vec<i32>`");
+            return Some(RRType::new(Type::Vec(ty)));
+        }
+        self.expect(TokenKind::Semi);
+        let is_any = is_std(&self.current_mod)
+            && matches!(self.token_kind(), TokenKind::Identifier(name) if name == "_");
+        let len = if is_any {
+            self.bump();
+            self.expect(TokenKind::CloseDelim(Delimiter::Bracket));
+            None
+        } else {
+            Some(self.parse_array_len())
+        };
+        Some(RRType::new(Type::Array(ty, len)))
+    }
+
+    /// `[T; 3]`か`[value; 3]`の、`;`より後ろ
+    pub(super) fn parse_array_len(&mut self) -> usize {
+        let len = match self.token_kind() {
+            TokenKind::Literal(LiteralKind::Integer(len)) => *len,
+            _ => {
+                e0000(
+                    self.here(),
+                    "the length of an array must be an integer literal",
+                );
+                self.here()
+                    .help("use `Vec` if the length is decided when the program runs");
+                self.close_delimiter(Delimiter::Bracket);
+                return 0;
+            }
+        };
+        let len = usize::try_from(len)
+            .ok()
+            .filter(|len| *len <= MAX_ARRAY_LEN);
+        if len.is_none() {
+            e0000(
+                self.here(),
+                &format!("the length of an array must be at most {MAX_ARRAY_LEN}"),
+            );
+        }
+        self.bump();
+        self.expect(TokenKind::CloseDelim(Delimiter::Bracket));
+        len.unwrap_or(0)
     }
 
     /// 型引数`param`の、`name`という名前の関連型。`begin`は、`param`の位置
@@ -254,19 +377,19 @@ impl<'a> Parser<'a> {
             }
             let param_idx = self.idx;
             let param = self.type_no_bounds()?;
-            if let Type::Ptr(ty) = param.get_type()
-                && matches!(ty.get_type(), Type::Ptr(_))
+            if let Type::Ptr(_, ty) = param.get_type()
+                && matches!(ty.get_type(), Type::Ptr(..))
             {
                 e0000(
                     self.at(param_idx..self.idx),
-                    "[compiler unimplemented!()] a function value with a reference to a reference",
+                    "function values with a reference to a reference are not supported yet",
                 );
             }
             params.push(param);
             if !self.eat(TokenKind::Comma)
                 && !self.check(TokenKind::CloseDelim(Delimiter::Parenthesis))
             {
-                e0009(self.here());
+                e0008(self.here(), TokenKind::CloseDelim(Delimiter::Parenthesis));
                 self.close_delimiter(Delimiter::Parenthesis);
                 break;
             }
@@ -319,6 +442,7 @@ impl<'a> Parser<'a> {
     pub(super) fn path(&self, segments: Vec<String>) -> Path {
         Path {
             scope: self.current_mod.clone(),
+            is_outer: self.outer_names.contains(&segments[0]),
             segments,
             base: None,
             generics: vec![],

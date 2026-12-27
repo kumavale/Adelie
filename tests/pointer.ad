@@ -1,4 +1,4 @@
-fn swap(x: &i32, y: &i32) {
+fn swap(x: &mut i32, y: &mut i32) {
     let tmp:i32=*x;
     *x=*y;
     *y=tmp;
@@ -7,19 +7,19 @@ struct Point { x: i32, y: i32 }
 impl Point {
     fn sum(&self) -> i32 { self.x + self.y }
     fn reset(&mut self) { *self = Point { x: 0, y: 0 }; }
-    fn me(&self) -> &Point { self }
+    fn me(&mut self) -> &mut Point { self }
     fn sum_by_ref(&self) -> i32 { let me = self; sum(self) + me.sum() }
 }
 struct Line { from: Point, name: string, history: Vec<i32> }
 enum Color { Red, Blue }
 
 fn sum(p: &Point) -> i32 { p.x + p.y }
-fn swap_points(a: &Point, b: &Point) {
+fn swap_points(a: &mut Point, b: &mut Point) {
     let tmp = Point { x: a.x, y: a.y };
     *a = Point { x: b.x, y: b.y };
     *b = Point { x: tmp.x, y: tmp.y };
 }
-fn edit(line: &Line) {
+fn edit(line: &mut Line) {
     line.from.x = 5;
     line.from = Point { x: line.from.x + 1, y: 7 };
     line.name = "edited";
@@ -27,58 +27,58 @@ fn edit(line: &Line) {
     line.history.push(9);
     line.history[0] = line.from.sum();
 }
-fn set_blue(color: &Color) { *color = Color::Blue; }
+fn set_blue(color: &mut Color) { *color = Color::Blue; }
 
 fn main() {
     assert_eq!(3, { let x:i32=3; *&x });
     assert_eq!(3, { let x:i32=3; let y:&i32=&x; let z:&&i32=&y; **z });
     assert_eq!(3, { let a:i32=3; let b:&i32=&a; let c:&&i32=&b; let d:&&&i32=&c; let e:&&&&i32=&d; ****e });
-    assert_eq!(5, { let x:i32=3; let y:&i32=&x; *y=5; x });
-    assert_eq!(3, { let x:i32=3; let y:i32=5; swap(&x, &y); y });
-    assert_eq!(5, { let x:i32=3; let y:i32=5; swap(&x, &y); x });
+    assert_eq!(5, { let mut x:i32=3; let y:&mut i32=&mut x; *y=5; x });
+    assert_eq!(3, { let mut x:i32=3; let mut y:i32=5; swap(&mut x, &mut y); y });
+    assert_eq!(5, { let mut x:i32=3; let mut y:i32=5; swap(&mut x, &mut y); x });
 
     // 変数以外の参照
     let mut p = Point { x: 1, y: 2 };
-    swap(&p.x, &p.y);
+    swap(&mut p.x, &mut p.y);
     assert_eq!(2, p.x);
     assert_eq!(1, p.y);
-    assert_eq!(3, { let x:i32=5; swap(&x, &(1 + 2)); x });
+    assert_eq!(3, { let mut x:i32=5; swap(&mut x, &mut (1 + 2)); x });
 
     // いろいろな型の参照
-    assert_eq!(5, { let mut a = 1; let p = &a; *p = 5; a });
-    assert_eq!(7, { let mut a = 1; let p = &a; *p += 5; *p + 1 });
-    assert_eq!(5000000000, { let mut a: i64 = 1; let p = &a; *p = 5000000000; *p });
-    assert_eq!(2.5, { let mut a = 1.5; let p = &a; *p = 2.5; *p });
-    assert_eq!('b', { let mut a = 'a'; let p = &a; *p = 'b'; *p });
-    assert_eq!(false, { let mut a = true; let p = &a; *p = false; *p });
-    assert_eq!("y", { let mut a = "x"; let p = &a; *p = "y"; *p });
+    assert_eq!(5, { let mut a = 1; let p = &mut a; *p = 5; a });
+    assert_eq!(7, { let mut a = 1; let p = &mut a; *p += 5; *p + 1 });
+    assert_eq!(5000000000, { let mut a: i64 = 1; let p = &mut a; *p = 5000000000; *p });
+    assert_eq!(2.5, { let mut a = 1.5; let p = &mut a; *p = 2.5; *p });
+    assert_eq!('b', { let mut a = 'a'; let p = &mut a; *p = 'b'; *p });
+    assert_eq!(false, { let mut a = true; let p = &mut a; *p = false; *p });
+    assert_eq!("y", { let mut a = "x"; let p = &mut a; *p = "y"; *p });
     assert_eq!("temporary", { let p = &"temporary"; *p });
-    assert_eq!(4, { let mut a = 1; let p = &a; let q = &p; **q = 4; a });
-    assert_eq!(1, { let mut color = Color::Red; set_blue(&color); color as i32 });
-    assert_eq!(3, { let mut b = Box::new(1); let p = &b; **p = 3; *b });
+    assert_eq!(4, { let mut a = 1; let mut p = &mut a; let q = &mut p; **q = 4; a });
+    assert_eq!(1, { let mut color = Color::Red; set_blue(&mut color); color as i32 });
+    assert_eq!(3, { let mut b = Box::new(1); let p = &mut b; **p = 3; *b });
 
     // 参照を使った、フィールドとメソッドと要素
     let mut a = Point { x: 1, y: 2 };
     let mut b = Point { x: 3, y: 4 };
-    swap_points(&a, &b);
+    swap_points(&mut a, &mut b);
     assert_eq!(7, a.sum());
     assert_eq!(3, sum(&b));
-    let pa = &a;
+    let pa = &mut a;
     pa.x = 10;
     assert_eq!(14, pa.sum());
     assert_eq!(28, pa.sum_by_ref());
-    a.me().y = 20;
+    pa.me().y = 20;
     assert_eq!(30, sum(pa));
     pa.reset();
     assert_eq!(0, a.sum());
     let mut line = Line { from: a, name: "line", history: Vec::new() };
-    edit(&line);
+    edit(&mut line);
     assert_eq!(6, line.from.x);
     assert_eq!("edited", line.name);
     assert_eq!(13, line.history[0]);
     assert_eq!(9, line.history[1]);
-    let name = &line.name;
-    let history = &line.history;
+    let name = &mut line.name;
+    let history = &mut line.history;
     *name = "field";
     history.push(10);
     assert_eq!("field", line.name);

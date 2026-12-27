@@ -216,7 +216,7 @@ fn main() {
     assert_eq!(take(items(1)) + take(items(3)), 33);
     assert_eq!(take_first(items(1)), 13);
     let mut kept = items(1);
-    match &kept {
+    match &mut kept {
         Items { values, others: _, count } => { values.push(3); *count = 5; }
     }
     assert_eq!(first_values(&kept).len() * 10 + kept.count, 35);
@@ -225,7 +225,7 @@ fn main() {
 
     let mut points = Vec::new();
     points.push(Point { x: 1, y: 2 });
-    match &points[0] { Point { x, y: _ } => *x = 9 }
+    match &mut points[0] { Point { x, y: _ } => *x = 9 }
     match points[0] { Point { x, y } => assert_eq!(x * 10 + y, 92) }
     let boxed = Box::new(Point { x: 3, y: 4 });
     match &*boxed { Point { x, y } => assert_eq!(*x + *y, 7) }

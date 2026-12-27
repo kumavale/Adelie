@@ -1,0 +1,164 @@
+use System::Collections::Generic::Dictionary;
+use System::Collections::Generic::IEnumerable;
+
+#[derive(Clone, Eq, Ord)]
+struct Grid { cells: [[i32; 3]; 2], name: string }
+struct Item { id: i32 }
+struct Pair<T> { items: [T; 2] }
+impl<T> Pair<T> {
+    fn first(&self) -> &T { &self.items[0] }
+}
+trait Size { fn size(&self) -> i32; }
+impl Size for [i32; 3] { fn size(&self) -> i32 { 3 } }
+impl Size for [i32; 4] { fn size(&self) -> i32 { 4 } }
+
+fn names() -> [string; 2] { ["a", "b"] }
+fn sum(values: &[i32; 3]) -> i32 {
+    let mut total = 0;
+    for x in values { total += *x; }
+    total
+}
+fn length<T>(values: &[T; 3]) -> i32 { values.len() }
+fn repeat<T: Copy>(x: T) -> [T; 3] { [x; 3] }
+fn next(count: &mut i32) -> i32 { *count += 1; *count }
+fn set(a: &mut [i32; 2]) { a[0] = 9; }
+fn replace(a: &mut [i32; 2]) { *a = [7, 8]; }
+fn find(x: Option<i32>) -> Option<i32> {
+    let a = [1, x?, 2];
+    Some(a[1] + [x?; 2][0])
+}
+
+fn elements() {
+    let a = [1, 2, 3];
+    assert_eq!(a.len(), 3);
+    assert_eq!(a[0] + a[2], 4);
+    assert_eq!(sum(&a), 6);
+    assert_eq!(length(&["x", "y", "z",]), 3);
+    assert_eq!(names()[1], "b");
+
+    let mut b = [0i64; 4];
+    b[2] = 5;
+    b[3] += 7;
+    b[1 + 1] -= 1;
+    assert_eq!(b, [0, 0, 4, 7]);
+    let mut i = 0;
+    let mut squares = [0; 5];
+    while i < squares.len() {
+        squares[i] = i * i;
+        i += 1;
+    }
+    assert_eq!(squares, [0, 1, 4, 9, 16]);
+
+    let empty: [i32; 0] = [];
+    assert_eq!(empty.len(), 0);
+    assert_eq!([(); 2].len(), 2);
+    assert_eq!([1.5, 2.5][1], 2.5);
+    assert_eq!(repeat('a')[2], 'a');
+    assert_eq!(Pair { items: ["x", "y"] }.first().len(), 1);
+
+    // 値を計算するのは1回だけ
+    let mut count = 0;
+    assert_eq!([next(&mut count); 3], [1, 1, 1]);
+    assert_eq!(count, 1);
+}
+
+fn references() {
+    let mut a = [1, 2];
+    set(&mut a);
+    assert_eq!(a, [9, 2]);
+    replace(&mut a);
+    assert_eq!(a, [7, 8]);
+    let r = &mut a[1];
+    *r += 1;
+    assert_eq!(a[1], 9);
+
+    let mut items = [Item { id: 1 }, Item { id: 2 }];
+    for item in &mut items { item.id += 10; }
+    assert_eq!(items[1].id, 12);
+
+    let mut count = [0, 0];
+    let increment = || { count[1] += 1; };
+    increment();
+    increment();
+    assert_eq!(count[1], 2);
+
+    let add = [|x: i32| x + 1, |x: i32| x + 2];
+    assert_eq!((add[1])(1), 3);
+}
+
+fn nested() {
+    let mut a = Grid { cells: [[0; 3], [1, 2, 3]], name: "a" };
+    let b = a.clone();
+    assert!(a == b);
+    a.cells[1][2] = 10;
+    assert_eq!(b.cells[1][2], 3);
+    assert!(a != b);
+    assert!(a > b);
+    assert!([1, 2] < [1, 3]);
+    assert!([2, 0] > [1, 3]);
+
+    // 繰り返した値から作った配列は、同じ配列を参照しない
+    let mut rows = [[0; 2].clone(), [0; 2]];
+    rows[0][0] = 1;
+    assert_eq!(rows[1][0], 0);
+}
+
+fn loops() {
+    for row in [[1, 2], [3, 4]] {
+        for x in row { print!("{x} "); }
+    }
+    for name in names() { print!("{name} "); }
+    for x in [1, 2, 3].iter().rev() { print!("{x} "); }
+    println!();
+
+    let a = [3, 4];
+    assert_eq!(a.iter().map(|x| x * 2).sum(), 14);
+    let items: Vec<Item> = [Item { id: 1 }, Item { id: 2 }].into_iter().collect();
+    assert_eq!(items[1].id, 2);
+    assert_eq!(a.len(), 2);
+}
+
+// 配列を作っている途中で、式から抜ける
+fn jumps() {
+    assert!(find(None).is_none());
+    assert_eq!(find(Some(4)), Some(8));
+    loop {
+        let _a = [1, 2, if true { break; } else { 3 }];
+    }
+    let mut total = 0;
+    for i in 0..3 {
+        let a = [[i; 2], [if i == 1 { continue; } else { i }, 2]];
+        total += a[1][0];
+    }
+    assert_eq!(total, 2);
+}
+
+// .NETの配列として渡す
+fn library() {
+    let mut a = [3, 1, 2];
+    System::Array::Sort(&a);
+    assert_eq!(a, [1, 2, 3]);
+    assert_eq!(System::Array::IndexOf(&a, 3), 2);
+    assert_eq!(System::String::Join(",", &a), "1,2,3");
+    assert_eq!(System::Linq::Enumerable::Sum(&a), 6);
+    assert_eq!(a.GetLength(0), 3);
+    let mut numbers: Dictionary<string, [i32; 2]> = Dictionary::.ctor();
+    numbers.Add("a", [1, 2]);
+    assert_eq!(numbers.get_Item("a")[1], 2);
+    let mut total = 0;
+    for x in a as IEnumerable<i32> { total += x; }
+    assert_eq!(total, 6);
+}
+
+fn main() {
+    elements();
+    references();
+    nested();
+    loops();
+    jumps();
+    library();
+    assert_eq!([1, 2, 3].size() + [1, 2, 3, 4].size(), 7);
+}
+
+// stdout:
+// 1 2 3 4 a b 3 2 1 

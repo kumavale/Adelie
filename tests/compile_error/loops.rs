@@ -79,16 +79,16 @@ fn values() {
     check_main(
         "loop { break 1; }",
         &[
-            "[compiler unimplemented!()] `break` with a value",
+            "`break` with a value is not supported yet",
             "test.ad:1:26\n",
         ],
     );
     check_main(
         "'a: loop { break 'a 1 + 2; }",
-        &["[compiler unimplemented!()] `break` with a value"],
+        &["`break` with a value is not supported yet"],
     );
     check_main("loop { continue 1; }", &["`continue` cannot have a value"]);
-    check_main("loop { break }", &["expected `;`, but got `}`"]);
+    check_main("loop { break }", &["expected `;`, found `}`"]);
 }
 
 #[test]
@@ -127,4 +127,16 @@ fn types() {
         "fn f() -> i32 { 'a: loop { loop { break 'a; } } } fn main() {}",
         &["error[E0012]"],
     );
+}
+
+/// 何重ものループも、すぐに調べ終わる
+#[test]
+fn nested_loops() {
+    let begin = (0..100).map(|i| format!("while n < {i} {{ let a{i} = n; n += a{i}; "));
+    let source = format!(
+        "fn main() {{ let mut n = 0; {} let x: i32; println!(x); {} }}",
+        begin.collect::<String>(),
+        "}".repeat(100),
+    );
+    check(&source, &["error[E0027]", "due to 1 previous error"]);
 }

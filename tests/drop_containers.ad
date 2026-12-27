@@ -1,0 +1,218 @@
+// `Vec`や`Option`の中の値と、ジェネリックな関数や型で使う値も、使い終わった時に後始末する
+struct Loud { id: i32 }
+
+impl Drop for Loud {
+    fn drop(&mut self) { println!("  drop {}", self.id); }
+}
+
+impl Default for Loud {
+    fn default() -> Loud { make(0) }
+}
+
+struct Stack<T> { items: Vec<T>, last: Option<T> }
+
+impl<T> Stack<T> {
+    fn new() -> Stack<T> { Stack { items: Vec::new(), last: None } }
+
+    fn push(&mut self, item: T) {
+        if let Some(last) = self.last.replace(item) { self.items.push(last); }
+    }
+
+    fn clear(&mut self) {
+        self.items = Vec::new();
+        self.last = None;
+    }
+}
+
+struct Guard<T> { value: T, id: i32 }
+
+impl<T> Drop for Guard<T> {
+    fn drop(&mut self) { println!("  guard {}", self.id); }
+}
+
+enum List { Nil, Cons(Loud, Box<List>) }
+
+fn make(id: i32) -> Loud { Loud { id } }
+
+fn numbers(count: i32) -> Vec<Loud> {
+    let mut items = Vec::new();
+    for id in 0..count { items.push(make(id)); }
+    items
+}
+
+fn vectors() {
+    println!("vectors");
+    let mut v = numbers(6);
+    let removed = v.remove(1);
+    println!("  removed {}", removed.id);
+    v.insert(0, make(10));
+    v.remove(2);
+    v.truncate(3);
+    println!("  truncated {}", v.len());
+    v.pop();
+    v[0] = make(11);
+    println!("  replaced");
+    v.push(make(12));
+    let popped = v.pop();
+    println!("  popped {}", popped.is_some());
+    v.clear();
+    println!("  end {}", v.len());
+}
+
+fn iterators() {
+    println!("iterators");
+    for item in numbers(3) {
+        if item.id == 1 { break; }
+        println!("  item {}", item.id);
+    }
+    println!("  sum {}", numbers(2).into_iter().map(|item| item.id).fold(0, |a, b| a + b));
+    let mut rest = numbers(4).into_iter().skip(1);
+    println!("  next {}", rest.next().unwrap().id);
+    drop(rest);
+    for (a, b) in numbers(1).into_iter().zip(numbers(2).into_iter()) { println!("  zip {} {}", a.id, b.id); }
+    for item in &numbers(2) { println!("  borrowed {}", item.id); }
+    println!("  end");
+}
+
+fn identity<T>(value: T) -> T { value }
+
+fn choose<T>(a: T, b: T, is_first: bool) -> T { if is_first { a } else { b } }
+
+fn generics() {
+    println!("generics");
+    let a = identity(make(1));
+    let b = choose(make(2), a, true);
+    println!("  chosen {}", b.id);
+    println!("  number {}", choose(1, 2, false));
+    let mut stack = Stack::new();
+    for id in 3..6 { stack.push(make(id)); }
+    stack.clear();
+    println!("  cleared");
+    stack.push(make(6));
+    let _number = Guard { value: 1, id: 7 };
+    let _nested = Guard { value: Guard { value: make(8), id: 9 }, id: 10 };
+}
+
+fn lists() {
+    println!("lists");
+    let list = List::Cons(make(1), Box::new(List::Cons(make(2), Box::new(List::Nil))));
+    if let List::Cons(first, _) = &list { println!("  first {}", first.id); }
+    match list {
+        List::Cons(first, rest) => {
+            println!("  moved {}", first.id);
+            if let List::Cons(second, _) = *rest { println!("  second {}", second.id); }
+            println!("  end");
+        }
+        List::Nil => (),
+    }
+}
+
+fn results() {
+    println!("results");
+    let first: Result<Loud, string> = Ok(make(1));
+    println!("  {}", first.map(|value| value.id * 2).unwrap());
+    let second: Result<Loud, string> = Err("none");
+    println!("  {}", second.unwrap_or(make(2)).id);
+    let mut third = Some(make(3));
+    let taken = third.take();
+    println!("  {} {}", third.is_some() as i32, taken.unwrap().id);
+}
+
+fn memory() {
+    println!("memory");
+    let mut a = make(1);
+    let old = std::mem::replace(&mut a, make(2));
+    println!("  {} {}", old.id, a.id);
+    let mut b = make(3);
+    std::mem::swap(&mut a, &mut b);
+    println!("  {} {}", a.id, b.id);
+    let taken = std::mem::take(&mut a);
+    println!("  {} {}", taken.id, a.id);
+    drop(b);
+    println!("  end");
+}
+
+fn main() {
+    vectors();
+    iterators();
+    generics();
+    lists();
+    results();
+    memory();
+}
+
+// stdout:
+// vectors
+//   removed 1
+//   drop 2
+//   drop 4
+//   drop 5
+//   truncated 3
+//   drop 3
+//   drop 10
+//   replaced
+//   popped True
+//   drop 11
+//   drop 0
+//   end 0
+//   drop 12
+//   drop 1
+// iterators
+//   item 0
+//   drop 0
+//   drop 1
+//   drop 2
+//   drop 0
+//   drop 1
+//   sum 1
+//   drop 0
+//   next 1
+//   drop 1
+//   drop 2
+//   drop 3
+//   zip 0 0
+//   drop 0
+//   drop 0
+//   drop 1
+//   borrowed 0
+//   borrowed 1
+//   drop 0
+//   drop 1
+//   end
+// generics
+//   drop 1
+//   chosen 2
+//   number 2
+//   drop 3
+//   drop 4
+//   drop 5
+//   cleared
+//   guard 10
+//   guard 9
+//   drop 8
+//   guard 7
+//   drop 6
+//   drop 2
+// lists
+//   first 1
+//   moved 1
+//   second 2
+//   drop 2
+//   end
+//   drop 1
+// results
+//   drop 1
+//   2
+//   2
+//   drop 2
+//   0 3
+//   drop 3
+// memory
+//   1 2
+//   3 2
+//   3 0
+//   drop 2
+//   end
+//   drop 3
+//   drop 1
+//   drop 0

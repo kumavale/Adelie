@@ -140,15 +140,12 @@ fn vec_iterators() {
     assert_eq!(total, 312);
     assert_eq!(v.len(), 3);
 
-    // 途中で`Vec`が変わっても、終わる
+    // 使い終わった後は、`Vec`を変更できる
     let mut it = v.iter();
     it.next();
-    v.pop();
     assert_eq!(it.next().unwrap(), 1);
-    assert!(it.next().is_none());
-    let mut it = v.iter();
-    v.push(5);
-    assert_eq!(join(it), "3,1,");
+    v.pop();
+    assert_eq!(join(v.iter()), "3,1,");
 
     let texts = words().into_iter().map(|w| w.text).collect();
     assert_eq!(join(texts.into_iter()), "b,ccc,aa,");

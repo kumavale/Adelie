@@ -1,15 +1,15 @@
 //! パターンの型検査。全ての値に当てはまる分岐があるかどうかは、`analysis/coverage.rs`で調べる
 
 use crate::analysis::typing::field::{check_missing_patterns, find_fields};
-use crate::analysis::typing::infer::type_inference_both;
-use crate::analysis::typing::typing;
+use crate::analysis::typing::infer::{check_known, type_inference_both};
+use crate::analysis::typing::{declare_temporary, typing};
 use crate::error::{Location, Result, e0000, e0012};
 use crate::program::class::ClassKind;
 use crate::program::object::{Object, SymbolTable};
 use crate::program::resolve::{Def, NameKind, wrong_arity};
-use crate::program::types::{RRType, Type, TypeArgs};
+use crate::program::types::{RRType, RefKind, Type, TypeArgs};
 use crate::program::{Declaration, Program};
-use crate::syntax::ast::{Access, Path};
+use crate::syntax::ast::{Access, Node, Path};
 use crate::syntax::pattern::{Constructor, Pattern, PatternFields, PatternKind};
 use crate::syntax::token::{Delimiter, Token};
 use std::cell::RefCell;
@@ -67,15 +67,34 @@ pub fn report_field_count(at: Location, target: &str, name: &str, actual: usize,
     );
 }
 
-/// パターンの型検査。`ty`は、調べる値の型。`is_ref`は、参照の先にある値を調べているか
+/// `let (a, b) = t;`。`ty`は、`init`の型
+pub(super) fn typing_let_pattern(
+    st: &RefCell<SymbolTable>,
+    p: &Program,
+    pattern: &Pattern,
+    ty: &RRType,
+    init: Node,
+) -> Result<RRType> {
+    let init_ty = typing(init, st, p, Access::Value)?;
+    if ty.is_type(&Type::Unknown) {
+        ty.set_same(&init_ty);
+    } else {
+        type_inference_both(p, ty, &init_ty);
+    }
+    declare_temporary(st, p.next_temporary(), ty);
+    typing_pattern(p, st, pattern, ty, None)?;
+    Ok(init_ty.get_type().without_value())
+}
+
+/// パターンの型検査。`ty`は、調べる値の型。`outer`は、参照の先にある値を調べている場合の、参照の種類
 pub fn typing_pattern(
     p: &Program,
     st: &RefCell<SymbolTable>,
     pattern: &Pattern,
     ty: &RRType,
-    is_ref: bool,
+    outer: Option<RefKind>,
 ) -> Result<()> {
-    let is_ref = is_ref || matches!(ty.get_type(), Type::Ptr(_));
+    let ref_kind = outer.or(ty.get_type().ref_kind());
     let target = ty.clone().auto_deref();
     match &pattern.kind {
         PatternKind::Wildcard => Ok(()),
@@ -83,7 +102,7 @@ pub fn typing_pattern(
             unify_pattern(p.at(pattern.token), p, &RRType::new(Type::Unit), &target)
         }
         PatternKind::Variable(obj) => {
-            typing_pattern_variable(p, st, pattern.token, obj, ty, is_ref)
+            typing_pattern_variable(p, st, pattern.token, obj, ty, ref_kind)
         }
         PatternKind::Literal(node) => {
             let own_ty = typing((**node).clone(), st, p, Access::Value)?;
@@ -102,31 +121,39 @@ pub fn typing_pattern(
             found,
         } => {
             let delimiter = fields.as_ref().map(|fields| fields.delimiter);
-            let (constructor, own_ty) =
-                find_constructor(p.at(pattern.token), p, path, delimiter, &target.get_type())?;
-            unify_pattern(p.at(pattern.token), p, &own_ty, &target).inspect_err(|()| {
-                suggest_variant(p.at(pattern.token), p, path, &target.get_type())
+            let at = p.at(pattern.token);
+            let (constructor, own_ty) = match path {
+                Some(path) => find_constructor(at, p, path, delimiter, &target.get_type())?,
+                None => (
+                    Constructor::Struct,
+                    tuple_type(at, fields.as_ref(), &target)?,
+                ),
+            };
+            unify_pattern(at, p, &own_ty, &target).inspect_err(|()| {
+                if let Some(path) = path {
+                    suggest_variant(at, p, path, &target.get_type());
+                }
             })?;
             if let Some(fields) = fields {
                 let own_ty = own_ty.get_type();
                 let declared = constructor.fields(p, &own_ty);
-                let at = p.at(pattern.token);
+                let owner = match (&constructor, path) {
+                    (Constructor::Struct, _) | (_, None) => own_ty.to_string(),
+                    (_, Some(path)) => path.segments.join("::"),
+                };
                 let indexes = if fields.delimiter == Delimiter::Brace {
-                    let owner = match constructor {
-                        Constructor::Struct => own_ty.to_string(),
-                        _ => path.segments.join("::"),
-                    };
                     let indexes = find_fields(p, &owner, &fields.names, &declared)?;
                     if fields.rest.is_none() {
                         check_missing_patterns(at, p, &owner, &indexes, &declared)?;
                     }
                     indexes
                 } else {
-                    find_positions(at, path.name(), fields, declared.len())?
+                    let name = path.as_ref().map_or(&*owner, |path| path.name());
+                    find_positions(at, name, fields, declared.len())?
                 };
                 fields.indexes.replace(indexes);
                 for (field, pattern) in fields.zip(&declared) {
-                    typing_pattern(p, st, pattern, &field.borrow().ty, is_ref)?;
+                    typing_pattern(p, st, pattern, &field.borrow().ty, ref_kind)?;
                 }
             }
             found.replace(Some(constructor));
@@ -134,7 +161,7 @@ pub fn typing_pattern(
         }
         PatternKind::Or(patterns) => patterns
             .iter()
-            .try_for_each(|pattern| typing_pattern(p, st, pattern, ty, is_ref)),
+            .try_for_each(|pattern| typing_pattern(p, st, pattern, ty, ref_kind)),
     }
 }
 
@@ -144,15 +171,16 @@ fn typing_pattern_variable(
     token: &[Token],
     obj: &Rc<RefCell<Object>>,
     ty: &RRType,
-    is_ref: bool,
+    ref_kind: Option<RefKind>,
 ) -> Result<()> {
     // 値の全体を入れる場合は、`ty`が既に参照になっている
-    let ty = if is_ref && !matches!(ty.get_type(), Type::Ptr(_)) {
-        RRType::new(Type::Ptr(ty.clone()))
-    } else {
-        ty.clone()
+    let ty = match ref_kind {
+        Some(kind) if !matches!(ty.get_type(), Type::Ptr(..)) => {
+            RRType::new(Type::Ptr(kind, ty.clone()))
+        }
+        _ => ty.clone(),
     };
-    if obj.borrow().is_mutable() && is_ref {
+    if obj.borrow().is_mutable() && ref_kind.is_some() {
         e0000(
             p.at(token),
             "`mut` cannot be used here, because the variable refers to a part of the matched value",
@@ -181,6 +209,28 @@ fn typing_pattern_variable(
     });
     st.borrow_mut().push(Rc::clone(obj));
     Ok(())
+}
+
+/// タプルのパターン`fields`で調べられる値の型。`ty`は、調べる値の型
+fn tuple_type(at: Location, fields: Option<&PatternFields>, ty: &RRType) -> Result<RRType> {
+    let own_ty = |ty: Type| {
+        let written = fields.map_or(0, |fields| fields.patterns.len());
+        RRType::new(Type::Tuple(
+            (0..written).map(|_| RRType::new(ty.clone())).collect(),
+        ))
+    };
+    match ty.get_type() {
+        // 数が違う場合は、`find_positions`で報告する
+        Type::Tuple(_) => Ok(ty.clone()),
+        Type::Never => Ok(own_ty(Type::Never)),
+        ty => {
+            // `..`がある場合は、値の数が分からない
+            if fields.is_some_and(|fields| fields.rest.is_some()) {
+                check_known(at, &ty)?;
+            }
+            Ok(own_ty(Type::Unknown))
+        }
+    }
 }
 
 /// `path`が、`ty`とは別の`enum`の値だが、`ty`にも同じ名前の値がある場合の説明

@@ -1,0 +1,367 @@
+// `Drop`を実装した値を、使い終わった時に後始末する
+struct Loud { id: i32 }
+
+impl Drop for Loud {
+    fn drop(&mut self) { println!("  drop {}", self.id); }
+}
+
+impl Loud {
+    fn id(&self) -> &i32 { &self.id }
+}
+
+struct Pair { a: Loud, b: Loud }
+
+struct Nested { first: Pair, second: Box<Loud>, third: (Loud, i32), fourth: [Loud; 2] }
+
+enum Shape { Empty, One(Loud), Two(Loud, Loud), Named { a: Loud, b: i32 } }
+
+fn make(id: i32) -> Loud { Loud { id } }
+
+fn pair(id: i32) -> Pair { Pair { a: make(id), b: make(id + 1) } }
+
+fn scopes() {
+    println!("scopes");
+    let _a = make(1);
+    let b = make(2);
+    {
+        let _c = make(3);
+        let b = make(b.id + 2);
+        println!("  inner {}", b.id);
+    }
+    let _ = make(5);
+    make(6);
+    println!("  end");
+}
+
+fn moves(is_moved: bool) {
+    println!("moves");
+    let a = make(1);
+    let b = a;
+    let c = make(2);
+    // 移動したかどうかは、実行時に決まる
+    if is_moved { drop(c); }
+    println!("  after if {}", b.id);
+    let x;
+    {
+        let y = make(3);
+        x = y;
+    }
+    println!("  end {}", x.id);
+}
+
+fn parts() {
+    println!("parts");
+    let mut p = pair(1);
+    let b = p.b;
+    println!("  moved {}", b.id);
+    p.b = make(3);
+    p = pair(4);
+    println!("  assigned");
+    let a = p.a;
+    let c = pair(6).a;
+    println!("  end {} {}", a.id, c.id);
+}
+
+fn nested() {
+    println!("nested");
+    let mut n = Nested { first: pair(1), second: Box::new(make(3)), third: (make(4), 0), fourth: [make(5), make(6)] };
+    n.fourth[0] = make(7);
+    n.first.a = make(8);
+    *n.second = make(9);
+    println!("  end");
+}
+
+fn assign() {
+    println!("assign");
+    let mut a = make(1);
+    a = make(2);
+    let mut b;
+    b = make(3);
+    b = make(a.id + b.id);
+    println!("  end {}", b.id);
+}
+
+fn leave(n: i32) -> i32 {
+    let _a = make(1);
+    let mut i = 0;
+    loop {
+        i += 1;
+        let _b = make(10 + i);
+        if i == 1 { continue; }
+        let c = make(20 + i);
+        if n == 2 { return c.id; }
+        break;
+    }
+    let _d = make(2);
+    if n == 3 {
+        let _e = make(3);
+        return { let _f = make(4); 5 };
+    }
+    6
+}
+
+fn question(value: Loud, n: Option<i32>) -> Option<i32> {
+    let n = n?;
+    // 先に積んだ値も、途中で抜ける時に後始末する
+    Some(add(value, if n > 0 { Some(n) } else { None }?))
+}
+
+fn add(value: Loud, n: i32) -> i32 { value.id + n }
+
+fn patterns(shape: Shape) {
+    match shape {
+        Shape::Two(a, _) | Shape::Named { a, .. } if a.id > 0 => println!("  one of them {}", a.id),
+        Shape::Two(_, b) => println!("  second {}", b.id),
+        Shape::One(a) => {
+            let moved = a;
+            println!("  one {}", moved.id);
+        }
+        Shape::Named { b, .. } => println!("  number {}", b),
+        Shape::Empty => println!("  empty"),
+    }
+    println!("  end");
+}
+
+fn destructure() {
+    println!("destructure");
+    let (a, _, b) = (make(1), make(2), make(3));
+    let Pair { b: c, .. } = pair(4);
+    println!("  {} {} {}", a.id, b.id, c.id);
+    let p = pair(6);
+    let Pair { a: d, .. } = p;
+    println!("  {}", d.id);
+    if let Some(e) = Some(make(8)) { println!("  {}", e.id); }
+    if let Some(_) = Some(make(9)) { println!("  not used"); }
+    let mut left = Some(make(10));
+    while let Some(f) = left {
+        left = if f.id < 12 { Some(make(f.id + 1)) } else { None };
+        println!("  {}", f.id);
+    }
+    println!("  end");
+}
+
+fn show(id: &i32) { println!("  show {}", *id); }
+
+fn temporaries() {
+    println!("temporaries");
+    show(make(1).id());
+    println!("  {}", make(2).id);
+    // 参照を変数に入れた値は、変数と同じスコープが終わるまで残る
+    let a = &make(3);
+    let b = &make(4).id;
+    println!("  {} {}", a.id, *b);
+    match make(5).id() { id => println!("  match {}", *id) }
+    if *make(6).id() == 6 { println!("  if"); }
+    let c = make(7).id + make(8).id;
+    println!("  end {}", c);
+}
+
+fn closures() {
+    println!("closures");
+    let double = |n: i32| {
+        let value = make(n);
+        if n > 1 { return value.id; }
+        value.id * 2
+    };
+    println!("  {}", double(1));
+    println!("  {}", double(2));
+    let take = |value: Loud| value.id;
+    println!("  {}", take(make(3)));
+    let new = |n: i32| make(n);
+    println!("  {}", new(4).id);
+}
+
+impl Clone for Loud {
+    fn clone(&self) -> Loud { make(self.id + 10) }
+}
+
+fn clones() {
+    println!("clones");
+    let array = [make(1), make(2)];
+    let cloned = array.clone();
+    println!("  {} {}", cloned[0].id, cloned[1].id);
+    drop(cloned);
+    let mut v = Vec::new();
+    v.push(make(3));
+    assert!(v.GetType().get_IsGenericType());
+    let cloned = v.clone();
+    println!("  {}", cloned[0].id);
+}
+
+fn main() {
+    scopes();
+    moves(true);
+    moves(false);
+    parts();
+    nested();
+    assign();
+    println!("leave");
+    for n in 1..4 { println!("  -> {}", leave(n)); }
+    println!("question");
+    println!("  -> {}", question(make(1), None).is_some());
+    println!("  -> {}", question(make(2), Some(0)).is_some());
+    println!("  -> {}", question(make(3), Some(1)).unwrap());
+    println!("patterns");
+    patterns(Shape::Empty);
+    patterns(Shape::One(make(1)));
+    patterns(Shape::Two(make(2), make(3)));
+    patterns(Shape::Two(make(0), make(4)));
+    patterns(Shape::Named { a: make(5), b: 1 });
+    patterns(Shape::Named { a: make(-1), b: 2 });
+    destructure();
+    temporaries();
+    closures();
+    clones();
+}
+
+// stdout:
+// scopes
+//   inner 4
+//   drop 4
+//   drop 3
+//   drop 5
+//   drop 6
+//   end
+//   drop 2
+//   drop 1
+// moves
+//   drop 2
+//   after if 1
+//   end 3
+//   drop 3
+//   drop 1
+// moves
+//   after if 1
+//   end 3
+//   drop 3
+//   drop 2
+//   drop 1
+// parts
+//   moved 2
+//   drop 1
+//   drop 3
+//   assigned
+//   drop 7
+//   end 4 6
+//   drop 6
+//   drop 4
+//   drop 2
+//   drop 5
+// nested
+//   drop 5
+//   drop 1
+//   drop 3
+//   end
+//   drop 8
+//   drop 2
+//   drop 9
+//   drop 4
+//   drop 7
+//   drop 6
+// assign
+//   drop 1
+//   drop 3
+//   end 5
+//   drop 5
+//   drop 2
+// leave
+//   drop 11
+//   drop 22
+//   drop 12
+//   drop 2
+//   drop 1
+//   -> 6
+//   drop 11
+//   drop 22
+//   drop 12
+//   drop 1
+//   -> 22
+//   drop 11
+//   drop 22
+//   drop 12
+//   drop 4
+//   drop 3
+//   drop 2
+//   drop 1
+//   -> 5
+// question
+//   drop 1
+//   -> False
+//   drop 2
+//   -> False
+//   drop 3
+//   -> 4
+// patterns
+//   empty
+//   end
+//   one 1
+//   drop 1
+//   end
+//   one of them 2
+//   drop 2
+//   drop 3
+//   end
+//   second 4
+//   drop 4
+//   drop 0
+//   end
+//   one of them 5
+//   drop 5
+//   end
+//   number 2
+//   end
+//   drop -1
+// destructure
+//   drop 2
+//   drop 4
+//   1 3 5
+//   6
+//   8
+//   drop 8
+//   not used
+//   drop 9
+//   10
+//   drop 10
+//   11
+//   drop 11
+//   12
+//   drop 12
+//   end
+//   drop 6
+//   drop 7
+//   drop 5
+//   drop 3
+//   drop 1
+// temporaries
+//   show 1
+//   drop 1
+//   2
+//   drop 2
+//   3 4
+//   match 5
+//   drop 5
+//   drop 6
+//   if
+//   drop 8
+//   drop 7
+//   end 15
+//   drop 4
+//   drop 3
+// closures
+//   drop 1
+//   2
+//   drop 2
+//   2
+//   drop 3
+//   3
+//   4
+//   drop 4
+// clones
+//   11 12
+//   drop 11
+//   drop 12
+//   13
+//   drop 13
+//   drop 3
+//   drop 1
+//   drop 2

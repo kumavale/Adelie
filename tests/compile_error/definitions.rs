@@ -103,7 +103,7 @@ fn self_param() {
             "due to 1 previous error",
         ],
     );
-    check_params("self b: i32", &["error[E0009]", "test.ad:2:6\n"]);
+    check_params("self b: i32", &["error[E0008]", "test.ad:2:6\n"]);
     check_params(
         "&mut x: i32",
         &[

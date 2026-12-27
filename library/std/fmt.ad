@@ -9,6 +9,30 @@ impl Display for i32 {
     fn to_string(&self) -> string { self.ToString() }
 }
 
+impl Display for i8 {
+    fn to_string(&self) -> string { self.ToString() }
+}
+
+impl Display for i16 {
+    fn to_string(&self) -> string { self.ToString() }
+}
+
+impl Display for u8 {
+    fn to_string(&self) -> string { self.ToString() }
+}
+
+impl Display for u16 {
+    fn to_string(&self) -> string { self.ToString() }
+}
+
+impl Display for u32 {
+    fn to_string(&self) -> string { self.ToString() }
+}
+
+impl Display for u64 {
+    fn to_string(&self) -> string { self.ToString() }
+}
+
 impl Display for i64 {
     fn to_string(&self) -> string { self.ToString() }
 }
@@ -35,6 +59,10 @@ impl Display for string {
 
 impl Display for () {
     fn to_string(&self) -> string { "()" }
+}
+
+impl Display for System::Exception {
+    fn to_string(&self) -> string { self.get_Message() }
 }
 
 impl<T: Display> Display for Box<T> {

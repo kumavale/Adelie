@@ -49,6 +49,6 @@ fn main() {
     assert_eq!(assert(read_line), 5);
     assert_eq!(print::println(), 6);
 
-    let nested: Vec<Box<Vec<i32>>> = Vec::new();
-    let v: std::prelude::Vec<i32> = std::prelude::Vec::new();
+    let _nested: Vec<Box<Vec<i32>>> = Vec::new();
+    let _v: std::prelude::Vec<i32> = std::prelude::Vec::new();
 }

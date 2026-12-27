@@ -101,6 +101,9 @@ fn move_in_branch() {
     check_moved("take(a); if c { a = A { x: 1 }; }");
     check_moved("c || take(a);");
     check_moved("loop { if c { take(a); break; } }");
+    // ブロックの値にする時に移動する
+    check_moved("let _ = {a};");
+    check_moved("{a}.x;");
     // ループの2周目
     let check_moved_in_loop = |stmts: &str| {
         let input = "struct A { x: i32 } fn take(a: A) -> bool { true }";
@@ -126,6 +129,8 @@ fn unit() {
         );
     };
     check_main("let x: () = 1;", &["error[E0012]", "test.ad:2:5\n"]);
+    // `(T, U)`は、2つの値を持つタプル
+    check_main("let x: (i32, i32) = 1;", &["error[E0012]", "test.ad:2:5\n"]);
     check_main("let x: i32 = ();", &["error[E0012]", "test.ad:2:5\n"]);
     check_main(
         "let x: Option<()> = Some(1);",
@@ -156,12 +161,6 @@ fn unit() {
     check_main("()[0];", &["cannot index into a value of type `()`"]);
     check_main("() as i32;", &["error[E0020]"]);
     check_main("1 as ();", &["error[E0020]: cannot cast as `()`"]);
-    // タプルはまだない
-    check_main("let x: (i32, i32) = 1;", &["error[E0002]"]);
-    check_main(
-        "let x = (1, 2);",
-        &["error[E0001]: expected `)`, but got `,`"],
-    );
     // `()`は型の名前ではない
     check_main("let x: void = f();", &["error[E0016]", "`void`"]);
     check(
@@ -344,7 +343,7 @@ fn immutable() {
     );
     check(
         "struct A {} impl A { fn a(&mut self) {} fn b(&self) { self.a(); } } fn main() {}",
-        &["error[E0030]", "`self` is not declared as mutable"],
+        &["error[E0030]", "`self` is a `&` reference"],
     );
     // フィールド
     check_with_struct(
@@ -357,7 +356,7 @@ fn immutable() {
     );
     check(
         "struct A { x: i32 } impl A { fn a(&self) { self.x = 1; } } fn main() {}",
-        &["error[E0030]", "`self` is not declared as mutable"],
+        &["error[E0030]", "`self` is a `&` reference"],
     );
     check_with_struct("fn main() { A::new().x = 2; }", &["temporary value"]);
     // `push`
@@ -380,7 +379,7 @@ fn immutable() {
     );
     check(
         "struct A { v: Vec<i32> } impl A { fn a(&self) { self.v.push(1); } } fn main() {}",
-        &["error[E0030]", "`self` is not declared as mutable"],
+        &["error[E0030]", "`self` is a `&` reference"],
     );
     // `Vec`の要素
     check(
@@ -398,7 +397,7 @@ fn immutable() {
     );
     check(
         "struct A { v: Vec<i32> } impl A { fn a(&self) { self.v[0] = 1; } } fn main() {}",
-        &["error[E0030]", "`self` is not declared as mutable"],
+        &["error[E0030]", "`self` is a `&` reference"],
     );
     check_with_struct(
         "struct C { v: Vec<A> } fn f(c: C) { c.v[0].x = 2; } fn main() {}",
@@ -426,12 +425,12 @@ fn method_as_function() {
     };
     check_call("A::a(a, 1)", &["error[E0012]"]);
     check_call("A::a(&B {}, 1)", &["error[E0012]"]);
-    check_call("A::a()", &["takes 2 argument but 0"]);
-    check_call("A::a(&a)", &["takes 2 argument but 1"]);
+    check_call("A::a()", &["takes 2 arguments but 0"]);
+    check_call("A::a(&a)", &["takes 2 arguments but 1"]);
     check_call("A::a(&a, true)", &["error[E0012]"]);
     check(
         "struct A { x: i32 } impl A { fn set(&mut self) {} fn f(&self) { A::set(self); } } fn main() {}",
-        &["error[E0030]", "`self`"],
+        &["error[E0012]", "expected `&mut A`, found `&A`"],
     );
 }
 
@@ -439,15 +438,8 @@ fn method_as_function() {
 #[test]
 fn same_name() {
     let check_types = |source: &str, expect: &str, found: &str| {
-        let message = format!("expect `{expect}`, found `{found}`\n");
-        // デバッグビルドでは、型の表示が違う
-        check(
-            source,
-            &[
-                "error[E0012]",
-                if cfg!(debug_assertions) { "" } else { &message },
-            ],
-        );
+        let message = format!("expected `{expect}`, found `{found}`\n");
+        check(source, &["error[E0012]", &message]);
     };
     check_types(
         "struct S {} mod m { pub struct S {} } fn f(s: S) {} fn main() { f(m::S {}); }",

@@ -7,24 +7,39 @@
 //! `void`を返す関数や、.NETの`System.Action`を使う場合は、デリゲートを変換する
 
 use crate::codegen::il::{IlFunc, IlFuncKind};
+use crate::codegen::inst::{IlMethod, Inst};
 use crate::program::Program;
 use crate::program::callee::DELEGATE_METHOD;
 use crate::program::il_types::il_type_args;
-use crate::program::types::{RRType, Type, TypeParam};
+use crate::program::types::{RRType, RefKind, Type, TypeParam};
 
 /// `()`型の値を積む命令
-const CREATE_UNIT: &str =
-    "call valuetype [System.Runtime]System.ValueTuple [System.Runtime]System.ValueTuple::Create()";
+fn create_unit() -> Inst {
+    Inst::Call(IlMethod::new(
+        "valuetype [System.Runtime]System.ValueTuple",
+        "[System.Runtime]System.ValueTuple",
+        "Create",
+        &[],
+    ))
+}
+
+/// スタックにあるインスタンスと関数から、`ty`型のデリゲートを作る命令
+pub(super) fn new_delegate(ty: &Type) -> Inst {
+    Inst::Newobj(IlMethod::constructor(
+        &ty.to_il_owner(),
+        &["object", "native int"],
+    ))
+}
 
 /// `()`型の値を、変数や引数などに入れるために積む
 pub fn push_il_unit(p: &Program) {
-    p.push_il_text(CREATE_UNIT);
+    p.push_il(create_unit());
 }
 
 /// 変数などから取り出した`ty`型の値を、式の結果にする。`()`型の場合は、スタックに残さない
 pub fn push_il_drop_unit(p: &Program, ty: &RRType) {
     if ty.is_type(&Type::Unit) {
-        p.push_il_text("pop");
+        p.push_il(Inst::Pop);
     }
 }
 
@@ -43,7 +58,7 @@ impl Adapter {
             to_unit,
             refs: params
                 .iter()
-                .map(|ty| matches!(ty.get_type(), Type::Ptr(_)))
+                .map(|ty| matches!(ty.get_type(), Type::Ptr(..)))
                 .collect(),
         }
     }
@@ -73,7 +88,7 @@ impl Adapter {
                     is_method: true,
                 }));
                 if *is_ref {
-                    RRType::new(Type::Ptr(param))
+                    RRType::new(Type::Ptr(RefKind::Shared, param))
                 } else {
                     param
                 }
@@ -105,14 +120,16 @@ impl Adapter {
     pub fn gen_il(&self) -> IlFunc {
         let source = self.source();
         let (rettype, params) = source.fn_signature().unwrap();
-        let mut insts = (0..=self.refs.len())
-            .map(|i| format!("ldarg {i}"))
-            .collect::<Vec<_>>();
-        insts.push(format!(
-            "callvirt instance {rettype} {}::'{DELEGATE_METHOD}'({params})",
-            source.to_il_owner()
-        ));
-        insts.push(if self.to_unit { CREATE_UNIT } else { "pop" }.to_string());
+        let mut insts = (0..=self.refs.len()).map(Inst::Ldarg).collect::<Vec<_>>();
+        insts.push(Inst::Callvirt(IlMethod {
+            params,
+            ..IlMethod::instance(&rettype, &source.to_il_owner(), DELEGATE_METHOD, &[])
+        }));
+        insts.push(if self.to_unit {
+            create_unit()
+        } else {
+            Inst::Pop
+        });
         IlFunc {
             name: self.name(),
             kind: IlFuncKind::Normal,
@@ -129,7 +146,8 @@ impl Adapter {
                 .map(|(i, ty)| format!("{ty} 'arg{i}'"))
                 .collect(),
             locals: vec![],
-            stmts: insts.iter().map(|inst| format!("\t{inst}")).collect(),
+            insts,
+            slots: vec![],
         }
     }
 }
@@ -154,23 +172,21 @@ pub fn push_il_adapt(p: &Program, to_unit: bool, params: &[RRType], target: &Typ
     let args = params
         .iter()
         .map(|ty| {
-            if let Type::Ptr(ty) = ty.get_type() {
+            if let Type::Ptr(_, ty) = ty.get_type() {
                 ty
             } else {
                 ty.clone()
             }
         })
         .collect::<Vec<_>>();
-    let (rettype, il_params) = (adapter.il_rettype(), adapter.il_params().join(", "));
-    p.push_il_text(format!(
-        "ldftn {rettype} '{}'::'{}'{}({il_params})",
-        p.name,
-        adapter.name(),
-        il_type_args(&args)
-    ));
-    p.push_il_text(format!(
-        "newobj instance void {}::.ctor(object, native int)",
-        target.to_il_owner()
-    ));
+    p.push_il(Inst::Ldftn(IlMethod {
+        is_instance: false,
+        rettype: adapter.il_rettype(),
+        owner: format!("'{}'", p.name),
+        name: adapter.name(),
+        type_args: il_type_args(&args),
+        params: adapter.il_params(),
+    }));
+    p.push_il(new_delegate(target));
     p.adapters.borrow_mut().insert(adapter);
 }

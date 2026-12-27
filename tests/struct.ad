@@ -41,8 +41,8 @@ struct ImplBeforeStruct { n: i32 }
 
 // 値を書いた順番は、計算する順番になる
 struct Ordered { a: i32, b: string, c: Vec<i32> }
-fn next(log: &Vec<i32>, n: i32) -> i32 { log.push(n); n }
-fn ordered(log: &Vec<i32>) -> Ordered {
+fn next(log: &mut Vec<i32>, n: i32) -> i32 { log.push(n); n }
+fn ordered(log: &mut Vec<i32>) -> Ordered {
     let c = Vec::new();
     Ordered { c, b: { next(log, 1); "b" }, a: next(log, 2) }
 }
@@ -58,7 +58,7 @@ impl CallAsFunction {
 
 fn main() {
     let mut log = Vec::new();
-    let ordered = ordered(&log);
+    let ordered = ordered(&mut log);
     assert_eq!(ordered.a * 100 + log[0] * 10 + log[1], 212);
     assert_eq!(ordered.b, "b");
     assert_eq!(ordered.c.len(), 0);
@@ -104,9 +104,9 @@ fn main() {
     // メソッドを関数として呼び出す
     {
         let mut c = CallAsFunction { n: 1 };
-        CallAsFunction::add(&c, 5);
+        CallAsFunction::add(&mut c, 5);
         assert_eq!(6, CallAsFunction::get(&c));
-        let r = &c;
+        let r = &mut c;
         CallAsFunction::add(r, 1);
         assert_eq!(7, c.get());
     }

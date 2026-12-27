@@ -4,9 +4,9 @@ use crate::program::callee::{Callee, CalleeCell, Derefs, VariantCell};
 use crate::program::class::EnumDef;
 use crate::program::library::member::StaticField;
 use crate::program::object::{EnumObject, Object};
-use crate::program::types::{FloatLit, RRType, Type};
+use crate::program::types::{FloatLit, RRType, RefKind, Type};
 use crate::syntax::builder::new_unary_op_node;
-use crate::syntax::pattern::{Arm, MatchKind};
+use crate::syntax::pattern::{Arm, MatchKind, Pattern};
 use crate::syntax::token::Token;
 use std::borrow::Cow;
 use std::cell::RefCell;
@@ -17,8 +17,9 @@ use std::rc::Rc;
 pub enum UnaryOpKind {
     Neg,   // -
     Not,   // !
-    Ref,   // &
     Deref, // *
+    /// `&`か`&mut`
+    Ref(RefKind),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -82,6 +83,8 @@ pub enum ShortCircuitOpKind {
 pub enum Access {
     /// 値を使う
     Value,
+    /// 値を積むが、比較や表示に使うだけなので、移動しない。コード生成だけで使う
+    Read,
     /// メソッドやフィールドの前にある式。値型の場合は、値ではなくアドレスを使う
     Receiver,
     /// `&`の後ろにある式。型に関わらず、アドレスを使う
@@ -94,10 +97,10 @@ impl Access {
     /// `ty`型の式の場合に、値ではなくアドレスを使うか
     pub fn needs_address(self, ty: &Type) -> bool {
         match self {
-            Access::Value => false,
+            Access::Value | Access::Read => false,
             Access::Receiver => ty.may_be_valuetype(),
             Access::Address => *ty != Type::Never,
-            Access::Reference => !matches!(ty, Type::Never | Type::Ptr(_)),
+            Access::Reference => !matches!(ty, Type::Never | Type::Ptr(..)),
         }
     }
 }
@@ -115,6 +118,18 @@ impl<'a> Node<'a> {
             self.kind,
             NodeKind::Variable { .. } | NodeKind::Field { .. } | NodeKind::ArrayRef { .. }
         )
+    }
+
+    /// `*x`も含めて、変数か、その一部を表す式か。それ以外の式の値は、どこかに入れない限り、使い終わったことになる
+    pub fn denotes_place(&self) -> bool {
+        self.is_place()
+            || matches!(
+                self.kind,
+                NodeKind::UnaryOp {
+                    kind: UnaryOpKind::Deref,
+                    ..
+                }
+            )
     }
 
     /// 式の値になる式。エラーを報告する場所に使う
@@ -160,7 +175,7 @@ impl<'a> Node<'a> {
         }
     }
 
-    /// `Vec`の要素や、そのフィールドを表す式か
+    /// `Vec`か配列の要素や、そのフィールドを表す式か
     pub fn is_element(&self) -> bool {
         match &self.kind {
             NodeKind::ArrayRef { .. } => true,
@@ -181,6 +196,8 @@ pub struct Path {
     pub base: Option<RRType>,
     /// 式の中で、`Vec::<i32>::new`のように書いた型引数と、それが何番目の名前の後ろにあるか
     pub generics: Vec<(usize, Vec<RRType>)>,
+    /// 関数の中に書いた関数で、1つ目の名前が、外側の関数の変数か型引数と同じか。使えない理由の説明に使う
+    pub is_outer: bool,
 }
 
 impl Path {
@@ -231,6 +248,15 @@ pub enum NodeKind<'a> {
         obj: Rc<RefCell<Object>>,
         init: Option<Box<Node<'a>>>,
     },
+    /// `let (a, b) = t;`のように、値の一部を変数に入れる文
+    LetPattern {
+        /// `let`か仮引数
+        kind: MatchKind,
+        pattern: Box<Pattern<'a>>,
+        /// `init`の型。型検査で決まる
+        ty: RRType,
+        init: Box<Node<'a>>,
+    },
     Call {
         path: Path,
         args: Vec<Node<'a>>,
@@ -277,6 +303,21 @@ pub enum NodeKind<'a> {
     },
     Variable {
         obj: Rc<RefCell<Object>>,
+    },
+    /// `[a, b, c]`。`ty`は、要素の型
+    Array {
+        ty: RRType,
+        items: Vec<Node<'a>>,
+    },
+    /// `(a, b)`
+    Tuple {
+        items: Vec<Node<'a>>,
+    },
+    /// `[value; len]`。`ty`は、要素の型
+    Repeat {
+        ty: RRType,
+        value: Box<Node<'a>>,
+        len: usize,
     },
     ArrayRef {
         expr: Box<Node<'a>>,
@@ -378,7 +419,7 @@ impl fmt::Display for UnaryOpKind {
         match self {
             UnaryOpKind::Neg => write!(f, "-"),
             UnaryOpKind::Not => write!(f, "!"),
-            UnaryOpKind::Ref => write!(f, "&"),
+            UnaryOpKind::Ref(kind) => write!(f, "{kind}"),
             UnaryOpKind::Deref => write!(f, "*"),
         }
     }

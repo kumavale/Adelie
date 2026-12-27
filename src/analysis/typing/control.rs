@@ -87,7 +87,7 @@ pub(super) fn typing_match(
     } in arms
     {
         st.borrow_mut().enter_scope();
-        typing_pattern(p, st, &pattern, &ty, false)?;
+        typing_pattern(p, st, &pattern, &ty, None)?;
         if let Some(guard) = guard {
             typing_condition(st, p, guard)?;
         }

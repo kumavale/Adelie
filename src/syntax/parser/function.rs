@@ -10,7 +10,8 @@
 //! SelfParam :
 //!     `&` ? `mut` ? `self`
 //! FunctionParam :
-//!     `mut` ? IDENTIFIER `:` Type
+//!     ( `mut` ? IDENTIFIER | PatternWithoutOr ) `:` Type
+//!   | `mut` ? IDENTIFIER `:` `...` Type
 //! FunctionReturnType :
 //!     `->` Type
 //! LambdaExpression :
@@ -18,18 +19,22 @@
 //! LambdaParams :
 //!     LambdaParam ( `,` LambdaParam ) * `,` ?
 //! LambdaParam :
-//!     `mut` ? IDENTIFIER ( `:` Type ) ?
+//!     ( `mut` ? IDENTIFIER | PatternWithoutOr ) ( `:` Type ) ?
 //! ```
 
-use crate::error::{e0000, e0001, e0005, e0009};
+use crate::error::{Location, e0000, e0001, e0005, e0008};
 use crate::program::class::ImplKind;
 use crate::program::function::{Capture, Closure, Function};
-use crate::program::object::{FindSymbol, Object, ObjectKind};
+use crate::program::object::{FindSymbol, Object, ObjectKind, ignored_name};
 use crate::program::types::{RRType, Type};
+use crate::standard::is_std;
 use crate::syntax::ast::Node;
-use crate::syntax::builder::{new_empty_node, new_lambda_node, new_let_node, new_variable_node};
+use crate::syntax::builder::{
+    new_empty_node, new_lambda_node, new_let_node, new_let_pattern_node, new_variable_node,
+};
 use crate::syntax::keyword::Keyword;
 use crate::syntax::parser::{FunctionScope, Parser};
+use crate::syntax::pattern::MatchKind;
 use crate::syntax::token::{Delimiter, TokenKind};
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -121,7 +126,19 @@ impl<'a> Parser<'a> {
             self.current_fn().generics.len(),
             true,
         );
-        let has_body = impl_kind != ImplKind::TraitDef || !self.eat(TokenKind::Semi);
+        // 標準ライブラリの関数には、本体が`std.il`にあるものもある
+        let can_omit_body = impl_kind == ImplKind::TraitDef || is_std(&self.current_mod);
+        let has_body = !can_omit_body || !self.eat(TokenKind::Semi);
+        if (!has_body || self.is_foreign)
+            && let Some(node) = self.functions.last().unwrap().prologue.first()
+        {
+            let at = Location::new(&self.errors, node.token);
+            e0000(
+                at,
+                "a pattern cannot be used in the parameters of a function without a body",
+            );
+            at.help("write the name of the parameter instead");
+        }
         let func = self.current_fn_mut();
         (func.bounds, func.impl_bounds, func.has_body, func.token) =
             (bounds, outer, has_body, token);
@@ -141,9 +158,18 @@ impl<'a> Parser<'a> {
 
     fn parse_fn_params(&mut self) -> Vec<Rc<RefCell<Object>>> {
         let mut params = vec![];
+        let paren = self.idx;
+        let mut variadic = 0..0;
         self.expect(TokenKind::OpenDelim(Delimiter::Parenthesis));
         while !self.eat_close(Delimiter::Parenthesis) {
             let begin = self.idx;
+            if self.current_fn().is_variadic {
+                e0000(
+                    self.at(variadic.clone()),
+                    "a variadic parameter must be the last parameter",
+                );
+                self.current_fn_mut().is_variadic = false;
+            }
             if let Some(param) = self.parse_self_param() {
                 if !params.is_empty() {
                     e0000(
@@ -154,23 +180,26 @@ impl<'a> Parser<'a> {
                 params.push(param);
             } else {
                 params.extend(self.parse_param(&params, params.len(), false));
+                variadic = begin..self.idx;
             }
             if !self.eat(TokenKind::Comma)
                 && !self.check(TokenKind::CloseDelim(Delimiter::Parenthesis))
             {
-                e0009(self.here());
+                e0008(self.here(), TokenKind::CloseDelim(Delimiter::Parenthesis));
                 self.close_delimiter(Delimiter::Parenthesis);
                 break;
             }
         }
+        self.check_param_count(paren, params.len(), "a function", "parameters");
         params
     }
 
     /// `self`、`mut self`、`&self`、`&mut self`。他の仮引数の場合は、何も読まない
     fn parse_self_param(&mut self) -> Option<Rc<RefCell<Object>>> {
         let begin = self.idx;
-        let is_reference = self.eat(TokenKind::And);
-        let is_mutable = self.eat_keyword(Keyword::Mut);
+        let kind = self.eat(TokenKind::And).then(|| self.parse_ref_kind());
+        // 参照の場合の`mut`は、変数ではなく、参照の種類を表す
+        let is_mutable = kind.is_none() && self.eat_keyword(Keyword::Mut);
         if !self.eat_keyword(Keyword::SelfLower) {
             self.idx = begin;
             return None;
@@ -183,7 +212,7 @@ impl<'a> Parser<'a> {
             e0000(self.prev(), "`self` parameter is only allowed in methods");
             RRType::new(Type::Unknown)
         };
-        if self.is_foreign && !is_reference {
+        if self.is_foreign && kind.is_none() {
             e0000(
                 self.prev(),
                 "a method in an extern block must take `&self` or `&mut self`",
@@ -195,10 +224,9 @@ impl<'a> Parser<'a> {
             self.bump();
             self.type_no_bounds();
         }
-        let ty = if is_reference {
-            RRType::new(Type::Ptr(self_ty))
-        } else {
-            self_ty
+        let ty = match kind {
+            Some(kind) => RRType::new(Type::Ptr(kind, self_ty)),
+            None => self_ty,
         };
         Some(Object::new_param("self".to_string(), 0, ty, is_mutable))
     }
@@ -218,52 +246,133 @@ impl<'a> Parser<'a> {
                 "variable declaration cannot be a reference",
             );
         }
+        if self.is_destructuring() {
+            return self.parse_param_pattern(params, offset, is_inferred);
+        }
         let is_mutable = self.eat_keyword(Keyword::Mut);
         let ident = match &*self.expect_ident() {
             "" => {
                 self.bump();
                 return None;
             }
-            "_" => format!("<ignored>param_{}", crate::seq!()),
+            "_" => ignored_name(),
             ident => ident.to_string(),
         };
-        if params.iter().any(|param| param.borrow().name == ident) {
+        if self.is_param_name(params, &ident) {
             e0005(self.prev(), &ident);
         }
-        let ty = if is_inferred && !self.check(TokenKind::Colon) {
-            RRType::new(Type::Unknown)
+        let ty = if self.check(TokenKind::Colon)
+            && self.tokens[self.idx + 1].kind == TokenKind::DotDotDot
+        {
+            self.parse_variadic_type(is_inferred)?
         } else {
-            self.expect(TokenKind::Colon);
-            if is_inferred {
-                self.inferred_type()?
-            } else {
-                self.type_no_bounds()?
-            }
+            self.parse_param_type(is_inferred)?
         };
         let param = Object::new_param(ident, offset, ty, is_mutable);
         param.borrow_mut().is_caller_location = is_caller_location;
         Some(param)
     }
 
-    pub(super) fn parse_lambda_params(&mut self) -> Vec<Rc<RefCell<Object>>> {
+    /// `name`が、既に解析した仮引数か、そのパターンの中の変数の名前か
+    fn is_param_name(&self, params: &[Rc<RefCell<Object>>], name: &str) -> bool {
+        let symbol_table = self.current_fn().symbol_table.borrow();
+        let mut names = params.iter().chain(symbol_table.scopes.iter().flatten());
+        names.any(|obj| obj.borrow().name == name)
+    }
+
+    /// `(a, b): (i32, i32)`のように、値の一部を変数に入れる仮引数。
+    /// 名前のない仮引数を宣言して、本体の先頭で、`let`と同じように変数に入れる
+    fn parse_param_pattern(
+        &mut self,
+        params: &[Rc<RefCell<Object>>],
+        offset: usize,
+        is_inferred: bool,
+    ) -> Option<Rc<RefCell<Object>>> {
+        let begin = self.idx;
+        let named = self.variables.len();
+        let destructuring = self.parse_destructuring();
+        // 名前のある仮引数と同じように、使わなくてもよい
+        self.variables.truncate(named);
+        let Some((pattern, variables)) = destructuring else {
+            self.skip_until(begin, |kind| {
+                matches!(kind, TokenKind::Comma | TokenKind::Or)
+            });
+            return None;
+        };
+        let token = pattern.token;
+        for variable in &variables {
+            let name = &variable.borrow().name;
+            if self.is_param_name(params, name) {
+                e0005(Location::new(&self.errors, token), name);
+            }
+        }
+        self.declare_variables(variables);
+        let ty = self.parse_param_type(is_inferred)?;
+        let name = format!("<pattern>{}", crate::seq!());
+        let param = Object::new_param(name, offset, ty.clone(), false);
+        let value = new_variable_node(&param, token);
+        let node = new_let_pattern_node(MatchKind::Param, pattern, ty, value, token);
+        self.functions.last_mut().unwrap().prologue.push(node);
+        Some(param)
+    }
+
+    /// 仮引数の型。`is_inferred`は、型を省略できるかどうか
+    fn parse_param_type(&mut self, is_inferred: bool) -> Option<RRType> {
+        if is_inferred && !self.check(TokenKind::Colon) {
+            return Some(RRType::new(Type::Unknown));
+        }
+        self.expect(TokenKind::Colon);
+        if is_inferred {
+            self.inferred_type()
+        } else {
+            self.type_no_bounds()
+        }
+    }
+
+    /// `values: ...i32`の、`:`から後ろ
+    fn parse_variadic_type(&mut self, is_closure: bool) -> Option<RRType> {
+        self.bump();
+        let begin = self.idx;
+        self.bump();
+        let ty = self.type_no_bounds()?;
+        let at = self.at(begin..self.idx);
+        if is_closure {
+            e0000(at, "a closure cannot have a variadic parameter");
+        } else if self.is_foreign {
+            e0000(
+                at,
+                "a function in an extern block cannot have a variadic parameter",
+            );
+        } else if matches!(ty.get_type(), Type::Ptr(..)) {
+            e0000(at, "a variadic parameter cannot receive references");
+        }
+        self.current_fn_mut().is_variadic = !is_closure;
+        Some(RRType::new(Type::Vec(ty)))
+    }
+
+    fn parse_lambda_params(&mut self) -> Vec<Rc<RefCell<Object>>> {
         let mut params = vec![];
         while !self.eat(TokenKind::Or) {
             // ILでは、クロージャのクラスのインスタンスが1つ目の引数になる
             params.extend(self.parse_param(&params, params.len() + 1, true));
             if !self.eat(TokenKind::Comma) && !self.check(TokenKind::Or) {
-                e0009(self.here());
+                e0008(self.here(), TokenKind::Or);
                 break;
             }
         }
         params
     }
 
-    /// クロージャの、仮引数より後ろ。`begin`は、クロージャの始まり
-    pub(super) fn parse_lambda_expr(
-        &mut self,
-        begin: usize,
-        params: Vec<Rc<RefCell<Object>>>,
-    ) -> Node<'a> {
+    /// クロージャの、最初の`|`か`||`より後ろ。`has_params`は、`||`ではなく`|`で始まるか
+    pub(super) fn parse_lambda_expr(&mut self, has_params: bool) -> Node<'a> {
+        let begin = self.idx - 1;
+        let name = format!("<{}>closure_{}", self.functions[0].func.name, crate::seq!());
+        self.enter_function(Function::new(&name, self.current_mod.clone(), false));
+        let params = if has_params {
+            self.parse_lambda_params()
+        } else {
+            vec![]
+        };
         self.check_fn_params(begin, params.len());
         let rettype = if self.eat(TokenKind::RArrow) {
             self.allow_placeholder = true;
@@ -279,7 +388,6 @@ impl<'a> Parser<'a> {
             None
         }
         .unwrap_or_else(|| RRType::new(Type::Unknown));
-        let name = format!("<{}>closure_{}", self.functions[0].func.name, crate::seq!());
         let ty = RRType::new(Type::Closure(
             params
                 .iter()
@@ -287,13 +395,12 @@ impl<'a> Parser<'a> {
                 .collect(),
             rettype.clone(),
         ));
-        let mut func = Function::new(&name, self.current_mod.clone(), false);
+        let func = self.current_fn_mut();
         func.is_static = false;
         func.rettype = rettype;
         for param in params {
             func.symbol_table.borrow_mut().push(param);
         }
-        self.enter_function(func);
         // クロージャの中から、外側のループは抜けられない
         let outer_loops = std::mem::take(&mut self.loops);
         let body = self.parse_expr();
@@ -327,6 +434,7 @@ impl<'a> Parser<'a> {
         if depth + 1 < self.functions.len() {
             self.capture_variable(depth, &obj);
         }
+        obj.borrow_mut().reads += 1;
         Some(obj)
     }
 

@@ -78,8 +78,9 @@ pub enum TokenKind {
     Colon,   // :
     PathSep, // ::
 
-    DotDot,   // ..
-    DotDotEq, // ..=
+    DotDot,    // ..
+    DotDotEq,  // ..=
+    DotDotDot, // ...
 
     RArrow,   // ->
     FatArrow, // =>
@@ -201,6 +202,7 @@ impl fmt::Display for TokenKind {
 
             TokenKind::DotDot => write!(f, ".."),
             TokenKind::DotDotEq => write!(f, "..="),
+            TokenKind::DotDotDot => write!(f, "..."),
 
             TokenKind::RArrow => write!(f, "->"),
             TokenKind::FatArrow => write!(f, "=>"),

@@ -4,8 +4,9 @@ use crate::error::{Location, Result, e0000, e0012};
 use crate::program::Program;
 use crate::program::assoc::is_assoc_name;
 use crate::program::callee::{Callee, GenericParam};
-use crate::program::traits::is_same_type;
+use crate::program::drops::NeedsDrop;
 use crate::program::traits::search::Unsatisfied;
+use crate::program::traits::{StdTrait, is_same_type};
 use crate::program::types::{RRType, Type, TypeArgs};
 use crate::standard::is_std;
 
@@ -18,8 +19,8 @@ pub(super) fn check_type(at: Location, expect: &Type, actual: &Type) {
 
 /// .NETでは、参照を変数や引数以外に入れることができない
 pub(super) fn check_storable(at: Location, ty: &Type, container: &str) {
-    if matches!(ty, Type::Ptr(_)) {
-        e0000(at, &format!("cannot store a reference in `{container}`"));
+    if matches!(ty, Type::Ptr(..)) {
+        e0000(at, &format!("cannot store a reference in {container}"));
     }
 }
 
@@ -75,6 +76,9 @@ pub(super) fn check_callee(at: Location, p: &Program, callee: &mut Callee) -> Re
         }
     }
     check_type_args(at, p, name, &declared.generics, &callee.type_args, args)?;
+    if callee.is_foreign() {
+        check_foreign_args(at, p, name, &callee.type_args)?;
+    }
     let witnesses = declared.bounds.iter().map(|bound| {
         let (ty, of_trait) = (bound.ty.substitute(args).get_type(), bound.of_trait.get_type());
         let found = p.find_witness(&ty, &of_trait).map_err(|causes| report_unsatisfied(at, p, name, &causes))?;
@@ -145,7 +149,63 @@ pub(super) fn check_instance(at: Location, p: &Program, ty: &Type) -> Result<()>
             of_type: &types,
             of_method: &[],
         },
-    )
+    )?;
+    if matches!(ty, Type::Class(_, Some(_), ..)) {
+        check_foreign_args(at, p, name, &types)?;
+    }
+    Ok(())
+}
+
+/// 後始末が必要な型は、.NETのジェネリックな型や関数の型引数にできない。
+/// .NETは値を複製するので、受け取った値の後始末をすると、同じ値の後始末を何度もすることになる
+fn check_foreign_args(at: Location, p: &Program, name: &str, types: &[RRType]) -> Result<()> {
+    for ty in types {
+        let ty = ty.get_type();
+        let help = if let Type::Owned(_) = ty {
+            format!("use values of the type `Shared<{ty}>`, or a `for` loop")
+        } else {
+            "use a `for` loop, or only the values that .NET needs".to_string()
+        };
+        check_dropped(
+            at,
+            p,
+            &ty,
+            &format!("use `{ty}` in `{name}` of .NET"),
+            |method| format!(".NET does not know when to call its `{method}`"),
+            &help,
+        )?;
+    }
+    Ok(())
+}
+
+/// `ty`型の値に後始末が必要な場合は、いつ使い終わるのか分からなくなる`action`ができないので、エラーを報告する。
+/// `reason`は、後始末をする関数の名前から、できない理由を作る。
+/// 型引数は、`Copy`を実装していなければ、後始末が必要な型になる可能性がある
+pub(super) fn check_dropped(
+    at: Location,
+    p: &Program,
+    ty: &Type,
+    action: &str,
+    reason: impl Fn(&str) -> String,
+    help: &str,
+) -> Result<()> {
+    // 標準ライブラリは、型引数の型の値を複製しないように書いてある
+    let param = p
+        .find_droppable_param(ty)
+        .filter(|_| !is_std(&p.current_mod.borrow()));
+    let (reason, help) = match (p.needs_drop(ty), param) {
+        (NeedsDrop::Yes, _) => (reason("Drop"), help.to_string()),
+        (NeedsDrop::Maybe | NeedsDrop::Dispose, Some(param)) => (
+            format!("`{param}` may be a type that needs `Drop`"),
+            p.suggest_impl(&param, &StdTrait::Copy.ty())
+                .unwrap_or_default(),
+        ),
+        (NeedsDrop::Dispose, None) => (reason("Dispose"), help.to_string()),
+        (NeedsDrop::Maybe, None) | (NeedsDrop::No, _) => return Ok(()),
+    };
+    e0000(at, &format!("cannot {action}, because {reason}"));
+    at.help(&help);
+    Err(())
 }
 
 /// `name`の型引数`types`が、全て決まっていて、.NETで使えるかを調べる
@@ -178,7 +238,7 @@ fn check_type_args(
             .get(i)
             .map_or_else(String::new, |param| format!(" `{}`", param.name));
         let reason = match &ty {
-            Type::Ptr(_) => Some("a reference cannot be stored in a .NET object".to_string()),
+            Type::Ptr(..) => Some("a reference cannot be stored in a .NET object".to_string()),
             Type::Never => Some("it must have a value".to_string()),
             ty => generics
                 .get(i)
@@ -228,7 +288,7 @@ fn unsatisfied_constraint(
         .map(|base| base.substitute(args).get_type());
     // 配列の継承元は、調べられない
     bases
-        .filter(|_| !matches!(ty, Type::Array(_)))
+        .filter(|_| !matches!(ty, Type::Array(..) | Type::ForeignArray(_)))
         .find(|base| p.conversion(ty, base).is_none())
         .map(|base| format!("a type that implements `{base}`"))
 }

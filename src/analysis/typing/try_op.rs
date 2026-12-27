@@ -73,7 +73,7 @@ pub fn typing_try(
                 "the `?` operator can be used only for `Option` and `Result` of the standard library, but this is `{ty}`"
             ),
         );
-        if matches!(ty, Type::Ptr(_)) && Fallible::from_type(&ty.auto_deref()).is_some() {
+        if matches!(ty, Type::Ptr(..)) && Fallible::from_type(&ty.auto_deref()).is_some() {
             at().help("use the value instead of the reference to it: `(*x)?`");
         }
         return Err(());

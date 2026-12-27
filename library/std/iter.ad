@@ -58,6 +58,18 @@ pub trait Iterator {
         Chain { items: self, other, is_other: false }
     }
 
+    /// 値の前に、0から始まる番号を付ける
+    #[final]
+    fn enumerate(self) -> Enumerate<Self> {
+        Enumerate { items: self, index: 0 }
+    }
+
+    /// `other`の値との組にする。どちらかの値がなくなると終わる
+    #[final]
+    fn zip<J: Iterator>(self, other: J) -> Zip<Self, J> {
+        Zip { items: self, other }
+    }
+
     // 最後まで値を取り出す関数
 
     /// 全ての値を、`Vec`に入れる
@@ -250,6 +262,33 @@ impl<I: Iterator, J: Iterator<Item = I::Item>> Iterator for Chain<I, J> {
     }
 }
 
+/// `Iterator::enumerate`の結果。`index`は、次の値の番号
+pub struct Enumerate<I> { items: I, index: i32 }
+
+impl<I: Iterator> Iterator for Enumerate<I> {
+    type Item = (i32, I::Item);
+
+    #[inline]
+    fn next(&mut self) -> Option<(i32, I::Item)> {
+        let x = self.items.next()?;
+        self.index += 1;
+        Some((self.index - 1, x))
+    }
+}
+
+/// `Iterator::zip`の結果
+pub struct Zip<I, J> { items: I, other: J }
+
+impl<I: Iterator, J: Iterator> Iterator for Zip<I, J> {
+    type Item = (I::Item, J::Item);
+
+    #[inline]
+    fn next(&mut self) -> Option<(I::Item, J::Item)> {
+        let x = self.items.next()?;
+        Some((x, self.other.next()?))
+    }
+}
+
 /// 最後の値から順番に取り出せる型
 trait Backward {
     type Item;
@@ -310,6 +349,42 @@ impl Step for i32 {
     #[inline] fn is_before(self, other: i32) -> bool { self < other }
     #[inline] fn forward(self) -> i32 { self + 1 }
     #[inline] fn backward(self) -> i32 { self - 1 }
+}
+
+impl Step for i8 {
+    #[inline] fn is_before(self, other: i8) -> bool { self < other }
+    #[inline] fn forward(self) -> i8 { self + 1 }
+    #[inline] fn backward(self) -> i8 { self - 1 }
+}
+
+impl Step for i16 {
+    #[inline] fn is_before(self, other: i16) -> bool { self < other }
+    #[inline] fn forward(self) -> i16 { self + 1 }
+    #[inline] fn backward(self) -> i16 { self - 1 }
+}
+
+impl Step for u8 {
+    #[inline] fn is_before(self, other: u8) -> bool { self < other }
+    #[inline] fn forward(self) -> u8 { self + 1 }
+    #[inline] fn backward(self) -> u8 { self - 1 }
+}
+
+impl Step for u16 {
+    #[inline] fn is_before(self, other: u16) -> bool { self < other }
+    #[inline] fn forward(self) -> u16 { self + 1 }
+    #[inline] fn backward(self) -> u16 { self - 1 }
+}
+
+impl Step for u32 {
+    #[inline] fn is_before(self, other: u32) -> bool { self < other }
+    #[inline] fn forward(self) -> u32 { self + 1 }
+    #[inline] fn backward(self) -> u32 { self - 1 }
+}
+
+impl Step for u64 {
+    #[inline] fn is_before(self, other: u64) -> bool { self < other }
+    #[inline] fn forward(self) -> u64 { self + 1 }
+    #[inline] fn backward(self) -> u64 { self - 1 }
 }
 
 impl Step for i64 {

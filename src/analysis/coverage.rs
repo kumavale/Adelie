@@ -6,7 +6,7 @@ use crate::analysis::typing::pattern::name_without_args;
 use crate::error::e0000;
 use crate::program::Program;
 use crate::program::object::Object;
-use crate::program::types::{Float, Numeric, Type};
+use crate::program::types::{Float, Type};
 use crate::syntax::ast::NodeKind;
 use crate::syntax::pattern::{Arm, Constructor, MatchKind, Pattern, PatternKind};
 use crate::syntax::token::{Delimiter, Token};
@@ -31,7 +31,7 @@ enum Pat {
 /// 値の種類
 #[derive(Clone, Debug, PartialEq)]
 enum Kind {
-    /// 構造体か`()`
+    /// 構造体か、`()`か、タプル
     Struct,
     /// フィールドのある`enum`の、値の番号
     Variant(usize),
@@ -131,13 +131,28 @@ pub fn check_arms(p: &Program, kind: MatchKind, token: &[Token], ty: &Type, arms
             )
         }
     };
-    if kind == MatchKind::For {
+    let irrefutable = match kind {
+        MatchKind::For => Some((
+            "`for`",
+            "use a variable, and `if let` in the body of the loop",
+        )),
+        MatchKind::Let => Some((
+            "`let`",
+            "use `match` or `if let` to handle the other values",
+        )),
+        MatchKind::Param => Some((
+            "a parameter",
+            "use a variable, and `match` in the body of the function",
+        )),
+        _ => None,
+    };
+    if let Some((name, help)) = irrefutable {
         let at = p.at(arms[0].pattern.token);
         e0000(
             at,
-            &format!("the pattern of `for` must match all of the values, but {list} not covered"),
+            &format!("the pattern of {name} must match all of the values, but {list} not covered"),
         );
-        return at.help("use a variable, and `if let` in the body of the loop");
+        return at.help(help);
     }
     e0000(
         p.at(token),
@@ -301,10 +316,7 @@ fn lower(p: &Program, pattern: &Pattern, ty: &Type) -> Option<Pat> {
 /// 整数か文字の型の、最小値と最大値
 fn bounds(ty: &Type) -> Option<(i128, i128)> {
     match ty {
-        Type::Numeric(Numeric::I32 | Numeric::Integer) => {
-            Some((i32::MIN as i128, i32::MAX as i128))
-        }
-        Type::Numeric(Numeric::I64) => Some((i64::MIN as i128, i64::MAX as i128)),
+        Type::Numeric(ty) => Some(ty.range()),
         Type::Char => Some((0, u16::MAX as i128)),
         _ => None,
     }
@@ -531,6 +543,10 @@ fn describe(p: &Program, kind: &Kind, ty: &Type, fields: Vec<String>) -> String 
     };
     match kind {
         Kind::Struct if *ty == Type::Unit => name,
+        Kind::Struct if matches!(ty, Type::Tuple(_)) => {
+            let comma = if fields.len() == 1 { "," } else { "" };
+            format!("({}{comma})", fields.join(", "))
+        }
         Kind::Struct => {
             let declared = p.struct_fields(ty).unwrap_or_default();
             format!("{name} {}", braces(fields, declared))

@@ -8,18 +8,76 @@ use crate::analysis::typing::infer::{
 use crate::analysis::typing::typing;
 use crate::error::{Result, e0000, e0007, e0012, e0029};
 use crate::program::callee::{Callee, CalleeCell};
-use crate::program::class::LangType;
+use crate::program::class::{ClassKind, LangType};
 use crate::program::member::Callable;
 use crate::program::object::{Object, SymbolTable};
 use crate::program::resolve::{Def, NameKind, wrong_arity};
 use crate::program::types::{MAX_FN_PARAMS, Numeric, RRType, Type};
 use crate::program::{Declaration, Program};
-use crate::syntax::ast::{Access, Node, Path, PathValue};
+use crate::syntax::ast::{Access, Node, NodeKind, Path, PathValue};
 use crate::syntax::token::{Delimiter, Token};
 use std::cell::RefCell;
 use std::rc::Rc;
 
-/// `Box::new(..)`と`Vec::new()`
+/// `Shared::new(&x)`と`Shared::leak(x)`。`explicit`は、`Shared::<T>`の`T`
+fn typing_shared(
+    st: &RefCell<SymbolTable>,
+    p: &Program,
+    path: &Path,
+    explicit: Option<RRType>,
+    arg: Node,
+) -> Result<Type> {
+    let at = p.at(arg.token);
+    let is_leak = path.name() == "leak";
+    let arg_ty = typing(arg, st, p, Access::Value)?.get_type();
+    check_known(at, &arg_ty)?;
+    if let Some(explicit) = &explicit {
+        p.check_shared(at, &explicit.get_type());
+    }
+    if arg_ty == Type::Never {
+        return Ok(arg_ty);
+    }
+    let owner = arg_ty.clone().auto_deref();
+    let is_valid = matches!(owner, Type::Owned(_)) && is_leak != matches!(arg_ty, Type::Ptr(..));
+    if !is_valid {
+        let name = if is_leak { "leak" } else { "new" };
+        let expect = if is_leak {
+            "a value"
+        } else {
+            "a reference to a value"
+        };
+        e0000(
+            at,
+            &format!(
+                "`Shared::{name}` takes {expect} of a .NET class that implements `IDisposable`, found `{arg_ty}`"
+            ),
+        );
+        if matches!(owner, Type::Owned(_)) {
+            at.help(if is_leak {
+                "it takes the ownership of the value"
+            } else {
+                "write `Shared::new(&x)`, or `Shared::leak(x)` to give up the ownership"
+            });
+        } else if matches!(owner, Type::Class(ClassKind::Disposable, ..)) {
+            at.help(&format!(
+                "the type is already `{owner}`, so use the value as it is"
+            ));
+        }
+        return Err(());
+    }
+    if let Some(explicit) = explicit
+        && explicit.get_type() != Type::Unknown
+    {
+        type_inference_both(p, &explicit, &RRType::new(owner.clone()));
+        if explicit.get_type() != owner {
+            e0012(at, &explicit.get_type(), &owner);
+            return Err(());
+        }
+    }
+    Ok(owner.into_shared())
+}
+
+/// `Box::new(..)`、`Vec::new()`、`Shared::new(..)`
 pub(super) fn typing_lang_new(
     token: &[Token],
     st: &RefCell<SymbolTable>,
@@ -34,16 +92,24 @@ pub(super) fn typing_lang_new(
         return Err(());
     }
     let argc = match lang {
-        LangType::Box => 1,
+        LangType::Box | LangType::Shared => 1,
         LangType::Vec => 0,
     };
     if args.len() != argc {
-        e0029(p.at(token), argc, args.len());
+        e0029(p.at(token), argc, false, args.len());
         return Err(());
     }
     let explicit = path
         .generics_from_end(1)
         .map(|generics| generics[0].clone());
+    if lang == LangType::Shared {
+        let arg = args.into_iter().next().unwrap();
+        let ty = typing_shared(st, p, path, explicit, arg)?;
+        return Ok(callee
+            .borrow_mut()
+            .insert(Callee::lang(lang, path.name(), ty))
+            .result_type());
+    }
     let mut ty = explicit
         .clone()
         .unwrap_or_else(|| RRType::new(Type::Unknown));
@@ -62,7 +128,7 @@ pub(super) fn typing_lang_new(
     }
     Ok(callee
         .borrow_mut()
-        .insert(Callee::lang(lang, lang.ty(ty)))
+        .insert(Callee::lang(lang, "new", lang.ty(ty)))
         .result_type())
 }
 
@@ -141,7 +207,57 @@ pub(super) fn typing_variable(
     Ok(obj.borrow().ty.clone())
 }
 
-/// `Vec`の要素の型を返す
+/// `[a, b, c]`。`ty`は、要素の型
+pub(super) fn typing_array(
+    st: &RefCell<SymbolTable>,
+    p: &Program,
+    ty: RRType,
+    items: Vec<Node>,
+) -> Result<RRType> {
+    let len = items.len();
+    for item in items {
+        let token = item.token;
+        let item_ty = typing(item, st, p, Access::Value)?;
+        type_inference_both(p, &ty, &item_ty);
+        // 型が決まっていない部分は、後で決まってから調べる
+        let (expect, actual) = (ty.get_type(), item_ty.get_type());
+        if !expect.accepts(&actual) && !expect.may_equal(&actual) {
+            e0012(p.at(token), &expect, &actual);
+            return Err(());
+        }
+    }
+    Ok(RRType::new(Type::Array(ty, Some(len))))
+}
+
+/// `(a, b)`
+pub(super) fn typing_tuple(
+    st: &RefCell<SymbolTable>,
+    p: &Program,
+    items: Vec<Node>,
+) -> Result<RRType> {
+    let types = items
+        .into_iter()
+        .map(|item| typing(item, st, p, Access::Value))
+        .collect::<Result<Vec<_>>>()?;
+    // `return`などを含む場合は、タプルを作らない
+    let never = types.iter().find(|ty| ty.is_type(&Type::Never)).cloned();
+    Ok(never.unwrap_or_else(|| RRType::new(Type::Tuple(types))))
+}
+
+/// `[value; len]`。`ty`は、要素の型
+pub(super) fn typing_repeat(
+    st: &RefCell<SymbolTable>,
+    p: &Program,
+    ty: RRType,
+    value: Node,
+    len: usize,
+) -> Result<RRType> {
+    let value_ty = typing(value, st, p, Access::Value)?;
+    type_inference_both(p, &ty, &value_ty);
+    Ok(RRType::new(Type::Array(ty, Some(len))))
+}
+
+/// `Vec`か配列の型と、その要素の型を返す
 pub(super) fn typing_array_ref(
     token: &[Token],
     st: &RefCell<SymbolTable>,
@@ -154,6 +270,10 @@ pub(super) fn typing_array_ref(
         .auto_deref();
 
     let idx_token = idx.token;
+    let constant = match idx.kind {
+        NodeKind::Integer { num, .. } => Some(num),
+        _ => None,
+    };
     let idx_ty = typing(idx, st, p, Access::Value)?;
     type_inference(p, &RRType::new(Type::Numeric(Numeric::I32)), &idx_ty);
     if !Type::Numeric(Numeric::I32).accepts(&idx_ty.get_type()) {
@@ -165,17 +285,24 @@ pub(super) fn typing_array_ref(
         return Err(());
     }
 
-    match ty {
-        Type::Vec(ty) => Ok(ty),
-        ty => {
-            check_known(p.at(token), &ty)?;
-            e0000(
-                p.at(token),
-                &format!("cannot index into a value of type `{ty}`"),
-            );
-            Err(())
-        }
+    let Some(item_ty) = ty.element() else {
+        check_known(p.at(token), &ty)?;
+        e0000(
+            p.at(token),
+            &format!("cannot index into a value of type `{ty}`"),
+        );
+        return Err(());
+    };
+    if let (Type::Array(_, Some(len)), Some(index)) = (&ty, constant)
+        && !(0..*len as i128).contains(&index)
+    {
+        e0000(
+            p.at(idx_token),
+            &format!("index out of bounds: the length is {len}, but the index is {index}"),
+        );
+        return Err(());
     }
+    Ok(item_ty)
 }
 
 pub(super) fn typing_path(
@@ -280,7 +407,7 @@ fn function_value(
         .params
         .iter()
         .chain([&candidates[0].rettype])
-        .any(|ty| matches!(ty.get_type(), Type::Array(_)))
+        .any(|ty| matches!(ty.get_type(), Type::ForeignArray(_)))
     {
         Err("function with an array")
     } else if candidates[0]

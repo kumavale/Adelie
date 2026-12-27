@@ -14,13 +14,13 @@ fn collections() {
     }
     // .NETの型の値は、移動しない
     for name in ages.get_Keys() { names += name; }
-    for entry in &ages { sum += 100; }
+    for _entry in &ages { sum += 100; }
     assert_eq!("abab", names);
     assert_eq!(221, sum);
 
     // 要素の型は、後で決まってもよい
     let set = HashSet::.ctor();
-    for x in set { let y: i64 = x; }
+    for x in set { let _y: i64 = x; }
     set.Add(5);
     let mut n = 0;
     for x in set { n += x; }
@@ -37,7 +37,7 @@ fn collections() {
     assert_eq!(224, sum);
 
     // 値型のコレクション
-    for x in System::ArraySegment::<i32>::get_Empty() { sum = 0; }
+    for _x in System::ArraySegment::<i32>::get_Empty() { sum = 0; }
     assert_eq!(224, sum);
 }
 
@@ -91,13 +91,13 @@ fn returns(path: string, word: string) -> i32 {
 }
 
 fn returns_nothing(path: string) {
-    for line in File::ReadLines(path) { for other in File::ReadLines(path) { return; } }
+    for _line in File::ReadLines(path) { for _other in File::ReadLines(path) { return; } }
 }
 
 fn tries(path: string) -> Result<i32, string> {
     for line in File::ReadLines(path) {
         let r: Result<i32, string> = Err(line);
-        let n = 1 + r?;
+        let _n = 1 + r?;
     }
     Ok(0)
 }
@@ -111,14 +111,14 @@ fn dispose() {
     assert_eq!(true, source.delete());
 
     let source = Source::new();
-    for line in File::ReadLines(source.path) { break; }
+    for _line in File::ReadLines(source.path) { break; }
     assert_eq!(true, source.delete());
 
     // 計算の途中で抜ける
     let source = Source::new();
     'outer: for i in 0..3 {
-        for line in File::ReadLines(source.path) {
-            for other in File::ReadLines(source.path) {
+        for _line in File::ReadLines(source.path) {
+            for _other in File::ReadLines(source.path) {
                 n = add(n, { if i == 0 { continue 'outer; } if i == 1 { break 'outer; } 1 });
             }
         }

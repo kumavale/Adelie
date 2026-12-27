@@ -1,15 +1,14 @@
 //! `println!`などの、組み込みのマクロのコード生成
 
-use crate::analysis::typing::builtin::{FmtKind, parse_format};
 use crate::codegen::call::{push_il_call_runtime, push_il_unreachable};
-use crate::codegen::literal::push_il_ldstr;
+use crate::codegen::inst::{IlMethod, Inst};
 use crate::codegen::operator::report_mismatched_operands;
 use crate::codegen::variable::push_il_deref;
-use crate::codegen::{gen_il, gen_il_operand};
+use crate::codegen::{gen_il, gen_il_read};
 use crate::error::{Location, Result, e0000, e0012, e0029};
 use crate::program::Program;
 use crate::program::traits::StdTrait;
-use crate::program::types::{RRType, Type};
+use crate::program::types::{Numeric, RRType, Type};
 use crate::syntax::ast::{Access, Builtin, Node};
 use crate::syntax::token::Token;
 
@@ -23,29 +22,26 @@ pub fn gen_il_builtin(
         Builtin::Assert => gen_il_builtin_assert(token, p, args),
         Builtin::AssertEq => gen_il_builtin_assert_eq(token, p, args),
         Builtin::Panic => gen_il_builtin_panic(token, p, args),
-        Builtin::Print => gen_il_builtin_print(token, p, args),
-        Builtin::Println => gen_il_builtin_println(token, p, args),
+        Builtin::Print => gen_il_write(p, args, "Write"),
+        Builtin::Println => gen_il_write(p, args, "WriteLine"),
         Builtin::ReadLine => gen_il_builtin_read_line(p),
     }
 }
 
 /// e.g. `src/main.ad:2:5`
 pub fn push_il_location(p: &Program, token: &[Token]) {
-    push_il_ldstr(
-        p,
-        &format!(
-            "{}:{}:{}",
-            token[0].file.path,
-            token[0].line,
-            token[0].cur.start + 1
-        ),
-    );
+    p.push_il(Inst::Ldstr(format!(
+        "{}:{}:{}",
+        token[0].file.path,
+        token[0].line,
+        token[0].cur.start + 1
+    )));
 }
 
 /// assertion failed: {arg}
 fn gen_il_builtin_assert(token: &[Token], p: &Program, mut args: Vec<Node>) -> Result<RRType> {
     if args.len() != 1 {
-        e0029(p.at(token), 1, args.len());
+        e0029(p.at(token), 1, false, args.len());
         return Err(());
     }
     let arg = args.pop().unwrap();
@@ -59,28 +55,28 @@ fn gen_il_builtin_assert(token: &[Token], p: &Program, mut args: Vec<Node>) -> R
     if !Type::Bool.accepts(&ty.get_type()) {
         e0012(p.at(token), &Type::Bool, &ty.get_type());
     }
-    let label_seq = crate::seq!();
-    p.push_il_text(format!("brtrue IL_assert{label_seq}"));
-    push_il_ldstr(p, &format!("assertion failed: {stringizing_arg}"));
+    let label = format!("IL_assert{}", crate::seq!());
+    p.push_il(Inst::Brtrue(label.clone()));
+    p.push_il(Inst::Ldstr(format!("assertion failed: {stringizing_arg}")));
     push_il_begin_panic(p, token)?;
-    p.push_il_text(format!("IL_assert{label_seq}:"));
+    p.push_il_label(&label);
     Ok(RRType::new(Type::Unit))
 }
 
 fn gen_il_builtin_assert_eq(token: &[Token], p: &Program, mut args: Vec<Node>) -> Result<RRType> {
     let rhs = args.pop().unwrap();
     let lhs = args.pop().unwrap();
-    let lhs_ty = gen_il_operand(lhs, p, 0)?.get_type();
+    let lhs_ty = gen_il_read(lhs, p, 0)?.get_type();
     let ty = push_il_deref(p, &lhs_ty);
     let implements = |of_trait| !ty.is_primitive() && p.implements(&ty, of_trait);
     let (has_eq, has_display) = (implements(StdTrait::Eq), implements(StdTrait::Display));
     let push_il_box = |ty: &Type| {
         if !has_eq {
-            p.push_il_text(format!("box {}", ty.to_ilstr()));
+            p.push_il(Inst::Box(ty.to_ilstr()));
         }
     };
     push_il_box(&ty);
-    let rhs_ty = gen_il_operand(rhs, p, 1)?.get_type();
+    let rhs_ty = gen_il_read(rhs, p, 1)?.get_type();
     push_il_box(&push_il_deref(p, &rhs_ty));
     if lhs_ty.unify(&rhs_ty).is_none() {
         report_mismatched_operands(p.at(token), &lhs_ty, &rhs_ty);
@@ -99,38 +95,25 @@ fn gen_il_builtin_assert_eq(token: &[Token], p: &Program, mut args: Vec<Node>) -
 /// panicked at '{msg}', src/main.rs:2:5
 fn gen_il_builtin_panic(token: &[Token], p: &Program, args: Vec<Node>) -> Result<RRType> {
     if args.is_empty() {
-        push_il_ldstr(p, "explicit panic");
+        p.push_il(Inst::Ldstr("explicit panic".to_string()));
     } else {
-        // `System.String::Format`の書式に変換する
-        let mut format = String::new();
-        let mut values = vec![];
-        for piece in parse_format(token, p, args)? {
-            match piece {
-                FmtKind::Literal(s) => format.push_str(&s.replace('{', "{{").replace('}', "}}")),
-                FmtKind::Arg(arg) => {
-                    format.push_str(&format!("{{{}}}", values.len()));
-                    values.push(arg);
-                }
-            }
-        }
-        push_il_ldstr(p, &format);
-        p.push_il_text(format!("ldc.i4 {}", values.len()));
-        p.push_il_text("newarr object");
-        for (i, arg) in values.into_iter().enumerate() {
-            p.push_il_text("dup");
-            p.push_il_text(format!("ldc.i4 {}", i));
-            // 書式、配列、`dup`した配列、添字
-            let ty = push_il_deref(p, &gen_il_operand(arg, p, 4)?.get_type());
+        p.push_il(Inst::LdcI4(args.len() as i32));
+        p.push_il(Inst::Newarr("object".to_string()));
+        for (i, arg) in args.into_iter().enumerate() {
+            p.push_il(Inst::Dup);
+            p.push_il(Inst::LdcI4(i as i32));
+            // 配列、`dup`した配列、添字
+            let ty = push_il_deref(p, &gen_il_read(arg, p, 3)?.get_type());
             // `Display`を実装していない型は、.NETの`ToString`で表示する
             let ty = if !ty.is_primitive() && p.implements(&ty, StdTrait::Display) {
                 push_il_display(p.at(token), p, &ty)?
             } else {
                 ty
             };
-            p.push_il_text(format!("box {}", ty.to_ilstr()));
-            p.push_il_text("stelem.ref");
+            p.push_il(Inst::Box(ty.to_ilstr()));
+            p.push_il(Inst::StelemRef);
         }
-        p.push_il_text("call string [System.Runtime]System.String::Format(string, object[])");
+        p.push_il(Inst::Call(concat(&["object[]"])));
     }
     push_il_begin_panic(p, token)?;
     Ok(RRType::new(Type::Never))
@@ -150,61 +133,92 @@ fn push_il_display(at: Location, p: &Program, ty: &Type) -> Result<Type> {
     Ok(Type::String)
 }
 
-fn gen_il_builtin_print(token: &[Token], p: &Program, args: Vec<Node>) -> Result<RRType> {
-    for piece in parse_format(token, p, args)? {
-        gen_il_write(p, piece, "Write")?;
-    }
+/// `method`は、`System.Console`の`Write`か`WriteLine`。
+/// 書き込む回数が多いほど遅くなるので、表示する値が2つ以上ある場合は、1つの文字列にまとめる
+fn gen_il_write(p: &Program, mut args: Vec<Node>, method: &str) -> Result<RRType> {
+    let ty = match args.len() {
+        0 => None,
+        1 => Some(gen_il_displayed(p, args.remove(0), 0)?),
+        _ => {
+            gen_il_concat(p, args)?;
+            Some(Type::String)
+        }
+    };
+    p.push_il(Inst::Call(IlMethod {
+        params: ty.map(|ty| ty.to_ilstr()).into_iter().collect(),
+        ..IlMethod::new("void", "[System.Console]System.Console", method, &[])
+    }));
     Ok(RRType::new(Type::Unit))
 }
 
-fn gen_il_builtin_println(token: &[Token], p: &Program, args: Vec<Node>) -> Result<RRType> {
-    let mut pieces = if args.is_empty() {
-        vec![]
-    } else {
-        parse_format(token, p, args)?
-    };
-    if let Some(last) = pieces.pop() {
-        for piece in pieces {
-            gen_il_write(p, piece, "Write")?;
-        }
-        gen_il_write(p, last, "WriteLine")?;
-    } else {
-        p.push_il_text("call void [System.Console]System.Console::WriteLine()");
+/// 2つ以上の値を、1つの文字列にまとめる
+fn gen_il_concat(p: &Program, args: Vec<Node>) -> Result<()> {
+    let count = args.len();
+    // 4つまでは、配列を作らずに渡せる
+    let uses_array = count > 4;
+    if uses_array {
+        p.push_il(Inst::LdcI4(count as i32));
+        p.push_il(Inst::Newarr("string".to_string()));
     }
-    Ok(RRType::new(Type::Unit))
-}
-
-/// `method`は`System.Console`の`Write`か`WriteLine`
-fn gen_il_write(p: &Program, piece: FmtKind, method: &str) -> Result<()> {
-    let ty = match piece {
-        FmtKind::Literal(s) => {
-            push_il_ldstr(p, &s);
-            Type::String
+    for (i, arg) in args.into_iter().enumerate() {
+        if uses_array {
+            p.push_il(Inst::Dup);
+            p.push_il(Inst::LdcI4(i as i32));
         }
-        FmtKind::Arg(arg) => {
-            let token = arg.token;
-            let ty = push_il_deref(p, &gen_il_operand(arg, p, 0)?.get_type());
-            if ty == Type::Never || ty.is_primitive() {
-                ty
-            } else if let Err(causes) = p.check_implemented(&ty, &StdTrait::Display.ty()) {
-                e0000(p.at(token), &format!("cannot print a value of type `{ty}`"));
-                if let Some(help) = p.suggest_cause(&causes) {
-                    p.at(token).help(&help);
-                }
-                return Err(());
-            } else {
-                push_il_display(p.at(token), p, &ty)?
-            }
+        // 配列、`dup`した配列、添字か、前にある文字列
+        let ty = gen_il_displayed(p, arg, if uses_array { 3 } else { i })?;
+        if !matches!(ty, Type::String | Type::Never) {
+            p.push_il(Inst::Call(IlMethod::new(
+                "string",
+                "[System.Runtime]System.Convert",
+                "ToString",
+                &[&ty.to_ilstr()],
+            )));
         }
-    };
-    p.push_il_text(format!(
-        "call void [System.Console]System.Console::{method}({})",
-        ty.to_ilstr()
-    ));
+        if uses_array {
+            p.push_il(Inst::StelemRef);
+        }
+    }
+    p.push_il(Inst::Call(if uses_array {
+        concat(&["string[]"])
+    } else {
+        concat(&vec!["string"; count])
+    }));
     Ok(())
 }
 
+/// 文字列をつなげる関数
+fn concat(params: &[&str]) -> IlMethod {
+    IlMethod::new("string", "[System.Runtime]System.String", "Concat", params)
+}
+
+/// `Console.Write`と`Convert.ToString`に渡せる型の値。スタックには、先に`stacked`個の値がある
+fn gen_il_displayed(p: &Program, arg: Node, stacked: usize) -> Result<Type> {
+    let token = arg.token;
+    let mut ty = push_il_deref(p, &gen_il_read(arg, p, stacked)?.get_type());
+    if ty != Type::Never && !ty.is_primitive() {
+        if let Err(causes) = p.check_implemented(&ty, &StdTrait::Display.ty()) {
+            e0000(p.at(token), &format!("cannot print a value of type `{ty}`"));
+            if let Some(help) = p.suggest_cause(&causes) {
+                p.at(token).help(&help);
+            }
+            return Err(());
+        }
+        ty = push_il_display(p.at(token), p, &ty)?;
+    }
+    // `u8`などを表示する関数はない。値は、スタックでは32ビットの整数になっている
+    if matches!(ty, Type::Numeric(ty) if ty.is_small()) {
+        ty = Type::Numeric(Numeric::I32);
+    }
+    Ok(ty)
+}
+
 fn gen_il_builtin_read_line(p: &Program) -> Result<RRType> {
-    p.push_il_text("call string [System.Console]System.Console::ReadLine()");
+    p.push_il(Inst::Call(IlMethod::new(
+        "string",
+        "[System.Console]System.Console",
+        "ReadLine",
+        &[],
+    )));
     Ok(RRType::new(Type::String))
 }

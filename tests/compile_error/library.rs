@@ -99,7 +99,10 @@ fn arguments() {
     );
     check_main(
         "System::Random::.ctor().NextDouble(1);",
-        &["error[E0029]", "takes 0 argument but 1 argument"],
+        &[
+            "error[E0029]",
+            "takes 0 arguments but 1 argument was supplied",
+        ],
     );
     check_main(
         "let n: i32 = 5; System::TimeSpan::FromTicks(n);",
@@ -168,9 +171,9 @@ fn closure() {
     );
     check_main(
         "let f: System::Random = || {};",
-        &["expect `Random`, found a closure"],
+        &["expected `Random`, found a closure"],
     );
-    check_main("let a: i32 = || {};", &["expect `i32`, found a closure"]);
+    check_main("let a: i32 = || {};", &["expected `i32`, found a closure"]);
     check_main(
         "let f: fn() = || {}; let g: System::Threading::ThreadStart = f;",
         &["error[E0012]", "test.ad:1:38\n"],
@@ -337,7 +340,12 @@ fn cast() {
         "System::Random::.ctor() as System::Text::StringBuilder;",
         &["error[E0020]", "`StringBuilder`"],
     );
-    check_main("\"a\" as System::Byte;", &["error[E0020]", "`Byte`"]);
+    check_main("\"a\" as System::Byte;", &["error[E0020]", "`u8`"]);
+    check_main(
+        "let v = [1]; &v as System::Collections::Generic::IEnumerable<i32>;",
+        &["error[E0020]", "`IEnumerable<i32>`"],
+    );
+    check_main("\"a\" as System::IntPtr;", &["error[E0020]", "`IntPtr`"]);
     check_main(
         "System::DayOfWeek::Monday == System::DateTimeKind::Utc;",
         &["error[E0012]"],

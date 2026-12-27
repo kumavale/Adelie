@@ -1,0 +1,129 @@
+// ファイルの読み書き。文字列は、UTF-8で読み書きする
+
+use crate::io::{self, Error, ErrorKind};
+use System::IO::{Directory, Path, StreamReader, StreamWriter};
+
+/// ファイルの内容の全体
+pub fn read_to_string(path: string) -> Result<string, Error> {
+    io::run(|| System::IO::File::ReadAllText(path))
+}
+
+/// ファイルに`text`を書く。ファイルがある場合は、元の内容を消す
+pub fn write(path: string, text: string) -> Result<(), Error> {
+    io::run(|| System::IO::File::WriteAllText(path, text))
+}
+
+/// ファイルをコピーする。`to`がある場合は、上書きする
+pub fn copy(from: string, to: string) -> Result<(), Error> {
+    io::run(|| System::IO::File::Copy(from, to, true))
+}
+
+/// ファイルの名前を変える。`to`がある場合は、上書きする
+pub fn rename(from: string, to: string) -> Result<(), Error> {
+    io::run(|| System::IO::File::Move(from, to, true))
+}
+
+/// ファイルを削除する
+pub fn remove_file(path: string) -> Result<(), Error> {
+    // .NETでは、ファイルがない場合も失敗しない
+    if !exists(path) {
+        return Err(Error::new(ErrorKind::NotFound, "Could not find file '" + path + "'."));
+    }
+    io::run(|| System::IO::File::Delete(path))
+}
+
+/// ディレクトリを、それを含むディレクトリと一緒に作る。既にある場合は、何もしない
+pub fn create_dir_all(path: string) -> Result<(), Error> {
+    io::run(|| { Directory::CreateDirectory(path); })
+}
+
+/// ファイルかディレクトリがあるか
+pub fn exists(path: string) -> bool {
+    Path::Exists(path)
+}
+
+/// 開いているファイル。使い終わると閉じる
+pub struct File {
+    /// 読むために開いた場合だけ入っている
+    reader: Option<StreamReader>,
+    /// 書くために開いた場合だけ入っている
+    writer: Option<StreamWriter>,
+}
+
+impl File {
+    /// ファイルを読むために開く
+    pub fn open(path: string) -> Result<File, Error> {
+        let reader = io::run(|| StreamReader::.ctor(path))?;
+        Ok(File { reader: Some(reader), writer: None })
+    }
+
+    /// ファイルを書くために開く。ファイルがある場合は、元の内容を消す
+    pub fn create(path: string) -> Result<File, Error> {
+        File::open_writer(path, false)
+    }
+
+    /// ファイルの最後に書き加えるために開く。ファイルがない場合は作る
+    pub fn append(path: string) -> Result<File, Error> {
+        File::open_writer(path, true)
+    }
+
+    fn open_writer(path: string, append: bool) -> Result<File, Error> {
+        let writer = io::run(|| StreamWriter::.ctor(path, append))?;
+        Ok(File { reader: None, writer: Some(writer) })
+    }
+
+    fn reader(&self) -> Result<Shared<StreamReader>, Error> {
+        match &self.reader {
+            Some(reader) => Ok(Shared::new(reader)),
+            None => Err(Error::new(ErrorKind::PermissionDenied, "The file is not opened for reading.")),
+        }
+    }
+
+    fn writer(&self) -> Result<Shared<StreamWriter>, Error> {
+        match &self.writer {
+            Some(writer) => Ok(Shared::new(writer)),
+            None => Err(Error::new(ErrorKind::PermissionDenied, "The file is not opened for writing.")),
+        }
+    }
+
+    /// 次の1行を読む。改行は含まない。ファイルの終わりの場合は`None`を返す
+    pub fn read_line(&mut self) -> Result<Option<string>, Error> {
+        let reader = self.reader()?;
+        io::run(|| if reader.get_EndOfStream() { None } else { Some(reader.ReadLine()) })
+    }
+
+    /// 残りの全体を読む
+    pub fn read_to_string(&mut self) -> Result<string, Error> {
+        let reader = self.reader()?;
+        io::run(|| reader.ReadToEnd())
+    }
+
+    /// 残りを1行ずつ読むイテレータ
+    pub fn lines(self) -> Lines { Lines { file: self } }
+
+    /// `text`を書く。改行は加えない
+    pub fn write(&mut self, text: string) -> Result<(), Error> {
+        let writer = self.writer()?;
+        io::run(|| writer.Write(text))
+    }
+
+    /// 書いた内容を、すぐにファイルに入れる。閉じる時にも、自動で行う
+    pub fn flush(&mut self) -> Result<(), Error> {
+        let writer = self.writer()?;
+        io::run(|| writer.Flush())
+    }
+}
+
+/// ファイルを1行ずつ読むイテレータ
+pub struct Lines { file: File }
+
+impl Iterator for Lines {
+    type Item = Result<string, Error>;
+    fn next(&mut self) -> Option<Result<string, Error>> {
+        match self.file.read_line() {
+            Ok(Some(line)) => Some(Ok(line)),
+            Ok(None) => None,
+            Err(error) => Some(Err(error)),
+        }
+    }
+}

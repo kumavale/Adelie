@@ -43,6 +43,7 @@ fn main() {
 
     let q = Point { x: 1, y: 2 };
     q.x += 10;  // compile error
+    println!(q.x);  // 1
 }
 ```
 
@@ -91,6 +92,7 @@ impl Counter {
 fn main() {
     let counter = Counter { count: 0 };
     counter.add(1);  // compile error
+    println!(counter.count);  // 0
 }
 ```
 

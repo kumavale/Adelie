@@ -17,7 +17,7 @@ fn first(v: &Vec<i64>) -> i64 { v[0] }
 fn long() -> i64 {
     let a = 3000000000;
     let b = a;
-    let c = a;
+    let _c = a;
     b
 }
 
@@ -168,11 +168,11 @@ fn never(is_first: bool) {
     assert_eq!(a, 2);
     let mut b = if is_first { return; } else { return; };
     b = 1i64;
-    let c: i64 = b;
+    let _c: i64 = b;
     // 値を入れることのない変数は、`!`になる
     let d = { panic!("unreachable"); };
-    let e = &d;
-    let f = Box::new({ return; });
+    let _e = &d;
+    let _f = Box::new({ return; });
     let mut g = Vec::new();
     g.push(d);
     let h = { return; };

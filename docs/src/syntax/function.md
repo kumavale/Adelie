@@ -50,6 +50,47 @@ fn area(width: i32, height: i32) -> i32 {
 }
 ```
 
+To return more than one value, use a [tuple](data-types.md#tuple-types).
+
+## Variadic functions
+
+A function receives any number of values if you write `...` before the type of the last parameter. In the function, the parameter is a [`Vec`](data-types.md#vec-type) of the values.
+
+```rust
+fn main() {
+    println!(sum());         // 0
+    println!(sum(1, 2, 3));  // 6
+
+    show("fruits", "apple", "orange");
+}
+fn sum(values: ...i32) -> i32 {
+    let mut total = 0;
+    for value in values {
+        total += value;
+    }
+    total
+}
+fn show(title: string, items: ...string) {
+    println!("{title}: {}", items.len());  // fruits: 2
+}
+```
+
+If the values are already in a `Vec`, pass the `Vec` itself.
+
+```rust
+fn main() {
+    let mut numbers = Vec::new();
+    numbers.push(10);
+    numbers.push(20);
+    println!(max(numbers));  // Some(20)
+}
+fn max(values: ...i32) -> Option<i32> {
+    values.into_iter().max()
+}
+```
+
+Methods can also be variadic, but closures cannot. The type of a variadic parameter cannot be a reference.
+
 ## Functions that never return
 
 If a function never returns to its caller, for example because it exits the program, write `!` as the type of the return value.  
@@ -64,6 +105,37 @@ fn divide(a: i32, b: i32) -> i32 {
 }
 fn fail(message: string) -> ! {
     panic!("error: {}", message);
+}
+```
+
+## Functions in functions
+
+A function that is used only in one place can be written in the function that uses it. It can be used anywhere in the block where it is written, even before its declaration.
+
+```rust
+fn main() {
+    println!(square_sum(3, 4));  // 25
+
+    fn square_sum(a: i32, b: i32) -> i32 {
+        square(a) + square(b)
+    }
+    fn square(x: i32) -> i32 {
+        x * x
+    }
+}
+```
+
+It cannot use the variables and the generic parameters of the function outside of it. Pass the values as arguments, or use a [closure](closure.md).
+
+```rust
+fn main() {
+    let rate = 3;
+    let with_rate = |x| x * rate;
+    println!(with_rate(5));  // 15
+
+    fn show(x: i32) {
+        println!(x * rate);  // compile error
+    }
 }
 ```
 

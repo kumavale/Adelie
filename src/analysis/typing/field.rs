@@ -163,8 +163,13 @@ pub(super) fn typing_struct(
         ));
         return Err(());
     }
+    if let Type::Tuple(_) = ty.get_type() {
+        e0000(p.at(token), "a tuple cannot be created with `{ }`");
+        p.at(token).help("write the values in `( )`: `(a, b)`");
+        return Err(());
+    }
     let Some(fields) = p.struct_fields(&ty.get_type()) else {
-        if matches!(ty.get_type(), Type::Class(_, Some(_), ..))
+        if matches!(ty.get_type(), Type::Class(_, Some(_), ..) | Type::Owned(_))
             || ty.get_type().dotnet_name().is_some()
         {
             e0000(p.at(token), &format!("`{}` is not a struct", ty.get_type()));
@@ -213,16 +218,16 @@ pub(super) fn find_field(
         }
         return Ok(field);
     }
-    if matches!(parent_ty, Type::Class(..) | Type::Param(_) | Type::Unit) {
-        e0015(at, ident, &parent_ty.to_string());
-        if !p.variant_names(parent_ty).is_empty() {
-            at.help("use `match` to get the fields of the value of an enum");
-        }
-    } else {
-        e0000(
-            at,
-            &format!("[compiler unimplemented!()] fields of type `{parent_ty}`"),
-        );
+    e0015(at, ident, &parent_ty.clone().into_owned().to_string());
+    if let Type::Tuple(types) = parent_ty {
+        at.help(&match types.len() {
+            1 => "the only field of this tuple is `0`".to_string(),
+            2 => "the fields of this tuple are `0` and `1`".to_string(),
+            len => format!("the fields of this tuple are `0` to `{}`", len - 1),
+        });
+    }
+    if !p.variant_names(parent_ty).is_empty() {
+        at.help("use `match` to get the fields of the value of an enum");
     }
     Err(())
 }
@@ -235,9 +240,11 @@ pub(super) fn typing_field(
     ident: &str,
     derefs: &Derefs,
 ) -> Result<RRType> {
-    let parent_ty = typing_receiver(expr, st, p, derefs, |_| false)?
-        .get_type()
-        .auto_deref();
+    let parent_ty = typing_receiver(expr, st, p, derefs, |ty| {
+        !matches!(ty.get_type(), Type::Box(_) | Type::Owned(_))
+    })?
+    .get_type()
+    .auto_deref();
     let field = find_field(p.at(token), p, &parent_ty, ident)?;
     Ok(field.borrow().ty.clone())
 }

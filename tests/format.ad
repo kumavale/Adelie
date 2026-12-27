@@ -4,14 +4,6 @@ fn main() {
     println!("a{{b}}{}", 'c');  // a{b}c
     println!("{}{}", 1, '2');   // 12
 
-    // until compile error
-    //println!("{:x}", 42);
-    //println!("{foo}", foo=42);
-
-    // should compile error
-    //println!("{}}", 42);
-    //println!("}");
-
     println!("{}", "ok");  // ok
 
     println!("");
@@ -25,6 +17,73 @@ fn main() {
     println!({ let a: i32 = 5; a });
     println!(if true { 6 } else { 7 });
     params(8, 9 as i32, "s", 'c', true);
+    variables(1, "x");
+    Point { x: 1, y: 2 }.show();
+
+    joined();
+}
+
+/// 値が2つ以上ある場合は、全ての値を計算した後で、1回だけ書き込む
+fn joined() {
+    println!("{} {}", show(1), show(2));
+    println!("{}, {}, {}", show(3), if true { 4 } else { 0 }, { let x = 5; x });
+    println!("{}{}{}{}{}{}{}", 1i8, 2i16, 3i64, 4u8, 5u16, 6u32, 7u64);
+    println!("{} {} {} {} {}", 1.5f32, 2.5, true, 'c', "s");
+    println!("{} {}", (), Point { x: 1, y: 2 });
+    print!("{}{}", 1, '\n');
+    assert_eq!(stopped(0), None);
+    assert_eq!(stopped(1), Some(1));
+}
+
+fn show(x: i32) -> i32 {
+    println!("show {x}");
+    x
+}
+
+fn stopped(x: i32) -> Option<i32> {
+    println!("{} {} {}", 1, 2, positive(x)?);
+    println!("{} {} {} {} {} {}", 1, 2, 3, 4, 5, positive(x)?);
+    Some(x)
+}
+
+fn positive(x: i32) -> Option<i32> {
+    if x > 0 { Some(x) } else { None }
+}
+
+/// `{..}`に書いた変数
+fn variables(a: i32, b: string) {
+    let c = Box::new(true);
+    let _d = Point { x: a, y: a + 1 };
+    println!("{a}");
+    println!("{a}{b}, {} { c } {}: {{a}} {_d}", a + 1, *c);
+    let a = "shadowed";
+    // クロージャから参照する
+    let mut count = 0;
+    let print = |n: i32| {
+        count += n;
+        print!("{a} {b} {n} {count}\n");
+    };
+    print(2);
+    print(3);
+    // 移動しない
+    println!("{_d} {_d}");
+    println!("");
+    let r = &count;
+    println!("{r}");
+}
+
+struct Point { x: i32, y: i32 }
+
+impl Point {
+    fn show(&self) {
+        println!("self = {self}");
+    }
+}
+
+impl Display for Point {
+    fn to_string(&self) -> string {
+        System::String::Format("({0}, {1})", self.x, self.y)
+    }
 }
 
 fn add(a: i32, b: i32) -> i32 {
@@ -52,3 +111,22 @@ fn params(a: i32, b: i32, s: string, c: char, d: bool) {
 // 6
 // 8
 // 9 s c True
+// 1
+// 1x, 2 True True: {a} (1, 2)
+// shadowed x 2 2
+// shadowed x 3 5
+// (1, 2) (1, 2)
+//
+// 5
+// self = (1, 2)
+// show 1
+// show 2
+// 1 2
+// show 3
+// 3, 4, 5
+// 1234567
+// 1.5 2.5 True c s
+// () (1, 2)
+// 1
+// 1 2 1
+// 1 2 3 4 5 1

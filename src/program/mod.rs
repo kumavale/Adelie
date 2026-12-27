@@ -3,6 +3,7 @@
 pub mod assoc;
 pub mod callee;
 pub mod class;
+pub mod drops;
 pub mod function;
 pub mod il_types;
 pub mod library;
@@ -13,6 +14,9 @@ pub mod resolve;
 pub mod traits;
 pub mod types;
 
+use crate::analysis::unused::NamedVariable;
+use crate::codegen::drops::Drops;
+use crate::codegen::inst::Inst;
 use crate::codegen::unit::Adapter;
 use crate::dotnet::assembly::{LinkedAssembly, load_linked};
 use crate::error::{Errors, Location};
@@ -65,8 +69,8 @@ pub struct ActiveLoop {
     pub loop_seq: usize,
     /// 先頭でスタックに残っている値の数
     pub stacked: usize,
-    /// ループを抜ける時に`Dispose`を呼び出す変数
-    pub enumerator: Option<String>,
+    /// 1回分の処理の外側にある、後始末をする値のスコープの数
+    pub scopes: usize,
 }
 
 pub struct Program<'a> {
@@ -80,7 +84,7 @@ pub struct Program<'a> {
     pub foreign_classes: Vec<Rc<RefCell<Class<'a>>>>,
     pub errors: Rc<RefCell<Errors>>,
     /// 生成中の関数の命令
-    il_stmts: RefCell<Vec<String>>,
+    il_insts: RefCell<Vec<Inst>>,
     pub references: Vec<Attribute>,
     /// 型検査とコード生成をしているモジュール
     pub current_mod: RefCell<Vec<String>>,
@@ -88,6 +92,8 @@ pub struct Program<'a> {
     pub stacked: Cell<usize>,
     /// 生成中のループ。外側から順に並べる
     pub loops: RefCell<Vec<ActiveLoop>>,
+    /// 標準ライブラリ以外で、名前を付けた変数。仮引数は含まない
+    pub variables: Vec<NamedVariable<'a>>,
     /// 型検査中の関数で宣言された変数
     pub declared: RefCell<Vec<Declaration>>,
     /// 型検査とコード生成をしている関数の中にあるクロージャ
@@ -122,6 +128,12 @@ pub struct Program<'a> {
     pub returns_unit: Cell<bool>,
     /// デリゲートを変換するために使った関数
     pub adapters: RefCell<BTreeSet<Adapter>>,
+    /// `Drop`を実装しているかを調べた型の、モジュールと名前
+    drop_types: RefCell<HashMap<(Vec<String>, String), bool>>,
+    /// 生成中の関数で、後始末をする値
+    pub drops: RefCell<Drops>,
+    /// 後始末が必要な型を、プログラムのどこかで使っているか
+    pub uses_drop: Cell<bool>,
     /// 標準ライブラリの、まだ使っていないモジュールで、名前で指定した型
     std_types: RefCell<HashMap<Vec<String>, Vec<NamedType<'a>>>>,
     /// 標準ライブラリのうち、使ったもの
@@ -144,11 +156,12 @@ impl<'a> Program<'a> {
             current_namespace: namespace,
             foreign_classes: vec![],
             errors,
-            il_stmts: RefCell::new(vec![]),
+            il_insts: RefCell::new(vec![]),
             references: vec![],
             current_mod: RefCell::new(vec![]),
             stacked: Cell::new(0),
             loops: RefCell::new(vec![]),
+            variables: vec![],
             declared: RefCell::new(vec![]),
             closures: RefCell::new(vec![]),
             callables: RefCell::new(vec![]),
@@ -167,6 +180,9 @@ impl<'a> Program<'a> {
             takes_self_value: Cell::new(false),
             returns_unit: Cell::new(false),
             adapters: RefCell::new(BTreeSet::new()),
+            drop_types: RefCell::new(HashMap::new()),
+            drops: RefCell::default(),
+            uses_drop: Cell::new(false),
             std_types: RefCell::new(HashMap::new()),
             reached: RefCell::new(vec![]),
             reached_ids: RefCell::new(HashSet::new()),
@@ -211,6 +227,7 @@ impl<'a> Program<'a> {
                 Rc::as_ptr(ed) as *const (),
                 ed.path.clone(),
             ),
+            Def::Fn(func) if func.is_external() => return self.load_std(&func.path),
             Def::Fn(func) => (
                 Reached::Fn(Rc::clone(func)),
                 Rc::as_ptr(func) as *const (),
@@ -357,34 +374,44 @@ impl<'a> Program<'a> {
             return Some(0);
         }
         if to.accepts(from) {
-            // 指定のない数値リテラルは、`i32`と`f64`を優先する
             let is_default = from.dotnet_name() == to.dotnet_name() || *from == Type::Never;
-            return Some(if is_default { 0 } else { 1 });
+            return Some(if is_default {
+                0
+            } else {
+                from.literal_distance(to).max(1)
+            });
         }
         if let Some(distance) = from.distance_to_base(to) {
             return Some(distance);
         }
         match (from, to) {
+            // .NETの関数に渡す場合は、`Callee::passed_type`で、所有しない型にする
+            (Type::Owned(_), to) if *to != Type::Unknown => None,
             (Type::Fn(params, rettype), Type::Action(expect))
                 if rettype.is_type(&Type::Unit) && params == expect =>
             {
                 Some(0)
             }
             // 要素は変換できない
-            (Type::Vec(_), Type::Array(to)) if matches!(to.get_type(), Type::Action(_)) => None,
+            (Type::Vec(_) | Type::Array(..), Type::ForeignArray(to))
+                if matches!(to.get_type(), Type::Action(_)) =>
+            {
+                None
+            }
             // 要素の型は、渡すことが決まってから推論する
-            (Type::Vec(from), Type::Vec(to) | Type::Array(to))
+            (Type::Vec(from), Type::Vec(to) | Type::ForeignArray(to))
+            | (Type::Array(from, _), Type::ForeignArray(to))
                 if is_any(from) || is_any(to) || to.get_type().accepts(&from.get_type()) =>
             {
-                Some(1)
+                Some(1 + from.get_type().literal_distance(&to.get_type()))
             }
-            // `Vec`を移動せずに、`System.Collections.Generic.IEnumerable<T>`などとして渡す
-            (Type::Ptr(from), Type::Array(_)) | (Type::Ptr(from), Type::Class(..))
-                if matches!(from.get_type(), Type::Vec(_)) && !to.is_object() =>
+            // `Vec`か配列を移動せずに、`System.Collections.Generic.IEnumerable<T>`などとして渡す
+            (Type::Ptr(_, from), Type::ForeignArray(_)) | (Type::Ptr(_, from), Type::Class(..))
+                if from.get_type().element().is_some() && !to.is_object() =>
             {
                 self.conversion(&from.get_type(), to).map(|cost| cost + 1)
             }
-            (Type::Ptr(_) | Type::Unknown, _) => None,
+            (Type::Ptr(..) | Type::Unknown, _) => None,
             // 型引数が決まっていない場合は、型引数の一部が決まっている型を優先する
             (_, Type::Unknown) => Some(1),
             _ if to.is_object() => Some(TO_OBJECT),
@@ -452,13 +479,21 @@ impl<'a> Program<'a> {
         }
     }
 
-    /// `use`を、書かれたモジュールに登録する。`use`があるブロックは、まだ登録されていないので、ここで登録する
+    /// `use`を、書かれたモジュールに登録する
     pub fn push_import(&mut self, import: Import<'a>) {
-        for name in &import.path.scope {
+        let scope = import.path.scope.clone();
+        self.within_module(&scope, |p| {
+            p.current_namespace.borrow_mut().imports.push(import);
+        });
+    }
+
+    /// `scope`のモジュールに登録する。ブロックは、まだ登録されていないので、ここで登録する
+    pub fn within_module(&mut self, scope: &[String], register: impl FnOnce(&mut Self)) {
+        for name in scope {
             self.enter_namespace(name);
         }
-        let module = std::mem::replace(&mut self.current_namespace, Rc::clone(&self.namespace));
-        module.borrow_mut().imports.push(import);
+        register(self);
+        self.current_namespace = Rc::clone(&self.namespace);
     }
 
     pub fn leave_namespace(&mut self) {
@@ -467,15 +502,9 @@ impl<'a> Program<'a> {
     }
 
     /// 命令を1つ出力する
-    pub fn push_il_text(&self, inst: impl std::fmt::Display) {
-        self.il_stmts
-            .borrow_mut()
-            .push(self.localize_il(format!("\t{inst}")));
-    }
-
-    /// 命令を、書き換えずに1つ出力する
-    pub fn push_il_raw(&self, inst: impl std::fmt::Display) {
-        self.il_stmts.borrow_mut().push(format!("\t{inst}"));
+    pub fn push_il(&self, mut inst: Inst) {
+        inst.convert_types(|ty| *ty = self.localize_il(std::mem::take(ty)));
+        self.il_insts.borrow_mut().push(inst);
     }
 
     /// 生成中の本体で使うIL。クロージャのクラスでは、外側の関数の型引数も、クラスの型引数になる
@@ -487,15 +516,22 @@ impl<'a> Program<'a> {
     }
 
     /// 命令を順番に出力する
-    pub fn push_il_insts(&self, insts: &[&str]) {
-        insts.iter().for_each(|inst| self.push_il_text(inst));
+    pub fn push_il_insts(&self, insts: &[Inst]) {
+        insts.iter().for_each(|inst| self.push_il(inst.clone()));
     }
 
     pub fn push_il_label(&self, label: &str) {
-        self.il_stmts.borrow_mut().push(format!("{label}:"));
+        self.push_il(Inst::Label(label.to_string()));
     }
 
-    pub fn drain_il_stmts(&self) -> Vec<String> {
-        self.il_stmts.take()
+    pub fn drain_il_insts(&self) -> Vec<Inst> {
+        self.il_insts.take()
+    }
+
+    /// `push`が出力する命令を、生成中の関数に加えずに返す
+    pub fn capture_il(&self, push: impl FnOnce()) -> Vec<Inst> {
+        let outer = self.il_insts.take();
+        push();
+        self.il_insts.replace(outer)
     }
 }

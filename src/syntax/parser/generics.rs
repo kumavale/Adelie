@@ -245,7 +245,7 @@ impl<'a> Parser<'a> {
                 .map(|token| token.kind.to_string())
                 .collect::<String>();
             if let Some(ty) = &ty
-                && matches!(ty.get_type(), Type::Ptr(_))
+                && matches!(ty.get_type(), Type::Ptr(..))
             {
                 e0000(
                     self.at(begin..self.idx),

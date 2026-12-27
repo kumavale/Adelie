@@ -22,6 +22,7 @@ fn main() {
 | :------------------------------ | :-------------------------------- |
 | `using System.IO;`              | `use System::IO::*;`              |
 | `new Button()`                  | `Button::.ctor()`                 |
+| `using var form = new Form();`  | `let form = Form::.ctor();`       |
 | `Math.Max(3, 5)`                | `Math::Max(3, 5)`                 |
 | `Math.PI`                       | `Math::PI`                        |
 | `text.Length`                   | `text.get_Length()`               |
@@ -56,14 +57,19 @@ For overloaded methods, the one that fits the types of the arguments is chosen.
 
 The types of the arguments and return values correspond as follows.
 
-| .NET type                          | Adelie                                              |
-| :--------------------------------- | :-------------------------------------------------- |
-| `int`, `long`, `float`, `double`   | `i32`, `i64`, `f32`, `f64`                          |
-| `bool`, `char`, `string`           | `bool`, `char`, `string`                            |
-| `T[]`, `List<T>`                   | `Vec<T>`                                            |
-| `ref T`, `out T`                   | `&T`                                                |
-| `Action<int>`, `Func<int, string>` | `fn(i32)`, `fn(i32) -> string`                      |
-| Delegates such as `EventHandler`   | The type with the same name. Closures can be passed |
+| .NET type                            | Adelie                                                                                |
+| :----------------------------------- | :------------------------------------------------------------------------------------ |
+| `sbyte`, `short`, `int`, `long`      | `i8`, `i16`, `i32`, `i64`                                                             |
+| `byte`, `ushort`, `uint`, `ulong`    | `u8`, `u16`, `u32`, `u64`                                                             |
+| `float`, `double`                    | `f32`, `f64`                                                                          |
+| `bool`, `char`, `string`             | `bool`, `char`, `string`                                                              |
+| `T[]`, `List<T>`                     | `Vec<T>`                                                                              |
+| `(int, string)` (`ValueTuple`)       | `(i32, string)`                                                                       |
+| `ref T`, `out T`                     | `&mut T`                                                                              |
+| `in T`                               | `&T`                                                                                  |
+| Classes that implement `IDisposable` | The class for a value created with `.ctor`, and [`Shared<T>`](#shared) for the others |
+| `Action<int>`, `Func<int, string>`   | `fn(i32)`, `fn(i32) -> string`                                                        |
+| Delegates such as `EventHandler`     | The type with the same name. Closures can be passed                                   |
 
 ```rust
 use System::Int32;
@@ -74,13 +80,21 @@ fn main() {
     println!(System::String::Join("-", words));  // a-b-c
 
     let mut number = 0;
-    if Int32::TryParse("42", &number) {
+    if Int32::TryParse("42", &mut number) {
         println!(number + 1);  // 43
     }
 }
 ```
 
 If there is a corresponding type, as for `System::Int32`, both names mean the same type.
+
+An [array](data-types.md#array-type) can also be passed to a parameter of type `T[]`. It is not copied, so the method can change its elements. A `T[]` that a method returns is always a `Vec<T>`, because its length is not known at compile time.
+
+```rust
+let a = [3, 1, 2];
+System::Array::Sort(&a);
+assert_eq!(a, [1, 2, 3]);
+```
 
 `Action` is converted to a `fn` type only in the arguments and return values of methods. Methods that have `Action` in a type argument, such as `IEnumerable<Action>`, cannot be used. You cannot pass a `Vec` to a method that receives an `Action[]`, but you can pass the closures one after another as variadic arguments, as in `Parallel::Invoke(f, g)`.
 
@@ -206,12 +220,140 @@ fn main() {
 }
 ```
 
+## Disposing of objects
+
+Objects such as files and windows must be closed when they are not used anymore. Adelie closes them automatically. When a value of a class that implements `System.IDisposable` is [dropped](ownership.md#dropping-values), its `Dispose` is called. You do not need to write anything like `using` in C#.
+
+```rust
+use System::IO::{File, StreamWriter};
+
+fn main() {
+    save("hello.txt", "Hello!");
+    println!(File::ReadAllText("hello.txt"));  // Hello!
+    File::Delete("hello.txt");
+}
+fn save(path: string, text: string) {
+    let writer = StreamWriter::.ctor(path);
+    writer.Write(text);
+    // The file is closed here
+}
+```
+
+A value created with `.ctor` is **owned** by the program. It is [moved](ownership.md#moving-values) instead of copied, unlike the values of the other classes, so that `Dispose` is not called while the value is still in use. To pass it to a function without moving it, use a reference such as `&StreamWriter`.
+
+### Passing values to .NET
+
+When you pass an owned value to a .NET method, its ownership is passed to .NET. `Dispose` is not called automatically anymore, because the receiver usually does it. For example, a form disposes of its buttons. You can still use the value after that, but you cannot move it.
+
+```rust
+use System::IO::{MemoryStream, StreamWriter};
+
+fn main() {
+    let stream = MemoryStream::.ctor();
+    let writer = StreamWriter::.ctor(stream);
+    writer.Write("abc");
+    writer.Flush();
+    println!(stream.get_Length());  // 3
+    drop(writer);  // Also closes `stream`
+    println!(stream.get_CanRead());  // False
+    drop(stream);  // compile error
+}
+```
+
+If the method only uses the value while it is running, pass a reference to keep the ownership.
+
+```rust
+use System::IO::{File, MemoryStream};
+
+fn main() {
+    let source = File::OpenRead("main.ad");
+    let copy = MemoryStream::.ctor();
+    source.CopyTo(&copy);
+    println!(copy.get_CanRead());  // True
+}
+```
+
+### Shared
+
+The type of a value that is not owned by the program is `Shared<T>`. `Dispose` is not called for it automatically. The values that .NET methods return and pass to closures are `Shared<T>`, because they may also be used somewhere else. `Shared<T>` has the same methods as `T`, and is copied like the values of the other classes.
+
+You can also create it from an owned value. Use it to refer to a value whose owner is somewhere else.
+
+| Function          | Description                                                                         |
+| :---------------- | :---------------------------------------------------------------------------------- |
+| `Shared::new(&x)` | Refers to `x` without owning it                                                     |
+| `Shared::leak(x)` | Moves `x`, and gives up the ownership. `Dispose` is not called for it automatically |
+
+```rust
+use System::Windows::Forms::{Form, Label};
+
+fn main() {
+    let mut counter = Counter::new();
+    counter.increment();
+    println!(counter.label.get_Text());  // 1
+}
+struct Counter {
+    form: Form,
+    label: Shared<Label>,
+    count: i32,
+}
+impl Counter {
+    fn new() -> Counter {
+        let form = Form::.ctor();
+        let label = Label::.ctor();
+        form.get_Controls().Add(label);
+        Counter { form, label: Shared::new(&label), count: 0 }
+    }
+    fn increment(&mut self) {
+        self.count += 1;
+        self.label.set_Text(self.count.to_string());
+    }
+}
+```
+
+If you use a `Shared<T>` value after `Dispose` was called, many methods throw a .NET exception.
+
+### Notes
+
+- Timers, and windows opened with `form.Show()`, stop working when the variable goes out of scope. Store them in a variable that lives long enough, or use `Shared::leak`.
+- A value used in a [closure](closure.md#capturing-variables) is dropped at the end of the scope where the variable is declared, even if the closure is still used after that.
+- .NET collections such as `Dictionary` do not call `Dispose` for their values. `Vec` does.
+- You cannot pass a `Vec` of owned values to the generic methods of .NET, such as `Enumerable::Select`. Use a `for` loop, or a `Vec` of `Shared<T>`.
+- .NET does not call `Dispose` for some of the values it receives, such as the font passed to `set_Font`, and a button removed with `Controls.Remove`. They are released by the garbage collector at some point. To release them earlier, call `Dispose()` yourself.
+- To pass a closure that creates such a value to .NET, give up the ownership, as in `|| Shared::leak(MemoryStream::.ctor())`.
+
+## Exceptions
+
+If an exception is thrown, the program shows it and exits. To handle it, pass a closure to `std::exception::catch`. It returns the value of the closure in `Ok`, or the exception in `Err`, as a [`Result`](option-result.md#result).
+
+```rust
+use std::exception::catch;
+use System::Exception;
+use System::Int32;
+
+fn main() {
+    println!(sum("1", "2"));  // Ok(3)
+    match sum("1", "two") {
+        Ok(sum) => println!(sum),
+        Err(error) => println!("cannot calculate: {error}"),
+    }
+}
+fn sum(a: string, b: string) -> Result<i32, Exception> {
+    let a = catch(|| Int32::Parse(a))?;
+    let b = catch(|| Int32::Parse(b))?;
+    Ok(a + b)
+}
+```
+
+- `println!` shows the message of the exception. `error.GetType().get_Name()` returns the name of its type
+- The changes that the closure made before the exception are not undone
+- [`panic!`](../standard-library/builtin.md#panic) is not an exception, so the program exits even in `catch`
+
 ## What cannot be used
 
 - Types that can only be placed on the stack, such as `Span<T>`
 - Calling extension methods like `v.Select(..)`. Write `Enumerable::Select(&v, ..)`
 - Omitting optional arguments. Write all arguments
-- `try` and `catch` of exceptions. The program exits if an exception is thrown
 - Inheriting classes, and implementing interfaces
 
 ## Versions of .NET

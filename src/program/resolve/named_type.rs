@@ -1,11 +1,13 @@
 //! 型の名前の解決
 
-use crate::error::{e0000, e0005, e0016};
+use crate::error::{Location, e0000, e0005, e0016};
 use crate::program::Program;
 use crate::program::assoc::AssocItem;
+use crate::program::class::LangType;
+use crate::program::namespace::FOREIGN_MODULE;
 use crate::program::resolve::{Def, NameKind, wrong_arity};
 use crate::program::traits::{StdTrait, TraitDef};
-use crate::program::types::{RRType, Type, TypeArgs};
+use crate::program::types::{RRType, Type};
 use crate::syntax::ast::Path as ItemPath;
 use crate::syntax::token::Token;
 
@@ -85,11 +87,19 @@ impl<'a> Program<'a> {
                 return e0000(at, &wrong_arity(path.name(), &expect, args.len()));
             }
         }
+        let is_foreign_item = path.scope.iter().any(|name| name == FOREIGN_MODULE);
+        let set_type = |found: Type| {
+            ty.set_type(if is_foreign_item {
+                found.into_foreign_arg()
+            } else {
+                found.into_owned()
+            });
+        };
         let check_args = |ty: &RRType| {
-            if matches!(ty.get_type(), Type::Class(..))
+            if matches!(ty.get_type(), Type::Class(..) | Type::Owned(_))
                 && args
                     .iter()
-                    .any(|arg| matches!(arg.get_type(), Type::Ptr(_)))
+                    .any(|arg| matches!(arg.get_type(), Type::Ptr(..)))
             {
                 e0000(
                     at,
@@ -102,13 +112,18 @@ impl<'a> Program<'a> {
         };
         match def {
             Ok(Def::Class(cl)) => {
-                ty.set_type(match cl.borrow().lang {
+                let lang = cl.borrow().lang;
+                let found = match lang {
                     Some(lang) => lang.ty(args[0].clone()),
-                    None => cl.borrow().ty().substitute(TypeArgs {
-                        of_type: &args,
-                        of_method: &[],
-                    }),
-                });
+                    None => cl.borrow().ty().instantiate(&args),
+                };
+                if lang == Some(LangType::Shared) {
+                    self.check_shared(at, &args[0].get_type());
+                    // 所有していない型を、所有する型に戻さない
+                    ty.set_type(found);
+                } else {
+                    set_type(found);
+                }
                 check_args(ty);
             }
             Ok(Def::Enum(ed)) => ty.set_type(ed.ty()),
@@ -117,10 +132,7 @@ impl<'a> Program<'a> {
                     .into_iter()
                     .find(|ty| ty.arity() == args.len())
                     .unwrap();
-                ty.set_type(library_ty.substitute(TypeArgs {
-                    of_type: &args,
-                    of_method: &[],
-                }));
+                set_type(library_ty.instantiate(&args));
                 check_args(ty);
             }
             Ok(Def::Trait(tr)) => {
@@ -147,6 +159,22 @@ impl<'a> Program<'a> {
         }
     }
 
+    /// `Shared<T>`の`T`が、`System.IDisposable`を実装しているクラスかを調べる
+    pub fn check_shared(&self, at: Location, ty: &Type) {
+        if matches!(ty, Type::Owned(_) | Type::Unknown | Type::RRIdent(_)) {
+            return;
+        }
+        e0000(
+            at,
+            &format!(
+                "`{ty}` cannot be used in `Shared`, because it is not a .NET class that implements `IDisposable`"
+            ),
+        );
+        if matches!(ty, Type::Class(_, Some(_), ..)) {
+            at.help(&format!("write `{ty}` instead"));
+        }
+    }
+
     /// 条件に書いた`Iterator<Item = i32>`の、`Item = i32`が正しいかを調べる
     fn check_assoc_items(&self, tr: &TraitDef, assoc: &[AssocItem]) {
         for (i, item) in assoc.iter().enumerate() {
@@ -161,7 +189,7 @@ impl<'a> Program<'a> {
                 );
             } else if assoc[..i].iter().any(|other| other.name == item.name) {
                 e0005(at, &item.name);
-            } else if matches!(item.ty.get_type(), Type::Ptr(_)) {
+            } else if matches!(item.ty.get_type(), Type::Ptr(..)) {
                 e0000(
                     at,
                     &format!(

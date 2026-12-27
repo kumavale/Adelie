@@ -44,6 +44,54 @@ impl Ord for i32 {
     fn cmp(&self, other: &i32) -> Ordering { order(*self < *other, *self > *other) }
 }
 
+impl Eq for i8 {
+    fn eq(&self, other: &i8) -> bool { *self == *other }
+}
+
+impl Ord for i8 {
+    fn cmp(&self, other: &i8) -> Ordering { order(*self < *other, *self > *other) }
+}
+
+impl Eq for i16 {
+    fn eq(&self, other: &i16) -> bool { *self == *other }
+}
+
+impl Ord for i16 {
+    fn cmp(&self, other: &i16) -> Ordering { order(*self < *other, *self > *other) }
+}
+
+impl Eq for u8 {
+    fn eq(&self, other: &u8) -> bool { *self == *other }
+}
+
+impl Ord for u8 {
+    fn cmp(&self, other: &u8) -> Ordering { order(*self < *other, *self > *other) }
+}
+
+impl Eq for u16 {
+    fn eq(&self, other: &u16) -> bool { *self == *other }
+}
+
+impl Ord for u16 {
+    fn cmp(&self, other: &u16) -> Ordering { order(*self < *other, *self > *other) }
+}
+
+impl Eq for u32 {
+    fn eq(&self, other: &u32) -> bool { *self == *other }
+}
+
+impl Ord for u32 {
+    fn cmp(&self, other: &u32) -> Ordering { order(*self < *other, *self > *other) }
+}
+
+impl Eq for u64 {
+    fn eq(&self, other: &u64) -> bool { *self == *other }
+}
+
+impl Ord for u64 {
+    fn cmp(&self, other: &u64) -> Ordering { order(*self < *other, *self > *other) }
+}
+
 impl Eq for i64 {
     fn eq(&self, other: &i64) -> bool { *self == *other }
 }
@@ -138,12 +186,150 @@ impl<T: Ord> Ord for Vec<T> {
     }
 }
 
+/// 長さは型で決まるので、要素だけを比較する
+impl<T: Eq> Eq for [T; _] {
+    fn eq(&self, other: &[T; _]) -> bool {
+        let mut i = 0;
+        while i < self.len() {
+            if !self[i].eq(&other[i]) { return false; }
+            i += 1;
+        }
+        true
+    }
+}
+
+impl<T: Ord> Ord for [T; _] {
+    fn cmp(&self, other: &[T; _]) -> Ordering {
+        let mut i = 0;
+        while i < self.len() {
+            let ordering = self[i].cmp(&other[i]);
+            if ordering != Ordering::Equal { return ordering; }
+            i += 1;
+        }
+        Ordering::Equal
+    }
+}
+
 impl<T: Eq> Eq for Box<T> {
     fn eq(&self, other: &Box<T>) -> bool { (**self).eq(&**other) }
 }
 
 impl<T: Ord> Ord for Box<T> {
     fn cmp(&self, other: &Box<T>) -> Ordering { (**self).cmp(&**other) }
+}
+
+// タプル。全ての値が等しい場合に、等しいことにする
+
+impl<A: Eq> Eq for (A,) {
+    fn eq(&self, other: &(A,)) -> bool { self.0.eq(&other.0) }
+}
+
+impl<A: Eq, B: Eq> Eq for (A, B) {
+    fn eq(&self, other: &(A, B)) -> bool { self.0.eq(&other.0) && self.1.eq(&other.1) }
+}
+
+impl<A: Eq, B: Eq, C: Eq> Eq for (A, B, C) {
+    fn eq(&self, other: &(A, B, C)) -> bool { self.0.eq(&other.0) && self.1.eq(&other.1) && self.2.eq(&other.2) }
+}
+
+impl<A: Eq, B: Eq, C: Eq, D: Eq> Eq for (A, B, C, D) {
+    fn eq(&self, other: &(A, B, C, D)) -> bool { self.0.eq(&other.0) && self.1.eq(&other.1) && self.2.eq(&other.2) && self.3.eq(&other.3) }
+}
+
+impl<A: Eq, B: Eq, C: Eq, D: Eq, E: Eq> Eq for (A, B, C, D, E) {
+    fn eq(&self, other: &(A, B, C, D, E)) -> bool { self.0.eq(&other.0) && self.1.eq(&other.1) && self.2.eq(&other.2) && self.3.eq(&other.3) && self.4.eq(&other.4) }
+}
+
+impl<A: Eq, B: Eq, C: Eq, D: Eq, E: Eq, F: Eq> Eq for (A, B, C, D, E, F) {
+    fn eq(&self, other: &(A, B, C, D, E, F)) -> bool { self.0.eq(&other.0) && self.1.eq(&other.1) && self.2.eq(&other.2) && self.3.eq(&other.3) && self.4.eq(&other.4) && self.5.eq(&other.5) }
+}
+
+impl<A: Eq, B: Eq, C: Eq, D: Eq, E: Eq, F: Eq, G: Eq> Eq for (A, B, C, D, E, F, G) {
+    fn eq(&self, other: &(A, B, C, D, E, F, G)) -> bool { self.0.eq(&other.0) && self.1.eq(&other.1) && self.2.eq(&other.2) && self.3.eq(&other.3) && self.4.eq(&other.4) && self.5.eq(&other.5) && self.6.eq(&other.6) }
+}
+
+// タプルの順番は、最初に違う値で決まる
+
+impl<A: Ord> Ord for (A,) {
+    fn cmp(&self, other: &(A,)) -> Ordering { self.0.cmp(&other.0) }
+}
+
+impl<A: Ord, B: Ord> Ord for (A, B) {
+    fn cmp(&self, other: &(A, B)) -> Ordering {
+        let ordering = self.0.cmp(&other.0);
+        if ordering != Ordering::Equal { return ordering; }
+        self.1.cmp(&other.1)
+    }
+}
+
+impl<A: Ord, B: Ord, C: Ord> Ord for (A, B, C) {
+    fn cmp(&self, other: &(A, B, C)) -> Ordering {
+        let ordering = self.0.cmp(&other.0);
+        if ordering != Ordering::Equal { return ordering; }
+        let ordering = self.1.cmp(&other.1);
+        if ordering != Ordering::Equal { return ordering; }
+        self.2.cmp(&other.2)
+    }
+}
+
+impl<A: Ord, B: Ord, C: Ord, D: Ord> Ord for (A, B, C, D) {
+    fn cmp(&self, other: &(A, B, C, D)) -> Ordering {
+        let ordering = self.0.cmp(&other.0);
+        if ordering != Ordering::Equal { return ordering; }
+        let ordering = self.1.cmp(&other.1);
+        if ordering != Ordering::Equal { return ordering; }
+        let ordering = self.2.cmp(&other.2);
+        if ordering != Ordering::Equal { return ordering; }
+        self.3.cmp(&other.3)
+    }
+}
+
+impl<A: Ord, B: Ord, C: Ord, D: Ord, E: Ord> Ord for (A, B, C, D, E) {
+    fn cmp(&self, other: &(A, B, C, D, E)) -> Ordering {
+        let ordering = self.0.cmp(&other.0);
+        if ordering != Ordering::Equal { return ordering; }
+        let ordering = self.1.cmp(&other.1);
+        if ordering != Ordering::Equal { return ordering; }
+        let ordering = self.2.cmp(&other.2);
+        if ordering != Ordering::Equal { return ordering; }
+        let ordering = self.3.cmp(&other.3);
+        if ordering != Ordering::Equal { return ordering; }
+        self.4.cmp(&other.4)
+    }
+}
+
+impl<A: Ord, B: Ord, C: Ord, D: Ord, E: Ord, F: Ord> Ord for (A, B, C, D, E, F) {
+    fn cmp(&self, other: &(A, B, C, D, E, F)) -> Ordering {
+        let ordering = self.0.cmp(&other.0);
+        if ordering != Ordering::Equal { return ordering; }
+        let ordering = self.1.cmp(&other.1);
+        if ordering != Ordering::Equal { return ordering; }
+        let ordering = self.2.cmp(&other.2);
+        if ordering != Ordering::Equal { return ordering; }
+        let ordering = self.3.cmp(&other.3);
+        if ordering != Ordering::Equal { return ordering; }
+        let ordering = self.4.cmp(&other.4);
+        if ordering != Ordering::Equal { return ordering; }
+        self.5.cmp(&other.5)
+    }
+}
+
+impl<A: Ord, B: Ord, C: Ord, D: Ord, E: Ord, F: Ord, G: Ord> Ord for (A, B, C, D, E, F, G) {
+    fn cmp(&self, other: &(A, B, C, D, E, F, G)) -> Ordering {
+        let ordering = self.0.cmp(&other.0);
+        if ordering != Ordering::Equal { return ordering; }
+        let ordering = self.1.cmp(&other.1);
+        if ordering != Ordering::Equal { return ordering; }
+        let ordering = self.2.cmp(&other.2);
+        if ordering != Ordering::Equal { return ordering; }
+        let ordering = self.3.cmp(&other.3);
+        if ordering != Ordering::Equal { return ordering; }
+        let ordering = self.4.cmp(&other.4);
+        if ordering != Ordering::Equal { return ordering; }
+        let ordering = self.5.cmp(&other.5);
+        if ordering != Ordering::Equal { return ordering; }
+        self.6.cmp(&other.6)
+    }
 }
 
 // .NETの`enum`。`Copy`と同じように、使う型はコンパイラが決める

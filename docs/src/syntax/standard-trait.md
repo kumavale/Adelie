@@ -10,6 +10,7 @@ To compare the structs and enums that you define with `==`, calculate with `+`, 
 | [`Eq`](#eq-and-ord)                                    | Compare with `==` and `!=`                                                              | Yes            |
 | [`Ord`](#eq-and-ord)                                   | Compare with `<`, `<=`, `>` and `>=`                                                    | Yes            |
 | [`Display`](#display)                                  | Show the value with `println!` and so on, and convert it to a string with `to_string()` | No             |
+| [`Drop`](#drop)                                        | Do something when the value is not used anymore                                         | No             |
 | [`Add`, `Sub`, `Mul`, `Div`, `Rem`, `Neg`](#operators) | Calculate with `+`, `-`, `*`, `/` and `%`                                               | No             |
 | [`Iterator`](iterator.md)                              | Take the values out one by one with `for`, and use `map` and so on                      | No             |
 
@@ -54,6 +55,7 @@ fn main() {
     println!(c == c.clone());  // True
     // `Vec` is not `Copy`, so it is moved
     let d = c;
+    println!(d.first);  // 1
     println!(c.first);  // compile error
 }
 ```
@@ -74,7 +76,7 @@ impl Copy for Line {}  // compile error
 
 ## Clone
 
-`clone()` creates another copy of the same value. For a `Vec`, the elements are also copied.
+`clone()` creates another copy of the same value. For an array or a `Vec`, the elements are also copied.
 
 ```rust
 #[derive(Clone)]
@@ -222,6 +224,28 @@ fn main() {
     println!(a.to_string().len());  // 6
 }
 ```
+
+## Drop
+
+`drop` is called automatically when a value is [dropped](ownership.md#dropping-values), which is when it is not used anymore.
+
+```rust
+struct Timer { name: string }
+impl Drop for Timer {
+    fn drop(&mut self) { println!("stop {}", self.name); }
+}
+fn main() {
+    let timer = Timer { name: "first" };
+    println!("start {}", timer.name);
+}
+```
+
+```text
+start first
+stop first
+```
+
+`Drop` can be implemented for structs, and for enums whose values have fields. A type that implements `Copy` cannot implement `Drop`, because the same value would be dropped more than once. Implement it for a generic type with all type arguments, as in `impl<T> Drop for Stack<T>`.
 
 ## Operators
 
@@ -373,14 +397,16 @@ fn main() {
 | :-------------------------------- | :----: | :-----: | :-------: | :--------: | :---: | :-------: |
 | Numbers, `bool`, `char`, `string` | Yes    | Yes     | Yes       | Yes        | Yes   | Yes       |
 | `()`                              | Yes    | Yes     | Yes       | Yes        | Yes   | Yes       |
+| `(T, U)`                          | Yes    | Yes     | Yes       | Yes        | Yes   | No        |
+| `[T; N]`                          | No     | Yes     | No        | Yes        | Yes   | No        |
 | `Vec<T>`                          | No     | Yes     | Yes       | Yes        | Yes   | No        |
 | `Box<T>`                          | No     | Yes     | Yes       | Yes        | Yes   | Yes       |
 | Function types                    | Yes    | Yes     | No        | No         | No    | No        |
 | Types of .NET libraries           | Yes    | Yes     | No        | Only enums | No    | No        |
 
-For `Vec<T>` and `Box<T>`, `T` must implement the same trait. However, `Default` of `Vec<T>` can be used with any `T`.
+For tuples, `[T; N]`, `Vec<T>` and `Box<T>`, the types that they contain must implement the same trait. However, `Default` of `Vec<T>` can be used with any `T`.
 
-All numbers implement the operator traits. `string` implements only `Add`.
+Numbers implement the operator traits, but unsigned integers do not implement `Neg`. `string` implements only `Add`.
 
 A copy of the value of a .NET class refers to the same object as the original.
 

@@ -28,6 +28,13 @@ fn placeholder() {
 
 /// 値の型が決まっていないと、意味が決まらない式
 #[test]
+fn ignored_variable() {
+    let message = "type annotations needed for `_`\n";
+    check("fn main() { let _; }", &[message, "test.ad:1:17\n"]);
+    check("fn main() { let _ = Vec::new(); }", &[message]);
+}
+
+#[test]
 fn unknown_type() {
     for (expr, column) in [
         ("v[0].f()", 42),

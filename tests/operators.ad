@@ -45,7 +45,7 @@ impl Holder {
     }
 }
 
-fn index(count: &Vec<i32>) -> i32 { count.push(0); 0 }
+fn index(count: &mut Vec<i32>) -> i32 { count.push(0); 0 }
 
 fn assignment() {
     let mut p = point(1, 2);
@@ -59,7 +59,7 @@ fn assignment() {
     let mut points = Vec::new();
     points.push(p);
     let mut count = Vec::new();
-    points[index(&count)] += p;
+    points[index(&mut count)] += p;
     assert_eq!(1, count.len());
     let mut holder = Holder { point: p, points };
     holder.shift(point(1, 1));

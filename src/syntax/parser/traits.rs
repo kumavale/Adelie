@@ -293,15 +293,12 @@ impl<'a> Parser<'a> {
             }
             ImplKind::TraitDef => {
                 if self.check(TokenKind::Colon) {
-                    e0000(
-                        at,
-                        "[compiler unimplemented!()] a bound of an associated type",
-                    );
+                    e0000(at, "bounds of associated types are not supported yet");
                     at.help(&format!("write it on the functions that need it, such as `where Self::{name}: Display`"));
                 } else if self.check(TokenKind::Assign) {
                     e0000(
                         at,
-                        "[compiler unimplemented!()] a default type of an associated type",
+                        "default types of associated types are not supported yet",
                     );
                 } else if self
                     .current_impl
@@ -367,6 +364,7 @@ impl<'a> Parser<'a> {
             None
         };
         let (path, self_ty);
+        let mut is_builtin = false;
         if let Some(ty) = extends {
             if !is_std(&self.current_mod) {
                 e0000(
@@ -377,6 +375,19 @@ impl<'a> Parser<'a> {
             self.bump();
             path = self.path(vec![ty.to_string()]);
             self_ty = RRType::new(ty.clone());
+        } else if self.is_builtin_type() {
+            self_ty = self
+                .type_no_bounds()
+                .unwrap_or_else(|| RRType::new(Type::Unknown));
+            is_builtin = true;
+            let name = self_ty.get_type().to_string();
+            let at = self.at(begin..self.idx.max(begin + 1));
+            e0000(
+                at,
+                &format!("cannot write `impl` for `{name}`, which is a built-in type"),
+            );
+            at.help("define a trait, and implement it: `impl Trait for Type { .. }`");
+            path = self.path(vec![name]);
         } else {
             let mut ty_path = self.parse_path();
             let args = self.parse_type_arguments().unwrap_or_default();
@@ -426,7 +437,9 @@ impl<'a> Parser<'a> {
             functions: vec![],
         });
         let mut impl_item = self.parse_impl_body();
-        if extends.is_some() {
+        if is_builtin {
+            // 既にエラーを報告している
+        } else if extends.is_some() {
             impl_item
                 .functions
                 .iter_mut()

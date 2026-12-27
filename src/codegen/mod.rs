@@ -4,13 +4,17 @@ mod builtin;
 mod call;
 mod check;
 mod control;
+pub mod drops;
 mod field;
 mod for_loop;
+mod glue;
 pub mod il;
+pub mod inst;
 pub mod item;
 mod literal;
 mod operator;
 mod pattern;
+mod stack;
 mod trait_item;
 mod try_op;
 pub mod unit;
@@ -19,12 +23,15 @@ mod variable;
 use crate::codegen::builtin::gen_il_builtin;
 use crate::codegen::call::{gen_il_call, gen_il_lambda, gen_il_method};
 use crate::codegen::control::{
-    break_label, continue_label, gen_il_block, gen_il_if, gen_il_jump, gen_il_loop, gen_il_match,
-    gen_il_return, gen_il_semi, gen_il_while,
+    break_label, continue_label, gen_il_block, gen_il_if, gen_il_jump, gen_il_let_pattern,
+    gen_il_loop, gen_il_match, gen_il_return, gen_il_semi, gen_il_while,
 };
 use crate::codegen::field::{gen_il_field, gen_il_struct, gen_il_variant};
 use crate::codegen::for_loop::gen_il_for;
-use crate::codegen::literal::{gen_il_float, gen_il_integer, gen_il_string};
+use crate::codegen::inst::Inst;
+use crate::codegen::literal::{
+    gen_il_array, gen_il_float, gen_il_integer, gen_il_repeat, gen_il_string, gen_il_tuple,
+};
 use crate::codegen::operator::{
     gen_il_assign, gen_il_binaryop, gen_il_cast, gen_il_deref, gen_il_shortcircuitop,
     gen_il_unaryop,
@@ -43,7 +50,16 @@ use crate::syntax::ast::{Access, Node, NodeKind, UnaryOpKind};
 /// 式や文のILを出力する。型検査が成功していることを前提にしている。
 /// `access`によっては、値ではなくアドレスを積む。`()`型の値は積まない
 pub fn gen_il(node: Node, p: &Program, access: Access) -> Result<RRType> {
+    let is_read = access == Access::Read;
+    let access = if is_read { Access::Value } else { access };
     let needs_temporary = access != Access::Value && !node.is_place();
+    let is_place = node.denotes_place();
+    let is_extended = drops::take_extends(p, &node);
+    let moved = if access == Access::Value && !is_read {
+        drops::find_moved(p, &node)
+    } else {
+        None
+    };
     let mut is_address = false; // 既にアドレスを積んだか
     let token = node.token;
     let ty = match node.kind {
@@ -52,6 +68,12 @@ pub fn gen_il(node: Node, p: &Program, access: Access) -> Result<RRType> {
         NodeKind::String { ty, str } => gen_il_string(p, ty, &str),
         NodeKind::Builtin { kind, args } => gen_il_builtin(token, p, kind, args),
         NodeKind::Let { obj, init } => gen_il_let(token, p, &obj.borrow(), init),
+        NodeKind::LetPattern {
+            kind,
+            pattern,
+            ty,
+            init,
+        } => gen_il_let_pattern(token, p, kind, *pattern, &ty.get_type(), *init),
         NodeKind::Call { args, callee, .. } => gen_il_call(token, p, callee.take().unwrap(), args),
         NodeKind::Method {
             expr,
@@ -93,6 +115,9 @@ pub fn gen_il(node: Node, p: &Program, access: Access) -> Result<RRType> {
             derefs,
         } => gen_il_field(p, access, expr.into_dereferenced(&derefs), &ident),
         NodeKind::Variable { obj } => Ok(gen_il_variable(p, access, &obj.borrow())),
+        NodeKind::Array { ty, items } => gen_il_array(token, p, ty, items),
+        NodeKind::Tuple { items } => gen_il_tuple(p, items),
+        NodeKind::Repeat { ty, value, len } => gen_il_repeat(token, p, ty, *value, len),
         NodeKind::ArrayRef { expr, idx } => gen_il_array_ref(p, access, *expr, *idx),
         NodeKind::Path { value, .. } => gen_il_path(token, p, value.take().unwrap()),
         NodeKind::Block { stmts } => gen_il_block(p, stmts),
@@ -139,6 +164,9 @@ pub fn gen_il(node: Node, p: &Program, access: Access) -> Result<RRType> {
         NodeKind::Semi { expr } => gen_il_semi(p, *expr),
         NodeKind::Empty => Ok(RRType::new(Type::Unit)),
     };
+    if let Some(moved) = moved {
+        drops::push_il_moved(p, moved);
+    }
     if needs_temporary {
         let name = p.next_temporary();
         if let Ok(ty) = &ty
@@ -147,10 +175,24 @@ pub fn gen_il(node: Node, p: &Program, access: Access) -> Result<RRType> {
         {
             // `()`型の値はどれも同じなので、変数に入れなくてもよい
             if !ty.is_type(&Type::Unit) {
-                p.push_il_text(format!("stloc {name}"));
+                p.push_il(Inst::Stloc(name.clone()));
             }
-            p.push_il_text(format!("ldloca {name}"));
+            if !is_place {
+                let owned = drops::own_temporary(p, &name, &ty.get_type(), is_extended);
+                drops::set_receiver(p, owned);
+            }
+            p.push_il(Inst::Ldloca(name.clone()));
+        } else if let Ok(ty) = &ty
+            && !is_place
+        {
+            let owned = drops::guard(p, &ty.get_type(), is_extended);
+            drops::set_receiver(p, owned);
         }
+    } else if let Ok(ty) = &ty
+        && is_read
+        && !is_place
+    {
+        drops::guard(p, &ty.get_type(), false);
     }
     ty
 }
@@ -158,9 +200,18 @@ pub fn gen_il(node: Node, p: &Program, access: Access) -> Result<RRType> {
 /// 変数や引数などに入れる値の式。`gen_il`とは違って、`()`型の値も積む。
 /// `stacked`は、この式より前に積んで、スタックに残っている値の数
 pub fn gen_il_operand(node: Node, p: &Program, stacked: usize) -> Result<RRType> {
+    gen_il_stacked(node, p, stacked, Access::Value)
+}
+
+/// 比較や表示に使うだけで、値を移動しない式。`gen_il_operand`と同じように積む
+pub fn gen_il_read(node: Node, p: &Program, stacked: usize) -> Result<RRType> {
+    gen_il_stacked(node, p, stacked, Access::Read)
+}
+
+fn gen_il_stacked(node: Node, p: &Program, stacked: usize, access: Access) -> Result<RRType> {
     let outer = p.stacked.get();
     p.stacked.set(outer + stacked);
-    let ty = gen_il(node, p, Access::Value);
+    let ty = gen_il(node, p, access);
     p.stacked.set(outer);
     if ty.as_ref().is_ok_and(|ty| ty.is_type(&Type::Unit)) {
         push_il_unit(p);
@@ -171,9 +222,9 @@ pub fn gen_il_operand(node: Node, p: &Program, stacked: usize) -> Result<RRType>
 /// トレイトのメソッドの前にある式。値の型に関わらず、アドレスを積む
 fn gen_il_reference(node: Node, p: &Program) -> Result<()> {
     let mut ty = gen_il(node, p, Access::Reference)?.get_type();
-    while let Type::Ptr(target) = ty {
+    while let Type::Ptr(_, target) = ty {
         ty = target.get_type();
-        if matches!(ty, Type::Ptr(_)) {
+        if matches!(ty, Type::Ptr(..)) {
             push_il_load_indirect(p, &ty);
         }
     }
@@ -184,7 +235,7 @@ fn gen_il_reference(node: Node, p: &Program) -> Result<()> {
 /// 参照の場合は、参照先の値かアドレスを積んで、参照先の型を返す
 fn gen_il_receiver(node: Node, p: &Program) -> Result<Type> {
     let mut ty = gen_il(node, p, Access::Receiver)?.get_type();
-    while let Type::Ptr(target) = ty {
+    while let Type::Ptr(_, target) = ty {
         ty = target.get_type();
         if !Access::Receiver.needs_address(&ty) {
             push_il_load_indirect(p, &ty);

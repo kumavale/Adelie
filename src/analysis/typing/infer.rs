@@ -57,19 +57,25 @@ pub fn type_inference(p: &Program, source: &RRType, target: &RRType) {
                 .chain([(lret, rret)])
                 .for_each(|(l, r)| type_inference(p, l, r));
         }
+        (Type::Tuple(l), Type::Tuple(r)) if l.len() == r.len() => {
+            l.iter().zip(r).for_each(|(l, r)| type_inference(p, l, r));
+        }
         (Type::Box(l), Type::Box(r))
+        | (Type::Owned(l), Type::Owned(r))
         | (Type::Vec(l), Type::Vec(r))
-        | (Type::Array(l), Type::Vec(r))
-        | (Type::Vec(l), Type::Array(r))
-        | (Type::Ptr(l), Type::Ptr(r)) => type_inference(p, l, r),
-        // `Vec`は、参照のまま`IEnumerable<T>`などとして渡せる
-        (Type::Class(..) | Type::Array(_), Type::Ptr(r))
-            if matches!(r.get_type(), Type::Vec(_)) =>
+        | (Type::ForeignArray(l), Type::Vec(r))
+        | (Type::Vec(l), Type::ForeignArray(r))
+        | (Type::Array(l, _), Type::Array(r, _) | Type::ForeignArray(r))
+        | (Type::ForeignArray(l), Type::Array(r, _))
+        | (Type::Ptr(_, l), Type::Ptr(_, r)) => type_inference(p, l, r),
+        // `Vec`と配列は、参照のまま`IEnumerable<T>`などとして渡せる
+        (Type::Class(..) | Type::ForeignArray(_), Type::Ptr(_, r))
+            if r.get_type().element().is_some() =>
         {
             type_inference(p, source, r)
         }
-        (Type::Ptr(l), Type::Class(..) | Type::Array(_))
-            if matches!(l.get_type(), Type::Vec(_)) =>
+        (Type::Ptr(_, l), Type::Class(..) | Type::ForeignArray(_))
+            if l.get_type().element().is_some() =>
         {
             type_inference(p, l, target)
         }
@@ -190,8 +196,8 @@ pub(super) fn conversion(p: &Program, from: &Type, to: &Type) -> Option<usize> {
     Some(p.conversion(&rettype, &expect_ret).unwrap_or(0))
 }
 
-/// デリゲートの`expect`型の仮引数や戻り値を、クロージャでは`actual`型にできるか。`Box<T>`は、ILでは`System.Object`になる
-pub fn is_same_in_il(expect: &Type, actual: &Type) -> bool {
+/// `expect`型を返すデリゲートのクロージャが、`actual`型を返してもよいか。`Box<T>`は、.NETでは`System.Object`を継承したクラスになる
+pub fn returns_same(expect: &Type, actual: &Type) -> bool {
     actual.may_equal(expect) || matches!(actual, Type::Box(_)) && expect.is_object()
 }
 

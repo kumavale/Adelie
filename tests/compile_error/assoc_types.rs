@@ -17,7 +17,7 @@ fn declaration() {
     check(
         "trait A { type T: Display; } fn main() {}",
         &[
-            "a bound of an associated type",
+            "bounds of associated types are not supported yet",
             "help:",
             "`where Self::T: Display`",
             "test.ad:1:11\n",
@@ -26,11 +26,18 @@ fn declaration() {
     );
     check(
         "trait A { type T = i32; } fn main() {}",
-        &["a default type of an associated type", ONE],
+        &[
+            "default types of associated types are not supported yet",
+            ONE,
+        ],
     );
     check(
         "trait A { type T; } trait B: A {} fn main() {}",
-        &["a supertrait with associated types", "test.ad:1:30\n", ONE],
+        &[
+            "supertraits with associated types are not supported yet",
+            "test.ad:1:30\n",
+            ONE,
+        ],
     );
     check(
         "trait A { type T; fn f(&self) -> Self::U; } fn main() {}",
@@ -166,7 +173,11 @@ fn generic_param() {
     );
     check_fn(
         "fn f<X: A>(x: X::T::T) {}",
-        &["the associated type of `X::T`", "help:", ONE],
+        &[
+            "the associated types of `X::T` are not supported yet",
+            "help:",
+            ONE,
+        ],
     );
     check_fn(
         "struct S<X> { x: X::T }",

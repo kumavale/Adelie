@@ -1,0 +1,21 @@
+// 値の後始末と入れ替え
+
+use crate::rt;
+
+/// 値の後始末を、スコープが終わる前に行う
+pub fn drop<T>(_value: T) {}
+
+/// `place`に`value`を入れて、元の値を返す
+pub fn replace<T>(place: &mut T, value: T) -> T {
+    rt::replace(place, value)
+}
+
+/// `a`と`b`の値を入れ替える
+pub fn swap<T>(a: &mut T, b: &mut T) {
+    rt::swap(a, b);
+}
+
+/// `place`に`Default`の値を入れて、元の値を返す
+pub fn take<T: Default>(place: &mut T) -> T {
+    rt::replace(place, T::default())
+}

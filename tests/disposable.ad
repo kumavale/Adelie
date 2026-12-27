@@ -1,0 +1,401 @@
+// `System.IDisposable`を実装している.NETのクラスの値は、使い終わると`Dispose`を呼び出す
+use System::IO::{File, MemoryStream, Path, Stream, StreamReader, StreamWriter};
+use System::Object;
+use std::exception::catch;
+
+fn main() {
+    files();
+    scopes();
+    moves();
+    not_owned();
+    hand_over();
+    hand_over_parts();
+    assignments();
+    containers();
+    closures();
+    exceptions();
+    casts();
+    generics();
+    traits();
+    iterators();
+    with_drop();
+}
+
+/// `Dispose`を呼び出したか。`Shared`は、呼び出した後も使える
+fn is_open(stream: Shared<MemoryStream>) -> bool { stream.get_CanRead() }
+
+/// 書いた内容は、`Dispose`を呼び出すまでファイルに入らない
+fn files() {
+    let path = Path::GetTempFileName();
+    write(path, "hello");
+    assert_eq!("hello", File::ReadAllText(path));
+    let reader = StreamReader::.ctor(path);
+    assert_eq!("hello", reader.ReadLine());
+    drop(reader);
+    // 閉じていないファイルは、もう一度開けない
+    write(path, "again");
+    assert_eq!("again", first_line(path).unwrap());
+    File::Delete(path);
+    assert!(!File::Exists(path));
+}
+fn write(path: string, text: string) {
+    let writer = StreamWriter::.ctor(path);
+    writer.Write(text);
+}
+fn first_line(path: string) -> Option<string> {
+    let reader = StreamReader::.ctor(path);
+    while !reader.get_EndOfStream() {
+        return Some(reader.ReadLine());
+    }
+    None
+}
+
+fn scopes() {
+    let a = MemoryStream::.ctor();
+    let shared_a = Shared::new(&a);
+    let shared_b;
+    {
+        let b = MemoryStream::.ctor();
+        shared_b = Shared::new(&b);
+        assert!(is_open(shared_b));
+    }
+    assert!(!is_open(shared_b));
+    assert!(is_open(shared_a));
+    assert!(MemoryStream::.ctor().get_CanRead());
+
+    let mut all = Vec::new();
+    for i in 0..4 {
+        let stream = MemoryStream::.ctor();
+        all.push(Shared::new(&stream));
+        if i == 1 { continue; }
+        if i == 2 { break; }
+        assert!(stream.get_CanRead());
+    }
+    assert_eq!(3, all.len());
+    for stream in all { assert!(!is_open(stream)); }
+    let _ = shared_a;
+}
+
+struct Pair { a: MemoryStream, b: MemoryStream }
+
+fn moves() {
+    let a = MemoryStream::.ctor();
+    let shared = Shared::new(&a);
+    assert_eq!(0i64, length(&a));
+    let b = a;
+    assert!(is_open(shared));
+    assert_eq!(0i64, consume(b));
+    assert!(!is_open(shared));
+
+    let pair = Pair { a: create(), b: create() };
+    let (a, b) = (Shared::new(&pair.a), Shared::new(&pair.b));
+    drop(pair.a);
+    assert!(!is_open(a));
+    assert!(is_open(b));
+    let Pair { b: rest, .. } = Pair { a: create(), b: pair.b };
+    assert!(is_open(b));
+    drop(rest);
+    assert!(!is_open(b));
+}
+fn create() -> MemoryStream { MemoryStream::.ctor() }
+fn length(stream: &MemoryStream) -> i64 { stream.get_Length() }
+fn consume(stream: MemoryStream) -> i64 { stream.get_Length() }
+
+/// .NETから受け取った値は、所有していないので、`Dispose`を呼び出さない
+fn not_owned() {
+    let writer = StreamWriter::.ctor(MemoryStream::.ctor());
+    {
+        let stream: Shared<Stream> = writer.get_BaseStream();
+        assert!(stream.get_CanRead());
+    }
+    assert!(writer.get_BaseStream().get_CanRead());
+    let stream = writer.get_BaseStream();
+    drop(writer);
+    assert!(!stream.get_CanRead());
+
+    let leaked = Shared::leak(create());
+    assert!(is_open(leaked));
+}
+
+/// .NETに渡した値は、受け取った側が`Dispose`を呼び出す
+fn hand_over() {
+    let stream = MemoryStream::.ctor();
+    let writer = StreamWriter::.ctor(stream);
+    writer.Write("abc");
+    writer.Flush();
+    // 渡した後も使える
+    assert_eq!(3i64, stream.get_Length());
+    drop(writer);
+    assert!(!stream.get_CanRead());
+
+    // 参照を渡した場合は、所有権は移らない
+    let stream = MemoryStream::.ctor();
+    let source = create();
+    source.CopyTo(&stream);
+    let shared = Shared::new(&stream);
+    drop(stream);
+    assert!(!is_open(shared));
+
+    // 分岐によって渡す場合は、実行した時に決まる
+    assert!(is_open(pass_if(true)));
+    assert!(!is_open(pass_if(false)));
+
+    // 2回渡しても、渡した状態のまま
+    let twice = create();
+    let shared = Shared::new(&twice);
+    source.CopyTo(twice);
+    source.CopyTo(twice);
+    assert!(is_open(shared));
+}
+fn pass_if(condition: bool) -> Shared<MemoryStream> {
+    let stream = MemoryStream::.ctor();
+    if condition { create().CopyTo(stream); }
+    assert!(stream.get_CanRead());
+    Shared::new(&stream)
+}
+
+fn hand_over_parts() {
+    let pair = Pair { a: create(), b: create() };
+    let (a, b) = (Shared::new(&pair.a), Shared::new(&pair.b));
+    create().CopyTo(pair.a);
+    assert!(pair.a.get_CanRead() && pair.b.get_CanRead());
+    {
+        // 渡していない部分だけを移動する
+        let moved = pair.b;
+        assert!(moved.get_CanRead());
+    }
+    assert!(is_open(a));
+    assert!(!is_open(b));
+
+    let shared = match Some(create()) {
+        Some(stream) => {
+            create().CopyTo(stream);
+            Shared::new(&stream)
+        }
+        None => return,
+    };
+    assert!(is_open(shared));
+}
+
+fn assignments() {
+    let mut a = create();
+    let first = Shared::new(&a);
+    a = create();
+    let second = Shared::new(&a);
+    assert!(!is_open(first));
+    assert!(is_open(second));
+    create().CopyTo(a);
+    // 渡した値には、`Dispose`を呼び出さない
+    a = create();
+    assert!(is_open(second));
+    let third = Shared::new(&a);
+    let old = std::mem::replace(&mut a, create());
+    assert!(is_open(third));
+    drop(old);
+    assert!(!is_open(third));
+
+    let mut pair = Pair { a: create(), b: create() };
+    let first = Shared::new(&pair.a);
+    create().CopyTo(pair.a);
+    pair.a = create();
+    let second = Shared::new(&pair.a);
+    drop(pair);
+    assert!(is_open(first));
+    assert!(!is_open(second));
+}
+
+fn containers() {
+    let mut streams = Vec::new();
+    streams.push(create());
+    streams.push(create());
+    streams.push(create());
+    let (a, b, c) = (Shared::new(&streams[0]), Shared::new(&streams[1]), Shared::new(&streams[2]));
+    streams[0].WriteByte(1u8);
+    assert_eq!(1i64, streams[0].get_Length());
+    streams[0] = create();
+    assert!(!is_open(a));
+    let last = streams.pop().unwrap();
+    drop(streams);
+    assert!(!is_open(b));
+    assert!(is_open(c));
+    drop(last);
+    assert!(!is_open(c));
+
+    let mut option = Some(create());
+    let shared = match &option { Some(stream) => Shared::new(stream), None => return };
+    assert!(is_open(shared));
+    option = None;
+    assert!(option.is_none());
+    assert!(!is_open(shared));
+
+    let boxed = Box::new(create());
+    let shared = Shared::new(&*boxed);
+    assert!(boxed.get_CanRead());
+    drop(boxed);
+    assert!(!is_open(shared));
+
+    // .NETのコレクションは、値を所有しない
+    let map = System::Collections::Generic::Dictionary::<string, MemoryStream>::.ctor();
+    let stream = create();
+    map.Add("a", stream);
+    map.Add("b", create());
+    assert!(map.get_Item("a").get_CanRead() && map.get_Item("b").get_CanRead());
+}
+
+struct Counter { stream: MemoryStream, count: i32 }
+impl Counter {
+    fn increment(&mut self) {
+        self.count += 1;
+        self.stream = create();
+    }
+}
+
+/// クロージャが参照する値は、変数を宣言したスコープが終わる時に破棄する
+fn closures() {
+    let mut all = Vec::new();
+    {
+        let stream = create();
+        all.push(Shared::new(&stream));
+        let write = || { stream.WriteByte(1u8); stream.get_Length() };
+        write();
+        assert_eq!(2i64, write());
+
+        let mut counter = Counter { stream: create(), count: 0 };
+        all.push(Shared::new(&counter.stream));
+        let increment = || counter.increment();
+        increment();
+        assert_eq!(1, counter.count);
+        assert!(!is_open(all[1]));
+        all.push(Shared::new(&counter.stream));
+
+        let mut replaced = create();
+        all.push(Shared::new(&replaced));
+        let replace = || { replaced = create(); };
+        replace();
+        assert!(!is_open(all[3]));
+        all.push(Shared::new(&replaced));
+        assert!(is_open(all[0]) && is_open(all[2]) && is_open(all[4]));
+
+        for _ in 0..2 {
+            let each = create();
+            all.push(Shared::new(&each));
+            assert_eq!(0i64, (|| each.get_Length())());
+        }
+        assert!(!is_open(all[5]) && !is_open(all[6]));
+
+        // 渡した値は、クロージャの中でも使える
+        let passed = create();
+        create().CopyTo(passed);
+        let read = || passed.get_CanRead();
+        assert!(read());
+    }
+    for stream in all { assert!(!is_open(stream)); }
+
+    // 作った値を.NETに返す
+    let lazy = System::Lazy::<MemoryStream>::.ctor(|| Shared::leak(create()));
+    assert!(lazy.get_Value().get_CanRead());
+}
+
+fn exceptions() {
+    let path = Path::GetTempFileName();
+    let result = catch(|| {
+        let writer = StreamWriter::.ctor(path);
+        writer.Write("before");
+        System::Int32::Parse("x")
+    });
+    assert!(result.is_err());
+    assert_eq!("before", File::ReadAllText(path));
+    File::Delete(path);
+}
+
+fn casts() {
+    let stream = create();
+    let shared = Shared::new(&stream);
+    // 所有していない値にする
+    let object = stream as Object;
+    assert!((object as MemoryStream).get_CanRead());
+    assert!((stream as Shared<Stream>).get_CanRead());
+    // 所有している、継承元の型の値にする
+    let base = stream as Stream;
+    assert!(is_open(shared));
+    assert!(base.get_CanRead());
+    drop(base);
+    assert!(!is_open(shared));
+
+    let stream = create();
+    let shared = Shared::new(&stream);
+    assert!(is_base_open(stream));
+    assert!(!is_open(shared));
+}
+fn is_base_open(stream: Stream) -> bool { stream.get_CanRead() }
+
+struct Wrapper<T> { value: T }
+
+fn generics() {
+    let stream = identity(create());
+    let shared = Shared::new(&stream);
+    let wrapper = Wrapper { value: stream };
+    assert!(wrapper.value.get_CanRead());
+    drop(wrapper);
+    assert!(!is_open(shared));
+    // 所有していない値の場合は、`Dispose`を呼び出さない
+    let stream = create();
+    drop(Wrapper { value: Shared::new(&stream) });
+    assert!(stream.get_CanRead());
+    let make: fn() -> MemoryStream = create;
+    let use_it: fn(&MemoryStream) -> i64 = length;
+    assert_eq!(0i64, use_it(&make()));
+}
+fn identity<T>(value: T) -> T { value }
+
+trait Size {
+    fn size(&self) -> i64;
+    fn into_size(self) -> i64;
+}
+impl Size for MemoryStream {
+    fn size(&self) -> i64 { self.get_Length() }
+    fn into_size(self) -> i64 { self.get_Length() }
+}
+
+fn traits() {
+    let stream = create();
+    let shared = Shared::new(&stream);
+    stream.WriteByte(1u8);
+    assert_eq!(1i64, stream.size());
+    assert_eq!(1i64, stream.into_size());
+    assert!(!is_open(shared));
+}
+
+fn iterators() {
+    let items = System::Collections::Concurrent::BlockingCollection::<i32>::.ctor();
+    items.Add(1);
+    items.Add(2);
+    let mut sum = 0;
+    for item in &items { sum += item; }
+    assert_eq!(2, items.get_Count());
+    for item in items { sum += item; }
+    assert_eq!(6, sum);
+
+    let streams = [create(), create()];
+    let mut all = Vec::new();
+    for stream in &streams { all.push(Shared::new(stream)); }
+    for stream in streams { assert!(stream.get_CanRead()); }
+    assert!(!is_open(all[0]) && !is_open(all[1]));
+}
+
+struct Log { stream: MemoryStream }
+impl Drop for Log {
+    // フィールドの値は、この後で破棄する
+    fn drop(&mut self) { println!("drop {}", self.stream.get_CanRead()); }
+}
+
+fn with_drop() {
+    let log = Log { stream: create() };
+    let shared = Shared::new(&log.stream);
+    create().CopyTo(&log.stream);
+    drop(log);
+    assert!(!is_open(shared));
+}
+
+// stdout:
+// drop True

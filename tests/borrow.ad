@@ -1,0 +1,190 @@
+// 参照を使い終わった後の変更と、参照の受け渡し
+
+struct Node { value: i32, children: Vec<Node> }
+impl Node {
+    fn new(value: i32) -> Self { Self { value, children: Vec::new() } }
+    fn child(&mut self, i: i32) -> &mut Node { &mut self.children[i] }
+    fn add(&mut self, n: i32) { self.value += n; }
+    fn next(&mut self) -> i32 { self.value += 1; self.value }
+    /// 別々のフィールドは、同時に使える
+    fn collect(&mut self) {
+        for child in &self.children { self.value += child.value; }
+        let children = &self.children;
+        let value = &mut self.value;
+        for child in children { *value += child.value; }
+    }
+}
+
+fn increment(n: &mut i32) { *n += 1; }
+fn read(n: &i32) -> i32 { *n }
+fn swap(a: &mut i32, b: &mut i32) { let old = *a; *a = *b; *b = old; }
+
+/// `&mut T`の変数は、渡した後も使える
+fn twice(n: &mut i32) -> i32 {
+    increment(n);
+    let same = n;
+    increment(same);
+    let shared: &i32 = same;
+    assert_eq!(read(shared), *shared);
+    increment(same);
+    read(n)
+}
+
+/// 分岐によって、借用が続くかどうかが変わる
+fn first(v: &mut Vec<i32>) -> &mut i32 {
+    if v.len() > 0 { return &mut v[0]; }
+    v.push(5);
+    &mut v[0]
+}
+
+/// 参照の変数を、参照先の一部の参照に変えていく
+fn last(node: &mut Node) -> &mut i32 {
+    let mut current = node;
+    while current.children.len() > 0 { current = &mut current.children[0]; }
+    &mut current.value
+}
+
+/// 参照の参照から、元の参照を取り出す
+fn inner(n: &&i32) -> &i32 { *n }
+fn through(n: &i32) -> &i32 { let p = &n; if read(n) == 1 { inner(p) } else { *p } }
+
+fn references() {
+    let mut n = 1;
+    assert_eq!(twice(&mut n), 4);
+    let p = &mut n;
+    *p += 1;
+    // `p`は、もう使わない
+    n += 1;
+    assert_eq!(n, 6);
+    assert_eq!(*through(&n), 6);
+
+    let mut node = Node::new(1);
+    node.children.push(Node::new(2));
+    node.child(0).children.push(Node::new(3));
+    *last(&mut node) = 9;
+    assert_eq!(node.children[0].children[0].value, 9);
+    node.collect();
+    assert_eq!(node.value, 5);
+    swap(&mut node.value, &mut node.children[0].value);
+    assert_eq!((node.value, node.children[0].value), (2, 5));
+
+    // 引数を計算している間は、メソッドを呼び出す値を読める
+    node.add(node.value);
+    assert_eq!(node.value, 4);
+    let mut v = Vec::new();
+    *first(&mut v) += 1;
+    *first(&mut v) += 1;
+    v.push(v.len());
+    v.push(v[0]);
+    assert_eq!((v[0], v[1], v[2]), (7, 1, 7));
+
+    // `&mut T`を入れた変数の参照
+    let mut a = 1;
+    let mut b = 2;
+    let mut p = &mut a;
+    let q = &mut p;
+    *q = &mut b;
+    **q = 5;
+    assert_eq!((a, b), (1, 5));
+}
+
+fn loops() {
+    let mut v = Vec::new();
+    v.push(1);
+    let mut p = &v[0];
+    let mut sum = 0;
+    for i in 0..5 {
+        // `v`を変えた後で、もう一度参照を作る
+        sum += *p;
+        v.push(i);
+        p = &v[0];
+    }
+    assert_eq!(sum + *p, 6);
+    for x in &v { if *x == 3 { v.push(100); break; } }
+    for x in &mut v { *x *= 2; }
+    assert_eq!(v.iter().sum(), 222);
+    while let Some(x) = v.pop() { if x == 6 { v = Vec::new(); } }
+    assert_eq!(v.len(), 0);
+}
+
+fn patterns() {
+    let mut value = Some((1, "a"));
+    if let Some((n, text)) = &mut value {
+        *n += 1;
+        *text = "b";
+    }
+    assert_eq!(value, Some((2, "b")));
+    match &mut value {
+        // `n`は、もう使わない
+        Some((n, _)) => { *n = 0; value = None; }
+        None => {}
+    }
+    assert!(value.is_none());
+    let mut pair = (1, 2);
+    let (a, b) = &mut pair;
+    swap(a, b);
+    assert_eq!(pair, (2, 1));
+}
+
+/// クロージャと外側の関数は、変数を共有する
+fn closures() {
+    let mut v = Vec::new();
+    v.push(1);
+    let add = || v.push(2);
+    let p = &v[0];
+    assert_eq!(*p, 1);
+    add();
+    add();
+    assert_eq!(v.len(), 3);
+    let mut log = Vec::new();
+    for x in v.iter().map(|x| { log.push(x); x + v.len() }) { log.push(x); }
+    assert_eq!((log.len(), log[1]), (6, 4));
+    let apply = |v: &mut Vec<i32>, f: fn(&mut Vec<i32>)| { f(v); f(v); };
+    apply(&mut v, |v| v.push(3));
+    assert_eq!(v.len(), 5);
+}
+
+/// 代入では、右辺を先に計算する
+fn order() {
+    let mut nodes = Vec::new();
+    nodes.push(Node::new(1));
+    // 場所を先に求めると、`Vec`の中身が別の場所に移った後で、元の場所に値を入れてしまう
+    nodes[0].value = { for i in 0..20 { nodes.push(Node::new(i)); } 7 };
+    assert_eq!(nodes[0].value, 7);
+    nodes[0].value += { for i in 0..50 { nodes.push(Node::new(i)); } nodes[0].value = 10; 1 };
+    assert_eq!(nodes[0].value, 11);
+
+    let mut node = Node::new(0);
+    let mut v = Vec::new();
+    v.push(0); v.push(0); v.push(0);
+    v[node.next()] = node.next() * 10;
+    assert_eq!((v[1], v[2]), (0, 10));
+    v[node.next() - 3] += node.next();
+    assert_eq!((v[0], v[1]), (0, 3));
+
+    let mut b = Box::new(1);
+    *b = { b = Box::new(2); 3 };
+    assert_eq!(*b, 3);
+}
+
+/// `in`と`ref`の引数
+fn library() {
+    let mut n: i64 = 1;
+    assert_eq!(System::Threading::Interlocked::Increment(&mut n), 2);
+    assert_eq!(System::Threading::Interlocked::Read(&n), 2);
+    let mut v = Vec::new();
+    v.push(2); v.push(1);
+    let sorted = &mut v;
+    sorted.Sort();
+    assert_eq!(sorted[0], 1);
+    assert!(v.Contains(2));
+}
+
+fn main() {
+    references();
+    loops();
+    patterns();
+    closures();
+    order();
+    library();
+}

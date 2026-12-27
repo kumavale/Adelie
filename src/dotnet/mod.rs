@@ -17,6 +17,7 @@ pub mod metadata;
 use crate::cli::{Emit, Options};
 use crate::codegen::il::Il;
 use crate::dotnet::assembly::{Framework, find_newest};
+use std::collections::HashSet;
 use std::env::consts::{ARCH, EXE_EXTENSION, EXE_SUFFIX, OS};
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
@@ -43,8 +44,8 @@ type Result<T> = std::result::Result<T, String>;
 /// プログラムの実行に必要なもの
 #[derive(Clone, Debug)]
 pub struct Dependencies {
-    /// `use`した.NETのライブラリを含むフレームワーク。ライブラリを`use`していない場合は`None`
-    pub frameworks: Option<Vec<Framework>>,
+    /// 使っている.NETのライブラリを含むフレームワーク
+    pub frameworks: Vec<Framework>,
     /// ウィンドウを表示するプログラムか
     pub is_gui: bool,
     /// 自作のアセンブリの場所
@@ -164,11 +165,8 @@ fn build(
     let assemblies = [assemble(ilasm, il_path, false)?, std_path];
 
     let config_path = config_path(il_path);
-    let frameworks = match &dependencies.frameworks {
-        Some(frameworks) => frameworks,
-        None => &default_frameworks(&String::from_utf8_lossy(&read(il_path)?)),
-    };
-    fs::write(&config_path, runtimeconfig(frameworks)).map_err(|e| io_error(&config_path, e))?;
+    fs::write(&config_path, runtimeconfig(&dependencies.frameworks))
+        .map_err(|e| io_error(&config_path, e))?;
     Ok(assemblies)
 }
 
@@ -369,8 +367,9 @@ fn assemble(ilasm: &Path, il_path: &Path, is_library: bool) -> Result<PathBuf> {
     }
 }
 
-/// ライブラリを`use`していない場合は、.NET 8以降で実行できる
-fn default_frameworks(il: &str) -> Vec<Framework> {
+/// .NETのライブラリを`use`していないプログラムに必要なフレームワーク。.NET 8以降で実行できる。
+/// `used_assemblies`は、`extern`で宣言して使っているものも含む
+pub fn default_frameworks(used_assemblies: &HashSet<String>) -> Vec<Framework> {
     let framework = |name| Framework {
         name,
         version: "8.0.0".to_string(),
@@ -379,7 +378,7 @@ fn default_frameworks(il: &str) -> Vec<Framework> {
     // 宣言しただけで使っていない場合は、Windows以外でも実行できるように含めない
     if WINDOWS_DESKTOP_ASSEMBLIES
         .iter()
-        .any(|name| il.contains(&format!("[{name}]")))
+        .any(|name| used_assemblies.contains(*name))
     {
         frameworks.push(framework("Microsoft.WindowsDesktop.App"));
     }

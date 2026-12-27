@@ -338,7 +338,7 @@ fn syntax() {
     check_main(
         "match 1 { 1 => 2; _ => 3 }",
         &[
-            "expected `,`, or `}`, found `;`",
+            "expected `,` or `}`, found `;`",
             "help: write a statement in a block",
         ],
     );

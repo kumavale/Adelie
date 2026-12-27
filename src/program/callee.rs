@@ -1,7 +1,7 @@
 //! 呼び出す関数
 
 use crate::program::assoc::is_assoc_name;
-use crate::program::class::LangType;
+use crate::program::class::{ClassKind, LangType};
 use crate::program::function::Function;
 use crate::program::il_types::{il_type_args, il_types};
 use crate::program::traits::Bound;
@@ -12,12 +12,12 @@ use std::rc::Rc;
 /// デリゲートの値を呼び出すメソッドの名前
 pub const DELEGATE_METHOD: &str = "Invoke";
 
-/// 可変長引数の渡し方。最後の仮引数は配列になっている
+/// 可変長引数の渡し方。最後の仮引数は、.NETの関数では配列、Adelieの関数では`Vec`になっている
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Variadic {
     /// 可変長引数ではない
     No,
-    /// 配列を渡す
+    /// 配列か`Vec`を渡す
     Packed,
     /// 要素を並べて渡す
     Expanded,
@@ -92,6 +92,8 @@ pub struct Callee {
     pub borrows_self: bool,
     /// 標準ライブラリにある、言語に組み込まれている型のメソッドか
     pub is_extension: bool,
+    /// 標準ライブラリの関数で、本体が`std.il`にあるか
+    pub is_external: bool,
     /// `Vec::new`のように、中身がコンパイラにある型の値を作る関数の場合は、その型
     pub lang: Option<LangType>,
 }
@@ -165,13 +167,18 @@ impl Callee {
             type_args: vec![],
             witnesses: vec![],
             of_trait: None,
-            variadic: Variadic::No,
+            variadic: if func.is_variadic {
+                Variadic::Packed
+            } else {
+                Variadic::No
+            },
             is_static: func.is_static,
             is_ctor: func.is_ctor,
             takes_mut_self: func.takes_mut_self(),
             self_value: func.self_value().map(|ty| ty.to_declared()),
             borrows_self: false,
             is_extension: func.extends.is_some(),
+            is_external: func.is_external(),
             lang: None,
         };
         callee.instantiate(
@@ -202,11 +209,11 @@ impl Callee {
         callee
     }
 
-    /// 中身がコンパイラにある型の`new`。`ty`は作る値の型
-    pub fn lang(lang: LangType, ty: Type) -> Self {
+    /// 中身がコンパイラにある型の値を作る、`name`という名前の関数。`ty`は作る値の型
+    pub fn lang(lang: LangType, name: &str, ty: Type) -> Self {
         Callee {
             owner: None,
-            name: "new".to_string(),
+            name: name.to_string(),
             params: vec![],
             takes_location: false,
             rettype: RRType::new(ty),
@@ -221,6 +228,7 @@ impl Callee {
             self_value: None,
             borrows_self: false,
             is_extension: false,
+            is_external: false,
             lang: Some(lang),
         }
     }
@@ -244,8 +252,39 @@ impl Callee {
             self_value: None,
             borrows_self: false,
             is_extension: false,
+            is_external: false,
             lang: None,
         }
+    }
+
+    /// .NETの関数か。標準ライブラリで加えたメソッドと、`Vec`のように、この言語の型として使うもののメソッドは含まない
+    pub fn is_foreign(&self) -> bool {
+        !self.is_extension
+            && self.of_trait.is_none()
+            && self.owner.as_ref().is_some_and(|owner| {
+                matches!(owner, Type::Class(_, Some(_), ..)) || owner.dotnet_name().is_some()
+            })
+    }
+
+    /// `arg`型の値を`param`型の仮引数に渡す時の型。.NETの関数は、値を所有する型ではなく、所有しない型で受け取る
+    pub fn passed_type(&self, param: &Type, arg: &RRType) -> RRType {
+        if !self.is_foreign() || matches!(param, Type::Owned(_) | Type::Ptr(..)) {
+            return arg.clone();
+        }
+        let content = arg.clone().auto_deref();
+        match content.get_type() {
+            Type::Owned(ty) => ty,
+            Type::Class(ClassKind::Disposable, ..) => content,
+            _ => arg.clone(),
+        }
+    }
+
+    /// `i`番目の引数に、値を所有する`arg`型の値を渡すと、.NETに所有権が移るか
+    pub fn hands_over(&self, i: usize, arg: &Type) -> bool {
+        matches!(arg, Type::Owned(_))
+            && self.param(i).is_some_and(|param| {
+                self.is_foreign() && !matches!(param.get_type(), Type::Owned(_) | Type::Ptr(..))
+            })
     }
 
     /// デリゲートの値を呼び出すメソッドか
@@ -334,8 +373,8 @@ impl Callee {
         )
     }
 
-    /// ILでの仮引数の型の並び。型引数は、番号で表す
-    pub fn to_il_params(&self) -> String {
+    /// ILでの仮引数の型。型引数は、番号で表す
+    pub fn to_il_params(&self) -> Vec<String> {
         let params = self
             .declared
             .as_ref()
@@ -370,13 +409,13 @@ impl Callee {
             .has_value()
     }
 
-    /// 可変長引数の、要素を並べて渡す部分の始まりと、要素の型。配列を渡す場合は`None`
+    /// 可変長引数の、要素を並べて渡す部分の始まりと、要素の型。配列か`Vec`を渡す場合は`None`
     pub fn expanded(&self) -> Option<(usize, RRType)> {
         self.expand(&self.params)
     }
 
     fn expand(&self, params: &[RRType]) -> Option<(usize, RRType)> {
-        let Type::Array(ty) = params
+        let (Type::ForeignArray(ty) | Type::Vec(ty)) = params
             .last()
             .filter(|_| self.variadic == Variadic::Expanded)?
             .get_type()
@@ -384,6 +423,14 @@ impl Callee {
             return None;
         };
         Some((params.len() - 1, ty))
+    }
+
+    /// 可変長引数を`Vec`で受け取る、Adelieの関数の場合は、その要素の型
+    pub fn variadic_item(&self) -> Option<Type> {
+        match self.params.last()?.get_type() {
+            Type::Vec(ty) if self.variadic != Variadic::No => Some(ty.get_type()),
+            _ => None,
+        }
     }
 
     /// `argc`個の引数を渡せるか
@@ -412,7 +459,7 @@ impl Callee {
     /// 呼び出した結果の型
     pub fn result_type(&self) -> RRType {
         match self.rettype.get_type() {
-            Type::Array(ty) => RRType::new(Type::Vec(ty)),
+            Type::ForeignArray(ty) => RRType::new(Type::Vec(ty)),
             Type::Action(params) => RRType::new(Type::Fn(params, RRType::new(Type::Unit))),
             _ => self.rettype.clone(),
         }

@@ -24,7 +24,7 @@ The basic syntax is similar to Rust, so it is easy to write for Rustaceans[^1].
 
 ## Comparison with the languages that influenced it
 
-This includes features that have not been developed yet.
+The features marked with 🚧 are still being developed.
 
 |                              | Adelie         | Rust           | C#             |
 | :--------------------------- | :------------- | :------------- | :------------- |
@@ -37,10 +37,10 @@ This includes features that have not been developed yet.
 | **Function overloading**[^2] | ✅             |                | ✅             |
 | **Properties**               |                |                | ✅             |
 | **Class inheritance**        |                |                | ✅             |
-| **Variadic functions**       |                |                | ✅             |
+| **Variadic functions**       | ✅             |                | ✅             |
 | **Memory safety**            | ✅             | ✅             |                |
-| **Ownership**                | ✅             | ✅             |                |
-| **Lifetimes**                | ✅             | ✅             |                |
+| **Ownership**                | 🚧             | ✅             |                |
+| **Lifetimes**                | 🚧             | ✅             |                |
 | **Pattern matching**         | ✅             | ✅             | ✅             |
 
 [^1]: Rustacean: a person who writes Rust

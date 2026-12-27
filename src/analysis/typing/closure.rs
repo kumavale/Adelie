@@ -1,9 +1,7 @@
 //! クロージャとデリゲート
 
 use crate::analysis::typing::call::describe_params;
-use crate::analysis::typing::infer::{
-    infer_rettype, is_same_in_il, type_inference, type_inference_both,
-};
+use crate::analysis::typing::infer::{infer_rettype, type_inference, type_inference_both};
 use crate::analysis::typing::typing;
 use crate::error::{Result, e0000};
 use crate::program::Program;
@@ -59,7 +57,7 @@ pub(super) fn infer_delegate(
                         "a {kind} for `{ty}` must take {}",
                         describe_params(&expect.params)
                     ),
-                    Err(None) => format!("expect `{ty}`, found a {kind}"),
+                    Err(None) => format!("expected `{ty}`, found a {kind}"),
                     Err(Some(message)) => message,
                 },
             );
@@ -150,7 +148,7 @@ pub fn delegate_signature(p: &Program, ty: &Type) -> std::result::Result<Callee,
         .iter()
         .chain([&func.rettype])
         .find_map(|ty| match ty.get_type() {
-            Type::Array(_) => Some("an array"),
+            Type::ForeignArray(_) => Some("an array"),
             Type::Action(_) => Some("`System.Action`"),
             _ => None,
         });
@@ -182,7 +180,7 @@ pub(super) fn takes_same(expect: &[RRType], params: &[RRType]) -> bool {
         && expect
             .iter()
             .zip(params)
-            .all(|(expect, param)| is_same_in_il(&expect.get_type(), &param.get_type()))
+            .all(|(expect, param)| param.get_type().may_equal(&expect.get_type()))
 }
 
 /// クロージャ。デリゲートの型は、変数や引数に入れる時に決まる
@@ -225,7 +223,7 @@ pub(super) fn check_callable(
         return Ok(());
     };
     let is_unknown = |ty: &RRType| ty.get_type().has_unknown();
-    let is_nested = |ty: &RRType| matches!(ty.get_type(), Type::Ptr(ty) if matches!(ty.get_type(), Type::Ptr(_)));
+    let is_nested = |ty: &RRType| matches!(ty.get_type(), Type::Ptr(_, ty) if matches!(ty.get_type(), Type::Ptr(..)));
     let at = p.at(token);
     if params.iter().chain([&rettype]).any(is_unknown) && *is_function {
         e0000(at, "type annotations needed for this function");
@@ -240,7 +238,7 @@ pub(super) fn check_callable(
     } else if params.iter().chain([&rettype]).any(is_nested) {
         e0000(
             at,
-            "[compiler unimplemented!()] a function value with a reference to a reference",
+            "function values with a reference to a reference are not supported yet",
         );
     } else {
         return Ok(());

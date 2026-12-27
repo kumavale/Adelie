@@ -120,7 +120,7 @@ mod exit {
     fn helper() -> i32 { 100 }
     pub fn on_exit(n: i32) {
         let mut count = n;
-        AppDomain::get_CurrentDomain().add_ProcessExit(|sender: Box<i32>, e: EventArgs| {
+        AppDomain::get_CurrentDomain().add_ProcessExit(|sender: System::Object, e: EventArgs| {
             count += helper();
             println!("exit: {}", count);
         });
@@ -131,7 +131,7 @@ mod exit {
         pub fn on_exit(text: string) {
             // `use`があるブロックの中
             use super::helper;
-            AppDomain::get_CurrentDomain().add_ProcessExit(|sender: Box<i32>, e: EventArgs| {
+            AppDomain::get_CurrentDomain().add_ProcessExit(|sender: System::Object, e: EventArgs| {
                 use crate::helper as outer;
                 println!("nested: {} {} {}", text, helper(), outer());
             });

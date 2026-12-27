@@ -39,7 +39,7 @@ use crate::syntax::builder::{
     new_loop_node, new_match_node, new_while_node,
 };
 use crate::syntax::keyword::Keyword;
-use crate::syntax::parser::{Loop, Parser};
+use crate::syntax::parser::{Loop, ParsedBlock, Parser};
 use crate::syntax::pattern::{Arm, MatchKind, Pattern};
 use crate::syntax::token::{Delimiter, TokenKind};
 use std::rc::Rc;
@@ -55,6 +55,26 @@ impl<'a> Parser<'a> {
         let result = parse(self);
         self.allow_struct_expr = outer;
         result
+    }
+
+    /// 文や`match`の分岐の先頭にある、ブロックで終わる式。それ以外の式の場合は、読まずに`None`を返す。
+    /// `{ a }.f()`のように続きがある場合も`None`を返すので、`parse_expr`で全体を読む。ブロックは2回解析しない
+    pub(super) fn parse_leading_block(&mut self) -> Option<Node<'a>> {
+        let begin = self.idx;
+        let outer_height = std::mem::take(&mut self.height);
+        let node = self.parse_expr_with_block();
+        let height = self.height;
+        self.height = outer_height.max(height);
+        let node = node?;
+        if !self.check(TokenKind::Dot) && !self.check(TokenKind::Question) {
+            return Some(node);
+        }
+        self.parsed_block = Some(ParsedBlock {
+            node,
+            end: std::mem::replace(&mut self.idx, begin),
+            height,
+        });
+        None
     }
 
     /// ブロックで終わる式。それ以外の式の場合は、読まずに`None`を返す
@@ -208,7 +228,7 @@ impl<'a> Parser<'a> {
     pub(super) fn report_let_chain(&mut self) {
         e0000(
             self.here(),
-            "[compiler unimplemented!()] `let` joined with another condition by `&&` or `||`",
+            "joining `let` with another condition by `&&` or `||` is not supported yet",
         );
         self.here()
             .help("write the other condition in another `if`");
@@ -260,7 +280,7 @@ impl<'a> Parser<'a> {
             return None;
         }
         self.bump();
-        if let Some(body) = self.nested(Self::parse_expr_with_block) {
+        if let Some(body) = self.nested(Self::parse_leading_block) {
             self.eat(TokenKind::Comma);
             return Some(Arm {
                 pattern,
@@ -283,7 +303,7 @@ impl<'a> Parser<'a> {
             self.parse_expr()
         };
         if !self.eat(TokenKind::Comma) && !is_end(self.token_kind()) {
-            e0008(self.here());
+            e0008(self.here(), TokenKind::CloseDelim(Delimiter::Brace));
             if self.check(TokenKind::Semi) {
                 self.prev()
                     .help("write a statement in a block: `pattern => { .. }`");

@@ -32,12 +32,6 @@ impl Type {
         }
         Some(match name.as_str() {
             "Object" => "object",
-            "SByte" => "int8",
-            "Byte" => "uint8",
-            "Int16" => "int16",
-            "UInt16" => "uint16",
-            "UInt32" => "uint32",
-            "UInt64" => "uint64",
             "IntPtr" => "native int",
             "UIntPtr" => "native uint",
             _ => return None,
@@ -69,17 +63,13 @@ pub fn il_type_args(args: &[RRType]) -> String {
     if args.is_empty() {
         String::new()
     } else {
-        format!("<{}>", il_types(args))
+        format!("<{}>", il_types(args).join(", "))
     }
 }
 
 /// ILでの、型の並び
-pub fn il_types(types: &[RRType]) -> String {
-    types
-        .iter()
-        .map(|ty| ty.to_ilstr())
-        .collect::<Vec<_>>()
-        .join(", ")
+pub fn il_types(types: &[RRType]) -> Vec<String> {
+    types.iter().map(|ty| ty.to_ilstr()).collect()
 }
 
 /// 参照を受け取るか返す`fn`型を表すデリゲートの、ILでの名前の始まり
@@ -113,7 +103,10 @@ impl Type {
             return None;
         };
         let types = fn_types(params, rettype);
-        if types.iter().any(|ty| matches!(ty.get_type(), Type::Ptr(_))) {
+        if types
+            .iter()
+            .any(|ty| matches!(ty.get_type(), Type::Ptr(..)))
+        {
             return None;
         }
         let name = if types.len() == params.len() {
@@ -129,7 +122,7 @@ impl Type {
     }
 
     /// `fn`型の値を呼び出す関数の、ILでの戻り値と仮引数の型。型引数は、番号で表す
-    pub fn fn_signature(&self) -> Option<(String, String)> {
+    pub fn fn_signature(&self) -> Option<(String, Vec<String>)> {
         let Type::Fn(params, rettype) = self else {
             return None;
         };
@@ -139,7 +132,7 @@ impl Type {
             .map(|(i, ty)| {
                 format!(
                     "!{i}{}",
-                    if matches!(ty.get_type(), Type::Ptr(_)) {
+                    if matches!(ty.get_type(), Type::Ptr(..)) {
                         "&"
                     } else {
                         ""
@@ -151,7 +144,7 @@ impl Type {
             .split_off(params.len())
             .pop()
             .unwrap_or("void".to_string());
-        Some((rettype, types.join(", ")))
+        Some((rettype, types))
     }
 
     /// `fn`型の値にするデリゲートの、ILでの名前
@@ -162,7 +155,7 @@ impl Type {
             None => {
                 // 仮引数と戻り値が、参照(`r`)なのか値(`v`)なのかごとに、`il::IlDelegate`を出力する
                 let kind = |ty: &RRType| {
-                    if matches!(ty.get_type(), Type::Ptr(_)) {
+                    if matches!(ty.get_type(), Type::Ptr(..)) {
                         'r'
                     } else {
                         'v'
@@ -183,7 +176,7 @@ impl Type {
             return name;
         }
         let args = types.into_iter().map(|ty| {
-            if let Type::Ptr(ty) = ty.get_type() {
+            if let Type::Ptr(_, ty) = ty.get_type() {
                 ty
             } else {
                 ty
@@ -217,7 +210,7 @@ impl Type {
             return keyword.to_string();
         }
         match self {
-            Type::Numeric(n) => n.to_ilstr(),
+            Type::Numeric(n) => n.to_ilstr().to_string(),
             Type::Float(f) => f.to_ilstr(),
             Type::Bool => "bool".to_string(),
             Type::Char => "char".to_string(),
@@ -242,13 +235,14 @@ impl Type {
                 };
                 format!("{keyword} {name}{}", il_type_args(args))
             }
-            Type::Box(_) => "object".to_string(),
+            Type::Box(ty) => format!("class [adelie_std]'box`1'<{}>", ty.to_ilstr()),
+            Type::Owned(ty) => format!("valuetype [adelie_std]'owned`1'<{}>", ty.to_ilstr()),
             Type::Vec(t) => format!(
                 "class [System.Collections]System.Collections.Generic.List`1<{}>",
                 t.get_type().to_ilstr()
             ),
-            Type::Array(t) => format!("{}[]", t.get_type().to_ilstr()),
-            Type::Ptr(t) => format!("{}&", t.get_type().to_ilstr()),
+            Type::Array(t, _) | Type::ForeignArray(t) => format!("{}[]", t.get_type().to_ilstr()),
+            Type::Ptr(_, t) => format!("{}&", t.get_type().to_ilstr()),
             Type::Fn(..) | Type::Action(_) => {
                 let name = self.to_il_owner();
                 if name.starts_with("class ") {
@@ -258,6 +252,11 @@ impl Type {
                 }
             }
             Type::Unit => "valuetype [System.Runtime]System.ValueTuple".to_string(),
+            Type::Tuple(types) => format!(
+                "valuetype [System.Runtime]System.ValueTuple`{}{}",
+                types.len(),
+                il_type_args(types)
+            ),
             Type::Never => "int32".to_string(), // 実行されない場所でしか使わないので、何でもよい
             // `impl`では、構造体の宣言とは違う名前を付けられる
             Type::Param(TypeParam {
@@ -272,6 +271,14 @@ impl Type {
             Type::Closure(..) | Type::Unknown | Type::RRIdent(..) => {
                 panic!("cannot to ilstr: {}", self)
             }
+        }
+    }
+
+    /// この型の`name`フィールドの、ILでの名前
+    pub fn il_field_name(&self, name: &str) -> String {
+        match (self, name.parse::<usize>()) {
+            (Type::Tuple(_), Ok(index)) => format!("Item{}", index + 1),
+            _ => name.to_string(),
         }
     }
 

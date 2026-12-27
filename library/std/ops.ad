@@ -2,6 +2,12 @@
 
 use crate::iter::Rev;
 
+/// 使い終わった時に、後始末をする型。`drop`は、変数のスコープが終わる時などに、自動的に呼び出される。
+/// フィールドの後始末は、その後で自動的に行われるので、`drop`に書く必要はない
+pub trait Drop {
+    fn drop(&mut self);
+}
+
 /// `a + b`で計算できる型。`a += b`は、`a = a + b`と同じになる
 pub trait Add {
     fn add(self, other: Self) -> Self;
@@ -38,6 +44,44 @@ impl Mul for i32 { fn mul(self, other: i32) -> i32 { self * other } }
 impl Div for i32 { fn div(self, other: i32) -> i32 { self / other } }
 impl Rem for i32 { fn rem(self, other: i32) -> i32 { self % other } }
 impl Neg for i32 { fn neg(self) -> i32 { -self } }
+
+impl Add for i8 { fn add(self, other: i8) -> i8 { self + other } }
+impl Sub for i8 { fn sub(self, other: i8) -> i8 { self - other } }
+impl Mul for i8 { fn mul(self, other: i8) -> i8 { self * other } }
+impl Div for i8 { fn div(self, other: i8) -> i8 { self / other } }
+impl Rem for i8 { fn rem(self, other: i8) -> i8 { self % other } }
+impl Neg for i8 { fn neg(self) -> i8 { -self } }
+
+impl Add for i16 { fn add(self, other: i16) -> i16 { self + other } }
+impl Sub for i16 { fn sub(self, other: i16) -> i16 { self - other } }
+impl Mul for i16 { fn mul(self, other: i16) -> i16 { self * other } }
+impl Div for i16 { fn div(self, other: i16) -> i16 { self / other } }
+impl Rem for i16 { fn rem(self, other: i16) -> i16 { self % other } }
+impl Neg for i16 { fn neg(self) -> i16 { -self } }
+
+impl Add for u8 { fn add(self, other: u8) -> u8 { self + other } }
+impl Sub for u8 { fn sub(self, other: u8) -> u8 { self - other } }
+impl Mul for u8 { fn mul(self, other: u8) -> u8 { self * other } }
+impl Div for u8 { fn div(self, other: u8) -> u8 { self / other } }
+impl Rem for u8 { fn rem(self, other: u8) -> u8 { self % other } }
+
+impl Add for u16 { fn add(self, other: u16) -> u16 { self + other } }
+impl Sub for u16 { fn sub(self, other: u16) -> u16 { self - other } }
+impl Mul for u16 { fn mul(self, other: u16) -> u16 { self * other } }
+impl Div for u16 { fn div(self, other: u16) -> u16 { self / other } }
+impl Rem for u16 { fn rem(self, other: u16) -> u16 { self % other } }
+
+impl Add for u32 { fn add(self, other: u32) -> u32 { self + other } }
+impl Sub for u32 { fn sub(self, other: u32) -> u32 { self - other } }
+impl Mul for u32 { fn mul(self, other: u32) -> u32 { self * other } }
+impl Div for u32 { fn div(self, other: u32) -> u32 { self / other } }
+impl Rem for u32 { fn rem(self, other: u32) -> u32 { self % other } }
+
+impl Add for u64 { fn add(self, other: u64) -> u64 { self + other } }
+impl Sub for u64 { fn sub(self, other: u64) -> u64 { self - other } }
+impl Mul for u64 { fn mul(self, other: u64) -> u64 { self * other } }
+impl Div for u64 { fn div(self, other: u64) -> u64 { self / other } }
+impl Rem for u64 { fn rem(self, other: u64) -> u64 { self % other } }
 
 impl Add for i64 { fn add(self, other: i64) -> i64 { self + other } }
 impl Sub for i64 { fn sub(self, other: i64) -> i64 { self - other } }

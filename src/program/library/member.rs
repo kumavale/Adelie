@@ -4,7 +4,7 @@ use crate::dotnet::metadata::{Method, read_compressed};
 use crate::program::callee::{Callee, Signature, Variadic};
 use crate::program::class::ClassKind;
 use crate::program::library::{Instance, Library, Result, VEC_MUT_METHODS};
-use crate::program::types::{RRType, Type, TypeArgs};
+use crate::program::types::{RRType, RefKind, Type, TypeArgs};
 use std::rc::Rc;
 
 /// インスタンスのフィールド
@@ -96,7 +96,8 @@ impl Library {
         };
         if name == ".ctor" && self.assemblies.def(instance.id).is_abstract() {
             return Err(format!(
-                "cannot create an instance of `{ty}`, because it is abstract or static"
+                "cannot create an instance of `{}`, because it is abstract or static",
+                ty.clone().into_owned()
             ));
         }
         let hierarchy = if name == ".ctor" {
@@ -129,7 +130,8 @@ impl Library {
         }
         match unsupported {
             Some(reason) if found.is_empty() => Err(format!(
-                "`{name}` of `{ty}` is not supported yet, because it uses {reason}"
+                "`{name}` of `{}` is not supported yet, because it uses {reason}",
+                ty.clone().into_owned()
             )),
             _ => Ok(found),
         }
@@ -159,20 +161,24 @@ impl Library {
         let (count, rest) = read_compressed(signature).ok_or("an invalid signature")?;
         signature = rest;
         let rettype = self.decode(id, &mut signature).map_err(quote)?;
+        let meta = self.assemblies.meta(id);
         let params = (0..count)
-            .map(|_| {
-                self.decode(id, &mut signature)
-                    .map(RRType::new)
-                    .map_err(quote)
+            .map(|index| {
+                let ty = match self.decode(id, &mut signature).map_err(quote)? {
+                    Type::Ptr(_, ty) if meta.is_input(method, index as usize) => {
+                        Type::Ptr(RefKind::Shared, ty)
+                    }
+                    ty => ty,
+                };
+                Ok(RRType::new(ty))
             })
             .collect::<Result<Vec<_>>>()?;
         let is_variadic = params
             .last()
-            .is_some_and(|ty| matches!(ty.get_type(), Type::Array(_)))
+            .is_some_and(|ty| matches!(ty.get_type(), Type::ForeignArray(_)))
             && self.assemblies.is_variadic(id, method, params.len() - 1);
         // 要素は変換できないので、並べて渡す場合だけ使える
-        let is_actions =
-            |ty: &Type| matches!(ty, Type::Array(ty) if matches!(ty.get_type(), Type::Action(_)));
+        let is_actions = |ty: &Type| matches!(ty, Type::ForeignArray(ty) if matches!(ty.get_type(), Type::Action(_)));
         let packed = params
             .iter()
             .take(params.len() - is_variadic as usize)
@@ -182,9 +188,7 @@ impl Library {
             return Err("an array of `System.Action`".to_string());
         }
         let is_ctor = method.name == ".ctor";
-        let generics = self
-            .assemblies
-            .meta(id)
+        let generics = meta
             .method_params(method)
             .map(|param| self.generic_param(id, &param))
             .collect::<Vec<_>>();
@@ -203,7 +207,7 @@ impl Library {
                 }
             },
             rettype: RRType::new(if is_ctor {
-                owner.clone()
+                owner.clone().into_owned()
             } else {
                 rettype.clone()
             }),
@@ -232,6 +236,7 @@ impl Library {
             is_ctor,
             borrows_self: false,
             is_extension: false,
+            is_external: false,
             lang: None,
         };
         Ok(callee.instantiate(type_args))

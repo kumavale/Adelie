@@ -155,7 +155,8 @@ fn first(numbers: &Vec<i32>) -> Option<i32> {
 }
 fn main() {
     let numbers: Vec<i32> = Vec::new();
-    let n = first(&numbers)?;  // compile error
+    println!(first(&numbers));  // None
+    println!(first(&numbers)?);  // compile error
 }
 ```
 

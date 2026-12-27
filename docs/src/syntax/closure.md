@@ -57,6 +57,21 @@ fn main() {
 }
 ```
 
+While a [reference](ownership.md#rules-for-borrowing) to a shared variable is in use, you cannot call a closure that changes the variable.
+
+```rust
+fn main() {
+    let mut numbers = Vec::new();
+    numbers.push(1);
+    let add = || numbers.push(2);
+    let first = &numbers[0];
+    add();  // compile error
+    println!(*first);  // 1
+    add();
+    println!(numbers.len());  // 2
+}
+```
+
 The shared variables can be used even after the outer function has ended.
 
 ```rust
@@ -73,7 +88,7 @@ fn counter() -> fn() -> i32 {
 }
 ```
 
-However, `&T` [references](ownership.md) cannot be used in a closure. `&self` is also a reference, so store the fields you need in variables first.
+However, `&T` [references](ownership.md) and the values that call [`drop`](ownership.md#dropping-values) cannot be used in a closure. `&self` is also a reference, so store the fields you need in variables first.
 
 ```rust
 struct Button {
@@ -94,6 +109,22 @@ fn main() {
 
 ```text
 clicked: OK
+```
+
+If the type of a variable contains a [type parameter](generics.md) `T`, add the bound `T: Copy` to use it in a closure, because `T` may be a type that calls `drop`.
+
+```rust
+fn main() {
+    let greet = repeater("Hi");
+    println!(greet(3));  // Hi Hi Hi
+}
+fn repeater<T: Copy + Display>(value: T) -> fn(i32) -> string {
+    |count| {
+        let mut text = value.to_string();
+        for _ in 1..count { text += " " + value.to_string(); }
+        text
+    }
+}
 ```
 
 ## Function types

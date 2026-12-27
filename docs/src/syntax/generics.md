@@ -118,8 +118,7 @@ fn add<T>(a: T, b: T) {
 ```
 
 - Storing it in a variable or a field, passing it as an argument, and returning it
-- Calling the methods of `System.Object`: `ToString`, `Equals`, `GetHashCode` and `GetType`
-- Converting it to `System::Object` with `as`, and back from `System::Object`
+- Calling the methods of `System.Object`: `ToString`, `GetHashCode` and `GetType`
 
 To do anything else, restrict the types that can be used with a [trait](trait.md#trait-bounds). For example, to calculate with `+`, restrict them to the types that implement `Add` of the standard library.
 
@@ -164,6 +163,8 @@ fn second<T: Copy>(items: Vec<T>) -> T { items[1] }
 fn third<T: Clone>(items: Vec<T>) -> T { items[2].clone() }
 ```
 
+The bound `T: Copy` is also necessary to use a variable of type `T` in a [closure](closure.md#capturing-variables).
+
 ## Functions as values
 
 When you use a generic function as a value, the type arguments are fixed.
@@ -182,11 +183,13 @@ fn id<T>(x: T) -> T { x }
 
 Generic structs and functions become generics of .NET. They can also be combined with the types of the [.NET libraries](dotnet-library.md#generic-types-and-methods).
 
+To use `T` as a type argument of a .NET type or method, add the bound `T: Copy`. .NET may copy the values, and does not [drop](ownership.md#dropping-values) them, so the types that need `Drop` cannot be used. The bound is also necessary to pass a value of type `T` to .NET, to convert it from or to `System::Object` with `as`, and to call most of the .NET methods of `Vec<T>`, such as `Sort`.
+
 ```rust
 use System::Collections::Generic::Dictionary;
 
 struct Cache<K, V> { values: Dictionary<K, V>, load: fn(K) -> V }
-impl<K, V> Cache<K, V> {
+impl<K: Copy, V: Copy> Cache<K, V> {
     fn new(load: fn(K) -> V) -> Self { Self { values: Dictionary::.ctor(), load } }
     fn size(&self) -> i32 { self.values.get_Count() }
 }

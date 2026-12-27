@@ -1,17 +1,25 @@
 //! モジュール、型、関数ごとに、型検査とコード生成を行う
 
+use crate::analysis::borrow::check_borrows;
 use crate::analysis::flow::{Check, check_flow};
 use crate::analysis::typing::closure::closure_returns_unit;
 use crate::analysis::typing::infer::infer_function;
 use crate::codegen::call::report_result_type;
+use crate::codegen::check::check_dropped;
+use crate::codegen::drops::{begin_function, declare_owned, end_function, expand};
 use crate::codegen::gen_il;
+use crate::codegen::glue::gen_glue;
 use crate::codegen::il::{Il, IlClass, IlClassKind, IlEnum, IlFunc, IlFuncKind, IlManifest};
+use crate::codegen::inst::{IlField, Inst};
+use crate::codegen::pattern::variant_tag;
+use crate::codegen::stack::{MAX_STACK, max_stack};
 use crate::codegen::trait_item::{gen_trait, gen_trait_functions, gen_trait_impl};
 use crate::codegen::unit::{Adapter, push_il_unit};
 use crate::dotnet::assembly::{WINDOWS_DESKTOP, assembly_name};
-use crate::dotnet::{Dependencies, GUI_ASSEMBLIES};
+use crate::dotnet::{Dependencies, GUI_ASSEMBLIES, default_frameworks};
 use crate::error::{e0000, e0012};
 use crate::program::class::{Class, EnumDef, VARIANT_TAG, slot_name};
+use crate::program::drops::NeedsDrop;
 use crate::program::function::{Closure, Function};
 use crate::program::il_types::{il_class_name, il_name};
 use crate::program::namespace::{NameSpace, is_block};
@@ -59,6 +67,10 @@ pub fn gen_program(program: &Program) -> Il {
             adapters.iter().map(Adapter::gen_il).collect(),
         ));
     }
+    let uses_drop = program.uses_drop.get();
+    il.classes
+        .iter_mut()
+        .for_each(|class| expand(class, uses_drop));
     if let Some(library) = program.loaded_library() {
         let mut used = il
             .used_assemblies()
@@ -88,7 +100,8 @@ pub fn dependencies(program: &Program, il: &Il) -> Dependencies {
     Dependencies {
         frameworks: program
             .loaded_library()
-            .and_then(|library| library.frameworks(&used_assemblies)),
+            .and_then(|library| library.frameworks(&used_assemblies))
+            .unwrap_or_else(|| default_frameworks(&used_assemblies)),
         is_gui: GUI_ASSEMBLIES
             .iter()
             .any(|name| used_assemblies.contains(*name)),
@@ -126,7 +139,7 @@ fn gen_namespace<'a>(
     namespace: &NameSpace<'a>,
     path: &[String],
 ) {
-    if namespace.is_foreign || is_block(&namespace.name) || namespace.name == STD_MODULE {
+    if namespace.is_foreign || namespace.name == STD_MODULE {
         return;
     }
     for cl in &namespace.classes {
@@ -137,7 +150,8 @@ fn gen_namespace<'a>(
             cl.impls.iter().flat_map(|im| &im.functions),
             |func| func.name.clone(),
         );
-        il.classes.push(gen_struct(&cl, funcs));
+        il.classes
+            .push(gen_struct(&cl, funcs, gen_glue(program, &cl)));
     }
     il.enums
         .extend(namespace.enums.iter().map(|ed| gen_enum(ed, path)));
@@ -145,7 +159,10 @@ fn gen_namespace<'a>(
     let funcs = gen_functions(program, il, &namespace.functions, |func| {
         il_name(path, &func.name)
     });
-    il.classes.push(gen_static_class(program, funcs));
+    // `use`だけがあるブロックには、出力するものがない
+    if !is_block(&namespace.name) || !funcs.is_empty() {
+        il.classes.push(gen_static_class(program, funcs));
+    }
 
     for child in &namespace.children {
         let child = child.borrow();
@@ -165,7 +182,10 @@ fn gen_std(program: &Program, il: &mut Il) {
     let mut static_funcs = vec![];
     while let Some(reached) = program.next_reached() {
         match reached {
-            Reached::Class(cl) => structs.push(cl),
+            Reached::Class(cl) => {
+                let glue = gen_glue(program, &cl.borrow());
+                structs.push((cl, glue));
+            }
             Reached::Enum(ed) => il.enums.push(gen_enum(&ed, &ed.path)),
             Reached::Fn(func) => {
                 static_funcs.extend(gen_functions(program, il, [&func], |func| func.il_name()))
@@ -183,13 +203,13 @@ fn gen_std(program: &Program, il: &mut Il) {
             Reached::TraitImpl(im) => gen_trait_impl(program, il, &im),
         }
     }
-    il.classes.extend(structs.into_iter().map(|cl| {
+    il.classes.extend(structs.into_iter().map(|(cl, glue)| {
         let funcs = methods
             .iter()
             .filter(|(owner, _)| Rc::ptr_eq(owner, &cl))
             .flat_map(|(_, funcs)| funcs.clone())
             .collect();
-        gen_struct(&cl.borrow(), funcs)
+        gen_struct(&cl.borrow(), funcs, glue)
     }));
     if !static_funcs.is_empty() {
         il.classes.push(gen_static_class(program, static_funcs));
@@ -205,6 +225,7 @@ pub(super) fn gen_static_class(program: &Program, funcs: Vec<IlFunc>) -> IlClass
         interfaces: vec![],
         fields: vec![],
         funcs,
+        glue: vec![],
     }
 }
 
@@ -234,7 +255,8 @@ pub(super) fn gen_bounds(
         .collect()
 }
 
-fn gen_struct(cl: &Class, mut funcs: Vec<IlFunc>) -> IlClass {
+/// `glue`は、`gen_glue`で生成した関数
+fn gen_struct(cl: &Class, mut funcs: Vec<IlFunc>, glue: Vec<IlFunc>) -> IlClass {
     let mut fields = gen_fields(&cl.field);
     if let Some(variants) = &cl.variants {
         fields.push(format!(".field public int32 '{VARIANT_TAG}'"));
@@ -254,6 +276,7 @@ fn gen_struct(cl: &Class, mut funcs: Vec<IlFunc>) -> IlClass {
         interfaces: vec![],
         fields,
         funcs,
+        glue,
     }
 }
 
@@ -261,21 +284,24 @@ fn gen_struct(cl: &Class, mut funcs: Vec<IlFunc>) -> IlClass {
 fn gen_constructor(cl: &Class, index: usize) -> IlFunc {
     let variant = &cl.variants.as_ref().unwrap()[index];
     let ty = cl.ty();
-    let owner = ty.to_il_owner();
+    let value = "0".to_string();
     let mut insts = vec![
-        "ldloca 0".to_string(),
-        format!("ldc.i4 {index}"),
-        format!("stfld int32 {owner}::'{VARIANT_TAG}'"),
+        Inst::Ldloca(value.clone()),
+        Inst::LdcI4(index as i32),
+        Inst::Stfld(variant_tag(&ty)),
     ];
     for (i, (field, slot)) in variant.fields.iter().zip(&cl.slots().1[index]).enumerate() {
-        let field_ty = field.borrow().ty.to_declared().to_ilstr();
         insts.extend([
-            "ldloca 0".to_string(),
-            format!("ldarg {i}"),
-            format!("stfld {field_ty} {owner}::'{}'", slot_name(*slot)),
+            Inst::Ldloca(value.clone()),
+            Inst::Ldarg(i),
+            Inst::Stfld(IlField {
+                ty: field.borrow().ty.to_declared().to_ilstr(),
+                owner: ty.to_il_owner(),
+                name: slot_name(*slot),
+            }),
         ]);
     }
-    insts.push("ldloc 0".to_string());
+    insts.push(Inst::Ldloc(value));
     IlFunc {
         name: variant.name.clone(),
         kind: IlFuncKind::Normal,
@@ -292,7 +318,8 @@ fn gen_constructor(cl: &Class, index: usize) -> IlFunc {
             .map(|field| typed_name(&field.borrow()))
             .collect(),
         locals: vec![format!("{} 'value'", ty.to_ilstr())],
-        stmts: insts.iter().map(|inst| format!("\t{inst}")).collect(),
+        insts,
+        slots: vec![],
     }
 }
 
@@ -384,6 +411,7 @@ fn gen_closure<'a>(program: &Program<'a>, closure: Rc<Closure<'a>>) -> Option<Il
         interfaces: vec![],
         fields,
         funcs: vec![func?],
+        glue: vec![],
     })
 }
 
@@ -401,11 +429,19 @@ pub(super) fn gen_function(program: &Program, func: &Function, name: String) -> 
         .map(Rc::clone)
         .collect::<Vec<_>>();
 
+    begin_function(program);
+    for param in &func.symbol_table.borrow().objs {
+        let param = param.borrow();
+        if param.is_param() {
+            declare_owned(program, &param);
+        }
+    }
     let rettype = program.with_body(|| gen_il(func.statements.clone(), program, Access::Value));
+    let slots = end_function(program);
     if program.returns_unit.get() && rettype.as_ref().is_ok_and(|ty| ty.is_type(&Type::Unit)) {
         push_il_unit(program);
     }
-    let stmts = program.drain_il_stmts();
+    let insts = program.drain_il_insts();
     if has_error() {
         return None;
     }
@@ -420,6 +456,12 @@ pub(super) fn gen_function(program: &Program, func: &Function, name: String) -> 
         } else {
             e0012(at, &expect, &actual);
         }
+        return None;
+    }
+    if max_stack(&insts) > MAX_STACK {
+        let at = program.at(func.token);
+        e0000(at, "this function needs too many values at the same time");
+        at.help("store the arguments of the nested calls in variables");
         return None;
     }
 
@@ -465,7 +507,8 @@ pub(super) fn gen_function(program: &Program, func: &Function, name: String) -> 
             .iter()
             .map(|obj| program.localize_il(typed_name(&obj.borrow())))
             .collect(),
-        stmts,
+        insts,
+        slots,
     })
 }
 
@@ -494,11 +537,12 @@ pub(super) fn check_function(program: &Program, func: &Function) -> Option<()> {
         let obj = obj.borrow();
         let ty = obj.ty.get_type();
         if ty.has_unknown() {
+            let name = if obj.is_ignored() { "_" } else { &obj.name };
             e0000(
                 program.at(&token),
-                &format!("type annotations needed for `{}`", obj.name),
+                &format!("type annotations needed for `{name}`"),
             );
-        } else if obj.cell.is_some() && matches!(ty, Type::Ptr(_)) {
+        } else if obj.cell.is_some() && matches!(ty, Type::Ptr(..)) {
             // クロージャが参照する変数は、クラスのフィールドになる
             e0000(
                 program.at(&token),
@@ -509,9 +553,24 @@ pub(super) fn check_function(program: &Program, func: &Function) -> Option<()> {
                     "copy the field into a variable before creating the closure: `let x = self.x;`",
                 );
             }
+        } else if obj.cell.is_some()
+            && (program.needs_drop(&ty) != NeedsDrop::Dispose
+                || program.find_droppable_param(&ty).is_some())
+        {
+            // クロージャをいつまで使うのか分からないので、変数を使い終わる時が決まらない。
+            // `Dispose`だけが必要な場合は、変数を宣言したスコープの終わりに破棄する
+            let _ = check_dropped(
+                program.at(&token),
+                program,
+                &ty,
+                &format!("use `{}` in a closure", obj.name),
+                |method| format!("the type `{ty}` needs `{method}`"),
+                "pass it to a function, or use a loop instead of the closure",
+            );
         }
     }
     result()?;
     check_flow(program, func, Check::Move);
+    check_borrows(program, func);
     result()
 }

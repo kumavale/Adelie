@@ -2,8 +2,8 @@ use std::fmt::Display;
 
 // 値を書いた順番は、計算する順番になる
 enum Ordered<T> { All { a: i32, b: string, c: T, d: Option<T> }, None }
-fn next(log: &Vec<i32>, n: i32) -> i32 { log.push(n); n }
-fn all(log: &Vec<i32>) -> Ordered<i32> {
+fn next(log: &mut Vec<i32>, n: i32) -> i32 { log.push(n); n }
+fn all(log: &mut Vec<i32>) -> Ordered<i32> {
     Ordered::All { d: Some(next(log, 4)), b: { next(log, 2); "b" }, a: next(log, 1), c: next(log, 3) }
 }
 fn nested(x: Option<i32>) -> Option<Ordered<Ordered<i32>>> {
@@ -13,10 +13,10 @@ fn nested(x: Option<i32>) -> Option<Ordered<Ordered<i32>>> {
 fn boxed() -> Ordered<Box<i32>> {
     let mut i = 0;
     let mut last = Ordered::None;
-    while i < 3 { last = Ordered::All { c: Box::new(i), d: if i == 1 { continue_with(&i) } else { None }, a: i, b: "" }; i += 1; }
+    while i < 3 { last = Ordered::All { c: Box::new(i), d: if i == 1 { continue_with(&mut i) } else { None }, a: i, b: "" }; i += 1; }
     last
 }
-fn continue_with(i: &i32) -> Option<Box<i32>> { *i += 1; Some(Box::new(*i * 10)) }
+fn continue_with(i: &mut i32) -> Option<Box<i32>> { *i += 1; Some(Box::new(*i * 10)) }
 fn test_order() {
     // コンパイラが作る変数とは、別のものになる
     let field_0 = 1;
@@ -28,7 +28,7 @@ fn test_order() {
     }
 
     let mut log = Vec::new();
-    match all(&log) {
+    match all(&mut log) {
         Ordered::All { d: Some(d), c, b, a } => { assert_eq!(a * 1000 + c * 10 + d, 1034); assert_eq!(b, "b"); }
         _ => panic!(),
     }
@@ -133,7 +133,7 @@ impl<T: Ord + Copy> Tree<T> {
             Tree::Node(l, _, r) => 1 + l.depth().max(r.depth()),
         }
     }
-    fn push_to(&self, values: &Vec<T>) {
+    fn push_to(&self, values: &mut Vec<T>) {
         match self {
             Tree::Leaf => {}
             Tree::Node(l, v, r) => { l.push_to(values); values.push(*v); r.push_to(values); }
@@ -218,8 +218,8 @@ fn main() {
     let tree = Tree::new().insert(5).insert(3).insert(8).insert(1);
     assert_eq!(tree.depth(), 3);
     assert_eq!(tree.min().or(0), 1);
-    let values = Vec::new();
-    tree.push_to(&values);
+    let mut values = Vec::new();
+    tree.push_to(&mut values);
     assert_eq!(values[0] * 1000 + values[1] * 100 + values[2] * 10 + values[3], 1358);
     let empty: Tree<string> = Tree::Leaf;
     assert!(!empty.min().is_just());
@@ -251,8 +251,8 @@ fn main() {
     assert_eq!(order(Message::Text("a", 2), Message::Text("a", 1)), 1);
     assert_eq!(order(Message::Text("a", 2), Message::Text("b", 1)), -1);
     assert_eq!(order(Message::Move { x: 1, y: 2 }, Message::Move { x: 1, y: 2 }), 0);
-    let list = Message::List::<string>(Vec::new());
-    match &list { Message::List(values) => values.push(1), _ => {} }
+    let mut list = Message::List::<string>(Vec::new());
+    match &mut list { Message::List(values) => values.push(1), _ => {} }
     match list.clone() { Message::List(mut values) => { values.push(2); } _ => {} }
     match list { Message::List(values) => assert_eq!(values.len(), 1), _ => panic!("unreachable") }
     let only = Only::One(3);
@@ -265,7 +265,7 @@ fn main() {
     shapes.push(Circle(1));
     shapes.push(Shape::Rect { w: 2, h: 3 });
     shapes[0] = Shape::Dot;
-    match &shapes[1] { Shape::Rect { w, h: _ } => *w = 5, _ => {} }
+    match &mut shapes[1] { Shape::Rect { w, h: _ } => *w = 5, _ => {} }
     let mut i = 0;
     let mut area = 0;
     while i < shapes.len() { area += shapes[i].area(); i += 1; }

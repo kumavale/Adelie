@@ -129,7 +129,7 @@ impl Parser {
         }
 
         let mut value = 0.0;
-        if Double::TryParse(text, NumberStyles::AllowDecimalPoint, CultureInfo::get_InvariantCulture(), &value) {
+        if Double::TryParse(text, NumberStyles::AllowDecimalPoint, CultureInfo::get_InvariantCulture(), &mut value) {
             Ok(value)
         } else {
             Err(Error::InvalidNumber(text))

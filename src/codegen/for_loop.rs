@@ -1,47 +1,49 @@
 //! `for`文
 //!
-//! 範囲と`Vec`は、`while`と同じように、番号を1つずつ増やしながら繰り返す。
+//! 範囲と`Vec`と配列は、`while`と同じように、番号を1つずつ増やしながら繰り返す。
 //! `Iterator`を実装している型は、`next`が`None`を返すまで繰り返す。
-//! .NETのコレクションは、`IEnumerable<T>`の関数を呼び出して繰り返す。この言語には例外を受け取る方法がないので、
-//! `Dispose`は、`try`と`finally`を使わずに、ループを抜ける場所ごとに呼び出す
+//! .NETのコレクションは、`IEnumerable<T>`の関数を呼び出して繰り返し、ループを抜ける時に`Dispose`を呼び出す
 
 use crate::analysis::coverage::check_arms;
 use crate::analysis::typing::for_loop::{Enumeration, iterator_next, report_iter};
-use crate::codegen::call::{gen_il_result, push_il_trait_fn};
+use crate::codegen::call::{gen_il_result, push_il_owned_content, push_il_trait_fn};
 use crate::codegen::control::{break_label, continue_label, gen_il_loop_body};
+use crate::codegen::drops::{enter_block, enter_statement, leave_scope, scope_count};
 use crate::codegen::field::push_il_ldfld;
-use crate::codegen::pattern::{Matched, gen_il_pattern, push_il_variant_tag};
-use crate::codegen::variable::{push_il_deref, push_il_element};
-use crate::codegen::{gen_il, gen_il_operand};
+use crate::codegen::inst::{IlMethod, Inst};
+use crate::codegen::pattern::{Matched, Source, gen_il_pattern, own_pattern, push_il_variant_tag};
+use crate::codegen::variable::{push_il_deref, push_il_element, push_il_len};
+use crate::codegen::{drops, gen_il, gen_il_operand};
 use crate::error::{Result, e0000};
 use crate::program::Program;
 use crate::program::callee::Callee;
 use crate::program::traits::StdTrait;
-use crate::program::types::{Numeric, RRType, Type};
+use crate::program::types::{RRType, Type};
 use crate::syntax::ast::{Access, Node, NodeKind};
 use crate::syntax::pattern::{Arm, MatchKind};
 use crate::syntax::token::Token;
 
 /// スタックにあるオブジェクトの、引数のない関数を呼び出す
 fn push_il_callvirt(p: &Program, callee: &Callee) {
-    let owner = callee.owner.as_ref().unwrap().to_il_owner();
-    p.push_il_text(format!(
-        "callvirt instance {} {owner}::'{}'()",
-        callee.to_il_rettype(),
-        callee.name
-    ));
+    p.push_il(Inst::Callvirt(IlMethod::instance(
+        &callee.to_il_rettype(),
+        &callee.owner.as_ref().unwrap().to_il_owner(),
+        &callee.name,
+        &[],
+    )));
 }
 
-/// `for`で使った、変数`enumerator`の`IEnumerator<T>`の後始末をする
-pub fn push_il_dispose(p: &Program, enumerator: &str) {
-    p.push_il_text(format!("ldloc {enumerator}"));
-    p.push_il_text("callvirt instance void [System.Runtime]System.IDisposable::Dispose()");
-}
-
+/// 繰り返す値の後始末は、ループを抜けた後で行う
 pub fn gen_il_for(p: &Program, iter: Node, arm: Arm, loop_seq: usize) -> Result<RRType> {
+    enter_statement(p);
+    let ty = gen_il_loop(p, iter, arm, loop_seq)?;
+    leave_scope(p);
+    Ok(ty)
+}
+
+fn gen_il_loop(p: &Program, iter: Node, arm: Arm, loop_seq: usize) -> Result<RRType> {
     let next_label = format!("IL_next{loop_seq}");
     let break_label = break_label(loop_seq);
-    let push = |inst: String| p.push_il_text(inst);
     if let NodeKind::Range {
         begin,
         end,
@@ -70,44 +72,46 @@ pub fn gen_il_for(p: &Program, iter: Node, arm: Arm, loop_seq: usize) -> Result<
                 &format!("cannot iterate over a range of `{ty}`"),
             );
             p.at(token)
-                .help("the ends of the range must be `i32`, `i64` or `char`");
+                .help("the ends of the range must be integers or `char`");
             return Err(());
         }
-        push(format!("ldloc {counter}"));
-        push(format!("ldloc {last}"));
-        push(format!(
-            "{} {break_label}",
-            if is_inclusive { "bgt" } else { "bge" }
-        ));
+        p.push_il(Inst::Ldloc(counter.clone()));
+        p.push_il(Inst::Ldloc(last.clone()));
+        let is_unsigned = ty.is_unsigned();
+        let bge = if is_unsigned { Inst::BgeUn } else { Inst::Bge };
+        p.push_il(match (is_inclusive, is_unsigned) {
+            (true, true) => Inst::BgtUn(break_label.clone()),
+            (true, false) => Inst::Bgt(break_label.clone()),
+            (false, _) => bge(break_label.clone()),
+        });
         p.push_il_label(&next_label);
-        gen_il_body(p, token, arm, &counter, &ty, loop_seq, None)?;
+        gen_il_body(p, token, arm, &counter, &ty, loop_seq)?;
         p.push_il_label(&continue_label(loop_seq));
-        push(format!("ldloc {counter}"));
+        p.push_il(Inst::Ldloc(counter.clone()));
         if is_inclusive {
             // `end`が最大の値の場合でも、あふれる前に終わる
-            push(format!("ldloc {last}"));
-            push(format!("bge {break_label}"));
-            push(format!("ldloc {counter}"));
+            p.push_il(Inst::Ldloc(last.clone()));
+            p.push_il(bge(break_label.clone()));
+            p.push_il(Inst::Ldloc(counter.clone()));
         }
-        push(
-            if ty == Type::Numeric(Numeric::I64) {
-                "ldc.i8 1"
-            } else {
-                "ldc.i4 1"
-            }
-            .to_string(),
-        );
-        push("add".to_string());
-        if ty == Type::Char {
-            push("conv.u2".to_string());
+        p.push_il(match ty {
+            Type::Numeric(ty) if ty.is_long() => Inst::LdcI8(1),
+            _ => Inst::LdcI4(1),
+        });
+        p.push_il(Inst::Add);
+        match ty {
+            Type::Char => p.push_il(Inst::ConvU2),
+            Type::Numeric(ty) if ty.is_small() => p.push_il(ty.conv_inst()),
+            _ => (),
         }
-        push(format!("stloc {counter}"));
+        p.push_il(Inst::Stloc(counter.clone()));
         if is_inclusive {
-            push(format!("br {next_label}"));
+            p.push_il(Inst::Br(next_label.clone()));
         } else {
-            push(format!("ldloc {counter}"));
-            push(format!("ldloc {last}"));
-            push(format!("blt {next_label}"));
+            p.push_il(Inst::Ldloc(counter.clone()));
+            p.push_il(Inst::Ldloc(last.clone()));
+            let blt = if is_unsigned { Inst::BltUn } else { Inst::Blt };
+            p.push_il(blt(next_label));
         }
         p.push_il_label(&break_label);
         return Ok(RRType::new(Type::Unit));
@@ -118,10 +122,21 @@ pub fn gen_il_for(p: &Program, iter: Node, arm: Arm, loop_seq: usize) -> Result<
     if ty == Type::Never {
         return gen_il_unreachable_body(p, arm, loop_seq);
     }
-    let vec_ty = push_il_deref(p, &ty);
-    let Type::Vec(item_ty) = &vec_ty else {
+    let mut vec_ty = push_il_deref(p, &ty);
+    if let Type::Owned(class) = &vec_ty
+        && !p.implements(&vec_ty, StdTrait::Iterator)
+    {
+        // .NETのコレクションは、中のインスタンスを使って繰り返す
+        if !matches!(ty, Type::Ptr(..)) {
+            drops::guard(p, &vec_ty, false);
+        }
+        push_il_owned_content(p, &vec_ty);
+        vec_ty = class.get_type();
+    }
+    let Some(item_ty) = vec_ty.element() else {
         if p.implements(&vec_ty, StdTrait::Iterator) {
-            return gen_il_iterator(p, token, &vec_ty, arm, loop_seq);
+            let is_owned = !matches!(ty, Type::Ptr(..));
+            return gen_il_iterator(p, token, &vec_ty, is_owned, arm, loop_seq);
         }
         let Some(enumeration) = Enumeration::new(p, token, &vec_ty) else {
             // 型検査の後で、`Iterator`の条件を満たさない型に決まった
@@ -131,35 +146,44 @@ pub fn gen_il_for(p: &Program, iter: Node, arm: Arm, loop_seq: usize) -> Result<
         return gen_il_enumeration(p, token, &vec_ty, enumeration?, arm, loop_seq);
     };
     let [items, index, item] = [p.next_temporary(), p.next_temporary(), p.next_temporary()];
-    let is_ref = matches!(ty, Type::Ptr(_));
-    push(format!("stloc {items}"));
-    push("ldc.i4 0".to_string());
-    push(format!("stloc {index}"));
+    let ref_kind = ty.ref_kind();
+    p.push_il(Inst::Stloc(items.clone()));
+    p.push_il(Inst::LdcI4(0));
+    p.push_il(Inst::Stloc(index.clone()));
+    // 値を移動する場合は、まだ取り出していない値の後始末をする
+    let moves_items = ref_kind.is_none() && drops::is_droppable(p, &item_ty.get_type());
+    if moves_items {
+        drops::own_rest(p, &items, &index, &item_ty.get_type());
+    }
     p.push_il_label(&next_label);
     // 本体で長さが変わってもよいように、毎回調べる
-    push(format!("ldloc {index}"));
-    push(format!("ldloc {items}"));
-    push(format!(
-        "call instance int32 {}::get_Count()",
-        vec_ty.to_ilstr()
-    ));
-    push(format!("bge {break_label}"));
-    push(format!("ldloc {items}"));
-    push(format!("ldloc {index}"));
-    push_il_element(p, &vec_ty, is_ref);
-    push(format!("stloc {item}"));
-    let ty = if is_ref {
-        Type::Ptr(item_ty.clone())
-    } else {
-        item_ty.get_type()
+    p.push_il(Inst::Ldloc(index.clone()));
+    p.push_il(Inst::Ldloc(items.clone()));
+    push_il_len(p, &vec_ty);
+    p.push_il(Inst::Bge(break_label.clone()));
+    p.push_il(Inst::Ldloc(items.clone()));
+    p.push_il(Inst::Ldloc(index.clone()));
+    push_il_element(p, &vec_ty, ref_kind.is_some());
+    p.push_il(Inst::Stloc(item.clone()));
+    let push_il_increment = || {
+        p.push_il(Inst::Ldloc(index.clone()));
+        p.push_il(Inst::LdcI4(1));
+        p.push_il(Inst::Add);
+        p.push_il(Inst::Stloc(index.clone()));
     };
-    gen_il_body(p, token, arm, &item, &ty, loop_seq, None)?;
+    if moves_items {
+        push_il_increment();
+    }
+    let ty = match ref_kind {
+        Some(kind) => Type::Ptr(kind, item_ty),
+        None => item_ty.get_type(),
+    };
+    gen_il_body(p, token, arm, &item, &ty, loop_seq)?;
     p.push_il_label(&continue_label(loop_seq));
-    push(format!("ldloc {index}"));
-    push("ldc.i4 1".to_string());
-    push("add".to_string());
-    push(format!("stloc {index}"));
-    push(format!("br {next_label}"));
+    if !moves_items {
+        push_il_increment();
+    }
+    p.push_il(Inst::Br(next_label.clone()));
     p.push_il_label(&break_label);
     Ok(RRType::new(Type::Unit))
 }
@@ -169,27 +193,30 @@ fn gen_il_iterator(
     p: &Program,
     token: &[Token],
     ty: &Type,
+    is_owned: bool,
     arm: Arm,
     loop_seq: usize,
 ) -> Result<RRType> {
     let [iterator, next, item] = [p.next_temporary(), p.next_temporary(), p.next_temporary()];
     let (continue_label, break_label) = (continue_label(loop_seq), break_label(loop_seq));
-    let push = |inst: String| p.push_il_text(inst);
-    push(format!("stloc {iterator}"));
+    p.push_il(Inst::Stloc(iterator.clone()));
+    if is_owned {
+        drops::own_temporary(p, &iterator, ty, false);
+    }
     p.push_il_label(&continue_label);
-    push(format!("ldloca {iterator}"));
+    p.push_il(Inst::Ldloca(iterator.clone()));
     let next_ty = push_il_trait_fn(p.at(token), p, iterator_next(p, ty))?.get_type();
-    push(format!("stloc {next}"));
-    push(format!("ldloca {next}"));
+    p.push_il(Inst::Stloc(next.clone()));
+    p.push_il(Inst::Ldloca(next.clone()));
     push_il_variant_tag(p, &next_ty);
     let some = p.variant_index(&next_ty, "Some");
-    push(format!("ldc.i4 {some}"));
-    push(format!("bne.un {break_label}"));
+    p.push_il(Inst::LdcI4(some as i32));
+    p.push_il(Inst::BneUn(break_label.clone()));
     for field in p.variant_slots(&next_ty, some) {
-        push(format!("ldloca {next}"));
+        p.push_il(Inst::Ldloca(next.clone()));
         push_il_ldfld(p, Access::Value, &next_ty, &field.borrow());
     }
-    push(format!("stloc {item}"));
+    p.push_il(Inst::Stloc(item.clone()));
     gen_il_body(
         p,
         token,
@@ -197,9 +224,8 @@ fn gen_il_iterator(
         &item,
         &next_ty.type_args()[0].get_type(),
         loop_seq,
-        None,
     )?;
-    push(format!("br {continue_label}"));
+    p.push_il(Inst::Br(continue_label.clone()));
     p.push_il_label(&break_label);
     Ok(RRType::new(Type::Unit))
 }
@@ -217,24 +243,36 @@ fn gen_il_enumeration(
     let [enumerator, item] = [p.next_temporary(), p.next_temporary()];
     let (continue_label, break_label) = (continue_label(loop_seq), break_label(loop_seq));
     if ty.is_valuetype() {
-        p.push_il_text(format!("box {}", ty.to_ilstr()));
+        p.push_il(Inst::Box(ty.to_ilstr()));
     }
     push_il_callvirt(p, &start);
-    p.push_il_text(format!("stloc {enumerator}"));
-    p.push_il_label(&continue_label);
-    p.push_il_text(format!("ldloc {enumerator}"));
-    p.push_il_text(
-        "callvirt instance bool [System.Runtime]System.Collections.IEnumerator::MoveNext()",
+    p.push_il(Inst::Stloc(enumerator.clone()));
+    drops::own_foreign(
+        p,
+        &[Inst::Ldloc(enumerator.clone())],
+        &[Inst::Callvirt(IlMethod::instance(
+            "void",
+            "[System.Runtime]System.IDisposable",
+            "Dispose",
+            &[],
+        ))],
     );
-    p.push_il_text(format!("brfalse {break_label}"));
-    p.push_il_text(format!("ldloc {enumerator}"));
+    p.push_il_label(&continue_label);
+    p.push_il(Inst::Ldloc(enumerator.clone()));
+    p.push_il(Inst::Callvirt(IlMethod::instance(
+        "bool",
+        "[System.Runtime]System.Collections.IEnumerator",
+        "MoveNext",
+        &[],
+    )));
+    p.push_il(Inst::Brfalse(break_label.clone()));
+    p.push_il(Inst::Ldloc(enumerator.clone()));
     push_il_callvirt(p, &current);
     let item_ty = gen_il_result(p, &current, false).get_type();
-    p.push_il_text(format!("stloc {item}"));
-    gen_il_body(p, token, arm, &item, &item_ty, loop_seq, Some(&enumerator))?;
-    p.push_il_text(format!("br {continue_label}"));
+    p.push_il(Inst::Stloc(item.clone()));
+    gen_il_body(p, token, arm, &item, &item_ty, loop_seq)?;
+    p.push_il(Inst::Br(continue_label.clone()));
     p.push_il_label(&break_label);
-    push_il_dispose(p, &enumerator);
     Ok(RRType::new(Type::Unit))
 }
 
@@ -243,14 +281,14 @@ fn gen_il_temporary(p: &Program, expr: Node) -> Result<(Type, String)> {
     let ty = gen_il_operand(expr, p, 0)?.get_type();
     let name = p.next_temporary();
     if ty != Type::Never {
-        p.push_il_text(format!("stloc {name}"));
+        p.push_il(Inst::Stloc(name.clone()));
     }
     Ok((ty, name))
 }
 
 /// 繰り返す値の式が`return`などで終わる場合の本体。誤りがないかを調べるために、実行しなくても出力する
 fn gen_il_unreachable_body(p: &Program, arm: Arm, loop_seq: usize) -> Result<RRType> {
-    gen_il_loop_body(p, arm.body, loop_seq, None)?;
+    gen_il_loop_body(p, arm.body, loop_seq, scope_count(p))?;
     p.push_il_label(&continue_label(loop_seq));
     p.push_il_label(&break_label(loop_seq));
     Ok(RRType::new(Type::Never))
@@ -264,16 +302,17 @@ fn gen_il_body(
     item: &str,
     ty: &Type,
     loop_seq: usize,
-    enumerator: Option<&str>,
 ) -> Result<()> {
     check_arms(p, MatchKind::For, token, ty, std::slice::from_ref(&arm));
     // 全ての値に当てはまるパターンだけなので、`fail`には移動しない
-    gen_il_pattern(
-        p,
-        &arm.pattern,
-        &Matched::new(item.to_string(), ty.clone()),
-        &break_label(loop_seq),
-    )?;
-    gen_il_loop_body(p, arm.body, loop_seq, enumerator)?;
+    let matched = Matched::new(item.to_string(), ty.clone());
+    let scopes = scope_count(p);
+    enter_block(p);
+    let source = drops::own_temporary(p, item, ty, false)
+        .map_or(Source::Fixed, |owned| Source::Temporary(owned, vec![]));
+    gen_il_pattern(p, &arm.pattern, &matched, &break_label(loop_seq), true)?;
+    own_pattern(p, &arm.pattern, &matched, &source)?;
+    gen_il_loop_body(p, arm.body, loop_seq, scopes)?;
+    leave_scope(p);
     Ok(())
 }

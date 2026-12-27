@@ -11,9 +11,9 @@ fn ranges() {
     assert_eq!(25, sum);
 
     // 空の範囲
-    for i in 5..5 { sum = -1; }
-    for i in 5..0 { sum = -1; }
-    for i in 5..=4 { sum = -1; }
+    for _i in 5..5 { sum = -1; }
+    for _i in 5..0 { sum = -1; }
+    for _i in 5..=4 { sum = -1; }
     assert_eq!(25, sum);
     for i in 5..=5 { sum += i; }
     assert_eq!(30, sum);
@@ -21,7 +21,7 @@ fn ranges() {
     // 両端の式は、最初に1回だけ計算する
     let mut n = 3;
     let mut count = 0;
-    for i in n - 3..n * 2 { n += 1; count += 1; }
+    for _i in n - 3..n * 2 { n += 1; count += 1; }
     assert_eq!(6, count);
     assert_eq!(9, n);
 
@@ -35,7 +35,7 @@ fn ranges() {
     for i in 2147483645..=2147483647 { last = i; count += 1; }
     assert_eq!(2147483647, last);
     assert_eq!(9, count);
-    for i in 2147483645..2147483647 { count += 1; }
+    for _i in 2147483645..2147483647 { count += 1; }
     assert_eq!(11, count);
 
     let mut big: i64 = 0;
@@ -75,7 +75,7 @@ fn jumps() {
     }
     assert_eq!(6, n);
     // `continue`しても、最後の値で終わる
-    for i in 0..=3 { n += 1; continue; }
+    for _i in 0..=3 { n += 1; continue; }
     assert_eq!(10, n);
 }
 
@@ -97,17 +97,17 @@ fn vectors() {
     for x in &v { sum += *x; }
     assert_eq!(30, sum);
     // 参照を通して、要素を変える
-    for x in &v { *x += 1; }
+    for x in &mut v { *x += 1; }
     assert_eq!(2, v[1]);
     // 移動する
     for x in v { sum += x; }
     assert_eq!(65, sum);
 
     let mut points = Vec::<Point>::new();
-    for p in &points { sum = 0; }
+    for _p in &points { sum = 0; }
     points.push(Point { x: 1, y: 2 });
     points.push(Point { x: 3, y: 4 });
-    for p in &points { p.x += 10; }
+    for p in &mut points { p.x += 10; }
     assert_eq!(11, points[0].x);
     for Point { x, y } in &points { sum += *x * *y; }
     assert_eq!(65 + 22 + 52, sum);
@@ -162,10 +162,10 @@ fn resized() {
     // 変えた後で抜ける
     for x in &v { if *x == 2 { v.push(4); break; } }
     assert_eq!(4, v.len());
-    let r = &v;
-    let mut n = 0;
-    for x in r { n += *x; if n < 20 { v.push(1); } }
-    assert_eq!(10 + 13, n);
+    let r = &mut v;
+    for x in &mut *r { *x += 1; }
+    r.push(5);
+    assert_eq!(2 + 3 + 4 + 5 + 5, v.iter().sum());
 }
 
 fn sum_of<T>(items: Vec<T>, f: fn(T) -> i32) -> i32 {
@@ -235,11 +235,11 @@ fn diverge(n: i32) -> i32 {
 // `()`型の値
 fn units() {
     let mut v = Vec::<()>::new();
-    v.push(()); v.push(for i in 0..3 {});
+    v.push(()); v.push(for _i in 0..3 {});
     let mut n = 0;
-    for x in &v { let y: () = *x; n += 1; }
+    for x in &v { let _y: () = *x; n += 1; }
     for () in &v { n += 1; }
-    for x in v { x; let y = x; n += 1; }
+    for x in v { x; let _y = x; n += 1; }
     assert_eq!(6, n);
 }
 

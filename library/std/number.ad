@@ -36,6 +36,206 @@ impl i32 {
     }
 }
 
+impl i8 {
+    pub fn abs(&self) -> i8 {
+        if *self < 0 { -*self } else { *self }
+    }
+
+    pub fn min(&self, other: i8) -> i8 {
+        if other < *self { other } else { *self }
+    }
+
+    pub fn max(&self, other: i8) -> i8 {
+        if other > *self { other } else { *self }
+    }
+
+    /// `exponent`回掛ける。`exponent`は0以上でなければならない
+    pub fn pow(&self, exponent: i32) -> i8 {
+        if exponent < 0 {
+            panic!("the exponent must not be negative: {}", exponent);
+        }
+        let mut result: i8 = 1;
+        let mut base = *self;
+        let mut rest = exponent;
+        while rest > 0 {
+            if rest % 2 == 1 {
+                result *= base;
+            }
+            base *= base;
+            rest /= 2;
+        }
+        result
+    }
+
+    pub fn to_string(&self) -> string {
+        self.ToString()
+    }
+}
+
+impl i16 {
+    pub fn abs(&self) -> i16 {
+        if *self < 0 { -*self } else { *self }
+    }
+
+    pub fn min(&self, other: i16) -> i16 {
+        if other < *self { other } else { *self }
+    }
+
+    pub fn max(&self, other: i16) -> i16 {
+        if other > *self { other } else { *self }
+    }
+
+    /// `exponent`回掛ける。`exponent`は0以上でなければならない
+    pub fn pow(&self, exponent: i32) -> i16 {
+        if exponent < 0 {
+            panic!("the exponent must not be negative: {}", exponent);
+        }
+        let mut result: i16 = 1;
+        let mut base = *self;
+        let mut rest = exponent;
+        while rest > 0 {
+            if rest % 2 == 1 {
+                result *= base;
+            }
+            base *= base;
+            rest /= 2;
+        }
+        result
+    }
+
+    pub fn to_string(&self) -> string {
+        self.ToString()
+    }
+}
+
+impl u8 {
+    pub fn min(&self, other: u8) -> u8 {
+        if other < *self { other } else { *self }
+    }
+
+    pub fn max(&self, other: u8) -> u8 {
+        if other > *self { other } else { *self }
+    }
+
+    /// `exponent`回掛ける。`exponent`は0以上でなければならない
+    pub fn pow(&self, exponent: i32) -> u8 {
+        if exponent < 0 {
+            panic!("the exponent must not be negative: {}", exponent);
+        }
+        let mut result: u8 = 1;
+        let mut base = *self;
+        let mut rest = exponent;
+        while rest > 0 {
+            if rest % 2 == 1 {
+                result *= base;
+            }
+            base *= base;
+            rest /= 2;
+        }
+        result
+    }
+
+    pub fn to_string(&self) -> string {
+        self.ToString()
+    }
+}
+
+impl u16 {
+    pub fn min(&self, other: u16) -> u16 {
+        if other < *self { other } else { *self }
+    }
+
+    pub fn max(&self, other: u16) -> u16 {
+        if other > *self { other } else { *self }
+    }
+
+    /// `exponent`回掛ける。`exponent`は0以上でなければならない
+    pub fn pow(&self, exponent: i32) -> u16 {
+        if exponent < 0 {
+            panic!("the exponent must not be negative: {}", exponent);
+        }
+        let mut result: u16 = 1;
+        let mut base = *self;
+        let mut rest = exponent;
+        while rest > 0 {
+            if rest % 2 == 1 {
+                result *= base;
+            }
+            base *= base;
+            rest /= 2;
+        }
+        result
+    }
+
+    pub fn to_string(&self) -> string {
+        self.ToString()
+    }
+}
+
+impl u32 {
+    pub fn min(&self, other: u32) -> u32 {
+        if other < *self { other } else { *self }
+    }
+
+    pub fn max(&self, other: u32) -> u32 {
+        if other > *self { other } else { *self }
+    }
+
+    /// `exponent`回掛ける。`exponent`は0以上でなければならない
+    pub fn pow(&self, exponent: i32) -> u32 {
+        if exponent < 0 {
+            panic!("the exponent must not be negative: {}", exponent);
+        }
+        let mut result: u32 = 1;
+        let mut base = *self;
+        let mut rest = exponent;
+        while rest > 0 {
+            if rest % 2 == 1 {
+                result *= base;
+            }
+            base *= base;
+            rest /= 2;
+        }
+        result
+    }
+
+    pub fn to_string(&self) -> string {
+        self.ToString()
+    }
+}
+
+impl u64 {
+    pub fn min(&self, other: u64) -> u64 {
+        if other < *self { other } else { *self }
+    }
+
+    pub fn max(&self, other: u64) -> u64 {
+        if other > *self { other } else { *self }
+    }
+
+    /// `exponent`回掛ける。`exponent`は0以上でなければならない
+    pub fn pow(&self, exponent: i32) -> u64 {
+        if exponent < 0 {
+            panic!("the exponent must not be negative: {}", exponent);
+        }
+        let mut result: u64 = 1;
+        let mut base = *self;
+        let mut rest = exponent;
+        while rest > 0 {
+            if rest % 2 == 1 {
+                result *= base;
+            }
+            base *= base;
+            rest /= 2;
+        }
+        result
+    }
+
+    pub fn to_string(&self) -> string {
+        self.ToString()
+    }
+}
+
 impl i64 {
     pub fn abs(&self) -> i64 {
         if *self < 0 { -*self } else { *self }

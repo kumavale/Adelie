@@ -14,7 +14,7 @@ fn main() {
 
 ## Ranges
 
-`a..b` and `a..=b` are iterators. You can not only write them directly in `for`, but also store them in variables and pass them to functions. They work with values of type `i32`, `i64` and `char`.
+`a..b` and `a..=b` are iterators. You can not only write them directly in `for`, but also store them in variables and pass them to functions. They work with integers and characters.
 
 ```rust
 use std::ops::Range;
@@ -37,16 +37,16 @@ fn main() {
 - Ranges are not `Copy`, so passing them [moves](ownership.md) them. To use the same range twice, copy it with `clone()`.
 - `a..` and `..b` can only be used in [patterns](pattern.md).
 
-## Vec
+## Arrays and Vec
 
-Use the following methods to create an iterator from a `Vec`.
+Use the following methods to create an iterator from an array or a `Vec`.
 
 | Notation        | Values                 | `v`                    |
 | :-------------- | :--------------------- | :--------------------- |
 | `v.iter()`      | Copies of the elements | Can be used afterwards |
 | `v.into_iter()` | The elements           | Moved                  |
 
-`v.iter()` can only be used if the type of the elements is [`Copy`](standard-trait.md#copy), such as numbers and `string`. Unlike Rust, it returns values instead of references.
+`v.iter()` can only be used if the type of the elements is [`Copy`](standard-trait.md#copy), such as numbers and `string`. Unlike Rust, it returns values instead of references. You cannot change `v` while the iterator is [in use](ownership.md#rules-for-borrowing).
 
 ```rust
 struct Name { text: string }
@@ -68,7 +68,7 @@ fn main() {
 }
 ```
 
-If the type is not `Copy` and you want to use the `Vec` afterwards, get references with [`for x in &v`](control.md#for), or write `v.clone().into_iter()`.
+If the type is not `Copy` and you want to use `v` afterwards, get references with [`for x in &v`](control.md#for), or write `v.clone().into_iter()`.
 
 ## Methods
 
@@ -83,6 +83,8 @@ The following methods return another iterator. They do not calculate anything un
 | `it.skip(n)`       | The values after the first `n` ones                                                                      |
 | `it.step_by(n)`    | Every `n`-th value, starting from the first one. It `panic!`s if `n` is `0` or less                      |
 | `it.chain(other)`  | The values of `it`, followed by the values of `other`                                                    |
+| `it.zip(other)`    | Tuples of the values of `it` and `other`, such as `(1, 'a')`. It ends when either of them ends           |
+| `it.enumerate()`   | Tuples of the number of the value, starting from `0`, and the value                                      |
 | `it.rev()`         | The values in the reverse order. It can only be used with ranges, `v.iter()` and `v.into_iter()`         |
 
 The following methods take the values out, and calculate the result.
@@ -107,6 +109,9 @@ fn main() {
     show((0..3).chain(7..9));  // 0 1 2 7 8
     show((0..3).rev());  // 2 1 0
     show((1..100).map(|x| x * x).take_while(|x| *x < 20));  // 1 4 9 16
+
+    for (i, c) in ('a'..='c').enumerate() { println!("{i} {c}"); }  // 0 a 1 b 2 c
+    println!((1..=3).zip(4..=6).map(|(a, b)| a * b).sum());  // 32
 
     println!((1..=5).any(|x| x == 3));  // True
     println!((1..=5).find(|x| *x * *x > 10).unwrap());  // 4

@@ -4,7 +4,7 @@
 //! - `use`で取り込む
 //! - `crate`(最も外側のモジュール)、`self`(パスを書いたモジュール)、`super`(1つ外側のモジュール)から始まるパスを書く
 //!
-//! のどちらかで使える。関数の中に`use`を書いた場合は、そのブロックを、`use`だけがあるモジュールとして扱う
+//! のどちらかで使える。関数の中に`use`か関数を書いた場合は、そのブロックを、それだけがあるモジュールとして扱う
 //!
 //! モジュールで見つからない名前は、標準ライブラリの`prelude`にある名前と`std`、.NETのライブラリの名前空間と型の順に探す。
 //! `extern`に書いた名前空間と型の中で見つからない名前も、同じ名前の.NETのものから探す
@@ -12,7 +12,7 @@
 pub mod named_type;
 mod resolver;
 
-use crate::error::{Location, e0000, e0005, e0031, e0032};
+use crate::error::{Location, count_noun, e0000, e0005, e0031, e0032, supplied};
 use crate::program::Program;
 use crate::program::class::{Class, ClassKind, EnumDef, LangType};
 use crate::program::function::Function;
@@ -22,7 +22,7 @@ use crate::program::namespace::{FOREIGN_MODULE, Import, Module, NameSpace, Visib
 use crate::program::object::EnumObject;
 use crate::program::resolve::resolver::{Resolver, find_own_item};
 use crate::program::traits::TraitDef;
-use crate::program::types::{RRType, Type, TypeArgs};
+use crate::program::types::{RRType, Type};
 use crate::standard::{STD_MODULE, is_std};
 use crate::syntax::ast::Path;
 use std::cell::RefCell;
@@ -139,18 +139,13 @@ impl Def<'_> {
 
 /// `name`の型引数の数が誤っている場合のエラー。`expect`は、正しい数の候補
 pub fn wrong_arity(name: &str, expect: &[usize], actual: usize) -> String {
-    let plural = |count: usize| if count == 1 { "" } else { "s" };
-    let supplied = format!(
-        "{actual} generic argument{} {} supplied",
-        plural(actual),
-        if actual == 1 { "was" } else { "were" }
-    );
+    let supplied = supplied(actual, "generic argument");
     match expect {
         [0] => format!("`{name}` takes no generic arguments"),
         _ if actual == 0 => format!("missing generics for `{name}`"),
         [expect] => format!(
-            "`{name}` takes {expect} generic argument{} but {supplied}",
-            plural(*expect)
+            "`{name}` takes {} but {supplied}",
+            count_noun(*expect, "generic argument")
         ),
         _ => {
             let expect = expect
@@ -296,10 +291,19 @@ impl<'a> Program<'a> {
             let is_missing = Resolver::new(self)
                 .find_from(&path.scope, &path.segments[0], kind)
                 .is_err();
-            let help = if is_missing {
-                self.suggest_import(&path.scope, &path.segments[0], kind)
-            } else {
-                None
+            let help = match kind {
+                _ if !is_missing => None,
+                NameKind::Value if path.is_outer => Some(
+                    "a function cannot use the variables of the function outside of it: \
+                     pass the value as an argument, or use a closure"
+                        .to_string(),
+                ),
+                NameKind::Type if path.is_outer => Some(format!(
+                    "a function cannot use the generic parameters of the function outside of it: \
+                     declare `{}` again",
+                    path.segments[0]
+                )),
+                _ => self.suggest_import(&path.scope, &path.segments[0], kind),
             };
             ResolveError {
                 cause,
@@ -369,10 +373,13 @@ impl<'a> Program<'a> {
             }
             _ => return None,
         };
-        Some(RRType::new(ty.substitute(TypeArgs {
-            of_type: &Self::owner_args(path, &ty),
-            of_method: &[],
-        })))
+        let ty = ty.instantiate(&Self::owner_args(path, &ty));
+        // `Shared<T>`は、所有する型に戻さない
+        Some(RRType::new(if matches!(def, Def::LibraryType(_)) {
+            ty.into_owned()
+        } else {
+            ty
+        }))
     }
 
     /// `ty`型に属する、`name`という名前の関数。モジュールの中から探せる型の場合は、トレイトの関数だけを探す

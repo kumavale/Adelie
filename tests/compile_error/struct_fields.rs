@@ -38,7 +38,7 @@ fn no_name() {
     }
     check_main(
         "P { x: 1 y: \"a\" };",
-        &["error[E0009]", "test.ad:1:22\n", "due to 1 previous error"],
+        &["error[E0008]", "test.ad:1:22\n", "due to 1 previous error"],
     );
     check("struct P { x: i32 } fn main() { P { x", &["test.ad:1:"]);
     check("struct P { x: i32 } fn main() { P { x:", &["test.ad:1:"]);

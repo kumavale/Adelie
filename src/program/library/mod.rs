@@ -184,6 +184,10 @@ impl Library {
             Type::Class(kind, Some(_), path, name, ..) => find(path, &kind.full_name(name)),
             Type::Enum(Some(_), path, name) => find(path, name),
             Type::Vec(_) => self.assemblies.find("System.Collections.Generic.List`1"),
+            Type::Array(..) => self.assemblies.find("System.Array"),
+            Type::Tuple(types) => self
+                .assemblies
+                .find(&format!("System.ValueTuple`{}", types.len())),
             Type::Fn(..) => self.assemblies.find(&format!(
                 "System.{}",
                 ty.delegate_name()
@@ -367,18 +371,30 @@ impl Library {
 
     /// `ty`型と、継承か実装をしている全ての型。継承関係がどれだけ離れているかも返す
     fn ancestors(&self, ty: &Type) -> Vec<(Instance, usize)> {
-        let base = |name: &str| {
-            self.assemblies
-                .find(name)
-                .map(|id| Instance { id, args: vec![] })
+        let instance = |name: &str, args: Vec<RRType>| {
+            self.assemblies.find(name).map(|id| Instance { id, args })
         };
+        let base = |name: &str| instance(name, vec![]);
         let first = match ty {
             // プログラムで定義した型
             Type::Class(ClassKind::Struct, None, ..) => base("System.ValueType"),
             Type::Enum(None, ..) => base("System.Enum"),
             ty => self.instance(ty),
         };
-        first.map_or(vec![], |first| self.ancestors_of(first))
+        let mut found = first.map_or(vec![], |first| self.ancestors_of(first));
+        if let Type::Array(item_ty, _) = ty {
+            // 要素の型で決まるインターフェースは、`System.Array`の定義には書かれていない
+            for name in ["IList", "IReadOnlyList"] {
+                let name = format!("System.Collections.Generic.{name}`1");
+                let interface = instance(&name, vec![item_ty.clone()]);
+                for (interface, distance) in interface.map_or(vec![], |ty| self.ancestors_of(ty)) {
+                    if !found.iter().any(|(other, _)| *other == interface) {
+                        found.push((interface, distance + 1));
+                    }
+                }
+            }
+        }
+        found
     }
 
     /// `first`と、その継承元の型と、実装しているインターフェースを、近い順に並べたもの。2つ目の値は、`first`からの距離
@@ -433,8 +449,13 @@ impl Library {
         param: &metadata::GenericParam,
     ) -> Option<usize> {
         if from.may_equal(to) {
-            // 決まっていない部分は、渡すことが決まってから推論する。指定のない数値リテラルは、`i32`と`f64`を優先する
-            return Some((from.dotnet_name() != to.dotnet_name()) as usize);
+            // 決まっていない部分は、渡すことが決まってから推論する
+            let is_same = from.dotnet_name() == to.dotnet_name();
+            return Some(if is_same {
+                0
+            } else {
+                from.literal_distance(to).max(1)
+            });
         }
         let is_reference = |ty: &Type| !ty.is_valuetype() && !matches!(ty, Type::Param(_));
         match (is_reference(from) && is_reference(to), param) {

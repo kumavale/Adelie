@@ -22,7 +22,7 @@ fn helper() -> i32 { 5 }
 fn params(ignore: i32, a: i32, p: Point) {
     let domain = System::AppDomain::get_CurrentDomain();
     println!(a);
-    domain.add_ProcessExit(|sender: Box<i32>, e: System::EventArgs| {
+    domain.add_ProcessExit(|sender: System::Object, e: System::EventArgs| {
         println!("params: {} {} {}", a, p.x, p.sum());
     });
     println!("{} {}", ignore, a);
@@ -33,12 +33,12 @@ fn main() {
 
     // クロージャの前後で変更した値を共有する
     let mut count: i32 = 1;
-    domain.add_ProcessExit(|sender: Box<i32>, e: System::EventArgs| {
+    domain.add_ProcessExit(|sender: System::Object, e: System::EventArgs| {
         count += 1;
         println!("count: {}", count);
     });
     count += 10;
-    domain.add_ProcessExit(|sender: Box<i32>, e: System::EventArgs| {
+    domain.add_ProcessExit(|sender: System::Object, e: System::EventArgs| {
         println!("count: {}", count + helper());
     });
     println!(count);
@@ -48,7 +48,7 @@ fn main() {
     let later: i32;
     if count == 11 { later = 3; } else { later = 4; }
     {
-        domain.add_ProcessExit(|sender: Box<i32>, e: System::EventArgs| {
+        domain.add_ProcessExit(|sender: System::Object, e: System::EventArgs| {
             inferred += 1;
             println!("inferred: {} {}", inferred, later);
         });
@@ -56,15 +56,15 @@ fn main() {
 
     // 同じ名前の別の変数
     let x: i32 = 1;
-    domain.add_ProcessExit(|sender: Box<i32>, e: System::EventArgs| { println!("x: {}", x); });
+    domain.add_ProcessExit(|sender: System::Object, e: System::EventArgs| { println!("x: {}", x); });
     let x: string = "two";
-    domain.add_ProcessExit(|sender: Box<i32>, e: System::EventArgs| { println!("x: {}", x); });
+    domain.add_ProcessExit(|sender: System::Object, e: System::EventArgs| { println!("x: {}", x); });
     println!(x);
 
     // クロージャの中のローカル変数
     let mut v = "abc".chars();
     v[1] = 'B';
-    domain.add_ProcessExit(|sender: Box<i32>, e: System::EventArgs| {
+    domain.add_ProcessExit(|sender: System::Object, e: System::EventArgs| {
         let mut i = 0;
         let x: i32 = 7;
         v[2] = 'C';
@@ -80,14 +80,14 @@ fn main() {
     // 参照した変数の参照
     let mut point = Point { x: 1, y: 2 };
     let mut num = 1;
-    domain.add_ProcessExit(|sender: Box<i32>, e: System::EventArgs| {
-        let p = &point;
-        let n = &num;
+    domain.add_ProcessExit(|sender: System::Object, e: System::EventArgs| {
+        let p = &mut point;
+        let n = &mut num;
         p.x += 10;
         *n = p.sum();
         println!("reference: {} {}", num, point.x);
     });
-    let p = &point;
+    let p = &mut point;
     p.y = 5;
 }
 
