@@ -11,9 +11,10 @@ use crate::dotnet::metadata;
 use crate::dotnet::metadata::TypeToken;
 use crate::program::callee::{Callee, DELEGATE_METHOD, GenericParam};
 use crate::program::class::{ClassKind, EnumDef};
+use crate::program::dll::{Dll, DllOrigin};
 use crate::program::library::member::Constant;
 use crate::program::object::EnumObject;
-use crate::program::types::{RRType, Type, TypeArgs};
+use crate::program::types::{Numeric, RRType, Type, TypeArgs};
 use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
@@ -40,6 +41,10 @@ const VEC_MUT_METHODS: [&str; 15] = [
     "set_Item",
 ];
 
+/// 1つの型について調べる、継承元の型とインターフェースの数の上限。
+/// 型引数を変えながら互いに実装するインターフェースがあると、小さなアセンブリでも、数が際限なく増えてしまう
+const MAX_ANCESTORS: usize = 500;
+
 #[derive(Debug)]
 pub struct Library {
     assemblies: Assemblies,
@@ -64,7 +69,21 @@ pub enum LibraryItem {
 #[derive(Clone, Debug, PartialEq)]
 struct Instance {
     id: TypeId,
-    args: Vec<RRType>,
+    /// この言語では表せない型が含まれる場合は`None`になる。その場合も、型引数を使わない関数は使える
+    args: Option<Vec<RRType>>,
+}
+
+impl Instance {
+    /// 型引数を置き換えた`ty`。型引数が分からない場合は、`ty`が型引数を使わない場合だけ使える
+    fn substitute(&self, ty: Type) -> Option<Type> {
+        match &self.args {
+            Some(args) => Some(ty.substitute(TypeArgs {
+                of_type: args,
+                of_method: &[],
+            })),
+            None => (!ty.uses_type_param()).then_some(ty),
+        }
+    }
 }
 
 impl Library {
@@ -109,7 +128,7 @@ impl Library {
         } else {
             format!("{namespace}.{name}")
         };
-        match self.assemblies.find_named(&name) {
+        match self.assemblies.find_named(&name)? {
             Some(Named::Types(ids)) => self.item(&ids).map(Some),
             Some(Named::Namespace) => Ok(Some(LibraryItem::Namespace(name))),
             None => Ok(None),
@@ -131,18 +150,24 @@ impl Library {
 
     /// `ids`は、同じ名前の型
     fn item(&self, ids: &[TypeId]) -> Result<LibraryItem> {
-        let types = ids.iter().map(|id| self.type_of(*id)).collect::<Vec<_>>();
-        if let Ok(Type::Enum(..)) = types[0] {
+        let first = self.type_of(ids[0]);
+        if let Ok(Type::Enum(..)) = first {
             return Ok(LibraryItem::Enum(self.enum_def(ids[0])));
         }
-        let found = types.into_iter().flatten().collect::<Vec<_>>();
-        if found.is_empty() {
-            return Err(format!(
-                "`{}` can only be stored on the stack, which is not supported yet",
-                self.describe(ids[0])
-            ));
+        let found = (ids.iter())
+            .filter_map(|id| self.type_of(*id).ok())
+            .collect::<Vec<_>>();
+        match first {
+            Err(reason) if found.is_empty() => {
+                let name = self.describe(ids[0]);
+                Err(if self.assemblies.is_stack_only(ids[0]) {
+                    format!("`{name}` can only be stored on the stack, which is not supported yet")
+                } else {
+                    format!("`{name}` is not supported yet, because it is {reason}")
+                })
+            }
+            _ => Ok(LibraryItem::Types(found)),
         }
-        Ok(LibraryItem::Types(found))
     }
 
     /// 名前空間を含まない名前から、`use`に書くパスを探す
@@ -168,7 +193,7 @@ impl Library {
 
     /// `ty`型の、.NETでの定義と型引数
     fn instance(&self, ty: &Type) -> Option<Instance> {
-        let find = |path: &[String], name: &str| {
+        let find = |dll: &Dll, path: &[String], name: &str| {
             let mut names = name.split('/');
             let outermost = path
                 .iter()
@@ -176,13 +201,14 @@ impl Library {
                 .chain(names.next())
                 .collect::<Vec<_>>()
                 .join(".");
-            names.try_fold(self.assemblies.find(&outermost)?, |outer, name| {
+            let outermost = self.assemblies.find_in(&dll.name, &outermost)?;
+            names.try_fold(outermost, |outer, name| {
                 self.assemblies.find_nested(outer, name)
             })
         };
         let id = match ty {
-            Type::Class(kind, Some(_), path, name, ..) => find(path, &kind.full_name(name)),
-            Type::Enum(Some(_), path, name) => find(path, name),
+            Type::Class(kind, Some(dll), path, name, ..) => find(dll, path, &kind.full_name(name)),
+            Type::Enum(Some(dll), path, name) => find(dll, path, name),
             Type::Vec(_) => self.assemblies.find("System.Collections.Generic.List`1"),
             Type::Array(..) => self.assemblies.find("System.Array"),
             Type::Tuple(types) => self
@@ -199,41 +225,43 @@ impl Library {
         }?;
         Some(Instance {
             id,
-            args: ty.type_args(),
+            args: Some(ty.type_args()),
         })
     }
 
     /// `instance`が表す、この言語での型
     fn instance_type(&self, instance: &Instance) -> Result<Type> {
         let ty = self.type_of(instance.id)?;
-        Ok(ty.substitute(TypeArgs {
-            of_type: &instance.args,
-            of_method: &[],
-        }))
+        instance
+            .substitute(ty)
+            .ok_or_else(|| self.describe_args(instance.id))
+    }
+
+    /// 型引数がこの言語では表せない場合の、使えない理由
+    fn describe_args(&self, id: TypeId) -> String {
+        format!("an unsupported generic argument of `{}`", self.describe(id))
     }
 
     /// `from`の定義に書かれた、`token`が指す型
     fn resolve(&self, from: &Instance, token: TypeToken) -> Option<Instance> {
         let id = self.assemblies.resolve(from.id.assembly, token)?;
         let TypeToken::Spec(row) = token else {
-            return Some(Instance { id, args: vec![] });
+            // 壊れたアセンブリでは、型引数が足りないことがある
+            let args = (self.type_param_count(id) == 0).then_some(vec![]);
+            return Some(Instance { id, args });
         };
-        let ty = self.decode(from.id, &mut self.assemblies.meta(from.id).type_spec(row));
-        let instance = ty.ok().and_then(|ty| {
-            self.instance(&ty.substitute(TypeArgs {
-                of_type: &from.args,
-                of_method: &[],
-            }))
-        });
-        // 型引数がこの言語では表せない型でも、型引数を使わない関数は使える
-        instance.or_else(|| {
-            let args = self
-                .type_params(id)
-                .iter()
-                .map(|_| RRType::new(Type::Unknown))
-                .collect();
-            Some(Instance { id, args })
-        })
+        let ty = self.decode(
+            from.id,
+            0,
+            &mut self.assemblies.meta(from.id).type_spec(row),
+        );
+        let instance = ty
+            .ok()
+            .and_then(|ty| from.substitute(ty))
+            // 壊れたアセンブリでは、継承元をたどるたびに、型引数が大きくなることがある
+            .filter(|ty| !ty.is_too_large())
+            .and_then(|ty| self.instance(&ty));
+        Some(instance.unwrap_or(Instance { id, args: None }))
     }
 
     /// 継承元の型
@@ -254,10 +282,23 @@ impl Library {
         self.assemblies.meta(id).type_params(id.row).collect()
     }
 
-    /// 型引数の宣言。`id`は、宣言がある型
-    fn generic_param(&self, id: TypeId, param: &metadata::GenericParam) -> GenericParam {
+    fn type_param_count(&self, id: TypeId) -> usize {
+        self.assemblies.meta(id).type_param_count(id.row)
+    }
+
+    /// 型引数の宣言。`id`は、宣言がある型。`method_arity`は、宣言がある関数の、型引数の数
+    fn generic_param(
+        &self,
+        id: TypeId,
+        method_arity: usize,
+        param: &metadata::GenericParam,
+    ) -> GenericParam {
         let base = |token: &TypeToken| match token {
-            TypeToken::Spec(row) => self.decode(id, &mut self.assemblies.meta(id).type_spec(*row)),
+            TypeToken::Spec(row) => self.decode(
+                id,
+                method_arity,
+                &mut self.assemblies.meta(id).type_spec(*row),
+            ),
             token => self.type_of(
                 self.assemblies
                     .resolve(id.assembly, *token)
@@ -285,8 +326,17 @@ impl Library {
         };
         self.type_params(id)
             .iter()
-            .map(|param| self.generic_param(id, param))
+            .map(|param| self.generic_param(id, 0, param))
             .collect()
+    }
+
+    fn dll(&self, id: TypeId) -> Dll {
+        let origin = if self.assemblies.is_linked(id) {
+            DllOrigin::Linked
+        } else {
+            DllOrigin::Framework
+        };
+        Dll::new(self.assemblies.assembly_name(id), origin)
     }
 
     /// 名前空間と、外側の型を含む名前
@@ -311,11 +361,7 @@ impl Library {
             return Rc::clone(ed);
         }
         let (path, name) = self.location(id);
-        let mut ed = EnumDef::new(
-            name,
-            path,
-            Some(self.assemblies.assembly_name(id).to_string()),
-        );
+        let mut ed = EnumDef::new(name, path, Some(self.dll(id)));
         let (meta, def) = (self.assemblies.meta(id), self.assemblies.def(id));
         for (row, kind, value) in meta
             .field_constants()
@@ -323,10 +369,7 @@ impl Library {
         {
             let value = match Constant::parse(kind, value) {
                 Some(Constant::I32(value)) => value as i64,
-                Some(Constant::I64(value)) => {
-                    ed.is_long = true;
-                    value
-                }
+                Some(Constant::I64(value)) => value,
                 _ => continue,
             };
             ed.fields
@@ -337,12 +380,35 @@ impl Library {
         ed
     }
 
-    /// 値が`i64`になる`enum`か
-    pub fn is_long_enum(&self, ty: &Type) -> bool {
-        matches!(ty, Type::Enum(..))
-            && self
-                .instance(ty)
-                .is_some_and(|instance| self.enum_def(instance.id).is_long)
+    /// `System.Nullable<T>`か。値型だが、C#の`where T : struct`を満たさない
+    pub fn is_nullable(&self, ty: &Type) -> bool {
+        let nullable = self.assemblies.find("System.Nullable`1");
+        nullable.is_some() && self.instance(ty).map(|instance| instance.id) == nullable
+    }
+
+    /// `ty`型の`enum`の値を表す整数の型
+    pub fn enum_repr(&self, ty: &Type) -> Option<Numeric> {
+        self.enum_repr_of(self.instance(ty)?.id)
+    }
+
+    /// `enum`の値を入れる、`value__`という名前のフィールドの型。整数ではない場合は`None`
+    fn enum_repr_of(&self, id: TypeId) -> Option<Numeric> {
+        let (meta, def) = (self.assemblies.meta(id), self.assemblies.def(id));
+        let mut fields = def.fields.map(|row| meta.field(row));
+        let [0x06, kind] = fields.find(|field| !field.is_static())?.signature else {
+            return None;
+        };
+        Some(match kind {
+            0x04 => Numeric::I8,
+            0x02 | 0x05 => Numeric::U8,
+            0x06 => Numeric::I16,
+            0x03 | 0x07 => Numeric::U16,
+            0x08 => Numeric::I32,
+            0x09 => Numeric::U32,
+            0x0A => Numeric::I64,
+            0x0B => Numeric::U64,
+            _ => return None,
+        })
     }
 
     /// `instance`の型と、その継承元の型。インターフェースの場合は、継承元のインターフェースと`System.Object`
@@ -361,18 +427,20 @@ impl Library {
             .into_iter()
             .map(|(instance, _)| instance)
             .collect::<Vec<_>>();
-        found.extend(
-            self.assemblies
-                .find("System.Object")
-                .map(|id| Instance { id, args: vec![] }),
-        );
+        found.extend(self.assemblies.find("System.Object").map(|id| Instance {
+            id,
+            args: Some(vec![]),
+        }));
         found
     }
 
     /// `ty`型と、継承か実装をしている全ての型。継承関係がどれだけ離れているかも返す
     fn ancestors(&self, ty: &Type) -> Vec<(Instance, usize)> {
         let instance = |name: &str, args: Vec<RRType>| {
-            self.assemblies.find(name).map(|id| Instance { id, args })
+            self.assemblies.find(name).map(|id| Instance {
+                id,
+                args: Some(args),
+            })
         };
         let base = |name: &str| instance(name, vec![]);
         let first = match ty {
@@ -397,13 +465,16 @@ impl Library {
         found
     }
 
-    /// `first`と、その継承元の型と、実装しているインターフェースを、近い順に並べたもの。2つ目の値は、`first`からの距離
+    /// `first`と、その継承元の型と、実装しているインターフェースを、近い順に並べたもの。2つ目の値は、`first`からの距離。
+    /// 上限を超えたものは、実装していないものとして扱う
     fn ancestors_of(&self, first: Instance) -> Vec<(Instance, usize)> {
         let mut found = vec![(first, 0)];
         // それぞれの型の継承先の型の、`found`での位置
         let mut children = vec![None];
         let mut i = 0;
-        while let Some((instance, distance)) = found.get(i).cloned() {
+        while found.len() < MAX_ANCESTORS
+            && let Some((instance, distance)) = found.get(i).cloned()
+        {
             let descendants = std::iter::successors(Some(i), |i| children[*i])
                 .map(|i| found[i].0.id)
                 .collect::<Vec<_>>();
@@ -427,15 +498,28 @@ impl Library {
 
     /// `from`型の値を`to`型として扱える場合は、継承関係がどれだけ離れているかを返す
     pub fn distance(&self, from: &Type, to: &Type) -> Option<usize> {
+        self.distance_within(from, to, &Cell::new(2 * MAX_ANCESTORS))
+    }
+
+    /// `rest`は、型引数も含めて、あと何個の型を調べるか。
+    /// `class C : I<I<C>>`の`I`が反変だと、`C`を`I<C>`にできるかを調べるために、同じことを調べる必要がある
+    fn distance_within(&self, from: &Type, to: &Type, rest: &Cell<usize>) -> Option<usize> {
         let to = self.instance(to)?;
+        let to_args = to.args?;
         let params = self.type_params(to.id);
-        self.ancestors(from)
+        let ancestors = self.ancestors(from);
+        rest.set(rest.get().saturating_sub(ancestors.len()));
+        if rest.get() == 0 {
+            return None;
+        }
+        ancestors
             .into_iter()
             .filter(|(instance, _)| instance.id == to.id)
             .find_map(|(instance, distance)| {
-                let args = instance.args.iter().zip(&to.args).zip(&params);
+                let args = instance.args?;
+                let args = args.iter().zip(&to_args).zip(&params);
                 let costs = args.map(|((from, to), param)| {
-                    self.distance_of_arg(&from.get_type(), &to.get_type(), param)
+                    self.distance_of_arg(&from.get_type(), &to.get_type(), param, rest)
                 });
                 Some(distance + costs.sum::<Option<usize>>()?)
             })
@@ -447,6 +531,7 @@ impl Library {
         from: &Type,
         to: &Type,
         param: &metadata::GenericParam,
+        rest: &Cell<usize>,
     ) -> Option<usize> {
         if from.may_equal(to) {
             // 決まっていない部分は、渡すことが決まってから推論する
@@ -459,8 +544,8 @@ impl Library {
         }
         let is_reference = |ty: &Type| !ty.is_valuetype() && !matches!(ty, Type::Param(_));
         match (is_reference(from) && is_reference(to), param) {
-            (true, param) if param.is_covariant() => self.distance(from, to),
-            (true, param) if param.is_contravariant() => self.distance(to, from),
+            (true, param) if param.is_covariant() => self.distance_within(from, to, rest),
+            (true, param) if param.is_contravariant() => self.distance_within(to, from, rest),
             _ => None,
         }
     }
@@ -470,8 +555,9 @@ impl Library {
         let to = self.instance(to)?;
         self.ancestors(from)
             .into_iter()
-            .find(|(instance, _)| instance.id == to.id)
-            .map(|(instance, _)| instance.args)
+            .find(|(instance, _)| instance.id == to.id)?
+            .0
+            .args
     }
 
     /// `ty`型の値が実装している、`System.Collections.Generic.IEnumerable<T>`。`T`が違うものを、2つ以上実装していることもある
@@ -504,8 +590,8 @@ impl Library {
 
     /// `ty`がデリゲートの場合は、呼び出される関数
     pub fn delegate(&self, ty: &Type) -> Option<Result<Callee>> {
-        let id = self.instance(ty)?.id;
-        if self.describe(self.assemblies.base(id)?) != "MulticastDelegate" {
+        let base = self.assemblies.base(self.instance(ty)?.id)?;
+        if self.assemblies.find("System.MulticastDelegate") != Some(base) {
             return None;
         }
         Some(self.find_functions(ty, DELEGATE_METHOD).and_then(|funcs| {

@@ -56,7 +56,7 @@ fn main() {
 
 Names that start with an uppercase letter are variants of enums, and names that start with a lowercase letter are variables.
 
-If you write `if condition` after the pattern, it matches only if the condition is also true.
+If you write `if condition` after the pattern, it matches only if the condition is also true. The condition can only read the value and the variables of the pattern. It cannot change or move them, because the next patterns are checked with the same value if the condition is false.
 
 ```rust
 fn main() {

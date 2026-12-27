@@ -108,7 +108,7 @@ fn generics() {
     // `#[lang]`は、標準ライブラリだけで使える
     check(
         "#[lang(name=\"Vec\")] struct A {} fn main() { A::new(); }",
-        &["error[E0014]", "`new`"],
+        &["cannot find attribute `lang` in this scope"],
     );
 }
 

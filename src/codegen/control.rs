@@ -7,16 +7,19 @@ use crate::codegen::drops::{
     enter_block, enter_statement, leave_scope, push_il_discard, push_il_drop_scopes, scope_count,
 };
 use crate::codegen::inst::Inst;
-use crate::codegen::pattern::{Matched, Source, gen_il_pattern, own_pattern};
+use crate::codegen::pattern::{Matched, Source, gen_il_pattern, moves_value, own_pattern};
 use crate::codegen::unit::push_il_unit;
 use crate::codegen::{drops, gen_il, gen_il_operand, gen_il_read, label_seq};
-use crate::error::{Result, e0012, e0018};
+use crate::error::{Result, e0000, e0012, e0018};
 use crate::program::types::{RRType, Type};
 use crate::program::{ActiveLoop, Program};
-use crate::syntax::ast::{Access, Node, NodeKind};
+use crate::syntax::ast::{Access, Node};
 use crate::syntax::builder::new_empty_node;
 use crate::syntax::pattern::{Arm, MatchKind, Pattern};
 use crate::syntax::token::Token;
+
+/// 条件を付けた1つの分岐で、別々に試すパターンの数の上限
+const MAX_ALTERNATIVES: usize = 100;
 
 /// 式の途中で`return`や`break`をする時に、スタックに残っている値を捨てる
 pub fn push_il_unwind(p: &Program, base: usize) {
@@ -41,17 +44,18 @@ pub(super) fn gen_il_block(p: &Program, stmts: Vec<Node>) -> Result<RRType> {
     let mut stmts = stmts.into_iter().peekable();
     enter_block(p);
     while let Some(stmt) = stmts.next() {
-        let is_return = matches!(stmt.kind, NodeKind::Return { .. });
-        enter_statement(p);
+        let is_statement = !stmt.binds_operand();
+        if is_statement {
+            enter_statement(p);
+        }
         ty = gen_il(stmt, p, Access::Value)?;
         diverges |= ty.get_type() == Type::Never;
-        if !is_return && stmts.peek().is_some() && ty.get_type().has_value() {
+        if stmts.peek().is_some() && ty.get_type().has_value() {
             // 途中の文の値は使わないので捨てる
             push_il_discard(p, &ty.get_type());
         }
-        leave_scope(p);
-        if is_return {
-            break;
+        if is_statement {
+            leave_scope(p);
         }
     }
     leave_scope(p);
@@ -97,13 +101,18 @@ pub(super) fn gen_il_match(
     arms: Vec<Arm>,
 ) -> Result<RRType> {
     let expr_token = expr.token;
-    enter_statement(p);
+    // `match`で調べる一時的な値は、`match`を含む文の終わりまで残る。`if let`などでは、分岐の終わりまで残る
+    let has_scope = kind != MatchKind::Match;
+    if has_scope {
+        enter_statement(p);
+    }
     let (ty, variable, source) = gen_il_scrutinee(p, expr)?;
     check_arms(p, kind, expr_token, &ty.get_type(), &arms);
     let matched = Matched::new(variable, ty.get_type());
     let seq = label_seq();
     let end_label = format!("IL_end{seq}");
     let mut result = Type::Never;
+    let else_arm = (kind == MatchKind::IfLet { has_else: true }).then(|| arms.len() - 1);
     for (
         i,
         Arm {
@@ -114,13 +123,17 @@ pub(super) fn gen_il_match(
     ) in arms.into_iter().enumerate()
     {
         let next_label = format!("IL_arm{seq}_{i}");
-        enter_block(p);
-        gen_il_pattern(p, &pattern, &matched, &next_label, true)?;
-        if let Some(guard) = guard {
-            gen_il_condition(p, guard)?;
-            p.push_il(Inst::Brfalse(next_label.clone()));
+        if else_arm == Some(i) {
+            // `else`の中では、調べた値を使わない
+            push_il_drop_scopes(p, scope_count(p) - 1);
         }
-        own_pattern(p, &pattern, &matched, &source)?;
+        enter_block(p);
+        if let Some(guard) = guard {
+            gen_il_guarded(p, &pattern, guard, &matched, &source, &next_label)?;
+        } else {
+            gen_il_pattern(p, &pattern, &matched, &next_label, true)?;
+            own_pattern(p, &pattern, &matched, &source)?;
+        }
         let body_token = body.token;
         let arm_ty = gen_il(body, p, Access::Value)?.get_type();
         leave_scope(p);
@@ -137,12 +150,85 @@ pub(super) fn gen_il_match(
     // 全ての値に当てはまる分岐があることは、`check_arms`で調べている
     push_il_unreachable(p);
     p.push_il_label(&end_label);
-    leave_scope(p);
+    if has_scope {
+        leave_scope(p);
+    }
     Ok(if ty.get_type() == Type::Never {
         ty
     } else {
         RRType::new(result)
     })
+}
+
+/// 条件を付けたパターン。`A(x, _) | A(_, x) if x > 0`のように、変数に入れる値の選び方が複数ある場合は、
+/// 条件が成り立つまで順番に試す
+fn gen_il_guarded(
+    p: &Program,
+    pattern: &Pattern,
+    guard: Node,
+    matched: &Matched,
+    source: &Source,
+    fail: &str,
+) -> Result<()> {
+    if !pattern.has_variable_in_alternatives() {
+        gen_il_pattern(p, pattern, matched, fail, true)?;
+        gen_il_condition(p, guard)?;
+        p.push_il(Inst::Brfalse(fail.to_string()));
+        return own_pattern(p, pattern, matched, source);
+    }
+    let index = p.next_temporary();
+    let Some(patterns) = pattern.expand(MAX_ALTERNATIVES) else {
+        let at = p.at(pattern.token);
+        e0000(
+            at,
+            "this pattern with a condition has too many alternatives",
+        );
+        at.help("write an arm for each of the alternatives");
+        return Err(());
+    };
+    let seq = label_seq();
+    let label = |i: usize| {
+        if i < patterns.len() {
+            format!("IL_or{seq}_{i}")
+        } else {
+            fail.to_string()
+        }
+    };
+    let guard_label = format!("IL_guard{seq}");
+    let matched_label = format!("IL_matched{seq}");
+    for (i, pattern) in patterns.iter().enumerate() {
+        p.push_il_label(&label(i));
+        gen_il_pattern(p, pattern, matched, &label(i + 1), true)?;
+        p.push_il(Inst::LdcI4(i as i32 + 1));
+        p.push_il(Inst::Stloc(index.clone()));
+        p.push_il(Inst::Br(guard_label.clone()));
+    }
+    p.push_il_label(&guard_label);
+    gen_il_condition(p, guard)?;
+    p.push_il(Inst::Brtrue(matched_label.clone()));
+    for i in 1..patterns.len() {
+        p.push_il(Inst::Ldloc(index.clone()));
+        p.push_il(Inst::LdcI4(i as i32));
+        p.push_il(Inst::Beq(label(i)));
+    }
+    p.push_il(Inst::Br(fail.to_string()));
+    p.push_il_label(&matched_label);
+    if !moves_value(p, pattern) {
+        return Ok(());
+    }
+    // 値を移動した場所は、当てはまったパターンによって違う
+    let owned_label = format!("IL_owned{seq}");
+    for (i, pattern) in patterns.iter().enumerate() {
+        let next = format!("IL_own{seq}_{i}");
+        p.push_il(Inst::Ldloc(index.clone()));
+        p.push_il(Inst::LdcI4(i as i32 + 1));
+        p.push_il(Inst::BneUn(next.clone()));
+        own_pattern(p, pattern, matched, source)?;
+        p.push_il(Inst::Br(owned_label.clone()));
+        p.push_il_label(&next);
+    }
+    p.push_il_label(&owned_label);
+    Ok(())
 }
 
 /// `match`などで調べる値を、一時的な変数に入れる。値の型と、変数の名前と、元の場所を返す

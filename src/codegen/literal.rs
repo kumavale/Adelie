@@ -88,7 +88,7 @@ pub(super) fn gen_il_box(p: &Program, arg: Node) -> Result<RRType> {
 /// 要素の型が`ty`で、長さが`len`の配列を作る
 fn push_il_new_array(token: &[Token], p: &Program, ty: &RRType, len: usize) -> Result<()> {
     if ty.get_type().has_unknown() {
-        e0000(p.at(token), "type annotations needed for this array");
+        p.report_unknown(p.at(token), ty, "type annotations needed for this array");
         return Err(());
     }
     check_storable(p.at(token), &ty.get_type(), "an array");
@@ -182,7 +182,7 @@ pub(super) fn gen_il_repeat(
 /// `Vec::new()`
 pub(super) fn gen_il_vec(token: &[Token], p: &Program, ty: RRType) -> Result<RRType> {
     if ty.get_type().has_unknown() {
-        e0000(p.at(token), "type annotations needed for `Vec`");
+        p.report_unknown(p.at(token), &ty, "type annotations needed for `Vec`");
         return Err(());
     }
     if let Type::Vec(elem_ty) = ty.get_type() {

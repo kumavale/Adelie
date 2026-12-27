@@ -1,7 +1,9 @@
 // 値が1つしかない`()`型
 
 use std::cmp::Ordering;
-use System::{Action, Console, Delegate, EventArgs, EventHandler, Object};
+use std::exception::catch;
+use System::{Action, Console, Delegate, EventArgs, EventHandler, Object, Type};
+use System::Collections::{ArrayList, Hashtable};
 use System::Threading::{CancellationTokenSource, ThreadStart};
 use System::Threading::Tasks::{Parallel, Task};
 
@@ -399,6 +401,40 @@ fn delegates() {
     assert_eq!(() as Object as (), ());
 }
 
+fn call_action<T: Copy>(action: Object, x: T) { (action as Action<T>)(x); }
+
+/// .NETが作った`System.Action`を、`as`で変換する
+fn foreign_actions() {
+    let list = ArrayList::.ctor();
+    let create = |ty: string, name: string| Delegate::CreateDelegate(Type::GetType(ty), list, name);
+    list.Add("a");
+    let clear = create("System.Action", "Clear") as Action;
+    clear();
+    assert_eq!(0, list.get_Count());
+    let insert = create("System.Action`2[System.Int32,System.Object]", "Insert") as fn(i32, Object);
+    insert(0, "b");
+    insert(0, "c");
+    assert_eq!("c", list.get_Item(0).ToString());
+    let remove = create("System.Action`1[System.Int32]", "RemoveAt");
+    call_action(remove, 0);
+    assert_eq!("b", list.get_Item(0).ToString());
+    // 同じ型の引数で、`fn`型から変換したもの
+    let mut sum = 0;
+    let add: fn(i32) = |x| { sum += x; };
+    call_action(add as Object, 14);
+    // 組み合わせたデリゲートは、全て呼び出す
+    let both = Delegate::Combine(remove, create("System.Action`1[System.Int32]", "set_Capacity"));
+    list.Add("d");
+    (both as Action<i32>)(1);
+    assert_eq!((14, 1, 1), (sum, list.get_Count(), list.get_Capacity()));
+
+    let table = Hashtable::.ctor();
+    let missing = table.get_Item("missing") as Action;
+    assert!(Object::ReferenceEquals(missing, table.get_Item("missing")));
+    let result = catch(|| { ("text" as Object as Action)(); });
+    assert_eq!("InvalidCastException", result.unwrap_err().GetType().get_Name());
+}
+
 fn main() {
     results();
     values();
@@ -409,6 +445,7 @@ fn main() {
     arguments().unwrap();
     function_types();
     delegates();
+    foreign_actions();
 }
 
 // stdout:

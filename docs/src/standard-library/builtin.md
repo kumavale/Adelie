@@ -66,6 +66,8 @@ println!("{name}: {age}");  // Adelie: 3
 println!("{name}: {}", age + 1);  // Adelie: 4
 ```
 
+Numbers are always shown in the same way, such as `-1.5`, regardless of the regional settings (the culture of .NET) of the computer. This also applies to `to_string()`, `panic!` and `assert_eq!`. Only when you call a function of .NET yourself, such as `ToString`, the result depends on the settings.
+
 Specifiers such as `{:?}` and `{0}` are not supported yet. To specify the number of digits and so on, use `ToString` or `String.Format` of .NET.
 
 ```rust

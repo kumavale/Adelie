@@ -79,6 +79,12 @@ pub fn typing_try(
         return Err(());
     };
     let args = ty.type_args();
+    // `|x| { x?; Ok(1) }`の結果を`x`に含めると、自分自身を含む型になる
+    if args[1..].iter().any(|arg| arg.contains(func_retty)) {
+        e0000(at(), "type annotations needed for the error of this value");
+        at().help("write the type of the parameter, such as `|x: Result<i32, string>|`");
+        return Err(());
+    }
     if func_retty.get_type() == Type::Unknown {
         // クロージャの戻り値の型は、`?`で戻る時の値からも推論する
         let Type::Class(class_kind, dll, path, name, base, _) = &ty else {

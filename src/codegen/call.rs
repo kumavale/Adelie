@@ -19,7 +19,7 @@ use crate::error::{Location, Result, e0000, e0012, e0014};
 use crate::program::Program;
 use crate::program::callee::{Callee, DELEGATE_METHOD, Variadic};
 use crate::program::class::{ClassKind, LangType};
-use crate::program::il_types::{il_type_args, il_types};
+use crate::program::il_types::{STATIC_CLASS, il_type_args, il_types};
 use crate::program::member::VEC_METHODS;
 use crate::program::traits::{StdTrait, interface_args, to_il_trait_type};
 use crate::program::types::{Numeric, RRType, RefKind, Type};
@@ -122,8 +122,12 @@ fn gen_il_args(
     p: &Program,
     callee: &Callee,
     args: Vec<Node>,
-    stacked: usize,
+    mut stacked: usize,
 ) -> Result<()> {
+    if callee.takes_location {
+        push_il_location(p, token);
+        stacked += 1;
+    }
     let (begin, elem_ty) = callee
         .expanded()
         .unwrap_or((args.len(), RRType::new(Type::Unit)));
@@ -181,9 +185,6 @@ fn gen_il_args(
         }
     }
     operands.finish(p);
-    if callee.takes_location {
-        push_il_location(p, token);
-    }
     Ok(())
 }
 
@@ -359,14 +360,14 @@ pub(super) fn push_il_static(p: &Program, inst: fn(IlMethod) -> Inst, callee: &C
             let location = callee.takes_location.then(|| RRType::new(Type::String));
             let params = receiver
                 .into_iter()
-                .chain(declared.params.iter().cloned())
                 .chain(location)
+                .chain(declared.params.iter().cloned())
                 .collect::<Vec<_>>();
             let type_args = il_type_args(&[&callee.type_args[..], &callee.witnesses].concat());
             return p.push_il(inst(IlMethod {
                 is_instance: false,
                 rettype: callee.to_il_rettype(),
-                owner: format!("'{}'", p.name),
+                owner: format!("'{STATIC_CLASS}'"),
                 name: tr.il_default_name(&callee.name),
                 type_args,
                 params: il_types(&params),
@@ -396,7 +397,7 @@ pub(super) fn push_il_static(p: &Program, inst: fn(IlMethod) -> Inst, callee: &C
     let owner = match owner {
         Some(owner) => owner.to_il_owner(),
         None if callee.is_external => "[adelie_std]'std'".to_string(),
-        None => format!("'{}'", p.name),
+        None => format!("'{STATIC_CLASS}'"),
     };
     p.push_il(inst(IlMethod {
         is_instance: false,
@@ -519,7 +520,7 @@ pub(super) fn gen_il_method(
             p.push_il(Inst::Call(IlMethod {
                 is_instance: false,
                 rettype: callee.to_il_rettype(),
-                owner: format!("'{}'", p.name),
+                owner: format!("'{STATIC_CLASS}'"),
                 name: callee.name.clone(),
                 type_args: callee.to_il_type_args(),
                 params: [vec![owner.to_il_self()], callee.to_il_params()].concat(),

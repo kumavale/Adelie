@@ -42,7 +42,13 @@ let max: i32 = 2147483647;
 println!(max + 1);  // -2147483648
 let max: u8 = 255;
 println!(max + 1);  // 0
+let min: i32 = -2147483648;
+println!(min / -1);  // -2147483648
 ```
+
+`<<` and `>>` shift by the remainder of the right side divided by the number of bits, so `1 << 33` is the same as `1 << 1`.
+
+Dividing an integer by `0` throws `System.DivideByZeroException`. It can be [received as a `Result`](dotnet-library.md#exceptions).
 
 ### Floating-point types
 
@@ -218,7 +224,7 @@ See [Structs and methods](struct.md) for the details.
 
 The value of an enum is one of several variants.
 
-Internally, the variants are named constants numbered from 0. You can also specify the numbers with `=`.
+Internally, the variants are named constants numbered from 0. You can also specify the numbers with `=`. Each variant needs a different number.
 
 ```rust
 enum Color {
@@ -344,7 +350,7 @@ let a: string = "foo";
 println!(a);  // foo
 ```
 
-Strings can be concatenated with `+`, and compared with `==`, `<` and so on.
+Strings can be concatenated with `+`, and compared with `==`, `<` and so on. The order is determined by the UTF-16 values of the characters, so `"Z" < "a"` is `true` on every computer.
 
 ```rust
 let a: string = "foo" + "bar";
@@ -493,6 +499,13 @@ let a = 300;
 println!(a as u8);   // 44
 let b = -1;
 println!(b as u32);  // 4294967295
+```
+
+If a floating-point number does not fit into an integer type, it becomes the minimum or the maximum value of the type. `NaN` becomes `0`.
+
+```rust
+println!(300.5 as u8);   // 255
+println!(-1.5 as u8);    // 0
 ```
 
 | Type after the conversion | Types that can be converted                                                             |

@@ -84,9 +84,17 @@ fn write_impl(item: &ItemKind, of_trait: StdTrait, std: &str) -> String {
     if generics.is_empty() {
         return format!("impl {of_trait_path} for {self_ty} {{ {body} }}");
     }
+    // `enum`の`Default`は、フィールドのない値を作るだけなので、型引数の条件は必要ない
+    let needs_bound = !matches!(item, ItemKind::Class(cl) if cl.variants.is_some() && of_trait == StdTrait::Default);
     let params = generics
         .iter()
-        .map(|param| format!("{}: {of_trait_path}", param.name))
+        .map(|param| {
+            if needs_bound {
+                format!("{}: {of_trait_path}", param.name)
+            } else {
+                param.name.clone()
+            }
+        })
         .collect::<Vec<_>>()
         .join(", ");
     let args = generics

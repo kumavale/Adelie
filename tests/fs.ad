@@ -18,6 +18,9 @@ fn run(dir: string) -> Result<(), Error> {
 
     whole(Path::Combine(dir, "whole.txt"))?;
     lines(Path::Combine(dir, "lines.txt"))?;
+    line_breaks(Path::Combine(dir, "breaks.txt"))?;
+    encoding(Path::Combine(dir, "encoding.txt"))?;
+    failed_write(Path::Combine(dir, "failed.txt"))?;
     closed(Path::Combine(dir, "closed.txt"))?;
     failures(dir)?;
     Ok(())
@@ -39,6 +42,12 @@ fn whole(path: string) -> Result<(), Error> {
     fs::rename(path, copied)?;
     assert!(!fs::exists(path));
     assert_eq!("renamed", fs::read_to_string(copied)?);
+
+    // ディレクトリの名前も変えられる
+    let (from, to) = (path + ".from", path + ".to");
+    fs::create_dir_all(from)?;
+    fs::rename(from, to)?;
+    assert!(!fs::exists(from) && fs::exists(to));
     fs::remove_file(copied)?;
     assert!(!fs::exists(copied));
     Ok(())
@@ -85,6 +94,51 @@ fn lines(path: string) -> Result<(), Error> {
     Ok(())
 }
 
+/// 行は、`\n`と`\r\n`だけで分ける
+fn line_breaks(path: string) -> Result<(), Error> {
+    // 一度に読む長さより長い行もある。`\r\n`の間で分かれることもある
+    let long = "x".PadLeft(4095, 'x');
+    let text = "a\rb\r\nc\n\n" + long + long + "\r\n" + long + "\r\nd\r";
+    fs::write(path, text)?;
+    let mut lines = Vec::new();
+    for line in File::open(path)?.lines() { lines.push(line?); }
+    assert!(lines == ["a\rb", "c", "", long + long, long, "d\r"].iter().collect());
+
+    let mut file = File::open(path)?;
+    assert_eq!(Some("a\rb"), file.read_line()?);
+    assert_eq!(text.Substring(5), file.read_to_string()?);
+    assert_eq!(None, file.read_line()?);
+    assert_eq!("", file.read_to_string()?);
+    Ok(())
+}
+
+/// UTF-8以外の内容は読めない
+fn encoding(path: string) -> Result<(), Error> {
+    for bytes in [[97u8, 255, 98], [255, 254, 65]] {
+        System::IO::File::WriteAllBytes(path, bytes);
+        assert!(kind(fs::read_to_string(path).map(|_| ())) == ErrorKind::InvalidData);
+        assert!(kind(File::open(path)?.read_line().map(|_| ())) == ErrorKind::InvalidData);
+    }
+    // 最初のBOMは取り除く
+    System::IO::File::WriteAllBytes(path, [239, 187, 191, 97]);
+    assert_eq!(1, fs::read_to_string(path)?.len());
+    Ok(())
+}
+
+/// 書けなかった場合は、`Err`を返して閉じる。後始末では、もう一度書かない
+fn failed_write(path: string) -> Result<(), Error> {
+    let half = "🐧".Substring(0, 1);
+    let mut file = File::create(path)?;
+    file.write(half)?;
+    assert!(kind(file.flush()) == ErrorKind::InvalidData);
+    assert!(kind(file.write("a")) == ErrorKind::Other);
+    drop(file);
+    let mut file = File::create(path)?;
+    assert!(kind(file.write("x".PadLeft(100000, 'x') + half + "x".PadLeft(100000, 'x'))) == ErrorKind::InvalidData);
+    drop(file);
+    fs::write(path, "")
+}
+
 /// 途中で失敗した場合も、閉じる
 fn closed(path: string) -> Result<(), Error> {
     assert!(write_and_fail(path).is_err());
@@ -106,6 +160,10 @@ fn failures(dir: string) -> Result<(), Error> {
     assert!(kind(File::open(missing).map(|_| ())) == ErrorKind::NotFound);
     assert!(kind(File::create(Path::Combine(missing, "a.txt")).map(|_| ())) == ErrorKind::NotFound);
     assert!(kind(fs::write("", "a")) == ErrorKind::InvalidInput);
+    assert!(kind(fs::write(Path::Combine(dir, "a".PadLeft(40000, 'a')), "a")) == ErrorKind::InvalidInput);
+    if System::OperatingSystem::IsWindows() {
+        assert!(kind(fs::write(Path::Combine(dir, "a<b"), "a")) == ErrorKind::InvalidInput);
+    }
     assert!(fs::read_to_string(missing).map_err(|e| e.to_string()).unwrap_err().contains("missing.txt"));
     // ディレクトリは、ファイルとして開けない
     assert!(kind(File::open(dir).map(|_| ())) == ErrorKind::PermissionDenied);

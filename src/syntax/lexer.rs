@@ -111,6 +111,9 @@ fn reserved_word(ident: &str) -> Option<TokenKind> {
     })
 }
 
+/// 名前の長さの上限。.NETのライブラリの名前よりも、十分に長い
+const MAX_IDENT_LEN: usize = 255;
+
 fn is_ident_char(c: char) -> bool {
     c.is_ascii_alphanumeric() || c == '_'
 }
@@ -236,6 +239,12 @@ impl Lexer {
             Some('"') => self.read_string(),
             Some(c) if is_ident_char(c) => {
                 let ident = self.read_while(is_ident_char);
+                if ident.len() > MAX_IDENT_LEN {
+                    self.error(
+                        begin,
+                        &format!("a name can have at most {MAX_IDENT_LEN} characters"),
+                    );
+                }
                 reserved_word(&ident).unwrap_or(TokenKind::Identifier(ident))
             }
             Some(c) => self.read_symbol().unwrap_or_else(|| {
@@ -403,7 +412,7 @@ impl Lexer {
             }
             '\r' | '\n' => {
                 // 行末の`\`は、改行と次の行の先頭の空白を無視する
-                self.read_while(char::is_whitespace);
+                self.read_while(|c| matches!(c, ' ' | '\t' | '\r' | '\n'));
                 None
             }
             c => {

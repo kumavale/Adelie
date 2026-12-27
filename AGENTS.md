@@ -48,6 +48,7 @@ Add tests for every change in behavior.
 
 - `tests/*.ad`: programs that must compile and exit successfully. Check the values with `assert_eq!`. If the program prints something, write the expected output in comments after `// stdout:` at the end of the file. Add the name of a new file to `e2e_tests!` in `tests/e2e.rs`.
 - `tests/compile_error/*.rs`: programs that must not compile, one file for each topic. Add the name of a new file to `main.rs`. Check the message and its position. A wrong program must always be reported as an error, and must never make the compiler panic or ilasm fail.
+- `tests/linked`: programs that use `.dll` files, which are assembled from the `.il` files in the same directory. Write the tests in `mod.rs`.
 - `tests/cli.rs`: the command line options.
 - The tests must pass on both Windows and Linux. Mark the ones that require Windows with `#[cfg_attr(not(windows), ignore = "..")]`.
 

@@ -5,7 +5,9 @@
 //! 関連型は、インターフェイスの、`Self`の次の型引数になる
 
 mod check;
+mod possible;
 pub mod search;
+mod suggest;
 
 use crate::program::assoc::{AssocItem, AssocType, is_assoc_name};
 use crate::program::class::ClassKind;
@@ -310,15 +312,17 @@ impl TraitImpl<'_> {
 
     /// `ty`型に当てはまる場合は、`impl`の型引数を返す。`ty`から決まらないものは`None`になる。
     /// `is_final`は、型推論が終わっているか
-    fn matches(&self, ty: &Type, is_final: bool) -> Option<Vec<Option<RRType>>> {
+    fn matches(&self, ty: &RRType, is_final: bool) -> Option<Vec<Option<RRType>>> {
+        // ほとんどの`impl`は、型の名前だけで、当てはまらないことが分かる
+        let is_different = |pattern: &Type, ty: &Type| {
+            matches!((pattern, ty), (Type::Class(..), Type::Class(..)))
+                && !pattern.is_same_definition(ty)
+        };
+        if (self.self_ty).with_type(|pattern| ty.with_type(|ty| is_different(pattern, ty))) {
+            return None;
+        }
         let mut args = vec![None; self.generics.len()];
-        bind(
-            &self.self_ty.get_type(),
-            &RRType::new(ty.clone()),
-            &mut args,
-            is_final,
-        )
-        .then_some(args)
+        bind(&self.self_ty.get_type(), ty, &mut args, is_final).then_some(args)
     }
 
     /// `tr`の関連型。宣言と同じ順番に並べる
@@ -360,11 +364,11 @@ impl TraitImpl<'_> {
                 ..param.clone()
             })))
         });
-        unify(
-            &self.self_ty,
-            &shifted,
-            &mut vec![None; count + other.generics.len()],
-        )
+        let mut unifier = Unifier {
+            args: vec![None; count + other.generics.len()],
+            steps: 0,
+        };
+        unifier.unify(&self.self_ty, &shifted)
     }
 }
 
@@ -376,8 +380,11 @@ fn corresponding_parts(l: &Type, r: &Type) -> Option<Vec<(RRType, RRType)>> {
         (Type::Box(l), Type::Box(r))
         | (Type::Owned(l), Type::Owned(r))
         | (Type::Vec(l), Type::Vec(r))
-        | (Type::ForeignArray(l), Type::ForeignArray(r))
-        | (Type::Ptr(_, l), Type::Ptr(_, r)) => Some(vec![(l.clone(), r.clone())]),
+        | (Type::ForeignArray(l), Type::ForeignArray(r)) => Some(vec![(l.clone(), r.clone())]),
+        // `fn(&T)`と`fn(&mut T)`は、違う型になる
+        (Type::Ptr(lkind, l), Type::Ptr(rkind, r)) if lkind == rkind => {
+            Some(vec![(l.clone(), r.clone())])
+        }
         // 標準ライブラリの`[T; _]`は、どの長さの配列にも当てはまる
         (Type::Array(l, llen), Type::Array(r, rlen))
             if llen == rlen || llen.is_none() || rlen.is_none() =>
@@ -447,30 +454,62 @@ fn bind(pattern: &Type, ty: &RRType, args: &mut Vec<Option<RRType>>, is_final: b
     })
 }
 
-/// `l`と`r`が同じ型になるように、両方の型引数`args`を決められるか
-fn unify(l: &RRType, r: &RRType, args: &mut Vec<Option<RRType>>) -> bool {
-    let resolve = |ty: &RRType, args: &[Option<RRType>]| {
+/// `Unifier`で比べる部分の数の上限。`(A, A)`の`A`が別の`(B, B)`になることを繰り返すと、急に増える
+const MAX_UNIFY_STEPS: usize = 10_000;
+
+/// 2つの`impl`の、両方に当てはまる型を探す
+struct Unifier {
+    /// 両方の`impl`の型引数が表す型
+    args: Vec<Option<RRType>>,
+    /// 比べた部分の数
+    steps: usize,
+}
+
+impl Unifier {
+    /// `l`と`r`が同じ型になるように、型引数を決められるか。上限を超えた場合は、決められることにする
+    fn unify(&mut self, l: &RRType, r: &RRType) -> bool {
+        self.steps += 1;
+        if self.steps > MAX_UNIFY_STEPS {
+            return true;
+        }
+        let (l, r) = (self.resolve(l), self.resolve(r));
+        match (l.get_type(), r.get_type()) {
+            (Type::Param(lparam), Type::Param(rparam)) if lparam.index == rparam.index => true,
+            (Type::Param(param), _) => self.specify(param.index, r),
+            (_, Type::Param(param)) => self.specify(param.index, l),
+            (l, r) => corresponding_parts(&l, &r)
+                .is_some_and(|parts| parts.iter().all(|(l, r)| self.unify(l, r))),
+        }
+    }
+
+    /// 既に決まっている型引数の場合は、それが表す型
+    fn resolve(&self, ty: &RRType) -> RRType {
         let mut ty = ty.clone();
         while let Type::Param(param) = ty.get_type()
-            && let Some(bound) = &args[param.index]
+            && let Some(arg) = &self.args[param.index]
         {
-            ty = bound.clone();
+            ty = arg.clone();
         }
         ty
-    };
-    let (l, r) = (resolve(l, args), resolve(r, args));
-    match (l.get_type(), r.get_type()) {
-        (Type::Param(lparam), Type::Param(rparam)) if lparam.index == rparam.index => true,
-        (Type::Param(param), _) => {
-            args[param.index] = Some(r);
-            true
+    }
+
+    /// `index`番目の型引数を`ty`型にする。`A = Vec<A>`のように、自分自身を含む型にはできない
+    fn specify(&mut self, index: usize, ty: RRType) -> bool {
+        let mut visited = vec![false; self.args.len()];
+        let mut rest = vec![ty.clone()];
+        while let Some(ty) = rest.pop() {
+            match ty.get_type() {
+                Type::Param(param) if param.index == index => return false,
+                Type::Param(param) => {
+                    if !std::mem::replace(&mut visited[param.index], true) {
+                        rest.extend(self.args[param.index].clone());
+                    }
+                }
+                ty => rest.extend(ty.contents().into_iter().cloned()),
+            }
         }
-        (_, Type::Param(param)) => {
-            args[param.index] = Some(l);
-            true
-        }
-        (l, r) => corresponding_parts(&l, &r)
-            .is_some_and(|parts| parts.iter().all(|(l, r)| unify(l, r, args))),
+        self.args[index] = Some(ty);
+        true
     }
 }
 

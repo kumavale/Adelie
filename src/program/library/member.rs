@@ -1,10 +1,10 @@
 //! .NETの型の、関数とフィールド
 
-use crate::dotnet::metadata::{Method, read_compressed};
+use crate::dotnet::metadata::{self, Method, read_compressed};
 use crate::program::callee::{Callee, Signature, Variadic};
 use crate::program::class::ClassKind;
 use crate::program::library::{Instance, Library, Result, VEC_MUT_METHODS};
-use crate::program::types::{RRType, RefKind, Type, TypeArgs};
+use crate::program::types::{Float, Numeric, RRType, RefKind, Type, TypeArgs};
 use std::rc::Rc;
 
 /// インスタンスのフィールド
@@ -14,6 +14,7 @@ pub struct Field {
     pub ty: RRType,
     /// 型引数を実際の型に置き換える前の型
     pub declared: RRType,
+    pub is_readonly: bool,
 }
 
 /// インスタンスがなくても使えるフィールド
@@ -46,7 +47,7 @@ impl StaticField {
         };
         StaticField {
             owner: self.owner.substitute(type_args),
-            ty: self.declared.substitute(type_args),
+            ty: self.ty.substitute(type_args),
             ..self
         }
     }
@@ -85,6 +86,18 @@ impl Constant {
     }
 }
 
+/// 型を使えない理由を、文にする。型の名前だけが書かれている場合は、``で囲む
+fn uses(reason: String) -> String {
+    let is_name = !["a ", "an ", "the "]
+        .iter()
+        .any(|article| reason.starts_with(article));
+    if is_name {
+        format!("it uses `{reason}`")
+    } else {
+        format!("it uses {reason}")
+    }
+}
+
 impl Library {
     /// `ty`型の、`name`という名前の関数。継承元の型にあるものも含み、継承先のものから順に並べる。
     /// 関数があっても、使えるものがない場合は、その理由を返す
@@ -100,16 +113,24 @@ impl Library {
                 ty.clone().into_owned()
             ));
         }
+        let is_interface = self.assemblies.def(instance.id).is_interface();
         let hierarchy = if name == ".ctor" {
             vec![instance]
         } else {
             self.hierarchy(instance)
         };
+        let mut owner = Err(String::new());
         for instance in hierarchy {
             let (meta, def) = (
                 self.assemblies.meta(instance.id),
                 self.assemblies.def(instance.id),
             );
+            // 型引数がこの言語では表せない型の関数は、継承先の型の関数として指定する。
+            // .NETは、クラスの場合だけ、継承元の型からも関数を探す
+            let own_type = self.instance_type(&instance);
+            if own_type.is_ok() || def.is_interface() {
+                owner = own_type;
+            }
             let derived_count = found.len();
             for method in def
                 .methods
@@ -117,12 +138,13 @@ impl Library {
                 .map(|row| meta.method(row))
                 .filter(|method| method.is_public() && method.name == name)
             {
-                match self.make_callee(&instance, &method) {
+                match self.make_callee(&instance, &owner, &method) {
                     // 継承元の型の同じ関数は、上書きされている
                     Ok(func)
-                        if found[..derived_count]
-                            .iter()
-                            .any(|other| other.has_same_signature(&func)) => {}
+                        if found[..derived_count].iter().any(|other| {
+                            other.has_same_signature(&func)
+                                && (!is_interface || self.inherits(other, &func))
+                        }) => {}
                     Ok(func) => found.push(func),
                     Err(reason) => _ = unsupported.get_or_insert(reason),
                 }
@@ -130,41 +152,54 @@ impl Library {
         }
         match unsupported {
             Some(reason) if found.is_empty() => Err(format!(
-                "`{name}` of `{}` is not supported yet, because it uses {reason}",
+                "`{name}` of `{}` is not supported yet, because {reason}",
                 ty.clone().into_owned()
             )),
             _ => Ok(found),
         }
     }
 
-    fn make_callee(&self, instance: &Instance, method: &Method) -> Result<Callee> {
-        let quote = |reason: String| {
-            if reason.starts_with("a ") || reason.starts_with("an ") {
-                reason
-            } else {
-                format!("`{reason}`")
-            }
-        };
-        let id = instance.id;
-        let owner = self.instance_type(instance).map_err(quote)?;
-        let (convention, mut signature) = method
-            .signature
-            .split_first()
-            .ok_or("an invalid signature")?;
-        if convention & 0x0F == 0x05 {
-            return Err("variable arguments".to_string());
+    /// `func`がある型が、`base`がある型を継承しているか
+    fn inherits(&self, func: &Callee, base: &Callee) -> bool {
+        match (&func.owner, &base.owner) {
+            (Some(owner), Some(base)) => self.distance(owner, base).is_some(),
+            _ => false,
         }
+    }
+
+    /// `owner`は、ILで関数を指定する時に使う型
+    fn make_callee(
+        &self,
+        instance: &Instance,
+        owner: &Result<Type>,
+        method: &Method,
+    ) -> Result<Callee> {
+        let id = instance.id;
+        let owner = owner.clone().map_err(uses)?;
+        // 実装する型が分からないと、呼び出せない
+        if method.is_static() && method.is_abstract() {
+            return Err("it is a static abstract method".to_string());
+        }
+        let broken = || uses("an invalid signature".to_string());
+        let (convention, mut signature) = method.signature.split_first().ok_or_else(broken)?;
+        if convention & 0x0F == 0x05 {
+            return Err("it uses variable arguments".to_string());
+        }
+        let meta = self.assemblies.meta(id);
+        let method_params = meta.method_params(method).collect::<Vec<_>>();
+        let arity = method_params.len();
         let is_generic = convention & 0x10 != 0;
         if is_generic {
-            (_, signature) = read_compressed(signature).ok_or("an invalid signature")?;
+            (_, signature) = read_compressed(signature)
+                .filter(|(count, _)| *count as usize == arity)
+                .ok_or_else(broken)?;
         }
-        let (count, rest) = read_compressed(signature).ok_or("an invalid signature")?;
+        let (count, rest) = read_compressed(signature).ok_or_else(broken)?;
         signature = rest;
-        let rettype = self.decode(id, &mut signature).map_err(quote)?;
-        let meta = self.assemblies.meta(id);
+        let rettype = self.decode(id, arity, &mut signature).map_err(uses)?;
         let params = (0..count)
             .map(|index| {
-                let ty = match self.decode(id, &mut signature).map_err(quote)? {
+                let ty = match self.decode(id, arity, &mut signature).map_err(uses)? {
                     Type::Ptr(_, ty) if meta.is_input(method, index as usize) => {
                         Type::Ptr(RefKind::Shared, ty)
                     }
@@ -185,13 +220,21 @@ impl Library {
             .map(RRType::get_type)
             .chain([rettype.clone()]);
         if packed.into_iter().any(|ty| is_actions(&ty)) {
-            return Err("an array of `System.Action`".to_string());
+            return Err("it uses an array of `System.Action`".to_string());
         }
         let is_ctor = method.name == ".ctor";
-        let generics = meta
-            .method_params(method)
-            .map(|param| self.generic_param(id, &param))
+        let generics = method_params
+            .iter()
+            .map(|param| self.generic_param(id, arity, param))
             .collect::<Vec<_>>();
+        let bases = generics.iter().flat_map(|param| &param.bases);
+        if instance.args.is_none()
+            && (params.iter().chain(bases).map(RRType::get_type))
+                .chain([rettype.clone()])
+                .any(|ty| ty.uses_type_param())
+        {
+            return Err(uses(self.describe_args(id)));
+        }
         let type_args = generics
             .iter()
             .map(|_| RRType::new(Type::Unknown))
@@ -215,14 +258,15 @@ impl Library {
             name: method.name.to_string(),
             params: params.clone(),
             takes_location: false,
-            declared: (is_generic || !instance.args.is_empty()).then(|| {
-                Rc::new(Signature {
-                    params,
-                    rettype: RRType::new(rettype),
-                    generics,
-                    bounds: vec![],
-                })
-            }),
+            declared: (is_generic || instance.args.as_ref().is_some_and(|args| !args.is_empty()))
+                .then(|| {
+                    Rc::new(Signature {
+                        params,
+                        rettype: RRType::new(rettype),
+                        generics,
+                        bounds: vec![],
+                    })
+                }),
             self_value: None,
             type_args: vec![],
             witnesses: vec![],
@@ -242,17 +286,33 @@ impl Library {
         Ok(callee.instantiate(type_args))
     }
 
-    /// `ty`型の、公開されているフィールド。継承元の型にあるものも含む
-    pub fn find_field(&self, ty: &Type, name: &str) -> Option<(Type, Field)> {
-        self.hierarchy(self.instance(ty)?)
-            .into_iter()
-            .find_map(|instance| {
+    /// `ty`型の、公開されているフィールドと、それがある型。継承元の型にあるものも含む。
+    /// フィールドはあるが使えない場合は、その理由を返す
+    pub fn find_field(&self, ty: &Type, name: &str) -> Result<Option<(Type, Field)>> {
+        let hierarchy = self.instance(ty).map(|instance| self.hierarchy(instance));
+        for instance in hierarchy.unwrap_or_default() {
+            let field = (self.public_fields(&instance, false)).find(|field| field.name == name);
+            if let Some(field) = field {
+                let unsupported = |reason| self.unsupported_field(&instance, name, reason);
+                let owner = self
+                    .instance_type(&instance)
+                    .map_err(uses)
+                    .map_err(unsupported)?;
                 let field = self
-                    .instance_fields(&instance)
-                    .into_iter()
-                    .find(|field| field.name == name)?;
-                Some((self.instance_type(&instance).ok()?, field))
-            })
+                    .instance_field(&instance, &field)
+                    .map_err(uses)
+                    .map_err(unsupported)?;
+                return Ok(Some((owner, field)));
+            }
+        }
+        Ok(None)
+    }
+
+    fn unsupported_field(&self, instance: &Instance, name: &str, reason: String) -> String {
+        format!(
+            "`{name}` of `{}` is not supported yet, because {reason}",
+            self.describe(instance.id)
+        )
     }
 
     /// 構造体のフィールド。構造体ではない場合は`None`
@@ -264,25 +324,33 @@ impl Library {
     }
 
     fn instance_fields(&self, instance: &Instance) -> Vec<Field> {
-        let meta = self.assemblies.meta(instance.id);
-        self.assemblies
-            .def(instance.id)
-            .fields
-            .map(|row| meta.field(row))
-            .filter(|field| field.is_public() && !field.is_static())
-            .filter_map(|field| {
-                let declared = RRType::new(self.decode_field(instance.id, field.signature).ok()?);
-                let ty = declared.substitute(TypeArgs {
-                    of_type: &instance.args,
-                    of_method: &[],
-                });
-                Some(Field {
-                    name: field.name.to_string(),
-                    ty,
-                    declared,
-                })
-            })
+        self.public_fields(instance, false)
+            .filter_map(|field| self.instance_field(instance, &field).ok())
             .collect()
+    }
+
+    fn public_fields(
+        &self,
+        instance: &Instance,
+        is_static: bool,
+    ) -> impl Iterator<Item = metadata::Field<'_>> {
+        let meta = self.assemblies.meta(instance.id);
+        (self.assemblies.def(instance.id).fields)
+            .map(|row| meta.field(row))
+            .filter(move |field| field.is_public() && field.is_static() == is_static)
+    }
+
+    fn instance_field(&self, instance: &Instance, field: &metadata::Field) -> Result<Field> {
+        let ty = self.decode_field(instance.id, field.signature)?;
+        Ok(Field {
+            name: field.name.to_string(),
+            declared: RRType::new(ty.clone()),
+            ty: instance
+                .substitute(ty)
+                .map(RRType::new)
+                .ok_or_else(|| self.describe_args(instance.id))?,
+            is_readonly: field.is_readonly(),
+        })
     }
 
     /// `ty`型の、`name`という名前の静的なフィールド
@@ -291,45 +359,61 @@ impl Library {
             return Ok(None);
         };
         for instance in self.hierarchy(instance) {
-            let id = instance.id;
-            let meta = self.assemblies.meta(id);
-            let is_target = |row: &u32| {
-                let field = meta.field(*row);
-                field.name == name && field.is_public() && field.is_static()
-            };
-            let Some(row) = self.assemblies.def(id).fields.clone().find(is_target) else {
+            let field = (self.public_fields(&instance, true)).find(|field| field.name == name);
+            let Some(field) = field else {
                 continue;
             };
-            let field = meta.field(row);
-            let unsupported = |ty: String| {
-                format!(
-                    "`{name}` of `{}` is not supported yet, because its type is `{ty}`",
-                    self.describe(id)
-                )
-            };
-            let ty = self
-                .decode_field(id, field.signature)
+            let unsupported = |reason| self.unsupported_field(&instance, name, reason);
+            let Field { ty, declared, .. } = self
+                .instance_field(&instance, &field)
+                .map_err(uses)
                 .map_err(unsupported)?;
             let constant = if field.is_literal() {
-                let constant = meta.field_constants().find(|(field, ..)| *field == row);
-                Some(
-                    constant
-                        .and_then(|(_, kind, value)| Constant::parse(kind, value))
-                        .ok_or_else(|| unsupported(ty.to_string()))?,
-                )
+                let mut constants = self.assemblies.meta(instance.id).field_constants();
+                let constant = constants.find(|(row, ..)| *row == field.row);
+                let constant = match constant {
+                    Some((_, 0x12, _)) => Err("its value is `null`"),
+                    Some((_, kind, value)) => Constant::parse(kind, value)
+                        .filter(|constant| self.is_constant_of(constant, &ty.get_type()))
+                        .ok_or("its value is invalid"),
+                    None => Err("it has no value"),
+                };
+                Some(constant.map_err(|reason| unsupported(reason.to_string()))?)
             } else {
                 None
             };
-            let declared = RRType::new(ty);
-            let field = StaticField {
-                owner: self.type_of(id)?,
+            return Ok(Some(StaticField {
+                owner: self
+                    .instance_type(&instance)
+                    .map_err(uses)
+                    .map_err(unsupported)?,
                 name: name.to_string(),
-                ty: declared.clone(),
+                ty,
                 declared,
                 constant,
-            };
-            return Ok(Some(field.instantiate(&instance.args)));
+            }));
         }
         Ok(None)
+    }
+
+    /// `constant`を、`ty`型の値として使えるか。壊れたdllでは、フィールドの型と違うことがある
+    fn is_constant_of(&self, constant: &Constant, ty: &Type) -> bool {
+        let is_repr = |ty: Numeric| match constant {
+            Constant::I32(_) => !ty.is_long(),
+            Constant::I64(_) => ty.is_long(),
+            _ => false,
+        };
+        match ty {
+            Type::Numeric(ty) => is_repr(*ty),
+            Type::Enum(..) => self.enum_repr(ty).is_some_and(is_repr),
+            Type::Bool | Type::Char => matches!(constant, Constant::I32(_)),
+            Type::Float(Float::F32) => matches!(constant, Constant::F32(_)),
+            Type::Float(_) => matches!(constant, Constant::F64(_)),
+            Type::String => matches!(constant, Constant::String(_)),
+            ty => {
+                let is_native = matches!(ty.il_keyword(), Some("native int" | "native uint"));
+                is_native && matches!(constant, Constant::I32(_))
+            }
+        }
     }
 }

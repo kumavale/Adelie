@@ -7,6 +7,7 @@ use System::{BitConverter, Math, Object};
 fn main() {
     literals();
     calculations();
+    divisions();
     unsigned();
     bits();
     casts();
@@ -57,6 +58,29 @@ fn calculations() {
     assert_eq!(254, a);
 }
 
+// 最小値を`-1`で割った場合も、範囲を超えた部分を捨てる
+fn divisions() {
+    let min = -2147483648;
+    assert_eq!((min, 0), (min / -1, min % -1));
+    let long: i64 = -9223372036854775808;
+    assert_eq!((long, 0), (long / -1, long % -1));
+    // 割る数が、実行時に決まる場合
+    let mut divisor = -1;
+    assert_eq!((min, 0, -7, 0), (min / divisor, min % divisor, 7 / divisor, 7 % divisor));
+    divisor -= 1;
+    assert_eq!((1073741824, 0, -3, 1), (min / divisor, min % divisor, 7 / divisor, 7 % divisor));
+    let divisor = -1i64;
+    assert_eq!((long, 0, -7, 0), (long / divisor, long % divisor, 7 / divisor, 7 % divisor));
+    let mut quotient = min;
+    quotient /= -1;
+    assert_eq!(min, quotient);
+    quotient %= -1;
+    assert_eq!(0, quotient);
+    assert_eq!((min, 0), divide(min, -1));
+}
+
+fn divide<T: std::ops::Div + std::ops::Rem + Copy>(a: T, b: T) -> (T, T) { (a / b, a % b) }
+
 fn unsigned() {
     let a: u32 = 4294967295;
     assert_eq!((0, 2147483647, 5), (a + 1, a / 2, a % 10));
@@ -79,6 +103,11 @@ fn bits() {
     assert_eq!((1, 1), (4294967295u32 >> 31, 18446744073709551615u64 >> 63));
     assert_eq!((-1, -1), (-128i8 >> 7, -32768i16 >> 15));
     assert_eq!((240, -128), (255u8 << 4, 1i8 << 7));
+    // ビット数以上ずらす場合は、ビット数で割った余りだけずらす
+    assert_eq!((2, 2, 2, 2), (1u8 << 9, 1i16 << 17, 1 << 33, 1i64 << 65));
+    let (n, long) = (12i8, 51i64);
+    assert_eq!((1, 96), (n >> long, n << long));
+    assert_eq!((-1, 1), (-1 >> -1, -1i64 as u64 >> -1));
     assert_eq!((15, 15), (240u8 >> 4u8, 240u8 >> 4u64));
     let mut a: u8 = 0;
     a |= 12;

@@ -65,7 +65,7 @@ fn main() {
 | `use a::*;`      | Use all names in `a`                                         |
 | `pub use a::b;`  | Also make it visible to the outside as a name of this module |
 
-You can also write `use` in a block.
+You can also write `use` in a block. If a variable outside of the block has the same name as an imported function, using the name in the block is a compile error.
 
 ## Paths
 

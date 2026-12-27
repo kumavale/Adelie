@@ -138,10 +138,11 @@ impl<'a> NameSpace<'a> {
             .map(Rc::clone)
     }
 
+    /// 入れ子のクラスは、外側のクラスから探す
     pub fn find_class(&self, name: &str) -> Option<Rc<RefCell<Class<'a>>>> {
         self.classes
             .iter()
-            .find(|cl| cl.borrow().name == name)
+            .find(|cl| cl.borrow().name == name && !cl.borrow().is_nested())
             .map(Rc::clone)
     }
 

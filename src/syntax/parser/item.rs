@@ -45,6 +45,7 @@
 use crate::dotnet::assembly::{assembly_name, is_network_path, is_valid_assembly_name};
 use crate::error::{Location, e0000, e0001, e0005, e0008};
 use crate::program::class::{Class, ClassKind, EnumDef, Variant};
+use crate::program::dll::{Dll, DllOrigin};
 use crate::program::function::Function;
 use crate::program::namespace::{FOREIGN_MODULE, Import, Visibility, is_block};
 use crate::program::object::{EnumObject, Object, ObjectKind};
@@ -213,7 +214,7 @@ impl<'a> Parser<'a> {
             at.help("write 16 hexadecimal digits, such as `B0 3F 5F 7F 11 D5 0A 3A`");
         }
         let link = reference.map(|name| name.to_string());
-        let reference = reference.map(|name| assembly_name(name).to_string());
+        let reference = reference.map(|name| Dll::new(assembly_name(name), DllOrigin::Declared));
 
         let outer_reference = std::mem::replace(&mut self.foreign_reference, reference);
         let outer_is_foreign = std::mem::replace(&mut self.is_foreign, true);
@@ -390,23 +391,37 @@ impl<'a> Parser<'a> {
                 explicit = Some(self.idx);
             }
             if self.eat(TokenKind::Assign) {
-                if let TokenKind::Literal(LiteralKind::Integer(new_value)) = self.token_kind() {
+                let begin = self.idx;
+                let is_negative = self.eat(TokenKind::Minus);
+                if let TokenKind::Literal(LiteralKind::Integer(number)) = self.token_kind() {
+                    self.bump();
                     // enumの値は`int32`になる
-                    if let Ok(new_value) = i32::try_from(*new_value) {
-                        value = new_value as i64;
+                    let number = i64::try_from(*number).ok();
+                    let number = number.map(|n| if is_negative { -n } else { n });
+                    if let Some(number) = number.filter(|n| i32::try_from(*n).is_ok()) {
+                        value = number;
                     } else {
-                        e0000(self.here(), "literal out of range for `i32`");
+                        e0000(self.at(begin..self.idx), "literal out of range for `i32`");
                     }
                 } else {
-                    let message = format!("expected `isize`, found `{}`", self.token_kind());
+                    let message = format!("expected an integer, found `{}`", self.token_kind());
                     e0000(self.here(), &message);
+                    self.close_delimiter(Delimiter::Brace);
+                    break;
                 }
-                self.bump();
             }
 
             if value > i32::MAX as i64 {
                 let message = format!(
                     "enum discriminant overflowed: the value of `{ident}` does not fit in `i32`"
+                );
+                e0000(self.prev(), &message);
+            } else if let Some(other) = ed.fields.iter().find(|field| field.value == value)
+                && !self.is_foreign
+            {
+                let message = format!(
+                    "the number of `{ident}` is `{value}`, which is already used by `{}`",
+                    other.name
                 );
                 e0000(self.prev(), &message);
             }
@@ -440,7 +455,7 @@ impl<'a> Parser<'a> {
     }
 
     pub(super) fn parse_item_class(&mut self, kind: ClassKind) -> Class<'a> {
-        if !self.is_foreign && matches!(kind, ClassKind::Class | ClassKind::NestedClass(_)) {
+        if !self.is_foreign && matches!(kind, ClassKind::Class | ClassKind::NestedClass { .. }) {
             e0000(
                 self.at(self.idx - 1..=self.idx),
                 "`class` must be inside an extern block",
@@ -462,8 +477,16 @@ impl<'a> Parser<'a> {
         }
 
         if self.eat(TokenKind::Colon) {
-            // クラスの継承
-            cl.base = self.type_no_bounds();
+            let begin = self.idx - 1;
+            let base = self.type_no_bounds();
+            if self.is_foreign && kind != ClassKind::Struct {
+                // クラスの継承
+                cl.base = base;
+            } else {
+                let at = self.at(begin..self.idx);
+                e0000(at, "a struct cannot inherit from another type");
+                at.help("add a field of the type, or use a trait");
+            }
         }
 
         let has_names = !self.eat(TokenKind::OpenDelim(Delimiter::Parenthesis));
@@ -476,13 +499,26 @@ impl<'a> Parser<'a> {
             self.close_delimiter(Delimiter::Parenthesis);
             self.eat(TokenKind::Semi);
         }
+        let (first_impl, first_type) = (self.impls.len(), self.named_types.len());
         while has_names && !self.eat_close(Delimiter::Brace) {
             if self.eat_keyword(Keyword::Class) {
                 // nested class
-                let class = self.parse_item_class(ClassKind::NestedClass(cl.name.to_string()));
+                let name_idx = self.idx;
+                let kind = ClassKind::NestedClass {
+                    parent: cl.full_name(),
+                    is_disposable: false,
+                };
+                let class = self.nested(|this| this.parse_item_class(kind));
+                if !class.name.is_empty()
+                    && cl.nested_class.iter().any(|other| other.name == class.name)
+                {
+                    e0005(self.at(name_idx..=name_idx), &class.name);
+                }
                 cl.nested_class.push(class);
                 self.eat(TokenKind::Comma);
-            } else if self.eat_keyword(Keyword::Impl) {
+            } else if (self.is_foreign || !cl.nested_class.is_empty())
+                && self.eat_keyword(Keyword::Impl)
+            {
                 // impl of nested class
                 self.parse_item_impl();
                 self.eat(TokenKind::Comma);
@@ -519,9 +555,25 @@ impl<'a> Parser<'a> {
                 }
             }
         }
+        self.qualify_nested(&cl, first_impl, first_type);
         self.current_class.pop();
         self.type_params.clear();
         self.reject_assoc_types("a struct");
         cl
+    }
+
+    /// クラスの中では、入れ子のクラスを、外側のクラスの名前を付けずに書ける。
+    /// `cl`の中にある、`first_impl`番目からの`impl`と`first_type`番目からの型のパスに、外側のクラスの名前を付ける
+    fn qualify_nested(&mut self, cl: &Class<'a>, first_impl: usize, first_type: usize) {
+        let impls = self.impls[first_impl..].iter_mut();
+        let types = self.named_types[first_type..].iter_mut();
+        impls
+            .map(|(impl_item, _)| &mut impl_item.path)
+            .chain(types.map(|named_type| &mut named_type.path))
+            .filter(|path| {
+                let is_nested = |class: &Class| class.name == path.segments[0];
+                path.base.is_none() && cl.nested_class.iter().any(is_nested)
+            })
+            .for_each(|path| path.push_front(&cl.name));
     }
 }

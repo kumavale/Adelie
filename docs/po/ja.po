@@ -439,8 +439,8 @@ msgid "Pass the file that contains the `main` function to `adelie run` to compil
 msgstr "`adelie run`に、`main`関数があるファイルを指定すると、コンパイルしてから実行します。"
 
 #: src/getting-started/compile-and-run.md
-msgid "All arguments after the file are passed to the program. [`std::env`](../standard-library/std.md#stdenv) explains how to receive them."
-msgstr "ファイルの後ろに書いた引数は、全てプログラムに渡します。受け取り方は[`std::env`](../standard-library/std.md#stdenv)で説明しています。"
+msgid "All arguments after the file are passed to the program, except for a `--` directly after the file. [`std::env`](../standard-library/std.md#stdenv) explains how to receive them."
+msgstr "ファイルの後ろに書いた引数は、ファイルの直後の`--`を除いて、全てプログラムに渡します。受け取り方は[`std::env`](../standard-library/std.md#stdenv)で説明しています。"
 
 #: src/getting-started/compile-and-run.md
 msgid "The exit code is the same as the one of the program. If there is a compile error, the program does not run."
@@ -542,6 +542,14 @@ msgid "Information needed to run the program, such as the version of .NET"
 msgstr "実行に必要な.NETのバージョンなど"
 
 #: src/getting-started/compile-and-run.md
+msgid "`main.deps.json`"
+msgstr "`main.deps.json`"
+
+#: src/getting-started/compile-and-run.md
+msgid "The list of the dlls that the program uses"
+msgstr "プログラムが使うdllの一覧"
+
+#: src/getting-started/compile-and-run.md
 msgid "`adelie_std.dll`"
 msgstr "`adelie_std.dll`"
 
@@ -550,12 +558,12 @@ msgid "Helper functions used by the compiler"
 msgstr "コンパイラが使う補助的な関数"
 
 #: src/getting-started/compile-and-run.md
-msgid "`*.il`"
-msgstr "`*.il`"
+msgid "`main.il`"
+msgstr "`main.il`"
 
 #: src/getting-started/compile-and-run.md
-msgid "Files created during the compilation. They are not needed to run the program"
-msgstr "コンパイルの途中で作るファイル。実行には必要ありません"
+msgid "The IL that `main.dll` is made from. It is not needed to run the program"
+msgstr "`main.dll`の元になるIL。実行には必要ありません"
 
 #: src/getting-started/compile-and-run.md
 msgid "`adelie run` also creates these files and runs them."
@@ -647,8 +655,8 @@ msgid "Show the version"
 msgstr "バージョンを表示します"
 
 #: src/getting-started/compile-and-run.md
-msgid "With `adelie run`, write the options before the file. Everything after the file becomes an argument of the program."
-msgstr "`adelie run`では、オプションはファイルより前に書きます。後ろに書いたものは、プログラムの引数になります。"
+msgid "With `adelie run`, write the options before the file. Everything after the file becomes an argument of the program. To pass `--` as the first argument, write `-- --`."
+msgstr "`adelie run`では、オプションはファイルより前に書きます。後ろに書いたものは、プログラムの引数になります。最初の引数として`--`を渡すには、`-- --`と書きます。"
 
 #: src/getting-started/compile-and-run.md
 msgid "With `--color auto`, the messages are colored only when they are shown in a terminal. If the environment variable `NO_COLOR` is set, they are not colored."
@@ -709,6 +717,14 @@ msgstr "式やブロック、型などの入れ子は、500段までです。`a 
 #: src/syntax/syntax.md
 msgid "A function can have up to 1000 parameters, and a variant of an enum can have up to 1000 fields."
 msgstr "関数の引数は1000個まで、列挙型の1つの値が持つフィールドも1000個までです。"
+
+#: src/syntax/syntax.md
+msgid "The [bounds](trait.md#trait-bounds) of `impl`s can be nested up to 128 levels deep. For example, if `Vec<T>: Show` requires `T: Show`, `Vec<Vec<i32>>: Show` has two levels."
+msgstr "`impl`の[条件](trait.md#条件)の入れ子は、128段までです。たとえば、`Vec<T>: Show`に`T: Show`が必要な場合、`Vec<Vec<i32>>: Show`は2段になります。"
+
+#: src/syntax/syntax.md
+msgid "A name can have up to 255 characters."
+msgstr "名前は、255文字までです。"
 
 #: src/syntax/syntax.md
 msgid "The following syntax is not supported yet."
@@ -931,6 +947,14 @@ msgstr "// i32\n"
 #: src/syntax/data-types.md
 msgid "If the result of a calculation is out of range, it does not `panic!`, and the overflowing part is discarded."
 msgstr "計算の結果が範囲を超えた場合は、`panic!`せずに、あふれた部分を捨てた値になります。"
+
+#: src/syntax/data-types.md
+msgid "`<<` and `>>` shift by the remainder of the right side divided by the number of bits, so `1 << 33` is the same as `1 << 1`."
+msgstr "`<<`と`>>`は、右辺をビット数で割った余りだけずらします。`1 << 33`は、`1 << 1`と同じです。"
+
+#: src/syntax/data-types.md
+msgid "Dividing an integer by `0` throws `System.DivideByZeroException`. It can be [received as a `Result`](dotnet-library.md#exceptions)."
+msgstr "整数を`0`で割ると、`System.DivideByZeroException`が発生します。この例外は、[`Result`で受け取れます](dotnet-library.md#例外)。"
 
 #: src/syntax/data-types.md
 msgid "// -2147483648\n"
@@ -1316,8 +1340,8 @@ msgid "The value of an enum is one of several variants."
 msgstr "いくつかの値のうちの、どれか1つになる型です。"
 
 #: src/syntax/data-types.md
-msgid "Internally, the variants are named constants numbered from 0. You can also specify the numbers with `=`."
-msgstr "内部では「0」からの連番を振られた名前付き定数になります。`=`で値を指定することもできます。"
+msgid "Internally, the variants are named constants numbered from 0. You can also specify the numbers with `=`. Each variant needs a different number."
+msgstr "内部では「0」からの連番を振られた名前付き定数になります。`=`で値を指定することもできます。同じ値を2回使うことはできません。"
 
 #: src/syntax/data-types.md
 msgid "You can define methods with `impl`, in the same way as for [structs](struct.md#methods)."
@@ -1432,8 +1456,8 @@ msgid "// foo\n"
 msgstr "// foo\n"
 
 #: src/syntax/data-types.md
-msgid "Strings can be concatenated with `+`, and compared with `==`, `<` and so on."
-msgstr "`+`で連結、`==`や`<`などで比較することができます。"
+msgid "Strings can be concatenated with `+`, and compared with `==`, `<` and so on. The order is determined by the UTF-16 values of the characters, so `\"Z\" < \"a\"` is `true` on every computer."
+msgstr "`+`で連結、`==`や`<`などで比較することができます。順番は、文字のUTF-16の値で決まるので、どのコンピュータでも`\"Z\" < \"a\"`は`true`です。"
 
 #: src/syntax/data-types.md
 msgid "\"bar\""
@@ -1594,6 +1618,14 @@ msgstr "異なる数値型同士の計算はできません。`as`を使って�
 #: src/syntax/data-types.md
 msgid "If an integer does not fit into the type after the conversion, only the lower digits in binary remain."
 msgstr "変換後の型に入らない整数の場合は、2進数での下の桁だけが残ります。"
+
+#: src/syntax/data-types.md
+msgid "If a floating-point number does not fit into an integer type, it becomes the minimum or the maximum value of the type. `NaN` becomes `0`."
+msgstr "整数型の範囲に入らない小数の場合は、その型の最小値か最大値になります。`NaN`は`0`になります。"
+
+#: src/syntax/data-types.md
+msgid "// 255\n"
+msgstr "// 255\n"
 
 #: src/syntax/data-types.md
 msgid "// 44\n"
@@ -1770,8 +1802,8 @@ msgid "// 6\n"
 msgstr "// 6\n"
 
 #: src/syntax/type-inference.md
-msgid "The types of literals are also determined by how they are used. If that does not determine it, an integer is `i32`, and a floating-point number is `f64`."
-msgstr "リテラルの型も、使い方から決まります。使い方から決まらない場合は、整数は`i32`、浮動小数点数は`f64`になります。"
+msgid "The types of literals are also determined by how they are used. If only one `impl` of a [trait](trait.md) fits the value, its type is determined by that `impl`. If nothing determines it, an integer is `i32`, and a floating-point number is `f64`."
+msgstr "リテラルの型も、使い方から決まります。値に当てはまる[トレイト](trait.md)の`impl`が1つしかない場合は、その`impl`から決まります。何からも決まらない場合、整数は`i32`、浮動小数点数は`f64`になります。"
 
 #: src/syntax/type-inference.md
 msgid "// `i64`, because of the type of the parameter of `add`\n"
@@ -2216,8 +2248,8 @@ msgid "Functions in functions"
 msgstr "関数の中の関数"
 
 #: src/syntax/function.md
-msgid "A function that is used only in one place can be written in the function that uses it. It can be used anywhere in the block where it is written, even before its declaration."
-msgstr "1か所でしか使わない関数は、それを使う関数の中に書けます。書いたブロックの中では、宣言より前でも使えます。"
+msgid "A function that is used only in one place can be written in the function that uses it. It can be used anywhere in the block where it is written, even before its declaration. It hides the variables with the same name outside of the block."
+msgstr "1か所でしか使わない関数は、それを使う関数の中に書けます。書いたブロックの中では、宣言より前でも使えます。ブロックの外側にある、同じ名前の変数は隠されます。"
 
 #: src/syntax/function.md
 msgid "It cannot use the variables and the generic parameters of the function outside of it. Pass the values as arguments, or use a [closure](closure.md)."
@@ -2323,12 +2355,24 @@ msgid "While a [reference](ownership.md#rules-for-borrowing) to a shared variabl
 msgstr "共有した変数の[参照](ownership.md#借用の規則)を使っている間は、その変数を変更するクロージャを呼び出すことはできません。"
 
 #: src/syntax/closure.md
+msgid "If a variable that a closure uses is moved, you cannot call the closure until you assign a new value to the variable."
+msgstr "クロージャが使う変数を移動すると、その変数に新しい値を入れるまで、クロージャを呼び出すことはできません。"
+
+#: src/syntax/closure.md
+msgid "// 0 1\n"
+msgstr "// 0 1\n"
+
+#: src/syntax/closure.md
 msgid "The shared variables can be used even after the outer function has ended."
 msgstr "共有した変数は、外側の関数が終わった後も使うことができます。"
 
 #: src/syntax/closure.md
 msgid "However, `&T` [references](ownership.md) and the values that call [`drop`](ownership.md#dropping-values) cannot be used in a closure. `&self` is also a reference, so store the fields you need in variables first."
 msgstr "ただし、`&T`の[参照](ownership.md)と、[`drop`](ownership.md#値の破棄)を呼び出す値は、クロージャの中で使えません。`&self`も参照なので、必要なフィールドを、先に変数に入れてください。"
+
+#: src/syntax/closure.md
+msgid "An [iterator](iterator.md#arrays-and-vec) created with `v.iter()` also refers to `v`. If `v` is a reference received as an argument, a closure that uses the iterator cannot be returned from the function. Create the iterator with `v.clone().into_iter()` instead."
+msgstr "`v.iter()`で作った[イテレータ](iterator.md#配列とvec)も、`v`を参照しています。`v`が引数で受け取った参照の場合は、イテレータを使うクロージャを関数から返すことはできません。代わりに、`v.clone().into_iter()`でイテレータを作ってください。"
 
 #: src/syntax/closure.md
 msgid "If the type of a variable contains a [type parameter](generics.md) `T`, add the bound `T: Copy` to use it in a closure, because `T` may be a type that calls `drop`."
@@ -2566,6 +2610,10 @@ msgid "Taking a value out with [`?`](option-result.md#the--operator)"
 msgstr "[`?`](option-result.md#演算子)で、値を取り出す時"
 
 #: src/syntax/ownership.md
+msgid "[Converting](dotnet-library.md#converting-types) a value to `Object` and so on with `as`"
+msgstr "`as`で、値を`Object`などに[変換](dotnet-library.md#型の変換)する時"
+
+#: src/syntax/ownership.md
 msgid "Comparing values with `==` and so on, or passing them to built-in functions such as `println!`, does not move them. `let _ = a;` does not move `a` either, because `_` does not receive the value."
 msgstr "`==`などで比較する時と、`println!`などの組み込み関数に渡す時は、値は移動しません。`_`は値を受け取らないので、`let _ = a;`と書いた時も、`a`は移動しません。"
 
@@ -2644,6 +2692,10 @@ msgstr "値を移動せずに関数に渡すには、参照を使います。`&T
 #: src/syntax/ownership.md
 msgid "Add `*` to use the value that a reference refers to. You can omit `*` when you call a method, or use a field or an element."
 msgstr "参照先の値を使うには`*`を付けます。メソッドを呼び出す時と、フィールドや要素を使う時は、`*`を省略できます。"
+
+#: src/syntax/ownership.md
+msgid "If the type is not [copied](#types-that-are-copied), the value cannot be moved out of a reference, an array or a `Vec`. Use it through a reference, or take a copy created with `clone()`."
+msgstr "[コピー](#コピーされる型)されない型の値は、参照の先や、配列や`Vec`の中から移動できません。参照を通して使うか、`clone()`で作ったコピーを使ってください。"
 
 #: src/syntax/ownership.md
 msgid "To change the value, use a `&mut T` reference, which is created with `&mut a`. The variable `a` must be `mut`."
@@ -2764,6 +2816,10 @@ msgstr "変数に入れていない値は、文の終わりに破棄されます
 #: src/syntax/ownership.md
 msgid "A value that is removed from a `Vec` with `clear()` and so on is dropped immediately"
 msgstr "`clear()`などで`Vec`から取り除いた値は、すぐに破棄されます"
+
+#: src/syntax/ownership.md
+msgid "If an exception is thrown while a value is dropped, the remaining values are still dropped. The first exception is the one that you receive."
+msgstr "値を破棄している途中で例外が発生しても、残りの値は破棄されます。受け取るのは、最初に発生した例外です。"
 
 #: src/syntax/ownership.md
 msgid "When a value is moved, it is dropped where it was moved to, and not at the end of the scope of the original variable. The values in structs, enums, tuples, arrays, `Vec` and `Box` are dropped together with them."
@@ -2931,8 +2987,8 @@ msgid "Names that start with an uppercase letter are variants of enums, and name
 msgstr "大文字で始まる名前は列挙型の値、小文字で始まる名前は変数になります。"
 
 #: src/syntax/pattern.md
-msgid "If you write `if condition` after the pattern, it matches only if the condition is also true."
-msgstr "パターンの後ろに`if 条件`を書くと、条件も成り立つ場合だけ当てはまります。"
+msgid "If you write `if condition` after the pattern, it matches only if the condition is also true. The condition can only read the value and the variables of the pattern. It cannot change or move them, because the next patterns are checked with the same value if the condition is false."
+msgstr "パターンの後ろに`if 条件`を書くと、条件も成り立つ場合だけ当てはまります。条件の中では、調べる値とパターンの変数を読むことしかできません。条件が成り立たない場合は、同じ値を次のパターンで調べるので、変更や移動はできません。"
 
 #: src/syntax/pattern.md
 msgid "// A\n"
@@ -3552,6 +3608,10 @@ msgid "\"two\""
 msgstr "\"two\""
 
 #: src/syntax/generics.md
+msgid "A struct or an enum can contain itself, as in `struct List<T> { value: T, next: Option<Box<List<T>>> }`. It is a compile error if the type arguments grow without end, as in `next: Option<Box<List<Vec<T>>>>`."
+msgstr "構造体と列挙型は、`struct List<T> { value: T, next: Option<Box<List<T>>> }`のように、自分自身を含むことができます。`next: Option<Box<List<Vec<T>>>>`のように、型引数が大きくなり続ける場合は、コンパイルエラーになります。"
+
+#: src/syntax/generics.md
 msgid "Specifying the type arguments"
 msgstr "型引数の指定"
 
@@ -3840,8 +3900,8 @@ msgid "\"abc\""
 msgstr "\"abc\""
 
 #: src/syntax/trait.md
-msgid "For a type parameter `P` with the bound `P: Parse`, the associated type is written as `P::Output`. In `where`, you can also write bounds for `P::Output`. To restrict the associated type to a specific type, write `P: Parse<Output = i32>`."
-msgstr "`P: Parse`という条件のある型引数`P`の関連型は、`P::Output`と書きます。`where`には、`P::Output`の条件も書けます。関連型を決まった型に限る場合は、`P: Parse<Output = i32>`と書きます。"
+msgid "For a type parameter `P` with the bound `P: Parse`, the associated type is written as `P::Output`. In `where`, you can also write bounds for `P::Output`. To restrict the associated type to a specific type, write `P: Parse<Output = i32>`. A function of the trait `Parse` with `where Self: Parse<Output = i32>` can be used only for the types whose `Output` is `i32`."
+msgstr "`P: Parse`という条件のある型引数`P`の関連型は、`P::Output`と書きます。`where`には、`P::Output`の条件も書けます。関連型を決まった型に限る場合は、`P: Parse<Output = i32>`と書きます。トレイト`Parse`の関数に`where Self: Parse<Output = i32>`と書くと、`Output`が`i32`の型だけで使える関数になります。"
 
 #: src/syntax/trait.md
 #: src/syntax/standard-trait.md
@@ -3882,8 +3942,8 @@ msgid "Functions with the same name"
 msgstr "同じ名前の関数"
 
 #: src/syntax/trait.md
-msgid "The methods written in the `impl` of a struct and so on, and the methods that types such as `string` already have, take precedence over the functions of traits. To call the function of a trait, write `Trait::function`. This also applies if several traits have functions with the same name."
-msgstr "構造体などの`impl`に書いたメソッドと、`string`などが元々持っているメソッドは、トレイトの関数よりも優先されます。トレイトの関数を呼び出すには、`トレイト::関数名`と書きます。複数のトレイトに同じ名前の関数がある場合も同じです。"
+msgid "The methods written in the `impl` of a struct and so on, and the methods that types such as `string` already have, take precedence over the functions of traits. However, methods that cannot be used because they are not `pub` are skipped. To call the function of a trait, write `Trait::function`. This also applies if several traits have functions with the same name."
+msgstr "構造体などの`impl`に書いたメソッドと、`string`などが元々持っているメソッドは、トレイトの関数よりも優先されます。ただし、`pub`がないために使えないメソッドは除きます。トレイトの関数を呼び出すには、`トレイト::関数名`と書きます。複数のトレイトに同じ名前の関数がある場合も同じです。"
 
 #: src/syntax/trait.md
 msgid "// 100\n"
@@ -4075,8 +4135,8 @@ msgid "`default()` creates a fixed initial value: `0` for numbers, `false` for `
 msgstr "`default()`は、決まった初期値を作ります。数値は`0`、`bool`は`false`、`char`は`'\\0'`、`string`と`Vec`は空になります。"
 
 #: src/syntax/standard-trait.md
-msgid "For an enum, add `#[default]` to the variant that is the initial value. It cannot be added to a variant with fields."
-msgstr "列挙型では、初期値にする値に`#[default]`を付けます。フィールドのある値には付けられません。"
+msgid "For an enum, add `#[default]` to the variant that is the initial value. It cannot be added to a variant with fields. The fields of the other variants do not have to implement `Default`."
+msgstr "列挙型では、初期値にする値に`#[default]`を付けます。フィールドのある値には付けられません。他の値のフィールドの型は、`Default`を実装していなくても構いません。"
 
 #: src/syntax/standard-trait.md
 msgid "\"{} [{}]\""
@@ -4331,6 +4391,10 @@ msgstr "`-a`"
 #: src/syntax/standard-trait.md
 msgid "`a += b` calculates the same as `a = a + b`. There is no trait that corresponds to `AddAssign` of Rust."
 msgstr "`a += b`は、`a = a + b`と同じ計算をします。Rustの`AddAssign`にあたるトレイトはありません。"
+
+#: src/syntax/standard-trait.md
+msgid "If the type implements `Drop`, or contains such a type, `a` must be a variable or its field. The value cannot be moved out of a reference or a `Vec`, not even for the calculation."
+msgstr "型が`Drop`を実装している場合や、そのような型を含んでいる場合は、`a`は変数か、そのフィールドでなければなりません。計算のためであっても、参照の先や`Vec`の中から値を移動することはできないからです。"
 
 #: src/syntax/standard-trait.md
 msgid "Calculating with different types"
@@ -4919,8 +4983,8 @@ msgid "Also make it visible to the outside as a name of this module"
 msgstr "このモジュールの名前として、外側にも公開する"
 
 #: src/syntax/module.md
-msgid "You can also write `use` in a block."
-msgstr "`use`は、ブロックの中に書くこともできます。"
+msgid "You can also write `use` in a block. If a variable outside of the block has the same name as an imported function, using the name in the block is a compile error."
+msgstr "`use`は、ブロックの中に書くこともできます。取り込んだ関数と同じ名前の変数がブロックの外側にある場合は、その名前をブロックの中で使うと、コンパイルエラーになります。"
 
 #: src/syntax/module.md
 msgid "Paths"
@@ -5202,8 +5266,8 @@ msgid "// PI = 3.14\n"
 msgstr "// PI = 3.14\n"
 
 #: src/syntax/dotnet-library.md
-msgid "For overloaded methods, the one that fits the types of the arguments is chosen."
-msgstr "オーバーロードされたメソッドは、引数の型に合うものが選ばれます。"
+msgid "For overloaded methods, the one that fits the types of the arguments is chosen. If several methods fit equally well, an error is reported, so convert an argument with `as` to choose one of them."
+msgstr "オーバーロードされたメソッドは、引数の型に合うものが選ばれます。同じくらい合うメソッドが複数ある場合はエラーになるので、引数を`as`で変換して、どれを呼び出すのかを選んでください。"
 
 #: src/syntax/dotnet-library.md
 msgid "Corresponding types"
@@ -5319,8 +5383,8 @@ msgid "An [array](data-types.md#array-type) can also be passed to a parameter of
 msgstr "`T[]`型の引数には、[配列](data-types.md#配列型)も渡せます。コピーせずに渡すので、メソッドが要素を変えることもあります。メソッドが返す`T[]`は、コンパイルする時に長さが分からないので、いつも`Vec<T>`になります。"
 
 #: src/syntax/dotnet-library.md
-msgid "`Action` is converted to a `fn` type only in the arguments and return values of methods. Methods that have `Action` in a type argument, such as `IEnumerable<Action>`, cannot be used. You cannot pass a `Vec` to a method that receives an `Action[]`, but you can pass the closures one after another as variadic arguments, as in `Parallel::Invoke(f, g)`."
-msgstr "`Action`は、メソッドの引数と戻り値の場合だけ、`fn`型に変換されます。`IEnumerable<Action>`のように、型引数の中に`Action`があるメソッドは使えません。`Action[]`を受け取るメソッドには、`Vec`は渡せませんが、`Parallel::Invoke(f, g)`のように、可変長引数として並べて渡せます。"
+msgid "`Action` is converted to a `fn` type only in the arguments and return values of methods, and when an object is converted with `as`, as in `object as Action`. Methods that have `Action` in a type argument, such as `IEnumerable<Action>`, cannot be used. You cannot pass a `Vec` to a method that receives an `Action[]`, but you can pass the closures one after another as variadic arguments, as in `Parallel::Invoke(f, g)`."
+msgstr "`Action`は、メソッドの引数と戻り値の場合と、`object as Action`のように`as`で変換する場合だけ、`fn`型に変換されます。`IEnumerable<Action>`のように、型引数の中に`Action`があるメソッドは使えません。`Action[]`を受け取るメソッドには、`Vec`は渡せませんが、`Parallel::Invoke(f, g)`のように、可変長引数として並べて渡せます。"
 
 #: src/syntax/dotnet-library.md
 msgid "Generic types and methods"
@@ -5575,6 +5639,14 @@ msgid "Inheriting classes, and implementing interfaces"
 msgstr "クラスの継承と、インターフェイスの実装"
 
 #: src/syntax/dotnet-library.md
+msgid "Changing `readonly` fields"
+msgstr "`readonly`のフィールドの変更"
+
+#: src/syntax/dotnet-library.md
+msgid "Pointers, multidimensional arrays, `init` accessors, `volatile` fields, static abstract methods, and enums in generic types"
+msgstr "ポインター、多次元配列、`init`アクセサー、`volatile`のフィールド、静的抽象メソッド、ジェネリックな型の中にある列挙型"
+
+#: src/syntax/dotnet-library.md
 msgid "Versions of .NET"
 msgstr ".NETのバージョン"
 
@@ -5631,8 +5703,8 @@ msgstr ""
 "```"
 
 #: src/syntax/foreign-function-interface.md
-msgid "Set `name` to the path of the dll, relative to the first file (the one with the `main` function). Files on the network cannot be specified, such as `\\\\server\\share`."
-msgstr "`name`に、最初のファイル(`main`関数があるファイル)から見たdllのパスを指定します。`\\\\server\\share`のような、ネットワークの先にあるファイルは指定できません。"
+msgid "Set `name` to the path of the dll, relative to the first file (the one with the `main` function). Files on the network cannot be specified, such as `\\\\server\\share`. The file must have the same name as the assembly in it, because .NET finds it by this name."
+msgstr "`name`に、最初のファイル(`main`関数があるファイル)から見たdllのパスを指定します。`\\\\server\\share`のような、ネットワークの先にあるファイルは指定できません。ファイルの名前は、中のアセンブリの名前と同じにしてください。.NETは、この名前でファイルを探します。"
 
 #: src/syntax/foreign-function-interface.md
 msgid "\"lib/MyLibrary.dll\""
@@ -5663,6 +5735,10 @@ msgstr ""
 "使い方は[.NETライブラリ](dotnet-library.md)と同じです。"
 
 #: src/syntax/foreign-function-interface.md
+msgid "If several dlls contain a type with the same name, they are different types, and the program cannot use that name. Functions that receive and return such types can still be called."
+msgstr "複数のdllに同じ名前の型がある場合は、それぞれ別の型になり、その名前はプログラムに書けません。それらの型を受け取る関数や返す関数は、呼び出せます。"
+
+#: src/syntax/foreign-function-interface.md
 msgid "Declaring the types"
 msgstr "型の宣言"
 
@@ -5687,6 +5763,18 @@ msgstr ""
 "`link`属性の`name`にdll名、`publickeytoken`に16桁の16進数のパブリックキートークンを指定します。  \n"
 ".NETでいうところの「名前空間」は`mod`キーワードで再現します。  \n"
 "dll内で定義されている全てを宣言する必要はありません。Adelie側で使用する構造体名やフィールド名のみの宣言で問題ありません。"
+
+#: src/syntax/foreign-function-interface.md
+msgid "A class can contain other classes. Write the name of the outer class to use them, as in `Control::ControlCollection`. It can be omitted inside the outer class."
+msgstr "クラスの中に、別のクラスを宣言することもできます。使う時は、`Control::ControlCollection`のように、外側のクラスの名前も書きます。外側のクラスの中では省略できます。"
+
+#: src/syntax/foreign-function-interface.md
+msgid "\"System.Windows.Forms.dll\""
+msgstr "\"System.Windows.Forms.dll\""
+
+#: src/syntax/foreign-function-interface.md
+msgid "\"B7 7A 5C 56 19 34 E0 89\""
+msgstr "\"B7 7A 5C 56 19 34 E0 89\""
 
 #: src/standard-library/standard-library.md
 msgid "This chapter describes the standard library of Adelie."
@@ -5919,6 +6007,10 @@ msgstr "\"{name}: {}\""
 #: src/standard-library/builtin.md
 msgid "// Adelie: 4\n"
 msgstr "// Adelie: 4\n"
+
+#: src/standard-library/builtin.md
+msgid "Numbers are always shown in the same way, such as `-1.5`, regardless of the regional settings (the culture of .NET) of the computer. This also applies to `to_string()`, `panic!` and `assert_eq!`. Only when you call a function of .NET yourself, such as `ToString`, the result depends on the settings."
+msgstr "数値は、コンピュータの地域の設定(.NETのカルチャ)に関係なく、いつも`-1.5`のような同じ形で表示する。`to_string()`、`panic!`、`assert_eq!`でも同じ。`ToString`などの.NETの関数を自分で呼び出した場合だけは、結果が設定によって変わる。"
 
 #: src/standard-library/builtin.md
 msgid "Specifiers such as `{:?}` and `{0}` are not supported yet. To specify the number of digits and so on, use `ToString` or `String.Format` of .NET."
@@ -6171,8 +6263,8 @@ msgid "`is_numeric()`"
 msgstr "`is_numeric()`"
 
 #: src/standard-library/primitive.md
-msgid "Whether it is a digit"
-msgstr "数字かどうか"
+msgid "Whether it is a number, including characters such as `½`"
+msgstr "数字かどうか。`½`のような文字も含む"
 
 #: src/standard-library/primitive.md
 msgid "`is_whitespace()`"
@@ -6895,8 +6987,8 @@ msgid "`rename(from, to)`"
 msgstr "`rename(from, to)`"
 
 #: src/standard-library/std.md
-msgid "Renames or moves the file. If `to` already exists, it is overwritten"
-msgstr "ファイルの名前を変えるか、移動する。`to`が既にある場合は上書きする"
+msgid "Renames or moves the file or the directory. If `to` is a file, it is overwritten"
+msgstr "ファイルかディレクトリの名前を変えるか、移動する。`to`がファイルの場合は上書きする"
 
 #: src/standard-library/std.md
 msgid "`remove_file(path)`"
@@ -6955,8 +7047,8 @@ msgid "`f.read_line()`"
 msgstr "`f.read_line()`"
 
 #: src/standard-library/std.md
-msgid "Reads the next line as an `Option<string>`, without the line break. It is `None` at the end of the file"
-msgstr "次の1行を、改行を除いて、`Option<string>`として読む。ファイルの終わりでは`None`になる"
+msgid "Reads the next line as an `Option<string>`, without the line break (`\\n` or `\\r\\n`). It is `None` at the end of the file"
+msgstr "次の1行を、改行(`\\n`か`\\r\\n`)を除いて、`Option<string>`として読む。ファイルの終わりでは`None`になる"
 
 #: src/standard-library/std.md
 msgid "`f.read_to_string()`"
@@ -7007,8 +7099,8 @@ msgid "\"banana\\n\""
 msgstr "\"banana\\n\""
 
 #: src/standard-library/std.md
-msgid "If the text cannot be written when the file is closed, a .NET exception is thrown. Call `flush()` at the end to receive the error as a `Result`."
-msgstr "閉じる時に書けなかった場合は、.NETの例外が発生します。エラーを`Result`として受け取るには、最後に`flush()`を呼び出してください。"
+msgid "If the text cannot be written when the file is closed, a .NET exception is thrown. Call `flush()` at the end to receive the error as a `Result`. If `write` or `flush` fails, the file is closed."
+msgstr "閉じる時に書けなかった場合は、.NETの例外が発生します。エラーを`Result`として受け取るには、最後に`flush()`を呼び出してください。`write`か`flush`に失敗した場合は、その時にファイルが閉じます。"
 
 #: src/standard-library/std.md
 msgid "std::io"
@@ -7069,6 +7161,14 @@ msgstr "`InvalidInput`"
 #: src/standard-library/std.md
 msgid "The path is not correct"
 msgstr "パスが正しくない"
+
+#: src/standard-library/std.md
+msgid "`InvalidData`"
+msgstr "`InvalidData`"
+
+#: src/standard-library/std.md
+msgid "The text is not in UTF-8"
+msgstr "UTF-8の文字列ではない"
 
 #: src/standard-library/std.md
 msgid "`Other`"

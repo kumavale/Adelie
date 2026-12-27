@@ -11,7 +11,7 @@ extern {
                 }
                 impl Control {
                     fn set_Text(&self, _: string) {}
-                    fn get_Controls(&self) -> ControlCollection {}
+                    fn get_Controls(&self) -> Control::ControlCollection {}
                     }
                 class ScrollableControl : Control {}
                 class ContainerControl : ScrollableControl {}
@@ -23,6 +23,31 @@ extern {
                 class Button : ButtonBase {}
                 impl Button {
                     fn .ctor() {}
+                }
+                // 別々のクラスの中には、同じ名前のクラスがあってもよい
+                class ListBox {
+                    class ObjectCollection {}
+                    impl ObjectCollection {
+                        // クラスの中では、外側のクラスの名前を付けなくてよい
+                        fn .ctor(owner: ListBox, value: ObjectCollection) {}
+                        fn Add(&self, item: System::Object) -> i32 {}
+                        fn get_Count(&self) -> i32 {}
+                    }
+                }
+                impl ListBox {
+                    fn .ctor() {}
+                    fn get_Items(&self) -> ListBox::ObjectCollection {}
+                }
+                class ComboBox {
+                    class ObjectCollection {}
+                    impl ObjectCollection {
+                        fn Add(&self, item: System::Object) -> i32 {}
+                        fn get_Count(&self) -> i32 {}
+                    }
+                }
+                impl ComboBox {
+                    fn .ctor() {}
+                    fn get_Items(&self) -> ComboBox::ObjectCollection {}
                 }
                 class Application {}
                 impl Application {
@@ -56,4 +81,19 @@ fn main() {
     let controls = form1.form.get_Controls();
     controls.Add(form1.button);
     //System::Windows::Forms::Application::Run(form1.form);
+    same_names();
+}
+
+fn same_names() {
+    use System::Windows::Forms::{ComboBox, ListBox};
+    let list_box = ListBox::.ctor();
+    let items: ListBox::ObjectCollection = list_box.get_Items();
+    items.Add("a");
+    items.Add("b");
+    let combo_box = ComboBox::.ctor();
+    let combo_items: ComboBox::ObjectCollection = combo_box.get_Items();
+    combo_items.Add("c");
+    assert_eq!((2, 1), (items.get_Count(), combo_items.get_Count()));
+    let copied = ListBox::ObjectCollection::.ctor(list_box, items);
+    assert_eq!(2, copied.get_Count());
 }

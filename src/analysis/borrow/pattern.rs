@@ -1,11 +1,13 @@
 //! パターンと、`for`
 
+use crate::analysis::borrow::call::describe;
+use crate::analysis::borrow::content::carries;
 use crate::analysis::borrow::lower::Lowering;
-use crate::analysis::borrow::{Access, LocalId, Place, Segment, Step, carries};
+use crate::analysis::borrow::{Access, Local, LocalId, Place, Segment, Step};
 use crate::analysis::node_type::type_of;
-use crate::program::types::Type;
+use crate::program::types::{RefKind, Type};
 use crate::syntax::ast::{Node, NodeKind};
-use crate::syntax::pattern::{Arm, Constructor, Pattern, PatternKind};
+use crate::syntax::pattern::{Arm, Constructor, MatchKind, Pattern, PatternKind};
 use crate::syntax::token::Token;
 
 /// パターンで調べる値
@@ -16,6 +18,16 @@ enum Scrutinee {
     Value(Place, bool),
 }
 
+impl Scrutinee {
+    /// 値が持つ参照が入っているもの
+    fn holder(&self) -> Option<LocalId> {
+        match self {
+            Scrutinee::Ref(value) => *value,
+            Scrutinee::Value(place, _) => Some(place.local),
+        }
+    }
+}
+
 impl<'t> Lowering<'_, '_, 't> {
     /// `ty`型の`node`の値を、パターンで調べる
     fn scrutinee(&mut self, node: &Node<'t>, ty: &Type) -> Scrutinee {
@@ -23,47 +35,65 @@ impl<'t> Lowering<'_, '_, 't> {
             return Scrutinee::Ref(self.value(node, Some(ty)));
         }
         let place = self.place(node);
-        self.access(&place, Access::Read, node.token);
         Scrutinee::Value(place, matches!(node.kind, NodeKind::Variable { .. }))
     }
 
     pub(super) fn let_pattern(&mut self, pattern: &Pattern<'t>, ty: &Type, init: &Node<'t>) {
         self.extend_temporary(init);
         let scrutinee = self.scrutinee(init, ty);
+        self.read_scrutinee(&scrutinee, pattern, ty, init.token);
         self.bind(&scrutinee, pattern, ty, init.token);
     }
 
     pub(super) fn match_arms(
         &mut self,
+        kind: MatchKind,
         expr: &Node<'t>,
         ty: &Type,
         arms: &[Arm<'t>],
         expect: Option<&Type>,
     ) -> Option<LocalId> {
-        // 調べる値が一時的な値の場合は、全ての分岐が終わるまで残る
-        self.enter_scope();
+        // 調べる値が一時的な値の場合は、`match`を含む文の終わりまで残る。`if let`などでは、分岐の終わりまで残る
+        let has_scope = kind != MatchKind::Match;
+        if has_scope {
+            self.enter_scope();
+        }
         let scrutinee = self.scrutinee(expr, ty);
         let result = self.new_value();
         let after = self.new_block();
         let mut has_result = false;
-        for Arm {
-            pattern,
-            guard,
-            body,
-        } in arms
+        let else_arm = (kind == MatchKind::IfLet { has_else: true }).then(|| arms.len() - 1);
+        for (
+            i,
+            Arm {
+                pattern,
+                guard,
+                body,
+            },
+        ) in arms.iter().enumerate()
         {
+            if else_arm == Some(i) {
+                // `else`に進む前に、調べた一時的な値を使い終わる
+                self.end_scope();
+            }
             if let Scrutinee::Ref(Some(value)) = &scrutinee {
                 self.emit(Step::Use(*value));
             }
+            self.read_scrutinee(&scrutinee, pattern, ty, expr.token);
             let next = self.new_block();
             self.goto(next);
             self.enter_block();
             self.enter_scope();
-            self.bind(&scrutinee, pattern, ty, expr.token);
             if let Some(guard) = guard {
+                self.bind_variables(pattern, scrutinee.holder());
+                let matched = self.hold_matched(&scrutinee, pattern, expr.token);
                 self.value(guard, None);
+                self.release(matched);
                 self.goto(next);
                 self.enter_block();
+                self.move_scrutinee(&scrutinee, pattern, ty, expr.token);
+            } else {
+                self.bind(&scrutinee, pattern, ty, expr.token);
             }
             let value = self.value(body, expect);
             has_result |= value.is_some();
@@ -74,7 +104,9 @@ impl<'t> Lowering<'_, '_, 't> {
         }
         // 全ての値に当てはまる分岐があるので、最後の分岐の後ろには到達しない
         self.set_current(after);
-        self.leave_scope();
+        if has_scope {
+            self.leave_scope();
+        }
         has_result.then_some(result)
     }
 
@@ -86,21 +118,90 @@ impl<'t> Lowering<'_, '_, 't> {
         ty: &Type,
         token: &'t [Token],
     ) {
-        let from = match scrutinee {
-            Scrutinee::Ref(value) => *value,
-            Scrutinee::Value(place, is_variable) => {
-                self.move_into_pattern(place, *is_variable, pattern, ty, token);
-                Some(place.local)
+        self.bind_variables(pattern, scrutinee.holder());
+        self.move_scrutinee(scrutinee, pattern, ty, token);
+    }
+
+    /// 調べる値のうち、パターンで調べる部分と、変数に入れる部分を読む
+    fn read_scrutinee(
+        &mut self,
+        scrutinee: &Scrutinee,
+        pattern: &Pattern<'t>,
+        ty: &Type,
+        token: &'t [Token],
+    ) {
+        if let Scrutinee::Value(place, _) = scrutinee {
+            self.read_pattern(place, pattern, ty, token);
+        }
+    }
+
+    fn read_pattern(
+        &mut self,
+        place: &Place,
+        pattern: &Pattern<'t>,
+        ty: &Type,
+        token: &'t [Token],
+    ) {
+        match &pattern.kind {
+            PatternKind::Wildcard => (),
+            PatternKind::Or(patterns) => patterns
+                .iter()
+                .for_each(|pattern| self.read_pattern(place, pattern, ty, token)),
+            PatternKind::Constructor { fields, found, .. }
+                if *found.borrow() == Some(Constructor::Struct) =>
+            {
+                let Some(fields) = fields else { return };
+                for (field, pattern) in fields.zip(&Constructor::Struct.fields(self.p, ty)) {
+                    let field = field.borrow();
+                    let place = place.clone().then(Segment::Field(field.name.clone()));
+                    self.read_pattern(&place, pattern, &field.ty.get_type(), token);
+                }
             }
-        };
-        self.bind_variables(pattern, from);
+            _ => self.access(place, Access::Read, token),
+        }
+    }
+
+    /// 調べる値のうち、パターンの変数に移動する部分を使う
+    fn move_scrutinee(
+        &mut self,
+        scrutinee: &Scrutinee,
+        pattern: &Pattern<'t>,
+        ty: &Type,
+        token: &'t [Token],
+    ) {
+        if let Scrutinee::Value(place, is_variable) = scrutinee {
+            self.move_into_pattern(place, *is_variable, pattern, ty, token);
+        }
+    }
+
+    /// 条件が成り立たない場合は、次の分岐で同じ値を調べる。このため、条件の中では、調べる値と、
+    /// パターンの変数の値を、読むことしかできない
+    fn hold_matched(
+        &mut self,
+        scrutinee: &Scrutinee,
+        pattern: &Pattern<'t>,
+        token: &'t [Token],
+    ) -> LocalId {
+        let mut places = vec![];
+        if let Scrutinee::Value(place, _) = scrutinee {
+            places.push((place.clone(), token));
+        }
+        for obj in pattern.variables() {
+            places.push((Place::new(self.variable(obj)), pattern.token));
+        }
+        let matched = self.new_local(Local::Matched);
+        self.assign_new(None, matched);
+        for (place, token) in places {
+            self.add_loan(place, None, RefKind::Shared, token, matched);
+        }
+        matched
     }
 
     fn bind_variables(&mut self, pattern: &Pattern<'t>, from: Option<LocalId>) {
         for obj in pattern.variables() {
-            let to = self.declare(obj);
+            let to = self.declare(obj, pattern.token);
             let from = from.filter(|_| carries(self.p, &obj.borrow().ty.get_type()));
-            self.emit(Step::Assign { from, to });
+            self.assign_new(from, to);
         }
     }
 
@@ -154,10 +255,7 @@ impl<'t> Lowering<'_, '_, 't> {
                 type_of(self.p, iter),
                 Some(Type::Vec(_) | Type::Array(..) | Type::Ptr(..))
             ) {
-                self.emit(Step::Run {
-                    value: items,
-                    token: iter.token,
-                });
+                self.run(Some(items), iter.token, describe(iter), iter.token, false);
             }
             self.emit(Step::Use(items));
         }

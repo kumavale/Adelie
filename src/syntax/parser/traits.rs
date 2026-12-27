@@ -188,13 +188,7 @@ impl<'a> Parser<'a> {
             || self.is_std_attr()
         {
             if self.is_assoc_item() {
-                // `parse_assoc_items`で、既に解析している
-                while !self.eat(TokenKind::Semi)
-                    && !self.check(TokenKind::CloseDelim(Delimiter::Brace))
-                    && !self.is_eof()
-                {
-                    self.bump();
-                }
+                self.skip_assoc_item();
                 continue;
             }
             let attr = if self.is_std_attr() {
@@ -245,6 +239,24 @@ impl<'a> Parser<'a> {
     /// `type`は予約語ではない
     fn is_assoc_item(&self) -> bool {
         matches!(self.token_kind(), TokenKind::Identifier(name) if name == "type")
+    }
+
+    /// `parse_assoc_items`で既に解析した、`type Item = [i32; 3];`などを読み飛ばす
+    fn skip_assoc_item(&mut self) {
+        let mut depth = 0;
+        while !self.is_eof() {
+            match self.token_kind() {
+                TokenKind::OpenDelim(_) => depth += 1,
+                TokenKind::CloseDelim(_) if depth == 0 => return,
+                TokenKind::CloseDelim(_) => depth -= 1,
+                TokenKind::Semi if depth == 0 => {
+                    self.bump();
+                    return;
+                }
+                _ => (),
+            }
+            self.bump();
+        }
     }
 
     /// `parse_impl_body`の中の関連型。関数より後ろに書いてもよいので、先に全てを解析する
@@ -342,7 +354,23 @@ impl<'a> Parser<'a> {
         }
     }
 
+    /// `ty`に含まれる型引数を、`type_params`にある、同じ名前のものに置き換える
+    fn renumber_params(&self, ty: &RRType) {
+        match ty.get_type() {
+            Type::Param(param) => self
+                .type_params
+                .iter()
+                .filter(|other| other.name == param.name)
+                .for_each(|other| ty.set_type(Type::Param(other.clone()))),
+            ty => ty
+                .contents()
+                .into_iter()
+                .for_each(|ty| self.renumber_params(ty)),
+        }
+    }
+
     pub(super) fn parse_item_impl(&mut self) {
+        let first_type = self.named_types.len();
         let (generics, mut bounds) = self.parse_generic_params(false, vec![]);
         let is_end = |token: &&Token| {
             matches!(
@@ -406,20 +434,22 @@ impl<'a> Parser<'a> {
                 }
             }
             self.type_params.sort_by_key(|param| param.index);
-            for bound in &bounds {
-                let Type::Param(param) = bound.ty.get_type() else {
-                    continue;
-                };
-                self.type_params
-                    .iter()
-                    .filter(|other| other.name == param.name)
-                    .for_each(|other| bound.ty.set_type(Type::Param(other.clone())));
-            }
+            // `I: Iterator<Item = A<T>>`の`A<T>`は、名前が指す型に、まだ置き換えていない
+            let written = self.named_types[first_type..].iter();
+            written
+                .flat_map(|named_type| &named_type.args)
+                .chain(bounds.iter().flat_map(|bound| {
+                    let assoc = bound.assoc.iter().map(|(_, ty)| ty);
+                    [&bound.ty].into_iter().chain(assoc)
+                }))
+                .for_each(|ty| self.renumber_params(ty));
             self_ty = self.named_type(ty_path.clone(), args.clone(), false, token);
+            if !args.is_empty() || !generics.is_empty() {
+                self.generic_impls.push((self_ty.clone(), generics, token));
+            }
             if !args.is_empty() {
                 // `Self::new`は、`A::<T>::new`と同じ
                 ty_path.generics.push((ty_path.segments.len() - 1, args));
-                self.generic_impls.push((self_ty.clone(), generics, token));
             }
             path = ty_path;
         }

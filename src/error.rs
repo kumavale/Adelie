@@ -1,11 +1,11 @@
 //! エラーと警告の報告
 
-use crate::program::class::ClassKind;
 use crate::program::types::{RefKind, Type};
 use crate::snippet::snippet;
 use crate::syntax::ast::BinaryOpKind;
 use crate::syntax::token::{Token, TokenKind};
 use std::cell::RefCell;
+use std::io::{self, Write};
 
 /// エラーは`Errors`に報告済みなので、`Err`は値を持たない
 pub type Result<T> = std::result::Result<T, ()>;
@@ -76,8 +76,8 @@ impl Errors {
                 print_message(&format!("\x1b[34m  =\x1b[0m help: {help}"), color);
             }
             #[cfg(debug_assertions)]
-            eprintln!("[reported at {}]", aderr.reported_at);
-            eprintln!();
+            print_line(&format!("[reported at {}]", aderr.reported_at));
+            print_line("");
         }
     }
 }
@@ -158,10 +158,16 @@ pub fn is_bidi_control(c: char) -> bool {
 /// `message`の色は、エスケープシーケンスで書く。`color`が`false`の場合は、取り除いて表示する
 fn print_message(message: &str, color: bool) {
     if color {
-        eprintln!("{message}");
+        print_line(message);
     } else {
-        eprintln!("{}", remove_colors(message));
+        print_line(&remove_colors(message));
     }
+}
+
+/// 標準エラー出力に、1行を表示する。
+/// `head`などが途中で読むのをやめると、表示できなくなるが、コンパイルには影響しないので無視する
+pub fn print_line(line: &str) {
+    let _ = writeln!(io::stderr(), "{line}");
 }
 
 fn remove_colors(message: &str) -> String {
@@ -283,11 +289,14 @@ pub fn e0012(at: Location, expect: &Type, actual: &Type) {
         format!("expected `{}`, found `{}`", expect, actual)
     };
     at.report(AdErrorKind::Deny, Some(12), message);
-    if let (Type::Ptr(_, expect), Type::Ptr(_, actual)) = (expect, actual)
+    if let (Type::Ptr(kind, expect), Type::Ptr(_, actual)) = (expect, actual)
         && let Type::Box(content) = actual.get_type()
         && content == *expect
     {
-        at.help("to use the content of `Box`, write `&**x`");
+        at.help(match kind {
+            RefKind::Shared => "to use the content of `Box`, write `&**x`",
+            RefKind::Mut => "to use the content of `Box`, write `&mut **x`",
+        });
     }
     if let (Type::Ptr(RefKind::Mut, expect), Type::Ptr(RefKind::Shared, actual)) = (expect, actual)
         && expect.get_type().accepts(&actual.get_type())
@@ -295,7 +304,8 @@ pub fn e0012(at: Location, expect: &Type, actual: &Type) {
         at.help("write `&mut` instead of `&` to allow changing the value");
     }
     let (expect, actual) = (expect.clone().auto_deref(), actual.clone().auto_deref());
-    if matches!(actual, Type::Owned(_)) && matches!(expect, Type::Class(ClassKind::Disposable, ..))
+    if matches!(actual, Type::Owned(_))
+        && matches!(&expect, Type::Class(kind, ..) if kind.is_disposable())
     {
         at.help("use `Shared::new(&x)` to refer to the value without owning it, or `Shared::leak(x)` to give up the ownership");
     } else if matches!(actual, Type::Owned(_)) && expect == Type::system_class("Object") {

@@ -15,6 +15,8 @@ The syntax of Adelie is based on Rust. The main differences from Rust are as fol
 - The memory is managed by the garbage collector of .NET.
 - Expressions, blocks, types and so on can be nested up to 500 levels deep. This includes the number of chained operators, as in `a + b + c`.
 - A function can have up to 1000 parameters, and a variant of an enum can have up to 1000 fields.
+- The [bounds](trait.md#trait-bounds) of `impl`s can be nested up to 128 levels deep. For example, if `Vec<T>: Show` requires `T: Show`, `Vec<Vec<i32>>: Show` has two levels.
+- A name can have up to 255 characters.
 
 The following syntax is not supported yet.
 

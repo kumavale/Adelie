@@ -4,7 +4,7 @@ use crate::dotnet::assembly::assembly_name;
 use crate::error::{Location, e0000, e0005};
 use crate::program::Program;
 use crate::program::assoc::is_assoc_name;
-use crate::program::class::{Class, ClassKind, LangType};
+use crate::program::class::LangType;
 use crate::program::namespace::{FOREIGN_MODULE, Visibility};
 use crate::program::resolve::{Def, NameKind};
 use crate::program::types::Type;
@@ -44,14 +44,28 @@ impl<'a> Parser<'a> {
         }
     }
 
+    /// 変数の名前が、`enum`の値の名前と重なっていないかを調べる。`let None = x;`で、
+    /// 全ての値が当てはまる変数を宣言してしまわないようにする
+    pub(super) fn check_variable_names(&self, program: &Program<'a>) {
+        for (path, token) in &self.uppercase_variables {
+            let def = program.find_def(path, NameKind::Value);
+            if let Ok(Def::Variant(..) | Def::Constructor(..)) = def {
+                let at = Location::new(&self.errors, token);
+                let name = path.name();
+                let message = format!("`{name}` is a value of an enum, not a variable");
+                e0000(at, &message);
+                at.help("use another name for the variable, or `match` to compare the value");
+            }
+        }
+    }
+
     /// 型引数のある構造体の`impl`は、全ての型引数に対して書かなければならない
     pub(super) fn check_impls(&self) {
         for (self_ty, generics, token) in &self.generic_impls {
             let ty = self_ty.get_type();
             let args = ty.type_args();
             // 他の型の場合や、名前が見つからない場合は、既にエラーを報告している
-            if !matches!(ty, Type::Class(_, None, ..))
-                || args.is_empty()
+            if !matches!(ty, Type::Class(_, None, ..) | Type::Enum(None, ..))
                 || args
                     .iter()
                     .any(|arg| matches!(arg.get_type(), Type::RRIdent(_)))
@@ -104,28 +118,37 @@ impl<'a> Parser<'a> {
         }
     }
 
-    /// 自分自身を直接含む構造体と`enum`は、大きさが決まらない
+    /// 自分自身を直接含む構造体と`enum`は、大きさが決まらない。
+    /// 型引数が大きくなり続ける、同じ型を含むものは、型の数が決まらない
     pub(super) fn check_recursive_structs(&self, program: &Program<'a>) {
         for (ty, token) in &self.structs {
-            if program.embeds_itself(ty) {
-                let at = Location::new(&self.errors, token);
-                let kind = if program
-                    .find_class(ty)
-                    .is_some_and(|cl| cl.borrow().variants.is_some())
-                {
-                    "enum"
-                } else {
-                    "struct"
-                };
-                e0000(
-                    at,
-                    &format!(
-                        "the {kind} `{}` contains itself, so its size is infinite",
-                        token[0].kind
-                    ),
-                );
-                at.help("put the value in `Box` or `Vec`");
-            }
+            let (reason, help) = if program.embeds_itself(ty) {
+                (
+                    ", so its size is infinite",
+                    "put the value in `Box` or `Vec`",
+                )
+            } else if program.expands_itself(ty) {
+                (
+                    " with generic arguments that grow without end",
+                    "use the same generic arguments as the declaration",
+                )
+            } else {
+                continue;
+            };
+            let at = Location::new(&self.errors, token);
+            let kind = if program
+                .find_class(ty)
+                .is_some_and(|cl| cl.borrow().variants.is_some())
+            {
+                "enum"
+            } else {
+                "struct"
+            };
+            e0000(
+                at,
+                &format!("the {kind} `{}` contains itself{reason}", token[0].kind),
+            );
+            at.help(help);
         }
     }
 
@@ -159,7 +182,7 @@ impl<'a> Parser<'a> {
                         if cl.borrow().find_fn(&func.name).is_some()
                             || cl.borrow().find_variant(&func.name).is_some()
                         {
-                            e0005(Location::new(&self.errors, token), &func.name);
+                            e0005(Location::new(&self.errors, func.token), &func.name);
                         }
                     }
                     cl.borrow_mut().impls.push(Rc::new(impl_item));
@@ -200,7 +223,7 @@ impl<'a> Parser<'a> {
                         if ed.fields.iter().any(|field| field.name == func.name)
                             || program.find_extension(&ed.ty(), &func.name).is_some()
                         {
-                            e0005(Location::new(&self.errors, token), &func.name);
+                            e0005(Location::new(&self.errors, func.token), &func.name);
                         }
                         Rc::get_mut(func).unwrap().extends = Some(ed.ty());
                     }
@@ -241,22 +264,14 @@ impl<'a> Parser<'a> {
                         .filter(|attr| attr.find_item("lang").is_some())
                         .find_map(|attr| LangType::from_name(attr.find_value("name")?));
                 }
-                let is_nested = |cl: &Class| matches!(cl.kind, ClassKind::NestedClass(_));
-                for cl in std::mem::take(&mut cl.nested_class).into_iter().chain([cl]) {
-                    // 入れ子のクラスは、同じ名前の普通のクラスがあってもよい
-                    let has_same_class = ns.classes.iter().any(|other| {
-                        other.borrow().name == cl.name
-                            && is_nested(&other.borrow()) == is_nested(&cl)
-                    });
-                    if has_same_class
-                        || !is_nested(&cl)
-                            && (ns.find_enum(&cl.name).is_some()
-                                || ns.find_trait(&cl.name).is_some()
-                                || ns.find_child(&cl.name).is_some())
-                    {
-                        report_duplicated(&cl.name);
-                    }
-                    let is_foreign = cl.reference.is_some();
+                if ns.find_item(&cl.name, NameKind::Type).is_some() {
+                    report_duplicated(&cl.name);
+                }
+                // 入れ子のクラスの重複は、`Parser::parse_item_class`で調べている
+                let mut pending = vec![cl];
+                while let Some(mut cl) = pending.pop() {
+                    pending.append(&mut cl.nested_class);
+                    let is_foreign = cl.reference.is_some() || cl.is_nested();
                     let cl = Rc::new(RefCell::new(cl));
                     ns.push_class(Rc::clone(&cl));
                     if is_foreign {

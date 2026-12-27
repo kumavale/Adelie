@@ -11,6 +11,8 @@ pub enum ErrorKind {
     PermissionDenied,
     /// パスに使えない文字を含むなど、引数が正しくない
     InvalidInput,
+    /// UTF-8として正しくない
+    InvalidData,
     /// 他のプログラムが使っている場合など
     Other,
 }
@@ -30,7 +32,10 @@ impl Error {
         let kind = match exception.GetType().get_FullName() {
             "System.IO.FileNotFoundException" | "System.IO.DirectoryNotFoundException" => ErrorKind::NotFound,
             "System.UnauthorizedAccessException" => ErrorKind::PermissionDenied,
-            "System.ArgumentException" | "System.ArgumentNullException" | "System.NotSupportedException" => ErrorKind::InvalidInput,
+            "System.ArgumentException" | "System.ArgumentNullException" | "System.NotSupportedException" | "System.IO.PathTooLongException" => ErrorKind::InvalidInput,
+            "System.Text.DecoderFallbackException" | "System.Text.EncoderFallbackException" => ErrorKind::InvalidData,
+            // Windowsの`ERROR_INVALID_NAME`。パスに使えない文字を含む場合
+            _ if exception.get_HResult() == -2147024773 => ErrorKind::InvalidInput,
             _ => ErrorKind::Other,
         };
         Error::new(kind, exception.get_Message())

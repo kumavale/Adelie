@@ -14,7 +14,7 @@ fn main() {
 }
 ```
 
-The types of literals are also determined by how they are used. If that does not determine it, an integer is `i32`, and a floating-point number is `f64`.
+The types of literals are also determined by how they are used. If only one `impl` of a [trait](trait.md) fits the value, its type is determined by that `impl`. If nothing determines it, an integer is `i32`, and a floating-point number is `f64`.
 
 ```rust
 fn main() {

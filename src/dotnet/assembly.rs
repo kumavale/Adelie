@@ -3,9 +3,9 @@
 //! .NETのライブラリは、.NET SDKに含まれる参照用のアセンブリ(`packs/*.Ref`)から読む
 
 use crate::dotnet::metadata::{AttributeCtors, Metadata, Method, Scope, TypeDef, TypeToken};
-use crate::dotnet::nuget_packages;
+use crate::dotnet::{STD_NAME, nuget_packages};
 use std::cell::OnceCell;
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::{env, fs};
 
@@ -87,6 +87,10 @@ impl Assembly {
         }
     }
 
+    fn is_linked(&self) -> bool {
+        self.framework.is_none()
+    }
+
     fn linked(linked: &LinkedAssembly) -> Self {
         let assembly = Assembly::new(linked.meta.assembly_name(), &linked.path, None);
         assembly.meta.set(Some(linked.meta.clone())).unwrap();
@@ -124,9 +128,11 @@ const CORE_ASSEMBLIES: [&str; 3] = ["System.Runtime", "System.Console", "System.
 #[derive(Debug)]
 pub struct Assemblies {
     list: Vec<Assembly>,
+    /// 自作のアセンブリの型
+    linked: Index,
     /// `CORE_ASSEMBLIES`の型
     core: Index,
-    /// 全ての型。`core`にない型を探す時に作る
+    /// .NETの全ての型。`core`にない型を探す時に作る
     all: OnceCell<Index>,
     has_windows_desktop: bool,
 }
@@ -136,7 +142,8 @@ pub struct Assemblies {
 struct Index {
     /// 名前空間を含む名前から、型を探す表。他の型の中にある型は含まない
     types: HashMap<String, Vec<TypeId>>,
-    namespaces: HashSet<String>,
+    /// 型がある名前空間。その外側の名前空間は含まない
+    namespaces: BTreeSet<String>,
 }
 
 impl Index {
@@ -155,10 +162,8 @@ impl Index {
                 if !def.is_public() {
                     continue;
                 }
-                let mut namespace = def.namespace;
-                while !namespace.is_empty() && !index.namespaces.contains(namespace) {
-                    index.namespaces.insert(namespace.to_string());
-                    namespace = namespace.rsplit_once('.').map_or("", |(outer, _)| outer);
+                if !def.namespace.is_empty() && !index.namespaces.contains(def.namespace) {
+                    index.namespaces.insert(def.namespace.to_string());
                 }
                 index
                     .types
@@ -168,6 +173,13 @@ impl Index {
             }
         }
         index
+    }
+
+    fn has_namespace(&self, name: &str) -> bool {
+        let inner = format!("{name}.");
+        self.namespaces.contains(name)
+            || (self.namespaces.range(inner.clone()..).next())
+                .is_some_and(|found| found.starts_with(&inner))
     }
 }
 
@@ -208,6 +220,7 @@ impl Assemblies {
         let windows_desktop = find_framework(WINDOWS_DESKTOP, Some(netcore.major));
         let mut assemblies = Assemblies {
             list: vec![],
+            linked: Index::default(),
             core: Index::default(),
             all: OnceCell::new(),
             has_windows_desktop: windows_desktop.is_some(),
@@ -223,14 +236,11 @@ impl Assemblies {
             .filter(|linked| !assemblies.has_assembly(linked.meta.assembly_name()))
             .map(Assembly::linked)
             .collect::<Vec<_>>();
-        // 自作のアセンブリにある型を優先する
-        assemblies.core = Index::new(&linked, |_| true);
-        assemblies.list.splice(0..0, linked);
-        if assemblies.core.types.is_empty() {
-            assemblies.core = Index::new(&assemblies.list, |assembly| {
-                CORE_ASSEMBLIES.contains(&assembly.name.as_str())
-            });
-        }
+        assemblies.list.extend(linked);
+        assemblies.linked = Index::new(&assemblies.list, Assembly::is_linked);
+        assemblies.core = Index::new(&assemblies.list, |assembly| {
+            CORE_ASSEMBLIES.contains(&assembly.name.as_str())
+        });
         Ok(assemblies)
     }
 
@@ -260,22 +270,49 @@ impl Assemblies {
     }
 
     fn all(&self) -> &Index {
-        self.all.get_or_init(|| Index::new(&self.list, |_| true))
+        self.all
+            .get_or_init(|| Index::new(&self.list, |assembly| !assembly.is_linked()))
     }
 
+    /// プログラムに書かれた名前が指すもの。自作のアセンブリにある型を優先する。
     /// `name`は、名前空間を含み、型引数の数を含まない名前
-    pub fn find_named(&self, name: &str) -> Option<Named> {
+    pub fn find_named(&self, name: &str) -> Result<Option<Named>, String> {
         let find = |index: &Index| {
             let types = (0..=MAX_ARITY)
-                .filter_map(|arity| index.types.get(&with_arity(name, arity))?.first().copied())
-                .collect::<Vec<_>>();
-            if types.is_empty() {
-                index.namespaces.contains(name).then_some(Named::Namespace)
+                .filter_map(|arity| index.types.get(&with_arity(name, arity)))
+                .map(|types| self.single(name, types))
+                .collect::<Result<Vec<_>, _>>()?;
+            Ok(if types.is_empty() {
+                index.has_namespace(name).then_some(Named::Namespace)
             } else {
                 Some(Named::Types(types))
-            }
+            })
         };
-        find(&self.core).or_else(|| find(self.all()))
+        for index in [&self.linked, &self.core] {
+            if let Some(named) = find(index)? {
+                return Ok(Some(named));
+            }
+        }
+        find(self.all())
+    }
+
+    /// 同じ名前の`types`のうち、名前だけで指せるもの。複数の自作のアセンブリにある場合は、どれなのかが決まらない
+    fn single(&self, name: &str, types: &[TypeId]) -> Result<TypeId, String> {
+        let first = types[0];
+        let is_other = |id: &&TypeId| id.assembly != first.assembly;
+        match types.iter().find(is_other) {
+            Some(other) if self.is_linked(first) => {
+                let mut names = [first, *other].map(|id| self.assembly_name(id));
+                names.sort();
+                Err(format!(
+                    "`{}` is ambiguous, because it is in both `{}.dll` and `{}.dll`",
+                    name.replace('.', "::"),
+                    names[0],
+                    names[1]
+                ))
+            }
+            _ => Ok(first),
+        }
     }
 
     pub fn has_windows_desktop(&self) -> bool {
@@ -286,17 +323,37 @@ impl Assemblies {
         self.list.iter().any(|assembly| assembly.name == name)
     }
 
-    /// `name`は、名前空間を含む名前
+    /// .NETのライブラリの型。`name`は、名前空間を含む名前
     pub fn find(&self, name: &str) -> Option<TypeId> {
         let find = |index: &Index| index.types.get(name)?.first().copied();
         find(&self.core).or_else(|| find(self.all()))
     }
 
+    /// `dll`という名前のアセンブリの型。`name`は、名前空間を含む名前。
+    /// 型が別のアセンブリに移されている場合もあるので、見つからなければ、名前だけで探す
+    pub fn find_in(&self, dll: &str, name: &str) -> Option<TypeId> {
+        self.find_exact(dll, name)
+            .or_else(|| self.find(name))
+            .or_else(|| match self.linked.types.get(name)?[..] {
+                [id] => Some(id),
+                _ => None,
+            })
+    }
+
+    fn find_exact(&self, dll: &str, name: &str) -> Option<TypeId> {
+        let find = |index: &Index| {
+            let mut types = index.types.get(name)?.iter();
+            types.find(|id| self.assembly_name(**id) == dll).copied()
+        };
+        find(&self.linked)
+            .or_else(|| find(&self.core))
+            .or_else(|| find(self.all()))
+    }
+
     /// 名前空間を含まない名前が`name`の型の、名前空間を含む名前
     pub fn find_by_simple_name(&self, name: &str) -> HashSet<&str> {
-        self.all()
-            .types
-            .keys()
+        (self.linked.types.keys())
+            .chain(self.all().types.keys())
             .map(|full| strip_arity(full))
             .filter(|full| {
                 full.strip_suffix(name)
@@ -350,6 +407,11 @@ impl Assemblies {
         &self.list[id.assembly].name
     }
 
+    /// 自作のアセンブリの型か
+    pub fn is_linked(&self, id: TypeId) -> bool {
+        self.list[id.assembly].is_linked()
+    }
+
     /// `assembly`番目のアセンブリの中で、`token`が指す型。ジェネリック型の実体の場合は、その定義
     pub fn resolve(&self, assembly: usize, token: TypeToken) -> Option<TypeId> {
         self.resolve_nested(assembly, token, MAX_NESTING)
@@ -364,26 +426,17 @@ impl Assemblies {
             TypeToken::Ref(row) => {
                 let (namespace, name, scope) = meta.type_ref(row);
                 let full_name = full_name(namespace, name);
-                let find = |is_target: &dyn Fn(&TypeId) -> bool| {
-                    let find_in = |index: &Index| {
-                        index
-                            .types
-                            .get(&full_name)?
-                            .iter()
-                            .find(|id| is_target(id))
-                            .copied()
-                    };
-                    find_in(&self.core).or_else(|| find_in(self.all()))
-                };
                 match scope {
                     Scope::Nested(outer) => {
                         let outer = TypeToken::Ref(outer);
                         self.find_nested(self.resolve_nested(assembly, outer, depth)?, name)
                     }
-                    // 型が別のアセンブリに移されている場合もあるので、見つからなければ、名前だけで探す
-                    Scope::Assembly(scope) => find(&|id| self.assembly_name(*id) == scope)
-                        .or_else(|| self.find(&full_name)),
-                    Scope::ThisAssembly => find(&|id| id.assembly == assembly),
+                    Scope::Assembly(scope) if self.has_assembly(scope) => {
+                        self.find_in(scope, &full_name)
+                    }
+                    // 参照しているアセンブリがない場合に、別の自作のアセンブリにある同じ名前の型を使ってはならない
+                    Scope::Assembly(_) => self.find(&full_name),
+                    Scope::ThisAssembly => self.find_exact(&self.list[assembly].name, &full_name),
                 }
             }
             TypeToken::Spec(row) => {
@@ -400,11 +453,12 @@ impl Assemblies {
         self.resolve(id.assembly, self.def(id).extends?)
     }
 
-    /// 継承元の型を、近い順に並べたもの。壊れたアセンブリで循環している場合は、途中までになる
+    /// 継承元の型を、近い順に並べたもの。壊れたアセンブリで循環している場合と、`MAX_NESTING`個を超える場合は、途中までになる
     pub fn bases(&self, id: TypeId) -> Vec<TypeId> {
         let mut bases = vec![];
         while let Some(base) = self.base(*bases.last().unwrap_or(&id))
             && !bases.contains(&base)
+            && bases.len() < MAX_NESTING
         {
             bases.push(base);
         }
@@ -486,6 +540,28 @@ fn find_framework(name: &str, major: Option<u32>) -> Option<(Version, PathBuf)> 
     })
 }
 
+/// `frameworks`に、`name`のアセンブリが含まれるか。.NETは、アセンブリの名前の大文字と小文字を区別しない
+pub fn is_framework_assembly(name: &str, frameworks: &[Framework]) -> bool {
+    // 参照用のアセンブリにはない、内部のアセンブリ
+    let is_private = name.to_ascii_lowercase().starts_with("system.private.");
+    let has_file = |dir: &Path| {
+        fs::read_dir(dir).is_ok_and(|mut entries| {
+            entries.any(|entry| {
+                entry.is_ok_and(|entry| {
+                    entry
+                        .file_name()
+                        .eq_ignore_ascii_case(format!("{name}.dll"))
+                })
+            })
+        })
+    };
+    is_private
+        || frameworks
+            .iter()
+            .filter_map(|framework| find_framework(framework.name, None))
+            .any(|(_, dir)| has_file(&dir))
+}
+
 /// `dir`の中にある、名前がバージョンになっているディレクトリのうち、`find`で見つかる最も新しいもの
 pub fn find_newest(
     dir: &Path,
@@ -519,8 +595,8 @@ pub fn find_apphost() -> Result<PathBuf, &'static str> {
 }
 
 /// .NETがインストールされている可能性がある場所。プログラムの実行に使われる、`PATH`にあるものを優先する。
-/// `PATH`には、空の項目や相対パスが入っていることがある。コンパイルするプログラムと一緒に置かれた偽物を使わないように、無視する
-fn dotnet_roots() -> Vec<PathBuf> {
+/// 環境変数には、空の項目や相対パスが入っていることがある。コンパイルするプログラムと一緒に置かれた偽物を使わないように、無視する
+pub fn dotnet_roots() -> Vec<PathBuf> {
     let path = env::var_os("PATH").unwrap_or_default();
     let mut roots = env::split_paths(&path)
         .filter(|dir| dir.is_absolute())
@@ -543,6 +619,7 @@ fn dotnet_roots() -> Vec<PathBuf> {
         .map(PathBuf::from),
     );
     roots.extend(env::home_dir().map(|home| home.join(".dotnet")));
+    roots.retain(|root| root.is_absolute());
     roots
 }
 
@@ -591,13 +668,37 @@ pub fn load_linked(
             continue;
         }
         let data = fs::read(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+        let name = path.file_stem().unwrap_or_default();
+        let has_same_name = |linked: &&LinkedAssembly| {
+            (linked.path.file_stem()).is_some_and(|other| other.eq_ignore_ascii_case(name))
+        };
+        if let Some(LinkedAssembly { path: other, .. }) = linked.iter().find(has_same_name) {
+            // `adelie_std.dll`は、このコンパイラが作ったものを使う
+            if name.eq_ignore_ascii_case(STD_NAME)
+                || fs::read(other).is_ok_and(|other| other == data)
+            {
+                continue;
+            }
+            return Err(format!(
+                "`{}` and `{}` are different files, but .NET can use only one assembly with the same name",
+                other.display(),
+                path.display()
+            ));
+        }
         let meta = Metadata::parse(data)
             .ok_or_else(|| format!("{}: not a .NET assembly", path.display()))?;
-        if !is_valid_assembly_name(meta.assembly_name()) {
+        let assembly_name = meta.assembly_name();
+        if !is_valid_assembly_name(assembly_name) {
             return Err(format!(
-                "{}: invalid assembly name `{}`",
+                "{}: invalid assembly name `{assembly_name}`",
                 path.display(),
-                meta.assembly_name()
+            ));
+        }
+        // .NETは、`アセンブリの名前.dll`というファイルだけを探す
+        if !name.eq_ignore_ascii_case(assembly_name) {
+            return Err(format!(
+                "`{}` contains the assembly `{assembly_name}`: rename the file to `{assembly_name}.dll`",
+                path.display(),
             ));
         }
         paths.extend(

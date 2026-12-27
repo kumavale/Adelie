@@ -4,6 +4,7 @@ use crate::analysis::typing::infer::{
     check_known, infer_assoc_types, push_projection, type_inference_both,
 };
 use crate::analysis::typing::pattern::typing_pattern;
+use crate::analysis::typing::value::range_callee;
 use crate::analysis::typing::{declare_temporary, typing};
 use crate::error::{Result, e0000};
 use crate::program::Program;
@@ -36,19 +37,31 @@ fn typing_iter(st: &RefCell<SymbolTable>, p: &Program, iter: Node) -> Result<RRT
     let declare = |ty: &RRType| declare_temporary(st, p.next_temporary(), ty);
     let index_ty = RRType::new(Type::Numeric(Numeric::I32));
     let token = iter.token;
-    if let NodeKind::Range { begin, end, .. } = iter.kind {
+    let ty = if let NodeKind::Range {
+        begin,
+        end,
+        is_inclusive,
+        callee,
+    } = iter.kind
+    {
         let begin_ty = typing(*begin, st, p, Access::Value)?;
         declare(&begin_ty);
         let end_ty = typing(*end, st, p, Access::Value)?;
         declare(&end_ty);
         type_inference_both(p, &begin_ty, &end_ty);
-        return Ok(if end_ty.get_type() == Type::Never {
-            end_ty
-        } else {
-            begin_ty
-        });
-    }
-    let ty = typing(iter, st, p, Access::Value)?;
+        let ty = begin_ty.get_type();
+        if end_ty.get_type() == Type::Never {
+            return Ok(end_ty);
+        }
+        if matches!(ty, Type::Numeric(_) | Type::Char) || !p.implements(&ty, StdTrait::Step) {
+            return Ok(begin_ty);
+        }
+        // 型引数などの場合は、範囲の値を作って繰り返す
+        let range = range_callee(p, begin_ty, is_inclusive);
+        callee.borrow_mut().insert(range).result_type()
+    } else {
+        typing(iter, st, p, Access::Value)?
+    };
     let item_ty = match ty.get_type().auto_deref() {
         Type::Never => return Ok(ty),
         Type::Vec(item_ty) | Type::Array(item_ty, _) => match ty.get_type().ref_kind() {
@@ -58,8 +71,7 @@ fn typing_iter(st: &RefCell<SymbolTable>, p: &Program, iter: Node) -> Result<RRT
         other => {
             check_known(p.at(token), &other)?;
             if !matches!(ty.get_type(), Type::Ptr(..))
-                && p.infer_assoc_types(&other, &StdTrait::Iterator.ty())
-                    .is_some()
+                && p.may_implement(&other, &StdTrait::Iterator.ty())
             {
                 let next = iterator_next(p, &other);
                 push_projection(p, &next);

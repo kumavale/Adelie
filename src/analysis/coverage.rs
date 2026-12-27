@@ -10,7 +10,7 @@ use crate::program::types::{Float, Type};
 use crate::syntax::ast::NodeKind;
 use crate::syntax::pattern::{Arm, Constructor, MatchKind, Pattern, PatternKind};
 use crate::syntax::token::{Delimiter, Token};
-use std::cell::{OnceCell, RefCell};
+use std::cell::{Cell, OnceCell, RefCell};
 use std::rc::Rc;
 
 /// 探す値の数の上限
@@ -18,6 +18,17 @@ const LIMIT: usize = 100;
 
 /// エラーに表示する値の数
 const SHOWN: usize = 3;
+
+/// 1つの`match`を調べる時に、表の中のパターンを見る回数の上限。
+/// 組み合わせの多いパターンでは、指数的に時間がかかることがある。
+/// 分岐ごとに、その上にある全ての分岐と比べるので、分岐の数の2乗を加える
+const MAX_STEPS: usize = 10_000_000;
+
+/// エラーに表示する、サロゲートの文字の先頭
+const SURROGATE: &str = "U+";
+
+/// 値のない型かを調べる時に、中を見る型の数の上限。自分自身を含む型もある
+const MAX_TYPES: usize = 1000;
 
 /// 変数の名前などを取り除いたパターン
 #[derive(Clone, Debug)]
@@ -71,6 +82,7 @@ pub fn check_arms(p: &Program, kind: MatchKind, token: &[Token], ty: &Type, arms
         );
         return p.at(token).help("add `_ => ..` for all the values");
     }
+    let reachable = Search::new(p, false, arms.len());
     let mut rows = vec![];
     let mut guarded = vec![];
     for (i, arm) in arms.iter().enumerate() {
@@ -79,15 +91,19 @@ pub fn check_arms(p: &Program, kind: MatchKind, token: &[Token], ty: &Type, arms
             let Some(pat) = lower(p, pattern, &ty) else {
                 return;
             };
-            let above = [&rows[..], &own_rows].concat();
-            if uncovered(
-                p,
+            // `(x, _) | (_, x) if x > 0`は、1つ目で条件が成り立たない場合に、2つ目も試す
+            let is_retried = arm.guard.is_some() && arm.pattern.has_variable_in_alternatives();
+            let own_rows_above = if is_retried { &[][..] } else { &own_rows };
+            let above = [&rows[..], own_rows_above].concat();
+            let rest = reachable.uncovered(
                 &above,
                 std::slice::from_ref(&pat),
                 std::slice::from_ref(&ty),
-            )
-            .is_empty()
-            {
+            );
+            if reachable.report_too_complex(token) {
+                return;
+            }
+            if rest.is_empty() {
                 return match kind {
                     MatchKind::IfLet { .. } | MatchKind::WhileLet if i > 0 => {
                         report_irrefutable(p, kind, &arms[0].pattern)
@@ -104,11 +120,13 @@ pub fn check_arms(p: &Program, kind: MatchKind, token: &[Token], ty: &Type, arms
         }
         .extend(own_rows);
     }
-    let missing = uncovered(p, &rows, &[Pat::Any], std::slice::from_ref(&ty))
+    let exhaustive = Search::new(p, true, arms.len());
+    let missing = exhaustive
+        .uncovered(&rows, &[Pat::Any], std::slice::from_ref(&ty))
         .into_iter()
         .map(|mut values| values.remove(0))
         .collect::<Vec<_>>();
-    if missing.is_empty() {
+    if exhaustive.report_too_complex(token) || missing.is_empty() {
         return;
     }
     let shown = missing
@@ -159,18 +177,19 @@ pub fn check_arms(p: &Program, kind: MatchKind, token: &[Token], ty: &Type, arms
         &format!("non-exhaustive patterns: {list} not covered"),
     );
     rows.extend(guarded);
-    p.at(token)
-        .help(&if uncovered(p, &rows, &[Pat::Any], &[ty]).is_empty() {
+    p.at(token).help(
+        &if exhaustive.uncovered(&rows, &[Pat::Any], &[ty]).is_empty() {
             "the arms with `if` do not cover any values, because the condition may be false"
                 .to_string()
-        } else if missing[0] == "_" {
+        } else if missing[0] == "_" || missing[0].contains(SURROGATE) {
             "add `_ => ..` for all the other values".to_string()
         } else {
             format!(
                 "add the arm `{} => ..`, or `_ => ..` for all the other values",
                 missing[0]
             )
-        });
+        },
+    );
 }
 
 /// `if let`か`while let`のパターンが、全ての値に当てはまることを報告する
@@ -410,111 +429,189 @@ fn expand(row: &[Pat]) -> Vec<Vec<Pat>> {
     }
 }
 
-/// `query`に当てはまり、`rows`のどれにも当てはまらない値の、エラーに表示する書き方。`types`は、それぞれの列の値の型
-fn uncovered(p: &Program, rows: &[Vec<Pat>], query: &[Pat], types: &[Type]) -> Vec<Vec<String>> {
-    let Some((ty, rest_types)) = types.split_first() else {
-        return if rows.is_empty() {
-            vec![vec![]]
-        } else {
-            vec![]
-        };
-    };
-    if let Pat::Or(_) = query[0] {
-        return expand(query)
-            .iter()
-            .flat_map(|query| uncovered(p, rows, query, types))
-            .take(LIMIT)
-            .collect();
-    }
-    let rows = rows.iter().flat_map(|row| expand(row)).collect::<Vec<_>>();
-    let used = rows
-        .iter()
-        .filter_map(|row| {
-            if let Pat::Kind(kind, _) = &row[0] {
-                Some(kind.clone())
-            } else {
-                None
-            }
-        })
-        .collect::<Vec<_>>();
-    // 数えられない値の場合は、パターンに書いたもの以外にも値がある
-    let kinds = if let Pat::Kind(kind, _) = &query[0] {
-        Some(vec![kind.clone()])
-    } else {
-        kinds_of(p, ty)
-    };
-    let is_countable = kinds.is_some();
-    let kinds = kinds.unwrap_or_else(|| {
-        used.iter()
-            .filter(|kind| **kind != Kind::Opaque)
-            .cloned()
-            .collect()
-    });
+/// パターンの表から、どの行にも当てはまらない値を探す
+struct Search<'p, 'a> {
+    p: &'p Program<'a>,
+    /// これまでに表の中のパターンを見た回数
+    steps: Cell<usize>,
+    max_steps: usize,
+    /// 値のない型を含む種類を除くか。`enum Never {}`の場合の`Some(_)`は、書かなくてもよいし、書いてもよい
+    skips_empty: bool,
+}
 
-    // どの行のパターンにも書いていない種類の値は、1列目が何にでも当てはまる行だけで決まる
-    let others = OnceCell::new();
-    let find_others = || {
-        others
-            .get_or_init(|| {
-                let rows = rows
-                    .iter()
-                    .filter(|row| matches!(row[0], Pat::Any))
-                    .map(|row| row[1..].to_vec())
-                    .collect::<Vec<_>>();
-                uncovered(p, &rows, &query[1..], rest_types)
-            })
-            .iter()
-    };
-    let mut found = vec![];
-    if is_countable && used.is_empty() && matches!(query[0], Pat::Any) {
-        return if kinds.is_empty() {
-            found
-        } else {
-            find_others()
-                .map(|rest| [&["_".to_string()], &rest[..]].concat())
-                .collect()
-        };
+impl<'p, 'a> Search<'p, 'a> {
+    fn new(p: &'p Program<'a>, skips_empty: bool, arms: usize) -> Self {
+        Search {
+            p,
+            steps: Cell::new(0),
+            max_steps: MAX_STEPS.saturating_add(arms.saturating_mul(arms)),
+            skips_empty,
+        }
     }
-    for kind in kinds.iter().flat_map(|kind| split(kind, &used)) {
-        let types = field_types(p, &kind, ty);
-        if matches!(query[0], Pat::Any) && !used.iter().any(|used| used.contains(&kind)) {
-            let value = describe(p, &kind, ty, vec!["_".to_string(); types.len()]);
-            found.extend(find_others().map(|rest| [std::slice::from_ref(&value), rest].concat()));
+
+    /// 上限まで調べても終わらなかった場合は、エラーを報告する
+    fn report_too_complex(&self, token: &[Token]) -> bool {
+        let is_too_complex = self.steps.get() > self.max_steps;
+        if is_too_complex {
+            let at = self.p.at(token);
+            e0000(at, "the patterns for this value are too complex to check");
+            at.help("split the value into variables, and use a `match` for each of them");
+        }
+        is_too_complex
+    }
+
+    /// `ty`型の値の種類。値のない種類は、`skips_empty`の場合は含まない
+    fn kinds_of(&self, ty: &Type) -> Option<Vec<Kind>> {
+        let p = self.p;
+        let mut kinds = kinds_of(p, ty)?;
+        if self.skips_empty {
+            kinds.retain(|kind| {
+                !field_types(p, kind, ty)
+                    .iter()
+                    .any(|ty| is_empty(p, ty, &mut 0))
+            });
+        }
+        Some(kinds)
+    }
+
+    /// `query`に当てはまり、`rows`のどれにも当てはまらない値の、エラーに表示する書き方。`types`は、それぞれの列の値の型
+    fn uncovered(&self, rows: &[Vec<Pat>], query: &[Pat], types: &[Type]) -> Vec<Vec<String>> {
+        let p = self.p;
+        let Some((ty, rest_types)) = types.split_first() else {
+            return if rows.is_empty() {
+                vec![vec![]]
+            } else {
+                vec![]
+            };
+        };
+        self.steps
+            .set(self.steps.get() + (rows.len() + 1) * types.len());
+        let is_any = |pat: &Pat| matches!(pat, Pat::Any);
+        if self.steps.get() > self.max_steps || rows.iter().any(|row| row.iter().all(is_any)) {
+            return vec![];
+        }
+        if let Pat::Or(_) = query[0] {
+            return expand(query)
+                .iter()
+                .flat_map(|query| self.uncovered(rows, query, types))
+                .take(LIMIT)
+                .collect();
+        }
+        let rows = rows.iter().flat_map(|row| expand(row)).collect::<Vec<_>>();
+        let used = rows
+            .iter()
+            .filter_map(|row| {
+                if let Pat::Kind(kind, _) = &row[0] {
+                    Some(kind.clone())
+                } else {
+                    None
+                }
+            })
+            .collect::<Vec<_>>();
+        // 数えられない値の場合は、パターンに書いたもの以外にも値がある
+        let kinds = if let Pat::Kind(kind, _) = &query[0] {
+            Some(vec![kind.clone()])
+        } else {
+            self.kinds_of(ty)
+        };
+        let is_countable = kinds.is_some();
+        let kinds = kinds.unwrap_or_else(|| {
+            used.iter()
+                .filter(|kind| **kind != Kind::Opaque)
+                .cloned()
+                .collect()
+        });
+
+        // どの行のパターンにも書いていない種類の値は、1列目が何にでも当てはまる行だけで決まる
+        let others = OnceCell::new();
+        let find_others = || {
+            others
+                .get_or_init(|| {
+                    let rows = rows
+                        .iter()
+                        .filter(|row| matches!(row[0], Pat::Any))
+                        .map(|row| row[1..].to_vec())
+                        .collect::<Vec<_>>();
+                    self.uncovered(&rows, &query[1..], rest_types)
+                })
+                .iter()
+        };
+        let mut found = vec![];
+        if is_countable && used.is_empty() && matches!(query[0], Pat::Any) {
+            return if kinds.is_empty() && self.skips_empty {
+                found
+            } else {
+                find_others()
+                    .map(|rest| [&["_".to_string()], &rest[..]].concat())
+                    .collect()
+            };
+        }
+        for kind in kinds.iter().flat_map(|kind| split(kind, &used)) {
+            let types = field_types(p, &kind, ty);
+            if matches!(query[0], Pat::Any) && !used.iter().any(|used| used.contains(&kind)) {
+                let value = describe(p, &kind, ty, vec!["_".to_string(); types.len()]);
+                found.extend(
+                    find_others().map(|rest| [std::slice::from_ref(&value), rest].concat()),
+                );
+                if found.len() >= LIMIT {
+                    break;
+                }
+                continue;
+            }
+            let rows = rows
+                .iter()
+                .filter_map(|row| specialize(row, &kind, types.len()))
+                .collect::<Vec<_>>();
+            let fields = if let Pat::Kind(_, fields) = &query[0] {
+                fields.clone()
+            } else {
+                vec![Pat::Any; types.len()]
+            };
+            let query = [&fields[..], &query[1..]].concat();
+            for mut values in self.uncovered(&rows, &query, &[&types[..], rest_types].concat()) {
+                let rest = values.split_off(types.len());
+                found.push([vec![describe(p, &kind, ty, values)], rest].concat());
+            }
             if found.len() >= LIMIT {
                 break;
             }
-            continue;
         }
-        let rows = rows
+        if !is_countable {
+            found.extend(find_others().map(|rest| [&["_".to_string()], &rest[..]].concat()));
+        }
+        found.truncate(LIMIT);
+        found
+    }
+}
+
+/// 値が1つもない型か。調べた型の数を、`count`に加える
+fn is_empty(p: &Program, ty: &Type, count: &mut usize) -> bool {
+    *count += 1;
+    if *count > MAX_TYPES {
+        return false;
+    }
+    // 基本型やライブラリの型には、必ず値がある
+    if !matches!(
+        ty,
+        Type::Never | Type::Enum(None, ..) | Type::Class(_, None, ..) | Type::Tuple(_)
+    ) {
+        return false;
+    }
+    let mut has_empty_field = |kind: &Kind| {
+        field_types(p, kind, ty)
             .iter()
-            .filter_map(|row| specialize(row, &kind, types.len()))
-            .collect::<Vec<_>>();
-        let fields = if let Pat::Kind(_, fields) = &query[0] {
-            fields.clone()
-        } else {
-            vec![Pat::Any; types.len()]
-        };
-        let query = [&fields[..], &query[1..]].concat();
-        for mut values in uncovered(p, &rows, &query, &[&types[..], rest_types].concat()) {
-            let rest = values.split_off(types.len());
-            found.push([vec![describe(p, &kind, ty, values)], rest].concat());
-        }
-        if found.len() >= LIMIT {
-            break;
-        }
-    }
-    if !is_countable {
-        found.extend(find_others().map(|rest| [&["_".to_string()], &rest[..]].concat()));
-    }
-    found.truncate(LIMIT);
-    found
+            .any(|ty| is_empty(p, ty, count))
+    };
+    *ty == Type::Never
+        || kinds_of(p, ty).is_some_and(|kinds| kinds.iter().all(&mut has_empty_field))
 }
 
 /// `ty`型の値のうち、`kind`のものを表すパターン。`fields`は、フィールドのパターン
 fn describe(p: &Program, kind: &Kind, ty: &Type, fields: Vec<String>) -> String {
     let describe_value = |value: i128| match ty {
+        // サロゲートは、文字のリテラルでは書けない
         Type::Char => char::from_u32(value as u32)
-            .map_or_else(|| format!("'\\u{{{value:x}}}'"), |c| format!("{c:?}")),
+            .map_or_else(|| format!("{SURROGATE}{value:X}"), |c| format!("{c:?}")),
         Type::Bool => (value == 1).to_string(),
         Type::Enum(..) => {
             let name = p.find_enum(ty).and_then(|ed| {

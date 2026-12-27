@@ -7,8 +7,8 @@ use crate::analysis::typing::{declare_temporary, typing};
 use crate::error::{Result, e0012};
 use crate::program::Program;
 use crate::program::object::SymbolTable;
-use crate::program::types::{RRType, Type};
-use crate::syntax::ast::{Access, Node, NodeKind};
+use crate::program::types::{Numeric, RRType, Type};
+use crate::syntax::ast::{Access, Node};
 use crate::syntax::pattern::{Arm, MatchKind};
 use std::cell::RefCell;
 
@@ -33,14 +33,10 @@ pub(super) fn typing_block(
     let mut diverges = false;
     st.borrow_mut().enter_scope();
     for stmt in stmts {
-        let is_return = matches!(stmt.kind, NodeKind::Return { .. });
         ty = typing(stmt, st, p, Access::Value)?;
         // この文で仮引数の型が決まった、前の文のクロージャ
         infer_closures(p);
         diverges |= ty.get_type() == Type::Never;
-        if is_return {
-            break;
-        }
     }
     st.borrow_mut().leave_scope();
     Ok(ty.or_never(diverges))
@@ -89,6 +85,11 @@ pub(super) fn typing_match(
         st.borrow_mut().enter_scope();
         typing_pattern(p, st, &pattern, &ty, None)?;
         if let Some(guard) = guard {
+            if pattern.has_variable_in_alternatives() {
+                // 条件が成り立たない場合に、次に試す`|`のパターンの番号
+                let index = RRType::new(Type::Numeric(Numeric::I32));
+                declare_temporary(st, p.next_temporary(), &index);
+            }
             typing_condition(st, p, guard)?;
         }
         let arm_ty = typing(body, st, p, Access::Value)?;

@@ -127,9 +127,10 @@
 //! 14. 前に付ける`-` `!` `&` `*`
 //! 15. 後ろに付ける`?` `.` `( )` `[ ]`
 
-use crate::error::{e0000, e0001, e0006, e0008};
+use crate::error::{e0000, e0001, e0006, e0008, e0019};
 use crate::program::assoc::assoc_name;
 use crate::program::class::ImplKind;
+use crate::program::object::OPERAND_PREFIX;
 use crate::program::types::{Float, Numeric, RRType, RefKind, Type};
 use crate::syntax::ast::{
     BinaryOpKind, Builtin, FieldName, Node, NodeKind, Path, ShortCircuitOpKind, UnaryOpKind,
@@ -164,7 +165,17 @@ impl<'a> Parser<'a> {
     /// 次にある演算子と、そのトークンの数。
     /// `Box<Box<i32>>`を解析できるように、`>`で始まる演算子は、字句解析では1文字ずつに分かれている
     fn peek_operator(&self) -> (&'a TokenKind, usize) {
-        let kinds = [0, 1, 2].map(|i| self.tokens.get(self.idx + i).map(|token| &token.kind));
+        // `> =`のように、間に空白がある場合は、別の演算子になる
+        let is_joined = |i: usize| {
+            let [left, right] = [&self.tokens[i - 1], &self.tokens[i]];
+            left.line == right.line && left.cur.end == right.cur.start
+        };
+        let kinds = [0, 1, 2].map(|i| {
+            let token = self.tokens.get(self.idx + i)?;
+            (self.idx + 1..=self.idx + i)
+                .all(is_joined)
+                .then_some(&token.kind)
+        });
         match kinds {
             [
                 Some(TokenKind::Gt),
@@ -202,34 +213,27 @@ impl<'a> Parser<'a> {
         };
         self.idx += len;
         forget_read(&lhs);
-        // `a += b` -> `a = a + b`。`b`で変数の値が変わることがある場合は、`b`を先に計算する
+        // `a += b` -> `a = a + b`。どちらかの計算で変数の値が変わることがある場合は、`b`を先に計算する
         let begin_rhs = self.idx;
         let mut rhs = self.parse_expr();
         let rhs_token = &self.tokens[begin_rhs..self.idx];
+        if !lhs.denotes_place() {
+            e0019(self.at(begin..self.idx));
+            return new_empty_node();
+        }
         let mut stmts = vec![];
-        if !has_no_effects(&rhs) {
+        let has_effects = !has_no_effects(&lhs);
+        if has_effects || !has_no_effects(&rhs) {
             rhs = self.bind(rhs, &mut stmts);
         }
-        let is_place = lhs.root_variable().is_some()
-            || matches!(
-                lhs.kind,
-                NodeKind::ArrayRef { .. }
-                    | NodeKind::UnaryOp {
-                        kind: UnaryOpKind::Deref,
-                        ..
-                    }
-            );
-        let lhs = if is_place {
-            self.bind_operands(lhs, &mut stmts)
-        } else {
-            lhs
-        };
+        let lhs = self.bind_operands(lhs, has_effects, &mut stmts);
         let value = new_binary_op_node(kind, lhs.clone(), rhs, rhs_token);
         self.new_assign(lhs, value, stmts, &self.tokens[begin..self.idx])
     }
 
     /// `stmts`の後の代入。`v[f()] = g()`は、`g()`を先に計算する。
-    /// 左辺の場所を先に求めると、右辺で`Vec`などが変わった時に、値を入れる場所がなくなってしまう
+    /// 左辺の場所を先に求めると、右辺で`Vec`などが変わった時に、値を入れる場所がなくなってしまう。
+    /// `f().x.y = g()`は、`f()`の値が参照かどうかを調べられるように、`f()`も変数に入れる
     fn new_assign(
         &mut self,
         lhs: Node<'a>,
@@ -242,12 +246,16 @@ impl<'a> Parser<'a> {
             | (_, NodeKind::Integer { .. } | NodeKind::Float { .. } | NodeKind::String { .. }) => {
                 true
             }
-            _ => is_fixed_place(&lhs) || has_no_effects(&lhs) && has_no_effects(&rhs),
+            _ => has_no_effects(&lhs) && has_no_effects(&rhs),
         };
         let rhs = if is_ordered {
             rhs
         } else {
             self.bind(rhs, &mut stmts)
+        };
+        let lhs = match lhs.kind {
+            NodeKind::Field { .. } => self.bind_operands(lhs, false, &mut stmts),
+            _ => lhs,
         };
         let assign = new_assign_node(lhs, rhs, token);
         if stmts.is_empty() {
@@ -261,7 +269,7 @@ impl<'a> Parser<'a> {
     fn bind(&mut self, node: Node<'a>, stmts: &mut Vec<Node<'a>>) -> Node<'a> {
         let token = node.token;
         let obj = self.declare_local(
-            format!("operand:{}", crate::seq!()),
+            format!("{OPERAND_PREFIX}{}", crate::seq!()),
             RRType::new(Type::Unknown),
             true,
         );
@@ -270,21 +278,35 @@ impl<'a> Parser<'a> {
     }
 
     /// 場所を表す式の途中にある式を、先に変数に入れて、その変数に置き換える。
-    /// 例えば`v[f()] += 1`の左辺を複製しても、`f()`を1回だけ呼ぶようにする
-    fn bind_operands(&mut self, node: Node<'a>, stmts: &mut Vec<Node<'a>>) -> Node<'a> {
+    /// 例えば`v[f()] += 1`の左辺を複製しても、`f()`を1回だけ呼ぶようにする。
+    /// `has_effects`の場合は、`v[i][f()] += 1`の`f()`で`i`の値が変わることがあるので、`i`も変数に入れる
+    fn bind_operands(
+        &mut self,
+        node: Node<'a>,
+        has_effects: bool,
+        stmts: &mut Vec<Node<'a>>,
+    ) -> Node<'a> {
         let token = node.token;
         match node.kind {
             NodeKind::Variable { .. } | NodeKind::Integer { .. } => node,
             NodeKind::Field { expr, ident, .. } => {
-                new_field_node(self.bind_operands(*expr, stmts), ident, token)
+                let expr = self.bind_operands(*expr, has_effects, stmts);
+                new_field_node(expr, ident, token)
             }
             NodeKind::UnaryOp {
                 kind: kind @ UnaryOpKind::Deref,
                 expr,
-            } => new_unary_op_node(kind, self.bind_operands(*expr, stmts), token),
+            } => {
+                let expr = self.bind_operands(*expr, has_effects, stmts);
+                new_unary_op_node(kind, expr, token)
+            }
             NodeKind::ArrayRef { expr, idx } => {
-                let expr = self.bind_operands(*expr, stmts);
-                let idx = self.bind_operands(*idx, stmts);
+                let expr = self.bind_operands(*expr, has_effects, stmts);
+                let idx = if has_effects && !matches!(idx.kind, NodeKind::Integer { .. }) {
+                    self.bind(*idx, stmts)
+                } else {
+                    self.bind_operands(*idx, has_effects, stmts)
+                };
                 new_array_ref_node(expr, idx, token)
             }
             _ => self.bind(node, stmts),
@@ -439,8 +461,15 @@ impl<'a> Parser<'a> {
         let mut node = self.parse_term();
         loop {
             let begin = self.idx;
-            node = if self.eat(TokenKind::Dot) {
-                let ident = self.expect_ident();
+            // 字句解析では、`.ctor`は1つのトークンになる
+            let is_ctor = self.eat_keyword(Keyword::Ctor);
+            let name_idx = begin + !is_ctor as usize;
+            node = if is_ctor || self.eat(TokenKind::Dot) {
+                let ident = if is_ctor {
+                    "ctor".to_string()
+                } else {
+                    self.expect_ident()
+                };
                 // `t.0(..)`は、メソッドではなく、フィールドの値の呼び出しになる
                 if ident.starts_with(|c: char| c.is_ascii_digit()) {
                     node = new_field_node(node, ident, &self.tokens[begin + 1..self.idx]);
@@ -465,10 +494,10 @@ impl<'a> Parser<'a> {
                         generics,
                         args,
                         &self.current_mod,
-                        &self.tokens[begin + 1..self.idx],
+                        &self.tokens[name_idx..self.idx],
                     )
                 } else {
-                    new_field_node(node, ident, &self.tokens[begin + 1..self.idx])
+                    new_field_node(node, ident, &self.tokens[name_idx..self.idx])
                 }
             } else if self.eat(TokenKind::OpenDelim(Delimiter::Bracket)) {
                 let idx = self.with_struct_expr(true, Self::parse_expr);
@@ -794,15 +823,6 @@ fn forget_read(lhs: &Node) {
     if let NodeKind::Variable { obj } = &lhs.kind {
         let mut obj = obj.borrow_mut();
         obj.reads = obj.reads.saturating_sub(1);
-    }
-}
-
-/// 右辺で何をしても変わらない場所か。`mut`のない変数は、別の値にならない
-fn is_fixed_place(node: &Node) -> bool {
-    match &node.kind {
-        NodeKind::Variable { obj } => !obj.borrow().mutable,
-        NodeKind::Field { expr, .. } => is_fixed_place(expr),
-        _ => false,
     }
 }
 

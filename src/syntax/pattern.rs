@@ -106,6 +106,70 @@ impl<'a> Pattern<'a> {
         }
     }
 
+    /// `Some(x) | Other(x)`のように、`|`で区切ったパターンの中に変数があるか
+    pub fn has_variable_in_alternatives(&self) -> bool {
+        match &self.kind {
+            PatternKind::Or(_) => !self.variables().is_empty(),
+            PatternKind::Constructor {
+                fields: Some(fields),
+                ..
+            } => fields
+                .patterns
+                .iter()
+                .any(Pattern::has_variable_in_alternatives),
+            _ => false,
+        }
+    }
+
+    /// 変数のある`|`を含まないパターンに分ける。`limit`より多くなる場合は`None`
+    pub fn expand(&self, limit: usize) -> Option<Vec<Pattern<'a>>> {
+        if !self.has_variable_in_alternatives() {
+            return Some(vec![self.clone()]);
+        }
+        let mut expanded = vec![];
+        match &self.kind {
+            PatternKind::Or(patterns) => {
+                for pattern in patterns {
+                    expanded.extend(pattern.expand(limit)?);
+                }
+            }
+            PatternKind::Constructor {
+                path,
+                fields: Some(fields),
+                found,
+            } => {
+                let mut rows = vec![vec![]];
+                for pattern in &fields.patterns {
+                    let patterns = pattern.expand(limit)?;
+                    if rows.len() * patterns.len() > limit {
+                        return None;
+                    }
+                    rows = rows
+                        .iter()
+                        .flat_map(|row| {
+                            patterns
+                                .iter()
+                                .map(|p| [&row[..], std::slice::from_ref(p)].concat())
+                        })
+                        .collect();
+                }
+                expanded.extend(rows.into_iter().map(|patterns| Pattern {
+                    kind: PatternKind::Constructor {
+                        path: path.clone(),
+                        fields: Some(PatternFields {
+                            patterns,
+                            ..fields.clone()
+                        }),
+                        found: Rc::clone(found),
+                    },
+                    token: self.token,
+                }));
+            }
+            _ => unreachable!(),
+        }
+        (expanded.len() <= limit).then_some(expanded)
+    }
+
     /// `|`で区切った、それぞれのパターン
     pub fn alternatives(&self) -> &[Pattern<'a>] {
         match &self.kind {

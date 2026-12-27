@@ -100,6 +100,17 @@ fn not_implemented() {
 }
 
 /// 同じ型の値だけを計算できる
+/// 演算子の途中に空白は書けない
+#[test]
+fn separated() {
+    check_main("println!(1 > = 2);", &["expected an expression, found `=`"]);
+    check_main("println!(8 > > 2);", &["expected an expression, found `>`"]);
+    check_main(
+        "let mut a = 8; a >> = 2;",
+        &["expected an expression, found `=`"],
+    );
+}
+
 #[test]
 fn mismatched_operands() {
     let same_type = "both operands of `+` must have the same type";
@@ -167,7 +178,10 @@ fn moved_value() {
     let check_total = |body: &str, expect: &[&str]| {
         check(
             &format!(
-                "struct S<T> {{ total: T }} impl<T: std::ops::Add + Clone> S<T> {{ fn f(&mut self, x: T) {{\n{body} }} }} fn main() {{}}"
+                "#[derive(Clone)] struct T {{ x: string }}
+                impl std::ops::Add for T {{ fn add(self, other: T) -> T {{ other }} }}
+                struct S {{ total: T }} impl S {{ fn f(&mut self, x: T) {{\n{body} }} }}
+                fn main() {{}}"
             ),
             expect,
         );

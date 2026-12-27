@@ -1,6 +1,6 @@
 //! `for`文
 //!
-//! 範囲と`Vec`と配列は、`while`と同じように、番号を1つずつ増やしながら繰り返す。
+//! 整数と`char`の範囲、`Vec`、配列は、`while`と同じように、番号を1つずつ増やしながら繰り返す。
 //! `Iterator`を実装している型は、`next`が`None`を返すまで繰り返す。
 //! .NETのコレクションは、`IEnumerable<T>`の関数を呼び出して繰り返し、ループを抜ける時に`Dispose`を呼び出す
 
@@ -48,7 +48,7 @@ fn gen_il_loop(p: &Program, iter: Node, arm: Arm, loop_seq: usize) -> Result<RRT
         begin,
         end,
         is_inclusive,
-        ..
+        callee,
     } = iter.kind
     {
         let token = iter.token;
@@ -66,17 +66,23 @@ fn gen_il_loop(p: &Program, iter: Node, arm: Arm, loop_seq: usize) -> Result<RRT
             );
             return Err(());
         };
-        if !matches!(ty, Type::Numeric(_) | Type::Char) {
+        let callee = callee.take();
+        if callee.is_none() && !matches!(ty, Type::Numeric(_) | Type::Char) {
             e0000(
                 p.at(token),
                 &format!("cannot iterate over a range of `{ty}`"),
             );
-            p.at(token)
-                .help("the ends of the range must be integers or `char`");
+            if let Some(help) = p.suggest_impl(&ty, &StdTrait::Step.ty()) {
+                p.at(token).help(&help);
+            }
             return Err(());
         }
         p.push_il(Inst::Ldloc(counter.clone()));
         p.push_il(Inst::Ldloc(last.clone()));
+        if let Some(callee) = callee {
+            let range = push_il_trait_fn(p.at(token), p, callee)?.get_type();
+            return gen_il_iterator(p, token, &range, true, arm, loop_seq);
+        }
         let is_unsigned = ty.is_unsigned();
         let bge = if is_unsigned { Inst::BgeUn } else { Inst::Bge };
         p.push_il(match (is_inclusive, is_unsigned) {

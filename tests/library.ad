@@ -133,6 +133,17 @@ fn enums() {
     assert!((attributes & FileAttributes::System) != FileAttributes::System);
     // 型の中にある型
     assert_eq!("Desktop", System::Environment::SpecialFolder::Desktop.ToString());
+
+    // 数値からは、`enum`の値の大きさに合わせて変換する
+    use System::Text::Json::JsonTokenType; // `byte`
+    assert_eq!(44, (300 as JsonTokenType) as i32);
+    assert!((300 as JsonTokenType) == (44 as JsonTokenType));
+    assert_eq!(255, (-1 as JsonTokenType) as i32);
+    use System::Reflection::PortableExecutable::SectionCharacteristics; // `uint`
+    let writable = SectionCharacteristics::MemWrite;
+    assert_eq!(2147483648i64, writable as i64);
+    assert_eq!(2147483648u64, writable as u64);
+    assert_eq!(-2147483648, writable as i32);
 }
 
 fn interfaces() {

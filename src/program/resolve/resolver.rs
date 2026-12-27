@@ -1,7 +1,7 @@
 //! 名前が指すものを、モジュールや`use`をたどって探す
 
 use crate::program::Program;
-use crate::program::namespace::{FOREIGN_MODULE, Import, Module, NameSpace, is_block};
+use crate::program::namespace::{FOREIGN_MODULE, Import, Module, NameSpace, Visibility, is_block};
 use crate::program::object::FindSymbol;
 use crate::program::resolve::{Cause, Def, Found, NameKind, Result, wrong_arity};
 use crate::program::traits::TraitDef;
@@ -39,38 +39,67 @@ impl<'p, 'a> Resolver<'p, 'a> {
         }
     }
 
-    /// `module`に、`tr`が定義されているか、取り込まれているか。`viewer`は、`*`で取り込む場合の、取り込むモジュール
-    pub(super) fn has_trait(
+    /// `module`に、`tr`が定義されているか、取り込まれているか
+    pub(super) fn has_trait(&mut self, module: &Module<'a>, tr: &Rc<TraitDef<'a>>) -> bool {
+        let mut names = vec![];
+        self.find_trait_names(module, tr, None, &mut vec![], &mut names);
+        names.iter().any(|name| {
+            // `*`で取り込んだ名前は、`module`で定義した名前や、名前を指定して取り込んだものに隠される
+            name == "_"
+                || match self.find_in_module(module, name, NameKind::Type) {
+                    Ok(found) => matches!(found.def, Def::Trait(other) if Rc::ptr_eq(&other, tr)),
+                    // 複数の`*`で、同じ名前の違うものを取り込んでいる場合は、どのトレイトのメソッドも使える
+                    Err(cause) => matches!(cause, Cause::Ambiguous(_)),
+                }
+        })
+    }
+
+    /// `module`での、`tr`の名前。`viewer`は、`*`で取り込む場合の、取り込む全てのモジュールに共通する外側のモジュール
+    fn find_trait_names(
         &mut self,
         module: &Module<'a>,
         tr: &Rc<TraitDef<'a>>,
         viewer: Option<&[String]>,
-        visited: &mut Vec<Vec<String>>,
-    ) -> bool {
+        visited: &mut Vec<(Vec<String>, Option<Vec<String>>)>,
+        names: &mut Vec<String>,
+    ) {
         let module = module.borrow();
-        if visited.contains(&module.path) {
-            return false;
+        let key = (module.path.clone(), viewer.map(<[_]>::to_vec));
+        if visited.contains(&key) {
+            return;
         }
-        visited.push(module.path.clone());
-        if module.traits.iter().any(|other| Rc::ptr_eq(other, tr)) {
-            return viewer.is_none_or(|viewer| tr.vis.is_visible_from(viewer));
+        visited.push(key);
+        let is_visible = |vis: &Visibility| viewer.is_none_or(|viewer| vis.is_visible_from(viewer));
+        if module.traits.iter().any(|other| Rc::ptr_eq(other, tr)) && is_visible(&tr.vis) {
+            names.push(tr.name.clone());
         }
-        module
+        for import in module
             .imports
             .iter()
-            .filter(|import| viewer.is_none_or(|viewer| import.vis.is_visible_from(viewer)))
-            .any(|import| match &import.name {
-                Some(_) => self.resolve_import(import, NameKind::Type).is_ok_and(
-                    |found| matches!(found.def, Def::Trait(other) if Rc::ptr_eq(&other, tr)),
-                ),
-                None => match self.resolve(&import.path, NameKind::Type) {
-                    Ok(Found {
+            .filter(|import| is_visible(&import.vis))
+        {
+            match &import.name {
+                Some(name) => {
+                    if self.resolve_import(import, NameKind::Type).is_ok_and(
+                        |found| matches!(found.def, Def::Trait(other) if Rc::ptr_eq(&other, tr)),
+                    ) {
+                        names.push(name.clone());
+                    }
+                }
+                None => {
+                    if let Ok(Found {
                         def: Def::Module(from),
                         ..
-                    }) => self.has_trait(&from, tr, Some(&import.path.scope), visited),
-                    _ => false,
-                },
-            })
+                    }) = self.resolve_import_path(import, NameKind::Type)
+                    {
+                        let scope = &import.path.scope;
+                        let viewer = viewer.unwrap_or(scope);
+                        let len = viewer.iter().zip(scope).take_while(|(a, b)| a == b).count();
+                        self.find_trait_names(&from, tr, Some(&viewer[..len]), visited, names);
+                    }
+                }
+            }
+        }
     }
 
     pub(super) fn resolve(&mut self, path: &Path, kind: NameKind) -> Result<Found<'a>> {
@@ -171,35 +200,45 @@ impl<'p, 'a> Resolver<'p, 'a> {
         kind: NameKind,
     ) -> Result<Found<'a>> {
         let std_module = self.p.std_module();
-        let found = match self.find_in_scope(scope, name, kind) {
-            Err(Cause::NotFound(_)) => {
-                let prelude = std_module.borrow().find_child("prelude").unwrap();
-                self.find_in_module(&prelude, name, kind)
-            }
+        let cause = match self.find_in_scope(scope, name, kind) {
+            Err(cause @ (Cause::NotFound(_) | Cause::Other(_))) => cause,
             found => return found,
         };
-        match found {
+        let prelude = std_module.borrow().find_child("prelude").unwrap();
+        let found = match self.find_in_module(&prelude, name, kind) {
             Err(Cause::NotFound(_)) if name == "std" && kind == NameKind::Type => {
                 Ok(Def::Module(std_module).into())
             }
             Err(Cause::NotFound(_)) => self.find_in_library("", name, kind),
             found => found,
+        };
+        match found {
+            Err(Cause::NotFound(_)) => Err(cause),
+            found => found,
         }
     }
 
+    /// ブロックの場合は、その外側のブロックとモジュールからも探す
     fn find_in_scope(&mut self, scope: &[String], name: &str, kind: NameKind) -> Result<Found<'a>> {
         let mut scope = scope;
+        let mut cause = Cause::NotFound(None);
         loop {
             let found = match self.p.find_namespace(scope) {
                 Some(module) => self.find_in_module(&module, name, kind),
                 None => Err(Cause::NotFound(None)),
             };
+            match found {
+                Err(Cause::NotFound(_) | Cause::Cyclic) => (),
+                // `*`で取り込んだものが使えない場合は、他に見つからなければ、その理由を報告する
+                Err(other @ Cause::Other(_)) => cause = other,
+                found => return found,
+            }
             // ブロックの中では、外側にあるものも使える。
             // .NETの名前空間の中でも、C#と同じように、外側の名前空間にあるものを使える
             let has_outer = scope.last().is_some_and(|name| is_block(name))
                 || scope.iter().any(|name| name == FOREIGN_MODULE);
-            if !has_outer || !matches!(found, Err(Cause::NotFound(_))) {
-                return found;
+            if !has_outer {
+                return Err(cause);
             }
             scope = &scope[..scope.len() - 1];
         }
@@ -240,6 +279,11 @@ impl<'p, 'a> Resolver<'p, 'a> {
                 }
                 None => Err(Cause::NotFound(Some(cl.borrow().name.clone()))),
             },
+            (Def::Class(cl), NameKind::Type)
+                if let Some(nested) = self.p.find_nested_class(&cl.borrow(), name) =>
+            {
+                Ok(Def::Class(nested).into())
+            }
             (Def::Class(cl), NameKind::Type) if cl.borrow().reference.is_some() => {
                 self.find_in_library_type(&[cl.borrow().ty()], name, kind)
             }
@@ -313,7 +357,7 @@ impl<'p, 'a> Resolver<'p, 'a> {
     }
 
     /// `module`に書いたものと、`use`で取り込んだものから探す
-    fn find_in_module(
+    pub(super) fn find_in_module(
         &mut self,
         module: &Module<'a>,
         name: &str,
@@ -365,8 +409,15 @@ impl<'p, 'a> Resolver<'p, 'a> {
         // `*`で取り込んだものよりも、名前を指定したものを優先する
         let mut found: Option<Found> = None;
         let mut is_invalid = false;
-        for import in module.imports.iter().filter(|import| import.name.is_none()) {
-            let from = match self.resolve(&import.path, NameKind::Type) {
+        // スタックにだけ置ける.NETの型など、名前はあっても使えない場合の理由
+        let mut unsupported = None;
+        // `use Foo::*;`の`Foo`は、`Foo`の中にある同じ名前のものを指さない
+        let is_own_name =
+            |import: &Import| kind == NameKind::Type && import.path.segments[0] == name;
+        for import in
+            (module.imports.iter()).filter(|import| import.name.is_none() && !is_own_name(import))
+        {
+            let from = match self.resolve_import_path(import, NameKind::Type) {
                 Ok(from) => from.def,
                 Err(Cause::Cyclic) => continue,
                 Err(_) => {
@@ -389,7 +440,7 @@ impl<'p, 'a> Resolver<'p, 'a> {
                     let new = new.imported(import);
                     match &found {
                         Some(found) if !new.def.is_same(&found.def) => {
-                            return Err(Cause::Other(format!(
+                            return Err(Cause::Ambiguous(format!(
                                 "`{name}` is ambiguous, because it is imported by multiple `*`"
                             )));
                         }
@@ -399,21 +450,52 @@ impl<'p, 'a> Resolver<'p, 'a> {
                     }
                 }
                 Err(Cause::NotFound(_) | Cause::Cyclic) => (),
+                Err(cause @ Cause::Other(_))
+                    if matches!(from, Def::Module(_) | Def::Namespace(_)) =>
+                {
+                    unsupported = Some(cause);
+                }
                 Err(_) => is_invalid = true,
             }
         }
-        found.ok_or(if is_invalid {
-            Cause::InvalidImport
-        } else {
-            Cause::NotFound(None)
+        found.ok_or(match unsupported {
+            Some(cause) => cause,
+            None if is_invalid => Cause::InvalidImport,
+            None => Cause::NotFound(None),
         })
+    }
+
+    /// `import`のパスが指すもの。`use Foo::{Foo, Bar};`や`use std::{self, fs};`のパスの先頭は、
+    /// これらの`use`で取り込んだものではなく、その外側にあるものを指す
+    pub(super) fn resolve_import_path(
+        &mut self,
+        import: &Import,
+        kind: NameKind,
+    ) -> Result<Found<'a>> {
+        let path = &import.path;
+        let name = &path.segments[0];
+        let is_own_name = self.p.find_namespace(&path.scope).is_some_and(|module| {
+            (module.borrow().imports.iter())
+                .any(|other| other.name.as_ref() == Some(name) && other.path.segments[0] == *name)
+        });
+        if !is_own_name {
+            return self.resolve(path, kind);
+        }
+        let key = (path.scope.clone(), name.clone(), NameKind::Type);
+        let outer = self.found.insert(key.clone(), Err(Cause::Cyclic));
+        let found = self.resolve(path, kind);
+        match outer {
+            Some(outer) => _ = self.found.insert(key, outer),
+            None => _ = self.found.remove(&key),
+        }
+        found
     }
 
     pub(super) fn resolve_import(&mut self, import: &Import, kind: NameKind) -> Result<Found<'a>> {
         if import.is_self && kind == NameKind::Value {
             return Err(Cause::NotFound(None));
         }
-        let found = self.resolve(&import.path, kind)?;
+        let found = self.resolve_import_path(import, kind)?;
         if matches!(found.def, Def::LangFn(_) | Def::TraitFn(..)) {
             // 型に属する関数は取り込めない
             return Err(Cause::NotFound(

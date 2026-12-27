@@ -9,6 +9,7 @@ pub mod for_loop;
 pub mod infer;
 mod method;
 mod operator;
+mod overload;
 pub mod pattern;
 pub mod try_op;
 mod value;
@@ -21,6 +22,7 @@ use crate::analysis::typing::control::{
 };
 use crate::analysis::typing::field::{typing_field, typing_struct};
 use crate::analysis::typing::for_loop::typing_for;
+use crate::analysis::typing::infer::retry_projections;
 use crate::analysis::typing::method::{MethodName, typing_method};
 use crate::analysis::typing::operator::{
     typing_assign, typing_binaryop, typing_cast, typing_shortcircuitop, typing_unaryop,
@@ -144,16 +146,24 @@ pub fn typing(
         } => typing_try(token, st, p, *expr, &ty, &func_retty),
         NodeKind::Empty => Ok(RRType::new(Type::Unit)),
     };
-    if let Ok(ty) = &ty
-        && ty.get_type().is_too_large()
-    {
-        e0000(p.at(token), "the type of this expression is too large");
-        return Err(());
+    if let Ok(ty) = &ty {
+        if ty.get_type().is_too_large() {
+            e0000(p.at(token), "the type of this expression is too large");
+            return Err(());
+        }
+        if ty.get_type().has_unknown() {
+            let growing = (ty.clone(), token.to_vec());
+            p.growing_types.borrow_mut().push(growing);
+        }
+        if ty.clone().auto_deref().is_type(&Type::Unknown) {
+            retry_projections(p);
+        }
     }
     if needs_temporary {
         let name = p.next_temporary();
+        // `S::get(Default::default())`のように、まだ決まっていない型が、後で値型になることもある
         if let Ok(ty) = &ty
-            && access.needs_address(&ty.get_type())
+            && (ty.is_type(&Type::Unknown) || access.needs_address(&ty.get_type()))
         {
             declare_temporary(st, name, ty);
         }

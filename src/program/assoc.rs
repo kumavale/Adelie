@@ -11,7 +11,7 @@ use crate::program::namespace::Module;
 use crate::program::traits::{Bound, TraitDef, TraitImpl};
 use crate::program::types::{RRType, Type, TypeParam};
 use crate::syntax::token::Token;
-use std::cell::{Cell, RefCell};
+use std::cell::RefCell;
 use std::rc::Rc;
 
 /// まだ決まっていない関連型を表す、型引数の番号
@@ -56,6 +56,11 @@ impl<'a> AssocType<'a> {
 
     fn is_unresolved(&self) -> bool {
         matches!(self.ty.get_type(), Type::Param(param) if param.index == UNRESOLVED)
+    }
+
+    /// エラーを報告した場合の型にする
+    fn set_invalid(&self) {
+        self.ty.set_type(Type::RRIdent(self.full_name()));
     }
 }
 
@@ -177,13 +182,10 @@ impl Completer {
         debug_assert!(*kind == ImplKind::Inherent);
         let mut bounds = bounds.clone();
         self.add_hidden(&mut vec![], &mut bounds, true);
-        for assoc_type in assoc_types.iter() {
-            if let Err(message) = self.find_assoc_type(assoc_type, bounds.iter()) {
-                self.report(assoc_type, message);
-            }
-        }
+        // 誤りは、関数ごとではなく、1回だけ報告する
+        let is_valid = self.resolve_outer(&mut bounds, assoc_types);
         let outer = Outer {
-            assoc_types,
+            assoc_types: if is_valid { assoc_types } else { &[] },
             ..Outer::default()
         };
         functions
@@ -211,8 +213,8 @@ impl Completer {
             return;
         }
         let hidden = self.add_hidden(&mut func.generics, &mut func.bounds, true);
-        self.resolve(&func.assoc_types, &func.bounds, outer.bounds);
         self.resolve_outer(&mut func.bounds, outer.assoc_types);
+        self.resolve(&func.assoc_types, &func.bounds, outer.bounds);
         for closure in &mut func.closures {
             let Closure { generics, .. } = get_mut(closure);
             for witness in outer
@@ -301,6 +303,20 @@ impl Completer {
                 |bound| matches!(bound.ty.get_type(), Type::Param(other) if other.name == *param),
             )
             .collect::<Vec<_>>();
+        if param == "Self"
+            && let [own, others @ ..] = &bounds[..]
+        {
+            // トレイトの関数の`Self::O`。最初の条件は、`Self`が、そのトレイトを実装していることを表す。
+            // `where Self: A<O = i32>`と書いた関数では、`Self::O`は`i32`と同じ型になる
+            let full_name = assoc_name(param, name);
+            let is_other = |ty: &RRType| !matches!(ty.get_type(), Type::Param(param) if param.name == full_name);
+            return Ok(others
+                .iter()
+                .filter(|bound| bound.of_trait == own.of_trait)
+                .filter_map(|bound| bound.find_assoc(name))
+                .find(is_other)
+                .or_else(|| own.find_assoc(name)));
+        }
         let mut found: Vec<(&Bound, RRType)> = vec![];
         for bound in &bounds {
             if let Some(ty) = bound.find_assoc(name)
@@ -346,73 +362,65 @@ impl Completer {
         }
     }
 
-    /// 仮の型を、条件から決まる型に置き換える
-    fn resolve(&self, assoc_types: &[AssocType], bounds: &[Bound], outer: &[Bound]) {
+    /// 仮の型を、条件から決まる型に置き換える。誤りがある場合は、報告して`false`を返す
+    fn resolve(&self, assoc_types: &[AssocType], bounds: &[Bound], outer: &[Bound]) -> bool {
         let mut has_error = false;
         for assoc_type in assoc_types {
             match self.find_assoc_type(assoc_type, bounds.iter().chain(outer)) {
+                // `I: Iterator<Item = Vec<I::Item>>`のように、自分自身を含む場合は、置き換えない
+                Ok(Some(found)) if found.contains(&assoc_type.ty) => (),
                 Ok(Some(found)) => assoc_type.ty.set_same(&found),
-                Ok(None) => assoc_type
-                    .ty
-                    .set_type(Type::RRIdent(assoc_type.full_name())),
+                Ok(None) => assoc_type.set_invalid(),
                 Err(message) => {
                     has_error = true;
-                    assoc_type
-                        .ty
-                        .set_type(Type::RRIdent(assoc_type.full_name()));
+                    assoc_type.set_invalid();
                     self.report(assoc_type, message);
                 }
             }
         }
-        // `I: Iterator<Item = I::Item>`
-        if let Some(assoc_type) = assoc_types
-            .iter()
-            .find(|assoc_type| assoc_type.is_unresolved())
-            .filter(|_| !has_error)
-        {
-            let name = assoc_type.full_name();
-            self.report(
-                assoc_type,
-                (
-                    format!("the associated type `{name}` is defined by itself"),
-                    None,
-                ),
-            );
-            assoc_type.ty.set_type(Type::RRIdent(name));
+        for assoc_type in assoc_types {
+            let cause = if assoc_type.is_unresolved() {
+                "defined by itself"
+            } else if assoc_type.ty.with_type(Type::is_too_large) {
+                "too large"
+            } else {
+                continue;
+            };
+            assoc_type.set_invalid();
+            if !has_error {
+                has_error = true;
+                let name = assoc_type.full_name();
+                let message = format!("the associated type `{name}` is {cause}");
+                self.report(assoc_type, (message, None));
+            }
         }
+        !has_error
     }
 
     /// `impl`に書いた条件の中の、仮の型を置き換える。関数ごとに違う型引数になるので、条件の型を複製する
-    fn resolve_outer(&self, bounds: &mut [Bound], assoc_types: &[AssocType]) {
-        for i in 0..if assoc_types.is_empty() {
-            0
-        } else {
-            bounds.len()
-        } {
-            let convert = |ty: &RRType| {
-                let is_found = Cell::new(false);
-                let converted = ty.map_params(&|param| {
-                    let assoc_type = assoc_types.iter().find(|other| {
-                        param.index == UNRESOLVED && other.full_name() == param.name
-                    })?;
-                    is_found.set(true);
-                    self.find_assoc_type(assoc_type, bounds.iter())
-                        .ok()
-                        .flatten()
-                });
-                if is_found.get() {
-                    converted
-                } else {
-                    ty.clone()
-                }
-            };
-            let ty = convert(&bounds[i].ty);
-            let assoc = bounds[i]
-                .assoc
-                .iter()
-                .map(|(name, ty)| (name.clone(), convert(ty)))
-                .collect();
-            (bounds[i].ty, bounds[i].assoc) = (ty, assoc);
+    fn resolve_outer(&self, bounds: &mut [Bound], assoc_types: &[AssocType]) -> bool {
+        if assoc_types.is_empty() {
+            return true;
         }
+        let assoc_types = assoc_types
+            .iter()
+            .map(|other| AssocType {
+                ty: RRType::new(other.ty.get_type()),
+                ..other.clone()
+            })
+            .collect::<Vec<_>>();
+        let copy = |ty: &RRType| {
+            ty.map_params(&|param| {
+                assoc_types
+                    .iter()
+                    .find(|other| param.index == UNRESOLVED && other.full_name() == param.name)
+                    .map(|other| other.ty.clone())
+            })
+        };
+        for bound in bounds.iter_mut() {
+            bound.ty = copy(&bound.ty);
+            bound.assoc.iter_mut().for_each(|(_, ty)| *ty = copy(ty));
+        }
+        self.resolve(&assoc_types, bounds, &[])
     }
 }

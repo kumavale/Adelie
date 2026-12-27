@@ -51,7 +51,7 @@ fn main() {
 }
 ```
 
-For overloaded methods, the one that fits the types of the arguments is chosen.
+For overloaded methods, the one that fits the types of the arguments is chosen. If several methods fit equally well, an error is reported, so convert an argument with `as` to choose one of them.
 
 ## Corresponding types
 
@@ -96,7 +96,7 @@ System::Array::Sort(&a);
 assert_eq!(a, [1, 2, 3]);
 ```
 
-`Action` is converted to a `fn` type only in the arguments and return values of methods. Methods that have `Action` in a type argument, such as `IEnumerable<Action>`, cannot be used. You cannot pass a `Vec` to a method that receives an `Action[]`, but you can pass the closures one after another as variadic arguments, as in `Parallel::Invoke(f, g)`.
+`Action` is converted to a `fn` type only in the arguments and return values of methods, and when an object is converted with `as`, as in `object as Action`. Methods that have `Action` in a type argument, such as `IEnumerable<Action>`, cannot be used. You cannot pass a `Vec` to a method that receives an `Action[]`, but you can pass the closures one after another as variadic arguments, as in `Parallel::Invoke(f, g)`.
 
 ## Generic types and methods
 
@@ -355,6 +355,8 @@ fn sum(a: string, b: string) -> Result<i32, Exception> {
 - Calling extension methods like `v.Select(..)`. Write `Enumerable::Select(&v, ..)`
 - Omitting optional arguments. Write all arguments
 - Inheriting classes, and implementing interfaces
+- Changing `readonly` fields
+- Pointers, multidimensional arrays, `init` accessors, `volatile` fields, static abstract methods, and enums in generic types
 
 ## Versions of .NET
 

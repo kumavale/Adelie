@@ -9,7 +9,8 @@ use crate::program::traits::StdTrait;
 use crate::program::types::{RRType, Type};
 use crate::standard::is_std;
 
-/// 調べる型の数の上限。`struct A<T> { next: Option<Box<A<(T, T)>>> }`のような型には、終わりがない
+/// 調べる型の数の上限。型の大きさにも、`Type::is_too_large`の上限がある。
+/// 大きくなり続ける型は、宣言でエラーにしているが、別の型に渡す型が、急に大きくなることもある
 const MAX_TYPES: usize = 200;
 
 /// 値を使い終わった時に、後始末が必要か
@@ -50,7 +51,7 @@ impl Program<'_> {
                 if visited.contains(ty) {
                     return NeedsDrop::No;
                 }
-                if visited.len() == MAX_TYPES || self.has_drop(ty) {
+                if visited.len() == MAX_TYPES || ty.is_too_large() || self.has_drop(ty) {
                     return NeedsDrop::Yes;
                 }
                 visited.push(ty.clone());

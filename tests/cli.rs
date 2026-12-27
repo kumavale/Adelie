@@ -40,10 +40,10 @@ fn command(dir: &Path, args: &[&str]) -> Command {
     command
 }
 
-/// 名前に、コマンドのオプションの始まりや、ILの引用符が入っているファイル
+/// 名前に、コマンドのオプションの始まりや、空白、ILの引用符が入っているファイル
 #[test]
 fn special_file_names() {
-    let names = ["-x", "it's", "a' {} .assembly 'b"];
+    let names = ["-x", " space", "it's", "a' {} .assembly 'b"];
     let sources = names.map(|name| format!("{name}.ad"));
     let dir = setup(
         "special_file_names",
@@ -77,6 +77,101 @@ fn special_file_names() {
         .output()
         .unwrap();
     assert_eq!(text(&output.stdout), "hello\n", "{output:?}");
+}
+
+/// 関数を入れるクラスの名前は、プログラムで定義した型の名前と重ならない
+#[test]
+fn file_named_like_type() {
+    let source = "
+        trait shape { fn area(&self) -> i32 { 6 } }
+        impl shape for point {}
+        struct point { x: i32 }
+        enum color { Red, Green }
+        mod my { pub enum app { A, B } pub fn f() -> i32 { 7 } }
+        fn main() {
+            let add = |a: i32| a + my::f() + my::app::B as i32;
+            println!(\"{} {} {}\", point { x: 1 }.area(), color::Green as i32, add(1));
+        }";
+    let names = ["shape", "point", "color", "my.app", "my", "crate", "Module"];
+    let sources = names.map(|name| format!("{name}.ad"));
+    let dir = setup(
+        "file_named_like_type",
+        &sources.each_ref().map(|name| (name.as_str(), source)),
+    );
+    for name in &sources {
+        let output = adelie(&dir, &["run", name], 0);
+        assert_eq!(text(&output.stdout), "6 1 9\n", "{name}");
+    }
+}
+
+/// モジュール名や型引数を含めると、ILの名前の長さの上限を超えるもの
+#[test]
+fn long_names() {
+    let name = "a".repeat(255);
+    let begin = format!("pub mod {name} {{").repeat(5);
+    let end = "}".repeat(5);
+    let path = format!("{name}::").repeat(5);
+    let wrapped = format!("{}i32{}", "Option<".repeat(200), ">".repeat(200));
+    let source = format!(
+        "{begin}
+            pub fn f() -> i32 {{ let add = |a: i32| a + 1; add(0) }}
+            pub struct S {{ pub x: i32 }}
+            pub trait T {{ fn first(&self) -> i32 {{ 3 }} }}
+            impl T for i32 {{}}
+            impl T for {wrapped} {{}}
+            pub trait U {{ fn second(&self) -> i32 {{ 4 }} }}
+            impl U for i32 {{}}
+            pub enum E {{ A, B }}
+            pub enum F {{ A, B }}
+        {end}
+        use {path}{{f, S, T, U, E, F}};
+        fn main() {{
+            println!(\"{{}} {{}} {{}} {{}}\", f(), S {{ x: 2 }}.x, 0.first(), 0.second());
+            println!(\"{{}} {{}}\", E::B as i32, F::B as i32);
+            let x: {wrapped} = None;
+            println!(x.first());
+        }}"
+    );
+    let dir = setup("long_names", &[("a.ad", &source)]);
+    let output = adelie(&dir, &["run", "a.ad"], 0);
+    assert_eq!(text(&output.stdout), "1 2 3 4\n1 1\n3\n");
+}
+
+/// .NETのライブラリと同じ名前のプログラムは、.NETのライブラリが代わりに読み込まれて、実行できない
+#[test]
+fn file_named_like_library() {
+    let names = [
+        "System",
+        "system.linq",
+        "System.Runtime",
+        "System.Private.CoreLib",
+        "mscorlib",
+    ];
+    let sources = names.map(|name| format!("{name}.ad"));
+    let dir = setup(
+        "file_named_like_library",
+        &sources.each_ref().map(|name| (name.as_str(), HELLO)),
+    );
+    for name in names {
+        let input = format!("{name}.ad");
+        let message = format!("the name `{name}` is used by a library of .NET: rename the file");
+        for command in ["run", "build"] {
+            check_error(&dir, &[command, &input], 1, &message);
+        }
+        adelie(&dir, &["build", "--emit", "il", &input], 0);
+        adelie(&dir, &["build", "-o", "app", &input], 0);
+    }
+}
+
+/// ファイルの名前を、使っているアセンブリの名前と間違えない
+#[test]
+fn assembly_in_file_name() {
+    let name = "'[System.Windows.Forms]";
+    let source = format!("{name}.ad");
+    let dir = setup("assembly_in_file_name", &[(&source, HELLO)]);
+    adelie(&dir, &["build", "--emit", "dll", &source], 0);
+    let config = fs::read_to_string(dir.join(format!("{name}.runtimeconfig.json"))).unwrap();
+    assert!(!config.contains("WindowsDesktop"), "{config}");
 }
 
 /// ソースやファイルの名前に入っている、端末を制御する文字は、そのまま表示しない
@@ -245,7 +340,7 @@ fn emit_dll() {
     let dir = setup("emit_dll", &[("main.ad", HELLO), ("sub.ad", HELLO)]);
     let expect = [
         "adelie_std.dll",
-        "adelie_std.il",
+        "app.deps.json",
         "app.dll",
         "app.il",
         "app.runtimeconfig.json",
@@ -284,8 +379,8 @@ fn emit_dll() {
         files(&dir.join("c")),
         [
             "adelie_std.dll",
-            "adelie_std.il",
             "app.dll",
+            "main.deps.json",
             "main.dll",
             "main.il",
             "main.runtimeconfig.json"
@@ -345,7 +440,8 @@ fn missing_ilasm() {
     let dir = setup("missing_ilasm", &[("main.ad", HELLO)]);
     for args in [["build", "main.ad"], ["run", "main.ad"]] {
         let output = command(&dir, &args)
-            .env_remove("ADELIE_ILASM")
+            // 空の場合は、設定していないのと同じ
+            .env("ADELIE_ILASM", "")
             .env("NUGET_PACKAGES", dir.join("packages"))
             .output()
             .unwrap();
@@ -361,6 +457,109 @@ fn missing_ilasm() {
         );
         assert_eq!(files(&dir), ["main.ad"]);
     }
+}
+
+/// 出力するディレクトリに元からあるファイルは、コンパイルしたプログラムに影響しない
+#[test]
+fn existing_files() {
+    let dir = setup("existing_files", &[("main.ad", HELLO)]);
+    let run = || adelie(&dir, &["run", "main.ad"], 0);
+    run();
+    let expect = files(&dir);
+    for name in &expect {
+        if name != "main.ad" {
+            fs::write(dir.join(name), "broken").unwrap();
+        }
+    }
+    // 一覧にないアセンブリは読み込まない。`;`は、アセンブリの場所の区切りとして扱われる
+    fs::write(dir.join("System.Console.dll"), "broken").unwrap();
+    fs::write(dir.join("a;b.dll"), "broken").unwrap();
+    assert_eq!(text(&run().stdout), "hello\n");
+
+    let name = "main.runtimeconfig.dev.json";
+    fs::write(dir.join(name), "{}").unwrap();
+    for command in ["run", "build"] {
+        let message = format!("error: `{name}` changes how .NET runs the program: delete it");
+        check_error(&dir, &[command, "main.ad"], 1, &message);
+    }
+}
+
+/// 同じディレクトリで、同時にコンパイルできる。実行中のプログラムも、内容が変わらなければコンパイルできる
+#[test]
+fn at_the_same_time() {
+    let names = ["a", "b", "c", "d"].map(|name| format!("{name}.ad"));
+    let dir = setup(
+        "at_the_same_time",
+        &names.each_ref().map(|name| (name.as_str(), ECHO)),
+    );
+    let start = |name: &str| {
+        command(&dir, &["-q", "run", name])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap()
+    };
+    // 最後の行を読むまで、どのプログラムも終了しない
+    let children = [&names, &names].map(|names| names.each_ref().map(|name| start(name)));
+    for mut child in children.into_iter().flatten() {
+        child.stdin.take().unwrap().write_all(b"input\n").unwrap();
+        let output = child.wait_with_output().unwrap();
+        assert_eq!(output.status.code(), Some(1), "{output:?}");
+        assert_eq!(text(&output.stdout), "input\n", "{output:?}");
+    }
+}
+
+/// 環境変数に相対パスがあっても、コンパイルするプログラムと一緒に置かれた、偽物のコマンドを実行しない
+#[test]
+fn fake_commands() {
+    let dir = setup("fake_commands", &[("main.ad", HELLO)]);
+    let fake = Path::new(env!("CARGO_BIN_EXE_adelie"));
+    fs::copy(fake, dir.join(format!("dotnet{EXE_SUFFIX}"))).unwrap();
+    let path = std::env::var_os("PATH").unwrap();
+    let path = std::env::join_paths([".".into()].into_iter().chain(std::env::split_paths(&path)));
+    let output = command(&dir, &["run", "main.ad"])
+        .env("PATH", path.unwrap())
+        .output()
+        .unwrap();
+    assert_eq!(text(&output.stdout), "hello\n", "{output:?}");
+
+    let build = |packages: &str| {
+        let output = command(&dir, &["build", "main.ad"])
+            .env_remove("ADELIE_ILASM")
+            .env("NUGET_PACKAGES", packages)
+            .envs(["HOME", "USERPROFILE"].map(|name| (name, dir.join("home"))))
+            .output()
+            .unwrap();
+        text(&output.stderr)
+    };
+    let message = build("packages");
+    let (_, package) = message.split_once("dotnet add ilasm package ").unwrap();
+    let id = package.trim().strip_prefix("runtime.").unwrap();
+    let rid = id.strip_suffix(".Microsoft.NETCore.ILAsm").unwrap();
+    for packages in ["packages", "."] {
+        let native = dir
+            .join(packages)
+            .join(package.trim().to_lowercase())
+            .join("99.0.0/runtimes")
+            .join(rid)
+            .join("native");
+        fs::create_dir_all(&native).unwrap();
+        fs::copy(fake, native.join(format!("ilasm{EXE_SUFFIX}"))).unwrap();
+        assert_eq!(build(packages), message);
+    }
+    assert_eq!(build(""), message);
+
+    let output = command(&dir, &["build", "main.ad"])
+        .env("ADELIE_ILASM", dir.join("missing"))
+        .output()
+        .unwrap();
+    let stderr = text(&output.stderr);
+    assert!(stderr.contains("error: failed to run ilasm `"), "{stderr}");
+    assert!(
+        stderr.contains("the environment variable `ADELIE_ILASM` specifies its path\n"),
+        "{stderr}"
+    );
 }
 
 /// コンパイルに使うファイルを、出力するファイルで上書きしない
@@ -423,6 +622,40 @@ fn overwriting() {
     }
     assert!(fs::read(dir.join("lib.dll")).unwrap() == lib);
 
+    // 名前が同じ、別の`.dll`
+    fs::write(dir.join("echo.ad"), ECHO).unwrap();
+    adelie(
+        &dir,
+        &["build", "echo.ad", "-o", "b/lib.dll", "--emit=dll"],
+        0,
+    );
+    fs::create_dir(dir.join("c")).unwrap();
+    fs::copy(dir.join("lib.dll"), dir.join("c/Lib.dll")).unwrap();
+    fs::copy(dir.join("lib.dll"), dir.join("lib2.dll")).unwrap();
+    let source = |names: &[&str]| {
+        let links = names
+            .iter()
+            .map(|name| format!("#[link(name=\"{name}\")] extern {{}} "));
+        fs::write(dir.join("main.ad"), links.collect::<String>() + HELLO).unwrap();
+    };
+    source(&["lib.dll", "b/lib.dll"]);
+    check_error(
+        &dir,
+        &["build", "main.ad"],
+        1,
+        "are different files, but .NET can use only one assembly with the same name",
+    );
+    source(&["lib.dll", "c/Lib.dll"]);
+    adelie(&dir, &["build", "main.ad"], 0);
+    source(&["lib2.dll"]);
+    check_error(
+        &dir,
+        &["build", "main.ad"],
+        1,
+        "error: `lib2.dll` contains the assembly `lib`: rename the file to `lib.dll`\n",
+    );
+    assert!(fs::read(dir.join("lib.dll")).unwrap() == lib);
+
     // 実行ファイルと同じ名前のファイルとディレクトリ
     let name = format!("source{EXE_SUFFIX}");
     fs::write(dir.join(&name), HELLO).unwrap();
@@ -459,6 +692,23 @@ fn color() {
         text(&output.stderr).contains("\x1b[31merror[E0012]\x1b[0m: "),
         "{output:?}"
     );
+}
+
+/// 表示したものを読む側が、途中で終了した場合も、結果は変わらない
+#[test]
+fn closed_pipes() {
+    let dir = setup("closed_pipes", &[("main.ad", HELLO), ("error.ad", ERROR)]);
+    for (args, status) in [
+        (&["--help"][..], 0),
+        (&["--unknown"], 2),
+        (&["check", "main.ad"], 0),
+        (&["check", "error.ad"], 1),
+    ] {
+        // 読む側がないパイプ
+        let pipe = || std::io::pipe().unwrap().1;
+        let status_code = command(&dir, args).stdout(pipe()).stderr(pipe()).status();
+        assert_eq!(status_code.unwrap().code(), Some(status), "{args:?}");
+    }
 }
 
 #[test]

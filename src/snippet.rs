@@ -8,6 +8,8 @@ const MAX_LINES: usize = 8;
 /// 省略する場合に表示する、最初の行と最後の行の数
 const FIRST_LINES: usize = 5;
 const LAST_LINES: usize = 2;
+/// 行の文字数がこれより多い場合は、エラーの場所の周りだけを表示する
+const MAX_LENGTH: usize = 200;
 
 struct Snippet {
     text: String,
@@ -22,6 +24,30 @@ impl Snippet {
         let digits = self.digits;
         self.text += &format!("\n\x1b[34m{line:>digits$} |\x1b[0m {content}");
     }
+}
+
+/// ソースに書いてあるとおりの式。改行は1つの空白にする
+pub fn source_text(token: &[Token]) -> String {
+    let Some(first) = token.first() else {
+        return String::new();
+    };
+    let lines = token.chunk_by(|left, right| left.line == right.line);
+    let mut rest = first.file.text.lines().skip(first.line - 1);
+    let mut next_line = first.line;
+    lines
+        .map(|line| {
+            let (begin, end) = (&line[0], &line[line.len() - 1]);
+            let content = rest.nth(begin.line - next_line).unwrap_or_default();
+            next_line = begin.line + 1;
+            let range = begin.cur.start..end.cur.end;
+            content
+                .chars()
+                .skip(range.start)
+                .take(range.len())
+                .collect()
+        })
+        .collect::<Vec<String>>()
+        .join(" ")
 }
 
 /// エラーの場所と、その範囲を示したソース。`token`が空の場合は、空の文字列を返す。
@@ -48,33 +74,36 @@ pub fn snippet(token: &[Token]) -> String {
     let count = (end.line + 1).saturating_sub(line).max(1);
     // ファイルの終わりにある空の行は、`lines`に含まれない
     let mut lines = begin.file.text.lines().skip(line - 1);
-    let first = lines.next().unwrap_or_default();
-    let indent = chars_before(first, begin.cur.start);
+    let (first, start) = shorten(lines.next().unwrap_or_default(), begin.cur.start);
+    let indent = chars_before(&first, start);
     if count == 1 {
-        let target_width = width(chars_before(first, end.cur.end)) - width(indent);
+        let length = end.cur.end.saturating_sub(begin.cur.start);
+        let target_width = width(chars_before(&first, start + length)) - width(indent);
         let marker = red(&"^".repeat(target_width.max(1)));
-        snippet.push(Some(line), &shown(first));
+        snippet.push(Some(line), &shown(&first));
         snippet.push(None, &format!("{}{marker}", " ".repeat(width(indent))));
         return snippet.text;
     }
 
     if indent.trim().is_empty() {
-        snippet.push(Some(line), &format!("{} {}", red("/"), shown(first)));
+        snippet.push(Some(line), &format!("{} {}", red("/"), shown(&first)));
     } else {
         let marker = "_".repeat(width(indent) + 1) + "^";
-        snippet.push(Some(line), &format!("  {}", shown(first)));
+        snippet.push(Some(line), &format!("  {}", shown(&first)));
         snippet.push(None, &format!(" {}", red(&marker)));
     }
-    let mut last = "";
+    let (mut last, mut last_end) = (String::new(), 0);
     for i in 1..count {
-        last = lines.next().unwrap_or_default();
+        let text = lines.next().unwrap_or_default();
         if count <= MAX_LINES || i < FIRST_LINES || i >= count - LAST_LINES {
-            snippet.push(Some(line + i), &format!("{} {}", red("|"), shown(last)));
+            let is_last = i == count - 1;
+            (last, last_end) = shorten(text, if is_last { end.cur.end - 1 } else { 0 });
+            snippet.push(Some(line + i), &format!("{} {}", red("|"), shown(&last)));
         } else if i == FIRST_LINES {
             snippet.text += &format!("\n\x1b[34m{:<1$}\x1b[0m{2}", "...", digits + 3, red("|"));
         }
     }
-    let target = chars_before(last, end.cur.end - 1);
+    let target = chars_before(&last, last_end);
     let marker = format!("|{}^", "_".repeat(width(target) + 1));
     snippet.push(None, &red(&marker));
     snippet.text
@@ -82,6 +111,25 @@ pub fn snippet(token: &[Token]) -> String {
 
 fn red(text: &str) -> String {
     format!("\x1b[31m{text}\x1b[0m")
+}
+
+/// 長い行の場合は、`position`文字目の周りだけを残して、他の部分を省略する。その行と、その中での位置を返す。
+/// 1行に多くのエラーがある場合に、表示する量が行の長さの2乗に比例して増えるのを防ぐ
+fn shorten(line: &str, position: usize) -> (String, usize) {
+    let is_long = line.chars().nth(MAX_LENGTH).is_some();
+    let start = if is_long {
+        position.saturating_sub(MAX_LENGTH / 2)
+    } else {
+        0
+    };
+    let rest = &line[chars_before(line, start).len()..];
+    let text = chars_before(rest, MAX_LENGTH);
+    let omitted = |is_omitted| if is_omitted { "..." } else { "" };
+    let (before, after) = (omitted(start > 0), omitted(text.len() < rest.len()));
+    (
+        format!("{before}{text}{after}"),
+        position - start + before.len(),
+    )
 }
 
 /// `line`の、`count`文字目より前の部分
@@ -142,6 +190,32 @@ mod tests {
         assert_eq!(2, width("か\u{3099}"));
         assert_eq!(3, width("ｱa\u{1b}"));
         assert_eq!(2, width("🐧"));
+    }
+
+    #[test]
+    fn long_lines() {
+        let line = "a".repeat(100) + "日本" + &"b".repeat(150);
+        let check = |line: &str, position, expect: (&str, usize)| {
+            assert_eq!((expect.0.to_string(), expect.1), shorten(line, position));
+        };
+        check(&line[..100], 99, (&line[..100], 99));
+        check(&line, 0, (&format!("{}...", chars_before(&line, 200)), 0));
+        check(
+            &line,
+            100,
+            (&format!("{}...", chars_before(&line, 200)), 100),
+        );
+        let end = format!("...{}日本{}", "a".repeat(50), "b".repeat(148));
+        check(&line, 150, (&(end.clone() + "..."), 103));
+        check(
+            &line,
+            152,
+            (
+                &format!("...{}日本{}", "a".repeat(48), "b".repeat(150)),
+                103,
+            ),
+        );
+        check(&line, 252, (&format!("...{}", "b".repeat(100)), 103));
     }
 
     #[test]

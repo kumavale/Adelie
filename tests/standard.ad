@@ -34,11 +34,17 @@ fn time() {
     assert_eq!(duration.as_secs_f64(), 1.5);
     assert_eq!(Duration::from_secs(2).as_millis().to_string(), "2000");
     assert_eq!(Duration::from_micros(3).as_nanos().to_string(), "3000");
+    assert_eq!([1, 2].iter().map(Duration::from_micros).map(|d| d.as_nanos()).sum().to_string(), "3000");
 
     let timer = Timer { start: Instant::now(), limit: Duration::from_millis(20) };
     assert!(!Timer { start: Instant::now(), limit: Duration::from_secs(1000) }.is_over());
     thread::sleep(Duration::from_millis(20));
     assert!(timer.is_over());
+    // とても長い時間でも、例外は発生しない
+    for duration in [Duration::from_secs(60 * 60 * 24 * 25), Duration::from_nanos(9223372036854775807)] {
+        let task = System::Threading::Tasks::Task::Run(|| thread::sleep(duration));
+        assert!(!task.Wait(20));
+    }
 
     let now = Instant::now();
     assert!(now.duration_since(&timer.start).as_millis() > 19);

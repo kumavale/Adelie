@@ -407,10 +407,6 @@ fn moves() {
         ],
     );
     check_main(
-        "match v() { V { v, .. } if gone(v) => {} _ => {} } } fn gone(v: Vec<i32>) -> bool { true",
-        &["cannot move `v` in the condition of an arm"],
-    );
-    check_main(
         "let a = v().v; match 1 { x if gone(a) => {} _ => println!(a.len()) } } fn gone(v: Vec<i32>) -> bool { true",
         &["use of moved value: `a`"],
     );
@@ -418,8 +414,136 @@ fn moves() {
         "struct P { x: i32 } fn f() -> &i32 { let p = P { x: 1 }; match &p { P { x } => x } } fn main() { }",
         &["cannot return a reference to the local variable `p`"],
     );
+    // 移動した部分を、パターンが使う場合
+    check_main(
+        "let a = v(); let b = a.v; let V { v, .. } = a; println!(b.len() + v.len());",
+        &["use of moved value: `a.v`", "due to 1 previous error"],
+    );
+    check_main(
+        "let a = v(); let b = a.v; match a { V { n: 1, .. } => {} c => {} } println!(b.len());",
+        &["use of moved value: `a.v`"],
+    );
+    check_main(
+        "let mut a = v(); let p = &mut a.n; match a { V { n: 1, .. } => {} _ => {} } *p = 2;",
+        &["cannot use `a.n` because it is mutably borrowed"],
+    );
+    check_main(
+        "let mut a = v(); let p = &a.v; let V { v, .. } = a; println!(p.len() + v.len());",
+        &["cannot move `a.v` because it is borrowed"],
+    );
     check_main(
         "let a: i32; match 1 { 1 => a = 1, _ => {} } println!(a);",
         &["error[E0027]"],
+    );
+}
+
+#[test]
+fn complexity() {
+    // 調べる組み合わせが指数的に増えるパターンでも、すぐに終わる
+    let fields = 40;
+    let mut seed = 7_u32;
+    let mut random = |n: u32| {
+        seed = seed.wrapping_mul(1_103_515_245).wrapping_add(12_345);
+        (seed >> 8) % n
+    };
+    let arms = (0..180).map(|i| {
+        let first = random(fields - 2);
+        let mut value = || random(2) == 0;
+        format!(
+            "S {{ a{first}: {}, a{}: {}, a{}: {}, .. }} => {i},",
+            value(),
+            first + 1,
+            value(),
+            first + 2,
+            value()
+        )
+    });
+    let arms = arms.collect::<String>();
+    let declared = (0..fields)
+        .map(|i| format!("a{i}: bool,"))
+        .collect::<String>();
+    check(
+        &format!(
+            "struct S {{ {declared} }} fn f(s: S) -> i32 {{ match s {{ {arms} }} }} fn main() {{}}"
+        ),
+        &["error"],
+    );
+
+    let one = "(E::A(@, _) | E::A(_, @))";
+    let pattern = |count: u8| {
+        (0..count)
+            .map(|i| one.replace('@', &char::from(b'a' + i).to_string()) + ",")
+            .collect::<String>()
+    };
+    let (types, values) = ("E, ".repeat(7), pattern(7));
+    check(
+        &format!(
+            "enum E {{ A(i32, i32) }} fn f(t: ({types})) -> i32 {{ match t {{ ({values}) if a + b + c + d + e + f + g > 1 => 1, _ => 0 }} }} fn main() {{}}"
+        ),
+        &[
+            "this pattern with a condition has too many alternatives",
+            "help: write an arm for each of the alternatives",
+        ],
+    );
+}
+
+#[test]
+fn surrogate() {
+    // サロゲートは、文字のリテラルでは書けない
+    let output = check_main(
+        "match 'a' { '\\0'..='\\u{d7ff}' => {} '\\u{e000}'..='\\u{ffff}' => {} }",
+        &[
+            "non-exhaustive patterns: `U+D800..=U+DFFF` is not covered",
+            "help: add `_ => ..` for all the other values",
+        ],
+    );
+    assert!(!output.contains("add the arm"), "{output}");
+}
+
+/// 条件が成り立たない場合は、次の分岐で同じ値を調べる
+#[test]
+fn guard() {
+    let check_main = |body: &str, action: &str, column: usize| {
+        check(
+            &format!(
+                concat!(
+                    "enum E {{ A(Vec<i32>), B(i32) }} fn gone(v: Vec<i32>) -> bool {{ true }} ",
+                    "fn set(e: &mut E) -> bool {{ *e = E::B(1); true }}\n",
+                    "fn main() {{ let mut e = E::A(Vec::new()); {}\n }}"
+                ),
+                body
+            ),
+            &[
+                &format!("cannot {action} in the condition of an arm"),
+                &format!("test.ad:2:{}\n", column + 42),
+                "help: the value is still needed by the next arms when the condition is false",
+                "due to 1 previous error",
+            ],
+        );
+    };
+    check_main(
+        "match e { E::A(_) if { e = E::B(1); false } => {} E::A(v) => println!(v.len()), _ => {} }",
+        "assign to `e`",
+        24,
+    );
+    check_main(
+        "match e { _ if set(&mut e) => {} _ => {} }",
+        "borrow `e` as mutable",
+        20,
+    );
+    check_main(
+        "let set = || e = E::B(1); match e { _ if { set(); true } => {} _ => {} }",
+        "change `e` with a closure",
+        44,
+    );
+    check_main(
+        "match &mut e { x if { *x = E::B(1); false } => {} E::A(v) => v.push(1), _ => {} }",
+        "assign to `*x`",
+        23,
+    );
+    check_main(
+        "match e { E::A(v) if gone(v) => {} E::A(v) => println!(v.len()), _ => {} }",
+        "move `v`",
+        27,
     );
 }

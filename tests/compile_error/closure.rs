@@ -41,6 +41,15 @@ fn reference() {
         "let a = 1; let mut v = Vec::new(); v.push(&a);",
         &["cannot store a reference in `Vec`"],
     );
+    let nested = "cannot use a reference as a generic argument of `Vec`";
+    for ty in ["Vec<Vec<&i32>>", "Option<Vec<&i32>>", "Vec<fn(Vec<&i32>)>"] {
+        check_main(&format!("let _a: {ty} = panic!();"), &[nested]);
+    }
+    check_main(
+        "let _a: Box<Box<&i32>> = panic!();",
+        &["cannot use a reference as a generic argument of `Box`"],
+    );
+    check("fn f(x: Vec<&i32>) {} fn main() {}", &[nested]);
     check(
         "struct A { x: &i32 } fn main() {}",
         &[
@@ -298,6 +307,21 @@ fn function_type() {
 /// 関数を、呼び出さずに値として使う
 #[test]
 fn function_value() {
+    // `impl`にはないメソッド
+    for (expr, name, column) in [
+        ("Vec::len(&v)", "len", 53),
+        ("Vec::pop(&mut v)", "pop", 53),
+        ("Some(v).map(Vec::iter)", "iter", 65),
+    ] {
+        check(
+            &format!("fn main() {{ let mut v = Vec::<i32>::new(); let _x = {expr}; }}"),
+            &[
+                &format!("cannot use `Vec::{name}` as a function"),
+                &format!("call it as a method, such as `v.{name}(..)`"),
+                &format!("test.ad:1:{column}\n"),
+            ],
+        );
+    }
     let input = "struct A { x: i32 } impl A { fn m(&self) {} } fn f(x: string) -> i32 { 1 } fn die() -> ! { loop {} } fn run(g: fn(i32) -> i32) {}\n";
     let check_main =
         |stmts: &str, expect: &[&str]| check(&format!("{input}fn main() {{ {stmts} }}"), expect);
@@ -318,7 +342,10 @@ fn function_value() {
     );
     check_main(
         "let g: i32 = f;",
-        &["expected `i32`, found a function", "test.ad:2:26\n"],
+        &[
+            "error[E0012]: expected `i32`, found `fn(string) -> i32`",
+            "test.ad:2:17\n",
+        ],
     );
     check_main(
         "let g = A::m;",
@@ -442,6 +469,45 @@ fn moved_variable() {
         "let mut f: System::Action = || {}; f = || { f.Invoke(); println!(a.x); }; take(a); f.Invoke();",
         &expect,
     );
+    // クロージャが、変数に直接入っていない場合
+    let expect = |name: &str| format!("help: `a` is used by the closure in `{name}`");
+    check_main(
+        "let mut fs: Vec<fn()> = Vec::new(); fs.push(|| println!(a.x)); take(a); fs[0]();",
+        &["use of moved value: `a`", &expect("fs[..]")],
+    );
+    check_main(
+        "let s = (|| println!(a.x), 1); take(a); (s.0)();",
+        &["use of moved value: `a`", &expect("s.0")],
+    );
+    check_main(
+        "let it = (0..2).map(|i| i + a.x); take(a); println!(it.sum());",
+        &["use of moved value: `a`", &expect("it")],
+    );
+    check(
+        "fn take(v: Vec<i32>) {} fn f() -> fn() -> i32 {\nlet v = Vec::<i32>::new(); let g = || v.len(); take(v); g } fn main() {}",
+        &[
+            "use of moved value: `v`",
+            "help: `v` is used by the closure created at line 2",
+            "test.ad:2:57\n",
+        ],
+    );
+    // クロージャの中で代入する場合も、元の値の後始末をするので、値が必要
+    check(
+        "use System::IO::MemoryStream; fn main() {\nlet mut a = MemoryStream::.ctor(); let b = a; let f = || { a = MemoryStream::.ctor(); }; f(); b.Flush(); }",
+        &[
+            "use of moved value: `a`",
+            "test.ad:2:60\n",
+            "due to 1 previous",
+        ],
+    );
+    check(
+        "use System::IO::MemoryStream; fn main() {\nlet mut a = MemoryStream::.ctor(); let f = || { a = MemoryStream::.ctor(); }; let b = a; f(); b.Flush(); }",
+        &[
+            "use of moved value: `a`",
+            "help: `a` is used by the closure in `f`",
+            "due to 1 previous",
+        ],
+    );
     // クロージャの中で移動すると、2回目に呼び出した時には値がない
     let expect = [
         "cannot move `a` out of a closure",
@@ -529,5 +595,66 @@ fn captured_variable() {
     check(
         "fn main() { { let a: i32 = 1; let f = || { println!(a); }; } println!(a); }",
         &["error[E0007]"],
+    );
+}
+
+#[test]
+fn wrong_place() {
+    // 宣言した場所ではなく、使った場所を報告する
+    check(
+        "fn f(n: i32) {}\nfn main() {\nlet x = || 1;\nf(x);\n}",
+        &[
+            "error[E0012]: expected `i32`, found `fn() -> {integer}`",
+            "test.ad:4:3\n",
+            "due to 1 previous error",
+        ],
+    );
+    check(
+        "fn main() { let x = || 1;\nassert_eq!(x + 1, 2);\nassert_eq!(x(), 1); }",
+        &["error[E0024]", "test.ad:2:12\n", "due to 1 previous error"],
+    );
+    // 間違えたクロージャを、別のクロージャの中で使う
+    for body in [
+        "x + 1",
+        "f(x)",
+        "if x { 1 } else { 2 }",
+        "v[x]",
+        "{ n = x; }",
+    ] {
+        check(
+            &format!(
+                "fn f(n: i32) {{}} fn main() {{ let mut n = 0; let v = [1]; let x = || 1; let y = || {body}; }}"
+            ),
+            &["error"],
+        );
+    }
+    check(
+        "fn main() { let x = |z| 1; let y = || x + 1; }",
+        &["found a closure", "test.ad:1:21\n"],
+    );
+}
+
+#[test]
+fn recursive_result() {
+    // 結果の型が、`x`の型に含まれる
+    check(
+        "fn main() { let f = |x| { x?; Ok(1) }; f(Err(f(panic!(\"a\")))); }",
+        &["type annotations needed for the error of this value"],
+    );
+    check(
+        "fn main() { let f = |x| { x?; None }; f(Some(f(None))); }",
+        &["error"],
+    );
+}
+
+#[test]
+fn generic_function() {
+    check(
+        "fn main() { let v = Vec::new; }",
+        &["help: call it in a closure, such as `|| Vec::new()`"],
+    );
+    check(
+        "fn main() { let b = Box::new; }",
+        &["help: call it in a closure, such as `|x| Box::new(x)`"],
     );
 }

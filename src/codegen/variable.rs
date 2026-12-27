@@ -1,8 +1,9 @@
 //! 変数、参照、要素
 
+use crate::codegen::builtin::push_il_location;
 use crate::codegen::call::{gen_il_call, push_il_new_delegate, push_il_static};
 use crate::codegen::check::{check_callee, check_type};
-use crate::codegen::drops::{SlotId, push_il_drop};
+use crate::codegen::drops::SlotId;
 use crate::codegen::inst::{IlField, IlMethod, Inst};
 use crate::codegen::unit::push_il_drop_unit;
 use crate::codegen::{drops, gen_il_operand, gen_il_receiver, gen_il_stacked};
@@ -70,9 +71,7 @@ impl Target {
         if self.slots.is_empty() && !self.is_compound {
             return drops::push_il_replace(p, ty, store);
         }
-        push_il_drop(p, &self.slots);
-        p.push_il(store);
-        drops::push_il_own(p, &self.slots);
+        drops::push_il_assign(p, ty, &self.slots, || p.push_il(store));
     }
 }
 
@@ -158,10 +157,7 @@ pub(super) fn gen_il_store(token: &[Token], p: &Program, obj: &Object, value: No
     }
     gen_il_new_value(token, p, obj, value, Access::Value)?;
     let slots = drops::find_slots(p, obj, &[]);
-    // 元の値の後始末は、新しい値を計算した後で行う
-    push_il_drop(p, &slots);
-    push_il_store(p, obj);
-    drops::push_il_own(p, &slots);
+    drops::push_il_assign(p, &obj_ty, &slots, || push_il_store(p, obj));
     Ok(())
 }
 
@@ -320,8 +316,8 @@ pub(super) fn gen_il_store_element(
 }
 
 /// フィールドのない`enum`の値を積む命令
-pub(super) fn enum_value(ed: &EnumDef, field: &EnumObject) -> Inst {
-    if ed.is_long {
+pub(super) fn enum_value(p: &Program, ed: &EnumDef, field: &EnumObject) -> Inst {
+    if p.enum_repr(&ed.ty()).is_long() {
         Inst::LdcI8(field.value)
     } else {
         Inst::LdcI4(field.value as i32)
@@ -331,7 +327,7 @@ pub(super) fn enum_value(ed: &EnumDef, field: &EnumObject) -> Inst {
 pub(super) fn gen_il_path(token: &[Token], p: &Program, value: PathValue) -> Result<RRType> {
     match value {
         PathValue::Variant(ed, field) => {
-            p.push_il(enum_value(&ed, &field));
+            p.push_il(enum_value(p, &ed, &field));
             Ok(RRType::new(ed.ty()))
         }
         PathValue::Constructor(constructor) => gen_il_call(token, p, constructor, vec![]),
@@ -363,8 +359,13 @@ pub(super) fn gen_il_path(token: &[Token], p: &Program, value: PathValue) -> Res
         }
         PathValue::Function(mut callee, ty) => {
             check_callee(p.at(token), p, &mut callee)?;
-            // `self`を受け取らない関数の場合は、インスタンスの代わりに`null`を渡す
-            p.push_il(Inst::Ldnull);
+            // `self`を受け取らない関数の場合は、インスタンスの代わりに`null`を渡す。
+            // 呼び出した場所を受け取る関数の場合は、この場所が1つ目の引数になる
+            if callee.takes_location {
+                push_il_location(p, token);
+            } else {
+                p.push_il(Inst::Ldnull);
+            }
             push_il_static(p, Inst::Ldftn, &callee);
             push_il_new_delegate(
                 p.at(token),

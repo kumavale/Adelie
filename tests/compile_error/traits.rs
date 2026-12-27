@@ -37,7 +37,7 @@ fn unsatisfied() {
         ],
     );
     check(
-        &format!("{header} impl A for i64 {{}} fn main() {{\nf(1); }}"),
+        &format!("{header} impl A for i64 {{}} impl A for u8 {{}} fn main() {{\nf(1); }}"),
         &[
             NO_IMPL,
             "help:",
@@ -54,11 +54,47 @@ fn unsatisfied() {
         "trait A {} fn f() where i32: A {} fn main() {\nf(); }",
         &[NO_IMPL, "`i32`", "test.ad:2:1\n"],
     );
-    // 終わらない条件
-    check(
-        "trait A { fn a(&self) {} } trait B {} impl<T: B> A for T {} impl<T: A> B for T {} fn main() { 1.a(); }",
-        &["the trait `", "is not implemented for", "test.ad:1:97\n"],
-    );
+}
+
+/// 終わらない条件と、多すぎる条件
+#[test]
+fn too_deep() {
+    let message = |ty: &str| {
+        format!("the implementation of `A` for `{ty}` depends on too many other implementations")
+    };
+    for (source, ty) in [
+        (
+            "trait A { fn a(&self) {} } trait B {}
+            impl<T: B> A for T {} impl<T: A> B for T {}
+            fn main() {\n1.a(); }",
+            "{integer}",
+        ),
+        // 型が、大きくなり続ける
+        (
+            "trait A { fn a(&self) {} } impl<T> A for T where (T, T): A {}
+            fn main() {\n\"\".a(); }",
+            "string",
+        ),
+        (
+            "trait A { type O; fn a(&self) {} } trait B { type O; }
+            impl<T, X, Y> A for T where (T, T): B<O = X> + A<O = Y> { type O = X; }
+            impl<T, X, Y> B for T where (T, T): A<O = X> + B<O = Y> { type O = X; }
+            fn main() {\n().a(); }",
+            "()",
+        ),
+        // `A`と`B`の実装を表す型が、1段ごとに2倍になる
+        (
+            "trait A { fn a(&self) {} } trait B {} struct W<T> { x: T }
+            impl A for i32 {} impl B for i32 {}
+            impl<T: A + B> A for W<T> {} impl<T: A + B> B for W<T> {}
+            fn w<T>(x: T) -> W<W<W<W<T>>>> { W { x: W { x: W { x: W { x } } } } }
+            fn main() {\nw(w(w(w(w(w(w(w(1)))))))).a(); }",
+            &format!("{}i32{}", "W<".repeat(32), ">".repeat(32)),
+        ),
+    ] {
+        let position = format!("test.ad:{}:", source.lines().count());
+        check(source, &[&message(ty), "128 levels", &position]);
+    }
 }
 
 #[test]
@@ -87,6 +123,37 @@ fn method() {
         &format!("{header} use m::A; fn main() {{\n1.b(); }}"),
         &["error[E0014]", "`b`"],
     );
+    // `*`を続けても、見えないトレイトは使えない
+    check(
+        "mod a { mod b { pub(super) trait T { fn t(&self) {} } impl T for i32 {} } pub use self::b::*; } use a::*;
+        fn main() {\n1.t(); }",
+        &[
+            "error[E0014]",
+            "the trait `crate::a::b::T` is private",
+            "test.ad:3:3\n",
+        ],
+    );
+    check(
+        "mod m { pub trait T { fn t(&self) {} } impl T for i32 {} } use m::*; struct T {} fn main() {\n1.t(); }",
+        &[
+            "error[E0014]",
+            "the trait must be in scope: `use crate::m::T;`",
+        ],
+    );
+    let private = "mod m { pub trait T { fn t(&self) {} fn u() {} }
+        #[derive(Default)] pub struct S {} impl S { fn t(&self) {} fn u() {} } impl T for S {}
+        pub enum E { A } impl E { fn t(&self) {} fn u() {} } impl T for E {} }";
+    for (code, expect) in [
+        ("S::default().t()", "method `t` is private"),
+        ("S::u()", "function `u` is private"),
+        ("E::A.t()", "method `t` is private"),
+        ("E::u()", "function `u` is private"),
+    ] {
+        check(
+            &format!("{private} fn main() {{\nm::{code}; }}"),
+            &["error[E0031]", expect, "test.ad:4:"],
+        );
+    }
     check(
         &format!("{header} use m::A; fn main() {{\n\"a\".a(); }}"),
         &["error[E0014]", "`a` found for type `string`"],
@@ -404,6 +471,43 @@ fn overlap() {
     check_overlap(
         "impl<T, U> A for P<Vec<T>, U>",
         "impl<T, U> A for P<U, Vec<T>>",
+    );
+    check_overlap("impl<T> A for P<T, T>", "impl<T> A for P<Vec<T>, Vec<i32>>");
+    check_overlap("impl<T> A for fn(&T)", "impl A for fn(&i32)");
+    // 比べる部分の数が、型引数ごとに2倍になる
+    let list = |f: &dyn Fn(usize) -> String| (0..=40).map(f).collect::<Vec<_>>().join(", ");
+    let names = list(&|i| format!("T{i}"));
+    let pairs = list(&|i| match i {
+        40 => "i32".to_string(),
+        i => format!("(T{0}, T{0})", i + 1),
+    });
+    let params = list(&|i| format!("T{i}, U{i}"));
+    let source = format!(
+        "trait A {{}} struct S<{params}, X> {{ x: X }}\nimpl<{names}> A for S<{names}, {pairs}, T0> {{}}\nimpl<{names}> A for S<{pairs}, {names}, T0> {{}} fn main() {{}}"
+    );
+    check(&source, &["conflicting implementations of the trait `A`"]);
+}
+
+/// `&T`と`&mut T`を受け取る関数は、違う型になる
+#[test]
+fn ref_kind() {
+    let header = "trait A { type O; fn a(&self) -> Self::O; } struct S {} impl A for S { type O = fn(&mut i32); fn a(&self) -> fn(&mut i32) { |x| *x = 5 } }";
+    check(
+        &format!(
+            "{header} trait B {{ fn b(&self) {{}} }} impl B for fn(&i32) {{}} fn main() {{ let f = (S {{}}).a();\nf.b(); }}"
+        ),
+        &[
+            "error[E0014]",
+            "`b` found for type `fn(&mut i32)`",
+            "test.ad:2:3\n",
+        ],
+    );
+    check(
+        &format!("{header} fn f<T: A<O = fn(&i32)>>(x: T) {{}} fn main() {{\nf(S {{}}); }}"),
+        &[
+            "expected the associated type `O` of `S` to be `fn(&i32)`, found `fn(&mut i32)`",
+            "test.ad:2:1\n",
+        ],
     );
 }
 

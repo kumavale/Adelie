@@ -3,21 +3,23 @@
 
 mod loops;
 pub mod moves;
-mod ownership;
+pub mod ownership;
 
 use crate::analysis::flow::loops::{LoopExits, LoopHead};
-use crate::analysis::flow::ownership::retain_outside;
+use crate::analysis::flow::moves::MatchedPart;
+use crate::analysis::flow::ownership::{is_moved_by_cast, retain_outside};
 use crate::analysis::node_type::type_of;
 use crate::error::e0028;
 use crate::program::Program;
 use crate::program::callee::{Callee, CalleeCell};
+use crate::program::drops::NeedsDrop;
 use crate::program::function::{Capture, Closure, Function};
 use crate::program::object::Object;
 use crate::program::traits::StdTrait;
 use crate::program::types::{RefKind, Type};
 use crate::syntax::ast::{BinaryOpKind, Builtin, Node, NodeKind, UnaryOpKind};
 use crate::syntax::builder::new_unary_op_node;
-use crate::syntax::pattern::{Arm, Pattern, PatternKind};
+use crate::syntax::pattern::{Arm, Pattern};
 use crate::syntax::token::Token;
 use std::borrow::Cow;
 use std::cell::RefCell;
@@ -49,8 +51,6 @@ struct VarState {
     moved: BTreeSet<Vec<String>>,
     /// 所有権を.NETに渡した部分のパス。値を使うことはできるが、移動することはできない
     passed: BTreeSet<Vec<String>>,
-    /// 入っている可能性があるクロージャの名前
-    closures: BTreeSet<String>,
 }
 
 impl VarState {
@@ -59,13 +59,11 @@ impl VarState {
         assigned: Assigned::Yes,
         moved: BTreeSet::new(),
         passed: BTreeSet::new(),
-        closures: BTreeSet::new(),
     };
     const UNINITIALIZED: VarState = VarState {
         assigned: Assigned::No,
         moved: BTreeSet::new(),
         passed: BTreeSet::new(),
-        closures: BTreeSet::new(),
     };
 }
 
@@ -113,7 +111,6 @@ impl State {
             }
             var.moved.extend(other.moved);
             var.passed.extend(other.passed);
-            var.closures.extend(other.closures);
         }
     }
 }
@@ -156,19 +153,19 @@ fn takes_self_value(callee: &CalleeCell) -> bool {
 struct FlowChecker<'p, 'a> {
     p: &'p Program<'a>,
     check: Check,
-    /// 調べているクロージャ。外側のクロージャや、それを呼び出しているクロージャも含む
-    closures: Vec<Rc<Closure<'a>>>,
+    /// 調べているクロージャ
+    closure: Option<Rc<Closure<'a>>>,
     state: State,
     /// 外側から順番に並べたもの
     loops: Vec<LoopExits>,
+    /// 前に調べた時の、ループの先頭の状態。クロージャの本体を調べる時も共有する
+    loop_heads: Rc<RefCell<HashMap<usize, State>>>,
     /// ループの先頭の状態が決まるまでは、エラーを報告しない
     is_silent: bool,
-    /// 使っていた、移動した値の説明。エラーを報告しない場合も記録する
-    moved_value: Option<String>,
-    /// 作る時に、参照する変数を既に移動していたクロージャ。エラーを報告しているので、使う場所では報告しない
-    invalid_closures: HashSet<String>,
-    /// 既に作ったクロージャ
+    /// 既に作ったクロージャ。クロージャの本体をもう一度調べている場合は、加えない
     created: Vec<Rc<Closure<'a>>>,
+    /// 作ったクロージャの本体を、もう一度調べているか
+    is_repeated: bool,
     /// 所有権を.NETに渡した後で使えないことを、報告したクロージャ
     reported_closures: HashSet<String>,
     /// 誤った使い方を報告した変数
@@ -195,13 +192,13 @@ impl<'p, 'a> FlowChecker<'p, 'a> {
         FlowChecker {
             p,
             check,
-            closures: vec![],
+            closure: None,
             state,
             loops: vec![],
+            loop_heads: Rc::default(),
             is_silent: false,
-            moved_value: None,
-            invalid_closures: HashSet::new(),
             created: vec![],
+            is_repeated: false,
             reported_closures: HashSet::new(),
             reported: HashSet::new(),
             iterated: HashSet::new(),
@@ -245,17 +242,19 @@ impl<'p, 'a> FlowChecker<'p, 'a> {
                 self.p.at(token).help(&help);
             }
         }
-        if !self.created.iter().any(|other| Rc::ptr_eq(other, &closure)) {
+        // もう一度調べる時は、本体の変数の誤りを報告し終わっている
+        if !self.is_repeated && !self.created.iter().any(|other| Rc::ptr_eq(other, &closure)) {
             self.created.push(Rc::clone(&closure));
         }
-        if let Some(moved) = self.visit_closure_body(closure, self.is_silent) {
-            self.moved_value.get_or_insert(moved);
-            self.invalid_closures.insert(name.to_string());
-        }
+        let mut checker = self.closure_checker(&closure);
+        checker.is_silent = self.is_silent;
+        checker.is_repeated = self.is_repeated;
+        checker.loop_heads = Rc::clone(&self.loop_heads);
+        checker.visit(&closure.func.statements);
     }
 
-    /// クロージャの本体を、外側の変数の今の状態で調べる。本体が、移動した値を使う場合は、その値の説明を返す
-    fn visit_closure_body(&mut self, closure: Rc<Closure<'a>>, is_silent: bool) -> Option<String> {
+    /// `closure`の本体を、外側の変数の今の状態で調べるもの
+    fn closure_checker(&self, closure: &Rc<Closure<'a>>) -> Self {
         let state = match self.check {
             // 値が入っていない変数は、クロージャを作る場所で報告している
             Check::Assignment => State {
@@ -265,34 +264,8 @@ impl<'p, 'a> FlowChecker<'p, 'a> {
             Check::Move => self.state.clone(),
         };
         let mut checker = FlowChecker::new(self.p, self.check, state);
-        checker.closures = self.closures.iter().chain([&closure]).cloned().collect();
-        checker.is_silent = is_silent;
-        checker.visit(&closure.func.statements);
-        checker.moved_value
-    }
-
-    /// 式の値が、変数に入っているクロージャの場合は、その名前
-    fn stored_closures(&self, node: &Node) -> BTreeSet<String> {
-        match &node.kind {
-            NodeKind::Lambda { name } if !self.invalid_closures.contains(name) => {
-                BTreeSet::from([name.clone()])
-            }
-            NodeKind::Variable { obj } => self.state.get(&Rc::as_ptr(obj)).closures,
-            NodeKind::Block { stmts } => stmts
-                .last()
-                .map(|last| self.stored_closures(last))
-                .unwrap_or_default(),
-            NodeKind::If {
-                then,
-                els: Some(els),
-                ..
-            } => &self.stored_closures(then) | &self.stored_closures(els),
-            NodeKind::Match { arms, .. } => arms
-                .iter()
-                .flat_map(|arm| self.stored_closures(&arm.body))
-                .collect(),
-            _ => BTreeSet::new(),
-        }
+        checker.closure = Some(Rc::clone(closure));
+        checker
     }
 
     /// 式の値を使う。変数の場合は、値を移動する
@@ -430,10 +403,13 @@ impl<'p, 'a> FlowChecker<'p, 'a> {
             }
             // 関数から戻る場合の状態は、後ろには影響しない
             NodeKind::Try { expr, .. } => self.visit(expr),
-            NodeKind::Cast { expr, ty: new_type }
-                if self.is_owned_cast(expr, &new_type.get_type()) =>
-            {
-                self.visit(expr)
+            NodeKind::Cast { expr, ty } => {
+                let from = self.type_of(expr);
+                if from.is_none_or(|from| is_moved_by_cast(&from, &ty.get_type())) {
+                    self.visit(expr);
+                } else {
+                    self.visit_place(expr);
+                }
             }
             NodeKind::UnaryOp {
                 kind: UnaryOpKind::Ref(kind),
@@ -444,8 +420,6 @@ impl<'p, 'a> FlowChecker<'p, 'a> {
                     self.check_mutable_borrow(expr);
                 }
             }
-            // 数値に変換するだけなので、`enum`の場合でも移動しない
-            NodeKind::Cast { expr, .. } => self.visit_place(expr),
             NodeKind::UnaryOp { expr, .. } => self.visit(expr),
             NodeKind::BinaryOp { kind, lhs, rhs } if kind.is_comparison() => {
                 self.visit_place(lhs);
@@ -540,55 +514,41 @@ impl<'p, 'a> FlowChecker<'p, 'a> {
         Some(place)
     }
 
-    /// `expr`の値を調べるパターンの変数に、値が入った状態にする
-    fn initialize_pattern(&mut self, expr: &Node, pattern: &Pattern) {
-        // 値の全体を入れる変数の状態
-        let whole = self.value_state(expr);
+    /// `pattern`の変数に、値が入った状態にする
+    pub(super) fn initialize_pattern(&mut self, pattern: &Pattern) {
         for obj in pattern.variables() {
             self.state
                 .vars
                 .insert(Rc::as_ptr(obj), VarState::INITIALIZED);
         }
-        for pattern in pattern.alternatives() {
-            if let PatternKind::Variable(obj) = &pattern.kind {
-                self.state.vars.insert(Rc::as_ptr(obj), whole.clone());
-            }
-        }
     }
 
     fn visit_let_pattern(&mut self, pattern: &Pattern, ty: &Type, init: &Node) {
-        self.visit_place(init);
-        self.initialize_pattern(init, pattern);
+        self.visit_matched(init, ty, [pattern]);
+        self.initialize_pattern(pattern);
         if self.check == Check::Move && !matches!(ty, Type::Ptr(..)) {
-            self.move_into_pattern(init, pattern, ty, None);
+            self.move_into_pattern(init, pattern, ty, &MatchedPart::Whole);
         }
     }
 
     fn visit_match(&mut self, expr: &Node, ty: &Type, arms: &[Arm]) {
-        self.visit_place(expr);
+        self.visit_matched(expr, ty, arms.iter().map(|arm| &arm.pattern));
         let is_ref = matches!(ty, Type::Ptr(..));
         let mut after = State::unreachable();
-        let mut is_guarded = false;
         for Arm {
             pattern,
             guard,
             body,
         } in arms
         {
-            // 前の分岐の条件で、値を移動していることがある
-            if is_guarded && let Some(place) = self.place(expr) {
-                self.use_place(&place, false);
-            }
             let mut next = self.state.clone();
-            self.initialize_pattern(expr, pattern);
+            self.initialize_pattern(pattern);
             if let Some(guard) = guard {
-                self.visit(guard);
-                self.check_moved_in_guard(pattern, guard.token);
+                self.visit_guard(expr, pattern, guard);
                 next.join(self.state.clone());
-                is_guarded = true;
             }
             if self.check == Check::Move && !is_ref {
-                self.move_into_pattern(expr, pattern, ty, None);
+                self.move_into_pattern(expr, pattern, ty, &MatchedPart::Whole);
             }
             self.visit(body);
             after.join(std::mem::replace(&mut self.state, next));
@@ -602,15 +562,12 @@ impl<'p, 'a> FlowChecker<'p, 'a> {
 
     fn visit_let(&mut self, token: &[Token], obj: &Rc<RefCell<Object>>, init: Option<&Node>) {
         let id = Rc::as_ptr(obj);
-        let mut value = VarState::INITIALIZED;
         if let Some(init) = init {
             if obj.borrow().is_ignored() && init.denotes_place() {
-                // `let _ = a;`は、`a`の値を受け取らないので、移動しない
-                self.visit_place(init);
+                self.visit_ignored(init);
             } else {
                 self.visit(init);
             }
-            value = self.value_state(init);
         }
         // ループの中では、繰り返すたびに新しい変数になる
         let is_assigned = obj.borrow().assigned;
@@ -623,20 +580,12 @@ impl<'p, 'a> FlowChecker<'p, 'a> {
             },
         );
         if init.is_some() {
-            self.assign(token, obj, value);
+            self.assign(token, obj);
         }
     }
 
-    /// 式の値を入れた変数の状態
-    fn value_state(&self, node: &Node) -> VarState {
-        VarState {
-            closures: self.stored_closures(node),
-            ..VarState::INITIALIZED
-        }
-    }
-
-    /// 変数に値を入れる。`value`は、値を入れた後の状態
-    fn assign(&mut self, token: &[Token], obj: &Rc<RefCell<Object>>, value: VarState) {
+    /// 変数に値を入れる
+    fn assign(&mut self, token: &[Token], obj: &Rc<RefCell<Object>>) {
         let id = Rc::as_ptr(obj);
         if !obj.borrow().is_mutable()
             && self.state.get(&id).assigned != Assigned::No
@@ -644,16 +593,20 @@ impl<'p, 'a> FlowChecker<'p, 'a> {
         {
             e0028(self.p.at(token), &obj.borrow().name);
         }
-        self.state.vars.insert(id, value);
+        self.state.vars.insert(id, VarState::INITIALIZED);
     }
 
     /// `lhs`に代入する値の式
     fn visit_new_value(&mut self, lhs: &Node, rhs: &Node) {
         // `a += b`は、`a = a + b`に置き換えている。元の値の代わりに、すぐに新しい値が入るので、
-        // 値を移動できない場所にある場合も使える
+        // 値を移動できない場所にある場合も使える。
+        // 後始末が必要な値は、計算の途中で例外が発生すると、後始末を2回行ってしまうので使えない
         if let NodeKind::BinaryOp { lhs: old, rhs, .. } = &rhs.kind
             && std::ptr::eq(old.token, lhs.token)
             && self.place(lhs).is_none_or(|place| self.is_captured(&place))
+            && self
+                .type_of(lhs)
+                .is_none_or(|ty| self.p.needs_drop(&ty) == NeedsDrop::No)
         {
             self.visit_place(old);
             self.visit(rhs);
@@ -667,9 +620,13 @@ impl<'p, 'a> FlowChecker<'p, 'a> {
             NodeKind::Variable { obj } => {
                 self.visit_new_value(lhs, rhs);
                 if let Some(place) = self.place(lhs) {
+                    // クロージャが代入する時は、元の値の後始末をするので、値が入っていなければならない
+                    if self.is_captured(&place) {
+                        self.use_place(&place, false);
+                    }
                     self.assign_owned(token, &place);
                 }
-                self.assign(token, obj, self.value_state(rhs));
+                self.assign(token, obj);
             }
             NodeKind::Field { .. }
             | NodeKind::UnaryOp {
@@ -681,7 +638,7 @@ impl<'p, 'a> FlowChecker<'p, 'a> {
                     self.visit_new_value(lhs, rhs);
                     return;
                 };
-                self.use_place(&place, true);
+                self.use_place(&place, !self.is_captured(&place));
                 self.visit_new_value(lhs, rhs);
                 self.assign_owned(token, &place);
                 // 移動した部分に、新しい値が入る
@@ -703,7 +660,7 @@ impl<'p, 'a> FlowChecker<'p, 'a> {
 }
 
 /// 場所を表す式の、プログラムでの書き方
-fn describe_place(node: &Node) -> String {
+pub(super) fn describe_place(node: &Node) -> String {
     let receiver = |expr: &Node| {
         let expr = describe_place(expr);
         if expr.starts_with('*') {

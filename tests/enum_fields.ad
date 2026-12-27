@@ -176,6 +176,14 @@ mod shapes {
 }
 use shapes::Shape::{self, Circle};
 
+// 初期値ではない値のフィールドと、型引数は、`Default`を実装していなくてもよい
+struct NoDefault {}
+#[derive(Default)]
+enum Initial<T> { #[default] Nothing, Other(NoDefault), Value(T) }
+impl<T> Initial<T> {
+    fn index(&self) -> i32 { match self { Self::Nothing => 0, Self::Other(_) => 1, Self::Value(_) => 2 } }
+}
+
 #[derive(Clone, Eq, Ord)]
 enum Message<T> { Quit, Text(string, T), Move { x: i32, y: i32 }, List(Vec<i32>) }
 #[derive(Clone, Copy, Eq, Ord)]
@@ -236,6 +244,9 @@ fn main() {
 
     // `#[derive(..)]`
     assert!(Shape::default() == Shape::Dot);
+    assert_eq!(0, Initial::<NoDefault>::default().index());
+    assert_eq!(1, Initial::<i32>::Other(NoDefault {}).index());
+    assert_eq!(2, Initial::Value(3).index());
     assert_eq!(Shape::square(3).area() + Circle(2).area(), 21);
     let mut shape = Shape::Dot;
     shape.grow();

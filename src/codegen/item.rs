@@ -6,7 +6,9 @@ use crate::analysis::typing::closure::closure_returns_unit;
 use crate::analysis::typing::infer::infer_function;
 use crate::codegen::call::report_result_type;
 use crate::codegen::check::check_dropped;
-use crate::codegen::drops::{begin_function, declare_owned, end_function, expand};
+use crate::codegen::drops::{
+    begin_function, declare_owned, end_function, enter_statement, expand, leave_scope,
+};
 use crate::codegen::gen_il;
 use crate::codegen::glue::gen_glue;
 use crate::codegen::il::{Il, IlClass, IlClassKind, IlEnum, IlFunc, IlFuncKind, IlManifest};
@@ -14,22 +16,24 @@ use crate::codegen::inst::{IlField, Inst};
 use crate::codegen::pattern::variant_tag;
 use crate::codegen::stack::{MAX_STACK, max_stack};
 use crate::codegen::trait_item::{gen_trait, gen_trait_functions, gen_trait_impl};
-use crate::codegen::unit::{Adapter, push_il_unit};
+use crate::codegen::unit::push_il_unit;
 use crate::dotnet::assembly::{WINDOWS_DESKTOP, assembly_name};
 use crate::dotnet::{Dependencies, GUI_ASSEMBLIES, default_frameworks};
 use crate::error::{e0000, e0012};
 use crate::program::class::{Class, EnumDef, VARIANT_TAG, slot_name};
 use crate::program::drops::NeedsDrop;
 use crate::program::function::{Closure, Function};
-use crate::program::il_types::{il_class_name, il_name};
+use crate::program::il_types::{STATIC_CLASS, il_class_name, il_name, il_type_name};
 use crate::program::namespace::{NameSpace, is_block};
 use crate::program::object::{Object, ObjectKind, SymbolTable};
 use crate::program::traits::Bound;
 use crate::program::types::{RRType, Type, TypeParam};
 use crate::program::{Declaration, Program, Reached};
 use crate::standard::{STD_MODULE, is_std};
-use crate::syntax::ast::Access;
+use crate::syntax::ast::{Access, Node, NodeKind};
 use crate::syntax::parser::attribute::parse_public_key_token;
+use crate::syntax::pattern::MatchKind;
+use std::cell::RefCell;
 use std::rc::Rc;
 
 /// プログラム全体のILを生成する。エラーがある場合は、`program.errors`に報告して、途中までの結果を返す
@@ -47,7 +51,7 @@ pub fn gen_program(program: &Program) -> Il {
         .filter(|func| !is_std(&func.path));
     let funcs = gen_functions(program, &mut il, extended, |func| func.il_name());
     if !funcs.is_empty() {
-        il.classes.push(gen_static_class(program, funcs));
+        il.classes.push(gen_static_class(funcs));
     }
     program
         .traits
@@ -63,8 +67,7 @@ pub fn gen_program(program: &Program) -> Il {
     let adapters = program.adapters.take();
     if !adapters.is_empty() {
         il.classes.push(gen_static_class(
-            program,
-            adapters.iter().map(Adapter::gen_il).collect(),
+            adapters.iter().map(|adapter| adapter.gen_il()).collect(),
         ));
     }
     let uses_drop = program.uses_drop.get();
@@ -161,7 +164,7 @@ fn gen_namespace<'a>(
     });
     // `use`だけがあるブロックには、出力するものがない
     if !is_block(&namespace.name) || !funcs.is_empty() {
-        il.classes.push(gen_static_class(program, funcs));
+        il.classes.push(gen_static_class(funcs));
     }
 
     for child in &namespace.children {
@@ -212,14 +215,14 @@ fn gen_std(program: &Program, il: &mut Il) {
         gen_struct(&cl.borrow(), funcs, glue)
     }));
     if !static_funcs.is_empty() {
-        il.classes.push(gen_static_class(program, static_funcs));
+        il.classes.push(gen_static_class(static_funcs));
     }
 }
 
 /// 型に属さない関数を入れるクラス。ILでは、同じ名前のクラスは1つにまとまる
-pub(super) fn gen_static_class(program: &Program, funcs: Vec<IlFunc>) -> IlClass {
+pub(super) fn gen_static_class(funcs: Vec<IlFunc>) -> IlClass {
     IlClass {
-        name: program.name.clone(),
+        name: STATIC_CLASS.to_string(),
         generics: vec![],
         kind: IlClassKind::Static,
         interfaces: vec![],
@@ -342,7 +345,7 @@ fn typed_name(obj: &Object) -> String {
 }
 
 fn gen_enum(ed: &EnumDef, path: &[String]) -> IlEnum {
-    let name = il_name(path, &ed.name);
+    let name = il_type_name(path, &ed.name);
     let mut fields = vec![".field public specialname rtspecialname int32 '<>value__'".to_string()];
     for field in &ed.fields {
         fields.push(format!(
@@ -415,6 +418,23 @@ fn gen_closure<'a>(program: &Program<'a>, closure: Rc<Closure<'a>>) -> Option<Il
     })
 }
 
+/// 関数の本体`body`の先頭にある、`(a, b): (i32, i32)`のような仮引数`param`の値を変数に入れる文を取り出す
+fn take_param_pattern<'a>(body: &mut Node<'a>, param: &Rc<RefCell<Object>>) -> Option<Node<'a>> {
+    let NodeKind::Block { stmts } = &mut body.kind else {
+        return None;
+    };
+    let NodeKind::LetPattern {
+        kind: MatchKind::Param,
+        init,
+        ..
+    } = &stmts.first()?.kind
+    else {
+        return None;
+    };
+    let is_same = matches!(&init.kind, NodeKind::Variable { obj } if Rc::ptr_eq(obj, param));
+    is_same.then(|| stmts.remove(0))
+}
+
 /// エラーがある場合は`None`を返す。他の関数のエラーも表示するために、ここでは終了しない
 pub(super) fn gen_function(program: &Program, func: &Function, name: String) -> Option<IlFunc> {
     let err_count = program.errors.borrow().err_count();
@@ -430,13 +450,22 @@ pub(super) fn gen_function(program: &Program, func: &Function, name: String) -> 
         .collect::<Vec<_>>();
 
     begin_function(program);
-    for param in &func.symbol_table.borrow().objs {
-        let param = param.borrow();
-        if param.is_param() {
-            declare_owned(program, &param);
+    let mut body = func.statements.clone();
+    let rettype = program.with_body(|| {
+        for param in &func.symbol_table.borrow().objs {
+            if !param.borrow().is_param() {
+                continue;
+            }
+            declare_owned(program, &param.borrow());
+            // パターンの変数は、後ろの仮引数より後に後始末する
+            if let Some(pattern) = take_param_pattern(&mut body, param) {
+                enter_statement(program);
+                gen_il(pattern, program, Access::Value)?;
+                leave_scope(program);
+            }
         }
-    }
-    let rettype = program.with_body(|| gen_il(func.statements.clone(), program, Access::Value));
+        gen_il(body, program, Access::Value)
+    });
     let slots = end_function(program);
     if program.returns_unit.get() && rettype.as_ref().is_ok_and(|ty| ty.is_type(&Type::Unit)) {
         push_il_unit(program);
@@ -520,11 +549,15 @@ pub(super) fn check_function(program: &Program, func: &Function) -> Option<()> {
     check_flow(program, func, Check::Assignment);
     result()?;
     program.closure_errors.set(0);
+    program.has_invalid_closure.set(false);
+    program.mismatches.take();
+    program.growing_types.take();
     let is_inferred = infer_function(program, func).is_ok();
     let declared = program.declared.take();
     if is_inferred
         && result().is_none()
         && count_errors() == program.closure_errors.get()
+        && !program.has_invalid_closure.get()
         && !declared
             .iter()
             .any(|declaration| declaration.obj.borrow().ty.get_type().has_unknown())
@@ -537,10 +570,15 @@ pub(super) fn check_function(program: &Program, func: &Function) -> Option<()> {
         let obj = obj.borrow();
         let ty = obj.ty.get_type();
         if ty.has_unknown() {
-            let name = if obj.is_ignored() { "_" } else { &obj.name };
-            e0000(
+            let name = match &*obj {
+                obj if obj.is_ignored() => "`_`".to_string(),
+                obj if obj.is_operand() => "this value".to_string(),
+                obj => format!("`{}`", obj.name),
+            };
+            program.report_unknown(
                 program.at(&token),
-                &format!("type annotations needed for `{name}`"),
+                &obj.ty,
+                &format!("type annotations needed for {name}"),
             );
         } else if obj.cell.is_some() && matches!(ty, Type::Ptr(..)) {
             // クロージャが参照する変数は、クラスのフィールドになる

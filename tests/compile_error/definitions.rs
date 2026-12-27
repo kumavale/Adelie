@@ -29,8 +29,20 @@ fn duplicated() {
     );
     check(
         "struct A {} impl A { fn f() {} } impl A { fn f() {} } fn main() {}",
-        &["`f` is defined multiple times", "test.ad:1:34\n"],
+        &["`f` is defined multiple times", "test.ad:1:46\n"],
     );
+    check(
+        "enum A { X, Y } impl A { fn f() {} } impl A {\nfn g() {}\nfn f() {} } fn main() {}",
+        &["`f` is defined multiple times", "test.ad:3:4\n"],
+    );
+    for fields in ["", "(i32)"] {
+        check(
+            &format!(
+                "enum A {{ X{fields} }} impl A {{\nfn f() {{}}\npub fn X() {{}} }} fn main() {{}}"
+            ),
+            &["`X` is defined multiple times", "test.ad:3:8\n"],
+        );
+    }
     check(
         "struct A {} enum A {} fn main() {}",
         &["`A` is defined multiple times", "test.ad:1:13\n"],
@@ -42,6 +54,85 @@ fn duplicated() {
     check(
         "struct A {} impl A { fn a() {} fn a() {} } fn main() {}",
         &["`a` is defined multiple times"],
+    );
+}
+
+#[test]
+fn enum_numbers() {
+    let message = "the number of `B` is `1`, which is already used by `A`";
+    check(
+        "enum E { A = 1, B = 1 } fn main() {}",
+        &[message, "test.ad:1:21\n"],
+    );
+    check(
+        "enum E { A = 1, C = 0, B } fn main() {}",
+        &[message, "test.ad:1:24\n"],
+    );
+    check(
+        "enum E { A = -2147483649 } fn main() {}",
+        &["literal out of range for `i32`", "test.ad:1:14\n"],
+    );
+    check(
+        "enum E { A = -x, B } fn main() {}",
+        &[
+            "expected an integer, found `x`",
+            "test.ad:1:15\n",
+            "due to 1 previous error",
+        ],
+    );
+}
+
+/// 継承と、中に書く`class`や`impl`は、`extern`のクラスだけで使える
+#[test]
+fn struct_body() {
+    for source in [
+        "struct A: A { x: i32 }",
+        "struct B {} struct A: B { x: i32 }",
+        "struct A: i32 {}",
+    ] {
+        let source = format!("{source} fn main() {{}}");
+        check(
+            &source,
+            &[
+                "a struct cannot inherit from another type",
+                "help: add a field",
+            ],
+        );
+    }
+    check(
+        "struct A { x: i32, impl A { fn f() {} } } fn main() {}",
+        &["expected an identifier, found `impl`", "test.ad:1:20\n"],
+    );
+}
+
+#[test]
+fn attributes() {
+    check(
+        "#[foo(a = \"b\")] fn main() {}",
+        &["cannot find attribute `foo` in this scope", "test.ad:1:3\n"],
+    );
+    check(
+        "#[inline] fn main() {}",
+        &["cannot find attribute `inline` in this scope"],
+    );
+    check(
+        "#[lang(name = \"Box\")] struct A {} fn main() {}",
+        &["cannot find attribute `lang`"],
+    );
+    check(
+        "fn main() {} mod a { #[derive(Eq)] }",
+        &["expected an item, found `}`"],
+    );
+    check(
+        "fn main() {} #[derive(Eq)]",
+        &["expected an item, found end of file"],
+    );
+    check(
+        "#[link(name = \"a.dll\")] struct A {} fn main() {}",
+        &[
+            "`#[link(..)]` can be used only for an `extern` block",
+            "test.ad:1:3\n",
+        ],
     );
 }
 
@@ -114,5 +205,62 @@ fn self_param() {
     check(
         "#[link(name=\"System.Runtime\")] extern { class A {} impl A { fn f(self) {} } } fn main() {}",
         &["must take `&self` or `&mut self`", "test.ad:1:66\n"],
+    );
+}
+
+/// `extern`の中の、入れ子のクラス
+#[test]
+fn nested_classes() {
+    let check_classes = |classes: &str, main: &str, expects: &[&str]| {
+        check(
+            &format!(
+                "#[link(name=\"a.dll\")] extern {{ mod A {{\n{classes}\n}} }}\nfn main() {{ {main} }}"
+            ),
+            expects,
+        );
+    };
+    check_classes(
+        "class X { class N {} class N {} } class N {}",
+        "",
+        &[
+            "error[E0005]: the name `N` is defined multiple times",
+            "test.ad:2:28\n",
+            "due to 1 previous error",
+        ],
+    );
+    check_classes(
+        "class X { class N {} } class Y { class N {} } impl Y { fn f(n: Y::N) {} }",
+        "let _f = |n: A::X::N| A::Y::f(n);",
+        &["expected `Y::N`, found `X::N`", "due to 1 previous error"],
+    );
+    // 外側のクラスの名前が必要になる
+    let outer = "help: write the class that contains it: `X::Y::N`";
+    check_classes(
+        "class X { class Y { class N {} } }",
+        "let _f = |n: A::N| {};",
+        &["cannot find struct", "test.ad:4:26\n", outer],
+    );
+    check_classes(
+        "class X { class Y { class N {} impl N { fn f(n: N, y: Y) {} } } }\nimpl X { fn g(n: N) {} }",
+        "",
+        &["test.ad:3:18\n", outer, "due to 1 previous error"],
+    );
+    // 基本型と同じ名前でも、別の型になる
+    check(
+        "#[link(name=\"a.dll\")] extern { mod System { class X { class String {} } } }
+        fn main() { let _s: System::X::String = \"a\"; }",
+        &["expected `X::String`, found `string`"],
+    );
+    // 他のエラーだけを報告する
+    check(
+        "extern { mod A { class X { class N {} } } } fn main() { let _f = |n: A::X::N| {}; }",
+        &["specify the `.dll` file", "due to 1 previous error"],
+    );
+    check(
+        "struct S { class N {} impl N { fn f() {} } n: N } fn main() {}",
+        &[
+            "`class` must be inside an extern block",
+            "due to 1 previous error",
+        ],
     );
 }

@@ -1,3 +1,5 @@
+use std::cmp::Ordering;
+
 fn main() {
     // エスケープ
     let s = "\n\r\t\\\"\'\0a".chars();
@@ -23,7 +25,9 @@ fn main() {
     assert_eq!('\u{7d}', '}');
     assert_eq!('\u{0}' as i32, 0);
 
-    // 複数行
+    // 複数行。行末の`\`の後ろの全角の空白は、文字列に含まれる
+    assert_eq!("a\
+        　b", "a　b");
     assert_eq!("a
 b", "a\nb");
     assert_eq!("a\
@@ -34,11 +38,25 @@ b", "a\nb");
     assert_eq!(s[0], 'あ');
     assert_eq!(s[2], 'い');
 
+    order();
+
     // 文字列化される式に、エスケープが必要な文字を含む場合
     assert!("\"\\\n" == "\"\\\n");
 
     print!("a\tb \"q\" \\\n");
     println!("{}\t{}\n", "c", "d");
+}
+
+/// 地域の設定に関係なく、文字の番号で比較する
+fn order() {
+    assert!("Z" < "a" && "a" > "B" && "a" < "b");
+    assert!("a\0" > "a" && "a" < "a\0" && !("a\0" <= "a"));
+    for (a, b) in [("co\u{ad}op", "coop"), ("é", "e\u{301}")] {
+        assert!(a != b && a > b && !(a <= b));
+        assert!(a.cmp(&b) == Ordering::Greater && b.cmp(&a) == Ordering::Less);
+    }
+    assert!("a".cmp(&"a") == Ordering::Equal);
+    assert!(("x\0", 1) > ("x", 2));
 }
 
 // stdout:

@@ -88,7 +88,6 @@ fn values() {
         &["`break` with a value is not supported yet"],
     );
     check_main("loop { continue 1; }", &["`continue` cannot have a value"]);
-    check_main("loop { break }", &["expected `;`, found `}`"]);
 }
 
 #[test]

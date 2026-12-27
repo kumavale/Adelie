@@ -5,7 +5,7 @@ use crate::program::Program;
 use crate::program::assoc::is_assoc_name;
 use crate::program::callee::{Callee, GenericParam};
 use crate::program::drops::NeedsDrop;
-use crate::program::traits::search::Unsatisfied;
+use crate::program::traits::search::{Reason, Unsatisfied};
 use crate::program::traits::{StdTrait, is_same_type};
 use crate::program::types::{RRType, Type, TypeArgs};
 use crate::standard::is_std;
@@ -101,14 +101,18 @@ fn report_unsatisfied(at: Location, p: &Program, name: &str, causes: &[Unsatisfi
     let Unsatisfied {
         ty,
         of_trait,
-        mismatch,
+        reason,
     } = &causes[0];
-    if mismatch.is_some() {
+    let is_required = |Unsatisfied { ty, of_trait, .. }: &Unsatisfied| {
+        format!("it is required for `{ty}` to implement `{of_trait}`")
+    };
+    if !matches!(reason, Reason::NotImplemented) {
         e0000(at, &p.suggest_cause(causes).unwrap());
-        return at.help(&format!(
-            "it is required for `{}` to implement `{}`",
-            causes[1].ty, causes[1].of_trait
-        ));
+        return at.help(&match reason {
+            Reason::Mismatch { .. } => is_required(&causes[1]),
+            // 条件が、同じ条件を必要としている場合など
+            _ => "the bounds of `impl`s can be nested up to 128 levels deep".to_string(),
+        });
     }
     e0000(
         at,
@@ -122,10 +126,8 @@ fn report_unsatisfied(at: Location, p: &Program, name: &str, causes: &[Unsatisfi
         ));
     } else if let Some(help) = p.suggest_impl(ty, of_trait).filter(|_| is_suggested) {
         at.help(&help);
-    } else if let [_, Unsatisfied { ty, of_trait, .. }, ..] = causes {
-        at.help(&format!(
-            "it is required for `{ty}` to implement `{of_trait}`"
-        ));
+    } else if let [_, cause, ..] = causes {
+        at.help(&is_required(cause));
     } else {
         at.help(&format!("it is required by a bound of `{name}`"));
     }
@@ -218,12 +220,13 @@ fn check_type_args(
     args: TypeArgs,
 ) -> Result<()> {
     for (i, ty) in types.iter().enumerate() {
+        let unknown = ty;
         let ty = ty.get_type();
         if ty.has_unknown() {
-            e0000(
-                at,
-                &format!("type annotations needed for the generic arguments of `{name}`"),
-            );
+            let message = format!("type annotations needed for the generic arguments of `{name}`");
+            if !p.report_unknown(at, unknown, &message) {
+                return Err(());
+            }
             let count = generics
                 .iter()
                 .filter(|param| !is_assoc_name(&param.name))
@@ -272,6 +275,9 @@ fn unsatisfied_constraint(
     };
     if param.needs_value && !ty.is_valuetype() {
         return Some("a value type".to_string());
+    }
+    if param.needs_value && p.library().is_ok_and(|library| library.is_nullable(ty)) {
+        return Some("a value type that is not `Nullable`".to_string());
     }
     if param.needs_reference && ty.may_be_valuetype() {
         return Some("a reference type".to_string());

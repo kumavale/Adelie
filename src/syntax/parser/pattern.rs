@@ -31,7 +31,7 @@ use crate::syntax::builder::{new_bool_node, new_float_node, new_num_node};
 use crate::syntax::keyword::Keyword;
 use crate::syntax::parser::Parser;
 use crate::syntax::pattern::{Pattern, PatternFields, PatternKind};
-use crate::syntax::token::{Delimiter, TokenKind};
+use crate::syntax::token::{Delimiter, Token, TokenKind};
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -108,6 +108,14 @@ impl<'a> Parser<'a> {
             | TokenKind::Literal(_)
             | TokenKind::Keyword(Keyword::True | Keyword::False) => true,
             _ => false,
+        }
+    }
+
+    /// `let`か仮引数の変数の名前`name`が、`None`のような`enum`の値の名前ではないかを、後で調べる
+    pub(super) fn check_variable_name(&mut self, name: &str, token: &'a [Token]) {
+        if name.starts_with(char::is_uppercase) {
+            let path = self.path(vec![name.to_string()]);
+            self.uppercase_variables.push((path, token));
         }
     }
 

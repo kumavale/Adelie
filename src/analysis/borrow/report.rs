@@ -23,7 +23,7 @@ pub(super) fn describe(body: &Body, place: &Place) -> String {
         match segment {
             Segment::Field(name) => text += &format!(".{name}"),
             Segment::Element => text += "[..]",
-            Segment::Object => (),
+            Segment::Object | Segment::ReadOnly => (),
             Segment::Content | Segment::Target(_) => {
                 derefs += 1;
                 continue;
@@ -49,6 +49,11 @@ pub(super) fn report_immutable(
 ) {
     let shared = Segment::Target(RefKind::Shared);
     let at = p.at(token);
+    if place.is_readonly() {
+        let name = describe(body, place);
+        e0030(at, action, &format!("`{name}` is a `readonly` field"));
+        return;
+    }
     if let Some(end) = place.path.iter().rposition(|segment| *segment == shared) {
         let reference = Place {
             local: place.local,
@@ -95,24 +100,48 @@ pub(super) fn report_immutable(
 pub(super) fn report(p: &Program, body: &Body, problems: Vec<Problem>) {
     // 同じ場所の誤りは、1つだけ報告する
     let mut reported = HashSet::new();
+    let mut moved = HashSet::new();
     for problem in problems {
-        let (Problem::Conflict { token, .. } | Problem::Return { token, .. }) = &problem;
-        if !reported.insert(token.as_ptr()) {
+        if !reported.insert(problem.token().as_ptr()) {
             continue;
         }
+        let at = p.at(problem.token());
         match problem {
             Problem::Conflict { .. } => report_conflict(p, body, problem),
-            Problem::Return {
-                loan,
-                is_ref,
-                token,
+            Problem::Reentry {
+                loan, kind, other, ..
             } => {
+                let (loan, other) = (&body.loans[loan], &body.loans[other]);
+                let name = describe(body, &other.place);
+                e0000(at, &conflict_message(&name, Access::Run(other.kind), kind));
+                at.help(&format!(
+                    "the closure created at line {} uses `{}` while it calls the other closure",
+                    line(loan.token),
+                    describe(body, &loan.place)
+                ));
+            }
+            Problem::Moved {
+                place, loan, name, ..
+            } => {
+                let place = describe(body, &place);
+                if !moved.insert(place.clone()) {
+                    continue;
+                }
+                e0000(at, &format!("use of moved value: `{place}`"));
+                at.help(&match name {
+                    Some(name) => format!("`{place}` is used by the closure in `{name}`"),
+                    None => format!(
+                        "`{place}` is used by the closure created at line {}",
+                        line(body.loans[loan].token)
+                    ),
+                });
+            }
+            Problem::Return { loan, is_ref, .. } => {
                 let borrowed = &body.loans[loan];
                 let target = match &body.locals[borrowed.place.local] {
                     Local::Variable(obj) => format!("the local variable `{}`", obj.borrow().name),
                     _ => "a temporary value".to_string(),
                 };
-                let at = p.at(token);
                 if is_ref {
                     e0000(at, &format!("cannot return a reference to {target}"));
                 } else {
@@ -122,6 +151,22 @@ pub(super) fn report(p: &Program, body: &Body, problems: Vec<Problem>) {
                     );
                     at.help("use `.into_iter()` instead of `.iter()` to move the items");
                 }
+            }
+            Problem::Outside { .. } => {
+                e0000(
+                    at,
+                    "a closure that uses an iterator over a reference cannot be used after the function",
+                );
+                at.help("iterate over a copy of the items: `.clone().into_iter()`");
+            }
+            Problem::Itself { loan, .. } => {
+                let place = describe(body, &body.loans[loan].place);
+                let owner = describe(body, &Place::new(body.loans[loan].place.local));
+                e0000(
+                    at,
+                    &format!("cannot store a reference to `{place}` in `{owner}` itself"),
+                );
+                at.help("iterate over a copy of the items: `.clone().into_iter()`");
             }
         }
     }
@@ -139,6 +184,7 @@ fn report_conflict(p: &Program, body: &Body, problem: Problem) {
         loan,
         holder,
         next_use,
+        is_drop,
     } = problem
     else {
         return;
@@ -146,12 +192,6 @@ fn report_conflict(p: &Program, body: &Body, problem: Problem) {
     let loan = &body.loans[loan];
     let at = p.at(token);
     let name = describe(body, &place);
-    let by_mut = loan.kind == RefKind::Mut;
-    let borrowed = if by_mut {
-        "mutably borrowed"
-    } else {
-        "borrowed"
-    };
     let used_later = || {
         let created = format!("the reference created at line {}", line(loan.token));
         let reference = match &body.locals[holder] {
@@ -189,29 +229,22 @@ fn report_conflict(p: &Program, body: &Body, problem: Problem) {
         }
         return;
     }
-    e0000(
-        at,
-        &match access {
-            Access::Read | Access::End => {
-                format!("cannot use `{name}` because it is {borrowed}")
-            }
-            Access::Write => format!("cannot assign to `{name}` because it is {borrowed}"),
-            Access::Move => format!("cannot move `{name}` because it is {borrowed}"),
-            Access::Borrow(RefKind::Shared) => {
-                format!("cannot borrow `{name}` because it is {borrowed}")
-            }
-            Access::Borrow(RefKind::Mut) => {
-                format!("cannot borrow `{name}` as mutable because it is already {borrowed}")
-            }
-            Access::Run(RefKind::Shared) => {
-                format!("the closure cannot use `{name}` because it is {borrowed}")
-            }
-            Access::Run(RefKind::Mut) => {
-                format!("the closure cannot change `{name}` because it is {borrowed}")
-            }
-        },
+    if matches!(body.locals[holder], Local::Matched) {
+        let action = match access {
+            Access::Move => format!("move `{name}`"),
+            Access::Borrow(_) | Access::Reserve(_) => format!("borrow `{name}` as mutable"),
+            Access::Run(_) => format!("change `{name}` with a closure"),
+            _ => format!("assign to `{name}`"),
+        };
+        e0000(at, &format!("cannot {action} in the condition of an arm"));
+        at.help("the value is still needed by the next arms when the condition is false");
+        return;
+    }
+    e0000(at, &conflict_message(&name, access, loan.kind));
+    let is_change = !matches!(
+        access,
+        Access::Read | Access::Borrow(RefKind::Shared) | Access::Reserve(RefKind::Shared)
     );
-    let is_change = !matches!(access, Access::Read | Access::Borrow(RefKind::Shared));
     at.help(&match &body.locals[holder] {
         Local::Iterated => format!(
             "the loop is iterating over `{}`{}",
@@ -222,6 +255,38 @@ fn report_conflict(p: &Program, body: &Body, problem: Problem) {
                 ""
             }
         ),
+        _ if is_drop => format!(
+            "the closure is called when the value is dropped, but {}",
+            used_later()
+        ),
         _ => used_later(),
     });
+}
+
+/// 種類が`kind`の参照があるために、`name`を使うことができないというエラー
+fn conflict_message(name: &str, access: Access, kind: RefKind) -> String {
+    let borrowed = if kind == RefKind::Mut {
+        "mutably borrowed"
+    } else {
+        "borrowed"
+    };
+    match access {
+        Access::Read | Access::End => {
+            format!("cannot use `{name}` because it is {borrowed}")
+        }
+        Access::Write => format!("cannot assign to `{name}` because it is {borrowed}"),
+        Access::Move => format!("cannot move `{name}` because it is {borrowed}"),
+        Access::Borrow(RefKind::Shared) | Access::Reserve(RefKind::Shared) => {
+            format!("cannot borrow `{name}` because it is {borrowed}")
+        }
+        Access::Borrow(RefKind::Mut) | Access::Reserve(RefKind::Mut) => {
+            format!("cannot borrow `{name}` as mutable because it is already {borrowed}")
+        }
+        Access::Run(RefKind::Shared) => {
+            format!("the closure cannot use `{name}` because it is {borrowed}")
+        }
+        Access::Run(RefKind::Mut) => {
+            format!("the closure cannot change `{name}` because it is {borrowed}")
+        }
+    }
 }

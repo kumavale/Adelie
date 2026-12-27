@@ -19,10 +19,11 @@ pub fn max_stack(insts: &[Inst]) -> usize {
     // それぞれの命令を実行する前の深さ。まだ調べていない命令は`None`
     let mut depths = vec![None; insts.len()];
     let mut nexts = vec![(0, 0)];
-    // `finally`は、前の命令からは進まない
-    let handlers = insts.iter().enumerate();
-    let handlers = handlers.filter(|(_, inst)| matches!(inst, Inst::Finally));
-    nexts.extend(handlers.map(|(i, _)| (i, 0)));
+    // 例外が発生した場合の処理には、前の命令からは進まない
+    nexts.extend(insts.iter().enumerate().filter_map(|(i, inst)| match inst {
+        Inst::Fault | Inst::Catch(_) => Some((i, 0)),
+        _ => None,
+    }));
     let mut max = 0;
     while let Some((mut i, mut depth)) = nexts.pop() {
         while let Some(inst) = insts.get(i) {
@@ -62,16 +63,17 @@ fn stack_effect(inst: &Inst) -> (usize, usize) {
         | Inst::Nop
         | Inst::Ret
         | Inst::Try
-        | Inst::Finally
+        | Inst::Fault
         | Inst::EndTry
-        | Inst::Endfinally
+        | Inst::Endfault
         | Inst::Leave(_)
         | Inst::Own(_)
         | Inst::Disown(_)
         | Inst::Drop(_) => (0, 0),
         Inst::Guard(_) => (1, 1),
-        Inst::Either(either) => stack_effect(&either.0),
-        Inst::Ldarg(_)
+        Inst::Either(either) => stack_effect(&either.plain),
+        Inst::Catch(_)
+        | Inst::Ldarg(_)
         | Inst::Ldarga(_)
         | Inst::LdcI4(_)
         | Inst::LdcI8(_)
@@ -112,7 +114,8 @@ fn stack_effect(inst: &Inst) -> (usize, usize) {
         | Inst::Neg
         | Inst::Newarr(_)
         | Inst::Not
-        | Inst::UnboxAny(_) => (1, 1),
+        | Inst::UnboxAny(_)
+        | Inst::Isinst(_) => (1, 1),
         Inst::Dup => (1, 2),
         Inst::Beq(_)
         | Inst::Bge(_)

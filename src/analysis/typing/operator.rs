@@ -1,6 +1,6 @@
 //! 演算子、代入、`as`
 
-use crate::analysis::typing::field::find_field;
+use crate::analysis::typing::field::{find_field, is_not_container};
 use crate::analysis::typing::infer::{check_known, type_inference, type_inference_both};
 use crate::analysis::typing::method::typing_receiver;
 use crate::analysis::typing::typing;
@@ -39,16 +39,14 @@ pub(super) fn typing_assign(
             ident,
             derefs,
         } => {
-            let is_variable = expr.root_variable().is_some();
-            let is_element = expr.is_element();
-            let parent_ty = typing_receiver(*expr, st, p, &derefs, |_| false)?.get_type();
-            let is_reference = matches!(parent_ty, Type::Ptr(..));
+            let parent = expr.clone();
+            let parent_ty = typing_receiver(*expr, st, p, &derefs, is_not_container)?.get_type();
             let parent_ty = parent_ty.auto_deref();
             let field = find_field(p.at(lhs.token), p, &parent_ty, &ident)?;
             let field_ty = field.borrow().ty.clone();
             let rty = typing(rhs, st, p, Access::Value)?;
             type_inference_both(p, &field_ty, &rty);
-            if !is_variable && !is_element && !is_reference {
+            if parent.is_in_temporary() {
                 e0000(
                     p.at(token),
                     &format!("cannot assign to field `{ident}` of a temporary value"),

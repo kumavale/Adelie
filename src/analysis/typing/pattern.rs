@@ -153,6 +153,10 @@ pub fn typing_pattern(
                 };
                 fields.indexes.replace(indexes);
                 for (field, pattern) in fields.zip(&declared) {
+                    let ref_kind = ref_kind.map(|kind| match field.borrow().is_readonly {
+                        true => RefKind::Shared,
+                        false => kind,
+                    });
                     typing_pattern(p, st, pattern, &field.borrow().ty, ref_kind)?;
                 }
             }

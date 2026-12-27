@@ -1,0 +1,135 @@
+// `impl`の対象の型と、呼び出すトレイトの関数の探し方
+
+trait Kind { fn kind(&self) -> string; }
+struct Two<A, B> { a: A, b: B }
+// `C`と`Vec<C>`が同じ型になることはないので、重ならない
+impl<A> Kind for Two<A, A> { fn kind(&self) -> string { "same" } }
+impl<C> Kind for Two<Vec<C>, C> { fn kind(&self) -> string { "vec" } }
+struct Five<A, B, C, D, E> { a: A, b: B, c: C, d: D, e: E }
+impl<A, B> Kind for Five<A, A, B, B, A> { fn kind(&self) -> string { "five" } }
+impl<C, D> Kind for Five<Vec<C>, C, Vec<D>, D, D> { fn kind(&self) -> string { "five vec" } }
+// `&T`と`&mut T`を受け取る関数は、違う型になる
+impl<T> Kind for fn(&T) { fn kind(&self) -> string { "shared" } }
+impl<T> Kind for fn(&mut T) { fn kind(&self) -> string { "mut" } }
+
+fn overlap() {
+    assert_eq!("same", Two { a: 1, b: 2 }.kind());
+    assert_eq!("vec", Two { a: Vec::<i32>::new(), b: 2 }.kind());
+    assert_eq!("five", Five { a: 1, b: 2, c: "a", d: "b", e: 3 }.kind());
+    let shared: fn(&i32) = |x| println!(*x);
+    let exclusive: fn(&mut i32) = |x| *x = 5;
+    assert_eq!("shared", shared.kind());
+    assert_eq!("mut", exclusive.kind());
+}
+
+// `impl`の条件を満たしていないトレイトは、同じ名前のメソッドを隠さない
+mod bounds {
+    trait Describe { fn name(&self) -> string { "describe" } fn create() -> i32 { 1 } }
+    impl<T: Display> Describe for T {}
+    struct User { n: string }
+    impl User { fn name(&self) -> string { self.n } }
+
+    trait Number {}
+    impl Number for i32 {}
+    trait Text {}
+    impl Text for string {}
+    trait ShowNumber { fn show(&self) -> string { "number" } }
+    impl<T: Number> ShowNumber for T {}
+    trait ShowText { fn show(&self) -> string { "text" } }
+    impl<T: Text> ShowText for T {}
+    trait Upper { fn ToUpper(&self) -> string { "upper" } }
+    impl<T: Number> Upper for T {}
+
+    pub fn check() {
+        let user = Box::new(User { n: "bob" });
+        assert_eq!("bob", user.name());
+        assert_eq!("describe", 1.name());
+        assert_eq!("describe", "a".name());
+        assert_eq!(1, string::create());
+
+        assert_eq!("number", 1.show());
+        assert_eq!("text", "a".show());
+        assert_eq!("A", "a".ToUpper());
+        assert_eq!("upper", 1.ToUpper());
+    }
+}
+
+// 当てはまる`impl`が複数ある場合は、型が決まってから、関連型を決める
+mod undecided {
+    trait Convert { type Out; fn convert(&self) -> Self::Out; }
+    impl Convert for Vec<i32> { type Out = i32; fn convert(&self) -> i32 { 3 } }
+    impl Convert for Vec<string> { type Out = string; fn convert(&self) -> string { "a" } }
+    impl Convert for Option<i64> { type Out = string; fn convert(&self) -> string { "i64" } }
+    impl Convert for Option<i32> { type Out = bool; fn convert(&self) -> bool { true } }
+
+    // リテラルの型は、当てはまる`impl`が1つだけの場合は、その`impl`から決まる
+    trait Size { fn size(&self) -> i32; }
+    impl Size for Option<i64> { fn size(&self) -> i32 { 64 } }
+    impl<T> Size for (T, T) { fn size(&self) -> i32 { 2 } }
+    fn size_of<T: Size>(x: T) -> i32 { x.size() }
+
+    pub fn check() {
+        let mut items = Vec::new();
+        let first = items.convert();
+        items.push("a");
+        assert_eq!(1, first.len());
+        assert_eq!("a", first);
+        let mut items = Vec::new();
+        let first = items.convert();
+        items.push(3);
+        assert_eq!(3, first);
+
+        let x = Some(1);
+        let result = x.convert();
+        let long: Option<i64> = x;
+        assert_eq!("i64", result);
+        assert!(long.is_some());
+        assert!(Some(1).convert());
+
+        assert_eq!(64, Some(2).size());
+        assert_eq!(64, size_of(Some(2)));
+        assert_eq!(64, size_of(None));
+        let long: i64 = 5;
+        assert_eq!(2, (long, 2).size());
+        assert_eq!(2, (2, long).size());
+    }
+}
+
+// 何重にもなった型と、2つの条件がある`impl`
+mod nested {
+    trait A { fn a(&self) -> i32; }
+    trait B { fn b(&self) -> i32; }
+    impl A for i32 { fn a(&self) -> i32 { *self } }
+    impl B for i32 { fn b(&self) -> i32 { *self * 10 } }
+    struct Once<T> { x: T }
+    impl<T: A> A for Once<T> { fn a(&self) -> i32 { self.x.a() + 1 } }
+    struct Both<T> { x: T }
+    impl<T: A + B> A for Both<T> { fn a(&self) -> i32 { self.x.b() + 1 } }
+    impl<T: A + B> B for Both<T> { fn b(&self) -> i32 { self.x.a() + 1 } }
+
+    fn once<T>(x: T) -> Once<Once<Once<Once<T>>>> {
+        Once { x: Once { x: Once { x: Once { x } } } }
+    }
+    fn both<T>(x: T) -> Both<Both<Both<Both<T>>>> {
+        Both { x: Both { x: Both { x: Both { x } } } }
+    }
+
+    pub fn check() {
+        assert_eq!(41, once(once(once(once(once(once(once(once(once(once(1)))))))))).a());
+        assert_eq!(13, both(both(both(1))).a());
+        let items = (0..3)
+            .skip(0).skip(0).skip(0).skip(0).skip(0).skip(0).skip(0).skip(0).skip(0).skip(0)
+            .map(|x| x + 1).map(|x| x + 1).map(|x| x + 1).map(|x| x + 1).map(|x| x + 1)
+            .map(|x| x + 1).map(|x| x + 1).map(|x| x + 1).map(|x| x + 1).map(|x| x + 1)
+            .skip(0).skip(0).skip(0).skip(0).skip(0).skip(0).skip(0).skip(0).skip(0).skip(0)
+            .map(|x| x + 1).map(|x| x + 1).map(|x| x + 1).map(|x| x + 1).map(|x| x + 1);
+        assert_eq!(48, items.sum());
+    }
+}
+
+fn main() {
+    overlap();
+    bounds::check();
+    undecided::check();
+    nested::check();
+}

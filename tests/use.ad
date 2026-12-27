@@ -92,12 +92,35 @@ fn blocks(flag: bool) -> i32 {
     }
 }
 
+// `use`のパスの先頭は、同じ名前を取り込む`use`があっても、その外側にあるものを指す
+mod outer {
+    pub fn one() -> i32 { 1 }
+    pub fn outer() -> i32 { 2 }
+    pub mod outer { pub fn three() -> i32 { 3 } }
+}
+fn same_name() -> i32 {
+    use std::{self, fs};
+    use System::{self, Environment};
+    use outer::{outer, one};
+    assert!(!fs::exists("nothing") && !std::fs::exists("nothing"));
+    assert_eq!(System::Environment::get_NewLine(), Environment::get_NewLine());
+    one() * 100 + outer() * 10 + outer::three()
+}
+
+// `Span`は使えない型なので、`*`で取り込んでも、外側にあるものを使える
+struct Span { len: i32 }
+fn unsupported_type() -> i32 {
+    use System::*;
+    let span = Span { len: Math::Abs(-4) };
+    span.len
+}
+
 // 変数は、取り込んだ名前よりも優先する
 fn variable() -> i32 {
-    use shape::color::Color::Red;
-    let before = Red as i32;
-    let Red = 7;
-    before + Red
+    use shape::nested::deep::three;
+    let before = three() - 2;
+    let three = 7;
+    before + three
 }
 
 fn main() {
@@ -118,6 +141,8 @@ fn main() {
     assert_eq!(5, Local::new().n);
     assert_eq!(2, blocks(true));
     assert_eq!(6, blocks(false));
+    assert_eq!(123, same_name());
+    assert_eq!(4, unsupported_type());
     assert_eq!(8, variable());
 
     // .NETの型

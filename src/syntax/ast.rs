@@ -132,6 +132,12 @@ impl<'a> Node<'a> {
             )
     }
 
+    /// 式の途中の値を、コンパイラが作った変数に入れる文か。
+    /// 元の式の一部なので、一時的な値は、この文の終わりではなく、元の式の終わりまで残る
+    pub fn binds_operand(&self) -> bool {
+        matches!(&self.kind, NodeKind::Let { obj, .. } if obj.borrow().is_operand())
+    }
+
     /// 式の値になる式。エラーを報告する場所に使う
     pub fn result_token(&self) -> &'a [Token] {
         match &self.kind {
@@ -142,20 +148,6 @@ impl<'a> Node<'a> {
                 ..
             } => arms[0].body.result_token(),
             _ => self.token,
-        }
-    }
-
-    /// 式が表す場所を含む変数。例えば`a.b.c`の場合は`a`になる。一時的な値の場合は`None`
-    pub fn root_variable(&self) -> Option<Rc<RefCell<Object>>> {
-        match &self.kind {
-            NodeKind::Variable { obj } => Some(Rc::clone(obj)),
-            NodeKind::Field { expr, .. }
-            | NodeKind::ArrayRef { expr, .. }
-            | NodeKind::UnaryOp {
-                kind: UnaryOpKind::Deref,
-                expr,
-            } => expr.root_variable(),
-            _ => None,
         }
     }
 
@@ -175,11 +167,15 @@ impl<'a> Node<'a> {
         }
     }
 
-    /// `Vec`か配列の要素や、そのフィールドを表す式か
-    pub fn is_element(&self) -> bool {
+    /// すぐに消える値の中の場所か。参照の先は含まない。
+    /// 代入の左辺の途中にある式は、変数に入れてあるので、その変数の型で調べる。型が決まった後に使う
+    pub fn is_in_temporary(&self) -> bool {
         match &self.kind {
-            NodeKind::ArrayRef { .. } => true,
-            NodeKind::Field { expr, .. } => expr.is_element(),
+            NodeKind::Variable { obj } => {
+                let obj = obj.borrow();
+                obj.is_operand() && !matches!(obj.ty.get_type(), Type::Ptr(..))
+            }
+            NodeKind::Field { expr, .. } => expr.is_in_temporary(),
             _ => false,
         }
     }
@@ -201,6 +197,12 @@ pub struct Path {
 }
 
 impl Path {
+    /// 1つ目の名前の前に、`name`を付ける
+    pub fn push_front(&mut self, name: &str) {
+        self.segments.insert(0, name.to_string());
+        self.generics.iter_mut().for_each(|(index, _)| *index += 1);
+    }
+
     /// 最後の名前
     pub fn name(&self) -> &str {
         self.segments.last().unwrap()
@@ -366,7 +368,7 @@ pub enum NodeKind<'a> {
         begin: Box<Node<'a>>,
         end: Box<Node<'a>>,
         is_inclusive: bool,
-        /// `for`に直接書いた場合以外で、範囲の値を作る関数
+        /// 範囲の値を作る関数。`for`に直接書いた、整数と`char`の範囲では使わない
         callee: CalleeCell,
     },
     Assign {

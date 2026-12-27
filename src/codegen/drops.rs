@@ -4,17 +4,18 @@
 //! スコープが終わると`Inst::Drop`を出力する。値が入っているかどうかは、分岐によって変わることもあるので、
 //! 実行時に、`Slot`ごとに用意した変数で調べる。
 //!
-//! 関数の本体は、全体を1つの`.try`で囲み、`return`や例外などで抜ける場合は、`finally`で残っている値の後始末をする。
+//! 関数の本体は、全体を1つの`.try`で囲み、例外によって抜ける場合は、`fault`で残っている値の後始末をする。
 //! 例外を受け取れるのは、別の関数を呼び出す`std::exception::catch`だけなので、途中のスコープで分ける必要はない。
+//! `finally`は、例外が発生しない場合も遅くなるので使わない。`return`で抜ける場合の後始末は、`.try`の終わりで行う。
 //!
 //! これらの命令は、プログラムの全体を生成した後で、`expand`で実際の命令に置き換える。後始末が必要な型を
 //! 使わないプログラムでは、全て取り除く。型引数によって決まる場合は、後始末をする関数としない関数を出力して、
 //! 実行時に選ぶ
 
 use crate::analysis::node_type::type_of;
-use crate::codegen::field::push_il_ldfld;
+use crate::codegen::field::{il_field, push_il_ldfld};
 use crate::codegen::il::{IlClass, IlFunc, IlFuncKind};
-use crate::codegen::inst::{IlField, IlMethod, Inst};
+use crate::codegen::inst::{Either, IlField, IlMethod, Inst};
 use crate::codegen::operator::box_content;
 use crate::codegen::variable::gen_il_variable;
 use crate::program::Program;
@@ -43,6 +44,30 @@ pub struct Slot {
     local: Option<String>,
     /// 後始末が必要な場合がある、型引数のILでの型。必ず必要な場合は空になる
     params: Vec<String>,
+    /// 値の一部を移動した後の、残りの部分を入れた場所。元の値と同じ時に後始末する
+    rest: Vec<SlotId>,
+}
+
+/// `Slot`の値の後始末をする時
+#[derive(Clone, Copy)]
+enum Until {
+    /// 最も内側のスコープが終わる時
+    ScopeEnd,
+    /// 最も内側の、変数のスコープが終わる時
+    VariableScopeEnd,
+    /// 別の`Slot`の値と同じ時
+    End(SlotId),
+}
+
+impl Until {
+    /// `is_extended`は、変数と同じ時まで残すか
+    fn new(is_extended: bool) -> Self {
+        if is_extended {
+            Until::VariableScopeEnd
+        } else {
+            Until::ScopeEnd
+        }
+    }
 }
 
 /// 値を使い終わる場所が同じもの
@@ -83,20 +108,27 @@ pub enum Moved {
     Temporary(Vec<String>),
 }
 
-/// 後始末が必要な場合がある、型引数の、ILでの型
-fn params_of(p: &Program, ty: &Type, params: &mut Vec<String>) {
-    match ty {
-        Type::Param(_) => {
-            let ty = p.localize_il(ty.to_ilstr());
-            if !params.contains(&ty) {
-                params.push(ty);
+/// `ty`型の値の後始末が必要な場合がある、型引数の、ILでの型。必ず必要な場合は空になる
+fn droppable_params(p: &Program, ty: &Type) -> Vec<String> {
+    fn collect(p: &Program, ty: &Type, params: &mut Vec<String>) {
+        match ty {
+            Type::Param(_) => {
+                let ty = p.localize_il(ty.to_ilstr());
+                if !params.contains(&ty) {
+                    params.push(ty);
+                }
             }
+            ty => ty
+                .contents()
+                .iter()
+                .for_each(|ty| collect(p, &ty.get_type(), params)),
         }
-        ty => ty
-            .contents()
-            .iter()
-            .for_each(|ty| params_of(p, &ty.get_type(), params)),
     }
+    let mut params = vec![];
+    if needs_drop(p, ty) == NeedsDrop::Maybe {
+        collect(p, ty, &mut params);
+    }
+    params
 }
 
 /// 標準ライブラリにある、`ty`型の値についての関数
@@ -119,27 +151,73 @@ pub fn is_droppable(p: &Program, ty: &Type) -> bool {
     needs_drop(p, ty) != NeedsDrop::No
 }
 
-/// 後始末をしない場合は`plain`、する場合は`dropping`になる命令を出力する
-fn push_il_either(p: &Program, plain: Inst, dropping: Inst) {
+/// `ty`型の値の後始末をしない場合は`plain`、する場合は`dropping`になる命令を出力する
+fn push_il_either(p: &Program, ty: &Type, plain: Inst, dropping: Inst) {
     let localize = |mut inst: Inst| {
         inst.convert_types(|ty| *ty = p.localize_il(std::mem::take(ty)));
         inst
     };
-    p.push_il(Inst::Either(Box::new((
-        localize(plain),
-        localize(dropping),
-    ))));
+    p.push_il(Inst::Either(Box::new(Either {
+        plain: localize(plain),
+        dropping: localize(dropping),
+        params: droppable_params(p, ty),
+    })));
 }
 
 /// スタックにある`ty`型の値の後始末をする
-pub fn push_il_drop_value(p: &Program, ty: &Type) {
-    p.push_il(runtime_fn("drop", ty, &["!!0"]));
+fn push_il_drop_value(p: &Program, ty: &Type) {
+    match ty {
+        Type::Vec(ty) | Type::Array(ty, _) => p.push_il_insts(&drop_items(&ty.get_type())),
+        ty => p.push_il(runtime_fn("drop", ty, &["!!0"])),
+    }
+}
+
+/// スタックにある`Vec`か配列の、`ty`型の全ての値の後始末をする命令
+fn drop_items(ty: &Type) -> [Inst; 2] {
+    [Inst::LdcI4(0), drop_rest(ty)]
+}
+
+/// スタックにある`Vec`か配列の、スタックにある番号から後ろの、`ty`型の値の後始末をする命令
+fn drop_rest(ty: &Type) -> Inst {
+    let items = "class [System.Runtime]System.Collections.Generic.IList`1<!!0>";
+    runtime_fn("drop_rest", ty, &[items, "int32"])
+}
+
+/// `place`がアドレスを積む場所にある、`ty`型の値の後始末をする命令を、値を1つずつ`drops`に加える。
+/// 長いリストでもスタックが足りるように、型が分かっている場合は、`<drop>`を直接呼び出す
+pub fn drop_place(p: &Program, ty: &Type, place: Vec<Inst>, drops: &mut Vec<Vec<Inst>>) {
+    if p.needs_drop(ty) == NeedsDrop::No {
+        return;
+    }
+    let then = |insts: &[Inst]| [&place, insts].concat();
+    match ty {
+        Type::Class(..) | Type::Owned(_) => {
+            let drop = IlMethod::instance("void", &ty.to_il_owner(), "<drop>", &[]);
+            drops.push(then(&[Inst::Call(drop)]));
+        }
+        Type::Tuple(_) => {
+            for field in p.struct_fields(ty).unwrap_or_default() {
+                let field = field.borrow();
+                let place = then(&[Inst::Ldflda(il_field(ty, &field))]);
+                drop_place(p, &field.ty.get_type(), place, drops);
+            }
+        }
+        Type::Box(content) => {
+            let place = then(&[Inst::Ldobj(ty.to_ilstr()), Inst::Ldflda(box_content(ty))]);
+            drop_place(p, &content.get_type(), place, drops);
+        }
+        Type::Vec(item) | Type::Array(item, _) => {
+            let items = then(&[Inst::Ldobj(ty.to_ilstr())]);
+            drops.push([&items[..], &drop_items(&item.get_type())].concat());
+        }
+        ty => drops.push(then(&[runtime_fn("drop_at", ty, &["!!0&"])])),
+    }
 }
 
 /// スタックにある`ty`型の値を捨てる
 pub fn push_il_discard(p: &Program, ty: &Type) {
     if is_droppable(p, ty) {
-        push_il_either(p, Inst::Pop, runtime_fn("drop", ty, &["!!0"]));
+        push_il_either(p, ty, Inst::Pop, runtime_fn("drop", ty, &["!!0"]));
     } else {
         p.push_il(Inst::Pop);
     }
@@ -148,7 +226,7 @@ pub fn push_il_discard(p: &Program, ty: &Type) {
 /// スタックにある、置き換える`ty`型の値のアドレスと、新しい値を使って、値を置き換える
 pub fn push_il_replace(p: &Program, ty: &Type, plain: Inst) {
     if is_droppable(p, ty) {
-        push_il_either(p, plain, runtime_fn("store", ty, &["!!0&", "!!0"]));
+        push_il_either(p, ty, plain, runtime_fn("store", ty, &["!!0&", "!!0"]));
     } else {
         p.push_il(plain);
     }
@@ -165,16 +243,25 @@ pub fn push_il_replace_item(p: &Program, container: &Type, ty: &Type, plain: Ins
     };
     push_il_either(
         p,
+        ty,
         plain,
         runtime_fn("store_item", ty, &[items, "int32", "!!0"]),
     );
 }
 
-/// 後始末をする場所を、最も内側のスコープに加える。`is_variable`の場合は、最も内側の変数のスコープに加える
-fn push_slot(p: &Program, slot: Slot, is_variable: bool) -> SlotId {
+/// `until`に後始末をする場所を加える
+fn push_slot(p: &Program, slot: Slot, until: Until) -> SlotId {
     let mut drops = p.drops.borrow_mut();
     let id = drops.slots.len();
     drops.slots.push(slot);
+    let is_variable = match until {
+        Until::End(other) => {
+            drops.slots[other].rest.push(id);
+            return id;
+        }
+        Until::ScopeEnd => false,
+        Until::VariableScopeEnd => true,
+    };
     let scope = drops
         .scopes
         .iter_mut()
@@ -184,22 +271,18 @@ fn push_slot(p: &Program, slot: Slot, is_variable: bool) -> SlotId {
 }
 
 /// `load`が積む`ty`型の値の後始末をする場所。必要ない場合は`None`
-fn new_slot(p: &Program, ty: &Type, is_variable: bool, load: impl FnOnce()) -> Option<SlotId> {
-    let needs = needs_drop(p, ty);
-    if needs == NeedsDrop::No {
+fn new_slot(p: &Program, ty: &Type, until: Until, load: impl FnOnce()) -> Option<SlotId> {
+    if !is_droppable(p, ty) {
         return None;
-    }
-    let mut params = vec![];
-    if needs == NeedsDrop::Maybe {
-        params_of(p, ty, &mut params);
     }
     let slot = Slot {
         load: p.capture_il(load),
         drop: p.capture_il(|| push_il_drop_value(p, ty)),
         local: None,
-        params,
+        params: droppable_params(p, ty),
+        rest: vec![],
     };
-    Some(push_slot(p, slot, is_variable))
+    Some(push_slot(p, slot, until))
 }
 
 /// 関数の生成を始める
@@ -278,7 +361,7 @@ pub fn take_extends(p: &Program, node: &Node) -> bool {
 }
 
 /// 残っている値の後始末をする
-pub fn push_il_drop(p: &Program, slots: &[SlotId]) {
+fn push_il_drop(p: &Program, slots: &[SlotId]) {
     slots.iter().for_each(|slot| p.push_il(Inst::Drop(*slot)));
 }
 
@@ -288,6 +371,27 @@ pub fn push_il_own(p: &Program, slots: &[SlotId]) {
 
 pub fn push_il_disown(p: &Program, slots: &[SlotId]) {
     slots.iter().for_each(|slot| p.push_il(Inst::Disown(*slot)));
+}
+
+/// スタックにある`ty`型の値を、`store`で`slots`に入れる。元の値の後始末は、新しい値を計算した後で行う
+pub fn push_il_assign(p: &Program, ty: &Type, slots: &[SlotId], store: impl FnOnce()) {
+    // 元の値の後始末で例外が発生した場合は、新しい値の後始末をする
+    let new = (!slots.is_empty()).then(|| guard(p, ty, false)).flatten();
+    push_il_drop(p, slots);
+    store();
+    push_il_own(p, slots);
+    release(
+        p,
+        &new.map(|(slot, _)| slot).into_iter().collect::<Vec<_>>(),
+    );
+}
+
+/// 値を入れた文の中で、必ず他の場所に移動した`slots`を、スコープから取り除く
+fn release(p: &Program, slots: &[SlotId]) {
+    push_il_disown(p, slots);
+    for scope in &mut p.drops.borrow_mut().scopes {
+        scope.slots.retain(|slot| !slots.contains(slot));
+    }
 }
 
 /// `ty`型の値のうち、`moved`にある部分とは別に移動しない部分に分ける。`path`は、`ty`型の値がある場所
@@ -362,7 +466,7 @@ pub fn declare(p: &Program, obj: &Object) {
     let mut parts = vec![];
     split(p, &ty, &[], &obj.moved_parts, &mut parts);
     let new_part = |(path, part_ty): (Vec<String>, Type)| {
-        let slot = new_slot(p, &part_ty, true, || {
+        let slot = new_slot(p, &part_ty, Until::VariableScopeEnd, || {
             gen_il_variable(p, Access::Value, obj);
             push_il_part(p, &ty, &path);
         })?;
@@ -447,14 +551,14 @@ pub fn push_il_moved(p: &Program, moved: Moved) {
     }
 }
 
-/// 一時的な値の、`path`の部分を移動した後の処理。残りの部分は、最も内側のスコープが終わる時に後始末する
+/// 一時的な値の、`path`の部分を移動した後の処理。残りの部分は、元の値と同じ時に後始末する
 pub fn push_il_disown_part(p: &Program, (slot, ty): &Temporary, path: &[String]) {
     push_il_disown(p, &[*slot]);
     let mut parts = vec![];
     split(p, ty, &[], &BTreeSet::from([path.to_vec()]), &mut parts);
     let load = p.drops.borrow().slots[*slot].load.clone();
     for (rest, rest_ty) in parts.into_iter().rev().filter(|(rest, _)| rest != path) {
-        own_part(p, &rest_ty, || {
+        own_part(p, &rest_ty, Some(*slot), || {
             p.push_il_insts(&load);
             push_il_part(p, ty, &rest);
         });
@@ -473,7 +577,7 @@ pub fn set_receiver(p: &Program, receiver: Option<Temporary>) {
 /// 変数`name`に入れた一時的な値を、スコープが終わる時に後始末する。
 /// `is_extended`の場合は、変数のスコープになる
 pub fn own_temporary(p: &Program, name: &str, ty: &Type, is_extended: bool) -> Option<Temporary> {
-    let slot = new_slot(p, ty, is_extended, || {
+    let slot = new_slot(p, ty, Until::new(is_extended), || {
         p.push_il(Inst::Ldloc(name.to_string()))
     })?;
     push_il_own(p, &[slot]);
@@ -483,7 +587,7 @@ pub fn own_temporary(p: &Program, name: &str, ty: &Type, is_extended: bool) -> O
 /// スタックにある`ty`型の値を残したまま、`own_temporary`と同じように後始末する
 pub fn guard(p: &Program, ty: &Type, is_extended: bool) -> Option<Temporary> {
     let id = p.drops.borrow().slots.len();
-    let slot = new_slot(p, ty, is_extended, || {
+    let slot = new_slot(p, ty, Until::new(is_extended), || {
         p.push_il(Inst::Ldloc(local_name(id)))
     })?;
     p.drops.borrow_mut().slots[slot].local = Some(p.localize_il(ty.to_ilstr()));
@@ -498,34 +602,27 @@ pub fn own_foreign(p: &Program, load: &[Inst], drop: &[Inst]) {
         drop: p.capture_il(|| p.push_il_insts(drop)),
         local: None,
         params: vec![],
+        rest: vec![],
     };
-    let slot = push_slot(p, slot, false);
+    let slot = push_slot(p, slot, Until::ScopeEnd);
     push_il_own(p, &[slot]);
 }
 
 /// `Vec`か配列を入れた変数`items`の、`index`番目から後ろの値を、最も内側のスコープが終わる時に後始末する
 pub fn own_rest(p: &Program, items: &str, index: &str, ty: &Type) {
-    let slot = new_slot(p, ty, false, || {
+    let slot = new_slot(p, ty, Until::ScopeEnd, || {
         p.push_il(Inst::Ldloc(items.to_string()));
         p.push_il(Inst::Ldloc(index.to_string()));
     });
     let Some(slot) = slot else { return };
-    let drop = runtime_fn(
-        "drop_rest",
-        ty,
-        &[
-            "class [System.Runtime]System.Collections.Generic.IList`1<!!0>",
-            "int32",
-        ],
-    );
-    let drop = p.capture_il(|| p.push_il(drop));
+    let drop = p.capture_il(|| p.push_il(drop_rest(ty)));
     p.drops.borrow_mut().slots[slot].drop = drop;
     push_il_own(p, &[slot]);
 }
 
-/// `load`が積む`ty`型の値を、最も内側のスコープが終わる時に後始末する
-pub fn own_part(p: &Program, ty: &Type, load: impl FnOnce()) {
-    let slot = new_slot(p, ty, false, load);
+/// `load`が積む`ty`型の値を、`whole`の値と同じ時に後始末する。`None`の場合は、最も内側のスコープが終わる時になる
+pub fn own_part(p: &Program, ty: &Type, whole: Option<SlotId>, load: impl FnOnce()) {
+    let slot = new_slot(p, ty, whole.map_or(Until::ScopeEnd, Until::End), load);
     push_il_own(p, slot.as_slice());
 }
 
@@ -584,7 +681,7 @@ impl Operands {
 
     /// 全ての値を積んだ後の処理。値は、呼び出した関数などに移動する
     pub fn finish(self, p: &Program) {
-        push_il_disown(p, &self.slots);
+        release(p, &self.slots);
     }
 }
 
@@ -613,9 +710,30 @@ fn drop_insts(id: SlotId, slot: &Slot, label: String) -> Vec<Inst> {
     insts
 }
 
+/// 後始末をする命令`drops`の途中で例外が発生した場合は、`failed`の命令で例外を取り除いてから、
+/// 最初から実行し直して、残りの後始末をする。既に行った後始末は、`drops`の中で飛ばす必要がある
+pub fn drop_all(drops: Vec<Inst>, failed: &[Inst]) -> Vec<Inst> {
+    const START_LABEL: &str = "IL_drops";
+    const END_LABEL: &str = "IL_dropped";
+    let mut insts = vec![Inst::Label(START_LABEL.to_string()), Inst::Try];
+    insts.extend(drops);
+    insts.extend([
+        Inst::Leave(END_LABEL.to_string()),
+        Inst::Catch("[System.Runtime]System.Exception".to_string()),
+    ]);
+    insts.extend(failed.iter().cloned());
+    insts.extend([
+        Inst::Leave(START_LABEL.to_string()),
+        Inst::EndTry,
+        Inst::Label(END_LABEL.to_string()),
+    ]);
+    insts
+}
+
 /// `func`の本体を、後始末をする命令に置き換える。`is_kept`が成り立たない場所の後始末はしない
 fn expand_dropping(func: &mut IlFunc, is_kept: impl Fn(&Slot) -> bool, uses_drop: bool) {
     const RESULT: &str = "result$";
+    const EXIT_LABEL: &str = "IL_exit";
     const RETURN_LABEL: &str = "IL_return";
     let returns_value = func.rettype != "void";
     let slots = std::mem::take(&mut func.slots);
@@ -623,14 +741,18 @@ fn expand_dropping(func: &mut IlFunc, is_kept: impl Fn(&Slot) -> bool, uses_drop
     let mut seq = 0;
     let mut next_label = || {
         seq += 1;
-        format!("IL_dropped{seq}")
+        format!("IL_kept{seq}")
     };
-    let push_return = |insts: &mut Vec<Inst>| {
-        if returns_value {
-            insts.push(Inst::Stloc(RESULT.to_string()));
-        }
-        insts.push(Inst::Leave(RETURN_LABEL.to_string()));
+    let store_result = returns_value.then(|| Inst::Stloc(RESULT.to_string()));
+    // 残りの部分がある場合は、フィールドの順番になるように、後ろの場所から後始末する
+    let mut drop_all_of = |id: SlotId| {
+        let rest = slots[id].rest.iter().rev();
+        let ids = std::iter::once(&id).chain(rest);
+        let kept = ids.filter_map(|id| Some((*id, find(*id)?)));
+        let insts = kept.flat_map(|(id, slot)| drop_insts(id, slot, next_label()));
+        insts.collect::<Vec<_>>()
     };
+    let mut has_exit = false;
     let mut insts = vec![Inst::Try];
     for inst in std::mem::take(&mut func.insts) {
         match inst {
@@ -646,25 +768,42 @@ fn expand_dropping(func: &mut IlFunc, is_kept: impl Fn(&Slot) -> bool, uses_drop
                 Inst::LdcI4(1),
                 Inst::Stloc(flag_name(id)),
             ]),
-            Inst::Drop(id) => {
-                if let Some(slot) = find(id) {
-                    insts.extend(drop_insts(id, slot, next_label()));
-                }
-            }
+            Inst::Drop(id) => insts.extend(drop_all_of(id)),
             Inst::Own(_) | Inst::Disown(_) | Inst::Guard(_) => (),
-            Inst::Either(either) => insts.push(if uses_drop { either.1 } else { either.0 }),
-            Inst::Ret => push_return(&mut insts),
+            Inst::Either(either) => insts.push(if uses_drop {
+                either.dropping
+            } else {
+                either.plain
+            }),
+            Inst::Ret => {
+                has_exit = true;
+                insts.extend(store_result.clone());
+                insts.push(Inst::Br(EXIT_LABEL.to_string()));
+            }
             inst => insts.push(inst),
         }
     }
-    push_return(&mut insts);
-    insts.push(Inst::Finally);
+    insts.extend(store_result);
+    insts.push(Inst::Leave(RETURN_LABEL.to_string()));
     let kept = slots.iter().enumerate().filter(|(_, slot)| is_kept(slot));
-    for (id, slot) in kept.clone().rev() {
-        insts.extend(drop_insts(id, slot, next_label()));
+    let is_rest = |id: &SlotId| slots.iter().any(|slot| slot.rest.contains(id));
+    let wholes = (0..slots.len())
+        .rev()
+        .filter(|id| !is_rest(id))
+        .collect::<Vec<_>>();
+    let mut drop_kept = || {
+        let drops = wholes.iter().flat_map(|id| drop_all_of(*id));
+        drops.collect::<Vec<_>>()
+    };
+    if has_exit {
+        insts.push(Inst::Label(EXIT_LABEL.to_string()));
+        insts.extend(drop_kept());
+        insts.push(Inst::Leave(RETURN_LABEL.to_string()));
     }
+    insts.push(Inst::Fault);
+    insts.extend(drop_all(drop_kept(), &[Inst::Pop]));
     insts.extend([
-        Inst::Endfinally,
+        Inst::Endfault,
         Inst::EndTry,
         Inst::Label(RETURN_LABEL.to_string()),
     ]);
@@ -681,14 +820,19 @@ fn expand_dropping(func: &mut IlFunc, is_kept: impl Fn(&Slot) -> bool, uses_drop
     func.insts = insts;
 }
 
-/// `func`の本体を、後始末をしない命令に置き換える
-fn expand_plain(func: &mut IlFunc, uses_drop: bool) {
+/// `func`の本体を、後始末をしない命令に置き換える。
+/// `is_kept`は、変数に入れない値の後始末をするか
+fn expand_plain(func: &mut IlFunc, is_kept: impl Fn(&Either) -> bool) {
     func.slots.clear();
     let insts = std::mem::take(&mut func.insts).into_iter();
     func.insts = insts
         .filter_map(|inst| match inst {
             Inst::Own(_) | Inst::Disown(_) | Inst::Guard(_) | Inst::Drop(_) => None,
-            Inst::Either(either) => Some(if uses_drop { either.1 } else { either.0 }),
+            Inst::Either(either) => Some(if is_kept(&either) {
+                either.dropping
+            } else {
+                either.plain
+            }),
             inst => Some(inst),
         })
         .collect();
@@ -743,7 +887,7 @@ pub fn expand(class: &mut IlClass, uses_drop: bool) {
         if func.slots.iter().any(is_definite) {
             expand_dropping(&mut func, |slot| uses_drop || is_definite(slot), uses_drop);
         } else if func.slots.is_empty() || !uses_drop {
-            expand_plain(&mut func, uses_drop);
+            expand_plain(&mut func, |_| uses_drop);
         } else {
             let params = func.slots.iter().flat_map(|slot| slot.params.clone());
             let params = params.collect::<BTreeSet<_>>();
@@ -754,7 +898,11 @@ pub fn expand(class: &mut IlClass, uses_drop: bool) {
                 ..func.clone()
             };
             expand_dropping(&mut dropping, |_| true, true);
-            expand_plain(&mut func, false);
+            // この本体を実行する時に、後始末が必要ないと分かっているのは、`params`だけで決まる型だけ
+            expand_plain(&mut func, |either| {
+                either.params.is_empty()
+                    || either.params.iter().any(|param| !params.contains(param))
+            });
             func.insts = choose(class, &func, &dropping, &params.iter().collect::<Vec<_>>());
             funcs.push(dropping);
         }

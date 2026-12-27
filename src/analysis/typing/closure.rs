@@ -3,7 +3,7 @@
 use crate::analysis::typing::call::describe_params;
 use crate::analysis::typing::infer::{infer_rettype, type_inference, type_inference_both};
 use crate::analysis::typing::typing;
-use crate::error::{Result, e0000};
+use crate::error::{Result, e0000, e0012};
 use crate::program::Program;
 use crate::program::callee::Callee;
 use crate::program::function::{Closure, Function};
@@ -36,10 +36,12 @@ pub(super) fn infer_delegate(
             // 型が合わない場合は、`gen_il`でエラーにする
             infer_rettype(p, &expect.rettype, rettype);
         }
-        // `System.Object`のように、デリゲートの継承元の型の場所
+        // `System.Object`のように、デリゲートの継承元の型の場所。
+        // 他の型の場合は、使った場所で`gen_il`がエラーにする
         Err(None)
-            if p.conversion(&Type::Fn(params.to_vec(), rettype.clone()), &ty)
-                .is_some() =>
+            if !params.iter().any(|param| param.is_type(&Type::Unknown))
+                || p.conversion(&Type::Fn(params.to_vec(), rettype.clone()), &ty)
+                    .is_some() =>
         {
             // エラーは報告しているので、クロージャの外側の型検査を続ける
             _ = infer_default_delegate(p, callable);
@@ -61,6 +63,7 @@ pub(super) fn infer_delegate(
                     Err(Some(message)) => message,
                 },
             );
+            p.has_invalid_closure.set(true);
         }
     }
     callable.set_same(delegate);
@@ -96,6 +99,15 @@ pub(super) fn infer_closures(p: &Program) {
         let result = infer_body(p, &closure.func);
         p.closure_errors
             .set(errors.1 + p.errors.borrow().err_count() - errors.0);
+        if let Ok(ty) = &result
+            && let Some(callable) = p
+                .callables
+                .borrow_mut()
+                .iter_mut()
+                .find(|callable| callable.ty.is_same(&closure.ty))
+        {
+            callable.result = Some(ty.clone());
+        }
         // 戻らないクロージャ。誤りがある場合も、呼び出した場所で別のエラーにならないようにする
         if result.map_or(true, |ty| ty.get_type() == Type::Never)
             && closure.func.rettype.get_type() == Type::Unknown
@@ -191,6 +203,7 @@ pub(super) fn typing_lambda(token: &[Token], p: &Program, name: &str) -> RRType 
         ty: ty.clone(),
         is_function: false,
         token: token.to_vec(),
+        result: None,
     });
     p.pending_closures.borrow_mut().push(closure);
     infer_closures(p);
@@ -217,6 +230,7 @@ pub(super) fn check_callable(
         ty,
         token,
         is_function,
+        result,
     }: &Callable,
 ) -> Result<()> {
     let (Type::Closure(params, rettype) | Type::Fn(params, rettype)) = ty.get_type() else {
@@ -225,7 +239,14 @@ pub(super) fn check_callable(
     let is_unknown = |ty: &RRType| ty.get_type().has_unknown();
     let is_nested = |ty: &RRType| matches!(ty.get_type(), Type::Ptr(_, ty) if matches!(ty.get_type(), Type::Ptr(..)));
     let at = p.at(token);
-    if params.iter().chain([&rettype]).any(is_unknown) && *is_function {
+    // 値の型が合わないので、決まらなかった場合
+    if let Some(result) = result
+        && is_unknown(&rettype)
+        && !params.iter().any(is_unknown)
+        && !rettype.get_type().accepts(&result.get_type())
+    {
+        e0012(at, &rettype.get_type(), &result.get_type());
+    } else if params.iter().chain([&rettype]).any(is_unknown) && *is_function {
         e0000(at, "type annotations needed for this function");
         at.help("write the generic arguments, such as `f::<i32>`");
     } else if params.iter().chain([&rettype]).any(is_unknown) {

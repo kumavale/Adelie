@@ -17,6 +17,7 @@ fn main() {
     // Adelieの式で発生する例外
     let zero = 0;
     assert_eq!(kind(catch(|| 1 / zero)), "DivideByZeroException");
+    assert_eq!(kind(catch(|| 1 % zero)), "DivideByZeroException");
     let index = 3;
     assert_eq!(kind(catch(|| [1, 2, 3][index])), "IndexOutOfRangeException");
 

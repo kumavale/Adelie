@@ -14,7 +14,7 @@ use crate::syntax::lexer;
 use crate::syntax::lexer::Lexer;
 use crate::syntax::token::{Delimiter, Token, TokenKind};
 use std::cell::{OnceCell, RefCell};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::{fs, io};
@@ -59,7 +59,7 @@ impl Source {
 /// 最初のファイルと、そこから`mod foo;`で読み込むファイルを、全て読み込む。
 /// 最初のファイル以外を読み込めない場合は、`errors`に報告する
 pub fn load(path: &str, errors: &Rc<RefCell<Errors>>) -> io::Result<Source> {
-    let text = fs::read_to_string(path)?;
+    let text = read_text(path)?;
     // OSによってエラーの表示が変わらないように、区切りには常に`/`を使う
     let dir = path
         .rfind(std::path::is_separator)
@@ -70,6 +70,15 @@ pub fn load(path: &str, errors: &Rc<RefCell<Errors>>) -> io::Result<Source> {
         opened: vec![],
     };
     Ok(loader.load(path.to_string(), text, dir))
+}
+
+/// Windowsのエディタなどが先頭に付ける、BOMは取り除く
+fn read_text(path: &str) -> io::Result<String> {
+    let text = fs::read_to_string(path)?;
+    Ok(match text.strip_prefix('\u{feff}') {
+        Some(text) => text.to_string(),
+        None => text,
+    })
 }
 
 /// 標準ライブラリを読み込む
@@ -106,7 +115,7 @@ impl Loader<'_> {
                 .find(|(file, _)| *file == path)
                 .map(|(_, text)| text.to_string())
                 .ok_or(io::ErrorKind::NotFound.into()),
-            None => fs::read_to_string(path),
+            None => read_text(path),
         }
     }
 
@@ -136,6 +145,8 @@ impl Loader<'_> {
     /// `tokens`の中にある`mod foo;`のファイルを読み込む
     fn load_modules(&mut self, tokens: &[Token], dir: &str) -> HashMap<usize, Source> {
         let mut modules = HashMap::new();
+        // 同じモジュールを何度も宣言している場合は、構文解析でエラーになる
+        let mut loaded = HashSet::new();
         // 外側にある`{`ごとの、`mod foo {`の`foo`
         let mut outer = vec![];
         for (i, token) in tokens.iter().enumerate() {
@@ -164,6 +175,9 @@ impl Loader<'_> {
                             .iter()
                             .flatten()
                             .fold(dir.to_string(), |dir, outer| format!("{dir}{outer}/"));
+                        if !loaded.insert(format!("{dir}{name}")) {
+                            continue;
+                        }
                         let at = Location::new(self.errors, &tokens[i - 1..i]);
                         modules.extend(
                             self.load_module(at, name, &dir)

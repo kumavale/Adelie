@@ -48,7 +48,7 @@ fn main() {
     let x: &Box<i32> = &x;           &x; &x;
 
     let x: System::Windows::Forms::Control           = System::Windows::Forms::Control::.ctor();            x; x;
-    let x: System::Windows::Forms::ControlCollection = System::Windows::Forms::ControlCollection::.ctor(x); x; x;
+    let x: System::Windows::Forms::Control::ControlCollection = System::Windows::Forms::Control::ControlCollection::.ctor(x); x; x;
 
     // should compile error
     // let x: S      = S {};    x; x;

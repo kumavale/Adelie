@@ -3,6 +3,7 @@
 pub mod assoc;
 pub mod callee;
 pub mod class;
+pub mod dll;
 pub mod drops;
 pub mod function;
 pub mod il_types;
@@ -10,6 +11,7 @@ pub mod library;
 pub mod member;
 pub mod namespace;
 pub mod object;
+mod recursion;
 pub mod resolve;
 pub mod traits;
 pub mod types;
@@ -19,8 +21,8 @@ use crate::codegen::drops::Drops;
 use crate::codegen::inst::Inst;
 use crate::codegen::unit::Adapter;
 use crate::dotnet::assembly::{LinkedAssembly, load_linked};
-use crate::error::{Errors, Location};
-use crate::program::callee::Callee;
+use crate::error::{Errors, Location, e0000, e0012};
+use crate::program::callee::{Callee, Projection};
 use crate::program::class::{Class, ClassKind, EnumDef, Impl};
 use crate::program::function::{Closure, Function};
 use crate::program::il_types::escape_il_name;
@@ -102,10 +104,16 @@ pub struct Program<'a> {
     pub callables: RefCell<Vec<Callable>>,
     /// 仮引数の型が決まるのを待っていて、本体の型検査をしていないクロージャ
     pub pending_closures: RefCell<Vec<Rc<Closure<'a>>>>,
-    /// 型検査中の関数で使った、条件に関連型のある関数。関連型は、型引数が決まってから推論する
-    pub projections: RefCell<Vec<Callee>>,
+    /// 型検査中の関数で使った、条件のある関数。関連型は、型引数が決まってから推論する
+    pub projections: RefCell<Vec<Rc<Projection>>>,
     /// クロージャの本体の型検査で報告したエラーの数
     pub closure_errors: Cell<usize>,
+    /// 型検査中の関数にある、型の決まらない部分があった式。型は後から大きくなることがある
+    pub growing_types: RefCell<Vec<(RRType, Vec<Token>)>>,
+    /// 型検査中の関数で見つかった、合わない型の組。型が決まらない部分のあるものだけを記録する
+    pub mismatches: RefCell<Vec<(RRType, RRType)>>,
+    /// 入れられない場所に入れたクロージャがあるか。型が決まらないので、エラーを探すためにILを生成することもできない
+    pub has_invalid_closure: Cell<bool>,
     /// 作る命令は生成したが、本体は生成していないクロージャ
     pub created_closures: RefCell<Vec<Rc<Closure<'a>>>>,
     /// 本体を生成しているクロージャ
@@ -168,6 +176,9 @@ impl<'a> Program<'a> {
             pending_closures: RefCell::new(vec![]),
             projections: RefCell::new(vec![]),
             closure_errors: Cell::new(0),
+            growing_types: RefCell::new(vec![]),
+            mismatches: RefCell::new(vec![]),
+            has_invalid_closure: Cell::new(false),
             created_closures: RefCell::new(vec![]),
             current_closure: RefCell::new(None),
             temporaries: Cell::new(0),
@@ -357,6 +368,35 @@ impl<'a> Program<'a> {
         Location::new(&self.errors, token)
     }
 
+    /// 型推論で、`source`と`target`の型が合わなかったことを記録する。
+    /// 決まらない部分のない型は、使った場所で`gen_il`がエラーにするので、記録しなくてよい
+    pub fn note_mismatch(&self, source: &RRType, target: &RRType) {
+        if source.get_type().has_unknown() || target.get_type().has_unknown() {
+            let pair = (source.clone(), target.clone());
+            self.mismatches.borrow_mut().push(pair);
+        }
+    }
+
+    /// 型の決まらなかった部分`ty`があることを報告する。`None`を`i32`型の場所で使った場合のように、
+    /// 他の型と合わなかったことが原因の場合は、`message`の代わりにその型を表示する。`message`を表示したかを返す
+    #[track_caller]
+    pub fn report_unknown(&self, at: Location, ty: &RRType, message: &str) -> bool {
+        let mismatches = self.mismatches.borrow();
+        let mismatch = mismatches.iter().find_map(|(l, r)| {
+            [(l, r), (r, l)]
+                .into_iter()
+                .find(|(actual, expect)| actual.contains(ty) && !expect.get_type().has_unknown())
+                .map(|(actual, expect)| (actual.get_type(), expect.get_type()))
+                .filter(|(actual, expect)| self.conversion(actual, expect).is_none())
+        });
+        if let Some((actual, expect)) = &mismatch {
+            e0012(at, expect, actual);
+        } else {
+            e0000(at, message);
+        }
+        mismatch.is_none()
+    }
+
     /// `path`にあるモジュール
     pub fn find_namespace(&self, path: &[String]) -> Option<Rc<RefCell<NameSpace<'a>>>> {
         path.iter()
@@ -522,6 +562,17 @@ impl<'a> Program<'a> {
 
     pub fn push_il_label(&self, label: &str) {
         self.push_il(Inst::Label(label.to_string()));
+    }
+
+    /// 最後の`count`個の命令が`condition`を満たす場合は、取り除く
+    pub fn remove_il(&self, count: usize, condition: impl FnOnce(&[Inst]) -> bool) -> bool {
+        let mut insts = self.il_insts.borrow_mut();
+        let begin = insts.len().saturating_sub(count);
+        let is_removed = condition(&insts[begin..]);
+        if is_removed {
+            insts.truncate(begin);
+        }
+        is_removed
     }
 
     pub fn drain_il_insts(&self) -> Vec<Inst> {

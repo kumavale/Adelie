@@ -217,6 +217,8 @@ enum Cause {
     NotFound(Option<String>),
     /// パスの途中の名前が見つからない場合など
     Other(String),
+    /// 複数の`*`で、違うものを取り込んでいる
+    Ambiguous(String),
     /// 名前を使う場所から見えない
     Private(String),
     /// 名前を取り込む`use`が誤っている。`check_imports`で報告する
@@ -237,7 +239,9 @@ impl ResolveError {
     pub fn report(self, at: Location, not_found: impl FnOnce(Location, Option<String>)) {
         match self.cause {
             Cause::NotFound(class) => not_found(at, class),
-            Cause::Other(message) => e0000(at, &format!("failed to resolve: {message}")),
+            Cause::Other(message) | Cause::Ambiguous(message) => {
+                e0000(at, &format!("failed to resolve: {message}"))
+            }
             Cause::Private(item) => e0031(at, &item),
             Cause::InvalidImport | Cause::Cyclic if at.any_deny() => return,
             Cause::InvalidImport | Cause::Cyclic => not_found(at, None),
@@ -288,9 +292,8 @@ impl<'a> Program<'a> {
             } else {
                 NameKind::Type
             };
-            let is_missing = Resolver::new(self)
-                .find_from(&path.scope, &path.segments[0], kind)
-                .is_err();
+            let found = Resolver::new(self).find_from(&path.scope, &path.segments[0], kind);
+            let is_missing = !matches!(found, Ok(_) | Err(Cause::Other(_)));
             let help = match kind {
                 _ if !is_missing => None,
                 NameKind::Value if path.is_outer => Some(
@@ -307,7 +310,9 @@ impl<'a> Program<'a> {
             };
             ResolveError {
                 cause,
-                help: help.or_else(|| self.explain_missing_library(&path.segments)),
+                help: help
+                    .or_else(|| self.explain_missing_library(&path.segments))
+                    .or_else(|| self.suggest_nested_class(path.name())),
             }
         })
     }
@@ -328,8 +333,8 @@ impl<'a> Program<'a> {
         }
         match (Resolver::new(self).resolve(path, kind), &path.segments[..]) {
             (Ok(found), _) => Ok(found.def),
-            // 型に属する関数は、トレイトの関数からも探す
-            (Err(Cause::NotFound(class)), [owner @ .., name])
+            // 型に属する関数がないか、見えない場合は、トレイトの関数からも探す
+            (Err(cause @ (Cause::NotFound(_) | Cause::Private(_))), [owner @ .., name])
                 if kind == NameKind::Value && !owner.is_empty() =>
             {
                 let owner = Path {
@@ -343,9 +348,15 @@ impl<'a> Program<'a> {
                 let found = ty.map(|ty| self.find_associated_fn(&ty, name, &path.scope));
                 found
                     .unwrap_or(Err((Cause::NotFound(None), None)))
-                    .map_err(|(cause, help)| match cause {
-                        Cause::NotFound(_) => (Cause::NotFound(class), help),
-                        cause => (cause, help),
+                    .map_err(|(other, help)| match (other, cause) {
+                        // 型引数を書いた場合は、書いたとおりに表示する
+                        (Cause::NotFound(ty), Cause::NotFound(Some(_)))
+                            if path.generics_from_end(1).is_some() =>
+                        {
+                            (Cause::NotFound(ty), help)
+                        }
+                        (Cause::NotFound(_) | Cause::Private(_), cause) => (cause, help),
+                        (other, _) => (other, help),
                     })
             }
             (Err(cause), _) => Err((cause, None)),
@@ -390,11 +401,20 @@ impl<'a> Program<'a> {
         scope: &[String],
     ) -> std::result::Result<Def<'a>, (Cause, Option<String>)> {
         let own_ty = ty.get_type();
-        if let Some(func) = self.find_extension(&own_ty, name) {
-            return Ok(Def::Fn(Rc::clone(func)));
-        }
-        match self.find_trait_fn(&own_ty, name, scope, false) {
+        let own = self
+            .find_extension(&own_ty, name)
+            .map(|func| Found::from(Def::Fn(Rc::clone(func))));
+        let own = match own {
+            Some(own) if own.vis.is_visible_from(scope) => return Ok(own.def),
+            own => own,
+        };
+        let found = self.find_trait_fn(&own_ty, name, scope, false);
+        // 満たしていない条件は、`check_callee`で報告する
+        let found = found
+            .map(|found| found.or_else(|| self.find_unsatisfied_fn(&own_ty, name, scope, false)));
+        match found {
             Ok(Some((tr, func))) => Ok(Def::TraitFn(tr, func, Some(ty.clone()))),
+            Ok(None) if let Some(own) = own => Err((Cause::Private(own.describe(name)), None)),
             Ok(None) => Err((
                 Cause::NotFound(Some(own_ty.to_string())),
                 self.suggest_trait(&own_ty, name, scope, false),
@@ -405,8 +425,7 @@ impl<'a> Program<'a> {
 
     /// `scope`で、`tr`のメソッドを使えるか。トレイトを定義したか、`use`で取り込んだ場所で使える
     pub fn is_trait_in_scope(&self, tr: &Rc<TraitDef<'a>>, scope: &[String]) -> bool {
-        let has_trait =
-            |module: &Module<'a>| Resolver::new(self).has_trait(module, tr, None, &mut vec![]);
+        let has_trait = |module: &Module<'a>| Resolver::new(self).has_trait(module, tr);
         let mut scope = scope;
         loop {
             if self
@@ -458,6 +477,14 @@ impl<'a> Program<'a> {
         }
     }
 
+    /// `extern`で宣言した入れ子のクラス`name`の、外側のクラスからのパス
+    fn suggest_nested_class(&self, name: &str) -> Option<String> {
+        let nested = (self.foreign_classes.iter())
+            .find(|cl| cl.borrow().is_nested() && cl.borrow().name == name)?;
+        let path = nested.borrow().full_name().replace('/', "::");
+        Some(format!("write the class that contains it: `{path}`"))
+    }
+
     /// 別のモジュールにある`name`を、`scope`で使う方法
     fn suggest_import(&self, scope: &[String], name: &str, kind: NameKind) -> Option<String> {
         let mut found = vec![];
@@ -504,6 +531,14 @@ impl<'a> Program<'a> {
         }
     }
 
+    /// `module`に、`name`という名前の関数などが取り込まれている場合は、その種類
+    pub fn imported_value(&self, module: &[String], name: &str) -> Option<&'static str> {
+        let found = Resolver::new(self)
+            .find_in_module(&self.find_namespace(module)?, name, NameKind::Value)
+            .ok()?;
+        Some(found.def.kind_name())
+    }
+
     /// 全ての`use`が正しいかを調べる。標準ライブラリの`use`は、テストで調べているので、毎回は調べない
     pub fn check_imports(&self) {
         self.check_imports_of(&self.namespace);
@@ -533,7 +568,7 @@ impl<'a> Program<'a> {
             let mut report = |cause| {
                 let path = import.path.segments.join("::");
                 let help = match cause {
-                    Cause::NotFound(_) | Cause::Other(_) => {
+                    Cause::NotFound(_) | Cause::Other(_) | Cause::Ambiguous(_) => {
                         self.explain_missing_library(&import.path.segments)
                     }
                     _ => None,
@@ -544,8 +579,11 @@ impl<'a> Program<'a> {
                         &path,
                         Some(&format!("`{class}` is not a module or an enum")),
                     ),
-                    Cause::NotFound(None) | Cause::Cyclic => e0032(at, &path, None),
-                    Cause::Other(message) => e0032(at, &path, Some(&message)),
+                    Cause::NotFound(None) => e0032(at, &path, None),
+                    Cause::Cyclic => e0032(at, &path, Some("it refers to itself")),
+                    Cause::Other(message) | Cause::Ambiguous(message) => {
+                        e0032(at, &path, Some(&message))
+                    }
                     Cause::Private(item) => e0031(at, &item),
                     Cause::InvalidImport => invalid.push((at, path)),
                 }
@@ -554,7 +592,7 @@ impl<'a> Program<'a> {
                 }
             };
             let Some(name) = &import.name else {
-                match Resolver::new(self).resolve(&import.path, NameKind::Type) {
+                match Resolver::new(self).resolve_import_path(import, NameKind::Type) {
                     Ok(Found {
                         def: Def::Module(_) | Def::Enum(_) | Def::Namespace(_),
                         ..

@@ -1,0 +1,368 @@
+//! 自作のdllを使うプログラム。dllは、このディレクトリの`.il`から作る
+
+use super::{compile_file, copy_dir, ilasm, output_dir, run, tests_dir};
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+/// `names`の`.il`を、`test`の出力先のdllにする
+fn assemble(test: &str, names: &[&str]) -> PathBuf {
+    let dir = output_dir(test);
+    copy_dir(&tests_dir().join("linked"), &dir);
+    for name in names {
+        run(Command::new(ilasm())
+            .args(["-QUIET", "-NOLOGO", "-DLL"])
+            .args([&format!("-OUTPUT={name}.dll"), &format!("{name}.il")])
+            .current_dir(&dir));
+    }
+    dir
+}
+
+/// `items`と、`stmts`を実行する`main`だけのプログラム。`main`の中は3行目になる
+fn write_program(dir: &Path, names: &[&str], items: &str, stmts: &str) {
+    let links = names
+        .iter()
+        .map(|name| format!("#[link(name=\"{name}.dll\")] extern {{}} "))
+        .collect::<String>();
+    let source = format!("{links}{items}\nfn main() {{\n{stmts}\n}}\n");
+    fs::write(dir.join("main.ad"), source).unwrap();
+}
+
+/// `stmts`を実行すると、`expect`を出力することを確認する
+#[track_caller]
+fn check_output(dir: &Path, names: &[&str], items: &str, stmts: &str, expect: &str) {
+    write_program(dir, names, items, stmts);
+    let stdout = run(&mut compile_file(dir, "main"));
+    assert_eq!(stdout.replace("\r\n", "\n"), expect);
+}
+
+/// `stmt`が、`column`文字目の`message`というエラーになることを確認する
+#[track_caller]
+fn check_error(dir: &Path, names: &[&str], stmt: &str, message: &str, column: usize) {
+    write_program(dir, names, "", stmt);
+    let mut command = Command::new(env!("CARGO_BIN_EXE_adelie"));
+    let output = command.args(["check", "main.ad"]).current_dir(dir).output();
+    let output = output.unwrap();
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert_eq!(output.status.code(), Some(1), "{stmt}\n{stderr}");
+    let position = format!(" --> main.ad:3:{column}\n");
+    let has_error = stderr
+        .replace("\r\n", "\n")
+        .split("\nerror")
+        .any(|error| error.contains(message) && error.contains(&position));
+    assert!(has_error, "{stmt}\n{stderr}");
+}
+
+/// この言語では表せない型引数を持つ型を継承していても、型引数を使わない関数は使える
+#[test]
+fn unsupported_type_args() {
+    let names = &["Test-Members"];
+    let dir = &assemble("unsupported_type_args", names);
+    check_output(
+        dir,
+        names,
+        "use Members::*;",
+        "let mut handlers = Handlers::.ctor(); handlers.Clear(); println!(handlers.get_Count());
+        println!(\"{} {}\", Grid::.ctor().Rank(), Grid::Name(1));",
+        "0\n2 table\n",
+    );
+    for (stmt, member, column) in [
+        ("Members::Grid::.ctor().Fill(1);", "Fill", 24),
+        ("Members::Grid::.ctor().Size;", "Size", 24),
+        ("Members::Grid::Tables;", "Tables", 1),
+    ] {
+        let message = format!(
+            "`{member}` of `{}` is not supported yet, because it uses an unsupported generic argument of `Table<..>`",
+            if member == "Fill" {
+                "Grid"
+            } else {
+                "Table<..>"
+            }
+        );
+        check_error(dir, names, stmt, &message, column);
+    }
+}
+
+/// 別のdllにある、同じ名前の型は、別の型になる
+#[test]
+fn same_names() {
+    let names = &["Test-SameA", "Test-SameB"];
+    let dir = &assemble("same_names", names);
+    check_output(
+        dir,
+        names,
+        "",
+        "println!(\"{} {}\", Same::A::Create().OnlyA(), Same::B::Create().OnlyB());
+        println!(Same::B::Take(Same::B::Create()));",
+        "1 2\n2\n",
+    );
+    check_output(
+        dir,
+        names,
+        "use Same::{Same, A};",
+        "println!(\"{} {}\", Same::One(), A::Create().OnlyA());",
+        "1 1\n",
+    );
+    check_error(
+        dir,
+        names,
+        "Same::B::Take(Same::A::Create());",
+        "expected `[Test-SameB]Same.Helper`, found `[Test-SameA]Same.Helper`",
+        15,
+    );
+    check_error(
+        dir,
+        names,
+        "Same::Helper::.ctor();",
+        "`Same::Helper` is ambiguous, because it is in both `Test-SameA.dll` and `Test-SameB.dll`",
+        1,
+    );
+    // .NETのライブラリの型とも区別する
+    check_error(
+        dir,
+        names,
+        "Same::A::Create(); System::Random::Create().Next(1);",
+        "expected `string`, found `{integer}`",
+        50,
+    );
+}
+
+/// `System`にはない`ValueType`や`Enum`を継承した型は、普通のクラスになる
+#[test]
+fn classes_named_like_value_types() {
+    let names = &["Test-Members"];
+    let dir = &assemble("classes_named_like_value_types", names);
+    check_output(
+        dir,
+        names,
+        "use Members::*;",
+        "println!(\"{} {}\", Enum::.ctor().Name(), Color::.ctor().Name());",
+        "class class\n",
+    );
+}
+
+/// 継承元のフィールドを隠すフィールドがある場合は、それを使う
+#[test]
+fn hidden_fields() {
+    let names = &["Test-Members"];
+    let dir = &assemble("hidden_fields", names);
+    check_output(
+        dir,
+        names,
+        "use Members::*;",
+        "let mut derived = Derived::.ctor(); println!(derived.Value);
+        derived.Value = \"changed\";
+        println!(\"{} {}\", derived.Value, (derived as Base).Value);
+        derived.Items.push(5); derived.Items.Add(6); println!(derived.Items.len());",
+        "derived\nchanged 1\n2\n",
+    );
+    // 使えないフィールドの代わりに、継承元のフィールドを使ってはならない
+    check_error(
+        dir,
+        names,
+        "Members::Derived::.ctor().Other;",
+        "`Other` of `Derived` is not supported yet, because it uses `[i32]`",
+        27,
+    );
+    check_error(
+        dir,
+        names,
+        "let mut derived = Members::Derived::.ctor(); derived.Items = Vec::new();",
+        "`derived.Items` is a `readonly` field",
+        46,
+    );
+}
+
+/// 使い終わると`Dispose`を呼び出すクラスの、フィールドへの代入
+#[test]
+fn fields_of_owned_values() {
+    let names = &["Test-Members"];
+    let dir = &assemble("fields_of_owned_values", names);
+    check_output(
+        dir,
+        names,
+        "use Members::Resource;
+        struct Holder { inner: Resource }
+        fn same(resource: &mut Resource) -> &mut Resource { resource }
+        fn append(resource: &mut Resource, text: string) { resource.Name += text; }",
+        "let mut a = Resource::.ctor(); a.Name = \"a\"; a.Name += \"1\"; append(&mut a, \"2\");
+        let mut b = Holder { inner: Resource::.ctor() }; b.inner.Name = \"b\";
+        let mut c = [Resource::.ctor()]; c[0].Name = \"c\";
+        let mut d = Box::new(Resource::.ctor()); d.Name = \"d\";
+        let mut e = Resource::.ctor(); same(&mut e).Name = \"e\";",
+        "dispose e\ndispose d\ndispose c\ndispose b\ndispose a12\n",
+    );
+    check_error(
+        dir,
+        names,
+        "let a = Members::Resource::.ctor(); a.Name = \"a\";",
+        "cannot assign to field `Name`, as `a` is not declared as mutable",
+        37,
+    );
+}
+
+/// 値の大きさが違う`enum`と、使えない`enum`
+#[test]
+fn enums() {
+    let names = &["Test-Members"];
+    let dir = &assemble("enums", names);
+    check_output(
+        dir,
+        names,
+        "use Members::{Signed, Unsigned};",
+        "println!(\"{} {}\", (200 as Signed) as i32, Signed::Last as i64);
+        println!(\"{} {}\", (70000 as Unsigned) as i32, Unsigned::Last as i64);
+        println!((65535 as Unsigned) == Unsigned::Last);",
+        "-56 -1\n4464 65535\nTrue\n",
+    );
+    check_error(
+        dir,
+        names,
+        "Members::Table::<i32>::.ctor().GetKind();",
+        "`GetKind` of `Table<i32>` is not supported yet, because it uses an enum in a generic type",
+        32,
+    );
+    check_error(
+        dir,
+        names,
+        "Members::Table::Kind::Wide;",
+        "`Kind` is not supported yet, because it is an enum in a generic type",
+        1,
+    );
+}
+
+/// 他の型の中にある型も、外側の型がない場合と同じように扱う
+#[test]
+fn nested_types() {
+    let names = &["Test-Members"];
+    let dir = &assemble("nested_types", names);
+    check_output(
+        dir,
+        names,
+        "use Members::Resource;
+        struct Holder { inner: Resource::Inner }
+        fn named(name: string) -> Resource::Inner {
+            let mut inner = Resource::Inner::.ctor(); inner.Name = name; inner
+        }",
+        "{ let _a = named(\"a\"); }
+        let _b = Holder { inner: named(\"b\") };
+        let c = named(\"c\"); let d = Shared::new(&c); println!(d.Name);
+        let _e = named(\"e\") as Resource;
+        std::mem::drop(named(\"f\"));",
+        "dispose a\nc\ndispose f\ndispose e\ndispose c\ndispose b\n",
+    );
+    check_error(
+        dir,
+        names,
+        "let a = Members::Resource::Inner::.ctor(); let _b = a; a.Name;",
+        "use of moved value: `a`",
+        56,
+    );
+    check_error(
+        dir,
+        names,
+        "let mut v = Vec::new(); v.push(1); let show: Members::Resource::Callback = || println!(v.len()); let w = &mut v; show.Invoke(); w.clear();",
+        "the closure cannot use `v` because it is mutably borrowed",
+        119,
+    );
+}
+
+/// 使えないものは、その理由を説明する
+#[test]
+fn unsupported_members() {
+    let names = &["Test-Members"];
+    let dir = &assemble("unsupported_members", names);
+    check_output(
+        dir,
+        names,
+        "",
+        "println!(Members::Unusable::Number);",
+        "3\n",
+    );
+    for (stmt, member, reason, column) in [
+        (
+            "Members::Unusable::Volatile;",
+            "Volatile",
+            "it uses the `volatile` modifier",
+            1,
+        ),
+        ("Members::Unusable::Null;", "Null", "its value is `null`", 1),
+        (
+            "Members::Unusable::.ctor().set_Init(1);",
+            "set_Init",
+            "it uses an `init` accessor",
+            28,
+        ),
+        (
+            "Members::Unusable::In(1);",
+            "In",
+            "it uses a read-only reference",
+            1,
+        ),
+        (
+            "Members::Unusable::Const(1);",
+            "Const",
+            "it uses a custom modifier",
+            1,
+        ),
+    ] {
+        let message = format!("`{member}` of `Unusable` is not supported yet, because {reason}");
+        check_error(dir, names, stmt, &message, column);
+    }
+}
+
+/// 関数の名前を渡して追加したイベントハンドラは、同じ名前を渡して取り除ける
+#[test]
+fn events() {
+    let names = &["Test-Members"];
+    let dir = &assemble("events", names);
+    check_output(
+        dir,
+        names,
+        "fn on_click() { println!(\"function\"); }",
+        "let button = Members::Button::.ctor();
+        button.add_Click(on_click); button.Click();
+        button.remove_Click(on_click); button.Click();
+        let closure = || println!(\"closure\");
+        button.add_Click(closure); button.add_Click(on_click); button.Click();
+        button.remove_Click(closure); button.Click();",
+        "function\nclosure\nfunction\nfunction\n",
+    );
+}
+
+/// どちらを呼び出すのかが決まらない場合は、dllに書かれた順番で選んではならない
+#[test]
+fn ambiguous_calls() {
+    let names = &["Test-Members"];
+    let dir = &assemble("ambiguous_calls", names);
+    check_output(
+        dir,
+        names,
+        "use Members::*;",
+        "let both = Both::.ctor() as IBoth;
+        println!(\"{} {} {}\", (both as ILeft).Get(), (both as IRight).Get(), both.Same());
+        println!(Both::Pair(1, 2 as System::Object));
+        println!(Both::Pair(1, \"a\"));
+        println!(Both::One(both as IRight));",
+        "1 2 4\nint, object\nint, object\nright\n",
+    );
+    for (stmt, message, column) in [
+        (
+            "(Members::Both::.ctor() as Members::IBoth).Get();",
+            "the call of `Get` is ambiguous, because both `ILeft` and `IRight` have it",
+            44,
+        ),
+        (
+            "Members::Both::Pair(1, 2);",
+            "both `(i32, Object)` and `(Object, i32)` can take the arguments",
+            1,
+        ),
+        (
+            "Members::Both::One(Members::Both::.ctor());",
+            "both `(ILeft)` and `(IRight)` can take the arguments",
+            1,
+        ),
+    ] {
+        check_error(dir, names, stmt, message, column);
+    }
+}

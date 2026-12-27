@@ -5,24 +5,41 @@ use crate::analysis::typing::closure::{
     infer_delegate, takes_same,
 };
 use crate::error::{Location, Result, e0000};
-use crate::program::callee::Callee;
+use crate::program::callee::{Callee, Projection};
 use crate::program::function::Function;
+use crate::program::traits::Bound;
 use crate::program::types::{Float, Numeric, RRType, Type, TypeArgs};
 use crate::program::{Declaration, Program};
+use std::cell::Cell;
+use std::rc::Rc;
+
+/// 1回の型推論で、継承関係を調べる回数の上限。
+/// `class C : I<C>`と`C`のように、継承元の型引数を推論するために、同じことを推論する必要がある型もある
+const MAX_INHERITANCE_STEPS: usize = 100;
 
 /// 型推論。`target`の型が決まっていない場合は、`source`と同じ型にする
 pub fn type_inference(p: &Program, source: &RRType, target: &RRType) {
+    infer_within(p, source, target, &Cell::new(MAX_INHERITANCE_STEPS));
+}
+
+/// `rest`は、継承関係を調べる残りの回数
+fn infer_within(p: &Program, source: &RRType, target: &RRType, rest: &Cell<usize>) {
+    if source.is_same(target) && !source.with_type(|ty| matches!(ty, Type::Closure(..))) {
+        return;
+    }
     match (&source.get_type(), &target.get_type()) {
         // ライブラリの関数の`System.Action`は、プログラムでは`fn`型になる
-        (Type::Action(params), _) => type_inference(
+        (Type::Action(params), _) => infer_within(
             p,
             &RRType::new(Type::Fn(params.clone(), RRType::new(Type::Unit))),
             target,
+            rest,
         ),
-        (_, Type::Action(params)) => type_inference(
+        (_, Type::Action(params)) => infer_within(
             p,
             source,
             &RRType::new(Type::Fn(params.clone(), RRType::new(Type::Unit))),
+            rest,
         ),
         (Type::Never, _) => (),
         (_, Type::Unknown)
@@ -55,10 +72,12 @@ pub fn type_inference(p: &Program, source: &RRType, target: &RRType) {
                 .iter()
                 .zip(rparams)
                 .chain([(lret, rret)])
-                .for_each(|(l, r)| type_inference(p, l, r));
+                .for_each(|(l, r)| infer_within(p, l, r, rest));
         }
         (Type::Tuple(l), Type::Tuple(r)) if l.len() == r.len() => {
-            l.iter().zip(r).for_each(|(l, r)| type_inference(p, l, r));
+            l.iter()
+                .zip(r)
+                .for_each(|(l, r)| infer_within(p, l, r, rest));
         }
         (Type::Box(l), Type::Box(r))
         | (Type::Owned(l), Type::Owned(r))
@@ -67,38 +86,41 @@ pub fn type_inference(p: &Program, source: &RRType, target: &RRType) {
         | (Type::Vec(l), Type::ForeignArray(r))
         | (Type::Array(l, _), Type::Array(r, _) | Type::ForeignArray(r))
         | (Type::ForeignArray(l), Type::Array(r, _))
-        | (Type::Ptr(_, l), Type::Ptr(_, r)) => type_inference(p, l, r),
+        | (Type::Ptr(_, l), Type::Ptr(_, r)) => infer_within(p, l, r, rest),
         // `Vec`と配列は、参照のまま`IEnumerable<T>`などとして渡せる
         (Type::Class(..) | Type::ForeignArray(_), Type::Ptr(_, r))
             if r.get_type().element().is_some() =>
         {
-            type_inference(p, source, r)
+            infer_within(p, source, r, rest)
         }
         (Type::Ptr(_, l), Type::Class(..) | Type::ForeignArray(_))
             if l.get_type().element().is_some() =>
         {
-            type_inference(p, l, target)
+            infer_within(p, l, target, rest)
         }
         (l, r)
             if [l, r]
                 .iter()
                 .any(|ty| matches!(ty, Type::Class(.., args) if !args.is_empty())) =>
         {
-            common_args(p, l, r)
-                .iter()
-                .for_each(|(l, r)| type_inference(p, l, r));
+            let args = common_args(p, l, r, rest);
+            if args.is_empty() {
+                p.note_mismatch(source, target);
+            }
+            args.iter().for_each(|(l, r)| infer_within(p, l, r, rest));
         }
-        _ => (), // Do nothing
+        _ => p.note_mismatch(source, target),
     }
 }
 
 /// 同じジェネリックな型か、片方がもう片方を継承している場合の、対応する型引数の組
-fn common_args(p: &Program, l: &Type, r: &Type) -> Vec<(RRType, RRType)> {
+fn common_args(p: &Program, l: &Type, r: &Type, rest: &Cell<usize>) -> Vec<(RRType, RRType)> {
     let zip = |l: Vec<RRType>, r: Vec<RRType>| l.into_iter().zip(r).collect();
     if l.is_same_definition(r) {
         return zip(l.type_args(), r.type_args());
     }
-    let Ok(library) = (if l.is_foreign() && r.is_foreign() {
+    let Ok(library) = (if l.is_foreign() && r.is_foreign() && rest.get() > 0 {
+        rest.set(rest.get() - 1);
         p.library()
     } else {
         Err("")
@@ -142,23 +164,34 @@ pub(super) fn infer_never(p: &Program, ty: &RRType) {
     }
 }
 
+/// 型検査をした後の代入などで、大きくなりすぎた型がないかを調べる
+fn check_sizes(p: &Program) -> Result<()> {
+    let types = p.growing_types.borrow();
+    match types.iter().find(|(ty, _)| ty.get_type().is_too_large()) {
+        Some((_, token)) => {
+            e0000(p.at(token), "the type of this expression is too large");
+            Err(())
+        }
+        None => Ok(()),
+    }
+}
+
 /// 関数と、その中のクロージャの型検査をする
 pub fn infer_function(p: &Program, func: &Function) -> Result<()> {
     let err_count = p.errors.borrow().err_count();
     infer_body(p, func)?;
+    check_sizes(p)?;
     for Declaration { obj, .. } in &*p.declared.borrow() {
         infer_never(p, &obj.borrow().ty);
     }
     // 後から型が決まった仮引数もある
     infer_closures(p);
+    check_sizes(p)?;
     if p.errors.borrow().err_count() - err_count > p.closure_errors.get() {
         // 型が決まらないのは、報告したエラーが原因かもしれない
         return Err(());
     }
-    p.projections
-        .borrow()
-        .iter()
-        .for_each(|callee| infer_assoc_types(p, callee));
+    infer_projections(p);
     infer_closures(p);
     // デリゲートの型が決まらなかったもの。型を決めると、その中にあるクロージャが見つかることもある
     let next = || {
@@ -171,6 +204,7 @@ pub fn infer_function(p: &Program, func: &Function) -> Result<()> {
     while let Some(callable) = next() {
         infer_default_delegate(p, &callable.ty)?;
     }
+    check_sizes(p)?;
     p.callables
         .borrow()
         .iter()
@@ -201,20 +235,92 @@ pub fn returns_same(expect: &Type, actual: &Type) -> bool {
     actual.may_equal(expect) || matches!(actual, Type::Box(_)) && expect.is_object()
 }
 
-/// `callee`の条件に関連型がある場合は、推論する。型引数がまだ決まっていない場合は、関数の最後で、もう1度推論する
+/// `callee`の条件に関連型がある場合は、推論する。型引数がまだ決まっていない場合は、
+/// 型が必要になった時と、関数の最後に、もう1度推論する
 pub fn push_projection(p: &Program, callee: &Callee) {
     if callee
         .declared
         .as_ref()
-        .is_some_and(|declared| declared.bounds.iter().any(|bound| !bound.assoc.is_empty()))
+        .is_some_and(|declared| !declared.bounds.is_empty())
     {
-        infer_assoc_types(p, callee);
-        p.projections.borrow_mut().push(callee.clone());
+        let is_decided = Cell::new(infer_assoc_types(p, callee));
+        p.projections.borrow_mut().push(Rc::new(Projection {
+            callee: callee.clone(),
+            is_decided,
+        }));
     }
 }
 
-/// `I: Iterator`の`I::Item`のような関連型を、`I`の型の`impl`から決める
-pub fn infer_assoc_types(p: &Program, callee: &Callee) {
+/// 条件のある関数の呼び出しを、順番に`f`に渡す。`f`で推論した型によって、クロージャの中の呼び出しが増えることもある
+fn for_each_projection(p: &Program, mut f: impl FnMut(&Projection)) {
+    for i in 0.. {
+        let Some(item) = p.projections.borrow().get(i).cloned() else {
+            return;
+        };
+        f(&item);
+    }
+}
+
+/// まだ決まっていない関連型を、もう1度推論する。新しく決まったものがあるかを返す
+pub fn retry_projections(p: &Program) -> bool {
+    let mut is_changed = false;
+    for_each_projection(p, |Projection { callee, is_decided }| {
+        if !is_decided.get() {
+            is_decided.set(infer_assoc_types(p, callee));
+            is_changed |= is_decided.get();
+        }
+    });
+    is_changed
+}
+
+/// 関数の最後で、まだ決まっていない型を、呼び出した関数の条件から決める
+fn infer_projections(p: &Program) {
+    for_each_projection(p, |item| infer_from_impls(p, &item.callee));
+    // 1回ごとに、関連型の決まっていない関数か、型の決まっていないリテラルが減る
+    while retry_projections(p) || decide_literals(p) {}
+}
+
+/// `callee`の条件に当てはまる`impl`が1つしかない場合は、決まっていない型を、その`impl`から決める
+fn infer_from_impls(p: &Program, callee: &Callee) {
+    for_each_bound(callee, |bound, args| {
+        let ty = bound.ty.substitute(args);
+        if ty.get_type().is_undecided() {
+            p.infer_assoc_types(&ty, &bound.of_trait.get_type(), true);
+        }
+    });
+}
+
+/// 関連型が、リテラルの型によって変わる場合は、リテラルの型を`i32`か`f64`にする。新しく決まったものがあるかを返す
+fn decide_literals(p: &Program) -> bool {
+    let mut is_changed = false;
+    for_each_projection(p, |item| {
+        if !is_changed && !item.is_decided.get() {
+            for_each_bound(&item.callee, |bound, args| {
+                if !bound.assoc.is_empty() {
+                    is_changed |= decide_literals_in(&bound.ty.substitute(args));
+                }
+            });
+        }
+    });
+    is_changed
+}
+
+/// `ty`型に含まれる、リテラルの型を決める
+fn decide_literals_in(ty: &RRType) -> bool {
+    let default = match ty.get_type() {
+        Type::Numeric(Numeric::Integer) => Type::Numeric(Numeric::I32),
+        Type::Float(Float::F) => Type::Float(Float::F64),
+        actual => {
+            let contents = actual.contents().into_iter();
+            return contents.fold(false, |is_changed, ty| decide_literals_in(ty) | is_changed);
+        }
+    };
+    ty.set_type(default);
+    true
+}
+
+/// `callee`の、それぞれの条件を`f`に渡す。条件に含まれる型引数は、`f`に渡す`TypeArgs`に置き換える
+fn for_each_bound(callee: &Callee, mut f: impl FnMut(&Bound, TypeArgs)) {
     let Some(declared) = &callee.declared else {
         return;
     };
@@ -227,11 +333,16 @@ pub fn infer_assoc_types(p: &Program, callee: &Callee) {
         of_type: &of_type,
         of_method: &callee.type_args,
     };
-    for bound in declared
-        .bounds
-        .iter()
-        .filter(|bound| !bound.assoc.is_empty())
-    {
+    declared.bounds.iter().for_each(|bound| f(bound, args));
+}
+
+/// `I: Iterator`の`I::Item`のような関連型を、`I`の型の`impl`から決める。全て決まったかを返す
+pub fn infer_assoc_types(p: &Program, callee: &Callee) -> bool {
+    let mut is_decided = true;
+    for_each_bound(callee, |bound, args| {
+        if bound.assoc.is_empty() {
+            return;
+        }
         let (ty, of_trait) = (bound.ty.substitute(args), bound.of_trait.get_type());
         // リテラルの型によって、関連型が変わることもある
         let default = match ty.get_type() {
@@ -246,13 +357,14 @@ pub fn infer_assoc_types(p: &Program, callee: &Callee) {
                 &ty,
             );
         }
-        for ((_, expect), actual) in bound.assoc.iter().zip(
-            p.infer_assoc_types(&ty.get_type(), &of_trait)
-                .unwrap_or_default(),
-        ) {
+        let assoc = p.infer_assoc_types(&ty, &of_trait, false);
+        is_decided &= assoc.is_some();
+        for ((_, expect), actual) in bound.assoc.iter().zip(assoc.unwrap_or_default()) {
             type_inference_both(p, &expect.substitute(args), &actual);
+            is_decided &= !actual.get_type().has_unknown();
         }
-    }
+    });
+    is_decided
 }
 
 /// `ty`型の値が指す先の型

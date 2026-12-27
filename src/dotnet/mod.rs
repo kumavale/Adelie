@@ -5,8 +5,8 @@
 //!   `#[link(name="...")]`で指定された`.dll`だけは、埋め込まずに、同じディレクトリにコピーする
 //! - `Emit::Dll`: `dotnet foo.dll`で実行できる一式
 //!   - `foo.dll`と、それを作るための`foo.il`
-//!   - `foo.runtimeconfig.json`
-//!   - `adelie_std.dll`と、それを作るための`adelie_std.il`
+//!   - `foo.runtimeconfig.json`と`foo.deps.json`
+//!   - `adelie_std.dll`
 //!   - `#[link(name="...")]`で指定された`.dll`
 //! - `Emit::Il`: `foo.il`だけ
 
@@ -16,16 +16,16 @@ pub mod metadata;
 
 use crate::cli::{Emit, Options};
 use crate::codegen::il::Il;
-use crate::dotnet::assembly::{Framework, find_newest};
+use crate::dotnet::assembly::{Framework, dotnet_roots, find_newest, is_framework_assembly};
 use std::collections::HashSet;
 use std::env::consts::{ARCH, EXE_EXTENSION, EXE_SUFFIX, OS};
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::{env, fs, io, process};
+use std::{env, fs, io, panic, process, thread};
 
 /// `library/std.il`のアセンブリの名前
-const STD_NAME: &str = "adelie_std";
+pub const STD_NAME: &str = "adelie_std";
 const STD_IL: &str = include_str!("../../library/std.il");
 /// `Microsoft.WindowsDesktop.App`に含まれるアセンブリ
 const WINDOWS_DESKTOP_ASSEMBLIES: [&str; 6] = [
@@ -70,6 +70,12 @@ pub fn prepare(options: &Options, emit: Emit, dependencies: &Dependencies) -> Re
                 "the name `{STD_NAME}` is used by the compiler: rename the file, or specify another name with `--output`"
             ));
         }
+        let name = il_path.file_stem().unwrap_or_default().to_string_lossy();
+        if is_framework_assembly(&name, &dependencies.frameworks) {
+            return Err(format!(
+                "the name `{name}` is used by a library of .NET: rename the file, or specify another name with `--output`"
+            ));
+        }
         let file_name = |path: &Path| path.file_name().unwrap_or_default().to_ascii_lowercase();
         if let Some(path) = dependencies
             .assemblies
@@ -81,12 +87,19 @@ pub fn prepare(options: &Options, emit: Emit, dependencies: &Dependencies) -> Re
                 path.display()
             ));
         }
-        let std_path = dir.join(STD_NAME);
+        // .NETは、このファイルがあれば、中に書かれている`.dll`を、プログラムの前に実行する
+        let dev_config_path = il_path.with_extension("runtimeconfig.dev.json");
+        if dev_config_path.exists() {
+            return Err(format!(
+                "`{}` changes how .NET runs the program: delete it, or specify another place with `--output`",
+                dev_config_path.display()
+            ));
+        }
         outputs.extend([
             dll_path,
             config_path(il_path),
-            std_path.with_extension("il"),
-            std_path.with_extension("dll"),
+            deps_path(il_path),
+            dir.join(STD_NAME).with_extension("dll"),
         ]);
     }
     if emit == Emit::Exe {
@@ -121,11 +134,14 @@ fn to_argument(path: &Path) -> PathBuf {
 
 /// `il_path`から作ったプログラムを実行して、終了コードを返す
 pub fn run(il_path: &Path, args: &[OsString]) -> Result<i32> {
-    let mut command = Command::new("dotnet");
+    let dotnet = find_dotnet().ok_or(
+        "the `dotnet` command is not found: install .NET (https://dotnet.microsoft.com/download)",
+    )?;
+    let mut command = Command::new(&dotnet);
     command
         .arg(to_argument(&il_path.with_extension("dll")))
         .args(args);
-    let failed = |e| format!("failed to run `dotnet`: {e}");
+    let failed = |e| format!("failed to run `{}`: {e}", dotnet.display());
     // シグナルでの終了も同じになるように、プロセスを置き換える
     #[cfg(unix)]
     return Err(failed(std::os::unix::process::CommandExt::exec(
@@ -138,36 +154,59 @@ pub fn run(il_path: &Path, args: &[OsString]) -> Result<i32> {
         .map_err(failed);
 }
 
+/// `dotnet`コマンドの場所。コンパイルするプログラムと一緒に置かれた偽物を使わないように、
+/// `PATH`にある相対パスは無視する
+fn find_dotnet() -> Option<PathBuf> {
+    let path = env::var_os("PATH").unwrap_or_default();
+    env::split_paths(&path)
+        .filter(|dir| dir.is_absolute())
+        .chain(dotnet_roots())
+        .map(|dir| dir.join(format!("dotnet{EXE_SUFFIX}")))
+        .find(|path| path.is_file())
+}
+
 fn config_path(il_path: &Path) -> PathBuf {
     il_path.with_extension("runtimeconfig.json")
 }
 
+fn deps_path(il_path: &Path) -> PathBuf {
+    il_path.with_extension("deps.json")
+}
+
 pub fn write_il(il: &Il, il_path: &Path) -> Result<()> {
-    il.write(il_path).map_err(|e| io_error(il_path, e))
+    write_if_changed(il_path, &il.to_bytes())
 }
 
 /// `dotnet`コマンドで実行できる一式を、`il_path`と同じディレクトリに作る
 pub fn write_dll(il: &Il, il_path: &Path, ilasm: &Path, dependencies: &Dependencies) -> Result<()> {
-    build(il, il_path, ilasm, dependencies)?;
-    copy_linked(il_path, dependencies).map(|_| ())
+    write_il(il, il_path)?;
+    let assemblies = build(il, il_path, ilasm)?;
+    for (name, data) in &assemblies {
+        write_if_changed(&il_path.with_file_name(name), data)?;
+    }
+    let linked = copy_linked(il_path, dependencies)?;
+    write_if_changed(
+        &config_path(il_path),
+        runtimeconfig(&dependencies.frameworks).as_bytes(),
+    )?;
+    write_if_changed(
+        &deps_path(il_path),
+        apphost::deps_json(&assemblies, &linked).as_bytes(),
+    )
 }
 
-/// `write_dll`で作るもののうち、`#[link(name="...")]`で指定された`.dll`以外を作る。
-/// 作ったアセンブリの場所を返す。最初のものが、起動するアセンブリになる
-fn build(
-    il: &Il,
-    il_path: &Path,
-    ilasm: &Path,
-    dependencies: &Dependencies,
-) -> Result<[PathBuf; 2]> {
-    write_il(il, il_path)?;
-    let std_path = build_std(ilasm, il_path.parent().unwrap_or(Path::new("")))?;
-    let assemblies = [assemble(ilasm, il_path, false)?, std_path];
-
-    let config_path = config_path(il_path);
-    fs::write(&config_path, runtimeconfig(&dependencies.frameworks))
-        .map_err(|e| io_error(&config_path, e))?;
-    Ok(assemblies)
+/// プログラムと標準ライブラリのアセンブリを作って、それらの名前と内容を返す。最初のものが、起動するアセンブリになる。
+/// 出力するディレクトリにあるものは、このコンパイラが作ったものとは限らないので、いつも一時的なディレクトリに作る
+fn build(il: &Il, il_path: &Path, ilasm: &Path) -> Result<[(String, Vec<u8>); 2]> {
+    let dir = TempDir::new(&env::temp_dir())?;
+    let program_path = dir.0.join(il_path.file_name().unwrap_or_default());
+    let std_path = dir.0.join(STD_NAME).with_extension("il");
+    thread::scope(|scope| {
+        let std = scope.spawn(|| assemble(ilasm, &std_path, STD_IL.as_bytes(), true));
+        let program = assemble(ilasm, &program_path, &il.to_bytes(), false);
+        let std = std.join().unwrap_or_else(|e| panic::resume_unwind(e));
+        Ok([program?, std?])
+    })
 }
 
 /// `#[link(name="...")]`で指定された`.dll`を、`il_path`と同じディレクトリにコピーして、それらの名前を返す
@@ -207,20 +246,14 @@ pub fn write_executable(
     template: &Path,
     dependencies: &Dependencies,
 ) -> Result<()> {
-    let dir = TempDir::new()?;
-    let temp_path = dir.0.join(il_path.file_name().unwrap_or_default());
-    let assemblies = build(il, &temp_path, ilasm, dependencies)?
-        .iter()
-        .map(|path| Ok((file_name(path), read(path)?)))
-        .collect::<Result<Vec<_>>>()?;
-    let config = read(&config_path(&temp_path))?;
+    let assemblies = build(il, il_path, ilasm)?;
     let linked = copy_linked(il_path, dependencies)?;
 
     let host = apphost::create(
         read(template)?,
         &assemblies,
         &linked,
-        &String::from_utf8_lossy(&config),
+        &runtimeconfig(&dependencies.frameworks),
         dependencies.is_gui,
     )
     .ok_or_else(|| {
@@ -241,7 +274,8 @@ pub fn write_executable(
 struct TempDir(PathBuf);
 
 impl TempDir {
-    fn new() -> Result<Self> {
+    /// `dir`の中に作る
+    fn new(dir: &Path) -> Result<Self> {
         // Windowsの`env::temp_dir`は、利用者ごとに違う場所になる
         #[cfg_attr(not(unix), allow(unused_mut))]
         let mut builder = fs::DirBuilder::new();
@@ -249,7 +283,7 @@ impl TempDir {
         std::os::unix::fs::DirBuilderExt::mode(&mut builder, 0o700);
         let mut number = 0;
         loop {
-            let path = env::temp_dir().join(format!("adelie-{}-{number}", process::id()));
+            let path = dir.join(format!("adelie-{}-{number}", process::id()));
             match builder.create(&path) {
                 Ok(()) => return Ok(TempDir(path)),
                 // 以前に、途中で強制的に終了した場合
@@ -270,17 +304,33 @@ fn read(path: &Path) -> Result<Vec<u8>> {
     fs::read(path).map_err(|e| io_error(path, e))
 }
 
-/// 毎回上書きすると、実行中にコンパイルできなくなるので、内容が同じであれば何もしない
+/// 毎回上書きすると、実行中にコンパイルできなくなるので、内容が同じであれば何もしない。
+/// 同時に実行している他のコンパイルやプログラムが、書いている途中のファイルを読まないように、書き終わってから置き換える
 fn write_if_changed(path: &Path, data: &[u8]) -> Result<()> {
-    if fs::read(path).is_ok_and(|current| current == data) {
+    let is_latest = || fs::read(path).is_ok_and(|current| current == data);
+    if is_latest() {
         return Ok(());
     }
-    fs::write(path, data).map_err(|e| io_error(path, e))
+    // 別のディスクからは移動できないので、同じディレクトリの中に作る
+    let dir = TempDir::new(path.parent().unwrap_or(Path::new("")))?;
+    let temp_path = dir.0.join("new");
+    match fs::write(&temp_path, data).and_then(|()| fs::rename(&temp_path, path)) {
+        Ok(()) => Ok(()),
+        // 他のコンパイルが、先に同じものを書いた場合
+        Err(_) if is_latest() => Ok(()),
+        // Windowsでは、実行中のプログラムは置き換えられない
+        Err(e)
+            if cfg!(windows) && e.kind() == io::ErrorKind::PermissionDenied && path.is_file() =>
+        {
+            Err(io_error(path, e) + "\nthe program may still be running")
+        }
+        Err(e) => Err(io_error(path, e)),
+    }
 }
 
 /// 環境変数`ADELIE_ILASM`、NuGetのパッケージフォルダの順に探す。なければ、インストールする手順を返す
 pub fn find_ilasm() -> Result<PathBuf> {
-    if let Some(path) = env::var_os("ADELIE_ILASM") {
+    if let Some(path) = env::var_os("ADELIE_ILASM").filter(|path| !path.is_empty()) {
         return Ok(PathBuf::from(path));
     }
 
@@ -303,11 +353,14 @@ pub fn find_ilasm() -> Result<PathBuf> {
         ))
 }
 
-/// NuGetのパッケージがインストールされる場所
+/// NuGetのパッケージがインストールされる場所。
+/// コンパイルするプログラムと一緒に置かれた偽物を使わないように、空の値や相対パスは無視する
 pub fn nuget_packages() -> Option<PathBuf> {
     env::var_os("NUGET_PACKAGES")
         .map(PathBuf::from)
+        .filter(|path| path.is_absolute())
         .or_else(|| env::home_dir().map(|home| home.join(".nuget").join("packages")))
+        .filter(|path| path.is_absolute())
 }
 
 /// e.g. `win-x64`, `linux-arm64`
@@ -325,25 +378,17 @@ fn runtime_identifier() -> String {
     format!("{os}-{arch}")
 }
 
-/// 標準ライブラリが既に最新なら何もしない。
-/// 毎回上書きすると、同じディレクトリのプログラムを実行中にコンパイルできなくなるため。
-fn build_std(ilasm: &Path, dir: &Path) -> Result<PathBuf> {
-    let il_path = dir.join(STD_NAME).with_extension("il");
+/// `il`を`il_path`に書き込んで、同じディレクトリに`.dll`を作る。作ったものの名前と内容を返す
+fn assemble(
+    ilasm: &Path,
+    il_path: &Path,
+    il: &[u8],
+    is_library: bool,
+) -> Result<(String, Vec<u8>)> {
+    fs::write(il_path, il).map_err(|e| io_error(il_path, e))?;
     let dll_path = il_path.with_extension("dll");
-    let is_latest = dll_path.is_file() && fs::read_to_string(&il_path).is_ok_and(|il| il == STD_IL);
-    if is_latest {
-        return Ok(dll_path);
-    }
-    fs::write(&il_path, STD_IL).map_err(|e| io_error(&il_path, e))?;
-    assemble(ilasm, &il_path, true).inspect_err(|_| {
-        // 失敗したものを最新と誤認しないようにする
-        let _ = fs::remove_file(&il_path);
-    })
-}
-
-/// `il_path`から`.dll`を作って、その場所を返す
-fn assemble(ilasm: &Path, il_path: &Path, is_library: bool) -> Result<PathBuf> {
-    let dll_path = il_path.with_extension("dll");
+    let mut output_option = OsString::from("-OUTPUT=");
+    output_option.push(to_argument(&dll_path));
     let mut command = Command::new(ilasm);
     // `-DET`: 同じ`.il`からは、いつも同じ内容の`.dll`を作る
     command.arg("-QUIET").arg("-NOLOGO").arg("-DET");
@@ -351,16 +396,21 @@ fn assemble(ilasm: &Path, il_path: &Path, is_library: bool) -> Result<PathBuf> {
         command.arg("-DLL");
     }
     let output = command
-        .arg(format!("-OUTPUT={}", dll_path.display()))
+        .arg(output_option)
         .arg(to_argument(il_path))
         .output()
-        .map_err(|e| io_error(ilasm, e))?;
+        .map_err(|e| {
+            format!(
+                "failed to run ilasm `{}`: {e}\nthe environment variable `ADELIE_ILASM` specifies its path",
+                ilasm.display()
+            )
+        })?;
     if output.status.success() {
-        Ok(dll_path)
+        Ok((file_name(&dll_path), read(&dll_path)?))
     } else {
         Err(format!(
             "ilasm failed: {}\n{}{}",
-            il_path.display(),
+            file_name(il_path),
             String::from_utf8_lossy(&output.stdout),
             String::from_utf8_lossy(&output.stderr),
         ))

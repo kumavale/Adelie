@@ -312,6 +312,33 @@ fn moved_value() {
     check_moved("({ a }).x");
 }
 
+/// `as`は、コピーできない値を移動する
+#[test]
+fn moved_by_cast() {
+    let check_main = |stmts: &str, expect: &[&str]| {
+        let input = "use System::Collections::Generic::IEnumerable; struct A { v: Vec<i32> } enum E { X, Y }";
+        let source = format!("{input}\nfn main() {{ {stmts} }}");
+        check(&source, &[expect, &["due to 1 previous error"]].concat());
+    };
+    check_main(
+        "let a = A { v: Vec::new() }; let _b = a as System::Object; println!(a.v.len());",
+        &["use of moved value: `a`", "test.ad:2:81\n"],
+    );
+    check_main(
+        "let mut v = Vec::new(); let items = v as IEnumerable<i32>; v.push(1); for x in items { println!(x); }",
+        &["use of moved value: `v`"],
+    );
+    check_main(
+        "let mut v = Vec::new(); v.push(A { v: Vec::new() }); let _a = v[0] as System::Object;",
+        &["cannot move a value of type `A` out of `Vec`"],
+    );
+    // クロージャを変換しても、使う変数は変わらない
+    check_main(
+        "let mut v = Vec::new(); v.push(1); let f = || v[0] = 9; let g = f as System::Action; let p = &v[0]; g(); println!(*p);",
+        &["the closure cannot change `v` because it is borrowed"],
+    );
+}
+
 #[test]
 fn immutable() {
     let check_with_struct = |main: &str, expect: &[&str]| {
@@ -358,7 +385,17 @@ fn immutable() {
         "struct A { x: i32 } impl A { fn a(&self) { self.x = 1; } } fn main() {}",
         &["error[E0030]", "`self` is a `&` reference"],
     );
-    check_with_struct("fn main() { A::new().x = 2; }", &["temporary value"]);
+    for statement in [
+        "A::new().x = 2;",
+        "A::new().x += 2;",
+        "(A::new(), 1).0.x = 2;",
+    ] {
+        let source = format!("fn main() {{ {statement} }}");
+        check_with_struct(
+            &source,
+            &["cannot assign to field `x` of a temporary value"],
+        );
+    }
     // `push`
     check(
         "fn main() { let v = Vec::new(); v.push(1); }",
@@ -720,7 +757,49 @@ fn type_annotations_needed() {
     );
     check(
         "fn main() { assert_eq!(Vec::new(), 1); }",
-        &["type annotations needed for `Vec`"],
+        &["error[E0012]: expected `{integer}`, found `Vec<_>`"],
+    );
+}
+
+#[test]
+fn unknown_mismatch() {
+    // 型が決まらないことではなく、型が合わないことを報告する
+    check(
+        "fn f() -> i32 { None } fn main() {}",
+        &[
+            "error[E0012]: expected `i32`, found `Option<_>`",
+            "test.ad:1:17\n",
+            "due to 1 previous error",
+        ],
+    );
+    check(
+        "fn main() { let mut v = [1, 2]; let i = 0; v[i] = Err(5); }",
+        &["error[E0012]", "found `Result<_, ", "test.ad:1:51\n"],
+    );
+    check(
+        "fn f(x: i32) {} fn main() { f(Vec::new()); }",
+        &["error[E0012]: expected `i32`, found `Vec<_>`"],
+    );
+    check(
+        "fn f(x: string) {} fn main() { f([]); }",
+        &["error[E0012]: expected `string`, found `[_; 0]`"],
+    );
+    let output = check(
+        "fn f() -> Option<i32> { Some(1) } fn main() { f()?; let mut v = [1]; let i = 0; v[i] = Default::default; }",
+        &["error"],
+    );
+    assert!(!output.contains("operand:"), "{output}");
+}
+
+#[test]
+fn after_return() {
+    check(
+        "fn main() { return; undefined_fn(); }",
+        &["cannot find function `undefined_fn`", "test.ad:1:21\n"],
+    );
+    check(
+        "fn f() -> i32 { return 1; let x: i32 = \"a\"; x } fn main() {}",
+        &["error[E0012]", "test.ad:1:31\n"],
     );
 }
 

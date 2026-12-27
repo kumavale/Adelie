@@ -14,6 +14,31 @@ use std::borrow::Cow;
 use std::cell::RefCell;
 use std::rc::Rc;
 
+/// パターンで調べる値の中で、変数に移動する値がある場所
+pub(super) enum MatchedPart {
+    Whole,
+    /// フィールドを順番にたどったもの
+    Field(Vec<String>),
+    /// `enum`の値の中。フィールドだけではたどれないので、一部を移動した場合は、`enum`の値の全体を使えなくする
+    InVariant(Vec<String>),
+}
+
+impl MatchedPart {
+    /// `constructor`で作った値の、フィールド`name`の場所
+    fn field(&self, constructor: &Constructor, name: &str) -> Self {
+        let mut path = match self {
+            MatchedPart::Whole => vec![],
+            MatchedPart::Field(path) => path.clone(),
+            MatchedPart::InVariant(path) => return MatchedPart::InVariant(path.clone()),
+        };
+        if *constructor != Constructor::Struct {
+            return MatchedPart::InVariant(path);
+        }
+        path.push(name.to_string());
+        MatchedPart::Field(path)
+    }
+}
+
 impl<'p, 'a> FlowChecker<'p, 'a> {
     /// 変数に値が入っていない場合は、エラーを報告して`true`を返す。同じ変数のエラーは繰り返さない
     pub(super) fn check_assigned(&mut self, token: &[Token], obj: &Rc<RefCell<Object>>) -> bool {
@@ -39,36 +64,15 @@ impl<'p, 'a> FlowChecker<'p, 'a> {
                 moved.starts_with(&place.path) || place.path.starts_with(moved)
             }
         });
-        // クロージャが参照する変数を移動した後は、そのクロージャも使えない
-        let by_closure = moved.is_none() && self.check == Check::Move && !is_target;
-        let moved = moved.map(|moved| place.describe(moved)).or_else(|| {
-            // 自分自身を呼び出すクロージャもあるので、同じものは繰り返さない
-            let is_visiting = |name: &&String| {
-                self.closures
-                    .iter()
-                    .any(|closure| closure.func.name == **name)
-            };
-            let names = var
-                .closures
-                .iter()
-                .filter(|name| by_closure && !is_visiting(name))
-                .collect::<Vec<_>>();
-            names
-                .into_iter()
-                .find_map(|name| self.visit_closure_body(self.p.find_closure(name), true))
-        });
-        let Some(moved) = moved else { return };
+        let Some(moved) = moved.map(|moved| place.describe(moved)) else {
+            return;
+        };
         if self.should_report(Check::Move) && self.reported.insert(id) {
             e0000(
                 self.p.at(place.token),
                 &format!("use of moved value: `{moved}`"),
             );
-            if by_closure {
-                self.p.at(place.token).help(&format!(
-                    "`{moved}` is used by the closure in `{}`",
-                    place.obj.borrow().name
-                ));
-            } else if moved == place.obj.borrow().name && self.iterated.contains(&id) {
+            if moved == place.obj.borrow().name && self.iterated.contains(&id) {
                 self.p.at(place.token).help(&format!(
                     "to use it after the loop, iterate over a reference: `for .. in &{moved}`"
                 ));
@@ -77,9 +81,6 @@ impl<'p, 'a> FlowChecker<'p, 'a> {
             {
                 self.p.at(place.token).help(&help);
             }
-        }
-        if self.state.is_reachable {
-            self.moved_value.get_or_insert(moved);
         }
     }
 
@@ -93,9 +94,8 @@ impl<'p, 'a> FlowChecker<'p, 'a> {
     /// `help`は、値を移動できない場合の説明を、その場所の書き方から作る
     pub(super) fn move_out_or(&mut self, node: &Node, help: impl Fn(&str) -> String) {
         let Some(ty) = self.type_of(node) else { return };
-        // 変数の一部の場合は、コピーしても問題がなければ移動しない
         let is_variable = matches!(node.kind, NodeKind::Variable { .. });
-        if self.p.is_copy(&ty) || !is_variable && !has_shared_content(self.p, &ty, &mut vec![]) {
+        if self.p.is_copy(&ty) || !is_variable && !moves_from_place(self.p, &ty) {
             return;
         }
         // `rt`の関数は、移動した後の場所に別の値を入れるか、その場所を使えなくする
@@ -112,6 +112,8 @@ impl<'p, 'a> FlowChecker<'p, 'a> {
             );
             if self.p.implements(&ty, StdTrait::Clone) {
                 self.p.at(node.token).help(&help(&describe_place(node)));
+            } else if let Some(help) = self.p.suggest_copy(&ty) {
+                self.p.at(node.token).help(&help);
             }
         }
     }
@@ -184,45 +186,93 @@ impl<'p, 'a> FlowChecker<'p, 'a> {
             .filter(|_| self.should_report(Check::Move))
     }
 
-    /// 条件が成り立たない場合は、次の分岐で値を調べるので、条件の中では、パターンの変数の値を移動できない
-    pub(super) fn check_moved_in_guard(&mut self, pattern: &Pattern, token: &[Token]) {
-        for obj in pattern.variables() {
-            let id = Rc::as_ptr(obj);
-            let mut var = self.state.get(&id);
-            if !var.moved.is_empty() {
-                if self.should_report(Check::Move) {
-                    e0000(
-                        self.p.at(token),
-                        &format!(
-                            "cannot move `{}` in the condition of an arm",
-                            obj.borrow().name
-                        ),
-                    );
-                    self.p.at(token).help(
-                        "the value is still needed by the next arms when the condition is false",
-                    );
+    /// `patterns`で調べる、`ty`型の`expr`。値の一部を移動した後でも、パターンで使わない部分であればよい
+    pub(super) fn visit_matched<'n, 'b: 'n>(
+        &mut self,
+        expr: &Node,
+        ty: &Type,
+        patterns: impl IntoIterator<Item = &'n Pattern<'b>>,
+    ) {
+        match self.place(expr) {
+            Some(mut place) if !matches!(ty, Type::Ptr(..)) => {
+                self.check_assigned(place.token, &place.obj);
+                for pattern in patterns {
+                    self.use_pattern(&mut place, pattern, ty);
                 }
-                var.moved.clear();
-                self.state.vars.insert(id, var);
             }
+            _ => self.visit_place(expr),
+        }
+    }
+
+    /// `let _ = a;`の`a`。値を受け取らないので移動しない。既に移動していてもよい
+    pub(super) fn visit_ignored(&mut self, node: &Node) {
+        match self.place(node) {
+            Some(place) => {
+                self.check_assigned(place.token, &place.obj);
+            }
+            None => self.visit_place(node),
+        }
+    }
+
+    /// `ty`型の値がある`place`のうち、`pattern`で使う部分を使う
+    fn use_pattern(&mut self, place: &mut Place, pattern: &Pattern, ty: &Type) {
+        match &pattern.kind {
+            PatternKind::Wildcard => (),
+            PatternKind::Or(patterns) => patterns
+                .iter()
+                .for_each(|pattern| self.use_pattern(place, pattern, ty)),
+            PatternKind::Constructor { fields, found, .. }
+                if *found.borrow() == Some(Constructor::Struct) =>
+            {
+                let Some(fields) = fields else { return };
+                for (field, pattern) in fields.zip(&Constructor::Struct.fields(self.p, ty)) {
+                    let field = field.borrow();
+                    place.path.push(field.name.clone());
+                    self.use_pattern(place, pattern, &field.ty.get_type());
+                    place.path.pop();
+                }
+            }
+            _ => self.use_place(place, false),
+        }
+    }
+
+    /// 分岐の条件を調べる。条件の中で、`match`で調べる`expr`か、パターンの変数の値を移動した場合は、
+    /// `analysis/borrow`でエラーを報告する。後ろでも報告しないように、移動していないことにする
+    pub(super) fn visit_guard(&mut self, expr: &Node, pattern: &Pattern, guard: &Node) {
+        let matched = self.place(expr).map(|place| {
+            let id = Rc::as_ptr(&place.obj);
+            (id, place.path, self.state.get(&id).moved)
+        });
+        self.visit(guard);
+        for obj in pattern.variables() {
+            if let Some(var) = self.state.vars.get_mut(&Rc::as_ptr(obj)) {
+                var.moved.clear();
+            }
+        }
+        if let Some((id, path, before)) = matched
+            && let Some(var) = self.state.vars.get_mut(&id)
+        {
+            var.moved.retain(|moved| {
+                before.contains(moved) || !moved.starts_with(&path) && !path.starts_with(moved)
+            });
         }
     }
 
     /// `expr`の値を、`pattern`の変数に移動する。`ty`は、`pattern`で調べる値の型。
-    /// `path`は、`expr`の値の中での、その値の場所。全体の場合は`None`
     pub(super) fn move_into_pattern(
         &mut self,
         expr: &Node,
         pattern: &Pattern,
         ty: &Type,
-        path: Option<&[String]>,
+        part: &MatchedPart,
     ) {
         match &pattern.kind {
             PatternKind::Variable(_) => {
-                let Some(path) = path else {
-                    return self.move_out(expr);
+                let path = match part {
+                    MatchedPart::Whole => return self.move_out(expr),
+                    MatchedPart::Field(path) | MatchedPart::InVariant(path) => path,
                 };
-                if self.p.is_copy(ty) || !has_shared_content(self.p, ty, &mut vec![]) {
+                if self.p.is_copy(ty) || !moves_from_place(self.p, ty) {
                     return;
                 }
                 if let Some(container) = self.move_from(expr, pattern.token, path) {
@@ -246,7 +296,7 @@ impl<'p, 'a> FlowChecker<'p, 'a> {
                 };
                 let moved = pattern.variables().into_iter().find_map(|obj| {
                     let ty = obj.borrow().ty.get_type();
-                    has_shared_content(self.p, &ty, &mut vec![]).then_some(ty)
+                    moves_from_place(self.p, &ty).then_some(ty)
                 });
                 if let Some(moved) = moved
                     && self.p.implements_drop(ty)
@@ -254,30 +304,22 @@ impl<'p, 'a> FlowChecker<'p, 'a> {
                     return self.report_drop_owner(pattern.token, &moved, ty);
                 }
                 for (field, pattern) in fields.zip(&constructor.fields(self.p, ty)) {
-                    let mut path = path.unwrap_or_default().to_vec();
-                    // `enum`の値の一部を移動した場合は、全体を使えなくする
-                    if *constructor == Constructor::Struct {
-                        path.push(field.borrow().name.clone());
-                    }
-                    self.move_into_pattern(
-                        expr,
-                        pattern,
-                        &field.borrow().ty.get_type(),
-                        Some(&path),
-                    );
+                    let field = field.borrow();
+                    let part = part.field(constructor, &field.name);
+                    self.move_into_pattern(expr, pattern, &field.ty.get_type(), &part);
                 }
             }
             PatternKind::Or(patterns) => patterns
                 .iter()
-                .for_each(|pattern| self.move_into_pattern(expr, pattern, ty, path)),
+                .for_each(|pattern| self.move_into_pattern(expr, pattern, ty, part)),
             _ => (),
         }
     }
 
     /// 調べているクロージャが、外側から参照している変数にある場所か
     pub(super) fn is_captured(&self, place: &Place) -> bool {
-        self.closures
-            .last()
+        self.closure
+            .as_ref()
             .is_some_and(|closure| closure.captures(&place.obj.borrow()))
     }
 
@@ -305,21 +347,15 @@ impl<'p, 'a> FlowChecker<'p, 'a> {
     }
 }
 
-/// コピーすると、`Vec`や`Box`の中身が共有されてしまう型か。`outer`は、`ty`をフィールドに持つ型
-pub fn has_shared_content(p: &Program, ty: &Type, outer: &mut Vec<Type>) -> bool {
+/// 変数の一部や参照の先にある値を使う場合に、コピーせずに移動する型か。
+/// フィールドのない`enum`は、コピーしても動作が変わらないので、`Copy`を実装していなくてもよい
+pub fn moves_from_place(p: &Program, ty: &Type) -> bool {
     match ty {
         _ if p.is_copy(ty) => false,
+        Type::Class(ClassKind::Struct, None, ..) => true,
         // 型引数は、どの型になるか分からない
         Type::Vec(_) | Type::Array(..) | Type::Box(_) | Type::Owned(_) | Type::Param(_) => true,
-        Type::Class(ClassKind::Struct, None, ..) | Type::Tuple(_) if !outer.contains(ty) => {
-            outer.push(ty.clone());
-            let fields = p.struct_fields(ty).unwrap_or_default();
-            // `Drop`を実装している値をコピーすると、後始末を2回行ってしまう
-            p.has_drop(ty)
-                || fields
-                    .iter()
-                    .any(|field| has_shared_content(p, &field.borrow().ty.get_type(), outer))
-        }
+        Type::Tuple(types) => types.iter().any(|ty| moves_from_place(p, &ty.get_type())),
         _ => false,
     }
 }

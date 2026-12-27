@@ -95,11 +95,10 @@ impl<'a> Program<'a> {
                 found.into_owned()
             });
         };
-        let check_args = |ty: &RRType| {
-            if matches!(ty.get_type(), Type::Class(..) | Type::Owned(_))
-                && args
-                    .iter()
-                    .any(|arg| matches!(arg.get_type(), Type::Ptr(..)))
+        let check_args = || {
+            if args
+                .iter()
+                .any(|arg| matches!(arg.get_type(), Type::Ptr(..)))
             {
                 e0000(
                     at,
@@ -124,7 +123,7 @@ impl<'a> Program<'a> {
                 } else {
                     set_type(found);
                 }
-                check_args(ty);
+                check_args();
             }
             Ok(Def::Enum(ed)) => ty.set_type(ed.ty()),
             Ok(Def::LibraryType(types)) => {
@@ -133,7 +132,7 @@ impl<'a> Program<'a> {
                     .find(|ty| ty.arity() == args.len())
                     .unwrap();
                 set_type(library_ty.instantiate(&args));
-                check_args(ty);
+                check_args();
             }
             Ok(Def::Trait(tr)) => {
                 e0000(at, &format!("expected type, found trait `{}`", tr.name));

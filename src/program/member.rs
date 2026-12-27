@@ -7,7 +7,8 @@ use crate::program::function::Function;
 use crate::program::library::member::Field;
 use crate::program::object::{FindSymbol, Object, ObjectKind};
 use crate::program::resolve::{Def, wrong_arity};
-use crate::program::types::{RRType, Type, TypeArgs, TypeParam};
+use crate::program::types::{Numeric, RRType, Type, TypeArgs, TypeParam};
+use crate::standard::is_std;
 use crate::syntax::ast::Path as ItemPath;
 use crate::syntax::token::Token;
 use std::cell::RefCell;
@@ -23,6 +24,8 @@ pub struct Callable {
     pub ty: RRType,
     pub is_function: bool,
     pub token: Vec<Token>,
+    /// 値の型。クロージャの場合は、本体の型検査をするまで分からない
+    pub result: Option<RRType>,
 }
 
 /// `ty`型のフィールド。ジェネリックな型の場合は、フィールドの型に含まれる型引数を、`ty`のものに置き換える
@@ -44,6 +47,7 @@ fn instantiate_field(ty: &Type, field: &Rc<RefCell<Object>>) -> Rc<RefCell<Objec
 fn tuple_fields(types: &[RRType]) -> Vec<Rc<RefCell<Object>>> {
     let fields = types.iter().enumerate().map(|(index, ty)| {
         new_field(Field {
+            is_readonly: false,
             name: index.to_string(),
             ty: ty.clone(),
             declared: RRType::new(Type::Param(TypeParam {
@@ -57,9 +61,10 @@ fn tuple_fields(types: &[RRType]) -> Vec<Rc<RefCell<Object>>> {
 }
 
 /// .NETの型のフィールド
-fn new_field(Field { name, ty, declared }: Field) -> Rc<RefCell<Object>> {
-    let mut obj = Object::new(name, 0, ObjectKind::Field, ty, true);
-    obj.declared = Some(declared);
+fn new_field(field: Field) -> Rc<RefCell<Object>> {
+    let mut obj = Object::new(field.name, 0, ObjectKind::Field, field.ty, true);
+    obj.declared = Some(field.declared);
+    obj.is_readonly = field.is_readonly;
     Rc::new(RefCell::new(obj))
 }
 
@@ -68,11 +73,10 @@ impl<'a> Program<'a> {
     fn find_classes(&self, ty: &Type) -> Vec<Rc<RefCell<Class<'a>>>> {
         match ty {
             // 同じ.NETの型の一部を、別々のモジュールに書いてもよい
-            Type::Class(_, Some(_), path, name, ..) => self
-                .foreign_classes
-                .iter()
-                .filter(|cl| cl.borrow().path == *path && cl.borrow().name == *name)
-                .map(Rc::clone)
+            Type::Class(kind, dll @ Some(_), path, name, ..)
+            | Type::Class(kind @ ClassKind::NestedClass { .. }, dll @ None, path, name, ..) => self
+                .find_foreign_classes(path, &kind.full_name(name))
+                .filter(|cl| cl.borrow().reference == *dll)
                 .collect(),
             Type::Class(_, None, path, name, ..) => self
                 .find_namespace(path)
@@ -81,6 +85,28 @@ impl<'a> Program<'a> {
                 .collect(),
             _ => vec![],
         }
+    }
+
+    /// `extern`で宣言した、.NETの名前空間`path`にあるクラス。`full_name`は、外側のクラスの名前も含む
+    fn find_foreign_classes(
+        &self,
+        path: &[String],
+        full_name: &str,
+    ) -> impl Iterator<Item = Rc<RefCell<Class<'a>>>> {
+        self.foreign_classes
+            .iter()
+            .filter(move |cl| cl.borrow().path == path && cl.borrow().full_name() == full_name)
+            .map(Rc::clone)
+    }
+
+    /// `extern`で宣言した、`outer`の中にあるクラス
+    pub fn find_nested_class(
+        &self,
+        outer: &Class<'a>,
+        name: &str,
+    ) -> Option<Rc<RefCell<Class<'a>>>> {
+        let full_name = format!("{}/{name}", outer.full_name());
+        self.find_foreign_classes(&outer.path, &full_name).next()
     }
 
     /// `ty`型の定義
@@ -96,6 +122,14 @@ impl<'a> Program<'a> {
         self.find_namespace(path)?.borrow().find_enum(name)
     }
 
+    /// `ty`型の`enum`の値を表す整数の型
+    pub fn enum_repr(&self, ty: &Type) -> Numeric {
+        let library = matches!(ty, Type::Enum(Some(_), ..)).then(|| self.library());
+        library
+            .and_then(|library| library.ok()?.enum_repr(ty))
+            .unwrap_or(Numeric::I32)
+    }
+
     /// `VEC_METHODS`のメソッド`ident`。`Vec`を1つ目の引数で受け取る。`ty`は、要素の型
     pub fn vec_method(&self, ident: &str, ty: &RRType) -> Callee {
         self.runtime_callee(&format!("vec::{ident}"), vec![ty.clone()])
@@ -108,8 +142,8 @@ impl<'a> Program<'a> {
         Some(Callee::new(&func, Some(owner)))
     }
 
-    /// `receiver`型の値で呼び出せる、`ident`という名前のメソッド。`impl`、`scope`で使えるトレイト、.NETのライブラリの順番に探す。
-    /// メソッドはあるが使えない場合は、その理由を返す
+    /// `receiver`型の値で呼び出せる、`ident`という名前のメソッド。`impl`、.NETのライブラリ、`scope`で使えるトレイトの順番に探す。
+    /// 見えないメソッドは、他に見つからない場合だけ返す。メソッドはあるが使えない場合は、その理由を返す
     pub fn find_methods(
         &self,
         receiver: &RRType,
@@ -117,9 +151,29 @@ impl<'a> Program<'a> {
         scope: &[String],
     ) -> Result<Vec<Callee>, String> {
         let ty = &receiver.get_type();
-        if let Some(callee) = self.find_own_method(ty, ident) {
-            return Ok(vec![callee]);
+        let own = self.find_own_method(ty, ident);
+        match own {
+            Some(own) if !self.is_method_visible(ty, ident) => {
+                let methods = self.find_other_methods(receiver, ident, scope)?;
+                Ok(if methods.is_empty() {
+                    vec![own]
+                } else {
+                    methods
+                })
+            }
+            Some(own) => Ok(vec![own]),
+            None => self.find_other_methods(receiver, ident, scope),
         }
+    }
+
+    /// `receiver`型の`impl`にはない、`ident`という名前のメソッド
+    fn find_other_methods(
+        &self,
+        receiver: &RRType,
+        ident: &str,
+        scope: &[String],
+    ) -> Result<Vec<Callee>, String> {
+        let ty = &receiver.get_type();
         if let Some(item_ty) = ty.element()
             && let "iter" | "into_iter" = ident
         {
@@ -134,27 +188,49 @@ impl<'a> Program<'a> {
                 ident == "iter",
             )]);
         }
+        let is_param = matches!(ty, Type::Param(_));
+        let mut methods = Ok(vec![]);
+        if !is_param {
+            methods = self.find_library_methods(ty, ident);
+            if methods.as_ref().is_ok_and(|methods| !methods.is_empty()) {
+                return methods;
+            }
+        }
+        if let Type::Owned(content) = ty
+            && let Ok([_, ..]) = self
+                .find_library_methods(&content.get_type(), ident)
+                .as_deref()
+        {
+            // 中のインスタンスのメソッドを使う
+            return Ok(vec![]);
+        }
         if let Some((tr, func)) = self.find_trait_fn(ty, ident, scope, true)? {
             return Ok(vec![Callee::of_trait(tr.ty(), &func, receiver.clone())]);
         }
-        // どの型の値でも、`System.Object`のメソッドは呼び出せる
-        let ty = if matches!(ty, Type::Param(_)) {
-            &Type::system_class("Object")
-        } else {
-            ty
-        };
-        let Ok(library) = (if ty.is_foreign() {
-            self.used_library()
-        } else {
-            Err("")
-        }) else {
+        if is_param {
+            // どの型の値でも、`System.Object`のメソッドは呼び出せる。型引数の条件に書いたトレイトは、それよりも優先する
+            methods = self.find_library_methods(&Type::system_class("Object"), ident);
+        }
+        methods
+    }
+
+    /// .NETのライブラリにある、`ty`型の`ident`という名前のメソッド
+    fn find_library_methods(&self, ty: &Type, ident: &str) -> Result<Vec<Callee>, String> {
+        // `string`などの.NETのメソッドの名前には、`get_Length`のように、必ず大文字がある。
+        // トレイトのメソッドを呼び出すだけで、ライブラリを読み込まないようにする
+        let is_builtin = !matches!(ty, Type::Class(..) | Type::Enum(..));
+        if !ty.is_foreign() || is_builtin && !ident.contains(|c: char| c.is_ascii_uppercase()) {
+            return Ok(vec![]);
+        }
+        let Ok(library) = self.library() else {
             return Ok(vec![]);
         };
-        Ok(library
-            .find_functions(ty, ident)?
-            .into_iter()
-            .filter(|func| !func.is_static)
-            .collect())
+        let mut methods = library.find_functions(ty, ident)?;
+        methods.retain(|func| !func.is_static);
+        if !methods.is_empty() && !is_std(&self.current_mod.borrow()) {
+            library.set_used();
+        }
+        Ok(methods)
     }
 
     /// `path`が、`owner`型に属するものを指す場合の、`owner`型の型引数。書いていない場合は、型推論で決める
@@ -261,21 +337,33 @@ impl<'a> Program<'a> {
             let field = fields.find(|field| field.borrow().name == ident)?;
             return Some((ty.clone(), field));
         }
-        if let Some(field) = self
-            .find_classes(ty)
+        let classes = self.find_classes(ty);
+        if let Some(field) = classes
             .iter()
             .find_map(|cl| cl.borrow().field.find(ident).map(Rc::clone))
         {
             return Some((ty.clone(), instantiate_field(ty, &field)));
         }
-        if let Some(found) = ty.base().and_then(|base| self.find_field(&base, ident)) {
+        let find_in_base = || ty.base().and_then(|base| self.find_field(&base, ident));
+        // `extern`で宣言したクラスは、継承元の宣言も優先する
+        if !classes.is_empty()
+            && let Some(found) = find_in_base()
+        {
             return Some(found);
         }
         if !matches!(ty, Type::Class(_, Some(_), ..)) {
             return None;
         }
-        let (owner, field) = self.used_library().ok()?.find_field(ty, ident)?;
-        Some((owner, new_field(field)))
+        // 継承先のフィールドが使えない場合に、同じ名前の、継承元のフィールドを使ってはならない
+        match self.used_library().ok()?.find_field(ty, ident).ok()? {
+            Some((owner, field)) => Some((owner, new_field(field))),
+            None => find_in_base(),
+        }
+    }
+
+    /// `find_field`で見つからないフィールドが、.NETの型にはある場合に、使えない理由を返す
+    pub fn explain_field(&self, ty: &Type, ident: &str) -> Option<String> {
+        self.library().ok()?.find_field(ty, ident).err()
     }
 
     /// 構造体かタプルのフィールドを、宣言した順に返す。`enum`の場合は、全ての値のフィールドを返す。それ以外の場合は`None`
@@ -370,82 +458,6 @@ impl<'a> Program<'a> {
                 .library()
                 .map(|library| library.generics(ty))
                 .unwrap_or_default(),
-        }
-    }
-
-    /// `ty`型の値の中に、同じ構造体の値が直接入るか。型引数は区別しない
-    pub fn embeds_itself(&self, ty: &Type) -> bool {
-        self.field_types(ty)
-            .iter()
-            .any(|field| self.embeds(field, ty, &mut vec![]))
-    }
-
-    /// プログラムで定義した構造体のフィールドの型。型引数は、宣言のまま
-    fn field_types(&self, ty: &Type) -> Vec<Type> {
-        let Some(cl) = self
-            .find_class(ty)
-            .filter(|_| matches!(ty, Type::Class(_, None, ..)))
-        else {
-            return vec![];
-        };
-        cl.borrow()
-            .fields()
-            .iter()
-            .map(|field| field.borrow().ty.get_type())
-            .collect()
-    }
-
-    /// `ty`型の値の中に、`target`の構造体の値が直接入るか。`visited`は、既にフィールドを調べた型
-    fn embeds(&self, ty: &Type, target: &Type, visited: &mut Vec<Type>) -> bool {
-        if ty.is_same_definition(target) {
-            return true;
-        }
-        if !visited.iter().any(|other| other.is_same_definition(ty)) {
-            visited.push(ty.clone());
-            if self
-                .field_types(ty)
-                .iter()
-                .any(|field| self.embeds(field, target, visited))
-            {
-                return true;
-            }
-        }
-        // `Pair<T, U>`のように、型引数の値が中に入ることもある
-        let is_tuple = matches!(ty, Type::Tuple(_));
-        ty.type_args().iter().enumerate().any(|(i, arg)| {
-            (is_tuple || self.embeds_param(ty, i, &mut vec![]))
-                && self.embeds(&arg.get_type(), target, visited)
-        })
-    }
-
-    /// `ty`の構造体の値の中に、`index`番目の型引数の値が直接入るか
-    fn embeds_param(&self, ty: &Type, index: usize, visited: &mut Vec<(Type, usize)>) -> bool {
-        if visited
-            .iter()
-            .any(|(other, i)| other.is_same_definition(ty) && *i == index)
-        {
-            return false;
-        }
-        visited.push((ty.clone(), index));
-        self.field_types(ty)
-            .iter()
-            .any(|field| self.contains_param(field, index, visited))
-    }
-
-    /// `ty`型の値の中に、`index`番目の型引数の値が直接入るか
-    fn contains_param(&self, ty: &Type, index: usize, visited: &mut Vec<(Type, usize)>) -> bool {
-        match ty {
-            Type::Param(param) => param.index == index,
-            Type::Tuple(types) => types
-                .iter()
-                .any(|ty| self.contains_param(&ty.get_type(), index, visited)),
-            Type::Class(ClassKind::Struct, None, .., args) => {
-                args.iter().enumerate().any(|(i, arg)| {
-                    self.contains_param(&arg.get_type(), index, visited)
-                        && self.embeds_param(ty, i, visited)
-                })
-            }
-            _ => false,
         }
     }
 

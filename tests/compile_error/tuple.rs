@@ -101,6 +101,21 @@ fn too_large() {
     let too_large = "the type of this expression is too large";
     check_main(&format!("let a0 = 1; {lets}"), &[too_large]);
     check_main(&format!("let a0 = None; {lets}"), &[too_large]);
+    // 最後の代入で、前の変数の型が大きくなる
+    let groups = ["a", "b", "c", "d"].map(|name| {
+        let lets = (0..3).map(|i| {
+            let elem = format!("{name}{i}");
+            format!("let {name}{} = ({});", i + 1, [&*elem; 5].join(", "))
+        });
+        format!("let mut {name}0 = None; {}", lets.collect::<String>())
+    });
+    check_main(
+        &format!(
+            "{} a0 = Some(b3); b0 = Some(c3); c0 = Some(d3); d0 = Some(1);",
+            groups.concat()
+        ),
+        &[too_large],
+    );
     let calls = format!("{}1{}", "f(".repeat(40), ")".repeat(40));
     check(
         &format!("fn f<T: Copy>(x: T) -> (T, T) {{ (x, x) }} fn main() {{ {calls}; }}"),
@@ -185,6 +200,32 @@ fn patterns() {
 #[test]
 fn let_patterns() {
     let one = "due to 1 previous error";
+    // `enum`の値の名前は、変数には使えない
+    check_main(
+        "let None = Some(1);",
+        &[
+            "`None` is a value of an enum, not a variable",
+            "help: use another name for the variable, or `match` to compare the value",
+            "test.ad:1:17\n",
+            one,
+        ],
+    );
+    check(
+        "enum E { A, B } fn main() { use E::A; let f = |A| 1; assert_eq!(f(1), 1); }",
+        &[
+            "`A` is a value of an enum, not a variable",
+            "test.ad:1:48\n",
+            one,
+        ],
+    );
+    check(
+        "fn f(None: Option<i32>) {} fn main() {}",
+        &[
+            "`None` is a value of an enum, not a variable",
+            "test.ad:1:6\n",
+            one,
+        ],
+    );
     check_main(
         "let \nSome(x) = Some(1);",
         &[

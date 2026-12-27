@@ -61,12 +61,12 @@ println!(3.14159.ToString("F2"));  // 3.14
 
 ## char
 
-| Method            | Description                          |
-| :---------------- | :----------------------------------- |
-| `is_alphabetic()` | Whether it is a letter               |
-| `is_numeric()`    | Whether it is a digit                |
-| `is_whitespace()` | Whether it is a whitespace character |
-| `to_string()`     | Converts it to a string              |
+| Method            | Description                                              |
+| :---------------- | :------------------------------------------------------- |
+| `is_alphabetic()` | Whether it is a letter                                   |
+| `is_numeric()`    | Whether it is a number, including characters such as `½` |
+| `is_whitespace()` | Whether it is a whitespace character                     |
+| `to_string()`     | Converts it to a string                                  |
 
 ## string
 

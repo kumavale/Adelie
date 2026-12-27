@@ -104,3 +104,25 @@ fn unclosed_brace() {
         ],
     );
 }
+
+/// とても長い行は、エラーの場所の周りだけを表示する
+#[test]
+fn long_line() {
+    let repeat = |text: &str, count| text.repeat(count);
+    check(
+        &format!(
+            "fn main() {{ {}let a: i32 = \"x\"; {}}}",
+            repeat("1; ", 100),
+            repeat("2; ", 100)
+        ),
+        &[
+            "test.ad:1:317\n",
+            &format!(
+                "\n1 | ...{}let a: i32 = \"x\"; {}2;...\n  | {}^^^^^^\n",
+                repeat("1; ", 32),
+                repeat("2; ", 28),
+                repeat(" ", 103)
+            ),
+        ],
+    );
+}

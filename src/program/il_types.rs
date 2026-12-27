@@ -2,6 +2,7 @@
 
 use crate::program::class::ClassKind;
 use crate::program::types::{RRType, Type, TypeParam, fn_types};
+use std::cell::RefCell;
 
 impl Type {
     /// 戻り値をこの型だと宣言した関数の、ILでの戻り値の型
@@ -24,10 +25,10 @@ impl Type {
 
     /// 言語には組み込まれていないが、ILでは専用の書き方をしなければならない.NETの型の場合は、その書き方を返す
     pub fn il_keyword(&self) -> Option<&'static str> {
-        let Type::Class(_, Some(_), path, name, ..) = self else {
+        let Type::Class(_, Some(dll), path, name, ..) = self else {
             return None;
         };
-        if path != &["System"] {
+        if path != &["System"] || dll.is_linked() {
             return None;
         }
         Some(match name.as_str() {
@@ -39,13 +40,52 @@ impl Type {
     }
 }
 
+/// 型に属さない関数を入れるクラスの、ILでの名前。予約語なので、プログラムで定義した型の名前とは重ならない
+pub const STATIC_CLASS: &str = "crate";
+
+/// `il_name`の長さの上限。ilasmでは、1023文字まで使える
+const MAX_NAME_LEN: usize = 1000;
+
+thread_local! {
+    /// `MAX_NAME_LEN`よりも長い名前。短くした時に、何番目かを付けて区別する
+    static LONG_NAMES: RefCell<Vec<String>> = const { RefCell::new(vec![]) };
+}
+
 /// ILに出力する名前。別のモジュールにある同じ名前のものと区別するために、モジュール名を含める
 pub fn il_name(path: &[String], name: &str) -> String {
+    let name = join_name(path, name);
+    if name.len() <= MAX_NAME_LEN {
+        return name;
+    }
+    let index = LONG_NAMES.with_borrow_mut(|names| {
+        let found = names.iter().position(|other| *other == name);
+        found.unwrap_or_else(|| {
+            names.push(name.clone());
+            names.len() - 1
+        })
+    });
+    let begin = name.chars().take(MAX_NAME_LEN / 2).collect::<String>();
+    format!("{begin}..#{index}")
+}
+
+/// .NETでの、名前空間の名前を含む名前
+fn join_name(path: &[String], name: &str) -> String {
     path.iter()
         .map(|s| s.as_str())
         .chain([name])
         .collect::<Vec<_>>()
         .join(".")
+}
+
+/// ILに出力する、プログラムで定義した型の名前
+pub fn il_type_name(path: &[String], name: &str) -> String {
+    let name = il_name(path, name);
+    // `System.Object`などは、どのアセンブリにあっても、.NETの組み込みの型として扱われる
+    if path.first().is_some_and(|root| root == "System") {
+        format!("{STATIC_CLASS}.{name}")
+    } else {
+        name
+    }
 }
 
 /// ILに出力する、構造体の名前。ジェネリックな場合は、.NETの慣習に合わせて、型引数の数を付ける
@@ -55,7 +95,7 @@ pub fn il_class_name(path: &[String], name: &str, argc: usize) -> String {
     } else {
         format!("`{argc}")
     };
-    il_name(path, &format!("{name}{arity}"))
+    il_type_name(path, &format!("{name}{arity}"))
 }
 
 /// ILでの型引数。e.g. `<int32, string>`。ない場合は空になる
@@ -91,7 +131,7 @@ fn foreign_il_name(dll: &str, path: &[String], name: &str) -> String {
         .chars()
         .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_'));
     let quote = if is_simple { "" } else { "'" };
-    let name = escape_il_name(&il_name(path, name)).replace('/', "'/'");
+    let name = escape_il_name(&join_name(path, name)).replace('/', "'/'");
     format!("[{quote}{dll}{quote}]'{name}'")
 }
 
@@ -195,9 +235,9 @@ impl Type {
                 Type::Fn(params.clone(), rettype.clone()).to_il_fn(params, &rettype)
             }
             Type::Class(kind, Some(dll), path, name, _, args) if args.is_empty() => {
-                foreign_il_name(dll, path, &kind.full_name(name))
+                foreign_il_name(&dll.name, path, &kind.full_name(name))
             }
-            Type::Enum(Some(dll), path, name) => foreign_il_name(dll, path, name),
+            Type::Enum(Some(dll), path, name) => foreign_il_name(&dll.name, path, name),
             ty => match ty.dotnet_name() {
                 Some(name) => format!("[System.Runtime]'System.{name}'"),
                 None => ty.to_ilstr(),
@@ -219,7 +259,7 @@ impl Type {
                 if r.is_some() {
                     format!("valuetype {}", self.to_il_owner())
                 } else {
-                    format!("valuetype '{}'", il_name(p, n))
+                    format!("valuetype '{}'", il_type_name(p, n))
                 }
             }
             Type::Class(kind, dll, path, name, _, args) => {
@@ -229,8 +269,8 @@ impl Type {
                     "class"
                 };
                 let name = match (dll, kind) {
-                    (Some(dll), _) => foreign_il_name(dll, path, &kind.full_name(name)),
-                    (None, ClassKind::NestedClass(parent)) => format!("'{parent}'/'{name}'"),
+                    (Some(dll), _) => foreign_il_name(&dll.name, path, &kind.full_name(name)),
+                    (None, ClassKind::NestedClass { parent, .. }) => format!("'{parent}'/'{name}'"),
                     (None, _) => format!("'{}'", il_class_name(path, name, args.len())),
                 };
                 format!("{keyword} {name}{}", il_type_args(args))
@@ -267,7 +307,7 @@ impl Type {
             Type::Param(TypeParam { name, index, .. }) if name.is_empty() => format!("!!{index}"),
             // クロージャの中では、`Program::localize_il`で、クラスの型引数にする
             Type::Param(TypeParam { name, .. }) => format!("!!'{name}'"),
-            Type::Trait(path, name) => format!("class '{}'", il_name(path, name)),
+            Type::Trait(path, name) => format!("class '{}'", il_type_name(path, name)),
             Type::Closure(..) | Type::Unknown | Type::RRIdent(..) => {
                 panic!("cannot to ilstr: {}", self)
             }
