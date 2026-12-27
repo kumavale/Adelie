@@ -1,0 +1,766 @@
+// JSONと値の変換
+//
+// 値は、必ず`Value`を経由して変換する。文字列の解析には、.NETの`System.Text.Json`を使う
+
+use crate::exception::catch;
+use System::Collections::Generic::Dictionary;
+use System::Globalization::{CultureInfo, NumberStyles};
+use System::Text::{Encoding, StringBuilder};
+use System::Text::Json::{JsonElement, JsonException, JsonSerializer, JsonSerializerOptions, JsonValueKind};
+
+/// JSONに変換できる型
+pub trait ToJson {
+    fn to_json(&self) -> Value;
+}
+
+/// JSONから変換できる型
+pub trait FromJson {
+    fn from_json(value: Value) -> Result<Self, Error>;
+
+    /// オブジェクトの中に、この型のフィールドがない場合の値。`None`の場合は、エラーになる
+    fn from_missing() -> Option<Self> { None }
+}
+
+/// `value`をJSONに変換する
+pub fn to_string<T: ToJson>(value: &T) -> string {
+    value.to_json().to_string()
+}
+
+/// `value`を、改行と2文字の字下げを入れたJSONに変換する
+pub fn to_string_pretty<T: ToJson>(value: &T) -> string {
+    let out = StringBuilder::.ctor();
+    value.to_json().write(out, true, 0);
+    out.ToString()
+}
+
+/// JSONを、`T`の値に変換する
+pub fn parse<T: FromJson>(text: string) -> Result<T, Error> {
+    let value = catch(|| read(JsonSerializer::Deserialize::<JsonElement>(text, JsonSerializerOptions::get_Default())));
+    T::from_json(value.unwrap_or_else(|exception| Err(Error::from_exception(exception, text)))?)
+}
+
+/// JSONの値
+#[derive(Clone, Eq)]
+pub enum Value {
+    Null,
+    Bool(bool),
+    Number(Number),
+    String(string),
+    Array(Vec<Value>),
+    Object(Object),
+}
+
+impl Value {
+    /// 配列でなければ、`Err`を返す
+    pub fn into_array(self) -> Result<Vec<Value>, Error> {
+        match self {
+            Value::Array(items) => Ok(items),
+            other => Err(Error::unexpected("an array", &other)),
+        }
+    }
+
+    /// オブジェクトでなければ、`Err`を返す
+    pub fn into_object(self) -> Result<Object, Error> {
+        match self {
+            Value::Object(object) => Ok(object),
+            other => Err(Error::unexpected("an object", &other)),
+        }
+    }
+
+    /// `min`から`max`までの整数でなければ、`Err`を返す
+    fn into_integer(self, min: i64, max: i64) -> Result<i64, Error> {
+        let number = match self {
+            Value::Number(number) => number,
+            other => return Err(Error::unexpected("an integer", &other)),
+        };
+        match number.as_i64() {
+            Some(n) if min <= n && n <= max => Ok(n),
+            _ => Err(Error::new("expected an integer from " + min.to_string() + " to " + max.to_string() + ", found " + number.text)),
+        }
+    }
+
+    /// `is_pretty`の場合は、`depth`の深さに合わせて字下げする
+    fn write(&self, out: StringBuilder, is_pretty: bool, depth: i32) {
+        let new_line = |depth: i32| {
+            if is_pretty { out.Append('\n').Append(' ', depth * 2); }
+        };
+        match self {
+            Value::Null => { out.Append("null"); }
+            Value::Bool(true) => { out.Append("true"); }
+            Value::Bool(false) => { out.Append("false"); }
+            Value::Number(number) => { out.Append(number.text); }
+            Value::String(text) => write_string(out, *text),
+            Value::Array(items) => {
+                out.Append('[');
+                for i in 0..items.len() {
+                    if i > 0 { out.Append(','); }
+                    new_line(depth + 1);
+                    items[i].write(out, is_pretty, depth + 1);
+                }
+                if items.len() > 0 { new_line(depth); }
+                out.Append(']');
+            }
+            Value::Object(object) => {
+                out.Append('{');
+                let mut is_first = true;
+                for member in object.members {
+                    if !is_first { out.Append(','); }
+                    is_first = false;
+                    new_line(depth + 1);
+                    write_string(out, member.get_Key());
+                    out.Append(if is_pretty { ": " } else { ":" });
+                    member.get_Value().write(out, is_pretty, depth + 1);
+                }
+                if !is_first { new_line(depth); }
+                out.Append('}');
+            }
+        }
+    }
+}
+
+impl Display for Value {
+    fn to_string(&self) -> string {
+        let out = StringBuilder::.ctor();
+        self.write(out, false, 0);
+        out.ToString()
+    }
+}
+
+/// 数値。大きな整数や、桁数の多い小数の値が変わらないように、JSONに書いたままの文字列で表す
+#[derive(Clone, Eq)]
+pub struct Number { text: string }
+
+impl Number {
+    /// `i64`で表せる整数の場合だけ、`Some`を返す
+    pub fn as_i64(&self) -> Option<i64> {
+        let mut n: i64 = 0;
+        if System::Int64::TryParse(self.text, NumberStyles::AllowLeadingSign, CultureInfo::get_InvariantCulture(), &mut n) { Some(n) } else { None }
+    }
+
+    /// `u64`で表せる整数の場合だけ、`Some`を返す
+    pub fn as_u64(&self) -> Option<u64> {
+        let mut n: u64 = 0;
+        if System::UInt64::TryParse(self.text, NumberStyles::AllowLeadingSign, CultureInfo::get_InvariantCulture(), &mut n) { Some(n) } else { None }
+    }
+
+    /// 最も近い`f64`の値。大きすぎる場合は`None`を返す
+    pub fn as_f64(&self) -> Option<f64> {
+        let mut n = 0.0;
+        if System::Double::TryParse(self.text, NumberStyles::Float, CultureInfo::get_InvariantCulture(), &mut n) && System::Double::IsFinite(n) { Some(n) } else { None }
+    }
+}
+
+impl Display for Number {
+    fn to_string(&self) -> string { self.text }
+}
+
+/// 名前と値の組。名前は重ならない
+pub struct Object { members: Dictionary<string, Value> }
+
+impl Object {
+    pub fn new() -> Object {
+        Object { members: Dictionary::.ctor() }
+    }
+
+    pub fn len(&self) -> i32 { self.members.get_Count() }
+
+    pub fn is_empty(&self) -> bool { self.len() == 0 }
+
+    pub fn contains_key(&self, name: string) -> bool { self.members.ContainsKey(name) }
+
+    pub fn keys(&self) -> Vec<string> {
+        let mut keys = Vec::new();
+        for member in self.members { keys.push(member.get_Key()); }
+        keys
+    }
+
+    /// 同じ名前の値がある場合は、`value`に置き換えて、元の値を返す
+    pub fn insert(&mut self, name: string, value: Value) -> Option<Value> {
+        let old = self.remove(name);
+        self.members.Add(name, value);
+        old
+    }
+
+    pub fn remove(&mut self, name: string) -> Option<Value> {
+        let mut value = Value::Null;
+        if self.members.Remove(name, &mut value) { Some(value) } else { None }
+    }
+
+    /// `name`の値を取り除いて、`T`に変換する
+    pub fn take<T: FromJson>(&mut self, name: string) -> Result<T, Error> {
+        match self.remove(name) {
+            Some(value) => T::from_json(value).map_err(|error| error.within(name)),
+            None => T::from_missing().ok_or_else(|| Error::new("missing field `" + name + "`")),
+        }
+    }
+}
+
+impl Default for Object {
+    fn default() -> Object { Object::new() }
+}
+
+impl Clone for Object {
+    fn clone(&self) -> Object {
+        let mut object = Object::new();
+        for member in self.members { object.members.Add(member.get_Key(), member.get_Value().clone()); }
+        object
+    }
+}
+
+/// 順番が違っていても、名前と値が同じなら等しい
+impl Eq for Object {
+    fn eq(&self, other: &Object) -> bool {
+        if self.len() != other.len() { return false; }
+        for member in self.members {
+            let name = member.get_Key();
+            if !other.contains_key(name) || other.members.get_Item(name) != member.get_Value() { return false; }
+        }
+        true
+    }
+}
+
+/// 変換の失敗
+#[derive(Clone)]
+pub struct Error {
+    /// `items[2].name`のような、変換できなかった値の場所。全体の場合は空になる
+    path: string,
+    message: string,
+}
+
+impl Error {
+    pub fn new(message: string) -> Error {
+        Error { path: "", message }
+    }
+
+    /// `an integer`のような`expected`の代わりに、`found`があった場合のエラー
+    pub fn unexpected(expected: string, found: &Value) -> Error {
+        let found = match found {
+            Value::Null => "null",
+            Value::Bool(_) => "a bool",
+            Value::Number(_) => "a number",
+            Value::String(_) => "a string",
+            Value::Array(_) => "an array",
+            Value::Object(_) => "an object",
+        };
+        Error::new("expected " + expected + ", found " + found)
+    }
+
+    /// `name`のフィールドか、`[0]`のような番号の要素の中で起きたことにする。`name`が空の場合は、何も変えない
+    fn within(self, name: string) -> Error {
+        if name == "" { return self; }
+        let separator = if self.path == "" || self.path.starts_with("[") { "" } else { "." };
+        Error { path: name + separator + self.path, message: self.message }
+    }
+
+    fn from_exception(exception: System::Exception, text: string) -> Error {
+        let message = exception.get_Message();
+        if exception.GetType().get_FullName() != "System.Text.Json.JsonException" { return Error::new(message); }
+        let exception = exception as JsonException;
+        let lines = text.split("\n");
+        let line = (exception.get_LineNumber().GetValueOrDefault() as i32).min(lines.len() - 1);
+        // 行の中の位置は、UTF-8のバイト数なので、文字数に直す
+        let bytes = Encoding::get_UTF8().GetBytes(lines[line]);
+        let end = (exception.get_BytePositionInLine().GetValueOrDefault() as i32).min(bytes.len());
+        let column = Encoding::get_UTF8().GetCharCount(bytes, 0, end);
+        // 後ろにある、`Path: $ | LineNumber: 0`のような位置を取り除く
+        let end = message.LastIndexOf(" Path: ", System::StringComparison::Ordinal);
+        let message = if end < 0 { message } else { message.Substring(0, end) };
+        Error::new("line " + (line + 1).to_string() + ", column " + (column + 1).to_string() + ": " + message)
+    }
+}
+
+impl Display for Error {
+    fn to_string(&self) -> string {
+        if self.path == "" { self.message } else { "`" + self.path + "`: " + self.message }
+    }
+}
+
+/// `text`を、`"`で囲んで書き込む
+fn write_string(out: StringBuilder, text: string) {
+    out.Append('"');
+    for i in 0..text.len() {
+        let c = text.get_Chars(i);
+        if c == '"' || c == '\\' {
+            out.Append('\\').Append(c);
+        } else if c == '\n' {
+            out.Append("\\n");
+        } else if c == '\r' {
+            out.Append("\\r");
+        } else if c == '\t' {
+            out.Append("\\t");
+        } else if System::Char::IsControl(c) || is_lone_surrogate(text, i) {
+            out.Append("\\u").Append((c as i32).ToString("x4"));
+        } else {
+            out.Append(c);
+        }
+    }
+    out.Append('"');
+}
+
+/// 2つの`char`で1つの文字を表す場合の、片方だけがあるか。UTF-8では表せない
+fn is_lone_surrogate(text: string, index: i32) -> bool {
+    let c = text.get_Chars(index);
+    if System::Char::IsHighSurrogate(c) {
+        index + 1 == text.len() || !System::Char::IsLowSurrogate(text.get_Chars(index + 1))
+    } else {
+        System::Char::IsLowSurrogate(c) && (index == 0 || !System::Char::IsHighSurrogate(text.get_Chars(index - 1)))
+    }
+}
+
+/// 解析した結果を`Value`にする。深さは、解析する時に.NETが64までに制限している
+fn read(element: JsonElement) -> Result<Value, Error> {
+    Ok(match element.get_ValueKind() {
+        JsonValueKind::True => Value::Bool(true),
+        JsonValueKind::False => Value::Bool(false),
+        JsonValueKind::Number => Value::Number(Number { text: element.GetRawText() }),
+        JsonValueKind::String => Value::String(element.GetString()),
+        JsonValueKind::Array => {
+            let mut items = Vec::new();
+            for item in element.EnumerateArray() { items.push(read(item)?); }
+            Value::Array(items)
+        }
+        JsonValueKind::Object => {
+            let mut object = Object::new();
+            for member in element.EnumerateObject() {
+                let name = member.get_Name();
+                if object.contains_key(name) { return Err(Error::new("duplicate field " + Value::String(name).to_string())); }
+                object.members.Add(name, read(member.get_Value())?);
+            }
+            Value::Object(object)
+        }
+        _ => Value::Null,
+    })
+}
+
+// 数値
+
+impl ToJson for i32 {
+    fn to_json(&self) -> Value { Value::Number(Number { text: self.to_string() }) }
+}
+
+impl ToJson for i8 {
+    fn to_json(&self) -> Value { Value::Number(Number { text: self.to_string() }) }
+}
+
+impl ToJson for i16 {
+    fn to_json(&self) -> Value { Value::Number(Number { text: self.to_string() }) }
+}
+
+impl ToJson for i64 {
+    fn to_json(&self) -> Value { Value::Number(Number { text: self.to_string() }) }
+}
+
+impl ToJson for u8 {
+    fn to_json(&self) -> Value { Value::Number(Number { text: self.to_string() }) }
+}
+
+impl ToJson for u16 {
+    fn to_json(&self) -> Value { Value::Number(Number { text: self.to_string() }) }
+}
+
+impl ToJson for u32 {
+    fn to_json(&self) -> Value { Value::Number(Number { text: self.to_string() }) }
+}
+
+impl ToJson for u64 {
+    fn to_json(&self) -> Value { Value::Number(Number { text: self.to_string() }) }
+}
+
+/// `NaN`と無限大は、JSONの数値では表せないので、`null`にする
+impl ToJson for f32 {
+    fn to_json(&self) -> Value {
+        if System::Single::IsFinite(*self) { Value::Number(Number { text: self.to_string() }) } else { Value::Null }
+    }
+}
+
+/// `NaN`と無限大は、JSONの数値では表せないので、`null`にする
+impl ToJson for f64 {
+    fn to_json(&self) -> Value {
+        if System::Double::IsFinite(*self) { Value::Number(Number { text: self.to_string() }) } else { Value::Null }
+    }
+}
+
+impl FromJson for i32 {
+    fn from_json(value: Value) -> Result<i32, Error> { Ok(value.into_integer(-2147483648, 2147483647)? as i32) }
+}
+
+impl FromJson for i8 {
+    fn from_json(value: Value) -> Result<i8, Error> { Ok(value.into_integer(-128, 127)? as i8) }
+}
+
+impl FromJson for i16 {
+    fn from_json(value: Value) -> Result<i16, Error> { Ok(value.into_integer(-32768, 32767)? as i16) }
+}
+
+impl FromJson for i64 {
+    fn from_json(value: Value) -> Result<i64, Error> { value.into_integer(-9223372036854775808, 9223372036854775807) }
+}
+
+impl FromJson for u8 {
+    fn from_json(value: Value) -> Result<u8, Error> { Ok(value.into_integer(0, 255)? as u8) }
+}
+
+impl FromJson for u16 {
+    fn from_json(value: Value) -> Result<u16, Error> { Ok(value.into_integer(0, 65535)? as u16) }
+}
+
+impl FromJson for u32 {
+    fn from_json(value: Value) -> Result<u32, Error> { Ok(value.into_integer(0, 4294967295)? as u32) }
+}
+
+impl FromJson for u64 {
+    fn from_json(value: Value) -> Result<u64, Error> {
+        match value {
+            Value::Number(number) => match number.as_u64() {
+                Some(n) => Ok(n),
+                None => Err(Error::new("expected an integer from 0 to 18446744073709551615, found " + number.text)),
+            },
+            other => Err(Error::unexpected("an integer", &other)),
+        }
+    }
+}
+
+impl FromJson for f32 {
+    fn from_json(value: Value) -> Result<f32, Error> {
+        let n = f64::from_json(value)? as f32;
+        if System::Single::IsFinite(n) { Ok(n) } else { Err(Error::new("the number is too large for `f32`")) }
+    }
+}
+
+impl FromJson for f64 {
+    fn from_json(value: Value) -> Result<f64, Error> {
+        match value {
+            Value::Number(number) => number.as_f64().ok_or_else(|| Error::new("the number is too large for `f64`")),
+            other => Err(Error::unexpected("a number", &other)),
+        }
+    }
+}
+
+// 数値以外の、組み込みの型
+
+impl ToJson for bool {
+    fn to_json(&self) -> Value { Value::Bool(*self) }
+}
+
+impl FromJson for bool {
+    fn from_json(value: Value) -> Result<bool, Error> {
+        match value {
+            Value::Bool(value) => Ok(value),
+            other => Err(Error::unexpected("a bool", &other)),
+        }
+    }
+}
+
+impl ToJson for char {
+    fn to_json(&self) -> Value { Value::String(self.to_string()) }
+}
+
+impl FromJson for char {
+    fn from_json(value: Value) -> Result<char, Error> {
+        match value {
+            Value::String(text) if text.len() == 1 => Ok(text.get_Chars(0)),
+            Value::String(_) => Err(Error::new("expected a single character")),
+            other => Err(Error::unexpected("a single character", &other)),
+        }
+    }
+}
+
+impl ToJson for string {
+    fn to_json(&self) -> Value { Value::String(*self) }
+}
+
+impl FromJson for string {
+    fn from_json(value: Value) -> Result<string, Error> {
+        match value {
+            Value::String(text) => Ok(text),
+            other => Err(Error::unexpected("a string", &other)),
+        }
+    }
+}
+
+impl ToJson for () {
+    fn to_json(&self) -> Value { Value::Null }
+}
+
+impl FromJson for () {
+    fn from_json(value: Value) -> Result<(), Error> {
+        match value {
+            Value::Null => Ok(()),
+            other => Err(Error::unexpected("null", &other)),
+        }
+    }
+}
+
+// 標準ライブラリの型
+
+impl ToJson for Value {
+    fn to_json(&self) -> Value { self.clone() }
+}
+
+impl FromJson for Value {
+    fn from_json(value: Value) -> Result<Value, Error> { Ok(value) }
+}
+
+impl ToJson for Object {
+    fn to_json(&self) -> Value { Value::Object(self.clone()) }
+}
+
+impl FromJson for Object {
+    fn from_json(value: Value) -> Result<Object, Error> { value.into_object() }
+}
+
+impl<T: ToJson> ToJson for Option<T> {
+    fn to_json(&self) -> Value {
+        match self {
+            Some(value) => value.to_json(),
+            None => Value::Null,
+        }
+    }
+}
+
+impl<T: FromJson> FromJson for Option<T> {
+    fn from_json(value: Value) -> Result<Option<T>, Error> {
+        match value {
+            Value::Null => Ok(None),
+            value => Ok(Some(T::from_json(value)?)),
+        }
+    }
+
+    fn from_missing() -> Option<Option<T>> { Some(None) }
+}
+
+impl<T: ToJson> ToJson for Box<T> {
+    fn to_json(&self) -> Value { (**self).to_json() }
+}
+
+impl<T: FromJson> FromJson for Box<T> {
+    fn from_json(value: Value) -> Result<Box<T>, Error> { Ok(Box::new(T::from_json(value)?)) }
+
+    fn from_missing() -> Option<Box<T>> { T::from_missing().map(|value| Box::new(value)) }
+}
+
+impl<T: ToJson> ToJson for Vec<T> {
+    fn to_json(&self) -> Value {
+        let mut items = Vec::new();
+        for item in self { items.push(item.to_json()); }
+        Value::Array(items)
+    }
+}
+
+impl<T: FromJson> FromJson for Vec<T> {
+    fn from_json(value: Value) -> Result<Vec<T>, Error> {
+        let mut elements = derive::Elements::new(value.into_array()?, "");
+        let mut items = Vec::new();
+        for _ in 0..elements.len() { items.push(elements.next()?); }
+        Ok(items)
+    }
+}
+
+// 長さが型から決まらないので、配列には`FromJson`がない
+impl<T: ToJson> ToJson for [T; _] {
+    fn to_json(&self) -> Value {
+        let mut items = Vec::new();
+        for item in self { items.push(item.to_json()); }
+        Value::Array(items)
+    }
+}
+
+// タプル
+
+impl<A: ToJson> ToJson for (A,) {
+    fn to_json(&self) -> Value { derive::array([self.0.to_json()]) }
+}
+
+impl<A: ToJson, B: ToJson> ToJson for (A, B) {
+    fn to_json(&self) -> Value { derive::array([self.0.to_json(), self.1.to_json()]) }
+}
+
+impl<A: ToJson, B: ToJson, C: ToJson> ToJson for (A, B, C) {
+    fn to_json(&self) -> Value { derive::array([self.0.to_json(), self.1.to_json(), self.2.to_json()]) }
+}
+
+impl<A: ToJson, B: ToJson, C: ToJson, D: ToJson> ToJson for (A, B, C, D) {
+    fn to_json(&self) -> Value { derive::array([self.0.to_json(), self.1.to_json(), self.2.to_json(), self.3.to_json()]) }
+}
+
+impl<A: ToJson, B: ToJson, C: ToJson, D: ToJson, E: ToJson> ToJson for (A, B, C, D, E) {
+    fn to_json(&self) -> Value { derive::array([self.0.to_json(), self.1.to_json(), self.2.to_json(), self.3.to_json(), self.4.to_json()]) }
+}
+
+impl<A: ToJson, B: ToJson, C: ToJson, D: ToJson, E: ToJson, F: ToJson> ToJson for (A, B, C, D, E, F) {
+    fn to_json(&self) -> Value { derive::array([self.0.to_json(), self.1.to_json(), self.2.to_json(), self.3.to_json(), self.4.to_json(), self.5.to_json()]) }
+}
+
+impl<A: ToJson, B: ToJson, C: ToJson, D: ToJson, E: ToJson, F: ToJson, G: ToJson> ToJson for (A, B, C, D, E, F, G) {
+    fn to_json(&self) -> Value { derive::array([self.0.to_json(), self.1.to_json(), self.2.to_json(), self.3.to_json(), self.4.to_json(), self.5.to_json(), self.6.to_json()]) }
+}
+
+impl<A: FromJson> FromJson for (A,) {
+    fn from_json(value: Value) -> Result<(A,), Error> {
+        let mut e = derive::elements(value, 1)?;
+        Ok((e.next()?,))
+    }
+}
+
+impl<A: FromJson, B: FromJson> FromJson for (A, B) {
+    fn from_json(value: Value) -> Result<(A, B), Error> {
+        let mut e = derive::elements(value, 2)?;
+        Ok((e.next()?, e.next()?))
+    }
+}
+
+impl<A: FromJson, B: FromJson, C: FromJson> FromJson for (A, B, C) {
+    fn from_json(value: Value) -> Result<(A, B, C), Error> {
+        let mut e = derive::elements(value, 3)?;
+        Ok((e.next()?, e.next()?, e.next()?))
+    }
+}
+
+impl<A: FromJson, B: FromJson, C: FromJson, D: FromJson> FromJson for (A, B, C, D) {
+    fn from_json(value: Value) -> Result<(A, B, C, D), Error> {
+        let mut e = derive::elements(value, 4)?;
+        Ok((e.next()?, e.next()?, e.next()?, e.next()?))
+    }
+}
+
+impl<A: FromJson, B: FromJson, C: FromJson, D: FromJson, E: FromJson> FromJson for (A, B, C, D, E) {
+    fn from_json(value: Value) -> Result<(A, B, C, D, E), Error> {
+        let mut e = derive::elements(value, 5)?;
+        Ok((e.next()?, e.next()?, e.next()?, e.next()?, e.next()?))
+    }
+}
+
+impl<A: FromJson, B: FromJson, C: FromJson, D: FromJson, E: FromJson, F: FromJson> FromJson for (A, B, C, D, E, F) {
+    fn from_json(value: Value) -> Result<(A, B, C, D, E, F), Error> {
+        let mut e = derive::elements(value, 6)?;
+        Ok((e.next()?, e.next()?, e.next()?, e.next()?, e.next()?, e.next()?))
+    }
+}
+
+impl<A: FromJson, B: FromJson, C: FromJson, D: FromJson, E: FromJson, F: FromJson, G: FromJson> FromJson for (A, B, C, D, E, F, G) {
+    fn from_json(value: Value) -> Result<(A, B, C, D, E, F, G), Error> {
+        let mut e = derive::elements(value, 7)?;
+        Ok((e.next()?, e.next()?, e.next()?, e.next()?, e.next()?, e.next()?, e.next()?))
+    }
+}
+
+/// `#[derive(ToJson, FromJson)]`が作るコードと、タプルなどで使う関数
+pub mod derive {
+    use super::{Error, FromJson, Object, Value};
+    use crate::vec::IntoIter;
+
+    pub fn array(items: [Value; _]) -> Value {
+        let mut moved = Vec::new();
+        for item in items { moved.push(item); }
+        Value::Array(moved)
+    }
+
+    /// 長さが`len`の配列でなければ、`Err`を返す
+    pub fn elements(value: Value, len: i32) -> Result<Elements, Error> {
+        let items = value.into_array()?;
+        if items.len() != len {
+            return Err(Error::new("expected an array of length " + len.to_string() + ", found length " + items.len().to_string()));
+        }
+        Ok(Elements::new(items, ""))
+    }
+
+    /// 前から順番に変換する、配列の要素
+    pub struct Elements {
+        items: IntoIter<Value>,
+        index: i32,
+        len: i32,
+        /// 配列を含む、`enum`の値の名前。ない場合は空
+        variant: string,
+    }
+
+    impl Elements {
+        pub fn new(items: Vec<Value>, variant: string) -> Elements {
+            let len = items.len();
+            Elements { items: items.into_iter(), index: 0, len, variant }
+        }
+
+        pub fn len(&self) -> i32 { self.len }
+
+        pub fn next<T: FromJson>(&mut self) -> Result<T, Error> {
+            let index = self.index;
+            let variant = self.variant;
+            self.index += 1;
+            T::from_json(self.items.next().unwrap())
+                .map_err(|error| error.within("[" + index.to_string() + "]").within(variant))
+        }
+    }
+
+    /// フィールドのある`enum`の値
+    pub fn variant(name: string, payload: Value) -> Value {
+        let mut object = Object::new();
+        object.insert(name, payload);
+        Value::Object(object)
+    }
+
+    /// `"名前"`か`{"名前": フィールド}`の形で書いた、`enum`の値
+    pub struct Variant { name: string, payload: Option<Value> }
+
+    impl Variant {
+        pub fn new(value: Value) -> Result<Variant, Error> {
+            match value {
+                Value::String(name) => Ok(Variant { name, payload: None }),
+                Value::Object(mut object) if object.len() == 1 => {
+                    let name = object.keys()[0];
+                    Ok(Variant { name, payload: object.remove(name) })
+                }
+                Value::Object(_) => Err(Error::new("expected an object with a single variant")),
+                other => Err(Error::unexpected("the name of a variant", &other)),
+            }
+        }
+
+        pub fn name(&self) -> string { self.name }
+
+        /// フィールドがなければならない場合
+        pub fn end(self) -> Result<(), Error> {
+            match self.payload {
+                None => Ok(()),
+                Some(_) => Err(Error::new("the variant `" + self.name + "` has no fields")),
+            }
+        }
+
+        /// フィールドが1つの場合
+        pub fn value<T: FromJson>(self) -> Result<T, Error> {
+            let name = self.name;
+            T::from_json(self.payload()?).map_err(|error| error.within(name))
+        }
+
+        /// 名前のないフィールドが、`len`個ある場合
+        pub fn elements(self, len: i32) -> Result<Elements, Error> {
+            let name = self.name;
+            let mut elements = elements(self.payload()?, len).map_err(|error| error.within(name))?;
+            elements.variant = name;
+            Ok(elements)
+        }
+
+        /// 名前のあるフィールドの場合
+        pub fn fields(self) -> Result<Fields, Error> {
+            let variant = self.name;
+            Ok(Fields { object: self.payload()?.into_object().map_err(|error| error.within(variant))?, variant })
+        }
+
+        /// `names`は、使える名前の一覧
+        pub fn unknown(self, names: string) -> Error {
+            Error::new("unknown variant " + Value::String(self.name).to_string() + ", expected one of " + names)
+        }
+
+        fn payload(self) -> Result<Value, Error> {
+            let name = self.name;
+            self.payload.ok_or_else(|| Error::new("the fields of the variant `" + name + "` are missing"))
+        }
+    }
+
+    /// `enum`の値の、名前のあるフィールド
+    pub struct Fields { object: Object, variant: string }
+
+    impl Fields {
+        pub fn take<T: FromJson>(&mut self, name: string) -> Result<T, Error> {
+            let variant = self.variant;
+            self.object.take(name).map_err(|error| error.within(variant))
+        }
+    }
+}

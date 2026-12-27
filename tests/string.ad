@@ -1,4 +1,5 @@
 use std::cmp::Ordering;
+use std::io::ErrorKind;
 
 fn main() {
     // エスケープ
@@ -38,6 +39,7 @@ b", "a\nb");
     assert_eq!(s[0], 'あ');
     assert_eq!(s[2], 'い');
 
+    bytes();
     order();
 
     // 文字列化される式に、エスケープが必要な文字を含む場合
@@ -48,6 +50,23 @@ b", "a\nb");
 }
 
 /// 地域の設定に関係なく、文字の番号で比較する
+fn bytes() {
+    let bytes = "aあ😀".to_bytes();
+    assert_eq!(bytes.len(), 8);
+    assert_eq!(bytes[1], 227);
+    assert_eq!(string::from_utf8(&bytes).unwrap(), "aあ😀");
+    assert_eq!("".to_bytes().len(), 0);
+    assert_eq!(string::from_utf8(&"".to_bytes()).unwrap(), "");
+    // 他の文字と組み合わせる前の、サロゲート
+    let half = "😀".Substring(0, 1);
+    assert_eq!(string::from_utf8(&half.to_bytes()).unwrap(), "\u{fffd}");
+    // BOMと、途中で終わっている文字
+    assert_eq!(string::from_utf8(&"\u{feff}a".to_bytes()).unwrap(), "\u{feff}a");
+    let mut cut = "aあ".to_bytes();
+    cut.pop();
+    assert!(string::from_utf8(&cut).err().unwrap().kind() == ErrorKind::InvalidData);
+}
+
 fn order() {
     assert!("Z" < "a" && "a" > "B" && "a" < "b");
     assert!("a\0" > "a" && "a" < "a\0" && !("a\0" <= "a"));

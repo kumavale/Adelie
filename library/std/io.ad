@@ -5,14 +5,26 @@ use crate::exception::catch;
 /// エラーの種類
 #[derive(Copy, Clone, Eq)]
 pub enum ErrorKind {
-    /// ファイルかディレクトリがない
+    /// ファイルかディレクトリか、通信する相手の名前がない
     NotFound,
-    /// 読み書きの権限がない
+    /// 読み書きなどの権限がない
     PermissionDenied,
-    /// パスに使えない文字を含むなど、引数が正しくない
+    /// パスに使えない文字を含むなど、パスやアドレスなどの引数が正しくない
     InvalidInput,
     /// UTF-8として正しくない
     InvalidData,
+    /// 相手が接続を受け付けていない
+    ConnectionRefused,
+    /// 相手が接続を切った
+    ConnectionReset,
+    /// 時間の上限を超えた
+    TimedOut,
+    /// 他のプログラムが、同じアドレスとポート番号を使っている
+    AddrInUse,
+    /// 必要なデータを受け取る前に、相手が送り終えた
+    UnexpectedEof,
+    /// 大きさの上限を超えた
+    TooLarge,
     /// 他のプログラムが使っている場合など
     Other,
 }
@@ -28,7 +40,7 @@ impl Error {
 
     pub fn kind(&self) -> ErrorKind { self.kind }
 
-    fn from_exception(exception: System::Exception) -> Error {
+    pub(crate) fn from_exception(exception: System::Exception) -> Error {
         let kind = match exception.GetType().get_FullName() {
             "System.IO.FileNotFoundException" | "System.IO.DirectoryNotFoundException" => ErrorKind::NotFound,
             "System.UnauthorizedAccessException" => ErrorKind::PermissionDenied,

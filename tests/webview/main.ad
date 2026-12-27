@@ -1,0 +1,80 @@
+// ページの`main.js`が、コマンドの結果などを1行ずつ`log`に渡す
+use std::json::{FromJson, ToJson};
+use std::thread;
+use std::time::Duration;
+use std::webview::Window;
+use System::Threading::Tasks::Task;
+use System::Windows::Forms::Form;
+
+#[derive(Clone, FromJson, ToJson)]
+struct Todo { title: string, done: bool }
+
+#[derive(FromJson)]
+struct Divide { left: i32, right: i32 }
+
+fn divide(args: Divide) -> Result<i32, string> {
+    if args.right == 0 { return Err("cannot divide by zero"); }
+    Ok(args.left / args.right)
+}
+
+fn main() {
+    let mut todos: Vec<Todo> = Vec::new();
+    let mut window = Window::new("com.example.adelie-test", include_dir!("ui"));
+    window.set_title("テスト");
+    window.set_size(400, 300);
+    let handle = window.handle();
+    handle.emit("before", 1);
+
+    window.command("log", |line: string| println!(line));
+    window.command("add", |todo: Todo| { todos.push(todo); todos.clone() });
+    window.try_command("divide", divide);
+    window.try_command("read", |path: string| std::fs::read_to_string(path));
+    window.command("throw", |n: i32| 10 / n);
+    window.command("surrogate", |_: ()| "a" + System::Convert::ToChar(55357).ToString());
+    window.command("dialog", |_: ()| {
+        let dialog = Form::.ctor();
+        dialog.add_Shown(|_, _| dialog.Close());
+        dialog.ShowDialog();
+    });
+    window.command("start", |_: ()| {
+        Task::Run(|| for n in 1..=3 {
+            handle.emit("progress", n);
+            thread::sleep(Duration::from_millis(10));
+        });
+    });
+    window.command("finish", |_: ()| handle.close());
+    window.run();
+
+    // 閉じた後は、何もしない
+    handle.emit("progress", 4);
+    handle.close();
+    println!("closed {}", todos.len());
+}
+
+// stdout:
+// size: [400,300]
+// style: "3px"
+// add: [{"title":"\"<b>\\\u30da\u30f3\u30ae\u30f3\ud83d\udc27","done":false}]
+// add: [{"title":"\"<b>\\\u30da\u30f3\u30ae\u30f3\ud83d\udc27","done":false},{"title":"2","done":true}]
+// divide: 3
+// divide: "cannot divide by zero"
+// wrong type: "invalid arguments of the command `divide`: `left`: expected an integer, found a string"
+// no arguments: "invalid arguments of the command `divide`: expected an object, found null"
+// exception: "Attempted to divide by zero."
+// io error: "failed"
+// surrogate: 55357
+// dialog: null
+// unknown: "the command `unknown` does not exist"
+// cyclic: "failed"
+// too deep: "failed"
+// progress: [1,2,3]
+// asset: [200,"text/plain; charset=utf-8","\u3053\u3093\u306b\u3061\u306f"]
+// directory: [200,"text/html; charset=utf-8","sub"]
+// not found: [404,"text/plain",""]
+// inline script: "blocked"
+// eval: "failed"
+// fetch: "failed"
+// fetch localhost: "failed"
+// frame: "undefined"
+// page: "https://app.localhost/index.html"
+// closed 2

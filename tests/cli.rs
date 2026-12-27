@@ -676,6 +676,95 @@ fn overwriting() {
     );
 }
 
+/// `include_bytes!`などで埋め込むファイル
+#[test]
+fn embedding() {
+    let main = "fn main() { println!(include_bytes!(\"data/a.bin\").len()); }";
+    let dir = setup("embedding", &[("main.ad", main)]);
+    fs::create_dir(dir.join("data")).unwrap();
+    fs::write(dir.join("data/a.bin"), [0xff, 0xfe]).unwrap();
+
+    adelie(&dir, &["build", "--emit=il", "main.ad", "-o", "il/"], 0);
+    assert_eq!(files(&dir.join("il")), ["main.embedded", "main.il"]);
+    let output = adelie(&dir, &["run", "main.ad"], 0);
+    assert_eq!(text(&output.stdout), "2\n");
+    let output = adelie(&dir, &["check", "main.ad"], 0);
+    assert!(output.stdout.is_empty(), "{output:?}");
+    // コンパイルする場所には関係なく、ソースファイルからの相対パスになる
+    let output = adelie(&dir.join("data"), &["run", "../main.ad"], 0);
+    assert_eq!(text(&output.stdout), "2\n");
+
+    let write = |source: &str| fs::write(dir.join("a.ad"), source).unwrap();
+    write("fn main() { include_str!(\"data/a.bin\"); }");
+    let expect = "error: `data/a.bin` is not valid UTF-8\n";
+    check_error(&dir, &["build", "a.ad"], 1, expect);
+
+    // 埋め込むファイルは上書きしない
+    let expect = "would overwrite a file embedded in the program";
+    write("fn main() { include_str!(\"a.il\"); }");
+    fs::write(dir.join("a.il"), "text").unwrap();
+    check_error(&dir, &["build", "a.ad", "--emit=il"], 1, expect);
+    assert_eq!(fs::read_to_string(dir.join("a.il")).unwrap(), "text");
+    write("fn main() { include_dir!(\"data\"); }");
+    adelie(&dir, &["build", "a.ad", "-o", "data/"], 0);
+    check_error(&dir, &["build", "a.ad", "-o", "data/"], 1, expect);
+
+    let large = fs::File::create(dir.join("large.bin")).unwrap();
+    large.set_len(256 * 1024 * 1024 + 1).unwrap();
+    drop(large);
+    write("fn main() { include_bytes!(\"large.bin\"); }");
+    let expect = "error: the embedded files are too large\n";
+    check_error(&dir, &["build", "a.ad"], 1, expect);
+    fs::remove_file(dir.join("large.bin")).unwrap();
+}
+
+/// プログラムのディレクトリの外にあるファイルを、リンクを通して埋め込むことはできない
+#[test]
+fn embedding_links() {
+    let source = "fn main() {
+        include_str!(\"link/a.txt\");
+        include_dir!(\"link\");
+        include_dir!(\"files\");
+    }";
+    let dir = setup("embedding_links", &[("secret.txt", "secret")]);
+    for name in ["outside", "program", "program/files"] {
+        fs::create_dir(dir.join(name)).unwrap();
+    }
+    fs::write(dir.join("outside/a.txt"), "secret").unwrap();
+    fs::write(dir.join("program/main.ad"), source).unwrap();
+    for link in ["program/link", "program/files/link"] {
+        link_dir(&dir.join("outside"), &dir.join(link));
+    }
+    let output = adelie(&dir.join("program"), &["check", "main.ad"], 1);
+    let stderr = text(&output.stderr);
+    assert_eq!(
+        stderr.matches("error: `link` is a symbolic link\n").count(),
+        2,
+        "{stderr}"
+    );
+    assert!(
+        stderr.contains("error: `files/link` is a symbolic link\n"),
+        "{stderr}"
+    );
+}
+
+#[cfg(unix)]
+fn link_dir(original: &Path, link: &Path) {
+    std::os::unix::fs::symlink(original, link).unwrap();
+}
+
+/// Windowsのシンボリックリンクを作るには権限が必要なので、代わりにジャンクションを作る
+#[cfg(windows)]
+fn link_dir(original: &Path, link: &Path) {
+    let output = Command::new("cmd")
+        .args(["/c", "mklink", "/J"])
+        .arg(link.components().collect::<PathBuf>())
+        .arg(original.components().collect::<PathBuf>())
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{output:?}");
+}
+
 #[test]
 fn color() {
     let dir = setup("color", &[("error.ad", ERROR)]);

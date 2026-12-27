@@ -1,0 +1,262 @@
+// `std::json`と、`#[derive(ToJson, FromJson)]`
+
+use std::json::{self, Error, FromJson, Object, ToJson, Value};
+
+#[derive(ToJson, FromJson, Clone, Eq)]
+struct Todo { title: string, done: bool, tag: Option<string> }
+
+#[derive(ToJson, FromJson)]
+struct Empty {}
+
+fn todo(title: string, done: bool) -> Todo { Todo { title, done, tag: None } }
+
+/// `text`を変換した値を、もう一度JSONにする。変換できない場合は、エラーのメッセージを返す
+fn convert<T: ToJson + FromJson>(text: string) -> string {
+    match json::parse::<T>(text) {
+        Ok(value) => json::to_string(&value),
+        Err(error) => error.to_string(),
+    }
+}
+
+fn structs() {
+    let text = "{\"title\":\"牛乳\",\"done\":false,\"tag\":null}";
+    assert_eq!(text, json::to_string(&todo("牛乳", false)));
+    assert_eq!(todo("牛乳", false), json::parse(text).unwrap());
+    // 順番は自由で、`Option`のフィールドは省略できる。知らないフィールドは無視する
+    assert_eq!(todo("a", true), json::parse(" {\"done\" : true, \"x\" : [{}], \"title\" : \"a\"} ").unwrap());
+
+    assert_eq!("missing field `done`", convert::<Todo>("{\"title\":\"a\"}"));
+    assert_eq!("`title`: expected a string, found a number", convert::<Todo>("{\"title\":1,\"done\":true}"));
+    assert_eq!("`[1].done`: expected a bool, found null", convert::<Vec<Todo>>("[{\"title\":\"a\",\"done\":true},{\"title\":\"a\",\"done\":null}]"));
+    assert_eq!("expected an object, found an array", convert::<Todo>("[]"));
+    assert_eq!("duplicate field \"done\"", convert::<Todo>("{\"title\":\"a\",\"done\":true,\"done\":false}"));
+
+    assert_eq!("{}", convert::<Empty>("{\"a\":1}"));
+}
+
+#[derive(ToJson, FromJson)]
+enum Color { Red, Green = 5 }
+
+#[derive(ToJson, FromJson)]
+enum Shape { Empty, Circle(f64), Pair(i32, string), Rect { w: i32, h: i32 }, Group(Vec<Shape>), Unit() }
+
+fn enums() {
+    assert_eq!("\"Red\"", json::to_string(&Color::Red));
+    assert_eq!("\"Green\"", convert::<Color>("\"Green\""));
+    assert_eq!("unknown variant \"Blue\\n\", expected one of `Red`, `Green`", convert::<Color>("\"Blue\\n\""));
+    assert_eq!("expected the name of a variant, found a number", convert::<Color>("5"));
+    assert_eq!("the variant `Red` has no fields", convert::<Color>("{\"Red\":null}"));
+
+    for text in ["\"Empty\"", "{\"Circle\":1.5}", "{\"Pair\":[1,\"a\"]}", "{\"Rect\":{\"w\":1,\"h\":2}}", "{\"Group\":[\"Empty\",{\"Group\":[]}]}", "{\"Unit\":[]}"] {
+        assert_eq!(text, convert::<Shape>(text));
+    }
+    assert_eq!("`Pair[1]`: expected a string, found a number", convert::<Shape>("{\"Pair\":[1,2]}"));
+    assert_eq!("`Pair`: expected an array of length 2, found length 1", convert::<Shape>("{\"Pair\":[1]}"));
+    assert_eq!("`Rect`: missing field `h`", convert::<Shape>("{\"Rect\":{\"w\":1}}"));
+    assert_eq!("`Rect.w`: expected an integer, found a bool", convert::<Shape>("{\"Rect\":{\"w\":true}}"));
+    assert_eq!("`Rect`: expected an object, found an array", convert::<Shape>("{\"Rect\":[]}"));
+    assert_eq!("`Group[1].Circle`: expected a number, found a string", convert::<Shape>("{\"Group\":[\"Empty\",{\"Circle\":\"x\"}]}"));
+    assert_eq!("the fields of the variant `Circle` are missing", convert::<Shape>("\"Circle\""));
+    assert_eq!("expected an object with a single variant", convert::<Shape>("{\"Circle\":1,\"Empty\":2}"));
+}
+
+#[derive(ToJson, FromJson)]
+struct Pair<A, B> { first: A, second: B }
+
+#[derive(ToJson, FromJson)]
+enum Tree<T> { Leaf, Node(Box<Tree<T>>, T, Box<Tree<T>>) }
+
+fn generics() {
+    let text = "{\"first\":[[1,true],[2,false]],\"second\":{\"first\":null,\"second\":\"あ\"}}";
+    assert_eq!(text, convert::<Pair<Vec<(i32, bool)>, Pair<Option<i32>, char>>>(text));
+    let text = "{\"Node\":[\"Leaf\",1,{\"Node\":[\"Leaf\",2,\"Leaf\"]}]}";
+    assert_eq!(text, convert::<Tree<i32>>(text));
+    assert_eq!("`first`: expected an integer from 0 to 255, found 256", convert::<Pair<u8, ()>>("{\"first\":256}"));
+    assert_eq!("missing field `second`", convert::<Pair<u8, ()>>("{\"first\":255}"));
+}
+
+// 同じ名前のものがあっても、標準ライブラリを使う
+mod shadow {
+    mod std { pub struct Result {} }
+    mod json { pub struct Value {} }
+    enum Names { Ok(i32), Err(string), Some, None }
+    use Names::{Err, None, Ok, Some};
+
+    #[derive(ToJson, FromJson)]
+    pub struct Fields { value: i32, fields: i32, items: Vec<i32>, variant: string, object: bool }
+
+    #[derive(ToJson, FromJson)]
+    pub enum Variants { Value { value: i32, object: i32 }, Fields(i32, i32), Items(Vec<i32>) }
+
+    pub fn is_used() -> i32 {
+        match Ok(1) { Ok(n) => n, Err(s) => s.len(), Some => 2, None => 3 }
+    }
+}
+
+fn names() {
+    let text = "{\"value\":1,\"fields\":2,\"items\":[3],\"variant\":\"a\",\"object\":true}";
+    assert_eq!(text, convert::<shadow::Fields>(text));
+    for text in ["{\"Value\":{\"value\":1,\"object\":2}}", "{\"Fields\":[1,2]}", "{\"Items\":[1]}"] {
+        assert_eq!(text, convert::<shadow::Variants>(text));
+    }
+    assert_eq!(1, shadow::is_used());
+}
+
+fn numbers() {
+    assert_eq!("[-128,127]", convert::<Vec<i8>>("[-128,127]"));
+    assert_eq!("[-32768,65535]", convert::<(i16, u16)>("[-32768,65535]"));
+    assert_eq!("[-2147483648,4294967295]", convert::<(i32, u32)>("[-2147483648,4294967295]"));
+    assert_eq!("[-9223372036854775808,18446744073709551615]", convert::<(i64, u64)>("[-9223372036854775808,18446744073709551615]"));
+    assert_eq!("0", convert::<i32>("-0"));
+    assert_eq!("expected an integer from -128 to 127, found 128", convert::<i8>("128"));
+    assert_eq!("expected an integer from -2147483648 to 2147483647, found 1.0", convert::<i32>("1.0"));
+    assert_eq!("expected an integer from -2147483648 to 2147483647, found 1e2", convert::<i32>("1e2"));
+    assert_eq!("expected an integer from 0 to 18446744073709551615, found -1", convert::<u64>("-1"));
+    assert_eq!("expected an integer from 0 to 18446744073709551615, found 18446744073709551616", convert::<u64>("18446744073709551616"));
+    assert_eq!("expected an integer, found a string", convert::<u64>("\"1\""));
+
+    assert_eq!("[0.1,0.1,100]", convert::<(f32, f64, f64)>("[0.1,0.1,1e2]"));
+    assert_eq!("the number is too large for `f64`", convert::<f64>("1e999"));
+    assert_eq!("the number is too large for `f32`", convert::<f32>("1e39"));
+    // JSONで表せない値は、`null`になる
+    assert_eq!("[null,null,1.5]", json::to_string(&[0.0 / 0.0, 1.0 / 0.0, 1.5]));
+}
+
+fn strings() {
+    assert_eq!("\"\\\"\\\\/\\n\\r\\t\\u0001\\u007f</b>あ🐧\"", json::to_string(&"\"\\/\n\r\t\u{1}\u{7f}</b>あ🐧"));
+    assert_eq!("\"\\/A\u{1f427}", json::parse::<string>("\"\\\"\\\\\\/\\u0041\\ud83d\\udc27\"").unwrap());
+    // 片方だけのサロゲートは、文字列として正しくない
+    assert_eq!("\"\\ud83d\"", json::to_string(&"🐧".get_Chars(0)));
+    assert!(json::parse::<string>("\"\\ud83d\"").is_err());
+    assert_eq!("expected a single character", convert::<char>("\"ab\""));
+}
+
+fn builtin_types() {
+    assert_eq!("[null]", convert::<Vec<()>>("[null]"));
+    assert_eq!("expected null, found a bool", convert::<()>("true"));
+    assert_eq!("[1]", convert::<(i32,)>("[1]"));
+    assert_eq!("[1,2,3,4,5,6,7]", convert::<(i32, i32, i32, i32, i32, i32, i32)>("[1,2,3,4,5,6,7]"));
+    assert_eq!("expected an array of length 2, found length 3", convert::<(i32, i32)>("[1,2,3]"));
+    assert_eq!("`[0][1]`: expected a bool, found a number", convert::<((i32, bool), i32)>("[[1,2],3]"));
+    assert_eq!("3", convert::<Box<i32>>("3"));
+    assert_eq!("[[1,2],[3]]", convert::<Vec<Vec<i32>>>("[[1,2],[3]]"));
+}
+
+fn pretty() {
+    let expect = "{\n  \"title\": \"a\",\n  \"done\": true,\n  \"tag\": null\n}";
+    assert_eq!(expect, json::to_string_pretty(&todo("a", true)));
+    assert_eq!("[\n  [],\n  [\n    1,\n    2\n  ]\n]", json::to_string_pretty(&json::parse::<Vec<Vec<i32>>>("[[],[1,2]]").unwrap()));
+    assert_eq!("{}", json::to_string_pretty(&Object::new()));
+}
+
+/// 型を決めずに扱う
+fn values() {
+    // 数値は、書いてあるとおりに残る
+    let text = "{\"a\":[1.50,1e3,12345678901234567890123],\"b\":{}}";
+    assert_eq!(text, convert::<Value>(text));
+    assert!(json::parse::<Value>("{\"a\":1,\"b\":2}").unwrap() == json::parse("{\"b\":2,\"a\":1}").unwrap());
+    assert!(json::parse::<Value>("{\"a\":1}").unwrap() != json::parse("{\"b\":1}").unwrap());
+
+    let mut object: Object = json::parse("{\"name\":\"a\",\"sizes\":[1,2]}").unwrap();
+    assert_eq!("a", object.take::<string>("name").unwrap());
+    assert!(!object.contains_key("name") && object.len() == 1);
+    assert_eq!("missing field `name`", object.take::<string>("name").unwrap_err().to_string());
+    match object.remove("sizes") {
+        Some(Value::Array(items)) => assert_eq!(2, items.len()),
+        _ => panic!("not an array"),
+    }
+    assert!(object.is_empty() && object.insert("x", 1.to_json()).is_none());
+    assert_eq!("1", object.insert("x", true.to_json()).unwrap().to_string());
+    assert_eq!("{\"x\":true}", json::to_string(&object));
+    assert_eq!("x", object.keys()[0]);
+
+    match json::parse::<Value>("[7, -7]").unwrap() {
+        Value::Array(mut items) => match (items.pop().unwrap(), items.pop().unwrap()) {
+            (Value::Number(a), Value::Number(b)) => {
+                assert_eq!((-7) as i64, a.as_i64().unwrap());
+                assert!(a.as_u64().is_none() && b.as_u64().is_some());
+                assert_eq!(7.0, b.as_f64().unwrap());
+            }
+            _ => panic!("not numbers"),
+        },
+        _ => panic!("not an array"),
+    }
+}
+
+/// `impl`を自分で書く
+struct Size { width: i32, height: i32 }
+
+impl ToJson for Size {
+    fn to_json(&self) -> Value { (self.width.to_string() + "x" + self.height.to_string()).to_json() }
+}
+
+impl FromJson for Size {
+    fn from_json(value: Value) -> Result<Size, Error> {
+        let parts = string::from_json(value)?.split("x");
+        if parts.len() != 2 { return Err(Error::new("invalid size")); }
+        Ok(Size { width: json::parse(parts[0])?, height: json::parse(parts[1])? })
+    }
+
+    fn from_missing() -> Option<Size> { Some(Size { width: 1, height: 1 }) }
+}
+
+#[derive(ToJson, FromJson)]
+struct Window { size: Size }
+
+fn custom() {
+    assert_eq!("{\"size\":\"2x3\"}", convert::<Window>("{\"size\":\"2x3\"}"));
+    assert_eq!("`size`: invalid size", convert::<Window>("{\"size\":\"2\"}"));
+    assert_eq!("{\"size\":\"1x1\"}", convert::<Window>("{}"));
+}
+
+#[derive(FromJson)]
+struct Noisy { id: i32, next: Option<Box<Noisy>> }
+
+impl Drop for Noisy {
+    fn drop(&mut self) { println!("drop {}", self.id); }
+}
+
+/// 途中で失敗した場合も、変換した値の後始末をする
+fn drops() {
+    assert!(json::parse::<Vec<Noisy>>("[{\"id\":1},{\"id\":2,\"next\":{\"id\":3}},4]").is_err());
+    println!("--");
+    assert_eq!(5, json::parse::<Noisy>("{\"id\":5}").unwrap().id);
+}
+
+fn syntax_errors() {
+    for text in ["", "{", "[1,]", "[1 2]", "{a:1}", "'a'", "01", "nul", "// a\n1", "1 2", "\"\n\"", "NaN"] {
+        assert!(json::parse::<Value>(text).is_err());
+    }
+    // 位置は、文字数で数える
+    assert!(convert::<Value>("[1,\n \"あ\" x]").starts_with("line 2, column 6: "));
+    assert!(convert::<Value>("\"あ").starts_with("line 1, column 3: "));
+
+    // 深すぎるものは、スタックが足りなくなる前にエラーにする
+    let mut deep = "0";
+    for _ in 0..64 { deep = "[" + deep + "]"; }
+    assert_eq!(deep, convert::<Value>(deep));
+    assert!(json::parse::<Value>("[" + deep + "]").is_err());
+    assert!(json::parse::<Value>(System::String::.ctor('[', 1000000)).is_err());
+}
+
+fn main() {
+    structs();
+    enums();
+    generics();
+    names();
+    numbers();
+    strings();
+    builtin_types();
+    pretty();
+    values();
+    custom();
+    drops();
+    syntax_errors();
+}
+
+// stdout:
+// drop 1
+// drop 2
+// drop 3
+// --
+// drop 5

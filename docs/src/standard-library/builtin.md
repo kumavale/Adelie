@@ -88,6 +88,41 @@ let input: string = read_line!();
 println!(input);
 ```
 
+## `include_str!`
+
+Reads a file when the program is compiled, and embeds it in the program. The file is not needed to run the program.
+
+| Arguments                 | Description                                                                                                  |
+| :------------------------ | :----------------------------------------------------------------------------------------------------------- |
+| `include_str!("a.txt")`   | Returns the text of the file as a `string`. It is a compile error if the file is not in UTF-8                |
+| `include_bytes!("a.png")` | Returns the content of the file as a `Vec<u8>`                                                               |
+| `include_dir!("assets")`  | Embeds all files in the directory and its subdirectories, and returns a [`std::embed::Dir`](std.md#stdembed) |
+
+```rust
+fn main() {
+    let help = include_str!("help.txt");
+    println!(help.trim());
+
+    let assets = include_dir!("assets");
+    match assets.get("images/logo.png") {
+        Some(bytes) => println!("{} bytes", bytes.len()),
+        None => println!("not found"),
+    }
+}
+```
+
+Write the path as a string literal. It is relative to the directory of the source file, and separated by `/`.
+
+To prevent unrelated files from being embedded when you compile a program written by someone else, there are the following restrictions.
+
+- Only the files in the directory of the first source file, or in its subdirectories, can be embedded
+- Symbolic links cannot be embedded
+- `include_dir!` ignores the files and directories whose names start with `.`, such as `.env` and `.git`. It cannot embed the directory of the first source file itself
+
+The total size of the files is limited to 256 MiB.
+
+Anyone who has the program can take the files out of it, so do not embed secrets such as passwords. If you embed files made by others, follow their licenses when you distribute the program.
+
 ## `assert!`
 
 Asserts at runtime that the given value is `true`.  

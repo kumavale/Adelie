@@ -4,6 +4,7 @@
 .assembly extern System.Runtime {}
 .assembly extern System.Collections {}
 .assembly extern System.Runtime.InteropServices {}
+.assembly extern System.Threading {}
 .assembly 'adelie_std' {}
 .module 'adelie_std.dll'
 
@@ -163,6 +164,11 @@
         stsfld bool class 'drops`1'<!T>::'needed'
         ret
     }
+}
+
+// `once`の値
+.class public abstract auto ansi sealed beforefieldinit 'once`1'<class T> extends [System.Runtime]System.Object {
+    .field public static !T 'value'
 }
 
 .class public auto ansi sealed 'std' extends [System.Runtime]System.Object {
@@ -726,6 +732,39 @@
         stloc 'value'
     IL_end:
         ldloc 'value'
+        ret
+    }
+
+    // `create`の結果を残しておき、2回目からは同じ値を返す。
+    // 複数のスレッドが同時に呼び出した場合は、`create`が2回以上動くこともあるが、返す値は同じになる
+    .method public static hidebysig !!T 'once'<class T>(class [System.Runtime]System.Func`1<!!T> create) cil managed {
+        .maxstack 3
+        ldsfld !0 class 'once`1'<!!T>::'value'
+        box !!T
+        brtrue IL_end
+        ldsflda !0 class 'once`1'<!!T>::'value'
+        ldarg create
+        callvirt instance !0 class [System.Runtime]System.Func`1<!!T>::Invoke()
+        ldnull
+        unbox.any !!T
+        call !!0 [System.Threading]System.Threading.Interlocked::CompareExchange<!!T>(!!0&, !!0, !!0)
+        pop
+    IL_end:
+        ldsfld !0 class 'once`1'<!!T>::'value'
+        ret
+    }
+
+    .method public static hidebysig object 'into_object'<T>(!!T 'value') cil managed {
+        .maxstack 1
+        ldarg 'value'
+        box !!T
+        ret
+    }
+
+    .method public static hidebysig !!T 'from_object'<T>(object 'object') cil managed {
+        .maxstack 1
+        ldarg 'object'
+        unbox.any !!T
         ret
     }
 }

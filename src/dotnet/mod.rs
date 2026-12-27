@@ -9,13 +9,15 @@
 //!   - `adelie_std.dll`
 //!   - `#[link(name="...")]`で指定された`.dll`
 //! - `Emit::Il`: `foo.il`だけ
+//!
+//! `include_bytes!`などを使っている場合は、`foo.il`と一緒に、埋め込む内容をまとめた`foo.embedded`も出力する
 
 mod apphost;
 pub mod assembly;
 pub mod metadata;
 
 use crate::cli::{Emit, Options};
-use crate::codegen::il::Il;
+use crate::codegen::il::{Il, RESOURCE_EXTENSION};
 use crate::dotnet::assembly::{Framework, dotnet_roots, find_newest, is_framework_assembly};
 use std::collections::HashSet;
 use std::env::consts::{ARCH, EXE_EXTENSION, EXE_SUFFIX, OS};
@@ -24,9 +26,13 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::{env, fs, io, panic, process, thread};
 
-/// `library/std.il`のアセンブリの名前
+/// `library/std.il`と`library/webview.il`のアセンブリの名前
 pub const STD_NAME: &str = "adelie_std";
-const STD_IL: &str = include_str!("../../library/std.il");
+const STD_IL: &str = concat!(
+    include_str!("../../library/std.il"),
+    "\n",
+    include_str!("../../library/webview.il")
+);
 /// `Microsoft.WindowsDesktop.App`に含まれるアセンブリ
 const WINDOWS_DESKTOP_ASSEMBLIES: [&str; 6] = [
     "System.Windows.Forms",
@@ -50,6 +56,8 @@ pub struct Dependencies {
     pub is_gui: bool,
     /// 自作のアセンブリの場所
     pub assemblies: Vec<PathBuf>,
+    /// `include_str!`などで読み込んだファイル
+    pub embedded: Vec<PathBuf>,
 }
 
 /// 出力するディレクトリを用意する。
@@ -57,7 +65,7 @@ pub struct Dependencies {
 pub fn prepare(options: &Options, emit: Emit, dependencies: &Dependencies) -> Result<()> {
     let il_path = &options.il_path;
     let dir = il_path.parent().unwrap_or(Path::new(""));
-    let mut outputs = vec![il_path.clone()];
+    let mut outputs = vec![il_path.clone(), resource_path(il_path)];
     if emit != Emit::Il {
         let dll_path = il_path.with_extension("dll");
         // .NETは、アセンブリの名前の大文字と小文字を区別しない
@@ -114,13 +122,29 @@ pub fn prepare(options: &Options, emit: Emit, dependencies: &Dependencies) -> Re
         // 他のファイルは、一時的なディレクトリに作る
         outputs = vec![path];
     }
-    let input = fs::canonicalize(&options.input).ok();
-    if let Some(path) = outputs
+    // 出力するファイルのうち、既にあるもの
+    let existing = outputs
         .iter()
-        .find(|path| input.is_some() && fs::canonicalize(path).ok() == input)
-    {
+        .filter_map(|path| Some((path, fs::canonicalize(path).ok()?)))
+        .collect::<Vec<_>>();
+    let find_output = |input: &Path| {
+        let input = fs::canonicalize(input).ok()?;
+        existing.iter().find(|(_, output)| *output == input)
+    };
+    if let Some((path, _)) = find_output(Path::new(&options.input)) {
         return Err(format!(
             "the output file `{}` would overwrite the source file: rename the source file to `*.ad`",
+            path.display()
+        ));
+    }
+    if !existing.is_empty()
+        && let Some((path, _)) = dependencies
+            .embedded
+            .iter()
+            .find_map(|path| find_output(path))
+    {
+        return Err(format!(
+            "the output file `{}` would overwrite a file embedded in the program: specify another place with `--output`",
             path.display()
         ));
     }
@@ -173,7 +197,15 @@ fn deps_path(il_path: &Path) -> PathBuf {
     il_path.with_extension("deps.json")
 }
 
+/// 埋め込むリソースの内容を入れるファイル
+fn resource_path(il_path: &Path) -> PathBuf {
+    il_path.with_extension(RESOURCE_EXTENSION)
+}
+
 pub fn write_il(il: &Il, il_path: &Path) -> Result<()> {
+    if !il.resource.is_empty() {
+        write_if_changed(&resource_path(il_path), &il.resource)?;
+    }
     write_if_changed(il_path, &il.to_bytes())
 }
 
@@ -201,6 +233,10 @@ fn build(il: &Il, il_path: &Path, ilasm: &Path) -> Result<[(String, Vec<u8>); 2]
     let dir = TempDir::new(&env::temp_dir())?;
     let program_path = dir.0.join(il_path.file_name().unwrap_or_default());
     let std_path = dir.0.join(STD_NAME).with_extension("il");
+    if !il.resource.is_empty() {
+        let path = resource_path(&program_path);
+        fs::write(&path, &*il.resource).map_err(|e| io_error(&path, e))?;
+    }
     thread::scope(|scope| {
         let std = scope.spawn(|| assemble(ilasm, &std_path, STD_IL.as_bytes(), true));
         let program = assemble(ilasm, &program_path, &il.to_bytes(), false);

@@ -77,7 +77,16 @@ fn write_impl(item: &ItemKind, of_trait: StdTrait, std: &str) -> String {
         ItemKind::Enum(ed) => (
             &ed.name,
             &[][..],
-            write_enum_body(ed.default.as_deref(), of_trait, &of_trait_path, std),
+            write_enum_body(
+                &ed.fields
+                    .iter()
+                    .map(|field| field.name.clone())
+                    .collect::<Vec<_>>(),
+                ed.default.as_deref(),
+                of_trait,
+                &of_trait_path,
+                std,
+            ),
         ),
         _ => unreachable!(),
     };
@@ -151,6 +160,17 @@ fn write_struct_body(fields: &[String], of_trait: StdTrait, path: &str, std: &st
                 "fn cmp(&self, other: &Self) -> {std}::cmp::Ordering {{ {body} {std}::cmp::Ordering::Equal }}"
             )
         }
+        StdTrait::ToJson => {
+            let object = write_object(fields, &|_, field| format!("&self.{field}"), std);
+            format!("fn to_json(&self) -> {std}::json::Value {{ {object} }}")
+        }
+        StdTrait::FromJson => write_from_json(
+            &format!(
+                "let mut fields = value.into_object()?; {std}::result::Result::Ok(Self {{ {} }})",
+                write_taken(fields)
+            ),
+            std,
+        ),
         _ => unreachable!("cannot derive `{path}`"),
     }
 }
@@ -254,12 +274,62 @@ fn write_variants_body(variants: &[Variant], of_trait: StdTrait, path: &str, std
             );
             format!("fn cmp(&self, other: &Self) -> {std}::cmp::Ordering {{ {body} }}")
         }
+        StdTrait::ToJson => {
+            let body = write_match("self", &|_, variant| {
+                let count = variant.fields.len();
+                let payload = match variant.delimiter {
+                    None => None,
+                    Some(Delimiter::Brace) => {
+                        let write = |i: usize, _: &str| format!("_field{i}");
+                        Some(write_object(&field_names(variant), &write, std))
+                    }
+                    Some(_) if count == 1 => Some(format!("{path}::to_json(_field0)")),
+                    Some(_) => {
+                        let items = (0..count).map(|i| format!("{path}::to_json(_field{i})"));
+                        let items = items.collect::<Vec<_>>().join(", ");
+                        Some(format!("{std}::json::derive::array([{items}])"))
+                    }
+                };
+                format!(
+                    "{} => {}",
+                    write_value(variant, &|i| format!("_field{i}")),
+                    write_variant(&variant.name, payload.as_deref(), std)
+                )
+            });
+            format!("fn to_json(&self) -> {std}::json::Value {{ {body} }}")
+        }
+        StdTrait::FromJson => write_variants_from_json(
+            variants.iter().map(|variant| {
+                let name = &variant.name;
+                let count = variant.fields.len();
+                let body = match variant.delimiter {
+                    None => format!("variant.end()?; Self::{name}"),
+                    Some(Delimiter::Brace) => format!(
+                        "let mut fields = variant.fields()?; Self::{name} {{ {} }}",
+                        write_taken(&field_names(variant))
+                    ),
+                    Some(_) if count == 1 => format!("Self::{name}(variant.value()?)"),
+                    Some(_) => format!(
+                        "let mut items = variant.elements({count})?; Self::{name}({})",
+                        vec!["items.next()?"; count].join(", ")
+                    ),
+                };
+                (name, body)
+            }),
+            std,
+        ),
         _ => unreachable!("cannot derive `{path}`"),
     }
 }
 
-/// `default`は、`#[default]`を付けた値の名前
-fn write_enum_body(default: Option<&str>, of_trait: StdTrait, path: &str, std: &str) -> String {
+/// `names`は全ての値の名前で、`default`は、`#[default]`を付けた値の名前
+fn write_enum_body(
+    names: &[String],
+    default: Option<&str>,
+    of_trait: StdTrait,
+    path: &str,
+    std: &str,
+) -> String {
     match of_trait {
         StdTrait::Copy => String::new(),
         StdTrait::Clone => "fn clone(&self) -> Self { *self }".to_string(),
@@ -270,6 +340,76 @@ fn write_enum_body(default: Option<&str>, of_trait: StdTrait, path: &str, std: &
         StdTrait::Ord => format!(
             "fn cmp(&self, other: &Self) -> {std}::cmp::Ordering {{ {path}::cmp(&(*self as i32), &(*other as i32)) }}"
         ),
+        StdTrait::ToJson => {
+            let arms = names
+                .iter()
+                .map(|name| format!("Self::{name} => {}", write_variant(name, None, std)));
+            let arms = arms.collect::<Vec<_>>().join(", ");
+            format!("fn to_json(&self) -> {std}::json::Value {{ match *self {{ {arms} }} }}")
+        }
+        StdTrait::FromJson => write_variants_from_json(
+            names
+                .iter()
+                .map(|name| (name, format!("variant.end()?; Self::{name}"))),
+            std,
+        ),
         _ => unreachable!("cannot derive `{path}`"),
     }
+}
+
+/// `{ }`の中に書いたフィールドの名前
+fn field_names(variant: &Variant) -> Vec<String> {
+    let names = variant
+        .fields
+        .iter()
+        .map(|field| field.borrow().name.clone());
+    names.collect()
+}
+
+/// JSONのオブジェクトを作る式。フィールドの参照は、`write`で書く
+fn write_object(names: &[String], write: &dyn Fn(usize, &str) -> String, std: &str) -> String {
+    let inserts = names.iter().enumerate().map(|(i, name)| {
+        let value = write(i, name);
+        format!("object.insert(\"{name}\", {std}::json::ToJson::to_json({value})); ")
+    });
+    format!(
+        "{{ let mut object = {std}::json::Object::new(); {}{std}::json::Value::Object(object) }}",
+        inserts.collect::<String>()
+    )
+}
+
+/// `write_named_fields`の、JSONのオブジェクト`fields`から取り出した値
+fn write_taken(names: &[String]) -> String {
+    write_named_fields(names.iter(), &|_, name| format!("fields.take(\"{name}\")?"))
+}
+
+/// `enum`の値を表すJSON。フィールドがある場合は、`{"名前": payload}`にする
+fn write_variant(name: &str, payload: Option<&str>, std: &str) -> String {
+    match payload {
+        None => format!("{std}::json::Value::String(\"{name}\")"),
+        Some(payload) => format!("{std}::json::derive::variant(\"{name}\", {payload})"),
+    }
+}
+
+/// `enum`の`from_json`。`variants`は、名前と、残りの値`variant`から変換するコード
+fn write_variants_from_json<'n>(
+    variants: impl Iterator<Item = (&'n String, String)> + Clone,
+    std: &str,
+) -> String {
+    let arms = variants
+        .clone()
+        .map(|(name, body)| format!("\"{name}\" => {{ {body} }} "));
+    let names = variants.map(|(name, _)| format!("`{name}`"));
+    let body = format!(
+        "let variant = {std}::json::derive::Variant::new(value)?; {std}::result::Result::Ok(match variant.name() {{ {} _ => return {std}::result::Result::Err(variant.unknown(\"{}\")) }})",
+        arms.collect::<String>(),
+        names.collect::<Vec<_>>().join(", ")
+    );
+    write_from_json(&body, std)
+}
+
+fn write_from_json(body: &str, std: &str) -> String {
+    format!(
+        "fn from_json(value: {std}::json::Value) -> {std}::result::Result<Self, {std}::json::Error> {{ {body} }}"
+    )
 }

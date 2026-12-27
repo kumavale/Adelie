@@ -1,0 +1,433 @@
+// HTTPでのデータの取得と送信
+//
+// 通信には、.NETの`HttpClient`を使う。証明書は必ず検査し、無効にする方法は用意しない。
+// 転送先のサーバーに、鍵などを含むヘッダーを渡さないように、転送は.NETに任せずに、ここで処理する
+
+use crate::exception::catch;
+use crate::json::{self, FromJson, ToJson};
+use crate::rt;
+use crate::time::Duration;
+use System::IO::MemoryStream;
+use System::Net::DecompressionMethods;
+use System::Net::Http::{ByteArrayContent, HttpClient, HttpCompletionOption, HttpMethod, HttpRequestError, HttpRequestException, HttpRequestMessage, HttpResponseMessage, SocketsHttpHandler};
+use System::Text::{CodePagesEncodingProvider, Encoding};
+use System::Threading::{CancellationToken, CancellationTokenSource, Timeout};
+use System::{TimeSpan, Uri, UriBuilder};
+
+/// `url`からデータを取得する
+pub fn get(url: string) -> Result<Response, Error> {
+    Request::get(url).send()
+}
+
+/// サーバーに送る要求。正しくない値を指定した場合は、`send`が`Err`を返す
+pub struct Request {
+    method: string,
+    url: string,
+    /// `query`で指定した、`a=1&b=2`のような文字列
+    query: string,
+    headers: Vec<Header>,
+    body: Option<Vec<u8>>,
+    /// `headers`に`Content-Type`がない場合に使う
+    content_type: string,
+    timeout: Duration,
+    max_size: i32,
+}
+
+impl Request {
+    /// `method`は、`HEAD`のような名前。小文字は、大文字に変換する
+    pub fn new(method: string, url: string) -> Request {
+        Request {
+            method: method.to_uppercase(), url, query: "", headers: Vec::new(), body: None, content_type: "",
+            timeout: Duration::from_secs(30), max_size: 10485760,
+        }
+    }
+
+    pub fn get(url: string) -> Request { Request::new("GET", url) }
+
+    pub fn post(url: string) -> Request { Request::new("POST", url) }
+
+    pub fn put(url: string) -> Request { Request::new("PUT", url) }
+
+    pub fn patch(url: string) -> Request { Request::new("PATCH", url) }
+
+    pub fn delete(url: string) -> Request { Request::new("DELETE", url) }
+
+    /// URLの`?`より後ろに、`name=value`を加える。`&`などの、特別な意味のある文字は変換する
+    pub fn query(mut self, name: string, value: string) -> Request {
+        if self.query != "" { self.query += "&"; }
+        self.query += Uri::EscapeDataString(name) + "=" + Uri::EscapeDataString(value);
+        self
+    }
+
+    /// ヘッダーを指定する。同じ名前のものがある場合は、置き換える
+    pub fn header(mut self, name: string, value: string) -> Request {
+        self.headers.RemoveAll(|header| is_same_name(header.name, name));
+        self.headers.push(Header { name, value });
+        self
+    }
+
+    /// `value`を、JSONに変換して送る
+    pub fn json<T: ToJson>(self, value: &T) -> Request {
+        self.body(Encoding::get_UTF8().GetBytes(json::to_string(value)), "application/json")
+    }
+
+    /// `text`を、UTF-8で送る
+    pub fn text(self, text: string) -> Request {
+        self.body(Encoding::get_UTF8().GetBytes(text), "text/plain; charset=utf-8")
+    }
+
+    pub fn bytes(self, bytes: Vec<u8>) -> Request {
+        self.body(bytes, "application/octet-stream")
+    }
+
+    fn body(mut self, body: Vec<u8>, content_type: string) -> Request {
+        self.body = Some(body);
+        self.content_type = content_type;
+        self
+    }
+
+    /// 接続を始めてから、全てを受け取るまでの、時間の上限
+    pub fn timeout(mut self, timeout: Duration) -> Request {
+        self.timeout = timeout;
+        self
+    }
+
+    /// 受け取る本体の大きさの上限。圧縮されている場合は、元に戻した後のバイト数
+    pub fn max_size(mut self, bytes: i32) -> Request {
+        self.max_size = bytes;
+        self
+    }
+
+    /// 要求を送って、応答の全体を受け取るまで待つ。200から299まで以外の応答は、`Err`になる
+    pub fn send(self) -> Result<Response, Error> {
+        let url = self.check()?;
+        let millis = self.timeout.as_millis();
+        let request = self;
+        let result = catch(|| {
+            let source = CancellationTokenSource::.ctor(TimeSpan::FromMilliseconds(millis as f64));
+            follow(&request, url, source.get_Token())
+        });
+        let response = result.unwrap_or_else(|exception| Err(Error::from_exception(exception)))?;
+        if response.status >= 200 && response.status < 300 { return Ok(response); }
+        Err(Error {
+            kind: ErrorKind::Status(response.status),
+            message: "the server responded with the status " + response.status.to_string(),
+            response: Some(response),
+        })
+    }
+
+    /// 指定された値が正しい場合は、URLを返す
+    fn check(&self) -> Result<Uri, Error> {
+        if !is_token(self.method) {
+            return Err(Error::new(ErrorKind::InvalidInput, "`" + self.method + "` cannot be used as a method"));
+        }
+        for header in &self.headers { header.check()?; }
+        if self.timeout.as_millis() == 0 || self.timeout.as_millis() > 2147483647 {
+            return Err(Error::new(ErrorKind::InvalidInput, "the time limit must be from 1 millisecond to 24 days"));
+        }
+        let text = self.url;
+        let added = self.query;
+        let url = catch(|| {
+            let url = Uri::.ctor(text);
+            if added == "" { return url; }
+            let builder = UriBuilder::.ctor(url);
+            let query = url.get_Query();
+            builder.set_Query(if query.len() > 1 { query + "&" + added } else { added });
+            builder.get_Uri()
+        });
+        let url = url.map_err(|exception| Error::new(ErrorKind::InvalidInput, exception.get_Message()))?;
+        check_url(url)?;
+        Ok(url)
+    }
+}
+
+/// サーバーの応答
+pub struct Response {
+    status: i32,
+    url: string,
+    headers: Vec<Header>,
+    body: Vec<u8>,
+}
+
+impl Response {
+    /// `200`のような番号
+    pub fn status(&self) -> i32 { self.status }
+
+    /// 応答したURL。転送された場合は、最初のURLとは違うものになる
+    pub fn url(&self) -> string { self.url }
+
+    /// `name`のヘッダーの値。大文字と小文字は区別しない。複数ある場合は、最初のもの
+    pub fn header(&self, name: string) -> Option<string> {
+        find(&self.headers, name)
+    }
+
+    /// `name`のヘッダーの、全ての値
+    pub fn headers(&self, name: string) -> Vec<string> {
+        let mut values = Vec::new();
+        for header in &self.headers {
+            if is_same_name(header.name, name) { values.push(header.value); }
+        }
+        values
+    }
+
+    pub fn bytes(self) -> Vec<u8> { self.body }
+
+    /// 本体の文字列。文字コードは`Content-Type`で決まり、書かれていなければUTF-8になる。
+    /// 文字コードに合わない部分は、`U+FFFD`になる
+    pub fn text(&self) -> string {
+        let text = encoding(charset(self.header("Content-Type").unwrap_or(""))).GetString(&self.body);
+        // 先頭のBOM
+        if text.starts_with("\u{feff}") { text.Substring(1) } else { text }
+    }
+
+    /// JSONの本体を、`T`の値に変換する
+    pub fn json<T: FromJson>(&self) -> Result<T, Error> {
+        json::parse(self.text()).map_err(|error| Error::new(ErrorKind::InvalidData, "invalid JSON: " + error.to_string()))
+    }
+}
+
+/// エラーの種類
+#[derive(Copy, Clone, Eq)]
+pub enum ErrorKind {
+    /// 要求のURLやヘッダーが正しくない
+    InvalidInput,
+    /// サーバーに接続できないか、途中で接続が切れた
+    Connection,
+    /// 証明書が正しくないなど、安全な接続ができない
+    Tls,
+    /// 時間の上限を超えた
+    TimedOut,
+    /// 本体が、大きさの上限を超えた
+    TooLarge,
+    /// 転送が多すぎるか、安全ではないURLに転送された
+    Redirect,
+    /// 200から299まで以外の応答
+    Status(i32),
+    /// JSONを変換できない
+    InvalidData,
+    Other,
+}
+
+/// 通信の失敗
+pub struct Error {
+    kind: ErrorKind,
+    message: string,
+    response: Option<Response>,
+}
+
+impl Error {
+    fn new(kind: ErrorKind, message: string) -> Error {
+        Error { kind, message, response: None }
+    }
+
+    pub fn kind(&self) -> ErrorKind { self.kind }
+
+    /// `ErrorKind::Status`の場合の、サーバーの応答。本体に、エラーの説明があることがある
+    pub fn into_response(self) -> Option<Response> { self.response }
+
+    fn from_exception(exception: System::Exception) -> Error {
+        let message = exception.get_Message();
+        // 詳しい理由は、内側の例外にある
+        let reason = exception.GetBaseException().get_Message();
+        match exception.GetType().get_FullName() {
+            "System.Threading.Tasks.TaskCanceledException" | "System.OperationCanceledException" => Error::new(ErrorKind::TimedOut, "the request timed out"),
+            "System.Net.Http.HttpRequestException" => match (exception as HttpRequestException).get_HttpRequestError() {
+                HttpRequestError::NameResolutionError | HttpRequestError::ConnectionError => Error::new(ErrorKind::Connection, message),
+                HttpRequestError::SecureConnectionError => Error::new(ErrorKind::Tls, "a secure connection could not be established: " + reason),
+                HttpRequestError::ResponseEnded | HttpRequestError::ProxyTunnelError => Error::new(ErrorKind::Connection, reason),
+                _ => Error::new(ErrorKind::Other, reason),
+            },
+            // 本体を受け取っている途中で、接続が切れた場合
+            "System.Net.Http.HttpIOException" | "System.IO.IOException" => Error::new(ErrorKind::Connection, reason),
+            _ => Error::new(ErrorKind::Other, reason),
+        }
+    }
+}
+
+impl Display for Error {
+    fn to_string(&self) -> string { self.message }
+}
+
+#[derive(Clone)]
+struct Header { name: string, value: string }
+
+impl Header {
+    /// 改行を含む値で、別のヘッダーや要求を加えられないようにする
+    fn check(&self) -> Result<(), Error> {
+        if !is_token(self.name) {
+            return Err(Error::new(ErrorKind::InvalidInput, "`" + self.name + "` cannot be used as the name of a header"));
+        }
+        for c in self.value.chars() {
+            if (c < ' ' && c != '\t') || c > '~' {
+                // 値には、鍵などが含まれることがあるので、表示しない
+                return Err(Error::new(ErrorKind::InvalidInput, "the header `" + self.name + "` contains a character that cannot be used"));
+            }
+        }
+        if is_same_name(self.name, "Content-Length") || is_same_name(self.name, "Transfer-Encoding") {
+            return Err(Error::new(ErrorKind::InvalidInput, "the header `" + self.name + "` is decided automatically"));
+        }
+        Ok(())
+    }
+
+    /// 転送先が、他のサーバーでも送ってよいか。鍵などを含むかもしれないものは送らない
+    fn is_public(&self) -> bool {
+        match self.name.to_lowercase() {
+            "accept" | "accept-language" | "content-type" | "user-agent" => true,
+            _ => false,
+        }
+    }
+}
+
+/// `name`のヘッダーの、最初の値
+fn find(headers: &Vec<Header>, name: string) -> Option<string> {
+    for header in headers {
+        if is_same_name(header.name, name) { return Some(header.value); }
+    }
+    None
+}
+
+fn is_same_name(a: string, b: string) -> bool { a.to_lowercase() == b.to_lowercase() }
+
+/// `text/html; charset=utf-8`のような`content_type`の、文字コードの名前。ない場合は、空の文字列
+fn charset(content_type: string) -> string {
+    for parameter in &content_type.split(";") {
+        let parameter = parameter.trim();
+        if parameter.to_lowercase().starts_with("charset=") { return parameter.Substring(8).Trim('"'); }
+    }
+    ""
+}
+
+/// `charset`の文字コード。空の場合と、知らない名前の場合は、UTF-8にする
+fn encoding(charset: string) -> Encoding {
+    if charset == "" { return Encoding::get_UTF8(); }
+    // Shift_JISなどは、`CodePagesEncodingProvider`にある
+    catch(|| Encoding::GetEncoding(charset)).or_else(|_| catch(|| {
+        let encoding = CodePagesEncodingProvider::get_Instance().GetEncoding(charset);
+        // 知らない名前の場合は`null`なので、ここで例外になる
+        encoding.get_CodePage();
+        encoding
+    })).unwrap_or_else(|_| Encoding::get_UTF8())
+}
+
+/// メソッドやヘッダーの名前に使える文字だけか
+fn is_token(name: string) -> bool {
+    for c in name.chars() {
+        if !System::Char::IsAsciiLetterOrDigit(c) && !"!#$%&'*+-.^_`|~".Contains(c) { return false; }
+    }
+    !name.is_empty()
+}
+
+fn check_url(url: Uri) -> Result<(), Error> {
+    let scheme = url.get_Scheme();
+    if scheme != "http" && scheme != "https" {
+        return Err(Error::new(ErrorKind::InvalidInput, "the URL must begin with `http://` or `https://`, found `" + scheme + ":`"));
+    }
+    // .NETは無視するので、送られていないことに気付けるようにする
+    if url.get_UserInfo() != "" {
+        return Err(Error::new(ErrorKind::InvalidInput, "the URL must not contain a user name or a password"));
+    }
+    Ok(())
+}
+
+/// 接続を使い回すために、プログラムの中で1つだけ作る
+fn client() -> Shared<HttpClient> {
+    rt::once(|| {
+        let handler = SocketsHttpHandler::.ctor();
+        handler.set_AllowAutoRedirect(false);
+        // 関係のない要求の間で、クッキーを共有しない
+        handler.set_UseCookies(false);
+        handler.set_AutomaticDecompression(DecompressionMethods::All);
+        // サーバーのアドレスが変わった場合に、古いものを使い続けない
+        handler.set_PooledConnectionLifetime(TimeSpan::FromMinutes(5.0));
+        let client = HttpClient::.ctor(handler);
+        // 時間の上限は、要求ごとに決める
+        client.set_Timeout(Timeout::InfiniteTimeSpan);
+        Shared::leak(client)
+    })
+}
+
+/// 要求を送り、転送された場合は、転送先に送り直す。失敗した場合は、例外になることもある
+fn follow(request: &Request, url: Uri, token: CancellationToken) -> Result<Response, Error> {
+    let mut method = request.method;
+    let mut url = url;
+    let mut headers = request.headers.clone();
+    // 名前がない要求を拒否するサーバーがある
+    if find(&headers, "User-Agent").is_none() { headers.push(Header { name: "User-Agent", value: "adelie" }); }
+    let mut has_body = true;
+    for _ in 0..=10 {
+        let message = HttpRequestMessage::.ctor(HttpMethod::.ctor(method), url);
+        for header in &headers { message.get_Headers().TryAddWithoutValidation(header.name, header.value); }
+        if let Some(body) = &request.body {
+            if has_body { message.set_Content(content(body, request.content_type, &headers)); }
+        }
+        let received = Received { message: client().SendAsync(&message, HttpCompletionOption::ResponseHeadersRead, token).GetAwaiter().GetResult() };
+        let status = received.message.get_StatusCode() as i32;
+        let received_headers = received.headers();
+
+        let location = match status {
+            301 | 302 | 303 | 307 | 308 => find(&received_headers, "Location"),
+            _ => None,
+        };
+        let location = match location {
+            Some(location) => location,
+            None => return Ok(Response { status, url: url.get_AbsoluteUri(), headers: received_headers, body: received.read(token, request.max_size)? }),
+        };
+        let next = catch(|| Uri::.ctor(url, location)).map_err(|_| Error::new(ErrorKind::Redirect, "the server redirected the request to an invalid URL"))?;
+        if check_url(next).is_err() || url.get_Scheme() == "https" && next.get_Scheme() == "http" {
+            return Err(Error::new(ErrorKind::Redirect, "the server redirected the request to an unsafe URL"));
+        }
+        if url.get_Scheme() != next.get_Scheme() || url.get_Authority() != next.get_Authority() {
+            headers.RemoveAll(|header| !header.is_public());
+        }
+        // ブラウザーなどと同じように、取得する要求に変える
+        if status == 303 && method != "HEAD" || status <= 302 && method == "POST" {
+            method = "GET";
+            has_body = false;
+        }
+        url = next;
+    }
+    Err(Error::new(ErrorKind::Redirect, "the server redirected the request too many times"))
+}
+
+/// 送る本体。`Content-Type`などの、本体についてのヘッダーは、`HttpRequestMessage`には追加できないので、ここで追加する
+fn content(body: &Vec<u8>, content_type: string, headers: &Vec<Header>) -> ByteArrayContent {
+    let content = ByteArrayContent::.ctor(body.ToArray());
+    for header in headers { content.get_Headers().TryAddWithoutValidation(header.name, header.value); }
+    if find(headers, "Content-Type").is_none() { content.get_Headers().TryAddWithoutValidation("Content-Type", content_type); }
+    content
+}
+
+/// 受け取っている途中の応答。使い終わると、残りを受け取らずに、接続を使えるようにするか閉じる
+struct Received { message: Shared<HttpResponseMessage> }
+
+impl Received {
+    /// 送られてきたとおりのヘッダー
+    fn headers(&self) -> Vec<Header> {
+        let mut headers = Vec::new();
+        for all in [self.message.get_Headers().get_NonValidated(), self.message.get_Content().get_Headers().get_NonValidated()] {
+            for header in all {
+                for value in header.get_Value() { headers.push(Header { name: header.get_Key(), value }); }
+            }
+        }
+        headers
+    }
+
+    /// 本体を受け取る。`Content-Length`は正しいとは限らないので、受け取った大きさを数える
+    fn read(&self, token: CancellationToken, max_size: i32) -> Result<Vec<u8>, Error> {
+        let stream = self.message.get_Content().ReadAsStream();
+        let buffer = [0u8; 65536];
+        let body = MemoryStream::.ctor();
+        loop {
+            let len = stream.ReadAsync(&buffer, 0, buffer.len(), token).GetAwaiter().GetResult();
+            if len == 0 { return Ok(body.ToArray()); }
+            if len as i64 + body.get_Length() > max_size as i64 {
+                return Err(Error::new(ErrorKind::TooLarge, "the response is larger than " + max_size.to_string() + " bytes"));
+            }
+            body.Write(&buffer, 0, len);
+        }
+    }
+}
+
+impl Drop for Received {
+    fn drop(&mut self) { self.message.Dispose(); }
+}

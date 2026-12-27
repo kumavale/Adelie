@@ -50,7 +50,7 @@ adelie run main.ad
 The options must be placed before the file for `adelie run`, as the arguments after the file are passed to the program.
 
 The executable file contains everything except the .NET runtime and [your own `.dll`](https://kumavale.github.io/Adelie/syntax/foreign-function-interface.html). It runs on computers with the .NET runtime and the same OS and CPU architecture.
-Programs using Windows Forms run only on Windows, and their executable files do not open a console window.
+Programs using Windows Forms or `std::webview` run only on Windows, and their executable files do not open a console window.
 
 ### Development
 

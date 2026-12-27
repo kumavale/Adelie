@@ -1,0 +1,366 @@
+// HTMLで画面を作るウィンドウ。Windowsだけで使える
+//
+// ウィンドウはWindows Formsで作り、その中にWebView2を表示する。他のOSにも対応できるように、
+// 公開する関数では、Windows Formsの型を使わない。
+// ページのファイルは、サーバーを使わずに、`https://app.localhost/`への要求にこのプロセスの中で応答して渡す
+
+use crate::embed::Dir;
+use crate::exception::catch;
+use crate::json::{self, FromJson, Object, ToJson, Value};
+use crate::rt;
+use System::Collections::Generic::Dictionary;
+use System::Drawing::Size;
+use System::IO::{File, Path};
+use System::Runtime::InteropServices::{Architecture, NativeLibrary, RuntimeInformation};
+use System::Windows::Forms::{Application, Form, FormStartPosition, FormWindowState, HighDpiMode, MessageBox, MessageBoxButtons, MessageBoxIcon};
+
+/// HTMLで画面を作るウィンドウ
+pub struct Window {
+    identifier: string,
+    assets: Dir,
+    size: Size,
+    commands: Dictionary<string, fn(string) -> Result<Value, string>>,
+    handle: Handle,
+}
+
+impl Window {
+    /// `identifier`は、他のプログラムと重ならない、`com.example.app`のような名前。
+    /// `assets`は、`include_dir!`で埋め込んだディレクトリで、その中の`index.html`を表示する
+    pub fn new(#[caller_location] location: string, identifier: string, assets: Dir) -> Window {
+        if !is_identifier(identifier) {
+            rt::begin_panic("`" + identifier + "` cannot be used as an identifier: use a name such as `com.example.app`", location);
+        }
+        if !assets.contains("index.html") {
+            rt::begin_panic("the directory does not contain `index.html`", location);
+        }
+        Application::SetHighDpiMode(HighDpiMode::PerMonitorV2);
+        Application::EnableVisualStyles();
+        let form = Form::.ctor();
+        form.set_Text(identifier);
+        form.set_StartPosition(FormStartPosition::CenterScreen);
+        let handle = Handle { form: Shared::leak(form), view: native::webview_new() };
+        Window { identifier, assets, size: Size::.ctor(800, 600), commands: Dictionary::.ctor(), handle }
+    }
+
+    pub fn set_title(&mut self, title: string) { self.handle.form.set_Text(title); }
+
+    /// ページを表示する部分の大きさ。画面の拡大率が100%の場合の、ピクセル数で指定する
+    pub fn set_size(&mut self, #[caller_location] location: string, width: i32, height: i32) {
+        if width <= 0 || height <= 0 { rt::begin_panic("the size of a window must be positive", location); }
+        self.size = Size::.ctor(width, height);
+    }
+
+    /// ページの`invoke(name, args)`で、`f`を呼び出せるようにする。`f`は、`run`を呼び出したスレッドで動く
+    pub fn command<A: FromJson, R: ToJson>(&mut self, #[caller_location] location: string, name: string, f: fn(A) -> R) {
+        self.add(location, name, |args| Ok(f(parse_args(name, args)?).to_json()));
+    }
+
+    /// `command`と同じ。`f`が`Err`を返すと、ページでは例外になる
+    pub fn try_command<A: FromJson, R: ToJson, E: Display>(&mut self, #[caller_location] location: string, name: string, f: fn(A) -> Result<R, E>) {
+        self.add(location, name, |args| match f(parse_args(name, args)?) {
+            Ok(value) => Ok(value.to_json()),
+            Err(error) => Err(error.to_string()),
+        });
+    }
+
+    fn add(&mut self, location: string, name: string, f: fn(string) -> Result<Value, string>) {
+        if !self.commands.TryAdd(name, f) { rt::begin_panic("the command `" + name + "` already exists", location); }
+    }
+
+    /// 開いているウィンドウを操作するための値
+    pub fn handle(&self) -> Handle { self.handle }
+
+    /// ウィンドウを開いて、閉じるまで待つ。WebView2を使えない場合は、理由を表示して、プログラムを終了する
+    pub fn run(self) {
+        let handle = self.handle;
+        let form = handle.form;
+        let view = handle.view;
+        form.set_ClientSize(form.LogicalToDeviceUnits(self.size));
+        let resize = || {
+            if form.get_WindowState() != FormWindowState::Minimized {
+                let size = form.get_ClientSize();
+                native::webview_resize(view, size.get_Width(), size.get_Height());
+            }
+        };
+        form.add_Resize(|_, _| resize());
+        form.add_Move(|_, _| native::webview_moved(view));
+        form.add_Activated(|_, _| native::webview_focus(view));
+        form.add_FormClosed(|_, _| native::webview_close(view));
+
+        let assets = self.assets;
+        let commands = self.commands;
+        let open = || {
+            resize();
+            native::webview_open(
+                view, origin() + "index.html", script(), origin() + "*", is_development(),
+                |url| url.starts_with(origin()),
+                // コマンドがダイアログを表示しても、WebView2が止まらないように、イベントを受け取る関数が終わってから実行する
+                |source, json| if source.starts_with(origin()) { handle.later(|| answer(commands, view, json)); },
+                |url, request| {
+                    // 応答しないと、実際に通信することになるので、続けない
+                    if let Err(e) = catch(|| respond(&assets, view, url, request)) { handle.later(|| fail(form, e.get_Message())); }
+                },
+                |kind| handle.later(|| recover(handle, kind)),
+            );
+            native::webview_focus(view);
+        };
+        let started = |error: i32| {
+            let result = if error < 0 { Err(describe(error)) } else { catch(open).map_err(|e| e.get_Message()) };
+            if let Err(message) = result { handle.later(|| fail(form, message)); }
+        };
+        let identifier = self.identifier;
+        // ウィンドウを表示した後で開始する
+        form.add_Shown(|_, _| {
+            let result = catch(|| start(view, identifier, form, started)).unwrap_or_else(|e| Err(e.get_Message()));
+            if let Err(message) = result { fail(form, message); }
+        });
+        Application::Run(form);
+        form.Dispose();
+    }
+}
+
+/// 開いているウィンドウを操作するための値。コマンドの中や、他のスレッドでも使える。
+/// ウィンドウを開く前と、閉じた後は、何もしない
+#[derive(Copy, Clone)]
+pub struct Handle {
+    form: Shared<Form>,
+    /// `library/webview.il`の`webview`クラスの値
+    view: System::Object,
+}
+
+impl Handle {
+    /// ページの`listen(event, f)`で登録した関数に、`value`を渡す
+    pub fn emit<T: ToJson>(&self, event: string, value: T) {
+        let mut message = Object::new();
+        message.insert("event", event.to_json());
+        message.insert("value", value.to_json());
+        let json = Value::Object(message).to_string();
+        let view = self.view;
+        self.later(|| native::webview_post(view, json));
+    }
+
+    pub fn close(&self) {
+        let form = self.form;
+        self.later(|| form.Close());
+    }
+
+    /// ウィンドウのスレッドで、`f`を後で実行する
+    fn later(&self, f: fn()) {
+        let form = self.form;
+        // 閉じた後は、`BeginInvoke`も、残っていた処理も、例外になることがある
+        catch(|| { form.BeginInvoke(|| { catch(f); }); });
+    }
+}
+
+/// WebView2を呼び出す関数。本体は`library/webview.il`にある。エラーの番号は、失敗した時に負の数になる
+mod native {
+    use System::IntPtr;
+
+    pub fn webview_new() -> System::Object;
+    pub fn webview_start(view: System::Object, entry: IntPtr, data: string, window: IntPtr, started: fn(i32)) -> i32;
+    pub fn webview_open(
+        view: System::Object, url: string, script: string, filter: string, has_dev_tools: bool,
+        can_navigate: fn(string) -> bool, message: fn(string, string), request: fn(string, System::Object), failed: fn(i32),
+    );
+    pub fn webview_respond(view: System::Object, request: System::Object, status: i32, reason: string, headers: string, body: Vec<u8>);
+    pub fn webview_post(view: System::Object, text: string);
+    pub fn webview_reload(view: System::Object);
+    pub fn webview_resize(view: System::Object, width: i32, height: i32);
+    pub fn webview_moved(view: System::Object);
+    pub fn webview_focus(view: System::Object);
+    pub fn webview_close(view: System::Object);
+}
+
+/// ページのURLの先頭。`localhost`で終わる名前は、インターネットにあるサーバーを指さない。
+/// `https`なので、ページでは、安全な接続だけで使える機能も使える
+fn origin() -> string { "https://app.localhost/" }
+
+/// ディレクトリの名前として、安全に使えるか
+fn is_identifier(name: string) -> bool {
+    let is_part = |part: string| {
+        if part.is_empty() || part.starts_with("-") || part.ends_with("-") { return false; }
+        for i in 0..part.len() {
+            let c = part.get_Chars(i);
+            if !System::Char::IsAsciiLetterOrDigit(c) && c != '-' { return false; }
+        }
+        true
+    };
+    let parts = name.split(".");
+    let mut is_valid = parts.len() >= 2 && name.len() <= 100;
+    for part in &parts { is_valid = is_valid && is_part(*part); }
+    is_valid
+}
+
+/// `adelie run`か`dotnet`コマンドで実行しているか。`adelie build`で作った実行ファイルの場合は`false`
+fn is_development() -> bool {
+    Path::GetFileNameWithoutExtension(System::Environment::get_ProcessPath()).to_lowercase() == "dotnet"
+}
+
+fn start(view: System::Object, identifier: string, form: Shared<Form>, started: fn(i32)) -> Result<(), string> {
+    let library = find_runtime().ok_or("This program requires the Microsoft Edge WebView2 Runtime. Install it from the following page.\n\nhttps://developer.microsoft.com/microsoft-edge/webview2/")?;
+    let folder = System::Environment::GetFolderPath(System::Environment::SpecialFolder::LocalApplicationData);
+    if folder.is_empty() { return Err("the directory for the data of applications is not found"); }
+    let entry = NativeLibrary::GetExport(NativeLibrary::Load(library), "CreateWebViewEnvironmentWithOptionsInternal");
+    let error = native::webview_start(view, entry, Path::Combine(folder, identifier), form.get_Handle(), started);
+    if error < 0 { Err(describe(error)) } else { Ok(()) }
+}
+
+/// インストールされているWebView2の、`EmbeddedBrowserWebView.dll`のパス
+fn find_runtime() -> Option<string> {
+    let architecture = match RuntimeInformation::get_ProcessArchitecture() {
+        Architecture::X64 => "x64",
+        Architecture::X86 => "x86",
+        Architecture::Arm64 => "arm64",
+        _ => return None,
+    };
+    // 全員のためのもの、32ビットのWindowsの場合、1人の利用者のためのものの順に探す
+    for key in ["HKEY_LOCAL_MACHINE\\SOFTWARE\\WOW6432Node", "HKEY_LOCAL_MACHINE\\SOFTWARE", "HKEY_CURRENT_USER\\Software"] {
+        let key = key + "\\Microsoft\\EdgeUpdate\\ClientState\\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}";
+        // 値がない場合は、空の文字列になる
+        let directory = System::Convert::ToString(Microsoft::Win32::Registry::GetValue(key, "EBWebView", ""));
+        let path = Path::Combine(directory, "EBWebView", architecture, "EmbeddedBrowserWebView.dll");
+        if Path::IsPathFullyQualified(path) && File::Exists(path) { return Some(path); }
+    }
+    None
+}
+
+/// WindowsとCOMのエラーの番号の説明
+fn describe(error: i32) -> string {
+    let message = System::Runtime::InteropServices::Marshal::GetPInvokeErrorMessage(error);
+    "WebView2 failed to start: " + message + " (0x" + error.ToString("X8") + ")"
+}
+
+/// 続けられないエラーを表示して、プログラムを終了する。コンソールがない場合もあるので、ダイアログに表示する
+fn fail(form: Shared<Form>, message: string) -> ! {
+    System::Console::get_Error().WriteLine("error: " + message);
+    MessageBox::Show(form, message, form.get_Text(), MessageBoxButtons::OK, MessageBoxIcon::Error);
+    crate::process::exit(1)
+}
+
+/// WebView2のプロセスが異常終了した場合の処理。`kind`の0は全体、1はページを表示しているプロセスで、他は自動で元に戻る
+fn recover(handle: Handle, kind: i32) {
+    if kind == 0 { fail(handle.form, "WebView2 stopped unexpectedly"); }
+    if kind == 1 { native::webview_reload(handle.view); }
+}
+
+/// `script`の`invoke`が送る値
+#[derive(FromJson)]
+struct Call {
+    id: string,
+    command: string,
+    /// JSON。解析できない場合も、`id`を使って、エラーを返せるようにする
+    args: string,
+}
+
+fn parse_args<A: FromJson>(command: string, args: string) -> Result<A, string> {
+    json::parse(args).map_err(|error| "invalid arguments of the command `" + command + "`: " + error.to_string())
+}
+
+/// コマンドを実行して、結果をページに送る
+fn answer(commands: Dictionary<string, fn(string) -> Result<Value, string>>, view: System::Object, json: string) {
+    // `invoke`を使わずに送られたものは無視する
+    let call = match json::parse::<Call>(json) { Ok(call) => call, Err(_) => return };
+    let result = if commands.ContainsKey(call.command) {
+        let command = commands.get_Item(call.command);
+        // 例外が発生しても、ページが結果を待ち続けないようにする
+        catch(|| command(call.args)).unwrap_or_else(|e| Err(e.get_Message()))
+    } else {
+        Err("the command `" + call.command + "` does not exist")
+    };
+    let mut message = Object::new();
+    message.insert("id", call.id.to_json());
+    match result {
+        Ok(value) => message.insert("value", value),
+        Err(error) => message.insert("error", error.to_json()),
+    };
+    native::webview_post(view, Value::Object(message).to_string());
+}
+
+/// `url`のファイルを、ページに渡す
+fn respond(assets: &Dir, view: System::Object, url: string, request: System::Object) {
+    let path = catch(|| asset_path(url)).unwrap_or("");
+    match assets.get(path) {
+        Some(body) => native::webview_respond(view, request, 200, "OK", headers(content_type(path)), body),
+        None => native::webview_respond(view, request, 404, "Not Found", headers("text/plain"), Vec::new()),
+    }
+}
+
+/// `url`が指す、埋め込んだファイルのパス
+fn asset_path(url: string) -> string {
+    let path = System::Uri::UnescapeDataString(System::Uri::.ctor(url).get_AbsolutePath()).Substring(1);
+    if path.is_empty() || path.ends_with("/") { path + "index.html" } else { path }
+}
+
+/// `Content-Security-Policy`で、埋め込んだファイルのスクリプトだけを実行し、外部と通信しないようにする。
+/// スタイルと画像は、HTMLの中に直接書いてもよい
+fn headers(content_type: string) -> string {
+    "Content-Type: " + content_type + "\r\nX-Content-Type-Options: nosniff\r\nCache-Control: no-store\r\nContent-Security-Policy: default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; media-src 'self' data: blob:; object-src 'none'; base-uri 'none'; form-action 'none'"
+}
+
+/// 拡張子から決めた、ファイルの種類
+fn content_type(path: string) -> string {
+    match Path::GetExtension(path).to_lowercase() {
+        ".html" | ".htm" => "text/html; charset=utf-8",
+        ".js" | ".mjs" => "text/javascript; charset=utf-8",
+        ".css" => "text/css; charset=utf-8",
+        ".json" | ".map" => "application/json",
+        ".txt" => "text/plain; charset=utf-8",
+        ".svg" => "image/svg+xml",
+        ".png" => "image/png",
+        ".jpg" | ".jpeg" => "image/jpeg",
+        ".gif" => "image/gif",
+        ".webp" => "image/webp",
+        ".avif" => "image/avif",
+        ".ico" => "image/x-icon",
+        ".woff" => "font/woff",
+        ".woff2" => "font/woff2",
+        ".ttf" => "font/ttf",
+        ".otf" => "font/otf",
+        ".mp3" => "audio/mpeg",
+        ".wav" => "audio/wav",
+        ".ogg" => "audio/ogg",
+        ".mp4" => "video/mp4",
+        ".webm" => "video/webm",
+        ".wasm" => "application/wasm",
+        _ => "application/octet-stream",
+    }
+}
+
+/// ページのスクリプトより先に実行して、`window.adelie`を用意する。
+/// 再読み込みする前に呼び出したコマンドの結果と区別するために、`id`には、ページごとに違う値を含める
+fn script() -> string {
+    "(() => {
+        if (window !== window.top) return;
+        const webview = window.chrome.webview;
+        const calls = new Map();
+        const listeners = new Map();
+        const page = crypto.randomUUID();
+        let count = 0;
+        // WebView2のJSONの解析では、壊れた文字を含む値が受け取れないので、文字列で受け取る
+        webview.addEventListener('message', (message) => {
+            const data = JSON.parse(message.data);
+            if ('event' in data) {
+                for (const { f } of [...(listeners.get(data.event) ?? [])]) {
+                    try { f(data.value); } catch (error) { reportError(error); }
+                }
+                return;
+            }
+            const call = calls.get(data.id);
+            if (call === undefined) return;
+            calls.delete(data.id);
+            if ('error' in data) call.reject(new Error(data.error)); else call.resolve(data.value);
+        });
+        const invoke = (command, args) => new Promise((resolve, reject) => {
+            const id = page + count++;
+            webview.postMessage({ id, command: String(command), args: JSON.stringify(args) ?? 'null' });
+            calls.set(id, { resolve, reject });
+        });
+        const listen = (event, f) => {
+            const listener = { f };
+            if (!listeners.has(event)) listeners.set(event, new Set());
+            listeners.get(event).add(listener);
+            return () => { listeners.get(event).delete(listener); };
+        };
+        Object.defineProperty(window, 'adelie', { value: Object.freeze({ invoke, listen }) });
+    })();"
+}

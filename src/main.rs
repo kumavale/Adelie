@@ -2,6 +2,7 @@ mod analysis;
 mod cli;
 mod codegen;
 mod dotnet;
+mod embed;
 mod error;
 mod program;
 mod snippet;

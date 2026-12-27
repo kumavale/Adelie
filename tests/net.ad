@@ -1,0 +1,269 @@
+use std::io::{Error, ErrorKind};
+use std::net::{TcpListener, TcpStream, UdpSocket};
+use std::thread;
+use std::time::{Duration, Instant};
+use System::Net::Sockets::Socket;
+
+fn main() {
+    lines();
+    bytes();
+    closed_by_peer();
+    clones();
+    timeouts();
+    sizes();
+    addresses();
+    udp();
+    if Socket::get_OSSupportsIPv6() { ipv6(); }
+}
+
+/// 接続した両側
+fn pair() -> (TcpStream, TcpStream) {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let client = TcpStream::connect(listener.local_addr()).unwrap();
+    (client, listener.accept().unwrap())
+}
+
+fn kind<T>(result: Result<T, Error>) -> ErrorKind {
+    result.err().unwrap().kind()
+}
+
+/// 接続ごとにスレッドを使うサーバー
+fn lines() {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = listener.local_addr();
+    assert!(address.starts_with("127.0.0.1:") && !address.ends_with(":0"));
+    let server = thread::spawn_with(listener, |listener| {
+        for _ in 0..2 {
+            thread::spawn_with(listener.accept().unwrap(), |mut stream| {
+                while let Some(line) = stream.read_line().unwrap() { stream.write(">" + line + "\n").unwrap(); }
+            });
+        }
+    });
+    let mut a = TcpStream::connect(address).unwrap();
+    let mut b = TcpStream::connect(address).unwrap();
+    server.join().unwrap();
+    assert_eq!(a.peer_addr(), address);
+    b.write("first\n\nあ").unwrap();
+    a.write("second\r\n").unwrap();
+    assert_eq!(a.read_line().unwrap().unwrap(), ">second");
+    assert_eq!(b.read_line().unwrap().unwrap(), ">first");
+    assert_eq!(b.read_line().unwrap().unwrap(), ">");
+    // 行の途中で終わっても、送り終えた場合は読める
+    b.shutdown_write().unwrap();
+    assert_eq!(b.read_line().unwrap().unwrap(), ">あ");
+    assert!(b.read_line().unwrap().is_none());
+    assert!(b.read_line().unwrap().is_none());
+    assert!(b.write("a").is_err());
+}
+
+fn bytes() {
+    let (mut client, mut server) = pair();
+    assert_eq!(client.local_addr(), server.peer_addr());
+    assert_eq!(client.peer_addr(), server.local_addr());
+    client.set_nodelay(true).unwrap();
+
+    // 1文字の途中で分かれて届いても、行として読める
+    let text = "あ\n".to_bytes();
+    let (mut first, mut second) = (Vec::new(), Vec::new());
+    first.push(text[0]);
+    for i in 1..text.len() { second.push(text[i]); }
+    client.write_bytes(&first).unwrap();
+    let reader = thread::spawn_with(server, |mut server| { let line = server.read_line().unwrap().unwrap(); (server, line) });
+    thread::sleep(Duration::from_millis(50));
+    client.write_bytes(&second).unwrap();
+    let (returned, line) = reader.join().unwrap();
+    server = returned;
+    assert_eq!(line, "あ");
+
+    // UTF-8として正しくない行の、次の行は読める
+    client.write_bytes(&first).unwrap();
+    client.write("\nnext\nabcdefg").unwrap();
+    assert!(kind(server.read_line()) == ErrorKind::InvalidData);
+    assert_eq!(server.read_line().unwrap().unwrap(), "next");
+    assert_eq!(string::from_utf8(&server.read_exact(3).unwrap()).unwrap(), "abc");
+    assert_eq!(string::from_utf8(&server.read_bytes(1).unwrap()).unwrap(), "d");
+    assert_eq!(server.read_exact(0).unwrap().len(), 0);
+    assert_eq!(string::from_utf8(&server.read_bytes(100).unwrap()).unwrap(), "efg");
+    assert!(kind(server.read_bytes(0)) == ErrorKind::InvalidInput);
+    assert!(kind(server.read_exact(-1)) == ErrorKind::InvalidInput);
+
+    // 大きなデータの全体が届く
+    let mut large = Vec::new();
+    for i in 0..3000000 { large.push((i % 251) as u8); }
+    let writer = thread::spawn_with((client, large), |(mut client, large)| client.write_bytes(&large).unwrap());
+    let received = server.read_exact(3000000).unwrap();
+    writer.join().unwrap();
+    for i in 0..3000000 { if received[i] as i32 != i % 251 { panic!("unexpected byte at {i}"); } }
+    // 相手が使い終わったので、接続が切れている
+    assert_eq!(server.read_bytes(1).unwrap().len(), 0);
+
+    let (mut client, mut server) = pair();
+    client.write("ab").unwrap();
+    client.shutdown_write().unwrap();
+    assert!(kind(server.read_exact(3)) == ErrorKind::UnexpectedEof);
+    assert_eq!(server.read_to_string().unwrap(), "ab");
+    assert_eq!(server.read_to_string().unwrap(), "");
+    server.write("answer").unwrap();
+    drop(server);
+    assert_eq!(client.read_to_string().unwrap(), "answer");
+}
+
+fn closed_by_peer() {
+    let (mut client, server) = pair();
+    client.write("unread").unwrap();
+    drop(server);
+    // 相手が切ったことが伝わるまでは、成功することがある
+    let mut result = client.write("a");
+    for _ in 0..100 {
+        if result.is_err() { break; }
+        thread::sleep(Duration::from_millis(10));
+        result = client.write("a");
+    }
+    assert!(kind(result) == ErrorKind::ConnectionReset);
+    // 書くのに失敗した後は、使えない
+    assert!(kind(client.write("a")) == ErrorKind::ConnectionReset);
+    assert!(kind(client.read_line()) == ErrorKind::ConnectionReset);
+    assert!(kind(client.shutdown_write()) == ErrorKind::ConnectionReset);
+}
+
+fn clones() {
+    let (client, mut server) = pair();
+    let mut writer = client.clone();
+    // 読むスレッドが待っている間も、書ける
+    let reader = thread::spawn_with(client, |mut client| client.read_line().unwrap().unwrap());
+    writer.write("question\n").unwrap();
+    assert_eq!(server.read_line().unwrap().unwrap(), "question");
+    server.write("answer\n").unwrap();
+    assert_eq!(reader.join().unwrap(), "answer");
+    // 1つが残っている間は、接続を切らない
+    drop(writer.clone());
+    writer.write("last").unwrap();
+    drop(writer);
+    assert_eq!(server.read_to_string().unwrap(), "last");
+}
+
+fn timeouts() {
+    let (mut client, mut server) = pair();
+    let limit = Duration::from_millis(100);
+    server.set_timeout(Some(limit));
+    client.write("ab").unwrap();
+    // 少しずつ届いても、全体の時間で判断する
+    let mut writer = client.clone();
+    let slow = thread::spawn_with(writer, |mut writer| for _ in 0..10 { thread::sleep(Duration::from_millis(30)); writer.write("c").unwrap(); });
+    let start = Instant::now();
+    assert!(kind(server.read_line()) == ErrorKind::TimedOut);
+    let elapsed = start.elapsed().as_millis();
+    assert!(elapsed >= 90 && elapsed < 5000);
+    slow.join().unwrap();
+    client.write("\n").unwrap();
+    // 時間切れになる前に届いたデータを、失わない
+    assert_eq!(server.read_line().unwrap().unwrap(), "abcccccccccc");
+    assert!(kind(server.read_bytes(1)) == ErrorKind::TimedOut);
+    assert!(kind(server.read_exact(1)) == ErrorKind::TimedOut);
+    assert!(kind(server.read_to_string()) == ErrorKind::TimedOut);
+    server.set_timeout(Some(Duration::from_secs(0)));
+    assert!(kind(server.read_bytes(1)) == ErrorKind::TimedOut);
+    server.set_timeout(None);
+    client.write("d").unwrap();
+    assert_eq!(server.read_bytes(1).unwrap().len(), 1);
+
+    // 相手が読まないので、いつかは送れなくなる。Windowsでは、1回目はOSが全て預かって、成功する
+    let mut large = Vec::new();
+    for _ in 0..20000000 { large.push(0u8); }
+    client.set_timeout(Some(limit));
+    let mut result = client.write_bytes(&large);
+    for _ in 0..10 {
+        if result.is_err() { break; }
+        result = client.write_bytes(&large);
+    }
+    assert!(kind(result) == ErrorKind::TimedOut);
+    assert!(kind(client.write("a")) == ErrorKind::ConnectionReset);
+
+    assert!(kind(TcpStream::connect_timeout(server.local_addr(), Duration::from_secs(0))) == ErrorKind::TimedOut);
+    let listener = TcpListener::bind("localhost:0").unwrap();
+    TcpStream::connect_timeout(listener.local_addr(), Duration::from_secs(100000000)).unwrap();
+}
+
+fn sizes() {
+    let (mut client, mut server) = pair();
+    server.set_max_size(5);
+    client.write("12345\n12\n123456\n").unwrap();
+    client.shutdown_write().unwrap();
+    assert_eq!(server.read_line().unwrap().unwrap(), "12345");
+    assert_eq!(server.read_line().unwrap().unwrap(), "12");
+    let error = server.read_line().err().unwrap();
+    assert!(error.kind() == ErrorKind::TooLarge);
+    assert_eq!(error.to_string(), "The received data is larger than 5 bytes.");
+    assert!(kind(server.read_exact(6)) == ErrorKind::TooLarge);
+    assert!(kind(server.read_to_string()) == ErrorKind::TooLarge);
+    assert_eq!(server.read_bytes(100).unwrap().len(), 7);
+
+    // 終わらないデータを、受け取り続けない
+    let (client, mut server) = pair();
+    let writer = thread::spawn_with(client, |mut client| while client.write("aaaaaaaaaaaaaaaa").is_ok() {});
+    server.set_max_size(100000);
+    assert!(kind(server.read_line()) == ErrorKind::TooLarge);
+    assert!(kind(server.read_to_string()) == ErrorKind::TooLarge);
+    drop(server);
+    writer.join().unwrap();
+}
+
+fn addresses() {
+    for address in ["", "localhost", "127.0.0.1", ":80", "localhost:", "localhost:http", "localhost:65536", "localhost:-1", "localhost: 80", "localhost:+80", "::1:80", "[::1]"] {
+        let error = TcpStream::connect(address).err().unwrap();
+        assert!(error.kind() == ErrorKind::InvalidInput);
+        assert!(error.to_string().starts_with("Invalid address `" + address + "`: "));
+    }
+    assert!(kind(TcpStream::connect("a".PadLeft(300, 'a') + ":80")) == ErrorKind::InvalidInput);
+    // WSLでは、`127.0.0.1`の使っていないポートへの接続が、拒否されずに待たされることがある
+    assert!(kind(TcpStream::connect("127.0.0.2:1")) == ErrorKind::ConnectionRefused);
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    assert!(kind(TcpListener::bind(listener.local_addr())) == ErrorKind::AddrInUse);
+    // 自分のアドレスではない
+    assert!(kind(TcpListener::bind("192.0.2.1:0")) == ErrorKind::InvalidInput);
+    // 使い終わると、同じポート番号をまた使える
+    let address = listener.local_addr();
+    drop(listener);
+    TcpListener::bind(address).unwrap();
+}
+
+fn udp() {
+    // WSLでは、`127.0.0.1`に送った大きなデータが、届かないことがある
+    let mut a = UdpSocket::bind("127.0.0.2:0").unwrap();
+    let b = UdpSocket::bind("127.0.0.2:0").unwrap();
+    // 送った単位で受け取る
+    a.send_to(&"あ".to_bytes(), b.local_addr()).unwrap();
+    a.send_to(&"".to_bytes(), b.local_addr()).unwrap();
+    let (data, from) = b.recv_from().unwrap();
+    assert_eq!(string::from_utf8(&data).unwrap(), "あ");
+    assert_eq!(from, a.local_addr());
+    assert_eq!(b.recv_from().unwrap().0.len(), 0);
+
+    let receiver = thread::spawn_with(b.clone(), |b| b.recv_from().unwrap().0.len());
+    let mut large = Vec::new();
+    for _ in 0..60000 { large.push(0u8); }
+    a.send_to(&large, b.local_addr()).unwrap();
+    assert_eq!(receiver.join().unwrap(), 60000);
+    for _ in 0..10000 { large.push(0u8); }
+    assert!(kind(a.send_to(&large, b.local_addr())) == ErrorKind::TooLarge);
+
+    // 送った相手がいなくても、次の受信は失敗しない
+    let closed = b.local_addr();
+    drop(b);
+    a.set_timeout(Some(Duration::from_millis(100)));
+    a.send_to(&"a".to_bytes(), closed).unwrap();
+    assert!(kind(a.recv_from()) == ErrorKind::TimedOut);
+    assert!(kind(UdpSocket::bind(a.local_addr())) == ErrorKind::AddrInUse);
+    assert!(kind(a.send_to(&"a".to_bytes(), "127.0.0.1")) == ErrorKind::InvalidInput);
+}
+
+fn ipv6() {
+    let listener = TcpListener::bind("[::1]:0").unwrap();
+    assert!(listener.local_addr().starts_with("[::1]:"));
+    let mut client = TcpStream::connect(listener.local_addr()).unwrap();
+    client.write("a").unwrap();
+    assert_eq!(listener.accept().unwrap().read_bytes(1).unwrap().len(), 1);
+    let socket = UdpSocket::bind("[::1]:0").unwrap();
+    socket.send_to(&"a".to_bytes(), socket.local_addr()).unwrap();
+    assert_eq!(socket.recv_from().unwrap().1, socket.local_addr());
+}

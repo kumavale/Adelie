@@ -13,6 +13,7 @@ pub const FILES: &[(&str, &str)] = &[
     ("std/clone.ad", include_str!("../library/std/clone.ad")),
     ("std/cmp.ad", include_str!("../library/std/cmp.ad")),
     ("std/default.ad", include_str!("../library/std/default.ad")),
+    ("std/embed.ad", include_str!("../library/std/embed.ad")),
     ("std/env.ad", include_str!("../library/std/env.ad")),
     (
         "std/exception.ad",
@@ -20,11 +21,14 @@ pub const FILES: &[(&str, &str)] = &[
     ),
     ("std/fmt.ad", include_str!("../library/std/fmt.ad")),
     ("std/fs.ad", include_str!("../library/std/fs.ad")),
+    ("std/http.ad", include_str!("../library/std/http.ad")),
     ("std/io.ad", include_str!("../library/std/io.ad")),
     ("std/iter.ad", include_str!("../library/std/iter.ad")),
+    ("std/json.ad", include_str!("../library/std/json.ad")),
     ("std/marker.ad", include_str!("../library/std/marker.ad")),
     ("std/mem.ad", include_str!("../library/std/mem.ad")),
     ("std/number.ad", include_str!("../library/std/number.ad")),
+    ("std/net.ad", include_str!("../library/std/net.ad")),
     ("std/ops.ad", include_str!("../library/std/ops.ad")),
     ("std/option.ad", include_str!("../library/std/option.ad")),
     ("std/prelude.ad", include_str!("../library/std/prelude.ad")),
@@ -36,7 +40,14 @@ pub const FILES: &[(&str, &str)] = &[
     ("std/thread.ad", include_str!("../library/std/thread.ad")),
     ("std/time.ad", include_str!("../library/std/time.ad")),
     ("std/vec.ad", include_str!("../library/std/vec.ad")),
+    ("std/webview.ad", include_str!("../library/std/webview.ad")),
 ];
+
+/// Windowsだけで使えるモジュールか。
+/// Windows Formsを使っていて、Windows以外の.NET SDKには、その型の情報が含まれていないので、コンパイルもできない
+pub fn is_windows_only(module: &[String]) -> bool {
+    is_std(module) && module[1..] == ["webview"]
+}
 
 /// 標準ライブラリの中のモジュールか
 pub fn is_std(module: &[String]) -> bool {
@@ -45,7 +56,7 @@ pub fn is_std(module: &[String]) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::FILES;
+    use super::{FILES, is_windows_only};
     use crate::codegen::item::gen_program;
     use crate::error::Errors;
     use crate::program::Program;
@@ -56,6 +67,21 @@ mod tests {
     use std::cell::RefCell;
     use std::path::Path;
     use std::rc::Rc;
+
+    /// 今のOSの.NET SDKではコンパイルできないモジュールを取り除く
+    fn remove_unavailable(program: &mut Program) {
+        if program
+            .library()
+            .unwrap()
+            .assemblies()
+            .has_windows_desktop()
+        {
+            return;
+        }
+        (program.std_module().borrow_mut().children)
+            .retain(|child| !is_windows_only(&child.borrow().path));
+        program.trait_impls.retain(|im| !is_windows_only(&im.scope));
+    }
 
     /// 使っていないものも含めて、全てを使ったことにする
     fn reach_all<'a>(program: &Program<'a>, module: &Module<'a>) {
@@ -103,7 +129,8 @@ mod tests {
         let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("examples/fizzbuzz.ad");
         let source = source::load(path.to_str().unwrap(), &errors).unwrap();
         let std_source = source::load_std(&errors);
-        let program = Parser::new(&source, &std_source, Rc::clone(&errors)).gen_ast("main");
+        let mut program = Parser::new(&source, &std_source, Rc::clone(&errors)).gen_ast("main");
+        remove_unavailable(&mut program);
         program.check_imports_of(&program.std_module());
         reach_all(&program, &program.std_module());
         program.check_traits(true);

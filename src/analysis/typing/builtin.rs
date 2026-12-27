@@ -20,6 +20,9 @@ pub fn typing_builtin(
     match kind {
         Builtin::Assert => typing_builtin_assert(token, st, p, args),
         Builtin::AssertEq => typing_builtin_assert_eq(token, st, p, args),
+        Builtin::IncludeBytes => Ok(p.runtime_callee("embed::bytes", vec![]).result_type()),
+        Builtin::IncludeDir => Ok(p.runtime_callee("embed::dir", vec![]).result_type()),
+        Builtin::IncludeStr => Ok(RRType::new(Type::String)),
         Builtin::Panic => {
             typing_printed_values(st, p, args)?;
             Ok(RRType::new(Type::Never))

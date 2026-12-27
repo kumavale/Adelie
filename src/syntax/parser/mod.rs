@@ -15,6 +15,7 @@ mod traits;
 mod types;
 
 use crate::analysis::unused::NamedVariable;
+use crate::embed::Embedder;
 use crate::error::{Errors, FatalError, Location, e0000, e0001, e0003};
 use crate::program::Program;
 use crate::program::assoc::AssocType;
@@ -78,6 +79,7 @@ pub struct Parser<'a> {
     extensions: Vec<Impl<'a>>,           // 言語に組み込まれている型の`impl`
     trait_impls: Vec<Rc<TraitImpl<'a>>>,
     parsed_block: Option<ParsedBlock<'a>>,
+    embedder: Embedder,
     depth: usize,  // 解析中の構文の、入れ子の深さ
     height: usize, // `depth`と同じ深さで、既に解析した構文の、構文木の高さ
 }
@@ -156,6 +158,7 @@ impl<'a> Parser<'a> {
             extensions: vec![],
             trait_impls: vec![],
             parsed_block: None,
+            embedder: Embedder::new(&source.file.path),
             depth: 0,
             height: 0,
         }
@@ -227,6 +230,7 @@ impl<'a> Parser<'a> {
         program.check_traits(false);
         self.check_main(&program);
         program.variables = std::mem::take(&mut self.variables);
+        program.resource = self.embedder.finish();
         program
     }
 

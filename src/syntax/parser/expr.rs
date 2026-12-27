@@ -127,7 +127,8 @@
 //! 14. 前に付ける`-` `!` `&` `*`
 //! 15. 後ろに付ける`?` `.` `( )` `[ ]`
 
-use crate::error::{e0000, e0001, e0006, e0008, e0019};
+use crate::embed::Text;
+use crate::error::{Location, e0000, e0001, e0006, e0008, e0019};
 use crate::program::assoc::assoc_name;
 use crate::program::class::ImplKind;
 use crate::program::object::OPERAND_PREFIX;
@@ -733,11 +734,51 @@ impl<'a> Parser<'a> {
             Some(Builtin::Print | Builtin::Println | Builtin::Panic) => {
                 self.expand_format(args, begin)
             }
+            Some(kind @ (Builtin::IncludeBytes | Builtin::IncludeDir | Builtin::IncludeStr)) => {
+                self.expand_include(kind, &args, begin)
+            }
             _ => args,
         };
         kind.map_or(new_empty_node(), |kind| {
             new_builtin_call_node(kind, args, &self.tokens[begin..self.idx])
         })
+    }
+
+    /// `include_str!`などのファイルを読み込んで、引数のパスを、文字列リテラルか、リソースの中の位置に置き換える
+    fn expand_include(&mut self, kind: Builtin, args: &[Node<'a>], begin: usize) -> Vec<Node<'a>> {
+        let [
+            Node {
+                kind: NodeKind::String { str: path, .. },
+                token,
+                ..
+            },
+        ] = args
+        else {
+            let message = "the argument must be a string literal, which is the path of the file";
+            e0000(self.at(begin..self.idx), message);
+            return vec![];
+        };
+        let source = &self.source.file.path;
+        let new_start_node = |start: i32| new_num_node(Numeric::I32, start.into(), token);
+        let node = match kind {
+            Builtin::IncludeBytes => self.embedder.bytes(source, path).map(new_start_node),
+            Builtin::IncludeDir => self.embedder.dir(source, path).map(new_start_node),
+            _ => self.embedder.text(source, path).map(|text| match text {
+                Text::Literal(text) => new_string_node(&text, token),
+                Text::Resource(start) => new_start_node(start),
+            }),
+        };
+        match node {
+            Ok(node) => vec![node],
+            Err(error) => {
+                let at = Location::new(&self.errors, token);
+                e0000(at, &error.message);
+                if let Some(help) = &error.help {
+                    at.help(help);
+                }
+                vec![]
+            }
+        }
     }
 
     pub(super) fn parse_lit(&mut self, kind: &LiteralKind) -> Node<'a> {

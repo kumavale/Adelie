@@ -15,8 +15,10 @@ mod for_loop;
 mod format;
 mod generics;
 mod import;
+mod include;
 mod inference;
 mod integer;
+mod json;
 mod library;
 mod literal;
 mod local_fn;
@@ -36,6 +38,7 @@ mod types;
 mod unused;
 mod variadic;
 mod visibility;
+mod webview;
 
 use std::fs;
 use std::path::Path;

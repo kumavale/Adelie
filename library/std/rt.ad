@@ -34,6 +34,17 @@ fn assert_eq_failed(left: System::Object, right: System::Object, location: strin
 /// `f`の結果。例外が発生した場合は、`handler`の結果になる。本体は、`std.il`にある
 pub fn catch<T>(f: fn() -> T, handler: fn(System::Exception) -> T) -> T;
 
+/// `create`の結果を、プログラムが終了するまで残し、2回目からは同じ値を返す。
+/// `T`は.NETのクラスで、値は`T`の型ごとに1つになる。本体は、`std.il`にある
+pub fn once<T>(create: fn() -> T) -> T;
+
+/// `value`を、.NETのオブジェクトの中に移動する。後始末は行われなくなるので、必ず`from_object`で取り出すこと。
+/// 本体は、`std.il`にある
+pub fn into_object<T>(value: T) -> System::Object;
+
+/// `into_object`で入れた値を取り出す。同じものから、2回取り出してはならない。本体は、`std.il`にある
+pub fn from_object<T>(object: System::Object) -> T;
+
 /// `Eq`を実装している型の`==`
 pub fn eq<T: Eq>(left: T, right: T) -> bool {
     left.eq(&right)
@@ -76,6 +87,45 @@ mod range {
     /// `start..=end`
     pub fn inclusive<T>(start: T, end: T) -> RangeInclusive<T> {
         RangeInclusive::new(start, end)
+    }
+}
+
+/// コンパイラの`src/embed.rs`が作ったリソースの読み込み。`start`は、リソースの中の位置
+pub mod embed {
+    use crate::embed::Dir;
+    use System::IO::{BinaryReader, SeekOrigin};
+    use System::Reflection::Assembly;
+    use System::Text::Encoding;
+
+    /// `include_bytes!`
+    pub fn bytes(start: i32) -> Vec<u8> {
+        read_block(&open(start))
+    }
+
+    /// 長い`include_str!`
+    pub fn text(start: i32) -> string {
+        Encoding::get_UTF8().GetString(bytes(start))
+    }
+
+    /// `include_dir!`
+    pub fn dir(start: i32) -> Dir {
+        let reader = open(start);
+        let mut dir = Dir::new();
+        for _ in 0..reader.ReadInt32() {
+            let path = Encoding::get_UTF8().GetString(read_block(&reader));
+            dir.insert(path, reader.ReadInt32());
+        }
+        dir
+    }
+
+    fn open(start: i32) -> BinaryReader {
+        let stream = Assembly::GetExecutingAssembly().GetManifestResourceStream("adelie.embedded");
+        stream.Seek(start as i64, SeekOrigin::Begin);
+        BinaryReader::.ctor(stream)
+    }
+
+    fn read_block(reader: &BinaryReader) -> Vec<u8> {
+        reader.ReadBytes(reader.ReadInt32())
     }
 }
 

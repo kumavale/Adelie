@@ -6,6 +6,12 @@ use crate::codegen::stack::max_stack;
 use crate::program::il_types::REF_FN_PREFIX;
 use std::collections::{BTreeSet, HashSet};
 use std::io::{Result, Write};
+use std::rc::Rc;
+
+/// 埋め込むリソースの名前。`library/std/rt.ad`の`embed`で使う
+const RESOURCE_NAME: &str = "adelie.embedded";
+/// リソースの内容を、ilasmに渡すファイルの拡張子
+pub const RESOURCE_EXTENSION: &str = "embedded";
 
 /// 出力するILの全体
 #[derive(Clone, Debug)]
@@ -13,6 +19,8 @@ pub struct Il {
     pub manifest: IlManifest,
     pub enums: Vec<IlEnum>,
     pub classes: Vec<IlClass>,
+    /// 埋め込むリソース。ない場合は空になる
+    pub resource: Rc<Vec<u8>>,
 }
 
 impl Il {
@@ -24,7 +32,7 @@ impl Il {
     }
 
     fn write(&self, writer: &mut impl Write) -> Result<()> {
-        self.manifest.write(writer)?;
+        self.manifest.write(writer, !self.resource.is_empty())?;
         self.write_types(writer, |_| true)?;
         for shape in ref_fn_shapes(&self.names()) {
             write_ref_fn(writer, shape)?;
@@ -153,10 +161,18 @@ impl IlManifest {
         });
     }
 
-    fn write(&self, writer: &mut impl Write) -> Result<()> {
+    fn write(&self, writer: &mut impl Write, has_resource: bool) -> Result<()> {
         writeln!(writer, ".assembly '{}' {{}}", self.name)?;
         // 省略すると、出力する場所のパスが書き込まれることがある
         writeln!(writer, ".module '{}.dll'", self.name)?;
+        if has_resource {
+            // ilasmは、`.il`と同じディレクトリから、後ろに書いた名前のファイルを読み込む
+            writeln!(
+                writer,
+                ".mresource private '{RESOURCE_NAME}' as '{}.{RESOURCE_EXTENSION}' {{}}",
+                self.name
+            )?;
+        }
         for asm in &self.asms {
             writeln!(writer, ".assembly extern '{}' {{", asm.name)?;
             if let Some(token) = &asm.public_key_token {

@@ -61,15 +61,19 @@ impl Source {
 pub fn load(path: &str, errors: &Rc<RefCell<Errors>>) -> io::Result<Source> {
     let text = read_text(path)?;
     // OSによってエラーの表示が変わらないように、区切りには常に`/`を使う
-    let dir = path
-        .rfind(std::path::is_separator)
-        .map_or("", |i| &path[..=i]);
+    let dir = parent_dir(path);
     let mut loader = Loader {
         errors,
         embedded: None,
         opened: vec![],
     };
     Ok(loader.load(path.to_string(), text, dir))
+}
+
+/// `path`のファイルがあるディレクトリ。空でなければ、区切りの文字で終わる
+pub fn parent_dir(path: &str) -> &str {
+    path.rfind(std::path::is_separator)
+        .map_or("", |i| &path[..=i])
 }
 
 /// Windowsのエディタなどが先頭に付ける、BOMは取り除く
