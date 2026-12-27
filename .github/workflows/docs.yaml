@@ -40,7 +40,7 @@ jobs:
 
       # The version and the checksum of mdBook are included in the action, so Dependabot updates them with it
       - name: Install mdBook
-        uses: taiki-e/install-action@v2.91.4
+        uses: taiki-e/install-action@v2.91.5
         with:
           tool: mdbook
           fallback: none
