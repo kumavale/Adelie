@@ -111,6 +111,7 @@ e2e_tests! {
     std_traits,
     string,
     r#struct,
+    sync,
     temporary,
     thread,
     time,
@@ -242,6 +243,19 @@ fn check_panic_at(name: &str, stmt: &str, message: &str, position: &str) {
     assert_eq!(
         stderr.trim_end(),
         format!("panicked at '{message}', {name}.ad:{position}")
+    );
+}
+
+/// 同じスレッドで2回使うと、同じ値への`&mut`が2つできてしまう
+#[test]
+fn panic_mutex() {
+    let lock =
+        "let a = std::sync::Mutex::new(1); let b = a.share(); a.lock(|_| b.lock(|n| *n += 1));";
+    check_panic_at(
+        "panic_mutex",
+        lock,
+        "the value of the `Mutex` is already used by this thread",
+        &format!("2:{}", 5 + lock.find("lock(|n|").unwrap()),
     );
 }
 

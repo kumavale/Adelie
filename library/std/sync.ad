@@ -1,0 +1,507 @@
+//! Sharing and sending values between threads.
+//!
+//! | Type                                                | Use                                                 |
+//! | :-------------------------------------------------- | :-------------------------------------------------- |
+//! | [`Mutex`](#mutex)                                   | Changes a value from several threads                |
+//! | [`AtomicI32`](#atomici32), [`AtomicI64`](#atomici64) | Changes a number, which is faster than `Mutex`      |
+//! | [`AtomicBool`](#atomicbool)                         | Tells the other threads something, such as to stop  |
+//! | [`channel`](#channel)                               | Sends values to another thread                      |
+//!
+//! ```rust
+//! use std::sync::Mutex;
+//! use std::thread;
+//!
+//! fn main() {
+//!     let names = Mutex::new(Vec::new());
+//!     let handles = (1..=3).map(|i| thread::spawn(|| {
+//!         names.lock(|names| names.push(format!("thread {i}")));
+//!     })).collect();
+//!     for handle in handles { handle.join().unwrap(); }
+//!     names.lock(|names| {
+//!         names.sort();
+//!         println!("{names:?}");  // ["thread 1", "thread 2", "thread 3"]
+//!     });
+//! }
+//! ```
+//!
+//! If a thread returns the value only once, at the end, the result of [`join`](thread.md#joinhandlejoin) is enough.
+
+use crate::collections::VecDeque;
+use crate::fmt::{Debug, Formatter};
+use crate::rt;
+use crate::time::{Duration, Instant};
+use System::Runtime::CompilerServices::StrongBox;
+use System::Threading::{Interlocked, Monitor, Volatile};
+
+/// A value that only one thread can use at a time.
+///
+/// Call [`lock`](#mutexlock) to use the value. The closures of the threads can share a variable that contains a
+/// `Mutex`. Use [`share`](#mutexshare) to put it in several structs, or to use a field of `&self` in a closure.
+///
+/// ```rust
+/// use std::sync::Mutex;
+/// use std::thread;
+///
+/// struct Counter { count: Mutex<i32> }
+/// impl Counter {
+///     fn start(&self) -> thread::JoinHandle<()> {
+///         let count = self.count.share();
+///         thread::spawn(|| for _ in 0..1000 { count.lock(|count| *count += 1); })
+///     }
+/// }
+///
+/// fn main() {
+///     let counter = Counter { count: Mutex::new(0) };
+///     let (a, b) = (counter.start(), counter.start());
+///     a.join().unwrap();
+///     b.join().unwrap();
+///     println!(counter.count.lock(|count| *count));  // 2000
+/// }
+/// ```
+pub struct Mutex<T> {
+    /// `share`で作ったものと、同じ`Box`を使う。後始末をした後は`None`になる
+    value: Option<Box<T>>,
+    /// `value`を使っているものの数。`T`の後始末が必要な場合だけ使う
+    users: AtomicI32,
+}
+
+impl<T> Mutex<T> {
+    /// Creates a `Mutex` that contains `value`.
+    pub fn new(value: T) -> Mutex<T> { Mutex { value: Some(Box::new(value)), users: AtomicI32::new(1) } }
+
+    /// Waits until no other thread is using the value, passes the value to `f`, and returns the result of `f`.
+    ///
+    /// The other threads cannot use the value until `f` returns, so do not do anything slow in it. If `f` throws a .NET
+    /// exception, the value is left as it is, and the other threads can use it.
+    ///
+    /// If this thread is already using the value, it `panic!`s. If two threads lock two `Mutex`es in a different order,
+    /// they may wait for each other forever.
+    ///
+    /// ```rust
+    /// use std::sync::Mutex;
+    ///
+    /// fn main() {
+    ///     let scores = Mutex::new(Vec::from([3, 5]));
+    ///     scores.lock(|scores| scores.push(4));
+    ///     let best = scores.lock(|scores| scores.iter().max().unwrap());
+    ///     println!(best);  // 5
+    /// }
+    /// ```
+    pub fn lock<R>(&self, #[caller_location] location: string, f: fn(&mut T) -> R) -> R {
+        let content = self.content();
+        // 同じスレッドで2回使えると、同じ値への`&mut`が2つできる
+        if Monitor::IsEntered(content) {
+            rt::begin_panic("the value of the `Mutex` is already used by this thread", location);
+        }
+        rt::locked(content, || f(rt::content::<T>(content)))
+    }
+
+    /// Creates another `Mutex` that contains the same value. Changes made through one of them are seen through the other.
+    ///
+    /// ```rust
+    /// use std::sync::Mutex;
+    ///
+    /// fn main() {
+    ///     let a = Mutex::new(1);
+    ///     let b = a.share();
+    ///     b.lock(|n| *n += 1);
+    ///     println!(a.lock(|n| *n));  // 2
+    /// }
+    /// ```
+    pub fn share(&self) -> Mutex<T> {
+        self.users.fetch_add(1);
+        Mutex { value: rt::copy(&self.value), users: self.users.share() }
+    }
+
+    /// 値を入れた`Box`。錠にも使う
+    fn content(&self) -> System::Object { rt::into_object(rt::copy(&self.value).unwrap()) }
+
+    /// `lock`の`f`の中で、他のスレッドが`notify`を呼び出すまで、他のスレッドが値を使えるようにして待つ。
+    /// `timeout`を過ぎた場合は、`false`を返す
+    fn wait(&self, timeout: Option<Duration>) -> bool {
+        // 1回で待てる時間には、上限がある。呼び出した側で、残りの時間を調べて繰り返す
+        let millis = timeout.map_or(-1i64, |timeout| (timeout.as_nanos() / 1000000 + 1).min(2147483647));
+        Monitor::Wait(self.content(), millis as i32)
+    }
+
+    /// `lock`の`f`の中で、`wait`で待っているスレッドを動かす
+    fn notify(&self) { Monitor::PulseAll(self.content()); }
+}
+
+impl<T> Drop for Mutex<T> {
+    fn drop(&mut self) {
+        // 他でも使っている場合は、値の後始末をしない
+        if self.users.fetch_sub(1) > 1 { rt::into_object(rt::replace(&mut self.value, None)); }
+    }
+}
+
+/// An `i32` that several threads can change without a `Mutex`.
+///
+/// If the result of an addition or a subtraction is out of the range of `i32`, it wraps around.
+///
+/// ```rust
+/// use std::sync::AtomicI32;
+/// use std::thread;
+///
+/// fn main() {
+///     let count = AtomicI32::new(0);
+///     let handles = (0..4).map(|_| thread::spawn(|| {
+///         for _ in 0..1000 { count.fetch_add(1); }
+///     })).collect();
+///     for handle in handles { handle.join().unwrap(); }
+///     println!(count.load());  // 4000
+/// }
+/// ```
+pub struct AtomicI32 { cell: StrongBox<i32> }
+
+impl AtomicI32 {
+    /// Creates a variable that contains `value`.
+    pub fn new(value: i32) -> AtomicI32 { AtomicI32 { cell: StrongBox::.ctor(value) } }
+
+    /// Returns the value.
+    pub fn load(&self) -> i32 {
+        let cell = self.cell;
+        // 前にある`store`などより、先に読み込まないようにする
+        Interlocked::MemoryBarrier();
+        Volatile::Read(&cell.Value)
+    }
+
+    /// Changes the value to `value`.
+    pub fn store(&self, value: i32) { self.swap(value); }
+
+    /// Changes the value to `value`, and returns the previous value.
+    pub fn swap(&self, value: i32) -> i32 {
+        let mut cell = self.cell;
+        Interlocked::Exchange(&mut cell.Value, value)
+    }
+
+    /// Adds `value`, and returns the previous value.
+    pub fn fetch_add(&self, value: i32) -> i32 {
+        let mut cell = self.cell;
+        Interlocked::Add(&mut cell.Value, value) - value
+    }
+
+    /// Subtracts `value`, and returns the previous value.
+    pub fn fetch_sub(&self, value: i32) -> i32 { self.fetch_add(0 - value) }
+
+    /// Changes the value to `new` only if it is `current`. Returns the previous value as `Ok` if it was changed, or as
+    /// `Err` if it was not.
+    ///
+    /// ```rust
+    /// use std::sync::AtomicI32;
+    ///
+    /// fn main() {
+    ///     let owner = AtomicI32::new(0);
+    ///     println!(owner.compare_exchange(0, 5).is_ok());  // True
+    ///     println!(owner.compare_exchange(0, 7).is_ok());  // False
+    ///     println!(owner.load());  // 5
+    /// }
+    /// ```
+    pub fn compare_exchange(&self, current: i32, new: i32) -> Result<i32, i32> {
+        let mut cell = self.cell;
+        let old = Interlocked::CompareExchange(&mut cell.Value, new, current);
+        if old == current { Ok(old) } else { Err(old) }
+    }
+
+    /// Creates another `AtomicI32` for the same value, in the same way as [`Mutex::share`](#mutexshare).
+    pub fn share(&self) -> AtomicI32 { AtomicI32 { cell: self.cell } }
+}
+
+/// An `i64` that several threads can change without a `Mutex`.
+///
+/// If the result of an addition or a subtraction is out of the range of `i64`, it wraps around.
+///
+/// ```rust
+/// use std::sync::AtomicI64;
+///
+/// fn main() {
+///     let total = AtomicI64::new(5000000000);
+///     println!(total.fetch_add(1));  // 5000000000
+///     println!(total.load());  // 5000000001
+/// }
+/// ```
+pub struct AtomicI64 { cell: StrongBox<i64> }
+
+impl AtomicI64 {
+    /// Creates a variable that contains `value`.
+    pub fn new(value: i64) -> AtomicI64 { AtomicI64 { cell: StrongBox::.ctor(value) } }
+
+    /// Returns the value.
+    pub fn load(&self) -> i64 {
+        let cell = self.cell;
+        // 前にある`store`などより、先に読み込まないようにする
+        Interlocked::MemoryBarrier();
+        Volatile::Read(&cell.Value)
+    }
+
+    /// Changes the value to `value`.
+    pub fn store(&self, value: i64) { self.swap(value); }
+
+    /// Changes the value to `value`, and returns the previous value.
+    pub fn swap(&self, value: i64) -> i64 {
+        let mut cell = self.cell;
+        Interlocked::Exchange(&mut cell.Value, value)
+    }
+
+    /// Adds `value`, and returns the previous value.
+    pub fn fetch_add(&self, value: i64) -> i64 {
+        let mut cell = self.cell;
+        Interlocked::Add(&mut cell.Value, value) - value
+    }
+
+    /// Subtracts `value`, and returns the previous value.
+    pub fn fetch_sub(&self, value: i64) -> i64 { self.fetch_add(0 - value) }
+
+    /// Changes the value to `new` only if it is `current`. Returns the previous value as `Ok` if it was changed, or as
+    /// `Err` if it was not.
+    pub fn compare_exchange(&self, current: i64, new: i64) -> Result<i64, i64> {
+        let mut cell = self.cell;
+        let old = Interlocked::CompareExchange(&mut cell.Value, new, current);
+        if old == current { Ok(old) } else { Err(old) }
+    }
+
+    /// Creates another `AtomicI64` for the same value, in the same way as [`Mutex::share`](#mutexshare).
+    pub fn share(&self) -> AtomicI64 { AtomicI64 { cell: self.cell } }
+}
+
+/// A `bool` that several threads can change without a `Mutex`.
+///
+/// ```rust
+/// use std::sync::AtomicBool;
+/// use std::thread;
+///
+/// fn main() {
+///     let stop = AtomicBool::new(false);
+///     let handle = thread::spawn(|| {
+///         let mut count = 0i64;
+///         while !stop.load() { count += 1; }
+///         count
+///     });
+///     stop.store(true);
+///     println!(handle.join().unwrap() >= 0);  // True
+/// }
+/// ```
+pub struct AtomicBool { cell: StrongBox<bool> }
+
+impl AtomicBool {
+    /// Creates a variable that contains `value`.
+    pub fn new(value: bool) -> AtomicBool { AtomicBool { cell: StrongBox::.ctor(value) } }
+
+    /// Returns the value.
+    pub fn load(&self) -> bool {
+        let cell = self.cell;
+        Interlocked::MemoryBarrier();
+        Volatile::Read(&cell.Value)
+    }
+
+    /// Changes the value to `value`.
+    pub fn store(&self, value: bool) { self.swap(value); }
+
+    /// Changes the value to `value`, and returns the previous value.
+    ///
+    /// ```rust
+    /// use std::sync::AtomicBool;
+    ///
+    /// fn main() {
+    ///     let is_started = AtomicBool::new(false);
+    ///     if !is_started.swap(true) { println!("start"); }  // start
+    ///     if !is_started.swap(true) { println!("again"); }
+    /// }
+    /// ```
+    pub fn swap(&self, value: bool) -> bool {
+        let mut cell = self.cell;
+        Interlocked::Exchange(&mut cell.Value, value)
+    }
+
+    /// Changes the value to `new` only if it is `current`. Returns the previous value as `Ok` if it was changed, or as
+    /// `Err` if it was not.
+    pub fn compare_exchange(&self, current: bool, new: bool) -> Result<bool, bool> {
+        let mut cell = self.cell;
+        let old = Interlocked::CompareExchange(&mut cell.Value, new, current);
+        if old == current { Ok(old) } else { Err(old) }
+    }
+
+    /// Creates another `AtomicBool` for the same value, in the same way as [`Mutex::share`](#mutexshare).
+    pub fn share(&self) -> AtomicBool { AtomicBool { cell: self.cell } }
+}
+
+/// Creates a queue to send values to another thread. The values are received in the order in which they were sent.
+///
+/// The queue ends when all of the senders have been dropped. Pass the senders with
+/// [`thread::spawn_with`](thread.md#spawn_with), because values that call `drop` cannot be used in a closure.
+///
+/// ```rust
+/// use std::sync::channel;
+/// use std::thread;
+///
+/// fn main() {
+///     let (tx, rx) = channel();
+///     for i in 1..=3 {
+///         thread::spawn_with(tx.clone(), |tx| tx.send(i * 10).unwrap());
+///     }
+///     // The loop would not end if this sender was left
+///     drop(tx);
+///     let mut total = 0;
+///     for value in rx { total += value; }
+///     println!(total);  // 60
+/// }
+/// ```
+pub fn channel<T>() -> (Sender<T>, Receiver<T>) {
+    let queue = Mutex::new(Queue { values: VecDeque::new(), senders: 1, is_open: true });
+    let sender = Sender { end: SenderEnd { queue: queue.share() }, _type: None };
+    (sender, Receiver { end: ReceiverEnd { queue }, _type: None })
+}
+
+/// 送った値。型は、`Sender`と`Receiver`で決まる
+struct Queue {
+    values: VecDeque<System::Object>,
+    senders: i32,
+    /// 受け取る側があるか
+    is_open: bool,
+}
+
+// `T`の後始末が必要かどうかに関係なく、使い終わったことを相手に伝えるために、型引数のない構造体に分ける
+struct SenderEnd { queue: Mutex<Queue> }
+
+impl Drop for SenderEnd {
+    fn drop(&mut self) {
+        let queue = self.queue.share();
+        self.queue.lock(|content| {
+            content.senders -= 1;
+            queue.notify();
+        });
+    }
+}
+
+struct ReceiverEnd { queue: Mutex<Queue> }
+
+impl ReceiverEnd {
+    /// `timeout`が過ぎるまで、値を待つ
+    fn receive(&self, timeout: Option<Duration>) -> Result<System::Object, RecvTimeoutError> {
+        let start = Instant::now();
+        let queue = self.queue.share();
+        self.queue.lock(|content| loop {
+            if let Some(value) = content.values.pop_front() { return Ok(value); }
+            if content.senders == 0 { return Err(RecvTimeoutError::Disconnected); }
+            let rest = timeout.map(|timeout| timeout.saturating_sub(start.elapsed()));
+            if rest.map_or(false, |rest| rest.as_nanos() == 0) { return Err(RecvTimeoutError::Timeout); }
+            queue.wait(rest);
+        })
+    }
+}
+
+impl Drop for ReceiverEnd {
+    fn drop(&mut self) { self.queue.lock(|content| content.is_open = false); }
+}
+
+/// The side of a [`channel`](#channel) that sends values. Create one for each thread with `clone`.
+pub struct Sender<T> { end: SenderEnd, _type: Option<Box<T>> }
+
+impl<T> Sender<T> {
+    /// Sends `value`. It does not wait until the value is received.
+    ///
+    /// If the receiver has been dropped, the value is returned as `Err`.
+    pub fn send(&self, value: T) -> Result<(), SendError<T>> {
+        let queue = self.end.queue.share();
+        let value = rt::into_object(value);
+        let is_sent = self.end.queue.lock(|content| {
+            if content.is_open {
+                content.values.push_back(value);
+                queue.notify();
+            }
+            content.is_open
+        });
+        if is_sent { Ok(()) } else { Err(SendError { value: rt::from_object::<T>(value) }) }
+    }
+}
+
+impl<T> Clone for Sender<T> {
+    fn clone(&self) -> Sender<T> {
+        self.end.queue.lock(|content| content.senders += 1);
+        Sender { end: SenderEnd { queue: self.end.queue.share() }, _type: None }
+    }
+}
+
+/// The side of a [`channel`](#channel) that receives values. In a `for` loop, it returns the values until all of the
+/// senders have been dropped.
+pub struct Receiver<T> { end: ReceiverEnd, _type: Option<Box<T>> }
+
+impl<T> Receiver<T> {
+    /// Waits for a value. If all of the senders have been dropped and there are no values left, it is `Err`.
+    pub fn recv(&self) -> Result<T, RecvError> {
+        self.end.receive(None).map(|value| rt::from_object::<T>(value)).map_err(|_| RecvError {})
+    }
+
+    /// Returns a value only if there is one now.
+    ///
+    /// ```rust
+    /// use std::sync::{channel, TryRecvError};
+    ///
+    /// fn main() {
+    ///     let (tx, rx) = channel();
+    ///     println!(rx.try_recv() == Err(TryRecvError::Empty));  // True
+    ///     tx.send(5).unwrap();
+    ///     println!(rx.try_recv() == Ok(5));  // True
+    ///     drop(tx);
+    ///     println!(rx.try_recv() == Err(TryRecvError::Disconnected));  // True
+    /// }
+    /// ```
+    pub fn try_recv(&self) -> Result<T, TryRecvError> {
+        let result = self.recv_timeout(Duration::from_nanos(0));
+        result.map_err(|error| match error {
+            RecvTimeoutError::Timeout => TryRecvError::Empty,
+            RecvTimeoutError::Disconnected => TryRecvError::Disconnected,
+        })
+    }
+
+    /// Waits for a value for at most `timeout`.
+    pub fn recv_timeout(&self, timeout: Duration) -> Result<T, RecvTimeoutError> {
+        self.end.receive(Some(timeout)).map(|value| rt::from_object::<T>(value))
+    }
+}
+
+impl<T> Iterator for Receiver<T> {
+    type Item = T;
+    fn next(&mut self) -> Option<T> { self.recv().ok() }
+}
+
+/// 受け取らなかった値の後始末をする
+impl<T> Drop for Receiver<T> {
+    fn drop(&mut self) {
+        // この後に、値が増えないようにする
+        self.end.queue.lock(|content| content.is_open = false);
+        while let Ok(_) = self.try_recv() {}
+    }
+}
+
+/// The error of [`Sender::send`](#sendersend). The receiver has been dropped.
+pub struct SendError<T> {
+    /// The value that was not sent.
+    pub value: T,
+}
+
+impl<T> Debug for SendError<T> {
+    fn fmt(&self, f: &mut Formatter) { f.write_str("SendError { .. }"); }
+}
+
+/// The error of [`Receiver::recv`](#receiverrecv). All of the senders have been dropped.
+#[derive(Copy, Debug, Eq)]
+pub struct RecvError {}
+
+/// The error of [`Receiver::try_recv`](#receivertry_recv).
+#[derive(Copy, Debug, Eq)]
+pub enum TryRecvError {
+    /// There are no values now.
+    Empty,
+    /// All of the senders have been dropped.
+    Disconnected,
+}
+
+/// The error of [`Receiver::recv_timeout`](#receiverrecv_timeout).
+#[derive(Copy, Debug, Eq)]
+pub enum RecvTimeoutError {
+    /// No values were sent within the time.
+    Timeout,
+    /// All of the senders have been dropped.
+    Disconnected,
+}

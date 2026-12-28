@@ -1,0 +1,194 @@
+use std::exception::catch;
+use std::sync::{channel, AtomicBool, AtomicI32, AtomicI64, Mutex, RecvError, RecvTimeoutError, TryRecvError};
+use std::thread;
+use std::time::{Duration, Instant};
+
+struct Door { name: string }
+impl Drop for Door {
+    fn drop(&mut self) { println!("close {}", self.name); }
+}
+
+struct Counter { count: Mutex<i32>, names: Mutex<Vec<string>> }
+impl Counter {
+    fn start(&self, name: string) -> thread::JoinHandle<()> {
+        let (count, names) = (self.count.share(), self.names.share());
+        thread::spawn(|| {
+            for _ in 0..10000 { count.lock(|count| *count += 1); }
+            names.lock(|names| names.push(name));
+        })
+    }
+}
+
+fn mutex() {
+    let counter = Counter { count: Mutex::new(0), names: Mutex::new(Vec::new()) };
+    let handles = ["a", "b", "c", "d"].iter().map(|name| counter.start(name)).collect();
+    for handle in handles { handle.join().unwrap(); }
+    assert_eq!(counter.count.lock(|count| *count), 40000);
+    assert_eq!(counter.names.lock(|names| { names.sort(); names.join("") }), "abcd");
+
+    // 値を入れ替えて取り出せる
+    let text = Mutex::new("a");
+    text.lock(|text| *text += "b");
+    assert_eq!(text.lock(|text| std::mem::replace(text, "")), "ab");
+    assert_eq!(text.lock(|text| text.len()), 0);
+    let point = Mutex::new((1, Some(2)));
+    point.lock(|point| point.0 = 5);
+    assert_eq!(point.lock(|point| point.0 + point.1.unwrap()), 7);
+
+    // 例外が発生しても、他のスレッドが使える
+    let numbers = Mutex::new(Vec::from([1]));
+    let result = catch(|| numbers.lock(|numbers| { numbers.push(2); numbers[5] }));
+    assert_eq!(result.err().unwrap().GetType().get_Name(), "ArgumentOutOfRangeException");
+    assert_eq!(thread::spawn(|| numbers.lock(|numbers| numbers.len())).join().unwrap(), 2);
+
+    // 別の`Mutex`は、中で使える
+    let (a, b) = (Mutex::new(1), Mutex::new(2));
+    assert_eq!(a.lock(|a| { let a = *a; b.lock(|b| a + *b) }), 3);
+}
+
+/// 後始末の必要な値は、最後に使い終わった時に、1度だけ後始末する
+fn dropping() {
+    let front = Mutex::new(Door { name: "front" });
+    let handle = thread::spawn_with(front.share(), |door| door.lock(|door| door.name += "!"));
+    handle.join().unwrap();
+    println!("joined");
+    {
+        let shared = front.share();
+        shared.lock(|door| println!("shared {}", door.name));
+    }
+    front.lock(|door| *door = Door { name: "back" });
+    println!("replaced");
+    drop(front);
+    println!("dropped");
+}
+
+fn atomic() {
+    let count = AtomicI32::new(2147483647);
+    assert_eq!(count.fetch_add(1), 2147483647);
+    assert_eq!(count.load(), -2147483647 - 1);
+    assert_eq!(count.fetch_sub(1), -2147483647 - 1);
+    assert_eq!(count.swap(3), 2147483647);
+    assert_eq!(count.fetch_sub(-2147483647 - 1), 3);
+    assert_eq!(count.load(), -2147483645);
+    count.store(5);
+    assert!(count.compare_exchange(5, 6) == Ok(5));
+    assert!(count.compare_exchange(5, 7) == Err(6));
+    let shared = count.share();
+    shared.fetch_add(10);
+    assert_eq!(count.load(), 16);
+
+    let total = AtomicI64::new(5000000000);
+    assert_eq!(total.fetch_add(-5000000001), 5000000000);
+    assert_eq!(total.load(), -1);
+    assert_eq!(total.swap(9223372036854775807), -1);
+    assert_eq!(total.fetch_add(1), 9223372036854775807);
+    assert!(total.compare_exchange(0, 1).is_err());
+    total.share().store(8);
+    assert!(total.compare_exchange(8, 9) == Ok(8));
+    assert_eq!(total.load(), 9);
+
+    let flag = AtomicBool::new(false);
+    assert!(!flag.swap(true));
+    assert!(flag.load());
+    assert!(flag.compare_exchange(true, false) == Ok(true));
+    assert!(flag.compare_exchange(true, false) == Err(false));
+
+    // 他のスレッドの変更が、いつかは必ず見える
+    let (stop, turns) = (AtomicBool::new(false), AtomicI32::new(0));
+    let handles = (0..4).map(|_| thread::spawn(|| while !stop.load() { turns.fetch_add(1); })).collect();
+    while turns.load() < 1000 {}
+    stop.share().store(true);
+    for handle in handles { handle.join().unwrap(); }
+    assert!(turns.load() >= 1000);
+
+    // 2つのスレッドが、互いの変更を両方とも見逃すことはない
+    for _ in 0..200 {
+        let (a, b) = (AtomicI32::new(0), AtomicI32::new(0));
+        let handle = thread::spawn(|| { a.store(1); b.load() });
+        b.store(1);
+        let seen = a.load();
+        assert!(handle.join().unwrap() + seen > 0);
+    }
+}
+
+fn channels() {
+    let (tx, rx) = channel();
+    for i in 0..4 {
+        thread::spawn_with(tx.clone(), |tx| for j in 0..1000 { tx.send((i, j)).unwrap(); });
+    }
+    drop(tx);
+    // 同じスレッドから送った値は、送った順番に受け取る
+    let mut next = [0; 4];
+    for (i, j) in rx {
+        assert_eq!(next[i], j);
+        next[i] += 1;
+    }
+    assert_eq!(next[0] + next[1] + next[2] + next[3], 4000);
+
+    // 送るまで待つ
+    let (tx, rx) = channel();
+    let handle = thread::spawn_with(rx, |rx| { let value = rx.recv(); (value, rx.recv()) });
+    thread::sleep(Duration::from_millis(20));
+    tx.send("late").unwrap();
+    drop(tx);
+    let (first, second) = handle.join().unwrap();
+    assert_eq!(first.unwrap(), "late");
+    assert!(second == Err(RecvError {}));
+
+    let (tx, rx) = channel::<Vec<i32>>();
+    assert!(rx.try_recv().err().unwrap() == TryRecvError::Empty);
+    let start = Instant::now();
+    assert!(rx.recv_timeout(Duration::from_millis(30)).err().unwrap() == RecvTimeoutError::Timeout);
+    assert!(start.elapsed().as_millis() >= 30);
+    tx.send(Vec::from([1, 2])).unwrap();
+    assert_eq!(rx.recv_timeout(Duration::from_secs(60)).unwrap().len(), 2);
+    drop(tx);
+    assert!(rx.recv_timeout(Duration::from_secs(60)).err().unwrap() == RecvTimeoutError::Disconnected);
+    assert!(rx.try_recv().err().unwrap() == TryRecvError::Disconnected);
+
+    // `Iterator`のメソッドが使える
+    let (tx, rx) = channel();
+    for i in 0..5 { tx.send(i).unwrap(); }
+    drop(tx);
+    assert_eq!(rx.map(|i| i * 2).sum(), 20);
+}
+
+fn messages() {
+    // 受け取らなかった値と、送れなかった値の後始末をする
+    let (tx, rx) = channel();
+    tx.send(Door { name: "received" }).unwrap();
+    tx.send(Door { name: "left" }).unwrap();
+    println!("open {}", rx.recv().unwrap().name);
+    drop(rx);
+    println!("closed");
+    let error = tx.send(Door { name: "unsent" }).unwrap_err();
+    println!("{error:?} {}", error.value.name);
+    drop(error);
+    // スレッドが例外で終わっても、受け取る側は終わる
+    let (tx, rx) = channel();
+    let handle = thread::spawn_with(tx, |tx| { tx.send(1).unwrap(); Vec::from([0])[tx.send(2).map_or(0, |_| 9)] });
+    assert_eq!(rx.sum(), 3);
+    assert!(handle.join().is_err());
+}
+
+fn main() {
+    mutex();
+    dropping();
+    atomic();
+    channels();
+    messages();
+}
+
+// stdout:
+// joined
+// shared front!
+// close front!
+// replaced
+// close back
+// dropped
+// open received
+// close received
+// close left
+// closed
+// SendError { .. } unsent
+// close unsent

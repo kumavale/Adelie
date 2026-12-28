@@ -68,6 +68,16 @@ pub fn into_object<T>(value: T) -> System::Object;
 /// `into_object`で入れた値を取り出す。同じものから、2回取り出してはならない。本体は、`std.il`にある
 pub fn from_object<T>(object: System::Object) -> T;
 
+/// `Box`を`into_object`に渡した結果の、中の値への参照。同時に2つ使わないように、呼び出す側で確かめること。
+/// 本体は、`std.il`にある
+pub fn content<T>(object: System::Object) -> &mut T;
+
+/// `gate`の錠を掛けている間に`f`を呼び出して、結果を返す。例外が発生した場合も、錠を外す。本体は、`std.il`にある
+pub fn locked<T>(gate: System::Object, f: fn() -> T) -> T;
+
+/// `place`の値を、移動せずに複製する。どちらか片方だけの後始末をすること
+pub fn copy<T>(place: &T) -> T { *place }
+
 /// `Eq`を実装している型の`==`
 pub fn eq<T: Eq>(left: T, right: T) -> bool {
     left.eq(&right)
