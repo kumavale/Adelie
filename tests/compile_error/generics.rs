@@ -287,3 +287,31 @@ fn expanding_struct() {
         &[&expect("A")],
     );
 }
+
+/// 参照を渡す引数に、値を渡した場合
+#[test]
+fn missing_reference() {
+    let functions = "fn f<T>(x: &T) {} fn g<T>(x: &mut Vec<T>) {} fn h(x: &i32) {}";
+    for (stmt, message, help) in [
+        (
+            "f([1]);",
+            "expected `&_`, found `[{integer}; 1]`",
+            "add `&` to pass a reference to the value",
+        ),
+        (
+            "g(Vec::from([1]));",
+            "expected `&mut Vec<_>`, found `Vec<{integer}>`",
+            "add `&mut` to pass a reference to the value",
+        ),
+        (
+            "h(1);",
+            "expected `&i32`, found `{integer}`",
+            "add `&` to pass a reference to the value",
+        ),
+    ] {
+        check(
+            &format!("{functions}\nfn main() {{ {stmt} }}"),
+            &["error[E0012]", message, help, "test.ad:2:1"],
+        );
+    }
+}

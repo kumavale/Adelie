@@ -303,6 +303,16 @@ pub fn e0012(at: Location, expect: &Type, actual: &Type) {
     {
         at.help("write `&mut` instead of `&` to allow changing the value");
     }
+    if let Type::Ptr(kind, expect) = expect
+        && !matches!(actual, Type::Ptr(..))
+        && let expect = expect.get_type()
+        && (expect.has_unknown() || expect.accepts(actual))
+    {
+        at.help(&format!(
+            "add `{}` to pass a reference to the value",
+            kind.to_string().trim_end()
+        ));
+    }
     let (expect, actual) = (expect.clone().auto_deref(), actual.clone().auto_deref());
     if matches!(actual, Type::Owned(_))
         && matches!(&expect, Type::Class(kind, ..) if kind.is_disposable())
