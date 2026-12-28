@@ -30,6 +30,7 @@ fn main() {
     assert!(button.get_BackColor().Equals(Color::get_Red()));
 
     disposed_with_form();
+    todo();
 
     // ダイアログやクリップボードを使うために必要になる
     assert_eq!(ApartmentState::STA, Thread::get_CurrentThread().GetApartmentState());
@@ -47,6 +48,36 @@ impl App {
         self.count += 1;
         self.label.set_Text(self.count.to_string());
     }
+}
+
+/// イベントのハンドラが変える`Vec`を、画面に表示する。ハンドラをいつ呼び出すのかは分からないので、エラーにはならない
+fn todo() {
+    let mut items = Vec::from(["a", "b"]);
+    let form = Form::.ctor();
+    let list = ListBox::.ctor();
+    let add = Button::.ctor();
+    let refresh = || {
+        list.get_Items().Clear();
+        for item in &items { list.get_Items().Add(*item); }
+    };
+    add.add_TextChanged(|_, _| { items.push(add.get_Text()); refresh(); });
+    list.add_DoubleClick(|_, _| {
+        items.pop();
+        for item in &items { add.set_Text(*item); }
+    });
+    form.get_Controls().Add(list);
+    form.get_Controls().Add(add);
+    for item in &items { form.get_Controls().Add(new_label(*item)); }
+    let first = &items[0];
+    form.set_Text(*first);
+    assert_eq!(form.get_Controls().get_Item(2).get_Text(), *first);
+    add.set_Text("c");
+    assert_eq!((list.get_Items().get_Count(), items.len()), (3, 3));
+}
+fn new_label(text: string) -> Label {
+    let label = Label::.ctor();
+    label.set_Text(text);
+    label
 }
 
 /// フォームに追加した部品は、フォームと一緒に破棄される

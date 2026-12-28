@@ -772,6 +772,67 @@ fn embedding_links() {
     );
 }
 
+/// このコンピューターの中を指すリンクは使える
+#[test]
+fn links() {
+    let dir = setup("links", &[]);
+    for name in ["lib", "program"] {
+        fs::create_dir(dir.join(name)).unwrap();
+    }
+    fs::write(dir.join("lib/mod.ad"), "pub fn f() { println!(\"lib\"); }").unwrap();
+    fs::write(dir.join("program/main.ad"), "mod a; fn main() { a::f(); }").unwrap();
+    link_dir(&dir.join("lib"), &dir.join("program/a"));
+    let output = adelie(&dir.join("program"), &["run", "main.ad"], 0);
+    assert_eq!(text(&output.stdout), "lib\n");
+}
+
+/// ネットワークの先を指すリンクは、たどらない。
+/// シンボリックリンクを作るには権限が必要なので、作れない場合は確認しない
+#[cfg(windows)]
+#[test]
+fn network_links() {
+    use std::os::windows::fs::{symlink_dir, symlink_file};
+    // たどってしまった場合も、他のコンピューターとは通信しない
+    const TARGET: &str = r"\\127.0.0.1\adelie-test";
+
+    let dir = setup("network_links", &[("hello.ad", HELLO)]);
+    if symlink_dir(TARGET, dir.join("link")).is_err() {
+        eprintln!("symbolic links cannot be created");
+        return;
+    }
+    let files = [
+        ("module.ad", "mod link; fn main() { link::f(); }"),
+        ("file.ad", "mod file_link; fn main() { file_link::f(); }"),
+        (
+            "dll.ad",
+            "#[link(name = \"link/A.dll\")] extern {} fn main() {}",
+        ),
+    ];
+    for (name, source) in files {
+        fs::write(dir.join(name), source).unwrap();
+    }
+    for name in ["file_link.ad", "main.ad", "output.dll"] {
+        symlink_file(format!(r"{TARGET}\{name}"), dir.join(name)).unwrap();
+    }
+    for (args, link) in [
+        (&["check", "module.ad"][..], "link"),
+        (&["check", "file.ad"], "file_link.ad"),
+        (&["check", "dll.ad"], "link"),
+        (&["check", "main.ad"], "main.ad"),
+        (&["check", "link/main.ad"], "link"),
+        (&["build", "hello.ad", "--output", "link/"], "link"),
+        (&["build", "hello.ad", "--output", "output"], "output.dll"),
+        (&["doc", "hello.ad", "--output", "link/doc"], "link"),
+    ] {
+        let output = adelie(&dir, args, 1);
+        let expect = format!("{link}` is a link to `\\\\");
+        assert!(
+            text(&output.stderr).contains(&expect),
+            "{args:?} {output:?}"
+        );
+    }
+}
+
 #[cfg(unix)]
 fn link_dir(original: &Path, link: &Path) {
     std::os::unix::fs::symlink(original, link).unwrap();

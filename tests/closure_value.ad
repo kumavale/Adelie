@@ -1,3 +1,4 @@
+use std::sync::AtomicI32;
 use System::{Console, DateTime, DayOfWeek, Delegate, EventArgs, Math, Object};
 use System::Text::RegularExpressions::Regex;
 use System::Threading::SpinWait;
@@ -259,19 +260,18 @@ fn libraries() {
     SpinWait::SpinUntil(|| { count += 1; count == 5 });
     assert_eq!(5, count);
     // クロージャの戻り値の型も使って、関数を選ぶ
-    Task::Run(|| { count += 1; }).Wait();
-    assert_eq!(6, count);
-    let mut total = Vec::new();
-    total.push(0);
-    Parallel::For(0, 1, |i| { total.push(i + 7); });
-    assert_eq!(7, total[1]);
+    let total = AtomicI32::new(count + 1);
+    Task::Run(|| { total.fetch_add(1); }).Wait();
+    assert_eq!(7, total.load());
+    Parallel::For(0, 3, |i| { total.fetch_add(i + 7); });
+    assert_eq!(31, total.load());
 
     // 型が決まる前に呼び出してもよい
     let handler = |sender, e| { count += 1; };
     handler("sender", EventArgs::Empty);
     let handler: System::EventHandler = |sender, e| { count += 1; };
     handler("sender", EventArgs::Empty);
-    assert_eq!(8, count);
+    assert_eq!(7, count);
 
     let year = |date: DateTime| date.get_Year();
     assert_eq!(2024, year(DateTime::.ctor(2024, 2, 29)));

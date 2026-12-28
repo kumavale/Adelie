@@ -34,6 +34,7 @@ impl<T> Stack<T> {
     }
 }
 
+#[derive(Copy)]
 struct Pair<A, B> { first: A, second: B }
 // 型引数の名前と順番は、構造体の宣言と違ってもよい
 impl<U, T> Pair<T, U> {
@@ -201,7 +202,7 @@ fn closures() {
 fn entries<K: Copy, V: Copy>(d: Dictionary<K, V>) -> Vec<Pair<K, V>> {
     Enumerable::ToList(Enumerable::Select(d, |entry| Pair { first: entry.get_Key(), second: entry.get_Value() }))
 }
-fn run<T: Copy>(f: fn() -> T) -> T { Task::Run(f).get_Result() }
+fn run<T: Copy>(f: fn() -> T + Send) -> T { Task::Run(f).get_Result() }
 
 // .NETのジェネリックな型と組み合わせる
 fn library() {
@@ -282,7 +283,25 @@ fn recursive_structs() {
     assert_eq!(3, outer.inner.unwrap().x.x);
 }
 
+/// 64KBを超える値も、配列の要素にしなければ使える。`enum`は、同じ型のフィールドを1つの場所にまとめる
+#[derive(Copy, Clone, Default)]
+struct Quad<T> { a: T, b: T, c: T, d: T, e: (T, T, T, T), f: (T, T, T, T), g: (T, T, T, T) }
+struct Large { a: Quad<Quad<Quad<i64>>>, b: Quad<Quad<Quad<i64>>> }
+enum Either { Left(Quad<Quad<Quad<i64>>>), Right(Quad<Quad<Quad<i64>>>) }
+fn large_values() {
+    let mut a = Quad::<Quad<Quad<i64>>>::default();
+    a.g.3.g.3.g.3 = 5;
+    let values = [Some(Box::new(Large { a, b: a }))];
+    if let Some(value) = &values[0] { assert_eq!(value.b.g.3.g.3.g.3, 5); }
+    let mut sum = 0;
+    for value in [Either::Left(a), Either::Right(a)] {
+        sum += match value { Either::Left(a) => a.g.3.g.3.g.3, Either::Right(b) => b.g.3.g.3.g.3 * 2 };
+    }
+    assert_eq!(sum, 15);
+}
+
 fn main() {
+    large_values();
     recursive_structs();
     structs();
     functions();

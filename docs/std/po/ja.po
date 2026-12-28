@@ -161,6 +161,11 @@ msgid "std::str"
 msgstr "std::str"
 
 #: src/SUMMARY.md
+#: src/sync.md
+msgid "std::sync"
+msgstr "std::sync"
+
+#: src/SUMMARY.md
 #: src/thread.md
 msgid "std::thread"
 msgstr "std::thread"
@@ -288,6 +293,7 @@ msgid "Import the others with [`use`](../syntax/module.html), or write the whole
 msgstr "それ以外のものは、[`use`](../syntax/module.html)で取り込むか、パスの全体を書いて使います。"
 
 #: src/index.md
+#: src/sync.md
 msgid "// 2000\n"
 msgstr "// 2000\n"
 
@@ -300,6 +306,7 @@ msgstr "// 2000\n"
 #: src/option.md
 #: src/random.md
 #: src/str.md
+#: src/sync.md
 #: src/time.md
 #: src/vec.md
 #: src/primitive/f64.md
@@ -330,11 +337,13 @@ msgstr "モジュール"
 #: src/io.md
 #: src/iter.md
 #: src/json.md
+#: src/marker.md
 #: src/mem.md
 #: src/net.md
 #: src/ops.md
 #: src/random.md
 #: src/str.md
+#: src/sync.md
 #: src/thread.md
 #: src/time.md
 #: src/vec.md
@@ -586,6 +595,15 @@ msgid "Converting strings to the values of other types."
 msgstr "文字列を他の型の値に変換します。"
 
 #: src/index.md
+msgid "[`std::sync`](sync.md)"
+msgstr "[`std::sync`](sync.md)"
+
+#: src/index.md
+#: src/sync.md
+msgid "Sharing and sending values between threads."
+msgstr "スレッドの間で、値を共有したり送ったりします。"
+
+#: src/index.md
 msgid "[`std::thread`](thread.md)"
 msgstr "[`std::thread`](thread.md)"
 
@@ -624,6 +642,7 @@ msgstr "HTML、CSS、JavaScriptで中身を書くウィンドウです。"
 #: src/index.md
 #: src/json.md
 #: src/str.md
+#: src/sync.md
 msgid "Type"
 msgstr "型"
 
@@ -1001,11 +1020,13 @@ msgstr "// [     3] [   4] [0.500]\n"
 #: src/io.md
 #: src/iter.md
 #: src/json.md
+#: src/marker.md
 #: src/mem.md
 #: src/net.md
 #: src/ops.md
 #: src/random.md
 #: src/str.md
+#: src/sync.md
 #: src/thread.md
 #: src/time.md
 #: src/vec.md
@@ -1172,7 +1193,7 @@ msgstr "`println!(format, ..)`"
 
 #: src/builtin.md
 msgid "Writes the text in which `{}` are replaced with the other arguments. See [Formatting](#formatting)"
-msgstr "`{}`を他の引数に置き換えた文字列を書く。[書式](#formatting)を参照"
+msgstr "`{}`を他の引数に置き換えた文字列を書く。[書式](#書式)を参照"
 
 #: src/builtin.md
 #: src/net.md
@@ -1389,6 +1410,7 @@ msgstr "`value`をヒープに置きます。"
 #: src/boxed.md
 #: src/cmp.md
 #: src/collections.md
+#: src/embed.md
 #: src/fs.md
 #: src/http.md
 #: src/io.md
@@ -1399,8 +1421,11 @@ msgstr "`value`をヒープに置きます。"
 #: src/option.md
 #: src/result.md
 #: src/str.md
+#: src/sync.md
+#: src/thread.md
 #: src/time.md
 #: src/vec.md
+#: src/webview.md
 #: src/primitive/i32.md
 #: src/primitive/i8.md
 #: src/primitive/i16.md
@@ -1440,6 +1465,7 @@ msgstr "\"Bob\""
 #: src/clone.md
 #: src/fs.md
 #: src/mem.md
+#: src/sync.md
 #: src/vec.md
 #: src/primitive/string.md
 msgid "// 2\n"
@@ -1872,6 +1898,7 @@ msgstr "`key`の値を`f`で変更し、`true`を返します。`key`がない�
 
 #: src/collections.md
 #: src/default.md
+#: src/sync.md
 msgid "// False\n"
 msgstr "// False\n"
 
@@ -3474,6 +3501,10 @@ msgid "To write to the standard output, use [`print!`](builtin.md#print) and [`p
 msgstr "標準出力に書き込むには、[`print!`](builtin.md#print)と[`println!`](builtin.md#println)を使ってください。"
 
 #: src/io.md
+msgid "The text is in UTF-8 if the input or the output is a file or another program. Windows PowerShell does not use UTF-8 by default when it passes text between programs. Unless the text is only in ASCII, run the following command in it first."
+msgstr "入力や出力の相手が、ファイルや他のプログラムの場合は、文字コードはUTF-8になります。Windows PowerShellは、プログラムの間で文字列を受け渡す時に、標準の設定ではUTF-8を使いません。ASCII以外の文字を含む場合は、先に次のコマンドを実行してください。"
+
+#: src/io.md
 msgid "[`stdin`](#stdin)"
 msgstr "[`stdin`](#stdin)"
 
@@ -3510,8 +3541,8 @@ msgid "The standard input, created by [`stdin`](#stdin)."
 msgstr "[`stdin`](#stdin)で作る、標準入力です。"
 
 #: src/io.md
-msgid "The text is read in the encoding of the console, which depends on the settings of Windows. On the other systems, it is usually UTF-8."
-msgstr "文字コードは、コンソールのものを使います。Windowsでは、設定によって変わります。他のシステムでは、通常はUTF-8です。"
+msgid "The text of a file or another program is read in UTF-8. If it is not in UTF-8, it is an error of the kind `ErrorKind::InvalidData`."
+msgstr "ファイルや他のプログラムからの入力は、UTF-8として読み込みます。UTF-8ではない場合は、種類が`ErrorKind::InvalidData`のエラーになります。"
 
 #: src/io.md
 msgid "`Stdin::read_line`"
@@ -4534,12 +4565,24 @@ msgid "Creates an error such as `expected a date, found a number`, where `expect
 msgstr "`expected a date, found a number`のようなエラーを作ります。この例では、`expected`は`a date`で、`found`は数値です。"
 
 #: src/marker.md
-msgid "`Copy`"
-msgstr "`Copy`"
+msgid "[`Copy`](#copy)"
+msgstr "[`Copy`](#copy)"
 
 #: src/marker.md
 msgid "Types whose values are copied instead of moved."
 msgstr "値が、移動せずにコピーされる型です。"
+
+#: src/marker.md
+msgid "[`Send`](#send)"
+msgstr "[`Send`](#send)"
+
+#: src/marker.md
+msgid "Types whose values can be used by several threads at the same time."
+msgstr "複数のスレッドが、同時に値を使える型です。"
+
+#: src/marker.md
+msgid "`Copy`"
+msgstr "`Copy`"
 
 #: src/marker.md
 msgid "Numbers, `bool`, `char`, `string` and most of the .NET types are always `Copy`. For your type, write `#[derive(Copy)]` if every field is `Copy`. See [Copy](../syntax/standard-trait.html#copy) for details."
@@ -4552,6 +4595,14 @@ msgstr "数値、`bool`、`char`、`string`と、.NETのほとんどの型は、
 #: src/primitive/array.md
 msgid "// 3\n"
 msgstr "// 3\n"
+
+#: src/marker.md
+msgid "`Send`"
+msgstr "`Send`"
+
+#: src/marker.md
+msgid "It is implemented automatically for the types that contain only such values, so you do not need to implement it in most cases. See [Send](../syntax/standard-trait.html#send) for details."
+msgstr "そのような値だけを含む型には、自動で実装されるので、ほとんどの場合は実装を書く必要はありません。詳しくは、[Send](../syntax/standard-trait.html#send)を参照してください。"
 
 #: src/mem.md
 msgid "These functions are used to take a value out of a place that must always contain a value, such as a field that `&mut self` refers to."
@@ -5890,6 +5941,468 @@ msgstr "`ParseError::kind`"
 msgid "Returns the reason."
 msgstr "理由を返します。"
 
+#: src/sync.md
+msgid "Use"
+msgstr "用途"
+
+#: src/sync.md
+msgid "[`Mutex`](#mutex)"
+msgstr "[`Mutex`](#mutex)"
+
+#: src/sync.md
+msgid "Changes a value from several threads"
+msgstr "値を、複数のスレッドから変更する"
+
+#: src/sync.md
+msgid "[`AtomicI32`](#atomici32), [`AtomicI64`](#atomici64)"
+msgstr "[`AtomicI32`](#atomici32), [`AtomicI64`](#atomici64)"
+
+#: src/sync.md
+msgid "Changes a number, which is faster than `Mutex`"
+msgstr "数値を変更する。`Mutex`より速い"
+
+#: src/sync.md
+msgid "[`AtomicBool`](#atomicbool)"
+msgstr "[`AtomicBool`](#atomicbool)"
+
+#: src/sync.md
+msgid "Tells the other threads something, such as to stop"
+msgstr "止めることなどを、他のスレッドに知らせる"
+
+#: src/sync.md
+msgid "[`channel`](#channel)"
+msgstr "[`channel`](#channel)"
+
+#: src/sync.md
+msgid "Sends values to another thread"
+msgstr "別のスレッドに値を送る"
+
+#: src/sync.md
+msgid "\"thread {i}\""
+msgstr "\"スレッド{i}\""
+
+#: src/sync.md
+msgid "\"{names:?}\""
+msgstr "\"{names:?}\""
+
+#: src/sync.md
+msgid "// [\"thread 1\", \"thread 2\", \"thread 3\"]\n"
+msgstr "// [\"スレッド1\", \"スレッド2\", \"スレッド3\"]\n"
+
+#: src/sync.md
+msgid "If a thread returns the value only once, at the end, the result of [`join`](thread.md#joinhandlejoin) is enough."
+msgstr "スレッドが最後に1度だけ値を返す場合は、[`join`](thread.md#joinhandlejoin)の結果で足ります。"
+
+#: src/sync.md
+msgid "A value that only one thread can use at a time."
+msgstr "同時に1つのスレッドだけが使える値です。"
+
+#: src/sync.md
+msgid "[`AtomicI32`](#atomici32)"
+msgstr "[`AtomicI32`](#atomici32)"
+
+#: src/sync.md
+msgid "An `i32` that several threads can change without a `Mutex`."
+msgstr "複数のスレッドが、`Mutex`を使わずに変更できる`i32`です。"
+
+#: src/sync.md
+msgid "[`AtomicI64`](#atomici64)"
+msgstr "[`AtomicI64`](#atomici64)"
+
+#: src/sync.md
+msgid "An `i64` that several threads can change without a `Mutex`."
+msgstr "複数のスレッドが、`Mutex`を使わずに変更できる`i64`です。"
+
+#: src/sync.md
+msgid "A `bool` that several threads can change without a `Mutex`."
+msgstr "複数のスレッドが、`Mutex`を使わずに変更できる`bool`です。"
+
+#: src/sync.md
+msgid "Creates a queue to send values to another thread. The values are received in the order in which they were sent."
+msgstr "別のスレッドに値を送るためのキューを作ります。値は、送った順番に受け取ります。"
+
+#: src/sync.md
+msgid "[`Sender`](#sender)"
+msgstr "[`Sender`](#sender)"
+
+#: src/sync.md
+msgid "The side of a `channel` that sends values. Create one for each thread with `clone`."
+msgstr "`channel`の、値を送る側です。`clone`で、スレッドごとに1つずつ作ってください。"
+
+#: src/sync.md
+msgid "[`Receiver`](#receiver)"
+msgstr "[`Receiver`](#receiver)"
+
+#: src/sync.md
+msgid "The side of a `channel` that receives values. In a `for` loop, it returns the values until all of the senders have been dropped."
+msgstr "`channel`の、値を受け取る側です。`for`では、送る側が全て破棄されるまで値を返します。"
+
+#: src/sync.md
+msgid "[`SendError`](#senderror)"
+msgstr "[`SendError`](#senderror)"
+
+#: src/sync.md
+msgid "The error of `Sender::send`. The receiver has been dropped."
+msgstr "`Sender::send`のエラーです。受け取る側が、既に破棄されています。"
+
+#: src/sync.md
+msgid "[`RecvError`](#recverror)"
+msgstr "[`RecvError`](#recverror)"
+
+#: src/sync.md
+msgid "The error of `Receiver::recv`. All of the senders have been dropped."
+msgstr "`Receiver::recv`のエラーです。送る側が、既に全て破棄されています。"
+
+#: src/sync.md
+msgid "[`TryRecvError`](#tryrecverror)"
+msgstr "[`TryRecvError`](#tryrecverror)"
+
+#: src/sync.md
+msgid "The error of `Receiver::try_recv`."
+msgstr "`Receiver::try_recv`のエラーです。"
+
+#: src/sync.md
+msgid "[`RecvTimeoutError`](#recvtimeouterror)"
+msgstr "[`RecvTimeoutError`](#recvtimeouterror)"
+
+#: src/sync.md
+msgid "The error of `Receiver::recv_timeout`."
+msgstr "`Receiver::recv_timeout`のエラーです。"
+
+#: src/sync.md
+msgid "`Mutex`"
+msgstr "`Mutex`"
+
+#: src/sync.md
+msgid "Call [`lock`](#mutexlock) to use the value. The closures of the threads can share a variable that contains a `Mutex`. Use [`share`](#mutexshare) to put it in several structs, or to use a field of `&self` in a closure."
+msgstr "値を使うには、[`lock`](#mutexlock)を呼び出します。`Mutex`を入れた変数は、それぞれのスレッドのクロージャで共有できます。複数の構造体に入れる場合や、`&self`のフィールドをクロージャで使う場合は、[`share`](#mutexshare)を使ってください。"
+
+#: src/sync.md
+msgid "`Mutex::new`"
+msgstr "`Mutex::new`"
+
+#: src/sync.md
+msgid "Creates a `Mutex` that contains `value`."
+msgstr "`value`を入れた`Mutex`を作ります。"
+
+#: src/sync.md
+msgid "`Mutex::lock`"
+msgstr "`Mutex::lock`"
+
+#: src/sync.md
+msgid "Waits until no other thread is using the value, passes the value to `f`, and returns the result of `f`."
+msgstr "他のスレッドが値を使い終わるまで待ってから、値を`f`に渡して、`f`の結果を返します。"
+
+#: src/sync.md
+msgid "The other threads cannot use the value until `f` returns, so do not do anything slow in it. If `f` throws a .NET exception, the value is left as it is, and the other threads can use it."
+msgstr "`f`が終わるまで、他のスレッドは値を使えないので、時間のかかることはしないでください。`f`の中で.NETの例外が発生した場合、値はその時のままになり、他のスレッドは値を使えます。"
+
+#: src/sync.md
+msgid "If this thread is already using the value, it `panic!`s. If two threads lock two `Mutex`es in a different order, they may wait for each other forever."
+msgstr "このスレッドが既に値を使っている場合は、`panic!`します。2つのスレッドが、2つの`Mutex`を違う順番で`lock`すると、お互いを待ち続けることがあります。"
+
+#: src/sync.md
+#: src/primitive/i32.md
+msgid "// 5\n"
+msgstr "// 5\n"
+
+#: src/sync.md
+msgid "`Mutex::share`"
+msgstr "`Mutex::share`"
+
+#: src/sync.md
+msgid "Creates another `Mutex` that contains the same value. Changes made through one of them are seen through the other."
+msgstr "同じ値を入れた、別の`Mutex`を作ります。片方を通して変更すると、もう片方からも変更した値が見えます。"
+
+#: src/sync.md
+msgid "`AtomicI32`"
+msgstr "`AtomicI32`"
+
+#: src/sync.md
+msgid "If the result of an addition or a subtraction is out of the range of `i32`, it wraps around."
+msgstr "足し算や引き算の結果が`i32`の範囲を超えた場合は、範囲の反対側に回り込みます。"
+
+#: src/sync.md
+msgid "// 4000\n"
+msgstr "// 4000\n"
+
+#: src/sync.md
+msgid "`AtomicI32::new`"
+msgstr "`AtomicI32::new`"
+
+#: src/sync.md
+msgid "Creates a variable that contains `value`."
+msgstr "`value`を入れた変数を作ります。"
+
+#: src/sync.md
+msgid "`AtomicI32::load`"
+msgstr "`AtomicI32::load`"
+
+#: src/sync.md
+msgid "Returns the value."
+msgstr "値を返します。"
+
+#: src/sync.md
+msgid "`AtomicI32::store`"
+msgstr "`AtomicI32::store`"
+
+#: src/sync.md
+msgid "Changes the value to `value`."
+msgstr "値を`value`に変更します。"
+
+#: src/sync.md
+msgid "`AtomicI32::swap`"
+msgstr "`AtomicI32::swap`"
+
+#: src/sync.md
+msgid "Changes the value to `value`, and returns the previous value."
+msgstr "値を`value`に変更して、前の値を返します。"
+
+#: src/sync.md
+msgid "`AtomicI32::fetch_add`"
+msgstr "`AtomicI32::fetch_add`"
+
+#: src/sync.md
+msgid "Adds `value`, and returns the previous value."
+msgstr "`value`を足して、前の値を返します。"
+
+#: src/sync.md
+msgid "`AtomicI32::fetch_sub`"
+msgstr "`AtomicI32::fetch_sub`"
+
+#: src/sync.md
+msgid "Subtracts `value`, and returns the previous value."
+msgstr "`value`を引いて、前の値を返します。"
+
+#: src/sync.md
+msgid "`AtomicI32::compare_exchange`"
+msgstr "`AtomicI32::compare_exchange`"
+
+#: src/sync.md
+msgid "Changes the value to `new` only if it is `current`. Returns the previous value as `Ok` if it was changed, or as `Err` if it was not."
+msgstr "値が`current`の場合だけ、`new`に変更します。前の値を、変更した場合は`Ok`、変更しなかった場合は`Err`として返します。"
+
+#: src/sync.md
+msgid "`AtomicI32::share`"
+msgstr "`AtomicI32::share`"
+
+#: src/sync.md
+msgid "Creates another `AtomicI32` for the same value, in the same way as [`Mutex::share`](#mutexshare)."
+msgstr "[`Mutex::share`](#mutexshare)と同じように、同じ値を使う別の`AtomicI32`を作ります。"
+
+#: src/sync.md
+msgid "`AtomicI64`"
+msgstr "`AtomicI64`"
+
+#: src/sync.md
+msgid "If the result of an addition or a subtraction is out of the range of `i64`, it wraps around."
+msgstr "足し算や引き算の結果が`i64`の範囲を超えた場合は、範囲の反対側に回り込みます。"
+
+#: src/sync.md
+msgid "// 5000000000\n"
+msgstr "// 5000000000\n"
+
+#: src/sync.md
+msgid "// 5000000001\n"
+msgstr "// 5000000001\n"
+
+#: src/sync.md
+msgid "`AtomicI64::new`"
+msgstr "`AtomicI64::new`"
+
+#: src/sync.md
+msgid "`AtomicI64::load`"
+msgstr "`AtomicI64::load`"
+
+#: src/sync.md
+msgid "`AtomicI64::store`"
+msgstr "`AtomicI64::store`"
+
+#: src/sync.md
+msgid "`AtomicI64::swap`"
+msgstr "`AtomicI64::swap`"
+
+#: src/sync.md
+msgid "`AtomicI64::fetch_add`"
+msgstr "`AtomicI64::fetch_add`"
+
+#: src/sync.md
+msgid "`AtomicI64::fetch_sub`"
+msgstr "`AtomicI64::fetch_sub`"
+
+#: src/sync.md
+msgid "`AtomicI64::compare_exchange`"
+msgstr "`AtomicI64::compare_exchange`"
+
+#: src/sync.md
+msgid "`AtomicI64::share`"
+msgstr "`AtomicI64::share`"
+
+#: src/sync.md
+msgid "Creates another `AtomicI64` for the same value, in the same way as [`Mutex::share`](#mutexshare)."
+msgstr "[`Mutex::share`](#mutexshare)と同じように、同じ値を使う別の`AtomicI64`を作ります。"
+
+#: src/sync.md
+msgid "`AtomicBool`"
+msgstr "`AtomicBool`"
+
+#: src/sync.md
+msgid "`AtomicBool::new`"
+msgstr "`AtomicBool::new`"
+
+#: src/sync.md
+msgid "`AtomicBool::load`"
+msgstr "`AtomicBool::load`"
+
+#: src/sync.md
+msgid "`AtomicBool::store`"
+msgstr "`AtomicBool::store`"
+
+#: src/sync.md
+msgid "`AtomicBool::swap`"
+msgstr "`AtomicBool::swap`"
+
+#: src/sync.md
+#: src/webview.md
+msgid "\"start\""
+msgstr "\"start\""
+
+#: src/sync.md
+msgid "// start\n"
+msgstr "// 開始\n"
+
+#: src/sync.md
+msgid "\"again\""
+msgstr "\"もう一度\""
+
+#: src/sync.md
+msgid "`AtomicBool::compare_exchange`"
+msgstr "`AtomicBool::compare_exchange`"
+
+#: src/sync.md
+msgid "`AtomicBool::share`"
+msgstr "`AtomicBool::share`"
+
+#: src/sync.md
+msgid "Creates another `AtomicBool` for the same value, in the same way as [`Mutex::share`](#mutexshare)."
+msgstr "[`Mutex::share`](#mutexshare)と同じように、同じ値を使う別の`AtomicBool`を作ります。"
+
+#: src/sync.md
+msgid "`channel`"
+msgstr "`channel`"
+
+#: src/sync.md
+msgid "The queue ends when all of the senders have been dropped. Pass the senders with [`thread::spawn_with`](thread.md#spawn_with), because values that call `drop` cannot be used in a closure."
+msgstr "送る側が全て破棄されると、キューは終わります。`drop`を呼び出す値はクロージャで使えないので、送る側は[`thread::spawn_with`](thread.md#spawn_with)で渡してください。"
+
+#: src/sync.md
+msgid "// The loop would not end if this sender was left\n"
+msgstr "// これが残っていると、繰り返しが終わらない\n"
+
+#: src/sync.md
+msgid "// 60\n"
+msgstr "// 60\n"
+
+#: src/sync.md
+msgid "`Sender`"
+msgstr "`Sender`"
+
+#: src/sync.md
+msgid "The side of a [`channel`](#channel) that sends values. Create one for each thread with `clone`."
+msgstr "[`channel`](#channel)の、値を送る側です。`clone`で、スレッドごとに1つずつ作ってください。"
+
+#: src/sync.md
+msgid "`Sender::send`"
+msgstr "`Sender::send`"
+
+#: src/sync.md
+msgid "Sends `value`. It does not wait until the value is received."
+msgstr "`value`を送ります。受け取られるまでは待ちません。"
+
+#: src/sync.md
+msgid "If the receiver has been dropped, the value is returned as `Err`."
+msgstr "受け取る側が既に破棄されている場合は、値を`Err`として返します。"
+
+#: src/sync.md
+msgid "`Receiver`"
+msgstr "`Receiver`"
+
+#: src/sync.md
+msgid "The side of a [`channel`](#channel) that receives values. In a `for` loop, it returns the values until all of the senders have been dropped."
+msgstr "[`channel`](#channel)の、値を受け取る側です。`for`では、送る側が全て破棄されるまで値を返します。"
+
+#: src/sync.md
+msgid "`Receiver::recv`"
+msgstr "`Receiver::recv`"
+
+#: src/sync.md
+msgid "Waits for a value. If all of the senders have been dropped and there are no values left, it is `Err`."
+msgstr "値を待ちます。送る側が全て破棄されていて、残っている値もない場合は、`Err`になります。"
+
+#: src/sync.md
+msgid "`Receiver::try_recv`"
+msgstr "`Receiver::try_recv`"
+
+#: src/sync.md
+msgid "Returns a value only if there is one now."
+msgstr "今、値がある場合だけ返します。"
+
+#: src/sync.md
+msgid "`Receiver::recv_timeout`"
+msgstr "`Receiver::recv_timeout`"
+
+#: src/sync.md
+msgid "Waits for a value for at most `timeout`."
+msgstr "最長で`timeout`の間、値を待ちます。"
+
+#: src/sync.md
+msgid "`SendError`"
+msgstr "`SendError`"
+
+#: src/sync.md
+msgid "The error of [`Sender::send`](#sendersend). The receiver has been dropped."
+msgstr "[`Sender::send`](#sendersend)のエラーです。受け取る側が、既に破棄されています。"
+
+#: src/sync.md
+msgid "`value`: The value that was not sent."
+msgstr "`value`: 送れなかった値です。"
+
+#: src/sync.md
+msgid "`RecvError`"
+msgstr "`RecvError`"
+
+#: src/sync.md
+msgid "The error of [`Receiver::recv`](#receiverrecv). All of the senders have been dropped."
+msgstr "[`Receiver::recv`](#receiverrecv)のエラーです。送る側が、既に全て破棄されています。"
+
+#: src/sync.md
+msgid "`TryRecvError`"
+msgstr "`TryRecvError`"
+
+#: src/sync.md
+msgid "The error of [`Receiver::try_recv`](#receivertry_recv)."
+msgstr "[`Receiver::try_recv`](#receivertry_recv)のエラーです。"
+
+#: src/sync.md
+msgid "`Empty`: There are no values now."
+msgstr "`Empty`: 今は値がありません。"
+
+#: src/sync.md
+msgid "`Disconnected`: All of the senders have been dropped."
+msgstr "`Disconnected`: 送る側が、既に全て破棄されています。"
+
+#: src/sync.md
+msgid "`RecvTimeoutError`"
+msgstr "`RecvTimeoutError`"
+
+#: src/sync.md
+msgid "The error of [`Receiver::recv_timeout`](#receiverrecv_timeout)."
+msgstr "[`Receiver::recv_timeout`](#receiverrecv_timeout)のエラーです。"
+
+#: src/sync.md
+msgid "`Timeout`: No values were sent within the time."
+msgstr "`Timeout`: 時間内に値が送られませんでした。"
+
 #: src/thread.md
 msgid "\"waiting\""
 msgstr "\"waiting\""
@@ -5911,8 +6424,8 @@ msgid "If a .NET exception is thrown, only the thread ends, and the exception is
 msgstr ".NETの例外が発生した場合は、そのスレッドだけが終わり、例外の内容を標準エラー出力に表示します。`panic!`は、プログラム全体を終了します。"
 
 #: src/thread.md
-msgid "The threads share the variables that their closures use. If a thread changes a variable while another thread is using it, the result is not predictable. Return the result from the closure instead."
-msgstr "スレッドは、クロージャが使う変数を共有します。他のスレッドが使っている間に変数を変更すると、結果は予測できません。代わりに、クロージャから結果を返してください。"
+msgid "The threads can use the variables outside their closures, but [cannot change them](../syntax/closure.html#closures-on-other-threads). Return the result from the closure, or use the types in [`std::sync`](sync.md)."
+msgstr "スレッドは、クロージャの外側の変数を使えますが、[変更はできません](../syntax/closure.html#別のスレッドで動くクロージャ)。クロージャから結果を返すか、[`std::sync`](sync.md)の型を使ってください。"
 
 #: src/thread.md
 msgid "[`spawn`](#spawn)"
@@ -7116,10 +7629,6 @@ msgid "\"com.example.timer\""
 msgstr "\"com.example.timer\""
 
 #: src/webview.md
-msgid "\"start\""
-msgstr "\"start\""
-
-#: src/webview.md
 msgid "\"tick\""
 msgstr "\"tick\""
 
@@ -7150,10 +7659,6 @@ msgstr "負の数のリテラルのメソッドを呼び出すには、`()`で�
 #: src/primitive/i32.md
 msgid "// 1024\n"
 msgstr "// 1024\n"
-
-#: src/primitive/i32.md
-msgid "// 5\n"
-msgstr "// 5\n"
 
 #: src/primitive/i32.md
 msgid "// -5\n"
@@ -7959,7 +8464,7 @@ msgstr "同じ文字列を返します。"
 
 #: src/primitive/array.md
 msgid "Values of the same type in a row, whose number is fixed. See [Arrays](../../syntax/data-types.html#array-type)."
-msgstr "同じ型の値を並べたもので、数は変えられません。[配列型](../../syntax/data-types.html#array-type)を参照してください。"
+msgstr "同じ型の値を並べたもので、数は変えられません。[配列型](../../syntax/data-types.html#配列型)を参照してください。"
 
 #: src/primitive/array.md
 msgid "To add and remove values, use [`Vec`](../vec.md#vec)."

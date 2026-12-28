@@ -1,12 +1,13 @@
 //! 見つかった誤りの報告
 
 use crate::analysis::borrow::solve::Problem;
-use crate::analysis::borrow::{Access, Body, Local, Place, Segment};
+use crate::analysis::borrow::{Access, Body, LoanId, Local, Place, Segment};
 use crate::error::{e0000, e0030};
 use crate::program::Program;
 use crate::program::types::{RefKind, Type};
-use crate::syntax::token::Token;
+use crate::syntax::token::{Token, TokenKind};
 use std::collections::HashSet;
+use std::ops::Range;
 
 /// 場所の、プログラムでの書き方
 pub(super) fn describe(body: &Body, place: &Place) -> String {
@@ -105,9 +106,27 @@ pub(super) fn report(p: &Program, body: &Body, problems: Vec<Problem>) {
     // 同じ場所の誤りは、1つだけ報告する
     let mut reported = HashSet::new();
     let mut moved = HashSet::new();
+    let mut runs = vec![];
     for problem in problems {
         if !reported.insert(problem.token().as_ptr()) {
             continue;
+        }
+        // `functions.get_Item(1)()`のように、クロージャを取り出して呼び出す場合も、1つだけ報告する
+        if let Problem::Conflict {
+            access: Access::Run(_),
+            token,
+            loan,
+            ..
+        } = &problem
+        {
+            let is_same = |(other, range): &(LoanId, Range<*const Token>)| {
+                let tokens = token.as_ptr_range();
+                other == loan && tokens.start < range.end && range.start < tokens.end
+            };
+            if runs.iter().any(is_same) {
+                continue;
+            }
+            runs.push((*loan, token.as_ptr_range()));
         }
         let at = p.at(problem.token());
         match problem {
@@ -153,8 +172,65 @@ pub(super) fn report(p: &Program, body: &Body, problems: Vec<Problem>) {
                         at,
                         &format!("cannot return a value that refers to {target}"),
                     );
-                    at.help("use `.into_iter()` instead of `.iter()` to move the items");
+                    let is_ref =
+                        (borrowed.token.first()).is_some_and(|token| token.kind == TokenKind::And);
+                    at.help(if is_ref {
+                        "pass the value itself instead of a reference, or copy the items with `System::Linq::Enumerable::ToList`"
+                    } else {
+                        "use `.into_iter()` instead of `.iter()` to move the items"
+                    });
                 }
+            }
+            Problem::Shared { loan, .. } => {
+                let name = describe(body, &body.loans[loan].place);
+                e0000(
+                    at,
+                    &format!("the closure changes `{name}`, but it runs on another thread"),
+                );
+                at.help(
+                    "return the result from the closure, or use the types in `std::sync`, such as `Mutex`",
+                );
+            }
+            Problem::Changed {
+                place,
+                access,
+                loan,
+                ..
+            } => {
+                let name = describe(body, &place);
+                let loan = &body.loans[loan];
+                e0000(
+                    at,
+                    &match access {
+                        Access::Run(_) => format!(
+                            "the closure cannot change `{name}` because another thread may be using it"
+                        ),
+                        Access::Move => {
+                            format!("cannot move `{name}` because another thread may be using it")
+                        }
+                        _ => {
+                            format!("cannot change `{name}` because another thread may be using it")
+                        }
+                    },
+                );
+                at.help(&format!(
+                    "the closure created at line {} uses `{}`. Copy the value to another variable for the closure, or use `std::sync::Mutex`",
+                    line(loan.token),
+                    describe(body, &loan.place)
+                ));
+            }
+            Problem::Kept { place, loan, .. } => {
+                let name = describe(body, &place);
+                e0000(
+                    at,
+                    &format!(
+                        "cannot use `{name}` on another thread, because another closure may change it at the same time"
+                    ),
+                );
+                at.help(&format!(
+                    "the closure created at line {} changes it. Copy the value to another variable first, or use `std::sync::Mutex`",
+                    line(body.loans[loan].token)
+                ));
             }
             Problem::Outside { .. } => {
                 e0000(

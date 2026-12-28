@@ -4,16 +4,18 @@ use crate::analysis::borrow::check_borrows;
 use crate::analysis::flow::{Check, check_flow};
 use crate::analysis::typing::closure::closure_returns_unit;
 use crate::analysis::typing::infer::infer_function;
-use crate::codegen::call::report_result_type;
+use crate::codegen::call::{push_il_call_runtime, report_result_type};
 use crate::codegen::check::check_dropped;
 use crate::codegen::drops::{
     begin_function, declare_owned, end_function, enter_statement, expand, leave_scope,
 };
+use crate::codegen::equality::gen_equality;
 use crate::codegen::gen_il;
 use crate::codegen::glue::gen_glue;
 use crate::codegen::il::{Il, IlClass, IlClassKind, IlEnum, IlFunc, IlFuncKind, IlManifest};
 use crate::codegen::inst::{IlField, Inst};
 use crate::codegen::pattern::variant_tag;
+use crate::codegen::size::{check_sizes, use_type};
 use crate::codegen::stack::{MAX_STACK, max_stack};
 use crate::codegen::trait_item::{gen_trait, gen_trait_functions, gen_trait_impl};
 use crate::codegen::unit::push_il_unit;
@@ -22,11 +24,11 @@ use crate::dotnet::{Dependencies, GUI_ASSEMBLIES, default_frameworks};
 use crate::error::{e0000, e0012};
 use crate::program::class::{Class, EnumDef, VARIANT_TAG, slot_name};
 use crate::program::drops::NeedsDrop;
-use crate::program::function::{Closure, Function};
+use crate::program::function::{Capture, Closure, Function};
 use crate::program::il_types::{STATIC_CLASS, il_class_name, il_name, il_type_name};
 use crate::program::namespace::{NameSpace, is_block};
 use crate::program::object::{Object, ObjectKind, SymbolTable};
-use crate::program::traits::Bound;
+use crate::program::traits::{Bound, StdTrait};
 use crate::program::types::{RRType, Type, TypeParam};
 use crate::program::{Declaration, Program, Reached};
 use crate::standard::{STD_MODULE, is_std};
@@ -66,6 +68,9 @@ pub fn gen_program(program: &Program) -> Il {
         .filter(|im| !is_std(&im.scope))
         .for_each(|im| gen_trait_impl(program, &mut il, im));
     gen_std(program, &mut il);
+    if !program.errors.borrow().any_deny() {
+        check_sizes(program);
+    }
     let adapters = program.adapters.take();
     if !adapters.is_empty() {
         il.classes.push(gen_static_class(
@@ -158,6 +163,7 @@ fn gen_namespace<'a>(
             cl.impls.iter().flat_map(|im| &im.functions),
             |func| func.name.clone(),
         );
+        let funcs = [funcs, gen_equality(program, &cl)].concat();
         il.classes
             .push(gen_struct(&cl, funcs, gen_glue(program, &cl)));
     }
@@ -192,7 +198,8 @@ fn gen_std(program: &Program, il: &mut Il) {
         match reached {
             Reached::Class(cl) => {
                 let glue = gen_glue(program, &cl.borrow());
-                structs.push((cl, glue));
+                let equality = gen_equality(program, &cl.borrow());
+                structs.push((cl, equality, glue));
             }
             Reached::Enum(ed) => il.enums.push(gen_enum(&ed, &ed.path)),
             Reached::Fn(func) => {
@@ -211,14 +218,16 @@ fn gen_std(program: &Program, il: &mut Il) {
             Reached::TraitImpl(im) => gen_trait_impl(program, il, &im),
         }
     }
-    il.classes.extend(structs.into_iter().map(|(cl, glue)| {
-        let funcs = methods
-            .iter()
-            .filter(|(owner, _)| Rc::ptr_eq(owner, &cl))
-            .flat_map(|(_, funcs)| funcs.clone())
-            .collect();
-        gen_struct(&cl.borrow(), funcs, glue)
-    }));
+    il.classes
+        .extend(structs.into_iter().map(|(cl, equality, glue)| {
+            let funcs = methods
+                .iter()
+                .filter(|(owner, _)| Rc::ptr_eq(owner, &cl))
+                .flat_map(|(_, funcs)| funcs.clone())
+                .chain(equality)
+                .collect();
+            gen_struct(&cl.borrow(), funcs, glue)
+        }));
     if !static_funcs.is_empty() {
         il.classes.push(gen_static_class(static_funcs));
     }
@@ -454,9 +463,19 @@ pub(super) fn gen_function(program: &Program, func: &Function, name: String) -> 
         .map(Rc::clone)
         .collect::<Vec<_>>();
 
+    // メソッドやモジュールの中の`main`は、エントリーポイントではない
+    let is_entrypoint = program
+        .namespace
+        .borrow()
+        .find_fn("main")
+        .is_some_and(|main| std::ptr::addr_eq(&*main, func));
+
     begin_function(program);
     let mut body = func.statements.clone();
     let rettype = program.with_body(|| {
+        if is_entrypoint {
+            push_il_call_runtime(program.at(func.token), program, "init_console", &[])?;
+        }
         for param in &func.symbol_table.borrow().objs {
             if !param.borrow().is_param() {
                 continue;
@@ -492,6 +511,9 @@ pub(super) fn gen_function(program: &Program, func: &Function, name: String) -> 
         }
         return None;
     }
+    for obj in &func.symbol_table.borrow().objs {
+        use_type(program.at(func.token), program, &obj.borrow().ty);
+    }
     if max_stack(&insts) > MAX_STACK {
         let at = program.at(func.token);
         e0000(at, "this function needs too many values at the same time");
@@ -514,12 +536,7 @@ pub(super) fn gen_function(program: &Program, func: &Function, name: String) -> 
         name,
         kind: IlFuncKind::Normal,
         is_static: func.is_static || func.extends.is_some() || func.is_trait_fn || is_self_value,
-        // メソッドやモジュールの中の`main`は、エントリーポイントではない
-        is_entrypoint: program
-            .namespace
-            .borrow()
-            .find_fn("main")
-            .is_some_and(|main| std::ptr::addr_eq(&*main, func)),
+        is_entrypoint,
         is_sta_thread: false,
         is_inline: func.is_inline,
         generics: [
@@ -615,5 +632,33 @@ pub(super) fn check_function(program: &Program, func: &Function) -> Option<()> {
     result()?;
     check_flow(program, func, Check::Move);
     check_borrows(program, func);
+    check_captures(program);
     result()
+}
+
+/// 別のスレッドで呼び出すクロージャが、別のスレッドで使えない変数を使わないかを調べる
+fn check_captures(p: &Program) {
+    let closures = p.closures.borrow().clone();
+    let sent = closures.iter().filter(|closure| p.is_sent(closure));
+    let mut reported = vec![];
+    for Capture { obj, token } in sent.flat_map(|closure| &closure.captures) {
+        let obj = obj.borrow();
+        let ty = obj.ty.get_type();
+        if reported.contains(&obj.cell) || p.implements(&ty, StdTrait::Send) {
+            continue;
+        }
+        // 外側のクロージャも、同じ変数を使う
+        reported.push(obj.cell);
+        let at = p.at(token);
+        e0000(
+            at,
+            &format!(
+                "cannot use `{}` on another thread, because `Send` is not implemented for `{ty}`",
+                obj.name
+            ),
+        );
+        if let Some(help) = p.suggest_impl(&ty, &StdTrait::Send.ty()) {
+            at.help(&help);
+        }
+    }
 }

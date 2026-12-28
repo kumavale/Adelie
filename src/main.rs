@@ -5,6 +5,7 @@ mod doc;
 mod dotnet;
 mod embed;
 mod error;
+mod network;
 mod program;
 mod snippet;
 mod source;

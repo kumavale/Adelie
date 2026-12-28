@@ -6,6 +6,7 @@ use crate::codegen::item::{
     check_function, gen_bounds, gen_closures, gen_function, gen_functions, gen_generics,
     gen_static_class,
 };
+use crate::codegen::size::begin_sizes;
 use crate::program::Program;
 use crate::program::function::Function;
 use crate::program::il_types::{STATIC_CLASS, il_class_name, il_type_name};
@@ -348,8 +349,10 @@ pub(super) fn gen_trait_functions<'f, 'a: 'f>(
         // コード生成は型検査が成功していることを前提にしている
         if check_function(program, func).is_some() {
             program.returns_unit.set(returns_unit);
+            begin_sizes(program, Some(func));
             il_funcs.extend(gen_function(program, func, name(func)));
             il.classes.extend(gen_closures(program));
+            begin_sizes(program, None);
             program.returns_unit.set(false);
         }
         program.callables.take();

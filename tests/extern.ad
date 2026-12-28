@@ -51,11 +51,11 @@ fn main() {
     let _r: System::Random = System::Random::.ctor();
     System::Console::WriteLine("ok");
     System::Threading::Tasks::Task::.ctor(hello).RunSynchronously();
-    let mut count = 1;
-    let add = || { count += 1; };
+    let count = std::sync::AtomicI32::new(1);
+    let add = || { count.fetch_add(1); };
     System::Threading::Tasks::Task::.ctor(add).RunSynchronously();
     System::Threading::Tasks::Task::.ctor(|| add()).RunSynchronously();
-    assert_eq!(3, count);
+    assert_eq!(3, count.load());
 }
 
 // stdout:

@@ -12,7 +12,7 @@ use crate::program::member::VEC_METHODS;
 use crate::program::object::SymbolTable;
 use crate::program::resolve::wrong_arity;
 use crate::program::traits::StdTrait;
-use crate::program::types::{Float, Numeric, RRType, RefKind, Type};
+use crate::program::types::{Float, FnKind, Numeric, RRType, RefKind, Type};
 use crate::syntax::ast::{Access, Node, Path};
 use crate::syntax::token::Token;
 use std::cell::RefCell;
@@ -196,7 +196,7 @@ pub(super) fn typing_method_call(
         Ok(())
     };
     if ident == DELEGATE_METHOD
-        && let Type::Closure(params, rettype) | Type::Fn(params, rettype) = parent_ty.get_type()
+        && let Type::Closure(params, rettype) | Type::Fn(_, params, rettype) = parent_ty.get_type()
     {
         let candidates = specify_type_args(
             p.at(token),
@@ -213,7 +213,7 @@ pub(super) fn typing_method_call(
         return Ok(func.result_type());
     }
     if matches!(parent_ty.get_type(), Type::Closure(..)) {
-        infer_default_delegate(p, &parent_ty)?;
+        infer_default_delegate(p, &parent_ty, FnKind::Local)?;
     }
     check_known(p.at(token), &parent_ty.get_type())?;
     match &parent_ty.get_type() {

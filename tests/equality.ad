@@ -1,0 +1,115 @@
+// .NETのライブラリの中で行う比較でも、`Eq`と`Hash`の実装を使う
+
+use std::exception::catch;
+use std::hash::{Hash, Hasher};
+use System::Collections::Generic::{Dictionary, HashSet};
+use System::Linq::Enumerable;
+use System::Object;
+
+// `Hash`がなくても、正しく探せる
+#[derive(Copy)]
+struct Name { text: string }
+impl Eq for Name {
+    fn eq(&self, other: &Name) -> bool { self.text.to_lowercase() == other.text.to_lowercase() }
+}
+// .NETのメソッドと同じ名前の関数を、自分で宣言することもできる
+impl Name {
+    fn Equals(&self, _other: Object) -> bool { false }
+    fn GetHashCode(&self) -> i32 { panic!("not called by .NET") }
+}
+
+// 最後の桁だけが違う値は、同じ値にする
+#[derive(Copy)]
+struct Rounded { value: i32 }
+impl Eq for Rounded {
+    fn eq(&self, other: &Rounded) -> bool { self.value / 10 == other.value / 10 }
+}
+impl Hash for Rounded {
+    fn hash(&self, hasher: &mut Hasher) { (self.value / 10).hash(hasher); }
+}
+
+// 中の値の`Eq`も使う
+#[derive(Copy, Eq)]
+struct Entry { id: i32, name: Name }
+
+#[derive(Copy, Eq)]
+enum Shape { Empty, Named(Name) }
+
+// 型引数の条件がない`impl`
+#[derive(Copy)]
+struct Tagged<T> { tag: i32, value: T }
+impl<T> Eq for Tagged<T> {
+    fn eq(&self, other: &Tagged<T>) -> bool { self.tag == other.tag }
+}
+
+// 型引数によって変わる`Eq`は、.NETからは使えない
+#[derive(Copy)]
+struct Wrapper<T> { value: T, count: i32 }
+impl<T: Eq> Eq for Wrapper<T> {
+    fn eq(&self, other: &Wrapper<T>) -> bool { self.value == other.value }
+}
+
+// `#[derive(Eq)]`は、フィールドを比べる
+#[derive(Copy, Eq)]
+struct Pair<T> { value: T, count: i32 }
+
+fn name(text: string) -> Name { Name { text } }
+
+fn contains<T: Copy>(value: T, other: T) -> bool {
+    let set = HashSet::.ctor();
+    set.Add(value);
+    set.Contains(other)
+}
+
+fn keys() {
+    let ages = Dictionary::<Name, i32>::.ctor();
+    ages.Add(name("Taro"), 20);
+    ages.set_Item(name("TARO"), 21);
+    ages.set_Item(name("Jiro"), 18);
+    assert_eq!(ages.get_Count(), 2);
+    assert_eq!(ages.get_Item(name("taro")), 21);
+    assert!(!ages.ContainsKey(name("Saburo")));
+
+    let values = Vec::from([Rounded { value: 12 }, Rounded { value: 19 }, Rounded { value: 20 }]);
+    assert_eq!(Enumerable::Count(Enumerable::Distinct(&values)), 2);
+    assert!(contains(Rounded { value: 31 }, Rounded { value: 35 }));
+    assert!(!contains(Rounded { value: 31 }, Rounded { value: 41 }));
+}
+
+fn nested() {
+    assert!(contains(Entry { id: 1, name: name("a") }, Entry { id: 1, name: name("A") }));
+    assert!(!contains(Entry { id: 1, name: name("a") }, Entry { id: 2, name: name("A") }));
+    assert!(contains(Shape::Named(name("a")), Shape::Named(name("A"))));
+    assert!(!contains(Shape::Named(name("a")), Shape::Empty));
+    assert!(contains((1, name("a")), (1, name("A"))));
+    assert!(contains(Some(name("a")), Some(name("A"))));
+    assert!(!contains(Some(name("a")), None));
+}
+
+fn objects() {
+    let object = name("a") as Object;
+    assert!(object.Equals(name("A") as Object));
+    assert!(!object.Equals(name("b") as Object));
+    // 型が違う場合は、`eq`を呼び出さない
+    assert!(!object.Equals("a" as Object));
+    assert!(!object.Equals(Rounded { value: 1 } as Object));
+    assert_eq!(object.GetHashCode(), (name("b") as Object).GetHashCode());
+}
+
+fn generics() {
+    assert!(contains(Tagged { tag: 1, value: "a" }, Tagged { tag: 1, value: "b" }));
+    assert!(!contains(Tagged { tag: 1, value: "a" }, Tagged { tag: 2, value: "a" }));
+    assert!(contains(Pair { value: "a", count: 1 }, Pair { value: "a", count: 1 }));
+    assert!(!contains(Pair { value: "a", count: 1 }, Pair { value: "a", count: 2 }));
+
+    let wrapper = Wrapper { value: "a", count: 1 };
+    assert!(wrapper == Wrapper { value: "a", count: 2 });
+    assert!(catch(|| contains(wrapper, Wrapper { value: "a", count: 2 })).is_err());
+}
+
+fn main() {
+    keys();
+    nested();
+    objects();
+    generics();
+}

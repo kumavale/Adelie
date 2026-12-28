@@ -25,6 +25,9 @@ pub struct Dir {
     files: Dictionary<string, i32>,
 }
 
+// 作った後で、中身が変わることはない
+impl Send for Dir {}
+
 impl Dir {
     pub(crate) fn new() -> Dir { Dir { files: Dictionary::.ctor() } }
 

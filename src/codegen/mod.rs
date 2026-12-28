@@ -5,6 +5,7 @@ mod call;
 mod check;
 mod control;
 pub mod drops;
+mod equality;
 mod field;
 mod for_loop;
 mod glue;
@@ -14,6 +15,7 @@ pub mod item;
 mod literal;
 mod operator;
 mod pattern;
+pub mod size;
 mod stack;
 mod trait_item;
 mod try_op;
@@ -36,6 +38,7 @@ use crate::codegen::operator::{
     gen_il_assign, gen_il_binaryop, gen_il_cast, gen_il_deref, gen_il_shortcircuitop,
     gen_il_unaryop,
 };
+use crate::codegen::size::use_type;
 use crate::codegen::try_op::gen_il_try;
 use crate::codegen::unit::push_il_unit;
 use crate::codegen::variable::{
@@ -196,6 +199,9 @@ pub fn gen_il(node: Node, p: &Program, access: Access) -> Result<RRType> {
         && !is_place
     {
         drops::guard(p, &ty.get_type(), false);
+    }
+    if let Ok(ty) = &ty {
+        use_type(p.at(token), p, ty);
     }
     ty
 }

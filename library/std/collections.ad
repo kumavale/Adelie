@@ -24,6 +24,7 @@
 use crate::fmt::{Debug, Formatter};
 use crate::hash::{Hash, Hasher};
 use crate::rt;
+use crate::rt::hash::hash_of;
 use crate::slice::Collection;
 use crate::vec::IntoIter;
 
@@ -369,12 +370,6 @@ impl<K: Debug, V: Debug> Debug for HashMap<K, V> {
         for (key, value) in self { f.entry(key, value); }
         f.end();
     }
-}
-
-fn hash_of<K: Hash>(key: &K) -> i32 {
-    let mut hasher = Hasher::new();
-    key.hash(&mut hasher);
-    hasher.finish()
 }
 
 /// Values without duplicates. Whether a value is included can be found out quickly.

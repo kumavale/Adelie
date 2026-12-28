@@ -7,6 +7,7 @@
 //!     `<` Type ( `,` Type ) * `,` ? `>`
 //! Type :
 //!     TypeNoBounds
+//!   | FunctionType `+` `Send`
 //! TypeNoBounds :
 //!     TYPES
 //!   | ReferenceType
@@ -14,9 +15,9 @@
 //!   | ArrayType
 //!   | TupleType
 //! TupleType :
-//!     `(` ( TypeNoBounds ( `,` TypeNoBounds ) * `,` ? ) ? `)`
+//!     `(` ( Type ( `,` Type ) * `,` ? ) ? `)`
 //! ArrayType :
-//!     `[` TypeNoBounds `;` INTEGER_LITERAL `]`
+//!     `[` Type `;` INTEGER_LITERAL `]`
 //! ReferenceType :
 //!     `&` TypeNoBounds
 //! FunctionType :
@@ -29,7 +30,9 @@ use crate::error::{Location, e0000, e0002, e0008};
 use crate::program::assoc::{AssocType, assoc_name};
 use crate::program::class::{Impl, ImplKind};
 use crate::program::resolve::named_type::NamedType;
-use crate::program::types::{MAX_ARRAY_LEN, MAX_FN_PARAMS, MAX_TUPLE_LEN, RRType, RefKind, Type};
+use crate::program::types::{
+    FnKind, MAX_ARRAY_LEN, MAX_FN_PARAMS, MAX_TUPLE_LEN, RRType, RefKind, Type,
+};
 use crate::standard::is_std;
 use crate::syntax::ast::Path;
 use crate::syntax::keyword::Keyword;
@@ -40,9 +43,41 @@ impl<'a> Parser<'a> {
     /// 関数の中で書く型。推論できる部分は、`_`で省略できる
     pub(super) fn inferred_type(&mut self) -> Option<RRType> {
         self.allow_placeholder = true;
-        let ty = self.type_no_bounds();
+        let ty = self.any_type();
         self.allow_placeholder = false;
         ty
+    }
+
+    /// `fn() + Send`も書ける場所の型
+    pub(super) fn any_type(&mut self) -> Option<RRType> {
+        let begin = self.idx;
+        let ty = self.type_no_bounds()?;
+        if !self.check(TokenKind::Plus) {
+            return Some(ty);
+        }
+        let (kind, inner) = match ty.get_type() {
+            Type::Ptr(kind, inner) => (Some(kind), inner.get_type()),
+            ty => (None, ty),
+        };
+        let Type::Fn(_, params, rettype) = inner else {
+            return Some(ty);
+        };
+        self.bump();
+        let bound_idx = self.idx;
+        let bound = self.parse_path();
+        let at = self.at(bound_idx..self.idx);
+        if !matches!(&bound.segments[..], [name] if name == "Send") {
+            e0000(at, "only `Send` can be added to a function type");
+        } else if let Some(kind) = kind {
+            e0000(
+                self.at(begin..self.idx),
+                "`+ Send` cannot be written after a reference",
+            );
+            self.at(begin..self.idx).help(&format!(
+                "enclose the function type in parentheses: `{kind}(fn(..) + Send)`"
+            ));
+        }
+        Some(RRType::new(Type::Fn(FnKind::Send, params, rettype)))
     }
 
     /// `()`があれば読み進める
@@ -172,7 +207,7 @@ impl<'a> Parser<'a> {
         let mut has_comma = false;
         while !self.eat_close(Delimiter::Parenthesis) {
             let type_idx = self.idx;
-            let ty = self.type_no_bounds()?;
+            let ty = self.any_type()?;
             let type_end = self.idx;
             has_comma = self.eat(TokenKind::Comma);
             if matches!(ty.get_type(), Type::Ptr(..)) && (has_comma || !types.is_empty()) {
@@ -210,7 +245,7 @@ impl<'a> Parser<'a> {
     /// `[T; 3]`の、`[`より後ろ
     fn parse_array_type(&mut self) -> Option<RRType> {
         let begin = self.idx - 1;
-        let ty = self.type_no_bounds()?;
+        let ty = self.any_type()?;
         if self.eat(TokenKind::CloseDelim(Delimiter::Bracket)) {
             let at = self.at(begin..self.idx);
             e0000(at, "slices are not supported yet");
@@ -381,7 +416,7 @@ impl<'a> Parser<'a> {
                 self.idx += 2;
             }
             let param_idx = self.idx;
-            let param = self.type_no_bounds()?;
+            let param = self.any_type()?;
             if let Type::Ptr(_, ty) = param.get_type()
                 && matches!(ty.get_type(), Type::Ptr(..))
             {
@@ -401,11 +436,11 @@ impl<'a> Parser<'a> {
         }
         self.check_fn_params(begin, params.len());
         let rettype = if self.eat(TokenKind::RArrow) {
-            self.parse_return_type()?
+            self.parse_return_type(Self::type_no_bounds)?
         } else {
             RRType::new(Type::Unit)
         };
-        Some(RRType::new(Type::Fn(params, rettype)))
+        Some(RRType::new(Type::Fn(FnKind::Local, params, rettype)))
     }
 
     /// `begin`から始まる`fn`型やクロージャの、仮引数の数を調べる
@@ -420,12 +455,15 @@ impl<'a> Parser<'a> {
         }
     }
 
-    /// 戻り値の型の、`->`より後ろ
-    pub(super) fn parse_return_type(&mut self) -> Option<RRType> {
+    /// 戻り値の型の、`->`より後ろ。`!`以外の型は、`parse`で読む
+    pub(super) fn parse_return_type(
+        &mut self,
+        parse: fn(&mut Self) -> Option<RRType>,
+    ) -> Option<RRType> {
         if self.eat(TokenKind::Not) {
             Some(RRType::new(Type::Never))
         } else {
-            self.type_no_bounds()
+            parse(self)
         }
     }
 
@@ -514,7 +552,7 @@ impl<'a> Parser<'a> {
             return Some(args);
         }
         loop {
-            args.push(self.type_no_bounds()?);
+            args.push(self.any_type()?);
             if !self.eat(TokenKind::Comma) || self.check(TokenKind::Gt) {
                 break;
             }

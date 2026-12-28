@@ -301,7 +301,7 @@ impl<'a> Parser<'a> {
             }
             ImplKind::Trait => {
                 self.expect(TokenKind::Assign);
-                self.type_no_bounds()
+                self.any_type()
             }
             ImplKind::TraitDef => {
                 if self.check(TokenKind::Colon) {

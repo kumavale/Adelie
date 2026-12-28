@@ -1,6 +1,7 @@
 use System::Collections::Generic::IEnumerable;
 
 enum Color { Red, Green }
+#[derive(Copy)]
 struct Point { x: i32 }
 
 /// コピーできる値は、変換した後も使える

@@ -6,6 +6,7 @@
 //! 2. `solve`は、それぞれの場所で、後で使う変数と、変数に入っている可能性がある参照を求めて、誤りを探す
 //! 3. `report`は、見つかった誤りを報告する
 
+mod alias;
 mod call;
 mod content;
 mod effect;
@@ -142,6 +143,8 @@ struct Argument {
     content: Content,
     /// 呼び出すクロージャか
     is_callee: bool,
+    /// 他の引数を入れて、後で取り出すことがある、.NETのオブジェクトの場合は、入れることができるもの
+    store: Option<Content>,
 }
 
 /// 変数と参照の使い方。`Vec`を持つものは、入っている変数の全てを表す
@@ -186,7 +189,11 @@ enum Step<'t> {
         call: &'t [Token],
         /// `Drop`が呼び出すのか
         is_drop: bool,
+        /// 呼び出した関数が終わった後も、クロージャを使うことがあるか
+        is_kept: bool,
     },
+    /// 別のスレッドで呼び出すことがあるクロージャを作った
+    Share { value: LocalId, token: &'t [Token] },
     /// `args`を渡して、関数を呼び出す
     Call {
         args: Vec<Argument>,

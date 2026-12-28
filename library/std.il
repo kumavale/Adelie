@@ -754,6 +754,40 @@
         ret
     }
 
+    // `Box`の中の値のアドレス
+    .method public static hidebysig !!T& 'content'<T>(object 'box') cil managed {
+        .maxstack 1
+        ldarg 'box'
+        castclass class 'box`1'<!!T>
+        ldflda !0 class 'box`1'<!!T>::'value'
+        ret
+    }
+
+    // `gate`の錠を掛けている間に、`f`を呼び出した結果。例外が発生した場合も、錠を外す
+    .method public static hidebysig !!T 'locked'<T>(object gate, class [System.Runtime]System.Func`1<!!T> f) cil managed {
+        .maxstack 2
+        .locals init (!!T 'value', bool is_taken)
+        .try {
+            ldarg gate
+            ldloca is_taken
+            call void [System.Threading]System.Threading.Monitor::Enter(object, bool&)
+            ldarg f
+            callvirt instance !0 class [System.Runtime]System.Func`1<!!T>::Invoke()
+            stloc 'value'
+            leave IL_end
+        } finally {
+            ldloc is_taken
+            brfalse IL_exited
+            ldarg gate
+            call void [System.Threading]System.Threading.Monitor::Exit(object)
+        IL_exited:
+            endfinally
+        }
+    IL_end:
+        ldloc 'value'
+        ret
+    }
+
     .method public static hidebysig object 'into_object'<T>(!!T 'value') cil managed {
         .maxstack 1
         ldarg 'value'

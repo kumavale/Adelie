@@ -1,5 +1,6 @@
 //! 型が決まった後の検査
 
+use crate::codegen::size::use_callee;
 use crate::error::{Location, Result, e0000, e0012};
 use crate::program::Program;
 use crate::program::assoc::is_assoc_name;
@@ -26,6 +27,12 @@ pub(super) fn check_storable(at: Location, ty: &Type, container: &str) {
 
 /// ジェネリックな関数や、ジェネリックな型に属する関数の型引数を調べる。`Callee::witnesses`も決める
 pub(super) fn check_callee(at: Location, p: &Program, callee: &mut Callee) -> Result<()> {
+    find_witnesses(at, p, callee)?;
+    use_callee(at, p, callee);
+    Ok(())
+}
+
+fn find_witnesses(at: Location, p: &Program, callee: &mut Callee) -> Result<()> {
     let Some(declared) = &callee.declared else {
         return Ok(());
     };
@@ -223,8 +230,9 @@ pub(super) fn check_instance(at: Location, p: &Program, ty: &Type) -> Result<()>
     Ok(())
 }
 
-/// 後始末が必要な型は、.NETのジェネリックな型や関数の型引数にできない。
-/// .NETは値を複製するので、受け取った値の後始末をすると、同じ値の後始末を何度もすることになる
+/// `Copy`ではない型は、.NETのジェネリックな型や関数の型引数にできない。
+/// .NETは値を複製するので、`Dictionary`などから、同じ値を何度も取り出せる。
+/// 後始末が必要な場合は、同じ値の後始末を何度もすることになる
 fn check_foreign_args(at: Location, p: &Program, name: &str, types: &[RRType]) -> Result<()> {
     for ty in types {
         let ty = ty.get_type();
@@ -241,8 +249,47 @@ fn check_foreign_args(at: Location, p: &Program, name: &str, types: &[RRType]) -
             |method| format!(".NET does not know when to call its `{method}`"),
             &help,
         )?;
+        let action = format!("use `{ty}` in `{name}` of .NET");
+        check_duplicated(at, p, &ty, &action, &suggest_std(name))?;
     }
     Ok(())
+}
+
+/// .NETのコレクションの代わりに使う、標準ライブラリの型
+fn suggest_std(name: &str) -> String {
+    let instead = match name {
+        "Dictionary" | "SortedDictionary" | "SortedList" => "std::collections::HashMap",
+        "HashSet" | "SortedSet" => "std::collections::HashSet",
+        "Queue" | "LinkedList" => "std::collections::VecDeque",
+        "Stack" | "List" => "Vec",
+        "PriorityQueue" => "std::collections::BinaryHeap",
+        "Task" | "Run" | "FromResult" => "std::thread::spawn",
+        _ => return "use the methods of `Vec` and `Iterator`, or a `for` loop".to_string(),
+    };
+    format!("use `{instead}` instead")
+}
+
+/// .NETは値を複製するので、`Copy`ではない`ty`型の値を扱う`action`ができないことを報告する
+pub(super) fn check_duplicated(
+    at: Location,
+    p: &Program,
+    ty: &Type,
+    action: &str,
+    help: &str,
+) -> Result<()> {
+    // 標準ライブラリは、値を複製しないように書いてある
+    if p.implements(ty, StdTrait::Copy) || is_std(&p.current_mod.borrow()) {
+        return Ok(());
+    }
+    e0000(
+        at,
+        &format!(
+            "cannot {action}, because .NET copies the values, but `{ty}` does not implement `Copy`"
+        ),
+    );
+    let by_copy = p.suggest_copy_impl(ty);
+    at.help(by_copy.as_deref().unwrap_or(help));
+    Err(())
 }
 
 /// `ty`型の値に後始末が必要な場合は、いつ使い終わるのか分からなくなる`action`ができないので、エラーを報告する。

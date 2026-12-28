@@ -35,7 +35,7 @@ cargo run -- build --emit il --output target/ examples/fizzbuzz.ad
 
 1. `source.rs` loads the files, including the ones of `mod name;`, and `syntax/lexer.rs` splits them into tokens.
 2. `syntax/parser` creates the AST (`syntax/ast.rs`) and registers the items in `Program` (`program`). `embed.rs` reads the files of `include_str!` and so on. `program/resolve` finds what a name refers to, and `program/traits` handles the traits and their implementations.
-3. `codegen/item.rs` processes each function: `analysis/flow` checks that the variables are initialized, `analysis/typing` infers and checks the types, `analysis/flow` checks that moved values are not used, `analysis/borrow` checks that values are not changed while they are borrowed, and `codegen` generates the IL (`codegen/il.rs`) from the instructions (`codegen/inst.rs`), including the calls of `drop` for the values that are not used anymore (`codegen/drops.rs`). If there are no errors, `analysis/unused.rs` checks that every variable is used.
+3. `codegen/item.rs` processes each function: `analysis/flow` checks that the variables are initialized, `analysis/typing` infers and checks the types, `analysis/flow` checks that moved values are not used, `analysis/borrow` checks that values are not changed while they are borrowed or used by another thread, and `codegen` generates the IL (`codegen/il.rs`) from the instructions (`codegen/inst.rs`), including the calls of `drop` for the values that are not used anymore (`codegen/drops.rs`). If there are no errors, `analysis/unused.rs` checks that every variable is used.
 4. `dotnet` assembles the IL with ilasm, and `dotnet/apphost.rs` creates the executable file.
 
 `adelie doc` only reads the tokens of the files with `doc/extract.rs`, and writes the pages with `doc/render.rs`.
@@ -65,7 +65,7 @@ People compile programs written by others, so do not trust the source files, the
 - Wrong input must be reported as an error. Do not use `unwrap`, indexing or unchecked arithmetic on values read from a file unless they have been checked, and make sure that every loop and recursion ends, even if a `.dll` contains circular references. In `syntax/parser`, recurse only through `Parser::nested`, which limits the depth.
 - Escape everything that comes from the input: names in the IL with `escape_il_name`, strings in the IL with `Inst::Ldstr`, and text shown in the terminal with `printable`.
 - Start other programs with `std::process::Command` and separate arguments, never through a shell. Pass paths with `to_argument`, so that they are not taken as options. Do not search for programs in the current directory or in relative paths.
-- The compiler must not access the network, including network paths such as `\\server\share`.
+- The compiler must not access the network, including network paths such as `\\server\share` and the symbolic links to them. Call `check_links` in `src/network.rs` before opening a file or checking if it exists.
 - Create temporary files only in `TempDir`, which other users cannot access.
 - In the workflows, give each job only the permissions that it needs, and pass values to `run` through `env` instead of `${{ }}`.
 - Add a test that reproduces the problem when fixing a vulnerability.

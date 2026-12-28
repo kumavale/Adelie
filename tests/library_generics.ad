@@ -1,5 +1,6 @@
 // .NETの、ジェネリックな型とメソッド
 
+use std::sync::AtomicI32;
 use System::{Activator, Comparison, EventHandler, Lazy, Nullable, Object, String, Tuple, ValueTuple};
 use System::Collections::Generic::*;
 use System::Collections::Immutable::ImmutableList;
@@ -7,9 +8,11 @@ use System::Linq::Enumerable;
 use System::Text::StringBuilder;
 use System::Threading::Tasks::Task;
 
+#[derive(Copy)]
 struct Point { x: i32, y: i32 }
 impl Point { fn sum(&self) -> i32 { self.x + self.y } }
 
+#[derive(Copy)]
 enum Color { Red, Green }
 
 struct Table { rows: Dictionary<string, Point>, colors: List<Color> }
@@ -69,13 +72,11 @@ fn nested() {
     assert_eq!(11, table.get("b"));
     assert_eq!(0, table.colors.len());
 
-    let outer: Dictionary<string, Dictionary<i32, Vec<string>>> = Dictionary::.ctor();
+    let outer: Dictionary<string, Dictionary<i32, Option<string>>> = Dictionary::.ctor();
     let inner = Dictionary::.ctor();
-    let mut v = Vec::new();
-    v.push("deep");
-    inner.Add(1, v);
+    inner.Add(1, Some("deep"));
     outer.Add("x", inner);
-    assert_eq!("deep", outer.get_Item("x").get_Item(1)[0]);
+    assert_eq!("deep", outer.get_Item("x").get_Item(1).unwrap());
     let count = |key| outer.get_Item(key).get_Count();
     assert_eq!(1, count("x"));
 }
@@ -173,7 +174,7 @@ fn interfaces() {
     // `IEnumerable<string>`は、`IEnumerable<Object>`として使える
     assert_eq!(2, count("a b".Split(' ')));
     let e = numbers() as IEnumerable<_>;
-    assert_eq!(1, (e as Vec<i32>)[1]);
+    assert_eq!(1, Enumerable::ToList(e)[1]);
     let d = Dictionary::<i32, i32>::.ctor() as Object as IDictionary<i32, i32>;
     d.Add(1, 2);
     assert_eq!(1, d.get_Count());
@@ -232,11 +233,12 @@ fn delegates() {
     let lazy = Lazy::.ctor(|| { called += 1; 5 });
     assert_eq!(10, lazy.get_Value() + lazy.get_Value());
     assert_eq!(1, called);
-    let task = Task::Run(|| numbers());
-    assert_eq!(3, task.get_Result().len());
-    let task = Task::Run(|| { called += 1; });
+    let task = Task::Run(|| numbers().len());
+    assert_eq!(3, task.get_Result());
+    let started = AtomicI32::new(called);
+    let task = Task::Run(|| { started.fetch_add(1); });
     task.Wait();
-    assert_eq!(2, called);
+    assert_eq!(2, started.load());
 }
 
 fn tasks() {

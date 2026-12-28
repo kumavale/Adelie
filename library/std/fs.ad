@@ -91,6 +91,9 @@ pub struct File {
     writer: Option<StreamWriter>,
 }
 
+// クロージャでは使えないので、1つのスレッドだけが使う
+impl Send for File {}
+
 impl File {
     /// Opens the file for reading.
     pub fn open(path: string) -> Result<File, Error> {

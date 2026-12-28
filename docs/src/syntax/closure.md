@@ -72,6 +72,8 @@ fn main() {
 }
 ```
 
+The same applies to the closures stored in the fields of structs, a `Vec`, or [.NET objects](dotnet-library.md#closures).
+
 If a variable that a closure uses is moved, you cannot call the closure until you assign a new value to the variable.
 
 ```rust
@@ -143,6 +145,59 @@ fn repeater<T: Copy + Display>(value: T) -> fn(i32) -> string {
 }
 ```
 
+## Closures on other threads
+
+A closure that runs on another thread, such as the one passed to [`std::thread::spawn`](../std/thread.html#spawn), can use the variables of the outer function, but cannot change them. Otherwise, several threads could use a variable while one of them is changing it. Return the result from the closure instead.
+
+```rust
+use std::thread;
+
+fn main() {
+    let numbers = Vec::from([1, 2, 3]);
+    let mut sum = 0;
+    thread::spawn(|| { sum = numbers.iter().sum(); });  // compile error
+
+    let handle = thread::spawn(|| numbers.iter().sum());
+    println!(numbers.len());  // 3
+    println!(handle.join().unwrap());  // 6
+}
+```
+
+The outer function cannot change or move the variables either, once the closure is passed to another thread. This is the same after `join`. If you want to change a variable, let the closure use a copy of it.
+
+```rust
+use std::thread;
+
+fn main() {
+    let mut count = 1;
+    count += 1;
+    let copy = count;
+    let handle = thread::spawn(|| copy * 10);
+    count += 1;
+    println!("{} {}", handle.join().unwrap(), count);  // 20 3
+
+    thread::spawn(|| println!(count));
+    count += 1;  // compile error
+}
+```
+
+To change a value from several threads, or to send values while the threads are running, use [`std::sync`](../std/sync.html).
+
+```rust
+use std::sync::Mutex;
+use std::thread;
+
+fn main() {
+    let words = Mutex::new(Vec::new());
+    let handle = thread::spawn(|| words.lock(|words| words.push("a")));
+    words.lock(|words| words.push("b"));
+    handle.join().unwrap();
+    println!(words.lock(|words| words.len()));  // 2
+}
+```
+
+The types of the variables must implement [`Send`](standard-trait.md#send). Most of the types do.
+
 ## Function types
 
 The type of a function or a closure is written as `fn(types of the parameters) -> type of the return value`. If there is no return value, omit `->` and everything after it.
@@ -181,6 +236,31 @@ fn compose(f: fn(i32) -> i32, g: fn(i32) -> i32) -> fn(i32) -> i32 {
 }
 fn double(x: i32) -> i32 { x * 2 }
 ```
+
+The type of a closure that can [run on another thread](#closures-on-other-threads) is `fn() + Send`. A closure of the type `fn()` may change its variables, so it cannot be passed to another thread. A closure of the type `fn() + Send` can also be used as `fn()`.
+
+```rust
+use std::thread;
+
+fn main() {
+    let name = "Adelie";
+    run_twice(|| println!("Hello, {name}!"));
+
+    let job: fn() = || println!("Hello!");
+    run_twice(job);  // compile error
+}
+fn run_twice(job: fn() + Send) {
+    thread::spawn(job).join().unwrap();
+    job();
+}
+```
+
+```text
+Hello, Adelie!
+Hello, Adelie!
+```
+
+If there is a return value, write `+ Send` after it, as in `fn(i32) -> string + Send`. If the return value itself is such a closure, enclose its type in parentheses, as in `fn() -> (fn() + Send)`. Parentheses are also necessary for a reference, as in `&(fn() + Send)`.
 
 Functions declared with `fn` can also be used as values, like `double` in the example above.  
 [Generic functions](generics.md) can be used if you write the type arguments, as in `id::<i32>`, or if the type they are assigned to determines them.  

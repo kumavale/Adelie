@@ -1,14 +1,14 @@
 //! 型推論
 
 use crate::analysis::typing::closure::{
-    check_callable, delegate_signature, infer_body, infer_closures, infer_default_delegate,
-    infer_delegate, takes_same,
+    check_callable, delegate_signature, find_sent_callable, infer_body, infer_closures,
+    infer_default_delegate, infer_delegate, takes_same,
 };
 use crate::error::{Location, Result, e0000};
 use crate::program::callee::{Callee, Projection};
 use crate::program::function::Function;
 use crate::program::traits::Bound;
-use crate::program::types::{Float, Numeric, RRType, Type, TypeArgs};
+use crate::program::types::{Float, FnKind, Numeric, RRType, Type, TypeArgs};
 use crate::program::{Declaration, Program};
 use std::cell::Cell;
 use std::rc::Rc;
@@ -29,16 +29,16 @@ fn infer_within(p: &Program, source: &RRType, target: &RRType, rest: &Cell<usize
     }
     match (&source.get_type(), &target.get_type()) {
         // ライブラリの関数の`System.Action`は、プログラムでは`fn`型になる
-        (Type::Action(params), _) => infer_within(
+        (Type::Action(kind, params), _) => infer_within(
             p,
-            &RRType::new(Type::Fn(params.clone(), RRType::new(Type::Unit))),
+            &RRType::new(Type::Fn(*kind, params.clone(), RRType::new(Type::Unit))),
             target,
             rest,
         ),
-        (_, Type::Action(params)) => infer_within(
+        (_, Type::Action(kind, params)) => infer_within(
             p,
             source,
-            &RRType::new(Type::Fn(params.clone(), RRType::new(Type::Unit))),
+            &RRType::new(Type::Fn(*kind, params.clone(), RRType::new(Type::Unit))),
             rest,
         ),
         (Type::Never, _) => (),
@@ -67,7 +67,9 @@ fn infer_within(p: &Program, source: &RRType, target: &RRType, rest: &Cell<usize
             }
         }
         (_, Type::Closure(params, rettype)) => infer_delegate(p, source, target, params, rettype),
-        (Type::Fn(lparams, lret), Type::Fn(rparams, rret)) if lparams.len() == rparams.len() => {
+        (Type::Fn(_, lparams, lret), Type::Fn(_, rparams, rret))
+            if lparams.len() == rparams.len() =>
+        {
             lparams
                 .iter()
                 .zip(rparams)
@@ -201,8 +203,15 @@ pub fn infer_function(p: &Program, func: &Function) -> Result<()> {
             .find(|callable| matches!(callable.ty.get_type(), Type::Closure(..)))
             .cloned()
     };
-    while let Some(callable) = next() {
-        infer_default_delegate(p, &callable.ty)?;
+    loop {
+        let (ty, kind) = if let Some(ty) = find_sent_callable(p) {
+            (ty, FnKind::Send)
+        } else if let Some(callable) = next() {
+            (callable.ty, FnKind::Local)
+        } else {
+            break;
+        };
+        infer_default_delegate(p, &ty, kind)?;
     }
     check_sizes(p)?;
     p.callables
@@ -218,7 +227,10 @@ pub(super) fn conversion(p: &Program, from: &Type, to: &Type) -> Option<usize> {
     };
     let expect = match delegate_signature(p, to) {
         Ok(expect) => expect,
-        Err(None) => return p.conversion(&Type::Fn(params.clone(), rettype.clone()), to),
+        Err(None) => {
+            let from = Type::Fn(FnKind::Send, params.clone(), rettype.clone());
+            return p.conversion(&from, to);
+        }
         Err(Some(_)) => return None,
     };
     let (rettype, expect_ret) = (rettype.get_type(), expect.rettype.get_type());

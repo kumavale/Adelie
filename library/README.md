@@ -14,6 +14,7 @@ The standard library of Adelie, which is embedded in the compiler. See the [docs
 - To make a name available without `use`, add it to [prelude.ad](std/prelude.ad) with `pub use`
 - Describe every public item with `///`, and every public module with `//!`, in English. See [docs/README.md](../docs/README.md#standard-library) for how they are published
 - Declare the items that are built into the compiler with `#[builtin]`, and add `#[hidden]` to the public items that are not for the users, such as the ones used by `#[derive(..)]`. Both attributes are only for the docs
+- The compiler does not check whether the closures in the standard library are safe on other threads. If a function runs or keeps a closure on another thread, receive it as `fn() + Send`. If a type contains a .NET object but can be used by several threads, implement `Send` for it, and add it to [send.ad](../tests/send.ad)
 - `cargo test` checks the whole library, including the items that are not used by any program, and the code in the descriptions
 
 ## LICENSE

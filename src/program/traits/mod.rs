@@ -7,6 +7,7 @@
 mod check;
 mod possible;
 pub mod search;
+pub mod send;
 mod suggest;
 
 use crate::program::assoc::{AssocItem, AssocType, is_assoc_name};
@@ -42,13 +43,14 @@ pub enum StdTrait {
     Neg,
     Ord,
     Rem,
+    Send,
     Step,
     Sub,
     ToJson,
 }
 
 impl StdTrait {
-    const ALL: [StdTrait; 20] = [
+    const ALL: [StdTrait; 21] = [
         StdTrait::Add,
         StdTrait::Clone,
         StdTrait::Collection,
@@ -66,6 +68,7 @@ impl StdTrait {
         StdTrait::Neg,
         StdTrait::Ord,
         StdTrait::Rem,
+        StdTrait::Send,
         StdTrait::Step,
         StdTrait::Sub,
         StdTrait::ToJson,
@@ -91,6 +94,7 @@ impl StdTrait {
             StdTrait::Neg => ("ops", "Neg"),
             StdTrait::Ord => ("cmp", "Ord"),
             StdTrait::Rem => ("ops", "Rem"),
+            StdTrait::Send => ("marker", "Send"),
             StdTrait::Step => ("iter", "Step"),
             StdTrait::Sub => ("ops", "Sub"),
             StdTrait::ToJson => ("json", "ToJson"),
@@ -415,7 +419,9 @@ fn corresponding_parts(l: &Type, r: &Type) -> Option<Vec<(RRType, RRType)>> {
         {
             Some(vec![(l.clone(), r.clone())])
         }
-        (Type::Fn(lparams, lret), Type::Fn(rparams, rret) | Type::Closure(rparams, rret))
+        // `fn()`と`fn() + Send`も、違う型になる
+        (Type::Fn(lkind, ..), Type::Fn(rkind, ..)) if lkind != rkind => None,
+        (Type::Fn(_, lparams, lret), Type::Fn(_, rparams, rret) | Type::Closure(rparams, rret))
             if lparams.len() == rparams.len() =>
         {
             Some([zip(lparams, rparams), vec![(lret.clone(), rret.clone())]].concat())

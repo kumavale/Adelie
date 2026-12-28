@@ -3,7 +3,8 @@
 //! .NETのライブラリは、.NET SDKに含まれる参照用のアセンブリ(`packs/*.Ref`)から読む
 
 use crate::dotnet::metadata::{AttributeCtors, Metadata, Method, Scope, TypeDef, TypeToken};
-use crate::dotnet::{STD_NAME, nuget_packages};
+use crate::dotnet::{STD_NAME, io_error, nuget_packages};
+use crate::network::{check_links, is_network_path};
 use std::cell::OnceCell;
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -643,14 +644,6 @@ pub struct LinkedAssembly {
     pub meta: Metadata,
 }
 
-/// ネットワークの先にあるファイルのパスか。Windowsでは、ファイルがあるかを調べるだけで、相手に認証の情報を送ってしまう
-pub fn is_network_path(path: &str) -> bool {
-    let is_separator = |c| matches!(c, '/' | '\\');
-    // e.g. `\\server\share`, `\\?\UNC\server\share`, `\??\UNC\server\share`
-    path.strip_prefix(is_separator)
-        .is_some_and(|rest| rest.starts_with(|c| is_separator(c) || c == '?'))
-}
-
 /// アセンブリの名前として使えるか。パスになるものと、ILに書けないものは使えない
 pub fn is_valid_assembly_name(name: &str) -> bool {
     let is_invalid =
@@ -671,6 +664,7 @@ pub fn load_linked(
         .map(|name| dir.join(name))
         .collect::<Vec<_>>();
     while let Some(path) = paths.pop() {
+        check_links(&path).map_err(|e| io_error(&path, e))?;
         if !path.is_file() || linked.iter().any(|linked| linked.path == path) {
             continue;
         }

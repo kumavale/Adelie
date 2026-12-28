@@ -3,7 +3,7 @@
 use crate::codegen::call::{
     check_foreign, push_il_call_runtime, push_il_new_owned, push_il_owned_content, push_il_trait_fn,
 };
-use crate::codegen::check::{check_dropped, check_type};
+use crate::codegen::check::{check_dropped, check_duplicated, check_type};
 use crate::codegen::control::gen_il_condition;
 use crate::codegen::drops::Operands;
 use crate::codegen::field::gen_il_assign_field;
@@ -95,12 +95,18 @@ pub(super) fn gen_il_cast(
         return Err(());
     }
     if let Some(inst) = foreign_cast_inst(p, &old_type, &new_type.get_type()) {
-        check_foreign(p, token, &old_type);
+        check_foreign(p, token, &old_type, &new_type.get_type());
         if matches!(inst, Inst::UnboxAny(_)) {
             check_unboxed(p, token, &new_type.get_type());
+            if new_type.get_type().has_sent_fn() {
+                e0020(p.at(token), &new_type.get_type());
+                p.at(token)
+                    .help("the closure may change the variables that it uses. Cast it as `fn()`");
+                return Err(());
+            }
         }
         match new_type.get_type() {
-            Type::Fn(params, rettype)
+            Type::Fn(_, params, rettype)
                 if rettype.is_type(&Type::Unit)
                     && matches!(inst, Inst::UnboxAny(_))
                     && new_type.get_type().delegate_name().is_some() =>
@@ -112,7 +118,7 @@ pub(super) fn gen_il_cast(
         push_il_drop_unit(p, &new_type);
         return Ok(new_type);
     }
-    if matches!(old_type, Type::Fn(..)) && old_type == new_type.get_type() {
+    if matches!(old_type, Type::Fn(..)) && new_type.get_type().accepts(&old_type) {
         return Ok(new_type);
     }
     let is_number = matches!(old_type, Type::Numeric(_) | Type::Float(_)) || is_native(&old_type);
@@ -199,14 +205,20 @@ fn is_native(ty: &Type) -> bool {
 
 /// .NETのオブジェクトから取り出した値は複製なので、後始末をすると、元の値の後始末と重なってしまう
 fn check_unboxed(p: &Program, token: &[Token], ty: &Type) {
-    let _ = check_dropped(
-        p.at(token),
-        p,
-        ty,
-        &format!("take a value of type `{ty}` out of a .NET object"),
-        |method| format!("its `{method}` would be called more than once"),
-        "keep the value in a variable or a `Vec` instead of a .NET object",
-    );
+    let action = format!("take a value of type `{ty}` out of a .NET object");
+    let help = "keep the value in a variable or a `Vec` instead of a .NET object";
+    let reason = |method: &str| format!("its `{method}` would be called more than once");
+    if check_dropped(p.at(token), p, ty, &action, reason, help).is_err() {
+        return;
+    }
+    let help = match ty {
+        Type::Vec(item) if p.implements(&item.get_type(), StdTrait::Copy) => format!(
+            "copy the items with `System::Linq::Enumerable::ToList(object as System::Collections::Generic::IEnumerable<{}>)`",
+            item.get_type()
+        ),
+        _ => help.to_string(),
+    };
+    let _ = check_duplicated(p.at(token), p, ty, &action, &help);
 }
 
 /// .NETの型から、または.NETの型に変換する命令。変換できない場合は`None`

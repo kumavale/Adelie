@@ -17,6 +17,14 @@
 //! ```
 //!
 //! To write to the standard output, use [`print!`](builtin.md#print) and [`println!`](builtin.md#println).
+//!
+//! The text is in UTF-8 if the input or the output is a file or another program. Windows PowerShell does not use UTF-8
+//! by default when it passes text between programs. Unless the text is only in ASCII, run the following command in it
+//! first.
+//!
+//! ```powershell
+//! [Console]::OutputEncoding = $OutputEncoding = [Text.UTF8Encoding]::new($false)
+//! ```
 
 use crate::exception::catch;
 use crate::rt;
@@ -27,8 +35,8 @@ pub fn stdin() -> Stdin { Stdin {} }
 
 /// The standard input, created by [`stdin`](#stdin).
 ///
-/// The text is read in the encoding of the console, which depends on the settings of Windows. On the other systems, it
-/// is usually UTF-8.
+/// The text of a file or another program is read in UTF-8. If it is not in UTF-8, it is an error of the kind
+/// `ErrorKind::InvalidData`.
 #[derive(Copy, Clone)]
 pub struct Stdin {}
 

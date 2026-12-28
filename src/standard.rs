@@ -46,6 +46,7 @@ pub const FILES: &[(&str, &str)] = &[
     ("std/shared.ad", include_str!("../library/std/shared.ad")),
     ("std/slice.ad", include_str!("../library/std/slice.ad")),
     ("std/str.ad", include_str!("../library/std/str.ad")),
+    ("std/sync.ad", include_str!("../library/std/sync.ad")),
     ("std/text.ad", include_str!("../library/std/text.ad")),
     ("std/thread.ad", include_str!("../library/std/thread.ad")),
     ("std/time.ad", include_str!("../library/std/time.ad")),

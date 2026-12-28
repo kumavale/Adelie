@@ -450,7 +450,7 @@ fn function_value(
         .params
         .iter()
         .chain([&candidates[0].rettype])
-        .any(|ty| matches!(ty.get_type(), Type::Action(_)))
+        .any(|ty| matches!(ty.get_type(), Type::Action(..)))
     {
         Err("function with `System.Action`")
     } else if candidates[0].params.len() > MAX_FN_PARAMS {

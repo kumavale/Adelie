@@ -71,10 +71,9 @@ impl<'a> Program<'a> {
         }
     }
 
-    /// `ty`型の値を、2回以上使えるようにする方法
-    pub fn suggest_copy(&self, ty: &Type) -> Option<String> {
-        let is_param = matches!(ty, Type::Param(_));
-        let is_copyable = is_param
+    /// `ty`型に、`Copy`を実装できる場合は、その方法
+    pub fn suggest_copy_impl(&self, ty: &Type) -> Option<String> {
+        let is_copyable = matches!(ty, Type::Param(_))
             || self
                 .struct_fields(ty)
                 .unwrap_or_default()
@@ -82,14 +81,18 @@ impl<'a> Program<'a> {
                 .all(|field| self.is_copy(&field.borrow().ty.get_type()))
                 // `Copy`と`Drop`は、両方を実装できない
                 && !self.implements_drop(ty);
-        let by_copy = self
-            .suggest_impl(ty, &StdTrait::Copy.ty())
-            .filter(|_| is_copyable);
+        self.suggest_impl(ty, &StdTrait::Copy.ty())
+            .filter(|_| is_copyable)
+    }
+
+    /// `ty`型の値を、2回以上使えるようにする方法
+    pub fn suggest_copy(&self, ty: &Type) -> Option<String> {
+        let by_copy = self.suggest_copy_impl(ty);
         let by_clone = || {
             self.implements(ty, StdTrait::Clone)
                 .then(|| "use `.clone()` to pass a copy of the value".to_string())
         };
-        if is_param {
+        if matches!(ty, Type::Param(_)) {
             by_clone().or(by_copy)
         } else {
             by_copy.or_else(by_clone)
@@ -135,6 +138,11 @@ impl<'a> Program<'a> {
         let of_std = StdTrait::from_type(of_trait);
         if of_std == Some(StdTrait::Step) && !matches!(ty, Type::Param(_)) {
             return Some("the ends of the range must be integers or `char`".to_string());
+        }
+        if of_std == Some(StdTrait::Send)
+            && let Some(help) = self.suggest_send(ty)
+        {
+            return Some(help);
         }
         match ty {
             Type::Vec(_) | Type::Array(..) if of_std == Some(StdTrait::Iterator) => Some(

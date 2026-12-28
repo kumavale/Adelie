@@ -61,6 +61,7 @@ pub mod random;
 pub mod result;
 pub mod shared;
 pub mod str;
+pub mod sync;
 pub mod thread;
 pub mod time;
 pub mod vec;

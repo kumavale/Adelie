@@ -10,13 +10,14 @@ impl Drop for Door {
 fn main() {
     // 別のスレッドで動き、クロージャと変数を共有する
     let main_id = Thread::get_CurrentThread().get_ManagedThreadId();
-    let mut count = 1;
+    let mut words = Vec::from(["a"]);
+    words.push("b");
     let handle = thread::spawn(|| {
-        count += 1;
+        println!(words.join(" "));
         Thread::get_CurrentThread().get_ManagedThreadId() != main_id
     });
     assert!(handle.join().unwrap());
-    assert_eq!(count, 2);
+    assert_eq!(words.len(), 2);
 
     // 始めた後は、同時に動く
     let (first, second) = (ManualResetEvent::.ctor(false), ManualResetEvent::.ctor(false));
@@ -69,6 +70,7 @@ fn numbers_of(door: &Door) -> Vec<i32> {
 }
 
 // stdout:
+// a b
 // open front
 // close front
 // joined

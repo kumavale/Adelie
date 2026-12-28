@@ -699,7 +699,7 @@ msgstr "`Option<&T>`のように、参照を型引数にすることはできま
 
 #: src/syntax/syntax.md
 msgid "After `in` of [`for`](control.md#for), you can write ranges, arrays, `Vec`, the [other collections](data-types.md#other-collections), types that implement [`Iterator`](iterator.md), and .NET collections. There is no `IntoIterator`."
-msgstr "[`for`](control.md#for)の`in`の後には、範囲、配列、`Vec`、[その他のコレクション](data-types.md#other-collections)、[`Iterator`](iterator.md)を実装した型、.NETのコレクションを書けます。`IntoIterator`はありません。"
+msgstr "[`for`](control.md#for)の`in`の後には、範囲、配列、`Vec`、[その他のコレクション](data-types.md#その他のコレクション)、[`Iterator`](iterator.md)を実装した型、.NETのコレクションを書けます。`IntoIterator`はありません。"
 
 #: src/syntax/syntax.md
 msgid "An [`Iterator`](iterator.md) cannot return references. `v.iter()` copies the elements."
@@ -1731,6 +1731,7 @@ msgstr "// 97\n"
 
 #: src/syntax/data-types.md
 #: src/syntax/generics.md
+#: src/syntax/standard-trait.md
 msgid "// a\n"
 msgstr "// a\n"
 
@@ -1877,6 +1878,7 @@ msgstr "// `Vec<string>`になる\n"
 
 #: src/syntax/type-inference.md
 #: src/syntax/function.md
+#: src/syntax/closure.md
 #: src/syntax/struct.md
 #: src/syntax/pattern.md
 #: src/syntax/generics.md
@@ -2135,7 +2137,7 @@ msgstr "`&map`, `map`"
 
 #: src/syntax/control.md
 msgid "The values of [`HashMap` and so on](data-types.md#other-collections), in the same way as `Vec`"
-msgstr "[`HashMap`など](data-types.md#other-collections)の値。`Vec`と同じように使える"
+msgstr "[`HashMap`など](data-types.md#その他のコレクション)の値。`Vec`と同じように使える"
 
 #: src/syntax/control.md
 msgid ".NET collections"
@@ -2330,6 +2332,7 @@ msgstr ""
 #: src/syntax/generics.md
 #: src/syntax/standard-trait.md
 #: src/syntax/iterator.md
+#: src/syntax/dotnet-library.md
 msgid "// 2\n"
 msgstr "// 2\n"
 
@@ -2456,6 +2459,10 @@ msgid "While a [reference](ownership.md#rules-for-borrowing) to a shared variabl
 msgstr "共有した変数の[参照](ownership.md#借用の規則)を使っている間は、その変数を変更するクロージャを呼び出すことはできません。"
 
 #: src/syntax/closure.md
+msgid "The same applies to the closures stored in the fields of structs, a `Vec`, or [.NET objects](dotnet-library.md#closures)."
+msgstr "構造体のフィールド、`Vec`、[.NETのオブジェクト](dotnet-library.md#クロージャ)などに入れたクロージャも同じです。"
+
+#: src/syntax/closure.md
 msgid "If a variable that a closure uses is moved, you cannot call the closure until you assign a new value to the variable."
 msgstr "クロージャが使う変数を移動すると、その変数に新しい値を入れるまで、クロージャを呼び出すことはできません。"
 
@@ -2486,6 +2493,30 @@ msgstr "\"Hi\""
 #: src/syntax/closure.md
 msgid "// Hi Hi Hi\n"
 msgstr "// Hi Hi Hi\n"
+
+#: src/syntax/closure.md
+msgid "Closures on other threads"
+msgstr "別のスレッドで動くクロージャ"
+
+#: src/syntax/closure.md
+msgid "A closure that runs on another thread, such as the one passed to [`std::thread::spawn`](../std/thread.html#spawn), can use the variables of the outer function, but cannot change them. Otherwise, several threads could use a variable while one of them is changing it. Return the result from the closure instead."
+msgstr "[`std::thread::spawn`](../std/thread.html#spawn)に渡すクロージャなど、別のスレッドで動くクロージャは、外側の関数の変数を使えますが、変更はできません。変更できると、変更している途中の変数を、他のスレッドが使ってしまう可能性があるためです。代わりに、クロージャから結果を返してください。"
+
+#: src/syntax/closure.md
+msgid "The outer function cannot change or move the variables either, once the closure is passed to another thread. This is the same after `join`. If you want to change a variable, let the closure use a copy of it."
+msgstr "クロージャを別のスレッドに渡した後は、外側の関数でも、その変数を変更したり移動したりできません。これは、`join`の後も同じです。変数を変更したい場合は、コピーした値をクロージャで使ってください。"
+
+#: src/syntax/closure.md
+msgid "// 20 3\n"
+msgstr "// 20 3\n"
+
+#: src/syntax/closure.md
+msgid "To change a value from several threads, or to send values while the threads are running, use [`std::sync`](../std/sync.html)."
+msgstr "複数のスレッドから値を変更したり、スレッドが動いている間に値を送ったりするには、[`std::sync`](../std/sync.html)を使います。"
+
+#: src/syntax/closure.md
+msgid "The types of the variables must implement [`Send`](standard-trait.md#send). Most of the types do."
+msgstr "変数の型は、[`Send`](standard-trait.md#send)を実装している必要があります。ほとんどの型は、実装しています。"
 
 #: src/syntax/closure.md
 msgid "\"clicked: {}\""
@@ -2526,6 +2557,10 @@ msgstr "関数を受け取って、新しい関数を返すこともできます
 #: src/syntax/standard-trait.md
 msgid "// 8\n"
 msgstr "// 8\n"
+
+#: src/syntax/closure.md
+msgid "The type of a closure that can [run on another thread](#closures-on-other-threads) is `fn() + Send`. A closure of the type `fn()` may change its variables, so it cannot be passed to another thread. A closure of the type `fn() + Send` can also be used as `fn()`."
+msgstr "[別のスレッドで動かせる](#別のスレッドで動くクロージャ)クロージャの型は、`fn() + Send`です。`fn()`型のクロージャは、変数を変更する可能性があるので、別のスレッドには渡せません。`fn() + Send`型のクロージャは、`fn()`型としても使えます。"
 
 #: src/syntax/closure.md
 msgid ""
@@ -2640,6 +2675,7 @@ msgid "Use a method that receives `self` without `&` to take a value out and ret
 msgstr "`&`のない`self`を受け取るメソッドは、値を取り出して返す場合や、値を作り替えて返す場合に使います。[`Copy`](standard-trait.md#copy)を実装していない型の場合、呼び出した後は、元の変数を使えません。`mut self`と書くと、受け取った値を変更できます。"
 
 #: src/syntax/data-types.md
+#: src/syntax/closure.md
 #: src/syntax/struct.md
 #: src/syntax/generics.md
 #: src/syntax/trait.md
@@ -2650,12 +2686,17 @@ msgid "\"a\""
 msgstr "\"a\""
 
 #: src/syntax/data-types.md
+#: src/syntax/closure.md
 #: src/syntax/struct.md
 #: src/syntax/generics.md
 #: src/syntax/trait.md
 #: src/syntax/standard-trait.md
 msgid "\"b\""
 msgstr "\"b\""
+
+#: src/syntax/data-types.md
+msgid "An item of an array, a `Vec` and so on can be up to 64 KB, because .NET cannot create an array of larger values. To store larger structs, put each of them in a `Box`, as in `Vec<Box<T>>`."
+msgstr "配列や`Vec`などの1つの要素の大きさは、64KBまでです。.NETは、それより大きな値の配列を作れません。大きな構造体を入れる場合は、`Vec<Box<T>>`のように、1つずつ`Box`に入れます。"
 
 #: src/syntax/struct.md
 #: src/syntax/dotnet-library.md
@@ -4157,7 +4198,7 @@ msgstr "[`Hash`](../std/hash.html)"
 
 #: src/syntax/standard-trait.md
 msgid "Use the value as a key of [`HashMap`](data-types.md#other-collections)"
-msgstr "[`HashMap`](data-types.md#other-collections)のキーに使う"
+msgstr "[`HashMap`](data-types.md#その他のコレクション)のキーに使う"
 
 #: src/syntax/standard-trait.md
 msgid "[`Display`](#display)"
@@ -4170,6 +4211,18 @@ msgstr "[`Drop`](#drop)"
 #: src/syntax/standard-trait.md
 msgid "Do something when the value is not used anymore"
 msgstr "値を使い終わった時に、処理を行う"
+
+#: src/syntax/standard-trait.md
+msgid "[`Send`](#send)"
+msgstr "[`Send`](#send)"
+
+#: src/syntax/standard-trait.md
+msgid "Use the value on another thread"
+msgstr "別のスレッドで値を使う"
+
+#: src/syntax/standard-trait.md
+msgid "Not necessary"
+msgstr "不要"
 
 #: src/syntax/standard-trait.md
 msgid "Show the value with `println!` and so on, and convert it to a string with `to_string()`"
@@ -4416,6 +4469,18 @@ msgid "`Drop` can be implemented for structs, and for enums whose values have fi
 msgstr "`Drop`は、構造体と、値がフィールドを持つ列挙型に実装できます。`Copy`を実装している型には、同じ値が2回以上破棄されてしまうので、実装できません。ジェネリックな型には、`impl<T> Drop for Stack<T>`のように、全ての型引数に対して実装してください。"
 
 #: src/syntax/standard-trait.md
+msgid "Send"
+msgstr "Send"
+
+#: src/syntax/standard-trait.md
+msgid "Implemented by the types whose values can be used by several threads at the same time. Only the values of these types can be used by the [closures on other threads](closure.md#closures-on-other-threads)."
+msgstr "複数のスレッドが同時に値を使える型が、実装しています。[別のスレッドで動くクロージャ](closure.md#別のスレッドで動くクロージャ)で使えるのは、この型の値だけです。"
+
+#: src/syntax/standard-trait.md
+msgid "You do not need to implement it, because it is determined by the types that a type contains."
+msgstr "中に含まれる型によって決まるので、実装を書く必要はありません。"
+
+#: src/syntax/standard-trait.md
 msgid "\"(\""
 msgstr "\"(\""
 
@@ -4617,6 +4682,58 @@ msgid "Type"
 msgstr "型"
 
 #: src/syntax/standard-trait.md
+msgid "`Send`"
+msgstr "`Send`"
+
+#: src/syntax/standard-trait.md
+msgid "Numbers, `bool`, `char`, `string`, `()`"
+msgstr "数値、`bool`、`char`、`string`、`()`"
+
+#: src/syntax/standard-trait.md
+msgid "Structs, enums, tuples, `Vec<T>`, `Box<T>` and so on"
+msgstr "構造体、列挙型、タプル、`Vec<T>`、`Box<T>`など"
+
+#: src/syntax/standard-trait.md
+msgid "If all of the types that they contain are `Send`"
+msgstr "含まれる型が、全て`Send`の場合"
+
+#: src/syntax/standard-trait.md
+msgid "`fn()`"
+msgstr "`fn()`"
+
+#: src/syntax/standard-trait.md
+msgid "`fn() + Send`"
+msgstr "`fn() + Send`"
+
+#: src/syntax/standard-trait.md
+msgid "Classes of .NET libraries"
+msgstr ".NETのライブラリのクラス"
+
+#: src/syntax/standard-trait.md
+msgid "Only the ones that are known to be safe"
+msgstr "安全だと分かっているものだけ"
+
+#: src/syntax/standard-trait.md
+msgid "The .NET classes that are `Send` are `Regex`, `HttpClient`, `Uri`, `Version`, exceptions and so on, and the ones in `System::Threading`, `System::Collections::Concurrent` and `System::Collections::Immutable`. Create the other ones in the closure that uses them."
+msgstr "`Send`を実装している.NETのクラスは、`Regex`、`HttpClient`、`Uri`、`Version`、例外などと、`System::Threading`、`System::Collections::Concurrent`、`System::Collections::Immutable`の中のものです。それ以外のクラスの値は、使うクロージャの中で作ってください。"
+
+#: src/syntax/standard-trait.md
+msgid "If your struct contains a value that is not `Send`, but only one thread uses it at a time, you can implement `Send` for it."
+msgstr "`Send`ではない値が含まれる構造体でも、同時に使うスレッドが1つだけであれば、`Send`を実装できます。"
+
+#: src/syntax/standard-trait.md
+msgid "// Only the thread started in `main` uses it\n"
+msgstr "// `main`で始めたスレッドだけが使う\n"
+
+#: src/syntax/standard-trait.md
+msgid "The compiler cannot check whether such an `impl` is correct. If several threads use the value at the same time, the result is not predictable. Implement it only when there is no other way."
+msgstr "このような`impl`が正しいかどうかを、コンパイラは確認できません。複数のスレッドが同時に値を使うと、結果は予測できません。他に方法がない場合だけ実装してください。"
+
+#: src/syntax/standard-trait.md
+msgid "For generic functions and structs, write `T: Send` to pass a value of the type `T` to another thread."
+msgstr "ジェネリックな関数や構造体で、`T`型の値を別のスレッドに渡すには、`T: Send`と書きます。"
+
+#: src/syntax/standard-trait.md
 msgid "`Copy`"
 msgstr "`Copy`"
 
@@ -4686,8 +4803,32 @@ msgid "To compare .NET types with `==`, implement `Eq` yourself, or use the `Equ
 msgstr ".NETの型を`==`で比較するには、`Eq`を自分で実装するか、`Equals`メソッドを使います。"
 
 #: src/syntax/standard-trait.md
-msgid "The implementations of `Eq` and `Ord` are not used in comparisons inside .NET libraries, such as when a `Dictionary` looks for a key. [`HashMap`](data-types.md#other-collections) uses `Eq`."
-msgstr "`Dictionary`のキーを探す時など、.NETライブラリの中で行う比較には、`Eq`や`Ord`の実装は使われません。[`HashMap`](data-types.md#other-collections)は、`Eq`を使います。"
+msgid "Comparisons inside .NET libraries"
+msgstr ".NETライブラリの中での比較"
+
+#: src/syntax/standard-trait.md
+msgid ".NET libraries also use `Eq` and [`Hash`](../std/hash.html) of your types, such as when a `Dictionary` looks for a key. If the type does not implement `Hash`, it takes longer to find a key."
+msgstr "`Dictionary`のキーを探す時など、.NETライブラリの中でも、自分で宣言した型の`Eq`と[`Hash`](../std/hash.html)の実装が使われます。`Hash`を実装していない型の場合は、キーを探すのに時間がかかります。"
+
+#: src/syntax/standard-trait.md
+msgid "The following are different from `==` of Adelie. [`HashMap`](data-types.md#other-collections) does not have these differences."
+msgstr "次の点は、Adelieの`==`と異なります。[`HashMap`](data-types.md#その他のコレクション)には、この違いはありません。"
+
+#: src/syntax/standard-trait.md
+msgid "`Ord` is not used. To sort values, use `sort` of `Vec`"
+msgstr "`Ord`は使われません。並べ替えるには、`Vec`の`sort`を使ってください"
+
+#: src/syntax/standard-trait.md
+msgid "If you implement `Eq` yourself for a type with type parameters, such as `impl<T: Eq> Eq for Pair<T>`, a .NET exception is thrown when .NET compares the values. `#[derive(Eq)]` works"
+msgstr "`impl<T: Eq> Eq for Pair<T>`のように、型引数のある型に自分で`Eq`を実装した場合は、.NETが値を比べる時に例外が発生します。`#[derive(Eq)]`は使えます"
+
+#: src/syntax/standard-trait.md
+msgid "If you implement `Eq` yourself for an `enum` without values, .NET does not use it"
+msgstr "値を持たない`enum`に自分で`Eq`を実装しても、.NETはその実装を使いません"
+
+#: src/syntax/standard-trait.md
+msgid "`Vec` and arrays are equal only if they are the same object"
+msgstr "`Vec`と配列は、同じオブジェクトの場合だけ等しくなります"
 
 #: src/syntax/iterator.md
 msgid "Something that values can be taken out of one by one is called an iterator. An iterator is a value of a type that implements the [trait](trait.md) `Iterator`. You can loop over it with [`for`](control.md#for), or convert it with methods such as `map` and `collect`."
@@ -5644,6 +5785,18 @@ msgid "`Enumerable::Select(&list, \\|x\\| x * x)`"
 msgstr "`Enumerable::Select(&list, \\|x\\| x * x)`"
 
 #: src/syntax/dotnet-library.md
+msgid "The type arguments must implement [`Copy`](standard-trait.md#copy), because a .NET object can return the same value many times. For example, `Vec<i32>` cannot be used as the values of a `Dictionary`. Use the [collections](data-types.md#other-collections) of the standard library for such types."
+msgstr ".NETのオブジェクトは、同じ値を何度も返すことがあるので、型引数は[`Copy`](standard-trait.md#copy)を実装している必要があります。例えば、`Vec<i32>`を`Dictionary`の値にすることはできません。そのような型には、標準ライブラリの[コレクション](data-types.md#その他のコレクション)を使ってください。"
+
+#: src/syntax/dotnet-library.md
+msgid "\"small\""
+msgstr "\"small\""
+
+#: src/syntax/dotnet-library.md
+msgid "\"cute\""
+msgstr "\"cute\""
+
+#: src/syntax/dotnet-library.md
 msgid "`Vec<T>` is `List<T>`, so you can also call the methods of `List<T>`. If you pass `&v` to a parameter that receives an `IEnumerable<T>` and so on, you can still use `v` afterwards."
 msgstr "`Vec<T>`は`List<T>`なので、`List<T>`のメソッドも呼び出せます。`IEnumerable<T>`などを受け取る仮引数に`&v`を渡すと、その後も`v`を使えます。"
 
@@ -5654,6 +5807,18 @@ msgstr "\",\""
 #: src/syntax/dotnet-library.md
 msgid "// 3,5,4,1,2\n"
 msgstr "// 3,5,4,1,2\n"
+
+#: src/syntax/dotnet-library.md
+msgid "LINQ"
+msgstr "LINQ"
+
+#: src/syntax/dotnet-library.md
+msgid "The methods of LINQ that return an `IEnumerable<T>`, such as `Where` and `Select`, do not read the elements until you iterate over the result. While the result is in use, you cannot change the `Vec` or the array that you passed with `&`. To change it, copy the elements into a new `Vec` with `ToList`."
+msgstr "`Where`や`Select`など、`IEnumerable<T>`を返すLINQのメソッドは、結果を繰り返す時に初めて要素を読みます。結果を使っている間は、`&`で渡した`Vec`や配列を変更できません。変更する場合は、`ToList`で要素を新しい`Vec`にコピーします。"
+
+#: src/syntax/dotnet-library.md
+msgid "To return the result from a function, pass the `Vec` itself instead of a reference. The other types that refer to the original `Vec`, such as `ReadOnlyCollection<T>`, are treated in the same way."
+msgstr "結果を関数から返す場合は、参照ではなく`Vec`そのものを渡します。`ReadOnlyCollection<T>`など、元の`Vec`を参照する他の型も同じ扱いです。"
 
 #: src/syntax/dotnet-library.md
 msgid "You can take the elements out one by one with [`for`](control.md#for) if the type implements `System.Collections.Generic.IEnumerable<T>`."
@@ -5692,16 +5857,32 @@ msgid "// a<1>b<22>\n"
 msgstr "// a<1>b<22>\n"
 
 #: src/syntax/dotnet-library.md
+msgid "// 5050\n"
+msgstr "// 5050\n"
+
+#: src/syntax/dotnet-library.md
+msgid "The closures passed to the types in `System::Threading` and `System::Timers`, such as `Task`, `Parallel` and `Thread`, run on other threads. They [cannot change the variables outside them](closure.md#closures-on-other-threads)."
+msgstr "`Task`、`Parallel`、`Thread`など、`System::Threading`と`System::Timers`の中の型に渡したクロージャは、別のスレッドで動きます。[外側の変数を変更することはできません](closure.md#別のスレッドで動くクロージャ)。"
+
+#: src/syntax/dotnet-library.md
+msgid "If you store a closure in a .NET object, such as a `Dictionary`, the object is treated as if it were the closure. While a reference to a variable that the closure changes is in use, you cannot call the closures in the object."
+msgstr "`Dictionary`などの.NETのオブジェクトにクロージャを入れると、そのオブジェクトはクロージャと同じように扱われます。クロージャが変更する変数への参照を使っている間は、オブジェクトの中のクロージャを呼び出せません。"
+
+#: src/syntax/dotnet-library.md
+msgid "The compiler does not know which thread the other types use. For example, `FileSystemWatcher` calls the closures passed to its events on another thread. Do not change the same variable from several threads, because the result is not predictable. Use [`std::sync`](../std/sync.html) in such closures."
+msgstr "それ以外の型が、どのスレッドでクロージャを呼び出すかは、コンパイラには分かりません。例えば、`FileSystemWatcher`は、イベントに渡したクロージャを別のスレッドで呼び出します。複数のスレッドから同じ変数を変更すると、結果は予測できないので、変更しないでください。そのようなクロージャでは、[`std::sync`](../std/sync.html)を使ってください。"
+
+#: src/syntax/dotnet-library.md
 msgid "Converting types"
 msgstr "型の変換"
 
 #: src/syntax/dotnet-library.md
 msgid ""
 "The value of a class can be converted to its base classes and `Object`. It is converted automatically when it is passed as an argument.  \n"
-"Use `as` to convert it back from a base class to the original type. If the actual type is different, a .NET exception is thrown."
+"Use `as` to convert it back from a base class to the original type. If the actual type is different, a .NET exception is thrown. The original type must implement [`Copy`](standard-trait.md#copy), because the same object can be converted many times."
 msgstr ""
 "クラスの値は、継承元のクラスや`Object`に変換できます。引数に渡す時は、自動的に変換されます。  \n"
-"`as`を使うと、継承元から元の型に戻すことができます。実際の型と異なる場合は、.NETの例外が発生します。"
+"継承元のクラスから元の型に戻すには、`as`を使います。実際の型が違う場合は、.NETの例外が発生します。同じオブジェクトを何度も変換できるので、元の型は[`Copy`](standard-trait.md#copy)を実装している必要があります。"
 
 #: src/syntax/variable.md
 #: src/syntax/dotnet-library.md
@@ -5720,9 +5901,14 @@ msgstr "ファイルやウィンドウなどのオブジェクトは、使い終
 msgid "\"hello.txt\""
 msgstr "\"hello.txt\""
 
+#: src/syntax/closure.md
 #: src/syntax/dotnet-library.md
 msgid "\"Hello!\""
 msgstr "\"Hello!\""
+
+#: src/syntax/closure.md
+msgid "If there is a return value, write `+ Send` after it, as in `fn(i32) -> string + Send`. If the return value itself is such a closure, enclose its type in parentheses, as in `fn() -> (fn() + Send)`. Parentheses are also necessary for a reference, as in `&(fn() + Send)`."
+msgstr "戻り値がある場合は、`fn(i32) -> string + Send`のように、戻り値の型の後ろに`+ Send`を書きます。戻り値がそのようなクロージャの場合は、`fn() -> (fn() + Send)`のように、戻り値の型を括弧で囲みます。`&(fn() + Send)`のように、参照の場合にも括弧が必要です。"
 
 #: src/syntax/dotnet-library.md
 msgid "// Hello!\n"
@@ -5917,16 +6103,21 @@ msgstr ""
 "```"
 
 #: src/syntax/foreign-function-interface.md
-msgid "Set `name` to the path of the dll, relative to the first file (the one with the `main` function). Files on the network cannot be specified, such as `\\\\server\\share`. The file must have the same name as the assembly in it, because .NET finds it by this name."
-msgstr "`name`に、最初のファイル(`main`関数があるファイル)から見たdllのパスを指定します。`\\\\server\\share`のような、ネットワークの先にあるファイルは指定できません。ファイルの名前は、中のアセンブリの名前と同じにしてください。.NETは、この名前でファイルを探します。"
+msgid "Set `name` to the path of the dll, relative to the first file (the one with the `main` function). Files on the network cannot be specified, such as `\\\\server\\share`, and symbolic links to the network are not followed. The file must have the same name as the assembly in it, because .NET finds it by this name."
+msgstr "`name`に、最初のファイル(`main`関数があるファイル)から見たdllのパスを指定します。`\\\\server\\share`のような、ネットワークの先にあるファイルは指定できません。ネットワークの先を指すシンボリックリンクも、たどりません。ファイルの名前は、中のアセンブリの名前と同じにしてください。.NETは、この名前でファイルを探します。"
 
 #: src/syntax/foreign-function-interface.md
 msgid "\"lib/MyLibrary.dll\""
 msgstr "\"lib/MyLibrary.dll\""
 
+#: src/syntax/closure.md
 #: src/syntax/foreign-function-interface.md
 msgid "\"Adelie\""
 msgstr "\"Adelie\""
+
+#: src/syntax/closure.md
+msgid "\"Hello, {name}!\""
+msgstr "\"Hello, {name}!\""
 
 #: src/syntax/foreign-function-interface.md
 msgid "// Hello, Adelie! x3\n"
@@ -6247,9 +6438,14 @@ msgstr "`.ctor()`は特別な名前であり、.NETのクラスのコンスト�
 msgid "\"Counter\""
 msgstr "\"Counter\""
 
+#: src/syntax/dotnet-library.md
 #: src/sample/webview-application.md
 msgid "\"add\""
 msgstr "\"add\""
+
+#: src/syntax/dotnet-library.md
+msgid "The compiler does not know when .NET calls the closures passed to events, such as `button.add_Click`, so it does not check them. If such a closure changes a `Vec` while a reference to its element is in use, the reference keeps referring to the old value or another element. This can happen when you change a control while using the reference, and the event of the control calls the closure."
+msgstr "`button.add_Click`などのイベントに渡したクロージャは、.NETがいつ呼び出すのかをコンパイラが判断できないので、検査しません。`Vec`の要素への参照を使っている間に、クロージャがその`Vec`を変更すると、参照は古い値や別の要素を指したままになります。参照を使っている途中で部品を変更し、その部品のイベントがクロージャを呼び出した場合などに起こります。"
 
 #: src/sample/windows-forms-application.md
 msgid "\"Segoe UI\""

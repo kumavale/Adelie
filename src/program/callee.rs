@@ -2,10 +2,12 @@
 
 use crate::program::assoc::is_assoc_name;
 use crate::program::class::LangType;
-use crate::program::function::Function;
+use crate::program::function::{Function, FunctionId};
 use crate::program::il_types::{il_type_args, il_types};
 use crate::program::traits::Bound;
+use crate::program::traits::send::{calls_on_thread, into_sent};
 use crate::program::types::{RRType, Type, TypeArgs};
+use crate::standard::{STD_MODULE, is_std};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
@@ -92,6 +94,8 @@ pub struct Callee {
     pub borrows_self: bool,
     /// 標準ライブラリにある、言語に組み込まれている型のメソッドの場合は、宣言での型
     pub extends: Option<Type>,
+    /// 関数の宣言。.NETの関数などの、宣言がないものは`None`
+    pub function: Option<FunctionId>,
     /// 標準ライブラリの関数で、本体が`std.il`にあるか
     pub is_external: bool,
     /// `Vec::new`のように、中身がコンパイラにある型の値を作る関数の場合は、その型
@@ -138,10 +142,16 @@ impl Callee {
                 ty.clone()
             }
         };
-        let params = params
-            .iter()
-            .map(|param| convert(&param.borrow().ty))
-            .collect::<Vec<_>>();
+        let is_sent = is_foreign && owner.as_ref().is_some_and(calls_on_thread);
+        let params = params.iter().map(|param| {
+            let ty = convert(&param.borrow().ty);
+            if is_sent {
+                RRType::new(into_sent(ty.get_type()))
+            } else {
+                ty
+            }
+        });
+        let params = params.collect::<Vec<_>>();
         let rettype = convert(&func.rettype);
         let is_generic = !func.generics.is_empty()
             || !func.bounds.is_empty()
@@ -185,6 +195,7 @@ impl Callee {
             self_value: func.self_value().map(|ty| ty.to_declared()),
             borrows_self: false,
             extends: (func.extends.clone()).map(|ty| RRType::new(ty).to_declared().get_type()),
+            function: Some(FunctionId::new(func)),
             is_external: func.is_external(),
             lang: None,
         };
@@ -235,6 +246,7 @@ impl Callee {
             self_value: None,
             borrows_self: false,
             extends: None,
+            function: None,
             is_external: false,
             lang: Some(lang),
         }
@@ -259,6 +271,7 @@ impl Callee {
             self_value: None,
             borrows_self: false,
             extends: None,
+            function: None,
             is_external: false,
             lang: None,
         }
@@ -267,6 +280,18 @@ impl Callee {
     /// 標準ライブラリにある、言語に組み込まれている型のメソッドか
     pub fn is_extension(&self) -> bool {
         self.extends.is_some()
+    }
+
+    /// 引数のクロージャを、関数が終わった後も使えるように、分からない場所に入れることがあるか。
+    /// 標準ライブラリの関数は、結果か引数にしか入れないか、`fn() + Send`型で受け取る
+    pub fn may_keep(&self) -> bool {
+        let is_std = self.is_extension()
+            || (self.name.strip_prefix(STD_MODULE)).is_some_and(|rest| rest.starts_with('.'))
+            || matches!(&self.owner, Some(Type::Class(_, None, path, ..)) if is_std(path))
+            || matches!(&self.of_trait, Some(Type::Trait(path, _)) if is_std(path));
+        // `Some(f)`など
+        let is_variant = self.is_ctor && !self.is_foreign();
+        !is_std && !is_variant
     }
 
     /// 標準ライブラリにある、`owner`型の`Vec`か配列の関数。`func`は、`impl<T> Vec<T>`か`impl<T> [T; _]`の関数
@@ -482,7 +507,9 @@ impl Callee {
     pub fn result_type(&self) -> RRType {
         match self.rettype.get_type() {
             Type::ForeignArray(ty) => RRType::new(Type::Vec(ty)),
-            Type::Action(params) => RRType::new(Type::Fn(params, RRType::new(Type::Unit))),
+            Type::Action(kind, params) => {
+                RRType::new(Type::Fn(kind, params, RRType::new(Type::Unit)))
+            }
             _ => self.rettype.clone(),
         }
     }

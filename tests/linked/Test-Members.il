@@ -270,3 +270,26 @@
     .method public hidebysig static string One(class Members.ILeft x) cil managed { ldstr "left" ret }
     .method public hidebysig static string One(class Members.IRight x) cil managed { ldstr "right" ret }
 }
+.class public sequential ansi sealed Members.Large extends [System.Runtime]System.ValueType
+{
+    .size 70000
+    .field public int32 X
+}
+.class public sequential ansi sealed Members.Endless extends [System.Runtime]System.ValueType
+{
+    .field public valuetype Members.Endless X
+    .field public valuetype Members.Endless Y
+}
+.class public sequential ansi sealed Members.Growing`1<T> extends [System.Runtime]System.ValueType
+{
+    .field public valuetype Members.Growing`1<valuetype [System.Runtime]System.ValueTuple`2<!T, !T>> X
+    .field public class [System.Runtime]System.Func`1<valuetype Members.Growing`1<valuetype [System.Runtime]System.ValueTuple`2<!T, !T>>> Y
+}
+.class public sequential ansi sealed Members.Spreading`2<T, U> extends [System.Runtime]System.ValueType
+{
+    .field public class Members.Generic`1<valuetype Members.Spreading`2<class Members.Generic`1<!T>, !U>> X
+    .field public class Members.Generic`1<valuetype Members.Spreading`2<!T, class Members.Generic`1<!U>>> Y
+}
+.class public auto ansi beforefieldinit Members.Generic`1<T> extends [System.Runtime]System.Object
+{
+}

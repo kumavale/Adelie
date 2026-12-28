@@ -366,3 +366,20 @@ fn ambiguous_calls() {
         check_error(dir, names, stmt, message, column);
     }
 }
+
+/// 宣言で大きさを指定している構造体と、自分自身を含む、誤った構造体。.NETは読み込めないが、コンパイルは終わる
+#[test]
+fn large_values() {
+    let names = &["Test-Members"];
+    let dir = &assemble("large_values", names);
+    for name in ["Large", "Endless", "Growing<i32>"] {
+        let stmt = format!("let v = Vec::<Members::{name}>::new(); println!(v.len());");
+        let message = format!("the items of `Vec<{name}>` are too large, because");
+        check_error(dir, names, &stmt, &message, 9);
+    }
+    let stmt = "let v = Vec::<Members::Spreading<i32, i32>>::new(); println!(v.len());";
+    write_program(dir, names, "", stmt);
+    let mut command = Command::new(env!("CARGO_BIN_EXE_adelie"));
+    let output = command.args(["check", "main.ad"]).current_dir(dir).output();
+    assert!(output.unwrap().status.success());
+}

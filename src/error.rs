@@ -1,5 +1,6 @@
 //! エラーと警告の報告
 
+use crate::program::traits::send::suggest_sent;
 use crate::program::types::{RefKind, Type};
 use crate::snippet::snippet;
 use crate::syntax::ast::BinaryOpKind;
@@ -92,6 +93,10 @@ pub struct Location<'a> {
 impl<'a> Location<'a> {
     pub fn new(errors: &'a RefCell<Errors>, token: &'a [Token]) -> Self {
         Self { errors, token }
+    }
+
+    pub fn token(self) -> &'a [Token] {
+        self.token
     }
 
     /// 既にエラーを報告したか
@@ -297,6 +302,9 @@ pub fn e0012(at: Location, expect: &Type, actual: &Type) {
             RefKind::Shared => "to use the content of `Box`, write `&**x`",
             RefKind::Mut => "to use the content of `Box`, write `&mut **x`",
         });
+    }
+    if let Some(help) = suggest_sent(expect, actual) {
+        at.help(&help);
     }
     if let (Type::Ptr(RefKind::Mut, expect), Type::Ptr(RefKind::Shared, actual)) = (expect, actual)
         && expect.get_type().accepts(&actual.get_type())

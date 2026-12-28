@@ -5,6 +5,7 @@ mod render;
 
 use crate::dotnet::io_error;
 use crate::error::Errors;
+use crate::network::check_links;
 use crate::source::Source;
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -40,6 +41,7 @@ pub fn write(pages: &[(String, String)], dir: &Path) -> Result<(), String> {
     }
     for (name, _) in pages {
         let path = dir.join(name);
+        check_links(&path).map_err(|e| io_error(&path, e))?;
         let is_generated = |text: Vec<u8>| text.starts_with(render::MARKER.as_bytes());
         if path.exists() && !fs::read(&path).is_ok_and(is_generated) {
             return Err(format!(

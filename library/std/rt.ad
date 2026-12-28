@@ -1,5 +1,31 @@
 // 演算子とマクロを展開したコードが使う関数。`std`の外からは見えない
 
+/// `main`の最初に呼び出す。端末ではなく、ファイルや他のプログラムとの入出力では、いつもUTF-8を使う。
+/// 何もしないと、Windowsでは、地域の設定で決まる文字コードになり、表せない文字は失われてしまう
+pub fn init_console() {
+    use System::Console;
+    use System::IO::{Stream, StreamReader, StreamWriter};
+    use System::Text::UTF8Encoding;
+
+    fn writer(stream: Shared<Stream>) -> StreamWriter {
+        let writer = StreamWriter::.ctor(stream, UTF8Encoding::.ctor(false));
+        writer.set_AutoFlush(true);
+        writer
+    }
+
+    // `main`を、もう一度呼び出すこともできる
+    once(|| {
+        if Console::get_IsOutputRedirected() { Console::SetOut(writer(Console::OpenStandardOutput())); }
+        if Console::get_IsErrorRedirected() { Console::SetError(writer(Console::OpenStandardError())); }
+        // `std::fs`と同じように、最初にBOMがある場合は取り除き、正しくない場合は例外を発生させる
+        let encoding = UTF8Encoding::.ctor(true, true);
+        if Console::get_IsInputRedirected() {
+            Console::SetIn(StreamReader::.ctor(Console::OpenStandardInput(), encoding, false));
+        }
+        encoding
+    });
+}
+
 /// `panic!`の`message`を標準エラー出力に書いて、プログラムを終了する
 pub fn begin_panic(message: string, location: string) -> ! {
     eprint(System::String::Concat("panicked at '", message, "', ", location), true);
@@ -68,9 +94,30 @@ pub fn into_object<T>(value: T) -> System::Object;
 /// `into_object`で入れた値を取り出す。同じものから、2回取り出してはならない。本体は、`std.il`にある
 pub fn from_object<T>(object: System::Object) -> T;
 
+/// `Box`を`into_object`に渡した結果の、中の値への参照。同時に2つ使わないように、呼び出す側で確かめること。
+/// 本体は、`std.il`にある
+pub fn content<T>(object: System::Object) -> &mut T;
+
+/// `gate`の錠を掛けている間に`f`を呼び出して、結果を返す。例外が発生した場合も、錠を外す。本体は、`std.il`にある
+pub fn locked<T>(gate: System::Object, f: fn() -> T) -> T;
+
+/// `place`の値を、移動せずに複製する。どちらか片方だけの後始末をすること
+pub fn copy<T>(place: &T) -> T { *place }
+
 /// `Eq`を実装している型の`==`
 pub fn eq<T: Eq>(left: T, right: T) -> bool {
     left.eq(&right)
+}
+
+/// `Hash`を実装している型の値のハッシュ
+pub mod hash {
+    use crate::hash::{Hash, Hasher};
+
+    pub fn hash_of<T: Hash>(value: &T) -> i32 {
+        let mut hasher = Hasher::new();
+        value.hash(&mut hasher);
+        hasher.finish()
+    }
 }
 
 /// `Ord`を実装している型の`<`など。結果を`0`と比べると、`left`と`right`を比べたことになる

@@ -212,7 +212,7 @@ impl<'a> Parser<'a> {
             let begin = self.idx;
             let name = self.expect_ident();
             self.expect(TokenKind::Assign);
-            let Some(ty) = self.type_no_bounds() else {
+            let Some(ty) = self.any_type() else {
                 break;
             };
             assoc.push(AssocItem {
@@ -239,7 +239,7 @@ impl<'a> Parser<'a> {
             TokenKind::OpenDelim(Delimiter::Brace) | TokenKind::Semi | TokenKind::Eof
         ) {
             let begin = self.idx;
-            let ty = self.type_no_bounds();
+            let ty = self.any_type();
             let name = self.tokens[begin..self.idx]
                 .iter()
                 .map(|token| token.kind.to_string())

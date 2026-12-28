@@ -30,6 +30,7 @@ const INTERFACE_IMPL: u8 = 0x09;
 const MEMBER_REF: u8 = 0x0A;
 const CONSTANT: u8 = 0x0B;
 const CUSTOM_ATTRIBUTE: u8 = 0x0C;
+const CLASS_LAYOUT: u8 = 0x0F;
 const TYPE_SPEC: u8 = 0x1B;
 const ASSEMBLY: u8 = 0x20;
 const ASSEMBLY_REF: u8 = 0x23;
@@ -625,6 +626,12 @@ impl Metadata {
                 _ => None,
             })
             .collect()
+    }
+
+    /// `[StructLayout(Size = ..)]`で指定した、`row`の構造体の大きさ
+    pub fn declared_size(&self, row: u32) -> Option<usize> {
+        let mut rows = self.rows_of(CLASS_LAYOUT, 2, (TYPE_DEF, row));
+        rows.next().map(|row| self.cell(CLASS_LAYOUT, row, 1))
     }
 
     /// `(中にある型, 外側の型)`の並び

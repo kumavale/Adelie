@@ -38,6 +38,15 @@ impl TypeArgs<'_> {
     }
 }
 
+/// `fn`型の値を、どのスレッドで呼び出せるか
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FnKind {
+    /// `fn()`。他のスレッドが使っている変数を、変更することもある
+    Local,
+    /// `fn() + Send`。別のスレッドで呼び出せる
+    Send,
+}
+
 /// 参照の種類
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum RefKind {
@@ -55,6 +64,19 @@ impl RefKind {
         } else {
             RefKind::Shared
         }
+    }
+}
+
+impl fmt::Display for FnKind {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        write!(
+            f,
+            "{}",
+            match self {
+                FnKind::Local => "",
+                FnKind::Send => " + Send",
+            }
+        )
     }
 }
 
@@ -103,11 +125,11 @@ pub enum Type {
     ForeignArray(RRType),
     /// .NETの`System.Action`。中身は、仮引数の型。ライブラリの関数の引数と戻り値だけに使う。
     /// 呼び出す時に、`fn`型と相互に変換する
-    Action(Vec<RRType>),
+    Action(FnKind, Vec<RRType>),
     /// `&T`か`&mut T`。ILでは、どちらも同じ型になる
     Ptr(RefKind, RRType),
     /// `fn(i32) -> bool`のような関数の型。中身は、仮引数と戻り値の型。値は、.NETのデリゲートになる
-    Fn(Vec<RRType>, RRType),
+    Fn(FnKind, Vec<RRType>, RRType),
     /// どのデリゲートにするかが決まっていない、クロージャか関数。中身は、仮引数と戻り値の型
     Closure(Vec<RRType>, RRType),
     /// 値が1つしかない`()`型。値を返さない関数や式の型になる。ILでの表し方は、`codegen/unit.rs`で説明している
@@ -145,11 +167,14 @@ impl PartialEq for Type {
             (Type::Array(l, llen), Type::Array(r, rlen)) => l == r && llen == rlen,
             (Type::ForeignArray(l), Type::ForeignArray(r)) => l == r,
             (Type::Ptr(lkind, l), Type::Ptr(rkind, r)) => lkind == rkind && l == r,
-            (Type::Fn(lparams, lret), Type::Fn(rparams, rret))
-            | (Type::Closure(lparams, lret), Type::Closure(rparams, rret)) => {
+            (Type::Fn(lkind, lparams, lret), Type::Fn(rkind, rparams, rret)) => {
+                lkind == rkind && lparams == rparams && lret == rret
+            }
+            (Type::Closure(lparams, lret), Type::Closure(rparams, rret)) => {
                 lparams == rparams && lret == rret
             }
-            (Type::Action(l), Type::Action(r)) | (Type::Tuple(l), Type::Tuple(r)) => l == r,
+            (Type::Action(lkind, l), Type::Action(rkind, r)) => lkind == rkind && l == r,
+            (Type::Tuple(l), Type::Tuple(r)) => l == r,
             (Type::Unit, Type::Unit) => true,
             (Type::Never, Type::Never) => true,
             (Type::Unknown, Type::Unknown) => true,
@@ -173,11 +198,15 @@ impl Type {
             // 渡せると、`&T`を入れて、`&mut T`として取り出せてしまう
             (Type::Ptr(RefKind::Shared, l), Type::Ptr(_, r)) => l.get_type().accepts(&r.get_type()),
             (Type::Ptr(RefKind::Mut, l), Type::Ptr(RefKind::Mut, r)) => {
-                l.get_type().ref_kinds() == r.get_type().ref_kinds()
-                    && l.get_type().accepts(&r.get_type())
+                let (l, r) = (l.get_type(), r.get_type());
+                l.ref_kinds() == r.ref_kinds() && l.fn_kind() == r.fn_kind() && l.accepts(&r)
             }
             (Type::Ptr(..), Type::Ptr(..)) => false,
             (Type::Array(l, None), Type::Array(r, _)) => l == r,
+            // `fn() + Send`は、`fn()`としても使える
+            (Type::Fn(FnKind::Local, lparams, lret), Type::Fn(FnKind::Send, rparams, rret)) => {
+                lparams == rparams && lret == rret
+            }
             _ => self == value,
         }
     }
@@ -249,6 +278,15 @@ impl Type {
         }
     }
 
+    /// `fn`型か、それを指す参照か`Box`の場合の、`fn`型の種類
+    fn fn_kind(&self) -> Option<FnKind> {
+        match self {
+            Type::Fn(kind, ..) | Type::Action(kind, _) => Some(*kind),
+            Type::Ptr(_, ty) | Type::Box(ty) => ty.get_type().fn_kind(),
+            _ => None,
+        }
+    }
+
     /// 参照の場合は、参照先の値を変更できるか。参照の先にある参照もたどる
     pub fn ref_kind(&self) -> Option<RefKind> {
         let Type::Ptr(kind, ty) = self else {
@@ -283,10 +321,12 @@ impl Type {
             | Type::Array(ty, _)
             | Type::ForeignArray(ty)
             | Type::Ptr(_, ty) => vec![ty],
-            Type::Fn(params, rettype) | Type::Closure(params, rettype) => {
+            Type::Fn(_, params, rettype) | Type::Closure(params, rettype) => {
                 params.iter().chain([rettype]).collect()
             }
-            Type::Class(.., args) | Type::Action(args) | Type::Tuple(args) => args.iter().collect(),
+            Type::Class(.., args) | Type::Action(_, args) | Type::Tuple(args) => {
+                args.iter().collect()
+            }
             _ => vec![],
         }
     }
@@ -327,6 +367,11 @@ impl Type {
         })
     }
 
+    /// `fn() + Send`型か、それを含む型か。実行時には、`fn()`型と区別できない
+    pub fn has_sent_fn(&self) -> bool {
+        self.has(&|ty| matches!(ty, Type::Fn(FnKind::Send, ..)))
+    }
+
     /// この型か、含まれる型のいずれかで、`is_matched`が成り立つか
     fn has(&self, is_matched: &dyn Fn(&Type) -> bool) -> bool {
         is_matched(self)
@@ -340,8 +385,8 @@ impl Type {
     pub fn type_args(&self) -> Vec<RRType> {
         match self {
             Type::Vec(ty) => vec![ty.clone()],
-            Type::Class(.., args) | Type::Action(args) | Type::Tuple(args) => args.clone(),
-            Type::Fn(params, rettype) => fn_types(params, rettype),
+            Type::Class(.., args) | Type::Action(_, args) | Type::Tuple(args) => args.clone(),
+            Type::Fn(_, params, rettype) => fn_types(params, rettype),
             _ => vec![],
         }
     }
@@ -349,7 +394,7 @@ impl Type {
     /// プログラムで、型の名前の後ろに書く型引数の数。`System::Action`には、`()`型の戻り値を書かない
     pub fn arity(&self) -> usize {
         match self {
-            Type::Fn(params, rettype) if rettype.is_type(&Type::Unit) => params.len(),
+            Type::Fn(_, params, rettype) if rettype.is_type(&Type::Unit) => params.len(),
             ty => ty.type_args().len(),
         }
     }
@@ -384,9 +429,9 @@ impl Type {
             Type::Array(ty, len) => Type::Array(map(ty), *len),
             Type::ForeignArray(ty) => Type::ForeignArray(map(ty)),
             Type::Ptr(kind, ty) => Type::Ptr(*kind, map(ty)),
-            Type::Action(params) => Type::Action(map_all(params)),
+            Type::Action(kind, params) => Type::Action(*kind, map_all(params)),
             Type::Tuple(types) => Type::Tuple(map_all(types)),
-            Type::Fn(params, rettype) => Type::Fn(map_all(params), map(rettype)),
+            Type::Fn(kind, params, rettype) => Type::Fn(*kind, map_all(params), map(rettype)),
             Type::Class(kind, dll, path, name, base, types) => Type::Class(
                 kind.clone(),
                 dll.clone(),
@@ -421,8 +466,8 @@ impl Type {
             (Type::Ptr(lkind, l), Type::Ptr(rkind, r)) => lkind == rkind && may_equal(l, r),
             (Type::Array(l, llen), Type::Array(r, rlen)) => llen == rlen && may_equal(l, r),
             (
-                Type::Fn(lparams, lret) | Type::Closure(lparams, lret),
-                Type::Fn(rparams, rret) | Type::Closure(rparams, rret),
+                Type::Fn(_, lparams, lret) | Type::Closure(lparams, lret),
+                Type::Fn(_, rparams, rret) | Type::Closure(rparams, rret),
             ) => all_may_equal(lparams, rparams) && may_equal(lret, rret),
             (Type::Tuple(l), Type::Tuple(r)) => all_may_equal(l, r),
             (Type::Class(.., largs), Type::Class(.., rargs))
@@ -518,7 +563,7 @@ impl Type {
             "Boolean" => Type::Bool,
             "Char" => Type::Char,
             "String" => Type::String,
-            "Action" => Type::Fn(vec![], RRType::new(Type::Unit)),
+            "Action" => Type::Fn(FnKind::Local, vec![], RRType::new(Type::Unit)),
             _ => return None,
         })
     }
@@ -542,7 +587,9 @@ impl Type {
     /// .NETの関数の宣言での型。値を返さない`fn`型は、`System.Action`を表す
     pub fn into_foreign(self) -> Type {
         match self {
-            Type::Fn(params, rettype) if rettype.is_type(&Type::Unit) => Type::Action(params),
+            Type::Fn(kind, params, rettype) if rettype.is_type(&Type::Unit) => {
+                Type::Action(kind, params)
+            }
             ty => ty,
         }
     }
@@ -572,9 +619,9 @@ impl Type {
             Type::Vec(ty) => Type::Vec(map(ty)),
             Type::ForeignArray(ty) => Type::ForeignArray(map(ty)),
             Type::Ptr(kind, ty) => Type::Ptr(*kind, map(ty)),
-            Type::Action(params) => Type::Action(map_all(params)),
+            Type::Action(kind, params) => Type::Action(*kind, map_all(params)),
             Type::Tuple(types) => Type::Tuple(map_all(types)),
-            Type::Fn(params, rettype) => Type::Fn(map_all(params), map(rettype)),
+            Type::Fn(kind, params, rettype) => Type::Fn(*kind, map_all(params), map(rettype)),
             _ => self,
         }
     }
@@ -630,7 +677,10 @@ impl fmt::Display for Type {
                 }
             }
             Type::ForeignArray(t) if f.alternate() => write!(f, "[{:#}]", t.get_type()),
-            Type::Ptr(kind, t) if f.alternate() => write!(f, "{kind}{:#}", t.get_type()),
+            Type::Ptr(kind, t) => {
+                write!(f, "{kind}")?;
+                fmt_no_bounds(&t.get_type(), f)
+            }
             Type::Numeric(ty) => write!(f, "{}", ty.name()),
             Type::Float(Float::F) => write!(f, "{{float}}"),
             Type::Float(Float::F32) => write!(f, "f32"),
@@ -641,17 +691,17 @@ impl fmt::Display for Type {
             Type::Box(t) => write!(f, "Box<{}>", t.get_type()),
             Type::Vec(t) => write!(f, "Vec<{}>", t.get_type()),
             Type::ForeignArray(t) => write!(f, "[{}]", t.get_type()),
-            Type::Ptr(kind, t) => write!(f, "{kind}{}", t.get_type()),
-            Type::Fn(params, rettype) => {
+            Type::Fn(kind, params, rettype) => {
                 write!(f, "fn(")?;
                 fmt_types(params, f)?;
                 write!(f, ")")?;
-                fmt_rettype(&rettype.get_type(), f)
+                fmt_rettype(&rettype.get_type(), f)?;
+                write!(f, "{kind}")
             }
-            Type::Action(params) => {
+            Type::Action(kind, params) => {
                 write!(f, "fn(")?;
                 fmt_types(params, f)?;
-                write!(f, ")")
+                write!(f, "){kind}")
             }
             Type::Closure(params, rettype) => {
                 write!(f, "|")?;
@@ -733,7 +783,18 @@ fn fmt_rettype(ty: &Type, f: &mut fmt::Formatter) -> fmt::Result {
         return Ok(());
     }
     write!(f, " -> ")?;
-    fmt::Display::fmt(ty, f)
+    fmt_no_bounds(ty, f)
+}
+
+/// `&`や`->`の後ろの型。`fn() + Send`の場合は、どこまでが1つの型なのか分かるように、`()`で囲む
+fn fmt_no_bounds(ty: &Type, f: &mut fmt::Formatter) -> fmt::Result {
+    if ty.fn_kind() == Some(FnKind::Send) && matches!(ty, Type::Fn(..) | Type::Action(..)) {
+        write!(f, "(")?;
+        fmt::Display::fmt(ty, f)?;
+        write!(f, ")")
+    } else {
+        fmt::Display::fmt(ty, f)
+    }
 }
 
 /// `fn`型の仮引数と戻り値の型。戻らない場合は、戻り値の型は含まない
@@ -783,7 +844,7 @@ impl Type {
             Type::Enum(Some(_), ..)                    |
             Type::Fn(..)                               |
             Type::Closure(..)                          |
-            Type::Action(_)                            |
+            Type::Action(..)                           |
             Type::Unit                                 |
             Type::Never                                |
             Type::Ptr(..)                               => true,

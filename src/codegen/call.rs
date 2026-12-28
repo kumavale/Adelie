@@ -5,7 +5,9 @@ use crate::analysis::typing::closure::{
 };
 use crate::analysis::typing::infer::returns_same;
 use crate::codegen::builtin::push_il_location;
-use crate::codegen::check::{check_callee, check_copied, check_dropped, check_type};
+use crate::codegen::check::{
+    check_callee, check_copied, check_dropped, check_duplicated, check_type,
+};
 use crate::codegen::drops::Operands;
 use crate::codegen::inst::{IlMethod, Inst};
 use crate::codegen::literal::{gen_il_box, gen_il_vec};
@@ -22,13 +24,14 @@ use crate::program::class::{ClassKind, LangType};
 use crate::program::il_types::{STATIC_CLASS, il_type_args, il_types};
 use crate::program::member::VEC_METHODS;
 use crate::program::traits::{StdTrait, interface_args, to_il_trait_type};
-use crate::program::types::{Numeric, RRType, RefKind, Type};
+use crate::program::types::{FnKind, Numeric, RRType, RefKind, Type};
 use crate::syntax::ast::{Access, Node};
 use crate::syntax::token::Token;
 
-/// .NETに渡した`ty`型の値は、いつ使い終わるのか分からないので、`Drop`を呼び出せない
-pub(super) fn check_foreign(p: &Program, token: &[Token], ty: &Type) {
-    let _ = check_dropped(
+/// .NETに渡した`ty`型の値は、いつ使い終わるのか分からないので、`Drop`を呼び出せない。
+/// `IEnumerable<T>`などの`to`型に変換すると、中の値を何度も取り出せる
+pub(super) fn check_foreign(p: &Program, token: &[Token], ty: &Type, to: &Type) {
+    let checked = check_dropped(
         p.at(token),
         p,
         ty,
@@ -36,10 +39,28 @@ pub(super) fn check_foreign(p: &Program, token: &[Token], ty: &Type) {
         |method| format!("its `{method}` would not be called"),
         "pass a reference to it, or only the values that .NET needs",
     );
+    let items = match to {
+        Type::Class(_, Some(_), .., args) => args.clone(),
+        Type::ForeignArray(item) => vec![item.clone()],
+        _ => return,
+    };
+    for item in items.iter().filter(|_| checked.is_ok() && ty != to) {
+        let action = format!("convert `{ty}` to `{to}`");
+        let help = format!(
+            "use a value of the type `&Vec<{}>`, or a `for` loop",
+            item.get_type()
+        );
+        if check_duplicated(p.at(token), p, &item.get_type(), &action, &help).is_err() {
+            return;
+        }
+    }
 }
 
 /// `Vec`や配列の値を、`Drop`を呼び出さずに取り除いたり、複製したりする、.NETのメソッドは使えない
 fn check_items(p: &Program, token: &[Token], container: &Type, ident: &str) {
+    let Some(item) = container.element() else {
+        return;
+    };
     let is_allowed = matches!(
         ident,
         "Add"
@@ -55,15 +76,22 @@ fn check_items(p: &Program, token: &[Token], container: &Type, ident: &str) {
             | "GetType"
             | "ToString"
     );
-    if container.element().is_some() && !is_allowed {
-        let _ = check_dropped(
-            p.at(token),
-            p,
-            container,
-            &format!("call the .NET method `{ident}` of `{container}`"),
-            |method| format!("it does not call `{method}` of the items"),
-            "use `remove`, `truncate`, `clear` or a `for` loop",
-        );
+    if is_allowed {
+        return;
+    }
+    let action = format!("call the .NET method `{ident}` of `{container}`");
+    let checked = check_dropped(
+        p.at(token),
+        p,
+        container,
+        &action,
+        |method| format!("it does not call `{method}` of the items"),
+        "use `remove`, `truncate`, `clear` or a `for` loop",
+    );
+    let is_removed = matches!(ident, "Clear" | "RemoveAt" | "RemoveRange");
+    if checked.is_ok() && !is_removed {
+        let help = "use the methods of `Vec`, such as `retain` and `sort_by`, or a `for` loop";
+        let _ = check_duplicated(p.at(token), p, &item.get_type(), &action, help);
     }
 }
 
@@ -90,12 +118,18 @@ pub(super) fn gen_il_arg(
                 Type::Class(_, Some(_), ..) | Type::ForeignArray(_)
             )
         {
-            check_foreign(p, token, &passed_ty);
+            check_foreign(p, token, &passed_ty, param_ty);
         }
         push_il_conversion(p, &arg_ty, param_ty);
     } else {
         e0012(p.at(token), param_ty, &arg_ty);
-        if matches!(arg_ty, Type::Fn(..)) && delegate_signature(p, param_ty).is_ok() {
+        if matches!(arg_ty, Type::Fn(..))
+            && !matches!(
+                param_ty,
+                Type::Fn(FnKind::Send, ..) | Type::Action(FnKind::Send, _)
+            )
+            && delegate_signature(p, param_ty).is_ok()
+        {
             p.at(token).help("call it in a closure, such as `|x| f(x)`");
         }
     }
@@ -212,7 +246,7 @@ pub(super) fn push_il_conversion(p: &Program, from: &Type, to: &Type) {
             "ToArray",
             &[],
         ))),
-        (_, Type::Action(params)) => push_il_adapt(p, false, params, to),
+        (_, Type::Action(_, params)) => push_il_adapt(p, false, params, to),
         (_, Type::Class(kind, Some(_), ..))
             if *kind != ClassKind::Struct && from.may_be_valuetype() =>
         {
@@ -260,7 +294,7 @@ pub fn gen_il_result(p: &Program, callee: &Callee, returns_value: bool) -> RRTyp
             &["class [System.Runtime]System.Collections.Generic.IEnumerable`1<!0>"],
         )));
     }
-    if let Type::Action(params) = callee.rettype.get_type() {
+    if let Type::Action(_, params) = callee.rettype.get_type() {
         push_il_adapt(p, true, &params, &ty.get_type());
     }
     if returns_value {

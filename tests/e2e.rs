@@ -67,6 +67,7 @@ e2e_tests! {
     entrypoint,
     r#enum,
     enum_fields,
+    equality,
     exception,
     r#extern,
     float,
@@ -107,10 +108,12 @@ e2e_tests! {
     random,
     r#return,
     self_value,
+    send,
     standard,
     std_traits,
     string,
     r#struct,
+    sync,
     temporary,
     thread,
     time,
@@ -245,6 +248,19 @@ fn check_panic_at(name: &str, stmt: &str, message: &str, position: &str) {
     );
 }
 
+/// 同じスレッドで2回使うと、同じ値への`&mut`が2つできてしまう
+#[test]
+fn panic_mutex() {
+    let lock =
+        "let a = std::sync::Mutex::new(1); let b = a.share(); a.lock(|_| b.lock(|n| *n += 1));";
+    check_panic_at(
+        "panic_mutex",
+        lock,
+        "the value of the `Mutex` is already used by this thread",
+        &format!("2:{}", 5 + lock.find("lock(|n|").unwrap()),
+    );
+}
+
 /// 標準入力。`read_line!`と`std::io::stdin`は、続きから読む
 #[test]
 fn standard_input() {
@@ -278,6 +294,60 @@ fn main() {
         let stdout = String::from_utf8_lossy(&output.stdout).replace("\r\n", "\n");
         assert_eq!(stdout, expected);
     }
+}
+
+/// 端末以外との入出力では、Windowsの地域の設定に関係なく、UTF-8を使う
+#[test]
+fn text_encoding() {
+    let name = "text_encoding";
+    let source = r#"
+use std::io;
+use std::io::ErrorKind;
+
+fn main() {
+    println!("あé😀");
+    eprint!("いé😀");
+    let line = read_line!().unwrap();
+    // 準備は1回だけなので、入力の続きから読む
+    if line == "again" { return main(); }
+    println!("{line}|{}", io::stdin().read_line().unwrap().unwrap());
+    // 正しくない部分の後は、読まれないことがあるが、必ず終わる
+    let mut errors = 0;
+    for line in io::stdin().lines() {
+        match line {
+            Ok(_) => (),
+            Err(error) => { assert_eq!(error.kind(), ErrorKind::InvalidData); errors += 1; }
+        }
+    }
+    println!(errors);
+}"#;
+    let mut command = compile(name, source);
+    let path = output_dir(name).join("input.txt");
+    // .NETは、4096バイトずつ読む
+    let lines = "\n".repeat(5000);
+    for (input, expected) in [
+        (
+            "\u{feff}うé😀\nえ\nお\n".as_bytes().to_vec(),
+            "うé😀|え\n0\n",
+        ),
+        (
+            [format!("a\nb{lines}").as_bytes(), &[0x82, 0xa0]].concat(),
+            "a|b\n1\n",
+        ),
+    ] {
+        fs::write(&path, input).unwrap();
+        let stdin = fs::File::open(&path).unwrap();
+        let output = command.stdin(stdin).output().unwrap();
+        assert!(output.status.success(), "{output:?}");
+        let stdout = String::from_utf8(output.stdout).unwrap();
+        assert_eq!(stdout.replace("\r\n", "\n"), format!("あé😀\n{expected}"));
+        assert_eq!(String::from_utf8(output.stderr).unwrap(), "いé😀");
+    }
+
+    fs::write(&path, "again\nう\nえ\n").unwrap();
+    let stdin = fs::File::open(&path).unwrap();
+    let stdout = String::from_utf8(command.stdin(stdin).output().unwrap().stdout).unwrap();
+    assert_eq!(stdout.replace("\r\n", "\n"), "あé😀\nあé😀\nう|え\n0\n");
 }
 
 /// `eprint!`と`eprintln!`は、標準エラー出力に書く

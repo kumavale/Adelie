@@ -20,3 +20,25 @@ pub trait Copy {}
 // 全ての型に対する`impl`は、型ごとの`impl`がない場合に使う。
 // どの型に使うかは、`src/program/traits/search.rs`の`uses_automatic_impl`で決まる
 impl<T> Copy for T {}
+
+/// Types whose values can be used by several threads at the same time.
+///
+/// It is implemented automatically for the types that contain only such values, so you do not need to implement it in
+/// most cases. See [Send](../syntax/standard-trait.html#send) for details.
+///
+/// ```rust
+/// use std::thread;
+///
+/// struct Point { x: i32, y: i32 }
+///
+/// fn run<T: Send>(value: T, job: fn(T) + Send) {
+///     thread::spawn_with(value, job).join();
+/// }
+///
+/// fn main() {
+///     run(Point { x: 1, y: 2 }, |p| println!(p.x + p.y));  // 3
+/// }
+/// ```
+pub trait Send {}
+
+impl<T> Send for T {}

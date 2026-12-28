@@ -24,6 +24,10 @@ pub(super) struct Passed<'t> {
     name: Option<String>,
     /// 呼び出すクロージャか
     is_callee: bool,
+    /// 値が持つクロージャを、呼び出した関数が終わった後も使うことがあるか
+    is_kept: bool,
+    /// `Object`型の引数を受け取る、.NETのメソッドの前にある値か
+    is_object_store: bool,
 }
 
 impl<'t> Passed<'t> {
@@ -34,6 +38,8 @@ impl<'t> Passed<'t> {
             token: node.token,
             name: value.and_then(|_| describe(node)),
             is_callee: false,
+            is_kept: false,
+            is_object_store: false,
         }
     }
 }
@@ -65,7 +71,10 @@ impl<'t> Lowering<'_, '_, 't> {
                 } else {
                     self.value(arg, ty.as_ref())
                 };
-                Passed::new(arg, value, ty.or_else(|| type_of(self.p, arg)))
+                Passed {
+                    is_kept: callee.is_some_and(Callee::may_keep),
+                    ..Passed::new(arg, value, ty.or_else(|| type_of(self.p, arg)))
+                }
             })
             .collect()
     }
@@ -104,13 +113,28 @@ impl<'t> Lowering<'_, '_, 't> {
             return None;
         }
         for arg in &args {
-            self.run(arg.value, arg.token, arg.name.clone(), token, false);
+            if let Some(value) = arg.value {
+                self.emit(Step::Run {
+                    value,
+                    token: arg.token,
+                    name: arg.name.clone(),
+                    call: token,
+                    is_drop: false,
+                    is_kept: arg.is_kept,
+                });
+            }
         }
         let args = args.into_iter().filter_map(|arg| {
             let content = arg.ty.map(|ty| Content::new(self.p, &ty));
+            let content = content.unwrap_or_default();
             Some(Argument {
                 value: arg.value?,
-                content: content.unwrap_or_default(),
+                store: if arg.is_object_store {
+                    Some(Content::object())
+                } else {
+                    content.is_store.then(|| content.inner())
+                },
+                content,
                 is_callee: arg.is_callee,
             })
         });
@@ -118,7 +142,7 @@ impl<'t> Lowering<'_, '_, 't> {
         let values = args.iter().map(|arg| arg.value).collect::<Vec<_>>();
         let result = result
             .map(|ty| Content::new(self.p, &ty))
-            .filter(Content::holds)
+            .filter(Content::can_hold_any)
             .map(|content| (self.new_value(), content));
         let value = result.as_ref().map(|(value, _)| *value);
         self.emit(Step::Call {
@@ -219,7 +243,16 @@ impl<'t> Lowering<'_, '_, 't> {
         };
         let is_index = ident == INDEX_METHOD
             && matches!(&receiver_ty, Some(Type::Class(_, None, path, ..)) if is_std(path));
-        let mut passed = vec![Passed::new(expr, value, ty)];
+        // `ArrayList`のように、何でも入れることができる型もある
+        let object = Type::system_class("Object");
+        let is_object_store = found.as_ref().is_some_and(|callee| {
+            callee.is_foreign()
+                && (0..args.len()).any(|i| callee.param(i).is_some_and(|ty| ty.is_type(&object)))
+        });
+        let mut passed = vec![Passed {
+            is_object_store,
+            ..Passed::new(expr, value, ty)
+        }];
         if is_index {
             // `map[&key]`の結果は、`key`を参照しない
             let keys = arguments.into_iter().filter_map(|key| key.value);

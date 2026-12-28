@@ -25,6 +25,12 @@ pub(super) struct Flow<V> {
     pub(super) stores: Vec<(V, Hold)>,
     /// 変数に入っているものを入れる、他の外側の変数
     pub(super) copies: Vec<V>,
+    /// 別のスレッドが、変数を使うことがあるか
+    pub(super) is_shared: bool,
+    /// 変数を変えるクロージャを、呼び出した後も使うことがあるか
+    pub(super) is_kept: bool,
+    /// スレッドの間での、変数の使い方の誤りを、クロージャの本体で報告したか
+    pub(super) is_wrong: bool,
     /// 引数や外側の変数に入っているクロージャを、変数の参照を使っている間に呼び出すか
     pub(super) during: Option<RefKind>,
 }
@@ -37,6 +43,9 @@ impl<V> Default for Flow<V> {
             accepts: false,
             stores: vec![],
             copies: vec![],
+            is_shared: false,
+            is_kept: false,
+            is_wrong: false,
             during: None,
         }
     }
@@ -50,6 +59,9 @@ impl<V> Effect<V> {
             accepts,
             stores,
             copies,
+            is_shared,
+            is_kept,
+            is_wrong,
             during,
         } = &self.flow;
         let stores = stores.iter().map(|(to, hold)| (variable(to), *hold));
@@ -65,6 +77,9 @@ impl<V> Effect<V> {
                 accepts: *accepts,
                 stores,
                 copies,
+                is_shared: *is_shared,
+                is_kept: *is_kept,
+                is_wrong: *is_wrong,
                 during: *during,
             },
         }
@@ -79,6 +94,9 @@ impl Flow<LocalId> {
             && !self.accepts
             && self.stores.is_empty()
             && self.copies.is_empty()
+            && !self.is_shared
+            && !self.is_kept
+            && !self.is_wrong
             && self.during.is_none()
     }
 
@@ -87,6 +105,9 @@ impl Flow<LocalId> {
         self.gives |= other.gives;
         self.shares |= other.shares;
         self.accepts |= other.accepts;
+        self.is_shared |= other.is_shared;
+        self.is_kept |= other.is_kept;
+        self.is_wrong |= other.is_wrong;
         self.during = self.during.max(other.during);
         other.stores.iter().for_each(|store| self.store(*store));
         other.copies.iter().for_each(|to| self.copy(*to));
@@ -115,9 +136,11 @@ impl Effects {
         for step in body.blocks.iter().flat_map(|block| &block.steps) {
             if let Step::Access { place, access, .. } = step {
                 let kind = match access {
-                    Access::Read | Access::Borrow(RefKind::Shared) | Access::Reserve(_) => {
-                        RefKind::Shared
-                    }
+                    // 外側の変数の値の移動は、必ず`flow::moves`で誤りになるので、変更として重ねて報告しない
+                    Access::Read
+                    | Access::Borrow(RefKind::Shared)
+                    | Access::Reserve(_)
+                    | Access::Move => RefKind::Shared,
                     _ => RefKind::Mut,
                 };
                 effects.add(body, place, kind);

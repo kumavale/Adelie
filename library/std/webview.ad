@@ -242,6 +242,8 @@ pub struct Handle {
     view: System::Object,
 }
 
+impl Send for Handle {}
+
 impl Handle {
     /// Passes `value` to the functions that the page registered with `listen(event, f)`.
     pub fn emit<T: ToJson>(&self, event: string, value: T) {

@@ -126,6 +126,23 @@ To write the type arguments, add `::<..>` after the name.
 | `Enumerable.Empty<int>()`       | `Enumerable::Empty::<i32>()`             |
 | `list.Select(x => x * x)`       | `Enumerable::Select(&list, \|x\| x * x)` |
 
+The type arguments must implement [`Copy`](standard-trait.md#copy), because a .NET object can return the same value many times. For example, `Vec<i32>` cannot be used as the values of a `Dictionary`. Use the [collections](data-types.md#other-collections) of the standard library for such types.
+
+```rust
+use std::collections::HashMap;
+use System::Collections::Generic::Dictionary;
+
+struct Tags { items: Vec<string> }
+
+fn main() {
+    let tags = Dictionary::<string, Tags>::.ctor();  // compile error
+
+    let mut tags = HashMap::new();
+    tags.insert("cat", Tags { items: Vec::from(["small", "cute"]) });
+    println!(tags["cat"].items.len());  // 2
+}
+```
+
 `Vec<T>` is `List<T>`, so you can also call the methods of `List<T>`. If you pass `&v` to a parameter that receives an `IEnumerable<T>` and so on, you can still use `v` afterwards.
 
 ```rust
@@ -139,6 +156,27 @@ fn main() {
     println!(v.len());  // 5
 }
 ```
+
+### LINQ
+
+The methods of LINQ that return an `IEnumerable<T>`, such as `Where` and `Select`, do not read the elements until you iterate over the result. While the result is in use, you cannot change the `Vec` or the array that you passed with `&`. To change it, copy the elements into a new `Vec` with `ToList`.
+
+```rust
+use System::Linq::Enumerable;
+
+fn main() {
+    let mut numbers = Vec::from([1, 2, 3]);
+    let large = Enumerable::Where(&numbers, |n| n > 1);
+    numbers.push(4);  // compile error
+    println!(Enumerable::Count(large));  // 2
+
+    let large = Enumerable::ToList(Enumerable::Where(&numbers, |n| n > 1));
+    numbers.push(5);
+    println!(large.len());  // 3
+}
+```
+
+To return the result from a function, pass the `Vec` itself instead of a reference. The other types that refer to the original `Vec`, such as `ReadOnlyCollection<T>`, are treated in the same way.
 
 ## for
 
@@ -196,16 +234,38 @@ use System::Threading::Tasks::Task;
 fn main() {
     println!(Regex::Replace("a1b22", "[0-9]+", |m| "<" + m.get_Value() + ">"));  // a<1>b<22>
 
-    let mut done = false;
-    Task::Run(|| { done = true; }).Wait();
-    println!(done);  // True
+    let task = Task::Run(|| (1..=100).sum());
+    println!(task.get_Result());  // 5050
 }
 ```
+
+The closures passed to the types in `System::Threading` and `System::Timers`, such as `Task`, `Parallel` and `Thread`, run on other threads. They [cannot change the variables outside them](closure.md#closures-on-other-threads).
+
+If you store a closure in a .NET object, such as a `Dictionary`, the object is treated as if it were the closure. While a reference to a variable that the closure changes is in use, you cannot call the closures in the object.
+
+```rust
+use System::Collections::Generic::Dictionary;
+
+fn main() {
+    let mut numbers = Vec::from([1]);
+    let actions = Dictionary::.ctor();
+    actions.Add("add", || numbers.push(2));
+    let first = &numbers[0];
+    actions.get_Item("add")();  // compile error
+    println!(*first);  // 1
+    actions.get_Item("add")();
+    println!(numbers.len());  // 2
+}
+```
+
+> The compiler does not know when .NET calls the closures passed to events, such as `button.add_Click`, so it does not check them. If such a closure changes a `Vec` while a reference to its element is in use, the reference keeps referring to the old value or another element. This can happen when you change a control while using the reference, and the event of the control calls the closure.
+
+> The compiler does not know which thread the other types use. For example, `FileSystemWatcher` calls the closures passed to its events on another thread. Do not change the same variable from several threads, because the result is not predictable. Use [`std::sync`](../std/sync.html) in such closures.
 
 ## Converting types
 
 The value of a class can be converted to its base classes and `Object`. It is converted automatically when it is passed as an argument.  
-Use `as` to convert it back from a base class to the original type. If the actual type is different, a .NET exception is thrown.
+Use `as` to convert it back from a base class to the original type. If the actual type is different, a .NET exception is thrown. The original type must implement [`Copy`](standard-trait.md#copy), because the same object can be converted many times.
 
 ```rust
 use System::Object;

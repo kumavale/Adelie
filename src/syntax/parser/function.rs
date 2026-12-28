@@ -103,7 +103,7 @@ impl<'a> Parser<'a> {
             e0000(self.here(), "`.ctor` cannot have a return type");
         }
         if self.eat(TokenKind::RArrow)
-            && let Some(ty) = self.parse_return_type()
+            && let Some(ty) = self.parse_return_type(Self::any_type)
         {
             if self.is_main_function() && ty.get_type() != Type::Unit {
                 // TODO: std::process::Termination
@@ -331,7 +331,7 @@ impl<'a> Parser<'a> {
         if is_inferred {
             self.inferred_type()
         } else {
-            self.type_no_bounds()
+            self.any_type()
         }
     }
 
@@ -340,7 +340,7 @@ impl<'a> Parser<'a> {
         self.bump();
         let begin = self.idx;
         self.bump();
-        let ty = self.type_no_bounds()?;
+        let ty = self.any_type()?;
         let at = self.at(begin..self.idx);
         if is_closure {
             e0000(at, "a closure cannot have a variadic parameter");
@@ -382,7 +382,7 @@ impl<'a> Parser<'a> {
         self.check_fn_params(begin, params.len());
         let rettype = if self.eat(TokenKind::RArrow) {
             self.allow_placeholder = true;
-            let rettype = self.parse_return_type();
+            let rettype = self.parse_return_type(Self::any_type);
             self.allow_placeholder = false;
             if !self.check(TokenKind::OpenDelim(Delimiter::Brace)) {
                 e0001(self.here(), TokenKind::OpenDelim(Delimiter::Brace));

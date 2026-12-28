@@ -389,6 +389,8 @@ let mut name = Box::new("a");
 assert_eq!(*name, "b");
 ```
 
+An item of an array, a `Vec` and so on can be up to 64 KB, because .NET cannot create an array of larger values. To store larger structs, put each of them in a `Box`, as in `Vec<Box<T>>`.
+
 ### Array type
 
 A sequence of values of the same type. The length is part of the type, and cannot be changed.
