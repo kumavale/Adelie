@@ -142,6 +142,12 @@ pub mod array {
         }
         IntoIter::new(moved)
     }
+
+    /// 配列の`get`。`T`は、`Copy`を実装している
+    pub fn get<T>(items: [T; _], index: i32) -> Option<T> {
+        if index < 0 || items.len() <= index { return None; }
+        Some(items[index])
+    }
 }
 
 pub mod vec {
@@ -153,8 +159,14 @@ pub mod vec {
     }
 
     /// `items`の値を移動する。同じ場所の値を、2回以上使ってはいけない
-    pub fn get<T>(items: &Vec<T>, index: i32) -> T {
+    pub fn take<T>(items: &Vec<T>, index: i32) -> T {
         items[index]
+    }
+
+    /// `Vec`の`get`。`T`は、`Copy`を実装している
+    pub fn get<T>(items: Vec<T>, index: i32) -> Option<T> {
+        if index < 0 || items.len() <= index { return None; }
+        Some(items[index])
     }
 
     /// `begin`番目から`end`番目の前までの値だけを残す。残りの値は、既に移動していなければならない

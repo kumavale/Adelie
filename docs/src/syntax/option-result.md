@@ -151,7 +151,7 @@ fn check_order(a: i32, b: i32) -> Result<(), string> {
 
 ```rust
 fn first(numbers: &Vec<i32>) -> Option<i32> {
-    if numbers.len() == 0 { None } else { Some(numbers[0]) }
+    numbers.get(0)
 }
 fn main() {
     let numbers: Vec<i32> = Vec::new();

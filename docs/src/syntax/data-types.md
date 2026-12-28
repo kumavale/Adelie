@@ -408,7 +408,7 @@ assert_eq!(table[0], [0, 3, 0]);
 
 Unlike Rust, arrays are [moved](ownership.md) even if their elements are `Copy`. Use `clone()` to copy an array.
 
-If the index is a literal, using an element that is out of range is a compile error. Otherwise, it throws a .NET exception, and the program exits.
+If the index is a literal, using an element that is out of range is a compile error. Otherwise, it throws a .NET exception, and the program exits. If the index may be out of range, use [`get()`](#vec-type).
 
 ### Vec type
 
@@ -429,7 +429,16 @@ assert_eq!(a.len(), 0);
 
 `pop()` removes the last element, and returns it as an [`Option`](option-result.md).
 
-Using an element that is out of range throws a .NET exception, and the program exits.
+Using an element that is out of range, such as `a[5]`, throws a .NET exception, and the program exits. If the index may be out of range, use `get()`, which returns an `Option`. Arrays also have `get()`.
+
+```rust
+let ports = [80, 443];
+assert_eq!(ports.get(1), Some(443));
+assert_eq!(ports.get(2), None);
+println!(ports.get(5).unwrap_or(8080));  // 8080
+```
+
+`get()` copies the element, so the type of the elements must be [`Copy`](standard-trait.md#copy). For the other types, check the index with `i < a.len()`, and use the reference `&a[i]`.
 
 ### Classes
 

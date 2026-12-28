@@ -13,7 +13,7 @@ use crate::analysis::typing::value::typing_lang_new;
 use crate::error::{Location, Result, e0000, e0013, e0014, e0029};
 use crate::program::Program;
 use crate::program::callee::{Callee, CalleeCell, DELEGATE_METHOD, Variadic};
-use crate::program::member::VEC_METHODS;
+use crate::program::member::all_vec_methods;
 use crate::program::object::SymbolTable;
 use crate::program::resolve::{Def, NameKind, wrong_arity};
 use crate::program::types::{RRType, Type, TypeParam};
@@ -380,9 +380,7 @@ pub(super) fn report_vec_method(at: Location, path: &Path) -> bool {
     let [ty, name] = &path.segments[..] else {
         return false;
     };
-    let is_method = ["len", "push", "iter", "into_iter"].contains(&name.as_str())
-        || VEC_METHODS.contains(&name.as_str());
-    if ty != "Vec" || !is_method {
+    if ty != "Vec" || !all_vec_methods().any(|method| method == name) {
         return false;
     }
     e0000(at, &format!("cannot use `Vec::{name}` as a function"));

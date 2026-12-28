@@ -1085,6 +1085,7 @@ msgstr "// 2\n"
 
 #: src/clone.md
 #: src/mem.md
+#: src/vec.md
 msgid "// 1\n"
 msgstr "// 1\n"
 
@@ -4164,8 +4165,8 @@ msgid "// 10\n"
 msgstr "// 10\n"
 
 #: src/vec.md
-msgid "`v[index]` reads or writes the value at `index`, which starts at 0. If `index` is out of range, a .NET exception is thrown."
-msgstr "`v[index]`で、`index`の位置の値を読み書きします。位置は0から始まります。`index`が範囲外の場合は、.NETの例外が発生します。"
+msgid "`v[index]` reads or writes the value at `index`, which starts at 0. If `index` is out of range, a .NET exception is thrown. To handle that case, use [`get`](#vecget), which returns `None`."
+msgstr "`v[index]`で、`index`の位置の値を読み書きします。位置は0から始まります。`index`が範囲外の場合は、.NETの例外が発生します。範囲外になる可能性がある場合は、`None`を返す[`get`](#vecget)を使います。"
 
 #: src/vec.md
 msgid "`Vec::new`"
@@ -4242,6 +4243,18 @@ msgstr "`Vec::into_iter`"
 #: src/vec.md
 msgid "Creates an iterator that takes the values out one by one."
 msgstr "値を1つずつ取り出すイテレータを作ります。"
+
+#: src/vec.md
+msgid "`Vec::get`"
+msgstr "`Vec::get`"
+
+#: src/vec.md
+msgid "Returns the value at `index`. Returns `None` if `index` is out of range."
+msgstr "`index`の位置の値を返します。`index`が範囲外の場合は、`None`を返します。"
+
+#: src/vec.md
+msgid "// -1\n"
+msgstr "// -1\n"
 
 #: src/vec.md
 msgid "`Vec::iter`"

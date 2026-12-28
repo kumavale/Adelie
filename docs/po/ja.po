@@ -1512,8 +1512,8 @@ msgid "Unlike Rust, arrays are [moved](ownership.md) even if their elements are 
 msgstr "Rustとは違って、配列は、要素が`Copy`の場合も[移動](ownership.md)します。複製するには`clone()`を使います。"
 
 #: src/syntax/data-types.md
-msgid "If the index is a literal, using an element that is out of range is a compile error. Otherwise, it throws a .NET exception, and the program exits."
-msgstr "番号をリテラルで書いた場合は、範囲外の要素を使うとコンパイルエラーになります。それ以外の場合は、.NETの例外が発生して、プログラムが終了します。"
+msgid "If the index is a literal, using an element that is out of range is a compile error. Otherwise, it throws a .NET exception, and the program exits. If the index may be out of range, use [`get()`](#vec-type)."
+msgstr "番号をリテラルで書いた場合は、範囲外の要素を使うとコンパイルエラーになります。それ以外の場合は、.NETの例外が発生して、プログラムが終了します。範囲外になる可能性がある場合は、[`get()`](#vec型)を使います。"
 
 #: src/syntax/data-types.md
 msgid "Box"
@@ -1548,8 +1548,16 @@ msgid "`pop()` removes the last element, and returns it as an [`Option`](option-
 msgstr "`pop()`は、最後の要素を取り除いて、[`Option`](option-result.md)で返します。"
 
 #: src/syntax/data-types.md
-msgid "Using an element that is out of range throws a .NET exception, and the program exits."
-msgstr "範囲外の要素を使うと、.NETの例外が発生してプログラムが終了します。"
+msgid "Using an element that is out of range, such as `a[5]`, throws a .NET exception, and the program exits. If the index may be out of range, use `get()`, which returns an `Option`. Arrays also have `get()`."
+msgstr "`a[5]`のように範囲外の要素を使うと、.NETの例外が発生してプログラムが終了します。範囲外になる可能性がある場合は、`Option`を返す`get()`を使います。`get()`は、配列でも使えます。"
+
+#: src/syntax/data-types.md
+msgid "// 8080\n"
+msgstr "// 8080\n"
+
+#: src/syntax/data-types.md
+msgid "`get()` copies the element, so the type of the elements must be [`Copy`](standard-trait.md#copy). For the other types, check the index with `i < a.len()`, and use the reference `&a[i]`."
+msgstr "`get()`は要素をコピーするので、要素の型は[`Copy`](standard-trait.md#copy)でなければなりません。それ以外の型の場合は、`i < a.len()`で番号を確認してから、参照の`&a[i]`を使います。"
 
 #: src/syntax/data-types.md
 msgid "Classes"

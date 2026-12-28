@@ -17,6 +17,15 @@ use std::rc::Rc;
 /// `library/std/rt.ad`の`vec`モジュールにある、`Vec`のメソッド
 pub const VEC_METHODS: [&str; 5] = ["pop", "insert", "remove", "truncate", "clear"];
 
+/// `library/std/rt.ad`の`vec`モジュールと`array`モジュールにある、`Vec`と配列のメソッド
+const ELEMENT_METHODS: [&str; 3] = ["into_iter", "iter", "get"];
+
+/// 中身がコンパイラにある、`Vec`の全てのメソッド
+pub fn all_vec_methods() -> impl Iterator<Item = &'static str> {
+    let methods = ["len", "push"].into_iter();
+    methods.chain(VEC_METHODS).chain(ELEMENT_METHODS)
+}
+
 /// 式の値として使った、クロージャか関数
 #[derive(Clone)]
 pub struct Callable {
@@ -175,17 +184,19 @@ impl<'a> Program<'a> {
     ) -> Result<Vec<Callee>, String> {
         let ty = &receiver.get_type();
         if let Some(item_ty) = ty.element()
-            && let "iter" | "into_iter" = ident
+            && ELEMENT_METHODS.contains(&ident)
         {
             // 型引数を受け取る型のメソッドは、まだ標準ライブラリに書けない
-            let name = match ty {
-                Type::Array(..) => "array::into_iter",
-                _ => "vec::into_iter",
+            let module = match ty {
+                Type::Array(..) => "array",
+                _ => "vec",
             };
-            return Ok(vec![Callee::into_iter(
-                &self.runtime_fn(name),
+            let takes_value = ident == "into_iter";
+            let name = if ident == "iter" { "into_iter" } else { ident };
+            return Ok(vec![Callee::of_elements(
+                &self.runtime_fn(&format!("{module}::{name}")),
                 &item_ty,
-                ident == "iter",
+                !takes_value,
             )]);
         }
         let is_param = matches!(ty, Type::Param(_));

@@ -136,7 +136,7 @@ impl Parser {
     }
 
     fn current(&self) -> Option<char> {
-        if self.position < self.chars.len() { Some(self.chars[self.position]) } else { None }
+        self.chars.get(self.position)
     }
 
     fn unexpected(&mut self) -> Error {

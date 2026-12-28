@@ -88,7 +88,7 @@ pub struct Callee {
     pub takes_mut_self: bool,
     /// `&`のない`self`を受け取るメソッドの場合は、宣言での`self`の型
     pub self_value: Option<RRType>,
-    /// `self_value`のうち、値を移動しないもの。`Vec`の`iter`
+    /// `self_value`のうち、値を移動しないもの。`Vec`の`iter`と`get`
     pub borrows_self: bool,
     /// 標準ライブラリにある、言語に組み込まれている型のメソッドか
     pub is_extension: bool,
@@ -205,8 +205,8 @@ impl Callee {
         callee.instantiate(type_args)
     }
 
-    /// `Vec`の`iter`か`into_iter`。`func`は、`Vec`を受け取る関数
-    pub fn into_iter(func: &Function, item_ty: &RRType, borrows_self: bool) -> Self {
+    /// `v.into_iter()`や`v.get(0)`のように、`Vec`か配列の要素を使うメソッド。`func`は、`Vec`か配列を1つ目の引数で受け取る関数
+    pub fn of_elements(func: &Function, item_ty: &RRType, borrows_self: bool) -> Self {
         let mut callee = Callee::new(func, None).instantiate(vec![item_ty.clone()]);
         let declared = Rc::make_mut(callee.declared.as_mut().unwrap());
         callee.self_value = Some(declared.params.remove(0));

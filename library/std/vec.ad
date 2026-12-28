@@ -16,7 +16,7 @@ use crate::rt;
 /// ```
 ///
 /// `v[index]` reads or writes the value at `index`, which starts at 0. If `index` is out of range, a .NET
-/// exception is thrown.
+/// exception is thrown. To handle that case, use [`get`](#vecget), which returns `None`.
 #[lang(name="Vec")]
 pub struct Vec<T> {}
 
@@ -56,6 +56,15 @@ impl<T> Vec<T> {
 
 #[builtin]
 impl<T: Copy> Vec<T> {
+    /// Returns the value at `index`. Returns `None` if `index` is out of range.
+    ///
+    /// ```rust
+    /// let v = [1, 2, 3].into_iter().collect();
+    /// println!(v.get(0).unwrap_or(-1));  // 1
+    /// println!(v.get(3).unwrap_or(-1));  // -1
+    /// ```
+    pub fn get(&self, index: i32) -> Option<T>;
+
     /// Creates an iterator that copies the values one by one.
     pub fn iter(&self) -> IntoIter<T>;
 }

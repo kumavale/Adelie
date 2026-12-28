@@ -333,7 +333,7 @@ impl<T> Iterator for IntoIter<T> {
         // `iter`の場合は、作った後で`Vec`が短くなることもある
         if self.index >= self.end || self.index >= self.items.len() { return None; }
         self.index += 1;
-        Some(rt::vec::get(&self.items, self.index - 1))
+        Some(rt::vec::take(&self.items, self.index - 1))
     }
 }
 
@@ -345,7 +345,7 @@ impl<T> Backward for IntoIter<T> {
         if self.end > self.items.len() { self.end = self.items.len(); }
         if self.index >= self.end { return None; }
         self.end -= 1;
-        Some(rt::vec::get(&self.items, self.end))
+        Some(rt::vec::take(&self.items, self.end))
     }
 }
 

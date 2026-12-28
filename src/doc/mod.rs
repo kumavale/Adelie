@@ -62,7 +62,7 @@ mod tests {
     use super::extract::{self, Docs, Item, ItemKind, Module};
     use crate::error::Errors;
     use crate::program::class::LangType;
-    use crate::program::member::VEC_METHODS;
+    use crate::program::member::all_vec_methods;
     use crate::source;
     use crate::syntax::ast::BUILTINS;
     use std::cell::RefCell;
@@ -143,8 +143,7 @@ mod tests {
             let expect = sorted(lang.functions().iter().copied());
             assert_eq!(functions(&module(name).items[0]), expect);
         }
-        let names = ["len", "push", "iter", "into_iter"].iter();
-        let names = names.chain(&VEC_METHODS).chain(LangType::Vec.functions());
-        assert_eq!(functions(&module("vec").items[0]), sorted(names.copied()));
+        let names = all_vec_methods().chain(LangType::Vec.functions().iter().copied());
+        assert_eq!(functions(&module("vec").items[0]), sorted(names));
     }
 }

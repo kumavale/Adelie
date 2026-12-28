@@ -441,6 +441,7 @@ fn gen_il_value_method(
     token: &[Token],
     p: &Program,
     expr: Node,
+    ident: &str,
     callee: Callee,
     args: Vec<Node>,
 ) -> Result<RRType> {
@@ -461,13 +462,23 @@ fn gen_il_value_method(
         && let item_ty = callee.type_args[0].get_type()
         && !p.is_copy(&item_ty)
     {
+        let (copied, help) = match ident {
+            "get" => (
+                "the item",
+                "check the index with `i < v.len()`, and use `&v[i]` to get the reference to the item, or `v[i].clone()` to clone it",
+            ),
+            _ => (
+                "the items",
+                "use `for x in &v` to get the references to the items, `v.into_iter()` to move them, or `v.clone().into_iter()` to clone them",
+            ),
+        };
         e0000(
             p.at(token),
             &format!(
-                "cannot use `iter` for `{ty}`, because it copies the items, but `{item_ty}` does not implement `Copy`"
+                "cannot use `{ident}` for `{ty}`, because it copies {copied}, but `{item_ty}` does not implement `Copy`"
             ),
         );
-        p.at(token).help("use `for x in &v` to get the references to the items, `v.into_iter()` to move them, or `v.clone().into_iter()` to clone them");
+        p.at(token).help(help);
         return Err(());
     }
     let mut callee = decide_method(p.at(token), p, &ty, callee)?;
@@ -487,7 +498,7 @@ pub(super) fn gen_il_method(
     args: Vec<Node>,
 ) -> Result<RRType> {
     if let Some(callee) = callee.clone().filter(|callee| callee.self_value.is_some()) {
-        return gen_il_value_method(token, p, expr, callee, args);
+        return gen_il_value_method(token, p, expr, ident, callee, args);
     }
     if let Some(mut callee) = callee.clone().filter(|callee| callee.of_trait.is_some()) {
         check_explicit_drop(p, token, &callee)?;

@@ -80,6 +80,69 @@ fn methods() {
     );
 }
 
+/// `Vec`と配列の`get`
+#[test]
+fn get() {
+    // 要素をコピーするので、コピーできない型では使えない
+    for (stmts, ty, item, column) in [
+        ("let v = Vec::<P>::new(); v.get(0);", "Vec<P>", "P", 40),
+        ("[P { x: 1 }].get(0);", "[P; 1]", "P", 26),
+        (
+            "let a: [[i32; 2]; 1] = [[1, 2]]; a.get(0);",
+            "[[i32; 2]; 1]",
+            "[i32; 2]",
+            48,
+        ),
+    ] {
+        check_main(
+            stmts,
+            &[
+                &format!(
+                    "cannot use `get` for `{ty}`, because it copies the item, but `{item}` does not implement `Copy`"
+                ),
+                "help: check the index with `i < v.len()`, and use `&v[i]`",
+                "`v[i].clone()`",
+                &format!("test.ad:1:{column}\n"),
+                "due to 1 previous error",
+            ],
+        );
+    }
+    check(
+        "fn f<T>(v: &Vec<T>) -> Option<T> { v.get(0) } fn main() {}",
+        &["`T` does not implement `Copy`", "test.ad:1:38\n"],
+    );
+    check_main("[1, 2].get();", &["error[E0029]", "test.ad:1:20\n"]);
+    check_main("[1, 2].get(0, 1);", &["error[E0029]", "test.ad:1:20\n"]);
+    check_main(
+        "[1, 2].get(\"0\");",
+        &["expected `i32`, found `string`", "test.ad:1:24\n"],
+    );
+    check_main(
+        "[1, 2].get(0i64);",
+        &["expected `i32`, found `i64`", "test.ad:1:24\n"],
+    );
+    check_main(
+        "let x: i32 = [1, 2].get(0);",
+        &["expected `i32`, found `Option<{integer}>`"],
+    );
+    check_main(
+        "[1, 2].get::<string>(0);",
+        &["`get` takes no generic arguments", "test.ad:1:20\n"],
+    );
+    check_main("[1, 2].get(0) = Some(1);", &["error[E0019]"]);
+    check_main(
+        "let mut v = Vec::<i32>::new(); let r = &mut v; v.get(0); r.push(1);",
+        &[
+            "cannot borrow `v` because it is mutably borrowed",
+            "test.ad:1:62\n",
+        ],
+    );
+    check_main(
+        "let v = Vec::<i32>::new(); let w = v; v.get(0); w.len();",
+        &["use of moved value: `v`"],
+    );
+}
+
 /// 標準ライブラリの型なので、`impl`を追加できない
 #[test]
 fn std_items() {
