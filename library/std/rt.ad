@@ -81,6 +81,98 @@ pub fn swap<T>(a: &mut T, b: &mut T) {
     *b = old;
 }
 
+/// `{:>8.2}`などの、書式文字列の指定
+pub mod fmt {
+    use System::Globalization::CultureInfo;
+
+    /// 引数で指定した幅か桁数。上限は、コンパイラが調べるものと同じ
+    pub fn count(count: i32, location: string) -> i32 {
+        if count < 0 || 65535 < count {
+            let message = "the width and the precision must be between 0 and 65535, but this value is ";
+            super::begin_panic(message + count.to_string(), location);
+        }
+        count
+    }
+
+    /// 小数点より後ろを`precision`桁にする
+    pub fn fixed(value: f64, precision: i32) -> string {
+        value.ToString("F" + precision.to_string(), CultureInfo::get_InvariantCulture())
+    }
+
+    /// 先頭の`precision`文字
+    pub fn truncate(text: string, precision: i32) -> string {
+        let mut rest = precision;
+        let mut end = 0;
+        while end < text.get_Length() {
+            if !continues_char(text, end) {
+                if rest == 0 { return text.Substring(0, end); }
+                rest -= 1;
+            }
+            end += 1;
+        }
+        text
+    }
+
+    /// 符号のない整数を、`base`進数で表す
+    pub fn radix(bits: i64, base: i32, is_upper: bool) -> string {
+        let text = System::Convert::ToString(bits, base);
+        if is_upper { text.ToUpperInvariant() } else { text }
+    }
+
+    /// `text`が`width`文字になるように、`fill`で埋める。`align`は、`0`が左、`1`が中央、`2`が右に寄せる
+    pub fn pad(text: string, width: i32, fill: char, align: i32) -> string {
+        let missing = width - count_chars(text);
+        if missing <= 0 { return text; }
+        let left = if align == 0 { 0 } else if align == 1 { missing / 2 } else { missing };
+        System::String::Concat(repeat(fill, left), text, repeat(fill, missing - left))
+    }
+
+    /// 数値を表す`text`に、符号と`prefix`を付ける。`has_zeros`の場合は、その後ろを`0`で埋める
+    pub fn pad_number(
+        text: string, width: i32, fill: char, align: i32, prefix: string, has_plus: bool, has_zeros: bool,
+    ) -> string {
+        let is_negative = text.get_Chars(0) == '-';
+        let digits = if is_negative { text.Substring(1) } else { text };
+        // `NaN`と`Infinity`
+        let is_finite = digits.get_Chars(0) != 'N' && digits.get_Chars(0) != 'I';
+        let sign = if is_negative { "-" } else if has_plus && digits != "NaN" { "+" } else { "" };
+        let start = sign + prefix;
+        if has_zeros && is_finite {
+            return start + digits.PadLeft(System::Math::Max(0, width - start.get_Length()), '0');
+        }
+        pad(start + digits, width, fill, align)
+    }
+
+    /// 型引数の型の値の`{:8}`。数値は右、他の値は左に寄せる
+    pub fn pad_value<T: Display>(value: T, width: i32, fill: char) -> string {
+        let text = value.to_string();
+        let object = value as System::Object;
+        // `System.TypeCode`の、`SByte`から`Double`まで
+        let code = System::Convert::GetTypeCode(object) as i32;
+        let is_number = 5 <= code && code <= 14 && !object.GetType().get_IsEnum();
+        pad(text, width, fill, if is_number { 2 } else { 0 })
+    }
+
+    fn count_chars(text: string) -> i32 {
+        let mut count = 0;
+        let mut i = 0;
+        while i < text.get_Length() {
+            if !continues_char(text, i) { count += 1; }
+            i += 1;
+        }
+        count
+    }
+
+    /// `i`番目が、2つの`char`で表す文字の、2つ目か
+    fn continues_char(text: string, i: i32) -> bool {
+        i > 0 && System::Char::IsSurrogatePair(text, i - 1)
+    }
+
+    fn repeat(c: char, count: i32) -> string {
+        System::String::.ctor(c, count)
+    }
+}
+
 // `panic!`などを使うだけのプログラムに、`Option`を出力しないように、モジュールを分けている
 mod range {
     use crate::ops::{Range, RangeInclusive};

@@ -875,6 +875,16 @@ impl Numeric {
         }
     }
 
+    /// スタックにある整数を、上の桁を0で埋めて、64ビットにする命令
+    pub fn zero_extend_insts(self) -> &'static [Inst] {
+        match self {
+            Numeric::I8 | Numeric::U8 => &[Inst::ConvU1, Inst::ConvU8],
+            Numeric::I16 | Numeric::U16 => &[Inst::ConvU2, Inst::ConvU8],
+            Numeric::Integer | Numeric::I32 | Numeric::U32 => &[Inst::ConvU4, Inst::ConvU8],
+            Numeric::I64 | Numeric::U64 => &[],
+        }
+    }
+
     /// 最小値と最大値
     pub fn range(self) -> (i128, i128) {
         match self {

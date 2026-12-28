@@ -69,6 +69,7 @@ e2e_tests! {
     r#extern,
     float,
     format,
+    format_spec,
     fs,
     for_enumerable,
     for_loop,
@@ -867,6 +868,21 @@ fn panic_messages() {
     check_panic("panic_string", r#"panic!("a{{b}}");"#, "a{b}");
     check_panic("panic_value", "panic!(1 + 2);", "3");
     check_panic("panic_format", r#"panic!("{} {{{}}}", 1, 'x');"#, "1 {x}");
+    check_panic(
+        "panic_format_spec",
+        r#"panic!("{:>4}{1:.1}{0}", 'x', 1.25);"#,
+        "   x1.2x",
+    );
+    for (count, name) in [(-1, "negative"), (65536, "large")] {
+        check_panic_at(
+            &format!("panic_format_{name}_count"),
+            &format!("let count = {count}; println!(\"a{{:count$}}\", 1);"),
+            &format!(
+                "the width and the precision must be between 0 and 65535, but this value is {count}"
+            ),
+            &format!("2:{}", if count < 0 { 30 } else { 33 }),
+        );
+    }
     // 数値は、地域の設定に関係なく、同じ形で表示する
     let culture = "let culture = System::Globalization::CultureInfo::.ctor(\"\"); \
         culture.get_NumberFormat().set_NumberDecimalSeparator(\",\"); \

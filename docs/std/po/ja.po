@@ -673,12 +673,12 @@ msgid "Text in UTF-16. The length and the positions are counted in UTF-16 charac
 msgstr "UTF-16の文字列です。長さや位置は、UTF-16の文字数で数えるので、絵文字はたいてい2文字になります。"
 
 #: src/builtin.md
-msgid "Format"
-msgstr "フォーマット"
+msgid "Formatting"
+msgstr "書式"
 
 #: src/builtin.md
-msgid "The functions that show values, such as `println!` and `panic!`, replace the `{}` in the first argument with the values of the arguments after it, in order. To show `{` and `}`, write `{{` and `}}`. If the first argument is a string literal, it is checked at compile time."
-msgstr "`println!`や`panic!`のように値を表示する関数は、1つ目の引数の`{}`を、その後ろの引数の値に、順番に置き換えます。`{`と`}`を表示するには、`{{`と`}}`と書きます。1つ目の引数が文字列リテラルの場合は、コンパイル時に検査します。"
+msgid "The functions that show values, such as `println!` and `panic!`, replace the `{}` in the first argument with the values of the arguments after it, in order. To show `{` and `}`, write `{{` and `}}`. If the first argument is a string literal, it is checked at compile time. [`format!`](#format) returns the text instead of showing it."
+msgstr "`println!`や`panic!`のように値を表示する関数は、1つ目の引数の`{}`を、その後ろの引数の値に、順番に置き換えます。`{`と`}`を表示するには、`{{`と`}}`と書きます。1つ目の引数が文字列リテラルの場合は、コンパイル時に検査します。[`format!`](#format)は、表示する代わりに文字列を返します。"
 
 #: src/builtin.md
 msgid "\"{} + {} = {}\""
@@ -727,17 +727,100 @@ msgid "// Adelie: 4\n"
 msgstr "// Adelie: 4\n"
 
 #: src/builtin.md
+msgid "To use an argument more than once, or in another order, write its number, which starts from `0`."
+msgstr "同じ引数を2回以上使う場合や、順番を変える場合は、`0`から始まる番号を書きます。"
+
+#: src/builtin.md
+msgid "\"{0} + {0} = {1}\""
+msgstr "\"{0} + {0} = {1}\""
+
+#: src/builtin.md
+msgid "// 1 + 1 = 2\n"
+msgstr "// 1 + 1 = 2\n"
+
+#: src/builtin.md
 msgid "Numbers are always shown in the same way, such as `-1.5`, regardless of the regional settings (the culture of .NET) of the computer. This also applies to `to_string()`, `panic!` and `assert_eq!`. Only when you call a function of .NET yourself, such as `ToString`, the result depends on the settings."
 msgstr "数値は、コンピューターの地域の設定(.NETのカルチャ)に関係なく、いつも`-1.5`のような同じ形で表示します。`to_string()`、`panic!`、`assert_eq!`でも同じです。`ToString`などの.NETの関数を自分で呼び出した場合だけは、結果が設定によって変わります。"
 
 #: src/builtin.md
-msgid "Specifiers such as `{:?}` and `{0}` are not supported yet. To specify the number of digits and so on, use `ToString` or `String.Format` of .NET."
-msgstr "`{:?}`や`{0}`のような指定には、まだ対応していません。桁数などを指定するには、.NETの`ToString`や`String.Format`を使います。"
+msgid "Format specifiers"
+msgstr "書式の指定"
 
 #: src/builtin.md
-#: src/primitive/f64.md
-msgid "\"F2\""
-msgstr "\"F2\""
+msgid "To specify the number of digits, the width and so on, write `:` and the specifiers at the end of `{}`. When you use two or more of them, write them in the order of this table."
+msgstr "桁数や幅などを指定するには、`{}`の最後に、`:`と指定を書きます。2つ以上を組み合わせる場合は、次の表の順番に書きます。"
+
+#: src/builtin.md
+msgid "Specifier"
+msgstr "指定"
+
+#: src/builtin.md
+msgid "`{:<8}`, `{:^8}`, `{:>8}`"
+msgstr "`{:<8}`, `{:^8}`, `{:>8}`"
+
+#: src/builtin.md
+msgid "Aligns the value to the left, the center or the right, in the width of 8 characters"
+msgstr "8文字の幅の中で、左、中央、右に寄せる"
+
+#: src/builtin.md
+msgid "`{:*>8}`"
+msgstr "`{:*>8}`"
+
+#: src/builtin.md
+msgid "Fills the rest with `*`, or any other character, instead of spaces"
+msgstr "残りを、空白の代わりに`*`などの文字で埋める"
+
+#: src/builtin.md
+msgid "`{:+}`"
+msgstr "`{:+}`"
+
+#: src/builtin.md
+msgid "Shows `+` before a positive number"
+msgstr "正の数の前に`+`を表示する"
+
+#: src/builtin.md
+msgid "`{:#x}`, `{:#o}`, `{:#b}`"
+msgstr "`{:#x}`, `{:#o}`, `{:#b}`"
+
+#: src/builtin.md
+msgid "Shows `0x`, `0o` or `0b` before the number"
+msgstr "数の前に`0x`、`0o`、`0b`を表示する"
+
+#: src/builtin.md
+msgid "`{:08}`"
+msgstr "`{:08}`"
+
+#: src/builtin.md
+msgid "Fills the rest with `0` after the sign, instead of aligning the number"
+msgstr "数を寄せる代わりに、符号の後ろを`0`で埋める"
+
+#: src/builtin.md
+msgid "`{:8}`"
+msgstr "`{:8}`"
+
+#: src/builtin.md
+msgid "The minimum width. Numbers are aligned to the right, and the others to the left"
+msgstr "最小の幅。数値は右に、他の値は左に寄せる"
+
+#: src/builtin.md
+msgid "`{:.2}`"
+msgstr "`{:.2}`"
+
+#: src/builtin.md
+msgid "The number of digits after the decimal point, or the maximum length of a `string`"
+msgstr "小数点より後ろの桁数。`string`の場合は、最大の文字数"
+
+#: src/builtin.md
+msgid "`{:x}`, `{:X}`, `{:o}`, `{:b}`"
+msgstr "`{:x}`, `{:X}`, `{:o}`, `{:b}`"
+
+#: src/builtin.md
+msgid "Shows an integer in hexadecimal (`ff` or `FF`), octal or binary"
+msgstr "整数を、16進数(`ff`か`FF`)、8進数、2進数で表示する"
+
+#: src/builtin.md
+msgid "\"{pi:.2}\""
+msgstr "\"{pi:.2}\""
 
 #: src/builtin.md
 #: src/primitive/f64.md
@@ -745,12 +828,60 @@ msgid "// 3.14\n"
 msgstr "// 3.14\n"
 
 #: src/builtin.md
-msgid "\"{0:D5}\""
-msgstr "\"{0:D5}\""
+msgid "\"[{:>6}] [{:<6}] [{:-^6}]\""
+msgstr "\"[{:>6}] [{:<6}] [{:-^6}]\""
 
 #: src/builtin.md
-msgid "// 00042\n"
-msgstr "// 00042\n"
+msgid "\"b\""
+msgstr "\"b\""
+
+#: src/builtin.md
+msgid "\"c\""
+msgstr "\"c\""
+
+#: src/builtin.md
+msgid "// [     a] [b     ] [--c---]\n"
+msgstr "// [     a] [b     ] [--c---]\n"
+
+#: src/builtin.md
+msgid "\"[{pi:8.3}] [{:+}] [{:05}]\""
+msgstr "\"[{pi:8.3}] [{:+}] [{:05}]\""
+
+#: src/builtin.md
+msgid "// [   3.142] [+1] [-0042]\n"
+msgstr "// [   3.142] [+1] [-0042]\n"
+
+#: src/builtin.md
+msgid "\"{0:x} {0:#X} {0:#b}\""
+msgstr "\"{0:x} {0:#X} {0:#b}\""
+
+#: src/builtin.md
+msgid "// a 0xA 0b1010\n"
+msgstr "// a 0xA 0b1010\n"
+
+#: src/builtin.md
+msgid "To specify the width or the number of digits with a variable or an argument, write its name or number, and `$`."
+msgstr "幅や桁数を、変数や引数で指定するには、その名前か番号と、`$`を書きます。"
+
+#: src/builtin.md
+msgid "The width is applied to the result of `to_string()`, so it can also be used for your own types. It is the number of characters, so the values may not be aligned on the screen if they contain wide characters such as `字`."
+msgstr "幅は、`to_string()`の結果に対して使うので、自分で定義した型にも指定できます。文字の数で数えるので、`字`のような全角文字を含む場合は、画面では揃わないことがあります。"
+
+#: src/builtin.md
+msgid "The digits after the last one are rounded to the nearest value. If two values are equally near, the one that ends with an even digit is used."
+msgstr "指定した桁より後ろは、最も近い値に丸めます。ちょうど中間の場合は、最後の桁が偶数になる値を使います。"
+
+#: src/builtin.md
+msgid "A negative number is shown in two's complement by `{:x}` and so on: `-1i8` is `ff`."
+msgstr "負の数は、`{:x}`などでは2の補数で表示します。`-1i8`は`ff`になります。"
+
+#: src/builtin.md
+msgid "\"[{:>width$}] [{:>1$}] [{2:.0$}]\""
+msgstr "\"[{:>width$}] [{:>1$}] [{2:.0$}]\""
+
+#: src/builtin.md
+msgid "// [     3] [   4] [0.500]\n"
+msgstr "// [     3] [   4] [0.500]\n"
 
 #: src/builtin.md
 #: src/cmp.md
@@ -800,6 +931,14 @@ msgstr "[`eprintln!`](#eprintln)"
 #: src/builtin.md
 msgid "Writes to the standard error, and adds a line break."
 msgstr "標準エラー出力に書いて、改行します。"
+
+#: src/builtin.md
+msgid "[`format!`](#format)"
+msgstr "[`format!`](#format)"
+
+#: src/builtin.md
+msgid "Returns the text as a `string`, instead of writing it."
+msgstr "文字列を書き出す代わりに、`string`として返します。"
 
 #: src/builtin.md
 msgid "[`read_line!`](#read_line)"
@@ -903,8 +1042,8 @@ msgid "`println!(format, ..)`"
 msgstr "`println!(format, ..)`"
 
 #: src/builtin.md
-msgid "Writes the text in which `{}` are replaced with the other arguments. See [Format](#format)"
-msgstr "`{}`をその他の引数で置き換えた文字列を書き込む。詳しくは[フォーマット](#フォーマット)を参照"
+msgid "Writes the text in which `{}` are replaced with the other arguments. See [Formatting](#formatting)"
+msgstr "`{}`を他の引数に置き換えた文字列を書く。[書式](#formatting)を参照"
 
 #: src/builtin.md
 #: src/net.md
@@ -939,6 +1078,26 @@ msgstr "\"cannot open {path}\""
 #: src/builtin.md
 msgid "# cannot open a.txt\n"
 msgstr "# cannot open a.txt\n"
+
+#: src/builtin.md
+msgid "`format!`"
+msgstr "`format!`"
+
+#: src/builtin.md
+msgid "The arguments are the same as those of [`println!`](#println)."
+msgstr "引数は、[`println!`](#println)と同じです。"
+
+#: src/builtin.md
+msgid "\"{}: {price:.2}\""
+msgstr "\"{}: {price:.2}\""
+
+#: src/builtin.md
+msgid "\"tea\""
+msgstr "\"tea\""
+
+#: src/builtin.md
+msgid "// tea: 12.50\n"
+msgstr "// tea: 12.50\n"
 
 #: src/builtin.md
 msgid "`read_line!`"
@@ -4867,6 +5026,10 @@ msgstr "`1.5`などの、小数点のあるリテラルは、他の型が必要�
 #: src/primitive/f64.md
 msgid "// -3\n"
 msgstr "// -3\n"
+
+#: src/primitive/f64.md
+msgid "\"F2\""
+msgstr "\"F2\""
 
 #: src/primitive/f64.md
 msgid "See [Data types](../../syntax/data-types.html#floating-point-types) for details."

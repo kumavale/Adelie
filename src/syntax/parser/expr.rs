@@ -267,7 +267,7 @@ impl<'a> Parser<'a> {
     }
 
     /// 式の値を変数に入れて、その変数を使う式を返す
-    fn bind(&mut self, node: Node<'a>, stmts: &mut Vec<Node<'a>>) -> Node<'a> {
+    pub(super) fn bind(&mut self, node: Node<'a>, stmts: &mut Vec<Node<'a>>) -> Node<'a> {
         let token = node.token;
         let obj = self.declare_local(
             format!("{OPERAND_PREFIX}{}", crate::seq!()),
@@ -725,8 +725,9 @@ impl<'a> Parser<'a> {
         }
         self.expect(TokenKind::OpenDelim(Delimiter::Parenthesis));
         let args = self.parse_args();
+        let mut stmts = vec![];
         let args = match kind {
-            Some(Builtin::Print | Builtin::Eprint) if args.is_empty() => {
+            Some(Builtin::Print | Builtin::Eprint | Builtin::Format) if args.is_empty() => {
                 let message = "requires at least a format string argument";
                 e0000(self.at(begin..self.idx), message);
                 args
@@ -736,16 +737,23 @@ impl<'a> Parser<'a> {
                 | Builtin::Println
                 | Builtin::Eprint
                 | Builtin::Eprintln
+                | Builtin::Format
                 | Builtin::Panic,
-            ) => self.expand_format(args, begin),
+            ) => self.expand_format(args, begin, &mut stmts),
             Some(kind @ (Builtin::IncludeBytes | Builtin::IncludeDir | Builtin::IncludeStr)) => {
                 self.expand_include(kind, &args, begin)
             }
             _ => args,
         };
-        kind.map_or(new_empty_node(), |kind| {
-            new_builtin_call_node(kind, args, &self.tokens[begin..self.idx])
-        })
+        let token = &self.tokens[begin..self.idx];
+        let node = kind.map_or(new_empty_node(), |kind| {
+            new_builtin_call_node(kind, args, token)
+        });
+        if stmts.is_empty() {
+            return node;
+        }
+        stmts.push(node);
+        new_block_node(stmts, token)
     }
 
     /// `include_str!`などのファイルを読み込んで、引数のパスを、文字列リテラルか、リソースの中の位置に置き換える

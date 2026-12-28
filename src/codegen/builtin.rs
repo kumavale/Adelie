@@ -2,15 +2,15 @@
 
 use crate::codegen::call::{push_il_call_runtime, push_il_unreachable};
 use crate::codegen::inst::{IlMethod, Inst};
-use crate::codegen::operator::report_mismatched_operands;
+use crate::codegen::operator::{box_content, report_mismatched_operands};
 use crate::codegen::variable::push_il_deref;
 use crate::codegen::{gen_il, gen_il_read};
 use crate::error::{Location, Result, e0000, e0012, e0029};
 use crate::program::Program;
 use crate::program::traits::StdTrait;
-use crate::program::types::{RRType, Type};
+use crate::program::types::{Numeric, RRType, Type};
 use crate::snippet::source_text;
-use crate::syntax::ast::{Access, Builtin, Node};
+use crate::syntax::ast::{Access, Align, Builtin, Count, FormatKind, FormatSpec, Node};
 use crate::syntax::token::{Token, TokenKind};
 
 pub fn gen_il_builtin(
@@ -24,6 +24,11 @@ pub fn gen_il_builtin(
         Builtin::AssertEq => gen_il_builtin_assert_eq(token, p, args),
         Builtin::Eprint => gen_il_eprint(token, p, args, false),
         Builtin::Eprintln => gen_il_eprint(token, p, args, true),
+        Builtin::Format => {
+            gen_il_text(p, args)?;
+            Ok(RRType::new(Type::String))
+        }
+        Builtin::Formatted(spec) => gen_il_formatted(p, &spec, args),
         Builtin::IncludeBytes => gen_il_include(token, p, args, "embed::bytes"),
         Builtin::IncludeDir => gen_il_include(token, p, args, "embed::dir"),
         Builtin::IncludeStr => gen_il_include(token, p, args, "embed::text"),
@@ -269,9 +274,15 @@ fn concat(params: &[&str]) -> IlMethod {
 fn gen_il_displayed(p: &Program, arg: Node, stacked: usize) -> Result<Type> {
     let token = arg.token;
     let ty = push_il_deref(p, &gen_il_read(arg, p, stacked)?.get_type());
-    if ty != Type::Never
+    check_displayed(p, token, &ty)?;
+    push_il_display(p.at(token), p, ty)
+}
+
+/// `ty`型の値を表示できるか
+fn check_displayed(p: &Program, token: &[Token], ty: &Type) -> Result<()> {
+    if *ty != Type::Never
         && !ty.is_primitive()
-        && let Err(causes) = p.check_implemented(&ty, &StdTrait::Display.ty())
+        && let Err(causes) = p.check_implemented(ty, &StdTrait::Display.ty())
     {
         e0000(p.at(token), &format!("cannot print a value of type `{ty}`"));
         if let Some(help) = p.suggest_cause(&causes) {
@@ -279,7 +290,144 @@ fn gen_il_displayed(p: &Program, arg: Node, stacked: usize) -> Result<Type> {
         }
         return Err(());
     }
-    push_il_display(p.at(token), p, ty)
+    Ok(())
+}
+
+/// `{:>8.2}`などで表示する、1つの文字列
+fn gen_il_formatted(p: &Program, spec: &FormatSpec, args: Vec<Node>) -> Result<RRType> {
+    let mut args = args.into_iter();
+    let value = args.next().unwrap();
+    let token = value.token;
+    let at = p.at(token);
+    let mut ty = push_il_deref(p, &gen_il_read(value, p, 0)?.get_type());
+    // 数値かどうかで書式が変わるので、`Box`の中の値を使う
+    while let Type::Box(content) = &ty {
+        p.push_il(Inst::Ldfld(box_content(&ty)));
+        ty = content.get_type();
+    }
+    check_spec(at, spec, &ty)?;
+
+    let uses_default_align = spec.align.is_none() && spec.width != Count::None;
+    if uses_default_align && matches!(ty, Type::Param(_)) {
+        // 数値かどうかは、実行するまで分からない
+        check_displayed(p, token, &ty)?;
+        push_il_count(p, spec.width, &mut args, 1)?;
+        p.push_il(Inst::LdcI4(spec.fill.into()));
+        push_il_call_runtime(at, p, "fmt::pad_value", &[&ty])?;
+        return Ok(RRType::new(Type::String));
+    }
+    let radix = match spec.kind {
+        FormatKind::Display => None,
+        FormatKind::Binary => Some((2, "0b")),
+        FormatKind::Octal => Some((8, "0o")),
+        FormatKind::LowerHex | FormatKind::UpperHex => Some((16, "0x")),
+    };
+    if let Some((base, _)) = radix {
+        if let Type::Numeric(ty) = &ty {
+            p.push_il_insts(ty.zero_extend_insts());
+        }
+        p.push_il(Inst::LdcI4(base));
+        let is_upper = spec.kind == FormatKind::UpperHex;
+        p.push_il(Inst::LdcI4(is_upper.into()));
+        push_il_call_runtime(at, p, "fmt::radix", &[])?;
+    } else if spec.precision != Count::None && ty != Type::Never {
+        let is_float = matches!(ty, Type::Float(_));
+        if is_float {
+            p.push_il(Inst::ConvR8);
+        }
+        push_il_count(p, spec.precision, &mut args, 1)?;
+        let name = if is_float { "fixed" } else { "truncate" };
+        push_il_call_runtime(at, p, &format!("fmt::{name}"), &[])?;
+    } else {
+        check_displayed(p, token, &ty)?;
+        let ty = push_il_display(at, p, ty.clone())?;
+        push_il_to_string(p, &ty);
+    }
+
+    let prefix = radix
+        .filter(|_| spec.is_alternate)
+        .map(|(_, prefix)| prefix);
+    let is_signed = spec.has_plus || spec.has_zeros || prefix.is_some();
+    if !is_signed && spec.width == Count::None {
+        return Ok(RRType::new(Type::String));
+    }
+    push_il_count(p, spec.width, &mut args, 1)?;
+    p.push_il(Inst::LdcI4(spec.fill.into()));
+    let default_align = match ty {
+        Type::Numeric(_) | Type::Float(_) => Align::Right,
+        _ => Align::Left,
+    };
+    p.push_il(Inst::LdcI4(spec.align.unwrap_or(default_align) as i32));
+    if is_signed {
+        p.push_il(Inst::Ldstr(prefix.unwrap_or_default().to_string()));
+        p.push_il(Inst::LdcI4(spec.has_plus.into()));
+        p.push_il(Inst::LdcI4(spec.has_zeros.into()));
+        push_il_call_runtime(at, p, "fmt::pad_number", &[])?;
+    } else {
+        push_il_call_runtime(at, p, "fmt::pad", &[])?;
+    }
+    Ok(RRType::new(Type::String))
+}
+
+/// `spec`を、`ty`型の値に使えるか
+fn check_spec(at: Location, spec: &FormatSpec, ty: &Type) -> Result<()> {
+    let is_integer = matches!(ty, Type::Numeric(_));
+    let is_float = matches!(ty, Type::Float(_));
+    let kind = match spec.kind {
+        FormatKind::Display => None,
+        FormatKind::Binary => Some("b"),
+        FormatKind::Octal => Some("o"),
+        FormatKind::LowerHex => Some("x"),
+        FormatKind::UpperHex => Some("X"),
+    };
+    let (name, expect) = if let Some(kind) = kind.filter(|_| !is_integer) {
+        (kind, "an integer")
+    } else if spec.has_plus && !is_integer && !is_float {
+        ("+", "a number")
+    } else if spec.has_zeros && !is_integer && !is_float {
+        ("0", "a number")
+    } else if spec.precision != Count::None && !is_float && *ty != Type::String {
+        (".", "a floating-point number or a string")
+    } else {
+        return Ok(());
+    };
+    if *ty == Type::Never {
+        return Ok(());
+    }
+    e0000(
+        at,
+        &format!("the format specifier `{name}` requires {expect}, but this value is `{ty}`"),
+    );
+    if name == "." && is_integer {
+        at.help("convert it with `as f64` to show the digits after the decimal point");
+    }
+    Err(())
+}
+
+/// `{:>8.2}`の幅か桁数を積む。書いていない場合は`0`になる。スタックには、先に`stacked`個の値がある
+fn push_il_count<'a>(
+    p: &Program,
+    count: Count,
+    args: &mut impl Iterator<Item = Node<'a>>,
+    stacked: usize,
+) -> Result<()> {
+    match count {
+        Count::None => p.push_il(Inst::LdcI4(0)),
+        Count::Literal(count) => p.push_il(Inst::LdcI4(count)),
+        Count::Argument => {
+            let arg = args.next().unwrap();
+            let token = arg.token;
+            let ty = push_il_deref(p, &gen_il_read(arg, p, stacked)?.get_type());
+            let expect = Type::Numeric(Numeric::I32);
+            if !expect.accepts(&ty) {
+                e0012(p.at(token), &expect, &ty);
+                return Err(());
+            }
+            push_il_location(p, token);
+            push_il_call_runtime(p.at(token), p, "fmt::count", &[])?;
+        }
+    }
+    Ok(())
 }
 
 fn gen_il_builtin_read_line(p: &Program) -> Result<RRType> {

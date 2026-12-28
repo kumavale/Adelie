@@ -472,6 +472,10 @@ pub enum Builtin {
     AssertEq,
     Eprint,
     Eprintln,
+    Format,
+    /// `{:>8.2}`などで表示する値を、文字列に変換する。引数は、値、桁数、幅の順番に並ぶ。
+    /// 桁数と幅は、`Count::Argument`の場合だけある
+    Formatted(FormatSpec),
     IncludeBytes,
     IncludeDir,
     IncludeStr,
@@ -482,11 +486,12 @@ pub enum Builtin {
 }
 
 /// 組み込み関数の名前。説明は、`library/std/builtin.ad`に書く
-pub const BUILTINS: [(&str, Builtin); 11] = [
+pub const BUILTINS: [(&str, Builtin); 12] = [
     ("assert", Builtin::Assert),
     ("assert_eq", Builtin::AssertEq),
     ("eprint", Builtin::Eprint),
     ("eprintln", Builtin::Eprintln),
+    ("format", Builtin::Format),
     ("include_bytes", Builtin::IncludeBytes),
     ("include_dir", Builtin::IncludeDir),
     ("include_str", Builtin::IncludeStr),
@@ -495,6 +500,69 @@ pub const BUILTINS: [(&str, Builtin); 11] = [
     ("println", Builtin::Println),
     ("read_line", Builtin::ReadLine),
 ];
+
+/// 書式文字列の、`{:>8.2}`の`:`より後ろ
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct FormatSpec {
+    pub kind: FormatKind,
+    /// 幅に足りない部分を埋める、`char`型の文字
+    pub fill: u16,
+    /// 書いていない場合は、数値は右、他の値は左に寄せる
+    pub align: Option<Align>,
+    /// `+`
+    pub has_plus: bool,
+    /// `#`
+    pub is_alternate: bool,
+    /// `0`
+    pub has_zeros: bool,
+    pub width: Count,
+    pub precision: Count,
+}
+
+impl Default for FormatSpec {
+    fn default() -> Self {
+        FormatSpec {
+            kind: FormatKind::Display,
+            fill: b' '.into(),
+            align: None,
+            has_plus: false,
+            is_alternate: false,
+            has_zeros: false,
+            width: Count::None,
+            precision: Count::None,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FormatKind {
+    Display,
+    /// `{:b}`
+    Binary,
+    /// `{:o}`
+    Octal,
+    /// `{:x}`
+    LowerHex,
+    /// `{:X}`
+    UpperHex,
+}
+
+/// 値は、`library/std/rt.ad`の`fmt`に渡す
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Align {
+    Left,
+    Center,
+    Right,
+}
+
+/// 幅か桁数
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Count {
+    None,
+    Literal(i32),
+    /// `{:width$}`のように、引数か変数で指定する
+    Argument,
+}
 
 impl Builtin {
     /// `name!(..)`の`name`から探す
