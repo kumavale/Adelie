@@ -103,6 +103,8 @@ pub enum TokenKind {
 pub enum LiteralKind {
     Char(char),
     String(String),
+    /// `b'a'`
+    Byte(u8),
     Integer(i128),
     Float(String),
 }
@@ -112,6 +114,7 @@ impl fmt::Display for LiteralKind {
         match self {
             LiteralKind::Char(c) => write!(f, "{:?}", c),
             LiteralKind::String(s) => write!(f, "{:?}", s),
+            LiteralKind::Byte(byte) => write!(f, "b{:?}", char::from(*byte)),
             LiteralKind::Integer(i) => write!(f, "{}", i),
             LiteralKind::Float(s) => write!(f, "{}", s),
         }

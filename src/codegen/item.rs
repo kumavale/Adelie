@@ -592,6 +592,10 @@ pub(super) fn check_function(program: &Program, func: &Function) -> Option<()> {
         let obj = obj.borrow();
         let ty = obj.ty.get_type();
         if ty.has_unknown() {
+            if obj.is_operand() && count_errors() > 0 {
+                // 同じ値を入れる変数を、既に報告している
+                continue;
+            }
             let name = match &*obj {
                 obj if obj.is_ignored() => "`_`".to_string(),
                 obj if obj.is_operand() => "this value".to_string(),

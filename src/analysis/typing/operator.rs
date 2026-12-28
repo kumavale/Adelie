@@ -12,6 +12,7 @@ use crate::program::types::{Float, Numeric, RRType, Type};
 use crate::syntax::ast::{Access, BinaryOpKind, Node, NodeKind, UnaryOpKind};
 use crate::syntax::token::Token;
 use std::cell::RefCell;
+use std::rc::Rc;
 
 pub(super) fn typing_assign(
     token: &[Token],
@@ -24,6 +25,16 @@ pub(super) fn typing_assign(
         NodeKind::Variable { obj } => {
             let rty = typing(rhs, st, p, Access::Value)?;
             type_inference_both(p, &obj.borrow().ty, &rty);
+            if obj.borrow().is_operand() && rty.get_type() == Type::Never {
+                // `if a && let Some(x) = b { return; } else { return; }`のように、どの分岐にも値がない
+                let mut declared = p.declared.borrow_mut();
+                let declaration = declared
+                    .iter_mut()
+                    .find(|declaration| Rc::ptr_eq(&declaration.obj, &obj));
+                if let Some(declaration) = declaration {
+                    declaration.diverges = true;
+                }
+            }
         }
         NodeKind::UnaryOp {
             kind: UnaryOpKind::Deref,
@@ -67,10 +78,11 @@ pub(super) fn typing_assign(
             let rty = typing(rhs, st, p, Access::Value)?;
             type_inference_both(p, &lty, &rty);
         }
-        NodeKind::Tuple { .. } => {
-            let at = p.at(lhs.token);
-            e0000(at, "assigning to a tuple is not supported yet");
-            at.help("assign to each variable, or declare new ones: `let (a, b) = ..;`");
+        NodeKind::Path { .. } => {
+            // 変数が見つからない場合は、そのエラーを報告する
+            let token = lhs.token;
+            typing(lhs, st, p, Access::Value)?;
+            e0019(p.at(token));
         }
         _ => e0019(p.at(token)),
     }

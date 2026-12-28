@@ -21,6 +21,7 @@ mod inference;
 mod integer;
 mod interop;
 mod json;
+mod let_else;
 mod library;
 mod literal;
 mod local_fn;

@@ -317,7 +317,7 @@ impl<'a> Parser<'a> {
         let name = format!("<pattern>{}", crate::seq!());
         let param = Object::new_param(name, offset, ty.clone(), false);
         let value = new_variable_node(&param, token);
-        let node = new_let_pattern_node(MatchKind::Param, pattern, ty, value, token);
+        let node = new_let_pattern_node(MatchKind::Param, pattern, ty, value, None, token);
         self.functions.last_mut().unwrap().prologue.push(node);
         Some(param)
     }

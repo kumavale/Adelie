@@ -12,6 +12,8 @@ The syntax of Adelie is based on Rust. The main differences from Rust are as fol
 - After `in` of [`for`](control.md#for), you can write ranges, arrays, `Vec`, the [other collections](data-types.md#other-collections), types that implement [`Iterator`](iterator.md), and .NET collections. There is no `IntoIterator`.
 - An [`Iterator`](iterator.md) cannot return references. `v.iter()` copies the elements.
 - [`HashMap`](../std/collections.html#hashmap) keeps the order in which the keys were added. Use `get_or_insert` instead of `entry`.
+- There are no labeled blocks. Use `loop` with [`break 'name value;`](control.md#while-and-loop) instead.
+- There are no byte strings such as `b"abc"`. `b'a'` can be used.
 - [Arrays](data-types.md#array-type) are moved even if their elements are `Copy`.
 - The memory is managed by the garbage collector of .NET.
 - Expressions, blocks, types and so on can be nested up to 500 levels deep. This includes the number of chained operators, as in `a + b + c`.
@@ -21,13 +23,9 @@ The syntax of Adelie is based on Rust. The main differences from Rust are as fol
 
 The following syntax is not supported yet.
 
-- `let` with `else`, such as `let Some(x) = y else { return; };`
-- Copying the remaining fields from another value, as in `Point { x: 1, ..p }`
-- Combining `if let` with other conditions using `&&`
-- Tuple structs such as `struct Point(i32, i32);`, and assigning to several variables at once, as in `(a, b) = (b, a);`
+- Tuple structs such as `struct Point(i32, i32);`
 - Slices such as `&[T]`, patterns for arrays, and type parameters for the length of an array
 - Returning a `Result` from `main`
-- `break` with a value
 - Some features of [traits](trait.md#not-supported-yet), such as `dyn` and traits with type parameters
 - `const` and `static`
 

@@ -5,7 +5,7 @@ use crate::program::class::EnumDef;
 use crate::program::library::member::StaticField;
 use crate::program::object::{EnumObject, Object};
 use crate::program::types::{FloatLit, RRType, RefKind, Type};
-use crate::syntax::builder::new_unary_op_node;
+use crate::syntax::builder::{new_field_node, new_unary_op_node};
 use crate::syntax::pattern::{Arm, MatchKind, Pattern};
 use crate::syntax::token::Token;
 use std::borrow::Cow;
@@ -258,6 +258,28 @@ impl Path {
     }
 }
 
+/// `Point { x: 1, ..base }`の、`..`の後ろ
+#[derive(Clone, Debug, PartialEq)]
+pub struct StructBase<'a> {
+    /// 変数か、変数の中の場所
+    pub expr: Node<'a>,
+    /// 値を書いていないフィールドの名前。型検査で決まる
+    pub rest: Rc<RefCell<Vec<String>>>,
+}
+
+impl<'a> StructBase<'a> {
+    /// 値を書いていないフィールドの値になる、`base.y`のような式
+    pub fn values(&self) -> Vec<Node<'a>> {
+        let rest = self.rest.borrow();
+        let values = rest.iter().map(|name| self.field(name));
+        values.collect()
+    }
+
+    pub fn field(&self, name: &str) -> Node<'a> {
+        new_field_node(self.expr.clone(), name.to_string(), self.expr.token)
+    }
+}
+
 /// 呼び出しではないパスが表す値
 #[derive(Clone, Debug, PartialEq)]
 pub enum PathValue {
@@ -299,6 +321,8 @@ pub enum NodeKind<'a> {
         /// `init`の型。型検査で決まる
         ty: RRType,
         init: Box<Node<'a>>,
+        /// 当てはまらない場合に実行するブロック。後ろの文には続かない
+        els: Option<Box<Node<'a>>>,
     },
     Call {
         path: Path,
@@ -336,6 +360,7 @@ pub enum NodeKind<'a> {
         path: Path,
         names: Vec<FieldName<'a>>,
         values: Vec<Node<'a>>,
+        base: Option<Box<StructBase<'a>>>,
         /// `enum`の値の場合は、値を作る関数。型検査で決まる
         constructor: VariantCell,
     },
@@ -525,6 +550,8 @@ pub enum Builtin {
     IncludeBytes,
     IncludeDir,
     IncludeStr,
+    /// 構文解析で、`match`に置き換える
+    Matches,
     Panic,
     Print,
     Println,
@@ -532,7 +559,7 @@ pub enum Builtin {
 }
 
 /// 組み込み関数の名前。説明は、`library/std/builtin.ad`に書く
-pub const BUILTINS: [(&str, Builtin); 14] = [
+pub const BUILTINS: [(&str, Builtin); 15] = [
     ("assert", Builtin::Assert),
     ("assert_eq", Builtin::AssertEq),
     ("assert_ne", Builtin::AssertNe),
@@ -543,6 +570,7 @@ pub const BUILTINS: [(&str, Builtin); 14] = [
     ("include_bytes", Builtin::IncludeBytes),
     ("include_dir", Builtin::IncludeDir),
     ("include_str", Builtin::IncludeStr),
+    ("matches", Builtin::Matches),
     ("panic", Builtin::Panic),
     ("print", Builtin::Print),
     ("println", Builtin::Println),

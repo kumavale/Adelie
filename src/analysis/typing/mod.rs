@@ -61,8 +61,12 @@ pub fn typing(
         NodeKind::Builtin { kind, args } => typing_builtin(token, st, p, kind, args),
         NodeKind::Let { obj, init } => typing_let(token, st, p, obj, init),
         NodeKind::LetPattern {
-            pattern, ty, init, ..
-        } => typing_let_pattern(st, p, &pattern, &ty, *init),
+            pattern,
+            ty,
+            init,
+            els,
+            ..
+        } => typing_let_pattern(st, p, &pattern, &ty, *init, els),
         NodeKind::Call { path, args, callee } => typing_call(token, st, p, &path, args, &callee),
         NodeKind::Method {
             expr,
@@ -97,8 +101,12 @@ pub fn typing(
             path,
             names,
             values,
+            base,
             constructor,
-        } => typing_struct(token, st, p, obj, &path, &names, values, &constructor),
+        } => {
+            let base = base.as_deref();
+            typing_struct(token, st, p, obj, &path, &names, values, base, &constructor)
+        }
         NodeKind::Field {
             expr,
             ident,

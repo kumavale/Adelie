@@ -547,3 +547,48 @@ fn guard() {
         27,
     );
 }
+
+#[test]
+fn matches() {
+    let check_args = |args: &str, expects: &[&str]| {
+        check(
+            &format!("fn main() {{ println!(matches!({args})); }}"),
+            &[expects, &["due to 1 previous error\n"]].concat(),
+        );
+    };
+    check_args(
+        "",
+        &["`matches!` takes 2 arguments, the value and the pattern"],
+    );
+    for args in ["1", "1,"] {
+        check_args(
+            args,
+            &[
+                "the pattern of `matches!` is missing",
+                "help: write it after",
+            ],
+        );
+    }
+    check_args("1, 1 2", &["error[E0008]: expected `,` or `)`, found `2`"]);
+    check_args(
+        "1, 1 => 2",
+        &["error[E0008]: expected `,` or `)`, found `=>`"],
+    );
+    check_args(
+        "1, 'a'",
+        &["error[E0012]: expected `{integer}`, found `char`"],
+    );
+    check_args("Some(1), Some(n) if n", &["error[E0012]: expected `bool`"]);
+    check_args(
+        "Some(1), Some(n)",
+        &["the value of the variable `n` is never used"],
+    );
+    for pattern in ["_", "_n"] {
+        let expect = "`matches!` is always true: this pattern matches all of the values";
+        check_args(&format!("1, {pattern}"), &[expect]);
+    }
+    check(
+        "fn main() { println!(matches!(Some(1), Some(n) if n > 0)); println!(n); }",
+        &["error[E0007]: cannot find value `n`", "test.ad:1:69\n"],
+    );
+}

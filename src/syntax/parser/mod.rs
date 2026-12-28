@@ -1,6 +1,8 @@
 //! 構文解析
 
+mod assign;
 pub mod attribute;
+mod condition;
 mod control;
 mod expr;
 mod format;
@@ -23,6 +25,7 @@ use crate::program::class::Impl;
 use crate::program::dll::Dll;
 use crate::program::function::{Capture, Function};
 use crate::program::namespace::{Import, Visibility};
+use crate::program::object::Object;
 use crate::program::resolve::named_type::NamedType;
 use crate::program::traits::TraitImpl;
 use crate::program::types::{RRType, Type, TypeParam};
@@ -118,9 +121,34 @@ struct Link<'a> {
 struct Loop<'a> {
     loop_seq: usize,
     label: Option<&'a str>,
+    /// `break`で値を返せる、`loop { .. }`か
+    is_endless: bool,
     has_break: bool,
     /// ループの条件を解析しているか
     is_condition: bool,
+    /// `break`で返す値を入れる変数
+    result: Option<Rc<RefCell<Object>>>,
+    /// 値を書いていない`break`
+    plain_break: Option<&'a [Token]>,
+}
+
+/// ループを区別する番号。`seq!`は、書いた場所ごとに別々に数えるので、他の場所には書かない
+fn next_loop_seq() -> usize {
+    crate::seq!()
+}
+
+impl<'a> Loop<'a> {
+    fn new(loop_seq: usize, label: Option<&'a str>) -> Self {
+        Loop {
+            loop_seq,
+            label,
+            is_endless: false,
+            has_break: false,
+            is_condition: false,
+            result: None,
+            plain_break: None,
+        }
+    }
 }
 
 impl<'a> Parser<'a> {

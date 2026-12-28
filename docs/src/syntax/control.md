@@ -149,6 +149,8 @@ fn main() {
 
 `while` repeats the body while the condition is `true`. `loop` repeats it until it is exited with `break`.
 
+See [Pattern matching](pattern.md#if-let-and-while-let) for `while let`.
+
 ```rust
 fn main() {
     let mut i = 3;
@@ -196,7 +198,22 @@ fn main() {
 }
 ```
 
-> `break` cannot return a value yet, as in `break value;`.
+In `loop`, you can write a value after `break`. It becomes the value of the whole `loop`.
+
+```rust
+fn main() {
+    let mut n = 27;
+    let mut count = 0;
+    let steps = loop {
+        if n == 1 { break count; }
+        n = if n % 2 == 0 { n / 2 } else { n * 3 + 1 };
+        count += 1;
+    };
+    println!(steps);  // 111
+}
+```
+
+All of the `break`s of the same `loop` must return values of the same type. To return a value from an outer `loop`, write the label before the value: `break 'name value;`. `while` and `for` cannot return a value, because they may also end without `break`.
 
 ## Block expressions
 

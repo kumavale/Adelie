@@ -17,7 +17,13 @@ All primitive types of Adelie correspond to .NET types.
 | u32    | 0 to 4,294,967,295                                      | Unsigned 32-bit integer | System.UInt32 |
 | u64    | 0 to 18,446,744,073,709,551,615                         | Unsigned 64-bit integer | System.UInt64 |
 
-Integers are written in decimal. You can add the name of a type, such as `i64` or `u8`, to specify it.  
+Integers are written in decimal, in hexadecimal with `0x`, in octal with `0o`, or in binary with `0b`. You can separate the digits with `_`.
+
+```rust
+println!("{} {} {}", 0xff, 0b1010, 1_000_000);  // 255 10 1000000
+```
+
+You can add the name of a type, such as `i64` or `u8`, to specify it.  
 If the type is not specified, it is [inferred](type-inference.md) from how the value is used. If that does not determine it, it is `i32`.
 
 ```rust
@@ -33,6 +39,17 @@ A literal that is out of range is a compile error.
 ```rust
 let a: u8 = 256;  // compile error
 let b = -1 as u32;  // compile error
+```
+
+`b'a'` is the `u8` value of an ASCII character. It is useful for processing bytes.
+
+```rust
+fn is_digit(byte: u8) -> bool {
+    matches!(byte, b'0'..=b'9')
+}
+fn main() {
+    println!("{} {}", b'a', is_digit(b'5'));  // 97 True
+}
 ```
 
 If the result of a calculation is out of range, it does not `panic!`, and the overflowing part is discarded.
@@ -57,13 +74,13 @@ Dividing an integer by `0` throws `System.DivideByZeroException`. It can be [rec
 | f32    | ±1.5 x 10<sup>−45</sup> to ±3.4 x 10<sup>38</sup>   | ~6-9 digits   | 4 bytes | System.Single |
 | f64    | ±5.0 x 10<sup>−324</sup> to ±1.7 x 10<sup>308</sup> | ~15-17 digits | 8 bytes | System.Double |
 
-You can add `f32` or `f64` to specify the type.  
+They are written with `.` or an exponent, such as `1.5` and `1e-3`. You can add `f32` or `f64` to specify the type.  
 If the type is not specified, it is inferred from how the value is used. If that does not determine it, it is `f64`.
 
 ```rust
 let a: f32 = 3.14f32;
-let b = 1.5;  // f64
-println!("{a} {b}");  // 3.14 1.5
+let b = 1.5e3;  // f64
+println!("{a} {b}");  // 3.14 1500
 ```
 
 ### Boolean type
@@ -107,6 +124,7 @@ You can use the following escape sequences. They are the same in strings.
 | `\0`       | Null character                                                      |
 | `\\`       | `\`                                                                 |
 | `\'`, `\"` | `'`, `"`                                                            |
+| `\x1b`     | The ASCII character with the hexadecimal code, up to `\x7f`         |
 | `\u{3042}` | The character with the hexadecimal code point. This example is `あ` |
 
 The characters that change the direction of the text (U+202A to U+202E and U+2066 to U+2069) cannot be written directly in the source, because they can make the source look different from what it really is. If you need them, write them as in `\u{202e}`.
@@ -174,6 +192,22 @@ fn divide(a: i32, b: i32) -> (i32, i32) { (a / b, a % b) }
 fn main() {
     let (quotient, remainder) = divide(7, 2);
     println!("{quotient} {remainder}");  // 3 1
+}
+```
+
+You can also assign the values to variables that are already declared. The right side is calculated first, so this can swap values without another variable. Write `_` for the values that you do not need, or `..` for the rest of them.
+
+```rust
+fn main() {
+    let (mut a, mut b) = (0, 1);
+    for _ in 0..10 {
+        (a, b) = (b, a + b);
+    }
+    println!(a);  // 55
+
+    let mut v = Vec::from([1, 2, 3]);
+    (v[0], v[2]) = (v[2], v[0]);
+    println!(v);  // [3, 2, 1]
 }
 ```
 
@@ -348,6 +382,13 @@ In Adelie, the `string` type represents a sequence of UTF-16.
 ```rust
 let a: string = "foo";
 println!(a);  // foo
+```
+
+A string can contain line breaks. If you add `r` before a string, `\` in it is not an escape, but a normal character. If it also contains `"`, enclose it in `r#"` and `"#`. The number of `#` can be increased if the string contains `"#`.
+
+```rust
+println!(r"C:\new\text.txt");  // C:\new\text.txt
+println!(r#"{"name": "Taro"}"#.len());  // 16
 ```
 
 Strings can be concatenated with `+`, and compared with `==`, `<` and so on. The order is determined by the UTF-16 values of the characters, so `"Z" < "a"` is `true` on every computer.

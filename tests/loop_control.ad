@@ -156,8 +156,34 @@ fn closures() {
     assert_eq!(5, fs[2]());
 }
 
+/// `break`の値は、`loop`の値になる
+fn values() {
+    let mut n = 0;
+    let x: i64 = loop { n += 1; if n == 4 { break 10; } };
+    assert_eq!(10, x);
+    assert_eq!(6, 1 + loop { break 2 + loop { break 3; }; });
+    let s = 'a: loop { loop { if n > 0 { break 'a "out"; } break; } };
+    assert_eq!("out", s);
+    assert_eq!(7, 'a: loop { for i in 0..10 { if i == 7 { break 'a i; } } break -1; });
+    assert_eq!(3, loop { match Some(3) { Some(k) => break k, None => break 0, } });
+
+    // 値を移動する
+    let v = Vec::from([1, 2]);
+    let v = loop { if n > 0 { break v; } };
+    assert_eq!(2, v.len());
+    let r = loop { break &v; };
+    assert_eq!(2, r.len());
+    // 値がない場合
+    loop { if n > 0 { break (); } }
+    let c = loop { break if n > 0 { 1 } else { return; }; };
+    assert_eq!(1, c);
+    let f = |n: i32| loop { if n > 1 { break "many"; } break "one"; };
+    assert_eq!("many", f(2));
+}
+
 fn main() {
     continues();
+    values();
     labels();
     assert_eq!(4, find(10));
     assert_eq!(0, in_operand());

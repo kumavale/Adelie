@@ -20,7 +20,7 @@ pub fn typing_builtin(
     match kind {
         Builtin::Assert => typing_builtin_assert(token, st, p, args),
         Builtin::AssertEq | Builtin::AssertNe => typing_builtin_assert_eq(token, st, p, args),
-        Builtin::Dbg => unreachable!(),
+        Builtin::Dbg | Builtin::Matches => unreachable!(),
         Builtin::Format => {
             typing_printed_values(st, p, args)?;
             Ok(RRType::new(Type::String))

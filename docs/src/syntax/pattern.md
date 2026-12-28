@@ -278,13 +278,69 @@ fn main() {
 }
 ```
 
-> You cannot combine it with other conditions using `&&` yet, as in `if let Some(n) = score && n > 60`. Write another `if` in `{ }`.
+[`matches!`](../std/builtin.html#matches) returns whether a value matches a pattern as a `bool`.
+
+```rust
+fn main() {
+    println!(is_vowel('e'));  // True
+}
+fn is_vowel(c: char) -> bool { matches!(c, 'a' | 'e' | 'i' | 'o' | 'u') }
+```
+
+### Combining conditions
+
+You can connect `let` with other conditions using `&&`. They are checked from left to right, and the rest of them are not checked if one of them is not true. The variables can be used in the conditions after them, and in `{ }`.
+
+```rust
+fn main() {
+    let scores = Vec::from([80, 45]);
+    if let Some(first) = scores.get(0) && let Some(second) = scores.get(1) && first > second {
+        println!("the first score is higher by {}", first - second);  // the first score is higher by 35
+    } else {
+        println!("no");
+    }
+
+    let mut numbers = Vec::from([1, 2, 3, 4, 5]);
+    let mut sum = 0;
+    while sum < 8 && let Some(n) = numbers.pop() {
+        sum += n;
+    }
+    println!("{sum} {numbers:?}");  // 9 [1, 2, 3]
+}
+```
+
+The conditions after the first `&&` can also be patterns that match all values, to declare a variable that is used in the rest of the conditions. `||` cannot be used outside of parentheses together with `let`, because the variables might have no values.
+
+## let with else
+
+`let` with `else` takes the value out if it matches the pattern, and runs the block after `else` if it does not. Unlike `if let`, the variables can be used after the statement, so the rest of the function does not need to be nested.
+
+```rust
+fn main() {
+    println!(area("3x4"));  // 12
+    println!(area("3"));  // -1
+}
+fn area(size: string) -> i32 {
+    let Some((width, height)) = size.split_once("x") else { return -1; };
+    let (Ok(width), Ok(height)) = (width.parse::<i32>(), height.parse::<i32>()) else { return -1; };
+    width * height
+}
+```
+
+The block must not continue to the next statement, because the variables have no values. End it with `return`, `break`, `continue`, `panic!` and so on. The variables of the pattern cannot be used in the block.
+
+```rust
+fn main() {
+    let Some(n) = Some(5) else { println!("none"); };  // compile error
+    println!(n);
+}
+```
 
 ## let, parameters and for
 
 Patterns can also be written in the following places. Unlike `if let`, only patterns that match all values can be used.
 
-- After `let`
+- After `let` without `else`
 - In the parameters of functions and [closures](closure.md)
 - Before `in` of [`for`](control.md#for)
 

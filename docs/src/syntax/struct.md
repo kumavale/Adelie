@@ -32,6 +32,24 @@ fn main() {
 }
 ```
 
+To create a value that is different only in some of the fields, write `..` and another value of the same struct at the end. The rest of the fields are taken from it.
+
+```rust
+#[derive(Default)]
+struct Settings { width: i32, height: i32, title: string, is_dark: bool }
+
+fn main() {
+    let base = Settings { width: 800, height: 600, title: "Adelie", is_dark: false };
+    let dark = Settings { is_dark: true, ..base };
+    println!("{} {} {}", dark.width, dark.title, dark.is_dark);  // 800 Adelie true
+
+    let empty = Settings { title: "Empty", ..Settings::default() };
+    println!("{} {}", empty.width, empty.title);  // 0 Empty
+}
+```
+
+Fields that are not [`Copy`](standard-trait.md#copy) are [moved](ownership.md) out of the value. Write `..base.clone()` to continue to use all of it.
+
 To change the value of a field, the variable must be `mut`.
 
 ```rust

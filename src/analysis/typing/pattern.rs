@@ -67,13 +67,14 @@ pub fn report_field_count(at: Location, target: &str, name: &str, actual: usize,
     );
 }
 
-/// `let (a, b) = t;`。`ty`は、`init`の型
+/// `let (a, b) = t;`。`ty`は、`init`の型。`els`は、当てはまらない場合に実行するブロック
 pub(super) fn typing_let_pattern(
     st: &RefCell<SymbolTable>,
     p: &Program,
     pattern: &Pattern,
     ty: &RRType,
     init: Node,
+    els: Option<Box<Node>>,
 ) -> Result<RRType> {
     let init_ty = typing(init, st, p, Access::Value)?;
     if ty.is_type(&Type::Unknown) {
@@ -83,6 +84,9 @@ pub(super) fn typing_let_pattern(
     }
     declare_temporary(st, p.next_temporary(), ty);
     typing_pattern(p, st, pattern, ty, None)?;
+    if let Some(els) = els {
+        typing(*els, st, p, Access::Value)?;
+    }
     Ok(init_ty.get_type().without_value())
 }
 

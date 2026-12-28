@@ -525,14 +525,23 @@ impl<'t> Lowering<'_, '_, 't> {
                 None
             }
             NodeKind::LetPattern {
-                pattern, ty, init, ..
+                pattern,
+                ty,
+                init,
+                els,
+                ..
             } => {
-                self.let_pattern(pattern, &ty.get_type(), init);
+                self.let_pattern(pattern, &ty.get_type(), init, els.as_deref());
                 None
             }
-            NodeKind::Struct { values, .. }
-            | NodeKind::Array { items: values, .. }
-            | NodeKind::Tuple { items: values } => {
+            NodeKind::Struct { values, base, .. } => {
+                let mut values = self.values(values);
+                for value in base.iter().flat_map(|base| base.values()) {
+                    values.push(self.value(&value, None));
+                }
+                self.union(values)
+            }
+            NodeKind::Array { items: values, .. } | NodeKind::Tuple { items: values } => {
                 let values = self.values(values);
                 self.union(values)
             }

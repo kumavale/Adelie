@@ -30,6 +30,21 @@ fn first_or_return(v: &Vec<i32>, n: Option<i32>) -> i32 {
     1 + if let Some(i) = n { v[i] } else { return -1; }
 }
 
+fn matches() {
+    let shape = Shape::Rect { w: 2.0, h: 3.0 };
+    assert!(matches!(shape, Shape::Rect { w: 2.0, .. }));
+    assert!(matches!(shape, Shape::Rect { w, h } if w < h));
+    assert!(!matches!(shape, Shape::Circle(_) | Shape::Empty,));
+    let boxed = Some(Box::new(5));
+    // 参照を渡すと、`boxed`は移動しない
+    assert!(matches!(&boxed, Some(x) if **x == 5) && matches!(boxed, Some(_)));
+    let words = Vec::from(["a", "", "b"]);
+    assert_eq!(words.iter().filter(|s| !matches!(*s, "")).count(), 2);
+    let mut n = 0;
+    while !matches!(n, 5 | 6) { n += 1; }
+    assert_eq!(n, 5);
+}
+
 fn if_let() {
     let x = Some(3);
     // 調べる式の中の`x`は、外側の変数になる
@@ -108,6 +123,7 @@ fn sum(option: Option<i32>) -> i32 {
 }
 
 fn main() {
+    matches();
     assert_eq!(describe(Some(0)), "zero");
     assert_eq!(describe(Some(1)), "one");
     assert_eq!(describe(Some(-1)), "negative");

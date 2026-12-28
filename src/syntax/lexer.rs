@@ -235,6 +235,16 @@ impl Lexer {
                 TokenKind::Identifier(self.read_while(|c| c.is_ascii_digit()))
             }
             Some('0'..='9') => self.read_number(),
+            Some('r') if self.is_raw_string() => self.read_raw_string(),
+            Some('b') if self.peek(1) == Some('\'') => self.read_byte(),
+            Some('b') if self.peek(1) == Some('"') => {
+                self.bump();
+                let string = self.read_string();
+                self.error(begin, "a string of bytes cannot be written with `b`");
+                Location::new(&self.errors, &[])
+                    .help("write an array of bytes, such as `[b'a', b'b']`");
+                string
+            }
             Some('\'') => self.read_label().unwrap_or_else(|| self.read_char()),
             Some('"') => self.read_string(),
             Some(c) if is_ident_char(c) => {
@@ -292,23 +302,84 @@ impl Lexer {
             .map(|(_, kind)| kind.clone())
     }
 
+    /// `_`で区切った数字を、`_`を除いて読む
+    fn read_digits(&mut self, radix: u32) -> String {
+        let mut digits = self.read_while(|c| c.is_digit(radix) || c == '_');
+        digits.retain(|c| c != '_');
+        digits
+    }
+
     fn read_number(&mut self) -> TokenKind {
         let begin = self.position;
-        let mut num = self.read_while(|c| c.is_ascii_digit());
-        // `1.max(2)`は、整数のメソッドの呼び出しになる。`1..=9`は、整数の範囲になる
-        let is_integer = self
-            .peek(1)
-            .is_some_and(|c| c.is_ascii_alphabetic() || matches!(c, '_' | '.'));
-        if !is_integer && self.eat(".") {
-            num.push('.');
-            num.push_str(&self.read_while(|c| c.is_ascii_digit()));
-            return TokenKind::Literal(LiteralKind::Float(num));
+        let radix = match (self.peek(0), self.peek(1)) {
+            (Some('0'), Some('x')) => 16,
+            (Some('0'), Some('o')) => 8,
+            (Some('0'), Some('b')) => 2,
+            (Some('0'), Some('X' | 'O' | 'B')) => {
+                self.read_while(is_ident_char);
+                self.error(begin, "the prefix of a number must be written in lowercase");
+                return TokenKind::Literal(LiteralKind::Integer(0));
+            }
+            _ => 10,
+        };
+        if radix != 10 {
+            self.bump();
+            self.bump();
         }
-        let num = num.parse::<i128>().unwrap_or_else(|_| {
+        let mut num = self.read_digits(radix);
+        if radix == 10 {
+            // `1.max(2)`は、整数のメソッドの呼び出しになる。`1..=9`は、整数の範囲になる
+            let is_integer = self
+                .peek(1)
+                .is_some_and(|c| c.is_ascii_alphabetic() || matches!(c, '_' | '.'));
+            let has_point = !is_integer && self.eat(".");
+            if has_point {
+                num.push('.');
+                num.push_str(&self.read_digits(radix));
+            }
+            let exponent = self.read_exponent();
+            if has_point || exponent.is_some() {
+                num.extend(exponent);
+                return TokenKind::Literal(LiteralKind::Float(num));
+            }
+        } else if self.peek(0).is_some_and(|c| c.is_ascii_digit()) {
+            self.read_while(is_ident_char);
+            self.error(
+                begin,
+                &format!(
+                    "the digits of this number must be from `0` to `{}`",
+                    radix - 1
+                ),
+            );
+            num = "0".to_string();
+        } else if num.is_empty() {
+            self.error(begin, "expected digits after the prefix of the number");
+            num.push('0');
+        }
+        let num = i128::from_str_radix(&num, radix).unwrap_or_else(|_| {
             self.error(begin, "integer literal is too large");
             0
         });
         TokenKind::Literal(LiteralKind::Integer(num))
+    }
+
+    /// `1.5e-3`の、`e-3`の部分
+    fn read_exponent(&mut self) -> Option<String> {
+        if !matches!(self.peek(0), Some('e' | 'E')) {
+            return None;
+        }
+        let has_sign = matches!(self.peek(1), Some('+' | '-'));
+        let digit = self.peek(1 + usize::from(has_sign));
+        if !digit.is_some_and(|c| c.is_ascii_digit()) {
+            return None;
+        }
+        let mut exponent = String::from("e");
+        self.bump();
+        if has_sign {
+            exponent.extend(self.bump());
+        }
+        exponent.push_str(&self.read_digits(10));
+        Some(exponent)
     }
 
     /// `'a`のような、ループの名前。`'a'`のように閉じている場合は、文字なので`None`を返す
@@ -353,6 +424,72 @@ impl Lexer {
         TokenKind::Literal(LiteralKind::Char(c))
     }
 
+    /// `b'a'`
+    fn read_byte(&mut self) -> TokenKind {
+        let begin = self.position;
+        self.bump();
+        let TokenKind::Literal(LiteralKind::Char(c)) = self.read_char() else {
+            unreachable!();
+        };
+        if !c.is_ascii() {
+            self.error(
+                begin,
+                &format!("a character after `b` must be ASCII, but `{c}` is not"),
+            );
+            Location::new(&self.errors, &[]).help("write the number of the byte, such as `0xff`");
+        }
+        let byte = if c.is_ascii() { c as u8 } else { 0 };
+        TokenKind::Literal(LiteralKind::Byte(byte))
+    }
+
+    /// 次にある`r`が、`r"a"`や`r#"a"#`の始まりか
+    fn is_raw_string(&self) -> bool {
+        let count = self.count_hashes(1);
+        self.peek(1 + count) == Some('"')
+    }
+
+    /// `n`文字先から続く、`#`の数
+    fn count_hashes(&self, n: usize) -> usize {
+        (n..).take_while(|i| self.peek(*i) == Some('#')).count()
+    }
+
+    /// `\`をそのままの文字として扱う文字列。前と同じ数の`#`が付いた`"`で終わる
+    fn read_raw_string(&mut self) -> TokenKind {
+        let begin = self.position;
+        self.bump();
+        let hashes = self.count_hashes(0);
+        (0..=hashes).for_each(|_| {
+            self.bump();
+        });
+        let mut s = String::new();
+        loop {
+            match self.peek(0) {
+                Some('"') if self.count_hashes(1) >= hashes => {
+                    (0..=hashes).for_each(|_| {
+                        self.bump();
+                    });
+                    break;
+                }
+                // 改行は`\n`に統一する
+                Some('\r') if self.peek(1) == Some('\n') => {
+                    self.bump();
+                }
+                Some(c) => {
+                    self.bump();
+                    s.push(c);
+                }
+                None => {
+                    self.error(begin, "unterminated raw string");
+                    Location::new(&self.errors, &[])
+                        .help(&format!("write `\"{}` at the end", "#".repeat(hashes)));
+                    s.clear();
+                    break;
+                }
+            }
+        }
+        TokenKind::Literal(LiteralKind::String(s))
+    }
+
     fn read_string(&mut self) -> TokenKind {
         let begin = self.position;
         let s = self.read_quoted('"').unwrap_or_else(|| {
@@ -392,6 +529,17 @@ impl Lexer {
         char::from_u32(u32::from_str_radix(&digits, 16).ok()?)
     }
 
+    /// `\x1b`の、`\x`より後ろを読む
+    fn read_ascii_escape(&mut self) -> Option<char> {
+        let digits = [self.peek(0)?, self.peek(1)?].map(|c| c.to_digit(16));
+        let [Some(high), Some(low)] = digits else {
+            return None;
+        };
+        self.bump();
+        self.bump();
+        char::from_u32(high * 16 + low).filter(char::is_ascii)
+    }
+
     /// エスケープの`\`より後ろを読む
     fn read_escape(&mut self, begin: Position) -> Option<char> {
         match self.bump()? {
@@ -400,6 +548,16 @@ impl Lexer {
             't' => Some('\t'),
             '0' => Some('\0'),
             c @ ('\\' | '\'' | '"') => Some(c),
+            'x' => {
+                let c = self.read_ascii_escape();
+                if c.is_none() {
+                    self.error(
+                        begin,
+                        "invalid escape: write two hexadecimal digits up to `\\x7f`, or the code point, such as `\\u{ff}`",
+                    );
+                }
+                c
+            }
             'u' => {
                 let c = self.read_unicode_escape();
                 if c.is_none() {
@@ -417,6 +575,9 @@ impl Lexer {
             }
             c => {
                 self.error(begin, &format!("unknown character escape: `{c}`"));
+                Location::new(&self.errors, &[]).help(
+                    "write `\\\\` for a backslash, or add `r` before the string to use it without escapes: `r\"C:\\dir\"`",
+                );
                 None
             }
         }
@@ -497,6 +658,16 @@ mod tests {
             (r#"a%=1"#, vec!["a", "%=", "1"]),
             (r#"1.5"#, vec!["1.5"]),
             (r#"1.;"#, vec!["1.", ";"]),
+            (r#"1_000 1_0.0_1"#, vec!["1000", "10.01"]),
+            (r#"0xfFu8"#, vec!["255", "u8"]),
+            (r#"0b1010_0101 0o17"#, vec!["165", "15"]),
+            (r#"1e5 1.5E-3f32"#, vec!["1e5", "1.5e-3", "f32"]),
+            (r#"1.e5"#, vec!["1", ".", "e5"]),
+            (r#"b'a' b'\n'"#, vec!["b'a'", r#"b'\n'"#]),
+            (r###"r"\a" r#"""#"###, vec![r#""\\a""#, r#""\"""#]),
+            ("r\"a\r\nb\"", vec![r#""a\nb""#]),
+            (r#"b r"#, vec!["b", "r"]),
+            (r#""\x1b""#, vec![r#""\u{1b}""#]),
             (r#"1.max(2)"#, vec!["1", ".", "max", "(", "2", ")"]),
             (r#"1.5.max(2.)"#, vec!["1.5", ".", "max", "(", "2.", ")"]),
             (r#"a0"#, vec!["a0"]),

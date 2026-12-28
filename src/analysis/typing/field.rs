@@ -5,13 +5,13 @@ use crate::analysis::typing::infer::{check_known, type_inference_both};
 use crate::analysis::typing::method::typing_receiver;
 use crate::analysis::typing::pattern::{check_delimiter, report_field_count};
 use crate::analysis::typing::{declare_temporary, typing};
-use crate::error::{Location, Result, e0000, e0015, e0016, e0017, e0031};
+use crate::error::{Location, Result, e0000, e0012, e0015, e0016, e0017, e0031};
 use crate::program::Program;
 use crate::program::callee::{Callee, CalleeCell, Derefs, VariantCall, VariantCell};
 use crate::program::object::{Object, SymbolTable};
 use crate::program::resolve::{Def, NameKind};
 use crate::program::types::{RRType, Type};
-use crate::syntax::ast::{Access, FieldName, Node, Path};
+use crate::syntax::ast::{Access, FieldName, Node, Path, StructBase};
 use crate::syntax::token::{Delimiter, Token};
 use crate::utils::remove_seq;
 use std::cell::RefCell;
@@ -133,6 +133,7 @@ pub(super) fn typing_struct(
     path: &Path,
     names: &[FieldName],
     values: Vec<Node>,
+    base: Option<&StructBase>,
     constructor: &VariantCell,
 ) -> Result<RRType> {
     let ty = obj.borrow().ty.clone();
@@ -140,6 +141,12 @@ pub(super) fn typing_struct(
         && let Ok(def @ (Def::Constructor(..) | Def::Variant(..))) =
             p.resolve(path, NameKind::Value)
     {
+        if let Some(base) = base {
+            let at = p.at(base.expr.token);
+            e0000(at, "`..` can be used only for the fields of a struct");
+            at.help("write all the fields of the value of an enum");
+            return Err(());
+        }
         ty.set_same(&typing_variant(
             token,
             st,
@@ -184,14 +191,56 @@ pub(super) fn typing_struct(
     };
     let name = ty.get_type().to_string();
     let indexes = find_fields(p, &name, names, &fields)?;
-    check_missing(p.at(token), p, &name, &indexes, &fields)?;
+    if base.is_none() {
+        check_missing(p.at(token), p, &name, &indexes, &fields)?;
+    }
+    let rest = missing_fields(&indexes, &fields);
     for (value, index) in values.into_iter().zip(indexes) {
         let field_ty = fields[index].borrow().ty.clone();
         let ty = typing(value, st, p, Access::Value)?;
         type_inference_both(p, &field_ty, &ty);
     }
+    if let Some(base) = base {
+        typing_base(st, p, base, &ty, &rest)?;
+    }
     st.borrow_mut().push(obj);
     Ok(ty)
+}
+
+/// `ty`型の構造体の値の、`..base`。`fields`は、値を書いていないフィールド
+fn typing_base(
+    st: &RefCell<SymbolTable>,
+    p: &Program,
+    base: &StructBase,
+    ty: &RRType,
+    fields: &[Rc<RefCell<Object>>],
+) -> Result<()> {
+    let at = p.at(base.expr.token);
+    // 変数の中の場所なので、一時的な変数は使わない
+    let base_ty = typing(base.expr.clone(), st, p, Access::Value)?;
+    type_inference_both(p, ty, &base_ty);
+    let (expect, actual) = (ty.get_type(), base_ty.get_type());
+    if !expect.accepts(&actual) {
+        e0012(at, &expect, &actual);
+        if expect.accepts(&actual.auto_deref()) {
+            at.help("write `*` to use the value that the reference refers to: `..*value`");
+        }
+        return Err(());
+    }
+    if fields.is_empty() {
+        e0000(
+            at,
+            "this value is not used, because all of the fields are written",
+        );
+        at.help("remove `..` and the value after it");
+        return Err(());
+    }
+    for field in fields {
+        let name = field.borrow().name.clone();
+        typing(base.field(&name), st, p, Access::Value)?;
+        base.rest.borrow_mut().push(name);
+    }
+    Ok(())
 }
 
 /// 型検査をしているモジュールから、`class_name`型のフィールドが見えない場合は、エラーを報告する

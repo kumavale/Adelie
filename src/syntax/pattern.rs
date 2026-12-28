@@ -13,12 +13,39 @@ pub enum MatchKind {
     Match,
     IfLet {
         has_else: bool,
+        /// `&&`の後ろに書いたか
+        is_chained: bool,
     },
     WhileLet,
+    /// `matches!`
+    Matches,
+    /// `else`のある`let`
+    LetElse,
     /// `for`、`let`、仮引数の分岐は1つだけ
     For,
     Let,
     Param,
+}
+
+impl MatchKind {
+    /// `else`のある`if let`のように、当てはまらない場合の値があるか
+    pub fn is_if_let_with_else(self) -> bool {
+        matches!(
+            self,
+            MatchKind::IfLet { has_else: true, .. } | MatchKind::Matches
+        )
+    }
+
+    /// `else`のない`if let`か
+    pub fn is_if_let_without_else(self) -> bool {
+        matches!(
+            self,
+            MatchKind::IfLet {
+                has_else: false,
+                ..
+            }
+        )
+    }
 }
 
 /// `match`の分岐

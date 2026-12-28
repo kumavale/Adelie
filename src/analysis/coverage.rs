@@ -105,8 +105,20 @@ pub fn check_arms(p: &Program, kind: MatchKind, token: &[Token], ty: &Type, arms
             }
             if rest.is_empty() {
                 return match kind {
-                    MatchKind::IfLet { .. } | MatchKind::WhileLet if i > 0 => {
+                    // `&&`の後ろでは、前の条件が成り立つ場合だけ使う変数を、宣言できる
+                    MatchKind::IfLet {
+                        is_chained: true, ..
+                    } if i > 0 => (),
+                    MatchKind::IfLet { .. } | MatchKind::WhileLet | MatchKind::Matches if i > 0 => {
                         report_irrefutable(p, kind, &arms[0].pattern)
+                    }
+                    MatchKind::LetElse if i > 0 => {
+                        let at = p.at(arms[0].pattern.token);
+                        e0000(
+                            at,
+                            "this pattern matches all of the values, so the `else` block is never used",
+                        );
+                        at.help("remove `else` and its block");
                     }
                     _ => report_unreachable(p, pattern, arms),
                 };
@@ -156,7 +168,7 @@ pub fn check_arms(p: &Program, kind: MatchKind, token: &[Token], ty: &Type, arms
         )),
         MatchKind::Let => Some((
             "`let`",
-            "use `match` or `if let` to handle the other values",
+            "write what to do with the other values after `else`: `let .. = .. else { return };`",
         )),
         MatchKind::Param => Some((
             "a parameter",
@@ -195,6 +207,10 @@ pub fn check_arms(p: &Program, kind: MatchKind, token: &[Token], ty: &Type, arms
 /// `if let`か`while let`のパターンが、全ての値に当てはまることを報告する
 fn report_irrefutable(p: &Program, kind: MatchKind, pattern: &Pattern) {
     let (name, help) = match kind {
+        MatchKind::Matches => (
+            "matches!",
+            "use a pattern that does not match some of the values",
+        ),
         MatchKind::WhileLet => (
             "while let",
             "use `loop { .. }`, or a pattern that does not match some of the values",
@@ -208,11 +224,14 @@ fn report_irrefutable(p: &Program, kind: MatchKind, pattern: &Pattern) {
             "use `match`, or a pattern that does not match some of the values",
         ),
     };
+    let condition = if kind == MatchKind::Matches {
+        "`matches!`".to_string()
+    } else {
+        format!("the condition of `{name}`")
+    };
     e0000(
         p.at(pattern.token),
-        &format!(
-            "the condition of `{name}` is always true: this pattern matches all of the values"
-        ),
+        &format!("{condition} is always true: this pattern matches all of the values"),
     );
     p.at(pattern.token).help(help);
 }

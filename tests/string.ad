@@ -2,7 +2,17 @@ use std::cmp::Ordering;
 use std::io::ErrorKind;
 
 fn main() {
+    // エスケープしない文字列
+    assert_eq!(r"C:\new\{0}", "C:\\new\\{0}");
+    assert_eq!(r#"{"a": "\"}"#, "{\"a\": \"\\\"}");
+    assert_eq!(r##""#"##, "\"#");
+    assert_eq!(r"", "");
+    let name = "Taro";
+    assert_eq!(format!(r#"\{name}\{:?}"#, r"\"), "\\Taro\\\"\\\\\"");
+
     // エスケープ
+    assert_eq!("\x41\x7E\x1b", "A~\u{1b}");
+    assert_eq!('\x7f' as i32, 127);
     let s = "\n\r\t\\\"\'\0a".chars();
     assert_eq!(s[0] as i32, 10);
     assert_eq!(s[1] as i32, 13);

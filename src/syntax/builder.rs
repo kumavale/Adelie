@@ -4,7 +4,8 @@ use crate::program::callee::{CalleeCell, Derefs};
 use crate::program::object::Object;
 use crate::program::types::{FloatLit, Numeric, RRType, Type};
 use crate::syntax::ast::{
-    BinaryOpKind, Builtin, FieldName, Node, NodeKind, Path, ShortCircuitOpKind, UnaryOpKind,
+    BinaryOpKind, Builtin, FieldName, Node, NodeKind, Path, ShortCircuitOpKind, StructBase,
+    UnaryOpKind,
 };
 use crate::syntax::pattern::{Arm, MatchKind, Pattern, PatternKind};
 use crate::syntax::token::Token;
@@ -77,6 +78,21 @@ pub fn new_if_node<'a>(
         },
         token,
     }
+}
+
+/// `matches!`を表す`match`
+pub fn new_matches_node<'a>(
+    value: Node<'a>,
+    pattern: Pattern<'a>,
+    guard: Option<Node<'a>>,
+    token: &'a [Token],
+) -> Node<'a> {
+    let [then, els] = [true, false].map(|value| new_bool_node(value, token));
+    let mut node = new_if_let_node(MatchKind::Matches, value, pattern, then, els, token);
+    if let NodeKind::Match { arms, .. } = &mut node.kind {
+        arms[0].guard = guard;
+    }
+    node
 }
 
 /// `if let`か`while let`を表す`match`。`pattern`に当てはまらない場合の値は`els`になる
@@ -327,14 +343,22 @@ pub fn new_struct_expr_node<'a>(
     path: Path,
     names: Vec<FieldName<'a>>,
     values: Vec<Node<'a>>,
+    base: Option<Node<'a>>,
     token: &'a [Token],
 ) -> Node<'a> {
+    let base = base.map(|expr| {
+        Box::new(StructBase {
+            expr,
+            rest: Default::default(),
+        })
+    });
     Node {
         kind: NodeKind::Struct {
             obj,
             path,
             names,
             values,
+            base,
             constructor: Default::default(),
         },
         token,
@@ -476,6 +500,7 @@ pub fn new_let_pattern_node<'a>(
     pattern: Pattern<'a>,
     ty: RRType,
     init: Node<'a>,
+    els: Option<Node<'a>>,
     token: &'a [Token],
 ) -> Node<'a> {
     Node {
@@ -484,6 +509,7 @@ pub fn new_let_pattern_node<'a>(
             pattern: Box::new(pattern),
             ty,
             init: Box::new(init),
+            els: els.map(Box::new),
         },
         token,
     }

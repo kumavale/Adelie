@@ -79,7 +79,11 @@ pub fn gen_il(node: Node, p: &Program, access: Access) -> Result<RRType> {
             pattern,
             ty,
             init,
-        } => gen_il_let_pattern(token, p, kind, *pattern, &ty.get_type(), *init),
+            els,
+        } => {
+            let els = els.map(|els| *els);
+            gen_il_let_pattern(token, p, kind, *pattern, &ty.get_type(), *init, els)
+        }
         NodeKind::Call { args, callee, .. } => gen_il_call(token, p, callee.take().unwrap(), args),
         NodeKind::Method {
             expr,
@@ -108,12 +112,23 @@ pub fn gen_il(node: Node, p: &Program, access: Access) -> Result<RRType> {
         NodeKind::Struct {
             obj,
             names,
-            values,
+            mut values,
+            base,
             constructor,
             ..
         } => match constructor.take() {
             Some(constructor) => gen_il_variant(token, p, constructor, values),
-            None => gen_il_struct(token, p, &obj.borrow(), &names, values),
+            None => {
+                let mut names = names
+                    .into_iter()
+                    .map(|field| field.name)
+                    .collect::<Vec<_>>();
+                if let Some(base) = base {
+                    names.extend(base.rest.borrow().iter().cloned());
+                    values.extend(base.values());
+                }
+                gen_il_struct(token, p, &obj.borrow(), &names, values)
+            }
         },
         NodeKind::Field {
             expr,

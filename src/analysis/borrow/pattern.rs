@@ -38,10 +38,24 @@ impl<'t> Lowering<'_, '_, 't> {
         Scrutinee::Value(place, matches!(node.kind, NodeKind::Variable { .. }))
     }
 
-    pub(super) fn let_pattern(&mut self, pattern: &Pattern<'t>, ty: &Type, init: &Node<'t>) {
+    pub(super) fn let_pattern(
+        &mut self,
+        pattern: &Pattern<'t>,
+        ty: &Type,
+        init: &Node<'t>,
+        els: Option<&Node<'t>>,
+    ) {
         self.extend_temporary(init);
         let scrutinee = self.scrutinee(init, ty);
         self.read_scrutinee(&scrutinee, pattern, ty, init.token);
+        if let Some(els) = els {
+            // 後ろの文には続かない
+            let before = self.current();
+            self.enter_block();
+            self.value(els, None);
+            self.set_current(before);
+            self.enter_block();
+        }
         self.bind(&scrutinee, pattern, ty, init.token);
     }
 
@@ -62,7 +76,7 @@ impl<'t> Lowering<'_, '_, 't> {
         let result = self.new_value();
         let after = self.new_block();
         let mut has_result = false;
-        let else_arm = (kind == MatchKind::IfLet { has_else: true }).then(|| arms.len() - 1);
+        let else_arm = kind.is_if_let_with_else().then(|| arms.len() - 1);
         for (
             i,
             Arm {

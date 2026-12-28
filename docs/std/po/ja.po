@@ -1115,6 +1115,14 @@ msgid "Checks that two values are not equal. If they are equal, it `panic!`s."
 msgstr "2つの値が等しくないことを確認します。等しい場合は`panic!`します。"
 
 #: src/builtin.md
+msgid "[`matches!`](#matches)"
+msgstr "[`matches!`](#matches)"
+
+#: src/builtin.md
+msgid "Returns whether a value matches a pattern."
+msgstr "値がパターンに当てはまるかを返します。"
+
+#: src/builtin.md
 msgid "[`dbg!`](#dbg)"
 msgstr "[`dbg!`](#dbg)"
 
@@ -1300,6 +1308,43 @@ msgstr "`assert_ne!`"
 #: src/builtin.md
 msgid "The values are compared and shown in the same way as [`assert_eq!`](#assert_eq)."
 msgstr "値の比べ方と表示のしかたは、[`assert_eq!`](#assert_eq)と同じです。"
+
+#: src/builtin.md
+msgid "`matches!`"
+msgstr "`matches!`"
+
+#: src/builtin.md
+msgid "Returns whether a value matches a [pattern](../syntax/pattern.html)."
+msgstr "値が[パターン](../syntax/pattern.html)に当てはまるかを返します。"
+
+#: src/builtin.md
+msgid "You can add a condition after the pattern with `if`. If the pattern has variables, the value is moved into them, so pass a reference to use it later."
+msgstr "パターンの後ろに、`if`で条件を付けられます。パターンに変数がある場合は、値が変数へ移動するので、後で使う場合は参照を渡します。"
+
+#: src/builtin.md
+#: src/iter.md
+msgid "'c'"
+msgstr "'c'"
+
+#: src/builtin.md
+#: src/fmt.md
+#: src/iter.md
+#: src/random.md
+msgid "'a'"
+msgstr "'a'"
+
+#: src/builtin.md
+#: src/random.md
+msgid "'z'"
+msgstr "'z'"
+
+#: src/builtin.md
+msgid "'A'"
+msgstr "'A'"
+
+#: src/builtin.md
+msgid "'Z'"
+msgstr "'Z'"
 
 #: src/builtin.md
 msgid "`dbg!`"
@@ -2632,12 +2677,6 @@ msgstr "`{:#?}`は、フィールドを1行に1つずつ表示します。"
 #: src/fmt.md
 msgid "\"{:#?}\""
 msgstr "\"{:#?}\""
-
-#: src/fmt.md
-#: src/iter.md
-#: src/random.md
-msgid "'a'"
-msgstr "'a'"
 
 #: src/fmt.md
 msgid ""
@@ -4043,10 +4082,6 @@ msgstr "[`Range`](ops.md#rangerev)と[`IntoIter`](vec.md#intoiterrev)の`rev`が
 #: src/iter.md
 msgid "`Step`"
 msgstr "`Step`"
-
-#: src/iter.md
-msgid "'c'"
-msgstr "'c'"
 
 #: src/iter.md
 msgid "// Some(b)\n"
@@ -5494,10 +5529,6 @@ msgstr "`range`"
 #: src/random.md
 msgid "If the range is empty, it `panic!`s."
 msgstr "範囲が空の場合は、`panic!`します。"
-
-#: src/random.md
-msgid "'z'"
-msgstr "'z'"
 
 #: src/random.md
 msgid "`chance`"

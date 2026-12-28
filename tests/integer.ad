@@ -6,6 +6,7 @@ use System::{BitConverter, Math, Object};
 
 fn main() {
     literals();
+    notations();
     calculations();
     divisions();
     unsigned();
@@ -17,6 +18,24 @@ fn main() {
     methods();
     values();
     dotnet();
+}
+
+fn kind(byte: u8) -> i32 {
+    match byte { b'a'..=b'z' => 1, b'\n' => 2, 0x80.. => 3, _ => 0 }
+}
+
+/// 10進数ではないものと、文字の番号
+fn notations() {
+    assert_eq!((255, 10, 8, 1000000), (0xfF, 0b1010, 0o10, 1_000_000));
+    assert_eq!((255u8, 5i64, 65535i64), (0xffu8, 0b0101i64, 0x0000_FFFF_i64));
+    assert_eq!(2147483647, 0x7fffffff);
+    assert_eq!(31, 0x1f.max(3));
+    assert_eq!(16, [0; 0x10].len());
+    assert_eq!((97, 92, 39, 1), (b'a', b'\\', b'\'', b'\x01'));
+    assert_eq!((1, 2, 3, 0), (kind(b'q'), kind(b'\n'), kind(0xff), kind(b'!')));
+    let b = 3;
+    let r = 4;
+    assert_eq!(7, b + r);
 }
 
 fn literals() {

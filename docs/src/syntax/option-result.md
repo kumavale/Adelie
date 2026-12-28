@@ -28,7 +28,7 @@ fn find_even(numbers: &Vec<i32>) -> Option<i32> {
 }
 ```
 
-Use [`match`](pattern.md) or [`if let`](pattern.md#if-let-and-while-let) to take the value out.
+Use [`match`](pattern.md), [`if let`](pattern.md#if-let-and-while-let) or [`let` with `else`](pattern.md#let-with-else) to take the value out.
 
 ```rust
 fn main() {

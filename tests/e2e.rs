@@ -83,6 +83,8 @@ e2e_tests! {
     iterator,
     iterator_methods,
     json,
+    let_chain,
+    let_else,
     let_pattern,
     #[cfg_attr(not(windows), ignore = "Windows Forms is only available on Windows")]
     inheritance,

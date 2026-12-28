@@ -1,0 +1,84 @@
+// `&&`でつなげた、`if let`と`while let`の条件
+
+struct Noisy { n: i32 }
+impl Drop for Noisy { fn drop(&mut self) { println!("drop {}", self.n); } }
+
+fn sum(a: Option<i32>, b: Option<i32>) -> i32 {
+    if let Some(a) = a && let Some(b) = b && a < b {
+        a + b
+    } else if let Some(n) = a && n > 100 {
+        1
+    } else {
+        0
+    }
+}
+
+fn len(is_enabled: bool, v: &Option<Vec<i32>>) -> i32 {
+    // `let`の前にも条件を書ける。2つ目からは、必ず当てはまるパターンも使える
+    if is_enabled && let Some(v) = v && let len = v.len() && len > 1 {
+        return len;
+    }
+    -1
+}
+
+/// どの分岐でも戻る
+fn sign(n: Option<i32>) -> string {
+    if let Some(n) = n && n >= 0 { return "+"; } else { return "-"; }
+}
+
+fn log(s: string, result: bool) -> bool { print!(s); result }
+
+fn main() {
+    assert_eq!(3, sum(Some(1), Some(2)));
+    assert_eq!(0, sum(Some(2), Some(2)));
+    assert_eq!(0, sum(Some(2), None));
+    assert_eq!(1, sum(Some(101), None));
+    assert_eq!(0, sum(None, Some(1)));
+
+    let two = Some(Vec::from([1, 2]));
+    assert_eq!(2, len(true, &two));
+    assert_eq!(-1, len(false, &two));
+    assert_eq!(-1, len(true, &None));
+    assert_eq!("+", sign(Some(0)));
+    assert_eq!("-", sign(None));
+
+    // 左から順番に調べて、成り立たない所でやめる
+    if log("a", true) && let 1 = 2 && log("b", true) { println!("!"); }
+    if log("c", true) && let 1 = 1 && log("d", false) && log("e", true) { println!("!"); }
+    println!();
+
+    let mut v = Vec::from([1, 2, 3, 4, 5]);
+    let mut total = 0;
+    while total < 9 && let Some(n) = v.pop() {
+        if n == 4 { continue; }
+        total += n;
+    }
+    assert_eq!((10, 1), (total, v.len()));
+    'outer: while let Some(n) = v.pop() && n > 0 {
+        loop { break 'outer; }
+    }
+
+    // 値が入っているかどうかを、分岐ごとに調べる
+    let y: i32;
+    if total > 1 && let Some(n) = Some(5) { y = n; } else { y = 0; }
+    assert_eq!(5, y);
+    assert_eq!(7, 2 + if let Some(n) = Some(5) && n == y { n } else { return; });
+
+    // 値は、`else`に進む前に破棄する
+    for i in 1..3 {
+        if let Some(noisy) = Some(Noisy { n: i }) && noisy.n == 1 { println!("then"); } else { println!("else"); }
+    }
+
+    // `let`がない場合は、`||`も使える
+    assert!(if y > 1 && y < 9 || y == 3 { true } else { false });
+    let n = Some(1);
+    if let Some(n) = n && !(n == 2 || n == 3) && (n < 5 || n > 9) { println!("end"); }
+}
+
+// stdout:
+// acd
+// then
+// drop 1
+// drop 2
+// else
+// end
