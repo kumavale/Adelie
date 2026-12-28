@@ -1,11 +1,12 @@
 //! 名前が指すものを、モジュールや`use`をたどって探す
 
 use crate::program::Program;
+use crate::program::class::LangType;
 use crate::program::namespace::{FOREIGN_MODULE, Import, Module, NameSpace, Visibility, is_block};
 use crate::program::object::FindSymbol;
 use crate::program::resolve::{Cause, Def, Found, NameKind, Result, wrong_arity};
 use crate::program::traits::TraitDef;
-use crate::program::types::Type;
+use crate::program::types::{RRType, Type};
 use crate::standard::{is_std, is_windows_only};
 use crate::syntax::ast::Path;
 use std::collections::HashMap;
@@ -275,6 +276,13 @@ impl<'p, 'a> Resolver<'p, 'a> {
                     && lang.functions().contains(&name) =>
             {
                 Ok(Def::LangFn(lang).into())
+            }
+            (Def::Class(cl), NameKind::Value)
+                if cl.borrow().lang == Some(LangType::Vec)
+                    && let ty = LangType::Vec.ty(RRType::new(Type::Unknown))
+                    && let Some(func) = self.p.find_extension(&ty, name) =>
+            {
+                Ok(Def::Fn(Rc::clone(func)).into())
             }
             (Def::Class(cl), NameKind::Value)
                 if let Some(index) = cl.borrow().find_variant(name) =>

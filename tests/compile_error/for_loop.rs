@@ -260,6 +260,19 @@ fn iterator_methods() {
         "fn f<T>(v: Vec<T>) { v.iter(); } fn main() {}",
         &["`T` does not implement `Copy`"],
     );
+    // 要素の型は、`Vec`や配列の型で決まる。違う型を書くと、メモリの内容を別の型の値として扱うことになる
+    for receiver in ["[1, 2]", "Vec::<i32>::new()"] {
+        for method in ["iter", "into_iter"] {
+            check_main(
+                &format!("for x in {receiver}.{method}::<string>() {{ println!(x); }}"),
+                &[
+                    &format!("`{method}` takes no generic arguments"),
+                    &format!("test.ad:2:{}\n", 11 + receiver.len()),
+                    one,
+                ],
+            );
+        }
+    }
     check_main(
         "let v = Vec::<i32>::new(); v.into_iter(); v.len();",
         &["use of moved value: `v`", "test.ad:2:43\n", one],

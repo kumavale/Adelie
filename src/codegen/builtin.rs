@@ -2,16 +2,16 @@
 
 use crate::codegen::call::{push_il_call_runtime, push_il_unreachable};
 use crate::codegen::inst::{IlMethod, Inst};
-use crate::codegen::operator::report_mismatched_operands;
+use crate::codegen::operator::{box_content, report_mismatched_operands};
 use crate::codegen::variable::push_il_deref;
 use crate::codegen::{gen_il, gen_il_read};
 use crate::error::{Location, Result, e0000, e0012, e0029};
 use crate::program::Program;
 use crate::program::traits::StdTrait;
-use crate::program::types::{RRType, Type};
-use crate::snippet::source_text;
-use crate::syntax::ast::{Access, Builtin, Node};
-use crate::syntax::token::{Token, TokenKind};
+use crate::program::types::{Numeric, RRType, Type};
+use crate::snippet::{macro_args, position, source_text};
+use crate::syntax::ast::{Access, Align, Builtin, Count, FormatKind, FormatSpec, Node};
+use crate::syntax::token::Token;
 
 pub fn gen_il_builtin(
     token: &[Token],
@@ -21,25 +21,29 @@ pub fn gen_il_builtin(
 ) -> Result<RRType> {
     match kind {
         Builtin::Assert => gen_il_builtin_assert(token, p, args),
-        Builtin::AssertEq => gen_il_builtin_assert_eq(token, p, args),
+        Builtin::AssertEq => gen_il_builtin_assert_eq(token, p, args, true),
+        Builtin::AssertNe => gen_il_builtin_assert_eq(token, p, args, false),
+        Builtin::Dbg => unreachable!(),
+        Builtin::Eprint => gen_il_eprint(token, p, args, false),
+        Builtin::Eprintln => gen_il_eprint(token, p, args, true),
+        Builtin::Format => {
+            gen_il_text(p, args)?;
+            Ok(RRType::new(Type::String))
+        }
+        Builtin::Formatted(spec) => gen_il_formatted(p, &spec, args),
         Builtin::IncludeBytes => gen_il_include(token, p, args, "embed::bytes"),
         Builtin::IncludeDir => gen_il_include(token, p, args, "embed::dir"),
         Builtin::IncludeStr => gen_il_include(token, p, args, "embed::text"),
         Builtin::Panic => gen_il_builtin_panic(token, p, args),
         Builtin::Print => gen_il_write(p, args, "Write"),
         Builtin::Println => gen_il_write(p, args, "WriteLine"),
-        Builtin::ReadLine => gen_il_builtin_read_line(p),
+        Builtin::ReadLine => gen_il_builtin_read_line(token, p),
     }
 }
 
 /// e.g. `src/main.ad:2:5`
 pub fn push_il_location(p: &Program, token: &[Token]) {
-    p.push_il(Inst::Ldstr(format!(
-        "{}:{}:{}",
-        token[0].file.path,
-        token[0].line,
-        token[0].cur.start + 1
-    )));
+    p.push_il(Inst::Ldstr(position(token)));
 }
 
 /// assertion failed: {arg}
@@ -49,13 +53,7 @@ fn gen_il_builtin_assert(token: &[Token], p: &Program, mut args: Vec<Node>) -> R
         return Err(());
     }
     let arg = args.pop().unwrap();
-    // `assert!(`と`)`の間
-    let tokens = match token {
-        [_, _, _, tokens @ .., last_arg, _] if last_arg.kind == TokenKind::Comma => tokens,
-        [_, _, _, tokens @ .., _] => tokens,
-        _ => &[],
-    };
-    let expr = source_text(tokens);
+    let expr = source_text(macro_args(token));
     let ty = gen_il(arg, p, Access::Value)?;
     if !Type::Bool.accepts(&ty.get_type()) {
         e0012(p.at(token), &Type::Bool, &ty.get_type());
@@ -68,13 +66,18 @@ fn gen_il_builtin_assert(token: &[Token], p: &Program, mut args: Vec<Node>) -> R
     Ok(RRType::new(Type::Unit))
 }
 
-fn gen_il_builtin_assert_eq(token: &[Token], p: &Program, mut args: Vec<Node>) -> Result<RRType> {
+/// `assert_eq!`と`assert_ne!`。`is_eq`は、等しい場合に成功するか
+fn gen_il_builtin_assert_eq(
+    token: &[Token],
+    p: &Program,
+    mut args: Vec<Node>,
+    is_eq: bool,
+) -> Result<RRType> {
     let rhs = args.pop().unwrap();
     let lhs = args.pop().unwrap();
     let lhs_ty = gen_il_read(lhs, p, 0)?.get_type();
     let ty = push_il_deref(p, &lhs_ty);
-    let implements = |of_trait| !ty.is_primitive() && p.implements(&ty, of_trait);
-    let (has_eq, has_display) = (implements(StdTrait::Eq), implements(StdTrait::Display));
+    let has_eq = !ty.is_primitive() && p.implements(&ty, StdTrait::Eq);
     let push_il_box = |ty: &Type| {
         if !has_eq {
             p.push_il(Inst::Box(ty.to_ilstr()));
@@ -87,13 +90,16 @@ fn gen_il_builtin_assert_eq(token: &[Token], p: &Program, mut args: Vec<Node>) -
         report_mismatched_operands(p.at(token), &lhs_ty, &rhs_ty);
         return Err(());
     }
+    p.push_il(Inst::LdcI4(is_eq.into()));
     push_il_location(p, token);
-    match (has_eq, has_display) {
-        (false, false) => push_il_call_runtime(p.at(token), p, "assert_equals", &[])?,
-        (false, true) => push_il_call_runtime(p.at(token), p, "assert_equals_displayed", &[&ty])?,
-        (true, false) => push_il_call_runtime(p.at(token), p, "assert_eq", &[&ty])?,
-        (true, true) => push_il_call_runtime(p.at(token), p, "assert_eq_displayed", &[&ty])?,
-    }
+    let has_debug = p.implements(&ty, StdTrait::Debug);
+    let (name, type_args) = match (has_eq, has_debug) {
+        (false, false) => ("assert::objects", vec![]),
+        (false, true) => ("assert::objects_with_debug", vec![&ty]),
+        (true, false) => ("assert::values", vec![&ty]),
+        (true, true) => ("assert::values_with_debug", vec![&ty]),
+    };
+    push_il_call_runtime(p.at(token), p, name, &type_args)?;
     Ok(RRType::new(Type::Unit))
 }
 
@@ -191,6 +197,44 @@ fn gen_il_write(p: &Program, mut args: Vec<Node>, method: &str) -> Result<RRType
     Ok(RRType::new(Type::Unit))
 }
 
+/// 標準エラー出力に書く
+fn gen_il_eprint(
+    token: &[Token],
+    p: &Program,
+    args: Vec<Node>,
+    has_newline: bool,
+) -> Result<RRType> {
+    gen_il_text(p, args)?;
+    p.push_il(Inst::LdcI4(has_newline as i32));
+    push_il_call_runtime(p.at(token), p, "eprint", &[])?;
+    Ok(RRType::new(Type::Unit))
+}
+
+/// 表示する値をつなげた、1つの文字列
+fn gen_il_text(p: &Program, mut args: Vec<Node>) -> Result<()> {
+    match args.len() {
+        0 => p.push_il(Inst::Ldstr(String::new())),
+        1 => {
+            let ty = gen_il_displayed(p, args.remove(0), 0)?;
+            push_il_to_string(p, &ty);
+        }
+        _ => gen_il_concat(p, args)?,
+    }
+    Ok(())
+}
+
+/// スタックにある、`gen_il_displayed`の値を、文字列に変換する
+fn push_il_to_string(p: &Program, ty: &Type) {
+    if !matches!(ty, Type::String | Type::Never) {
+        p.push_il(Inst::Call(IlMethod::new(
+            "string",
+            "[System.Runtime]System.Convert",
+            "ToString",
+            &[&ty.to_ilstr()],
+        )));
+    }
+}
+
 /// 2つ以上の値を、1つの文字列にまとめる
 fn gen_il_concat(p: &Program, args: Vec<Node>) -> Result<()> {
     let count = args.len();
@@ -207,14 +251,7 @@ fn gen_il_concat(p: &Program, args: Vec<Node>) -> Result<()> {
         }
         // 配列、`dup`した配列、添字か、前にある文字列
         let ty = gen_il_displayed(p, arg, if uses_array { 3 } else { i })?;
-        if !matches!(ty, Type::String | Type::Never) {
-            p.push_il(Inst::Call(IlMethod::new(
-                "string",
-                "[System.Runtime]System.Convert",
-                "ToString",
-                &[&ty.to_ilstr()],
-            )));
-        }
+        push_il_to_string(p, &ty);
         if uses_array {
             p.push_il(Inst::StelemRef);
         }
@@ -236,25 +273,185 @@ fn concat(params: &[&str]) -> IlMethod {
 fn gen_il_displayed(p: &Program, arg: Node, stacked: usize) -> Result<Type> {
     let token = arg.token;
     let ty = push_il_deref(p, &gen_il_read(arg, p, stacked)?.get_type());
-    if ty != Type::Never
+    check_displayed(p, token, &ty)?;
+    push_il_display(p.at(token), p, ty)
+}
+
+/// `ty`型の値を表示できるか
+fn check_displayed(p: &Program, token: &[Token], ty: &Type) -> Result<()> {
+    if *ty != Type::Never
         && !ty.is_primitive()
-        && let Err(causes) = p.check_implemented(&ty, &StdTrait::Display.ty())
+        && let Err(causes) = p.check_implemented(ty, &StdTrait::Display.ty())
     {
         e0000(p.at(token), &format!("cannot print a value of type `{ty}`"));
-        if let Some(help) = p.suggest_cause(&causes) {
+        if p.implements(ty, StdTrait::Debug) {
+            p.at(token).help(
+                "write `{:?}` to show the contents of the value, such as `println!(\"{:?}\", x)`",
+            );
+        } else if let Some(help) = p.suggest_cause(&causes) {
             p.at(token).help(&help);
         }
         return Err(());
     }
-    push_il_display(p.at(token), p, ty)
+    Ok(())
 }
 
-fn gen_il_builtin_read_line(p: &Program) -> Result<RRType> {
-    p.push_il(Inst::Call(IlMethod::new(
-        "string",
-        "[System.Console]System.Console",
-        "ReadLine",
-        &[],
-    )));
+/// `{:>8.2}`などで表示する、1つの文字列
+fn gen_il_formatted(p: &Program, spec: &FormatSpec, args: Vec<Node>) -> Result<RRType> {
+    let mut args = args.into_iter();
+    let value = args.next().unwrap();
+    let token = value.token;
+    let at = p.at(token);
+    let mut ty = push_il_deref(p, &gen_il_read(value, p, 0)?.get_type());
+    // 数値かどうかで書式が変わるので、`Box`の中の値を使う
+    while let Type::Box(content) = &ty {
+        p.push_il(Inst::Ldfld(box_content(&ty)));
+        ty = content.get_type();
+    }
+    if ty == Type::Never {
+        return Ok(RRType::new(ty));
+    }
+    check_spec(at, spec, &ty)?;
+
+    let uses_default_align = spec.align.is_none() && spec.width != Count::None;
+    let is_display = spec.kind == FormatKind::Display;
+    if uses_default_align && is_display && matches!(ty, Type::Param(_)) {
+        // 数値かどうかは、実行するまで分からない
+        check_displayed(p, token, &ty)?;
+        push_il_count(p, spec.width, &mut args, 1)?;
+        p.push_il(Inst::LdcI4(spec.fill.into()));
+        push_il_call_runtime(at, p, "fmt::pad_value", &[&ty])?;
+        return Ok(RRType::new(Type::String));
+    }
+    let radix = match spec.kind {
+        FormatKind::Display | FormatKind::Debug => None,
+        FormatKind::Binary => Some((2, "0b")),
+        FormatKind::Octal => Some((8, "0o")),
+        FormatKind::LowerHex | FormatKind::UpperHex => Some((16, "0x")),
+    };
+    if let Some((base, _)) = radix {
+        if let Type::Numeric(ty) = &ty {
+            p.push_il_insts(ty.zero_extend_insts());
+        }
+        p.push_il(Inst::LdcI4(base));
+        let is_upper = spec.kind == FormatKind::UpperHex;
+        p.push_il(Inst::LdcI4(is_upper.into()));
+        push_il_call_runtime(at, p, "fmt::radix", &[])?;
+    } else if spec.kind == FormatKind::Debug {
+        if let Err(causes) = p.check_implemented(&ty, &StdTrait::Debug.ty()) {
+            let message = format!("cannot show the contents of a value of type `{ty}`");
+            e0000(at, &message);
+            if let Some(help) = p.suggest_cause(&causes) {
+                at.help(&help);
+            }
+            return Err(());
+        }
+        p.push_il(Inst::LdcI4(spec.is_alternate.into()));
+        match spec.precision {
+            Count::None => p.push_il(Inst::LdcI4(-1)),
+            // 値と`is_alternate`が、先に積んである
+            precision => push_il_count(p, precision, &mut args, 2)?,
+        }
+        push_il_call_runtime(at, p, "fmt::debug", &[&ty])?;
+    } else if spec.precision != Count::None {
+        let is_float = matches!(ty, Type::Float(_));
+        if is_float {
+            p.push_il(Inst::ConvR8);
+        }
+        push_il_count(p, spec.precision, &mut args, 1)?;
+        let name = if is_float { "fixed" } else { "truncate" };
+        push_il_call_runtime(at, p, &format!("fmt::{name}"), &[])?;
+    } else {
+        check_displayed(p, token, &ty)?;
+        let ty = push_il_display(at, p, ty.clone())?;
+        push_il_to_string(p, &ty);
+    }
+
+    let prefix = radix
+        .filter(|_| spec.is_alternate)
+        .map(|(_, prefix)| prefix);
+    let is_signed = spec.has_plus || spec.has_zeros || prefix.is_some();
+    if !is_signed && spec.width == Count::None {
+        return Ok(RRType::new(Type::String));
+    }
+    push_il_count(p, spec.width, &mut args, 1)?;
+    p.push_il(Inst::LdcI4(spec.fill.into()));
+    let default_align = match ty {
+        Type::Numeric(_) | Type::Float(_) => Align::Right,
+        _ => Align::Left,
+    };
+    p.push_il(Inst::LdcI4(spec.align.unwrap_or(default_align) as i32));
+    if is_signed {
+        p.push_il(Inst::Ldstr(prefix.unwrap_or_default().to_string()));
+        p.push_il(Inst::LdcI4(spec.has_plus.into()));
+        p.push_il(Inst::LdcI4(spec.has_zeros.into()));
+        push_il_call_runtime(at, p, "fmt::pad_number", &[])?;
+    } else {
+        push_il_call_runtime(at, p, "fmt::pad", &[])?;
+    }
     Ok(RRType::new(Type::String))
+}
+
+/// `spec`を、`ty`型の値に使えるか
+fn check_spec(at: Location, spec: &FormatSpec, ty: &Type) -> Result<()> {
+    let is_integer = matches!(ty, Type::Numeric(_));
+    let is_float = matches!(ty, Type::Float(_));
+    let kind = match spec.kind {
+        FormatKind::Debug => return Ok(()),
+        FormatKind::Display => None,
+        FormatKind::Binary => Some("b"),
+        FormatKind::Octal => Some("o"),
+        FormatKind::LowerHex => Some("x"),
+        FormatKind::UpperHex => Some("X"),
+    };
+    let (name, expect) = if let Some(kind) = kind.filter(|_| !is_integer) {
+        (kind, "an integer")
+    } else if spec.has_plus && !is_integer && !is_float {
+        ("+", "a number")
+    } else if spec.has_zeros && !is_integer && !is_float {
+        ("0", "a number")
+    } else if spec.precision != Count::None && !is_float && *ty != Type::String {
+        (".", "a floating-point number or a string")
+    } else {
+        return Ok(());
+    };
+    e0000(
+        at,
+        &format!("the format specifier `{name}` requires {expect}, but this value is `{ty}`"),
+    );
+    if name == "." && is_integer {
+        at.help("convert it with `as f64` to show the digits after the decimal point");
+    }
+    Err(())
+}
+
+/// `{:>8.2}`の幅か桁数を積む。書いていない場合は`0`になる。スタックには、先に`stacked`個の値がある
+fn push_il_count<'a>(
+    p: &Program,
+    count: Count,
+    args: &mut impl Iterator<Item = Node<'a>>,
+    stacked: usize,
+) -> Result<()> {
+    match count {
+        Count::None => p.push_il(Inst::LdcI4(0)),
+        Count::Literal(count) => p.push_il(Inst::LdcI4(count)),
+        Count::Argument => {
+            let arg = args.next().unwrap();
+            let token = arg.token;
+            let ty = push_il_deref(p, &gen_il_read(arg, p, stacked)?.get_type());
+            let expect = Type::Numeric(Numeric::I32);
+            if !expect.accepts(&ty) {
+                e0012(p.at(token), &expect, &ty);
+                return Err(());
+            }
+            push_il_location(p, token);
+            push_il_call_runtime(p.at(token), p, "fmt::count", &[])?;
+        }
+    }
+    Ok(())
+}
+
+fn gen_il_builtin_read_line(token: &[Token], p: &Program) -> Result<RRType> {
+    push_il_call_runtime(p.at(token), p, "read_line", &[])?;
+    Ok(p.runtime_callee("read_line", vec![]).rettype)
 }

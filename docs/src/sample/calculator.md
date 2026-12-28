@@ -17,9 +17,6 @@ error: unexpected end of the expression
 The program does not exit when you enter an expression that cannot be calculated. The functions that can fail return the error with [`Result`](../syntax/option-result.md).
 
 ```rust
-use System::{Double, String};
-use System::Globalization::{CultureInfo, NumberStyles};
-
 enum Error {
     Unexpected(char),
     UnexpectedEnd,
@@ -50,9 +47,7 @@ fn main() {
 
 fn read() -> Option<string> {
     print!("> ");
-    let line = read_line!();
-    // It is null at the end of the input
-    if String::IsNullOrWhiteSpace(line) { None } else { Some(line) }
+    read_line!().filter(|line| !line.trim().is_empty())
 }
 
 fn calculate(text: string) -> Result<f64, Error> {
@@ -127,13 +122,7 @@ impl Parser {
             }
             self.position += 1;
         }
-
-        let mut value = 0.0;
-        if Double::TryParse(text, NumberStyles::AllowDecimalPoint, CultureInfo::get_InvariantCulture(), &mut value) {
-            Ok(value)
-        } else {
-            Err(Error::InvalidNumber(text))
-        }
+        text.parse().map_err(|_| Error::InvalidNumber(text))
     }
 
     // Takes the next character only if it is `expected`
@@ -154,7 +143,7 @@ impl Parser {
     }
 
     fn current(&self) -> Option<char> {
-        if self.position < self.chars.len() { Some(self.chars[self.position]) } else { None }
+        self.chars.get(self.position)
     }
 
     fn unexpected(&mut self) -> Error {

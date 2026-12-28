@@ -35,6 +35,9 @@
 //! | `bool`                              | `true` or `false`                                                   |
 //! | `string`, `char`                    | A string                                                            |
 //! | `Vec<T>`, `[T; N]`, tuples          | An array. An array of Adelie (`[T; N]`) cannot be created from JSON |
+//! | `HashSet<T>`, `VecDeque<T>`         | An array                                                            |
+//! | `HashMap<string, T>`                | An object, such as `{"key":1}`                                      |
+//! | `DateTime`, `Date`                  | A string, such as `"2026-12-28T09:30:00Z"` and `"2026-12-28"`       |
 //! | `Option<T>`                         | The value, or `null` for `None`                                     |
 //! | `()`                                | `null`                                                              |
 //! | `Box<T>`                            | The same as `T`                                                     |
@@ -122,7 +125,11 @@
 
 // 値は、必ず`Value`を経由して変換する。文字列の解析には、.NETの`System.Text.Json`を使う
 
+use crate::collections::{HashMap, HashSet, VecDeque};
 use crate::exception::catch;
+use crate::hash::Hash;
+use crate::str::FromStr;
+use crate::time::{Date, DateTime};
 use System::Collections::Generic::Dictionary;
 use System::Globalization::{CultureInfo, NumberStyles};
 use System::Text::{Encoding, StringBuilder};
@@ -618,6 +625,34 @@ impl FromJson for string {
     }
 }
 
+impl ToJson for DateTime {
+    fn to_json(&self) -> Value { Value::String(self.to_string()) }
+}
+
+impl FromJson for DateTime {
+    fn from_json(value: Value) -> Result<DateTime, Error> {
+        parse_text("a date and time, such as \"2026-12-28T09:30:00+09:00\"", value)
+    }
+}
+
+impl ToJson for Date {
+    fn to_json(&self) -> Value { Value::String(self.to_string()) }
+}
+
+impl FromJson for Date {
+    fn from_json(value: Value) -> Result<Date, Error> { parse_text("a date, such as \"2026-12-28\"", value) }
+}
+
+fn parse_text<T: FromStr>(expected: string, value: Value) -> Result<T, Error> {
+    match value {
+        Value::String(text) => match text.parse::<T>() {
+            Ok(value) => Ok(value),
+            Err(_) => Err(Error::new("expected " + expected)),
+        },
+        other => Err(Error::unexpected(expected, &other)),
+    }
+}
+
 impl ToJson for () {
     fn to_json(&self) -> Value { Value::Null }
 }
@@ -693,6 +728,53 @@ impl<T: FromJson> FromJson for Vec<T> {
         let mut items = Vec::new();
         for _ in 0..elements.len() { items.push(elements.next()?); }
         Ok(items)
+    }
+}
+
+impl<V: ToJson> ToJson for HashMap<string, V> {
+    fn to_json(&self) -> Value {
+        let mut object = Object::new();
+        for (key, value) in self { object.insert(*key, value.to_json()); }
+        Value::Object(object)
+    }
+}
+
+impl<V: FromJson> FromJson for HashMap<string, V> {
+    fn from_json(value: Value) -> Result<HashMap<string, V>, Error> {
+        let mut object = value.into_object()?;
+        let mut map = HashMap::new();
+        for key in object.keys() { map.insert(key, object.take(key)?); }
+        Ok(map)
+    }
+}
+
+impl<T: ToJson> ToJson for HashSet<T> {
+    fn to_json(&self) -> Value {
+        let mut items = Vec::new();
+        for item in self { items.push(item.to_json()); }
+        Value::Array(items)
+    }
+}
+
+impl<T: FromJson + Hash + Eq> FromJson for HashSet<T> {
+    fn from_json(value: Value) -> Result<HashSet<T>, Error> {
+        let items: Vec<T> = Vec::from_json(value)?;
+        Ok(HashSet::from_iter(items.into_iter()))
+    }
+}
+
+impl<T: ToJson> ToJson for VecDeque<T> {
+    fn to_json(&self) -> Value {
+        let mut items = Vec::new();
+        for item in self { items.push(item.to_json()); }
+        Value::Array(items)
+    }
+}
+
+impl<T: FromJson> FromJson for VecDeque<T> {
+    fn from_json(value: Value) -> Result<VecDeque<T>, Error> {
+        let items: Vec<T> = Vec::from_json(value)?;
+        Ok(VecDeque::from_iter(items.into_iter()))
     }
 }
 

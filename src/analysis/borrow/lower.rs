@@ -274,7 +274,7 @@ impl<'t> Lowering<'_, '_, 't> {
     ) -> LocalId {
         let ty = type_of(self.p, node);
         let ty = ty.as_ref();
-        let temporary = self.new_local(Local::Temporary);
+        let temporary = self.new_local(Local::Temporary { is_index: false });
         let is_short = !is_extended && ty.is_some_and(|ty| self.p.needs_drop(ty) != NeedsDrop::No);
         self.scope(is_short).push(temporary);
         self.assign_new(from, temporary);

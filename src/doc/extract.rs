@@ -350,7 +350,7 @@ impl<'s> Extractor<'s> {
             .unwrap_or_default()
             .iter()
             .rev()
-            .map_while(|line| comment(line, "///").filter(|text| !text.starts_with('/')))
+            .map_while(|line| comment(line, "///"))
             .collect::<Vec<_>>();
         join_docs(lines.into_iter().rev())
     }
@@ -710,6 +710,9 @@ impl<'s> Extractor<'s> {
         };
         let target = match self.kind_at(target_idx) {
             kind @ TokenKind::Type(_) => Target::Primitive(kind.to_string()),
+            TokenKind::OpenDelim(Delimiter::Bracket) if of_trait.is_none() => {
+                Target::Primitive("array".to_string())
+            }
             TokenKind::Identifier(name) if is_param(name) => Target::Other,
             TokenKind::Identifier(_) | TokenKind::Keyword(_) => {
                 Target::Named(self.path_name(target_idx))
@@ -777,9 +780,12 @@ fn block(lines: &[String]) -> String {
     format!(" {{\n{lines}}}")
 }
 
-/// `line`が`prefix`で始まるコメントの場合は、その内容
+/// `line`が`prefix`で始まるコメントの場合は、その内容。`////`は普通のコメントになる
 fn comment<'l>(line: &'l str, prefix: &str) -> Option<&'l str> {
     let text = line.trim_start().strip_prefix(prefix)?;
+    if prefix == "///" && text.starts_with('/') {
+        return None;
+    }
     Some(text.strip_prefix(' ').unwrap_or(text).trim_end())
 }
 

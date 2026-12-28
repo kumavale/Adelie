@@ -225,6 +225,17 @@ fn macros() {
         "fn main() { let a = f!(1); }",
         &["cannot find macro `f` in this scope", "test.ad:1:21\n"],
     );
+    for args in ["[1, 2]", "[0; 3]", "[]"] {
+        check(
+            &format!("fn main() {{ let v = vec!{args}; }}"),
+            &[
+                "cannot find macro `vec` in this scope",
+                "help: use `Vec::from([..])` or `Vec::new()`",
+                "test.ad:1:21\n",
+                "due to 1 previous error\n",
+            ],
+        );
+    }
     check(
         "fn main() { println(1); }",
         &[
@@ -239,5 +250,25 @@ fn arguments() {
     check(
         "fn main() { std::process::exit(\"a\"); }",
         &["error[E0012]", "test.ad:1:32\n"],
+    );
+}
+
+/// 入力が終わっている場合があるので、`read_line!`の結果は`Option`になる
+#[test]
+fn read_line() {
+    check(
+        "fn main() { let line: string = read_line!(); }",
+        &["expected `string`, found `Option<string>`"],
+    );
+    check(
+        "fn main() { read_line!().len(); }",
+        &[
+            "no method named `len` found for type `Option<string>`",
+            "`string` has the method, so take the value out of the `Option` first, for example with `if let` or `unwrap()`",
+        ],
+    );
+    check(
+        "fn main() { read_line!(1); }",
+        &["`read_line!` takes no arguments", "test.ad:1:13\n"],
     );
 }

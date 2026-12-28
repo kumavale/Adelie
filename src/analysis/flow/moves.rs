@@ -331,6 +331,7 @@ impl<'p, 'a> FlowChecker<'p, 'a> {
                 kind: UnaryOpKind::Deref,
                 expr,
             } => Cow::Borrowed(&**expr),
+            NodeKind::ArrayRef { .. } if node.index_call().is_some() => return Some("a reference"),
             NodeKind::ArrayRef { expr, .. } => {
                 return Some(match self.type_of(expr)?.auto_deref() {
                     Type::Array(..) => "an array",

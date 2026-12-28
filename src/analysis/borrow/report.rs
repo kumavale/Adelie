@@ -80,6 +80,10 @@ pub(super) fn report_immutable(
                     _ => return,
                 }
             }
+            Local::Temporary { is_index: true } if end == 0 => {
+                "`[..]` only refers to the value. Use the methods such as `modify` to change it"
+                    .to_string()
+            }
             _ => "create the reference with `&mut` instead of `&`".to_string(),
         };
         at.help(&help);

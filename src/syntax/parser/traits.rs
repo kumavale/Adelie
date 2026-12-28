@@ -369,9 +369,38 @@ impl<'a> Parser<'a> {
         }
     }
 
+    /// 標準ライブラリの、`impl<T> Vec<T>`か`impl<T> [T; _]`の、型引数の前か
+    fn extends_elements(&self) -> bool {
+        if !is_std(&self.current_mod) || !self.check(TokenKind::Lt) {
+            return false;
+        }
+        let mut depth = 0;
+        let is_end = |token: &Token| {
+            match token.kind {
+                TokenKind::Lt => depth += 1,
+                TokenKind::Gt => depth -= 1,
+                _ => (),
+            }
+            depth == 0
+        };
+        let Some(end) = self.tokens[self.idx..].iter().position(is_end) else {
+            return false;
+        };
+        let rest = &self.tokens[self.idx + end + 1..];
+        let mut head =
+            (rest.iter()).take_while(|token| token.kind != TokenKind::OpenDelim(Delimiter::Brace));
+        !head.any(|token| token.kind == TokenKind::Keyword(Keyword::For))
+            && match rest.first().map(|token| &token.kind) {
+                Some(TokenKind::Identifier(name)) => name == "Vec",
+                Some(TokenKind::OpenDelim(delimiter)) => *delimiter == Delimiter::Bracket,
+                _ => false,
+            }
+    }
+
     pub(super) fn parse_item_impl(&mut self) {
         let first_type = self.named_types.len();
-        let (generics, mut bounds) = self.parse_generic_params(false, vec![]);
+        let extends_elements = self.extends_elements();
+        let (generics, mut bounds) = self.parse_generic_params(extends_elements, vec![]);
         let is_end = |token: &&Token| {
             matches!(
                 token.kind,
@@ -386,14 +415,14 @@ impl<'a> Parser<'a> {
             return self.parse_trait_impl(generics, bounds);
         }
         let begin = self.idx;
-        let extends = if let TokenKind::Type(ty) = self.token_kind() {
-            Some(ty)
+        let mut extends = if let TokenKind::Type(ty) = self.token_kind() {
+            Some(ty.clone())
         } else {
             None
         };
         let (path, self_ty);
         let mut is_builtin = false;
-        if let Some(ty) = extends {
+        if let Some(ty) = &extends {
             if !is_std(&self.current_mod) {
                 e0000(
                     self.here(),
@@ -403,6 +432,20 @@ impl<'a> Parser<'a> {
             self.bump();
             path = self.path(vec![ty.to_string()]);
             self_ty = RRType::new(ty.clone());
+        } else if extends_elements {
+            // 要素の型は、必ず型引数にする
+            let ty = if self.check(TokenKind::OpenDelim(Delimiter::Bracket)) {
+                self.type_no_bounds()
+                    .map_or(Type::Unknown, |ty| ty.get_type())
+            } else {
+                self.bump();
+                let args = self.parse_type_arguments().unwrap_or_default();
+                args.first()
+                    .map_or(Type::Unknown, |arg| Type::Vec(arg.clone()))
+            };
+            path = self.path(vec!["Self".to_string()]);
+            self_ty = RRType::new(ty.clone());
+            extends = Some(ty);
         } else if self.is_builtin_type() {
             self_ty = self
                 .type_no_bounds()
@@ -473,7 +516,7 @@ impl<'a> Parser<'a> {
             impl_item
                 .functions
                 .iter_mut()
-                .for_each(|func| Rc::get_mut(func).unwrap().extends = extends.cloned());
+                .for_each(|func| Rc::get_mut(func).unwrap().extends = extends.clone());
             self.extensions.push(impl_item);
         } else {
             self.impls.push((impl_item, token));

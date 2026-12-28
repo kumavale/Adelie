@@ -1,0 +1,157 @@
+use std::collections::HashSet;
+use std::json::{self, FromJson, ToJson};
+use std::str::ParseErrorKind;
+use std::time::{Date, DateTime, Duration, Weekday};
+
+fn main() {
+    duration();
+    fields();
+    parse();
+    offsets();
+    calculate();
+    compare();
+    now();
+    dates();
+    json();
+}
+
+fn time(text: string) -> DateTime { text.parse().unwrap() }
+
+fn date(year: i32, month: i32, day: i32) -> Date { Date::from_ymd(year, month, day).unwrap() }
+
+fn duration() {
+    let long = Duration::from_secs(3) + Duration::from_millis(20);
+    assert_eq!((long.as_millis(), (long - Duration::from_secs(1)).as_millis()), (3020, 2020));
+    assert_eq!((long - long, Duration::from_secs(1).saturating_sub(long)), (Duration::default(), Duration::from_nanos(0)));
+    assert_eq!(long.saturating_sub(Duration::from_secs(1)).as_millis(), 2020);
+    let mut total = Duration::default();
+    for _ in 0..3 { total += Duration::from_micros(500); }
+    assert_eq!((total.as_micros(), Duration::from_secs_f64(0.0015) == total), (1500, true));
+    assert_eq!((Duration::from_secs_f64(0.0).as_nanos(), Duration::from_secs_f64(1000000000.0).as_secs()), (0, 1000000000));
+    let texts = [0i64, 5, 999, 1000, 1050, 1500000, 20000000, 1000000000, 90500000000, 3600000000001]
+        .iter().map(|nanos| format!("{:?}", Duration::from_nanos(nanos))).collect();
+    assert_eq!(texts.join(" "), "0ns 5ns 999ns 1µs 1.05µs 1.5ms 20ms 1s 90.5s 3600.000000001s");
+    assert_eq!(HashSet::from([Duration::from_secs(1), Duration::from_millis(1000)]).len(), 1);
+}
+
+fn fields() {
+    let t = time("2028-02-29T23:04:05.0607089-03:30");
+    assert_eq!((t.year(), t.month(), t.day(), t.hour(), t.minute(), t.second()), (2028, 2, 29, 23, 4, 5));
+    assert_eq!((t.nanosecond(), t.offset_minutes(), t.weekday()), (60708900, -210, Weekday::Tuesday));
+    assert_eq!((t.to_string(), t.date()), ("2028-02-29T23:04:05.0607089-03:30", date(2028, 2, 29)));
+    assert_eq!(t.trunc_to_secs().to_string(), "2028-02-29T23:04:05-03:30");
+    assert_eq!(format!("{}/{:02}/{:02} {t:?}", t.year(), t.month(), t.day()), "2028/02/29 2028-02-29T23:04:05.0607089-03:30");
+}
+
+fn parse() {
+    // 書き方が違っても、同じ形で表示する
+    for (text, expect) in [
+        ("2026-12-28T09:30:00Z", "2026-12-28T09:30:00Z"),
+        ("2026-12-28t09:30:00z", "2026-12-28T09:30:00Z"),
+        ("2026-12-28 09:30:00+00:00", "2026-12-28T09:30:00Z"),
+        ("2026-12-28T09:30:00-00:00", "2026-12-28T09:30:00Z"),
+        ("2026-12-28T09:30:00.100+09:00", "2026-12-28T09:30:00.1+09:00"),
+        ("2026-12-28T09:30:00.000Z", "2026-12-28T09:30:00Z"),
+        // 100ナノ秒より小さい部分は切り捨てる
+        ("2026-12-28T09:30:00.123456789123456789Z", "2026-12-28T09:30:00.1234567Z"),
+        ("0001-01-01T00:00:00Z", "0001-01-01T00:00:00Z"),
+        ("9999-12-31T23:59:59.9999999+14:00", "9999-12-31T23:59:59.9999999+14:00"),
+    ] { assert_eq!(time(text).to_string(), expect); }
+    for text in [
+        "2026-12-28", "2026-12-28T09:30Z", "2026-12-28T09:30:00", "2026-12-28T09:30:00+0900", "2026-12-28T09:30:00+09",
+        "2026-12-28T24:00:00Z", "2026-12-28T09:60:00Z", "2026-12-28T09:30:60Z", "2026-02-29T09:30:00Z", "2026-13-01T09:30:00Z",
+        "2026-12-28T09:30:00.Z", "2026-12-28T09:30:00.1", "2026-12-28T09:30:00.1x", "2026-12-28T09:30:00Z ", " 2026-12-28T09:30:00Z",
+        "2026-12-28T09:30:00ZZ", "2026-12-28T09:30:00+09:60", "2026-12-28T09:30:00+14:01", "2026-12-28T09:30:00+24:00",
+        "2026-1-2T09:30:00Z", "0000-01-01T00:00:00Z", "２026-12-28T09:30:00Z", "+026-12-28T09:30:00Z", "2026/12/28T09:30:00Z",
+        // 協定世界時の年が、範囲の外になる
+        "0001-01-01T00:00:00+01:00", "9999-12-31T23:59:59-01:00",
+    ] { assert_eq!(text.parse::<DateTime>().unwrap_err().kind(), ParseErrorKind::Invalid); }
+    assert_eq!("".parse::<DateTime>().unwrap_err().kind(), ParseErrorKind::Empty);
+    assert_eq!("0009-08-07".parse(), Ok(date(9, 8, 7)));
+    for text in ["2026-12-32", "2026-00-01", "2026-12", "2026-12-28T", "20261228", "0000-01-01", "10000-01-01"] {
+        assert!(text.parse::<Date>().is_err());
+    }
+}
+
+fn offsets() {
+    let t = time("2026-07-01T08:00:00+09:00");
+    assert_eq!((t.to_utc().to_string(), t.to_utc().date()), ("2026-06-30T23:00:00Z", date(2026, 6, 30)));
+    assert_eq!(t.to_timezone("UTC").unwrap().to_string(), "2026-06-30T23:00:00Z");
+    // 夏時間と、それ以外の期間
+    assert_eq!(t.to_timezone("America/New_York").unwrap().to_string(), "2026-06-30T19:00:00-04:00");
+    assert_eq!(time("2026-01-01T00:00:00Z").to_timezone("America/New_York").unwrap().to_string(), "2025-12-31T19:00:00-05:00");
+    assert!(t.to_timezone("").is_none() && t.to_timezone("Asia/Nowhere").is_none() && t.to_timezone("../Asia/Tokyo\0").is_none());
+    assert_eq!((t.to_local(), t.to_local().to_utc().to_string()), (t, "2026-06-30T23:00:00Z"));
+
+    assert_eq!((t.timestamp(), t.timestamp_millis()), (1782860400, 1782860400000));
+    assert_eq!(DateTime::from_timestamp(1782860400).unwrap().to_string(), "2026-06-30T23:00:00Z");
+    assert_eq!(DateTime::from_timestamp_millis(-1).unwrap().to_string(), "1969-12-31T23:59:59.999Z");
+    assert_eq!(DateTime::from_timestamp(-62135596800).unwrap().to_string(), "0001-01-01T00:00:00Z");
+    assert_eq!(DateTime::from_timestamp_millis(253402300799999).unwrap().to_string(), "9999-12-31T23:59:59.999Z");
+    assert!(DateTime::from_timestamp(-62135596801).is_none() && DateTime::from_timestamp(253402300800).is_none());
+    assert!(DateTime::from_timestamp_millis(-62135596800001).is_none() && DateTime::from_timestamp_millis(253402300800000).is_none());
+    assert!(DateTime::from_timestamp(9223372036854775807).is_none() && DateTime::from_timestamp_millis(-9223372036854775808).is_none());
+}
+
+fn calculate() {
+    let t = time("2026-12-31T23:59:59.5+09:00");
+    let hour = Duration::from_secs(3600);
+    assert_eq!(t.add(Duration::from_millis(500)).to_string(), "2027-01-01T00:00:00+09:00");
+    assert_eq!((t.sub(hour).to_string(), t.add(hour).sub(hour)), ("2026-12-31T22:59:59.5+09:00", t));
+    // 時差が違っても、同じ時点から計算する
+    assert_eq!(t.add(hour).duration_since(&t.to_utc()), Ok(hour));
+    assert_eq!((t.duration_since(&t.add(hour)), t.duration_since(&t)), (Err(hour), Ok(Duration::default())));
+}
+
+fn compare() {
+    let (tokyo, utc) = (time("2026-12-28T09:30:00+09:00"), time("2026-12-28T00:30:00Z"));
+    assert!(tokyo == utc && tokyo <= utc && tokyo < time("2026-12-28T01:00:00Z") && tokyo != time("2026-12-28T09:30:00Z"));
+    assert_eq!(HashSet::from([tokyo, utc]).len(), 1);
+    let mut times = [tokyo.add(Duration::from_secs(1)), utc];
+    times.sort();
+    assert_eq!(times[0], tokyo);
+    let mut days = Vec::from([date(2026, 1, 2), date(2025, 12, 31), date(2026, 1, 1)]);
+    days.sort();
+    assert_eq!(days.join(" "), "2025-12-31 2026-01-01 2026-01-02");
+}
+
+fn now() {
+    let (now, utc) = (DateTime::now(), DateTime::now_utc());
+    assert!(utc >= now && utc.duration_since(&now).unwrap() < Duration::from_secs(60));
+    assert_eq!((utc.offset_minutes(), now.to_local().offset_minutes()), (0, now.offset_minutes()));
+    assert!(Date::today().days_since(&now.date()) <= 1 && now.year() >= 2026);
+}
+
+fn dates() {
+    let leap = date(2028, 2, 29);
+    assert_eq!((leap.year(), leap.month(), leap.day(), leap.day_of_year(), leap.weekday()), (2028, 2, 29, 60, Weekday::Tuesday));
+    assert_eq!((leap.add_days(1), leap.add_days(-29), leap.add_months(-12), leap.add_years(4)), (date(2028, 3, 1), date(2028, 1, 31), date(2027, 2, 28), date(2032, 2, 29)));
+    assert_eq!((leap.add_months(1), date(2027, 12, 31).add_months(2), leap.add_years(-1)), (date(2028, 3, 29), leap, date(2027, 2, 28)));
+    assert_eq!((date(2027, 1, 1).days_since(&date(2026, 12, 28)), date(2026, 12, 28).days_since(&date(2027, 1, 1))), (4, -4));
+    for (year, month, day) in [(2027, 2, 29), (2026, 0, 1), (2026, 13, 1), (2026, 1, 0), (2026, 4, 31), (0, 1, 1), (10000, 1, 1), (-1, 1, 1)] {
+        assert!(Date::from_ymd(year, month, day).is_none());
+    }
+    let days = (0..7).map(|i| format!("{:?}", date(2026, 12, 28).add_days(i).weekday())).collect();
+    assert_eq!(days.join(" "), "Monday Tuesday Wednesday Thursday Friday Saturday Sunday");
+
+    assert_eq!(leap.at_utc(23, 59, 58).unwrap().to_string(), "2028-02-29T23:59:58Z");
+    // 正午に、夏時間を始めたり終えたりする地域はない
+    let noon = leap.at_local(12, 0, 0).unwrap();
+    assert_eq!((noon.date(), noon.hour(), noon.offset_minutes()), (leap, 12, noon.to_local().offset_minutes()));
+    for (hour, minute, second) in [(24, 0, 0), (-1, 0, 0), (0, 60, 0), (0, -1, 0), (0, 0, 60), (0, 0, -1)] {
+        assert!(leap.at_utc(hour, minute, second).is_none() && leap.at_local(hour, minute, second).is_none());
+    }
+}
+
+#[derive(Debug, Eq, ToJson, FromJson)]
+struct Event { name: string, start: DateTime, day: Option<Date> }
+
+fn json() {
+    let event = Event { name: "a", start: time("2026-12-28T09:30:00+09:00"), day: Some(date(2026, 12, 29)) };
+    let text = json::to_string(&event);
+    assert_eq!(text, "{\"name\":\"a\",\"start\":\"2026-12-28T09:30:00+09:00\",\"day\":\"2026-12-29\"}");
+    assert_eq!(json::parse::<Event>(text).unwrap(), event);
+    let error = |text: string| json::parse::<Event>(text).unwrap_err().to_string();
+    assert_eq!(error("{\"name\":\"\",\"start\":\"now\"}"), "`start`: expected a date and time, such as \"2026-12-28T09:30:00+09:00\"");
+    assert_eq!(error("{\"name\":\"\",\"start\":\"2026-12-28T09:30:00Z\",\"day\":1}"), "`day`: expected a date, such as \"2026-12-28\", found a number");
+}

@@ -1,22 +1,24 @@
 //! Arrays whose length can be changed.
 
+use crate::cmp::Ordering;
 use crate::iter::Rev;
 use crate::rt;
+use crate::slice;
 
 /// Values of the same type in a row. The values can be added and removed.
 ///
 /// ```rust
-/// let mut v = Vec::new();
-/// v.push(1);
+/// let mut v = Vec::from([3, 1]);
 /// v.push(2);
-/// v[0] = 10;
-/// v[1] += 1;
-/// println!(v[0] + v[1]);  // 13
-/// for n in &v { println!(n); }  // 10
+/// v.sort();
+/// println!("{v:?}");  // [1, 2, 3]
+/// v[0] += 10;
+/// println!(v.len());  // 3
+/// for n in &v { println!(n); }
 /// ```
 ///
 /// `v[index]` reads or writes the value at `index`, which starts at 0. If `index` is out of range, a .NET
-/// exception is thrown.
+/// exception is thrown. To handle that case, use [`get`](#vecget), which returns `None`.
 #[lang(name="Vec")]
 pub struct Vec<T> {}
 
@@ -56,8 +58,149 @@ impl<T> Vec<T> {
 
 #[builtin]
 impl<T: Copy> Vec<T> {
+    /// Returns the value at `index`. Returns `None` if `index` is out of range.
+    ///
+    /// ```rust
+    /// let v = Vec::from([1, 2, 3]);
+    /// println!(v.get(0).unwrap_or(-1));  // 1
+    /// println!(v.get(3).unwrap_or(-1));  // -1
+    /// ```
+    pub fn get(&self, index: i32) -> Option<T>;
+
     /// Creates an iterator that copies the values one by one.
     pub fn iter(&self) -> IntoIter<T>;
+}
+
+impl<T> Vec<T> {
+    /// Creates a `Vec` that contains the values of an array.
+    ///
+    /// ```rust
+    /// let v = Vec::from(["a", "b"]);
+    /// println!(v.len());  // 2
+    /// ```
+    pub fn from(items: [T; _]) -> Vec<T> { rt::array::to_vec(items) }
+
+    /// Returns whether there are no values.
+    pub fn is_empty(&self) -> bool { self.len() == 0 }
+
+    /// Returns the index of the first value for which `f` returns `true`, or `None` if there is no such value.
+    ///
+    /// ```rust
+    /// let v = Vec::from(["a", "bcd", "ef"]);
+    /// println!(v.position(|s| s.len() > 1));  // Some(1)
+    /// ```
+    pub fn position(&self, f: fn(&T) -> bool) -> Option<i32> { slice::position(self, f) }
+
+    /// Adds all values of an iterator to the end.
+    ///
+    /// ```rust
+    /// let mut v = Vec::from([1, 2]);
+    /// v.extend(3..=5);
+    /// v.extend(Vec::from([6]).into_iter());
+    /// println!("{v:?}");  // [1, 2, 3, 4, 5, 6]
+    /// ```
+    pub fn extend<I: Iterator<Item = T>>(&mut self, items: I) {
+        for item in items { self.push(item); }
+    }
+
+    /// Keeps only the values for which `f` returns `true`, and removes the others.
+    ///
+    /// If a .NET exception is thrown in `f`, no values are removed.
+    ///
+    /// ```rust
+    /// let mut v = Vec::from([1, 2, 3, 4]);
+    /// v.retain(|n| *n % 2 == 0);
+    /// println!("{v:?}");  // [2, 4]
+    /// ```
+    pub fn retain(&mut self, f: fn(&T) -> bool) {
+        let mut keeps = Vec::new();
+        for i in 0..self.len() { keeps.push(f(&self[i])); }
+        rt::vec::take_out(self, &keeps);
+    }
+
+    /// Swaps the values at `a` and `b`. If one of them is out of range, a .NET exception is thrown.
+    pub fn swap(&mut self, a: i32, b: i32) { rt::slice::swap(self, a, b); }
+
+    /// Reverses the order of the values.
+    pub fn reverse(&mut self) { slice::reverse(self); }
+
+    /// Sorts the values in the order that `compare` decides.
+    ///
+    /// The order of the values for which it returns `Equal` does not change. If a .NET exception is thrown in it, the
+    /// values are not sorted.
+    ///
+    /// ```rust
+    /// let mut v = Vec::from([1, 3, 2]);
+    /// v.sort_by(|a, b| b.cmp(a));
+    /// println!("{v:?}");  // [3, 2, 1]
+    /// ```
+    pub fn sort_by(&mut self, compare: fn(&T, &T) -> Ordering) { rt::slice::sort_by(self, compare); }
+
+    /// Sorts the values in the order of what `key` returns, from the smallest one.
+    ///
+    /// `key` is called once for each value. The order of the values that have the same key does not change.
+    ///
+    /// ```rust
+    /// let mut v = Vec::from(["ccc", "a", "bb", "d"]);
+    /// v.sort_by_key(|s| s.len());
+    /// println!("{v:?}");  // ["a", "d", "bb", "ccc"]
+    /// ```
+    pub fn sort_by_key<K: Ord>(&mut self, key: fn(&T) -> K) {
+        let mut keys = Vec::new();
+        for i in 0..self.len() { keys.push(key(&self[i])); }
+        slice::sort_by_keys(self, keys);
+    }
+}
+
+impl<T: Ord> Vec<T> {
+    /// Sorts the values from the smallest one.
+    ///
+    /// The order of the values that are equal does not change.
+    pub fn sort(&mut self) { rt::slice::sort_by(self, |a: &T, b: &T| a.cmp(b)); }
+}
+
+impl<T: Eq> Vec<T> {
+    /// Returns whether there is a value that is equal to `value`.
+    ///
+    /// ```rust
+    /// println!(Vec::from([1, 2]).contains(&2));  // True
+    /// ```
+    pub fn contains(&self, value: &T) -> bool { slice::contains(self, value) }
+
+    /// Removes the values that are equal to the previous one. To remove all duplicates, sort the values first.
+    ///
+    /// ```rust
+    /// let mut v = Vec::from([1, 1, 2, 1]);
+    /// v.dedup();
+    /// println!("{v:?}");  // [1, 2, 1]
+    /// ```
+    pub fn dedup(&mut self) {
+        let mut keeps = Vec::new();
+        let mut last = 0;
+        for i in 0..self.len() {
+            let is_kept = i == 0 || !self[i].eq(&self[last]);
+            if is_kept { last = i; }
+            keeps.push(is_kept);
+        }
+        rt::vec::take_out(self, &keeps);
+    }
+}
+
+impl<T: Copy> Vec<T> {
+    /// Returns the first value, or `None` if it is empty.
+    pub fn first(&self) -> Option<T> { self.get(0) }
+
+    /// Returns the last value, or `None` if it is empty. To remove it, use [`pop`](#vecpop).
+    pub fn last(&self) -> Option<T> { self.get(self.len() - 1) }
+}
+
+impl<T: Display> Vec<T> {
+    /// Converts the values to strings, and combines them with `separator` between them.
+    ///
+    /// ```rust
+    /// println!(Vec::from([1, 2, 3]).join(", "));  // 1, 2, 3
+    /// ```
+    pub fn join(&self, separator: string) -> string { slice::join(self, separator) }
 }
 
 /// The iterator created by [`Vec::iter`](#veciter) and [`Vec::into_iter`](#vecinto_iter).

@@ -358,6 +358,17 @@ assert_eq!(a.len(), 6);
 assert!(a == "foobar");
 ```
 
+The positions in a string are counted in UTF-16 characters. The methods that may not find anything return an [`Option`](option-result.md).
+
+```rust
+let line = "name = Taro ";
+let (key, value) = line.split_once("=").unwrap();
+assert_eq!(key.trim(), "name");
+assert_eq!(value.trim(), "Taro");
+assert_eq!(line.find("="), Some(5));
+assert_eq!(line.replace("Taro", "Hanako").trim(), "name = Hanako");
+```
+
 See [`string`](../std/primitive/string.html) for the methods you can use.
 
 ### Box type
@@ -408,7 +419,9 @@ assert_eq!(table[0], [0, 3, 0]);
 
 Unlike Rust, arrays are [moved](ownership.md) even if their elements are `Copy`. Use `clone()` to copy an array.
 
-If the index is a literal, using an element that is out of range is a compile error. Otherwise, it throws a .NET exception, and the program exits.
+If the index is a literal, using an element that is out of range is a compile error. Otherwise, it throws a .NET exception, and the program exits. If the index may be out of range, use [`get()`](#vec-type).
+
+See [arrays](../std/primitive/array.html) for the methods you can use, such as `sort()` and `contains()`.
 
 ### Vec type
 
@@ -425,11 +438,56 @@ assert_eq!(a[0], 42);
 assert_eq!(a.len(), 1);
 assert_eq!(a.pop(), Some(42));
 assert_eq!(a.len(), 0);
+
+let mut b = Vec::from([3, 1, 2]);
+b.sort();
+assert_eq!(b.join(", "), "1, 2, 3");
+assert!(b.contains(&2));
 ```
 
-`pop()` removes the last element, and returns it as an [`Option`](option-result.md).
+`pop()` removes the last element, and returns it as an [`Option`](option-result.md). `Vec::from([..])` creates a `Vec` that contains the elements of an array. See [`Vec`](../std/vec.html) for the other methods.
 
-Using an element that is out of range throws a .NET exception, and the program exits.
+Using an element that is out of range, such as `a[5]`, throws a .NET exception, and the program exits. If the index may be out of range, use `get()`, which returns an `Option`. Arrays also have `get()`.
+
+```rust
+let ports = [80, 443];
+assert_eq!(ports.get(1), Some(443));
+assert_eq!(ports.get(2), None);
+println!(ports.get(5).unwrap_or(8080));  // 8080
+```
+
+`get()` copies the element, so the type of the elements must be [`Copy`](standard-trait.md#copy). For the other types, check the index with `i < a.len()`, and use the reference `&a[i]`.
+
+### Other collections
+
+[`std::collections`](../std/collections.html) has the following types.
+
+- `HashMap` finds a value from a key
+- `HashSet` finds out whether a value is included
+- `VecDeque` adds and removes values at both ends
+- `BinaryHeap` takes out the largest value first
+
+```rust
+use std::collections::HashMap;
+
+struct User { age: i32, tags: Vec<string> }
+
+fn main() {
+    let mut users = HashMap::new();
+    users.insert("Taro", User { age: 20, tags: Vec::new() });
+    users.modify(&"Taro", |user| user.tags.push("admin"));
+    if users.contains_key(&"Taro") {
+        println!(users[&"Taro"].tags[0]);  // admin
+    }
+    for (name, user) in &users {
+        println!("{name}: {}", user.age);  // Taro: 20
+    }
+}
+```
+
+`map[&key]` refers to a value. If the map does not have the key, it `panic!`s. `get()` returns an [`Option`](option-result.md), but the values must be [`Copy`](standard-trait.md#copy) as in `Vec`. For the other types, check the key with `contains_key()`, and use `&map[&key]`.
+
+The keys are numbers, strings, and the types that implement `Eq` and [`Hash`](../std/hash.html). Write `#[derive(Eq, Hash)]` to use the types that you define.
 
 ### Classes
 
@@ -516,11 +574,15 @@ println!(-1.5 as u8);    // 0
 
 See [.NET libraries](dotnet-library.md#converting-types) for the conversion of .NET classes.
 
-To convert a value to a string, use `to_string()`. To convert a string to a number, use `System::Int32::Parse()` and so on.
+To convert a value to a string, use `to_string()`. To convert a string to a number and so on, use `parse()`, which returns a [`Result`](option-result.md). If the type cannot be inferred, write it as in `parse::<i32>()`.
 
 ```rust
 let text: string = 42.to_string();
-let number: i32 = System::Int32::Parse(text);
+let number: i32 = text.parse().unwrap();
 assert_eq!(number, 42);
+assert!("4x".parse::<i32>().is_err());
+assert_eq!("1.5".parse::<f64>(), Ok(1.5));
 ```
+
+See [`std::str`](../std/str.html) for the strings that can be converted, and how to convert strings to your own types.
 

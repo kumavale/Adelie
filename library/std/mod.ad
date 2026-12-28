@@ -38,12 +38,14 @@ pub mod builtin;
 pub mod boxed;
 pub mod clone;
 pub mod cmp;
+pub mod collections;
 pub mod default;
 pub mod embed;
 pub mod env;
 pub mod exception;
 pub mod fmt;
 pub mod fs;
+pub mod hash;
 pub mod http;
 pub mod io;
 pub mod iter;
@@ -55,15 +57,19 @@ pub mod ops;
 pub mod option;
 pub mod prelude;
 pub mod process;
+pub mod random;
 pub mod result;
 pub mod shared;
+pub mod str;
 pub mod thread;
 pub mod time;
 pub mod vec;
 pub mod webview;
 
 // 言語に組み込まれている型のメソッド。`use`しなくても使える
+mod array;
 mod number;
 mod text;
 
 mod rt;
+mod slice;

@@ -1,0 +1,139 @@
+use std::str::{FromStr, ParseError, ParseErrorKind};
+
+fn main() {
+    integers();
+    floats();
+    others();
+    inferred();
+    own();
+}
+
+fn kind<T: FromStr<Err = ParseError>>(text: string) -> Option<ParseErrorKind> {
+    match T::from_str(text) {
+        Ok(_) => None,
+        Err(e) => Some(e.kind()),
+    }
+}
+
+fn integers() {
+    assert_eq!("0".parse::<i32>(), Ok(0));
+    assert_eq!("+12".parse::<i32>(), Ok(12));
+    assert_eq!("-012".parse::<i32>(), Ok(-12));
+    assert_eq!("-0".parse::<i32>(), Ok(0));
+    assert_eq!("2147483647".parse::<i32>(), Ok(2147483647));
+    assert_eq!("-2147483648".parse::<i32>(), Ok(-2147483648));
+    assert_eq!("127".parse::<i8>(), Ok(127));
+    assert_eq!("-128".parse::<i8>(), Ok(-128));
+    assert_eq!("-32768".parse::<i16>(), Ok(-32768));
+    assert_eq!("9223372036854775807".parse::<i64>(), Ok(9223372036854775807));
+    assert_eq!("-9223372036854775808".parse::<i64>().unwrap().to_string(), "-9223372036854775808");
+    assert_eq!("255".parse::<u8>(), Ok(255));
+    assert_eq!("+65535".parse::<u16>(), Ok(65535));
+    assert_eq!("4294967295".parse::<u32>(), Ok(4294967295));
+    assert_eq!("18446744073709551615".parse::<u64>(), Ok(18446744073709551615));
+    assert_eq!("00000000000000000000000000001".parse::<u64>(), Ok(1));
+
+    assert_eq!(kind::<i32>(""), Some(ParseErrorKind::Empty));
+    for text in ["+", "-", "--1", "+-1", " 1", "1 ", "1.0", "1e2", "0x10", "1_000", "1,000", "１", "a", "1\0", "−1"] {
+        assert_eq!(kind::<i32>(text), Some(ParseErrorKind::Invalid));
+        assert_eq!(kind::<u64>(text), Some(ParseErrorKind::Invalid));
+    }
+    // 符号のない型には、`-`を書けない
+    assert_eq!(kind::<u8>("-1"), Some(ParseErrorKind::Invalid));
+    assert_eq!(kind::<u8>("-0"), Some(ParseErrorKind::Invalid));
+    assert_eq!(kind::<i32>("2147483648"), Some(ParseErrorKind::TooLarge));
+    assert_eq!(kind::<i32>("-2147483649"), Some(ParseErrorKind::TooSmall));
+    assert_eq!(kind::<i8>("128"), Some(ParseErrorKind::TooLarge));
+    assert_eq!(kind::<i8>("-129"), Some(ParseErrorKind::TooSmall));
+    assert_eq!(kind::<u8>("256"), Some(ParseErrorKind::TooLarge));
+    assert_eq!(kind::<i64>("9223372036854775808"), Some(ParseErrorKind::TooLarge));
+    assert_eq!(kind::<i64>("-9223372036854775809"), Some(ParseErrorKind::TooSmall));
+    assert_eq!(kind::<u64>("18446744073709551616"), Some(ParseErrorKind::TooLarge));
+    assert_eq!(kind::<u64>("99999999999999999999999999"), Some(ParseErrorKind::TooLarge));
+}
+
+fn floats() {
+    for (text, value) in [("1.5", 1.5), ("-0.25", -0.25), ("+2", 2.0), (".5", 0.5), ("5.", 5.0), ("1e3", 1000.0), ("25E-1", 2.5), ("0.1", 0.1)] {
+        assert_eq!(text.parse::<f64>(), Ok(value));
+        assert_eq!(text.parse::<f32>(), Ok(value as f32));
+    }
+    for text in ["NaN", "nan"] {
+        let nan = text.parse::<f64>().unwrap();
+        assert!(nan != nan);
+    }
+    for text in ["inf", "Infinity", "+inf", "+Infinity", "INF", "1e999"] {
+        assert_eq!(text.parse::<f64>().unwrap().to_string(), "Infinity");
+        assert_eq!(("-" + text.replace("+", "")).parse::<f32>().unwrap().to_string(), "-Infinity");
+    }
+    assert_eq!(kind::<f64>(""), Some(ParseErrorKind::Empty));
+    for text in [" 1.5", "1.5 ", "1,5", "1,000.5", ".", "+", "e5", "1e", "0x1", "1.5f", "1.5\0", "−1.5", "∞", "infinit", "１.5", "(1)", "$1"] {
+        assert_eq!(kind::<f64>(text), Some(ParseErrorKind::Invalid));
+        assert_eq!(kind::<f32>(text), Some(ParseErrorKind::Invalid));
+    }
+}
+
+/// `to_string()`の結果は、元の値に戻せる
+fn others() {
+    for value in [true, false] {
+        assert_eq!(value.to_string().parse::<bool>(), Ok(value));
+        assert_eq!(value.to_string().to_lowercase().parse::<bool>(), Ok(value));
+        assert_eq!(format!("{value:?}").parse::<bool>(), Ok(value));
+    }
+    assert_eq!(kind::<bool>(""), Some(ParseErrorKind::Empty));
+    assert_eq!(kind::<bool>("TRUE"), Some(ParseErrorKind::Invalid));
+    assert_eq!(kind::<bool>("1"), Some(ParseErrorKind::Invalid));
+    assert_eq!("a".parse::<char>(), Ok('a'));
+    assert_eq!(" ".parse::<char>(), Ok(' '));
+    assert_eq!(kind::<char>(""), Some(ParseErrorKind::Empty));
+    assert_eq!(kind::<char>("ab"), Some(ParseErrorKind::Invalid));
+    assert_eq!(kind::<char>("😀"), Some(ParseErrorKind::Invalid));
+    assert_eq!("".parse::<string>(), Ok(""));
+    assert_eq!("a b".parse::<string>(), Ok("a b"));
+    for value in [0.1, 1.0 / 3.0, "1.7e300".parse().unwrap(), "-5e-324".parse().unwrap(), 123456789.125] {
+        assert_eq!(value.to_string().parse::<f64>(), Ok(value));
+    }
+
+    assert_eq!("x".parse::<i32>().unwrap_err().to_string(), "the string is not in the expected form");
+    assert_eq!("".parse::<i32>().unwrap_err().to_string(), "the string is empty");
+    assert_eq!("256".parse::<u8>().unwrap_err().to_string(), "the number is too large");
+    assert_eq!("-256".parse::<i8>().unwrap_err().to_string(), "the number is too small");
+}
+
+fn sum(text: string) -> Result<i32, ParseError> {
+    let mut total = 0;
+    for word in text.split(",") { total += word.trim().parse()?; }
+    Ok(total)
+}
+
+fn inferred() {
+    let a: Result<i32, _> = "12".parse();
+    let b: u8 = "13".parse().unwrap();
+    let c = "1.5".parse().unwrap_or(1.0);
+    assert_eq!((a, b, c), (Ok(12), 13, 1.5));
+    assert_eq!(sum("1, 2,3"), Ok(6));
+    assert_eq!(sum("1,,3").unwrap_err().kind(), ParseErrorKind::Empty);
+    let numbers = "3 1 2".split_whitespace().into_iter().map(|s| s.parse::<i32>().unwrap()).collect();
+    assert_eq!(numbers, Vec::from([3, 1, 2]));
+}
+
+#[derive(Debug, Eq)]
+struct Point { x: i32, y: i32 }
+
+#[derive(Debug, Eq)]
+enum PointError { NoComma, Number(ParseError) }
+
+impl FromStr for Point {
+    type Err = PointError;
+
+    fn from_str(text: string) -> Result<Self, PointError> {
+        let (x, y) = text.split_once(",").ok_or(PointError::NoComma)?;
+        let parse = |s: string| s.trim().parse().map_err(|e| PointError::Number(e));
+        Ok(Point { x: parse(x)?, y: parse(y)? })
+    }
+}
+
+fn own() {
+    assert_eq!("1, -2".parse(), Ok(Point { x: 1, y: -2 }));
+    assert_eq!("1".parse::<Point>(), Err(PointError::NoComma));
+    assert_eq!("1,x".parse::<Point>(), Err(PointError::Number(ParseError::new(ParseErrorKind::Invalid))));
+}

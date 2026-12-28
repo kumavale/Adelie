@@ -698,12 +698,16 @@ msgid "References cannot be used as type arguments, as in `Option<&T>`."
 msgstr "`Option<&T>`のように、参照を型引数にすることはできません。"
 
 #: src/syntax/syntax.md
-msgid "After `in` of [`for`](control.md#for), you can write ranges, arrays, `Vec`, types that implement [`Iterator`](iterator.md), and .NET collections. There is no `IntoIterator`."
-msgstr "[`for`](control.md#for)の`in`の後ろに書けるのは、範囲、配列、`Vec`、[`Iterator`](iterator.md)を実装している型、.NETのコレクションです。`IntoIterator`はありません。"
+msgid "After `in` of [`for`](control.md#for), you can write ranges, arrays, `Vec`, the [other collections](data-types.md#other-collections), types that implement [`Iterator`](iterator.md), and .NET collections. There is no `IntoIterator`."
+msgstr "[`for`](control.md#for)の`in`の後には、範囲、配列、`Vec`、[その他のコレクション](data-types.md#other-collections)、[`Iterator`](iterator.md)を実装した型、.NETのコレクションを書けます。`IntoIterator`はありません。"
 
 #: src/syntax/syntax.md
 msgid "An [`Iterator`](iterator.md) cannot return references. `v.iter()` copies the elements."
 msgstr "[`Iterator`](iterator.md)から、参照を取り出すことはできません。`v.iter()`は、要素をコピーします。"
+
+#: src/syntax/syntax.md
+msgid "[`HashMap`](../std/collections.html#hashmap) keeps the order in which the keys were added. Use `get_or_insert` instead of `entry`."
+msgstr "[`HashMap`](../std/collections.html#hashmap)は、キーを追加した順番を保ちます。`entry`の代わりに、`get_or_insert`を使ってください。"
 
 #: src/syntax/syntax.md
 msgid "[Arrays](data-types.md#array-type) are moved even if their elements are `Copy`."
@@ -1467,6 +1471,22 @@ msgid "\"foobar\""
 msgstr "\"foobar\""
 
 #: src/syntax/data-types.md
+msgid "The positions in a string are counted in UTF-16 characters. The methods that may not find anything return an [`Option`](option-result.md)."
+msgstr "文字列の中の位置は、UTF-16の文字の数で表します。見つからない可能性があるメソッドは、[`Option`](option-result.md)を返します。"
+
+#: src/syntax/data-types.md
+msgid "\"name = Taro \""
+msgstr "\"name = Taro \""
+
+#: src/syntax/data-types.md
+msgid "\"=\""
+msgstr "\"=\""
+
+#: src/syntax/data-types.md
+msgid "\"name\""
+msgstr "\"name\""
+
+#: src/syntax/data-types.md
 msgid "See [`string`](../std/primitive/string.html) for the methods you can use."
 msgstr "使用できるメソッドは[`string`](../std/primitive/string.html)にあります。"
 
@@ -1512,8 +1532,12 @@ msgid "Unlike Rust, arrays are [moved](ownership.md) even if their elements are 
 msgstr "Rustとは違って、配列は、要素が`Copy`の場合も[移動](ownership.md)します。複製するには`clone()`を使います。"
 
 #: src/syntax/data-types.md
-msgid "If the index is a literal, using an element that is out of range is a compile error. Otherwise, it throws a .NET exception, and the program exits."
-msgstr "番号をリテラルで書いた場合は、範囲外の要素を使うとコンパイルエラーになります。それ以外の場合は、.NETの例外が発生して、プログラムが終了します。"
+msgid "If the index is a literal, using an element that is out of range is a compile error. Otherwise, it throws a .NET exception, and the program exits. If the index may be out of range, use [`get()`](#vec-type)."
+msgstr "番号をリテラルで書いた場合は、範囲外の要素を使うとコンパイルエラーになります。それ以外の場合は、.NETの例外が発生して、プログラムが終了します。範囲外になる可能性がある場合は、[`get()`](#vec型)を使います。"
+
+#: src/syntax/data-types.md
+msgid "See [arrays](../std/primitive/array.html) for the methods you can use, such as `sort()` and `contains()`."
+msgstr "`sort()`や`contains()`などの、使えるメソッドは、[配列](../std/primitive/array.html)を参照してください。"
 
 #: src/syntax/data-types.md
 msgid "Box"
@@ -1544,12 +1568,64 @@ msgid "System.Collections.Generic.List"
 msgstr "System.Collections.Generic.List"
 
 #: src/syntax/data-types.md
-msgid "`pop()` removes the last element, and returns it as an [`Option`](option-result.md)."
-msgstr "`pop()`は、最後の要素を取り除いて、[`Option`](option-result.md)で返します。"
+msgid "Using an element that is out of range, such as `a[5]`, throws a .NET exception, and the program exits. If the index may be out of range, use `get()`, which returns an `Option`. Arrays also have `get()`."
+msgstr "`a[5]`のように範囲外の要素を使うと、.NETの例外が発生してプログラムが終了します。範囲外になる可能性がある場合は、`Option`を返す`get()`を使います。`get()`は、配列でも使えます。"
 
 #: src/syntax/data-types.md
-msgid "Using an element that is out of range throws a .NET exception, and the program exits."
-msgstr "範囲外の要素を使うと、.NETの例外が発生してプログラムが終了します。"
+msgid "// 8080\n"
+msgstr "// 8080\n"
+
+#: src/syntax/data-types.md
+msgid "`get()` copies the element, so the type of the elements must be [`Copy`](standard-trait.md#copy). For the other types, check the index with `i < a.len()`, and use the reference `&a[i]`."
+msgstr "`get()`は要素をコピーするので、要素の型は[`Copy`](standard-trait.md#copy)でなければなりません。それ以外の型の場合は、`i < a.len()`で番号を確認してから、参照の`&a[i]`を使います。"
+
+#: src/syntax/data-types.md
+msgid "Other collections"
+msgstr "その他のコレクション"
+
+#: src/syntax/data-types.md
+msgid "[`std::collections`](../std/collections.html) has the following types."
+msgstr "[`std::collections`](../std/collections.html)には、次の型があります。"
+
+#: src/syntax/data-types.md
+msgid "`HashMap` finds a value from a key"
+msgstr "`HashMap`は、キーから値を見つけます"
+
+#: src/syntax/data-types.md
+msgid "`HashSet` finds out whether a value is included"
+msgstr "`HashSet`は、値が含まれているかを調べます"
+
+#: src/syntax/data-types.md
+msgid "`VecDeque` adds and removes values at both ends"
+msgstr "`VecDeque`は、両端で値を追加したり取り除いたりします"
+
+#: src/syntax/data-types.md
+msgid "`BinaryHeap` takes out the largest value first"
+msgstr "`BinaryHeap`は、最も大きい値から順に取り出します"
+
+#: src/syntax/data-types.md
+msgid "\"admin\""
+msgstr "\"admin\""
+
+#: src/syntax/data-types.md
+msgid "// admin\n"
+msgstr "// admin\n"
+
+#: src/syntax/data-types.md
+msgid "\"{name}: {}\""
+msgstr "\"{name}: {}\""
+
+#: src/syntax/data-types.md
+msgid "// Taro: 20\n"
+msgstr "// Taro: 20\n"
+
+#: src/syntax/data-types.md
+msgid "`map[&key]` refers to a value. If the map does not have the key, it `panic!`s. `get()` returns an [`Option`](option-result.md), but the values must be [`Copy`](standard-trait.md#copy) as in `Vec`. For the other types, check the key with `contains_key()`, and use `&map[&key]`."
+msgstr "`map[&key]`は、値を指します。キーがない場合は、`panic!`します。`get()`は[`Option`](option-result.md)を返しますが、`Vec`と同じように、値の型は[`Copy`](standard-trait.md#copy)でなければなりません。それ以外の型の場合は、`contains_key()`でキーを確かめてから、`&map[&key]`を使ってください。"
+
+#: src/syntax/data-types.md
+msgid "The keys are numbers, strings, and the types that implement `Eq` and [`Hash`](../std/hash.html). Write `#[derive(Eq, Hash)]` to use the types that you define."
+msgstr "キーには、数値、文字列、`Eq`と[`Hash`](../std/hash.html)を実装した型を使えます。自分で定義した型を使うには、`#[derive(Eq, Hash)]`を書いてください。"
 
 #: src/syntax/data-types.md
 msgid "Classes"
@@ -1683,8 +1759,20 @@ msgid "See [.NET libraries](dotnet-library.md#converting-types) for the conversi
 msgstr ".NETのクラスの変換については、[.NETライブラリ](dotnet-library.md#型の変換)で説明します。"
 
 #: src/syntax/data-types.md
-msgid "To convert a value to a string, use `to_string()`. To convert a string to a number, use `System::Int32::Parse()` and so on."
-msgstr "文字列にするには`to_string()`、文字列から数値にするには`System::Int32::Parse()`などを使います。"
+msgid "To convert a value to a string, use `to_string()`. To convert a string to a number and so on, use `parse()`, which returns a [`Result`](option-result.md). If the type cannot be inferred, write it as in `parse::<i32>()`."
+msgstr "値を文字列に変換するには、`to_string()`を使います。文字列を数値などに変換するには、[`Result`](option-result.md)を返す`parse()`を使います。型を推論できない場合は、`parse::<i32>()`のように書いてください。"
+
+#: src/syntax/data-types.md
+msgid "\"4x\""
+msgstr "\"4x\""
+
+#: src/syntax/data-types.md
+msgid "\"1.5\""
+msgstr "\"1.5\""
+
+#: src/syntax/data-types.md
+msgid "See [`std::str`](../std/str.html) for the strings that can be converted, and how to convert strings to your own types."
+msgstr "変換できる文字列と、自分で定義した型に変換する方法は、[`std::str`](../std/str.html)を参照してください。"
 
 #: src/syntax/variable.md
 msgid "Declaration and assignment"
@@ -1794,7 +1882,6 @@ msgstr "// `Vec<string>`になる\n"
 #: src/syntax/generics.md
 #: src/syntax/standard-trait.md
 #: src/syntax/iterator.md
-#: src/syntax/dotnet-library.md
 msgid "// 6\n"
 msgstr "// 6\n"
 
@@ -1978,11 +2065,16 @@ msgstr "// a b c\n"
 msgid "\"Taro\""
 msgstr "\"Taro\""
 
+#: src/syntax/data-types.md
 #: src/syntax/control.md
 #: src/syntax/iterator.md
 #: src/syntax/dotnet-library.md
 msgid "\"Hanako\""
 msgstr "\"Hanako\""
+
+#: src/syntax/data-types.md
+msgid "\"name = Hanako\""
+msgstr "\"name = Hanako\""
 
 #: src/syntax/control.md
 msgid "// 4 6\n"
@@ -2036,6 +2128,14 @@ msgstr "`v`"
 #: src/syntax/control.md
 msgid "The elements of the array or the `Vec`. `v` is [moved](ownership.md), so it cannot be used afterwards"
 msgstr "配列か`Vec`の要素。`v`は[移動](ownership.md)するので、後では使えない"
+
+#: src/syntax/control.md
+msgid "`&map`, `map`"
+msgstr "`&map`, `map`"
+
+#: src/syntax/control.md
+msgid "The values of [`HashMap` and so on](data-types.md#other-collections), in the same way as `Vec`"
+msgstr "[`HashMap`など](data-types.md#other-collections)の値。`Vec`と同じように使える"
 
 #: src/syntax/control.md
 msgid ".NET collections"
@@ -2256,6 +2356,7 @@ msgid "It cannot use the variables and the generic parameters of the function ou
 msgstr "外側の関数の変数と型引数は使えません。引数として渡すか、[クロージャ](closure.md)を使います。"
 
 #: src/syntax/function.md
+#: src/syntax/dotnet-library.md
 msgid "// 15\n"
 msgstr "// 15\n"
 
@@ -3848,11 +3949,20 @@ msgstr "\" ]\""
 msgid "// A method that can be used only if the bounds are satisfied\n"
 msgstr "// 条件を満たす場合だけ使えるメソッド\n"
 
+#: src/syntax/data-types.md
 #: src/syntax/trait.md
 #: src/syntax/standard-trait.md
 #: src/syntax/dotnet-library.md
 msgid "\", \""
 msgstr "\", \""
+
+#: src/syntax/data-types.md
+msgid "\"1, 2, 3\""
+msgstr "\"1, 2, 3\""
+
+#: src/syntax/data-types.md
+msgid "`pop()` removes the last element, and returns it as an [`Option`](option-result.md). `Vec::from([..])` creates a `Vec` that contains the elements of an array. See [`Vec`](../std/vec.html) for the other methods."
+msgstr "`pop()`は、最後の要素を取り除いて、[`Option`](option-result.md)で返します。`Vec::from([..])`は、配列の要素が入った`Vec`を作ります。他のメソッドは、[`Vec`](../std/vec.html)を参照してください。"
 
 #: src/syntax/trait.md
 msgid "// [ 1 2 ]\n"
@@ -4042,6 +4152,14 @@ msgid "Compare with `<`, `<=`, `>` and `>=`"
 msgstr "`<`、`<=`、`>`、`>=`で比較する"
 
 #: src/syntax/standard-trait.md
+msgid "[`Hash`](../std/hash.html)"
+msgstr "[`Hash`](../std/hash.html)"
+
+#: src/syntax/standard-trait.md
+msgid "Use the value as a key of [`HashMap`](data-types.md#other-collections)"
+msgstr "[`HashMap`](data-types.md#other-collections)のキーに使う"
+
+#: src/syntax/standard-trait.md
 msgid "[`Display`](#display)"
 msgstr "[`Display`](#display)"
 
@@ -4060,6 +4178,14 @@ msgstr "`println!`などで表示する、`to_string()`で文字列にする"
 #: src/syntax/standard-trait.md
 msgid "No"
 msgstr "×"
+
+#: src/syntax/standard-trait.md
+msgid "[`Debug`](#debug)"
+msgstr "[`Debug`](#debug)"
+
+#: src/syntax/standard-trait.md
+msgid "Show the contents with `{:?}`, to find mistakes"
+msgstr "間違いを探すために、`{:?}`で中身を表示する"
 
 #: src/syntax/standard-trait.md
 msgid "[`Add`, `Sub`, `Mul`, `Div`, `Rem`, `Neg`](#operators)"
@@ -4086,8 +4212,8 @@ msgid "Convert to and from JSON"
 msgstr "JSONとの変換"
 
 #: src/syntax/standard-trait.md
-msgid "Import the names of the operator traits, `ToJson` and `FromJson` before using them, as in `use std::ops::Add;`. This is not necessary to derive them. The other traits can be used without `use`."
-msgstr "演算子のトレイトと、`ToJson`、`FromJson`の名前は、`use std::ops::Add;`のように取り込んでから使います。`#[derive(..)]`に書くだけの場合は、必要ありません。それ以外のトレイトは、`use`を書かずに使えます。"
+msgid "Import the names of the operator traits, `Debug`, `Hash`, `ToJson` and `FromJson` before using them, as in `use std::ops::Add;`. This is not necessary to derive them. The other traits can be used without `use`."
+msgstr "演算子のトレイトと、`Debug`、`Hash`、`ToJson`、`FromJson`は、`use std::ops::Add;`のように取り込んでから使います。`derive`する場合は必要ありません。他のトレイトは、`use`しなくても使えます。"
 
 #: src/syntax/standard-trait.md
 msgid "Deriving traits"
@@ -4262,6 +4388,10 @@ msgid "Display"
 msgstr "Display"
 
 #: src/syntax/standard-trait.md
+msgid "For `Display`, write the function `to_string`. It is used when the value is shown with `println!`, `print!`, `panic!` and so on."
+msgstr "`Display`には、`to_string`関数を書きます。`println!`、`print!`、`panic!`などで値を表示する時に使われます。"
+
+#: src/syntax/standard-trait.md
 msgid "Drop"
 msgstr "Drop"
 
@@ -4286,10 +4416,6 @@ msgid "`Drop` can be implemented for structs, and for enums whose values have fi
 msgstr "`Drop`は、構造体と、値がフィールドを持つ列挙型に実装できます。`Copy`を実装している型には、同じ値が2回以上破棄されてしまうので、実装できません。ジェネリックな型には、`impl<T> Drop for Stack<T>`のように、全ての型引数に対して実装してください。"
 
 #: src/syntax/standard-trait.md
-msgid "For `Display`, write the function `to_string`. It is used when the value is shown with `println!`, `print!`, `panic!` and `assert_eq!`."
-msgstr "`Display`には、`to_string`という関数を書きます。`println!`、`print!`、`panic!`、`assert_eq!`で表示する時に使われます。"
-
-#: src/syntax/standard-trait.md
 msgid "\"(\""
 msgstr "\"(\""
 
@@ -4308,6 +4434,34 @@ msgstr "\"{} - {}\""
 #: src/syntax/standard-trait.md
 msgid "// (1, 2) - (3, 4)\n"
 msgstr "// (1, 2) - (3, 4)\n"
+
+#: src/syntax/standard-trait.md
+msgid "Debug"
+msgstr "Debug"
+
+#: src/syntax/standard-trait.md
+msgid "`{:?}` shows the contents of a value. For the structs and enums that you define, write `#[derive(Debug)]`. `{:#?}` shows each field in its own line."
+msgstr "`{:?}`は、値の中身を表示します。自分で定義した構造体と`enum`には、`#[derive(Debug)]`を書きます。`{:#?}`は、フィールドを1行に1つずつ表示します。"
+
+#: src/syntax/standard-trait.md
+msgid "\"{:?}\""
+msgstr "\"{:?}\""
+
+#: src/syntax/standard-trait.md
+msgid "// [Point { x: 1, y: 2 }, Point { x: 3, y: 4 }]\n"
+msgstr "// [Point { x: 1, y: 2 }, Point { x: 3, y: 4 }]\n"
+
+#: src/syntax/standard-trait.md
+msgid "// Some(\"a\")\n"
+msgstr "// Some(\"a\")\n"
+
+#: src/syntax/standard-trait.md
+msgid "`assert_eq!` uses it to show the values, and `unwrap()` of `Result` uses it to show the error."
+msgstr "`assert_eq!`は値を、`Result`の`unwrap()`はエラーを、これで表示します。"
+
+#: src/syntax/standard-trait.md
+msgid "A type that implements only `Display` is shown in the same way as `{}`. To choose what to show, such as to hide a password, implement [`std::fmt::Debug`](../std/fmt.html#formatter) yourself."
+msgstr "`Display`だけを実装している型は、`{}`と同じように表示します。パスワードを隠すなど、表示する内容を選ぶ場合は、[`std::fmt::Debug`](../std/fmt.html#formatter)を自分で実装します。"
 
 #: src/syntax/standard-trait.md
 msgid "Operators"
@@ -4487,6 +4641,10 @@ msgid "`Display`"
 msgstr "`Display`"
 
 #: src/syntax/standard-trait.md
+msgid "`Debug`"
+msgstr "`Debug`"
+
+#: src/syntax/standard-trait.md
 msgid "Numbers, `bool`, `char`, `string`"
 msgstr "数値、`bool`、`char`、`string`"
 
@@ -4528,8 +4686,8 @@ msgid "To compare .NET types with `==`, implement `Eq` yourself, or use the `Equ
 msgstr ".NETの型を`==`で比較するには、`Eq`を自分で実装するか、`Equals`メソッドを使います。"
 
 #: src/syntax/standard-trait.md
-msgid "The implementations of `Eq` and `Ord` are not used in comparisons inside .NET libraries, such as when a `Dictionary` looks for a key."
-msgstr "`Dictionary`のキーを探す時など、.NETライブラリの中で行う比較には、`Eq`や`Ord`の実装は使われません。"
+msgid "The implementations of `Eq` and `Ord` are not used in comparisons inside .NET libraries, such as when a `Dictionary` looks for a key. [`HashMap`](data-types.md#other-collections) uses `Eq`."
+msgstr "`Dictionary`のキーを探す時など、.NETライブラリの中で行う比較には、`Eq`や`Ord`の実装は使われません。[`HashMap`](data-types.md#other-collections)は、`Eq`を使います。"
 
 #: src/syntax/iterator.md
 msgid "Something that values can be taken out of one by one is called an iterator. An iterator is a value of a type that implements the [trait](trait.md) `Iterator`. You can loop over it with [`for`](control.md#for), or convert it with methods such as `map` and `collect`."
@@ -4787,6 +4945,14 @@ msgstr "`it.find(f)`"
 #: src/syntax/iterator.md
 msgid "The first value for which `f` returns `true`, as an `Option`. A reference to the value is passed to `f`"
 msgstr "`f`が`true`を返す最初の値。`Option`で返す。`f`には値の参照を渡す"
+
+#: src/syntax/iterator.md
+msgid "`it.position(f)`"
+msgstr "`it.position(f)`"
+
+#: src/syntax/iterator.md
+msgid "The number of the first value for which `f` returns `true`, starting from `0`, as an `Option`"
+msgstr "`f`が`true`を返す最初の値の、`0`から始まる番号。`Option`になる"
 
 #: src/syntax/iterator.md
 msgid "// 7 8 9\n"
@@ -5478,16 +5644,16 @@ msgid "`Enumerable::Select(&list, \\|x\\| x * x)`"
 msgstr "`Enumerable::Select(&list, \\|x\\| x * x)`"
 
 #: src/syntax/dotnet-library.md
-msgid "`Vec<T>` is `List<T>`, so you can call the methods of `List<T>` directly. If you pass `&v` to a parameter that receives an `IEnumerable<T>` and so on, you can still use `v` afterwards."
-msgstr "`Vec<T>`は`List<T>`なので、`List<T>`のメソッドをそのまま呼び出すことができます。`IEnumerable<T>`などを受け取る引数に`&v`を渡すと、`v`を後からも使えます。"
+msgid "`Vec<T>` is `List<T>`, so you can also call the methods of `List<T>`. If you pass `&v` to a parameter that receives an `IEnumerable<T>` and so on, you can still use `v` afterwards."
+msgstr "`Vec<T>`は`List<T>`なので、`List<T>`のメソッドも呼び出せます。`IEnumerable<T>`などを受け取る仮引数に`&v`を渡すと、その後も`v`を使えます。"
 
 #: src/syntax/dotnet-library.md
 msgid "\",\""
 msgstr "\",\""
 
 #: src/syntax/dotnet-library.md
-msgid "// 1,2,3\n"
-msgstr "// 1,2,3\n"
+msgid "// 3,5,4,1,2\n"
+msgstr "// 3,5,4,1,2\n"
 
 #: src/syntax/dotnet-library.md
 msgid "You can take the elements out one by one with [`for`](control.md#for) if the type implements `System.Collections.Generic.IEnumerable<T>`."
@@ -5988,10 +6154,6 @@ msgstr "\"Enter an expression, or an empty line to quit\""
 #: src/sample/calculator.md
 msgid "\"> \""
 msgstr "\"> \""
-
-#: src/sample/calculator.md
-msgid "// It is null at the end of the input\n"
-msgstr "// 入力が終わった時は、.NETの`null`になる\n"
 
 #: src/sample/calculator.md
 msgid "// Reads the expression from left to right, and calculates it at the same time\n"

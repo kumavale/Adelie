@@ -2,11 +2,11 @@
 //!
 //! The functions that can be used everywhere without `use`. Add `!` after their names to call them.
 //!
-//! # Format
+//! # Formatting
 //!
-//! `print!`, `println!` and `panic!` replace the `{}` in the first argument with the values of the arguments after
-//! it, in order. To show `{` and `}`, write `{{` and `}}`. If the first argument is a string literal, it is checked at
-//! compile time.
+//! The functions that show values, such as `println!` and `panic!`, replace the `{}` in the first argument with the
+//! values of the arguments after it, in order. To show `{` and `}`, write `{{` and `}}`. If the first argument is a
+//! string literal, it is checked at compile time. [`format!`](#format) returns the text instead of showing it.
 //!
 //! ```rust
 //! println!("{} + {} = {}", 1, 2, 1 + 2);  // 1 + 2 = 3
@@ -23,16 +23,58 @@
 //! println!("{name}: {}", age + 1);  // Adelie: 4
 //! ```
 //!
+//! To use an argument more than once, or in another order, write its number, which starts from `0`.
+//!
+//! ```rust
+//! println!("{0} + {0} = {1}", 1, 1 + 1);  // 1 + 1 = 2
+//! ```
+//!
 //! Numbers are always shown in the same way, such as `-1.5`, regardless of the regional settings (the culture of .NET)
 //! of the computer. This also applies to `to_string()`, `panic!` and `assert_eq!`. Only when you call a function of
 //! .NET yourself, such as `ToString`, the result depends on the settings.
 //!
-//! Specifiers such as `{:?}` and `{0}` are not supported yet. To specify the number of digits and so on, use `ToString`
-//! or `String.Format` of .NET.
+//! `{:?}` shows the contents of a value, such as the fields of a struct and the items of a `Vec`. Its type must implement
+//! [`Debug`](fmt.md#debug). `{:#?}` shows each of them in its own line.
 //!
 //! ```rust
-//! println!(3.14159.ToString("F2"));  // 3.14
-//! println!(System::String::Format("{0:D5}", 42));  // 00042
+//! println!("{:?} {:?}", [1, 2], Some("a"));  // [1, 2] Some("a")
+//! ```
+//!
+//! ## Format specifiers
+//!
+//! To specify the number of digits, the width and so on, write `:` and the specifiers at the end of `{}`. When you use
+//! two or more of them, write them in the order of this table.
+//!
+//! | Specifier                        | Description                                                                         |
+//! | :------------------------------- | :---------------------------------------------------------------------------------- |
+//! | `{:<8}`, `{:^8}`, `{:>8}`        | Aligns the value to the left, the center or the right, in the width of 8 characters |
+//! | `{:*>8}`                         | Fills the rest with `*`, or any other character, instead of spaces                  |
+//! | `{:+}`                           | Shows `+` before a positive number                                                  |
+//! | `{:#x}`, `{:#o}`, `{:#b}`        | Shows `0x`, `0o` or `0b` before the number                                          |
+//! | `{:08}`                          | Fills the rest with `0` after the sign, instead of aligning the number              |
+//! | `{:8}`                           | The minimum width. Numbers are aligned to the right, and the others to the left     |
+//! | `{:.2}`                          | The number of digits after the decimal point, or the maximum length of a `string`   |
+//! | `{:x}`, `{:X}`, `{:o}`, `{:b}`   | Shows an integer in hexadecimal (`ff` or `FF`), octal or binary                     |
+//! | `{:?}`, `{:#?}`                  | Shows the contents. `{:.2?}` specifies the digits of all the numbers in the value    |
+//!
+//! ```rust
+//! let pi = 3.14159;
+//! println!("{pi:.2}");  // 3.14
+//! println!("[{:>6}] [{:<6}] [{:-^6}]", "a", "b", "c");  // [     a] [b     ] [--c---]
+//! println!("[{pi:8.3}] [{:+}] [{:05}]", 1, -42);  // [   3.142] [+1] [-0042]
+//! println!("{0:x} {0:#X} {0:#b}", 10);  // a 0xA 0b1010
+//! ```
+//!
+//! - To specify the width or the number of digits with a variable or an argument, write its name or number, and `$`.
+//! - The width is applied to the result of `to_string()`, so it can also be used for your own types. It is the number of
+//!   characters, so the values may not be aligned on the screen if they contain wide characters such as `字`.
+//! - The digits after the last one are rounded to the nearest value. If two values are equally near, the one that ends
+//!   with an even digit is used.
+//! - A negative number is shown in two's complement by `{:x}` and so on: `-1i8` is `ff`.
+//!
+//! ```rust
+//! let width = 6;
+//! println!("[{:>width$}] [{:>1$}] [{2:.0$}]", 3, 4, 0.5);  // [     3] [   4] [0.500]
 //! ```
 
 // 本体はコンパイラにある。このファイルは、`adelie doc`だけが使う
@@ -54,7 +96,7 @@ pub fn print!(..);
 /// | :---------------------- | :------------------------------------------------------------------------------------------- |
 /// | `println!()`            | Writes only a line break                                                                     |
 /// | `println!(value)`       | Writes `value`. Its type must implement [`Display`](fmt.md#display), or be a type of .NET     |
-/// | `println!(format, ..)`  | Writes the text in which `{}` are replaced with the other arguments. See [Format](#format)   |
+/// | `println!(format, ..)`  | Writes the text in which `{}` are replaced with the other arguments. See [Formatting](#formatting) |
 ///
 /// ```rust
 /// println!();
@@ -64,18 +106,55 @@ pub fn print!(..);
 /// ```
 pub fn println!(..);
 
-/// Reads a line from the standard input. It waits until the line is entered.
+/// Writes to the standard error.
+///
+/// The arguments are the same as those of [`println!`](#println), but it does not add a line break.
+pub fn eprint!(..);
+
+/// Writes to the standard error, and adds a line break.
+///
+/// The arguments are the same as those of [`println!`](#println). Use it for the messages about errors and progress.
+/// They are shown in the terminal even when the standard output is written to a file.
+///
+/// ```rust
+/// let path = "a.txt";
+/// eprintln!("cannot open {path}");
+/// ```
+///
+/// ```sh
+/// adelie run -q main.ad > result.txt  # cannot open a.txt
+/// ```
+pub fn eprintln!(..);
+
+/// Returns the text as a `string`, instead of writing it.
+///
+/// The arguments are the same as those of [`println!`](#println).
+///
+/// ```rust
+/// let price = 12.5;
+/// let text = format!("{}: {price:.2}", "tea");
+/// println!(text);  // tea: 12.50
+/// ```
+pub fn format!(..);
+
+/// Reads a line from the standard input, without the line break. It waits until the line is entered.
+///
+/// Returns `None` at the end of the input, such as when Ctrl+Z (Ctrl+D on Linux and macOS) is entered in the terminal,
+/// or all lines of a file have been read.
 ///
 /// ```rust,no_run
-/// let input: string = read_line!();
-/// println!(input);
+/// while let Some(line) = read_line!() {
+///     println!(line.to_uppercase());
+/// }
 /// ```
-pub fn read_line!() -> string;
+///
+/// To receive the errors, or to read the whole text at once, use [`std::io::stdin`](io.md#stdin).
+pub fn read_line!() -> Option<string>;
 
 /// Exits the program because of an error that cannot be handled.
 ///
-/// It shows the message and its position, and exits the program with the code `101`. The arguments are the same as
-/// those of [`println!`](#println). Without arguments, it shows `explicit panic`.
+/// It writes the message and its position to the standard error, and exits the program with the code `101`. The
+/// arguments are the same as those of [`println!`](#println). Without arguments, the message is `explicit panic`.
 ///
 /// ```rust,no_run
 /// fn main() {
@@ -108,8 +187,8 @@ pub fn assert!(condition: bool);
 /// The values are compared with [`Eq`](cmp.md#eq) if the type implements it. Otherwise, they are compared with the
 /// `Equals` method of .NET.
 ///
-/// The message contains both values. If the type does not implement [`Display`](fmt.md#display), the result of the
-/// `ToString` method of .NET is shown.
+/// The message contains both values, in the same way as `{:?}`. If the type does not implement
+/// [`Debug`](fmt.md#debug), the result of the `ToString` method of .NET is shown.
 ///
 /// ```rust,no_run
 /// fn main() {
@@ -118,11 +197,36 @@ pub fn assert!(condition: bool);
 /// ```
 ///
 /// ```text
-/// panicked at 'assertion failed: `(left == right)`
-///   left: `2`
-///  right: `3`', main.ad:2:5
+/// panicked at 'assertion `left == right` failed
+///   left: 2
+///  right: 3', main.ad:2:5
 /// ```
 pub fn assert_eq!(left: T, right: T);
+
+/// Checks that two values are not equal. If they are equal, it `panic!`s.
+///
+/// The values are compared and shown in the same way as [`assert_eq!`](#assert_eq).
+///
+/// ```rust
+/// assert_ne!("a", "b");
+/// ```
+pub fn assert_ne!(left: T, right: T);
+
+/// Shows a value to find a mistake in the program, and returns it as it is.
+///
+/// It writes the value to the standard error in the same way as `{:#?}`, with the position and the expression. You can
+/// put it around a part of an expression without changing the result. The value is moved, so pass a reference to use the
+/// variable later.
+///
+/// ```rust
+/// let area = dbg!(3 + 4) * 2;
+/// println!(area);  // 14
+/// ```
+///
+/// ```text
+/// [main.ad:2:16] 3 + 4 = 7
+/// ```
+pub fn dbg!(value: T) -> T;
 
 /// Embeds the text of a file in the program at compile time.
 ///

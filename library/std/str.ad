@@ -1,0 +1,220 @@
+//! Converting strings to the values of other types.
+//!
+//! Use [`string::parse`](primitive/string.md#stringparse) to convert a string.
+//!
+//! ```rust
+//! use std::str::{FromStr, ParseError, ParseErrorKind};
+//!
+//! #[derive(Debug)]
+//! struct Size { width: i32, height: i32 }
+//!
+//! impl FromStr for Size {
+//!     type Err = ParseError;
+//!
+//!     fn from_str(text: string) -> Result<Size, ParseError> {
+//!         let (width, height) = text.split_once("x").ok_or(ParseError::new(ParseErrorKind::Invalid))?;
+//!         Ok(Size { width: width.parse()?, height: height.parse()? })
+//!     }
+//! }
+//!
+//! fn main() {
+//!     println!("{:?}", "80x25".parse::<Size>().unwrap());  // Size { width: 80, height: 25 }
+//!     println!("80x".parse::<Size>().is_err());  // True
+//! }
+//! ```
+
+use System::Globalization::{CultureInfo, NumberStyles};
+
+/// Types that can be created from a string with [`string::parse`](primitive/string.md#stringparse).
+///
+/// They always accept the string that `to_string()` returns.
+///
+/// | Type                | Strings                                                                                     |
+/// | :------------------ | :------------------------------------------------------------------------------------------ |
+/// | Integers            | Decimal digits, such as `42`. `+` can be written before them, and `-` for the signed types  |
+/// | `f32`, `f64`        | Decimal numbers, such as `-1.5`, `.5` and `1e10`, and `NaN`, `inf` and `Infinity`           |
+/// | `bool`              | `true`, `false`, `True` and `False`                                                         |
+/// | `char`              | One UTF-16 character                                                                        |
+/// | `string`            | All strings                                                                                 |
+/// | `DateTime`, `Date`  | Such as `2026-12-28T09:30:00+09:00` and `2026-12-28`                                        |
+///
+/// Whitespace is not allowed before and after the numbers. Remove it with `trim()`. The result does not depend on the
+/// language of the OS.
+pub trait FromStr {
+    /// The type of the error. For the types of the standard library, it is [`ParseError`](#parseerror).
+    type Err;
+
+    /// Converts `text` to a value.
+    fn from_str(text: string) -> Result<Self, Self::Err>;
+}
+
+/// The reason why a string cannot be converted.
+#[derive(Copy, Debug, Eq)]
+pub enum ParseErrorKind {
+    /// The string is empty.
+    Empty,
+    /// The string is not written in the expected form.
+    Invalid,
+    /// The number is larger than the largest value of the type.
+    TooLarge,
+    /// The number is smaller than the smallest value of the type.
+    TooSmall,
+}
+
+/// The error of [`string::parse`](primitive/string.md#stringparse).
+#[derive(Copy, Debug, Eq)]
+pub struct ParseError { kind: ParseErrorKind }
+
+impl ParseError {
+    /// Creates an error, to implement [`FromStr`](#fromstr) by yourself.
+    pub fn new(kind: ParseErrorKind) -> ParseError { ParseError { kind } }
+
+    /// Returns the reason.
+    pub fn kind(&self) -> ParseErrorKind { self.kind }
+}
+
+impl Display for ParseError {
+    fn to_string(&self) -> string {
+        match self.kind {
+            ParseErrorKind::Empty => "the string is empty",
+            ParseErrorKind::Invalid => "the string is not in the expected form",
+            ParseErrorKind::TooLarge => "the number is too large",
+            ParseErrorKind::TooSmall => "the number is too small",
+        }
+    }
+}
+
+/// `max`から`-min`までの整数。負の数は、下位のビットが同じ正の数になる。`min`が0の場合は、`-`を書けない
+fn parse_integer(text: string, min: u64, max: u64) -> Result<u64, ParseError> {
+    if text.is_empty() { return Err(ParseError::new(ParseErrorKind::Empty)); }
+    let sign = text.get_Chars(0);
+    let is_negative = sign == '-' && min > 0;
+    let limit = if is_negative { min } else { max };
+    let begin = if is_negative || sign == '+' { 1 } else { 0 };
+    if begin == text.len() { return Err(ParseError::new(ParseErrorKind::Invalid)); }
+    let mut value = 0u64;
+    for i in begin..text.len() {
+        let c = text.get_Chars(i);
+        if !c.is_ascii_digit() { return Err(ParseError::new(ParseErrorKind::Invalid)); }
+        let digit = c as u64 - '0' as u64;
+        if value > limit / 10u64 || value * 10u64 > limit - digit {
+            let kind = if is_negative { ParseErrorKind::TooSmall } else { ParseErrorKind::TooLarge };
+            return Err(ParseError::new(kind));
+        }
+        value = value * 10u64 + digit;
+    }
+    Ok(if is_negative { 0u64 - value } else { value })
+}
+
+fn parse_float(text: string) -> Result<string, ParseError> {
+    if text.is_empty() { return Err(ParseError::new(ParseErrorKind::Empty)); }
+    // .NETは、最後の`'\0'`を無視する
+    if text.contains("\0") { return Err(ParseError::new(ParseErrorKind::Invalid)); }
+    Ok(match text.to_lowercase() {
+        "inf" | "+inf" => "Infinity",
+        "-inf" => "-Infinity",
+        _ => text,
+    })
+}
+
+fn float_styles() -> NumberStyles {
+    NumberStyles::AllowLeadingSign | NumberStyles::AllowDecimalPoint | NumberStyles::AllowExponent
+}
+
+impl FromStr for i8 {
+    type Err = ParseError;
+    fn from_str(text: string) -> Result<i8, ParseError> { Ok(parse_integer(text, 128u64, 127u64)? as i8) }
+}
+
+impl FromStr for i16 {
+    type Err = ParseError;
+    fn from_str(text: string) -> Result<i16, ParseError> { Ok(parse_integer(text, 32768u64, 32767u64)? as i16) }
+}
+
+impl FromStr for i32 {
+    type Err = ParseError;
+    fn from_str(text: string) -> Result<i32, ParseError> { Ok(parse_integer(text, 2147483648u64, 2147483647u64)? as i32) }
+}
+
+impl FromStr for i64 {
+    type Err = ParseError;
+    fn from_str(text: string) -> Result<i64, ParseError> { Ok(parse_integer(text, 9223372036854775808u64, 9223372036854775807u64)? as i64) }
+}
+
+impl FromStr for u8 {
+    type Err = ParseError;
+    fn from_str(text: string) -> Result<u8, ParseError> { Ok(parse_integer(text, 0u64, 255u64)? as u8) }
+}
+
+impl FromStr for u16 {
+    type Err = ParseError;
+    fn from_str(text: string) -> Result<u16, ParseError> { Ok(parse_integer(text, 0u64, 65535u64)? as u16) }
+}
+
+impl FromStr for u32 {
+    type Err = ParseError;
+    fn from_str(text: string) -> Result<u32, ParseError> { Ok(parse_integer(text, 0u64, 4294967295u64)? as u32) }
+}
+
+impl FromStr for u64 {
+    type Err = ParseError;
+    fn from_str(text: string) -> Result<u64, ParseError> { Ok(parse_integer(text, 0u64, 18446744073709551615u64)?) }
+}
+
+impl FromStr for f32 {
+    type Err = ParseError;
+
+    fn from_str(text: string) -> Result<f32, ParseError> {
+        let text = parse_float(text)?;
+        let mut value: f32 = 0.0;
+        if System::Single::TryParse(text, float_styles(), CultureInfo::get_InvariantCulture(), &mut value) {
+            Ok(value)
+        } else {
+            Err(ParseError::new(ParseErrorKind::Invalid))
+        }
+    }
+}
+
+impl FromStr for f64 {
+    type Err = ParseError;
+
+    fn from_str(text: string) -> Result<f64, ParseError> {
+        let text = parse_float(text)?;
+        let mut value: f64 = 0.0;
+        if System::Double::TryParse(text, float_styles(), CultureInfo::get_InvariantCulture(), &mut value) {
+            Ok(value)
+        } else {
+            Err(ParseError::new(ParseErrorKind::Invalid))
+        }
+    }
+}
+
+impl FromStr for bool {
+    type Err = ParseError;
+
+    fn from_str(text: string) -> Result<bool, ParseError> {
+        match text {
+            "true" | "True" => Ok(true),
+            "false" | "False" => Ok(false),
+            "" => Err(ParseError::new(ParseErrorKind::Empty)),
+            _ => Err(ParseError::new(ParseErrorKind::Invalid)),
+        }
+    }
+}
+
+impl FromStr for char {
+    type Err = ParseError;
+
+    fn from_str(text: string) -> Result<char, ParseError> {
+        match text.len() {
+            0 => Err(ParseError::new(ParseErrorKind::Empty)),
+            1 => Ok(text.get_Chars(0)),
+            _ => Err(ParseError::new(ParseErrorKind::Invalid)),
+        }
+    }
+}
+
+impl FromStr for string {
+    type Err = ParseError;
+    fn from_str(text: string) -> Result<string, ParseError> { Ok(text) }
+}

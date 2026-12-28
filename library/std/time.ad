@@ -1,4 +1,23 @@
-//! Measuring time.
+//! The date and time, and measuring time.
+//!
+//! ```rust
+//! use std::time::{Date, DateTime, Weekday};
+//!
+//! fn main() {
+//!     println!(DateTime::now().year() >= 2026);  // True
+//!
+//!     let release: DateTime = "2026-12-28T09:30:00+09:00".parse().unwrap();
+//!     println!(release.to_utc());  // 2026-12-28T00:30:00Z
+//!     println!("{}/{} {}:{:02}", release.month(), release.day(), release.hour(), release.minute());  // 12/28 9:30
+//!
+//!     let new_year = Date::from_ymd(2027, 1, 1).unwrap();
+//!     println!(new_year.days_since(&release.date()));  // 4
+//!     println!(new_year.weekday() == Weekday::Friday);  // True
+//! }
+//! ```
+//!
+//! To measure how long something takes, use [`Instant`](#instant), because the date and time change when the clock of the
+//! computer is adjusted.
 //!
 //! ```rust
 //! use std::thread;
@@ -12,11 +31,30 @@
 //! }
 //! ```
 
+use crate::exception::catch;
+use crate::fmt::{Debug, Formatter};
+use crate::hash::{Hash, Hasher};
+use crate::ops::{Add, Sub};
 use crate::rt;
+use crate::str::{FromStr, ParseError, ParseErrorKind};
+use System::{DateOnly, DateTimeKind, DateTimeOffset, TimeOnly, TimeSpan, TimeZoneInfo};
 use System::Diagnostics::Stopwatch;
+use System::Globalization::CultureInfo;
 
-/// A length of time, in nanoseconds.
-#[derive(Copy, Default, Eq, Ord)]
+/// A length of time, in nanoseconds. It can be up to about 292 years.
+///
+/// ```rust
+/// use std::time::Duration;
+///
+/// fn main() {
+///     let total = Duration::from_secs(90) + Duration::from_millis(500);
+///     println!(total.as_secs() / 60);  // 1
+///     println!("{total:?}");  // 90.5s
+/// }
+/// ```
+///
+/// It cannot be negative. If the right side of `-` is longer, it `panic!`s.
+#[derive(Copy, Clone, Default, Eq, Hash, Ord)]
 pub struct Duration { nanos: i64 }
 
 impl Duration {
@@ -38,6 +76,16 @@ impl Duration {
     /// Creates it from nanoseconds. If `nanos` is negative, it `panic!`s.
     pub fn from_nanos(#[caller_location] location: string, nanos: i64) -> Duration {
         Duration::from_units(location, nanos, 1)
+    }
+
+    /// Creates it from seconds that include a fraction. If `secs` is negative, too large or `NaN`, it `panic!`s.
+    pub fn from_secs_f64(#[caller_location] location: string, secs: f64) -> Duration {
+        let nanos = (secs * 1000000000.0).round();
+        // `NaN`も範囲の外になる
+        if !(nanos >= 0.0 && nanos < 9223372036854775807.0) {
+            rt::begin_panic("a duration must be from 0 to about 9223372036 seconds: " + secs.to_string(), location);
+        }
+        Duration { nanos: nanos as i64 }
     }
 
     fn from_units(location: string, count: i64, nanos: i64) -> Duration {
@@ -74,10 +122,47 @@ impl Duration {
     pub fn as_secs_f64(&self) -> f64 {
         self.nanos as f64 / 1000000000.0
     }
+
+    /// Returns `self - other`, or 0 if `other` is longer.
+    pub fn saturating_sub(&self, other: Duration) -> Duration {
+        Duration { nanos: (self.nanos - other.nanos).max(0) }
+    }
+}
+
+impl Add for Duration {
+    fn add(self, other: Duration) -> Duration {
+        let nanos = self.nanos + other.nanos;
+        if nanos < 0 { panic!("the sum of the durations is too long: {self:?} + {other:?}"); }
+        Duration { nanos }
+    }
+}
+
+impl Sub for Duration {
+    fn sub(self, other: Duration) -> Duration {
+        if self < other { panic!("a duration must not be negative: {self:?} - {other:?}"); }
+        Duration { nanos: self.nanos - other.nanos }
+    }
+}
+
+/// `1.5s`や`20ms`のように、1以上になる最も大きい単位で表示する
+impl Debug for Duration {
+    fn fmt(&self, f: &mut Formatter) {
+        let (unit, name) = match self.nanos {
+            1000000000.. => (1000000000, "s"),
+            1000000.. => (1000000, "ms"),
+            1000.. => (1000, "µs"),
+            _ => (1, "ns"),
+        };
+        let mut text = (self.nanos / unit).to_string();
+        let rest = self.nanos % unit;
+        // `unit`を足すと、小数の部分の先頭の0も残る
+        if rest > 0 { text += "." + (rest + unit).to_string().Substring(1).TrimEnd('0'); }
+        f.write_str(text + name);
+    }
 }
 
 /// A point in time, used to measure how much time has passed. It is not related to the date.
-#[derive(Copy, Eq, Ord)]
+#[derive(Copy, Debug, Eq, Ord)]
 pub struct Instant { timestamp: i64 }
 
 impl Instant {
@@ -96,5 +181,437 @@ impl Instant {
     /// Returns the time from `self` until now.
     pub fn elapsed(&self) -> Duration {
         Instant::now().duration_since(self)
+    }
+}
+
+/// The date, the time, and the offset from UTC, such as `2026-12-28T09:30:00+09:00`.
+///
+/// `==`, `<` and so on compare the points in time. `2026-12-28T09:30:00+09:00` is equal to `2026-12-28T00:30:00Z`.
+///
+/// `println!` shows it in the format of [RFC 3339](https://www.rfc-editor.org/rfc/rfc3339), and
+/// [`string::parse`](primitive/string.md#stringparse) accepts the same format. [`std::json`](json.md) also uses it.
+/// `Z` means the offset `+00:00`.
+///
+/// The year is from 1 to 9999, and the smallest unit is 100 nanoseconds.
+#[derive(Copy, Clone)]
+pub struct DateTime { value: DateTimeOffset }
+
+impl DateTime {
+    /// Returns the current date and time, in the time zone of the computer.
+    pub fn now() -> DateTime { DateTime { value: DateTimeOffset::get_Now() } }
+
+    /// Returns the current date and time in UTC.
+    pub fn now_utc() -> DateTime { DateTime { value: DateTimeOffset::get_UtcNow() } }
+
+    /// Creates it from the seconds since `1970-01-01T00:00:00Z`, which are called the Unix time. The result is in UTC.
+    /// Returns `None` if the year is not from 1 to 9999.
+    pub fn from_timestamp(secs: i64) -> Option<DateTime> {
+        if secs < -62135596800 || secs > 253402300799 { return None; }
+        Some(DateTime { value: DateTimeOffset::FromUnixTimeSeconds(secs) })
+    }
+
+    /// Creates it from the milliseconds since `1970-01-01T00:00:00Z`. The result is in UTC. Returns `None` if the year is
+    /// not from 1 to 9999.
+    pub fn from_timestamp_millis(millis: i64) -> Option<DateTime> {
+        if millis < -62135596800000 || millis > 253402300799999 { return None; }
+        Some(DateTime { value: DateTimeOffset::FromUnixTimeMilliseconds(millis) })
+    }
+
+    /// Returns the seconds since `1970-01-01T00:00:00Z`, rounded down. It is negative before that time.
+    pub fn timestamp(&self) -> i64 { self.value.ToUnixTimeSeconds() }
+
+    /// Returns the milliseconds since `1970-01-01T00:00:00Z`, rounded down.
+    pub fn timestamp_millis(&self) -> i64 { self.value.ToUnixTimeMilliseconds() }
+
+    /// Returns the date without the time.
+    pub fn date(&self) -> Date { Date { value: DateOnly::FromDateTime(self.value.get_DateTime()) } }
+
+    /// Returns the year, from 1 to 9999.
+    pub fn year(&self) -> i32 { self.value.get_Year() }
+
+    /// Returns the month, from 1 to 12.
+    pub fn month(&self) -> i32 { self.value.get_Month() }
+
+    /// Returns the day of the month, from 1 to 31.
+    pub fn day(&self) -> i32 { self.value.get_Day() }
+
+    /// Returns the day of the week.
+    pub fn weekday(&self) -> Weekday { self.date().weekday() }
+
+    /// Returns the hour, from 0 to 23.
+    pub fn hour(&self) -> i32 { self.value.get_Hour() }
+
+    /// Returns the minute, from 0 to 59.
+    pub fn minute(&self) -> i32 { self.value.get_Minute() }
+
+    /// Returns the second, from 0 to 59.
+    pub fn second(&self) -> i32 { self.value.get_Second() }
+
+    /// Returns the fraction of the second in nanoseconds, from 0 to 999999900.
+    pub fn nanosecond(&self) -> i32 { (self.value.get_Ticks() % 10000000) as i32 * 100 }
+
+    /// Returns the offset from UTC in minutes. It is 540 for `+09:00`, and -210 for `-03:30`.
+    pub fn offset_minutes(&self) -> i32 { self.value.get_TotalOffsetMinutes() }
+
+    /// Converts it to the same point in time in UTC.
+    pub fn to_utc(&self) -> DateTime { DateTime { value: self.value.ToUniversalTime() } }
+
+    /// Converts it to the same point in time in the time zone of the computer.
+    pub fn to_local(&self) -> DateTime { DateTime { value: self.value.ToLocalTime() } }
+
+    /// Converts it to the same point in time in the time zone `name`, such as `Asia/Tokyo` and `UTC`. Returns `None` if
+    /// the operating system does not know the time zone.
+    ///
+    /// ```rust
+    /// use std::time::DateTime;
+    ///
+    /// fn main() {
+    ///     let start: DateTime = "2026-07-01T12:00:00Z".parse().unwrap();
+    ///     println!(start.to_timezone("Asia/Tokyo").unwrap());  // 2026-07-01T21:00:00+09:00
+    ///     println!(start.to_timezone("America/New_York").unwrap());  // 2026-07-01T08:00:00-04:00
+    /// }
+    /// ```
+    pub fn to_timezone(&self, name: string) -> Option<DateTime> {
+        let mut zone = TimeZoneInfo::get_Utc();
+        if !TimeZoneInfo::TryFindSystemTimeZoneById(name, &mut zone) { return None; }
+        Some(DateTime { value: TimeZoneInfo::ConvertTime(self.value, zone) })
+    }
+
+    /// Discards the fraction of the second.
+    ///
+    /// ```rust
+    /// use std::time::DateTime;
+    ///
+    /// fn main() {
+    ///     let time: DateTime = "2026-12-28T09:30:00.123Z".parse().unwrap();
+    ///     println!(time.trunc_to_secs());  // 2026-12-28T09:30:00Z
+    /// }
+    /// ```
+    pub fn trunc_to_secs(&self) -> DateTime {
+        DateTime { value: self.value.AddTicks(-(self.value.get_Ticks() % 10000000)) }
+    }
+
+    /// Returns the point in time after `duration`. The offset does not change. If the year exceeds 9999, it `panic!`s.
+    ///
+    /// ```rust
+    /// use std::time::{DateTime, Duration};
+    ///
+    /// fn main() {
+    ///     let start: DateTime = "2026-12-31T23:00:00Z".parse().unwrap();
+    ///     println!(start.add(Duration::from_secs(2 * 60 * 60)));  // 2027-01-01T01:00:00Z
+    /// }
+    /// ```
+    pub fn add(&self, #[caller_location] location: string, duration: Duration) -> DateTime {
+        self.add_ticks(location, duration.nanos / 100)
+    }
+
+    /// Returns the point in time before `duration`. The offset does not change. If the year becomes smaller than 1, it
+    /// `panic!`s.
+    pub fn sub(&self, #[caller_location] location: string, duration: Duration) -> DateTime {
+        self.add_ticks(location, -(duration.nanos / 100))
+    }
+
+    fn add_ticks(&self, location: string, ticks: i64) -> DateTime {
+        let value = self.value;
+        match catch(|| value.AddTicks(ticks)) {
+            Ok(value) => DateTime { value },
+            Err(_) => rt::begin_panic("the year must be from 1 to 9999", location),
+        }
+    }
+
+    /// Returns the time from `earlier` to `self`. If `earlier` is later than `self`, it returns the time from `self` to
+    /// `earlier` as `Err`. If it is longer than about 292 years, it `panic!`s.
+    ///
+    /// ```rust
+    /// use std::time::DateTime;
+    ///
+    /// fn main() {
+    ///     let deadline: DateTime = "2026-12-28T12:00:00+09:00".parse().unwrap();
+    ///     let now: DateTime = "2026-12-28T10:30:00+09:00".parse().unwrap();
+    ///     match deadline.duration_since(&now) {
+    ///         Ok(rest) => println!("{} minutes left", rest.as_secs() / 60),  // 90 minutes left
+    ///         Err(over) => println!("{} minutes late", over.as_secs() / 60),
+    ///     }
+    /// }
+    /// ```
+    pub fn duration_since(&self, #[caller_location] location: string, earlier: &DateTime) -> Result<Duration, Duration> {
+        let ticks = self.value.get_UtcTicks() - earlier.value.get_UtcTicks();
+        let duration = Duration::from_units(location, ticks.abs(), 100);
+        if ticks < 0 { Err(duration) } else { Ok(duration) }
+    }
+}
+
+impl Display for DateTime {
+    fn to_string(&self) -> string {
+        let culture = CultureInfo::get_InvariantCulture();
+        // `F`は、最後の0を取り除く。小数の部分がない場合は、`.`も付かない
+        let text = self.value.ToString("yyyy-MM-dd'T'HH:mm:ss.FFFFFFF", culture);
+        text + if self.offset_minutes() == 0 { "Z" } else { self.value.ToString("zzz", culture) }
+    }
+}
+
+impl Eq for DateTime {
+    fn eq(&self, other: &DateTime) -> bool { self.value.get_UtcTicks() == other.value.get_UtcTicks() }
+}
+
+impl Ord for DateTime {
+    fn cmp(&self, other: &DateTime) -> crate::cmp::Ordering {
+        self.value.get_UtcTicks().cmp(&other.value.get_UtcTicks())
+    }
+}
+
+impl Hash for DateTime {
+    fn hash(&self, hasher: &mut Hasher) { hasher.write_i64(self.value.get_UtcTicks()); }
+}
+
+impl FromStr for DateTime {
+    type Err = ParseError;
+    fn from_str(text: string) -> Result<DateTime, ParseError> { parse(text, |reader| reader.date_time()) }
+}
+
+/// A date without the time, such as `2026-12-28`.
+///
+/// `println!` shows it in this format, and [`string::parse`](primitive/string.md#stringparse) accepts the same format.
+/// [`std::json`](json.md) also uses it. The year is from 1 to 9999.
+///
+/// ```rust
+/// use std::time::Date;
+///
+/// fn main() {
+///     let date: Date = "2028-01-31".parse().unwrap();
+///     println!(date.add_days(1));  // 2028-02-01
+///     println!(date.add_months(1));  // 2028-02-29
+///     println!(date > Date::from_ymd(2027, 12, 31).unwrap());  // True
+///     println!(Date::from_ymd(2027, 2, 29).is_none());  // True
+/// }
+/// ```
+#[derive(Copy, Clone)]
+pub struct Date { value: DateOnly }
+
+impl Date {
+    /// Returns the current date, in the time zone of the computer.
+    pub fn today() -> Date { DateTime::now().date() }
+
+    /// Creates it from the year, the month and the day. Returns `None` if there is no such date.
+    pub fn from_ymd(year: i32, month: i32, day: i32) -> Option<Date> {
+        let is_valid = year >= 1 && year <= 9999 && month >= 1 && month <= 12 && day >= 1
+            && day <= System::DateTime::DaysInMonth(year, month);
+        if is_valid { Some(Date { value: DateOnly::.ctor(year, month, day) }) } else { None }
+    }
+
+    /// Returns the year, from 1 to 9999.
+    pub fn year(&self) -> i32 { self.value.get_Year() }
+
+    /// Returns the month, from 1 to 12.
+    pub fn month(&self) -> i32 { self.value.get_Month() }
+
+    /// Returns the day of the month, from 1 to 31.
+    pub fn day(&self) -> i32 { self.value.get_Day() }
+
+    /// Returns the day of the year, from 1 to 366.
+    pub fn day_of_year(&self) -> i32 { self.value.get_DayOfYear() }
+
+    /// Returns the day of the week.
+    pub fn weekday(&self) -> Weekday {
+        match self.value.get_DayOfWeek() as i32 {
+            1 => Weekday::Monday,
+            2 => Weekday::Tuesday,
+            3 => Weekday::Wednesday,
+            4 => Weekday::Thursday,
+            5 => Weekday::Friday,
+            6 => Weekday::Saturday,
+            _ => Weekday::Sunday,
+        }
+    }
+
+    /// Returns the date after `days` days. If `days` is negative, it is a date in the past. If the year is not from 1 to
+    /// 9999, it `panic!`s.
+    pub fn add_days(&self, #[caller_location] location: string, days: i32) -> Date {
+        let value = self.value;
+        checked_date(location, || value.AddDays(days))
+    }
+
+    /// Returns the date after `months` months. If the month does not have the same day, it is the last day of the month. If
+    /// `months` is negative, it is a date in the past. If the year is not from 1 to 9999, it `panic!`s.
+    pub fn add_months(&self, #[caller_location] location: string, months: i32) -> Date {
+        let value = self.value;
+        checked_date(location, || value.AddMonths(months))
+    }
+
+    /// Returns the date after `years` years. February 29 becomes February 28 if the year does not have it. If `years` is
+    /// negative, it is a date in the past. If the year is not from 1 to 9999, it `panic!`s.
+    pub fn add_years(&self, #[caller_location] location: string, years: i32) -> Date {
+        let value = self.value;
+        checked_date(location, || value.AddYears(years))
+    }
+
+    /// Returns the number of the days from `other` to `self`. If `other` is later than `self`, it is negative.
+    pub fn days_since(&self, other: &Date) -> i32 { self.value.get_DayNumber() - other.value.get_DayNumber() }
+
+    /// Adds the time in the time zone of the computer. Returns `None` if there is no such time, including the times that are
+    /// skipped when daylight saving time starts. If the same time comes twice when it ends, it is the later one.
+    pub fn at_local(&self, hour: i32, minute: i32, second: i32) -> Option<DateTime> {
+        let value = self.value.ToDateTime(time(hour, minute, second)?, DateTimeKind::Unspecified);
+        let zone = TimeZoneInfo::get_Local();
+        if zone.IsInvalidTime(value) { return None; }
+        new_date_time(value, zone.GetUtcOffset(value))
+    }
+
+    /// Adds the time in UTC. Returns `None` if there is no such time.
+    ///
+    /// ```rust
+    /// use std::time::Date;
+    ///
+    /// fn main() {
+    ///     let date = Date::from_ymd(2026, 12, 28).unwrap();
+    ///     println!(date.at_utc(9, 30, 0).unwrap());  // 2026-12-28T09:30:00Z
+    ///     println!(date.at_utc(24, 0, 0).is_none());  // True
+    /// }
+    /// ```
+    pub fn at_utc(&self, hour: i32, minute: i32, second: i32) -> Option<DateTime> {
+        let value = self.value.ToDateTime(time(hour, minute, second)?, DateTimeKind::Unspecified);
+        new_date_time(value, TimeSpan::Zero)
+    }
+}
+
+impl Display for Date {
+    fn to_string(&self) -> string { self.value.ToString("yyyy-MM-dd", CultureInfo::get_InvariantCulture()) }
+}
+
+impl Eq for Date {
+    fn eq(&self, other: &Date) -> bool { self.value.get_DayNumber() == other.value.get_DayNumber() }
+}
+
+impl Ord for Date {
+    fn cmp(&self, other: &Date) -> crate::cmp::Ordering {
+        self.value.get_DayNumber().cmp(&other.value.get_DayNumber())
+    }
+}
+
+impl Hash for Date {
+    fn hash(&self, hasher: &mut Hasher) { hasher.write_i32(self.value.get_DayNumber()); }
+}
+
+impl FromStr for Date {
+    type Err = ParseError;
+    fn from_str(text: string) -> Result<Date, ParseError> { parse(text, |reader| reader.date()) }
+}
+
+/// The day of the week.
+#[derive(Copy, Clone, Debug, Eq, Hash)]
+pub enum Weekday {
+    /// Monday.
+    Monday,
+    /// Tuesday.
+    Tuesday,
+    /// Wednesday.
+    Wednesday,
+    /// Thursday.
+    Thursday,
+    /// Friday.
+    Friday,
+    /// Saturday.
+    Saturday,
+    /// Sunday.
+    Sunday,
+}
+
+fn checked_date(location: string, f: fn() -> DateOnly) -> Date {
+    match catch(f) {
+        Ok(value) => Date { value },
+        Err(_) => rt::begin_panic("the year must be from 1 to 9999", location),
+    }
+}
+
+fn time(hour: i32, minute: i32, second: i32) -> Option<TimeOnly> {
+    let is_valid = hour >= 0 && hour <= 23 && minute >= 0 && minute <= 59 && second >= 0 && second <= 59;
+    if is_valid { Some(TimeOnly::.ctor(hour, minute, second)) } else { None }
+}
+
+/// 時差が14時間を超える場合と、協定世界時の年が範囲の外になる場合は、`None`を返す
+fn new_date_time(value: System::DateTime, offset: TimeSpan) -> Option<DateTime> {
+    match catch(|| DateTimeOffset::.ctor(value, offset)) {
+        Ok(value) => Some(DateTime { value }),
+        Err(_) => None,
+    }
+}
+
+/// `f`で、`text`の全体を読む
+fn parse<T>(text: string, f: fn(&mut Reader) -> Option<T>) -> Result<T, ParseError> {
+    if text.is_empty() { return Err(ParseError::new(ParseErrorKind::Empty)); }
+    let mut reader = Reader { text, position: 0 };
+    match f(&mut reader) {
+        Some(value) if reader.position == text.len() => Ok(value),
+        _ => Err(ParseError::new(ParseErrorKind::Invalid)),
+    }
+}
+
+/// 文字列を、先頭から順番に読む
+struct Reader { text: string, position: i32 }
+
+impl Reader {
+    fn next(&mut self) -> Option<char> {
+        if self.position == self.text.len() { return None; }
+        self.position += 1;
+        Some(self.text.get_Chars(self.position - 1))
+    }
+
+    /// 次の文字が、`expected`のどれかか
+    fn eat(&mut self, expected: string) -> Option<()> {
+        self.next().filter(|c| expected.contains(c.to_string())).map(|_| ())
+    }
+
+    /// `count`桁の整数
+    fn number(&mut self, count: i32) -> Option<i32> {
+        let mut value = 0;
+        for _ in 0..count {
+            value = value * 10 + self.next().filter(|c| c.is_ascii_digit())? as i32 - '0' as i32;
+        }
+        Some(value)
+    }
+
+    fn date(&mut self) -> Option<Date> {
+        let year = self.number(4)?;
+        self.eat("-")?;
+        let month = self.number(2)?;
+        self.eat("-")?;
+        Date::from_ymd(year, month, self.number(2)?)
+    }
+
+    fn date_time(&mut self) -> Option<DateTime> {
+        let date = self.date()?;
+        self.eat("Tt ")?;
+        let hour = self.number(2)?;
+        self.eat(":")?;
+        let minute = self.number(2)?;
+        self.eat(":")?;
+        let time = time(hour, minute, self.number(2)?)?;
+        let mut ticks = 0;
+        let mut sign = self.next()?;
+        if sign == '.' {
+            // 最後に、小数の部分の次の文字が残る。100ナノ秒より小さい部分は、切り捨てる
+            let mut unit = 10000000;
+            sign = self.next()?;
+            if !sign.is_ascii_digit() { return None; }
+            while sign.is_ascii_digit() {
+                unit /= 10;
+                ticks += (sign as i32 - '0' as i32) * unit;
+                sign = self.next()?;
+            }
+        }
+        let offset = match sign {
+            'Z' | 'z' => 0,
+            '+' | '-' => {
+                let hours = self.number(2)?;
+                self.eat(":")?;
+                let minutes = self.number(2)?;
+                if hours > 23 || minutes > 59 { return None; }
+                let offset = hours * 60 + minutes;
+                if sign == '-' { -offset } else { offset }
+            }
+            _ => return None,
+        };
+        let value = date.value.ToDateTime(time, DateTimeKind::Unspecified).AddTicks(ticks as i64);
+        new_date_time(value, TimeSpan::FromMinutes(offset as f64))
     }
 }

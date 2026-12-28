@@ -265,7 +265,7 @@ impl Response {
 }
 
 /// The kind of an [`Error`](#error).
-#[derive(Copy, Clone, Eq)]
+#[derive(Copy, Clone, Debug, Eq)]
 pub enum ErrorKind {
     /// The URL, a header or another value of the request is not correct.
     InvalidInput,

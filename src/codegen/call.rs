@@ -5,7 +5,7 @@ use crate::analysis::typing::closure::{
 };
 use crate::analysis::typing::infer::returns_same;
 use crate::codegen::builtin::push_il_location;
-use crate::codegen::check::{check_callee, check_dropped, check_type};
+use crate::codegen::check::{check_callee, check_copied, check_dropped, check_type};
 use crate::codegen::drops::Operands;
 use crate::codegen::inst::{IlMethod, Inst};
 use crate::codegen::literal::{gen_il_box, gen_il_vec};
@@ -393,7 +393,7 @@ pub(super) fn push_il_static(p: &Program, inst: fn(IlMethod) -> Inst, callee: &C
             params: il_types(&params),
         }));
     }
-    let owner = callee.owner.as_ref().filter(|_| !callee.is_extension);
+    let owner = callee.owner.as_ref().filter(|_| !callee.is_extension());
     let owner = match owner {
         Some(owner) => owner.to_il_owner(),
         None if callee.is_external => "[adelie_std]'std'".to_string(),
@@ -412,7 +412,7 @@ pub(super) fn push_il_static(p: &Program, inst: fn(IlMethod) -> Inst, callee: &C
 /// `receiver`型の値で呼び出すメソッド。
 /// リテラルの型は、メソッドを探した後で決まることがある。仮引数と戻り値の型は、リテラルと一緒に決まっている
 fn decide_method(at: Location, p: &Program, receiver: &Type, callee: Callee) -> Result<Callee> {
-    if !callee.is_extension || callee.owner.as_ref() == Some(receiver) {
+    if !callee.is_extension() || callee.owner.as_ref() == Some(receiver) {
         return Ok(callee);
     }
     // ILでの名前は、`型の名前.メソッドの名前`になっている
@@ -422,6 +422,7 @@ fn decide_method(at: Location, p: &Program, receiver: &Type, callee: Callee) -> 
         owner,
         name,
         self_value,
+        extends,
         ..
     }) = p.find_own_method(receiver, ident)
     else {
@@ -432,6 +433,7 @@ fn decide_method(at: Location, p: &Program, receiver: &Type, callee: Callee) -> 
         owner,
         name,
         self_value,
+        extends,
         ..callee
     })
 }
@@ -441,6 +443,7 @@ fn gen_il_value_method(
     token: &[Token],
     p: &Program,
     expr: Node,
+    ident: &str,
     callee: Callee,
     args: Vec<Node>,
 ) -> Result<RRType> {
@@ -461,13 +464,23 @@ fn gen_il_value_method(
         && let item_ty = callee.type_args[0].get_type()
         && !p.is_copy(&item_ty)
     {
+        let (copied, help) = match ident {
+            "get" => (
+                "the item",
+                "check the index with `i < v.len()`, and use `&v[i]` to get the reference to the item, or `v[i].clone()` to clone it",
+            ),
+            _ => (
+                "the items",
+                "use `for x in &v` to get the references to the items, `v.into_iter()` to move them, or `v.clone().into_iter()` to clone them",
+            ),
+        };
         e0000(
             p.at(token),
             &format!(
-                "cannot use `iter` for `{ty}`, because it copies the items, but `{item_ty}` does not implement `Copy`"
+                "cannot use `{ident}` for `{ty}`, because it copies {copied}, but `{item_ty}` does not implement `Copy`"
             ),
         );
-        p.at(token).help("use `for x in &v` to get the references to the items, `v.into_iter()` to move them, or `v.clone().into_iter()` to clone them");
+        p.at(token).help(help);
         return Err(());
     }
     let mut callee = decide_method(p.at(token), p, &ty, callee)?;
@@ -487,7 +500,7 @@ pub(super) fn gen_il_method(
     args: Vec<Node>,
 ) -> Result<RRType> {
     if let Some(callee) = callee.clone().filter(|callee| callee.self_value.is_some()) {
-        return gen_il_value_method(token, p, expr, callee, args);
+        return gen_il_value_method(token, p, expr, ident, callee, args);
     }
     if let Some(mut callee) = callee.clone().filter(|callee| callee.of_trait.is_some()) {
         check_explicit_drop(p, token, &callee)?;
@@ -510,23 +523,22 @@ pub(super) fn gen_il_method(
             return gen_il_invoke(token, p, &parent_ty, &callee, args);
         }
         let mut callee = decide_method(p.at(token), p, &parent_ty, callee)?;
+        check_copied(p.at(token), p, &parent_ty, &callee)?;
         check_callee(p.at(token), p, &mut callee)?;
         gen_il_args(token, p, &callee, args, 1)?;
         let owner = callee.owner.as_ref().unwrap();
-        if !callee.is_extension {
-            check_items(p, token, &parent_ty, ident);
-        }
-        if callee.is_extension {
+        if let Some(self_ty) = &callee.extends {
             p.push_il(Inst::Call(IlMethod {
                 is_instance: false,
                 rettype: callee.to_il_rettype(),
                 owner: format!("'{STATIC_CLASS}'"),
                 name: callee.name.clone(),
                 type_args: callee.to_il_type_args(),
-                params: [vec![owner.to_il_self()], callee.to_il_params()].concat(),
+                params: [vec![self_ty.to_il_self()], callee.to_il_params()].concat(),
             }));
             return Ok(gen_il_result(p, &callee, callee.returns_value()));
         }
+        check_items(p, token, &parent_ty, ident);
         let inst = if !owner.is_foreign() || parent_ty.is_valuetype() && owner.accepts(&parent_ty) {
             Inst::Call
         } else {

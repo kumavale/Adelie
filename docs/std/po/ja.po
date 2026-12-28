@@ -46,6 +46,11 @@ msgid "std::cmp"
 msgstr "std::cmp"
 
 #: src/SUMMARY.md
+#: src/collections.md
+msgid "std::collections"
+msgstr "std::collections"
+
+#: src/SUMMARY.md
 #: src/default.md
 msgid "std::default"
 msgstr "std::default"
@@ -74,6 +79,11 @@ msgstr "std::fmt"
 #: src/fs.md
 msgid "std::fs"
 msgstr "std::fs"
+
+#: src/SUMMARY.md
+#: src/hash.md
+msgid "std::hash"
+msgstr "std::hash"
 
 #: src/SUMMARY.md
 #: src/http.md
@@ -131,6 +141,11 @@ msgid "std::process"
 msgstr "std::process"
 
 #: src/SUMMARY.md
+#: src/random.md
+msgid "std::random"
+msgstr "std::random"
+
+#: src/SUMMARY.md
 #: src/result.md
 msgid "std::result"
 msgstr "std::result"
@@ -139,6 +154,11 @@ msgstr "std::result"
 #: src/shared.md
 msgid "std::shared"
 msgstr "std::shared"
+
+#: src/SUMMARY.md
+#: src/str.md
+msgid "std::str"
+msgstr "std::str"
 
 #: src/SUMMARY.md
 #: src/thread.md
@@ -230,6 +250,11 @@ msgstr "char"
 msgid "string"
 msgstr "string"
 
+#: src/SUMMARY.md
+#: src/primitive/array.md
+msgid "array"
+msgstr "配列"
+
 #: src/index.md
 msgid "The standard library of Adelie. It is embedded in the compiler, and only the items that are used by a program are included in it."
 msgstr "Adelieの標準ライブラリです。コンパイラに埋め込まれていて、プログラムが使うものだけが、プログラムに含まれます。"
@@ -268,10 +293,15 @@ msgstr "// 2000\n"
 
 #: src/index.md
 #: src/cmp.md
+#: src/collections.md
 #: src/exception.md
+#: src/hash.md
 #: src/net.md
 #: src/option.md
+#: src/random.md
+#: src/str.md
 #: src/time.md
+#: src/vec.md
 #: src/primitive/f64.md
 #: src/primitive/string.md
 msgid "// True\n"
@@ -292,7 +322,10 @@ msgstr "モジュール"
 #: src/index.md
 #: src/builtin.md
 #: src/cmp.md
+#: src/collections.md
+#: src/fmt.md
 #: src/fs.md
+#: src/hash.md
 #: src/http.md
 #: src/io.md
 #: src/iter.md
@@ -300,6 +333,8 @@ msgstr "モジュール"
 #: src/mem.md
 #: src/net.md
 #: src/ops.md
+#: src/random.md
+#: src/str.md
 #: src/thread.md
 #: src/time.md
 #: src/vec.md
@@ -342,6 +377,15 @@ msgstr "[`std::cmp`](cmp.md)"
 #: src/cmp.md
 msgid "Comparing and ordering values."
 msgstr "値の比較と順序です。"
+
+#: src/index.md
+msgid "[`std::collections`](collections.md)"
+msgstr "[`std::collections`](collections.md)"
+
+#: src/index.md
+#: src/collections.md
+msgid "Collections other than `Vec`."
+msgstr "`Vec`以外のコレクションです。"
 
 #: src/index.md
 msgid "[`std::default`](default.md)"
@@ -398,6 +442,15 @@ msgid "Reading and writing files. The text is in UTF-8."
 msgstr "ファイルの読み書きです。文字コードはUTF-8です。"
 
 #: src/index.md
+msgid "[`std::hash`](hash.md)"
+msgstr "[`std::hash`](hash.md)"
+
+#: src/index.md
+#: src/hash.md
+msgid "Hashes, which are used to find values quickly."
+msgstr "値を素早く見つけるために使うハッシュです。"
+
+#: src/index.md
 msgid "[`std::http`](http.md)"
 msgstr "[`std::http`](http.md)"
 
@@ -412,8 +465,8 @@ msgstr "[`std::io`](io.md)"
 
 #: src/index.md
 #: src/io.md
-msgid "The errors of files and communication."
-msgstr "ファイルと通信のエラーです。"
+msgid "The standard input, and the errors of files and communication."
+msgstr "標準入力と、ファイルや通信のエラーです。"
 
 #: src/index.md
 msgid "[`std::iter`](iter.md)"
@@ -497,6 +550,15 @@ msgid "Controlling the program itself."
 msgstr "プログラム自体の制御です。"
 
 #: src/index.md
+msgid "[`std::random`](random.md)"
+msgstr "[`std::random`](random.md)"
+
+#: src/index.md
+#: src/random.md
+msgid "Random numbers."
+msgstr "乱数です。"
+
+#: src/index.md
 msgid "[`std::result`](result.md)"
 msgstr "[`std::result`](result.md)"
 
@@ -515,6 +577,15 @@ msgid "References to .NET objects that the program does not own."
 msgstr "プログラムが所有していない、.NETのオブジェクトへの参照です。"
 
 #: src/index.md
+msgid "[`std::str`](str.md)"
+msgstr "[`std::str`](str.md)"
+
+#: src/index.md
+#: src/str.md
+msgid "Converting strings to the values of other types."
+msgstr "文字列を他の型の値に変換します。"
+
+#: src/index.md
 msgid "[`std::thread`](thread.md)"
 msgstr "[`std::thread`](thread.md)"
 
@@ -529,8 +600,8 @@ msgstr "[`std::time`](time.md)"
 
 #: src/index.md
 #: src/time.md
-msgid "Measuring time."
-msgstr "時間の計測です。"
+msgid "The date and time, and measuring time."
+msgstr "日付と時刻、時間の計測です。"
 
 #: src/index.md
 msgid "[`std::vec`](vec.md)"
@@ -552,6 +623,7 @@ msgstr "HTML、CSS、JavaScriptで中身を書くウィンドウです。"
 
 #: src/index.md
 #: src/json.md
+#: src/str.md
 msgid "Type"
 msgstr "型"
 
@@ -672,13 +744,21 @@ msgstr "[`string`](primitive/string.md)"
 msgid "Text in UTF-16. The length and the positions are counted in UTF-16 characters, so an emoji is usually 2 characters."
 msgstr "UTF-16の文字列です。長さや位置は、UTF-16の文字数で数えるので、絵文字はたいてい2文字になります。"
 
-#: src/builtin.md
-msgid "Format"
-msgstr "フォーマット"
+#: src/index.md
+msgid "[`array`](primitive/array.md)"
+msgstr "[`array`](primitive/array.md)"
+
+#: src/index.md
+msgid "Values of the same type in a row, whose number is fixed. See Arrays."
+msgstr "同じ型の値を並べたもので、数は変えられません。配列型を参照してください。"
 
 #: src/builtin.md
-msgid "`print!`, `println!` and `panic!` replace the `{}` in the first argument with the values of the arguments after it, in order. To show `{` and `}`, write `{{` and `}}`. If the first argument is a string literal, it is checked at compile time."
-msgstr "`print!`、`println!`、`panic!`は、第一引数の`{}`を、その後ろの引数の値で順番に置き換えます。`{`と`}`を出力する場合は、`{{`と`}}`と書きます。第一引数が文字列リテラルの場合は、コンパイル時に検査します。"
+msgid "Formatting"
+msgstr "書式"
+
+#: src/builtin.md
+msgid "The functions that show values, such as `println!` and `panic!`, replace the `{}` in the first argument with the values of the arguments after it, in order. To show `{` and `}`, write `{{` and `}}`. If the first argument is a string literal, it is checked at compile time. [`format!`](#format) returns the text instead of showing it."
+msgstr "`println!`や`panic!`のように値を表示する関数は、1つ目の引数の`{}`を、その後ろの引数の値に、順番に置き換えます。`{`と`}`を表示するには、`{{`と`}}`と書きます。1つ目の引数が文字列リテラルの場合は、コンパイル時に検査します。[`format!`](#format)は、表示する代わりに文字列を返します。"
 
 #: src/builtin.md
 msgid "\"{} + {} = {}\""
@@ -693,8 +773,11 @@ msgid "\"{{{}}}\""
 msgstr "\"{{{}}}\""
 
 #: src/builtin.md
+#: src/collections.md
 #: src/exception.md
+#: src/fmt.md
 #: src/json.md
+#: src/vec.md
 msgid "\"a\""
 msgstr "\"a\""
 
@@ -711,6 +794,7 @@ msgid "\"Adelie\""
 msgstr "\"Adelie\""
 
 #: src/builtin.md
+#: src/collections.md
 msgid "\"{name}: {age}\""
 msgstr "\"{name}: {age}\""
 
@@ -727,17 +811,120 @@ msgid "// Adelie: 4\n"
 msgstr "// Adelie: 4\n"
 
 #: src/builtin.md
+msgid "To use an argument more than once, or in another order, write its number, which starts from `0`."
+msgstr "同じ引数を2回以上使う場合や、順番を変える場合は、`0`から始まる番号を書きます。"
+
+#: src/builtin.md
+msgid "\"{0} + {0} = {1}\""
+msgstr "\"{0} + {0} = {1}\""
+
+#: src/builtin.md
+msgid "// 1 + 1 = 2\n"
+msgstr "// 1 + 1 = 2\n"
+
+#: src/builtin.md
 msgid "Numbers are always shown in the same way, such as `-1.5`, regardless of the regional settings (the culture of .NET) of the computer. This also applies to `to_string()`, `panic!` and `assert_eq!`. Only when you call a function of .NET yourself, such as `ToString`, the result depends on the settings."
 msgstr "数値は、コンピューターの地域の設定(.NETのカルチャ)に関係なく、いつも`-1.5`のような同じ形で表示します。`to_string()`、`panic!`、`assert_eq!`でも同じです。`ToString`などの.NETの関数を自分で呼び出した場合だけは、結果が設定によって変わります。"
 
 #: src/builtin.md
-msgid "Specifiers such as `{:?}` and `{0}` are not supported yet. To specify the number of digits and so on, use `ToString` or `String.Format` of .NET."
-msgstr "`{:?}`や`{0}`のような指定には、まだ対応していません。桁数などを指定するには、.NETの`ToString`や`String.Format`を使います。"
+msgid "`{:?}` shows the contents of a value, such as the fields of a struct and the items of a `Vec`. Its type must implement [`Debug`](fmt.md#debug). `{:#?}` shows each of them in its own line."
+msgstr "`{:?}`は、構造体のフィールドや`Vec`の要素などの、値の中身を表示します。値の型は、[`Debug`](fmt.md#debug)を実装している必要があります。`{:#?}`は、1行に1つずつ表示します。"
 
 #: src/builtin.md
-#: src/primitive/f64.md
-msgid "\"F2\""
-msgstr "\"F2\""
+msgid "\"{:?} {:?}\""
+msgstr "\"{:?} {:?}\""
+
+#: src/builtin.md
+msgid "// [1, 2] Some(\"a\")\n"
+msgstr "// [1, 2] Some(\"a\")\n"
+
+#: src/builtin.md
+msgid "Format specifiers"
+msgstr "書式の指定"
+
+#: src/builtin.md
+msgid "To specify the number of digits, the width and so on, write `:` and the specifiers at the end of `{}`. When you use two or more of them, write them in the order of this table."
+msgstr "桁数や幅などを指定するには、`{}`の最後に、`:`と指定を書きます。2つ以上を組み合わせる場合は、次の表の順番に書きます。"
+
+#: src/builtin.md
+msgid "Specifier"
+msgstr "指定"
+
+#: src/builtin.md
+msgid "`{:<8}`, `{:^8}`, `{:>8}`"
+msgstr "`{:<8}`, `{:^8}`, `{:>8}`"
+
+#: src/builtin.md
+msgid "Aligns the value to the left, the center or the right, in the width of 8 characters"
+msgstr "8文字の幅の中で、左、中央、右に寄せる"
+
+#: src/builtin.md
+msgid "`{:*>8}`"
+msgstr "`{:*>8}`"
+
+#: src/builtin.md
+msgid "Fills the rest with `*`, or any other character, instead of spaces"
+msgstr "残りを、空白の代わりに`*`などの文字で埋める"
+
+#: src/builtin.md
+msgid "`{:+}`"
+msgstr "`{:+}`"
+
+#: src/builtin.md
+msgid "Shows `+` before a positive number"
+msgstr "正の数の前に`+`を表示する"
+
+#: src/builtin.md
+msgid "`{:#x}`, `{:#o}`, `{:#b}`"
+msgstr "`{:#x}`, `{:#o}`, `{:#b}`"
+
+#: src/builtin.md
+msgid "Shows `0x`, `0o` or `0b` before the number"
+msgstr "数の前に`0x`、`0o`、`0b`を表示する"
+
+#: src/builtin.md
+msgid "`{:08}`"
+msgstr "`{:08}`"
+
+#: src/builtin.md
+msgid "Fills the rest with `0` after the sign, instead of aligning the number"
+msgstr "数を寄せる代わりに、符号の後ろを`0`で埋める"
+
+#: src/builtin.md
+msgid "`{:8}`"
+msgstr "`{:8}`"
+
+#: src/builtin.md
+msgid "The minimum width. Numbers are aligned to the right, and the others to the left"
+msgstr "最小の幅。数値は右に、他の値は左に寄せる"
+
+#: src/builtin.md
+msgid "`{:.2}`"
+msgstr "`{:.2}`"
+
+#: src/builtin.md
+msgid "The number of digits after the decimal point, or the maximum length of a `string`"
+msgstr "小数点より後ろの桁数。`string`の場合は、最大の文字数"
+
+#: src/builtin.md
+msgid "`{:x}`, `{:X}`, `{:o}`, `{:b}`"
+msgstr "`{:x}`, `{:X}`, `{:o}`, `{:b}`"
+
+#: src/builtin.md
+msgid "Shows an integer in hexadecimal (`ff` or `FF`), octal or binary"
+msgstr "整数を、16進数(`ff`か`FF`)、8進数、2進数で表示する"
+
+#: src/builtin.md
+msgid "`{:?}`, `{:#?}`"
+msgstr "`{:?}`, `{:#?}`"
+
+#: src/builtin.md
+msgid "Shows the contents. `{:.2?}` specifies the digits of all the numbers in the value"
+msgstr "中身を表示する。`{:.2?}`は、値に含まれる全ての数の桁数を指定する"
+
+#: src/builtin.md
+msgid "\"{pi:.2}\""
+msgstr "\"{pi:.2}\""
 
 #: src/builtin.md
 #: src/primitive/f64.md
@@ -745,16 +932,71 @@ msgid "// 3.14\n"
 msgstr "// 3.14\n"
 
 #: src/builtin.md
-msgid "\"{0:D5}\""
-msgstr "\"{0:D5}\""
+msgid "\"[{:>6}] [{:<6}] [{:-^6}]\""
+msgstr "\"[{:>6}] [{:<6}] [{:-^6}]\""
 
 #: src/builtin.md
-msgid "// 00042\n"
-msgstr "// 00042\n"
+#: src/collections.md
+#: src/fmt.md
+#: src/vec.md
+msgid "\"b\""
+msgstr "\"b\""
+
+#: src/builtin.md
+#: src/collections.md
+msgid "\"c\""
+msgstr "\"c\""
+
+#: src/builtin.md
+msgid "// [     a] [b     ] [--c---]\n"
+msgstr "// [     a] [b     ] [--c---]\n"
+
+#: src/builtin.md
+msgid "\"[{pi:8.3}] [{:+}] [{:05}]\""
+msgstr "\"[{pi:8.3}] [{:+}] [{:05}]\""
+
+#: src/builtin.md
+msgid "// [   3.142] [+1] [-0042]\n"
+msgstr "// [   3.142] [+1] [-0042]\n"
+
+#: src/builtin.md
+msgid "\"{0:x} {0:#X} {0:#b}\""
+msgstr "\"{0:x} {0:#X} {0:#b}\""
+
+#: src/builtin.md
+msgid "// a 0xA 0b1010\n"
+msgstr "// a 0xA 0b1010\n"
+
+#: src/builtin.md
+msgid "To specify the width or the number of digits with a variable or an argument, write its name or number, and `$`."
+msgstr "幅や桁数を、変数や引数で指定するには、その名前か番号と、`$`を書きます。"
+
+#: src/builtin.md
+msgid "The width is applied to the result of `to_string()`, so it can also be used for your own types. It is the number of characters, so the values may not be aligned on the screen if they contain wide characters such as `字`."
+msgstr "幅は、`to_string()`の結果に対して使うので、自分で定義した型にも指定できます。文字の数で数えるので、`字`のような全角文字を含む場合は、画面では揃わないことがあります。"
+
+#: src/builtin.md
+msgid "The digits after the last one are rounded to the nearest value. If two values are equally near, the one that ends with an even digit is used."
+msgstr "指定した桁より後ろは、最も近い値に丸めます。ちょうど中間の場合は、最後の桁が偶数になる値を使います。"
+
+#: src/builtin.md
+msgid "A negative number is shown in two's complement by `{:x}` and so on: `-1i8` is `ff`."
+msgstr "負の数は、`{:x}`などでは2の補数で表示します。`-1i8`は`ff`になります。"
+
+#: src/builtin.md
+msgid "\"[{:>width$}] [{:>1$}] [{2:.0$}]\""
+msgstr "\"[{:>width$}] [{:>1$}] [{2:.0$}]\""
+
+#: src/builtin.md
+msgid "// [     3] [   4] [0.500]\n"
+msgstr "// [     3] [   4] [0.500]\n"
 
 #: src/builtin.md
 #: src/cmp.md
+#: src/collections.md
+#: src/fmt.md
 #: src/fs.md
+#: src/hash.md
 #: src/http.md
 #: src/io.md
 #: src/iter.md
@@ -762,6 +1004,8 @@ msgstr "// 00042\n"
 #: src/mem.md
 #: src/net.md
 #: src/ops.md
+#: src/random.md
+#: src/str.md
 #: src/thread.md
 #: src/time.md
 #: src/vec.md
@@ -786,12 +1030,36 @@ msgid "Writes to the standard output, and adds a line break."
 msgstr "標準出力に書き込み、改行します。"
 
 #: src/builtin.md
+msgid "[`eprint!`](#eprint)"
+msgstr "[`eprint!`](#eprint)"
+
+#: src/builtin.md
+msgid "Writes to the standard error."
+msgstr "標準エラー出力に書きます。"
+
+#: src/builtin.md
+msgid "[`eprintln!`](#eprintln)"
+msgstr "[`eprintln!`](#eprintln)"
+
+#: src/builtin.md
+msgid "Writes to the standard error, and adds a line break."
+msgstr "標準エラー出力に書いて、改行します。"
+
+#: src/builtin.md
+msgid "[`format!`](#format)"
+msgstr "[`format!`](#format)"
+
+#: src/builtin.md
+msgid "Returns the text as a `string`, instead of writing it."
+msgstr "文字列を書き出す代わりに、`string`として返します。"
+
+#: src/builtin.md
 msgid "[`read_line!`](#read_line)"
 msgstr "[`read_line!`](#read_line)"
 
 #: src/builtin.md
-msgid "Reads a line from the standard input. It waits until the line is entered."
-msgstr "標準入力から1行を読み込みます。入力されるまで待ちます。"
+msgid "Reads a line from the standard input, without the line break. It waits until the line is entered."
+msgstr "標準入力から、改行を除いた1行を読み込みます。入力されるまで待ちます。"
 
 #: src/builtin.md
 msgid "[`panic!`](#panic)"
@@ -816,6 +1084,22 @@ msgstr "[`assert_eq!`](#assert_eq)"
 #: src/builtin.md
 msgid "Checks that two values are equal. If they are not, it `panic!`s."
 msgstr "2つの値が等しいことを確認します。等しくない場合は、`panic!`します。"
+
+#: src/builtin.md
+msgid "[`assert_ne!`](#assert_ne)"
+msgstr "[`assert_ne!`](#assert_ne)"
+
+#: src/builtin.md
+msgid "Checks that two values are not equal. If they are equal, it `panic!`s."
+msgstr "2つの値が等しくないことを確認します。等しい場合は`panic!`します。"
+
+#: src/builtin.md
+msgid "[`dbg!`](#dbg)"
+msgstr "[`dbg!`](#dbg)"
+
+#: src/builtin.md
+msgid "Shows a value to find a mistake in the program, and returns it as it is."
+msgstr "プログラムの間違いを探すために値を表示して、そのまま返します。"
 
 #: src/builtin.md
 msgid "[`include_str!`](#include_str)"
@@ -887,8 +1171,8 @@ msgid "`println!(format, ..)`"
 msgstr "`println!(format, ..)`"
 
 #: src/builtin.md
-msgid "Writes the text in which `{}` are replaced with the other arguments. See [Format](#format)"
-msgstr "`{}`をその他の引数で置き換えた文字列を書き込む。詳しくは[フォーマット](#フォーマット)を参照"
+msgid "Writes the text in which `{}` are replaced with the other arguments. See [Formatting](#formatting)"
+msgstr "`{}`を他の引数に置き換えた文字列を書く。[書式](#formatting)を参照"
 
 #: src/builtin.md
 #: src/net.md
@@ -901,16 +1185,68 @@ msgid "// 42\n"
 msgstr "// 42\n"
 
 #: src/builtin.md
+msgid "`eprint!`"
+msgstr "`eprint!`"
+
+#: src/builtin.md
+msgid "`eprintln!`"
+msgstr "`eprintln!`"
+
+#: src/builtin.md
+msgid "The arguments are the same as those of [`println!`](#println). Use it for the messages about errors and progress. They are shown in the terminal even when the standard output is written to a file."
+msgstr "引数は、[`println!`](#println)と同じです。エラーや途中経過の表示に使います。標準出力をファイルに書き込む場合でも、端末に表示されます。"
+
+#: src/builtin.md
+msgid "\"a.txt\""
+msgstr "\"a.txt\""
+
+#: src/builtin.md
+msgid "\"cannot open {path}\""
+msgstr "\"cannot open {path}\""
+
+#: src/builtin.md
+msgid "# cannot open a.txt\n"
+msgstr "# cannot open a.txt\n"
+
+#: src/builtin.md
+msgid "`format!`"
+msgstr "`format!`"
+
+#: src/builtin.md
+msgid "The arguments are the same as those of [`println!`](#println)."
+msgstr "引数は、[`println!`](#println)と同じです。"
+
+#: src/builtin.md
+msgid "\"{}: {price:.2}\""
+msgstr "\"{}: {price:.2}\""
+
+#: src/builtin.md
+msgid "\"tea\""
+msgstr "\"tea\""
+
+#: src/builtin.md
+msgid "// tea: 12.50\n"
+msgstr "// tea: 12.50\n"
+
+#: src/builtin.md
 msgid "`read_line!`"
 msgstr "`read_line!`"
+
+#: src/builtin.md
+msgid "Returns `None` at the end of the input, such as when Ctrl+Z (Ctrl+D on Linux and macOS) is entered in the terminal, or all lines of a file have been read."
+msgstr "ターミナルでCtrl+Z(LinuxとmacOSではCtrl+D)を入力した場合や、ファイルの全ての行を読み終えた場合など、入力が終わっている場合は、`None`を返します。"
+
+#: src/builtin.md
+msgid "To receive the errors, or to read the whole text at once, use [`std::io::stdin`](io.md#stdin)."
+msgstr "エラーを受け取る場合や、全体を一度に読み込む場合は、[`std::io::stdin`](io.md#stdin)を使ってください。"
 
 #: src/builtin.md
 msgid "`panic!`"
 msgstr "`panic!`"
 
 #: src/builtin.md
-msgid "It shows the message and its position, and exits the program with the code `101`. The arguments are the same as those of [`println!`](#println). Without arguments, it shows `explicit panic`."
-msgstr "メッセージとその位置を表示し、終了コード`101`でプログラムを終了します。引数は[`println!`](#println)と同じです。引数がない場合は、`explicit panic`と表示します。"
+msgid "It writes the message and its position to the standard error, and exits the program with the code `101`. The arguments are the same as those of [`println!`](#println). Without arguments, the message is `explicit panic`."
+msgstr "メッセージと、呼び出した場所を標準エラー出力に書いて、終了コード`101`でプログラムを終了します。引数は、[`println!`](#println)と同じです。引数がない場合のメッセージは、`explicit panic`になります。"
 
 #: src/builtin.md
 msgid "\"panic with a message: {}\""
@@ -933,8 +1269,28 @@ msgid "The values are compared with [`Eq`](cmp.md#eq) if the type implements it.
 msgstr "型が[`Eq`](cmp.md#eq)を実装している場合は、それを使って比較します。実装していない場合は、.NETの`Equals`メソッドで比較します。"
 
 #: src/builtin.md
-msgid "The message contains both values. If the type does not implement [`Display`](fmt.md#display), the result of the `ToString` method of .NET is shown."
-msgstr "メッセージには、両方の値が表示されます。型が[`Display`](fmt.md#display)を実装していない場合は、.NETの`ToString`メソッドの結果を表示します。"
+msgid "The message contains both values, in the same way as `{:?}`. If the type does not implement [`Debug`](fmt.md#debug), the result of the `ToString` method of .NET is shown."
+msgstr "メッセージには、両方の値を`{:?}`と同じように表示します。型が[`Debug`](fmt.md#debug)を実装していない場合は、.NETの`ToString`メソッドの結果を表示します。"
+
+#: src/builtin.md
+msgid "`assert_ne!`"
+msgstr "`assert_ne!`"
+
+#: src/builtin.md
+msgid "The values are compared and shown in the same way as [`assert_eq!`](#assert_eq)."
+msgstr "値の比べ方と表示のしかたは、[`assert_eq!`](#assert_eq)と同じです。"
+
+#: src/builtin.md
+msgid "`dbg!`"
+msgstr "`dbg!`"
+
+#: src/builtin.md
+msgid "It writes the value to the standard error in the same way as `{:#?}`, with the position and the expression. You can put it around a part of an expression without changing the result. The value is moved, so pass a reference to use the variable later."
+msgstr "場所と式も一緒に、値を`{:#?}`と同じように標準エラー出力に書きます。結果を変えずに、式の一部を囲めます。値は移動するので、後で変数を使う場合は参照を渡します。"
+
+#: src/builtin.md
+msgid "// 14\n"
+msgstr "// 14\n"
 
 #: src/builtin.md
 msgid "`include_str!`"
@@ -1018,6 +1374,7 @@ msgid "It is used for types that contain themselves, because the size of a `Box`
 msgstr "`Box`の大きさは中身によって変わらないので、自分自身を含む型に使います。使い方は、[Box型](../syntax/data-types.html#box型)を見てください。"
 
 #: src/boxed.md
+#: src/primitive/string.md
 msgid "// 43\n"
 msgstr "// 43\n"
 
@@ -1030,6 +1387,8 @@ msgid "Puts `value` on the heap."
 msgstr "`value`をヒープに置きます。"
 
 #: src/boxed.md
+#: src/cmp.md
+#: src/collections.md
 #: src/fs.md
 #: src/http.md
 #: src/io.md
@@ -1039,6 +1398,8 @@ msgstr "`value`をヒープに置きます。"
 #: src/ops.md
 #: src/option.md
 #: src/result.md
+#: src/str.md
+#: src/time.md
 #: src/vec.md
 #: src/primitive/i32.md
 #: src/primitive/i8.md
@@ -1079,12 +1440,15 @@ msgstr "\"Bob\""
 #: src/clone.md
 #: src/fs.md
 #: src/mem.md
+#: src/vec.md
 #: src/primitive/string.md
 msgid "// 2\n"
 msgstr "// 2\n"
 
 #: src/clone.md
 #: src/mem.md
+#: src/time.md
+#: src/vec.md
 msgid "// 1\n"
 msgstr "// 1\n"
 
@@ -1100,10 +1464,12 @@ msgstr "`self`と同じ、別の値を返します。"
 #: src/cmp.md
 #: src/default.md
 #: src/fmt.md
+#: src/hash.md
 #: src/iter.md
 #: src/json.md
 #: src/marker.md
 #: src/ops.md
+#: src/str.md
 msgid "Implementors"
 msgstr "実装している型"
 
@@ -1223,6 +1589,850 @@ msgstr "`self`を`other`と比較します。"
 msgid "If `self == other`, it must return `Ordering::Equal`."
 msgstr "`self == other`の場合は、`Ordering::Equal`を返す必要があります。"
 
+#: src/collections.md
+msgid "Collection"
+msgstr "コレクション"
+
+#: src/collections.md
+msgid "Use it to"
+msgstr "用途"
+
+#: src/collections.md
+msgid "[`HashMap`](#hashmap)"
+msgstr "[`HashMap`](#hashmap)"
+
+#: src/collections.md
+msgid "Find a value from a key, such as a user from their name"
+msgstr "名前からユーザーを見つけるなど、キーから値を見つける"
+
+#: src/collections.md
+msgid "[`HashSet`](#hashset)"
+msgstr "[`HashSet`](#hashset)"
+
+#: src/collections.md
+msgid "Find out whether a value is included, or remove duplicated values"
+msgstr "値が含まれているかを調べたり、重複した値を取り除いたりする"
+
+#: src/collections.md
+msgid "[`VecDeque`](#vecdeque)"
+msgstr "[`VecDeque`](#vecdeque)"
+
+#: src/collections.md
+msgid "Add and remove values at both ends, such as a queue"
+msgstr "待ち行列など、両端で値を追加したり取り除いたりする"
+
+#: src/collections.md
+msgid "[`BinaryHeap`](#binaryheap)"
+msgstr "[`BinaryHeap`](#binaryheap)"
+
+#: src/collections.md
+msgid "Take out the largest value first, such as the most important task"
+msgstr "最も重要な作業など、最も大きい値から順に取り出す"
+
+#: src/collections.md
+msgid "\"a b a\""
+msgstr "\"a b a\""
+
+#: src/collections.md
+msgid "\" \""
+msgstr "\" \""
+
+#: src/collections.md
+msgid "\"{word}: {count}\""
+msgstr "\"{word}: {count}\""
+
+#: src/collections.md
+msgid ""
+"// a: 2\n"
+"    // b: 1\n"
+msgstr ""
+"// a: 2\n"
+"    // b: 1\n"
+
+#: src/collections.md
+msgid "Pairs of a key and a value. The value can be found quickly from the key."
+msgstr "キーと値の組です。キーから値を素早く見つけられます。"
+
+#: src/collections.md
+msgid "Values without duplicates. Whether a value is included can be found out quickly."
+msgstr "重複のない値の集まりです。値が含まれているかを素早く調べられます。"
+
+#: src/collections.md
+msgid "Values in a row. Values can be added and removed quickly at both ends."
+msgstr "並んだ値です。両端で値を素早く追加したり取り除いたりできます。"
+
+#: src/collections.md
+msgid "Values from which the largest one can be taken out quickly."
+msgstr "最も大きい値を素早く取り出せる、値の集まりです。"
+
+#: src/collections.md
+msgid "`HashMap`"
+msgstr "`HashMap`"
+
+#: src/collections.md
+msgid "The type of the keys must implement [`Hash`](hash.md#hash) and [`Eq`](cmp.md#eq), such as numbers, `string`, and your types with `#[derive(Eq, Hash)]`."
+msgstr "キーの型は、[`Hash`](hash.md#hash)と[`Eq`](cmp.md#eq)を実装している必要があります。数値、`string`、`#[derive(Eq, Hash)]`を付けた自分の型などです。"
+
+#: src/collections.md
+#: src/hash.md
+msgid "\"Taro\""
+msgstr "\"Taro\""
+
+#: src/collections.md
+msgid "\"Hanako\""
+msgstr "\"Hanako\""
+
+#: src/collections.md
+msgid "\"Jiro\""
+msgstr "\"Jiro\""
+
+#: src/collections.md
+msgid "// Some(20)\n"
+msgstr "// Some(20)\n"
+
+#: src/collections.md
+msgid "\"Saburo\""
+msgstr "\"Saburo\""
+
+#: src/collections.md
+#: src/option.md
+#: src/result.md
+#: src/primitive/char.md
+#: src/primitive/string.md
+msgid "// None\n"
+msgstr "// None\n"
+
+#: src/collections.md
+msgid "// 10\n"
+msgstr "// 10\n"
+
+#: src/collections.md
+msgid ""
+"// Hanako: 30\n"
+"    // Jiro: 10\n"
+msgstr ""
+"// Hanako: 30\n"
+"    // Jiro: 10\n"
+
+#: src/collections.md
+msgid "`map[&key]` refers to the value of `key`, and it can also be used for the values that are not `Copy`. If the map does not have `key`, it `panic!`s. To change a value, use [`insert`](#hashmapinsert), [`modify`](#hashmapmodify) or [`get_or_insert`](#hashmapget_or_insert)."
+msgstr "`map[&key]`は、`key`の値を指します。`Copy`ではない値にも使えます。`key`がない場合は、`panic!`します。値を変更するには、[`insert`](#hashmapinsert)、[`modify`](#hashmapmodify)、[`get_or_insert`](#hashmapget_or_insert)を使ってください。"
+
+#: src/collections.md
+msgid "Unlike Rust, the keys are always in the order in which they were added. Replacing a value does not change the order."
+msgstr "Rustとは違い、キーは常に追加した順に並びます。値を置き換えても、順番は変わりません。"
+
+#: src/collections.md
+msgid "`HashMap::new`"
+msgstr "`HashMap::new`"
+
+#: src/collections.md
+msgid "Creates an empty `HashMap`."
+msgstr "空の`HashMap`を作ります。"
+
+#: src/collections.md
+msgid "`HashMap::len`"
+msgstr "`HashMap::len`"
+
+#: src/collections.md
+msgid "Returns the number of the keys."
+msgstr "キーの数を返します。"
+
+#: src/collections.md
+msgid "`HashMap::is_empty`"
+msgstr "`HashMap::is_empty`"
+
+#: src/collections.md
+msgid "Returns whether it has no keys."
+msgstr "キーが1つもないかを返します。"
+
+#: src/collections.md
+msgid "`HashMap::clear`"
+msgstr "`HashMap::clear`"
+
+#: src/collections.md
+msgid "Removes all keys and values."
+msgstr "全てのキーと値を取り除きます。"
+
+#: src/collections.md
+msgid "`HashMap::into_iter`"
+msgstr "`HashMap::into_iter`"
+
+#: src/collections.md
+msgid "Creates an iterator that takes the pairs out one by one. `for (key, value) in map` does the same."
+msgstr "組を1つずつ取り出すイテレータを作ります。`for (key, value) in map`も同じです。"
+
+#: src/collections.md
+msgid "`HashMap::retain`"
+msgstr "`HashMap::retain`"
+
+#: src/collections.md
+msgid "Keeps only the pairs for which `f` returns `true`, and removes the others. `f` can also change the values."
+msgstr "`f`が`true`を返す組だけを残し、他を取り除きます。`f`で値を変更することもできます。"
+
+#: src/collections.md
+msgid "\"apple\""
+msgstr "\"apple\""
+
+#: src/collections.md
+msgid "\"orange\""
+msgstr "\"orange\""
+
+#: src/collections.md
+msgid "\"{stock:?}\""
+msgstr "\"{stock:?}\""
+
+#: src/collections.md
+msgid "// {\"orange\": 2}\n"
+msgstr "// {\"orange\": 2}\n"
+
+#: src/collections.md
+msgid "`HashMap::from`"
+msgstr "`HashMap::from`"
+
+#: src/collections.md
+msgid "Creates a `HashMap` with the pairs of an array. If there are the same keys, the last value is used."
+msgstr "配列の組を持つ`HashMap`を作ります。同じキーがある場合は、最後の値を使います。"
+
+#: src/collections.md
+msgid "`HashMap::from_iter`"
+msgstr "`HashMap::from_iter`"
+
+#: src/collections.md
+msgid "Creates a `HashMap` with the pairs of an iterator. If there are the same keys, the last value is used."
+msgstr "イテレータの組を持つ`HashMap`を作ります。同じキーがある場合は、最後の値を使います。"
+
+#: src/collections.md
+msgid "\"bbb\""
+msgstr "\"bbb\""
+
+#: src/collections.md
+msgid "\"{lens:?}\""
+msgstr "\"{lens:?}\""
+
+#: src/collections.md
+msgid "// {\"a\": 1, \"bbb\": 3}\n"
+msgstr "// {\"a\": 1, \"bbb\": 3}\n"
+
+#: src/collections.md
+msgid "`HashMap::contains_key`"
+msgstr "`HashMap::contains_key`"
+
+#: src/collections.md
+msgid "Returns whether it has `key`."
+msgstr "`key`があるかを返します。"
+
+#: src/collections.md
+msgid "`HashMap::insert`"
+msgstr "`HashMap::insert`"
+
+#: src/collections.md
+msgid "Adds a value. If it already has `key`, the value is replaced, and the old one is returned."
+msgstr "値を追加します。既に`key`がある場合は、値を置き換え、古い値を返します。"
+
+#: src/collections.md
+msgid "`HashMap::remove`"
+msgstr "`HashMap::remove`"
+
+#: src/collections.md
+msgid "Removes `key`, and returns its value. Returns `None` if it does not have `key`."
+msgstr "`key`を取り除き、その値を返します。`key`がない場合は、`None`を返します。"
+
+#: src/collections.md
+msgid "`HashMap::get_or_insert`"
+msgstr "`HashMap::get_or_insert`"
+
+#: src/collections.md
+msgid "Returns a reference to the value of `key`. If it does not have `key`, `value` is added."
+msgstr "`key`の値への参照を返します。`key`がない場合は、`value`を追加します。"
+
+#: src/collections.md
+msgid "\"{lines:?}\""
+msgstr "\"{lines:?}\""
+
+#: src/collections.md
+msgid "// {\"a\": [1, 3], \"b\": [2]}\n"
+msgstr "// {\"a\": [1, 3], \"b\": [2]}\n"
+
+#: src/collections.md
+msgid "`HashMap::get_or_insert_with`"
+msgstr "`HashMap::get_or_insert_with`"
+
+#: src/collections.md
+msgid "Returns a reference to the value of `key`. If it does not have `key`, the result of `f` is added."
+msgstr "`key`の値への参照を返します。`key`がない場合は、`f`の結果を追加します。"
+
+#: src/collections.md
+msgid "`HashMap::modify`"
+msgstr "`HashMap::modify`"
+
+#: src/collections.md
+msgid "Changes the value of `key` with `f`, and returns `true`. Returns `false` if it does not have `key`."
+msgstr "`key`の値を`f`で変更し、`true`を返します。`key`がない場合は、`false`を返します。"
+
+#: src/collections.md
+#: src/default.md
+msgid "// False\n"
+msgstr "// False\n"
+
+#: src/collections.md
+msgid "\"{ages:?}\""
+msgstr "\"{ages:?}\""
+
+#: src/collections.md
+msgid "// {\"Taro\": 21}\n"
+msgstr "// {\"Taro\": 21}\n"
+
+#: src/collections.md
+msgid "`HashMap::extend`"
+msgstr "`HashMap::extend`"
+
+#: src/collections.md
+msgid "Adds all pairs of an iterator. The values of the keys that it already has are replaced."
+msgstr "イテレータの全ての組を追加します。既にあるキーの値は置き換えます。"
+
+#: src/collections.md
+msgid "`HashMap::index`"
+msgstr "`HashMap::index`"
+
+#: src/collections.md
+msgid "`map[&key]`"
+msgstr "`map[&key]`"
+
+#: src/collections.md
+msgid "`HashMap::get`"
+msgstr "`HashMap::get`"
+
+#: src/collections.md
+msgid "Returns the value of `key`. Returns `None` if it does not have `key`."
+msgstr "`key`の値を返します。`key`がない場合は、`None`を返します。"
+
+#: src/collections.md
+msgid "`HashMap::keys`"
+msgstr "`HashMap::keys`"
+
+#: src/collections.md
+msgid "Creates an iterator that returns the keys. If they are not `Copy`, use `for (key, _) in &map`."
+msgstr "キーを返すイテレータを作ります。キーが`Copy`ではない場合は、`for (key, _) in &map`を使ってください。"
+
+#: src/collections.md
+msgid "`HashMap::values`"
+msgstr "`HashMap::values`"
+
+#: src/collections.md
+msgid "Creates an iterator that returns the values. If they are not `Copy`, use `for (_, value) in &map`."
+msgstr "値を返すイテレータを作ります。値が`Copy`ではない場合は、`for (_, value) in &map`を使ってください。"
+
+#: src/collections.md
+msgid "`HashMap::iter`"
+msgstr "`HashMap::iter`"
+
+#: src/collections.md
+msgid "Creates an iterator that returns the pairs. If they are not `Copy`, use `for (key, value) in &map`."
+msgstr "組を返すイテレータを作ります。`Copy`ではない場合は、`for (key, value) in &map`を使ってください。"
+
+#: src/collections.md
+msgid "`HashSet`"
+msgstr "`HashSet`"
+
+#: src/collections.md
+msgid "The type of the values must implement [`Hash`](hash.md#hash) and [`Eq`](cmp.md#eq), such as numbers, `string`, and your types with `#[derive(Eq, Hash)]`."
+msgstr "値の型は、[`Hash`](hash.md#hash)と[`Eq`](cmp.md#eq)を実装している必要があります。数値、`string`、`#[derive(Eq, Hash)]`を付けた自分の型などです。"
+
+#: src/collections.md
+msgid "\"{n} is duplicated\""
+msgstr "\"{n} is duplicated\""
+
+#: src/collections.md
+msgid "// 3 is duplicated\n"
+msgstr "// 3 is duplicated\n"
+
+#: src/collections.md
+msgid "\"{seen:?}\""
+msgstr "\"{seen:?}\""
+
+#: src/collections.md
+msgid "// {3, 1, 2}\n"
+msgstr "// {3, 1, 2}\n"
+
+#: src/collections.md
+msgid "Unlike Rust, the values are always in the order in which they were added."
+msgstr "Rustとは違い、値は常に追加した順に並びます。"
+
+#: src/collections.md
+msgid "`HashSet::new`"
+msgstr "`HashSet::new`"
+
+#: src/collections.md
+msgid "Creates an empty `HashSet`."
+msgstr "空の`HashSet`を作ります。"
+
+#: src/collections.md
+msgid "`HashSet::len`"
+msgstr "`HashSet::len`"
+
+#: src/collections.md
+#: src/iter.md
+#: src/json.md
+#: src/vec.md
+#: src/primitive/array.md
+msgid "Returns the number of the values."
+msgstr "値の個数を返します。"
+
+#: src/collections.md
+msgid "`HashSet::is_empty`"
+msgstr "`HashSet::is_empty`"
+
+#: src/collections.md
+msgid "Returns whether it has no values."
+msgstr "値が1つもないかを返します。"
+
+#: src/collections.md
+msgid "`HashSet::clear`"
+msgstr "`HashSet::clear`"
+
+#: src/collections.md
+#: src/vec.md
+msgid "Removes all values."
+msgstr "全ての値を取り除きます。"
+
+#: src/collections.md
+msgid "`HashSet::into_iter`"
+msgstr "`HashSet::into_iter`"
+
+#: src/collections.md
+msgid "Creates an iterator that takes the values out one by one. `for value in set` does the same."
+msgstr "値を1つずつ取り出すイテレータを作ります。`for value in set`も同じです。"
+
+#: src/collections.md
+msgid "`HashSet::retain`"
+msgstr "`HashSet::retain`"
+
+#: src/collections.md
+#: src/vec.md
+msgid "Keeps only the values for which `f` returns `true`, and removes the others."
+msgstr "`f`が`true`を返す値だけを残して、他の値を取り除きます。"
+
+#: src/collections.md
+msgid "`HashSet::from`"
+msgstr "`HashSet::from`"
+
+#: src/collections.md
+msgid "Creates a `HashSet` with the values of an array."
+msgstr "配列の値を持つ`HashSet`を作ります。"
+
+#: src/collections.md
+msgid "`HashSet::from_iter`"
+msgstr "`HashSet::from_iter`"
+
+#: src/collections.md
+msgid "Creates a `HashSet` with the values of an iterator."
+msgstr "イテレータの値を持つ`HashSet`を作ります。"
+
+#: src/collections.md
+msgid "`HashSet::contains`"
+msgstr "`HashSet::contains`"
+
+#: src/collections.md
+msgid "Returns whether it has `value`."
+msgstr "`value`があるかを返します。"
+
+#: src/collections.md
+msgid "`HashSet::insert`"
+msgstr "`HashSet::insert`"
+
+#: src/collections.md
+msgid "Adds a value. Returns `false` if it already has the value."
+msgstr "値を追加します。既にその値がある場合は、`false`を返します。"
+
+#: src/collections.md
+msgid "`HashSet::remove`"
+msgstr "`HashSet::remove`"
+
+#: src/collections.md
+msgid "Removes a value. Returns `false` if it does not have the value."
+msgstr "値を取り除きます。その値がない場合は、`false`を返します。"
+
+#: src/collections.md
+msgid "`HashSet::extend`"
+msgstr "`HashSet::extend`"
+
+#: src/collections.md
+msgid "Adds all values of an iterator."
+msgstr "イテレータの全ての値を追加します。"
+
+#: src/collections.md
+msgid "`HashSet::is_subset`"
+msgstr "`HashSet::is_subset`"
+
+#: src/collections.md
+msgid "Returns whether `other` has all of its values."
+msgstr "全ての値が`other`にもあるかを返します。"
+
+#: src/collections.md
+msgid "`HashSet::is_superset`"
+msgstr "`HashSet::is_superset`"
+
+#: src/collections.md
+msgid "Returns whether it has all values of `other`."
+msgstr "`other`の全ての値があるかを返します。"
+
+#: src/collections.md
+msgid "`HashSet::is_disjoint`"
+msgstr "`HashSet::is_disjoint`"
+
+#: src/collections.md
+msgid "Returns whether it has no values in common with `other`."
+msgstr "`other`と共通する値が1つもないかを返します。"
+
+#: src/collections.md
+msgid "`HashSet::union`"
+msgstr "`HashSet::union`"
+
+#: src/collections.md
+msgid "Creates an iterator that returns the values in either of the sets."
+msgstr "どちらかの集合にある値を返すイテレータを作ります。"
+
+#: src/collections.md
+#: src/fmt.md
+#: src/str.md
+#: src/primitive/string.md
+msgid "\"{:?}\""
+msgstr "\"{:?}\""
+
+#: src/collections.md
+msgid "// [1, 2, 3, 4]\n"
+msgstr "// [1, 2, 3, 4]\n"
+
+#: src/collections.md
+msgid "// [2, 3]\n"
+msgstr "// [2, 3]\n"
+
+#: src/collections.md
+msgid "// [1]\n"
+msgstr "// [1]\n"
+
+#: src/collections.md
+msgid "// [1, 4]\n"
+msgstr "// [1, 4]\n"
+
+#: src/collections.md
+msgid "`HashSet::intersection`"
+msgstr "`HashSet::intersection`"
+
+#: src/collections.md
+msgid "Creates an iterator that returns the values in both of the sets."
+msgstr "両方の集合にある値を返すイテレータを作ります。"
+
+#: src/collections.md
+msgid "`HashSet::difference`"
+msgstr "`HashSet::difference`"
+
+#: src/collections.md
+msgid "Creates an iterator that returns the values that are not in `other`."
+msgstr "`other`にない値を返すイテレータを作ります。"
+
+#: src/collections.md
+msgid "`HashSet::symmetric_difference`"
+msgstr "`HashSet::symmetric_difference`"
+
+#: src/collections.md
+msgid "Creates an iterator that returns the values that are only in one of the sets."
+msgstr "片方の集合だけにある値を返すイテレータを作ります。"
+
+#: src/collections.md
+msgid "`HashSet::iter`"
+msgstr "`HashSet::iter`"
+
+#: src/collections.md
+msgid "Creates an iterator that returns the values. If they are not `Copy`, use `for value in &set`."
+msgstr "値を返すイテレータを作ります。値が`Copy`ではない場合は、`for value in &set`を使ってください。"
+
+#: src/collections.md
+msgid "`VecDeque`"
+msgstr "`VecDeque`"
+
+#: src/collections.md
+msgid "\"{name}: {} left\""
+msgstr "\"{name}: {} left\""
+
+#: src/collections.md
+msgid ""
+"// a: 2 left\n"
+"    // b: 1 left\n"
+"    // c: 0 left\n"
+msgstr ""
+"// a: 2 left\n"
+"    // b: 1 left\n"
+"    // c: 0 left\n"
+
+#: src/collections.md
+msgid "`queue[index]` refers to the value at `index`, which starts at 0. If `index` is out of range, it `panic!`s. To change a value, use [`modify`](#vecdequemodify)."
+msgstr "`queue[index]`は、`index`番目の値を指します。`index`は0から始まります。`index`が範囲外の場合は、`panic!`します。値を変更するには、[`modify`](#vecdequemodify)を使ってください。"
+
+#: src/collections.md
+msgid "`VecDeque::new`"
+msgstr "`VecDeque::new`"
+
+#: src/collections.md
+msgid "Creates an empty `VecDeque`."
+msgstr "空の`VecDeque`を作ります。"
+
+#: src/collections.md
+msgid "`VecDeque::from`"
+msgstr "`VecDeque::from`"
+
+#: src/collections.md
+msgid "Creates a `VecDeque` with the values of an array."
+msgstr "配列の値を持つ`VecDeque`を作ります。"
+
+#: src/collections.md
+msgid "`VecDeque::from_iter`"
+msgstr "`VecDeque::from_iter`"
+
+#: src/collections.md
+msgid "Creates a `VecDeque` with the values of an iterator."
+msgstr "イテレータの値を持つ`VecDeque`を作ります。"
+
+#: src/collections.md
+msgid "`VecDeque::len`"
+msgstr "`VecDeque::len`"
+
+#: src/collections.md
+msgid "`VecDeque::is_empty`"
+msgstr "`VecDeque::is_empty`"
+
+#: src/collections.md
+msgid "`VecDeque::push_back`"
+msgstr "`VecDeque::push_back`"
+
+#: src/collections.md
+#: src/vec.md
+msgid "Adds a value to the end."
+msgstr "末尾に値を加えます。"
+
+#: src/collections.md
+msgid "`VecDeque::push_front`"
+msgstr "`VecDeque::push_front`"
+
+#: src/collections.md
+msgid "Adds a value to the beginning."
+msgstr "先頭に値を追加します。"
+
+#: src/collections.md
+msgid "`VecDeque::pop_back`"
+msgstr "`VecDeque::pop_back`"
+
+#: src/collections.md
+#: src/vec.md
+msgid "Removes the last value, and returns it. Returns `None` if it is empty."
+msgstr "最後の値を取り除いて返します。空の場合は、`None`を返します。"
+
+#: src/collections.md
+msgid "`VecDeque::pop_front`"
+msgstr "`VecDeque::pop_front`"
+
+#: src/collections.md
+msgid "Removes the first value, and returns it. Returns `None` if it is empty."
+msgstr "先頭の値を取り除いて返します。空の場合は、`None`を返します。"
+
+#: src/collections.md
+msgid "`VecDeque::clear`"
+msgstr "`VecDeque::clear`"
+
+#: src/collections.md
+msgid "`VecDeque::modify`"
+msgstr "`VecDeque::modify`"
+
+#: src/collections.md
+msgid "Changes the value at `index` with `f`, and returns `true`. Returns `false` if `index` is out of range."
+msgstr "`index`番目の値を`f`で変更し、`true`を返します。`index`が範囲外の場合は、`false`を返します。"
+
+#: src/collections.md
+msgid "`VecDeque::extend`"
+msgstr "`VecDeque::extend`"
+
+#: src/collections.md
+#: src/vec.md
+msgid "Adds all values of an iterator to the end."
+msgstr "イテレータの全ての値を、最後に追加します。"
+
+#: src/collections.md
+msgid "`VecDeque::into_iter`"
+msgstr "`VecDeque::into_iter`"
+
+#: src/collections.md
+msgid "Creates an iterator that takes the values out one by one. `for value in queue` does the same."
+msgstr "値を1つずつ取り出すイテレータを作ります。`for value in queue`も同じです。"
+
+#: src/collections.md
+msgid "`VecDeque::index`"
+msgstr "`VecDeque::index`"
+
+#: src/collections.md
+msgid "`queue[index]`"
+msgstr "`queue[index]`"
+
+#: src/collections.md
+msgid "`VecDeque::get`"
+msgstr "`VecDeque::get`"
+
+#: src/collections.md
+#: src/vec.md
+#: src/primitive/array.md
+msgid "Returns the value at `index`. Returns `None` if `index` is out of range."
+msgstr "`index`の位置の値を返します。`index`が範囲外の場合は、`None`を返します。"
+
+#: src/collections.md
+msgid "`VecDeque::front`"
+msgstr "`VecDeque::front`"
+
+#: src/collections.md
+msgid "Returns the first value without removing it. Returns `None` if it is empty."
+msgstr "先頭の値を、取り除かずに返します。空の場合は、`None`を返します。"
+
+#: src/collections.md
+msgid "`VecDeque::back`"
+msgstr "`VecDeque::back`"
+
+#: src/collections.md
+msgid "Returns the last value without removing it. Returns `None` if it is empty."
+msgstr "末尾の値を、取り除かずに返します。空の場合は、`None`を返します。"
+
+#: src/collections.md
+msgid "`VecDeque::iter`"
+msgstr "`VecDeque::iter`"
+
+#: src/collections.md
+msgid "Creates an iterator that returns the values. If they are not `Copy`, use `for value in &queue`."
+msgstr "値を返すイテレータを作ります。値が`Copy`ではない場合は、`for value in &queue`を使ってください。"
+
+#: src/collections.md
+msgid "`VecDeque::contains`"
+msgstr "`VecDeque::contains`"
+
+#: src/collections.md
+msgid "Returns whether it has a value that is equal to `value`."
+msgstr "`value`と等しい値があるかを返します。"
+
+#: src/collections.md
+msgid "`BinaryHeap`"
+msgstr "`BinaryHeap`"
+
+#: src/collections.md
+msgid "\"sleep\""
+msgstr "\"sleep\""
+
+#: src/collections.md
+msgid "\"eat\""
+msgstr "\"eat\""
+
+#: src/collections.md
+msgid "\"work\""
+msgstr "\"work\""
+
+#: src/collections.md
+msgid ""
+"// eat\n"
+"    // work\n"
+"    // sleep\n"
+msgstr ""
+"// eat\n"
+"    // work\n"
+"    // sleep\n"
+
+#: src/collections.md
+msgid "To take out the smallest value first, swap `self` and `other` in `cmp`. The order of the values that are equal is not decided."
+msgstr "最も小さい値から取り出すには、`cmp`の中の`self`と`other`を入れ替えてください。等しい値の順番は決まっていません。"
+
+#: src/collections.md
+msgid "`BinaryHeap::new`"
+msgstr "`BinaryHeap::new`"
+
+#: src/collections.md
+msgid "Creates an empty `BinaryHeap`."
+msgstr "空の`BinaryHeap`を作ります。"
+
+#: src/collections.md
+msgid "`BinaryHeap::len`"
+msgstr "`BinaryHeap::len`"
+
+#: src/collections.md
+msgid "`BinaryHeap::is_empty`"
+msgstr "`BinaryHeap::is_empty`"
+
+#: src/collections.md
+msgid "`BinaryHeap::clear`"
+msgstr "`BinaryHeap::clear`"
+
+#: src/collections.md
+msgid "`BinaryHeap::into_vec`"
+msgstr "`BinaryHeap::into_vec`"
+
+#: src/collections.md
+msgid "Converts it to a `Vec`. The values are not sorted."
+msgstr "`Vec`に変換します。値は並び替えられていません。"
+
+#: src/collections.md
+msgid "`BinaryHeap::into_iter`"
+msgstr "`BinaryHeap::into_iter`"
+
+#: src/collections.md
+msgid "Creates an iterator that takes the values out one by one. The values are not sorted. `for value in heap` does the same."
+msgstr "値を1つずつ取り出すイテレータを作ります。値は並び替えられていません。`for value in heap`も同じです。"
+
+#: src/collections.md
+msgid "`BinaryHeap::from`"
+msgstr "`BinaryHeap::from`"
+
+#: src/collections.md
+msgid "Creates a `BinaryHeap` with the values of an array."
+msgstr "配列の値を持つ`BinaryHeap`を作ります。"
+
+#: src/collections.md
+msgid "`BinaryHeap::from_iter`"
+msgstr "`BinaryHeap::from_iter`"
+
+#: src/collections.md
+msgid "Creates a `BinaryHeap` with the values of an iterator."
+msgstr "イテレータの値を持つ`BinaryHeap`を作ります。"
+
+#: src/collections.md
+msgid "`BinaryHeap::push`"
+msgstr "`BinaryHeap::push`"
+
+#: src/collections.md
+msgid "Adds a value."
+msgstr "値を追加します。"
+
+#: src/collections.md
+msgid "`BinaryHeap::pop`"
+msgstr "`BinaryHeap::pop`"
+
+#: src/collections.md
+msgid "Removes the largest value, and returns it. Returns `None` if it is empty."
+msgstr "最も大きい値を取り除いて返します。空の場合は、`None`を返します。"
+
+#: src/collections.md
+msgid "`BinaryHeap::extend`"
+msgstr "`BinaryHeap::extend`"
+
+#: src/collections.md
+msgid "`BinaryHeap::into_sorted_vec`"
+msgstr "`BinaryHeap::into_sorted_vec`"
+
+#: src/collections.md
+msgid "Converts it to a `Vec` in which the values are sorted from the smallest one."
+msgstr "値を小さい順に並び替えた`Vec`に変換します。"
+
+#: src/collections.md
+msgid "`BinaryHeap::peek`"
+msgstr "`BinaryHeap::peek`"
+
+#: src/collections.md
+msgid "Returns the largest value without removing it. Returns `None` if it is empty."
+msgstr "最も大きい値を、取り除かずに返します。空の場合は、`None`を返します。"
+
 #: src/default.md
 msgid "`Default`"
 msgstr "`Default`"
@@ -1239,10 +2449,6 @@ msgstr "既定値は、数値は`0`、`bool`は`false`、`string`は`\"\"`、`Op
 #: src/mem.md
 msgid "// 0\n"
 msgstr "// 0\n"
-
-#: src/default.md
-msgid "// False\n"
-msgstr "// False\n"
 
 #: src/default.md
 msgid "`Default::default`"
@@ -1313,23 +2519,46 @@ msgid "Without it, an exception exits the program. See [Exceptions](../syntax/do
 msgstr "これを使わない場合は、例外が発生するとプログラムが終了します。詳しくは、[例外](../syntax/dotnet-library.html#例外)を見てください。`panic!`は例外ではないので、常にプログラムを終了します。"
 
 #: src/exception.md
+#: src/primitive/string.md
 msgid "\"42\""
 msgstr "\"42\""
 
 #: src/fmt.md
-msgid "`Display`"
-msgstr "`Display`"
+msgid "[`Display`](#display)"
+msgstr "[`Display`](#display)"
 
 #: src/fmt.md
 msgid "Types that can be shown with `println!` and so on."
 msgstr "`println!`などで表示できる型です。"
 
 #: src/fmt.md
+msgid "[`Debug`](#debug)"
+msgstr "[`Debug`](#debug)"
+
+#: src/fmt.md
+msgid "Types whose contents can be shown with `{:?}`, such as to find a mistake in a program."
+msgstr "プログラムの間違いを探す時などに、`{:?}`で中身を表示できる型です。"
+
+#: src/fmt.md
+msgid "[`Formatter`](#formatter)"
+msgstr "[`Formatter`](#formatter)"
+
+#: src/fmt.md
+msgid "What `Debug` writes the text to."
+msgstr "`Debug`が文字列を書き込む先です。"
+
+#: src/fmt.md
+msgid "`Display`"
+msgstr "`Display`"
+
+#: src/fmt.md
 msgid "\"(\""
 msgstr "\"(\""
 
 #: src/fmt.md
+#: src/vec.md
 #: src/primitive/string.md
+#: src/primitive/array.md
 msgid "\", \""
 msgstr "\", \""
 
@@ -1349,6 +2578,185 @@ msgstr "`Display::to_string`"
 msgid "Returns the text that represents the value."
 msgstr "値を表す文字列を返します。"
 
+#: src/fmt.md
+msgid "`Debug`"
+msgstr "`Debug`"
+
+#: src/fmt.md
+msgid "`#[derive(Debug)]` implements it for a struct or an enum whose fields implement it. Bring it into scope to write it as a bound or implement it by yourself: `use std::fmt::Debug;`."
+msgstr "フィールドの型が実装している構造体と`enum`には、`#[derive(Debug)]`で実装できます。条件に書く場合や、自分で実装する場合は、`use std::fmt::Debug;`で取り込みます。"
+
+#: src/fmt.md
+msgid "// Point { x: 1, y: 2 }\n"
+msgstr "// Point { x: 1, y: 2 }\n"
+
+#: src/fmt.md
+msgid "// Circle(Point { x: 1, y: 2 }, 3.0)\n"
+msgstr "// Circle(Point { x: 1, y: 2 }, 3.0)\n"
+
+#: src/fmt.md
+msgid "// [Some(\"a\"), None]\n"
+msgstr "// [Some(\"a\"), None]\n"
+
+#: src/fmt.md
+msgid "`{:#?}` shows each field in its own line."
+msgstr "`{:#?}`は、フィールドを1行に1つずつ表示します。"
+
+#: src/fmt.md
+msgid "\"{:#?}\""
+msgstr "\"{:#?}\""
+
+#: src/fmt.md
+#: src/iter.md
+#: src/random.md
+msgid "'a'"
+msgstr "'a'"
+
+#: src/fmt.md
+msgid ""
+"// Some(\n"
+"//     (\n"
+"//         1,\n"
+"//         'a',\n"
+"//     ),\n"
+"// )\n"
+msgstr ""
+"// Some(\n"
+"//     (\n"
+"//         1,\n"
+"//         'a',\n"
+"//     ),\n"
+"// )\n"
+
+#: src/fmt.md
+msgid "A type that implements only [`Display`](#display) is shown in the same way as `{}`."
+msgstr "[`Display`](#display)だけを実装している型は、`{}`と同じように表示します。"
+
+#: src/fmt.md
+msgid "`Debug::fmt`"
+msgstr "`Debug::fmt`"
+
+#: src/fmt.md
+msgid "Writes the contents of the value to `f`."
+msgstr "値の中身を`f`に書きます。"
+
+#: src/fmt.md
+msgid "`Formatter`"
+msgstr "`Formatter`"
+
+#: src/fmt.md
+msgid "What [`Debug`](#debug) writes the text to."
+msgstr "[`Debug`](#debug)が文字列を書き込む先です。"
+
+#: src/fmt.md
+msgid "\"User\""
+msgstr "\"User\""
+
+#: src/fmt.md
+#: src/json.md
+msgid "\"name\""
+msgstr "\"name\""
+
+#: src/fmt.md
+msgid "\"password\""
+msgstr "\"password\""
+
+#: src/fmt.md
+msgid "\"***\""
+msgstr "\"***\""
+
+#: src/fmt.md
+msgid "// User { name: \"a\", password: \"***\" }\n"
+msgstr "// User { name: \"a\", password: \"***\" }\n"
+
+#: src/fmt.md
+msgid "`Formatter::alternate`"
+msgstr "`Formatter::alternate`"
+
+#: src/fmt.md
+msgid "Returns `true` for `{:#?}`."
+msgstr "`{:#?}`の場合は`true`を返します。"
+
+#: src/fmt.md
+msgid "`Formatter::write_str`"
+msgstr "`Formatter::write_str`"
+
+#: src/fmt.md
+msgid "Writes the text as it is."
+msgstr "文字列をそのまま書きます。"
+
+#: src/fmt.md
+msgid "`Formatter::begin_struct`"
+msgstr "`Formatter::begin_struct`"
+
+#: src/fmt.md
+msgid "Starts a struct. Write its fields with [`field`](#formatterfield), and call [`end`](#formatterend)."
+msgstr "構造体を書き始めます。[`field`](#formatterfield)でフィールドを書いて、[`end`](#formatterend)を呼び出します。"
+
+#: src/fmt.md
+msgid "`Formatter::begin_tuple`"
+msgstr "`Formatter::begin_tuple`"
+
+#: src/fmt.md
+msgid "Starts a tuple, or a value of an enum such as `Some(1)`. Write its values with [`item`](#formatteritem), and call [`end`](#formatterend). `name` is empty for a tuple."
+msgstr "タプルか、`Some(1)`のような`enum`の値を書き始めます。[`item`](#formatteritem)で値を書いて、[`end`](#formatterend)を呼び出します。タプルの場合は、`name`を空にします。"
+
+#: src/fmt.md
+msgid "`Formatter::begin_list`"
+msgstr "`Formatter::begin_list`"
+
+#: src/fmt.md
+msgid "Starts a list. Write its items with [`item`](#formatteritem), and call [`end`](#formatterend)."
+msgstr "リストを書き始めます。[`item`](#formatteritem)で要素を書いて、[`end`](#formatterend)を呼び出します。"
+
+#: src/fmt.md
+msgid "`Formatter::begin_set`"
+msgstr "`Formatter::begin_set`"
+
+#: src/fmt.md
+msgid "Starts a set. Write its items with [`item`](#formatteritem), and call [`end`](#formatterend)."
+msgstr "集合を書き始めます。[`item`](#formatteritem)で要素を書いて、[`end`](#formatterend)を呼び出します。"
+
+#: src/fmt.md
+msgid "`Formatter::begin_map`"
+msgstr "`Formatter::begin_map`"
+
+#: src/fmt.md
+msgid "Starts a map. Write its keys and values with [`entry`](#formatterentry), and call [`end`](#formatterend)."
+msgstr "マップを書き始めます。[`entry`](#formatterentry)でキーと値を書いて、[`end`](#formatterend)を呼び出します。"
+
+#: src/fmt.md
+msgid "`Formatter::field`"
+msgstr "`Formatter::field`"
+
+#: src/fmt.md
+msgid "Writes a field of a struct."
+msgstr "構造体のフィールドを書きます。"
+
+#: src/fmt.md
+msgid "`Formatter::item`"
+msgstr "`Formatter::item`"
+
+#: src/fmt.md
+msgid "Writes a value of a tuple, a list or a set."
+msgstr "タプル、リスト、集合の値を書きます。"
+
+#: src/fmt.md
+msgid "`Formatter::entry`"
+msgstr "`Formatter::entry`"
+
+#: src/fmt.md
+msgid "Writes a key of a map, and its value."
+msgstr "マップのキーと値を書きます。"
+
+#: src/fmt.md
+msgid "`Formatter::end`"
+msgstr "`Formatter::end`"
+
+#: src/fmt.md
+msgid "Ends what was started last with one of the methods whose names start with `begin`."
+msgstr "名前が`begin`で始まるメソッドで最後に書き始めたものを、終わらせます。"
+
 #: src/fs.md
 msgid "The functions return the error as a [`std::io::Error`](io.md#error)."
 msgstr "関数は、エラーを[`std::io::Error`](io.md#error)で返します。"
@@ -1363,6 +2771,7 @@ msgstr "\"cannot count: {error}\""
 
 #: src/fs.md
 #: src/net.md
+#: src/random.md
 msgid "\"\""
 msgstr "\"\""
 
@@ -1439,6 +2848,7 @@ msgid "An open file. It is closed when it is dropped, so you do not need to clos
 msgstr "開いたファイルです。`drop`される時に閉じるので、自分で閉じる必要はありません。"
 
 #: src/fs.md
+#: src/io.md
 msgid "[`Lines`](#lines)"
 msgstr "[`Lines`](#lines)"
 
@@ -1523,6 +2933,7 @@ msgid "`File::read_to_string`"
 msgstr "`File::read_to_string`"
 
 #: src/fs.md
+#: src/io.md
 msgid "Reads the rest of the text."
 msgstr "残りの文字列を読み込みます。"
 
@@ -1555,12 +2966,109 @@ msgid "Writes the text that is still in memory to the file. This is also done wh
 msgstr "まだメモリにある文字列を、ファイルに書き込みます。ファイルを閉じる時にも行います。"
 
 #: src/fs.md
+#: src/io.md
 msgid "`Lines`"
 msgstr "`Lines`"
 
 #: src/fs.md
 msgid "The iterator created by [`File::lines`](#filelines)."
 msgstr "[`File::lines`](#filelines)が作るイテレータです。"
+
+#: src/hash.md
+msgid "The keys of [`HashMap`](collections.md#hashmap) and the values of [`HashSet`](collections.md#hashset) must implement [`Hash`](#hash) and [`Eq`](cmp.md#eq). Write `#[derive(Eq, Hash)]` to use your own type."
+msgstr "[`HashMap`](collections.md#hashmap)のキーと、[`HashSet`](collections.md#hashset)の値は、[`Hash`](#hash)と[`Eq`](cmp.md#eq)を実装している必要があります。自分の型を使うには、`#[derive(Eq, Hash)]`を書いてください。"
+
+#: src/hash.md
+msgid "\"origin\""
+msgstr "\"origin\""
+
+#: src/hash.md
+msgid "// origin\n"
+msgstr "// origin\n"
+
+#: src/hash.md
+msgid "[`Hash`](#hash)"
+msgstr "[`Hash`](#hash)"
+
+#: src/hash.md
+msgid "Types whose values can be converted to a hash."
+msgstr "値をハッシュに変換できる型です。"
+
+#: src/hash.md
+msgid "[`Hasher`](#hasher)"
+msgstr "[`Hasher`](#hasher)"
+
+#: src/hash.md
+msgid "Calculates a hash from the values added with `Hash::hash`."
+msgstr "`Hash::hash`で追加した値から、ハッシュを計算します。"
+
+#: src/hash.md
+msgid "`Hash`"
+msgstr "`Hash`"
+
+#: src/hash.md
+msgid "To implement it for your type, write `#[derive(Hash)]` if every field implements it."
+msgstr "全てのフィールドが実装している場合は、`#[derive(Hash)]`と書くと、自分の型に実装できます。"
+
+#: src/hash.md
+msgid "If two values are equal, their hashes must also be equal. If you implement [`Eq`](cmp.md#eq) by yourself, implement `Hash` in the same way."
+msgstr "2つの値が等しい場合は、ハッシュも等しい必要があります。[`Eq`](cmp.md#eq)を自分で実装する場合は、`Hash`も同じように実装してください。"
+
+#: src/hash.md
+msgid "/// A name whose case is ignored\n"
+msgstr "/// 大文字と小文字を区別しない名前\n"
+
+#: src/hash.md
+msgid "\"TARO\""
+msgstr "\"TARO\""
+
+#: src/hash.md
+msgid "`Hash::hash`"
+msgstr "`Hash::hash`"
+
+#: src/hash.md
+msgid "Adds `self` to `hasher`."
+msgstr "`self`を`hasher`に追加します。"
+
+#: src/hash.md
+msgid "`Hasher`"
+msgstr "`Hasher`"
+
+#: src/hash.md
+msgid "Calculates a hash from the values added with [`Hash::hash`](#hashhash)."
+msgstr "[`Hash::hash`](#hashhash)で追加した値から、ハッシュを計算します。"
+
+#: src/hash.md
+msgid "The hash of the same values is different each time the program runs, so that nobody can choose values whose hashes are the same to make the program slow. Do not save it to a file."
+msgstr "同じ値のハッシュは、プログラムを実行するたびに変わります。ハッシュが同じになる値を選んで、プログラムを遅くする攻撃を防ぐためです。ファイルなどに保存しないでください。"
+
+#: src/hash.md
+msgid "`Hasher::new`"
+msgstr "`Hasher::new`"
+
+#: src/hash.md
+msgid "Creates a `Hasher` without values."
+msgstr "値を追加していない`Hasher`を作ります。"
+
+#: src/hash.md
+msgid "`Hasher::write_i32`"
+msgstr "`Hasher::write_i32`"
+
+#: src/hash.md
+msgid "Adds an integer."
+msgstr "整数を追加します。"
+
+#: src/hash.md
+msgid "`Hasher::write_i64`"
+msgstr "`Hasher::write_i64`"
+
+#: src/hash.md
+msgid "`Hasher::finish`"
+msgstr "`Hasher::finish`"
+
+#: src/hash.md
+msgid "Returns the hash of the values added so far."
+msgstr "これまでに追加した値のハッシュを返します。"
 
 #: src/http.md
 msgid "With [`std::json`](json.md), you can send and receive the values of your types."
@@ -1962,8 +3470,96 @@ msgid "Returns the response of an error whose kind is `ErrorKind::Status`. Its b
 msgstr "種類が`ErrorKind::Status`のエラーの、応答を返します。本体に、エラーの説明が書かれている場合があります。"
 
 #: src/io.md
+msgid "To write to the standard output, use [`print!`](builtin.md#print) and [`println!`](builtin.md#println)."
+msgstr "標準出力に書き込むには、[`print!`](builtin.md#print)と[`println!`](builtin.md#println)を使ってください。"
+
+#: src/io.md
+msgid "[`stdin`](#stdin)"
+msgstr "[`stdin`](#stdin)"
+
+#: src/io.md
+msgid "Returns the standard input, which is the text entered in the terminal, a file, or the output of another program."
+msgstr "標準入力を返します。ターミナルに入力された文字列や、ファイル、他のプログラムの出力です。"
+
+#: src/io.md
+msgid "[`Stdin`](#stdin-1)"
+msgstr "[`Stdin`](#stdin-1)"
+
+#: src/io.md
+msgid "The standard input, created by `stdin`."
+msgstr "`stdin`で作る、標準入力です。"
+
+#: src/io.md
+msgid "The iterator created by `Stdin::lines`."
+msgstr "`Stdin::lines`で作るイテレータです。"
+
+#: src/io.md
 msgid "The error of `std::fs` and `std::net`. `println!` shows its message."
 msgstr "`std::fs`と`std::net`のエラーです。`println!`でメッセージを表示できます。"
+
+#: src/io.md
+msgid "`stdin`"
+msgstr "`stdin`"
+
+#: src/io.md
+msgid "`Stdin`"
+msgstr "`Stdin`"
+
+#: src/io.md
+msgid "The standard input, created by [`stdin`](#stdin)."
+msgstr "[`stdin`](#stdin)で作る、標準入力です。"
+
+#: src/io.md
+msgid "The text is read in the encoding of the console, which depends on the settings of Windows. On the other systems, it is usually UTF-8."
+msgstr "文字コードは、コンソールのものを使います。Windowsでは、設定によって変わります。他のシステムでは、通常はUTF-8です。"
+
+#: src/io.md
+msgid "`Stdin::read_line`"
+msgstr "`Stdin::read_line`"
+
+#: src/io.md
+msgid "Reads the next line, without the line break. Returns `None` at the end of the input. It waits until the line is entered."
+msgstr "改行を除いた、次の1行を読み込みます。入力が終わっている場合は、`None`を返します。入力されるまで待ちます。"
+
+#: src/io.md
+msgid "\"Name: \""
+msgstr "\"Name: \""
+
+#: src/io.md
+msgid "\"Hello, {name}!\""
+msgstr "\"Hello, {name}!\""
+
+#: src/io.md
+msgid "\"No name\""
+msgstr "\"No name\""
+
+#: src/io.md
+msgid "[`read_line!`](builtin.md#read_line) does the same, but throws a .NET exception if it cannot read the input."
+msgstr "[`read_line!`](builtin.md#read_line)も同じですが、読み込めない場合は、.NETの例外を発生させます。"
+
+#: src/io.md
+msgid "`Stdin::read_to_string`"
+msgstr "`Stdin::read_to_string`"
+
+#: src/io.md
+msgid "`Stdin::lines`"
+msgstr "`Stdin::lines`"
+
+#: src/io.md
+msgid "Creates an iterator that reads the rest of the text line by line."
+msgstr "残りの文字列を1行ずつ読み込むイテレータを作ります。"
+
+#: src/io.md
+msgid "`Stdin::is_terminal`"
+msgstr "`Stdin::is_terminal`"
+
+#: src/io.md
+msgid "Returns whether the text is entered in a terminal. It is `false` if a file or the output of another program is used."
+msgstr "ターミナルから入力するかを返します。ファイルや、他のプログラムの出力を使っている場合は、`false`です。"
+
+#: src/io.md
+msgid "The iterator created by [`Stdin::lines`](#stdinlines)."
+msgstr "[`Stdin::lines`](#stdinlines)で作るイテレータです。"
 
 #: src/io.md
 msgid "`NotFound`: The file, the directory or the name of the other computer does not exist."
@@ -2252,12 +3848,6 @@ msgid "`Iterator::count`"
 msgstr "`Iterator::count`"
 
 #: src/iter.md
-#: src/json.md
-#: src/vec.md
-msgid "Returns the number of the values."
-msgstr "値の個数を返します。"
-
-#: src/iter.md
 msgid "`Iterator::sum`"
 msgstr "`Iterator::sum`"
 
@@ -2294,6 +3884,7 @@ msgid "\"0\""
 msgstr "\"0\""
 
 #: src/iter.md
+#: src/primitive/string.md
 msgid "\"+\""
 msgstr "\"+\""
 
@@ -2324,6 +3915,19 @@ msgstr "`Iterator::find`"
 #: src/iter.md
 msgid "Returns the first value for which `f` returns `true`. The values after it are not taken out."
 msgstr "`f`が`true`を返す、最初の値を返します。その後の値は取り出しません。"
+
+#: src/iter.md
+msgid "`Iterator::position`"
+msgstr "`Iterator::position`"
+
+#: src/iter.md
+msgid "Returns the number of the values before the first one for which `f` returns `true`. The values after it are not taken out."
+msgstr "`f`が`true`を返す最初の値より前にある、値の数を返します。その後の値は取り出しません。"
+
+#: src/iter.md
+#: src/option.md
+msgid "// Some(4)\n"
+msgstr "// Some(4)\n"
 
 #: src/iter.md
 msgid "`Map`"
@@ -2410,15 +4014,6 @@ msgid "`Step`"
 msgstr "`Step`"
 
 #: src/iter.md
-#: src/option.md
-msgid "// Some(4)\n"
-msgstr "// Some(4)\n"
-
-#: src/iter.md
-msgid "'a'"
-msgstr "'a'"
-
-#: src/iter.md
 msgid "'c'"
 msgstr "'c'"
 
@@ -2491,6 +4086,7 @@ msgid "A number. `NaN` and infinities become `null`"
 msgstr "数値。`NaN`と無限大は`null`になる"
 
 #: src/json.md
+#: src/str.md
 msgid "`bool`"
 msgstr "`bool`"
 
@@ -2513,6 +4109,31 @@ msgstr "`Vec<T>`、`[T; N]`、タプル"
 #: src/json.md
 msgid "An array. An array of Adelie (`[T; N]`) cannot be created from JSON"
 msgstr "配列。Adelieの配列(`[T; N]`)は、JSONから作れない"
+
+#: src/json.md
+msgid "`HashSet<T>`, `VecDeque<T>`"
+msgstr "`HashSet<T>`, `VecDeque<T>`"
+
+#: src/json.md
+msgid "An array"
+msgstr "配列"
+
+#: src/json.md
+msgid "`HashMap<string, T>`"
+msgstr "`HashMap<string, T>`"
+
+#: src/json.md
+msgid "An object, such as `{\"key\":1}`"
+msgstr "`{\"key\":1}`のようなオブジェクト"
+
+#: src/json.md
+#: src/str.md
+msgid "`DateTime`, `Date`"
+msgstr "`DateTime`, `Date`"
+
+#: src/json.md
+msgid "A string, such as `\"2026-12-28T09:30:00Z\"` and `\"2026-12-28\"`"
+msgstr "`\"2026-12-28T09:30:00Z\"`や`\"2026-12-28\"`のような文字列"
 
 #: src/json.md
 msgid "`Option<T>`"
@@ -2622,10 +4243,6 @@ msgstr "// 6\n"
 #: src/json.md
 msgid "\"id\""
 msgstr "\"id\""
-
-#: src/json.md
-msgid "\"name\""
-msgstr "\"name\""
 
 #: src/json.md
 msgid "// {\"id\":1,\"name\":\"a\"}\n"
@@ -2864,6 +4481,7 @@ msgid "`Object::is_empty`"
 msgstr "`Object::is_empty`"
 
 #: src/json.md
+#: src/vec.md
 msgid "Returns whether there are no values."
 msgstr "値がないかを返します。"
 
@@ -2929,6 +4547,9 @@ msgstr "数値、`bool`、`char`、`string`と、.NETのほとんどの型は、
 
 #: src/marker.md
 #: src/mem.md
+#: src/vec.md
+#: src/primitive/string.md
+#: src/primitive/array.md
 msgid "// 3\n"
 msgstr "// 3\n"
 
@@ -3547,11 +5168,7 @@ msgid "See [Option and Result](../syntax/option-result.html) for how to use it."
 msgstr "使い方は、[OptionとResult](../syntax/option-result.html)を見てください。"
 
 #: src/option.md
-#: src/result.md
-msgid "// None\n"
-msgstr "// None\n"
-
-#: src/option.md
+#: src/primitive/string.md
 msgid "// Some(3)\n"
 msgstr "// Some(3)\n"
 
@@ -3731,6 +5348,212 @@ msgstr "\"done\""
 msgid "// done\n"
 msgstr "// done\n"
 
+#: src/random.md
+msgid "\"heads\""
+msgstr "\"heads\""
+
+#: src/random.md
+msgid "\"tails\""
+msgstr "\"tails\""
+
+#: src/random.md
+msgid "// 52\n"
+msgstr "// 52\n"
+
+#: src/random.md
+msgid "\"red\""
+msgstr "\"red\""
+
+#: src/random.md
+msgid "\"green\""
+msgstr "\"green\""
+
+#: src/random.md
+msgid "\"blue\""
+msgstr "\"blue\""
+
+#: src/random.md
+msgid "Nobody can guess the values, because they come from the operating system. They can also be used for passwords and the names of temporary files."
+msgstr "値はOSから取得するので、誰にも推測できません。パスワードや、一時ファイルの名前にも使えます。"
+
+#: src/random.md
+msgid "\"{byte:02x}\""
+msgstr "\"{byte:02x}\""
+
+#: src/random.md
+msgid "// 32\n"
+msgstr "// 32\n"
+
+#: src/random.md
+msgid "To get the same values every time, such as in tests and games, use [`Rng::from_seed`](#rngfrom_seed)."
+msgstr "テストやゲームなど、毎回同じ値が必要な場合は、[`Rng::from_seed`](#rngfrom_seed)を使ってください。"
+
+#: src/random.md
+msgid "[`range`](#range)"
+msgstr "[`range`](#range)"
+
+#: src/random.md
+msgid "Returns a value in `range`, which is a range of integers, floating-point numbers or `char`s, such as `1..=6` and `0.0..1.0`. Every value is equally likely."
+msgstr "`range`の中の値を返します。`range`は、`1..=6`や`0.0..1.0`のような、整数、浮動小数点数、`char`の範囲です。どの値も、同じ確率で選ばれます。"
+
+#: src/random.md
+msgid "[`chance`](#chance)"
+msgstr "[`chance`](#chance)"
+
+#: src/random.md
+msgid "Returns `true` with the probability of `probability`, from 0.0 to 1.0. For example, `chance(0.25)` is `true` once in 4 times on average."
+msgstr "0.0から1.0までの`probability`の確率で、`true`を返します。例えば、`chance(0.25)`は、平均で4回に1回`true`になります。"
+
+#: src/random.md
+msgid "[`shuffle`](#shuffle)"
+msgstr "[`shuffle`](#shuffle)"
+
+#: src/random.md
+msgid "Changes the order of the values of a `Vec` or an array. Every order is equally likely."
+msgstr "`Vec`や配列の値の順番を入れ替えます。どの順番も、同じ確率で選ばれます。"
+
+#: src/random.md
+msgid "[`choose`](#choose)"
+msgstr "[`choose`](#choose)"
+
+#: src/random.md
+msgid "Returns one of the values of a `Vec` or an array. Returns `None` if it is empty."
+msgstr "`Vec`や配列の値の1つを返します。空の場合は、`None`を返します。"
+
+#: src/random.md
+msgid "[`bytes`](#bytes)"
+msgstr "[`bytes`](#bytes)"
+
+#: src/random.md
+msgid "Returns `len` random bytes. If `len` is negative, it `panic!`s."
+msgstr "`len`バイトの乱数を返します。`len`が負の数の場合は、`panic!`します。"
+
+#: src/random.md
+msgid "[`Rng`](#rng)"
+msgstr "[`Rng`](#rng)"
+
+#: src/random.md
+msgid "A generator of random numbers."
+msgstr "乱数を作ります。"
+
+#: src/random.md
+msgid "`range`"
+msgstr "`range`"
+
+#: src/random.md
+msgid "If the range is empty, it `panic!`s."
+msgstr "範囲が空の場合は、`panic!`します。"
+
+#: src/random.md
+msgid "'z'"
+msgstr "'z'"
+
+#: src/random.md
+msgid "`chance`"
+msgstr "`chance`"
+
+#: src/random.md
+msgid "If `probability` is out of range, it `panic!`s."
+msgstr "`probability`が範囲外の場合は、`panic!`します。"
+
+#: src/random.md
+msgid "`shuffle`"
+msgstr "`shuffle`"
+
+#: src/random.md
+msgid "`choose`"
+msgstr "`choose`"
+
+#: src/random.md
+msgid "The value is copied. If the type is not `Copy`, use the index."
+msgstr "値はコピーされます。`Copy`ではない型の場合は、番号を使ってください。"
+
+#: src/random.md
+msgid "\"1 + 1\""
+msgstr "\"1 + 1\""
+
+#: src/random.md
+msgid "\"2\""
+msgstr "\"2\""
+
+#: src/random.md
+msgid "\"2 * 3\""
+msgstr "\"2 * 3\""
+
+#: src/random.md
+msgid "\"6\""
+msgstr "\"6\""
+
+#: src/random.md
+msgid "`bytes`"
+msgstr "`bytes`"
+
+#: src/random.md
+msgid "`Rng`"
+msgstr "`Rng`"
+
+#: src/random.md
+msgid ""
+"// True\n"
+"    // True\n"
+"    // True\n"
+msgstr ""
+"// True\n"
+"    // True\n"
+"    // True\n"
+
+#: src/random.md
+msgid "`Rng::new`"
+msgstr "`Rng::new`"
+
+#: src/random.md
+msgid "Creates a generator whose values nobody can guess. It is faster than calling the functions such as [`range`](#range) many times."
+msgstr "誰にも推測できない値を作る`Rng`を作ります。[`range`](#range)などの関数を何度も呼び出すより、速くなります。"
+
+#: src/random.md
+msgid "`Rng::from_seed`"
+msgstr "`Rng::from_seed`"
+
+#: src/random.md
+msgid "Creates a generator that always returns the same values for the same `seed`, on any computer and any version of .NET."
+msgstr "同じ`seed`に対して、いつも同じ値を返す`Rng`を作ります。パソコンや.NETのバージョンが違っても、同じ値になります。"
+
+#: src/random.md
+msgid "Do not use it for passwords, because the next values can be guessed from the previous ones."
+msgstr "前の値から次の値を推測できるので、パスワードなどには使わないでください。"
+
+#: src/random.md
+msgid "`Rng::range`"
+msgstr "`Rng::range`"
+
+#: src/random.md
+msgid "Returns a value in `range`. See [`range`](#range)."
+msgstr "`range`の中の値を返します。[`range`](#range)を参照してください。"
+
+#: src/random.md
+msgid "`Rng::chance`"
+msgstr "`Rng::chance`"
+
+#: src/random.md
+msgid "Returns `true` with the probability of `probability`. See [`chance`](#chance)."
+msgstr "`probability`の確率で、`true`を返します。[`chance`](#chance)を参照してください。"
+
+#: src/random.md
+msgid "`Rng::shuffle`"
+msgstr "`Rng::shuffle`"
+
+#: src/random.md
+msgid "`Rng::choose`"
+msgstr "`Rng::choose`"
+
+#: src/random.md
+msgid "Returns one of the values of a `Vec` or an array. Returns `None` if it is empty. See [`choose`](#choose)."
+msgstr "`Vec`や配列の値の1つを返します。空の場合は、`None`を返します。[`choose`](#choose)を参照してください。"
+
+#: src/random.md
+msgid "`Rng::bytes`"
+msgstr "`Rng::bytes`"
+
 #: src/result.md
 msgid "`Result`"
 msgstr "`Result`"
@@ -3907,6 +5730,166 @@ msgstr "`Shared::leak`"
 msgid "Moves `value`, and gives up the ownership. `Dispose` is not called for it automatically."
 msgstr "`value`を移動して、所有権を手放します。`Dispose`は、自動的には呼び出されません。"
 
+#: src/str.md
+msgid "Use [`string::parse`](primitive/string.md#stringparse) to convert a string."
+msgstr "文字列を変換するには、[`string::parse`](primitive/string.md#stringparse)を使います。"
+
+#: src/str.md
+msgid "\"x\""
+msgstr "\"x\""
+
+#: src/str.md
+msgid "\"80x25\""
+msgstr "\"80x25\""
+
+#: src/str.md
+msgid "// Size { width: 80, height: 25 }\n"
+msgstr "// Size { width: 80, height: 25 }\n"
+
+#: src/str.md
+msgid "\"80x\""
+msgstr "\"80x\""
+
+#: src/str.md
+msgid "[`FromStr`](#fromstr)"
+msgstr "[`FromStr`](#fromstr)"
+
+#: src/str.md
+msgid "Types that can be created from a string with `string::parse`."
+msgstr "`string::parse`で文字列から作れる型です。"
+
+#: src/str.md
+msgid "[`ParseErrorKind`](#parseerrorkind)"
+msgstr "[`ParseErrorKind`](#parseerrorkind)"
+
+#: src/str.md
+msgid "The reason why a string cannot be converted."
+msgstr "文字列を変換できない理由です。"
+
+#: src/str.md
+msgid "[`ParseError`](#parseerror)"
+msgstr "[`ParseError`](#parseerror)"
+
+#: src/str.md
+msgid "The error of `string::parse`."
+msgstr "`string::parse`のエラーです。"
+
+#: src/str.md
+msgid "`FromStr`"
+msgstr "`FromStr`"
+
+#: src/str.md
+msgid "Types that can be created from a string with [`string::parse`](primitive/string.md#stringparse)."
+msgstr "[`string::parse`](primitive/string.md#stringparse)で文字列から作れる型です。"
+
+#: src/str.md
+msgid "They always accept the string that `to_string()` returns."
+msgstr "`to_string()`が返す文字列は、必ず変換できます。"
+
+#: src/str.md
+msgid "Strings"
+msgstr "文字列"
+
+#: src/str.md
+msgid "Integers"
+msgstr "整数型"
+
+#: src/str.md
+msgid "Decimal digits, such as `42`. `+` can be written before them, and `-` for the signed types"
+msgstr "`42`のような、10進数の数字です。前に`+`を書けます。符号付きの型では`-`も書けます"
+
+#: src/str.md
+msgid "`f32`, `f64`"
+msgstr "`f32`, `f64`"
+
+#: src/str.md
+msgid "Decimal numbers, such as `-1.5`, `.5` and `1e10`, and `NaN`, `inf` and `Infinity`"
+msgstr "`-1.5`、`.5`、`1e10`のような10進数と、`NaN`、`inf`、`Infinity`です"
+
+#: src/str.md
+msgid "`true`, `false`, `True` and `False`"
+msgstr "`true`、`false`、`True`、`False`です"
+
+#: src/str.md
+msgid "`char`"
+msgstr "`char`"
+
+#: src/str.md
+msgid "One UTF-16 character"
+msgstr "UTF-16の1文字です"
+
+#: src/str.md
+msgid "`string`"
+msgstr "`string`"
+
+#: src/str.md
+msgid "All strings"
+msgstr "全ての文字列です"
+
+#: src/str.md
+msgid "Such as `2026-12-28T09:30:00+09:00` and `2026-12-28`"
+msgstr "`2026-12-28T09:30:00+09:00`や`2026-12-28`など"
+
+#: src/str.md
+msgid "Whitespace is not allowed before and after the numbers. Remove it with `trim()`. The result does not depend on the language of the OS."
+msgstr "数値の前後に空白があると、変換できません。`trim()`で取り除いてください。結果は、OSの言語の設定によって変わりません。"
+
+#: src/str.md
+msgid "`Err`: The type of the error. For the types of the standard library, it is [`ParseError`](#parseerror)."
+msgstr "`Err`: エラーの型です。標準ライブラリの型では、[`ParseError`](#parseerror)です。"
+
+#: src/str.md
+msgid "`FromStr::from_str`"
+msgstr "`FromStr::from_str`"
+
+#: src/str.md
+msgid "Converts `text` to a value."
+msgstr "`text`を値に変換します。"
+
+#: src/str.md
+msgid "`ParseErrorKind`"
+msgstr "`ParseErrorKind`"
+
+#: src/str.md
+msgid "`Empty`: The string is empty."
+msgstr "`Empty`: 文字列が空です。"
+
+#: src/str.md
+msgid "`Invalid`: The string is not written in the expected form."
+msgstr "`Invalid`: 文字列の書き方が正しくありません。"
+
+#: src/str.md
+msgid "`TooLarge`: The number is larger than the largest value of the type."
+msgstr "`TooLarge`: 数値が、その型の最大値よりも大きいです。"
+
+#: src/str.md
+msgid "`TooSmall`: The number is smaller than the smallest value of the type."
+msgstr "`TooSmall`: 数値が、その型の最小値よりも小さいです。"
+
+#: src/str.md
+msgid "`ParseError`"
+msgstr "`ParseError`"
+
+#: src/str.md
+msgid "The error of [`string::parse`](primitive/string.md#stringparse)."
+msgstr "[`string::parse`](primitive/string.md#stringparse)のエラーです。"
+
+#: src/str.md
+msgid "`ParseError::new`"
+msgstr "`ParseError::new`"
+
+#: src/str.md
+msgid "Creates an error, to implement [`FromStr`](#fromstr) by yourself."
+msgstr "エラーを作ります。[`FromStr`](#fromstr)を自分で実装する時に使います。"
+
+#: src/str.md
+msgid "`ParseError::kind`"
+msgstr "`ParseError::kind`"
+
+#: src/str.md
+msgid "Returns the reason."
+msgstr "理由を返します。"
+
 #: src/thread.md
 msgid "\"waiting\""
 msgstr "\"waiting\""
@@ -4012,6 +5995,30 @@ msgid "`sleep`"
 msgstr "`sleep`"
 
 #: src/time.md
+msgid "\"2026-12-28T09:30:00+09:00\""
+msgstr "\"2026-12-28T09:30:00+09:00\""
+
+#: src/time.md
+msgid "// 2026-12-28T00:30:00Z\n"
+msgstr "// 2026-12-28T00:30:00Z\n"
+
+#: src/time.md
+msgid "\"{}/{} {}:{:02}\""
+msgstr "\"{}/{} {}:{:02}\""
+
+#: src/time.md
+msgid "// 12/28 9:30\n"
+msgstr "// 12/28 9:30\n"
+
+#: src/time.md
+msgid "// 4\n"
+msgstr "// 4\n"
+
+#: src/time.md
+msgid "To measure how long something takes, use [`Instant`](#instant), because the date and time change when the clock of the computer is adjusted."
+msgstr "かかった時間を測るには、[`Instant`](#instant)を使ってください。日付と時刻は、パソコンの時計を調整すると変わるためです。"
+
+#: src/time.md
 msgid "// 1.5\n"
 msgstr "// 1.5\n"
 
@@ -4020,8 +6027,8 @@ msgid "[`Duration`](#duration)"
 msgstr "[`Duration`](#duration)"
 
 #: src/time.md
-msgid "A length of time, in nanoseconds."
-msgstr "時間の長さです。単位はナノ秒です。"
+msgid "A length of time, in nanoseconds. It can be up to about 292 years."
+msgstr "ナノ秒単位の、時間の長さです。約292年まで表せます。"
 
 #: src/time.md
 msgid "[`Instant`](#instant)"
@@ -4032,8 +6039,44 @@ msgid "A point in time, used to measure how much time has passed. It is not rela
 msgstr "経過した時間を測るための、ある時点です。日付とは関係ありません。"
 
 #: src/time.md
+msgid "[`DateTime`](#datetime)"
+msgstr "[`DateTime`](#datetime)"
+
+#: src/time.md
+msgid "The date, the time, and the offset from UTC, such as `2026-12-28T09:30:00+09:00`."
+msgstr "`2026-12-28T09:30:00+09:00`のような、日付と時刻と、協定世界時(UTC)との時差です。"
+
+#: src/time.md
+msgid "[`Date`](#date)"
+msgstr "[`Date`](#date)"
+
+#: src/time.md
+msgid "A date without the time, such as `2026-12-28`."
+msgstr "`2026-12-28`のような、時刻のない日付です。"
+
+#: src/time.md
+msgid "[`Weekday`](#weekday)"
+msgstr "[`Weekday`](#weekday)"
+
+#: src/time.md
+msgid "The day of the week."
+msgstr "曜日です。"
+
+#: src/time.md
 msgid "`Duration`"
 msgstr "`Duration`"
+
+#: src/time.md
+msgid "\"{total:?}\""
+msgstr "\"{total:?}\""
+
+#: src/time.md
+msgid "// 90.5s\n"
+msgstr "// 90.5s\n"
+
+#: src/time.md
+msgid "It cannot be negative. If the right side of `-` is longer, it `panic!`s."
+msgstr "負の数にはなりません。`-`の右側の方が長い場合は、`panic!`します。"
 
 #: src/time.md
 msgid "`Duration::from_secs`"
@@ -4066,6 +6109,14 @@ msgstr "`Duration::from_nanos`"
 #: src/time.md
 msgid "Creates it from nanoseconds. If `nanos` is negative, it `panic!`s."
 msgstr "ナノ秒から作ります。`nanos`が負の数の場合は、`panic!`します。"
+
+#: src/time.md
+msgid "`Duration::from_secs_f64`"
+msgstr "`Duration::from_secs_f64`"
+
+#: src/time.md
+msgid "Creates it from seconds that include a fraction. If `secs` is negative, too large or `NaN`, it `panic!`s."
+msgstr "小数を含む秒数から作ります。`secs`が負の数の場合、大きすぎる場合、`NaN`の場合は、`panic!`します。"
 
 #: src/time.md
 msgid "`Duration::as_secs`"
@@ -4108,6 +6159,14 @@ msgid "Returns the seconds, including the fraction."
 msgstr "端数を含む秒を返します。"
 
 #: src/time.md
+msgid "`Duration::saturating_sub`"
+msgstr "`Duration::saturating_sub`"
+
+#: src/time.md
+msgid "Returns `self - other`, or 0 if `other` is longer."
+msgstr "`self - other`を返します。`other`の方が長い場合は、0を返します。"
+
+#: src/time.md
 msgid "`Instant`"
 msgstr "`Instant`"
 
@@ -4135,6 +6194,402 @@ msgstr "`Instant::elapsed`"
 msgid "Returns the time from `self` until now."
 msgstr "`self`から現在までの時間を返します。"
 
+#: src/time.md
+msgid "`DateTime`"
+msgstr "`DateTime`"
+
+#: src/time.md
+msgid "`==`, `<` and so on compare the points in time. `2026-12-28T09:30:00+09:00` is equal to `2026-12-28T00:30:00Z`."
+msgstr "`==`や`<`などは、時点を比べます。`2026-12-28T09:30:00+09:00`は、`2026-12-28T00:30:00Z`と等しくなります。"
+
+#: src/time.md
+msgid "`println!` shows it in the format of [RFC 3339](https://www.rfc-editor.org/rfc/rfc3339), and [`string::parse`](primitive/string.md#stringparse) accepts the same format. [`std::json`](json.md) also uses it. `Z` means the offset `+00:00`."
+msgstr "`println!`は、[RFC 3339](https://www.rfc-editor.org/rfc/rfc3339)の形式で表示します。[`string::parse`](primitive/string.md#stringparse)も、同じ形式の文字列を受け付けます。[`std::json`](json.md)でも、この形式を使います。`Z`は、時差が`+00:00`であることを表します。"
+
+#: src/time.md
+msgid "The year is from 1 to 9999, and the smallest unit is 100 nanoseconds."
+msgstr "年は1から9999までで、最小の単位は100ナノ秒です。"
+
+#: src/time.md
+msgid "`DateTime::now`"
+msgstr "`DateTime::now`"
+
+#: src/time.md
+msgid "Returns the current date and time, in the time zone of the computer."
+msgstr "現在の日付と時刻を、パソコンのタイムゾーンで返します。"
+
+#: src/time.md
+msgid "`DateTime::now_utc`"
+msgstr "`DateTime::now_utc`"
+
+#: src/time.md
+msgid "Returns the current date and time in UTC."
+msgstr "現在の日付と時刻を、UTCで返します。"
+
+#: src/time.md
+msgid "`DateTime::from_timestamp`"
+msgstr "`DateTime::from_timestamp`"
+
+#: src/time.md
+msgid "Creates it from the seconds since `1970-01-01T00:00:00Z`, which are called the Unix time. The result is in UTC. Returns `None` if the year is not from 1 to 9999."
+msgstr "`1970-01-01T00:00:00Z`からの秒数(Unix時間)から作ります。結果はUTCになります。年が1から9999までにならない場合は、`None`を返します。"
+
+#: src/time.md
+msgid "`DateTime::from_timestamp_millis`"
+msgstr "`DateTime::from_timestamp_millis`"
+
+#: src/time.md
+msgid "Creates it from the milliseconds since `1970-01-01T00:00:00Z`. The result is in UTC. Returns `None` if the year is not from 1 to 9999."
+msgstr "`1970-01-01T00:00:00Z`からのミリ秒数から作ります。結果はUTCになります。年が1から9999までにならない場合は、`None`を返します。"
+
+#: src/time.md
+msgid "`DateTime::timestamp`"
+msgstr "`DateTime::timestamp`"
+
+#: src/time.md
+msgid "Returns the seconds since `1970-01-01T00:00:00Z`, rounded down. It is negative before that time."
+msgstr "`1970-01-01T00:00:00Z`からの秒数を返します。小数は切り捨てます。それより前の場合は、負の数になります。"
+
+#: src/time.md
+msgid "`DateTime::timestamp_millis`"
+msgstr "`DateTime::timestamp_millis`"
+
+#: src/time.md
+msgid "Returns the milliseconds since `1970-01-01T00:00:00Z`, rounded down."
+msgstr "`1970-01-01T00:00:00Z`からのミリ秒数を返します。小数は切り捨てます。"
+
+#: src/time.md
+msgid "`DateTime::date`"
+msgstr "`DateTime::date`"
+
+#: src/time.md
+msgid "Returns the date without the time."
+msgstr "時刻を除いた日付を返します。"
+
+#: src/time.md
+msgid "`DateTime::year`"
+msgstr "`DateTime::year`"
+
+#: src/time.md
+msgid "Returns the year, from 1 to 9999."
+msgstr "年を、1から9999までの数で返します。"
+
+#: src/time.md
+msgid "`DateTime::month`"
+msgstr "`DateTime::month`"
+
+#: src/time.md
+msgid "Returns the month, from 1 to 12."
+msgstr "月を、1から12までの数で返します。"
+
+#: src/time.md
+msgid "`DateTime::day`"
+msgstr "`DateTime::day`"
+
+#: src/time.md
+msgid "Returns the day of the month, from 1 to 31."
+msgstr "日を、1から31までの数で返します。"
+
+#: src/time.md
+msgid "`DateTime::weekday`"
+msgstr "`DateTime::weekday`"
+
+#: src/time.md
+msgid "Returns the day of the week."
+msgstr "曜日を返します。"
+
+#: src/time.md
+msgid "`DateTime::hour`"
+msgstr "`DateTime::hour`"
+
+#: src/time.md
+msgid "Returns the hour, from 0 to 23."
+msgstr "時を、0から23までの数で返します。"
+
+#: src/time.md
+msgid "`DateTime::minute`"
+msgstr "`DateTime::minute`"
+
+#: src/time.md
+msgid "Returns the minute, from 0 to 59."
+msgstr "分を、0から59までの数で返します。"
+
+#: src/time.md
+msgid "`DateTime::second`"
+msgstr "`DateTime::second`"
+
+#: src/time.md
+msgid "Returns the second, from 0 to 59."
+msgstr "秒を、0から59までの数で返します。"
+
+#: src/time.md
+msgid "`DateTime::nanosecond`"
+msgstr "`DateTime::nanosecond`"
+
+#: src/time.md
+msgid "Returns the fraction of the second in nanoseconds, from 0 to 999999900."
+msgstr "秒の小数の部分を、0から999999900までのナノ秒で返します。"
+
+#: src/time.md
+msgid "`DateTime::offset_minutes`"
+msgstr "`DateTime::offset_minutes`"
+
+#: src/time.md
+msgid "Returns the offset from UTC in minutes. It is 540 for `+09:00`, and -210 for `-03:30`."
+msgstr "UTCとの時差を、分で返します。`+09:00`の場合は540、`-03:30`の場合は-210です。"
+
+#: src/time.md
+msgid "`DateTime::to_utc`"
+msgstr "`DateTime::to_utc`"
+
+#: src/time.md
+msgid "Converts it to the same point in time in UTC."
+msgstr "同じ時点の、UTCの日時に変換します。"
+
+#: src/time.md
+msgid "`DateTime::to_local`"
+msgstr "`DateTime::to_local`"
+
+#: src/time.md
+msgid "Converts it to the same point in time in the time zone of the computer."
+msgstr "同じ時点の、パソコンのタイムゾーンの日時に変換します。"
+
+#: src/time.md
+msgid "`DateTime::to_timezone`"
+msgstr "`DateTime::to_timezone`"
+
+#: src/time.md
+msgid "Converts it to the same point in time in the time zone `name`, such as `Asia/Tokyo` and `UTC`. Returns `None` if the operating system does not know the time zone."
+msgstr "同じ時点の、`Asia/Tokyo`や`UTC`のような、`name`のタイムゾーンの日時に変換します。OSにないタイムゾーンの場合は、`None`を返します。"
+
+#: src/time.md
+msgid "\"2026-07-01T12:00:00Z\""
+msgstr "\"2026-07-01T12:00:00Z\""
+
+#: src/time.md
+msgid "\"Asia/Tokyo\""
+msgstr "\"Asia/Tokyo\""
+
+#: src/time.md
+msgid "// 2026-07-01T21:00:00+09:00\n"
+msgstr "// 2026-07-01T21:00:00+09:00\n"
+
+#: src/time.md
+msgid "\"America/New_York\""
+msgstr "\"America/New_York\""
+
+#: src/time.md
+msgid "// 2026-07-01T08:00:00-04:00\n"
+msgstr "// 2026-07-01T08:00:00-04:00\n"
+
+#: src/time.md
+msgid "`DateTime::trunc_to_secs`"
+msgstr "`DateTime::trunc_to_secs`"
+
+#: src/time.md
+msgid "Discards the fraction of the second."
+msgstr "秒の小数の部分を切り捨てます。"
+
+#: src/time.md
+msgid "\"2026-12-28T09:30:00.123Z\""
+msgstr "\"2026-12-28T09:30:00.123Z\""
+
+#: src/time.md
+msgid "// 2026-12-28T09:30:00Z\n"
+msgstr "// 2026-12-28T09:30:00Z\n"
+
+#: src/time.md
+msgid "`DateTime::add`"
+msgstr "`DateTime::add`"
+
+#: src/time.md
+msgid "Returns the point in time after `duration`. The offset does not change. If the year exceeds 9999, it `panic!`s."
+msgstr "`duration`の後の時点を返します。時差は変わりません。年が9999を超える場合は、`panic!`します。"
+
+#: src/time.md
+msgid "\"2026-12-31T23:00:00Z\""
+msgstr "\"2026-12-31T23:00:00Z\""
+
+#: src/time.md
+msgid "// 2027-01-01T01:00:00Z\n"
+msgstr "// 2027-01-01T01:00:00Z\n"
+
+#: src/time.md
+msgid "`DateTime::sub`"
+msgstr "`DateTime::sub`"
+
+#: src/time.md
+msgid "Returns the point in time before `duration`. The offset does not change. If the year becomes smaller than 1, it `panic!`s."
+msgstr "`duration`の前の時点を返します。時差は変わりません。年が1より小さくなる場合は、`panic!`します。"
+
+#: src/time.md
+msgid "`DateTime::duration_since`"
+msgstr "`DateTime::duration_since`"
+
+#: src/time.md
+msgid "Returns the time from `earlier` to `self`. If `earlier` is later than `self`, it returns the time from `self` to `earlier` as `Err`. If it is longer than about 292 years, it `panic!`s."
+msgstr "`earlier`から`self`までの時間を返します。`earlier`の方が後の場合は、`self`から`earlier`までの時間を、`Err`として返します。約292年より長い場合は、`panic!`します。"
+
+#: src/time.md
+msgid "\"2026-12-28T12:00:00+09:00\""
+msgstr "\"2026-12-28T12:00:00+09:00\""
+
+#: src/time.md
+msgid "\"2026-12-28T10:30:00+09:00\""
+msgstr "\"2026-12-28T10:30:00+09:00\""
+
+#: src/time.md
+msgid "\"{} minutes left\""
+msgstr "\"{} minutes left\""
+
+#: src/time.md
+msgid "// 90 minutes left\n"
+msgstr "// 90 minutes left\n"
+
+#: src/time.md
+msgid "\"{} minutes late\""
+msgstr "\"{} minutes late\""
+
+#: src/time.md
+msgid "`Date`"
+msgstr "`Date`"
+
+#: src/time.md
+msgid "`println!` shows it in this format, and [`string::parse`](primitive/string.md#stringparse) accepts the same format. [`std::json`](json.md) also uses it. The year is from 1 to 9999."
+msgstr "`println!`は、この形式で表示します。[`string::parse`](primitive/string.md#stringparse)も、同じ形式の文字列を受け付けます。[`std::json`](json.md)でも、この形式を使います。年は1から9999までです。"
+
+#: src/time.md
+msgid "\"2028-01-31\""
+msgstr "\"2028-01-31\""
+
+#: src/time.md
+msgid "// 2028-02-01\n"
+msgstr "// 2028-02-01\n"
+
+#: src/time.md
+msgid "// 2028-02-29\n"
+msgstr "// 2028-02-29\n"
+
+#: src/time.md
+msgid "`Date::today`"
+msgstr "`Date::today`"
+
+#: src/time.md
+msgid "Returns the current date, in the time zone of the computer."
+msgstr "現在の日付を、パソコンのタイムゾーンで返します。"
+
+#: src/time.md
+msgid "`Date::from_ymd`"
+msgstr "`Date::from_ymd`"
+
+#: src/time.md
+msgid "Creates it from the year, the month and the day. Returns `None` if there is no such date."
+msgstr "年、月、日から作ります。存在しない日付の場合は、`None`を返します。"
+
+#: src/time.md
+msgid "`Date::year`"
+msgstr "`Date::year`"
+
+#: src/time.md
+msgid "`Date::month`"
+msgstr "`Date::month`"
+
+#: src/time.md
+msgid "`Date::day`"
+msgstr "`Date::day`"
+
+#: src/time.md
+msgid "`Date::day_of_year`"
+msgstr "`Date::day_of_year`"
+
+#: src/time.md
+msgid "Returns the day of the year, from 1 to 366."
+msgstr "1月1日からの日数を、1から366までの数で返します。"
+
+#: src/time.md
+msgid "`Date::weekday`"
+msgstr "`Date::weekday`"
+
+#: src/time.md
+msgid "`Date::add_days`"
+msgstr "`Date::add_days`"
+
+#: src/time.md
+msgid "Returns the date after `days` days. If `days` is negative, it is a date in the past. If the year is not from 1 to 9999, it `panic!`s."
+msgstr "`days`日後の日付を返します。`days`が負の数の場合は、過去の日付になります。年が1から9999までにならない場合は、`panic!`します。"
+
+#: src/time.md
+msgid "`Date::add_months`"
+msgstr "`Date::add_months`"
+
+#: src/time.md
+msgid "Returns the date after `months` months. If the month does not have the same day, it is the last day of the month. If `months` is negative, it is a date in the past. If the year is not from 1 to 9999, it `panic!`s."
+msgstr "`months`か月後の日付を返します。その月に同じ日がない場合は、月の最後の日になります。`months`が負の数の場合は、過去の日付になります。年が1から9999までにならない場合は、`panic!`します。"
+
+#: src/time.md
+msgid "`Date::add_years`"
+msgstr "`Date::add_years`"
+
+#: src/time.md
+msgid "Returns the date after `years` years. February 29 becomes February 28 if the year does not have it. If `years` is negative, it is a date in the past. If the year is not from 1 to 9999, it `panic!`s."
+msgstr "`years`年後の日付を返します。その年に2月29日がない場合は、2月28日になります。`years`が負の数の場合は、過去の日付になります。年が1から9999までにならない場合は、`panic!`します。"
+
+#: src/time.md
+msgid "`Date::days_since`"
+msgstr "`Date::days_since`"
+
+#: src/time.md
+msgid "Returns the number of the days from `other` to `self`. If `other` is later than `self`, it is negative."
+msgstr "`other`から`self`までの日数を返します。`other`の方が後の場合は、負の数になります。"
+
+#: src/time.md
+msgid "`Date::at_local`"
+msgstr "`Date::at_local`"
+
+#: src/time.md
+msgid "Adds the time in the time zone of the computer. Returns `None` if there is no such time, including the times that are skipped when daylight saving time starts. If the same time comes twice when it ends, it is the later one."
+msgstr "パソコンのタイムゾーンの時刻を付けます。存在しない時刻の場合は、`None`を返します。夏時間が始まる時に飛ばされる時刻も含みます。夏時間が終わる時に同じ時刻が2回ある場合は、後の方になります。"
+
+#: src/time.md
+msgid "`Date::at_utc`"
+msgstr "`Date::at_utc`"
+
+#: src/time.md
+msgid "Adds the time in UTC. Returns `None` if there is no such time."
+msgstr "UTCの時刻を付けます。存在しない時刻の場合は、`None`を返します。"
+
+#: src/time.md
+msgid "`Weekday`"
+msgstr "`Weekday`"
+
+#: src/time.md
+msgid "`Monday`: Monday."
+msgstr "`Monday`: 月曜日です。"
+
+#: src/time.md
+msgid "`Tuesday`: Tuesday."
+msgstr "`Tuesday`: 火曜日です。"
+
+#: src/time.md
+msgid "`Wednesday`: Wednesday."
+msgstr "`Wednesday`: 水曜日です。"
+
+#: src/time.md
+msgid "`Thursday`: Thursday."
+msgstr "`Thursday`: 木曜日です。"
+
+#: src/time.md
+msgid "`Friday`: Friday."
+msgstr "`Friday`: 金曜日です。"
+
+#: src/time.md
+msgid "`Saturday`: Saturday."
+msgstr "`Saturday`: 土曜日です。"
+
+#: src/time.md
+msgid "`Sunday`: Sunday."
+msgstr "`Sunday`: 日曜日です。"
+
 #: src/vec.md
 msgid "[`Vec`](#vec)"
 msgstr "[`Vec`](#vec)"
@@ -4156,16 +6611,16 @@ msgid "`Vec`"
 msgstr "`Vec`"
 
 #: src/vec.md
-msgid "// 13\n"
-msgstr "// 13\n"
+msgid "\"{v:?}\""
+msgstr "\"{v:?}\""
 
 #: src/vec.md
-msgid "// 10\n"
-msgstr "// 10\n"
+msgid "// [1, 2, 3]\n"
+msgstr "// [1, 2, 3]\n"
 
 #: src/vec.md
-msgid "`v[index]` reads or writes the value at `index`, which starts at 0. If `index` is out of range, a .NET exception is thrown."
-msgstr "`v[index]`で、`index`の位置の値を読み書きします。位置は0から始まります。`index`が範囲外の場合は、.NETの例外が発生します。"
+msgid "`v[index]` reads or writes the value at `index`, which starts at 0. If `index` is out of range, a .NET exception is thrown. To handle that case, use [`get`](#vecget), which returns `None`."
+msgstr "`v[index]`で、`index`の位置の値を読み書きします。位置は0から始まります。`index`が範囲外の場合は、.NETの例外が発生します。範囲外になる可能性がある場合は、`None`を返す[`get`](#vecget)を使います。"
 
 #: src/vec.md
 msgid "`Vec::new`"
@@ -4184,16 +6639,8 @@ msgid "`Vec::push`"
 msgstr "`Vec::push`"
 
 #: src/vec.md
-msgid "Adds a value to the end."
-msgstr "末尾に値を加えます。"
-
-#: src/vec.md
 msgid "`Vec::pop`"
 msgstr "`Vec::pop`"
-
-#: src/vec.md
-msgid "Removes the last value, and returns it. Returns `None` if it is empty."
-msgstr "最後の値を取り除いて返します。空の場合は、`None`を返します。"
 
 #: src/vec.md
 msgid "`Vec::insert`"
@@ -4232,24 +6679,209 @@ msgid "`Vec::clear`"
 msgstr "`Vec::clear`"
 
 #: src/vec.md
-msgid "Removes all values."
-msgstr "全ての値を取り除きます。"
-
-#: src/vec.md
 msgid "`Vec::into_iter`"
 msgstr "`Vec::into_iter`"
 
 #: src/vec.md
+#: src/primitive/array.md
 msgid "Creates an iterator that takes the values out one by one."
 msgstr "値を1つずつ取り出すイテレータを作ります。"
+
+#: src/vec.md
+msgid "`Vec::get`"
+msgstr "`Vec::get`"
+
+#: src/vec.md
+msgid "// -1\n"
+msgstr "// -1\n"
 
 #: src/vec.md
 msgid "`Vec::iter`"
 msgstr "`Vec::iter`"
 
 #: src/vec.md
+#: src/primitive/array.md
 msgid "Creates an iterator that copies the values one by one."
 msgstr "値を1つずつコピーするイテレータを作ります。"
+
+#: src/vec.md
+msgid "`Vec::from`"
+msgstr "`Vec::from`"
+
+#: src/vec.md
+msgid "Creates a `Vec` that contains the values of an array."
+msgstr "配列の値が入った`Vec`を作ります。"
+
+#: src/vec.md
+msgid "`Vec::is_empty`"
+msgstr "`Vec::is_empty`"
+
+#: src/vec.md
+msgid "`Vec::position`"
+msgstr "`Vec::position`"
+
+#: src/vec.md
+#: src/primitive/array.md
+msgid "Returns the index of the first value for which `f` returns `true`, or `None` if there is no such value."
+msgstr "`f`が`true`を返す最初の値の番号を返します。そのような値がない場合は`None`を返します。"
+
+#: src/vec.md
+msgid "\"bcd\""
+msgstr "\"bcd\""
+
+#: src/vec.md
+msgid "\"ef\""
+msgstr "\"ef\""
+
+#: src/vec.md
+msgid "// Some(1)\n"
+msgstr "// Some(1)\n"
+
+#: src/vec.md
+msgid "`Vec::extend`"
+msgstr "`Vec::extend`"
+
+#: src/vec.md
+msgid "// [1, 2, 3, 4, 5, 6]\n"
+msgstr "// [1, 2, 3, 4, 5, 6]\n"
+
+#: src/vec.md
+msgid "`Vec::retain`"
+msgstr "`Vec::retain`"
+
+#: src/vec.md
+msgid "If a .NET exception is thrown in `f`, no values are removed."
+msgstr "`f`の中で.NETの例外が発生した場合は、何も取り除きません。"
+
+#: src/vec.md
+msgid "// [2, 4]\n"
+msgstr "// [2, 4]\n"
+
+#: src/vec.md
+msgid "`Vec::swap`"
+msgstr "`Vec::swap`"
+
+#: src/vec.md
+#: src/primitive/array.md
+msgid "Swaps the values at `a` and `b`. If one of them is out of range, a .NET exception is thrown."
+msgstr "`a`番目と`b`番目の値を入れ替えます。範囲外の場合は、.NETの例外が発生します。"
+
+#: src/vec.md
+msgid "`Vec::reverse`"
+msgstr "`Vec::reverse`"
+
+#: src/vec.md
+#: src/primitive/array.md
+msgid "Reverses the order of the values."
+msgstr "値の順番を逆にします。"
+
+#: src/vec.md
+msgid "`Vec::sort_by`"
+msgstr "`Vec::sort_by`"
+
+#: src/vec.md
+msgid "Sorts the values in the order that `compare` decides."
+msgstr "`compare`で比べた順番に並べ替えます。"
+
+#: src/vec.md
+msgid "The order of the values for which it returns `Equal` does not change. If a .NET exception is thrown in it, the values are not sorted."
+msgstr "`Equal`を返した値の順番は変わりません。`compare`の中で.NETの例外が発生した場合は、並べ替えません。"
+
+#: src/vec.md
+msgid "// [3, 2, 1]\n"
+msgstr "// [3, 2, 1]\n"
+
+#: src/vec.md
+msgid "`Vec::sort_by_key`"
+msgstr "`Vec::sort_by_key`"
+
+#: src/vec.md
+msgid "Sorts the values in the order of what `key` returns, from the smallest one."
+msgstr "`key`が返す値の、小さい順に並べ替えます。"
+
+#: src/vec.md
+msgid "`key` is called once for each value. The order of the values that have the same key does not change."
+msgstr "`key`は、それぞれの値について1回だけ呼び出します。キーが同じ値の順番は変わりません。"
+
+#: src/vec.md
+msgid "\"ccc\""
+msgstr "\"ccc\""
+
+#: src/vec.md
+msgid "\"bb\""
+msgstr "\"bb\""
+
+#: src/vec.md
+msgid "\"d\""
+msgstr "\"d\""
+
+#: src/vec.md
+msgid "// [\"a\", \"d\", \"bb\", \"ccc\"]\n"
+msgstr "// [\"a\", \"d\", \"bb\", \"ccc\"]\n"
+
+#: src/vec.md
+msgid "`Vec::sort`"
+msgstr "`Vec::sort`"
+
+#: src/vec.md
+msgid "Sorts the values from the smallest one."
+msgstr "値を小さい順に並べ替えます。"
+
+#: src/vec.md
+msgid "The order of the values that are equal does not change."
+msgstr "等しい値の順番は変わりません。"
+
+#: src/vec.md
+msgid "`Vec::contains`"
+msgstr "`Vec::contains`"
+
+#: src/vec.md
+#: src/primitive/array.md
+msgid "Returns whether there is a value that is equal to `value`."
+msgstr "`value`と等しい値があるかを返します。"
+
+#: src/vec.md
+msgid "`Vec::dedup`"
+msgstr "`Vec::dedup`"
+
+#: src/vec.md
+msgid "Removes the values that are equal to the previous one. To remove all duplicates, sort the values first."
+msgstr "1つ前の値と等しい値を取り除きます。重複を全て取り除く場合は、先に並べ替えてください。"
+
+#: src/vec.md
+msgid "// [1, 2, 1]\n"
+msgstr "// [1, 2, 1]\n"
+
+#: src/vec.md
+msgid "`Vec::first`"
+msgstr "`Vec::first`"
+
+#: src/vec.md
+#: src/primitive/array.md
+msgid "Returns the first value, or `None` if it is empty."
+msgstr "最初の値を返します。空の場合は`None`を返します。"
+
+#: src/vec.md
+msgid "`Vec::last`"
+msgstr "`Vec::last`"
+
+#: src/vec.md
+msgid "Returns the last value, or `None` if it is empty. To remove it, use [`pop`](#vecpop)."
+msgstr "最後の値を返します。空の場合は`None`を返します。取り除く場合は、[`pop`](#vecpop)を使います。"
+
+#: src/vec.md
+msgid "`Vec::join`"
+msgstr "`Vec::join`"
+
+#: src/vec.md
+#: src/primitive/array.md
+msgid "Converts the values to strings, and combines them with `separator` between them."
+msgstr "値を文字列に変換して、間に`separator`を入れてつなげます。"
+
+#: src/vec.md
+#: src/primitive/array.md
+msgid "// 1, 2, 3\n"
+msgstr "// 1, 2, 3\n"
 
 #: src/vec.md
 msgid "`IntoIter`"
@@ -4816,6 +7448,10 @@ msgid "// -3\n"
 msgstr "// -3\n"
 
 #: src/primitive/f64.md
+msgid "\"F2\""
+msgstr "\"F2\""
+
+#: src/primitive/f64.md
 msgid "See [Data types](../../syntax/data-types.html#floating-point-types) for details."
 msgstr "詳しくは、[データ型](../../syntax/data-types.html#浮動小数点数型)を見てください。"
 
@@ -4878,6 +7514,116 @@ msgstr "`char::is_numeric`"
 #: src/primitive/char.md
 msgid "Returns whether it is a number, including characters such as `½`."
 msgstr "数字かどうかを返します。`½`などの文字も含みます。"
+
+#: src/primitive/char.md
+msgid "`char::is_alphanumeric`"
+msgstr "`char::is_alphanumeric`"
+
+#: src/primitive/char.md
+msgid "Returns whether it is a letter or a number, including characters such as `½`."
+msgstr "文字か数字であるかを返します。数字には、`½`のような文字も含みます。"
+
+#: src/primitive/char.md
+msgid "`char::is_uppercase`"
+msgstr "`char::is_uppercase`"
+
+#: src/primitive/char.md
+msgid "Returns whether it is an uppercase letter."
+msgstr "大文字であるかを返します。"
+
+#: src/primitive/char.md
+msgid "`char::is_lowercase`"
+msgstr "`char::is_lowercase`"
+
+#: src/primitive/char.md
+msgid "Returns whether it is a lowercase letter."
+msgstr "小文字であるかを返します。"
+
+#: src/primitive/char.md
+msgid "`char::is_control`"
+msgstr "`char::is_control`"
+
+#: src/primitive/char.md
+msgid "Returns whether it is a control character, such as `'\\n'`."
+msgstr "`'\\n'`のような制御文字であるかを返します。"
+
+#: src/primitive/char.md
+msgid "`char::is_ascii`"
+msgstr "`char::is_ascii`"
+
+#: src/primitive/char.md
+msgid "Returns whether it is an ASCII character."
+msgstr "ASCIIの文字であるかを返します。"
+
+#: src/primitive/char.md
+msgid "`char::is_ascii_digit`"
+msgstr "`char::is_ascii_digit`"
+
+#: src/primitive/char.md
+msgid "Returns whether it is one of the digits from `0` to `9`."
+msgstr "`0`から`9`の数字であるかを返します。"
+
+#: src/primitive/char.md
+msgid "`char::is_ascii_alphabetic`"
+msgstr "`char::is_ascii_alphabetic`"
+
+#: src/primitive/char.md
+msgid "Returns whether it is one of the letters from `a` to `z` and from `A` to `Z`."
+msgstr "`a`から`z`か、`A`から`Z`の文字であるかを返します。"
+
+#: src/primitive/char.md
+msgid "`char::is_ascii_alphanumeric`"
+msgstr "`char::is_ascii_alphanumeric`"
+
+#: src/primitive/char.md
+msgid "Returns whether it is one of the letters from `a` to `z` and from `A` to `Z`, or the digits from `0` to `9`."
+msgstr "`a`から`z`か、`A`から`Z`の文字、または`0`から`9`の数字であるかを返します。"
+
+#: src/primitive/char.md
+msgid "`char::to_digit`"
+msgstr "`char::to_digit`"
+
+#: src/primitive/char.md
+msgid "Converts a digit in base `radix` to a number. Returns `None` if it is not a digit in that base. If `radix` is not from 2 to 36, it `panic!`s."
+msgstr "`radix`進数の数字を、数値に変換します。`radix`進数の数字ではない場合は、`None`を返します。`radix`が2から36でない場合は、`panic!`します。"
+
+#: src/primitive/char.md
+msgid "'7'"
+msgstr "'7'"
+
+#: src/primitive/char.md
+msgid "// Some(7)\n"
+msgstr "// Some(7)\n"
+
+#: src/primitive/char.md
+msgid "'f'"
+msgstr "'f'"
+
+#: src/primitive/char.md
+msgid "// Some(15)\n"
+msgstr "// Some(15)\n"
+
+#: src/primitive/char.md
+msgid "'8'"
+msgstr "'8'"
+
+#: src/primitive/char.md
+msgid "`char::to_uppercase`"
+msgstr "`char::to_uppercase`"
+
+#: src/primitive/char.md
+#: src/primitive/string.md
+msgid "Converts it to uppercase."
+msgstr "大文字に変換します。"
+
+#: src/primitive/char.md
+msgid "`char::to_lowercase`"
+msgstr "`char::to_lowercase`"
+
+#: src/primitive/char.md
+#: src/primitive/string.md
+msgid "Converts it to lowercase."
+msgstr "小文字に変換します。"
 
 #: src/primitive/char.md
 msgid "`char::is_whitespace`"
@@ -4952,20 +7698,108 @@ msgid "Returns whether it ends with `pattern`."
 msgstr "`pattern`で終わるかを返します。"
 
 #: src/primitive/string.md
+msgid "`string::find`"
+msgstr "`string::find`"
+
+#: src/primitive/string.md
+msgid "Returns the position of the first `pattern`, or `None` if it is not found."
+msgstr "最初の`pattern`の位置を返します。見つからない場合は、`None`を返します。"
+
+#: src/primitive/string.md
+msgid "\"key=value\""
+msgstr "\"key=value\""
+
+#: src/primitive/string.md
+msgid "\"=\""
+msgstr "\"=\""
+
+#: src/primitive/string.md
+msgid "\"key\""
+msgstr "\"key\""
+
+#: src/primitive/string.md
+msgid "`string::rfind`"
+msgstr "`string::rfind`"
+
+#: src/primitive/string.md
+msgid "Returns the position of the last `pattern`, or `None` if it is not found."
+msgstr "最後の`pattern`の位置を返します。見つからない場合は、`None`を返します。"
+
+#: src/primitive/string.md
+msgid "`string::get`"
+msgstr "`string::get`"
+
+#: src/primitive/string.md
+msgid "Returns the characters whose positions are in `range`, or `None` if `range` is out of range."
+msgstr "`range`の位置にある文字を返します。範囲外の場合は、`None`を返します。"
+
+#: src/primitive/string.md
+msgid "\"adelie\""
+msgstr "\"adelie\""
+
+#: src/primitive/string.md
+msgid "// Some(de)\n"
+msgstr "// Some(de)\n"
+
+#: src/primitive/string.md
+msgid "`string::parse`"
+msgstr "`string::parse`"
+
+#: src/primitive/string.md
+msgid "Converts it to a value of another type, such as a number. See [`FromStr`](../str.md#fromstr) for the types and the strings that can be converted."
+msgstr "数値などの、他の型の値に変換します。変換できる型と文字列は、[`FromStr`](../str.md#fromstr)を参照してください。"
+
+#: src/primitive/string.md
+msgid "\"4x\""
+msgstr "\"4x\""
+
+#: src/primitive/string.md
+msgid "\"1.5\""
+msgstr "\"1.5\""
+
+#: src/primitive/string.md
+msgid "`string::replace`"
+msgstr "`string::replace`"
+
+#: src/primitive/string.md
+msgid "Replaces every `from` with `to`. If `from` is empty, nothing is replaced."
+msgstr "全ての`from`を`to`に置き換えます。`from`が空の場合は、何も置き換えません。"
+
+#: src/primitive/string.md
+msgid "\"a-b-c\""
+msgstr "\"a-b-c\""
+
+#: src/primitive/string.md
+msgid "\"-\""
+msgstr "\"-\""
+
+#: src/primitive/string.md
+msgid "// a+b+c\n"
+msgstr "// a+b+c\n"
+
+#: src/primitive/string.md
+msgid "`string::repeat`"
+msgstr "`string::repeat`"
+
+#: src/primitive/string.md
+msgid "Repeats it `count` times. If `count` is negative, it `panic!`s."
+msgstr "`count`回繰り返した文字列を返します。`count`が負の数の場合は、`panic!`します。"
+
+#: src/primitive/string.md
+msgid "\"ab\""
+msgstr "\"ab\""
+
+#: src/primitive/string.md
+msgid "// ababab\n"
+msgstr "// ababab\n"
+
+#: src/primitive/string.md
 msgid "`string::to_uppercase`"
 msgstr "`string::to_uppercase`"
 
 #: src/primitive/string.md
-msgid "Converts it to uppercase."
-msgstr "大文字に変換します。"
-
-#: src/primitive/string.md
 msgid "`string::to_lowercase`"
 msgstr "`string::to_lowercase`"
-
-#: src/primitive/string.md
-msgid "Converts it to lowercase."
-msgstr "小文字に変換します。"
 
 #: src/primitive/string.md
 msgid "`string::trim`"
@@ -4992,12 +7826,100 @@ msgid "Removes the whitespace at the end."
 msgstr "末尾の空白を取り除きます。"
 
 #: src/primitive/string.md
+msgid "`string::strip_prefix`"
+msgstr "`string::strip_prefix`"
+
+#: src/primitive/string.md
+msgid "Returns the part after `prefix`, or `None` if it does not start with `prefix`."
+msgstr "`prefix`の後ろの部分を返します。`prefix`で始まらない場合は、`None`を返します。"
+
+#: src/primitive/string.md
+msgid "\"--name\""
+msgstr "\"--name\""
+
+#: src/primitive/string.md
+msgid "\"--\""
+msgstr "\"--\""
+
+#: src/primitive/string.md
+msgid "// Some(name)\n"
+msgstr "// Some(name)\n"
+
+#: src/primitive/string.md
+msgid "`string::strip_suffix`"
+msgstr "`string::strip_suffix`"
+
+#: src/primitive/string.md
+msgid "Returns the part before `suffix`, or `None` if it does not end with `suffix`."
+msgstr "`suffix`の前の部分を返します。`suffix`で終わらない場合は、`None`を返します。"
+
+#: src/primitive/string.md
 msgid "`string::split`"
 msgstr "`string::split`"
 
 #: src/primitive/string.md
 msgid "Splits it at every `separator`. If `separator` is empty, it is not split."
 msgstr "`separator`で分割します。`separator`が空の場合は、分割しません。"
+
+#: src/primitive/string.md
+msgid "`string::split_once`"
+msgstr "`string::split_once`"
+
+#: src/primitive/string.md
+msgid "Splits it at the first `separator`. Returns `None` if `separator` is not found."
+msgstr "最初の`separator`で2つに分けます。`separator`が見つからない場合は、`None`を返します。"
+
+#: src/primitive/string.md
+msgid "\"name=a=b\""
+msgstr "\"name=a=b\""
+
+#: src/primitive/string.md
+msgid "\"{key}: {value}\""
+msgstr "\"{key}: {value}\""
+
+#: src/primitive/string.md
+msgid "// name: a=b\n"
+msgstr "// name: a=b\n"
+
+#: src/primitive/string.md
+msgid "`string::rsplit_once`"
+msgstr "`string::rsplit_once`"
+
+#: src/primitive/string.md
+msgid "Splits it at the last `separator`. Returns `None` if `separator` is not found."
+msgstr "最後の`separator`で2つに分けます。`separator`が見つからない場合は、`None`を返します。"
+
+#: src/primitive/string.md
+msgid "`string::split_whitespace`"
+msgstr "`string::split_whitespace`"
+
+#: src/primitive/string.md
+msgid "Splits it at the whitespace. The result does not contain empty strings."
+msgstr "空白で分けます。結果に、空の文字列は含まれません。"
+
+#: src/primitive/string.md
+msgid "\" a  b\\tc \""
+msgstr "\" a  b\\tc \""
+
+#: src/primitive/string.md
+msgid "// [\"a\", \"b\", \"c\"]\n"
+msgstr "// [\"a\", \"b\", \"c\"]\n"
+
+#: src/primitive/string.md
+msgid "`string::lines`"
+msgstr "`string::lines`"
+
+#: src/primitive/string.md
+msgid "Splits it into lines, which end with `\\n` or `\\r\\n`. The results do not contain them."
+msgstr "行に分けます。行の終わりは`\\n`か`\\r\\n`で、結果には含まれません。"
+
+#: src/primitive/string.md
+msgid "\"a\\n\\nb\\r\\n\""
+msgstr "\"a\\n\\nb\\r\\n\""
+
+#: src/primitive/string.md
+msgid "// [\"a\", \"\", \"b\"]\n"
+msgstr "// [\"a\", \"\", \"b\"]\n"
 
 #: src/primitive/string.md
 msgid "`string::chars`"
@@ -5034,3 +7956,83 @@ msgstr "`string::to_string`"
 #: src/primitive/string.md
 msgid "Returns the same text."
 msgstr "同じ文字列を返します。"
+
+#: src/primitive/array.md
+msgid "Values of the same type in a row, whose number is fixed. See [Arrays](../../syntax/data-types.html#array-type)."
+msgstr "同じ型の値を並べたもので、数は変えられません。[配列型](../../syntax/data-types.html#array-type)を参照してください。"
+
+#: src/primitive/array.md
+msgid "To add and remove values, use [`Vec`](../vec.md#vec)."
+msgstr "値を追加したり取り除いたりする場合は、[`Vec`](../vec.md#vec)を使います。"
+
+#: src/primitive/array.md
+msgid "`array::len`"
+msgstr "`array::len`"
+
+#: src/primitive/array.md
+msgid "`array::into_iter`"
+msgstr "`array::into_iter`"
+
+#: src/primitive/array.md
+msgid "`array::get`"
+msgstr "`array::get`"
+
+#: src/primitive/array.md
+msgid "`array::iter`"
+msgstr "`array::iter`"
+
+#: src/primitive/array.md
+msgid "`array::first`"
+msgstr "`array::first`"
+
+#: src/primitive/array.md
+msgid "`array::last`"
+msgstr "`array::last`"
+
+#: src/primitive/array.md
+msgid "Returns the last value, or `None` if it is empty."
+msgstr "最後の値を返します。空の場合は`None`を返します。"
+
+#: src/primitive/array.md
+msgid "`array::contains`"
+msgstr "`array::contains`"
+
+#: src/primitive/array.md
+msgid "`array::position`"
+msgstr "`array::position`"
+
+#: src/primitive/array.md
+msgid "`array::swap`"
+msgstr "`array::swap`"
+
+#: src/primitive/array.md
+msgid "`array::reverse`"
+msgstr "`array::reverse`"
+
+#: src/primitive/array.md
+msgid "`array::sort`"
+msgstr "`array::sort`"
+
+#: src/primitive/array.md
+msgid "Sorts the values from the smallest one, in the same way as [`Vec::sort`](../vec.md#vecsort)."
+msgstr "[`Vec::sort`](../vec.md#vecsort)と同じように、値を小さい順に並べ替えます。"
+
+#: src/primitive/array.md
+msgid "`array::sort_by`"
+msgstr "`array::sort_by`"
+
+#: src/primitive/array.md
+msgid "Sorts the values in the order that `compare` decides, in the same way as [`Vec::sort_by`](../vec.md#vecsort_by)."
+msgstr "[`Vec::sort_by`](../vec.md#vecsort_by)と同じように、`compare`で比べた順番に並べ替えます。"
+
+#: src/primitive/array.md
+msgid "`array::sort_by_key`"
+msgstr "`array::sort_by_key`"
+
+#: src/primitive/array.md
+msgid "Sorts the values in the order of what `key` returns, in the same way as [`Vec::sort_by_key`](../vec.md#vecsort_by_key)."
+msgstr "[`Vec::sort_by_key`](../vec.md#vecsort_by_key)と同じように、`key`が返す値の順番に並べ替えます。"
+
+#: src/primitive/array.md
+msgid "`array::join`"
+msgstr "`array::join`"

@@ -133,16 +133,18 @@ use crate::program::assoc::assoc_name;
 use crate::program::class::ImplKind;
 use crate::program::object::OPERAND_PREFIX;
 use crate::program::types::{Float, Numeric, RRType, RefKind, Type};
+use crate::snippet::{macro_args, position, source_text};
 use crate::syntax::ast::{
-    BinaryOpKind, Builtin, FieldName, Node, NodeKind, Path, ShortCircuitOpKind, UnaryOpKind,
+    BinaryOpKind, Builtin, FieldName, FormatKind, FormatSpec, Node, NodeKind, Path,
+    ShortCircuitOpKind, UnaryOpKind,
 };
 use crate::syntax::builder::{
     new_array_node, new_array_ref_node, new_assign_node, new_binary_op_node, new_block_node,
     new_bool_node, new_builtin_call_node, new_call_value_node, new_cast_node, new_char_node,
     new_empty_node, new_field_node, new_float_node, new_function_call_node, new_let_node,
     new_method_call_node, new_num_node, new_path_node, new_range_node, new_repeat_node,
-    new_short_circuit_op_node, new_string_node, new_struct_expr_node, new_try_node, new_tuple_node,
-    new_unary_op_node, new_unit_node, new_variable_node,
+    new_semi_node, new_short_circuit_op_node, new_string_node, new_struct_expr_node, new_try_node,
+    new_tuple_node, new_unary_op_node, new_unit_node, new_variable_node,
 };
 use crate::syntax::keyword::Keyword;
 use crate::syntax::parser::Parser;
@@ -267,7 +269,7 @@ impl<'a> Parser<'a> {
     }
 
     /// 式の値を変数に入れて、その変数を使う式を返す
-    fn bind(&mut self, node: Node<'a>, stmts: &mut Vec<Node<'a>>) -> Node<'a> {
+    pub(super) fn bind(&mut self, node: Node<'a>, stmts: &mut Vec<Node<'a>>) -> Node<'a> {
         let token = node.token;
         let obj = self.declare_local(
             format!("{OPERAND_PREFIX}{}", crate::seq!()),
@@ -301,7 +303,7 @@ impl<'a> Parser<'a> {
                 let expr = self.bind_operands(*expr, has_effects, stmts);
                 new_unary_op_node(kind, expr, token)
             }
-            NodeKind::ArrayRef { expr, idx } => {
+            NodeKind::ArrayRef { expr, idx, .. } => {
                 let expr = self.bind_operands(*expr, has_effects, stmts);
                 let idx = if has_effects && !matches!(idx.kind, NodeKind::Integer { .. }) {
                     self.bind(*idx, stmts)
@@ -722,26 +724,72 @@ impl<'a> Parser<'a> {
                 self.at(begin..=begin),
                 &format!("cannot find macro `{name}` in this scope"),
             );
+            if name == "vec" {
+                self.at(begin..=begin)
+                    .help("use `Vec::from([..])` or `Vec::new()`");
+            }
+            if self.eat(TokenKind::OpenDelim(Delimiter::Bracket)) {
+                self.parse_array();
+                return new_empty_node();
+            }
         }
         self.expect(TokenKind::OpenDelim(Delimiter::Parenthesis));
         let args = self.parse_args();
+        let mut stmts = vec![];
         let args = match kind {
-            Some(Builtin::Print) if args.is_empty() => {
+            Some(Builtin::Print | Builtin::Eprint | Builtin::Format) if args.is_empty() => {
                 let message = "requires at least a format string argument";
                 e0000(self.at(begin..self.idx), message);
                 args
             }
-            Some(Builtin::Print | Builtin::Println | Builtin::Panic) => {
-                self.expand_format(args, begin)
-            }
+            Some(Builtin::Dbg) => return self.expand_dbg(args, begin),
+            Some(
+                Builtin::Print
+                | Builtin::Println
+                | Builtin::Eprint
+                | Builtin::Eprintln
+                | Builtin::Format
+                | Builtin::Panic,
+            ) => self.expand_format(args, begin, &mut stmts),
             Some(kind @ (Builtin::IncludeBytes | Builtin::IncludeDir | Builtin::IncludeStr)) => {
                 self.expand_include(kind, &args, begin)
             }
             _ => args,
         };
-        kind.map_or(new_empty_node(), |kind| {
-            new_builtin_call_node(kind, args, &self.tokens[begin..self.idx])
-        })
+        let token = &self.tokens[begin..self.idx];
+        let node = kind.map_or(new_empty_node(), |kind| {
+            new_builtin_call_node(kind, args, token)
+        });
+        if stmts.is_empty() {
+            return node;
+        }
+        stmts.push(node);
+        new_block_node(stmts, token)
+    }
+
+    /// `dbg!(f())`を、`{ let x = f(); eprintln!("[main.ad:2:5] f() = {:#?}", x); x }`に置き換える
+    fn expand_dbg(&mut self, mut args: Vec<Node<'a>>, begin: usize) -> Node<'a> {
+        let token = &self.tokens[begin..self.idx];
+        let arg = args.pop().filter(|_| args.is_empty());
+        let Some(arg) = arg else {
+            let message = "`dbg!` takes 1 argument, the value to show";
+            e0000(Location::new(&self.errors, token), message);
+            return new_empty_node();
+        };
+        let (position, expr) = (position(token), source_text(macro_args(token)));
+        let label = new_string_node(&format!("[{position}] {expr} = "), arg.token);
+        let mut stmts = vec![];
+        let value = self.bind(arg, &mut stmts);
+        let spec = FormatSpec {
+            kind: FormatKind::Debug,
+            is_alternate: true,
+            ..FormatSpec::default()
+        };
+        let shown =
+            new_builtin_call_node(Builtin::Formatted(spec), vec![value.clone()], value.token);
+        let write = new_builtin_call_node(Builtin::Eprintln, vec![label, shown], token);
+        stmts.extend([new_semi_node(write, token), value]);
+        new_block_node(stmts, token)
     }
 
     /// `include_str!`などのファイルを読み込んで、引数のパスを、文字列リテラルか、リソースの中の位置に置き換える
@@ -882,6 +930,7 @@ fn has_no_effects(node: &Node) -> bool {
         NodeKind::ArrayRef {
             expr: lhs,
             idx: rhs,
+            ..
         }
         | NodeKind::BinaryOp { lhs, rhs, .. } => has_no_effects(lhs) && has_no_effects(rhs),
         NodeKind::Struct { values, .. }

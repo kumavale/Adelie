@@ -19,6 +19,7 @@ fn sum(values: &[i32; 3]) -> i32 {
     total
 }
 fn length<T>(values: &[T; 3]) -> i32 { values.len() }
+fn at<T: Copy>(values: &[T; 3], i: i32) -> Option<T> { values.get(i) }
 fn repeat<T: Copy>(x: T) -> [T; 3] { [x; 3] }
 fn next(count: &mut i32) -> i32 { *count += 1; *count }
 fn set(a: &mut [i32; 2]) { a[0] = 9; }
@@ -103,6 +104,27 @@ fn nested() {
     assert_eq!(rows[1][0], 0);
 }
 
+// 範囲の外の場合は、`None`を返す
+fn get() {
+    let a = [1.5, 2.5];
+    assert_eq!(a.get(0), Some(1.5));
+    assert_eq!(a.get(1), Some(2.5));
+    for i in [2, 2147483647, -1, -2147483648] {
+        assert_eq!(a.get(i), None);
+    }
+    assert_eq!(names().get(1), Some("b"));
+    assert_eq!(names().get(2), None);
+    let empty: [i32; 0] = [];
+    assert_eq!(empty.get(0), None);
+    assert!([(); 2].get(1).is_some());
+    assert!([(); 2].get(2).is_none());
+    assert_eq!(at(&['a', 'b', 'c'], 2), Some('c'));
+    assert_eq!(at(&['a', 'b', 'c'], 3), None);
+    let grid = Grid { cells: [[1, 2, 3], [4, 5, 6]], name: "" };
+    assert_eq!(grid.cells[1].get(2), Some(6));
+    assert_eq!(a.len(), 2);
+}
+
 fn loops() {
     for row in [[1, 2], [3, 4]] {
         for x in row { print!("{x} "); }
@@ -154,6 +176,7 @@ fn main() {
     elements();
     references();
     nested();
+    get();
     loops();
     jumps();
     library();

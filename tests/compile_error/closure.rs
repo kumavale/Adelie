@@ -312,6 +312,7 @@ fn function_value() {
         ("Vec::len(&v)", "len", 53),
         ("Vec::pop(&mut v)", "pop", 53),
         ("Some(v).map(Vec::iter)", "iter", 65),
+        ("Vec::get(&v, 0)", "get", 53),
     ] {
         check(
             &format!("fn main() {{ let mut v = Vec::<i32>::new(); let _x = {expr}; }}"),

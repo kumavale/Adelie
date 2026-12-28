@@ -394,7 +394,12 @@ impl<'a> Program<'a> {
                 .filter(|(actual, expect)| self.conversion(actual, expect).is_none())
         });
         if let Some((actual, expect)) = &mismatch {
-            e0012(at, expect, actual);
+            if matches!(actual, Type::Ptr(..)) && !matches!(expect, Type::Ptr(..)) {
+                // 決まらない型を含む参照は、値の型ではなく、`&T`のような引数の型
+                e0012(at, actual, expect);
+            } else {
+                e0012(at, expect, actual);
+            }
         } else {
             e0000(at, message);
         }

@@ -5,7 +5,7 @@ use crate::analysis::typing::typing;
 use crate::error::{Result, e0000, e0029};
 use crate::program::Program;
 use crate::program::object::SymbolTable;
-use crate::program::types::{RRType, Type};
+use crate::program::types::{Numeric, RRType, Type};
 use crate::syntax::ast::{Access, Builtin, Node};
 use crate::syntax::token::Token;
 use std::cell::RefCell;
@@ -19,7 +19,13 @@ pub fn typing_builtin(
 ) -> Result<RRType> {
     match kind {
         Builtin::Assert => typing_builtin_assert(token, st, p, args),
-        Builtin::AssertEq => typing_builtin_assert_eq(token, st, p, args),
+        Builtin::AssertEq | Builtin::AssertNe => typing_builtin_assert_eq(token, st, p, args),
+        Builtin::Dbg => unreachable!(),
+        Builtin::Format => {
+            typing_printed_values(st, p, args)?;
+            Ok(RRType::new(Type::String))
+        }
+        Builtin::Formatted(_) => typing_formatted(st, p, args),
         Builtin::IncludeBytes => Ok(p.runtime_callee("embed::bytes", vec![]).result_type()),
         Builtin::IncludeDir => Ok(p.runtime_callee("embed::dir", vec![]).result_type()),
         Builtin::IncludeStr => Ok(RRType::new(Type::String)),
@@ -27,7 +33,7 @@ pub fn typing_builtin(
             typing_printed_values(st, p, args)?;
             Ok(RRType::new(Type::Never))
         }
-        Builtin::Print | Builtin::Println => {
+        Builtin::Print | Builtin::Println | Builtin::Eprint | Builtin::Eprintln => {
             typing_printed_values(st, p, args)?;
             Ok(RRType::new(Type::Unit))
         }
@@ -77,9 +83,21 @@ fn typing_printed_values(st: &RefCell<SymbolTable>, p: &Program, args: Vec<Node>
     Ok(())
 }
 
+/// `{:>8.2}`などで表示する値と、桁数と幅
+fn typing_formatted(st: &RefCell<SymbolTable>, p: &Program, args: Vec<Node>) -> Result<RRType> {
+    for (i, arg) in args.into_iter().enumerate() {
+        let ty = typing(arg, st, p, Access::Value)?;
+        if i > 0 && !matches!(ty.get_type(), Type::Ptr(..)) {
+            type_inference(p, &RRType::new(Type::Numeric(Numeric::I32)), &ty);
+        }
+    }
+    Ok(RRType::new(Type::String))
+}
+
 fn typing_builtin_read_line(token: &[Token], p: &Program, args: Vec<Node>) -> Result<RRType> {
     if !args.is_empty() {
         e0000(p.at(token), "`read_line!` takes no arguments");
+        return Err(());
     }
-    Ok(RRType::new(Type::String))
+    Ok(p.runtime_callee("read_line", vec![]).rettype)
 }

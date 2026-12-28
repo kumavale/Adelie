@@ -36,7 +36,7 @@ pub(super) fn gen_il_assign(token: &[Token], p: &Program, lhs: Node, rhs: Node) 
             let parent_ty = gen_il_receiver(expr.into_dereferenced(&derefs), p)?;
             gen_il_assign_field(token, p, &parent_ty, &ident, rhs, &target)?;
         }
-        NodeKind::ArrayRef { expr, idx } => {
+        NodeKind::ArrayRef { expr, idx, .. } => {
             gen_il_store_element(token, p, *expr, *idx, rhs, &target)?
         }
         NodeKind::UnaryOp {
@@ -238,6 +238,8 @@ fn foreign_cast_inst(p: &Program, from: &Type, to: &Type) -> Option<Inst> {
     None
 }
 
+const DEREF_HELP: &str = "add `*` to use the value that the reference points to";
+
 pub(super) fn gen_il_unaryop(
     token: &[Token],
     p: &Program,
@@ -254,10 +256,18 @@ pub(super) fn gen_il_unaryop(
                     push_il_wrap(p, &ty.get_type());
                 }
                 Type::Never => (),
-                ty => e0000(
-                    p.at(token),
-                    &format!("cannot apply unary operator `!` to type `{ty}`"),
-                ),
+                ty => {
+                    e0000(
+                        p.at(token),
+                        &format!("cannot apply unary operator `!` to type `{ty}`"),
+                    );
+                    if matches!(&ty, Type::Ptr(..))
+                        && matches!(ty.auto_deref(), Type::Bool | Type::Numeric(_))
+                    {
+                        p.at(token).help(DEREF_HELP);
+                    }
+                    return Err(());
+                }
             }
             Ok(ty)
         }
@@ -267,6 +277,7 @@ pub(super) fn gen_il_unaryop(
                 ty if ty.is_unsigned() => {
                     e0021(p.at(token), &ty);
                     p.at(token).help("unsigned values cannot be negated");
+                    return Err(());
                 }
                 Type::Numeric(_) | Type::Float(_) => {
                     p.push_il(Inst::Neg);
@@ -281,6 +292,7 @@ pub(super) fn gen_il_unaryop(
                     if let Some(help) = suggest_operand(p, StdTrait::Neg, &ty, &ty) {
                         p.at(token).help(&help);
                     }
+                    return Err(());
                 }
             }
             Ok(ty)
@@ -424,7 +436,7 @@ pub fn report_mismatched_operands(at: Location, lhs: &Type, rhs: &Type) {
     if let (Type::Ptr(_, ty), other) | (other, Type::Ptr(_, ty)) = (lhs, rhs)
         && ty.get_type().unify(other).is_some()
     {
-        at.help("add `*` to use the value that the reference points to");
+        at.help(DEREF_HELP);
     }
 }
 
@@ -483,15 +495,25 @@ fn suggest_operand(p: &Program, of_trait: StdTrait, ltype: &Type, rtype: &Type) 
     let (lvalue, rvalue) = (ltype.clone().auto_deref(), rtype.clone().auto_deref());
     let is_implemented = p.implements(&lvalue, of_trait);
     if lvalue.unify(&rvalue).is_none() {
-        return is_implemented.then(|| {
-            format!(
+        // `date + duration`のように、演算子と同じ名前のメソッドがある場合
+        let name = &p.find_trait(&of_trait.ty())?.functions[0].name;
+        let methods = p.find_methods(&RRType::new(lvalue), name, &[]);
+        let is_method = methods.is_ok_and(|methods| {
+            methods
+                .iter()
+                .any(|method| method.params.iter().any(|ty| ty.get_type() == rvalue))
+        });
+        return if is_implemented {
+            Some(format!(
                 "both operands of `{}` must have the same type",
                 of_trait.operator()
-            )
-        });
+            ))
+        } else {
+            is_method.then(|| format!("call the method instead: `x.{name}(y)`"))
+        };
     }
     if is_implemented {
-        return Some("add `*` to use the value that the reference points to".to_string());
+        return Some(DEREF_HELP.to_string());
     }
     if let Type::Box(ty) = &lvalue
         && p.implements(&ty.get_type(), of_trait)
@@ -560,6 +582,9 @@ pub(super) fn gen_il_binaryop(
             (Type::Numeric(_), Type::Numeric(_) | Type::Never)
         ) {
             e0024(p.at(token), kind, &ltype, &rtype);
+            if matches!(ltype, Type::Ptr(..)) || matches!(rtype, Type::Ptr(..)) {
+                p.at(token).help(DEREF_HELP);
+            }
             return Err(());
         }
         if matches!(rtype, Type::Numeric(ty) if ty.is_long()) {

@@ -1,9 +1,83 @@
-//! The errors of files and communication.
+//! The standard input, and the errors of files and communication.
+//!
+//! ```rust,no_run
+//! use std::io;
+//!
+//! fn main() {
+//!     let mut total = 0;
+//!     for line in io::stdin().lines() {
+//!         total += line.unwrap().parse::<i32>().unwrap_or(0);
+//!     }
+//!     println!(total);
+//! }
+//! ```
+//!
+//! ```sh
+//! adelie run -q main.ad < numbers.txt
+//! ```
+//!
+//! To write to the standard output, use [`print!`](builtin.md#print) and [`println!`](builtin.md#println).
 
 use crate::exception::catch;
+use crate::rt;
+use System::Console;
+
+/// Returns the standard input, which is the text entered in the terminal, a file, or the output of another program.
+pub fn stdin() -> Stdin { Stdin {} }
+
+/// The standard input, created by [`stdin`](#stdin).
+///
+/// The text is read in the encoding of the console, which depends on the settings of Windows. On the other systems, it
+/// is usually UTF-8.
+#[derive(Copy, Clone)]
+pub struct Stdin {}
+
+impl Stdin {
+    /// Reads the next line, without the line break. Returns `None` at the end of the input. It waits until the line is
+    /// entered.
+    ///
+    /// ```rust,no_run
+    /// use std::io;
+    ///
+    /// fn main() {
+    ///     print!("Name: ");
+    ///     match io::stdin().read_line().unwrap() {
+    ///         Some(name) => println!("Hello, {name}!"),
+    ///         None => println!("No name"),
+    ///     }
+    /// }
+    /// ```
+    ///
+    /// [`read_line!`](builtin.md#read_line) does the same, but throws a .NET exception if it cannot read the input.
+    pub fn read_line(&self) -> Result<Option<string>, Error> { run(rt::read_line) }
+
+    /// Reads the rest of the text.
+    pub fn read_to_string(&self) -> Result<string, Error> { run(|| Console::get_In().ReadToEnd()) }
+
+    /// Creates an iterator that reads the rest of the text line by line.
+    pub fn lines(self) -> Lines { Lines { stdin: self } }
+
+    /// Returns whether the text is entered in a terminal. It is `false` if a file or the output of another program is
+    /// used.
+    pub fn is_terminal(&self) -> bool { !Console::get_IsInputRedirected() }
+}
+
+/// The iterator created by [`Stdin::lines`](#stdinlines).
+pub struct Lines { stdin: Stdin }
+
+impl Iterator for Lines {
+    type Item = Result<string, Error>;
+    fn next(&mut self) -> Option<Result<string, Error>> {
+        match self.stdin.read_line() {
+            Ok(Some(line)) => Some(Ok(line)),
+            Ok(None) => None,
+            Err(error) => Some(Err(error)),
+        }
+    }
+}
 
 /// The kind of an [`Error`](#error).
-#[derive(Copy, Clone, Eq)]
+#[derive(Copy, Clone, Debug, Eq)]
 pub enum ErrorKind {
     /// The file, the directory or the name of the other computer does not exist.
     NotFound,

@@ -279,7 +279,7 @@ impl Library {
             is_static: method.is_static() || is_ctor,
             is_ctor,
             borrows_self: false,
-            is_extension: false,
+            extends: None,
             is_external: false,
             lang: None,
         };

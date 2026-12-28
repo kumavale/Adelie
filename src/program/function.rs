@@ -77,6 +77,11 @@ impl<'a> Function<'a> {
         }
     }
 
+    /// 標準ライブラリの`impl<T> Vec<T>`か`impl<T> [T; _]`の関数か。1つ目の型引数は、要素の型になる
+    pub fn extends_elements(&self) -> bool {
+        matches!(self.extends, Some(Type::Vec(_) | Type::Array(..)))
+    }
+
     /// 標準ライブラリの関数で、本体が`std.il`にあるか
     pub fn is_external(&self) -> bool {
         !self.has_body && !self.is_trait_fn

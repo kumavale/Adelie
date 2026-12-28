@@ -9,13 +9,15 @@ To compare the structs and enums that you define with `==`, calculate with `+`, 
 | [`Default`](#default)                                      | Create a fixed initial value with `T::default()`                                        | Yes            |
 | [`Eq`](#eq-and-ord)                                        | Compare with `==` and `!=`                                                              | Yes            |
 | [`Ord`](#eq-and-ord)                                       | Compare with `<`, `<=`, `>` and `>=`                                                    | Yes            |
+| [`Hash`](../std/hash.html)                                 | Use the value as a key of [`HashMap`](data-types.md#other-collections)                  | Yes            |
 | [`Display`](#display)                                      | Show the value with `println!` and so on, and convert it to a string with `to_string()` | No             |
+| [`Debug`](#debug)                                          | Show the contents with `{:?}`, to find mistakes                                         | Yes            |
 | [`Drop`](#drop)                                            | Do something when the value is not used anymore                                         | No             |
 | [`Add`, `Sub`, `Mul`, `Div`, `Rem`, `Neg`](#operators)     | Calculate with `+`, `-`, `*`, `/` and `%`                                               | No             |
 | [`Iterator`](iterator.md)                                  | Take the values out one by one with `for`, and use `map` and so on                      | No             |
 | [`ToJson`, `FromJson`](../std/json.html) | Convert to and from JSON                                                                | Yes            |
 
-Import the names of the operator traits, `ToJson` and `FromJson` before using them, as in `use std::ops::Add;`. This is not necessary to derive them. The other traits can be used without `use`.
+Import the names of the operator traits, `Debug`, `Hash`, `ToJson` and `FromJson` before using them, as in `use std::ops::Add;`. This is not necessary to derive them. The other traits can be used without `use`.
 
 ## Deriving traits
 
@@ -209,7 +211,7 @@ fn main() {
 
 ## Display
 
-For `Display`, write the function `to_string`. It is used when the value is shown with `println!`, `print!`, `panic!` and `assert_eq!`.
+For `Display`, write the function `to_string`. It is used when the value is shown with `println!`, `print!`, `panic!` and so on.
 
 ```rust
 struct Point { x: i32, y: i32 }
@@ -225,6 +227,31 @@ fn main() {
     println!(a.to_string().len());  // 6
 }
 ```
+
+## Debug
+
+`{:?}` shows the contents of a value. For the structs and enums that you define, write `#[derive(Debug)]`. `{:#?}` shows each field in its own line.
+
+```rust
+#[derive(Debug, Eq)]
+struct Point { x: i32, y: i32 }
+fn main() {
+    let points = [Point { x: 1, y: 2 }, Point { x: 3, y: 4 }];
+    println!("{:?}", points);  // [Point { x: 1, y: 2 }, Point { x: 3, y: 4 }]
+    println!("{:?}", Some("a"));  // Some("a")
+    assert_eq!(points[0], points[1]);
+}
+```
+
+`assert_eq!` uses it to show the values, and `unwrap()` of `Result` uses it to show the error.
+
+```text
+panicked at 'assertion `left == right` failed
+  left: Point { x: 1, y: 2 }
+ right: Point { x: 3, y: 4 }', main.ad:7:5
+```
+
+A type that implements only `Display` is shown in the same way as `{}`. To choose what to show, such as to hide a password, implement [`std::fmt::Debug`](../std/fmt.html#formatter) yourself.
 
 ## Drop
 
@@ -396,16 +423,16 @@ fn main() {
 
 ## Types that already implement them
 
-| Type                              | `Copy` | `Clone` | `Default` | `Eq`       | `Ord` | `Display` |
-| :-------------------------------- | :----: | :-----: | :-------: | :--------: | :---: | :-------: |
-| Numbers, `bool`, `char`, `string` | Yes    | Yes     | Yes       | Yes        | Yes   | Yes       |
-| `()`                              | Yes    | Yes     | Yes       | Yes        | Yes   | Yes       |
-| `(T, U)`                          | Yes    | Yes     | Yes       | Yes        | Yes   | No        |
-| `[T; N]`                          | No     | Yes     | No        | Yes        | Yes   | No        |
-| `Vec<T>`                          | No     | Yes     | Yes       | Yes        | Yes   | No        |
-| `Box<T>`                          | No     | Yes     | Yes       | Yes        | Yes   | Yes       |
-| Function types                    | Yes    | Yes     | No        | No         | No    | No        |
-| Types of .NET libraries           | Yes    | Yes     | No        | Only enums | No    | No        |
+| Type                              | `Copy` | `Clone` | `Default` | `Eq`       | `Ord` | `Display` | `Debug` |
+| :-------------------------------- | :----: | :-----: | :-------: | :--------: | :---: | :-------: | :-----: |
+| Numbers, `bool`, `char`, `string` | Yes    | Yes     | Yes       | Yes        | Yes   | Yes       | Yes     |
+| `()`                              | Yes    | Yes     | Yes       | Yes        | Yes   | Yes       | Yes     |
+| `(T, U)`                          | Yes    | Yes     | Yes       | Yes        | Yes   | No        | Yes     |
+| `[T; N]`                          | No     | Yes     | No        | Yes        | Yes   | No        | Yes     |
+| `Vec<T>`                          | No     | Yes     | Yes       | Yes        | Yes   | No        | Yes     |
+| `Box<T>`                          | No     | Yes     | Yes       | Yes        | Yes   | Yes       | Yes     |
+| Function types                    | Yes    | Yes     | No        | No         | No    | No        | No      |
+| Types of .NET libraries           | Yes    | Yes     | No        | Only enums | No    | No        | No      |
 
 For tuples, `[T; N]`, `Vec<T>` and `Box<T>`, the types that they contain must implement the same trait. However, `Default` of `Vec<T>` can be used with any `T`.
 
@@ -427,4 +454,4 @@ fn main() {
 }
 ```
 
-> The implementations of `Eq` and `Ord` are not used in comparisons inside .NET libraries, such as when a `Dictionary` looks for a key.
+> The implementations of `Eq` and `Ord` are not used in comparisons inside .NET libraries, such as when a `Dictionary` looks for a key. [`HashMap`](data-types.md#other-collections) uses `Eq`.

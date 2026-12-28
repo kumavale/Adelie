@@ -93,6 +93,9 @@ pub enum Access {
     Reference,
 }
 
+/// `x[i]`で呼び出す、標準ライブラリの型の関数。参照を返す
+pub const INDEX_METHOD: &str = "index";
+
 impl Access {
     /// `ty`型の式の場合に、値ではなくアドレスを使うか
     pub fn needs_address(self, ty: &Type) -> bool {
@@ -114,22 +117,60 @@ pub struct Node<'a> {
 impl<'a> Node<'a> {
     /// 場所を表す式かどうか。それ以外の式の値は、アドレスを得るために一時変数に格納する必要がある
     pub fn is_place(&self) -> bool {
-        matches!(
+        self.place_test()()
+    }
+
+    /// `is_place`の結果を返す関数。`x[i]`の結果は型検査で決まるので、型検査の後で使う
+    pub fn place_test(&self) -> impl Fn() -> bool + use<> {
+        let is_place = matches!(
             self.kind,
-            NodeKind::Variable { .. } | NodeKind::Field { .. } | NodeKind::ArrayRef { .. }
-        )
+            NodeKind::Variable { .. } | NodeKind::Field { .. }
+        );
+        let callee = match &self.kind {
+            NodeKind::ArrayRef { callee, .. } => Some(Rc::clone(callee)),
+            _ => None,
+        };
+        move || {
+            is_place
+                || callee
+                    .as_ref()
+                    .is_some_and(|callee| callee.borrow().is_none())
+        }
     }
 
     /// `*x`も含めて、変数か、その一部を表す式か。それ以外の式の値は、どこかに入れない限り、使い終わったことになる
     pub fn denotes_place(&self) -> bool {
-        self.is_place()
-            || matches!(
-                self.kind,
-                NodeKind::UnaryOp {
+        matches!(
+            self.kind,
+            NodeKind::Variable { .. }
+                | NodeKind::Field { .. }
+                | NodeKind::ArrayRef { .. }
+                | NodeKind::UnaryOp {
                     kind: UnaryOpKind::Deref,
                     ..
                 }
-            )
+        )
+    }
+
+    /// `map[&key]`の場合は、同じ意味の`*map.index(&key)`を返す。型が決まった後に使う
+    pub fn index_call(&self) -> Option<Self> {
+        let NodeKind::ArrayRef { expr, idx, callee } = &self.kind else {
+            return None;
+        };
+        callee.borrow().as_ref()?;
+        let call = Node {
+            kind: NodeKind::Method {
+                expr: expr.clone(),
+                ident: INDEX_METHOD.to_string(),
+                generics: None,
+                args: vec![(**idx).clone()],
+                scope: Rc::from([]),
+                callee: Rc::clone(callee),
+                derefs: Derefs::default(),
+            },
+            token: self.token,
+        };
+        Some(new_unary_op_node(UnaryOpKind::Deref, call, self.token))
     }
 
     /// 式の途中の値を、コンパイラが作った変数に入れる文か。
@@ -324,6 +365,8 @@ pub enum NodeKind<'a> {
     ArrayRef {
         expr: Box<Node<'a>>,
         idx: Box<Node<'a>>,
+        /// `map[&key]`のように、標準ライブラリの型の`index`を呼び出す場合の関数。型検査で決まる
+        callee: CalleeCell,
     },
     /// `enum`の値と、.NETの静的なフィールドと、呼び出さずに値として使う関数
     Path {
@@ -470,6 +513,15 @@ pub struct FieldName<'a> {
 pub enum Builtin {
     Assert,
     AssertEq,
+    AssertNe,
+    /// 構文解析で、`Eprintln`を使う式に置き換える
+    Dbg,
+    Eprint,
+    Eprintln,
+    Format,
+    /// `{:>8.2}`などで表示する値を、文字列に変換する。引数は、値、桁数、幅の順番に並ぶ。
+    /// 桁数と幅は、`Count::Argument`の場合だけある
+    Formatted(FormatSpec),
     IncludeBytes,
     IncludeDir,
     IncludeStr,
@@ -480,9 +532,14 @@ pub enum Builtin {
 }
 
 /// 組み込み関数の名前。説明は、`library/std/builtin.ad`に書く
-pub const BUILTINS: [(&str, Builtin); 9] = [
+pub const BUILTINS: [(&str, Builtin); 14] = [
     ("assert", Builtin::Assert),
     ("assert_eq", Builtin::AssertEq),
+    ("assert_ne", Builtin::AssertNe),
+    ("dbg", Builtin::Dbg),
+    ("eprint", Builtin::Eprint),
+    ("eprintln", Builtin::Eprintln),
+    ("format", Builtin::Format),
     ("include_bytes", Builtin::IncludeBytes),
     ("include_dir", Builtin::IncludeDir),
     ("include_str", Builtin::IncludeStr),
@@ -491,6 +548,71 @@ pub const BUILTINS: [(&str, Builtin); 9] = [
     ("println", Builtin::Println),
     ("read_line", Builtin::ReadLine),
 ];
+
+/// 書式文字列の、`{:>8.2}`の`:`より後ろ
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct FormatSpec {
+    pub kind: FormatKind,
+    /// 幅に足りない部分を埋める、`char`型の文字
+    pub fill: u16,
+    /// 書いていない場合は、数値は右、他の値は左に寄せる
+    pub align: Option<Align>,
+    /// `+`
+    pub has_plus: bool,
+    /// `#`
+    pub is_alternate: bool,
+    /// `0`
+    pub has_zeros: bool,
+    pub width: Count,
+    pub precision: Count,
+}
+
+impl Default for FormatSpec {
+    fn default() -> Self {
+        FormatSpec {
+            kind: FormatKind::Display,
+            fill: b' '.into(),
+            align: None,
+            has_plus: false,
+            is_alternate: false,
+            has_zeros: false,
+            width: Count::None,
+            precision: Count::None,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FormatKind {
+    Display,
+    /// `{:?}`
+    Debug,
+    /// `{:b}`
+    Binary,
+    /// `{:o}`
+    Octal,
+    /// `{:x}`
+    LowerHex,
+    /// `{:X}`
+    UpperHex,
+}
+
+/// 値は、`library/std/rt.ad`の`fmt`に渡す
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Align {
+    Left,
+    Center,
+    Right,
+}
+
+/// 幅か桁数
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Count {
+    None,
+    Literal(i32),
+    /// `{:width$}`のように、引数か変数で指定する
+    Argument,
+}
 
 impl Builtin {
     /// `name!(..)`の`name`から探す

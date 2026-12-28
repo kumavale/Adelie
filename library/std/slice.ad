@@ -1,0 +1,91 @@
+// `Vec`と配列などの、共通の処理
+
+use crate::rt;
+use crate::vec::IntoIter;
+
+/// 値が並んでいて、番号で指定できる型
+pub trait Slice {
+    type Item;
+
+    fn len_of(&self) -> i32;
+    fn at(&self, index: i32) -> &Self::Item;
+    fn at_mut(&mut self, index: i32) -> &mut Self::Item;
+}
+
+/// `Vec`と配列以外で、`for`で値を取り出せる型
+pub trait Collection {
+    type Item;
+
+    /// `index`番目か、その後にある、最初の値の番号。ない場合は、負の数を返す
+    fn next_index(&self, index: i32) -> i32;
+    /// `for x in &items`の`x`。`index`は、`next_index`が返した番号
+    fn at(&self, index: i32) -> &Self::Item;
+    /// `for x in items`で、値を取り出すイテレータ
+    fn into_items(self) -> IntoIter<Self::Item>;
+}
+
+impl<T> Slice for Vec<T> {
+    type Item = T;
+
+    #[inline] fn len_of(&self) -> i32 { self.len() }
+    #[inline] fn at(&self, index: i32) -> &T { &self[index] }
+    #[inline] fn at_mut(&mut self, index: i32) -> &mut T { &mut self[index] }
+}
+
+impl<T> Slice for [T; _] {
+    type Item = T;
+
+    #[inline] fn len_of(&self) -> i32 { self.len() }
+    #[inline] fn at(&self, index: i32) -> &T { &self[index] }
+    #[inline] fn at_mut(&mut self, index: i32) -> &mut T { &mut self[index] }
+}
+
+/// `keys`の小さい順に並べ替える。`keys`は、`items`のそれぞれの値に対応する
+pub fn sort_by_keys<S: Slice, K: Ord>(items: &mut S, keys: Vec<K>) {
+    let mut order = (0..keys.len()).collect();
+    rt::slice::sort_by(&mut order, |a: &i32, b: &i32| keys[*a].cmp(&keys[*b]));
+    reorder(items, order);
+}
+
+/// `i`番目に、元の`order[i]`番目の値を移す
+fn reorder<S: Slice>(items: &mut S, order: Vec<i32>) {
+    let mut order = order;
+    for start in 0..order.len() {
+        let mut i = start;
+        loop {
+            let from = order[i];
+            order[i] = i;
+            if from == start { break; }
+            rt::slice::swap(items, i, from);
+            i = from;
+        }
+    }
+}
+
+pub fn reverse<S: Slice>(items: &mut S) {
+    let len = items.len_of();
+    for i in 0..len / 2 { rt::slice::swap(items, i, len - 1 - i); }
+}
+
+pub fn position<S: Slice>(items: &S, f: fn(&S::Item) -> bool) -> Option<i32> {
+    for i in 0..items.len_of() {
+        if f(items.at(i)) { return Some(i); }
+    }
+    None
+}
+
+pub fn contains<S: Slice>(items: &S, value: &S::Item) -> bool where S::Item: Eq {
+    for i in 0..items.len_of() {
+        if items.at(i).eq(value) { return true; }
+    }
+    false
+}
+
+pub fn join<S: Slice>(items: &S, separator: string) -> string where S::Item: Display {
+    let mut text = System::Text::StringBuilder::.ctor();
+    for i in 0..items.len_of() {
+        if i > 0 { text.Append(separator); }
+        text.Append(items.at(i).to_string());
+    }
+    text.ToString()
+}

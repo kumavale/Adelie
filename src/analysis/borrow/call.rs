@@ -8,7 +8,8 @@ use crate::analysis::node_type::type_of;
 use crate::program::callee::{Callee, CalleeCell};
 use crate::program::member::VEC_METHODS;
 use crate::program::types::{RRType, RefKind, Type};
-use crate::syntax::ast::{Node, UnaryOpKind};
+use crate::standard::is_std;
+use crate::syntax::ast::{INDEX_METHOD, Node, UnaryOpKind};
 use crate::syntax::builder::new_unary_op_node;
 use crate::syntax::token::Token;
 
@@ -196,8 +197,7 @@ impl<'t> Lowering<'_, '_, 't> {
             let mut place = self.receiver(expr);
             // `readonly`のフィールドにある`Vec`の要素は、C#と同じように変更できる
             if matches!(receiver_ty, Some(Type::Vec(_)))
-                && (found.as_ref())
-                    .is_none_or(|callee| callee.of_trait.is_none() && !callee.is_extension)
+                && (found.as_ref()).is_none_or(|callee| callee.of_trait.is_none())
             {
                 _ = place.path.pop_if(|segment| *segment == Segment::ReadOnly);
             }
@@ -211,15 +211,22 @@ impl<'t> Lowering<'_, '_, 't> {
                 .map(|ty| Type::Ptr(kind, RRType::new(ty)));
             (Some(value), ty, arguments)
         };
-        let result = match found {
+        let result = match &found {
             Some(callee) => Some(callee.result_type().get_type()),
             // `v.pop()`などの結果は、要素を持つ
-            None if is_builtin_mut(ident) => receiver_ty,
+            None if is_builtin_mut(ident) => receiver_ty.clone(),
             None => None,
         };
-        let receiver = Passed::new(expr, value, ty);
-        let mut passed = vec![receiver];
-        passed.extend(arguments);
+        let is_index = ident == INDEX_METHOD
+            && matches!(&receiver_ty, Some(Type::Class(_, None, path, ..)) if is_std(path));
+        let mut passed = vec![Passed::new(expr, value, ty)];
+        if is_index {
+            // `map[&key]`の結果は、`key`を参照しない
+            let keys = arguments.into_iter().filter_map(|key| key.value);
+            keys.for_each(|key| self.emit(Step::Use(key)));
+        } else {
+            passed.extend(arguments);
+        }
         self.finish_call(token, passed, result)
     }
 

@@ -17,6 +17,15 @@ use std::rc::Rc;
 /// `library/std/rt.ad`の`vec`モジュールにある、`Vec`のメソッド
 pub const VEC_METHODS: [&str; 5] = ["pop", "insert", "remove", "truncate", "clear"];
 
+/// `library/std/rt.ad`の`vec`モジュールと`array`モジュールにある、`Vec`と配列のメソッド
+const ELEMENT_METHODS: [&str; 3] = ["into_iter", "iter", "get"];
+
+/// 中身がコンパイラにある、`Vec`の全てのメソッド
+pub fn all_vec_methods() -> impl Iterator<Item = &'static str> {
+    let methods = ["len", "push"].into_iter();
+    methods.chain(VEC_METHODS).chain(ELEMENT_METHODS)
+}
+
 /// 式の値として使った、クロージャか関数
 #[derive(Clone)]
 pub struct Callable {
@@ -138,8 +147,12 @@ impl<'a> Program<'a> {
     /// `ty`型の`impl`にある、`ident`という名前のメソッド
     pub fn find_own_method(&self, ty: &Type, ident: &str) -> Option<Callee> {
         let func = self.find_method(ty, ident)?;
-        let owner = func.extends.clone().unwrap_or_else(|| ty.clone());
-        Some(Callee::new(&func, Some(owner)))
+        Some(if func.extends_elements() {
+            Callee::of_element_type(&func, ty.clone())
+        } else {
+            let owner = func.extends.clone().unwrap_or_else(|| ty.clone());
+            Callee::new(&func, Some(owner))
+        })
     }
 
     /// `receiver`型の値で呼び出せる、`ident`という名前のメソッド。`impl`、.NETのライブラリ、`scope`で使えるトレイトの順番に探す。
@@ -175,17 +188,19 @@ impl<'a> Program<'a> {
     ) -> Result<Vec<Callee>, String> {
         let ty = &receiver.get_type();
         if let Some(item_ty) = ty.element()
-            && let "iter" | "into_iter" = ident
+            && ELEMENT_METHODS.contains(&ident)
         {
             // 型引数を受け取る型のメソッドは、まだ標準ライブラリに書けない
-            let name = match ty {
-                Type::Array(..) => "array::into_iter",
-                _ => "vec::into_iter",
+            let module = match ty {
+                Type::Array(..) => "array",
+                _ => "vec",
             };
-            return Ok(vec![Callee::into_iter(
-                &self.runtime_fn(name),
+            let takes_value = ident == "into_iter";
+            let name = if ident == "iter" { "into_iter" } else { ident };
+            return Ok(vec![Callee::of_elements(
+                &self.runtime_fn(&format!("{module}::{name}")),
                 &item_ty,
-                ident == "iter",
+                !takes_value,
             )]);
         }
         let is_param = matches!(ty, Type::Param(_));
@@ -267,6 +282,15 @@ impl<'a> Program<'a> {
     /// `path`が指す`def`が関数の場合は、その候補。中身がコンパイラにある関数は含まない
     pub fn callees(&self, path: &ItemPath, def: &Def) -> Option<Vec<Callee>> {
         Some(match def {
+            Def::Fn(func) if func.extends_elements() => {
+                let ty = func.extends.as_ref().unwrap();
+                let args = Self::owner_args(path, ty);
+                let owner = ty.substitute(TypeArgs {
+                    of_type: &[],
+                    of_method: &args,
+                });
+                vec![Callee::of_element_type(func, owner)]
+            }
             Def::Fn(func) => vec![Callee::new(func, func.extends.clone())],
             Def::Constructor(cl, index) => {
                 vec![Self::constructor(path, &cl.borrow(), *index).ok()?]
@@ -321,7 +345,11 @@ impl<'a> Program<'a> {
             if name.is_some() {
                 self_ty.dotnet_name() == name
             } else {
-                self_ty == *ty
+                match (&self_ty, ty) {
+                    // 標準ライブラリの`impl<T> Vec<T>`と`impl<T> [T; _]`
+                    (Type::Vec(_), Type::Vec(_)) | (Type::Array(..), Type::Array(..)) => true,
+                    _ => self_ty == *ty,
+                }
             }
         };
         self.extensions

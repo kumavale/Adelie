@@ -1,0 +1,249 @@
+//! Hashes, which are used to find values quickly.
+//!
+//! The keys of [`HashMap`](collections.md#hashmap) and the values of [`HashSet`](collections.md#hashset) must implement
+//! [`Hash`](#hash) and [`Eq`](cmp.md#eq). Write `#[derive(Eq, Hash)]` to use your own type.
+//!
+//! ```rust
+//! use std::collections::HashMap;
+//!
+//! #[derive(Copy, Eq, Hash)]
+//! struct Point { x: i32, y: i32 }
+//!
+//! fn main() {
+//!     let mut names = HashMap::new();
+//!     names.insert(Point { x: 0, y: 0 }, "origin");
+//!     println!(names.get(&Point { x: 0, y: 0 }).unwrap());  // origin
+//! }
+//! ```
+
+use crate::cmp::Ordering;
+use System::HashCode;
+
+/// Types whose values can be converted to a hash.
+///
+/// To implement it for your type, write `#[derive(Hash)]` if every field implements it.
+///
+/// If two values are equal, their hashes must also be equal. If you implement [`Eq`](cmp.md#eq) by yourself, implement
+/// `Hash` in the same way.
+///
+/// ```rust
+/// use std::collections::HashSet;
+/// use std::hash::{Hash, Hasher};
+///
+/// /// A name whose case is ignored
+/// struct Name { text: string }
+///
+/// impl Eq for Name {
+///     fn eq(&self, other: &Name) -> bool { self.text.to_lowercase() == other.text.to_lowercase() }
+/// }
+///
+/// impl Hash for Name {
+///     fn hash(&self, hasher: &mut Hasher) { self.text.to_lowercase().hash(hasher); }
+/// }
+///
+/// fn main() {
+///     let names = HashSet::from([Name { text: "Taro" }]);
+///     println!(names.contains(&Name { text: "TARO" }));  // True
+/// }
+/// ```
+pub trait Hash {
+    /// Adds `self` to `hasher`.
+    fn hash(&self, hasher: &mut Hasher);
+}
+
+/// Calculates a hash from the values added with [`Hash::hash`](#hashhash).
+///
+/// The hash of the same values is different each time the program runs, so that nobody can choose values whose hashes
+/// are the same to make the program slow. Do not save it to a file.
+pub struct Hasher { state: i32 }
+
+impl Hasher {
+    /// Creates a `Hasher` without values.
+    pub fn new() -> Hasher { Hasher { state: 0 } }
+
+    /// Adds an integer.
+    pub fn write_i32(&mut self, value: i32) { self.state = HashCode::Combine(self.state, value); }
+
+    /// Adds an integer.
+    pub fn write_i64(&mut self, value: i64) {
+        // .NETの`GetHashCode`は、上位と下位のビットが同じ数を、全て同じ値にする
+        self.state = HashCode::Combine(self.state, value as i32, (value >> 32) as i32);
+    }
+
+    /// Returns the hash of the values added so far.
+    pub fn finish(&self) -> i32 { self.state }
+}
+
+impl Hash for string {
+    // .NETの文字列のハッシュは、プログラムを実行するたびに変わる
+    fn hash(&self, hasher: &mut Hasher) { hasher.write_i32(self.GetHashCode()); }
+}
+
+impl Hash for bool {
+    fn hash(&self, hasher: &mut Hasher) { hasher.write_i32(*self as i32); }
+}
+
+impl Hash for char {
+    fn hash(&self, hasher: &mut Hasher) { hasher.write_i32(*self as i32); }
+}
+
+impl Hash for f32 {
+    fn hash(&self, hasher: &mut Hasher) { (*self as f64).hash(hasher); }
+}
+
+impl Hash for f64 {
+    fn hash(&self, hasher: &mut Hasher) {
+        // `==`で等しい`0.0`と`-0.0`と、`Eq`で等しい`NaN`は、同じ値にする
+        let value = if *self == 0.0 { 0.0 } else if *self != *self { System::Double::NaN } else { *self };
+        hasher.write_i64(System::BitConverter::DoubleToInt64Bits(value));
+    }
+}
+
+impl Hash for () {
+    fn hash(&self, hasher: &mut Hasher) {}
+}
+
+impl Hash for Ordering {
+    fn hash(&self, hasher: &mut Hasher) { hasher.write_i32(*self as i32); }
+}
+
+impl<T: Hash> Hash for Option<T> {
+    fn hash(&self, hasher: &mut Hasher) {
+        match self {
+            None => hasher.write_i32(0),
+            Some(value) => {
+                hasher.write_i32(1);
+                value.hash(hasher);
+            }
+        }
+    }
+}
+
+impl<T: Hash, E: Hash> Hash for Result<T, E> {
+    fn hash(&self, hasher: &mut Hasher) {
+        match self {
+            Ok(value) => {
+                hasher.write_i32(0);
+                value.hash(hasher);
+            }
+            Err(error) => {
+                hasher.write_i32(1);
+                error.hash(hasher);
+            }
+        }
+    }
+}
+
+impl<T: Hash> Hash for Box<T> {
+    fn hash(&self, hasher: &mut Hasher) { (**self).hash(hasher); }
+}
+
+// 長さも加えて、`([1], [2, 3])`と`([1, 2], [3])`を区別する
+impl<T: Hash> Hash for Vec<T> {
+    fn hash(&self, hasher: &mut Hasher) {
+        hasher.write_i32(self.len());
+        for value in self { value.hash(hasher); }
+    }
+}
+
+impl<T: Hash> Hash for [T; _] {
+    fn hash(&self, hasher: &mut Hasher) {
+        hasher.write_i32(self.len());
+        for value in self { value.hash(hasher); }
+    }
+}
+
+impl Hash for i8 {
+    fn hash(&self, hasher: &mut Hasher) { hasher.write_i32(*self as i32); }
+}
+
+impl Hash for i16 {
+    fn hash(&self, hasher: &mut Hasher) { hasher.write_i32(*self as i32); }
+}
+
+impl Hash for i32 {
+    fn hash(&self, hasher: &mut Hasher) { hasher.write_i32(*self); }
+}
+
+impl Hash for u8 {
+    fn hash(&self, hasher: &mut Hasher) { hasher.write_i32(*self as i32); }
+}
+
+impl Hash for u16 {
+    fn hash(&self, hasher: &mut Hasher) { hasher.write_i32(*self as i32); }
+}
+
+impl Hash for u32 {
+    fn hash(&self, hasher: &mut Hasher) { hasher.write_i32(*self as i32); }
+}
+
+impl Hash for i64 {
+    fn hash(&self, hasher: &mut Hasher) { hasher.write_i64(*self); }
+}
+
+impl Hash for u64 {
+    fn hash(&self, hasher: &mut Hasher) { hasher.write_i64(*self as i64); }
+}
+
+// タプル
+
+impl<A: Hash> Hash for (A,) {
+    fn hash(&self, hasher: &mut Hasher) { self.0.hash(hasher); }
+}
+
+impl<A: Hash, B: Hash> Hash for (A, B) {
+    fn hash(&self, hasher: &mut Hasher) {
+        self.0.hash(hasher);
+        self.1.hash(hasher);
+    }
+}
+
+impl<A: Hash, B: Hash, C: Hash> Hash for (A, B, C) {
+    fn hash(&self, hasher: &mut Hasher) {
+        self.0.hash(hasher);
+        self.1.hash(hasher);
+        self.2.hash(hasher);
+    }
+}
+
+impl<A: Hash, B: Hash, C: Hash, D: Hash> Hash for (A, B, C, D) {
+    fn hash(&self, hasher: &mut Hasher) {
+        self.0.hash(hasher);
+        self.1.hash(hasher);
+        self.2.hash(hasher);
+        self.3.hash(hasher);
+    }
+}
+
+impl<A: Hash, B: Hash, C: Hash, D: Hash, E: Hash> Hash for (A, B, C, D, E) {
+    fn hash(&self, hasher: &mut Hasher) {
+        self.0.hash(hasher);
+        self.1.hash(hasher);
+        self.2.hash(hasher);
+        self.3.hash(hasher);
+        self.4.hash(hasher);
+    }
+}
+
+impl<A: Hash, B: Hash, C: Hash, D: Hash, E: Hash, F: Hash> Hash for (A, B, C, D, E, F) {
+    fn hash(&self, hasher: &mut Hasher) {
+        self.0.hash(hasher);
+        self.1.hash(hasher);
+        self.2.hash(hasher);
+        self.3.hash(hasher);
+        self.4.hash(hasher);
+        self.5.hash(hasher);
+    }
+}
+
+impl<A: Hash, B: Hash, C: Hash, D: Hash, E: Hash, F: Hash, G: Hash> Hash for (A, B, C, D, E, F, G) {
+    fn hash(&self, hasher: &mut Hasher) {
+        self.0.hash(hasher);
+        self.1.hash(hasher);
+        self.2.hash(hasher);
+        self.3.hash(hasher);
+        self.4.hash(hasher);
+        self.5.hash(hasher);
+        self.6.hash(hasher);
+    }
+}

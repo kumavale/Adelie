@@ -1,0 +1,897 @@
+//! Collections other than `Vec`.
+//!
+//! | Collection                  | Use it to                                                         |
+//! | :-------------------------- | :---------------------------------------------------------------- |
+//! | [`HashMap`](#hashmap)       | Find a value from a key, such as a user from their name           |
+//! | [`HashSet`](#hashset)       | Find out whether a value is included, or remove duplicated values |
+//! | [`VecDeque`](#vecdeque)     | Add and remove values at both ends, such as a queue               |
+//! | [`BinaryHeap`](#binaryheap) | Take out the largest value first, such as the most important task |
+//!
+//! ```rust
+//! use std::collections::HashMap;
+//!
+//! fn main() {
+//!     let mut counts = HashMap::new();
+//!     for word in "a b a".split(" ") {
+//!         *counts.get_or_insert(word, 0) += 1;
+//!     }
+//!     for (word, count) in &counts { println!("{word}: {count}"); }
+//!     // a: 2
+//!     // b: 1
+//! }
+//! ```
+
+use crate::fmt::{Debug, Formatter};
+use crate::hash::{Hash, Hasher};
+use crate::rt;
+use crate::slice::Collection;
+use crate::vec::IntoIter;
+
+/// Pairs of a key and a value. The value can be found quickly from the key.
+///
+/// The type of the keys must implement [`Hash`](hash.md#hash) and [`Eq`](cmp.md#eq), such as numbers, `string`, and
+/// your types with `#[derive(Eq, Hash)]`.
+///
+/// ```rust
+/// use std::collections::HashMap;
+///
+/// fn main() {
+///     let mut ages = HashMap::from([("Taro", 20), ("Hanako", 30)]);
+///     ages.insert("Jiro", 10);
+///     println!(ages.get(&"Taro"));  // Some(20)
+///     println!(ages.get(&"Saburo"));  // None
+///     println!(ages[&"Jiro"]);  // 10
+///     ages.remove(&"Taro");
+///     for (name, age) in &ages { println!("{name}: {age}"); }
+///     // Hanako: 30
+///     // Jiro: 10
+/// }
+/// ```
+///
+/// `map[&key]` refers to the value of `key`, and it can also be used for the values that are not `Copy`. If the map does
+/// not have `key`, it `panic!`s. To change a value, use [`insert`](#hashmapinsert), [`modify`](#hashmapmodify) or
+/// [`get_or_insert`](#hashmapget_or_insert).
+///
+/// Unlike Rust, the keys are always in the order in which they were added. Replacing a value does not change the order.
+#[derive(Clone)]
+pub struct HashMap<K, V> {
+    /// ハッシュの下位のビットごとの、最後に加えた`entries`の番号に1を足したもの。長さは、0か2のべき乗
+    buckets: Vec<i32>,
+    /// 追加した順番に並ぶ。取り除いたものは、`pair`が`None`になる
+    entries: Vec<Entry<K, V>>,
+    /// 取り除いていないものの数
+    count: i32,
+}
+
+#[derive(Clone)]
+struct Entry<K, V> {
+    hash: i32,
+    /// 同じ`buckets`にある、次の`entries`の番号に1を足したもの。最後のものは0
+    next: i32,
+    pair: Option<(K, V)>,
+}
+
+impl<K, V> HashMap<K, V> {
+    /// Creates an empty `HashMap`.
+    pub fn new() -> HashMap<K, V> { HashMap { buckets: Vec::new(), entries: Vec::new(), count: 0 } }
+
+    /// Returns the number of the keys.
+    pub fn len(&self) -> i32 { self.count }
+
+    /// Returns whether it has no keys.
+    pub fn is_empty(&self) -> bool { self.count == 0 }
+
+    /// Removes all keys and values.
+    pub fn clear(&mut self) {
+        self.buckets.clear();
+        self.count = 0;
+        self.entries.clear();
+    }
+
+    /// Creates an iterator that takes the pairs out one by one. `for (key, value) in map` does the same.
+    pub fn into_iter(self) -> IntoIter<(K, V)> {
+        let mut pairs = Vec::new();
+        for entry in self.entries {
+            if let Some(pair) = entry.pair { pairs.push(pair); }
+        }
+        pairs.into_iter()
+    }
+
+    /// Keeps only the pairs for which `f` returns `true`, and removes the others. `f` can also change the values.
+    ///
+    /// ```rust
+    /// use std::collections::HashMap;
+    ///
+    /// fn main() {
+    ///     let mut stock = HashMap::from([("apple", 1), ("orange", 3)]);
+    ///     stock.retain(|_, count| {
+    ///         *count -= 1;
+    ///         *count > 0
+    ///     });
+    ///     println!("{stock:?}");  // {"orange": 2}
+    /// }
+    /// ```
+    pub fn retain(&mut self, f: fn(&K, &mut V) -> bool) {
+        for i in 0..self.entries.len() {
+            let is_kept = match &mut self.entries[i].pair {
+                Some((key, value)) => f(key, value),
+                None => true,
+            };
+            if !is_kept { self.take_at(i); }
+        }
+        self.shrink();
+    }
+
+    fn take_at(&mut self, index: i32) -> Option<(K, V)> {
+        let pair = self.entries[index].pair.take();
+        if pair.is_some() { self.count -= 1; }
+        pair
+    }
+
+    /// 取り除いたものが多い場合に、詰める
+    fn shrink(&mut self) {
+        if self.entries.len() - self.count > self.count + 8 { self.rebuild(); }
+    }
+
+    /// 取り除いたものを詰めて、`buckets`の長さを、`count`の2倍以上にする
+    fn rebuild(&mut self) {
+        let mut size = 4;
+        while size / 2 < self.count && size < 1 << 30 { size *= 2; }
+        let old = crate::mem::replace(&mut self.entries, Vec::new());
+        self.buckets.clear();
+        for _ in 0..size { self.buckets.push(0); }
+        for entry in old {
+            if entry.pair.is_some() { self.link(entry); }
+        }
+    }
+
+    /// 最後に加える
+    fn link(&mut self, entry: Entry<K, V>) {
+        let mut entry = entry;
+        let bucket = entry.hash & (self.buckets.len() - 1);
+        entry.next = self.buckets[bucket];
+        self.entries.push(entry);
+        self.buckets[bucket] = self.entries.len();
+    }
+}
+
+impl<K: Hash + Eq, V> HashMap<K, V> {
+    /// Creates a `HashMap` with the pairs of an array. If there are the same keys, the last value is used.
+    pub fn from(pairs: [(K, V); _]) -> HashMap<K, V> { HashMap::from_iter(pairs.into_iter()) }
+
+    /// Creates a `HashMap` with the pairs of an iterator. If there are the same keys, the last value is used.
+    ///
+    /// ```rust
+    /// use std::collections::HashMap;
+    ///
+    /// fn main() {
+    ///     let words = Vec::from(["a", "bbb"]);
+    ///     let lens = HashMap::from_iter(words.iter().map(|word| (word, word.len())));
+    ///     println!("{lens:?}");  // {"a": 1, "bbb": 3}
+    /// }
+    /// ```
+    pub fn from_iter<I: Iterator<Item = (K, V)>>(pairs: I) -> HashMap<K, V> {
+        let mut map = HashMap::new();
+        map.extend(pairs);
+        map
+    }
+
+    /// Returns whether it has `key`.
+    pub fn contains_key(&self, key: &K) -> bool { self.find(key, hash_of(key)) >= 0 }
+
+    /// Adds a value. If it already has `key`, the value is replaced, and the old one is returned.
+    pub fn insert(&mut self, key: K, value: V) -> Option<V> {
+        let hash = hash_of(&key);
+        let index = self.find(&key, hash);
+        if index < 0 {
+            self.add(hash, key, value);
+            return None;
+        }
+        Some(crate::mem::replace(self.value_at(index), value))
+    }
+
+    /// Removes `key`, and returns its value. Returns `None` if it does not have `key`.
+    pub fn remove(&mut self, key: &K) -> Option<V> {
+        let index = self.find(key, hash_of(key));
+        if index < 0 { return None; }
+        let (_, value) = self.take_at(index)?;
+        self.shrink();
+        Some(value)
+    }
+
+    /// Returns a reference to the value of `key`. If it does not have `key`, `value` is added.
+    ///
+    /// ```rust
+    /// use std::collections::HashMap;
+    ///
+    /// fn main() {
+    ///     let mut lines = HashMap::new();
+    ///     for (line, word) in [(1, "a"), (2, "b"), (3, "a")] {
+    ///         lines.get_or_insert(word, Vec::new()).push(line);
+    ///     }
+    ///     println!("{lines:?}");  // {"a": [1, 3], "b": [2]}
+    /// }
+    /// ```
+    pub fn get_or_insert(&mut self, key: K, value: V) -> &mut V {
+        let hash = hash_of(&key);
+        let mut index = self.find(&key, hash);
+        if index < 0 { index = self.add(hash, key, value); }
+        self.value_at(index)
+    }
+
+    /// Returns a reference to the value of `key`. If it does not have `key`, the result of `f` is added.
+    pub fn get_or_insert_with(&mut self, key: K, f: fn() -> V) -> &mut V {
+        let hash = hash_of(&key);
+        let mut index = self.find(&key, hash);
+        if index < 0 { index = self.add(hash, key, f()); }
+        self.value_at(index)
+    }
+
+    /// Changes the value of `key` with `f`, and returns `true`. Returns `false` if it does not have `key`.
+    ///
+    /// ```rust
+    /// use std::collections::HashMap;
+    ///
+    /// fn main() {
+    ///     let mut ages = HashMap::from([("Taro", 20)]);
+    ///     println!(ages.modify(&"Taro", |age| *age += 1));  // True
+    ///     println!(ages.modify(&"Jiro", |age| *age += 1));  // False
+    ///     println!("{ages:?}");  // {"Taro": 21}
+    /// }
+    /// ```
+    pub fn modify(&mut self, key: &K, f: fn(&mut V)) -> bool {
+        let index = self.find(key, hash_of(key));
+        if index < 0 { return false; }
+        f(self.value_at(index));
+        true
+    }
+
+    /// Adds all pairs of an iterator. The values of the keys that it already has are replaced.
+    pub fn extend<I: Iterator<Item = (K, V)>>(&mut self, pairs: I) {
+        for (key, value) in pairs { self.insert(key, value); }
+    }
+
+    /// `map[&key]`
+    #[hidden]
+    pub fn index(&self, #[caller_location] location: string, key: &K) -> &V {
+        let index = self.find(key, hash_of(key));
+        if index < 0 { rt::begin_panic("the key is not found in the `HashMap`", location); }
+        &self.at(index).1
+    }
+
+    /// `key`の番号。ない場合は、負の数を返す
+    fn find(&self, key: &K, hash: i32) -> i32 {
+        if self.buckets.is_empty() { return -1; }
+        let mut next = self.buckets[hash & (self.buckets.len() - 1)];
+        while next != 0 {
+            let entry = &self.entries[next - 1];
+            if entry.hash == hash {
+                if let Some((other, _)) = &entry.pair {
+                    if other.eq(key) { return next - 1; }
+                }
+            }
+            next = entry.next;
+        }
+        -1
+    }
+
+    /// まだない`key`を加えて、その番号を返す
+    fn add(&mut self, hash: i32, key: K, value: V) -> i32 {
+        if self.entries.len() == self.buckets.len() { self.rebuild(); }
+        self.link(Entry { hash, next: 0, pair: Some((key, value)) });
+        self.count += 1;
+        self.entries.len() - 1
+    }
+
+    fn value_at(&mut self, index: i32) -> &mut V {
+        match &mut self.entries[index].pair {
+            Some((_, value)) => value,
+            None => panic!("the entry was removed"),
+        }
+    }
+}
+
+impl<K: Hash + Eq, V: Copy> HashMap<K, V> {
+    /// Returns the value of `key`. Returns `None` if it does not have `key`.
+    pub fn get(&self, key: &K) -> Option<V> {
+        let index = self.find(key, hash_of(key));
+        if index < 0 { return None; }
+        Some(self.at(index).1)
+    }
+}
+
+impl<K: Copy, V> HashMap<K, V> {
+    /// Creates an iterator that returns the keys. If they are not `Copy`, use `for (key, _) in &map`.
+    pub fn keys(&self) -> IntoIter<K> {
+        let mut keys = Vec::new();
+        for (key, _) in self { keys.push(*key); }
+        keys.into_iter()
+    }
+}
+
+impl<K, V: Copy> HashMap<K, V> {
+    /// Creates an iterator that returns the values. If they are not `Copy`, use `for (_, value) in &map`.
+    pub fn values(&self) -> IntoIter<V> {
+        let mut values = Vec::new();
+        for (_, value) in self { values.push(*value); }
+        values.into_iter()
+    }
+}
+
+impl<K: Copy, V: Copy> HashMap<K, V> {
+    /// Creates an iterator that returns the pairs. If they are not `Copy`, use `for (key, value) in &map`.
+    pub fn iter(&self) -> IntoIter<(K, V)> {
+        let mut pairs = Vec::new();
+        for pair in self { pairs.push(*pair); }
+        pairs.into_iter()
+    }
+}
+
+impl<K, V> Collection for HashMap<K, V> {
+    type Item = (K, V);
+
+    fn next_index(&self, index: i32) -> i32 {
+        for i in index..self.entries.len() {
+            if self.entries[i].pair.is_some() { return i; }
+        }
+        -1
+    }
+
+    fn at(&self, index: i32) -> &(K, V) {
+        match &self.entries[index].pair {
+            Some(pair) => pair,
+            None => panic!("the entry was removed"),
+        }
+    }
+
+    fn into_items(self) -> IntoIter<(K, V)> { self.into_iter() }
+}
+
+impl<K, V> Default for HashMap<K, V> {
+    fn default() -> HashMap<K, V> { HashMap::new() }
+}
+
+// 順番が違っていても、同じキーと値がある場合は、等しいことにする
+impl<K: Hash + Eq, V: Eq> Eq for HashMap<K, V> {
+    fn eq(&self, other: &HashMap<K, V>) -> bool {
+        if self.len() != other.len() { return false; }
+        for (key, value) in self {
+            let index = other.find(key, hash_of(key));
+            if index < 0 || !other.at(index).1.eq(value) { return false; }
+        }
+        true
+    }
+}
+
+impl<K: Debug, V: Debug> Debug for HashMap<K, V> {
+    fn fmt(&self, f: &mut Formatter) {
+        f.begin_map();
+        for (key, value) in self { f.entry(key, value); }
+        f.end();
+    }
+}
+
+fn hash_of<K: Hash>(key: &K) -> i32 {
+    let mut hasher = Hasher::new();
+    key.hash(&mut hasher);
+    hasher.finish()
+}
+
+/// Values without duplicates. Whether a value is included can be found out quickly.
+///
+/// The type of the values must implement [`Hash`](hash.md#hash) and [`Eq`](cmp.md#eq), such as numbers, `string`, and
+/// your types with `#[derive(Eq, Hash)]`.
+///
+/// ```rust
+/// use std::collections::HashSet;
+///
+/// fn main() {
+///     let mut seen = HashSet::new();
+///     for n in [3, 1, 3, 2] {
+///         if !seen.insert(n) { println!("{n} is duplicated"); }  // 3 is duplicated
+///     }
+///     println!(seen.contains(&1));  // True
+///     println!("{seen:?}");  // {3, 1, 2}
+/// }
+/// ```
+///
+/// Unlike Rust, the values are always in the order in which they were added.
+#[derive(Clone)]
+pub struct HashSet<T> { map: HashMap<T, ()> }
+
+impl<T> HashSet<T> {
+    /// Creates an empty `HashSet`.
+    pub fn new() -> HashSet<T> { HashSet { map: HashMap::new() } }
+
+    /// Returns the number of the values.
+    pub fn len(&self) -> i32 { self.map.len() }
+
+    /// Returns whether it has no values.
+    pub fn is_empty(&self) -> bool { self.map.is_empty() }
+
+    /// Removes all values.
+    pub fn clear(&mut self) { self.map.clear(); }
+
+    /// Creates an iterator that takes the values out one by one. `for value in set` does the same.
+    pub fn into_iter(self) -> IntoIter<T> {
+        let mut values = Vec::new();
+        for (value, _) in self.map { values.push(value); }
+        values.into_iter()
+    }
+
+    /// Keeps only the values for which `f` returns `true`, and removes the others.
+    pub fn retain(&mut self, f: fn(&T) -> bool) { self.map.retain(|value, _| f(value)); }
+}
+
+impl<T: Hash + Eq> HashSet<T> {
+    /// Creates a `HashSet` with the values of an array.
+    pub fn from(values: [T; _]) -> HashSet<T> { HashSet::from_iter(values.into_iter()) }
+
+    /// Creates a `HashSet` with the values of an iterator.
+    pub fn from_iter<I: Iterator<Item = T>>(values: I) -> HashSet<T> {
+        let mut set = HashSet::new();
+        set.extend(values);
+        set
+    }
+
+    /// Returns whether it has `value`.
+    pub fn contains(&self, value: &T) -> bool { self.map.contains_key(value) }
+
+    /// Adds a value. Returns `false` if it already has the value.
+    pub fn insert(&mut self, value: T) -> bool {
+        let len = self.len();
+        self.map.get_or_insert(value, ());
+        self.len() > len
+    }
+
+    /// Removes a value. Returns `false` if it does not have the value.
+    pub fn remove(&mut self, value: &T) -> bool { self.map.remove(value).is_some() }
+
+    /// Adds all values of an iterator.
+    pub fn extend<I: Iterator<Item = T>>(&mut self, values: I) {
+        for value in values { self.insert(value); }
+    }
+
+    /// Returns whether `other` has all of its values.
+    pub fn is_subset(&self, other: &HashSet<T>) -> bool {
+        if self.len() > other.len() { return false; }
+        for value in self {
+            if !other.contains(value) { return false; }
+        }
+        true
+    }
+
+    /// Returns whether it has all values of `other`.
+    pub fn is_superset(&self, other: &HashSet<T>) -> bool { other.is_subset(self) }
+
+    /// Returns whether it has no values in common with `other`.
+    pub fn is_disjoint(&self, other: &HashSet<T>) -> bool {
+        for value in self {
+            if other.contains(value) { return false; }
+        }
+        true
+    }
+}
+
+impl<T: Hash + Eq + Copy> HashSet<T> {
+    /// Creates an iterator that returns the values in either of the sets.
+    ///
+    /// ```rust
+    /// use std::collections::HashSet;
+    ///
+    /// fn main() {
+    ///     let a = HashSet::from([1, 2, 3]);
+    ///     let b = HashSet::from([2, 3, 4]);
+    ///     println!("{:?}", a.union(&b).collect());  // [1, 2, 3, 4]
+    ///     println!("{:?}", a.intersection(&b).collect());  // [2, 3]
+    ///     println!("{:?}", a.difference(&b).collect());  // [1]
+    ///     println!("{:?}", a.symmetric_difference(&b).collect());  // [1, 4]
+    /// }
+    /// ```
+    pub fn union(&self, other: &HashSet<T>) -> IntoIter<T> {
+        let mut values = Vec::new();
+        for value in self { values.push(*value); }
+        self.append_missing(&mut values, other);
+        values.into_iter()
+    }
+
+    /// Creates an iterator that returns the values in both of the sets.
+    pub fn intersection(&self, other: &HashSet<T>) -> IntoIter<T> {
+        let mut values = Vec::new();
+        for value in self {
+            if other.contains(value) { values.push(*value); }
+        }
+        values.into_iter()
+    }
+
+    /// Creates an iterator that returns the values that are not in `other`.
+    pub fn difference(&self, other: &HashSet<T>) -> IntoIter<T> {
+        let mut values = Vec::new();
+        other.append_missing(&mut values, self);
+        values.into_iter()
+    }
+
+    /// Creates an iterator that returns the values that are only in one of the sets.
+    pub fn symmetric_difference(&self, other: &HashSet<T>) -> IntoIter<T> {
+        let mut values = Vec::new();
+        other.append_missing(&mut values, self);
+        self.append_missing(&mut values, other);
+        values.into_iter()
+    }
+
+    /// `other`の値のうち、`self`にないもの
+    fn append_missing(&self, values: &mut Vec<T>, other: &HashSet<T>) {
+        for value in other {
+            if !self.contains(value) { values.push(*value); }
+        }
+    }
+}
+
+impl<T: Copy> HashSet<T> {
+    /// Creates an iterator that returns the values. If they are not `Copy`, use `for value in &set`.
+    pub fn iter(&self) -> IntoIter<T> { self.map.keys() }
+}
+
+impl<T> Collection for HashSet<T> {
+    type Item = T;
+
+    fn next_index(&self, index: i32) -> i32 { self.map.next_index(index) }
+    fn at(&self, index: i32) -> &T { &self.map.at(index).0 }
+    fn into_items(self) -> IntoIter<T> { self.into_iter() }
+}
+
+impl<T> Default for HashSet<T> {
+    fn default() -> HashSet<T> { HashSet::new() }
+}
+
+impl<T: Hash + Eq> Eq for HashSet<T> {
+    fn eq(&self, other: &HashSet<T>) -> bool { self.map.eq(&other.map) }
+}
+
+impl<T: Debug> Debug for HashSet<T> {
+    fn fmt(&self, f: &mut Formatter) {
+        f.begin_set();
+        for value in self { f.item(value); }
+        f.end();
+    }
+}
+
+/// Values in a row. Values can be added and removed quickly at both ends.
+///
+/// ```rust
+/// use std::collections::VecDeque;
+///
+/// fn main() {
+///     let mut queue = VecDeque::from(["a", "b"]);
+///     queue.push_back("c");
+///     while let Some(name) = queue.pop_front() {
+///         println!("{name}: {} left", queue.len());
+///     }
+///     // a: 2 left
+///     // b: 1 left
+///     // c: 0 left
+/// }
+/// ```
+///
+/// `queue[index]` refers to the value at `index`, which starts at 0. If `index` is out of range, it `panic!`s. To change
+/// a value, use [`modify`](#vecdequemodify).
+#[derive(Clone)]
+pub struct VecDeque<T> {
+    /// 長さは、0か2のべき乗。値は`head`番目から並び、最後まで来たら、先頭に戻る
+    slots: Vec<Option<T>>,
+    head: i32,
+    count: i32,
+}
+
+impl<T> VecDeque<T> {
+    /// Creates an empty `VecDeque`.
+    pub fn new() -> VecDeque<T> { VecDeque { slots: Vec::new(), head: 0, count: 0 } }
+
+    /// Creates a `VecDeque` with the values of an array.
+    pub fn from(values: [T; _]) -> VecDeque<T> { VecDeque::from_iter(values.into_iter()) }
+
+    /// Creates a `VecDeque` with the values of an iterator.
+    pub fn from_iter<I: Iterator<Item = T>>(values: I) -> VecDeque<T> {
+        let mut items = VecDeque::new();
+        items.extend(values);
+        items
+    }
+
+    /// Returns the number of the values.
+    pub fn len(&self) -> i32 { self.count }
+
+    /// Returns whether it has no values.
+    pub fn is_empty(&self) -> bool { self.count == 0 }
+
+    /// Adds a value to the end.
+    pub fn push_back(&mut self, value: T) {
+        self.grow();
+        let slot = self.slot(self.count);
+        self.slots[slot] = Some(value);
+        self.count += 1;
+    }
+
+    /// Adds a value to the beginning.
+    pub fn push_front(&mut self, value: T) {
+        self.grow();
+        self.head = self.slot(self.slots.len() - 1);
+        self.slots[self.head] = Some(value);
+        self.count += 1;
+    }
+
+    /// Removes the last value, and returns it. Returns `None` if it is empty.
+    pub fn pop_back(&mut self) -> Option<T> {
+        if self.count == 0 { return None; }
+        self.count -= 1;
+        self.slots[self.slot(self.count)].take()
+    }
+
+    /// Removes the first value, and returns it. Returns `None` if it is empty.
+    pub fn pop_front(&mut self) -> Option<T> {
+        if self.count == 0 { return None; }
+        let value = self.slots[self.head].take();
+        self.head = self.slot(1);
+        self.count -= 1;
+        value
+    }
+
+    /// Removes all values.
+    pub fn clear(&mut self) {
+        self.head = 0;
+        self.count = 0;
+        self.slots.clear();
+    }
+
+    /// Changes the value at `index` with `f`, and returns `true`. Returns `false` if `index` is out of range.
+    pub fn modify(&mut self, index: i32, f: fn(&mut T)) -> bool {
+        if index < 0 || self.count <= index { return false; }
+        if let Some(value) = &mut self.slots[self.slot(index)] { f(value); }
+        true
+    }
+
+    /// Adds all values of an iterator to the end.
+    pub fn extend<I: Iterator<Item = T>>(&mut self, values: I) {
+        for value in values { self.push_back(value); }
+    }
+
+    /// Creates an iterator that takes the values out one by one. `for value in queue` does the same.
+    pub fn into_iter(self) -> IntoIter<T> {
+        let mut rest = self;
+        let mut values = Vec::new();
+        while let Some(value) = rest.pop_front() { values.push(value); }
+        values.into_iter()
+    }
+
+    /// `queue[index]`
+    #[hidden]
+    pub fn index(&self, #[caller_location] location: string, index: i32) -> &T {
+        if index < 0 || self.count <= index {
+            let message = "index out of range: the length is " + self.count.to_string();
+            rt::begin_panic(message + ", but the index is " + index.to_string(), location);
+        }
+        self.at(index)
+    }
+
+    /// 先頭から`index`番目の値の、`slots`での番号。和が`i32`の範囲を超えても、下位のビットは変わらない
+    fn slot(&self, index: i32) -> i32 { (self.head + index) & (self.slots.len() - 1) }
+
+    /// 1つ加えられるようにする
+    fn grow(&mut self) {
+        if self.count < self.slots.len() { return; }
+        let old = crate::mem::replace(&mut self.slots, Vec::new());
+        // 先頭にあった値を、後ろの値の次に移す
+        let mut wrapped = Vec::new();
+        let mut i = 0;
+        for slot in old {
+            if i < self.head { wrapped.push(slot); } else { self.slots.push(slot); }
+            i += 1;
+        }
+        for slot in wrapped { self.slots.push(slot); }
+        self.head = 0;
+        for _ in 0..self.count.max(4) { self.slots.push(None); }
+    }
+}
+
+impl<T: Copy> VecDeque<T> {
+    /// Returns the value at `index`. Returns `None` if `index` is out of range.
+    pub fn get(&self, index: i32) -> Option<T> {
+        if index < 0 || self.count <= index { None } else { self.slots[self.slot(index)] }
+    }
+
+    /// Returns the first value without removing it. Returns `None` if it is empty.
+    pub fn front(&self) -> Option<T> { self.get(0) }
+
+    /// Returns the last value without removing it. Returns `None` if it is empty.
+    pub fn back(&self) -> Option<T> { self.get(self.count - 1) }
+
+    /// Creates an iterator that returns the values. If they are not `Copy`, use `for value in &queue`.
+    pub fn iter(&self) -> IntoIter<T> {
+        let mut values = Vec::new();
+        for value in self { values.push(*value); }
+        values.into_iter()
+    }
+}
+
+impl<T: Eq> VecDeque<T> {
+    /// Returns whether it has a value that is equal to `value`.
+    pub fn contains(&self, value: &T) -> bool {
+        for item in self {
+            if item.eq(value) { return true; }
+        }
+        false
+    }
+}
+
+impl<T> Collection for VecDeque<T> {
+    type Item = T;
+
+    fn next_index(&self, index: i32) -> i32 { if index < self.count { index } else { -1 } }
+
+    fn at(&self, index: i32) -> &T {
+        match &self.slots[self.slot(index)] {
+            Some(value) => value,
+            None => panic!("the value was removed"),
+        }
+    }
+
+    fn into_items(self) -> IntoIter<T> { self.into_iter() }
+}
+
+impl<T> Default for VecDeque<T> {
+    fn default() -> VecDeque<T> { VecDeque::new() }
+}
+
+impl<T: Eq> Eq for VecDeque<T> {
+    fn eq(&self, other: &VecDeque<T>) -> bool {
+        if self.count != other.count { return false; }
+        for i in 0..self.count {
+            if !self.at(i).eq(other.at(i)) { return false; }
+        }
+        true
+    }
+}
+
+impl<T: Hash> Hash for VecDeque<T> {
+    fn hash(&self, hasher: &mut Hasher) {
+        hasher.write_i32(self.count);
+        for value in self { value.hash(hasher); }
+    }
+}
+
+impl<T: Debug> Debug for VecDeque<T> {
+    fn fmt(&self, f: &mut Formatter) {
+        f.begin_list();
+        for value in self { f.item(value); }
+        f.end();
+    }
+}
+
+/// Values from which the largest one can be taken out quickly.
+///
+/// ```rust
+/// use std::cmp::Ordering;
+/// use std::collections::BinaryHeap;
+///
+/// #[derive(Eq)]
+/// struct Task { priority: i32, name: string }
+///
+/// impl Ord for Task {
+///     fn cmp(&self, other: &Task) -> Ordering { self.priority.cmp(&other.priority) }
+/// }
+///
+/// fn main() {
+///     let mut tasks = BinaryHeap::new();
+///     tasks.push(Task { priority: 1, name: "sleep" });
+///     tasks.push(Task { priority: 5, name: "eat" });
+///     tasks.push(Task { priority: 3, name: "work" });
+///     while let Some(task) = tasks.pop() { println!(task.name); }
+///     // eat
+///     // work
+///     // sleep
+/// }
+/// ```
+///
+/// To take out the smallest value first, swap `self` and `other` in `cmp`. The order of the values that are equal is not
+/// decided.
+#[derive(Clone)]
+pub struct BinaryHeap<T> {
+    /// `(i - 1) / 2`番目の値は、`i`番目の値よりも小さくない
+    items: Vec<T>,
+}
+
+impl<T> BinaryHeap<T> {
+    /// Creates an empty `BinaryHeap`.
+    pub fn new() -> BinaryHeap<T> { BinaryHeap { items: Vec::new() } }
+
+    /// Returns the number of the values.
+    pub fn len(&self) -> i32 { self.items.len() }
+
+    /// Returns whether it has no values.
+    pub fn is_empty(&self) -> bool { self.items.is_empty() }
+
+    /// Removes all values.
+    pub fn clear(&mut self) { self.items.clear(); }
+
+    /// Converts it to a `Vec`. The values are not sorted.
+    pub fn into_vec(self) -> Vec<T> { self.items }
+
+    /// Creates an iterator that takes the values out one by one. The values are not sorted. `for value in heap` does the
+    /// same.
+    pub fn into_iter(self) -> IntoIter<T> { self.items.into_iter() }
+}
+
+impl<T: Ord> BinaryHeap<T> {
+    /// Creates a `BinaryHeap` with the values of an array.
+    pub fn from(values: [T; _]) -> BinaryHeap<T> { BinaryHeap::from_iter(values.into_iter()) }
+
+    /// Creates a `BinaryHeap` with the values of an iterator.
+    pub fn from_iter<I: Iterator<Item = T>>(values: I) -> BinaryHeap<T> {
+        let mut heap = BinaryHeap::new();
+        heap.extend(values);
+        heap
+    }
+
+    /// Adds a value.
+    pub fn push(&mut self, value: T) {
+        self.items.push(value);
+        let mut child = self.items.len() - 1;
+        while child > 0 {
+            let parent = (child - 1) / 2;
+            if self.items[child].cmp(&self.items[parent]) != crate::cmp::Ordering::Greater { break; }
+            self.items.swap(child, parent);
+            child = parent;
+        }
+    }
+
+    /// Removes the largest value, and returns it. Returns `None` if it is empty.
+    pub fn pop(&mut self) -> Option<T> {
+        if self.items.is_empty() { return None; }
+        let last = self.items.len() - 1;
+        self.items.swap(0, last);
+        let value = self.items.pop();
+        let mut parent = 0;
+        while parent < last / 2 {
+            let left = parent * 2 + 1;
+            let right = left + 1;
+            let is_right = right < last && self.items[right].cmp(&self.items[left]) == crate::cmp::Ordering::Greater;
+            let child = if is_right { right } else { left };
+            if self.items[child].cmp(&self.items[parent]) != crate::cmp::Ordering::Greater { break; }
+            self.items.swap(child, parent);
+            parent = child;
+        }
+        value
+    }
+
+    /// Adds all values of an iterator.
+    pub fn extend<I: Iterator<Item = T>>(&mut self, values: I) {
+        for value in values { self.push(value); }
+    }
+
+    /// Converts it to a `Vec` in which the values are sorted from the smallest one.
+    pub fn into_sorted_vec(self) -> Vec<T> {
+        let mut items = self.items;
+        items.sort();
+        items
+    }
+}
+
+impl<T: Copy> BinaryHeap<T> {
+    /// Returns the largest value without removing it. Returns `None` if it is empty.
+    pub fn peek(&self) -> Option<T> { self.items.get(0) }
+}
+
+impl<T> Collection for BinaryHeap<T> {
+    type Item = T;
+
+    fn next_index(&self, index: i32) -> i32 { if index < self.items.len() { index } else { -1 } }
+    fn at(&self, index: i32) -> &T { &self.items[index] }
+    fn into_items(self) -> IntoIter<T> { self.into_iter() }
+}
+
+impl<T> Default for BinaryHeap<T> {
+    fn default() -> BinaryHeap<T> { BinaryHeap::new() }
+}
+
+impl<T: Debug> Debug for BinaryHeap<T> {
+    fn fmt(&self, f: &mut Formatter) { self.items.fmt(f); }
+}

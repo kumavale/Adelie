@@ -52,9 +52,11 @@ e2e_tests! {
     closure_borrow,
     closure_scope,
     closure_value,
+    collections,
     comment,
     compare,
     control,
+    debug,
     deep_stack,
     derive,
     disposable,
@@ -69,6 +71,7 @@ e2e_tests! {
     r#extern,
     float,
     format,
+    format_spec,
     fs,
     for_enumerable,
     for_loop,
@@ -97,9 +100,11 @@ e2e_tests! {
     noret,
     operators,
     option,
+    parse,
     pointer,
     prelude,
     r#pub,
+    random,
     r#return,
     self_value,
     standard,
@@ -108,6 +113,7 @@ e2e_tests! {
     r#struct,
     temporary,
     thread,
+    time,
     trait_search,
     traits,
     try_op,
@@ -119,6 +125,7 @@ e2e_tests! {
     variable,
     variadic,
     vec,
+    vec_method,
     #[cfg_attr(not(windows), ignore = "Windows Forms is only available on Windows")]
     windows_forms,
 }
@@ -218,7 +225,7 @@ fn run(command: &mut Command) -> String {
     String::from_utf8_lossy(&output.stdout).into_owned()
 }
 
-/// `main`の中で`stmt`を実行するとpanicして、`message`が標準出力に出力されることを確認する
+/// `main`の中で`stmt`を実行するとpanicして、`message`が標準エラー出力に出力されることを確認する
 #[track_caller]
 fn check_panic(name: &str, stmt: &str, message: &str) {
     check_panic_at(name, stmt, message, "2:5");
@@ -229,11 +236,86 @@ fn check_panic(name: &str, stmt: &str, message: &str) {
 fn check_panic_at(name: &str, stmt: &str, message: &str, position: &str) {
     let mut command = compile(name, &format!("fn main() {{\n    {stmt}\n}}\n"));
     let output = command.stdin(Stdio::null()).output().unwrap();
-    let stdout = String::from_utf8_lossy(&output.stdout).replace("\r\n", "\n");
+    let stderr = String::from_utf8_lossy(&output.stderr).replace("\r\n", "\n");
     assert_eq!(output.status.code(), Some(101), "{output:?}");
+    assert!(output.stdout.is_empty(), "{output:?}");
     assert_eq!(
-        stdout.trim_end(),
+        stderr.trim_end(),
         format!("panicked at '{message}', {name}.ad:{position}")
+    );
+}
+
+/// 標準入力。`read_line!`と`std::io::stdin`は、続きから読む
+#[test]
+fn standard_input() {
+    let name = "standard_input";
+    let source = r#"
+use std::io;
+
+fn main() {
+    let input = io::stdin();
+    println!("{:?} {:?}", read_line!(), input.read_line().unwrap());
+    for line in input.lines().take(2) { println!("{:?}", line.unwrap()); }
+    println!("{:?}", io::stdin().read_to_string().unwrap());
+    // 入力が終わった後は、何度読んでも同じになる
+    println!("{:?} {:?} {}", read_line!(), input.read_line().unwrap(), input.lines().count());
+    println!(input.is_terminal());
+}"#;
+    let mut command = compile(name, source);
+    let path = output_dir(name).join("input.txt");
+    for (input, expected) in [
+        (
+            "a\r\n\n  b\nc\nd\n\ne",
+            "Some(\"a\") Some(\"\")\n\"  b\"\n\"c\"\n\"d\\n\\ne\"\nNone None 0\nFalse\n",
+        ),
+        ("a", "Some(\"a\") None\n\"\"\nNone None 0\nFalse\n"),
+        ("", "None None\n\"\"\nNone None 0\nFalse\n"),
+    ] {
+        fs::write(&path, input).unwrap();
+        let stdin = fs::File::open(&path).unwrap();
+        let output = command.stdin(stdin).output().unwrap();
+        assert!(output.status.success(), "{output:?}");
+        let stdout = String::from_utf8_lossy(&output.stdout).replace("\r\n", "\n");
+        assert_eq!(stdout, expected);
+    }
+}
+
+/// `eprint!`と`eprintln!`は、標準エラー出力に書く
+#[test]
+fn standard_error() {
+    let source = r#"
+        fn main() {
+            println!("out");
+            eprint!("{}-", 1);
+            eprint!('a');
+            eprintln!();
+            eprintln!("{} {} {} {} {}", 1.5, true, 'c', "s", ());
+            eprintln!(-1);
+            let name = "x";
+            eprintln!("{name}: {{}}");
+        }
+    "#;
+    let output = compile("standard_error", source)
+        .stdin(Stdio::null())
+        .output()
+        .unwrap();
+    let text = |bytes: &[u8]| String::from_utf8_lossy(bytes).replace("\r\n", "\n");
+    assert!(output.status.success(), "{output:?}");
+    assert_eq!(text(&output.stdout), "out\n");
+    assert_eq!(text(&output.stderr), "1-a\n1.5 True c s ()\n-1\nx: {}\n");
+}
+
+/// `dbg!`は、場所と式も標準エラー出力に書く
+#[test]
+fn dbg() {
+    let source =
+        "fn main() {\n    let a = dbg!(1 + 2) * 2;\n    println!(dbg!([a,\n        1]).len());\n}";
+    let output = compile("dbg", source).output().unwrap();
+    let text = |bytes: &[u8]| String::from_utf8_lossy(bytes).replace("\r\n", "\n");
+    assert_eq!(text(&output.stdout), "2\n");
+    assert_eq!(
+        text(&output.stderr),
+        "[dbg.ad:2:13] 1 + 2 = 3\n[dbg.ad:3:14] [a, 1] = [\n    6,\n    1,\n]\n"
     );
 }
 
@@ -294,12 +376,13 @@ fn modules() {
         .stdin(Stdio::null())
         .output()
         .unwrap();
-    let stdout = String::from_utf8_lossy(&output.stdout).replace("\r\n", "\n");
+    let text = |bytes: &[u8]| String::from_utf8_lossy(bytes).trim_end().to_string();
     assert_eq!(output.status.code(), Some(101), "{output:?}");
+    assert_eq!(text(&output.stdout), "ok");
     // 位置は、`panic!`を書いたファイルの中での位置になる
     assert_eq!(
-        stdout.trim_end(),
-        "ok\npanicked at 'message', number/two.ad:3:5"
+        text(&output.stderr),
+        "panicked at 'message', number/two.ad:3:5"
     );
 }
 
@@ -499,20 +582,22 @@ fn webview_program() {
     fs::create_dir_all(dir.join("ui")).unwrap();
     fs::write(dir.join("ui/index.html"), "").unwrap();
     let source = |stmts: &str| format!("use std::webview::Window; fn main() {{ {stmts} }}");
+    // 終了コードと、標準出力と標準エラー出力に書いたもの
     let run = |stmts: &str| {
         let output = compile(name, &source(stmts)).output().unwrap();
+        let written = [output.stdout, output.stderr].concat();
         (
             output.status.code().unwrap(),
-            String::from_utf8_lossy(&output.stdout).into_owned(),
+            String::from_utf8_lossy(&written).into_owned(),
         )
     };
 
     // 標準ライブラリだけがWindows Formsを使う場合も、ウィンドウを表示するプログラムになる
     let new = "let mut window = Window::new(\"com.example.test\", include_dir!(\"ui\"));";
-    let (code, stdout) = run(&format!(
+    let (code, written) = run(&format!(
         "{new} if std::env::args().len() > 1 {{ window.run(); }}"
     ));
-    assert_eq!((code, stdout.as_str()), (0, ""));
+    assert_eq!((code, written.as_str()), (0, ""));
     assert_eq!(subsystem(&executable(&dir, name)), 2);
     assert!(contains(name, WINDOWS_DESKTOP));
     assert!(contains(name, "STAThreadAttribute"));
@@ -528,32 +613,35 @@ fn webview_program() {
         "c:.a",
         "com.テスト",
     ] {
-        let (code, stdout) = run(&format!(
+        let (code, written) = run(&format!(
             "Window::new(\"{identifier}\", include_dir!(\"ui\"));"
         ));
         assert_eq!(code, 101, "{identifier}");
         assert!(
-            stdout.contains("cannot be used as an identifier")
-                && stdout.contains(&format!("{name}.ad:1:")),
-            "{stdout}"
+            written.contains("cannot be used as an identifier")
+                && written.contains(&format!("{name}.ad:1:")),
+            "{written}"
         );
     }
-    let (code, stdout) = run(&format!(
+    let (code, written) = run(&format!(
         "{new} window.command(\"a\", |n: i32| n); window.command(\"a\", |n: i32| n);"
     ));
     assert_eq!(code, 101);
     assert!(
-        stdout.contains("the command `a` already exists"),
-        "{stdout}"
+        written.contains("the command `a` already exists"),
+        "{written}"
     );
-    let (code, stdout) = run(&format!("{new} window.set_size(0, 1);"));
+    let (code, written) = run(&format!("{new} window.set_size(0, 1);"));
     assert_eq!(code, 101);
-    assert!(stdout.contains("must be positive"), "{stdout}");
+    assert!(written.contains("must be positive"), "{written}");
 
     fs::rename(dir.join("ui/index.html"), dir.join("ui/a.html")).unwrap();
-    let (code, stdout) = run("Window::new(\"com.example.test\", include_dir!(\"ui\"));");
+    let (code, written) = run("Window::new(\"com.example.test\", include_dir!(\"ui\"));");
     assert_eq!(code, 101);
-    assert!(stdout.contains("does not contain `index.html`"), "{stdout}");
+    assert!(
+        written.contains("does not contain `index.html`"),
+        "{written}"
+    );
 }
 
 /// ウィンドウを開いて、ページとの間の通信を確認する。
@@ -798,6 +886,14 @@ fn unused_std_items() {
         "used_option",
         "fn main() { let mut v = Vec::<i32>::new(); v.pop(); }"
     ));
+    // 使っていない関数の戻り値の型
+    compile(
+        "unused_types",
+        "fn main() { println!(Vec::from([\"a\"]).is_empty()); }",
+    );
+    for name in ["IntoIter`1", "Option`1", "Rev`1", "Ordering"] {
+        assert!(!contains("unused_types", name), "{name}");
+    }
 }
 
 /// 標準ライブラリだけを使うプログラムは、新しい.NETでコンパイルしても、対応している最も古い.NETで実行できる
@@ -835,6 +931,21 @@ fn panic_messages() {
     check_panic("panic_string", r#"panic!("a{{b}}");"#, "a{b}");
     check_panic("panic_value", "panic!(1 + 2);", "3");
     check_panic("panic_format", r#"panic!("{} {{{}}}", 1, 'x');"#, "1 {x}");
+    check_panic(
+        "panic_format_spec",
+        r#"panic!("{:>4}{1:.1}{0}", 'x', 1.25);"#,
+        "   x1.2x",
+    );
+    for (count, name) in [(-1, "negative"), (65536, "large")] {
+        check_panic_at(
+            &format!("panic_format_{name}_count"),
+            &format!("let count = {count}; println!(\"a{{:count$}}\", 1);"),
+            &format!(
+                "the width and the precision must be between 0 and 65535, but this value is {count}"
+            ),
+            &format!("2:{}", if count < 0 { 30 } else { 33 }),
+        );
+    }
     // 数値は、地域の設定に関係なく、同じ形で表示する
     let culture = "let culture = System::Globalization::CultureInfo::.ctor(\"\"); \
         culture.get_NumberFormat().set_NumberDecimalSeparator(\",\"); \
@@ -848,7 +959,7 @@ fn panic_messages() {
     check_panic_at(
         "panic_assert_eq_culture",
         &format!("{culture}assert_eq!(1.5, 2.5);"),
-        "assertion failed: `(left == right)`\n  left: `1.5`\n right: `2.5`",
+        "assertion `left == right` failed\n  left: 1.5\n right: 2.5",
         "3:5",
     );
     check_panic(
@@ -866,16 +977,127 @@ fn panic_messages() {
     check_panic(
         "panic_assert_eq",
         "assert_eq!(1, 2);",
-        "assertion failed: `(left == right)`\n  left: `1`\n right: `2`",
+        "assertion `left == right` failed\n  left: 1\n right: 2",
+    );
+    check_panic(
+        "panic_assert_ne",
+        "assert_ne!([1, 2], [1, 2]);",
+        "assertion `left != right` failed\n  left: [1, 2]\n right: [1, 2]",
     );
     check_panic(
         "panic_assert_eq_string",
         r#"assert_eq!("{0}", "{1}");"#,
-        "assertion failed: `(left == right)`\n  left: `{0}`\n right: `{1}`",
+        "assertion `left == right` failed\n  left: \"{0}\"\n right: \"{1}\"",
     );
 }
 
 /// `unwrap`などは、呼び出した場所を表示する
+#[test]
+fn panic_messages_of_time() {
+    let date = "let d = Date::from_ymd(9999, 12, 1).unwrap(); let t = d.at_utc(0, 0, 0).unwrap();";
+    for (i, (call, message)) in [
+        ("d.add_months(1)", "the year must be from 1 to 9999"),
+        ("d.add_days(-2147483647)", "the year must be from 1 to 9999"),
+        ("d.add_years(2147483647)", "the year must be from 1 to 9999"),
+        (
+            "t.add(Duration::from_secs(9000000000))",
+            "the year must be from 1 to 9999",
+        ),
+        (
+            "t.duration_since(&DateTime::now())",
+            "a duration is too long: ",
+        ),
+        (
+            "Duration::from_secs_f64(-1.0)",
+            "a duration must be from 0 to about 9223372036 seconds: -1",
+        ),
+        (
+            "Duration::from_secs_f64(0.0 / 0.0)",
+            "a duration must be from 0 to about 9223372036 seconds: NaN",
+        ),
+        (
+            "Duration::from_secs_f64(9300000000.0)",
+            "a duration must be from 0 to about 9223372036 seconds: 9300000000",
+        ),
+        (
+            "let _x = Duration::from_secs(1) - Duration::from_millis(1500)",
+            "a duration must not be negative: 1s - 1.5s",
+        ),
+        (
+            "let _x = Duration::from_secs(9000000000) + Duration::from_secs(9000000000)",
+            "the sum of the durations is too long: 9000000000s + 9000000000s",
+        ),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let source = format!(
+            "use std::time::{{Date, DateTime, Duration}}; fn main() {{ {date} println!(\"{{d}} {{t}} {{}}\", DateTime::now());\n{call}; }}"
+        );
+        let output = compile(&format!("panic_time_{i}"), &source)
+            .output()
+            .unwrap();
+        assert_eq!(output.status.code(), Some(101), "{output:?}");
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(
+            stderr.starts_with(&format!("panicked at '{message}")),
+            "{stderr}"
+        );
+        // 演算子の場合は、標準ライブラリの中の位置になる
+        assert_eq!(stderr.contains(".ad:2:"), !call.contains("_x"), "{stderr}");
+    }
+}
+
+#[test]
+fn panic_messages_of_random() {
+    for (i, (call, message)) in [
+        (
+            "random::range(5..5)",
+            "cannot choose a value from the range `5..5`",
+        ),
+        (
+            "random::range(2..=1)",
+            "cannot choose a value from the range `2..=1`",
+        ),
+        (
+            "random::range(0.0 / 0.0..1.0)",
+            "cannot choose a value from the range `NaN..1`",
+        ),
+        (
+            "random::range(0.0..1.0 / 0.0)",
+            "cannot choose a value from the range `0..Infinity`",
+        ),
+        (
+            "random::chance(1.5)",
+            "the probability must be from 0 to 1: 1.5",
+        ),
+        (
+            "random::chance(0.0 / 0.0)",
+            "the probability must be from 0 to 1: NaN",
+        ),
+        (
+            "random::bytes(-1)",
+            "the number of bytes must not be negative: -1",
+        ),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        check_panic_at(
+            &format!("panic_random_{i}"),
+            &format!("use std::random; {call};"),
+            message,
+            "2:22",
+        );
+    }
+    check_panic_at(
+        "panic_random_method",
+        "let mut rng = std::random::Rng::new();\n    rng.range('b'..'a');",
+        "cannot choose a value from the range `b..a`",
+        "3:9",
+    );
+}
+
 #[test]
 fn panic_messages_of_unwrap() {
     let none = "let a: Option<Vec<i32>> = None;\n    ";
@@ -895,13 +1117,13 @@ fn panic_messages_of_unwrap() {
     check_panic_at(
         "panic_unwrap_result",
         &format!("{err}a.unwrap();"),
-        "called `Result::unwrap()` on an `Err` value: x",
+        "called `Result::unwrap()` on an `Err` value: \"x\"",
         "3:7",
     );
     check_panic_at(
         "panic_expect_result",
         &format!("{err}Result::expect(a, \"message\");"),
-        "message: x",
+        "message: \"x\"",
         "3:5",
     );
     let ok = "let a: Result<i32, string> = Ok(1);\n    ";
@@ -925,6 +1147,18 @@ fn panic_messages_of_unwrap() {
         "3:7",
     );
     check_panic_at(
+        "panic_repeat",
+        "let n = -1;\n    \"a\".repeat(n);",
+        "the count must not be negative: -1",
+        "3:9",
+    );
+    check_panic_at(
+        "panic_to_digit",
+        "'a'.to_digit(37);",
+        "the base must be from 2 to 36: 37",
+        "2:9",
+    );
+    check_panic_at(
         "panic_duration",
         "std::time::Duration::from_millis(-1);",
         "a duration must not be negative: -1",
@@ -945,7 +1179,7 @@ fn panic_messages_of_unwrap() {
     );
 }
 
-/// `Display`を実装している型は、`Display`で表示する。実装していない型は、.NETの`ToString`で表示する
+/// `Debug`か`Display`を実装している型は、それで表示する。実装していない型は、.NETの`ToString`で表示する
 #[test]
 fn panic_messages_by_traits() {
     let check = |name: &str, stmt: &str, items: &str, message: &str| {
@@ -962,7 +1196,7 @@ fn panic_messages_by_traits() {
 
     let assert_eq = "assert_eq!(P { x: 1 }, P { x: 2 });";
     let message = |left: &str, right: &str| {
-        format!("assertion failed: `(left == right)`\n  left: `{left}`\n right: `{right}`")
+        format!("assertion `left == right` failed\n  left: {left}\n right: {right}")
     };
     check(
         "panic_assert_eq_display",
@@ -981,5 +1215,26 @@ fn panic_messages_by_traits() {
         assert_eq,
         "#[derive(Eq)] struct P { x: i32 }",
         &message("P", "P"),
+    );
+    check(
+        "panic_assert_eq_debug",
+        assert_eq,
+        &format!(
+            "#[derive(Debug)] {}",
+            display.split(" impl").next().unwrap()
+        ),
+        &message("P { x: 1 }", "P { x: 2 }"),
+    );
+    check(
+        "panic_assert_eq_debug_and_eq",
+        "assert_eq!(Some(P { x: 1 }), None);",
+        "#[derive(Debug, Eq)] struct P { x: i32 }",
+        &message("Some(P { x: 1 })", "None"),
+    );
+    check(
+        "panic_assert_ne_by_traits",
+        "assert_ne!(P { x: 1 }, P { x: 1 });",
+        &format!("{display} {eq}"),
+        "assertion `left != right` failed\n  left: P1\n right: P1",
     );
 }

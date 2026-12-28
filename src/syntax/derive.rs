@@ -71,7 +71,7 @@ fn write_impl(item: &ItemKind, of_trait: StdTrait, std: &str) -> String {
             (
                 &cl.name,
                 &cl.generics[..],
-                write_struct_body(&fields, of_trait, &of_trait_path, std),
+                write_struct_body(&cl.name, &fields, of_trait, &of_trait_path, std),
             )
         }
         ItemKind::Enum(ed) => (
@@ -126,8 +126,14 @@ fn write_named_fields<'n>(
         .join(", ")
 }
 
-/// 全てのフィールドに、宣言した順番に同じことをする
-fn write_struct_body(fields: &[String], of_trait: StdTrait, path: &str, std: &str) -> String {
+/// 全てのフィールドに、宣言した順番に同じことをする。`name`は、構造体の名前
+fn write_struct_body(
+    name: &str,
+    fields: &[String],
+    of_trait: StdTrait,
+    path: &str,
+    std: &str,
+) -> String {
     let join = |separator: &str, write: &dyn Fn(&String) -> String| {
         fields.iter().map(write).collect::<Vec<_>>().join(separator)
     };
@@ -139,10 +145,22 @@ fn write_struct_body(fields: &[String], of_trait: StdTrait, path: &str, std: &st
                 "{path}::clone(&self.{field})"
             ))
         ),
+        StdTrait::Debug => {
+            let fields = join("", &|field| {
+                format!("f.field(\"{field}\", &self.{field}); ")
+            });
+            write_fmt(&write_group("struct", name, &fields), std)
+        }
         StdTrait::Default => format!(
             "fn default() -> Self {{ Self {{ {} }} }}",
             write_named_fields(fields.iter(), &|_, _| format!("{path}::default()"))
         ),
+        StdTrait::Hash => {
+            let fields = join(" ", &|field| {
+                format!("{path}::hash(&self.{field}, hasher);")
+            });
+            write_hash(&fields, std)
+        }
         // 最初に見つかった、等しくないフィールドで決まる
         StdTrait::Eq => {
             let body = join(" ", &|field| {
@@ -234,6 +252,28 @@ fn write_variants_body(variants: &[Variant], of_trait: StdTrait, path: &str, std
             });
             format!("fn clone(&self) -> Self {{ {body} }}")
         }
+        StdTrait::Debug => {
+            let body = write_match("self", &|_, variant| {
+                let name = &variant.name;
+                let body = match variant.delimiter {
+                    None => format!("f.write_str(\"{name}\");"),
+                    Some(Delimiter::Brace) => {
+                        let names = field_names(variant).into_iter().enumerate();
+                        let fields =
+                            names.map(|(i, field)| format!("f.field(\"{field}\", _field{i}); "));
+                        write_group("struct", name, &fields.collect::<String>())
+                    }
+                    Some(_) => {
+                        let items =
+                            (0..variant.fields.len()).map(|i| format!("f.item(_field{i}); "));
+                        write_group("tuple", name, &items.collect::<String>())
+                    }
+                };
+                let pattern = write_value(variant, &|i| format!("_field{i}"));
+                format!("{pattern} => {{ {body} }}")
+            });
+            write_fmt(&body, std)
+        }
         StdTrait::Default => format!(
             "fn default() -> Self {{ Self::{} }}",
             variants
@@ -249,6 +289,16 @@ fn write_variants_body(variants: &[Variant], of_trait: StdTrait, path: &str, std
                 "false",
             );
             format!("fn eq(&self, other: &Self) -> bool {{ {body} }}")
+        }
+        StdTrait::Hash => {
+            let body = write_match("self", &|index, variant| {
+                let fields = (0..variant.fields.len())
+                    .map(|i| format!("{path}::hash(_field{i}, hasher); "))
+                    .collect::<String>();
+                let pattern = write_value(variant, &|i| format!("_field{i}"));
+                format!("{pattern} => {{ hasher.write_i32({index}); {fields}}}")
+            });
+            write_hash(&body, std)
         }
         StdTrait::Ord => {
             // 種類が違う場合は、宣言した順番で決まる
@@ -333,10 +383,18 @@ fn write_enum_body(
     match of_trait {
         StdTrait::Copy => String::new(),
         StdTrait::Clone => "fn clone(&self) -> Self { *self }".to_string(),
+        StdTrait::Debug => {
+            let arms = names
+                .iter()
+                .map(|name| format!("Self::{name} => f.write_str(\"{name}\")"));
+            let arms = arms.collect::<Vec<_>>().join(", ");
+            write_fmt(&format!("match *self {{ {arms} }}"), std)
+        }
         StdTrait::Default => format!("fn default() -> Self {{ Self::{} }}", default.unwrap()),
         StdTrait::Eq => {
             "fn eq(&self, other: &Self) -> bool { *self as i32 == *other as i32 }".to_string()
         }
+        StdTrait::Hash => write_hash("hasher.write_i32(*self as i32);", std),
         StdTrait::Ord => format!(
             "fn cmp(&self, other: &Self) -> {std}::cmp::Ordering {{ {path}::cmp(&(*self as i32), &(*other as i32)) }}"
         ),
@@ -364,6 +422,21 @@ fn field_names(variant: &Variant) -> Vec<String> {
         .iter()
         .map(|field| field.borrow().name.clone());
     names.collect()
+}
+
+/// `Debug`の`fmt`
+fn write_fmt(body: &str, std: &str) -> String {
+    format!("fn fmt(&self, f: &mut {std}::fmt::Formatter) {{ {body} }}")
+}
+
+/// `Hash`の`hash`
+fn write_hash(body: &str, std: &str) -> String {
+    format!("fn hash(&self, hasher: &mut {std}::hash::Hasher) {{ {body} }}")
+}
+
+/// 構造体か、フィールドのある`enum`の値を書く文。`kind`は、`struct`か`tuple`
+fn write_group(kind: &str, name: &str, fields: &str) -> String {
+    format!("f.begin_{kind}(\"{name}\"); {fields}f.end();")
 }
 
 /// JSONのオブジェクトを作る式。フィールドの参照は、`write`で書く

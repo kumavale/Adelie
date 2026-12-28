@@ -58,8 +58,13 @@ impl<'a> Parser<'a> {
             .map_or((ImplKind::Inherent, vec![]), |im| {
                 (im.kind, im.bounds.clone())
             });
-        // トレイトの宣言の中の関数は、`Self`を1つ目の型引数とする
-        let params = if impl_kind == ImplKind::TraitDef {
+        // トレイトの宣言の中の関数は、`Self`を1つ目の型引数とする。
+        // 標準ライブラリの`impl<T> Vec<T>`の関数は、要素の型を1つ目の型引数とする
+        let extends_elements = (self.current_impl.as_ref())
+            .is_some_and(|im| im.self_ty.get_type().element().is_some());
+        let params = if impl_kind == ImplKind::TraitDef
+            || impl_kind == ImplKind::Inherent && extends_elements
+        {
             self.type_params.clone()
         } else {
             vec![]

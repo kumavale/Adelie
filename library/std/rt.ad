@@ -1,34 +1,57 @@
 // 演算子とマクロを展開したコードが使う関数。`std`の外からは見えない
 
-/// `panic!`の`message`を表示して、プログラムを終了する
+/// `panic!`の`message`を標準エラー出力に書いて、プログラムを終了する
 pub fn begin_panic(message: string, location: string) -> ! {
-    System::Console::WriteLine(System::String::Concat("panicked at '", message, "', ", location));
+    eprint(System::String::Concat("panicked at '", message, "', ", location), true);
     crate::process::exit(101)
 }
 
-// `assert_eq!`は、値の型が`Eq`と`Display`を実装しているかによって、次の4つのどれかを使う。
-// 実装していない場合は、.NETの`Equals`と`ToString`を使う
-
-pub fn assert_equals(left: System::Object, right: System::Object, location: string) {
-    if !System::Object::Equals(left, right) { assert_eq_failed(left, right, location); }
+/// `eprint!`と、`has_newline`が`true`の場合は`eprintln!`
+pub fn eprint(text: string, has_newline: bool) {
+    let error = System::Console::get_Error();
+    if has_newline { error.WriteLine(text); } else { error.Write(text); }
 }
 
-pub fn assert_equals_displayed<T: Display>(left: System::Object, right: System::Object, location: string) {
-    if !System::Object::Equals(left, right) { assert_eq_failed((left as T).to_string(), (right as T).to_string(), location); }
+/// `read_line!`。入力が終わっている場合は、`None`を返す
+pub fn read_line() -> Option<string> {
+    let line = System::Console::ReadLine();
+    // 入力が終わっている場合は、`null`になる。`null`は、空の文字列より小さい
+    if System::String::CompareOrdinal(line, "") < 0 { None } else { Some(line) }
 }
 
-pub fn assert_eq<T: Eq>(left: T, right: T, location: string) {
-    if left != right { assert_eq_failed(left, right, location); }
-}
+/// `assert_eq!`と`assert_ne!`。値の型が`Eq`と`Debug`を実装しているかによって、4つの関数のどれかを使う。
+/// 実装していない場合は、.NETの`Equals`と`ToString`を使う。`is_eq`は、等しい場合に成功するか
+pub mod assert {
+    use crate::fmt::Debug;
+    use super::fmt::debug;
+    use System::Object;
 
-pub fn assert_eq_displayed<T: Eq + Display>(left: T, right: T, location: string) {
-    if left != right { assert_eq_failed(left.to_string(), right.to_string(), location); }
-}
+    pub fn objects(left: Object, right: Object, is_eq: bool, location: string) {
+        if Object::Equals(left, right) != is_eq { fail(left, right, is_eq, location); }
+    }
 
-fn assert_eq_failed(left: System::Object, right: System::Object, location: string) -> ! {
-    let format = "assertion failed: `(left == right)`\n  left: `{0}`\n right: `{1}`";
-    let culture = System::Globalization::CultureInfo::get_InvariantCulture();
-    begin_panic(System::String::Format(culture, format, left, right), location)
+    pub fn objects_with_debug<T: Debug>(left: Object, right: Object, is_eq: bool, location: string) {
+        if Object::Equals(left, right) != is_eq {
+            fail(debug(left as T, false, -1), debug(right as T, false, -1), is_eq, location);
+        }
+    }
+
+    pub fn values<T: Eq>(left: T, right: T, is_eq: bool, location: string) {
+        if left.eq(&right) != is_eq { fail(left, right, is_eq, location); }
+    }
+
+    pub fn values_with_debug<T: Eq + Debug>(left: T, right: T, is_eq: bool, location: string) {
+        if left.eq(&right) != is_eq {
+            fail(debug(left, false, -1), debug(right, false, -1), is_eq, location);
+        }
+    }
+
+    fn fail(left: Object, right: Object, is_eq: bool, location: string) -> ! {
+        let operator = if is_eq { "==" } else { "!=" };
+        let format = "assertion `left {0} right` failed\n  left: {1}\n right: {2}";
+        let culture = System::Globalization::CultureInfo::get_InvariantCulture();
+        super::begin_panic(System::String::Format(culture, format, operator, left, right), location)
+    }
 }
 
 /// `f`の結果。例外が発生した場合は、`handler`の結果になる。本体は、`std.il`にある
@@ -73,6 +96,106 @@ pub fn swap<T>(a: &mut T, b: &mut T) {
     let old = *a;
     *a = *b;
     *b = old;
+}
+
+/// `{:>8.2}`などの、書式文字列の指定
+pub mod fmt {
+    use crate::fmt::{Debug, Formatter};
+    use System::Globalization::CultureInfo;
+
+    /// 引数で指定した幅か桁数。上限は、コンパイラが調べるものと同じ
+    pub fn count(count: i32, location: string) -> i32 {
+        if count < 0 || 65535 < count {
+            let message = "the width and the precision must be between 0 and 65535, but this value is ";
+            super::begin_panic(message + count.to_string(), location);
+        }
+        count
+    }
+
+    /// `{:?}`。`is_alternate`の場合は`{:#?}`になる。`precision`は、書いていない場合は`-1`になる
+    pub fn debug<T: Debug>(value: T, is_alternate: bool, precision: i32) -> string {
+        let mut f = Formatter::new(is_alternate, precision);
+        value.fmt(&mut f);
+        f.into_text()
+    }
+
+    /// 小数点より後ろを`precision`桁にする
+    pub fn fixed(value: f64, precision: i32) -> string {
+        value.ToString("F" + precision.to_string(), CultureInfo::get_InvariantCulture())
+    }
+
+    /// 先頭の`precision`文字
+    pub fn truncate(text: string, precision: i32) -> string {
+        let mut rest = precision;
+        let mut end = 0;
+        while end < text.get_Length() {
+            if !continues_char(text, end) {
+                if rest == 0 { return text.Substring(0, end); }
+                rest -= 1;
+            }
+            end += 1;
+        }
+        text
+    }
+
+    /// 符号のない整数を、`base`進数で表す
+    pub fn radix(bits: i64, base: i32, is_upper: bool) -> string {
+        let text = System::Convert::ToString(bits, base);
+        if is_upper { text.ToUpperInvariant() } else { text }
+    }
+
+    /// `text`が`width`文字になるように、`fill`で埋める。`align`は、`0`が左、`1`が中央、`2`が右に寄せる
+    pub fn pad(text: string, width: i32, fill: char, align: i32) -> string {
+        let missing = width - count_chars(text);
+        if missing <= 0 { return text; }
+        let left = if align == 0 { 0 } else if align == 1 { missing / 2 } else { missing };
+        System::String::Concat(repeat(fill, left), text, repeat(fill, missing - left))
+    }
+
+    /// 数値を表す`text`に、符号と`prefix`を付ける。`has_zeros`の場合は、その後ろを`0`で埋める
+    pub fn pad_number(
+        text: string, width: i32, fill: char, align: i32, prefix: string, has_plus: bool, has_zeros: bool,
+    ) -> string {
+        let is_negative = text.get_Chars(0) == '-';
+        let digits = if is_negative { text.Substring(1) } else { text };
+        // `NaN`と`Infinity`
+        let is_finite = digits.get_Chars(0) != 'N' && digits.get_Chars(0) != 'I';
+        let sign = if is_negative { "-" } else if has_plus && digits != "NaN" { "+" } else { "" };
+        let start = sign + prefix;
+        if has_zeros && is_finite {
+            return start + digits.PadLeft(System::Math::Max(0, width - start.get_Length()), '0');
+        }
+        pad(start + digits, width, fill, align)
+    }
+
+    /// 型引数の型の値の`{:8}`。数値は右、他の値は左に寄せる
+    pub fn pad_value<T: Display>(value: T, width: i32, fill: char) -> string {
+        let text = value.to_string();
+        let object = value as System::Object;
+        // `System.TypeCode`の、`SByte`から`Double`まで
+        let code = System::Convert::GetTypeCode(object) as i32;
+        let is_number = 5 <= code && code <= 14 && !object.GetType().get_IsEnum();
+        pad(text, width, fill, if is_number { 2 } else { 0 })
+    }
+
+    fn count_chars(text: string) -> i32 {
+        let mut count = 0;
+        let mut i = 0;
+        while i < text.get_Length() {
+            if !continues_char(text, i) { count += 1; }
+            i += 1;
+        }
+        count
+    }
+
+    /// `i`番目が、2つの`char`で表す文字の、2つ目か
+    fn continues_char(text: string, i: i32) -> bool {
+        i > 0 && System::Char::IsSurrogatePair(text, i - 1)
+    }
+
+    fn repeat(c: char, count: i32) -> string {
+        System::String::.ctor(c, count)
+    }
 }
 
 // `panic!`などを使うだけのプログラムに、`Option`を出力しないように、モジュールを分けている
@@ -134,13 +257,82 @@ pub mod array {
 
     /// 配列の`iter`と`into_iter`
     pub fn into_iter<T>(items: [T; _]) -> IntoIter<T> {
+        IntoIter::new(to_vec(items))
+    }
+
+    /// 配列の値を移動する
+    pub fn to_vec<T>(items: [T; _]) -> Vec<T> {
         let mut moved = Vec::new();
         let mut i = 0;
         while i < items.len() {
             moved.push(items[i]);
             i += 1;
         }
-        IntoIter::new(moved)
+        moved
+    }
+
+    /// 配列の`get`。`T`は、`Copy`を実装している
+    pub fn get<T>(items: [T; _], index: i32) -> Option<T> {
+        if index < 0 || items.len() <= index { return None; }
+        Some(items[index])
+    }
+}
+
+/// `Vec`と配列に共通の処理
+pub mod slice {
+    use crate::cmp::Ordering;
+    use crate::slice::Slice;
+
+    pub fn swap<S: Slice>(items: &mut S, a: i32, b: i32) {
+        // 番号が誤っている場合は、何も変えない
+        let old = *items.at(b);
+        *items.at_mut(b) = *items.at(a);
+        *items.at_mut(a) = old;
+    }
+
+    /// 比べた結果が同じ値は、元の順番のままにする。
+    /// 並べ替えた後で`items`に書くので、`compare`で例外が発生した場合は、何も変えない。ボトムアップのマージソート
+    pub fn sort_by<S: Slice>(items: &mut S, compare: fn(&S::Item, &S::Item) -> Ordering) {
+        let len = items.len_of();
+        let mut from = Vec::new();
+        let mut to = Vec::new();
+        for i in 0..len {
+            from.push(*items.at(i));
+            to.push(*items.at(i));
+        }
+        let mut width = 1;
+        while width < len {
+            let mut begin = 0;
+            while begin < len {
+                let middle = if width < len - begin { begin + width } else { len };
+                let end = if width < len - middle { middle + width } else { len };
+                merge(&from, &mut to, begin, middle, end, compare);
+                begin = end;
+            }
+            super::swap(&mut from, &mut to);
+            // `width * 2`が、`i32`の範囲を超えないようにする
+            width = if width < len - width { width * 2 } else { len };
+        }
+        for i in 0..len { *items.at_mut(i) = from[i]; }
+    }
+
+    /// 並べ替えた`from[begin..middle]`と`from[middle..end]`を、1つにまとめて`to`に入れる
+    fn merge<T>(from: &Vec<T>, to: &mut Vec<T>, begin: i32, middle: i32, end: i32, compare: fn(&T, &T) -> Ordering) {
+        let mut left = begin;
+        let mut right = middle;
+        // 既に並んでいる場合は、1回だけ比べる
+        let is_sorted = middle == end || compare(&from[middle - 1], &from[middle]) != Ordering::Greater;
+        let mut i = begin;
+        while i < end {
+            if left < middle && (is_sorted || right == end || compare(&from[left], &from[right]) != Ordering::Greater) {
+                to[i] = from[left];
+                left += 1;
+            } else {
+                to[i] = from[right];
+                right += 1;
+            }
+            i += 1;
+        }
     }
 }
 
@@ -153,14 +345,38 @@ pub mod vec {
     }
 
     /// `items`の値を移動する。同じ場所の値を、2回以上使ってはいけない
-    pub fn get<T>(items: &Vec<T>, index: i32) -> T {
+    pub fn take<T>(items: &Vec<T>, index: i32) -> T {
         items[index]
+    }
+
+    /// `Vec`の`get`。`T`は、`Copy`を実装している
+    pub fn get<T>(items: Vec<T>, index: i32) -> Option<T> {
+        if index < 0 || items.len() <= index { return None; }
+        Some(items[index])
     }
 
     /// `begin`番目から`end`番目の前までの値だけを残す。残りの値は、既に移動していなければならない
     pub fn keep<T>(items: &mut Vec<T>, begin: i32, end: i32) {
         items.RemoveRange(end, items.len() - end);
         items.RemoveRange(0, begin);
+    }
+
+    /// `keeps`が`false`になっている値を取り出す。`keeps`は、`items`と同じ長さでなければならない
+    pub fn take_out<T>(items: &mut Vec<T>, keeps: &Vec<bool>) -> Vec<T> {
+        let mut removed = Vec::new();
+        let mut count = 0;
+        let mut i = 0;
+        while i < keeps.len() {
+            if keeps[i] {
+                items[count] = items[i];
+                count += 1;
+            } else {
+                removed.push(items[i]);
+            }
+            i += 1;
+        }
+        items.RemoveRange(count, items.len() - count);
+        removed
     }
 
     // 次の関数は、`Vec`のメソッドになる。`Vec`は.NETのクラスなので、呼び出した場所の`Vec`が変わる

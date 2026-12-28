@@ -142,6 +142,11 @@ impl<'a> Program<'a> {
                 self.is_copy(ty)
                     || !is_final && self.find_impl(ty, &StdTrait::Copy.ty(), false).is_some()
             }
+            // `Display`だけを実装している型は、同じ文字列を表示する
+            Some(StdTrait::Debug) => {
+                self.implements(ty, StdTrait::Display)
+                    || !is_final && self.find_impl(ty, &StdTrait::Display.ty(), false).is_some()
+            }
             // .NETの`enum`は、`impl`がなくても`==`で比較できる
             Some(StdTrait::Eq) => matches!(ty, Type::Enum(Some(_), ..)),
             _ => false,

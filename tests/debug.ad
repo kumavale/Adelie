@@ -1,0 +1,220 @@
+use std::fmt::{Debug, Formatter};
+use std::io;
+
+fn main() {
+    primitives();
+    strings();
+    containers();
+    derived();
+    alternate();
+    manual();
+    display_only();
+    dbg();
+    assert_ne!(1, 2);
+    assert_ne!([1, 2], [1, 3]);
+    assert_ne!("a", "b");
+    assert_ne!(Some(1), None);
+}
+
+fn primitives() {
+    assert_eq!(format!("{:?} {:?} {:?} {:?} {:?}", 1, -1i8, 255u8, 18446744073709551615u64, ()), "1 -1 255 18446744073709551615 ()");
+    // 小数は、整数と区別できる
+    assert_eq!(format!("{:?} {:?} {:?} {:?}", 1.0, -0.5, 100.0f32, 1.5f32), "1.0 -0.5 100.0 1.5");
+    let zero = 0.0;
+    assert_eq!(format!("{:?} {:?} {:?}", zero / zero, 1.0 / zero, 1.0 / 100000000000000000000.0), "NaN Infinity 1E-20");
+    assert_eq!(format!("{:?} {:?}", true, false), "true false");
+    assert_eq!(format!("{:.2?} {:.1?} {:.0?} {:.2?}", 3.14159, [1.25, 2.0], Some(1.5f32), 1), "3.14 [1.2, 2.0] Some(2) 1");
+    assert_eq!(format!("[{:5?}] [{:<5?}] [{:5?}] [{:>5?}] [{:*^5?}]", 1, 1, 'a', 'a', 'a'), "[    1] [1    ] ['a'  ] [  'a'] [*'a'*]");
+    let (value, width) = ("a", 6);
+    assert_eq!(format!("[{value:width$?}] [{0:>1$?}] [{0:?}]", value, 5), "[\"a\"   ] [  \"a\"] [\"a\"]");
+}
+
+fn strings() {
+    assert_eq!(format!("{:?} {:?} {:?} {:?}", "a", 'a', "", "あ漢😀"), "\"a\" 'a' \"\" \"あ漢😀\"");
+    // `"`と`'`は、囲む文字と同じ場合だけ置き換える
+    assert_eq!(format!("{:?} {:?} {:?}", "\"'\\", '"', '\''), "\"\\\"'\\\\\" '\"' '\\''");
+    assert_eq!(format!("{:?} {:?}", "a\n\r\tb", '\n'), "\"a\\n\\r\\tb\" '\\n'");
+    // 見ただけでは分からない文字
+    assert_eq!(format!("{:?}", "\u{0}\u{7f}\u{a0}\u{200b}\u{202e}\u{2028}\u{e000}\u{e0001}"), "\"\\u{0}\\u{7f}\\u{a0}\\u{200b}\\u{202e}\\u{2028}\\u{e000}\\u{e0001}\"");
+    let pair = "😀";
+    assert_eq!(format!("{:?} {:?}", pair.Substring(0, 1), pair.Substring(1)), "\"\\u{d83d}\" \"\\u{de00}\"");
+}
+
+fn containers() {
+    let mut v = Vec::new();
+    assert_eq!(format!("{v:?} {v:#?}"), "[] []");
+    v.push("a");
+    v.push("b");
+    assert_eq!(format!("{v:?} {:?} {:?}", &v, Box::new(v.clone())), "[\"a\", \"b\"] [\"a\", \"b\"] [\"a\", \"b\"]");
+    assert_eq!(format!("{:?} {:?} {:?}", [[1, 2], [3, 4]], [(); 2], [1.0]), "[[1, 2], [3, 4]] [(), ()] [1.0]");
+    assert_eq!(format!("{:?} {:?} {:?}", (1,), (1, "a"), (1, 2, 3, 4, 5, 6, (7, 8))), "(1,) (1, \"a\") (1, 2, 3, 4, 5, 6, (7, 8))");
+    let none: Option<i32> = None;
+    let ok: Result<char, i32> = Ok('a');
+    let err: Result<char, i32> = Err(1);
+    assert_eq!(format!("{:?} {none:?} {ok:?} {err:?}", Some(Some("a"))), "Some(Some(\"a\")) None Ok('a') Err(1)");
+    assert_eq!(format!("{:?} {:?} {:?}", 1..3, 'a'..='c', 1.cmp(&2)), "1..3 'a'..='c' Less");
+}
+
+#[derive(Debug, Eq)]
+struct Point { x: i32, y: f64 }
+
+#[derive(Debug)]
+struct Empty {}
+
+#[derive(Debug, Copy)]
+enum Color { Red, Green }
+
+#[derive(Debug)]
+enum Shape {
+    Nothing,
+    Circle(Point, f64),
+    Rect { size: (i32, i32), color: Color },
+    Unit(),
+}
+
+#[derive(Debug)]
+struct Node<T> { value: T, next: Option<Box<Node<T>>> }
+
+fn derived() {
+    let point = Point { x: 1, y: 2.0 };
+    assert_eq!(format!("{point:?} {:?} {:?} {:?}", Empty {}, Color::Red, &point.y), "Point { x: 1, y: 2.0 } Empty Red 2.0");
+    let shapes = [Shape::Nothing, Shape::Circle(point, 0.5), Shape::Rect { size: (3, 4), color: Color::Green }, Shape::Unit()];
+    assert_eq!(format!("{shapes:?}"), "[Nothing, Circle(Point { x: 1, y: 2.0 }, 0.5), Rect { size: (3, 4), color: Green }, Unit]");
+    let node = Node { value: 'a', next: Some(Box::new(Node { value: 'b', next: None })) };
+    assert_eq!(format!("{node:?}"), "Node { value: 'a', next: Some(Node { value: 'b', next: None }) }");
+    assert_eq!(show(&node.value) + show(&[1, 2]), "<'a'><[1, 2]>");
+}
+
+fn show<T: Debug>(value: &T) -> string { format!("<{value:?}>") }
+
+/// 1行に、1つずつ表示する
+fn alternate() {
+    println!("{:#?}", [Shape::Nothing, Shape::Circle(Point { x: 1, y: 2.0 }, 0.5), Shape::Unit()]);
+    let empty: Vec<i32> = Vec::new();
+    println!("{:#?} {:#?} {:#?} {:#?}", (1, empty, Empty {}), 1, "a\nb", ('a',));
+    println!("{:#.1?}", Some(Lines { count: 2 }));
+}
+
+/// パスワードを表示しない
+struct User { name: string, _password: string }
+
+impl Debug for User {
+    fn fmt(&self, f: &mut Formatter) {
+        f.begin_struct("User");
+        f.field("name", &self.name);
+        f.field("password", &"***");
+        f.end();
+    }
+}
+
+struct Lines { count: i32 }
+
+impl Debug for Lines {
+    fn fmt(&self, f: &mut Formatter) {
+        if f.alternate() {
+            f.begin_list();
+            for i in 0..self.count { f.item(&Raw { text: format!("line {i}\nend") }); }
+            f.end();
+        } else {
+            f.write_str(self.count.to_string() + " lines");
+        }
+    }
+}
+
+struct Raw { text: string }
+
+impl Debug for Raw {
+    fn fmt(&self, f: &mut Formatter) { f.write_str(self.text); }
+}
+
+struct Table { is_set: bool }
+
+impl Debug for Table {
+    fn fmt(&self, f: &mut Formatter) {
+        if self.is_set {
+            f.begin_set();
+            f.item(&1);
+            f.item(&2);
+        } else {
+            f.begin_map();
+            f.entry(&"a", &[1]);
+            f.entry(&"b", &[2, 3]);
+        }
+        f.end();
+        // 始めた数より多い場合は、何もしない
+        f.end();
+    }
+}
+
+fn manual() {
+    assert_eq!(format!("{:?}", User { name: "a", _password: "b" }), "User { name: \"a\", password: \"***\" }");
+    assert_eq!(format!("{:?} {:?}", Lines { count: 2 }, [Lines { count: 1 }]), "2 lines [1 lines]");
+    assert_eq!(format!("{:?} {:?}", Table { is_set: true }, Table { is_set: false }), "{1, 2} {\"a\": [1], \"b\": [2, 3]}");
+    println!("{:#?}", Table { is_set: false });
+}
+
+struct Id { value: i32 }
+
+impl Display for Id {
+    fn to_string(&self) -> string { "#" + self.value.to_string() }
+}
+
+#[derive(Debug)]
+struct Item { id: Id }
+
+/// `Display`だけを実装している型は、同じ文字列になる
+fn display_only() {
+    assert_eq!(format!("{:?} {:?} {:5?}|", Id { value: 1 }, [Id { value: 2 }], Id { value: 3 }), "#1 [#2] #3   |");
+    assert_eq!(format!("{:?} {}", Item { id: Id { value: 4 } }, display(5)), "Item { id: #4 } 5");
+    assert_eq!(format!("{:?}", io::Error::new(io::ErrorKind::Other, "message")), "message");
+    assert_eq!(format!("{:?}", io::ErrorKind::NotFound), "NotFound");
+    assert_eq!(format!("{:?}", System::Exception::.ctor("a")), "a");
+}
+
+fn display<T: Display>(value: T) -> string { format!("{value:?}") }
+
+/// 標準エラー出力に書いて、値を返す
+fn dbg() {
+    assert_eq!(dbg!(1 + 2) * 2, 6);
+    let point = dbg!(Point { x: 1, y: 2.0 });
+    let r = dbg!(&point);
+    assert_eq!(r.x + dbg!(point.x), 2);
+    dbg!(point);
+}
+
+// stdout:
+// [
+//     Nothing,
+//     Circle(
+//         Point {
+//             x: 1,
+//             y: 2.0,
+//         },
+//         0.5,
+//     ),
+//     Unit,
+// ]
+// (
+//     1,
+//     [],
+//     Empty,
+// ) 1 "a\nb" (
+//     'a',
+// )
+// Some(
+//     [
+//         line 0
+//         end,
+//         line 1
+//         end,
+//     ],
+// )
+// {
+//     "a": [
+//         1,
+//     ],
+//     "b": [
+//         2,
+//         3,
+//     ],
+// }

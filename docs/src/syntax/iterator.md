@@ -98,6 +98,7 @@ The following methods take the values out, and calculate the result.
 | `it.fold(init, f)`       | The result of starting from `init`, and repeating `result = f(result, value)`                                                                |
 | `it.any(f)`, `it.all(f)` | Whether `f` returns `true` for any value, or for all values                                                                                  |
 | `it.find(f)`             | The first value for which `f` returns `true`, as an `Option`. A reference to the value is passed to `f`                                      |
+| `it.position(f)`         | The number of the first value for which `f` returns `true`, starting from `0`, as an `Option`                                              |
 
 ```rust
 fn show<I: Iterator<Item = i32>>(items: I) {

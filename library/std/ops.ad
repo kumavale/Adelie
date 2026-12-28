@@ -13,6 +13,7 @@
 //! }
 //! ```
 
+use crate::fmt::{Debug, Formatter};
 use crate::iter::Rev;
 
 /// Types that do something when their values are not used anymore.
@@ -182,4 +183,20 @@ impl<T> RangeInclusive<T> {
 
     /// Creates an iterator that returns the values from the last one.
     pub fn rev(self) -> Rev<RangeInclusive<T>> { Rev::new(self) }
+}
+
+impl<T: Debug> Debug for Range<T> {
+    fn fmt(&self, f: &mut Formatter) {
+        self.start.fmt(f);
+        f.write_str("..");
+        self.end.fmt(f);
+    }
+}
+
+impl<T: Debug> Debug for RangeInclusive<T> {
+    fn fmt(&self, f: &mut Formatter) {
+        self.start.fmt(f);
+        f.write_str("..=");
+        self.end.fmt(f);
+    }
 }

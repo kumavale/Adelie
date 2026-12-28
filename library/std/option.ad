@@ -14,7 +14,7 @@ use crate::rt;
 /// println!(o.take());  // Some(4)
 /// println!(o.is_none());  // True
 /// ```
-#[derive(Copy, Clone, Eq, Ord)]
+#[derive(Copy, Clone, Debug, Eq, Ord)]
 pub enum Option<T> {
     /// There is no value.
     None,

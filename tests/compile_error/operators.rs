@@ -99,7 +99,47 @@ fn not_implemented() {
     );
 }
 
-/// 同じ型の値だけを計算できる
+/// 参照のまま計算した場合は、結果を使う所では、関係のないエラーを報告しない
+#[test]
+fn operand_of_reference() {
+    let add = "help: add `*` to use the value that the reference points to";
+    for (body, message) in [
+        ("let r = &1;\nlet y = -r; println!(y + 1);", "error[E0021]"),
+        (
+            "let r = &true;\nlet y = !r; println!(y);",
+            "cannot apply unary operator `!` to type `&bool`",
+        ),
+        (
+            "let r = &1;\nlet y = [r + 1]; println!(y[0]);",
+            "`&{integer}` + `{integer}`",
+        ),
+        (
+            "let mut v = Vec::from([3, 1]);\nv.sort_by_key(|x| -x);",
+            "error[E0021]",
+        ),
+        (
+            "let mut v = Vec::from([3, 1]);\nv.sort_by_key(|x| x * 2);",
+            "error[E0024]",
+        ),
+        (
+            "let mut v = Vec::from([3, 1]);\nv.sort_by_key(|x| x << 2);",
+            "error[E0024]",
+        ),
+    ] {
+        check_main(
+            body,
+            &[message, add, "test.ad:4:", "due to 1 previous error\n"],
+        );
+    }
+    check_main(
+        "Vec::from([3, 1]).sort_by_key(|x| x);",
+        &[
+            "a reference cannot be stored in a .NET object",
+            "help: use the value instead of the reference",
+        ],
+    );
+}
+
 /// 演算子の途中に空白は書けない
 #[test]
 fn separated() {
@@ -111,6 +151,7 @@ fn separated() {
     );
 }
 
+/// 同じ型の値だけを計算できる
 #[test]
 fn mismatched_operands() {
     let same_type = "both operands of `+` must have the same type";
@@ -246,4 +287,34 @@ fn implementation() {
             "in the standard library",
         ],
     );
+}
+
+/// 違う型の値を使う計算は、演算子の代わりにメソッドで行う
+#[test]
+fn method_instead_of_operator() {
+    for (expr, help) in [
+        (
+            "now + Duration::from_secs(1)",
+            "call the method instead: `x.add(y)`",
+        ),
+        (
+            "now - Duration::from_secs(1)",
+            "call the method instead: `x.sub(y)`",
+        ),
+        (
+            "now * Duration::from_secs(1)",
+            "no implementation for `DateTime` * `Duration`",
+        ),
+        (
+            "Duration::from_secs(1) + now",
+            "both operands of `+` must have the same type",
+        ),
+    ] {
+        check(
+            &format!(
+                "use std::time::{{DateTime, Duration}};\nfn main() {{ let now = DateTime::now(); {expr}; }}"
+            ),
+            &["error[E0024]", help, "test.ad:2:"],
+        );
+    }
 }

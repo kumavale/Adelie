@@ -89,7 +89,7 @@ use System::Windows::Forms::{Application, Form, FormStartPosition, FormWindowSta
 /// fn main() {
 ///     let mut window = Window::new("com.example.random", include_dir!("ui"));
 ///     // invoke("random", { min: 1, max: 6 })
-///     window.command("random", |range: Range| System::Random::get_Shared().Next(range.min, range.max + 1));
+///     window.command("random", |range: Range| std::random::range(range.min..=range.max));
 ///     // invoke("read", "a.txt")
 ///     window.try_command("read", |path: string| std::fs::read_to_string(path));
 ///     window.run();

@@ -4,12 +4,14 @@ use crate::codegen::drops::Slot;
 use crate::codegen::inst::{IlMethod, Inst};
 use crate::codegen::stack::max_stack;
 use crate::program::il_types::REF_FN_PREFIX;
-use std::collections::{BTreeSet, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::io::{Result, Write};
 use std::rc::Rc;
 
 /// 埋め込むリソースの名前。`library/std/rt.ad`の`embed`で使う
 const RESOURCE_NAME: &str = "adelie.embedded";
+/// 標準ライブラリの型と関数の、ILでの名前の先頭。`il_name`で付けている
+const STD_PREFIX: &str = "<std>.";
 /// リソースの内容を、ilasmに渡すファイルの拡張子
 pub const RESOURCE_EXTENSION: &str = "embedded";
 
@@ -51,6 +53,52 @@ impl Il {
         Ok(())
     }
 
+    /// 使っていない、標準ライブラリの型を取り除く。モジュールの中で1つの型を使うと、そのモジュールに書いた型の名前が指すものが、
+    /// 全て出力されている
+    pub fn remove_unused_std(&mut self) {
+        let parts = (self.enums.iter())
+            .map(|ilenum| Il {
+                enums: vec![ilenum.clone()],
+                ..self.empty()
+            })
+            .chain(self.classes.iter().map(|class| Il {
+                classes: vec![class.clone()],
+                ..self.empty()
+            }));
+        let names = (self.enums.iter().map(|ilenum| &ilenum.name))
+            .chain(self.classes.iter().map(|class| &class.name));
+        let mut uses = HashMap::<String, Vec<String>>::new();
+        let mut rest = vec![];
+        for (name, il) in names.zip(parts) {
+            let used = std_names(&il.names());
+            if name.starts_with(STD_PREFIX) {
+                uses.entry(name.clone()).or_default().extend(used);
+            } else {
+                rest.extend(used);
+            }
+        }
+        let mut used = HashSet::new();
+        while let Some(name) = rest.pop() {
+            if let Some(names) = uses.get(&name)
+                && used.insert(name)
+            {
+                rest.extend(names.iter().cloned());
+            }
+        }
+        let is_used = |name: &String| !name.starts_with(STD_PREFIX) || used.contains(name);
+        self.enums.retain(|ilenum| is_used(&ilenum.name));
+        self.classes.retain(|class| is_used(&class.name));
+    }
+
+    fn empty(&self) -> Il {
+        Il {
+            manifest: IlManifest::new(""),
+            enums: vec![],
+            classes: vec![],
+            resource: Rc::clone(&self.resource),
+        }
+    }
+
     /// 使っている型を調べるためのIL。文字列リテラルの中身は、型の名前と間違えないように除く
     fn names(&self) -> String {
         let mut il = vec![];
@@ -76,6 +124,14 @@ impl Il {
             .map(|(name, _)| name);
         quoted.chain(unquoted).map(str::to_string).collect()
     }
+}
+
+/// `il`に書かれている、標準ライブラリの型の名前。標準ライブラリの関数の名前も含む
+fn std_names(il: &str) -> HashSet<String> {
+    (il.match_indices(&format!("'{STD_PREFIX}")))
+        .filter_map(|(begin, _)| il[begin + 1..].split('\'').next())
+        .map(str::to_string)
+        .collect()
 }
 
 /// `il`で使っている、参照を受け取るか返す`fn`型の種類。`Type::to_il_owner`で、名前に使っている。
