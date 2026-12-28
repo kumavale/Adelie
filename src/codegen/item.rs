@@ -76,6 +76,7 @@ pub fn gen_program(program: &Program) -> Il {
     il.classes
         .iter_mut()
         .for_each(|class| expand(class, uses_drop));
+    il.remove_unused_std();
     let used_assemblies = il.used_assemblies();
     if let Some(library) = program.loaded_library() {
         let mut used = used_assemblies

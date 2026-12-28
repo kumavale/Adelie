@@ -847,6 +847,14 @@ fn unused_std_items() {
         "used_option",
         "fn main() { let mut v = Vec::<i32>::new(); v.pop(); }"
     ));
+    // 使っていない関数の戻り値の型
+    compile(
+        "unused_types",
+        "fn main() { println!(Vec::from([\"a\"]).is_empty()); }",
+    );
+    for name in ["IntoIter`1", "Option`1", "Rev`1", "Ordering"] {
+        assert!(!contains("unused_types", name), "{name}");
+    }
 }
 
 /// 標準ライブラリだけを使うプログラムは、新しい.NETでコンパイルしても、対応している最も古い.NETで実行できる
