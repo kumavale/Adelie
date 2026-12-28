@@ -5212,6 +5212,44 @@ msgstr ""
 msgid "/* 1 + */"
 msgstr "/* 1 + */"
 
+#: src/syntax/comment.md
+msgid "Doc comments"
+msgstr "ドキュメントコメント"
+
+#: src/syntax/comment.md
+msgid "The lines that start with `///` describe the item after them, such as a function, a type, a field or a method. The lines that start with `//!` at the start of a file or a `mod` describe the whole module. Both are written in Markdown."
+msgstr "`///`から始まる行は、その次にある関数、型、フィールド、メソッドなどの説明になります。ファイルか`mod`の中身の先頭に書いた、`//!`から始まる行は、モジュール全体の説明になります。どちらもMarkdownで書きます。"
+
+#: src/syntax/comment.md
+msgid "//! Functions for temperatures.\n"
+msgstr "//! 温度を扱う関数\n"
+
+#: src/syntax/comment.md
+msgid ""
+"/// Converts a temperature from Celsius to Fahrenheit.\n"
+"///\n"
+"/// It returns `32.0` for `0.0`.\n"
+msgstr ""
+"/// 摂氏の温度を華氏に変換する\n"
+"///\n"
+"/// `0.0`の場合は`32.0`を返す\n"
+
+#: src/syntax/comment.md
+msgid "// 212\n"
+msgstr "// 212\n"
+
+#: src/syntax/comment.md
+msgid "`adelie doc` writes the docs of everything that is `pub` to the directory `doc`, one page for each module. The directory can be changed with `-o`."
+msgstr "`adelie doc`は、`pub`を付けた全てのもののドキュメントを、モジュールごとに1ページずつ、`doc`ディレクトリに書き込みます。書き込むディレクトリは、`-o`で変更できます。"
+
+#: src/syntax/comment.md
+msgid "The pages are written in Markdown, together with a table of contents, `SUMMARY.md`, so that [mdBook](https://rust-lang.github.io/mdBook/) can convert them to HTML. The docs of the [standard library](../standard-library/standard-library.md) are also created like this."
+msgstr "ページはMarkdownで書かれ、目次の`SUMMARY.md`も作られるので、[mdBook](https://rust-lang.github.io/mdBook/)でHTMLに変換できます。[標準ライブラリ](../standard-library/standard-library.md)のドキュメントも、このようにして作られています。"
+
+#: src/syntax/comment.md
+msgid "The command only reads the declarations. To find mistakes in the program, use `adelie check`."
+msgstr "このコマンドは、宣言だけを読みます。プログラムの誤りを探すには、`adelie check`を使ってください。"
+
 #: src/syntax/dotnet-library.md
 msgid "You can use the .NET libraries without declaring them. Write the namespaces in the same way as modules."
 msgstr ".NETのライブラリは、宣言せずに使うことができます。名前空間はモジュールと同じように書きます。"

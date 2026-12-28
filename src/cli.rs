@@ -12,14 +12,17 @@ The compiler of the Adelie programming language
 Usage: adelie build [OPTIONS] <FILE>
        adelie run [OPTIONS] <FILE> [ARGS]...
        adelie check [OPTIONS] <FILE>
+       adelie doc [OPTIONS] <FILE>
 
 Commands:
   build  Compile the program
   run    Compile the program and run it. The arguments after <FILE> are passed to the program
   check  Report the errors without writing any files
+  doc    Write the docs of the `pub` items in Markdown, which mdBook converts to HTML
 
 Options:
-  -o, --output <PATH>  Write the output to the file or the directory <PATH>
+  -o, --output <PATH>  Write the output to the file or the directory <PATH>. The default of `doc`
+                       is the directory `doc`
       --emit <KIND>    What `build` outputs:
                          `exe` (default): a single executable file
                          `dll`: the files to run with the `dotnet` command
@@ -41,6 +44,7 @@ pub enum Command {
     Build,
     Run,
     Check,
+    Doc,
 }
 
 impl Command {
@@ -49,6 +53,7 @@ impl Command {
             "build" => Some(Command::Build),
             "run" => Some(Command::Run),
             "check" => Some(Command::Check),
+            "doc" => Some(Command::Doc),
             _ => None,
         }
     }
@@ -81,10 +86,22 @@ pub struct Options {
     pub args: Vec<OsString>,
 }
 
+/// `doc`の設定
+#[derive(Debug, PartialEq, Eq)]
+pub struct DocOptions {
+    /// 最初のファイル
+    pub input: String,
+    /// ページを書き込むディレクトリ
+    pub output: PathBuf,
+    pub color: bool,
+    pub quiet: bool,
+}
+
 /// 引数で指定されたこと
 #[derive(Debug, PartialEq, Eq)]
 pub enum Action {
     Compile(Options),
+    Doc(DocOptions),
     /// 標準出力に表示して終了する
     Print(String),
 }
@@ -170,6 +187,15 @@ pub fn parse(args: impl IntoIterator<Item = OsString>) -> Result<Action> {
     if command != Command::Build && emit.is_some() {
         return Err("`--emit` can be used only with `build`".to_string());
     }
+    let color = color.flatten().unwrap_or_else(use_color);
+    if command == Command::Doc {
+        return Ok(Action::Doc(DocOptions {
+            input,
+            output: PathBuf::from(output.unwrap_or_else(|| "doc".to_string())),
+            color,
+            quiet,
+        }));
+    }
     // `run`は、`dotnet`コマンドで実行する
     let emit = emit.unwrap_or(if command == Command::Build {
         Emit::Exe
@@ -181,7 +207,7 @@ pub fn parse(args: impl IntoIterator<Item = OsString>) -> Result<Action> {
         il_path: il_path(&input, output.as_deref(), emit)?,
         input,
         emit,
-        color: color.flatten().unwrap_or_else(use_color),
+        color,
         quiet,
         // `cargo run`のように、`--`で区切ることもできる
         args: args
@@ -298,6 +324,21 @@ mod tests {
         );
         // コマンドの後ろは、ファイルの名前になる
         assert_eq!(options(&["run", "check"]).input, "check");
+    }
+
+    #[test]
+    fn doc() {
+        let doc = |args: &[&str]| match parse(args) {
+            Ok(Action::Doc(options)) => options,
+            result => panic!("{result:?}"),
+        };
+        assert_eq!(doc(&["doc", "main.ad"]).output, Path::new("doc"));
+        assert_eq!(
+            doc(&["doc", "main.ad", "-o", "a/b"]).output,
+            Path::new("a/b")
+        );
+        assert!(parse(&["doc"]).is_err());
+        assert!(parse(&["doc", "main.ad", "--emit", "il"]).is_err());
     }
 
     #[test]

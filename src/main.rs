@@ -1,6 +1,7 @@
 mod analysis;
 mod cli;
 mod codegen;
+mod doc;
 mod dotnet;
 mod embed;
 mod error;
@@ -12,7 +13,7 @@ mod syntax;
 mod utils;
 
 use crate::analysis::unused::check_unused;
-use crate::cli::{Action, Command, Emit, Options};
+use crate::cli::{Action, Command, DocOptions, Emit, Options};
 use crate::codegen::item::{dependencies, gen_program};
 use crate::dotnet::assembly;
 use crate::error::{Errors, FatalError, print_error, print_line, print_warning, printable};
@@ -47,6 +48,12 @@ fn main() {
 fn run() {
     let options = match cli::parse(std::env::args_os().skip(1)) {
         Ok(Action::Compile(options)) => options,
+        Ok(Action::Doc(options)) => {
+            return document(&options).unwrap_or_else(|message| {
+                print_error(&message, options.color);
+                exit(FAILURE);
+            });
+        }
         // `print!`は、表示できない場合に、異常終了する
         Ok(Action::Print(text)) => return drop(stdout().write_all(text.as_bytes())),
         Err(message) => {
@@ -73,12 +80,14 @@ fn run() {
 fn compile(options: &Options) -> Result<(), String> {
     let Options { input, il_path, .. } = options;
     if !options.quiet {
-        let progress = if options.command == Command::Check {
-            "Checking"
-        } else {
-            "Compiling"
-        };
-        print_line(&format!("{progress:>10} '{}'", printable(input)));
+        print_progress(
+            if options.command == Command::Check {
+                "Checking"
+            } else {
+                "Compiling"
+            },
+            input,
+        );
     }
 
     // コンパイル: Adelie to il
@@ -86,7 +95,7 @@ fn compile(options: &Options) -> Result<(), String> {
     let source = source::load(input, &errors).map_err(|e| format!("{input}: {e}"))?;
 
     // ファイルの読み込みと、字句解析の段階のエラーを表示
-    report_errors(&errors, options);
+    report_errors(&errors, options.color);
 
     let std_source = source::load_std(&errors);
 
@@ -95,21 +104,21 @@ fn compile(options: &Options) -> Result<(), String> {
     let program =
         catch_unwind(AssertUnwindSafe(|| parser.gen_ast(&name))).unwrap_or_else(|payload| {
             if payload.is::<FatalError>() {
-                report_errors(&errors, options);
+                report_errors(&errors, options.color);
             }
             resume_unwind(payload)
         });
 
     // パース段階のエラーを表示
-    report_errors(&program.errors, options);
+    report_errors(&program.errors, options.color);
 
     // il生成
     let il = gen_program(&program);
 
     // il生成段階のエラーを表示
-    report_errors(&program.errors, options);
+    report_errors(&program.errors, options.color);
     check_unused(&program);
-    report_errors(&program.errors, options);
+    report_errors(&program.errors, options.color);
     if options.command == Command::Check {
         return Ok(());
     }
@@ -142,10 +151,33 @@ fn compile(options: &Options) -> Result<(), String> {
     }
 }
 
+/// `pub`の付いた項目のドキュメントを、ディレクトリに書き込む
+fn document(options: &DocOptions) -> Result<(), String> {
+    let DocOptions {
+        input,
+        output,
+        color,
+        quiet,
+    } = options;
+    if !quiet {
+        print_progress("Documenting", input);
+    }
+    let errors = Rc::new(RefCell::new(Errors::new()));
+    let source = source::load(input, &errors).map_err(|e| format!("{input}: {e}"))?;
+    report_errors(&errors, *color);
+    let pages = doc::generate(&source, input, &errors);
+    report_errors(&errors, *color);
+    doc::write(&pages, output)
+}
+
+fn print_progress(action: &str, input: &str) {
+    print_line(&format!("{action:>10} '{}'", printable(input)));
+}
+
 /// 溜まっているエラーと警告を表示する。エラーがあれば終了する
-fn report_errors(errors: &RefCell<Errors>, options: &Options) {
+fn report_errors(errors: &RefCell<Errors>, color: bool) {
     let errors = errors.borrow();
-    errors.display(options.color);
+    errors.display(color);
     if errors.any_deny() {
         let count = errors.err_count();
         print_error(
@@ -153,7 +185,7 @@ fn report_errors(errors: &RefCell<Errors>, options: &Options) {
                 "could not compile due to {count} previous error{}",
                 if count == 1 { "" } else { "s" }
             ),
-            options.color,
+            color,
         );
         exit(FAILURE);
     }
