@@ -104,6 +104,7 @@ e2e_tests! {
     pointer,
     prelude,
     r#pub,
+    random,
     r#return,
     self_value,
     standard,
@@ -990,6 +991,56 @@ fn panic_messages() {
 }
 
 /// `unwrap`などは、呼び出した場所を表示する
+#[test]
+fn panic_messages_of_random() {
+    for (i, (call, message)) in [
+        (
+            "random::range(5..5)",
+            "cannot choose a value from the range `5..5`",
+        ),
+        (
+            "random::range(2..=1)",
+            "cannot choose a value from the range `2..=1`",
+        ),
+        (
+            "random::range(0.0 / 0.0..1.0)",
+            "cannot choose a value from the range `NaN..1`",
+        ),
+        (
+            "random::range(0.0..1.0 / 0.0)",
+            "cannot choose a value from the range `0..Infinity`",
+        ),
+        (
+            "random::chance(1.5)",
+            "the probability must be from 0 to 1: 1.5",
+        ),
+        (
+            "random::chance(0.0 / 0.0)",
+            "the probability must be from 0 to 1: NaN",
+        ),
+        (
+            "random::bytes(-1)",
+            "the number of bytes must not be negative: -1",
+        ),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        check_panic_at(
+            &format!("panic_random_{i}"),
+            &format!("use std::random; {call};"),
+            message,
+            "2:22",
+        );
+    }
+    check_panic_at(
+        "panic_random_method",
+        "let mut rng = std::random::Rng::new();\n    rng.range('b'..'a');",
+        "cannot choose a value from the range `b..a`",
+        "3:9",
+    );
+}
+
 #[test]
 fn panic_messages_of_unwrap() {
     let none = "let a: Option<Vec<i32>> = None;\n    ";

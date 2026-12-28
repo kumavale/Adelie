@@ -104,8 +104,34 @@ impl<'a> Program<'a> {
         hidden.map_or_else(|| of_trait.to_string(), |tr| tr.import_path())
     }
 
+    /// 他のモジュールでは実装できない、標準ライブラリの中だけのトレイトの場合は、実装している型の一覧
+    fn types_of_private(&self, of_trait: &Type) -> Option<String> {
+        let tr = self.find_trait(of_trait).filter(|tr| is_std(&tr.path))?;
+        let module = self.current_mod.borrow();
+        let is_visible = |len: usize| {
+            self.find_namespace(&tr.path[..len])
+                .is_some_and(|ns| ns.borrow().vis.is_visible_from(&module))
+        };
+        if tr.vis.is_visible_from(&module) && (1..=tr.path.len()).all(is_visible) {
+            return None;
+        }
+        let types = self
+            .impls_of(of_trait)
+            .map(|im| format!("`{}`", im.self_ty.get_type()))
+            .collect::<Vec<_>>();
+        let (last, others) = types.split_last()?;
+        Some(if others.is_empty() {
+            last.clone()
+        } else {
+            format!("{} and {last}", others.join(", "))
+        })
+    }
+
     /// `ty`型で`of_trait`を使えるようにする方法
     pub fn suggest_impl(&self, ty: &Type, of_trait: &Type) -> Option<String> {
+        if let Some(types) = self.types_of_private(of_trait) {
+            return Some(format!("it is implemented only for {types}"));
+        }
         let of_std = StdTrait::from_type(of_trait);
         if of_std == Some(StdTrait::Step) && !matches!(ty, Type::Param(_)) {
             return Some("the ends of the range must be integers or `char`".to_string());

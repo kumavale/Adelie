@@ -141,6 +141,11 @@ msgid "std::process"
 msgstr "std::process"
 
 #: src/SUMMARY.md
+#: src/random.md
+msgid "std::random"
+msgstr "std::random"
+
+#: src/SUMMARY.md
 #: src/result.md
 msgid "std::result"
 msgstr "std::result"
@@ -293,6 +298,7 @@ msgstr "// 2000\n"
 #: src/hash.md
 #: src/net.md
 #: src/option.md
+#: src/random.md
 #: src/str.md
 #: src/time.md
 #: src/vec.md
@@ -327,6 +333,7 @@ msgstr "モジュール"
 #: src/mem.md
 #: src/net.md
 #: src/ops.md
+#: src/random.md
 #: src/str.md
 #: src/thread.md
 #: src/time.md
@@ -541,6 +548,15 @@ msgstr "[`std::process`](process.md)"
 #: src/process.md
 msgid "Controlling the program itself."
 msgstr "プログラム自体の制御です。"
+
+#: src/index.md
+msgid "[`std::random`](random.md)"
+msgstr "[`std::random`](random.md)"
+
+#: src/index.md
+#: src/random.md
+msgid "Random numbers."
+msgstr "乱数です。"
 
 #: src/index.md
 msgid "[`std::result`](result.md)"
@@ -988,6 +1004,7 @@ msgstr "// [     3] [   4] [0.500]\n"
 #: src/mem.md
 #: src/net.md
 #: src/ops.md
+#: src/random.md
 #: src/str.md
 #: src/thread.md
 #: src/time.md
@@ -2589,6 +2606,7 @@ msgstr "\"{:#?}\""
 
 #: src/fmt.md
 #: src/iter.md
+#: src/random.md
 msgid "'a'"
 msgstr "'a'"
 
@@ -2751,6 +2769,7 @@ msgstr "\"cannot count: {error}\""
 
 #: src/fs.md
 #: src/net.md
+#: src/random.md
 msgid "\"\""
 msgstr "\"\""
 
@@ -5317,6 +5336,212 @@ msgstr "\"done\""
 #: src/process.md
 msgid "// done\n"
 msgstr "// done\n"
+
+#: src/random.md
+msgid "\"heads\""
+msgstr "\"heads\""
+
+#: src/random.md
+msgid "\"tails\""
+msgstr "\"tails\""
+
+#: src/random.md
+msgid "// 52\n"
+msgstr "// 52\n"
+
+#: src/random.md
+msgid "\"red\""
+msgstr "\"red\""
+
+#: src/random.md
+msgid "\"green\""
+msgstr "\"green\""
+
+#: src/random.md
+msgid "\"blue\""
+msgstr "\"blue\""
+
+#: src/random.md
+msgid "Nobody can guess the values, because they come from the operating system. They can also be used for passwords and the names of temporary files."
+msgstr "値はOSから取得するので、誰にも推測できません。パスワードや、一時ファイルの名前にも使えます。"
+
+#: src/random.md
+msgid "\"{byte:02x}\""
+msgstr "\"{byte:02x}\""
+
+#: src/random.md
+msgid "// 32\n"
+msgstr "// 32\n"
+
+#: src/random.md
+msgid "To get the same values every time, such as in tests and games, use [`Rng::from_seed`](#rngfrom_seed)."
+msgstr "テストやゲームなど、毎回同じ値が必要な場合は、[`Rng::from_seed`](#rngfrom_seed)を使ってください。"
+
+#: src/random.md
+msgid "[`range`](#range)"
+msgstr "[`range`](#range)"
+
+#: src/random.md
+msgid "Returns a value in `range`, which is a range of integers, floating-point numbers or `char`s, such as `1..=6` and `0.0..1.0`. Every value is equally likely."
+msgstr "`range`の中の値を返します。`range`は、`1..=6`や`0.0..1.0`のような、整数、浮動小数点数、`char`の範囲です。どの値も、同じ確率で選ばれます。"
+
+#: src/random.md
+msgid "[`chance`](#chance)"
+msgstr "[`chance`](#chance)"
+
+#: src/random.md
+msgid "Returns `true` with the probability of `probability`, from 0.0 to 1.0. For example, `chance(0.25)` is `true` once in 4 times on average."
+msgstr "0.0から1.0までの`probability`の確率で、`true`を返します。例えば、`chance(0.25)`は、平均で4回に1回`true`になります。"
+
+#: src/random.md
+msgid "[`shuffle`](#shuffle)"
+msgstr "[`shuffle`](#shuffle)"
+
+#: src/random.md
+msgid "Changes the order of the values of a `Vec` or an array. Every order is equally likely."
+msgstr "`Vec`や配列の値の順番を入れ替えます。どの順番も、同じ確率で選ばれます。"
+
+#: src/random.md
+msgid "[`choose`](#choose)"
+msgstr "[`choose`](#choose)"
+
+#: src/random.md
+msgid "Returns one of the values of a `Vec` or an array. Returns `None` if it is empty."
+msgstr "`Vec`や配列の値の1つを返します。空の場合は、`None`を返します。"
+
+#: src/random.md
+msgid "[`bytes`](#bytes)"
+msgstr "[`bytes`](#bytes)"
+
+#: src/random.md
+msgid "Returns `len` random bytes. If `len` is negative, it `panic!`s."
+msgstr "`len`バイトの乱数を返します。`len`が負の数の場合は、`panic!`します。"
+
+#: src/random.md
+msgid "[`Rng`](#rng)"
+msgstr "[`Rng`](#rng)"
+
+#: src/random.md
+msgid "A generator of random numbers."
+msgstr "乱数を作ります。"
+
+#: src/random.md
+msgid "`range`"
+msgstr "`range`"
+
+#: src/random.md
+msgid "If the range is empty, it `panic!`s."
+msgstr "範囲が空の場合は、`panic!`します。"
+
+#: src/random.md
+msgid "'z'"
+msgstr "'z'"
+
+#: src/random.md
+msgid "`chance`"
+msgstr "`chance`"
+
+#: src/random.md
+msgid "If `probability` is out of range, it `panic!`s."
+msgstr "`probability`が範囲外の場合は、`panic!`します。"
+
+#: src/random.md
+msgid "`shuffle`"
+msgstr "`shuffle`"
+
+#: src/random.md
+msgid "`choose`"
+msgstr "`choose`"
+
+#: src/random.md
+msgid "The value is copied. If the type is not `Copy`, use the index."
+msgstr "値はコピーされます。`Copy`ではない型の場合は、番号を使ってください。"
+
+#: src/random.md
+msgid "\"1 + 1\""
+msgstr "\"1 + 1\""
+
+#: src/random.md
+msgid "\"2\""
+msgstr "\"2\""
+
+#: src/random.md
+msgid "\"2 * 3\""
+msgstr "\"2 * 3\""
+
+#: src/random.md
+msgid "\"6\""
+msgstr "\"6\""
+
+#: src/random.md
+msgid "`bytes`"
+msgstr "`bytes`"
+
+#: src/random.md
+msgid "`Rng`"
+msgstr "`Rng`"
+
+#: src/random.md
+msgid ""
+"// True\n"
+"    // True\n"
+"    // True\n"
+msgstr ""
+"// True\n"
+"    // True\n"
+"    // True\n"
+
+#: src/random.md
+msgid "`Rng::new`"
+msgstr "`Rng::new`"
+
+#: src/random.md
+msgid "Creates a generator whose values nobody can guess. It is faster than calling the functions such as [`range`](#range) many times."
+msgstr "誰にも推測できない値を作る`Rng`を作ります。[`range`](#range)などの関数を何度も呼び出すより、速くなります。"
+
+#: src/random.md
+msgid "`Rng::from_seed`"
+msgstr "`Rng::from_seed`"
+
+#: src/random.md
+msgid "Creates a generator that always returns the same values for the same `seed`, on any computer and any version of .NET."
+msgstr "同じ`seed`に対して、いつも同じ値を返す`Rng`を作ります。パソコンや.NETのバージョンが違っても、同じ値になります。"
+
+#: src/random.md
+msgid "Do not use it for passwords, because the next values can be guessed from the previous ones."
+msgstr "前の値から次の値を推測できるので、パスワードなどには使わないでください。"
+
+#: src/random.md
+msgid "`Rng::range`"
+msgstr "`Rng::range`"
+
+#: src/random.md
+msgid "Returns a value in `range`. See [`range`](#range)."
+msgstr "`range`の中の値を返します。[`range`](#range)を参照してください。"
+
+#: src/random.md
+msgid "`Rng::chance`"
+msgstr "`Rng::chance`"
+
+#: src/random.md
+msgid "Returns `true` with the probability of `probability`. See [`chance`](#chance)."
+msgstr "`probability`の確率で、`true`を返します。[`chance`](#chance)を参照してください。"
+
+#: src/random.md
+msgid "`Rng::shuffle`"
+msgstr "`Rng::shuffle`"
+
+#: src/random.md
+msgid "`Rng::choose`"
+msgstr "`Rng::choose`"
+
+#: src/random.md
+msgid "Returns one of the values of a `Vec` or an array. Returns `None` if it is empty. See [`choose`](#choose)."
+msgstr "`Vec`や配列の値の1つを返します。空の場合は、`None`を返します。[`choose`](#choose)を参照してください。"
+
+#: src/random.md
+msgid "`Rng::bytes`"
+msgstr "`Rng::bytes`"
 
 #: src/result.md
 msgid "`Result`"

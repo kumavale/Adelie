@@ -57,6 +57,7 @@ pub mod ops;
 pub mod option;
 pub mod prelude;
 pub mod process;
+pub mod random;
 pub mod result;
 pub mod shared;
 pub mod str;

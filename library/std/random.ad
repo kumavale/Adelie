@@ -1,0 +1,382 @@
+//! Random numbers.
+//!
+//! ```rust
+//! use std::random;
+//!
+//! fn main() {
+//!     let dice = random::range(1..=6);
+//!     println!(dice >= 1 && dice <= 6);  // True
+//!     if random::chance(0.5) { println!("heads"); } else { println!("tails"); }
+//!
+//!     let mut cards = (1..=52).collect();
+//!     random::shuffle(&mut cards);
+//!     println!(cards.len());  // 52
+//!     println!(random::choose(&["red", "green", "blue"]).is_some());  // True
+//! }
+//! ```
+//!
+//! Nobody can guess the values, because they come from the operating system. They can also be used for passwords and the
+//! names of temporary files.
+//!
+//! ```rust
+//! use std::random;
+//!
+//! fn main() {
+//!     let token = random::bytes(16).iter().map(|byte| format!("{byte:02x}")).collect().join("");
+//!     println!(token.len());  // 32
+//! }
+//! ```
+//!
+//! To get the same values every time, such as in tests and games, use [`Rng::from_seed`](#rngfrom_seed).
+
+use crate::ops::{Range, RangeInclusive};
+use crate::rt;
+use crate::slice::Slice;
+use System::BitConverter;
+use System::Security::Cryptography::RandomNumberGenerator;
+
+/// Returns a value in `range`, which is a range of integers, floating-point numbers or `char`s, such as `1..=6` and
+/// `0.0..1.0`. Every value is equally likely.
+///
+/// If the range is empty, it `panic!`s.
+///
+/// ```rust
+/// use std::random;
+///
+/// fn main() {
+///     let ratio = random::range(0.0..1.0);
+///     println!(ratio >= 0.0 && ratio < 1.0);  // True
+///     let letter = random::range('a'..='z');
+///     println!(letter.is_alphabetic());  // True
+/// }
+/// ```
+pub fn range<R: Bounds>(#[caller_location] location: string, range: R) -> R::Item where R::Item: Uniform {
+    range_in(&mut Rng::new(), location, range)
+}
+
+/// Returns `true` with the probability of `probability`, from 0.0 to 1.0. For example, `chance(0.25)` is `true` once in 4
+/// times on average.
+///
+/// If `probability` is out of range, it `panic!`s.
+pub fn chance(#[caller_location] location: string, probability: f64) -> bool {
+    chance_in(&mut Rng::new(), location, probability)
+}
+
+/// Changes the order of the values of a `Vec` or an array. Every order is equally likely.
+pub fn shuffle<S: Slice>(items: &mut S) { Rng::new().shuffle(items); }
+
+/// Returns one of the values of a `Vec` or an array. Returns `None` if it is empty.
+///
+/// The value is copied. If the type is not `Copy`, use the index.
+///
+/// ```rust
+/// use std::random;
+///
+/// struct Quiz { question: string, answer: string }
+///
+/// fn main() {
+///     let quizzes = [Quiz { question: "1 + 1", answer: "2" }, Quiz { question: "2 * 3", answer: "6" }];
+///     let quiz = &quizzes[random::range(0..quizzes.len())];
+///     println!(quiz.question.len() == 5 && quiz.answer.len() == 1);  // True
+/// }
+/// ```
+pub fn choose<S: Slice>(items: &S) -> Option<S::Item> where S::Item: Copy { Rng::new().choose(items) }
+
+/// Returns `len` random bytes. If `len` is negative, it `panic!`s.
+pub fn bytes(#[caller_location] location: string, len: i32) -> Vec<u8> {
+    check_len(location, len);
+    RandomNumberGenerator::GetBytes(len)
+}
+
+fn check_len(location: string, len: i32) {
+    if len < 0 { rt::begin_panic("the number of bytes must not be negative: " + len.to_string(), location); }
+}
+
+/// A generator of random numbers.
+///
+/// ```rust
+/// use std::random::Rng;
+///
+/// fn main() {
+///     let mut rng = Rng::from_seed(42);
+///     let mut same = Rng::from_seed(42);
+///     for _ in 0..3 { println!(rng.range(1..=6) == same.range(1..=6)); }
+///     // True
+///     // True
+///     // True
+/// }
+/// ```
+pub struct Rng {
+    /// `from_seed`で作った場合の、xoshiro256++の状態
+    state: Option<State>,
+    /// OSから取得した乱数。`position`番目から後ろは、まだ使っていない
+    buffer: Vec<u8>,
+    position: i32,
+}
+
+#[derive(Copy)]
+struct State { a: u64, b: u64, c: u64, d: u64 }
+
+impl Rng {
+    /// Creates a generator whose values nobody can guess. It is faster than calling the functions such as
+    /// [`range`](#range) many times.
+    pub fn new() -> Rng {
+        Rng { state: None, buffer: Vec::new(), position: 0 }
+    }
+
+    /// Creates a generator that always returns the same values for the same `seed`, on any computer and any version of
+    /// .NET.
+    ///
+    /// Do not use it for passwords, because the next values can be guessed from the previous ones.
+    pub fn from_seed(seed: u64) -> Rng {
+        // シードの似ている値から、似ていない状態を作る(SplitMix64)
+        let mut seed = seed;
+        let mut next = || {
+            seed += 11400714819323198485;
+            let mut z = seed;
+            z = (z ^ z >> 30) * 13787848793156543929;
+            z = (z ^ z >> 27) * 10723151780598845931;
+            z ^ z >> 31
+        };
+        let state = State { a: next(), b: next(), c: next(), d: next() };
+        Rng { state: Some(state), buffer: Vec::new(), position: 0 }
+    }
+
+    /// Returns a value in `range`. See [`range`](#range).
+    pub fn range<R: Bounds>(&mut self, #[caller_location] location: string, range: R) -> R::Item where R::Item: Uniform {
+        range_in(self, location, range)
+    }
+
+    /// Returns `true` with the probability of `probability`. See [`chance`](#chance).
+    pub fn chance(&mut self, #[caller_location] location: string, probability: f64) -> bool {
+        chance_in(self, location, probability)
+    }
+
+    /// Changes the order of the values of a `Vec` or an array. Every order is equally likely.
+    pub fn shuffle<S: Slice>(&mut self, items: &mut S) {
+        for last in (1..items.len_of()).rev() {
+            rt::slice::swap(items, last, self.below(last as u64 + 1) as i32);
+        }
+    }
+
+    /// Returns one of the values of a `Vec` or an array. Returns `None` if it is empty. See [`choose`](#choose).
+    pub fn choose<S: Slice>(&mut self, items: &S) -> Option<S::Item> where S::Item: Copy {
+        let len = items.len_of();
+        if len == 0 { None } else { Some(*items.at(self.below(len as u64) as i32)) }
+    }
+
+    /// Returns `len` random bytes. If `len` is negative, it `panic!`s.
+    pub fn bytes(&mut self, #[caller_location] location: string, len: i32) -> Vec<u8> {
+        check_len(location, len);
+        if self.state.is_none() { return RandomNumberGenerator::GetBytes(len); }
+        let mut bytes = Vec::new();
+        while bytes.len() < len {
+            let mut value = self.next();
+            for _ in 0..(len - bytes.len()).min(8) {
+                bytes.push(value as u8);
+                value >>= 8;
+            }
+        }
+        bytes
+    }
+
+    /// 全ての`u64`の値を、同じ確率で返す
+    fn next(&mut self) -> u64 {
+        match &mut self.state {
+            Some(state) => state.next(),
+            None => {
+                if self.position == self.buffer.len() {
+                    // 1回だけ使う場合は少なく、何度も使う場合は多く、まとめて取得する
+                    self.buffer = RandomNumberGenerator::GetBytes((self.buffer.len() * 4).max(8).min(2048));
+                    self.position = 0;
+                }
+                let start = self.position;
+                self.position += 8;
+                let mut value = 0;
+                for i in start..start + 8 { value = value << 8 | self.buffer[i] as u64; }
+                value
+            }
+        }
+    }
+
+    /// `0`から、`count`の前までの値。`count`が0の場合は、全ての`u64`の値
+    fn below(&mut self, count: u64) -> u64 {
+        if count == 0 { return self.next(); }
+        // 余りが偏らないように、半端な分の値は使わない
+        let extra = (0 - count) % count;
+        loop {
+            let value = self.next();
+            if value >= extra { return value % count; }
+        }
+    }
+
+    /// 0以上1未満の値。`is_inclusive`の場合は、1も含む
+    fn ratio(&mut self, is_inclusive: bool) -> f64 {
+        // `f64`で正確に表せる、2の53乗までの整数
+        let value = (self.next() >> 11) as f64;
+        value / if is_inclusive { 9007199254740991.0 } else { 9007199254740992.0 }
+    }
+}
+
+impl State {
+    /// xoshiro256++。<https://prng.di.unimi.it/>
+    fn next(&mut self) -> u64 {
+        let result = rotate(self.a + self.d, 23) + self.a;
+        let shifted = self.b << 17;
+        self.c ^= self.a;
+        self.d ^= self.b;
+        self.b ^= self.c;
+        self.a ^= self.d;
+        self.c ^= shifted;
+        self.d = rotate(self.d, 45);
+        result
+    }
+}
+
+fn rotate(value: u64, count: i32) -> u64 {
+    value << count | value >> 64 - count
+}
+
+/// 範囲の型
+trait Bounds {
+    type Item;
+
+    /// 最初と最後の値と、最後の値を含むか
+    fn bounds(self) -> (Self::Item, Self::Item, bool);
+}
+
+impl<T> Bounds for Range<T> {
+    type Item = T;
+    fn bounds(self) -> (T, T, bool) {
+        let Range { start, end } = self;
+        (start, end, false)
+    }
+}
+
+impl<T> Bounds for RangeInclusive<T> {
+    type Item = T;
+    fn bounds(self) -> (T, T, bool) {
+        let RangeInclusive { start, end, .. } = self;
+        (start, end, true)
+    }
+}
+
+/// 範囲の中の値を選べる型
+trait Uniform: Copy + Display {
+    /// 範囲が空の場合は、`None`を返す
+    fn between(rng: &mut Rng, start: Self, end: Self, is_inclusive: bool) -> Option<Self>;
+}
+
+fn range_in<R: Bounds>(rng: &mut Rng, location: string, range: R) -> R::Item where R::Item: Uniform {
+    let (start, end, is_inclusive) = range.bounds();
+    match R::Item::between(rng, start, end, is_inclusive) {
+        Some(value) => value,
+        None => {
+            let dots = if is_inclusive { "..=" } else { ".." };
+            rt::begin_panic(format!("cannot choose a value from the range `{start}{dots}{end}`"), location)
+        }
+    }
+}
+
+fn chance_in(rng: &mut Rng, location: string, probability: f64) -> bool {
+    // `NaN`も範囲の外になる
+    if !(probability >= 0.0 && probability <= 1.0) {
+        rt::begin_panic("the probability must be from 0 to 1: " + probability.to_string(), location);
+    }
+    // 0の場合は必ず`false`、1の場合は必ず`true`になる
+    rng.ratio(false) < probability
+}
+
+/// `start`から、`count`個の値のうちの1つを選ぶ。`count`が0の場合は、全ての`u64`の値から選ぶ。
+/// 符号付きの整数も、2の補数なので、同じ計算でよい
+fn offset(rng: &mut Rng, start: u64, end: u64, is_inclusive: bool) -> u64 {
+    start + rng.below(end - start + if is_inclusive { 1 } else { 0 })
+}
+
+impl Uniform for i8 {
+    fn between(rng: &mut Rng, start: i8, end: i8, is_inclusive: bool) -> Option<i8> {
+        if start > end || !is_inclusive && start == end { return None; }
+        Some(offset(rng, start as u64, end as u64, is_inclusive) as i8)
+    }
+}
+
+impl Uniform for i16 {
+    fn between(rng: &mut Rng, start: i16, end: i16, is_inclusive: bool) -> Option<i16> {
+        if start > end || !is_inclusive && start == end { return None; }
+        Some(offset(rng, start as u64, end as u64, is_inclusive) as i16)
+    }
+}
+
+impl Uniform for i32 {
+    fn between(rng: &mut Rng, start: i32, end: i32, is_inclusive: bool) -> Option<i32> {
+        if start > end || !is_inclusive && start == end { return None; }
+        Some(offset(rng, start as u64, end as u64, is_inclusive) as i32)
+    }
+}
+
+impl Uniform for i64 {
+    fn between(rng: &mut Rng, start: i64, end: i64, is_inclusive: bool) -> Option<i64> {
+        if start > end || !is_inclusive && start == end { return None; }
+        Some(offset(rng, start as u64, end as u64, is_inclusive) as i64)
+    }
+}
+
+impl Uniform for u8 {
+    fn between(rng: &mut Rng, start: u8, end: u8, is_inclusive: bool) -> Option<u8> {
+        if start > end || !is_inclusive && start == end { return None; }
+        Some(offset(rng, start as u64, end as u64, is_inclusive) as u8)
+    }
+}
+
+impl Uniform for u16 {
+    fn between(rng: &mut Rng, start: u16, end: u16, is_inclusive: bool) -> Option<u16> {
+        if start > end || !is_inclusive && start == end { return None; }
+        Some(offset(rng, start as u64, end as u64, is_inclusive) as u16)
+    }
+}
+
+impl Uniform for u32 {
+    fn between(rng: &mut Rng, start: u32, end: u32, is_inclusive: bool) -> Option<u32> {
+        if start > end || !is_inclusive && start == end { return None; }
+        Some(offset(rng, start as u64, end as u64, is_inclusive) as u32)
+    }
+}
+
+impl Uniform for u64 {
+    fn between(rng: &mut Rng, start: u64, end: u64, is_inclusive: bool) -> Option<u64> {
+        if start > end || !is_inclusive && start == end { return None; }
+        Some(offset(rng, start as u64, end as u64, is_inclusive) as u64)
+    }
+}
+
+impl Uniform for char {
+    fn between(rng: &mut Rng, start: char, end: char, is_inclusive: bool) -> Option<char> {
+        if start > end || !is_inclusive && start == end { return None; }
+        Some(offset(rng, start as u64, end as u64, is_inclusive) as char)
+    }
+}
+
+impl Uniform for f64 {
+    fn between(rng: &mut Rng, start: f64, end: f64, is_inclusive: bool) -> Option<f64> {
+        // 比べられない`NaN`と、無限大も使えない
+        let is_valid = start < end || is_inclusive && start == end;
+        if !is_valid || !System::Double::IsFinite(start) || !System::Double::IsFinite(end) { return None; }
+        if start == end { return Some(start); }
+        loop {
+            // `end - start`は、無限大になる場合がある
+            let ratio = rng.ratio(is_inclusive);
+            let value = start * (1.0 - ratio) + end * ratio;
+            // 丸めた結果が、範囲の外になる場合がある
+            if value >= start && (value < end || is_inclusive && value == end) { return Some(value); }
+        }
+    }
+}
+
+impl Uniform for f32 {
+    fn between(rng: &mut Rng, start: f32, end: f32, is_inclusive: bool) -> Option<f32> {
+        loop {
+            let value = f64::between(rng, start as f64, end as f64, is_inclusive)? as f32;
+            if value < end || is_inclusive { return Some(value); }
+        }
+    }
+}
