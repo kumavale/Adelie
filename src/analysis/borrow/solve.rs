@@ -185,8 +185,9 @@ pub(super) fn solve<'t>(body: &Body<'t>) -> (Vec<Problem<'t>>, Vec<Effect<LocalI
     };
     let live = solver.live_in();
     let mut states = solver.states(&live, BTreeSet::new());
-    // クロージャは何度も呼び出せるので、前に呼び出した時に、別のスレッドで使い始めた外側の変数もある
-    let shared = states[body.exit].iter().flat_map(|state| &state.shared);
+    // クロージャは何度も呼び出せるので、前に呼び出した時に、別のスレッドで使い始めた外側の変数もある。
+    // 例外が発生して途中で終わることもあるので、最後まで実行した場合に限らない
+    let shared = states.iter().flatten().flat_map(|state| &state.shared);
     let shared = shared.filter(|id| solver.is_captured(body.loans[**id].place.local));
     let shared = shared.copied().collect::<BTreeSet<_>>();
     if !shared.is_empty() {
@@ -313,8 +314,11 @@ impl<'t> Solver<'_, 't> {
                 token,
             } => {
                 let found = self.conflict(place, *access, token, None, position);
-                let found = found.or_else(|| self.changed(place, *access, token, position));
-                self.problems.extend(found);
+                if found.is_some() {
+                    self.problems.extend(found);
+                } else if let Some(found) = self.changed(place, *access, token, position) {
+                    self.report(found, place);
+                }
             }
             Step::Share { value, token } => self.check_share(*value, token, position),
             Step::End(local) if self.body.is_owned(*local) => {
@@ -429,8 +433,9 @@ impl<'t> Solver<'_, 't> {
                 continue;
             }
             if loan.kind == RefKind::Mut {
-                if !reported.contains(&id) {
-                    self.problems.push(Problem::Shared { loan: id, token });
+                if !reported.contains(&id) && !loan.flow.as_ref().is_some_and(|flow| flow.is_wrong)
+                {
+                    self.report(Problem::Shared { loan: id, token }, &loan.place);
                 }
                 self.reported.insert(id);
                 continue;
@@ -438,10 +443,10 @@ impl<'t> Solver<'_, 't> {
             let access = Access::Run(loan.kind);
             let found = self.conflict(&loan.place, access, token, Some(value), position);
             let found = found.or_else(|| self.kept(&loan.place, &state.kept, token));
-            if found.is_some() {
+            if let Some(found) = found {
                 self.reported.insert(id);
+                self.report(found, &loan.place);
             }
-            self.problems.extend(found);
             (self.effects).update(&loan.place, |flow| flow.is_shared = true);
         }
     }
@@ -456,14 +461,12 @@ impl<'t> Solver<'_, 't> {
         position: &Position,
     ) {
         let state = position.state;
-        let closures = state.closures(value);
-        // 別のスレッドで使う変数を、自分で変えるクロージャの誤りは、クロージャの本体で報告している
         let is_wrong = |id: &LoanId| {
-            let loan = &self.body.loans[*id];
-            loan.kind == RefKind::Mut && loan.flow.as_ref().is_some_and(|flow| flow.is_shared)
-                || self.reported.contains(id)
+            let flow = &self.body.loans[*id].flow;
+            flow.as_ref().is_some_and(|flow| flow.is_wrong) || self.reported.contains(id)
         };
-        let closures = closures.filter(|id| !is_wrong(id)).collect::<Vec<_>>();
+        let closures = state.closures(value).filter(|id| !is_wrong(id));
+        let closures = closures.collect::<Vec<_>>();
         let is_changed = |id: &&LoanId| self.body.loans[**id].kind == RefKind::Mut;
         let changed = closures.iter().filter(is_changed);
         let changed = changed.copied().collect::<BTreeSet<_>>();
@@ -479,8 +482,8 @@ impl<'t> Solver<'_, 't> {
                     .or_else(|| self.kept(&loan.place, &state.kept, token))
                     .or_else(|| self.kept(&loan.place, &changed, token));
             }
-            if found.is_some() {
-                self.problems.extend(found);
+            if let Some(found) = found {
+                self.report(found, &loan.place);
                 return;
             }
             let (is_shared, is_kept) = (flow.is_shared, flow.is_kept || is_kept);
@@ -489,6 +492,13 @@ impl<'t> Solver<'_, 't> {
                 other.is_kept |= is_kept;
             });
         }
+    }
+
+    /// スレッドの間での、`place`の使い方の誤りを報告する。
+    /// 外側の変数の場合は、このクロージャを呼び出す場所で、同じ原因の誤りを報告しないようにする
+    fn report(&mut self, problem: Problem<'t>, place: &Place) {
+        self.problems.push(problem);
+        self.effects.update(place, |flow| flow.is_wrong = true);
     }
 
     /// `place`を`access`のように使うと、別のスレッドが使うことがある値が変わる場合は、その誤りを返す

@@ -81,6 +81,10 @@ fn changes_in_thread() {
         "let mut count = 0; let start = || { thread::spawn(|| count += 1); }; start();",
         &[changes],
     );
+    check_one(
+        "let mut count = 0; let r = Task::Run(|| Task::Run(|| { count += 1; 1 }));",
+        &[changes, "test.ad:4:63"],
+    );
 }
 
 #[test]
@@ -137,6 +141,24 @@ fn changes_outside_thread() {
     check_one(
         "let mut n = 0; let start = || { n += 1; thread::spawn(|| n); }; start(); start();",
         &[changes, "test.ad:4:45"],
+    );
+    // 最後まで実行しないクロージャも、例外が発生した後で、もう1度呼び出せる
+    check_one(
+        "let mut n = 0; let f = || { n += 1; thread::spawn(|| n); loop { \"a\".Substring(2); } }; f();",
+        &[changes, "test.ad:4:41"],
+    );
+    // 変更するフィールドと、別のスレッドで使うフィールドが違う場合
+    check_one(
+        "let mut p = Pair { a: 1, b: 2 }; let f = || { p.a += 1; thread::spawn(|| p.b); let q = &p; q.b; };
+thread::spawn(|| p.a); f();",
+        &["the closure cannot change `p.a` because another thread may be using it", "test.ad:5:24"],
+    );
+    check(
+        "use std::thread; fn main() { let mut a = (1, 2); let f = || { a.0 += 1; thread::spawn(|| a.1); }; f(); f(); a.0 = 5; a.1 = 6; }",
+        &[
+            "cannot change `a.1` because another thread may be using it",
+            "due to 1 previous error",
+        ],
     );
     // 値を変える参照がある場合
     check_one(

@@ -227,8 +227,6 @@ struct Body<'t> {
     locals: Vec<Local>,
     loans: Vec<Loan<'t>>,
     blocks: Vec<Block<'t>>,
-    /// 関数から戻る時に移動するブロック
-    exit: BlockId,
     /// 最初から変数に入っているもの
     outside: Vec<(LocalId, LoanId, Hold)>,
 }

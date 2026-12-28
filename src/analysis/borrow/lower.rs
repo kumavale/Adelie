@@ -47,6 +47,8 @@ pub(super) struct Lowering<'p, 'a, 't> {
     ids: HashMap<*const RefCell<Object>, LocalId>,
     /// 続きを加えるブロック
     current: BlockId,
+    /// 関数から戻る時に移動するブロック
+    exit: BlockId,
     /// 外側から順番に並べたもの
     scopes: Vec<Scope>,
     /// `let x = &f();`のように、次の一時的な値を、変数と同じスコープが終わるまで残すか
@@ -65,6 +67,7 @@ pub(super) fn lower<'t>(p: &Program, func: &Function<'t>, is_closure: bool) -> B
         body: Body::default(),
         ids: HashMap::new(),
         current: 0,
+        exit: 0,
         scopes: vec![Scope::default()],
         extends: false,
         loops: vec![],
@@ -72,14 +75,14 @@ pub(super) fn lower<'t>(p: &Program, func: &Function<'t>, is_closure: bool) -> B
         drops: BTreeMap::new(),
     };
     lowering.current = lowering.new_block();
-    lowering.body.exit = lowering.new_block();
+    lowering.exit = lowering.new_block();
     let rettype = func.rettype.get_type();
     let left = lowering.parameters(func, &rettype, is_closure);
     let result = lowering.value(&func.statements, Some(&rettype));
     lowering.exits(result, &rettype, func.statements.result_token());
 
     // 引数の参照の先や、クロージャの外側の変数に入れた参照は、関数が終わった後も使える
-    lowering.current = lowering.body.exit;
+    lowering.current = lowering.exit;
     for local in std::mem::take(&mut lowering.scopes[0].locals)
         .into_iter()
         .rev()
@@ -429,7 +432,7 @@ impl<'t> Lowering<'_, '_, 't> {
         }
         // 仮引数は、`exit`でなくなる
         self.end_scopes(1);
-        self.goto(self.body.exit);
+        self.goto(self.exit);
         self.diverge();
     }
 
