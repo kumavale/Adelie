@@ -278,6 +278,22 @@ fn infer_projections(p: &Program) {
     for_each_projection(p, |item| infer_from_impls(p, &item.callee));
     // 1回ごとに、関連型の決まっていない関数か、型の決まっていないリテラルが減る
     while retry_projections(p) || decide_literals(p) {}
+    // トレイトを実装していない場合は、`check_callee`で、呼び出した場所に報告する。
+    // その前に、関連型が決まらないことを報告しないようにする
+    for_each_projection(p, |item| {
+        if item.is_decided.get() {
+            return;
+        }
+        for_each_bound(&item.callee, |bound, args| {
+            let ty = bound.ty.substitute(args).get_type();
+            if !p.may_implement(&ty, &bound.of_trait.get_type()) {
+                (bound.assoc.iter())
+                    .map(|(_, assoc)| assoc.substitute(args))
+                    .filter(|assoc| assoc.is_type(&Type::Unknown))
+                    .for_each(|assoc| assoc.set_type(Type::Unit));
+            }
+        });
+    });
 }
 
 /// `callee`の条件に当てはまる`impl`が1つしかない場合は、決まっていない型を、その`impl`から決める

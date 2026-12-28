@@ -141,6 +141,11 @@ msgid "std::shared"
 msgstr "std::shared"
 
 #: src/SUMMARY.md
+#: src/str.md
+msgid "std::str"
+msgstr "std::str"
+
+#: src/SUMMARY.md
 #: src/thread.md
 msgid "std::thread"
 msgstr "std::thread"
@@ -276,6 +281,7 @@ msgstr "// 2000\n"
 #: src/exception.md
 #: src/net.md
 #: src/option.md
+#: src/str.md
 #: src/time.md
 #: src/vec.md
 #: src/primitive/f64.md
@@ -307,6 +313,7 @@ msgstr "モジュール"
 #: src/mem.md
 #: src/net.md
 #: src/ops.md
+#: src/str.md
 #: src/thread.md
 #: src/time.md
 #: src/vec.md
@@ -522,6 +529,15 @@ msgid "References to .NET objects that the program does not own."
 msgstr "プログラムが所有していない、.NETのオブジェクトへの参照です。"
 
 #: src/index.md
+msgid "[`std::str`](str.md)"
+msgstr "[`std::str`](str.md)"
+
+#: src/index.md
+#: src/str.md
+msgid "Converting strings to the values of other types."
+msgstr "文字列を他の型の値に変換します。"
+
+#: src/index.md
 msgid "[`std::thread`](thread.md)"
 msgstr "[`std::thread`](thread.md)"
 
@@ -559,6 +575,7 @@ msgstr "HTML、CSS、JavaScriptで中身を書くウィンドウです。"
 
 #: src/index.md
 #: src/json.md
+#: src/str.md
 msgid "Type"
 msgstr "型"
 
@@ -933,6 +950,7 @@ msgstr "// [     3] [   4] [0.500]\n"
 #: src/mem.md
 #: src/net.md
 #: src/ops.md
+#: src/str.md
 #: src/thread.md
 #: src/time.md
 #: src/vec.md
@@ -1293,6 +1311,7 @@ msgid "It is used for types that contain themselves, because the size of a `Box`
 msgstr "`Box`の大きさは中身によって変わらないので、自分自身を含む型に使います。使い方は、[Box型](../syntax/data-types.html#box型)を見てください。"
 
 #: src/boxed.md
+#: src/primitive/string.md
 msgid "// 43\n"
 msgstr "// 43\n"
 
@@ -1314,6 +1333,7 @@ msgstr "`value`をヒープに置きます。"
 #: src/ops.md
 #: src/option.md
 #: src/result.md
+#: src/str.md
 #: src/vec.md
 #: src/primitive/i32.md
 #: src/primitive/i8.md
@@ -1381,6 +1401,7 @@ msgstr "`self`と同じ、別の値を返します。"
 #: src/json.md
 #: src/marker.md
 #: src/ops.md
+#: src/str.md
 msgid "Implementors"
 msgstr "実装している型"
 
@@ -1590,6 +1611,7 @@ msgid "Without it, an exception exits the program. See [Exceptions](../syntax/do
 msgstr "これを使わない場合は、例外が発生するとプログラムが終了します。詳しくは、[例外](../syntax/dotnet-library.html#例外)を見てください。`panic!`は例外ではないので、常にプログラムを終了します。"
 
 #: src/exception.md
+#: src/primitive/string.md
 msgid "\"42\""
 msgstr "\"42\""
 
@@ -1657,6 +1679,8 @@ msgid "`#[derive(Debug)]` implements it for a struct or an enum whose fields imp
 msgstr "フィールドの型が実装している構造体と`enum`には、`#[derive(Debug)]`で実装できます。条件に書く場合や、自分で実装する場合は、`use std::fmt::Debug;`で取り込みます。"
 
 #: src/fmt.md
+#: src/str.md
+#: src/primitive/string.md
 msgid "\"{:?}\""
 msgstr "\"{:?}\""
 
@@ -2776,6 +2800,7 @@ msgid "\"0\""
 msgstr "\"0\""
 
 #: src/iter.md
+#: src/primitive/string.md
 msgid "\"+\""
 msgstr "\"+\""
 
@@ -2977,6 +3002,7 @@ msgid "A number. `NaN` and infinities become `null`"
 msgstr "数値。`NaN`と無限大は`null`になる"
 
 #: src/json.md
+#: src/str.md
 msgid "`bool`"
 msgstr "`bool`"
 
@@ -3413,6 +3439,7 @@ msgstr "数値、`bool`、`char`、`string`と、.NETのほとんどの型は、
 #: src/marker.md
 #: src/mem.md
 #: src/vec.md
+#: src/primitive/string.md
 #: src/primitive/array.md
 msgid "// 3\n"
 msgstr "// 3\n"
@@ -4033,10 +4060,13 @@ msgstr "使い方は、[OptionとResult](../syntax/option-result.html)を見て�
 
 #: src/option.md
 #: src/result.md
+#: src/primitive/char.md
+#: src/primitive/string.md
 msgid "// None\n"
 msgstr "// None\n"
 
 #: src/option.md
+#: src/primitive/string.md
 msgid "// Some(3)\n"
 msgstr "// Some(3)\n"
 
@@ -4391,6 +4421,162 @@ msgstr "`Shared::leak`"
 #: src/shared.md
 msgid "Moves `value`, and gives up the ownership. `Dispose` is not called for it automatically."
 msgstr "`value`を移動して、所有権を手放します。`Dispose`は、自動的には呼び出されません。"
+
+#: src/str.md
+msgid "Use [`string::parse`](primitive/string.md#stringparse) to convert a string."
+msgstr "文字列を変換するには、[`string::parse`](primitive/string.md#stringparse)を使います。"
+
+#: src/str.md
+msgid "\"x\""
+msgstr "\"x\""
+
+#: src/str.md
+msgid "\"80x25\""
+msgstr "\"80x25\""
+
+#: src/str.md
+msgid "// Size { width: 80, height: 25 }\n"
+msgstr "// Size { width: 80, height: 25 }\n"
+
+#: src/str.md
+msgid "\"80x\""
+msgstr "\"80x\""
+
+#: src/str.md
+msgid "[`FromStr`](#fromstr)"
+msgstr "[`FromStr`](#fromstr)"
+
+#: src/str.md
+msgid "Types that can be created from a string with `string::parse`."
+msgstr "`string::parse`で文字列から作れる型です。"
+
+#: src/str.md
+msgid "[`ParseErrorKind`](#parseerrorkind)"
+msgstr "[`ParseErrorKind`](#parseerrorkind)"
+
+#: src/str.md
+msgid "The reason why a string cannot be converted."
+msgstr "文字列を変換できない理由です。"
+
+#: src/str.md
+msgid "[`ParseError`](#parseerror)"
+msgstr "[`ParseError`](#parseerror)"
+
+#: src/str.md
+msgid "The error of `string::parse`."
+msgstr "`string::parse`のエラーです。"
+
+#: src/str.md
+msgid "`FromStr`"
+msgstr "`FromStr`"
+
+#: src/str.md
+msgid "Types that can be created from a string with [`string::parse`](primitive/string.md#stringparse)."
+msgstr "[`string::parse`](primitive/string.md#stringparse)で文字列から作れる型です。"
+
+#: src/str.md
+msgid "They always accept the string that `to_string()` returns."
+msgstr "`to_string()`が返す文字列は、必ず変換できます。"
+
+#: src/str.md
+msgid "Strings"
+msgstr "文字列"
+
+#: src/str.md
+msgid "Integers"
+msgstr "整数型"
+
+#: src/str.md
+msgid "Decimal digits, such as `42`. `+` can be written before them, and `-` for the signed types"
+msgstr "`42`のような、10進数の数字です。前に`+`を書けます。符号付きの型では`-`も書けます"
+
+#: src/str.md
+msgid "`f32`, `f64`"
+msgstr "`f32`, `f64`"
+
+#: src/str.md
+msgid "Decimal numbers, such as `-1.5`, `.5` and `1e10`, and `NaN`, `inf` and `Infinity`"
+msgstr "`-1.5`、`.5`、`1e10`のような10進数と、`NaN`、`inf`、`Infinity`です"
+
+#: src/str.md
+msgid "`true`, `false`, `True` and `False`"
+msgstr "`true`、`false`、`True`、`False`です"
+
+#: src/str.md
+msgid "`char`"
+msgstr "`char`"
+
+#: src/str.md
+msgid "One UTF-16 character"
+msgstr "UTF-16の1文字です"
+
+#: src/str.md
+msgid "`string`"
+msgstr "`string`"
+
+#: src/str.md
+msgid "All strings"
+msgstr "全ての文字列です"
+
+#: src/str.md
+msgid "Whitespace is not allowed before and after the numbers. Remove it with `trim()`. The result does not depend on the language of the OS."
+msgstr "数値の前後に空白があると、変換できません。`trim()`で取り除いてください。結果は、OSの言語の設定によって変わりません。"
+
+#: src/str.md
+msgid "`Err`: The type of the error. For the types of the standard library, it is [`ParseError`](#parseerror)."
+msgstr "`Err`: エラーの型です。標準ライブラリの型では、[`ParseError`](#parseerror)です。"
+
+#: src/str.md
+msgid "`FromStr::from_str`"
+msgstr "`FromStr::from_str`"
+
+#: src/str.md
+msgid "Converts `text` to a value."
+msgstr "`text`を値に変換します。"
+
+#: src/str.md
+msgid "`ParseErrorKind`"
+msgstr "`ParseErrorKind`"
+
+#: src/str.md
+msgid "`Empty`: The string is empty."
+msgstr "`Empty`: 文字列が空です。"
+
+#: src/str.md
+msgid "`Invalid`: The string is not written in the expected form."
+msgstr "`Invalid`: 文字列の書き方が正しくありません。"
+
+#: src/str.md
+msgid "`TooLarge`: The number is larger than the largest value of the type."
+msgstr "`TooLarge`: 数値が、その型の最大値よりも大きいです。"
+
+#: src/str.md
+msgid "`TooSmall`: The number is smaller than the smallest value of the type."
+msgstr "`TooSmall`: 数値が、その型の最小値よりも小さいです。"
+
+#: src/str.md
+msgid "`ParseError`"
+msgstr "`ParseError`"
+
+#: src/str.md
+msgid "The error of [`string::parse`](primitive/string.md#stringparse)."
+msgstr "[`string::parse`](primitive/string.md#stringparse)のエラーです。"
+
+#: src/str.md
+msgid "`ParseError::new`"
+msgstr "`ParseError::new`"
+
+#: src/str.md
+msgid "Creates an error, to implement [`FromStr`](#fromstr) by yourself."
+msgstr "エラーを作ります。[`FromStr`](#fromstr)を自分で実装する時に使います。"
+
+#: src/str.md
+msgid "`ParseError::kind`"
+msgstr "`ParseError::kind`"
+
+#: src/str.md
+msgid "Returns the reason."
+msgstr "理由を返します。"
 
 #: src/thread.md
 msgid "\"waiting\""
@@ -5571,6 +5757,116 @@ msgid "Returns whether it is a number, including characters such as `½`."
 msgstr "数字かどうかを返します。`½`などの文字も含みます。"
 
 #: src/primitive/char.md
+msgid "`char::is_alphanumeric`"
+msgstr "`char::is_alphanumeric`"
+
+#: src/primitive/char.md
+msgid "Returns whether it is a letter or a number, including characters such as `½`."
+msgstr "文字か数字であるかを返します。数字には、`½`のような文字も含みます。"
+
+#: src/primitive/char.md
+msgid "`char::is_uppercase`"
+msgstr "`char::is_uppercase`"
+
+#: src/primitive/char.md
+msgid "Returns whether it is an uppercase letter."
+msgstr "大文字であるかを返します。"
+
+#: src/primitive/char.md
+msgid "`char::is_lowercase`"
+msgstr "`char::is_lowercase`"
+
+#: src/primitive/char.md
+msgid "Returns whether it is a lowercase letter."
+msgstr "小文字であるかを返します。"
+
+#: src/primitive/char.md
+msgid "`char::is_control`"
+msgstr "`char::is_control`"
+
+#: src/primitive/char.md
+msgid "Returns whether it is a control character, such as `'\\n'`."
+msgstr "`'\\n'`のような制御文字であるかを返します。"
+
+#: src/primitive/char.md
+msgid "`char::is_ascii`"
+msgstr "`char::is_ascii`"
+
+#: src/primitive/char.md
+msgid "Returns whether it is an ASCII character."
+msgstr "ASCIIの文字であるかを返します。"
+
+#: src/primitive/char.md
+msgid "`char::is_ascii_digit`"
+msgstr "`char::is_ascii_digit`"
+
+#: src/primitive/char.md
+msgid "Returns whether it is one of the digits from `0` to `9`."
+msgstr "`0`から`9`の数字であるかを返します。"
+
+#: src/primitive/char.md
+msgid "`char::is_ascii_alphabetic`"
+msgstr "`char::is_ascii_alphabetic`"
+
+#: src/primitive/char.md
+msgid "Returns whether it is one of the letters from `a` to `z` and from `A` to `Z`."
+msgstr "`a`から`z`か、`A`から`Z`の文字であるかを返します。"
+
+#: src/primitive/char.md
+msgid "`char::is_ascii_alphanumeric`"
+msgstr "`char::is_ascii_alphanumeric`"
+
+#: src/primitive/char.md
+msgid "Returns whether it is one of the letters from `a` to `z` and from `A` to `Z`, or the digits from `0` to `9`."
+msgstr "`a`から`z`か、`A`から`Z`の文字、または`0`から`9`の数字であるかを返します。"
+
+#: src/primitive/char.md
+msgid "`char::to_digit`"
+msgstr "`char::to_digit`"
+
+#: src/primitive/char.md
+msgid "Converts a digit in base `radix` to a number. Returns `None` if it is not a digit in that base. If `radix` is not from 2 to 36, it `panic!`s."
+msgstr "`radix`進数の数字を、数値に変換します。`radix`進数の数字ではない場合は、`None`を返します。`radix`が2から36でない場合は、`panic!`します。"
+
+#: src/primitive/char.md
+msgid "'7'"
+msgstr "'7'"
+
+#: src/primitive/char.md
+msgid "// Some(7)\n"
+msgstr "// Some(7)\n"
+
+#: src/primitive/char.md
+msgid "'f'"
+msgstr "'f'"
+
+#: src/primitive/char.md
+msgid "// Some(15)\n"
+msgstr "// Some(15)\n"
+
+#: src/primitive/char.md
+msgid "'8'"
+msgstr "'8'"
+
+#: src/primitive/char.md
+msgid "`char::to_uppercase`"
+msgstr "`char::to_uppercase`"
+
+#: src/primitive/char.md
+#: src/primitive/string.md
+msgid "Converts it to uppercase."
+msgstr "大文字に変換します。"
+
+#: src/primitive/char.md
+msgid "`char::to_lowercase`"
+msgstr "`char::to_lowercase`"
+
+#: src/primitive/char.md
+#: src/primitive/string.md
+msgid "Converts it to lowercase."
+msgstr "小文字に変換します。"
+
+#: src/primitive/char.md
 msgid "`char::is_whitespace`"
 msgstr "`char::is_whitespace`"
 
@@ -5643,20 +5939,108 @@ msgid "Returns whether it ends with `pattern`."
 msgstr "`pattern`で終わるかを返します。"
 
 #: src/primitive/string.md
+msgid "`string::find`"
+msgstr "`string::find`"
+
+#: src/primitive/string.md
+msgid "Returns the position of the first `pattern`, or `None` if it is not found."
+msgstr "最初の`pattern`の位置を返します。見つからない場合は、`None`を返します。"
+
+#: src/primitive/string.md
+msgid "\"key=value\""
+msgstr "\"key=value\""
+
+#: src/primitive/string.md
+msgid "\"=\""
+msgstr "\"=\""
+
+#: src/primitive/string.md
+msgid "\"key\""
+msgstr "\"key\""
+
+#: src/primitive/string.md
+msgid "`string::rfind`"
+msgstr "`string::rfind`"
+
+#: src/primitive/string.md
+msgid "Returns the position of the last `pattern`, or `None` if it is not found."
+msgstr "最後の`pattern`の位置を返します。見つからない場合は、`None`を返します。"
+
+#: src/primitive/string.md
+msgid "`string::get`"
+msgstr "`string::get`"
+
+#: src/primitive/string.md
+msgid "Returns the characters whose positions are in `range`, or `None` if `range` is out of range."
+msgstr "`range`の位置にある文字を返します。範囲外の場合は、`None`を返します。"
+
+#: src/primitive/string.md
+msgid "\"adelie\""
+msgstr "\"adelie\""
+
+#: src/primitive/string.md
+msgid "// Some(de)\n"
+msgstr "// Some(de)\n"
+
+#: src/primitive/string.md
+msgid "`string::parse`"
+msgstr "`string::parse`"
+
+#: src/primitive/string.md
+msgid "Converts it to a value of another type, such as a number. See [`FromStr`](../str.md#fromstr) for the types and the strings that can be converted."
+msgstr "数値などの、他の型の値に変換します。変換できる型と文字列は、[`FromStr`](../str.md#fromstr)を参照してください。"
+
+#: src/primitive/string.md
+msgid "\"4x\""
+msgstr "\"4x\""
+
+#: src/primitive/string.md
+msgid "\"1.5\""
+msgstr "\"1.5\""
+
+#: src/primitive/string.md
+msgid "`string::replace`"
+msgstr "`string::replace`"
+
+#: src/primitive/string.md
+msgid "Replaces every `from` with `to`. If `from` is empty, nothing is replaced."
+msgstr "全ての`from`を`to`に置き換えます。`from`が空の場合は、何も置き換えません。"
+
+#: src/primitive/string.md
+msgid "\"a-b-c\""
+msgstr "\"a-b-c\""
+
+#: src/primitive/string.md
+msgid "\"-\""
+msgstr "\"-\""
+
+#: src/primitive/string.md
+msgid "// a+b+c\n"
+msgstr "// a+b+c\n"
+
+#: src/primitive/string.md
+msgid "`string::repeat`"
+msgstr "`string::repeat`"
+
+#: src/primitive/string.md
+msgid "Repeats it `count` times. If `count` is negative, it `panic!`s."
+msgstr "`count`回繰り返した文字列を返します。`count`が負の数の場合は、`panic!`します。"
+
+#: src/primitive/string.md
+msgid "\"ab\""
+msgstr "\"ab\""
+
+#: src/primitive/string.md
+msgid "// ababab\n"
+msgstr "// ababab\n"
+
+#: src/primitive/string.md
 msgid "`string::to_uppercase`"
 msgstr "`string::to_uppercase`"
 
 #: src/primitive/string.md
-msgid "Converts it to uppercase."
-msgstr "大文字に変換します。"
-
-#: src/primitive/string.md
 msgid "`string::to_lowercase`"
 msgstr "`string::to_lowercase`"
-
-#: src/primitive/string.md
-msgid "Converts it to lowercase."
-msgstr "小文字に変換します。"
 
 #: src/primitive/string.md
 msgid "`string::trim`"
@@ -5683,12 +6067,100 @@ msgid "Removes the whitespace at the end."
 msgstr "末尾の空白を取り除きます。"
 
 #: src/primitive/string.md
+msgid "`string::strip_prefix`"
+msgstr "`string::strip_prefix`"
+
+#: src/primitive/string.md
+msgid "Returns the part after `prefix`, or `None` if it does not start with `prefix`."
+msgstr "`prefix`の後ろの部分を返します。`prefix`で始まらない場合は、`None`を返します。"
+
+#: src/primitive/string.md
+msgid "\"--name\""
+msgstr "\"--name\""
+
+#: src/primitive/string.md
+msgid "\"--\""
+msgstr "\"--\""
+
+#: src/primitive/string.md
+msgid "// Some(name)\n"
+msgstr "// Some(name)\n"
+
+#: src/primitive/string.md
+msgid "`string::strip_suffix`"
+msgstr "`string::strip_suffix`"
+
+#: src/primitive/string.md
+msgid "Returns the part before `suffix`, or `None` if it does not end with `suffix`."
+msgstr "`suffix`の前の部分を返します。`suffix`で終わらない場合は、`None`を返します。"
+
+#: src/primitive/string.md
 msgid "`string::split`"
 msgstr "`string::split`"
 
 #: src/primitive/string.md
 msgid "Splits it at every `separator`. If `separator` is empty, it is not split."
 msgstr "`separator`で分割します。`separator`が空の場合は、分割しません。"
+
+#: src/primitive/string.md
+msgid "`string::split_once`"
+msgstr "`string::split_once`"
+
+#: src/primitive/string.md
+msgid "Splits it at the first `separator`. Returns `None` if `separator` is not found."
+msgstr "最初の`separator`で2つに分けます。`separator`が見つからない場合は、`None`を返します。"
+
+#: src/primitive/string.md
+msgid "\"name=a=b\""
+msgstr "\"name=a=b\""
+
+#: src/primitive/string.md
+msgid "\"{key}: {value}\""
+msgstr "\"{key}: {value}\""
+
+#: src/primitive/string.md
+msgid "// name: a=b\n"
+msgstr "// name: a=b\n"
+
+#: src/primitive/string.md
+msgid "`string::rsplit_once`"
+msgstr "`string::rsplit_once`"
+
+#: src/primitive/string.md
+msgid "Splits it at the last `separator`. Returns `None` if `separator` is not found."
+msgstr "最後の`separator`で2つに分けます。`separator`が見つからない場合は、`None`を返します。"
+
+#: src/primitive/string.md
+msgid "`string::split_whitespace`"
+msgstr "`string::split_whitespace`"
+
+#: src/primitive/string.md
+msgid "Splits it at the whitespace. The result does not contain empty strings."
+msgstr "空白で分けます。結果に、空の文字列は含まれません。"
+
+#: src/primitive/string.md
+msgid "\" a  b\\tc \""
+msgstr "\" a  b\\tc \""
+
+#: src/primitive/string.md
+msgid "// [\"a\", \"b\", \"c\"]\n"
+msgstr "// [\"a\", \"b\", \"c\"]\n"
+
+#: src/primitive/string.md
+msgid "`string::lines`"
+msgstr "`string::lines`"
+
+#: src/primitive/string.md
+msgid "Splits it into lines, which end with `\\n` or `\\r\\n`. The results do not contain them."
+msgstr "行に分けます。行の終わりは`\\n`か`\\r\\n`で、結果には含まれません。"
+
+#: src/primitive/string.md
+msgid "\"a\\n\\nb\\r\\n\""
+msgstr "\"a\\n\\nb\\r\\n\""
+
+#: src/primitive/string.md
+msgid "// [\"a\", \"\", \"b\"]\n"
+msgstr "// [\"a\", \"\", \"b\"]\n"
 
 #: src/primitive/string.md
 msgid "`string::chars`"

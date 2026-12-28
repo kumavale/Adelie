@@ -99,6 +99,7 @@ e2e_tests! {
     noret,
     operators,
     option,
+    parse,
     pointer,
     prelude,
     r#pub,
@@ -1000,6 +1001,18 @@ fn panic_messages_of_unwrap() {
         "let n = -1;\n    2.pow(n);",
         "the exponent must not be negative: -1",
         "3:7",
+    );
+    check_panic_at(
+        "panic_repeat",
+        "let n = -1;\n    \"a\".repeat(n);",
+        "the count must not be negative: -1",
+        "3:9",
+    );
+    check_panic_at(
+        "panic_to_digit",
+        "'a'.to_digit(37);",
+        "the base must be from 2 to 36: 37",
+        "2:9",
     );
     check_panic_at(
         "panic_duration",

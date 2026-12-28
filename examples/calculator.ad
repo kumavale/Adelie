@@ -1,6 +1,5 @@
 // Calculates the entered expressions such as `1 + 2 * (3 - 4)`
-use System::{Double, String};
-use System::Globalization::{CultureInfo, NumberStyles};
+use System::String;
 
 enum Error {
     Unexpected(char),
@@ -109,13 +108,7 @@ impl Parser {
             }
             self.position += 1;
         }
-
-        let mut value = 0.0;
-        if Double::TryParse(text, NumberStyles::AllowDecimalPoint, CultureInfo::get_InvariantCulture(), &mut value) {
-            Ok(value)
-        } else {
-            Err(Error::InvalidNumber(text))
-        }
+        text.parse().map_err(|_| Error::InvalidNumber(text))
     }
 
     // Takes the next character only if it is `expected`

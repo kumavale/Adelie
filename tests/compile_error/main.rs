@@ -26,6 +26,7 @@ mod loops;
 mod module_file;
 mod operators;
 mod option;
+mod parse;
 mod pattern;
 mod position;
 mod standard;

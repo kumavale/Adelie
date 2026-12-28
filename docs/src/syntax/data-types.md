@@ -358,6 +358,17 @@ assert_eq!(a.len(), 6);
 assert!(a == "foobar");
 ```
 
+The positions in a string are counted in UTF-16 characters. The methods that may not find anything return an [`Option`](option-result.md).
+
+```rust
+let line = "name = Taro ";
+let (key, value) = line.split_once("=").unwrap();
+assert_eq!(key.trim(), "name");
+assert_eq!(value.trim(), "Taro");
+assert_eq!(line.find("="), Some(5));
+assert_eq!(line.replace("Taro", "Hanako").trim(), "name = Hanako");
+```
+
 See [`string`](../std/primitive/string.html) for the methods you can use.
 
 ### Box type
@@ -532,11 +543,15 @@ println!(-1.5 as u8);    // 0
 
 See [.NET libraries](dotnet-library.md#converting-types) for the conversion of .NET classes.
 
-To convert a value to a string, use `to_string()`. To convert a string to a number, use `System::Int32::Parse()` and so on.
+To convert a value to a string, use `to_string()`. To convert a string to a number and so on, use `parse()`, which returns a [`Result`](option-result.md). If the type cannot be inferred, write it as in `parse::<i32>()`.
 
 ```rust
 let text: string = 42.to_string();
-let number: i32 = System::Int32::Parse(text);
+let number: i32 = text.parse().unwrap();
 assert_eq!(number, 42);
+assert!("4x".parse::<i32>().is_err());
+assert_eq!("1.5".parse::<f64>(), Ok(1.5));
 ```
+
+See [`std::str`](../std/str.html) for the strings that can be converted, and how to convert strings to your own types.
 

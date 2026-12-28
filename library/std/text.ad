@@ -2,7 +2,10 @@
 // 文字列はUTF-16で表されているので、長さや位置は、UTF-16の単位で数える
 
 use crate::io::{self, Error};
-use System::Text::{Encoding, UTF8Encoding};
+use crate::ops::Range;
+use crate::rt;
+use crate::str::FromStr;
+use System::Text::{Encoding, StringBuilder, UTF8Encoding};
 
 /// Text in UTF-16. The length and the positions are counted in UTF-16 characters, so an emoji is usually 2
 /// characters.
@@ -41,6 +44,65 @@ impl string {
         self.EndsWith(pattern, System::StringComparison::Ordinal)
     }
 
+    /// Returns the position of the first `pattern`, or `None` if it is not found.
+    ///
+    /// ```rust
+    /// println!("key=value".find("="));  // Some(3)
+    /// println!("key".find("="));  // None
+    /// ```
+    pub fn find(&self, pattern: string) -> Option<i32> {
+        found(self.IndexOf(pattern, System::StringComparison::Ordinal))
+    }
+
+    /// Returns the position of the last `pattern`, or `None` if it is not found.
+    pub fn rfind(&self, pattern: string) -> Option<i32> {
+        found(self.LastIndexOf(pattern, System::StringComparison::Ordinal))
+    }
+
+    /// Returns the characters whose positions are in `range`, or `None` if `range` is out of range.
+    ///
+    /// ```rust
+    /// println!("adelie".get(1..3));  // Some(de)
+    /// println!("adelie".get(1..7));  // None
+    /// ```
+    pub fn get(&self, range: Range<i32>) -> Option<string> {
+        let Range { start, end } = range;
+        if start < 0 || start > end || self.len() < end { return None; }
+        Some(self.Substring(start, end - start))
+    }
+
+    /// Converts it to a value of another type, such as a number. See [`FromStr`](../str.md#fromstr) for the types and
+    /// the strings that can be converted.
+    ///
+    /// ```rust
+    /// println!("42".parse::<i32>().unwrap() + 1);  // 43
+    /// println!("4x".parse::<i32>().is_err());  // True
+    /// let size: f64 = "1.5".parse().unwrap_or(1.0);
+    /// println!(size * 2.0);  // 3
+    /// ```
+    pub fn parse<T: FromStr>(&self) -> Result<T, T::Err> {
+        T::from_str(*self)
+    }
+
+    /// Replaces every `from` with `to`. If `from` is empty, nothing is replaced.
+    ///
+    /// ```rust
+    /// println!("a-b-c".replace("-", "+"));  // a+b+c
+    /// ```
+    pub fn replace(&self, from: string, to: string) -> string {
+        if from.is_empty() { *self } else { self.Replace(from, to, System::StringComparison::Ordinal) }
+    }
+
+    /// Repeats it `count` times. If `count` is negative, it `panic!`s.
+    ///
+    /// ```rust
+    /// println!("ab".repeat(3));  // ababab
+    /// ```
+    pub fn repeat(&self, #[caller_location] location: string, count: i32) -> string {
+        if count < 0 { rt::begin_panic("the count must not be negative: " + count.to_string(), location); }
+        StringBuilder::.ctor().Insert(0, *self, count).ToString()
+    }
+
     /// Converts it to uppercase.
     pub fn to_uppercase(&self) -> string {
         self.ToUpperInvariant()
@@ -66,9 +128,78 @@ impl string {
         self.TrimEnd()
     }
 
+    /// Returns the part after `prefix`, or `None` if it does not start with `prefix`.
+    ///
+    /// ```rust
+    /// println!("--name".strip_prefix("--"));  // Some(name)
+    /// ```
+    pub fn strip_prefix(&self, prefix: string) -> Option<string> {
+        if self.starts_with(prefix) { Some(self.Substring(prefix.len())) } else { None }
+    }
+
+    /// Returns the part before `suffix`, or `None` if it does not end with `suffix`.
+    pub fn strip_suffix(&self, suffix: string) -> Option<string> {
+        if self.ends_with(suffix) { Some(self.Substring(0, self.len() - suffix.len())) } else { None }
+    }
+
     /// Splits it at every `separator`. If `separator` is empty, it is not split.
     pub fn split(&self, separator: string) -> Vec<string> {
         self.Split(separator, System::StringSplitOptions::None)
+    }
+
+    /// Splits it at the first `separator`. Returns `None` if `separator` is not found.
+    ///
+    /// ```rust
+    /// if let Some((key, value)) = "name=a=b".split_once("=") {
+    ///     println!("{key}: {value}");  // name: a=b
+    /// }
+    /// ```
+    pub fn split_once(&self, separator: string) -> Option<(string, string)> {
+        let index = self.find(separator)?;
+        Some((self.Substring(0, index), self.Substring(index + separator.len())))
+    }
+
+    /// Splits it at the last `separator`. Returns `None` if `separator` is not found.
+    pub fn rsplit_once(&self, separator: string) -> Option<(string, string)> {
+        let index = self.rfind(separator)?;
+        Some((self.Substring(0, index), self.Substring(index + separator.len())))
+    }
+
+    /// Splits it at the whitespace. The result does not contain empty strings.
+    ///
+    /// ```rust
+    /// println!("{:?}", " a  b\tc ".split_whitespace());  // ["a", "b", "c"]
+    /// ```
+    pub fn split_whitespace(&self) -> Vec<string> {
+        let mut words = Vec::new();
+        let mut begin = 0;
+        for i in 0..=self.len() {
+            if i < self.len() && !self.get_Chars(i).is_whitespace() { continue; }
+            if begin < i { words.push(self.Substring(begin, i - begin)); }
+            begin = i + 1;
+        }
+        words
+    }
+
+    /// Splits it into lines, which end with `\n` or `\r\n`. The results do not contain them.
+    ///
+    /// ```rust
+    /// println!("{:?}", "a\n\nb\r\n".lines());  // ["a", "", "b"]
+    /// ```
+    pub fn lines(&self) -> Vec<string> {
+        let mut lines = Vec::new();
+        let mut begin = 0;
+        while begin < self.len() {
+            let end = self.IndexOf('\n', begin);
+            if end < 0 {
+                lines.push(self.Substring(begin));
+                break;
+            }
+            let has_return = begin < end && self.get_Chars(end - 1) == '\r';
+            lines.push(self.Substring(begin, end - begin - has_return as i32));
+            begin = end + 1;
+        }
+        lines
     }
 
     /// Returns the UTF-16 characters.
@@ -100,6 +231,11 @@ impl string {
     }
 }
 
+/// .NETは、見つからない場合に負の数を返す
+fn found(index: i32) -> Option<i32> {
+    if index < 0 { None } else { Some(index) }
+}
+
 /// A UTF-16 character, written as in `'a'`.
 impl char {
     /// Returns whether it is a letter.
@@ -110,6 +246,77 @@ impl char {
     /// Returns whether it is a number, including characters such as `½`.
     pub fn is_numeric(&self) -> bool {
         System::Char::IsNumber(*self)
+    }
+
+    /// Returns whether it is a letter or a number, including characters such as `½`.
+    pub fn is_alphanumeric(&self) -> bool {
+        self.is_alphabetic() || self.is_numeric()
+    }
+
+    /// Returns whether it is an uppercase letter.
+    pub fn is_uppercase(&self) -> bool {
+        System::Char::IsUpper(*self)
+    }
+
+    /// Returns whether it is a lowercase letter.
+    pub fn is_lowercase(&self) -> bool {
+        System::Char::IsLower(*self)
+    }
+
+    /// Returns whether it is a control character, such as `'\n'`.
+    pub fn is_control(&self) -> bool {
+        System::Char::IsControl(*self)
+    }
+
+    /// Returns whether it is an ASCII character.
+    pub fn is_ascii(&self) -> bool {
+        *self <= '\u{7f}'
+    }
+
+    /// Returns whether it is one of the digits from `0` to `9`.
+    pub fn is_ascii_digit(&self) -> bool {
+        '0' <= *self && *self <= '9'
+    }
+
+    /// Returns whether it is one of the letters from `a` to `z` and from `A` to `Z`.
+    pub fn is_ascii_alphabetic(&self) -> bool {
+        'a' <= *self && *self <= 'z' || 'A' <= *self && *self <= 'Z'
+    }
+
+    /// Returns whether it is one of the letters from `a` to `z` and from `A` to `Z`, or the digits from `0` to `9`.
+    pub fn is_ascii_alphanumeric(&self) -> bool {
+        self.is_ascii_alphabetic() || self.is_ascii_digit()
+    }
+
+    /// Converts a digit in base `radix` to a number. Returns `None` if it is not a digit in that base. If `radix` is
+    /// not from 2 to 36, it `panic!`s.
+    ///
+    /// ```rust
+    /// println!('7'.to_digit(10));  // Some(7)
+    /// println!('f'.to_digit(16));  // Some(15)
+    /// println!('8'.to_digit(8));  // None
+    /// ```
+    pub fn to_digit(&self, #[caller_location] location: string, radix: i32) -> Option<i32> {
+        if radix < 2 || 36 < radix {
+            rt::begin_panic("the base must be from 2 to 36: " + radix.to_string(), location);
+        }
+        let digit = match *self {
+            '0'..='9' => *self as i32 - '0' as i32,
+            'a'..='z' => *self as i32 - 'a' as i32 + 10,
+            'A'..='Z' => *self as i32 - 'A' as i32 + 10,
+            _ => return None,
+        };
+        if digit < radix { Some(digit) } else { None }
+    }
+
+    /// Converts it to uppercase.
+    pub fn to_uppercase(&self) -> char {
+        System::Char::ToUpperInvariant(*self)
+    }
+
+    /// Converts it to lowercase.
+    pub fn to_lowercase(&self) -> char {
+        System::Char::ToLowerInvariant(*self)
     }
 
     /// Returns whether it is a whitespace character.

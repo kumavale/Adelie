@@ -1467,6 +1467,22 @@ msgid "\"foobar\""
 msgstr "\"foobar\""
 
 #: src/syntax/data-types.md
+msgid "The positions in a string are counted in UTF-16 characters. The methods that may not find anything return an [`Option`](option-result.md)."
+msgstr "文字列の中の位置は、UTF-16の文字の数で表します。見つからない可能性があるメソッドは、[`Option`](option-result.md)を返します。"
+
+#: src/syntax/data-types.md
+msgid "\"name = Taro \""
+msgstr "\"name = Taro \""
+
+#: src/syntax/data-types.md
+msgid "\"=\""
+msgstr "\"=\""
+
+#: src/syntax/data-types.md
+msgid "\"name\""
+msgstr "\"name\""
+
+#: src/syntax/data-types.md
 msgid "See [`string`](../std/primitive/string.html) for the methods you can use."
 msgstr "使用できるメソッドは[`string`](../std/primitive/string.html)にあります。"
 
@@ -1691,8 +1707,20 @@ msgid "See [.NET libraries](dotnet-library.md#converting-types) for the conversi
 msgstr ".NETのクラスの変換については、[.NETライブラリ](dotnet-library.md#型の変換)で説明します。"
 
 #: src/syntax/data-types.md
-msgid "To convert a value to a string, use `to_string()`. To convert a string to a number, use `System::Int32::Parse()` and so on."
-msgstr "文字列にするには`to_string()`、文字列から数値にするには`System::Int32::Parse()`などを使います。"
+msgid "To convert a value to a string, use `to_string()`. To convert a string to a number and so on, use `parse()`, which returns a [`Result`](option-result.md). If the type cannot be inferred, write it as in `parse::<i32>()`."
+msgstr "値を文字列に変換するには、`to_string()`を使います。文字列を数値などに変換するには、[`Result`](option-result.md)を返す`parse()`を使います。型を推論できない場合は、`parse::<i32>()`のように書いてください。"
+
+#: src/syntax/data-types.md
+msgid "\"4x\""
+msgstr "\"4x\""
+
+#: src/syntax/data-types.md
+msgid "\"1.5\""
+msgstr "\"1.5\""
+
+#: src/syntax/data-types.md
+msgid "See [`std::str`](../std/str.html) for the strings that can be converted, and how to convert strings to your own types."
+msgstr "変換できる文字列と、自分で定義した型に変換する方法は、[`std::str`](../std/str.html)を参照してください。"
 
 #: src/syntax/variable.md
 msgid "Declaration and assignment"
@@ -1985,11 +2013,16 @@ msgstr "// a b c\n"
 msgid "\"Taro\""
 msgstr "\"Taro\""
 
+#: src/syntax/data-types.md
 #: src/syntax/control.md
 #: src/syntax/iterator.md
 #: src/syntax/dotnet-library.md
 msgid "\"Hanako\""
 msgstr "\"Hanako\""
+
+#: src/syntax/data-types.md
+msgid "\"name = Hanako\""
+msgstr "\"name = Hanako\""
 
 #: src/syntax/control.md
 msgid "// 4 6\n"
