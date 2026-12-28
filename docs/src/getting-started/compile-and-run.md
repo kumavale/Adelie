@@ -8,7 +8,7 @@ Pass the file that contains the `main` function to `adelie run` to compile it an
 $ adelie run main.ad
 ```
 
-All arguments after the file are passed to the program, except for a `--` directly after the file. [`std::env`](../standard-library/std.md#stdenv) explains how to receive them.
+All arguments after the file are passed to the program, except for a `--` directly after the file. [`std::env`](../std/env.html) explains how to receive them.
 
 ```
 $ adelie run main.ad foo bar
@@ -41,7 +41,7 @@ $ adelie build main.ad -o out/app
 $ adelie build main.ad -o out/
 ```
 
-The executable files of programs that use [Windows Forms](../sample/windows-forms-application.md) or [`std::webview`](../standard-library/std.md#stdwebview) do not open a console when they start. To see the output of `println!` and `panic!`, run them with `adelie run`.
+The executable files of programs that use [Windows Forms](../sample/windows-forms-application.md) or [`std::webview`](../std/webview.html) do not open a console when they start. To see the output of `println!` and `panic!`, run them with `adelie run`.
 
 ### Licenses when distributing
 
@@ -50,7 +50,7 @@ The parts of Adelie that are included in the executable file, such as the standa
 For everything that is not part of Adelie, follow the respective licenses.
 
 - The executable file also contains the program that starts .NET ([MIT](https://github.com/dotnet/runtime/blob/main/LICENSE.TXT)). The compiler writes its copyright notice and license into the executable file.
-- The executable file contains the files embedded with [`include_str!`](../standard-library/builtin.md#include_str) and so on.
+- The executable file contains the files embedded with [`include_str!`](../std/builtin.html#include_str) and so on.
 - The [dlls specified with `#[link]`](../syntax/foreign-function-interface.md) are separate from the executable file.
 
 ### Creating a dll
@@ -69,7 +69,7 @@ $ dotnet main.dll
 | `main.deps.json`          | The list of the dlls that the program uses                                                                                                                  |
 | `adelie_std.dll`          | Helper functions used by the compiler                                                                                                                       |
 | `main.il`                 | The IL that `main.dll` is made from. It is not needed to run the program                                                                                    |
-| `main.embedded`           | The files embedded with [`include_bytes!`](../standard-library/builtin.md#include_str) and so on, which `main.il` uses. It is not needed to run the program |
+| `main.embedded`           | The files embedded with [`include_bytes!`](../std/builtin.html#include_bytes) and so on, which `main.il` uses. It is not needed to run the program |
 
 `adelie run` also creates these files and runs them.
 

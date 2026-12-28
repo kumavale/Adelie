@@ -1,70 +1,81 @@
-// 値を1つずつ取り出すもの
+//! Taking out values one by one.
+//!
+//! [`Iterator`](#iterator) can be used without `use`. The other names are used when you write their types.
 
 use crate::cmp::Ordering;
 use crate::ops::{Add, Range, RangeInclusive};
 use crate::rt;
 use crate::vec::IntoIter;
 
-/// 値を1つずつ取り出せる型。`for`で繰り返せる
+/// Types whose values can be taken out one by one. They can be used in `for`.
+///
+/// See [Iterators](../syntax/iterator.html) for how to use them, and how to define your own one.
+///
+/// ```rust
+/// let odd = (1..10).filter(|n| *n % 2 == 1);
+/// println!(odd.map(|n| n * n).sum());  // 165
+/// ```
+///
+/// The methods that return another iterator, such as `map`, do nothing until the values are taken out.
 pub trait Iterator {
-    /// 取り出す値の型
+    /// The type of the values.
     type Item;
 
-    /// 次の値を取り出す。もうない場合は`None`
+    /// Returns the next value, or `None` if there are no more values.
     fn next(&mut self) -> Option<Self::Item>;
 
     // 別のイテレータを作る関数。値を取り出すまでは、何もしない
 
-    /// それぞれの値を、`f`で変換する
+    /// Converts each value with `f`.
     #[final]
     fn map<U>(self, f: fn(Self::Item) -> U) -> Map<Self, Self::Item, U> {
         Map { items: self, f }
     }
 
-    /// `f`が`true`を返す値だけを残す
+    /// Keeps only the values for which `f` returns `true`.
     #[final]
     fn filter(self, f: fn(&Self::Item) -> bool) -> Filter<Self, Self::Item> {
         Filter { items: self, f }
     }
 
-    /// 最初の`n`個だけを残す
+    /// Keeps only the first `n` values.
     #[final]
     fn take(self, n: i32) -> Take<Self> {
         Take { items: self, n }
     }
 
-    /// `f`が最初に`false`を返す値の前までを残す
+    /// Keeps only the values before the first one for which `f` returns `false`.
     #[final]
     fn take_while(self, f: fn(&Self::Item) -> bool) -> TakeWhile<Self, Self::Item> {
         TakeWhile { items: self, f, is_done: false }
     }
 
-    /// 最初の`n`個を取り除く
+    /// Removes the first `n` values.
     #[final]
     fn skip(self, n: i32) -> Skip<Self> {
         Skip { items: self, n }
     }
 
-    /// 最初の値から、`step`個ごとの値だけを残す
+    /// Keeps only the first value and every `step`-th value after it. If `step` is not positive, it `panic!`s.
     #[final]
     fn step_by(self, #[caller_location] location: string, step: i32) -> StepBy<Self> {
         if step <= 0 { rt::begin_panic("the step of `step_by` must be positive", location); }
         StepBy { items: self, step, is_first: true }
     }
 
-    /// 最後の値の後に、`other`の値を続ける
+    /// Adds the values of `other` after the last value.
     #[final]
     fn chain<J: Iterator<Item = Self::Item>>(self, other: J) -> Chain<Self, J> {
         Chain { items: self, other, is_other: false }
     }
 
-    /// 値の前に、0から始まる番号を付ける
+    /// Adds a number, starting at 0, before each value.
     #[final]
     fn enumerate(self) -> Enumerate<Self> {
         Enumerate { items: self, index: 0 }
     }
 
-    /// `other`の値との組にする。どちらかの値がなくなると終わる
+    /// Combines each value with a value of `other`. It ends when one of them has no more values.
     #[final]
     fn zip<J: Iterator>(self, other: J) -> Zip<Self, J> {
         Zip { items: self, other }
@@ -72,7 +83,7 @@ pub trait Iterator {
 
     // 最後まで値を取り出す関数
 
-    /// 全ての値を、`Vec`に入れる
+    /// Puts all values in a `Vec`.
     #[final]
     fn collect(self) -> Vec<Self::Item> {
         let mut items = Vec::new();
@@ -80,7 +91,7 @@ pub trait Iterator {
         items
     }
 
-    /// 値の数
+    /// Returns the number of the values.
     #[final]
     fn count(self) -> i32 {
         let mut n = 0;
@@ -88,7 +99,7 @@ pub trait Iterator {
         n
     }
 
-    /// 全ての値を足した結果。値がない場合は、型の初期値
+    /// Returns the sum of all values. If there are no values, it is the default value of the type.
     #[final]
     fn sum(self) -> Self::Item where Self::Item: Add + Default {
         let mut total = Self::Item::default();
@@ -96,7 +107,7 @@ pub trait Iterator {
         total
     }
 
-    /// 最も小さい値。同じ値が2つ以上ある場合は、最初のもの
+    /// Returns the smallest value, or `None` if there are no values. If there are several, it is the first one.
     #[final]
     fn min(self) -> Option<Self::Item> where Self::Item: Ord {
         let mut items = self;
@@ -107,7 +118,7 @@ pub trait Iterator {
         Some(min)
     }
 
-    /// 最も大きい値。同じ値が2つ以上ある場合は、最後のもの
+    /// Returns the largest value, or `None` if there are no values. If there are several, it is the last one.
     #[final]
     fn max(self) -> Option<Self::Item> where Self::Item: Ord {
         let mut items = self;
@@ -118,7 +129,12 @@ pub trait Iterator {
         Some(max)
     }
 
-    /// `init`から始めて、それまでの結果とそれぞれの値から、`f`で次の結果を作る
+    /// Combines all values into one. `f` receives the previous result, which is `init` at first, and the next
+    /// value.
+    ///
+    /// ```rust
+    /// println!((1..=4).fold("0", |text, n| text + "+" + n.to_string()));  // 0+1+2+3+4
+    /// ```
     #[final]
     fn fold<B>(self, init: B, f: fn(B, Self::Item) -> B) -> B {
         let mut result = init;
@@ -128,7 +144,7 @@ pub trait Iterator {
 
     // 結果が分かるまで値を取り出す関数。残りの値は、後で取り出せる
 
-    /// `f`が`true`を返す値があるか
+    /// Returns whether there is a value for which `f` returns `true`. The values after it are not taken out.
     #[final]
     fn any(&mut self, f: fn(Self::Item) -> bool) -> bool {
         while let Some(x) = self.next() {
@@ -137,7 +153,7 @@ pub trait Iterator {
         false
     }
 
-    /// 全ての値で、`f`が`true`を返すか
+    /// Returns whether `f` returns `true` for all values. The values after the first `false` are not taken out.
     #[final]
     fn all(&mut self, f: fn(Self::Item) -> bool) -> bool {
         while let Some(x) = self.next() {
@@ -146,7 +162,7 @@ pub trait Iterator {
         true
     }
 
-    /// `f`が`true`を返す最初の値
+    /// Returns the first value for which `f` returns `true`. The values after it are not taken out.
     #[final]
     fn find(&mut self, f: fn(&Self::Item) -> bool) -> Option<Self::Item> {
         while let Some(x) = self.next() {
@@ -156,7 +172,7 @@ pub trait Iterator {
     }
 }
 
-/// `Iterator::map`の結果
+/// The iterator created by [`Iterator::map`](#iteratormap).
 pub struct Map<I, T, U> { items: I, f: fn(T) -> U }
 
 impl<I: Iterator<Item = T>, T, U> Iterator for Map<I, T, U> {
@@ -168,7 +184,7 @@ impl<I: Iterator<Item = T>, T, U> Iterator for Map<I, T, U> {
     }
 }
 
-/// `Iterator::filter`の結果
+/// The iterator created by [`Iterator::filter`](#iteratorfilter).
 pub struct Filter<I, T> { items: I, f: fn(&T) -> bool }
 
 impl<I: Iterator<Item = T>, T> Iterator for Filter<I, T> {
@@ -183,7 +199,7 @@ impl<I: Iterator<Item = T>, T> Iterator for Filter<I, T> {
     }
 }
 
-/// `Iterator::take`の結果
+/// The iterator created by [`Iterator::take`](#iteratortake).
 pub struct Take<I> { items: I, n: i32 }
 
 impl<I: Iterator> Iterator for Take<I> {
@@ -197,7 +213,7 @@ impl<I: Iterator> Iterator for Take<I> {
     }
 }
 
-/// `Iterator::take_while`の結果
+/// The iterator created by [`Iterator::take_while`](#iteratortake_while).
 pub struct TakeWhile<I, T> { items: I, f: fn(&T) -> bool, is_done: bool }
 
 impl<I: Iterator<Item = T>, T> Iterator for TakeWhile<I, T> {
@@ -214,7 +230,7 @@ impl<I: Iterator<Item = T>, T> Iterator for TakeWhile<I, T> {
     }
 }
 
-/// `Iterator::skip`の結果。`n`は、これから取り除く値の数
+/// The iterator created by [`Iterator::skip`](#iteratorskip).
 pub struct Skip<I> { items: I, n: i32 }
 
 impl<I: Iterator> Iterator for Skip<I> {
@@ -230,7 +246,7 @@ impl<I: Iterator> Iterator for Skip<I> {
     }
 }
 
-/// `Iterator::step_by`の結果
+/// The iterator created by [`Iterator::step_by`](#iteratorstep_by).
 pub struct StepBy<I> { items: I, step: i32, is_first: bool }
 
 impl<I: Iterator> Iterator for StepBy<I> {
@@ -246,7 +262,7 @@ impl<I: Iterator> Iterator for StepBy<I> {
     }
 }
 
-/// `Iterator::chain`の結果
+/// The iterator created by [`Iterator::chain`](#iteratorchain).
 pub struct Chain<I, J> { items: I, other: J, is_other: bool }
 
 impl<I: Iterator, J: Iterator<Item = I::Item>> Iterator for Chain<I, J> {
@@ -262,7 +278,7 @@ impl<I: Iterator, J: Iterator<Item = I::Item>> Iterator for Chain<I, J> {
     }
 }
 
-/// `Iterator::enumerate`の結果。`index`は、次の値の番号
+/// The iterator created by [`Iterator::enumerate`](#iteratorenumerate).
 pub struct Enumerate<I> { items: I, index: i32 }
 
 impl<I: Iterator> Iterator for Enumerate<I> {
@@ -276,7 +292,7 @@ impl<I: Iterator> Iterator for Enumerate<I> {
     }
 }
 
-/// `Iterator::zip`の結果
+/// The iterator created by [`Iterator::zip`](#iteratorzip).
 pub struct Zip<I, J> { items: I, other: J }
 
 impl<I: Iterator, J: Iterator> Iterator for Zip<I, J> {
@@ -297,7 +313,7 @@ trait Backward {
     fn next_back(&mut self) -> Option<Self::Item>;
 }
 
-/// `rev`の結果
+/// The iterator created by `rev` of [`Range`](ops.md#rangerev) and [`IntoIter`](vec.md#intoiterrev).
 pub struct Rev<I> { items: I }
 
 impl<I> Rev<I> {
@@ -333,15 +349,26 @@ impl<T> Backward for IntoIter<T> {
     }
 }
 
-/// `a..b`と`a..=b`で、値を順番に繰り返せる型
+/// Types that can be used in ranges such as `a..b` and `a..=b`.
+///
+/// ```rust
+/// use std::iter::Step;
+/// use std::ops::Range;
+///
+/// fn last<T: Step>(range: Range<T>) -> Option<T> { range.rev().next() }
+/// fn main() {
+///     println!(last(0..5));  // Some(4)
+///     println!(last('a'..'c'));  // Some(b)
+/// }
+/// ```
 pub trait Step: Copy {
-    /// `other`より前の値か
+    /// Returns whether `self` is before `other`.
     fn is_before(self, other: Self) -> bool;
 
-    /// 次の値。最大の値で使ってはいけない
+    /// Returns the next value. It is not called for the largest value.
     fn forward(self) -> Self;
 
-    /// 前の値。最小の値で使ってはいけない
+    /// Returns the previous value. It is not called for the smallest value.
     fn backward(self) -> Self;
 }
 

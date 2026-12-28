@@ -516,7 +516,7 @@ fn runtimeconfig(frameworks: &[Framework]) -> String {
     )
 }
 
-fn io_error(path: &Path, e: io::Error) -> String {
+pub fn io_error(path: &Path, e: io::Error) -> String {
     format!("{}: {e}", path.display())
 }
 

@@ -1,6 +1,6 @@
 # Standard library
 
-The standard library of Adelie, which is embedded in the compiler. See the [docs](https://kumavale.github.io/Adelie/standard-library/standard-library.html) for how to use it.
+The standard library of Adelie, which is embedded in the compiler. See the [docs](https://kumavale.github.io/Adelie/std/) for how to use it.
 
 | Source                   | Description                                                                                                                        |
 | :----------------------- | :--------------------------------------------------------------------------------------------------------------------------------- |
@@ -12,7 +12,9 @@ The standard library of Adelie, which is embedded in the compiler. See the [docs
 
 - To add a file, load it with `mod` in [mod.ad](std/mod.ad), and add it to `FILES` in [standard.rs](../src/standard.rs)
 - To make a name available without `use`, add it to [prelude.ad](std/prelude.ad) with `pub use`
-- `cargo test` checks the whole library, including the items that are not used by any program
+- Describe every public item with `///`, and every public module with `//!`, in English. See [docs/README.md](../docs/README.md#standard-library) for how they are published
+- Declare the items that are built into the compiler with `#[builtin]`, and add `#[hidden]` to the public items that are not for the users, such as the ones used by `#[derive(..)]`. Both attributes are only for the docs
+- `cargo test` checks the whole library, including the items that are not used by any program, and the code in the descriptions
 
 ## LICENSE
 

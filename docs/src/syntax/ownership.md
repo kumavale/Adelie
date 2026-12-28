@@ -278,7 +278,7 @@ done
 
 There are restrictions on the values that call `drop`.
 
-- You cannot move the fields out of a value whose type implements `Drop`. Use references, or [`std::mem::replace`](../standard-library/std.md#stdmem) to put another value there
+- You cannot move the fields out of a value whose type implements `Drop`. Use references, or [`std::mem::replace`](../std/mem.html#replace) to put another value there
 - You cannot use the variables that contain them in [closures](closure.md#capturing-variables), or pass the values to [.NET libraries](dotnet-library.md), because it is not known when they are not used anymore
 
 These restrictions do not apply to the values that are [closed automatically](dotnet-library.md#disposing-of-objects) without implementing `Drop`, such as files.
@@ -295,4 +295,4 @@ fn main() {
 }
 ```
 
-The values are not dropped when the program ends with [`panic!`](../standard-library/builtin.md#panic), `std::process::exit` or an exception that is not handled.
+The values are not dropped when the program ends with [`panic!`](../std/builtin.html#panic), `std::process::exit` or an exception that is not handled.

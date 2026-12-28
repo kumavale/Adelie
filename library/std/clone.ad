@@ -1,9 +1,27 @@
-// 値の複製
+//! Duplicating values.
 
 use crate::rt;
 
-/// 同じ値をもう1つ作れる型。`Copy`の型は、`impl`を書かなくても`Clone`になる
+/// Types whose values can be duplicated.
+///
+/// The types that implement [`Copy`](marker.md#copy) implement it automatically. To implement it for your type,
+/// write `#[derive(Clone)]` if every field implements it.
+///
+/// ```rust
+/// #[derive(Clone)]
+/// struct Team { members: Vec<string> }
+///
+/// fn main() {
+///     let mut a = Team { members: Vec::new() };
+///     a.members.push("Alice");
+///     let b = a.clone();
+///     a.members.push("Bob");
+///     println!(a.members.len());  // 2
+///     println!(b.members.len());  // 1
+/// }
+/// ```
 pub trait Clone {
+    /// Returns another value that is the same as `self`.
     fn clone(&self) -> Self;
 }
 

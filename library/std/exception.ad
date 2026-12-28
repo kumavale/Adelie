@@ -1,8 +1,20 @@
-// .NETの例外
+//! Handling the exceptions of .NET.
 
 use crate::rt;
 
-/// `f`を実行する。例外が発生した場合は、プログラムを終了せずに、`Err`として返す
+/// Calls `f`, and returns its result as `Ok`. If a .NET exception is thrown, returns it as `Err`.
+///
+/// Without it, an exception exits the program. See [Exceptions](../syntax/dotnet-library.html#exceptions) for
+/// details. `panic!` is not an exception, so it always exits the program.
+///
+/// ```rust
+/// use std::exception::catch;
+///
+/// fn main() {
+///     println!(catch(|| System::Int32::Parse("42")).unwrap());  // 42
+///     println!(catch(|| System::Int32::Parse("a")).is_err());  // True
+/// }
+/// ```
 pub fn catch<T>(f: fn() -> T) -> Result<T, System::Exception> {
     rt::catch(|| Ok(f()), |error| Err(error))
 }

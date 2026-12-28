@@ -1,40 +1,78 @@
-// 演算子で計算できる型と、範囲。演算子を使うだけの場合は、`use`は必要ない
+//! The traits of the operators, and ranges.
+//!
+//! You do not need `use` if you only use the operators. See [Operators](../syntax/standard-trait.html#operators)
+//! for how to implement the traits.
+//!
+//! ```rust
+//! use std::ops::{Add, Mul};
+//!
+//! fn square_sum<T: Add + Mul + Copy>(a: T, b: T) -> T { a * a + b * b }
+//! fn main() {
+//!     println!(square_sum(3, 4));  // 25
+//!     println!(square_sum(0.5, 1.0));  // 1.25
+//! }
+//! ```
 
 use crate::iter::Rev;
 
-/// 使い終わった時に、後始末をする型。`drop`は、変数のスコープが終わる時などに、自動的に呼び出される。
-/// フィールドの後始末は、その後で自動的に行われるので、`drop`に書く必要はない
+/// Types that do something when their values are not used anymore.
+///
+/// `drop` is called automatically, for example at the end of the scope of the variable. The fields are dropped
+/// automatically after it, so do not drop them in `drop`. See [Dropping
+/// values](../syntax/ownership.html#dropping-values) for details.
+///
+/// ```rust
+/// struct Door {}
+///
+/// impl Drop for Door {
+///     fn drop(&mut self) { println!("closed"); }
+/// }
+///
+/// fn main() {
+///     let _door = Door {};
+///     println!("open");  // open
+/// }  // closed
+/// ```
 pub trait Drop {
+    /// Cleans up the value.
+    ///
+    /// It cannot be called directly. To drop a value early, use [`std::mem::drop`](mem.md#drop).
     fn drop(&mut self);
 }
 
-/// `a + b`で計算できる型。`a += b`は、`a = a + b`と同じになる
+/// Types that can be added with `+`. `a += b` is the same as `a = a + b`.
 pub trait Add {
+    /// Returns `self + other`.
     fn add(self, other: Self) -> Self;
 }
 
-/// `a - b`で計算できる型
+/// Types that can be subtracted with `-`.
 pub trait Sub {
+    /// Returns `self - other`.
     fn sub(self, other: Self) -> Self;
 }
 
-/// `a * b`で計算できる型
+/// Types that can be multiplied with `*`.
 pub trait Mul {
+    /// Returns `self * other`.
     fn mul(self, other: Self) -> Self;
 }
 
-/// `a / b`で計算できる型
+/// Types that can be divided with `/`.
 pub trait Div {
+    /// Returns `self / other`.
     fn div(self, other: Self) -> Self;
 }
 
-/// `a % b`で計算できる型
+/// Types whose remainder can be calculated with `%`.
 pub trait Rem {
+    /// Returns `self % other`.
     fn rem(self, other: Self) -> Self;
 }
 
-/// `-a`で計算できる型
+/// Types whose sign can be reversed with `-`.
 pub trait Neg {
+    /// Returns `-self`.
     fn neg(self) -> Self;
 }
 
@@ -107,14 +145,22 @@ impl Neg for f64 { fn neg(self) -> f64 { -self } }
 /// 2つの文字列をつなげる
 impl Add for string { fn add(self, other: string) -> string { self + other } }
 
-/// `start..end`の値。`end`を含まない
+/// The range `start..end`, which does not include `end`.
+///
+/// If the type of the values implements [`Step`](iter.md#step), it is an
+/// [iterator](../syntax/iterator.html#ranges).
 #[derive(Clone, Eq)]
 pub struct Range<T> {
+    /// The first value.
     pub start: T,
+    /// The value after the last one.
     pub end: T,
 }
 
-/// `start..=end`の値。`end`を含む
+/// The range `start..=end`, which includes `end`.
+///
+/// If the type of the values implements [`Step`](iter.md#step), it is an
+/// [iterator](../syntax/iterator.html#ranges).
 #[derive(Clone, Eq)]
 pub struct RangeInclusive<T> {
     pub(crate) start: T,
@@ -124,15 +170,16 @@ pub struct RangeInclusive<T> {
 }
 
 impl<T> Range<T> {
-    /// 最後の値から順番に取り出すイテレータ
+    /// Creates an iterator that returns the values from the last one.
     pub fn rev(self) -> Rev<Range<T>> { Rev::new(self) }
 }
 
 impl<T> RangeInclusive<T> {
+    /// Creates the same range as `start..=end`.
     pub fn new(start: T, end: T) -> RangeInclusive<T> {
         RangeInclusive { start, end, is_empty: false }
     }
 
-    /// 最後の値から順番に取り出すイテレータ
+    /// Creates an iterator that returns the values from the last one.
     pub fn rev(self) -> Rev<RangeInclusive<T>> { Rev::new(self) }
 }

@@ -1,4 +1,83 @@
-// TCPとUDPでの通信。暗号化はしない
+//! Communicating with TCP and UDP.
+//!
+//! The functions return the error as a [`std::io::Error`](io.md#error). The data is not encrypted. To communicate
+//! with web servers, use [`std::http`](http.md).
+//!
+//! # Addresses
+//!
+//! An address consists of a host and a port number, such as `127.0.0.1:7878`, `localhost:7878` and `[::1]:7878`.
+//! If the port number to use on this computer is `0`, an unused one is chosen.
+//!
+//! With `127.0.0.1`, only the programs on the same computer can connect. To accept connections from other
+//! computers, use `0.0.0.0`. In that case, anyone who can reach the computer can connect, so do not trust the data
+//! that you receive.
+//!
+//! # TCP
+//!
+//! The following program returns the lines that it receives.
+//!
+//! ```rust,no_run
+//! use std::io::Error;
+//! use std::net::{TcpListener, TcpStream};
+//! use std::thread;
+//!
+//! fn main() {
+//!     let listener = TcpListener::bind("127.0.0.1:7878").unwrap();
+//!     loop {
+//!         let stream = listener.accept().unwrap();
+//!         // Handle the connections at the same time
+//!         thread::spawn_with(stream, |stream| {
+//!             if let Err(error) = echo(stream) { println!("disconnected: {error}"); }
+//!         });
+//!     }
+//! }
+//! fn echo(mut stream: TcpStream) -> Result<(), Error> {
+//!     while let Some(line) = stream.read_line()? {
+//!         stream.write(line + "\n")?;
+//!     }
+//!     Ok(())
+//! }
+//! ```
+//!
+//! The following function sends a line to it, and receives the answer.
+//!
+//! ```rust,no_run
+//! use std::io::Error;
+//! use std::net::TcpStream;
+//! use std::time::Duration;
+//!
+//! fn ask(question: string) -> Result<string, Error> {
+//!     let mut stream = TcpStream::connect("127.0.0.1:7878")?;
+//!     stream.set_timeout(Some(Duration::from_secs(5)));
+//!     stream.write(question + "\n")?;
+//!     Ok(stream.read_line()?.unwrap_or(""))
+//! }
+//! ```
+//!
+//! - The data may be received in different units from the ones in which it was sent, so `read_bytes` does not
+//!   always return everything that the other side sent at once. Use lines, or send the length first and read with
+//!   `read_exact`.
+//! - Read everything that the other side sends before you close the connection. Otherwise, the data that you sent
+//!   last may not reach the other side.
+//!
+//! # UDP
+//!
+//! The data may be lost, or arrive in a different order. Anyone can send data to the address, so check the address
+//! of the sender and the data.
+//!
+//! ```rust
+//! use std::net::UdpSocket;
+//!
+//! fn main() {
+//!     let a = UdpSocket::bind("127.0.0.1:0").unwrap();
+//!     let b = UdpSocket::bind("127.0.0.1:0").unwrap();
+//!     a.send_to(&"hello".to_bytes(), b.local_addr()).unwrap();
+//!
+//!     let (bytes, from) = b.recv_from().unwrap();
+//!     println!(string::from_utf8(&bytes).unwrap());  // hello
+//!     println!(from == a.local_addr());  // True
+//! }
+//! ```
 
 use crate::exception::catch;
 use crate::io::{self, Error, ErrorKind};
@@ -10,7 +89,11 @@ use System::Net::Sockets::{AddressFamily, ProtocolType, SelectMode, Socket, Sock
 use System::Text::UTF8Encoding;
 use System::Threading::{CancellationToken, CancellationTokenSource, CountdownEvent};
 
-/// TCPの接続。使い終わると切る
+/// A TCP connection. It is closed when it is [dropped](../syntax/ownership.html#dropping-values).
+///
+/// `clone` returns another value that uses the same connection, which is closed when all of them are dropped. To
+/// read and write at the same time, move it to another thread with [`spawn_with`](thread.md#spawn_with). Read with
+/// only one of the values.
 pub struct TcpStream {
     socket: SharedSocket,
     local_addr: string,
@@ -23,12 +106,12 @@ pub struct TcpStream {
 }
 
 impl TcpStream {
-    /// `address`に接続する。`example.com:80`、`127.0.0.1:80`、`[::1]:80`のように、ポート番号も書く
+    /// Connects to `address`, such as `example.com:80`.
     pub fn connect(address: string) -> Result<TcpStream, Error> {
         connect(address, CancellationToken::get_None())
     }
 
-    /// `timeout`が過ぎても接続できない場合は、`TimedOut`のエラーになる
+    /// Connects to `address`. If it takes longer than `timeout`, it is a `TimedOut` error.
     pub fn connect_timeout(address: string, timeout: Duration) -> Result<TcpStream, Error> {
         // 指定できる時間には、上限がある
         let millis = timeout.as_millis().min(2147483647);
@@ -43,25 +126,29 @@ impl TcpStream {
         Ok(TcpStream { socket, local_addr, peer_addr, buffer: Vec::new(), position: 0, timeout: None, max_size: 10485760 })
     }
 
-    /// 自分のアドレス
+    /// Returns the address of this side.
     pub fn local_addr(&self) -> string { self.local_addr }
 
-    /// 相手のアドレス
+    /// Returns the address of the other side.
     pub fn peer_addr(&self) -> string { self.peer_addr }
 
-    /// 読み書きする関数を1回呼び出した時に、待つ時間の上限。`None`の場合は、ずっと待つ
+    /// Sets the time limit of each call that reads or writes. There is no limit by default.
+    ///
+    /// If a read exceeds the limit, you can read again.
     pub fn set_timeout(&mut self, timeout: Option<Duration>) { self.timeout = timeout; }
 
-    /// `read_line`、`read_to_string`、`read_exact`で読む大きさの上限
+    /// Sets the maximum size that `read_line`, `read_to_string` and `read_exact` read at once. It is 10485760
+    /// bytes (10 MiB) by default.
     pub fn set_max_size(&mut self, bytes: i32) { self.max_size = bytes; }
 
-    /// 小さなデータを、まとめずにすぐ送るか
+    /// Sets whether to send small data immediately, without putting it together with the following data.
     pub fn set_nodelay(&mut self, nodelay: bool) -> Result<(), Error> {
         let socket = self.socket.raw;
         run(|| socket.set_NoDelay(nodelay))
     }
 
-    /// 次の1行を読む。改行は含まない。相手が送り終えていて、残りがない場合は`None`を返す
+    /// Reads the next line, without the line break (`\n` or `\r\n`). Returns `None` if the other side finished
+    /// sending.
     pub fn read_line(&mut self) -> Result<Option<string>, Error> {
         let deadline = deadline(self.timeout);
         // 改行がないことが分かっている長さ
@@ -82,7 +169,7 @@ impl TcpStream {
         }
     }
 
-    /// 相手が送り終えるまで待って、残りの全体を読む
+    /// Reads the rest of the text until the other side finishes sending.
     pub fn read_to_string(&mut self) -> Result<string, Error> {
         let deadline = deadline(self.timeout);
         self.check_size(self.available())?;
@@ -91,14 +178,14 @@ impl TcpStream {
         string::from_utf8(&rest)
     }
 
-    /// 届いているデータを、`max`バイトまで読む。ない場合は、届くまで待つ。相手が送り終えた場合は、空になる
+    /// Waits for data, and returns up to `max` bytes. It is empty if the other side finished sending.
     pub fn read_bytes(&mut self, max: i32) -> Result<Vec<u8>, Error> {
         if max <= 0 { return Err(Error::new(ErrorKind::InvalidInput, "The number of bytes to read must be positive.")); }
         if self.available() == 0 { self.fill(deadline(self.timeout))?; }
         Ok(self.take(self.available().min(max)))
     }
 
-    /// ちょうど`len`バイトを読む。その前に相手が送り終えた場合は、`UnexpectedEof`のエラーになる
+    /// Reads exactly `len` bytes. If the other side finishes sending before that, it is an `UnexpectedEof` error.
     pub fn read_exact(&mut self, len: i32) -> Result<Vec<u8>, Error> {
         if len < 0 { return Err(Error::new(ErrorKind::InvalidInput, "The number of bytes to read must not be negative.")); }
         self.check_size(len)?;
@@ -111,13 +198,17 @@ impl TcpStream {
         Ok(self.take(len))
     }
 
-    /// `text`をUTF-8で送る。改行は加えない
+    /// Sends `text` in UTF-8. It does not add a line break.
+    ///
+    /// If it fails, the connection is closed, because it is not known how much was sent.
     pub fn write(&mut self, text: string) -> Result<(), Error> {
         let bytes: Vec<u8> = run(|| UTF8Encoding::.ctor(false, true).GetBytes(text))?;
         self.write_bytes(&bytes)
     }
 
-    /// `bytes`の全体を送る。失敗した場合は、どこまで送ったのか分からないので、接続を切る
+    /// Sends all of `bytes`.
+    ///
+    /// If it fails, the connection is closed, because it is not known how much was sent.
     pub fn write_bytes(&mut self, bytes: &Vec<u8>) -> Result<(), Error> {
         let socket = self.socket.raw;
         let bytes = bytes.ToArray();
@@ -135,7 +226,7 @@ impl TcpStream {
         result
     }
 
-    /// 送り終えたことを、相手に伝える。その後も、読むことはできる
+    /// Tells the other side that you finished sending. You can still read.
     pub fn shutdown_write(&mut self) -> Result<(), Error> {
         let socket = self.socket.raw;
         run(|| socket.Shutdown(SocketShutdown::Send))
@@ -179,11 +270,12 @@ impl Clone for TcpStream {
     }
 }
 
-/// TCPの接続を受け付ける。使い終わると、受け付けを終える
+/// Accepts TCP connections from other programs. It stops when it is
+/// [dropped](../syntax/ownership.html#dropping-values).
 pub struct TcpListener { socket: SharedSocket, local_addr: string }
 
 impl TcpListener {
-    /// `127.0.0.1:7878`のような、自分の`address`で受け付ける。ポート番号が0の場合は、空いているものを選ぶ
+    /// Starts accepting connections at `address`, such as `127.0.0.1:7878`.
     pub fn bind(address: string) -> Result<TcpListener, Error> {
         try_each(address, CancellationToken::get_None(), |address| {
             let socket = new_socket(address, SocketType::Stream);
@@ -194,10 +286,10 @@ impl TcpListener {
         })
     }
 
-    /// 受け付けているアドレス
+    /// Returns the address at which it accepts connections.
     pub fn local_addr(&self) -> string { self.local_addr }
 
-    /// 接続されるまで待って、その接続を返す
+    /// Waits for a connection, and returns it.
     pub fn accept(&self) -> Result<TcpStream, Error> {
         let socket = self.socket.raw;
         loop {
@@ -211,12 +303,14 @@ impl TcpListener {
     }
 }
 
-/// UDPで、データを1つずつ送受信する。届くことや、届く順番は保証されない
+/// Sends and receives data with UDP, in units of up to about 65000 bytes, without connecting.
+///
+/// `clone` returns another value that uses the same address.
 #[derive(Clone)]
 pub struct UdpSocket { socket: SharedSocket, local_addr: string, timeout: Option<Duration> }
 
 impl UdpSocket {
-    /// `127.0.0.1:7878`のような、自分の`address`を使う。ポート番号が0の場合は、空いているものを選ぶ
+    /// Uses `address`, such as `127.0.0.1:7878`, to send and receive data.
     pub fn bind(address: string) -> Result<UdpSocket, Error> {
         try_each(address, CancellationToken::get_None(), |address| {
             let socket = new_socket(address, SocketType::Dgram);
@@ -231,20 +325,20 @@ impl UdpSocket {
         })
     }
 
-    /// 使っているアドレス
+    /// Returns the address that it uses.
     pub fn local_addr(&self) -> string { self.local_addr }
 
-    /// `recv_from`で待つ時間の上限。`None`の場合は、ずっと待つ
+    /// Sets the time limit of `recv_from`. There is no limit by default.
     pub fn set_timeout(&mut self, timeout: Option<Duration>) { self.timeout = timeout; }
 
-    /// `address`に、`bytes`を1つのデータとして送る
+    /// Sends `bytes` to `address` as one unit.
     pub fn send_to(&self, bytes: &Vec<u8>, address: string) -> Result<(), Error> {
         let socket = self.socket.raw;
         let bytes = bytes.ToArray();
         try_each(address, CancellationToken::get_None(), |address| { socket.SendTo(&bytes, address); })
     }
 
-    /// 次のデータと、送った相手のアドレスを返す
+    /// Waits for data, and returns it together with the address of the sender.
     pub fn recv_from(&self) -> Result<(Vec<u8>, string), Error> {
         let socket = self.socket.raw;
         // 1つのデータの大きさは、65535バイトを超えない

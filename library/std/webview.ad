@@ -1,5 +1,62 @@
-// HTMLで画面を作るウィンドウ。Windowsだけで使える
-//
+//! Windows whose content is written in HTML, CSS and JavaScript.
+//!
+//! They are shown with [WebView2](https://developer.microsoft.com/microsoft-edge/webview2/), the engine of
+//! Microsoft Edge. This module can be used only on Windows, and compiling a program that uses it also requires
+//! Windows.
+//!
+//! ```rust,no_run
+//! use std::webview::Window;
+//!
+//! fn main() {
+//!     let mut count = 0;
+//!     // Shows `ui/index.html`
+//!     let mut window = Window::new("com.example.counter", include_dir!("ui"));
+//!     window.set_title("Counter");
+//!     window.command("add", |n: i32| {
+//!         count += n;
+//!         count
+//!     });
+//!     window.run();
+//! }
+//! ```
+//!
+//! A script such as `ui/main.js` calls the function with `invoke`.
+//!
+//! ```js
+//! const { invoke } = window.adelie;
+//!
+//! const count = await invoke("add", 1);
+//! ```
+//!
+//! See [WebView application](../sample/webview-application.html) for a whole program.
+//!
+//! # Functions for the page
+//!
+//! The scripts of the page can use the following functions of `window.adelie`.
+//!
+//! | Function             | Description                                                                                                                                                               |
+//! | :------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+//! | `invoke(name, args)` | Calls the command, and returns a `Promise` of the result. It is rejected with an `Error` if the command does not exist, the type of `args` is wrong, or the command fails |
+//! | `listen(event, f)`   | Calls `f` with the value every time `emit` is called. It returns a function that stops it                                                                                 |
+//!
+//! # Restrictions on the page
+//!
+//! The page can call the functions of your program, so only the files that you embedded are used, and a mistake in
+//! the page is less likely to let someone else's code run.
+//!
+//! - Scripts and styles are read only from the embedded files. A script written directly in the HTML, such as
+//!   `<script>..</script>` and `onclick=".."`, does not run. Styles and `data:` images can be written in the HTML.
+//! - The page cannot communicate with the outside, for example with `fetch`, and it cannot open other pages. Do it
+//!   in a command instead, for example with [`std::http`](http.md).
+//! - Do not show received text with `innerHTML`. Use `textContent`.
+//! - The developer tools can be opened with F12 only when the program is run with `adelie run`.
+//!
+//! # WebView2 Runtime
+//!
+//! Running the program requires the WebView2 Runtime. Windows 11 includes it. If it is not installed, the program
+//! shows a message with the [download page](https://developer.microsoft.com/microsoft-edge/webview2/) and exits
+//! with the code 1. Adelie does not include it in the programs or install it.
+
 // ウィンドウはWindows Formsで作り、その中にWebView2を表示する。他のOSにも対応できるように、
 // 公開する関数では、Windows Formsの型を使わない。
 // ページのファイルは、サーバーを使わずに、`https://app.localhost/`への要求にこのプロセスの中で応答して渡す
@@ -14,7 +71,35 @@ use System::IO::{File, Path};
 use System::Runtime::InteropServices::{Architecture, NativeLibrary, RuntimeInformation};
 use System::Windows::Forms::{Application, Form, FormStartPosition, FormWindowState, HighDpiMode, MessageBox, MessageBoxButtons, MessageBoxIcon};
 
-/// HTMLで画面を作るウィンドウ
+/// A window whose content is written in HTML.
+///
+/// # Commands
+///
+/// The argument of a command can be any type that implements [`FromJson`](json.md#fromjson), and the return value
+/// any type that implements [`ToJson`](json.md#tojson). To receive multiple values, use a struct. To receive
+/// nothing, write `|_: ()|`.
+///
+/// ```rust,no_run
+/// use std::json::FromJson;
+/// use std::webview::Window;
+///
+/// #[derive(FromJson)]
+/// struct Range { min: i32, max: i32 }
+///
+/// fn main() {
+///     let mut window = Window::new("com.example.random", include_dir!("ui"));
+///     // invoke("random", { min: 1, max: 6 })
+///     window.command("random", |range: Range| System::Random::get_Shared().Next(range.min, range.max + 1));
+///     // invoke("read", "a.txt")
+///     window.try_command("read", |path: string| std::fs::read_to_string(path));
+///     window.run();
+/// }
+/// ```
+///
+/// - The commands run one at a time, on the thread that called `run`. The window does not respond while a command
+///   is running, so do work that takes long on another thread, and send the result with a [`Handle`](#handle).
+/// - If a .NET exception is thrown in a command, it becomes an exception in the script. `panic!` exits the
+///   program.
 pub struct Window {
     identifier: string,
     assets: Dir,
@@ -24,8 +109,12 @@ pub struct Window {
 }
 
 impl Window {
-    /// `identifier`は、他のプログラムと重ならない、`com.example.app`のような名前。
-    /// `assets`は、`include_dir!`で埋め込んだディレクトリで、その中の`index.html`を表示する
+    /// Creates a window that shows `index.html` in `assets`, which is a directory embedded with
+    /// [`include_dir!`](builtin.md#include_dir).
+    ///
+    /// `identifier` is a name that no other program uses, such as `com.example.counter`. It consists of letters,
+    /// digits, `-` and `.`, and must contain a `.`. The data of the page, such as `localStorage`, is saved in the
+    /// directory with this name in `%LOCALAPPDATA%`.
     pub fn new(#[caller_location] location: string, identifier: string, assets: Dir) -> Window {
         if !is_identifier(identifier) {
             rt::begin_panic("`" + identifier + "` cannot be used as an identifier: use a name such as `com.example.app`", location);
@@ -42,20 +131,22 @@ impl Window {
         Window { identifier, assets, size: Size::.ctor(800, 600), commands: Dictionary::.ctor(), handle }
     }
 
+    /// Sets the text of the title bar.
     pub fn set_title(&mut self, title: string) { self.handle.form.set_Text(title); }
 
-    /// ページを表示する部分の大きさ。画面の拡大率が100%の場合の、ピクセル数で指定する
+    /// Sets the size of the content. The unit is a pixel at the display scale of 100%.
     pub fn set_size(&mut self, #[caller_location] location: string, width: i32, height: i32) {
         if width <= 0 || height <= 0 { rt::begin_panic("the size of a window must be positive", location); }
         self.size = Size::.ctor(width, height);
     }
 
-    /// ページの`invoke(name, args)`で、`f`を呼び出せるようにする。`f`は、`run`を呼び出したスレッドで動く
+    /// Lets scripts call `f` with `invoke(name, args)`.
     pub fn command<A: FromJson, R: ToJson>(&mut self, #[caller_location] location: string, name: string, f: fn(A) -> R) {
         self.add(location, name, |args| Ok(f(parse_args(name, args)?).to_json()));
     }
 
-    /// `command`と同じ。`f`が`Err`を返すと、ページでは例外になる
+    /// Lets scripts call `f` with `invoke(name, args)`. If `f` returns an `Err`, it becomes an exception in the
+    /// script.
     pub fn try_command<A: FromJson, R: ToJson, E: Display>(&mut self, #[caller_location] location: string, name: string, f: fn(A) -> Result<R, E>) {
         self.add(location, name, |args| match f(parse_args(name, args)?) {
             Ok(value) => Ok(value.to_json()),
@@ -67,10 +158,10 @@ impl Window {
         if !self.commands.TryAdd(name, f) { rt::begin_panic("the command `" + name + "` already exists", location); }
     }
 
-    /// 開いているウィンドウを操作するための値
+    /// Returns a value that operates the window while it is open.
     pub fn handle(&self) -> Handle { self.handle }
 
-    /// ウィンドウを開いて、閉じるまで待つ。WebView2を使えない場合は、理由を表示して、プログラムを終了する
+    /// Opens the window, and waits until it is closed.
     pub fn run(self) {
         let handle = self.handle;
         let form = handle.form;
@@ -119,8 +210,31 @@ impl Window {
     }
 }
 
-/// 開いているウィンドウを操作するための値。コマンドの中や、他のスレッドでも使える。
-/// ウィンドウを開く前と、閉じた後は、何もしない
+/// Operates a window while it is open. It can be used in the commands and on other threads.
+///
+/// The functions do nothing before the window is opened and after it is closed.
+///
+/// ```rust,no_run
+/// use std::thread;
+/// use std::time::Duration;
+/// use std::webview::Window;
+/// use System::Threading::Tasks::Task;
+///
+/// fn main() {
+///     let mut window = Window::new("com.example.timer", include_dir!("ui"));
+///     let handle = window.handle();
+///     window.command("start", |seconds: i32| {
+///         Task::Run(|| {
+///             for n in 0..seconds {
+///                 handle.emit("tick", seconds - n);
+///                 thread::sleep(Duration::from_secs(1));
+///             }
+///             handle.emit("tick", 0);
+///         });
+///     });
+///     window.run();
+/// }
+/// ```
 #[derive(Copy, Clone)]
 pub struct Handle {
     form: Shared<Form>,
@@ -129,7 +243,7 @@ pub struct Handle {
 }
 
 impl Handle {
-    /// ページの`listen(event, f)`で登録した関数に、`value`を渡す
+    /// Passes `value` to the functions that the page registered with `listen(event, f)`.
     pub fn emit<T: ToJson>(&self, event: string, value: T) {
         let mut message = Object::new();
         message.insert("event", event.to_json());
@@ -139,6 +253,7 @@ impl Handle {
         self.later(|| native::webview_post(view, json));
     }
 
+    /// Closes the window.
     pub fn close(&self) {
         let form = self.form;
         self.later(|| form.Close());

@@ -1,7 +1,22 @@
-// 初期値
+//! Default values.
 
-/// 決まった初期値がある型
+/// Types that have a default value.
+///
+/// It is `0` for numbers, `false` for `bool`, `""` for `string`, and `None` for `Option`. To implement it for your
+/// type, write `#[derive(Default)]` if every field implements it.
+///
+/// ```rust
+/// #[derive(Default)]
+/// struct Settings { volume: i32, name: string, is_muted: bool }
+///
+/// fn main() {
+///     let settings = Settings::default();
+///     println!(settings.volume);  // 0
+///     println!(settings.is_muted);  // False
+/// }
+/// ```
 pub trait Default {
+    /// Returns the default value.
     fn default() -> Self;
 }
 

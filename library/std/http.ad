@@ -1,5 +1,46 @@
-// HTTPでのデータの取得と送信
-//
+//! Sending requests to servers with HTTP or HTTPS, and receiving the responses.
+//!
+//! With [`std::json`](json.md), you can send and receive the values of your types.
+//!
+//! ```rust,no_run
+//! use std::http::{self, Error, Request};
+//!
+//! #[derive(ToJson, FromJson)]
+//! struct Todo { title: string, is_done: bool }
+//!
+//! fn main() {
+//!     match update() {
+//!         Ok(count) => println!("{count} left"),
+//!         Err(error) => println!("cannot update the list: {error}"),
+//!     }
+//! }
+//! fn update() -> Result<i32, Error> {
+//!     let todo = Todo { title: "Read the docs", is_done: false };
+//!     Request::post("https://example.com/todos").json(&todo).send()?;
+//!
+//!     let todos: Vec<Todo> = http::get("https://example.com/todos")?.json()?;
+//!     let mut count = 0;
+//!     for todo in &todos {
+//!         if !todo.is_done { count += 1; }
+//!     }
+//!     Ok(count)
+//! }
+//! ```
+//!
+//! # Behavior
+//!
+//! - The certificate of the server is always checked with HTTPS, and this cannot be disabled.
+//! - Redirects are followed up to 10 times, but not from HTTPS to HTTP. When the server, the port or the scheme
+//!   changes, only the headers `Accept`, `Accept-Language`, `Content-Type` and `User-Agent` are sent, because the
+//!   others may contain secrets.
+//! - Cookies are not saved. To send them, use [`header`](#requestheader).
+//! - Compressed responses are decompressed.
+//! - `User-Agent` is `adelie` by default. To change it, use [`header`](#requestheader).
+//! - The proxy server that is set in Windows, or in environment variables such as `HTTPS_PROXY`, is used.
+//!
+//! To do something else, such as receiving large files little by little, use `System::Net::Http::HttpClient` of
+//! [.NET](../syntax/dotnet-library.html).
+
 // 通信には、.NETの`HttpClient`を使う。証明書は必ず検査し、無効にする方法は用意しない。
 // 転送先のサーバーに、鍵などを含むヘッダーを渡さないように、転送は.NETに任せずに、ここで処理する
 
@@ -14,12 +55,31 @@ use System::Text::{CodePagesEncodingProvider, Encoding};
 use System::Threading::{CancellationToken, CancellationTokenSource, Timeout};
 use System::{TimeSpan, Uri, UriBuilder};
 
-/// `url`からデータを取得する
+/// Receives the data at `url`. It is the same as `Request::get(url).send()`.
 pub fn get(url: string) -> Result<Response, Error> {
     Request::get(url).send()
 }
 
-/// サーバーに送る要求。正しくない値を指定した場合は、`send`が`Err`を返す
+/// A request to a server.
+///
+/// The functions other than [`send`](#requestsend) move the request and return it, so you can call them one after
+/// another. If a value is not correct, `send` returns an `Err`.
+///
+/// ```rust,no_run
+/// use std::http::{Error, Request};
+/// use std::time::Duration;
+///
+/// fn search(word: string, token: string) -> Result<string, Error> {
+///     let response = Request::get("https://example.com/search")
+///         .query("q", word)  // https://example.com/search?q=..
+///         .header("Authorization", "Bearer " + token)
+///         .timeout(Duration::from_secs(5))
+///         .send()?;
+///     Ok(response.text())
+/// }
+/// ```
+///
+/// Do not write secrets such as API keys in the source, because they can be read from the executable file.
 pub struct Request {
     method: string,
     url: string,
@@ -34,7 +94,7 @@ pub struct Request {
 }
 
 impl Request {
-    /// `method`は、`HEAD`のような名前。小文字は、大文字に変換する
+    /// Creates a request with any method, such as `"HEAD"`. `url` begins with `https://` or `http://`.
     pub fn new(method: string, url: string) -> Request {
         Request {
             method: method.to_uppercase(), url, query: "", headers: Vec::new(), body: None, content_type: "",
@@ -42,40 +102,49 @@ impl Request {
         }
     }
 
+    /// Creates a request that receives data.
     pub fn get(url: string) -> Request { Request::new("GET", url) }
 
+    /// Creates a request that sends data.
     pub fn post(url: string) -> Request { Request::new("POST", url) }
 
+    /// Creates a request with the method `PUT`.
     pub fn put(url: string) -> Request { Request::new("PUT", url) }
 
+    /// Creates a request with the method `PATCH`.
     pub fn patch(url: string) -> Request { Request::new("PATCH", url) }
 
+    /// Creates a request with the method `DELETE`.
     pub fn delete(url: string) -> Request { Request::new("DELETE", url) }
 
-    /// URLの`?`より後ろに、`name=value`を加える。`&`などの、特別な意味のある文字は変換する
+    /// Adds `name=value` to the end of the URL. Characters such as `&` are converted.
+    ///
+    /// Use this function instead of joining the text to the URL. Otherwise, characters such as `&` in the text can
+    /// change the meaning of the URL.
     pub fn query(mut self, name: string, value: string) -> Request {
         if self.query != "" { self.query += "&"; }
         self.query += Uri::EscapeDataString(name) + "=" + Uri::EscapeDataString(value);
         self
     }
 
-    /// ヘッダーを指定する。同じ名前のものがある場合は、置き換える
+    /// Sets a header. The original one with the same name is replaced.
     pub fn header(mut self, name: string, value: string) -> Request {
         self.headers.RemoveAll(|header| is_same_name(header.name, name));
         self.headers.push(Header { name, value });
         self
     }
 
-    /// `value`を、JSONに変換して送る
+    /// Sends `value` as JSON.
     pub fn json<T: ToJson>(self, value: &T) -> Request {
         self.body(Encoding::get_UTF8().GetBytes(json::to_string(value)), "application/json")
     }
 
-    /// `text`を、UTF-8で送る
+    /// Sends `text` in UTF-8.
     pub fn text(self, text: string) -> Request {
         self.body(Encoding::get_UTF8().GetBytes(text), "text/plain; charset=utf-8")
     }
 
+    /// Sends `bytes`.
     pub fn bytes(self, bytes: Vec<u8>) -> Request {
         self.body(bytes, "application/octet-stream")
     }
@@ -86,19 +155,25 @@ impl Request {
         self
     }
 
-    /// 接続を始めてから、全てを受け取るまでの、時間の上限
+    /// Sets the time limit until the whole response is received. It is 30 seconds by default.
     pub fn timeout(mut self, timeout: Duration) -> Request {
         self.timeout = timeout;
         self
     }
 
-    /// 受け取る本体の大きさの上限。圧縮されている場合は、元に戻した後のバイト数
+    /// Sets the maximum size of the body to receive. It is 10485760 bytes (10 MiB) by default.
+    ///
+    /// If the response is compressed, it is the size after it is decompressed.
     pub fn max_size(mut self, bytes: i32) -> Request {
         self.max_size = bytes;
         self
     }
 
-    /// 要求を送って、応答の全体を受け取るまで待つ。200から299まで以外の応答は、`Err`になる
+    /// Sends the request, and waits until the whole response is received. If the status is not from 200 to 299, it
+    /// is an `Err`.
+    ///
+    /// In a program with a window, call it on another thread, as in the example of
+    /// [`std::webview::Handle`](webview.md#handle), because the window does not respond while it is waiting.
     pub fn send(self) -> Result<Response, Error> {
         let url = self.check()?;
         let millis = self.timeout.as_millis();
@@ -141,7 +216,7 @@ impl Request {
     }
 }
 
-/// サーバーの応答
+/// The response of a server.
 pub struct Response {
     status: i32,
     url: string,
@@ -150,18 +225,19 @@ pub struct Response {
 }
 
 impl Response {
-    /// `200`のような番号
+    /// Returns the status, such as `200`.
     pub fn status(&self) -> i32 { self.status }
 
-    /// 応答したURL。転送された場合は、最初のURLとは違うものになる
+    /// Returns the URL of the response. If the request was redirected, it is different from the original one.
     pub fn url(&self) -> string { self.url }
 
-    /// `name`のヘッダーの値。大文字と小文字は区別しない。複数ある場合は、最初のもの
+    /// Returns the value of the header with the name. If there are several, it is the first one. Upper and lower
+    /// case letters in the name are not distinguished.
     pub fn header(&self, name: string) -> Option<string> {
         find(&self.headers, name)
     }
 
-    /// `name`のヘッダーの、全ての値
+    /// Returns all the values of the header with the name.
     pub fn headers(&self, name: string) -> Vec<string> {
         let mut values = Vec::new();
         for header in &self.headers {
@@ -170,45 +246,60 @@ impl Response {
         values
     }
 
+    /// Returns the body.
     pub fn bytes(self) -> Vec<u8> { self.body }
 
-    /// 本体の文字列。文字コードは`Content-Type`で決まり、書かれていなければUTF-8になる。
-    /// 文字コードに合わない部分は、`U+FFFD`になる
+    /// Returns the body as text. The encoding is the one in `Content-Type`, or UTF-8 if there is none.
+    ///
+    /// The parts that do not fit the encoding are replaced with U+FFFD.
     pub fn text(&self) -> string {
         let text = encoding(charset(self.header("Content-Type").unwrap_or(""))).GetString(&self.body);
         // 先頭のBOM
         if text.starts_with("\u{feff}") { text.Substring(1) } else { text }
     }
 
-    /// JSONの本体を、`T`の値に変換する
+    /// Converts the body from JSON.
     pub fn json<T: FromJson>(&self) -> Result<T, Error> {
         json::parse(self.text()).map_err(|error| Error::new(ErrorKind::InvalidData, "invalid JSON: " + error.to_string()))
     }
 }
 
-/// エラーの種類
+/// The kind of an [`Error`](#error).
 #[derive(Copy, Clone, Eq)]
 pub enum ErrorKind {
-    /// 要求のURLやヘッダーが正しくない
+    /// The URL, a header or another value of the request is not correct.
     InvalidInput,
-    /// サーバーに接続できないか、途中で接続が切れた
+    /// The program could not connect to the server, or the connection was closed before the end.
     Connection,
-    /// 証明書が正しくないなど、安全な接続ができない
+    /// A secure connection could not be established, for example because the certificate is not correct.
     Tls,
-    /// 時間の上限を超えた
+    /// The time limit was exceeded.
     TimedOut,
-    /// 本体が、大きさの上限を超えた
+    /// The body is larger than the maximum size.
     TooLarge,
-    /// 転送が多すぎるか、安全ではないURLに転送された
+    /// The request was redirected too many times, or to a URL that is not safe.
     Redirect,
-    /// 200から299まで以外の応答
+    /// The server responded with a status other than 200 to 299, such as `404`.
     Status(i32),
-    /// JSONを変換できない
+    /// `json()` could not convert the body.
     InvalidData,
+    /// The other errors, such as when the response is not in the form of HTTP.
     Other,
 }
 
-/// 通信の失敗
+/// The error of the communication. `println!` shows its message.
+///
+/// ```rust,no_run
+/// use std::http::{self, ErrorKind};
+///
+/// fn main() {
+///     match http::get("https://example.com/todos/1") {
+///         Ok(response) => println!(response.text()),
+///         Err(error) if error.kind() == ErrorKind::Status(404) => println!("there is no such item"),
+///         Err(error) => println!(error),
+///     }
+/// }
+/// ```
 pub struct Error {
     kind: ErrorKind,
     message: string,
@@ -220,9 +311,10 @@ impl Error {
         Error { kind, message, response: None }
     }
 
+    /// Returns the kind of the error.
     pub fn kind(&self) -> ErrorKind { self.kind }
 
-    /// `ErrorKind::Status`の場合の、サーバーの応答。本体に、エラーの説明があることがある
+    /// Returns the response of an error whose kind is `ErrorKind::Status`. Its body may explain the error.
     pub fn into_response(self) -> Option<Response> { self.response }
 
     fn from_exception(exception: System::Exception) -> Error {

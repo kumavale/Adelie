@@ -33,7 +33,7 @@ fn main() {
 }
 ```
 
-- `a..b` is of type `Range<T>`, and `a..=b` is of type `RangeInclusive<T>`. Both are in [`std::ops`](../standard-library/std.md#stdops).
+- `a..b` is of type `Range<T>`, and `a..=b` is of type `RangeInclusive<T>`. Both are in [`std::ops`](../std/ops.html).
 - Ranges are not `Copy`, so passing them [moves](ownership.md) them. To use the same range twice, copy it with `clone()`.
 - `a..` and `..b` can only be used in [patterns](pattern.md).
 

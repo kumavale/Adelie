@@ -1,11 +1,13 @@
 # Docs
 
-The source of the docs of Adelie, published in multiple languages.
+The source of the docs of Adelie, published in multiple languages. There are two books: the one of the language, and the one of the [standard library](#standard-library).
 
-| Language | Source               | Published at                            |
-| :------- | :------------------- | :-------------------------------------- |
-| English  | [src](src)           | <https://kumavale.github.io/Adelie/>    |
-| Japanese | [po/ja.po](po/ja.po) | <https://kumavale.github.io/Adelie/ja/> |
+| Book             | Language | Source                       | Published at                                |
+| :--------------- | :------- | :--------------------------- | :------------------------------------------ |
+| Language         | English  | [src](src)                   | <https://kumavale.github.io/Adelie/>        |
+| Language         | Japanese | [po/ja.po](po/ja.po)         | <https://kumavale.github.io/Adelie/ja/>     |
+| Standard library | English  | [library/std](../library/std) | <https://kumavale.github.io/Adelie/std/>    |
+| Standard library | Japanese | [std/po/ja.po](std/po/ja.po) | <https://kumavale.github.io/Adelie/ja/std/> |
 
 The pages are written in English, and the files in `po` contain the translation of each paragraph, heading, and comment and string in the code.
 
@@ -14,21 +16,31 @@ The pages are written in English, and the files in `po` contain the translation 
 Install [mdBook](https://rust-lang.github.io/mdBook/) 0.5 and [mdbook-i18n-helpers](https://github.com/google/mdbook-i18n-helpers) 0.4, and run one of the following commands in this directory. Both build all of the languages, which requires `sh`.
 
 ```sh
-# Write the HTML files to `book/html`, and the translated ones to `book/html/<language>`
-mdbook build
+# Write the HTML files of both books to `book/html`, and the translated ones to `book/html/<language>`.
+# This also requires Rust, to run `adelie doc`
+sh build.sh
 
-# Open the docs in the browser, and update them when a file is changed
+# Open the docs of the language in the browser, and update them when a file is changed.
+# The links to the standard library do not work here
 mdbook serve --open
 ```
 
-The docs are published by [the workflow](../.github/workflows/docs.yaml) when this directory is changed on the `main` branch.
+The docs are published by [the workflow](../.github/workflows/docs.yaml) when this directory, `library/std` or `src/doc` is changed on the `main` branch.
+
+## Standard library
+
+The pages are created from the comments in [library/std](../library/std) with `adelie doc`, so edit the comments instead of the pages.
+
+- Describe the item in the first paragraph, which is also shown in the table of the module
+- Add an example of how to use it, except when it is obvious. `cargo test --test doc` checks that it compiles, and that it prints what is written in `// ..`. Write `rust,no_run` for the ones that cannot be run, such as those that access the network
+- Write the links as they are seen from the created page, such as `result.md`, `io.md#error` and `../syntax/closure.html`. The heading of `Vec::push` is `#vecpush`
 
 ## Translation
 
-After changing the English pages, add the new text to the file of each language with `msgmerge` of [GNU gettext](https://www.gnu.org/software/gettext/).
+After changing the English pages, add the new text to the file of each language with `msgmerge` of [GNU gettext](https://www.gnu.org/software/gettext/). For the standard library, do the same in `std`.
 
 ```sh
-mdbook build
+sh build.sh
 msgmerge --update --backup=none --no-wrap po/ja.po book/xgettext/messages.pot
 ```
 
@@ -40,10 +52,10 @@ msgcmp po/ja.po book/xgettext/messages.pot
 
 To add a language:
 
-1. Run `mdbook build`, and copy `book/xgettext/messages.pot` to `po/<language>.po`, such as `po/fr.po`.
+1. Run `sh build.sh`, and copy `book/xgettext/messages.pot` to `po/<language>.po`, such as `po/fr.po`. Do the same in `std`.
 2. Change `Language` at the top of the file, and translate every entry.
 3. Add the language to the menu in [theme/head.hbs](theme/head.hbs), and to the table above.
 
 ## LICENSE
 
-The docs are licensed under [MIT-0](LICENSE). You can use the code in your own programs without including the copyright notice or the license.
+The docs, including the descriptions in the standard library, are licensed under [MIT-0](LICENSE). You can use the code in your own programs without including the copyright notice or the license.

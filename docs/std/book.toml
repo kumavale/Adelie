@@ -1,0 +1,28 @@
+# The docs of the standard library. `../build.sh` creates the pages in `src` with `adelie doc`
+
+[book]
+authors = ["kumavale"]
+language = "en"
+src = "src"
+title = "The Adelie Standard Library"
+
+[preprocessor.gettext]
+after = ["links"]
+
+[output.html]
+git-repository-url = "https://github.com/kumavale/Adelie/tree/main/library/std"
+site-url = "/Adelie/std/"
+theme = "../theme"
+no-section-label = true
+
+[output.html.playground]
+runnable = false
+
+[output.html.print]
+enable = false
+
+[output.translations]
+command = "sh ../../../build-translations.sh std/"
+
+[output.xgettext]
+granularity = 0

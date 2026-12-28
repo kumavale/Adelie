@@ -33,9 +33,6 @@
 ## Standard library
 
 - [Standard library](standard-library/standard-library.md)
-    - [Built-in functions](standard-library/builtin.md)
-    - [Methods of primitive types](standard-library/primitive.md)
-    - [std](standard-library/std.md)
 
 ## Sample programs
 
