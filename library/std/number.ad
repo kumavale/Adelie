@@ -3,62 +3,6 @@
 use crate::rt;
 use System::Globalization::CultureInfo;
 
-/// A signed 32-bit integer, from -2147483648 to 2147483647.
-///
-/// It is the type of integer literals such as `42`, unless another type is needed. To write a literal of another
-/// type, add its name, as in `42u8`.
-///
-/// To call a method of a negative literal, enclose it in `()`. `-5.abs()` means the same as `-(5.abs())`.
-///
-/// ```rust
-/// println!(2.pow(10).max(1000));  // 1024
-/// println!((-5).abs());  // 5
-/// println!(-5.abs());  // -5
-/// ```
-///
-/// If the result of a calculation is out of range, the overflowing part is discarded. See [Data
-/// types](../../syntax/data-types.html#integer-types) for details.
-impl i32 {
-    /// Returns the absolute value. The absolute value of the smallest value is out of range, so it is returned as
-    /// it is.
-    pub fn abs(&self) -> i32 {
-        if *self < 0 { -*self } else { *self }
-    }
-
-    /// Returns the smaller value.
-    pub fn min(&self, other: i32) -> i32 {
-        if other < *self { other } else { *self }
-    }
-
-    /// Returns the larger value.
-    pub fn max(&self, other: i32) -> i32 {
-        if other > *self { other } else { *self }
-    }
-
-    /// Returns `self` raised to the power of `exponent`. If `exponent` is negative, it `panic!`s.
-    pub fn pow(&self, #[caller_location] location: string, exponent: i32) -> i32 {
-        if exponent < 0 {
-            rt::begin_panic("the exponent must not be negative: " + exponent.to_string(), location);
-        }
-        let mut result: i32 = 1;
-        let mut base = *self;
-        let mut rest = exponent;
-        while rest > 0 {
-            if rest % 2 == 1 {
-                result *= base;
-            }
-            base *= base;
-            rest /= 2;
-        }
-        result
-    }
-
-    /// Converts it to a `string` in decimal.
-    pub fn to_string(&self) -> string {
-        self.ToString(CultureInfo::get_InvariantCulture())
-    }
-}
-
 /// A signed 8-bit integer, from -128 to 127.
 impl i8 {
     /// Returns the absolute value. The absolute value of the smallest value is out of range, so it is returned as
@@ -125,6 +69,104 @@ impl i16 {
             rt::begin_panic("the exponent must not be negative: " + exponent.to_string(), location);
         }
         let mut result: i16 = 1;
+        let mut base = *self;
+        let mut rest = exponent;
+        while rest > 0 {
+            if rest % 2 == 1 {
+                result *= base;
+            }
+            base *= base;
+            rest /= 2;
+        }
+        result
+    }
+
+    /// Converts it to a `string` in decimal.
+    pub fn to_string(&self) -> string {
+        self.ToString(CultureInfo::get_InvariantCulture())
+    }
+}
+
+/// A signed 32-bit integer, from -2147483648 to 2147483647.
+///
+/// It is the type of integer literals such as `42`, unless another type is needed. To write a literal of another
+/// type, add its name, as in `42u8`.
+///
+/// To call a method of a negative literal, enclose it in `()`. `-5.abs()` means the same as `-(5.abs())`.
+///
+/// ```rust
+/// println!(2.pow(10).max(1000));  // 1024
+/// println!((-5).abs());  // 5
+/// println!(-5.abs());  // -5
+/// ```
+///
+/// If the result of a calculation is out of range, the overflowing part is discarded. See [Data
+/// types](../../syntax/data-types.html#integer-types) for details.
+impl i32 {
+    /// Returns the absolute value. The absolute value of the smallest value is out of range, so it is returned as
+    /// it is.
+    pub fn abs(&self) -> i32 {
+        if *self < 0 { -*self } else { *self }
+    }
+
+    /// Returns the smaller value.
+    pub fn min(&self, other: i32) -> i32 {
+        if other < *self { other } else { *self }
+    }
+
+    /// Returns the larger value.
+    pub fn max(&self, other: i32) -> i32 {
+        if other > *self { other } else { *self }
+    }
+
+    /// Returns `self` raised to the power of `exponent`. If `exponent` is negative, it `panic!`s.
+    pub fn pow(&self, #[caller_location] location: string, exponent: i32) -> i32 {
+        if exponent < 0 {
+            rt::begin_panic("the exponent must not be negative: " + exponent.to_string(), location);
+        }
+        let mut result: i32 = 1;
+        let mut base = *self;
+        let mut rest = exponent;
+        while rest > 0 {
+            if rest % 2 == 1 {
+                result *= base;
+            }
+            base *= base;
+            rest /= 2;
+        }
+        result
+    }
+
+    /// Converts it to a `string` in decimal.
+    pub fn to_string(&self) -> string {
+        self.ToString(CultureInfo::get_InvariantCulture())
+    }
+}
+
+/// A signed 64-bit integer, from -9223372036854775808 to 9223372036854775807.
+impl i64 {
+    /// Returns the absolute value. The absolute value of the smallest value is out of range, so it is returned as
+    /// it is.
+    pub fn abs(&self) -> i64 {
+        if *self < 0 { -*self } else { *self }
+    }
+
+    /// Returns the smaller value.
+    pub fn min(&self, other: i64) -> i64 {
+        if other < *self { other } else { *self }
+    }
+
+    /// Returns the larger value.
+    pub fn max(&self, other: i64) -> i64 {
+        if other > *self { other } else { *self }
+    }
+
+    /// Returns `self` raised to the power of `exponent`. If `exponent` is negative, it `panic!`s.
+    pub fn pow(&self, #[caller_location] location: string, exponent: i32) -> i64 {
+        if exponent < 0 {
+            rt::begin_panic("the exponent must not be negative: " + exponent.to_string(), location);
+        }
+        let mut result: i64 = 1;
         let mut base = *self;
         let mut rest = exponent;
         while rest > 0 {
@@ -269,48 +311,6 @@ impl u64 {
             rt::begin_panic("the exponent must not be negative: " + exponent.to_string(), location);
         }
         let mut result: u64 = 1;
-        let mut base = *self;
-        let mut rest = exponent;
-        while rest > 0 {
-            if rest % 2 == 1 {
-                result *= base;
-            }
-            base *= base;
-            rest /= 2;
-        }
-        result
-    }
-
-    /// Converts it to a `string` in decimal.
-    pub fn to_string(&self) -> string {
-        self.ToString(CultureInfo::get_InvariantCulture())
-    }
-}
-
-/// A signed 64-bit integer, from -9223372036854775808 to 9223372036854775807.
-impl i64 {
-    /// Returns the absolute value. The absolute value of the smallest value is out of range, so it is returned as
-    /// it is.
-    pub fn abs(&self) -> i64 {
-        if *self < 0 { -*self } else { *self }
-    }
-
-    /// Returns the smaller value.
-    pub fn min(&self, other: i64) -> i64 {
-        if other < *self { other } else { *self }
-    }
-
-    /// Returns the larger value.
-    pub fn max(&self, other: i64) -> i64 {
-        if other > *self { other } else { *self }
-    }
-
-    /// Returns `self` raised to the power of `exponent`. If `exponent` is negative, it `panic!`s.
-    pub fn pow(&self, #[caller_location] location: string, exponent: i32) -> i64 {
-        if exponent < 0 {
-            rt::begin_panic("the exponent must not be negative: " + exponent.to_string(), location);
-        }
-        let mut result: i64 = 1;
         let mut base = *self;
         let mut rest = exponent;
         while rest > 0 {
