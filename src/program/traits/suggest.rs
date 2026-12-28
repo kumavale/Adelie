@@ -136,6 +136,11 @@ impl<'a> Program<'a> {
         if of_std == Some(StdTrait::Step) && !matches!(ty, Type::Param(_)) {
             return Some("the ends of the range must be integers or `char`".to_string());
         }
+        if of_std == Some(StdTrait::Send)
+            && let Some(help) = self.suggest_send(ty)
+        {
+            return Some(help);
+        }
         match ty {
             Type::Vec(_) | Type::Array(..) if of_std == Some(StdTrait::Iterator) => Some(
                 "use `.iter()` or `.into_iter()` to get the iterator over the items".to_string(),

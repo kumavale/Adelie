@@ -1,3 +1,4 @@
+use std::sync::AtomicI32;
 use System::{Console, DateTime, DayOfWeek, Math};
 use System::IO::{Path, StringReader};
 use System::Text as text;
@@ -157,21 +158,23 @@ fn interfaces() {
 }
 
 fn closures() {
-    let mut count = 0;
+    let count = AtomicI32::new(0);
     // デリゲートの型は、渡す引数から決まる
-    let thread = Thread::.ctor(|| { count += 1; });
+    let thread = Thread::.ctor(|| { count.fetch_add(1); });
     thread.Start();
     thread.Join();
-    let thread = Thread::.ctor(|value| { println!(value.ToString()); count += 1; });
+    let thread = Thread::.ctor(|value| { println!(value.ToString()); count.fetch_add(1); });
     thread.Start("value");
     thread.Join();
-    let start: ThreadStart = || { count += 1; };
+    let start: ThreadStart = || { count.fetch_add(1); };
     start.Invoke();
-    let action = || { count += 1; };
+    let mut invoked = 0;
+    let action = || { invoked += 1; };
     action.Invoke();
     let handler = |sender, e| { println!(sender.ToString()); };
     handler.Invoke(1, System::EventArgs::Empty);
-    assert_eq!(4, count);
+    assert_eq!(3, count.load());
+    assert_eq!(1, invoked);
 }
 
 fn main() {

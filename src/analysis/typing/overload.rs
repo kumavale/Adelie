@@ -61,7 +61,7 @@ fn is_comparable(ty: &Type) -> bool {
             ty,
             Type::Closure(..)
                 | Type::Fn(..)
-                | Type::Action(_)
+                | Type::Action(..)
                 | Type::ForeignArray(_)
                 | Type::Array(..)
                 | Type::Vec(_)

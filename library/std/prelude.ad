@@ -10,7 +10,7 @@ pub use crate::cmp::{Eq, Ord};
 pub use crate::default::Default;
 pub use crate::fmt::Display;
 pub use crate::iter::Iterator;
-pub use crate::marker::Copy;
+pub use crate::marker::{Copy, Send};
 pub use crate::mem::drop;
 pub use crate::ops::Drop;
 pub use crate::option::Option::{self, None, Some};

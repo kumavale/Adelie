@@ -187,6 +187,9 @@ impl<'a> Program<'a> {
         if tr.is(&StdTrait::Drop.ty()) {
             self.check_drop(im);
         }
+        if tr.is(&StdTrait::Send.ty()) && !is_std(&im.scope) {
+            self.check_send(im);
+        }
         self.bounds.take();
     }
 
@@ -289,6 +292,18 @@ impl<'a> Program<'a> {
                     at.help(&help);
                 }
             }
+        }
+    }
+
+    /// `Send`を実装できる型かを調べる。安全かどうかは、プログラムを書いた人にしか分からない
+    fn check_send(&self, im: &TraitImpl<'a>) {
+        let self_ty = im.self_ty.get_type();
+        let is_own =
+            matches!(&self_ty, Type::Class(ClassKind::Struct, None, path, ..) if !is_std(path));
+        if !is_own && !matches!(self_ty, Type::Enum(None, ..)) {
+            let at = self.at(im.token);
+            e0000(at, &format!("cannot implement `Send` for `{self_ty}`"));
+            at.help("it can be implemented only for the structs and the enums in the program");
         }
     }
 

@@ -11,7 +11,7 @@ use crate::codegen::inst::{IlMethod, Inst};
 use crate::program::Program;
 use crate::program::callee::DELEGATE_METHOD;
 use crate::program::il_types::{STATIC_CLASS, il_type_args};
-use crate::program::types::{RRType, RefKind, Type, TypeParam};
+use crate::program::types::{FnKind, RRType, RefKind, Type, TypeParam};
 
 /// `()`型の値を積む命令
 fn create_unit() -> Inst {
@@ -213,6 +213,7 @@ impl Adapter {
 pub fn void_or_unit_fn(params: Vec<RRType>, returns_unit: bool) -> Type {
     // 戻らない`fn`型は、ILでは`void`を返すデリゲートになる
     Type::Fn(
+        FnKind::Local,
         params,
         RRType::new(if returns_unit {
             Type::Unit

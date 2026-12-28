@@ -4,6 +4,7 @@ use crate::dotnet::metadata::{self, Method, read_compressed};
 use crate::program::callee::{Callee, Signature, Variadic};
 use crate::program::class::ClassKind;
 use crate::program::library::{Instance, Library, Result, VEC_MUT_METHODS};
+use crate::program::traits::send::{calls_on_thread, into_sent};
 use crate::program::types::{Float, Numeric, RRType, RefKind, Type, TypeArgs};
 use std::rc::Rc;
 
@@ -208,12 +209,19 @@ impl Library {
                 Ok(RRType::new(ty))
             })
             .collect::<Result<Vec<_>>>()?;
+        // `Interlocked::Exchange`などの、型引数の型の仮引数は変えない
+        let params = if calls_on_thread(&owner) {
+            let types = params.iter().map(|ty| into_sent(ty.get_type()));
+            types.map(RRType::new).collect()
+        } else {
+            params
+        };
         let is_variadic = params
             .last()
             .is_some_and(|ty| matches!(ty.get_type(), Type::ForeignArray(_)))
             && self.assemblies.is_variadic(id, method, params.len() - 1);
         // 要素は変換できないので、並べて渡す場合だけ使える
-        let is_actions = |ty: &Type| matches!(ty, Type::ForeignArray(ty) if matches!(ty.get_type(), Type::Action(_)));
+        let is_actions = |ty: &Type| matches!(ty, Type::ForeignArray(ty) if matches!(ty.get_type(), Type::Action(..)));
         let packed = params
             .iter()
             .take(params.len() - is_variadic as usize)
@@ -326,6 +334,17 @@ impl Library {
     fn instance_fields(&self, instance: &Instance) -> Vec<Field> {
         self.public_fields(instance, false)
             .filter_map(|field| self.instance_field(instance, &field).ok())
+            .collect()
+    }
+
+    /// 公開されていないものも含む、`ty`型の値の全てのフィールドの型。この言語で表せない型がある場合は`None`
+    pub fn field_types(&self, ty: &Type) -> Option<Vec<RRType>> {
+        let instance = self.instance(ty)?;
+        let meta = self.assemblies.meta(instance.id);
+        (self.assemblies.def(instance.id).fields.clone())
+            .map(|row| meta.field(row))
+            .filter(|field| !field.is_static())
+            .map(|field| Some(self.instance_field(&instance, &field).ok()?.ty))
             .collect()
     }
 

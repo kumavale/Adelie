@@ -147,6 +147,7 @@ impl<'a> Program<'a> {
                 self.implements(ty, StdTrait::Display)
                     || !is_final && self.find_impl(ty, &StdTrait::Display.ty(), false).is_some()
             }
+            Some(StdTrait::Send) => self.find_local(ty).is_none(),
             // .NETの`enum`は、`impl`がなくても`==`で比較できる
             Some(StdTrait::Eq) => matches!(ty, Type::Enum(Some(_), ..)),
             _ => false,

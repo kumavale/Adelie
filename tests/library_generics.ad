@@ -1,5 +1,6 @@
 // .NETの、ジェネリックな型とメソッド
 
+use std::sync::AtomicI32;
 use System::{Activator, Comparison, EventHandler, Lazy, Nullable, Object, String, Tuple, ValueTuple};
 use System::Collections::Generic::*;
 use System::Collections::Immutable::ImmutableList;
@@ -234,9 +235,10 @@ fn delegates() {
     assert_eq!(1, called);
     let task = Task::Run(|| numbers());
     assert_eq!(3, task.get_Result().len());
-    let task = Task::Run(|| { called += 1; });
+    let started = AtomicI32::new(called);
+    let task = Task::Run(|| { started.fetch_add(1); });
     task.Wait();
-    assert_eq!(2, called);
+    assert_eq!(2, started.load());
 }
 
 fn tasks() {

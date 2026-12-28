@@ -368,7 +368,7 @@ fn generic_methods() {
         "System::Threading::Tasks::Task::Run::<i32>(|| \"a\");",
         &[
             "no overload of `Run` takes `(|| -> string)`",
-            "`(fn() -> i32)`",
+            "`(fn() -> i32 + Send)`",
         ],
     );
     check_main(

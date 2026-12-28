@@ -201,7 +201,7 @@ fn closures() {
 fn entries<K: Copy, V: Copy>(d: Dictionary<K, V>) -> Vec<Pair<K, V>> {
     Enumerable::ToList(Enumerable::Select(d, |entry| Pair { first: entry.get_Key(), second: entry.get_Value() }))
 }
-fn run<T: Copy>(f: fn() -> T) -> T { Task::Run(f).get_Result() }
+fn run<T: Copy>(f: fn() -> T + Send) -> T { Task::Run(f).get_Result() }
 
 // .NETのジェネリックな型と組み合わせる
 fn library() {

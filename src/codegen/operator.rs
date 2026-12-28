@@ -98,9 +98,15 @@ pub(super) fn gen_il_cast(
         check_foreign(p, token, &old_type);
         if matches!(inst, Inst::UnboxAny(_)) {
             check_unboxed(p, token, &new_type.get_type());
+            if new_type.get_type().has_sent_fn() {
+                e0020(p.at(token), &new_type.get_type());
+                p.at(token)
+                    .help("the closure may change the variables that it uses. Cast it as `fn()`");
+                return Err(());
+            }
         }
         match new_type.get_type() {
-            Type::Fn(params, rettype)
+            Type::Fn(_, params, rettype)
                 if rettype.is_type(&Type::Unit)
                     && matches!(inst, Inst::UnboxAny(_))
                     && new_type.get_type().delegate_name().is_some() =>
@@ -112,7 +118,7 @@ pub(super) fn gen_il_cast(
         push_il_drop_unit(p, &new_type);
         return Ok(new_type);
     }
-    if matches!(old_type, Type::Fn(..)) && old_type == new_type.get_type() {
+    if matches!(old_type, Type::Fn(..)) && new_type.get_type().accepts(&old_type) {
         return Ok(new_type);
     }
     let is_number = matches!(old_type, Type::Numeric(_) | Type::Float(_)) || is_native(&old_type);

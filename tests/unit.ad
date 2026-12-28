@@ -2,6 +2,7 @@
 
 use std::cmp::Ordering;
 use std::exception::catch;
+use std::sync::AtomicI32;
 use System::{Action, Console, Delegate, EventArgs, EventHandler, Object, Type};
 use System::Collections::{ArrayList, Hashtable};
 use System::Threading::{CancellationTokenSource, ThreadStart};
@@ -301,7 +302,7 @@ fn each<T>(v: &Vec<T>, f: fn(&T)) {
 
 fn compose<A, B, C>(f: fn(A) -> B, g: fn(B) -> C) -> fn(A) -> C { |a| g(f(a)) }
 
-fn wait<T: Copy>(f: fn() -> T) -> T { Task::Run(f).get_Result() }
+fn wait<T: Copy>(f: fn() -> T + Send) -> T { Task::Run(f).get_Result() }
 
 fn sum16(a: i32, b: i32, c: i32, d: i32, e: i32, f: i32, g: i32, h: i32, i: i32, j: i32, k: i32, l: i32, m: i32, n: i32, o: i32, p: i32) {
     println!(a + b + c + d + e + f + g + h + i + j + k + l + m + n + o + p);
@@ -355,7 +356,7 @@ fn vec_of<T>(x: T) -> Vec<T> {
 
 /// .NETのデリゲートとの変換
 fn delegates() {
-    let f: fn() = hello;
+    let f: fn() + Send = hello;
     let v = vec_of(7);
     // `System.Action`を受け取る関数
     v.ForEach(show_number);
@@ -368,9 +369,9 @@ fn delegates() {
     Task::Run(|| hello()).Wait();
     Parallel::For(10, 11, show_number);
     Parallel::Invoke(hello);
-    let mut count = 0;
-    Parallel::Invoke(|| { count += 1; });
-    assert_eq!(1, count);
+    let count = AtomicI32::new(0);
+    Parallel::Invoke(|| { count.fetch_add(1); });
+    assert_eq!(1, count.load());
     let source = CancellationTokenSource::.ctor();
     source.get_Token().Register(|| println!("cancelled"));
     source.Cancel();

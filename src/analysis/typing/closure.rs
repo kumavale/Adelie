@@ -8,7 +8,7 @@ use crate::program::Program;
 use crate::program::callee::Callee;
 use crate::program::function::{Closure, Function};
 use crate::program::member::Callable;
-use crate::program::types::{RRType, Type};
+use crate::program::types::{FnKind, RRType, Type};
 use crate::syntax::ast::Access;
 use crate::syntax::token::Token;
 use std::rc::Rc;
@@ -40,11 +40,14 @@ pub(super) fn infer_delegate(
         // 他の型の場合は、使った場所で`gen_il`がエラーにする
         Err(None)
             if !params.iter().any(|param| param.is_type(&Type::Unknown))
-                || p.conversion(&Type::Fn(params.to_vec(), rettype.clone()), &ty)
-                    .is_some() =>
+                || p.conversion(
+                    &Type::Fn(FnKind::Send, params.to_vec(), rettype.clone()),
+                    &ty,
+                )
+                .is_some() =>
         {
             // エラーは報告しているので、クロージャの外側の型検査を続ける
-            _ = infer_default_delegate(p, callable);
+            _ = infer_default_delegate(p, callable, FnKind::Local);
             return;
         }
         result => {
@@ -136,8 +139,10 @@ pub(super) fn infer_body(p: &Program, func: &Function) -> Result<RRType> {
 /// `ty`型のデリゲートの値を呼び出す関数。デリゲートではない場合は`Err(None)`、使えない場合はその理由を返す
 pub fn delegate_signature(p: &Program, ty: &Type) -> std::result::Result<Callee, Option<String>> {
     match ty {
-        Type::Fn(params, rettype) => return Ok(Callee::delegate(params.clone(), rettype.clone())),
-        Type::Action(params) => {
+        Type::Fn(_, params, rettype) => {
+            return Ok(Callee::delegate(params.clone(), rettype.clone()));
+        }
+        Type::Action(_, params) => {
             return Ok(Callee::delegate(params.clone(), RRType::new(Type::Unit)));
         }
         _ => (),
@@ -161,7 +166,7 @@ pub fn delegate_signature(p: &Program, ty: &Type) -> std::result::Result<Callee,
         .chain([&func.rettype])
         .find_map(|ty| match ty.get_type() {
             Type::ForeignArray(_) => Some("an array"),
-            Type::Action(_) => Some("`System.Action`"),
+            Type::Action(..) => Some("`System.Action`"),
             _ => None,
         });
     match used {
@@ -176,7 +181,7 @@ pub fn delegate_signature(p: &Program, ty: &Type) -> std::result::Result<Callee,
 pub fn delegate_returns_value(p: &Program, ty: &Type) -> bool {
     match ty {
         // `fn`型の場合は、`()`型の値も返す
-        Type::Fn(_, rettype) => !rettype.is_type(&Type::Never),
+        Type::Fn(.., rettype) => !rettype.is_type(&Type::Never),
         ty => delegate_signature(p, ty).is_ok_and(|callee| callee.returns_value()),
     }
 }
@@ -210,15 +215,25 @@ pub(super) fn typing_lambda(token: &[Token], p: &Program, name: &str) -> RRType 
     ty
 }
 
+/// 別のスレッドで呼び出すクロージャが使う変数に入っているので、`fn() + Send`型にするクロージャか関数
+pub(super) fn find_sent_callable(p: &Program) -> Option<RRType> {
+    let is_undecided = |ty: &RRType| matches!(ty.get_type(), Type::Closure(..));
+    let closures = p.closures.borrow();
+    let sent = closures.iter().filter(|closure| p.is_sent(closure));
+    let captured = sent.flat_map(|closure| &closure.captures);
+    let mut types = captured.map(|capture| capture.obj.borrow().ty.clone());
+    types.find(is_undecided)
+}
+
 /// デリゲートの型が決まっていないクロージャか関数を、`fn`型にする
-pub(super) fn infer_default_delegate(p: &Program, callable: &RRType) -> Result<()> {
+pub(super) fn infer_default_delegate(p: &Program, callable: &RRType, kind: FnKind) -> Result<()> {
     let Type::Closure(params, rettype) = callable.get_type() else {
         unreachable!()
     };
     if params.iter().any(|param| param.get_type() == Type::Unknown) {
         return check_callable(p, &find_callable(p, callable));
     }
-    callable.set_type(Type::Fn(params, rettype));
+    callable.set_type(Type::Fn(kind, params, rettype));
     infer_closures(p);
     Ok(())
 }
@@ -233,7 +248,7 @@ pub(super) fn check_callable(
         result,
     }: &Callable,
 ) -> Result<()> {
-    let (Type::Closure(params, rettype) | Type::Fn(params, rettype)) = ty.get_type() else {
+    let (Type::Closure(params, rettype) | Type::Fn(_, params, rettype)) = ty.get_type() else {
         return Ok(());
     };
     let is_unknown = |ty: &RRType| ty.get_type().has_unknown();

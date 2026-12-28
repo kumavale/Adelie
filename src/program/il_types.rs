@@ -139,7 +139,7 @@ impl Type {
     /// `fn`型の値にする.NETのデリゲートの、`System`名前空間での名前。
     /// .NETでは、型引数に参照を渡せないので、参照を受け取るか返す場合は`None`になる
     pub fn delegate_name(&self) -> Option<String> {
-        let Type::Fn(params, rettype) = self else {
+        let Type::Fn(_, params, rettype) = self else {
             return None;
         };
         let types = fn_types(params, rettype);
@@ -163,7 +163,7 @@ impl Type {
 
     /// `fn`型の値を呼び出す関数の、ILでの戻り値と仮引数の型。型引数は、番号で表す
     pub fn fn_signature(&self) -> Option<(String, Vec<String>)> {
-        let Type::Fn(params, rettype) = self else {
+        let Type::Fn(_, params, rettype) = self else {
             return None;
         };
         let mut types = fn_types(params, rettype)
@@ -228,11 +228,11 @@ impl Type {
     /// ILで、この型の関数やフィールドを指定する時に、`::`の前に書く名前
     pub fn to_il_owner(&self) -> String {
         match self {
-            Type::Fn(params, rettype) => self.to_il_fn(params, rettype),
+            Type::Fn(_, params, rettype) => self.to_il_fn(params, rettype),
             // 戻らない`fn`型と同じように、`void`を返すデリゲートになる
-            Type::Action(params) => {
+            Type::Action(kind, params) => {
                 let rettype = RRType::new(Type::Never);
-                Type::Fn(params.clone(), rettype.clone()).to_il_fn(params, &rettype)
+                Type::Fn(*kind, params.clone(), rettype.clone()).to_il_fn(params, &rettype)
             }
             Type::Class(kind, Some(dll), path, name, _, args) if args.is_empty() => {
                 foreign_il_name(&dll.name, path, &kind.full_name(name))
@@ -283,7 +283,7 @@ impl Type {
             ),
             Type::Array(t, _) | Type::ForeignArray(t) => format!("{}[]", t.get_type().to_ilstr()),
             Type::Ptr(_, t) => format!("{}&", t.get_type().to_ilstr()),
-            Type::Fn(..) | Type::Action(_) => {
+            Type::Fn(..) | Type::Action(..) => {
                 let name = self.to_il_owner();
                 if name.starts_with("class ") {
                     name

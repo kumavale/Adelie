@@ -2,20 +2,21 @@
 
 To compare the structs and enums that you define with `==`, calculate with `+`, or show them with `println!`, implement the [traits](trait.md) of the standard library.
 
-| Trait                                                      | What it lets you do                                                                     | Can be derived |
-| :--------------------------------------------------------- | :-------------------------------------------------------------------------------------- | :------------: |
-| [`Copy`](#copy)                                            | Copy the value instead of moving it                                                     | Yes            |
-| [`Clone`](#clone)                                          | Copy the value with `a.clone()`                                                         | Yes            |
-| [`Default`](#default)                                      | Create a fixed initial value with `T::default()`                                        | Yes            |
-| [`Eq`](#eq-and-ord)                                        | Compare with `==` and `!=`                                                              | Yes            |
-| [`Ord`](#eq-and-ord)                                       | Compare with `<`, `<=`, `>` and `>=`                                                    | Yes            |
-| [`Hash`](../std/hash.html)                                 | Use the value as a key of [`HashMap`](data-types.md#other-collections)                  | Yes            |
-| [`Display`](#display)                                      | Show the value with `println!` and so on, and convert it to a string with `to_string()` | No             |
-| [`Debug`](#debug)                                          | Show the contents with `{:?}`, to find mistakes                                         | Yes            |
-| [`Drop`](#drop)                                            | Do something when the value is not used anymore                                         | No             |
-| [`Add`, `Sub`, `Mul`, `Div`, `Rem`, `Neg`](#operators)     | Calculate with `+`, `-`, `*`, `/` and `%`                                               | No             |
-| [`Iterator`](iterator.md)                                  | Take the values out one by one with `for`, and use `map` and so on                      | No             |
-| [`ToJson`, `FromJson`](../std/json.html) | Convert to and from JSON                                                                | Yes            |
+| Trait                                                  | What it lets you do                                                                     | Can be derived |
+| :----------------------------------------------------- | :-------------------------------------------------------------------------------------- | :------------: |
+| [`Copy`](#copy)                                        | Copy the value instead of moving it                                                     | Yes            |
+| [`Clone`](#clone)                                      | Copy the value with `a.clone()`                                                         | Yes            |
+| [`Default`](#default)                                  | Create a fixed initial value with `T::default()`                                        | Yes            |
+| [`Eq`](#eq-and-ord)                                    | Compare with `==` and `!=`                                                              | Yes            |
+| [`Ord`](#eq-and-ord)                                   | Compare with `<`, `<=`, `>` and `>=`                                                    | Yes            |
+| [`Hash`](../std/hash.html)                             | Use the value as a key of [`HashMap`](data-types.md#other-collections)                  | Yes            |
+| [`Display`](#display)                                  | Show the value with `println!` and so on, and convert it to a string with `to_string()` | No             |
+| [`Debug`](#debug)                                      | Show the contents with `{:?}`, to find mistakes                                         | Yes            |
+| [`Drop`](#drop)                                        | Do something when the value is not used anymore                                         | No             |
+| [`Send`](#send)                                        | Use the value on another thread                                                         | Not necessary  |
+| [`Add`, `Sub`, `Mul`, `Div`, `Rem`, `Neg`](#operators) | Calculate with `+`, `-`, `*`, `/` and `%`                                               | No             |
+| [`Iterator`](iterator.md)                              | Take the values out one by one with `for`, and use `map` and so on                      | No             |
+| [`ToJson`, `FromJson`](../std/json.html)               | Convert to and from JSON                                                                | Yes            |
 
 Import the names of the operator traits, `Debug`, `Hash`, `ToJson` and `FromJson` before using them, as in `use std::ops::Add;`. This is not necessary to derive them. The other traits can be used without `use`.
 
@@ -274,6 +275,59 @@ stop first
 ```
 
 `Drop` can be implemented for structs, and for enums whose values have fields. A type that implements `Copy` cannot implement `Drop`, because the same value would be dropped more than once. Implement it for a generic type with all type arguments, as in `impl<T> Drop for Stack<T>`.
+
+## Send
+
+Implemented by the types whose values can be used by several threads at the same time. Only the values of these types can be used by the [closures on other threads](closure.md#closures-on-other-threads).
+
+You do not need to implement it, because it is determined by the types that a type contains.
+
+| Type                                                 | `Send`                                           |
+| :--------------------------------------------------- | :----------------------------------------------- |
+| Numbers, `bool`, `char`, `string`, `()`              | Yes                                              |
+| Structs, enums, tuples, `Vec<T>`, `Box<T>` and so on | If all of the types that they contain are `Send` |
+| `fn()`                                               | No                                               |
+| `fn() + Send`                                        | Yes                                              |
+| Classes of .NET libraries                            | Only the ones that are known to be safe          |
+
+The .NET classes that are `Send` are `Regex`, `HttpClient`, `Uri`, `Version`, exceptions and so on, and the ones in `System::Threading`, `System::Collections::Concurrent` and `System::Collections::Immutable`. Create the other ones in the closure that uses them.
+
+```rust
+use std::thread;
+use System::Text::StringBuilder;
+
+fn main() {
+    let shared = StringBuilder::.ctor();
+    thread::spawn(|| { shared.Append("a"); });  // compile error
+
+    let handle = thread::spawn(|| {
+        let text = StringBuilder::.ctor();
+        text.Append("a");
+        text.ToString()
+    });
+    println!(handle.join().unwrap());  // a
+}
+```
+
+If your struct contains a value that is not `Send`, but only one thread uses it at a time, you can implement `Send` for it.
+
+```rust
+use std::thread;
+use System::Text::StringBuilder;
+
+struct Log { text: StringBuilder }
+// Only the thread started in `main` uses it
+impl Send for Log {}
+
+fn main() {
+    let log = Log { text: StringBuilder::.ctor() };
+    thread::spawn(|| { log.text.Append("a"); }).join().unwrap();
+}
+```
+
+> The compiler cannot check whether such an `impl` is correct. If several threads use the value at the same time, the result is not predictable. Implement it only when there is no other way.
+
+For generic functions and structs, write `T: Send` to pass a value of the type `T` to another thread.
 
 ## Operators
 

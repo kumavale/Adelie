@@ -22,7 +22,7 @@ use crate::program::class::{ClassKind, LangType};
 use crate::program::il_types::{STATIC_CLASS, il_type_args, il_types};
 use crate::program::member::VEC_METHODS;
 use crate::program::traits::{StdTrait, interface_args, to_il_trait_type};
-use crate::program::types::{Numeric, RRType, RefKind, Type};
+use crate::program::types::{FnKind, Numeric, RRType, RefKind, Type};
 use crate::syntax::ast::{Access, Node};
 use crate::syntax::token::Token;
 
@@ -95,7 +95,13 @@ pub(super) fn gen_il_arg(
         push_il_conversion(p, &arg_ty, param_ty);
     } else {
         e0012(p.at(token), param_ty, &arg_ty);
-        if matches!(arg_ty, Type::Fn(..)) && delegate_signature(p, param_ty).is_ok() {
+        if matches!(arg_ty, Type::Fn(..))
+            && !matches!(
+                param_ty,
+                Type::Fn(FnKind::Send, ..) | Type::Action(FnKind::Send, _)
+            )
+            && delegate_signature(p, param_ty).is_ok()
+        {
             p.at(token).help("call it in a closure, such as `|x| f(x)`");
         }
     }
@@ -212,7 +218,7 @@ pub(super) fn push_il_conversion(p: &Program, from: &Type, to: &Type) {
             "ToArray",
             &[],
         ))),
-        (_, Type::Action(params)) => push_il_adapt(p, false, params, to),
+        (_, Type::Action(_, params)) => push_il_adapt(p, false, params, to),
         (_, Type::Class(kind, Some(_), ..))
             if *kind != ClassKind::Struct && from.may_be_valuetype() =>
         {
@@ -260,7 +266,7 @@ pub fn gen_il_result(p: &Program, callee: &Callee, returns_value: bool) -> RRTyp
             &["class [System.Runtime]System.Collections.Generic.IEnumerable`1<!0>"],
         )));
     }
-    if let Type::Action(params) = callee.rettype.get_type() {
+    if let Type::Action(_, params) = callee.rettype.get_type() {
         push_il_adapt(p, true, &params, &ty.get_type());
     }
     if returns_value {

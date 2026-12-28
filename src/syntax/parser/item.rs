@@ -261,7 +261,7 @@ impl<'a> Parser<'a> {
     /// `name`という名前のフィールドの型
     fn parse_field_type(&mut self, name: &str) -> Option<RRType> {
         let begin = self.idx;
-        let ty = self.type_no_bounds()?;
+        let ty = self.any_type()?;
         if matches!(ty.get_type(), Type::Ptr(..)) {
             // .NETでは、参照を変数や引数以外に入れることができない
             e0000(

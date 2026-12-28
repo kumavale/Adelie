@@ -154,6 +154,8 @@ impl<T> Drop for Mutex<T> {
 /// ```
 pub struct AtomicI32 { cell: StrongBox<i32> }
 
+impl Send for AtomicI32 {}
+
 impl AtomicI32 {
     /// Creates a variable that contains `value`.
     pub fn new(value: i32) -> AtomicI32 { AtomicI32 { cell: StrongBox::.ctor(value) } }
@@ -222,6 +224,8 @@ impl AtomicI32 {
 /// ```
 pub struct AtomicI64 { cell: StrongBox<i64> }
 
+impl Send for AtomicI64 {}
+
 impl AtomicI64 {
     /// Creates a variable that contains `value`.
     pub fn new(value: i64) -> AtomicI64 { AtomicI64 { cell: StrongBox::.ctor(value) } }
@@ -282,6 +286,8 @@ impl AtomicI64 {
 /// }
 /// ```
 pub struct AtomicBool { cell: StrongBox<bool> }
+
+impl Send for AtomicBool {}
 
 impl AtomicBool {
     /// Creates a variable that contains `value`.
@@ -397,6 +403,8 @@ impl Drop for ReceiverEnd {
 /// The side of a [`channel`](#channel) that sends values. Create one for each thread with `clone`.
 pub struct Sender<T> { end: SenderEnd, _type: Option<Box<T>> }
 
+impl<T: Send> Send for Sender<T> {}
+
 impl<T> Sender<T> {
     /// Sends `value`. It does not wait until the value is received.
     ///
@@ -425,6 +433,8 @@ impl<T> Clone for Sender<T> {
 /// The side of a [`channel`](#channel) that receives values. In a `for` loop, it returns the values until all of the
 /// senders have been dropped.
 pub struct Receiver<T> { end: ReceiverEnd, _type: Option<Box<T>> }
+
+impl<T: Send> Send for Receiver<T> {}
 
 impl<T> Receiver<T> {
     /// Waits for a value. If all of the senders have been dropped and there are no values left, it is `Err`.

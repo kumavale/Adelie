@@ -337,6 +337,7 @@ msgstr "モジュール"
 #: src/io.md
 #: src/iter.md
 #: src/json.md
+#: src/marker.md
 #: src/mem.md
 #: src/net.md
 #: src/ops.md
@@ -1019,6 +1020,7 @@ msgstr "// [     3] [   4] [0.500]\n"
 #: src/io.md
 #: src/iter.md
 #: src/json.md
+#: src/marker.md
 #: src/mem.md
 #: src/net.md
 #: src/ops.md
@@ -1408,6 +1410,7 @@ msgstr "`value`をヒープに置きます。"
 #: src/boxed.md
 #: src/cmp.md
 #: src/collections.md
+#: src/embed.md
 #: src/fs.md
 #: src/http.md
 #: src/io.md
@@ -1419,8 +1422,10 @@ msgstr "`value`をヒープに置きます。"
 #: src/result.md
 #: src/str.md
 #: src/sync.md
+#: src/thread.md
 #: src/time.md
 #: src/vec.md
+#: src/webview.md
 #: src/primitive/i32.md
 #: src/primitive/i8.md
 #: src/primitive/i16.md
@@ -4556,12 +4561,24 @@ msgid "Creates an error such as `expected a date, found a number`, where `expect
 msgstr "`expected a date, found a number`のようなエラーを作ります。この例では、`expected`は`a date`で、`found`は数値です。"
 
 #: src/marker.md
-msgid "`Copy`"
-msgstr "`Copy`"
+msgid "[`Copy`](#copy)"
+msgstr "[`Copy`](#copy)"
 
 #: src/marker.md
 msgid "Types whose values are copied instead of moved."
 msgstr "値が、移動せずにコピーされる型です。"
+
+#: src/marker.md
+msgid "[`Send`](#send)"
+msgstr "[`Send`](#send)"
+
+#: src/marker.md
+msgid "Types whose values can be used by several threads at the same time."
+msgstr "複数のスレッドが、同時に値を使える型です。"
+
+#: src/marker.md
+msgid "`Copy`"
+msgstr "`Copy`"
 
 #: src/marker.md
 msgid "Numbers, `bool`, `char`, `string` and most of the .NET types are always `Copy`. For your type, write `#[derive(Copy)]` if every field is `Copy`. See [Copy](../syntax/standard-trait.html#copy) for details."
@@ -4574,6 +4591,14 @@ msgstr "数値、`bool`、`char`、`string`と、.NETのほとんどの型は、
 #: src/primitive/array.md
 msgid "// 3\n"
 msgstr "// 3\n"
+
+#: src/marker.md
+msgid "`Send`"
+msgstr "`Send`"
+
+#: src/marker.md
+msgid "It is implemented automatically for the types that contain only such values, so you do not need to implement it in most cases. See [Send](../syntax/standard-trait.html#send) for details."
+msgstr "そのような値だけを含む型には、自動で実装されるので、ほとんどの場合は実装を書く必要はありません。詳しくは、[Send](../syntax/standard-trait.html#send)を参照してください。"
 
 #: src/mem.md
 msgid "These functions are used to take a value out of a place that must always contain a value, such as a field that `&mut self` refers to."
@@ -6395,8 +6420,8 @@ msgid "If a .NET exception is thrown, only the thread ends, and the exception is
 msgstr ".NETの例外が発生した場合は、そのスレッドだけが終わり、例外の内容を標準エラー出力に表示します。`panic!`は、プログラム全体を終了します。"
 
 #: src/thread.md
-msgid "The threads share the variables that their closures use. If a thread changes a variable while another thread is using it, the result is not predictable. Return the result from the closure instead."
-msgstr "スレッドは、クロージャが使う変数を共有します。他のスレッドが使っている間に変数を変更すると、結果は予測できません。代わりに、クロージャから結果を返してください。"
+msgid "The threads can use the variables outside their closures, but [cannot change them](../syntax/closure.html#closures-on-other-threads). Return the result from the closure, or use the types in [`std::sync`](sync.md)."
+msgstr "スレッドは、クロージャの外側の変数を使えますが、[変更はできません](../syntax/closure.html#別のスレッドで動くクロージャ)。クロージャから結果を返すか、[`std::sync`](sync.md)の型を使ってください。"
 
 #: src/thread.md
 msgid "[`spawn`](#spawn)"

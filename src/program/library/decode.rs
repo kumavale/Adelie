@@ -4,7 +4,7 @@ use crate::dotnet::assembly::{MAX_NESTING, TypeId, strip_arity};
 use crate::dotnet::metadata::read_compressed;
 use crate::program::class::ClassKind;
 use crate::program::library::{Library, Result};
-use crate::program::types::{MAX_TUPLE_LEN, RRType, RefKind, Type, TypeArgs, TypeParam};
+use crate::program::types::{FnKind, MAX_TUPLE_LEN, RRType, RefKind, Type, TypeArgs, TypeParam};
 use std::collections::HashSet;
 
 impl Library {
@@ -52,9 +52,11 @@ impl Library {
             ("System", "ValueTuple", [_, ..]) if args.len() <= MAX_TUPLE_LEN => {
                 return Ok(Type::Tuple(args));
             }
-            ("System", "Action", _) => return Ok(Type::Fn(args, RRType::new(Type::Unit))),
+            ("System", "Action", _) => {
+                return Ok(Type::Fn(FnKind::Local, args, RRType::new(Type::Unit)));
+            }
             ("System", "Func", [params @ .., rettype]) => {
-                return Ok(Type::Fn(params.to_vec(), rettype.clone()));
+                return Ok(Type::Fn(FnKind::Local, params.to_vec(), rettype.clone()));
             }
             _ => (),
         }
@@ -195,7 +197,7 @@ impl Library {
             // 配列は、関数の引数と戻り値としてだけ使える
             0x10 => match self.decode_nested(id, method_arity, signature, depth)? {
                 Type::ForeignArray(_) => Err("a reference to an array".to_string()),
-                Type::Action(_) => Err("a reference to `System.Action`".to_string()),
+                Type::Action(..) => Err("a reference to `System.Action`".to_string()),
                 ty => Ok(Type::Ptr(RefKind::Mut, RRType::new(ty))),
             },
             0x1D => match self.decode_nested(id, method_arity, signature, depth)? {
@@ -226,7 +228,7 @@ impl Library {
                                 Err(self.describe(generic))
                             }
                             // 型引数にすると、`fn`型に変換できない
-                            Type::Action(_) => Err(self.describe(generic)),
+                            Type::Action(..) => Err(self.describe(generic)),
                             ty => Ok(RRType::new(ty)),
                         },
                     )
@@ -279,7 +281,7 @@ impl Library {
     /// フィールドの型
     pub(super) fn decode_field(&self, id: TypeId, signature: &[u8]) -> Result<Type> {
         match self.decode(id, 0, &mut signature.get(1..).unwrap_or_default())? {
-            ty @ (Type::ForeignArray(_) | Type::Action(_)) => Err(ty.to_string()),
+            ty @ (Type::ForeignArray(_) | Type::Action(..)) => Err(ty.to_string()),
             ty => Ok(ty),
         }
     }

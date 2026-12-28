@@ -21,6 +21,10 @@ pub(super) struct State {
     held: BTreeMap<LocalId, Loans>,
     /// クロージャを作った後に移動した、クロージャが使う場所
     moved: BTreeSet<(LoanId, Place)>,
+    /// 別のスレッドで呼び出すことがあるクロージャが使う場所
+    pub(super) shared: BTreeSet<LoanId>,
+    /// 関数に渡した後も、呼び出すことがあるクロージャが変える場所
+    pub(super) kept: BTreeSet<LoanId>,
 }
 
 /// 参照の移り変わり
@@ -74,7 +78,10 @@ impl State {
 
     /// `other`から合流する。`is_kept`は、後で調べる変数かどうか。変わった場合は`true`
     pub(super) fn join(&mut self, other: &State, is_kept: impl Fn(LocalId) -> bool) -> bool {
-        let mut is_changed = false;
+        let known = (self.shared.len(), self.kept.len());
+        self.shared.extend(&other.shared);
+        self.kept.extend(&other.kept);
+        let mut is_changed = known != (self.shared.len(), self.kept.len());
         // 後で使わない変数の参照は、残っていても誤りにならない
         for (local, loans) in other.held.iter().filter(|(local, _)| is_kept(**local)) {
             is_changed |= self.extend(*local, loans);
@@ -151,6 +158,7 @@ impl<'b, 't> Transfer<'b, 't> {
             }
         }
         let mut has_result = false;
+        let mut has_share = false;
         for step in body.blocks.iter().flat_map(|block| &block.steps) {
             match step {
                 Step::Access {
@@ -161,6 +169,7 @@ impl<'b, 't> Transfer<'b, 't> {
                 Step::Return { content, .. } | Step::Leave { content, .. } => {
                     has_result |= content.has_closure;
                 }
+                Step::Share { .. } => has_share = true,
                 _ => (),
             }
         }
@@ -171,7 +180,7 @@ impl<'b, 't> Transfer<'b, 't> {
             }
         }
         for (closures, is_ignored) in closures.iter_mut().zip(is_ignored) {
-            if is_ignored {
+            if is_ignored && !has_share {
                 closures.clear();
             }
         }
@@ -186,9 +195,12 @@ impl<'b, 't> Transfer<'b, 't> {
         &self.body.loans[loan]
     }
 
-    /// 最初の状態
-    pub(super) fn begin(&self) -> State {
-        let mut state = State::default();
+    /// 最初の状態。`shared`は、別のスレッドが使っているかもしれない場所
+    pub(super) fn begin(&self, shared: BTreeSet<LoanId>) -> State {
+        let mut state = State {
+            shared,
+            ..State::default()
+        };
         for (local, loan, hold) in &self.body.outside {
             state.extend(*local, &Rc::new(BTreeSet::from([(*loan, *hold)])));
         }
@@ -247,6 +259,7 @@ impl<'b, 't> Transfer<'b, 't> {
                 self.add(state, *to, &loans);
                 self.forget(&Place::new(*to), state);
                 if *is_new {
+                    self.forget_threads(*to, state);
                     self.forget_closures(*to, state);
                 } else {
                     restore(&Place::new(*to), state);
@@ -263,13 +276,44 @@ impl<'b, 't> Transfer<'b, 't> {
                 }
                 self.forget(place, state);
             }
-            Step::Run { value, .. } => self.run(&[*value], state),
+            Step::Share { value, .. } => {
+                // 変数を変えるクロージャは、作った時にエラーになる
+                let is_read = |id: &LoanId| self.loan(*id).kind == RefKind::Shared;
+                let closures = state.closures(*value).filter(is_read);
+                let closures = closures.collect::<Vec<_>>();
+                state.shared.extend(closures);
+            }
+            Step::Run { value, is_kept, .. } => {
+                self.release(*value, *is_kept, state);
+                self.run(&[*value], state);
+            }
             Step::Call { args, result, .. } => self.call(args, result.as_ref(), state),
             Step::End(local) => {
                 state.held.remove(local);
+                self.forget_threads(*local, state);
                 self.forget(&Place::new(*local), state);
             }
-            Step::Access { .. } | Step::Use(_) | Step::Return { .. } | Step::Leave { .. } => (),
+            // 呼び出した側は、結果や引数の参照の先に入っているクロージャを、いつでも呼び出せる
+            Step::Return { value, .. } | Step::Leave { local: value, .. } => {
+                self.release(*value, true, state);
+            }
+            Step::Access { .. } | Step::Use(_) => (),
+        }
+    }
+
+    /// `value`が持つクロージャを呼び出すと、別のスレッドが使い始めたり、後で変わったりする場所を加える。
+    /// `is_kept`は、この後も呼び出すことがあるかどうか
+    fn release(&self, value: LocalId, is_kept: bool, state: &mut State) {
+        let closures = state.closures(value).collect::<Vec<_>>();
+        for id in closures {
+            let loan = self.loan(id);
+            let Some(flow) = &loan.flow else { continue };
+            if flow.is_shared {
+                state.shared.insert(id);
+            }
+            if loan.kind == RefKind::Mut && (is_kept || flow.is_kept) {
+                state.kept.insert(id);
+            }
         }
     }
 
@@ -367,6 +411,13 @@ impl<'b, 't> Transfer<'b, 't> {
             }
             !held.is_empty()
         });
+    }
+
+    /// `local`の変数がなくなったか、新しい変数になったので、別のスレッドが使うことがある元の変数を忘れる
+    fn forget_threads(&self, local: LocalId, state: &mut State) {
+        let is_other = |loan: &LoanId| self.loan(*loan).place.local != local;
+        state.shared.retain(is_other);
+        state.kept.retain(is_other);
     }
 
     /// `local`が新しい変数になったので、元の変数を使うクロージャを忘れる。

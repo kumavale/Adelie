@@ -209,6 +209,11 @@ fn invalid_requests(url: string) {
     check(Request::get(url).timeout(Duration::from_secs(2147484)), "the time limit must be");
 }
 
+struct SecureServer { listener: Shared<TcpListener>, certificate: Shared<X509Certificate2> }
+
+// 1つのスレッドだけが使う
+impl Send for SecureServer {}
+
 /// 信頼できない証明書のサーバーには、要求を送らない
 fn certificate() {
     let key = RSA::Create(2048);
@@ -219,12 +224,12 @@ fn certificate() {
     let listener = TcpListener::.ctor(IPAddress::Loopback, 0);
     listener.Start();
     let port = (listener.get_LocalEndpoint() as IPEndPoint).get_Port();
-    let (server, shared) = (Shared::new(&listener), Shared::new(&certificate));
+    let server = SecureServer { listener: Shared::new(&listener), certificate: Shared::new(&certificate) };
     let received = Task::Run(|| {
-        let stream = SslStream::.ctor(server.AcceptTcpClient().GetStream());
+        let stream = SslStream::.ctor(server.listener.AcceptTcpClient().GetStream());
         // 相手が接続を切ると、例外になるか、0バイトを受け取る
         std::exception::catch(|| {
-            stream.AuthenticateAsServer(shared);
+            stream.AuthenticateAsServer(server.certificate);
             stream.Read([0u8; 100], 0, 100)
         }).unwrap_or(0)
     });

@@ -5,7 +5,9 @@ use crate::program::class::LangType;
 use crate::program::function::Function;
 use crate::program::il_types::{il_type_args, il_types};
 use crate::program::traits::Bound;
+use crate::program::traits::send::{calls_on_thread, into_sent};
 use crate::program::types::{RRType, Type, TypeArgs};
+use crate::standard::{STD_MODULE, is_std};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
@@ -138,10 +140,16 @@ impl Callee {
                 ty.clone()
             }
         };
-        let params = params
-            .iter()
-            .map(|param| convert(&param.borrow().ty))
-            .collect::<Vec<_>>();
+        let is_sent = is_foreign && owner.as_ref().is_some_and(calls_on_thread);
+        let params = params.iter().map(|param| {
+            let ty = convert(&param.borrow().ty);
+            if is_sent {
+                RRType::new(into_sent(ty.get_type()))
+            } else {
+                ty
+            }
+        });
+        let params = params.collect::<Vec<_>>();
         let rettype = convert(&func.rettype);
         let is_generic = !func.generics.is_empty()
             || !func.bounds.is_empty()
@@ -267,6 +275,18 @@ impl Callee {
     /// 標準ライブラリにある、言語に組み込まれている型のメソッドか
     pub fn is_extension(&self) -> bool {
         self.extends.is_some()
+    }
+
+    /// 引数のクロージャを、関数が終わった後も使えるように、分からない場所に入れることがあるか。
+    /// 標準ライブラリの関数は、結果か引数にしか入れないか、`fn() + Send`型で受け取る
+    pub fn may_keep(&self) -> bool {
+        let is_std = self.is_extension()
+            || (self.name.strip_prefix(STD_MODULE)).is_some_and(|rest| rest.starts_with('.'))
+            || matches!(&self.owner, Some(Type::Class(_, None, path, ..)) if is_std(path))
+            || matches!(&self.of_trait, Some(Type::Trait(path, _)) if is_std(path));
+        // `Some(f)`など
+        let is_variant = self.is_ctor && !self.is_foreign();
+        !is_std && !is_variant
     }
 
     /// 標準ライブラリにある、`owner`型の`Vec`か配列の関数。`func`は、`impl<T> Vec<T>`か`impl<T> [T; _]`の関数
@@ -482,7 +502,9 @@ impl Callee {
     pub fn result_type(&self) -> RRType {
         match self.rettype.get_type() {
             Type::ForeignArray(ty) => RRType::new(Type::Vec(ty)),
-            Type::Action(params) => RRType::new(Type::Fn(params, RRType::new(Type::Unit))),
+            Type::Action(kind, params) => {
+                RRType::new(Type::Fn(kind, params, RRType::new(Type::Unit)))
+            }
             _ => self.rettype.clone(),
         }
     }

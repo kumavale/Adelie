@@ -31,6 +31,7 @@ mod parse;
 mod pattern;
 mod position;
 mod random;
+mod send;
 mod standard;
 mod std_traits;
 mod struct_fields;

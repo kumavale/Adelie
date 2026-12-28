@@ -1731,6 +1731,7 @@ msgstr "// 97\n"
 
 #: src/syntax/data-types.md
 #: src/syntax/generics.md
+#: src/syntax/standard-trait.md
 msgid "// a\n"
 msgstr "// a\n"
 
@@ -1877,6 +1878,7 @@ msgstr "// `Vec<string>`になる\n"
 
 #: src/syntax/type-inference.md
 #: src/syntax/function.md
+#: src/syntax/closure.md
 #: src/syntax/struct.md
 #: src/syntax/pattern.md
 #: src/syntax/generics.md
@@ -2488,6 +2490,30 @@ msgid "// Hi Hi Hi\n"
 msgstr "// Hi Hi Hi\n"
 
 #: src/syntax/closure.md
+msgid "Closures on other threads"
+msgstr "別のスレッドで動くクロージャ"
+
+#: src/syntax/closure.md
+msgid "A closure that runs on another thread, such as the one passed to [`std::thread::spawn`](../std/thread.html#spawn), can use the variables of the outer function, but cannot change them. Otherwise, several threads could use a variable while one of them is changing it. Return the result from the closure instead."
+msgstr "[`std::thread::spawn`](../std/thread.html#spawn)に渡すクロージャなど、別のスレッドで動くクロージャは、外側の関数の変数を使えますが、変更はできません。変更できると、変更している途中の変数を、他のスレッドが使ってしまう可能性があるためです。代わりに、クロージャから結果を返してください。"
+
+#: src/syntax/closure.md
+msgid "The outer function cannot change or move the variables either, once the closure is passed to another thread. This is the same after `join`. If you want to change a variable, let the closure use a copy of it."
+msgstr "クロージャを別のスレッドに渡した後は、外側の関数でも、その変数を変更したり移動したりできません。これは、`join`の後も同じです。変数を変更したい場合は、コピーした値をクロージャで使ってください。"
+
+#: src/syntax/closure.md
+msgid "// 20 3\n"
+msgstr "// 20 3\n"
+
+#: src/syntax/closure.md
+msgid "To change a value from several threads, or to send values while the threads are running, use [`std::sync`](../std/sync.html)."
+msgstr "複数のスレッドから値を変更したり、スレッドが動いている間に値を送ったりするには、[`std::sync`](../std/sync.html)を使います。"
+
+#: src/syntax/closure.md
+msgid "The types of the variables must implement [`Send`](standard-trait.md#send). Most of the types do."
+msgstr "変数の型は、[`Send`](standard-trait.md#send)を実装している必要があります。ほとんどの型は、実装しています。"
+
+#: src/syntax/closure.md
 msgid "\"clicked: {}\""
 msgstr "\"clicked: {}\""
 
@@ -2526,6 +2552,10 @@ msgstr "関数を受け取って、新しい関数を返すこともできます
 #: src/syntax/standard-trait.md
 msgid "// 8\n"
 msgstr "// 8\n"
+
+#: src/syntax/closure.md
+msgid "The type of a closure that can [run on another thread](#closures-on-other-threads) is `fn() + Send`. A closure of the type `fn()` may change its variables, so it cannot be passed to another thread. A closure of the type `fn() + Send` can also be used as `fn()`."
+msgstr "[別のスレッドで動かせる](#別のスレッドで動くクロージャ)クロージャの型は、`fn() + Send`です。`fn()`型のクロージャは、変数を変更する可能性があるので、別のスレッドには渡せません。`fn() + Send`型のクロージャは、`fn()`型としても使えます。"
 
 #: src/syntax/closure.md
 msgid ""
@@ -2640,6 +2670,7 @@ msgid "Use a method that receives `self` without `&` to take a value out and ret
 msgstr "`&`のない`self`を受け取るメソッドは、値を取り出して返す場合や、値を作り替えて返す場合に使います。[`Copy`](standard-trait.md#copy)を実装していない型の場合、呼び出した後は、元の変数を使えません。`mut self`と書くと、受け取った値を変更できます。"
 
 #: src/syntax/data-types.md
+#: src/syntax/closure.md
 #: src/syntax/struct.md
 #: src/syntax/generics.md
 #: src/syntax/trait.md
@@ -2650,6 +2681,7 @@ msgid "\"a\""
 msgstr "\"a\""
 
 #: src/syntax/data-types.md
+#: src/syntax/closure.md
 #: src/syntax/struct.md
 #: src/syntax/generics.md
 #: src/syntax/trait.md
@@ -4172,6 +4204,18 @@ msgid "Do something when the value is not used anymore"
 msgstr "値を使い終わった時に、処理を行う"
 
 #: src/syntax/standard-trait.md
+msgid "[`Send`](#send)"
+msgstr "[`Send`](#send)"
+
+#: src/syntax/standard-trait.md
+msgid "Use the value on another thread"
+msgstr "別のスレッドで値を使う"
+
+#: src/syntax/standard-trait.md
+msgid "Not necessary"
+msgstr "不要"
+
+#: src/syntax/standard-trait.md
 msgid "Show the value with `println!` and so on, and convert it to a string with `to_string()`"
 msgstr "`println!`などで表示する、`to_string()`で文字列にする"
 
@@ -4416,6 +4460,18 @@ msgid "`Drop` can be implemented for structs, and for enums whose values have fi
 msgstr "`Drop`は、構造体と、値がフィールドを持つ列挙型に実装できます。`Copy`を実装している型には、同じ値が2回以上破棄されてしまうので、実装できません。ジェネリックな型には、`impl<T> Drop for Stack<T>`のように、全ての型引数に対して実装してください。"
 
 #: src/syntax/standard-trait.md
+msgid "Send"
+msgstr "Send"
+
+#: src/syntax/standard-trait.md
+msgid "Implemented by the types whose values can be used by several threads at the same time. Only the values of these types can be used by the [closures on other threads](closure.md#closures-on-other-threads)."
+msgstr "複数のスレッドが同時に値を使える型が、実装しています。[別のスレッドで動くクロージャ](closure.md#別のスレッドで動くクロージャ)で使えるのは、この型の値だけです。"
+
+#: src/syntax/standard-trait.md
+msgid "You do not need to implement it, because it is determined by the types that a type contains."
+msgstr "中に含まれる型によって決まるので、実装を書く必要はありません。"
+
+#: src/syntax/standard-trait.md
 msgid "\"(\""
 msgstr "\"(\""
 
@@ -4615,6 +4671,58 @@ msgstr "元々実装している型"
 #: src/syntax/standard-trait.md
 msgid "Type"
 msgstr "型"
+
+#: src/syntax/standard-trait.md
+msgid "`Send`"
+msgstr "`Send`"
+
+#: src/syntax/standard-trait.md
+msgid "Numbers, `bool`, `char`, `string`, `()`"
+msgstr "数値、`bool`、`char`、`string`、`()`"
+
+#: src/syntax/standard-trait.md
+msgid "Structs, enums, tuples, `Vec<T>`, `Box<T>` and so on"
+msgstr "構造体、列挙型、タプル、`Vec<T>`、`Box<T>`など"
+
+#: src/syntax/standard-trait.md
+msgid "If all of the types that they contain are `Send`"
+msgstr "含まれる型が、全て`Send`の場合"
+
+#: src/syntax/standard-trait.md
+msgid "`fn()`"
+msgstr "`fn()`"
+
+#: src/syntax/standard-trait.md
+msgid "`fn() + Send`"
+msgstr "`fn() + Send`"
+
+#: src/syntax/standard-trait.md
+msgid "Classes of .NET libraries"
+msgstr ".NETのライブラリのクラス"
+
+#: src/syntax/standard-trait.md
+msgid "Only the ones that are known to be safe"
+msgstr "安全だと分かっているものだけ"
+
+#: src/syntax/standard-trait.md
+msgid "The .NET classes that are `Send` are `Regex`, `HttpClient`, `Uri`, `Version`, exceptions and so on, and the ones in `System::Threading`, `System::Collections::Concurrent` and `System::Collections::Immutable`. Create the other ones in the closure that uses them."
+msgstr "`Send`を実装している.NETのクラスは、`Regex`、`HttpClient`、`Uri`、`Version`、例外などと、`System::Threading`、`System::Collections::Concurrent`、`System::Collections::Immutable`の中のものです。それ以外のクラスの値は、使うクロージャの中で作ってください。"
+
+#: src/syntax/standard-trait.md
+msgid "If your struct contains a value that is not `Send`, but only one thread uses it at a time, you can implement `Send` for it."
+msgstr "`Send`ではない値が含まれる構造体でも、同時に使うスレッドが1つだけであれば、`Send`を実装できます。"
+
+#: src/syntax/standard-trait.md
+msgid "// Only the thread started in `main` uses it\n"
+msgstr "// `main`で始めたスレッドだけが使う\n"
+
+#: src/syntax/standard-trait.md
+msgid "The compiler cannot check whether such an `impl` is correct. If several threads use the value at the same time, the result is not predictable. Implement it only when there is no other way."
+msgstr "このような`impl`が正しいかどうかを、コンパイラは確認できません。複数のスレッドが同時に値を使うと、結果は予測できません。他に方法がない場合だけ実装してください。"
+
+#: src/syntax/standard-trait.md
+msgid "For generic functions and structs, write `T: Send` to pass a value of the type `T` to another thread."
+msgstr "ジェネリックな関数や構造体で、`T`型の値を別のスレッドに渡すには、`T: Send`と書きます。"
 
 #: src/syntax/standard-trait.md
 msgid "`Copy`"
@@ -5692,6 +5800,18 @@ msgid "// a<1>b<22>\n"
 msgstr "// a<1>b<22>\n"
 
 #: src/syntax/dotnet-library.md
+msgid "// 5050\n"
+msgstr "// 5050\n"
+
+#: src/syntax/dotnet-library.md
+msgid "The closures passed to the types in `System::Threading` and `System::Timers`, such as `Task`, `Parallel` and `Thread`, run on other threads. They [cannot change the variables outside them](closure.md#closures-on-other-threads)."
+msgstr "`Task`、`Parallel`、`Thread`など、`System::Threading`と`System::Timers`の中の型に渡したクロージャは、別のスレッドで動きます。[外側の変数を変更することはできません](closure.md#別のスレッドで動くクロージャ)。"
+
+#: src/syntax/dotnet-library.md
+msgid "The compiler does not know which thread the other types use. For example, `FileSystemWatcher` calls the closures passed to its events on another thread. Do not change the same variable from several threads, because the result is not predictable. Use [`std::sync`](../std/sync.html) in such closures."
+msgstr "それ以外の型が、どのスレッドでクロージャを呼び出すかは、コンパイラには分かりません。例えば、`FileSystemWatcher`は、イベントに渡したクロージャを別のスレッドで呼び出します。複数のスレッドから同じ変数を変更すると、結果は予測できないので、変更しないでください。そのようなクロージャでは、[`std::sync`](../std/sync.html)を使ってください。"
+
+#: src/syntax/dotnet-library.md
 msgid "Converting types"
 msgstr "型の変換"
 
@@ -5720,9 +5840,14 @@ msgstr "ファイルやウィンドウなどのオブジェクトは、使い終
 msgid "\"hello.txt\""
 msgstr "\"hello.txt\""
 
+#: src/syntax/closure.md
 #: src/syntax/dotnet-library.md
 msgid "\"Hello!\""
 msgstr "\"Hello!\""
+
+#: src/syntax/closure.md
+msgid "If there is a return value, write `+ Send` after it, as in `fn(i32) -> string + Send`. If the return value itself is such a closure, enclose its type in parentheses, as in `fn() -> (fn() + Send)`. Parentheses are also necessary for a reference, as in `&(fn() + Send)`."
+msgstr "戻り値がある場合は、`fn(i32) -> string + Send`のように、戻り値の型の後ろに`+ Send`を書きます。戻り値がそのようなクロージャの場合は、`fn() -> (fn() + Send)`のように、戻り値の型を括弧で囲みます。`&(fn() + Send)`のように、参照の場合にも括弧が必要です。"
 
 #: src/syntax/dotnet-library.md
 msgid "// Hello!\n"
@@ -5924,9 +6049,14 @@ msgstr "`name`に、最初のファイル(`main`関数があるファイル)か�
 msgid "\"lib/MyLibrary.dll\""
 msgstr "\"lib/MyLibrary.dll\""
 
+#: src/syntax/closure.md
 #: src/syntax/foreign-function-interface.md
 msgid "\"Adelie\""
 msgstr "\"Adelie\""
+
+#: src/syntax/closure.md
+msgid "\"Hello, {name}!\""
+msgstr "\"Hello, {name}!\""
 
 #: src/syntax/foreign-function-interface.md
 msgid "// Hello, Adelie! x3\n"

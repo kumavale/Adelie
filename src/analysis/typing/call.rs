@@ -16,6 +16,7 @@ use crate::program::callee::{Callee, CalleeCell, DELEGATE_METHOD, Variadic};
 use crate::program::member::all_vec_methods;
 use crate::program::object::SymbolTable;
 use crate::program::resolve::{Def, NameKind, wrong_arity};
+use crate::program::traits::send::{into_sent, suggest_sent};
 use crate::program::types::{RRType, Type, TypeParam};
 use crate::syntax::ast::{Access, Builtin, Node, Path};
 use crate::syntax::token::{Delimiter, Token};
@@ -228,6 +229,19 @@ fn report_overload(at: Location, name: &str, mut candidates: Vec<Callee>, argume
         .collect::<Vec<_>>()
         .join(", ");
     e0000(at, &format!("no overload of `{name}` takes `({actual})`"));
+    // `fn()`型の値が、`fn() + Send`型の仮引数に渡せない場合
+    let needs_send = arguments.iter().enumerate().find_map(|(i, argument)| {
+        let ty = argument.get_type();
+        let is_sent = |candidate: &Callee| {
+            (candidate.param(i)).is_some_and(|param| suggest_sent(&param.get_type(), &ty).is_some())
+        };
+        candidates.iter().any(is_sent).then_some(ty)
+    });
+    if let Some(ty) = needs_send
+        && let Some(help) = suggest_sent(&into_sent(ty.clone()), &ty)
+    {
+        return at.help(&help);
+    }
     at.help(&format!(
         "available: {available}{}",
         if candidates.len() > 5 { ", .." } else { "" }
@@ -324,8 +338,8 @@ fn bind_type_args(
             Type::ForeignArray(param),
             Type::Vec(argument) | Type::Array(argument, _) | Type::ForeignArray(argument),
         ) => bind_type_args(p, &param.get_type(), argument, type_args),
-        (Type::Fn(..) | Type::Action(_) | Type::Class(..), Type::Closure(params, rettype))
-        | (Type::Fn(..) | Type::Action(_), Type::Fn(params, rettype)) => {
+        (Type::Fn(..) | Type::Action(..) | Type::Class(..), Type::Closure(params, rettype))
+        | (Type::Fn(..) | Type::Action(..), Type::Fn(_, params, rettype)) => {
             match delegate_signature(p, param) {
                 Ok(expect) if expect.params.len() == params.len() => {
                     bind_all(&expect.params, params)?;

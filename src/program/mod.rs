@@ -34,7 +34,7 @@ use crate::program::object::Object;
 use crate::program::resolve::Def;
 use crate::program::resolve::named_type::NamedType;
 use crate::program::traits::{Bound, TraitDef, TraitImpl};
-use crate::program::types::{RRType, Type};
+use crate::program::types::{FnKind, RRType, Type};
 use crate::standard::{STD_MODULE, is_std};
 use crate::syntax::item::Attribute;
 use crate::syntax::token::Token;
@@ -436,14 +436,16 @@ impl<'a> Program<'a> {
         match (from, to) {
             // .NETの関数に渡す場合は、`Callee::passed_type`で、所有しない型にする
             (Type::Owned(_), to) if *to != Type::Unknown => None,
-            (Type::Fn(params, rettype), Type::Action(expect))
-                if rettype.is_type(&Type::Unit) && params == expect =>
+            (Type::Fn(kind, params, rettype), Type::Action(expect_kind, expect))
+                if rettype.is_type(&Type::Unit)
+                    && params == expect
+                    && (kind == expect_kind || *kind == FnKind::Send) =>
             {
                 Some(0)
             }
             // 要素は変換できない
             (Type::Vec(_) | Type::Array(..), Type::ForeignArray(to))
-                if matches!(to.get_type(), Type::Action(_)) =>
+                if matches!(to.get_type(), Type::Action(..)) =>
             {
                 None
             }

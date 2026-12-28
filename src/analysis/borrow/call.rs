@@ -24,6 +24,8 @@ pub(super) struct Passed<'t> {
     name: Option<String>,
     /// 呼び出すクロージャか
     is_callee: bool,
+    /// 値が持つクロージャを、呼び出した関数が終わった後も使うことがあるか
+    is_kept: bool,
 }
 
 impl<'t> Passed<'t> {
@@ -34,6 +36,7 @@ impl<'t> Passed<'t> {
             token: node.token,
             name: value.and_then(|_| describe(node)),
             is_callee: false,
+            is_kept: false,
         }
     }
 }
@@ -65,7 +68,10 @@ impl<'t> Lowering<'_, '_, 't> {
                 } else {
                     self.value(arg, ty.as_ref())
                 };
-                Passed::new(arg, value, ty.or_else(|| type_of(self.p, arg)))
+                Passed {
+                    is_kept: callee.is_some_and(Callee::may_keep),
+                    ..Passed::new(arg, value, ty.or_else(|| type_of(self.p, arg)))
+                }
             })
             .collect()
     }
@@ -104,7 +110,16 @@ impl<'t> Lowering<'_, '_, 't> {
             return None;
         }
         for arg in &args {
-            self.run(arg.value, arg.token, arg.name.clone(), token, false);
+            if let Some(value) = arg.value {
+                self.emit(Step::Run {
+                    value,
+                    token: arg.token,
+                    name: arg.name.clone(),
+                    call: token,
+                    is_drop: false,
+                    is_kept: arg.is_kept,
+                });
+            }
         }
         let args = args.into_iter().filter_map(|arg| {
             let content = arg.ty.map(|ty| Content::new(self.p, &ty));

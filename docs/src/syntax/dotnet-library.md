@@ -196,11 +196,14 @@ use System::Threading::Tasks::Task;
 fn main() {
     println!(Regex::Replace("a1b22", "[0-9]+", |m| "<" + m.get_Value() + ">"));  // a<1>b<22>
 
-    let mut done = false;
-    Task::Run(|| { done = true; }).Wait();
-    println!(done);  // True
+    let task = Task::Run(|| (1..=100).sum());
+    println!(task.get_Result());  // 5050
 }
 ```
+
+The closures passed to the types in `System::Threading` and `System::Timers`, such as `Task`, `Parallel` and `Thread`, run on other threads. They [cannot change the variables outside them](closure.md#closures-on-other-threads).
+
+> The compiler does not know which thread the other types use. For example, `FileSystemWatcher` calls the closures passed to its events on another thread. Do not change the same variable from several threads, because the result is not predictable. Use [`std::sync`](../std/sync.html) in such closures.
 
 ## Converting types
 

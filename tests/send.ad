@@ -1,0 +1,193 @@
+use std::collections::{BinaryHeap, HashMap, HashSet, VecDeque};
+use std::sync::{AtomicI32, Mutex};
+use std::thread;
+use System::Collections::Concurrent::ConcurrentQueue;
+use System::Linq::ParallelEnumerable;
+use System::Text::RegularExpressions::Regex;
+use System::Text::StringBuilder;
+use System::Threading::{Interlocked, SpinWait, Thread, ThreadPool, ManualResetEventSlim};
+use System::Threading::Tasks::{Parallel, Task};
+
+struct Config { name: string, sizes: Vec<i32> }
+
+/// 自分自身を含む型と、型引数のある型
+struct Tree<T> { value: T, children: Vec<Tree<T>>, parent: Option<Box<Tree<T>>> }
+
+enum Command { Stop, Run(fn() -> i32 + Send), Nested(Vec<Command>) }
+
+/// `Send`ではない値を持つが、1つのスレッドだけが使う
+struct Log { text: StringBuilder }
+impl Send for Log {}
+
+struct Pool { jobs: Vec<fn() + Send> }
+impl Pool {
+    fn add(&mut self, job: fn() + Send) { self.jobs.push(job); }
+    fn run(self) { for job in self.jobs { thread::spawn(job).join().unwrap(); } }
+}
+
+fn sent<T: Send>() -> i32 { 1 }
+
+/// 標準ライブラリの型
+fn standard_types() {
+    let mut count = sent::<(Vec<i32>, [f64; 3], Option<string>, Box<char>, fn(i32) -> i32 + Send)>();
+    count += sent::<Result<i32, System::Exception>>() + sent::<System::ArgumentException>();
+    count += sent::<HashMap<string, HashSet<i32>>>() + sent::<VecDeque<i32>>() + sent::<BinaryHeap<i32>>();
+    count += sent::<std::embed::Dir>() + sent::<std::fs::File>() + sent::<std::fs::Lines>() + sent::<std::io::Error>();
+    count += sent::<std::http::Request>() + sent::<std::http::Response>() + sent::<std::http::Error>();
+    count += sent::<std::json::Value>() + sent::<std::json::Object>() + sent::<std::json::Error>();
+    count += sent::<std::net::TcpStream>() + sent::<std::net::TcpListener>() + sent::<std::net::UdpSocket>();
+    count += sent::<std::random::Rng>() + sent::<std::time::DateTime>() + sent::<std::time::Date>() + sent::<std::time::Instant>();
+    count += sent::<std::sync::Sender<std::fs::File>>() + sent::<std::sync::Receiver<Mutex<i32>>>() + sent::<thread::JoinHandle<i32>>();
+    count += sent::<System::DateTime>() + sent::<System::Guid>() + sent::<System::Text::UTF8Encoding>() + sent::<System::DayOfWeek>();
+    count += sent::<System::Threading::CancellationToken>() + sent::<Shared<System::Threading::CancellationTokenSource>>();
+    count += sent::<Tree<Command>>() + sent::<Log>();
+    assert_eq!(count, 34);
+}
+
+fn twice(job: fn() -> i32 + Send) -> i32 {
+    let (a, b) = (thread::spawn(job), thread::spawn(job));
+    a.join().unwrap() + b.join().unwrap()
+}
+
+/// 結果のクロージャが使う変数は、作った後で変わらない
+fn double(n: i32) -> fn() -> i32 + Send {
+    let mut n = n;
+    n *= 2;
+    || n
+}
+
+fn compose(f: fn(i32) -> i32 + Send) -> fn(i32) -> (fn() -> i32 + Send) + Send { |x| || f(x) }
+fn apply(f: fn(i32) -> i32) -> i32 { f(3) }
+fn call(f: &(fn(i32) -> i32 + Send)) -> i32 { f(4) }
+fn generic<T: Send>(value: T, f: fn(T) -> i32 + Send) -> i32 { thread::spawn_with(value, f).join().unwrap() }
+
+/// `fn() + Send`型の値
+fn function_types() {
+    let config = Config { name: "a", sizes: Vec::from([1, 2]) };
+    assert_eq!(twice(double(4)), 16);
+    assert_eq!(twice(|| config.sizes.len()), 4);
+    // `fn()`型としても使える
+    let add: fn(i32) -> i32 + Send = |x| x + config.sizes[0];
+    assert_eq!(apply(add), 4);
+    assert_eq!(call(&add), 5);
+    let local: fn(i32) -> i32 = add;
+    assert_eq!(local(1) + (add as fn(i32) -> i32)(1), 4);
+    assert_eq!(compose(add)(5)(), 6);
+    // 関数は、変数を使わない
+    let named: fn(fn(i32) -> i32) -> i32 + Send = apply;
+    assert_eq!(generic(1, |x| x + named(add)), 5);
+
+    let mut pool = Pool { jobs: Vec::new() };
+    pool.add(|| println!("first {}", config.name));
+    pool.jobs.push(|| println!("second {}", config.name));
+    pool.run();
+    match Command::Run(|| config.sizes[1]) {
+        Command::Run(f) => assert_eq!(thread::spawn(f).join().unwrap(), 2),
+        _ => panic!(),
+    }
+}
+
+/// クロージャが使う変数に入っている、別のクロージャ
+fn captured_closures() {
+    let sizes = Vec::from([1, 2, 3]);
+    let sum = || sizes.iter().sum();
+    let check = |n| n + sum();
+    assert_eq!(thread::spawn(|| check(3)).join().unwrap(), 9);
+    // 元のスレッドでも使える
+    assert_eq!(check(4), 10);
+    let shared: fn() -> i32 + Send = sum;
+    assert_eq!(thread::spawn(|| shared() + shared()).join().unwrap(), 12);
+}
+
+/// 別のスレッドに渡す前と、スレッドの中では、変数を変えられる
+fn changes() {
+    let mut count = 0;
+    let mut add = |n| count += n;
+    add(1);
+    add(2);
+    assert!([3, 4].iter().all(|n| { count += n; true }));
+    let handle = thread::spawn(|| count * 2);
+    assert_eq!(count, 10);
+    assert_eq!(handle.join().unwrap(), 20);
+
+    let result = thread::spawn(|| {
+        let mut sum = 0;
+        let mut add = |n| sum += n;
+        for i in 0..count { add(i); }
+        sum
+    });
+    assert_eq!(result.join().unwrap(), 45);
+
+    // ループの変数は、1回ごとに別の変数になる
+    let mut handles = Vec::new();
+    for i in 0..3 {
+        let mut n = i;
+        n += 1;
+        handles.push(thread::spawn(|| n * 10));
+    }
+    assert_eq!(handles.into_iter().map(|handle| handle.join().unwrap()).sum(), 60);
+
+    // 前に変えたクロージャを、もう使わない場合
+    let mut text = "a";
+    { let mut push = |s: string| text += s; push("b"); }
+    assert_eq!(thread::spawn(|| text + "c").join().unwrap(), "abc");
+    // コピーした変数は、別の変数になる
+    let mut word = "x";
+    let copy = word;
+    let handle = thread::spawn(|| copy);
+    word = "y";
+    assert_eq!(handle.join().unwrap() + word, "xy");
+}
+
+fn escape_hatch() {
+    let log = Log { text: StringBuilder::.ctor() };
+    thread::spawn(|| { log.text.Append("one"); }).join().unwrap();
+    log.text.Append(" two");
+    println!(log.text.ToString());
+}
+
+/// 別のスレッドでクロージャを呼び出す、.NETのメソッド
+fn library() {
+    let queue = ConcurrentQueue::.ctor();
+    Parallel::For(0, 10, |i| queue.Enqueue(i));
+    assert_eq!(Task::Run(|| queue.get_Count()).get_Result(), 10);
+    let total = AtomicI32::new(0);
+    ParallelEnumerable::ForAll(ParallelEnumerable::AsParallel::<i32>(&Vec::from([1, 2, 3])), |n: i32| { total.fetch_add(n); });
+    assert_eq!(total.load(), 6);
+    let numbers = Regex::.ctor("[0-9]+");
+    assert!(Task::Run(|| numbers.IsMatch("a1")).get_Result());
+    let done = ManualResetEventSlim::.ctor();
+    let signal = Shared::new(&done);
+    ThreadPool::QueueUserWorkItem(|_| signal.Set());
+    done.Wait();
+    let work = || println!("work");
+    let thread = Thread::.ctor(work);
+    thread.Start();
+    thread.Join();
+
+    // 同じスレッドで呼び出すものと、呼び出さないもの
+    let mut spins = 0;
+    SpinWait::SpinUntil(|| { spins += 1; spins == 3 });
+    assert_eq!(spins, 3);
+    let mut greet: fn() = || println!("old");
+    let old = Interlocked::Exchange(&mut greet, || { spins += 1; });
+    old();
+    greet();
+    assert_eq!(spins, 4);
+}
+
+fn main() {
+    standard_types();
+    function_types();
+    captured_closures();
+    changes();
+    escape_hatch();
+    library();
+}
+
+// stdout:
+// first a
+// second a
+// one two
+// work
+// old

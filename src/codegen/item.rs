@@ -22,11 +22,11 @@ use crate::dotnet::{Dependencies, GUI_ASSEMBLIES, default_frameworks};
 use crate::error::{e0000, e0012};
 use crate::program::class::{Class, EnumDef, VARIANT_TAG, slot_name};
 use crate::program::drops::NeedsDrop;
-use crate::program::function::{Closure, Function};
+use crate::program::function::{Capture, Closure, Function};
 use crate::program::il_types::{STATIC_CLASS, il_class_name, il_name, il_type_name};
 use crate::program::namespace::{NameSpace, is_block};
 use crate::program::object::{Object, ObjectKind, SymbolTable};
-use crate::program::traits::Bound;
+use crate::program::traits::{Bound, StdTrait};
 use crate::program::types::{RRType, Type, TypeParam};
 use crate::program::{Declaration, Program, Reached};
 use crate::standard::{STD_MODULE, is_std};
@@ -615,5 +615,33 @@ pub(super) fn check_function(program: &Program, func: &Function) -> Option<()> {
     result()?;
     check_flow(program, func, Check::Move);
     check_borrows(program, func);
+    check_captures(program);
     result()
+}
+
+/// 別のスレッドで呼び出すクロージャが、別のスレッドで使えない変数を使わないかを調べる
+fn check_captures(p: &Program) {
+    let closures = p.closures.borrow().clone();
+    let sent = closures.iter().filter(|closure| p.is_sent(closure));
+    let mut reported = vec![];
+    for Capture { obj, token } in sent.flat_map(|closure| &closure.captures) {
+        let obj = obj.borrow();
+        let ty = obj.ty.get_type();
+        if reported.contains(&obj.cell) || p.implements(&ty, StdTrait::Send) {
+            continue;
+        }
+        // 外側のクロージャも、同じ変数を使う
+        reported.push(obj.cell);
+        let at = p.at(token);
+        e0000(
+            at,
+            &format!(
+                "cannot use `{}` on another thread, because `Send` is not implemented for `{ty}`",
+                obj.name
+            ),
+        );
+        if let Some(help) = p.suggest_impl(&ty, &StdTrait::Send.ty()) {
+            at.help(&help);
+        }
+    }
 }

@@ -3,7 +3,9 @@
 use crate::analysis::borrow::content::Content;
 use crate::analysis::borrow::effect::{Effect, Effects, Flow};
 use crate::analysis::borrow::state::{State, Transfer};
-use crate::analysis::borrow::{Access, BlockId, Body, Hold, LoanId, Local, LocalId, Place, Step};
+use crate::analysis::borrow::{
+    Access, BlockId, Body, Hold, LoanId, Local, LocalId, Place, Segment, Step,
+};
 use crate::program::types::RefKind;
 use crate::syntax::token::Token;
 use std::collections::BTreeSet;
@@ -40,6 +42,21 @@ pub(super) enum Problem<'t> {
         token: &'t [Token],
         /// クロージャが入っている変数などの書き方
         name: Option<String>,
+    },
+    /// 別のスレッドで呼び出すクロージャが、`loan`を変える
+    Shared { loan: LoanId, token: &'t [Token] },
+    /// 別のスレッドのクロージャ`loan`が使うことがある`place`を変えている
+    Changed {
+        place: Place,
+        access: Access,
+        loan: LoanId,
+        token: &'t [Token],
+    },
+    /// いつでも呼び出すことができるクロージャ`loan`が変える`place`を、別のスレッドで使う
+    Kept {
+        place: Place,
+        loan: LoanId,
+        token: &'t [Token],
     },
     /// 関数の結果が、関数が終わるとなくなる値を指している
     Return {
@@ -82,6 +99,9 @@ impl<'t> Problem<'t> {
             | Problem::Moved { token, .. }
             | Problem::Return { token, .. }
             | Problem::Outside { token }
+            | Problem::Shared { token, .. }
+            | Problem::Changed { token, .. }
+            | Problem::Kept { token, .. }
             | Problem::Itself { token, .. } => token,
         }
     }
@@ -111,6 +131,7 @@ impl Step<'_> {
             Step::Flow { from: value, .. }
             | Step::Take { from: value, .. }
             | Step::Use(value)
+            | Step::Share { value, .. }
             | Step::Run { value, .. }
             | Step::Return { value, .. }
             | Step::Leave { local: value, .. } => (Some(*value), None, &[][..]),
@@ -132,6 +153,9 @@ struct Solver<'b, 't> {
     /// クロージャの本体での、外側の変数の使い方
     effects: Effects,
     problems: Vec<Problem<'t>>,
+    /// 別のスレッドで呼び出すことがあるクロージャを作った時に、誤りが見つかったもの。
+    /// 呼び出した時の誤りは、同じ原因なので報告しない
+    reported: BTreeSet<LoanId>,
 }
 
 /// 調べている場所
@@ -157,9 +181,17 @@ pub(super) fn solve<'t>(body: &Body<'t>) -> (Vec<Problem<'t>>, Vec<Effect<LocalI
         transfer: Transfer::new(body),
         effects,
         problems: vec![],
+        reported: BTreeSet::new(),
     };
     let live = solver.live_in();
-    let states = solver.states(&live);
+    let mut states = solver.states(&live, BTreeSet::new());
+    // クロージャは何度も呼び出せるので、前に呼び出した時に、別のスレッドで使い始めた外側の変数もある
+    let shared = states[body.exit].iter().flat_map(|state| &state.shared);
+    let shared = shared.filter(|id| solver.is_captured(body.loans[**id].place.local));
+    let shared = shared.copied().collect::<BTreeSet<_>>();
+    if !shared.is_empty() {
+        states = solver.states(&live, shared);
+    }
     for (block, state) in states.into_iter().enumerate() {
         if let Some(state) = state {
             solver.check(block, state, &live);
@@ -217,10 +249,11 @@ impl<'t> Solver<'_, 't> {
         live_in
     }
 
-    /// それぞれのブロックの先頭の状態。到達しない場合は`None`
-    fn states(&self, live_in: &[Live]) -> Vec<Option<State>> {
+    /// それぞれのブロックの先頭の状態。到達しない場合は`None`。
+    /// `shared`は、最初から別のスレッドが使うことがある場所
+    fn states(&self, live_in: &[Live], shared: BTreeSet<LoanId>) -> Vec<Option<State>> {
         let mut states = vec![None; self.body.blocks.len()];
-        states[0] = Some(self.transfer.begin());
+        states[0] = Some(self.transfer.begin(shared));
         let mut pending = BTreeSet::from([0]);
         while let Some(block) = pending.pop_first() {
             let Some(mut state) = states[block].clone() else {
@@ -280,8 +313,10 @@ impl<'t> Solver<'_, 't> {
                 token,
             } => {
                 let found = self.conflict(place, *access, token, None, position);
+                let found = found.or_else(|| self.changed(place, *access, token, position));
                 self.problems.extend(found);
             }
+            Step::Share { value, token } => self.check_share(*value, token, position),
             Step::End(local) if self.body.is_owned(*local) => {
                 let place = Place::new(*local);
                 let found = self.conflict(&place, Access::End, &[], None, position);
@@ -293,7 +328,11 @@ impl<'t> Solver<'_, 't> {
                 name,
                 call,
                 is_drop,
-            } => self.check_run(*value, token, name, (call, *is_drop), position),
+                is_kept,
+            } => {
+                self.check_run(*value, token, name, (call, *is_drop), position);
+                self.check_threads(*value, call, *is_kept, position);
+            }
             Step::Call { args, token, .. } => {
                 let values = args.iter().map(|arg| arg.value).collect::<Vec<_>>();
                 self.check_reentry(&values, token, position);
@@ -302,12 +341,18 @@ impl<'t> Solver<'_, 't> {
                 value,
                 content,
                 token,
-            } => self.check_return(*value, content, token, position),
+            } => {
+                self.check_return(*value, content, token, position);
+                self.check_threads(*value, token, false, position);
+            }
             Step::Leave {
                 local,
                 content,
                 token,
-            } => self.check_leave(*local, content, token, position),
+            } => {
+                self.check_leave(*local, content, token, position);
+                self.check_threads(*local, token, false, position);
+            }
             _ => (),
         }
     }
@@ -335,6 +380,9 @@ impl<'t> Solver<'_, 't> {
                 return;
             }
             is_unknown |= self.is_unknown(id);
+            if self.reported.contains(&id) {
+                continue;
+            }
             let loan = &self.body.loans[id];
             let access = Access::Run(loan.kind);
             if let Some(mut found) = self.conflict(&loan.place, access, call, Some(value), position)
@@ -360,6 +408,140 @@ impl<'t> Solver<'_, 't> {
                 }
             }
         }
+    }
+
+    /// 別のスレッドで呼び出すことがあるクロージャ`value`を作った時に、使う変数を調べる
+    fn check_share(&mut self, value: LocalId, token: &'t [Token], position: &Position) {
+        let state = position.state;
+        // 使っている別のクロージャの誤りは、そのクロージャを作った場所で報告している
+        let is_reported = |id: LoanId| {
+            let place = &self.body.loans[id].place;
+            (state.closures(value))
+                .flat_map(|used| state.closures(self.body.loans[used].place.local))
+                .any(|used| self.reported.contains(&used) && self.body.loans[used].place == *place)
+        };
+        let reported = state.closures(value).filter(|id| is_reported(*id));
+        let reported = reported.collect::<BTreeSet<_>>();
+        for id in state.closures(value) {
+            let loan = &self.body.loans[id];
+            // 外側から受け取ったクロージャは、`fn() + Send`型なので、作った場所で調べている
+            if self.is_unknown(id) {
+                continue;
+            }
+            if loan.kind == RefKind::Mut {
+                if !reported.contains(&id) {
+                    self.problems.push(Problem::Shared { loan: id, token });
+                }
+                self.reported.insert(id);
+                continue;
+            }
+            let access = Access::Run(loan.kind);
+            let found = self.conflict(&loan.place, access, token, Some(value), position);
+            let found = found.or_else(|| self.kept(&loan.place, &state.kept, token));
+            if found.is_some() {
+                self.reported.insert(id);
+            }
+            self.problems.extend(found);
+            (self.effects).update(&loan.place, |flow| flow.is_shared = true);
+        }
+    }
+
+    /// `value`が持つクロージャが変える変数を、別のスレッドが使わないかを調べる。
+    /// `is_kept`は、この後も呼び出すことがあるかどうか
+    fn check_threads(
+        &mut self,
+        value: LocalId,
+        token: &'t [Token],
+        is_kept: bool,
+        position: &Position,
+    ) {
+        let state = position.state;
+        let closures = state.closures(value);
+        // 別のスレッドで使う変数を、自分で変えるクロージャの誤りは、クロージャの本体で報告している
+        let is_wrong = |id: &LoanId| {
+            let loan = &self.body.loans[*id];
+            loan.kind == RefKind::Mut && loan.flow.as_ref().is_some_and(|flow| flow.is_shared)
+                || self.reported.contains(id)
+        };
+        let closures = closures.filter(|id| !is_wrong(id)).collect::<Vec<_>>();
+        let is_changed = |id: &&LoanId| self.body.loans[**id].kind == RefKind::Mut;
+        let changed = closures.iter().filter(is_changed);
+        let changed = changed.copied().collect::<BTreeSet<_>>();
+        for id in closures {
+            let loan = &self.body.loans[id];
+            let Some(flow) = &loan.flow else { continue };
+            let mut found = None;
+            if changed.contains(&id) {
+                found = self.changed(&loan.place, Access::Run(loan.kind), token, position);
+            }
+            if flow.is_shared {
+                found = found
+                    .or_else(|| self.kept(&loan.place, &state.kept, token))
+                    .or_else(|| self.kept(&loan.place, &changed, token));
+            }
+            if found.is_some() {
+                self.problems.extend(found);
+                return;
+            }
+            let (is_shared, is_kept) = (flow.is_shared, flow.is_kept || is_kept);
+            self.effects.update(&loan.place, |other| {
+                other.is_shared |= is_shared;
+                other.is_kept |= is_kept;
+            });
+        }
+    }
+
+    /// `place`を`access`のように使うと、別のスレッドが使うことがある値が変わる場合は、その誤りを返す
+    fn changed(
+        &self,
+        place: &Place,
+        access: Access,
+        token: &'t [Token],
+        position: &Position,
+    ) -> Option<Problem<'t>> {
+        // .NETのオブジェクトの中は、`Send`の型なら、複数のスレッドから使うことができる
+        if !access.conflicts(RefKind::Shared)
+            || access == Access::End
+            || place.path.contains(&Segment::Object)
+        {
+            return None;
+        }
+        let loan = self.find_overlap(place, access, &position.state.shared)?;
+        Some(Problem::Changed {
+            place: place.clone(),
+            access,
+            loan,
+            token,
+        })
+    }
+
+    /// 別のスレッドで使う`place`を、`kept`のクロージャのいずれかが変える場合は、その誤りを返す
+    fn kept(
+        &self,
+        place: &Place,
+        kept: &BTreeSet<LoanId>,
+        token: &'t [Token],
+    ) -> Option<Problem<'t>> {
+        let loan = self.find_overlap(place, Access::Read, kept)?;
+        Some(Problem::Kept {
+            place: place.clone(),
+            loan,
+            token,
+        })
+    }
+
+    /// `loans`のうち、`place`と同じ値を含む場所を使うもの
+    fn find_overlap(
+        &self,
+        place: &Place,
+        access: Access,
+        loans: &BTreeSet<LoanId>,
+    ) -> Option<LoanId> {
+        let mut loans = loans.iter().copied();
+        loans.find(|id| {
+            let used = &self.body.loans[*id].place;
+            used.local == place.local && overlaps(place, access, used)
+        })
     }
 
     /// 最初から変数に入っていて、何をするのかが分からないクロージャか

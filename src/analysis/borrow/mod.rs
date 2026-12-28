@@ -186,7 +186,11 @@ enum Step<'t> {
         call: &'t [Token],
         /// `Drop`が呼び出すのか
         is_drop: bool,
+        /// 呼び出した関数が終わった後も、クロージャを使うことがあるか
+        is_kept: bool,
     },
+    /// 別のスレッドで呼び出すことがあるクロージャを作った
+    Share { value: LocalId, token: &'t [Token] },
     /// `args`を渡して、関数を呼び出す
     Call {
         args: Vec<Argument>,
@@ -223,6 +227,8 @@ struct Body<'t> {
     locals: Vec<Local>,
     loans: Vec<Loan<'t>>,
     blocks: Vec<Block<'t>>,
+    /// 関数から戻る時に移動するブロック
+    exit: BlockId,
     /// 最初から変数に入っているもの
     outside: Vec<(LocalId, LoanId, Hold)>,
 }

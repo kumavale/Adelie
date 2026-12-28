@@ -4,8 +4,8 @@ use crate::analysis::borrow::Hold;
 use crate::program::Program;
 use crate::program::class::ClassKind;
 use crate::program::drops::NeedsDrop;
+use crate::program::traits::send::is_iterator;
 use crate::program::types::{RefKind, Type};
-use crate::standard::is_std;
 use std::ops::RangeInclusive;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -34,7 +34,7 @@ impl Content {
     /// `outer`は、調べている途中の型の名前。型引数は別に調べるので、同じ定義を繰り返し調べなくてもよい
     fn add(&mut self, p: &Program, ty: &Type, outer: &mut Vec<(Vec<String>, String)>) {
         match ty {
-            Type::Fn(..) | Type::Closure(..) | Type::Action(_) => {
+            Type::Fn(..) | Type::Closure(..) | Type::Action(..) => {
                 self.has_closure = true;
                 return;
             }
@@ -43,17 +43,12 @@ impl Content {
             Type::Param(_) if outer.is_empty() => self.has_items = true,
             _ => (),
         }
-        let is_iterator = matches!(
-            ty,
-            Type::Class(_, None, path, name, ..)
-                if is_std(path) && path[1..] == ["vec"] && name == "IntoIter"
-        );
         // イテレータの中の`Vec`は、値を取り出すまで使えない
         let has_items = self.has_items;
         for ty in ty.contents() {
             self.add(p, &ty.get_type(), outer);
         }
-        if is_iterator {
+        if is_iterator(ty) {
             self.has_iterator = true;
             self.has_items = has_items;
             return;

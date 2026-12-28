@@ -107,6 +107,7 @@ e2e_tests! {
     random,
     r#return,
     self_value,
+    send,
     standard,
     std_traits,
     string,

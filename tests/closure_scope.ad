@@ -1,5 +1,6 @@
 // クロージャが参照する変数の範囲と、クロージャを書ける場所
 
+use std::sync::AtomicI32;
 use System::{Action, EventArgs, EventHandler};
 use System::Threading::{Thread, ThreadStart};
 
@@ -221,12 +222,12 @@ fn delegates() {
     starts[1].Invoke();
 
     // 変数に入れた後で決まる場合
-    let mut count = 0;
-    let work = || { count += 1; };
+    let count = AtomicI32::new(0);
+    let work = || { count.fetch_add(1); };
     let thread = Thread::.ctor(work);
     thread.Start();
     thread.Join();
-    println!(count);
+    println!(count.load());
 
     // 外側の変数の型が、クロージャの中で決まる場合
     let mut points = Vec::new();

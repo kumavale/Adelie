@@ -18,8 +18,9 @@
 //!   to wait for them.
 //! - If a .NET exception is thrown, only the thread ends, and the exception is written to the standard error.
 //!   `panic!` exits the whole program.
-//! - The threads share the variables that their closures use. If a thread changes a variable while another thread
-//!   is using it, the result is not predictable. Return the result from the closure instead.
+//! - The threads can use the variables outside their closures, but [cannot change
+//!   them](../syntax/closure.html#closures-on-other-threads). Return the result from the closure, or use the types in
+//!   [`std::sync`](sync.md).
 
 use crate::exception::catch;
 use crate::rt;
@@ -29,7 +30,7 @@ use System::Threading::Thread;
 /// Starts another thread that runs `f`.
 ///
 /// If `f` never ends, write the type of the return value, as in `|| -> () { loop { .. } }`.
-pub fn spawn<T>(f: fn() -> T) -> JoinHandle<T> {
+pub fn spawn<T: Send>(f: fn() -> T + Send) -> JoinHandle<T> {
     spawn_with((), |_: ()| f())
 }
 
@@ -48,7 +49,7 @@ pub fn spawn<T>(f: fn() -> T) -> JoinHandle<T> {
 ///     handle.join().unwrap().unwrap();
 /// }
 /// ```
-pub fn spawn_with<V, T>(value: V, f: fn(V) -> T) -> JoinHandle<T> {
+pub fn spawn_with<V: Send, T: Send>(value: V, f: fn(V) -> T + Send) -> JoinHandle<T> {
     let value = rt::into_object(value);
     let mut result = None;
     let thread = Thread::.ctor(|| {
@@ -69,6 +70,9 @@ pub fn spawn_with<V, T>(value: V, f: fn(V) -> T) -> JoinHandle<T> {
 
 /// A thread started with [`spawn`](#spawn) or [`spawn_with`](#spawn_with).
 pub struct JoinHandle<T> { wait: fn() -> Result<T, System::Exception> }
+
+// 結果は、スレッドが終わった後で受け取る
+impl<T: Send> Send for JoinHandle<T> {}
 
 impl<T> JoinHandle<T> {
     /// Waits until the thread ends, and returns the result of the closure. If a .NET exception was thrown, it is
