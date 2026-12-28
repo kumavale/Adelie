@@ -95,6 +95,10 @@ impl<'a> Location<'a> {
         Self { errors, token }
     }
 
+    pub fn token(self) -> &'a [Token] {
+        self.token
+    }
+
     /// 既にエラーを報告したか
     pub fn any_deny(self) -> bool {
         self.errors.borrow().any_deny()

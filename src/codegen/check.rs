@@ -1,5 +1,6 @@
 //! 型が決まった後の検査
 
+use crate::codegen::size::use_callee;
 use crate::error::{Location, Result, e0000, e0012};
 use crate::program::Program;
 use crate::program::assoc::is_assoc_name;
@@ -26,6 +27,12 @@ pub(super) fn check_storable(at: Location, ty: &Type, container: &str) {
 
 /// ジェネリックな関数や、ジェネリックな型に属する関数の型引数を調べる。`Callee::witnesses`も決める
 pub(super) fn check_callee(at: Location, p: &Program, callee: &mut Callee) -> Result<()> {
+    find_witnesses(at, p, callee)?;
+    use_callee(at, p, callee);
+    Ok(())
+}
+
+fn find_witnesses(at: Location, p: &Program, callee: &mut Callee) -> Result<()> {
     let Some(declared) = &callee.declared else {
         return Ok(());
     };

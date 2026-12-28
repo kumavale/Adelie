@@ -2,7 +2,7 @@
 
 use crate::program::assoc::is_assoc_name;
 use crate::program::class::LangType;
-use crate::program::function::Function;
+use crate::program::function::{Function, FunctionId};
 use crate::program::il_types::{il_type_args, il_types};
 use crate::program::traits::Bound;
 use crate::program::traits::send::{calls_on_thread, into_sent};
@@ -94,6 +94,8 @@ pub struct Callee {
     pub borrows_self: bool,
     /// 標準ライブラリにある、言語に組み込まれている型のメソッドの場合は、宣言での型
     pub extends: Option<Type>,
+    /// 関数の宣言。.NETの関数などの、宣言がないものは`None`
+    pub function: Option<FunctionId>,
     /// 標準ライブラリの関数で、本体が`std.il`にあるか
     pub is_external: bool,
     /// `Vec::new`のように、中身がコンパイラにある型の値を作る関数の場合は、その型
@@ -193,6 +195,7 @@ impl Callee {
             self_value: func.self_value().map(|ty| ty.to_declared()),
             borrows_self: false,
             extends: (func.extends.clone()).map(|ty| RRType::new(ty).to_declared().get_type()),
+            function: Some(FunctionId::new(func)),
             is_external: func.is_external(),
             lang: None,
         };
@@ -243,6 +246,7 @@ impl Callee {
             self_value: None,
             borrows_self: false,
             extends: None,
+            function: None,
             is_external: false,
             lang: Some(lang),
         }
@@ -267,6 +271,7 @@ impl Callee {
             self_value: None,
             borrows_self: false,
             extends: None,
+            function: None,
             is_external: false,
             lang: None,
         }

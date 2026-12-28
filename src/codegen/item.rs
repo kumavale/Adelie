@@ -15,6 +15,7 @@ use crate::codegen::glue::gen_glue;
 use crate::codegen::il::{Il, IlClass, IlClassKind, IlEnum, IlFunc, IlFuncKind, IlManifest};
 use crate::codegen::inst::{IlField, Inst};
 use crate::codegen::pattern::variant_tag;
+use crate::codegen::size::{check_sizes, use_type};
 use crate::codegen::stack::{MAX_STACK, max_stack};
 use crate::codegen::trait_item::{gen_trait, gen_trait_functions, gen_trait_impl};
 use crate::codegen::unit::push_il_unit;
@@ -67,6 +68,9 @@ pub fn gen_program(program: &Program) -> Il {
         .filter(|im| !is_std(&im.scope))
         .for_each(|im| gen_trait_impl(program, &mut il, im));
     gen_std(program, &mut il);
+    if !program.errors.borrow().any_deny() {
+        check_sizes(program);
+    }
     let adapters = program.adapters.take();
     if !adapters.is_empty() {
         il.classes.push(gen_static_class(
@@ -496,6 +500,9 @@ pub(super) fn gen_function(program: &Program, func: &Function, name: String) -> 
             e0012(at, &expect, &actual);
         }
         return None;
+    }
+    for obj in &func.symbol_table.borrow().objs {
+        use_type(program.at(func.token), program, &obj.borrow().ty);
     }
     if max_stack(&insts) > MAX_STACK {
         let at = program.at(func.token);

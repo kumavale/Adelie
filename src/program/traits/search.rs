@@ -109,6 +109,12 @@ impl<'a> Program<'a> {
             .filter(move |im| im.of_trait.is_type(of_trait))
     }
 
+    /// `find_witness`で見つけた実装を表す型`witness`の、`impl`
+    pub fn find_impl_of(&self, witness: &Type) -> Option<&Rc<TraitImpl<'a>>> {
+        let mut impls = self.trait_impls.iter();
+        impls.find(|im| im.own_witness().is_same_definition(witness))
+    }
+
     /// `ty`型の宣言に対して、`#[derive(..)]`を使わずに自分で書いた、`of_trait`の`impl`。特定の型引数だけの場合も含む
     pub fn find_own_impl(&self, ty: &Type, of_trait: StdTrait) -> Option<&Rc<TraitImpl<'a>>> {
         self.trait_impls.iter().find(|im| {

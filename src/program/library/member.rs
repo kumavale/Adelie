@@ -288,6 +288,7 @@ impl Library {
             is_ctor,
             borrows_self: false,
             extends: None,
+            function: None,
             is_external: false,
             lang: None,
         };
@@ -346,6 +347,12 @@ impl Library {
             .filter(|field| !field.is_static())
             .map(|field| Some(self.instance_field(&instance, &field).ok()?.ty))
             .collect()
+    }
+
+    /// 宣言で指定している、`ty`型の値の大きさ
+    pub fn declared_size(&self, ty: &Type) -> Option<usize> {
+        let id = self.instance(ty)?.id;
+        self.assemblies.meta(id).declared_size(id.row)
     }
 
     fn public_fields(

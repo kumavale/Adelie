@@ -2694,6 +2694,10 @@ msgstr "\"a\""
 msgid "\"b\""
 msgstr "\"b\""
 
+#: src/syntax/data-types.md
+msgid "An item of an array, a `Vec` and so on can be up to 64 KB, because .NET cannot create an array of larger values. To store larger structs, put each of them in a `Box`, as in `Vec<Box<T>>`."
+msgstr "配列や`Vec`などの1つの要素の大きさは、64KBまでです。.NETは、それより大きな値の配列を作れません。大きな構造体を入れる場合は、`Vec<Box<T>>`のように、1つずつ`Box`に入れます。"
+
 #: src/syntax/struct.md
 #: src/syntax/dotnet-library.md
 msgid "Notes"

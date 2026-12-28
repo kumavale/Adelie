@@ -19,6 +19,7 @@ pub mod types;
 use crate::analysis::unused::NamedVariable;
 use crate::codegen::drops::Drops;
 use crate::codegen::inst::Inst;
+use crate::codegen::size::Sizes;
 use crate::codegen::unit::Adapter;
 use crate::dotnet::assembly::{LinkedAssembly, load_linked};
 use crate::embed::Resource;
@@ -143,6 +144,8 @@ pub struct Program<'a> {
     drop_types: RefCell<HashMap<(Vec<String>, String), bool>>,
     /// 生成中の関数で、後始末をする値
     pub drops: RefCell<Drops>,
+    /// 使っている型の大きさの検査
+    pub sizes: RefCell<Sizes>,
     /// 後始末が必要な型を、プログラムのどこかで使っているか
     pub uses_drop: Cell<bool>,
     /// 標準ライブラリの、まだ使っていないモジュールで、名前で指定した型
@@ -197,6 +200,7 @@ impl<'a> Program<'a> {
             adapters: RefCell::new(BTreeSet::new()),
             drop_types: RefCell::new(HashMap::new()),
             drops: RefCell::default(),
+            sizes: RefCell::default(),
             uses_drop: Cell::new(false),
             std_types: RefCell::new(HashMap::new()),
             reached: RefCell::new(vec![]),

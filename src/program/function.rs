@@ -51,6 +51,16 @@ pub struct Function<'a> {
     pub is_final: bool,
 }
 
+/// 関数の宣言を区別する値。宣言は`Rc`で共有していて、コンパイルが終わるまで動かない
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct FunctionId(usize);
+
+impl FunctionId {
+    pub fn new(func: &Function) -> Self {
+        FunctionId(std::ptr::from_ref(func).addr())
+    }
+}
+
 impl<'a> Function<'a> {
     pub fn new(name: &str, path: Vec<String>, is_ctor: bool) -> Self {
         Function {
