@@ -1193,7 +1193,7 @@ msgstr "`println!(format, ..)`"
 
 #: src/builtin.md
 msgid "Writes the text in which `{}` are replaced with the other arguments. See [Formatting](#formatting)"
-msgstr "`{}`を他の引数に置き換えた文字列を書く。[書式](#formatting)を参照"
+msgstr "`{}`を他の引数に置き換えた文字列を書く。[書式](#書式)を参照"
 
 #: src/builtin.md
 #: src/net.md
@@ -8460,7 +8460,7 @@ msgstr "同じ文字列を返します。"
 
 #: src/primitive/array.md
 msgid "Values of the same type in a row, whose number is fixed. See [Arrays](../../syntax/data-types.html#array-type)."
-msgstr "同じ型の値を並べたもので、数は変えられません。[配列型](../../syntax/data-types.html#array-type)を参照してください。"
+msgstr "同じ型の値を並べたもので、数は変えられません。[配列型](../../syntax/data-types.html#配列型)を参照してください。"
 
 #: src/primitive/array.md
 msgid "To add and remove values, use [`Vec`](../vec.md#vec)."

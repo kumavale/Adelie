@@ -699,7 +699,7 @@ msgstr "`Option<&T>`のように、参照を型引数にすることはできま
 
 #: src/syntax/syntax.md
 msgid "After `in` of [`for`](control.md#for), you can write ranges, arrays, `Vec`, the [other collections](data-types.md#other-collections), types that implement [`Iterator`](iterator.md), and .NET collections. There is no `IntoIterator`."
-msgstr "[`for`](control.md#for)の`in`の後には、範囲、配列、`Vec`、[その他のコレクション](data-types.md#other-collections)、[`Iterator`](iterator.md)を実装した型、.NETのコレクションを書けます。`IntoIterator`はありません。"
+msgstr "[`for`](control.md#for)の`in`の後には、範囲、配列、`Vec`、[その他のコレクション](data-types.md#その他のコレクション)、[`Iterator`](iterator.md)を実装した型、.NETのコレクションを書けます。`IntoIterator`はありません。"
 
 #: src/syntax/syntax.md
 msgid "An [`Iterator`](iterator.md) cannot return references. `v.iter()` copies the elements."
@@ -2137,7 +2137,7 @@ msgstr "`&map`, `map`"
 
 #: src/syntax/control.md
 msgid "The values of [`HashMap` and so on](data-types.md#other-collections), in the same way as `Vec`"
-msgstr "[`HashMap`など](data-types.md#other-collections)の値。`Vec`と同じように使える"
+msgstr "[`HashMap`など](data-types.md#その他のコレクション)の値。`Vec`と同じように使える"
 
 #: src/syntax/control.md
 msgid ".NET collections"
@@ -4189,7 +4189,7 @@ msgstr "[`Hash`](../std/hash.html)"
 
 #: src/syntax/standard-trait.md
 msgid "Use the value as a key of [`HashMap`](data-types.md#other-collections)"
-msgstr "[`HashMap`](data-types.md#other-collections)のキーに使う"
+msgstr "[`HashMap`](data-types.md#その他のコレクション)のキーに使う"
 
 #: src/syntax/standard-trait.md
 msgid "[`Display`](#display)"
@@ -4795,7 +4795,7 @@ msgstr ".NETの型を`==`で比較するには、`Eq`を自分で実装するか
 
 #: src/syntax/standard-trait.md
 msgid "The implementations of `Eq` and `Ord` are not used in comparisons inside .NET libraries, such as when a `Dictionary` looks for a key. [`HashMap`](data-types.md#other-collections) uses `Eq`."
-msgstr "`Dictionary`のキーを探す時など、.NETライブラリの中で行う比較には、`Eq`や`Ord`の実装は使われません。[`HashMap`](data-types.md#other-collections)は、`Eq`を使います。"
+msgstr "`Dictionary`のキーを探す時など、.NETライブラリの中で行う比較には、`Eq`や`Ord`の実装は使われません。[`HashMap`](data-types.md#その他のコレクション)は、`Eq`を使います。"
 
 #: src/syntax/iterator.md
 msgid "Something that values can be taken out of one by one is called an iterator. An iterator is a value of a type that implements the [trait](trait.md) `Iterator`. You can loop over it with [`for`](control.md#for), or convert it with methods such as `map` and `collect`."
