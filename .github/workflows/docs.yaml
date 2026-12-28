@@ -6,10 +6,14 @@ on:
       - main
     paths:
       - docs/**
+      - library/std/**
+      - src/doc/**
       - .github/workflows/docs.yaml
   pull_request:
     paths:
       - docs/**
+      - library/std/**
+      - src/doc/**
       - .github/workflows/docs.yaml
   workflow_dispatch:
 
@@ -31,6 +35,8 @@ jobs:
       contents: read
 
     env:
+      CARGO_INCREMENTAL: 0
+      CARGO_PROFILE_DEV_DEBUG: 0
       I18N_HELPERS_VERSION: 0.4.0 # Dependabot does not update it
 
     steps:
@@ -58,16 +64,20 @@ jobs:
         run: cargo install --locked "mdbook-i18n-helpers@$I18N_HELPERS_VERSION"
 
       - name: Build
-        run: mdbook build docs
+        run: sh docs/build.sh
+
+      # The other tests are not run when only the docs are changed
+      - name: Check the links from the standard library
+        run: cargo test --locked --test doc std_links
 
       # The text without a translation is shown in English, which is not an error of mdBook
       - name: Check that everything is translated
         run: |
           sudo apt-get update
           sudo apt-get install --yes --no-install-recommends gettext
-          for po in docs/po/*.po; do
+          for po in docs/po/*.po docs/std/po/*.po; do
             echo "$po"
-            msgcmp "$po" docs/book/xgettext/messages.pot
+            msgcmp "$po" "$(dirname "$po")/../book/xgettext/messages.pot"
           done
 
       - name: Upload the site

@@ -36,7 +36,8 @@
 <template id="fa-globe">{{fa "solid" "globe"}}</template>
 <script>
     // Add a menu to open the same page in another language.
-    // The English docs are at the root of the site, and the others are in the directories named after the languages
+    // The English docs are at the root of the site, and the others are in the directories named after the languages.
+    // The docs of the standard library are in `std` of each language
     document.addEventListener("DOMContentLoaded", () => {
         const languages = {
             en: "English",
@@ -45,6 +46,8 @@
         const current = document.documentElement.lang;
         const root = new URL(path_to_root || "./", document.baseURI);
         const page = location.pathname.slice(root.pathname.length);
+        const book = root.pathname.endsWith("/std/") ? "std/" : "";
+        const site = new URL((book ? "../" : "./") + (current === "en" ? "" : "../"), root);
 
         const menu = document.createElement("details");
         menu.className = "languages";
@@ -55,7 +58,7 @@
         const list = document.createElement("ul");
         for (const [language, name] of Object.entries(languages)) {
             const link = document.createElement("a");
-            link.href = new URL((current === "en" ? "" : "../") + (language === "en" ? "" : language + "/") + page, root);
+            link.href = new URL((language === "en" ? "" : language + "/") + book + page, site);
             link.lang = language;
             link.hreflang = language;
             link.textContent = name;

@@ -160,7 +160,7 @@ fn main() {
 }
 ```
 
-If the kinds are different, convert the value with a [method](../standard-library/std.md#option). The type of the error is not converted automatically either, so use `map_err` if it is different.
+If the kinds are different, convert the value with a [method](../std/option.html#option). The type of the error is not converted automatically either, so use `map_err` if it is different.
 
 ```rust
 fn main() {
@@ -187,7 +187,7 @@ fn main() {
 
 ## Methods
 
-This section shows the methods that are used often. See the page of the [standard library](../standard-library/std.md#option) for all of them.
+This section shows the methods that are used often. See the page of the [standard library](../std/option.html#option) for all of them.
 
 ```rust
 fn main() {

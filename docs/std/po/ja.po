@@ -1,0 +1,5036 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: The Adelie Standard Library\n"
+"POT-Creation-Date: 2026-12-26T11:18:32+09:00\n"
+"PO-Revision-Date: \n"
+"Last-Translator: \n"
+"Language-Team: \n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Language: ja\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+
+#: src/SUMMARY.md
+msgid "Summary"
+msgstr "目次"
+
+#: src/SUMMARY.md
+#: src/index.md
+msgid "std"
+msgstr "std"
+
+#: src/SUMMARY.md
+#: src/index.md
+msgid "Modules"
+msgstr "モジュール"
+
+#: src/SUMMARY.md
+#: src/builtin.md
+msgid "Built-in functions"
+msgstr "組み込み関数"
+
+#: src/SUMMARY.md
+#: src/boxed.md
+msgid "std::boxed"
+msgstr "std::boxed"
+
+#: src/SUMMARY.md
+#: src/clone.md
+msgid "std::clone"
+msgstr "std::clone"
+
+#: src/SUMMARY.md
+#: src/cmp.md
+msgid "std::cmp"
+msgstr "std::cmp"
+
+#: src/SUMMARY.md
+#: src/default.md
+msgid "std::default"
+msgstr "std::default"
+
+#: src/SUMMARY.md
+#: src/embed.md
+msgid "std::embed"
+msgstr "std::embed"
+
+#: src/SUMMARY.md
+#: src/env.md
+msgid "std::env"
+msgstr "std::env"
+
+#: src/SUMMARY.md
+#: src/exception.md
+msgid "std::exception"
+msgstr "std::exception"
+
+#: src/SUMMARY.md
+#: src/fmt.md
+msgid "std::fmt"
+msgstr "std::fmt"
+
+#: src/SUMMARY.md
+#: src/fs.md
+msgid "std::fs"
+msgstr "std::fs"
+
+#: src/SUMMARY.md
+#: src/http.md
+msgid "std::http"
+msgstr "std::http"
+
+#: src/SUMMARY.md
+#: src/io.md
+msgid "std::io"
+msgstr "std::io"
+
+#: src/SUMMARY.md
+#: src/iter.md
+msgid "std::iter"
+msgstr "std::iter"
+
+#: src/SUMMARY.md
+#: src/json.md
+msgid "std::json"
+msgstr "std::json"
+
+#: src/SUMMARY.md
+#: src/marker.md
+msgid "std::marker"
+msgstr "std::marker"
+
+#: src/SUMMARY.md
+#: src/mem.md
+msgid "std::mem"
+msgstr "std::mem"
+
+#: src/SUMMARY.md
+#: src/net.md
+msgid "std::net"
+msgstr "std::net"
+
+#: src/SUMMARY.md
+#: src/ops.md
+msgid "std::ops"
+msgstr "std::ops"
+
+#: src/SUMMARY.md
+#: src/option.md
+msgid "std::option"
+msgstr "std::option"
+
+#: src/SUMMARY.md
+#: src/prelude.md
+msgid "std::prelude"
+msgstr "std::prelude"
+
+#: src/SUMMARY.md
+#: src/process.md
+msgid "std::process"
+msgstr "std::process"
+
+#: src/SUMMARY.md
+#: src/result.md
+msgid "std::result"
+msgstr "std::result"
+
+#: src/SUMMARY.md
+#: src/shared.md
+msgid "std::shared"
+msgstr "std::shared"
+
+#: src/SUMMARY.md
+#: src/thread.md
+msgid "std::thread"
+msgstr "std::thread"
+
+#: src/SUMMARY.md
+#: src/time.md
+msgid "std::time"
+msgstr "std::time"
+
+#: src/SUMMARY.md
+#: src/vec.md
+msgid "std::vec"
+msgstr "std::vec"
+
+#: src/SUMMARY.md
+#: src/webview.md
+msgid "std::webview"
+msgstr "std::webview"
+
+#: src/SUMMARY.md
+#: src/index.md
+msgid "Primitive types"
+msgstr "プリミティブ型"
+
+#: src/SUMMARY.md
+#: src/primitive/i32.md
+msgid "i32"
+msgstr "i32"
+
+#: src/SUMMARY.md
+#: src/primitive/i8.md
+msgid "i8"
+msgstr "i8"
+
+#: src/SUMMARY.md
+#: src/primitive/i16.md
+msgid "i16"
+msgstr "i16"
+
+#: src/SUMMARY.md
+#: src/primitive/u8.md
+msgid "u8"
+msgstr "u8"
+
+#: src/SUMMARY.md
+#: src/primitive/u16.md
+msgid "u16"
+msgstr "u16"
+
+#: src/SUMMARY.md
+#: src/primitive/u32.md
+msgid "u32"
+msgstr "u32"
+
+#: src/SUMMARY.md
+#: src/primitive/u64.md
+msgid "u64"
+msgstr "u64"
+
+#: src/SUMMARY.md
+#: src/primitive/i64.md
+msgid "i64"
+msgstr "i64"
+
+#: src/SUMMARY.md
+#: src/primitive/f32.md
+msgid "f32"
+msgstr "f32"
+
+#: src/SUMMARY.md
+#: src/primitive/f64.md
+msgid "f64"
+msgstr "f64"
+
+#: src/SUMMARY.md
+#: src/primitive/bool.md
+msgid "bool"
+msgstr "bool"
+
+#: src/SUMMARY.md
+#: src/primitive/char.md
+msgid "char"
+msgstr "char"
+
+#: src/SUMMARY.md
+#: src/primitive/string.md
+msgid "string"
+msgstr "string"
+
+#: src/index.md
+msgid "The standard library of Adelie. It is embedded in the compiler, and only the items that are used by a program are included in it."
+msgstr "Adelieの標準ライブラリです。コンパイラに埋め込まれていて、プログラムが使うものだけが、プログラムに含まれます。"
+
+#: src/index.md
+msgid "To learn the language itself, see [The Adelie Programming Language](../index.html)."
+msgstr "言語そのものについては、[The Adelie Programming Language](../index.html)を見てください。"
+
+#: src/index.md
+msgid "Using the library"
+msgstr "ライブラリの使い方"
+
+#: src/index.md
+msgid "The following items can be used everywhere without `use`."
+msgstr "次のものは、`use`しなくても、どこでも使えます。"
+
+#: src/index.md
+msgid "The [built-in functions](builtin.md), such as `println!`"
+msgstr "`println!`などの、[組み込み関数](builtin.md)"
+
+#: src/index.md
+msgid "The methods of the primitive types, such as `\"a\".len()`"
+msgstr "`\"a\".len()`などの、プリミティブ型のメソッド"
+
+#: src/index.md
+msgid "The names in [`std::prelude`](prelude.md), such as `Vec` and `Option`"
+msgstr "`Vec`や`Option`などの、[`std::prelude`](prelude.md)にある名前"
+
+#: src/index.md
+msgid "Import the others with [`use`](../syntax/module.html), or write the whole path."
+msgstr "それ以外のものは、[`use`](../syntax/module.html)で取り込むか、パスの全体を書いて使います。"
+
+#: src/index.md
+msgid "// 2000\n"
+msgstr "// 2000\n"
+
+#: src/index.md
+#: src/cmp.md
+#: src/exception.md
+#: src/net.md
+#: src/option.md
+#: src/time.md
+#: src/primitive/f64.md
+#: src/primitive/string.md
+msgid "// True\n"
+msgstr "// True\n"
+
+#: src/index.md
+msgid "The names that you define take precedence over the names of the standard library."
+msgstr "自分で定義した名前は、標準ライブラリの名前よりも優先されます。"
+
+#: src/index.md
+msgid "If something is missing here, you can also use the [.NET libraries](../syntax/dotnet-library.html)."
+msgstr "ここにないものは、[.NETのライブラリ](../syntax/dotnet-library.html)も使えます。"
+
+#: src/index.md
+msgid "Module"
+msgstr "モジュール"
+
+#: src/index.md
+#: src/builtin.md
+#: src/cmp.md
+#: src/fs.md
+#: src/http.md
+#: src/io.md
+#: src/iter.md
+#: src/json.md
+#: src/mem.md
+#: src/net.md
+#: src/ops.md
+#: src/thread.md
+#: src/time.md
+#: src/vec.md
+#: src/webview.md
+msgid "Description"
+msgstr "説明"
+
+#: src/index.md
+msgid "[Built-in functions](builtin.md)"
+msgstr "[組み込み関数](builtin.md)"
+
+#: src/index.md
+#: src/builtin.md
+msgid "The functions that can be used everywhere without `use`. Add `!` after their names to call them."
+msgstr "`use`しなくても、どこでも使える関数です。呼び出す時は、名前の後ろに`!`を付けます。"
+
+#: src/index.md
+msgid "[`std::boxed`](boxed.md)"
+msgstr "[`std::boxed`](boxed.md)"
+
+#: src/index.md
+#: src/boxed.md
+msgid "Values on the heap."
+msgstr "ヒープに置く値です。"
+
+#: src/index.md
+msgid "[`std::clone`](clone.md)"
+msgstr "[`std::clone`](clone.md)"
+
+#: src/index.md
+#: src/clone.md
+msgid "Duplicating values."
+msgstr "値の複製です。"
+
+#: src/index.md
+msgid "[`std::cmp`](cmp.md)"
+msgstr "[`std::cmp`](cmp.md)"
+
+#: src/index.md
+#: src/cmp.md
+msgid "Comparing and ordering values."
+msgstr "値の比較と順序です。"
+
+#: src/index.md
+msgid "[`std::default`](default.md)"
+msgstr "[`std::default`](default.md)"
+
+#: src/index.md
+#: src/default.md
+msgid "Default values."
+msgstr "既定値です。"
+
+#: src/index.md
+msgid "[`std::embed`](embed.md)"
+msgstr "[`std::embed`](embed.md)"
+
+#: src/index.md
+#: src/embed.md
+msgid "Files embedded in the program at compile time."
+msgstr "コンパイル時にプログラムに埋め込むファイルです。"
+
+#: src/index.md
+msgid "[`std::env`](env.md)"
+msgstr "[`std::env`](env.md)"
+
+#: src/index.md
+#: src/env.md
+msgid "The environment of the program."
+msgstr "プログラムの環境です。"
+
+#: src/index.md
+msgid "[`std::exception`](exception.md)"
+msgstr "[`std::exception`](exception.md)"
+
+#: src/index.md
+#: src/exception.md
+msgid "Handling the exceptions of .NET."
+msgstr ".NETの例外の処理です。"
+
+#: src/index.md
+msgid "[`std::fmt`](fmt.md)"
+msgstr "[`std::fmt`](fmt.md)"
+
+#: src/index.md
+#: src/fmt.md
+msgid "Converting values to text."
+msgstr "値から文字列への変換です。"
+
+#: src/index.md
+msgid "[`std::fs`](fs.md)"
+msgstr "[`std::fs`](fs.md)"
+
+#: src/index.md
+#: src/fs.md
+msgid "Reading and writing files. The text is in UTF-8."
+msgstr "ファイルの読み書きです。文字コードはUTF-8です。"
+
+#: src/index.md
+msgid "[`std::http`](http.md)"
+msgstr "[`std::http`](http.md)"
+
+#: src/index.md
+#: src/http.md
+msgid "Sending requests to servers with HTTP or HTTPS, and receiving the responses."
+msgstr "HTTPやHTTPSでサーバーに要求を送り、応答を受け取ります。"
+
+#: src/index.md
+msgid "[`std::io`](io.md)"
+msgstr "[`std::io`](io.md)"
+
+#: src/index.md
+#: src/io.md
+msgid "The errors of files and communication."
+msgstr "ファイルと通信のエラーです。"
+
+#: src/index.md
+msgid "[`std::iter`](iter.md)"
+msgstr "[`std::iter`](iter.md)"
+
+#: src/index.md
+#: src/iter.md
+msgid "Taking out values one by one."
+msgstr "値を1つずつ取り出します。"
+
+#: src/index.md
+msgid "[`std::json`](json.md)"
+msgstr "[`std::json`](json.md)"
+
+#: src/index.md
+#: src/json.md
+msgid "Converting values to JSON, and JSON to values."
+msgstr "値とJSONを、互いに変換します。"
+
+#: src/index.md
+msgid "[`std::marker`](marker.md)"
+msgstr "[`std::marker`](marker.md)"
+
+#: src/index.md
+#: src/marker.md
+msgid "Traits that represent the properties of types."
+msgstr "型の性質を表すトレイトです。"
+
+#: src/index.md
+msgid "[`std::mem`](mem.md)"
+msgstr "[`std::mem`](mem.md)"
+
+#: src/index.md
+#: src/mem.md
+msgid "Replacing and dropping values."
+msgstr "値の置き換えと後始末です。"
+
+#: src/index.md
+msgid "[`std::net`](net.md)"
+msgstr "[`std::net`](net.md)"
+
+#: src/index.md
+#: src/net.md
+msgid "Communicating with TCP and UDP."
+msgstr "TCPとUDPの通信です。"
+
+#: src/index.md
+msgid "[`std::ops`](ops.md)"
+msgstr "[`std::ops`](ops.md)"
+
+#: src/index.md
+#: src/ops.md
+msgid "The traits of the operators, and ranges."
+msgstr "演算子のトレイトと、範囲です。"
+
+#: src/index.md
+msgid "[`std::option`](option.md)"
+msgstr "[`std::option`](option.md)"
+
+#: src/index.md
+#: src/option.md
+msgid "Values that may be missing."
+msgstr "ないかもしれない値です。"
+
+#: src/index.md
+msgid "[`std::prelude`](prelude.md)"
+msgstr "[`std::prelude`](prelude.md)"
+
+#: src/index.md
+#: src/prelude.md
+msgid "The names that can be used in every module without `use`."
+msgstr "全てのモジュールで、`use`しなくても使える名前です。"
+
+#: src/index.md
+msgid "[`std::process`](process.md)"
+msgstr "[`std::process`](process.md)"
+
+#: src/index.md
+#: src/process.md
+msgid "Controlling the program itself."
+msgstr "プログラム自体の制御です。"
+
+#: src/index.md
+msgid "[`std::result`](result.md)"
+msgstr "[`std::result`](result.md)"
+
+#: src/index.md
+#: src/result.md
+msgid "The results of operations that may fail."
+msgstr "失敗するかもしれない処理の結果です。"
+
+#: src/index.md
+msgid "[`std::shared`](shared.md)"
+msgstr "[`std::shared`](shared.md)"
+
+#: src/index.md
+#: src/shared.md
+msgid "References to .NET objects that the program does not own."
+msgstr "プログラムが所有していない、.NETのオブジェクトへの参照です。"
+
+#: src/index.md
+msgid "[`std::thread`](thread.md)"
+msgstr "[`std::thread`](thread.md)"
+
+#: src/index.md
+#: src/thread.md
+msgid "Threads."
+msgstr "スレッドです。"
+
+#: src/index.md
+msgid "[`std::time`](time.md)"
+msgstr "[`std::time`](time.md)"
+
+#: src/index.md
+#: src/time.md
+msgid "Measuring time."
+msgstr "時間の計測です。"
+
+#: src/index.md
+msgid "[`std::vec`](vec.md)"
+msgstr "[`std::vec`](vec.md)"
+
+#: src/index.md
+#: src/vec.md
+msgid "Arrays whose length can be changed."
+msgstr "長さを変えられる配列です。"
+
+#: src/index.md
+msgid "[`std::webview`](webview.md)"
+msgstr "[`std::webview`](webview.md)"
+
+#: src/index.md
+#: src/webview.md
+msgid "Windows whose content is written in HTML, CSS and JavaScript."
+msgstr "HTML、CSS、JavaScriptで中身を書くウィンドウです。"
+
+#: src/index.md
+#: src/json.md
+msgid "Type"
+msgstr "型"
+
+#: src/index.md
+msgid "[`i32`](primitive/i32.md)"
+msgstr "[`i32`](primitive/i32.md)"
+
+#: src/index.md
+#: src/primitive/i32.md
+msgid "A signed 32-bit integer, from -2147483648 to 2147483647."
+msgstr "符号付き32ビット整数です。範囲は、-2147483648から2147483647までです。"
+
+#: src/index.md
+msgid "[`i8`](primitive/i8.md)"
+msgstr "[`i8`](primitive/i8.md)"
+
+#: src/index.md
+#: src/primitive/i8.md
+msgid "A signed 8-bit integer, from -128 to 127."
+msgstr "符号付き8ビット整数です。範囲は、-128から127までです。"
+
+#: src/index.md
+msgid "[`i16`](primitive/i16.md)"
+msgstr "[`i16`](primitive/i16.md)"
+
+#: src/index.md
+#: src/primitive/i16.md
+msgid "A signed 16-bit integer, from -32768 to 32767."
+msgstr "符号付き16ビット整数です。範囲は、-32768から32767までです。"
+
+#: src/index.md
+msgid "[`u8`](primitive/u8.md)"
+msgstr "[`u8`](primitive/u8.md)"
+
+#: src/index.md
+#: src/primitive/u8.md
+msgid "An unsigned 8-bit integer, from 0 to 255."
+msgstr "符号なし8ビット整数です。範囲は、0から255までです。"
+
+#: src/index.md
+msgid "[`u16`](primitive/u16.md)"
+msgstr "[`u16`](primitive/u16.md)"
+
+#: src/index.md
+#: src/primitive/u16.md
+msgid "An unsigned 16-bit integer, from 0 to 65535."
+msgstr "符号なし16ビット整数です。範囲は、0から65535までです。"
+
+#: src/index.md
+msgid "[`u32`](primitive/u32.md)"
+msgstr "[`u32`](primitive/u32.md)"
+
+#: src/index.md
+#: src/primitive/u32.md
+msgid "An unsigned 32-bit integer, from 0 to 4294967295."
+msgstr "符号なし32ビット整数です。範囲は、0から4294967295までです。"
+
+#: src/index.md
+msgid "[`u64`](primitive/u64.md)"
+msgstr "[`u64`](primitive/u64.md)"
+
+#: src/index.md
+#: src/primitive/u64.md
+msgid "An unsigned 64-bit integer, from 0 to 18446744073709551615."
+msgstr "符号なし64ビット整数です。範囲は、0から18446744073709551615までです。"
+
+#: src/index.md
+msgid "[`i64`](primitive/i64.md)"
+msgstr "[`i64`](primitive/i64.md)"
+
+#: src/index.md
+#: src/primitive/i64.md
+msgid "A signed 64-bit integer, from -9223372036854775808 to 9223372036854775807."
+msgstr "符号付き64ビット整数です。範囲は、-9223372036854775808から9223372036854775807までです。"
+
+#: src/index.md
+msgid "[`f32`](primitive/f32.md)"
+msgstr "[`f32`](primitive/f32.md)"
+
+#: src/index.md
+#: src/primitive/f32.md
+msgid "A 32-bit floating-point number, with about 6 to 9 digits."
+msgstr "32ビットの浮動小数点数です。精度は、およそ6から9桁です。"
+
+#: src/index.md
+msgid "[`f64`](primitive/f64.md)"
+msgstr "[`f64`](primitive/f64.md)"
+
+#: src/index.md
+#: src/primitive/f64.md
+msgid "A 64-bit floating-point number, with about 15 to 17 digits."
+msgstr "64ビットの浮動小数点数です。精度は、およそ15から17桁です。"
+
+#: src/index.md
+msgid "[`bool`](primitive/bool.md)"
+msgstr "[`bool`](primitive/bool.md)"
+
+#: src/index.md
+#: src/primitive/bool.md
+msgid "Either `true` or `false`."
+msgstr "`true`か`false`です。"
+
+#: src/index.md
+msgid "[`char`](primitive/char.md)"
+msgstr "[`char`](primitive/char.md)"
+
+#: src/index.md
+#: src/primitive/char.md
+msgid "A UTF-16 character, written as in `'a'`."
+msgstr "UTF-16の文字です。`'a'`のように書きます。"
+
+#: src/index.md
+msgid "[`string`](primitive/string.md)"
+msgstr "[`string`](primitive/string.md)"
+
+#: src/index.md
+#: src/primitive/string.md
+msgid "Text in UTF-16. The length and the positions are counted in UTF-16 characters, so an emoji is usually 2 characters."
+msgstr "UTF-16の文字列です。長さや位置は、UTF-16の文字数で数えるので、絵文字はたいてい2文字になります。"
+
+#: src/builtin.md
+msgid "Format"
+msgstr "フォーマット"
+
+#: src/builtin.md
+msgid "`print!`, `println!` and `panic!` replace the `{}` in the first argument with the values of the arguments after it, in order. To show `{` and `}`, write `{{` and `}}`. If the first argument is a string literal, it is checked at compile time."
+msgstr "`print!`、`println!`、`panic!`は、第一引数の`{}`を、その後ろの引数の値で順番に置き換えます。`{`と`}`を出力する場合は、`{{`と`}}`と書きます。第一引数が文字列リテラルの場合は、コンパイル時に検査します。"
+
+#: src/builtin.md
+msgid "\"{} + {} = {}\""
+msgstr "\"{} + {} = {}\""
+
+#: src/builtin.md
+msgid "// 1 + 2 = 3\n"
+msgstr "// 1 + 2 = 3\n"
+
+#: src/builtin.md
+msgid "\"{{{}}}\""
+msgstr "\"{{{}}}\""
+
+#: src/builtin.md
+#: src/exception.md
+#: src/json.md
+msgid "\"a\""
+msgstr "\"a\""
+
+#: src/builtin.md
+msgid "// {a}\n"
+msgstr "// {a}\n"
+
+#: src/builtin.md
+msgid "To show a variable, you can also write its name in `{}`. To show the value of an expression, such as a field, pass it as an argument."
+msgstr "変数を表示する時は、`{}`の中に変数の名前を書くこともできます。フィールドなどの、式の値を表示する時は、引数に渡します。"
+
+#: src/builtin.md
+msgid "\"Adelie\""
+msgstr "\"Adelie\""
+
+#: src/builtin.md
+msgid "\"{name}: {age}\""
+msgstr "\"{name}: {age}\""
+
+#: src/builtin.md
+msgid "// Adelie: 3\n"
+msgstr "// Adelie: 3\n"
+
+#: src/builtin.md
+msgid "\"{name}: {}\""
+msgstr "\"{name}: {}\""
+
+#: src/builtin.md
+msgid "// Adelie: 4\n"
+msgstr "// Adelie: 4\n"
+
+#: src/builtin.md
+msgid "Numbers are always shown in the same way, such as `-1.5`, regardless of the regional settings (the culture of .NET) of the computer. This also applies to `to_string()`, `panic!` and `assert_eq!`. Only when you call a function of .NET yourself, such as `ToString`, the result depends on the settings."
+msgstr "数値は、コンピューターの地域の設定(.NETのカルチャ)に関係なく、いつも`-1.5`のような同じ形で表示します。`to_string()`、`panic!`、`assert_eq!`でも同じです。`ToString`などの.NETの関数を自分で呼び出した場合だけは、結果が設定によって変わります。"
+
+#: src/builtin.md
+msgid "Specifiers such as `{:?}` and `{0}` are not supported yet. To specify the number of digits and so on, use `ToString` or `String.Format` of .NET."
+msgstr "`{:?}`や`{0}`のような指定には、まだ対応していません。桁数などを指定するには、.NETの`ToString`や`String.Format`を使います。"
+
+#: src/builtin.md
+#: src/primitive/f64.md
+msgid "\"F2\""
+msgstr "\"F2\""
+
+#: src/builtin.md
+#: src/primitive/f64.md
+msgid "// 3.14\n"
+msgstr "// 3.14\n"
+
+#: src/builtin.md
+msgid "\"{0:D5}\""
+msgstr "\"{0:D5}\""
+
+#: src/builtin.md
+msgid "// 00042\n"
+msgstr "// 00042\n"
+
+#: src/builtin.md
+#: src/cmp.md
+#: src/fs.md
+#: src/http.md
+#: src/io.md
+#: src/iter.md
+#: src/json.md
+#: src/mem.md
+#: src/net.md
+#: src/ops.md
+#: src/thread.md
+#: src/time.md
+#: src/vec.md
+#: src/webview.md
+msgid "Item"
+msgstr "項目"
+
+#: src/builtin.md
+msgid "[`print!`](#print)"
+msgstr "[`print!`](#print)"
+
+#: src/builtin.md
+msgid "Writes to the standard output."
+msgstr "標準出力に書き込みます。"
+
+#: src/builtin.md
+msgid "[`println!`](#println)"
+msgstr "[`println!`](#println)"
+
+#: src/builtin.md
+msgid "Writes to the standard output, and adds a line break."
+msgstr "標準出力に書き込み、改行します。"
+
+#: src/builtin.md
+msgid "[`read_line!`](#read_line)"
+msgstr "[`read_line!`](#read_line)"
+
+#: src/builtin.md
+msgid "Reads a line from the standard input. It waits until the line is entered."
+msgstr "標準入力から1行を読み込みます。入力されるまで待ちます。"
+
+#: src/builtin.md
+msgid "[`panic!`](#panic)"
+msgstr "[`panic!`](#panic)"
+
+#: src/builtin.md
+msgid "Exits the program because of an error that cannot be handled."
+msgstr "処理できないエラーが起きた時に、プログラムを終了します。"
+
+#: src/builtin.md
+msgid "[`assert!`](#assert)"
+msgstr "[`assert!`](#assert)"
+
+#: src/builtin.md
+msgid "Checks that `condition` is `true`. If it is not, it `panic!`s."
+msgstr "`condition`が`true`であることを確認します。そうでない場合は、`panic!`します。"
+
+#: src/builtin.md
+msgid "[`assert_eq!`](#assert_eq)"
+msgstr "[`assert_eq!`](#assert_eq)"
+
+#: src/builtin.md
+msgid "Checks that two values are equal. If they are not, it `panic!`s."
+msgstr "2つの値が等しいことを確認します。等しくない場合は、`panic!`します。"
+
+#: src/builtin.md
+msgid "[`include_str!`](#include_str)"
+msgstr "[`include_str!`](#include_str)"
+
+#: src/builtin.md
+msgid "Embeds the text of a file in the program at compile time."
+msgstr "ファイルの文字列を、コンパイル時にプログラムに埋め込みます。"
+
+#: src/builtin.md
+msgid "[`include_bytes!`](#include_bytes)"
+msgstr "[`include_bytes!`](#include_bytes)"
+
+#: src/builtin.md
+msgid "Embeds the content of a file in the program at compile time."
+msgstr "ファイルの内容を、コンパイル時にプログラムに埋め込みます。"
+
+#: src/builtin.md
+msgid "[`include_dir!`](#include_dir)"
+msgstr "[`include_dir!`](#include_dir)"
+
+#: src/builtin.md
+msgid "Embeds all files in a directory and its subdirectories in the program at compile time."
+msgstr "ディレクトリとそのサブディレクトリにある全てのファイルを、コンパイル時にプログラムに埋め込みます。"
+
+#: src/builtin.md
+msgid "`print!`"
+msgstr "`print!`"
+
+#: src/builtin.md
+msgid "The arguments are the same as those of [`println!`](#println), but it does not add a line break."
+msgstr "引数は[`println!`](#println)と同じですが、改行しません。"
+
+#: src/builtin.md
+#: src/net.md
+msgid "\"hello\""
+msgstr "\"hello\""
+
+#: src/builtin.md
+msgid "\"{}\""
+msgstr "\"{}\""
+
+#: src/builtin.md
+msgid "`println!`"
+msgstr "`println!`"
+
+#: src/builtin.md
+msgid "Arguments"
+msgstr "引数"
+
+#: src/builtin.md
+msgid "`println!()`"
+msgstr "`println!()`"
+
+#: src/builtin.md
+msgid "Writes only a line break"
+msgstr "改行だけを書き込む"
+
+#: src/builtin.md
+msgid "`println!(value)`"
+msgstr "`println!(value)`"
+
+#: src/builtin.md
+msgid "Writes `value`. Its type must implement [`Display`](fmt.md#display), or be a type of .NET"
+msgstr "`value`を書き込む。型は、[`Display`](fmt.md#display)を実装しているか、.NETの型である必要がある"
+
+#: src/builtin.md
+msgid "`println!(format, ..)`"
+msgstr "`println!(format, ..)`"
+
+#: src/builtin.md
+msgid "Writes the text in which `{}` are replaced with the other arguments. See [Format](#format)"
+msgstr "`{}`をその他の引数で置き換えた文字列を書き込む。詳しくは[フォーマット](#フォーマット)を参照"
+
+#: src/builtin.md
+#: src/net.md
+msgid "// hello\n"
+msgstr "// hello\n"
+
+#: src/builtin.md
+#: src/exception.md
+msgid "// 42\n"
+msgstr "// 42\n"
+
+#: src/builtin.md
+msgid "`read_line!`"
+msgstr "`read_line!`"
+
+#: src/builtin.md
+msgid "`panic!`"
+msgstr "`panic!`"
+
+#: src/builtin.md
+msgid "It shows the message and its position, and exits the program with the code `101`. The arguments are the same as those of [`println!`](#println). Without arguments, it shows `explicit panic`."
+msgstr "メッセージとその位置を表示し、終了コード`101`でプログラムを終了します。引数は[`println!`](#println)と同じです。引数がない場合は、`explicit panic`と表示します。"
+
+#: src/builtin.md
+msgid "\"panic with a message: {}\""
+msgstr "\"panic with a message: {}\""
+
+#: src/builtin.md
+msgid "`assert!`"
+msgstr "`assert!`"
+
+#: src/builtin.md
+msgid "The message contains the expression as it is written."
+msgstr "メッセージには、書いた式がそのまま表示されます。"
+
+#: src/builtin.md
+msgid "`assert_eq!`"
+msgstr "`assert_eq!`"
+
+#: src/builtin.md
+msgid "The values are compared with [`Eq`](cmp.md#eq) if the type implements it. Otherwise, they are compared with the `Equals` method of .NET."
+msgstr "型が[`Eq`](cmp.md#eq)を実装している場合は、それを使って比較します。実装していない場合は、.NETの`Equals`メソッドで比較します。"
+
+#: src/builtin.md
+msgid "The message contains both values. If the type does not implement [`Display`](fmt.md#display), the result of the `ToString` method of .NET is shown."
+msgstr "メッセージには、両方の値が表示されます。型が[`Display`](fmt.md#display)を実装していない場合は、.NETの`ToString`メソッドの結果を表示します。"
+
+#: src/builtin.md
+msgid "`include_str!`"
+msgstr "`include_str!`"
+
+#: src/builtin.md
+msgid "The file is not needed to run the program. It is a compile error if the file is not in UTF-8."
+msgstr "プログラムを実行する時に、そのファイルは必要ありません。ファイルがUTF-8でない場合は、コンパイルエラーになります。"
+
+#: src/builtin.md
+msgid "\"help.txt\""
+msgstr "\"help.txt\""
+
+#: src/builtin.md
+#: src/embed.md
+msgid "\"assets\""
+msgstr "\"assets\""
+
+#: src/builtin.md
+msgid "\"images/logo.png\""
+msgstr "\"images/logo.png\""
+
+#: src/builtin.md
+msgid "\"{} bytes\""
+msgstr "\"{} bytes\""
+
+#: src/builtin.md
+msgid "\"not found\""
+msgstr "\"not found\""
+
+#: src/builtin.md
+msgid "Write the path as a string literal. It is relative to the directory of the source file, and separated by `/`."
+msgstr "パスは、文字列リテラルで書きます。ソースファイルのあるディレクトリからの相対パスで、`/`で区切ります。"
+
+#: src/builtin.md
+msgid "To prevent unrelated files from being embedded when you compile a program written by someone else, there are the following restrictions. They also apply to [`include_bytes!`](#include_bytes) and [`include_dir!`](#include_dir)."
+msgstr "他の人が書いたプログラムをコンパイルした時に、無関係なファイルが埋め込まれないように、次の制限があります。[`include_bytes!`](#include_bytes)と[`include_dir!`](#include_dir)も同じです。"
+
+#: src/builtin.md
+msgid "Only the files in the directory of the first source file, or in its subdirectories, can be embedded"
+msgstr "最初のソースファイルと同じディレクトリか、その中のディレクトリにあるファイルだけを埋め込める"
+
+#: src/builtin.md
+msgid "Symbolic links cannot be embedded"
+msgstr "シンボリックリンクは埋め込めない"
+
+#: src/builtin.md
+msgid "The total size of the files is limited to 256 MiB"
+msgstr "ファイルの合計の大きさは、256 MiBまで"
+
+#: src/builtin.md
+msgid "Anyone who has the program can take the files out of it, so do not embed secrets such as passwords. If you embed files made by others, follow their licenses when you distribute the program."
+msgstr "プログラムを持っている人は、埋め込んだファイルを取り出せます。パスワードなどの秘密の情報は埋め込まないでください。他の人が作ったファイルを埋め込んだプログラムを配布する場合は、そのファイルのライセンスに従ってください。"
+
+#: src/builtin.md
+msgid "`include_bytes!`"
+msgstr "`include_bytes!`"
+
+#: src/builtin.md
+msgid "See [`include_str!`](#include_str) for the files that can be embedded."
+msgstr "埋め込めるファイルについては、[`include_str!`](#include_str)を見てください。"
+
+#: src/builtin.md
+msgid "`include_dir!`"
+msgstr "`include_dir!`"
+
+#: src/builtin.md
+msgid "The files and directories whose names start with `.`, such as `.env` and `.git`, are ignored. It cannot embed the directory of the first source file itself. See [`include_str!`](#include_str) for the other restrictions."
+msgstr "`.env`や`.git`のように、名前が`.`で始まるファイルとディレクトリは無視します。最初のソースファイルがあるディレクトリ自体は、埋め込めません。その他の制限については、[`include_str!`](#include_str)を見てください。"
+
+#: src/boxed.md
+msgid "`Box`"
+msgstr "`Box`"
+
+#: src/boxed.md
+msgid "A value on the heap."
+msgstr "ヒープに置く値です。"
+
+#: src/boxed.md
+msgid "It is used for types that contain themselves, because the size of a `Box` does not depend on its content. See [Box type](../syntax/data-types.html#box-type) for how to use it."
+msgstr "`Box`の大きさは中身によって変わらないので、自分自身を含む型に使います。使い方は、[Box型](../syntax/data-types.html#box型)を見てください。"
+
+#: src/boxed.md
+msgid "// 43\n"
+msgstr "// 43\n"
+
+#: src/boxed.md
+msgid "`Box::new`"
+msgstr "`Box::new`"
+
+#: src/boxed.md
+msgid "Puts `value` on the heap."
+msgstr "`value`をヒープに置きます。"
+
+#: src/boxed.md
+#: src/fs.md
+#: src/http.md
+#: src/io.md
+#: src/iter.md
+#: src/json.md
+#: src/net.md
+#: src/ops.md
+#: src/option.md
+#: src/result.md
+#: src/vec.md
+#: src/primitive/i32.md
+#: src/primitive/i8.md
+#: src/primitive/i16.md
+#: src/primitive/u8.md
+#: src/primitive/u16.md
+#: src/primitive/u32.md
+#: src/primitive/u64.md
+#: src/primitive/i64.md
+#: src/primitive/f32.md
+#: src/primitive/f64.md
+#: src/primitive/bool.md
+#: src/primitive/char.md
+#: src/primitive/string.md
+msgid "Trait implementations"
+msgstr "実装しているトレイト"
+
+#: src/clone.md
+msgid "`Clone`"
+msgstr "`Clone`"
+
+#: src/clone.md
+msgid "Types whose values can be duplicated."
+msgstr "値を複製できる型です。"
+
+#: src/clone.md
+msgid "The types that implement [`Copy`](marker.md#copy) implement it automatically. To implement it for your type, write `#[derive(Clone)]` if every field implements it."
+msgstr "[`Copy`](marker.md#copy)を実装している型は、自動的に実装します。自分の型に実装するには、全てのフィールドが実装している場合は、`#[derive(Clone)]`と書きます。"
+
+#: src/clone.md
+msgid "\"Alice\""
+msgstr "\"Alice\""
+
+#: src/clone.md
+msgid "\"Bob\""
+msgstr "\"Bob\""
+
+#: src/clone.md
+#: src/fs.md
+#: src/mem.md
+#: src/primitive/string.md
+msgid "// 2\n"
+msgstr "// 2\n"
+
+#: src/clone.md
+#: src/mem.md
+msgid "// 1\n"
+msgstr "// 1\n"
+
+#: src/clone.md
+msgid "`Clone::clone`"
+msgstr "`Clone::clone`"
+
+#: src/clone.md
+msgid "Returns another value that is the same as `self`."
+msgstr "`self`と同じ、別の値を返します。"
+
+#: src/clone.md
+#: src/cmp.md
+#: src/default.md
+#: src/fmt.md
+#: src/iter.md
+#: src/json.md
+#: src/marker.md
+#: src/ops.md
+msgid "Implementors"
+msgstr "実装している型"
+
+#: src/cmp.md
+msgid "[`Ordering`](#ordering)"
+msgstr "[`Ordering`](#ordering)"
+
+#: src/cmp.md
+msgid "The result of a comparison with `Ord::cmp`."
+msgstr "`Ord::cmp`で比較した結果です。"
+
+#: src/cmp.md
+msgid "[`Eq`](#eq)"
+msgstr "[`Eq`](#eq)"
+
+#: src/cmp.md
+msgid "Types that can be compared with `==` and `!=`."
+msgstr "`==`と`!=`で比較できる型です。"
+
+#: src/cmp.md
+msgid "[`Ord`](#ord)"
+msgstr "[`Ord`](#ord)"
+
+#: src/cmp.md
+msgid "Types that can be ordered, and compared with `<`, `>`, `<=` and `>=`."
+msgstr "順序があり、`<`、`>`、`<=`、`>=`で比較できる型です。"
+
+#: src/cmp.md
+msgid "`Ordering`"
+msgstr "`Ordering`"
+
+#: src/cmp.md
+msgid "The result of a comparison with [`Ord::cmp`](#ordcmp)."
+msgstr "[`Ord::cmp`](#ordcmp)で比較した結果です。"
+
+#: src/cmp.md
+msgid "`Less`: The left side is smaller."
+msgstr "`Less`: 左側の方が小さいです。"
+
+#: src/cmp.md
+msgid "`Equal`: Both sides are equal."
+msgstr "`Equal`: 両方が等しいです。"
+
+#: src/cmp.md
+msgid "`Greater`: The left side is larger."
+msgstr "`Greater`: 左側の方が大きいです。"
+
+#: src/cmp.md
+msgid "`Ordering::reverse`"
+msgstr "`Ordering::reverse`"
+
+#: src/cmp.md
+msgid "Reverses the order."
+msgstr "順序を逆にします。"
+
+#: src/cmp.md
+msgid "`Ordering::then`"
+msgstr "`Ordering::then`"
+
+#: src/cmp.md
+msgid "Returns `other` if `self` is `Equal`, and `self` otherwise."
+msgstr "`self`が`Equal`の場合は`other`を、それ以外の場合は`self`を返します。"
+
+#: src/cmp.md
+msgid "It is used to compare the next field if the first one is the same."
+msgstr "最初のフィールドが同じ場合に、次のフィールドを比較するために使います。"
+
+#: src/cmp.md
+msgid "`Eq`"
+msgstr "`Eq`"
+
+#: src/cmp.md
+msgid "To implement it for your type, write `#[derive(Eq)]` if every field implements it."
+msgstr "自分の型に実装するには、全てのフィールドが実装している場合は、`#[derive(Eq)]`と書きます。"
+
+#: src/cmp.md
+msgid "`f32` and `f64` implement it so that `NaN` is equal to itself, unlike `==` for numbers."
+msgstr "`f32`と`f64`の実装では、数値の`==`と違い、`NaN`は自分自身と等しくなります。"
+
+#: src/cmp.md
+msgid "`Eq::eq`"
+msgstr "`Eq::eq`"
+
+#: src/cmp.md
+msgid "Returns whether `self` and `other` are equal."
+msgstr "`self`と`other`が等しいかを返します。"
+
+#: src/cmp.md
+msgid "`Ord`"
+msgstr "`Ord`"
+
+#: src/cmp.md
+msgid "To implement it for your type, write `#[derive(Eq, Ord)]` if every field implements it. The fields are compared from the first one."
+msgstr "自分の型に実装するには、全てのフィールドが実装している場合は、`#[derive(Eq, Ord)]`と書きます。フィールドは、最初のものから順番に比較します。"
+
+#: src/cmp.md
+msgid "A `string` is compared by the codes of the UTF-16 characters, so `\"B\"` is smaller than `\"a\"`"
+msgstr "`string`は、UTF-16の文字コードで比較するので、`\"B\"`は`\"a\"`より小さい"
+
+#: src/cmp.md
+msgid "`false` is smaller than `true`"
+msgstr "`false`は`true`より小さい"
+
+#: src/cmp.md
+msgid "For `f32` and `f64`, `NaN` is the smallest, and equal to itself, unlike `<` for numbers"
+msgstr "`f32`と`f64`では、数値の`<`と違い、`NaN`は最も小さく、自分自身と等しい"
+
+#: src/cmp.md
+msgid "`Ord::cmp`"
+msgstr "`Ord::cmp`"
+
+#: src/cmp.md
+msgid "Compares `self` with `other`."
+msgstr "`self`を`other`と比較します。"
+
+#: src/cmp.md
+msgid "If `self == other`, it must return `Ordering::Equal`."
+msgstr "`self == other`の場合は、`Ordering::Equal`を返す必要があります。"
+
+#: src/default.md
+msgid "`Default`"
+msgstr "`Default`"
+
+#: src/default.md
+msgid "Types that have a default value."
+msgstr "既定値がある型です。"
+
+#: src/default.md
+msgid "It is `0` for numbers, `false` for `bool`, `\"\"` for `string`, and `None` for `Option`. To implement it for your type, write `#[derive(Default)]` if every field implements it."
+msgstr "既定値は、数値は`0`、`bool`は`false`、`string`は`\"\"`、`Option`は`None`です。自分の型に実装するには、全てのフィールドが実装している場合は、`#[derive(Default)]`と書きます。"
+
+#: src/default.md
+#: src/mem.md
+msgid "// 0\n"
+msgstr "// 0\n"
+
+#: src/default.md
+msgid "// False\n"
+msgstr "// False\n"
+
+#: src/default.md
+msgid "`Default::default`"
+msgstr "`Default::default`"
+
+#: src/default.md
+msgid "Returns the default value."
+msgstr "既定値を返します。"
+
+#: src/embed.md
+msgid "`Dir`"
+msgstr "`Dir`"
+
+#: src/embed.md
+msgid "A directory embedded in the program with [`include_dir!`](builtin.md#include_dir)."
+msgstr "[`include_dir!`](builtin.md#include_dir)でプログラムに埋め込んだディレクトリです。"
+
+#: src/embed.md
+msgid "The paths are relative to the embedded directory and separated by `/`, such as `images/logo.png`. Upper and lower case letters are distinguished."
+msgstr "パスは、`images/logo.png`のように、埋め込んだディレクトリからの相対パスを`/`で区切ったものです。大文字と小文字は区別します。"
+
+#: src/embed.md
+msgid "\"{path}: {} bytes\""
+msgstr "\"{path}: {} bytes\""
+
+#: src/embed.md
+msgid "`Dir::get`"
+msgstr "`Dir::get`"
+
+#: src/embed.md
+msgid "Returns the content of the file at `path`, or `None` if there is no such file."
+msgstr "`path`にあるファイルの内容を返します。ファイルがない場合は、`None`を返します。"
+
+#: src/embed.md
+msgid "`Dir::contains`"
+msgstr "`Dir::contains`"
+
+#: src/embed.md
+msgid "Returns whether there is a file at `path`."
+msgstr "`path`にファイルがあるかを返します。"
+
+#: src/embed.md
+msgid "`Dir::paths`"
+msgstr "`Dir::paths`"
+
+#: src/embed.md
+msgid "Returns the paths of all files, in order."
+msgstr "全てのファイルのパスを、順番に返します。"
+
+#: src/env.md
+msgid "`args`"
+msgstr "`args`"
+
+#: src/env.md
+msgid "Returns the command line arguments. The first element is the path of the program itself."
+msgstr "コマンドライン引数を返します。最初の要素は、プログラム自体のパスです。"
+
+#: src/exception.md
+msgid "`catch`"
+msgstr "`catch`"
+
+#: src/exception.md
+msgid "Calls `f`, and returns its result as `Ok`. If a .NET exception is thrown, returns it as `Err`."
+msgstr "`f`を呼び出し、その結果を`Ok`で返します。.NETの例外が発生した場合は、それを`Err`で返します。"
+
+#: src/exception.md
+msgid "Without it, an exception exits the program. See [Exceptions](../syntax/dotnet-library.html#exceptions) for details. `panic!` is not an exception, so it always exits the program."
+msgstr "これを使わない場合は、例外が発生するとプログラムが終了します。詳しくは、[例外](../syntax/dotnet-library.html#例外)を見てください。`panic!`は例外ではないので、常にプログラムを終了します。"
+
+#: src/exception.md
+msgid "\"42\""
+msgstr "\"42\""
+
+#: src/fmt.md
+msgid "`Display`"
+msgstr "`Display`"
+
+#: src/fmt.md
+msgid "Types that can be shown with `println!` and so on."
+msgstr "`println!`などで表示できる型です。"
+
+#: src/fmt.md
+msgid "\"(\""
+msgstr "\"(\""
+
+#: src/fmt.md
+#: src/primitive/string.md
+msgid "\", \""
+msgstr "\", \""
+
+#: src/fmt.md
+msgid "\")\""
+msgstr "\")\""
+
+#: src/fmt.md
+msgid "// (1, 2)\n"
+msgstr "// (1, 2)\n"
+
+#: src/fmt.md
+msgid "`Display::to_string`"
+msgstr "`Display::to_string`"
+
+#: src/fmt.md
+msgid "Returns the text that represents the value."
+msgstr "値を表す文字列を返します。"
+
+#: src/fs.md
+msgid "The functions return the error as a [`std::io::Error`](io.md#error)."
+msgstr "関数は、エラーを[`std::io::Error`](io.md#error)で返します。"
+
+#: src/fs.md
+msgid "\"fruits.txt\""
+msgstr "\"fruits.txt\""
+
+#: src/fs.md
+msgid "\"cannot count: {error}\""
+msgstr "\"cannot count: {error}\""
+
+#: src/fs.md
+#: src/net.md
+msgid "\"\""
+msgstr "\"\""
+
+#: src/fs.md
+msgid "\"apple\\n\\n\""
+msgstr "\"apple\\n\\n\""
+
+#: src/fs.md
+msgid "\"banana\\n\""
+msgstr "\"banana\\n\""
+
+#: src/fs.md
+msgid "[`read_to_string`](#read_to_string)"
+msgstr "[`read_to_string`](#read_to_string)"
+
+#: src/fs.md
+msgid "Returns the whole text of the file."
+msgstr "ファイルの全ての文字列を返します。"
+
+#: src/fs.md
+msgid "[`write`](#write)"
+msgstr "[`write`](#write)"
+
+#: src/fs.md
+msgid "Writes `text` to the file. If the file exists, its original content is removed."
+msgstr "`text`をファイルに書き込みます。ファイルがある場合は、元の内容を消します。"
+
+#: src/fs.md
+msgid "[`copy`](#copy)"
+msgstr "[`copy`](#copy)"
+
+#: src/fs.md
+msgid "Copies the file. If `to` exists, it is overwritten."
+msgstr "ファイルをコピーします。`to`がある場合は、上書きします。"
+
+#: src/fs.md
+msgid "[`rename`](#rename)"
+msgstr "[`rename`](#rename)"
+
+#: src/fs.md
+msgid "Renames or moves the file or the directory. If `to` is an existing file, it is overwritten."
+msgstr "ファイルやディレクトリの名前を変えるか、移動します。`to`が既にあるファイルの場合は、上書きします。"
+
+#: src/fs.md
+msgid "[`remove_file`](#remove_file)"
+msgstr "[`remove_file`](#remove_file)"
+
+#: src/fs.md
+msgid "Removes the file."
+msgstr "ファイルを削除します。"
+
+#: src/fs.md
+msgid "[`create_dir_all`](#create_dir_all)"
+msgstr "[`create_dir_all`](#create_dir_all)"
+
+#: src/fs.md
+msgid "Creates the directory, together with the directories that contain it. If it already exists, nothing happens."
+msgstr "ディレクトリを、それを含むディレクトリと一緒に作ります。既にある場合は、何もしません。"
+
+#: src/fs.md
+msgid "[`exists`](#exists)"
+msgstr "[`exists`](#exists)"
+
+#: src/fs.md
+msgid "Returns whether there is a file or a directory at `path`."
+msgstr "`path`に、ファイルかディレクトリがあるかを返します。"
+
+#: src/fs.md
+msgid "[`File`](#file)"
+msgstr "[`File`](#file)"
+
+#: src/fs.md
+msgid "An open file. It is closed when it is dropped, so you do not need to close it yourself."
+msgstr "開いたファイルです。`drop`される時に閉じるので、自分で閉じる必要はありません。"
+
+#: src/fs.md
+msgid "[`Lines`](#lines)"
+msgstr "[`Lines`](#lines)"
+
+#: src/fs.md
+msgid "The iterator created by `File::lines`."
+msgstr "`File::lines`が作るイテレータです。"
+
+#: src/fs.md
+msgid "`read_to_string`"
+msgstr "`read_to_string`"
+
+#: src/fs.md
+msgid "`write`"
+msgstr "`write`"
+
+#: src/fs.md
+msgid "`copy`"
+msgstr "`copy`"
+
+#: src/fs.md
+msgid "`rename`"
+msgstr "`rename`"
+
+#: src/fs.md
+msgid "`remove_file`"
+msgstr "`remove_file`"
+
+#: src/fs.md
+msgid "`create_dir_all`"
+msgstr "`create_dir_all`"
+
+#: src/fs.md
+msgid "`exists`"
+msgstr "`exists`"
+
+#: src/fs.md
+msgid "`File`"
+msgstr "`File`"
+
+#: src/fs.md
+msgid "An open file. It is closed when it is [dropped](../syntax/ownership.html#dropping-values), so you do not need to close it yourself."
+msgstr "開いたファイルです。[`drop`](../syntax/ownership.html#値の破棄)される時に閉じるので、自分で閉じる必要はありません。"
+
+#: src/fs.md
+msgid "If the text cannot be written when the file is closed, a .NET exception is thrown. Call [`flush`](#fileflush) at the end to receive the error as a `Result`."
+msgstr "ファイルを閉じる時に、文字列を書き込めなかった場合は、.NETの例外が発生します。エラーを`Result`で受け取るには、最後に[`flush`](#fileflush)を呼び出してください。"
+
+#: src/fs.md
+msgid "`File::open`"
+msgstr "`File::open`"
+
+#: src/fs.md
+msgid "Opens the file for reading."
+msgstr "ファイルを読み込むために開きます。"
+
+#: src/fs.md
+msgid "`File::create`"
+msgstr "`File::create`"
+
+#: src/fs.md
+msgid "Opens the file for writing. If the file exists, its original content is removed."
+msgstr "ファイルを書き込むために開きます。ファイルがある場合は、元の内容を消します。"
+
+#: src/fs.md
+msgid "`File::append`"
+msgstr "`File::append`"
+
+#: src/fs.md
+msgid "Opens the file for adding text to the end. If the file does not exist, it is created."
+msgstr "ファイルの末尾に文字列を加えるために開きます。ファイルがない場合は、作ります。"
+
+#: src/fs.md
+msgid "`File::read_line`"
+msgstr "`File::read_line`"
+
+#: src/fs.md
+msgid "Reads the next line, without the line break (`\\n` or `\\r\\n`). Returns `None` at the end of the file."
+msgstr "次の行を、改行(`\\n`か`\\r\\n`)を除いて読み込みます。ファイルの終わりでは、`None`を返します。"
+
+#: src/fs.md
+msgid "`File::read_to_string`"
+msgstr "`File::read_to_string`"
+
+#: src/fs.md
+msgid "Reads the rest of the text."
+msgstr "残りの文字列を読み込みます。"
+
+#: src/fs.md
+msgid "`File::lines`"
+msgstr "`File::lines`"
+
+#: src/fs.md
+msgid "Creates an iterator that reads the rest of the file line by line."
+msgstr "残りを1行ずつ読み込むイテレータを作ります。"
+
+#: src/fs.md
+msgid "`File::write`"
+msgstr "`File::write`"
+
+#: src/fs.md
+msgid "Writes `text`. It does not add a line break."
+msgstr "`text`を書き込みます。改行は加えません。"
+
+#: src/fs.md
+msgid "If it fails, the file is closed."
+msgstr "失敗した場合は、ファイルを閉じます。"
+
+#: src/fs.md
+msgid "`File::flush`"
+msgstr "`File::flush`"
+
+#: src/fs.md
+msgid "Writes the text that is still in memory to the file. This is also done when the file is closed."
+msgstr "まだメモリにある文字列を、ファイルに書き込みます。ファイルを閉じる時にも行います。"
+
+#: src/fs.md
+msgid "`Lines`"
+msgstr "`Lines`"
+
+#: src/fs.md
+msgid "The iterator created by [`File::lines`](#filelines)."
+msgstr "[`File::lines`](#filelines)が作るイテレータです。"
+
+#: src/http.md
+msgid "With [`std::json`](json.md), you can send and receive the values of your types."
+msgstr "[`std::json`](json.md)と組み合わせると、自分の型の値を送受信できます。"
+
+#: src/http.md
+msgid "\"{count} left\""
+msgstr "\"{count} left\""
+
+#: src/http.md
+msgid "\"cannot update the list: {error}\""
+msgstr "\"cannot update the list: {error}\""
+
+#: src/http.md
+msgid "\"Read the docs\""
+msgstr "\"Read the docs\""
+
+#: src/http.md
+msgid "\"https://example.com/todos\""
+msgstr "\"https://example.com/todos\""
+
+#: src/http.md
+msgid "Behavior"
+msgstr "動作"
+
+#: src/http.md
+msgid "The certificate of the server is always checked with HTTPS, and this cannot be disabled."
+msgstr "HTTPSでは、サーバーの証明書を必ず検査します。無効にすることはできません。"
+
+#: src/http.md
+msgid "Redirects are followed up to 10 times, but not from HTTPS to HTTP. When the server, the port or the scheme changes, only the headers `Accept`, `Accept-Language`, `Content-Type` and `User-Agent` are sent, because the others may contain secrets."
+msgstr "転送には、10回まで従います。ただし、HTTPSからHTTPへの転送には従いません。サーバー、ポート、スキームのどれかが変わる場合は、`Accept`、`Accept-Language`、`Content-Type`、`User-Agent`のヘッダーだけを送ります。他のヘッダーは、秘密の値を含むかもしれないからです。"
+
+#: src/http.md
+msgid "Cookies are not saved. To send them, use [`header`](#requestheader)."
+msgstr "クッキーは保存しません。送る場合は、[`header`](#requestheader)を使ってください。"
+
+#: src/http.md
+msgid "Compressed responses are decompressed."
+msgstr "圧縮された応答は、元に戻します。"
+
+#: src/http.md
+msgid "`User-Agent` is `adelie` by default. To change it, use [`header`](#requestheader)."
+msgstr "`User-Agent`は、既定では`adelie`です。変える場合は、[`header`](#requestheader)を使ってください。"
+
+#: src/http.md
+msgid "The proxy server that is set in Windows, or in environment variables such as `HTTPS_PROXY`, is used."
+msgstr "Windowsの設定や、`HTTPS_PROXY`などの環境変数で指定された、プロキシサーバーを使います。"
+
+#: src/http.md
+msgid "To do something else, such as receiving large files little by little, use `System::Net::Http::HttpClient` of [.NET](../syntax/dotnet-library.html)."
+msgstr "大きなファイルを少しずつ受け取るなど、他のことをする場合は、[.NET](../syntax/dotnet-library.html)の`System::Net::Http::HttpClient`を使ってください。"
+
+#: src/http.md
+msgid "[`get`](#get)"
+msgstr "[`get`](#get)"
+
+#: src/http.md
+msgid "Receives the data at `url`. It is the same as `Request::get(url).send()`."
+msgstr "`url`のデータを受け取ります。`Request::get(url).send()`と同じです。"
+
+#: src/http.md
+msgid "[`Request`](#request)"
+msgstr "[`Request`](#request)"
+
+#: src/http.md
+msgid "A request to a server."
+msgstr "サーバーへの要求です。"
+
+#: src/http.md
+msgid "[`Response`](#response)"
+msgstr "[`Response`](#response)"
+
+#: src/http.md
+msgid "The response of a server."
+msgstr "サーバーの応答です。"
+
+#: src/http.md
+#: src/io.md
+msgid "[`ErrorKind`](#errorkind)"
+msgstr "[`ErrorKind`](#errorkind)"
+
+#: src/http.md
+#: src/io.md
+msgid "The kind of an `Error`."
+msgstr "`Error`の種類です。"
+
+#: src/http.md
+#: src/io.md
+#: src/json.md
+msgid "[`Error`](#error)"
+msgstr "[`Error`](#error)"
+
+#: src/http.md
+msgid "The error of the communication. `println!` shows its message."
+msgstr "通信のエラーです。`println!`でメッセージを表示できます。"
+
+#: src/http.md
+msgid "`get`"
+msgstr "`get`"
+
+#: src/http.md
+msgid "`Request`"
+msgstr "`Request`"
+
+#: src/http.md
+msgid "The functions other than [`send`](#requestsend) move the request and return it, so you can call them one after another. If a value is not correct, `send` returns an `Err`."
+msgstr "[`send`](#requestsend)以外の関数は、要求を移動して返すので、続けて呼び出せます。正しくない値があった場合は、`send`が`Err`を返します。"
+
+#: src/http.md
+msgid "\"https://example.com/search\""
+msgstr "\"https://example.com/search\""
+
+#: src/http.md
+msgid "\"q\""
+msgstr "\"q\""
+
+#: src/http.md
+msgid "// https://example.com/search?q=..\n"
+msgstr "// https://example.com/search?q=..\n"
+
+#: src/http.md
+msgid "\"Authorization\""
+msgstr "\"Authorization\""
+
+#: src/http.md
+msgid "\"Bearer \""
+msgstr "\"Bearer \""
+
+#: src/http.md
+msgid "Do not write secrets such as API keys in the source, because they can be read from the executable file."
+msgstr "APIキーなどの秘密の値を、ソースコードに書かないでください。実行ファイルから読み取れます。"
+
+#: src/http.md
+msgid "`Request::new`"
+msgstr "`Request::new`"
+
+#: src/http.md
+msgid "Creates a request with any method, such as `\"HEAD\"`. `url` begins with `https://` or `http://`."
+msgstr "`\"HEAD\"`などの、任意のメソッドの要求を作ります。`url`は、`https://`か`http://`で始まります。"
+
+#: src/http.md
+msgid "`Request::get`"
+msgstr "`Request::get`"
+
+#: src/http.md
+msgid "Creates a request that receives data."
+msgstr "データを受け取る要求を作ります。"
+
+#: src/http.md
+msgid "`Request::post`"
+msgstr "`Request::post`"
+
+#: src/http.md
+msgid "Creates a request that sends data."
+msgstr "データを送る要求を作ります。"
+
+#: src/http.md
+msgid "`Request::put`"
+msgstr "`Request::put`"
+
+#: src/http.md
+msgid "Creates a request with the method `PUT`."
+msgstr "メソッドが`PUT`の要求を作ります。"
+
+#: src/http.md
+msgid "`Request::patch`"
+msgstr "`Request::patch`"
+
+#: src/http.md
+msgid "Creates a request with the method `PATCH`."
+msgstr "メソッドが`PATCH`の要求を作ります。"
+
+#: src/http.md
+msgid "`Request::delete`"
+msgstr "`Request::delete`"
+
+#: src/http.md
+msgid "Creates a request with the method `DELETE`."
+msgstr "メソッドが`DELETE`の要求を作ります。"
+
+#: src/http.md
+msgid "`Request::query`"
+msgstr "`Request::query`"
+
+#: src/http.md
+msgid "Adds `name=value` to the end of the URL. Characters such as `&` are converted."
+msgstr "URLの末尾に`name=value`を加えます。`&`などの文字は変換します。"
+
+#: src/http.md
+msgid "Use this function instead of joining the text to the URL. Otherwise, characters such as `&` in the text can change the meaning of the URL."
+msgstr "文字列をURLにつなげずに、この関数を使ってください。つなげると、文字列に含まれる`&`などの文字で、URLの意味が変わる場合があります。"
+
+#: src/http.md
+msgid "`Request::header`"
+msgstr "`Request::header`"
+
+#: src/http.md
+msgid "Sets a header. The original one with the same name is replaced."
+msgstr "ヘッダーを設定します。同じ名前のヘッダーが既にある場合は、置き換えます。"
+
+#: src/http.md
+msgid "`Request::json`"
+msgstr "`Request::json`"
+
+#: src/http.md
+msgid "Sends `value` as JSON."
+msgstr "`value`をJSONで送ります。"
+
+#: src/http.md
+msgid "`Request::text`"
+msgstr "`Request::text`"
+
+#: src/http.md
+msgid "Sends `text` in UTF-8."
+msgstr "`text`をUTF-8で送ります。"
+
+#: src/http.md
+msgid "`Request::bytes`"
+msgstr "`Request::bytes`"
+
+#: src/http.md
+msgid "Sends `bytes`."
+msgstr "`bytes`を送ります。"
+
+#: src/http.md
+msgid "`Request::timeout`"
+msgstr "`Request::timeout`"
+
+#: src/http.md
+msgid "Sets the time limit until the whole response is received. It is 30 seconds by default."
+msgstr "応答を全て受け取るまでの制限時間を設定します。既定では30秒です。"
+
+#: src/http.md
+msgid "`Request::max_size`"
+msgstr "`Request::max_size`"
+
+#: src/http.md
+msgid "Sets the maximum size of the body to receive. It is 10485760 bytes (10 MiB) by default."
+msgstr "受け取る本体の最大の大きさを設定します。既定では10485760バイト(10 MiB)です。"
+
+#: src/http.md
+msgid "If the response is compressed, it is the size after it is decompressed."
+msgstr "応答が圧縮されている場合は、展開した後の大きさです。"
+
+#: src/http.md
+msgid "`Request::send`"
+msgstr "`Request::send`"
+
+#: src/http.md
+msgid "Sends the request, and waits until the whole response is received. If the status is not from 200 to 299, it is an `Err`."
+msgstr "要求を送り、応答を全て受け取るまで待ちます。ステータスが200から299までではない場合は、`Err`になります。"
+
+#: src/http.md
+msgid "In a program with a window, call it on another thread, as in the example of [`std::webview::Handle`](webview.md#handle), because the window does not respond while it is waiting."
+msgstr "待っている間はウィンドウが反応しなくなるので、ウィンドウのあるプログラムでは、[`std::webview::Handle`](webview.md#handle)の例のように、別のスレッドで呼び出してください。"
+
+#: src/http.md
+msgid "`Response`"
+msgstr "`Response`"
+
+#: src/http.md
+msgid "`Response::status`"
+msgstr "`Response::status`"
+
+#: src/http.md
+msgid "Returns the status, such as `200`."
+msgstr "`200`などの、ステータスを返します。"
+
+#: src/http.md
+msgid "`Response::url`"
+msgstr "`Response::url`"
+
+#: src/http.md
+msgid "Returns the URL of the response. If the request was redirected, it is different from the original one."
+msgstr "応答のURLを返します。転送された場合は、元のURLと異なります。"
+
+#: src/http.md
+msgid "`Response::header`"
+msgstr "`Response::header`"
+
+#: src/http.md
+msgid "Returns the value of the header with the name. If there are several, it is the first one. Upper and lower case letters in the name are not distinguished."
+msgstr "その名前のヘッダーの値を返します。複数ある場合は、最初の値です。名前の大文字と小文字は区別しません。"
+
+#: src/http.md
+msgid "`Response::headers`"
+msgstr "`Response::headers`"
+
+#: src/http.md
+msgid "Returns all the values of the header with the name."
+msgstr "その名前のヘッダーの、全ての値を返します。"
+
+#: src/http.md
+msgid "`Response::bytes`"
+msgstr "`Response::bytes`"
+
+#: src/http.md
+msgid "Returns the body."
+msgstr "本体を返します。"
+
+#: src/http.md
+msgid "`Response::text`"
+msgstr "`Response::text`"
+
+#: src/http.md
+msgid "Returns the body as text. The encoding is the one in `Content-Type`, or UTF-8 if there is none."
+msgstr "本体を文字列で返します。文字コードは`Content-Type`に書かれたもので、ない場合はUTF-8です。"
+
+#: src/http.md
+msgid "The parts that do not fit the encoding are replaced with U+FFFD."
+msgstr "文字コードに合わない部分は、U+FFFDに置き換えます。"
+
+#: src/http.md
+msgid "`Response::json`"
+msgstr "`Response::json`"
+
+#: src/http.md
+msgid "Converts the body from JSON."
+msgstr "本体をJSONから変換します。"
+
+#: src/http.md
+#: src/io.md
+msgid "`ErrorKind`"
+msgstr "`ErrorKind`"
+
+#: src/http.md
+#: src/io.md
+msgid "The kind of an [`Error`](#error)."
+msgstr "[`Error`](#error)の種類です。"
+
+#: src/http.md
+msgid "`InvalidInput`: The URL, a header or another value of the request is not correct."
+msgstr "`InvalidInput`: 要求のURL、ヘッダー、その他の値が正しくありません。"
+
+#: src/http.md
+msgid "`Connection`: The program could not connect to the server, or the connection was closed before the end."
+msgstr "`Connection`: サーバーに接続できなかったか、途中で接続が切れました。"
+
+#: src/http.md
+msgid "`Tls`: A secure connection could not be established, for example because the certificate is not correct."
+msgstr "`Tls`: 証明書が正しくないなどの理由で、安全な接続ができませんでした。"
+
+#: src/http.md
+#: src/io.md
+msgid "`TimedOut`: The time limit was exceeded."
+msgstr "`TimedOut`: 制限時間を超えました。"
+
+#: src/http.md
+msgid "`TooLarge`: The body is larger than the maximum size."
+msgstr "`TooLarge`: 本体が、最大の大きさを超えています。"
+
+#: src/http.md
+msgid "`Redirect`: The request was redirected too many times, or to a URL that is not safe."
+msgstr "`Redirect`: 転送の回数が多すぎるか、安全でないURLに転送されました。"
+
+#: src/http.md
+msgid "`Status`: The server responded with a status other than 200 to 299, such as `404`."
+msgstr "`Status`: サーバーが、`404`などの、200から299まで以外のステータスを返しました。"
+
+#: src/http.md
+msgid "`InvalidData`: `json()` could not convert the body."
+msgstr "`InvalidData`: `json()`が、本体を変換できませんでした。"
+
+#: src/http.md
+msgid "`Other`: The other errors, such as when the response is not in the form of HTTP."
+msgstr "`Other`: 応答がHTTPの形式ではないなどの、その他のエラーです。"
+
+#: src/http.md
+#: src/io.md
+#: src/json.md
+msgid "`Error`"
+msgstr "`Error`"
+
+#: src/http.md
+msgid "\"https://example.com/todos/1\""
+msgstr "\"https://example.com/todos/1\""
+
+#: src/http.md
+msgid "\"there is no such item\""
+msgstr "\"there is no such item\""
+
+#: src/http.md
+#: src/io.md
+msgid "`Error::kind`"
+msgstr "`Error::kind`"
+
+#: src/http.md
+#: src/io.md
+msgid "Returns the kind of the error."
+msgstr "エラーの種類を返します。"
+
+#: src/http.md
+msgid "`Error::into_response`"
+msgstr "`Error::into_response`"
+
+#: src/http.md
+msgid "Returns the response of an error whose kind is `ErrorKind::Status`. Its body may explain the error."
+msgstr "種類が`ErrorKind::Status`のエラーの、応答を返します。本体に、エラーの説明が書かれている場合があります。"
+
+#: src/io.md
+msgid "The error of `std::fs` and `std::net`. `println!` shows its message."
+msgstr "`std::fs`と`std::net`のエラーです。`println!`でメッセージを表示できます。"
+
+#: src/io.md
+msgid "`NotFound`: The file, the directory or the name of the other computer does not exist."
+msgstr "`NotFound`: ファイル、ディレクトリ、または相手のコンピューターの名前がありません。"
+
+#: src/io.md
+msgid "`PermissionDenied`: You are not allowed to do it."
+msgstr "`PermissionDenied`: 許可されていません。"
+
+#: src/io.md
+msgid "`InvalidInput`: The path, the address or another argument is not correct."
+msgstr "`InvalidInput`: パス、アドレス、その他の引数が正しくありません。"
+
+#: src/io.md
+msgid "`InvalidData`: The text is not in UTF-8."
+msgstr "`InvalidData`: 文字列がUTF-8ではありません。"
+
+#: src/io.md
+msgid "`ConnectionRefused`: The other side does not accept connections."
+msgstr "`ConnectionRefused`: 相手が接続を受け付けていません。"
+
+#: src/io.md
+msgid "`ConnectionReset`: The connection was closed by the other side."
+msgstr "`ConnectionReset`: 相手が接続を切りました。"
+
+#: src/io.md
+msgid "`AddrInUse`: Another program is using the same address and port number."
+msgstr "`AddrInUse`: 他のプログラムが、同じアドレスとポート番号を使っています。"
+
+#: src/io.md
+msgid "`UnexpectedEof`: The other side finished sending before all of the data was received."
+msgstr "`UnexpectedEof`: データを全て受け取る前に、相手が送信を終えました。"
+
+#: src/io.md
+msgid "`TooLarge`: The data is larger than the maximum size."
+msgstr "`TooLarge`: データが、最大の大きさを超えています。"
+
+#: src/io.md
+msgid "`Other`: The other errors, such as when another program is using the file."
+msgstr "`Other`: 他のプログラムがファイルを使っているなどの、その他のエラーです。"
+
+#: src/io.md
+msgid "The error of [`std::fs`](fs.md) and [`std::net`](net.md). `println!` shows its message."
+msgstr "[`std::fs`](fs.md)と[`std::net`](net.md)のエラーです。`println!`でメッセージを表示できます。"
+
+#: src/io.md
+msgid "\"settings.txt\""
+msgstr "\"settings.txt\""
+
+#: src/io.md
+msgid "// Use the default settings if there is no file\n"
+msgstr "// ファイルがない場合は、デフォルトの設定を使う\n"
+
+#: src/io.md
+msgid "\"default\""
+msgstr "\"default\""
+
+#: src/io.md
+msgid "\"cannot read the settings: {error}\""
+msgstr "\"cannot read the settings: {error}\""
+
+#: src/io.md
+msgid "// default\n"
+msgstr "// default\n"
+
+#: src/io.md
+#: src/json.md
+msgid "`Error::new`"
+msgstr "`Error::new`"
+
+#: src/io.md
+#: src/json.md
+msgid "Creates an error."
+msgstr "エラーを作ります。"
+
+#: src/iter.md
+msgid "[`Iterator`](#iterator) can be used without `use`. The other names are used when you write their types."
+msgstr "[`Iterator`](#iterator)は、`use`しなくても使えます。それ以外の名前は、型を書く時に使います。"
+
+#: src/iter.md
+msgid "[`Iterator`](#iterator)"
+msgstr "[`Iterator`](#iterator)"
+
+#: src/iter.md
+msgid "Types whose values can be taken out one by one. They can be used in `for`."
+msgstr "値を1つずつ取り出せる型です。`for`で使えます。"
+
+#: src/iter.md
+msgid "[`Map`](#map)"
+msgstr "[`Map`](#map)"
+
+#: src/iter.md
+msgid "The iterator created by `Iterator::map`."
+msgstr "`Iterator::map`が作るイテレータです。"
+
+#: src/iter.md
+msgid "[`Filter`](#filter)"
+msgstr "[`Filter`](#filter)"
+
+#: src/iter.md
+msgid "The iterator created by `Iterator::filter`."
+msgstr "`Iterator::filter`が作るイテレータです。"
+
+#: src/iter.md
+msgid "[`Take`](#take)"
+msgstr "[`Take`](#take)"
+
+#: src/iter.md
+msgid "The iterator created by `Iterator::take`."
+msgstr "`Iterator::take`が作るイテレータです。"
+
+#: src/iter.md
+msgid "[`TakeWhile`](#takewhile)"
+msgstr "[`TakeWhile`](#takewhile)"
+
+#: src/iter.md
+msgid "The iterator created by `Iterator::take_while`."
+msgstr "`Iterator::take_while`が作るイテレータです。"
+
+#: src/iter.md
+msgid "[`Skip`](#skip)"
+msgstr "[`Skip`](#skip)"
+
+#: src/iter.md
+msgid "The iterator created by `Iterator::skip`."
+msgstr "`Iterator::skip`が作るイテレータです。"
+
+#: src/iter.md
+msgid "[`StepBy`](#stepby)"
+msgstr "[`StepBy`](#stepby)"
+
+#: src/iter.md
+msgid "The iterator created by `Iterator::step_by`."
+msgstr "`Iterator::step_by`が作るイテレータです。"
+
+#: src/iter.md
+msgid "[`Chain`](#chain)"
+msgstr "[`Chain`](#chain)"
+
+#: src/iter.md
+msgid "The iterator created by `Iterator::chain`."
+msgstr "`Iterator::chain`が作るイテレータです。"
+
+#: src/iter.md
+msgid "[`Enumerate`](#enumerate)"
+msgstr "[`Enumerate`](#enumerate)"
+
+#: src/iter.md
+msgid "The iterator created by `Iterator::enumerate`."
+msgstr "`Iterator::enumerate`が作るイテレータです。"
+
+#: src/iter.md
+msgid "[`Zip`](#zip)"
+msgstr "[`Zip`](#zip)"
+
+#: src/iter.md
+msgid "The iterator created by `Iterator::zip`."
+msgstr "`Iterator::zip`が作るイテレータです。"
+
+#: src/iter.md
+msgid "[`Rev`](#rev)"
+msgstr "[`Rev`](#rev)"
+
+#: src/iter.md
+msgid "The iterator created by `rev` of `Range` and `IntoIter`."
+msgstr "`Range`と`IntoIter`の`rev`が作るイテレータです。"
+
+#: src/iter.md
+msgid "[`Step`](#step)"
+msgstr "[`Step`](#step)"
+
+#: src/iter.md
+msgid "Types that can be used in ranges such as `a..b` and `a..=b`."
+msgstr "`a..b`や`a..=b`のような範囲で使える型です。"
+
+#: src/iter.md
+msgid "`Iterator`"
+msgstr "`Iterator`"
+
+#: src/iter.md
+msgid "See [Iterators](../syntax/iterator.html) for how to use them, and how to define your own one."
+msgstr "使い方と、自分のイテレータを定義する方法は、[イテレータ](../syntax/iterator.html)を見てください。"
+
+#: src/iter.md
+msgid "// 165\n"
+msgstr "// 165\n"
+
+#: src/iter.md
+msgid "The methods that return another iterator, such as `map`, do nothing until the values are taken out."
+msgstr "`map`などの、別のイテレータを返すメソッドは、値を取り出すまで何もしません。"
+
+#: src/iter.md
+msgid "`Item`: The type of the values."
+msgstr "`Item`: 値の型です。"
+
+#: src/iter.md
+msgid "`Iterator::next`"
+msgstr "`Iterator::next`"
+
+#: src/iter.md
+msgid "Returns the next value, or `None` if there are no more values."
+msgstr "次の値を返します。値が残っていない場合は、`None`を返します。"
+
+#: src/iter.md
+msgid "`Iterator::map`"
+msgstr "`Iterator::map`"
+
+#: src/iter.md
+msgid "Converts each value with `f`."
+msgstr "それぞれの値を`f`で変換します。"
+
+#: src/iter.md
+msgid "`Iterator::filter`"
+msgstr "`Iterator::filter`"
+
+#: src/iter.md
+msgid "Keeps only the values for which `f` returns `true`."
+msgstr "`f`が`true`を返す値だけを残します。"
+
+#: src/iter.md
+msgid "`Iterator::take`"
+msgstr "`Iterator::take`"
+
+#: src/iter.md
+msgid "Keeps only the first `n` values."
+msgstr "最初の`n`個の値だけを残します。"
+
+#: src/iter.md
+msgid "`Iterator::take_while`"
+msgstr "`Iterator::take_while`"
+
+#: src/iter.md
+msgid "Keeps only the values before the first one for which `f` returns `false`."
+msgstr "`f`が初めて`false`を返す値の、前の値だけを残します。"
+
+#: src/iter.md
+msgid "`Iterator::skip`"
+msgstr "`Iterator::skip`"
+
+#: src/iter.md
+msgid "Removes the first `n` values."
+msgstr "最初の`n`個の値を取り除きます。"
+
+#: src/iter.md
+msgid "`Iterator::step_by`"
+msgstr "`Iterator::step_by`"
+
+#: src/iter.md
+msgid "Keeps only the first value and every `step`\\-th value after it. If `step` is not positive, it `panic!`s."
+msgstr "最初の値と、その後の`step`個ごとの値だけを残します。`step`が正の数でない場合は、`panic!`します。"
+
+#: src/iter.md
+msgid "`Iterator::chain`"
+msgstr "`Iterator::chain`"
+
+#: src/iter.md
+msgid "Adds the values of `other` after the last value."
+msgstr "最後の値の後ろに、`other`の値を加えます。"
+
+#: src/iter.md
+msgid "`Iterator::enumerate`"
+msgstr "`Iterator::enumerate`"
+
+#: src/iter.md
+msgid "Adds a number, starting at 0, before each value."
+msgstr "それぞれの値の前に、0から始まる番号を加えます。"
+
+#: src/iter.md
+msgid "`Iterator::zip`"
+msgstr "`Iterator::zip`"
+
+#: src/iter.md
+msgid "Combines each value with a value of `other`. It ends when one of them has no more values."
+msgstr "それぞれの値を、`other`の値と組にします。どちらかの値がなくなると終わります。"
+
+#: src/iter.md
+msgid "`Iterator::collect`"
+msgstr "`Iterator::collect`"
+
+#: src/iter.md
+msgid "Puts all values in a `Vec`."
+msgstr "全ての値を`Vec`に入れます。"
+
+#: src/iter.md
+msgid "`Iterator::count`"
+msgstr "`Iterator::count`"
+
+#: src/iter.md
+#: src/json.md
+#: src/vec.md
+msgid "Returns the number of the values."
+msgstr "値の個数を返します。"
+
+#: src/iter.md
+msgid "`Iterator::sum`"
+msgstr "`Iterator::sum`"
+
+#: src/iter.md
+msgid "Returns the sum of all values. If there are no values, it is the default value of the type."
+msgstr "全ての値の合計を返します。値がない場合は、その型の既定値です。"
+
+#: src/iter.md
+msgid "`Iterator::min`"
+msgstr "`Iterator::min`"
+
+#: src/iter.md
+msgid "Returns the smallest value, or `None` if there are no values. If there are several, it is the first one."
+msgstr "最も小さい値を返します。値がない場合は、`None`を返します。複数ある場合は、最初の値です。"
+
+#: src/iter.md
+msgid "`Iterator::max`"
+msgstr "`Iterator::max`"
+
+#: src/iter.md
+msgid "Returns the largest value, or `None` if there are no values. If there are several, it is the last one."
+msgstr "最も大きい値を返します。値がない場合は、`None`を返します。複数ある場合は、最後の値です。"
+
+#: src/iter.md
+msgid "`Iterator::fold`"
+msgstr "`Iterator::fold`"
+
+#: src/iter.md
+msgid "Combines all values into one. `f` receives the previous result, which is `init` at first, and the next value."
+msgstr "全ての値を1つにまとめます。`f`は、前の結果と次の値を受け取ります。最初の「前の結果」は`init`です。"
+
+#: src/iter.md
+msgid "\"0\""
+msgstr "\"0\""
+
+#: src/iter.md
+msgid "\"+\""
+msgstr "\"+\""
+
+#: src/iter.md
+msgid "// 0+1+2+3+4\n"
+msgstr "// 0+1+2+3+4\n"
+
+#: src/iter.md
+msgid "`Iterator::any`"
+msgstr "`Iterator::any`"
+
+#: src/iter.md
+msgid "Returns whether there is a value for which `f` returns `true`. The values after it are not taken out."
+msgstr "`f`が`true`を返す値があるかを返します。その後の値は取り出しません。"
+
+#: src/iter.md
+msgid "`Iterator::all`"
+msgstr "`Iterator::all`"
+
+#: src/iter.md
+msgid "Returns whether `f` returns `true` for all values. The values after the first `false` are not taken out."
+msgstr "全ての値で`f`が`true`を返すかを返します。最初に`false`になった後の値は取り出しません。"
+
+#: src/iter.md
+msgid "`Iterator::find`"
+msgstr "`Iterator::find`"
+
+#: src/iter.md
+msgid "Returns the first value for which `f` returns `true`. The values after it are not taken out."
+msgstr "`f`が`true`を返す、最初の値を返します。その後の値は取り出しません。"
+
+#: src/iter.md
+msgid "`Map`"
+msgstr "`Map`"
+
+#: src/iter.md
+msgid "The iterator created by [`Iterator::map`](#iteratormap)."
+msgstr "[`Iterator::map`](#iteratormap)が作るイテレータです。"
+
+#: src/iter.md
+msgid "`Filter`"
+msgstr "`Filter`"
+
+#: src/iter.md
+msgid "The iterator created by [`Iterator::filter`](#iteratorfilter)."
+msgstr "[`Iterator::filter`](#iteratorfilter)が作るイテレータです。"
+
+#: src/iter.md
+msgid "`Take`"
+msgstr "`Take`"
+
+#: src/iter.md
+msgid "The iterator created by [`Iterator::take`](#iteratortake)."
+msgstr "[`Iterator::take`](#iteratortake)が作るイテレータです。"
+
+#: src/iter.md
+msgid "`TakeWhile`"
+msgstr "`TakeWhile`"
+
+#: src/iter.md
+msgid "The iterator created by [`Iterator::take_while`](#iteratortake_while)."
+msgstr "[`Iterator::take_while`](#iteratortake_while)が作るイテレータです。"
+
+#: src/iter.md
+msgid "`Skip`"
+msgstr "`Skip`"
+
+#: src/iter.md
+msgid "The iterator created by [`Iterator::skip`](#iteratorskip)."
+msgstr "[`Iterator::skip`](#iteratorskip)が作るイテレータです。"
+
+#: src/iter.md
+msgid "`StepBy`"
+msgstr "`StepBy`"
+
+#: src/iter.md
+msgid "The iterator created by [`Iterator::step_by`](#iteratorstep_by)."
+msgstr "[`Iterator::step_by`](#iteratorstep_by)が作るイテレータです。"
+
+#: src/iter.md
+msgid "`Chain`"
+msgstr "`Chain`"
+
+#: src/iter.md
+msgid "The iterator created by [`Iterator::chain`](#iteratorchain)."
+msgstr "[`Iterator::chain`](#iteratorchain)が作るイテレータです。"
+
+#: src/iter.md
+msgid "`Enumerate`"
+msgstr "`Enumerate`"
+
+#: src/iter.md
+msgid "The iterator created by [`Iterator::enumerate`](#iteratorenumerate)."
+msgstr "[`Iterator::enumerate`](#iteratorenumerate)が作るイテレータです。"
+
+#: src/iter.md
+msgid "`Zip`"
+msgstr "`Zip`"
+
+#: src/iter.md
+msgid "The iterator created by [`Iterator::zip`](#iteratorzip)."
+msgstr "[`Iterator::zip`](#iteratorzip)が作るイテレータです。"
+
+#: src/iter.md
+msgid "`Rev`"
+msgstr "`Rev`"
+
+#: src/iter.md
+msgid "The iterator created by `rev` of [`Range`](ops.md#rangerev) and [`IntoIter`](vec.md#intoiterrev)."
+msgstr "[`Range`](ops.md#rangerev)と[`IntoIter`](vec.md#intoiterrev)の`rev`が作るイテレータです。"
+
+#: src/iter.md
+msgid "`Step`"
+msgstr "`Step`"
+
+#: src/iter.md
+#: src/option.md
+msgid "// Some(4)\n"
+msgstr "// Some(4)\n"
+
+#: src/iter.md
+msgid "'a'"
+msgstr "'a'"
+
+#: src/iter.md
+msgid "'c'"
+msgstr "'c'"
+
+#: src/iter.md
+msgid "// Some(b)\n"
+msgstr "// Some(b)\n"
+
+#: src/iter.md
+msgid "`Step::is_before`"
+msgstr "`Step::is_before`"
+
+#: src/iter.md
+msgid "Returns whether `self` is before `other`."
+msgstr "`self`が`other`より前にあるかを返します。"
+
+#: src/iter.md
+msgid "`Step::forward`"
+msgstr "`Step::forward`"
+
+#: src/iter.md
+msgid "Returns the next value. It is not called for the largest value."
+msgstr "次の値を返します。最も大きい値に対しては呼び出しません。"
+
+#: src/iter.md
+msgid "`Step::backward`"
+msgstr "`Step::backward`"
+
+#: src/iter.md
+msgid "Returns the previous value. It is not called for the smallest value."
+msgstr "前の値を返します。最も小さい値に対しては呼び出しません。"
+
+#: src/json.md
+msgid "To convert a struct or an enum that you define, write `#[derive(ToJson, FromJson)]` before its declaration."
+msgstr "自分で定義した構造体や列挙型を変換するには、宣言の前に`#[derive(ToJson, FromJson)]`と書きます。"
+
+#: src/json.md
+msgid "// {\"name\":\"a\",\"sizes\":[1],\"theme\":\"Dark\",\"path\":null}\n"
+msgstr "// {\"name\":\"a\",\"sizes\":[1],\"theme\":\"Dark\",\"path\":null}\n"
+
+#: src/json.md
+msgid "\"{\\\"name\\\":\\\"b\\\",\\\"sizes\\\":[2,3],\\\"theme\\\":\\\"Light\\\"}\""
+msgstr "\"{\\\"name\\\":\\\"b\\\",\\\"sizes\\\":[2,3],\\\"theme\\\":\\\"Light\\\"}\""
+
+#: src/json.md
+msgid "// b\n"
+msgstr "// b\n"
+
+#: src/json.md
+msgid "\"{\\\"name\\\":\\\"b\\\",\\\"sizes\\\":[2,\\\"3\\\"]}\""
+msgstr "\"{\\\"name\\\":\\\"b\\\",\\\"sizes\\\":[2,\\\"3\\\"]}\""
+
+#: src/json.md
+msgid "// `sizes[1]`: expected an integer, found a string\n"
+msgstr "// `sizes[1]`: expected an integer, found a string\n"
+
+#: src/json.md
+msgid "The form of JSON"
+msgstr "JSONの形"
+
+#: src/json.md
+msgid "JSON"
+msgstr "JSON"
+
+#: src/json.md
+msgid "Integers and floating-point numbers"
+msgstr "整数と浮動小数点数"
+
+#: src/json.md
+msgid "A number. `NaN` and infinities become `null`"
+msgstr "数値。`NaN`と無限大は`null`になる"
+
+#: src/json.md
+msgid "`bool`"
+msgstr "`bool`"
+
+#: src/json.md
+msgid "`true` or `false`"
+msgstr "`true`か`false`"
+
+#: src/json.md
+msgid "`string`, `char`"
+msgstr "`string`、`char`"
+
+#: src/json.md
+msgid "A string"
+msgstr "文字列"
+
+#: src/json.md
+msgid "`Vec<T>`, `[T; N]`, tuples"
+msgstr "`Vec<T>`、`[T; N]`、タプル"
+
+#: src/json.md
+msgid "An array. An array of Adelie (`[T; N]`) cannot be created from JSON"
+msgstr "配列。Adelieの配列(`[T; N]`)は、JSONから作れない"
+
+#: src/json.md
+msgid "`Option<T>`"
+msgstr "`Option<T>`"
+
+#: src/json.md
+msgid "The value, or `null` for `None`"
+msgstr "値。`None`の場合は`null`"
+
+#: src/json.md
+msgid "`()`"
+msgstr "`()`"
+
+#: src/json.md
+msgid "`null`"
+msgstr "`null`"
+
+#: src/json.md
+msgid "`Box<T>`"
+msgstr "`Box<T>`"
+
+#: src/json.md
+msgid "The same as `T`"
+msgstr "`T`と同じ"
+
+#: src/json.md
+msgid "`struct S { x: i32 }`"
+msgstr "`struct S { x: i32 }`"
+
+#: src/json.md
+msgid "`{\"x\":1}`"
+msgstr "`{\"x\":1}`"
+
+#: src/json.md
+msgid "`enum E { A }`"
+msgstr "`enum E { A }`"
+
+#: src/json.md
+msgid "`\"A\"`"
+msgstr "`\"A\"`"
+
+#: src/json.md
+msgid "`enum E { A(i32) }`"
+msgstr "`enum E { A(i32) }`"
+
+#: src/json.md
+msgid "`{\"A\":1}`"
+msgstr "`{\"A\":1}`"
+
+#: src/json.md
+msgid "`enum E { A(i32, i32) }`"
+msgstr "`enum E { A(i32, i32) }`"
+
+#: src/json.md
+msgid "`{\"A\":[1,2]}`"
+msgstr "`{\"A\":[1,2]}`"
+
+#: src/json.md
+msgid "`enum E { A { x: i32 } }`"
+msgstr "`enum E { A { x: i32 } }`"
+
+#: src/json.md
+msgid "`{\"A\":{\"x\":1}}`"
+msgstr "`{\"A\":{\"x\":1}}`"
+
+#: src/json.md
+msgid "`parse` returns an `Err` if the JSON does not fit the type."
+msgstr "JSONが型に合わない場合、`parse`は`Err`を返します。"
+
+#: src/json.md
+msgid "All fields are required, except for those whose type is `Option`, which become `None`. Unknown fields are ignored"
+msgstr "全てのフィールドが必要です。ただし、型が`Option`のフィールドは、省略すると`None`になります。知らないフィールドは無視します"
+
+#: src/json.md
+msgid "Numbers outside the range of the type, and numbers such as `1.0` for an integer type, are errors"
+msgstr "型の範囲に入らない数値と、整数型に対する`1.0`のような数値は、エラーになります"
+
+#: src/json.md
+msgid "It is an error if an object has the same name twice, or if arrays and objects are nested more than 64 levels deep"
+msgstr "オブジェクトに同じ名前が2回ある場合と、配列やオブジェクトの入れ子が64段を超える場合は、エラーになります"
+
+#: src/json.md
+msgid "JavaScript cannot represent integers larger than 9007199254740991 exactly. If a program written in JavaScript reads the JSON, convert large `i64` and `u64` values to strings."
+msgstr "JavaScriptは、9007199254740991より大きい整数を正確に表せません。JavaScriptのプログラムがJSONを読む場合は、大きな`i64`と`u64`の値を文字列に変換してください。"
+
+#: src/json.md
+msgid "Characters such as `<` are not escaped, so do not insert the JSON directly into HTML."
+msgstr "`<`などの文字はエスケープしないので、JSONをそのままHTMLに埋め込まないでください。"
+
+#: src/json.md
+msgid "Handling any JSON"
+msgstr "形が決まっていないJSON"
+
+#: src/json.md
+msgid "If the form of the JSON is not fixed, convert it to a [`Value`](#value)."
+msgstr "JSONの形が決まっていない場合は、[`Value`](#value)に変換します。"
+
+#: src/json.md
+msgid "\"[1,[2,{\\\"a\\\":3}],\\\"4\\\"]\""
+msgstr "\"[1,[2,{\\\"a\\\":3}],\\\"4\\\"]\""
+
+#: src/json.md
+#: src/result.md
+msgid "// 6\n"
+msgstr "// 6\n"
+
+#: src/json.md
+msgid "\"id\""
+msgstr "\"id\""
+
+#: src/json.md
+msgid "\"name\""
+msgstr "\"name\""
+
+#: src/json.md
+msgid "// {\"id\":1,\"name\":\"a\"}\n"
+msgstr "// {\"id\":1,\"name\":\"a\"}\n"
+
+#: src/json.md
+msgid "Deciding the form yourself"
+msgstr "JSONの形を自分で決める"
+
+#: src/json.md
+msgid "Implement `ToJson` and `FromJson` for a type to decide its JSON, for example if a name in the JSON cannot be the name of a field."
+msgstr "型に`ToJson`と`FromJson`を実装すると、JSONの形を自分で決められます。たとえば、JSONの中の名前を、フィールドの名前にできない場合に使います。"
+
+#: src/json.md
+msgid "\"the size must not be negative\""
+msgstr "\"the size must not be negative\""
+
+#: src/json.md
+msgid "// [1,2]\n"
+msgstr "// [1,2]\n"
+
+#: src/json.md
+msgid "\"[[1,2],[3,-4]]\""
+msgstr "\"[[1,2],[3,-4]]\""
+
+#: src/json.md
+msgid "// `[1]`: the size must not be negative\n"
+msgstr "// `[1]`: the size must not be negative\n"
+
+#: src/json.md
+msgid "[`ToJson`](#tojson)"
+msgstr "[`ToJson`](#tojson)"
+
+#: src/json.md
+msgid "Types that can be converted to JSON."
+msgstr "JSONに変換できる型です。"
+
+#: src/json.md
+msgid "[`FromJson`](#fromjson)"
+msgstr "[`FromJson`](#fromjson)"
+
+#: src/json.md
+msgid "Types that can be converted from JSON."
+msgstr "JSONから変換できる型です。"
+
+#: src/json.md
+msgid "[`to_string`](#to_string)"
+msgstr "[`to_string`](#to_string)"
+
+#: src/json.md
+msgid "Converts a value to JSON."
+msgstr "値をJSONに変換します。"
+
+#: src/json.md
+msgid "[`to_string_pretty`](#to_string_pretty)"
+msgstr "[`to_string_pretty`](#to_string_pretty)"
+
+#: src/json.md
+msgid "Converts a value to JSON with line breaks and indentation."
+msgstr "値を、改行と字下げのあるJSONに変換します。"
+
+#: src/json.md
+msgid "[`parse`](#parse)"
+msgstr "[`parse`](#parse)"
+
+#: src/json.md
+msgid "Converts JSON to a value."
+msgstr "JSONを値に変換します。"
+
+#: src/json.md
+msgid "[`Value`](#value)"
+msgstr "[`Value`](#value)"
+
+#: src/json.md
+msgid "Any JSON value."
+msgstr "任意のJSONの値です。"
+
+#: src/json.md
+msgid "[`Number`](#number)"
+msgstr "[`Number`](#number)"
+
+#: src/json.md
+msgid "A number in JSON. It keeps the digits as they are written, so large integers and long fractions are not changed."
+msgstr "JSONの数値です。書かれている桁をそのまま保つので、大きな整数や長い小数も変わりません。"
+
+#: src/json.md
+msgid "[`Object`](#object)"
+msgstr "[`Object`](#object)"
+
+#: src/json.md
+msgid "Pairs of a name and a value. There is only one value for each name."
+msgstr "名前と値の組の集まりです。1つの名前に対する値は、1つだけです。"
+
+#: src/json.md
+msgid "The error of a conversion. `println!` shows its message."
+msgstr "変換のエラーです。`println!`でメッセージを表示できます。"
+
+#: src/json.md
+msgid "`ToJson`"
+msgstr "`ToJson`"
+
+#: src/json.md
+msgid "`ToJson::to_json`"
+msgstr "`ToJson::to_json`"
+
+#: src/json.md
+msgid "Converts the value to a [`Value`](#value)."
+msgstr "値を[`Value`](#value)に変換します。"
+
+#: src/json.md
+msgid "`FromJson`"
+msgstr "`FromJson`"
+
+#: src/json.md
+msgid "`FromJson::from_json`"
+msgstr "`FromJson::from_json`"
+
+#: src/json.md
+msgid "Converts `value` to this type."
+msgstr "`value`をこの型に変換します。"
+
+#: src/json.md
+msgid "`FromJson::from_missing`"
+msgstr "`FromJson::from_missing`"
+
+#: src/json.md
+msgid "Returns the value for a field that is missing in the JSON. If it is `None`, which is the default, a missing field is an error."
+msgstr "JSONにないフィールドの値を返します。既定の`None`の場合は、フィールドがないとエラーになります。"
+
+#: src/json.md
+msgid "`to_string`"
+msgstr "`to_string`"
+
+#: src/json.md
+msgid "`to_string_pretty`"
+msgstr "`to_string_pretty`"
+
+#: src/json.md
+msgid "`parse`"
+msgstr "`parse`"
+
+#: src/json.md
+msgid "`Value`"
+msgstr "`Value`"
+
+#: src/json.md
+msgid "`Null`: `null`"
+msgstr "`Null`: `null`"
+
+#: src/json.md
+msgid "`Bool`: `true` or `false`"
+msgstr "`Bool`: `true`か`false`"
+
+#: src/json.md
+msgid "`Number`: A number."
+msgstr "`Number`: 数値です。"
+
+#: src/json.md
+msgid "`String`: A string."
+msgstr "`String`: 文字列です。"
+
+#: src/json.md
+msgid "`Array`: An array."
+msgstr "`Array`: 配列です。"
+
+#: src/json.md
+msgid "`Object`: An object."
+msgstr "`Object`: オブジェクトです。"
+
+#: src/json.md
+msgid "`Value::into_array`"
+msgstr "`Value::into_array`"
+
+#: src/json.md
+msgid "Returns the values of the array. If it is not an array, it is an `Err`."
+msgstr "配列の値を返します。配列ではない場合は、`Err`になります。"
+
+#: src/json.md
+msgid "`Value::into_object`"
+msgstr "`Value::into_object`"
+
+#: src/json.md
+msgid "Returns the object. If it is not an object, it is an `Err`."
+msgstr "オブジェクトを返します。オブジェクトではない場合は、`Err`になります。"
+
+#: src/json.md
+msgid "`Number`"
+msgstr "`Number`"
+
+#: src/json.md
+msgid "`Number::as_i64`"
+msgstr "`Number::as_i64`"
+
+#: src/json.md
+msgid "Returns the number, or `None` if it is not an integer that `i64` can represent."
+msgstr "数値を返します。`i64`で表せる整数ではない場合は、`None`を返します。"
+
+#: src/json.md
+msgid "`Number::as_u64`"
+msgstr "`Number::as_u64`"
+
+#: src/json.md
+msgid "Returns the number, or `None` if it is not an integer that `u64` can represent."
+msgstr "数値を返します。`u64`で表せる整数ではない場合は、`None`を返します。"
+
+#: src/json.md
+msgid "`Number::as_f64`"
+msgstr "`Number::as_f64`"
+
+#: src/json.md
+msgid "Returns the nearest `f64`, or `None` if the number is too large."
+msgstr "最も近い`f64`を返します。数値が大きすぎる場合は、`None`を返します。"
+
+#: src/json.md
+msgid "`Object`"
+msgstr "`Object`"
+
+#: src/json.md
+msgid "Two objects are equal if they have the same names and values, even if the order is different."
+msgstr "2つのオブジェクトは、名前と値が同じであれば、順番が違っていても等しくなります。"
+
+#: src/json.md
+msgid "`Object::new`"
+msgstr "`Object::new`"
+
+#: src/json.md
+msgid "Creates an empty object."
+msgstr "空のオブジェクトを作ります。"
+
+#: src/json.md
+msgid "`Object::len`"
+msgstr "`Object::len`"
+
+#: src/json.md
+msgid "`Object::is_empty`"
+msgstr "`Object::is_empty`"
+
+#: src/json.md
+msgid "Returns whether there are no values."
+msgstr "値がないかを返します。"
+
+#: src/json.md
+msgid "`Object::contains_key`"
+msgstr "`Object::contains_key`"
+
+#: src/json.md
+msgid "Returns whether there is a value with the name."
+msgstr "その名前の値があるかを返します。"
+
+#: src/json.md
+msgid "`Object::keys`"
+msgstr "`Object::keys`"
+
+#: src/json.md
+msgid "Returns all names."
+msgstr "全ての名前を返します。"
+
+#: src/json.md
+msgid "`Object::insert`"
+msgstr "`Object::insert`"
+
+#: src/json.md
+msgid "Adds a value. If there is already one with the same name, it is replaced and returned."
+msgstr "値を加えます。同じ名前の値が既にある場合は、置き換えて、元の値を返します。"
+
+#: src/json.md
+msgid "`Object::remove`"
+msgstr "`Object::remove`"
+
+#: src/json.md
+msgid "Removes the value with the name, and returns it."
+msgstr "その名前の値を取り除いて返します。"
+
+#: src/json.md
+msgid "`Object::take`"
+msgstr "`Object::take`"
+
+#: src/json.md
+msgid "Removes the value with the name, and converts it to the required type."
+msgstr "その名前の値を取り除いて、必要な型に変換します。"
+
+#: src/json.md
+msgid "`Error::unexpected`"
+msgstr "`Error::unexpected`"
+
+#: src/json.md
+msgid "Creates an error such as `expected a date, found a number`, where `expected` is `a date`, and `found` is a number."
+msgstr "`expected a date, found a number`のようなエラーを作ります。この例では、`expected`は`a date`で、`found`は数値です。"
+
+#: src/marker.md
+msgid "`Copy`"
+msgstr "`Copy`"
+
+#: src/marker.md
+msgid "Types whose values are copied instead of moved."
+msgstr "値が、移動せずにコピーされる型です。"
+
+#: src/marker.md
+msgid "Numbers, `bool`, `char`, `string` and most of the .NET types are always `Copy`. For your type, write `#[derive(Copy)]` if every field is `Copy`. See [Copy](../syntax/standard-trait.html#copy) for details."
+msgstr "数値、`bool`、`char`、`string`と、.NETのほとんどの型は、常に`Copy`です。自分の型では、全てのフィールドが`Copy`の場合は、`#[derive(Copy)]`と書きます。詳しくは、[Copy](../syntax/standard-trait.html#copy)を見てください。"
+
+#: src/marker.md
+#: src/mem.md
+msgid "// 3\n"
+msgstr "// 3\n"
+
+#: src/mem.md
+msgid "These functions are used to take a value out of a place that must always contain a value, such as a field that `&mut self` refers to."
+msgstr "`&mut self`の先にあるフィールドのように、必ず値が入っていなければならない場所から、値を取り出す時に使う関数です。"
+
+#: src/mem.md
+msgid "\"Hello\""
+msgstr "\"Hello\""
+
+#: src/mem.md
+msgid "\"{} {}\""
+msgstr "\"{} {}\""
+
+#: src/mem.md
+msgid "// 2 1\n"
+msgstr "// 2 1\n"
+
+#: src/mem.md
+msgid "[`drop`](#drop)"
+msgstr "[`drop`](#drop)"
+
+#: src/mem.md
+msgid "Drops the value before the end of its scope. It can be used without `use`."
+msgstr "スコープが終わる前に、値を破棄します。`use`しなくても使えます。"
+
+#: src/mem.md
+msgid "[`replace`](#replace)"
+msgstr "[`replace`](#replace)"
+
+#: src/mem.md
+msgid "Puts `value` in `place`, and returns the original value."
+msgstr "`place`に`value`を入れて、元の値を返します。"
+
+#: src/mem.md
+msgid "[`swap`](#swap)"
+msgstr "[`swap`](#swap)"
+
+#: src/mem.md
+msgid "Swaps the values of `a` and `b`."
+msgstr "`a`と`b`の値を入れ替えます。"
+
+#: src/mem.md
+msgid "[`take`](#take)"
+msgstr "[`take`](#take)"
+
+#: src/mem.md
+msgid "Puts the default value in `place`, and returns the original value."
+msgstr "`place`に既定値を入れて、元の値を返します。"
+
+#: src/mem.md
+msgid "`drop`"
+msgstr "`drop`"
+
+#: src/mem.md
+msgid "[Drops](../syntax/ownership.html#dropping-values) the value before the end of its scope. It can be used without `use`."
+msgstr "スコープが終わる前に、値を[破棄](../syntax/ownership.html#値の破棄)します。`use`しなくても使えます。"
+
+#: src/mem.md
+msgid "`replace`"
+msgstr "`replace`"
+
+#: src/mem.md
+msgid "`swap`"
+msgstr "`swap`"
+
+#: src/mem.md
+msgid "`take`"
+msgstr "`take`"
+
+#: src/net.md
+msgid "The functions return the error as a [`std::io::Error`](io.md#error). The data is not encrypted. To communicate with web servers, use [`std::http`](http.md)."
+msgstr "関数は、エラーを[`std::io::Error`](io.md#error)で返します。データは暗号化しません。Webサーバーと通信する場合は、[`std::http`](http.md)を使ってください。"
+
+#: src/net.md
+msgid "Addresses"
+msgstr "アドレス"
+
+#: src/net.md
+msgid "An address consists of a host and a port number, such as `127.0.0.1:7878`, `localhost:7878` and `[::1]:7878`. If the port number to use on this computer is `0`, an unused one is chosen."
+msgstr "アドレスは、`127.0.0.1:7878`、`localhost:7878`、`[::1]:7878`のように、ホストとポート番号で書きます。このコンピューターで使うポート番号を`0`にすると、使われていない番号が選ばれます。"
+
+#: src/net.md
+msgid "With `127.0.0.1`, only the programs on the same computer can connect. To accept connections from other computers, use `0.0.0.0`. In that case, anyone who can reach the computer can connect, so do not trust the data that you receive."
+msgstr "`127.0.0.1`には、同じコンピューターのプログラムだけが接続できます。他のコンピューターからの接続を受け付けるには、`0.0.0.0`を使います。その場合は、このコンピューターと通信できる人なら誰でも接続できるので、受け取ったデータを信用しないでください。"
+
+#: src/net.md
+msgid "TCP"
+msgstr "TCP"
+
+#: src/net.md
+msgid "The following program returns the lines that it receives."
+msgstr "次のプログラムは、受け取った行をそのまま返します。"
+
+#: src/net.md
+msgid "\"127.0.0.1:7878\""
+msgstr "\"127.0.0.1:7878\""
+
+#: src/net.md
+msgid "// Handle the connections at the same time\n"
+msgstr "// 複数の接続を同時に処理する\n"
+
+#: src/net.md
+msgid "\"disconnected: {error}\""
+msgstr "\"disconnected: {error}\""
+
+#: src/net.md
+msgid "\"\\n\""
+msgstr "\"\\n\""
+
+#: src/net.md
+msgid "The following function sends a line to it, and receives the answer."
+msgstr "次の関数は、そのプログラムに1行を送り、返事を受け取ります。"
+
+#: src/net.md
+msgid "The data may be received in different units from the ones in which it was sent, so `read_bytes` does not always return everything that the other side sent at once. Use lines, or send the length first and read with `read_exact`."
+msgstr "データは、送った時とは違う単位で届くことがあります。そのため、相手が1回で送ったものの全体を、`read_bytes`が返すとは限りません。行で区切るか、先に長さを送って`read_exact`で読んでください。"
+
+#: src/net.md
+msgid "Read everything that the other side sends before you close the connection. Otherwise, the data that you sent last may not reach the other side."
+msgstr "相手が送ったデータを全て読んでから、接続を切ってください。そうしないと、最後に送ったデータが、相手に届かないことがあります。"
+
+#: src/net.md
+msgid "UDP"
+msgstr "UDP"
+
+#: src/net.md
+msgid "The data may be lost, or arrive in a different order. Anyone can send data to the address, so check the address of the sender and the data."
+msgstr "データは、失われたり、異なる順番で届いたりする場合があります。誰でもアドレスにデータを送れるので、送信元のアドレスとデータを確認してください。"
+
+#: src/net.md
+msgid "\"127.0.0.1:0\""
+msgstr "\"127.0.0.1:0\""
+
+#: src/net.md
+msgid "[`TcpStream`](#tcpstream)"
+msgstr "[`TcpStream`](#tcpstream)"
+
+#: src/net.md
+msgid "A TCP connection. It is closed when it is dropped."
+msgstr "TCPの接続です。`drop`される時に切断します。"
+
+#: src/net.md
+msgid "[`TcpListener`](#tcplistener)"
+msgstr "[`TcpListener`](#tcplistener)"
+
+#: src/net.md
+msgid "Accepts TCP connections from other programs. It stops when it is dropped."
+msgstr "他のプログラムからのTCPの接続を受け付けます。`drop`される時に受け付けを終えます。"
+
+#: src/net.md
+msgid "[`UdpSocket`](#udpsocket)"
+msgstr "[`UdpSocket`](#udpsocket)"
+
+#: src/net.md
+msgid "Sends and receives data with UDP, in units of up to about 65000 bytes, without connecting."
+msgstr "接続せずに、およそ65000バイトまでの単位で、UDPのデータを送受信します。"
+
+#: src/net.md
+msgid "`TcpStream`"
+msgstr "`TcpStream`"
+
+#: src/net.md
+msgid "A TCP connection. It is closed when it is [dropped](../syntax/ownership.html#dropping-values)."
+msgstr "TCPの接続です。[`drop`](../syntax/ownership.html#値の破棄)される時に切断します。"
+
+#: src/net.md
+msgid "`clone` returns another value that uses the same connection, which is closed when all of them are dropped. To read and write at the same time, move it to another thread with [`spawn_with`](thread.md#spawn_with). Read with only one of the values."
+msgstr "`clone`は、同じ接続を使う別の値を返します。接続は、その全てが`drop`された時に切断します。読み込みと書き込みを同時に行うには、[`spawn_with`](thread.md#spawn_with)で別のスレッドに移動してください。読み込みは、どれか1つの値だけで行ってください。"
+
+#: src/net.md
+msgid "`TcpStream::connect`"
+msgstr "`TcpStream::connect`"
+
+#: src/net.md
+msgid "Connects to `address`, such as `example.com:80`."
+msgstr "`example.com:80`などの、`address`に接続します。"
+
+#: src/net.md
+msgid "`TcpStream::connect_timeout`"
+msgstr "`TcpStream::connect_timeout`"
+
+#: src/net.md
+msgid "Connects to `address`. If it takes longer than `timeout`, it is a `TimedOut` error."
+msgstr "`address`に接続します。`timeout`より長くかかった場合は、`TimedOut`のエラーになります。"
+
+#: src/net.md
+msgid "`TcpStream::local_addr`"
+msgstr "`TcpStream::local_addr`"
+
+#: src/net.md
+msgid "Returns the address of this side."
+msgstr "自分のアドレスを返します。"
+
+#: src/net.md
+msgid "`TcpStream::peer_addr`"
+msgstr "`TcpStream::peer_addr`"
+
+#: src/net.md
+msgid "Returns the address of the other side."
+msgstr "相手のアドレスを返します。"
+
+#: src/net.md
+msgid "`TcpStream::set_timeout`"
+msgstr "`TcpStream::set_timeout`"
+
+#: src/net.md
+msgid "Sets the time limit of each call that reads or writes. There is no limit by default."
+msgstr "読み書きをする、それぞれの呼び出しの制限時間を設定します。既定では、制限はありません。"
+
+#: src/net.md
+msgid "If a read exceeds the limit, you can read again."
+msgstr "読み込みが制限時間を超えた場合は、もう一度読み込めます。"
+
+#: src/net.md
+msgid "`TcpStream::set_max_size`"
+msgstr "`TcpStream::set_max_size`"
+
+#: src/net.md
+msgid "Sets the maximum size that `read_line`, `read_to_string` and `read_exact` read at once. It is 10485760 bytes (10 MiB) by default."
+msgstr "`read_line`、`read_to_string`、`read_exact`が一度に読み込む、最大の大きさを設定します。既定では10485760バイト(10 MiB)です。"
+
+#: src/net.md
+msgid "`TcpStream::set_nodelay`"
+msgstr "`TcpStream::set_nodelay`"
+
+#: src/net.md
+msgid "Sets whether to send small data immediately, without putting it together with the following data."
+msgstr "小さいデータを、後に続くデータとまとめずに、すぐに送るかを設定します。"
+
+#: src/net.md
+msgid "`TcpStream::read_line`"
+msgstr "`TcpStream::read_line`"
+
+#: src/net.md
+msgid "Reads the next line, without the line break (`\\n` or `\\r\\n`). Returns `None` if the other side finished sending."
+msgstr "次の行を、改行(`\\n`か`\\r\\n`)を除いて読み込みます。相手が送信を終えた場合は、`None`を返します。"
+
+#: src/net.md
+msgid "`TcpStream::read_to_string`"
+msgstr "`TcpStream::read_to_string`"
+
+#: src/net.md
+msgid "Reads the rest of the text until the other side finishes sending."
+msgstr "相手が送信を終えるまで、残りの文字列を読み込みます。"
+
+#: src/net.md
+msgid "`TcpStream::read_bytes`"
+msgstr "`TcpStream::read_bytes`"
+
+#: src/net.md
+msgid "Waits for data, and returns up to `max` bytes. It is empty if the other side finished sending."
+msgstr "データを待ち、`max`バイトまで返します。相手が送信を終えた場合は、空になります。"
+
+#: src/net.md
+msgid "`TcpStream::read_exact`"
+msgstr "`TcpStream::read_exact`"
+
+#: src/net.md
+msgid "Reads exactly `len` bytes. If the other side finishes sending before that, it is an `UnexpectedEof` error."
+msgstr "ちょうど`len`バイトを読み込みます。その前に相手が送信を終えた場合は、`UnexpectedEof`のエラーになります。"
+
+#: src/net.md
+msgid "`TcpStream::write`"
+msgstr "`TcpStream::write`"
+
+#: src/net.md
+msgid "Sends `text` in UTF-8. It does not add a line break."
+msgstr "`text`をUTF-8で送ります。改行は加えません。"
+
+#: src/net.md
+msgid "If it fails, the connection is closed, because it is not known how much was sent."
+msgstr "失敗した場合は、どこまで送れたか分からないので、接続を切ります。"
+
+#: src/net.md
+msgid "`TcpStream::write_bytes`"
+msgstr "`TcpStream::write_bytes`"
+
+#: src/net.md
+msgid "Sends all of `bytes`."
+msgstr "`bytes`を全て送ります。"
+
+#: src/net.md
+msgid "`TcpStream::shutdown_write`"
+msgstr "`TcpStream::shutdown_write`"
+
+#: src/net.md
+msgid "Tells the other side that you finished sending. You can still read."
+msgstr "送信を終えたことを、相手に伝えます。その後も読み込めます。"
+
+#: src/net.md
+msgid "`TcpListener`"
+msgstr "`TcpListener`"
+
+#: src/net.md
+msgid "Accepts TCP connections from other programs. It stops when it is [dropped](../syntax/ownership.html#dropping-values)."
+msgstr "他のプログラムからのTCPの接続を受け付けます。[`drop`](../syntax/ownership.html#値の破棄)される時に受け付けを終えます。"
+
+#: src/net.md
+msgid "`TcpListener::bind`"
+msgstr "`TcpListener::bind`"
+
+#: src/net.md
+msgid "Starts accepting connections at `address`, such as `127.0.0.1:7878`."
+msgstr "`127.0.0.1:7878`などの、`address`で接続の受け付けを始めます。"
+
+#: src/net.md
+msgid "`TcpListener::local_addr`"
+msgstr "`TcpListener::local_addr`"
+
+#: src/net.md
+msgid "Returns the address at which it accepts connections."
+msgstr "接続を受け付けているアドレスを返します。"
+
+#: src/net.md
+msgid "`TcpListener::accept`"
+msgstr "`TcpListener::accept`"
+
+#: src/net.md
+msgid "Waits for a connection, and returns it."
+msgstr "接続を待ち、それを返します。"
+
+#: src/net.md
+msgid "`UdpSocket`"
+msgstr "`UdpSocket`"
+
+#: src/net.md
+msgid "`clone` returns another value that uses the same address."
+msgstr "`clone`は、同じアドレスを使う別の値を返します。"
+
+#: src/net.md
+msgid "`UdpSocket::bind`"
+msgstr "`UdpSocket::bind`"
+
+#: src/net.md
+msgid "Uses `address`, such as `127.0.0.1:7878`, to send and receive data."
+msgstr "`127.0.0.1:7878`などの、`address`を使ってデータを送受信します。"
+
+#: src/net.md
+msgid "`UdpSocket::local_addr`"
+msgstr "`UdpSocket::local_addr`"
+
+#: src/net.md
+msgid "Returns the address that it uses."
+msgstr "使っているアドレスを返します。"
+
+#: src/net.md
+msgid "`UdpSocket::set_timeout`"
+msgstr "`UdpSocket::set_timeout`"
+
+#: src/net.md
+msgid "Sets the time limit of `recv_from`. There is no limit by default."
+msgstr "`recv_from`の制限時間を設定します。既定では、制限はありません。"
+
+#: src/net.md
+msgid "`UdpSocket::send_to`"
+msgstr "`UdpSocket::send_to`"
+
+#: src/net.md
+msgid "Sends `bytes` to `address` as one unit."
+msgstr "`bytes`を、1つの単位として`address`に送ります。"
+
+#: src/net.md
+msgid "`UdpSocket::recv_from`"
+msgstr "`UdpSocket::recv_from`"
+
+#: src/net.md
+msgid "Waits for data, and returns it together with the address of the sender."
+msgstr "データを待ち、送信元のアドレスと一緒に返します。"
+
+#: src/ops.md
+msgid "You do not need `use` if you only use the operators. See [Operators](../syntax/standard-trait.html#operators) for how to implement the traits."
+msgstr "演算子を使うだけの場合は、`use`は必要ありません。トレイトを実装する方法は、[演算子](../syntax/standard-trait.html#演算子)を見てください。"
+
+#: src/ops.md
+msgid "// 25\n"
+msgstr "// 25\n"
+
+#: src/ops.md
+msgid "// 1.25\n"
+msgstr "// 1.25\n"
+
+#: src/ops.md
+msgid "[`Drop`](#drop)"
+msgstr "[`Drop`](#drop)"
+
+#: src/ops.md
+msgid "Types that do something when their values are not used anymore."
+msgstr "値が使われなくなった時に、何かをする型です。"
+
+#: src/ops.md
+msgid "[`Add`](#add)"
+msgstr "[`Add`](#add)"
+
+#: src/ops.md
+msgid "Types that can be added with `+`. `a += b` is the same as `a = a + b`."
+msgstr "`+`で足せる型です。`a += b`は、`a = a + b`と同じです。"
+
+#: src/ops.md
+msgid "[`Sub`](#sub)"
+msgstr "[`Sub`](#sub)"
+
+#: src/ops.md
+msgid "Types that can be subtracted with `-`."
+msgstr "`-`で引ける型です。"
+
+#: src/ops.md
+msgid "[`Mul`](#mul)"
+msgstr "[`Mul`](#mul)"
+
+#: src/ops.md
+msgid "Types that can be multiplied with `*`."
+msgstr "`*`で掛けられる型です。"
+
+#: src/ops.md
+msgid "[`Div`](#div)"
+msgstr "[`Div`](#div)"
+
+#: src/ops.md
+msgid "Types that can be divided with `/`."
+msgstr "`/`で割れる型です。"
+
+#: src/ops.md
+msgid "[`Rem`](#rem)"
+msgstr "[`Rem`](#rem)"
+
+#: src/ops.md
+msgid "Types whose remainder can be calculated with `%`."
+msgstr "`%`で余りを計算できる型です。"
+
+#: src/ops.md
+msgid "[`Neg`](#neg)"
+msgstr "[`Neg`](#neg)"
+
+#: src/ops.md
+msgid "Types whose sign can be reversed with `-`."
+msgstr "`-`で符号を逆にできる型です。"
+
+#: src/ops.md
+msgid "[`Range`](#range)"
+msgstr "[`Range`](#range)"
+
+#: src/ops.md
+msgid "The range `start..end`, which does not include `end`."
+msgstr "`end`を含まない範囲、`start..end`です。"
+
+#: src/ops.md
+msgid "[`RangeInclusive`](#rangeinclusive)"
+msgstr "[`RangeInclusive`](#rangeinclusive)"
+
+#: src/ops.md
+msgid "The range `start..=end`, which includes `end`."
+msgstr "`end`を含む範囲、`start..=end`です。"
+
+#: src/ops.md
+msgid "`Drop`"
+msgstr "`Drop`"
+
+#: src/ops.md
+msgid "`drop` is called automatically, for example at the end of the scope of the variable. The fields are dropped automatically after it, so do not drop them in `drop`. See [Dropping values](../syntax/ownership.html#dropping-values) for details."
+msgstr "`drop`は、変数のスコープの終わりなどで、自動的に呼び出されます。フィールドは、その後で自動的に破棄されるので、`drop`の中で破棄しないでください。詳しくは、[値の破棄](../syntax/ownership.html#値の破棄)を見てください。"
+
+#: src/ops.md
+msgid "\"closed\""
+msgstr "\"closed\""
+
+#: src/ops.md
+msgid "\"open\""
+msgstr "\"open\""
+
+#: src/ops.md
+msgid "// open\n"
+msgstr "// open\n"
+
+#: src/ops.md
+msgid "// closed\n"
+msgstr "// closed\n"
+
+#: src/ops.md
+msgid "`Drop::drop`"
+msgstr "`Drop::drop`"
+
+#: src/ops.md
+msgid "Cleans up the value."
+msgstr "値の後始末をします。"
+
+#: src/ops.md
+msgid "It cannot be called directly. To drop a value early, use [`std::mem::drop`](mem.md#drop)."
+msgstr "直接呼び出すことはできません。値を早く破棄するには、[`std::mem::drop`](mem.md#drop)を使ってください。"
+
+#: src/ops.md
+msgid "`Add`"
+msgstr "`Add`"
+
+#: src/ops.md
+msgid "`Add::add`"
+msgstr "`Add::add`"
+
+#: src/ops.md
+msgid "Returns `self + other`."
+msgstr "`self + other`を返します。"
+
+#: src/ops.md
+msgid "`Sub`"
+msgstr "`Sub`"
+
+#: src/ops.md
+msgid "`Sub::sub`"
+msgstr "`Sub::sub`"
+
+#: src/ops.md
+msgid "Returns `self - other`."
+msgstr "`self - other`を返します。"
+
+#: src/ops.md
+msgid "`Mul`"
+msgstr "`Mul`"
+
+#: src/ops.md
+msgid "`Mul::mul`"
+msgstr "`Mul::mul`"
+
+#: src/ops.md
+msgid "Returns `self * other`."
+msgstr "`self * other`を返します。"
+
+#: src/ops.md
+msgid "`Div`"
+msgstr "`Div`"
+
+#: src/ops.md
+msgid "`Div::div`"
+msgstr "`Div::div`"
+
+#: src/ops.md
+msgid "Returns `self / other`."
+msgstr "`self / other`を返します。"
+
+#: src/ops.md
+msgid "`Rem`"
+msgstr "`Rem`"
+
+#: src/ops.md
+msgid "`Rem::rem`"
+msgstr "`Rem::rem`"
+
+#: src/ops.md
+msgid "Returns `self % other`."
+msgstr "`self % other`を返します。"
+
+#: src/ops.md
+msgid "`Neg`"
+msgstr "`Neg`"
+
+#: src/ops.md
+msgid "`Neg::neg`"
+msgstr "`Neg::neg`"
+
+#: src/ops.md
+msgid "Returns `-self`."
+msgstr "`-self`を返します。"
+
+#: src/ops.md
+msgid "`Range`"
+msgstr "`Range`"
+
+#: src/ops.md
+msgid "If the type of the values implements [`Step`](iter.md#step), it is an [iterator](../syntax/iterator.html#ranges)."
+msgstr "値の型が[`Step`](iter.md#step)を実装している場合は、[イテレータ](../syntax/iterator.html#範囲)になります。"
+
+#: src/ops.md
+msgid "`start`: The first value."
+msgstr "`start`: 最初の値です。"
+
+#: src/ops.md
+msgid "`end`: The value after the last one."
+msgstr "`end`: 最後の値の、次の値です。"
+
+#: src/ops.md
+msgid "`Range::rev`"
+msgstr "`Range::rev`"
+
+#: src/ops.md
+#: src/vec.md
+msgid "Creates an iterator that returns the values from the last one."
+msgstr "最後の値から順番に返すイテレータを作ります。"
+
+#: src/ops.md
+msgid "`RangeInclusive`"
+msgstr "`RangeInclusive`"
+
+#: src/ops.md
+msgid "`RangeInclusive::new`"
+msgstr "`RangeInclusive::new`"
+
+#: src/ops.md
+msgid "Creates the same range as `start..=end`."
+msgstr "`start..=end`と同じ範囲を作ります。"
+
+#: src/ops.md
+msgid "`RangeInclusive::rev`"
+msgstr "`RangeInclusive::rev`"
+
+#: src/option.md
+msgid "`Option`"
+msgstr "`Option`"
+
+#: src/option.md
+msgid "Either `Some(value)`, which shows that there is a value, or `None`, which shows that there is none."
+msgstr "値があることを表す`Some(value)`か、ないことを表す`None`です。"
+
+#: src/option.md
+#: src/result.md
+msgid "See [Option and Result](../syntax/option-result.html) for how to use it."
+msgstr "使い方は、[OptionとResult](../syntax/option-result.html)を見てください。"
+
+#: src/option.md
+#: src/result.md
+msgid "// None\n"
+msgstr "// None\n"
+
+#: src/option.md
+msgid "// Some(3)\n"
+msgstr "// Some(3)\n"
+
+#: src/option.md
+msgid "`None`: There is no value."
+msgstr "`None`: 値がありません。"
+
+#: src/option.md
+msgid "`Some`: There is a value."
+msgstr "`Some`: 値があります。"
+
+#: src/option.md
+msgid "`Option::is_some`"
+msgstr "`Option::is_some`"
+
+#: src/option.md
+msgid "Returns whether there is a value."
+msgstr "値があるかを返します。"
+
+#: src/option.md
+msgid "`Option::is_none`"
+msgstr "`Option::is_none`"
+
+#: src/option.md
+msgid "Returns whether there is no value."
+msgstr "値がないかを返します。"
+
+#: src/option.md
+msgid "`Option::is_some_and`"
+msgstr "`Option::is_some_and`"
+
+#: src/option.md
+msgid "Returns whether there is a value, and `f` returns `true` for it."
+msgstr "値があり、その値で`f`が`true`を返すかを返します。"
+
+#: src/option.md
+msgid "`Option::unwrap`"
+msgstr "`Option::unwrap`"
+
+#: src/option.md
+msgid "Returns the value. If it is `None`, it `panic!`s."
+msgstr "値を返します。`None`の場合は、`panic!`します。"
+
+#: src/option.md
+msgid "`Option::expect`"
+msgstr "`Option::expect`"
+
+#: src/option.md
+msgid "Returns the value. If it is `None`, it `panic!`s with `message`."
+msgstr "値を返します。`None`の場合は、`message`を表示して`panic!`します。"
+
+#: src/option.md
+msgid "`Option::unwrap_or`"
+msgstr "`Option::unwrap_or`"
+
+#: src/option.md
+msgid "Returns the value, or `default` if it is `None`."
+msgstr "値を返します。`None`の場合は、`default`を返します。"
+
+#: src/option.md
+msgid "`Option::unwrap_or_else`"
+msgstr "`Option::unwrap_or_else`"
+
+#: src/option.md
+msgid "Returns the value, or the result of `f` if it is `None`."
+msgstr "値を返します。`None`の場合は、`f`の結果を返します。"
+
+#: src/option.md
+msgid "`Option::map`"
+msgstr "`Option::map`"
+
+#: src/option.md
+msgid "Converts the value with `f`. `None` is not changed."
+msgstr "値を`f`で変換します。`None`は変わりません。"
+
+#: src/option.md
+msgid "`Option::map_or`"
+msgstr "`Option::map_or`"
+
+#: src/option.md
+msgid "Converts the value with `f` and returns it, or returns `default` if it is `None`."
+msgstr "値を`f`で変換して返します。`None`の場合は、`default`を返します。"
+
+#: src/option.md
+msgid "`Option::and_then`"
+msgstr "`Option::and_then`"
+
+#: src/option.md
+msgid "Passes the value to `f`, and returns its result. `None` is not changed."
+msgstr "値を`f`に渡し、その結果を返します。`None`は変わりません。"
+
+#: src/option.md
+msgid "`Option::filter`"
+msgstr "`Option::filter`"
+
+#: src/option.md
+msgid "Returns `None` if `f` returns `false` for the value, and `self` otherwise."
+msgstr "値に対して`f`が`false`を返す場合は`None`を、それ以外の場合は`self`を返します。"
+
+#: src/option.md
+msgid "`Option::or`"
+msgstr "`Option::or`"
+
+#: src/option.md
+msgid "Returns `self` if there is a value, and `other` otherwise."
+msgstr "値がある場合は`self`を、ない場合は`other`を返します。"
+
+#: src/option.md
+msgid "`Option::or_else`"
+msgstr "`Option::or_else`"
+
+#: src/option.md
+msgid "Returns `self` if there is a value, and the result of `f` otherwise."
+msgstr "値がある場合は`self`を、ない場合は`f`の結果を返します。"
+
+#: src/option.md
+msgid "`Option::ok_or`"
+msgstr "`Option::ok_or`"
+
+#: src/option.md
+msgid "Converts it to a `Result`. `None` becomes `Err(error)`."
+msgstr "`Result`に変換します。`None`は、`Err(error)`になります。"
+
+#: src/option.md
+msgid "`Option::ok_or_else`"
+msgstr "`Option::ok_or_else`"
+
+#: src/option.md
+msgid "Converts it to a `Result`. `None` becomes `Err`, which contains the result of `f`."
+msgstr "`Result`に変換します。`None`は、`f`の結果を持つ`Err`になります。"
+
+#: src/option.md
+msgid "`Option::take`"
+msgstr "`Option::take`"
+
+#: src/option.md
+msgid "Returns the current value, and leaves `None` in its place."
+msgstr "現在の値を返し、代わりに`None`を入れます。"
+
+#: src/option.md
+msgid "`Option::replace`"
+msgstr "`Option::replace`"
+
+#: src/option.md
+msgid "Returns the current value, and leaves `Some(value)` in its place."
+msgstr "現在の値を返し、代わりに`Some(value)`を入れます。"
+
+#: src/option.md
+msgid "`Option::unwrap_or_default`"
+msgstr "`Option::unwrap_or_default`"
+
+#: src/option.md
+msgid "Returns the value, or `T::default()` if it is `None`."
+msgstr "値を返します。`None`の場合は、`T::default()`を返します。"
+
+#: src/prelude.md
+msgid "If a program defines the same name, that one is used."
+msgstr "プログラムが同じ名前を定義している場合は、そちらを使います。"
+
+#: src/process.md
+msgid "`exit`"
+msgstr "`exit`"
+
+#: src/process.md
+msgid "Exits the program immediately. `code` is the exit code, and `0` means success."
+msgstr "プログラムをすぐに終了します。`code`は終了コードで、`0`は成功を表します。"
+
+#: src/process.md
+msgid "The values that are still used are not [dropped](../syntax/ownership.html#dropping-values)."
+msgstr "まだ使われている値は、[破棄](../syntax/ownership.html#値の破棄)されません。"
+
+#: src/process.md
+msgid "\"done\""
+msgstr "\"done\""
+
+#: src/process.md
+msgid "// done\n"
+msgstr "// done\n"
+
+#: src/result.md
+msgid "`Result`"
+msgstr "`Result`"
+
+#: src/result.md
+msgid "Either `Ok(value)`, which shows success, or `Err(error)`, which shows failure."
+msgstr "成功を表す`Ok(value)`か、失敗を表す`Err(error)`です。"
+
+#: src/result.md
+msgid "\"failed\""
+msgstr "\"failed\""
+
+#: src/result.md
+msgid "// Ok(4)\n"
+msgstr "// Ok(4)\n"
+
+#: src/result.md
+msgid "// Err(6)\n"
+msgstr "// Err(6)\n"
+
+#: src/result.md
+msgid "`Ok`: The operation succeeded."
+msgstr "`Ok`: 処理が成功しました。"
+
+#: src/result.md
+msgid "`Err`: The operation failed."
+msgstr "`Err`: 処理が失敗しました。"
+
+#: src/result.md
+msgid "`Result::is_ok`"
+msgstr "`Result::is_ok`"
+
+#: src/result.md
+msgid "Returns whether it is `Ok`."
+msgstr "`Ok`かどうかを返します。"
+
+#: src/result.md
+msgid "`Result::is_err`"
+msgstr "`Result::is_err`"
+
+#: src/result.md
+msgid "Returns whether it is `Err`."
+msgstr "`Err`かどうかを返します。"
+
+#: src/result.md
+msgid "`Result::ok`"
+msgstr "`Result::ok`"
+
+#: src/result.md
+msgid "Returns the value of `Ok`, or `None` if it is `Err`."
+msgstr "`Ok`の値を返します。`Err`の場合は、`None`を返します。"
+
+#: src/result.md
+msgid "`Result::err`"
+msgstr "`Result::err`"
+
+#: src/result.md
+msgid "Returns the error of `Err`, or `None` if it is `Ok`."
+msgstr "`Err`のエラーを返します。`Ok`の場合は、`None`を返します。"
+
+#: src/result.md
+msgid "`Result::unwrap_or`"
+msgstr "`Result::unwrap_or`"
+
+#: src/result.md
+msgid "Returns the value, or `default` if it is `Err`."
+msgstr "値を返します。`Err`の場合は、`default`を返します。"
+
+#: src/result.md
+msgid "`Result::unwrap_or_else`"
+msgstr "`Result::unwrap_or_else`"
+
+#: src/result.md
+msgid "Returns the value. If it is `Err`, passes the error to `f`, and returns its result."
+msgstr "値を返します。`Err`の場合は、エラーを`f`に渡し、その結果を返します。"
+
+#: src/result.md
+msgid "`Result::map`"
+msgstr "`Result::map`"
+
+#: src/result.md
+msgid "Converts the value with `f`. `Err` is not changed."
+msgstr "値を`f`で変換します。`Err`は変わりません。"
+
+#: src/result.md
+msgid "`Result::map_or`"
+msgstr "`Result::map_or`"
+
+#: src/result.md
+msgid "Converts the value with `f` and returns it, or returns `default` if it is `Err`."
+msgstr "値を`f`で変換して返します。`Err`の場合は、`default`を返します。"
+
+#: src/result.md
+msgid "`Result::map_err`"
+msgstr "`Result::map_err`"
+
+#: src/result.md
+msgid "Converts the error with `f`. `Ok` is not changed."
+msgstr "エラーを`f`で変換します。`Ok`は変わりません。"
+
+#: src/result.md
+msgid "`Result::and_then`"
+msgstr "`Result::and_then`"
+
+#: src/result.md
+msgid "Passes the value to `f`, and returns its result. `Err` is not changed."
+msgstr "値を`f`に渡し、その結果を返します。`Err`は変わりません。"
+
+#: src/result.md
+msgid "`Result::or_else`"
+msgstr "`Result::or_else`"
+
+#: src/result.md
+msgid "Passes the error to `f`, and returns its result. `Ok` is not changed."
+msgstr "エラーを`f`に渡し、その結果を返します。`Ok`は変わりません。"
+
+#: src/result.md
+msgid "`Result::unwrap_or_default`"
+msgstr "`Result::unwrap_or_default`"
+
+#: src/result.md
+msgid "Returns the value, or `T::default()` if it is `Err`."
+msgstr "値を返します。`Err`の場合は、`T::default()`を返します。"
+
+#: src/result.md
+msgid "`Result::unwrap`"
+msgstr "`Result::unwrap`"
+
+#: src/result.md
+msgid "Returns the value. If it is `Err`, it `panic!`s with the error."
+msgstr "値を返します。`Err`の場合は、エラーを表示して`panic!`します。"
+
+#: src/result.md
+msgid "`Result::expect`"
+msgstr "`Result::expect`"
+
+#: src/result.md
+msgid "Returns the value. If it is `Err`, it `panic!`s with `message` and the error."
+msgstr "値を返します。`Err`の場合は、`message`とエラーを表示して`panic!`します。"
+
+#: src/result.md
+msgid "`Result::unwrap_err`"
+msgstr "`Result::unwrap_err`"
+
+#: src/result.md
+msgid "Returns the error. If it is `Ok`, it `panic!`s with the value."
+msgstr "エラーを返します。`Ok`の場合は、値を表示して`panic!`します。"
+
+#: src/shared.md
+msgid "`Shared`"
+msgstr "`Shared`"
+
+#: src/shared.md
+msgid "A value of a .NET class that implements `IDisposable`, without owning it."
+msgstr "所有していない、`IDisposable`を実装する.NETのクラスの値です。"
+
+#: src/shared.md
+msgid "`Dispose` is not called for it automatically. It has the same methods as `T`, and is copied like the values of the other classes. See [Shared](../syntax/dotnet-library.html#shared) for how to use it."
+msgstr "`Dispose`は、自動的には呼び出されません。`T`と同じメソッドがあり、他のクラスの値と同じようにコピーされます。使い方は、[Shared](../syntax/dotnet-library.html#shared)を見てください。"
+
+#: src/shared.md
+msgid "`Shared::new`"
+msgstr "`Shared::new`"
+
+#: src/shared.md
+msgid "Refers to `value` without owning it."
+msgstr "`value`を、所有せずに参照します。"
+
+#: src/shared.md
+msgid "`Shared::leak`"
+msgstr "`Shared::leak`"
+
+#: src/shared.md
+msgid "Moves `value`, and gives up the ownership. `Dispose` is not called for it automatically."
+msgstr "`value`を移動して、所有権を手放します。`Dispose`は、自動的には呼び出されません。"
+
+#: src/thread.md
+msgid "\"waiting\""
+msgstr "\"waiting\""
+
+#: src/thread.md
+msgid "// waiting\n"
+msgstr "// waiting\n"
+
+#: src/thread.md
+msgid "// 5050\n"
+msgstr "// 5050\n"
+
+#: src/thread.md
+msgid "The program exits when `main` ends, even if other threads are still running. Call [`join`](#joinhandlejoin) to wait for them."
+msgstr "他のスレッドが実行中でも、`main`が終わるとプログラムは終了します。終わるまで待つには、[`join`](#joinhandlejoin)を呼び出してください。"
+
+#: src/thread.md
+msgid "If a .NET exception is thrown, only the thread ends, and the exception is written to the standard error. `panic!` exits the whole program."
+msgstr ".NETの例外が発生した場合は、そのスレッドだけが終わり、例外の内容を標準エラー出力に表示します。`panic!`は、プログラム全体を終了します。"
+
+#: src/thread.md
+msgid "The threads share the variables that their closures use. If a thread changes a variable while another thread is using it, the result is not predictable. Return the result from the closure instead."
+msgstr "スレッドは、クロージャが使う変数を共有します。他のスレッドが使っている間に変数を変更すると、結果は予測できません。代わりに、クロージャから結果を返してください。"
+
+#: src/thread.md
+msgid "[`spawn`](#spawn)"
+msgstr "[`spawn`](#spawn)"
+
+#: src/thread.md
+msgid "Starts another thread that runs `f`."
+msgstr "`f`を実行する、別のスレッドを開始します。"
+
+#: src/thread.md
+msgid "[`spawn_with`](#spawn_with)"
+msgstr "[`spawn_with`](#spawn_with)"
+
+#: src/thread.md
+msgid "Starts another thread that runs `f` with `value`."
+msgstr "`f`を`value`と一緒に実行する、別のスレッドを開始します。"
+
+#: src/thread.md
+msgid "[`JoinHandle`](#joinhandle)"
+msgstr "[`JoinHandle`](#joinhandle)"
+
+#: src/thread.md
+msgid "A thread started with `spawn` or `spawn_with`."
+msgstr "`spawn`か`spawn_with`で開始したスレッドです。"
+
+#: src/thread.md
+msgid "[`sleep`](#sleep)"
+msgstr "[`sleep`](#sleep)"
+
+#: src/thread.md
+msgid "Stops the current thread for at least `duration`."
+msgstr "現在のスレッドを、少なくとも`duration`の間、止めます。"
+
+#: src/thread.md
+msgid "`spawn`"
+msgstr "`spawn`"
+
+#: src/thread.md
+msgid "If `f` never ends, write the type of the return value, as in `|| -> () { loop { .. } }`."
+msgstr "`f`が終わらない場合は、`|| -> () { loop { .. } }`のように、戻り値の型を書いてください。"
+
+#: src/thread.md
+msgid "`spawn_with`"
+msgstr "`spawn_with`"
+
+#: src/thread.md
+msgid "The values that call `drop`, such as files, [cannot be used in a closure](../syntax/closure.html#capturing-variables). Pass them with this function."
+msgstr "ファイルなどの、`drop`を呼び出す値は、[クロージャの中で使えません](../syntax/closure.html#変数の参照)。この関数で渡してください。"
+
+#: src/thread.md
+msgid "\"log.txt\""
+msgstr "\"log.txt\""
+
+#: src/thread.md
+msgid "\"done\\n\""
+msgstr "\"done\\n\""
+
+#: src/thread.md
+msgid "`JoinHandle`"
+msgstr "`JoinHandle`"
+
+#: src/thread.md
+msgid "A thread started with [`spawn`](#spawn) or [`spawn_with`](#spawn_with)."
+msgstr "[`spawn`](#spawn)か[`spawn_with`](#spawn_with)で開始したスレッドです。"
+
+#: src/thread.md
+msgid "`JoinHandle::join`"
+msgstr "`JoinHandle::join`"
+
+#: src/thread.md
+msgid "Waits until the thread ends, and returns the result of the closure. If a .NET exception was thrown, it is `Err`."
+msgstr "スレッドが終わるまで待ち、クロージャの結果を返します。.NETの例外が発生した場合は、`Err`になります。"
+
+#: src/thread.md
+msgid "If it is not called, the result of the closure is not [dropped](../syntax/ownership.html#dropping-values)."
+msgstr "これを呼び出さない場合、クロージャの結果は[破棄](../syntax/ownership.html#値の破棄)されません。"
+
+#: src/thread.md
+msgid "`sleep`"
+msgstr "`sleep`"
+
+#: src/time.md
+msgid "// 1.5\n"
+msgstr "// 1.5\n"
+
+#: src/time.md
+msgid "[`Duration`](#duration)"
+msgstr "[`Duration`](#duration)"
+
+#: src/time.md
+msgid "A length of time, in nanoseconds."
+msgstr "時間の長さです。単位はナノ秒です。"
+
+#: src/time.md
+msgid "[`Instant`](#instant)"
+msgstr "[`Instant`](#instant)"
+
+#: src/time.md
+msgid "A point in time, used to measure how much time has passed. It is not related to the date."
+msgstr "経過した時間を測るための、ある時点です。日付とは関係ありません。"
+
+#: src/time.md
+msgid "`Duration`"
+msgstr "`Duration`"
+
+#: src/time.md
+msgid "`Duration::from_secs`"
+msgstr "`Duration::from_secs`"
+
+#: src/time.md
+msgid "Creates it from seconds. If `secs` is negative or too large, it `panic!`s."
+msgstr "秒から作ります。`secs`が負の数か、大きすぎる場合は、`panic!`します。"
+
+#: src/time.md
+msgid "`Duration::from_millis`"
+msgstr "`Duration::from_millis`"
+
+#: src/time.md
+msgid "Creates it from milliseconds. If `millis` is negative or too large, it `panic!`s."
+msgstr "ミリ秒から作ります。`millis`が負の数か、大きすぎる場合は、`panic!`します。"
+
+#: src/time.md
+msgid "`Duration::from_micros`"
+msgstr "`Duration::from_micros`"
+
+#: src/time.md
+msgid "Creates it from microseconds. If `micros` is negative or too large, it `panic!`s."
+msgstr "マイクロ秒から作ります。`micros`が負の数か、大きすぎる場合は、`panic!`します。"
+
+#: src/time.md
+msgid "`Duration::from_nanos`"
+msgstr "`Duration::from_nanos`"
+
+#: src/time.md
+msgid "Creates it from nanoseconds. If `nanos` is negative, it `panic!`s."
+msgstr "ナノ秒から作ります。`nanos`が負の数の場合は、`panic!`します。"
+
+#: src/time.md
+msgid "`Duration::as_secs`"
+msgstr "`Duration::as_secs`"
+
+#: src/time.md
+msgid "Returns the seconds. The fraction is discarded."
+msgstr "秒を返します。端数は切り捨てます。"
+
+#: src/time.md
+msgid "`Duration::as_millis`"
+msgstr "`Duration::as_millis`"
+
+#: src/time.md
+msgid "Returns the milliseconds. The fraction is discarded."
+msgstr "ミリ秒を返します。端数は切り捨てます。"
+
+#: src/time.md
+msgid "`Duration::as_micros`"
+msgstr "`Duration::as_micros`"
+
+#: src/time.md
+msgid "Returns the microseconds. The fraction is discarded."
+msgstr "マイクロ秒を返します。端数は切り捨てます。"
+
+#: src/time.md
+msgid "`Duration::as_nanos`"
+msgstr "`Duration::as_nanos`"
+
+#: src/time.md
+msgid "Returns the nanoseconds."
+msgstr "ナノ秒を返します。"
+
+#: src/time.md
+msgid "`Duration::as_secs_f64`"
+msgstr "`Duration::as_secs_f64`"
+
+#: src/time.md
+msgid "Returns the seconds, including the fraction."
+msgstr "端数を含む秒を返します。"
+
+#: src/time.md
+msgid "`Instant`"
+msgstr "`Instant`"
+
+#: src/time.md
+msgid "`Instant::now`"
+msgstr "`Instant::now`"
+
+#: src/time.md
+msgid "Returns the current time."
+msgstr "現在の時刻を返します。"
+
+#: src/time.md
+msgid "`Instant::duration_since`"
+msgstr "`Instant::duration_since`"
+
+#: src/time.md
+msgid "Returns the time from `earlier` to `self`. If `earlier` is later than `self`, it is 0."
+msgstr "`earlier`から`self`までの時間を返します。`earlier`が`self`より後の場合は、0です。"
+
+#: src/time.md
+msgid "`Instant::elapsed`"
+msgstr "`Instant::elapsed`"
+
+#: src/time.md
+msgid "Returns the time from `self` until now."
+msgstr "`self`から現在までの時間を返します。"
+
+#: src/vec.md
+msgid "[`Vec`](#vec)"
+msgstr "[`Vec`](#vec)"
+
+#: src/vec.md
+msgid "Values of the same type in a row. The values can be added and removed."
+msgstr "同じ型の値の並びです。値を加えたり、取り除いたりできます。"
+
+#: src/vec.md
+msgid "[`IntoIter`](#intoiter)"
+msgstr "[`IntoIter`](#intoiter)"
+
+#: src/vec.md
+msgid "The iterator created by `Vec::iter` and `Vec::into_iter`."
+msgstr "`Vec::iter`と`Vec::into_iter`が作るイテレータです。"
+
+#: src/vec.md
+msgid "`Vec`"
+msgstr "`Vec`"
+
+#: src/vec.md
+msgid "// 13\n"
+msgstr "// 13\n"
+
+#: src/vec.md
+msgid "// 10\n"
+msgstr "// 10\n"
+
+#: src/vec.md
+msgid "`v[index]` reads or writes the value at `index`, which starts at 0. If `index` is out of range, a .NET exception is thrown."
+msgstr "`v[index]`で、`index`の位置の値を読み書きします。位置は0から始まります。`index`が範囲外の場合は、.NETの例外が発生します。"
+
+#: src/vec.md
+msgid "`Vec::new`"
+msgstr "`Vec::new`"
+
+#: src/vec.md
+msgid "Creates an empty `Vec`."
+msgstr "空の`Vec`を作ります。"
+
+#: src/vec.md
+msgid "`Vec::len`"
+msgstr "`Vec::len`"
+
+#: src/vec.md
+msgid "`Vec::push`"
+msgstr "`Vec::push`"
+
+#: src/vec.md
+msgid "Adds a value to the end."
+msgstr "末尾に値を加えます。"
+
+#: src/vec.md
+msgid "`Vec::pop`"
+msgstr "`Vec::pop`"
+
+#: src/vec.md
+msgid "Removes the last value, and returns it. Returns `None` if it is empty."
+msgstr "最後の値を取り除いて返します。空の場合は、`None`を返します。"
+
+#: src/vec.md
+msgid "`Vec::insert`"
+msgstr "`Vec::insert`"
+
+#: src/vec.md
+msgid "Inserts a value at `index`, and shifts the values after it."
+msgstr "`index`の位置に値を挿入し、その後ろの値をずらします。"
+
+#: src/vec.md
+msgid "If `index` is larger than the length, a .NET exception is thrown."
+msgstr "`index`が長さより大きい場合は、.NETの例外が発生します。"
+
+#: src/vec.md
+msgid "`Vec::remove`"
+msgstr "`Vec::remove`"
+
+#: src/vec.md
+msgid "Removes the value at `index`, and returns it. The values after it are shifted."
+msgstr "`index`の位置の値を取り除いて返します。その後ろの値をずらします。"
+
+#: src/vec.md
+msgid "If `index` is out of range, a .NET exception is thrown."
+msgstr "`index`が範囲外の場合は、.NETの例外が発生します。"
+
+#: src/vec.md
+msgid "`Vec::truncate`"
+msgstr "`Vec::truncate`"
+
+#: src/vec.md
+msgid "Keeps the first `len` values, and removes the others. If there are not so many values, nothing happens."
+msgstr "最初の`len`個の値を残して、他の値を取り除きます。値がそれより少ない場合は、何もしません。"
+
+#: src/vec.md
+msgid "`Vec::clear`"
+msgstr "`Vec::clear`"
+
+#: src/vec.md
+msgid "Removes all values."
+msgstr "全ての値を取り除きます。"
+
+#: src/vec.md
+msgid "`Vec::into_iter`"
+msgstr "`Vec::into_iter`"
+
+#: src/vec.md
+msgid "Creates an iterator that takes the values out one by one."
+msgstr "値を1つずつ取り出すイテレータを作ります。"
+
+#: src/vec.md
+msgid "`Vec::iter`"
+msgstr "`Vec::iter`"
+
+#: src/vec.md
+msgid "Creates an iterator that copies the values one by one."
+msgstr "値を1つずつコピーするイテレータを作ります。"
+
+#: src/vec.md
+msgid "`IntoIter`"
+msgstr "`IntoIter`"
+
+#: src/vec.md
+msgid "The iterator created by [`Vec::iter`](#veciter) and [`Vec::into_iter`](#vecinto_iter)."
+msgstr "[`Vec::iter`](#veciter)と[`Vec::into_iter`](#vecinto_iter)が作るイテレータです。"
+
+#: src/vec.md
+msgid "`IntoIter::rev`"
+msgstr "`IntoIter::rev`"
+
+#: src/webview.md
+msgid "They are shown with [WebView2](https://developer.microsoft.com/microsoft-edge/webview2/), the engine of Microsoft Edge. This module can be used only on Windows, and compiling a program that uses it also requires Windows."
+msgstr "表示には、Microsoft Edgeのエンジンである[WebView2](https://developer.microsoft.com/microsoft-edge/webview2/)を使います。このモジュールは、Windowsだけで使えます。使うプログラムのコンパイルにも、Windowsが必要です。"
+
+#: src/webview.md
+msgid "// Shows `ui/index.html`\n"
+msgstr "// `ui/index.html`を表示する\n"
+
+#: src/webview.md
+msgid "\"com.example.counter\""
+msgstr "\"com.example.counter\""
+
+#: src/webview.md
+msgid "\"ui\""
+msgstr "\"ui\""
+
+#: src/webview.md
+msgid "\"Counter\""
+msgstr "\"Counter\""
+
+#: src/webview.md
+msgid "\"add\""
+msgstr "\"add\""
+
+#: src/webview.md
+msgid "A script such as `ui/main.js` calls the function with `invoke`."
+msgstr "`ui/main.js`などのスクリプトからは、`invoke`で関数を呼び出します。"
+
+#: src/webview.md
+msgid "See [WebView application](../sample/webview-application.html) for a whole program."
+msgstr "プログラムの全体は、[WebView Application](../sample/webview-application.html)を見てください。"
+
+#: src/webview.md
+msgid "Functions for the page"
+msgstr "ページで使える関数"
+
+#: src/webview.md
+msgid "The scripts of the page can use the following functions of `window.adelie`."
+msgstr "ページのスクリプトでは、`window.adelie`にある次の関数を使えます。"
+
+#: src/webview.md
+msgid "Function"
+msgstr "関数"
+
+#: src/webview.md
+msgid "`invoke(name, args)`"
+msgstr "`invoke(name, args)`"
+
+#: src/webview.md
+msgid "Calls the command, and returns a `Promise` of the result. It is rejected with an `Error` if the command does not exist, the type of `args` is wrong, or the command fails"
+msgstr "コマンドを呼び出して、結果の`Promise`を返す。コマンドがない場合、`args`の型が違う場合、コマンドが失敗した場合は、`Error`で拒否される"
+
+#: src/webview.md
+msgid "`listen(event, f)`"
+msgstr "`listen(event, f)`"
+
+#: src/webview.md
+msgid "Calls `f` with the value every time `emit` is called. It returns a function that stops it"
+msgstr "`emit`が呼び出される度に、その値を渡して`f`を呼び出す。やめるための関数を返す"
+
+#: src/webview.md
+msgid "Restrictions on the page"
+msgstr "ページの制限"
+
+#: src/webview.md
+msgid "The page can call the functions of your program, so only the files that you embedded are used, and a mistake in the page is less likely to let someone else's code run."
+msgstr "ページからはプログラムの関数を呼び出せるので、埋め込んだファイルだけを使い、ページに誤りがあっても、他の人のコードが実行されにくいようにしています。"
+
+#: src/webview.md
+msgid "Scripts and styles are read only from the embedded files. A script written directly in the HTML, such as `<script>..</script>` and `onclick=\"..\"`, does not run. Styles and `data:` images can be written in the HTML."
+msgstr "スクリプトとスタイルは、埋め込んだファイルからだけ読み込みます。`<script>..</script>`や`onclick=\"..\"`のように、HTMLに直接書いたスクリプトは動きません。スタイルと`data:`の画像は、HTMLに書けます。"
+
+#: src/webview.md
+msgid "The page cannot communicate with the outside, for example with `fetch`, and it cannot open other pages. Do it in a command instead, for example with [`std::http`](http.md)."
+msgstr "ページは、`fetch`などで外部と通信したり、他のページを開いたりできません。代わりに、[`std::http`](http.md)などを使って、コマンドの中で行ってください。"
+
+#: src/webview.md
+msgid "Do not show received text with `innerHTML`. Use `textContent`."
+msgstr "受け取った文字列は、`innerHTML`では表示しないでください。`textContent`を使ってください。"
+
+#: src/webview.md
+msgid "The developer tools can be opened with F12 only when the program is run with `adelie run`."
+msgstr "開発者ツールは、`adelie run`で実行した場合だけ、F12で開けます。"
+
+#: src/webview.md
+msgid "WebView2 Runtime"
+msgstr "WebView2 Runtime"
+
+#: src/webview.md
+msgid "Running the program requires the WebView2 Runtime. Windows 11 includes it. If it is not installed, the program shows a message with the [download page](https://developer.microsoft.com/microsoft-edge/webview2/) and exits with the code 1. Adelie does not include it in the programs or install it."
+msgstr "プログラムの実行には、WebView2 Runtimeが必要です。Windows 11には含まれています。インストールされていない場合は、[ダウンロードのページ](https://developer.microsoft.com/microsoft-edge/webview2/)を案内して、終了コード1で終了します。Adelieは、プログラムに含めることも、インストールすることもありません。"
+
+#: src/webview.md
+msgid "[`Window`](#window)"
+msgstr "[`Window`](#window)"
+
+#: src/webview.md
+msgid "A window whose content is written in HTML."
+msgstr "HTMLで中身を書くウィンドウです。"
+
+#: src/webview.md
+msgid "[`Handle`](#handle)"
+msgstr "[`Handle`](#handle)"
+
+#: src/webview.md
+msgid "Operates a window while it is open. It can be used in the commands and on other threads."
+msgstr "開いているウィンドウを操作します。コマンドの中や、他のスレッドでも使えます。"
+
+#: src/webview.md
+msgid "`Window`"
+msgstr "`Window`"
+
+#: src/webview.md
+msgid "Commands"
+msgstr "コマンド"
+
+#: src/webview.md
+msgid "The argument of a command can be any type that implements [`FromJson`](json.md#fromjson), and the return value any type that implements [`ToJson`](json.md#tojson). To receive multiple values, use a struct. To receive nothing, write `|_: ()|`."
+msgstr "コマンドの引数は、[`FromJson`](json.md#fromjson)を実装する任意の型で、戻り値は、[`ToJson`](json.md#tojson)を実装する任意の型です。複数の値を受け取るには、構造体を使います。何も受け取らない場合は、`|_: ()|`と書きます。"
+
+#: src/webview.md
+msgid "\"com.example.random\""
+msgstr "\"com.example.random\""
+
+#: src/webview.md
+msgid "// invoke(\"random\", { min: 1, max: 6 })\n"
+msgstr "// invoke(\"random\", { min: 1, max: 6 })\n"
+
+#: src/webview.md
+msgid "\"random\""
+msgstr "\"random\""
+
+#: src/webview.md
+msgid "// invoke(\"read\", \"a.txt\")\n"
+msgstr "// invoke(\"read\", \"a.txt\")\n"
+
+#: src/webview.md
+msgid "\"read\""
+msgstr "\"read\""
+
+#: src/webview.md
+msgid "The commands run one at a time, on the thread that called `run`. The window does not respond while a command is running, so do work that takes long on another thread, and send the result with a [`Handle`](#handle)."
+msgstr "コマンドは、`run`を呼び出したスレッドで、1つずつ実行します。実行している間は、ウィンドウが反応しなくなるので、時間のかかる処理は別のスレッドで行い、結果を[`Handle`](#handle)で送ってください。"
+
+#: src/webview.md
+msgid "If a .NET exception is thrown in a command, it becomes an exception in the script. `panic!` exits the program."
+msgstr "コマンドの中で.NETの例外が発生すると、スクリプトの例外になります。`panic!`は、プログラムを終了します。"
+
+#: src/webview.md
+msgid "`Window::new`"
+msgstr "`Window::new`"
+
+#: src/webview.md
+msgid "Creates a window that shows `index.html` in `assets`, which is a directory embedded with [`include_dir!`](builtin.md#include_dir)."
+msgstr "`assets`の`index.html`を表示するウィンドウを作ります。`assets`は、[`include_dir!`](builtin.md#include_dir)で埋め込んだディレクトリです。"
+
+#: src/webview.md
+msgid "`identifier` is a name that no other program uses, such as `com.example.counter`. It consists of letters, digits, `-` and `.`, and must contain a `.`. The data of the page, such as `localStorage`, is saved in the directory with this name in `%LOCALAPPDATA%`."
+msgstr "`identifier`は、`com.example.counter`のような、他のプログラムが使わない名前です。英数字と`-`と`.`だけを使い、`.`を含む必要があります。`localStorage`などのページのデータは、`%LOCALAPPDATA%`の中の、この名前のディレクトリに保存されます。"
+
+#: src/webview.md
+msgid "`Window::set_title`"
+msgstr "`Window::set_title`"
+
+#: src/webview.md
+msgid "Sets the text of the title bar."
+msgstr "タイトルバーの文字列を設定します。"
+
+#: src/webview.md
+msgid "`Window::set_size`"
+msgstr "`Window::set_size`"
+
+#: src/webview.md
+msgid "Sets the size of the content. The unit is a pixel at the display scale of 100%."
+msgstr "中身の大きさを設定します。単位は、表示倍率が100%の時のピクセルです。"
+
+#: src/webview.md
+msgid "`Window::command`"
+msgstr "`Window::command`"
+
+#: src/webview.md
+msgid "Lets scripts call `f` with `invoke(name, args)`."
+msgstr "スクリプトが、`invoke(name, args)`で`f`を呼び出せるようにします。"
+
+#: src/webview.md
+msgid "`Window::try_command`"
+msgstr "`Window::try_command`"
+
+#: src/webview.md
+msgid "Lets scripts call `f` with `invoke(name, args)`. If `f` returns an `Err`, it becomes an exception in the script."
+msgstr "スクリプトが、`invoke(name, args)`で`f`を呼び出せるようにします。`f`が`Err`を返すと、スクリプトの例外になります。"
+
+#: src/webview.md
+msgid "`Window::handle`"
+msgstr "`Window::handle`"
+
+#: src/webview.md
+msgid "Returns a value that operates the window while it is open."
+msgstr "開いているウィンドウを操作する値を返します。"
+
+#: src/webview.md
+msgid "`Window::run`"
+msgstr "`Window::run`"
+
+#: src/webview.md
+msgid "Opens the window, and waits until it is closed."
+msgstr "ウィンドウを開き、閉じられるまで待ちます。"
+
+#: src/webview.md
+msgid "`Handle`"
+msgstr "`Handle`"
+
+#: src/webview.md
+msgid "The functions do nothing before the window is opened and after it is closed."
+msgstr "ウィンドウを開く前と、閉じた後は、関数は何もしません。"
+
+#: src/webview.md
+msgid "\"com.example.timer\""
+msgstr "\"com.example.timer\""
+
+#: src/webview.md
+msgid "\"start\""
+msgstr "\"start\""
+
+#: src/webview.md
+msgid "\"tick\""
+msgstr "\"tick\""
+
+#: src/webview.md
+msgid "`Handle::emit`"
+msgstr "`Handle::emit`"
+
+#: src/webview.md
+msgid "Passes `value` to the functions that the page registered with `listen(event, f)`."
+msgstr "ページが`listen(event, f)`で登録した関数に、`value`を渡します。"
+
+#: src/webview.md
+msgid "`Handle::close`"
+msgstr "`Handle::close`"
+
+#: src/webview.md
+msgid "Closes the window."
+msgstr "ウィンドウを閉じます。"
+
+#: src/primitive/i32.md
+msgid "It is the type of integer literals such as `42`, unless another type is needed. To write a literal of another type, add its name, as in `42u8`."
+msgstr "`42`などの整数リテラルは、他の型が必要な場合を除いて、この型になります。他の型のリテラルを書くには、`42u8`のように、型の名前を付けます。"
+
+#: src/primitive/i32.md
+msgid "To call a method of a negative literal, enclose it in `()`. `-5.abs()` means the same as `-(5.abs())`."
+msgstr "負の数のリテラルのメソッドを呼び出すには、`()`で囲みます。`-5.abs()`は、`-(5.abs())`と同じ意味になります。"
+
+#: src/primitive/i32.md
+msgid "// 1024\n"
+msgstr "// 1024\n"
+
+#: src/primitive/i32.md
+msgid "// 5\n"
+msgstr "// 5\n"
+
+#: src/primitive/i32.md
+msgid "// -5\n"
+msgstr "// -5\n"
+
+#: src/primitive/i32.md
+msgid "If the result of a calculation is out of range, the overflowing part is discarded. See [Data types](../../syntax/data-types.html#integer-types) for details."
+msgstr "計算の結果が範囲外になる場合は、あふれた部分を切り捨てます。詳しくは、[データ型](../../syntax/data-types.html#整数型)を見てください。"
+
+#: src/primitive/i32.md
+msgid "`i32::abs`"
+msgstr "`i32::abs`"
+
+#: src/primitive/i32.md
+#: src/primitive/i8.md
+#: src/primitive/i16.md
+#: src/primitive/i64.md
+msgid "Returns the absolute value. The absolute value of the smallest value is out of range, so it is returned as it is."
+msgstr "絶対値を返します。最も小さい値の絶対値は範囲外なので、そのまま返します。"
+
+#: src/primitive/i32.md
+msgid "`i32::min`"
+msgstr "`i32::min`"
+
+#: src/primitive/i32.md
+#: src/primitive/i8.md
+#: src/primitive/i16.md
+#: src/primitive/u8.md
+#: src/primitive/u16.md
+#: src/primitive/u32.md
+#: src/primitive/u64.md
+#: src/primitive/i64.md
+msgid "Returns the smaller value."
+msgstr "小さい方の値を返します。"
+
+#: src/primitive/i32.md
+msgid "`i32::max`"
+msgstr "`i32::max`"
+
+#: src/primitive/i32.md
+#: src/primitive/i8.md
+#: src/primitive/i16.md
+#: src/primitive/u8.md
+#: src/primitive/u16.md
+#: src/primitive/u32.md
+#: src/primitive/u64.md
+#: src/primitive/i64.md
+msgid "Returns the larger value."
+msgstr "大きい方の値を返します。"
+
+#: src/primitive/i32.md
+msgid "`i32::pow`"
+msgstr "`i32::pow`"
+
+#: src/primitive/i32.md
+#: src/primitive/i8.md
+#: src/primitive/i16.md
+#: src/primitive/u8.md
+#: src/primitive/u16.md
+#: src/primitive/u32.md
+#: src/primitive/u64.md
+#: src/primitive/i64.md
+msgid "Returns `self` raised to the power of `exponent`. If `exponent` is negative, it `panic!`s."
+msgstr "`self`の`exponent`乗を返します。`exponent`が負の数の場合は、`panic!`します。"
+
+#: src/primitive/i32.md
+msgid "`i32::to_string`"
+msgstr "`i32::to_string`"
+
+#: src/primitive/i32.md
+#: src/primitive/i8.md
+#: src/primitive/i16.md
+#: src/primitive/u8.md
+#: src/primitive/u16.md
+#: src/primitive/u32.md
+#: src/primitive/u64.md
+#: src/primitive/i64.md
+msgid "Converts it to a `string` in decimal."
+msgstr "10進数の`string`に変換します。"
+
+#: src/primitive/i8.md
+msgid "`i8::abs`"
+msgstr "`i8::abs`"
+
+#: src/primitive/i8.md
+msgid "`i8::min`"
+msgstr "`i8::min`"
+
+#: src/primitive/i8.md
+msgid "`i8::max`"
+msgstr "`i8::max`"
+
+#: src/primitive/i8.md
+msgid "`i8::pow`"
+msgstr "`i8::pow`"
+
+#: src/primitive/i8.md
+msgid "`i8::to_string`"
+msgstr "`i8::to_string`"
+
+#: src/primitive/i16.md
+msgid "`i16::abs`"
+msgstr "`i16::abs`"
+
+#: src/primitive/i16.md
+msgid "`i16::min`"
+msgstr "`i16::min`"
+
+#: src/primitive/i16.md
+msgid "`i16::max`"
+msgstr "`i16::max`"
+
+#: src/primitive/i16.md
+msgid "`i16::pow`"
+msgstr "`i16::pow`"
+
+#: src/primitive/i16.md
+msgid "`i16::to_string`"
+msgstr "`i16::to_string`"
+
+#: src/primitive/u8.md
+msgid "`u8::min`"
+msgstr "`u8::min`"
+
+#: src/primitive/u8.md
+msgid "`u8::max`"
+msgstr "`u8::max`"
+
+#: src/primitive/u8.md
+msgid "`u8::pow`"
+msgstr "`u8::pow`"
+
+#: src/primitive/u8.md
+msgid "`u8::to_string`"
+msgstr "`u8::to_string`"
+
+#: src/primitive/u16.md
+msgid "`u16::min`"
+msgstr "`u16::min`"
+
+#: src/primitive/u16.md
+msgid "`u16::max`"
+msgstr "`u16::max`"
+
+#: src/primitive/u16.md
+msgid "`u16::pow`"
+msgstr "`u16::pow`"
+
+#: src/primitive/u16.md
+msgid "`u16::to_string`"
+msgstr "`u16::to_string`"
+
+#: src/primitive/u32.md
+msgid "`u32::min`"
+msgstr "`u32::min`"
+
+#: src/primitive/u32.md
+msgid "`u32::max`"
+msgstr "`u32::max`"
+
+#: src/primitive/u32.md
+msgid "`u32::pow`"
+msgstr "`u32::pow`"
+
+#: src/primitive/u32.md
+msgid "`u32::to_string`"
+msgstr "`u32::to_string`"
+
+#: src/primitive/u64.md
+msgid "`u64::min`"
+msgstr "`u64::min`"
+
+#: src/primitive/u64.md
+msgid "`u64::max`"
+msgstr "`u64::max`"
+
+#: src/primitive/u64.md
+msgid "`u64::pow`"
+msgstr "`u64::pow`"
+
+#: src/primitive/u64.md
+msgid "`u64::to_string`"
+msgstr "`u64::to_string`"
+
+#: src/primitive/i64.md
+msgid "`i64::abs`"
+msgstr "`i64::abs`"
+
+#: src/primitive/i64.md
+msgid "`i64::min`"
+msgstr "`i64::min`"
+
+#: src/primitive/i64.md
+msgid "`i64::max`"
+msgstr "`i64::max`"
+
+#: src/primitive/i64.md
+msgid "`i64::pow`"
+msgstr "`i64::pow`"
+
+#: src/primitive/i64.md
+msgid "`i64::to_string`"
+msgstr "`i64::to_string`"
+
+#: src/primitive/f32.md
+msgid "`f32::abs`"
+msgstr "`f32::abs`"
+
+#: src/primitive/f32.md
+#: src/primitive/f64.md
+msgid "Returns the absolute value."
+msgstr "絶対値を返します。"
+
+#: src/primitive/f32.md
+msgid "`f32::min`"
+msgstr "`f32::min`"
+
+#: src/primitive/f32.md
+#: src/primitive/f64.md
+msgid "Returns the smaller value. If one of them is `NaN`, it is the other one."
+msgstr "小さい方の値を返します。片方が`NaN`の場合は、もう片方を返します。"
+
+#: src/primitive/f32.md
+msgid "`f32::max`"
+msgstr "`f32::max`"
+
+#: src/primitive/f32.md
+#: src/primitive/f64.md
+msgid "Returns the larger value. If one of them is `NaN`, it is the other one."
+msgstr "大きい方の値を返します。片方が`NaN`の場合は、もう片方を返します。"
+
+#: src/primitive/f32.md
+msgid "`f32::powf`"
+msgstr "`f32::powf`"
+
+#: src/primitive/f32.md
+#: src/primitive/f64.md
+msgid "Returns `self` raised to the power of `exponent`."
+msgstr "`self`の`exponent`乗を返します。"
+
+#: src/primitive/f32.md
+msgid "`f32::sqrt`"
+msgstr "`f32::sqrt`"
+
+#: src/primitive/f32.md
+#: src/primitive/f64.md
+msgid "Returns the square root, or `NaN` if `self` is negative."
+msgstr "平方根を返します。`self`が負の数の場合は、`NaN`を返します。"
+
+#: src/primitive/f32.md
+msgid "`f32::floor`"
+msgstr "`f32::floor`"
+
+#: src/primitive/f32.md
+#: src/primitive/f64.md
+msgid "Rounds it down to an integer."
+msgstr "小数点以下を切り下げて、整数にします。"
+
+#: src/primitive/f32.md
+msgid "`f32::ceil`"
+msgstr "`f32::ceil`"
+
+#: src/primitive/f32.md
+#: src/primitive/f64.md
+msgid "Rounds it up to an integer."
+msgstr "小数点以下を切り上げて、整数にします。"
+
+#: src/primitive/f32.md
+msgid "`f32::round`"
+msgstr "`f32::round`"
+
+#: src/primitive/f32.md
+#: src/primitive/f64.md
+msgid "Rounds it to the nearest integer. If there are two, it is the one that is farther from 0."
+msgstr "最も近い整数に丸めます。2つある場合は、0から遠い方です。"
+
+#: src/primitive/f32.md
+msgid "`f32::to_string`"
+msgstr "`f32::to_string`"
+
+#: src/primitive/f32.md
+#: src/primitive/f64.md
+msgid "Converts it to a `string`, such as `-1.5`."
+msgstr "`-1.5`のような`string`に変換します。"
+
+#: src/primitive/f64.md
+msgid "It is the type of literals with a fraction such as `1.5`, unless another type is needed. To write a literal of `f32`, add its name, as in `1.5f32`."
+msgstr "`1.5`などの、小数点のあるリテラルは、他の型が必要な場合を除いて、この型になります。`f32`のリテラルを書くには、`1.5f32`のように、型の名前を付けます。"
+
+#: src/primitive/f64.md
+msgid "// -3\n"
+msgstr "// -3\n"
+
+#: src/primitive/f64.md
+msgid "See [Data types](../../syntax/data-types.html#floating-point-types) for details."
+msgstr "詳しくは、[データ型](../../syntax/data-types.html#浮動小数点数型)を見てください。"
+
+#: src/primitive/f64.md
+msgid "`f64::abs`"
+msgstr "`f64::abs`"
+
+#: src/primitive/f64.md
+msgid "`f64::min`"
+msgstr "`f64::min`"
+
+#: src/primitive/f64.md
+msgid "`f64::max`"
+msgstr "`f64::max`"
+
+#: src/primitive/f64.md
+msgid "`f64::powf`"
+msgstr "`f64::powf`"
+
+#: src/primitive/f64.md
+msgid "`f64::sqrt`"
+msgstr "`f64::sqrt`"
+
+#: src/primitive/f64.md
+msgid "`f64::floor`"
+msgstr "`f64::floor`"
+
+#: src/primitive/f64.md
+msgid "`f64::ceil`"
+msgstr "`f64::ceil`"
+
+#: src/primitive/f64.md
+msgid "`f64::round`"
+msgstr "`f64::round`"
+
+#: src/primitive/f64.md
+msgid "`f64::to_string`"
+msgstr "`f64::to_string`"
+
+#: src/primitive/bool.md
+msgid "`bool::to_string`"
+msgstr "`bool::to_string`"
+
+#: src/primitive/bool.md
+msgid "Returns `\"True\"` or `\"False\"`."
+msgstr "`\"True\"`か`\"False\"`を返します。"
+
+#: src/primitive/char.md
+msgid "`char::is_alphabetic`"
+msgstr "`char::is_alphabetic`"
+
+#: src/primitive/char.md
+msgid "Returns whether it is a letter."
+msgstr "文字(アルファベットやひらがななど)かどうかを返します。"
+
+#: src/primitive/char.md
+msgid "`char::is_numeric`"
+msgstr "`char::is_numeric`"
+
+#: src/primitive/char.md
+msgid "Returns whether it is a number, including characters such as `½`."
+msgstr "数字かどうかを返します。`½`などの文字も含みます。"
+
+#: src/primitive/char.md
+msgid "`char::is_whitespace`"
+msgstr "`char::is_whitespace`"
+
+#: src/primitive/char.md
+msgid "Returns whether it is a whitespace character."
+msgstr "空白文字かどうかを返します。"
+
+#: src/primitive/char.md
+msgid "`char::to_string`"
+msgstr "`char::to_string`"
+
+#: src/primitive/char.md
+msgid "Converts it to a `string`."
+msgstr "`string`に変換します。"
+
+#: src/primitive/string.md
+msgid "\"Hello, world\""
+msgstr "\"Hello, world\""
+
+#: src/primitive/string.md
+msgid "// world\n"
+msgstr "// world\n"
+
+#: src/primitive/string.md
+msgid "// o\n"
+msgstr "// o\n"
+
+#: src/primitive/string.md
+msgid "You can also use the methods of `System.String`, such as `\"adelie\".Substring(0, 3)`. See [the types of .NET](../../syntax/dotnet-library.html#corresponding-types)."
+msgstr "`\"adelie\".Substring(0, 3)`のように、`System.String`のメソッドも使えます。詳しくは、[型の対応](../../syntax/dotnet-library.html#型の対応)を見てください。"
+
+#: src/primitive/string.md
+msgid "`string::len`"
+msgstr "`string::len`"
+
+#: src/primitive/string.md
+msgid "Returns the number of UTF-16 characters."
+msgstr "UTF-16の文字数を返します。"
+
+#: src/primitive/string.md
+msgid "`string::is_empty`"
+msgstr "`string::is_empty`"
+
+#: src/primitive/string.md
+msgid "Returns whether there are no characters."
+msgstr "文字がないかを返します。"
+
+#: src/primitive/string.md
+msgid "`string::contains`"
+msgstr "`string::contains`"
+
+#: src/primitive/string.md
+msgid "Returns whether it contains `pattern`."
+msgstr "`pattern`を含むかを返します。"
+
+#: src/primitive/string.md
+msgid "`string::starts_with`"
+msgstr "`string::starts_with`"
+
+#: src/primitive/string.md
+msgid "Returns whether it starts with `pattern`."
+msgstr "`pattern`で始まるかを返します。"
+
+#: src/primitive/string.md
+msgid "`string::ends_with`"
+msgstr "`string::ends_with`"
+
+#: src/primitive/string.md
+msgid "Returns whether it ends with `pattern`."
+msgstr "`pattern`で終わるかを返します。"
+
+#: src/primitive/string.md
+msgid "`string::to_uppercase`"
+msgstr "`string::to_uppercase`"
+
+#: src/primitive/string.md
+msgid "Converts it to uppercase."
+msgstr "大文字に変換します。"
+
+#: src/primitive/string.md
+msgid "`string::to_lowercase`"
+msgstr "`string::to_lowercase`"
+
+#: src/primitive/string.md
+msgid "Converts it to lowercase."
+msgstr "小文字に変換します。"
+
+#: src/primitive/string.md
+msgid "`string::trim`"
+msgstr "`string::trim`"
+
+#: src/primitive/string.md
+msgid "Removes the whitespace at both ends."
+msgstr "両端の空白を取り除きます。"
+
+#: src/primitive/string.md
+msgid "`string::trim_start`"
+msgstr "`string::trim_start`"
+
+#: src/primitive/string.md
+msgid "Removes the whitespace at the start."
+msgstr "先頭の空白を取り除きます。"
+
+#: src/primitive/string.md
+msgid "`string::trim_end`"
+msgstr "`string::trim_end`"
+
+#: src/primitive/string.md
+msgid "Removes the whitespace at the end."
+msgstr "末尾の空白を取り除きます。"
+
+#: src/primitive/string.md
+msgid "`string::split`"
+msgstr "`string::split`"
+
+#: src/primitive/string.md
+msgid "Splits it at every `separator`. If `separator` is empty, it is not split."
+msgstr "`separator`で分割します。`separator`が空の場合は、分割しません。"
+
+#: src/primitive/string.md
+msgid "`string::chars`"
+msgstr "`string::chars`"
+
+#: src/primitive/string.md
+msgid "Returns the UTF-16 characters."
+msgstr "UTF-16の文字を返します。"
+
+#: src/primitive/string.md
+msgid "`string::to_bytes`"
+msgstr "`string::to_bytes`"
+
+#: src/primitive/string.md
+msgid "Returns the text in UTF-8. The characters that cannot be converted become U+FFFD."
+msgstr "UTF-8の文字列を返します。変換できない文字は、U+FFFDになります。"
+
+#: src/primitive/string.md
+msgid "`string::from_utf8`"
+msgstr "`string::from_utf8`"
+
+#: src/primitive/string.md
+msgid "Converts `bytes` in UTF-8 to a `string`. If they are not in UTF-8, it is an [`InvalidData`](../io.md#errorkind) error."
+msgstr "UTF-8の`bytes`を`string`に変換します。UTF-8ではない場合は、[`InvalidData`](../io.md#errorkind)のエラーになります。"
+
+#: src/primitive/string.md
+msgid "\"π\""
+msgstr "\"π\""
+
+#: src/primitive/string.md
+msgid "`string::to_string`"
+msgstr "`string::to_string`"
+
+#: src/primitive/string.md
+msgid "Returns the same text."
+msgstr "同じ文字列を返します。"

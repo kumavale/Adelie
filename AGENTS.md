@@ -38,6 +38,8 @@ cargo run -- build --emit il --output target/ examples/fizzbuzz.ad
 3. `codegen/item.rs` processes each function: `analysis/flow` checks that the variables are initialized, `analysis/typing` infers and checks the types, `analysis/flow` checks that moved values are not used, `analysis/borrow` checks that values are not changed while they are borrowed, and `codegen` generates the IL (`codegen/il.rs`) from the instructions (`codegen/inst.rs`), including the calls of `drop` for the values that are not used anymore (`codegen/drops.rs`). If there are no errors, `analysis/unused.rs` checks that every variable is used.
 4. `dotnet` assembles the IL with ilasm, and `dotnet/apphost.rs` creates the executable file.
 
+`adelie doc` only reads the tokens of the files with `doc/extract.rs`, and writes the pages with `doc/render.rs`.
+
 The types of the .NET libraries are read from the assemblies by `dotnet/assembly.rs` and `dotnet/metadata.rs`, and converted to the types of Adelie by `program/library`.
 
 Most of the syntax is handled by files with the same name in `syntax/parser`, `analysis/typing` and `codegen`, such as `pattern.rs` and `control.rs`. If a file or a function grows too large, split it by role.
@@ -71,7 +73,7 @@ People compile programs written by others, so do not trust the source files, the
 ## Rules
 
 - Write comments and commit messages in Japanese, except for the descriptions (`///` and `//!`) of the public items in `library/std`, which are published as the docs of the standard library. Write them in English. Write the messages of the compiler, the README files, and the comments in `examples` and the workflows in English.
-- Write `docs` in English in `docs/src`, and translate every text into Japanese in `docs/po/ja.po`. See [docs/README.md](docs/README.md#translation).
+- Write `docs` in English in `docs/src`, and translate every text into Japanese in `docs/po/ja.po`. The docs of the standard library are created from the comments in `library/std`, and translated in `docs/std/po/ja.po`. See [docs/README.md](docs/README.md#translation).
 - When the language, the standard library or the command line options change, update `docs` and its translation in the same commit. The code in the docs must compile. Do not explain the language in the README files.
 - Support the versions of .NET that [Microsoft supports](https://dotnet.microsoft.com/platform/support/policy), which are 10.0 and 11.0 now. The oldest one is `OLDEST_DOTNET` in `src/dotnet/assembly.rs`. Run the tests with each of them in `.github/workflows/test.yaml`.
 - Until 1.0.0, increase the minor version for incompatible changes, such as dropping a version of .NET, and the patch version for the others, such as supporting a new one. Do not increase the version just because a new version of .NET is released.

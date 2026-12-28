@@ -4,7 +4,7 @@
     <img src="../images/todo.png" alt="a to-do list" />
 </p>
 
-This is a to-do list whose window is written in HTML, CSS and JavaScript with [`std::webview`](../standard-library/std.md#stdwebview). It runs only on Windows. The files are in [examples/todo](https://github.com/kumavale/Adelie/tree/main/examples/todo).
+This is a to-do list whose window is written in HTML, CSS and JavaScript with [`std::webview`](../std/webview.html). It runs only on Windows. The files are in [examples/todo](https://github.com/kumavale/Adelie/tree/main/examples/todo).
 
 ```
 main.ad
@@ -132,7 +132,7 @@ await update("load");
 ```
 
 - `include_dir!` embeds the files in the program, so `adelie build` creates a single `.exe` file.
-- [`#[derive(FromJson, ToJson)]`](../standard-library/std.md#stdjson) converts `Todo` to a JavaScript object, such as `{ title: "Read the docs", is_done: false }`.
+- [`#[derive(FromJson, ToJson)]`](../std/json.html) converts `Todo` to a JavaScript object, such as `{ title: "Read the docs", is_done: false }`.
 - All commands share `todos`, because they are [closures](../syntax/closure.md).
 - The string of `Err` is the `message` of the exception in JavaScript.
 - If `index` is out of the range, `todos[index]` throws an exception, and the page shows its message.

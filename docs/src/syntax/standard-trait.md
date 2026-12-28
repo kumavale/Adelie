@@ -13,7 +13,7 @@ To compare the structs and enums that you define with `==`, calculate with `+`, 
 | [`Drop`](#drop)                                            | Do something when the value is not used anymore                                         | No             |
 | [`Add`, `Sub`, `Mul`, `Div`, `Rem`, `Neg`](#operators)     | Calculate with `+`, `-`, `*`, `/` and `%`                                               | No             |
 | [`Iterator`](iterator.md)                                  | Take the values out one by one with `for`, and use `map` and so on                      | No             |
-| [`ToJson`, `FromJson`](../standard-library/std.md#stdjson) | Convert to and from JSON                                                                | Yes            |
+| [`ToJson`, `FromJson`](../std/json.html) | Convert to and from JSON                                                                | Yes            |
 
 Import the names of the operator traits, `ToJson` and `FromJson` before using them, as in `use std::ops::Add;`. This is not necessary to derive them. The other traits can be used without `use`.
 

@@ -24,6 +24,12 @@ level = 1
 line-numbers = true
 runnable = false
 
+# The pages that were moved to the docs of the standard library, which are in `std`
+[output.html.redirect]
+"/standard-library/builtin.html" = "../std/builtin.html"
+"/standard-library/primitive.html" = "../std/index.html"
+"/standard-library/std.html" = "../std/index.html"
+
 # Write the other languages to `book/html/<language>`. This runs in `book/translations`, after `output.html`.
 # The warning `Error writing the RenderContext to the backend` is harmless, as the script does not need it
 [output.translations]

@@ -358,7 +358,7 @@ assert_eq!(a.len(), 6);
 assert!(a == "foobar");
 ```
 
-See [Methods of primitive types](../standard-library/primitive.md#string) for the methods you can use.
+See [`string`](../std/primitive/string.html) for the methods you can use.
 
 ### Box type
 

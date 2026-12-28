@@ -102,7 +102,7 @@ fn counter() -> fn() -> i32 {
 }
 ```
 
-However, `&T` [references](ownership.md) and the values that call [`drop`](ownership.md#dropping-values) cannot be used in a closure. `&self` is also a reference, so store the fields you need in variables first. To pass a value that calls `drop` to another thread, use [`std::thread::spawn_with`](../standard-library/std.md#stdthread).
+However, `&T` [references](ownership.md) and the values that call [`drop`](ownership.md#dropping-values) cannot be used in a closure. `&self` is also a reference, so store the fields you need in variables first. To pass a value that calls `drop` to another thread, use [`std::thread::spawn_with`](../std/thread.html#spawn_with).
 
 ```rust
 struct Button {

@@ -1,5 +1,7 @@
 /target
 /docs/book
+/docs/std/book
+/docs/std/src
 **/*.il
 **/*.exe
 **/*.dll
