@@ -373,6 +373,8 @@ impl<'t> Solver<'_, 't> {
         let (call, is_drop) = call;
         let state = position.state;
         let mut is_unknown = false;
+        // 多くのクロージャが、同じ変数を使うことがある
+        let mut checked = BTreeSet::new();
         for id in state.closures(value) {
             if let Some(place) = state.moved(id) {
                 self.problems.push(Problem::Moved {
@@ -388,6 +390,9 @@ impl<'t> Solver<'_, 't> {
                 continue;
             }
             let loan = &self.body.loans[id];
+            if !checked.insert((&loan.place, loan.kind)) {
+                continue;
+            }
             let access = Access::Run(loan.kind);
             if let Some(mut found) = self.conflict(&loan.place, access, call, Some(value), position)
             {

@@ -72,6 +72,8 @@ fn main() {
 }
 ```
 
+The same applies to the closures stored in the fields of structs, a `Vec`, or [.NET objects](dotnet-library.md#closures).
+
 If a variable that a closure uses is moved, you cannot call the closure until you assign a new value to the variable.
 
 ```rust

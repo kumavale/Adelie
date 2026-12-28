@@ -157,6 +157,27 @@ fn main() {
 }
 ```
 
+### LINQ
+
+The methods of LINQ that return an `IEnumerable<T>`, such as `Where` and `Select`, do not read the elements until you iterate over the result. While the result is in use, you cannot change the `Vec` or the array that you passed with `&`. To change it, copy the elements into a new `Vec` with `ToList`.
+
+```rust
+use System::Linq::Enumerable;
+
+fn main() {
+    let mut numbers = Vec::from([1, 2, 3]);
+    let large = Enumerable::Where(&numbers, |n| n > 1);
+    numbers.push(4);  // compile error
+    println!(Enumerable::Count(large));  // 2
+
+    let large = Enumerable::ToList(Enumerable::Where(&numbers, |n| n > 1));
+    numbers.push(5);
+    println!(large.len());  // 3
+}
+```
+
+To return the result from a function, pass the `Vec` itself instead of a reference. The other types that refer to the original `Vec`, such as `ReadOnlyCollection<T>`, are treated in the same way.
+
 ## for
 
 You can take the elements out one by one with [`for`](control.md#for) if the type implements `System.Collections.Generic.IEnumerable<T>`.
@@ -219,6 +240,25 @@ fn main() {
 ```
 
 The closures passed to the types in `System::Threading` and `System::Timers`, such as `Task`, `Parallel` and `Thread`, run on other threads. They [cannot change the variables outside them](closure.md#closures-on-other-threads).
+
+If you store a closure in a .NET object, such as a `Dictionary`, the object is treated as if it were the closure. While a reference to a variable that the closure changes is in use, you cannot call the closures in the object.
+
+```rust
+use System::Collections::Generic::Dictionary;
+
+fn main() {
+    let mut numbers = Vec::from([1]);
+    let actions = Dictionary::.ctor();
+    actions.Add("add", || numbers.push(2));
+    let first = &numbers[0];
+    actions.get_Item("add")();  // compile error
+    println!(*first);  // 1
+    actions.get_Item("add")();
+    println!(numbers.len());  // 2
+}
+```
+
+> The compiler does not know when .NET calls the closures passed to events, such as `button.add_Click`, so it does not check them. If such a closure changes a `Vec` while a reference to its element is in use, the reference keeps referring to the old value or another element. This can happen when you change a control while using the reference, and the event of the control calls the closure.
 
 > The compiler does not know which thread the other types use. For example, `FileSystemWatcher` calls the closures passed to its events on another thread. Do not change the same variable from several threads, because the result is not predictable. Use [`std::sync`](../std/sync.html) in such closures.
 

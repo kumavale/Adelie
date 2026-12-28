@@ -1,11 +1,13 @@
 //! 型の値が持つことができる、参照とクロージャ
 
 use crate::analysis::borrow::Hold;
+use crate::dotnet::assembly::strip_arity;
 use crate::program::Program;
 use crate::program::class::ClassKind;
 use crate::program::drops::NeedsDrop;
 use crate::program::traits::send::is_iterator;
 use crate::program::types::{RefKind, Type};
+use crate::standard::is_std;
 use std::ops::RangeInclusive;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -17,6 +19,10 @@ pub(super) struct Content {
     pub(super) has_closure: bool,
     /// イテレータを作ることができる、`Vec`か配列
     pub(super) has_items: bool,
+    /// .NETのオブジェクト。作った時に渡したクロージャを、後で呼び出すことがある
+    pub(super) has_object: bool,
+    /// クロージャやイテレータを入れて、後で取り出すことができる、.NETのコレクション
+    pub(super) is_store: bool,
 }
 
 impl Content {
@@ -27,12 +33,29 @@ impl Content {
             content.refs.push(kind);
             ty = target.get_type();
         }
-        content.add(p, &ty, &mut vec![]);
+        content.add(p, &ty, &mut vec![], false);
         content
     }
 
-    /// `outer`は、調べている途中の型の名前。型引数は別に調べるので、同じ定義を繰り返し調べなくてもよい
-    fn add(&mut self, p: &Program, ty: &Type, outer: &mut Vec<(Vec<String>, String)>) {
+    /// .NETの`Object`に入れた値が持つもの
+    pub(super) fn object() -> Self {
+        Content {
+            has_iterator: true,
+            has_closure: true,
+            has_object: true,
+            ..Content::default()
+        }
+    }
+
+    /// `outer`は、調べた型の名前。型引数は別に調べるので、同じ定義を繰り返し調べなくてもよい。
+    /// `is_hidden`は、標準ライブラリの型の中だけで使う値かどうか
+    fn add(
+        &mut self,
+        p: &Program,
+        ty: &Type,
+        outer: &mut Vec<(Vec<String>, String)>,
+        is_hidden: bool,
+    ) {
         match ty {
             Type::Fn(..) | Type::Closure(..) | Type::Action(..) => {
                 self.has_closure = true;
@@ -43,14 +66,32 @@ impl Content {
             Type::Param(_) if outer.is_empty() => self.has_items = true,
             _ => (),
         }
-        // イテレータの中の`Vec`は、値を取り出すまで使えない
-        let has_items = self.has_items;
+        let mut inner = Content::default();
         for ty in ty.contents() {
-            self.add(p, &ty.get_type(), outer);
+            inner.add(p, &ty.get_type(), outer, is_hidden);
         }
+        if let Type::Class(kind, Some(_), path, name, ..) = ty
+            && !is_hidden
+        {
+            let is_view = is_view(path, name);
+            inner.is_store |= inner.can_hold_any() && !is_view && *kind != ClassKind::Struct;
+            inner.has_iterator |= is_view;
+            inner.has_object |= *kind != ClassKind::Struct;
+            if *ty == Type::system_class("Object") {
+                inner = Content::object();
+            }
+        }
+        // イテレータの中の`Vec`は、値を取り出すまで使えない
         if is_iterator(ty) {
-            self.has_iterator = true;
-            self.has_items = has_items;
+            inner.has_iterator = true;
+            inner.has_items = false;
+        }
+        self.has_iterator |= inner.has_iterator;
+        self.has_closure |= inner.has_closure;
+        self.has_items |= inner.has_items;
+        self.has_object |= inner.has_object;
+        self.is_store |= inner.is_store;
+        if is_iterator(ty) {
             return;
         }
         let Type::Class(kind, dll, path, name, ..) = ty else {
@@ -72,14 +113,19 @@ impl Content {
         if let Some(class) = p.find_class(ty) {
             let fields = class.borrow().fields();
             for field in fields {
-                self.add(p, &field.borrow().ty.get_type(), outer);
+                self.add(p, &field.borrow().ty.get_type(), outer, is_std(path));
             }
         }
     }
 
-    /// 参照かクロージャを持つことができるか
+    /// 参照かクロージャを持つ型か。.NETのクラスは、渡されたクロージャを持つことがあるが、多くは持たないので含まない
     pub(super) fn holds(&self) -> bool {
         self.has_reference() || self.has_closure
+    }
+
+    /// 参照かクロージャを持つことができるか。何を持っているのか分からない、.NETのオブジェクトも含む
+    pub(super) fn can_hold_any(&self) -> bool {
+        self.holds() || self.has_object
     }
 
     /// 他の場所を指すことができるか
@@ -92,7 +138,15 @@ impl Content {
         match hold {
             Hold::Reference(target) => target < self.refs.len(),
             Hold::Iterator => self.has_iterator,
-            Hold::Captured | Hold::Closure => self.has_closure,
+            Hold::Captured | Hold::Closure => self.has_closure || self.has_object,
+        }
+    }
+
+    /// 参照を除いたもの
+    pub(super) fn inner(&self) -> Self {
+        Content {
+            refs: vec![],
+            ..self.clone()
         }
     }
 
@@ -117,7 +171,23 @@ impl Content {
 
 /// `ty`型の値が、参照かクロージャを持つ可能性があるか
 pub(super) fn carries(p: &Program, ty: &Type) -> bool {
-    Content::new(p, ty).holds()
+    Content::new(p, ty).can_hold_any()
+}
+
+/// 繰り返したり、値を取り出したりする時に初めて、元のコレクションを読む、.NETの型か
+fn is_view(path: &[String], name: &str) -> bool {
+    // `List`1/Enumerator`のように、他の型の中にある型もある
+    let name = strip_arity(name.rsplit('/').next().unwrap_or(name));
+    match &path.join(".")[..] {
+        "System.Linq" => true,
+        "System.Collections" | "System.Collections.Generic" => {
+            name == "Enumerator" || name.starts_with('I') && !name.ends_with("Comparer")
+        }
+        "System.Collections.ObjectModel" => name == "Collection" || name.starts_with("ReadOnly"),
+        "System.ComponentModel" => name == "BindingList",
+        "System" => matches!(name, "ArraySegment" | "Memory" | "ReadOnlyMemory"),
+        _ => false,
+    }
 }
 
 /// 調べる型の数の上限。`struct A<T> { next: Option<Box<A<(T, T)>>> }`のような型には、終わりがない
@@ -125,7 +195,11 @@ const MAX_TYPES: usize = 200;
 
 /// `ty`型の値の後始末をする時に、`Drop`が、値が持つ参照を使ったり、クロージャを呼び出したりするか
 pub(super) fn runs_closure_on_drop(p: &Program, ty: &Type) -> bool {
-    p.needs_drop(ty) == NeedsDrop::Yes && carries(p, ty) && drops_holder(p, ty, &mut vec![])
+    p.needs_drop(ty) == NeedsDrop::Yes && holds(p, ty) && drops_holder(p, ty, &mut vec![])
+}
+
+fn holds(p: &Program, ty: &Type) -> bool {
+    Content::new(p, ty).holds()
 }
 
 /// `visited`は、既に調べた型
@@ -133,7 +207,7 @@ fn drops_holder(p: &Program, ty: &Type, visited: &mut Vec<Type>) -> bool {
     if visited.contains(ty) {
         return false;
     }
-    if visited.len() == MAX_TYPES || p.has_drop(ty) && carries(p, ty) {
+    if visited.len() == MAX_TYPES || p.has_drop(ty) && holds(p, ty) {
         return true;
     }
     visited.push(ty.clone());

@@ -128,3 +128,110 @@ fn duplicated_help() {
         ],
     );
 }
+
+/// .NETのオブジェクトに入れたクロージャは、取り出した時に、参照を使っている値を変えることができない
+#[test]
+fn stored_closures() {
+    let functions = "let mut v = Vec::from([1]); let functions = Dictionary::<i32, fn()>::.ctor();";
+    let used = "let p = &v[0]; functions.get_Item(1)(); println!(*p);";
+    let expect = &[
+        "error: the closure cannot change `v` because it is borrowed",
+        "help: the reference created at line 3 is used later through `p` at line 3",
+    ];
+    for store in [
+        "functions.Add(1, || v[0] = 9);",
+        // 同じオブジェクトが入っている変数
+        "let other = functions; other.Add(1, || v[0] = 9);",
+        "let add = || functions.Add(1, || v[0] = 9); add();",
+        "let add = |f: fn()| functions.Add(1, f); add(|| v[0] = 9);",
+        "fn add(functions: Dictionary<i32, fn()>, f: fn()) { functions.Add(1, f); } add(functions, || v[0] = 9);",
+        "let all = Dictionary::.ctor(); all.Add('a', functions); all.get_Item('a').Add(1, || v[0] = 9);",
+    ] {
+        check_main(&format!("{functions} {store} {used}"), expect);
+    }
+    for stmts in [
+        "let mut v = Vec::from([1]); let o = (|| v[0] = 9) as Object; let p = &v[0]; (o as fn())(); println!(*p);",
+        "let mut v = Vec::from([1]); let list = System::Collections::ArrayList::.ctor(); list.Add(|| v[0] = 9); let p = &v[0]; (list.get_Item(0) as fn())(); println!(*p);",
+        "let mut v = 1; let lazy = System::Lazy::.ctor(|| { v += 1; v }); let p = &v; println!(lazy.get_Value()); println!(*p);",
+        "let mut v = 1; let q = Enumerable::Select(Enumerable::Range(0, 3), |x| { v += x; v }); let p = &v; for x in q { println!(x); } println!(*p);",
+    ] {
+        check_main(stmts, expect);
+    }
+    // 呼び出す関数の中では、引数のオブジェクトに、参照の先を使うものを入れられない
+    check(
+        &format!(
+            "{TYPES}\nfn f(d: Dictionary<i32, fn()>, v: &Vec<i32>) {{ let mut it = v.iter(); d.Add(1, || println!(it.next().is_some())); }}\nfn main() {{ f(Dictionary::.ctor(), &Vec::new()); }}"
+        ),
+        &["a closure that uses an iterator over a reference cannot be used after the function"],
+    );
+}
+
+/// LINQなどは、繰り返す時に初めて`Vec`を読むので、使い終わるまで`Vec`を変更できない
+#[test]
+fn lazy_collections() {
+    let vec = "let mut v = Vec::from([1, 2]);";
+    for (stmts, name) in [
+        (
+            "let e = Enumerable::Where(&v, |x| x > 1); v.push(3); println!(Enumerable::Count(e));",
+            "e",
+        ),
+        (
+            "let e = Enumerable::Select(Enumerable::Where(&v, |x| x > 1), |x| x + 1); v.push(3); println!(Enumerable::Count(e));",
+            "e",
+        ),
+        (
+            "let e = Enumerable::GroupBy(&v, |x| x % 2); v.push(3); println!(Enumerable::Count(e));",
+            "e",
+        ),
+        (
+            "let e = &v as IEnumerable<i32>; v.push(3); println!(Enumerable::Count(e));",
+            "e",
+        ),
+        (
+            "let e = Enumerable::Skip(&v, 1) as Object; v.push(3); println!(Enumerable::Count(e as IEnumerable<i32>));",
+            "e",
+        ),
+        (
+            "let e = v.AsReadOnly(); v.push(3); println!(e.get_Count());",
+            "e",
+        ),
+        (
+            "let mut e = v.GetEnumerator(); v.push(3); println!(e.MoveNext());",
+            "e",
+        ),
+        (
+            "let d = Dictionary::<char, IEnumerable<i32>>::.ctor(); d.Add('a', &v); v.push(3); println!(Enumerable::Count(d.get_Item('a')));",
+            "d",
+        ),
+        (
+            "fn f(v: &Vec<i32>) -> IEnumerable<i32> { Enumerable::Skip(v, 1) } let e = f(&v); v.push(3); println!(Enumerable::Count(e));",
+            "e",
+        ),
+    ] {
+        check_main(
+            &format!("{vec} {stmts}"),
+            &[
+                "error: cannot borrow `v` as mutable because it is already borrowed",
+                &format!(
+                    "help: the reference created at line 3 is used later through `{name}` at line 3"
+                ),
+            ],
+        );
+    }
+    check_main(
+        &format!("{vec} for x in Enumerable::Select(&v, |x| x * 2) {{ v.push(x); }}"),
+        &[
+            "error: cannot borrow `v` as mutable because it is already borrowed",
+            "help: the loop is iterating over `v`",
+        ],
+    );
+    check_main(
+        &format!(
+            "fn f() -> IEnumerable<i32> {{ {vec} v.push(3); Enumerable::Skip(&v, 1) }} println!(Enumerable::Count(f()));"
+        ),
+        &[
+            "error: cannot return a value that refers to the local variable `v`",
+            "help: pass the value itself instead of a reference, or copy the items with `System::Linq::Enumerable::ToList`",
+        ],
+    );
+}

@@ -1,5 +1,6 @@
 //! 変数に入っている可能性がある参照と、その移り変わり
 
+use crate::analysis::borrow::alias::Aliases;
 use crate::analysis::borrow::content::Content;
 use crate::analysis::borrow::effect::Flow;
 use crate::analysis::borrow::{
@@ -34,6 +35,8 @@ pub(super) struct Transfer<'b, 't> {
     pub(super) references: Vec<Vec<LoanId>>,
     /// それぞれの変数かその一部を使うクロージャ。調べなくてもよい変数の場合は空
     pub(super) closures: Vec<Vec<LoanId>>,
+    /// .NETのオブジェクトにクロージャなどを入れる場合に、それぞれの変数と、同じオブジェクトが入っている可能性がある変数
+    aliases: Aliases,
 }
 
 impl State {
@@ -148,7 +151,7 @@ impl<'b, 't> Transfer<'b, 't> {
         for (id, loan) in body.loans.iter().enumerate() {
             let local = loan.place.local;
             is_ignored[local] &= loan.flow.as_ref().is_some_and(Flow::is_empty);
-            is_ignored[local] &= !loan.content.holds();
+            is_ignored[local] &= !loan.content.can_hold_any();
             if loan.flow.is_some() {
                 closures[local].push(id);
             }
@@ -188,6 +191,7 @@ impl<'b, 't> Transfer<'b, 't> {
             body,
             references,
             closures,
+            aliases: Aliases::new(body),
         }
     }
 
@@ -223,6 +227,26 @@ impl<'b, 't> Transfer<'b, 't> {
             if *holder != local && closures.any(|loan| held.contains(&(*loan, Hold::Closure))) {
                 extend(held, &captured);
             }
+        }
+    }
+
+    /// `local`に入っているものに、`loans`を入れる。同じオブジェクトが入っている、他の変数にも入れたことになる
+    fn store(&self, state: &mut State, local: LocalId, loans: &Loans) {
+        if loans.is_empty() {
+            return;
+        }
+        self.add(state, local, loans);
+        for alias in self.aliases.get(local) {
+            self.add(state, *alias, loans);
+        }
+    }
+
+    /// クロージャが、外側の変数`local`に`loans`を入れる
+    fn keep(&self, state: &mut State, local: LocalId, loans: &Loans) {
+        if self.content(local).has_object {
+            self.store(state, local, loans);
+        } else {
+            self.add(state, local, loans);
         }
     }
 
@@ -453,7 +477,7 @@ impl<'b, 't> Transfer<'b, 't> {
                 for (to, hold) in &flow.stores {
                     let loans = Rc::new(BTreeSet::from([(*id, *hold)]));
                     is_changed |= !loans.is_subset(&state.get(*to));
-                    self.add(state, *to, &loans);
+                    self.keep(state, *to, &loans);
                 }
                 for to in &flow.copies {
                     let held = state.get(loan.place.local);
@@ -462,7 +486,7 @@ impl<'b, 't> Transfer<'b, 't> {
                     let held = held.filter(|(_, hold)| content.can_hold(*hold));
                     let loans = Rc::new(held.collect::<BTreeSet<_>>());
                     is_changed |= !loans.is_subset(&state.get(*to));
-                    self.add(state, *to, &loans);
+                    self.keep(state, *to, &loans);
                 }
             }
             if !is_changed {
@@ -481,7 +505,7 @@ impl<'b, 't> Transfer<'b, 't> {
     fn call(&self, args: &[Argument], result: Option<&(LocalId, Content)>, state: &mut State) {
         let values = args.iter().map(|arg| arg.value).collect::<Vec<_>>();
         self.run(&values, state);
-        let mut added = vec![];
+        let (mut added, mut stored) = (vec![], vec![]);
         for (index, to) in args.iter().enumerate() {
             // `&mut T`の先に、他の引数の参照が入ることがある
             let is_mut = to.content.refs.first() == Some(&RefKind::Mut);
@@ -492,15 +516,24 @@ impl<'b, 't> Transfer<'b, 't> {
                     Hold::Closure => loan.flow.as_ref().is_some_and(|flow| flow.accepts),
                     _ => false,
                 };
-                if !is_target || !loan.content.holds() {
+                if !is_target || !loan.content.can_hold_any() {
                     continue;
                 }
                 for (other, from) in args.iter().enumerate() {
                     if other != index {
                         let loans = self.pass(from, &loan.content, state);
-                        added.push((loan.place.local, loans));
+                        let target = if loan.content.has_object {
+                            &mut stored
+                        } else {
+                            &mut added
+                        };
+                        target.push((loan.place.local, loans));
                     }
                 }
+            }
+            let Some(content) = &to.store else { continue };
+            for from in args.iter().enumerate().filter(|(other, _)| *other != index) {
+                stored.push((to.value, self.pass(from.1, content, state)));
             }
         }
         // 結果は、どの引数の参照と同じ値を指しているか分からない
@@ -511,12 +544,15 @@ impl<'b, 't> Transfer<'b, 't> {
         for (local, loans) in added {
             self.add(state, local, &loans);
         }
+        for (local, loans) in stored {
+            self.store(state, local, &loans);
+        }
     }
 
     /// `arg`を渡した関数が作る、`dest`型の値が持つ可能性があるもの
     fn pass(&self, arg: &Argument, dest: &Content, state: &State) -> Loans {
         let mut passed = BTreeSet::new();
-        if !dest.holds() {
+        if !dest.can_hold_any() {
             return Rc::new(passed);
         }
         for (id, hold) in state.loans(arg.value) {

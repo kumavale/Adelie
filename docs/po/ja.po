@@ -2459,6 +2459,10 @@ msgid "While a [reference](ownership.md#rules-for-borrowing) to a shared variabl
 msgstr "共有した変数の[参照](ownership.md#借用の規則)を使っている間は、その変数を変更するクロージャを呼び出すことはできません。"
 
 #: src/syntax/closure.md
+msgid "The same applies to the closures stored in the fields of structs, a `Vec`, or [.NET objects](dotnet-library.md#closures)."
+msgstr "構造体のフィールド、`Vec`、[.NETのオブジェクト](dotnet-library.md#クロージャ)などに入れたクロージャも同じです。"
+
+#: src/syntax/closure.md
 msgid "If a variable that a closure uses is moved, you cannot call the closure until you assign a new value to the variable."
 msgstr "クロージャが使う変数を移動すると、その変数に新しい値を入れるまで、クロージャを呼び出すことはできません。"
 
@@ -5801,6 +5805,18 @@ msgid "// 3,5,4,1,2\n"
 msgstr "// 3,5,4,1,2\n"
 
 #: src/syntax/dotnet-library.md
+msgid "LINQ"
+msgstr "LINQ"
+
+#: src/syntax/dotnet-library.md
+msgid "The methods of LINQ that return an `IEnumerable<T>`, such as `Where` and `Select`, do not read the elements until you iterate over the result. While the result is in use, you cannot change the `Vec` or the array that you passed with `&`. To change it, copy the elements into a new `Vec` with `ToList`."
+msgstr "`Where`や`Select`など、`IEnumerable<T>`を返すLINQのメソッドは、結果を繰り返す時に初めて要素を読みます。結果を使っている間は、`&`で渡した`Vec`や配列を変更できません。変更する場合は、`ToList`で要素を新しい`Vec`にコピーします。"
+
+#: src/syntax/dotnet-library.md
+msgid "To return the result from a function, pass the `Vec` itself instead of a reference. The other types that refer to the original `Vec`, such as `ReadOnlyCollection<T>`, are treated in the same way."
+msgstr "結果を関数から返す場合は、参照ではなく`Vec`そのものを渡します。`ReadOnlyCollection<T>`など、元の`Vec`を参照する他の型も同じ扱いです。"
+
+#: src/syntax/dotnet-library.md
 msgid "You can take the elements out one by one with [`for`](control.md#for) if the type implements `System.Collections.Generic.IEnumerable<T>`."
 msgstr "`System.Collections.Generic.IEnumerable<T>`を実装している型の値は、[`for`](control.md#for)で要素を1つずつ取り出せます。"
 
@@ -5843,6 +5859,10 @@ msgstr "// 5050\n"
 #: src/syntax/dotnet-library.md
 msgid "The closures passed to the types in `System::Threading` and `System::Timers`, such as `Task`, `Parallel` and `Thread`, run on other threads. They [cannot change the variables outside them](closure.md#closures-on-other-threads)."
 msgstr "`Task`、`Parallel`、`Thread`など、`System::Threading`と`System::Timers`の中の型に渡したクロージャは、別のスレッドで動きます。[外側の変数を変更することはできません](closure.md#別のスレッドで動くクロージャ)。"
+
+#: src/syntax/dotnet-library.md
+msgid "If you store a closure in a .NET object, such as a `Dictionary`, the object is treated as if it were the closure. While a reference to a variable that the closure changes is in use, you cannot call the closures in the object."
+msgstr "`Dictionary`などの.NETのオブジェクトにクロージャを入れると、そのオブジェクトはクロージャと同じように扱われます。クロージャが変更する変数への参照を使っている間は、オブジェクトの中のクロージャを呼び出せません。"
 
 #: src/syntax/dotnet-library.md
 msgid "The compiler does not know which thread the other types use. For example, `FileSystemWatcher` calls the closures passed to its events on another thread. Do not change the same variable from several threads, because the result is not predictable. Use [`std::sync`](../std/sync.html) in such closures."
@@ -6414,9 +6434,14 @@ msgstr "`.ctor()`は特別な名前であり、.NETのクラスのコンスト�
 msgid "\"Counter\""
 msgstr "\"Counter\""
 
+#: src/syntax/dotnet-library.md
 #: src/sample/webview-application.md
 msgid "\"add\""
 msgstr "\"add\""
+
+#: src/syntax/dotnet-library.md
+msgid "The compiler does not know when .NET calls the closures passed to events, such as `button.add_Click`, so it does not check them. If such a closure changes a `Vec` while a reference to its element is in use, the reference keeps referring to the old value or another element. This can happen when you change a control while using the reference, and the event of the control calls the closure."
+msgstr "`button.add_Click`などのイベントに渡したクロージャは、.NETがいつ呼び出すのかをコンパイラが判断できないので、検査しません。`Vec`の要素への参照を使っている間に、クロージャがその`Vec`を変更すると、参照は古い値や別の要素を指したままになります。参照を使っている途中で部品を変更し、その部品のイベントがクロージャを呼び出した場合などに起こります。"
 
 #: src/sample/windows-forms-application.md
 msgid "\"Segoe UI\""

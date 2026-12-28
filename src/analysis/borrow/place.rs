@@ -77,7 +77,7 @@ impl<'t> Lowering<'_, '_, 't> {
             Access::Read
         };
         let content = Content::new(self.p, &ty);
-        let value = content.holds().then(|| {
+        let value = content.can_hold_any().then(|| {
             let to = self.new_value();
             let from = place.local;
             self.emit(Step::Take { from, to, content });

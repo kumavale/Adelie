@@ -95,7 +95,7 @@ pub(super) fn lower<'t>(p: &Program, func: &Function<'t>, is_closure: bool) -> B
     let captured = captured.filter_map(|(local, kind)| match kind {
         Local::Captured(obj) => {
             let content = Content::new(p, &obj.borrow().ty.get_type());
-            content.holds().then_some((local, content))
+            content.can_hold_any().then_some((local, content))
         }
         _ => None,
     });
@@ -127,9 +127,12 @@ impl<'t> Lowering<'_, '_, 't> {
         let params = params.collect::<Vec<_>>();
         let left = params
             .iter()
-            .filter(|(_, content)| content.refs.first() == Some(&RefKind::Mut))
-            .map(|(local, content)| (*local, content.target()))
-            .filter(|(_, content)| content.holds())
+            .filter_map(|(local, content)| match content.refs.first() {
+                Some(RefKind::Mut) => Some((*local, content.target())),
+                // .NETのオブジェクトに入れたものは、関数が終わった後も取り出せる
+                _ => content.has_object.then(|| (*local, content.inner())),
+            })
+            .filter(|(_, content)| content.can_hold_any())
             .collect::<Vec<_>>();
         // 引数が指すものを、関数が終わった後も使えるクロージャに入れることがあるか
         let keeps_closure = |content: &Content| content.has_closure && !content.has_reference();
@@ -826,7 +829,7 @@ impl<'t> Lowering<'_, '_, 't> {
         self.access(&place, Access::Write, token);
         self.drop_value(Some(place.local), drops);
         let content = ty.map(|ty| Content::new(self.p, &ty)).unwrap_or_default();
-        if content.holds() {
+        if content.can_hold_any() {
             self.emit(Step::Write {
                 from: value,
                 place,
@@ -858,7 +861,7 @@ impl<'t> Lowering<'_, '_, 't> {
                 flow,
             } = effect.map(|obj| self.variable(obj));
             // 変数に入っている参照は、クロージャを通して使う
-            if content.holds() {
+            if content.can_hold_any() {
                 self.emit(Step::Use(variable));
             }
             self.body.loans.push(Loan {
