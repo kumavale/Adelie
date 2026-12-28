@@ -3501,6 +3501,10 @@ msgid "To write to the standard output, use [`print!`](builtin.md#print) and [`p
 msgstr "標準出力に書き込むには、[`print!`](builtin.md#print)と[`println!`](builtin.md#println)を使ってください。"
 
 #: src/io.md
+msgid "The text is in UTF-8 if the input or the output is a file or another program. Windows PowerShell does not use UTF-8 by default when it passes text between programs. Unless the text is only in ASCII, run the following command in it first."
+msgstr "入力や出力の相手が、ファイルや他のプログラムの場合は、文字コードはUTF-8になります。Windows PowerShellは、プログラムの間で文字列を受け渡す時に、標準の設定ではUTF-8を使いません。ASCII以外の文字を含む場合は、先に次のコマンドを実行してください。"
+
+#: src/io.md
 msgid "[`stdin`](#stdin)"
 msgstr "[`stdin`](#stdin)"
 
@@ -3537,8 +3541,8 @@ msgid "The standard input, created by [`stdin`](#stdin)."
 msgstr "[`stdin`](#stdin)で作る、標準入力です。"
 
 #: src/io.md
-msgid "The text is read in the encoding of the console, which depends on the settings of Windows. On the other systems, it is usually UTF-8."
-msgstr "文字コードは、コンソールのものを使います。Windowsでは、設定によって変わります。他のシステムでは、通常はUTF-8です。"
+msgid "The text of a file or another program is read in UTF-8. If it is not in UTF-8, it is an error of the kind `ErrorKind::InvalidData`."
+msgstr "ファイルや他のプログラムからの入力は、UTF-8として読み込みます。UTF-8ではない場合は、種類が`ErrorKind::InvalidData`のエラーになります。"
 
 #: src/io.md
 msgid "`Stdin::read_line`"

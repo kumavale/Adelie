@@ -4,7 +4,7 @@ use crate::analysis::borrow::check_borrows;
 use crate::analysis::flow::{Check, check_flow};
 use crate::analysis::typing::closure::closure_returns_unit;
 use crate::analysis::typing::infer::infer_function;
-use crate::codegen::call::report_result_type;
+use crate::codegen::call::{push_il_call_runtime, report_result_type};
 use crate::codegen::check::check_dropped;
 use crate::codegen::drops::{
     begin_function, declare_owned, end_function, enter_statement, expand, leave_scope,
@@ -463,9 +463,19 @@ pub(super) fn gen_function(program: &Program, func: &Function, name: String) -> 
         .map(Rc::clone)
         .collect::<Vec<_>>();
 
+    // メソッドやモジュールの中の`main`は、エントリーポイントではない
+    let is_entrypoint = program
+        .namespace
+        .borrow()
+        .find_fn("main")
+        .is_some_and(|main| std::ptr::addr_eq(&*main, func));
+
     begin_function(program);
     let mut body = func.statements.clone();
     let rettype = program.with_body(|| {
+        if is_entrypoint {
+            push_il_call_runtime(program.at(func.token), program, "init_console", &[])?;
+        }
         for param in &func.symbol_table.borrow().objs {
             if !param.borrow().is_param() {
                 continue;
@@ -526,12 +536,7 @@ pub(super) fn gen_function(program: &Program, func: &Function, name: String) -> 
         name,
         kind: IlFuncKind::Normal,
         is_static: func.is_static || func.extends.is_some() || func.is_trait_fn || is_self_value,
-        // メソッドやモジュールの中の`main`は、エントリーポイントではない
-        is_entrypoint: program
-            .namespace
-            .borrow()
-            .find_fn("main")
-            .is_some_and(|main| std::ptr::addr_eq(&*main, func)),
+        is_entrypoint,
         is_sta_thread: false,
         is_inline: func.is_inline,
         generics: [

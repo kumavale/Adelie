@@ -1,5 +1,31 @@
 // 演算子とマクロを展開したコードが使う関数。`std`の外からは見えない
 
+/// `main`の最初に呼び出す。端末ではなく、ファイルや他のプログラムとの入出力では、いつもUTF-8を使う。
+/// 何もしないと、Windowsでは、地域の設定で決まる文字コードになり、表せない文字は失われてしまう
+pub fn init_console() {
+    use System::Console;
+    use System::IO::{Stream, StreamReader, StreamWriter};
+    use System::Text::UTF8Encoding;
+
+    fn writer(stream: Shared<Stream>) -> StreamWriter {
+        let writer = StreamWriter::.ctor(stream, UTF8Encoding::.ctor(false));
+        writer.set_AutoFlush(true);
+        writer
+    }
+
+    // `main`を、もう一度呼び出すこともできる
+    once(|| {
+        if Console::get_IsOutputRedirected() { Console::SetOut(writer(Console::OpenStandardOutput())); }
+        if Console::get_IsErrorRedirected() { Console::SetError(writer(Console::OpenStandardError())); }
+        // `std::fs`と同じように、最初にBOMがある場合は取り除き、正しくない場合は例外を発生させる
+        let encoding = UTF8Encoding::.ctor(true, true);
+        if Console::get_IsInputRedirected() {
+            Console::SetIn(StreamReader::.ctor(Console::OpenStandardInput(), encoding, false));
+        }
+        encoding
+    });
+}
+
 /// `panic!`の`message`を標準エラー出力に書いて、プログラムを終了する
 pub fn begin_panic(message: string, location: string) -> ! {
     eprint(System::String::Concat("panicked at '", message, "', ", location), true);

@@ -560,7 +560,7 @@ fn std_examples() -> Vec<Example> {
                         });
                     } else {
                         assert!(
-                            matches!(info, "text" | "js" | "sh"),
+                            matches!(info, "text" | "js" | "sh" | "powershell"),
                             "{name}:{}: {info}",
                             i + 1
                         );
