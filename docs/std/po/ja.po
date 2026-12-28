@@ -230,6 +230,11 @@ msgstr "char"
 msgid "string"
 msgstr "string"
 
+#: src/SUMMARY.md
+#: src/primitive/array.md
+msgid "array"
+msgstr "配列"
+
 #: src/index.md
 msgid "The standard library of Adelie. It is embedded in the compiler, and only the items that are used by a program are included in it."
 msgstr "Adelieの標準ライブラリです。コンパイラに埋め込まれていて、プログラムが使うものだけが、プログラムに含まれます。"
@@ -272,6 +277,7 @@ msgstr "// 2000\n"
 #: src/net.md
 #: src/option.md
 #: src/time.md
+#: src/vec.md
 #: src/primitive/f64.md
 #: src/primitive/string.md
 msgid "// True\n"
@@ -673,6 +679,14 @@ msgstr "[`string`](primitive/string.md)"
 msgid "Text in UTF-16. The length and the positions are counted in UTF-16 characters, so an emoji is usually 2 characters."
 msgstr "UTF-16の文字列です。長さや位置は、UTF-16の文字数で数えるので、絵文字はたいてい2文字になります。"
 
+#: src/index.md
+msgid "[`array`](primitive/array.md)"
+msgstr "[`array`](primitive/array.md)"
+
+#: src/index.md
+msgid "Values of the same type in a row, whose number is fixed. See Arrays."
+msgstr "同じ型の値を並べたもので、数は変えられません。配列型を参照してください。"
+
 #: src/builtin.md
 msgid "Formatting"
 msgstr "書式"
@@ -697,6 +711,7 @@ msgstr "\"{{{}}}\""
 #: src/exception.md
 #: src/fmt.md
 #: src/json.md
+#: src/vec.md
 msgid "\"a\""
 msgstr "\"a\""
 
@@ -855,6 +870,7 @@ msgstr "\"[{:>6}] [{:<6}] [{:-^6}]\""
 
 #: src/builtin.md
 #: src/fmt.md
+#: src/vec.md
 msgid "\"b\""
 msgstr "\"b\""
 
@@ -1338,6 +1354,7 @@ msgstr "\"Bob\""
 #: src/clone.md
 #: src/fs.md
 #: src/mem.md
+#: src/vec.md
 #: src/primitive/string.md
 msgid "// 2\n"
 msgstr "// 2\n"
@@ -1609,7 +1626,9 @@ msgid "\"(\""
 msgstr "\"(\""
 
 #: src/fmt.md
+#: src/vec.md
 #: src/primitive/string.md
+#: src/primitive/array.md
 msgid "\", \""
 msgstr "\", \""
 
@@ -2716,6 +2735,7 @@ msgstr "`Iterator::count`"
 #: src/iter.md
 #: src/json.md
 #: src/vec.md
+#: src/primitive/array.md
 msgid "Returns the number of the values."
 msgstr "値の個数を返します。"
 
@@ -2786,6 +2806,19 @@ msgstr "`Iterator::find`"
 #: src/iter.md
 msgid "Returns the first value for which `f` returns `true`. The values after it are not taken out."
 msgstr "`f`が`true`を返す、最初の値を返します。その後の値は取り出しません。"
+
+#: src/iter.md
+msgid "`Iterator::position`"
+msgstr "`Iterator::position`"
+
+#: src/iter.md
+msgid "Returns the number of the values before the first one for which `f` returns `true`. The values after it are not taken out."
+msgstr "`f`が`true`を返す最初の値より前にある、値の数を返します。その後の値は取り出しません。"
+
+#: src/iter.md
+#: src/option.md
+msgid "// Some(4)\n"
+msgstr "// Some(4)\n"
 
 #: src/iter.md
 msgid "`Map`"
@@ -2870,11 +2903,6 @@ msgstr "[`Range`](ops.md#rangerev)と[`IntoIter`](vec.md#intoiterrev)の`rev`が
 #: src/iter.md
 msgid "`Step`"
 msgstr "`Step`"
-
-#: src/iter.md
-#: src/option.md
-msgid "// Some(4)\n"
-msgstr "// Some(4)\n"
 
 #: src/iter.md
 msgid "'c'"
@@ -3318,6 +3346,7 @@ msgid "`Object::is_empty`"
 msgstr "`Object::is_empty`"
 
 #: src/json.md
+#: src/vec.md
 msgid "Returns whether there are no values."
 msgstr "値がないかを返します。"
 
@@ -3383,6 +3412,8 @@ msgstr "数値、`bool`、`char`、`string`と、.NETのほとんどの型は、
 
 #: src/marker.md
 #: src/mem.md
+#: src/vec.md
+#: src/primitive/array.md
 msgid "// 3\n"
 msgstr "// 3\n"
 
@@ -4610,12 +4641,12 @@ msgid "`Vec`"
 msgstr "`Vec`"
 
 #: src/vec.md
-msgid "// 13\n"
-msgstr "// 13\n"
+msgid "\"{v:?}\""
+msgstr "\"{v:?}\""
 
 #: src/vec.md
-msgid "// 10\n"
-msgstr "// 10\n"
+msgid "// [1, 2, 3]\n"
+msgstr "// [1, 2, 3]\n"
 
 #: src/vec.md
 msgid "`v[index]` reads or writes the value at `index`, which starts at 0. If `index` is out of range, a .NET exception is thrown. To handle that case, use [`get`](#vecget), which returns `None`."
@@ -4694,6 +4725,7 @@ msgid "`Vec::into_iter`"
 msgstr "`Vec::into_iter`"
 
 #: src/vec.md
+#: src/primitive/array.md
 msgid "Creates an iterator that takes the values out one by one."
 msgstr "値を1つずつ取り出すイテレータを作ります。"
 
@@ -4702,6 +4734,7 @@ msgid "`Vec::get`"
 msgstr "`Vec::get`"
 
 #: src/vec.md
+#: src/primitive/array.md
 msgid "Returns the value at `index`. Returns `None` if `index` is out of range."
 msgstr "`index`の位置の値を返します。`index`が範囲外の場合は、`None`を返します。"
 
@@ -4714,8 +4747,196 @@ msgid "`Vec::iter`"
 msgstr "`Vec::iter`"
 
 #: src/vec.md
+#: src/primitive/array.md
 msgid "Creates an iterator that copies the values one by one."
 msgstr "値を1つずつコピーするイテレータを作ります。"
+
+#: src/vec.md
+msgid "`Vec::from`"
+msgstr "`Vec::from`"
+
+#: src/vec.md
+msgid "Creates a `Vec` that contains the values of an array."
+msgstr "配列の値が入った`Vec`を作ります。"
+
+#: src/vec.md
+msgid "`Vec::is_empty`"
+msgstr "`Vec::is_empty`"
+
+#: src/vec.md
+msgid "`Vec::position`"
+msgstr "`Vec::position`"
+
+#: src/vec.md
+#: src/primitive/array.md
+msgid "Returns the index of the first value for which `f` returns `true`, or `None` if there is no such value."
+msgstr "`f`が`true`を返す最初の値の番号を返します。そのような値がない場合は`None`を返します。"
+
+#: src/vec.md
+msgid "\"bcd\""
+msgstr "\"bcd\""
+
+#: src/vec.md
+msgid "\"ef\""
+msgstr "\"ef\""
+
+#: src/vec.md
+msgid "// Some(1)\n"
+msgstr "// Some(1)\n"
+
+#: src/vec.md
+msgid "`Vec::extend`"
+msgstr "`Vec::extend`"
+
+#: src/vec.md
+msgid "Adds all values of an iterator to the end."
+msgstr "イテレータの全ての値を、最後に追加します。"
+
+#: src/vec.md
+msgid "// [1, 2, 3, 4, 5, 6]\n"
+msgstr "// [1, 2, 3, 4, 5, 6]\n"
+
+#: src/vec.md
+msgid "`Vec::retain`"
+msgstr "`Vec::retain`"
+
+#: src/vec.md
+msgid "Keeps only the values for which `f` returns `true`, and removes the others."
+msgstr "`f`が`true`を返す値だけを残して、他の値を取り除きます。"
+
+#: src/vec.md
+msgid "If a .NET exception is thrown in `f`, no values are removed."
+msgstr "`f`の中で.NETの例外が発生した場合は、何も取り除きません。"
+
+#: src/vec.md
+msgid "// [2, 4]\n"
+msgstr "// [2, 4]\n"
+
+#: src/vec.md
+msgid "`Vec::swap`"
+msgstr "`Vec::swap`"
+
+#: src/vec.md
+#: src/primitive/array.md
+msgid "Swaps the values at `a` and `b`. If one of them is out of range, a .NET exception is thrown."
+msgstr "`a`番目と`b`番目の値を入れ替えます。範囲外の場合は、.NETの例外が発生します。"
+
+#: src/vec.md
+msgid "`Vec::reverse`"
+msgstr "`Vec::reverse`"
+
+#: src/vec.md
+#: src/primitive/array.md
+msgid "Reverses the order of the values."
+msgstr "値の順番を逆にします。"
+
+#: src/vec.md
+msgid "`Vec::sort_by`"
+msgstr "`Vec::sort_by`"
+
+#: src/vec.md
+msgid "Sorts the values in the order that `compare` decides."
+msgstr "`compare`で比べた順番に並べ替えます。"
+
+#: src/vec.md
+msgid "The order of the values for which it returns `Equal` does not change. If a .NET exception is thrown in it, the values are not sorted."
+msgstr "`Equal`を返した値の順番は変わりません。`compare`の中で.NETの例外が発生した場合は、並べ替えません。"
+
+#: src/vec.md
+msgid "// [3, 2, 1]\n"
+msgstr "// [3, 2, 1]\n"
+
+#: src/vec.md
+msgid "`Vec::sort_by_key`"
+msgstr "`Vec::sort_by_key`"
+
+#: src/vec.md
+msgid "Sorts the values in the order of what `key` returns, from the smallest one."
+msgstr "`key`が返す値の、小さい順に並べ替えます。"
+
+#: src/vec.md
+msgid "`key` is called once for each value. The order of the values that have the same key does not change."
+msgstr "`key`は、それぞれの値について1回だけ呼び出します。キーが同じ値の順番は変わりません。"
+
+#: src/vec.md
+msgid "\"ccc\""
+msgstr "\"ccc\""
+
+#: src/vec.md
+msgid "\"bb\""
+msgstr "\"bb\""
+
+#: src/vec.md
+msgid "\"d\""
+msgstr "\"d\""
+
+#: src/vec.md
+msgid "// [\"a\", \"d\", \"bb\", \"ccc\"]\n"
+msgstr "// [\"a\", \"d\", \"bb\", \"ccc\"]\n"
+
+#: src/vec.md
+msgid "`Vec::sort`"
+msgstr "`Vec::sort`"
+
+#: src/vec.md
+msgid "Sorts the values from the smallest one."
+msgstr "値を小さい順に並べ替えます。"
+
+#: src/vec.md
+msgid "The order of the values that are equal does not change."
+msgstr "等しい値の順番は変わりません。"
+
+#: src/vec.md
+msgid "`Vec::contains`"
+msgstr "`Vec::contains`"
+
+#: src/vec.md
+#: src/primitive/array.md
+msgid "Returns whether there is a value that is equal to `value`."
+msgstr "`value`と等しい値があるかを返します。"
+
+#: src/vec.md
+msgid "`Vec::dedup`"
+msgstr "`Vec::dedup`"
+
+#: src/vec.md
+msgid "Removes the values that are equal to the previous one. To remove all duplicates, sort the values first."
+msgstr "1つ前の値と等しい値を取り除きます。重複を全て取り除く場合は、先に並べ替えてください。"
+
+#: src/vec.md
+msgid "// [1, 2, 1]\n"
+msgstr "// [1, 2, 1]\n"
+
+#: src/vec.md
+msgid "`Vec::first`"
+msgstr "`Vec::first`"
+
+#: src/vec.md
+#: src/primitive/array.md
+msgid "Returns the first value, or `None` if it is empty."
+msgstr "最初の値を返します。空の場合は`None`を返します。"
+
+#: src/vec.md
+msgid "`Vec::last`"
+msgstr "`Vec::last`"
+
+#: src/vec.md
+msgid "Returns the last value, or `None` if it is empty. To remove it, use [`pop`](#vecpop)."
+msgstr "最後の値を返します。空の場合は`None`を返します。取り除く場合は、[`pop`](#vecpop)を使います。"
+
+#: src/vec.md
+msgid "`Vec::join`"
+msgstr "`Vec::join`"
+
+#: src/vec.md
+#: src/primitive/array.md
+msgid "Converts the values to strings, and combines them with `separator` between them."
+msgstr "値を文字列に変換して、間に`separator`を入れてつなげます。"
+
+#: src/vec.md
+#: src/primitive/array.md
+msgid "// 1, 2, 3\n"
+msgstr "// 1, 2, 3\n"
 
 #: src/vec.md
 msgid "`IntoIter`"
@@ -5504,3 +5725,83 @@ msgstr "`string::to_string`"
 #: src/primitive/string.md
 msgid "Returns the same text."
 msgstr "同じ文字列を返します。"
+
+#: src/primitive/array.md
+msgid "Values of the same type in a row, whose number is fixed. See [Arrays](../../syntax/data-types.html#array-type)."
+msgstr "同じ型の値を並べたもので、数は変えられません。[配列型](../../syntax/data-types.html#array-type)を参照してください。"
+
+#: src/primitive/array.md
+msgid "To add and remove values, use [`Vec`](../vec.md#vec)."
+msgstr "値を追加したり取り除いたりする場合は、[`Vec`](../vec.md#vec)を使います。"
+
+#: src/primitive/array.md
+msgid "`array::len`"
+msgstr "`array::len`"
+
+#: src/primitive/array.md
+msgid "`array::into_iter`"
+msgstr "`array::into_iter`"
+
+#: src/primitive/array.md
+msgid "`array::get`"
+msgstr "`array::get`"
+
+#: src/primitive/array.md
+msgid "`array::iter`"
+msgstr "`array::iter`"
+
+#: src/primitive/array.md
+msgid "`array::first`"
+msgstr "`array::first`"
+
+#: src/primitive/array.md
+msgid "`array::last`"
+msgstr "`array::last`"
+
+#: src/primitive/array.md
+msgid "Returns the last value, or `None` if it is empty."
+msgstr "最後の値を返します。空の場合は`None`を返します。"
+
+#: src/primitive/array.md
+msgid "`array::contains`"
+msgstr "`array::contains`"
+
+#: src/primitive/array.md
+msgid "`array::position`"
+msgstr "`array::position`"
+
+#: src/primitive/array.md
+msgid "`array::swap`"
+msgstr "`array::swap`"
+
+#: src/primitive/array.md
+msgid "`array::reverse`"
+msgstr "`array::reverse`"
+
+#: src/primitive/array.md
+msgid "`array::sort`"
+msgstr "`array::sort`"
+
+#: src/primitive/array.md
+msgid "Sorts the values from the smallest one, in the same way as [`Vec::sort`](../vec.md#vecsort)."
+msgstr "[`Vec::sort`](../vec.md#vecsort)と同じように、値を小さい順に並べ替えます。"
+
+#: src/primitive/array.md
+msgid "`array::sort_by`"
+msgstr "`array::sort_by`"
+
+#: src/primitive/array.md
+msgid "Sorts the values in the order that `compare` decides, in the same way as [`Vec::sort_by`](../vec.md#vecsort_by)."
+msgstr "[`Vec::sort_by`](../vec.md#vecsort_by)と同じように、`compare`で比べた順番に並べ替えます。"
+
+#: src/primitive/array.md
+msgid "`array::sort_by_key`"
+msgstr "`array::sort_by_key`"
+
+#: src/primitive/array.md
+msgid "Sorts the values in the order of what `key` returns, in the same way as [`Vec::sort_by_key`](../vec.md#vecsort_by_key)."
+msgstr "[`Vec::sort_by_key`](../vec.md#vecsort_by_key)と同じように、`key`が返す値の順番に並べ替えます。"
+
+#: src/primitive/array.md
+msgid "`array::join`"
+msgstr "`array::join`"

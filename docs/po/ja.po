@@ -1516,6 +1516,10 @@ msgid "If the index is a literal, using an element that is out of range is a com
 msgstr "番号をリテラルで書いた場合は、範囲外の要素を使うとコンパイルエラーになります。それ以外の場合は、.NETの例外が発生して、プログラムが終了します。範囲外になる可能性がある場合は、[`get()`](#vec型)を使います。"
 
 #: src/syntax/data-types.md
+msgid "See [arrays](../std/primitive/array.html) for the methods you can use, such as `sort()` and `contains()`."
+msgstr "`sort()`や`contains()`などの、使えるメソッドは、[配列](../std/primitive/array.html)を参照してください。"
+
+#: src/syntax/data-types.md
 msgid "Box"
 msgstr "Box"
 
@@ -1542,10 +1546,6 @@ msgstr "Vec"
 #: src/syntax/data-types.md
 msgid "System.Collections.Generic.List"
 msgstr "System.Collections.Generic.List"
-
-#: src/syntax/data-types.md
-msgid "`pop()` removes the last element, and returns it as an [`Option`](option-result.md)."
-msgstr "`pop()`は、最後の要素を取り除いて、[`Option`](option-result.md)で返します。"
 
 #: src/syntax/data-types.md
 msgid "Using an element that is out of range, such as `a[5]`, throws a .NET exception, and the program exits. If the index may be out of range, use `get()`, which returns an `Option`. Arrays also have `get()`."
@@ -1802,7 +1802,6 @@ msgstr "// `Vec<string>`になる\n"
 #: src/syntax/generics.md
 #: src/syntax/standard-trait.md
 #: src/syntax/iterator.md
-#: src/syntax/dotnet-library.md
 msgid "// 6\n"
 msgstr "// 6\n"
 
@@ -2264,6 +2263,7 @@ msgid "It cannot use the variables and the generic parameters of the function ou
 msgstr "外側の関数の変数と型引数は使えません。引数として渡すか、[クロージャ](closure.md)を使います。"
 
 #: src/syntax/function.md
+#: src/syntax/dotnet-library.md
 msgid "// 15\n"
 msgstr "// 15\n"
 
@@ -3856,11 +3856,20 @@ msgstr "\" ]\""
 msgid "// A method that can be used only if the bounds are satisfied\n"
 msgstr "// 条件を満たす場合だけ使えるメソッド\n"
 
+#: src/syntax/data-types.md
 #: src/syntax/trait.md
 #: src/syntax/standard-trait.md
 #: src/syntax/dotnet-library.md
 msgid "\", \""
 msgstr "\", \""
+
+#: src/syntax/data-types.md
+msgid "\"1, 2, 3\""
+msgstr "\"1, 2, 3\""
+
+#: src/syntax/data-types.md
+msgid "`pop()` removes the last element, and returns it as an [`Option`](option-result.md). `Vec::from([..])` creates a `Vec` that contains the elements of an array. See [`Vec`](../std/vec.html) for the other methods."
+msgstr "`pop()`は、最後の要素を取り除いて、[`Option`](option-result.md)で返します。`Vec::from([..])`は、配列の要素が入った`Vec`を作ります。他のメソッドは、[`Vec`](../std/vec.html)を参照してください。"
 
 #: src/syntax/trait.md
 msgid "// [ 1 2 ]\n"
@@ -4837,6 +4846,14 @@ msgid "The first value for which `f` returns `true`, as an `Option`. A reference
 msgstr "`f`が`true`を返す最初の値。`Option`で返す。`f`には値の参照を渡す"
 
 #: src/syntax/iterator.md
+msgid "`it.position(f)`"
+msgstr "`it.position(f)`"
+
+#: src/syntax/iterator.md
+msgid "The number of the first value for which `f` returns `true`, starting from `0`, as an `Option`"
+msgstr "`f`が`true`を返す最初の値の、`0`から始まる番号。`Option`になる"
+
+#: src/syntax/iterator.md
 msgid "// 7 8 9\n"
 msgstr "// 7 8 9\n"
 
@@ -5526,16 +5543,16 @@ msgid "`Enumerable::Select(&list, \\|x\\| x * x)`"
 msgstr "`Enumerable::Select(&list, \\|x\\| x * x)`"
 
 #: src/syntax/dotnet-library.md
-msgid "`Vec<T>` is `List<T>`, so you can call the methods of `List<T>` directly. If you pass `&v` to a parameter that receives an `IEnumerable<T>` and so on, you can still use `v` afterwards."
-msgstr "`Vec<T>`は`List<T>`なので、`List<T>`のメソッドをそのまま呼び出すことができます。`IEnumerable<T>`などを受け取る引数に`&v`を渡すと、`v`を後からも使えます。"
+msgid "`Vec<T>` is `List<T>`, so you can also call the methods of `List<T>`. If you pass `&v` to a parameter that receives an `IEnumerable<T>` and so on, you can still use `v` afterwards."
+msgstr "`Vec<T>`は`List<T>`なので、`List<T>`のメソッドも呼び出せます。`IEnumerable<T>`などを受け取る仮引数に`&v`を渡すと、その後も`v`を使えます。"
 
 #: src/syntax/dotnet-library.md
 msgid "\",\""
 msgstr "\",\""
 
 #: src/syntax/dotnet-library.md
-msgid "// 1,2,3\n"
-msgstr "// 1,2,3\n"
+msgid "// 3,5,4,1,2\n"
+msgstr "// 3,5,4,1,2\n"
 
 #: src/syntax/dotnet-library.md
 msgid "You can take the elements out one by one with [`for`](control.md#for) if the type implements `System.Collections.Generic.IEnumerable<T>`."

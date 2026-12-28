@@ -72,7 +72,7 @@ pub(super) fn typing_method_as_function(
         generics: path.generics_from_end(0),
         scope: &path.scope,
     };
-    if candidates[0].of_trait.is_some() || candidates[0].is_extension {
+    if candidates[0].of_trait.is_some() || candidates[0].is_extension() {
         return typing_candidates(token, st, p, candidates, method, args, callee);
     }
     typing_method_call(token, st, p, receiver_ty.auto_deref(), method, args, callee)
@@ -340,7 +340,7 @@ fn literal_methods(
             (ty, other_ty) => (ty == other_ty).then(|| RRType::new(ty)),
         };
     if let [callee] = &candidates[..]
-        && callee.is_extension
+        && callee.is_extension()
         && let Some(func) = p.find_extension(&other, ident)
         && let other = Callee::new(func, None)
         && callee.params.len() == other.params.len()

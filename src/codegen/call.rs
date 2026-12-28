@@ -393,7 +393,7 @@ pub(super) fn push_il_static(p: &Program, inst: fn(IlMethod) -> Inst, callee: &C
             params: il_types(&params),
         }));
     }
-    let owner = callee.owner.as_ref().filter(|_| !callee.is_extension);
+    let owner = callee.owner.as_ref().filter(|_| !callee.is_extension());
     let owner = match owner {
         Some(owner) => owner.to_il_owner(),
         None if callee.is_external => "[adelie_std]'std'".to_string(),
@@ -412,7 +412,7 @@ pub(super) fn push_il_static(p: &Program, inst: fn(IlMethod) -> Inst, callee: &C
 /// `receiver`型の値で呼び出すメソッド。
 /// リテラルの型は、メソッドを探した後で決まることがある。仮引数と戻り値の型は、リテラルと一緒に決まっている
 fn decide_method(at: Location, p: &Program, receiver: &Type, callee: Callee) -> Result<Callee> {
-    if !callee.is_extension || callee.owner.as_ref() == Some(receiver) {
+    if !callee.is_extension() || callee.owner.as_ref() == Some(receiver) {
         return Ok(callee);
     }
     // ILでの名前は、`型の名前.メソッドの名前`になっている
@@ -422,6 +422,7 @@ fn decide_method(at: Location, p: &Program, receiver: &Type, callee: Callee) -> 
         owner,
         name,
         self_value,
+        extends,
         ..
     }) = p.find_own_method(receiver, ident)
     else {
@@ -432,6 +433,7 @@ fn decide_method(at: Location, p: &Program, receiver: &Type, callee: Callee) -> 
         owner,
         name,
         self_value,
+        extends,
         ..callee
     })
 }
@@ -524,20 +526,18 @@ pub(super) fn gen_il_method(
         check_callee(p.at(token), p, &mut callee)?;
         gen_il_args(token, p, &callee, args, 1)?;
         let owner = callee.owner.as_ref().unwrap();
-        if !callee.is_extension {
-            check_items(p, token, &parent_ty, ident);
-        }
-        if callee.is_extension {
+        if let Some(self_ty) = &callee.extends {
             p.push_il(Inst::Call(IlMethod {
                 is_instance: false,
                 rettype: callee.to_il_rettype(),
                 owner: format!("'{STATIC_CLASS}'"),
                 name: callee.name.clone(),
                 type_args: callee.to_il_type_args(),
-                params: [vec![owner.to_il_self()], callee.to_il_params()].concat(),
+                params: [vec![self_ty.to_il_self()], callee.to_il_params()].concat(),
             }));
             return Ok(gen_il_result(p, &callee, callee.returns_value()));
         }
+        check_items(p, token, &parent_ty, ident);
         let inst = if !owner.is_foreign() || parent_ty.is_valuetype() && owner.accepts(&parent_ty) {
             Inst::Call
         } else {

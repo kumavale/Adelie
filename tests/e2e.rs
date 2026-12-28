@@ -121,6 +121,7 @@ e2e_tests! {
     variable,
     variadic,
     vec,
+    vec_method,
     #[cfg_attr(not(windows), ignore = "Windows Forms is only available on Windows")]
     windows_forms,
 }

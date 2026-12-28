@@ -1,0 +1,304 @@
+use std::cmp::Ordering;
+
+fn main() {
+    from();
+    find();
+    change();
+    sort();
+    sort_large();
+    sort_drop();
+    panic_in_sort();
+    arrays();
+    generic(Vec::from([3, 1, 2]));
+    as_functions();
+    range();
+}
+
+fn from() {
+    let v = Vec::from([1, 2, 3]);
+    assert_eq!(v.len(), 3);
+    assert_eq!(v, [1, 2, 3].into_iter().collect());
+    let v = Vec::<i64>::from([1]);
+    assert_eq!(v[0], 1i64);
+    let names: Vec<Name> = Vec::from([name("a"), name("b")]);
+    assert_eq!(names[1].text, "b");
+    assert!(!names.is_empty());
+    assert!(Vec::<Name>::new().is_empty());
+}
+
+#[derive(Debug, Clone, Eq)]
+struct Name { text: string }
+
+fn name(text: string) -> Name { Name { text } }
+
+fn find() {
+    let v = Vec::from(["a", "bcd", "ef"]);
+    assert!(v.contains(&"ef"));
+    assert!(!v.contains(&"x"));
+    assert_eq!(v.position(|s| s.len() > 1), Some(1));
+    assert_eq!(v.position(|s| s.is_empty()), None);
+    assert_eq!(v.first(), Some("a"));
+    assert_eq!(v.last(), Some("ef"));
+    assert_eq!(v.join("+"), "a+bcd+ef");
+
+    let names = Vec::from([name("a"), name("b")]);
+    assert!(names.contains(&name("b")));
+    assert_eq!(names.position(|n| n.text == "b"), Some(1));
+
+    let empty: Vec<i32> = Vec::new();
+    assert_eq!(empty.first(), None);
+    assert_eq!(empty.last(), None);
+    assert_eq!(empty.join(", "), "");
+    assert!(!empty.contains(&1));
+    assert_eq!(Vec::from([1.5, -2.0]).join(" "), "1.5 -2");
+
+    // 値を2回以上取り出さない
+    let mut items = v.iter();
+    assert_eq!(items.position(|s| s == "bcd"), Some(1));
+    assert_eq!(items.next(), Some("ef"));
+    assert_eq!(items.position(|s| s == "a"), None);
+}
+
+fn change() {
+    let mut v = Vec::from([1, 2]);
+    v.extend(3..=4);
+    v.extend(v.clone().into_iter().rev().take(2));
+    v.extend([9].iter());
+    assert_eq!(v, Vec::from([1, 2, 3, 4, 4, 3, 9]));
+    v.retain(|n| *n % 2 == 1);
+    assert_eq!(v, Vec::from([1, 3, 3, 9]));
+    v.dedup();
+    assert_eq!(v, Vec::from([1, 3, 9]));
+    v.swap(0, 2);
+    v.swap(1, 1);
+    assert_eq!(v, Vec::from([9, 3, 1]));
+    v.push(5);
+    v.reverse();
+    assert_eq!(v, Vec::from([5, 1, 3, 9]));
+    v.retain(|_| false);
+    assert!(v.is_empty());
+    v.dedup();
+    v.reverse();
+    v.sort();
+    v.retain(|_| false);
+    assert!(v.is_empty());
+
+    let mut names = Vec::from([name("a"), name("a"), name("b"), name("a")]);
+    names.dedup();
+    assert_eq!(names.len(), 3);
+    names.retain(|n| n.text != "b");
+    assert_eq!(names, Vec::from([name("a"), name("a")]));
+
+    let mut nested = Vec::from([Vec::from([2, 1]), Vec::from([1])]);
+    nested[0].sort();
+    nested.sort();
+    assert_eq!(nested, Vec::from([Vec::from([1]), Vec::from([1, 2])]));
+}
+
+fn sort() {
+    let mut v = Vec::from([3, 1, 2]);
+    v.sort();
+    assert_eq!(v, Vec::from([1, 2, 3]));
+    v.sort_by(|a, b| b.cmp(a));
+    assert_eq!(v, Vec::from([3, 2, 1]));
+
+    // 小数と文字列も、`Ord`の順番になる
+    let zero = 0.0;
+    let mut floats = Vec::from([2.5, zero / zero, -1.0]);
+    floats.sort();
+    assert_eq!(format!("{floats:?}"), "[NaN, -1.0, 2.5]");
+    let mut texts = Vec::from(["b", "B", "a", "_", "あ"]);
+    texts.sort();
+    assert_eq!(texts.join(""), "B_abあ");
+
+    // 比べた結果が同じ値の順番は変わらない
+    let mut users = Vec::from([(30, "a"), (20, "b"), (30, "c"), (20, "d"), (10, "e")]);
+    users.sort_by_key(|user| user.0);
+    assert_eq!(users.iter().map(|user| user.1).collect().join(""), "ebdac");
+    users.sort_by(|a, b| b.0.cmp(&a.0));
+    assert_eq!(users.iter().map(|user| user.1).collect().join(""), "acbde");
+
+    // キーは1回だけ計算する
+    let mut count = 0;
+    let mut v = Vec::from([5, 4, 3, 2, 1]);
+    v.sort_by_key(|n| { count += 1; *n });
+    assert_eq!((v[0], count), (1, 5));
+
+    // 比べ方が矛盾していても、値は失われない
+    let mut v = (0..100).collect();
+    v.sort_by(|_, _| Ordering::Greater);
+    v.sort_by(|a, b| if (*a * 7 + *b * 3) % 2 == 0 { Ordering::Less } else { Ordering::Greater });
+    assert_eq!(v.iter().sum(), 4950);
+    v.sort();
+    assert_eq!(v, (0..100).collect());
+}
+
+/// 1つ前の値から、次の値を決める
+fn next_random(seed: i32) -> i32 { (seed * 1103 + 12345) % 32768 }
+
+fn sort_large() {
+    let mut seed = 1;
+    for len in 0..70 {
+        let mut v = Vec::new();
+        for i in 0..len {
+            seed = next_random(seed);
+            v.push((seed % 10, i));
+        }
+        let mut expect = v.clone();
+        // 挿入ソート
+        for i in 1..len {
+            let mut j = i;
+            while j > 0 && expect[j - 1].0 > expect[j].0 {
+                expect.swap(j - 1, j);
+                j -= 1;
+            }
+        }
+        v.sort_by_key(|pair| pair.0);
+        assert_eq!(v, expect);
+        // 番号が2つ目にあるので、全ての値を比べても同じになる
+        v.reverse();
+        v.sort();
+        assert_eq!(v, expect);
+    }
+}
+
+struct Droppable { value: i32 }
+
+impl Drop for Droppable {
+    fn drop(&mut self) { print!("{} ", self.value); }
+}
+
+/// 値の後始末は、1回だけ行う
+fn sort_drop() {
+    let mut v = Vec::from([3, 1, 4, 2, 5].map_to_droppable());
+    v.sort_by_key(|x| x.value);
+    v.reverse();
+    v.swap(0, 4);
+    println!("sorted");
+    v.retain(|x| x.value % 2 == 1);
+    println!("retained");
+    let mut a = [Droppable { value: 7 }, Droppable { value: 6 }];
+    a.sort_by(|a, b| a.value.cmp(&b.value));
+    println!("array");
+    v.extend(a.into_iter());
+    println!("extended");
+    drop(v);
+    println!("");
+}
+
+trait MapToDroppable { fn map_to_droppable(self) -> [Droppable; 5]; }
+
+impl MapToDroppable for [i32; 5] {
+    fn map_to_droppable(self) -> [Droppable; 5] {
+        let new = |value| Droppable { value };
+        [new(self[0]), new(self[1]), new(self[2]), new(self[3]), new(self[4])]
+    }
+}
+
+/// 途中で例外が発生した場合は、何も変えない
+fn panic_in_sort() {
+    let mut v = Vec::from([3, 1, 2]);
+    let mut count = 0;
+    let result = std::exception::catch(|| {
+        v.sort_by(|a, b| {
+            count += 1;
+            if count == 2 { "".Remove(1); }
+            a.cmp(b)
+        });
+    });
+    assert!(result.is_err());
+    assert_eq!(v, Vec::from([3, 1, 2]));
+    let result = std::exception::catch(|| v.retain(|n| if *n == 2 { "".Remove(1) == "" } else { false }));
+    assert!(result.is_err());
+    assert_eq!(v, Vec::from([3, 1, 2]));
+}
+
+fn arrays() {
+    let mut a = [3, 1, 2];
+    a.sort();
+    assert_eq!(a, [1, 2, 3]);
+    a.reverse();
+    assert_eq!(a, [3, 2, 1]);
+    a.swap(0, 1);
+    assert_eq!(a, [2, 3, 1]);
+    a.sort_by(|a, b| b.cmp(a));
+    a.sort_by_key(|n| *n % 2);
+    assert_eq!(a, [2, 3, 1]);
+    assert!(a.contains(&3) && !a.contains(&4));
+    assert_eq!(a.position(|n| *n == 1), Some(2));
+    assert_eq!((a.first(), a.last()), (Some(2), Some(1)));
+    assert_eq!(a.join(", "), "2, 3, 1");
+    assert_eq!([name("a")].contains(&name("a")), true);
+    let mut empty: [string; 0] = [];
+    empty.sort();
+    empty.reverse();
+    assert_eq!((empty.first(), empty.join(",")), (None, ""));
+}
+
+struct Bag<T> { items: Vec<T> }
+
+impl<T: Ord + Copy> Bag<T> {
+    fn largest(&mut self) -> Option<T> {
+        self.items.sort();
+        self.items.last()
+    }
+}
+
+fn generic<T: Ord + Copy + Display>(mut v: Vec<T>) {
+    let first = v[0];
+    v.sort();
+    assert!(v.contains(&first));
+    println!(v.join(" "));
+    let mut bag = Bag { items: v };
+    println!(bag.largest().unwrap());
+    let r = &mut bag.items;
+    r.reverse();
+    println!(r.join(" "));
+}
+
+fn as_functions() {
+    let mut v = Vec::from([2, 1]);
+    Vec::sort(&mut v);
+    Vec::<i32>::swap(&mut v, 0, 1);
+    assert!(Vec::contains(&v, &2));
+    assert!(!Vec::<i32>::is_empty(&v));
+    let mut lists = Vec::from([Vec::from([1]), Vec::new()]);
+    let count = lists.iter_count(|list| list.is_empty());
+    assert_eq!(count, 1);
+    lists.sort_by_key(|list| list.len());
+    assert!(lists[0].is_empty());
+    let boxed = Box::new(Vec::from(["x", "y"]));
+    assert_eq!(boxed.join("-"), "x-y");
+}
+
+trait Count { type Item; fn iter_count(&self, f: fn(&Self::Item) -> bool) -> i32; }
+
+impl<T> Count for Vec<T> {
+    type Item = T;
+    fn iter_count(&self, f: fn(&T) -> bool) -> i32 {
+        let mut count = 0;
+        for item in self { if f(item) { count += 1; } }
+        count
+    }
+}
+
+/// 範囲の外を指定した場合は、何も変えない
+fn range() {
+    let mut v = Vec::from([1, 2]);
+    assert!(std::exception::catch(|| v.swap(0, 2)).is_err());
+    assert!(std::exception::catch(|| v.swap(-1, 0)).is_err());
+    assert_eq!(v, Vec::from([1, 2]));
+    let mut a = [1, 2];
+    assert!(std::exception::catch(|| a.swap(2, 0)).is_err());
+    assert_eq!(a, [1, 2]);
+}
+
+// stdout:
+// sorted
+// 4 2 retained
+// array
+// extended
+// 1 3 5 6 7 
+// 1 2 3
+// 3
+// 3 2 1

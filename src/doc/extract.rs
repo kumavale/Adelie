@@ -710,6 +710,9 @@ impl<'s> Extractor<'s> {
         };
         let target = match self.kind_at(target_idx) {
             kind @ TokenKind::Type(_) => Target::Primitive(kind.to_string()),
+            TokenKind::OpenDelim(Delimiter::Bracket) if of_trait.is_none() => {
+                Target::Primitive("array".to_string())
+            }
             TokenKind::Identifier(name) if is_param(name) => Target::Other,
             TokenKind::Identifier(_) | TokenKind::Keyword(_) => {
                 Target::Named(self.path_name(target_idx))

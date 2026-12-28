@@ -37,6 +37,7 @@ mod tuple;
 mod types;
 mod unused;
 mod variadic;
+mod vec_method;
 mod visibility;
 mod webview;
 

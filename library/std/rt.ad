@@ -250,19 +250,82 @@ pub mod array {
 
     /// 配列の`iter`と`into_iter`
     pub fn into_iter<T>(items: [T; _]) -> IntoIter<T> {
+        IntoIter::new(to_vec(items))
+    }
+
+    /// 配列の値を移動する
+    pub fn to_vec<T>(items: [T; _]) -> Vec<T> {
         let mut moved = Vec::new();
         let mut i = 0;
         while i < items.len() {
             moved.push(items[i]);
             i += 1;
         }
-        IntoIter::new(moved)
+        moved
     }
 
     /// 配列の`get`。`T`は、`Copy`を実装している
     pub fn get<T>(items: [T; _], index: i32) -> Option<T> {
         if index < 0 || items.len() <= index { return None; }
         Some(items[index])
+    }
+}
+
+/// `Vec`と配列に共通の処理
+pub mod slice {
+    use crate::cmp::Ordering;
+    use crate::slice::Slice;
+
+    pub fn swap<S: Slice>(items: &mut S, a: i32, b: i32) {
+        // 番号が誤っている場合は、何も変えない
+        let old = *items.at(b);
+        *items.at_mut(b) = *items.at(a);
+        *items.at_mut(a) = old;
+    }
+
+    /// 比べた結果が同じ値は、元の順番のままにする。
+    /// 並べ替えた後で`items`に書くので、`compare`で例外が発生した場合は、何も変えない。ボトムアップのマージソート
+    pub fn sort_by<S: Slice>(items: &mut S, compare: fn(&S::Item, &S::Item) -> Ordering) {
+        let len = items.len_of();
+        let mut from = Vec::new();
+        let mut to = Vec::new();
+        for i in 0..len {
+            from.push(*items.at(i));
+            to.push(*items.at(i));
+        }
+        let mut width = 1;
+        while width < len {
+            let mut begin = 0;
+            while begin < len {
+                let middle = if width < len - begin { begin + width } else { len };
+                let end = if width < len - middle { middle + width } else { len };
+                merge(&from, &mut to, begin, middle, end, compare);
+                begin = end;
+            }
+            super::swap(&mut from, &mut to);
+            // `width * 2`が、`i32`の範囲を超えないようにする
+            width = if width < len - width { width * 2 } else { len };
+        }
+        for i in 0..len { *items.at_mut(i) = from[i]; }
+    }
+
+    /// 並べ替えた`from[begin..middle]`と`from[middle..end]`を、1つにまとめて`to`に入れる
+    fn merge<T>(from: &Vec<T>, to: &mut Vec<T>, begin: i32, middle: i32, end: i32, compare: fn(&T, &T) -> Ordering) {
+        let mut left = begin;
+        let mut right = middle;
+        // 既に並んでいる場合は、1回だけ比べる
+        let is_sorted = middle == end || compare(&from[middle - 1], &from[middle]) != Ordering::Greater;
+        let mut i = begin;
+        while i < end {
+            if left < middle && (is_sorted || right == end || compare(&from[left], &from[right]) != Ordering::Greater) {
+                to[i] = from[left];
+                left += 1;
+            } else {
+                to[i] = from[right];
+                right += 1;
+            }
+            i += 1;
+        }
     }
 }
 
@@ -289,6 +352,24 @@ pub mod vec {
     pub fn keep<T>(items: &mut Vec<T>, begin: i32, end: i32) {
         items.RemoveRange(end, items.len() - end);
         items.RemoveRange(0, begin);
+    }
+
+    /// `keeps`が`false`になっている値を取り出す。`keeps`は、`items`と同じ長さでなければならない
+    pub fn take_out<T>(items: &mut Vec<T>, keeps: &Vec<bool>) -> Vec<T> {
+        let mut removed = Vec::new();
+        let mut count = 0;
+        let mut i = 0;
+        while i < keeps.len() {
+            if keeps[i] {
+                items[count] = items[i];
+                count += 1;
+            } else {
+                removed.push(items[i]);
+            }
+            i += 1;
+        }
+        items.RemoveRange(count, items.len() - count);
+        removed
     }
 
     // 次の関数は、`Vec`のメソッドになる。`Vec`は.NETのクラスなので、呼び出した場所の`Vec`が変わる

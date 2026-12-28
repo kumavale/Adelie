@@ -126,20 +126,17 @@ To write the type arguments, add `::<..>` after the name.
 | `Enumerable.Empty<int>()`       | `Enumerable::Empty::<i32>()`             |
 | `list.Select(x => x * x)`       | `Enumerable::Select(&list, \|x\| x * x)` |
 
-`Vec<T>` is `List<T>`, so you can call the methods of `List<T>` directly. If you pass `&v` to a parameter that receives an `IEnumerable<T>` and so on, you can still use `v` afterwards.
+`Vec<T>` is `List<T>`, so you can also call the methods of `List<T>`. If you pass `&v` to a parameter that receives an `IEnumerable<T>` and so on, you can still use `v` afterwards.
 
 ```rust
 use System::Linq::Enumerable;
 
 fn main() {
-    let mut v = Vec::new();
-    v.push(3);
-    v.push(1);
-    v.push(2);
-    v.Sort();
-    println!(System::String::Join(",", &v));  // 1,2,3
-    println!(Enumerable::Sum(&v));  // 6
-    println!(v.len());  // 3
+    let mut v = Vec::from([3, 1, 2]);
+    v.InsertRange(1, [5, 4]);
+    println!(System::String::Join(",", &v));  // 3,5,4,1,2
+    println!(Enumerable::Sum(&v));  // 15
+    println!(v.len());  // 5
 }
 ```
 

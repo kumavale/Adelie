@@ -170,6 +170,22 @@ pub trait Iterator {
         }
         None
     }
+
+    /// Returns the number of the values before the first one for which `f` returns `true`. The values after it are not
+    /// taken out.
+    ///
+    /// ```rust
+    /// println!((10..20).position(|n| n % 7 == 0));  // Some(4)
+    /// ```
+    #[final]
+    fn position(&mut self, f: fn(Self::Item) -> bool) -> Option<i32> {
+        let mut index = 0;
+        while let Some(x) = self.next() {
+            if f(x) { return Some(index); }
+            index += 1;
+        }
+        None
+    }
 }
 
 /// The iterator created by [`Iterator::map`](#iteratormap).

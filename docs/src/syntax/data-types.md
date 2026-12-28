@@ -410,6 +410,8 @@ Unlike Rust, arrays are [moved](ownership.md) even if their elements are `Copy`.
 
 If the index is a literal, using an element that is out of range is a compile error. Otherwise, it throws a .NET exception, and the program exits. If the index may be out of range, use [`get()`](#vec-type).
 
+See [arrays](../std/primitive/array.html) for the methods you can use, such as `sort()` and `contains()`.
+
 ### Vec type
 
 An array whose length can be changed.
@@ -425,9 +427,14 @@ assert_eq!(a[0], 42);
 assert_eq!(a.len(), 1);
 assert_eq!(a.pop(), Some(42));
 assert_eq!(a.len(), 0);
+
+let mut b = Vec::from([3, 1, 2]);
+b.sort();
+assert_eq!(b.join(", "), "1, 2, 3");
+assert!(b.contains(&2));
 ```
 
-`pop()` removes the last element, and returns it as an [`Option`](option-result.md).
+`pop()` removes the last element, and returns it as an [`Option`](option-result.md). `Vec::from([..])` creates a `Vec` that contains the elements of an array. See [`Vec`](../std/vec.html) for the other methods.
 
 Using an element that is out of range, such as `a[5]`, throws a .NET exception, and the program exits. If the index may be out of range, use `get()`, which returns an `Option`. Arrays also have `get()`.
 

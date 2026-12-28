@@ -340,9 +340,10 @@ pub(super) fn gen_trait_functions<'f, 'a: 'f>(
         program
             .bounds
             .replace([func.impl_bounds.as_slice(), &func.bounds].concat());
+        let extends_reference = (func.extends.as_ref()).is_some_and(|ty| !ty.is_valuetype());
         program
             .takes_self_value
-            .set(func.extends == Some(Type::String) && func.self_value().is_none());
+            .set(extends_reference && func.self_value().is_none());
         let returns_unit = func.rettype.is_type(&Type::Unit) && returns_value(func);
         // コード生成は型検査が成功していることを前提にしている
         if check_function(program, func).is_some() {

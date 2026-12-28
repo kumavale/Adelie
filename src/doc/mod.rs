@@ -144,6 +144,12 @@ mod tests {
             assert_eq!(functions(&module(name).items[0]), expect);
         }
         let names = all_vec_methods().chain(LangType::Vec.functions().iter().copied());
-        assert_eq!(functions(&module("vec").items[0]), sorted(names));
+        // 本体を書いてあるメソッドは含まない
+        let source = include_str!("../../library/std/vec.ad");
+        let declared = source.lines().filter_map(|line| {
+            let line = line.strip_prefix("    pub fn ")?;
+            line.ends_with(';').then(|| line.split('(').next().unwrap())
+        });
+        assert_eq!(sorted(declared), sorted(names));
     }
 }

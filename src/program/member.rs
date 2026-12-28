@@ -147,8 +147,12 @@ impl<'a> Program<'a> {
     /// `ty`型の`impl`にある、`ident`という名前のメソッド
     pub fn find_own_method(&self, ty: &Type, ident: &str) -> Option<Callee> {
         let func = self.find_method(ty, ident)?;
-        let owner = func.extends.clone().unwrap_or_else(|| ty.clone());
-        Some(Callee::new(&func, Some(owner)))
+        Some(if func.extends_elements() {
+            Callee::of_element_type(&func, ty.clone())
+        } else {
+            let owner = func.extends.clone().unwrap_or_else(|| ty.clone());
+            Callee::new(&func, Some(owner))
+        })
     }
 
     /// `receiver`型の値で呼び出せる、`ident`という名前のメソッド。`impl`、.NETのライブラリ、`scope`で使えるトレイトの順番に探す。
@@ -278,6 +282,15 @@ impl<'a> Program<'a> {
     /// `path`が指す`def`が関数の場合は、その候補。中身がコンパイラにある関数は含まない
     pub fn callees(&self, path: &ItemPath, def: &Def) -> Option<Vec<Callee>> {
         Some(match def {
+            Def::Fn(func) if func.extends_elements() => {
+                let ty = func.extends.as_ref().unwrap();
+                let args = Self::owner_args(path, ty);
+                let owner = ty.substitute(TypeArgs {
+                    of_type: &[],
+                    of_method: &args,
+                });
+                vec![Callee::of_element_type(func, owner)]
+            }
             Def::Fn(func) => vec![Callee::new(func, func.extends.clone())],
             Def::Constructor(cl, index) => {
                 vec![Self::constructor(path, &cl.borrow(), *index).ok()?]
@@ -332,7 +345,11 @@ impl<'a> Program<'a> {
             if name.is_some() {
                 self_ty.dotnet_name() == name
             } else {
-                self_ty == *ty
+                match (&self_ty, ty) {
+                    // 標準ライブラリの`impl<T> Vec<T>`と`impl<T> [T; _]`
+                    (Type::Vec(_), Type::Vec(_)) | (Type::Array(..), Type::Array(..)) => true,
+                    _ => self_ty == *ty,
+                }
             }
         };
         self.extensions

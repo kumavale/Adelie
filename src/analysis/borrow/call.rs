@@ -196,8 +196,7 @@ impl<'t> Lowering<'_, '_, 't> {
             let mut place = self.receiver(expr);
             // `readonly`のフィールドにある`Vec`の要素は、C#と同じように変更できる
             if matches!(receiver_ty, Some(Type::Vec(_)))
-                && (found.as_ref())
-                    .is_none_or(|callee| callee.of_trait.is_none() && !callee.is_extension)
+                && (found.as_ref()).is_none_or(|callee| callee.of_trait.is_none())
             {
                 _ = place.path.pop_if(|segment| *segment == Segment::ReadOnly);
             }

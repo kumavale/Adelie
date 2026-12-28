@@ -9,6 +9,7 @@ pub const STD_MODULE: &str = "<std>";
 /// 埋め込んだファイルのパスと内容。最初のファイルから、`mod foo;`で読み込む
 pub const FILES: &[(&str, &str)] = &[
     ("std/mod.ad", include_str!("../library/std/mod.ad")),
+    ("std/array.ad", include_str!("../library/std/array.ad")),
     ("std/boxed.ad", include_str!("../library/std/boxed.ad")),
     ("std/builtin.ad", include_str!("../library/std/builtin.ad")),
     ("std/clone.ad", include_str!("../library/std/clone.ad")),
@@ -37,6 +38,7 @@ pub const FILES: &[(&str, &str)] = &[
     ("std/result.ad", include_str!("../library/std/result.ad")),
     ("std/rt.ad", include_str!("../library/std/rt.ad")),
     ("std/shared.ad", include_str!("../library/std/shared.ad")),
+    ("std/slice.ad", include_str!("../library/std/slice.ad")),
     ("std/text.ad", include_str!("../library/std/text.ad")),
     ("std/thread.ad", include_str!("../library/std/thread.ad")),
     ("std/time.ad", include_str!("../library/std/time.ad")),

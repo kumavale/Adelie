@@ -90,8 +90,8 @@ pub struct Callee {
     pub self_value: Option<RRType>,
     /// `self_value`のうち、値を移動しないもの。`Vec`の`iter`と`get`
     pub borrows_self: bool,
-    /// 標準ライブラリにある、言語に組み込まれている型のメソッドか
-    pub is_extension: bool,
+    /// 標準ライブラリにある、言語に組み込まれている型のメソッドの場合は、宣言での型
+    pub extends: Option<Type>,
     /// 標準ライブラリの関数で、本体が`std.il`にあるか
     pub is_external: bool,
     /// `Vec::new`のように、中身がコンパイラにある型の値を作る関数の場合は、その型
@@ -184,7 +184,7 @@ impl Callee {
             takes_mut_self: func.takes_mut_self(),
             self_value: func.self_value().map(|ty| ty.to_declared()),
             borrows_self: false,
-            is_extension: func.extends.is_some(),
+            extends: (func.extends.clone()).map(|ty| RRType::new(ty).to_declared().get_type()),
             is_external: func.is_external(),
             lang: None,
         };
@@ -234,7 +234,7 @@ impl Callee {
             takes_mut_self: false,
             self_value: None,
             borrows_self: false,
-            is_extension: false,
+            extends: None,
             is_external: false,
             lang: Some(lang),
         }
@@ -258,15 +258,28 @@ impl Callee {
             takes_mut_self: false,
             self_value: None,
             borrows_self: false,
-            is_extension: false,
+            extends: None,
             is_external: false,
             lang: None,
         }
     }
 
+    /// 標準ライブラリにある、言語に組み込まれている型のメソッドか
+    pub fn is_extension(&self) -> bool {
+        self.extends.is_some()
+    }
+
+    /// 標準ライブラリにある、`owner`型の`Vec`か配列の関数。`func`は、`impl<T> Vec<T>`か`impl<T> [T; _]`の関数
+    pub fn of_element_type(func: &Function, owner: Type) -> Self {
+        let item_ty = owner.element().unwrap();
+        let mut callee = Callee::new(func, Some(owner));
+        let type_args = [vec![item_ty], callee.type_args.split_off(1)].concat();
+        callee.instantiate(type_args)
+    }
+
     /// .NETの関数か。標準ライブラリで加えたメソッドと、`Vec`のように、この言語の型として使うもののメソッドは含まない
     pub fn is_foreign(&self) -> bool {
-        !self.is_extension
+        !self.is_extension()
             && self.of_trait.is_none()
             && self.owner.as_ref().is_some_and(|owner| {
                 matches!(owner, Type::Class(_, Some(_), ..)) || owner.dotnet_name().is_some()
@@ -332,7 +345,8 @@ impl Callee {
 
     /// `f::<i32>()`のように、呼び出す場所に書ける型引数か。トレイトの`Self`、関連型、`v.iter()`の要素の型は書けない
     fn is_explicit(&self) -> impl Iterator<Item = bool> {
-        let takes_elements = self.owner.is_none() && self.self_value.is_some();
+        let takes_elements = self.owner.is_none() && self.self_value.is_some()
+            || matches!(self.extends, Some(Type::Vec(_) | Type::Array(..)));
         let of_self = usize::from(self.of_trait.is_some() || takes_elements);
         self.declared
             .iter()

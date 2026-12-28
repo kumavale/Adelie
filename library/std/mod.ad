@@ -63,7 +63,9 @@ pub mod vec;
 pub mod webview;
 
 // 言語に組み込まれている型のメソッド。`use`しなくても使える
+mod array;
 mod number;
 mod text;
 
 mod rt;
+mod slice;

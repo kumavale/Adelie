@@ -1,0 +1,82 @@
+// 配列のメソッド
+
+use crate::cmp::Ordering;
+use crate::rt;
+use crate::slice;
+use crate::vec::IntoIter;
+
+/// Values of the same type in a row, whose number is fixed. See [Arrays](../../syntax/data-types.html#array-type).
+///
+/// ```rust
+/// let mut a = [3, 1, 2];
+/// a.sort();
+/// println!(a.join(", "));  // 1, 2, 3
+/// println!(a.len());  // 3
+/// ```
+///
+/// To add and remove values, use [`Vec`](../vec.md#vec).
+#[builtin]
+impl<T> [T; _] {
+    /// Returns the number of the values.
+    pub fn len(&self) -> i32;
+
+    /// Creates an iterator that takes the values out one by one.
+    pub fn into_iter(self) -> IntoIter<T>;
+}
+
+#[builtin]
+impl<T: Copy> [T; _] {
+    /// Returns the value at `index`. Returns `None` if `index` is out of range.
+    pub fn get(&self, index: i32) -> Option<T>;
+
+    /// Creates an iterator that copies the values one by one.
+    pub fn iter(&self) -> IntoIter<T>;
+}
+
+impl<T: Copy> [T; _] {
+    /// Returns the first value, or `None` if it is empty.
+    pub fn first(&self) -> Option<T> { self.get(0) }
+
+    /// Returns the last value, or `None` if it is empty.
+    pub fn last(&self) -> Option<T> { self.get(self.len() - 1) }
+}
+
+impl<T: Eq> [T; _] {
+    /// Returns whether there is a value that is equal to `value`.
+    pub fn contains(&self, value: &T) -> bool { slice::contains(self, value) }
+}
+
+impl<T> [T; _] {
+    /// Returns the index of the first value for which `f` returns `true`, or `None` if there is no such value.
+    pub fn position(&self, f: fn(&T) -> bool) -> Option<i32> { slice::position(self, f) }
+
+    /// Swaps the values at `a` and `b`. If one of them is out of range, a .NET exception is thrown.
+    pub fn swap(&mut self, a: i32, b: i32) { rt::slice::swap(self, a, b); }
+
+    /// Reverses the order of the values.
+    pub fn reverse(&mut self) { slice::reverse(self); }
+}
+
+impl<T: Ord> [T; _] {
+    /// Sorts the values from the smallest one, in the same way as [`Vec::sort`](../vec.md#vecsort).
+    pub fn sort(&mut self) { rt::slice::sort_by(self, |a: &T, b: &T| a.cmp(b)); }
+}
+
+impl<T> [T; _] {
+    /// Sorts the values in the order that `compare` decides, in the same way as
+    /// [`Vec::sort_by`](../vec.md#vecsort_by).
+    pub fn sort_by(&mut self, compare: fn(&T, &T) -> Ordering) { rt::slice::sort_by(self, compare); }
+
+    /// Sorts the values in the order of what `key` returns, in the same way as
+    /// [`Vec::sort_by_key`](../vec.md#vecsort_by_key).
+    pub fn sort_by_key<K: Ord>(&mut self, key: fn(&T) -> K) {
+        let mut keys = Vec::new();
+        for i in 0..self.len() { keys.push(key(&self[i])); }
+        slice::sort_by_keys(self, keys);
+    }
+}
+
+impl<T: Display> [T; _] {
+    /// Converts the values to strings, and combines them with `separator` between them.
+    pub fn join(&self, separator: string) -> string { slice::join(self, separator) }
+}
