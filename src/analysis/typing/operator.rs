@@ -85,7 +85,7 @@ pub(super) fn typing_unaryop(
     expr: Node,
 ) -> Result<RRType> {
     match kind {
-        UnaryOpKind::Not | UnaryOpKind::Neg => typing(expr, st, p, Access::Value),
+        UnaryOpKind::Not | UnaryOpKind::Neg => Ok(calculated(typing(expr, st, p, Access::Value)?)),
         UnaryOpKind::Ref(kind) => {
             let ty = typing(expr, st, p, Access::Address)?;
             Ok(if ty.get_type() == Type::Never {
@@ -98,6 +98,15 @@ pub(super) fn typing_unaryop(
             let ptr_ty = typing(expr, st, p, Access::Receiver)?.get_type();
             deref_type(p.at(token), &ptr_ty)
         }
+    }
+}
+
+/// `ty`型の値を計算した結果の型。参照のままでは計算できないが、そのエラーはILを生成する時に報告するので、参照先の
+/// 値を計算したことにして、`sort_by_key(|x| -x)`のように結果を使う所で、関係のないエラーを報告しないようにする
+fn calculated(ty: RRType) -> RRType {
+    match ty.get_type() {
+        Type::Ptr(_, ty) => ty,
+        _ => ty,
     }
 }
 
@@ -179,7 +188,7 @@ pub(super) fn typing_binaryop(
         if rtype.get_type() == Type::Unknown {
             type_inference(p, &RRType::new(Type::Numeric(Numeric::I32)), &rtype);
         }
-        return Ok(ltype);
+        return Ok(calculated(ltype));
     }
     type_inference_both(p, &ltype, &rtype);
     if ltype.get_type() == Type::Never {
@@ -188,7 +197,7 @@ pub(super) fn typing_binaryop(
     Ok(if kind.is_comparison() {
         RRType::new(Type::Bool)
     } else {
-        ltype
+        calculated(ltype)
     })
 }
 

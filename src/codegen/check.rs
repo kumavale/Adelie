@@ -318,6 +318,11 @@ fn check_type_args(
                 at,
                 &format!("cannot use `{ty}` as the generic argument{param} of `{name}`: {reason}"),
             );
+            if let Type::Ptr(_, value) = &ty
+                && p.implements(&value.get_type(), StdTrait::Copy)
+            {
+                at.help("use the value instead of the reference, for example by adding `*` or removing `&`");
+            }
             return Err(());
         }
     }
