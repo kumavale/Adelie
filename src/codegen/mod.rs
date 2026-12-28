@@ -5,6 +5,7 @@ mod call;
 mod check;
 mod control;
 pub mod drops;
+mod equality;
 mod field;
 mod for_loop;
 mod glue;

@@ -83,6 +83,17 @@ pub fn eq<T: Eq>(left: T, right: T) -> bool {
     left.eq(&right)
 }
 
+/// `Hash`を実装している型の値のハッシュ
+pub mod hash {
+    use crate::hash::{Hash, Hasher};
+
+    pub fn hash_of<T: Hash>(value: &T) -> i32 {
+        let mut hasher = Hasher::new();
+        value.hash(&mut hasher);
+        hasher.finish()
+    }
+}
+
 /// `Ord`を実装している型の`<`など。結果を`0`と比べると、`left`と`right`を比べたことになる
 pub fn compare<T: Ord>(left: T, right: T) -> i32 {
     left.cmp(&right) as i32 - 1

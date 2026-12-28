@@ -109,6 +109,15 @@ impl<'a> Program<'a> {
             .filter(move |im| im.of_trait.is_type(of_trait))
     }
 
+    /// `ty`型の宣言に対して、`#[derive(..)]`を使わずに自分で書いた、`of_trait`の`impl`。特定の型引数だけの場合も含む
+    pub fn find_own_impl(&self, ty: &Type, of_trait: StdTrait) -> Option<&Rc<TraitImpl<'a>>> {
+        self.trait_impls.iter().find(|im| {
+            !im.is_derived
+                && im.of_trait.is_type(&of_trait.ty())
+                && im.self_ty.get_type().is_same_definition(ty)
+        })
+    }
+
     /// `ty`型に当てはまる、`of_trait`の`impl`と、その型引数。条件を満たすかどうかは調べない。
     /// `is_final`は、型推論が終わっているか
     pub(super) fn find_impl(

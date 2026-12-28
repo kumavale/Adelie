@@ -4795,8 +4795,32 @@ msgid "To compare .NET types with `==`, implement `Eq` yourself, or use the `Equ
 msgstr ".NETの型を`==`で比較するには、`Eq`を自分で実装するか、`Equals`メソッドを使います。"
 
 #: src/syntax/standard-trait.md
-msgid "The implementations of `Eq` and `Ord` are not used in comparisons inside .NET libraries, such as when a `Dictionary` looks for a key. [`HashMap`](data-types.md#other-collections) uses `Eq`."
-msgstr "`Dictionary`のキーを探す時など、.NETライブラリの中で行う比較には、`Eq`や`Ord`の実装は使われません。[`HashMap`](data-types.md#その他のコレクション)は、`Eq`を使います。"
+msgid "Comparisons inside .NET libraries"
+msgstr ".NETライブラリの中での比較"
+
+#: src/syntax/standard-trait.md
+msgid ".NET libraries also use `Eq` and [`Hash`](../std/hash.html) of your types, such as when a `Dictionary` looks for a key. If the type does not implement `Hash`, it takes longer to find a key."
+msgstr "`Dictionary`のキーを探す時など、.NETライブラリの中でも、自分で宣言した型の`Eq`と[`Hash`](../std/hash.html)の実装が使われます。`Hash`を実装していない型の場合は、キーを探すのに時間がかかります。"
+
+#: src/syntax/standard-trait.md
+msgid "The following are different from `==` of Adelie. [`HashMap`](data-types.md#other-collections) does not have these differences."
+msgstr "次の点は、Adelieの`==`と異なります。[`HashMap`](data-types.md#その他のコレクション)には、この違いはありません。"
+
+#: src/syntax/standard-trait.md
+msgid "`Ord` is not used. To sort values, use `sort` of `Vec`"
+msgstr "`Ord`は使われません。並べ替えるには、`Vec`の`sort`を使ってください"
+
+#: src/syntax/standard-trait.md
+msgid "If you implement `Eq` yourself for a type with type parameters, such as `impl<T: Eq> Eq for Pair<T>`, a .NET exception is thrown when .NET compares the values. `#[derive(Eq)]` works"
+msgstr "`impl<T: Eq> Eq for Pair<T>`のように、型引数のある型に自分で`Eq`を実装した場合は、.NETが値を比べる時に例外が発生します。`#[derive(Eq)]`は使えます"
+
+#: src/syntax/standard-trait.md
+msgid "If you implement `Eq` yourself for an `enum` without values, .NET does not use it"
+msgstr "値を持たない`enum`に自分で`Eq`を実装しても、.NETはその実装を使いません"
+
+#: src/syntax/standard-trait.md
+msgid "`Vec` and arrays are equal only if they are the same object"
+msgstr "`Vec`と配列は、同じオブジェクトの場合だけ等しくなります"
 
 #: src/syntax/iterator.md
 msgid "Something that values can be taken out of one by one is called an iterator. An iterator is a value of a type that implements the [trait](trait.md) `Iterator`. You can loop over it with [`for`](control.md#for), or convert it with methods such as `map` and `collect`."

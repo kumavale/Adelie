@@ -368,6 +368,8 @@ pub enum IlFuncKind {
     Override(IlMethod),
     /// `library/std.il`のインターフェイスの実装
     Virtual,
+    /// `System.Object`の、指定した名前のメソッドの実装
+    Object(&'static str),
 }
 
 #[derive(Clone, Debug)]
@@ -396,7 +398,9 @@ impl IlFunc {
             (IlFuncKind::Normal, false) => "assembly instance",
             (IlFuncKind::Abstract, _) => "public hidebysig static abstract virtual",
             (IlFuncKind::Override(_), _) => "public hidebysig static",
-            (IlFuncKind::Virtual, _) => "public hidebysig newslot virtual final instance",
+            (IlFuncKind::Virtual | IlFuncKind::Object(_), _) => {
+                "public hidebysig newslot virtual final instance"
+            }
         };
         let inline = if self.is_inline {
             " aggressiveinlining"
@@ -417,6 +421,9 @@ impl IlFunc {
         writeln!(writer)?;
         if let IlFuncKind::Override(method) = &self.kind {
             writeln!(writer, "\t.override method {method}")?;
+        }
+        if let IlFuncKind::Object(name) = &self.kind {
+            writeln!(writer, "\t.override [System.Runtime]System.Object::{name}")?;
         }
         if self.is_entrypoint {
             writeln!(writer, "\t.entrypoint")?;

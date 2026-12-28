@@ -67,6 +67,7 @@ e2e_tests! {
     entrypoint,
     r#enum,
     enum_fields,
+    equality,
     exception,
     r#extern,
     float,

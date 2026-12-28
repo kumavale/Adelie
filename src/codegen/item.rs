@@ -9,6 +9,7 @@ use crate::codegen::check::check_dropped;
 use crate::codegen::drops::{
     begin_function, declare_owned, end_function, enter_statement, expand, leave_scope,
 };
+use crate::codegen::equality::gen_equality;
 use crate::codegen::gen_il;
 use crate::codegen::glue::gen_glue;
 use crate::codegen::il::{Il, IlClass, IlClassKind, IlEnum, IlFunc, IlFuncKind, IlManifest};
@@ -158,6 +159,7 @@ fn gen_namespace<'a>(
             cl.impls.iter().flat_map(|im| &im.functions),
             |func| func.name.clone(),
         );
+        let funcs = [funcs, gen_equality(program, &cl)].concat();
         il.classes
             .push(gen_struct(&cl, funcs, gen_glue(program, &cl)));
     }
@@ -192,7 +194,8 @@ fn gen_std(program: &Program, il: &mut Il) {
         match reached {
             Reached::Class(cl) => {
                 let glue = gen_glue(program, &cl.borrow());
-                structs.push((cl, glue));
+                let equality = gen_equality(program, &cl.borrow());
+                structs.push((cl, equality, glue));
             }
             Reached::Enum(ed) => il.enums.push(gen_enum(&ed, &ed.path)),
             Reached::Fn(func) => {
@@ -211,14 +214,16 @@ fn gen_std(program: &Program, il: &mut Il) {
             Reached::TraitImpl(im) => gen_trait_impl(program, il, &im),
         }
     }
-    il.classes.extend(structs.into_iter().map(|(cl, glue)| {
-        let funcs = methods
-            .iter()
-            .filter(|(owner, _)| Rc::ptr_eq(owner, &cl))
-            .flat_map(|(_, funcs)| funcs.clone())
-            .collect();
-        gen_struct(&cl.borrow(), funcs, glue)
-    }));
+    il.classes
+        .extend(structs.into_iter().map(|(cl, equality, glue)| {
+            let funcs = methods
+                .iter()
+                .filter(|(owner, _)| Rc::ptr_eq(owner, &cl))
+                .flat_map(|(_, funcs)| funcs.clone())
+                .chain(equality)
+                .collect();
+            gen_struct(&cl.borrow(), funcs, glue)
+        }));
     if !static_funcs.is_empty() {
         il.classes.push(gen_static_class(static_funcs));
     }

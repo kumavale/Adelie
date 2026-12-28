@@ -508,4 +508,13 @@ fn main() {
 }
 ```
 
-> The implementations of `Eq` and `Ord` are not used in comparisons inside .NET libraries, such as when a `Dictionary` looks for a key. [`HashMap`](data-types.md#other-collections) uses `Eq`.
+### Comparisons inside .NET libraries
+
+.NET libraries also use `Eq` and [`Hash`](../std/hash.html) of your types, such as when a `Dictionary` looks for a key. If the type does not implement `Hash`, it takes longer to find a key.
+
+The following are different from `==` of Adelie. [`HashMap`](data-types.md#other-collections) does not have these differences.
+
+- `Ord` is not used. To sort values, use `sort` of `Vec`
+- If you implement `Eq` yourself for a type with type parameters, such as `impl<T: Eq> Eq for Pair<T>`, a .NET exception is thrown when .NET compares the values. `#[derive(Eq)]` works
+- If you implement `Eq` yourself for an `enum` without values, .NET does not use it
+- `Vec` and arrays are equal only if they are the same object
