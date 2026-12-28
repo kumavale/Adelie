@@ -4070,6 +4070,14 @@ msgid "No"
 msgstr "×"
 
 #: src/syntax/standard-trait.md
+msgid "[`Debug`](#debug)"
+msgstr "[`Debug`](#debug)"
+
+#: src/syntax/standard-trait.md
+msgid "Show the contents with `{:?}`, to find mistakes"
+msgstr "間違いを探すために、`{:?}`で中身を表示する"
+
+#: src/syntax/standard-trait.md
 msgid "[`Add`, `Sub`, `Mul`, `Div`, `Rem`, `Neg`](#operators)"
 msgstr "[`Add`、`Sub`、`Mul`、`Div`、`Rem`、`Neg`](#演算子)"
 
@@ -4094,8 +4102,8 @@ msgid "Convert to and from JSON"
 msgstr "JSONとの変換"
 
 #: src/syntax/standard-trait.md
-msgid "Import the names of the operator traits, `ToJson` and `FromJson` before using them, as in `use std::ops::Add;`. This is not necessary to derive them. The other traits can be used without `use`."
-msgstr "演算子のトレイトと、`ToJson`、`FromJson`の名前は、`use std::ops::Add;`のように取り込んでから使います。`#[derive(..)]`に書くだけの場合は、必要ありません。それ以外のトレイトは、`use`を書かずに使えます。"
+msgid "Import the names of the operator traits, `Debug`, `ToJson` and `FromJson` before using them, as in `use std::ops::Add;`. This is not necessary to derive them. The other traits can be used without `use`."
+msgstr "演算子のトレイトと、`Debug`、`ToJson`、`FromJson`は、`use std::ops::Add;`のように取り込んでから使います。`derive`する場合は必要ありません。他のトレイトは、`use`しなくても使えます。"
 
 #: src/syntax/standard-trait.md
 msgid "Deriving traits"
@@ -4270,6 +4278,10 @@ msgid "Display"
 msgstr "Display"
 
 #: src/syntax/standard-trait.md
+msgid "For `Display`, write the function `to_string`. It is used when the value is shown with `println!`, `print!`, `panic!` and so on."
+msgstr "`Display`には、`to_string`関数を書きます。`println!`、`print!`、`panic!`などで値を表示する時に使われます。"
+
+#: src/syntax/standard-trait.md
 msgid "Drop"
 msgstr "Drop"
 
@@ -4294,10 +4306,6 @@ msgid "`Drop` can be implemented for structs, and for enums whose values have fi
 msgstr "`Drop`は、構造体と、値がフィールドを持つ列挙型に実装できます。`Copy`を実装している型には、同じ値が2回以上破棄されてしまうので、実装できません。ジェネリックな型には、`impl<T> Drop for Stack<T>`のように、全ての型引数に対して実装してください。"
 
 #: src/syntax/standard-trait.md
-msgid "For `Display`, write the function `to_string`. It is used when the value is shown with `println!`, `print!`, `panic!` and `assert_eq!`."
-msgstr "`Display`には、`to_string`という関数を書きます。`println!`、`print!`、`panic!`、`assert_eq!`で表示する時に使われます。"
-
-#: src/syntax/standard-trait.md
 msgid "\"(\""
 msgstr "\"(\""
 
@@ -4316,6 +4324,34 @@ msgstr "\"{} - {}\""
 #: src/syntax/standard-trait.md
 msgid "// (1, 2) - (3, 4)\n"
 msgstr "// (1, 2) - (3, 4)\n"
+
+#: src/syntax/standard-trait.md
+msgid "Debug"
+msgstr "Debug"
+
+#: src/syntax/standard-trait.md
+msgid "`{:?}` shows the contents of a value. For the structs and enums that you define, write `#[derive(Debug)]`. `{:#?}` shows each field in its own line."
+msgstr "`{:?}`は、値の中身を表示します。自分で定義した構造体と`enum`には、`#[derive(Debug)]`を書きます。`{:#?}`は、フィールドを1行に1つずつ表示します。"
+
+#: src/syntax/standard-trait.md
+msgid "\"{:?}\""
+msgstr "\"{:?}\""
+
+#: src/syntax/standard-trait.md
+msgid "// [Point { x: 1, y: 2 }, Point { x: 3, y: 4 }]\n"
+msgstr "// [Point { x: 1, y: 2 }, Point { x: 3, y: 4 }]\n"
+
+#: src/syntax/standard-trait.md
+msgid "// Some(\"a\")\n"
+msgstr "// Some(\"a\")\n"
+
+#: src/syntax/standard-trait.md
+msgid "`assert_eq!` uses it to show the values, and `unwrap()` of `Result` uses it to show the error."
+msgstr "`assert_eq!`は値を、`Result`の`unwrap()`はエラーを、これで表示します。"
+
+#: src/syntax/standard-trait.md
+msgid "A type that implements only `Display` is shown in the same way as `{}`. To choose what to show, such as to hide a password, implement [`std::fmt::Debug`](../std/fmt.html#formatter) yourself."
+msgstr "`Display`だけを実装している型は、`{}`と同じように表示します。パスワードを隠すなど、表示する内容を選ぶ場合は、[`std::fmt::Debug`](../std/fmt.html#formatter)を自分で実装します。"
 
 #: src/syntax/standard-trait.md
 msgid "Operators"
@@ -4493,6 +4529,10 @@ msgstr "`Ord`"
 #: src/syntax/standard-trait.md
 msgid "`Display`"
 msgstr "`Display`"
+
+#: src/syntax/standard-trait.md
+msgid "`Debug`"
+msgstr "`Debug`"
 
 #: src/syntax/standard-trait.md
 msgid "Numbers, `bool`, `char`, `string`"

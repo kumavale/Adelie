@@ -77,7 +77,7 @@ impl Duration {
 }
 
 /// A point in time, used to measure how much time has passed. It is not related to the date.
-#[derive(Copy, Eq, Ord)]
+#[derive(Copy, Debug, Eq, Ord)]
 pub struct Instant { timestamp: i64 }
 
 impl Instant {

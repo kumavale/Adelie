@@ -470,6 +470,9 @@ pub struct FieldName<'a> {
 pub enum Builtin {
     Assert,
     AssertEq,
+    AssertNe,
+    /// 構文解析で、`Eprintln`を使う式に置き換える
+    Dbg,
     Eprint,
     Eprintln,
     Format,
@@ -486,9 +489,11 @@ pub enum Builtin {
 }
 
 /// 組み込み関数の名前。説明は、`library/std/builtin.ad`に書く
-pub const BUILTINS: [(&str, Builtin); 12] = [
+pub const BUILTINS: [(&str, Builtin); 14] = [
     ("assert", Builtin::Assert),
     ("assert_eq", Builtin::AssertEq),
+    ("assert_ne", Builtin::AssertNe),
+    ("dbg", Builtin::Dbg),
     ("eprint", Builtin::Eprint),
     ("eprintln", Builtin::Eprintln),
     ("format", Builtin::Format),
@@ -537,6 +542,8 @@ impl Default for FormatSpec {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FormatKind {
     Display,
+    /// `{:?}`
+    Debug,
     /// `{:b}`
     Binary,
     /// `{:o}`

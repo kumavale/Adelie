@@ -3,7 +3,7 @@
 use crate::exception::catch;
 
 /// The kind of an [`Error`](#error).
-#[derive(Copy, Clone, Eq)]
+#[derive(Copy, Clone, Debug, Eq)]
 pub enum ErrorKind {
     /// The file, the directory or the name of the other computer does not exist.
     NotFound,

@@ -131,7 +131,7 @@ impl<'a> Program<'a> {
             | Type::Enum(Some(_), ..)
             | Type::Tuple(_)
             | Type::Owned(_)
-                if of_std == Some(StdTrait::Display) =>
+                if matches!(of_std, Some(StdTrait::Debug | StdTrait::Display)) =>
             {
                 Some("convert it to `string` with `.ToString()`".to_string())
             }

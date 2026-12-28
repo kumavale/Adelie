@@ -1,7 +1,7 @@
 //! エラーの場所の周りの、ソースの表示
 
 use crate::error::printable;
-use crate::syntax::token::Token;
+use crate::syntax::token::{Token, TokenKind};
 
 /// 範囲の行がこれより多い場合は、途中を省略する
 const MAX_LINES: usize = 8;
@@ -23,6 +23,21 @@ impl Snippet {
         let line = line.map_or(String::new(), |line| line.to_string());
         let digits = self.digits;
         self.text += &format!("\n\x1b[34m{line:>digits$} |\x1b[0m {content}");
+    }
+}
+
+/// 実行中のエラーなどに表示する、`token`の先頭の位置。e.g. `src/main.ad:2:5`
+pub fn position(token: &[Token]) -> String {
+    let first = &token[0];
+    format!("{}:{}:{}", first.file.path, first.line, first.cur.start + 1)
+}
+
+/// `name!(..)`の、`(`と`)`の間の引数
+pub fn macro_args(token: &[Token]) -> &[Token] {
+    match token {
+        [_, _, _, args @ .., last, _] if last.kind == TokenKind::Comma => args,
+        [_, _, _, args @ .., _] => args,
+        _ => &[],
     }
 }
 

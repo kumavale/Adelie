@@ -55,6 +55,7 @@ e2e_tests! {
     comment,
     compare,
     control,
+    debug,
     deep_stack,
     derive,
     disposable,
@@ -262,6 +263,20 @@ fn standard_error() {
     assert!(output.status.success(), "{output:?}");
     assert_eq!(text(&output.stdout), "out\n");
     assert_eq!(text(&output.stderr), "1-a\n1.5 True c s ()\n-1\nx: {}\n");
+}
+
+/// `dbg!`は、場所と式も標準エラー出力に書く
+#[test]
+fn dbg() {
+    let source =
+        "fn main() {\n    let a = dbg!(1 + 2) * 2;\n    println!(dbg!([a,\n        1]).len());\n}";
+    let output = compile("dbg", source).output().unwrap();
+    let text = |bytes: &[u8]| String::from_utf8_lossy(bytes).replace("\r\n", "\n");
+    assert_eq!(text(&output.stdout), "2\n");
+    assert_eq!(
+        text(&output.stderr),
+        "[dbg.ad:2:13] 1 + 2 = 3\n[dbg.ad:3:14] [a, 1] = [\n    6,\n    1,\n]\n"
+    );
 }
 
 /// 上限に近い深さまで入れ子にしたプログラム
@@ -896,7 +911,7 @@ fn panic_messages() {
     check_panic_at(
         "panic_assert_eq_culture",
         &format!("{culture}assert_eq!(1.5, 2.5);"),
-        "assertion failed: `(left == right)`\n  left: `1.5`\n right: `2.5`",
+        "assertion `left == right` failed\n  left: 1.5\n right: 2.5",
         "3:5",
     );
     check_panic(
@@ -914,12 +929,17 @@ fn panic_messages() {
     check_panic(
         "panic_assert_eq",
         "assert_eq!(1, 2);",
-        "assertion failed: `(left == right)`\n  left: `1`\n right: `2`",
+        "assertion `left == right` failed\n  left: 1\n right: 2",
+    );
+    check_panic(
+        "panic_assert_ne",
+        "assert_ne!([1, 2], [1, 2]);",
+        "assertion `left != right` failed\n  left: [1, 2]\n right: [1, 2]",
     );
     check_panic(
         "panic_assert_eq_string",
         r#"assert_eq!("{0}", "{1}");"#,
-        "assertion failed: `(left == right)`\n  left: `{0}`\n right: `{1}`",
+        "assertion `left == right` failed\n  left: \"{0}\"\n right: \"{1}\"",
     );
 }
 
@@ -943,13 +963,13 @@ fn panic_messages_of_unwrap() {
     check_panic_at(
         "panic_unwrap_result",
         &format!("{err}a.unwrap();"),
-        "called `Result::unwrap()` on an `Err` value: x",
+        "called `Result::unwrap()` on an `Err` value: \"x\"",
         "3:7",
     );
     check_panic_at(
         "panic_expect_result",
         &format!("{err}Result::expect(a, \"message\");"),
-        "message: x",
+        "message: \"x\"",
         "3:5",
     );
     let ok = "let a: Result<i32, string> = Ok(1);\n    ";
@@ -993,7 +1013,7 @@ fn panic_messages_of_unwrap() {
     );
 }
 
-/// `Display`を実装している型は、`Display`で表示する。実装していない型は、.NETの`ToString`で表示する
+/// `Debug`か`Display`を実装している型は、それで表示する。実装していない型は、.NETの`ToString`で表示する
 #[test]
 fn panic_messages_by_traits() {
     let check = |name: &str, stmt: &str, items: &str, message: &str| {
@@ -1010,7 +1030,7 @@ fn panic_messages_by_traits() {
 
     let assert_eq = "assert_eq!(P { x: 1 }, P { x: 2 });";
     let message = |left: &str, right: &str| {
-        format!("assertion failed: `(left == right)`\n  left: `{left}`\n right: `{right}`")
+        format!("assertion `left == right` failed\n  left: {left}\n right: {right}")
     };
     check(
         "panic_assert_eq_display",
@@ -1029,5 +1049,26 @@ fn panic_messages_by_traits() {
         assert_eq,
         "#[derive(Eq)] struct P { x: i32 }",
         &message("P", "P"),
+    );
+    check(
+        "panic_assert_eq_debug",
+        assert_eq,
+        &format!(
+            "#[derive(Debug)] {}",
+            display.split(" impl").next().unwrap()
+        ),
+        &message("P { x: 1 }", "P { x: 2 }"),
+    );
+    check(
+        "panic_assert_eq_debug_and_eq",
+        "assert_eq!(Some(P { x: 1 }), None);",
+        "#[derive(Debug, Eq)] struct P { x: i32 }",
+        &message("Some(P { x: 1 })", "None"),
+    );
+    check(
+        "panic_assert_ne_by_traits",
+        "assert_ne!(P { x: 1 }, P { x: 1 });",
+        &format!("{display} {eq}"),
+        "assertion `left != right` failed\n  left: P1\n right: P1",
     );
 }

@@ -58,8 +58,9 @@ fn methods() {
     check_main(
         "let r: Result<i32, P> = Ok(1); r.unwrap();",
         &[
-            "the trait `Display` is not implemented for `P`",
+            "the trait `Debug` is not implemented for `P`",
             "test.ad:1:46\n",
+            "help: add `#[derive(Debug)]` to `P`",
         ],
     );
     check_main(

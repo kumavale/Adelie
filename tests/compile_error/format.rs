@@ -66,8 +66,8 @@ fn invalid_format_string() {
         ],
     );
     check(
-        "fn main() { print!(\"{:?}\", 1); }",
-        &["the format specifier `{:?}` is not supported yet"],
+        "fn main() { print!(\"{:+?}\", 1); }",
+        &["`+` and `0` cannot be used with `?`: `{:+?}`"],
     );
     for spec in ["{:y}", "{:5x5}", "{:-5}", "{:.}", "{:5+}", "{:}<5}"] {
         check(
@@ -77,7 +77,7 @@ fn invalid_format_string() {
     }
     check(
         "fn main() { println!(\"{:#}\", 1); }",
-        &["`#` requires `x`, `X`, `o` or `b`: `{:#}`"],
+        &["`#` requires `?`, `x`, `X`, `o` or `b`: `{:#}`"],
     );
     check(
         "fn main() { println!(\"{:65536} {:.99999999999}\", 1, 1.0); }",
@@ -216,6 +216,95 @@ fn counts() {
 fn unprintable() {
     check(
         "fn main() { let v: Vec<i32> = Vec::new(); println!(v); }",
-        &["cannot print a value of type `Vec<i32>`", "test.ad:1:52\n"],
+        &[
+            "cannot print a value of type `Vec<i32>`",
+            "test.ad:1:52\n",
+            "help: write `{:?}` to show the contents of the value",
+        ],
+    );
+    check(
+        "#[derive(Debug)] struct A {} fn main() { println!(\"{}\", A {}); }",
+        &[
+            "cannot print a value of type `A`",
+            "help: write `{:?}` to show the contents of the value",
+        ],
+    );
+    check(
+        "struct A {} fn main() { println!(A {}); }",
+        &[
+            "cannot print a value of type `A`",
+            "help: implement the trait: `impl Display for A { .. }`",
+        ],
+    );
+}
+
+/// `{:?}`で表示できない型
+#[test]
+fn debug() {
+    check(
+        "struct A {} fn main() { println!(\"{:?}\", A {}); }",
+        &[
+            "cannot show the contents of a value of type `A`",
+            "test.ad:1:42\n",
+            "help: add `#[derive(Debug)]` to `A`",
+        ],
+    );
+    // 原因になった型を表示する
+    check(
+        "struct A {} fn main() { let v = Vec::<Option<A>>::new(); println!(\"{v:#?}\"); }",
+        &[
+            "cannot show the contents of a value of type `Vec<Option<A>>`",
+            "help: add `#[derive(Debug)]` to `A`",
+        ],
+    );
+    check(
+        "fn f<T>(t: T) { println!(\"{t:?}\"); } fn main() { f(1); }",
+        &["help: add a bound to the generic parameter: `T: std::fmt::Debug`"],
+    );
+    check(
+        "fn main() { println!(\"{:?}\", || 1); }",
+        &["cannot show the contents of a value of type"],
+    );
+    check(
+        "fn main() { println!(\"{:?}\", System::Text::StringBuilder::.ctor()); }",
+        &["help: convert it to `string` with `.ToString()`"],
+    );
+    check(
+        "struct A {} #[derive(Debug)] struct B { a: A } fn main() {}",
+        &[
+            "cannot derive `Debug` for `B`",
+            "test.ad:1:22\n",
+            "help: add `#[derive(Debug)]` to `A`",
+        ],
+    );
+    // 組み込みの型の`Debug`は、変えられない
+    check(
+        "use std::fmt::{Debug, Formatter}; impl Debug for i32 { fn fmt(&self, f: &mut Formatter) {} } fn main() {}",
+        &["conflicting implementations of the trait `Debug` for `i32`"],
+    );
+}
+
+#[test]
+fn dbg() {
+    for args in ["", "1, 2"] {
+        check(
+            &format!("fn main() {{ dbg!({args}); }}"),
+            &[
+                "`dbg!` takes 1 argument, the value to show",
+                "test.ad:1:13\n",
+            ],
+        );
+    }
+    check(
+        "struct A {} fn main() { dbg!(A {}); }",
+        &[
+            "cannot show the contents of a value of type `A`",
+            "test.ad:1:30\n",
+        ],
+    );
+    // 値を返すので、移動する
+    check(
+        "#[derive(Debug)] struct A {} fn main() { let a = A {}; dbg!(a); dbg!(a); }",
+        &["use of moved value: `a`"],
     );
 }

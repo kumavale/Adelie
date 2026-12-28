@@ -1,5 +1,6 @@
 //! The results of operations that may fail.
 
+use crate::fmt::Debug;
 use crate::rt;
 
 /// Either `Ok(value)`, which shows success, or `Err(error)`, which shows failure.
@@ -14,7 +15,7 @@ use crate::rt;
 /// println!(err.ok());  // None
 /// println!(err.unwrap_or_else(|e| e.len()));  // 6
 /// ```
-#[derive(Copy, Clone, Eq, Ord)]
+#[derive(Copy, Clone, Debug, Eq, Ord)]
 pub enum Result<T, E> {
     /// The operation succeeded.
     Ok(T),
@@ -86,12 +87,12 @@ impl<T: Default, E> Result<T, E> {
     }
 }
 
-impl<T, E: Display> Result<T, E> {
+impl<T, E: Debug> Result<T, E> {
     /// Returns the value. If it is `Err`, it `panic!`s with the error.
     pub fn unwrap(self, #[caller_location] location: string) -> T {
         match self {
             Ok(value) => value,
-            Err(error) => rt::begin_panic("called `Result::unwrap()` on an `Err` value: " + error.to_string(), location),
+            Err(error) => rt::begin_panic("called `Result::unwrap()` on an `Err` value: " + rt::fmt::debug(error, false, -1), location),
         }
     }
 
@@ -99,16 +100,16 @@ impl<T, E: Display> Result<T, E> {
     pub fn expect(self, #[caller_location] location: string, message: string) -> T {
         match self {
             Ok(value) => value,
-            Err(error) => rt::begin_panic(message + ": " + error.to_string(), location),
+            Err(error) => rt::begin_panic(message + ": " + rt::fmt::debug(error, false, -1), location),
         }
     }
 }
 
-impl<T: Display, E> Result<T, E> {
+impl<T: Debug, E> Result<T, E> {
     /// Returns the error. If it is `Ok`, it `panic!`s with the value.
     pub fn unwrap_err(self, #[caller_location] location: string) -> E {
         match self {
-            Ok(value) => rt::begin_panic("called `Result::unwrap_err()` on an `Ok` value: " + value.to_string(), location),
+            Ok(value) => rt::begin_panic("called `Result::unwrap_err()` on an `Ok` value: " + rt::fmt::debug(value, false, -1), location),
             Err(error) => error,
         }
     }

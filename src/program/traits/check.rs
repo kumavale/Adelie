@@ -52,7 +52,7 @@ impl<'a> Program<'a> {
             let is_conflicting = |other: &&Rc<TraitImpl>| {
                 other.of_trait.is_type(&of_trait)
                     && !im.is_automatic()
-                    && (!other.is_automatic() || self.is_fixed(im))
+                    && (!other.is_automatic() || !of_std && self.is_fixed(im))
                     && other.overlaps(im)
             };
             if let Some(other) = self.trait_impls[..i].iter().find(is_conflicting) {

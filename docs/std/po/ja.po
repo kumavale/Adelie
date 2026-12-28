@@ -292,6 +292,7 @@ msgstr "モジュール"
 #: src/index.md
 #: src/builtin.md
 #: src/cmp.md
+#: src/fmt.md
 #: src/fs.md
 #: src/http.md
 #: src/io.md
@@ -694,6 +695,7 @@ msgstr "\"{{{}}}\""
 
 #: src/builtin.md
 #: src/exception.md
+#: src/fmt.md
 #: src/json.md
 msgid "\"a\""
 msgstr "\"a\""
@@ -741,6 +743,18 @@ msgstr "// 1 + 1 = 2\n"
 #: src/builtin.md
 msgid "Numbers are always shown in the same way, such as `-1.5`, regardless of the regional settings (the culture of .NET) of the computer. This also applies to `to_string()`, `panic!` and `assert_eq!`. Only when you call a function of .NET yourself, such as `ToString`, the result depends on the settings."
 msgstr "数値は、コンピューターの地域の設定(.NETのカルチャ)に関係なく、いつも`-1.5`のような同じ形で表示します。`to_string()`、`panic!`、`assert_eq!`でも同じです。`ToString`などの.NETの関数を自分で呼び出した場合だけは、結果が設定によって変わります。"
+
+#: src/builtin.md
+msgid "`{:?}` shows the contents of a value, such as the fields of a struct and the items of a `Vec`. Its type must implement [`Debug`](fmt.md#debug). `{:#?}` shows each of them in its own line."
+msgstr "`{:?}`は、構造体のフィールドや`Vec`の要素などの、値の中身を表示します。値の型は、[`Debug`](fmt.md#debug)を実装している必要があります。`{:#?}`は、1行に1つずつ表示します。"
+
+#: src/builtin.md
+msgid "\"{:?} {:?}\""
+msgstr "\"{:?} {:?}\""
+
+#: src/builtin.md
+msgid "// [1, 2] Some(\"a\")\n"
+msgstr "// [1, 2] Some(\"a\")\n"
 
 #: src/builtin.md
 msgid "Format specifiers"
@@ -819,6 +833,14 @@ msgid "Shows an integer in hexadecimal (`ff` or `FF`), octal or binary"
 msgstr "整数を、16進数(`ff`か`FF`)、8進数、2進数で表示する"
 
 #: src/builtin.md
+msgid "`{:?}`, `{:#?}`"
+msgstr "`{:?}`, `{:#?}`"
+
+#: src/builtin.md
+msgid "Shows the contents. `{:.2?}` specifies the digits of all the numbers in the value"
+msgstr "中身を表示する。`{:.2?}`は、値に含まれる全ての数の桁数を指定する"
+
+#: src/builtin.md
 msgid "\"{pi:.2}\""
 msgstr "\"{pi:.2}\""
 
@@ -832,6 +854,7 @@ msgid "\"[{:>6}] [{:<6}] [{:-^6}]\""
 msgstr "\"[{:>6}] [{:<6}] [{:-^6}]\""
 
 #: src/builtin.md
+#: src/fmt.md
 msgid "\"b\""
 msgstr "\"b\""
 
@@ -885,6 +908,7 @@ msgstr "// [     3] [   4] [0.500]\n"
 
 #: src/builtin.md
 #: src/cmp.md
+#: src/fmt.md
 #: src/fs.md
 #: src/http.md
 #: src/io.md
@@ -971,6 +995,22 @@ msgstr "[`assert_eq!`](#assert_eq)"
 #: src/builtin.md
 msgid "Checks that two values are equal. If they are not, it `panic!`s."
 msgstr "2つの値が等しいことを確認します。等しくない場合は、`panic!`します。"
+
+#: src/builtin.md
+msgid "[`assert_ne!`](#assert_ne)"
+msgstr "[`assert_ne!`](#assert_ne)"
+
+#: src/builtin.md
+msgid "Checks that two values are not equal. If they are equal, it `panic!`s."
+msgstr "2つの値が等しくないことを確認します。等しい場合は`panic!`します。"
+
+#: src/builtin.md
+msgid "[`dbg!`](#dbg)"
+msgstr "[`dbg!`](#dbg)"
+
+#: src/builtin.md
+msgid "Shows a value to find a mistake in the program, and returns it as it is."
+msgstr "プログラムの間違いを探すために値を表示して、そのまま返します。"
 
 #: src/builtin.md
 msgid "[`include_str!`](#include_str)"
@@ -1132,8 +1172,28 @@ msgid "The values are compared with [`Eq`](cmp.md#eq) if the type implements it.
 msgstr "型が[`Eq`](cmp.md#eq)を実装している場合は、それを使って比較します。実装していない場合は、.NETの`Equals`メソッドで比較します。"
 
 #: src/builtin.md
-msgid "The message contains both values. If the type does not implement [`Display`](fmt.md#display), the result of the `ToString` method of .NET is shown."
-msgstr "メッセージには、両方の値が表示されます。型が[`Display`](fmt.md#display)を実装していない場合は、.NETの`ToString`メソッドの結果を表示します。"
+msgid "The message contains both values, in the same way as `{:?}`. If the type does not implement [`Debug`](fmt.md#debug), the result of the `ToString` method of .NET is shown."
+msgstr "メッセージには、両方の値を`{:?}`と同じように表示します。型が[`Debug`](fmt.md#debug)を実装していない場合は、.NETの`ToString`メソッドの結果を表示します。"
+
+#: src/builtin.md
+msgid "`assert_ne!`"
+msgstr "`assert_ne!`"
+
+#: src/builtin.md
+msgid "The values are compared and shown in the same way as [`assert_eq!`](#assert_eq)."
+msgstr "値の比べ方と表示のしかたは、[`assert_eq!`](#assert_eq)と同じです。"
+
+#: src/builtin.md
+msgid "`dbg!`"
+msgstr "`dbg!`"
+
+#: src/builtin.md
+msgid "It writes the value to the standard error in the same way as `{:#?}`, with the position and the expression. You can put it around a part of an expression without changing the result. The value is moved, so pass a reference to use the variable later."
+msgstr "場所と式も一緒に、値を`{:#?}`と同じように標準エラー出力に書きます。結果を変えずに、式の一部を囲めます。値は移動するので、後で変数を使う場合は参照を渡します。"
+
+#: src/builtin.md
+msgid "// 14\n"
+msgstr "// 14\n"
 
 #: src/builtin.md
 msgid "`include_str!`"
@@ -1517,12 +1577,32 @@ msgid "\"42\""
 msgstr "\"42\""
 
 #: src/fmt.md
-msgid "`Display`"
-msgstr "`Display`"
+msgid "[`Display`](#display)"
+msgstr "[`Display`](#display)"
 
 #: src/fmt.md
 msgid "Types that can be shown with `println!` and so on."
 msgstr "`println!`などで表示できる型です。"
+
+#: src/fmt.md
+msgid "[`Debug`](#debug)"
+msgstr "[`Debug`](#debug)"
+
+#: src/fmt.md
+msgid "Types whose contents can be shown with `{:?}`, such as to find a mistake in a program."
+msgstr "プログラムの間違いを探す時などに、`{:?}`で中身を表示できる型です。"
+
+#: src/fmt.md
+msgid "[`Formatter`](#formatter)"
+msgstr "[`Formatter`](#formatter)"
+
+#: src/fmt.md
+msgid "What `Debug` writes the text to."
+msgstr "`Debug`が文字列を書き込む先です。"
+
+#: src/fmt.md
+msgid "`Display`"
+msgstr "`Display`"
 
 #: src/fmt.md
 msgid "\"(\""
@@ -1548,6 +1628,188 @@ msgstr "`Display::to_string`"
 #: src/fmt.md
 msgid "Returns the text that represents the value."
 msgstr "値を表す文字列を返します。"
+
+#: src/fmt.md
+msgid "`Debug`"
+msgstr "`Debug`"
+
+#: src/fmt.md
+msgid "`#[derive(Debug)]` implements it for a struct or an enum whose fields implement it. Bring it into scope to write it as a bound or implement it by yourself: `use std::fmt::Debug;`."
+msgstr "フィールドの型が実装している構造体と`enum`には、`#[derive(Debug)]`で実装できます。条件に書く場合や、自分で実装する場合は、`use std::fmt::Debug;`で取り込みます。"
+
+#: src/fmt.md
+msgid "\"{:?}\""
+msgstr "\"{:?}\""
+
+#: src/fmt.md
+msgid "// Point { x: 1, y: 2 }\n"
+msgstr "// Point { x: 1, y: 2 }\n"
+
+#: src/fmt.md
+msgid "// Circle(Point { x: 1, y: 2 }, 3.0)\n"
+msgstr "// Circle(Point { x: 1, y: 2 }, 3.0)\n"
+
+#: src/fmt.md
+msgid "// [Some(\"a\"), None]\n"
+msgstr "// [Some(\"a\"), None]\n"
+
+#: src/fmt.md
+msgid "`{:#?}` shows each field in its own line."
+msgstr "`{:#?}`は、フィールドを1行に1つずつ表示します。"
+
+#: src/fmt.md
+msgid "\"{:#?}\""
+msgstr "\"{:#?}\""
+
+#: src/fmt.md
+#: src/iter.md
+msgid "'a'"
+msgstr "'a'"
+
+#: src/fmt.md
+msgid ""
+"// Some(\n"
+"//     (\n"
+"//         1,\n"
+"//         'a',\n"
+"//     ),\n"
+"// )\n"
+msgstr ""
+"// Some(\n"
+"//     (\n"
+"//         1,\n"
+"//         'a',\n"
+"//     ),\n"
+"// )\n"
+
+#: src/fmt.md
+msgid "A type that implements only [`Display`](#display) is shown in the same way as `{}`."
+msgstr "[`Display`](#display)だけを実装している型は、`{}`と同じように表示します。"
+
+#: src/fmt.md
+msgid "`Debug::fmt`"
+msgstr "`Debug::fmt`"
+
+#: src/fmt.md
+msgid "Writes the contents of the value to `f`."
+msgstr "値の中身を`f`に書きます。"
+
+#: src/fmt.md
+msgid "`Formatter`"
+msgstr "`Formatter`"
+
+#: src/fmt.md
+msgid "What [`Debug`](#debug) writes the text to."
+msgstr "[`Debug`](#debug)が文字列を書き込む先です。"
+
+#: src/fmt.md
+msgid "\"User\""
+msgstr "\"User\""
+
+#: src/fmt.md
+#: src/json.md
+msgid "\"name\""
+msgstr "\"name\""
+
+#: src/fmt.md
+msgid "\"password\""
+msgstr "\"password\""
+
+#: src/fmt.md
+msgid "\"***\""
+msgstr "\"***\""
+
+#: src/fmt.md
+msgid "// User { name: \"a\", password: \"***\" }\n"
+msgstr "// User { name: \"a\", password: \"***\" }\n"
+
+#: src/fmt.md
+msgid "`Formatter::alternate`"
+msgstr "`Formatter::alternate`"
+
+#: src/fmt.md
+msgid "Returns `true` for `{:#?}`."
+msgstr "`{:#?}`の場合は`true`を返します。"
+
+#: src/fmt.md
+msgid "`Formatter::write_str`"
+msgstr "`Formatter::write_str`"
+
+#: src/fmt.md
+msgid "Writes the text as it is."
+msgstr "文字列をそのまま書きます。"
+
+#: src/fmt.md
+msgid "`Formatter::begin_struct`"
+msgstr "`Formatter::begin_struct`"
+
+#: src/fmt.md
+msgid "Starts a struct. Write its fields with [`field`](#formatterfield), and call [`end`](#formatterend)."
+msgstr "構造体を書き始めます。[`field`](#formatterfield)でフィールドを書いて、[`end`](#formatterend)を呼び出します。"
+
+#: src/fmt.md
+msgid "`Formatter::begin_tuple`"
+msgstr "`Formatter::begin_tuple`"
+
+#: src/fmt.md
+msgid "Starts a tuple, or a value of an enum such as `Some(1)`. Write its values with [`item`](#formatteritem), and call [`end`](#formatterend). `name` is empty for a tuple."
+msgstr "タプルか、`Some(1)`のような`enum`の値を書き始めます。[`item`](#formatteritem)で値を書いて、[`end`](#formatterend)を呼び出します。タプルの場合は、`name`を空にします。"
+
+#: src/fmt.md
+msgid "`Formatter::begin_list`"
+msgstr "`Formatter::begin_list`"
+
+#: src/fmt.md
+msgid "Starts a list. Write its items with [`item`](#formatteritem), and call [`end`](#formatterend)."
+msgstr "リストを書き始めます。[`item`](#formatteritem)で要素を書いて、[`end`](#formatterend)を呼び出します。"
+
+#: src/fmt.md
+msgid "`Formatter::begin_set`"
+msgstr "`Formatter::begin_set`"
+
+#: src/fmt.md
+msgid "Starts a set. Write its items with [`item`](#formatteritem), and call [`end`](#formatterend)."
+msgstr "集合を書き始めます。[`item`](#formatteritem)で要素を書いて、[`end`](#formatterend)を呼び出します。"
+
+#: src/fmt.md
+msgid "`Formatter::begin_map`"
+msgstr "`Formatter::begin_map`"
+
+#: src/fmt.md
+msgid "Starts a map. Write its keys and values with [`entry`](#formatterentry), and call [`end`](#formatterend)."
+msgstr "マップを書き始めます。[`entry`](#formatterentry)でキーと値を書いて、[`end`](#formatterend)を呼び出します。"
+
+#: src/fmt.md
+msgid "`Formatter::field`"
+msgstr "`Formatter::field`"
+
+#: src/fmt.md
+msgid "Writes a field of a struct."
+msgstr "構造体のフィールドを書きます。"
+
+#: src/fmt.md
+msgid "`Formatter::item`"
+msgstr "`Formatter::item`"
+
+#: src/fmt.md
+msgid "Writes a value of a tuple, a list or a set."
+msgstr "タプル、リスト、集合の値を書きます。"
+
+#: src/fmt.md
+msgid "`Formatter::entry`"
+msgstr "`Formatter::entry`"
+
+#: src/fmt.md
+msgid "Writes a key of a map, and its value."
+msgstr "マップのキーと値を書きます。"
+
+#: src/fmt.md
+msgid "`Formatter::end`"
+msgstr "`Formatter::end`"
+
+#: src/fmt.md
+msgid "Ends what was started last with one of the methods whose names start with `begin`."
+msgstr "名前が`begin`で始まるメソッドで最後に書き始めたものを、終わらせます。"
 
 #: src/fs.md
 msgid "The functions return the error as a [`std::io::Error`](io.md#error)."
@@ -2615,10 +2877,6 @@ msgid "// Some(4)\n"
 msgstr "// Some(4)\n"
 
 #: src/iter.md
-msgid "'a'"
-msgstr "'a'"
-
-#: src/iter.md
 msgid "'c'"
 msgstr "'c'"
 
@@ -2822,10 +3080,6 @@ msgstr "// 6\n"
 #: src/json.md
 msgid "\"id\""
 msgstr "\"id\""
-
-#: src/json.md
-msgid "\"name\""
-msgstr "\"name\""
 
 #: src/json.md
 msgid "// {\"id\":1,\"name\":\"a\"}\n"

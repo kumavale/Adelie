@@ -12,29 +12,39 @@ pub fn eprint(text: string, has_newline: bool) {
     if has_newline { error.WriteLine(text); } else { error.Write(text); }
 }
 
-// `assert_eq!`は、値の型が`Eq`と`Display`を実装しているかによって、次の4つのどれかを使う。
-// 実装していない場合は、.NETの`Equals`と`ToString`を使う
+/// `assert_eq!`と`assert_ne!`。値の型が`Eq`と`Debug`を実装しているかによって、4つの関数のどれかを使う。
+/// 実装していない場合は、.NETの`Equals`と`ToString`を使う。`is_eq`は、等しい場合に成功するか
+pub mod assert {
+    use crate::fmt::Debug;
+    use super::fmt::debug;
+    use System::Object;
 
-pub fn assert_equals(left: System::Object, right: System::Object, location: string) {
-    if !System::Object::Equals(left, right) { assert_eq_failed(left, right, location); }
-}
+    pub fn objects(left: Object, right: Object, is_eq: bool, location: string) {
+        if Object::Equals(left, right) != is_eq { fail(left, right, is_eq, location); }
+    }
 
-pub fn assert_equals_displayed<T: Display>(left: System::Object, right: System::Object, location: string) {
-    if !System::Object::Equals(left, right) { assert_eq_failed((left as T).to_string(), (right as T).to_string(), location); }
-}
+    pub fn objects_with_debug<T: Debug>(left: Object, right: Object, is_eq: bool, location: string) {
+        if Object::Equals(left, right) != is_eq {
+            fail(debug(left as T, false, -1), debug(right as T, false, -1), is_eq, location);
+        }
+    }
 
-pub fn assert_eq<T: Eq>(left: T, right: T, location: string) {
-    if left != right { assert_eq_failed(left, right, location); }
-}
+    pub fn values<T: Eq>(left: T, right: T, is_eq: bool, location: string) {
+        if left.eq(&right) != is_eq { fail(left, right, is_eq, location); }
+    }
 
-pub fn assert_eq_displayed<T: Eq + Display>(left: T, right: T, location: string) {
-    if left != right { assert_eq_failed(left.to_string(), right.to_string(), location); }
-}
+    pub fn values_with_debug<T: Eq + Debug>(left: T, right: T, is_eq: bool, location: string) {
+        if left.eq(&right) != is_eq {
+            fail(debug(left, false, -1), debug(right, false, -1), is_eq, location);
+        }
+    }
 
-fn assert_eq_failed(left: System::Object, right: System::Object, location: string) -> ! {
-    let format = "assertion failed: `(left == right)`\n  left: `{0}`\n right: `{1}`";
-    let culture = System::Globalization::CultureInfo::get_InvariantCulture();
-    begin_panic(System::String::Format(culture, format, left, right), location)
+    fn fail(left: Object, right: Object, is_eq: bool, location: string) -> ! {
+        let operator = if is_eq { "==" } else { "!=" };
+        let format = "assertion `left {0} right` failed\n  left: {1}\n right: {2}";
+        let culture = System::Globalization::CultureInfo::get_InvariantCulture();
+        super::begin_panic(System::String::Format(culture, format, operator, left, right), location)
+    }
 }
 
 /// `f`の結果。例外が発生した場合は、`handler`の結果になる。本体は、`std.il`にある
@@ -83,6 +93,7 @@ pub fn swap<T>(a: &mut T, b: &mut T) {
 
 /// `{:>8.2}`などの、書式文字列の指定
 pub mod fmt {
+    use crate::fmt::{Debug, Formatter};
     use System::Globalization::CultureInfo;
 
     /// 引数で指定した幅か桁数。上限は、コンパイラが調べるものと同じ
@@ -92,6 +103,13 @@ pub mod fmt {
             super::begin_panic(message + count.to_string(), location);
         }
         count
+    }
+
+    /// `{:?}`。`is_alternate`の場合は`{:#?}`になる。`precision`は、書いていない場合は`-1`になる
+    pub fn debug<T: Debug>(value: T, is_alternate: bool, precision: i32) -> string {
+        let mut f = Formatter::new(is_alternate, precision);
+        value.fmt(&mut f);
+        f.into_text()
     }
 
     /// 小数点より後ろを`precision`桁にする

@@ -33,6 +33,13 @@
 //! of the computer. This also applies to `to_string()`, `panic!` and `assert_eq!`. Only when you call a function of
 //! .NET yourself, such as `ToString`, the result depends on the settings.
 //!
+//! `{:?}` shows the contents of a value, such as the fields of a struct and the items of a `Vec`. Its type must implement
+//! [`Debug`](fmt.md#debug). `{:#?}` shows each of them in its own line.
+//!
+//! ```rust
+//! println!("{:?} {:?}", [1, 2], Some("a"));  // [1, 2] Some("a")
+//! ```
+//!
 //! ## Format specifiers
 //!
 //! To specify the number of digits, the width and so on, write `:` and the specifiers at the end of `{}`. When you use
@@ -48,6 +55,7 @@
 //! | `{:8}`                           | The minimum width. Numbers are aligned to the right, and the others to the left     |
 //! | `{:.2}`                          | The number of digits after the decimal point, or the maximum length of a `string`   |
 //! | `{:x}`, `{:X}`, `{:o}`, `{:b}`   | Shows an integer in hexadecimal (`ff` or `FF`), octal or binary                     |
+//! | `{:?}`, `{:#?}`                  | Shows the contents. `{:.2?}` specifies the digits of all the numbers in the value    |
 //!
 //! ```rust
 //! let pi = 3.14159;
@@ -173,8 +181,8 @@ pub fn assert!(condition: bool);
 /// The values are compared with [`Eq`](cmp.md#eq) if the type implements it. Otherwise, they are compared with the
 /// `Equals` method of .NET.
 ///
-/// The message contains both values. If the type does not implement [`Display`](fmt.md#display), the result of the
-/// `ToString` method of .NET is shown.
+/// The message contains both values, in the same way as `{:?}`. If the type does not implement
+/// [`Debug`](fmt.md#debug), the result of the `ToString` method of .NET is shown.
 ///
 /// ```rust,no_run
 /// fn main() {
@@ -183,11 +191,36 @@ pub fn assert!(condition: bool);
 /// ```
 ///
 /// ```text
-/// panicked at 'assertion failed: `(left == right)`
-///   left: `2`
-///  right: `3`', main.ad:2:5
+/// panicked at 'assertion `left == right` failed
+///   left: 2
+///  right: 3', main.ad:2:5
 /// ```
 pub fn assert_eq!(left: T, right: T);
+
+/// Checks that two values are not equal. If they are equal, it `panic!`s.
+///
+/// The values are compared and shown in the same way as [`assert_eq!`](#assert_eq).
+///
+/// ```rust
+/// assert_ne!("a", "b");
+/// ```
+pub fn assert_ne!(left: T, right: T);
+
+/// Shows a value to find a mistake in the program, and returns it as it is.
+///
+/// It writes the value to the standard error in the same way as `{:#?}`, with the position and the expression. You can
+/// put it around a part of an expression without changing the result. The value is moved, so pass a reference to use the
+/// variable later.
+///
+/// ```rust
+/// let area = dbg!(3 + 4) * 2;
+/// println!(area);  // 14
+/// ```
+///
+/// ```text
+/// [main.ad:2:16] 3 + 4 = 7
+/// ```
+pub fn dbg!(value: T) -> T;
 
 /// Embeds the text of a file in the program at compile time.
 ///

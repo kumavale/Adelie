@@ -1,6 +1,9 @@
 //! Converting values to text.
 
-use System::Globalization::CultureInfo;
+use crate::rt;
+use System::Collections::Generic::Stack;
+use System::Globalization::{CharUnicodeInfo, CultureInfo, UnicodeCategory};
+use System::Text::StringBuilder;
 
 /// Types that can be shown with `println!` and so on.
 ///
@@ -84,4 +87,389 @@ impl Display for System::Exception {
 
 impl<T: Display> Display for Box<T> {
     fn to_string(&self) -> string { (**self).to_string() }
+}
+
+/// Types whose contents can be shown with `{:?}`, such as to find a mistake in a program.
+///
+/// `#[derive(Debug)]` implements it for a struct or an enum whose fields implement it. Bring it into scope to write it
+/// as a bound or implement it by yourself: `use std::fmt::Debug;`.
+///
+/// ```rust
+/// #[derive(Debug)]
+/// struct Point { x: i32, y: i32 }
+///
+/// #[derive(Debug)]
+/// enum Shape {
+///     Empty,
+///     Circle(Point, f64),
+/// }
+///
+/// fn main() {
+///     println!("{:?}", Point { x: 1, y: 2 });  // Point { x: 1, y: 2 }
+///     println!("{:?}", Shape::Circle(Point { x: 1, y: 2 }, 3.0));  // Circle(Point { x: 1, y: 2 }, 3.0)
+///     println!("{:?}", [Some("a"), None]);  // [Some("a"), None]
+/// }
+/// ```
+///
+/// `{:#?}` shows each field in its own line.
+///
+/// ```rust
+/// println!("{:#?}", Some((1, 'a')));
+/// // Some(
+/// //     (
+/// //         1,
+/// //         'a',
+/// //     ),
+/// // )
+/// ```
+///
+/// A type that implements only [`Display`](#display) is shown in the same way as `{}`.
+pub trait Debug {
+    /// Writes the contents of the value to `f`.
+    fn fmt(&self, f: &mut Formatter);
+}
+
+/// What [`Debug`](#debug) writes the text to.
+///
+/// ```rust
+/// use std::fmt::{Debug, Formatter};
+///
+/// struct User { name: string, password: string }
+///
+/// impl Debug for User {
+///     fn fmt(&self, f: &mut Formatter) {
+///         f.begin_struct("User");
+///         f.field("name", &self.name);
+///         f.field("password", &"***");
+///         f.end();
+///     }
+/// }
+///
+/// fn main() {
+///     println!("{:?}", User { name: "a", password: "b" });  // User { name: "a", password: "***" }
+/// }
+/// ```
+pub struct Formatter {
+    text: StringBuilder,
+    is_alternate: bool,
+    /// 小数点より後ろの桁数。指定していない場合は`-1`
+    precision: i32,
+    /// 書いている途中の、構造体や配列など
+    group: Group,
+    /// `group`の外側にあるもの
+    outer: Stack<Group>,
+}
+
+#[derive(Copy)]
+struct Group {
+    /// 最初のフィールドの前に書くもの。`Point {}`は、`Point`とだけ表示する
+    open: string,
+    close: string,
+    /// 1行で書く場合に、`{ x: 1 }`のように、括弧の内側に空白を入れるか
+    is_spaced: bool,
+    /// `(1,)`のように、値が1つの場合も`,`を書くか
+    is_tuple: bool,
+    count: i32,
+}
+
+impl Formatter {
+    pub(crate) fn new(is_alternate: bool, precision: i32) -> Formatter {
+        Formatter {
+            text: StringBuilder::.ctor(),
+            is_alternate,
+            precision,
+            group: Group::new("", "", false, false),
+            outer: Stack::<Group>::.ctor(),
+        }
+    }
+
+    pub(crate) fn into_text(self) -> string { self.text.ToString() }
+
+    /// Returns `true` for `{:#?}`.
+    pub fn alternate(&self) -> bool { self.is_alternate }
+
+    /// Writes the text as it is.
+    pub fn write_str(&mut self, text: string) {
+        if self.is_alternate && self.outer.get_Count() > 0 {
+            let line = "\n" + self.indentation();
+            self.text.Append(text.Replace("\n", line));
+        } else {
+            self.text.Append(text);
+        }
+    }
+
+    /// Starts a struct. Write its fields with [`field`](#formatterfield), and call [`end`](#formatterend).
+    pub fn begin_struct(&mut self, name: string) {
+        self.write_str(name);
+        self.begin(Group::new(" {", "}", true, false));
+    }
+
+    /// Starts a tuple, or a value of an enum such as `Some(1)`. Write its values with [`item`](#formatteritem), and call
+    /// [`end`](#formatterend). `name` is empty for a tuple.
+    pub fn begin_tuple(&mut self, name: string) {
+        self.write_str(name);
+        self.begin(Group::new("(", ")", false, name == ""));
+    }
+
+    /// Starts a list. Write its items with [`item`](#formatteritem), and call [`end`](#formatterend).
+    pub fn begin_list(&mut self) {
+        self.write_str("[");
+        self.begin(Group::new("", "]", false, false));
+    }
+
+    /// Starts a set. Write its items with [`item`](#formatteritem), and call [`end`](#formatterend).
+    pub fn begin_set(&mut self) {
+        self.write_str("{");
+        self.begin(Group::new("", "}", false, false));
+    }
+
+    /// Starts a map. Write its keys and values with [`entry`](#formatterentry), and call [`end`](#formatterend).
+    pub fn begin_map(&mut self) { self.begin_set(); }
+
+    /// Writes a field of a struct.
+    pub fn field<T: Debug>(&mut self, name: string, value: &T) {
+        self.start_item();
+        self.write_str(name + ": ");
+        value.fmt(self);
+    }
+
+    /// Writes a value of a tuple, a list or a set.
+    pub fn item<T: Debug>(&mut self, value: &T) {
+        self.start_item();
+        value.fmt(self);
+    }
+
+    /// Writes a key of a map, and its value.
+    pub fn entry<K: Debug, V: Debug>(&mut self, key: &K, value: &V) {
+        self.start_item();
+        key.fmt(self);
+        self.write_str(": ");
+        value.fmt(self);
+    }
+
+    /// Ends what was started last with one of the methods whose names start with `begin`.
+    pub fn end(&mut self) {
+        if self.outer.get_Count() == 0 { return; }
+        let group = self.group;
+        self.group = self.outer.Pop();
+        if group.count == 0 {
+            // `open`を書いていない場合は、`close`も書かない
+            if group.open == "" { self.write_str(group.close); }
+        } else if self.is_alternate {
+            self.write_str(",\n" + group.close);
+        } else {
+            if group.is_tuple && group.count == 1 { self.write_str(","); }
+            if group.is_spaced { self.write_str(" "); }
+            self.write_str(group.close);
+        }
+    }
+
+    fn begin(&mut self, group: Group) {
+        self.outer.Push(self.group);
+        self.group = group;
+    }
+
+    /// フィールドか値の前にある、括弧、`,`、空白を書く
+    fn start_item(&mut self) {
+        let is_first = self.group.count == 0;
+        self.write_str(if is_first { self.group.open } else { "," });
+        self.group.count += 1;
+        if self.is_alternate {
+            self.write_str("\n");
+        } else if !is_first || self.group.is_spaced {
+            self.write_str(" ");
+        }
+    }
+
+    fn indentation(&self) -> string { System::String::.ctor(' ', 4 * self.outer.get_Count()) }
+
+    fn write_float(&mut self, value: f64, text: string) {
+        self.write_str(if self.precision >= 0 {
+            rt::fmt::fixed(value, self.precision)
+        } else if text.IndexOfAny(['.', 'E', 'N', 'I']) < 0 {
+            // 整数と区別できるようにする
+            text + ".0"
+        } else {
+            text
+        });
+    }
+
+    /// `quote`で囲んだ文字列。表示できない文字は、`\n`などに置き換える
+    fn write_quoted(&mut self, text: string, quote: char) {
+        self.text.Append(quote);
+        let mut i = 0;
+        while i < text.get_Length() {
+            let c = text.get_Chars(i);
+            let is_pair = System::Char::IsSurrogatePair(text, i);
+            if c == quote || c == '\\' {
+                self.text.Append('\\').Append(c);
+            } else if c == '\n' {
+                self.text.Append("\\n");
+            } else if c == '\r' {
+                self.text.Append("\\r");
+            } else if c == '\t' {
+                self.text.Append("\\t");
+            } else if is_printable(CharUnicodeInfo::GetUnicodeCategory(text, i), c) {
+                self.text.Append(c);
+                if is_pair { self.text.Append(text.get_Chars(i + 1)); }
+            } else {
+                let code = if is_pair { System::Char::ConvertToUtf32(text, i) } else { c as i32 };
+                self.text.Append("\\u{").Append(System::Convert::ToString(code, 16)).Append('}');
+            }
+            i += if is_pair { 2 } else { 1 };
+        }
+        self.text.Append(quote);
+    }
+}
+
+/// 制御文字、文字の向きを変えるもの、対になっていないサロゲートなどは、見ただけでは分からない
+fn is_printable(category: UnicodeCategory, c: char) -> bool {
+    match category {
+        UnicodeCategory::Control
+        | UnicodeCategory::Format
+        | UnicodeCategory::Surrogate
+        | UnicodeCategory::PrivateUse
+        | UnicodeCategory::LineSeparator
+        | UnicodeCategory::ParagraphSeparator => false,
+        UnicodeCategory::SpaceSeparator => c == ' ',
+        _ => true,
+    }
+}
+
+impl Group {
+    fn new(open: string, close: string, is_spaced: bool, is_tuple: bool) -> Group {
+        Group { open, close, is_spaced, is_tuple, count: 0 }
+    }
+}
+
+// `Display`だけを実装している型に、コンパイラが使う
+impl<T: Display> Debug for T {
+    fn fmt(&self, f: &mut Formatter) { f.write_str(self.to_string()); }
+}
+
+impl Debug for f32 {
+    fn fmt(&self, f: &mut Formatter) { f.write_float(*self as f64, self.to_string()); }
+}
+
+impl Debug for f64 {
+    fn fmt(&self, f: &mut Formatter) { f.write_float(*self, self.to_string()); }
+}
+
+impl Debug for bool {
+    fn fmt(&self, f: &mut Formatter) { f.write_str(if *self { "true" } else { "false" }); }
+}
+
+impl Debug for char {
+    fn fmt(&self, f: &mut Formatter) { f.write_quoted(self.ToString(), '\''); }
+}
+
+impl Debug for string {
+    fn fmt(&self, f: &mut Formatter) { f.write_quoted(*self, '"'); }
+}
+
+impl<T: Debug> Debug for Box<T> {
+    fn fmt(&self, f: &mut Formatter) { (**self).fmt(f); }
+}
+
+impl<T: Debug> Debug for Vec<T> {
+    fn fmt(&self, f: &mut Formatter) {
+        f.begin_list();
+        let mut i = 0;
+        while i < self.len() {
+            f.item(&self[i]);
+            i += 1;
+        }
+        f.end();
+    }
+}
+
+impl<T: Debug> Debug for [T; _] {
+    fn fmt(&self, f: &mut Formatter) {
+        f.begin_list();
+        let mut i = 0;
+        while i < self.len() {
+            f.item(&self[i]);
+            i += 1;
+        }
+        f.end();
+    }
+}
+
+// タプル
+
+impl<A: Debug> Debug for (A,) {
+    fn fmt(&self, f: &mut Formatter) {
+        f.begin_tuple("");
+        f.item(&self.0);
+        f.end();
+    }
+}
+
+impl<A: Debug, B: Debug> Debug for (A, B) {
+    fn fmt(&self, f: &mut Formatter) {
+        f.begin_tuple("");
+        f.item(&self.0);
+        f.item(&self.1);
+        f.end();
+    }
+}
+
+impl<A: Debug, B: Debug, C: Debug> Debug for (A, B, C) {
+    fn fmt(&self, f: &mut Formatter) {
+        f.begin_tuple("");
+        f.item(&self.0);
+        f.item(&self.1);
+        f.item(&self.2);
+        f.end();
+    }
+}
+
+impl<A: Debug, B: Debug, C: Debug, D: Debug> Debug for (A, B, C, D) {
+    fn fmt(&self, f: &mut Formatter) {
+        f.begin_tuple("");
+        f.item(&self.0);
+        f.item(&self.1);
+        f.item(&self.2);
+        f.item(&self.3);
+        f.end();
+    }
+}
+
+impl<A: Debug, B: Debug, C: Debug, D: Debug, E: Debug> Debug for (A, B, C, D, E) {
+    fn fmt(&self, f: &mut Formatter) {
+        f.begin_tuple("");
+        f.item(&self.0);
+        f.item(&self.1);
+        f.item(&self.2);
+        f.item(&self.3);
+        f.item(&self.4);
+        f.end();
+    }
+}
+
+impl<A: Debug, B: Debug, C: Debug, D: Debug, E: Debug, F: Debug> Debug for (A, B, C, D, E, F) {
+    fn fmt(&self, f: &mut Formatter) {
+        f.begin_tuple("");
+        f.item(&self.0);
+        f.item(&self.1);
+        f.item(&self.2);
+        f.item(&self.3);
+        f.item(&self.4);
+        f.item(&self.5);
+        f.end();
+    }
+}
+
+impl<A: Debug, B: Debug, C: Debug, D: Debug, E: Debug, F: Debug, G: Debug> Debug for (A, B, C, D, E, F, G) {
+    fn fmt(&self, f: &mut Formatter) {
+        f.begin_tuple("");
+        f.item(&self.0);
+        f.item(&self.1);
+        f.item(&self.2);
+        f.item(&self.3);
+        f.item(&self.4);
+        f.item(&self.5);
+        f.item(&self.6);
+        f.end();
+    }
 }

@@ -12,7 +12,7 @@
 ///     println!(Ordering::Equal.then(order) == Ordering::Less);  // True
 /// }
 /// ```
-#[derive(Copy, Eq, Ord)]
+#[derive(Copy, Debug, Eq, Ord)]
 pub enum Ordering {
     /// The left side is smaller.
     Less,

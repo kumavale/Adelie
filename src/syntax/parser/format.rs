@@ -6,7 +6,7 @@
 //! Argument :
 //!     INTEGER | IDENTIFIER
 //! Spec :
-//!     ( FILL ? ( `<` | `^` | `>` ) ) ? `+` ? `#` ? `0` ? Count ? ( `.` Count ) ? ( `x` | `X` | `o` | `b` ) ?
+//!     ( FILL ? ( `<` | `^` | `>` ) ) ? `+` ? `#` ? `0` ? Count ? ( `.` Count ) ? ( `?` | `x` | `X` | `o` | `b` ) ?
 //! Count :
 //!     INTEGER | Argument `$`
 //! ```
@@ -307,7 +307,7 @@ fn parse_spec(text: &str) -> Result<Spec, FormatError> {
     let invalid = || {
         (
             format!("invalid format specifier: `{{:{text}}}`"),
-            "write them in this order: `*>` to fill and align, `+`, `#`, `0`, the width, `.` and the precision, and one of `x`, `X`, `o` and `b`"
+            "write them in this order: `*>` to fill and align, `+`, `#`, `0`, the width, `.` and the precision, and one of `?`, `x`, `X`, `o` and `b`"
                 .to_string(),
         )
     };
@@ -353,18 +353,19 @@ fn parse_spec(text: &str) -> Result<Spec, FormatError> {
         "X" => FormatKind::UpperHex,
         "o" => FormatKind::Octal,
         "b" => FormatKind::Binary,
-        "?" => {
+        "?" if spec.has_plus || spec.has_zeros => {
             return Err((
-                format!("the format specifier `{{:{text}}}` is not supported yet"),
-                "implement `Display` for the type to show it".to_string(),
+                format!("`+` and `0` cannot be used with `?`: `{{:{text}}}`"),
+                "remove `?` to show a number".to_string(),
             ));
         }
+        "?" => FormatKind::Debug,
         _ => return Err(invalid()),
     };
     if spec.is_alternate && spec.kind == FormatKind::Display {
         return Err((
-            format!("`#` requires `x`, `X`, `o` or `b`: `{{:{text}}}`"),
-            "write `{:#x}` to show `0x` before a hexadecimal number".to_string(),
+            format!("`#` requires `?`, `x`, `X`, `o` or `b`: `{{:{text}}}`"),
+            "write `{:#?}` to show the contents of a value in multiple lines, or `{:#x}` to show `0x` before a hexadecimal number".to_string(),
         ));
     }
     Ok(Spec {
@@ -446,7 +447,9 @@ mod tests {
             "}",
             "{a",
             "{}}",
-            "{:?}",
+            "{:+?}",
+            "{:05?}",
+            "{:?5}",
             "{a:y}",
             "{a.b}",
             "{if}",

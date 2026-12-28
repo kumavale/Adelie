@@ -27,6 +27,7 @@ pub enum StdTrait {
     Add,
     Clone,
     Copy,
+    Debug,
     Default,
     Display,
     Div,
@@ -44,10 +45,11 @@ pub enum StdTrait {
 }
 
 impl StdTrait {
-    const ALL: [StdTrait; 17] = [
+    const ALL: [StdTrait; 18] = [
         StdTrait::Add,
         StdTrait::Clone,
         StdTrait::Copy,
+        StdTrait::Debug,
         StdTrait::Default,
         StdTrait::Display,
         StdTrait::Div,
@@ -70,6 +72,7 @@ impl StdTrait {
             StdTrait::Add => ("ops", "Add"),
             StdTrait::Clone => ("clone", "Clone"),
             StdTrait::Copy => ("marker", "Copy"),
+            StdTrait::Debug => ("fmt", "Debug"),
             StdTrait::Default => ("default", "Default"),
             StdTrait::Display => ("fmt", "Display"),
             StdTrait::Div => ("ops", "Div"),
@@ -144,6 +147,7 @@ impl StdTrait {
             self,
             StdTrait::Clone
                 | StdTrait::Copy
+                | StdTrait::Debug
                 | StdTrait::Default
                 | StdTrait::Eq
                 | StdTrait::FromJson

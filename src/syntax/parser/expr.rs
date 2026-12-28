@@ -133,16 +133,18 @@ use crate::program::assoc::assoc_name;
 use crate::program::class::ImplKind;
 use crate::program::object::OPERAND_PREFIX;
 use crate::program::types::{Float, Numeric, RRType, RefKind, Type};
+use crate::snippet::{macro_args, position, source_text};
 use crate::syntax::ast::{
-    BinaryOpKind, Builtin, FieldName, Node, NodeKind, Path, ShortCircuitOpKind, UnaryOpKind,
+    BinaryOpKind, Builtin, FieldName, FormatKind, FormatSpec, Node, NodeKind, Path,
+    ShortCircuitOpKind, UnaryOpKind,
 };
 use crate::syntax::builder::{
     new_array_node, new_array_ref_node, new_assign_node, new_binary_op_node, new_block_node,
     new_bool_node, new_builtin_call_node, new_call_value_node, new_cast_node, new_char_node,
     new_empty_node, new_field_node, new_float_node, new_function_call_node, new_let_node,
     new_method_call_node, new_num_node, new_path_node, new_range_node, new_repeat_node,
-    new_short_circuit_op_node, new_string_node, new_struct_expr_node, new_try_node, new_tuple_node,
-    new_unary_op_node, new_unit_node, new_variable_node,
+    new_semi_node, new_short_circuit_op_node, new_string_node, new_struct_expr_node, new_try_node,
+    new_tuple_node, new_unary_op_node, new_unit_node, new_variable_node,
 };
 use crate::syntax::keyword::Keyword;
 use crate::syntax::parser::Parser;
@@ -732,6 +734,7 @@ impl<'a> Parser<'a> {
                 e0000(self.at(begin..self.idx), message);
                 args
             }
+            Some(Builtin::Dbg) => return self.expand_dbg(args, begin),
             Some(
                 Builtin::Print
                 | Builtin::Println
@@ -753,6 +756,31 @@ impl<'a> Parser<'a> {
             return node;
         }
         stmts.push(node);
+        new_block_node(stmts, token)
+    }
+
+    /// `dbg!(f())`を、`{ let x = f(); eprintln!("[main.ad:2:5] f() = {:#?}", x); x }`に置き換える
+    fn expand_dbg(&mut self, mut args: Vec<Node<'a>>, begin: usize) -> Node<'a> {
+        let token = &self.tokens[begin..self.idx];
+        let arg = args.pop().filter(|_| args.is_empty());
+        let Some(arg) = arg else {
+            let message = "`dbg!` takes 1 argument, the value to show";
+            e0000(Location::new(&self.errors, token), message);
+            return new_empty_node();
+        };
+        let (position, expr) = (position(token), source_text(macro_args(token)));
+        let label = new_string_node(&format!("[{position}] {expr} = "), arg.token);
+        let mut stmts = vec![];
+        let value = self.bind(arg, &mut stmts);
+        let spec = FormatSpec {
+            kind: FormatKind::Debug,
+            is_alternate: true,
+            ..FormatSpec::default()
+        };
+        let shown =
+            new_builtin_call_node(Builtin::Formatted(spec), vec![value.clone()], value.token);
+        let write = new_builtin_call_node(Builtin::Eprintln, vec![label, shown], token);
+        stmts.extend([new_semi_node(write, token), value]);
         new_block_node(stmts, token)
     }
 
