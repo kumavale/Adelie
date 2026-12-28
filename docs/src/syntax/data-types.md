@@ -34,7 +34,7 @@ let d: u8 = 200;
 println!("{a} {b} {c} {d}");  // 42 3000000000 42 200
 ```
 
-A literal that is out of range is a compile error.
+The smallest and the largest values of each type are `MIN` and `MAX`, such as `i32::MAX`. A literal that is out of range is a compile error.
 
 ```rust
 let a: u8 = 256;  // compile error
@@ -55,12 +55,9 @@ fn main() {
 If the result of a calculation is out of range, it does not `panic!`, and the overflowing part is discarded.
 
 ```rust
-let max: i32 = 2147483647;
-println!(max + 1);  // -2147483648
-let max: u8 = 255;
-println!(max + 1);  // 0
-let min: i32 = -2147483648;
-println!(min / -1);  // -2147483648
+println!(i32::MAX + 1);  // -2147483648
+println!(u8::MAX + 1);  // 0
+println!(i32::MIN / -1);  // -2147483648
 ```
 
 `<<` and `>>` shift by the remainder of the right side divided by the number of bits, so `1 << 33` is the same as `1 << 1`.
@@ -82,6 +79,8 @@ let a: f32 = 3.14f32;
 let b = 1.5e3;  // f64
 println!("{a} {b}");  // 3.14 1500
 ```
+
+There are constants such as `f64::PI`, `f64::INFINITY` and `f64::NAN`. See [f64](../std/primitive/f64.html).
 
 ### Boolean type
 
@@ -207,7 +206,7 @@ fn main() {
 
     let mut v = Vec::from([1, 2, 3]);
     (v[0], v[2]) = (v[2], v[0]);
-    println!(v);  // [3, 2, 1]
+    println!(v.join(", "));  // 3, 2, 1
 }
 ```
 
@@ -450,7 +449,14 @@ assert_eq!(b, [0, 3, 0, 0, 0]);
 assert_eq!(b.len(), 5);
 ```
 
-The length must be an integer literal. If it is decided when the program runs, use [`Vec`](#vec-type).
+The length must be an `i32` value that is decided when the program is compiled: a literal, a [constant](variable.md#constants), or a calculation with them. If it is decided when the program runs, use [`Vec`](#vec-type).
+
+```rust
+const WIDTH: i32 = 3;
+const HEIGHT: i32 = 2;
+let cells: [i32; WIDTH * HEIGHT] = [0; WIDTH * HEIGHT];
+assert_eq!(cells.len(), 6);
+```
 
 An element can also be an array.
 

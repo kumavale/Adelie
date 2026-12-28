@@ -9,7 +9,7 @@ use crate::program::object::{Object, SymbolTable};
 use crate::program::resolve::{Def, NameKind, wrong_arity};
 use crate::program::types::{RRType, RefKind, Type, TypeArgs};
 use crate::program::{Declaration, Program};
-use crate::syntax::ast::{Access, Node, Path};
+use crate::syntax::ast::{Access, Node, NodeKind, Path};
 use crate::syntax::pattern::{Constructor, Pattern, PatternFields, PatternKind};
 use crate::syntax::token::{Delimiter, Token};
 use std::cell::RefCell;
@@ -20,7 +20,7 @@ impl Constructor {
     pub fn fields(&self, p: &Program, ty: &Type) -> Vec<Rc<RefCell<Object>>> {
         match self {
             Constructor::Struct => p.struct_fields(ty).unwrap_or_default(),
-            Constructor::Value(..) => vec![],
+            Constructor::Value(..) | Constructor::Constant(_) => vec![],
             Constructor::Variant(index) => p.variant_fields(ty, *index),
         }
     }
@@ -115,6 +115,7 @@ pub fn typing_pattern(
         PatternKind::Range { begin, end, .. } => {
             for node in begin.iter().chain(end) {
                 let own_ty = typing((**node).clone(), st, p, Access::Value)?;
+                check_range_end(p, node, &own_ty.get_type())?;
                 unify_pattern(p.at(node.token), p, &own_ty, &target)?;
             }
             Ok(())
@@ -252,6 +253,23 @@ fn suggest_variant(at: Location, p: &Program, path: &Path, ty: &Type) {
     }
 }
 
+/// 値の範囲の端に書いた`node`が、`ty`型の数値か文字かを調べる。リテラルの場合は、構文解析で調べている
+fn check_range_end(p: &Program, node: &Node, ty: &Type) -> Result<()> {
+    let NodeKind::Path { path, .. } = &node.kind else {
+        return Ok(());
+    };
+    let at = p.at(node.token);
+    if node.constant().is_none() {
+        e0000(at, &format!("`{}` is not a constant", path.name()));
+        return Err(());
+    }
+    if !matches!(ty, Type::Numeric(_) | Type::Float(_) | Type::Char) {
+        e0000(at, "only numbers and characters can be used in a range");
+        return Err(());
+    }
+    Ok(())
+}
+
 /// パターンの型`own_ty`と、調べる値の型`ty`を、同じ型にする
 fn unify_pattern(at: Location, p: &Program, own_ty: &RRType, ty: &RRType) -> Result<()> {
     type_inference_both(p, own_ty, ty);
@@ -295,7 +313,7 @@ fn find_constructor(
             e.report(at, |at, _| {
                 e0000(
                     at,
-                    &format!("cannot find the enum value or the struct `{name}` in this scope"),
+                    &format!("cannot find the enum value, the struct or the constant `{name}` in this scope"),
                 );
                 if p.variant_names(ty).iter().any(|variant| variant == name) {
                     at.help(&format!(
@@ -314,6 +332,24 @@ fn find_constructor(
                 check_delimiter(at, path, None, delimiter)?;
                 let ty = RRType::new(ed.ty());
                 return Ok((Constructor::Value(ed, field), ty));
+            }
+            Def::Fn(func) | Def::AssociatedFn(_, func) if func.is_const => {
+                if delimiter.is_some() {
+                    let message = format!("the constant `{name}` has no fields");
+                    e0000(at, &message);
+                    return Err(());
+                }
+                let constant = p.constant(&func).ok_or(())?;
+                if constant.is_aggregate() {
+                    e0000(
+                        at,
+                        &format!("the constant `{name}` cannot be used in a pattern"),
+                    );
+                    at.help("only numbers, characters, `bool`, strings and enum values without fields can be used. Compare the other values with `==`");
+                    return Err(());
+                }
+                let ty = RRType::new(constant.ty.clone());
+                return Ok((Constructor::Constant(constant), ty));
             }
             Def::Constructor(cl, index) => {
                 let cl = cl.borrow();

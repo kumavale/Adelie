@@ -55,6 +55,7 @@ e2e_tests! {
     collections,
     comment,
     compare,
+    constant,
     control,
     debug,
     deep_stack,

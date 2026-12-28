@@ -134,6 +134,8 @@ fn main() {
 }
 ```
 
+Constants related to the type can also be written in `impl`. See [Constants](variable.md#constants).
+
 ## Notes
 
 - After assigning the value of a struct to another variable, the original variable cannot be used. See [Ownership and references](ownership.md) for the details.

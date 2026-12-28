@@ -2,7 +2,7 @@
 
 use crate::program::Program;
 use crate::program::member::VEC_METHODS;
-use crate::program::types::{RRType, Type};
+use crate::program::types::{ArrayLen, RRType, Type};
 use crate::syntax::ast::{Node, NodeKind, UnaryOpKind};
 
 /// 式の型。場所を表す式と、参照を返す式に使われるものだけを調べる
@@ -40,8 +40,12 @@ pub fn type_of(p: &Program, node: &Node) -> Option<Type> {
         }),
         NodeKind::UnaryOp { expr, .. } => type_of(p, expr),
         NodeKind::BinaryOp { kind, lhs, .. } if !kind.is_comparison() => type_of(p, lhs),
+        NodeKind::Path { .. } => Some(node.constant()?.ty.clone()),
         NodeKind::Cast { ty, .. } => Some(ty.get_type()),
-        NodeKind::Array { ty, items } => Some(Type::Array(ty.clone(), Some(items.len()))),
+        NodeKind::Array { ty, items } => {
+            let len = ArrayLen::new(items.len());
+            Some(Type::Array(ty.clone(), Some(len)))
+        }
         NodeKind::Tuple { items } => {
             let types = items
                 .iter()

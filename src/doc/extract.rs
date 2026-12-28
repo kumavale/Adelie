@@ -39,6 +39,7 @@ pub enum ItemKind {
     Enum,
     Trait,
     Function,
+    Constant,
     Primitive,
 }
 
@@ -56,7 +57,7 @@ pub struct Item {
     pub impls: Vec<String>,
 }
 
-/// メソッドなど、型かトレイトの関数
+/// メソッドなど、型かトレイトの関数。`impl`に書いた定数も、同じように扱う
 #[derive(Debug)]
 pub struct Function {
     pub name: String,
@@ -199,6 +200,21 @@ struct Extractor<'s> {
     errors: &'s RefCell<Errors>,
     idx: usize,
     found: &'s mut Found,
+}
+
+impl Function {
+    /// 型に属さない場合の項目
+    fn into_item(self, kind: ItemKind) -> Item {
+        Item {
+            kind,
+            name: self.name,
+            docs: self.docs,
+            declaration: self.declaration,
+            members: vec![],
+            functions: vec![],
+            impls: vec![],
+        }
+    }
 }
 
 impl<'s> Extractor<'s> {
@@ -403,24 +419,20 @@ impl<'s> Extractor<'s> {
         let is_hidden = attrs.iter().any(|(attr, _)| attr == "hidden");
         let is_pub = self.visibility() && is_visible && !is_hidden;
         let keyword = self.idx;
+        if self.is_const() {
+            let constant = self.constant(vis, docs);
+            if is_pub {
+                module.items.push(constant.into_item(ItemKind::Constant));
+            }
+            return;
+        }
         let TokenKind::Keyword(kind) = self.kind() else {
             self.report(e0004);
             return;
         };
         let name = self.name(keyword + 1);
         let item = match kind {
-            Keyword::Fn => {
-                let function = self.function(vis, docs);
-                Item {
-                    kind: ItemKind::Function,
-                    name: function.name,
-                    docs: function.docs,
-                    declaration: function.declaration,
-                    members: vec![],
-                    functions: vec![],
-                    impls: vec![],
-                }
-            }
+            Keyword::Fn => self.function(vis, docs).into_item(ItemKind::Function),
             Keyword::Struct | Keyword::Class => {
                 // 標準ライブラリの`Vec`など。中身はコンパイラにある
                 let is_lang = attrs.iter().any(|(attr, _)| attr == "lang");
@@ -552,6 +564,28 @@ impl<'s> Extractor<'s> {
         {
             child.docs = join_paragraphs([docs, child.docs]);
             module.modules.push(child);
+        }
+    }
+
+    /// 次にあるのは、定数の宣言か。`const`は予約語ではない
+    fn is_const(&self) -> bool {
+        self.name(self.idx) == "const" && !self.name(self.idx + 1).is_empty()
+    }
+
+    /// 定数。`vis`は、`pub`があればその位置で、なければ`const`の位置。値が長い場合は省略する
+    fn constant(&mut self, vis: usize, docs: String) -> Function {
+        const MAX_LEN: usize = 100;
+        let name = self.name(self.idx + 1);
+        let value = self.find_from(self.idx, |kind| *kind == TokenKind::Assign);
+        let end = self.skip_past(TokenKind::Semi);
+        let mut declaration = self.text(vis..end) + ";";
+        if declaration.contains('\n') || declaration.chars().count() > MAX_LEN {
+            declaration = self.text(vis..value) + " = ..;";
+        }
+        Function {
+            name,
+            docs,
+            declaration,
         }
     }
 
@@ -735,6 +769,13 @@ impl<'s> Extractor<'s> {
             self.attributes();
             let vis = self.idx;
             let is_pub = self.visibility();
+            if self.is_const() {
+                let constant = self.constant(vis, docs);
+                if is_pub {
+                    functions.push(constant);
+                }
+                continue;
+            }
             if *self.kind() != TokenKind::Keyword(Keyword::Fn) {
                 // `type Item = T;`
                 self.skip_past(TokenKind::Semi);

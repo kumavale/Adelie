@@ -122,14 +122,14 @@ fn names() {
     check_main(
         "match E::A { A => {} _ => {} }",
         &[
-            "cannot find the enum value or the struct `A`",
+            "cannot find the enum value, the struct or the constant `A`",
             "help: write the name of the enum: `E::A`",
         ],
     );
     check_main(
         "match 1 { Other => {} }",
         &[
-            "cannot find the enum value or the struct `Other`",
+            "cannot find the enum value, the struct or the constant `Other`",
             "help: in a pattern, the name of a variable must start with a lowercase letter",
         ],
     );

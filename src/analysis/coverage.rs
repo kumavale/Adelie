@@ -5,9 +5,10 @@
 use crate::analysis::typing::pattern::name_without_args;
 use crate::error::e0000;
 use crate::program::Program;
+use crate::program::constant::ConstantValue;
 use crate::program::object::Object;
 use crate::program::types::{Float, Type};
-use crate::syntax::ast::NodeKind;
+use crate::syntax::ast::{Node, NodeKind};
 use crate::syntax::pattern::{Arm, Constructor, MatchKind, Pattern, PatternKind};
 use crate::syntax::token::{Delimiter, Token};
 use std::cell::{Cell, OnceCell, RefCell};
@@ -299,12 +300,12 @@ fn lower(p: &Program, pattern: &Pattern, ty: &Type) -> Option<Pat> {
             end,
             is_inclusive,
         } => {
-            let value = |node: &crate::syntax::ast::Node| {
-                if let NodeKind::Integer { num, .. } = node.kind {
-                    Some(num)
-                } else {
-                    None
-                }
+            let value = |node: &Node| match &node.kind {
+                NodeKind::Integer { num, .. } => Some(*num),
+                _ => match node.constant()?.value {
+                    ConstantValue::Integer(num) => Some(num),
+                    _ => None,
+                },
             };
             let Some((min, max)) = bounds(ty) else {
                 return Some(Pat::Kind(Kind::Opaque, vec![]));
@@ -329,6 +330,14 @@ fn lower(p: &Program, pattern: &Pattern, ty: &Type) -> Option<Pat> {
                 }
                 Constructor::Struct => Kind::Struct,
                 Constructor::Variant(index) => Kind::Variant(*index),
+                Constructor::Constant(constant) => match &constant.value {
+                    ConstantValue::Integer(num) => Kind::Range(*num, *num),
+                    ConstantValue::Float(num) => {
+                        Kind::Constant(normalize_float(&format!("{num:?}"), &constant.ty))
+                    }
+                    ConstantValue::String(str) => Kind::Constant(format!("{str:?}")),
+                    ConstantValue::Aggregate => unreachable!(),
+                },
             };
             let types = constructor
                 .fields(p, ty)

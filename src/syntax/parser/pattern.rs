@@ -7,12 +7,15 @@
 //!     `_`
 //!   | `mut` ? IDENTIFIER
 //!   | PatternLiteral
-//!   | PatternLiteral ? ( `..` | `..=` ) PatternLiteral ?
+//!   | RangeEnd ? ( `..` | `..=` ) RangeEnd ?
 //!   | PathExpression ( `(` PatternFields ? `)` | `{` NamedPatternFields ? `}` ) ?
 //!   | `(` Pattern `)`
 //!   | `(` PatternFields `)`
 //! PatternLiteral :
 //!     `-` ? LiteralExpression
+//! RangeEnd :
+//!     PatternLiteral
+//!   | PathExpression
 //! PatternFields :
 //!     ( Pattern | `..` ) ( `,` ( Pattern | `..` ) ) * `,` ?
 //! NamedPatternFields :
@@ -26,8 +29,8 @@
 use crate::error::{Location, e0000, e0001};
 use crate::program::object::Object;
 use crate::program::types::{RRType, Type};
-use crate::syntax::ast::{FieldName, Node, NodeKind};
-use crate::syntax::builder::{new_bool_node, new_float_node, new_num_node};
+use crate::syntax::ast::{FieldName, Node, NodeKind, Path};
+use crate::syntax::builder::{new_bool_node, new_float_node, new_num_node, new_path_node};
 use crate::syntax::keyword::Keyword;
 use crate::syntax::parser::Parser;
 use crate::syntax::pattern::{Pattern, PatternFields, PatternKind};
@@ -186,22 +189,19 @@ impl<'a> Parser<'a> {
                 }
                 self.declare_pattern_variable(name, true, false, known, &mut variables)
             }
-            TokenKind::Identifier(name) if self.is_pattern_variable(name) => {
+            // 大文字で始まる名前は、`enum`の値、構造体、定数になる
+            TokenKind::Identifier(name) if !self.is_pattern_path(self.idx) => {
                 self.bump();
                 self.declare_pattern_variable(name.to_string(), false, false, known, &mut variables)
             }
-            TokenKind::Identifier(_)
-            | TokenKind::Keyword(
-                Keyword::Crate | Keyword::SelfLower | Keyword::SelfUpper | Keyword::Super,
-            ) => {
-                let first = self.token_kind().to_string();
-                self.bump();
-                let path = if first == "Self" {
-                    self.self_type()?.path.clone()
-                } else {
-                    self.path(vec![first])
-                };
-                let path = self.parse_path_rest(path, true);
+            _ if self.is_pattern_path(self.idx) => {
+                let path = self.parse_pattern_path()?;
+                if matches!(self.token_kind(), TokenKind::DotDot | TokenKind::DotDotEq) {
+                    let node = new_path_node(path, &self.tokens[begin..self.idx]);
+                    let kind = self.parse_range_pattern(Some(node))?;
+                    let token = &self.tokens[begin..self.idx];
+                    return Some((Pattern { kind, token }, variables));
+                }
                 let delimiter = [Delimiter::Parenthesis, Delimiter::Brace]
                     .into_iter()
                     .find(|delimiter| self.eat(TokenKind::OpenDelim(*delimiter)));
@@ -241,13 +241,36 @@ impl<'a> Parser<'a> {
         ))
     }
 
-    /// 次にある`name`が、値を入れる変数か。大文字で始まる名前は、`enum`の値や構造体になる
-    fn is_pattern_variable(&self, name: &str) -> bool {
-        let is_path = matches!(
-            self.tokens[self.idx + 1].kind,
-            TokenKind::PathSep | TokenKind::OpenDelim(_)
-        );
-        !is_path && !name.starts_with(|c: char| c.is_ascii_uppercase())
+    /// `idx`から、`enum`の値、構造体、定数のパスが始まるか
+    fn is_pattern_path(&self, idx: usize) -> bool {
+        match &self.tokens[idx].kind {
+            TokenKind::Identifier(name) => {
+                self.tokens[idx + 1].kind == TokenKind::PathSep
+                    || matches!(self.tokens[idx + 1].kind, TokenKind::OpenDelim(_))
+                    || name.starts_with(|c: char| c.is_ascii_uppercase())
+            }
+            TokenKind::Type(_) => self.tokens[idx + 1].kind == TokenKind::PathSep,
+            TokenKind::Keyword(
+                Keyword::Crate | Keyword::SelfLower | Keyword::SelfUpper | Keyword::Super,
+            ) => true,
+            _ => false,
+        }
+    }
+
+    /// パターンに書いた、`enum`の値、構造体、定数のパス
+    fn parse_pattern_path(&mut self) -> Option<Path> {
+        let first = self.token_kind();
+        self.bump();
+        let path = match first {
+            TokenKind::Keyword(Keyword::SelfUpper) => self.self_type()?.path.clone(),
+            // `i32::MAX`
+            TokenKind::Type(ty) => Path {
+                base: Some(RRType::new(ty.clone())),
+                ..self.path(vec![ty.to_string()])
+            },
+            _ => self.path(vec![first.to_string()]),
+        };
+        Some(self.parse_path_rest(path, true))
     }
 
     /// `known`に同じ名前の変数がある場合は、同じ変数にする
@@ -312,12 +335,7 @@ impl<'a> Parser<'a> {
         let mut fields = PatternFields::new(delimiter);
         while !self.eat_close(delimiter) {
             // `..5`は、値の範囲になる
-            if self.check(TokenKind::DotDot)
-                && !matches!(
-                    self.tokens[self.idx + 1].kind,
-                    TokenKind::Literal(_) | TokenKind::Minus
-                )
-            {
+            if self.check(TokenKind::DotDot) && !self.is_range_end(self.idx + 1) {
                 self.bump();
                 if fields.rest.replace(fields.patterns.len()).is_some() {
                     e0000(self.prev(), "`..` can be used only once in the fields");
@@ -394,29 +412,47 @@ impl<'a> Parser<'a> {
     fn parse_literal_pattern(&mut self) -> Option<PatternKind<'a>> {
         let has_begin = !matches!(self.token_kind(), TokenKind::DotDot | TokenKind::DotDotEq);
         let begin = if has_begin {
-            Some(Box::new(self.parse_pattern_literal()?))
+            Some(self.parse_pattern_literal()?)
         } else {
             None
         };
-        let is_inclusive = self.check(TokenKind::DotDotEq);
-        if !is_inclusive && !self.check(TokenKind::DotDot) {
-            return begin.map(PatternKind::Literal);
+        if !matches!(self.token_kind(), TokenKind::DotDot | TokenKind::DotDotEq) {
+            return begin.map(|node| PatternKind::Literal(Box::new(node)));
         }
+        self.parse_range_pattern(begin)
+    }
+
+    /// `idx`にあるトークンから、値の範囲の終わりを表すリテラルか定数が始まるか
+    fn is_range_end(&self, idx: usize) -> bool {
+        matches!(
+            self.tokens[idx].kind,
+            TokenKind::Literal(_) | TokenKind::Minus
+        ) || self.is_pattern_path(idx)
+    }
+
+    /// 値の範囲の、`..`か`..=`から後ろ。`begin`は、その前に書いた値
+    fn parse_range_pattern(&mut self, begin: Option<Node<'a>>) -> Option<PatternKind<'a>> {
+        let is_inclusive = self.check(TokenKind::DotDotEq);
         self.bump();
-        let has_end = matches!(self.token_kind(), TokenKind::Literal(_) | TokenKind::Minus);
+        let has_end = self.is_range_end(self.idx);
         if !has_end && (is_inclusive || begin.is_none()) {
             e0000(self.prev(), "the end of the range is missing");
             return None;
         }
-        let end = if has_end {
-            Some(Box::new(self.parse_pattern_literal()?))
-        } else {
-            None
+        let end_idx = self.idx;
+        let end = match self.token_kind() {
+            _ if !has_end => None,
+            TokenKind::Literal(_) | TokenKind::Minus => Some(self.parse_pattern_literal()?),
+            _ => {
+                let path = self.parse_pattern_path()?;
+                Some(new_path_node(path, &self.tokens[end_idx..self.idx]))
+            }
         };
         for node in begin.iter().chain(&end) {
             let is_ordered = match &node.kind {
                 NodeKind::Integer { ty, .. } => ty.get_type() != Type::Bool,
-                NodeKind::Float { .. } => true,
+                // 定数の型は、型検査で調べる
+                NodeKind::Float { .. } | NodeKind::Path { .. } => true,
                 _ => false,
             };
             if !is_ordered {
@@ -428,8 +464,8 @@ impl<'a> Parser<'a> {
             }
         }
         Some(PatternKind::Range {
-            begin,
-            end,
+            begin: begin.map(Box::new),
+            end: end.map(Box::new),
             is_inclusive,
         })
     }

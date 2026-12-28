@@ -1,5 +1,6 @@
 //! 演算子、代入、`as`
 
+use crate::analysis::constant::report_changed;
 use crate::analysis::typing::field::{find_field, is_not_container};
 use crate::analysis::typing::infer::{check_known, type_inference, type_inference_both};
 use crate::analysis::typing::method::typing_receiver;
@@ -8,7 +9,7 @@ use crate::analysis::typing::value::typing_array_ref;
 use crate::error::{Location, Result, e0000, e0019, e0022};
 use crate::program::Program;
 use crate::program::object::SymbolTable;
-use crate::program::types::{Float, Numeric, RRType, Type};
+use crate::program::types::{Float, Numeric, RRType, RefKind, Type};
 use crate::syntax::ast::{Access, BinaryOpKind, Node, NodeKind, UnaryOpKind};
 use crate::syntax::token::Token;
 use std::cell::RefCell;
@@ -62,6 +63,7 @@ pub(super) fn typing_assign(
                     p.at(token),
                     &format!("cannot assign to field `{ident}` of a temporary value"),
                 );
+                p.at(token).help("store the value in a variable first");
             }
         }
         NodeKind::ArrayRef { expr, idx, callee } => {
@@ -99,7 +101,15 @@ pub(super) fn typing_unaryop(
     match kind {
         UnaryOpKind::Not | UnaryOpKind::Neg => Ok(calculated(typing(expr, st, p, Access::Value)?)),
         UnaryOpKind::Ref(kind) => {
+            let operand = (kind == RefKind::Mut && matches!(expr.kind, NodeKind::Path { .. }))
+                .then(|| expr.clone());
             let ty = typing(expr, st, p, Access::Address)?;
+            // 数値などの定数は、借用の検査では、使うたびに作る値として扱う
+            if let Some(constant) = operand.and_then(|node| node.constant()) {
+                let name = &constant.name;
+                report_changed(p.at(token), &format!("borrow `{name}` as mutable"), name);
+                return Err(());
+            }
             Ok(if ty.get_type() == Type::Never {
                 ty
             } else {

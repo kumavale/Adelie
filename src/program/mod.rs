@@ -3,6 +3,7 @@
 pub mod assoc;
 pub mod callee;
 pub mod class;
+pub mod constant;
 pub mod dll;
 pub mod drops;
 pub mod function;
@@ -18,6 +19,7 @@ pub mod types;
 
 use crate::analysis::unused::NamedVariable;
 use crate::codegen::drops::Drops;
+use crate::codegen::il::IlFunc;
 use crate::codegen::inst::Inst;
 use crate::codegen::size::Sizes;
 use crate::codegen::unit::Adapter;
@@ -26,7 +28,8 @@ use crate::embed::Resource;
 use crate::error::{Errors, Location, e0000, e0012};
 use crate::program::callee::{Callee, Projection};
 use crate::program::class::{Class, ClassKind, EnumDef, Impl};
-use crate::program::function::{Closure, Function};
+use crate::program::constant::Constant;
+use crate::program::function::{Closure, Function, FunctionId};
 use crate::program::il_types::escape_il_name;
 use crate::program::library::Library;
 use crate::program::member::Callable;
@@ -148,6 +151,10 @@ pub struct Program<'a> {
     pub sizes: RefCell<Sizes>,
     /// 後始末が必要な型を、プログラムのどこかで使っているか
     pub uses_drop: Cell<bool>,
+    /// 計算した定数。計算できなかったものは`None`
+    pub constants: RefCell<HashMap<FunctionId, Option<Rc<Constant>>>>,
+    /// `constants`のうち、配列などの値を作る関数。値を計算する時に生成したもの
+    pub constant_fns: RefCell<HashMap<FunctionId, IlFunc>>,
     /// 標準ライブラリの、まだ使っていないモジュールで、名前で指定した型
     std_types: RefCell<HashMap<Vec<String>, Vec<NamedType<'a>>>>,
     /// 標準ライブラリのうち、使ったもの
@@ -202,6 +209,8 @@ impl<'a> Program<'a> {
             drops: RefCell::default(),
             sizes: RefCell::default(),
             uses_drop: Cell::new(false),
+            constants: RefCell::default(),
+            constant_fns: RefCell::default(),
             std_types: RefCell::new(HashMap::new()),
             reached: RefCell::new(vec![]),
             reached_ids: RefCell::new(HashSet::new()),

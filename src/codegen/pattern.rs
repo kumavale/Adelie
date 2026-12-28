@@ -3,6 +3,7 @@
 //! パターンは上から順番に調べて、値が当てはまる最初の分岐を実行する。
 //! 参照の先にある値を調べる場合は、変数には、値の代わりに参照を入れる
 
+use crate::codegen::constant::push_il_constant;
 use crate::codegen::drops::{self, SlotId, Temporary};
 use crate::codegen::field::push_il_ldfld;
 use crate::codegen::gen_il;
@@ -192,6 +193,17 @@ pub fn gen_il_pattern(
                     matched.push_il_value(p);
                     p.push_il(enum_value(p, ed, field));
                     p.push_il(Inst::BneUn(fail.to_string()));
+                    vec![]
+                }
+                Constructor::Constant(constant) => {
+                    matched.push_il_value(p);
+                    push_il_constant(p, constant);
+                    if ty == Type::String {
+                        p.push_il(Inst::Call(string_fn("bool", "op_Equality")));
+                        p.push_il(Inst::Brfalse(fail.to_string()));
+                    } else {
+                        p.push_il(Inst::BneUn(fail.to_string()));
+                    }
                     vec![]
                 }
                 Constructor::Variant(index) => {

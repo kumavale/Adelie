@@ -141,6 +141,13 @@ impl<'t> Lowering<'_, '_, 't> {
                 }
                 place.then(Segment::Element)
             }
+            NodeKind::Path { .. }
+                if let Some(constant) =
+                    node.constant().filter(|constant| constant.is_aggregate()) =>
+            {
+                self.take_extends();
+                Place::new(self.new_local(Local::Constant(constant.name.clone())))
+            }
             _ => {
                 let is_extended = self.take_extends();
                 let value = self.value(node, None);

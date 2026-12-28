@@ -7700,6 +7700,36 @@ msgid "If the result of a calculation is out of range, the overflowing part is d
 msgstr "計算の結果が範囲外になる場合は、あふれた部分を切り捨てます。詳しくは、[データ型](../../syntax/data-types.html#整数型)を見てください。"
 
 #: src/primitive/i32.md
+msgid "`i32::MIN`"
+msgstr "`i32::MIN`"
+
+#: src/primitive/i32.md
+#: src/primitive/i8.md
+#: src/primitive/i16.md
+#: src/primitive/u8.md
+#: src/primitive/u16.md
+#: src/primitive/u32.md
+#: src/primitive/u64.md
+#: src/primitive/i64.md
+msgid "The smallest value."
+msgstr "最小値です。"
+
+#: src/primitive/i32.md
+msgid "`i32::MAX`"
+msgstr "`i32::MAX`"
+
+#: src/primitive/i32.md
+#: src/primitive/i8.md
+#: src/primitive/i16.md
+#: src/primitive/u8.md
+#: src/primitive/u16.md
+#: src/primitive/u32.md
+#: src/primitive/u64.md
+#: src/primitive/i64.md
+msgid "The largest value."
+msgstr "最大値です。"
+
+#: src/primitive/i32.md
 msgid "`i32::abs`"
 msgstr "`i32::abs`"
 
@@ -7771,6 +7801,14 @@ msgid "Converts it to a `string` in decimal."
 msgstr "10進数の`string`に変換します。"
 
 #: src/primitive/i8.md
+msgid "`i8::MIN`"
+msgstr "`i8::MIN`"
+
+#: src/primitive/i8.md
+msgid "`i8::MAX`"
+msgstr "`i8::MAX`"
+
+#: src/primitive/i8.md
 msgid "`i8::abs`"
 msgstr "`i8::abs`"
 
@@ -7789,6 +7827,14 @@ msgstr "`i8::pow`"
 #: src/primitive/i8.md
 msgid "`i8::to_string`"
 msgstr "`i8::to_string`"
+
+#: src/primitive/i16.md
+msgid "`i16::MIN`"
+msgstr "`i16::MIN`"
+
+#: src/primitive/i16.md
+msgid "`i16::MAX`"
+msgstr "`i16::MAX`"
 
 #: src/primitive/i16.md
 msgid "`i16::abs`"
@@ -7811,6 +7857,14 @@ msgid "`i16::to_string`"
 msgstr "`i16::to_string`"
 
 #: src/primitive/u8.md
+msgid "`u8::MIN`"
+msgstr "`u8::MIN`"
+
+#: src/primitive/u8.md
+msgid "`u8::MAX`"
+msgstr "`u8::MAX`"
+
+#: src/primitive/u8.md
 msgid "`u8::min`"
 msgstr "`u8::min`"
 
@@ -7825,6 +7879,14 @@ msgstr "`u8::pow`"
 #: src/primitive/u8.md
 msgid "`u8::to_string`"
 msgstr "`u8::to_string`"
+
+#: src/primitive/u16.md
+msgid "`u16::MIN`"
+msgstr "`u16::MIN`"
+
+#: src/primitive/u16.md
+msgid "`u16::MAX`"
+msgstr "`u16::MAX`"
 
 #: src/primitive/u16.md
 msgid "`u16::min`"
@@ -7843,6 +7905,14 @@ msgid "`u16::to_string`"
 msgstr "`u16::to_string`"
 
 #: src/primitive/u32.md
+msgid "`u32::MIN`"
+msgstr "`u32::MIN`"
+
+#: src/primitive/u32.md
+msgid "`u32::MAX`"
+msgstr "`u32::MAX`"
+
+#: src/primitive/u32.md
 msgid "`u32::min`"
 msgstr "`u32::min`"
 
@@ -7859,6 +7929,14 @@ msgid "`u32::to_string`"
 msgstr "`u32::to_string`"
 
 #: src/primitive/u64.md
+msgid "`u64::MIN`"
+msgstr "`u64::MIN`"
+
+#: src/primitive/u64.md
+msgid "`u64::MAX`"
+msgstr "`u64::MAX`"
+
+#: src/primitive/u64.md
 msgid "`u64::min`"
 msgstr "`u64::min`"
 
@@ -7873,6 +7951,14 @@ msgstr "`u64::pow`"
 #: src/primitive/u64.md
 msgid "`u64::to_string`"
 msgstr "`u64::to_string`"
+
+#: src/primitive/i64.md
+msgid "`i64::MIN`"
+msgstr "`i64::MIN`"
+
+#: src/primitive/i64.md
+msgid "`i64::MAX`"
+msgstr "`i64::MAX`"
 
 #: src/primitive/i64.md
 msgid "`i64::abs`"
@@ -7893,6 +7979,59 @@ msgstr "`i64::pow`"
 #: src/primitive/i64.md
 msgid "`i64::to_string`"
 msgstr "`i64::to_string`"
+
+#: src/primitive/f32.md
+msgid "`f32::MIN`"
+msgstr "`f32::MIN`"
+
+#: src/primitive/f32.md
+#: src/primitive/f64.md
+msgid "The smallest finite value."
+msgstr "有限の最小値です。"
+
+#: src/primitive/f32.md
+msgid "`f32::MAX`"
+msgstr "`f32::MAX`"
+
+#: src/primitive/f32.md
+#: src/primitive/f64.md
+msgid "The largest finite value."
+msgstr "有限の最大値です。"
+
+#: src/primitive/f32.md
+msgid "`f32::INFINITY`"
+msgstr "`f32::INFINITY`"
+
+#: src/primitive/f32.md
+#: src/primitive/f64.md
+msgid "Positive infinity, which is larger than all the other values."
+msgstr "正の無限大です。他の全ての値より大きくなります。"
+
+#: src/primitive/f32.md
+msgid "`f32::NAN`"
+msgstr "`f32::NAN`"
+
+#: src/primitive/f32.md
+#: src/primitive/f64.md
+msgid "The value that is not a number, such as the result of `0.0 / 0.0`. It is not equal to any value, even to itself, so use `is_nan` to find it."
+msgstr "`0.0 / 0.0`の結果などの、数ではない値です。自分自身も含めて、どの値とも等しくならないので、調べる時は`is_nan`を使います。"
+
+#: src/primitive/f32.md
+msgid "`f32::PI`"
+msgstr "`f32::PI`"
+
+#: src/primitive/f32.md
+#: src/primitive/f64.md
+msgid "The ratio of the circumference of a circle to its diameter, 3.14159.."
+msgstr "円周率です。3.14159..になります。"
+
+#: src/primitive/f32.md
+msgid "`f32::is_nan`"
+msgstr "`f32::is_nan`"
+
+#: src/primitive/f32.md
+msgid "Returns `true` if it is not a number (`f32::NAN`)."
+msgstr "数ではない値(`f32::NAN`)の場合に、`true`を返します。"
 
 #: src/primitive/f32.md
 msgid "`f32::abs`"
@@ -7990,6 +8129,34 @@ msgstr "\"F2\""
 #: src/primitive/f64.md
 msgid "See [Data types](../../syntax/data-types.html#floating-point-types) for details."
 msgstr "詳しくは、[データ型](../../syntax/data-types.html#浮動小数点数型)を見てください。"
+
+#: src/primitive/f64.md
+msgid "`f64::MIN`"
+msgstr "`f64::MIN`"
+
+#: src/primitive/f64.md
+msgid "`f64::MAX`"
+msgstr "`f64::MAX`"
+
+#: src/primitive/f64.md
+msgid "`f64::INFINITY`"
+msgstr "`f64::INFINITY`"
+
+#: src/primitive/f64.md
+msgid "`f64::NAN`"
+msgstr "`f64::NAN`"
+
+#: src/primitive/f64.md
+msgid "`f64::PI`"
+msgstr "`f64::PI`"
+
+#: src/primitive/f64.md
+msgid "`f64::is_nan`"
+msgstr "`f64::is_nan`"
+
+#: src/primitive/f64.md
+msgid "Returns `true` if it is not a number (`f64::NAN`)."
+msgstr "数ではない値(`f64::NAN`)の場合に、`true`を返します。"
 
 #: src/primitive/f64.md
 msgid "`f64::abs`"

@@ -2,7 +2,7 @@
 
 use crate::program::callee::{CalleeCell, Derefs};
 use crate::program::object::Object;
-use crate::program::types::{FloatLit, Numeric, RRType, Type};
+use crate::program::types::{ArrayLen, FloatLit, Numeric, RRType, Type};
 use crate::syntax::ast::{
     BinaryOpKind, Builtin, FieldName, Node, NodeKind, Path, ShortCircuitOpKind, StructBase,
     UnaryOpKind,
@@ -448,7 +448,7 @@ pub fn new_tuple_node<'a>(items: Vec<Node<'a>>, token: &'a [Token]) -> Node<'a> 
     }
 }
 
-pub fn new_repeat_node<'a>(value: Node<'a>, len: usize, token: &'a [Token]) -> Node<'a> {
+pub fn new_repeat_node<'a>(value: Node<'a>, len: ArrayLen, token: &'a [Token]) -> Node<'a> {
     Node {
         kind: NodeKind::Repeat {
             ty: RRType::new(Type::Unknown),

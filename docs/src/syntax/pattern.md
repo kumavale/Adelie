@@ -46,6 +46,7 @@ fn main() {
 | :-------------------------------- | :---------------------------------------------------------------------------------- |
 | `1`, `-2.5`, `'a'`, `"a"`, `true` | The same value                                                                      |
 | `1..=5`, `1..5`, `1..`, `..5`     | The values in the range. They can be used with numeric types and the character type |
+| `MAX`, `Self::MAX`                | The value of the [constant](#constants)                                             |
 | `Color::Red`                      | The variant of an [enum](data-types.md#enum-types)                                       |
 | `Shape::Circle(x)`                | The variant of an enum with fields. The fields are also compared with patterns      |
 | `Point { x, y: 0 }`               | The value of a [struct](struct.md). The fields are also compared with patterns      |
@@ -54,7 +55,7 @@ fn main() {
 | `_`                               | All values                                                                          |
 | `1 \| 2`                          | The values that match either of the patterns                                        |
 
-Names that start with an uppercase letter are variants of enums, and names that start with a lowercase letter are variables.
+Names that start with an uppercase letter are variants of enums or constants, and names that start with a lowercase letter are variables.
 
 If you write `if condition` after the pattern, it matches only if the condition is also true. The condition can only read the value and the variables of the pattern. It cannot change or move them, because the next patterns are checked with the same value if the condition is false.
 
@@ -70,6 +71,27 @@ fn grade(score: i32, is_late: bool) -> string {
         n if n >= 60 => "B",
         _ => "C",
     }
+}
+```
+
+## Constants
+
+A [constant](variable.md#constants) in a pattern matches the same value. It can also be used at the ends of a range. The type of the constant must be a number, a character, `bool`, `string` or an enum whose variants have no fields.
+
+```rust
+const FREEZING: i32 = 0;
+const BOILING: i32 = 100;
+
+fn state(temperature: i32) -> string {
+    match temperature {
+        FREEZING => "freezing",
+        ..FREEZING => "ice",
+        FREEZING..BOILING => "water",
+        BOILING.. => "steam",
+    }
+}
+fn main() {
+    println!(state(25));  // water
 }
 ```
 

@@ -1,6 +1,7 @@
 //! 構文木の、`match`などのパターン
 
 use crate::program::class::EnumDef;
+use crate::program::constant::Constant;
 use crate::program::object::{EnumObject, Object};
 use crate::syntax::ast::{FieldName, Node, Path};
 use crate::syntax::token::{Delimiter, Token};
@@ -73,7 +74,7 @@ pub enum PatternKind<'a> {
     Variable(Rc<RefCell<Object>>),
     /// `NodeKind::Integer`、`NodeKind::Float`、`NodeKind::String`のいずれか
     Literal(Box<Node<'a>>),
-    /// `1..=9`や`1..`。両端は、`NodeKind::Integer`か`NodeKind::Float`
+    /// `1..=9`や`1..`。両端は、`NodeKind::Integer`か`NodeKind::Float`か、定数を表す`NodeKind::Path`
     Range {
         begin: Option<Box<Node<'a>>>,
         end: Option<Box<Node<'a>>>,
@@ -113,6 +114,8 @@ pub enum Constructor {
     Value(Rc<EnumDef>, EnumObject),
     /// フィールドのある`enum`の、値の番号
     Variant(usize),
+    /// `const`で宣言した、数値や文字列など
+    Constant(Rc<Constant>),
 }
 
 impl<'a> Pattern<'a> {

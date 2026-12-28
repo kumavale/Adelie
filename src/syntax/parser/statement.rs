@@ -11,6 +11,7 @@
 //!     `;`
 //!   | UseDeclaration
 //!   | Function
+//!   | ConstantItem
 //!   | LetStatement
 //!   | ExpressionStatement
 //! LetStatement :
@@ -25,6 +26,7 @@
 
 use crate::analysis::unused::NamedVariable;
 use crate::error::{Location, e0000, e0001};
+use crate::program::function::Function;
 use crate::program::namespace::{Visibility, block_name};
 use crate::program::object::{Object, ObjectKind, ignored_name};
 use crate::program::types::{RRType, Type};
@@ -83,7 +85,7 @@ impl<'a> Parser<'a> {
         new_block_node(stmts, &self.tokens[begin..self.idx])
     }
 
-    /// 解析を始めるブロックにある関数の名前と、`use`があるか。取り込んだ名前と関数は、それより前でも使える
+    /// 解析を始めるブロックにある関数と定数の名前と、`use`があるか。取り込んだ名前と関数は、それより前でも使える
     fn find_items(&self) -> (Vec<String>, bool) {
         let mut functions = vec![];
         let mut has_use = false;
@@ -92,6 +94,9 @@ impl<'a> Parser<'a> {
             match token.kind {
                 TokenKind::Keyword(Keyword::Use) if depth == 0 => has_use = true,
                 TokenKind::Keyword(Keyword::Fn) if depth == 0 && self.is_item_fn(i) => {
+                    functions.push(self.tokens[i + 1].kind.to_string());
+                }
+                TokenKind::Identifier(_) if depth == 0 && self.is_const(i) => {
                     functions.push(self.tokens[i + 1].kind.to_string());
                 }
                 TokenKind::OpenDelim(Delimiter::Brace) => depth += 1,
@@ -111,30 +116,12 @@ impl<'a> Parser<'a> {
         )
     }
 
-    /// 関数の中に書いた関数。`fn`は、既に読んでいる。外側の関数の変数、型引数、`Self`は使えない
-    fn parse_local_fn(&mut self) {
+    /// 関数の中に書いた関数か定数。`fn`か`const`は、既に読んでいる。外側の関数の変数、型引数、`Self`は使えない
+    fn parse_local_item(&mut self, parse: fn(&mut Self) -> Function<'a>) {
         let begin = self.idx - 1;
-        let outer_names = self.outer_names.clone();
-        for scope in &self.functions {
-            let symbol_table = scope.func.symbol_table.borrow();
-            let variables = symbol_table.scopes.iter().flatten();
-            self.outer_names
-                .extend(variables.map(|obj| obj.borrow().name.clone()));
-        }
-        let type_params = std::mem::take(&mut self.type_params);
-        self.outer_names
-            .extend(type_params.iter().map(|param| param.name.clone()));
-        let functions = std::mem::take(&mut self.functions);
-        let loops = std::mem::take(&mut self.loops);
-        let item_blocks = std::mem::take(&mut self.item_blocks);
         let current_impl = self.current_impl.take();
-        let func = self.parse_item_fn();
+        let func = self.isolated(parse);
         self.current_impl = current_impl;
-        self.item_blocks = item_blocks;
-        self.loops = loops;
-        self.functions = functions;
-        self.type_params = type_params;
-        self.outer_names = outer_names;
         let item = Item {
             attrs: vec![],
             vis: Visibility::within(&self.current_mod),
@@ -166,7 +153,13 @@ impl<'a> Parser<'a> {
             new_empty_node()
         } else if self.check(TokenKind::Keyword(Keyword::Fn)) && self.is_item_fn(self.idx) {
             self.bump();
-            self.parse_local_fn();
+            self.parse_local_item(Self::parse_item_fn);
+            Node {
+                token: &self.tokens[begin..self.idx],
+                ..new_empty_node()
+            }
+        } else if self.eat_const() {
+            self.parse_local_item(Self::parse_item_const);
             Node {
                 token: &self.tokens[begin..self.idx],
                 ..new_empty_node()
@@ -214,8 +207,9 @@ impl<'a> Parser<'a> {
         let message = format!("`{}` cannot be used in a function", self.token_kind());
         e0000(self.here(), &message);
         if self.eat_keyword(Keyword::Pub) {
-            self.prev()
-                .help("functions in a function can be used only in the same block");
+            self.prev().help(
+                "the functions and constants in a function can be used only in the same block",
+            );
             return;
         }
         self.here().help("move it out of the function");

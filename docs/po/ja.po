@@ -686,8 +686,8 @@ msgid "[Operators](standard-trait.md#operators) such as `+` can only calculate w
 msgstr "`+`などの[演算子](standard-trait.md#演算子)で計算できるのは、同じ型の値同士だけです。`+=`のためのトレイトはなく、`+`と同じ`Add`を使います。"
 
 #: src/syntax/syntax.md
-msgid "In [patterns](pattern.md), names that start with an uppercase letter are variants of enums, and names that start with a lowercase letter are variables. A pattern that is never used is an error."
-msgstr "[パターン](pattern.md)では、大文字で始まる名前が列挙型の値、小文字で始まる名前が変数になります。使われることがないパターンは、エラーになります。"
+msgid "In [patterns](pattern.md), names that start with an uppercase letter are variants of enums or constants, and names that start with a lowercase letter are variables. A pattern that is never used is an error."
+msgstr "[パターン](pattern.md)では、大文字で始まる名前は列挙型の値か定数、小文字で始まる名前は変数になります。使われることのないパターンはエラーになります。"
 
 #: src/syntax/syntax.md
 msgid "[`?`](option-result.md#the--operator) does not convert the type of the error. Use `map_err` to convert it if the types are different."
@@ -708,6 +708,10 @@ msgstr "[`Iterator`](iterator.md)から、参照を取り出すことはでき�
 #: src/syntax/syntax.md
 msgid "[`HashMap`](../std/collections.html#hashmap) keeps the order in which the keys were added. Use `get_or_insert` instead of `entry`."
 msgstr "[`HashMap`](../std/collections.html#hashmap)は、キーを追加した順番を保ちます。`entry`の代わりに、`get_or_insert`を使ってください。"
+
+#: src/syntax/syntax.md
+msgid "[Constants](variable.md#constants) must have names in uppercase, and cannot call functions. A constant that contains an array and so on cannot be changed even through `&mut`. There is no `static`."
+msgstr "[定数](variable.md#定数)の名前は大文字にする必要があり、値には関数の呼び出しを書けません。配列などの入った定数は、`&mut`を使っても変更できません。`static`はありません。"
 
 #: src/syntax/syntax.md
 msgid "There are no labeled blocks. Use `loop` with [`break 'name value;`](control.md#while-and-loop) instead."
@@ -762,8 +766,8 @@ msgid "Some features of [traits](trait.md#not-supported-yet), such as `dyn` and 
 msgstr "[トレイト](trait.md#まだ対応していないこと)の一部。`dyn`や、型引数のあるトレイトなど"
 
 #: src/syntax/syntax.md
-msgid "`const` and `static`"
-msgstr "`const`、`static`"
+msgid "`const` in traits, and in the `impl` of a type with type parameters"
+msgstr "トレイトの中と、型引数のある型の`impl`の中の`const`"
 
 #: src/syntax/data-types.md
 msgid "All primitive types of Adelie correspond to .NET types."
@@ -940,10 +944,6 @@ msgstr ""
 "型を指定しない場合は、値の使い方から[推論](type-inference.md)します。使い方からも決まらない場合は`i32`になります。"
 
 #: src/syntax/data-types.md
-msgid "A literal that is out of range is a compile error."
-msgstr "範囲に入らないリテラルは、コンパイルエラーになります。"
-
-#: src/syntax/data-types.md
 msgid "`b'a'` is the `u8` value of an ASCII character. It is useful for processing bytes."
 msgstr "`b'a'`は、ASCIIの文字を表す`u8`の値です。バイト列を処理する時に使えます。"
 
@@ -962,6 +962,10 @@ msgstr "\"{a} {b} {c} {d}\""
 #: src/syntax/data-types.md
 msgid "// 42 3000000000 42 200\n"
 msgstr "// 42 3000000000 42 200\n"
+
+#: src/syntax/data-types.md
+msgid "The smallest and the largest values of each type are `MIN` and `MAX`, such as `i32::MAX`. A literal that is out of range is a compile error."
+msgstr "それぞれの型の最小値と最大値は、`i32::MAX`のように、`MIN`と`MAX`で表せます。範囲外のリテラルはコンパイルエラーになります。"
 
 #: src/syntax/data-types.md
 #: src/syntax/type-inference.md
@@ -1311,8 +1315,8 @@ msgid "// 55\n"
 msgstr "// 55\n"
 
 #: src/syntax/data-types.md
-msgid "// [3, 2, 1]\n"
-msgstr "// [3, 2, 1]\n"
+msgid "// 3, 2, 1\n"
+msgstr "// 3, 2, 1\n"
 
 #: src/syntax/data-types.md
 msgid "Tuples can be compared with `==` and `<`, if all of their values can. The order is determined by the first values that are different, so `(1, 9) < (2, 0)` is `true`."
@@ -1574,8 +1578,8 @@ msgid "Write the elements in `[ ]`. `[x; N]` creates an array that repeats `x` `
 msgstr "要素を`[ ]`の中に並べて書きます。`[x; N]`は、`x`を`N`個繰り返した配列を作ります。`x`は1回だけ計算し、その型は[`Copy`](standard-trait.md#copy)でなければなりません。"
 
 #: src/syntax/data-types.md
-msgid "The length must be an integer literal. If it is decided when the program runs, use [`Vec`](#vec-type)."
-msgstr "長さは、整数のリテラルで書きます。実行する時に長さが決まる場合は、[`Vec`](#vec型)を使います。"
+msgid "The length must be an `i32` value that is decided when the program is compiled: a literal, a [constant](variable.md#constants), or a calculation with them. If it is decided when the program runs, use [`Vec`](#vec-type)."
+msgstr "長さは、リテラル、[定数](variable.md#定数)、それらの計算のように、コンパイルする時に決まる`i32`の値でなければいけません。実行する時に決まる場合は、[`Vec`](#vec型)を使います。"
 
 #: src/syntax/data-types.md
 msgid "An element can also be an array."
@@ -1888,6 +1892,55 @@ msgid ""
 msgstr ""
 "スコープ毎に現れた同名の変数は前の変数を覆い隠します。  \n"
 "また、変数の型は同一である必要はありません。"
+
+#: src/syntax/variable.md
+#: src/syntax/pattern.md
+msgid "Constants"
+msgstr "定数"
+
+#: src/syntax/variable.md
+msgid "A value that never changes, and is decided when the program is compiled, can be named with `const`. Unlike variables, constants can be declared outside of functions, and used before the declaration."
+msgstr "コンパイルする時に決まり、変わることのない値には、`const`で名前を付けられます。変数とは違い、関数の外でも宣言でき、宣言より前でも使えます。"
+
+#: src/syntax/variable.md
+msgid "\"Adelie \""
+msgstr "\"Adelie \""
+
+#: src/syntax/variable.md
+msgid "\"0.1\""
+msgstr "\"0.1\""
+
+#: src/syntax/variable.md
+msgid "\"{TITLE}: {}\""
+msgstr "\"{TITLE}: {}\""
+
+#: src/syntax/variable.md
+msgid "// Adelie 0.1: 1600\n"
+msgstr "// Adelie 0.1: 1600\n"
+
+#: src/syntax/variable.md
+msgid "The type cannot be omitted."
+msgstr "型は省略できません。"
+
+#: src/syntax/variable.md
+msgid "The name must be in uppercase, such as `MAX_SIZE`, so that constants can be distinguished from variables in [patterns](pattern.md#constants)."
+msgstr "名前は、`MAX_SIZE`のように大文字にします。[パターン](pattern.md#定数)の中で、変数と区別するためです。"
+
+#: src/syntax/variable.md
+msgid "The value can be made of literals, operators, `as`, other constants, the constants of .NET, and the arrays, tuples, structs and enums that contain them. Functions cannot be called. If the value needs them, write a function that returns the value instead."
+msgstr "値には、リテラル、演算子、`as`、他の定数、.NETの定数と、それらを入れた配列、タプル、構造体、列挙型を書けます。関数は呼び出せません。関数が必要な場合は、代わりに、値を返す関数を書きます。"
+
+#: src/syntax/variable.md
+msgid "If the calculation overflows or divides a number by zero, it is a compile error."
+msgstr "計算の結果が型の範囲に入らない場合や、0で割った場合は、コンパイルエラーになります。"
+
+#: src/syntax/variable.md
+msgid "As with functions, write `pub` to use the constant in other [modules](module.md), and import it with `use`."
+msgstr "他の[モジュール](module.md)から使う場合は、関数と同じように、`pub`を付けて、`use`で取り込みます。"
+
+#: src/syntax/variable.md
+msgid "Constants can also be declared in functions, and in the `impl` of a type without type parameters."
+msgstr "定数は、関数の中や、型引数のない型の`impl`の中にも宣言できます。"
 
 #: src/syntax/variable.md
 msgid "Unused variables"
@@ -2253,11 +2306,16 @@ msgstr "`while`は、条件が`true`の間、繰り返します。`loop`は、`b
 msgid "See [Pattern matching](pattern.md#if-let-and-while-let) for `while let`."
 msgstr "`while let`は、[パターンマッチ](pattern.md#if-letとwhile-let)で説明します。"
 
+#: src/syntax/variable.md
 #: src/syntax/control.md
 #: src/syntax/trait.md
 #: src/syntax/iterator.md
 msgid "// 10\n"
 msgstr "// 10\n"
+
+#: src/syntax/variable.md
+msgid "The value is copied each time you use it, so changing the copy does not change the constant. The constant itself cannot be changed. If you only read the elements, or pass a reference such as `&PRIMES`, the value is not copied."
+msgstr "値は使うたびに複製されるので、複製した値を変更しても、定数は変わりません。定数そのものは変更できません。要素を読むだけの場合や、`&PRIMES`のように参照を渡す場合は、複製されません。"
 
 #: src/syntax/control.md
 msgid "break and continue"
@@ -2391,6 +2449,7 @@ msgstr ""
 "プログラムを終了する場合など、呼び出し元に戻らない関数の戻り値は、「`!`」と書きます。  \n"
 "どの型の値が必要な場所でも呼び出すことができます。"
 
+#: src/syntax/variable.md
 #: src/syntax/function.md
 #: src/syntax/closure.md
 #: src/syntax/struct.md
@@ -2401,6 +2460,10 @@ msgstr ""
 #: src/syntax/dotnet-library.md
 msgid "// 2\n"
 msgstr "// 2\n"
+
+#: src/syntax/variable.md
+msgid "There is no `static`. To share a value that changes, pass it to the functions that need it."
+msgstr "`static`はありません。変わる値を共有する場合は、必要な関数に渡してください。"
 
 #: src/syntax/function.md
 #: src/sample/calculator.md
@@ -2639,6 +2702,7 @@ msgstr ""
 "メソッド、コンストラクタ、`Vec::new`と、オーバーロードされた.NETのメソッドは、値として使えません。クロージャの中で呼び出してください。"
 
 #: src/syntax/data-types.md
+#: src/syntax/variable.md
 #: src/syntax/closure.md
 #: src/syntax/iterator.md
 #: src/syntax/dotnet-library.md
@@ -2739,6 +2803,10 @@ msgstr "`値.関数名()`で呼び出す。値を[移動](ownership.md)する"
 #: src/syntax/struct.md
 msgid "Use a method that receives `self` without `&` to take a value out and return it, or to change the value and return it. If the type does not implement [`Copy`](standard-trait.md#copy), the original variable cannot be used after the call. With `mut self`, the method can change the value it received."
 msgstr "`&`のない`self`を受け取るメソッドは、値を取り出して返す場合や、値を作り替えて返す場合に使います。[`Copy`](standard-trait.md#copy)を実装していない型の場合、呼び出した後は、元の変数を使えません。`mut self`と書くと、受け取った値を変更できます。"
+
+#: src/syntax/struct.md
+msgid "Constants related to the type can also be written in `impl`. See [Constants](variable.md#constants)."
+msgstr "`impl`には、型に関係する定数も書けます。詳しくは[定数](variable.md#定数)を見てください。"
 
 #: src/syntax/data-types.md
 #: src/syntax/closure.md
@@ -3151,6 +3219,14 @@ msgid "The values in the range. They can be used with numeric types and the char
 msgstr "範囲の中の値。数値型と文字型で使える"
 
 #: src/syntax/pattern.md
+msgid "`MAX`, `Self::MAX`"
+msgstr "`MAX`、`Self::MAX`"
+
+#: src/syntax/pattern.md
+msgid "The value of the [constant](#constants)"
+msgstr "[定数](#定数)の値"
+
+#: src/syntax/pattern.md
 msgid "`Color::Red`"
 msgstr "`Color::Red`"
 
@@ -3207,8 +3283,8 @@ msgid "The values that match either of the patterns"
 msgstr "どちらかのパターンに当てはまる値"
 
 #: src/syntax/pattern.md
-msgid "Names that start with an uppercase letter are variants of enums, and names that start with a lowercase letter are variables."
-msgstr "大文字で始まる名前は列挙型の値、小文字で始まる名前は変数になります。"
+msgid "Names that start with an uppercase letter are variants of enums or constants, and names that start with a lowercase letter are variables."
+msgstr "大文字で始まる名前は列挙型の値か定数、小文字で始まる名前は変数になります。"
 
 #: src/syntax/pattern.md
 msgid "If you write `if condition` after the pattern, it matches only if the condition is also true. The condition can only read the value and the variables of the pattern. It cannot change or move them, because the next patterns are checked with the same value if the condition is false."
@@ -3240,6 +3316,30 @@ msgstr "\"B\""
 #: src/syntax/pattern.md
 msgid "\"C\""
 msgstr "\"C\""
+
+#: src/syntax/pattern.md
+msgid "A [constant](variable.md#constants) in a pattern matches the same value. It can also be used at the ends of a range. The type of the constant must be a number, a character, `bool`, `string` or an enum whose variants have no fields."
+msgstr "パターンに書いた[定数](variable.md#定数)は、同じ値に当てはまります。範囲の両端にも使えます。使えるのは、数値、文字、`bool`、`string`と、フィールドのない列挙型の定数です。"
+
+#: src/syntax/pattern.md
+msgid "\"freezing\""
+msgstr "\"freezing\""
+
+#: src/syntax/pattern.md
+msgid "\"ice\""
+msgstr "\"ice\""
+
+#: src/syntax/pattern.md
+msgid "\"water\""
+msgstr "\"water\""
+
+#: src/syntax/pattern.md
+msgid "\"steam\""
+msgstr "\"steam\""
+
+#: src/syntax/pattern.md
+msgid "// water\n"
+msgstr "// water\n"
 
 #: src/syntax/pattern.md
 #: src/syntax/generics.md
@@ -3541,6 +3641,10 @@ msgstr "\"{a} {b}\""
 #: src/syntax/data-types.md
 msgid "// 3.14 1500\n"
 msgstr "// 3.14 1500\n"
+
+#: src/syntax/data-types.md
+msgid "There are constants such as `f64::PI`, `f64::INFINITY` and `f64::NAN`. See [f64](../std/primitive/f64.html)."
+msgstr "`f64::PI`、`f64::INFINITY`、`f64::NAN`などの定数があります。詳しくは[f64](../std/primitive/f64.html)を見てください。"
 
 #: src/syntax/pattern.md
 msgid "// 1 3\n"

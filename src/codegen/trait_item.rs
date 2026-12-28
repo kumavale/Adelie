@@ -1,5 +1,6 @@
 //! トレイトと、その実装のコード生成
 
+use crate::codegen::constant::gen_constant;
 use crate::codegen::il::{Il, IlClass, IlClassKind, IlFunc, IlFuncKind};
 use crate::codegen::inst::{IlMethod, Inst};
 use crate::codegen::item::{
@@ -335,31 +336,47 @@ pub(super) fn gen_trait_functions<'f, 'a: 'f>(
 ) -> Vec<IlFunc> {
     let mut il_funcs = vec![];
     for func in funcs {
-        // `impl`は、対象の型とは別のモジュールに書いてもよい
-        program.current_mod.replace(func.path.clone());
-        program.closures.replace(func.closures.clone());
-        program
-            .bounds
-            .replace([func.impl_bounds.as_slice(), &func.bounds].concat());
-        let extends_reference = (func.extends.as_ref()).is_some_and(|ty| !ty.is_valuetype());
-        program
-            .takes_self_value
-            .set(extends_reference && func.self_value().is_none());
-        let returns_unit = func.rettype.is_type(&Type::Unit) && returns_value(func);
-        // コード生成は型検査が成功していることを前提にしている
-        if check_function(program, func).is_some() {
-            program.returns_unit.set(returns_unit);
-            begin_sizes(program, Some(func));
-            il_funcs.extend(gen_function(program, func, name(func)));
-            il.classes.extend(gen_closures(program));
-            begin_sizes(program, None);
-            program.returns_unit.set(false);
+        if func.is_const {
+            il_funcs.extend(gen_constant(program, il, func, name(func)));
+            continue;
         }
-        program.callables.take();
-        program.pending_closures.take();
-        program.projections.take();
-        program.created_closures.take();
-        program.bounds.take();
+        within_function(program, func, || {
+            let returns_unit = func.rettype.is_type(&Type::Unit) && returns_value(func);
+            // コード生成は型検査が成功していることを前提にしている
+            if check_function(program, func).is_some() {
+                program.returns_unit.set(returns_unit);
+                begin_sizes(program, Some(func));
+                il_funcs.extend(gen_function(program, func, name(func)));
+                il.classes.extend(gen_closures(program));
+                begin_sizes(program, None);
+                program.returns_unit.set(false);
+            }
+        });
     }
     il_funcs
+}
+
+/// `func`の型検査とコード生成をする`f`を、そのための準備をしてから呼び出す
+pub(super) fn within_function<'a, T>(
+    program: &Program<'a>,
+    func: &Function<'a>,
+    f: impl FnOnce() -> T,
+) -> T {
+    // `impl`は、対象の型とは別のモジュールに書いてもよい
+    program.current_mod.replace(func.path.clone());
+    program.closures.replace(func.closures.clone());
+    program
+        .bounds
+        .replace([func.impl_bounds.as_slice(), &func.bounds].concat());
+    let extends_reference = (func.extends.as_ref()).is_some_and(|ty| !ty.is_valuetype());
+    program
+        .takes_self_value
+        .set(extends_reference && func.self_value().is_none());
+    let result = f();
+    program.callables.take();
+    program.pending_closures.take();
+    program.projections.take();
+    program.created_closures.take();
+    program.bounds.take();
+    result
 }

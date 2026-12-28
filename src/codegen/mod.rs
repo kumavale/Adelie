@@ -3,6 +3,7 @@
 mod builtin;
 mod call;
 mod check;
+pub mod constant;
 mod control;
 pub mod drops;
 mod equality;
@@ -24,6 +25,7 @@ mod variable;
 
 use crate::codegen::builtin::gen_il_builtin;
 use crate::codegen::call::{gen_il_call, gen_il_lambda, gen_il_method};
+use crate::codegen::constant::gen_il_constant;
 use crate::codegen::control::{
     break_label, continue_label, gen_il_block, gen_il_if, gen_il_jump, gen_il_let_pattern,
     gen_il_loop, gen_il_match, gen_il_return, gen_il_semi, gen_il_while,
@@ -48,7 +50,7 @@ use crate::error::Result;
 use crate::program::Program;
 use crate::program::callee::DELEGATE_METHOD;
 use crate::program::types::{RRType, Type};
-use crate::syntax::ast::{Access, Node, NodeKind, UnaryOpKind};
+use crate::syntax::ast::{Access, Node, NodeKind, PathValue, UnaryOpKind};
 
 /// 式や文のILを出力する。型検査が成功していることを前提にしている。
 /// `access`によっては、値ではなくアドレスを積む。`()`型の値は積まない
@@ -140,7 +142,16 @@ pub fn gen_il(node: Node, p: &Program, access: Access) -> Result<RRType> {
         NodeKind::Tuple { items } => gen_il_tuple(p, items),
         NodeKind::Repeat { ty, value, len } => gen_il_repeat(token, p, ty, *value, len),
         NodeKind::ArrayRef { expr, idx, .. } => gen_il_array_ref(p, access, *expr, *idx),
-        NodeKind::Path { value, .. } => gen_il_path(token, p, value.take().unwrap()),
+        NodeKind::Path { value, .. } => {
+            // 定数の値を計算する時に、もう1度使う
+            let value = value.borrow().clone().unwrap();
+            match value {
+                PathValue::Constant(constant) => {
+                    gen_il_constant(token, p, &constant, access, is_read)
+                }
+                value => gen_il_path(token, p, value),
+            }
+        }
         NodeKind::Block { stmts } => gen_il_block(p, stmts),
         NodeKind::If { cond, then, els } => gen_il_if(token, p, *cond, *then, els),
         NodeKind::Match {

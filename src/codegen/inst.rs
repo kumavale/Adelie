@@ -165,6 +165,8 @@ pub enum Inst {
     Ldfld(IlField),
     Ldflda(IlField),
     Ldsfld(IlField),
+    Ldsflda(IlField),
+    Stsfld(IlField),
     Stfld(IlField),
 
     // 関数
@@ -263,7 +265,12 @@ impl Inst {
             | Inst::Newarr(ty)
             | Inst::Stelem(ty)
             | Inst::Constrained(ty) => convert(ty),
-            Inst::Ldfld(field) | Inst::Ldflda(field) | Inst::Ldsfld(field) | Inst::Stfld(field) => {
+            Inst::Ldfld(field)
+            | Inst::Ldflda(field)
+            | Inst::Ldsfld(field)
+            | Inst::Ldsflda(field)
+            | Inst::Stfld(field)
+            | Inst::Stsfld(field) => {
                 convert(&mut field.ty);
                 convert(&mut field.owner);
             }
@@ -354,6 +361,8 @@ impl fmt::Display for Inst {
             Inst::Ldfld(field) => write!(f, "ldfld {field}"),
             Inst::Ldflda(field) => write!(f, "ldflda {field}"),
             Inst::Ldsfld(field) => write!(f, "ldsfld {field}"),
+            Inst::Ldsflda(field) => write!(f, "ldsflda {field}"),
+            Inst::Stsfld(field) => write!(f, "stsfld {field}"),
             Inst::Stfld(field) => write!(f, "stfld {field}"),
             Inst::Call(method) => write!(f, "call {method}"),
             Inst::Callvirt(method) => write!(f, "callvirt {method}"),

@@ -171,7 +171,7 @@ fn pattern() {
     check_main(
         "match E::A { B(x) => {} _ => {} }",
         &[
-            "cannot find the enum value or the struct `B` in this scope",
+            "cannot find the enum value, the struct or the constant `B` in this scope",
             "help: write the name of the enum: `E::B`",
         ],
     );

@@ -5,7 +5,7 @@ use crate::dotnet::assembly::strip_arity;
 use crate::program::class::ClassKind;
 use crate::program::dll::{Dll, DllOrigin};
 use crate::standard::is_std;
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::fmt;
 use std::rc::Rc;
 
@@ -120,7 +120,7 @@ pub enum Type {
     Vec(RRType),
     /// `[T; N]`。ILでは.NETの配列になるので、長さはプログラムの中だけで区別する。
     /// 標準ライブラリに書く`[T; _]`の場合は、長さが`None`になり、どの長さの配列も表す
-    Array(RRType, Option<usize>),
+    Array(RRType, Option<ArrayLen>),
     /// .NETの配列。ライブラリの関数の引数と戻り値だけに使う。`Vec`と相互に変換し、`Array`はそのまま渡す
     ForeignArray(RRType),
     /// .NETの`System.Action`。中身は、仮引数の型。ライブラリの関数の引数と戻り値だけに使う。
@@ -426,7 +426,7 @@ impl Type {
             Type::Box(ty) => Type::Box(map(ty)),
             Type::Owned(ty) => Type::Owned(map(ty)),
             Type::Vec(ty) => Type::Vec(map(ty)),
-            Type::Array(ty, len) => Type::Array(map(ty), *len),
+            Type::Array(ty, len) => Type::Array(map(ty), len.clone()),
             Type::ForeignArray(ty) => Type::ForeignArray(map(ty)),
             Type::Ptr(kind, ty) => Type::Ptr(*kind, map(ty)),
             Type::Action(kind, params) => Type::Action(*kind, map_all(params)),
@@ -655,6 +655,33 @@ pub enum Float {
 
 pub type FloatLit = String;
 
+/// 配列の長さ。`[T; N]`のように定数を書いた場合は、全てのファイルを解析した後で、`N`の値に決まる
+#[derive(Clone, Debug, Default)]
+pub struct ArrayLen(Rc<Cell<Option<usize>>>);
+
+impl ArrayLen {
+    pub fn new(len: usize) -> Self {
+        ArrayLen(Rc::new(Cell::new(Some(len))))
+    }
+
+    pub fn set(&self, len: usize) {
+        self.0.set(Some(len));
+    }
+
+    /// まだ決まっていない場合と、エラーで決まらなかった場合は`0`
+    pub fn get(&self) -> usize {
+        self.0.get().unwrap_or_default()
+    }
+}
+
+impl PartialEq for ArrayLen {
+    fn eq(&self, other: &Self) -> bool {
+        Rc::ptr_eq(&self.0, &other.0) || self.0.get().is_some_and(|len| Some(len) == other.0.get())
+    }
+}
+
+impl Eq for ArrayLen {}
+
 /// `{:#}`では、型があるモジュールか、自作の`.dll`も表示する
 impl fmt::Display for Type {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
@@ -672,7 +699,7 @@ impl fmt::Display for Type {
                 write!(f, "[")?;
                 fmt::Display::fmt(&t.get_type(), f)?;
                 match len {
-                    Some(len) => write!(f, "; {len}]"),
+                    Some(len) => write!(f, "; {}]", len.get()),
                     None => write!(f, "; _]"),
                 }
             }

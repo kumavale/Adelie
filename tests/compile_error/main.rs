@@ -6,6 +6,7 @@ mod borrow;
 mod box_content;
 mod closure;
 mod collections;
+mod constant;
 mod definitions;
 mod derive;
 mod disposable;

@@ -418,6 +418,12 @@ pub(super) fn typing_call(
                 find_constructor(p.at(token), path, &def, Some(Delimiter::Parenthesis))?;
             return typing_constructor(token, st, p, path, constructor, args, callee);
         }
+        Ok(Def::Fn(func) | Def::AssociatedFn(_, func)) if func.is_const => {
+            let (at, name) = (p.at(token), path.name());
+            e0000(at, &format!("`{name}` is a constant, not a function"));
+            at.help(&format!("remove the parentheses: `{name}`"));
+            return Err(());
+        }
         Ok(def) => p
             .callees(path, &def)
             .ok_or_else(|| e0013(p.at(token), path.name()))?,

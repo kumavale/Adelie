@@ -13,7 +13,7 @@ use crate::program::class::LangType;
 use crate::program::member::Callable;
 use crate::program::object::{Object, SymbolTable};
 use crate::program::resolve::{Def, NameKind, wrong_arity};
-use crate::program::types::{MAX_FN_PARAMS, Numeric, RRType, Type};
+use crate::program::types::{ArrayLen, MAX_FN_PARAMS, Numeric, RRType, Type};
 use crate::program::{Declaration, Program};
 use crate::standard::is_std;
 use crate::syntax::ast::{Access, INDEX_METHOD, Node, NodeKind, Path, PathValue};
@@ -233,7 +233,7 @@ pub(super) fn typing_array(
             return Err(());
         }
     }
-    Ok(RRType::new(Type::Array(ty, Some(len))))
+    Ok(RRType::new(Type::Array(ty, Some(ArrayLen::new(len)))))
 }
 
 /// `(a, b)`
@@ -257,7 +257,7 @@ pub(super) fn typing_repeat(
     p: &Program,
     ty: RRType,
     value: Node,
-    len: usize,
+    len: ArrayLen,
 ) -> Result<RRType> {
     let value_ty = typing(value, st, p, Access::Value)?;
     type_inference_both(p, &ty, &value_ty);
@@ -322,7 +322,8 @@ pub(super) fn typing_array_ref(
         return Err(());
     }
     if let (Type::Array(_, Some(len)), Some(index)) = (&ty, constant)
-        && !(0..*len as i128).contains(&index)
+        && let len = len.get()
+        && !(0..len as i128).contains(&index)
     {
         e0000(
             p.at(idx_token),
@@ -369,6 +370,15 @@ pub(super) fn typing_path(
             let field = field.instantiate(&args);
             let ty = field.ty.clone();
             (PathValue::StaticField(field), ty)
+        }
+        Def::Fn(func) | Def::AssociatedFn(_, func) if func.is_const => {
+            if let Some(generics) = path.generics_from_end(0) {
+                e0000(at, &wrong_arity(path.name(), &[0], generics.len()));
+                return Err(());
+            }
+            let constant = p.constant(&func).ok_or(())?;
+            let ty = RRType::new(constant.ty.clone());
+            (PathValue::Constant(constant), ty)
         }
         def => {
             if let Def::Constructor(..) = def {

@@ -3,6 +3,7 @@
 mod assign;
 pub mod attribute;
 mod condition;
+mod constant;
 mod control;
 mod expr;
 mod format;
@@ -17,6 +18,7 @@ mod traits;
 mod types;
 
 use crate::analysis::unused::NamedVariable;
+use crate::codegen::constant::evaluate_constants;
 use crate::embed::Embedder;
 use crate::error::{Errors, FatalError, Location, e0000, e0001, e0003};
 use crate::program::Program;
@@ -28,7 +30,7 @@ use crate::program::namespace::{Import, Visibility};
 use crate::program::object::Object;
 use crate::program::resolve::named_type::NamedType;
 use crate::program::traits::TraitImpl;
-use crate::program::types::{RRType, Type, TypeParam};
+use crate::program::types::{ArrayLen, RRType, Type, TypeParam};
 use crate::source::Source;
 use crate::standard::STD_MODULE;
 use crate::syntax::ast::{Node, NodeKind, Path};
@@ -60,6 +62,8 @@ pub struct Parser<'a> {
     local_items: Vec<(Vec<String>, Item<'a>)>, // 関数の中に書いた関数と、書いたブロック
     item_blocks: Vec<ItemBlock>, // 解析中の、`use`か関数があるブロック。関数の中の関数の、外側のものは含まない
     used_outer_names: Vec<OuterName<'a>>,
+    /// リテラルではない、配列の長さを計算する定数。全てのファイルを解析した後で計算する
+    array_lens: Vec<(ArrayLen, Rc<Function<'a>>)>,
     current_impl: Option<Impl<'a>>,
     current_class: Vec<String>,
     current_mod: Vec<String>, // `extern`の中の場合は`FOREIGN_MODULE`、`use`か関数があるブロックの中の場合は`block_name`を含む
@@ -164,6 +168,7 @@ impl<'a> Parser<'a> {
             local_items: vec![],
             item_blocks: vec![],
             used_outer_names: vec![],
+            array_lens: vec![],
             current_impl: None,
             current_class: vec![],
             current_mod: vec![],
@@ -255,6 +260,10 @@ impl<'a> Parser<'a> {
         self.check_impls();
         self.check_variable_names(&program);
         self.check_recursive_structs(&program);
+        // 型の誤りがあると、値を計算できない
+        if !self.errors.borrow().any_deny() {
+            evaluate_constants(&program, &std::mem::take(&mut self.array_lens));
+        }
         program.check_traits(false);
         self.check_main(&program);
         program.variables = std::mem::take(&mut self.variables);

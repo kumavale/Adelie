@@ -49,11 +49,15 @@ impl<'a> Parser<'a> {
     pub(super) fn check_variable_names(&self, program: &Program<'a>) {
         for (path, token) in &self.uppercase_variables {
             let def = program.find_def(path, NameKind::Value);
-            if let Ok(Def::Variant(..) | Def::Constructor(..)) = def {
+            let kind = match &def {
+                Ok(Def::Variant(..) | Def::Constructor(..)) => Some("a value of an enum"),
+                Ok(Def::Fn(func)) if func.is_const => Some("a constant"),
+                _ => None,
+            };
+            if let Some(kind) = kind {
                 let at = Location::new(&self.errors, token);
                 let name = path.name();
-                let message = format!("`{name}` is a value of an enum, not a variable");
-                e0000(at, &message);
+                e0000(at, &format!("`{name}` is {kind}, not a variable"));
                 at.help("use another name for the variable, or `match` to compare the value");
             }
         }

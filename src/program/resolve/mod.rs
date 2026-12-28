@@ -33,7 +33,7 @@ use std::rc::Rc;
 pub enum NameKind {
     /// モジュールと型
     Type,
-    /// 関数と、`enum`の値
+    /// 関数、定数、`enum`の値
     Value,
 }
 
@@ -113,6 +113,7 @@ impl Def<'_> {
             Def::Class(cl) if cl.borrow().kind == ClassKind::Struct => "struct",
             Def::Class(_) => "class",
             Def::Enum(_) => "enum",
+            Def::Fn(func) | Def::AssociatedFn(_, func) if func.is_const => "constant",
             Def::Fn(_) => "function",
             Def::Trait(_) => "trait",
             Def::AssociatedFn(..) | Def::LangFn(_) | Def::LibraryFn(..) | Def::TraitFn(..) => {

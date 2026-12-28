@@ -788,7 +788,9 @@ impl<'t> Solver<'_, 't> {
         let (holder, loan) = found.min_by_key(|(holder, _)| match self.body.locals[*holder] {
             Local::Iterated | Local::Matched => 0,
             Local::Variable(_) | Local::Captured(_) => 1,
-            Local::Temporary { .. } | Local::Value | Local::Outside { .. } => 2,
+            Local::Temporary { .. } | Local::Constant(_) | Local::Value | Local::Outside { .. } => {
+                2
+            }
         })?;
         let next = (position.block, position.next);
         if access == Access::End

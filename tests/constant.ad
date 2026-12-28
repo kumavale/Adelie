@@ -1,0 +1,222 @@
+// `const`で宣言する定数
+
+const WIDTH: i32 = 3;
+// 宣言の順番は関係ない
+const AREA: i32 = WIDTH * HEIGHT;
+const HEIGHT: i32 = WIDTH * 2 + 1;
+const NAME: string = "Adelie" + "!";
+const RATE: f64 = 1.0 / 4.0;
+const SMALL: f32 = 0.1f32 + 0.2;
+const LETTER: char = 'x';
+const IS_WIDE: bool = WIDTH > 2 && !(HEIGHT == 0) || false;
+const BIG: u64 = 18446744073709551615;
+const MASK: u8 = !0b1111 & 0xff;
+const LOWEST: i32 = 1 << 31;
+const NEGATIVE: i32 = -7 / 2 * 10 + -7 % 3;
+const DAY: System::DayOfWeek = System::DayOfWeek::Friday;
+
+const TABLE: [i32; WIDTH] = [1, 2, 3];
+const GRID: [i32; WIDTH * HEIGHT] = [7; AREA];
+const PAIR: (i32, string) = (WIDTH, NAME);
+const NESTED: [[i32; 2]; 2] = [[1, 2], [3, 4]];
+const SOME: Option<i32> = Some(WIDTH);
+const NONE: Option<i32> = None;
+
+#[derive(Copy, Debug, Eq)]
+enum Color {
+    Red,
+    Green,
+}
+
+const DEFAULT: Color = Color::Green;
+
+#[derive(Eq)]
+enum Shape {
+    Empty,
+    Square(i32),
+}
+
+const SHAPE: Shape = Shape::Square(5);
+const EMPTY: Shape = Shape::Empty;
+
+#[derive(Copy, Debug, Eq)]
+struct Point {
+    x: i32,
+    y: i32,
+}
+
+impl Point {
+    pub const ORIGIN: Point = Point { x: 0, y: 0 };
+    pub const RIGHT: Point = Point { x: 1, ..Self::ORIGIN };
+    const LIMIT: i32 = 10;
+
+    fn is_inside(&self) -> bool {
+        self.x < Self::LIMIT
+    }
+
+    fn add(self, other: Point) -> Point {
+        Point { x: self.x + other.x, y: self.y + other.y }
+    }
+}
+
+// 同じ名前の定数を、別々の型に書ける
+struct Board {
+    cells: [i32; Board::SIZE],
+}
+
+impl Board {
+    pub const SIZE: i32 = AREA + 1;
+    pub const ORIGIN: [i32; 1] = [100];
+
+    fn new() -> Board {
+        Board { cells: [0; Self::SIZE] }
+    }
+}
+
+struct Config {
+    name: string,
+    width: i32,
+    table: [i32; 2],
+}
+
+const CONFIG: Config = Config { name: "default", width: 80, table: [1, 2] };
+const WIDE: Config = Config { width: 100 + CONFIG_EXTRA, ..CONFIG };
+const CONFIG_EXTRA: i32 = 20;
+
+mod shapes {
+    pub const SIDES: i32 = super::WIDTH + 1;
+
+    pub mod inner {
+        pub(crate) const CORNERS: i32 = super::SIDES;
+    }
+}
+
+use shapes::SIDES;
+use shapes::inner::CORNERS as ALL_CORNERS;
+
+fn kind(n: i32) -> string {
+    match n {
+        WIDTH => "width",
+        HEIGHT | AREA => "other size",
+        0..WIDTH => "small",
+        Point::LIMIT..=20 => "large",
+        i32::MIN..0 => "negative",
+        i32::MAX => "max",
+        _ => "other",
+    }
+}
+
+fn table() -> &[i32; 3] {
+    &TABLE
+}
+
+fn total(values: &[i32; 3]) -> i32 {
+    values[0] + values[1] + values[2]
+}
+
+fn width_of(config: Config) -> i32 {
+    config.width
+}
+
+fn wrap<T: Display>(value: T) -> string {
+    const OPEN: string = "<";
+    const CLOSE: [string; 1] = [">"];
+    OPEN + value.to_string() + CLOSE[0]
+}
+
+fn main() {
+    // 計算
+    assert_eq!((3, 7, 21), (WIDTH, HEIGHT, AREA));
+    assert_eq!("Adelie!", NAME);
+    assert_eq!(0.25, RATE);
+    assert_eq!(0.1f32 + 0.2, SMALL);
+    assert_eq!(('x', true), (LETTER, IS_WIDE));
+    assert_eq!((18446744073709551615, 240), (BIG, MASK));
+    assert_eq!((-2147483648, -31), (LOWEST, NEGATIVE));
+    assert_eq!("3 Adelie! 0.25", format!("{WIDTH} {NAME} {}", RATE));
+    assert!(DAY == System::DayOfWeek::Friday);
+    assert_eq!(-3, -WIDTH);
+
+    // 配列など
+    assert_eq!((1, 3, 21, 7), (TABLE[0], TABLE.len(), GRID.len(), GRID[20]));
+    assert_eq!((3, "Adelie!"), (PAIR.0, PAIR.1));
+    let (first, second) = PAIR;
+    assert_eq!((3, "Adelie!"), (first, second));
+    assert_eq!(4, NESTED[1][1]);
+    assert_eq!((3, true), (SOME.unwrap(), NONE.is_none()));
+    assert_eq!(Color::Green, DEFAULT);
+    match &SHAPE {
+        Shape::Square(size) => assert_eq!(5, *size),
+        Shape::Empty => panic!("empty"),
+    }
+    assert!(SHAPE != EMPTY);
+
+    // 値を使うたびに複製するので、変更しても定数は変わらない
+    let mut copy = TABLE;
+    copy[0] = 100;
+    assert_eq!((100, 1), (copy[0], TABLE[0]));
+    let mut point = Point::ORIGIN;
+    point.x = 5;
+    assert_eq!((5, 0), (point.x, Point::ORIGIN.x));
+    assert_eq!(160, width_of(CONFIG) + width_of(CONFIG));
+
+    // 参照を渡す場合は複製しない
+    assert_eq!((6, 3), (total(&TABLE), table()[2]));
+    let row = &NESTED[1];
+    assert_eq!(3, row[0]);
+    let mut sum = 0;
+    for value in &TABLE {
+        sum += *value;
+    }
+    for value in TABLE {
+        sum += value;
+    }
+    assert_eq!(12, sum);
+    let at = |i: i32| TABLE[i];
+    assert_eq!(2, at(1));
+    assert_eq!(1, CONFIG.table[0]);
+
+    // `impl`の中の定数
+    assert_eq!((0, 1), (Point::ORIGIN.x, Point::RIGHT.x));
+    assert!(Point::RIGHT.is_inside());
+    assert_eq!(Point { x: 2, y: 0 }, Point::RIGHT.add(Point::RIGHT));
+    assert_eq!((22, 100), (Board::new().cells.len(), Board::ORIGIN[0]));
+    assert_eq!(("default", 120, 2), (WIDE.name, WIDE.width, WIDE.table[1]));
+    let config = Config { width: 1, ..CONFIG };
+    assert_eq!(("default", 1), (config.name, config.width));
+
+    // モジュール
+    assert_eq!((4, 4, 4), (SIDES, shapes::SIDES, ALL_CORNERS));
+
+    // パターン
+    assert_eq!(("width", "other size", "other size"), (kind(3), kind(7), kind(21)));
+    assert_eq!(("small", "large", "negative"), (kind(1), kind(10), kind(-5)));
+    assert_eq!(("max", "other"), (kind(i32::MAX), kind(9)));
+    assert!(matches!("Adelie!", NAME));
+    assert!(matches!(0.25, ..=RATE));
+    assert!(matches!(DEFAULT, DEFAULT));
+    assert!(matches!((3, 'x'), (WIDTH, 'a'..=LETTER)));
+    assert!(matches!(Some(3), Some(WIDTH..)));
+
+    // ブロックの中の定数は、そのブロックの中だけで、宣言より前でも使える
+    assert_eq!(103, LOCAL);
+    const LOCAL: i32 = WIDTH + 100;
+    {
+        const LOCAL: i32 = 1;
+        assert_eq!(1, LOCAL);
+        let values = [0; LOCAL + 1];
+        assert_eq!(2, values.len());
+    }
+    assert_eq!(("<1>", "<a>"), (wrap(1), wrap("a")));
+
+    // `const`は予約語ではない
+    let const = 5;
+    assert_eq!(6, const + 1);
+
+    // 標準ライブラリの定数
+    assert_eq!((-128, 32767, 255), (i8::MIN, i16::MAX, u8::MAX));
+    assert_eq!((-9223372036854775808, 18446744073709551615), (i64::MIN, u64::MAX));
+    assert_eq!(3.141592653589793, f64::PI);
+    assert!(f64::MAX < f64::INFINITY && f32::MIN < 0.0);
+    assert!(f64::NAN.is_nan() && f32::NAN.is_nan() && !f64::PI.is_nan());
+}

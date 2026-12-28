@@ -2,9 +2,10 @@
 
 use crate::program::callee::{Callee, CalleeCell, Derefs, VariantCell};
 use crate::program::class::EnumDef;
+use crate::program::constant::Constant;
 use crate::program::library::member::StaticField;
 use crate::program::object::{EnumObject, Object};
-use crate::program::types::{FloatLit, RRType, RefKind, Type};
+use crate::program::types::{ArrayLen, FloatLit, RRType, RefKind, Type};
 use crate::syntax::builder::{new_field_node, new_unary_op_node};
 use crate::syntax::pattern::{Arm, MatchKind, Pattern};
 use crate::syntax::token::Token;
@@ -120,7 +121,7 @@ impl<'a> Node<'a> {
         self.place_test()()
     }
 
-    /// `is_place`の結果を返す関数。`x[i]`の結果は型検査で決まるので、型検査の後で使う
+    /// `is_place`の結果を返す関数。`x[i]`と定数の結果は型検査で決まるので、型検査の後で使う
     pub fn place_test(&self) -> impl Fn() -> bool + use<> {
         let is_place = matches!(
             self.kind,
@@ -130,11 +131,30 @@ impl<'a> Node<'a> {
             NodeKind::ArrayRef { callee, .. } => Some(Rc::clone(callee)),
             _ => None,
         };
+        let value = match &self.kind {
+            NodeKind::Path { value, .. } => Some(Rc::clone(value)),
+            _ => None,
+        };
         move || {
+            let is_shared = |value: &PathValue| matches!(value, PathValue::Constant(constant) if constant.is_aggregate());
             is_place
                 || callee
                     .as_ref()
                     .is_some_and(|callee| callee.borrow().is_none())
+                || value
+                    .as_ref()
+                    .is_some_and(|value| value.borrow().as_ref().is_some_and(is_shared))
+        }
+    }
+
+    /// 定数の場合は、その定数。型検査の後で使う
+    pub fn constant(&self) -> Option<Rc<Constant>> {
+        let NodeKind::Path { value, .. } = &self.kind else {
+            return None;
+        };
+        match value.borrow().as_ref()? {
+            PathValue::Constant(constant) => Some(Rc::clone(constant)),
+            _ => None,
         }
     }
 
@@ -287,6 +307,7 @@ pub enum PathValue {
     /// フィールドのある`enum`の、フィールドのない値を作る関数
     Constructor(Callee),
     StaticField(StaticField),
+    Constant(Rc<Constant>),
     /// 値として使う関数と、その値の型。クロージャと同じように、型は型検査で決まる
     Function(Callee, RRType),
 }
@@ -385,7 +406,7 @@ pub enum NodeKind<'a> {
     Repeat {
         ty: RRType,
         value: Box<Node<'a>>,
-        len: usize,
+        len: ArrayLen,
     },
     ArrayRef {
         expr: Box<Node<'a>>,

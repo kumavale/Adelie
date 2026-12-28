@@ -185,6 +185,7 @@ impl<'a> Parser<'a> {
         while self.check(TokenKind::Keyword(Keyword::Fn))
             || self.check(TokenKind::Keyword(Keyword::Pub))
             || self.is_assoc_item()
+            || self.is_const(self.idx)
             || self.is_std_attr()
         {
             if self.is_assoc_item() {
@@ -204,8 +205,12 @@ impl<'a> Parser<'a> {
                     "`pub` is not permitted on the functions of a trait, because they are as visible as the trait",
                 );
             }
-            self.expect(TokenKind::Keyword(Keyword::Fn));
-            let mut func = self.parse_item_fn();
+            let mut func = if self.eat_const() {
+                self.parse_assoc_const()
+            } else {
+                self.expect(TokenKind::Keyword(Keyword::Fn));
+                self.parse_item_fn()
+            };
             func.vis = vis;
             func.is_inline = attr == "inline";
             func.is_final = attr == "final";

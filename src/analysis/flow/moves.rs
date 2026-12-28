@@ -326,6 +326,7 @@ impl<'p, 'a> FlowChecker<'p, 'a> {
     /// 値を移動できない場所にある場合は、その場所の説明を返す
     pub(super) fn container(&self, node: &Node) -> Option<&'static str> {
         let expr = match &node.kind {
+            NodeKind::Path { .. } => return node.constant().map(|_| "a constant"),
             NodeKind::Field { expr, derefs, .. } => expr.dereferenced(derefs),
             NodeKind::UnaryOp {
                 kind: UnaryOpKind::Deref,
