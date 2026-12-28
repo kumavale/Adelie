@@ -330,9 +330,10 @@ impl Callee {
         self
     }
 
-    /// `f::<i32>()`のように、呼び出す場所に書ける型引数か。トレイトの`Self`と、関連型は書けない
+    /// `f::<i32>()`のように、呼び出す場所に書ける型引数か。トレイトの`Self`、関連型、`v.iter()`の要素の型は書けない
     fn is_explicit(&self) -> impl Iterator<Item = bool> {
-        let of_self = self.of_trait.is_some() as usize;
+        let takes_elements = self.owner.is_none() && self.self_value.is_some();
+        let of_self = usize::from(self.of_trait.is_some() || takes_elements);
         self.declared
             .iter()
             .flat_map(|declared| &declared.generics)
