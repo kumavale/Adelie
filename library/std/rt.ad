@@ -12,6 +12,13 @@ pub fn eprint(text: string, has_newline: bool) {
     if has_newline { error.WriteLine(text); } else { error.Write(text); }
 }
 
+/// `read_line!`。入力が終わっている場合は、`None`を返す
+pub fn read_line() -> Option<string> {
+    let line = System::Console::ReadLine();
+    // 入力が終わっている場合は、`null`になる。`null`は、空の文字列より小さい
+    if System::String::CompareOrdinal(line, "") < 0 { None } else { Some(line) }
+}
+
 /// `assert_eq!`と`assert_ne!`。値の型が`Eq`と`Debug`を実装しているかによって、4つの関数のどれかを使う。
 /// 実装していない場合は、.NETの`Equals`と`ToString`を使う。`is_eq`は、等しい場合に成功するか
 pub mod assert {

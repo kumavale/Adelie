@@ -241,3 +241,23 @@ fn arguments() {
         &["error[E0012]", "test.ad:1:32\n"],
     );
 }
+
+/// 入力が終わっている場合があるので、`read_line!`の結果は`Option`になる
+#[test]
+fn read_line() {
+    check(
+        "fn main() { let line: string = read_line!(); }",
+        &["expected `string`, found `Option<string>`"],
+    );
+    check(
+        "fn main() { read_line!().len(); }",
+        &[
+            "no method named `len` found for type `Option<string>`",
+            "`string` has the method, so take the value out of the `Option` first, for example with `if let` or `unwrap()`",
+        ],
+    );
+    check(
+        "fn main() { read_line!(1); }",
+        &["`read_line!` takes no arguments", "test.ad:1:13\n"],
+    );
+}

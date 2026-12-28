@@ -13,7 +13,7 @@ const ECHO: &str = r#"
 fn main() {
     let args = std::env::args();
     for i in 1..args.len() { println!("[{}]", args[i]); }
-    println!(read_line!());
+    println!(read_line!().unwrap_or("no input"));
     std::process::exit(args.len());
 }"#;
 

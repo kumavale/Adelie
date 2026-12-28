@@ -1,6 +1,4 @@
 // Calculates the entered expressions such as `1 + 2 * (3 - 4)`
-use System::String;
-
 enum Error {
     Unexpected(char),
     UnexpectedEnd,
@@ -31,9 +29,7 @@ fn main() {
 
 fn read() -> Option<string> {
     print!("> ");
-    let line = read_line!();
-    // It is null at the end of the input
-    if String::IsNullOrWhiteSpace(line) { None } else { Some(line) }
+    read_line!().filter(|line| !line.trim().is_empty())
 }
 
 fn calculate(text: string) -> Result<f64, Error> {

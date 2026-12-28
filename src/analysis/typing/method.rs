@@ -3,6 +3,7 @@
 use crate::analysis::typing::call::{is_callable, specify_type_args, typing_args};
 use crate::analysis::typing::closure::{infer_closures, infer_default_delegate};
 use crate::analysis::typing::infer::{check_known, type_inference, type_inference_both};
+use crate::analysis::typing::try_op::Fallible;
 use crate::analysis::typing::{declare_temporary, typing};
 use crate::error::{Result, e0000, e0012, e0014, e0029, e0031};
 use crate::program::Program;
@@ -267,6 +268,12 @@ pub(super) fn typing_method_call(
                     p.at(token).help(&format!(
                         "to call the function in the field `{ident}`, write `(value.{ident})(..)`"
                     ));
+                } else if let Some((name, value_ty)) = wrapped_value(ty)
+                    && has_method(p, &value_ty, ident, scope)
+                {
+                    p.at(token).help(&format!(
+                        "`{value_ty}` has the method, so take the value out of the `{name}` first, for example with `if let` or `unwrap()`"
+                    ));
                 } else if ty.is_foreign()
                     && let Err(message) = p.library()
                 {
@@ -283,6 +290,26 @@ pub(super) fn typing_method_call(
             typing_candidates(token, st, p, candidates, method, args, callee)
         }
     }
+}
+
+/// `ty`が`Option<T>`か`Result<T, E>`の場合は、その名前と`T`
+fn wrapped_value(ty: &Type) -> Option<(&'static str, Type)> {
+    let name = match Fallible::from_type(ty)? {
+        Fallible::Option => "Option",
+        Fallible::Result => "Result",
+    };
+    let value_ty = ty.type_args().first()?.get_type().auto_deref();
+    Some((name, value_ty))
+}
+
+/// `ty`型の値で、`ident`という名前のメソッドを呼び出せるか
+fn has_method(p: &Program, ty: &Type, ident: &str, scope: &[String]) -> bool {
+    let is_builtin = matches!(ty, Type::Vec(_) | Type::Array(..)) && ident == "len"
+        || matches!(ty, Type::Vec(_)) && (ident == "push" || VEC_METHODS.contains(&ident));
+    let ty = RRType::new(ty.clone());
+    is_builtin
+        || p.find_methods(&ty, ident, scope)
+            .is_ok_and(|methods| !methods.is_empty())
 }
 
 /// `candidates`のいずれかのメソッドの呼び出し

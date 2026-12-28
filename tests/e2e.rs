@@ -243,6 +243,41 @@ fn check_panic_at(name: &str, stmt: &str, message: &str, position: &str) {
     );
 }
 
+/// 標準入力。`read_line!`と`std::io::stdin`は、続きから読む
+#[test]
+fn standard_input() {
+    let name = "standard_input";
+    let source = r#"
+use std::io;
+
+fn main() {
+    let input = io::stdin();
+    println!("{:?} {:?}", read_line!(), input.read_line().unwrap());
+    for line in input.lines().take(2) { println!("{:?}", line.unwrap()); }
+    println!("{:?}", io::stdin().read_to_string().unwrap());
+    // 入力が終わった後は、何度読んでも同じになる
+    println!("{:?} {:?} {}", read_line!(), input.read_line().unwrap(), input.lines().count());
+    println!(input.is_terminal());
+}"#;
+    let mut command = compile(name, source);
+    let path = output_dir(name).join("input.txt");
+    for (input, expected) in [
+        (
+            "a\r\n\n  b\nc\nd\n\ne",
+            "Some(\"a\") Some(\"\")\n\"  b\"\n\"c\"\n\"d\\n\\ne\"\nNone None 0\nFalse\n",
+        ),
+        ("a", "Some(\"a\") None\n\"\"\nNone None 0\nFalse\n"),
+        ("", "None None\n\"\"\nNone None 0\nFalse\n"),
+    ] {
+        fs::write(&path, input).unwrap();
+        let stdin = fs::File::open(&path).unwrap();
+        let output = command.stdin(stdin).output().unwrap();
+        assert!(output.status.success(), "{output:?}");
+        let stdout = String::from_utf8_lossy(&output.stdout).replace("\r\n", "\n");
+        assert_eq!(stdout, expected);
+    }
+}
+
 /// `eprint!`と`eprintln!`は、標準エラー出力に書く
 #[test]
 fn standard_error() {

@@ -6156,10 +6156,6 @@ msgid "\"> \""
 msgstr "\"> \""
 
 #: src/sample/calculator.md
-msgid "// It is null at the end of the input\n"
-msgstr "// 入力が終わった時は、.NETの`null`になる\n"
-
-#: src/sample/calculator.md
 msgid "// Reads the expression from left to right, and calculates it at the same time\n"
 msgstr "// 式を左から順に読みながら計算する\n"
 

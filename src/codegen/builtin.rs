@@ -37,7 +37,7 @@ pub fn gen_il_builtin(
         Builtin::Panic => gen_il_builtin_panic(token, p, args),
         Builtin::Print => gen_il_write(p, args, "Write"),
         Builtin::Println => gen_il_write(p, args, "WriteLine"),
-        Builtin::ReadLine => gen_il_builtin_read_line(p),
+        Builtin::ReadLine => gen_il_builtin_read_line(token, p),
     }
 }
 
@@ -451,12 +451,7 @@ fn push_il_count<'a>(
     Ok(())
 }
 
-fn gen_il_builtin_read_line(p: &Program) -> Result<RRType> {
-    p.push_il(Inst::Call(IlMethod::new(
-        "string",
-        "[System.Console]System.Console",
-        "ReadLine",
-        &[],
-    )));
-    Ok(RRType::new(Type::String))
+fn gen_il_builtin_read_line(token: &[Token], p: &Program) -> Result<RRType> {
+    push_il_call_runtime(p.at(token), p, "read_line", &[])?;
+    Ok(p.runtime_callee("read_line", vec![]).rettype)
 }

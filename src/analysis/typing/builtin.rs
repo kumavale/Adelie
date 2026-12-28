@@ -97,6 +97,7 @@ fn typing_formatted(st: &RefCell<SymbolTable>, p: &Program, args: Vec<Node>) -> 
 fn typing_builtin_read_line(token: &[Token], p: &Program, args: Vec<Node>) -> Result<RRType> {
     if !args.is_empty() {
         e0000(p.at(token), "`read_line!` takes no arguments");
+        return Err(());
     }
-    Ok(RRType::new(Type::String))
+    Ok(p.runtime_callee("read_line", vec![]).rettype)
 }

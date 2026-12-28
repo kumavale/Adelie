@@ -137,13 +137,19 @@ pub fn eprintln!(..);
 /// ```
 pub fn format!(..);
 
-/// Reads a line from the standard input. It waits until the line is entered.
+/// Reads a line from the standard input, without the line break. It waits until the line is entered.
+///
+/// Returns `None` at the end of the input, such as when Ctrl+Z (Ctrl+D on Linux and macOS) is entered in the terminal,
+/// or all lines of a file have been read.
 ///
 /// ```rust,no_run
-/// let input: string = read_line!();
-/// println!(input);
+/// while let Some(line) = read_line!() {
+///     println!(line.to_uppercase());
+/// }
 /// ```
-pub fn read_line!() -> string;
+///
+/// To receive the errors, or to read the whole text at once, use [`std::io::stdin`](io.md#stdin).
+pub fn read_line!() -> Option<string>;
 
 /// Exits the program because of an error that cannot be handled.
 ///

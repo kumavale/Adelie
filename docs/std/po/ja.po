@@ -458,8 +458,8 @@ msgstr "[`std::io`](io.md)"
 
 #: src/index.md
 #: src/io.md
-msgid "The errors of files and communication."
-msgstr "ファイルと通信のエラーです。"
+msgid "The standard input, and the errors of files and communication."
+msgstr "標準入力と、ファイルや通信のエラーです。"
 
 #: src/index.md
 msgid "[`std::iter`](iter.md)"
@@ -1041,8 +1041,8 @@ msgid "[`read_line!`](#read_line)"
 msgstr "[`read_line!`](#read_line)"
 
 #: src/builtin.md
-msgid "Reads a line from the standard input. It waits until the line is entered."
-msgstr "標準入力から1行を読み込みます。入力されるまで待ちます。"
+msgid "Reads a line from the standard input, without the line break. It waits until the line is entered."
+msgstr "標準入力から、改行を除いた1行を読み込みます。入力されるまで待ちます。"
 
 #: src/builtin.md
 msgid "[`panic!`](#panic)"
@@ -1214,6 +1214,14 @@ msgstr "// tea: 12.50\n"
 #: src/builtin.md
 msgid "`read_line!`"
 msgstr "`read_line!`"
+
+#: src/builtin.md
+msgid "Returns `None` at the end of the input, such as when Ctrl+Z (Ctrl+D on Linux and macOS) is entered in the terminal, or all lines of a file have been read."
+msgstr "ターミナルでCtrl+Z(LinuxとmacOSではCtrl+D)を入力した場合や、ファイルの全ての行を読み終えた場合など、入力が終わっている場合は、`None`を返します。"
+
+#: src/builtin.md
+msgid "To receive the errors, or to read the whole text at once, use [`std::io::stdin`](io.md#stdin)."
+msgstr "エラーを受け取る場合や、全体を一度に読み込む場合は、[`std::io::stdin`](io.md#stdin)を使ってください。"
 
 #: src/builtin.md
 msgid "`panic!`"
@@ -1745,11 +1753,11 @@ msgstr "`f`が`true`を返す組だけを残し、他を取り除きます。`f`
 
 #: src/collections.md
 msgid "\"apple\""
-msgstr "\"りんご\""
+msgstr "\"apple\""
 
 #: src/collections.md
 msgid "\"orange\""
-msgstr "\"みかん\""
+msgstr "\"orange\""
 
 #: src/collections.md
 msgid "\"{stock:?}\""
@@ -1757,7 +1765,7 @@ msgstr "\"{stock:?}\""
 
 #: src/collections.md
 msgid "// {\"orange\": 2}\n"
-msgstr "// {\"みかん\": 2}\n"
+msgstr "// {\"orange\": 2}\n"
 
 #: src/collections.md
 msgid "`HashMap::from`"
@@ -1914,11 +1922,11 @@ msgstr "値の型は、[`Hash`](hash.md#hash)と[`Eq`](cmp.md#eq)を実装して
 
 #: src/collections.md
 msgid "\"{n} is duplicated\""
-msgstr "\"{n}は重複しています\""
+msgstr "\"{n} is duplicated\""
 
 #: src/collections.md
 msgid "// 3 is duplicated\n"
-msgstr "// 3は重複しています\n"
+msgstr "// 3 is duplicated\n"
 
 #: src/collections.md
 msgid "\"{seen:?}\""
@@ -2127,7 +2135,7 @@ msgstr "`VecDeque`"
 
 #: src/collections.md
 msgid "\"{name}: {} left\""
-msgstr "\"{name}: 残り{}\""
+msgstr "\"{name}: {} left\""
 
 #: src/collections.md
 msgid ""
@@ -2135,9 +2143,9 @@ msgid ""
 "    // b: 1 left\n"
 "    // c: 0 left\n"
 msgstr ""
-"// a: 残り2\n"
-"    // b: 残り1\n"
-"    // c: 残り0\n"
+"// a: 2 left\n"
+"    // b: 1 left\n"
+"    // c: 0 left\n"
 
 #: src/collections.md
 msgid "`queue[index]` refers to the value at `index`, which starts at 0. If `index` is out of range, it `panic!`s. To change a value, use [`modify`](#vecdequemodify)."
@@ -2294,15 +2302,15 @@ msgstr "`BinaryHeap`"
 
 #: src/collections.md
 msgid "\"sleep\""
-msgstr "\"寝る\""
+msgstr "\"sleep\""
 
 #: src/collections.md
 msgid "\"eat\""
-msgstr "\"食べる\""
+msgstr "\"eat\""
 
 #: src/collections.md
 msgid "\"work\""
-msgstr "\"働く\""
+msgstr "\"work\""
 
 #: src/collections.md
 msgid ""
@@ -2310,9 +2318,9 @@ msgid ""
 "    // work\n"
 "    // sleep\n"
 msgstr ""
-"// 食べる\n"
-"    // 働く\n"
-"    // 寝る\n"
+"// eat\n"
+"    // work\n"
+"    // sleep\n"
 
 #: src/collections.md
 msgid "To take out the smallest value first, swap `self` and `other` in `cmp`. The order of the values that are equal is not decided."
@@ -2819,6 +2827,7 @@ msgid "An open file. It is closed when it is dropped, so you do not need to clos
 msgstr "開いたファイルです。`drop`される時に閉じるので、自分で閉じる必要はありません。"
 
 #: src/fs.md
+#: src/io.md
 msgid "[`Lines`](#lines)"
 msgstr "[`Lines`](#lines)"
 
@@ -2903,6 +2912,7 @@ msgid "`File::read_to_string`"
 msgstr "`File::read_to_string`"
 
 #: src/fs.md
+#: src/io.md
 msgid "Reads the rest of the text."
 msgstr "残りの文字列を読み込みます。"
 
@@ -2935,6 +2945,7 @@ msgid "Writes the text that is still in memory to the file. This is also done wh
 msgstr "まだメモリにある文字列を、ファイルに書き込みます。ファイルを閉じる時にも行います。"
 
 #: src/fs.md
+#: src/io.md
 msgid "`Lines`"
 msgstr "`Lines`"
 
@@ -2948,11 +2959,11 @@ msgstr "[`HashMap`](collections.md#hashmap)のキーと、[`HashSet`](collection
 
 #: src/hash.md
 msgid "\"origin\""
-msgstr "\"原点\""
+msgstr "\"origin\""
 
 #: src/hash.md
 msgid "// origin\n"
-msgstr "// 原点\n"
+msgstr "// origin\n"
 
 #: src/hash.md
 msgid "[`Hash`](#hash)"
@@ -3438,8 +3449,96 @@ msgid "Returns the response of an error whose kind is `ErrorKind::Status`. Its b
 msgstr "種類が`ErrorKind::Status`のエラーの、応答を返します。本体に、エラーの説明が書かれている場合があります。"
 
 #: src/io.md
+msgid "To write to the standard output, use [`print!`](builtin.md#print) and [`println!`](builtin.md#println)."
+msgstr "標準出力に書き込むには、[`print!`](builtin.md#print)と[`println!`](builtin.md#println)を使ってください。"
+
+#: src/io.md
+msgid "[`stdin`](#stdin)"
+msgstr "[`stdin`](#stdin)"
+
+#: src/io.md
+msgid "Returns the standard input, which is the text entered in the terminal, a file, or the output of another program."
+msgstr "標準入力を返します。ターミナルに入力された文字列や、ファイル、他のプログラムの出力です。"
+
+#: src/io.md
+msgid "[`Stdin`](#stdin-1)"
+msgstr "[`Stdin`](#stdin-1)"
+
+#: src/io.md
+msgid "The standard input, created by `stdin`."
+msgstr "`stdin`で作る、標準入力です。"
+
+#: src/io.md
+msgid "The iterator created by `Stdin::lines`."
+msgstr "`Stdin::lines`で作るイテレータです。"
+
+#: src/io.md
 msgid "The error of `std::fs` and `std::net`. `println!` shows its message."
 msgstr "`std::fs`と`std::net`のエラーです。`println!`でメッセージを表示できます。"
+
+#: src/io.md
+msgid "`stdin`"
+msgstr "`stdin`"
+
+#: src/io.md
+msgid "`Stdin`"
+msgstr "`Stdin`"
+
+#: src/io.md
+msgid "The standard input, created by [`stdin`](#stdin)."
+msgstr "[`stdin`](#stdin)で作る、標準入力です。"
+
+#: src/io.md
+msgid "The text is read in the encoding of the console, which depends on the settings of Windows. On the other systems, it is usually UTF-8."
+msgstr "文字コードは、コンソールのものを使います。Windowsでは、設定によって変わります。他のシステムでは、通常はUTF-8です。"
+
+#: src/io.md
+msgid "`Stdin::read_line`"
+msgstr "`Stdin::read_line`"
+
+#: src/io.md
+msgid "Reads the next line, without the line break. Returns `None` at the end of the input. It waits until the line is entered."
+msgstr "改行を除いた、次の1行を読み込みます。入力が終わっている場合は、`None`を返します。入力されるまで待ちます。"
+
+#: src/io.md
+msgid "\"Name: \""
+msgstr "\"Name: \""
+
+#: src/io.md
+msgid "\"Hello, {name}!\""
+msgstr "\"Hello, {name}!\""
+
+#: src/io.md
+msgid "\"No name\""
+msgstr "\"No name\""
+
+#: src/io.md
+msgid "[`read_line!`](builtin.md#read_line) does the same, but throws a .NET exception if it cannot read the input."
+msgstr "[`read_line!`](builtin.md#read_line)も同じですが、読み込めない場合は、.NETの例外を発生させます。"
+
+#: src/io.md
+msgid "`Stdin::read_to_string`"
+msgstr "`Stdin::read_to_string`"
+
+#: src/io.md
+msgid "`Stdin::lines`"
+msgstr "`Stdin::lines`"
+
+#: src/io.md
+msgid "Creates an iterator that reads the rest of the text line by line."
+msgstr "残りの文字列を1行ずつ読み込むイテレータを作ります。"
+
+#: src/io.md
+msgid "`Stdin::is_terminal`"
+msgstr "`Stdin::is_terminal`"
+
+#: src/io.md
+msgid "Returns whether the text is entered in a terminal. It is `false` if a file or the output of another program is used."
+msgstr "ターミナルから入力するかを返します。ファイルや、他のプログラムの出力を使っている場合は、`false`です。"
+
+#: src/io.md
+msgid "The iterator created by [`Stdin::lines`](#stdinlines)."
+msgstr "[`Stdin::lines`](#stdinlines)で作るイテレータです。"
 
 #: src/io.md
 msgid "`NotFound`: The file, the directory or the name of the other computer does not exist."
