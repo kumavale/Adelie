@@ -2332,6 +2332,7 @@ msgstr ""
 #: src/syntax/generics.md
 #: src/syntax/standard-trait.md
 #: src/syntax/iterator.md
+#: src/syntax/dotnet-library.md
 msgid "// 2\n"
 msgstr "// 2\n"
 
@@ -5752,6 +5753,18 @@ msgid "`Enumerable::Select(&list, \\|x\\| x * x)`"
 msgstr "`Enumerable::Select(&list, \\|x\\| x * x)`"
 
 #: src/syntax/dotnet-library.md
+msgid "The type arguments must implement [`Copy`](standard-trait.md#copy), because a .NET object can return the same value many times. For example, `Vec<i32>` cannot be used as the values of a `Dictionary`. Use the [collections](data-types.md#other-collections) of the standard library for such types."
+msgstr ".NETのオブジェクトは、同じ値を何度も返すことがあるので、型引数は[`Copy`](standard-trait.md#copy)を実装している必要があります。例えば、`Vec<i32>`を`Dictionary`の値にすることはできません。そのような型には、標準ライブラリの[コレクション](data-types.md#その他のコレクション)を使ってください。"
+
+#: src/syntax/dotnet-library.md
+msgid "\"small\""
+msgstr "\"small\""
+
+#: src/syntax/dotnet-library.md
+msgid "\"cute\""
+msgstr "\"cute\""
+
+#: src/syntax/dotnet-library.md
 msgid "`Vec<T>` is `List<T>`, so you can also call the methods of `List<T>`. If you pass `&v` to a parameter that receives an `IEnumerable<T>` and so on, you can still use `v` afterwards."
 msgstr "`Vec<T>`は`List<T>`なので、`List<T>`のメソッドも呼び出せます。`IEnumerable<T>`などを受け取る仮引数に`&v`を渡すと、その後も`v`を使えます。"
 
@@ -5818,10 +5831,10 @@ msgstr "型の変換"
 #: src/syntax/dotnet-library.md
 msgid ""
 "The value of a class can be converted to its base classes and `Object`. It is converted automatically when it is passed as an argument.  \n"
-"Use `as` to convert it back from a base class to the original type. If the actual type is different, a .NET exception is thrown."
+"Use `as` to convert it back from a base class to the original type. If the actual type is different, a .NET exception is thrown. The original type must implement [`Copy`](standard-trait.md#copy), because the same object can be converted many times."
 msgstr ""
 "クラスの値は、継承元のクラスや`Object`に変換できます。引数に渡す時は、自動的に変換されます。  \n"
-"`as`を使うと、継承元から元の型に戻すことができます。実際の型と異なる場合は、.NETの例外が発生します。"
+"継承元のクラスから元の型に戻すには、`as`を使います。実際の型が違う場合は、.NETの例外が発生します。同じオブジェクトを何度も変換できるので、元の型は[`Copy`](standard-trait.md#copy)を実装している必要があります。"
 
 #: src/syntax/variable.md
 #: src/syntax/dotnet-library.md

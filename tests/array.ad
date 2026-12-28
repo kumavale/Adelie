@@ -164,9 +164,9 @@ fn library() {
     assert_eq!(System::String::Join(",", &a), "1,2,3");
     assert_eq!(System::Linq::Enumerable::Sum(&a), 6);
     assert_eq!(a.GetLength(0), 3);
-    let mut numbers: Dictionary<string, [i32; 2]> = Dictionary::.ctor();
-    numbers.Add("a", [1, 2]);
-    assert_eq!(numbers.get_Item("a")[1], 2);
+    let mut numbers: Dictionary<string, (i32, i32)> = Dictionary::.ctor();
+    numbers.Add("a", (1, 2));
+    assert_eq!(numbers.get_Item("a").1, 2);
     let mut total = 0;
     for x in a as IEnumerable<i32> { total += x; }
     assert_eq!(total, 6);

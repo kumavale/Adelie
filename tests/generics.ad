@@ -34,6 +34,7 @@ impl<T> Stack<T> {
     }
 }
 
+#[derive(Copy)]
 struct Pair<A, B> { first: A, second: B }
 // 型引数の名前と順番は、構造体の宣言と違ってもよい
 impl<U, T> Pair<T, U> {

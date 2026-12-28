@@ -126,6 +126,23 @@ To write the type arguments, add `::<..>` after the name.
 | `Enumerable.Empty<int>()`       | `Enumerable::Empty::<i32>()`             |
 | `list.Select(x => x * x)`       | `Enumerable::Select(&list, \|x\| x * x)` |
 
+The type arguments must implement [`Copy`](standard-trait.md#copy), because a .NET object can return the same value many times. For example, `Vec<i32>` cannot be used as the values of a `Dictionary`. Use the [collections](data-types.md#other-collections) of the standard library for such types.
+
+```rust
+use std::collections::HashMap;
+use System::Collections::Generic::Dictionary;
+
+struct Tags { items: Vec<string> }
+
+fn main() {
+    let tags = Dictionary::<string, Tags>::.ctor();  // compile error
+
+    let mut tags = HashMap::new();
+    tags.insert("cat", Tags { items: Vec::from(["small", "cute"]) });
+    println!(tags["cat"].items.len());  // 2
+}
+```
+
 `Vec<T>` is `List<T>`, so you can also call the methods of `List<T>`. If you pass `&v` to a parameter that receives an `IEnumerable<T>` and so on, you can still use `v` afterwards.
 
 ```rust
@@ -208,7 +225,7 @@ The closures passed to the types in `System::Threading` and `System::Timers`, su
 ## Converting types
 
 The value of a class can be converted to its base classes and `Object`. It is converted automatically when it is passed as an argument.  
-Use `as` to convert it back from a base class to the original type. If the actual type is different, a .NET exception is thrown.
+Use `as` to convert it back from a base class to the original type. If the actual type is different, a .NET exception is thrown. The original type must implement [`Copy`](standard-trait.md#copy), because the same object can be converted many times.
 
 ```rust
 use System::Object;

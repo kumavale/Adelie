@@ -19,6 +19,7 @@ mod import;
 mod include;
 mod inference;
 mod integer;
+mod interop;
 mod json;
 mod library;
 mod literal;
