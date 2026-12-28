@@ -65,7 +65,7 @@ People compile programs written by others, so do not trust the source files, the
 - Wrong input must be reported as an error. Do not use `unwrap`, indexing or unchecked arithmetic on values read from a file unless they have been checked, and make sure that every loop and recursion ends, even if a `.dll` contains circular references. In `syntax/parser`, recurse only through `Parser::nested`, which limits the depth.
 - Escape everything that comes from the input: names in the IL with `escape_il_name`, strings in the IL with `Inst::Ldstr`, and text shown in the terminal with `printable`.
 - Start other programs with `std::process::Command` and separate arguments, never through a shell. Pass paths with `to_argument`, so that they are not taken as options. Do not search for programs in the current directory or in relative paths.
-- The compiler must not access the network, including network paths such as `\\server\share`.
+- The compiler must not access the network, including network paths such as `\\server\share` and the symbolic links to them. Call `check_links` in `src/network.rs` before opening a file or checking if it exists.
 - Create temporary files only in `TempDir`, which other users cannot access.
 - In the workflows, give each job only the permissions that it needs, and pass values to `run` through `env` instead of `${{ }}`.
 - Add a test that reproduces the problem when fixing a vulnerability.

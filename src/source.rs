@@ -8,6 +8,7 @@
 //! になる。`mod a { mod b; }`のように、別のモジュールの中に書いた場合は、さらに`a`ディレクトリの中を探す
 
 use crate::error::{Errors, Location, e0000, e0033};
+use crate::network::check_links;
 use crate::standard;
 use crate::syntax::keyword::Keyword;
 use crate::syntax::lexer;
@@ -78,6 +79,7 @@ pub fn parent_dir(path: &str) -> &str {
 
 /// Windowsのエディタなどが先頭に付ける、BOMは取り除く
 fn read_text(path: &str) -> io::Result<String> {
+    check_links(Path::new(path))?;
     let text = fs::read_to_string(path)?;
     Ok(match text.strip_prefix('\u{feff}') {
         Some(text) => text.to_string(),
@@ -197,6 +199,14 @@ impl Loader<'_> {
 
     fn load_module(&mut self, at: Location, name: &str, dir: &str) -> Option<Source> {
         let candidates = [format!("{dir}{name}.ad"), format!("{dir}{name}/mod.ad")];
+        if self.embedded.is_none() {
+            for path in &candidates {
+                if let Err(e) = check_links(Path::new(path)) {
+                    e0000(at, &format!("couldn't read `{path}`: {e}"));
+                    return None;
+                }
+            }
+        }
         let path = match candidates.each_ref().map(|path| self.is_file(path)) {
             [true, false] => &candidates[0],
             [false, true] => &candidates[1],

@@ -21,6 +21,7 @@ use crate::codegen::il::{Il, RESOURCE_EXTENSION};
 use crate::dotnet::assembly::{
     Framework, OLDEST_DOTNET, dotnet_roots, find_newest, is_framework_assembly,
 };
+use crate::network::check_links;
 use std::collections::HashSet;
 use std::env::consts::{ARCH, EXE_EXTENSION, EXE_SUFFIX, OS};
 use std::ffi::OsString;
@@ -35,6 +36,8 @@ const STD_IL: &str = concat!(
     "\n",
     include_str!("../../library/webview.il")
 );
+/// .NETが、開発用の設定を読み込むファイル
+const DEV_CONFIG_EXTENSION: &str = "runtimeconfig.dev.json";
 /// `Microsoft.WindowsDesktop.App`に含まれるアセンブリ
 const WINDOWS_DESKTOP_ASSEMBLIES: [&str; 6] = [
     "System.Windows.Forms",
@@ -67,6 +70,7 @@ pub struct Dependencies {
 pub fn prepare(options: &Options, emit: Emit, dependencies: &Dependencies) -> Result<()> {
     let il_path = &options.il_path;
     let dir = il_path.parent().unwrap_or(Path::new(""));
+    check_output_links(il_path, dependencies)?;
     let mut outputs = vec![il_path.clone(), resource_path(il_path)];
     if emit != Emit::Il {
         let dll_path = il_path.with_extension("dll");
@@ -98,7 +102,7 @@ pub fn prepare(options: &Options, emit: Emit, dependencies: &Dependencies) -> Re
             ));
         }
         // .NETは、このファイルがあれば、中に書かれている`.dll`を、プログラムの前に実行する
-        let dev_config_path = il_path.with_extension("runtimeconfig.dev.json");
+        let dev_config_path = il_path.with_extension(DEV_CONFIG_EXTENSION);
         if dev_config_path.exists() {
             return Err(format!(
                 "`{}` changes how .NET runs the program: delete it, or specify another place with `--output`",
@@ -151,6 +155,31 @@ pub fn prepare(options: &Options, emit: Emit, dependencies: &Dependencies) -> Re
         ));
     }
     fs::create_dir_all(dir).map_err(|e| io_error(dir, e))
+}
+
+/// 出力するディレクトリに既にあるファイルは、これから調べたり、内容を比べたりするので、その前にリンクを確認する
+fn check_output_links(il_path: &Path, dependencies: &Dependencies) -> Result<()> {
+    let linked = dependencies.assemblies.iter().map(|path| file_name(path));
+    let outputs = [
+        il_path.to_path_buf(),
+        resource_path(il_path),
+        il_path.with_extension("dll"),
+        il_path.with_extension(EXE_EXTENSION),
+        il_path.with_extension(DEV_CONFIG_EXTENSION),
+        config_path(il_path),
+        deps_path(il_path),
+    ]
+    .into_iter()
+    .chain(
+        [format!("{STD_NAME}.dll")]
+            .into_iter()
+            .chain(linked)
+            .map(|name| il_path.with_file_name(name)),
+    );
+    for path in outputs {
+        check_links(&path).map_err(|e| io_error(&path, e))?;
+    }
+    Ok(())
 }
 
 /// コマンドに渡すパス。`-`などで始まる名前のファイルが、オプションとして扱われるのを防ぐ

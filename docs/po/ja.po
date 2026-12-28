@@ -6103,8 +6103,8 @@ msgstr ""
 "```"
 
 #: src/syntax/foreign-function-interface.md
-msgid "Set `name` to the path of the dll, relative to the first file (the one with the `main` function). Files on the network cannot be specified, such as `\\\\server\\share`. The file must have the same name as the assembly in it, because .NET finds it by this name."
-msgstr "`name`に、最初のファイル(`main`関数があるファイル)から見たdllのパスを指定します。`\\\\server\\share`のような、ネットワークの先にあるファイルは指定できません。ファイルの名前は、中のアセンブリの名前と同じにしてください。.NETは、この名前でファイルを探します。"
+msgid "Set `name` to the path of the dll, relative to the first file (the one with the `main` function). Files on the network cannot be specified, such as `\\\\server\\share`, and symbolic links to the network are not followed. The file must have the same name as the assembly in it, because .NET finds it by this name."
+msgstr "`name`に、最初のファイル(`main`関数があるファイル)から見たdllのパスを指定します。`\\\\server\\share`のような、ネットワークの先にあるファイルは指定できません。ネットワークの先を指すシンボリックリンクも、たどりません。ファイルの名前は、中のアセンブリの名前と同じにしてください。.NETは、この名前でファイルを探します。"
 
 #: src/syntax/foreign-function-interface.md
 msgid "\"lib/MyLibrary.dll\""
