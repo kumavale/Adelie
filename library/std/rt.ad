@@ -1,9 +1,15 @@
 // 演算子とマクロを展開したコードが使う関数。`std`の外からは見えない
 
-/// `panic!`の`message`を表示して、プログラムを終了する
+/// `panic!`の`message`を標準エラー出力に書いて、プログラムを終了する
 pub fn begin_panic(message: string, location: string) -> ! {
-    System::Console::WriteLine(System::String::Concat("panicked at '", message, "', ", location));
+    eprint(System::String::Concat("panicked at '", message, "', ", location), true);
     crate::process::exit(101)
+}
+
+/// `eprint!`と、`has_newline`が`true`の場合は`eprintln!`
+pub fn eprint(text: string, has_newline: bool) {
+    let error = System::Console::get_Error();
+    if has_newline { error.WriteLine(text); } else { error.Write(text); }
 }
 
 // `assert_eq!`は、値の型が`Eq`と`Display`を実装しているかによって、次の4つのどれかを使う。

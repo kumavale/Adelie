@@ -726,14 +726,18 @@ impl<'a> Parser<'a> {
         self.expect(TokenKind::OpenDelim(Delimiter::Parenthesis));
         let args = self.parse_args();
         let args = match kind {
-            Some(Builtin::Print) if args.is_empty() => {
+            Some(Builtin::Print | Builtin::Eprint) if args.is_empty() => {
                 let message = "requires at least a format string argument";
                 e0000(self.at(begin..self.idx), message);
                 args
             }
-            Some(Builtin::Print | Builtin::Println | Builtin::Panic) => {
-                self.expand_format(args, begin)
-            }
+            Some(
+                Builtin::Print
+                | Builtin::Println
+                | Builtin::Eprint
+                | Builtin::Eprintln
+                | Builtin::Panic,
+            ) => self.expand_format(args, begin),
             Some(kind @ (Builtin::IncludeBytes | Builtin::IncludeDir | Builtin::IncludeStr)) => {
                 self.expand_include(kind, &args, begin)
             }

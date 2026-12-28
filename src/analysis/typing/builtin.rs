@@ -27,7 +27,7 @@ pub fn typing_builtin(
             typing_printed_values(st, p, args)?;
             Ok(RRType::new(Type::Never))
         }
-        Builtin::Print | Builtin::Println => {
+        Builtin::Print | Builtin::Println | Builtin::Eprint | Builtin::Eprintln => {
             typing_printed_values(st, p, args)?;
             Ok(RRType::new(Type::Unit))
         }

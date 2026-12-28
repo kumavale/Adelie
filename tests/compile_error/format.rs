@@ -20,10 +20,12 @@ fn argument_count() {
         "fn main() { panic!(\"{}\"); }",
         &["1 placeholder but 0 arguments were supplied"],
     );
-    check(
-        "fn main() { print!(); }",
-        &["requires at least a format string argument"],
-    );
+    for name in ["print", "eprint"] {
+        check(
+            &format!("fn main() {{ {name}!(); }}"),
+            &["requires at least a format string argument"],
+        );
+    }
 }
 
 #[test]

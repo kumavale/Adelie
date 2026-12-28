@@ -677,8 +677,8 @@ msgid "Format"
 msgstr "フォーマット"
 
 #: src/builtin.md
-msgid "`print!`, `println!` and `panic!` replace the `{}` in the first argument with the values of the arguments after it, in order. To show `{` and `}`, write `{{` and `}}`. If the first argument is a string literal, it is checked at compile time."
-msgstr "`print!`、`println!`、`panic!`は、第一引数の`{}`を、その後ろの引数の値で順番に置き換えます。`{`と`}`を出力する場合は、`{{`と`}}`と書きます。第一引数が文字列リテラルの場合は、コンパイル時に検査します。"
+msgid "The functions that show values, such as `println!` and `panic!`, replace the `{}` in the first argument with the values of the arguments after it, in order. To show `{` and `}`, write `{{` and `}}`. If the first argument is a string literal, it is checked at compile time."
+msgstr "`println!`や`panic!`のように値を表示する関数は、1つ目の引数の`{}`を、その後ろの引数の値に、順番に置き換えます。`{`と`}`を表示するには、`{{`と`}}`と書きます。1つ目の引数が文字列リテラルの場合は、コンパイル時に検査します。"
 
 #: src/builtin.md
 msgid "\"{} + {} = {}\""
@@ -784,6 +784,22 @@ msgstr "[`println!`](#println)"
 #: src/builtin.md
 msgid "Writes to the standard output, and adds a line break."
 msgstr "標準出力に書き込み、改行します。"
+
+#: src/builtin.md
+msgid "[`eprint!`](#eprint)"
+msgstr "[`eprint!`](#eprint)"
+
+#: src/builtin.md
+msgid "Writes to the standard error."
+msgstr "標準エラー出力に書きます。"
+
+#: src/builtin.md
+msgid "[`eprintln!`](#eprintln)"
+msgstr "[`eprintln!`](#eprintln)"
+
+#: src/builtin.md
+msgid "Writes to the standard error, and adds a line break."
+msgstr "標準エラー出力に書いて、改行します。"
 
 #: src/builtin.md
 msgid "[`read_line!`](#read_line)"
@@ -901,6 +917,30 @@ msgid "// 42\n"
 msgstr "// 42\n"
 
 #: src/builtin.md
+msgid "`eprint!`"
+msgstr "`eprint!`"
+
+#: src/builtin.md
+msgid "`eprintln!`"
+msgstr "`eprintln!`"
+
+#: src/builtin.md
+msgid "The arguments are the same as those of [`println!`](#println). Use it for the messages about errors and progress. They are shown in the terminal even when the standard output is written to a file."
+msgstr "引数は、[`println!`](#println)と同じです。エラーや途中経過の表示に使います。標準出力をファイルに書き込む場合でも、端末に表示されます。"
+
+#: src/builtin.md
+msgid "\"a.txt\""
+msgstr "\"a.txt\""
+
+#: src/builtin.md
+msgid "\"cannot open {path}\""
+msgstr "\"cannot open {path}\""
+
+#: src/builtin.md
+msgid "# cannot open a.txt\n"
+msgstr "# cannot open a.txt\n"
+
+#: src/builtin.md
 msgid "`read_line!`"
 msgstr "`read_line!`"
 
@@ -909,8 +949,8 @@ msgid "`panic!`"
 msgstr "`panic!`"
 
 #: src/builtin.md
-msgid "It shows the message and its position, and exits the program with the code `101`. The arguments are the same as those of [`println!`](#println). Without arguments, it shows `explicit panic`."
-msgstr "メッセージとその位置を表示し、終了コード`101`でプログラムを終了します。引数は[`println!`](#println)と同じです。引数がない場合は、`explicit panic`と表示します。"
+msgid "It writes the message and its position to the standard error, and exits the program with the code `101`. The arguments are the same as those of [`println!`](#println). Without arguments, the message is `explicit panic`."
+msgstr "メッセージと、呼び出した場所を標準エラー出力に書いて、終了コード`101`でプログラムを終了します。引数は、[`println!`](#println)と同じです。引数がない場合のメッセージは、`explicit panic`になります。"
 
 #: src/builtin.md
 msgid "\"panic with a message: {}\""

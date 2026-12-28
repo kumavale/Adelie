@@ -4,8 +4,8 @@
 //!
 //! # Format
 //!
-//! `print!`, `println!` and `panic!` replace the `{}` in the first argument with the values of the arguments after
-//! it, in order. To show `{` and `}`, write `{{` and `}}`. If the first argument is a string literal, it is checked at
+//! The functions that show values, such as `println!` and `panic!`, replace the `{}` in the first argument with the
+//! values of the arguments after it, in order. To show `{` and `}`, write `{{` and `}}`. If the first argument is a string literal, it is checked at
 //! compile time.
 //!
 //! ```rust
@@ -64,6 +64,26 @@ pub fn print!(..);
 /// ```
 pub fn println!(..);
 
+/// Writes to the standard error.
+///
+/// The arguments are the same as those of [`println!`](#println), but it does not add a line break.
+pub fn eprint!(..);
+
+/// Writes to the standard error, and adds a line break.
+///
+/// The arguments are the same as those of [`println!`](#println). Use it for the messages about errors and progress.
+/// They are shown in the terminal even when the standard output is written to a file.
+///
+/// ```rust
+/// let path = "a.txt";
+/// eprintln!("cannot open {path}");
+/// ```
+///
+/// ```sh
+/// adelie run -q main.ad > result.txt  # cannot open a.txt
+/// ```
+pub fn eprintln!(..);
+
 /// Reads a line from the standard input. It waits until the line is entered.
 ///
 /// ```rust,no_run
@@ -74,8 +94,8 @@ pub fn read_line!() -> string;
 
 /// Exits the program because of an error that cannot be handled.
 ///
-/// It shows the message and its position, and exits the program with the code `101`. The arguments are the same as
-/// those of [`println!`](#println). Without arguments, it shows `explicit panic`.
+/// It writes the message and its position to the standard error, and exits the program with the code `101`. The
+/// arguments are the same as those of [`println!`](#println). Without arguments, the message is `explicit panic`.
 ///
 /// ```rust,no_run
 /// fn main() {

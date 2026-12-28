@@ -470,6 +470,8 @@ pub struct FieldName<'a> {
 pub enum Builtin {
     Assert,
     AssertEq,
+    Eprint,
+    Eprintln,
     IncludeBytes,
     IncludeDir,
     IncludeStr,
@@ -480,9 +482,11 @@ pub enum Builtin {
 }
 
 /// 組み込み関数の名前。説明は、`library/std/builtin.ad`に書く
-pub const BUILTINS: [(&str, Builtin); 9] = [
+pub const BUILTINS: [(&str, Builtin); 11] = [
     ("assert", Builtin::Assert),
     ("assert_eq", Builtin::AssertEq),
+    ("eprint", Builtin::Eprint),
+    ("eprintln", Builtin::Eprintln),
     ("include_bytes", Builtin::IncludeBytes),
     ("include_dir", Builtin::IncludeDir),
     ("include_str", Builtin::IncludeStr),

@@ -559,7 +559,11 @@ fn std_examples() -> Vec<Example> {
                             is_runnable: info == "rust",
                         });
                     } else {
-                        assert!(matches!(info, "text" | "js"), "{name}:{}: {info}", i + 1);
+                        assert!(
+                            matches!(info, "text" | "js" | "sh"),
+                            "{name}:{}: {info}",
+                            i + 1
+                        );
                     }
                 }
                 (Some(info), None) if info.starts_with("rust") => {

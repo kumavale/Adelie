@@ -218,7 +218,7 @@ fn run(command: &mut Command) -> String {
     String::from_utf8_lossy(&output.stdout).into_owned()
 }
 
-/// `main`の中で`stmt`を実行するとpanicして、`message`が標準出力に出力されることを確認する
+/// `main`の中で`stmt`を実行するとpanicして、`message`が標準エラー出力に出力されることを確認する
 #[track_caller]
 fn check_panic(name: &str, stmt: &str, message: &str) {
     check_panic_at(name, stmt, message, "2:5");
@@ -229,12 +229,38 @@ fn check_panic(name: &str, stmt: &str, message: &str) {
 fn check_panic_at(name: &str, stmt: &str, message: &str, position: &str) {
     let mut command = compile(name, &format!("fn main() {{\n    {stmt}\n}}\n"));
     let output = command.stdin(Stdio::null()).output().unwrap();
-    let stdout = String::from_utf8_lossy(&output.stdout).replace("\r\n", "\n");
+    let stderr = String::from_utf8_lossy(&output.stderr).replace("\r\n", "\n");
     assert_eq!(output.status.code(), Some(101), "{output:?}");
+    assert!(output.stdout.is_empty(), "{output:?}");
     assert_eq!(
-        stdout.trim_end(),
+        stderr.trim_end(),
         format!("panicked at '{message}', {name}.ad:{position}")
     );
+}
+
+/// `eprint!`と`eprintln!`は、標準エラー出力に書く
+#[test]
+fn standard_error() {
+    let source = r#"
+        fn main() {
+            println!("out");
+            eprint!("{}-", 1);
+            eprint!('a');
+            eprintln!();
+            eprintln!("{} {} {} {} {}", 1.5, true, 'c', "s", ());
+            eprintln!(-1);
+            let name = "x";
+            eprintln!("{name}: {{}}");
+        }
+    "#;
+    let output = compile("standard_error", source)
+        .stdin(Stdio::null())
+        .output()
+        .unwrap();
+    let text = |bytes: &[u8]| String::from_utf8_lossy(bytes).replace("\r\n", "\n");
+    assert!(output.status.success(), "{output:?}");
+    assert_eq!(text(&output.stdout), "out\n");
+    assert_eq!(text(&output.stderr), "1-a\n1.5 True c s ()\n-1\nx: {}\n");
 }
 
 /// 上限に近い深さまで入れ子にしたプログラム
@@ -294,12 +320,13 @@ fn modules() {
         .stdin(Stdio::null())
         .output()
         .unwrap();
-    let stdout = String::from_utf8_lossy(&output.stdout).replace("\r\n", "\n");
+    let text = |bytes: &[u8]| String::from_utf8_lossy(bytes).trim_end().to_string();
     assert_eq!(output.status.code(), Some(101), "{output:?}");
+    assert_eq!(text(&output.stdout), "ok");
     // 位置は、`panic!`を書いたファイルの中での位置になる
     assert_eq!(
-        stdout.trim_end(),
-        "ok\npanicked at 'message', number/two.ad:3:5"
+        text(&output.stderr),
+        "panicked at 'message', number/two.ad:3:5"
     );
 }
 
@@ -499,20 +526,22 @@ fn webview_program() {
     fs::create_dir_all(dir.join("ui")).unwrap();
     fs::write(dir.join("ui/index.html"), "").unwrap();
     let source = |stmts: &str| format!("use std::webview::Window; fn main() {{ {stmts} }}");
+    // 終了コードと、標準出力と標準エラー出力に書いたもの
     let run = |stmts: &str| {
         let output = compile(name, &source(stmts)).output().unwrap();
+        let written = [output.stdout, output.stderr].concat();
         (
             output.status.code().unwrap(),
-            String::from_utf8_lossy(&output.stdout).into_owned(),
+            String::from_utf8_lossy(&written).into_owned(),
         )
     };
 
     // 標準ライブラリだけがWindows Formsを使う場合も、ウィンドウを表示するプログラムになる
     let new = "let mut window = Window::new(\"com.example.test\", include_dir!(\"ui\"));";
-    let (code, stdout) = run(&format!(
+    let (code, written) = run(&format!(
         "{new} if std::env::args().len() > 1 {{ window.run(); }}"
     ));
-    assert_eq!((code, stdout.as_str()), (0, ""));
+    assert_eq!((code, written.as_str()), (0, ""));
     assert_eq!(subsystem(&executable(&dir, name)), 2);
     assert!(contains(name, WINDOWS_DESKTOP));
     assert!(contains(name, "STAThreadAttribute"));
@@ -528,32 +557,35 @@ fn webview_program() {
         "c:.a",
         "com.テスト",
     ] {
-        let (code, stdout) = run(&format!(
+        let (code, written) = run(&format!(
             "Window::new(\"{identifier}\", include_dir!(\"ui\"));"
         ));
         assert_eq!(code, 101, "{identifier}");
         assert!(
-            stdout.contains("cannot be used as an identifier")
-                && stdout.contains(&format!("{name}.ad:1:")),
-            "{stdout}"
+            written.contains("cannot be used as an identifier")
+                && written.contains(&format!("{name}.ad:1:")),
+            "{written}"
         );
     }
-    let (code, stdout) = run(&format!(
+    let (code, written) = run(&format!(
         "{new} window.command(\"a\", |n: i32| n); window.command(\"a\", |n: i32| n);"
     ));
     assert_eq!(code, 101);
     assert!(
-        stdout.contains("the command `a` already exists"),
-        "{stdout}"
+        written.contains("the command `a` already exists"),
+        "{written}"
     );
-    let (code, stdout) = run(&format!("{new} window.set_size(0, 1);"));
+    let (code, written) = run(&format!("{new} window.set_size(0, 1);"));
     assert_eq!(code, 101);
-    assert!(stdout.contains("must be positive"), "{stdout}");
+    assert!(written.contains("must be positive"), "{written}");
 
     fs::rename(dir.join("ui/index.html"), dir.join("ui/a.html")).unwrap();
-    let (code, stdout) = run("Window::new(\"com.example.test\", include_dir!(\"ui\"));");
+    let (code, written) = run("Window::new(\"com.example.test\", include_dir!(\"ui\"));");
     assert_eq!(code, 101);
-    assert!(stdout.contains("does not contain `index.html`"), "{stdout}");
+    assert!(
+        written.contains("does not contain `index.html`"),
+        "{written}"
+    );
 }
 
 /// ウィンドウを開いて、ページとの間の通信を確認する。

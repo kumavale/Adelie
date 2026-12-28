@@ -22,6 +22,8 @@ pub fn gen_il_builtin(
     match kind {
         Builtin::Assert => gen_il_builtin_assert(token, p, args),
         Builtin::AssertEq => gen_il_builtin_assert_eq(token, p, args),
+        Builtin::Eprint => gen_il_eprint(token, p, args, false),
+        Builtin::Eprintln => gen_il_eprint(token, p, args, true),
         Builtin::IncludeBytes => gen_il_include(token, p, args, "embed::bytes"),
         Builtin::IncludeDir => gen_il_include(token, p, args, "embed::dir"),
         Builtin::IncludeStr => gen_il_include(token, p, args, "embed::text"),
@@ -191,6 +193,44 @@ fn gen_il_write(p: &Program, mut args: Vec<Node>, method: &str) -> Result<RRType
     Ok(RRType::new(Type::Unit))
 }
 
+/// 標準エラー出力に書く
+fn gen_il_eprint(
+    token: &[Token],
+    p: &Program,
+    args: Vec<Node>,
+    has_newline: bool,
+) -> Result<RRType> {
+    gen_il_text(p, args)?;
+    p.push_il(Inst::LdcI4(has_newline as i32));
+    push_il_call_runtime(p.at(token), p, "eprint", &[])?;
+    Ok(RRType::new(Type::Unit))
+}
+
+/// 表示する値をつなげた、1つの文字列
+fn gen_il_text(p: &Program, mut args: Vec<Node>) -> Result<()> {
+    match args.len() {
+        0 => p.push_il(Inst::Ldstr(String::new())),
+        1 => {
+            let ty = gen_il_displayed(p, args.remove(0), 0)?;
+            push_il_to_string(p, &ty);
+        }
+        _ => gen_il_concat(p, args)?,
+    }
+    Ok(())
+}
+
+/// スタックにある、`gen_il_displayed`の値を、文字列に変換する
+fn push_il_to_string(p: &Program, ty: &Type) {
+    if !matches!(ty, Type::String | Type::Never) {
+        p.push_il(Inst::Call(IlMethod::new(
+            "string",
+            "[System.Runtime]System.Convert",
+            "ToString",
+            &[&ty.to_ilstr()],
+        )));
+    }
+}
+
 /// 2つ以上の値を、1つの文字列にまとめる
 fn gen_il_concat(p: &Program, args: Vec<Node>) -> Result<()> {
     let count = args.len();
@@ -207,14 +247,7 @@ fn gen_il_concat(p: &Program, args: Vec<Node>) -> Result<()> {
         }
         // 配列、`dup`した配列、添字か、前にある文字列
         let ty = gen_il_displayed(p, arg, if uses_array { 3 } else { i })?;
-        if !matches!(ty, Type::String | Type::Never) {
-            p.push_il(Inst::Call(IlMethod::new(
-                "string",
-                "[System.Runtime]System.Convert",
-                "ToString",
-                &[&ty.to_ilstr()],
-            )));
-        }
+        push_il_to_string(p, &ty);
         if uses_array {
             p.push_il(Inst::StelemRef);
         }
