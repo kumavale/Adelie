@@ -1,0 +1,166 @@
+//! # Built-in functions
+//!
+//! The functions that can be used everywhere without `use`. Add `!` after their names to call them.
+//!
+//! # Format
+//!
+//! `print!`, `println!` and `panic!` replace the `{}` in the first argument with the values of the arguments after
+//! it, in order. To show `{` and `}`, write `{{` and `}}`. If the first argument is a string literal, it is checked at
+//! compile time.
+//!
+//! ```rust
+//! println!("{} + {} = {}", 1, 2, 1 + 2);  // 1 + 2 = 3
+//! println!("{{{}}}", "a");  // {a}
+//! ```
+//!
+//! To show a variable, you can also write its name in `{}`. To show the value of an expression, such as a field, pass
+//! it as an argument.
+//!
+//! ```rust
+//! let name = "Adelie";
+//! let age = 3;
+//! println!("{name}: {age}");  // Adelie: 3
+//! println!("{name}: {}", age + 1);  // Adelie: 4
+//! ```
+//!
+//! Numbers are always shown in the same way, such as `-1.5`, regardless of the regional settings (the culture of .NET)
+//! of the computer. This also applies to `to_string()`, `panic!` and `assert_eq!`. Only when you call a function of
+//! .NET yourself, such as `ToString`, the result depends on the settings.
+//!
+//! Specifiers such as `{:?}` and `{0}` are not supported yet. To specify the number of digits and so on, use `ToString`
+//! or `String.Format` of .NET.
+//!
+//! ```rust
+//! println!(3.14159.ToString("F2"));  // 3.14
+//! println!(System::String::Format("{0:D5}", 42));  // 00042
+//! ```
+
+// 本体はコンパイラにある。このファイルは、`adelie doc`だけが使う
+
+/// Writes to the standard output.
+///
+/// The arguments are the same as those of [`println!`](#println), but it does not add a line break.
+///
+/// ```rust
+/// print!("hello");
+/// print!(42);
+/// print!("{}", 42);
+/// ```
+pub fn print!(..);
+
+/// Writes to the standard output, and adds a line break.
+///
+/// | Arguments               | Description                                                                                  |
+/// | :---------------------- | :------------------------------------------------------------------------------------------- |
+/// | `println!()`            | Writes only a line break                                                                     |
+/// | `println!(value)`       | Writes `value`. Its type must implement [`Display`](fmt.md#display), or be a type of .NET     |
+/// | `println!(format, ..)`  | Writes the text in which `{}` are replaced with the other arguments. See [Format](#format)   |
+///
+/// ```rust
+/// println!();
+/// println!("hello");  // hello
+/// println!(42);  // 42
+/// println!("{}", 42);  // 42
+/// ```
+pub fn println!(..);
+
+/// Reads a line from the standard input. It waits until the line is entered.
+///
+/// ```rust,no_run
+/// let input: string = read_line!();
+/// println!(input);
+/// ```
+pub fn read_line!() -> string;
+
+/// Exits the program because of an error that cannot be handled.
+///
+/// It shows the message and its position, and exits the program with the code `101`. The arguments are the same as
+/// those of [`println!`](#println). Without arguments, it shows `explicit panic`.
+///
+/// ```rust,no_run
+/// fn main() {
+///     panic!("panic with a message: {}", 42);
+/// }
+/// ```
+///
+/// ```text
+/// panicked at 'panic with a message: 42', main.ad:2:5
+/// ```
+pub fn panic!(..) -> !;
+
+/// Checks that `condition` is `true`. If it is not, it `panic!`s.
+///
+/// The message contains the expression as it is written.
+///
+/// ```rust,no_run
+/// fn main() {
+///     assert!(1 == 2);
+/// }
+/// ```
+///
+/// ```text
+/// panicked at 'assertion failed: 1 == 2', main.ad:2:5
+/// ```
+pub fn assert!(condition: bool);
+
+/// Checks that two values are equal. If they are not, it `panic!`s.
+///
+/// The values are compared with [`Eq`](cmp.md#eq) if the type implements it. Otherwise, they are compared with the
+/// `Equals` method of .NET.
+///
+/// The message contains both values. If the type does not implement [`Display`](fmt.md#display), the result of the
+/// `ToString` method of .NET is shown.
+///
+/// ```rust,no_run
+/// fn main() {
+///     assert_eq!(1 + 1, 3);
+/// }
+/// ```
+///
+/// ```text
+/// panicked at 'assertion failed: `(left == right)`
+///   left: `2`
+///  right: `3`', main.ad:2:5
+/// ```
+pub fn assert_eq!(left: T, right: T);
+
+/// Embeds the text of a file in the program at compile time.
+///
+/// The file is not needed to run the program. It is a compile error if the file is not in UTF-8.
+///
+/// ```rust
+/// fn main() {
+///     let help = include_str!("help.txt");
+///     println!(help.trim());
+///
+///     let assets = include_dir!("assets");
+///     match assets.get("images/logo.png") {
+///         Some(bytes) => println!("{} bytes", bytes.len()),
+///         None => println!("not found"),
+///     }
+/// }
+/// ```
+///
+/// Write the path as a string literal. It is relative to the directory of the source file, and separated by `/`.
+///
+/// To prevent unrelated files from being embedded when you compile a program written by someone else, there are the
+/// following restrictions. They also apply to [`include_bytes!`](#include_bytes) and [`include_dir!`](#include_dir).
+///
+/// - Only the files in the directory of the first source file, or in its subdirectories, can be embedded
+/// - Symbolic links cannot be embedded
+/// - The total size of the files is limited to 256 MiB
+///
+/// Anyone who has the program can take the files out of it, so do not embed secrets such as passwords. If you embed
+/// files made by others, follow their licenses when you distribute the program.
+pub fn include_str!(path: string) -> string;
+
+/// Embeds the content of a file in the program at compile time.
+///
+/// See [`include_str!`](#include_str) for the files that can be embedded.
+pub fn include_bytes!(path: string) -> Vec<u8>;
+
+/// Embeds all files in a directory and its subdirectories in the program at compile time.
+///
+/// The files and directories whose names start with `.`, such as `.env` and `.git`, are ignored. It cannot embed the
+/// directory of the first source file itself. See [`include_str!`](#include_str) for the other restrictions.
+pub fn include_dir!(path: string) -> std::embed::Dir;

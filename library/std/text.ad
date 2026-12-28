@@ -4,92 +4,128 @@
 use crate::io::{self, Error};
 use System::Text::{Encoding, UTF8Encoding};
 
+/// Text in UTF-16. The length and the positions are counted in UTF-16 characters, so an emoji is usually 2
+/// characters.
+///
+/// ```rust
+/// let words = "Hello, world".split(", ");
+/// println!(words[1]);  // world
+/// println!(words[0].chars()[4]);  // o
+/// ```
+///
+/// You can also use the methods of `System.String`, such as `"adelie".Substring(0, 3)`. See [the types of
+/// .NET](../../syntax/dotnet-library.html#corresponding-types).
 impl string {
+    /// Returns the number of UTF-16 characters.
     pub fn len(&self) -> i32 {
         self.get_Length()
     }
 
+    /// Returns whether there are no characters.
     pub fn is_empty(&self) -> bool {
         self.len() == 0
     }
 
+    /// Returns whether it contains `pattern`.
     pub fn contains(&self, pattern: string) -> bool {
         self.Contains(pattern, System::StringComparison::Ordinal)
     }
 
+    /// Returns whether it starts with `pattern`.
     pub fn starts_with(&self, pattern: string) -> bool {
         self.StartsWith(pattern, System::StringComparison::Ordinal)
     }
 
+    /// Returns whether it ends with `pattern`.
     pub fn ends_with(&self, pattern: string) -> bool {
         self.EndsWith(pattern, System::StringComparison::Ordinal)
     }
 
+    /// Converts it to uppercase.
     pub fn to_uppercase(&self) -> string {
         self.ToUpperInvariant()
     }
 
+    /// Converts it to lowercase.
     pub fn to_lowercase(&self) -> string {
         self.ToLowerInvariant()
     }
 
-    /// 両端の空白を取り除く
+    /// Removes the whitespace at both ends.
     pub fn trim(&self) -> string {
         self.Trim()
     }
 
+    /// Removes the whitespace at the start.
     pub fn trim_start(&self) -> string {
         self.TrimStart()
     }
 
+    /// Removes the whitespace at the end.
     pub fn trim_end(&self) -> string {
         self.TrimEnd()
     }
 
-    /// `separator`で区切る。`separator`が空の場合は、区切らない
+    /// Splits it at every `separator`. If `separator` is empty, it is not split.
     pub fn split(&self, separator: string) -> Vec<string> {
         self.Split(separator, System::StringSplitOptions::None)
     }
 
+    /// Returns the UTF-16 characters.
     pub fn chars(&self) -> Vec<char> {
         self.ToCharArray()
     }
 
-    /// UTF-8に変換する。正しくない文字は、`U+FFFD`になる
+    /// Returns the text in UTF-8. The characters that cannot be converted become U+FFFD.
     pub fn to_bytes(&self) -> Vec<u8> {
         Encoding::get_UTF8().GetBytes(*self)
     }
 
-    /// UTF-8の`bytes`を変換する。正しくない場合は、`InvalidData`のエラーになる
+    /// Converts `bytes` in UTF-8 to a `string`. If they are not in UTF-8, it is an
+    /// [`InvalidData`](../io.md#errorkind) error.
+    ///
+    /// ```rust
+    /// let bytes = "π".to_bytes();
+    /// println!(bytes.len());  // 2
+    /// println!(string::from_utf8(&bytes).unwrap() == "π");  // True
+    /// ```
     pub fn from_utf8(bytes: &Vec<u8>) -> Result<string, Error> {
         let bytes = bytes.ToArray();
         io::run(|| UTF8Encoding::.ctor(false, true).GetString(&bytes))
     }
 
+    /// Returns the same text.
     pub fn to_string(&self) -> string {
         *self
     }
 }
 
+/// A UTF-16 character, written as in `'a'`.
 impl char {
+    /// Returns whether it is a letter.
     pub fn is_alphabetic(&self) -> bool {
         System::Char::IsLetter(*self)
     }
 
+    /// Returns whether it is a number, including characters such as `½`.
     pub fn is_numeric(&self) -> bool {
         System::Char::IsNumber(*self)
     }
 
+    /// Returns whether it is a whitespace character.
     pub fn is_whitespace(&self) -> bool {
         System::Char::IsWhiteSpace(*self)
     }
 
+    /// Converts it to a `string`.
     pub fn to_string(&self) -> string {
         self.ToString()
     }
 }
 
+/// Either `true` or `false`.
 impl bool {
+    /// Returns `"True"` or `"False"`.
     pub fn to_string(&self) -> string {
         self.ToString()
     }

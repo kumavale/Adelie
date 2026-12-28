@@ -1,25 +1,41 @@
-// 時間の長さと、時刻
+//! Measuring time.
+//!
+//! ```rust
+//! use std::thread;
+//! use std::time::{Duration, Instant};
+//!
+//! fn main() {
+//!     let start = Instant::now();
+//!     thread::sleep(Duration::from_millis(100));
+//!     println!(start.elapsed() >= Duration::from_millis(100));  // True
+//!     println!(Duration::from_millis(1500).as_secs_f64());  // 1.5
+//! }
+//! ```
 
 use crate::rt;
 use System::Diagnostics::Stopwatch;
 
-/// 時間の長さ
+/// A length of time, in nanoseconds.
 #[derive(Copy, Default, Eq, Ord)]
 pub struct Duration { nanos: i64 }
 
 impl Duration {
+    /// Creates it from seconds. If `secs` is negative or too large, it `panic!`s.
     pub fn from_secs(#[caller_location] location: string, secs: i64) -> Duration {
         Duration::from_units(location, secs, 1000000000)
     }
 
+    /// Creates it from milliseconds. If `millis` is negative or too large, it `panic!`s.
     pub fn from_millis(#[caller_location] location: string, millis: i64) -> Duration {
         Duration::from_units(location, millis, 1000000)
     }
 
+    /// Creates it from microseconds. If `micros` is negative or too large, it `panic!`s.
     pub fn from_micros(#[caller_location] location: string, micros: i64) -> Duration {
         Duration::from_units(location, micros, 1000)
     }
 
+    /// Creates it from nanoseconds. If `nanos` is negative, it `panic!`s.
     pub fn from_nanos(#[caller_location] location: string, nanos: i64) -> Duration {
         Duration::from_units(location, nanos, 1)
     }
@@ -34,44 +50,50 @@ impl Duration {
         Duration { nanos: count * nanos }
     }
 
+    /// Returns the seconds. The fraction is discarded.
     pub fn as_secs(&self) -> i64 {
         self.nanos / 1000000000
     }
 
+    /// Returns the milliseconds. The fraction is discarded.
     pub fn as_millis(&self) -> i64 {
         self.nanos / 1000000
     }
 
+    /// Returns the microseconds. The fraction is discarded.
     pub fn as_micros(&self) -> i64 {
         self.nanos / 1000
     }
 
+    /// Returns the nanoseconds.
     pub fn as_nanos(&self) -> i64 {
         self.nanos
     }
 
+    /// Returns the seconds, including the fraction.
     pub fn as_secs_f64(&self) -> f64 {
         self.nanos as f64 / 1000000000.0
     }
 }
 
-/// 時刻。経過した時間を測るために使う
+/// A point in time, used to measure how much time has passed. It is not related to the date.
 #[derive(Copy, Eq, Ord)]
 pub struct Instant { timestamp: i64 }
 
 impl Instant {
+    /// Returns the current time.
     pub fn now() -> Instant {
         Instant { timestamp: Stopwatch::GetTimestamp() }
     }
 
-    /// `earlier`から、この時刻までの時間。`earlier`の方が後の場合は、0になる
+    /// Returns the time from `earlier` to `self`. If `earlier` is later than `self`, it is 0.
     pub fn duration_since(&self, earlier: &Instant) -> Duration {
         // 1ティックは100ナノ秒
         let ticks = Stopwatch::GetElapsedTime(earlier.timestamp, self.timestamp).get_Ticks();
         Duration::from_nanos(ticks.max(0) * 100)
     }
 
-    /// この時刻から、今までの時間
+    /// Returns the time from `self` until now.
     pub fn elapsed(&self) -> Duration {
         Instant::now().duration_since(self)
     }

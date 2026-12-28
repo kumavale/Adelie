@@ -109,7 +109,7 @@ impl crate::area::unit::metric::None for i32 {}
 
 Shapes to draw.
 
-# Example
+## Example
 
 See [area](area.md).
 
@@ -203,6 +203,12 @@ impl<T: Add> Point<T> {
 }
 
 impl Private { pub fn f(&self) {} }
+trait Hidden {}
+impl Hidden for Shape {}
+impl System::IDisposable for Shape {}
+#[hidden]
+pub struct Internal {}
+impl Clone for Internal {}
 impl Clone for Private { fn clone(&self) -> Self { Private { x: 1 } } }
 impl Clone for Shape { fn clone(&self) -> Self { Shape::None } }
 impl<T: Clone> Clone for Point<T> { fn clone(&self) -> Self { Point { x: self.x.clone() } } }
@@ -317,6 +323,7 @@ pub enum Shape {
 ### Trait implementations
 
 ```rust,ignore
+impl System::IDisposable for Shape
 impl Clone for Shape
 impl Area for Shape
 ```
@@ -504,4 +511,190 @@ fn broken_sources() {
             assert!(matches!(output.status.code(), Some(0 | 1)), "{output:?}");
         }
     }
+}
+
+/// 標準ライブラリの説明に書いた、プログラムの例
+struct Example {
+    /// 書いてある場所。e.g. `fs.ad:5`
+    place: String,
+    code: String,
+    /// 実行できない例には、`no_run`を付ける
+    is_runnable: bool,
+}
+
+fn std_dir() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("library/std")
+}
+
+fn std_examples() -> Vec<Example> {
+    let mut examples: Vec<Example> = vec![];
+    let mut paths = fs::read_dir(std_dir())
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .collect::<Vec<_>>();
+    paths.sort();
+    for path in paths {
+        let name = path.file_name().unwrap().to_string_lossy();
+        // Windowsだけで使える
+        if name == "webview.ad" && !cfg!(windows) {
+            continue;
+        }
+        // 説明の中の、コードの種類。コードの外では`None`
+        let mut language = None;
+        for (i, line) in fs::read_to_string(&path).unwrap().lines().enumerate() {
+            let line = line.trim_start();
+            let docs = line.strip_prefix("///").or(line.strip_prefix("//!"));
+            let Some(docs) = docs.map(|docs| docs.strip_prefix(' ').unwrap_or(docs)) else {
+                assert!(language.is_none(), "{name}:{}: unclosed code", i + 1);
+                continue;
+            };
+            match (&language, docs.strip_prefix("```")) {
+                (Some(_), Some(_)) => language = None,
+                (None, Some(info)) => {
+                    language = Some(info.to_string());
+                    if let "rust" | "rust,no_run" = info {
+                        examples.push(Example {
+                            place: format!("{name}:{}", i + 1),
+                            code: String::new(),
+                            is_runnable: info == "rust",
+                        });
+                    } else {
+                        assert!(matches!(info, "text" | "js"), "{name}:{}: {info}", i + 1);
+                    }
+                }
+                (Some(info), None) if info.starts_with("rust") => {
+                    examples.last_mut().unwrap().code += &format!("{docs}\n");
+                }
+                _ => (),
+            }
+        }
+    }
+    examples
+}
+
+/// 標準ライブラリの説明に書いた例は、全てコンパイルできる。`// ..`に書いたものを出力する。
+/// 時間がかかるので、それぞれの例をモジュールにして、1つのプログラムにまとめる
+#[test]
+fn std_examples_work() {
+    let examples = std_examples();
+    assert!(examples.len() > 40, "{}", examples.len());
+    let mut calls = String::new();
+    let mut modules = String::new();
+    for (i, example) in examples.iter().enumerate() {
+        let Example { place, code, .. } = example;
+        let code = if code.contains("fn main() {") {
+            code.replace("fn main() {", "pub fn main() {")
+        } else if code.starts_with("use ") {
+            code.clone() + "pub fn main() {}"
+        } else {
+            format!("pub fn main() {{\n{code}}}")
+        };
+        modules += &format!("// {place}\nmod example_{i} {{\n{code}\n}}\n");
+        if example.is_runnable {
+            calls += &format!("println!(\"\\n== {i}\"); example_{i}::main();\n");
+        }
+    }
+    let dir = setup(
+        "std_examples",
+        &[
+            ("main.ad", &format!("fn main() {{\n{calls}}}\n{modules}")),
+            ("help.txt", "Usage"),
+            ("assets/images/logo.png", "png"),
+            ("ui/index.html", "<p></p>"),
+        ],
+    );
+    let output = adelie(&dir, &["run", "-q", "main.ad"]);
+    assert!(output.status.success(), "{output:?}");
+    let stdout = String::from_utf8(output.stdout).unwrap().replace('\r', "");
+
+    for (i, example) in examples.iter().enumerate() {
+        if !example.is_runnable {
+            continue;
+        }
+        let (_, output) = stdout.split_once(&format!("== {i}\n")).unwrap();
+        let mut output = output
+            .lines()
+            .take_while(|line| !line.starts_with("== "))
+            .collect::<Vec<_>>();
+        for line in example.code.lines() {
+            let Some((code, expect)) = line.split_once("  // ") else {
+                continue;
+            };
+            if !code.ends_with([';', ',', '}']) {
+                continue;
+            }
+            let found = output.iter().position(|line| *line == expect);
+            let place = &example.place;
+            let found = found.unwrap_or_else(|| panic!("{place}: `{expect}` in {output:?}"));
+            output.remove(found);
+        }
+    }
+}
+
+/// mdBookが、見出しに付けるID
+fn heading_ids(markdown: &str) -> Vec<String> {
+    let mut is_code = false;
+    let mut ids: Vec<String> = vec![];
+    for line in markdown.lines() {
+        is_code ^= line.starts_with("```");
+        let heading = line.trim_start_matches('#');
+        if is_code || heading == line || !heading.starts_with(' ') {
+            continue;
+        }
+        let id = heading
+            .trim()
+            .chars()
+            .filter(|c| c.is_alphanumeric() || matches!(c, ' ' | '_' | '-'))
+            .collect::<String>();
+        let id = id.to_lowercase().replace(' ', "-");
+        let same = ids.iter().filter(|other| **other == id).count();
+        ids.push(if same == 0 {
+            id
+        } else {
+            format!("{id}-{same}")
+        });
+    }
+    ids
+}
+
+/// 標準ライブラリのページのリンクは、全て正しい。言語の説明のページは、1つ上のディレクトリにある
+#[test]
+fn std_links() {
+    let dir = setup("std_links", &[("main.ad", "")]);
+    let input = std_dir().join("mod.ad");
+    let output = adelie(&dir, &["doc", input.to_str().unwrap()]);
+    assert!(output.status.success(), "{output:?}");
+    let guide = Path::new(env!("CARGO_MANIFEST_DIR")).join("docs/src");
+    let mut pages = vec![];
+    for (sub_dir, up) in [("", "../"), ("primitive/", "../../")] {
+        for entry in fs::read_dir(dir.join("doc").join(sub_dir)).unwrap() {
+            let entry = entry.unwrap();
+            if entry.path().is_file() {
+                let name = entry.file_name().into_string().unwrap();
+                pages.push((page(&dir, &format!("{sub_dir}{name}")), sub_dir, name, up));
+            }
+        }
+    }
+    let mut count = 0;
+    for (text, sub_dir, name, up) in &pages {
+        for link in text.split("](").skip(1) {
+            let link = link.split_once(')').unwrap().0;
+            if link.starts_with("https://") {
+                continue;
+            }
+            let (path, id) = link.split_once('#').unwrap_or((link, ""));
+            let target = match path.strip_prefix(up).and_then(|p| p.strip_suffix(".html")) {
+                Some("index") => guide.join("introduction.md"),
+                Some(path) => guide.join(path).with_extension("md"),
+                None if path.is_empty() => dir.join("doc").join(sub_dir).join(name),
+                None => dir.join("doc").join(sub_dir).join(path),
+            };
+            let target = fs::read_to_string(&target)
+                .unwrap_or_else(|e| panic!("{name}: {link}: {}: {e}", target.display()));
+            let is_found = id.is_empty() || heading_ids(&target).iter().any(|other| other == id);
+            assert!(is_found, "{name}: {link}");
+            count += 1;
+        }
+    }
+    assert!(count > 200, "{count}");
 }

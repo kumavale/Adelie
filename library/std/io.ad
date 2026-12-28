@@ -1,43 +1,60 @@
-// 入出力のエラー
+//! The errors of files and communication.
 
 use crate::exception::catch;
 
-/// エラーの種類
+/// The kind of an [`Error`](#error).
 #[derive(Copy, Clone, Eq)]
 pub enum ErrorKind {
-    /// ファイルかディレクトリか、通信する相手の名前がない
+    /// The file, the directory or the name of the other computer does not exist.
     NotFound,
-    /// 読み書きなどの権限がない
+    /// You are not allowed to do it.
     PermissionDenied,
-    /// パスに使えない文字を含むなど、パスやアドレスなどの引数が正しくない
+    /// The path, the address or another argument is not correct.
     InvalidInput,
-    /// UTF-8として正しくない
+    /// The text is not in UTF-8.
     InvalidData,
-    /// 相手が接続を受け付けていない
+    /// The other side does not accept connections.
     ConnectionRefused,
-    /// 相手が接続を切った
+    /// The connection was closed by the other side.
     ConnectionReset,
-    /// 時間の上限を超えた
+    /// The time limit was exceeded.
     TimedOut,
-    /// 他のプログラムが、同じアドレスとポート番号を使っている
+    /// Another program is using the same address and port number.
     AddrInUse,
-    /// 必要なデータを受け取る前に、相手が送り終えた
+    /// The other side finished sending before all of the data was received.
     UnexpectedEof,
-    /// 大きさの上限を超えた
+    /// The data is larger than the maximum size.
     TooLarge,
-    /// 他のプログラムが使っている場合など
+    /// The other errors, such as when another program is using the file.
     Other,
 }
 
-/// 入出力の失敗
+/// The error of [`std::fs`](fs.md) and [`std::net`](net.md). `println!` shows its message.
+///
+/// ```rust
+/// use std::fs;
+/// use std::io::ErrorKind;
+///
+/// fn main() {
+///     let settings = match fs::read_to_string("settings.txt") {
+///         Ok(text) => text,
+///         // Use the default settings if there is no file
+///         Err(error) if error.kind() == ErrorKind::NotFound => "default",
+///         Err(error) => panic!("cannot read the settings: {error}"),
+///     };
+///     println!(settings);  // default
+/// }
+/// ```
 #[derive(Clone)]
 pub struct Error { kind: ErrorKind, message: string }
 
 impl Error {
+    /// Creates an error.
     pub fn new(kind: ErrorKind, message: string) -> Error {
         Error { kind, message }
     }
 
+    /// Returns the kind of the error.
     pub fn kind(&self) -> ErrorKind { self.kind }
 
     pub(crate) fn from_exception(exception: System::Exception) -> Error {

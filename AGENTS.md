@@ -51,6 +51,7 @@ Add tests for every change in behavior.
 - `tests/linked`: programs that use `.dll` files, which are assembled from the `.il` files in the same directory. Write the tests in `mod.rs`.
 - `tests/http`: a program that uses `std::http`. The server that it communicates with is in `mod.rs`.
 - `tests/cli.rs`: the command line options.
+- `tests/doc.rs`: `adelie doc`, and the code and the links in the descriptions of the standard library.
 - `tests/webview`: a program that opens a window with `std::webview`. It is not run by default. After changing `std::webview`, run `cargo test --test e2e webview -- --ignored` on Windows.
 - The tests must pass on both Windows and Linux. Mark the ones that require Windows with `#[cfg_attr(not(windows), ignore = "..")]`.
 
@@ -69,7 +70,7 @@ People compile programs written by others, so do not trust the source files, the
 
 ## Rules
 
-- Write comments and commit messages in Japanese. Write the messages of the compiler, the README files, and the comments in `examples` and the workflows in English.
+- Write comments and commit messages in Japanese, except for the descriptions (`///` and `//!`) of the public items in `library/std`, which are published as the docs of the standard library. Write them in English. Write the messages of the compiler, the README files, and the comments in `examples` and the workflows in English.
 - Write `docs` in English in `docs/src`, and translate every text into Japanese in `docs/po/ja.po`. See [docs/README.md](docs/README.md#translation).
 - When the language, the standard library or the command line options change, update `docs` and its translation in the same commit. The code in the docs must compile. Do not explain the language in the README files.
 - Support the versions of .NET that [Microsoft supports](https://dotnet.microsoft.com/platform/support/policy), which are 10.0 and 11.0 now. The oldest one is `OLDEST_DOTNET` in `src/dotnet/assembly.rs`. Run the tests with each of them in `.github/workflows/test.yaml`.

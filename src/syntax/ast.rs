@@ -479,20 +479,23 @@ pub enum Builtin {
     ReadLine,
 }
 
+/// 組み込み関数の名前。説明は、`library/std/builtin.ad`に書く
+pub const BUILTINS: [(&str, Builtin); 9] = [
+    ("assert", Builtin::Assert),
+    ("assert_eq", Builtin::AssertEq),
+    ("include_bytes", Builtin::IncludeBytes),
+    ("include_dir", Builtin::IncludeDir),
+    ("include_str", Builtin::IncludeStr),
+    ("panic", Builtin::Panic),
+    ("print", Builtin::Print),
+    ("println", Builtin::Println),
+    ("read_line", Builtin::ReadLine),
+];
+
 impl Builtin {
     /// `name!(..)`の`name`から探す
     pub fn from_name(name: &str) -> Option<Self> {
-        Some(match name {
-            "assert" => Builtin::Assert,
-            "assert_eq" => Builtin::AssertEq,
-            "include_bytes" => Builtin::IncludeBytes,
-            "include_dir" => Builtin::IncludeDir,
-            "include_str" => Builtin::IncludeStr,
-            "panic" => Builtin::Panic,
-            "print" => Builtin::Print,
-            "println" => Builtin::Println,
-            "read_line" => Builtin::ReadLine,
-            _ => return None,
-        })
+        let mut builtins = BUILTINS.into_iter();
+        Some(builtins.find(|(other, _)| *other == name)?.1)
     }
 }

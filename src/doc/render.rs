@@ -109,7 +109,7 @@ fn module_table(module: &Module, dir: &str) -> String {
 
 fn module_page(module: &Module) -> String {
     let (title, docs) = title(module);
-    let mut page = format!("# {title}\n\n{}", paragraphs(docs, 0));
+    let mut page = format!("# {title}\n\n{}", paragraphs(docs, 1));
     if module.items.len() > 1 {
         // 同じIDの見出しが2つ以上ある場合は、2つ目から`-1`などが付く。e.g. `Drop`と`drop`
         let mut counts = HashMap::new();

@@ -1,13 +1,66 @@
-// 可変長の配列
+//! Arrays whose length can be changed.
 
 use crate::iter::Rev;
 use crate::rt;
 
-/// 同じ型の値を並べたもの。型引数を受け取る型はまだ書けないので、中身はコンパイラにある
+/// Values of the same type in a row. The values can be added and removed.
+///
+/// ```rust
+/// let mut v = Vec::new();
+/// v.push(1);
+/// v.push(2);
+/// v[0] = 10;
+/// v[1] += 1;
+/// println!(v[0] + v[1]);  // 13
+/// for n in &v { println!(n); }  // 10
+/// ```
+///
+/// `v[index]` reads or writes the value at `index`, which starts at 0. If `index` is out of range, a .NET
+/// exception is thrown.
 #[lang(name="Vec")]
-pub struct Vec {}
+pub struct Vec<T> {}
 
-/// `Vec`の値を1つずつ取り出すイテレータ。`into_iter`の場合は値を移動し、`iter`の場合は値をコピーする
+#[builtin]
+impl<T> Vec<T> {
+    /// Creates an empty `Vec`.
+    pub fn new() -> Vec<T>;
+
+    /// Returns the number of the values.
+    pub fn len(&self) -> i32;
+
+    /// Adds a value to the end.
+    pub fn push(&mut self, value: T);
+
+    /// Removes the last value, and returns it. Returns `None` if it is empty.
+    pub fn pop(&mut self) -> Option<T>;
+
+    /// Inserts a value at `index`, and shifts the values after it.
+    ///
+    /// If `index` is larger than the length, a .NET exception is thrown.
+    pub fn insert(&mut self, index: i32, value: T);
+
+    /// Removes the value at `index`, and returns it. The values after it are shifted.
+    ///
+    /// If `index` is out of range, a .NET exception is thrown.
+    pub fn remove(&mut self, index: i32) -> T;
+
+    /// Keeps the first `len` values, and removes the others. If there are not so many values, nothing happens.
+    pub fn truncate(&mut self, len: i32);
+
+    /// Removes all values.
+    pub fn clear(&mut self);
+
+    /// Creates an iterator that takes the values out one by one.
+    pub fn into_iter(self) -> IntoIter<T>;
+}
+
+#[builtin]
+impl<T: Copy> Vec<T> {
+    /// Creates an iterator that copies the values one by one.
+    pub fn iter(&self) -> IntoIter<T>;
+}
+
+/// The iterator created by [`Vec::iter`](#veciter) and [`Vec::into_iter`](#vecinto_iter).
 pub struct IntoIter<T> {
     pub(crate) items: Vec<T>,
     /// 次の値の番号
@@ -22,7 +75,7 @@ impl<T> IntoIter<T> {
         IntoIter { items, index: 0, end }
     }
 
-    /// 最後の値から順番に取り出すイテレータ
+    /// Creates an iterator that returns the values from the last one.
     pub fn rev(self) -> Rev<IntoIter<T>> { Rev::new(self) }
 }
 

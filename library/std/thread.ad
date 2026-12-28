@@ -1,16 +1,53 @@
-// スレッド
+//! Threads.
+//!
+//! ```rust
+//! use std::thread;
+//!
+//! fn main() {
+//!     let handle = thread::spawn(|| {
+//!         let mut sum = 0;
+//!         for i in 1..=100 { sum += i; }
+//!         sum
+//!     });
+//!     println!("waiting");  // waiting
+//!     println!(handle.join().unwrap());  // 5050
+//! }
+//! ```
+//!
+//! - The program exits when `main` ends, even if other threads are still running. Call [`join`](#joinhandlejoin)
+//!   to wait for them.
+//! - If a .NET exception is thrown, only the thread ends, and the exception is written to the standard error.
+//!   `panic!` exits the whole program.
+//! - The threads share the variables that their closures use. If a thread changes a variable while another thread
+//!   is using it, the result is not predictable. Return the result from the closure instead.
 
 use crate::exception::catch;
 use crate::rt;
 use crate::time::Duration;
 use System::Threading::Thread;
 
-/// 別のスレッドで`f`を実行する。プログラムは、`f`が終わるのを待たずに終了する
+/// Starts another thread that runs `f`.
+///
+/// If `f` never ends, write the type of the return value, as in `|| -> () { loop { .. } }`.
 pub fn spawn<T>(f: fn() -> T) -> JoinHandle<T> {
     spawn_with((), |_: ()| f())
 }
 
-/// 別のスレッドに`value`を渡して、`f`を実行する。クロージャの中で使えない、後始末が必要な値を渡すために使う
+/// Starts another thread that runs `f` with `value`.
+///
+/// The values that call `drop`, such as files, [cannot be used in a
+/// closure](../syntax/closure.html#capturing-variables). Pass them with this function.
+///
+/// ```rust
+/// use std::fs::File;
+/// use std::thread;
+///
+/// fn main() {
+///     let file = File::create("log.txt").unwrap();
+///     let handle = thread::spawn_with(file, |mut file| file.write("done\n"));
+///     handle.join().unwrap().unwrap();
+/// }
+/// ```
 pub fn spawn_with<V, T>(value: V, f: fn(V) -> T) -> JoinHandle<T> {
     let value = rt::into_object(value);
     let mut result = None;
@@ -30,16 +67,18 @@ pub fn spawn_with<V, T>(value: V, f: fn(V) -> T) -> JoinHandle<T> {
     } }
 }
 
-/// `spawn`で始めたスレッド
+/// A thread started with [`spawn`](#spawn) or [`spawn_with`](#spawn_with).
 pub struct JoinHandle<T> { wait: fn() -> Result<T, System::Exception> }
 
 impl<T> JoinHandle<T> {
-    /// スレッドが終わるまで待って、関数の結果を返す。例外が発生した場合は、`Err`になる。
-    /// 呼び出さない場合、結果の値の後始末は行われない
+    /// Waits until the thread ends, and returns the result of the closure. If a .NET exception was thrown, it is
+    /// `Err`.
+    ///
+    /// If it is not called, the result of the closure is not [dropped](../syntax/ownership.html#dropping-values).
     pub fn join(self) -> Result<T, System::Exception> { (self.wait)() }
 }
 
-/// 今のスレッドを、少なくとも`duration`の間、止める
+/// Stops the current thread for at least `duration`.
 pub fn sleep(duration: Duration) {
     // ミリ秒より短い部分は無視されるので、切り上げる
     let mut millis = duration.as_millis();

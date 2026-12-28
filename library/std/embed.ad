@@ -1,9 +1,25 @@
-// コンパイルする時に、プログラムに埋め込んだファイル
+//! Files embedded in the program at compile time.
 
 use crate::rt;
 use System::Collections::Generic::Dictionary;
 
-/// `include_dir!`で埋め込んだディレクトリ。ファイルのパスは、`css/main.css`のように`/`で区切る
+/// A directory embedded in the program with [`include_dir!`](builtin.md#include_dir).
+///
+/// The paths are relative to the embedded directory and separated by `/`, such as `images/logo.png`. Upper and
+/// lower case letters are distinguished.
+///
+/// ```rust
+/// use std::embed::Dir;
+///
+/// fn main() {
+///     show(&include_dir!("assets"));
+/// }
+/// fn show(files: &Dir) {
+///     for path in files.paths() {
+///         println!("{path}: {} bytes", files.get(path).unwrap().len());
+///     }
+/// }
+/// ```
 pub struct Dir {
     /// パスと、埋め込んだ位置
     files: Dictionary<string, i32>,
@@ -14,14 +30,15 @@ impl Dir {
 
     pub(crate) fn insert(&mut self, path: string, start: i32) { self.files.Add(path, start); }
 
-    /// `path`のファイルの内容。ない場合は`None`になる
+    /// Returns the content of the file at `path`, or `None` if there is no such file.
     pub fn get(&self, path: string) -> Option<Vec<u8>> {
         if self.contains(path) { Some(rt::embed::bytes(self.files.get_Item(path))) } else { None }
     }
 
+    /// Returns whether there is a file at `path`.
     pub fn contains(&self, path: string) -> bool { self.files.ContainsKey(path) }
 
-    /// 全てのファイルのパス
+    /// Returns the paths of all files, in order.
     pub fn paths(&self) -> Vec<string> {
         let mut paths = Vec::new();
         for file in self.files { paths.push(file.get_Key()); }

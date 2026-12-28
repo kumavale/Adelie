@@ -1,26 +1,54 @@
-// ファイルの読み書き。文字列は、UTF-8で読み書きする
+//! Reading and writing files. The text is in UTF-8.
+//!
+//! The functions return the error as a [`std::io::Error`](io.md#error).
+//!
+//! ```rust
+//! use std::fs::{self, File};
+//! use std::io::Error;
+//!
+//! fn main() {
+//!     match count_fruits("fruits.txt") {
+//!         Ok(count) => println!(count),  // 2
+//!         Err(error) => println!("cannot count: {error}"),
+//!     }
+//! }
+//! fn count_fruits(path: string) -> Result<i32, Error> {
+//!     save(path)?;
+//!     let mut count = 0;
+//!     for line in File::open(path)?.lines() {
+//!         if line? != "" { count += 1; }
+//!     }
+//!     fs::remove_file(path)?;
+//!     Ok(count)
+//! }
+//! fn save(path: string) -> Result<(), Error> {
+//!     let mut file = File::create(path)?;
+//!     file.write("apple\n\n")?;
+//!     file.write("banana\n")
+//! }
+//! ```
 
 use crate::exception::catch;
 use crate::io::{self, Error, ErrorKind};
 use System::IO::{Directory, Path, StreamReader, StreamWriter};
 use System::Text::{StringBuilder, UTF8Encoding};
 
-/// ファイルの内容の全体
+/// Returns the whole text of the file.
 pub fn read_to_string(path: string) -> Result<string, Error> {
     File::open(path)?.read_to_string()
 }
 
-/// ファイルに`text`を書く。ファイルがある場合は、元の内容を消す
+/// Writes `text` to the file. If the file exists, its original content is removed.
 pub fn write(path: string, text: string) -> Result<(), Error> {
     io::run(|| System::IO::File::WriteAllText(path, text))
 }
 
-/// ファイルをコピーする。`to`がある場合は、上書きする
+/// Copies the file. If `to` exists, it is overwritten.
 pub fn copy(from: string, to: string) -> Result<(), Error> {
     io::run(|| System::IO::File::Copy(from, to, true))
 }
 
-/// ファイルかディレクトリの名前を変える。`to`がファイルの場合は、上書きする
+/// Renames or moves the file or the directory. If `to` is an existing file, it is overwritten.
 pub fn rename(from: string, to: string) -> Result<(), Error> {
     io::run(|| if Directory::Exists(from) {
         Directory::Move(from, to)
@@ -29,7 +57,7 @@ pub fn rename(from: string, to: string) -> Result<(), Error> {
     })
 }
 
-/// ファイルを削除する
+/// Removes the file.
 pub fn remove_file(path: string) -> Result<(), Error> {
     // .NETでは、ファイルがない場合も失敗しない
     if !exists(path) {
@@ -38,17 +66,21 @@ pub fn remove_file(path: string) -> Result<(), Error> {
     io::run(|| System::IO::File::Delete(path))
 }
 
-/// ディレクトリを、それを含むディレクトリと一緒に作る。既にある場合は、何もしない
+/// Creates the directory, together with the directories that contain it. If it already exists, nothing happens.
 pub fn create_dir_all(path: string) -> Result<(), Error> {
     io::run(|| { Directory::CreateDirectory(path); })
 }
 
-/// ファイルかディレクトリがあるか
+/// Returns whether there is a file or a directory at `path`.
 pub fn exists(path: string) -> bool {
     Path::Exists(path)
 }
 
-/// 開いているファイル。使い終わると閉じる
+/// An open file. It is closed when it is [dropped](../syntax/ownership.html#dropping-values), so you do not need
+/// to close it yourself.
+///
+/// If the text cannot be written when the file is closed, a .NET exception is thrown. Call [`flush`](#fileflush)
+/// at the end to receive the error as a `Result`.
 pub struct File {
     /// 読むために開いた場合だけ入っている
     reader: Option<StreamReader>,
@@ -60,7 +92,7 @@ pub struct File {
 }
 
 impl File {
-    /// ファイルを読むために開く
+    /// Opens the file for reading.
     pub fn open(path: string) -> Result<File, Error> {
         // UTF-8として正しくない場合は、例外を発生させる。最初にBOMがある場合は、取り除く
         let encoding = UTF8Encoding::.ctor(true, true);
@@ -68,12 +100,12 @@ impl File {
         Ok(File { reader: Some(reader), buffer: "", position: 0, writer: None })
     }
 
-    /// ファイルを書くために開く。ファイルがある場合は、元の内容を消す
+    /// Opens the file for writing. If the file exists, its original content is removed.
     pub fn create(path: string) -> Result<File, Error> {
         File::open_writer(path, false)
     }
 
-    /// ファイルの最後に書き加えるために開く。ファイルがない場合は作る
+    /// Opens the file for adding text to the end. If the file does not exist, it is created.
     pub fn append(path: string) -> Result<File, Error> {
         File::open_writer(path, true)
     }
@@ -97,8 +129,7 @@ impl File {
         }
     }
 
-    /// 次の1行を読む。改行は含まない。ファイルの終わりの場合は`None`を返す。
-    /// `ReadLine`は、`\r`だけでも行を分けるので使わない
+    /// Reads the next line, without the line break (`\n` or `\r\n`). Returns `None` at the end of the file.
     pub fn read_line(&mut self) -> Result<Option<string>, Error> {
         let reader = self.reader()?;
         if let Some(line) = self.buffered_line() { return Ok(Some(trim_return(line))); }
@@ -116,7 +147,7 @@ impl File {
         }
     }
 
-    /// 残りの全体を読む
+    /// Reads the rest of the text.
     pub fn read_to_string(&mut self) -> Result<string, Error> {
         let reader = self.reader()?;
         let rest = self.take_buffer();
@@ -140,16 +171,20 @@ impl File {
         rest
     }
 
-    /// 残りを1行ずつ読むイテレータ
+    /// Creates an iterator that reads the rest of the file line by line.
     pub fn lines(self) -> Lines { Lines { file: self } }
 
-    /// `text`を書く。改行は加えない
+    /// Writes `text`. It does not add a line break.
+    ///
+    /// If it fails, the file is closed.
     pub fn write(&mut self, text: string) -> Result<(), Error> {
         let writer = self.writer()?;
         close_on_error(writer, io::run(|| writer.Write(text)))
     }
 
-    /// 書いた内容を、すぐにファイルに入れる。閉じる時にも、自動で行う
+    /// Writes the text that is still in memory to the file. This is also done when the file is closed.
+    ///
+    /// If it fails, the file is closed.
     pub fn flush(&mut self) -> Result<(), Error> {
         let writer = self.writer()?;
         close_on_error(writer, io::run(|| writer.Flush()))
@@ -174,7 +209,7 @@ fn close_on_error(writer: Shared<StreamWriter>, result: Result<(), Error>) -> Re
     result
 }
 
-/// ファイルを1行ずつ読むイテレータ
+/// The iterator created by [`File::lines`](#filelines).
 pub struct Lines { file: File }
 
 impl Iterator for Lines {

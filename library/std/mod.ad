@@ -1,9 +1,39 @@
-// Adelieの標準ライブラリ
-//
+//! The standard library of Adelie. It is embedded in the compiler, and only the items that are used by a program
+//! are included in it.
+//!
+//! To learn the language itself, see [The Adelie Programming Language](../index.html).
+//!
+//! # Using the library
+//!
+//! The following items can be used everywhere without `use`.
+//!
+//! - The [built-in functions](builtin.md), such as `println!`
+//! - The methods of the primitive types, such as `"a".len()`
+//! - The names in [`std::prelude`](prelude.md), such as `Vec` and `Option`
+//!
+//! Import the others with [`use`](../syntax/module.html), or write the whole path.
+//!
+//! ```rust
+//! use std::time::Duration;
+//!
+//! fn main() {
+//!     println!(Duration::from_secs(2).as_millis());  // 2000
+//!     println!(std::cmp::Ordering::Less == 1.cmp(&2));  // True
+//! }
+//! ```
+//!
+//! The names that you define take precedence over the names of the standard library.
+//!
+//! If something is missing here, you can also use the [.NET libraries](../syntax/dotnet-library.html).
+
 // コンパイラに埋め込まれ、使ったものだけがプログラムに出力される。
 // `prelude.ad`に書いた名前は、`use`しなくても使える。それ以外は、`std::`から始まるパスで使う。
 // ファイルを追加した場合は、`src/standard.rs`にも書く必要がある。
 // トレイトの`impl`は、トレイトと対象の型のどちらかと、同じファイルに書く必要がある
+
+// 中身がコンパイラにあるものは、`#[builtin]`を付けて、`adelie doc`のために宣言だけを書く
+#[builtin]
+pub mod builtin;
 
 pub mod boxed;
 pub mod clone;

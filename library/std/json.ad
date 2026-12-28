@@ -1,5 +1,125 @@
-// JSONと値の変換
-//
+//! Converting values to JSON, and JSON to values.
+//!
+//! To convert a struct or an enum that you define, write `#[derive(ToJson, FromJson)]` before its declaration.
+//!
+//! ```rust
+//! use std::json;
+//!
+//! #[derive(ToJson, FromJson)]
+//! struct Config { name: string, sizes: Vec<i32>, theme: Theme, path: Option<string> }
+//!
+//! #[derive(ToJson, FromJson)]
+//! enum Theme { Light, Dark, Custom { color: string } }
+//!
+//! fn main() {
+//!     let mut config = Config { name: "a", sizes: Vec::new(), theme: Theme::Dark, path: None };
+//!     config.sizes.push(1);
+//!     println!(json::to_string(&config));  // {"name":"a","sizes":[1],"theme":"Dark","path":null}
+//!
+//!     show("{\"name\":\"b\",\"sizes\":[2,3],\"theme\":\"Light\"}");  // b
+//!     show("{\"name\":\"b\",\"sizes\":[2,\"3\"]}");  // `sizes[1]`: expected an integer, found a string
+//! }
+//! fn show(text: string) {
+//!     match json::parse::<Config>(text) {
+//!         Ok(config) => println!(config.name),
+//!         Err(error) => println!(error),
+//!     }
+//! }
+//! ```
+//!
+//! # The form of JSON
+//!
+//! | Type                                | JSON                                                                |
+//! | :---------------------------------- | :------------------------------------------------------------------ |
+//! | Integers and floating-point numbers | A number. `NaN` and infinities become `null`                        |
+//! | `bool`                              | `true` or `false`                                                   |
+//! | `string`, `char`                    | A string                                                            |
+//! | `Vec<T>`, `[T; N]`, tuples          | An array. An array of Adelie (`[T; N]`) cannot be created from JSON |
+//! | `Option<T>`                         | The value, or `null` for `None`                                     |
+//! | `()`                                | `null`                                                              |
+//! | `Box<T>`                            | The same as `T`                                                     |
+//! | `struct S { x: i32 }`               | `{"x":1}`                                                           |
+//! | `enum E { A }`                      | `"A"`                                                               |
+//! | `enum E { A(i32) }`                 | `{"A":1}`                                                           |
+//! | `enum E { A(i32, i32) }`            | `{"A":[1,2]}`                                                       |
+//! | `enum E { A { x: i32 } }`           | `{"A":{"x":1}}`                                                     |
+//!
+//! `parse` returns an `Err` if the JSON does not fit the type.
+//!
+//! - All fields are required, except for those whose type is `Option`, which become `None`. Unknown fields are
+//!   ignored
+//! - Numbers outside the range of the type, and numbers such as `1.0` for an integer type, are errors
+//! - It is an error if an object has the same name twice, or if arrays and objects are nested more than 64 levels
+//!   deep
+//!
+//! JavaScript cannot represent integers larger than 9007199254740991 exactly. If a program written in JavaScript
+//! reads the JSON, convert large `i64` and `u64` values to strings.
+//!
+//! Characters such as `<` are not escaped, so do not insert the JSON directly into HTML.
+//!
+//! # Handling any JSON
+//!
+//! If the form of the JSON is not fixed, convert it to a [`Value`](#value).
+//!
+//! ```rust
+//! use std::json::{self, Object, ToJson, Value};
+//!
+//! fn main() {
+//!     println!(sum(json::parse("[1,[2,{\"a\":3}],\"4\"]").unwrap()));  // 6
+//!
+//!     let mut object = Object::new();
+//!     object.insert("id", 1.to_json());
+//!     object.insert("name", "a".to_json());
+//!     println!(json::to_string(&object));  // {"id":1,"name":"a"}
+//! }
+//! fn sum(value: Value) -> f64 {
+//!     match value {
+//!         Value::Number(number) => number.as_f64().unwrap_or(0.0),
+//!         Value::Array(items) => {
+//!             let mut total = 0.0;
+//!             for item in items { total += sum(item); }
+//!             total
+//!         }
+//!         Value::Object(mut object) => {
+//!             let mut total = 0.0;
+//!             for name in object.keys() { total += sum(object.remove(name).unwrap()); }
+//!             total
+//!         }
+//!         _ => 0.0,
+//!     }
+//! }
+//! ```
+//!
+//! # Deciding the form yourself
+//!
+//! Implement `ToJson` and `FromJson` for a type to decide its JSON, for example if a name in the JSON cannot be
+//! the name of a field.
+//!
+//! ```rust
+//! use std::json::{self, Error, FromJson, ToJson, Value};
+//!
+//! struct Size { width: i32, height: i32 }
+//!
+//! impl ToJson for Size {
+//!     fn to_json(&self) -> Value { (self.width, self.height).to_json() }
+//! }
+//! impl FromJson for Size {
+//!     fn from_json(value: Value) -> Result<Size, Error> {
+//!         let (width, height) = FromJson::from_json(value)?;
+//!         if width < 0 || height < 0 { return Err(Error::new("the size must not be negative")); }
+//!         Ok(Size { width, height })
+//!     }
+//! }
+//!
+//! fn main() {
+//!     println!(json::to_string(&Size { width: 1, height: 2 }));  // [1,2]
+//!     match json::parse::<Vec<Size>>("[[1,2],[3,-4]]") {
+//!         Ok(sizes) => println!(sizes.len()),
+//!         Err(error) => println!(error),  // `[1]`: the size must not be negative
+//!     }
+//! }
+//! ```
+
 // 値は、必ず`Value`を経由して変換する。文字列の解析には、.NETの`System.Text.Json`を使う
 
 use crate::exception::catch;
@@ -8,50 +128,59 @@ use System::Globalization::{CultureInfo, NumberStyles};
 use System::Text::{Encoding, StringBuilder};
 use System::Text::Json::{JsonElement, JsonException, JsonSerializer, JsonSerializerOptions, JsonValueKind};
 
-/// JSONに変換できる型
+/// Types that can be converted to JSON.
 pub trait ToJson {
+    /// Converts the value to a [`Value`](#value).
     fn to_json(&self) -> Value;
 }
 
-/// JSONから変換できる型
+/// Types that can be converted from JSON.
 pub trait FromJson {
+    /// Converts `value` to this type.
     fn from_json(value: Value) -> Result<Self, Error>;
 
-    /// オブジェクトの中に、この型のフィールドがない場合の値。`None`の場合は、エラーになる
+    /// Returns the value for a field that is missing in the JSON. If it is `None`, which is the default, a missing
+    /// field is an error.
     fn from_missing() -> Option<Self> { None }
 }
 
-/// `value`をJSONに変換する
+/// Converts a value to JSON.
 pub fn to_string<T: ToJson>(value: &T) -> string {
     value.to_json().to_string()
 }
 
-/// `value`を、改行と2文字の字下げを入れたJSONに変換する
+/// Converts a value to JSON with line breaks and indentation.
 pub fn to_string_pretty<T: ToJson>(value: &T) -> string {
     let out = StringBuilder::.ctor();
     value.to_json().write(out, true, 0);
     out.ToString()
 }
 
-/// JSONを、`T`の値に変換する
+/// Converts JSON to a value.
 pub fn parse<T: FromJson>(text: string) -> Result<T, Error> {
     let value = catch(|| read(JsonSerializer::Deserialize::<JsonElement>(text, JsonSerializerOptions::get_Default())));
     T::from_json(value.unwrap_or_else(|exception| Err(Error::from_exception(exception, text)))?)
 }
 
-/// JSONの値
+/// Any JSON value.
 #[derive(Clone, Eq)]
 pub enum Value {
+    /// `null`
     Null,
+    /// `true` or `false`
     Bool(bool),
+    /// A number.
     Number(Number),
+    /// A string.
     String(string),
+    /// An array.
     Array(Vec<Value>),
+    /// An object.
     Object(Object),
 }
 
 impl Value {
-    /// 配列でなければ、`Err`を返す
+    /// Returns the values of the array. If it is not an array, it is an `Err`.
     pub fn into_array(self) -> Result<Vec<Value>, Error> {
         match self {
             Value::Array(items) => Ok(items),
@@ -59,7 +188,7 @@ impl Value {
         }
     }
 
-    /// オブジェクトでなければ、`Err`を返す
+    /// Returns the object. If it is not an object, it is an `Err`.
     pub fn into_object(self) -> Result<Object, Error> {
         match self {
             Value::Object(object) => Ok(object),
@@ -126,24 +255,25 @@ impl Display for Value {
     }
 }
 
-/// 数値。大きな整数や、桁数の多い小数の値が変わらないように、JSONに書いたままの文字列で表す
+/// A number in JSON. It keeps the digits as they are written, so large integers and long fractions are not
+/// changed.
 #[derive(Clone, Eq)]
 pub struct Number { text: string }
 
 impl Number {
-    /// `i64`で表せる整数の場合だけ、`Some`を返す
+    /// Returns the number, or `None` if it is not an integer that `i64` can represent.
     pub fn as_i64(&self) -> Option<i64> {
         let mut n: i64 = 0;
         if System::Int64::TryParse(self.text, NumberStyles::AllowLeadingSign, CultureInfo::get_InvariantCulture(), &mut n) { Some(n) } else { None }
     }
 
-    /// `u64`で表せる整数の場合だけ、`Some`を返す
+    /// Returns the number, or `None` if it is not an integer that `u64` can represent.
     pub fn as_u64(&self) -> Option<u64> {
         let mut n: u64 = 0;
         if System::UInt64::TryParse(self.text, NumberStyles::AllowLeadingSign, CultureInfo::get_InvariantCulture(), &mut n) { Some(n) } else { None }
     }
 
-    /// 最も近い`f64`の値。大きすぎる場合は`None`を返す
+    /// Returns the nearest `f64`, or `None` if the number is too large.
     pub fn as_f64(&self) -> Option<f64> {
         let mut n = 0.0;
         if System::Double::TryParse(self.text, NumberStyles::Float, CultureInfo::get_InvariantCulture(), &mut n) && System::Double::IsFinite(n) { Some(n) } else { None }
@@ -154,39 +284,47 @@ impl Display for Number {
     fn to_string(&self) -> string { self.text }
 }
 
-/// 名前と値の組。名前は重ならない
+/// Pairs of a name and a value. There is only one value for each name.
+///
+/// Two objects are equal if they have the same names and values, even if the order is different.
 pub struct Object { members: Dictionary<string, Value> }
 
 impl Object {
+    /// Creates an empty object.
     pub fn new() -> Object {
         Object { members: Dictionary::.ctor() }
     }
 
+    /// Returns the number of the values.
     pub fn len(&self) -> i32 { self.members.get_Count() }
 
+    /// Returns whether there are no values.
     pub fn is_empty(&self) -> bool { self.len() == 0 }
 
+    /// Returns whether there is a value with the name.
     pub fn contains_key(&self, name: string) -> bool { self.members.ContainsKey(name) }
 
+    /// Returns all names.
     pub fn keys(&self) -> Vec<string> {
         let mut keys = Vec::new();
         for member in self.members { keys.push(member.get_Key()); }
         keys
     }
 
-    /// 同じ名前の値がある場合は、`value`に置き換えて、元の値を返す
+    /// Adds a value. If there is already one with the same name, it is replaced and returned.
     pub fn insert(&mut self, name: string, value: Value) -> Option<Value> {
         let old = self.remove(name);
         self.members.Add(name, value);
         old
     }
 
+    /// Removes the value with the name, and returns it.
     pub fn remove(&mut self, name: string) -> Option<Value> {
         let mut value = Value::Null;
         if self.members.Remove(name, &mut value) { Some(value) } else { None }
     }
 
-    /// `name`の値を取り除いて、`T`に変換する
+    /// Removes the value with the name, and converts it to the required type.
     pub fn take<T: FromJson>(&mut self, name: string) -> Result<T, Error> {
         match self.remove(name) {
             Some(value) => T::from_json(value).map_err(|error| error.within(name)),
@@ -219,7 +357,7 @@ impl Eq for Object {
     }
 }
 
-/// 変換の失敗
+/// The error of a conversion. `println!` shows its message.
 #[derive(Clone)]
 pub struct Error {
     /// `items[2].name`のような、変換できなかった値の場所。全体の場合は空になる
@@ -228,11 +366,13 @@ pub struct Error {
 }
 
 impl Error {
+    /// Creates an error.
     pub fn new(message: string) -> Error {
         Error { path: "", message }
     }
 
-    /// `an integer`のような`expected`の代わりに、`found`があった場合のエラー
+    /// Creates an error such as `expected a date, found a number`, where `expected` is `a date`, and `found` is a
+    /// number.
     pub fn unexpected(expected: string, found: &Value) -> Error {
         let found = match found {
             Value::Null => "null",
@@ -645,6 +785,7 @@ impl<A: FromJson, B: FromJson, C: FromJson, D: FromJson, E: FromJson, F: FromJso
 }
 
 /// `#[derive(ToJson, FromJson)]`が作るコードと、タプルなどで使う関数
+#[hidden]
 pub mod derive {
     use super::{Error, FromJson, Object, Value};
     use crate::vec::IntoIter;

@@ -1,7 +1,20 @@
-// 型の性質を表すトレイト
+//! Traits that represent the properties of types.
 
-/// 移動せずに、コピーして使う型。数値や`string`、.NETの型は、いつでも`Copy`になる。
-/// 自分で定義した構造体と`enum`では、全てのフィールドの型が`Copy`の場合に実装できる
+/// Types whose values are copied instead of moved.
+///
+/// Numbers, `bool`, `char`, `string` and most of the .NET types are always `Copy`. For your type, write
+/// `#[derive(Copy)]` if every field is `Copy`. See [Copy](../syntax/standard-trait.html#copy) for details.
+///
+/// ```rust
+/// #[derive(Copy)]
+/// struct Point { x: i32, y: i32 }
+///
+/// fn main() {
+///     let a = Point { x: 1, y: 2 };
+///     let b = a;
+///     println!(a.x + b.y);  // 3
+/// }
+/// ```
 pub trait Copy {}
 
 // 全ての型に対する`impl`は、型ごとの`impl`がない場合に使う。

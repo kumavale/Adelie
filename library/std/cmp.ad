@@ -1,34 +1,63 @@
-// 値の比較
+//! Comparing and ordering values.
 
-/// 比較した結果
+/// The result of a comparison with [`Ord::cmp`](#ordcmp).
+///
+/// ```rust
+/// use std::cmp::Ordering;
+///
+/// fn main() {
+///     let order = 1.cmp(&2);
+///     println!(order == Ordering::Less);  // True
+///     println!(order.reverse() == Ordering::Greater);  // True
+///     println!(Ordering::Equal.then(order) == Ordering::Less);  // True
+/// }
+/// ```
 #[derive(Copy, Eq, Ord)]
 pub enum Ordering {
-    /// 左辺の方が小さい
+    /// The left side is smaller.
     Less,
+    /// Both sides are equal.
     Equal,
-    /// 左辺の方が大きい
+    /// The left side is larger.
     Greater,
 }
 
 impl Ordering {
-    /// 逆の順番にする
+    /// Reverses the order.
     pub fn reverse(&self) -> Ordering {
         order(*self == Ordering::Greater, *self == Ordering::Less)
     }
 
-    /// 等しい場合は、`other`の結果を使う
+    /// Returns `other` if `self` is `Equal`, and `self` otherwise.
+    ///
+    /// It is used to compare the next field if the first one is the same.
     pub fn then(&self, other: Ordering) -> Ordering {
         if *self == Ordering::Equal { other } else { *self }
     }
 }
 
-/// `==`と`!=`で比較できる型
+/// Types that can be compared with `==` and `!=`.
+///
+/// To implement it for your type, write `#[derive(Eq)]` if every field implements it.
+///
+/// `f32` and `f64` implement it so that `NaN` is equal to itself, unlike `==` for numbers.
 pub trait Eq {
+    /// Returns whether `self` and `other` are equal.
     fn eq(&self, other: &Self) -> bool;
 }
 
-/// `<`などで比較できる型。`==`で等しい値は、`cmp`でも`Ordering::Equal`にする
+/// Types that can be ordered, and compared with `<`, `>`, `<=` and `>=`.
+///
+/// To implement it for your type, write `#[derive(Eq, Ord)]` if every field implements it. The fields are compared
+/// from the first one.
+///
+/// - A `string` is compared by the codes of the UTF-16 characters, so `"B"` is smaller than `"a"`
+/// - `false` is smaller than `true`
+/// - For `f32` and `f64`, `NaN` is the smallest, and equal to itself, unlike `<` for numbers
 pub trait Ord: Eq {
+    /// Compares `self` with `other`.
+    ///
+    /// If `self == other`, it must return `Ordering::Equal`.
     fn cmp(&self, other: &Self) -> Ordering;
 }
 

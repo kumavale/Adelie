@@ -1,6 +1,17 @@
-// プログラム自体の操作
+//! Controlling the program itself.
 
-/// プログラムを終了する。`code`は終了コードで、`0`は成功を表す
+/// Exits the program immediately. `code` is the exit code, and `0` means success.
+///
+/// The values that are still used are not [dropped](../syntax/ownership.html#dropping-values).
+///
+/// ```rust,no_run
+/// use std::process::exit;
+///
+/// fn main() {
+///     println!("done");  // done
+///     exit(0);
+/// }
+/// ```
 pub fn exit(code: i32) -> ! {
     System::Environment::Exit(code);
     loop {}

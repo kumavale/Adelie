@@ -3,20 +3,39 @@
 use crate::rt;
 use System::Globalization::CultureInfo;
 
+/// A signed 32-bit integer, from -2147483648 to 2147483647.
+///
+/// It is the type of integer literals such as `42`, unless another type is needed. To write a literal of another
+/// type, add its name, as in `42u8`.
+///
+/// To call a method of a negative literal, enclose it in `()`. `-5.abs()` means the same as `-(5.abs())`.
+///
+/// ```rust
+/// println!(2.pow(10).max(1000));  // 1024
+/// println!((-5).abs());  // 5
+/// println!(-5.abs());  // -5
+/// ```
+///
+/// If the result of a calculation is out of range, the overflowing part is discarded. See [Data
+/// types](../../syntax/data-types.html#integer-types) for details.
 impl i32 {
+    /// Returns the absolute value. The absolute value of the smallest value is out of range, so it is returned as
+    /// it is.
     pub fn abs(&self) -> i32 {
         if *self < 0 { -*self } else { *self }
     }
 
+    /// Returns the smaller value.
     pub fn min(&self, other: i32) -> i32 {
         if other < *self { other } else { *self }
     }
 
+    /// Returns the larger value.
     pub fn max(&self, other: i32) -> i32 {
         if other > *self { other } else { *self }
     }
 
-    /// `exponent`回掛ける。`exponent`は0以上でなければならない
+    /// Returns `self` raised to the power of `exponent`. If `exponent` is negative, it `panic!`s.
     pub fn pow(&self, #[caller_location] location: string, exponent: i32) -> i32 {
         if exponent < 0 {
             rt::begin_panic("the exponent must not be negative: " + exponent.to_string(), location);
@@ -34,25 +53,31 @@ impl i32 {
         result
     }
 
+    /// Converts it to a `string` in decimal.
     pub fn to_string(&self) -> string {
         self.ToString(CultureInfo::get_InvariantCulture())
     }
 }
 
+/// A signed 8-bit integer, from -128 to 127.
 impl i8 {
+    /// Returns the absolute value. The absolute value of the smallest value is out of range, so it is returned as
+    /// it is.
     pub fn abs(&self) -> i8 {
         if *self < 0 { -*self } else { *self }
     }
 
+    /// Returns the smaller value.
     pub fn min(&self, other: i8) -> i8 {
         if other < *self { other } else { *self }
     }
 
+    /// Returns the larger value.
     pub fn max(&self, other: i8) -> i8 {
         if other > *self { other } else { *self }
     }
 
-    /// `exponent`回掛ける。`exponent`は0以上でなければならない
+    /// Returns `self` raised to the power of `exponent`. If `exponent` is negative, it `panic!`s.
     pub fn pow(&self, #[caller_location] location: string, exponent: i32) -> i8 {
         if exponent < 0 {
             rt::begin_panic("the exponent must not be negative: " + exponent.to_string(), location);
@@ -70,25 +95,31 @@ impl i8 {
         result
     }
 
+    /// Converts it to a `string` in decimal.
     pub fn to_string(&self) -> string {
         self.ToString(CultureInfo::get_InvariantCulture())
     }
 }
 
+/// A signed 16-bit integer, from -32768 to 32767.
 impl i16 {
+    /// Returns the absolute value. The absolute value of the smallest value is out of range, so it is returned as
+    /// it is.
     pub fn abs(&self) -> i16 {
         if *self < 0 { -*self } else { *self }
     }
 
+    /// Returns the smaller value.
     pub fn min(&self, other: i16) -> i16 {
         if other < *self { other } else { *self }
     }
 
+    /// Returns the larger value.
     pub fn max(&self, other: i16) -> i16 {
         if other > *self { other } else { *self }
     }
 
-    /// `exponent`回掛ける。`exponent`は0以上でなければならない
+    /// Returns `self` raised to the power of `exponent`. If `exponent` is negative, it `panic!`s.
     pub fn pow(&self, #[caller_location] location: string, exponent: i32) -> i16 {
         if exponent < 0 {
             rt::begin_panic("the exponent must not be negative: " + exponent.to_string(), location);
@@ -106,21 +137,25 @@ impl i16 {
         result
     }
 
+    /// Converts it to a `string` in decimal.
     pub fn to_string(&self) -> string {
         self.ToString(CultureInfo::get_InvariantCulture())
     }
 }
 
+/// An unsigned 8-bit integer, from 0 to 255.
 impl u8 {
+    /// Returns the smaller value.
     pub fn min(&self, other: u8) -> u8 {
         if other < *self { other } else { *self }
     }
 
+    /// Returns the larger value.
     pub fn max(&self, other: u8) -> u8 {
         if other > *self { other } else { *self }
     }
 
-    /// `exponent`回掛ける。`exponent`は0以上でなければならない
+    /// Returns `self` raised to the power of `exponent`. If `exponent` is negative, it `panic!`s.
     pub fn pow(&self, #[caller_location] location: string, exponent: i32) -> u8 {
         if exponent < 0 {
             rt::begin_panic("the exponent must not be negative: " + exponent.to_string(), location);
@@ -138,21 +173,25 @@ impl u8 {
         result
     }
 
+    /// Converts it to a `string` in decimal.
     pub fn to_string(&self) -> string {
         self.ToString(CultureInfo::get_InvariantCulture())
     }
 }
 
+/// An unsigned 16-bit integer, from 0 to 65535.
 impl u16 {
+    /// Returns the smaller value.
     pub fn min(&self, other: u16) -> u16 {
         if other < *self { other } else { *self }
     }
 
+    /// Returns the larger value.
     pub fn max(&self, other: u16) -> u16 {
         if other > *self { other } else { *self }
     }
 
-    /// `exponent`回掛ける。`exponent`は0以上でなければならない
+    /// Returns `self` raised to the power of `exponent`. If `exponent` is negative, it `panic!`s.
     pub fn pow(&self, #[caller_location] location: string, exponent: i32) -> u16 {
         if exponent < 0 {
             rt::begin_panic("the exponent must not be negative: " + exponent.to_string(), location);
@@ -170,21 +209,25 @@ impl u16 {
         result
     }
 
+    /// Converts it to a `string` in decimal.
     pub fn to_string(&self) -> string {
         self.ToString(CultureInfo::get_InvariantCulture())
     }
 }
 
+/// An unsigned 32-bit integer, from 0 to 4294967295.
 impl u32 {
+    /// Returns the smaller value.
     pub fn min(&self, other: u32) -> u32 {
         if other < *self { other } else { *self }
     }
 
+    /// Returns the larger value.
     pub fn max(&self, other: u32) -> u32 {
         if other > *self { other } else { *self }
     }
 
-    /// `exponent`回掛ける。`exponent`は0以上でなければならない
+    /// Returns `self` raised to the power of `exponent`. If `exponent` is negative, it `panic!`s.
     pub fn pow(&self, #[caller_location] location: string, exponent: i32) -> u32 {
         if exponent < 0 {
             rt::begin_panic("the exponent must not be negative: " + exponent.to_string(), location);
@@ -202,21 +245,25 @@ impl u32 {
         result
     }
 
+    /// Converts it to a `string` in decimal.
     pub fn to_string(&self) -> string {
         self.ToString(CultureInfo::get_InvariantCulture())
     }
 }
 
+/// An unsigned 64-bit integer, from 0 to 18446744073709551615.
 impl u64 {
+    /// Returns the smaller value.
     pub fn min(&self, other: u64) -> u64 {
         if other < *self { other } else { *self }
     }
 
+    /// Returns the larger value.
     pub fn max(&self, other: u64) -> u64 {
         if other > *self { other } else { *self }
     }
 
-    /// `exponent`回掛ける。`exponent`は0以上でなければならない
+    /// Returns `self` raised to the power of `exponent`. If `exponent` is negative, it `panic!`s.
     pub fn pow(&self, #[caller_location] location: string, exponent: i32) -> u64 {
         if exponent < 0 {
             rt::begin_panic("the exponent must not be negative: " + exponent.to_string(), location);
@@ -234,25 +281,31 @@ impl u64 {
         result
     }
 
+    /// Converts it to a `string` in decimal.
     pub fn to_string(&self) -> string {
         self.ToString(CultureInfo::get_InvariantCulture())
     }
 }
 
+/// A signed 64-bit integer, from -9223372036854775808 to 9223372036854775807.
 impl i64 {
+    /// Returns the absolute value. The absolute value of the smallest value is out of range, so it is returned as
+    /// it is.
     pub fn abs(&self) -> i64 {
         if *self < 0 { -*self } else { *self }
     }
 
+    /// Returns the smaller value.
     pub fn min(&self, other: i64) -> i64 {
         if other < *self { other } else { *self }
     }
 
+    /// Returns the larger value.
     pub fn max(&self, other: i64) -> i64 {
         if other > *self { other } else { *self }
     }
 
-    /// `exponent`回掛ける。`exponent`は0以上でなければならない
+    /// Returns `self` raised to the power of `exponent`. If `exponent` is negative, it `panic!`s.
     pub fn pow(&self, #[caller_location] location: string, exponent: i32) -> i64 {
         if exponent < 0 {
             rt::begin_panic("the exponent must not be negative: " + exponent.to_string(), location);
@@ -270,88 +323,114 @@ impl i64 {
         result
     }
 
+    /// Converts it to a `string` in decimal.
     pub fn to_string(&self) -> string {
         self.ToString(CultureInfo::get_InvariantCulture())
     }
 }
 
+/// A 32-bit floating-point number, with about 6 to 9 digits.
 impl f32 {
+    /// Returns the absolute value.
     pub fn abs(&self) -> f32 {
         System::MathF::Abs(*self)
     }
 
-    /// 片方が数値ではない場合は、もう片方になる
+    /// Returns the smaller value. If one of them is `NaN`, it is the other one.
     pub fn min(&self, other: f32) -> f32 {
         if *self != *self || other < *self { other } else { *self }
     }
 
-    /// 片方が数値ではない場合は、もう片方になる
+    /// Returns the larger value. If one of them is `NaN`, it is the other one.
     pub fn max(&self, other: f32) -> f32 {
         if *self != *self || other > *self { other } else { *self }
     }
 
+    /// Returns `self` raised to the power of `exponent`.
     pub fn powf(&self, exponent: f32) -> f32 {
         System::MathF::Pow(*self, exponent)
     }
 
+    /// Returns the square root, or `NaN` if `self` is negative.
     pub fn sqrt(&self) -> f32 {
         System::MathF::Sqrt(*self)
     }
 
+    /// Rounds it down to an integer.
     pub fn floor(&self) -> f32 {
         System::MathF::Floor(*self)
     }
 
+    /// Rounds it up to an integer.
     pub fn ceil(&self) -> f32 {
         System::MathF::Ceiling(*self)
     }
 
-    /// 四捨五入する。負の数の場合は、0から遠い方になる
+    /// Rounds it to the nearest integer. If there are two, it is the one that is farther from 0.
     pub fn round(&self) -> f32 {
         System::MathF::Round(*self, System::MidpointRounding::AwayFromZero)
     }
 
+    /// Converts it to a `string`, such as `-1.5`.
     pub fn to_string(&self) -> string {
         self.ToString(CultureInfo::get_InvariantCulture())
     }
 }
 
+/// A 64-bit floating-point number, with about 15 to 17 digits.
+///
+/// It is the type of literals with a fraction such as `1.5`, unless another type is needed. To write a literal of
+/// `f32`, add its name, as in `1.5f32`.
+///
+/// ```rust
+/// println!(2.0.sqrt() > 1.4);  // True
+/// println!((-2.5).round());  // -3
+/// println!(3.14159.ToString("F2"));  // 3.14
+/// ```
+///
+/// See [Data types](../../syntax/data-types.html#floating-point-types) for details.
 impl f64 {
+    /// Returns the absolute value.
     pub fn abs(&self) -> f64 {
         System::Math::Abs(*self)
     }
 
-    /// 片方が数値ではない場合は、もう片方になる
+    /// Returns the smaller value. If one of them is `NaN`, it is the other one.
     pub fn min(&self, other: f64) -> f64 {
         if *self != *self || other < *self { other } else { *self }
     }
 
-    /// 片方が数値ではない場合は、もう片方になる
+    /// Returns the larger value. If one of them is `NaN`, it is the other one.
     pub fn max(&self, other: f64) -> f64 {
         if *self != *self || other > *self { other } else { *self }
     }
 
+    /// Returns `self` raised to the power of `exponent`.
     pub fn powf(&self, exponent: f64) -> f64 {
         System::Math::Pow(*self, exponent)
     }
 
+    /// Returns the square root, or `NaN` if `self` is negative.
     pub fn sqrt(&self) -> f64 {
         System::Math::Sqrt(*self)
     }
 
+    /// Rounds it down to an integer.
     pub fn floor(&self) -> f64 {
         System::Math::Floor(*self)
     }
 
+    /// Rounds it up to an integer.
     pub fn ceil(&self) -> f64 {
         System::Math::Ceiling(*self)
     }
 
-    /// 四捨五入する。負の数の場合は、0から遠い方になる
+    /// Rounds it to the nearest integer. If there are two, it is the one that is farther from 0.
     pub fn round(&self) -> f64 {
         System::Math::Round(*self, System::MidpointRounding::AwayFromZero)
     }
 
+    /// Converts it to a `string`, such as `-1.5`.
     pub fn to_string(&self) -> string {
         self.ToString(CultureInfo::get_InvariantCulture())
     }

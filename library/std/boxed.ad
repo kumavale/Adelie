@@ -1,5 +1,20 @@
-// ヒープに置く値
+//! Values on the heap.
 
-/// ヒープに置いた値。型引数を受け取る型はまだ書けないので、中身はコンパイラにある
+/// A value on the heap.
+///
+/// It is used for types that contain themselves, because the size of a `Box` does not depend on its content. See
+/// [Box type](../syntax/data-types.html#box-type) for how to use it.
+///
+/// ```rust
+/// let mut a = Box::new(42);
+/// *a += 1;
+/// println!(*a);  // 43
+/// ```
 #[lang(name="Box")]
-pub struct Box {}
+pub struct Box<T> {}
+
+#[builtin]
+impl<T> Box<T> {
+    /// Puts `value` on the heap.
+    pub fn new(value: T) -> Box<T>;
+}

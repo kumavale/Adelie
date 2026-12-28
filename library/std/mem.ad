@@ -1,21 +1,47 @@
-// 値の後始末と入れ替え
+//! Replacing and dropping values.
+//!
+//! These functions are used to take a value out of a place that must always contain a value, such as a field that
+//! `&mut self` refers to.
+//!
+//! ```rust
+//! use std::mem;
+//!
+//! struct Editor { text: Vec<string> }
+//! impl Editor {
+//!     fn save(&mut self) -> Vec<string> { mem::take(&mut self.text) }
+//! }
+//! fn main() {
+//!     let mut editor = Editor { text: Vec::new() };
+//!     editor.text.push("Hello");
+//!     println!(editor.save().len());  // 1
+//!     println!(editor.text.len());  // 0
+//!
+//!     let mut a = 1;
+//!     let mut b = 2;
+//!     mem::swap(&mut a, &mut b);
+//!     println!("{} {}", a, b);  // 2 1
+//!     println!(mem::replace(&mut a, 3));  // 2
+//!     println!(a);  // 3
+//! }
+//! ```
 
 use crate::rt;
 
-/// 値の後始末を、スコープが終わる前に行う
+/// [Drops](../syntax/ownership.html#dropping-values) the value before the end of its scope. It can be used without
+/// `use`.
 pub fn drop<T>(_value: T) {}
 
-/// `place`に`value`を入れて、元の値を返す
+/// Puts `value` in `place`, and returns the original value.
 pub fn replace<T>(place: &mut T, value: T) -> T {
     rt::replace(place, value)
 }
 
-/// `a`と`b`の値を入れ替える
+/// Swaps the values of `a` and `b`.
 pub fn swap<T>(a: &mut T, b: &mut T) {
     rt::swap(a, b);
 }
 
-/// `place`に`Default`の値を入れて、元の値を返す
+/// Puts the default value in `place`, and returns the original value.
 pub fn take<T: Default>(place: &mut T) -> T {
     rt::replace(place, T::default())
 }

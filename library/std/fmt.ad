@@ -1,9 +1,24 @@
-// 値の表示
+//! Converting values to text.
 
 use System::Globalization::CultureInfo;
 
-/// `println!`などで表示できる型
+/// Types that can be shown with `println!` and so on.
+///
+/// ```rust
+/// struct Point { x: i32, y: i32 }
+///
+/// impl Display for Point {
+///     fn to_string(&self) -> string {
+///         "(" + self.x.to_string() + ", " + self.y.to_string() + ")"
+///     }
+/// }
+///
+/// fn main() {
+///     println!(Point { x: 1, y: 2 });  // (1, 2)
+/// }
+/// ```
 pub trait Display {
+    /// Returns the text that represents the value.
     fn to_string(&self) -> string;
 }
 

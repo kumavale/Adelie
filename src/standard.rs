@@ -10,6 +10,7 @@ pub const STD_MODULE: &str = "<std>";
 pub const FILES: &[(&str, &str)] = &[
     ("std/mod.ad", include_str!("../library/std/mod.ad")),
     ("std/boxed.ad", include_str!("../library/std/boxed.ad")),
+    ("std/builtin.ad", include_str!("../library/std/builtin.ad")),
     ("std/clone.ad", include_str!("../library/std/clone.ad")),
     ("std/cmp.ad", include_str!("../library/std/cmp.ad")),
     ("std/default.ad", include_str!("../library/std/default.ad")),

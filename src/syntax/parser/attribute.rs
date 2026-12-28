@@ -6,6 +6,8 @@
 //! MetaItem :
 //!     IDENTIFIER `(` IDENTIFIER `=` STRING_LITERAL ( `,` IDENTIFIER `=` STRING_LITERAL ) * `)`
 //!   | `derive` `(` ( IDENTIFIER ( `,` IDENTIFIER ) * `,` ? ) ? `)`
+//!   | `builtin`
+//!   | `hidden`
 //! Visibility :
 //!     `pub`
 //!   | `pub` `(` ( `crate` | `self` | `super` | `in` SimplePath ) `)`
@@ -20,7 +22,7 @@ use crate::syntax::derive;
 use crate::syntax::item::{AttrItem, Attribute, Item, ItemKind};
 use crate::syntax::keyword::Keyword;
 use crate::syntax::parser::Parser;
-use crate::syntax::token::{Delimiter, TokenKind};
+use crate::syntax::token::{Delimiter, Token, TokenKind};
 
 /// `publickeytoken`に書いた、8バイトの16進数。空白は無視する
 pub fn parse_public_key_token(token: &str) -> Option<[u8; 8]> {
@@ -38,6 +40,12 @@ pub fn parse_public_key_token(token: &str) -> Option<[u8; 8]> {
 
 impl<'a> Parser<'a> {
     pub(super) fn parse_item_with_attrs(&mut self) -> Option<Item<'a>> {
+        while self.is_std_item_attr("builtin") {
+            self.skip_item();
+        }
+        if self.is_std_item_attr("hidden") {
+            self.parse_std_attr();
+        }
         let mut attrs = vec![];
         while self.eat(TokenKind::Pound) {
             attrs.extend(self.parse_outer_attr());
@@ -326,6 +334,38 @@ impl<'a> Parser<'a> {
         }
         self.expect(TokenKind::CloseDelim(Delimiter::Bracket));
         name == "default"
+    }
+
+    /// `adelie doc`のために、標準ライブラリの項目に付ける属性か
+    /// - `#[builtin]`: 中身がコンパイラにあるものの宣言。コンパイルする時は読み飛ばす
+    /// - `#[hidden]`: 公開しているが、利用者が直接使うものではないので、ドキュメントに載せない
+    fn is_std_item_attr(&self, name: &str) -> bool {
+        self.is_std_attr()
+            && matches!(
+                &self.tokens[self.idx + 1..],
+                [_, Token { kind: TokenKind::Identifier(ident), .. }, ..] if ident == name
+            )
+    }
+
+    /// 括弧の外にある、次の`;`か`{ .. }`の後まで読み飛ばす
+    fn skip_item(&mut self) {
+        let mut depth = 0;
+        while !self.is_eof() {
+            let kind = self.token_kind();
+            match kind {
+                TokenKind::OpenDelim(_) => depth += 1,
+                TokenKind::CloseDelim(_) => depth -= 1,
+                _ => (),
+            }
+            self.bump();
+            let is_last = matches!(
+                kind,
+                TokenKind::Semi | TokenKind::CloseDelim(Delimiter::Brace)
+            );
+            if depth <= 0 && is_last {
+                return;
+            }
+        }
     }
 
     /// 標準ライブラリだけで使う、`#[inline]`などの始まりか

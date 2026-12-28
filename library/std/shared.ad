@@ -1,6 +1,17 @@
-// 所有していない、.NETのクラスの値
+//! References to .NET objects that the program does not own.
 
-/// `System.IDisposable`を実装しているクラスの、所有していない値。使い終わっても、`Dispose`を呼び出さない。
-/// 型引数を受け取る型はまだ書けないので、中身はコンパイラにある
+/// A value of a .NET class that implements `IDisposable`, without owning it.
+///
+/// `Dispose` is not called for it automatically. It has the same methods as `T`, and is copied like the values of
+/// the other classes. See [Shared](../syntax/dotnet-library.html#shared) for how to use it.
 #[lang(name="Shared")]
-pub struct Shared {}
+pub struct Shared<T> {}
+
+#[builtin]
+impl<T> Shared<T> {
+    /// Refers to `value` without owning it.
+    pub fn new(value: &T) -> Shared<T>;
+
+    /// Moves `value`, and gives up the ownership. `Dispose` is not called for it automatically.
+    pub fn leak(value: T) -> Shared<T>;
+}

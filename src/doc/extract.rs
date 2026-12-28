@@ -10,6 +10,7 @@ use crate::syntax::keyword::Keyword;
 use crate::syntax::parser::MAX_DEPTH;
 use crate::syntax::token::{Delimiter, TokenKind};
 use std::cell::RefCell;
+use std::collections::HashSet;
 use std::ops::Range;
 
 /// プログラムの全体
@@ -87,28 +88,49 @@ enum Target {
     Other,
 }
 
+/// 全てのモジュールから集めたもの
+#[derive(Default)]
+struct Found {
+    impls: Vec<Impl>,
+    /// 公開していない、型とトレイトの名前
+    private_names: HashSet<String>,
+}
+
 /// `name`は、最も外側のモジュールの名前
 pub fn extract(source: &Source, name: &str, errors: &RefCell<Errors>) -> Docs {
-    let mut impls = vec![];
+    let mut found = Found::default();
     let path = vec![name.to_string()];
-    let root = Extractor::new(source, errors, &mut impls).module(path, 0, true);
+    let root = Extractor::new(source, errors, &mut found).module(path, 0, true);
     let mut docs = Docs {
         root,
         primitives: vec![],
     };
-    attach_impls(&mut docs, impls);
+    attach_impls(&mut docs, found);
     docs
 }
 
 /// `impl`を、対象の型とトレイトの説明に加える
-fn attach_impls(docs: &mut Docs, impls: Vec<Impl>) {
-    for im in impls {
-        let mut is_public = true;
+fn attach_impls(docs: &mut Docs, found: Found) {
+    let is_type = |kind| matches!(kind, ItemKind::Struct | ItemKind::Enum);
+    let is_trait = |kind| kind == ItemKind::Trait;
+    for im in found.impls {
+        // `System::Exception`のような、プログラムの外のものは載せる
+        let is_private = |name: &String| found.private_names.contains(name);
+        if let Some(name) = &im.of_trait
+            && is_private(name)
+            && find(&mut docs.root, &im.scope, name, is_trait).is_none()
+        {
+            continue;
+        }
         let of_type = match &im.target {
             Target::Primitive(name) => Some(primitive(docs, name)),
-            Target::Named(name) => find(&mut docs.root, &im.scope, name, |kind| {
-                matches!(kind, ItemKind::Struct | ItemKind::Enum)
-            }),
+            Target::Named(name) => {
+                let item = find(&mut docs.root, &im.scope, name, is_type);
+                if item.is_none() && is_private(name) {
+                    continue;
+                }
+                item
+            }
             Target::Other => None,
         };
         if let Some(item) = of_type {
@@ -119,15 +141,9 @@ fn attach_impls(docs: &mut Docs, impls: Vec<Impl>) {
                 item.docs = join_paragraphs([std::mem::take(&mut item.docs), im.docs]);
             }
             item.functions.extend(im.functions);
-        } else if let Target::Named(name) = &im.target {
-            // `System::Exception`のような、プログラムの外の型は載せる
-            is_public = im.header.contains(&format!("::{name}"));
         }
-        if let Some(of_trait) = &im.of_trait
-            && is_public
-            && let Some(item) = find(&mut docs.root, &im.scope, of_trait, |kind| {
-                kind == ItemKind::Trait
-            })
+        if let Some(name) = &im.of_trait
+            && let Some(item) = find(&mut docs.root, &im.scope, name, is_trait)
         {
             item.impls.push(im.header);
         }
@@ -182,17 +198,17 @@ struct Extractor<'s> {
     lines: Vec<&'s str>,
     errors: &'s RefCell<Errors>,
     idx: usize,
-    impls: &'s mut Vec<Impl>,
+    found: &'s mut Found,
 }
 
 impl<'s> Extractor<'s> {
-    fn new(source: &'s Source, errors: &'s RefCell<Errors>, impls: &'s mut Vec<Impl>) -> Self {
+    fn new(source: &'s Source, errors: &'s RefCell<Errors>, found: &'s mut Found) -> Self {
         Extractor {
             source,
             lines: source.file.text.lines().collect(),
             errors,
             idx: 0,
-            impls,
+            found,
         }
     }
 
@@ -383,7 +399,9 @@ impl<'s> Extractor<'s> {
             .map(|(_, range)| self.text(range.clone()) + "\n")
             .collect::<String>();
         let vis = self.idx;
-        let is_pub = self.visibility() && is_visible;
+        // 標準ライブラリの、利用者が直接使わない項目
+        let is_hidden = attrs.iter().any(|(attr, _)| attr == "hidden");
+        let is_pub = self.visibility() && is_visible && !is_hidden;
         let keyword = self.idx;
         let TokenKind::Keyword(kind) = self.kind() else {
             self.report(e0004);
@@ -466,6 +484,8 @@ impl<'s> Extractor<'s> {
         };
         if is_pub {
             module.items.push(item);
+        } else if item.kind != ItemKind::Function {
+            self.found.private_names.insert(item.name);
         }
     }
 
@@ -524,7 +544,7 @@ impl<'s> Extractor<'s> {
             // ファイルがない場合は、既にエラーを報告している
             let source = self.source.modules.get(&name_idx);
             source.map(|source| {
-                Extractor::new(source, self.errors, self.impls).module(path, 0, is_visible)
+                Extractor::new(source, self.errors, self.found).module(path, 0, is_visible)
             })
         };
         if let Some(mut child) = child
@@ -727,7 +747,7 @@ impl<'s> Extractor<'s> {
             functions.push(function);
         }
         self.idx = self.skip_group(body);
-        self.impls.push(Impl {
+        self.found.impls.push(Impl {
             header,
             of_trait,
             target,

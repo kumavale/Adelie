@@ -56,3 +56,95 @@ pub fn write(pages: &[(String, String)], dir: &Path) -> Result<(), String> {
     }
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::extract::{self, Docs, Item, ItemKind, Module};
+    use crate::error::Errors;
+    use crate::program::class::LangType;
+    use crate::program::member::VEC_METHODS;
+    use crate::source;
+    use crate::syntax::ast::BUILTINS;
+    use std::cell::RefCell;
+    use std::rc::Rc;
+
+    fn std_docs() -> Docs {
+        let errors = Rc::new(RefCell::new(Errors::new()));
+        let source = source::load_std(&errors);
+        let docs = extract::extract(&source, "std", &errors);
+        errors.borrow().display(false);
+        assert!(!errors.borrow().any_deny());
+        docs
+    }
+
+    fn all_modules(root: &Module) -> Vec<&Module> {
+        let mut modules = vec![root];
+        let mut index = 0;
+        while let Some(module) = modules.get(index) {
+            modules.extend(&module.modules);
+            index += 1;
+        }
+        modules
+    }
+
+    /// 標準ライブラリの、公開しているものの全てに、英語の説明がある
+    #[test]
+    fn std_is_documented() {
+        let docs = std_docs();
+        let modules = all_modules(&docs.root);
+        let mut all = vec![];
+        for module in &modules {
+            all.push((module.path.join("::"), &module.docs));
+        }
+        let items = modules.iter().flat_map(|module| &module.items);
+        for item in items.chain(&docs.primitives) {
+            all.push((item.name.clone(), &item.docs));
+            let functions = item.functions.iter().map(|f| (&f.name, &f.docs));
+            let members = item.members.iter().map(|(name, docs)| (name, docs));
+            all.extend(
+                functions
+                    .chain(members)
+                    .map(|(name, docs)| (format!("{}::{name}", item.name), docs)),
+            );
+        }
+        assert!(all.len() > 300, "{}", all.len());
+        // 日本語は、ひらがなとカタカナを含む
+        let is_japanese = |c| matches!(c, '\u{3040}'..='\u{30ff}');
+        let wrong = all
+            .iter()
+            .filter(|(_, docs)| docs.is_empty() || docs.contains(is_japanese))
+            .map(|(name, _)| name)
+            .collect::<Vec<_>>();
+        assert!(wrong.is_empty(), "{wrong:?}");
+    }
+
+    /// `#[builtin]`の宣言は、コンパイラにあるものと一致する
+    #[test]
+    fn builtins() {
+        fn sorted<'n>(names: impl IntoIterator<Item = &'n str>) -> Vec<String> {
+            let mut names = names.into_iter().map(str::to_string).collect::<Vec<_>>();
+            names.sort();
+            names
+        }
+        let docs = std_docs();
+        let module = |name: &str| {
+            let mut modules = docs.root.modules.iter();
+            modules.find(|module| module.path[1] == name).unwrap()
+        };
+        let functions = |item: &Item| sorted(item.functions.iter().map(|f| f.name.as_str()));
+
+        let names = module("builtin").items.iter().map(|item| {
+            assert_eq!(item.kind, ItemKind::Function);
+            item.name.strip_suffix('!').unwrap()
+        });
+        assert_eq!(sorted(names), sorted(BUILTINS.map(|(name, _)| name)));
+
+        for (name, lang) in [("boxed", LangType::Box), ("shared", LangType::Shared)] {
+            let expect = sorted(lang.functions().iter().copied());
+            assert_eq!(functions(&module(name).items[0]), expect);
+        }
+        let names = ["len", "push", "iter", "into_iter"].iter();
+        let names = names.chain(&VEC_METHODS).chain(LangType::Vec.functions());
+        assert_eq!(functions(&module("vec").items[0]), sorted(names.copied()));
+    }
+}

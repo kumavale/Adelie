@@ -1,4 +1,7 @@
-// `use`しなくても、全てのモジュールで使える名前。
+//! The names that can be used in every module without `use`.
+//!
+//! If a program defines the same name, that one is used.
+
 // プログラムに同じ名前のものがある場合は、そちらを優先する
 
 pub use crate::boxed::Box;
