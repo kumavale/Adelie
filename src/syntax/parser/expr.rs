@@ -724,6 +724,14 @@ impl<'a> Parser<'a> {
                 self.at(begin..=begin),
                 &format!("cannot find macro `{name}` in this scope"),
             );
+            if name == "vec" {
+                self.at(begin..=begin)
+                    .help("use `Vec::from([..])` or `Vec::new()`");
+            }
+            if self.eat(TokenKind::OpenDelim(Delimiter::Bracket)) {
+                self.parse_array();
+                return new_empty_node();
+            }
         }
         self.expect(TokenKind::OpenDelim(Delimiter::Parenthesis));
         let args = self.parse_args();

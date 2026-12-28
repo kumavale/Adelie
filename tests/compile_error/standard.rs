@@ -225,6 +225,17 @@ fn macros() {
         "fn main() { let a = f!(1); }",
         &["cannot find macro `f` in this scope", "test.ad:1:21\n"],
     );
+    for args in ["[1, 2]", "[0; 3]", "[]"] {
+        check(
+            &format!("fn main() {{ let v = vec!{args}; }}"),
+            &[
+                "cannot find macro `vec` in this scope",
+                "help: use `Vec::from([..])` or `Vec::new()`",
+                "test.ad:1:21\n",
+                "due to 1 previous error\n",
+            ],
+        );
+    }
     check(
         "fn main() { println(1); }",
         &[
