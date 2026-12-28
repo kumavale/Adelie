@@ -4,7 +4,7 @@ use crate::analysis::borrow::call::Passed;
 use crate::analysis::borrow::content::{Content, carries};
 use crate::analysis::borrow::lower::Lowering;
 use crate::analysis::borrow::report::describe;
-use crate::analysis::borrow::{Access, LocalId, Place, Segment, Step};
+use crate::analysis::borrow::{Access, Local, LocalId, Place, Segment, Step};
 use crate::analysis::node_type::type_of;
 use crate::program::class::ClassKind;
 use crate::program::types::{RefKind, Type};
@@ -123,7 +123,14 @@ impl<'t> Lowering<'_, '_, 't> {
                     _ => Segment::Content,
                 })
             }
-            NodeKind::ArrayRef { expr, idx } => {
+            NodeKind::ArrayRef { .. } if let Some(call) = node.index_call() => {
+                let place = self.place(&call);
+                if let Local::Temporary { is_index } = &mut self.body.locals[place.local] {
+                    *is_index = true;
+                }
+                place
+            }
+            NodeKind::ArrayRef { expr, idx, .. } => {
                 let place = self.receiver(expr);
                 // 添字を計算している間に、`Vec`が別のものになってはいけない
                 let held =
@@ -165,6 +172,7 @@ fn has_effect(node: &Node) -> bool {
         | NodeKind::ArrayRef {
             expr: lhs,
             idx: rhs,
+            ..
         } => has_effect(lhs) || has_effect(rhs),
         _ => true,
     }

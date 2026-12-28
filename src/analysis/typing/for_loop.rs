@@ -12,7 +12,7 @@ use crate::program::callee::Callee;
 use crate::program::object::SymbolTable;
 use crate::program::traits::StdTrait;
 use crate::program::traits::search::Unsatisfied;
-use crate::program::types::{Numeric, RRType, Type};
+use crate::program::types::{Numeric, RRType, RefKind, Type};
 use crate::standard::is_std;
 use crate::syntax::ast::{Access, Node, NodeKind};
 use crate::syntax::pattern::Arm;
@@ -81,6 +81,34 @@ fn typing_iter(st: &RefCell<SymbolTable>, p: &Program, iter: Node) -> Result<RRT
                     .for_each(declare);
                 return Ok(item_ty);
             }
+            if p.may_implement(&other, &StdTrait::Collection.ty()) {
+                match ty.get_type() {
+                    Type::Ptr(RefKind::Shared, _) => {
+                        let item_ty = collection_fn(p, &other, "at").result_type();
+                        // `&&map`の場合は、内側の参照を使う
+                        let mut items_ty = ty;
+                        while let Type::Ptr(_, target) = items_ty.get_type()
+                            && matches!(target.get_type(), Type::Ptr(..))
+                        {
+                            items_ty = target;
+                        }
+                        [&items_ty, &index_ty, &item_ty]
+                            .into_iter()
+                            .for_each(declare);
+                        return Ok(item_ty);
+                    }
+                    Type::Ptr(RefKind::Mut, _) => {}
+                    _ => {
+                        let items_ty = collection_fn(p, &other, "into_items").result_type();
+                        let next = iterator_next(p, &items_ty.get_type());
+                        let item_ty = next.result_type().get_type().type_args()[0].clone();
+                        [&items_ty, &next.result_type(), &item_ty]
+                            .into_iter()
+                            .for_each(declare);
+                        return Ok(item_ty);
+                    }
+                }
+            }
             if let Some(enumeration) = Enumeration::new(p, token, &other.into_shared()) {
                 let enumeration = enumeration?;
                 declare(&enumeration.start.rettype);
@@ -99,11 +127,20 @@ fn typing_iter(st: &RefCell<SymbolTable>, p: &Program, iter: Node) -> Result<RRT
 
 /// `Iterator`を実装している`ty`型の`next`
 pub fn iterator_next(p: &Program, ty: &Type) -> Callee {
-    let tr = p.find_trait(&StdTrait::Iterator.ty()).unwrap();
-    let next = tr.find_fn("next").unwrap();
-    let next = Callee::of_trait(tr.ty(), &next, RRType::new(ty.clone()));
-    infer_assoc_types(p, &next);
-    next
+    trait_fn(p, StdTrait::Iterator, "next", ty)
+}
+
+/// `library/std/slice.ad`の`Collection`を実装している`ty`型の、`name`という名前の関数
+pub fn collection_fn(p: &Program, ty: &Type, name: &str) -> Callee {
+    trait_fn(p, StdTrait::Collection, name, ty)
+}
+
+fn trait_fn(p: &Program, of_trait: StdTrait, name: &str, ty: &Type) -> Callee {
+    let tr = p.find_trait(&of_trait.ty()).unwrap();
+    let func = tr.find_fn(name).unwrap();
+    let callee = Callee::of_trait(tr.ty(), &func, RRType::new(ty.clone()));
+    infer_assoc_types(p, &callee);
+    callee
 }
 
 /// .NETのコレクションから、値を1つずつ取り出す関数
@@ -179,6 +216,9 @@ pub fn report_iter(p: &Program, token: &[Token], ty: &Type) {
         }
         Type::String => "use `.chars()` to iterate over the characters".to_string(),
         Type::Class(_, None, path, name, ..) if is_std(&path) && name == "Option" => "use `if let` to get the value".to_string(),
+        inner if matches!(ty, Type::Ptr(RefKind::Mut, _)) && p.implements(&inner, StdTrait::Collection) => {
+            "use `&` instead of `&mut`. To change the values, use the methods such as `modify`".to_string()
+        }
         inner if matches!(ty, Type::Ptr(..)) && p.check_implemented(&inner, &of_trait).is_ok() => {
             "iterate over the value instead of the reference to it, or use `while let Some(x) = value.next()`".to_string()
         }

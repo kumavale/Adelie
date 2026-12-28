@@ -46,6 +46,11 @@ msgid "std::cmp"
 msgstr "std::cmp"
 
 #: src/SUMMARY.md
+#: src/collections.md
+msgid "std::collections"
+msgstr "std::collections"
+
+#: src/SUMMARY.md
 #: src/default.md
 msgid "std::default"
 msgstr "std::default"
@@ -74,6 +79,11 @@ msgstr "std::fmt"
 #: src/fs.md
 msgid "std::fs"
 msgstr "std::fs"
+
+#: src/SUMMARY.md
+#: src/hash.md
+msgid "std::hash"
+msgstr "std::hash"
 
 #: src/SUMMARY.md
 #: src/http.md
@@ -278,7 +288,9 @@ msgstr "// 2000\n"
 
 #: src/index.md
 #: src/cmp.md
+#: src/collections.md
 #: src/exception.md
+#: src/hash.md
 #: src/net.md
 #: src/option.md
 #: src/str.md
@@ -304,8 +316,10 @@ msgstr "モジュール"
 #: src/index.md
 #: src/builtin.md
 #: src/cmp.md
+#: src/collections.md
 #: src/fmt.md
 #: src/fs.md
+#: src/hash.md
 #: src/http.md
 #: src/io.md
 #: src/iter.md
@@ -356,6 +370,15 @@ msgstr "[`std::cmp`](cmp.md)"
 #: src/cmp.md
 msgid "Comparing and ordering values."
 msgstr "値の比較と順序です。"
+
+#: src/index.md
+msgid "[`std::collections`](collections.md)"
+msgstr "[`std::collections`](collections.md)"
+
+#: src/index.md
+#: src/collections.md
+msgid "Collections other than `Vec`."
+msgstr "`Vec`以外のコレクションです。"
 
 #: src/index.md
 msgid "[`std::default`](default.md)"
@@ -410,6 +433,15 @@ msgstr "[`std::fs`](fs.md)"
 #: src/fs.md
 msgid "Reading and writing files. The text is in UTF-8."
 msgstr "ファイルの読み書きです。文字コードはUTF-8です。"
+
+#: src/index.md
+msgid "[`std::hash`](hash.md)"
+msgstr "[`std::hash`](hash.md)"
+
+#: src/index.md
+#: src/hash.md
+msgid "Hashes, which are used to find values quickly."
+msgstr "値を素早く見つけるために使うハッシュです。"
 
 #: src/index.md
 msgid "[`std::http`](http.md)"
@@ -725,6 +757,7 @@ msgid "\"{{{}}}\""
 msgstr "\"{{{}}}\""
 
 #: src/builtin.md
+#: src/collections.md
 #: src/exception.md
 #: src/fmt.md
 #: src/json.md
@@ -745,6 +778,7 @@ msgid "\"Adelie\""
 msgstr "\"Adelie\""
 
 #: src/builtin.md
+#: src/collections.md
 msgid "\"{name}: {age}\""
 msgstr "\"{name}: {age}\""
 
@@ -886,12 +920,14 @@ msgid "\"[{:>6}] [{:<6}] [{:-^6}]\""
 msgstr "\"[{:>6}] [{:<6}] [{:-^6}]\""
 
 #: src/builtin.md
+#: src/collections.md
 #: src/fmt.md
 #: src/vec.md
 msgid "\"b\""
 msgstr "\"b\""
 
 #: src/builtin.md
+#: src/collections.md
 msgid "\"c\""
 msgstr "\"c\""
 
@@ -941,8 +977,10 @@ msgstr "// [     3] [   4] [0.500]\n"
 
 #: src/builtin.md
 #: src/cmp.md
+#: src/collections.md
 #: src/fmt.md
 #: src/fs.md
+#: src/hash.md
 #: src/http.md
 #: src/io.md
 #: src/iter.md
@@ -1324,6 +1362,8 @@ msgid "Puts `value` on the heap."
 msgstr "`value`をヒープに置きます。"
 
 #: src/boxed.md
+#: src/cmp.md
+#: src/collections.md
 #: src/fs.md
 #: src/http.md
 #: src/io.md
@@ -1397,6 +1437,7 @@ msgstr "`self`と同じ、別の値を返します。"
 #: src/cmp.md
 #: src/default.md
 #: src/fmt.md
+#: src/hash.md
 #: src/iter.md
 #: src/json.md
 #: src/marker.md
@@ -1521,6 +1562,850 @@ msgstr "`self`を`other`と比較します。"
 msgid "If `self == other`, it must return `Ordering::Equal`."
 msgstr "`self == other`の場合は、`Ordering::Equal`を返す必要があります。"
 
+#: src/collections.md
+msgid "Collection"
+msgstr "コレクション"
+
+#: src/collections.md
+msgid "Use it to"
+msgstr "用途"
+
+#: src/collections.md
+msgid "[`HashMap`](#hashmap)"
+msgstr "[`HashMap`](#hashmap)"
+
+#: src/collections.md
+msgid "Find a value from a key, such as a user from their name"
+msgstr "名前からユーザーを見つけるなど、キーから値を見つける"
+
+#: src/collections.md
+msgid "[`HashSet`](#hashset)"
+msgstr "[`HashSet`](#hashset)"
+
+#: src/collections.md
+msgid "Find out whether a value is included, or remove duplicated values"
+msgstr "値が含まれているかを調べたり、重複した値を取り除いたりする"
+
+#: src/collections.md
+msgid "[`VecDeque`](#vecdeque)"
+msgstr "[`VecDeque`](#vecdeque)"
+
+#: src/collections.md
+msgid "Add and remove values at both ends, such as a queue"
+msgstr "待ち行列など、両端で値を追加したり取り除いたりする"
+
+#: src/collections.md
+msgid "[`BinaryHeap`](#binaryheap)"
+msgstr "[`BinaryHeap`](#binaryheap)"
+
+#: src/collections.md
+msgid "Take out the largest value first, such as the most important task"
+msgstr "最も重要な作業など、最も大きい値から順に取り出す"
+
+#: src/collections.md
+msgid "\"a b a\""
+msgstr "\"a b a\""
+
+#: src/collections.md
+msgid "\" \""
+msgstr "\" \""
+
+#: src/collections.md
+msgid "\"{word}: {count}\""
+msgstr "\"{word}: {count}\""
+
+#: src/collections.md
+msgid ""
+"// a: 2\n"
+"    // b: 1\n"
+msgstr ""
+"// a: 2\n"
+"    // b: 1\n"
+
+#: src/collections.md
+msgid "Pairs of a key and a value. The value can be found quickly from the key."
+msgstr "キーと値の組です。キーから値を素早く見つけられます。"
+
+#: src/collections.md
+msgid "Values without duplicates. Whether a value is included can be found out quickly."
+msgstr "重複のない値の集まりです。値が含まれているかを素早く調べられます。"
+
+#: src/collections.md
+msgid "Values in a row. Values can be added and removed quickly at both ends."
+msgstr "並んだ値です。両端で値を素早く追加したり取り除いたりできます。"
+
+#: src/collections.md
+msgid "Values from which the largest one can be taken out quickly."
+msgstr "最も大きい値を素早く取り出せる、値の集まりです。"
+
+#: src/collections.md
+msgid "`HashMap`"
+msgstr "`HashMap`"
+
+#: src/collections.md
+msgid "The type of the keys must implement [`Hash`](hash.md#hash) and [`Eq`](cmp.md#eq), such as numbers, `string`, and your types with `#[derive(Eq, Hash)]`."
+msgstr "キーの型は、[`Hash`](hash.md#hash)と[`Eq`](cmp.md#eq)を実装している必要があります。数値、`string`、`#[derive(Eq, Hash)]`を付けた自分の型などです。"
+
+#: src/collections.md
+#: src/hash.md
+msgid "\"Taro\""
+msgstr "\"Taro\""
+
+#: src/collections.md
+msgid "\"Hanako\""
+msgstr "\"Hanako\""
+
+#: src/collections.md
+msgid "\"Jiro\""
+msgstr "\"Jiro\""
+
+#: src/collections.md
+msgid "// Some(20)\n"
+msgstr "// Some(20)\n"
+
+#: src/collections.md
+msgid "\"Saburo\""
+msgstr "\"Saburo\""
+
+#: src/collections.md
+#: src/option.md
+#: src/result.md
+#: src/primitive/char.md
+#: src/primitive/string.md
+msgid "// None\n"
+msgstr "// None\n"
+
+#: src/collections.md
+msgid "// 10\n"
+msgstr "// 10\n"
+
+#: src/collections.md
+msgid ""
+"// Hanako: 30\n"
+"    // Jiro: 10\n"
+msgstr ""
+"// Hanako: 30\n"
+"    // Jiro: 10\n"
+
+#: src/collections.md
+msgid "`map[&key]` refers to the value of `key`, and it can also be used for the values that are not `Copy`. If the map does not have `key`, it `panic!`s. To change a value, use [`insert`](#hashmapinsert), [`modify`](#hashmapmodify) or [`get_or_insert`](#hashmapget_or_insert)."
+msgstr "`map[&key]`は、`key`の値を指します。`Copy`ではない値にも使えます。`key`がない場合は、`panic!`します。値を変更するには、[`insert`](#hashmapinsert)、[`modify`](#hashmapmodify)、[`get_or_insert`](#hashmapget_or_insert)を使ってください。"
+
+#: src/collections.md
+msgid "Unlike Rust, the keys are always in the order in which they were added. Replacing a value does not change the order."
+msgstr "Rustとは違い、キーは常に追加した順に並びます。値を置き換えても、順番は変わりません。"
+
+#: src/collections.md
+msgid "`HashMap::new`"
+msgstr "`HashMap::new`"
+
+#: src/collections.md
+msgid "Creates an empty `HashMap`."
+msgstr "空の`HashMap`を作ります。"
+
+#: src/collections.md
+msgid "`HashMap::len`"
+msgstr "`HashMap::len`"
+
+#: src/collections.md
+msgid "Returns the number of the keys."
+msgstr "キーの数を返します。"
+
+#: src/collections.md
+msgid "`HashMap::is_empty`"
+msgstr "`HashMap::is_empty`"
+
+#: src/collections.md
+msgid "Returns whether it has no keys."
+msgstr "キーが1つもないかを返します。"
+
+#: src/collections.md
+msgid "`HashMap::clear`"
+msgstr "`HashMap::clear`"
+
+#: src/collections.md
+msgid "Removes all keys and values."
+msgstr "全てのキーと値を取り除きます。"
+
+#: src/collections.md
+msgid "`HashMap::into_iter`"
+msgstr "`HashMap::into_iter`"
+
+#: src/collections.md
+msgid "Creates an iterator that takes the pairs out one by one. `for (key, value) in map` does the same."
+msgstr "組を1つずつ取り出すイテレータを作ります。`for (key, value) in map`も同じです。"
+
+#: src/collections.md
+msgid "`HashMap::retain`"
+msgstr "`HashMap::retain`"
+
+#: src/collections.md
+msgid "Keeps only the pairs for which `f` returns `true`, and removes the others. `f` can also change the values."
+msgstr "`f`が`true`を返す組だけを残し、他を取り除きます。`f`で値を変更することもできます。"
+
+#: src/collections.md
+msgid "\"apple\""
+msgstr "\"りんご\""
+
+#: src/collections.md
+msgid "\"orange\""
+msgstr "\"みかん\""
+
+#: src/collections.md
+msgid "\"{stock:?}\""
+msgstr "\"{stock:?}\""
+
+#: src/collections.md
+msgid "// {\"orange\": 2}\n"
+msgstr "// {\"みかん\": 2}\n"
+
+#: src/collections.md
+msgid "`HashMap::from`"
+msgstr "`HashMap::from`"
+
+#: src/collections.md
+msgid "Creates a `HashMap` with the pairs of an array. If there are the same keys, the last value is used."
+msgstr "配列の組を持つ`HashMap`を作ります。同じキーがある場合は、最後の値を使います。"
+
+#: src/collections.md
+msgid "`HashMap::from_iter`"
+msgstr "`HashMap::from_iter`"
+
+#: src/collections.md
+msgid "Creates a `HashMap` with the pairs of an iterator. If there are the same keys, the last value is used."
+msgstr "イテレータの組を持つ`HashMap`を作ります。同じキーがある場合は、最後の値を使います。"
+
+#: src/collections.md
+msgid "\"bbb\""
+msgstr "\"bbb\""
+
+#: src/collections.md
+msgid "\"{lens:?}\""
+msgstr "\"{lens:?}\""
+
+#: src/collections.md
+msgid "// {\"a\": 1, \"bbb\": 3}\n"
+msgstr "// {\"a\": 1, \"bbb\": 3}\n"
+
+#: src/collections.md
+msgid "`HashMap::contains_key`"
+msgstr "`HashMap::contains_key`"
+
+#: src/collections.md
+msgid "Returns whether it has `key`."
+msgstr "`key`があるかを返します。"
+
+#: src/collections.md
+msgid "`HashMap::insert`"
+msgstr "`HashMap::insert`"
+
+#: src/collections.md
+msgid "Adds a value. If it already has `key`, the value is replaced, and the old one is returned."
+msgstr "値を追加します。既に`key`がある場合は、値を置き換え、古い値を返します。"
+
+#: src/collections.md
+msgid "`HashMap::remove`"
+msgstr "`HashMap::remove`"
+
+#: src/collections.md
+msgid "Removes `key`, and returns its value. Returns `None` if it does not have `key`."
+msgstr "`key`を取り除き、その値を返します。`key`がない場合は、`None`を返します。"
+
+#: src/collections.md
+msgid "`HashMap::get_or_insert`"
+msgstr "`HashMap::get_or_insert`"
+
+#: src/collections.md
+msgid "Returns a reference to the value of `key`. If it does not have `key`, `value` is added."
+msgstr "`key`の値への参照を返します。`key`がない場合は、`value`を追加します。"
+
+#: src/collections.md
+msgid "\"{lines:?}\""
+msgstr "\"{lines:?}\""
+
+#: src/collections.md
+msgid "// {\"a\": [1, 3], \"b\": [2]}\n"
+msgstr "// {\"a\": [1, 3], \"b\": [2]}\n"
+
+#: src/collections.md
+msgid "`HashMap::get_or_insert_with`"
+msgstr "`HashMap::get_or_insert_with`"
+
+#: src/collections.md
+msgid "Returns a reference to the value of `key`. If it does not have `key`, the result of `f` is added."
+msgstr "`key`の値への参照を返します。`key`がない場合は、`f`の結果を追加します。"
+
+#: src/collections.md
+msgid "`HashMap::modify`"
+msgstr "`HashMap::modify`"
+
+#: src/collections.md
+msgid "Changes the value of `key` with `f`, and returns `true`. Returns `false` if it does not have `key`."
+msgstr "`key`の値を`f`で変更し、`true`を返します。`key`がない場合は、`false`を返します。"
+
+#: src/collections.md
+#: src/default.md
+msgid "// False\n"
+msgstr "// False\n"
+
+#: src/collections.md
+msgid "\"{ages:?}\""
+msgstr "\"{ages:?}\""
+
+#: src/collections.md
+msgid "// {\"Taro\": 21}\n"
+msgstr "// {\"Taro\": 21}\n"
+
+#: src/collections.md
+msgid "`HashMap::extend`"
+msgstr "`HashMap::extend`"
+
+#: src/collections.md
+msgid "Adds all pairs of an iterator. The values of the keys that it already has are replaced."
+msgstr "イテレータの全ての組を追加します。既にあるキーの値は置き換えます。"
+
+#: src/collections.md
+msgid "`HashMap::index`"
+msgstr "`HashMap::index`"
+
+#: src/collections.md
+msgid "`map[&key]`"
+msgstr "`map[&key]`"
+
+#: src/collections.md
+msgid "`HashMap::get`"
+msgstr "`HashMap::get`"
+
+#: src/collections.md
+msgid "Returns the value of `key`. Returns `None` if it does not have `key`."
+msgstr "`key`の値を返します。`key`がない場合は、`None`を返します。"
+
+#: src/collections.md
+msgid "`HashMap::keys`"
+msgstr "`HashMap::keys`"
+
+#: src/collections.md
+msgid "Creates an iterator that returns the keys. If they are not `Copy`, use `for (key, _) in &map`."
+msgstr "キーを返すイテレータを作ります。キーが`Copy`ではない場合は、`for (key, _) in &map`を使ってください。"
+
+#: src/collections.md
+msgid "`HashMap::values`"
+msgstr "`HashMap::values`"
+
+#: src/collections.md
+msgid "Creates an iterator that returns the values. If they are not `Copy`, use `for (_, value) in &map`."
+msgstr "値を返すイテレータを作ります。値が`Copy`ではない場合は、`for (_, value) in &map`を使ってください。"
+
+#: src/collections.md
+msgid "`HashMap::iter`"
+msgstr "`HashMap::iter`"
+
+#: src/collections.md
+msgid "Creates an iterator that returns the pairs. If they are not `Copy`, use `for (key, value) in &map`."
+msgstr "組を返すイテレータを作ります。`Copy`ではない場合は、`for (key, value) in &map`を使ってください。"
+
+#: src/collections.md
+msgid "`HashSet`"
+msgstr "`HashSet`"
+
+#: src/collections.md
+msgid "The type of the values must implement [`Hash`](hash.md#hash) and [`Eq`](cmp.md#eq), such as numbers, `string`, and your types with `#[derive(Eq, Hash)]`."
+msgstr "値の型は、[`Hash`](hash.md#hash)と[`Eq`](cmp.md#eq)を実装している必要があります。数値、`string`、`#[derive(Eq, Hash)]`を付けた自分の型などです。"
+
+#: src/collections.md
+msgid "\"{n} is duplicated\""
+msgstr "\"{n}は重複しています\""
+
+#: src/collections.md
+msgid "// 3 is duplicated\n"
+msgstr "// 3は重複しています\n"
+
+#: src/collections.md
+msgid "\"{seen:?}\""
+msgstr "\"{seen:?}\""
+
+#: src/collections.md
+msgid "// {3, 1, 2}\n"
+msgstr "// {3, 1, 2}\n"
+
+#: src/collections.md
+msgid "Unlike Rust, the values are always in the order in which they were added."
+msgstr "Rustとは違い、値は常に追加した順に並びます。"
+
+#: src/collections.md
+msgid "`HashSet::new`"
+msgstr "`HashSet::new`"
+
+#: src/collections.md
+msgid "Creates an empty `HashSet`."
+msgstr "空の`HashSet`を作ります。"
+
+#: src/collections.md
+msgid "`HashSet::len`"
+msgstr "`HashSet::len`"
+
+#: src/collections.md
+#: src/iter.md
+#: src/json.md
+#: src/vec.md
+#: src/primitive/array.md
+msgid "Returns the number of the values."
+msgstr "値の個数を返します。"
+
+#: src/collections.md
+msgid "`HashSet::is_empty`"
+msgstr "`HashSet::is_empty`"
+
+#: src/collections.md
+msgid "Returns whether it has no values."
+msgstr "値が1つもないかを返します。"
+
+#: src/collections.md
+msgid "`HashSet::clear`"
+msgstr "`HashSet::clear`"
+
+#: src/collections.md
+#: src/vec.md
+msgid "Removes all values."
+msgstr "全ての値を取り除きます。"
+
+#: src/collections.md
+msgid "`HashSet::into_iter`"
+msgstr "`HashSet::into_iter`"
+
+#: src/collections.md
+msgid "Creates an iterator that takes the values out one by one. `for value in set` does the same."
+msgstr "値を1つずつ取り出すイテレータを作ります。`for value in set`も同じです。"
+
+#: src/collections.md
+msgid "`HashSet::retain`"
+msgstr "`HashSet::retain`"
+
+#: src/collections.md
+#: src/vec.md
+msgid "Keeps only the values for which `f` returns `true`, and removes the others."
+msgstr "`f`が`true`を返す値だけを残して、他の値を取り除きます。"
+
+#: src/collections.md
+msgid "`HashSet::from`"
+msgstr "`HashSet::from`"
+
+#: src/collections.md
+msgid "Creates a `HashSet` with the values of an array."
+msgstr "配列の値を持つ`HashSet`を作ります。"
+
+#: src/collections.md
+msgid "`HashSet::from_iter`"
+msgstr "`HashSet::from_iter`"
+
+#: src/collections.md
+msgid "Creates a `HashSet` with the values of an iterator."
+msgstr "イテレータの値を持つ`HashSet`を作ります。"
+
+#: src/collections.md
+msgid "`HashSet::contains`"
+msgstr "`HashSet::contains`"
+
+#: src/collections.md
+msgid "Returns whether it has `value`."
+msgstr "`value`があるかを返します。"
+
+#: src/collections.md
+msgid "`HashSet::insert`"
+msgstr "`HashSet::insert`"
+
+#: src/collections.md
+msgid "Adds a value. Returns `false` if it already has the value."
+msgstr "値を追加します。既にその値がある場合は、`false`を返します。"
+
+#: src/collections.md
+msgid "`HashSet::remove`"
+msgstr "`HashSet::remove`"
+
+#: src/collections.md
+msgid "Removes a value. Returns `false` if it does not have the value."
+msgstr "値を取り除きます。その値がない場合は、`false`を返します。"
+
+#: src/collections.md
+msgid "`HashSet::extend`"
+msgstr "`HashSet::extend`"
+
+#: src/collections.md
+msgid "Adds all values of an iterator."
+msgstr "イテレータの全ての値を追加します。"
+
+#: src/collections.md
+msgid "`HashSet::is_subset`"
+msgstr "`HashSet::is_subset`"
+
+#: src/collections.md
+msgid "Returns whether `other` has all of its values."
+msgstr "全ての値が`other`にもあるかを返します。"
+
+#: src/collections.md
+msgid "`HashSet::is_superset`"
+msgstr "`HashSet::is_superset`"
+
+#: src/collections.md
+msgid "Returns whether it has all values of `other`."
+msgstr "`other`の全ての値があるかを返します。"
+
+#: src/collections.md
+msgid "`HashSet::is_disjoint`"
+msgstr "`HashSet::is_disjoint`"
+
+#: src/collections.md
+msgid "Returns whether it has no values in common with `other`."
+msgstr "`other`と共通する値が1つもないかを返します。"
+
+#: src/collections.md
+msgid "`HashSet::union`"
+msgstr "`HashSet::union`"
+
+#: src/collections.md
+msgid "Creates an iterator that returns the values in either of the sets."
+msgstr "どちらかの集合にある値を返すイテレータを作ります。"
+
+#: src/collections.md
+#: src/fmt.md
+#: src/str.md
+#: src/primitive/string.md
+msgid "\"{:?}\""
+msgstr "\"{:?}\""
+
+#: src/collections.md
+msgid "// [1, 2, 3, 4]\n"
+msgstr "// [1, 2, 3, 4]\n"
+
+#: src/collections.md
+msgid "// [2, 3]\n"
+msgstr "// [2, 3]\n"
+
+#: src/collections.md
+msgid "// [1]\n"
+msgstr "// [1]\n"
+
+#: src/collections.md
+msgid "// [1, 4]\n"
+msgstr "// [1, 4]\n"
+
+#: src/collections.md
+msgid "`HashSet::intersection`"
+msgstr "`HashSet::intersection`"
+
+#: src/collections.md
+msgid "Creates an iterator that returns the values in both of the sets."
+msgstr "両方の集合にある値を返すイテレータを作ります。"
+
+#: src/collections.md
+msgid "`HashSet::difference`"
+msgstr "`HashSet::difference`"
+
+#: src/collections.md
+msgid "Creates an iterator that returns the values that are not in `other`."
+msgstr "`other`にない値を返すイテレータを作ります。"
+
+#: src/collections.md
+msgid "`HashSet::symmetric_difference`"
+msgstr "`HashSet::symmetric_difference`"
+
+#: src/collections.md
+msgid "Creates an iterator that returns the values that are only in one of the sets."
+msgstr "片方の集合だけにある値を返すイテレータを作ります。"
+
+#: src/collections.md
+msgid "`HashSet::iter`"
+msgstr "`HashSet::iter`"
+
+#: src/collections.md
+msgid "Creates an iterator that returns the values. If they are not `Copy`, use `for value in &set`."
+msgstr "値を返すイテレータを作ります。値が`Copy`ではない場合は、`for value in &set`を使ってください。"
+
+#: src/collections.md
+msgid "`VecDeque`"
+msgstr "`VecDeque`"
+
+#: src/collections.md
+msgid "\"{name}: {} left\""
+msgstr "\"{name}: 残り{}\""
+
+#: src/collections.md
+msgid ""
+"// a: 2 left\n"
+"    // b: 1 left\n"
+"    // c: 0 left\n"
+msgstr ""
+"// a: 残り2\n"
+"    // b: 残り1\n"
+"    // c: 残り0\n"
+
+#: src/collections.md
+msgid "`queue[index]` refers to the value at `index`, which starts at 0. If `index` is out of range, it `panic!`s. To change a value, use [`modify`](#vecdequemodify)."
+msgstr "`queue[index]`は、`index`番目の値を指します。`index`は0から始まります。`index`が範囲外の場合は、`panic!`します。値を変更するには、[`modify`](#vecdequemodify)を使ってください。"
+
+#: src/collections.md
+msgid "`VecDeque::new`"
+msgstr "`VecDeque::new`"
+
+#: src/collections.md
+msgid "Creates an empty `VecDeque`."
+msgstr "空の`VecDeque`を作ります。"
+
+#: src/collections.md
+msgid "`VecDeque::from`"
+msgstr "`VecDeque::from`"
+
+#: src/collections.md
+msgid "Creates a `VecDeque` with the values of an array."
+msgstr "配列の値を持つ`VecDeque`を作ります。"
+
+#: src/collections.md
+msgid "`VecDeque::from_iter`"
+msgstr "`VecDeque::from_iter`"
+
+#: src/collections.md
+msgid "Creates a `VecDeque` with the values of an iterator."
+msgstr "イテレータの値を持つ`VecDeque`を作ります。"
+
+#: src/collections.md
+msgid "`VecDeque::len`"
+msgstr "`VecDeque::len`"
+
+#: src/collections.md
+msgid "`VecDeque::is_empty`"
+msgstr "`VecDeque::is_empty`"
+
+#: src/collections.md
+msgid "`VecDeque::push_back`"
+msgstr "`VecDeque::push_back`"
+
+#: src/collections.md
+#: src/vec.md
+msgid "Adds a value to the end."
+msgstr "末尾に値を加えます。"
+
+#: src/collections.md
+msgid "`VecDeque::push_front`"
+msgstr "`VecDeque::push_front`"
+
+#: src/collections.md
+msgid "Adds a value to the beginning."
+msgstr "先頭に値を追加します。"
+
+#: src/collections.md
+msgid "`VecDeque::pop_back`"
+msgstr "`VecDeque::pop_back`"
+
+#: src/collections.md
+#: src/vec.md
+msgid "Removes the last value, and returns it. Returns `None` if it is empty."
+msgstr "最後の値を取り除いて返します。空の場合は、`None`を返します。"
+
+#: src/collections.md
+msgid "`VecDeque::pop_front`"
+msgstr "`VecDeque::pop_front`"
+
+#: src/collections.md
+msgid "Removes the first value, and returns it. Returns `None` if it is empty."
+msgstr "先頭の値を取り除いて返します。空の場合は、`None`を返します。"
+
+#: src/collections.md
+msgid "`VecDeque::clear`"
+msgstr "`VecDeque::clear`"
+
+#: src/collections.md
+msgid "`VecDeque::modify`"
+msgstr "`VecDeque::modify`"
+
+#: src/collections.md
+msgid "Changes the value at `index` with `f`, and returns `true`. Returns `false` if `index` is out of range."
+msgstr "`index`番目の値を`f`で変更し、`true`を返します。`index`が範囲外の場合は、`false`を返します。"
+
+#: src/collections.md
+msgid "`VecDeque::extend`"
+msgstr "`VecDeque::extend`"
+
+#: src/collections.md
+#: src/vec.md
+msgid "Adds all values of an iterator to the end."
+msgstr "イテレータの全ての値を、最後に追加します。"
+
+#: src/collections.md
+msgid "`VecDeque::into_iter`"
+msgstr "`VecDeque::into_iter`"
+
+#: src/collections.md
+msgid "Creates an iterator that takes the values out one by one. `for value in queue` does the same."
+msgstr "値を1つずつ取り出すイテレータを作ります。`for value in queue`も同じです。"
+
+#: src/collections.md
+msgid "`VecDeque::index`"
+msgstr "`VecDeque::index`"
+
+#: src/collections.md
+msgid "`queue[index]`"
+msgstr "`queue[index]`"
+
+#: src/collections.md
+msgid "`VecDeque::get`"
+msgstr "`VecDeque::get`"
+
+#: src/collections.md
+#: src/vec.md
+#: src/primitive/array.md
+msgid "Returns the value at `index`. Returns `None` if `index` is out of range."
+msgstr "`index`の位置の値を返します。`index`が範囲外の場合は、`None`を返します。"
+
+#: src/collections.md
+msgid "`VecDeque::front`"
+msgstr "`VecDeque::front`"
+
+#: src/collections.md
+msgid "Returns the first value without removing it. Returns `None` if it is empty."
+msgstr "先頭の値を、取り除かずに返します。空の場合は、`None`を返します。"
+
+#: src/collections.md
+msgid "`VecDeque::back`"
+msgstr "`VecDeque::back`"
+
+#: src/collections.md
+msgid "Returns the last value without removing it. Returns `None` if it is empty."
+msgstr "末尾の値を、取り除かずに返します。空の場合は、`None`を返します。"
+
+#: src/collections.md
+msgid "`VecDeque::iter`"
+msgstr "`VecDeque::iter`"
+
+#: src/collections.md
+msgid "Creates an iterator that returns the values. If they are not `Copy`, use `for value in &queue`."
+msgstr "値を返すイテレータを作ります。値が`Copy`ではない場合は、`for value in &queue`を使ってください。"
+
+#: src/collections.md
+msgid "`VecDeque::contains`"
+msgstr "`VecDeque::contains`"
+
+#: src/collections.md
+msgid "Returns whether it has a value that is equal to `value`."
+msgstr "`value`と等しい値があるかを返します。"
+
+#: src/collections.md
+msgid "`BinaryHeap`"
+msgstr "`BinaryHeap`"
+
+#: src/collections.md
+msgid "\"sleep\""
+msgstr "\"寝る\""
+
+#: src/collections.md
+msgid "\"eat\""
+msgstr "\"食べる\""
+
+#: src/collections.md
+msgid "\"work\""
+msgstr "\"働く\""
+
+#: src/collections.md
+msgid ""
+"// eat\n"
+"    // work\n"
+"    // sleep\n"
+msgstr ""
+"// 食べる\n"
+"    // 働く\n"
+"    // 寝る\n"
+
+#: src/collections.md
+msgid "To take out the smallest value first, swap `self` and `other` in `cmp`. The order of the values that are equal is not decided."
+msgstr "最も小さい値から取り出すには、`cmp`の中の`self`と`other`を入れ替えてください。等しい値の順番は決まっていません。"
+
+#: src/collections.md
+msgid "`BinaryHeap::new`"
+msgstr "`BinaryHeap::new`"
+
+#: src/collections.md
+msgid "Creates an empty `BinaryHeap`."
+msgstr "空の`BinaryHeap`を作ります。"
+
+#: src/collections.md
+msgid "`BinaryHeap::len`"
+msgstr "`BinaryHeap::len`"
+
+#: src/collections.md
+msgid "`BinaryHeap::is_empty`"
+msgstr "`BinaryHeap::is_empty`"
+
+#: src/collections.md
+msgid "`BinaryHeap::clear`"
+msgstr "`BinaryHeap::clear`"
+
+#: src/collections.md
+msgid "`BinaryHeap::into_vec`"
+msgstr "`BinaryHeap::into_vec`"
+
+#: src/collections.md
+msgid "Converts it to a `Vec`. The values are not sorted."
+msgstr "`Vec`に変換します。値は並び替えられていません。"
+
+#: src/collections.md
+msgid "`BinaryHeap::into_iter`"
+msgstr "`BinaryHeap::into_iter`"
+
+#: src/collections.md
+msgid "Creates an iterator that takes the values out one by one. The values are not sorted. `for value in heap` does the same."
+msgstr "値を1つずつ取り出すイテレータを作ります。値は並び替えられていません。`for value in heap`も同じです。"
+
+#: src/collections.md
+msgid "`BinaryHeap::from`"
+msgstr "`BinaryHeap::from`"
+
+#: src/collections.md
+msgid "Creates a `BinaryHeap` with the values of an array."
+msgstr "配列の値を持つ`BinaryHeap`を作ります。"
+
+#: src/collections.md
+msgid "`BinaryHeap::from_iter`"
+msgstr "`BinaryHeap::from_iter`"
+
+#: src/collections.md
+msgid "Creates a `BinaryHeap` with the values of an iterator."
+msgstr "イテレータの値を持つ`BinaryHeap`を作ります。"
+
+#: src/collections.md
+msgid "`BinaryHeap::push`"
+msgstr "`BinaryHeap::push`"
+
+#: src/collections.md
+msgid "Adds a value."
+msgstr "値を追加します。"
+
+#: src/collections.md
+msgid "`BinaryHeap::pop`"
+msgstr "`BinaryHeap::pop`"
+
+#: src/collections.md
+msgid "Removes the largest value, and returns it. Returns `None` if it is empty."
+msgstr "最も大きい値を取り除いて返します。空の場合は、`None`を返します。"
+
+#: src/collections.md
+msgid "`BinaryHeap::extend`"
+msgstr "`BinaryHeap::extend`"
+
+#: src/collections.md
+msgid "`BinaryHeap::into_sorted_vec`"
+msgstr "`BinaryHeap::into_sorted_vec`"
+
+#: src/collections.md
+msgid "Converts it to a `Vec` in which the values are sorted from the smallest one."
+msgstr "値を小さい順に並び替えた`Vec`に変換します。"
+
+#: src/collections.md
+msgid "`BinaryHeap::peek`"
+msgstr "`BinaryHeap::peek`"
+
+#: src/collections.md
+msgid "Returns the largest value without removing it. Returns `None` if it is empty."
+msgstr "最も大きい値を、取り除かずに返します。空の場合は、`None`を返します。"
+
 #: src/default.md
 msgid "`Default`"
 msgstr "`Default`"
@@ -1537,10 +2422,6 @@ msgstr "既定値は、数値は`0`、`bool`は`false`、`string`は`\"\"`、`Op
 #: src/mem.md
 msgid "// 0\n"
 msgstr "// 0\n"
-
-#: src/default.md
-msgid "// False\n"
-msgstr "// False\n"
 
 #: src/default.md
 msgid "`Default::default`"
@@ -1677,12 +2558,6 @@ msgstr "`Debug`"
 #: src/fmt.md
 msgid "`#[derive(Debug)]` implements it for a struct or an enum whose fields implement it. Bring it into scope to write it as a bound or implement it by yourself: `use std::fmt::Debug;`."
 msgstr "フィールドの型が実装している構造体と`enum`には、`#[derive(Debug)]`で実装できます。条件に書く場合や、自分で実装する場合は、`use std::fmt::Debug;`で取り込みます。"
-
-#: src/fmt.md
-#: src/str.md
-#: src/primitive/string.md
-msgid "\"{:?}\""
-msgstr "\"{:?}\""
 
 #: src/fmt.md
 msgid "// Point { x: 1, y: 2 }\n"
@@ -2066,6 +2941,102 @@ msgstr "`Lines`"
 #: src/fs.md
 msgid "The iterator created by [`File::lines`](#filelines)."
 msgstr "[`File::lines`](#filelines)が作るイテレータです。"
+
+#: src/hash.md
+msgid "The keys of [`HashMap`](collections.md#hashmap) and the values of [`HashSet`](collections.md#hashset) must implement [`Hash`](#hash) and [`Eq`](cmp.md#eq). Write `#[derive(Eq, Hash)]` to use your own type."
+msgstr "[`HashMap`](collections.md#hashmap)のキーと、[`HashSet`](collections.md#hashset)の値は、[`Hash`](#hash)と[`Eq`](cmp.md#eq)を実装している必要があります。自分の型を使うには、`#[derive(Eq, Hash)]`を書いてください。"
+
+#: src/hash.md
+msgid "\"origin\""
+msgstr "\"原点\""
+
+#: src/hash.md
+msgid "// origin\n"
+msgstr "// 原点\n"
+
+#: src/hash.md
+msgid "[`Hash`](#hash)"
+msgstr "[`Hash`](#hash)"
+
+#: src/hash.md
+msgid "Types whose values can be converted to a hash."
+msgstr "値をハッシュに変換できる型です。"
+
+#: src/hash.md
+msgid "[`Hasher`](#hasher)"
+msgstr "[`Hasher`](#hasher)"
+
+#: src/hash.md
+msgid "Calculates a hash from the values added with `Hash::hash`."
+msgstr "`Hash::hash`で追加した値から、ハッシュを計算します。"
+
+#: src/hash.md
+msgid "`Hash`"
+msgstr "`Hash`"
+
+#: src/hash.md
+msgid "To implement it for your type, write `#[derive(Hash)]` if every field implements it."
+msgstr "全てのフィールドが実装している場合は、`#[derive(Hash)]`と書くと、自分の型に実装できます。"
+
+#: src/hash.md
+msgid "If two values are equal, their hashes must also be equal. If you implement [`Eq`](cmp.md#eq) by yourself, implement `Hash` in the same way."
+msgstr "2つの値が等しい場合は、ハッシュも等しい必要があります。[`Eq`](cmp.md#eq)を自分で実装する場合は、`Hash`も同じように実装してください。"
+
+#: src/hash.md
+msgid "/// A name whose case is ignored\n"
+msgstr "/// 大文字と小文字を区別しない名前\n"
+
+#: src/hash.md
+msgid "\"TARO\""
+msgstr "\"TARO\""
+
+#: src/hash.md
+msgid "`Hash::hash`"
+msgstr "`Hash::hash`"
+
+#: src/hash.md
+msgid "Adds `self` to `hasher`."
+msgstr "`self`を`hasher`に追加します。"
+
+#: src/hash.md
+msgid "`Hasher`"
+msgstr "`Hasher`"
+
+#: src/hash.md
+msgid "Calculates a hash from the values added with [`Hash::hash`](#hashhash)."
+msgstr "[`Hash::hash`](#hashhash)で追加した値から、ハッシュを計算します。"
+
+#: src/hash.md
+msgid "The hash of the same values is different each time the program runs, so that nobody can choose values whose hashes are the same to make the program slow. Do not save it to a file."
+msgstr "同じ値のハッシュは、プログラムを実行するたびに変わります。ハッシュが同じになる値を選んで、プログラムを遅くする攻撃を防ぐためです。ファイルなどに保存しないでください。"
+
+#: src/hash.md
+msgid "`Hasher::new`"
+msgstr "`Hasher::new`"
+
+#: src/hash.md
+msgid "Creates a `Hasher` without values."
+msgstr "値を追加していない`Hasher`を作ります。"
+
+#: src/hash.md
+msgid "`Hasher::write_i32`"
+msgstr "`Hasher::write_i32`"
+
+#: src/hash.md
+msgid "Adds an integer."
+msgstr "整数を追加します。"
+
+#: src/hash.md
+msgid "`Hasher::write_i64`"
+msgstr "`Hasher::write_i64`"
+
+#: src/hash.md
+msgid "`Hasher::finish`"
+msgstr "`Hasher::finish`"
+
+#: src/hash.md
+msgid "Returns the hash of the values added so far."
+msgstr "これまでに追加した値のハッシュを返します。"
 
 #: src/http.md
 msgid "With [`std::json`](json.md), you can send and receive the values of your types."
@@ -2757,13 +3728,6 @@ msgid "`Iterator::count`"
 msgstr "`Iterator::count`"
 
 #: src/iter.md
-#: src/json.md
-#: src/vec.md
-#: src/primitive/array.md
-msgid "Returns the number of the values."
-msgstr "値の個数を返します。"
-
-#: src/iter.md
 msgid "`Iterator::sum`"
 msgstr "`Iterator::sum`"
 
@@ -3025,6 +3989,22 @@ msgstr "`Vec<T>`、`[T; N]`、タプル"
 #: src/json.md
 msgid "An array. An array of Adelie (`[T; N]`) cannot be created from JSON"
 msgstr "配列。Adelieの配列(`[T; N]`)は、JSONから作れない"
+
+#: src/json.md
+msgid "`HashSet<T>`, `VecDeque<T>`"
+msgstr "`HashSet<T>`, `VecDeque<T>`"
+
+#: src/json.md
+msgid "An array"
+msgstr "配列"
+
+#: src/json.md
+msgid "`HashMap<string, T>`"
+msgstr "`HashMap<string, T>`"
+
+#: src/json.md
+msgid "An object, such as `{\"key\":1}`"
+msgstr "`{\"key\":1}`のようなオブジェクト"
 
 #: src/json.md
 msgid "`Option<T>`"
@@ -4059,13 +5039,6 @@ msgid "See [Option and Result](../syntax/option-result.html) for how to use it."
 msgstr "使い方は、[OptionとResult](../syntax/option-result.html)を見てください。"
 
 #: src/option.md
-#: src/result.md
-#: src/primitive/char.md
-#: src/primitive/string.md
-msgid "// None\n"
-msgstr "// None\n"
-
-#: src/option.md
 #: src/primitive/string.md
 msgid "// Some(3)\n"
 msgstr "// Some(3)\n"
@@ -4855,16 +5828,8 @@ msgid "`Vec::push`"
 msgstr "`Vec::push`"
 
 #: src/vec.md
-msgid "Adds a value to the end."
-msgstr "末尾に値を加えます。"
-
-#: src/vec.md
 msgid "`Vec::pop`"
 msgstr "`Vec::pop`"
-
-#: src/vec.md
-msgid "Removes the last value, and returns it. Returns `None` if it is empty."
-msgstr "最後の値を取り除いて返します。空の場合は、`None`を返します。"
 
 #: src/vec.md
 msgid "`Vec::insert`"
@@ -4903,10 +5868,6 @@ msgid "`Vec::clear`"
 msgstr "`Vec::clear`"
 
 #: src/vec.md
-msgid "Removes all values."
-msgstr "全ての値を取り除きます。"
-
-#: src/vec.md
 msgid "`Vec::into_iter`"
 msgstr "`Vec::into_iter`"
 
@@ -4918,11 +5879,6 @@ msgstr "値を1つずつ取り出すイテレータを作ります。"
 #: src/vec.md
 msgid "`Vec::get`"
 msgstr "`Vec::get`"
-
-#: src/vec.md
-#: src/primitive/array.md
-msgid "Returns the value at `index`. Returns `None` if `index` is out of range."
-msgstr "`index`の位置の値を返します。`index`が範囲外の場合は、`None`を返します。"
 
 #: src/vec.md
 msgid "// -1\n"
@@ -4975,20 +5931,12 @@ msgid "`Vec::extend`"
 msgstr "`Vec::extend`"
 
 #: src/vec.md
-msgid "Adds all values of an iterator to the end."
-msgstr "イテレータの全ての値を、最後に追加します。"
-
-#: src/vec.md
 msgid "// [1, 2, 3, 4, 5, 6]\n"
 msgstr "// [1, 2, 3, 4, 5, 6]\n"
 
 #: src/vec.md
 msgid "`Vec::retain`"
 msgstr "`Vec::retain`"
-
-#: src/vec.md
-msgid "Keeps only the values for which `f` returns `true`, and removes the others."
-msgstr "`f`が`true`を返す値だけを残して、他の値を取り除きます。"
 
 #: src/vec.md
 msgid "If a .NET exception is thrown in `f`, no values are removed."

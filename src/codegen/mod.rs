@@ -50,6 +50,9 @@ use crate::syntax::ast::{Access, Node, NodeKind, UnaryOpKind};
 /// 式や文のILを出力する。型検査が成功していることを前提にしている。
 /// `access`によっては、値ではなくアドレスを積む。`()`型の値は積まない
 pub fn gen_il(node: Node, p: &Program, access: Access) -> Result<RRType> {
+    if let Some(call) = node.index_call() {
+        return gen_il(call, p, access);
+    }
     let is_read = access == Access::Read;
     let access = if is_read { Access::Value } else { access };
     let needs_temporary = access != Access::Value && !node.is_place();
@@ -118,7 +121,7 @@ pub fn gen_il(node: Node, p: &Program, access: Access) -> Result<RRType> {
         NodeKind::Array { ty, items } => gen_il_array(token, p, ty, items),
         NodeKind::Tuple { items } => gen_il_tuple(p, items),
         NodeKind::Repeat { ty, value, len } => gen_il_repeat(token, p, ty, *value, len),
-        NodeKind::ArrayRef { expr, idx } => gen_il_array_ref(p, access, *expr, *idx),
+        NodeKind::ArrayRef { expr, idx, .. } => gen_il_array_ref(p, access, *expr, *idx),
         NodeKind::Path { value, .. } => gen_il_path(token, p, value.take().unwrap()),
         NodeKind::Block { stmts } => gen_il_block(p, stmts),
         NodeKind::If { cond, then, els } => gen_il_if(token, p, *cond, *then, els),

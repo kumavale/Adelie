@@ -20,6 +20,7 @@ pub fn type_of(p: &Program, node: &Node) -> Option<Type> {
             let (_, field) = p.find_field(&ty, ident)?;
             Some(field.borrow().ty.get_type())
         }
+        NodeKind::ArrayRef { .. } if let Some(call) = node.index_call() => type_of(p, &call),
         NodeKind::ArrayRef { expr, .. } => {
             Some(type_of(p, expr)?.auto_deref().element()?.get_type())
         }

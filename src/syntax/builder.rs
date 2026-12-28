@@ -440,6 +440,7 @@ pub fn new_array_ref_node<'a>(expr: Node<'a>, idx: Node<'a>, token: &'a [Token])
         kind: NodeKind::ArrayRef {
             expr: Box::new(expr),
             idx: Box::new(idx),
+            callee: CalleeCell::default(),
         },
         token,
     }

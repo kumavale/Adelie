@@ -303,7 +303,7 @@ impl<'a> Parser<'a> {
                 let expr = self.bind_operands(*expr, has_effects, stmts);
                 new_unary_op_node(kind, expr, token)
             }
-            NodeKind::ArrayRef { expr, idx } => {
+            NodeKind::ArrayRef { expr, idx, .. } => {
                 let expr = self.bind_operands(*expr, has_effects, stmts);
                 let idx = if has_effects && !matches!(idx.kind, NodeKind::Integer { .. }) {
                     self.bind(*idx, stmts)
@@ -922,6 +922,7 @@ fn has_no_effects(node: &Node) -> bool {
         NodeKind::ArrayRef {
             expr: lhs,
             idx: rhs,
+            ..
         }
         | NodeKind::BinaryOp { lhs, rhs, .. } => has_no_effects(lhs) && has_no_effects(rhs),
         NodeKind::Struct { values, .. }

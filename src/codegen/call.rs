@@ -5,7 +5,7 @@ use crate::analysis::typing::closure::{
 };
 use crate::analysis::typing::infer::returns_same;
 use crate::codegen::builtin::push_il_location;
-use crate::codegen::check::{check_callee, check_dropped, check_type};
+use crate::codegen::check::{check_callee, check_copied, check_dropped, check_type};
 use crate::codegen::drops::Operands;
 use crate::codegen::inst::{IlMethod, Inst};
 use crate::codegen::literal::{gen_il_box, gen_il_vec};
@@ -523,6 +523,7 @@ pub(super) fn gen_il_method(
             return gen_il_invoke(token, p, &parent_ty, &callee, args);
         }
         let mut callee = decide_method(p.at(token), p, &parent_ty, callee)?;
+        check_copied(p.at(token), p, &parent_ty, &callee)?;
         check_callee(p.at(token), p, &mut callee)?;
         gen_il_args(token, p, &callee, args, 1)?;
         let owner = callee.owner.as_ref().unwrap();

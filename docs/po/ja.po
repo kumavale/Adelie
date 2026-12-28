@@ -698,12 +698,16 @@ msgid "References cannot be used as type arguments, as in `Option<&T>`."
 msgstr "`Option<&T>`のように、参照を型引数にすることはできません。"
 
 #: src/syntax/syntax.md
-msgid "After `in` of [`for`](control.md#for), you can write ranges, arrays, `Vec`, types that implement [`Iterator`](iterator.md), and .NET collections. There is no `IntoIterator`."
-msgstr "[`for`](control.md#for)の`in`の後ろに書けるのは、範囲、配列、`Vec`、[`Iterator`](iterator.md)を実装している型、.NETのコレクションです。`IntoIterator`はありません。"
+msgid "After `in` of [`for`](control.md#for), you can write ranges, arrays, `Vec`, the [other collections](data-types.md#other-collections), types that implement [`Iterator`](iterator.md), and .NET collections. There is no `IntoIterator`."
+msgstr "[`for`](control.md#for)の`in`の後には、範囲、配列、`Vec`、[その他のコレクション](data-types.md#other-collections)、[`Iterator`](iterator.md)を実装した型、.NETのコレクションを書けます。`IntoIterator`はありません。"
 
 #: src/syntax/syntax.md
 msgid "An [`Iterator`](iterator.md) cannot return references. `v.iter()` copies the elements."
 msgstr "[`Iterator`](iterator.md)から、参照を取り出すことはできません。`v.iter()`は、要素をコピーします。"
+
+#: src/syntax/syntax.md
+msgid "[`HashMap`](../std/collections.html#hashmap) keeps the order in which the keys were added. Use `get_or_insert` instead of `entry`."
+msgstr "[`HashMap`](../std/collections.html#hashmap)は、キーを追加した順番を保ちます。`entry`の代わりに、`get_or_insert`を使ってください。"
 
 #: src/syntax/syntax.md
 msgid "[Arrays](data-types.md#array-type) are moved even if their elements are `Copy`."
@@ -1576,6 +1580,54 @@ msgid "`get()` copies the element, so the type of the elements must be [`Copy`](
 msgstr "`get()`は要素をコピーするので、要素の型は[`Copy`](standard-trait.md#copy)でなければなりません。それ以外の型の場合は、`i < a.len()`で番号を確認してから、参照の`&a[i]`を使います。"
 
 #: src/syntax/data-types.md
+msgid "Other collections"
+msgstr "その他のコレクション"
+
+#: src/syntax/data-types.md
+msgid "[`std::collections`](../std/collections.html) has the following types."
+msgstr "[`std::collections`](../std/collections.html)には、次の型があります。"
+
+#: src/syntax/data-types.md
+msgid "`HashMap` finds a value from a key"
+msgstr "`HashMap`は、キーから値を見つけます"
+
+#: src/syntax/data-types.md
+msgid "`HashSet` finds out whether a value is included"
+msgstr "`HashSet`は、値が含まれているかを調べます"
+
+#: src/syntax/data-types.md
+msgid "`VecDeque` adds and removes values at both ends"
+msgstr "`VecDeque`は、両端で値を追加したり取り除いたりします"
+
+#: src/syntax/data-types.md
+msgid "`BinaryHeap` takes out the largest value first"
+msgstr "`BinaryHeap`は、最も大きい値から順に取り出します"
+
+#: src/syntax/data-types.md
+msgid "\"admin\""
+msgstr "\"admin\""
+
+#: src/syntax/data-types.md
+msgid "// admin\n"
+msgstr "// admin\n"
+
+#: src/syntax/data-types.md
+msgid "\"{name}: {}\""
+msgstr "\"{name}: {}\""
+
+#: src/syntax/data-types.md
+msgid "// Taro: 20\n"
+msgstr "// Taro: 20\n"
+
+#: src/syntax/data-types.md
+msgid "`map[&key]` refers to a value. If the map does not have the key, it `panic!`s. `get()` returns an [`Option`](option-result.md), but the values must be [`Copy`](standard-trait.md#copy) as in `Vec`. For the other types, check the key with `contains_key()`, and use `&map[&key]`."
+msgstr "`map[&key]`は、値を指します。キーがない場合は、`panic!`します。`get()`は[`Option`](option-result.md)を返しますが、`Vec`と同じように、値の型は[`Copy`](standard-trait.md#copy)でなければなりません。それ以外の型の場合は、`contains_key()`でキーを確かめてから、`&map[&key]`を使ってください。"
+
+#: src/syntax/data-types.md
+msgid "The keys are numbers, strings, and the types that implement `Eq` and [`Hash`](../std/hash.html). Write `#[derive(Eq, Hash)]` to use the types that you define."
+msgstr "キーには、数値、文字列、`Eq`と[`Hash`](../std/hash.html)を実装した型を使えます。自分で定義した型を使うには、`#[derive(Eq, Hash)]`を書いてください。"
+
+#: src/syntax/data-types.md
 msgid "Classes"
 msgstr "クラス型"
 
@@ -2076,6 +2128,14 @@ msgstr "`v`"
 #: src/syntax/control.md
 msgid "The elements of the array or the `Vec`. `v` is [moved](ownership.md), so it cannot be used afterwards"
 msgstr "配列か`Vec`の要素。`v`は[移動](ownership.md)するので、後では使えない"
+
+#: src/syntax/control.md
+msgid "`&map`, `map`"
+msgstr "`&map`, `map`"
+
+#: src/syntax/control.md
+msgid "The values of [`HashMap` and so on](data-types.md#other-collections), in the same way as `Vec`"
+msgstr "[`HashMap`など](data-types.md#other-collections)の値。`Vec`と同じように使える"
 
 #: src/syntax/control.md
 msgid ".NET collections"
@@ -4092,6 +4152,14 @@ msgid "Compare with `<`, `<=`, `>` and `>=`"
 msgstr "`<`、`<=`、`>`、`>=`で比較する"
 
 #: src/syntax/standard-trait.md
+msgid "[`Hash`](../std/hash.html)"
+msgstr "[`Hash`](../std/hash.html)"
+
+#: src/syntax/standard-trait.md
+msgid "Use the value as a key of [`HashMap`](data-types.md#other-collections)"
+msgstr "[`HashMap`](data-types.md#other-collections)のキーに使う"
+
+#: src/syntax/standard-trait.md
 msgid "[`Display`](#display)"
 msgstr "[`Display`](#display)"
 
@@ -4144,8 +4212,8 @@ msgid "Convert to and from JSON"
 msgstr "JSONとの変換"
 
 #: src/syntax/standard-trait.md
-msgid "Import the names of the operator traits, `Debug`, `ToJson` and `FromJson` before using them, as in `use std::ops::Add;`. This is not necessary to derive them. The other traits can be used without `use`."
-msgstr "演算子のトレイトと、`Debug`、`ToJson`、`FromJson`は、`use std::ops::Add;`のように取り込んでから使います。`derive`する場合は必要ありません。他のトレイトは、`use`しなくても使えます。"
+msgid "Import the names of the operator traits, `Debug`, `Hash`, `ToJson` and `FromJson` before using them, as in `use std::ops::Add;`. This is not necessary to derive them. The other traits can be used without `use`."
+msgstr "演算子のトレイトと、`Debug`、`Hash`、`ToJson`、`FromJson`は、`use std::ops::Add;`のように取り込んでから使います。`derive`する場合は必要ありません。他のトレイトは、`use`しなくても使えます。"
 
 #: src/syntax/standard-trait.md
 msgid "Deriving traits"
@@ -4618,8 +4686,8 @@ msgid "To compare .NET types with `==`, implement `Eq` yourself, or use the `Equ
 msgstr ".NETの型を`==`で比較するには、`Eq`を自分で実装するか、`Equals`メソッドを使います。"
 
 #: src/syntax/standard-trait.md
-msgid "The implementations of `Eq` and `Ord` are not used in comparisons inside .NET libraries, such as when a `Dictionary` looks for a key."
-msgstr "`Dictionary`のキーを探す時など、.NETライブラリの中で行う比較には、`Eq`や`Ord`の実装は使われません。"
+msgid "The implementations of `Eq` and `Ord` are not used in comparisons inside .NET libraries, such as when a `Dictionary` looks for a key. [`HashMap`](data-types.md#other-collections) uses `Eq`."
+msgstr "`Dictionary`のキーを探す時など、.NETライブラリの中で行う比較には、`Eq`や`Ord`の実装は使われません。[`HashMap`](data-types.md#other-collections)は、`Eq`を使います。"
 
 #: src/syntax/iterator.md
 msgid "Something that values can be taken out of one by one is called an iterator. An iterator is a value of a type that implements the [trait](trait.md) `Iterator`. You can loop over it with [`for`](control.md#for), or convert it with methods such as `map` and `collect`."

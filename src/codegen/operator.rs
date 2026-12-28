@@ -36,7 +36,7 @@ pub(super) fn gen_il_assign(token: &[Token], p: &Program, lhs: Node, rhs: Node) 
             let parent_ty = gen_il_receiver(expr.into_dereferenced(&derefs), p)?;
             gen_il_assign_field(token, p, &parent_ty, &ident, rhs, &target)?;
         }
-        NodeKind::ArrayRef { expr, idx } => {
+        NodeKind::ArrayRef { expr, idx, .. } => {
             gen_il_store_element(token, p, *expr, *idx, rhs, &target)?
         }
         NodeKind::UnaryOp {

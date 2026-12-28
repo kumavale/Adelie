@@ -51,7 +51,7 @@ pub fn typing(
     p: &Program,
     access: Access,
 ) -> Result<RRType> {
-    let needs_temporary = access != Access::Value && !node.is_place();
+    let is_place = node.place_test();
     let token = node.token;
     let ty = match node.kind {
         NodeKind::Integer { ty, .. } | NodeKind::Float { ty, .. } | NodeKind::String { ty, .. } => {
@@ -105,7 +105,9 @@ pub fn typing(
             derefs,
         } => typing_field(token, st, p, *expr, &ident, &derefs),
         NodeKind::Variable { obj } => typing_variable(token, st, p, &obj),
-        NodeKind::ArrayRef { expr, idx } => typing_array_ref(token, st, p, *expr, *idx),
+        NodeKind::ArrayRef { expr, idx, callee } => {
+            typing_array_ref(token, st, p, *expr, *idx, &callee)
+        }
         NodeKind::Array { ty, items } => typing_array(st, p, ty, items),
         NodeKind::Tuple { items } => typing_tuple(st, p, items),
         NodeKind::Repeat { ty, value, len } => typing_repeat(st, p, ty, *value, len),
@@ -159,7 +161,7 @@ pub fn typing(
             retry_projections(p);
         }
     }
-    if needs_temporary {
+    if access != Access::Value && !is_place() {
         let name = p.next_temporary();
         // `S::get(Default::default())`のように、まだ決まっていない型が、後で値型になることもある
         if let Ok(ty) = &ty

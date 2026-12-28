@@ -14,6 +14,10 @@ pub const FILES: &[(&str, &str)] = &[
     ("std/builtin.ad", include_str!("../library/std/builtin.ad")),
     ("std/clone.ad", include_str!("../library/std/clone.ad")),
     ("std/cmp.ad", include_str!("../library/std/cmp.ad")),
+    (
+        "std/collections.ad",
+        include_str!("../library/std/collections.ad"),
+    ),
     ("std/default.ad", include_str!("../library/std/default.ad")),
     ("std/embed.ad", include_str!("../library/std/embed.ad")),
     ("std/env.ad", include_str!("../library/std/env.ad")),
@@ -23,6 +27,7 @@ pub const FILES: &[(&str, &str)] = &[
     ),
     ("std/fmt.ad", include_str!("../library/std/fmt.ad")),
     ("std/fs.ad", include_str!("../library/std/fs.ad")),
+    ("std/hash.ad", include_str!("../library/std/hash.ad")),
     ("std/http.ad", include_str!("../library/std/http.ad")),
     ("std/io.ad", include_str!("../library/std/io.ad")),
     ("std/iter.ad", include_str!("../library/std/iter.ad")),

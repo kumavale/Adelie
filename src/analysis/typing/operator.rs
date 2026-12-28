@@ -53,8 +53,17 @@ pub(super) fn typing_assign(
                 );
             }
         }
-        NodeKind::ArrayRef { expr, idx } => {
-            let lty = typing_array_ref(lhs.token, st, p, *expr, *idx)?;
+        NodeKind::ArrayRef { expr, idx, callee } => {
+            let lty = typing_array_ref(lhs.token, st, p, *expr, *idx, &callee)?;
+            if callee.borrow().is_some() {
+                let at = p.at(lhs.token);
+                e0000(
+                    at,
+                    "cannot assign to this value, because `[..]` only refers to it",
+                );
+                at.help("use the methods such as `insert` and `modify`");
+                return Err(());
+            }
             let rty = typing(rhs, st, p, Access::Value)?;
             type_inference_both(p, &lty, &rty);
         }

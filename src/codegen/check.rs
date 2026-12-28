@@ -133,6 +133,71 @@ fn report_unsatisfied(at: Location, p: &Program, name: &str, causes: &[Unsatisfi
     }
 }
 
+/// 値をコピーする、標準ライブラリの`Vec`や`HashMap`などのメソッドを、`Copy`ではない値に使った場合は、値を参照する方法を説明する。
+/// `ty`は、メソッドの前にある値の型
+pub(super) fn check_copied(at: Location, p: &Program, ty: &Type, callee: &Callee) -> Result<()> {
+    let name = callee.name.rsplit('.').next().unwrap_or(&callee.name);
+    let refer = match ty {
+        Type::Vec(_) | Type::Array(..) => "v",
+        Type::Class(_, None, path, name, ..) if is_std(path) => match name.as_str() {
+            "HashMap" => "map",
+            "HashSet" => "set",
+            "VecDeque" => "queue",
+            "BinaryHeap" => "heap",
+            _ => return Ok(()),
+        },
+        _ => return Ok(()),
+    };
+    let copy = StdTrait::Copy.ty();
+    let bounds = callee.declared.iter().flat_map(|declared| &declared.bounds);
+    let of_type = ty.type_args();
+    let args = TypeArgs {
+        of_type: &of_type,
+        of_method: &callee.type_args,
+    };
+    let mut types = bounds
+        .filter(|bound| bound.of_trait.is_type(&copy))
+        .map(|bound| bound.ty.substitute(args).get_type());
+    let Some(item_ty) = types.find(|ty| !ty.has_unknown() && !p.implements(ty, StdTrait::Copy))
+    else {
+        return Ok(());
+    };
+    let (copied, help) = match (refer, name) {
+        ("map", "get") => (
+            "the value",
+            "check the key with `map.contains_key(&key)`, and use `&map[&key]` to get the reference to the value".to_string(),
+        ),
+        ("queue", "get") => (
+            "the value",
+            "check the index with `i < queue.len()`, and use `&queue[i]` to get the reference to the value".to_string(),
+        ),
+        (_, "first" | "front") => (
+            "the value",
+            format!("check that it is not empty, and use `&{refer}[0]` to get the reference to the value"),
+        ),
+        (_, "last" | "back") => (
+            "the value",
+            format!("check that it is not empty, and use `&{refer}[{refer}.len() - 1]` to get the reference to the value"),
+        ),
+        ("map", _) => (
+            "the keys or the values",
+            "use `for (key, value) in &map` to get the references to the keys and the values".to_string(),
+        ),
+        _ => (
+            "the values",
+            format!("use `for x in &{refer}` to get the references to the values"),
+        ),
+    };
+    e0000(
+        at,
+        &format!(
+            "cannot use `{name}` for `{ty}`, because it copies {copied}, but `{item_ty}` does not implement `Copy`"
+        ),
+    );
+    at.help(&help);
+    Err(())
+}
+
 /// ジェネリックな型の型引数を調べる
 pub(super) fn check_instance(at: Location, p: &Program, ty: &Type) -> Result<()> {
     let types = ty.type_args();

@@ -26,6 +26,8 @@ use std::rc::Rc;
 pub enum StdTrait {
     Add,
     Clone,
+    /// `Vec`と配列以外の、`for`で値を取り出せる型
+    Collection,
     Copy,
     Debug,
     Default,
@@ -34,6 +36,7 @@ pub enum StdTrait {
     Drop,
     Eq,
     FromJson,
+    Hash,
     Iterator,
     Mul,
     Neg,
@@ -45,9 +48,10 @@ pub enum StdTrait {
 }
 
 impl StdTrait {
-    const ALL: [StdTrait; 18] = [
+    const ALL: [StdTrait; 20] = [
         StdTrait::Add,
         StdTrait::Clone,
+        StdTrait::Collection,
         StdTrait::Copy,
         StdTrait::Debug,
         StdTrait::Default,
@@ -56,6 +60,7 @@ impl StdTrait {
         StdTrait::Drop,
         StdTrait::Eq,
         StdTrait::FromJson,
+        StdTrait::Hash,
         StdTrait::Iterator,
         StdTrait::Mul,
         StdTrait::Neg,
@@ -71,6 +76,7 @@ impl StdTrait {
         match self {
             StdTrait::Add => ("ops", "Add"),
             StdTrait::Clone => ("clone", "Clone"),
+            StdTrait::Collection => ("slice", "Collection"),
             StdTrait::Copy => ("marker", "Copy"),
             StdTrait::Debug => ("fmt", "Debug"),
             StdTrait::Default => ("default", "Default"),
@@ -79,6 +85,7 @@ impl StdTrait {
             StdTrait::Drop => ("ops", "Drop"),
             StdTrait::Eq => ("cmp", "Eq"),
             StdTrait::FromJson => ("json", "FromJson"),
+            StdTrait::Hash => ("hash", "Hash"),
             StdTrait::Iterator => ("iter", "Iterator"),
             StdTrait::Mul => ("ops", "Mul"),
             StdTrait::Neg => ("ops", "Neg"),
@@ -151,6 +158,7 @@ impl StdTrait {
                 | StdTrait::Default
                 | StdTrait::Eq
                 | StdTrait::FromJson
+                | StdTrait::Hash
                 | StdTrait::Ord
                 | StdTrait::ToJson
         )

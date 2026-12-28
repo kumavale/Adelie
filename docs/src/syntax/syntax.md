@@ -9,8 +9,9 @@ The syntax of Adelie is based on Rust. The main differences from Rust are as fol
 - In [patterns](pattern.md), names that start with an uppercase letter are variants of enums, and names that start with a lowercase letter are variables. A pattern that is never used is an error.
 - [`?`](option-result.md#the--operator) does not convert the type of the error. Use `map_err` to convert it if the types are different.
 - References cannot be used as type arguments, as in `Option<&T>`.
-- After `in` of [`for`](control.md#for), you can write ranges, arrays, `Vec`, types that implement [`Iterator`](iterator.md), and .NET collections. There is no `IntoIterator`.
+- After `in` of [`for`](control.md#for), you can write ranges, arrays, `Vec`, the [other collections](data-types.md#other-collections), types that implement [`Iterator`](iterator.md), and .NET collections. There is no `IntoIterator`.
 - An [`Iterator`](iterator.md) cannot return references. `v.iter()` copies the elements.
+- [`HashMap`](../std/collections.html#hashmap) keeps the order in which the keys were added. Use `get_or_insert` instead of `entry`.
 - [Arrays](data-types.md#array-type) are moved even if their elements are `Copy`.
 - The memory is managed by the garbage collector of .NET.
 - Expressions, blocks, types and so on can be nested up to 500 levels deep. This includes the number of chained operators, as in `a + b + c`.

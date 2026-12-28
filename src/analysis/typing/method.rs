@@ -133,7 +133,7 @@ pub(super) fn typing_method(
     callee: &CalleeCell,
     derefs: &Derefs,
 ) -> Result<RRType> {
-    let is_place = expr.is_place();
+    let is_place = expr.place_test();
     // メソッドを使えない理由は、`typing_method_call`で報告する
     let has_method = |ty: &RRType| {
         p.find_methods(ty, method.ident, method.scope)
@@ -147,7 +147,7 @@ pub(super) fn typing_method(
             })
     };
     let ty = typing_receiver(expr, st, p, derefs, has_method)?;
-    let temporary = if is_place && derefs.get() == 0 {
+    let temporary = if is_place() && derefs.get() == 0 {
         None
     } else {
         Some(p.last_temporary())

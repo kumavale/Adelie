@@ -93,6 +93,9 @@ pub enum Access {
     Reference,
 }
 
+/// `x[i]`で呼び出す、標準ライブラリの型の関数。参照を返す
+pub const INDEX_METHOD: &str = "index";
+
 impl Access {
     /// `ty`型の式の場合に、値ではなくアドレスを使うか
     pub fn needs_address(self, ty: &Type) -> bool {
@@ -114,22 +117,60 @@ pub struct Node<'a> {
 impl<'a> Node<'a> {
     /// 場所を表す式かどうか。それ以外の式の値は、アドレスを得るために一時変数に格納する必要がある
     pub fn is_place(&self) -> bool {
-        matches!(
+        self.place_test()()
+    }
+
+    /// `is_place`の結果を返す関数。`x[i]`の結果は型検査で決まるので、型検査の後で使う
+    pub fn place_test(&self) -> impl Fn() -> bool + use<> {
+        let is_place = matches!(
             self.kind,
-            NodeKind::Variable { .. } | NodeKind::Field { .. } | NodeKind::ArrayRef { .. }
-        )
+            NodeKind::Variable { .. } | NodeKind::Field { .. }
+        );
+        let callee = match &self.kind {
+            NodeKind::ArrayRef { callee, .. } => Some(Rc::clone(callee)),
+            _ => None,
+        };
+        move || {
+            is_place
+                || callee
+                    .as_ref()
+                    .is_some_and(|callee| callee.borrow().is_none())
+        }
     }
 
     /// `*x`も含めて、変数か、その一部を表す式か。それ以外の式の値は、どこかに入れない限り、使い終わったことになる
     pub fn denotes_place(&self) -> bool {
-        self.is_place()
-            || matches!(
-                self.kind,
-                NodeKind::UnaryOp {
+        matches!(
+            self.kind,
+            NodeKind::Variable { .. }
+                | NodeKind::Field { .. }
+                | NodeKind::ArrayRef { .. }
+                | NodeKind::UnaryOp {
                     kind: UnaryOpKind::Deref,
                     ..
                 }
-            )
+        )
+    }
+
+    /// `map[&key]`の場合は、同じ意味の`*map.index(&key)`を返す。型が決まった後に使う
+    pub fn index_call(&self) -> Option<Self> {
+        let NodeKind::ArrayRef { expr, idx, callee } = &self.kind else {
+            return None;
+        };
+        callee.borrow().as_ref()?;
+        let call = Node {
+            kind: NodeKind::Method {
+                expr: expr.clone(),
+                ident: INDEX_METHOD.to_string(),
+                generics: None,
+                args: vec![(**idx).clone()],
+                scope: Rc::from([]),
+                callee: Rc::clone(callee),
+                derefs: Derefs::default(),
+            },
+            token: self.token,
+        };
+        Some(new_unary_op_node(UnaryOpKind::Deref, call, self.token))
     }
 
     /// 式の途中の値を、コンパイラが作った変数に入れる文か。
@@ -324,6 +365,8 @@ pub enum NodeKind<'a> {
     ArrayRef {
         expr: Box<Node<'a>>,
         idx: Box<Node<'a>>,
+        /// `map[&key]`のように、標準ライブラリの型の`index`を呼び出す場合の関数。型検査で決まる
+        callee: CalleeCell,
     },
     /// `enum`の値と、.NETの静的なフィールドと、呼び出さずに値として使う関数
     Path {

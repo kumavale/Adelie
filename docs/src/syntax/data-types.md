@@ -458,6 +458,37 @@ println!(ports.get(5).unwrap_or(8080));  // 8080
 
 `get()` copies the element, so the type of the elements must be [`Copy`](standard-trait.md#copy). For the other types, check the index with `i < a.len()`, and use the reference `&a[i]`.
 
+### Other collections
+
+[`std::collections`](../std/collections.html) has the following types.
+
+- `HashMap` finds a value from a key
+- `HashSet` finds out whether a value is included
+- `VecDeque` adds and removes values at both ends
+- `BinaryHeap` takes out the largest value first
+
+```rust
+use std::collections::HashMap;
+
+struct User { age: i32, tags: Vec<string> }
+
+fn main() {
+    let mut users = HashMap::new();
+    users.insert("Taro", User { age: 20, tags: Vec::new() });
+    users.modify(&"Taro", |user| user.tags.push("admin"));
+    if users.contains_key(&"Taro") {
+        println!(users[&"Taro"].tags[0]);  // admin
+    }
+    for (name, user) in &users {
+        println!("{name}: {}", user.age);  // Taro: 20
+    }
+}
+```
+
+`map[&key]` refers to a value. If the map does not have the key, it `panic!`s. `get()` returns an [`Option`](option-result.md), but the values must be [`Copy`](standard-trait.md#copy) as in `Vec`. For the other types, check the key with `contains_key()`, and use `&map[&key]`.
+
+The keys are numbers, strings, and the types that implement `Eq` and [`Hash`](../std/hash.html). Write `#[derive(Eq, Hash)]` to use the types that you define.
+
 ### Classes
 
 | Adelie | .NET type     |

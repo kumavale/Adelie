@@ -1,6 +1,7 @@
-// `Vec`と配列のメソッドの、共通の処理
+// `Vec`と配列などの、共通の処理
 
 use crate::rt;
+use crate::vec::IntoIter;
 
 /// 値が並んでいて、番号で指定できる型
 pub trait Slice {
@@ -9,6 +10,18 @@ pub trait Slice {
     fn len_of(&self) -> i32;
     fn at(&self, index: i32) -> &Self::Item;
     fn at_mut(&mut self, index: i32) -> &mut Self::Item;
+}
+
+/// `Vec`と配列以外で、`for`で値を取り出せる型
+pub trait Collection {
+    type Item;
+
+    /// `index`番目か、その後にある、最初の値の番号。ない場合は、負の数を返す
+    fn next_index(&self, index: i32) -> i32;
+    /// `for x in &items`の`x`。`index`は、`next_index`が返した番号
+    fn at(&self, index: i32) -> &Self::Item;
+    /// `for x in items`で、値を取り出すイテレータ
+    fn into_items(self) -> IntoIter<Self::Item>;
 }
 
 impl<T> Slice for Vec<T> {

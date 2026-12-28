@@ -477,7 +477,7 @@ impl<'p, 'a> FlowChecker<'p, 'a> {
                 kind: UnaryOpKind::Deref,
                 expr,
             } => self.visit_place(expr),
-            NodeKind::ArrayRef { expr, idx } => {
+            NodeKind::ArrayRef { expr, idx, .. } => {
                 self.visit_place(expr);
                 self.visit(idx);
             }
@@ -648,7 +648,7 @@ impl<'p, 'a> FlowChecker<'p, 'a> {
                 retain_outside(&mut var.passed, &place.path);
                 self.state.vars.insert(id, var);
             }
-            NodeKind::ArrayRef { expr, idx } => {
+            NodeKind::ArrayRef { expr, idx, .. } => {
                 self.visit_place(expr);
                 self.visit(idx);
                 self.visit_new_value(lhs, rhs);

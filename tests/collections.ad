@@ -1,0 +1,387 @@
+use std::cmp::Ordering;
+use std::collections::{BinaryHeap, HashMap, HashSet, VecDeque};
+use std::hash::{Hash, Hasher};
+use std::json;
+
+fn main() {
+    map();
+    map_order();
+    map_references();
+    many_keys();
+    keys();
+    hash();
+    set();
+    queue();
+    heap();
+    iterate();
+    drops();
+    to_json();
+}
+
+fn map() {
+    let mut map = HashMap::new();
+    assert!(map.is_empty() && map.get(&"a").is_none() && !map.contains_key(&"a") && map.remove(&"a").is_none());
+    assert_eq!(map.insert("a", 1), None);
+    assert_eq!(map.insert("b", 2), None);
+    assert_eq!(map.insert("a", 3), Some(1));
+    assert_eq!((map.len(), map.get(&"a"), map.get(&"b"), map.get(&"c")), (2, Some(3), Some(2), None));
+    assert_eq!((map[&"a"], map.contains_key(&"b"), map.contains_key(&"c")), (3, true, false));
+    assert_eq!((map.remove(&"a"), map.remove(&"a"), map.len()), (Some(3), None, 1));
+
+    *map.get_or_insert("b", 10) += 1;
+    *map.get_or_insert("c", 10) += 1;
+    *map.get_or_insert_with("c", || panic!("already added")) += 1;
+    *map.get_or_insert_with("d", || 5) *= 2;
+    assert_eq!(map, HashMap::from([("d", 10), ("c", 12), ("b", 3)]));
+    assert!(map.modify(&"b", |n| *n = 0) && !map.modify(&"x", |n| *n = 0));
+    assert_eq!(map.get(&"b"), Some(0));
+
+    map.retain(|key, value| {
+        *value += 1;
+        *key != "c"
+    });
+    assert_eq!(format!("{map:?} {:#?}", HashMap::from([(1, 2)])), "{\"b\": 1, \"d\": 11} {\n    1: 2,\n}");
+    map.extend([("d", 0), ("e", 5)].iter());
+    assert_eq!(map.values().sum(), 6);
+    let copy = map.clone();
+    map.clear();
+    assert!(map.is_empty() && map != copy && copy.len() == 3 && map == HashMap::default());
+    map.insert("z", 1);
+    assert_eq!(map.iter().collect(), Vec::from([("z", 1)]));
+
+    // キーの数が同じで、キーか値が違う場合
+    assert!(HashMap::from([(1, 1)]) != HashMap::from([(1, 2)]) && HashMap::from([(1, 1)]) != HashMap::from([(2, 1)]));
+    // 同じキーは、最後の値になる
+    assert_eq!(HashMap::from_iter((0..10).map(|i| (i % 3, i))).values().collect(), Vec::from([9, 7, 8]));
+}
+
+/// 追加した順番に並ぶ。値を変えても、順番は変わらない
+fn map_order() {
+    let mut map = HashMap::new();
+    for i in 0..100 { map.insert(99 - i, i); }
+    for i in 0..100 {
+        if i % 10 != 5 { map.remove(&i); }
+    }
+    map.insert(75, 0);
+    map.insert(1, 1);
+    assert_eq!(map.keys().collect(), Vec::from([95, 85, 75, 65, 55, 45, 35, 25, 15, 5, 1]));
+    map.remove(&95);
+    map.insert(95, 2);
+    assert_eq!(map.keys().step_by(5).collect(), Vec::from([85, 35, 95]));
+}
+
+#[derive(Clone, Debug, Default)]
+struct User { name: string, tags: Vec<string> }
+
+impl User {
+    fn first_tag(&self) -> &string { &self.tags[0] }
+}
+
+struct App { users: HashMap<i32, User> }
+
+impl App {
+    fn user(&self, id: i32) -> &User { &self.users[&id] }
+    fn user_mut(&mut self, id: i32) -> &mut User { self.users.get_or_insert_with(id, || User::default()) }
+}
+
+/// `Copy`ではない値
+fn map_references() {
+    let mut users = HashMap::new();
+    users.insert(1, User { name: "Taro", tags: Vec::from(["a", "b"]) });
+    users.insert(2, User { name: "Hanako", tags: Vec::from(["c"]) });
+    assert_eq!((users[&1].name, users[&1].tags.len(), users[&2].tags[0]), ("Taro", 2, "c"));
+    assert_eq!(users[&2].first_tag(), &"c");
+    let user = &users[&1];
+    let id = 2;
+    assert_eq!((user.tags[1], users[&id].name, users[&(id - 1)].clone().name), ("b", "Hanako", "Taro"));
+    for tag in &users[&1].tags { assert!(*tag == "a" || *tag == "b"); }
+    let User { name, tags } = &users[&2];
+    assert_eq!((*name, tags.len()), ("Hanako", 1));
+    let get = |id: i32| users[&id].name;
+    assert_eq!(get(1) + get(2), "TaroHanako");
+    assert_eq!(match users[&1].name { "Taro" => 1, _ => 0 }, 1);
+
+    users.modify(&1, |user| user.tags.push("z"));
+    assert_eq!(users[&1].tags.len(), 3);
+    assert_eq!(users.insert(1, User { name: "Jiro", tags: Vec::new() }).unwrap().name, "Taro");
+    let mut app = App { users };
+    app.user_mut(3).name += "Saburo";
+    app.user_mut(1).tags.push("x");
+    assert_eq!((app.user(1).name, *app.user(1).first_tag(), app.user(3).name), ("Jiro", "x", "Saburo"));
+    let mut nested = HashMap::new();
+    nested.insert("a", HashMap::from([("b", Vec::from([1, 2]))]));
+    assert_eq!((nested[&"a"][&"b"][1], nested[&"a"][&"b"].len()), (2, 2));
+}
+
+/// 増減を繰り返しても、.NETの`Dictionary`と同じ結果になる
+fn many_keys() {
+    let expect = System::Collections::Generic::Dictionary::<i32, i32>::.ctor();
+    let mut map = HashMap::new();
+    let mut seed = 1;
+    for i in 0..20000 {
+        seed = (seed * 1103 + 12345) % 65536;
+        let key = seed % 300;
+        // 時々、ほとんどを取り除く
+        if seed / 300 % 3 == 0 || i % 5000 > 4500 {
+            assert_eq!(map.remove(&key).is_some(), expect.Remove(key));
+        } else {
+            map.insert(key, i);
+            expect.set_Item(key, i);
+        }
+        assert_eq!(map.len(), expect.get_Count());
+    }
+    for (key, value) in &map { assert_eq!(*value, expect.get_Item(*key)); }
+    for pair in expect { assert_eq!(map.get(&pair.get_Key()), Some(pair.get_Value())); }
+}
+
+#[derive(Eq, Hash)]
+enum Shape { Empty, Circle(i32), Rect { width: i32, height: i32 } }
+
+#[derive(Copy, Debug, Eq, Hash)]
+enum Color { Red, Green }
+
+#[derive(Eq, Hash)]
+struct Key<T> { value: T, color: Color, list: Vec<Option<char>> }
+
+/// 大文字と小文字を区別しない
+struct Name { text: string }
+
+impl Eq for Name { fn eq(&self, other: &Name) -> bool { self.text.to_lowercase() == other.text.to_lowercase() } }
+impl Hash for Name { fn hash(&self, hasher: &mut Hasher) { self.text.to_lowercase().hash(hasher); } }
+
+fn keys() {
+    let shapes = HashSet::from([Shape::Empty, Shape::Circle(1), Shape::Rect { width: 1, height: 2 }]);
+    assert!(shapes.contains(&Shape::Rect { width: 1, height: 2 }) && shapes.contains(&Shape::Empty));
+    assert!(!shapes.contains(&Shape::Rect { width: 2, height: 1 }) && !shapes.contains(&Shape::Circle(2)));
+    let mut map = HashMap::new();
+    for (i, color) in [Color::Red, Color::Green].iter().enumerate() {
+        map.insert(Key { value: (i, "a"), color, list: Vec::from([None, Some('x')]) }, i);
+    }
+    assert_eq!(map.get(&Key { value: (1, "a"), color: Color::Green, list: Vec::from([None, Some('x')]) }), Some(1));
+    assert_eq!(map.get(&Key { value: (1, "a"), color: Color::Red, list: Vec::from([None, Some('x')]) }), None);
+    assert_eq!(map.get(&Key { value: (1, "a"), color: Color::Green, list: Vec::from([Some('x')]) }), None);
+    let names = HashMap::from([(Name { text: "Taro" }, 1)]);
+    assert_eq!((names.get(&Name { text: "TARO" }), names.get(&Name { text: "Jiro" })), (Some(1), None));
+    let floats = HashMap::from([(0.0, 1), (0.0 / 0.0, 2), (0.1, 3)]);
+    assert_eq!((floats.get(&-0.0), floats.get(&(0.0 / 0.0)), floats.get(&0.1), floats.get(&0.2)), (Some(1), Some(2), Some(3), None));
+}
+
+fn hash_of<T: Hash>(value: T) -> i32 {
+    let mut hasher = Hasher::new();
+    value.hash(&mut hasher);
+    hasher.finish()
+}
+
+fn hash() {
+    assert_eq!(hash_of("ab"), hash_of("a" + "b"));
+    assert_eq!(hash_of((1, "a", 'b', true, ())), hash_of((1, "a", 'b', true, ())));
+    assert_eq!(hash_of(Box::new([1u8, 2u8])), hash_of([1u8, 2u8]));
+    assert_eq!(hash_of(1.5f32), hash_of(1.5));
+    // 区切りの違う値と、順番の違う値
+    assert_ne!(hash_of((Vec::from([1]), Vec::from([2, 3]))), hash_of((Vec::from([1, 2]), Vec::from([3]))));
+    assert_ne!(hash_of((1, 2)), hash_of((2, 1)));
+    let none: Option<i32> = None;
+    assert_ne!(hash_of(Some(0)), hash_of(none));
+    let ok: Result<i32, i32> = Ok(1);
+    let error: Result<i32, i32> = Err(1);
+    assert_ne!(hash_of(ok), hash_of(error));
+    // 上位と下位のビットが同じ数の集まり
+    let hashes = HashSet::from_iter((0..1000).map(|i| hash_of(i as i64 << 32 | i as i64)));
+    assert!(hashes.len() > 990);
+}
+
+fn set() {
+    let mut set = HashSet::from([3, 1, 3]);
+    assert_eq!((set.len(), set.insert(1), set.insert(2), set.contains(&2)), (2, false, true, true));
+    assert_eq!((set.remove(&3), set.remove(&3), set.iter().collect()), (true, false, Vec::from([1, 2])));
+    set.extend(5..8);
+    set.retain(|n| *n % 2 == 1);
+    assert_eq!(format!("{set:?}"), "{1, 5, 7}");
+    assert!(set == HashSet::from([7, 5, 1]) && set != HashSet::from([7, 5]) && set.clone() == set);
+    let other = HashSet::from([5, 1]);
+    assert!(other.is_subset(&set) && set.is_superset(&other) && !set.is_subset(&other) && !set.is_disjoint(&other));
+    assert!(other.is_disjoint(&HashSet::from([2])) && other.is_disjoint(&HashSet::new()));
+    let other = HashSet::from([9, 5]);
+    assert_eq!(set.union(&other).collect(), Vec::from([1, 5, 7, 9]));
+    assert_eq!(set.intersection(&other).collect(), Vec::from([5]));
+    assert_eq!(set.difference(&other).collect(), Vec::from([1, 7]));
+    assert_eq!(set.symmetric_difference(&other).collect(), Vec::from([1, 7, 9]));
+    set.clear();
+    assert!(set.is_empty() && set == HashSet::default());
+}
+
+fn queue() {
+    let mut queue = VecDeque::new();
+    assert!(queue.is_empty() && queue.pop_front().is_none() && queue.pop_back().is_none() && queue.front().is_none());
+    let mut expect = Vec::new();
+    // 先頭の位置を変えながら、増減を繰り返す
+    for i in 0..200 {
+        if i % 7 < 3 { queue.push_front(i); expect.insert(0, i); } else { queue.push_back(i); expect.push(i); }
+        if i % 5 == 0 { assert_eq!(queue.pop_front(), Some(expect.remove(0))); }
+        if i % 11 == 0 { assert_eq!(queue.pop_back(), expect.pop()); }
+        assert_eq!((queue.len(), queue.front(), queue.back()), (expect.len(), expect.first(), expect.last()));
+    }
+    assert_eq!(queue.iter().collect(), expect.clone());
+    for i in 0..expect.len() { assert_eq!((queue[i], queue.get(i)), (expect[i], Some(expect[i]))); }
+    assert_eq!((queue.get(-1), queue.get(queue.len())), (None, None));
+    assert!(queue.modify(1, |n| *n = -1) && !queue.modify(-1, |_| ()) && !queue.modify(queue.len(), |_| ()));
+    assert!(queue[1] == -1 && queue.contains(&-1) && !queue.contains(&-2));
+    assert_eq!(queue.clone().into_iter().count(), queue.len());
+
+    let mut queue = VecDeque::from([1, 2]);
+    queue.push_front(0);
+    queue.extend(3..5);
+    assert_eq!(format!("{queue:?}"), "[0, 1, 2, 3, 4]");
+    assert!(queue == VecDeque::from([0, 1, 2, 3, 4]) && queue != VecDeque::from([0, 1, 2, 3, 5]) && queue != VecDeque::from([0]));
+    queue.clear();
+    queue.push_back(7);
+    assert_eq!((queue.len(), queue[0]), (1, 7));
+    let queue = VecDeque::from([User { name: "Taro", tags: Vec::new() }]);
+    assert_eq!(queue[0].name + queue[0].name, "TaroTaro");
+}
+
+#[derive(Eq)]
+struct State { cost: i32, name: string }
+
+/// `cost`が小さいものを、先に取り出す
+impl Ord for State { fn cmp(&self, other: &State) -> Ordering { other.cost.cmp(&self.cost) } }
+
+fn heap() {
+    let mut heap = BinaryHeap::new();
+    assert!(heap.is_empty() && heap.peek().is_none() && heap.pop().is_none());
+    let numbers = (0..200).map(|i| i * 37 % 101).collect();
+    heap.extend(numbers.iter());
+    assert_eq!((heap.len(), heap.peek()), (200, Some(100)));
+    let sorted = heap.clone().into_sorted_vec();
+    let mut taken = Vec::new();
+    while let Some(n) = heap.pop() { taken.push(n); }
+    taken.reverse();
+    let mut expect = numbers;
+    expect.sort();
+    assert!(taken == expect && sorted == expect);
+    let mut states = BinaryHeap::from([State { cost: 5, name: "a" }, State { cost: 1, name: "b" }, State { cost: 3, name: "c" }]);
+    states.push(State { cost: 2, name: "d" });
+    let mut order = "";
+    while let Some(State { name, .. }) = states.pop() { order += name; }
+    assert_eq!(order, "bdca");
+    let mut heap = BinaryHeap::from([1, 3, 2]);
+    assert_eq!((format!("{heap:?}").len(), heap.clone().into_vec().len(), heap.clone().into_iter().sum()), (9, 3, 6));
+    heap.clear();
+    assert!(heap.is_empty());
+}
+
+fn total<K, V>(map: &HashMap<K, V>, f: fn(&K, &V) -> i32) -> i32 {
+    let mut total = 0;
+    for (key, value) in map { total += f(key, value); }
+    total
+}
+
+fn iterate() {
+    let map = HashMap::from([("a", Vec::from([1, 2])), ("bb", Vec::new()), ("ccc", Vec::from([5]))]);
+    assert_eq!(total(&map, |key, value| key.len() * 10 + value.len()), 63);
+    let mut names = "";
+    'outer: for (key, value) in &map {
+        for n in value {
+            if *n == 2 { continue 'outer; }
+        }
+        names += *key;
+        if *key == "bb" { break; }
+    }
+    assert_eq!(names, "bb");
+    // 参照の参照と、メソッドから返した参照
+    let map_ref = &map;
+    for pair in &map_ref { names += pair.0; }
+    assert_eq!(names, "bbabbccc");
+    // 値を移動する場合。途中で終わってもよい
+    for (key, value) in map {
+        if value.is_empty() { names = key; break; }
+    }
+    assert_eq!(names, "bb");
+    let mut sum = 0;
+    for n in HashSet::from([1, 2, 2]) { sum += n; }
+    for n in VecDeque::from([10, 20]) { sum += n; }
+    for n in &VecDeque::from([100, 200]) { sum += *n; }
+    for n in BinaryHeap::from([1000, 2000]) { sum += n; }
+    for n in &BinaryHeap::from([10000]) { sum += *n; }
+    for _ in HashMap::<i32, i32>::new() { sum = 0; }
+    for _ in &HashSet::<i32>::new() { sum = 0; }
+    for _ in &VecDeque::<i32>::new() { sum = 0; }
+    assert_eq!(sum, 13333);
+}
+
+struct Noisy { name: string }
+
+impl Drop for Noisy { fn drop(&mut self) { print!("{} ", self.name); } }
+
+fn noisy(name: string) -> Noisy { Noisy { name } }
+
+/// 全ての値の後始末が、1回だけ行われる
+fn drops() {
+    {
+        let mut map = HashMap::new();
+        for i in 0..6 { map.insert(i, noisy("m" + i.to_string())); }
+        map.insert(0, noisy("n0"));
+        println!("replaced");
+        map.remove(&1);
+        println!("removed");
+        map.retain(|key, _| *key != 2);
+        println!("retained");
+        for (key, _value) in map {
+            if key == 3 { break; }
+        }
+        println!("iterated");
+    }
+    {
+        let mut map = HashMap::from([(1, noisy("a"))]);
+        map.get_or_insert(1, noisy("unused"));
+        println!("not added");
+        map.clear();
+        println!("cleared");
+        map.insert(2, noisy("b"));
+    }
+    println!("map");
+    {
+        let mut queue = VecDeque::new();
+        for i in 0..5 { queue.push_front(noisy("q" + i.to_string())); }
+        queue.pop_back();
+        queue.pop_front();
+        println!("popped");
+    }
+    println!("queue");
+    {
+        let _set = HashMap::from([(1, noisy("s"))]);
+        let mut heap = BinaryHeap::from([Job { rank: 1, noisy: noisy("low") }, Job { rank: 2, noisy: noisy("high") }]);
+        heap.pop();
+    }
+    println!("heap");
+}
+
+struct Job { rank: i32, noisy: Noisy }
+
+impl Eq for Job { fn eq(&self, other: &Job) -> bool { self.rank == other.rank } }
+impl Ord for Job { fn cmp(&self, other: &Job) -> Ordering { self.rank.cmp(&other.rank) } }
+
+fn to_json() {
+    let map = HashMap::from([("b", Vec::from([1])), ("a", Vec::new())]);
+    let text = json::to_string(&map);
+    assert_eq!(text, "{\"b\":[1],\"a\":[]}");
+    assert_eq!(json::parse::<HashMap<string, Vec<i32>>>(text).unwrap(), map);
+    let error = json::parse::<HashMap<string, Vec<i32>>>("{\"a\":[1,\"x\"]}").unwrap_err();
+    assert_eq!(error.to_string(), "`a[1]`: expected an integer, found a string");
+    assert_eq!(json::to_string(&HashSet::from([1, 2])), "[1,2]");
+    assert_eq!(json::parse::<HashSet<i32>>("[1,2,1]").unwrap().len(), 2);
+    assert_eq!(json::to_string(&VecDeque::from([1, 2])), "[1,2]");
+    assert_eq!(json::parse::<VecDeque<i32>>("[1,2]").unwrap()[1], 2);
+}
+
+// stdout:
+// m0 replaced
+// m1 removed
+// m2 retained
+// n0 m3 m4 m5 iterated
+// unused not added
+// a cleared
+// b map
+// q0 q4 popped
+// q3 q2 q1 queue
+// high low s heap

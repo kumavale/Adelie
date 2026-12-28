@@ -40,7 +40,10 @@ enum Local {
     /// クロージャの外側にある変数
     Captured(Rc<RefCell<Object>>),
     /// `f().x`の`f()`のように、変数に入れずに場所として使う値。変数と同じように、ブロックが終わるとなくなる
-    Temporary,
+    Temporary {
+        /// `map[&key]`が指す値への参照か
+        is_index: bool,
+    },
     /// `for`で繰り返す値
     Iterated,
     /// 分岐の条件を調べている間の、`match`で調べる値の参照
@@ -268,7 +271,7 @@ impl Body<'_> {
     fn is_owned(&self, local: LocalId) -> bool {
         matches!(
             self.locals[local],
-            Local::Variable(_) | Local::Temporary | Local::Iterated
+            Local::Variable(_) | Local::Temporary { .. } | Local::Iterated
         )
     }
 }

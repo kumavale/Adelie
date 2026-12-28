@@ -2,10 +2,12 @@
 //!
 //! 整数と`char`の範囲、`Vec`、配列は、`while`と同じように、番号を1つずつ増やしながら繰り返す。
 //! `Iterator`を実装している型は、`next`が`None`を返すまで繰り返す。
+//! `HashMap`などの、標準ライブラリの`Collection`を実装している型は、値を移動する場合はイテレータに変換し、
+//! 参照の場合は、番号を使って1つずつ参照する。
 //! .NETのコレクションは、`IEnumerable<T>`の関数を呼び出して繰り返し、ループを抜ける時に`Dispose`を呼び出す
 
 use crate::analysis::coverage::check_arms;
-use crate::analysis::typing::for_loop::{Enumeration, iterator_next, report_iter};
+use crate::analysis::typing::for_loop::{Enumeration, collection_fn, iterator_next, report_iter};
 use crate::codegen::call::{gen_il_result, push_il_owned_content, push_il_trait_fn};
 use crate::codegen::control::{break_label, continue_label, gen_il_loop_body};
 use crate::codegen::drops::{enter_block, enter_statement, leave_scope, scope_count};
@@ -18,7 +20,7 @@ use crate::error::{Result, e0000};
 use crate::program::Program;
 use crate::program::callee::Callee;
 use crate::program::traits::StdTrait;
-use crate::program::types::{RRType, Type};
+use crate::program::types::{RRType, RefKind, Type};
 use crate::syntax::ast::{Access, Node, NodeKind};
 use crate::syntax::pattern::{Arm, MatchKind};
 use crate::syntax::token::Token;
@@ -128,6 +130,11 @@ fn gen_il_loop(p: &Program, iter: Node, arm: Arm, loop_seq: usize) -> Result<RRT
     if ty == Type::Never {
         return gen_il_unreachable_body(p, arm, loop_seq);
     }
+    if p.implements(&ty.clone().auto_deref(), StdTrait::Collection)
+        && ty.ref_kind() != Some(RefKind::Mut)
+    {
+        return gen_il_collection(p, token, ty, arm, loop_seq);
+    }
     let mut vec_ty = push_il_deref(p, &ty);
     if let Type::Owned(class) = &vec_ty
         && !p.implements(&vec_ty, StdTrait::Iterator)
@@ -189,6 +196,55 @@ fn gen_il_loop(p: &Program, iter: Node, arm: Arm, loop_seq: usize) -> Result<RRT
     if !moves_items {
         push_il_increment();
     }
+    p.push_il(Inst::Br(next_label.clone()));
+    p.push_il_label(&break_label);
+    Ok(RRType::new(Type::Unit))
+}
+
+/// スタックにある、標準ライブラリの`Collection`を実装している値か、その参照を繰り返す
+fn gen_il_collection(
+    p: &Program,
+    token: &[Token],
+    ty: Type,
+    arm: Arm,
+    loop_seq: usize,
+) -> Result<RRType> {
+    let Type::Ptr(_, target) = ty else {
+        let into_items = collection_fn(p, &ty, "into_items");
+        let items_ty = push_il_trait_fn(p.at(token), p, into_items)?.get_type();
+        return gen_il_iterator(p, token, &items_ty, true, arm, loop_seq);
+    };
+    let mut target = target.get_type();
+    while let Type::Ptr(_, inner) = target {
+        p.push_il(Inst::LdindI);
+        target = inner.get_type();
+    }
+    let [items, index, item] = [p.next_temporary(), p.next_temporary(), p.next_temporary()];
+    let next_label = format!("IL_next{loop_seq}");
+    let break_label = break_label(loop_seq);
+    let push_il_call = |name: &str| {
+        let callee = collection_fn(p, &target, name);
+        p.push_il(Inst::Ldloc(items.clone()));
+        p.push_il(Inst::Ldloc(index.clone()));
+        push_il_trait_fn(p.at(token), p, callee)
+    };
+    p.push_il(Inst::Stloc(items.clone()));
+    p.push_il(Inst::LdcI4(0));
+    p.push_il(Inst::Stloc(index.clone()));
+    p.push_il_label(&next_label);
+    push_il_call("next_index")?;
+    p.push_il(Inst::Stloc(index.clone()));
+    p.push_il(Inst::Ldloc(index.clone()));
+    p.push_il(Inst::LdcI4(0));
+    p.push_il(Inst::Blt(break_label.clone()));
+    let item_ty = push_il_call("at")?.get_type();
+    p.push_il(Inst::Stloc(item.clone()));
+    gen_il_body(p, token, arm, &item, &item_ty, loop_seq)?;
+    p.push_il_label(&continue_label(loop_seq));
+    p.push_il(Inst::Ldloc(index.clone()));
+    p.push_il(Inst::LdcI4(1));
+    p.push_il(Inst::Add);
+    p.push_il(Inst::Stloc(index.clone()));
     p.push_il(Inst::Br(next_label.clone()));
     p.push_il_label(&break_label);
     Ok(RRType::new(Type::Unit))

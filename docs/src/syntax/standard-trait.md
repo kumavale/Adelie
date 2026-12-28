@@ -9,6 +9,7 @@ To compare the structs and enums that you define with `==`, calculate with `+`, 
 | [`Default`](#default)                                      | Create a fixed initial value with `T::default()`                                        | Yes            |
 | [`Eq`](#eq-and-ord)                                        | Compare with `==` and `!=`                                                              | Yes            |
 | [`Ord`](#eq-and-ord)                                       | Compare with `<`, `<=`, `>` and `>=`                                                    | Yes            |
+| [`Hash`](../std/hash.html)                                 | Use the value as a key of [`HashMap`](data-types.md#other-collections)                  | Yes            |
 | [`Display`](#display)                                      | Show the value with `println!` and so on, and convert it to a string with `to_string()` | No             |
 | [`Debug`](#debug)                                          | Show the contents with `{:?}`, to find mistakes                                         | Yes            |
 | [`Drop`](#drop)                                            | Do something when the value is not used anymore                                         | No             |
@@ -16,7 +17,7 @@ To compare the structs and enums that you define with `==`, calculate with `+`, 
 | [`Iterator`](iterator.md)                                  | Take the values out one by one with `for`, and use `map` and so on                      | No             |
 | [`ToJson`, `FromJson`](../std/json.html) | Convert to and from JSON                                                                | Yes            |
 
-Import the names of the operator traits, `Debug`, `ToJson` and `FromJson` before using them, as in `use std::ops::Add;`. This is not necessary to derive them. The other traits can be used without `use`.
+Import the names of the operator traits, `Debug`, `Hash`, `ToJson` and `FromJson` before using them, as in `use std::ops::Add;`. This is not necessary to derive them. The other traits can be used without `use`.
 
 ## Deriving traits
 
@@ -453,4 +454,4 @@ fn main() {
 }
 ```
 
-> The implementations of `Eq` and `Ord` are not used in comparisons inside .NET libraries, such as when a `Dictionary` looks for a key.
+> The implementations of `Eq` and `Ord` are not used in comparisons inside .NET libraries, such as when a `Dictionary` looks for a key. [`HashMap`](data-types.md#other-collections) uses `Eq`.

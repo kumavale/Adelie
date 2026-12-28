@@ -155,6 +155,12 @@ fn write_struct_body(
             "fn default() -> Self {{ Self {{ {} }} }}",
             write_named_fields(fields.iter(), &|_, _| format!("{path}::default()"))
         ),
+        StdTrait::Hash => {
+            let fields = join(" ", &|field| {
+                format!("{path}::hash(&self.{field}, hasher);")
+            });
+            write_hash(&fields, std)
+        }
         // 最初に見つかった、等しくないフィールドで決まる
         StdTrait::Eq => {
             let body = join(" ", &|field| {
@@ -284,6 +290,16 @@ fn write_variants_body(variants: &[Variant], of_trait: StdTrait, path: &str, std
             );
             format!("fn eq(&self, other: &Self) -> bool {{ {body} }}")
         }
+        StdTrait::Hash => {
+            let body = write_match("self", &|index, variant| {
+                let fields = (0..variant.fields.len())
+                    .map(|i| format!("{path}::hash(_field{i}, hasher); "))
+                    .collect::<String>();
+                let pattern = write_value(variant, &|i| format!("_field{i}"));
+                format!("{pattern} => {{ hasher.write_i32({index}); {fields}}}")
+            });
+            write_hash(&body, std)
+        }
         StdTrait::Ord => {
             // 種類が違う場合は、宣言した順番で決まる
             let write_index = |value: &str| {
@@ -378,6 +394,7 @@ fn write_enum_body(
         StdTrait::Eq => {
             "fn eq(&self, other: &Self) -> bool { *self as i32 == *other as i32 }".to_string()
         }
+        StdTrait::Hash => write_hash("hasher.write_i32(*self as i32);", std),
         StdTrait::Ord => format!(
             "fn cmp(&self, other: &Self) -> {std}::cmp::Ordering {{ {path}::cmp(&(*self as i32), &(*other as i32)) }}"
         ),
@@ -410,6 +427,11 @@ fn field_names(variant: &Variant) -> Vec<String> {
 /// `Debug`の`fmt`
 fn write_fmt(body: &str, std: &str) -> String {
     format!("fn fmt(&self, f: &mut {std}::fmt::Formatter) {{ {body} }}")
+}
+
+/// `Hash`の`hash`
+fn write_hash(body: &str, std: &str) -> String {
+    format!("fn hash(&self, hasher: &mut {std}::hash::Hasher) {{ {body} }}")
 }
 
 /// 構造体か、フィールドのある`enum`の値を書く文。`kind`は、`struct`か`tuple`

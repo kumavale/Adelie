@@ -52,6 +52,7 @@ e2e_tests! {
     closure_borrow,
     closure_scope,
     closure_value,
+    collections,
     comment,
     compare,
     control,

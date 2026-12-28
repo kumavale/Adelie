@@ -5,6 +5,7 @@ mod assoc_types;
 mod borrow;
 mod box_content;
 mod closure;
+mod collections;
 mod definitions;
 mod derive;
 mod disposable;
