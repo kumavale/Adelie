@@ -37,6 +37,7 @@
 //! | `Vec<T>`, `[T; N]`, tuples          | An array. An array of Adelie (`[T; N]`) cannot be created from JSON |
 //! | `HashSet<T>`, `VecDeque<T>`         | An array                                                            |
 //! | `HashMap<string, T>`                | An object, such as `{"key":1}`                                      |
+//! | `DateTime`, `Date`                  | A string, such as `"2026-12-28T09:30:00Z"` and `"2026-12-28"`       |
 //! | `Option<T>`                         | The value, or `null` for `None`                                     |
 //! | `()`                                | `null`                                                              |
 //! | `Box<T>`                            | The same as `T`                                                     |
@@ -127,6 +128,8 @@
 use crate::collections::{HashMap, HashSet, VecDeque};
 use crate::exception::catch;
 use crate::hash::Hash;
+use crate::str::FromStr;
+use crate::time::{Date, DateTime};
 use System::Collections::Generic::Dictionary;
 use System::Globalization::{CultureInfo, NumberStyles};
 use System::Text::{Encoding, StringBuilder};
@@ -619,6 +622,34 @@ impl FromJson for string {
             Value::String(text) => Ok(text),
             other => Err(Error::unexpected("a string", &other)),
         }
+    }
+}
+
+impl ToJson for DateTime {
+    fn to_json(&self) -> Value { Value::String(self.to_string()) }
+}
+
+impl FromJson for DateTime {
+    fn from_json(value: Value) -> Result<DateTime, Error> {
+        parse_text("a date and time, such as \"2026-12-28T09:30:00+09:00\"", value)
+    }
+}
+
+impl ToJson for Date {
+    fn to_json(&self) -> Value { Value::String(self.to_string()) }
+}
+
+impl FromJson for Date {
+    fn from_json(value: Value) -> Result<Date, Error> { parse_text("a date, such as \"2026-12-28\"", value) }
+}
+
+fn parse_text<T: FromStr>(expected: string, value: Value) -> Result<T, Error> {
+    match value {
+        Value::String(text) => match text.parse::<T>() {
+            Ok(value) => Ok(value),
+            Err(_) => Err(Error::new("expected " + expected)),
+        },
+        other => Err(Error::unexpected(expected, &other)),
     }
 }
 

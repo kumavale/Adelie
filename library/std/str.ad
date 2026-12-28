@@ -36,6 +36,7 @@ use System::Globalization::{CultureInfo, NumberStyles};
 /// | `bool`              | `true`, `false`, `True` and `False`                                                         |
 /// | `char`              | One UTF-16 character                                                                        |
 /// | `string`            | All strings                                                                                 |
+/// | `DateTime`, `Date`  | Such as `2026-12-28T09:30:00+09:00` and `2026-12-28`                                        |
 ///
 /// Whitespace is not allowed before and after the numbers. Remove it with `trim()`. The result does not depend on the
 /// language of the OS.

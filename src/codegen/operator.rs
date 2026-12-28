@@ -483,12 +483,22 @@ fn suggest_operand(p: &Program, of_trait: StdTrait, ltype: &Type, rtype: &Type) 
     let (lvalue, rvalue) = (ltype.clone().auto_deref(), rtype.clone().auto_deref());
     let is_implemented = p.implements(&lvalue, of_trait);
     if lvalue.unify(&rvalue).is_none() {
-        return is_implemented.then(|| {
-            format!(
+        // `date + duration`のように、演算子と同じ名前のメソッドがある場合
+        let name = &p.find_trait(&of_trait.ty())?.functions[0].name;
+        let methods = p.find_methods(&RRType::new(lvalue), name, &[]);
+        let is_method = methods.is_ok_and(|methods| {
+            methods
+                .iter()
+                .any(|method| method.params.iter().any(|ty| ty.get_type() == rvalue))
+        });
+        return if is_implemented {
+            Some(format!(
                 "both operands of `{}` must have the same type",
                 of_trait.operator()
-            )
-        });
+            ))
+        } else {
+            is_method.then(|| format!("call the method instead: `x.{name}(y)`"))
+        };
     }
     if is_implemented {
         return Some("add `*` to use the value that the reference points to".to_string());

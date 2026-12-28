@@ -113,6 +113,7 @@ e2e_tests! {
     r#struct,
     temporary,
     thread,
+    time,
     trait_search,
     traits,
     try_op,
@@ -991,6 +992,62 @@ fn panic_messages() {
 }
 
 /// `unwrap`などは、呼び出した場所を表示する
+#[test]
+fn panic_messages_of_time() {
+    let date = "let d = Date::from_ymd(9999, 12, 1).unwrap(); let t = d.at_utc(0, 0, 0).unwrap();";
+    for (i, (call, message)) in [
+        ("d.add_months(1)", "the year must be from 1 to 9999"),
+        ("d.add_days(-2147483647)", "the year must be from 1 to 9999"),
+        ("d.add_years(2147483647)", "the year must be from 1 to 9999"),
+        (
+            "t.add(Duration::from_secs(9000000000))",
+            "the year must be from 1 to 9999",
+        ),
+        (
+            "t.duration_since(&DateTime::now())",
+            "a duration is too long: ",
+        ),
+        (
+            "Duration::from_secs_f64(-1.0)",
+            "a duration must be from 0 to about 9223372036 seconds: -1",
+        ),
+        (
+            "Duration::from_secs_f64(0.0 / 0.0)",
+            "a duration must be from 0 to about 9223372036 seconds: NaN",
+        ),
+        (
+            "Duration::from_secs_f64(9300000000.0)",
+            "a duration must be from 0 to about 9223372036 seconds: 9300000000",
+        ),
+        (
+            "let _x = Duration::from_secs(1) - Duration::from_millis(1500)",
+            "a duration must not be negative: 1s - 1.5s",
+        ),
+        (
+            "let _x = Duration::from_secs(9000000000) + Duration::from_secs(9000000000)",
+            "the sum of the durations is too long: 9000000000s + 9000000000s",
+        ),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let source = format!(
+            "use std::time::{{Date, DateTime, Duration}}; fn main() {{ {date} println!(\"{{d}} {{t}} {{}}\", DateTime::now());\n{call}; }}"
+        );
+        let output = compile(&format!("panic_time_{i}"), &source)
+            .output()
+            .unwrap();
+        assert_eq!(output.status.code(), Some(101), "{output:?}");
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(
+            stderr.starts_with(&format!("panicked at '{message}")),
+            "{stderr}"
+        );
+        // 演算子の場合は、標準ライブラリの中の位置になる
+        assert_eq!(stderr.contains(".ad:2:"), !call.contains("_x"), "{stderr}");
+    }
+}
+
 #[test]
 fn panic_messages_of_random() {
     for (i, (call, message)) in [

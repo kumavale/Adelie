@@ -247,3 +247,33 @@ fn implementation() {
         ],
     );
 }
+
+/// 違う型の値を使う計算は、演算子の代わりにメソッドで行う
+#[test]
+fn method_instead_of_operator() {
+    for (expr, help) in [
+        (
+            "now + Duration::from_secs(1)",
+            "call the method instead: `x.add(y)`",
+        ),
+        (
+            "now - Duration::from_secs(1)",
+            "call the method instead: `x.sub(y)`",
+        ),
+        (
+            "now * Duration::from_secs(1)",
+            "no implementation for `DateTime` * `Duration`",
+        ),
+        (
+            "Duration::from_secs(1) + now",
+            "both operands of `+` must have the same type",
+        ),
+    ] {
+        check(
+            &format!(
+                "use std::time::{{DateTime, Duration}};\nfn main() {{ let now = DateTime::now(); {expr}; }}"
+            ),
+            &["error[E0024]", help, "test.ad:2:"],
+        );
+    }
+}

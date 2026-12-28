@@ -600,8 +600,8 @@ msgstr "[`std::time`](time.md)"
 
 #: src/index.md
 #: src/time.md
-msgid "Measuring time."
-msgstr "時間の計測です。"
+msgid "The date and time, and measuring time."
+msgstr "日付と時刻、時間の計測です。"
 
 #: src/index.md
 msgid "[`std::vec`](vec.md)"
@@ -1399,6 +1399,7 @@ msgstr "`value`をヒープに置きます。"
 #: src/option.md
 #: src/result.md
 #: src/str.md
+#: src/time.md
 #: src/vec.md
 #: src/primitive/i32.md
 #: src/primitive/i8.md
@@ -1446,6 +1447,7 @@ msgstr "// 2\n"
 
 #: src/clone.md
 #: src/mem.md
+#: src/time.md
 #: src/vec.md
 msgid "// 1\n"
 msgstr "// 1\n"
@@ -4125,6 +4127,15 @@ msgid "An object, such as `{\"key\":1}`"
 msgstr "`{\"key\":1}`のようなオブジェクト"
 
 #: src/json.md
+#: src/str.md
+msgid "`DateTime`, `Date`"
+msgstr "`DateTime`, `Date`"
+
+#: src/json.md
+msgid "A string, such as `\"2026-12-28T09:30:00Z\"` and `\"2026-12-28\"`"
+msgstr "`\"2026-12-28T09:30:00Z\"`や`\"2026-12-28\"`のような文字列"
+
+#: src/json.md
 msgid "`Option<T>`"
 msgstr "`Option<T>`"
 
@@ -5816,6 +5827,10 @@ msgid "All strings"
 msgstr "全ての文字列です"
 
 #: src/str.md
+msgid "Such as `2026-12-28T09:30:00+09:00` and `2026-12-28`"
+msgstr "`2026-12-28T09:30:00+09:00`や`2026-12-28`など"
+
+#: src/str.md
 msgid "Whitespace is not allowed before and after the numbers. Remove it with `trim()`. The result does not depend on the language of the OS."
 msgstr "数値の前後に空白があると、変換できません。`trim()`で取り除いてください。結果は、OSの言語の設定によって変わりません。"
 
@@ -5980,6 +5995,30 @@ msgid "`sleep`"
 msgstr "`sleep`"
 
 #: src/time.md
+msgid "\"2026-12-28T09:30:00+09:00\""
+msgstr "\"2026-12-28T09:30:00+09:00\""
+
+#: src/time.md
+msgid "// 2026-12-28T00:30:00Z\n"
+msgstr "// 2026-12-28T00:30:00Z\n"
+
+#: src/time.md
+msgid "\"{}/{} {}:{:02}\""
+msgstr "\"{}/{} {}:{:02}\""
+
+#: src/time.md
+msgid "// 12/28 9:30\n"
+msgstr "// 12/28 9:30\n"
+
+#: src/time.md
+msgid "// 4\n"
+msgstr "// 4\n"
+
+#: src/time.md
+msgid "To measure how long something takes, use [`Instant`](#instant), because the date and time change when the clock of the computer is adjusted."
+msgstr "かかった時間を測るには、[`Instant`](#instant)を使ってください。日付と時刻は、パソコンの時計を調整すると変わるためです。"
+
+#: src/time.md
 msgid "// 1.5\n"
 msgstr "// 1.5\n"
 
@@ -5988,8 +6027,8 @@ msgid "[`Duration`](#duration)"
 msgstr "[`Duration`](#duration)"
 
 #: src/time.md
-msgid "A length of time, in nanoseconds."
-msgstr "時間の長さです。単位はナノ秒です。"
+msgid "A length of time, in nanoseconds. It can be up to about 292 years."
+msgstr "ナノ秒単位の、時間の長さです。約292年まで表せます。"
 
 #: src/time.md
 msgid "[`Instant`](#instant)"
@@ -6000,8 +6039,44 @@ msgid "A point in time, used to measure how much time has passed. It is not rela
 msgstr "経過した時間を測るための、ある時点です。日付とは関係ありません。"
 
 #: src/time.md
+msgid "[`DateTime`](#datetime)"
+msgstr "[`DateTime`](#datetime)"
+
+#: src/time.md
+msgid "The date, the time, and the offset from UTC, such as `2026-12-28T09:30:00+09:00`."
+msgstr "`2026-12-28T09:30:00+09:00`のような、日付と時刻と、協定世界時(UTC)との時差です。"
+
+#: src/time.md
+msgid "[`Date`](#date)"
+msgstr "[`Date`](#date)"
+
+#: src/time.md
+msgid "A date without the time, such as `2026-12-28`."
+msgstr "`2026-12-28`のような、時刻のない日付です。"
+
+#: src/time.md
+msgid "[`Weekday`](#weekday)"
+msgstr "[`Weekday`](#weekday)"
+
+#: src/time.md
+msgid "The day of the week."
+msgstr "曜日です。"
+
+#: src/time.md
 msgid "`Duration`"
 msgstr "`Duration`"
+
+#: src/time.md
+msgid "\"{total:?}\""
+msgstr "\"{total:?}\""
+
+#: src/time.md
+msgid "// 90.5s\n"
+msgstr "// 90.5s\n"
+
+#: src/time.md
+msgid "It cannot be negative. If the right side of `-` is longer, it `panic!`s."
+msgstr "負の数にはなりません。`-`の右側の方が長い場合は、`panic!`します。"
 
 #: src/time.md
 msgid "`Duration::from_secs`"
@@ -6034,6 +6109,14 @@ msgstr "`Duration::from_nanos`"
 #: src/time.md
 msgid "Creates it from nanoseconds. If `nanos` is negative, it `panic!`s."
 msgstr "ナノ秒から作ります。`nanos`が負の数の場合は、`panic!`します。"
+
+#: src/time.md
+msgid "`Duration::from_secs_f64`"
+msgstr "`Duration::from_secs_f64`"
+
+#: src/time.md
+msgid "Creates it from seconds that include a fraction. If `secs` is negative, too large or `NaN`, it `panic!`s."
+msgstr "小数を含む秒数から作ります。`secs`が負の数の場合、大きすぎる場合、`NaN`の場合は、`panic!`します。"
 
 #: src/time.md
 msgid "`Duration::as_secs`"
@@ -6076,6 +6159,14 @@ msgid "Returns the seconds, including the fraction."
 msgstr "端数を含む秒を返します。"
 
 #: src/time.md
+msgid "`Duration::saturating_sub`"
+msgstr "`Duration::saturating_sub`"
+
+#: src/time.md
+msgid "Returns `self - other`, or 0 if `other` is longer."
+msgstr "`self - other`を返します。`other`の方が長い場合は、0を返します。"
+
+#: src/time.md
 msgid "`Instant`"
 msgstr "`Instant`"
 
@@ -6102,6 +6193,402 @@ msgstr "`Instant::elapsed`"
 #: src/time.md
 msgid "Returns the time from `self` until now."
 msgstr "`self`から現在までの時間を返します。"
+
+#: src/time.md
+msgid "`DateTime`"
+msgstr "`DateTime`"
+
+#: src/time.md
+msgid "`==`, `<` and so on compare the points in time. `2026-12-28T09:30:00+09:00` is equal to `2026-12-28T00:30:00Z`."
+msgstr "`==`や`<`などは、時点を比べます。`2026-12-28T09:30:00+09:00`は、`2026-12-28T00:30:00Z`と等しくなります。"
+
+#: src/time.md
+msgid "`println!` shows it in the format of [RFC 3339](https://www.rfc-editor.org/rfc/rfc3339), and [`string::parse`](primitive/string.md#stringparse) accepts the same format. [`std::json`](json.md) also uses it. `Z` means the offset `+00:00`."
+msgstr "`println!`は、[RFC 3339](https://www.rfc-editor.org/rfc/rfc3339)の形式で表示します。[`string::parse`](primitive/string.md#stringparse)も、同じ形式の文字列を受け付けます。[`std::json`](json.md)でも、この形式を使います。`Z`は、時差が`+00:00`であることを表します。"
+
+#: src/time.md
+msgid "The year is from 1 to 9999, and the smallest unit is 100 nanoseconds."
+msgstr "年は1から9999までで、最小の単位は100ナノ秒です。"
+
+#: src/time.md
+msgid "`DateTime::now`"
+msgstr "`DateTime::now`"
+
+#: src/time.md
+msgid "Returns the current date and time, in the time zone of the computer."
+msgstr "現在の日付と時刻を、パソコンのタイムゾーンで返します。"
+
+#: src/time.md
+msgid "`DateTime::now_utc`"
+msgstr "`DateTime::now_utc`"
+
+#: src/time.md
+msgid "Returns the current date and time in UTC."
+msgstr "現在の日付と時刻を、UTCで返します。"
+
+#: src/time.md
+msgid "`DateTime::from_timestamp`"
+msgstr "`DateTime::from_timestamp`"
+
+#: src/time.md
+msgid "Creates it from the seconds since `1970-01-01T00:00:00Z`, which are called the Unix time. The result is in UTC. Returns `None` if the year is not from 1 to 9999."
+msgstr "`1970-01-01T00:00:00Z`からの秒数(Unix時間)から作ります。結果はUTCになります。年が1から9999までにならない場合は、`None`を返します。"
+
+#: src/time.md
+msgid "`DateTime::from_timestamp_millis`"
+msgstr "`DateTime::from_timestamp_millis`"
+
+#: src/time.md
+msgid "Creates it from the milliseconds since `1970-01-01T00:00:00Z`. The result is in UTC. Returns `None` if the year is not from 1 to 9999."
+msgstr "`1970-01-01T00:00:00Z`からのミリ秒数から作ります。結果はUTCになります。年が1から9999までにならない場合は、`None`を返します。"
+
+#: src/time.md
+msgid "`DateTime::timestamp`"
+msgstr "`DateTime::timestamp`"
+
+#: src/time.md
+msgid "Returns the seconds since `1970-01-01T00:00:00Z`, rounded down. It is negative before that time."
+msgstr "`1970-01-01T00:00:00Z`からの秒数を返します。小数は切り捨てます。それより前の場合は、負の数になります。"
+
+#: src/time.md
+msgid "`DateTime::timestamp_millis`"
+msgstr "`DateTime::timestamp_millis`"
+
+#: src/time.md
+msgid "Returns the milliseconds since `1970-01-01T00:00:00Z`, rounded down."
+msgstr "`1970-01-01T00:00:00Z`からのミリ秒数を返します。小数は切り捨てます。"
+
+#: src/time.md
+msgid "`DateTime::date`"
+msgstr "`DateTime::date`"
+
+#: src/time.md
+msgid "Returns the date without the time."
+msgstr "時刻を除いた日付を返します。"
+
+#: src/time.md
+msgid "`DateTime::year`"
+msgstr "`DateTime::year`"
+
+#: src/time.md
+msgid "Returns the year, from 1 to 9999."
+msgstr "年を、1から9999までの数で返します。"
+
+#: src/time.md
+msgid "`DateTime::month`"
+msgstr "`DateTime::month`"
+
+#: src/time.md
+msgid "Returns the month, from 1 to 12."
+msgstr "月を、1から12までの数で返します。"
+
+#: src/time.md
+msgid "`DateTime::day`"
+msgstr "`DateTime::day`"
+
+#: src/time.md
+msgid "Returns the day of the month, from 1 to 31."
+msgstr "日を、1から31までの数で返します。"
+
+#: src/time.md
+msgid "`DateTime::weekday`"
+msgstr "`DateTime::weekday`"
+
+#: src/time.md
+msgid "Returns the day of the week."
+msgstr "曜日を返します。"
+
+#: src/time.md
+msgid "`DateTime::hour`"
+msgstr "`DateTime::hour`"
+
+#: src/time.md
+msgid "Returns the hour, from 0 to 23."
+msgstr "時を、0から23までの数で返します。"
+
+#: src/time.md
+msgid "`DateTime::minute`"
+msgstr "`DateTime::minute`"
+
+#: src/time.md
+msgid "Returns the minute, from 0 to 59."
+msgstr "分を、0から59までの数で返します。"
+
+#: src/time.md
+msgid "`DateTime::second`"
+msgstr "`DateTime::second`"
+
+#: src/time.md
+msgid "Returns the second, from 0 to 59."
+msgstr "秒を、0から59までの数で返します。"
+
+#: src/time.md
+msgid "`DateTime::nanosecond`"
+msgstr "`DateTime::nanosecond`"
+
+#: src/time.md
+msgid "Returns the fraction of the second in nanoseconds, from 0 to 999999900."
+msgstr "秒の小数の部分を、0から999999900までのナノ秒で返します。"
+
+#: src/time.md
+msgid "`DateTime::offset_minutes`"
+msgstr "`DateTime::offset_minutes`"
+
+#: src/time.md
+msgid "Returns the offset from UTC in minutes. It is 540 for `+09:00`, and -210 for `-03:30`."
+msgstr "UTCとの時差を、分で返します。`+09:00`の場合は540、`-03:30`の場合は-210です。"
+
+#: src/time.md
+msgid "`DateTime::to_utc`"
+msgstr "`DateTime::to_utc`"
+
+#: src/time.md
+msgid "Converts it to the same point in time in UTC."
+msgstr "同じ時点の、UTCの日時に変換します。"
+
+#: src/time.md
+msgid "`DateTime::to_local`"
+msgstr "`DateTime::to_local`"
+
+#: src/time.md
+msgid "Converts it to the same point in time in the time zone of the computer."
+msgstr "同じ時点の、パソコンのタイムゾーンの日時に変換します。"
+
+#: src/time.md
+msgid "`DateTime::to_timezone`"
+msgstr "`DateTime::to_timezone`"
+
+#: src/time.md
+msgid "Converts it to the same point in time in the time zone `name`, such as `Asia/Tokyo` and `UTC`. Returns `None` if the operating system does not know the time zone."
+msgstr "同じ時点の、`Asia/Tokyo`や`UTC`のような、`name`のタイムゾーンの日時に変換します。OSにないタイムゾーンの場合は、`None`を返します。"
+
+#: src/time.md
+msgid "\"2026-07-01T12:00:00Z\""
+msgstr "\"2026-07-01T12:00:00Z\""
+
+#: src/time.md
+msgid "\"Asia/Tokyo\""
+msgstr "\"Asia/Tokyo\""
+
+#: src/time.md
+msgid "// 2026-07-01T21:00:00+09:00\n"
+msgstr "// 2026-07-01T21:00:00+09:00\n"
+
+#: src/time.md
+msgid "\"America/New_York\""
+msgstr "\"America/New_York\""
+
+#: src/time.md
+msgid "// 2026-07-01T08:00:00-04:00\n"
+msgstr "// 2026-07-01T08:00:00-04:00\n"
+
+#: src/time.md
+msgid "`DateTime::trunc_to_secs`"
+msgstr "`DateTime::trunc_to_secs`"
+
+#: src/time.md
+msgid "Discards the fraction of the second."
+msgstr "秒の小数の部分を切り捨てます。"
+
+#: src/time.md
+msgid "\"2026-12-28T09:30:00.123Z\""
+msgstr "\"2026-12-28T09:30:00.123Z\""
+
+#: src/time.md
+msgid "// 2026-12-28T09:30:00Z\n"
+msgstr "// 2026-12-28T09:30:00Z\n"
+
+#: src/time.md
+msgid "`DateTime::add`"
+msgstr "`DateTime::add`"
+
+#: src/time.md
+msgid "Returns the point in time after `duration`. The offset does not change. If the year exceeds 9999, it `panic!`s."
+msgstr "`duration`の後の時点を返します。時差は変わりません。年が9999を超える場合は、`panic!`します。"
+
+#: src/time.md
+msgid "\"2026-12-31T23:00:00Z\""
+msgstr "\"2026-12-31T23:00:00Z\""
+
+#: src/time.md
+msgid "// 2027-01-01T01:00:00Z\n"
+msgstr "// 2027-01-01T01:00:00Z\n"
+
+#: src/time.md
+msgid "`DateTime::sub`"
+msgstr "`DateTime::sub`"
+
+#: src/time.md
+msgid "Returns the point in time before `duration`. The offset does not change. If the year becomes smaller than 1, it `panic!`s."
+msgstr "`duration`の前の時点を返します。時差は変わりません。年が1より小さくなる場合は、`panic!`します。"
+
+#: src/time.md
+msgid "`DateTime::duration_since`"
+msgstr "`DateTime::duration_since`"
+
+#: src/time.md
+msgid "Returns the time from `earlier` to `self`. If `earlier` is later than `self`, it returns the time from `self` to `earlier` as `Err`. If it is longer than about 292 years, it `panic!`s."
+msgstr "`earlier`から`self`までの時間を返します。`earlier`の方が後の場合は、`self`から`earlier`までの時間を、`Err`として返します。約292年より長い場合は、`panic!`します。"
+
+#: src/time.md
+msgid "\"2026-12-28T12:00:00+09:00\""
+msgstr "\"2026-12-28T12:00:00+09:00\""
+
+#: src/time.md
+msgid "\"2026-12-28T10:30:00+09:00\""
+msgstr "\"2026-12-28T10:30:00+09:00\""
+
+#: src/time.md
+msgid "\"{} minutes left\""
+msgstr "\"{} minutes left\""
+
+#: src/time.md
+msgid "// 90 minutes left\n"
+msgstr "// 90 minutes left\n"
+
+#: src/time.md
+msgid "\"{} minutes late\""
+msgstr "\"{} minutes late\""
+
+#: src/time.md
+msgid "`Date`"
+msgstr "`Date`"
+
+#: src/time.md
+msgid "`println!` shows it in this format, and [`string::parse`](primitive/string.md#stringparse) accepts the same format. [`std::json`](json.md) also uses it. The year is from 1 to 9999."
+msgstr "`println!`は、この形式で表示します。[`string::parse`](primitive/string.md#stringparse)も、同じ形式の文字列を受け付けます。[`std::json`](json.md)でも、この形式を使います。年は1から9999までです。"
+
+#: src/time.md
+msgid "\"2028-01-31\""
+msgstr "\"2028-01-31\""
+
+#: src/time.md
+msgid "// 2028-02-01\n"
+msgstr "// 2028-02-01\n"
+
+#: src/time.md
+msgid "// 2028-02-29\n"
+msgstr "// 2028-02-29\n"
+
+#: src/time.md
+msgid "`Date::today`"
+msgstr "`Date::today`"
+
+#: src/time.md
+msgid "Returns the current date, in the time zone of the computer."
+msgstr "現在の日付を、パソコンのタイムゾーンで返します。"
+
+#: src/time.md
+msgid "`Date::from_ymd`"
+msgstr "`Date::from_ymd`"
+
+#: src/time.md
+msgid "Creates it from the year, the month and the day. Returns `None` if there is no such date."
+msgstr "年、月、日から作ります。存在しない日付の場合は、`None`を返します。"
+
+#: src/time.md
+msgid "`Date::year`"
+msgstr "`Date::year`"
+
+#: src/time.md
+msgid "`Date::month`"
+msgstr "`Date::month`"
+
+#: src/time.md
+msgid "`Date::day`"
+msgstr "`Date::day`"
+
+#: src/time.md
+msgid "`Date::day_of_year`"
+msgstr "`Date::day_of_year`"
+
+#: src/time.md
+msgid "Returns the day of the year, from 1 to 366."
+msgstr "1月1日からの日数を、1から366までの数で返します。"
+
+#: src/time.md
+msgid "`Date::weekday`"
+msgstr "`Date::weekday`"
+
+#: src/time.md
+msgid "`Date::add_days`"
+msgstr "`Date::add_days`"
+
+#: src/time.md
+msgid "Returns the date after `days` days. If `days` is negative, it is a date in the past. If the year is not from 1 to 9999, it `panic!`s."
+msgstr "`days`日後の日付を返します。`days`が負の数の場合は、過去の日付になります。年が1から9999までにならない場合は、`panic!`します。"
+
+#: src/time.md
+msgid "`Date::add_months`"
+msgstr "`Date::add_months`"
+
+#: src/time.md
+msgid "Returns the date after `months` months. If the month does not have the same day, it is the last day of the month. If `months` is negative, it is a date in the past. If the year is not from 1 to 9999, it `panic!`s."
+msgstr "`months`か月後の日付を返します。その月に同じ日がない場合は、月の最後の日になります。`months`が負の数の場合は、過去の日付になります。年が1から9999までにならない場合は、`panic!`します。"
+
+#: src/time.md
+msgid "`Date::add_years`"
+msgstr "`Date::add_years`"
+
+#: src/time.md
+msgid "Returns the date after `years` years. February 29 becomes February 28 if the year does not have it. If `years` is negative, it is a date in the past. If the year is not from 1 to 9999, it `panic!`s."
+msgstr "`years`年後の日付を返します。その年に2月29日がない場合は、2月28日になります。`years`が負の数の場合は、過去の日付になります。年が1から9999までにならない場合は、`panic!`します。"
+
+#: src/time.md
+msgid "`Date::days_since`"
+msgstr "`Date::days_since`"
+
+#: src/time.md
+msgid "Returns the number of the days from `other` to `self`. If `other` is later than `self`, it is negative."
+msgstr "`other`から`self`までの日数を返します。`other`の方が後の場合は、負の数になります。"
+
+#: src/time.md
+msgid "`Date::at_local`"
+msgstr "`Date::at_local`"
+
+#: src/time.md
+msgid "Adds the time in the time zone of the computer. Returns `None` if there is no such time, including the times that are skipped when daylight saving time starts. If the same time comes twice when it ends, it is the later one."
+msgstr "パソコンのタイムゾーンの時刻を付けます。存在しない時刻の場合は、`None`を返します。夏時間が始まる時に飛ばされる時刻も含みます。夏時間が終わる時に同じ時刻が2回ある場合は、後の方になります。"
+
+#: src/time.md
+msgid "`Date::at_utc`"
+msgstr "`Date::at_utc`"
+
+#: src/time.md
+msgid "Adds the time in UTC. Returns `None` if there is no such time."
+msgstr "UTCの時刻を付けます。存在しない時刻の場合は、`None`を返します。"
+
+#: src/time.md
+msgid "`Weekday`"
+msgstr "`Weekday`"
+
+#: src/time.md
+msgid "`Monday`: Monday."
+msgstr "`Monday`: 月曜日です。"
+
+#: src/time.md
+msgid "`Tuesday`: Tuesday."
+msgstr "`Tuesday`: 火曜日です。"
+
+#: src/time.md
+msgid "`Wednesday`: Wednesday."
+msgstr "`Wednesday`: 水曜日です。"
+
+#: src/time.md
+msgid "`Thursday`: Thursday."
+msgstr "`Thursday`: 木曜日です。"
+
+#: src/time.md
+msgid "`Friday`: Friday."
+msgstr "`Friday`: 金曜日です。"
+
+#: src/time.md
+msgid "`Saturday`: Saturday."
+msgstr "`Saturday`: 土曜日です。"
+
+#: src/time.md
+msgid "`Sunday`: Sunday."
+msgstr "`Sunday`: 日曜日です。"
 
 #: src/vec.md
 msgid "[`Vec`](#vec)"
