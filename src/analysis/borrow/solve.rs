@@ -13,6 +13,14 @@ use std::collections::BTreeSet;
 /// 後で使う変数
 type Live = BTreeSet<LocalId>;
 
+/// 参照を持つ変数を、次に使う方法
+#[derive(Clone, Copy)]
+pub(super) enum NextUse<'t> {
+    At(&'t [Token]),
+    /// 使い終わった時の`drop`が、参照を使うかもしれない
+    Drop,
+}
+
 /// 見つかった誤り
 pub(super) enum Problem<'t> {
     /// 参照`loan`を`holder`が持っている間に、`place`を使っている
@@ -23,7 +31,7 @@ pub(super) enum Problem<'t> {
         loan: LoanId,
         holder: LocalId,
         /// `holder`を次に使う場所。同じ式の中の場合や、ループの先頭の場合は`None`
-        next_use: Option<&'t [Token]>,
+        next_use: Option<NextUse<'t>>,
         /// `Drop`が使うのか
         is_drop: bool,
     },
@@ -42,6 +50,8 @@ pub(super) enum Problem<'t> {
         token: &'t [Token],
         /// クロージャが入っている変数などの書き方
         name: Option<String>,
+        /// `Drop`が使うのか
+        is_drop: bool,
     },
     /// 別のスレッドで呼び出すクロージャが、`loan`を変える
     Shared { loan: LoanId, token: &'t [Token] },
@@ -405,6 +415,7 @@ impl<'t> Solver<'_, 't> {
                     loan: id,
                     token,
                     name: name.clone(),
+                    is_drop,
                 });
                 return;
             }
@@ -658,6 +669,7 @@ impl<'t> Solver<'_, 't> {
                         loan: id,
                         token,
                         name: None,
+                        is_drop: false,
                     });
                     return;
                 }
@@ -759,6 +771,7 @@ impl<'t> Solver<'_, 't> {
                     loan: id,
                     token: loan.token,
                     name: None,
+                    is_drop: false,
                 });
                 continue;
             }
@@ -890,7 +903,7 @@ impl<'t> Solver<'_, 't> {
     }
 
     /// `next`の後で、`local`を最初に使う場所
-    fn next_use(&self, local: LocalId, next: (BlockId, usize)) -> Option<&'t [Token]> {
+    fn next_use(&self, local: LocalId, next: (BlockId, usize)) -> Option<NextUse<'t>> {
         let mut pending = vec![next];
         let mut visited = BTreeSet::new();
         while let Some((block, begin)) = pending.pop() {
@@ -898,13 +911,17 @@ impl<'t> Solver<'_, 't> {
             let mut is_defined = false;
             for step in block.steps.iter().skip(begin) {
                 match step {
-                    Step::Access { token, .. } if step.uses(local) => return Some(token),
-                    Step::Run { is_drop: true, .. } if step.uses(local) => return None,
+                    Step::Access { token, .. } if step.uses(local) => {
+                        return Some(NextUse::At(token));
+                    }
+                    Step::Run { is_drop: true, .. } if step.uses(local) => {
+                        return Some(NextUse::Drop);
+                    }
                     Step::Borrow { loan, .. } => {
                         // クロージャを作る場所
                         let loan = &self.body.loans[*loan];
                         if loan.flow.is_some() && loan.place.local == local {
-                            return Some(loan.token);
+                            return Some(NextUse::At(loan.token));
                         }
                     }
                     _ if step.defined() == Some(local) => {

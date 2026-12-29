@@ -621,3 +621,32 @@ fn implicit_call() {
     after("println!(x);");
     after("let _y = -x;");
 }
+
+/// 値を使い終わった時の`drop`だけが、参照を使う場合
+#[test]
+fn used_by_drop() {
+    let items = concat!(
+        "struct Own { n: i32 } struct R { own: &Own } impl Drop for R { fn drop(&mut self) { println!(self.own.n); } } ",
+        "struct F { f: fn() -> i32 } impl Drop for F { fn drop(&mut self) { println!((self.f)()); } }",
+    );
+    for (main, expect) in [
+        (
+            "let mut own = Own { n: 1 };\nlet r = R { own: &own };\nown.n = 2;",
+            [
+                "cannot assign to `own.n` because it is borrowed",
+                "help: the reference created at line 3 may be used when `r` is dropped",
+                "test.ad:4:1",
+            ],
+        ),
+        (
+            "let v = Vec::from([1]);\nlet x = F { f: || v.len() };\nlet _moved = v;",
+            [
+                "use of moved value: `v`",
+                "help: `v` is used by the closure created at line 3, which may be called when the value is dropped",
+                "test.ad:3:5",
+            ],
+        ),
+    ] {
+        check(&format!("{items} fn main() {{\n{main} }}"), &expect);
+    }
+}
