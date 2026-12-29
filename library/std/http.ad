@@ -447,7 +447,7 @@ fn follow(request: &Request, url: Uri, token: CancellationToken) -> Result<Respo
     // 名前がない要求を拒否するサーバーがある
     if find(&headers, "User-Agent").is_none() { headers.push(Header { name: "User-Agent", value: "adelie" }); }
     let mut has_body = true;
-    for _ in 0..=10 {
+    for _ in 0..<=10 {
         let message = HttpRequestMessage::.ctor(HttpMethod::.ctor(method), url);
         for header in &headers { message.get_Headers().TryAddWithoutValidation(header.name, header.value); }
         if let Some(body) = &request.body {

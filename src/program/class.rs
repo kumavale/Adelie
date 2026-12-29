@@ -8,7 +8,7 @@ use crate::program::object::{EnumObject, FindSymbol, Object, SymbolTable};
 use crate::program::traits::Bound;
 use crate::program::types::{RRType, Type, TypeParam};
 use crate::syntax::ast::Path;
-use crate::syntax::token::Delimiter;
+use crate::syntax::token::{Delimiter, Token};
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -107,6 +107,8 @@ pub struct Variant<'a> {
     pub delimiter: Option<Delimiter>,
     /// `( .. )`の場合は、名前の代わりに番号になる
     pub fields: Vec<Rc<RefCell<Object>>>,
+    /// 名前のないフィールドが1つだけある場合の、そのフィールドの型。`#[derive(From)]`で使う
+    pub inner: Option<&'a [Token]>,
     /// フィールドの値を受け取って、`enum`の値を作る関数
     pub constructor: Rc<Function<'a>>,
     /// `#[default]`を付けた値か

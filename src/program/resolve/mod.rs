@@ -14,6 +14,7 @@ mod resolver;
 
 use crate::error::{Location, count_noun, e0000, e0005, e0031, e0032, supplied};
 use crate::program::Program;
+use crate::program::alias::TypeAlias;
 use crate::program::class::{Class, ClassKind, EnumDef, LangType};
 use crate::program::function::Function;
 use crate::program::library::LibraryItem;
@@ -33,7 +34,7 @@ use std::rc::Rc;
 pub enum NameKind {
     /// モジュールと型
     Type,
-    /// 関数と、`enum`の値
+    /// 関数、定数、`enum`の値
     Value,
 }
 
@@ -61,6 +62,8 @@ pub enum Def<'a> {
     /// .NETの型に属するフィールド。型の型引数は、`Type::Param`になっている
     StaticField(StaticField),
     Trait(Rc<TraitDef<'a>>),
+    /// 型の別名
+    Alias(Rc<TypeAlias<'a>>),
     /// トレイトの関数と、`Self`が表す型。`Show::f`のように、トレイトの名前で指定した場合は、型は型推論で決める
     TraitFn(Rc<TraitDef<'a>>, Rc<Function<'a>>, Option<RRType>),
 }
@@ -83,6 +86,7 @@ impl Def<'_> {
             (Def::LibraryFn(l, lname), Def::LibraryFn(r, rname)) => l == r && lname == rname,
             (Def::StaticField(l), Def::StaticField(r)) => l == r,
             (Def::Trait(l), Def::Trait(r)) => Rc::ptr_eq(l, r),
+            (Def::Alias(l), Def::Alias(r)) => Rc::ptr_eq(l, r),
             _ => false,
         }
     }
@@ -95,6 +99,7 @@ impl Def<'_> {
             Def::Enum(ed) | Def::Variant(ed, _) => ed.vis.clone(),
             Def::Fn(func) | Def::AssociatedFn(_, func) => func.vis.clone(),
             Def::Trait(tr) => tr.vis.clone(),
+            Def::Alias(alias) => alias.vis.clone(),
             // トレイトを使える場所では、その関数も使える
             Def::TraitFn(..) => Visibility::PUBLIC,
             // 公開されているものだけを読み込んでいる
@@ -113,8 +118,10 @@ impl Def<'_> {
             Def::Class(cl) if cl.borrow().kind == ClassKind::Struct => "struct",
             Def::Class(_) => "class",
             Def::Enum(_) => "enum",
+            Def::Fn(func) | Def::AssociatedFn(_, func) if func.is_const => "constant",
             Def::Fn(_) => "function",
             Def::Trait(_) => "trait",
+            Def::Alias(_) => "type alias",
             Def::AssociatedFn(..) | Def::LangFn(_) | Def::LibraryFn(..) | Def::TraitFn(..) => {
                 "associated function"
             }
@@ -126,12 +133,14 @@ impl Def<'_> {
         }
     }
 
-    /// 型の場合は、受け取る型引数の数。同じ名前で、型引数の数が違う型もある
+    /// 型かトレイトの場合は、受け取る型引数の数。同じ名前で、型引数の数が違う型もある
     pub fn arities(&self) -> Vec<usize> {
         match self {
             Def::Class(cl) if cl.borrow().lang.is_some() => vec![1],
             Def::Class(cl) => vec![cl.borrow().generics.len()],
             Def::LibraryType(types) => types.iter().map(Type::arity).collect(),
+            Def::Alias(alias) => vec![alias.generics.len()],
+            Def::Trait(tr) => tr.arities(),
             _ => vec![0],
         }
     }
@@ -344,7 +353,7 @@ impl<'a> Program<'a> {
                 let ty = Resolver::new(self)
                     .resolve(&owner, NameKind::Type)
                     .ok()
-                    .and_then(|found| Self::def_type(path, &found.def));
+                    .and_then(|found| self.def_type(path, &found.def));
                 let found = ty.map(|ty| self.find_associated_fn(&ty, name, &path.scope));
                 found
                     .unwrap_or(Err((Cause::NotFound(None), None)))
@@ -364,9 +373,10 @@ impl<'a> Program<'a> {
     }
 
     /// `path`の最後の名前の前にある`def`が型の場合は、その型。省略した型引数は、型推論で決める
-    fn def_type(path: &Path, def: &Def) -> Option<RRType> {
+    fn def_type(&self, path: &Path, def: &Def) -> Option<RRType> {
         let args = path.generics_from_end(1);
         let ty = match def {
+            Def::Alias(alias) => return Some(RRType::new(alias.instantiate(args))),
             Def::Class(cl) => match cl.borrow().lang {
                 Some(lang) => {
                     lang.ty(args.map_or_else(|| RRType::new(Type::Unknown), |args| args[0].clone()))
@@ -384,7 +394,7 @@ impl<'a> Program<'a> {
             }
             _ => return None,
         };
-        let ty = ty.instantiate(&Self::owner_args(path, &ty));
+        let ty = ty.instantiate(&self.owner_args(path, &ty));
         // `Shared<T>`は、所有する型に戻さない
         Some(RRType::new(if matches!(def, Def::LibraryType(_)) {
             ty.into_owned()
@@ -601,6 +611,10 @@ impl<'a> Program<'a> {
                         def: Def::Class(cl),
                         ..
                     }) if cl.borrow().variants.is_some() => (),
+                    Ok(Found {
+                        def: Def::Alias(alias),
+                        ..
+                    }) if Resolver::new(self).is_enum_alias(&alias) => (),
                     Ok(_) => e0000(
                         at,
                         &format!("`{}` is not a module or an enum", import.path.name()),

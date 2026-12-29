@@ -55,6 +55,7 @@ e2e_tests! {
     collections,
     comment,
     compare,
+    constant,
     control,
     debug,
     deep_stack,
@@ -76,6 +77,8 @@ e2e_tests! {
     fs,
     for_enumerable,
     for_loop,
+    from,
+    generic_trait,
     function,
     generics,
     if_let,
@@ -83,6 +86,8 @@ e2e_tests! {
     iterator,
     iterator_methods,
     json,
+    let_chain,
+    let_else,
     let_pattern,
     #[cfg_attr(not(windows), ignore = "Windows Forms is only available on Windows")]
     inheritance,
@@ -121,6 +126,7 @@ e2e_tests! {
     traits,
     try_op,
     tuple,
+    type_alias,
     type_inference,
     unary,
     unit,
@@ -245,6 +251,67 @@ fn check_panic_at(name: &str, stmt: &str, message: &str, position: &str) {
     assert_eq!(
         stderr.trim_end(),
         format!("panicked at '{message}', {name}.ad:{position}")
+    );
+}
+
+/// `main`が`Err`を返した場合は、エラーを表示して、終了コードが`1`になる
+#[test]
+fn main_result() {
+    let check = |name: &str, source: &str, code: i32, stdout: &str, stderr: &str| {
+        let mut command = compile(name, source);
+        let output = command.stdin(Stdio::null()).output().unwrap();
+        let text = |bytes: &[u8]| String::from_utf8_lossy(bytes).replace("\r\n", "\n");
+        assert_eq!(output.status.code(), Some(code), "{output:?}");
+        assert_eq!(text(&output.stdout), stdout);
+        assert_eq!(text(&output.stderr), stderr);
+    };
+    check(
+        "main_ok",
+        "fn main() -> Result<(), string> { println!(1); Ok(()) }",
+        0,
+        "1\n",
+        "",
+    );
+    let source = r#"
+enum Error { NotFound(string), Stopped }
+type Result = std::result::Result<(), Error>;
+
+impl Display for Error {
+    fn to_string(&self) -> string {
+        match self {
+            Error::NotFound(name) => format!("not found: {name}"),
+            Error::Stopped => "停止しました",
+        }
+    }
+}
+
+struct Guard { name: string }
+impl Drop for Guard { fn drop(&mut self) { println!("drop {}", self.name); } }
+
+fn find(name: string) -> Result { Err(Error::NotFound(name)) }
+fn stop(is_stopped: bool) -> Result { if is_stopped { Err(Error::Stopped) } else { Ok(()) } }
+
+fn main() -> Result {
+    let _guard = Guard { name: "a" };
+    stop(IS_STOPPED)?;
+    find("b")?;
+    println!("not reached");
+    Ok(())
+}
+"#;
+    check(
+        "main_err",
+        &source.replace("IS_STOPPED", "false"),
+        1,
+        "drop a\n",
+        "error: not found: b\n",
+    );
+    check(
+        "main_err_unicode",
+        &source.replace("IS_STOPPED", "true"),
+        1,
+        "drop a\n",
+        "error: 停止しました\n",
     );
 }
 
@@ -514,10 +581,10 @@ fn main() {
 
     let mut bytes = include_bytes!("bytes.bin");
     assert_eq!(bytes.len(), 256);
-    for i in 0..256 { assert_eq!(bytes[i] as i32, i); }
+    for i in 0..<256 { assert_eq!(bytes[i] as i32, i); }
     // 毎回、新しい値になる
     bytes[0] = 1u8;
-    for _ in 0..2 { assert_eq!(include_bytes!("bytes.bin")[0], 0u8); }
+    for _ in 0..<2 { assert_eq!(include_bytes!("bytes.bin")[0], 0u8); }
     assert_eq!(include_bytes!("empty.txt").len(), 0);
 
     let app = App { files: include_dir!("ui"), icon: include_bytes!("./ui/../bytes.bin") };
@@ -1070,7 +1137,7 @@ fn panic_messages_of_time() {
         ("d.add_days(-2147483647)", "the year must be from 1 to 9999"),
         ("d.add_years(2147483647)", "the year must be from 1 to 9999"),
         (
-            "t.add(Duration::from_secs(9000000000))",
+            "let _x = t + Duration::from_secs(9000000000)",
             "the year must be from 1 to 9999",
         ),
         (
@@ -1122,20 +1189,20 @@ fn panic_messages_of_time() {
 fn panic_messages_of_random() {
     for (i, (call, message)) in [
         (
-            "random::range(5..5)",
-            "cannot choose a value from the range `5..5`",
+            "random::range(5..<5)",
+            "cannot choose a value from the range `5..<5`",
         ),
         (
-            "random::range(2..=1)",
-            "cannot choose a value from the range `2..=1`",
+            "random::range(2..<=1)",
+            "cannot choose a value from the range `2..<=1`",
         ),
         (
-            "random::range(0.0 / 0.0..1.0)",
-            "cannot choose a value from the range `NaN..1`",
+            "random::range(0.0 / 0.0..<1.0)",
+            "cannot choose a value from the range `NaN..<1`",
         ),
         (
-            "random::range(0.0..1.0 / 0.0)",
-            "cannot choose a value from the range `0..Infinity`",
+            "random::range(0.0..<1.0 / 0.0)",
+            "cannot choose a value from the range `0..<Infinity`",
         ),
         (
             "random::chance(1.5)",
@@ -1162,8 +1229,8 @@ fn panic_messages_of_random() {
     }
     check_panic_at(
         "panic_random_method",
-        "let mut rng = std::random::Rng::new();\n    rng.range('b'..'a');",
-        "cannot choose a value from the range `b..a`",
+        "let mut rng = std::random::Rng::new();\n    rng.range('b'..<'a');",
+        "cannot choose a value from the range `b..<a`",
         "3:9",
     );
 }
@@ -1243,9 +1310,9 @@ fn panic_messages_of_unwrap() {
     );
     check_panic_at(
         "panic_step_by",
-        "(0..3).step_by(0);",
+        "(0..<3).step_by(0);",
         "the step of `step_by` must be positive",
-        "2:12",
+        "2:13",
     );
 }
 

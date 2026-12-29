@@ -2,7 +2,7 @@
 // 文字列はUTF-16で表されているので、長さや位置は、UTF-16の単位で数える
 
 use crate::io::{self, Error};
-use crate::ops::Range;
+use crate::ops::Bounds;
 use crate::rt;
 use crate::str::FromStr;
 use System::Text::{Encoding, StringBuilder, UTF8Encoding};
@@ -62,12 +62,16 @@ impl string {
     /// Returns the characters whose positions are in `range`, or `None` if `range` is out of range.
     ///
     /// ```rust
-    /// println!("adelie".get(1..3));  // Some(de)
-    /// println!("adelie".get(1..7));  // None
+    /// println!("adelie".get(1..<3));  // Some(de)
+    /// println!("adelie".get(1..<=3));  // Some(del)
+    /// println!("adelie".get(1..<7));  // None
     /// ```
-    pub fn get(&self, range: Range<i32>) -> Option<string> {
-        let Range { start, end } = range;
-        if start < 0 || start > end || self.len() < end { return None; }
+    pub fn get<R: Bounds<Item = i32>>(&self, range: R) -> Option<string> {
+        let (start, end, is_inclusive) = range.bounds();
+        // 終わりを含む場合に、1を足してもオーバーフローしないように、先に調べる
+        if start < 0 || is_inclusive && self.len() <= end { return None; }
+        let end = if is_inclusive { end + 1 } else { end };
+        if start > end || self.len() < end { return None; }
         Some(self.Substring(start, end - start))
     }
 
@@ -173,7 +177,7 @@ impl string {
     pub fn split_whitespace(&self) -> Vec<string> {
         let mut words = Vec::new();
         let mut begin = 0;
-        for i in 0..=self.len() {
+        for i in 0..<=self.len() {
             if i < self.len() && !self.get_Chars(i).is_whitespace() { continue; }
             if begin < i { words.push(self.Substring(begin, i - begin)); }
             begin = i + 1;
@@ -301,9 +305,9 @@ impl char {
             rt::begin_panic("the base must be from 2 to 36: " + radix.to_string(), location);
         }
         let digit = match *self {
-            '0'..='9' => *self as i32 - '0' as i32,
-            'a'..='z' => *self as i32 - 'a' as i32 + 10,
-            'A'..='Z' => *self as i32 - 'A' as i32 + 10,
+            '0'..<='9' => *self as i32 - '0' as i32,
+            'a'..<='z' => *self as i32 - 'a' as i32 + 10,
+            'A'..<='Z' => *self as i32 - 'A' as i32 + 10,
             _ => return None,
         };
         if digit < radix { Some(digit) } else { None }

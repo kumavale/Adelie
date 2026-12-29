@@ -38,7 +38,7 @@ impl<'a> Program<'a> {
         if limit == 0 || *steps > MAX_STEPS || *ty == Type::Unknown || ty.is_too_large() {
             return true;
         }
-        if !ty.is_undecided() {
+        if !ty.is_undecided() && !of_trait.is_undecided() {
             // 調べきれないことは、型推論が終わってから報告する
             let found = self.check_implemented(ty, of_trait);
             return found.map_or_else(
@@ -46,7 +46,7 @@ impl<'a> Program<'a> {
                 |_| true,
             );
         }
-        self.find_bound(ty, of_trait).is_some()
+        !self.find_bounds(ty, of_trait, false).is_empty()
             || self
                 .matched_impls(&RRType::new(ty.clone()), of_trait)
                 .iter()
@@ -58,7 +58,7 @@ impl<'a> Program<'a> {
     fn matched_impls(&self, ty: &RRType, of_trait: &Type) -> Vec<Matched<'_, 'a>> {
         self.impls_of(of_trait)
             .filter(|im| !im.is_automatic())
-            .filter_map(|im| Some((im, im.matches(ty, false)?)))
+            .filter_map(|im| Some((im, im.matches(ty, of_trait, false)?)))
             .collect()
     }
 
@@ -67,7 +67,7 @@ impl<'a> Program<'a> {
         im.bounds.iter().all(|Bound { ty, of_trait, .. }| {
             self.may_implement_within(
                 &substitute(ty, args).get_type(),
-                &of_trait.get_type(),
+                &substitute(of_trait, args).get_type(),
                 limit - 1,
                 steps,
             )
@@ -75,7 +75,7 @@ impl<'a> Program<'a> {
     }
 
     /// `ty`型の`of_trait`の関連型を、型推論が終わる前に調べる。まだ分からない部分は`Type::Unknown`になる。
-    /// 当てはまる`impl`が1つに決まらない場合は`None`。
+    /// 当てはまる`impl`が1つに決まらない場合は`None`。1つに決まる場合は、`of_trait`の型引数も、その`impl`から決める。
     /// `is_last`の場合は、`ty`型の決まっていない部分を、当てはまる`impl`から決める
     pub fn infer_assoc_types(
         &self,
@@ -95,13 +95,29 @@ impl<'a> Program<'a> {
         inference: &mut Inference,
     ) -> Option<Vec<RRType>> {
         let actual = ty.get_type();
-        if limit == 0 || matches!(actual, Type::Unknown | Type::Never) || actual.is_too_large() {
+        if limit == 0
+            || matches!(actual, Type::Unknown | Type::Never)
+            || actual.is_too_large()
+            || of_trait.is_too_large()
+        {
             return None;
         }
-        if let Some(found) = self.find_bound(&actual, of_trait) {
-            return Some(found.assoc);
+        let trait_args = of_trait.type_args();
+        let mut bounds = self.find_bounds(&actual, of_trait, false);
+        if let Some((found, implementation)) = bounds.pop() {
+            if !bounds.is_empty() {
+                return None;
+            }
+            for (expect, actual) in found.type_args().iter().zip(&trait_args) {
+                type_inference_both(self, expect, actual);
+            }
+            return Some(implementation.assoc);
         }
-        let is_known = |(other, tr, _): &&(RRType, Type, _)| other.is_same(ty) && tr == of_trait;
+        let is_known = |(other, tr, _): &&(RRType, Type, _)| {
+            other.is_same(ty)
+                && tr.is_same_definition(of_trait)
+                && (tr.type_args().iter().zip(&trait_args)).all(|(l, r)| l.is_same(r))
+        };
         if let Some((_, _, assoc)) = inference.found.iter().find(is_known) {
             return Some(assoc.clone());
         }
@@ -117,18 +133,24 @@ impl<'a> Program<'a> {
         if is_last {
             type_inference_both(self, &substitute(&im.self_ty, &args), ty);
         }
+        for (expect, actual) in im.trait_params(of_trait) {
+            type_inference_both(self, &substitute(&expect, &args), &actual);
+        }
         let assoc = im.assoc_types(&*self.find_trait(of_trait)?);
         let mut visited = im
             .bounds
             .iter()
-            .map(|bound| bound.assoc.is_empty() && !is_last)
+            .map(|bound| {
+                let has_args = !bound.of_trait.get_type().type_args().is_empty();
+                bound.assoc.is_empty() && !has_args && !is_last
+            })
             .collect::<Vec<_>>();
         while let Some(i) = im.next_bound(&args, &visited) {
             visited[i] = true;
             let bound = &im.bounds[i];
             let found = self.infer_assoc_types_within(
                 &substitute(&bound.ty, &args),
-                &bound.of_trait.get_type(),
+                &substitute(&bound.of_trait, &args).get_type(),
                 is_last,
                 limit - 1,
                 inference,
@@ -155,8 +177,19 @@ impl<'a> Program<'a> {
             Type::Float(Float::F) => vec![Type::Float(Float::F32)],
             _ => return None,
         };
-        let is_implemented = |ty: &Type| self.check_implemented(ty, of_trait).is_ok();
-        if is_implemented(ty) {
+        let is_implemented = |ty: &Type| {
+            if of_trait.is_undecided() {
+                // トレイトの型引数は、まだ決まっていない
+                self.may_implement(ty, of_trait)
+            } else {
+                self.check_implemented(ty, of_trait).is_ok()
+            }
+        };
+        let default = match ty {
+            Type::Float(_) => Type::Float(Float::F64),
+            _ => Type::Numeric(Numeric::I32),
+        };
+        if is_implemented(&default) {
             return None;
         }
         let long = Type::Numeric(Numeric::I64);

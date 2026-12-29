@@ -317,10 +317,20 @@ pub(super) fn gen_il_store_element(
 
 /// フィールドのない`enum`の値を積む命令
 pub(super) fn enum_value(p: &Program, ed: &EnumDef, field: &EnumObject) -> Inst {
-    if p.enum_repr(&ed.ty()).is_long() {
-        Inst::LdcI8(field.value)
+    integer_inst(p, &ed.ty(), field.value.into())
+}
+
+/// ILで整数になる、`ty`型の値を積む命令。符号のない大きな値は、同じビットの負の数で書く
+pub(super) fn integer_inst(p: &Program, ty: &Type, num: i128) -> Inst {
+    let is_long = match ty {
+        Type::Numeric(ty) => ty.is_long(),
+        Type::Enum(..) => p.enum_repr(ty).is_long(),
+        _ => false,
+    };
+    if is_long {
+        Inst::LdcI8(num as i64)
     } else {
-        Inst::LdcI4(field.value as i32)
+        Inst::LdcI4(num as i32)
     }
 }
 
@@ -331,6 +341,7 @@ pub(super) fn gen_il_path(token: &[Token], p: &Program, value: PathValue) -> Res
             Ok(RRType::new(ed.ty()))
         }
         PathValue::Constructor(constructor) => gen_il_call(token, p, constructor, vec![]),
+        PathValue::Constant(_) => unreachable!("`gen_il_constant`で処理している"),
         PathValue::StaticField(field) => {
             if field.owner.has_unknown() {
                 e0000(

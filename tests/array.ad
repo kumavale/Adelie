@@ -148,7 +148,7 @@ fn jumps() {
         let _a = [1, 2, if true { break; } else { 3 }];
     }
     let mut total = 0;
-    for i in 0..3 {
+    for i in 0..<3 {
         let a = [[i; 2], [if i == 1 { continue; } else { i }, 2]];
         total += a[1][0];
     }

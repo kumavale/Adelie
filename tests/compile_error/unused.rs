@@ -42,7 +42,7 @@ fn let_statements() {
 
 #[test]
 fn patterns() {
-    check_unused("fn main() { for i in 0..3 {} }", &[("i", "1:17")]);
+    check_unused("fn main() { for i in 0..<3 {} }", &[("i", "1:17")]);
     check_unused(
         "fn main() { let (a, mut b) = (1, 2); }",
         &[("a", "1:18"), ("b", "1:25")],

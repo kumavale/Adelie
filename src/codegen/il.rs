@@ -370,6 +370,8 @@ pub enum IlFuncKind {
     Virtual,
     /// `System.Object`の、指定した名前のメソッドの実装
     Object(&'static str),
+    /// 静的なフィールドに、最初の値を入れる関数
+    Initializer,
 }
 
 #[derive(Clone, Debug)]
@@ -401,6 +403,7 @@ impl IlFunc {
             (IlFuncKind::Virtual | IlFuncKind::Object(_), _) => {
                 "public hidebysig newslot virtual final instance"
             }
+            (IlFuncKind::Initializer, _) => "private hidebysig specialname rtspecialname static",
         };
         let inline = if self.is_inline {
             " aggressiveinlining"

@@ -34,7 +34,7 @@
 use crate::exception::catch;
 use crate::fmt::{Debug, Formatter};
 use crate::hash::{Hash, Hasher};
-use crate::ops::{Add, Sub};
+use crate::ops::{Add, Div, Mul, Sub};
 use crate::rt;
 use crate::str::{FromStr, ParseError, ParseErrorKind};
 use System::{DateOnly, DateTimeKind, DateTimeOffset, TimeOnly, TimeSpan, TimeZoneInfo};
@@ -52,6 +52,8 @@ use System::Globalization::CultureInfo;
 ///     println!("{total:?}");  // 90.5s
 /// }
 /// ```
+///
+/// It can also be multiplied and divided by an `i32`, such as `Duration::from_millis(100) * 3`.
 ///
 /// It cannot be negative. If the right side of `-` is longer, it `panic!`s.
 #[derive(Copy, Clone, Default, Eq, Hash, Ord)]
@@ -144,6 +146,22 @@ impl Sub for Duration {
     }
 }
 
+impl Mul<i32> for Duration {
+    fn mul(self, count: i32) -> Duration {
+        if count < 0 || count > 0 && self.nanos > i64::MAX / count as i64 {
+            panic!("the product of the duration is negative or too long: {self:?} * {count}");
+        }
+        Duration { nanos: self.nanos * count as i64 }
+    }
+}
+
+impl Div<i32> for Duration {
+    fn div(self, count: i32) -> Duration {
+        if count <= 0 { panic!("a duration can be divided only by a positive number: {self:?} / {count}"); }
+        Duration { nanos: self.nanos / count as i64 }
+    }
+}
+
 /// `1.5s`や`20ms`のように、1以上になる最も大きい単位で表示する
 impl Debug for Duration {
     fn fmt(&self, f: &mut Formatter) {
@@ -193,6 +211,18 @@ impl Instant {
 /// `Z` means the offset `+00:00`.
 ///
 /// The year is from 1 to 9999, and the smallest unit is 100 nanoseconds.
+///
+/// A [`Duration`](#duration) can be added and subtracted. The offset does not change. If the year is not from 1 to 9999,
+/// it `panic!`s.
+///
+/// ```rust
+/// use std::time::{DateTime, Duration};
+///
+/// fn main() {
+///     let start: DateTime = "2026-12-31T23:00:00Z".parse().unwrap();
+///     println!(start + Duration::from_secs(2 * 60 * 60));  // 2027-01-01T01:00:00Z
+/// }
+/// ```
 #[derive(Copy, Clone)]
 pub struct DateTime { value: DateTimeOffset }
 
@@ -291,31 +321,11 @@ impl DateTime {
         DateTime { value: self.value.AddTicks(-(self.value.get_Ticks() % 10000000)) }
     }
 
-    /// Returns the point in time after `duration`. The offset does not change. If the year exceeds 9999, it `panic!`s.
-    ///
-    /// ```rust
-    /// use std::time::{DateTime, Duration};
-    ///
-    /// fn main() {
-    ///     let start: DateTime = "2026-12-31T23:00:00Z".parse().unwrap();
-    ///     println!(start.add(Duration::from_secs(2 * 60 * 60)));  // 2027-01-01T01:00:00Z
-    /// }
-    /// ```
-    pub fn add(&self, #[caller_location] location: string, duration: Duration) -> DateTime {
-        self.add_ticks(location, duration.nanos / 100)
-    }
-
-    /// Returns the point in time before `duration`. The offset does not change. If the year becomes smaller than 1, it
-    /// `panic!`s.
-    pub fn sub(&self, #[caller_location] location: string, duration: Duration) -> DateTime {
-        self.add_ticks(location, -(duration.nanos / 100))
-    }
-
-    fn add_ticks(&self, location: string, ticks: i64) -> DateTime {
+    fn add_ticks(&self, ticks: i64) -> DateTime {
         let value = self.value;
         match catch(|| value.AddTicks(ticks)) {
             Ok(value) => DateTime { value },
-            Err(_) => rt::begin_panic("the year must be from 1 to 9999", location),
+            Err(_) => panic!("the year must be from 1 to 9999"),
         }
     }
 
@@ -339,6 +349,14 @@ impl DateTime {
         let duration = Duration::from_units(location, ticks.abs(), 100);
         if ticks < 0 { Err(duration) } else { Ok(duration) }
     }
+}
+
+impl Add<Duration> for DateTime {
+    fn add(self, duration: Duration) -> DateTime { self.add_ticks(duration.nanos / 100) }
+}
+
+impl Sub<Duration> for DateTime {
+    fn sub(self, duration: Duration) -> DateTime { self.add_ticks(-(duration.nanos / 100)) }
 }
 
 impl Display for DateTime {
@@ -564,7 +582,7 @@ impl Reader {
     /// `count`桁の整数
     fn number(&mut self, count: i32) -> Option<i32> {
         let mut value = 0;
-        for _ in 0..count {
+        for _ in 0..<count {
             value = value * 10 + self.next().filter(|c| c.is_ascii_digit())? as i32 - '0' as i32;
         }
         Some(value)

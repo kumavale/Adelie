@@ -1,10 +1,11 @@
 //! 型がトレイトを実装していない場合の、エラーの説明
 
+use crate::error::list;
 use crate::program::Program;
 use crate::program::class::ClassKind;
 use crate::program::traits::search::{Reason, Unsatisfied};
 use crate::program::traits::{StdTrait, TraitDef};
-use crate::program::types::Type;
+use crate::program::types::{RRType, Type};
 use crate::standard::is_std;
 use std::rc::Rc;
 
@@ -40,7 +41,10 @@ impl<'a> Program<'a> {
             .iter()
             .filter(is_known)
             .filter(is_suggested)
-            .find_map(|tr| self.suggest_impl(ty, &tr.ty()))
+            .find_map(|tr| {
+                let of_trait = tr.instantiate(&RRType::new(ty.clone()), &[]);
+                self.suggest_impl(ty, &of_trait)
+            })
     }
 
     /// 満たしていない条件`causes`を、満たせるようにする方法
@@ -64,6 +68,7 @@ impl<'a> Program<'a> {
             Reason::TooDeep => {
                 // 原因になった条件の型は、とても大きいことがある
                 let Unsatisfied { ty, of_trait, .. } = &causes[causes.len() - 1];
+                let of_trait = self.shown_trait(ty, of_trait);
                 Some(format!(
                     "the implementation of `{of_trait}` for `{ty}` depends on too many other implementations"
                 ))
@@ -99,12 +104,17 @@ impl<'a> Program<'a> {
         }
     }
 
-    /// 調べている場所での、`of_trait`の書き方
-    fn usable_name(&self, of_trait: &Type) -> String {
+    /// 調べている場所での、`ty`型が実装する`of_trait`の書き方
+    fn usable_name(&self, ty: &Type, of_trait: &Type) -> String {
         let hidden = self.find_trait(of_trait).filter(|tr| {
             is_std(&tr.path) && !self.is_trait_in_scope(tr, &self.current_mod.borrow())
         });
-        hidden.map_or_else(|| of_trait.to_string(), |tr| tr.import_path())
+        match (hidden, self.shown_trait(ty, of_trait)) {
+            (Some(tr), Type::Trait(path, _, args)) => {
+                Type::Trait(path, tr.import_path(), args).to_string()
+            }
+            (_, of_trait) => of_trait.to_string(),
+        }
     }
 
     /// 他のモジュールでは実装できない、標準ライブラリの中だけのトレイトの場合は、実装している型の一覧
@@ -120,14 +130,9 @@ impl<'a> Program<'a> {
         }
         let types = self
             .impls_of(of_trait)
-            .map(|im| format!("`{}`", im.self_ty.get_type()))
+            .map(|im| im.self_ty.get_type())
             .collect::<Vec<_>>();
-        let (last, others) = types.split_last()?;
-        Some(if others.is_empty() {
-            last.clone()
-        } else {
-            format!("{} and {last}", others.join(", "))
-        })
+        (!types.is_empty()).then(|| list(&types, "and"))
     }
 
     /// `ty`型で`of_trait`を使えるようにする方法
@@ -150,10 +155,13 @@ impl<'a> Program<'a> {
             ),
             Type::Param(_) => Some(format!(
                 "add a bound to the generic parameter: `{ty}: {}`",
-                self.usable_name(of_trait)
+                with_literal_types(&self.usable_name(ty, of_trait))
             )),
             Type::Class(ClassKind::Struct, None, path, name, ..) | Type::Enum(None, path, name)
-                if !is_std(path) && of_std.is_some_and(StdTrait::is_derivable) =>
+                if !is_std(path)
+                    && of_std.is_some_and(|of_std| {
+                        of_std.is_derivable() && of_std != StdTrait::From
+                    }) =>
             {
                 let needs_eq = of_std == Some(StdTrait::Ord) && !self.implements(ty, StdTrait::Eq);
                 Some(format!(
@@ -178,16 +186,16 @@ impl<'a> Program<'a> {
             | Type::Owned(_)
                 if of_std != Some(StdTrait::Copy) =>
             {
-                let ty = ty
-                    .to_string()
-                    .replace("{integer}", "i32")
-                    .replace("{float}", "f64");
-                Some(format!(
-                    "implement the trait: `impl {} for {ty} {{ .. }}`",
-                    self.usable_name(of_trait)
-                ))
+                let of_trait = self.usable_name(ty, of_trait);
+                let header = with_literal_types(&format!("impl {of_trait} for {ty}"));
+                Some(format!("implement the trait: `{header} {{ .. }}`"))
             }
             _ => None,
         }
     }
+}
+
+/// 型の決まっていないリテラルの型を、プログラムに書ける型に置き換える
+fn with_literal_types(text: &str) -> String {
+    text.replace("{integer}", "i32").replace("{float}", "f64")
 }

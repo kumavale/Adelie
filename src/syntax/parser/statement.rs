@@ -11,11 +11,12 @@
 //!     `;`
 //!   | UseDeclaration
 //!   | Function
+//!   | ConstantItem
 //!   | LetStatement
 //!   | ExpressionStatement
 //! LetStatement :
 //!     `let` `mut` ? IDENTIFIER ( `:` Type ) ? ( `=` Expression ) ? `;`
-//!   | `let` PatternWithoutOr ( `:` Type ) ? `=` Expression `;`
+//!   | `let` PatternWithoutOr ( `:` Type ) ? `=` Expression ( `else` BlockExpression ) ? `;`
 //! ExpressionStatement :
 //!     ExpressionWithoutBlock `;`
 //!   | ExpressionWithBlock `;` ?
@@ -25,6 +26,7 @@
 
 use crate::analysis::unused::NamedVariable;
 use crate::error::{Location, e0000, e0001};
+use crate::program::function::Function;
 use crate::program::namespace::{Visibility, block_name};
 use crate::program::object::{Object, ObjectKind, ignored_name};
 use crate::program::types::{RRType, Type};
@@ -36,7 +38,8 @@ use crate::syntax::builder::{
 };
 use crate::syntax::item::{Item, ItemKind};
 use crate::syntax::keyword::Keyword;
-use crate::syntax::parser::Parser;
+use crate::syntax::parser::condition::new_exit_node;
+use crate::syntax::parser::{Loop, Parser};
 use crate::syntax::pattern::MatchKind;
 use crate::syntax::token::{Delimiter, Token, TokenKind};
 use std::cell::RefCell;
@@ -82,7 +85,7 @@ impl<'a> Parser<'a> {
         new_block_node(stmts, &self.tokens[begin..self.idx])
     }
 
-    /// 解析を始めるブロックにある関数の名前と、`use`があるか。取り込んだ名前と関数は、それより前でも使える
+    /// 解析を始めるブロックにある関数と定数の名前と、`use`があるか。取り込んだ名前と関数は、それより前でも使える
     fn find_items(&self) -> (Vec<String>, bool) {
         let mut functions = vec![];
         let mut has_use = false;
@@ -91,6 +94,9 @@ impl<'a> Parser<'a> {
             match token.kind {
                 TokenKind::Keyword(Keyword::Use) if depth == 0 => has_use = true,
                 TokenKind::Keyword(Keyword::Fn) if depth == 0 && self.is_item_fn(i) => {
+                    functions.push(self.tokens[i + 1].kind.to_string());
+                }
+                TokenKind::Identifier(_) if depth == 0 && self.is_const(i) => {
                     functions.push(self.tokens[i + 1].kind.to_string());
                 }
                 TokenKind::OpenDelim(Delimiter::Brace) => depth += 1,
@@ -110,30 +116,12 @@ impl<'a> Parser<'a> {
         )
     }
 
-    /// 関数の中に書いた関数。`fn`は、既に読んでいる。外側の関数の変数、型引数、`Self`は使えない
-    fn parse_local_fn(&mut self) {
+    /// 関数の中に書いた関数か定数。`fn`か`const`は、既に読んでいる。外側の関数の変数、型引数、`Self`は使えない
+    fn parse_local_item(&mut self, parse: fn(&mut Self) -> Function<'a>) {
         let begin = self.idx - 1;
-        let outer_names = self.outer_names.clone();
-        for scope in &self.functions {
-            let symbol_table = scope.func.symbol_table.borrow();
-            let variables = symbol_table.scopes.iter().flatten();
-            self.outer_names
-                .extend(variables.map(|obj| obj.borrow().name.clone()));
-        }
-        let type_params = std::mem::take(&mut self.type_params);
-        self.outer_names
-            .extend(type_params.iter().map(|param| param.name.clone()));
-        let functions = std::mem::take(&mut self.functions);
-        let loops = std::mem::take(&mut self.loops);
-        let item_blocks = std::mem::take(&mut self.item_blocks);
         let current_impl = self.current_impl.take();
-        let func = self.parse_item_fn();
+        let func = self.isolated(parse);
         self.current_impl = current_impl;
-        self.item_blocks = item_blocks;
-        self.loops = loops;
-        self.functions = functions;
-        self.type_params = type_params;
-        self.outer_names = outer_names;
         let item = Item {
             attrs: vec![],
             vis: Visibility::within(&self.current_mod),
@@ -165,7 +153,13 @@ impl<'a> Parser<'a> {
             new_empty_node()
         } else if self.check(TokenKind::Keyword(Keyword::Fn)) && self.is_item_fn(self.idx) {
             self.bump();
-            self.parse_local_fn();
+            self.parse_local_item(Self::parse_item_fn);
+            Node {
+                token: &self.tokens[begin..self.idx],
+                ..new_empty_node()
+            }
+        } else if self.eat_const() {
+            self.parse_local_item(Self::parse_item_const);
             Node {
                 token: &self.tokens[begin..self.idx],
                 ..new_empty_node()
@@ -180,6 +174,9 @@ impl<'a> Parser<'a> {
             | Keyword::Extern,
         ) = self.token_kind()
         {
+            self.skip_unsupported_item();
+            new_empty_node()
+        } else if self.is_type_alias() {
             self.skip_unsupported_item();
             new_empty_node()
         } else {
@@ -213,8 +210,9 @@ impl<'a> Parser<'a> {
         let message = format!("`{}` cannot be used in a function", self.token_kind());
         e0000(self.here(), &message);
         if self.eat_keyword(Keyword::Pub) {
-            self.prev()
-                .help("functions in a function can be used only in the same block");
+            self.prev().help(
+                "the functions and constants in a function can be used only in the same block",
+            );
             return;
         }
         self.here().help("move it out of the function");
@@ -249,6 +247,16 @@ impl<'a> Parser<'a> {
         let token = &self.tokens[begin..self.idx];
         // 初期値の中では、まだこの変数を使えない
         let init = self.eat(TokenKind::Assign).then(|| self.parse_expr());
+        if init.is_some() && self.check(TokenKind::Keyword(Keyword::Else)) {
+            e0000(
+                self.here(),
+                "a variable matches all of the values, so the `else` block is never used",
+            );
+            self.here()
+                .help("write a pattern: `let Some(x) = .. else { return };`");
+            self.bump();
+            self.parse_braces();
+        }
         let obj = self.declare_local(ident, ty, is_mutable);
         self.name_variable(order, &obj, name, false);
         self.expect(TokenKind::Semi);
@@ -279,16 +287,16 @@ impl<'a> Parser<'a> {
             return new_empty_node();
         }
         let init = self.parse_expr();
+        // `else`の中では、パターンの変数を使えない
+        let els = self.eat_keyword(Keyword::Else).then(|| self.parse_braces());
         self.declare_variables(variables);
-        if self.eat_keyword(Keyword::Else) {
-            e0000(self.prev(), "`let` with `else` is not supported yet");
-            self.prev().help(
-                "use `match`, such as `let x = match value { Some(x) => x, None => return };`",
-            );
-            self.skip_until(self.idx, |kind| *kind == TokenKind::Semi);
-        }
         self.expect(TokenKind::Semi);
-        new_let_pattern_node(MatchKind::Let, pattern, ty, init, token)
+        let kind = if els.is_some() {
+            MatchKind::LetElse
+        } else {
+            MatchKind::Let
+        };
+        new_let_pattern_node(kind, pattern, ty, init, els, token)
     }
 
     /// `let`の、変数の名前かパターンの後ろに書いた型
@@ -356,6 +364,7 @@ impl<'a> Parser<'a> {
     pub(super) fn parse_jump_expr(&mut self) -> Node<'a> {
         let begin = self.idx - 1;
         let keyword = &self.tokens[begin].kind;
+        let is_break = *keyword == TokenKind::Keyword(Keyword::Break);
         let label = if let TokenKind::Label(name) = self.token_kind() {
             self.bump();
             Some(name.as_str())
@@ -363,22 +372,18 @@ impl<'a> Parser<'a> {
             None
         };
         let token = &self.tokens[begin..self.idx];
-        if !matches!(
-            self.token_kind(),
-            TokenKind::Semi
-                | TokenKind::Comma
-                | TokenKind::CloseDelim(Delimiter::Brace)
-                | TokenKind::Eof
-        ) {
-            self.report_jump_value(keyword, label);
+        if label.is_none() && self.report_name_of_label(keyword) {
             return new_empty_node();
         }
-        let Some(target) = self
-            .loops
-            .iter_mut()
-            .rev()
-            .find(|target| label.is_none() || target.label == label)
-        else {
+        let has_value = !matches!(
+            self.token_kind(),
+            TokenKind::Semi | TokenKind::Comma | TokenKind::CloseDelim(_) | TokenKind::Eof
+        );
+        let value_begin = self.idx;
+        let value = has_value.then(|| self.parse_expr());
+        let value_token = &self.tokens[value_begin..self.idx];
+        let is_target = |target: &Loop| label.is_none() || target.label == label;
+        let Some(position) = self.loops.iter().rposition(is_target) else {
             let at = Location::new(&self.errors, token);
             match label {
                 Some(label) => {
@@ -408,6 +413,8 @@ impl<'a> Parser<'a> {
             }
             return new_empty_node();
         };
+        let target = &self.loops[position];
+        let loop_seq = target.loop_seq;
         if target.is_condition {
             e0000(
                 Location::new(&self.errors, token),
@@ -415,37 +422,50 @@ impl<'a> Parser<'a> {
             );
             return new_empty_node();
         }
-        if *keyword == TokenKind::Keyword(Keyword::Continue) {
-            return new_continue_node(target.loop_seq, token);
+        if has_value && !(is_break && target.is_endless) {
+            let at = Location::new(&self.errors, value_token);
+            if is_break {
+                e0000(at, "only `loop` can return a value with `break`");
+                at.help(
+                    "`while` and `for` may also end without `break`: assign the value to a variable, or use `loop`",
+                );
+            } else {
+                e0000(at, "`continue` cannot have a value");
+            }
+            return new_empty_node();
         }
-        target.has_break = true;
-        new_break_node(target.loop_seq, token)
+        if !is_break {
+            return new_continue_node(loop_seq, token);
+        }
+        self.loops[position].has_break = true;
+        let Some(value) = value else {
+            self.loops[position].plain_break.get_or_insert(token);
+            return new_break_node(loop_seq, token);
+        };
+        let result = match &self.loops[position].result {
+            Some(result) => Rc::clone(result),
+            None => {
+                let result = self.declare_operand();
+                self.loops[position].result = Some(Rc::clone(&result));
+                result
+            }
+        };
+        new_exit_node(&result, value, loop_seq, &self.tokens[begin..self.idx])
     }
 
-    /// `break`や`continue`の後ろに書いた、ラベル以外のものを報告して、読み飛ばす
-    fn report_jump_value(&mut self, keyword: &TokenKind, label: Option<&str>) {
-        let begin = self.idx;
-        self.parse_expr();
-        let at = self.at(begin..self.idx.max(begin + 1));
-        let name = match &self.tokens[begin..self.idx] {
-            [
-                Token {
-                    kind: TokenKind::Identifier(name),
-                    ..
-                },
-            ] if label.is_none() => Some(name.as_str()),
-            _ => None,
+    /// `break`か`continue`の後ろに、ラベルの名前を`'`なしで書いた場合は、エラーを報告する
+    fn report_name_of_label(&mut self, keyword: &TokenKind) -> bool {
+        let TokenKind::Identifier(name) = self.token_kind() else {
+            return false;
         };
-        if let Some(name) = name
-            && self.loops.iter().any(|target| target.label == Some(name))
-        {
-            e0000(at, &format!("expected a label, found `{name}`"));
-            at.help(&format!("write the label with `'`: `{keyword} '{name}`"));
-        } else if *keyword == TokenKind::Keyword(Keyword::Continue) {
-            e0000(at, "`continue` cannot have a value");
-        } else {
-            // TODO: `break EXPR`, `break 'label EXPR`
-            e0000(at, "`break` with a value is not supported yet");
+        let is_label = self.loops.iter().any(|target| target.label == Some(name))
+            && self.find_nearest_variable(name).is_none();
+        if is_label {
+            e0000(self.here(), &format!("expected a label, found `{name}`"));
+            self.here()
+                .help(&format!("write the label with `'`: `{keyword} '{name}`"));
+            self.bump();
         }
+        is_label
     }
 }

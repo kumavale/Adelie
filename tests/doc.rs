@@ -417,6 +417,91 @@ Not in the table"
     );
 }
 
+/// 型の別名
+#[test]
+fn type_aliases() {
+    let source = r#"
+use std::collections::HashMap;
+/// Names and scores
+pub type Scores<T> = HashMap<string, T>;
+type Hidden = i32;
+/// Not shown
+impl Clone for Hidden { fn clone(&self) -> Self { 1 } }
+"#;
+    assert_eq!(
+        index("type_aliases", source),
+        "# main
+
+## `Scores`
+
+```rust,ignore
+pub type Scores<T> = HashMap<string, T>;
+```
+
+Names and scores"
+    );
+}
+
+/// 定数。長い値は省略する
+#[test]
+fn constants() {
+    let source = r#"
+/// First
+pub const MAX: i32 = 100;
+const HIDDEN: i32 = 1;
+pub const TABLE: [i32; 2] = [
+    1,
+    2,
+];
+pub struct Point { pub x: i32 }
+impl Point {
+    /// The origin
+    pub const ORIGIN: Point = Point { x: 0 };
+    const HIDDEN: i32 = 1;
+}
+"#;
+    assert_eq!(
+        index("constants", source),
+        "# main
+
+| Item | Description |
+| :-- | :-- |
+| [`MAX`](#max) | First |
+| [`TABLE`](#table) |  |
+| [`Point`](#point) |  |
+
+## `MAX`
+
+```rust,ignore
+pub const MAX: i32 = 100;
+```
+
+First
+
+## `TABLE`
+
+```rust,ignore
+pub const TABLE: [i32; 2] = ..;
+```
+
+## `Point`
+
+```rust,ignore
+pub struct Point {
+    pub x: i32,
+}
+```
+
+### `Point::ORIGIN`
+
+```rust,ignore
+pub const ORIGIN: Point = Point { x: 0 };
+```
+
+The origin"
+    );
+}
+
 /// mdBookに、関係のないファイルを読ませない
 #[test]
 fn mdbook_includes() {

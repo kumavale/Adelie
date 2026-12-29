@@ -1,6 +1,10 @@
 //! 構文解析
 
+mod alias;
+mod assign;
 pub mod attribute;
+mod condition;
+mod constant;
 mod control;
 mod expr;
 mod format;
@@ -15,6 +19,7 @@ mod traits;
 mod types;
 
 use crate::analysis::unused::NamedVariable;
+use crate::codegen::constant::evaluate_constants;
 use crate::embed::Embedder;
 use crate::error::{Errors, FatalError, Location, e0000, e0001, e0003};
 use crate::program::Program;
@@ -23,9 +28,10 @@ use crate::program::class::Impl;
 use crate::program::dll::Dll;
 use crate::program::function::{Capture, Function};
 use crate::program::namespace::{Import, Visibility};
+use crate::program::object::Object;
 use crate::program::resolve::named_type::NamedType;
 use crate::program::traits::TraitImpl;
-use crate::program::types::{RRType, Type, TypeParam};
+use crate::program::types::{ArrayLen, RRType, Type, TypeParam};
 use crate::source::Source;
 use crate::standard::STD_MODULE;
 use crate::syntax::ast::{Node, NodeKind, Path};
@@ -57,6 +63,10 @@ pub struct Parser<'a> {
     local_items: Vec<(Vec<String>, Item<'a>)>, // 関数の中に書いた関数と、書いたブロック
     item_blocks: Vec<ItemBlock>, // 解析中の、`use`か関数があるブロック。関数の中の関数の、外側のものは含まない
     used_outer_names: Vec<OuterName<'a>>,
+    /// リテラルではない、配列の長さを計算する定数。全てのファイルを解析した後で計算する
+    array_lens: Vec<(ArrayLen, Rc<Function<'a>>)>,
+    /// エントリーポイントの`main`に書いた、戻り値の型
+    main_rettype: &'a [Token],
     current_impl: Option<Impl<'a>>,
     current_class: Vec<String>,
     current_mod: Vec<String>, // `extern`の中の場合は`FOREIGN_MODULE`、`use`か関数があるブロックの中の場合は`block_name`を含む
@@ -68,6 +78,8 @@ pub struct Parser<'a> {
     is_derived: bool, // `#[derive(..)]`から作ったソースか
     foreign_reference: Option<Dll>,
     named_types: Vec<NamedType<'a>>,
+    /// トレイトの型引数の、既定の型の中で使った型。トレイトの名前を調べる前に、置き換えておく
+    default_types: Vec<NamedType<'a>>,
     type_params: Vec<TypeParam>, // 解析中の場所で使える型引数。型のもの、関数のものの順番になる
     assoc_types: Vec<AssocType<'a>>, // 解析中の関数か、`impl`の関数以外の部分に書いた、`I::Item`
     structs: Vec<(Type, &'a [Token])>, // 定義した構造体と、その名前
@@ -118,9 +130,34 @@ struct Link<'a> {
 struct Loop<'a> {
     loop_seq: usize,
     label: Option<&'a str>,
+    /// `break`で値を返せる、`loop { .. }`か
+    is_endless: bool,
     has_break: bool,
     /// ループの条件を解析しているか
     is_condition: bool,
+    /// `break`で返す値を入れる変数
+    result: Option<Rc<RefCell<Object>>>,
+    /// 値を書いていない`break`
+    plain_break: Option<&'a [Token]>,
+}
+
+/// ループを区別する番号。`seq!`は、書いた場所ごとに別々に数えるので、他の場所には書かない
+fn next_loop_seq() -> usize {
+    crate::seq!()
+}
+
+impl<'a> Loop<'a> {
+    fn new(loop_seq: usize, label: Option<&'a str>) -> Self {
+        Loop {
+            loop_seq,
+            label,
+            is_endless: false,
+            has_break: false,
+            is_condition: false,
+            result: None,
+            plain_break: None,
+        }
+    }
 }
 
 impl<'a> Parser<'a> {
@@ -136,6 +173,8 @@ impl<'a> Parser<'a> {
             local_items: vec![],
             item_blocks: vec![],
             used_outer_names: vec![],
+            array_lens: vec![],
+            main_rettype: &[],
             current_impl: None,
             current_class: vec![],
             current_mod: vec![],
@@ -147,6 +186,7 @@ impl<'a> Parser<'a> {
             is_derived: false,
             foreign_reference: None,
             named_types: vec![],
+            default_types: vec![],
             type_params: vec![],
             assoc_types: vec![],
             structs: vec![],
@@ -208,7 +248,7 @@ impl<'a> Parser<'a> {
         let items = self.parse_items();
         self.register_items(&mut program, items);
         self.check_links(&program);
-        let named_types = std::mem::take(&mut self.named_types);
+        let named_types = self.take_named_types();
         let std_traits = self.parse_std(&mut program);
         for (scope, item) in std::mem::take(&mut self.local_items) {
             program.within_module(&scope, |program| self.register_items(program, vec![item]));
@@ -223,10 +263,15 @@ impl<'a> Parser<'a> {
             .iter()
             .chain(&std_traits)
             .for_each(|named_type| program.resolve_type(named_type));
+        program.check_aliases();
         program.complete_bounds();
         self.check_impls();
         self.check_variable_names(&program);
         self.check_recursive_structs(&program);
+        // 型の誤りがあると、値を計算できない
+        if !self.errors.borrow().any_deny() {
+            evaluate_constants(&program, &std::mem::take(&mut self.array_lens));
+        }
         program.check_traits(false);
         self.check_main(&program);
         program.variables = std::mem::take(&mut self.variables);
@@ -246,11 +291,18 @@ impl<'a> Parser<'a> {
         // 標準ライブラリと同じ`impl`があれば、プログラムの方に報告する
         program.trait_impls = std::mem::take(&mut self.trait_impls);
         program.trait_impls.extend(own_impls);
-        let (traits, types) = std::mem::take(&mut self.named_types)
+        let (traits, types) = self
+            .take_named_types()
             .into_iter()
-            .partition(|named_type| named_type.is_trait);
+            .partition(|named_type| named_type.implementor.is_some());
         program.set_std_types(types);
         traits
+    }
+
+    fn take_named_types(&mut self) -> Vec<NamedType<'a>> {
+        let mut types = std::mem::take(&mut self.default_types);
+        types.append(&mut self.named_types);
+        types
     }
 
     /// エラーを報告する場所
@@ -269,6 +321,33 @@ impl<'a> Parser<'a> {
     /// 最後に読んだトークンの場所
     fn prev(&self) -> Location<'_> {
         self.at(self.idx - 1..self.idx)
+    }
+
+    /// 次のトークンが、値の範囲を表す記号か。使えない`..=`も、書き方を案内するために含める
+    fn is_range_operator(&self) -> bool {
+        matches!(
+            self.token_kind(),
+            TokenKind::DotDot | TokenKind::DotDotLt | TokenKind::DotDotLe | TokenKind::DotDotEq
+        )
+    }
+
+    /// 終わりの値の前にある、`idx`番目の記号が、終わりを含む範囲を表すか。`..<`と`..<=`以外は、書き方を報告する
+    fn is_inclusive_range(&self, idx: usize) -> bool {
+        let at = self.at(idx..=idx);
+        match self.tokens[idx].kind {
+            TokenKind::DotDotLt => false,
+            TokenKind::DotDotLe => true,
+            TokenKind::DotDotEq => {
+                e0000(at, "`..=` cannot be used for a range");
+                at.help("write `..<=` to include the end");
+                true
+            }
+            _ => {
+                e0000(at, "`..` does not show whether the range includes its end");
+                at.help("write `..<` to exclude the end, or `..<=` to include it");
+                false
+            }
+        }
     }
 
     fn token_kind(&self) -> &'a TokenKind {

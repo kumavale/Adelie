@@ -77,6 +77,57 @@ fn main() {
 }
 ```
 
+## Constants
+
+A value that never changes, and is decided when the program is compiled, can be named with `const`. Unlike variables, constants can be declared outside of functions, and used before the declaration.
+
+```rust
+const WIDTH: i32 = 80;
+const HEIGHT: i32 = WIDTH / 4;
+const TITLE: string = "Adelie " + "0.1";
+const PRIMES: [i32; 4] = [2, 3, 5, 7];
+
+fn main() {
+    println!("{TITLE}: {}", WIDTH * HEIGHT);  // Adelie 0.1: 1600
+    println!(PRIMES[2]);  // 5
+}
+```
+
+- The type cannot be omitted.
+- The name must be in uppercase, such as `MAX_SIZE`, so that constants can be distinguished from variables in [patterns](pattern.md#constants).
+- The value can be made of literals, operators, `as`, other constants, the constants of .NET, and the arrays, tuples, structs and enums that contain them. Functions cannot be called. If the value needs them, write a function that returns the value instead.
+- If the calculation overflows or divides a number by zero, it is a compile error.
+- As with functions, write `pub` to use the constant in other [modules](module.md), and import it with `use`.
+
+Constants can also be declared in functions, and in the `impl` of a type without type parameters.
+
+```rust
+#[derive(Copy)]
+struct Point { x: i32, y: i32 }
+impl Point {
+    pub const ORIGIN: Point = Point { x: 0, y: 0 };
+}
+
+fn main() {
+    const OFFSET: i32 = 10;
+    println!(Point::ORIGIN.x + OFFSET);  // 10
+}
+```
+
+The value is copied each time you use it, so changing the copy does not change the constant. The constant itself cannot be changed. If you only read the elements, or pass a reference such as `&PRIMES`, the value is not copied.
+
+```rust
+const PRIMES: [i32; 4] = [2, 3, 5, 7];
+fn main() {
+    let mut numbers = PRIMES;
+    numbers[0] = 100;
+    println!(PRIMES[0]);  // 2
+    PRIMES[0] = 100;  // compile error
+}
+```
+
+There is no `static`. To share a value that changes, pass it to the functions that need it.
+
 ## Unused variables
 
 If the value of a variable is never used, it is a compile error, because it is probably a mistake. Only assigning values to the variable does not count as using it.
@@ -97,7 +148,7 @@ fn main() {
     let _second = 2;
     println!(first);  // 1
 
-    for _ in 0..2 {
+    for _ in 0..<2 {
         println!("Hello");
     }
 }

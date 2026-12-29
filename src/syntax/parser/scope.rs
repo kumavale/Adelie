@@ -30,7 +30,7 @@ pub(super) struct OuterName<'a> {
 }
 
 impl<'a> Parser<'a> {
-    /// ブロックに入った時に呼び出す。`functions`は、ブロックにある関数の名前
+    /// ブロックに入った時に呼び出す。`functions`は、ブロックにある関数と定数の名前
     pub(super) fn enter_item_block(&mut self, functions: Vec<String>, has_use: bool) {
         let scopes = self.current_fn().symbol_table.borrow().scopes.len();
         self.item_blocks.push(ItemBlock {
@@ -76,6 +76,30 @@ impl<'a> Parser<'a> {
             .collect::<Vec<_>>();
         self.used_outer_names.extend(used);
         Some((depth, obj))
+    }
+
+    /// 関数の中に書いた関数か定数を解析する。`parse`の中では、外側の関数の変数と型引数は使えない
+    pub(super) fn isolated<T>(&mut self, parse: impl FnOnce(&mut Self) -> T) -> T {
+        let outer_names = self.outer_names.clone();
+        for scope in &self.functions {
+            let symbol_table = scope.func.symbol_table.borrow();
+            let variables = symbol_table.scopes.iter().flatten();
+            self.outer_names
+                .extend(variables.map(|obj| obj.borrow().name.clone()));
+        }
+        let type_params = std::mem::take(&mut self.type_params);
+        self.outer_names
+            .extend(type_params.iter().map(|param| param.name.clone()));
+        let functions = std::mem::take(&mut self.functions);
+        let loops = std::mem::take(&mut self.loops);
+        let item_blocks = std::mem::take(&mut self.item_blocks);
+        let result = parse(self);
+        self.item_blocks = item_blocks;
+        self.loops = loops;
+        self.functions = functions;
+        self.type_params = type_params;
+        self.outer_names = outer_names;
+        result
     }
 
     /// 外側の変数と同じ名前の関数などを、`use`で取り込んでいないかを調べる

@@ -23,7 +23,7 @@ pub fn gen_il_builtin(
         Builtin::Assert => gen_il_builtin_assert(token, p, args),
         Builtin::AssertEq => gen_il_builtin_assert_eq(token, p, args, true),
         Builtin::AssertNe => gen_il_builtin_assert_eq(token, p, args, false),
-        Builtin::Dbg => unreachable!(),
+        Builtin::Dbg | Builtin::Matches => unreachable!(),
         Builtin::Eprint => gen_il_eprint(token, p, args, false),
         Builtin::Eprintln => gen_il_eprint(token, p, args, true),
         Builtin::Format => {

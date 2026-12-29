@@ -239,13 +239,6 @@ fn ambiguous() {
 #[test]
 fn declaration() {
     check(
-        "trait A<T> {} fn main() {}",
-        &[
-            "generic parameters are not allowed for a trait",
-            "test.ad:1:8\n",
-        ],
-    );
-    check(
         "trait A { pub fn a(); } fn main() {}",
         &[
             "`pub` is not permitted on the functions of a trait",

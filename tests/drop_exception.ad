@@ -21,7 +21,7 @@ fn nested() -> i32 {
     let _a = make(1);
     let mut v = Vec::new();
     v.push(make(2));
-    for i in 0..3 {
+    for i in 0..<3 {
         let _b = make(10 + i);
         // 先に積んだ値も、後始末する
         if i == 1 { add(make(3), divide(0), make(4)); }

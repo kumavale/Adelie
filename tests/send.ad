@@ -113,14 +113,14 @@ fn changes() {
     let result = thread::spawn(|| {
         let mut sum = 0;
         let mut add = |n| sum += n;
-        for i in 0..count { add(i); }
+        for i in 0..<count { add(i); }
         sum
     });
     assert_eq!(result.join().unwrap(), 45);
 
     // ループの変数は、1回ごとに別の変数になる
     let mut handles = Vec::new();
-    for i in 0..3 {
+    for i in 0..<3 {
         let mut n = i;
         n += 1;
         handles.push(thread::spawn(|| n * 10));

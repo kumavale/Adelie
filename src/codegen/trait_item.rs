@@ -1,5 +1,6 @@
 //! トレイトと、その実装のコード生成
 
+use crate::codegen::constant::gen_constant;
 use crate::codegen::il::{Il, IlClass, IlClassKind, IlFunc, IlFuncKind};
 use crate::codegen::inst::{IlMethod, Inst};
 use crate::codegen::item::{
@@ -11,7 +12,9 @@ use crate::program::Program;
 use crate::program::function::Function;
 use crate::program::il_types::{STATIC_CLASS, il_class_name, il_type_name};
 use crate::program::object::FindSymbol;
-use crate::program::traits::{Bound, TraitDef, TraitImpl, interface_args, to_il_trait_type};
+use crate::program::traits::{
+    Bound, TraitDef, TraitImpl, interface_args, interface_head, to_il_trait_type,
+};
 use crate::program::types::{RRType, Type};
 use std::rc::Rc;
 
@@ -31,7 +34,7 @@ fn il_rettype(rettype: &RRType, convert: impl Fn(&RRType) -> RRType) -> String {
     }
 }
 
-/// トレイトの関数を実装する、本体が`insts`の関数。`trait_args`は、`Self`と関連型が表す型
+/// トレイトの関数を実装する、本体が`insts`の関数。`trait_args`は、`Self`とトレイトの型引数と関連型が表す型
 fn gen_trait_fn(
     program: &Program,
     func: &Function,
@@ -93,6 +96,10 @@ pub(super) fn gen_trait<'a>(program: &Program<'a>, il: &mut Il, tr: &TraitDef<'a
         name: il_type_name(&tr.path, &tr.name),
         generics: [
             vec!["'Self'".to_string()],
+            tr.params
+                .iter()
+                .map(|param| format!("'{}'", param.name))
+                .collect(),
             tr.assoc
                 .iter()
                 .map(|item| format!("'{}'", item.ty.get_type()))
@@ -103,7 +110,10 @@ pub(super) fn gen_trait<'a>(program: &Program<'a>, il: &mut Il, tr: &TraitDef<'a
         interfaces: tr
             .supertraits
             .iter()
-            .map(|(ty, _)| program.il_interface(ty, &trait_args[..1]))
+            .map(|(ty, _)| {
+                let ty = to_il_trait_type(ty, &trait_args);
+                program.il_interface(&ty, &interface_head(&trait_args[0], &ty.get_type()))
+            })
             .collect(),
         fields: vec![],
         funcs,
@@ -133,7 +143,7 @@ fn il_trait_params(func: &Function, convert: impl Fn(&RRType) -> RRType) -> Vec<
         .collect()
 }
 
-/// `impl`にある、トレイトの関数。`trait_args`は、`impl`の型と関連型。`type_args`は、名前の後ろに書く型引数
+/// `impl`にある、トレイトの関数。`trait_args`は、`impl`の型と、トレイトの型引数と関連型。`type_args`は、名前の後ろに書く型引数
 fn il_trait_method(
     program: &Program,
     tr: &TraitDef,
@@ -153,7 +163,7 @@ fn il_trait_method(
     }
 }
 
-/// トレイトの関数の、`Self`と関連型と、`Self`の実装以外の型引数の数
+/// トレイトの関数の、`Self`とトレイトの型引数と関連型と、`Self`の実装以外の型引数の数
 fn own_arity(tr: &TraitDef, func: &Function) -> usize {
     func.generics.len() - tr.arity() + func.bounds.len() - 1
 }
@@ -181,8 +191,8 @@ fn gen_forwarding(func: &Function, insts: Vec<Inst>) -> Vec<Inst> {
 /// トレイトの`impl`を表す構造体。継承元のトレイトの関数も実装する
 pub(super) fn gen_trait_impl<'a>(program: &Program<'a>, il: &mut Il, im: &TraitImpl<'a>) {
     let self_ty = &im.self_ty;
-    let traits = program.with_supertraits(&im.of_trait.get_type());
-    let (tr, supertraits) = traits.split_first().unwrap();
+    let traits = program.with_supertraits(self_ty, &im.of_trait.get_type());
+    let ((tr, _), supertraits) = traits.split_first().unwrap();
     let trait_args = &im.trait_args(tr)[..];
     let own_args = |tr: &TraitDef, func: &Function| {
         (0..own_arity(tr, func))
@@ -212,7 +222,7 @@ pub(super) fn gen_trait_impl<'a>(program: &Program<'a>, il: &mut Il, im: &TraitI
         func.generics.truncate(own.generics.len());
         for bound in &declared.bounds[1..] {
             let convert = |ty: &RRType| to_il_trait_type(ty, trait_args).to_declared();
-            let ty = convert(&bound.ty);
+            let (ty, of_trait) = (convert(&bound.ty), convert(&bound.of_trait));
             let assoc = bound
                 .assoc
                 .iter()
@@ -221,13 +231,13 @@ pub(super) fn gen_trait_impl<'a>(program: &Program<'a>, il: &mut Il, im: &TraitI
             let witness = own
                 .bounds
                 .iter()
-                .find(|own| own.ty.to_declared() == ty && own.of_trait == bound.of_trait)
+                .find(|own| own.ty.to_declared() == ty && own.of_trait.to_declared() == of_trait)
                 .map(|own| own.witness.clone());
             let bound = Bound {
                 ty,
+                of_trait,
                 assoc,
                 witness: witness.unwrap_or_else(|| bound.witness.clone()),
-                ..bound.clone()
             };
             func.generics
                 .extend(gen_bounds(program, &[bound], RRType::clone));
@@ -239,7 +249,7 @@ pub(super) fn gen_trait_impl<'a>(program: &Program<'a>, il: &mut Il, im: &TraitI
         .iter()
         .filter(|func| !func.is_final && im.functions.find(&func.name).is_none())
     {
-        // `Self`と関連型と、関数の型引数と、`Self`の実装と、関数の条件の実装の順番になる
+        // `Self`とトレイトの型引数と関連型と、関数の型引数と、`Self`の実装と、関数の条件の実装の順番になる
         let mut args = own_args(tr, func);
         args.insert(
             func.generics.len() - trait_args.len(),
@@ -265,11 +275,11 @@ pub(super) fn gen_trait_impl<'a>(program: &Program<'a>, il: &mut Il, im: &TraitI
         ));
     }
     program.bounds.replace(im.bounds.clone());
-    // 継承元のトレイトには、関連型はない
-    let self_arg = &trait_args[..1];
-    for tr in supertraits {
+    for (i, (tr, of_trait)) in supertraits.iter().enumerate() {
+        // 継承元のトレイトには、関連型はない
+        let trait_args = &interface_head(self_ty, of_trait)[..];
         let witness = program
-            .find_witness(&self_ty.get_type(), &tr.ty())
+            .find_witness(&self_ty.get_type(), of_trait)
             .ok()
             .expect("checked by `check_traits`")
             .witness
@@ -283,15 +293,16 @@ pub(super) fn gen_trait_impl<'a>(program: &Program<'a>, il: &mut Il, im: &TraitI
             };
             let insts = vec![
                 Inst::Constrained(witness.clone()),
-                Inst::Call(il_trait_method(program, tr, func, self_arg, generics)),
+                Inst::Call(il_trait_method(program, tr, func, trait_args, generics)),
             ];
-            let name = tr.il_default_name(&func.name);
+            // 型引数の違う、同じトレイトを継承することもある
+            let name = format!("{}.{i}", tr.il_default_name(&func.name));
             funcs.push(gen_trait_fn(
                 program,
                 func,
-                self_arg,
+                trait_args,
                 name,
-                overriding(program, tr, func, self_arg),
+                overriding(program, tr, func, trait_args),
                 gen_forwarding(func, insts),
             ));
         }
@@ -312,11 +323,13 @@ pub(super) fn gen_trait_impl<'a>(program: &Program<'a>, il: &mut Il, im: &TraitI
         interfaces: traits
             .iter()
             .enumerate()
-            .map(|(i, tr)| {
-                program.il_interface(
-                    &RRType::new(tr.ty()),
-                    if i == 0 { trait_args } else { self_arg },
-                )
+            .map(|(i, (_, of_trait))| {
+                let args = if i == 0 {
+                    trait_args.to_vec()
+                } else {
+                    interface_head(self_ty, of_trait)
+                };
+                program.il_interface(&RRType::new(of_trait.clone()), &args)
             })
             .collect(),
         fields: vec![],
@@ -335,31 +348,48 @@ pub(super) fn gen_trait_functions<'f, 'a: 'f>(
 ) -> Vec<IlFunc> {
     let mut il_funcs = vec![];
     for func in funcs {
-        // `impl`は、対象の型とは別のモジュールに書いてもよい
-        program.current_mod.replace(func.path.clone());
-        program.closures.replace(func.closures.clone());
-        program
-            .bounds
-            .replace([func.impl_bounds.as_slice(), &func.bounds].concat());
-        let extends_reference = (func.extends.as_ref()).is_some_and(|ty| !ty.is_valuetype());
-        program
-            .takes_self_value
-            .set(extends_reference && func.self_value().is_none());
-        let returns_unit = func.rettype.is_type(&Type::Unit) && returns_value(func);
-        // コード生成は型検査が成功していることを前提にしている
-        if check_function(program, func).is_some() {
-            program.returns_unit.set(returns_unit);
-            begin_sizes(program, Some(func));
-            il_funcs.extend(gen_function(program, func, name(func)));
-            il.classes.extend(gen_closures(program));
-            begin_sizes(program, None);
-            program.returns_unit.set(false);
+        if func.is_const {
+            il_funcs.extend(gen_constant(program, il, func, name(func)));
+            continue;
         }
-        program.callables.take();
-        program.pending_closures.take();
-        program.projections.take();
-        program.created_closures.take();
-        program.bounds.take();
+        within_function(program, func, || {
+            let returns_unit = func.rettype.is_type(&Type::Unit) && returns_value(func);
+            // コード生成は型検査が成功していることを前提にしている
+            if check_function(program, func).is_some() {
+                program.returns_unit.set(returns_unit);
+                begin_sizes(program, Some(func));
+                il_funcs.extend(gen_function(program, func, name(func)));
+                il.classes.extend(gen_closures(program));
+                begin_sizes(program, None);
+                program.returns_unit.set(false);
+            }
+        });
     }
     il_funcs
+}
+
+/// `func`の型検査とコード生成をする`f`を、そのための準備をしてから呼び出す
+pub(super) fn within_function<'a, T>(
+    program: &Program<'a>,
+    func: &Function<'a>,
+    f: impl FnOnce() -> T,
+) -> T {
+    // `impl`は、対象の型とは別のモジュールに書いてもよい
+    program.current_mod.replace(func.path.clone());
+    program.closures.replace(func.closures.clone());
+    program
+        .bounds
+        .replace([func.impl_bounds.as_slice(), &func.bounds].concat());
+    let extends_reference = (func.extends.as_ref()).is_some_and(|ty| !ty.is_valuetype());
+    program
+        .takes_self_value
+        .set(extends_reference && func.self_value().is_none());
+    let result = f();
+    program.callables.take();
+    program.pending_closures.take();
+    program.projections.take();
+    program.conversions.take();
+    program.created_closures.take();
+    program.bounds.take();
+    result
 }

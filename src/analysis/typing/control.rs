@@ -95,7 +95,7 @@ pub(super) fn typing_match(
         let arm_ty = typing(body, st, p, Access::Value)?;
         st.borrow_mut().leave_scope();
         // `return`などで終わる分岐がある場合は、それ以外の分岐の型になる
-        if result.get_type() == Type::Never || kind == (MatchKind::IfLet { has_else: false }) {
+        if result.get_type() == Type::Never || kind.is_if_let_without_else() {
             result = arm_ty;
         } else {
             type_inference_both(p, &result, &arm_ty);

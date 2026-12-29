@@ -228,7 +228,7 @@ impl Value {
             Value::String(text) => write_string(out, *text),
             Value::Array(items) => {
                 out.Append('[');
-                for i in 0..items.len() {
+                for i in 0..<items.len() {
                     if i > 0 { out.Append(','); }
                     new_line(depth + 1);
                     items[i].write(out, is_pretty, depth + 1);
@@ -428,7 +428,7 @@ impl Display for Error {
 /// `text`を、`"`で囲んで書き込む
 fn write_string(out: StringBuilder, text: string) {
     out.Append('"');
-    for i in 0..text.len() {
+    for i in 0..<text.len() {
         let c = text.get_Chars(i);
         if c == '"' || c == '\\' {
             out.Append('\\').Append(c);
@@ -729,7 +729,7 @@ impl<T: FromJson> FromJson for Vec<T> {
     fn from_json(value: Value) -> Result<Vec<T>, Error> {
         let mut elements = derive::Elements::new(value.into_array()?, "");
         let mut items = Vec::new();
-        for _ in 0..elements.len() { items.push(elements.next()?); }
+        for _ in 0..<elements.len() { items.push(elements.next()?); }
         Ok(items)
     }
 }

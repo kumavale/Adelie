@@ -76,18 +76,68 @@ fn labels() {
 
 #[test]
 fn values() {
+    let only_loop = "only `loop` can return a value with `break`";
     check_main(
-        "loop { break 1; }",
+        "while true { break \n1; }",
         &[
-            "`break` with a value is not supported yet",
-            "test.ad:1:26\n",
+            only_loop,
+            "help: `while` and `for` may also end without `break`: assign the value to a variable, or use `loop`",
+            "test.ad:2:1\n",
+        ],
+    );
+    check_main("for i in 0..<3 { break \ni; }", &[only_loop, "2:1\n"]);
+    check_main(
+        "'a: for _ in 0..<3 { loop { break 'a \n1 + 2; } }",
+        &[only_loop, "test.ad:2:1\n"],
+    );
+    check_main(
+        "loop { continue \n1; }",
+        &["`continue` cannot have a value", "test.ad:2:1\n"],
+    );
+    check_main("break 1;", &["cannot `break` outside of a loop", "1:13\n"]);
+    // ラベルと同じ名前の変数がある場合は、値になる
+    check_main(
+        "'a: loop { let a = 1; let x: string = loop { break a; }; x; }",
+        &["error[E0012]: expected `string`, found `{integer}`"],
+    );
+}
+
+/// `break`の値の型と、移動
+#[test]
+fn value_types() {
+    let missing =
+        "this `break` must return a value, because another `break` of the same loop returns one";
+    check_main(
+        "loop { if true { break 1; } \nbreak; }",
+        &[
+            missing,
+            "help: write the value after `break`",
+            "test.ad:2:1\n",
         ],
     );
     check_main(
-        "'a: loop { break 'a 1 + 2; }",
-        &["`break` with a value is not supported yet"],
+        "'a: loop { loop { \nbreak 'a; } break 1; }",
+        &[missing, "test.ad:2:1\n"],
     );
-    check_main("loop { continue 1; }", &["`continue` cannot have a value"]);
+    check_main(
+        "let x = loop { if true { break 1; } break \n\"a\"; }; x;",
+        &[
+            "error[E0012]: expected `{integer}`, found `string`",
+            "test.ad:2:1\n",
+        ],
+    );
+    check_main(
+        "let x: i32 = loop { break; }; x;",
+        &["error[E0012]: expected `i32`, found `()`"],
+    );
+    check_main(
+        "let s = Vec::from([1]); let t = loop { if true { break s; } }; t.len(); \ns.len();",
+        &["use of moved value: `s`", "test.ad:2:1\n"],
+    );
+    check_main(
+        "let r = loop { let v = Vec::from([1]); break \n&v; }; r.len();",
+        &["`v` does not live long enough", "test.ad:2:1\n"],
+    );
 }
 
 #[test]

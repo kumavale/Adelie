@@ -61,7 +61,7 @@ fn find() {
 
 fn change() {
     let mut v = Vec::from([1, 2]);
-    v.extend(3..=4);
+    v.extend(3..<=4);
     v.extend(v.clone().into_iter().rev().take(2));
     v.extend([9].iter());
     assert_eq!(v, Vec::from([1, 2, 3, 4, 4, 3, 9]));
@@ -125,12 +125,12 @@ fn sort() {
     assert_eq!((v[0], count), (1, 5));
 
     // 比べ方が矛盾していても、値は失われない
-    let mut v = (0..100).collect();
+    let mut v = (0..<100).collect();
     v.sort_by(|_, _| Ordering::Greater);
     v.sort_by(|a, b| if (*a * 7 + *b * 3) % 2 == 0 { Ordering::Less } else { Ordering::Greater });
     assert_eq!(v.iter().sum(), 4950);
     v.sort();
-    assert_eq!(v, (0..100).collect());
+    assert_eq!(v, (0..<100).collect());
 }
 
 /// 1つ前の値から、次の値を決める
@@ -138,15 +138,15 @@ fn next_random(seed: i32) -> i32 { (seed * 1103 + 12345) % 32768 }
 
 fn sort_large() {
     let mut seed = 1;
-    for len in 0..70 {
+    for len in 0..<70 {
         let mut v = Vec::new();
-        for i in 0..len {
+        for i in 0..<len {
             seed = next_random(seed);
             v.push((seed % 10, i));
         }
         let mut expect = v.clone();
         // 挿入ソート
-        for i in 1..len {
+        for i in 1..<len {
             let mut j = i;
             while j > 0 && expect[j - 1].0 > expect[j].0 {
                 expect.swap(j - 1, j);

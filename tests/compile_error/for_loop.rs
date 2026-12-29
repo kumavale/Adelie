@@ -16,7 +16,7 @@ fn not_iterable() {
         "for i in 10 {}",
         &[
             "cannot iterate over a value of type `{integer}`",
-            "use a range: `0..10`",
+            "use a range: `0..<10`",
             "test.ad:2:10\n",
         ],
     );
@@ -24,14 +24,14 @@ fn not_iterable() {
         "let n = 10; for i in n {}",
         &[
             "cannot iterate over a value of type `{integer}`",
-            "use a range: `0..n`",
+            "use a range: `0..<n`",
         ],
     );
     check_main(
         "for i in v.len() {}",
         &[
             "cannot iterate over a value of type `i32`",
-            "use a range: `0..n`",
+            "use a range: `0..<n`",
         ],
     );
     check_main(
@@ -57,7 +57,7 @@ fn not_iterable() {
         &["cannot iterate over a value of type `()`"],
     );
     check_main(
-        "for x in ()..() {}",
+        "for x in ()..<() {}",
         &["cannot iterate over a range of `()`"],
     );
     check_main(
@@ -103,7 +103,7 @@ fn enumerable() {
 #[test]
 fn range() {
     check_main(
-        "for x in 0.0..1.0 {}",
+        "for x in 0.0..<1.0 {}",
         &[
             "cannot iterate over a range of `{float}`",
             "the ends of the range must be integers or `char`",
@@ -111,22 +111,22 @@ fn range() {
         ],
     );
     check(
-        "fn f<T>(x: T, y: T) { for z in x..y {} } fn main() {}",
+        "fn f<T>(x: T, y: T) { for z in x..<y {} } fn main() {}",
         &[
             "cannot iterate over a range of `T`",
             "add a bound to the generic parameter: `T: std::iter::Step`",
         ],
     );
     check_main(
-        "for x in \"a\"..=\"b\" {}",
+        "for x in \"a\"..<=\"b\" {}",
         &["cannot iterate over a range of `string`"],
     );
     check_main(
-        "for x in 0..'a' {}",
+        "for x in 0..<'a' {}",
         &["the types of both ends of the range are different: `{integer}` and `char`"],
     );
     check_main(
-        "let n: i64 = 1; let m: i32 = 2; for x in m..n {}",
+        "let n: i64 = 1; let m: i32 = 2; for x in m..<n {}",
         &["the types of both ends of the range are different: `i32` and `i64`"],
     );
     check_main(
@@ -138,7 +138,7 @@ fn range() {
         ],
     );
     check_main(
-        "for i in ..3 {}",
+        "for i in ..<3 {}",
         &[
             "the start of the range is missing",
             "test.ad:2:10\n",
@@ -146,17 +146,46 @@ fn range() {
         ],
     );
     check_main(
-        "for i in 0..3..5 {}",
-        &["error[E0001]", "expected `{`, found `..`"],
+        "for i in 0..<3..<5 {}",
+        &["error[E0001]", "expected `{`, found `..<`"],
+    );
+    // 終わりを含むかを、必ず書く
+    for (code, position) in [
+        ("for i in 0..3 {}", "test.ad:2:11\n"),
+        ("let r = 0..3;", "test.ad:2:10\n"),
+        ("(0..3).count();", "test.ad:2:3\n"),
+    ] {
+        check_main(
+            code,
+            &[
+                "`..` does not show whether the range includes its end",
+                "help: write `..<` to exclude the end, or `..<=` to include it",
+                position,
+                "due to 1 previous error",
+            ],
+        );
+    }
+    check_main(
+        "for i in 0..=3 {}",
+        &[
+            "`..=` cannot be used for a range",
+            "help: write `..<=` to include the end",
+            "test.ad:2:11\n",
+            "due to 1 previous error",
+        ],
     );
     // 範囲の値
-    check_main("let r = 0..'a';", &["error[E0012]", "test.ad:2:12\n"]);
+    check_main("let r = 0..<'a';", &["error[E0012]", "test.ad:2:13\n"]);
+    check_main(
+        "let r = 0..<;",
+        &["the end of the range is missing", "due to 1 previous error"],
+    );
     check_main(
         "let r = 0..;",
         &["the end of the range is missing", "due to 1 previous error"],
     );
     check_main(
-        "let r = ..3;",
+        "let r = ..<3;",
         &[
             "the start of the range is missing",
             "due to 1 previous error",
@@ -164,31 +193,31 @@ fn range() {
     );
     let ends = "the ends of the range must be integers or `char`";
     check_main(
-        "let r = 0.0..1.0; for x in r {}",
+        "let r = 0.0..<1.0; for x in r {}",
         &[
             "cannot iterate over a value of type `Range<{float}>`",
             ends,
-            "test.ad:2:28\n",
+            "test.ad:2:29\n",
             "due to 1 previous error",
         ],
     );
     check_main(
-        "let r = \"a\"..=\"b\"; for x in r {}",
+        "let r = \"a\"..<=\"b\"; for x in r {}",
         &[
             "cannot iterate over a value of type `RangeInclusive<string>`",
             ends,
         ],
     );
     check_main(
-        "let r = 0..3; for x in r {} for x in r {}",
-        &["use of moved value: `r`", "`.clone()`", "test.ad:2:38\n"],
+        "let r = 0..<3; for x in r {} for x in r {}",
+        &["use of moved value: `r`", "`.clone()`", "test.ad:2:39\n"],
     );
     check_main(
-        "let r = 0..3; for x in &r {}",
+        "let r = 0..<3; for x in &r {}",
         &[
             "cannot iterate over a value of type `&Range<{integer}>`",
             "iterate over the value instead of the reference",
-            "test.ad:2:24\n",
+            "test.ad:2:25\n",
         ],
     );
     check_main(
@@ -196,7 +225,7 @@ fn range() {
         &["error[E0031]", "field `is_empty`"],
     );
     check(
-        "fn f<T>(a: T, b: T) { let r = a..b;\nfor x in r {} } fn main() {}",
+        "fn f<T>(a: T, b: T) { let r = a..<b;\nfor x in r {} } fn main() {}",
         &[
             "cannot iterate over a value of type `Range<T>`",
             "`T: std::iter::Step`",
@@ -204,11 +233,11 @@ fn range() {
         ],
     );
     check(
-        "fn f<T>(a: T) {\nlet r = a..a; } fn main() {}",
-        &["use of moved value: `a`", "test.ad:2:12\n"],
+        "fn f<T>(a: T) {\nlet r = a..<a; } fn main() {}",
+        &["use of moved value: `a`", "test.ad:2:13\n"],
     );
     check(
-        "fn f<I: Iterator>(items: I) {} fn main() {\nf(\"a\"..\"b\"); }",
+        "fn f<I: Iterator>(items: I) {} fn main() {\nf(\"a\"..<\"b\"); }",
         &[
             "the trait `Step` is not implemented for `string`",
             ends,
@@ -316,7 +345,7 @@ fn iterator_methods() {
         &["the trait `Add` is not implemented for `S`", one],
     );
     check_main(
-        "(0..3).chain('a'..'c').count();",
+        "(0..<3).chain('a'..<'c').count();",
         &[
             "expected the associated type `Item` of `Range<char>` to be `{integer}`, found `char`",
             "required by a bound of `chain`",
@@ -324,7 +353,7 @@ fn iterator_methods() {
         ],
     );
     check_main(
-        "(0..3).filter(|x| x % 2 == 0).count();",
+        "(0..<3).filter(|x| x % 2 == 0).count();",
         &[
             "error[E0024]",
             "add `*` to use the value that the reference points to",
@@ -332,16 +361,16 @@ fn iterator_methods() {
         ],
     );
     check_main(
-        "(0..3).collect::<i32>();",
+        "(0..<3).collect::<i32>();",
         &["`collect` takes no generic arguments", one],
     );
     check_main(
-        "let r = 0..3; r.any(|x| x == 1);",
+        "let r = 0..<3; r.any(|x| x == 1);",
         &["error[E0030]", "`r` is not declared as mutable", one],
     );
     check_main(
-        "let r = 0..3; r.map(|x| x); r.count();",
-        &["use of moved value: `r`", "test.ad:2:29\n", one],
+        "let r = 0..<3; r.map(|x| x); r.count();",
+        &["use of moved value: `r`", "test.ad:2:30\n", one],
     );
     check(
         "fn f<T>(x: T) { x.count(); } fn main() {}",
@@ -437,24 +466,24 @@ fn iterator() {
 #[test]
 fn syntax() {
     check_main(
-        "for i 0..3 {}",
+        "for i 0..<3 {}",
         &["error[E0001]", "expected `in`, found `0`"],
     );
     check_main(
-        "for (i in 0..3) {}",
+        "for (i in 0..<3) {}",
         &["error[E0001]", "expected `)`, found `in`"],
     );
-    check_main("for i in 0..3 { 7 }", &["error[E0012]", "test.ad:2:17\n"]);
+    check_main("for i in 0..<3 { 7 }", &["error[E0012]", "test.ad:2:18\n"]);
     check_main(
-        "for i in { continue; 0..3 } {}",
+        "for i in { continue; 0..<3 } {}",
         &["cannot `continue` in the condition of a loop"],
     );
     check_main(
-        "let x: i32 = for i in 0..3 {};",
+        "let x: i32 = for i in 0..<3 {};",
         &["error[E0012]", "due to 1 previous error"],
     );
     check(
-        "fn f() -> i32 { for i in 0..3 { return i; } } fn main() {}",
+        "fn f() -> i32 { for i in 0..<3 { return i; } } fn main() {}",
         &["error[E0012]"],
     );
 }
@@ -470,12 +499,12 @@ fn pattern() {
         ],
     );
     check_main(
-        "for 1 in 0..3 {}",
+        "for 1 in 0..<3 {}",
         &["the pattern of `for` must match all of the values"],
     );
-    check_main("for i in 0..3 { i = 2; }", &["error[E0028]", "`i`"]);
-    check_main("for i in 0..3 {} println!(i);", &["error[E0007]", "`i`"]);
-    check_main("for S { y } in 0..3 {}", &["due to"]);
+    check_main("for i in 0..<3 { i = 2; }", &["error[E0028]", "`i`"]);
+    check_main("for i in 0..<3 {} println!(i);", &["error[E0007]", "`i`"]);
+    check_main("for S { y } in 0..<3 {}", &["due to"]);
 }
 
 #[test]
@@ -490,7 +519,7 @@ fn moved() {
     );
     check_main("loop { for x in v {} }", &["use of moved value: `v`"]);
     check_main(
-        "for i in 0..2 { for x in v {} }",
+        "for i in 0..<2 { for x in v {} }",
         &["use of moved value: `v`"],
     );
     check(
@@ -508,7 +537,7 @@ fn moved() {
         ],
     );
     check_main(
-        "let a = S { x: 1 }; for i in 0..2 { let b = a; }",
+        "let a = S { x: 1 }; for i in 0..<2 { let b = a; }",
         &["use of moved value: `a`"],
     );
 }
@@ -517,15 +546,15 @@ fn moved() {
 fn assignment() {
     // 1回も実行しない場合や、2回以上実行する場合がある
     check_main(
-        "let x: i32; for i in 0..3 { x = i; break; } println!(x);",
+        "let x: i32; for i in 0..<3 { x = i; break; } println!(x);",
         &["error[E0027]", "`x`"],
     );
     check_main(
-        "let x: i32; for i in 0..3 { x = i; }",
+        "let x: i32; for i in 0..<3 { x = i; }",
         &["error[E0028]", "`x`"],
     );
     check_main(
-        "let x: i32; for i in 0..3 { x = i; continue; }",
+        "let x: i32; for i in 0..<3 { x = i; continue; }",
         &["error[E0028]", "`x`"],
     );
 }

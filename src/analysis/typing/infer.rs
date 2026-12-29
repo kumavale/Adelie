@@ -5,9 +5,9 @@ use crate::analysis::typing::closure::{
     infer_default_delegate, infer_delegate, takes_same,
 };
 use crate::error::{Location, Result, e0000};
-use crate::program::callee::{Callee, Projection};
+use crate::program::callee::{Callee, Conversion, Projection};
 use crate::program::function::Function;
-use crate::program::traits::Bound;
+use crate::program::traits::{Bound, StdTrait};
 use crate::program::types::{Float, FnKind, Numeric, RRType, Type, TypeArgs};
 use crate::program::{Declaration, Program};
 use std::cell::Cell;
@@ -247,7 +247,7 @@ pub fn returns_same(expect: &Type, actual: &Type) -> bool {
     actual.may_equal(expect) || matches!(actual, Type::Box(_)) && expect.is_object()
 }
 
-/// `callee`の条件に関連型がある場合は、推論する。型引数がまだ決まっていない場合は、
+/// `callee`の条件に、関連型か型引数のあるトレイトがある場合は、推論する。型引数がまだ決まっていない場合は、
 /// 型が必要になった時と、関数の最後に、もう1度推論する
 pub fn push_projection(p: &Program, callee: &Callee) {
     if callee
@@ -282,6 +282,64 @@ pub fn retry_projections(p: &Program) -> bool {
             is_changed |= is_decided.get();
         }
     });
+    for_each_conversion(p, |item| is_changed |= decide_conversion(p, item));
+    is_changed
+}
+
+/// `?`で返すエラーのうち、変換するかどうかが決まっていないものを、順番に`f`に渡す
+fn for_each_conversion(p: &Program, mut f: impl FnMut(&Conversion)) {
+    for i in 0.. {
+        let Some(item) = p.conversions.borrow().get(i).cloned() else {
+            return;
+        };
+        if !item.is_decided.get() {
+            f(&item);
+        }
+    }
+}
+
+/// `?`で返すエラーを、変換するかどうかを決める。型が決まっていない場合は、後でもう1度試す。決まったかを返す
+pub(super) fn decide_conversion(p: &Program, conversion: &Conversion) -> bool {
+    let Conversion {
+        from,
+        to,
+        is_decided,
+        callee,
+    } = conversion;
+    let (from_ty, to_ty) = (from.get_type(), to.get_type());
+    if to_ty == Type::Unknown || from_ty != Type::Unknown && is_same_error(&from_ty, &to_ty) {
+        type_inference_both(p, to, from);
+    } else if from_ty.is_undecided() {
+        return false;
+    } else if let of_trait = StdTrait::From.with_args(vec![from.clone()])
+        && p.check_implemented(&to_ty, &of_trait).is_ok()
+    {
+        let tr = p.find_trait(&of_trait).unwrap();
+        let convert = Callee::of_actual_trait(&tr, &tr.functions[0], to, &of_trait);
+        push_projection(p, &convert);
+        callee.replace(Some(convert));
+    }
+    is_decided.set(true);
+    true
+}
+
+/// `from`型のエラーを、変換せずに、`to`型のエラーとして返せるか
+fn is_same_error(from: &Type, to: &Type) -> bool {
+    to.may_equal(from) || to.accepts(from)
+}
+
+/// 関数の最後まで決まらなかった、`?`で返すエラーの1つを、関数のエラーと同じ型にする
+fn settle_conversion(p: &Program) -> bool {
+    let mut is_changed = false;
+    for_each_conversion(p, |item| {
+        if !is_changed {
+            is_changed = true;
+            if !decide_literals_in(&item.from) {
+                type_inference_both(p, &item.to, &item.from);
+                item.is_decided.set(true);
+            }
+        }
+    });
     is_changed
 }
 
@@ -289,7 +347,7 @@ pub fn retry_projections(p: &Program) -> bool {
 fn infer_projections(p: &Program) {
     for_each_projection(p, |item| infer_from_impls(p, &item.callee));
     // 1回ごとに、関連型の決まっていない関数か、型の決まっていないリテラルが減る
-    while retry_projections(p) || decide_literals(p) {}
+    while retry_projections(p) || decide_literals(p) || settle_conversion(p) {}
     // トレイトを実装していない場合は、`check_callee`で、呼び出した場所に報告する。
     // その前に、関連型が決まらないことを報告しないようにする
     for_each_projection(p, |item| {
@@ -298,7 +356,7 @@ fn infer_projections(p: &Program) {
         }
         for_each_bound(&item.callee, |bound, args| {
             let ty = bound.ty.substitute(args).get_type();
-            if !p.may_implement(&ty, &bound.of_trait.get_type()) {
+            if !p.may_implement(&ty, &bound.of_trait.substitute(args).get_type()) {
                 (bound.assoc.iter())
                     .map(|(_, assoc)| assoc.substitute(args))
                     .filter(|assoc| assoc.is_type(&Type::Unknown))
@@ -311,21 +369,29 @@ fn infer_projections(p: &Program) {
 /// `callee`の条件に当てはまる`impl`が1つしかない場合は、決まっていない型を、その`impl`から決める
 fn infer_from_impls(p: &Program, callee: &Callee) {
     for_each_bound(callee, |bound, args| {
-        let ty = bound.ty.substitute(args);
-        if ty.get_type().is_undecided() {
-            p.infer_assoc_types(&ty, &bound.of_trait.get_type(), true);
+        let (ty, of_trait) = (
+            bound.ty.substitute(args),
+            bound.of_trait.substitute(args).get_type(),
+        );
+        if ty.get_type().is_undecided() || of_trait.is_undecided() {
+            p.infer_assoc_types(&ty, &of_trait, true);
         }
     });
 }
 
-/// 関連型が、リテラルの型によって変わる場合は、リテラルの型を`i32`か`f64`にする。新しく決まったものがあるかを返す
+/// 関連型か、当てはまる`impl`が、リテラルの型によって変わる場合は、リテラルの型を`i32`か`f64`にする。
+/// 新しく決まったものがあるかを返す
 fn decide_literals(p: &Program) -> bool {
     let mut is_changed = false;
     for_each_projection(p, |item| {
         if !is_changed && !item.is_decided.get() {
             for_each_bound(&item.callee, |bound, args| {
-                if !bound.assoc.is_empty() {
+                let of_trait = bound.of_trait.get_type();
+                if !bound.assoc.is_empty() || !of_trait.type_args().is_empty() {
                     is_changed |= decide_literals_in(&bound.ty.substitute(args));
+                }
+                for arg in of_trait.type_args() {
+                    is_changed |= decide_literals_in(&arg.substitute(args));
                 }
             });
         }
@@ -364,21 +430,23 @@ fn for_each_bound(callee: &Callee, mut f: impl FnMut(&Bound, TypeArgs)) {
     declared.bounds.iter().for_each(|bound| f(bound, args));
 }
 
-/// `I: Iterator`の`I::Item`のような関連型を、`I`の型の`impl`から決める。全て決まったかを返す
+/// `I: Iterator`の`I::Item`のような関連型と、`T: Mul<U>`の`U`のようなトレイトの型引数を、`I`や`T`の型の`impl`から決める。
+/// 全て決まったかを返す
 pub fn infer_assoc_types(p: &Program, callee: &Callee) -> bool {
     let mut is_decided = true;
     for_each_bound(callee, |bound, args| {
-        if bound.assoc.is_empty() {
+        let of_trait = bound.of_trait.substitute(args).get_type();
+        if bound.assoc.is_empty() && of_trait.type_args().is_empty() {
             return;
         }
-        let (ty, of_trait) = (bound.ty.substitute(args), bound.of_trait.get_type());
+        let ty = bound.ty.substitute(args);
         // リテラルの型によって、関連型が変わることもある
         let default = match ty.get_type() {
             Type::Numeric(Numeric::Integer) => Some(Type::Numeric(Numeric::I32)),
             Type::Float(Float::F) => Some(Type::Float(Float::F64)),
             _ => None,
         };
-        if let Some(default) = default {
+        if let Some(default) = default.filter(|_| !bound.assoc.is_empty()) {
             type_inference(
                 p,
                 &RRType::new(p.literal_type(&ty.get_type(), &of_trait).unwrap_or(default)),
@@ -386,7 +454,7 @@ pub fn infer_assoc_types(p: &Program, callee: &Callee) -> bool {
             );
         }
         let assoc = p.infer_assoc_types(&ty, &of_trait, false);
-        is_decided &= assoc.is_some();
+        is_decided &= assoc.is_some() && !of_trait.is_undecided();
         for ((_, expect), actual) in bound.assoc.iter().zip(assoc.unwrap_or_default()) {
             type_inference_both(p, &expect.substitute(args), &actual);
             is_decided &= !actual.get_type().has_unknown();

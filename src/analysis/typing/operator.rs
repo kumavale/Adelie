@@ -1,17 +1,22 @@
 //! 演算子、代入、`as`
 
+use crate::analysis::constant::report_changed;
 use crate::analysis::typing::field::{find_field, is_not_container};
-use crate::analysis::typing::infer::{check_known, type_inference, type_inference_both};
+use crate::analysis::typing::infer::{
+    check_known, push_projection, type_inference, type_inference_both,
+};
 use crate::analysis::typing::method::typing_receiver;
 use crate::analysis::typing::typing;
 use crate::analysis::typing::value::typing_array_ref;
-use crate::error::{Location, Result, e0000, e0019, e0022};
+use crate::error::{Location, Result, e0000, e0019, e0022, e0024};
 use crate::program::Program;
 use crate::program::object::SymbolTable;
-use crate::program::types::{Float, Numeric, RRType, Type};
+use crate::program::traits::StdTrait;
+use crate::program::types::{Float, Numeric, RRType, RefKind, Type};
 use crate::syntax::ast::{Access, BinaryOpKind, Node, NodeKind, UnaryOpKind};
 use crate::syntax::token::Token;
 use std::cell::RefCell;
+use std::rc::Rc;
 
 pub(super) fn typing_assign(
     token: &[Token],
@@ -24,6 +29,16 @@ pub(super) fn typing_assign(
         NodeKind::Variable { obj } => {
             let rty = typing(rhs, st, p, Access::Value)?;
             type_inference_both(p, &obj.borrow().ty, &rty);
+            if obj.borrow().is_operand() && rty.get_type() == Type::Never {
+                // `if a && let Some(x) = b { return; } else { return; }`のように、どの分岐にも値がない
+                let mut declared = p.declared.borrow_mut();
+                let declaration = declared
+                    .iter_mut()
+                    .find(|declaration| Rc::ptr_eq(&declaration.obj, &obj));
+                if let Some(declaration) = declaration {
+                    declaration.diverges = true;
+                }
+            }
         }
         NodeKind::UnaryOp {
             kind: UnaryOpKind::Deref,
@@ -51,6 +66,7 @@ pub(super) fn typing_assign(
                     p.at(token),
                     &format!("cannot assign to field `{ident}` of a temporary value"),
                 );
+                p.at(token).help("store the value in a variable first");
             }
         }
         NodeKind::ArrayRef { expr, idx, callee } => {
@@ -67,10 +83,11 @@ pub(super) fn typing_assign(
             let rty = typing(rhs, st, p, Access::Value)?;
             type_inference_both(p, &lty, &rty);
         }
-        NodeKind::Tuple { .. } => {
-            let at = p.at(lhs.token);
-            e0000(at, "assigning to a tuple is not supported yet");
-            at.help("assign to each variable, or declare new ones: `let (a, b) = ..;`");
+        NodeKind::Path { .. } => {
+            // 変数が見つからない場合は、そのエラーを報告する
+            let token = lhs.token;
+            typing(lhs, st, p, Access::Value)?;
+            e0019(p.at(token));
         }
         _ => e0019(p.at(token)),
     }
@@ -87,7 +104,15 @@ pub(super) fn typing_unaryop(
     match kind {
         UnaryOpKind::Not | UnaryOpKind::Neg => Ok(calculated(typing(expr, st, p, Access::Value)?)),
         UnaryOpKind::Ref(kind) => {
+            let operand = (kind == RefKind::Mut && matches!(expr.kind, NodeKind::Path { .. }))
+                .then(|| expr.clone());
             let ty = typing(expr, st, p, Access::Address)?;
+            // 数値などの定数は、借用の検査では、使うたびに作る値として扱う
+            if let Some(constant) = operand.and_then(|node| node.constant()) {
+                let name = &constant.name;
+                report_changed(p.at(token), &format!("borrow `{name}` as mutable"), name);
+                return Err(());
+            }
             Ok(if ty.get_type() == Type::Never {
                 ty
             } else {
@@ -175,6 +200,7 @@ fn is_literal(node: &Node) -> bool {
 }
 
 pub(super) fn typing_binaryop(
+    token: &[Token],
     st: &RefCell<SymbolTable>,
     p: &Program,
     kind: BinaryOpKind,
@@ -183,6 +209,27 @@ pub(super) fn typing_binaryop(
 ) -> Result<RRType> {
     let ltype = typing(lhs, st, p, Access::Value)?;
     let rtype = typing(rhs, st, p, Access::Value)?;
+    if let Some(of_trait) = StdTrait::from_operator(kind)
+        && let Some(callee) = p.operator_fn(of_trait, &ltype, &rtype)
+    {
+        // 右辺の型は、`impl`から決まる。使えない場合は、ILを生成する時に報告する
+        push_projection(p, &callee);
+        return Ok(ltype);
+    }
+    if let Some(of_trait) = StdTrait::from_operator(kind)
+        && ltype.get_type().has_builtin_operator(of_trait)
+        && let ty = rtype.get_type()
+        && p.has_operator(&ty, of_trait)
+        && !p.implements(&ty, of_trait)
+    {
+        // `2.0 * v`
+        e0024(p.at(token), kind, &ltype.get_type(), &ty);
+        p.at(token).help(&format!(
+            "write the value of `{ty}` on the left, because the result of `{}` has the same type as the left operand",
+            of_trait.operator()
+        ));
+        return Err(());
+    }
     if kind.is_shift() {
         // ずらす幅の型は、左辺の型と違ってもよい
         if rtype.get_type() == Type::Unknown {

@@ -285,6 +285,7 @@ impl<'p, 'a> FlowChecker<'p, 'a> {
                         .help("to use it without moving, match on a reference: `match &x { .. }`");
                 }
             }
+            PatternKind::At(variable, _) => self.move_into_pattern(expr, variable, ty, part),
             PatternKind::Constructor {
                 fields: Some(fields),
                 found,
@@ -326,6 +327,7 @@ impl<'p, 'a> FlowChecker<'p, 'a> {
     /// 値を移動できない場所にある場合は、その場所の説明を返す
     pub(super) fn container(&self, node: &Node) -> Option<&'static str> {
         let expr = match &node.kind {
+            NodeKind::Path { .. } => return node.constant().map(|_| "a constant"),
             NodeKind::Field { expr, derefs, .. } => expr.dereferenced(derefs),
             NodeKind::UnaryOp {
                 kind: UnaryOpKind::Deref,

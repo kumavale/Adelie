@@ -71,7 +71,7 @@ impl<T> [T; _] {
     /// [`Vec::sort_by_key`](../vec.md#vecsort_by_key).
     pub fn sort_by_key<K: Ord>(&mut self, key: fn(&T) -> K) {
         let mut keys = Vec::new();
-        for i in 0..self.len() { keys.push(key(&self[i])); }
+        for i in 0..<self.len() { keys.push(key(&self[i])); }
         slice::sort_by_keys(self, keys);
     }
 }

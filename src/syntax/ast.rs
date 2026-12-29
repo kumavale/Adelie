@@ -2,10 +2,11 @@
 
 use crate::program::callee::{Callee, CalleeCell, Derefs, VariantCell};
 use crate::program::class::EnumDef;
+use crate::program::constant::Constant;
 use crate::program::library::member::StaticField;
 use crate::program::object::{EnumObject, Object};
-use crate::program::types::{FloatLit, RRType, RefKind, Type};
-use crate::syntax::builder::new_unary_op_node;
+use crate::program::types::{ArrayLen, FloatLit, RRType, RefKind, Type};
+use crate::syntax::builder::{new_field_node, new_unary_op_node};
 use crate::syntax::pattern::{Arm, MatchKind, Pattern};
 use crate::syntax::token::Token;
 use std::borrow::Cow;
@@ -120,7 +121,7 @@ impl<'a> Node<'a> {
         self.place_test()()
     }
 
-    /// `is_place`の結果を返す関数。`x[i]`の結果は型検査で決まるので、型検査の後で使う
+    /// `is_place`の結果を返す関数。`x[i]`と定数の結果は型検査で決まるので、型検査の後で使う
     pub fn place_test(&self) -> impl Fn() -> bool + use<> {
         let is_place = matches!(
             self.kind,
@@ -130,11 +131,30 @@ impl<'a> Node<'a> {
             NodeKind::ArrayRef { callee, .. } => Some(Rc::clone(callee)),
             _ => None,
         };
+        let value = match &self.kind {
+            NodeKind::Path { value, .. } => Some(Rc::clone(value)),
+            _ => None,
+        };
         move || {
+            let is_shared = |value: &PathValue| matches!(value, PathValue::Constant(constant) if constant.is_aggregate());
             is_place
                 || callee
                     .as_ref()
                     .is_some_and(|callee| callee.borrow().is_none())
+                || value
+                    .as_ref()
+                    .is_some_and(|value| value.borrow().as_ref().is_some_and(is_shared))
+        }
+    }
+
+    /// 定数の場合は、その定数。型検査の後で使う
+    pub fn constant(&self) -> Option<Rc<Constant>> {
+        let NodeKind::Path { value, .. } = &self.kind else {
+            return None;
+        };
+        match value.borrow().as_ref()? {
+            PathValue::Constant(constant) => Some(Rc::clone(constant)),
+            _ => None,
         }
     }
 
@@ -258,6 +278,28 @@ impl Path {
     }
 }
 
+/// `Point { x: 1, ..base }`の、`..`の後ろ
+#[derive(Clone, Debug, PartialEq)]
+pub struct StructBase<'a> {
+    /// 変数か、変数の中の場所
+    pub expr: Node<'a>,
+    /// 値を書いていないフィールドの名前。型検査で決まる
+    pub rest: Rc<RefCell<Vec<String>>>,
+}
+
+impl<'a> StructBase<'a> {
+    /// 値を書いていないフィールドの値になる、`base.y`のような式
+    pub fn values(&self) -> Vec<Node<'a>> {
+        let rest = self.rest.borrow();
+        let values = rest.iter().map(|name| self.field(name));
+        values.collect()
+    }
+
+    pub fn field(&self, name: &str) -> Node<'a> {
+        new_field_node(self.expr.clone(), name.to_string(), self.expr.token)
+    }
+}
+
 /// 呼び出しではないパスが表す値
 #[derive(Clone, Debug, PartialEq)]
 pub enum PathValue {
@@ -265,6 +307,7 @@ pub enum PathValue {
     /// フィールドのある`enum`の、フィールドのない値を作る関数
     Constructor(Callee),
     StaticField(StaticField),
+    Constant(Rc<Constant>),
     /// 値として使う関数と、その値の型。クロージャと同じように、型は型検査で決まる
     Function(Callee, RRType),
 }
@@ -299,6 +342,8 @@ pub enum NodeKind<'a> {
         /// `init`の型。型検査で決まる
         ty: RRType,
         init: Box<Node<'a>>,
+        /// 当てはまらない場合に実行するブロック。後ろの文には続かない
+        els: Option<Box<Node<'a>>>,
     },
     Call {
         path: Path,
@@ -336,6 +381,7 @@ pub enum NodeKind<'a> {
         path: Path,
         names: Vec<FieldName<'a>>,
         values: Vec<Node<'a>>,
+        base: Option<Box<StructBase<'a>>>,
         /// `enum`の値の場合は、値を作る関数。型検査で決まる
         constructor: VariantCell,
     },
@@ -360,7 +406,7 @@ pub enum NodeKind<'a> {
     Repeat {
         ty: RRType,
         value: Box<Node<'a>>,
-        len: usize,
+        len: ArrayLen,
     },
     ArrayRef {
         expr: Box<Node<'a>>,
@@ -406,7 +452,7 @@ pub enum NodeKind<'a> {
         arm: Box<Arm<'a>>,
         loop_seq: usize,
     },
-    /// `begin..end`か`begin..=end`
+    /// `begin..<end`か`begin..<=end`
     Range {
         begin: Box<Node<'a>>,
         end: Box<Node<'a>>,
@@ -434,6 +480,8 @@ pub enum NodeKind<'a> {
         /// `expr`の型。型検査で決まる
         ty: RRType,
         func_retty: RRType,
+        /// エラーを変換する`From::from`
+        conversion: CalleeCell,
     },
     Cast {
         ty: RRType,
@@ -525,6 +573,8 @@ pub enum Builtin {
     IncludeBytes,
     IncludeDir,
     IncludeStr,
+    /// 構文解析で、`match`に置き換える
+    Matches,
     Panic,
     Print,
     Println,
@@ -532,7 +582,7 @@ pub enum Builtin {
 }
 
 /// 組み込み関数の名前。説明は、`library/std/builtin.ad`に書く
-pub const BUILTINS: [(&str, Builtin); 14] = [
+pub const BUILTINS: [(&str, Builtin); 15] = [
     ("assert", Builtin::Assert),
     ("assert_eq", Builtin::AssertEq),
     ("assert_ne", Builtin::AssertNe),
@@ -543,6 +593,7 @@ pub const BUILTINS: [(&str, Builtin); 14] = [
     ("include_bytes", Builtin::IncludeBytes),
     ("include_dir", Builtin::IncludeDir),
     ("include_str", Builtin::IncludeStr),
+    ("matches", Builtin::Matches),
     ("panic", Builtin::Panic),
     ("print", Builtin::Print),
     ("println", Builtin::Println),

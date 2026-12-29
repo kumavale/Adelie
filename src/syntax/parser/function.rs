@@ -102,14 +102,14 @@ impl<'a> Parser<'a> {
         if is_ctor && self.check(TokenKind::RArrow) {
             e0000(self.here(), "`.ctor` cannot have a return type");
         }
-        if self.eat(TokenKind::RArrow)
-            && let Some(ty) = self.parse_return_type(Self::any_type)
-        {
-            if self.is_main_function() && ty.get_type() != Type::Unit {
-                // TODO: std::process::Termination
-                e0000(self.prev(), "`main` can only return `()`");
+        if self.eat(TokenKind::RArrow) {
+            let begin = self.idx;
+            if let Some(ty) = self.parse_return_type(Self::any_type) {
+                if self.is_main_function() {
+                    self.main_rettype = &self.tokens[begin..self.idx];
+                }
+                self.current_fn_mut().rettype = ty;
             }
-            self.current_fn_mut().rettype = ty;
         }
 
         let where_idx = self.idx;
@@ -317,7 +317,7 @@ impl<'a> Parser<'a> {
         let name = format!("<pattern>{}", crate::seq!());
         let param = Object::new_param(name, offset, ty.clone(), false);
         let value = new_variable_node(&param, token);
-        let node = new_let_pattern_node(MatchKind::Param, pattern, ty, value, token);
+        let node = new_let_pattern_node(MatchKind::Param, pattern, ty, value, None, token);
         self.functions.last_mut().unwrap().prologue.push(node);
         Some(param)
     }

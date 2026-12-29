@@ -13,7 +13,7 @@ use crate::program::class::LangType;
 use crate::program::member::Callable;
 use crate::program::object::{Object, SymbolTable};
 use crate::program::resolve::{Def, NameKind, wrong_arity};
-use crate::program::types::{MAX_FN_PARAMS, Numeric, RRType, Type};
+use crate::program::types::{ArrayLen, MAX_FN_PARAMS, Numeric, RRType, Type};
 use crate::program::{Declaration, Program};
 use crate::standard::is_std;
 use crate::syntax::ast::{Access, INDEX_METHOD, Node, NodeKind, Path, PathValue};
@@ -101,9 +101,9 @@ pub(super) fn typing_lang_new(
         e0029(p.at(token), argc, false, args.len());
         return Err(());
     }
-    let explicit = path
-        .generics_from_end(1)
-        .map(|generics| generics[0].clone());
+    let explicit = p
+        .written_owner_args(path)
+        .and_then(|args| args.into_iter().next());
     if lang == LangType::Shared {
         let arg = args.into_iter().next().unwrap();
         let ty = typing_shared(st, p, path, explicit, arg)?;
@@ -165,7 +165,7 @@ pub(super) fn typing_let(
     Ok(ty.without_value())
 }
 
-/// `std::ops`の`Range`か`RangeInclusive`の値になる、`a..b`と`a..=b`
+/// `std::ops`の`Range`か`RangeInclusive`の値になる、`a..<b`と`a..<=b`
 pub(super) fn typing_range(
     token: &[Token],
     st: &RefCell<SymbolTable>,
@@ -182,7 +182,7 @@ pub(super) fn typing_range(
             token,
             st,
             p,
-            "..",
+            if is_inclusive { "..<=" } else { "..<" },
             vec![candidate],
             vec![begin, end],
         )?)
@@ -233,7 +233,7 @@ pub(super) fn typing_array(
             return Err(());
         }
     }
-    Ok(RRType::new(Type::Array(ty, Some(len))))
+    Ok(RRType::new(Type::Array(ty, Some(ArrayLen::new(len)))))
 }
 
 /// `(a, b)`
@@ -257,7 +257,7 @@ pub(super) fn typing_repeat(
     p: &Program,
     ty: RRType,
     value: Node,
-    len: usize,
+    len: ArrayLen,
 ) -> Result<RRType> {
     let value_ty = typing(value, st, p, Access::Value)?;
     type_inference_both(p, &ty, &value_ty);
@@ -322,7 +322,8 @@ pub(super) fn typing_array_ref(
         return Err(());
     }
     if let (Type::Array(_, Some(len)), Some(index)) = (&ty, constant)
-        && !(0..*len as i128).contains(&index)
+        && let len = len.get()
+        && !(0..len as i128).contains(&index)
     {
         e0000(
             p.at(idx_token),
@@ -360,19 +361,28 @@ pub(super) fn typing_path(
             if cl.borrow().variants.as_ref().unwrap()[index].delimiter
                 != Some(Delimiter::Parenthesis) =>
         {
-            let constructor = find_constructor(at, path, &Def::Constructor(cl, index), None)?;
+            let constructor = find_constructor(at, p, path, &Def::Constructor(cl, index), None)?;
             let ty = constructor.rettype.clone();
             (PathValue::Constructor(constructor), ty)
         }
         Def::StaticField(field) => {
-            let args = Program::owner_args(path, &field.owner);
+            let args = p.owner_args(path, &field.owner);
             let field = field.instantiate(&args);
             let ty = field.ty.clone();
             (PathValue::StaticField(field), ty)
         }
+        Def::Fn(func) | Def::AssociatedFn(_, func) if func.is_const => {
+            if let Some(generics) = path.generics_from_end(0) {
+                e0000(at, &wrong_arity(path.name(), &[0], generics.len()));
+                return Err(());
+            }
+            let constant = p.constant(&func).ok_or(())?;
+            let ty = RRType::new(constant.ty.clone());
+            (PathValue::Constant(constant), ty)
+        }
         def => {
             if let Def::Constructor(..) = def {
-                find_constructor(at, path, &def, Some(Delimiter::Parenthesis))?;
+                find_constructor(at, p, path, &def, Some(Delimiter::Parenthesis))?;
             }
             let func = function_value(p, path, &def)
                 .ok_or_else(|| e0007(at, path.name()))?

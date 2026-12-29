@@ -64,7 +64,7 @@ fn scopes() {
     assert!(MemoryStream::.ctor().get_CanRead());
 
     let mut all = Vec::new();
-    for i in 0..4 {
+    for i in 0..<4 {
         let stream = MemoryStream::.ctor();
         all.push(Shared::new(&stream));
         if i == 1 { continue; }
@@ -276,7 +276,7 @@ fn closures() {
         all.push(Shared::new(&replaced));
         assert!(is_open(all[0]) && is_open(all[2]) && is_open(all[4]));
 
-        for _ in 0..2 {
+        for _ in 0..<2 {
             let each = create();
             all.push(Shared::new(&each));
             assert_eq!(0i64, (|| each.get_Length())());

@@ -7,14 +7,14 @@ fn check_main(stmts: &str, expects: &[&str]) {
 #[test]
 fn out_of_range() {
     for (ty, range, values) in [
-        ("i8", "-128..=127", ["-129", "128"]),
-        ("i16", "-32768..=32767", ["-32769", "32768"]),
-        ("u8", "0..=255", ["-1", "256"]),
-        ("u16", "0..=65535", ["-1", "65536"]),
-        ("u32", "0..=4294967295", ["-1", "4294967296"]),
+        ("i8", "-128..<=127", ["-129", "128"]),
+        ("i16", "-32768..<=32767", ["-32769", "32768"]),
+        ("u8", "0..<=255", ["-1", "256"]),
+        ("u16", "0..<=65535", ["-1", "65536"]),
+        ("u32", "0..<=4294967295", ["-1", "4294967296"]),
         (
             "u64",
-            "0..=18446744073709551615",
+            "0..<=18446744073709551615",
             ["-1", "18446744073709551616"],
         ),
     ] {
@@ -31,7 +31,7 @@ fn out_of_range() {
         }
     }
     check(
-        "fn f(n: u8) { match n { 0..=255 => {} \n256 => {} } } fn main() {}",
+        "fn f(n: u8) { match n { 0..<=255 => {} \n256 => {} } } fn main() {}",
         &["literal out of range for `u8`", "test.ad:2:1\n"],
     );
 }
@@ -53,7 +53,7 @@ fn mismatched() {
     check_main("\"a\" as u8;", &["error[E0020]: cannot cast as `u8`"]);
     check_main("1u8 as bool;", &["error[E0020]: cannot cast as `bool`"]);
     check_main(
-        "for x in 0u8..5i32 {}",
+        "for x in 0u8..<5i32 {}",
         &["the types of both ends of the range are different: `u8` and `i32`"],
     );
     // 型の名前は、変数には使えない
@@ -84,15 +84,15 @@ fn unsigned() {
 #[test]
 fn patterns() {
     check(
-        "fn f(n: u8) { match \nn { 0..=254 => {} } } fn main() {}",
+        "fn f(n: u8) { match \nn { 0..<=254 => {} } } fn main() {}",
         &["`255` is not covered", "test.ad:2:1\n"],
     );
     check(
-        "fn f(n: i8) { match n { -127..=127 => {} } } fn main() {}",
+        "fn f(n: i8) { match n { -127..<=127 => {} } } fn main() {}",
         &["`-128` is not covered"],
     );
     check(
-        "fn f(n: u64) { match n { 0..18446744073709551615 => {} } } fn main() {}",
+        "fn f(n: u64) { match n { 0..<18446744073709551615 => {} } } fn main() {}",
         &["`18446744073709551615` is not covered"],
     );
 }

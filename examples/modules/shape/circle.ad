@@ -1,5 +1,4 @@
 use super::Shape;
-use System::Math::PI;
 
 pub struct Circle {
     radius: f64,
@@ -13,6 +12,6 @@ impl Circle {
 
 impl Shape for Circle {
     fn name(&self) -> string { "circle" }
-    fn area(&self) -> f64 { PI * self.radius * self.radius }
-    fn perimeter(&self) -> f64 { 2.0 * PI * self.radius }
+    fn area(&self) -> f64 { f64::PI * self.radius * self.radius }
+    fn perimeter(&self) -> f64 { 2.0 * f64::PI * self.radius }
 }

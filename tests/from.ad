@@ -1,0 +1,190 @@
+// `From`と、`?`によるエラーの変換
+
+use std::str::{ParseError, ParseErrorKind};
+
+#[derive(Debug, From)]
+enum Error {
+    Parse(ParseError),
+    Message(string),
+    Code((i32, bool),),
+    Empty,
+    TooLarge { max: i32 },
+    Range(i32, i32),
+}
+
+fn parse(text: string) -> Result<i32, Error> {
+    if text == "" { return Err(Error::Empty); }
+    // エラーの型は、`n`の型が決まってから決まる
+    let n = text.parse()?;
+    if n < 0 { return Err(Error::from("negative")); }
+    if n > 100 { Err(Error::TooLarge { max: 100 }) } else { Ok(n) }
+}
+
+fn check(n: i32) -> Result<(), Error> {
+    if n == 0 {
+        let result: Result<(), string> = Err("zero");
+        return Ok(result?);
+    }
+    let result: Result<bool, (i32, bool)> = if n == 1 { Err((n, true)) } else { Ok(true) };
+    assert!(result?);
+    Ok(())
+}
+
+fn derived() {
+    assert_eq!(parse("5").unwrap(), 5);
+    assert_eq!(format!("{:?}", parse("x")), "Err(Parse(ParseError { kind: Invalid }))");
+    assert_eq!(format!("{:?} {:?}", parse(""), parse("101")), "Err(Empty) Err(TooLarge { max: 100 })");
+    assert_eq!(format!("{:?}", parse("-1")), "Err(Message(\"negative\"))");
+    assert_eq!(format!("{:?} {:?} {:?}", check(0), check(1), check(2)), "Err(Message(\"zero\")) Err(Code((1, true))) Ok(())");
+}
+
+/// 型引数のある`enum`
+#[derive(Debug, From)]
+enum Tree<T> {
+    Leaf(Vec<T>),
+    Node(Box<Tree<T>>),
+}
+
+fn generics() {
+    let leaf = Tree::from(Vec::from([1, 2]));
+    let node: Tree<i32> = Tree::from(Box::new(leaf));
+    assert_eq!(format!("{node:?}"), "Node(Leaf([1, 2]))");
+}
+
+/// 自分で実装する
+struct Status { code: i32, text: string }
+
+impl From<i32> for Status {
+    fn from(code: i32) -> Self { Status { code, text: "code" } }
+}
+
+impl From<ParseError> for Status {
+    fn from(error: ParseError) -> Self {
+        Status { code: if error.kind() == ParseErrorKind::Empty { 1 } else { 2 }, text: error.to_string() }
+    }
+}
+
+fn status(text: string) -> Result<i64, Status> {
+    let n: i64 = text.parse()?;
+    // リテラルは、`i32`になる
+    if n == 0 { return Ok(Err(7)?); }
+    Ok(n)
+}
+
+fn implemented() {
+    assert_eq!(status("9").ok(), Some(9));
+    assert_eq!(["", "a", "0"].iter().map(|text| status(text).err().unwrap().code).sum(), 10);
+    assert_eq!(status("0").err().unwrap().text, "code");
+}
+
+/// どのエラーも、`string`に変換できる
+fn sum(texts: Vec<string>) -> Result<i32, string> {
+    let mut sum = 0;
+    for text in texts {
+        sum += text.parse::<i32>()?;
+    }
+    Ok(sum)
+}
+
+fn show<T, E: Display>(result: Result<T, E>) -> Result<T, string> { Ok(result?) }
+
+/// `From`を条件に書く
+fn generic<E: From<ParseError> + From<bool>>(text: string) -> Result<i32, E> {
+    let n: i32 = text.parse()?;
+    if n < 0 {
+        let error: Result<(), bool> = Err(false);
+        error?;
+    }
+    Ok(n)
+}
+
+fn messages() {
+    assert_eq!(sum(Vec::from(["1", "2"])), Ok(3));
+    assert_eq!(sum(Vec::from(["1", "b"])), Err("the string is not in the expected form"));
+    let result: Result<i32, i32> = Err(5);
+    assert_eq!(show(result), Err("5"));
+    let (a, b): (Result<i32, string>, Result<i32, string>) = (generic("-1"), generic("1"));
+    assert_eq!((a, b), (Err("False"), Ok(1)));
+    assert_eq!(string::from(1.5) + string::from('a'), "1.5a");
+}
+
+/// クロージャの戻り値の型を書かない場合は、最初の`?`のエラーの型になる
+fn closures() {
+    let parse = |text: string| {
+        let n: i32 = text.parse()?;
+        Ok(n + 1)
+    };
+    let (a, b): (Result<i32, ParseError>, Result<i32, ParseError>) = (parse("1"), parse("x"));
+    assert_eq!((a.ok(), b.err().unwrap().kind()), (Some(2), ParseErrorKind::Invalid));
+    let parse = |text: string| -> Result<i32, string> { Ok(text.parse::<i32>()? * 2) };
+    assert_eq!((parse("2"), parse("")), (Ok(4), Err("the string is empty")));
+}
+
+/// 変換しても、値は1度だけ後始末される
+struct Resource { name: string }
+
+impl Drop for Resource {
+    fn drop(&mut self) { println!("drop {}", self.name); }
+}
+
+struct Wrapped { inner: Resource }
+
+impl From<Resource> for Wrapped {
+    fn from(inner: Resource) -> Self {
+        println!("convert {}", inner.name);
+        Wrapped { inner }
+    }
+}
+
+struct Closed {}
+
+impl Drop for Closed {
+    fn drop(&mut self) { println!("drop closed"); }
+}
+
+impl From<Closed> for Wrapped {
+    fn from(_closed: Closed) -> Self { Wrapped { inner: Resource { name: "closed" } } }
+}
+
+fn open(name: string) -> Result<i32, Resource> {
+    if name == "ok" { Ok(1) } else { Err(Resource { name }) }
+}
+
+fn close(fails: bool) -> Result<(), Closed> { if fails { Err(Closed {}) } else { Ok(()) } }
+
+fn use_resources(name: string, fails: bool) -> Result<i32, Wrapped> {
+    let _local = Resource { name: "local" };
+    let n = open(name)?;
+    close(fails)?;
+    Ok(n)
+}
+
+fn drops() {
+    for (name, fails) in [("a", false), ("ok", true), ("ok", false)] {
+        match use_resources(name, fails) {
+            Ok(n) => println!("ok {n}"),
+            Err(error) => println!("error {}", error.inner.name),
+        }
+    }
+}
+
+fn main() {
+    derived();
+    generics();
+    implemented();
+    messages();
+    closures();
+    drops();
+}
+
+// stdout:
+// convert a
+// drop local
+// error a
+// drop a
+// drop closed
+// drop local
+// error closed
+// drop closed
+// drop local
+// ok 1

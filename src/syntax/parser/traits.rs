@@ -2,12 +2,14 @@
 //!
 //! ```text
 //! Trait :
-//!     `trait` IDENTIFIER ( `:` Bounds ) ? `{` TraitItem * `}`
+//!     `trait` IDENTIFIER TraitParams ? ( `:` Bounds ) ? `{` TraitItem * `}`
+//! TraitParams :
+//!     `<` ( IDENTIFIER ( `=` Type ) ? ) * `>`
 //! TraitItem :
 //!     FunctionSignature ( BlockExpression | `;` )
 //!   | `type` IDENTIFIER `;`
 //! Implementation :
-//!     `impl` GenericParams ? ( SimplePath `for` ) ? Type WhereClause ? `{` AssociatedItem * `}`
+//!     `impl` GenericParams ? ( SimplePath GenericArgs ? `for` ) ? Type WhereClause ? `{` AssociatedItem * `}`
 //! AssociatedItem :
 //!     Visibility ? Function
 //!   | `type` IDENTIFIER `=` Type `;`
@@ -19,7 +21,7 @@ use crate::program::class::{Impl, ImplKind};
 use crate::program::namespace::Visibility;
 use crate::program::object::FindSymbol;
 use crate::program::resolve::named_type::NamedType;
-use crate::program::traits::{Bound, TraitDef, TraitImpl};
+use crate::program::traits::{Bound, TraitDef, TraitImpl, TraitParam};
 use crate::program::types::{RRType, Type, TypeParam};
 use crate::standard::is_std;
 use crate::syntax::ast::Path;
@@ -36,29 +38,11 @@ impl<'a> Parser<'a> {
             name,
             path: self.type_path(),
             vis: Visibility::PUBLIC,
+            params: vec![],
             supertraits: vec![],
             assoc: vec![],
             functions: vec![],
         };
-        if self.check(TokenKind::Lt) {
-            e0000(
-                self.here(),
-                "generic parameters are not allowed for a trait",
-            );
-            self.skip_to_gt();
-        }
-        if self.eat(TokenKind::Colon) {
-            loop {
-                let begin = self.idx;
-                let Some((ty, _)) = self.parse_trait_name(false) else {
-                    break;
-                };
-                tr.supertraits.push((ty, &self.tokens[begin..self.idx]));
-                if !self.eat(TokenKind::Plus) {
-                    break;
-                }
-            }
-        }
         // 宣言の中の関数は、`Self: Show`を満たす型引数`Self`を受け取る関数になる
         let param = TypeParam {
             name: "Self".to_string(),
@@ -72,6 +56,7 @@ impl<'a> Parser<'a> {
             is_method: true,
         };
         self.type_params.push(param);
+        // `Self`は、型引数の既定の型や、継承元のトレイトの型引数にも書ける
         self.current_impl = Some(Impl {
             kind: ImplKind::TraitDef,
             path: Path {
@@ -80,15 +65,29 @@ impl<'a> Parser<'a> {
             },
             self_ty: self_ty.clone(),
             is_foreign: false,
-            bounds: vec![Bound {
-                ty: self_ty,
-                of_trait: RRType::new(tr.ty()),
-                assoc: vec![],
-                witness,
-            }],
+            bounds: vec![],
             assoc: vec![],
             assoc_types: vec![],
             functions: vec![],
+        });
+        tr.params = self.parse_trait_params();
+        if self.eat(TokenKind::Colon) {
+            loop {
+                let begin = self.idx;
+                let Some((ty, _)) = self.parse_trait_name(&self_ty, false) else {
+                    break;
+                };
+                tr.supertraits.push((ty, &self.tokens[begin..self.idx]));
+                if !self.eat(TokenKind::Plus) {
+                    break;
+                }
+            }
+        }
+        self.current_impl.as_mut().unwrap().bounds.push(Bound {
+            ty: self_ty,
+            of_trait: RRType::new(tr.ty()),
+            assoc: vec![],
+            witness,
         });
         Impl {
             assoc: tr.assoc,
@@ -98,16 +97,79 @@ impl<'a> Parser<'a> {
         tr
     }
 
+    /// `trait Mul<Rhs = Self>`の`<Rhs = Self>`。ない場合は空になる
+    fn parse_trait_params(&mut self) -> Vec<TraitParam> {
+        let mut params: Vec<TraitParam> = vec![];
+        if !self.eat(TokenKind::Lt) {
+            return params;
+        }
+        while !self.eat(TokenKind::Gt) {
+            let name = self.expect_ident();
+            if name.is_empty() {
+                self.skip_to_gt();
+                break;
+            }
+            let at = self.idx - 1;
+            if params.iter().any(|param| param.name == name) {
+                e0000(
+                    self.prev(),
+                    &format!("the name `{name}` is already used for a generic parameter"),
+                );
+            }
+            if self.check(TokenKind::Colon) {
+                e0000(
+                    self.here(),
+                    "bounds of the generic parameters of a trait are not supported yet",
+                );
+                self.here().help(&format!(
+                    "write it on the functions that need it, such as `where {name}: Display`"
+                ));
+                self.skip_to_gt();
+                break;
+            }
+            let first_type = self.named_types.len();
+            let default = if self.eat(TokenKind::Assign) {
+                self.any_type()
+            } else {
+                None
+            };
+            let types = self.named_types.split_off(first_type);
+            self.default_types.extend(types);
+            if default.is_none() && params.iter().any(|param| param.default.is_some()) {
+                e0000(
+                    self.at(at..=at),
+                    "generic parameters with a default type must come after the others",
+                );
+            }
+            // トレイトの関数は、`Self`の次の型引数として受け取る
+            self.type_params.push(TypeParam {
+                name: name.clone(),
+                index: self.type_params.len(),
+                is_method: true,
+            });
+            params.push(TraitParam { name, default });
+            if !self.eat(TokenKind::Comma) && !self.check(TokenKind::Gt) {
+                e0001(self.here(), TokenKind::Gt);
+                self.skip_to_gt();
+                break;
+            }
+        }
+        params
+    }
+
     /// `impl Show for S { .. }`の、`impl`の型引数より後ろ
     fn parse_trait_impl(&mut self, generics: Vec<TypeParam>, mut bounds: Vec<Bound>) {
         let begin = self.idx;
-        let of_trait = self.parse_trait_name(false);
+        // `impl Add for S`の`Add`は、`S`が決まってから`Add<S>`になる
+        let implementor = RRType::new(Type::Unknown);
+        let of_trait = self.parse_trait_name(&implementor, false);
         self.expect(TokenKind::Keyword(Keyword::For));
         let ty_idx = self.idx;
         let self_ty = self.type_no_bounds().unwrap_or_else(|| {
             self.bump();
             RRType::new(Type::Unknown)
         });
+        implementor.set_same(&self_ty);
         let token = &self.tokens[begin..self.idx];
         if self.is_foreign {
             e0000(
@@ -185,6 +247,7 @@ impl<'a> Parser<'a> {
         while self.check(TokenKind::Keyword(Keyword::Fn))
             || self.check(TokenKind::Keyword(Keyword::Pub))
             || self.is_assoc_item()
+            || self.is_const(self.idx)
             || self.is_std_attr()
         {
             if self.is_assoc_item() {
@@ -204,8 +267,12 @@ impl<'a> Parser<'a> {
                     "`pub` is not permitted on the functions of a trait, because they are as visible as the trait",
                 );
             }
-            self.expect(TokenKind::Keyword(Keyword::Fn));
-            let mut func = self.parse_item_fn();
+            let mut func = if self.eat_const() {
+                self.parse_assoc_const()
+            } else {
+                self.expect(TokenKind::Keyword(Keyword::Fn));
+                self.parse_item_fn()
+            };
             func.vis = vis;
             func.is_inline = attr == "inline";
             func.is_final = attr == "final";

@@ -51,8 +51,30 @@ fn not_implemented() {
             "`impl std::ops::Mul for P<i32> { .. }`",
         ],
     );
-    check_main("s << s;", &["error[E0024]"]);
-    check_main("s & s;", &["error[E0024]"]);
+    for (expr, expect) in [
+        ("s << s", "`impl std::ops::Shl<S> for S { .. }`"),
+        ("s >> 1", "`impl std::ops::Shr<i32> for S { .. }`"),
+        ("s & s", "`impl std::ops::BitAnd for S { .. }`"),
+        ("s * 2.5", "`impl std::ops::Mul<f64> for S { .. }`"),
+        ("1 << s", "the right operand of `<<` must be an integer"),
+        ("1 << 1.5", "the right operand of `<<` must be an integer"),
+        ("true & false", "use `&&` instead"),
+        ("true | false", "use `||` instead"),
+        ("true ^ false", "use `!=` instead"),
+    ] {
+        check_main(&format!("{expr};"), &["error[E0024]", "help:", expect]);
+    }
+    check_main(
+        "!s;",
+        &[
+            "cannot apply unary operator `!` to type `S`",
+            "help: implement the trait: `impl std::ops::Not for S { .. }`",
+        ],
+    );
+    check(
+        "fn f<T>(x: T) -> T { x * 2.5 } fn main() {}",
+        &["error[E0024]", "help:", "`T: std::ops::Mul<f64>`"],
+    );
     check(
         "fn f<T: Eq>(x: T) -> T { -x } fn main() {}",
         &["error[E0021]", "help:", "`T: std::ops::Neg`"],
@@ -276,8 +298,20 @@ fn implementation() {
         ],
     );
     check(
-        "use std::ops::Add; struct S {} impl Add<i32> for S { fn add(self, other: i32) -> S { self } } fn main() {}",
-        &["generic parameters are not allowed for a trait"],
+        "use std::ops::Add; struct S {} impl Add<i32> for S { fn add(self, other: S) -> S { self } } fn main() {}",
+        &["expected `fn add(self, i32) -> S`, found `fn add(self, S) -> S`"],
+    );
+    check(
+        "use std::ops::Mul; struct S {} impl Mul<S> for f64 { fn mul(self, other: S) -> f64 { self } } fn main() {}",
+        &[
+            "cannot change the meaning of `*` of `f64`",
+            "help: implement the trait for the type of the other value",
+            "test.ad:1:37\n",
+        ],
+    );
+    check(
+        "impl std::ops::BitOr<i32> for System::DayOfWeek { fn bitor(self, other: i32) -> Self { self } } fn main() {}",
+        &["cannot change the meaning of `|` of `DayOfWeek`"],
     );
     check(
         "impl std::ops::Add for i32 { fn add(self, other: i32) -> i32 { 1 } } fn main() {}",
@@ -289,30 +323,32 @@ fn implementation() {
     );
 }
 
-/// 違う型の値を使う計算は、演算子の代わりにメソッドで行う
+/// 右辺の型は、トレイトの型引数で決まる
 #[test]
-fn method_instead_of_operator() {
+fn right_operand() {
     for (expr, help) in [
+        ("v + 1.0", "help: call the method instead: `x.add(y)`"),
+        ("v - 1.0", "no implementation for `V` - `{float}`"),
         (
-            "now + Duration::from_secs(1)",
-            "call the method instead: `x.add(y)`",
-        ),
-        (
-            "now - Duration::from_secs(1)",
-            "call the method instead: `x.sub(y)`",
-        ),
-        (
-            "now * Duration::from_secs(1)",
-            "no implementation for `DateTime` * `Duration`",
+            "now + now",
+            "help: the right operand of `+` must be `Duration`",
         ),
         (
             "Duration::from_secs(1) + now",
-            "both operands of `+` must have the same type",
+            "help: both operands of `+` must have the same type",
+        ),
+        (
+            "Duration::from_secs(1) * 2.0",
+            "help: the right operand of `*` must be `i32`",
+        ),
+        (
+            "2 * Duration::from_secs(1)",
+            "help: write the value of `Duration` on the left, because the result of `*` has the same type as the left operand",
         ),
     ] {
         check(
             &format!(
-                "use std::time::{{DateTime, Duration}};\nfn main() {{ let now = DateTime::now(); {expr}; }}"
+                "use std::time::{{DateTime, Duration}}; struct V {{}} impl V {{ fn add(self, x: f64) {{}} }}\nfn main() {{ let now = DateTime::now(); let v = V {{}}; {expr}; }}"
             ),
             &["error[E0024]", help, "test.ad:2:"],
         );

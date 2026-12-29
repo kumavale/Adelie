@@ -4,8 +4,9 @@ use crate::codegen::inst::Inst;
 use crate::dotnet::assembly::strip_arity;
 use crate::program::class::ClassKind;
 use crate::program::dll::{Dll, DllOrigin};
+use crate::program::traits::StdTrait;
 use crate::standard::is_std;
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::fmt;
 use std::rc::Rc;
 
@@ -120,7 +121,7 @@ pub enum Type {
     Vec(RRType),
     /// `[T; N]`。ILでは.NETの配列になるので、長さはプログラムの中だけで区別する。
     /// 標準ライブラリに書く`[T; _]`の場合は、長さが`None`になり、どの長さの配列も表す
-    Array(RRType, Option<usize>),
+    Array(RRType, Option<ArrayLen>),
     /// .NETの配列。ライブラリの関数の引数と戻り値だけに使う。`Vec`と相互に変換し、`Array`はそのまま渡す
     ForeignArray(RRType),
     /// .NETの`System.Action`。中身は、仮引数の型。ライブラリの関数の引数と戻り値だけに使う。
@@ -142,7 +143,7 @@ pub enum Type {
     Unknown,
     Param(TypeParam),
     /// トレイト。`T: Show`などの条件だけに使い、値の型にはならない
-    Trait(Vec<String>, String), // (path, name)
+    Trait(Vec<String>, String, Vec<RRType>), // (path, name, generic args)
 
     /// 名前で指定した型。構文解析が終わった時に、名前が指す型に置き換える
     RRIdent(String),
@@ -179,7 +180,7 @@ impl PartialEq for Type {
             (Type::Never, Type::Never) => true,
             (Type::Unknown, Type::Unknown) => true,
             (Type::Param(l), Type::Param(r)) => l == r,
-            (Type::Trait(pl, nl), Type::Trait(pr, nr)) => pl == pr && nl == nr,
+            (Type::Trait(pl, nl, l), Type::Trait(pr, nr, r)) => pl == pr && nl == nr && l == r,
             (Type::RRIdent(l), Type::RRIdent(r)) => l == r,
             _ => false,
         }
@@ -324,9 +325,10 @@ impl Type {
             Type::Fn(_, params, rettype) | Type::Closure(params, rettype) => {
                 params.iter().chain([rettype]).collect()
             }
-            Type::Class(.., args) | Type::Action(_, args) | Type::Tuple(args) => {
-                args.iter().collect()
-            }
+            Type::Class(.., args)
+            | Type::Action(_, args)
+            | Type::Tuple(args)
+            | Type::Trait(.., args) => args.iter().collect(),
             _ => vec![],
         }
     }
@@ -385,7 +387,10 @@ impl Type {
     pub fn type_args(&self) -> Vec<RRType> {
         match self {
             Type::Vec(ty) => vec![ty.clone()],
-            Type::Class(.., args) | Type::Action(_, args) | Type::Tuple(args) => args.clone(),
+            Type::Class(.., args)
+            | Type::Action(_, args)
+            | Type::Tuple(args)
+            | Type::Trait(.., args) => args.clone(),
             Type::Fn(_, params, rettype) => fn_types(params, rettype),
             _ => vec![],
         }
@@ -396,6 +401,21 @@ impl Type {
         match self {
             Type::Fn(_, params, rettype) if rettype.is_type(&Type::Unit) => params.len(),
             ty => ty.type_args().len(),
+        }
+    }
+
+    /// 値を`of_trait`の演算子で計算した結果が、言語で決まっている型か
+    pub fn has_builtin_operator(&self, of_trait: StdTrait) -> bool {
+        match self {
+            Type::Numeric(_) | Type::Float(_) => true,
+            Type::String => of_trait == StdTrait::Add,
+            Type::Bool => of_trait == StdTrait::Not,
+            // .NETの`enum`は、値を組み合わせて使う
+            Type::Enum(Some(_), ..) => matches!(
+                of_trait,
+                StdTrait::BitAnd | StdTrait::BitOr | StdTrait::BitXor
+            ),
+            _ => false,
         }
     }
 
@@ -426,7 +446,7 @@ impl Type {
             Type::Box(ty) => Type::Box(map(ty)),
             Type::Owned(ty) => Type::Owned(map(ty)),
             Type::Vec(ty) => Type::Vec(map(ty)),
-            Type::Array(ty, len) => Type::Array(map(ty), *len),
+            Type::Array(ty, len) => Type::Array(map(ty), len.clone()),
             Type::ForeignArray(ty) => Type::ForeignArray(map(ty)),
             Type::Ptr(kind, ty) => Type::Ptr(*kind, map(ty)),
             Type::Action(kind, params) => Type::Action(*kind, map_all(params)),
@@ -440,6 +460,7 @@ impl Type {
                 base.clone(),
                 map_all(types),
             ),
+            Type::Trait(path, name, args) => Type::Trait(path.clone(), name.clone(), map_all(args)),
             ty => ty.clone(),
         }
     }
@@ -488,6 +509,7 @@ impl Type {
             (Type::Class(kl, rl, pl, nl, ..), Type::Class(kr, rr, pr, nr, ..)) => {
                 kl == kr && rl == rr && pl == pr && nl == nr
             }
+            (Type::Trait(pl, nl, _), Type::Trait(pr, nr, _)) => pl == pr && nl == nr,
             _ => false,
         }
     }
@@ -655,6 +677,33 @@ pub enum Float {
 
 pub type FloatLit = String;
 
+/// 配列の長さ。`[T; N]`のように定数を書いた場合は、全てのファイルを解析した後で、`N`の値に決まる
+#[derive(Clone, Debug, Default)]
+pub struct ArrayLen(Rc<Cell<Option<usize>>>);
+
+impl ArrayLen {
+    pub fn new(len: usize) -> Self {
+        ArrayLen(Rc::new(Cell::new(Some(len))))
+    }
+
+    pub fn set(&self, len: usize) {
+        self.0.set(Some(len));
+    }
+
+    /// まだ決まっていない場合と、エラーで決まらなかった場合は`0`
+    pub fn get(&self) -> usize {
+        self.0.get().unwrap_or_default()
+    }
+}
+
+impl PartialEq for ArrayLen {
+    fn eq(&self, other: &Self) -> bool {
+        Rc::ptr_eq(&self.0, &other.0) || self.0.get().is_some_and(|len| Some(len) == other.0.get())
+    }
+}
+
+impl Eq for ArrayLen {}
+
 /// `{:#}`では、型があるモジュールか、自作の`.dll`も表示する
 impl fmt::Display for Type {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
@@ -672,7 +721,7 @@ impl fmt::Display for Type {
                 write!(f, "[")?;
                 fmt::Display::fmt(&t.get_type(), f)?;
                 match len {
-                    Some(len) => write!(f, "; {len}]"),
+                    Some(len) => write!(f, "; {}]", len.get()),
                     None => write!(f, "; _]"),
                 }
             }
@@ -721,7 +770,10 @@ impl fmt::Display for Type {
             Type::Never => write!(f, "!"),
             Type::Unknown => write!(f, "_"),
             Type::Param(param) => write!(f, "{}", param.name),
-            Type::Trait(_, name) => write!(f, "{name}"),
+            Type::Trait(_, name, args) => {
+                write!(f, "{name}")?;
+                fmt_type_args(args, f)
+            }
             Type::RRIdent(n) => write!(f, "RRIdent<{}>", n),
         }
     }
@@ -758,14 +810,18 @@ impl Type {
                 .collect::<Vec<_>>()
                 .join("::")
         )?;
-        let args = self.type_args();
-        if !args.is_empty() {
-            write!(f, "<")?;
-            fmt_types(&args, f)?;
-            write!(f, ">")?;
-        }
-        Ok(())
+        fmt_type_args(&self.type_args(), f)
     }
+}
+
+/// `<`と`>`で囲んだ型引数。ない場合は、何も出力しない
+fn fmt_type_args(args: &[RRType], f: &mut fmt::Formatter) -> fmt::Result {
+    if args.is_empty() {
+        return Ok(());
+    }
+    write!(f, "<")?;
+    fmt_types(args, f)?;
+    write!(f, ">")
 }
 
 /// `, `で区切った型の並び

@@ -140,10 +140,6 @@ fn syntax() {
             "due to 2 previous errors",
         ],
     );
-    check_main(
-        "let mut a = 1; let mut b = 2; \n(a, b) = (b, a);",
-        &["assigning to a tuple is not supported yet", "2:1\n", one],
-    );
     for (ty, name) in [
         ("(i32, i32)", "(i32, i32)"),
         ("[i32; 3]", "[i32; 3]"),
@@ -185,9 +181,9 @@ fn patterns() {
     );
     check_main(
         "match (1, true) { (0, _) => (), (_, true) => () }",
-        &["`(..=-1, false)` and `(1.., false)` are not covered"],
+        &["`(..<=-1, false)` and `(1.., false)` are not covered"],
     );
-    check_main("match (1,) { (0,) => () }", &["`(..=-1,)` and `(1..,)`"]);
+    check_main("match (1,) { (0,) => () }", &["`(..<=-1,)` and `(1..,)`"]);
     check_main("let (a, \na) = (1, 2);", &["the variable `a` is declared"]);
     for closure in ["|(a, b)| 1", "|(a, ..)| 1"] {
         check_main(
@@ -231,25 +227,17 @@ fn let_patterns() {
         &[
             "the pattern of `let` must match all of the values, but `Option::None` is not covered",
             "test.ad:2:1\n",
-            "use `match` or `if let`",
+            "write what to do with the other values after `else`",
             one,
         ],
     );
     check_main(
         "let (0, x) = (1, 2);",
-        &["but `(..=-1, _)` and `(1.., _)` are not covered"],
+        &["but `(..<=-1, _)` and `(1.., _)` are not covered"],
     );
     let no_value = "a pattern in `let` must have a value";
     check_main("let \n(a, b); a = 1;", &[no_value, "test.ad:2:1\n", one]);
     check_main("let (a, b): (i32, i32);", &[no_value, one]);
-    check_main(
-        "let Some(x) = Some(1) \nelse { return; }; x;",
-        &[
-            "`let` with `else` is not supported yet",
-            "test.ad:2:1\n",
-            one,
-        ],
-    );
     check_main(
         "let \n[a, b] = [1, 2]; 1;",
         &["array patterns are not supported yet", "test.ad:2:1\n", one],

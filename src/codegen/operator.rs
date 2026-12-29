@@ -13,7 +13,7 @@ use crate::codegen::variable::{
     Target, gen_il_store, gen_il_store_element, push_il_deref, push_il_load_indirect,
 };
 use crate::codegen::{gen_il, gen_il_operand, gen_il_read, gen_il_receiver, label_seq};
-use crate::error::{Location, Result, e0000, e0012, e0020, e0021, e0022, e0023, e0024};
+use crate::error::{Location, Result, e0000, e0012, e0020, e0021, e0022, e0023, e0024, list};
 use crate::program::Program;
 use crate::program::callee::Callee;
 use crate::program::class::ClassKind;
@@ -260,7 +260,7 @@ pub(super) fn gen_il_unaryop(
 ) -> Result<RRType> {
     match kind {
         UnaryOpKind::Not => {
-            let ty = gen_il(expr, p, Access::Value)?;
+            let ty = gen_il_operand(expr, p, 0)?;
             match ty.get_type() {
                 Type::Bool => p.push_il_insts(&[Inst::LdcI4(0), Inst::Ceq]),
                 Type::Numeric(_) => {
@@ -268,15 +268,16 @@ pub(super) fn gen_il_unaryop(
                     push_il_wrap(p, &ty.get_type());
                 }
                 Type::Never => (),
+                ty if p.implements(&ty, StdTrait::Not) => {
+                    push_il_operator(p.at(token), p, StdTrait::Not, &ty)?
+                }
                 ty => {
                     e0000(
                         p.at(token),
                         &format!("cannot apply unary operator `!` to type `{ty}`"),
                     );
-                    if matches!(&ty, Type::Ptr(..))
-                        && matches!(ty.auto_deref(), Type::Bool | Type::Numeric(_))
-                    {
-                        p.at(token).help(DEREF_HELP);
+                    if let Some(help) = suggest_operand(p, StdTrait::Not, &ty, None) {
+                        p.at(token).help(&help);
                     }
                     return Err(());
                 }
@@ -301,7 +302,7 @@ pub(super) fn gen_il_unaryop(
                 }
                 ty => {
                     e0021(p.at(token), &ty);
-                    if let Some(help) = suggest_operand(p, StdTrait::Neg, &ty, &ty) {
+                    if let Some(help) = suggest_operand(p, StdTrait::Neg, &ty, None) {
                         p.at(token).help(&help);
                     }
                     return Err(());
@@ -490,7 +491,7 @@ fn gen_il_trait_comparison(
     Ok(())
 }
 
-/// スタックにある`ty`型の値を、演算子のトレイトの関数で計算する。結果も`ty`型になる
+/// スタックにある`ty`型の値を、`Neg`か`Not`の関数で計算する。結果も`ty`型になる
 fn push_il_operator(at: Location, p: &Program, of_trait: StdTrait, ty: &Type) -> Result<()> {
     let tr = p.find_trait(&of_trait.ty()).unwrap();
     let rettype = push_il_trait_fn(
@@ -503,36 +504,78 @@ fn push_il_operator(at: Location, p: &Program, of_trait: StdTrait, ty: &Type) ->
 }
 
 /// `ltype`型と`rtype`型の値を、`of_trait`の演算子で計算できない場合に、計算できるようにする方法
-fn suggest_operand(p: &Program, of_trait: StdTrait, ltype: &Type, rtype: &Type) -> Option<String> {
-    let (lvalue, rvalue) = (ltype.clone().auto_deref(), rtype.clone().auto_deref());
-    let is_implemented = p.implements(&lvalue, of_trait);
-    if lvalue.unify(&rvalue).is_none() {
-        // `date + duration`のように、演算子と同じ名前のメソッドがある場合
-        let name = &p.find_trait(&of_trait.ty())?.functions[0].name;
-        let methods = p.find_methods(&RRType::new(lvalue), name, &[]);
-        let is_method = methods.is_ok_and(|methods| {
-            methods
-                .iter()
-                .any(|method| method.params.iter().any(|ty| ty.get_type() == rvalue))
-        });
-        return if is_implemented {
-            Some(format!(
-                "both operands of `{}` must have the same type",
-                of_trait.operator()
-            ))
-        } else {
-            is_method.then(|| format!("call the method instead: `x.{name}(y)`"))
+fn suggest_operand(
+    p: &Program,
+    of_trait: StdTrait,
+    ltype: &Type,
+    rtype: Option<&Type>,
+) -> Option<String> {
+    let lvalue = ltype.clone().auto_deref();
+    let rvalue = rtype.map(|ty| ty.clone().auto_deref());
+    let operator = of_trait.operator();
+    if (&lvalue, rvalue.as_ref()) == (&Type::Bool, Some(&Type::Bool)) {
+        // 短絡評価をしない演算子は、`bool`では使えない
+        let operator = match of_trait {
+            StdTrait::BitAnd => "&&",
+            StdTrait::BitOr => "||",
+            StdTrait::BitXor => "!=",
+            _ => return None,
         };
+        return Some(format!("use `{operator}` instead"));
     }
-    if is_implemented {
+    if matches!(of_trait, StdTrait::Shl | StdTrait::Shr)
+        && matches!(lvalue, Type::Numeric(_))
+        && let Some(rvalue) = &rvalue
+    {
+        // ずらす幅には、どの整数型も使える
+        return Some(if matches!(rvalue, Type::Numeric(_)) {
+            DEREF_HELP.to_string()
+        } else {
+            format!("the right operand of `{operator}` must be an integer")
+        });
+    }
+    let of_operands = match &rvalue {
+        Some(rvalue) => of_trait.with_args(vec![RRType::new(rvalue.clone())]),
+        None => of_trait.ty(),
+    };
+    let Err(causes) = p.check_implemented(&lvalue, &of_operands) else {
         return Some(DEREF_HELP.to_string());
+    };
+    if let Some(rvalue) = &rvalue {
+        let mut types = p.operand_types(&lvalue, of_trait);
+        types.retain(|ty| ty.unify(rvalue).is_none());
+        if let [ty] = &types[..]
+            && *ty == lvalue
+        {
+            return Some(format!(
+                "both operands of `{operator}` must have the same type"
+            ));
+        }
+        if !types.is_empty() {
+            return Some(format!(
+                "the right operand of `{operator}` must be {}",
+                list(&types, "or")
+            ));
+        }
+        if lvalue.unify(rvalue).is_none() {
+            // 演算子と同じ名前のメソッドがある場合
+            let name = &p.find_trait(&of_trait.ty())?.functions[0].name;
+            let methods = p.find_methods(&RRType::new(lvalue.clone()), name, &[]);
+            let is_method = methods.is_ok_and(|methods| {
+                methods
+                    .iter()
+                    .any(|method| (method.params.iter()).any(|ty| ty.get_type().may_equal(rvalue)))
+            });
+            if is_method {
+                return Some(format!("call the method instead: `x.{name}(y)`"));
+            }
+        }
     }
     if let Type::Box(ty) = &lvalue
         && p.implements(&ty.get_type(), of_trait)
     {
         return Some("add `*` to use the value in the `Box`".to_string());
     }
-    let causes = p.check_implemented(&lvalue, &of_trait.ty()).err()?;
     p.suggest_cause(&causes)
 }
 
@@ -544,7 +587,7 @@ fn report_operands(at: Location, p: &Program, kind: BinaryOpKind, ltype: &Type, 
         e0024(at, kind, ltype, rtype);
     }
     if let Some(help) = StdTrait::from_operator(kind)
-        .and_then(|of_trait| suggest_operand(p, of_trait, ltype, rtype))
+        .and_then(|of_trait| suggest_operand(p, of_trait, ltype, Some(rtype)))
     {
         at.help(&help);
     }
@@ -588,15 +631,26 @@ pub(super) fn gen_il_binaryop(
     if ltype == Type::Never {
         return Ok(RRType::new(ltype));
     }
+    if let Some(of_trait) = StdTrait::from_operator(kind) {
+        let rtype = RRType::new(rtype.clone());
+        let is_implemented =
+            |ty: &Type| (p.check_implemented(ty, &of_trait.with_args(vec![rtype.clone()]))).is_ok();
+        let ltype = RRType::new(ltype.clone());
+        if let Some(callee) = p
+            .operator_fn(of_trait, &ltype, &rtype)
+            .filter(|_| is_implemented(&ltype.get_type()))
+        {
+            let result = push_il_trait_fn(p.at(token), p, callee)?;
+            push_il_drop_unit(p, &result);
+            return Ok(ltype);
+        }
+    }
     if kind.is_shift() {
         if !matches!(
             (&ltype, &rtype),
             (Type::Numeric(_), Type::Numeric(_) | Type::Never)
         ) {
-            e0024(p.at(token), kind, &ltype, &rtype);
-            if matches!(ltype, Type::Ptr(..)) || matches!(rtype, Type::Ptr(..)) {
-                p.at(token).help(DEREF_HELP);
-            }
+            report_operands(p.at(token), p, kind, &ltype, &rtype);
             return Err(());
         }
         if matches!(rtype, Type::Numeric(ty) if ty.is_long()) {
@@ -656,14 +710,8 @@ pub(super) fn gen_il_binaryop(
         }
 
         _ => {
-            let operator = StdTrait::from_operator(kind).filter(|of_trait| {
-                ltype.unify(&rtype).is_some() && p.implements(&ltype, *of_trait)
-            });
-            let Some(of_trait) = operator else {
-                report_operands(p.at(token), p, kind, &ltype, &rtype);
-                return Err(());
-            };
-            push_il_operator(p.at(token), p, of_trait, &ltype)?;
+            report_operands(p.at(token), p, kind, &ltype, &rtype);
+            return Err(());
         }
     }
     let Some(ty) = lhs_ty.unify(&rhs_ty) else {

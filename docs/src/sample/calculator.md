@@ -108,7 +108,7 @@ impl Parser {
             return if self.eat(')') { Ok(value) } else { Err(self.unexpected()) };
         }
         match self.peek() {
-            Some('0'..='9' | '.') => self.number(),
+            Some('0'..<='9' | '.') => self.number(),
             _ => Err(self.unexpected()),
         }
     }
@@ -117,7 +117,7 @@ impl Parser {
         let mut text = "";
         while let Some(c) = self.current() {
             match c {
-                '0'..='9' | '.' => text += c.to_string(),
+                '0'..<='9' | '.' => text += c.to_string(),
                 _ => break,
             }
             self.position += 1;

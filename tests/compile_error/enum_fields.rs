@@ -171,7 +171,7 @@ fn pattern() {
     check_main(
         "match E::A { B(x) => {} _ => {} }",
         &[
-            "cannot find the enum value or the struct `B` in this scope",
+            "cannot find the enum value, the struct or the constant `B` in this scope",
             "help: write the name of the enum: `E::B`",
         ],
     );
@@ -212,7 +212,7 @@ fn missing_values() {
     );
     check_main(
         "match O::S(O::S(1)) { O::S(O::S(0..)) => {} }",
-        &["non-exhaustive patterns: `O::N`, `O::S(O::N)` and `O::S(O::S(..=-1))` are not covered"],
+        &["non-exhaustive patterns: `O::N`, `O::S(O::N)` and `O::S(O::S(..<=-1))` are not covered"],
     );
     check_main(
         "match O::S(1) { O::S(_) => {} O::N => {} O::S(3) => {} }",

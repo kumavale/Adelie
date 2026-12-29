@@ -89,7 +89,7 @@ use System::Windows::Forms::{Application, Form, FormStartPosition, FormWindowSta
 /// fn main() {
 ///     let mut window = Window::new("com.example.random", include_dir!("ui"));
 ///     // invoke("random", { min: 1, max: 6 })
-///     window.command("random", |range: Range| std::random::range(range.min..=range.max));
+///     window.command("random", |range: Range| std::random::range(range.min..<=range.max));
 ///     // invoke("read", "a.txt")
 ///     window.try_command("read", |path: string| std::fs::read_to_string(path));
 ///     window.run();
@@ -225,7 +225,7 @@ impl Window {
 ///     let handle = window.handle();
 ///     window.command("start", |seconds: i32| {
 ///         Task::Run(|| {
-///             for n in 0..seconds {
+///             for n in 0..<seconds {
 ///                 handle.emit("tick", seconds - n);
 ///                 thread::sleep(Duration::from_secs(1));
 ///             }
@@ -296,7 +296,7 @@ fn origin() -> string { "https://app.localhost/" }
 fn is_identifier(name: string) -> bool {
     let is_part = |part: string| {
         if part.is_empty() || part.starts_with("-") || part.ends_with("-") { return false; }
-        for i in 0..part.len() {
+        for i in 0..<part.len() {
             let c = part.get_Chars(i);
             if !System::Char::IsAsciiLetterOrDigit(c) && c != '-' { return false; }
         }

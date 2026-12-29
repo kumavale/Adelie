@@ -9,7 +9,7 @@ use crate::program::object::{Object, SymbolTable};
 use crate::program::resolve::{Def, NameKind, wrong_arity};
 use crate::program::types::{RRType, RefKind, Type, TypeArgs};
 use crate::program::{Declaration, Program};
-use crate::syntax::ast::{Access, Node, Path};
+use crate::syntax::ast::{Access, Node, NodeKind, Path};
 use crate::syntax::pattern::{Constructor, Pattern, PatternFields, PatternKind};
 use crate::syntax::token::{Delimiter, Token};
 use std::cell::RefCell;
@@ -20,7 +20,7 @@ impl Constructor {
     pub fn fields(&self, p: &Program, ty: &Type) -> Vec<Rc<RefCell<Object>>> {
         match self {
             Constructor::Struct => p.struct_fields(ty).unwrap_or_default(),
-            Constructor::Value(..) => vec![],
+            Constructor::Value(..) | Constructor::Constant(_) => vec![],
             Constructor::Variant(index) => p.variant_fields(ty, *index),
         }
     }
@@ -67,13 +67,14 @@ pub fn report_field_count(at: Location, target: &str, name: &str, actual: usize,
     );
 }
 
-/// `let (a, b) = t;`。`ty`は、`init`の型
+/// `let (a, b) = t;`。`ty`は、`init`の型。`els`は、当てはまらない場合に実行するブロック
 pub(super) fn typing_let_pattern(
     st: &RefCell<SymbolTable>,
     p: &Program,
     pattern: &Pattern,
     ty: &RRType,
     init: Node,
+    els: Option<Box<Node>>,
 ) -> Result<RRType> {
     let init_ty = typing(init, st, p, Access::Value)?;
     if ty.is_type(&Type::Unknown) {
@@ -83,6 +84,9 @@ pub(super) fn typing_let_pattern(
     }
     declare_temporary(st, p.next_temporary(), ty);
     typing_pattern(p, st, pattern, ty, None)?;
+    if let Some(els) = els {
+        typing(*els, st, p, Access::Value)?;
+    }
     Ok(init_ty.get_type().without_value())
 }
 
@@ -104,6 +108,10 @@ pub fn typing_pattern(
         PatternKind::Variable(obj) => {
             typing_pattern_variable(p, st, pattern.token, obj, ty, ref_kind)
         }
+        PatternKind::At(variable, content) => {
+            typing_pattern(p, st, content, ty, outer)?;
+            typing_pattern(p, st, variable, ty, outer)
+        }
         PatternKind::Literal(node) => {
             let own_ty = typing((**node).clone(), st, p, Access::Value)?;
             unify_pattern(p.at(pattern.token), p, &own_ty, &target)
@@ -111,6 +119,7 @@ pub fn typing_pattern(
         PatternKind::Range { begin, end, .. } => {
             for node in begin.iter().chain(end) {
                 let own_ty = typing((**node).clone(), st, p, Access::Value)?;
+                check_range_end(p, node, &own_ty.get_type())?;
                 unify_pattern(p.at(node.token), p, &own_ty, &target)?;
             }
             Ok(())
@@ -248,6 +257,23 @@ fn suggest_variant(at: Location, p: &Program, path: &Path, ty: &Type) {
     }
 }
 
+/// 値の範囲の端に書いた`node`が、`ty`型の数値か文字かを調べる。リテラルの場合は、構文解析で調べている
+fn check_range_end(p: &Program, node: &Node, ty: &Type) -> Result<()> {
+    let NodeKind::Path { path, .. } = &node.kind else {
+        return Ok(());
+    };
+    let at = p.at(node.token);
+    if node.constant().is_none() {
+        e0000(at, &format!("`{}` is not a constant", path.name()));
+        return Err(());
+    }
+    if !matches!(ty, Type::Numeric(_) | Type::Float(_) | Type::Char) {
+        e0000(at, "only numbers and characters can be used in a range");
+        return Err(());
+    }
+    Ok(())
+}
+
 /// パターンの型`own_ty`と、調べる値の型`ty`を、同じ型にする
 fn unify_pattern(at: Location, p: &Program, own_ty: &RRType, ty: &RRType) -> Result<()> {
     type_inference_both(p, own_ty, ty);
@@ -291,7 +317,7 @@ fn find_constructor(
             e.report(at, |at, _| {
                 e0000(
                     at,
-                    &format!("cannot find the enum value or the struct `{name}` in this scope"),
+                    &format!("cannot find the enum value, the struct or the constant `{name}` in this scope"),
                 );
                 if p.variant_names(ty).iter().any(|variant| variant == name) {
                     at.help(&format!(
@@ -311,6 +337,24 @@ fn find_constructor(
                 let ty = RRType::new(ed.ty());
                 return Ok((Constructor::Value(ed, field), ty));
             }
+            Def::Fn(func) | Def::AssociatedFn(_, func) if func.is_const => {
+                if delimiter.is_some() {
+                    let message = format!("the constant `{name}` has no fields");
+                    e0000(at, &message);
+                    return Err(());
+                }
+                let constant = p.constant(&func).ok_or(())?;
+                if constant.is_aggregate() {
+                    e0000(
+                        at,
+                        &format!("the constant `{name}` cannot be used in a pattern"),
+                    );
+                    at.help("only numbers, characters, `bool`, strings and enum values without fields can be used. Compare the other values with `==`");
+                    return Err(());
+                }
+                let ty = RRType::new(constant.ty.clone());
+                return Ok((Constructor::Constant(constant), ty));
+            }
             Def::Constructor(cl, index) => {
                 let cl = cl.borrow();
                 check_delimiter(
@@ -319,7 +363,8 @@ fn find_constructor(
                     cl.variants.as_ref().unwrap()[index].delimiter,
                     delimiter,
                 )?;
-                let constructor = Program::constructor(path, &cl, index)
+                let constructor = p
+                    .constructor(path, &cl, index)
                     .map_err(|message| e0000(at, &message))?;
                 return Ok((Constructor::Variant(index), constructor.rettype));
             }
@@ -335,6 +380,15 @@ fn find_constructor(
             }
             Def::LibraryType(types) if types[0].is_valuetype() => {
                 (Constructor::Struct, instantiate(at, path, &types[0])?)
+            }
+            Def::Alias(alias)
+                if let ty = alias.ty.get_type()
+                    && p.variant_names(&ty).is_empty()
+                    && p.struct_fields(&ty).is_some() =>
+            {
+                check_arity(at, path, alias.generics.len())?;
+                let ty = alias.instantiate(path.generics_from_end(0));
+                (Constructor::Struct, RRType::new(ty))
             }
             def => {
                 e0000(
@@ -367,17 +421,25 @@ pub fn name_without_args(ty: &Type) -> String {
     name.split('<').next().unwrap_or(&name).to_string()
 }
 
+/// `path`の最後の名前に型引数を書いた場合は、`count`個かを調べる
+fn check_arity(at: Location, path: &Path, count: usize) -> Result<()> {
+    match path.generics_from_end(0) {
+        Some(args) if args.len() != count => {
+            e0000(at, &wrong_arity(path.name(), &[count], args.len()));
+            Err(())
+        }
+        _ => Ok(()),
+    }
+}
+
 /// `path`に型引数を書いた場合はそれを使い、書いていない場合は型推論で決める
 fn instantiate(at: Location, path: &Path, ty: &Type) -> Result<RRType> {
     let count = ty.type_args().len();
+    check_arity(at, path, count)?;
     let args = path
         .generics_from_end(0)
         .cloned()
         .unwrap_or_else(|| (0..count).map(|_| RRType::new(Type::Unknown)).collect());
-    if args.len() != count {
-        e0000(at, &wrong_arity(path.name(), &[count], args.len()));
-        return Err(());
-    }
     Ok(RRType::new(ty.substitute(TypeArgs {
         of_type: &args,
         of_method: &[],

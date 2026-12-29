@@ -28,7 +28,7 @@ fn find_even(numbers: &Vec<i32>) -> Option<i32> {
 }
 ```
 
-Use [`match`](pattern.md) or [`if let`](pattern.md#if-let-and-while-let) to take the value out.
+Use [`match`](pattern.md), [`if let`](pattern.md#if-let-and-while-let) or [`let` with `else`](pattern.md#let-with-else) to take the value out.
 
 ```rust
 fn main() {
@@ -57,8 +57,8 @@ fn main() {
 }
 fn check(age: i32) -> Result<i32, AgeError> {
     match age {
-        ..0 => Err(AgeError::Negative),
-        0..=150 => Ok(age),
+        ..<0 => Err(AgeError::Negative),
+        0..<=150 => Ok(age),
         _ => Err(AgeError::TooLarge(age)),
     }
 }
@@ -160,18 +160,16 @@ fn main() {
 }
 ```
 
-If the kinds are different, convert the value with a [method](../std/option.html#option). The type of the error is not converted automatically either, so use `map_err` if it is different.
+If the kinds are different, convert the value with a [method](../std/option.html#option).
 
 ```rust
 fn main() {
     println!(total(Some(1), Ok(2)));  // Ok(3)
     println!(total(None, Ok(2)));  // Err(no value)
-    println!(total(Some(1), Err(404)));  // Err(error 404)
 }
-fn total(a: Option<i32>, b: Result<i32, i32>) -> Result<i32, string> {
+fn total(a: Option<i32>, b: Result<i32, string>) -> Result<i32, string> {
     let a = a.ok_or("no value")?;
-    let b = b.map_err(|code| "error " + code.to_string())?;
-    Ok(a + b)
+    Ok(a + b?)
 }
 ```
 
@@ -184,6 +182,79 @@ fn main() {
     println!(add(Some(1), None));  // None
 }
 ```
+
+`main` can also return `Result<(), E>`, so you can use `?` in it. If it returns `Err`, the program writes the error to the standard error output, and exits with the exit code `1`. The type of the error must implement [`Display`](standard-trait.md#display).
+
+```rust
+use std::{fs, io};
+
+fn main() -> Result<(), io::Error> {
+    let text = fs::read_to_string("no_such_file.txt")?;
+    println!(text);
+    Ok(())
+}
+```
+
+### Converting errors
+
+If the error has a different type from the error of the function, `?` converts it with the trait [`From`](../std/convert.html). To collect several kinds of errors, define an `enum` with a value for each of them, and write `#[derive(From)]`. Every value that has exactly one field without a name can then be created from the type of the field.
+
+```rust
+use std::{fs, io};
+use std::str::ParseError;
+
+#[derive(From)]
+enum ConfigError {
+    Io(io::Error),
+    Parse(ParseError),
+    OutOfRange,
+}
+impl Display for ConfigError {
+    fn to_string(&self) -> string {
+        match self {
+            ConfigError::Io(error) => "cannot read the file: " + error.to_string(),
+            ConfigError::Parse(error) => "not a number: " + error.to_string(),
+            ConfigError::OutOfRange => "the port must be from 1 to 65535",
+        }
+    }
+}
+
+fn read_port(path: string) -> Result<i32, ConfigError> {
+    parse_port(fs::read_to_string(path)?)  // `io::Error` becomes `ConfigError::Io`
+}
+fn parse_port(text: string) -> Result<i32, ConfigError> {
+    let port: i32 = text.parse()?;  // `ParseError` becomes `ConfigError::Parse`
+    if port < 1 || port > 65535 { return Err(ConfigError::OutOfRange); }
+    Ok(port)
+}
+fn main() {
+    println!(parse_port("8080"));  // Ok(8080)
+    println!(parse_port("0"));  // Err(the port must be from 1 to 65535)
+    println!(read_port("no_such_file.txt").is_err());  // True
+}
+```
+
+To convert an error in another way, implement the trait yourself, such as `impl From<ParseError> for ConfigError { .. }`.
+
+If you do not need to distinguish the errors, use `string` as the type of the error. Every error that implements [`Display`](standard-trait.md#display) is converted to its message. This is useful for `main` and small programs.
+
+```rust
+use std::fs;
+
+fn main() -> Result<(), string> {
+    println!(add("1", "2")?);  // 3
+    println!(add("1", "x").is_err());  // True
+    let text = fs::read_to_string("no_such_file.txt")?;
+    println!(text);
+    Ok(())
+}
+fn add(a: string, b: string) -> Result<i32, string> {
+    let b: i32 = b.parse().map_err(|error| "the second number is wrong: " + error.to_string())?;
+    Ok(a.parse::<i32>()? + b)
+}
+```
+
+Use `map_err`, as in `add`, to add more information to the error.
 
 ## Methods
 

@@ -287,8 +287,12 @@ impl<'p, 'a> FlowChecker<'p, 'a> {
             NodeKind::Lambda { name } => self.visit_lambda(name),
             NodeKind::Let { obj, init } => self.visit_let(node.token, obj, init.as_deref()),
             NodeKind::LetPattern {
-                pattern, ty, init, ..
-            } => self.visit_let_pattern(pattern, &ty.get_type(), init),
+                pattern,
+                ty,
+                init,
+                els,
+                ..
+            } => self.visit_let_pattern(pattern, &ty.get_type(), init, els.as_deref()),
             NodeKind::Call {
                 path, args, callee, ..
             } => {
@@ -297,9 +301,19 @@ impl<'p, 'a> FlowChecker<'p, 'a> {
                     self.diverge();
                 }
             }
-            NodeKind::Struct { values, .. }
-            | NodeKind::Array { items: values, .. }
-            | NodeKind::Tuple { items: values } => self.visit_all(values),
+            NodeKind::Struct { values, base, .. } => {
+                self.visit_all(values);
+                if let Some(base) = base {
+                    // 残りのフィールドは、型検査で決まる
+                    if self.check == Check::Assignment {
+                        self.visit_place(&base.expr);
+                    }
+                    self.visit_all(&base.values());
+                }
+            }
+            NodeKind::Array { items: values, .. } | NodeKind::Tuple { items: values } => {
+                self.visit_all(values)
+            }
             NodeKind::Repeat { value, .. } => self.visit(value),
             NodeKind::Method {
                 expr,
@@ -448,7 +462,7 @@ impl<'p, 'a> FlowChecker<'p, 'a> {
     fn is_computable(&self, kind: BinaryOpKind, lhs: &Node) -> bool {
         StdTrait::from_operator(kind).is_none_or(|of_trait| {
             self.type_of(lhs)
-                .is_none_or(|ty| ty.copyable() || self.p.implements(&ty, of_trait))
+                .is_none_or(|ty| ty.copyable() || self.p.has_operator(&ty, of_trait))
         })
     }
 
@@ -523,8 +537,14 @@ impl<'p, 'a> FlowChecker<'p, 'a> {
         }
     }
 
-    fn visit_let_pattern(&mut self, pattern: &Pattern, ty: &Type, init: &Node) {
+    fn visit_let_pattern(&mut self, pattern: &Pattern, ty: &Type, init: &Node, els: Option<&Node>) {
         self.visit_matched(init, ty, [pattern]);
+        if let Some(els) = els {
+            // 後ろの文には続かない
+            let matched = self.state.clone();
+            self.visit(els);
+            self.state = matched;
+        }
         self.initialize_pattern(pattern);
         if self.check == Check::Move && !matches!(ty, Type::Ptr(..)) {
             self.move_into_pattern(init, pattern, ty, &MatchedPart::Whole);

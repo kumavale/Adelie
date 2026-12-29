@@ -13,13 +13,13 @@ fn main() {
 fn from_seed() {
     let mut rng = Rng::from_seed(42);
     for expect in [15021278609987233951, 5881210131331364753, 18149643915985481100, 12933668939759105464] {
-        assert_eq!(rng.range(0..=18446744073709551615u64), expect);
+        assert_eq!(rng.range(0..<=18446744073709551615u64), expect);
     }
     let values = |seed: u64| {
         let mut rng = Rng::from_seed(seed);
-        let mut items = (0..5).collect();
+        let mut items = (0..<5).collect();
         rng.shuffle(&mut items);
-        (items, rng.range(-1000..1000), rng.range(0.0..1.0), rng.chance(0.5), rng.choose(&['a', 'b', 'c']), rng.bytes(9))
+        (items, rng.range(-1000..<1000), rng.range(0.0..<1.0), rng.chance(0.5), rng.choose(&['a', 'b', 'c']), rng.bytes(9))
     };
     assert!(values(1) == values(1) && values(1) != values(2) && values(0) != values(18446744073709551615));
     println!("{:?}", values(1));
@@ -29,33 +29,33 @@ fn from_seed() {
 fn integers() {
     let mut rng = Rng::new();
     let count = |begin: i32, end: i32, f: fn() -> i32| {
-        let mut counts = (begin..=end).map(|_| 0).collect();
-        for _ in 0..1000 { counts[f() - begin] += 1; }
+        let mut counts = (begin..<=end).map(|_| 0).collect();
+        for _ in 0..<1000 { counts[f() - begin] += 1; }
         // 1つの値を選ぶ回数の期待値は、100回以上
         for count in counts { assert!(count > 20); }
     };
-    count(1, 6, || random::range(1..=6));
-    count(1, 5, || random::range(1..6));
-    count(-3, 3, || rng.range(-3..=3));
+    count(1, 6, || random::range(1..<=6));
+    count(1, 5, || random::range(1..<6));
+    count(-3, 3, || rng.range(-3..<=3));
     let mut seeded = Rng::from_seed(7);
-    count(-3, 3, || seeded.range(-3..=3));
-    count(-128, -120, || rng.range(-128i8..-119) as i32);
-    count(250, 255, || rng.range(250u8..=255) as i32);
-    count(97, 99, || rng.range('a'..='c') as i32);
-    assert_eq!((random::range(5..6), random::range(5..=5), random::range(-1i64..0)), (5, 5, -1));
+    count(-3, 3, || seeded.range(-3..<=3));
+    count(-128, -120, || rng.range(-128i8..<-119) as i32);
+    count(250, 255, || rng.range(250u8..<=255) as i32);
+    count(97, 99, || rng.range('a'..<='c') as i32);
+    assert_eq!((random::range(5..<6), random::range(5..<=5), random::range(-1i64..<0)), (5, 5, -1));
 
     // 型の全ての値の範囲
     let (mut small, mut large) = (0, 0);
-    for _ in 0..200 {
-        if rng.range(-9223372036854775808i64..=9223372036854775807) < 0 { small += 1; }
-        if rng.range(0..=18446744073709551615u64) >= 9223372036854775808 { large += 1; }
-        let n: i16 = rng.range(-32768..=32767);
+    for _ in 0..<200 {
+        if rng.range(-9223372036854775808i64..<=9223372036854775807) < 0 { small += 1; }
+        if rng.range(0..<=18446744073709551615u64) >= 9223372036854775808 { large += 1; }
+        let n: i16 = rng.range(-32768..<=32767);
         if n < 0 { small += 1; }
-        if rng.range(-2147483648..=2147483647) > 0 { large += 1; }
+        if rng.range(-2147483648..<=2147483647) > 0 { large += 1; }
     }
     assert!(small > 100 && small < 300 && large > 100 && large < 300);
     // 型は、結果の使い方から決まる
-    let n: u8 = random::range(200..=200);
+    let n: u8 = random::range(200..<=200);
     assert_eq!(n, 200);
 }
 
@@ -63,26 +63,26 @@ fn floats() {
     let mut rng = Rng::new();
     let max: f64 = "1.7e308".parse().unwrap();
     let mut sum = 0.0;
-    for _ in 0..1000 {
-        let n = rng.range(-1.0..1.0);
+    for _ in 0..<1000 {
+        let n = rng.range(-1.0..<1.0);
         assert!(n >= -1.0 && n < 1.0);
         sum += n;
-        let n = rng.range(1.0f32..1.0000001);
+        let n = rng.range(1.0f32..<1.0000001);
         assert!(n == 1.0);
-        let n = rng.range(0.0..=1.0);
+        let n = rng.range(0.0..<=1.0);
         assert!(n >= 0.0 && n <= 1.0);
         // 範囲の幅が、`f64`で表せない場合
-        let n = rng.range(-max..max);
+        let n = rng.range(-max..<max);
         assert!(n >= -max && n < max);
     }
     assert!(sum.abs() < 200.0);
-    assert_eq!((random::range(0.1..=0.1), random::range(0.3f32..=0.3)), (0.1, 0.3));
+    assert_eq!((random::range(0.1..<=0.1), random::range(0.3f32..<=0.3)), (0.1, 0.3));
 }
 
 fn chance() {
     let mut rng = Rng::new();
     let mut count = 0;
-    for _ in 0..1000 {
+    for _ in 0..<1000 {
         assert!(random::chance(1.0) && !random::chance(0.0));
         if rng.chance(0.2) { count += 1; }
     }
@@ -92,16 +92,16 @@ fn chance() {
 struct Card { name: string }
 
 fn items() {
-    let mut numbers = (0..100).collect();
+    let mut numbers = (0..<100).collect();
     random::shuffle(&mut numbers);
     // 元の順番のままになる確率は、ほぼ0
-    assert!(numbers != (0..100).collect());
+    assert!(numbers != (0..<100).collect());
     numbers.sort();
-    assert_eq!(numbers, (0..100).collect());
+    assert_eq!(numbers, (0..<100).collect());
     // `Copy`ではない値と、配列
     let mut cards = [Card { name: "a" }, Card { name: "b" }, Card { name: "c" }];
     let mut firsts = Vec::new();
-    for _ in 0..200 {
+    for _ in 0..<200 {
         random::shuffle(&mut cards);
         assert_eq!(cards[0].name.len() + cards[1].name.len() + cards[2].name.len(), 3);
         firsts.push(cards[0].name);
@@ -112,7 +112,7 @@ fn items() {
     let mut empty: Vec<i32> = Vec::new();
     random::shuffle(&mut empty);
     let mut rng = Rng::new();
-    let chosen = (0..200).map(|_| rng.choose(&["x", "y"]).unwrap()).collect();
+    let chosen = (0..<200).map(|_| rng.choose(&["x", "y"]).unwrap()).collect();
     assert!(chosen.contains(&"x") && chosen.contains(&"y"));
 }
 

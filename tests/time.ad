@@ -25,7 +25,7 @@ fn duration() {
     assert_eq!((long - long, Duration::from_secs(1).saturating_sub(long)), (Duration::default(), Duration::from_nanos(0)));
     assert_eq!(long.saturating_sub(Duration::from_secs(1)).as_millis(), 2020);
     let mut total = Duration::default();
-    for _ in 0..3 { total += Duration::from_micros(500); }
+    for _ in 0..<3 { total += Duration::from_micros(500); }
     assert_eq!((total.as_micros(), Duration::from_secs_f64(0.0015) == total), (1500, true));
     assert_eq!((Duration::from_secs_f64(0.0).as_nanos(), Duration::from_secs_f64(1000000000.0).as_secs()), (0, 1000000000));
     let texts = [0i64, 5, 999, 1000, 1050, 1500000, 20000000, 1000000000, 90500000000, 3600000000001]
@@ -96,18 +96,19 @@ fn offsets() {
 fn calculate() {
     let t = time("2026-12-31T23:59:59.5+09:00");
     let hour = Duration::from_secs(3600);
-    assert_eq!(t.add(Duration::from_millis(500)).to_string(), "2027-01-01T00:00:00+09:00");
-    assert_eq!((t.sub(hour).to_string(), t.add(hour).sub(hour)), ("2026-12-31T22:59:59.5+09:00", t));
+    assert_eq!((hour * 2, hour * 0, hour / 60), (Duration::from_secs(7200), Duration::default(), Duration::from_secs(60)));
+    assert_eq!((t + Duration::from_millis(500)).to_string(), "2027-01-01T00:00:00+09:00");
+    assert_eq!(((t - hour).to_string(), t + hour - hour), ("2026-12-31T22:59:59.5+09:00", t));
     // 時差が違っても、同じ時点から計算する
-    assert_eq!(t.add(hour).duration_since(&t.to_utc()), Ok(hour));
-    assert_eq!((t.duration_since(&t.add(hour)), t.duration_since(&t)), (Err(hour), Ok(Duration::default())));
+    assert_eq!((t + hour).duration_since(&t.to_utc()), Ok(hour));
+    assert_eq!((t.duration_since(&(t + hour)), t.duration_since(&t)), (Err(hour), Ok(Duration::default())));
 }
 
 fn compare() {
     let (tokyo, utc) = (time("2026-12-28T09:30:00+09:00"), time("2026-12-28T00:30:00Z"));
     assert!(tokyo == utc && tokyo <= utc && tokyo < time("2026-12-28T01:00:00Z") && tokyo != time("2026-12-28T09:30:00Z"));
     assert_eq!(HashSet::from([tokyo, utc]).len(), 1);
-    let mut times = [tokyo.add(Duration::from_secs(1)), utc];
+    let mut times = [tokyo + Duration::from_secs(1), utc];
     times.sort();
     assert_eq!(times[0], tokyo);
     let mut days = Vec::from([date(2026, 1, 2), date(2025, 12, 31), date(2026, 1, 1)]);
@@ -131,7 +132,7 @@ fn dates() {
     for (year, month, day) in [(2027, 2, 29), (2026, 0, 1), (2026, 13, 1), (2026, 1, 0), (2026, 4, 31), (0, 1, 1), (10000, 1, 1), (-1, 1, 1)] {
         assert!(Date::from_ymd(year, month, day).is_none());
     }
-    let days = (0..7).map(|i| format!("{:?}", date(2026, 12, 28).add_days(i).weekday())).collect();
+    let days = (0..<7).map(|i| format!("{:?}", date(2026, 12, 28).add_days(i).weekday())).collect();
     assert_eq!(days.join(" "), "Monday Tuesday Wednesday Thursday Friday Saturday Sunday");
 
     assert_eq!(leap.at_utc(23, 59, 58).unwrap().to_string(), "2028-02-29T23:59:58Z");

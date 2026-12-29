@@ -49,6 +49,8 @@ pub struct Function<'a> {
     /// 標準ライブラリのトレイトの`#[final]`。`impl`では上書きできないので、インターフェイスには入れずに、
     /// 使ったものだけを、`Self`を型引数とする関数として出力する
     pub is_final: bool,
+    /// `const`か。仮引数はなく、本体は定数の値になる
+    pub is_const: bool,
 }
 
 /// 関数の宣言を区別する値。宣言は`Rc`で共有していて、コンパイルが終わるまで動かない
@@ -84,6 +86,7 @@ impl<'a> Function<'a> {
             is_trait_fn: false,
             is_inline: false,
             is_final: false,
+            is_const: false,
         }
     }
 

@@ -96,7 +96,7 @@ fn arguments() {
             "no method named `retain` found for type `[{integer}; 1]`",
         ),
         (
-            "let mut a = [1]; a.extend(1..2);",
+            "let mut a = [1]; a.extend(1..<2);",
             "no method named `extend` found",
         ),
     ] {

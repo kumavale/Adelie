@@ -12,9 +12,10 @@ To compare the structs and enums that you define with `==`, calculate with `+`, 
 | [`Hash`](../std/hash.html)                             | Use the value as a key of [`HashMap`](data-types.md#other-collections)                  | Yes            |
 | [`Display`](#display)                                  | Show the value with `println!` and so on, and convert it to a string with `to_string()` | No             |
 | [`Debug`](#debug)                                      | Show the contents with `{:?}`, to find mistakes                                         | Yes            |
+| [`From`](option-result.md#converting-errors)           | Create the value from a value of another type, and convert errors with `?`              | Only for enums |
 | [`Drop`](#drop)                                        | Do something when the value is not used anymore                                         | No             |
 | [`Send`](#send)                                        | Use the value on another thread                                                         | Not necessary  |
-| [`Add`, `Sub`, `Mul`, `Div`, `Rem`, `Neg`](#operators) | Calculate with `+`, `-`, `*`, `/` and `%`                                               | No             |
+| [`Add`, `Mul`, `BitAnd`, `Not` and so on](#operators)  | Calculate with operators such as `+`, `*`, `&` and `!`                                  | No             |
 | [`Iterator`](iterator.md)                              | Take the values out one by one with `for`, and use `map` and so on                      | No             |
 | [`ToJson`, `FromJson`](../std/json.html)               | Convert to and from JSON                                                                | Yes            |
 
@@ -356,14 +357,20 @@ fn main() {
 }
 ```
 
-| Trait | Function                            | Operators         |
-| :---- | :---------------------------------- | :---------------- |
-| `Add` | `fn add(self, other: Self) -> Self` | `a + b`, `a += b` |
-| `Sub` | `fn sub(self, other: Self) -> Self` | `a - b`, `a -= b` |
-| `Mul` | `fn mul(self, other: Self) -> Self` | `a * b`, `a *= b` |
-| `Div` | `fn div(self, other: Self) -> Self` | `a / b`, `a /= b` |
-| `Rem` | `fn rem(self, other: Self) -> Self` | `a % b`, `a %= b` |
-| `Neg` | `fn neg(self) -> Self`              | `-a`              |
+| Trait                | Function                              | Operators              |
+| :------------------- | :------------------------------------ | :--------------------- |
+| `Add<Rhs = Self>`    | `fn add(self, other: Rhs) -> Self`    | `a + b`, `a += b`      |
+| `Sub<Rhs = Self>`    | `fn sub(self, other: Rhs) -> Self`    | `a - b`, `a -= b`      |
+| `Mul<Rhs = Self>`    | `fn mul(self, other: Rhs) -> Self`    | `a * b`, `a *= b`      |
+| `Div<Rhs = Self>`    | `fn div(self, other: Rhs) -> Self`    | `a / b`, `a /= b`      |
+| `Rem<Rhs = Self>`    | `fn rem(self, other: Rhs) -> Self`    | `a % b`, `a %= b`      |
+| `Neg`                | `fn neg(self) -> Self`                | `-a`                   |
+| `BitAnd<Rhs = Self>` | `fn bitand(self, other: Rhs) -> Self` | `a & b`, `a &= b`      |
+| `BitOr<Rhs = Self>`  | `fn bitor(self, other: Rhs) -> Self`  | `a \| b`, `a \|= b`    |
+| `BitXor<Rhs = Self>` | `fn bitxor(self, other: Rhs) -> Self` | `a ^ b`, `a ^= b`      |
+| `Shl<Rhs = i32>`     | `fn shl(self, other: Rhs) -> Self`    | `a << b`, `a <<= b`    |
+| `Shr<Rhs = i32>`     | `fn shr(self, other: Rhs) -> Self`    | `a >> b`, `a >>= b`    |
+| `Not`                | `fn not(self) -> Self`                | `!a`                   |
 
 `a += b` calculates the same as `a = a + b`. There is no trait that corresponds to `AddAssign` of Rust.
 
@@ -371,23 +378,33 @@ If the type implements `Drop`, or contains such a type, `a` must be a variable o
 
 ### Calculating with different types
 
-You can only calculate with two values of the same type, and the result is of the same type, too. To calculate with a value of a different type, use a normal method.
+To calculate with a value of a different type, write the type of the right operand as the type argument, such as `Mul<f64>`. If you omit it, the right operand has the same type as the left one, or is an `i32` for `Shl` and `Shr`. One type can implement the same operator for several types.
 
 ```rust
-use std::ops::Mul;
+use std::ops::{Add, Mul};
 
-struct Meter { value: f64 }
-impl Mul for Meter {
-    fn mul(self, other: Meter) -> Meter { Meter { value: self.value * other.value } }
+#[derive(Copy)]
+struct Vector { x: f64, y: f64 }
+impl Add for Vector {
+    fn add(self, other: Vector) -> Vector { Vector { x: self.x + other.x, y: self.y + other.y } }
 }
-impl Meter {
-    fn times(self, n: f64) -> Meter { Meter { value: self.value * n } }
+impl Mul<f64> for Vector {
+    fn mul(self, scale: f64) -> Vector { Vector { x: self.x * scale, y: self.y * scale } }
 }
 fn main() {
-    println!(Meter { value: 1.5 }.times(3.0).value);  // 4.5
-    Meter { value: 1.5 } * 3.0;  // compile error
+    let v = Vector { x: 1.0, y: 2.0 };
+    let mut moved = v + v * 0.5;
+    println!("{}, {}", moved.x, moved.y);  // 1.5, 3
+    moved *= 2.0;
+    println!("{}, {}", moved.x, moved.y);  // 3, 6
+    v * v;  // compile error
+    2.0 * v;  // compile error
 }
 ```
+
+The result always has the same type as the left operand. This means that `2.0 * v` cannot be used, and that bounds such as `T: Mul<f64>` do not need the type of the result. If the result has another type, such as the number of days between two dates, use a normal method.
+
+The operators of numbers, `!` of `bool`, `+` of `string`, and `&`, `|` and `^` of .NET enums cannot be changed.
 
 ### Moving the values
 
@@ -490,7 +507,7 @@ fn main() {
 
 For tuples, `[T; N]`, `Vec<T>` and `Box<T>`, the types that they contain must implement the same trait. However, `Default` of `Vec<T>` can be used with any `T`.
 
-Numbers implement the operator traits, but unsigned integers do not implement `Neg`. `string` implements only `Add`.
+Integers implement the operator traits, but unsigned integers do not implement `Neg`. Floating-point numbers implement `Add`, `Sub`, `Mul`, `Div`, `Rem` and `Neg`, `string` implements only `Add`, and `bool` implements only `Not`. To combine `bool` values, use `&&`, `||` and `!=` instead of `&`, `|` and `^`.
 
 A copy of the value of a .NET class refers to the same object as the original.
 

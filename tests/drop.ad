@@ -203,7 +203,44 @@ fn guard(pair: (Option<Loud>, Option<Loud>)) -> i32 {
     }
 }
 
+/// フィールドのない構造体を、後始末のある関数の間で渡す
+struct Empty {}
+struct Quiet { n: i32 }
+
+impl Drop for Quiet {
+    fn drop(&mut self) { self.n = 0; }
+}
+
+fn take_empty(_value: Empty) -> i32 {
+    let quiet = Quiet { n: 2 };
+    quiet.n
+}
+
+fn empty() -> i32 {
+    let quiet = Quiet { n: 1 };
+    let pair = (Empty {}, 3);
+    take_empty(pair.0) + quiet.n + pair.1
+}
+
+/// `@`の左側の変数に、値の全体を移動する
+fn whole(value: Option<Loud>) {
+    match value {
+        a @ Some(Loud { id: 1..<=9 }) => {
+            let b = a;
+            println!("  one digit {}", b.is_some());
+        }
+        a @ (Some(_) | None) => println!("  other {}", a.is_some()),
+    }
+    let (a @ Loud { id: _ }, _) = (Loud { id: 11 }, Loud { id: 12 });
+    println!("  end {}", a.id);
+}
+
 fn main() {
+    assert_eq!(empty(), 6);
+    println!("whole");
+    whole(Some(Loud { id: 1 }));
+    whole(Some(Loud { id: 10 }));
+    whole(None);
     scopes();
     moves(true);
     moves(false);
@@ -211,7 +248,7 @@ fn main() {
     nested();
     assign();
     println!("leave");
-    for n in 1..4 { println!("  -> {}", leave(n)); }
+    for n in 1..<4 { println!("  -> {}", leave(n)); }
     println!("question");
     println!("  -> {}", question(make(1), None).is_some());
     println!("  -> {}", question(make(2), Some(0)).is_some());
@@ -237,6 +274,21 @@ fn main() {
 }
 
 // stdout:
+// whole
+//   one digit True
+//   drop 1
+//   drop 12
+//   end 11
+//   drop 11
+//   other True
+//   drop 10
+//   drop 12
+//   end 11
+//   drop 11
+//   other False
+//   drop 12
+//   end 11
+//   drop 11
 // scopes
 //   inner 4
 //   drop 4

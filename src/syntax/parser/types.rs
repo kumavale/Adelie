@@ -30,14 +30,12 @@ use crate::error::{Location, e0000, e0002, e0008};
 use crate::program::assoc::{AssocType, assoc_name};
 use crate::program::class::{Impl, ImplKind};
 use crate::program::resolve::named_type::NamedType;
-use crate::program::types::{
-    FnKind, MAX_ARRAY_LEN, MAX_FN_PARAMS, MAX_TUPLE_LEN, RRType, RefKind, Type,
-};
+use crate::program::types::{FnKind, MAX_FN_PARAMS, MAX_TUPLE_LEN, RRType, RefKind, Type};
 use crate::standard::is_std;
 use crate::syntax::ast::Path;
 use crate::syntax::keyword::Keyword;
 use crate::syntax::parser::Parser;
-use crate::syntax::token::{Delimiter, LiteralKind, Token, TokenKind};
+use crate::syntax::token::{Delimiter, Token, TokenKind};
 
 impl<'a> Parser<'a> {
     /// 関数の中で書く型。推論できる部分は、`_`で省略できる
@@ -263,35 +261,6 @@ impl<'a> Parser<'a> {
             Some(self.parse_array_len())
         };
         Some(RRType::new(Type::Array(ty, len)))
-    }
-
-    /// `[T; 3]`か`[value; 3]`の、`;`より後ろ
-    pub(super) fn parse_array_len(&mut self) -> usize {
-        let len = match self.token_kind() {
-            TokenKind::Literal(LiteralKind::Integer(len)) => *len,
-            _ => {
-                e0000(
-                    self.here(),
-                    "the length of an array must be an integer literal",
-                );
-                self.here()
-                    .help("use `Vec` if the length is decided when the program runs");
-                self.close_delimiter(Delimiter::Bracket);
-                return 0;
-            }
-        };
-        let len = usize::try_from(len)
-            .ok()
-            .filter(|len| *len <= MAX_ARRAY_LEN);
-        if len.is_none() {
-            e0000(
-                self.here(),
-                &format!("the length of an array must be at most {MAX_ARRAY_LEN}"),
-            );
-        }
-        self.bump();
-        self.expect(TokenKind::CloseDelim(Delimiter::Bracket));
-        len.unwrap_or(0)
     }
 
     /// 型引数`param`の、`name`という名前の関連型。`begin`は、`param`の位置
@@ -581,7 +550,7 @@ impl<'a> Parser<'a> {
         let ty = RRType::new(Type::RRIdent(path.name().to_string()));
         self.named_types.push(NamedType {
             ty: ty.clone(),
-            is_trait: false,
+            implementor: None,
             path,
             args,
             assoc: vec![],

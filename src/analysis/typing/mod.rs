@@ -61,8 +61,12 @@ pub fn typing(
         NodeKind::Builtin { kind, args } => typing_builtin(token, st, p, kind, args),
         NodeKind::Let { obj, init } => typing_let(token, st, p, obj, init),
         NodeKind::LetPattern {
-            pattern, ty, init, ..
-        } => typing_let_pattern(st, p, &pattern, &ty, *init),
+            pattern,
+            ty,
+            init,
+            els,
+            ..
+        } => typing_let_pattern(st, p, &pattern, &ty, *init, els),
         NodeKind::Call { path, args, callee } => typing_call(token, st, p, &path, args, &callee),
         NodeKind::Method {
             expr,
@@ -97,8 +101,12 @@ pub fn typing(
             path,
             names,
             values,
+            base,
             constructor,
-        } => typing_struct(token, st, p, obj, &path, &names, values, &constructor),
+        } => {
+            let base = base.as_deref();
+            typing_struct(token, st, p, obj, &path, &names, values, base, &constructor)
+        }
         NodeKind::Field {
             expr,
             ident,
@@ -135,7 +143,7 @@ pub fn typing(
         NodeKind::Return { expr, func_retty } => typing_return(st, p, expr, func_retty),
         NodeKind::Cast { ty: new_type, expr } => typing_cast(st, p, new_type, *expr),
         NodeKind::UnaryOp { kind, expr } => typing_unaryop(token, st, p, kind, *expr),
-        NodeKind::BinaryOp { kind, lhs, rhs } => typing_binaryop(st, p, kind, *lhs, *rhs),
+        NodeKind::BinaryOp { kind, lhs, rhs } => typing_binaryop(token, st, p, kind, *lhs, *rhs),
         NodeKind::ShortCircuitOp { lhs, rhs, .. } => typing_shortcircuitop(st, p, *lhs, *rhs),
         NodeKind::Semi { expr } => {
             typing(*expr, st, p, Access::Value).map(|ty| ty.get_type().without_value())
@@ -145,7 +153,8 @@ pub fn typing(
             expr,
             ty,
             func_retty,
-        } => typing_try(token, st, p, *expr, &ty, &func_retty),
+            conversion,
+        } => typing_try(token, st, p, *expr, &ty, &func_retty, &conversion),
         NodeKind::Empty => Ok(RRType::new(Type::Unit)),
     };
     if let Ok(ty) = &ty {

@@ -5,9 +5,10 @@
 use crate::analysis::typing::pattern::name_without_args;
 use crate::error::e0000;
 use crate::program::Program;
+use crate::program::constant::ConstantValue;
 use crate::program::object::Object;
 use crate::program::types::{Float, Type};
-use crate::syntax::ast::NodeKind;
+use crate::syntax::ast::{Node, NodeKind};
 use crate::syntax::pattern::{Arm, Constructor, MatchKind, Pattern, PatternKind};
 use crate::syntax::token::{Delimiter, Token};
 use std::cell::{Cell, OnceCell, RefCell};
@@ -105,8 +106,20 @@ pub fn check_arms(p: &Program, kind: MatchKind, token: &[Token], ty: &Type, arms
             }
             if rest.is_empty() {
                 return match kind {
-                    MatchKind::IfLet { .. } | MatchKind::WhileLet if i > 0 => {
+                    // `&&`の後ろでは、前の条件が成り立つ場合だけ使う変数を、宣言できる
+                    MatchKind::IfLet {
+                        is_chained: true, ..
+                    } if i > 0 => (),
+                    MatchKind::IfLet { .. } | MatchKind::WhileLet | MatchKind::Matches if i > 0 => {
                         report_irrefutable(p, kind, &arms[0].pattern)
+                    }
+                    MatchKind::LetElse if i > 0 => {
+                        let at = p.at(arms[0].pattern.token);
+                        e0000(
+                            at,
+                            "this pattern matches all of the values, so the `else` block is never used",
+                        );
+                        at.help("remove `else` and its block");
                     }
                     _ => report_unreachable(p, pattern, arms),
                 };
@@ -156,7 +169,7 @@ pub fn check_arms(p: &Program, kind: MatchKind, token: &[Token], ty: &Type, arms
         )),
         MatchKind::Let => Some((
             "`let`",
-            "use `match` or `if let` to handle the other values",
+            "write what to do with the other values after `else`: `let .. = .. else { return };`",
         )),
         MatchKind::Param => Some((
             "a parameter",
@@ -195,6 +208,10 @@ pub fn check_arms(p: &Program, kind: MatchKind, token: &[Token], ty: &Type, arms
 /// `if let`か`while let`のパターンが、全ての値に当てはまることを報告する
 fn report_irrefutable(p: &Program, kind: MatchKind, pattern: &Pattern) {
     let (name, help) = match kind {
+        MatchKind::Matches => (
+            "matches!",
+            "use a pattern that does not match some of the values",
+        ),
         MatchKind::WhileLet => (
             "while let",
             "use `loop { .. }`, or a pattern that does not match some of the values",
@@ -208,11 +225,14 @@ fn report_irrefutable(p: &Program, kind: MatchKind, pattern: &Pattern) {
             "use `match`, or a pattern that does not match some of the values",
         ),
     };
+    let condition = if kind == MatchKind::Matches {
+        "`matches!`".to_string()
+    } else {
+        format!("the condition of `{name}`")
+    };
     e0000(
         p.at(pattern.token),
-        &format!(
-            "the condition of `{name}` is always true: this pattern matches all of the values"
-        ),
+        &format!("{condition} is always true: this pattern matches all of the values"),
     );
     p.at(pattern.token).help(help);
 }
@@ -266,6 +286,10 @@ fn lower(p: &Program, pattern: &Pattern, ty: &Type) -> Option<Pat> {
             }
             Pat::Any
         }
+        PatternKind::At(variable, content) => {
+            lower(p, variable, ty)?;
+            lower(p, content, ty)?
+        }
         PatternKind::Literal(node) => Pat::Kind(
             match &node.kind {
                 NodeKind::Integer { num, .. } => Kind::Range(*num, *num),
@@ -280,12 +304,12 @@ fn lower(p: &Program, pattern: &Pattern, ty: &Type) -> Option<Pat> {
             end,
             is_inclusive,
         } => {
-            let value = |node: &crate::syntax::ast::Node| {
-                if let NodeKind::Integer { num, .. } = node.kind {
-                    Some(num)
-                } else {
-                    None
-                }
+            let value = |node: &Node| match &node.kind {
+                NodeKind::Integer { num, .. } => Some(*num),
+                _ => match node.constant()?.value {
+                    ConstantValue::Integer(num) => Some(num),
+                    _ => None,
+                },
             };
             let Some((min, max)) = bounds(ty) else {
                 return Some(Pat::Kind(Kind::Opaque, vec![]));
@@ -310,6 +334,14 @@ fn lower(p: &Program, pattern: &Pattern, ty: &Type) -> Option<Pat> {
                 }
                 Constructor::Struct => Kind::Struct,
                 Constructor::Variant(index) => Kind::Variant(*index),
+                Constructor::Constant(constant) => match &constant.value {
+                    ConstantValue::Integer(num) => Kind::Range(*num, *num),
+                    ConstantValue::Float(num) => {
+                        Kind::Constant(normalize_float(&format!("{num:?}"), &constant.ty))
+                    }
+                    ConstantValue::String(str) => Kind::Constant(format!("{str:?}")),
+                    ConstantValue::Aggregate => unreachable!(),
+                },
             };
             let types = constructor
                 .fields(p, ty)
@@ -664,9 +696,9 @@ fn describe(p: &Program, kind: &Kind, ty: &Type, fields: Vec<String>) -> String 
         Kind::Range(begin, end) if begin == end => describe_value(*begin),
         Kind::Range(begin, end) => match bounds(ty) {
             Some((min, max)) if *begin == min && *end == max => "_".to_string(),
-            Some((min, _)) if *begin == min => format!("..={}", describe_value(*end)),
+            Some((min, _)) if *begin == min => format!("..<={}", describe_value(*end)),
             Some((_, max)) if *end == max => format!("{}..", describe_value(*begin)),
-            _ => format!("{}..={}", describe_value(*begin), describe_value(*end)),
+            _ => format!("{}..<={}", describe_value(*begin), describe_value(*end)),
         },
         Kind::Constant(value) => value.clone(),
         Kind::Opaque => "_".to_string(),

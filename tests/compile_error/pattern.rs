@@ -24,14 +24,14 @@ fn missing_values() {
     );
     check_main(
         "match 1 { 1 => {} }",
-        &["non-exhaustive patterns: `..=0` and `2..` are not covered"],
+        &["non-exhaustive patterns: `..<=0` and `2..` are not covered"],
     );
     check_main(
-        "match 1 { ..0 => {} 1.. => {} }",
+        "match 1 { ..<0 => {} 1.. => {} }",
         &["non-exhaustive patterns: `0` is not covered"],
     );
     check_main(
-        "match 'a' { ..='a' => {} 'c'.. => {} }",
+        "match 'a' { ..<='a' => {} 'c'.. => {} }",
         &["non-exhaustive patterns: `'b'` is not covered"],
     );
     check_main(
@@ -42,7 +42,7 @@ fn missing_values() {
         ],
     );
     check_main(
-        "match 1.5 { ..=0.0 => {} 0.0.. => {} }",
+        "match 1.5 { ..<=0.0 => {} 0.0.. => {} }",
         &["non-exhaustive patterns: `_` is not covered"],
     );
     check_main(
@@ -52,7 +52,7 @@ fn missing_values() {
     check_main(
         "match p() { P { x: 0.., y: _ } => {} P { y: 5, .. } => {} }",
         &[
-            "non-exhaustive patterns: `P { x: ..=-1, y: ..=4 }` and `P { x: ..=-1, y: 6.. }` are not covered",
+            "non-exhaustive patterns: `P { x: ..<=-1, y: ..<=4 }` and `P { x: ..<=-1, y: 6.. }` are not covered",
         ],
     );
     check_main(
@@ -92,8 +92,8 @@ fn unreachable() {
         ],
     );
     check_main(
-        "match 1 { 1..=5 => {} 3 | 7 => {} _ => {} }",
-        &["unreachable pattern", "test.ad:1:35\n"],
+        "match 1 { 1..<=5 => {} 3 | 7 => {} _ => {} }",
+        &["unreachable pattern", "test.ad:1:36\n"],
     );
     check_main(
         "match 1 { 1 | 1 => {} _ => {} }",
@@ -108,11 +108,11 @@ fn unreachable() {
         &["unreachable pattern", "test.ad:1:35\n"],
     );
     check_main(
-        "match 5 { 9..=1 => {} _ => {} }",
+        "match 5 { 9..<=1 => {} _ => {} }",
         &["this range contains no values", "test.ad:1:23\n"],
     );
     check_main(
-        "match 5 { 5..5 => {} _ => {} }",
+        "match 5 { 5..<5 => {} _ => {} }",
         &["this range contains no values"],
     );
 }
@@ -122,14 +122,14 @@ fn names() {
     check_main(
         "match E::A { A => {} _ => {} }",
         &[
-            "cannot find the enum value or the struct `A`",
+            "cannot find the enum value, the struct or the constant `A`",
             "help: write the name of the enum: `E::A`",
         ],
     );
     check_main(
         "match 1 { Other => {} }",
         &[
-            "cannot find the enum value or the struct `Other`",
+            "cannot find the enum value, the struct or the constant `Other`",
             "help: in a pattern, the name of a variable must start with a lowercase letter",
         ],
     );
@@ -219,7 +219,7 @@ fn fields() {
     // 名前を書かないと、どのフィールドかが決まらない。後ろの分岐は、読み飛ばす
     for pattern in [
         "1, y",
-        "..5, y",
+        "..<5, y",
         "y: 1, _",
         "x: P { 1, 2 }, y",
         "&x, y",
@@ -293,6 +293,58 @@ fn variables() {
     );
 }
 
+/// `n @ 1..<=9`
+#[test]
+fn at() {
+    check_main(
+        "match Some(1) { a @ Some(b) => {} _ => {} }",
+        &[
+            "the variable `b` cannot be declared in the pattern after `@`",
+            "help: match on the whole value again to get its parts",
+            "test.ad:1:33\n",
+        ],
+    );
+    check_main(
+        "match 1 { a @ 1 | 2 => {} _ => {} }",
+        &[
+            "the variable `a` is not declared in all the patterns separated by `|`",
+            "help: write `( )` around the patterns after `@`: `n @ (1 | 2)`",
+            "test.ad:1:31\n",
+        ],
+    );
+    check_main(
+        "match 1 { a @ 1 => {} }",
+        &["`..<=0` and `2..` are not covered"],
+    );
+    check_main(
+        "match 1 { 1..<=5 => {} a @ 3 => {} _ => {} }",
+        &["unreachable pattern", "test.ad:1:36\n"],
+    );
+    check_main(
+        "match 1 { a @ \"x\" => {} _ => {} }",
+        &["error[E0012]", "test.ad:1:27\n"],
+    );
+    check_main("match 1 { a @ => {} }", &["expected a pattern, found `=>`"]);
+    check_main("let a = 1 @ 2;", &["expected `;`, found `@`"]);
+    check_main(
+        "let o = Some(Vec::from([1])); match o { a @ Some(_) => println!(a.is_some()), None => {} } o.is_some();",
+        &["use of moved value: `o`"],
+    );
+    check_main(
+        "let o = Some(Vec::from([1])); match *&o { a @ Some(_) => println!(a.is_some()), None => {} }",
+        &["cannot move a value of type `Option<Vec<{integer}>>` out of a reference"],
+    );
+    check_main(
+        "let mut o = Some(1); match &o { a @ Some(_) => { o = None; println!(a.is_some()); } None => {} }",
+        &["cannot assign to `o` because it is borrowed"],
+    );
+    let nested = "a @ ".repeat(1000);
+    check_main(
+        &format!("match 1 {{ {nested} 1 => {{}} }}"),
+        &["nested too deeply"],
+    );
+}
+
 #[test]
 fn types() {
     check_main(
@@ -300,8 +352,8 @@ fn types() {
         &["error[E0012]", "test.ad:1:23\n"],
     );
     check_main(
-        "match 1 { 1..='a' => {} _ => {} }",
-        &["error[E0012]", "test.ad:1:27\n"],
+        "match 1 { 1..<='a' => {} _ => {} }",
+        &["error[E0012]", "test.ad:1:28\n"],
     );
     check_main(
         "match p() { E::A => {} _ => {} }",
@@ -355,12 +407,41 @@ fn syntax() {
     );
     check_main("match 1 { + => 2 }", &["expected a pattern, found `+`"]);
     check_main(
-        "match 1 { 1..= => 2 }",
+        "match 1 { 1..<= => 2 }",
         &["the end of the range is missing"],
     );
     check_main("match 1 { .. => 2 }", &["the end of the range is missing"]);
     check_main(
-        "match \"a\" { \"a\"..\"b\" => 2 }",
+        "match 1 { 1..< => 2 }",
+        &["the end of the range is missing"],
+    );
+    // 終わりを含むかを、必ず書く
+    let ambiguous = "`..` does not show whether the range includes its end";
+    let help = "help: write `..<` to exclude the end, or `..<=` to include it";
+    check_main(
+        "match 5 { \n1..5 => {} _ => {} }",
+        &[ambiguous, help, "test.ad:2:2\n", "due to 1 previous error"],
+    );
+    check_main(
+        "match 5 { \n..5 => {} _ => {} }",
+        &[ambiguous, "test.ad:2:1\n"],
+    );
+    check(
+        "const A: i32 = 1; fn main() { match 5 { A..A => {} _ => {} } }",
+        &[ambiguous, help],
+    );
+    check_main("let (a, ..5) = (1, 2);", &[ambiguous, help]);
+    check_main(
+        "match 5 { \n1..=5 => {} _ => {} }",
+        &[
+            "`..=` cannot be used for a range",
+            "help: write `..<=` to include the end",
+            "test.ad:2:2\n",
+            "due to 1 previous error",
+        ],
+    );
+    check_main(
+        "match \"a\" { \"a\"..<\"b\" => 2 }",
         &["only numbers and characters can be used in a range"],
     );
     check_main(
@@ -491,9 +572,9 @@ fn complexity() {
 fn surrogate() {
     // サロゲートは、文字のリテラルでは書けない
     let output = check_main(
-        "match 'a' { '\\0'..='\\u{d7ff}' => {} '\\u{e000}'..='\\u{ffff}' => {} }",
+        "match 'a' { '\\0'..<='\\u{d7ff}' => {} '\\u{e000}'..<='\\u{ffff}' => {} }",
         &[
-            "non-exhaustive patterns: `U+D800..=U+DFFF` is not covered",
+            "non-exhaustive patterns: `U+D800..<=U+DFFF` is not covered",
             "help: add `_ => ..` for all the other values",
         ],
     );
@@ -545,5 +626,50 @@ fn guard() {
         "match e { E::A(v) if gone(v) => {} E::A(v) => println!(v.len()), _ => {} }",
         "move `v`",
         27,
+    );
+}
+
+#[test]
+fn matches() {
+    let check_args = |args: &str, expects: &[&str]| {
+        check(
+            &format!("fn main() {{ println!(matches!({args})); }}"),
+            &[expects, &["due to 1 previous error\n"]].concat(),
+        );
+    };
+    check_args(
+        "",
+        &["`matches!` takes 2 arguments, the value and the pattern"],
+    );
+    for args in ["1", "1,"] {
+        check_args(
+            args,
+            &[
+                "the pattern of `matches!` is missing",
+                "help: write it after",
+            ],
+        );
+    }
+    check_args("1, 1 2", &["error[E0008]: expected `,` or `)`, found `2`"]);
+    check_args(
+        "1, 1 => 2",
+        &["error[E0008]: expected `,` or `)`, found `=>`"],
+    );
+    check_args(
+        "1, 'a'",
+        &["error[E0012]: expected `{integer}`, found `char`"],
+    );
+    check_args("Some(1), Some(n) if n", &["error[E0012]: expected `bool`"]);
+    check_args(
+        "Some(1), Some(n)",
+        &["the value of the variable `n` is never used"],
+    );
+    for pattern in ["_", "_n"] {
+        let expect = "`matches!` is always true: this pattern matches all of the values";
+        check_args(&format!("1, {pattern}"), &[expect]);
+    }
+    check(
+        "fn main() { println!(matches!(Some(1), Some(n) if n > 0)); println!(n); }",
+        &["error[E0007]: cannot find value `n`", "test.ad:1:69\n"],
     );
 }

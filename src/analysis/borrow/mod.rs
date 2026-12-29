@@ -45,6 +45,8 @@ enum Local {
         /// `map[&key]`が指す値への参照か
         is_index: bool,
     },
+    /// 値を共有している定数。なくなることはない
+    Constant(String),
     /// `for`で繰り返す値
     Iterated,
     /// 分岐の条件を調べている間の、`match`で調べる値の参照

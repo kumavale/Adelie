@@ -139,7 +139,7 @@ fn main() {
 fn repeater<T: Copy + Display>(value: T) -> fn(i32) -> string {
     |count| {
         let mut text = value.to_string();
-        for _ in 1..count { text += " " + value.to_string(); }
+        for _ in 1..<count { text += " " + value.to_string(); }
         text
     }
 }
@@ -286,7 +286,7 @@ fn main() {
     println!(numbers.len());  // 3
 }
 fn each(count: i32, f: fn(i32)) {
-    for i in 0..count {
+    for i in 0..<count {
         f(i);
     }
 }

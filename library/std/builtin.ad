@@ -212,6 +212,17 @@ pub fn assert_eq!(left: T, right: T);
 /// ```
 pub fn assert_ne!(left: T, right: T);
 
+/// Returns whether a value matches a [pattern](../syntax/pattern.html).
+///
+/// You can add a condition after the pattern with `if`. If the pattern has variables, the value is moved into them, so
+/// pass a reference to use it later.
+///
+/// ```rust
+/// assert!(matches!('c', 'a'..<='z' | 'A'..<='Z'));
+/// assert!(!matches!(Some(3), Some(n) if n > 5));
+/// ```
+pub fn matches!(value: T, pattern) -> bool;
+
 /// Shows a value to find a mistake in the program, and returns it as it is.
 ///
 /// It writes the value to the standard error in the same way as `{:#?}`, with the position and the expression. You can

@@ -5,60 +5,60 @@ fn add(a: i32, b: i32) -> i32 { a + b }
 
 fn ranges() {
     let mut sum = 0;
-    for i in 0..5 { sum += i; }
+    for i in 0..<5 { sum += i; }
     assert_eq!(10, sum);
-    for i in 1..=5 { sum += i; }
+    for i in 1..<=5 { sum += i; }
     assert_eq!(25, sum);
 
     // 空の範囲
-    for _i in 5..5 { sum = -1; }
-    for _i in 5..0 { sum = -1; }
-    for _i in 5..=4 { sum = -1; }
+    for _i in 5..<5 { sum = -1; }
+    for _i in 5..<0 { sum = -1; }
+    for _i in 5..<=4 { sum = -1; }
     assert_eq!(25, sum);
-    for i in 5..=5 { sum += i; }
+    for i in 5..<=5 { sum += i; }
     assert_eq!(30, sum);
 
     // 両端の式は、最初に1回だけ計算する
     let mut n = 3;
     let mut count = 0;
-    for _i in n - 3..n * 2 { n += 1; count += 1; }
+    for _i in n - 3..<n * 2 { n += 1; count += 1; }
     assert_eq!(6, count);
     assert_eq!(9, n);
 
     // 本体で変数を変えても、次の値は変わらない
     let mut total = 0;
-    for mut i in 0..4 { i *= 10; total += i; }
+    for mut i in 0..<4 { i *= 10; total += i; }
     assert_eq!(60, total);
 
     // 最大の値でも終わる
     let mut last = 0;
-    for i in 2147483645..=2147483647 { last = i; count += 1; }
+    for i in 2147483645..<=2147483647 { last = i; count += 1; }
     assert_eq!(2147483647, last);
     assert_eq!(9, count);
-    for _i in 2147483645..2147483647 { count += 1; }
+    for _i in 2147483645..<2147483647 { count += 1; }
     assert_eq!(11, count);
 
     let mut big: i64 = 0;
-    for i in 3000000000..3000000003 { big += i; }
+    for i in 3000000000..<3000000003 { big += i; }
     assert_eq!(9000000003, big);
     let limit: i64 = 2;
-    for i in 0..=limit { big += i; }
+    for i in 0..<=limit { big += i; }
     assert_eq!(9000000006, big);
-    for i in 9223372036854775806..=9223372036854775807 { big = i; }
+    for i in 9223372036854775806..<=9223372036854775807 { big = i; }
     assert_eq!(9223372036854775807, big);
 
     let mut s = "";
-    for c in 'a'..='e' { s += c.ToString(); }
-    for c in 'x'..'z' { s += c.ToString(); }
+    for c in 'a'..<='e' { s += c.ToString(); }
+    for c in 'x'..<'z' { s += c.ToString(); }
     assert_eq!("abcdexy", s);
 
-    for _ in 0..3 { s += "!"; }
+    for _ in 0..<3 { s += "!"; }
     assert_eq!("abcdexy!!!", s);
 }
 
 fn jumps() {
     let mut s = "";
-    for i in 0..10 {
+    for i in 0..<10 {
         if i % 2 == 0 { continue; }
         if i == 7 { break; }
         s += i.ToString();
@@ -66,8 +66,8 @@ fn jumps() {
     assert_eq!("135", s);
 
     let mut n = 0;
-    'outer: for y in 0..=9 {
-        for x in 0..=9 {
+    'outer: for y in 0..<=9 {
+        for x in 0..<=9 {
             if x == y { continue 'outer; }
             if y == 4 { break 'outer; }
             n += 1;
@@ -75,12 +75,12 @@ fn jumps() {
     }
     assert_eq!(6, n);
     // `continue`しても、最後の値で終わる
-    for _i in 0..=3 { n += 1; continue; }
+    for _i in 0..<=3 { n += 1; continue; }
     assert_eq!(10, n);
 }
 
 fn index_of(v: &Vec<i32>, target: i32) -> i32 {
-    for i in 0..v.len() {
+    for i in 0..<v.len() {
         if v[i] == target { return i; }
     }
     -1
@@ -88,7 +88,7 @@ fn index_of(v: &Vec<i32>, target: i32) -> i32 {
 
 fn vectors() {
     let mut v = Vec::<i32>::new();
-    for i in 0..5 { v.push(i * i); }
+    for i in 0..<5 { v.push(i * i); }
     assert_eq!(5, v.len());
     assert_eq!(3, index_of(&v, 9));
     assert_eq!(-1, index_of(&v, 10));
@@ -143,9 +143,9 @@ fn fields() {
     assert_eq!(25, sum);
 
     let mut nested = Vec::<Vec<i32>>::new();
-    for i in 1..=3 {
+    for i in 1..<=3 {
         let mut row = Vec::<i32>::new();
-        for j in 0..i { row.push(j); }
+        for j in 0..<i { row.push(j); }
         nested.push(row);
     }
     let mut n = 0;
@@ -177,13 +177,13 @@ fn sum_of<T>(items: Vec<T>, f: fn(T) -> i32) -> i32 {
 fn closures() {
     let mut fs = Vec::<fn() -> i32>::new();
     // 変数は、繰り返すたびに新しくなる
-    for i in 0..3 { fs.push(|| i * 10); }
+    for i in 0..<3 { fs.push(|| i * 10); }
     let mut sum = 0;
     for f in &fs { sum = sum * 100 + f(); }
     assert_eq!(1020, sum);
 
     let mut total = 0;
-    let add_all = |n: i32| { for i in 1..=n { total += i; } };
+    let add_all = |n: i32| { for i in 1..<=n { total += i; } };
     add_all(4);
     assert_eq!(10, total);
 
@@ -198,9 +198,9 @@ fn closures() {
 // 計算の途中
 fn in_operand(limit: i32) -> i32 {
     let mut sum = 0;
-    for i in 0..5 {
+    for i in 0..<5 {
         sum = add(sum, 1 + {
-            for j in 0..i {
+            for j in 0..<i {
                 if j == 2 { break; }
                 if i == limit { return add(-1, sum); }
                 sum += 100;
@@ -213,13 +213,13 @@ fn in_operand(limit: i32) -> i32 {
 }
 
 fn option_of(n: i32) -> Option<i32> {
-    for i in 0..n { if i * i > 20 { return Some(i); } }
+    for i in 0..<n { if i * i > 20 { return Some(i); } }
     None
 }
 
 fn first_error(n: i32) -> Result<i32, string> {
     let mut sum = 0;
-    for i in 0..n {
+    for i in 0..<n {
         let r: Result<i32, string> = if i < 3 { Ok(i) } else { Err("too big") };
         sum += r?;
     }
@@ -228,14 +228,14 @@ fn first_error(n: i32) -> Result<i32, string> {
 
 // 繰り返す式が値を返さない場合
 fn diverge(n: i32) -> i32 {
-    for i in 0..({ if n == 0 { return 7; } n }) { return i + n; }
+    for i in 0..<({ if n == 0 { return 7; } n }) { return i + n; }
     -1
 }
 
 // `()`型の値
 fn units() {
     let mut v = Vec::<()>::new();
-    v.push(()); v.push(for _i in 0..3 {});
+    v.push(()); v.push(for _i in 0..<3 {});
     let mut n = 0;
     for x in &v { let _y: () = *x; n += 1; }
     for () in &v { n += 1; }

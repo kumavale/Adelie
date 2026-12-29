@@ -148,7 +148,7 @@ fn main() {
 }
 fn max<T>(items: &Vec<T>, less: fn(&T, &T) -> bool) -> &T {
     let mut result = 0;
-    for i in 1..items.len() {
+    for i in 1..<items.len() {
         if less(&items[result], &items[i]) { result = i; }
     }
     &items[result]

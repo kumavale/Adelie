@@ -5,6 +5,7 @@ struct Foo { a: f32, }
 impl Foo { fn baz(&self, b: f32) -> f32 { self.a } }
 fn half(n: f64) -> f64 { n / 2.0 }
 fn main() {
+    assert_eq!((1000.0, 0.015, 20.0f32, 1234.5), (1e3, 1.5e-2, 2E+1f32, 1_234.5));
     0.0;
     0.0f32;
     1.1f32;

@@ -7,7 +7,7 @@ fn main() {
 
     measure("for loop", || {
         let mut sum = 0i64;
-        for x in 0..n {
+        for x in 0..<n {
             if x % 3 == 0 {
                 sum += x as i64 * 2;
             }
@@ -16,7 +16,7 @@ fn main() {
     });
 
     // The iterators of Adelie
-    measure("Iterator", || (0..n).filter(|x| *x % 3 == 0).map(|x| x as i64 * 2).sum());
+    measure("Iterator", || (0..<n).filter(|x| *x % 3 == 0).map(|x| x as i64 * 2).sum());
 
     // LINQ of .NET
     measure("LINQ", || {
@@ -27,7 +27,7 @@ fn main() {
 
 fn measure(name: string, f: fn() -> i64) {
     // .NET optimizes the program while it is running, so the first calls are slow
-    let fastest = (0..10).map(|_| {
+    let fastest = (0..<10).map(|_| {
         let start = Instant::now();
         f();
         start.elapsed().as_micros()

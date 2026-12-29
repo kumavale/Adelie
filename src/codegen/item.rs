@@ -4,7 +4,8 @@ use crate::analysis::borrow::check_borrows;
 use crate::analysis::flow::{Check, check_flow};
 use crate::analysis::typing::closure::closure_returns_unit;
 use crate::analysis::typing::infer::infer_function;
-use crate::codegen::call::{push_il_call_runtime, report_result_type};
+use crate::analysis::typing::try_op::Fallible;
+use crate::codegen::call::{push_il_call_runtime, push_il_static, report_result_type};
 use crate::codegen::check::check_dropped;
 use crate::codegen::drops::{
     begin_function, declare_owned, end_function, enter_statement, expand, leave_scope,
@@ -17,11 +18,12 @@ use crate::codegen::inst::{IlField, Inst};
 use crate::codegen::pattern::variant_tag;
 use crate::codegen::size::{check_sizes, use_type};
 use crate::codegen::stack::{MAX_STACK, max_stack};
-use crate::codegen::trait_item::{gen_trait, gen_trait_functions, gen_trait_impl};
+use crate::codegen::trait_item::{gen_trait, gen_trait_functions, gen_trait_impl, within_function};
 use crate::codegen::unit::push_il_unit;
 use crate::dotnet::assembly::{Framework, WINDOWS_DESKTOP, assembly_name};
 use crate::dotnet::{Dependencies, GUI_ASSEMBLIES, default_frameworks};
 use crate::error::{e0000, e0012};
+use crate::program::callee::Callee;
 use crate::program::class::{Class, EnumDef, VARIANT_TAG, slot_name};
 use crate::program::drops::NeedsDrop;
 use crate::program::function::{Capture, Closure, Function};
@@ -170,9 +172,12 @@ fn gen_namespace<'a>(
     il.enums
         .extend(namespace.enums.iter().map(|ed| gen_enum(ed, path)));
 
-    let funcs = gen_functions(program, il, &namespace.functions, |func| {
+    let mut funcs = gen_functions(program, il, &namespace.functions, |func| {
         il_name(path, &func.name)
     });
+    if path.is_empty() {
+        funcs.extend(gen_entrypoint(program));
+    }
     // `use`だけがあるブロックには、出力するものがない
     if !is_block(&namespace.name) || !funcs.is_empty() {
         il.classes.push(gen_static_class(funcs));
@@ -187,6 +192,37 @@ fn gen_namespace<'a>(
             &[path, std::slice::from_ref(&child.name)].concat(),
         );
     }
+}
+
+/// `main`が`Result<(), E>`を返す場合のエントリーポイント。`main`を呼び出して、`Err`の場合はエラーを表示する
+fn gen_entrypoint(program: &Program) -> Option<IlFunc> {
+    let main = program.main()?;
+    let args = main.rettype.get_type().type_args();
+    let [_, error] = &args[..] else {
+        return None;
+    };
+    let insts = within_function(program, &main, || {
+        let at = program.at(main.token);
+        push_il_call_runtime(at, program, "init_console", &[]).ok()?;
+        push_il_static(program, Inst::Call, &Callee::new(&main, None));
+        push_il_call_runtime(at, program, "finish_main", &[&error.get_type()]).ok()?;
+        Some(program.drain_il_insts())
+    })?;
+    Some(IlFunc {
+        // 名前には使えない文字を入れて、プログラムの関数と同じ名前にならないようにする
+        name: "<main>".to_string(),
+        kind: IlFuncKind::Normal,
+        is_static: true,
+        is_entrypoint: true,
+        is_sta_thread: false,
+        is_inline: false,
+        generics: vec![],
+        rettype: Type::Unit.to_il_rettype(),
+        params: vec![],
+        locals: vec![],
+        insts,
+        slots: vec![],
+    })
 }
 
 /// 標準ライブラリのうち、使ったもの。それを生成する時に、さらに別のものを使うこともある
@@ -285,6 +321,11 @@ fn gen_struct(cl: &Class, mut funcs: Vec<IlFunc>, glue: Vec<IlFunc>) -> IlClass 
                 .map(|(i, ty)| format!(".field public {} '{}'", ty.to_ilstr(), slot_name(i))),
         );
         funcs.extend((0..variants.len()).map(|index| gen_constructor(cl, index)));
+    }
+    if fields.is_empty() {
+        // フィールドのない構造体を、`try`のある関数の間で渡すと、.NET 11.0の最適化の不具合で異常終了することがある。
+        // 何もなくても1バイトになるので、大きさは変わらない
+        fields.push(".field private uint8 '<empty>'".to_string());
     }
     IlClass {
         name: il_class_name(&cl.path, &cl.name, cl.generics.len()),
@@ -463,12 +504,11 @@ pub(super) fn gen_function(program: &Program, func: &Function, name: String) -> 
         .map(Rc::clone)
         .collect::<Vec<_>>();
 
-    // メソッドやモジュールの中の`main`は、エントリーポイントではない
+    // 値を返す場合は、`gen_entrypoint`で作る関数がエントリーポイントになる
     let is_entrypoint = program
-        .namespace
-        .borrow()
-        .find_fn("main")
-        .is_some_and(|main| std::ptr::addr_eq(&*main, func));
+        .main()
+        .is_some_and(|main| std::ptr::addr_eq(&*main, func))
+        && func.rettype.is_type(&Type::Unit);
 
     begin_function(program);
     let mut body = func.statements.clone();
@@ -508,6 +548,12 @@ pub(super) fn gen_function(program: &Program, func: &Function, name: String) -> 
             report_result_type(at, &expect, &actual);
         } else {
             e0012(at, &expect, &actual);
+            if actual == Type::Unit
+                && Fallible::from_type(&expect) == Some(Fallible::Result)
+                && expect.type_args()[0].is_type(&Type::Unit)
+            {
+                at.help("write `Ok(())` at the end of the function");
+            }
         }
         return None;
     }
@@ -592,6 +638,10 @@ pub(super) fn check_function(program: &Program, func: &Function) -> Option<()> {
         let obj = obj.borrow();
         let ty = obj.ty.get_type();
         if ty.has_unknown() {
+            if obj.is_operand() && count_errors() > 0 {
+                // 同じ値を入れる変数を、既に報告している
+                continue;
+            }
             let name = match &*obj {
                 obj if obj.is_ignored() => "`_`".to_string(),
                 obj if obj.is_operand() => "this value".to_string(),

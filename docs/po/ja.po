@@ -674,6 +674,10 @@ msgid "[References](ownership.md#rules-for-borrowing) are checked in the same wa
 msgstr "[参照](ownership.md#借用の規則)は、Rustと同じように検査しますが、`'a`のようなライフタイムの構文はありません。関数が返す参照は、全ての引数を指しているものとして扱います。"
 
 #: src/syntax/syntax.md
+msgid "[Ranges](control.md#for) always show whether they include the end: `0..<5` does not include `5`, and `0..<=5` does. `0..5` and `0..=5` are errors."
+msgstr "[範囲](control.md#for)には、終わりを含むかどうかを必ず書きます。`0..<5`は`5`を含まず、`0..<=5`は`5`を含みます。`0..5`と`0..=5`はエラーになります。"
+
+#: src/syntax/syntax.md
 msgid "Integer calculations do not `panic!` when they overflow."
 msgstr "整数の計算があふれても、`panic!`しません。"
 
@@ -682,16 +686,16 @@ msgid "The only traits for comparison are [`Eq` and `Ord`](standard-trait.md#eq-
 msgstr "比較のためのトレイトは、[`Eq`と`Ord`](standard-trait.md#eqとord)だけです。`PartialEq`と`PartialOrd`はありません。"
 
 #: src/syntax/syntax.md
-msgid "[Operators](standard-trait.md#operators) such as `+` can only calculate with two values of the same type. There are no traits for `+=`, which uses the same `Add` as `+`."
-msgstr "`+`などの[演算子](standard-trait.md#演算子)で計算できるのは、同じ型の値同士だけです。`+=`のためのトレイトはなく、`+`と同じ`Add`を使います。"
+msgid "The result of an [operator](standard-trait.md#operators) such as `+` always has the same type as the left operand. The traits do not have `Output`, and there are no traits for `+=`, which uses the same `Add` as `+`. `&`, `|` and `^` cannot be used with `bool`."
+msgstr "`+`などの[演算子](standard-trait.md#演算子)の結果は、必ず左辺と同じ型になります。トレイトに`Output`はありません。`+=`のためのトレイトもなく、`+`と同じ`Add`を使います。`&`、`|`、`^`は、`bool`には使えません。"
 
 #: src/syntax/syntax.md
-msgid "In [patterns](pattern.md), names that start with an uppercase letter are variants of enums, and names that start with a lowercase letter are variables. A pattern that is never used is an error."
-msgstr "[パターン](pattern.md)では、大文字で始まる名前が列挙型の値、小文字で始まる名前が変数になります。使われることがないパターンは、エラーになります。"
+msgid "In [patterns](pattern.md), names that start with an uppercase letter are variants of enums or constants, and names that start with a lowercase letter are variables. A pattern that is never used is an error."
+msgstr "[パターン](pattern.md)では、大文字で始まる名前は列挙型の値か定数、小文字で始まる名前は変数になります。使われることのないパターンはエラーになります。"
 
 #: src/syntax/syntax.md
-msgid "[`?`](option-result.md#the--operator) does not convert the type of the error. Use `map_err` to convert it if the types are different."
-msgstr "[`?`](option-result.md#演算子)は、エラーの型を変換しません。違う型の場合は、`map_err`で変換します。"
+msgid "[`?`](option-result.md#converting-errors) converts the error with `From`, which can be derived for enums. Every error can also be converted to `string`, which is used instead of `Box<dyn Error>`. There is no `Into`."
+msgstr "[`?`](option-result.md#エラーの変換)は、`From`でエラーを変換します。列挙型の`From`は、自動的に実装できます。どのエラーも`string`に変換できるので、`Box<dyn Error>`の代わりに使います。`Into`はありません。"
 
 #: src/syntax/syntax.md
 msgid "References cannot be used as type arguments, as in `Option<&T>`."
@@ -708,6 +712,22 @@ msgstr "[`Iterator`](iterator.md)から、参照を取り出すことはでき�
 #: src/syntax/syntax.md
 msgid "[`HashMap`](../std/collections.html#hashmap) keeps the order in which the keys were added. Use `get_or_insert` instead of `entry`."
 msgstr "[`HashMap`](../std/collections.html#hashmap)は、キーを追加した順番を保ちます。`entry`の代わりに、`get_or_insert`を使ってください。"
+
+#: src/syntax/syntax.md
+msgid "[Constants](variable.md#constants) must have names in uppercase, and cannot call functions. A constant that contains an array and so on cannot be changed even through `&mut`. There is no `static`."
+msgstr "[定数](variable.md#定数)の名前は大文字にする必要があり、値には関数の呼び出しを書けません。配列などの入った定数は、`&mut`を使っても変更できません。`static`はありません。"
+
+#: src/syntax/syntax.md
+msgid "[Type aliases](data-types.md#type-aliases) cannot be declared in functions, and `impl` cannot be written for them."
+msgstr "[型の別名](data-types.md#型の別名)は、関数の中には宣言できません。別名に対して`impl`を書くこともできません。"
+
+#: src/syntax/syntax.md
+msgid "There are no labeled blocks. Use `loop` with [`break 'name value;`](control.md#while-and-loop) instead."
+msgstr "ラベルの付いたブロックはありません。代わりに、`loop`と[`break 'name value;`](control.md#whileとloop)を使います。"
+
+#: src/syntax/syntax.md
+msgid "There are no byte strings such as `b\"abc\"`. `b'a'` can be used."
+msgstr "`b\"abc\"`のような、バイト列の文字列はありません。`b'a'`は使えます。"
 
 #: src/syntax/syntax.md
 msgid "[Arrays](data-types.md#array-type) are moved even if their elements are `Copy`."
@@ -738,40 +758,20 @@ msgid "The following syntax is not supported yet."
 msgstr "次の構文には、まだ対応していません。"
 
 #: src/syntax/syntax.md
-msgid "`let` with `else`, such as `let Some(x) = y else { return; };`"
-msgstr "`let Some(x) = y else { return; };`のように、`else`を付けた`let`"
-
-#: src/syntax/syntax.md
-msgid "Copying the remaining fields from another value, as in `Point { x: 1, ..p }`"
-msgstr "`Point { x: 1, ..p }`のように、残りのフィールドを別の値からコピーすること"
-
-#: src/syntax/syntax.md
-msgid "Combining `if let` with other conditions using `&&`"
-msgstr "`if let`と他の条件を`&&`でつなぐこと"
-
-#: src/syntax/syntax.md
-msgid "Tuple structs such as `struct Point(i32, i32);`, and assigning to several variables at once, as in `(a, b) = (b, a);`"
-msgstr "`struct Point(i32, i32);`のようなタプル構造体と、`(a, b) = (b, a);`のように複数の変数に一度に代入すること"
+msgid "Tuple structs such as `struct Point(i32, i32);`"
+msgstr "`struct Point(i32, i32);`のようなタプル構造体"
 
 #: src/syntax/syntax.md
 msgid "Slices such as `&[T]`, patterns for arrays, and type parameters for the length of an array"
 msgstr "`&[T]`のようなスライスと、配列のパターンと、配列の長さを表す型引数"
 
 #: src/syntax/syntax.md
-msgid "Returning a `Result` from `main`"
-msgstr "`main`から`Result`を返すこと"
+msgid "Some features of [traits](trait.md#not-supported-yet), such as `dyn`"
+msgstr "[トレイト](trait.md#まだ対応していないこと)の一部。`dyn`など"
 
 #: src/syntax/syntax.md
-msgid "`break` with a value"
-msgstr "値を返す`break`"
-
-#: src/syntax/syntax.md
-msgid "Some features of [traits](trait.md#not-supported-yet), such as `dyn` and traits with type parameters"
-msgstr "[トレイト](trait.md#まだ対応していないこと)の一部。`dyn`や、型引数のあるトレイトなど"
-
-#: src/syntax/syntax.md
-msgid "`const` and `static`"
-msgstr "`const`、`static`"
+msgid "`const` in traits, and in the `impl` of a type with type parameters"
+msgstr "トレイトの中と、型引数のある型の`impl`の中の`const`"
 
 #: src/syntax/data-types.md
 msgid "All primitive types of Adelie correspond to .NET types."
@@ -927,8 +927,37 @@ msgid "System.UInt64"
 msgstr "System.UInt64"
 
 #: src/syntax/data-types.md
-msgid "A literal that is out of range is a compile error."
-msgstr "範囲に入らないリテラルは、コンパイルエラーになります。"
+msgid "Integers are written in decimal, in hexadecimal with `0x`, in octal with `0o`, or in binary with `0b`. You can separate the digits with `_`."
+msgstr "整数は、10進数のほかに、`0x`を付けて16進数、`0o`を付けて8進数、`0b`を付けて2進数でも書けます。桁は`_`で区切れます。"
+
+#: src/syntax/data-types.md
+#: src/syntax/struct.md
+msgid "\"{} {} {}\""
+msgstr "\"{} {} {}\""
+
+#: src/syntax/data-types.md
+msgid "// 255 10 1000000\n"
+msgstr "// 255 10 1000000\n"
+
+#: src/syntax/data-types.md
+msgid ""
+"You can add the name of a type, such as `i64` or `u8`, to specify it.  \n"
+"If the type is not specified, it is [inferred](type-inference.md) from how the value is used. If that does not determine it, it is `i32`."
+msgstr ""
+"`i64`や`u8`のように、型の名前を付けて型を指定できます。  \n"
+"型を指定しない場合は、値の使い方から[推論](type-inference.md)します。使い方からも決まらない場合は`i32`になります。"
+
+#: src/syntax/data-types.md
+msgid "`b'a'` is the `u8` value of an ASCII character. It is useful for processing bytes."
+msgstr "`b'a'`は、ASCIIの文字を表す`u8`の値です。バイト列を処理する時に使えます。"
+
+#: src/syntax/data-types.md
+msgid "b'0'"
+msgstr "b'0'"
+
+#: src/syntax/data-types.md
+msgid "b'9'"
+msgstr "b'9'"
 
 #: src/syntax/data-types.md
 msgid "\"{a} {b} {c} {d}\""
@@ -939,12 +968,8 @@ msgid "// 42 3000000000 42 200\n"
 msgstr "// 42 3000000000 42 200\n"
 
 #: src/syntax/data-types.md
-msgid ""
-"Integers are written in decimal. You can add the name of a type, such as `i64` or `u8`, to specify it.  \n"
-"If the type is not specified, it is [inferred](type-inference.md) from how the value is used. If that does not determine it, it is `i32`."
-msgstr ""
-"整数型は10進数での指定ができます。`i64`や`u8`のように、型の名前を付けて指定することもできます。  \n"
-"型を指定しない場合は使い方から[推論](type-inference.md)され、それでも決まらない場合は`i32`になります。"
+msgid "The smallest and the largest values of each type are `MIN` and `MAX`, such as `i32::MAX`. A literal that is out of range is a compile error."
+msgstr "それぞれの型の最小値と最大値は、`i32::MAX`のように、`MIN`と`MAX`で表せます。範囲外のリテラルはコンパイルエラーになります。"
 
 #: src/syntax/data-types.md
 #: src/syntax/type-inference.md
@@ -1021,11 +1046,11 @@ msgstr "System.Double"
 
 #: src/syntax/data-types.md
 msgid ""
-"You can add `f32` or `f64` to specify the type.  \n"
+"They are written with `.` or an exponent, such as `1.5` and `1e-3`. You can add `f32` or `f64` to specify the type.  \n"
 "If the type is not specified, it is inferred from how the value is used. If that does not determine it, it is `f64`."
 msgstr ""
-"`f32`または`f64`を付けて、型を指定することができます。  \n"
-"型を指定しない場合は使い方から推論され、それでも決まらない場合は`f64`になります。"
+"`1.5`や`1e-3`のように、`.`か指数を付けて書きます。`f32`か`f64`を付けて、型を指定できます。  \n"
+"型を指定しない場合は、値の使い方から推論します。使い方からも決まらない場合は`f64`になります。"
 
 #: src/syntax/data-types.md
 msgid "Boolean type"
@@ -1046,10 +1071,6 @@ msgstr "`true`または`false`を指定することができます。"
 #: src/syntax/data-types.md
 msgid "// f64\n"
 msgstr "// f64\n"
-
-#: src/syntax/data-types.md
-msgid "// 3.14 1.5\n"
-msgstr "// 3.14 1.5\n"
 
 #: src/syntax/data-types.md
 msgid "// True False\n"
@@ -1161,6 +1182,14 @@ msgstr "`\\'`, `\\\"`"
 #: src/syntax/data-types.md
 msgid "`'`, `\"`"
 msgstr "`'`、`\"`"
+
+#: src/syntax/data-types.md
+msgid "`\\x1b`"
+msgstr "`\\x1b`"
+
+#: src/syntax/data-types.md
+msgid "The ASCII character with the hexadecimal code, up to `\\x7f`"
+msgstr "16進数の番号のASCIIの文字。`\\x7f`まで"
 
 #: src/syntax/data-types.md
 msgid "`\\u{3042}`"
@@ -1282,6 +1311,18 @@ msgid "// 3 1\n"
 msgstr "// 3 1\n"
 
 #: src/syntax/data-types.md
+msgid "You can also assign the values to variables that are already declared. The right side is calculated first, so this can swap values without another variable. Write `_` for the values that you do not need, or `..` for the rest of them."
+msgstr "宣言してある変数に、まとめて代入することもできます。先に右辺を全て計算するので、別の変数を使わずに値を入れ替えられます。使わない値には`_`を、残りの値を使わない場合は`..`を書きます。"
+
+#: src/syntax/data-types.md
+msgid "// 55\n"
+msgstr "// 55\n"
+
+#: src/syntax/data-types.md
+msgid "// 3, 2, 1\n"
+msgstr "// 3, 2, 1\n"
+
+#: src/syntax/data-types.md
 msgid "Tuples can be compared with `==` and `<`, if all of their values can. The order is determined by the first values that are different, so `(1, 9) < (2, 0)` is `true`."
 msgstr "全ての値を比較できる場合は、タプルも`==`や`<`で比較できます。順番は、最初に違う値で決まるので、`(1, 9) < (2, 0)`は`true`です。"
 
@@ -1354,6 +1395,7 @@ msgid "You can define methods with `impl`, in the same way as for [structs](stru
 msgstr "[構造体](struct.md#メソッド)と同じように、`impl`でメソッドを定義することもできます。"
 
 #: src/syntax/data-types.md
+#: src/syntax/pattern.md
 #: src/syntax/option-result.md
 #: src/syntax/trait.md
 #: src/syntax/standard-trait.md
@@ -1459,6 +1501,26 @@ msgid "// foo\n"
 msgstr "// foo\n"
 
 #: src/syntax/data-types.md
+msgid "A string can contain line breaks. If you add `r` before a string, `\\` in it is not an escape, but a normal character. If it also contains `\"`, enclose it in `r#\"` and `\"#`. The number of `#` can be increased if the string contains `\"#`."
+msgstr "文字列には改行も書けます。文字列の前に`r`を付けると、`\\`をエスケープではなく、普通の文字として扱います。`\"`も含む場合は、`r#\"`と`\"#`で囲みます。文字列が`\"#`を含む場合は、`#`の数を増やせます。"
+
+#: src/syntax/data-types.md
+msgid "r\"C:\\new\\text.txt\""
+msgstr "r\"C:\\new\\text.txt\""
+
+#: src/syntax/data-types.md
+msgid "// C:\\new\\text.txt\n"
+msgstr "// C:\\new\\text.txt\n"
+
+#: src/syntax/data-types.md
+msgid "r#\"{\"name\": \"Taro\"}\"#"
+msgstr "r#\"{\"name\": \"Taro\"}\"#"
+
+#: src/syntax/data-types.md
+msgid "// 16\n"
+msgstr "// 16\n"
+
+#: src/syntax/data-types.md
 msgid "Strings can be concatenated with `+`, and compared with `==`, `<` and so on. The order is determined by the UTF-16 values of the characters, so `\"Z\" < \"a\"` is `true` on every computer."
 msgstr "`+`で連結、`==`や`<`などで比較することができます。順番は、文字のUTF-16の値で決まるので、どのコンピュータでも`\"Z\" < \"a\"`は`true`です。"
 
@@ -1520,8 +1582,8 @@ msgid "Write the elements in `[ ]`. `[x; N]` creates an array that repeats `x` `
 msgstr "要素を`[ ]`の中に並べて書きます。`[x; N]`は、`x`を`N`個繰り返した配列を作ります。`x`は1回だけ計算し、その型は[`Copy`](standard-trait.md#copy)でなければなりません。"
 
 #: src/syntax/data-types.md
-msgid "The length must be an integer literal. If it is decided when the program runs, use [`Vec`](#vec-type)."
-msgstr "長さは、整数のリテラルで書きます。実行する時に長さが決まる場合は、[`Vec`](#vec型)を使います。"
+msgid "The length must be an `i32` value that is decided when the program is compiled: a literal, a [constant](variable.md#constants), or a calculation with them. If it is decided when the program runs, use [`Vec`](#vec-type)."
+msgstr "長さは、リテラル、[定数](variable.md#定数)、それらの計算のように、コンパイルする時に決まる`i32`の値でなければいけません。実行する時に決まる場合は、[`Vec`](#vec型)を使います。"
 
 #: src/syntax/data-types.md
 msgid "An element can also be an array."
@@ -1717,6 +1779,7 @@ msgstr "// 3000000042\n"
 #: src/syntax/type-inference.md
 #: src/syntax/closure.md
 #: src/syntax/pattern.md
+#: src/syntax/option-result.md
 #: src/syntax/trait.md
 #: src/syntax/standard-trait.md
 #: src/syntax/iterator.md
@@ -1774,6 +1837,18 @@ msgstr "\"1.5\""
 #: src/syntax/data-types.md
 msgid "See [`std::str`](../std/str.html) for the strings that can be converted, and how to convert strings to your own types."
 msgstr "変換できる文字列と、自分で定義した型に変換する方法は、[`std::str`](../std/str.html)を参照してください。"
+
+#: src/syntax/data-types.md
+msgid "Type aliases"
+msgstr "型の別名"
+
+#: src/syntax/data-types.md
+msgid "`type` gives another name to a type. Use it to give a short name to a long type, or to explain what the values are."
+msgstr "`type`で、型に別の名前を付けられます。長い型に短い名前を付けたり、何を表す値なのかを説明したりするために使います。"
+
+#: src/syntax/data-types.md
+msgid "\"math\""
+msgstr "\"math\""
 
 #: src/syntax/variable.md
 msgid "Declaration and assignment"
@@ -1834,6 +1909,55 @@ msgid ""
 msgstr ""
 "スコープ毎に現れた同名の変数は前の変数を覆い隠します。  \n"
 "また、変数の型は同一である必要はありません。"
+
+#: src/syntax/variable.md
+#: src/syntax/pattern.md
+msgid "Constants"
+msgstr "定数"
+
+#: src/syntax/variable.md
+msgid "A value that never changes, and is decided when the program is compiled, can be named with `const`. Unlike variables, constants can be declared outside of functions, and used before the declaration."
+msgstr "コンパイルする時に決まり、変わることのない値には、`const`で名前を付けられます。変数とは違い、関数の外でも宣言でき、宣言より前でも使えます。"
+
+#: src/syntax/variable.md
+msgid "\"Adelie \""
+msgstr "\"Adelie \""
+
+#: src/syntax/variable.md
+msgid "\"0.1\""
+msgstr "\"0.1\""
+
+#: src/syntax/variable.md
+msgid "\"{TITLE}: {}\""
+msgstr "\"{TITLE}: {}\""
+
+#: src/syntax/variable.md
+msgid "// Adelie 0.1: 1600\n"
+msgstr "// Adelie 0.1: 1600\n"
+
+#: src/syntax/variable.md
+msgid "The type cannot be omitted."
+msgstr "型は省略できません。"
+
+#: src/syntax/variable.md
+msgid "The name must be in uppercase, such as `MAX_SIZE`, so that constants can be distinguished from variables in [patterns](pattern.md#constants)."
+msgstr "名前は、`MAX_SIZE`のように大文字にします。[パターン](pattern.md#定数)の中で、変数と区別するためです。"
+
+#: src/syntax/variable.md
+msgid "The value can be made of literals, operators, `as`, other constants, the constants of .NET, and the arrays, tuples, structs and enums that contain them. Functions cannot be called. If the value needs them, write a function that returns the value instead."
+msgstr "値には、リテラル、演算子、`as`、他の定数、.NETの定数と、それらを入れた配列、タプル、構造体、列挙型を書けます。関数は呼び出せません。関数が必要な場合は、代わりに、値を返す関数を書きます。"
+
+#: src/syntax/variable.md
+msgid "If the calculation overflows or divides a number by zero, it is a compile error."
+msgstr "計算の結果が型の範囲に入らない場合や、0で割った場合は、コンパイルエラーになります。"
+
+#: src/syntax/variable.md
+msgid "As with functions, write `pub` to use the constant in other [modules](module.md), and import it with `use`."
+msgstr "他の[モジュール](module.md)から使う場合は、関数と同じように、`pub`を付けて、`use`で取り込みます。"
+
+#: src/syntax/variable.md
+msgid "Constants can also be declared in functions, and in the `impl` of a type without type parameters."
+msgstr "定数は、関数の中や、型引数のない型の`impl`の中にも宣言できます。"
 
 #: src/syntax/variable.md
 msgid "Unused variables"
@@ -2091,16 +2215,16 @@ msgid "Value of the variable"
 msgstr "変数に入る値"
 
 #: src/syntax/control.md
-msgid "`a..b`"
-msgstr "`a..b`"
+msgid "`a..<b`"
+msgstr "`a..<b`"
 
 #: src/syntax/control.md
 msgid "From `a` up to, but not including, `b`. If `a` is greater than or equal to `b`, the body never runs"
 msgstr "`a`から`b`の前まで。`a`が`b`以上の場合は、1回も繰り返さない"
 
 #: src/syntax/control.md
-msgid "`a..=b`"
-msgstr "`a..=b`"
+msgid "`a..<=b`"
+msgstr "`a..<=b`"
 
 #: src/syntax/control.md
 msgid "From `a` to `b`, including `b`"
@@ -2196,10 +2320,19 @@ msgid "`while` repeats the body while the condition is `true`. `loop` repeats it
 msgstr "`while`は、条件が`true`の間、繰り返します。`loop`は、`break`で抜けるまで繰り返します。"
 
 #: src/syntax/control.md
+msgid "See [Pattern matching](pattern.md#if-let-and-while-let) for `while let`."
+msgstr "`while let`は、[パターンマッチ](pattern.md#if-letとwhile-let)で説明します。"
+
+#: src/syntax/variable.md
+#: src/syntax/control.md
 #: src/syntax/trait.md
 #: src/syntax/iterator.md
 msgid "// 10\n"
 msgstr "// 10\n"
+
+#: src/syntax/variable.md
+msgid "The value is copied each time you use it, so changing the copy does not change the constant. The constant itself cannot be changed. If you only read the elements, or pass a reference such as `&PRIMES`, the value is not copied."
+msgstr "値は使うたびに複製されるので、複製した値を変更しても、定数は変わりません。定数そのものは変更できません。要素を読むだけの場合や、`&PRIMES`のように参照を渡す場合は、複製されません。"
 
 #: src/syntax/control.md
 msgid "break and continue"
@@ -2226,8 +2359,16 @@ msgid "// 2 3 5 7 11 13 17 19\n"
 msgstr "// 2 3 5 7 11 13 17 19\n"
 
 #: src/syntax/control.md
-msgid "`break` cannot return a value yet, as in `break value;`."
-msgstr "`break 値;`のように、`break`で値を返すことは、まだできません。"
+msgid "In `loop`, you can write a value after `break`. It becomes the value of the whole `loop`."
+msgstr "`loop`の中では、`break`の後ろに値を書けます。その値が、`loop`全体の値になります。"
+
+#: src/syntax/control.md
+msgid "// 111\n"
+msgstr "// 111\n"
+
+#: src/syntax/control.md
+msgid "All of the `break`s of the same `loop` must return values of the same type. To return a value from an outer `loop`, write the label before the value: `break 'name value;`. `while` and `for` cannot return a value, because they may also end without `break`."
+msgstr "同じ`loop`の`break`は、全て同じ型の値を返す必要があります。外側の`loop`から値を返す場合は、`break 'name value;`のように、値の前にラベルを書きます。`while`と`for`は、`break`を実行せずに終わることもあるので、値を返せません。"
 
 #: src/syntax/control.md
 msgid "Block expressions"
@@ -2325,6 +2466,8 @@ msgstr ""
 "プログラムを終了する場合など、呼び出し元に戻らない関数の戻り値は、「`!`」と書きます。  \n"
 "どの型の値が必要な場所でも呼び出すことができます。"
 
+#: src/syntax/data-types.md
+#: src/syntax/variable.md
 #: src/syntax/function.md
 #: src/syntax/closure.md
 #: src/syntax/struct.md
@@ -2335,6 +2478,10 @@ msgstr ""
 #: src/syntax/dotnet-library.md
 msgid "// 2\n"
 msgstr "// 2\n"
+
+#: src/syntax/variable.md
+msgid "There is no `static`. To share a value that changes, pass it to the functions that need it."
+msgstr "`static`はありません。変わる値を共有する場合は、必要な関数に渡してください。"
 
 #: src/syntax/function.md
 #: src/sample/calculator.md
@@ -2573,6 +2720,7 @@ msgstr ""
 "メソッド、コンストラクタ、`Vec::new`と、オーバーロードされた.NETのメソッドは、値として使えません。クロージャの中で呼び出してください。"
 
 #: src/syntax/data-types.md
+#: src/syntax/variable.md
 #: src/syntax/closure.md
 #: src/syntax/iterator.md
 #: src/syntax/dotnet-library.md
@@ -2673,6 +2821,10 @@ msgstr "`値.関数名()`で呼び出す。値を[移動](ownership.md)する"
 #: src/syntax/struct.md
 msgid "Use a method that receives `self` without `&` to take a value out and return it, or to change the value and return it. If the type does not implement [`Copy`](standard-trait.md#copy), the original variable cannot be used after the call. With `mut self`, the method can change the value it received."
 msgstr "`&`のない`self`を受け取るメソッドは、値を取り出して返す場合や、値を作り替えて返す場合に使います。[`Copy`](standard-trait.md#copy)を実装していない型の場合、呼び出した後は、元の変数を使えません。`mut self`と書くと、受け取った値を変更できます。"
+
+#: src/syntax/struct.md
+msgid "Constants related to the type can also be written in `impl`. See [Constants](variable.md#constants)."
+msgstr "`impl`には、型に関係する定数も書けます。詳しくは[定数](variable.md#定数)を見てください。"
 
 #: src/syntax/data-types.md
 #: src/syntax/closure.md
@@ -2819,12 +2971,25 @@ msgstr "自分で定義した型は、[`Copy`](standard-trait.md#copy)を実装�
 
 #: src/syntax/data-types.md
 #: src/syntax/closure.md
+#: src/syntax/struct.md
 #: src/syntax/ownership.md
 #: src/syntax/generics.md
 #: src/syntax/standard-trait.md
 #: src/syntax/iterator.md
 msgid "\"{} {}\""
 msgstr "\"{} {}\""
+
+#: src/syntax/data-types.md
+msgid "b'a'"
+msgstr "b'a'"
+
+#: src/syntax/data-types.md
+msgid "b'5'"
+msgstr "b'5'"
+
+#: src/syntax/data-types.md
+msgid "// 97 True\n"
+msgstr "// 97 True\n"
 
 #: src/syntax/ownership.md
 msgid "// 1 5\n"
@@ -2874,9 +3039,30 @@ msgstr "参照先の変数がなくなった後は、参照を使えません。
 msgid "// `first` is not used anymore\n"
 msgstr "// `first`は、もう使わない\n"
 
+#: src/syntax/data-types.md
 #: src/syntax/ownership.md
 msgid "// 2 1\n"
 msgstr "// 2 1\n"
+
+#: src/syntax/data-types.md
+msgid "The alias is the same type as the original one, not a new type. You can assign the values to each other, and use the alias to call the functions and write the variants, as in `Scores::new()`. If you want to distinguish the types, define a [struct](struct.md)."
+msgstr "別名は、新しい型ではなく、元の型と同じ型を表します。値を互いに代入でき、`Scores::new()`のように、関数の呼び出しや列挙型の値にも使えます。型を区別する場合は、[構造体](struct.md)を定義してください。"
+
+#: src/syntax/data-types.md
+msgid "As with structs, aliases can have type parameters, but not their bounds. Write `pub` to use the alias in other [modules](module.md), and import it with `use`."
+msgstr "構造体と同じように、型引数を付けられますが、型引数の条件は書けません。他の[モジュール](module.md)から使う場合は、`pub`を付けて、`use`で取り込みます。"
+
+#: src/syntax/data-types.md
+msgid "A reference cannot be an alias. Write `&` where you use the alias."
+msgstr "参照の別名は宣言できません。別名を使う場所で`&`を書いてください。"
+
+#: src/syntax/data-types.md
+msgid "`impl` must be written for the original type."
+msgstr "`impl`は、元の型に対して書きます。"
+
+#: src/syntax/data-types.md
+msgid "An alias cannot refer to itself. To define a type that contains itself, use a struct or an enum."
+msgstr "別名は、自分自身を参照できません。自分自身を含む型を定義する場合は、構造体か列挙型を使います。"
 
 #: src/syntax/ownership.md
 msgid "You can use references to different fields at the same time, such as `&mut p.x` and `&mut p.y`. The elements of an array or a `Vec` are not distinguished, so you cannot use `&mut v[0]` and `&mut v[1]` at the same time."
@@ -3064,12 +3250,20 @@ msgid "The same value"
 msgstr "同じ値"
 
 #: src/syntax/pattern.md
-msgid "`1..=5`, `1..5`, `1..`, `..5`"
-msgstr "`1..=5`、`1..5`、`1..`、`..5`"
+msgid "`1..<=5`, `1..<5`, `1..`, `..<5`"
+msgstr "`1..<=5`、`1..<5`、`1..`、`..<5`"
 
 #: src/syntax/pattern.md
 msgid "The values in the range. They can be used with numeric types and the character type"
 msgstr "範囲の中の値。数値型と文字型で使える"
+
+#: src/syntax/pattern.md
+msgid "`MAX`, `Self::MAX`"
+msgstr "`MAX`、`Self::MAX`"
+
+#: src/syntax/pattern.md
+msgid "The value of the [constant](#constants)"
+msgstr "[定数](#定数)の値"
 
 #: src/syntax/pattern.md
 msgid "`Color::Red`"
@@ -3112,6 +3306,14 @@ msgid "All values. The value is stored in the variable `x`"
 msgstr "全ての値。その値を、変数`x`に入れる"
 
 #: src/syntax/pattern.md
+msgid "`n @ 1..<=5`"
+msgstr "`n @ 1..<=5`"
+
+#: src/syntax/pattern.md
+msgid "The values that match the pattern after `@`. The whole value is stored in `n`"
+msgstr "`@`の後ろのパターンに当てはまる値。変数`n`に、値の全体を入れる"
+
+#: src/syntax/pattern.md
 msgid "`_`"
 msgstr "`_`"
 
@@ -3128,8 +3330,8 @@ msgid "The values that match either of the patterns"
 msgstr "どちらかのパターンに当てはまる値"
 
 #: src/syntax/pattern.md
-msgid "Names that start with an uppercase letter are variants of enums, and names that start with a lowercase letter are variables."
-msgstr "大文字で始まる名前は列挙型の値、小文字で始まる名前は変数になります。"
+msgid "Names that start with an uppercase letter are variants of enums or constants, and names that start with a lowercase letter are variables."
+msgstr "大文字で始まる名前は列挙型の値か定数、小文字で始まる名前は変数になります。"
 
 #: src/syntax/pattern.md
 msgid "If you write `if condition` after the pattern, it matches only if the condition is also true. The condition can only read the value and the variables of the pattern. It cannot change or move them, because the next patterns are checked with the same value if the condition is false."
@@ -3161,6 +3363,42 @@ msgstr "\"B\""
 #: src/syntax/pattern.md
 msgid "\"C\""
 msgstr "\"C\""
+
+#: src/syntax/pattern.md
+msgid "To use the value that matched a range or a variant, write the name of a variable and `@` before the pattern. To write several patterns after `@`, enclose them in `( )`. There cannot be other variables in the patterns after `@`."
+msgstr "範囲や列挙型の値などに当てはまった値を使うには、パターンの前に、変数の名前と`@`を書きます。`@`の後ろに複数のパターンを書く場合は、`( )`で囲んでください。`@`の後ろのパターンの中には、他の変数を書けません。"
+
+#: src/syntax/pattern.md
+msgid "// one digit: 7\n"
+msgstr "// one digit: 7\n"
+
+#: src/syntax/pattern.md
+msgid "// round: 50\n"
+msgstr "// round: 50\n"
+
+#: src/syntax/pattern.md
+msgid "A [constant](variable.md#constants) in a pattern matches the same value. It can also be used at the ends of a range. The type of the constant must be a number, a character, `bool`, `string` or an enum whose variants have no fields."
+msgstr "パターンに書いた[定数](variable.md#定数)は、同じ値に当てはまります。範囲の両端にも使えます。使えるのは、数値、文字、`bool`、`string`と、フィールドのない列挙型の定数です。"
+
+#: src/syntax/pattern.md
+msgid "\"freezing\""
+msgstr "\"freezing\""
+
+#: src/syntax/pattern.md
+msgid "\"ice\""
+msgstr "\"ice\""
+
+#: src/syntax/pattern.md
+msgid "\"water\""
+msgstr "\"water\""
+
+#: src/syntax/pattern.md
+msgid "\"steam\""
+msgstr "\"steam\""
+
+#: src/syntax/pattern.md
+msgid "// water\n"
+msgstr "// water\n"
 
 #: src/syntax/pattern.md
 #: src/syntax/generics.md
@@ -3260,6 +3498,26 @@ msgstr "// right button\n"
 #: src/syntax/pattern.md
 msgid "// 3, 4\n"
 msgstr "// 3, 4\n"
+
+#: src/syntax/struct.md
+msgid "To create a value that is different only in some of the fields, write `..` and another value of the same struct at the end. The rest of the fields are taken from it."
+msgstr "一部のフィールドだけが異なる値を作る場合は、最後に`..`と、同じ構造体の別の値を書きます。残りのフィールドには、その値のものを使います。"
+
+#: src/syntax/struct.md
+msgid "// 800 Adelie true\n"
+msgstr "// 800 Adelie true\n"
+
+#: src/syntax/struct.md
+msgid "\"Empty\""
+msgstr "\"Empty\""
+
+#: src/syntax/struct.md
+msgid "// 0 Empty\n"
+msgstr "// 0 Empty\n"
+
+#: src/syntax/struct.md
+msgid "Fields that are not [`Copy`](standard-trait.md#copy) are [moved](ownership.md) out of the value. Write `..base.clone()` to continue to use all of it."
+msgstr "[`Copy`](standard-trait.md#copy)ではないフィールドは、元の値から[移動](ownership.md)します。元の値の全体を使い続ける場合は、`..base.clone()`と書きます。"
 
 #: src/syntax/pattern.md
 msgid "'q'"
@@ -3378,8 +3636,40 @@ msgid "A pattern that matches all values is an error, because there is no point 
 msgstr "全ての値に当てはまるパターンを書くと、調べる意味がないので、エラーになります。"
 
 #: src/syntax/pattern.md
-msgid "You cannot combine it with other conditions using `&&` yet, as in `if let Some(n) = score && n > 60`. Write another `if` in `{ }`."
-msgstr "`if let Some(n) = score && n > 60`のように、`&&`で他の条件とつなぐことは、まだできません。`{ }`の中に別の`if`を書きます。"
+msgid "[`matches!`](../std/builtin.html#matches) returns whether a value matches a pattern as a `bool`."
+msgstr "[`matches!`](../std/builtin.html#matches)は、値がパターンに当てはまるかを`bool`で返します。"
+
+#: src/syntax/pattern.md
+msgid "'e'"
+msgstr "'e'"
+
+#: src/syntax/pattern.md
+msgid "'i'"
+msgstr "'i'"
+
+#: src/syntax/pattern.md
+msgid "'o'"
+msgstr "'o'"
+
+#: src/syntax/pattern.md
+msgid "'u'"
+msgstr "'u'"
+
+#: src/syntax/pattern.md
+msgid "Combining conditions"
+msgstr "条件をつなぐ"
+
+#: src/syntax/pattern.md
+msgid "You can connect `let` with other conditions using `&&`. They are checked from left to right, and the rest of them are not checked if one of them is not true. The variables can be used in the conditions after them, and in `{ }`."
+msgstr "`let`は、`&&`で他の条件とつなげられます。左から順に調べ、成り立たないものがあれば、残りは調べません。変数は、それより後ろの条件と、`{ }`の中で使えます。"
+
+#: src/syntax/pattern.md
+msgid "\"the first score is higher by {}\""
+msgstr "\"最初の点数の方が{}点高い\""
+
+#: src/syntax/pattern.md
+msgid "// the first score is higher by 35\n"
+msgstr "// 最初の点数の方が35点高い\n"
 
 #: src/syntax/pattern.md
 msgid "let, parameters and for"
@@ -3390,8 +3680,8 @@ msgid "Patterns can also be written in the following places. Unlike `if let`, on
 msgstr "次の場所にもパターンを書けます。`if let`とは逆に、全ての値に当てはまるパターンだけを使えます。"
 
 #: src/syntax/pattern.md
-msgid "After `let`"
-msgstr "`let`の後ろ"
+msgid "After `let` without `else`"
+msgstr "`else`のない`let`の後ろ"
 
 #: src/syntax/pattern.md
 msgid "In the parameters of functions and [closures](closure.md)"
@@ -3406,6 +3696,14 @@ msgstr "[`for`](control.md#for)の`in`の前"
 #: src/syntax/pattern.md
 msgid "\"{a} {b}\""
 msgstr "\"{a} {b}\""
+
+#: src/syntax/data-types.md
+msgid "// 3.14 1500\n"
+msgstr "// 3.14 1500\n"
+
+#: src/syntax/data-types.md
+msgid "There are constants such as `f64::PI`, `f64::INFINITY` and `f64::NAN`. See [f64](../std/primitive/f64.html)."
+msgstr "`f64::PI`、`f64::INFINITY`、`f64::NAN`などの定数があります。詳しくは[f64](../std/primitive/f64.html)を見てください。"
 
 #: src/syntax/pattern.md
 msgid "// 1 3\n"
@@ -3463,13 +3761,26 @@ msgstr ""
 msgid "// Some(8)\n"
 msgstr "// Some(8)\n"
 
+#: src/syntax/pattern.md
 #: src/syntax/option-result.md
 msgid "// None\n"
 msgstr "// None\n"
 
+#: src/syntax/pattern.md
+msgid "\"one digit: {n}\""
+msgstr "\"one digit: {n}\""
+
+#: src/syntax/pattern.md
+msgid "\"round: {n}\""
+msgstr "\"round: {n}\""
+
+#: src/syntax/pattern.md
+msgid "\"{other:?}\""
+msgstr "\"{other:?}\""
+
 #: src/syntax/option-result.md
-msgid "Use [`match`](pattern.md) or [`if let`](pattern.md#if-let-and-while-let) to take the value out."
-msgstr "中の値は、[`match`](pattern.md)や[`if let`](pattern.md#if-letとwhile-let)で取り出します。"
+msgid "Use [`match`](pattern.md), [`if let`](pattern.md#if-let-and-while-let) or [`let` with `else`](pattern.md#let-with-else) to take the value out."
+msgstr "中の値は、[`match`](pattern.md)や[`if let`](pattern.md#if-letとwhile-let)、[`else`の付いた`let`](pattern.md#elseの付いたlet)で取り出します。"
 
 #: src/syntax/option-result.md
 msgid "// Hello, Taro\n"
@@ -3570,9 +3881,18 @@ msgstr "\"2\""
 msgid "// Ok(3)\n"
 msgstr "// Ok(3)\n"
 
+#: src/syntax/pattern.md
 #: src/syntax/option-result.md
 msgid "\"x\""
 msgstr "\"x\""
+
+#: src/syntax/pattern.md
+msgid "The block must not continue to the next statement, because the variables have no values. End it with `return`, `break`, `continue`, `panic!` and so on. The variables of the pattern cannot be used in the block."
+msgstr "変数に値が入らないので、ブロックから次の文へ進むことはできません。`return`、`break`、`continue`、`panic!`などで終える必要があります。パターンの変数は、ブロックの中では使えません。"
+
+#: src/syntax/pattern.md
+msgid "\"none\""
+msgstr "\"なし\""
 
 #: src/syntax/option-result.md
 msgid "// Err(not a digit: x)\n"
@@ -3612,24 +3932,16 @@ msgid "`?` can only be used in functions that return the same kind of value: a f
 msgstr "`?`を使えるのは、同じ種類の値を返す関数の中だけです。`Option`に付ける場合は`Option`、`Result`に付ける場合は`Result`を返す関数でなければなりません。"
 
 #: src/syntax/option-result.md
-msgid "If the kinds are different, convert the value with a [method](../std/option.html#option). The type of the error is not converted automatically either, so use `map_err` if it is different."
-msgstr "種類が違う場合は、[メソッド](../std/option.html#option)で変換します。エラーの型も自動的には変換されないので、違う場合は`map_err`で変換します。"
+msgid "If the kinds are different, convert the value with a [method](../std/option.html#option)."
+msgstr "種類が違う場合は、[メソッド](../std/option.html#option)で値を変換してください。"
 
 #: src/syntax/option-result.md
 msgid "// Err(no value)\n"
 msgstr "// Err(no value)\n"
 
 #: src/syntax/option-result.md
-msgid "// Err(error 404)\n"
-msgstr "// Err(error 404)\n"
-
-#: src/syntax/option-result.md
 msgid "\"no value\""
 msgstr "\"no value\""
-
-#: src/syntax/option-result.md
-msgid "\"error \""
-msgstr "\"error \""
 
 #: src/syntax/option-result.md
 msgid "`?` in a [closure](closure.md) returns from the closure, not from the outer function."
@@ -3638,6 +3950,70 @@ msgstr "[クロージャ](closure.md)の中の`?`は、外側の関数ではな�
 #: src/syntax/option-result.md
 msgid "// Some(3)\n"
 msgstr "// Some(3)\n"
+
+#: src/syntax/option-result.md
+msgid "`main` can also return `Result<(), E>`, so you can use `?` in it. If it returns `Err`, the program writes the error to the standard error output, and exits with the exit code `1`. The type of the error must implement [`Display`](standard-trait.md#display)."
+msgstr "`main`も`Result<(), E>`を返せるので、`main`の中でも`?`を使えます。`Err`を返した場合は、エラーを標準エラー出力に書いて、終了コード`1`で終了します。エラーの型は、[`Display`](standard-trait.md#display)を実装している必要があります。"
+
+#: src/syntax/option-result.md
+msgid "\"no_such_file.txt\""
+msgstr "\"no_such_file.txt\""
+
+#: src/syntax/option-result.md
+msgid "Converting errors"
+msgstr "エラーの変換"
+
+#: src/syntax/option-result.md
+msgid "If the error has a different type from the error of the function, `?` converts it with the trait [`From`](../std/convert.html). To collect several kinds of errors, define an `enum` with a value for each of them, and write `#[derive(From)]`. Every value that has exactly one field without a name can then be created from the type of the field."
+msgstr "エラーの型が、関数の返すエラーと違う場合、`?`は、トレイト[`From`](../std/convert.html)でエラーを変換します。何種類ものエラーをまとめるには、それぞれのための値を持つ`enum`を定義して、`#[derive(From)]`を付けてください。名前のないフィールドが1つだけある値を、そのフィールドの型から作れるようになります。"
+
+#: src/syntax/option-result.md
+msgid "\"cannot read the file: \""
+msgstr "\"cannot read the file: \""
+
+#: src/syntax/option-result.md
+msgid "\"not a number: \""
+msgstr "\"not a number: \""
+
+#: src/syntax/option-result.md
+msgid "\"the port must be from 1 to 65535\""
+msgstr "\"the port must be from 1 to 65535\""
+
+#: src/syntax/option-result.md
+msgid "// `io::Error` becomes `ConfigError::Io`\n"
+msgstr "// `io::Error`は、`ConfigError::Io`になる\n"
+
+#: src/syntax/option-result.md
+msgid "// `ParseError` becomes `ConfigError::Parse`\n"
+msgstr "// `ParseError`は、`ConfigError::Parse`になる\n"
+
+#: src/syntax/option-result.md
+msgid "\"8080\""
+msgstr "\"8080\""
+
+#: src/syntax/option-result.md
+msgid "// Ok(8080)\n"
+msgstr "// Ok(8080)\n"
+
+#: src/syntax/option-result.md
+msgid "// Err(the port must be from 1 to 65535)\n"
+msgstr "// Err(the port must be from 1 to 65535)\n"
+
+#: src/syntax/option-result.md
+msgid "To convert an error in another way, implement the trait yourself, such as `impl From<ParseError> for ConfigError { .. }`."
+msgstr "別の方法で変換する場合は、`impl From<ParseError> for ConfigError { .. }`のように、自分でトレイトを実装してください。"
+
+#: src/syntax/option-result.md
+msgid "If you do not need to distinguish the errors, use `string` as the type of the error. Every error that implements [`Display`](standard-trait.md#display) is converted to its message. This is useful for `main` and small programs."
+msgstr "エラーを区別する必要がない場合は、エラーの型を`string`にしてください。[`Display`](standard-trait.md#display)を実装しているエラーは、どれもメッセージに変換されます。`main`や、小さなプログラムで便利です。"
+
+#: src/syntax/option-result.md
+msgid "\"the second number is wrong: \""
+msgstr "\"the second number is wrong: \""
+
+#: src/syntax/option-result.md
+msgid "Use `map_err`, as in `add`, to add more information to the error."
+msgstr "エラーに情報を加えるには、`add`のように、`map_err`を使ってください。"
 
 #: src/syntax/option-result.md
 msgid "This section shows the methods that are used often. See the page of the [standard library](../std/option.html#option) for all of them."
@@ -3938,9 +4314,34 @@ msgstr "自分で定義した構造体と列挙型だけでなく、`i32`や`str
 msgid "\"yes\""
 msgstr "\"yes\""
 
+#: src/syntax/pattern.md
 #: src/syntax/trait.md
 msgid "\"no\""
 msgstr "\"no\""
+
+#: src/syntax/pattern.md
+msgid "\"{sum} {numbers:?}\""
+msgstr "\"{sum} {numbers:?}\""
+
+#: src/syntax/pattern.md
+msgid "// 9 [1, 2, 3]\n"
+msgstr "// 9 [1, 2, 3]\n"
+
+#: src/syntax/pattern.md
+msgid "The conditions after the first `&&` can also be patterns that match all values, to declare a variable that is used in the rest of the conditions. `||` cannot be used outside of parentheses together with `let`, because the variables might have no values."
+msgstr "最初の`&&`より後ろには、全ての値に当てはまるパターンも書けるので、残りの条件で使う変数を宣言できます。`let`と一緒に、括弧の外で`||`を使うことはできません。変数に値が入らないことがあるためです。"
+
+#: src/syntax/pattern.md
+msgid "let with else"
+msgstr "elseの付いたlet"
+
+#: src/syntax/pattern.md
+msgid "`let` with `else` takes the value out if it matches the pattern, and runs the block after `else` if it does not. Unlike `if let`, the variables can be used after the statement, so the rest of the function does not need to be nested."
+msgstr "`else`の付いた`let`は、値がパターンに当てはまる場合は中の値を取り出し、当てはまらない場合は`else`の後ろのブロックを実行します。`if let`と違い、変数をその文より後ろで使えるので、残りの処理を`{ }`の中に書く必要がありません。"
+
+#: src/syntax/pattern.md
+msgid "\"3x4\""
+msgstr "\"3x4\""
 
 #: src/syntax/trait.md
 msgid "\"year \""
@@ -4084,6 +4485,42 @@ msgid "[Iterators](iterator.md) are a trait that uses an associated type."
 msgstr "[イテレータ](iterator.md)は、関連型を使ったトレイトです。"
 
 #: src/syntax/trait.md
+msgid "Type parameters"
+msgstr "型引数"
+
+#: src/syntax/trait.md
+msgid "Traits can also have type parameters. One type can implement such a trait many times, with different type arguments. The types of the arguments and the result decide which one is called."
+msgstr "トレイトにも、型引数を付けられます。1つの型に、型引数を変えて何度も実装できます。どの実装を呼び出すかは、引数と結果の型で決まります。"
+
+#: src/syntax/trait.md
+msgid "// The type arguments are also written in bounds\n"
+msgstr "// 条件にも、型引数を書く\n"
+
+#: src/syntax/trait.md
+msgid "// 36.5\n"
+msgstr "// 36.5\n"
+
+#: src/syntax/trait.md
+msgid "// 20\n"
+msgstr "// 20\n"
+
+#: src/syntax/trait.md
+msgid "\"36.5\""
+msgstr "\"36.5\""
+
+#: src/syntax/trait.md
+msgid "If the arguments and the result do not decide it, write the type arguments after the name of the trait, as in `Convert::<i32>::convert(1)`."
+msgstr "引数と結果の型から決まらない場合は、`Convert::<i32>::convert(1)`のように、トレイトの名前の後ろに型引数を書いてください。"
+
+#: src/syntax/trait.md
+msgid "To omit a type argument, write its default type in the declaration, as in `trait Merge<T = Self>`. The [traits of the operators](standard-trait.md#calculating-with-different-types) use this."
+msgstr "`trait Merge<T = Self>`のように、宣言に既定の型を書くと、型引数を省略できるようになります。[演算子のトレイト](standard-trait.md#違う型の計算)は、これを使っています。"
+
+#: src/syntax/trait.md
+msgid "Use an [associated type](#associated-types) if there is only one possible type for each type that implements the trait, and a type parameter if there can be several."
+msgstr "トレイトを実装する型ごとに、使う型が1つに決まる場合は[関連型](#関連型)、いくつもある場合は型引数を使ってください。"
+
+#: src/syntax/trait.md
 msgid "Where traits can be used"
 msgstr "トレイトを使える場所"
 
@@ -4117,8 +4554,8 @@ msgid "Values whose types are decided at runtime, such as `dyn Shape`"
 msgstr "`dyn Shape`のような、実行時に型を決める値"
 
 #: src/syntax/trait.md
-msgid "Traits with type parameters, such as `trait From<T>`"
-msgstr "`trait From<T>`のような、型引数のあるトレイト"
+msgid "Bounds of the type parameters of a trait, such as `trait Convert<T: Display>`. Write them on the functions that need them, as in `where T: Display`"
+msgstr "`trait Convert<T: Display>`のような、トレイトの型引数の条件。必要な関数に、`where T: Display`のように書いてください"
 
 #: src/syntax/trait.md
 msgid "Bounds and defaults of associated types, such as `type Item: Display;`"
@@ -4225,6 +4662,14 @@ msgid "Not necessary"
 msgstr "不要"
 
 #: src/syntax/standard-trait.md
+msgid "[`Add`, `Mul`, `BitAnd`, `Not` and so on](#operators)"
+msgstr "[`Add`、`Mul`、`BitAnd`、`Not`など](#演算子)"
+
+#: src/syntax/standard-trait.md
+msgid "Calculate with operators such as `+`, `*`, `&` and `!`"
+msgstr "`+`、`*`、`&`、`!`などの演算子で計算する"
+
+#: src/syntax/standard-trait.md
 msgid "Show the value with `println!` and so on, and convert it to a string with `to_string()`"
 msgstr "`println!`などで表示する、`to_string()`で文字列にする"
 
@@ -4241,12 +4686,16 @@ msgid "Show the contents with `{:?}`, to find mistakes"
 msgstr "間違いを探すために、`{:?}`で中身を表示する"
 
 #: src/syntax/standard-trait.md
-msgid "[`Add`, `Sub`, `Mul`, `Div`, `Rem`, `Neg`](#operators)"
-msgstr "[`Add`、`Sub`、`Mul`、`Div`、`Rem`、`Neg`](#演算子)"
+msgid "[`From`](option-result.md#converting-errors)"
+msgstr "[`From`](option-result.md#エラーの変換)"
 
 #: src/syntax/standard-trait.md
-msgid "Calculate with `+`, `-`, `*`, `/` and `%`"
-msgstr "`+`、`-`、`*`、`/`、`%`で計算する"
+msgid "Create the value from a value of another type, and convert errors with `?`"
+msgstr "別の型の値から値を作る。`?`でエラーを変換する"
+
+#: src/syntax/standard-trait.md
+msgid "Only for enums"
+msgstr "列挙型だけ"
 
 #: src/syntax/standard-trait.md
 msgid "[`Iterator`](iterator.md)"
@@ -4550,60 +4999,60 @@ msgid "Function"
 msgstr "関数"
 
 #: src/syntax/standard-trait.md
-msgid "`Add`"
-msgstr "`Add`"
+msgid "`Add<Rhs = Self>`"
+msgstr "`Add<Rhs = Self>`"
 
 #: src/syntax/standard-trait.md
-msgid "`fn add(self, other: Self) -> Self`"
-msgstr "`fn add(self, other: Self) -> Self`"
+msgid "`fn add(self, other: Rhs) -> Self`"
+msgstr "`fn add(self, other: Rhs) -> Self`"
 
 #: src/syntax/standard-trait.md
 msgid "`a + b`, `a += b`"
 msgstr "`a + b`、`a += b`"
 
 #: src/syntax/standard-trait.md
-msgid "`Sub`"
-msgstr "`Sub`"
+msgid "`Sub<Rhs = Self>`"
+msgstr "`Sub<Rhs = Self>`"
 
 #: src/syntax/standard-trait.md
-msgid "`fn sub(self, other: Self) -> Self`"
-msgstr "`fn sub(self, other: Self) -> Self`"
+msgid "`fn sub(self, other: Rhs) -> Self`"
+msgstr "`fn sub(self, other: Rhs) -> Self`"
 
 #: src/syntax/standard-trait.md
 msgid "`a - b`, `a -= b`"
 msgstr "`a - b`、`a -= b`"
 
 #: src/syntax/standard-trait.md
-msgid "`Mul`"
-msgstr "`Mul`"
+msgid "`Mul<Rhs = Self>`"
+msgstr "`Mul<Rhs = Self>`"
 
 #: src/syntax/standard-trait.md
-msgid "`fn mul(self, other: Self) -> Self`"
-msgstr "`fn mul(self, other: Self) -> Self`"
+msgid "`fn mul(self, other: Rhs) -> Self`"
+msgstr "`fn mul(self, other: Rhs) -> Self`"
 
 #: src/syntax/standard-trait.md
 msgid "`a * b`, `a *= b`"
 msgstr "`a * b`、`a *= b`"
 
 #: src/syntax/standard-trait.md
-msgid "`Div`"
-msgstr "`Div`"
+msgid "`Div<Rhs = Self>`"
+msgstr "`Div<Rhs = Self>`"
 
 #: src/syntax/standard-trait.md
-msgid "`fn div(self, other: Self) -> Self`"
-msgstr "`fn div(self, other: Self) -> Self`"
+msgid "`fn div(self, other: Rhs) -> Self`"
+msgstr "`fn div(self, other: Rhs) -> Self`"
 
 #: src/syntax/standard-trait.md
 msgid "`a / b`, `a /= b`"
 msgstr "`a / b`、`a /= b`"
 
 #: src/syntax/standard-trait.md
-msgid "`Rem`"
-msgstr "`Rem`"
+msgid "`Rem<Rhs = Self>`"
+msgstr "`Rem<Rhs = Self>`"
 
 #: src/syntax/standard-trait.md
-msgid "`fn rem(self, other: Self) -> Self`"
-msgstr "`fn rem(self, other: Self) -> Self`"
+msgid "`fn rem(self, other: Rhs) -> Self`"
+msgstr "`fn rem(self, other: Rhs) -> Self`"
 
 #: src/syntax/standard-trait.md
 msgid "`a % b`, `a %= b`"
@@ -4622,6 +5071,78 @@ msgid "`-a`"
 msgstr "`-a`"
 
 #: src/syntax/standard-trait.md
+msgid "`BitAnd<Rhs = Self>`"
+msgstr "`BitAnd<Rhs = Self>`"
+
+#: src/syntax/standard-trait.md
+msgid "`fn bitand(self, other: Rhs) -> Self`"
+msgstr "`fn bitand(self, other: Rhs) -> Self`"
+
+#: src/syntax/standard-trait.md
+msgid "`a & b`, `a &= b`"
+msgstr "`a & b`、`a &= b`"
+
+#: src/syntax/standard-trait.md
+msgid "`BitOr<Rhs = Self>`"
+msgstr "`BitOr<Rhs = Self>`"
+
+#: src/syntax/standard-trait.md
+msgid "`fn bitor(self, other: Rhs) -> Self`"
+msgstr "`fn bitor(self, other: Rhs) -> Self`"
+
+#: src/syntax/standard-trait.md
+msgid "`a \\| b`, `a \\|= b`"
+msgstr "`a \\| b`、`a \\|= b`"
+
+#: src/syntax/standard-trait.md
+msgid "`BitXor<Rhs = Self>`"
+msgstr "`BitXor<Rhs = Self>`"
+
+#: src/syntax/standard-trait.md
+msgid "`fn bitxor(self, other: Rhs) -> Self`"
+msgstr "`fn bitxor(self, other: Rhs) -> Self`"
+
+#: src/syntax/standard-trait.md
+msgid "`a ^ b`, `a ^= b`"
+msgstr "`a ^ b`、`a ^= b`"
+
+#: src/syntax/standard-trait.md
+msgid "`Shl<Rhs = i32>`"
+msgstr "`Shl<Rhs = i32>`"
+
+#: src/syntax/standard-trait.md
+msgid "`fn shl(self, other: Rhs) -> Self`"
+msgstr "`fn shl(self, other: Rhs) -> Self`"
+
+#: src/syntax/standard-trait.md
+msgid "`a << b`, `a <<= b`"
+msgstr "`a << b`、`a <<= b`"
+
+#: src/syntax/standard-trait.md
+msgid "`Shr<Rhs = i32>`"
+msgstr "`Shr<Rhs = i32>`"
+
+#: src/syntax/standard-trait.md
+msgid "`fn shr(self, other: Rhs) -> Self`"
+msgstr "`fn shr(self, other: Rhs) -> Self`"
+
+#: src/syntax/standard-trait.md
+msgid "`a >> b`, `a >>= b`"
+msgstr "`a >> b`、`a >>= b`"
+
+#: src/syntax/standard-trait.md
+msgid "`Not`"
+msgstr "`Not`"
+
+#: src/syntax/standard-trait.md
+msgid "`fn not(self) -> Self`"
+msgstr "`fn not(self) -> Self`"
+
+#: src/syntax/standard-trait.md
+msgid "`!a`"
+msgstr "`!a`"
+
+#: src/syntax/standard-trait.md
 msgid "`a += b` calculates the same as `a = a + b`. There is no trait that corresponds to `AddAssign` of Rust."
 msgstr "`a += b`は、`a = a + b`と同じ計算をします。Rustの`AddAssign`にあたるトレイトはありません。"
 
@@ -4634,12 +5155,24 @@ msgid "Calculating with different types"
 msgstr "違う型の計算"
 
 #: src/syntax/standard-trait.md
-msgid "You can only calculate with two values of the same type, and the result is of the same type, too. To calculate with a value of a different type, use a normal method."
-msgstr "計算できるのは、同じ型の値同士だけです。結果も、同じ型になります。違う型の値と計算するには、普通のメソッドを使います。"
+msgid "To calculate with a value of a different type, write the type of the right operand as the type argument, such as `Mul<f64>`. If you omit it, the right operand has the same type as the left one, or is an `i32` for `Shl` and `Shr`. One type can implement the same operator for several types."
+msgstr "違う型の値と計算するには、`Mul<f64>`のように、右辺の型を型引数に書きます。省略した場合は、左辺と同じ型になります。ただし、`Shl`と`Shr`は`i32`になります。1つの型に、同じ演算子を、右辺の型を変えていくつも実装できます。"
 
 #: src/syntax/standard-trait.md
-msgid "// 4.5\n"
-msgstr "// 4.5\n"
+msgid "// 1.5, 3\n"
+msgstr "// 1.5, 3\n"
+
+#: src/syntax/standard-trait.md
+msgid "// 3, 6\n"
+msgstr "// 3, 6\n"
+
+#: src/syntax/standard-trait.md
+msgid "The result always has the same type as the left operand. This means that `2.0 * v` cannot be used, and that bounds such as `T: Mul<f64>` do not need the type of the result. If the result has another type, such as the number of days between two dates, use a normal method."
+msgstr "結果は、いつも左辺と同じ型になります。そのため、`2.0 * v`とは書けませんが、`T: Mul<f64>`のような条件に、結果の型を書く必要もありません。2つの日付の間の日数のように、結果が違う型になる場合は、普通のメソッドを使ってください。"
+
+#: src/syntax/standard-trait.md
+msgid "The operators of numbers, `!` of `bool`, `+` of `string`, and `&`, `|` and `^` of .NET enums cannot be changed."
+msgstr "数値の演算子、`bool`の`!`、`string`の`+`、.NETの列挙型の`&`、`|`、`^`は変更できません。"
 
 #: src/syntax/standard-trait.md
 msgid "Moving the values"
@@ -4791,8 +5324,8 @@ msgid "For tuples, `[T; N]`, `Vec<T>` and `Box<T>`, the types that they contain 
 msgstr "タプルと`[T; N]`、`Vec<T>`、`Box<T>`の場合は、中の値の型も同じトレイトを実装している必要があります。ただし、`Vec<T>`の`Default`は、どの`T`でも使えます。"
 
 #: src/syntax/standard-trait.md
-msgid "Numbers implement the operator traits, but unsigned integers do not implement `Neg`. `string` implements only `Add`."
-msgstr "数値は、演算子のトレイトを実装しています。ただし、符号なし整数は`Neg`を実装していません。`string`が実装しているのは`Add`だけです。"
+msgid "Integers implement the operator traits, but unsigned integers do not implement `Neg`. Floating-point numbers implement `Add`, `Sub`, `Mul`, `Div`, `Rem` and `Neg`, `string` implements only `Add`, and `bool` implements only `Not`. To combine `bool` values, use `&&`, `||` and `!=` instead of `&`, `|` and `^`."
+msgstr "整数は、演算子のトレイトを実装しています。ただし、符号なし整数は`Neg`を実装していません。浮動小数点数は`Add`、`Sub`、`Mul`、`Div`、`Rem`、`Neg`を、`string`は`Add`だけを、`bool`は`Not`だけを実装しています。`bool`の値を組み合わせるには、`&`、`|`、`^`の代わりに、`&&`、`||`、`!=`を使ってください。"
 
 #: src/syntax/standard-trait.md
 msgid "A copy of the value of a .NET class refers to the same object as the original."
@@ -4851,8 +5384,8 @@ msgid "Ranges"
 msgstr "範囲"
 
 #: src/syntax/iterator.md
-msgid "`a..b` and `a..=b` are iterators. You can not only write them directly in `for`, but also store them in variables and pass them to functions. They work with integers and characters."
-msgstr "`a..b`と`a..=b`は、イテレータです。`for`に直接書くだけでなく、変数に入れたり、関数に渡したりできます。整数と文字の値を繰り返せます。"
+msgid "`a..<b` and `a..<=b` are iterators. You can not only write them directly in `for`, but also store them in variables and pass them to functions. They work with integers and characters."
+msgstr "`a..<b`と`a..<=b`は、イテレータです。`for`に直接書くだけでなく、変数に入れたり、関数に渡したりできます。整数と文字の値を繰り返せます。"
 
 #: src/syntax/pattern.md
 #: src/syntax/iterator.md
@@ -4860,16 +5393,16 @@ msgid "// 1 4\n"
 msgstr "// 1 4\n"
 
 #: src/syntax/iterator.md
-msgid "`a..b` is of type `Range<T>`, and `a..=b` is of type `RangeInclusive<T>`. Both are in [`std::ops`](../std/ops.html)."
-msgstr "`a..b`は`Range<T>`型、`a..=b`は`RangeInclusive<T>`型です。どちらも[`std::ops`](../std/ops.html)にあります。"
+msgid "`a..<b` is of type `Range<T>`, and `a..<=b` is of type `RangeInclusive<T>`. Both are in [`std::ops`](../std/ops.html)."
+msgstr "`a..<b`は`Range<T>`型、`a..<=b`は`RangeInclusive<T>`型です。どちらも[`std::ops`](../std/ops.html)にあります。"
 
 #: src/syntax/iterator.md
 msgid "Ranges are not `Copy`, so passing them [moves](ownership.md) them. To use the same range twice, copy it with `clone()`."
 msgstr "範囲は`Copy`ではないので、渡すと[移動](ownership.md)します。同じ範囲を2回使うには、`clone()`で複製します。"
 
 #: src/syntax/iterator.md
-msgid "`a..` and `..b` can only be used in [patterns](pattern.md)."
-msgstr "`a..`、`..b`は、[パターン](pattern.md)でだけ使えます。"
+msgid "`a..`, `..<b` and `..<=b` can only be used in [patterns](pattern.md)."
+msgstr "`a..`、`..<b`、`..<=b`は、[パターン](pattern.md)でだけ使えます。"
 
 #: src/syntax/iterator.md
 msgid "Use the following methods to create an iterator from an array or a `Vec`."
@@ -5179,9 +5712,18 @@ msgstr "関数や構造体が増えてきたら、モジュールに分けて整
 msgid "// Without `pub`, it cannot be used outside of the module\n"
 msgstr "// `pub`を付けないものは、モジュールの外からは使えない\n"
 
+#: src/syntax/pattern.md
 #: src/syntax/module.md
 msgid "// 12\n"
 msgstr "// 12\n"
+
+#: src/syntax/pattern.md
+msgid "\"3\""
+msgstr "\"3\""
+
+#: src/syntax/pattern.md
+msgid "// -1\n"
+msgstr "// -1\n"
 
 #: src/syntax/module.md
 msgid "Visibility"
@@ -6111,6 +6653,7 @@ msgid "\"lib/MyLibrary.dll\""
 msgstr "\"lib/MyLibrary.dll\""
 
 #: src/syntax/closure.md
+#: src/syntax/struct.md
 #: src/syntax/foreign-function-interface.md
 msgid "\"Adelie\""
 msgstr "\"Adelie\""

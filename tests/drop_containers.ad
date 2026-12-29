@@ -36,7 +36,7 @@ fn make(id: i32) -> Loud { Loud { id } }
 
 fn numbers(count: i32) -> Vec<Loud> {
     let mut items = Vec::new();
-    for id in 0..count { items.push(make(id)); }
+    for id in 0..<count { items.push(make(id)); }
     items
 }
 
@@ -85,7 +85,7 @@ fn generics() {
     println!("  chosen {}", b.id);
     println!("  number {}", choose(1, 2, false));
     let mut stack = Stack::new();
-    for id in 3..6 { stack.push(make(id)); }
+    for id in 3..<6 { stack.push(make(id)); }
     stack.clear();
     println!("  cleared");
     stack.push(make(6));
@@ -146,7 +146,7 @@ impl Drop for Quiet {
 fn long_list() {
     println!("long list");
     let mut head: Option<Box<Node>> = None;
-    for id in 0..3000 { head = Some(Box::new(Node { value: Quiet { id }, next: head })); }
+    for id in 0..<3000 { head = Some(Box::new(Node { value: Quiet { id }, next: head })); }
     drop(head);
     println!("  end");
 }

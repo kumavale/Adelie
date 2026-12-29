@@ -43,7 +43,7 @@ fn collections() {
 
 fn linq() {
     let mut v = Vec::<i32>::new();
-    for i in 1..=5 { v.push(i); }
+    for i in 1..<=5 { v.push(i); }
     let mut sum = 0;
     for x in Enumerable::Where(&v, |x: i32| x % 2 == 1) { sum = sum * 10 + x; }
     assert_eq!(135, sum);
@@ -116,7 +116,7 @@ fn dispose() {
 
     // 計算の途中で抜ける
     let source = Source::new();
-    'outer: for i in 0..3 {
+    'outer: for i in 0..<3 {
         for _line in File::ReadLines(source.path) {
             for _other in File::ReadLines(source.path) {
                 n = add(n, { if i == 0 { continue 'outer; } if i == 1 { break 'outer; } 1 });

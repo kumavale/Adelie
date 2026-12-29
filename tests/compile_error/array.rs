@@ -20,20 +20,54 @@ fn length() {
         "fn main() { [1, 2] == [1, 2, 3]; }",
         &["error[E0024]", "`[{integer}; 2]` == `[{integer}; 3]`"],
     );
-    let not_literal = "the length of an array must be an integer literal";
+    let help = "help: use `Vec` if the length is decided when the program runs";
     check(
         "fn main() { let n = 3; let a = [0; n]; }",
-        &[not_literal, "test.ad:1:36\n", "use `Vec`"],
+        &[
+            "the length of an array must be a constant, but `n` is a variable",
+            "test.ad:1:36\n",
+            help,
+        ],
     );
-    check("fn main() { [0; -1]; }", &[not_literal, "test.ad:1:17\n"]);
+    check(
+        "fn main() { let a = [0; f()]; } fn f() -> i32 { 1 }",
+        &[
+            "cannot call a function in the length of an array, because it must be a constant",
+            "test.ad:1:25\n",
+            help,
+        ],
+    );
+    check(
+        "fn main() { [0; -1]; }",
+        &[
+            "the length of an array cannot be negative",
+            "test.ad:1:17\n",
+            "help: the length is `-1`",
+        ],
+    );
+    check(
+        "fn main() { [0; \"a\"]; }",
+        &["error[E0012]: expected `i32`, found `string`"],
+    );
     check(
         "struct S { a: [i32; x?] } fn main() {}",
-        &[not_literal, "test.ad:1:21\n", "due to 1 previous error"],
+        &["test.ad:1:21\n", "due to 1 previous error"],
+    );
+    check(
+        "fn f(a: [i32; ]) {} fn main() {}",
+        &[
+            "the length of the array is missing",
+            "due to 1 previous error",
+        ],
+    );
+    check(
+        "fn f(a: [i32; 1 2]) {} fn main() {}",
+        &["expected `]`, found `2`", "due to 1 previous error"],
     );
     // 標準ライブラリだけで使える書き方
     check(
         "fn f(a: [i32; _]) {} fn main() {}",
-        &[not_literal, "test.ad:1:15\n", "due to 1 previous error"],
+        &["test.ad:1:15\n", "due to 1 previous error"],
     );
     let too_long = "the length of an array must be at most 2147483591";
     check(

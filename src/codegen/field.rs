@@ -12,7 +12,7 @@ use crate::program::Program;
 use crate::program::callee::VariantCall;
 use crate::program::object::Object;
 use crate::program::types::{RRType, Type};
-use crate::syntax::ast::{Access, FieldName, Node};
+use crate::syntax::ast::{Access, Node};
 use crate::syntax::token::Token;
 
 /// スタックにある`parent_ty`型のフィールドに、`value`の値を代入する
@@ -81,7 +81,7 @@ pub(super) fn gen_il_struct(
     token: &[Token],
     p: &Program,
     obj: &Object,
-    names: &[FieldName],
+    names: &[String],
     values: Vec<Node>,
 ) -> Result<RRType> {
     let ty = obj.ty.get_type();
@@ -89,7 +89,7 @@ pub(super) fn gen_il_struct(
     p.push_il(Inst::Ldloca(obj.offset.to_string()));
     p.push_il(Inst::Initobj(ty.to_ilstr()));
     let mut operands = Operands::new(&values, 0);
-    for (FieldName { name, .. }, value) in names.iter().zip(values) {
+    for (name, value) in names.iter().zip(values) {
         p.push_il(Inst::Ldloca(obj.offset.to_string()));
         let (owner, field) = p.find_field(&ty, name).unwrap();
         let token = value.token;

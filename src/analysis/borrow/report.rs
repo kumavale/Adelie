@@ -2,6 +2,7 @@
 
 use crate::analysis::borrow::solve::Problem;
 use crate::analysis::borrow::{Access, Body, LoanId, Local, Place, Segment};
+use crate::analysis::constant::report_changed;
 use crate::error::{e0000, e0030};
 use crate::program::Program;
 use crate::program::types::{RefKind, Type};
@@ -15,6 +16,7 @@ pub(super) fn describe(body: &Body, place: &Place) -> String {
         Local::Variable(obj) | Local::Captured(obj) => {
             named(&obj.borrow().name).map(str::to_string)
         }
+        Local::Constant(name) => Some(name.clone()),
         _ => None,
     };
     let mut text = name.unwrap_or("..".to_string());
@@ -91,6 +93,10 @@ pub(super) fn report_immutable(
         return;
     }
     if place.is_target() {
+        return;
+    }
+    if let Local::Constant(name) = &body.locals[place.local] {
+        report_changed(at, action, name);
         return;
     }
     if let Local::Variable(obj) | Local::Captured(obj) = &body.locals[place.local]

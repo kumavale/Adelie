@@ -84,6 +84,7 @@ fn stack_effect(inst: &Inst) -> (usize, usize) {
         | Inst::Ldloca(_)
         | Inst::Ldnull
         | Inst::Ldsfld(_)
+        | Inst::Ldsflda(_)
         | Inst::Ldstr(_) => (0, 1),
         Inst::Brfalse(_)
         | Inst::Brtrue(_)
@@ -91,6 +92,7 @@ fn stack_effect(inst: &Inst) -> (usize, usize) {
         | Inst::Pop
         | Inst::Starg(_)
         | Inst::Stloc(_)
+        | Inst::Stsfld(_)
         | Inst::Throw => (1, 0),
         Inst::Box(_)
         | Inst::ConvI

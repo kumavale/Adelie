@@ -2,7 +2,17 @@ use std::cmp::Ordering;
 use std::io::ErrorKind;
 
 fn main() {
+    // エスケープしない文字列
+    assert_eq!(r"C:\new\{0}", "C:\\new\\{0}");
+    assert_eq!(r#"{"a": "\"}"#, "{\"a\": \"\\\"}");
+    assert_eq!(r##""#"##, "\"#");
+    assert_eq!(r"", "");
+    let name = "Taro";
+    assert_eq!(format!(r#"\{name}\{:?}"#, r"\"), "\\Taro\\\"\\\\\"");
+
     // エスケープ
+    assert_eq!("\x41\x7E\x1b", "A~\u{1b}");
+    assert_eq!('\x7f' as i32, 127);
     let s = "\n\r\t\\\"\'\0a".chars();
     assert_eq!(s[0] as i32, 10);
     assert_eq!(s[1] as i32, 13);
@@ -76,8 +86,14 @@ fn find() {
     assert_eq!((s.find(""), s.rfind(""), s.find("b-c"), "".find("a")), (Some(0), Some(5), Some(2), None));
     // 他の文字と組み合わせる文字や、見えない文字も区別する
     assert_eq!(("e\u{301}".find("e"), "ab".find("\u{200b}"), "é".find("e\u{301}")), (Some(0), None, None));
-    assert_eq!((s.get(1..3), s.get(0..5), s.get(5..5)), (Some("-b"), Some(s), Some("")));
-    assert_eq!((s.get(1..6), s.get(-1..2), s.get(3..2), s.get(6..6)), (None, None, None, None));
+    assert_eq!((s.get(1..<3), s.get(0..<5), s.get(5..<5)), (Some("-b"), Some(s), Some("")));
+    assert_eq!((s.get(1..<6), s.get(-1..<2), s.get(3..<2), s.get(6..<6)), (None, None, None, None));
+    // 終わりを含む範囲
+    assert_eq!((s.get(1..<=3), s.get(0..<=4), s.get(0..<=-1)), (Some("-b-"), Some(s), Some("")));
+    assert_eq!((s.get(1..<=5), s.get(-1..<=2), s.get(3..<=1)), (None, None, None));
+    assert_eq!((s.get(0..<=i32::MAX), s.get(i32::MAX..<=i32::MAX), s.get(0..<i32::MAX)), (None, None, None));
+    let range = 1..<=1;
+    assert_eq!(s.get(range), Some("-"));
 
     assert_eq!(s.replace("-", ""), "abc");
     assert_eq!(s.replace("b", "bb").replace("x", "y"), "a-bb-c");

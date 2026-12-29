@@ -1,8 +1,10 @@
 //! プログラムにある、型や関数などの情報
 
+pub mod alias;
 pub mod assoc;
 pub mod callee;
 pub mod class;
+pub mod constant;
 pub mod dll;
 pub mod drops;
 pub mod function;
@@ -18,15 +20,18 @@ pub mod types;
 
 use crate::analysis::unused::NamedVariable;
 use crate::codegen::drops::Drops;
+use crate::codegen::il::IlFunc;
 use crate::codegen::inst::Inst;
 use crate::codegen::size::Sizes;
 use crate::codegen::unit::Adapter;
 use crate::dotnet::assembly::{LinkedAssembly, load_linked};
 use crate::embed::Resource;
 use crate::error::{Errors, Location, e0000, e0012};
-use crate::program::callee::{Callee, Projection};
+use crate::program::alias::TypeAlias;
+use crate::program::callee::{Callee, Conversion, Projection};
 use crate::program::class::{Class, ClassKind, EnumDef, Impl};
-use crate::program::function::{Closure, Function};
+use crate::program::constant::Constant;
+use crate::program::function::{Closure, Function, FunctionId};
 use crate::program::il_types::escape_il_name;
 use crate::program::library::Library;
 use crate::program::member::Callable;
@@ -110,6 +115,8 @@ pub struct Program<'a> {
     pub pending_closures: RefCell<Vec<Rc<Closure<'a>>>>,
     /// 型検査中の関数で使った、条件のある関数。関連型は、型引数が決まってから推論する
     pub projections: RefCell<Vec<Rc<Projection>>>,
+    /// 型検査中の関数で、`?`で返すエラー
+    pub conversions: RefCell<Vec<Rc<Conversion>>>,
     /// クロージャの本体の型検査で報告したエラーの数
     pub closure_errors: Cell<usize>,
     /// 型検査中の関数にある、型の決まらない部分があった式。型は後から大きくなることがある
@@ -131,6 +138,10 @@ pub struct Program<'a> {
     /// `enum`の`impl`と、標準ライブラリにある、言語に組み込まれている型の`impl`
     pub extensions: Vec<Impl<'a>>,
     pub traits: Vec<Rc<TraitDef<'a>>>,
+    /// 全てのモジュールの、型の別名
+    pub aliases: Vec<Rc<TypeAlias<'a>>>,
+    /// 調べている途中の別名の数
+    alias_depth: Cell<usize>,
     pub trait_impls: Vec<Rc<TraitImpl<'a>>>,
     /// 型検査とコード生成をしている関数で成り立つ、型引数の条件
     pub bounds: RefCell<Vec<Bound>>,
@@ -148,6 +159,10 @@ pub struct Program<'a> {
     pub sizes: RefCell<Sizes>,
     /// 後始末が必要な型を、プログラムのどこかで使っているか
     pub uses_drop: Cell<bool>,
+    /// 計算した定数。計算できなかったものは`None`
+    pub constants: RefCell<HashMap<FunctionId, Option<Rc<Constant>>>>,
+    /// `constants`のうち、配列などの値を作る関数。値を計算する時に生成したもの
+    pub constant_fns: RefCell<HashMap<FunctionId, IlFunc>>,
     /// 標準ライブラリの、まだ使っていないモジュールで、名前で指定した型
     std_types: RefCell<HashMap<Vec<String>, Vec<NamedType<'a>>>>,
     /// 標準ライブラリのうち、使ったもの
@@ -182,6 +197,7 @@ impl<'a> Program<'a> {
             callables: RefCell::new(vec![]),
             pending_closures: RefCell::new(vec![]),
             projections: RefCell::new(vec![]),
+            conversions: RefCell::new(vec![]),
             closure_errors: Cell::new(0),
             growing_types: RefCell::new(vec![]),
             mismatches: RefCell::new(vec![]),
@@ -193,6 +209,8 @@ impl<'a> Program<'a> {
             library: OnceCell::new(),
             extensions: vec![],
             traits: vec![],
+            aliases: vec![],
+            alias_depth: Cell::new(0),
             trait_impls: vec![],
             bounds: RefCell::new(vec![]),
             takes_self_value: Cell::new(false),
@@ -202,6 +220,8 @@ impl<'a> Program<'a> {
             drops: RefCell::default(),
             sizes: RefCell::default(),
             uses_drop: Cell::new(false),
+            constants: RefCell::default(),
+            constant_fns: RefCell::default(),
             std_types: RefCell::new(HashMap::new()),
             reached: RefCell::new(vec![]),
             reached_ids: RefCell::new(HashSet::new()),
@@ -306,6 +326,11 @@ impl<'a> Program<'a> {
         named_types
             .iter()
             .for_each(|named_type| self.resolve_type(named_type));
+    }
+
+    /// エントリーポイントになる関数。メソッドやモジュールの中の`main`は、普通の関数になる
+    pub fn main(&self) -> Option<Rc<Function<'a>>> {
+        self.namespace.borrow().find_fn("main")
     }
 
     /// 演算子とマクロを展開したコードなどが使う、標準ライブラリの関数。`path`は、`rt`の中でのパス

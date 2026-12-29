@@ -273,28 +273,6 @@ fn if_let_syntax() {
         "if let &x = 1 { x; } else {}",
         &["a reference cannot be written in a pattern"],
     );
-    let help = "help: write the other condition in another `if`";
-    check_main(
-        "if let Some(x) = a() && x > 0 { x; }",
-        &[
-            "joining `let` with another condition by `&&` or `||` is not supported yet",
-            help,
-            "test.ad:1:34\n",
-            "1 previous error\n",
-        ],
-    );
-    check_main(
-        "if 1 > 0 && let Some(x) = a() { }",
-        &[
-            "joining `let` with another condition by `&&` or `||` is not supported yet",
-            help,
-            "test.ad:1:25\n",
-        ],
-    );
-    check_main(
-        "while let Some(x) = a() || true {}",
-        &["joining `let` with another condition by `&&` or `||` is not supported yet"],
-    );
     check_main(
         "loop { while let Some(x) = { break; a() } {} }",
         &["cannot `break` in the condition of a loop"],

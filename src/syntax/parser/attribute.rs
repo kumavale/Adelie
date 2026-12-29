@@ -65,7 +65,18 @@ impl<'a> Parser<'a> {
                 &format!("`pub` is not permitted on `{}`", self.token_kind()),
             );
         }
-        let kind = if self.eat_keyword(Keyword::Struct) {
+        let kind = if self.eat_const() {
+            if self.is_foreign {
+                e0000(
+                    self.prev(),
+                    "a constant cannot be declared in an extern block",
+                );
+                self.prev().help("declare it outside");
+            }
+            ItemKind::Fn(Box::new(self.parse_item_const()))
+        } else if self.is_type_alias() {
+            ItemKind::Alias(self.parse_item_type())
+        } else if self.eat_keyword(Keyword::Struct) {
             ItemKind::Class(self.parse_item_class(ClassKind::Struct))
         } else if self.eat_keyword(Keyword::Class) {
             ItemKind::Class(self.parse_item_class(ClassKind::Class))
@@ -91,6 +102,9 @@ impl<'a> Parser<'a> {
                 || !self.is_eof() && !self.check(TokenKind::CloseDelim(Delimiter::Brace))
             {
                 e0004(self.here());
+                if matches!(self.token_kind(), TokenKind::Identifier(name) if name == "static") {
+                    self.here().help("use `const` for a constant, or pass the value to the functions that need it");
+                }
             }
             return None;
         };
@@ -154,6 +168,17 @@ impl<'a> Parser<'a> {
                     );
                     at.help("write `#[default]` before one of its values");
                 }
+                Some(StdTrait::From) if !item.has_inner() => {
+                    e0000(
+                        at,
+                        &format!(
+                            "`From` cannot be derived for `{name}`, because it is not an enum with a value that has exactly one field without a name"
+                        ),
+                    );
+                    at.help(&format!(
+                        "implement the trait: `impl From<..> for {name} {{ .. }}`"
+                    ));
+                }
                 Some(of_trait) if of_trait.is_derivable() => derived.push((of_trait, token)),
                 of_std => {
                     e0000(at, &format!("the trait `{of_trait}` cannot be derived"));
@@ -169,7 +194,7 @@ impl<'a> Parser<'a> {
                             format!("implement the trait: `impl {of_trait} for {name} {{ .. }}`")
                         }
                         _ => {
-                            "`Clone`, `Copy`, `Debug`, `Default`, `Eq`, `FromJson`, `Hash`, `Ord` and `ToJson` can be derived"
+                            "`Clone`, `Copy`, `Debug`, `Default`, `Eq`, `From`, `FromJson`, `Hash`, `Ord` and `ToJson` can be derived"
                                 .to_string()
                         }
                     });

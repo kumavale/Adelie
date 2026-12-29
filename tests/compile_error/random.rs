@@ -19,12 +19,12 @@ fn unsupported_types() {
             "it is implemented only for `Range<T>` and `RangeInclusive<T>`",
         ),
         (
-            "random::range(\"a\"..\"b\");",
+            "random::range(\"a\"..<\"b\");",
             "the trait `Uniform` is not implemented for `string`",
             "it is implemented only for `i8`, ",
         ),
         (
-            "random::choose(&(1..3));",
+            "random::choose(&(1..<3));",
             "the trait `Slice` is not implemented for `Range<i32>`",
             "it is implemented only for `Vec<T>` and `[T; _]`",
         ),
@@ -48,11 +48,11 @@ fn arguments() {
         &["error[E0030]", "`rng` is not declared as mutable"],
     );
     check_main(
-        "random::range(1u8..300);",
+        "random::range(1u8..<300);",
         &["literal out of range for `u8`"],
     );
     check_main(
-        "let x: string = random::range(1..3);",
+        "let x: string = random::range(1..<3);",
         &["expected `string`, found `{integer}`"],
     );
 }

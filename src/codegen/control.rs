@@ -15,7 +15,7 @@ use crate::program::types::{RRType, Type};
 use crate::program::{ActiveLoop, Program};
 use crate::syntax::ast::{Access, Node};
 use crate::syntax::builder::new_empty_node;
-use crate::syntax::pattern::{Arm, MatchKind, Pattern};
+use crate::syntax::pattern::{Arm, MatchKind, Pattern, PatternKind};
 use crate::syntax::token::Token;
 
 /// 条件を付けた1つの分岐で、別々に試すパターンの数の上限
@@ -112,7 +112,7 @@ pub(super) fn gen_il_match(
     let seq = label_seq();
     let end_label = format!("IL_end{seq}");
     let mut result = Type::Never;
-    let else_arm = (kind == MatchKind::IfLet { has_else: true }).then(|| arms.len() - 1);
+    let else_arm = kind.is_if_let_with_else().then(|| arms.len() - 1);
     for (
         i,
         Arm {
@@ -139,7 +139,7 @@ pub(super) fn gen_il_match(
         leave_scope(p);
         p.push_il(Inst::Br(end_label.clone()));
         p.push_il_label(&next_label);
-        if i > 0 && kind == (MatchKind::IfLet { has_else: false }) && result.has_value() {
+        if i > 0 && kind.is_if_let_without_else() && result.has_value() {
             e0018(p.at(token), &result);
             return Err(());
         }
@@ -257,7 +257,7 @@ fn gen_il_scrutinee(p: &Program, expr: Node) -> Result<(RRType, String, Source)>
     Ok((ty, variable, source))
 }
 
-/// `let (a, b) = t;`。`ty`は、パターンで調べる値の型
+/// `let (a, b) = t;`。`ty`は、パターンで調べる値の型。`els`は、当てはまらない場合に実行するブロック
 pub(super) fn gen_il_let_pattern(
     token: &[Token],
     p: &Program,
@@ -265,23 +265,52 @@ pub(super) fn gen_il_let_pattern(
     pattern: Pattern,
     ty: &Type,
     init: Node,
+    els: Option<Node>,
 ) -> Result<RRType> {
     drops::extend_temporary(p, &init);
     let (init_ty, variable, source) = gen_il_scrutinee(p, init)?;
     let init_ty = init_ty.get_type();
     check_type(p.at(token), ty, &init_ty);
-    let arm = Arm {
+    let others = Pattern {
+        kind: PatternKind::Wildcard,
+        token: pattern.token,
+    };
+    let patterns = std::iter::once(pattern).chain(els.is_some().then_some(others));
+    let arms = patterns.map(|pattern| Arm {
         pattern,
         guard: None,
         body: new_empty_node(),
-    };
-    check_arms(p, kind, token, ty, std::slice::from_ref(&arm));
-    // 全ての値に当てはまるパターンだけなので、実際には移動しない
-    let fail_label = format!("IL_let{}", label_seq());
+    });
+    let arms = arms.collect::<Vec<_>>();
+    check_arms(p, kind, token, ty, &arms);
+    // `els`がない場合は、全ての値に当てはまるパターンだけなので、実際には移動しない
+    let seq = label_seq();
+    let fail_label = format!("IL_let{seq}");
     let matched = Matched::new(variable, ty.clone());
-    gen_il_pattern(p, &arm.pattern, &matched, &fail_label, true)?;
-    own_pattern(p, &arm.pattern, &matched, &source)?;
+    gen_il_pattern(p, &arms[0].pattern, &matched, &fail_label, true)?;
+    own_pattern(p, &arms[0].pattern, &matched, &source)?;
+    let Some(els) = els else {
+        p.push_il_label(&fail_label);
+        return Ok(init_ty.without_value());
+    };
+    let end_label = format!("IL_end{seq}");
+    p.push_il(Inst::Br(end_label.clone()));
     p.push_il_label(&fail_label);
+    let els_token = els.result_token();
+    enter_statement(p);
+    let els_ty = gen_il(els, p, Access::Value)?.get_type();
+    leave_scope(p);
+    if els_ty != Type::Never {
+        let at = p.at(els_token);
+        e0000(
+            at,
+            "the `else` block of `let` must not continue to the next statement, because the variables have no values",
+        );
+        at.help("end the block with `return`, `break`, `continue` or `panic!`");
+        return Err(());
+    }
+    push_il_unreachable(p);
+    p.push_il_label(&end_label);
     Ok(init_ty.without_value())
 }
 

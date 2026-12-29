@@ -6,19 +6,21 @@
 //! GenericParam :
 //!     IDENTIFIER ( `:` Bounds ) ?
 //! Bounds :
-//!     SimplePath ( `+` SimplePath ) *
+//!     TraitBound ( `+` TraitBound ) *
+//! TraitBound :
+//!     SimplePath ( `<` ( Type `,` ) * ( IDENTIFIER `=` Type `,` ) * `>` ) ?
 //! WhereClause :
 //!     `where` ( Type `:` Bounds ( `,` Type `:` Bounds ) * `,` ? ) ?
 //! ```
 
-use crate::error::{e0000, e0001};
+use crate::error::{Location, e0000, e0001};
 use crate::program::assoc::AssocItem;
 use crate::program::resolve::named_type::NamedType;
 use crate::program::traits::Bound;
 use crate::program::types::{RRType, Type, TypeParam};
 use crate::syntax::keyword::Keyword;
 use crate::syntax::parser::Parser;
-use crate::syntax::token::{Delimiter, Token, TokenKind};
+use crate::syntax::token::{Delimiter, TokenKind};
 
 impl<'a> Parser<'a> {
     /// `fn f<T: Show>`や`struct S<T>`の`<..>`と、その条件。宣言の解析を終えるまで、型引数を使えるようにする。
@@ -109,7 +111,7 @@ impl<'a> Parser<'a> {
         let mut bounds: Vec<Bound> = vec![];
         loop {
             let begin = self.idx;
-            let Some((of_trait, assoc)) = self.parse_trait_name(true) else {
+            let Some((of_trait, assoc)) = self.parse_trait_name(ty, true) else {
                 break;
             };
             let path = self.tokens[begin..self.idx]
@@ -135,9 +137,10 @@ impl<'a> Parser<'a> {
         bounds
     }
 
-    /// 条件や`impl`に書いたトレイト。条件の場合は、`Iterator<Item = i32>`のように関連型を指定できる
+    /// 条件や`impl`に書いた、`implementor`型が実装するトレイト。条件の場合は、`Iterator<Item = i32>`のように関連型を指定できる
     pub(super) fn parse_trait_name(
         &mut self,
+        implementor: &RRType,
         is_bound: bool,
     ) -> Option<(RRType, Vec<(String, RRType)>)> {
         let begin = self.idx;
@@ -153,39 +156,14 @@ impl<'a> Parser<'a> {
         }
         let path = self.parse_path();
         let token = &self.tokens[begin..self.idx];
-        let mut assoc = vec![];
-        if let [
-            Token {
-                kind: TokenKind::Lt,
-                ..
-            },
-            Token {
-                kind: TokenKind::Identifier(name),
-                ..
-            },
-            Token {
-                kind: TokenKind::Assign,
-                ..
-            },
-            ..,
-        ] = &self.tokens[self.idx..]
-        {
-            if !is_bound {
-                e0000(
-                    self.here(),
-                    "the associated types can be written only in a bound",
-                );
-                self.here().help(&format!(
-                    "write it in the `impl`, such as `type {name} = i32;`"
-                ));
-            }
-            assoc = self.parse_assoc_arguments();
-        } else if self.check(TokenKind::Lt) {
-            e0000(
-                self.here(),
-                "generic parameters are not allowed for a trait",
-            );
-            self.parse_type_arguments();
+        let (args, assoc) = self.parse_trait_arguments();
+        if let Some(item) = assoc.first().filter(|_| !is_bound) {
+            let at = Location::new(&self.errors, item.token);
+            e0000(at, "the associated types can be written only in a bound");
+            at.help(&format!(
+                "write it in the `impl`, such as `type {} = i32;`",
+                item.name
+            ));
         }
         let ty = RRType::new(Type::RRIdent(path.name().to_string()));
         let types = assoc
@@ -194,9 +172,9 @@ impl<'a> Parser<'a> {
             .collect();
         self.named_types.push(NamedType {
             ty: ty.clone(),
-            is_trait: true,
+            implementor: Some(implementor.clone()),
             path,
-            args: vec![],
+            args,
             assoc,
             is_inferred: false,
             token,
@@ -204,28 +182,43 @@ impl<'a> Parser<'a> {
         Some((ty, types))
     }
 
-    /// `Iterator<Item = i32>`の`<Item = i32>`
-    fn parse_assoc_arguments(&mut self) -> Vec<AssocItem<'a>> {
-        let mut assoc = vec![];
-        self.expect(TokenKind::Lt);
+    /// `Convert<string>`の型引数と、`Iterator<Item = i32>`の関連型。ない場合は空になる
+    fn parse_trait_arguments(&mut self) -> (Vec<RRType>, Vec<AssocItem<'a>>) {
+        let (mut args, mut assoc) = (vec![], vec![]);
+        if !self.eat(TokenKind::Lt) {
+            return (args, assoc);
+        }
         loop {
             let begin = self.idx;
-            let name = self.expect_ident();
-            self.expect(TokenKind::Assign);
+            let is_assoc = matches!(self.token_kind(), TokenKind::Identifier(_))
+                && self
+                    .tokens
+                    .get(begin + 1)
+                    .is_some_and(|token| token.kind == TokenKind::Assign);
+            let name = is_assoc.then(|| self.expect_ident());
+            if is_assoc {
+                self.expect(TokenKind::Assign);
+            }
             let Some(ty) = self.any_type() else {
                 break;
             };
-            assoc.push(AssocItem {
-                name,
-                ty,
-                token: &self.tokens[begin..self.idx],
-            });
+            let token = &self.tokens[begin..self.idx];
+            if let Some(name) = name {
+                assoc.push(AssocItem { name, ty, token });
+            } else if assoc.is_empty() {
+                args.push(ty);
+            } else {
+                e0000(
+                    Location::new(&self.errors, token),
+                    "write the generic arguments before the associated types",
+                );
+            }
             if !self.eat(TokenKind::Comma) || self.check(TokenKind::Gt) {
                 break;
             }
         }
         self.expect(TokenKind::Gt);
-        assoc
+        (args, assoc)
     }
 
     /// `where T: Show, U: A + B`。ない場合は空になる
@@ -316,7 +309,7 @@ impl<'a> Parser<'a> {
         declared
     }
 
-    /// 構造体か`enum`の型引数。`kind`は、エラーに表示する、型の種類
+    /// 構造体か`enum`、型の別名の型引数。`kind`は、エラーに表示する、型の種類
     pub(super) fn parse_type_generics(&mut self, name: &str, kind: &str) -> Vec<TypeParam> {
         let begin = self.idx;
         let (generics, bounds) = self.parse_generic_params(false, vec![]);
@@ -326,9 +319,11 @@ impl<'a> Parser<'a> {
                 self.at(begin..self.idx),
                 &format!("bounds are not allowed for {kind}"),
             );
-            self.prev().help(&format!(
-                "write them on `impl`, such as `impl<T: Show> {name}<T>`"
-            ));
+            self.prev().help(&if kind == "a type alias" {
+                "write them on the functions that use the type".to_string()
+            } else {
+                format!("write them on `impl`, such as `impl<T: Show> {name}<T>`")
+            });
         }
         generics
     }

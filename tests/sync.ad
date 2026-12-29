@@ -13,7 +13,7 @@ impl Counter {
     fn start(&self, name: string) -> thread::JoinHandle<()> {
         let (count, names) = (self.count.share(), self.names.share());
         thread::spawn(|| {
-            for _ in 0..10000 { count.lock(|count| *count += 1); }
+            for _ in 0..<10000 { count.lock(|count| *count += 1); }
             names.lock(|names| names.push(name));
         })
     }
@@ -95,14 +95,14 @@ fn atomic() {
 
     // 他のスレッドの変更が、いつかは必ず見える
     let (stop, turns) = (AtomicBool::new(false), AtomicI32::new(0));
-    let handles = (0..4).map(|_| thread::spawn(|| while !stop.load() { turns.fetch_add(1); })).collect();
+    let handles = (0..<4).map(|_| thread::spawn(|| while !stop.load() { turns.fetch_add(1); })).collect();
     while turns.load() < 1000 {}
     stop.share().store(true);
     for handle in handles { handle.join().unwrap(); }
     assert!(turns.load() >= 1000);
 
     // 2つのスレッドが、互いの変更を両方とも見逃すことはない
-    for _ in 0..200 {
+    for _ in 0..<200 {
         let (a, b) = (AtomicI32::new(0), AtomicI32::new(0));
         let handle = thread::spawn(|| { a.store(1); b.load() });
         b.store(1);
@@ -113,8 +113,8 @@ fn atomic() {
 
 fn channels() {
     let (tx, rx) = channel();
-    for i in 0..4 {
-        thread::spawn_with(tx.clone(), |tx| for j in 0..1000 { tx.send((i, j)).unwrap(); });
+    for i in 0..<4 {
+        thread::spawn_with(tx.clone(), |tx| for j in 0..<1000 { tx.send((i, j)).unwrap(); });
     }
     drop(tx);
     // 同じスレッドから送った値は、送った順番に受け取る
@@ -148,7 +148,7 @@ fn channels() {
 
     // `Iterator`のメソッドが使える
     let (tx, rx) = channel();
-    for i in 0..5 { tx.send(i).unwrap(); }
+    for i in 0..<5 { tx.send(i).unwrap(); }
     drop(tx);
     assert_eq!(rx.map(|i| i * 2).sum(), 20);
 }

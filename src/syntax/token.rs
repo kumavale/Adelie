@@ -47,6 +47,7 @@ pub enum TokenKind {
 
     Pound,    // #
     Question, // ?
+    At,       // @
 
     /// An opening delimiter (e.g., `{`).
     OpenDelim(Delimiter),
@@ -79,7 +80,9 @@ pub enum TokenKind {
     PathSep, // ::
 
     DotDot,    // ..
-    DotDotEq,  // ..=
+    DotDotLt,  // ..<
+    DotDotLe,  // ..<=
+    DotDotEq,  // ..= 使えないが、`..<=`と書くことを案内する
     DotDotDot, // ...
 
     RArrow,   // ->
@@ -103,6 +106,8 @@ pub enum TokenKind {
 pub enum LiteralKind {
     Char(char),
     String(String),
+    /// `b'a'`
+    Byte(u8),
     Integer(i128),
     Float(String),
 }
@@ -112,6 +117,7 @@ impl fmt::Display for LiteralKind {
         match self {
             LiteralKind::Char(c) => write!(f, "{:?}", c),
             LiteralKind::String(s) => write!(f, "{:?}", s),
+            LiteralKind::Byte(byte) => write!(f, "b{:?}", char::from(*byte)),
             LiteralKind::Integer(i) => write!(f, "{}", i),
             LiteralKind::Float(s) => write!(f, "{}", s),
         }
@@ -167,6 +173,7 @@ impl fmt::Display for TokenKind {
 
             TokenKind::Pound => write!(f, "#"),
             TokenKind::Question => write!(f, "?"),
+            TokenKind::At => write!(f, "@"),
 
             TokenKind::OpenDelim(Delimiter::Parenthesis) => write!(f, "("),
             TokenKind::OpenDelim(Delimiter::Brace) => write!(f, "{{"),
@@ -201,6 +208,8 @@ impl fmt::Display for TokenKind {
             TokenKind::PathSep => write!(f, "::"),
 
             TokenKind::DotDot => write!(f, ".."),
+            TokenKind::DotDotLt => write!(f, "..<"),
+            TokenKind::DotDotLe => write!(f, "..<="),
             TokenKind::DotDotEq => write!(f, "..="),
             TokenKind::DotDotDot => write!(f, "..."),
 

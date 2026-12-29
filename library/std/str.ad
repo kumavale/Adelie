@@ -93,7 +93,7 @@ fn parse_integer(text: string, min: u64, max: u64) -> Result<u64, ParseError> {
     let begin = if is_negative || sign == '+' { 1 } else { 0 };
     if begin == text.len() { return Err(ParseError::new(ParseErrorKind::Invalid)); }
     let mut value = 0u64;
-    for i in begin..text.len() {
+    for i in begin..<text.len() {
         let c = text.get_Chars(i);
         if !c.is_ascii_digit() { return Err(ParseError::new(ParseErrorKind::Invalid)); }
         let digit = c as u64 - '0' as u64;

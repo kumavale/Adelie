@@ -1,5 +1,6 @@
 //! 項目の登録と、全ての項目を読み終わった後の検査
 
+use crate::analysis::typing::try_op::Fallible;
 use crate::dotnet::assembly::assembly_name;
 use crate::error::{Location, e0000, e0005};
 use crate::program::Program;
@@ -7,6 +8,7 @@ use crate::program::assoc::is_assoc_name;
 use crate::program::class::LangType;
 use crate::program::namespace::{FOREIGN_MODULE, Visibility};
 use crate::program::resolve::{Def, NameKind};
+use crate::program::traits::StdTrait;
 use crate::program::types::Type;
 use crate::standard::is_std;
 use crate::syntax::item::{Item, ItemKind};
@@ -49,11 +51,15 @@ impl<'a> Parser<'a> {
     pub(super) fn check_variable_names(&self, program: &Program<'a>) {
         for (path, token) in &self.uppercase_variables {
             let def = program.find_def(path, NameKind::Value);
-            if let Ok(Def::Variant(..) | Def::Constructor(..)) = def {
+            let kind = match &def {
+                Ok(Def::Variant(..) | Def::Constructor(..)) => Some("a value of an enum"),
+                Ok(Def::Fn(func)) if func.is_const => Some("a constant"),
+                _ => None,
+            };
+            if let Some(kind) = kind {
                 let at = Location::new(&self.errors, token);
                 let name = path.name();
-                let message = format!("`{name}` is a value of an enum, not a variable");
-                e0000(at, &message);
+                e0000(at, &format!("`{name}` is {kind}, not a variable"));
                 at.help("use another name for the variable, or `match` to compare the value");
             }
         }
@@ -153,11 +159,29 @@ impl<'a> Parser<'a> {
     }
 
     pub(super) fn check_main(&self, program: &Program<'a>) {
-        let namespace = program.namespace.borrow();
-        // 構文エラーで`main`まで解析できなかった場合は、表示しない
-        if namespace.find_fn("main").is_none() && !self.errors.borrow().any_deny() {
+        // 構文エラーで`main`まで解析できなかった場合や、戻り値の型が誤っている場合は、表示しない
+        if self.errors.borrow().any_deny() {
+            return;
+        }
+        let Some(main) = program.main() else {
             let message = format!("`main` function not found in `{}`", self.source.file.path);
-            e0000(self.at(0..0), &message);
+            return e0000(self.at(0..0), &message);
+        };
+        let rettype = main.rettype.get_type();
+        let at = Location::new(&self.errors, self.main_rettype);
+        match Fallible::from_type(&rettype) {
+            _ if rettype == Type::Unit => (),
+            Some(Fallible::Result) if rettype.type_args()[0].is_type(&Type::Unit) => {
+                let error = rettype.type_args()[1].get_type();
+                if !program.implements(&error, StdTrait::Display) {
+                    e0000(
+                        at,
+                        &format!("the trait `Display` is not implemented for `{error}`"),
+                    );
+                    at.help("the error that `main` returns is shown with `Display`");
+                }
+            }
+            _ => e0000(at, "`main` can only return `()` or `Result<(), E>`"),
         }
     }
 
@@ -236,6 +260,14 @@ impl<'a> Parser<'a> {
                         types[0]
                     ),
                 ),
+                Ok(Def::Alias(alias)) => {
+                    let name = &alias.name;
+                    e0000(
+                        at,
+                        &format!("cannot write `impl` for the type alias `{name}`"),
+                    );
+                    at.help("write the name of the type itself");
+                }
                 // 型が見つからない場合のエラーは、`Program::resolve_type`で報告する
                 _ => (),
             }
@@ -301,6 +333,15 @@ impl<'a> Parser<'a> {
                 let tr = Rc::new(tr);
                 ns.traits.push(Rc::clone(&tr));
                 program.traits.push(tr);
+            }
+            ItemKind::Alias(mut alias) => {
+                alias.vis = item.vis;
+                if ns.find_item(&alias.name, NameKind::Type).is_some() {
+                    report_duplicated(&alias.name);
+                }
+                let alias = Rc::new(alias);
+                ns.aliases.push(Rc::clone(&alias));
+                program.aliases.push(alias);
             }
             ItemKind::Impl | ItemKind::Use => (),
             ItemKind::Mod(name, items) => {

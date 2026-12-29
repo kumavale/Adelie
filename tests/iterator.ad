@@ -72,8 +72,8 @@ fn first<T: Step>(range: RangeInclusive<T>) -> Option<T> {
 /// 型引数の値の範囲も、`for`に直接書ける
 fn between<T: Step + Display>(begin: T, end: T) -> string {
     let mut joined = "";
-    for x in begin..end {
-        for y in x..=end { joined += y.to_string(); }
+    for x in begin..<end {
+        for y in x..<=end { joined += y.to_string(); }
         joined += ",";
         if joined.len() > 8 { break; }
     }
@@ -87,7 +87,7 @@ fn define_iterator() {
     assert_eq!(join(Countdown { n: 3 }), "3,2,1,");
     assert_eq!(join(Repeat { value: "a", n: 2 }), "a,a,");
     assert_eq!(sum(Doubled { inner: Countdown { n: 4 } }), 20);
-    assert_eq!(sum(Doubled { inner: Doubled { inner: 0..3 } }), 12);
+    assert_eq!(sum(Doubled { inner: Doubled { inner: 0..<3 } }), 12);
 
     // 要素の型は、使い方から決まる
     let mut n = 0;
@@ -142,62 +142,62 @@ fn control_loop() {
 }
 
 fn range() {
-    let r = 0..5;
+    let r = 0..<5;
     assert_eq!(r.start, 0);
     assert_eq!(r.end, 5);
     assert_eq!(sum(r.clone()), 10);
     assert_eq!(join(r), "0,1,2,3,4,");
-    assert_eq!(join(0..=5), "0,1,2,3,4,5,");
-    assert_eq!(join('a'..'d'), "a,b,c,");
-    assert_eq!(join('a'..='d'), "a,b,c,d,");
-    assert_eq!(join(3..3), "");
-    assert_eq!(join(3..=3), "3,");
-    assert_eq!(join(3..0), "");
-    assert_eq!(join(3..=2), "");
-    assert_eq!(total(0..5), 10 as i64);
+    assert_eq!(join(0..<=5), "0,1,2,3,4,5,");
+    assert_eq!(join('a'..<'d'), "a,b,c,");
+    assert_eq!(join('a'..<='d'), "a,b,c,d,");
+    assert_eq!(join(3..<3), "");
+    assert_eq!(join(3..<=3), "3,");
+    assert_eq!(join(3..<0), "");
+    assert_eq!(join(3..<=2), "");
+    assert_eq!(total(0..<5), 10 as i64);
 
     // 演算子の優先順位
     let n = 3;
-    let r = n - 1..n + 1;
+    let r = n - 1..<n + 1;
     assert_eq!(join(r), "2,3,");
 
     // 最大の値でも、あふれずに終わる
     let max = 2147483647;
-    assert_eq!(join(max - 1..=max), "2147483646,2147483647,");
+    assert_eq!(join(max - 1..<=max), "2147483646,2147483647,");
     let max: i64 = 9223372036854775807;
-    assert_eq!(join(max..=max), "9223372036854775807,");
+    assert_eq!(join(max..<=max), "9223372036854775807,");
     let max = 65535 as char;
     let mut n = 0;
-    let r = 65534 as char..=max;
+    let r = 65534 as char..<=max;
     for c in r { n += c as i32; }
     assert_eq!(n, 131069);
 
     // 最後まで取り出した後も、`None`になる
-    let mut r = 1..=2;
+    let mut r = 1..<=2;
     assert_eq!(r.next().unwrap(), 1);
     assert_eq!(r.next().unwrap(), 2);
     assert!(r.next().is_none());
     assert!(r.next().is_none());
-    let mut r = 1..2;
+    let mut r = 1..<2;
     r.next();
     assert!(r.next().is_none());
     assert_eq!(r.start, 2);
 
-    assert!((1..3) == (1..3));
-    assert!((1..3) != (1..4));
+    assert!((1..<3) == (1..<3));
+    assert!((1..<3) != (1..<4));
     assert_eq!(first(RangeInclusive::new('x', 'z')).unwrap(), 'x');
     assert_eq!(join(Range { start: 1, end: 3 }), "1,2,");
 
     // 範囲を、他の値の中に入れる
     let mut ranges = Vec::new();
-    ranges.push(0..2);
-    ranges.push(5..7);
+    ranges.push(0..<2);
+    ranges.push(5..<7);
     let mut n = 0;
     for r in &ranges {
         for x in r.clone() { n = n * 10 + x; }
     }
     assert_eq!(n, 156);
-    let choose = |is_long| if is_long { 0..100 } else { 0..2 };
+    let choose = |is_long| if is_long { 0..<100 } else { 0..<2 };
     assert_eq!(sum(choose(true)), 4950);
     assert_eq!(sum(choose(false)), 1);
 }

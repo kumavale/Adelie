@@ -342,14 +342,10 @@ fn literal_methods(
     ident: &str,
     candidates: Vec<Callee>,
 ) -> Vec<Callee> {
-    if let [
-        Callee {
-            of_trait: Some(of_trait),
-            ..
-        },
-    ] = &candidates[..]
+    if let [callee] = &candidates[..]
+        && let Some(of_trait) = callee.actual_trait()
     {
-        if let Some(ty) = p.literal_type(&receiver.get_type(), of_trait) {
+        if let Some(ty) = p.literal_type(&receiver.get_type(), &of_trait) {
             type_inference(p, &RRType::new(ty), receiver);
         }
         return candidates;

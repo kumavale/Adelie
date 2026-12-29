@@ -13,8 +13,8 @@ fn describe(n: i32) -> string {
     match n {
         0 => "zero",
         1 | 3 | 5 | 7 | 9 => "small odd number",
-        2..=8 => "small even number",
-        ..0 => "negative number",
+        2..<=8 => "small even number",
+        ..<0 => "negative number",
         _ => "large number",
     }
 }
@@ -45,16 +45,18 @@ fn main() {
 | Pattern                           | Values that match                                                                   |
 | :-------------------------------- | :---------------------------------------------------------------------------------- |
 | `1`, `-2.5`, `'a'`, `"a"`, `true` | The same value                                                                      |
-| `1..=5`, `1..5`, `1..`, `..5`     | The values in the range. They can be used with numeric types and the character type |
+| `1..<=5`, `1..<5`, `1..`, `..<5`  | The values in the range. They can be used with numeric types and the character type |
+| `MAX`, `Self::MAX`                | The value of the [constant](#constants)                                             |
 | `Color::Red`                      | The variant of an [enum](data-types.md#enum-types)                                       |
 | `Shape::Circle(x)`                | The variant of an enum with fields. The fields are also compared with patterns      |
 | `Point { x, y: 0 }`               | The value of a [struct](struct.md). The fields are also compared with patterns      |
 | `(x, 0)`                          | The [tuple](data-types.md#tuple-types). The values are also compared with patterns  |
 | `x`, `mut x`                      | All values. The value is stored in the variable `x`                                 |
+| `n @ 1..<=5`                      | The values that match the pattern after `@`. The whole value is stored in `n`       |
 | `_`                               | All values                                                                          |
 | `1 \| 2`                          | The values that match either of the patterns                                        |
 
-Names that start with an uppercase letter are variants of enums, and names that start with a lowercase letter are variables.
+Names that start with an uppercase letter are variants of enums or constants, and names that start with a lowercase letter are variables.
 
 If you write `if condition` after the pattern, it matches only if the condition is also true. The condition can only read the value and the variables of the pattern. It cannot change or move them, because the next patterns are checked with the same value if the condition is false.
 
@@ -70,6 +72,44 @@ fn grade(score: i32, is_late: bool) -> string {
         n if n >= 60 => "B",
         _ => "C",
     }
+}
+```
+
+To use the value that matched a range or a variant, write the name of a variable and `@` before the pattern. To write several patterns after `@`, enclose them in `( )`. There cannot be other variables in the patterns after `@`.
+
+```rust
+fn main() {
+    println!(describe(Some(7)));  // one digit: 7
+    println!(describe(Some(50)));  // round: 50
+    println!(describe(None));  // None
+}
+fn describe(value: Option<i32>) -> string {
+    match value {
+        Some(n @ 0..<=9) => format!("one digit: {n}"),
+        Some(n @ (10 | 50 | 100)) => format!("round: {n}"),
+        other @ (Some(_) | None) => format!("{other:?}"),
+    }
+}
+```
+
+## Constants
+
+A [constant](variable.md#constants) in a pattern matches the same value. It can also be used at the ends of a range. The type of the constant must be a number, a character, `bool`, `string` or an enum whose variants have no fields.
+
+```rust
+const FREEZING: i32 = 0;
+const BOILING: i32 = 100;
+
+fn state(temperature: i32) -> string {
+    match temperature {
+        FREEZING => "freezing",
+        ..<FREEZING => "ice",
+        FREEZING..<BOILING => "water",
+        BOILING.. => "steam",
+    }
+}
+fn main() {
+    println!(state(25));  // water
 }
 ```
 
@@ -210,7 +250,7 @@ A pattern that is never used, because the patterns above it match all of its val
 ```rust
 fn main() {
     match 5 {
-        0..=9 => println!("one digit"),
+        0..<=9 => println!("one digit"),
         5 => println!("five"),  // compile error
         _ => {}
     }
@@ -278,13 +318,69 @@ fn main() {
 }
 ```
 
-> You cannot combine it with other conditions using `&&` yet, as in `if let Some(n) = score && n > 60`. Write another `if` in `{ }`.
+[`matches!`](../std/builtin.html#matches) returns whether a value matches a pattern as a `bool`.
+
+```rust
+fn main() {
+    println!(is_vowel('e'));  // True
+}
+fn is_vowel(c: char) -> bool { matches!(c, 'a' | 'e' | 'i' | 'o' | 'u') }
+```
+
+### Combining conditions
+
+You can connect `let` with other conditions using `&&`. They are checked from left to right, and the rest of them are not checked if one of them is not true. The variables can be used in the conditions after them, and in `{ }`.
+
+```rust
+fn main() {
+    let scores = Vec::from([80, 45]);
+    if let Some(first) = scores.get(0) && let Some(second) = scores.get(1) && first > second {
+        println!("the first score is higher by {}", first - second);  // the first score is higher by 35
+    } else {
+        println!("no");
+    }
+
+    let mut numbers = Vec::from([1, 2, 3, 4, 5]);
+    let mut sum = 0;
+    while sum < 8 && let Some(n) = numbers.pop() {
+        sum += n;
+    }
+    println!("{sum} {numbers:?}");  // 9 [1, 2, 3]
+}
+```
+
+The conditions after the first `&&` can also be patterns that match all values, to declare a variable that is used in the rest of the conditions. `||` cannot be used outside of parentheses together with `let`, because the variables might have no values.
+
+## let with else
+
+`let` with `else` takes the value out if it matches the pattern, and runs the block after `else` if it does not. Unlike `if let`, the variables can be used after the statement, so the rest of the function does not need to be nested.
+
+```rust
+fn main() {
+    println!(area("3x4"));  // 12
+    println!(area("3"));  // -1
+}
+fn area(size: string) -> i32 {
+    let Some((width, height)) = size.split_once("x") else { return -1; };
+    let (Ok(width), Ok(height)) = (width.parse::<i32>(), height.parse::<i32>()) else { return -1; };
+    width * height
+}
+```
+
+The block must not continue to the next statement, because the variables have no values. End it with `return`, `break`, `continue`, `panic!` and so on. The variables of the pattern cannot be used in the block.
+
+```rust
+fn main() {
+    let Some(n) = Some(5) else { println!("none"); };  // compile error
+    println!(n);
+}
+```
 
 ## let, parameters and for
 
 Patterns can also be written in the following places. Unlike `if let`, only patterns that match all values can be used.
 
-- After `let`
+- After `let` without `else`
 - In the parameters of functions and [closures](closure.md)
 - Before `in` of [`for`](control.md#for)
 

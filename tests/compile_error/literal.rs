@@ -182,3 +182,80 @@ fn multiline_string_in_error() {
         &["error[E0012]", "test.ad:2:9\n"],
     );
 }
+
+/// 数の書き方
+#[test]
+fn numbers() {
+    let one = "due to 1 previous error\n";
+    for (number, message) in [
+        ("0x", "expected digits after the prefix of the number"),
+        ("0b", "expected digits after the prefix of the number"),
+        ("0xg", "expected digits after the prefix of the number"),
+        ("0x_", "expected digits after the prefix of the number"),
+        ("0b102", "the digits of this number must be from `0` to `1`"),
+        ("0b2", "the digits of this number must be from `0` to `1`"),
+        ("0o8", "the digits of this number must be from `0` to `7`"),
+        (
+            "0XFF",
+            "the prefix of a number must be written in lowercase",
+        ),
+        ("0xffffffff", "literal out of range for `i32`"),
+        ("0x1ffu8", "literal out of range for `u8`"),
+        (
+            "0x1ffffffffffffffffffffffffffffffff",
+            "integer literal is too large",
+        ),
+        ("1e400", "literal out of range for `f64`"),
+        (
+            "b'あ'",
+            "a character after `b` must be ASCII, but `あ` is not",
+        ),
+        ("b'\\u{ff}'", "must be ASCII"),
+        (
+            "b''",
+            "character literal must contain exactly one character",
+        ),
+        ("b\"ab\"", "a string of bytes cannot be written with `b`"),
+    ] {
+        check(
+            &format!("fn main() {{ let x = \n{number}; println!(x); }}"),
+            &[message, "test.ad:2:", one],
+        );
+    }
+    check(
+        "fn main() { let x = 1e; println!(x); }",
+        &["error[E0001]: expected `;`, found `e`"],
+    );
+}
+
+#[test]
+fn raw_strings() {
+    check(
+        "fn main() { println!(r\"abc); }",
+        &[
+            "unterminated raw string",
+            "help: write `\"` at the end",
+            "test.ad:1:22\n",
+        ],
+    );
+    check(
+        "fn main() { println!(r##\"abc\"#); }",
+        &["unterminated raw string", "help: write `\"##` at the end"],
+    );
+    check(
+        r#"fn main() { println!("C:\dir"); }"#,
+        &[
+            r"unknown character escape: `d`",
+            r#"help: write `\\` for a backslash, or add `r` before the string to use it without escapes: `r"C:\dir"`"#,
+        ],
+    );
+    for escape in ["\\x1", "\\xff", "\\x", "\\xg0"] {
+        check(
+            &format!("fn main() {{ println!(\"{escape}\"); }}"),
+            &[
+                "invalid escape: write two hexadecimal digits up to `\\x7f`",
+                "test.ad:1:23\n",
+            ],
+        );
+    }
+}

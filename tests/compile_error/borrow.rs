@@ -283,7 +283,7 @@ fn lifetime() {
         ],
     );
     check_main(
-        "let mut p = &v[0]; for i in 0..2 { println!(*p); let n = i; p = &n; }",
+        "let mut p = &v[0]; for i in 0..<2 { println!(*p); let n = i; p = &n; }",
         &["`n` does not live long enough"],
     );
     check_main(

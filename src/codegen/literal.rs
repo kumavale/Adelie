@@ -7,7 +7,7 @@ use crate::codegen::inst::{IlMethod, Inst};
 use crate::error::{Result, e0000};
 use crate::program::Program;
 use crate::program::il_types::il_type_args;
-use crate::program::types::{Float, FloatLit, Numeric, RRType, Type};
+use crate::program::types::{ArrayLen, Float, FloatLit, Numeric, RRType, Type};
 use crate::syntax::ast::Node;
 use crate::syntax::token::Token;
 
@@ -27,7 +27,7 @@ pub(super) fn gen_il_integer(
     if !(min..=max).contains(&num) {
         let (at, name) = (p.at(token), numeric.name());
         e0000(at, &format!("literal out of range for `{name}`"));
-        at.help(&format!("the range of `{name}` is `{min}..={max}`"));
+        at.help(&format!("the range of `{name}` is `{min}..<={max}`"));
     }
     // `u32`と`u64`の大きな値は、同じビットの負の数で書く
     p.push_il(if numeric.is_long() {
@@ -118,7 +118,7 @@ pub(super) fn gen_il_array(
         p.push_il(Inst::Stelem(ty.to_ilstr()));
     }
     operands.finish(p);
-    Ok(RRType::new(Type::Array(ty, Some(len))))
+    Ok(RRType::new(Type::Array(ty, Some(ArrayLen::new(len)))))
 }
 
 /// `(a, b)`
@@ -151,9 +151,9 @@ pub(super) fn gen_il_repeat(
     p: &Program,
     ty: RRType,
     value: Node,
-    len: usize,
+    len: ArrayLen,
 ) -> Result<RRType> {
-    push_il_new_array(token, p, &ty, len)?;
+    push_il_new_array(token, p, &ty, len.get())?;
     let value_token = value.token;
     p.push_il(Inst::Dup);
     let value_ty = gen_il_operand(value, p, 2)?.get_type();

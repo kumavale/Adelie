@@ -6,6 +6,7 @@ use crate::snippet::snippet;
 use crate::syntax::ast::BinaryOpKind;
 use crate::syntax::token::{Token, TokenKind};
 use std::cell::RefCell;
+use std::fmt::Display;
 use std::io::{self, Write};
 
 /// エラーは`Errors`に報告済みなので、`Err`は値を持たない
@@ -199,6 +200,18 @@ fn message_with_error_code(kind: AdErrorKind, code: Option<usize>, msg: &str) ->
 pub fn count_noun(count: usize, noun: &str) -> String {
     let plural = if count == 1 { "" } else { "s" };
     format!("{count} {noun}{plural}")
+}
+
+/// `` `i32`, `string`, and `bool` ``など。`word`は、最後の名前の前に書く語
+pub fn list(names: &[impl Display], word: &str) -> String {
+    let names = names.iter().map(|name| format!("`{name}`"));
+    let names = names.collect::<Vec<_>>();
+    match &names[..] {
+        [] => String::new(),
+        [name] => name.clone(),
+        [first, second] => format!("{first} {word} {second}"),
+        [others @ .., last] => format!("{}, {word} {last}", others.join(", ")),
+    }
 }
 
 /// `1 argument was supplied`など

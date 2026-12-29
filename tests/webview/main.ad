@@ -37,7 +37,7 @@ fn main() {
         dialog.ShowDialog();
     });
     window.command("start", |_: ()| {
-        Task::Run(|| for n in 1..=3 {
+        Task::Run(|| for n in 1..<=3 {
             handle.emit("progress", n);
             thread::sleep(Duration::from_millis(10));
         });

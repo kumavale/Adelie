@@ -60,6 +60,44 @@ impl CallAsFunction {
 struct Named { ctor: i32 }
 impl Named { fn ctor(&self) -> i32 { self.ctor + 1 } }
 
+struct User { name: string, tags: Vec<string>, age: i32 }
+
+fn user(name: string, log: &mut Vec<i32>) -> User {
+    log.push(1);
+    User { name, tags: Vec::from(["a"]), age: 20 }
+}
+fn age(log: &mut Vec<i32>) -> i32 { log.push(2); 30 }
+
+/// 残りのフィールドを、別の値から取り出す
+fn with_base() {
+    let p = Point { x: 1, y: 2 };
+    let q = Point { x: 5, ..p };
+    assert_eq!((5, 2, 1), (q.x, q.y, p.x));
+    let r = &q;
+    let q = Point { y: 0, ..*r };
+    assert_eq!((5, 0), (q.x, q.y));
+
+    // 書いた順番に計算する
+    let mut log = Vec::new();
+    let taro = User { age: age(&mut log), ..user("Taro", &mut log) };
+    assert_eq!(Vec::from([2, 1]), log);
+    assert_eq!(("Taro", 1, 30), (taro.name, taro.tags.len(), taro.age));
+    // 使わないフィールドは、移動しない
+    let jiro = User { name: "Jiro", tags: Vec::new(), ..taro };
+    assert_eq!((30, 0, 1), (jiro.age, jiro.tags.len(), taro.tags.len()));
+    // `Copy`ではないフィールドは、移動する
+    let saburo = User { name: "Saburo", ..taro };
+    assert_eq!((1, "Taro"), (saburo.tags.len(), taro.name));
+    let users = (saburo, 1);
+    let shiro = User { ..users.0 };
+    assert_eq!(1, shiro.tags.len());
+    let rename = |user| User { name: "Goro", ..user };
+    assert_eq!("Goro", rename(shiro).name);
+
+    let pair = Pair { first: "a", ..Pair { first: "b", second: 1.5 } };
+    assert_eq!(("a", 1.5), (pair.first, pair.second));
+}
+
 fn main() {
     let mut named = Named { ctor: 1 };
     named.ctor += 1;
@@ -131,6 +169,8 @@ fn main() {
     assert_eq!(6, (*boxed).area());
     assert_eq!(9, (*boxed).point.x);
     Rectangle::new().update(1, 1);
+
+    with_base();
 
     // 条件の中でも、括弧の中なら構造体を作れる
     assert_eq!(1, if point_x(Point { x: 1, y: 2 }) == 1 { 1 } else { 2 });
