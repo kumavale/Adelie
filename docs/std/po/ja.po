@@ -357,6 +357,7 @@ msgstr "モジュール"
 #: src/net.md
 #: src/ops.md
 #: src/path.md
+#: src/process.md
 #: src/random.md
 #: src/str.md
 #: src/sync.md
@@ -589,8 +590,8 @@ msgstr "[`std::process`](process.md)"
 
 #: src/index.md
 #: src/process.md
-msgid "Controlling the program itself."
-msgstr "プログラム自体の制御です。"
+msgid "Running other programs, and exiting the program itself."
+msgstr "他のプログラムの実行と、このプログラムの終了です。"
 
 #: src/index.md
 msgid "[`std::random`](random.md)"
@@ -1090,6 +1091,7 @@ msgstr "// [     3] [   4] [0.500]\n"
 #: src/net.md
 #: src/ops.md
 #: src/path.md
+#: src/process.md
 #: src/random.md
 #: src/str.md
 #: src/sync.md
@@ -1243,6 +1245,7 @@ msgid "`println!`"
 msgstr "`println!`"
 
 #: src/builtin.md
+#: src/process.md
 msgid "Arguments"
 msgstr "引数"
 
@@ -1533,6 +1536,7 @@ msgstr "`value`をヒープに置きます。"
 #: src/net.md
 #: src/ops.md
 #: src/option.md
+#: src/process.md
 #: src/result.md
 #: src/str.md
 #: src/sync.md
@@ -2594,6 +2598,7 @@ msgstr "`?`は、エラーを関数のエラーの型に変換するために、
 #: src/fs.md
 #: src/net.md
 #: src/path.md
+#: src/process.md
 #: src/random.md
 msgid "\"\""
 msgstr "\"\""
@@ -2781,6 +2786,10 @@ msgid "\"NOT_DEFINED\""
 msgstr "\"NOT_DEFINED\""
 
 #: src/env.md
+msgid "There is no function to change an environment variable of this program. To pass one to another program, use [`Command::env`](process.md#commandenv)."
+msgstr "このプログラムの環境変数を変更する関数はありません。他のプログラムに渡すには、[`Command::env`](process.md#commandenv)を使います。"
+
+#: src/env.md
 msgid "`vars`"
 msgstr "`vars`"
 
@@ -2799,6 +2808,10 @@ msgstr "`current_dir`"
 #: src/env.md
 msgid "`set_current_dir`"
 msgstr "`set_current_dir`"
+
+#: src/env.md
+msgid "To run another program in a directory, use [`Command::current_dir`](process.md#commandcurrent_dir) instead."
+msgstr "他のプログラムを、あるディレクトリで実行するには、代わりに[`Command::current_dir`](process.md#commandcurrent_dir)を使います。"
 
 #: src/env.md
 msgid "`home_dir`"
@@ -3774,17 +3787,20 @@ msgstr "サーバーの応答です。"
 
 #: src/http.md
 #: src/io.md
+#: src/process.md
 msgid "[`ErrorKind`](#errorkind)"
 msgstr "[`ErrorKind`](#errorkind)"
 
 #: src/http.md
 #: src/io.md
+#: src/process.md
 msgid "The kind of an `Error`."
 msgstr "`Error`の種類です。"
 
 #: src/http.md
 #: src/io.md
 #: src/json.md
+#: src/process.md
 msgid "[`Error`](#error)"
 msgstr "[`Error`](#error)"
 
@@ -4018,11 +4034,13 @@ msgstr "本体をJSONから変換します。"
 
 #: src/http.md
 #: src/io.md
+#: src/process.md
 msgid "`ErrorKind`"
 msgstr "`ErrorKind`"
 
 #: src/http.md
 #: src/io.md
+#: src/process.md
 msgid "The kind of an [`Error`](#error)."
 msgstr "[`Error`](#error)の種類です。"
 
@@ -4040,6 +4058,7 @@ msgstr "`Tls`: 証明書が正しくないなどの理由で、安全な接続�
 
 #: src/http.md
 #: src/io.md
+#: src/process.md
 msgid "`TimedOut`: The time limit was exceeded."
 msgstr "`TimedOut`: 制限時間を超えました。"
 
@@ -4066,6 +4085,7 @@ msgstr "`Other`: 応答がHTTPの形式ではないなどの、その他のエ�
 #: src/http.md
 #: src/io.md
 #: src/json.md
+#: src/process.md
 msgid "`Error`"
 msgstr "`Error`"
 
@@ -4079,11 +4099,13 @@ msgstr "\"there is no such item\""
 
 #: src/http.md
 #: src/io.md
+#: src/process.md
 msgid "`Error::kind`"
 msgstr "`Error::kind`"
 
 #: src/http.md
 #: src/io.md
+#: src/process.md
 msgid "Returns the kind of the error."
 msgstr "エラーの種類を返します。"
 
@@ -6354,12 +6376,112 @@ msgid "If a program defines the same name, that one is used."
 msgstr "プログラムが同じ名前を定義している場合は、そちらを使います。"
 
 #: src/process.md
-msgid "`exit`"
-msgstr "`exit`"
+msgid "\"updated to {commit}\""
+msgstr "\"{commit}に更新しました\""
+
+#: src/process.md
+msgid "\"install Git first\""
+msgstr "\"先にGitをインストールしてください\""
+
+#: src/process.md
+msgid "// `git` failed with the exit code 1: ..\n"
+msgstr "// `git` failed with the exit code 1: ..\n"
+
+#: src/process.md
+msgid "// The output is shown in the terminal\n"
+msgstr "// 出力は、端末に表示される\n"
+
+#: src/process.md
+msgid "\"git\""
+msgstr "\"git\""
+
+#: src/process.md
+msgid "\"pull\""
+msgstr "\"pull\""
+
+#: src/process.md
+msgid "\"--ff-only\""
+msgstr "\"--ff-only\""
+
+#: src/process.md
+msgid "// The output is received\n"
+msgstr "// 出力を受け取る\n"
+
+#: src/process.md
+msgid "\"rev-parse\""
+msgstr "\"rev-parse\""
+
+#: src/process.md
+msgid "\"HEAD\""
+msgstr "\"HEAD\""
+
+#: src/process.md
+msgid "Each argument is passed to the program as it is, because no shell is used. Characters such as `*`, `|`, `$` and spaces have no special meaning, so you do not need to escape them."
+msgstr "引数は、1つずつそのままプログラムに渡されます。シェルは使わないので、`*`、`|`、`$`、空白などの文字に特別な意味はなく、エスケープする必要はありません。"
+
+#: src/process.md
+msgid "Do not pass text from someone else to a shell, as in `Command::new(\"sh\", \"-c\", text)`. It could run any command."
+msgstr "`Command::new(\"sh\", \"-c\", text)`のように、他の人が書いた文字列をシェルに渡さないでください。どんなコマンドでも実行できてしまいます。"
+
+#: src/process.md
+msgid "Text that begins with `-` may be taken as an option by the program. Many programs accept `--` before the other arguments, as in `Command::new(\"git\", \"add\", \"--\", path)`."
+msgstr "`-`から始まる文字列は、プログラムのオプションとみなされることがあります。多くのプログラムでは、`Command::new(\"git\", \"add\", \"--\", path)`のように、他の引数の前に`--`を書けます。"
+
+#: src/process.md
+msgid "On Windows, batch files (`.bat` and `.cmd`) are run by `cmd.exe`. The characters that are special to it, such as `&` and `%`, are escaped, but the batch file itself may interpret them again. An argument that contains a line break is an [`InvalidInput`](#errorkind) error, because it cannot be escaped."
+msgstr "Windowsでは、バッチファイル(`.bat`と`.cmd`)は`cmd.exe`が実行します。`&`や`%`など、`cmd.exe`にとって特別な文字はエスケープされますが、バッチファイル自身が、もう一度解釈することがあります。改行を含む引数は、エスケープできないので、[`InvalidInput`](#errorkind)のエラーになります。"
+
+#: src/process.md
+msgid "Programs"
+msgstr "プログラム"
+
+#: src/process.md
+msgid "If the name has no separator such as `/`, the program is searched in the directories of the environment variable `PATH`. Unlike in some shells, the current directory is not searched, so that a program that someone placed there is not run unintentionally. To run it, write `./` before the name."
+msgstr "名前に`/`などの区切りがない場合は、環境変数`PATH`のディレクトリから探します。一部のシェルとは違い、カレントディレクトリからは探しません。誰かがそこに置いたプログラムを、意図せずに実行しないようにするためです。実行するには、名前の前に`./`を書きます。"
+
+#: src/process.md
+msgid "On Windows, `.exe`, `.bat` and `.cmd` can be omitted."
+msgstr "Windowsでは、`.exe`、`.bat`、`.cmd`を省略できます。"
+
+#: src/process.md
+msgid "[`exit`](#exit)"
+msgstr "[`exit`](#exit)"
 
 #: src/process.md
 msgid "Exits the program immediately. `code` is the exit code, and `0` means success."
 msgstr "プログラムをすぐに終了します。`code`は終了コードで、`0`は成功を表します。"
+
+#: src/process.md
+msgid "[`Command`](#command)"
+msgstr "[`Command`](#command)"
+
+#: src/process.md
+msgid "Another program to run, with its arguments."
+msgstr "実行する他のプログラムと、その引数です。"
+
+#: src/process.md
+msgid "[`Child`](#child)"
+msgstr "[`Child`](#child)"
+
+#: src/process.md
+msgid "A program started with `Command::spawn`."
+msgstr "`Command::spawn`で起動したプログラムです。"
+
+#: src/process.md
+msgid "[`Output`](#output)"
+msgstr "[`Output`](#output)"
+
+#: src/process.md
+msgid "What a program wrote, returned by `Command::output`."
+msgstr "`Command::output`が返す、プログラムの出力です。"
+
+#: src/process.md
+msgid "The error of running a program. `println!` shows its message, which includes the standard error of the program if it was received with `Command::output`."
+msgstr "プログラムの実行に失敗した時のエラーです。`println!`で、メッセージを表示できます。`Command::output`で受け取った場合は、プログラムの標準エラー出力も含みます。"
+
+#: src/process.md
+msgid "`exit`"
+msgstr "`exit`"
 
 #: src/process.md
 msgid "The values that are still used are not [dropped](../syntax/ownership.html#dropping-values)."
@@ -6372,6 +6494,315 @@ msgstr "\"done\""
 #: src/process.md
 msgid "// done\n"
 msgstr "// done\n"
+
+#: src/process.md
+msgid "`Command`"
+msgstr "`Command`"
+
+#: src/process.md
+msgid "The functions other than [`run`](#commandrun), [`output`](#commandoutput) and [`spawn`](#commandspawn) move the command and return it, so you can call them one after another."
+msgstr "[`run`](#commandrun)、[`output`](#commandoutput)、[`spawn`](#commandspawn)以外の関数は、コマンドをムーブして返すので、続けて呼び出せます。"
+
+#: src/process.md
+msgid "\"rustfmt\""
+msgstr "\"rustfmt\""
+
+#: src/process.md
+msgid "\"--edition\""
+msgstr "\"--edition\""
+
+#: src/process.md
+msgid "\"2024\""
+msgstr "\"2024\""
+
+#: src/process.md
+msgid "\"RUST_BACKTRACE\""
+msgstr "\"RUST_BACKTRACE\""
+
+#: src/process.md
+msgid "\"1\""
+msgstr "\"1\""
+
+#: src/process.md
+msgid "`Command::new`"
+msgstr "`Command::new`"
+
+#: src/process.md
+msgid "Creates a command. The arguments can be passed one after another, or as a `Vec`."
+msgstr "コマンドを作ります。引数は、1つずつ並べても、`Vec`で渡しても構いません。"
+
+#: src/process.md
+msgid "\"tar\""
+msgstr "\"tar\""
+
+#: src/process.md
+msgid "\"-czf\""
+msgstr "\"-czf\""
+
+#: src/process.md
+msgid "\"files.tar.gz\""
+msgstr "\"files.tar.gz\""
+
+#: src/process.md
+#: src/primitive/string.md
+msgid "\"--\""
+msgstr "\"--\""
+
+#: src/process.md
+msgid "`Command::args`"
+msgstr "`Command::args`"
+
+#: src/process.md
+msgid "Adds arguments to the end."
+msgstr "引数を末尾に追加します。"
+
+#: src/process.md
+msgid "`Command::current_dir`"
+msgstr "`Command::current_dir`"
+
+#: src/process.md
+msgid "Runs the program in the directory. By default, it is the current directory of this program."
+msgstr "プログラムを、そのディレクトリで実行します。指定しない場合は、このプログラムのカレントディレクトリです。"
+
+#: src/process.md
+msgid "`Command::env`"
+msgstr "`Command::env`"
+
+#: src/process.md
+msgid "Sets an environment variable. The program also receives the ones of this program."
+msgstr "環境変数を設定します。このプログラムの環境変数も渡されます。"
+
+#: src/process.md
+msgid "`Command::env_remove`"
+msgstr "`Command::env_remove`"
+
+#: src/process.md
+msgid "Does not pass an environment variable of this program."
+msgstr "このプログラムの環境変数を、1つ渡さないようにします。"
+
+#: src/process.md
+msgid "`Command::env_clear`"
+msgstr "`Command::env_clear`"
+
+#: src/process.md
+msgid "Passes no environment variables, except for the ones set with [`env`](#commandenv) after this. Use it if they contain secrets that the program must not know. On Windows, many programs do not work without `SystemRoot`."
+msgstr "この後に[`env`](#commandenv)で設定するもの以外の環境変数を、渡さないようにします。プログラムに知られてはいけない秘密の情報を含む場合に使います。Windowsでは、`SystemRoot`がないと動かないプログラムが多くあります。"
+
+#: src/process.md
+msgid "`Command::stdin`"
+msgstr "`Command::stdin`"
+
+#: src/process.md
+msgid "Passes `text` to the standard input in UTF-8."
+msgstr "`text`を、UTF-8で標準入力に渡します。"
+
+#: src/process.md
+msgid "By default, the program started with [`run`](#commandrun) or [`spawn`](#commandspawn) uses the standard input of this program, and the one started with [`output`](#commandoutput) receives nothing."
+msgstr "指定しない場合、[`run`](#commandrun)と[`spawn`](#commandspawn)で起動したプログラムは、このプログラムの標準入力を使います。[`output`](#commandoutput)で起動したプログラムには、何も渡されません。"
+
+#: src/process.md
+msgid "`Command::stdin_bytes`"
+msgstr "`Command::stdin_bytes`"
+
+#: src/process.md
+msgid "Passes `bytes` to the standard input."
+msgstr "`bytes`を標準入力に渡します。"
+
+#: src/process.md
+msgid "`Command::timeout`"
+msgstr "`Command::timeout`"
+
+#: src/process.md
+msgid "Sets the time limit. When it is exceeded, the program and the ones that it started are stopped, and it is a [`TimedOut`](#errorkind) error. There is no limit by default."
+msgstr "時間の上限を設定します。超えた場合は、プログラムと、それが起動したものを止め、[`TimedOut`](#errorkind)のエラーになります。指定しない場合、上限はありません。"
+
+#: src/process.md
+msgid "`Command::run`"
+msgstr "`Command::run`"
+
+#: src/process.md
+msgid "Runs the program, and waits until it ends. It uses the standard input and output of this program, so the output is shown in the terminal."
+msgstr "プログラムを実行し、終わるまで待ちます。このプログラムの標準入力と標準出力を使うので、出力は端末に表示されます。"
+
+#: src/process.md
+msgid "If the exit code is not 0, which means a failure, it is an [`ExitCode`](#errorkind) error."
+msgstr "終了コードが失敗を表す0以外の場合は、[`ExitCode`](#errorkind)のエラーになります。"
+
+#: src/process.md
+msgid "`Command::output`"
+msgstr "`Command::output`"
+
+#: src/process.md
+msgid "Runs the program, waits until it ends, and returns what it wrote to the standard output and the standard error."
+msgstr "プログラムを実行し、終わるまで待って、標準出力と標準エラー出力に書かれたものを返します。"
+
+#: src/process.md
+msgid "If the exit code is not 0, it is an [`ExitCode`](#errorkind) error. Some programs also use it for a result. For example, `grep` returns 1 if nothing is found."
+msgstr "終了コードが0以外の場合は、[`ExitCode`](#errorkind)のエラーになります。終了コードで結果を表すプログラムもあります。例えば`grep`は、何も見つからない場合に1を返します。"
+
+#: src/process.md
+msgid "\"grep\""
+msgstr "\"grep\""
+
+#: src/process.md
+msgid "\"-rn\""
+msgstr "\"-rn\""
+
+#: src/process.md
+msgid "\"TODO\""
+msgstr "\"TODO\""
+
+#: src/process.md
+msgid "\"src\""
+msgstr "\"src\""
+
+#: src/process.md
+msgid "`Command::spawn`"
+msgstr "`Command::spawn`"
+
+#: src/process.md
+msgid "Starts the program, and returns without waiting until it ends. It uses the standard input and output of this program."
+msgstr "プログラムを起動し、終わるのを待たずに戻ります。このプログラムの標準入力と標準出力を使います。"
+
+#: src/process.md
+msgid "\"./server\""
+msgstr "\"./server\""
+
+#: src/process.md
+msgid "\"--port\""
+msgstr "\"--port\""
+
+#: src/process.md
+msgid "\"8080\""
+msgstr "\"8080\""
+
+#: src/process.md
+msgid "\"started: {}\""
+msgstr "\"起動しました: {}\""
+
+#: src/process.md
+msgid "// ..\n"
+msgstr "// ..\n"
+
+#: src/process.md
+msgid "`Child`"
+msgstr "`Child`"
+
+#: src/process.md
+msgid "A program started with [`Command::spawn`](#commandspawn)."
+msgstr "[`Command::spawn`](#commandspawn)で起動したプログラムです。"
+
+#: src/process.md
+msgid "The program continues to run even if this value is dropped, or this program ends."
+msgstr "この値が`drop`されても、このプログラムが終わっても、プログラムは動き続けます。"
+
+#: src/process.md
+msgid "`Child::id`"
+msgstr "`Child::id`"
+
+#: src/process.md
+msgid "Returns the number with which the OS identifies the program."
+msgstr "OSがプログラムを区別するための番号を返します。"
+
+#: src/process.md
+msgid "`Child::is_finished`"
+msgstr "`Child::is_finished`"
+
+#: src/process.md
+msgid "Returns whether the program has ended."
+msgstr "プログラムが終わったかを返します。"
+
+#: src/process.md
+msgid "`Child::wait`"
+msgstr "`Child::wait`"
+
+#: src/process.md
+msgid "Waits until the program ends. If the exit code is not 0, it is an [`ExitCode`](#errorkind) error."
+msgstr "プログラムが終わるまで待ちます。終了コードが0以外の場合は、[`ExitCode`](#errorkind)のエラーになります。"
+
+#: src/process.md
+msgid "If [`timeout`](#commandtimeout) was set, the time is measured from the start of the program."
+msgstr "[`timeout`](#commandtimeout)を設定した場合、時間はプログラムを起動した時から計ります。"
+
+#: src/process.md
+msgid "`Child::kill`"
+msgstr "`Child::kill`"
+
+#: src/process.md
+msgid "Stops the program and the ones that it started. If they have already ended, nothing happens."
+msgstr "プログラムと、それが起動したものを止めます。既に終わっている場合は、何も起きません。"
+
+#: src/process.md
+msgid "`Output`"
+msgstr "`Output`"
+
+#: src/process.md
+msgid "What a program wrote, returned by [`Command::output`](#commandoutput)."
+msgstr "[`Command::output`](#commandoutput)が返す、プログラムの出力です。"
+
+#: src/process.md
+msgid "`Output::stdout`"
+msgstr "`Output::stdout`"
+
+#: src/process.md
+msgid "Returns the standard output as text, including the line break at the end."
+msgstr "標準出力を、末尾の改行も含めて、文字列で返します。"
+
+#: src/process.md
+msgid "It is read in UTF-8. If it is not in UTF-8, it is read in the encoding of the terminal, because many programs of Windows use it. The parts that cannot be read are replaced."
+msgstr "UTF-8として読みます。UTF-8ではない場合は、Windowsの多くのプログラムが使う、端末の文字コードで読みます。読めない部分は、別の文字に置き換えます。"
+
+#: src/process.md
+msgid "`Output::stderr`"
+msgstr "`Output::stderr`"
+
+#: src/process.md
+msgid "Returns the standard error as text, in the same way as [`stdout`](#outputstdout)."
+msgstr "標準エラー出力を、[`stdout`](#outputstdout)と同じように文字列で返します。"
+
+#: src/process.md
+msgid "`Output::stdout_bytes`"
+msgstr "`Output::stdout_bytes`"
+
+#: src/process.md
+msgid "Returns the standard output as it is."
+msgstr "標準出力を、そのまま返します。"
+
+#: src/process.md
+msgid "`NotFound`: The program, or the directory in which to run it, does not exist."
+msgstr "`NotFound`: プログラムか、それを実行するディレクトリがありません。"
+
+#: src/process.md
+msgid "`PermissionDenied`: You are not allowed to run the program."
+msgstr "`PermissionDenied`: プログラムを実行することが許可されていません。"
+
+#: src/process.md
+msgid "`InvalidInput`: An argument or an environment variable cannot be passed correctly."
+msgstr "`InvalidInput`: 引数か環境変数を、正しく渡すことができません。"
+
+#: src/process.md
+msgid "`ExitCode`: The program ended with an exit code other than 0. If it was stopped with a signal on Linux, it is 128 plus the number of the signal."
+msgstr "`ExitCode`: プログラムが、0以外の終了コードで終わりました。Linuxでシグナルによって止められた場合は、128にシグナルの番号を足したものになります。"
+
+#: src/process.md
+msgid "`Other`: The other errors, such as when the file is not a program."
+msgstr "`Other`: ファイルがプログラムではない場合など、その他のエラーです。"
+
+#: src/process.md
+msgid "The error of running a program. `println!` shows its message, which includes the standard error of the program if it was received with [`Command::output`](#commandoutput)."
+msgstr "プログラムの実行に失敗した時のエラーです。`println!`で、メッセージを表示できます。[`Command::output`](#commandoutput)で受け取った場合は、プログラムの標準エラー出力も含みます。"
+
+#: src/process.md
+msgid "`?` can also convert it to a [`std::io::Error`](io.md#error)."
+msgstr "`?`で、[`std::io::Error`](io.md#error)に変換することもできます。"
+
+#: src/process.md
+msgid "`Error::into_output`"
+msgstr "`Error::into_output`"
+
+#: src/process.md
+msgid "Returns what the program wrote, if the kind is `ErrorKind::ExitCode` and it was run with [`Command::output`](#commandoutput)."
+msgstr "種類が`ErrorKind::ExitCode`で、[`Command::output`](#commandoutput)で実行した場合に、プログラムの出力を返します。"
 
 #: src/random.md
 msgid "\"heads\""
@@ -10435,10 +10866,6 @@ msgstr "`prefix`の後ろの部分を返します。`prefix`で始まらない�
 #: src/primitive/string.md
 msgid "\"--name\""
 msgstr "\"--name\""
-
-#: src/primitive/string.md
-msgid "\"--\""
-msgstr "\"--\""
 
 #: src/primitive/string.md
 msgid "// Some(name)\n"

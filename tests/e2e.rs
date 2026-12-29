@@ -117,6 +117,7 @@ e2e_tests! {
     path,
     pointer,
     prelude,
+    process,
     r#pub,
     random,
     r#return,

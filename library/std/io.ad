@@ -27,6 +27,7 @@
 //! ```
 
 use crate::exception::catch;
+use crate::process;
 use crate::rt;
 use System::Console;
 
@@ -155,6 +156,19 @@ impl Error {
 
 impl Display for Error {
     fn to_string(&self) -> string { self.message }
+}
+
+impl From<process::Error> for Error {
+    fn from(error: process::Error) -> Error {
+        let kind = match error.kind() {
+            process::ErrorKind::NotFound => ErrorKind::NotFound,
+            process::ErrorKind::PermissionDenied => ErrorKind::PermissionDenied,
+            process::ErrorKind::InvalidInput => ErrorKind::InvalidInput,
+            process::ErrorKind::TimedOut => ErrorKind::TimedOut,
+            _ => ErrorKind::Other,
+        };
+        Error::new(kind, error.to_string())
+    }
 }
 
 /// `f`を実行する。例外が発生した場合は、`Err`として返す
