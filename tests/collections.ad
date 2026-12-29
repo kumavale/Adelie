@@ -52,14 +52,14 @@ fn map() {
     // キーの数が同じで、キーか値が違う場合
     assert!(HashMap::from([(1, 1)]) != HashMap::from([(1, 2)]) && HashMap::from([(1, 1)]) != HashMap::from([(2, 1)]));
     // 同じキーは、最後の値になる
-    assert_eq!(HashMap::from_iter((0..10).map(|i| (i % 3, i))).values().collect(), Vec::from([9, 7, 8]));
+    assert_eq!(HashMap::from_iter((0..<10).map(|i| (i % 3, i))).values().collect(), Vec::from([9, 7, 8]));
 }
 
 /// 追加した順番に並ぶ。値を変えても、順番は変わらない
 fn map_order() {
     let mut map = HashMap::new();
-    for i in 0..100 { map.insert(99 - i, i); }
-    for i in 0..100 {
+    for i in 0..<100 { map.insert(99 - i, i); }
+    for i in 0..<100 {
         if i % 10 != 5 { map.remove(&i); }
     }
     map.insert(75, 0);
@@ -118,7 +118,7 @@ fn many_keys() {
     let expect = System::Collections::Generic::Dictionary::<i32, i32>::.ctor();
     let mut map = HashMap::new();
     let mut seed = 1;
-    for i in 0..20000 {
+    for i in 0..<20000 {
         seed = (seed * 1103 + 12345) % 65536;
         let key = seed % 300;
         // 時々、ほとんどを取り除く
@@ -186,7 +186,7 @@ fn hash() {
     let error: Result<i32, i32> = Err(1);
     assert_ne!(hash_of(ok), hash_of(error));
     // 上位と下位のビットが同じ数の集まり
-    let hashes = HashSet::from_iter((0..1000).map(|i| hash_of(i as i64 << 32 | i as i64)));
+    let hashes = HashSet::from_iter((0..<1000).map(|i| hash_of(i as i64 << 32 | i as i64)));
     assert!(hashes.len() > 990);
 }
 
@@ -194,7 +194,7 @@ fn set() {
     let mut set = HashSet::from([3, 1, 3]);
     assert_eq!((set.len(), set.insert(1), set.insert(2), set.contains(&2)), (2, false, true, true));
     assert_eq!((set.remove(&3), set.remove(&3), set.iter().collect()), (true, false, Vec::from([1, 2])));
-    set.extend(5..8);
+    set.extend(5..<8);
     set.retain(|n| *n % 2 == 1);
     assert_eq!(format!("{set:?}"), "{1, 5, 7}");
     assert!(set == HashSet::from([7, 5, 1]) && set != HashSet::from([7, 5]) && set.clone() == set);
@@ -215,14 +215,14 @@ fn queue() {
     assert!(queue.is_empty() && queue.pop_front().is_none() && queue.pop_back().is_none() && queue.front().is_none());
     let mut expect = Vec::new();
     // 先頭の位置を変えながら、増減を繰り返す
-    for i in 0..200 {
+    for i in 0..<200 {
         if i % 7 < 3 { queue.push_front(i); expect.insert(0, i); } else { queue.push_back(i); expect.push(i); }
         if i % 5 == 0 { assert_eq!(queue.pop_front(), Some(expect.remove(0))); }
         if i % 11 == 0 { assert_eq!(queue.pop_back(), expect.pop()); }
         assert_eq!((queue.len(), queue.front(), queue.back()), (expect.len(), expect.first(), expect.last()));
     }
     assert_eq!(queue.iter().collect(), expect.clone());
-    for i in 0..expect.len() { assert_eq!((queue[i], queue.get(i)), (expect[i], Some(expect[i]))); }
+    for i in 0..<expect.len() { assert_eq!((queue[i], queue.get(i)), (expect[i], Some(expect[i]))); }
     assert_eq!((queue.get(-1), queue.get(queue.len())), (None, None));
     assert!(queue.modify(1, |n| *n = -1) && !queue.modify(-1, |_| ()) && !queue.modify(queue.len(), |_| ()));
     assert!(queue[1] == -1 && queue.contains(&-1) && !queue.contains(&-2));
@@ -230,7 +230,7 @@ fn queue() {
 
     let mut queue = VecDeque::from([1, 2]);
     queue.push_front(0);
-    queue.extend(3..5);
+    queue.extend(3..<5);
     assert_eq!(format!("{queue:?}"), "[0, 1, 2, 3, 4]");
     assert!(queue == VecDeque::from([0, 1, 2, 3, 4]) && queue != VecDeque::from([0, 1, 2, 3, 5]) && queue != VecDeque::from([0]));
     queue.clear();
@@ -249,7 +249,7 @@ impl Ord for State { fn cmp(&self, other: &State) -> Ordering { other.cost.cmp(&
 fn heap() {
     let mut heap = BinaryHeap::new();
     assert!(heap.is_empty() && heap.peek().is_none() && heap.pop().is_none());
-    let numbers = (0..200).map(|i| i * 37 % 101).collect();
+    let numbers = (0..<200).map(|i| i * 37 % 101).collect();
     heap.extend(numbers.iter());
     assert_eq!((heap.len(), heap.peek()), (200, Some(100)));
     let sorted = heap.clone().into_sorted_vec();
@@ -319,7 +319,7 @@ fn noisy(name: string) -> Noisy { Noisy { name } }
 fn drops() {
     {
         let mut map = HashMap::new();
-        for i in 0..6 { map.insert(i, noisy("m" + i.to_string())); }
+        for i in 0..<6 { map.insert(i, noisy("m" + i.to_string())); }
         map.insert(0, noisy("n0"));
         println!("replaced");
         map.remove(&1);
@@ -342,7 +342,7 @@ fn drops() {
     println!("map");
     {
         let mut queue = VecDeque::new();
-        for i in 0..5 { queue.push_front(noisy("q" + i.to_string())); }
+        for i in 0..<5 { queue.push_front(noisy("q" + i.to_string())); }
         queue.pop_back();
         queue.pop_front();
         println!("popped");

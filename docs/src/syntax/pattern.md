@@ -13,8 +13,8 @@ fn describe(n: i32) -> string {
     match n {
         0 => "zero",
         1 | 3 | 5 | 7 | 9 => "small odd number",
-        2..=8 => "small even number",
-        ..0 => "negative number",
+        2..<=8 => "small even number",
+        ..<0 => "negative number",
         _ => "large number",
     }
 }
@@ -45,14 +45,14 @@ fn main() {
 | Pattern                           | Values that match                                                                   |
 | :-------------------------------- | :---------------------------------------------------------------------------------- |
 | `1`, `-2.5`, `'a'`, `"a"`, `true` | The same value                                                                      |
-| `1..=5`, `1..5`, `1..`, `..5`     | The values in the range. They can be used with numeric types and the character type |
+| `1..<=5`, `1..<5`, `1..`, `..<5`  | The values in the range. They can be used with numeric types and the character type |
 | `MAX`, `Self::MAX`                | The value of the [constant](#constants)                                             |
 | `Color::Red`                      | The variant of an [enum](data-types.md#enum-types)                                       |
 | `Shape::Circle(x)`                | The variant of an enum with fields. The fields are also compared with patterns      |
 | `Point { x, y: 0 }`               | The value of a [struct](struct.md). The fields are also compared with patterns      |
 | `(x, 0)`                          | The [tuple](data-types.md#tuple-types). The values are also compared with patterns  |
 | `x`, `mut x`                      | All values. The value is stored in the variable `x`                                 |
-| `n @ 1..=5`                       | The values that match the pattern after `@`. The whole value is stored in `n`       |
+| `n @ 1..<=5`                      | The values that match the pattern after `@`. The whole value is stored in `n`       |
 | `_`                               | All values                                                                          |
 | `1 \| 2`                          | The values that match either of the patterns                                        |
 
@@ -85,7 +85,7 @@ fn main() {
 }
 fn describe(value: Option<i32>) -> string {
     match value {
-        Some(n @ 0..=9) => format!("one digit: {n}"),
+        Some(n @ 0..<=9) => format!("one digit: {n}"),
         Some(n @ (10 | 50 | 100)) => format!("round: {n}"),
         other @ (Some(_) | None) => format!("{other:?}"),
     }
@@ -103,8 +103,8 @@ const BOILING: i32 = 100;
 fn state(temperature: i32) -> string {
     match temperature {
         FREEZING => "freezing",
-        ..FREEZING => "ice",
-        FREEZING..BOILING => "water",
+        ..<FREEZING => "ice",
+        FREEZING..<BOILING => "water",
         BOILING.. => "steam",
     }
 }
@@ -250,7 +250,7 @@ A pattern that is never used, because the patterns above it match all of its val
 ```rust
 fn main() {
     match 5 {
-        0..=9 => println!("one digit"),
+        0..<=9 => println!("one digit"),
         5 => println!("five"),  // compile error
         _ => {}
     }

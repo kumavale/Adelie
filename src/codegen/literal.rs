@@ -27,7 +27,7 @@ pub(super) fn gen_il_integer(
     if !(min..=max).contains(&num) {
         let (at, name) = (p.at(token), numeric.name());
         e0000(at, &format!("literal out of range for `{name}`"));
-        at.help(&format!("the range of `{name}` is `{min}..={max}`"));
+        at.help(&format!("the range of `{name}` is `{min}..<={max}`"));
     }
     // `u32`と`u64`の大きな値は、同じビットの負の数で書く
     p.push_il(if numeric.is_long() {

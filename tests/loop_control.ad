@@ -164,7 +164,7 @@ fn values() {
     assert_eq!(6, 1 + loop { break 2 + loop { break 3; }; });
     let s = 'a: loop { loop { if n > 0 { break 'a "out"; } break; } };
     assert_eq!("out", s);
-    assert_eq!(7, 'a: loop { for i in 0..10 { if i == 7 { break 'a i; } } break -1; });
+    assert_eq!(7, 'a: loop { for i in 0..<10 { if i == 7 { break 'a i; } } break -1; });
     assert_eq!(3, loop { match Some(3) { Some(k) => break k, None => break 0, } });
 
     // 値を移動する

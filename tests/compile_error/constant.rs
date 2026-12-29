@@ -173,7 +173,7 @@ fn overflow() {
         &[
             "this calculation overflows `i32`",
             "test.ad:1:16\n",
-            "help: the result is `2147483648`, but the range of `i32` is `-2147483648..=2147483647`",
+            "help: the result is `2147483648`, but the range of `i32` is `-2147483648..<=2147483647`",
         ],
     );
     check_items("const A: u8 = 5 - 6;", &["overflows `u8`"]);
@@ -295,18 +295,18 @@ fn pattern() {
         &["the constant `N` has no fields"],
     );
     check_main("match \"a\" { N => {} _ => {} }", &["error[E0012]"]);
-    check_main("match 1 { N => {} }", &["`..=0`"]);
+    check_main("match 1 { N => {} }", &["`..<=0`"]);
     check_main("match 1 { N | 1 => {} _ => {} }", &["unreachable pattern"]);
     check_main(
-        "match 1 { 5..=N => {} _ => {} }",
+        "match 1 { 5..<=N => {} _ => {} }",
         &["this range contains no values"],
     );
     check_main(
-        "match 1 { X..=N => {} _ => {} }",
+        "match 1 { X..<=N => {} _ => {} }",
         &["cannot find value `X`"],
     );
     check(
-        "enum E { A, B } fn main() { match E::A { E::A..=E::B => {} } }",
+        "enum E { A, B } fn main() { match E::A { E::A..<=E::B => {} } }",
         &["`A` is not a constant"],
     );
     check(

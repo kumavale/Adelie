@@ -218,7 +218,7 @@ pub fn assert_ne!(left: T, right: T);
 /// pass a reference to use it later.
 ///
 /// ```rust
-/// assert!(matches!('c', 'a'..='z' | 'A'..='Z'));
+/// assert!(matches!('c', 'a'..<='z' | 'A'..<='Z'));
 /// assert!(!matches!(Some(3), Some(n) if n > 5));
 /// ```
 pub fn matches!(value: T, pattern) -> bool;

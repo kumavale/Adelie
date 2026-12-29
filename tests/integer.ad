@@ -21,7 +21,7 @@ fn main() {
 }
 
 fn kind(byte: u8) -> i32 {
-    match byte { b'a'..=b'z' => 1, b'\n' => 2, 0x80.. => 3, _ => 0 }
+    match byte { b'a'..<=b'z' => 1, b'\n' => 2, 0x80.. => 3, _ => 0 }
 }
 
 /// 10進数ではないものと、文字の番号
@@ -167,35 +167,35 @@ fn total<I: Iterator<Item = u8>>(items: I) -> i32 { items.map(|x| x as i32).sum(
 
 fn loops() {
     // 最大の値で終わる場合でも、あふれない
-    for i in 254u8..=255 { print!("{i} "); }
-    for i in 126i8..=127 { print!("{i} "); }
-    for i in 4294967294u32..=4294967295 { print!("{i} "); }
-    for i in 18446744073709551614u64..=18446744073709551615 { print!("{i} "); }
+    for i in 254u8..<=255 { print!("{i} "); }
+    for i in 126i8..<=127 { print!("{i} "); }
+    for i in 4294967294u32..<=4294967295 { print!("{i} "); }
+    for i in 18446744073709551614u64..<=18446744073709551615 { print!("{i} "); }
     println!("");
     // 符号のある整数の範囲を超える場合
-    for i in 2147483647u32..2147483650 { print!("{i} "); }
-    for i in 9223372036854775807u64..9223372036854775809 { print!("{i} "); }
+    for i in 2147483647u32..<2147483650 { print!("{i} "); }
+    for i in 9223372036854775807u64..<9223372036854775809 { print!("{i} "); }
     println!("");
-    for _ in 5u8..3 { println!("wrong"); }
-    let range: Range<u8> = 250..255;
+    for _ in 5u8..<3 { println!("wrong"); }
+    let range: Range<u8> = 250..<255;
     assert_eq!(1260, total(range));
-    assert_eq!(1515, total(250u8..=255));
-    assert_eq!(1515, total((250u8..=255).rev()));
-    assert_eq!(4, (0u64..10).step_by(3).count());
-    assert_eq!(3, (-1i16..2).count());
+    assert_eq!(1515, total(250u8..<=255));
+    assert_eq!(1515, total((250u8..<=255).rev()));
+    assert_eq!(4, (0u64..<10).step_by(3).count());
+    assert_eq!(3, (-1i16..<2).count());
 }
 
 fn size(n: u8) -> string {
     match n {
         0 => "zero",
-        1..=127 => "small",
-        128..=255 => "large",
+        1..<=127 => "small",
+        128..<=255 => "large",
     }
 }
 
 fn is_large(n: u32) -> bool {
     match n {
-        ..=2147483647 => false,
+        ..<=2147483647 => false,
         2147483648.. => true,
     }
 }

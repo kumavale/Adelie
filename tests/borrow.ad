@@ -93,7 +93,7 @@ fn loops() {
     v.push(1);
     let mut p = &v[0];
     let mut sum = 0;
-    for i in 0..5 {
+    for i in 0..<5 {
         // `v`を変えた後で、もう一度参照を作る
         sum += *p;
         v.push(i);
@@ -149,9 +149,9 @@ fn order() {
     let mut nodes = Vec::new();
     nodes.push(Node::new(1));
     // 場所を先に求めると、`Vec`の中身が別の場所に移った後で、元の場所に値を入れてしまう
-    nodes[0].value = { for i in 0..20 { nodes.push(Node::new(i)); } 7 };
+    nodes[0].value = { for i in 0..<20 { nodes.push(Node::new(i)); } 7 };
     assert_eq!(nodes[0].value, 7);
-    nodes[0].value += { for i in 0..50 { nodes.push(Node::new(i)); } nodes[0].value = 10; 1 };
+    nodes[0].value += { for i in 0..<50 { nodes.push(Node::new(i)); } nodes[0].value = 10; 1 };
     assert_eq!(nodes[0].value, 11);
 
     let mut node = Node::new(0);

@@ -5,7 +5,7 @@ Something that values can be taken out of one by one is called an iterator. An i
 ```rust
 fn main() {
     // Square the even numbers from 0 to 9, and put them in a `Vec`
-    let squares = (0..10).filter(|x| *x % 2 == 0).map(|x| x * x).collect();
+    let squares = (0..<10).filter(|x| *x % 2 == 0).map(|x| x * x).collect();
     println!(squares.len());  // 5
     println!(squares[4]);  // 64
     println!(squares.iter().sum());  // 120
@@ -14,7 +14,7 @@ fn main() {
 
 ## Ranges
 
-`a..b` and `a..=b` are iterators. You can not only write them directly in `for`, but also store them in variables and pass them to functions. They work with integers and characters.
+`a..<b` and `a..<=b` are iterators. You can not only write them directly in `for`, but also store them in variables and pass them to functions. They work with integers and characters.
 
 ```rust
 use std::ops::Range;
@@ -25,7 +25,7 @@ fn sum(range: Range<i32>) -> i32 {
     total
 }
 fn main() {
-    let range = 1..4;
+    let range = 1..<4;
     println!("{} {}", range.start, range.end);  // 1 4
     println!(sum(range.clone()));  // 6
     println!(sum(range));  // 6
@@ -33,9 +33,9 @@ fn main() {
 }
 ```
 
-- `a..b` is of type `Range<T>`, and `a..=b` is of type `RangeInclusive<T>`. Both are in [`std::ops`](../std/ops.html).
+- `a..<b` is of type `Range<T>`, and `a..<=b` is of type `RangeInclusive<T>`. Both are in [`std::ops`](../std/ops.html).
 - Ranges are not `Copy`, so passing them [moves](ownership.md) them. To use the same range twice, copy it with `clone()`.
-- `a..` and `..b` can only be used in [patterns](pattern.md).
+- `a..`, `..<b` and `..<=b` can only be used in [patterns](pattern.md).
 
 ## Arrays and Vec
 
@@ -105,18 +105,18 @@ fn show<I: Iterator<Item = i32>>(items: I) {
     println!(items.fold("", |text, x| text + x.to_string() + " "));
 }
 fn main() {
-    show((0..10).skip(7));  // 7 8 9
-    show((0..10).step_by(4));  // 0 4 8
-    show((0..3).chain(7..9));  // 0 1 2 7 8
-    show((0..3).rev());  // 2 1 0
-    show((1..100).map(|x| x * x).take_while(|x| *x < 20));  // 1 4 9 16
+    show((0..<10).skip(7));  // 7 8 9
+    show((0..<10).step_by(4));  // 0 4 8
+    show((0..<3).chain(7..<9));  // 0 1 2 7 8
+    show((0..<3).rev());  // 2 1 0
+    show((1..<100).map(|x| x * x).take_while(|x| *x < 20));  // 1 4 9 16
 
-    for (i, c) in ('a'..='c').enumerate() { println!("{i} {c}"); }  // 0 a 1 b 2 c
-    println!((1..=3).zip(4..=6).map(|(a, b)| a * b).sum());  // 32
+    for (i, c) in ('a'..<='c').enumerate() { println!("{i} {c}"); }  // 0 a 1 b 2 c
+    println!((1..<=3).zip(4..<=6).map(|(a, b)| a * b).sum());  // 32
 
-    println!((1..=5).any(|x| x == 3));  // True
-    println!((1..=5).find(|x| *x * *x > 10).unwrap());  // 4
-    println!((1..1).max().is_none());  // True
+    println!((1..<=5).any(|x| x == 3));  // True
+    println!((1..<=5).find(|x| *x * *x > 10).unwrap());  // 4
+    println!((1..<1).max().is_none());  // True
 }
 ```
 
@@ -155,7 +155,7 @@ fn main() {
 
 ```rust
 fn main() {
-    let mut range = 0..5;
+    let mut range = 0..<5;
     while let Some(x) = range.next() {
         if x == 2 { break; }
     }
@@ -183,8 +183,8 @@ fn average<I: Iterator<Item = i32>>(items: I) -> f64 {
     total as f64 / count as f64
 }
 fn main() {
-    print_all('a'..='c');  // a b c
-    println!(average(1..=4));  // 2.5
+    print_all('a'..<='c');  // a b c
+    println!(average(1..<=4));  // 2.5
     average("a".chars().into_iter());  // compile error
 }
 ```

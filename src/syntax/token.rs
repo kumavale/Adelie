@@ -80,7 +80,9 @@ pub enum TokenKind {
     PathSep, // ::
 
     DotDot,    // ..
-    DotDotEq,  // ..=
+    DotDotLt,  // ..<
+    DotDotLe,  // ..<=
+    DotDotEq,  // ..= 使えないが、`..<=`と書くことを案内する
     DotDotDot, // ...
 
     RArrow,   // ->
@@ -206,6 +208,8 @@ impl fmt::Display for TokenKind {
             TokenKind::PathSep => write!(f, "::"),
 
             TokenKind::DotDot => write!(f, ".."),
+            TokenKind::DotDotLt => write!(f, "..<"),
+            TokenKind::DotDotLe => write!(f, "..<="),
             TokenKind::DotDotEq => write!(f, "..="),
             TokenKind::DotDotDot => write!(f, "..."),
 

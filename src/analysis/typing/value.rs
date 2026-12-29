@@ -165,7 +165,7 @@ pub(super) fn typing_let(
     Ok(ty.without_value())
 }
 
-/// `std::ops`の`Range`か`RangeInclusive`の値になる、`a..b`と`a..=b`
+/// `std::ops`の`Range`か`RangeInclusive`の値になる、`a..<b`と`a..<=b`
 pub(super) fn typing_range(
     token: &[Token],
     st: &RefCell<SymbolTable>,
@@ -182,7 +182,7 @@ pub(super) fn typing_range(
             token,
             st,
             p,
-            "..",
+            if is_inclusive { "..<=" } else { "..<" },
             vec![candidate],
             vec![begin, end],
         )?)

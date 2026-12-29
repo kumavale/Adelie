@@ -225,7 +225,7 @@ fn empty() -> i32 {
 /// `@`の左側の変数に、値の全体を移動する
 fn whole(value: Option<Loud>) {
     match value {
-        a @ Some(Loud { id: 1..=9 }) => {
+        a @ Some(Loud { id: 1..<=9 }) => {
             let b = a;
             println!("  one digit {}", b.is_some());
         }
@@ -248,7 +248,7 @@ fn main() {
     nested();
     assign();
     println!("leave");
-    for n in 1..4 { println!("  -> {}", leave(n)); }
+    for n in 1..<4 { println!("  -> {}", leave(n)); }
     println!("question");
     println!("  -> {}", question(make(1), None).is_some());
     println!("  -> {}", question(make(2), Some(0)).is_some());

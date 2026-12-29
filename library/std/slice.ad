@@ -42,7 +42,7 @@ impl<T> Slice for [T; _] {
 
 /// `keys`の小さい順に並べ替える。`keys`は、`items`のそれぞれの値に対応する
 pub fn sort_by_keys<S: Slice, K: Ord>(items: &mut S, keys: Vec<K>) {
-    let mut order = (0..keys.len()).collect();
+    let mut order = (0..<keys.len()).collect();
     rt::slice::sort_by(&mut order, |a: &i32, b: &i32| keys[*a].cmp(&keys[*b]));
     reorder(items, order);
 }
@@ -50,7 +50,7 @@ pub fn sort_by_keys<S: Slice, K: Ord>(items: &mut S, keys: Vec<K>) {
 /// `i`番目に、元の`order[i]`番目の値を移す
 fn reorder<S: Slice>(items: &mut S, order: Vec<i32>) {
     let mut order = order;
-    for start in 0..order.len() {
+    for start in 0..<order.len() {
         let mut i = start;
         loop {
             let from = order[i];
@@ -64,18 +64,18 @@ fn reorder<S: Slice>(items: &mut S, order: Vec<i32>) {
 
 pub fn reverse<S: Slice>(items: &mut S) {
     let len = items.len_of();
-    for i in 0..len / 2 { rt::slice::swap(items, i, len - 1 - i); }
+    for i in 0..<len / 2 { rt::slice::swap(items, i, len - 1 - i); }
 }
 
 pub fn position<S: Slice>(items: &S, f: fn(&S::Item) -> bool) -> Option<i32> {
-    for i in 0..items.len_of() {
+    for i in 0..<items.len_of() {
         if f(items.at(i)) { return Some(i); }
     }
     None
 }
 
 pub fn contains<S: Slice>(items: &S, value: &S::Item) -> bool where S::Item: Eq {
-    for i in 0..items.len_of() {
+    for i in 0..<items.len_of() {
         if items.at(i).eq(value) { return true; }
     }
     false
@@ -83,7 +83,7 @@ pub fn contains<S: Slice>(items: &S, value: &S::Item) -> bool where S::Item: Eq 
 
 pub fn join<S: Slice>(items: &S, separator: string) -> string where S::Item: Display {
     let mut text = System::Text::StringBuilder::.ctor();
-    for i in 0..items.len_of() {
+    for i in 0..<items.len_of() {
         if i > 0 { text.Append(separator); }
         text.Append(items.at(i).to_string());
     }

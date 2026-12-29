@@ -674,6 +674,10 @@ msgid "[References](ownership.md#rules-for-borrowing) are checked in the same wa
 msgstr "[参照](ownership.md#借用の規則)は、Rustと同じように検査しますが、`'a`のようなライフタイムの構文はありません。関数が返す参照は、全ての引数を指しているものとして扱います。"
 
 #: src/syntax/syntax.md
+msgid "[Ranges](control.md#for) always show whether they include the end: `0..<5` does not include `5`, and `0..<=5` does. `0..5` and `0..=5` are errors."
+msgstr "[範囲](control.md#for)には、終わりを含むかどうかを必ず書きます。`0..<5`は`5`を含まず、`0..<=5`は`5`を含みます。`0..5`と`0..=5`はエラーになります。"
+
+#: src/syntax/syntax.md
 msgid "Integer calculations do not `panic!` when they overflow."
 msgstr "整数の計算があふれても、`panic!`しません。"
 
@@ -2211,16 +2215,16 @@ msgid "Value of the variable"
 msgstr "変数に入る値"
 
 #: src/syntax/control.md
-msgid "`a..b`"
-msgstr "`a..b`"
+msgid "`a..<b`"
+msgstr "`a..<b`"
 
 #: src/syntax/control.md
 msgid "From `a` up to, but not including, `b`. If `a` is greater than or equal to `b`, the body never runs"
 msgstr "`a`から`b`の前まで。`a`が`b`以上の場合は、1回も繰り返さない"
 
 #: src/syntax/control.md
-msgid "`a..=b`"
-msgstr "`a..=b`"
+msgid "`a..<=b`"
+msgstr "`a..<=b`"
 
 #: src/syntax/control.md
 msgid "From `a` to `b`, including `b`"
@@ -3246,8 +3250,8 @@ msgid "The same value"
 msgstr "同じ値"
 
 #: src/syntax/pattern.md
-msgid "`1..=5`, `1..5`, `1..`, `..5`"
-msgstr "`1..=5`、`1..5`、`1..`、`..5`"
+msgid "`1..<=5`, `1..<5`, `1..`, `..<5`"
+msgstr "`1..<=5`、`1..<5`、`1..`、`..<5`"
 
 #: src/syntax/pattern.md
 msgid "The values in the range. They can be used with numeric types and the character type"
@@ -3302,8 +3306,8 @@ msgid "All values. The value is stored in the variable `x`"
 msgstr "全ての値。その値を、変数`x`に入れる"
 
 #: src/syntax/pattern.md
-msgid "`n @ 1..=5`"
-msgstr "`n @ 1..=5`"
+msgid "`n @ 1..<=5`"
+msgstr "`n @ 1..<=5`"
 
 #: src/syntax/pattern.md
 msgid "The values that match the pattern after `@`. The whole value is stored in `n`"
@@ -5380,8 +5384,8 @@ msgid "Ranges"
 msgstr "範囲"
 
 #: src/syntax/iterator.md
-msgid "`a..b` and `a..=b` are iterators. You can not only write them directly in `for`, but also store them in variables and pass them to functions. They work with integers and characters."
-msgstr "`a..b`と`a..=b`は、イテレータです。`for`に直接書くだけでなく、変数に入れたり、関数に渡したりできます。整数と文字の値を繰り返せます。"
+msgid "`a..<b` and `a..<=b` are iterators. You can not only write them directly in `for`, but also store them in variables and pass them to functions. They work with integers and characters."
+msgstr "`a..<b`と`a..<=b`は、イテレータです。`for`に直接書くだけでなく、変数に入れたり、関数に渡したりできます。整数と文字の値を繰り返せます。"
 
 #: src/syntax/pattern.md
 #: src/syntax/iterator.md
@@ -5389,16 +5393,16 @@ msgid "// 1 4\n"
 msgstr "// 1 4\n"
 
 #: src/syntax/iterator.md
-msgid "`a..b` is of type `Range<T>`, and `a..=b` is of type `RangeInclusive<T>`. Both are in [`std::ops`](../std/ops.html)."
-msgstr "`a..b`は`Range<T>`型、`a..=b`は`RangeInclusive<T>`型です。どちらも[`std::ops`](../std/ops.html)にあります。"
+msgid "`a..<b` is of type `Range<T>`, and `a..<=b` is of type `RangeInclusive<T>`. Both are in [`std::ops`](../std/ops.html)."
+msgstr "`a..<b`は`Range<T>`型、`a..<=b`は`RangeInclusive<T>`型です。どちらも[`std::ops`](../std/ops.html)にあります。"
 
 #: src/syntax/iterator.md
 msgid "Ranges are not `Copy`, so passing them [moves](ownership.md) them. To use the same range twice, copy it with `clone()`."
 msgstr "範囲は`Copy`ではないので、渡すと[移動](ownership.md)します。同じ範囲を2回使うには、`clone()`で複製します。"
 
 #: src/syntax/iterator.md
-msgid "`a..` and `..b` can only be used in [patterns](pattern.md)."
-msgstr "`a..`、`..b`は、[パターン](pattern.md)でだけ使えます。"
+msgid "`a..`, `..<b` and `..<=b` can only be used in [patterns](pattern.md)."
+msgstr "`a..`、`..<b`、`..<=b`は、[パターン](pattern.md)でだけ使えます。"
 
 #: src/syntax/iterator.md
 msgid "Use the following methods to create an iterator from an array or a `Vec`."

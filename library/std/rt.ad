@@ -257,12 +257,12 @@ pub mod fmt {
 mod range {
     use crate::ops::{Range, RangeInclusive};
 
-    /// `start..end`
+    /// `start..<end`
     pub fn exclusive<T>(start: T, end: T) -> Range<T> {
         Range { start, end }
     }
 
-    /// `start..=end`
+    /// `start..<=end`
     pub fn inclusive<T>(start: T, end: T) -> RangeInclusive<T> {
         RangeInclusive::new(start, end)
     }
@@ -289,7 +289,7 @@ pub mod embed {
     pub fn dir(start: i32) -> Dir {
         let reader = open(start);
         let mut dir = Dir::new();
-        for _ in 0..reader.ReadInt32() {
+        for _ in 0..<reader.ReadInt32() {
             let path = Encoding::get_UTF8().GetString(read_block(&reader));
             dir.insert(path, reader.ReadInt32());
         }
@@ -351,7 +351,7 @@ pub mod slice {
         let len = items.len_of();
         let mut from = Vec::new();
         let mut to = Vec::new();
-        for i in 0..len {
+        for i in 0..<len {
             from.push(*items.at(i));
             to.push(*items.at(i));
         }
@@ -368,10 +368,10 @@ pub mod slice {
             // `width * 2`が、`i32`の範囲を超えないようにする
             width = if width < len - width { width * 2 } else { len };
         }
-        for i in 0..len { *items.at_mut(i) = from[i]; }
+        for i in 0..<len { *items.at_mut(i) = from[i]; }
     }
 
-    /// 並べ替えた`from[begin..middle]`と`from[middle..end]`を、1つにまとめて`to`に入れる
+    /// 並べ替えた`from[begin..<middle]`と`from[middle..<end]`を、1つにまとめて`to`に入れる
     fn merge<T>(from: &Vec<T>, to: &mut Vec<T>, begin: i32, middle: i32, end: i32, compare: fn(&T, &T) -> Ordering) {
         let mut left = begin;
         let mut right = middle;

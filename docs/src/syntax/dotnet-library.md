@@ -234,7 +234,7 @@ use System::Threading::Tasks::Task;
 fn main() {
     println!(Regex::Replace("a1b22", "[0-9]+", |m| "<" + m.get_Value() + ">"));  // a<1>b<22>
 
-    let task = Task::Run(|| (1..=100).sum());
+    let task = Task::Run(|| (1..<=100).sum());
     println!(task.get_Result());  // 5050
 }
 ```

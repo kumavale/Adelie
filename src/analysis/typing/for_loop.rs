@@ -212,7 +212,7 @@ pub fn report_iter(p: &Program, token: &[Token], ty: &Type) {
     let help = match ty.clone().auto_deref() {
         Type::Numeric(_) => {
             let end = if let [token] = token { token.kind.to_string() } else { "n".to_string() };
-            format!("use a range: `0..{end}`")
+            format!("use a range: `0..<{end}`")
         }
         Type::String => "use `.chars()` to iterate over the characters".to_string(),
         Type::Class(_, None, path, name, ..) if is_std(&path) && name == "Option" => "use `if let` to get the value".to_string(),

@@ -212,7 +212,7 @@ fn missing_values() {
     );
     check_main(
         "match O::S(O::S(1)) { O::S(O::S(0..)) => {} }",
-        &["non-exhaustive patterns: `O::N`, `O::S(O::N)` and `O::S(O::S(..=-1))` are not covered"],
+        &["non-exhaustive patterns: `O::N`, `O::S(O::N)` and `O::S(O::S(..<=-1))` are not covered"],
     );
     check_main(
         "match O::S(1) { O::S(_) => {} O::N => {} O::S(3) => {} }",

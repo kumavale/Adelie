@@ -7,7 +7,8 @@
 //!     `_`
 //!   | `mut` ? IDENTIFIER
 //!   | PatternLiteral
-//!   | RangeEnd ? ( `..` | `..=` ) RangeEnd ?
+//!   | RangeEnd ? ( `..<` | `..<=` ) RangeEnd
+//!   | RangeEnd `..`
 //!   | PathExpression ( `(` PatternFields ? `)` | `{` NamedPatternFields ? `}` ) ?
 //!   | `(` Pattern `)`
 //!   | `(` PatternFields `)`
@@ -202,7 +203,7 @@ impl<'a> Parser<'a> {
             }
             _ if self.is_pattern_path(self.idx) => {
                 let path = self.parse_pattern_path()?;
-                if matches!(self.token_kind(), TokenKind::DotDot | TokenKind::DotDotEq) {
+                if self.is_range_operator() {
                     let node = new_path_node(path, &self.tokens[begin..self.idx]);
                     let kind = self.parse_range_pattern(Some(node))?;
                     let token = &self.tokens[begin..self.idx];
@@ -226,6 +227,8 @@ impl<'a> Parser<'a> {
             TokenKind::Literal(_)
             | TokenKind::Minus
             | TokenKind::DotDot
+            | TokenKind::DotDotLt
+            | TokenKind::DotDotLe
             | TokenKind::DotDotEq
             | TokenKind::Keyword(Keyword::True | Keyword::False) => self.parse_literal_pattern()?,
             TokenKind::And | TokenKind::AndAnd => {
@@ -355,7 +358,7 @@ impl<'a> Parser<'a> {
     ) -> Option<PatternFields<'a>> {
         let mut fields = PatternFields::new(delimiter);
         while !self.eat_close(delimiter) {
-            // `..5`は、値の範囲になる
+            // `..5`は、`..<5`か`..<=5`の書き間違いになる
             if self.check(TokenKind::DotDot) && !self.is_range_end(self.idx + 1) {
                 self.bump();
                 if fields.rest.replace(fields.patterns.len()).is_some() {
@@ -431,13 +434,12 @@ impl<'a> Parser<'a> {
 
     /// 値か、値の範囲を表すパターン
     fn parse_literal_pattern(&mut self) -> Option<PatternKind<'a>> {
-        let has_begin = !matches!(self.token_kind(), TokenKind::DotDot | TokenKind::DotDotEq);
-        let begin = if has_begin {
-            Some(self.parse_pattern_literal()?)
-        } else {
+        let begin = if self.is_range_operator() {
             None
+        } else {
+            Some(self.parse_pattern_literal()?)
         };
-        if !matches!(self.token_kind(), TokenKind::DotDot | TokenKind::DotDotEq) {
+        if !self.is_range_operator() {
             return begin.map(|node| PatternKind::Literal(Box::new(node)));
         }
         self.parse_range_pattern(begin)
@@ -451,15 +453,20 @@ impl<'a> Parser<'a> {
         ) || self.is_pattern_path(idx)
     }
 
-    /// 値の範囲の、`..`か`..=`から後ろ。`begin`は、その前に書いた値
+    /// 値の範囲の、`..<`か`..<=`か`..`から後ろ。`begin`は、その前に書いた値
     fn parse_range_pattern(&mut self, begin: Option<Node<'a>>) -> Option<PatternKind<'a>> {
-        let is_inclusive = self.check(TokenKind::DotDotEq);
-        self.bump();
+        let operator = self.idx;
+        let is_open = self.eat(TokenKind::DotDot);
+        if !is_open {
+            self.bump();
+        }
         let has_end = self.is_range_end(self.idx);
-        if !has_end && (is_inclusive || begin.is_none()) {
+        if !has_end && (!is_open || begin.is_none()) {
             e0000(self.prev(), "the end of the range is missing");
             return None;
         }
+        // `1..`には終わりがない
+        let is_inclusive = has_end && self.is_inclusive_range(operator);
         let end_idx = self.idx;
         let end = match self.token_kind() {
             _ if !has_end => None,

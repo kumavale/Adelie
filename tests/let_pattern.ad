@@ -114,7 +114,7 @@ fn matches() {
 
 fn loops() {
     for (a, b) in [(1, "a"), (2, "b")] { print!("{a}{b} "); }
-    for (a, (b, c)) in (0..3).zip([1.5, 2.5].iter().zip(["x", "y", "z"].iter())) {
+    for (a, (b, c)) in (0..<3).zip([1.5, 2.5].iter().zip(["x", "y", "z"].iter())) {
         print!("{a}{b}{c} ");
     }
     // .NETの`IEnumerable`
@@ -124,12 +124,12 @@ fn loops() {
         if x > m { (i, x) } else { (j, m) }
     });
     assert_eq!((1, 9), max);
-    assert_eq!(40, (0..5).zip(1..9).map(|(a, b)| a * b).sum());
-    let mut numbers = (0..3).enumerate();
+    assert_eq!(40, (0..<5).zip(1..<9).map(|(a, b)| a * b).sum());
+    let mut numbers = (0..<3).enumerate();
     assert_eq!((0, 0), numbers.next().unwrap());
     // 短い方に合わせて終わる
-    assert_eq!(0, (0..0).zip(0..5).count());
-    assert_eq!(2, (0..5).zip(0..2).count());
+    assert_eq!(0, (0..<0).zip(0..<5).count());
+    assert_eq!(2, (0..<5).zip(0..<2).count());
 }
 
 struct Lists { a: Vec<i32>, b: Vec<i32>, n: i32 }

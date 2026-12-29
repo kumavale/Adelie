@@ -582,7 +582,7 @@ impl Reader {
     /// `count`桁の整数
     fn number(&mut self, count: i32) -> Option<i32> {
         let mut value = 0;
-        for _ in 0..count {
+        for _ in 0..<count {
             value = value * 10 + self.next().filter(|c| c.is_ascii_digit())? as i32 - '0' as i32;
         }
         Some(value)

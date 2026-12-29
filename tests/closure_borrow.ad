@@ -38,7 +38,7 @@ fn find(commands: &Vec<Command>, name: string) -> &Command {
 }
 fn max<T>(items: &Vec<T>, less: fn(&T, &T) -> bool) -> &T {
     let mut result = 0;
-    for i in 1..items.len() { if less(&items[result], &items[i]) { result = i; } }
+    for i in 1..<items.len() { if less(&items[result], &items[i]) { result = i; } }
     &items[result]
 }
 fn adder(n: &i32) -> fn(i32) -> i32 { let n = *n; |x| x + n }
@@ -169,7 +169,7 @@ fn moved() {
     assert_eq!((fs[0](), old.len()), (0, 2));
 
     let mut lengths = Vec::new();
-    for i in 0..3 {
+    for i in 0..<3 {
         let v = vec(i, i);
         let len = || v.len();
         lengths.push(len() + i);

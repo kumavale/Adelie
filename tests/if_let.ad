@@ -52,7 +52,7 @@ fn if_let() {
     assert_eq!(x, Some(3));
 
     if let Point { x, y: 2 } = (Point { x: 1, y: 2 }) { assert_eq!(x, 1); } else { panic!(); }
-    if let 1 | 2 | 5..=9 = x.unwrap() { panic!(); }
+    if let 1 | 2 | 5..<=9 = x.unwrap() { panic!(); }
     if let "a" = "b" { panic!(); }
 
     // 値が入っているかどうかを、分岐ごとに調べる

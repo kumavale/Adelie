@@ -323,6 +323,33 @@ impl<'a> Parser<'a> {
         self.at(self.idx - 1..self.idx)
     }
 
+    /// 次のトークンが、値の範囲を表す記号か。使えない`..=`も、書き方を案内するために含める
+    fn is_range_operator(&self) -> bool {
+        matches!(
+            self.token_kind(),
+            TokenKind::DotDot | TokenKind::DotDotLt | TokenKind::DotDotLe | TokenKind::DotDotEq
+        )
+    }
+
+    /// 終わりの値の前にある、`idx`番目の記号が、終わりを含む範囲を表すか。`..<`と`..<=`以外は、書き方を報告する
+    fn is_inclusive_range(&self, idx: usize) -> bool {
+        let at = self.at(idx..=idx);
+        match self.tokens[idx].kind {
+            TokenKind::DotDotLt => false,
+            TokenKind::DotDotLe => true,
+            TokenKind::DotDotEq => {
+                e0000(at, "`..=` cannot be used for a range");
+                at.help("write `..<=` to include the end");
+                true
+            }
+            _ => {
+                e0000(at, "`..` does not show whether the range includes its end");
+                at.help("write `..<` to exclude the end, or `..<=` to include it");
+                false
+            }
+        }
+    }
+
     fn token_kind(&self) -> &'a TokenKind {
         &self.tokens[self.idx].kind
     }

@@ -696,9 +696,9 @@ fn describe(p: &Program, kind: &Kind, ty: &Type, fields: Vec<String>) -> String 
         Kind::Range(begin, end) if begin == end => describe_value(*begin),
         Kind::Range(begin, end) => match bounds(ty) {
             Some((min, max)) if *begin == min && *end == max => "_".to_string(),
-            Some((min, _)) if *begin == min => format!("..={}", describe_value(*end)),
+            Some((min, _)) if *begin == min => format!("..<={}", describe_value(*end)),
             Some((_, max)) if *end == max => format!("{}..", describe_value(*begin)),
-            _ => format!("{}..={}", describe_value(*begin), describe_value(*end)),
+            _ => format!("{}..<={}", describe_value(*begin), describe_value(*end)),
         },
         Kind::Constant(value) => value.clone(),
         Kind::Opaque => "_".to_string(),

@@ -85,9 +85,9 @@ fn values() {
             "test.ad:2:1\n",
         ],
     );
-    check_main("for i in 0..3 { break \ni; }", &[only_loop, "2:1\n"]);
+    check_main("for i in 0..<3 { break \ni; }", &[only_loop, "2:1\n"]);
     check_main(
-        "'a: for _ in 0..3 { loop { break 'a \n1 + 2; } }",
+        "'a: for _ in 0..<3 { loop { break 'a \n1 + 2; } }",
         &[only_loop, "test.ad:2:1\n"],
     );
     check_main(

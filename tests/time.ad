@@ -25,7 +25,7 @@ fn duration() {
     assert_eq!((long - long, Duration::from_secs(1).saturating_sub(long)), (Duration::default(), Duration::from_nanos(0)));
     assert_eq!(long.saturating_sub(Duration::from_secs(1)).as_millis(), 2020);
     let mut total = Duration::default();
-    for _ in 0..3 { total += Duration::from_micros(500); }
+    for _ in 0..<3 { total += Duration::from_micros(500); }
     assert_eq!((total.as_micros(), Duration::from_secs_f64(0.0015) == total), (1500, true));
     assert_eq!((Duration::from_secs_f64(0.0).as_nanos(), Duration::from_secs_f64(1000000000.0).as_secs()), (0, 1000000000));
     let texts = [0i64, 5, 999, 1000, 1050, 1500000, 20000000, 1000000000, 90500000000, 3600000000001]
@@ -132,7 +132,7 @@ fn dates() {
     for (year, month, day) in [(2027, 2, 29), (2026, 0, 1), (2026, 13, 1), (2026, 1, 0), (2026, 4, 31), (0, 1, 1), (10000, 1, 1), (-1, 1, 1)] {
         assert!(Date::from_ymd(year, month, day).is_none());
     }
-    let days = (0..7).map(|i| format!("{:?}", date(2026, 12, 28).add_days(i).weekday())).collect();
+    let days = (0..<7).map(|i| format!("{:?}", date(2026, 12, 28).add_days(i).weekday())).collect();
     assert_eq!(days.join(" "), "Monday Tuesday Wednesday Thursday Friday Saturday Sunday");
 
     assert_eq!(leap.at_utc(23, 59, 58).unwrap().to_string(), "2028-02-29T23:59:58Z");

@@ -45,7 +45,7 @@ let b = -1 as u32;  // compile error
 
 ```rust
 fn is_digit(byte: u8) -> bool {
-    matches!(byte, b'0'..=b'9')
+    matches!(byte, b'0'..<=b'9')
 }
 fn main() {
     println!("{} {}", b'a', is_digit(b'5'));  // 97 True
@@ -199,7 +199,7 @@ You can also assign the values to variables that are already declared. The right
 ```rust
 fn main() {
     let (mut a, mut b) = (0, 1);
-    for _ in 0..10 {
+    for _ in 0..<10 {
         (a, b) = (b, a + b);
     }
     println!(a);  // 55

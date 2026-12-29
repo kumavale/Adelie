@@ -57,8 +57,8 @@ fn main() {
 }
 fn check(age: i32) -> Result<i32, AgeError> {
     match age {
-        ..0 => Err(AgeError::Negative),
-        0..=150 => Ok(age),
+        ..<0 => Err(AgeError::Negative),
+        0..<=150 => Ok(age),
         _ => Err(AgeError::TooLarge(age)),
     }
 }

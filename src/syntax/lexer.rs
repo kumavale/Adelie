@@ -50,6 +50,8 @@ const SYMBOLS: &[(&str, TokenKind)] = &[
     ("?", TokenKind::Question),
     ("@", TokenKind::At),
     ("...", TokenKind::DotDotDot),
+    ("..<=", TokenKind::DotDotLe),
+    ("..<", TokenKind::DotDotLt),
     ("..=", TokenKind::DotDotEq),
     ("..", TokenKind::DotDot),
     (".", TokenKind::Dot),
@@ -329,7 +331,7 @@ impl Lexer {
         }
         let mut num = self.read_digits(radix);
         if radix == 10 {
-            // `1.max(2)`は、整数のメソッドの呼び出しになる。`1..=9`は、整数の範囲になる
+            // `1.max(2)`は、整数のメソッドの呼び出しになる。`1..<=9`は、整数の範囲になる
             let is_integer = self
                 .peek(1)
                 .is_some_and(|c| c.is_ascii_alphabetic() || matches!(c, '_' | '.'));

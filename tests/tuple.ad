@@ -47,7 +47,7 @@ fn places() {
     // `1.0`は、小数にならない
     let n = ((1, 2), (3, 4));
     assert_eq!(5, n.0.1 + n.1.0);
-    for i in n.0.0..n.1.1 { print!("{i}"); }
+    for i in n.0.0..<n.1.1 { print!("{i}"); }
     println!("");
 
     let mut t = (1, 2.5);
@@ -204,7 +204,7 @@ fn exchange(pair: &mut Pair, n: &mut i32) { (pair.a, *n) = (*n, pair.a); }
 /// 複数の場所への代入
 fn assign() {
     let (mut a, mut b) = (0i64, 1i64);
-    for _ in 0..50 { (a, b) = (b, a + b); }
+    for _ in 0..<50 { (a, b) = (b, a + b); }
     assert_eq!((12586269025, 20365011074), (a, b));
 
     let x;

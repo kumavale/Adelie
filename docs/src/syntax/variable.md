@@ -148,7 +148,7 @@ fn main() {
     let _second = 2;
     println!(first);  // 1
 
-    for _ in 0..2 {
+    for _ in 0..<2 {
         println!("Hello");
     }
 }

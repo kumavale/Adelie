@@ -481,7 +481,7 @@ fn moved_variable() {
         &["use of moved value: `a`", &expect("s.0")],
     );
     check_main(
-        "let it = (0..2).map(|i| i + a.x); take(a); println!(it.sum());",
+        "let it = (0..<2).map(|i| i + a.x); take(a); println!(it.sum());",
         &["use of moved value: `a`", &expect("it")],
     );
     check(

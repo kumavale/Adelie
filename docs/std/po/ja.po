@@ -3859,8 +3859,8 @@ msgid "[`Step`](#step)"
 msgstr "[`Step`](#step)"
 
 #: src/iter.md
-msgid "Types that can be used in ranges such as `a..b` and `a..=b`."
-msgstr "`a..b`や`a..=b`のような範囲で使える型です。"
+msgid "Types that can be used in ranges such as `a..<b` and `a..<=b`."
+msgstr "`a..<b`や`a..<=b`のような範囲で使える型です。"
 
 #: src/iter.md
 msgid "`Iterator`"
@@ -5185,16 +5185,16 @@ msgid "[`Range`](#range)"
 msgstr "[`Range`](#range)"
 
 #: src/ops.md
-msgid "The range `start..end`, which does not include `end`."
-msgstr "`end`を含まない範囲、`start..end`です。"
+msgid "The range `start..<end`, which does not include `end`."
+msgstr "`end`を含まない範囲、`start..<end`です。"
 
 #: src/ops.md
 msgid "[`RangeInclusive`](#rangeinclusive)"
 msgstr "[`RangeInclusive`](#rangeinclusive)"
 
 #: src/ops.md
-msgid "The range `start..=end`, which includes `end`."
-msgstr "`end`を含む範囲、`start..=end`です。"
+msgid "The range `start..<=end`, which includes `end`."
+msgstr "`end`を含む範囲、`start..<=end`です。"
 
 #: src/ops.md
 msgid "`Drop`"
@@ -5418,8 +5418,8 @@ msgid "`RangeInclusive::new`"
 msgstr "`RangeInclusive::new`"
 
 #: src/ops.md
-msgid "Creates the same range as `start..=end`."
-msgstr "`start..=end`と同じ範囲を作ります。"
+msgid "Creates the same range as `start..<=end`."
+msgstr "`start..<=end`と同じ範囲を作ります。"
 
 #: src/ops.md
 msgid "`RangeInclusive::rev`"
@@ -5664,8 +5664,8 @@ msgid "[`range`](#range)"
 msgstr "[`range`](#range)"
 
 #: src/random.md
-msgid "Returns a value in `range`, which is a range of integers, floating-point numbers or `char`s, such as `1..=6` and `0.0..1.0`. Every value is equally likely."
-msgstr "`range`の中の値を返します。`range`は、`1..=6`や`0.0..1.0`のような、整数、浮動小数点数、`char`の範囲です。どの値も、同じ確率で選ばれます。"
+msgid "Returns a value in `range`, which is a range of integers, floating-point numbers or `char`s, such as `1..<=6` and `0.0..<1.0`. Every value is equally likely."
+msgstr "`range`の中の値を返します。`range`は、`1..<=6`や`0.0..<1.0`のような、整数、浮動小数点数、`char`の範囲です。どの値も、同じ確率で選ばれます。"
 
 #: src/random.md
 msgid "[`chance`](#chance)"
@@ -8620,6 +8620,10 @@ msgstr "\"adelie\""
 #: src/primitive/string.md
 msgid "// Some(de)\n"
 msgstr "// Some(de)\n"
+
+#: src/primitive/string.md
+msgid "// Some(del)\n"
+msgstr "// Some(del)\n"
 
 #: src/primitive/string.md
 msgid "`string::parse`"

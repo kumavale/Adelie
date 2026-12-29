@@ -83,7 +83,7 @@ fn names() {
     let temporary_2 = 3;
     let temporary_3 = 4;
     let mut sum = 0;
-    for x in temporary_0..=make_point(temporary_3).sum() { sum += x; }
+    for x in temporary_0..<=make_point(temporary_3).sum() { sum += x; }
     match make_point(sum) { Point { x, y } => assert_eq!(x + y, 91) }
     assert_eq!(temporary_0 * 1000 + temporary_1 * 100 + temporary_2 * 10 + temporary_3, 1234);
 }

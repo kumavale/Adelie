@@ -117,7 +117,7 @@ mod nested {
     pub fn check() {
         assert_eq!(41, once(once(once(once(once(once(once(once(once(once(1)))))))))).a());
         assert_eq!(13, both(both(both(1))).a());
-        let items = (0..3)
+        let items = (0..<3)
             .skip(0).skip(0).skip(0).skip(0).skip(0).skip(0).skip(0).skip(0).skip(0).skip(0)
             .map(|x| x + 1).map(|x| x + 1).map(|x| x + 1).map(|x| x + 1).map(|x| x + 1)
             .map(|x| x + 1).map(|x| x + 1).map(|x| x + 1).map(|x| x + 1).map(|x| x + 1)

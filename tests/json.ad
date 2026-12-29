@@ -233,7 +233,7 @@ fn syntax_errors() {
 
     // 深すぎるものは、スタックが足りなくなる前にエラーにする
     let mut deep = "0";
-    for _ in 0..64 { deep = "[" + deep + "]"; }
+    for _ in 0..<64 { deep = "[" + deep + "]"; }
     assert_eq!(deep, convert::<Value>(deep));
     assert!(json::parse::<Value>("[" + deep + "]").is_err());
     assert!(json::parse::<Value>(System::String::.ctor('[', 1000000)).is_err());

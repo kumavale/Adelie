@@ -297,9 +297,9 @@ fn check_range(p: &Program, node: &Node, (ty, value): &Value) -> Option<()> {
         e0000(at, &format!("this calculation overflows `{ty}`"));
         // `i128`の範囲を超えた値は、正確には分からない
         at.help(&if *num == i128::MAX {
-            format!("the range of `{ty}` is `{min}..={max}`")
+            format!("the range of `{ty}` is `{min}..<={max}`")
         } else {
-            format!("the result is `{num}`, but the range of `{ty}` is `{min}..={max}`")
+            format!("the result is `{num}`, but the range of `{ty}` is `{min}..<={max}`")
         });
         return None;
     }

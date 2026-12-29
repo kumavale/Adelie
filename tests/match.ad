@@ -41,10 +41,10 @@ fn color_name(color: Color) -> string {
 
 fn size(n: i32) -> string {
     match n {
-        ..=-1 => "negative",
+        ..<=-1 => "negative",
         0 => "zero",
-        1..=9 => "small",
-        10..100 => "medium",
+        1..<=9 => "small",
+        10..<100 => "medium",
         x if x == 500 => "five hundred",
         _ => "large",
     }
@@ -52,17 +52,17 @@ fn size(n: i32) -> string {
 
 fn all_ranges(n: i64) -> i32 {
     match n {
-        ..-1 => 0,
+        ..<-1 => 0,
         -1 => 1,
-        0..5000000000 => 2,
+        0..<5000000000 => 2,
         5000000000.. => 3,
     }
 }
 
 fn letter(c: char) -> i32 {
     match c {
-        'a'..='z' | 'A'..='Z' => 1,
-        '0'..='9' => 2,
+        'a'..<='z' | 'A'..<='Z' => 1,
+        '0'..<='9' => 2,
         '\n' | ' ' => 3,
         'あ' => 4,
         _ => 5,
@@ -82,9 +82,9 @@ fn float(x: f64) -> string {
     match x {
         0.0 => "zero",
         -1.5 => "minus",
-        0.0..1.0 => "small",
+        0.0..<1.0 => "small",
         1.0.. => "large",
-        ..0.0 => "negative",
+        ..<0.0 => "negative",
         _ => "not a number",
     }
 }
@@ -199,14 +199,14 @@ fn items(count: i32) -> Items {
     Items { values, others, count }
 }
 
-/// `n @ 1..=9`
+/// `n @ 1..<=9`
 fn describe(n: i32) -> string {
     match n {
         0 => "zero",
-        d @ 1..=9 => format!("digit {d}"),
+        d @ 1..<=9 => format!("digit {d}"),
         n @ (10 | 20) => format!("round {n}"),
         n @ 30 | n @ 40 if n > 35 => format!("large {n}"),
-        mut n @ ..0 => { n = -n; format!("minus {n}") }
+        mut n @ ..<0 => { n = -n; format!("minus {n}") }
         _ => "other",
     }
 }
@@ -216,7 +216,7 @@ enum Token { Number(i32), Name { text: string }, End }
 
 fn next(token: Token) -> Token {
     match token {
-        small @ Token::Number(1..=5) => small,
+        small @ Token::Number(1..<=5) => small,
         Token::Name { text: x @ ("x" | "y") } => Token::Name { text: x + "!" },
         end @ (Token::End | Token::Number(_)) => end,
         Token::Name { text: _ } => Token::End,
@@ -236,12 +236,12 @@ fn at_patterns() {
     let mut found = Some(Vec::from([1]));
     match &mut found { some @ Some(_) => { *some = None; } None => {} }
     assert!(found.is_none());
-    if let c @ 'a'..='z' = 'q' { assert_eq!(c, 'q'); } else { panic!("unreachable"); }
-    assert!(matches!(5, n @ 1..=9 if n > 4));
+    if let c @ 'a'..<='z' = 'q' { assert_eq!(c, 'q'); } else { panic!("unreachable"); }
+    assert!(matches!(5, n @ 1..<=9 if n > 4));
 
     let whole @ (_, _) = (1, 2);
     assert_eq!(whole, (1, 2));
-    let mut n @ 1..=9 = 5 else { panic!("unreachable") };
+    let mut n @ 1..<=9 = 5 else { panic!("unreachable") };
     n += 1;
     assert_eq!(n, 6);
     let mut sum = 0;

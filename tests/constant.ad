@@ -98,9 +98,9 @@ fn kind(n: i32) -> string {
     match n {
         WIDTH => "width",
         HEIGHT | AREA => "other size",
-        0..WIDTH => "small",
-        Point::LIMIT..=20 => "large",
-        i32::MIN..0 => "negative",
+        0..<WIDTH => "small",
+        Point::LIMIT..<=20 => "large",
+        i32::MIN..<0 => "negative",
         i32::MAX => "max",
         _ => "other",
     }
@@ -193,9 +193,9 @@ fn main() {
     assert_eq!(("small", "large", "negative"), (kind(1), kind(10), kind(-5)));
     assert_eq!(("max", "other"), (kind(i32::MAX), kind(9)));
     assert!(matches!("Adelie!", NAME));
-    assert!(matches!(0.25, ..=RATE));
+    assert!(matches!(0.25, ..<=RATE));
     assert!(matches!(DEFAULT, DEFAULT));
-    assert!(matches!((3, 'x'), (WIDTH, 'a'..=LETTER)));
+    assert!(matches!((3, 'x'), (WIDTH, 'a'..<=LETTER)));
     assert!(matches!(Some(3), Some(WIDTH..)));
 
     // ブロックの中の定数は、そのブロックの中だけで、宣言より前でも使える

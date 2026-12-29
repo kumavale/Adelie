@@ -66,7 +66,7 @@
 //! TryExpression :
 //!     Expression `?`
 //! RangeExpression :
-//!     Expression ( `..` | `..=` ) Expression
+//!     Expression ( `..<` | `..<=` ) Expression
 //! BorrowExpression :
 //!     ( `&` | `&&` ) Expression
 //! DereferenceExpression :
@@ -102,7 +102,7 @@
 //! 演算子の優先順位は、低い順に次のようになる。`=`と`+=`などは右から、比較と`+`などは左から順に結び付く
 //!
 //! 1. `=` `+=` `-=` `*=` `/=` `%=` `&=` `|=` `^=` `<<=` `>>=`
-//! 2. `..` `..=`
+//! 2. `..<` `..<=`
 //! 3. `||`
 //! 4. `&&`
 //! 5. `==` `!=`
@@ -186,10 +186,10 @@ impl<'a> Parser<'a> {
         self.parse_assign_rest(begin, node)
     }
 
-    /// `begin..end`か`begin..=end`。それ以外の場合は、`||`より優先順位の高い式
+    /// `begin..<end`か`begin..<=end`。それ以外の場合は、`||`より優先順位の高い式
     pub(super) fn parse_range(&mut self) -> Node<'a> {
         let begin_idx = self.idx;
-        let begin = if matches!(self.token_kind(), TokenKind::DotDot | TokenKind::DotDotEq) {
+        let begin = if self.is_range_operator() {
             e0000(self.here(), "the start of the range is missing");
             new_empty_node()
         } else {
@@ -198,12 +198,12 @@ impl<'a> Parser<'a> {
         self.parse_range_rest(begin_idx, begin)
     }
 
-    /// `begin`の後ろの、`..`か`..=`
+    /// `begin`の後ろの、`..<`か`..<=`
     fn parse_range_rest(&mut self, begin_idx: usize, begin: Node<'a>) -> Node<'a> {
-        if !matches!(self.token_kind(), TokenKind::DotDot | TokenKind::DotDotEq) {
+        if !self.is_range_operator() {
             return begin;
         }
-        let is_inclusive = self.check(TokenKind::DotDotEq);
+        let operator = self.idx;
         self.bump();
         let is_end = matches!(
             self.token_kind(),
@@ -214,6 +214,7 @@ impl<'a> Parser<'a> {
             e0000(self.prev(), "the end of the range is missing");
             return new_empty_node();
         }
+        let is_inclusive = self.is_inclusive_range(operator);
         let end = self.parse_logical_or();
         new_range_node(begin, end, is_inclusive, &self.tokens[begin_idx..self.idx])
     }

@@ -95,7 +95,7 @@ impl<T> Vec<T> {
     ///
     /// ```rust
     /// let mut v = Vec::from([1, 2]);
-    /// v.extend(3..=5);
+    /// v.extend(3..<=5);
     /// v.extend(Vec::from([6]).into_iter());
     /// println!("{v:?}");  // [1, 2, 3, 4, 5, 6]
     /// ```
@@ -114,7 +114,7 @@ impl<T> Vec<T> {
     /// ```
     pub fn retain(&mut self, f: fn(&T) -> bool) {
         let mut keeps = Vec::new();
-        for i in 0..self.len() { keeps.push(f(&self[i])); }
+        for i in 0..<self.len() { keeps.push(f(&self[i])); }
         rt::vec::take_out(self, &keeps);
     }
 
@@ -147,7 +147,7 @@ impl<T> Vec<T> {
     /// ```
     pub fn sort_by_key<K: Ord>(&mut self, key: fn(&T) -> K) {
         let mut keys = Vec::new();
-        for i in 0..self.len() { keys.push(key(&self[i])); }
+        for i in 0..<self.len() { keys.push(key(&self[i])); }
         slice::sort_by_keys(self, keys);
     }
 }
@@ -177,7 +177,7 @@ impl<T: Eq> Vec<T> {
     pub fn dedup(&mut self) {
         let mut keeps = Vec::new();
         let mut last = 0;
-        for i in 0..self.len() {
+        for i in 0..<self.len() {
             let is_kept = i == 0 || !self[i].eq(&self[last]);
             if is_kept { last = i; }
             keeps.push(is_kept);

@@ -581,10 +581,10 @@ fn main() {
 
     let mut bytes = include_bytes!("bytes.bin");
     assert_eq!(bytes.len(), 256);
-    for i in 0..256 { assert_eq!(bytes[i] as i32, i); }
+    for i in 0..<256 { assert_eq!(bytes[i] as i32, i); }
     // 毎回、新しい値になる
     bytes[0] = 1u8;
-    for _ in 0..2 { assert_eq!(include_bytes!("bytes.bin")[0], 0u8); }
+    for _ in 0..<2 { assert_eq!(include_bytes!("bytes.bin")[0], 0u8); }
     assert_eq!(include_bytes!("empty.txt").len(), 0);
 
     let app = App { files: include_dir!("ui"), icon: include_bytes!("./ui/../bytes.bin") };
@@ -1189,20 +1189,20 @@ fn panic_messages_of_time() {
 fn panic_messages_of_random() {
     for (i, (call, message)) in [
         (
-            "random::range(5..5)",
-            "cannot choose a value from the range `5..5`",
+            "random::range(5..<5)",
+            "cannot choose a value from the range `5..<5`",
         ),
         (
-            "random::range(2..=1)",
-            "cannot choose a value from the range `2..=1`",
+            "random::range(2..<=1)",
+            "cannot choose a value from the range `2..<=1`",
         ),
         (
-            "random::range(0.0 / 0.0..1.0)",
-            "cannot choose a value from the range `NaN..1`",
+            "random::range(0.0 / 0.0..<1.0)",
+            "cannot choose a value from the range `NaN..<1`",
         ),
         (
-            "random::range(0.0..1.0 / 0.0)",
-            "cannot choose a value from the range `0..Infinity`",
+            "random::range(0.0..<1.0 / 0.0)",
+            "cannot choose a value from the range `0..<Infinity`",
         ),
         (
             "random::chance(1.5)",
@@ -1229,8 +1229,8 @@ fn panic_messages_of_random() {
     }
     check_panic_at(
         "panic_random_method",
-        "let mut rng = std::random::Rng::new();\n    rng.range('b'..'a');",
-        "cannot choose a value from the range `b..a`",
+        "let mut rng = std::random::Rng::new();\n    rng.range('b'..<'a');",
+        "cannot choose a value from the range `b..<a`",
         "3:9",
     );
 }
@@ -1310,9 +1310,9 @@ fn panic_messages_of_unwrap() {
     );
     check_panic_at(
         "panic_step_by",
-        "(0..3).step_by(0);",
+        "(0..<3).step_by(0);",
         "the step of `step_by` must be positive",
-        "2:12",
+        "2:13",
     );
 }
 

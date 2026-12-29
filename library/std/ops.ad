@@ -234,7 +234,7 @@ impl Not for bool { fn not(self) -> bool { !self } }
 /// 2つの文字列をつなげる
 impl Add for string { fn add(self, other: string) -> string { self + other } }
 
-/// The range `start..end`, which does not include `end`.
+/// The range `start..<end`, which does not include `end`.
 ///
 /// If the type of the values implements [`Step`](iter.md#step), it is an
 /// [iterator](../syntax/iterator.html#ranges).
@@ -246,7 +246,7 @@ pub struct Range<T> {
     pub end: T,
 }
 
-/// The range `start..=end`, which includes `end`.
+/// The range `start..<=end`, which includes `end`.
 ///
 /// If the type of the values implements [`Step`](iter.md#step), it is an
 /// [iterator](../syntax/iterator.html#ranges).
@@ -264,7 +264,7 @@ impl<T> Range<T> {
 }
 
 impl<T> RangeInclusive<T> {
-    /// Creates the same range as `start..=end`.
+    /// Creates the same range as `start..<=end`.
     pub fn new(start: T, end: T) -> RangeInclusive<T> {
         RangeInclusive { start, end, is_empty: false }
     }
@@ -273,10 +273,34 @@ impl<T> RangeInclusive<T> {
     pub fn rev(self) -> Rev<RangeInclusive<T>> { Rev::new(self) }
 }
 
+/// 値の範囲の型
+pub(crate) trait Bounds {
+    type Item;
+
+    /// 最初と最後の値と、最後の値を含むか
+    fn bounds(self) -> (Self::Item, Self::Item, bool);
+}
+
+impl<T> Bounds for Range<T> {
+    type Item = T;
+    fn bounds(self) -> (T, T, bool) {
+        let Range { start, end } = self;
+        (start, end, false)
+    }
+}
+
+impl<T> Bounds for RangeInclusive<T> {
+    type Item = T;
+    fn bounds(self) -> (T, T, bool) {
+        let RangeInclusive { start, end, .. } = self;
+        (start, end, true)
+    }
+}
+
 impl<T: Debug> Debug for Range<T> {
     fn fmt(&self, f: &mut Formatter) {
         self.start.fmt(f);
-        f.write_str("..");
+        f.write_str("..<");
         self.end.fmt(f);
     }
 }
@@ -284,7 +308,7 @@ impl<T: Debug> Debug for Range<T> {
 impl<T: Debug> Debug for RangeInclusive<T> {
     fn fmt(&self, f: &mut Formatter) {
         self.start.fmt(f);
-        f.write_str("..=");
+        f.write_str("..<=");
         self.end.fmt(f);
     }
 }

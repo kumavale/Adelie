@@ -41,7 +41,7 @@ fn main() {
     let name = match day {
         0 => "Sunday",
         6 => "Saturday",
-        1..=5 => "weekday",
+        1..<=5 => "weekday",
         _ => panic!("invalid day"),
     };
     println!(name);  // Saturday
@@ -71,10 +71,10 @@ There are three kinds of loops: `for`, `while` and `loop`.
 
 ```rust
 fn main() {
-    for i in 0..3 {
+    for i in 0..<3 {
         println!(i);  // 0 1 2
     }
-    for c in 'a'..='c' {
+    for c in 'a'..<='c' {
         println!(c);  // a b c
     }
 
@@ -91,8 +91,8 @@ You can write the following values after `in`.
 
 | Notation                 | Value of the variable                                                                                  |
 | :----------------------- | :----------------------------------------------------------------------------------------------------- |
-| `a..b`                   | From `a` up to, but not including, `b`. If `a` is greater than or equal to `b`, the body never runs    |
-| `a..=b`                  | From `a` to `b`, including `b`                                                                         |
+| `a..<b`                  | From `a` up to, but not including, `b`. If `a` is greater than or equal to `b`, the body never runs    |
+| `a..<=b`                 | From `a` to `b`, including `b`                                                                         |
 | [Iterators](iterator.md) | The values taken out of a type that implements `Iterator`                                              |
 | `&v`, `&mut v`           | References to the elements of the array or the `Vec`                                                   |
 | `v`                      | The elements of the array or the `Vec`. `v` is [moved](ownership.md), so it cannot be used afterwards  |
@@ -107,7 +107,7 @@ You can write the following values after `in`.
 ```rust
 fn main() {
     let mut scores = Vec::new();
-    for i in 1..=3 {
+    for i in 1..<=3 {
         scores.push(i * 10);
     }
     for score in &mut scores {
@@ -138,7 +138,7 @@ fn main() {
     for Point { x, y } in &points {
         println!("{}, {}", x, y);
     }
-    for _ in 0..3 {
+    for _ in 0..<3 {
         print!("!");
     }
     println!();  // !!!
@@ -176,7 +176,7 @@ fn main() {
 
 ```rust
 fn main() {
-    for i in 0..10 {
+    for i in 0..<10 {
         if i % 2 == 0 { continue; }
         if i > 5 { break; }
         println!(i);  // 1 3 5
@@ -189,8 +189,8 @@ In nested loops, they apply to the innermost one. To apply them to an outer loop
 ```rust
 fn main() {
     // The prime numbers less than 20
-    'next: for n in 2..20 {
-        for i in 2..n {
+    'next: for n in 2..<20 {
+        for i in 2..<n {
             if n % i == 0 { continue 'next; }
         }
         println!(n);  // 2 3 5 7 11 13 17 19

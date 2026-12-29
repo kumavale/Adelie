@@ -452,7 +452,7 @@ pub enum NodeKind<'a> {
         arm: Box<Arm<'a>>,
         loop_seq: usize,
     },
-    /// `begin..end`か`begin..=end`
+    /// `begin..<end`か`begin..<=end`
     Range {
         begin: Box<Node<'a>>,
         end: Box<Node<'a>>,

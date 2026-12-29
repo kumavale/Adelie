@@ -49,8 +49,8 @@ fn noisy(n: i32) {
 
 fn loops() {
     let mut sum = 0;
-    for i in 0..9 {
-        let (Some(1..=3 | 5)) = Some(i) else { continue; };
+    for i in 0..<9 {
+        let (Some(1..<=3 | 5)) = Some(i) else { continue; };
         sum += i;
     }
     assert_eq!(11, sum);

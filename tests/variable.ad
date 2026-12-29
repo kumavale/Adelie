@@ -34,7 +34,7 @@ fn ignore_value() {
 // 名前が`_`で始まる変数と、仮引数は、使わなくてもよい
 fn unused(a: i32, (b, c): (i32, i32)) -> i32 {
     let _a = 1;
-    for _i in 0..2 {}
+    for _i in 0..<2 {}
     let f = |x: i32, (y, z): (i32, i32)| 1;
     let count = 1;
     println!("{count}");

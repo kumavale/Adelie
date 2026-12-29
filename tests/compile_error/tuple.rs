@@ -181,9 +181,9 @@ fn patterns() {
     );
     check_main(
         "match (1, true) { (0, _) => (), (_, true) => () }",
-        &["`(..=-1, false)` and `(1.., false)` are not covered"],
+        &["`(..<=-1, false)` and `(1.., false)` are not covered"],
     );
-    check_main("match (1,) { (0,) => () }", &["`(..=-1,)` and `(1..,)`"]);
+    check_main("match (1,) { (0,) => () }", &["`(..<=-1,)` and `(1..,)`"]);
     check_main("let (a, \na) = (1, 2);", &["the variable `a` is declared"]);
     for closure in ["|(a, b)| 1", "|(a, ..)| 1"] {
         check_main(
@@ -233,7 +233,7 @@ fn let_patterns() {
     );
     check_main(
         "let (0, x) = (1, 2);",
-        &["but `(..=-1, _)` and `(1.., _)` are not covered"],
+        &["but `(..<=-1, _)` and `(1.., _)` are not covered"],
     );
     let no_value = "a pattern in `let` must have a value";
     check_main("let \n(a, b); a = 1;", &[no_value, "test.ad:2:1\n", one]);

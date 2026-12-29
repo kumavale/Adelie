@@ -24,14 +24,14 @@ fn missing_values() {
     );
     check_main(
         "match 1 { 1 => {} }",
-        &["non-exhaustive patterns: `..=0` and `2..` are not covered"],
+        &["non-exhaustive patterns: `..<=0` and `2..` are not covered"],
     );
     check_main(
-        "match 1 { ..0 => {} 1.. => {} }",
+        "match 1 { ..<0 => {} 1.. => {} }",
         &["non-exhaustive patterns: `0` is not covered"],
     );
     check_main(
-        "match 'a' { ..='a' => {} 'c'.. => {} }",
+        "match 'a' { ..<='a' => {} 'c'.. => {} }",
         &["non-exhaustive patterns: `'b'` is not covered"],
     );
     check_main(
@@ -42,7 +42,7 @@ fn missing_values() {
         ],
     );
     check_main(
-        "match 1.5 { ..=0.0 => {} 0.0.. => {} }",
+        "match 1.5 { ..<=0.0 => {} 0.0.. => {} }",
         &["non-exhaustive patterns: `_` is not covered"],
     );
     check_main(
@@ -52,7 +52,7 @@ fn missing_values() {
     check_main(
         "match p() { P { x: 0.., y: _ } => {} P { y: 5, .. } => {} }",
         &[
-            "non-exhaustive patterns: `P { x: ..=-1, y: ..=4 }` and `P { x: ..=-1, y: 6.. }` are not covered",
+            "non-exhaustive patterns: `P { x: ..<=-1, y: ..<=4 }` and `P { x: ..<=-1, y: 6.. }` are not covered",
         ],
     );
     check_main(
@@ -92,8 +92,8 @@ fn unreachable() {
         ],
     );
     check_main(
-        "match 1 { 1..=5 => {} 3 | 7 => {} _ => {} }",
-        &["unreachable pattern", "test.ad:1:35\n"],
+        "match 1 { 1..<=5 => {} 3 | 7 => {} _ => {} }",
+        &["unreachable pattern", "test.ad:1:36\n"],
     );
     check_main(
         "match 1 { 1 | 1 => {} _ => {} }",
@@ -108,11 +108,11 @@ fn unreachable() {
         &["unreachable pattern", "test.ad:1:35\n"],
     );
     check_main(
-        "match 5 { 9..=1 => {} _ => {} }",
+        "match 5 { 9..<=1 => {} _ => {} }",
         &["this range contains no values", "test.ad:1:23\n"],
     );
     check_main(
-        "match 5 { 5..5 => {} _ => {} }",
+        "match 5 { 5..<5 => {} _ => {} }",
         &["this range contains no values"],
     );
 }
@@ -219,7 +219,7 @@ fn fields() {
     // 名前を書かないと、どのフィールドかが決まらない。後ろの分岐は、読み飛ばす
     for pattern in [
         "1, y",
-        "..5, y",
+        "..<5, y",
         "y: 1, _",
         "x: P { 1, 2 }, y",
         "&x, y",
@@ -293,7 +293,7 @@ fn variables() {
     );
 }
 
-/// `n @ 1..=9`
+/// `n @ 1..<=9`
 #[test]
 fn at() {
     check_main(
@@ -314,11 +314,11 @@ fn at() {
     );
     check_main(
         "match 1 { a @ 1 => {} }",
-        &["`..=0` and `2..` are not covered"],
+        &["`..<=0` and `2..` are not covered"],
     );
     check_main(
-        "match 1 { 1..=5 => {} a @ 3 => {} _ => {} }",
-        &["unreachable pattern", "test.ad:1:35\n"],
+        "match 1 { 1..<=5 => {} a @ 3 => {} _ => {} }",
+        &["unreachable pattern", "test.ad:1:36\n"],
     );
     check_main(
         "match 1 { a @ \"x\" => {} _ => {} }",
@@ -352,8 +352,8 @@ fn types() {
         &["error[E0012]", "test.ad:1:23\n"],
     );
     check_main(
-        "match 1 { 1..='a' => {} _ => {} }",
-        &["error[E0012]", "test.ad:1:27\n"],
+        "match 1 { 1..<='a' => {} _ => {} }",
+        &["error[E0012]", "test.ad:1:28\n"],
     );
     check_main(
         "match p() { E::A => {} _ => {} }",
@@ -407,12 +407,41 @@ fn syntax() {
     );
     check_main("match 1 { + => 2 }", &["expected a pattern, found `+`"]);
     check_main(
-        "match 1 { 1..= => 2 }",
+        "match 1 { 1..<= => 2 }",
         &["the end of the range is missing"],
     );
     check_main("match 1 { .. => 2 }", &["the end of the range is missing"]);
     check_main(
-        "match \"a\" { \"a\"..\"b\" => 2 }",
+        "match 1 { 1..< => 2 }",
+        &["the end of the range is missing"],
+    );
+    // 終わりを含むかを、必ず書く
+    let ambiguous = "`..` does not show whether the range includes its end";
+    let help = "help: write `..<` to exclude the end, or `..<=` to include it";
+    check_main(
+        "match 5 { \n1..5 => {} _ => {} }",
+        &[ambiguous, help, "test.ad:2:2\n", "due to 1 previous error"],
+    );
+    check_main(
+        "match 5 { \n..5 => {} _ => {} }",
+        &[ambiguous, "test.ad:2:1\n"],
+    );
+    check(
+        "const A: i32 = 1; fn main() { match 5 { A..A => {} _ => {} } }",
+        &[ambiguous, help],
+    );
+    check_main("let (a, ..5) = (1, 2);", &[ambiguous, help]);
+    check_main(
+        "match 5 { \n1..=5 => {} _ => {} }",
+        &[
+            "`..=` cannot be used for a range",
+            "help: write `..<=` to include the end",
+            "test.ad:2:2\n",
+            "due to 1 previous error",
+        ],
+    );
+    check_main(
+        "match \"a\" { \"a\"..<\"b\" => 2 }",
         &["only numbers and characters can be used in a range"],
     );
     check_main(
@@ -543,9 +572,9 @@ fn complexity() {
 fn surrogate() {
     // サロゲートは、文字のリテラルでは書けない
     let output = check_main(
-        "match 'a' { '\\0'..='\\u{d7ff}' => {} '\\u{e000}'..='\\u{ffff}' => {} }",
+        "match 'a' { '\\0'..<='\\u{d7ff}' => {} '\\u{e000}'..<='\\u{ffff}' => {} }",
         &[
-            "non-exhaustive patterns: `U+D800..=U+DFFF` is not covered",
+            "non-exhaustive patterns: `U+D800..<=U+DFFF` is not covered",
             "help: add `_ => ..` for all the other values",
         ],
     );

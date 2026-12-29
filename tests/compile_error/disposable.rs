@@ -64,7 +64,7 @@ fn move_after_hand_over() {
         &["cannot move `x`", "test.ad:4:5\n"],
     );
     check_main(
-        "let x = new(); for i in 0..2 { if i == 1 {\nown(x); return; } new().CopyTo(x); }",
+        "let x = new(); for i in 0..<2 { if i == 1 {\nown(x); return; } new().CopyTo(x); }",
         &["cannot move `x`", "test.ad:4:5\n"],
     );
     check_main(
