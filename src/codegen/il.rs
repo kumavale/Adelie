@@ -153,8 +153,8 @@ fn ref_fn_shapes(il: &str) -> BTreeSet<&str> {
         .collect()
 }
 
-/// 参照を受け取るか返す`fn`型を表すデリゲート。
-/// `System.Func`などの型引数には参照を渡せないので、参照先の型を型引数にする
+/// `&mut T`を受け取るか返す`fn`型を表すデリゲート。
+/// `System.Func`などの型引数には.NETの参照を渡せないので、参照先の型を型引数にする
 fn write_ref_fn(writer: &mut impl Write, shape: &str) -> Result<()> {
     let mut types = shape
         .chars()

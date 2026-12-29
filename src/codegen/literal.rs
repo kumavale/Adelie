@@ -1,6 +1,6 @@
 //! リテラル、`Box`、`Vec`、配列
 
-use crate::codegen::check::{check_storable, check_type};
+use crate::codegen::check::{check_storable, push_il_checked};
 use crate::codegen::drops::Operands;
 use crate::codegen::gen_il_operand;
 use crate::codegen::inst::{IlMethod, Inst};
@@ -114,7 +114,7 @@ pub(super) fn gen_il_array(
         p.push_il(Inst::LdcI4(i as i32));
         // 配列、`dup`した配列、添字
         let item_ty = gen_il_operand(item, p, 3)?;
-        check_type(p.at(token), &ty.get_type(), &item_ty.get_type());
+        push_il_checked(p, token, &ty.get_type(), &item_ty.get_type());
         operands.push(p, &item_ty.get_type());
         p.push_il(Inst::Stelem(ty.to_ilstr()));
     }
@@ -159,7 +159,7 @@ pub(super) fn gen_il_repeat(
     p.push_il(Inst::Dup);
     let value_ty = gen_il_operand(value, p, 2)?.get_type();
     let item_ty = ty.get_type();
-    check_type(p.at(value_token), &item_ty, &value_ty);
+    push_il_checked(p, value_token, &item_ty, &value_ty);
     if !p.is_copy(&item_ty) {
         e0000(
             p.at(value_token),

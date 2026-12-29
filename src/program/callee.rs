@@ -7,7 +7,7 @@ use crate::program::function::{Function, FunctionId};
 use crate::program::il_types::{il_type_args, il_types};
 use crate::program::traits::send::{calls_on_thread, into_sent};
 use crate::program::traits::{Bound, TraitDef, interface_head};
-use crate::program::types::{RRType, Type, TypeArgs};
+use crate::program::types::{RRType, RefKind, Type, TypeArgs};
 use crate::standard::{STD_MODULE, is_std};
 use crate::syntax::ast::CONSTRUCTOR;
 use std::cell::{Cell, RefCell};
@@ -352,6 +352,11 @@ impl Callee {
             })
     }
 
+    /// `param`型の仮引数に、値の代わりに、参照先のアドレスを渡すか。.NETの関数の`in`の引数は、ILでは`&T`ではなく`T&`になる
+    pub fn takes_address(&self, param: &Type) -> bool {
+        self.is_foreign() && matches!(param, Type::Ptr(RefKind::Shared, _))
+    }
+
     /// `arg`型の値を`param`型の仮引数に渡す時の型。.NETの関数は、値を所有する型ではなく、所有しない型で受け取る
     pub fn passed_type(&self, param: &Type, arg: &RRType) -> RRType {
         if !self.is_foreign() || matches!(param, Type::Owned(_) | Type::Ptr(..)) {
@@ -482,6 +487,12 @@ impl Callee {
             .declared
             .as_ref()
             .map_or(&self.params, |declared| &declared.params);
+        if self.is_foreign() {
+            return params
+                .iter()
+                .map(|ty| ty.get_type().to_il_address())
+                .collect();
+        }
         let location = self.takes_location.then(|| RRType::new(Type::String));
         il_types(
             &self

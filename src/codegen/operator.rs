@@ -3,22 +3,23 @@
 use crate::codegen::call::{
     check_foreign, push_il_call_runtime, push_il_new_owned, push_il_owned_content, push_il_trait_fn,
 };
-use crate::codegen::check::{check_dropped, check_duplicated, check_type};
+use crate::codegen::check::{check_dropped, check_duplicated, push_il_checked};
 use crate::codegen::control::gen_il_condition;
 use crate::codegen::drops::Operands;
 use crate::codegen::field::gen_il_assign_field;
 use crate::codegen::inst::{IlField, IlMethod, Inst};
-use crate::codegen::unit::{push_il_cast_to_fn, push_il_drop_unit};
-use crate::codegen::variable::{
-    Target, gen_il_store, gen_il_store_element, push_il_deref, push_il_load_indirect,
+use crate::codegen::reference::{
+    push_il_deref, push_il_new_ref, push_il_share, push_il_shared, target_of,
 };
+use crate::codegen::unit::{push_il_cast_to_fn, push_il_drop_unit};
+use crate::codegen::variable::{Target, gen_il_store, gen_il_store_element, push_il_load_indirect};
 use crate::codegen::{gen_il, gen_il_operand, gen_il_read, gen_il_receiver, label_seq};
 use crate::error::{Location, Result, e0000, e0012, e0020, e0021, e0022, e0023, e0024, list};
 use crate::program::Program;
 use crate::program::callee::Callee;
 use crate::program::class::ClassKind;
 use crate::program::traits::StdTrait;
-use crate::program::types::{Float, Numeric, RRType, Type};
+use crate::program::types::{Float, Numeric, RRType, RefKind, Type};
 use crate::syntax::ast::{Access, BinaryOpKind, Node, NodeKind, ShortCircuitOpKind, UnaryOpKind};
 use crate::syntax::token::Token;
 
@@ -44,7 +45,7 @@ pub(super) fn gen_il_assign(token: &[Token], p: &Program, lhs: Node, rhs: Node) 
             expr,
         } => {
             let ptr_ty = gen_il(*expr, p, Access::Receiver)?.get_type();
-            let (Type::Ptr(_, lty) | Type::Box(lty)) = &ptr_ty else {
+            let (Type::Ptr(RefKind::Mut, lty) | Type::Box(lty)) = &ptr_ty else {
                 unreachable!()
             };
             let lty = lty.get_type();
@@ -52,7 +53,7 @@ pub(super) fn gen_il_assign(token: &[Token], p: &Program, lhs: Node, rhs: Node) 
                 p.push_il(Inst::Ldflda(box_content(&ptr_ty)));
             }
             let rty = gen_il_operand(rhs, p, 1)?;
-            check_type(p.at(token), &lty, &rty.get_type());
+            push_il_checked(p, token, &lty, &rty.get_type());
             target.push_il_store(p, &lty);
         }
         _ => unreachable!(),
@@ -311,12 +312,23 @@ pub(super) fn gen_il_unaryop(
             Ok(ty)
         }
         UnaryOpKind::Ref(kind) => {
-            let ty = gen_il(expr, p, Access::Address)?;
-            Ok(if ty.get_type() == Type::Never {
-                ty
+            let is_place = kind == RefKind::Shared && expr.is_place();
+            let ty = if is_place {
+                gen_il_read(expr, p, 0)?
             } else {
-                RRType::new(Type::Ptr(kind, ty))
-            })
+                gen_il(expr, p, Access::Address)?
+            };
+            let target = ty.get_type();
+            if target == Type::Never {
+                return Ok(ty);
+            }
+            if is_place {
+                let target = push_il_shared(p, &target);
+                push_il_new_ref(p, &target);
+            } else if kind == RefKind::Shared {
+                push_il_share(p, &target);
+            }
+            Ok(RRType::new(Type::Ptr(kind, ty)))
         }
         UnaryOpKind::Deref => unreachable!(),
     }
@@ -344,7 +356,11 @@ pub(super) fn gen_il_deref(
     expr: Node,
 ) -> Result<(RRType, bool)> {
     match gen_il(expr, p, Access::Receiver)?.get_type() {
-        Type::Ptr(_, ty) => {
+        Type::Ptr(kind, ty) => {
+            let ty = match target_of(kind, &ty) {
+                target @ Type::Ptr(..) => RRType::new(target),
+                _ => ty,
+            };
             let is_address = access.needs_address(&ty.get_type());
             if !is_address {
                 push_il_load_indirect(p, &ty.get_type());

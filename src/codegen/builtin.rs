@@ -3,7 +3,7 @@
 use crate::codegen::call::{push_il_call_runtime, push_il_unreachable};
 use crate::codegen::inst::{IlMethod, Inst};
 use crate::codegen::operator::{box_content, report_mismatched_operands};
-use crate::codegen::variable::push_il_deref;
+use crate::codegen::reference::push_il_deref;
 use crate::codegen::{gen_il, gen_il_read};
 use crate::error::{ArgCount, Location, Result, e0000, e0012, e0029};
 use crate::program::Program;

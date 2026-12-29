@@ -2,7 +2,7 @@
 
 use crate::analysis::typing::field::{check_missing_patterns, find_fields};
 use crate::analysis::typing::infer::{check_known, type_inference_both};
-use crate::analysis::typing::{declare_temporary, typing};
+use crate::analysis::typing::{declare_matched, typing};
 use crate::error::{Location, Result, e0000, e0012};
 use crate::program::class::ClassKind;
 use crate::program::member::list_items;
@@ -81,13 +81,14 @@ pub(super) fn typing_let_pattern(
     init: Node,
     els: Option<Box<Node>>,
 ) -> Result<RRType> {
+    let is_address = init.is_fixed_variable();
     let init_ty = typing(init, st, p, Access::Value)?;
     if ty.is_type(&Type::Unknown) {
         ty.set_same(&init_ty);
     } else {
         type_inference_both(p, ty, &init_ty);
     }
-    declare_temporary(st, p.next_temporary(), ty);
+    declare_matched(st, p.next_temporary(), ty, is_address);
     typing_pattern(p, st, pattern, ty, None)?;
     if let Some(els) = els {
         typing(*els, st, p, Access::Value)?;
@@ -198,6 +199,7 @@ fn typing_pattern_variable(
     // 値の全体を入れる場合は、`ty`が既に参照になっている
     let ty = match ref_kind {
         Some(kind) if !matches!(ty.get_type(), Type::Ptr(..)) => {
+            obj.borrow_mut().is_address = kind == RefKind::Shared;
             RRType::new(Type::Ptr(kind, ty.clone()))
         }
         _ => ty.clone(),

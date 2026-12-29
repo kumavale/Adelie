@@ -86,11 +86,12 @@ pub enum Access {
     Value,
     /// 値を積むが、比較や表示に使うだけなので、移動しない。コード生成だけで使う
     Read,
-    /// メソッドやフィールドの前にある式。値型の場合は、値ではなくアドレスを使う
+    /// メソッドやフィールドの前にある式。値型の場合は、値ではなくアドレスを使う。
+    /// `&T`と`&mut T`の場合は、参照先のアドレスを使う
     Receiver,
     /// `&`の後ろにある式。型に関わらず、アドレスを使う
     Address,
-    /// トレイトのメソッドの前にある式。参照の場合はそのまま使い、それ以外の場合はアドレスを使う
+    /// トレイトのメソッドの前にある式。参照の場合は参照先の、それ以外の場合は式の値のアドレスを使う
     Reference,
 }
 
@@ -101,14 +102,22 @@ pub const CONSTRUCTOR: &str = ".ctor";
 pub const INDEX_METHOD: &str = "index";
 
 impl Access {
-    /// `ty`型の式の場合に、値ではなくアドレスを使うか
+    /// `ty`型の式の場合に、値ではなくアドレスを使うか。`&T`はILでは普通の値なので、参照先のアドレスを得るために、
+    /// `&T`が入っている場所のアドレスを使う
     pub fn needs_address(self, ty: &Type) -> bool {
         match self {
             Access::Value | Access::Read => false,
-            Access::Receiver => ty.may_be_valuetype(),
+            Access::Receiver => {
+                ty.may_be_valuetype() || matches!(ty, Type::Ptr(RefKind::Shared, _))
+            }
             Access::Address => *ty != Type::Never,
-            Access::Reference => !matches!(ty, Type::Never | Type::Ptr(..)),
+            Access::Reference => !matches!(ty, Type::Never | Type::Ptr(RefKind::Mut, _)),
         }
+    }
+
+    /// 参照を返す式の場合に、参照先のアドレスを使うか
+    pub fn uses_target(self) -> bool {
+        matches!(self, Access::Receiver | Access::Reference)
     }
 }
 
@@ -241,6 +250,16 @@ impl<'a> Node<'a> {
                     ..
                 }
         )
+    }
+
+    /// 値の代わりに、参照先のアドレスが入っている変数か
+    pub fn holds_address(&self) -> bool {
+        matches!(&self.kind, NodeKind::Variable { obj } if obj.borrow().holds_address())
+    }
+
+    /// 変更できない変数か。`&T`型の場合は、変数を使い終わるまで、参照先のアドレスも変わらない
+    pub fn is_fixed_variable(&self) -> bool {
+        matches!(&self.kind, NodeKind::Variable { obj } if !obj.borrow().is_mutable())
     }
 
     /// `map[&key]`の場合は、同じ意味の`*map.index(&key)`を返す。型が決まった後に使う

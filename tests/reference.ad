@@ -1,0 +1,133 @@
+// 参照の受け渡し。`&T`はILでは値のコピーになり、`&mut T`は.NETの参照になる
+
+use System::Threading::Volatile;
+
+#[derive(Clone, Copy, Eq, Debug)]
+struct Point { x: i32, y: i32 }
+struct Part { x: i32, y: (i32, string), v: Vec<i32> }
+enum Shape { Number(i32, string), Whole(Part), Named { part: Part, n: i32 } }
+
+impl Part {
+    fn new() -> Self { Self { x: 5, y: (1, "q"), v: Vec::from([1, 2, 3]) } }
+    fn me(&self) -> &Self { self }
+    fn name(&self) -> &string { &self.y.1 }
+    fn total(&self) -> i32 { let me = &self; me.x + me.v[0] }
+}
+
+fn same(n: &i32) -> &i32 { n }
+fn shared(n: &mut i32) -> &i32 { n }
+fn choose(a: &mut i32, b: &i32, is_first: bool) -> &i32 { if is_first { a } else { b } }
+fn find(a: &mut i32, b: &i32, is_first: bool) -> &i32 { match is_first { true => a, false => b } }
+fn nested(n: &&mut i32) -> i32 { **n }
+fn show(s: &&&string) -> string { format!("{s}") }
+
+fn number(shape: &Shape) -> &i32 {
+    match shape {
+        Shape::Number(n, _) => n,
+        Shape::Whole(Part { x, .. }) => x,
+        Shape::Named { part: Part { v: [first, ..], .. }, .. } => first,
+        Shape::Named { n, .. } => n,
+    }
+}
+
+fn change(shape: &mut Shape) {
+    match shape {
+        Shape::Number(n, s) => { *n += 1; *s = "z"; }
+        Shape::Whole(part) => { part.y.0 = 7; part.v.push(4); }
+        Shape::Named { part, n } => { *n = part.x; part.v[0] = 9; }
+    }
+}
+
+fn swap(pair: &mut (i32, i32)) { let (a, b) = pair; let old = *a; *a = *b; *b = old; }
+fn join(pair: &mut (i32, i32)) -> i32 { let (a, b): &(i32, i32) = pair; *a * 10 + *b }
+
+/// 関数の引数と戻り値
+fn pass() {
+    let part = Part::new();
+    assert_eq!(part.me().me().x, 5);
+    assert_eq!(*part.me().name(), "q");
+    assert_eq!(part.name().len() + part.me().total(), 7);
+    let (mut a, b) = (1, 2);
+    assert_eq!((*choose(&mut a, &b, true), *choose(&mut a, &b, false)), (1, 2));
+    assert_eq!((*find(&mut a, &b, true), *find(&mut a, &b, false)), (1, 2));
+    assert_eq!(*shared(&mut a), 1);
+    let m = &mut a;
+    *m += 1;
+    assert_eq!(nested(&m), 2);
+    let r: &i32 = m;
+    assert_eq!(*same(r), 2);
+    let s = "x";
+    assert_eq!(show(& & &s), "x");
+}
+
+/// `in`の引数を受け取る.NETの関数
+fn foreign() {
+    let pair: (i32, i32) = (1, 2);
+    let r = &pair.1;
+    assert_eq!(Volatile::Read(&pair.0), 1);
+    assert_eq!(Volatile::Read(r), 2);
+    assert_eq!(Volatile::Read(same(r)), 2);
+    let mut n: i32 = 3;
+    let m = &mut n;
+    assert_eq!(Volatile::Read(m), 3);
+}
+
+/// 参照と、参照先の値の比較と表示
+fn compare() {
+    let point = Point { x: 1, y: 2 };
+    let r = &point;
+    let copy = *r;
+    assert_eq!(copy, *r);
+    assert_eq!(&copy, r);
+    assert_eq!(format!("{r:?}"), "Point { x: 1, y: 2 }");
+}
+
+/// パターンの変数に入る参照
+fn patterns() {
+    let mut shape = Shape::Number(1, "a");
+    change(&mut shape);
+    assert_eq!(*number(&shape), 2);
+    if let Shape::Number(_, s) = &shape { assert_eq!(*s, "z"); }
+    let mut shape = Shape::Whole(Part::new());
+    change(&mut shape);
+    assert_eq!(*number(&shape), 5);
+    if let Shape::Whole(part) = &shape { assert_eq!((part.y.0, part.v.len()), (7, 4)); }
+    let mut shape = Shape::Named { part: Part::new(), n: 2 };
+    change(&mut shape);
+    assert_eq!(*number(&shape), 9);
+    let mut pair = (1, 2);
+    swap(&mut pair);
+    assert_eq!(join(&mut pair), 21);
+    let (a, b): &(i32, i32) = &mut pair;
+    assert_eq!(*a + *b, 3);
+    let deep = & & &pair;
+    let (x, _) = deep;
+    assert_eq!(*x, 2);
+    let s = "abc";
+    let r = & &s;
+    assert_eq!(match r { "abc" => r.len(), _ => 0 }, 3);
+}
+
+/// `for`の変数に入る参照
+fn loops() {
+    let pairs = Vec::from([(1, "a"), (2, "b")]);
+    let mut out = "";
+    for (n, s) in &pairs { out += format!("{n}{s}"); }
+    for pair in &pairs { out += pair.1; let same = pair; out += same.1; }
+    assert_eq!(out, "1a2baabb");
+    let mut pairs = Vec::from([(1, 2), (3, 4)]);
+    for (a, b) in &mut pairs { *a += *b; }
+    for pair in &mut pairs { pair.1 = 0; }
+    assert_eq!(pairs[1], (7, 0));
+    let mut total = 0;
+    for row in &[[1, 2], [3, 4]] { for n in row { total += *n; } }
+    assert_eq!(total, 10);
+}
+
+fn main() {
+    pass();
+    foreign();
+    compare();
+    patterns();
+    loops();
+}

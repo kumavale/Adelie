@@ -7,7 +7,7 @@ use crate::analysis::typing::infer::{
     check_known, push_projection, type_inference, type_inference_both,
 };
 use crate::analysis::typing::method::{MethodName, typing_method_call};
-use crate::analysis::typing::typing;
+use crate::analysis::typing::{declare_temporary, typing};
 use crate::error::{ArgCount, Result, e0000, e0007, e0012, e0029};
 use crate::program::callee::{Callee, CalleeCell};
 use crate::program::class::LangType;
@@ -298,7 +298,10 @@ pub(super) fn typing_array_ref(
         let ty = RRType::new(ty);
         let ty = typing_method_call(token, st, p, ty, method, vec![idx].into(), callee)?;
         // `*x.index(i)`の、`x.index(i)`の値の分
-        p.next_temporary();
+        let name = p.next_temporary();
+        if Access::Receiver.needs_address(&ty.get_type()) {
+            declare_temporary(st, name, &ty);
+        }
         let Type::Ptr(_, ty) = ty.get_type() else {
             unreachable!()
         };

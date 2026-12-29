@@ -1,6 +1,7 @@
 //! 型が決まった後の検査
 
 use crate::analysis::typing::try_op::is_result;
+use crate::codegen::reference::push_il_reborrow;
 use crate::codegen::size::use_callee;
 use crate::error::{Location, Result, UNUSED_RESULT, e0000, e0012, list};
 use crate::program::Program;
@@ -12,12 +13,19 @@ use crate::program::traits::{StdTrait, is_same_type};
 use crate::program::types::{RRType, Type, TypeArgs};
 use crate::standard::is_std;
 use crate::syntax::ast::{Node, NodeKind};
+use crate::syntax::token::Token;
 
 /// `expect`型の場所に`actual`型の値を入れられない場合は、エラーを報告する
 pub(super) fn check_type(at: Location, expect: &Type, actual: &Type) {
     if !expect.accepts(actual) {
         e0012(at, expect, actual);
     }
+}
+
+/// `check_type`で調べた後で、スタックにある`actual`型の値を、`expect`型の場所に入れる値にする
+pub(super) fn push_il_checked(p: &Program, token: &[Token], expect: &Type, actual: &Type) {
+    check_type(p.at(token), expect, actual);
+    push_il_reborrow(p, expect, actual);
 }
 
 /// .NETでは、参照を変数や引数以外に入れることができない

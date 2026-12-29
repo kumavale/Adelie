@@ -57,7 +57,7 @@ enum AdapterKind {
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Adapter {
     kind: AdapterKind,
-    /// それぞれの仮引数が、参照か
+    /// それぞれの仮引数が、`&mut T`か
     refs: Vec<bool>,
 }
 
@@ -67,7 +67,7 @@ impl Adapter {
             kind,
             refs: params
                 .iter()
-                .map(|ty| matches!(ty.get_type(), Type::Ptr(..)))
+                .map(|ty| ty.get_type().is_il_reference())
                 .collect(),
         }
     }
@@ -99,7 +99,7 @@ impl Adapter {
                     is_method: true,
                 }));
                 if *is_ref {
-                    RRType::new(Type::Ptr(RefKind::Shared, param))
+                    RRType::new(Type::Ptr(RefKind::Mut, param))
                 } else {
                     param
                 }
@@ -223,10 +223,10 @@ pub fn void_or_unit_fn(params: Vec<RRType>, returns_unit: bool) -> Type {
     )
 }
 
-/// 参照の場合は、参照先の型
+/// `&mut T`の場合は、参照先の型
 fn referent(ty: &RRType) -> RRType {
     match ty.get_type() {
-        Type::Ptr(_, ty) => ty,
+        Type::Ptr(RefKind::Mut, ty) => ty,
         _ => ty.clone(),
     }
 }

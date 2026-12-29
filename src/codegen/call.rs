@@ -7,12 +7,13 @@ use crate::analysis::typing::infer::returns_same;
 use crate::analysis::typing::try_op::is_result;
 use crate::codegen::argument::{gen_il_arg, gen_il_args};
 use crate::codegen::check::{
-    check_callee, check_copied, check_dropped, check_duplicated, check_type,
+    check_callee, check_copied, check_dropped, check_duplicated, push_il_checked,
 };
 use crate::codegen::drops::Operands;
 use crate::codegen::inst::{IlMethod, Inst};
 use crate::codegen::literal::{gen_il_box, gen_il_vec};
 use crate::codegen::operator::box_content;
+use crate::codegen::reference::{push_il_load_target, push_il_reborrow};
 use crate::codegen::unit::{new_delegate, push_il_adapt, push_il_drop_unit, void_or_unit_fn};
 use crate::codegen::variable::{
     il_captured, push_il_len, push_il_load_cell, push_il_load_indirect,
@@ -124,9 +125,10 @@ pub(super) fn push_il_conversion(p: &Program, from: &Type, to: &Type) {
             push_il_owned_content(p, from);
             push_il_conversion(p, &class.get_type(), to);
         }
-        (Type::Ptr(_, from), Type::Class(..) | Type::ForeignArray(_)) => {
-            push_il_load_indirect(p, &from.get_type());
-            push_il_conversion(p, &from.get_type(), to);
+        (Type::Ptr(..), Type::Ptr(..)) => push_il_reborrow(p, to, from),
+        (Type::Ptr(kind, from), Type::Class(..) | Type::ForeignArray(_)) => {
+            let from = push_il_load_target(p, *kind, from);
+            push_il_conversion(p, &from, to);
         }
         (Type::Vec(_), Type::ForeignArray(_)) => p.push_il(Inst::Callvirt(IlMethod::instance(
             "!0[]",
@@ -274,6 +276,18 @@ pub fn push_il_trait_fn(at: Location, p: &Program, mut callee: Callee) -> Result
     Ok(callee.result_type())
 }
 
+/// トレイトの関数`callee`が受け取る、`self_ty`型の`self`の、ILでの型。受け取らない場合は空になる
+fn il_receiver(callee: &Callee, self_ty: RRType) -> Vec<String> {
+    if callee.is_static {
+        return vec![];
+    }
+    vec![if callee.self_value.is_some() {
+        self_ty.to_ilstr()
+    } else {
+        Type::Ptr(RefKind::Mut, self_ty).to_ilstr()
+    }]
+}
+
 /// 型に属さない関数か、`self`を参照で受け取らない関数か、トレイトの関数を指定する。`inst`は、`call`か`ldftn`
 pub(super) fn push_il_static(p: &Program, inst: fn(IlMethod) -> Inst, callee: &Callee) {
     let type_args = callee.to_il_type_args();
@@ -285,17 +299,9 @@ pub(super) fn push_il_static(p: &Program, inst: fn(IlMethod) -> Inst, callee: &C
             // 本体を、インターフェイスを通さずに、直接呼び出す
             p.reach_final(&tr, &func);
             let self_ty = RRType::new(Type::Param(func.generics[0].clone())).to_declared();
-            let receiver = (!callee.is_static).then(|| {
-                if callee.self_value.is_some() {
-                    self_ty.clone()
-                } else {
-                    RRType::new(Type::Ptr(RefKind::Shared, self_ty))
-                }
-            });
             let location = callee.takes_location.then(|| RRType::new(Type::String));
-            let params = receiver
+            let params = location
                 .into_iter()
-                .chain(location)
                 .chain(declared.params.iter().cloned())
                 .collect::<Vec<_>>();
             let type_args = il_type_args(&[&callee.type_args[..], &callee.witnesses].concat());
@@ -305,19 +311,13 @@ pub(super) fn push_il_static(p: &Program, inst: fn(IlMethod) -> Inst, callee: &C
                 owner: format!("'{STATIC_CLASS}'"),
                 name: tr.il_default_name(&callee.name),
                 type_args,
-                params: il_types(&params),
+                params: [il_receiver(callee, self_ty), il_types(&params)].concat(),
             }));
         }
         let interface_args = interface_args(trait_args.len());
         let convert = |ty: &RRType| to_il_trait_type(ty, &interface_args);
-        let receiver = (!callee.is_static).then(|| match callee.self_value {
-            Some(_) => interface_args[0].clone(),
-            None => RRType::new(Type::Ptr(RefKind::Shared, interface_args[0].clone())),
-        });
-        let params = receiver
-            .into_iter()
-            .chain(declared.params.iter().map(convert))
-            .collect::<Vec<_>>();
+        let params = declared.params.iter().map(convert).collect::<Vec<_>>();
+        let receiver = il_receiver(callee, interface_args[0].clone());
         p.push_il(Inst::Constrained(callee.witnesses[0].to_ilstr()));
         return p.push_il(inst(IlMethod {
             is_instance: false,
@@ -325,7 +325,7 @@ pub(super) fn push_il_static(p: &Program, inst: fn(IlMethod) -> Inst, callee: &C
             owner: p.il_interface(&RRType::new(of_trait.clone()), trait_args),
             name: callee.name.clone(),
             type_args,
-            params: il_types(&params),
+            params: [receiver, il_types(&params)].concat(),
         }));
     }
     let owner = callee.owner.as_ref().filter(|_| !callee.is_extension());
@@ -503,7 +503,7 @@ pub(super) fn gen_il_method(
             let arg = args.into_iter().next().unwrap();
             let token = arg.token;
             let arg_ty = gen_il_operand(arg, p, 1)?;
-            check_type(p.at(token), &ty.get_type(), &arg_ty.get_type());
+            push_il_checked(p, token, &ty.get_type(), &arg_ty.get_type());
             p.push_il(Inst::Call(IlMethod::instance(
                 "void",
                 &parent_ty.to_ilstr(),

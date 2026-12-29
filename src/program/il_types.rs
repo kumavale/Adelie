@@ -1,7 +1,7 @@
 //! 型の、ILでの表し方
 
 use crate::program::class::ClassKind;
-use crate::program::types::{RRType, Type, TypeParam, fn_types};
+use crate::program::types::{RRType, RefKind, Type, TypeParam, fn_types};
 use std::cell::RefCell;
 
 impl Type {
@@ -21,6 +21,32 @@ impl Type {
             self.to_ilstr(),
             if self.is_valuetype() { "&" } else { "" }
         )
+    }
+
+    /// `&T`か`&mut T`を、.NETの参照で渡す場合の、ILでの型
+    pub fn to_il_address(&self) -> String {
+        match self {
+            Type::Ptr(_, ty) => format!("{}&", ty.to_ilstr()),
+            ty => ty.to_ilstr(),
+        }
+    }
+
+    /// .NETの参照になる型か。ジェネリックの型引数にはできない
+    pub fn is_il_reference(&self) -> bool {
+        matches!(self, Type::Ptr(RefKind::Mut, _))
+    }
+
+    /// `&T`の先にある型の、ILでの書き方。`&`の先の`&mut T`は、`&T`と同じ値になる
+    fn to_il_shared(&self) -> String {
+        match self {
+            Type::Ptr(_, ty) => {
+                format!(
+                    "valuetype [adelie_std]'ref`1'<{}>",
+                    ty.get_type().to_il_shared()
+                )
+            }
+            ty => ty.to_ilstr(),
+        }
     }
 
     /// 言語には組み込まれていないが、ILでは専用の書き方をしなければならない.NETの型の場合は、その書き方を返す
@@ -112,7 +138,7 @@ pub fn il_types(types: &[RRType]) -> Vec<String> {
     types.iter().map(|ty| ty.to_ilstr()).collect()
 }
 
-/// 参照を受け取るか返す`fn`型を表すデリゲートの、ILでの名前の始まり
+/// `&mut T`を受け取るか返す`fn`型を表すデリゲートの、ILでの名前の始まり
 pub const REF_FN_PREFIX: &str = "<fn>";
 
 /// ILの、`'`で囲む名前。ファイルや.NETの型の名前には、`'`などの、エスケープが必要な文字が入っていることがある
@@ -137,16 +163,13 @@ fn foreign_il_name(dll: &str, path: &[String], name: &str) -> String {
 
 impl Type {
     /// `fn`型の値にする.NETのデリゲートの、`System`名前空間での名前。
-    /// .NETでは、型引数に参照を渡せないので、参照を受け取るか返す場合は`None`になる
+    /// .NETでは、型引数に.NETの参照を渡せないので、`&mut T`を受け取るか返す場合は`None`になる
     pub fn delegate_name(&self) -> Option<String> {
         let Type::Fn(_, params, rettype) = self else {
             return None;
         };
         let types = fn_types(params, rettype);
-        if types
-            .iter()
-            .any(|ty| matches!(ty.get_type(), Type::Ptr(..)))
-        {
+        if types.iter().any(|ty| ty.get_type().is_il_reference()) {
             return None;
         }
         let name = if types.len() == params.len() {
@@ -172,7 +195,7 @@ impl Type {
             .map(|(i, ty)| {
                 format!(
                     "!{i}{}",
-                    if matches!(ty.get_type(), Type::Ptr(..)) {
+                    if ty.get_type().is_il_reference() {
                         "&"
                     } else {
                         ""
@@ -193,9 +216,9 @@ impl Type {
         let name = match self.delegate_name() {
             Some(name) => format!("[System.Runtime]System.{name}"),
             None => {
-                // 仮引数と戻り値が、参照(`r`)なのか値(`v`)なのかごとに、`il::IlDelegate`を出力する
+                // 仮引数と戻り値が、`&mut T`(`r`)なのか、それ以外の値(`v`)なのかごとに、`il::IlDelegate`を出力する
                 let kind = |ty: &RRType| {
-                    if matches!(ty.get_type(), Type::Ptr(..)) {
+                    if ty.get_type().is_il_reference() {
                         'r'
                     } else {
                         'v'
@@ -216,7 +239,7 @@ impl Type {
             return name;
         }
         let args = types.into_iter().map(|ty| {
-            if let Type::Ptr(_, ty) = ty.get_type() {
+            if let Type::Ptr(RefKind::Mut, ty) = ty.get_type() {
                 ty
             } else {
                 ty
@@ -282,7 +305,8 @@ impl Type {
                 t.get_type().to_ilstr()
             ),
             Type::Array(t, _) | Type::ForeignArray(t) => format!("{}[]", t.get_type().to_ilstr()),
-            Type::Ptr(_, t) => format!("{}&", t.get_type().to_ilstr()),
+            Type::Ptr(RefKind::Mut, t) => format!("{}&", t.get_type().to_ilstr()),
+            Type::Ptr(RefKind::Shared, _) => self.to_il_shared(),
             Type::Fn(..) | Type::Action(..) => {
                 let name = self.to_il_owner();
                 if name.starts_with("class ") {

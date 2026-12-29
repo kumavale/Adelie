@@ -8,7 +8,7 @@ use crate::program::Program;
 use crate::program::callee::Callee;
 use crate::program::function::{Closure, Function};
 use crate::program::member::Callable;
-use crate::program::types::{FnKind, RRType, Type};
+use crate::program::types::{FnKind, RRType, RefKind, Type};
 use crate::syntax::ast::Access;
 use crate::syntax::token::Token;
 use std::rc::Rc;
@@ -165,6 +165,8 @@ pub fn delegate_signature(p: &Program, ty: &Type) -> std::result::Result<Callee,
         .find_map(|ty| match ty.get_type() {
             Type::ForeignArray(_) => Some("an array"),
             Type::Action(..) => Some("`System.Action`"),
+            // C#の`in`の引数は、ILでは`&T`とは違う型になる
+            Type::Ptr(RefKind::Shared, _) => Some("an `in` parameter"),
             _ => None,
         });
     match used {

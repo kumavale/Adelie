@@ -18,13 +18,14 @@ use crate::codegen::il::{Il, IlClass, IlClassKind, IlEnum, IlFunc, IlFuncKind, I
 use crate::codegen::inst::{IlField, Inst};
 use crate::codegen::operator::new_box;
 use crate::codegen::pattern::variant_tag;
+use crate::codegen::reference::push_il_reborrow;
 use crate::codegen::size::{check_sizes, use_type};
 use crate::codegen::stack::{MAX_STACK, max_stack};
 use crate::codegen::trait_item::{gen_trait, gen_trait_functions, gen_trait_impl, within_function};
 use crate::codegen::unit::push_il_unit;
 use crate::dotnet::assembly::{Framework, WINDOWS_DESKTOP, assembly_name};
 use crate::dotnet::{Dependencies, GUI_ASSEMBLIES, default_frameworks};
-use crate::error::{e0000, e0012};
+use crate::error::{Result, e0000, e0012};
 use crate::program::callee::Callee;
 use crate::program::class::{Class, EnumDef, VARIANT_TAG, slot_name};
 use crate::program::drops::NeedsDrop;
@@ -403,6 +404,8 @@ fn gen_fields(field: &SymbolTable) -> Vec<String> {
 fn typed_name(obj: &Object) -> String {
     let ty = if obj.cell.is_some() {
         obj.ty.get_type().to_il_cell()
+    } else if obj.holds_address() {
+        obj.ty.get_type().to_il_address()
     } else {
         obj.ty.to_ilstr()
     };
@@ -522,7 +525,7 @@ pub(super) fn gen_function(program: &Program, func: &Function, name: String) -> 
 
     begin_function(program);
     let mut body = func.statements.borrow().clone();
-    let rettype = program.with_body(|| {
+    let rettype: Result<RRType> = program.with_body(|| {
         if is_entrypoint {
             push_il_call_runtime(program.at(func.token), program, "init_console", &[])?;
         }
@@ -538,7 +541,13 @@ pub(super) fn gen_function(program: &Program, func: &Function, name: String) -> 
                 leave_scope(program);
             }
         }
-        gen_il(body, program, Access::Value)
+        let ty = gen_il(body, program, Access::Value)?.get_type();
+        let expect = func.rettype.get_type();
+        if matches!((&expect, &ty), (Type::Ptr(..), Type::Ptr(..))) && expect.accepts(&ty) {
+            push_il_reborrow(program, &expect, &ty);
+            return Ok(RRType::new(expect));
+        }
+        Ok(RRType::new(ty))
     });
     let slots = end_function(program);
     if program.returns_unit.get() && rettype.as_ref().is_ok_and(|ty| ty.is_type(&Type::Unit)) {

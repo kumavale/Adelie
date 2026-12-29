@@ -3,7 +3,7 @@
 use crate::analysis::typing::closure::infer_closures;
 use crate::analysis::typing::infer::{type_inference, type_inference_both};
 use crate::analysis::typing::pattern::typing_pattern;
-use crate::analysis::typing::{declare_temporary, typing};
+use crate::analysis::typing::{declare_matched, declare_temporary, typing};
 use crate::error::{Result, e0012};
 use crate::program::Program;
 use crate::program::object::SymbolTable;
@@ -72,9 +72,10 @@ pub(super) fn typing_match(
     matched_ty: &RRType,
     arms: Vec<Arm>,
 ) -> Result<RRType> {
+    let is_address = expr.is_fixed_variable();
     let ty = typing(expr, st, p, Access::Value)?;
     matched_ty.set_same(&ty);
-    declare_temporary(st, p.next_temporary(), &ty);
+    declare_matched(st, p.next_temporary(), &ty, is_address);
     let mut result = RRType::new(Type::Never);
     for Arm {
         pattern,

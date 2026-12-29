@@ -5,16 +5,48 @@ use crate::codegen::builtin::push_il_location;
 use crate::codegen::call::{check_foreign, push_il_call_runtime, push_il_conversion};
 use crate::codegen::constant::gen_il_constant;
 use crate::codegen::drops::Operands;
-use crate::codegen::gen_il_operand;
 use crate::codegen::inst::{IlMethod, Inst};
+use crate::codegen::operator::{box_content, new_box};
+use crate::codegen::reference::push_il_target;
 use crate::codegen::variable::library_constant_inst;
+use crate::codegen::{gen_il_operand, gen_il_stacked};
 use crate::error::{Result, e0012};
 use crate::program::Program;
 use crate::program::argument::{Arrangement, DefaultValue};
 use crate::program::callee::{Callee, Variadic};
-use crate::program::types::{FnKind, RRType, Type};
-use crate::syntax::ast::{Access, Node};
+use crate::program::types::{FnKind, RRType, RefKind, Type};
+use crate::syntax::ast::{Access, Node, NodeKind, UnaryOpKind};
 use crate::syntax::token::Token;
+
+/// 参照の式の、参照先のアドレスを積む。参照の型を返す
+fn gen_il_address(arg: Node, p: &Program, stacked: usize) -> Result<Type> {
+    if arg.is_place() {
+        return Ok(gen_il_stacked(arg, p, stacked, Access::Reference)?.get_type());
+    }
+    match arg.kind {
+        NodeKind::UnaryOp {
+            kind: UnaryOpKind::Ref(kind),
+            expr,
+        } if !expr.holds_address() => {
+            let ty = gen_il_stacked(*expr, p, stacked, Access::Address)?;
+            Ok(match ty.get_type() {
+                Type::Never => Type::Never,
+                _ => Type::Ptr(kind, ty),
+            })
+        }
+        _ => {
+            let ty = gen_il_operand(arg, p, stacked)?.get_type();
+            if let Type::Ptr(kind @ RefKind::Shared, target) = &ty {
+                // 関数の戻り値などの場合。参照の値は変数に入っていないので、参照先のアドレスを得るために、`Box`に入れる
+                let boxed = Type::Box(RRType::new(ty.clone()));
+                p.push_il(new_box(&boxed));
+                p.push_il(Inst::Ldflda(box_content(&boxed)));
+                push_il_target(p, *kind, target);
+            }
+            Ok(ty)
+        }
+    }
+}
 
 /// `callee`の、`param_ty`型の引数を1つ積む。`stacked`は、それより前に積んだ値の数
 pub(super) fn gen_il_arg(
@@ -26,7 +58,12 @@ pub(super) fn gen_il_arg(
     operands: &mut Operands,
 ) -> Result<()> {
     let token = arg.token;
-    let arg_ty = gen_il_operand(arg, p, stacked)?.get_type();
+    let takes_address = callee.takes_address(param_ty);
+    let arg_ty = if takes_address {
+        gen_il_address(arg, p, stacked)?
+    } else {
+        gen_il_operand(arg, p, stacked)?.get_type()
+    };
     operands.push(p, &arg_ty);
     let passed_ty = callee
         .passed_type(param_ty, &RRType::new(arg_ty.clone()))
@@ -41,7 +78,9 @@ pub(super) fn gen_il_arg(
         {
             check_foreign(p, token, &passed_ty, param_ty);
         }
-        push_il_conversion(p, &arg_ty, param_ty);
+        if !takes_address {
+            push_il_conversion(p, &arg_ty, param_ty);
+        }
     } else {
         e0012(p.at(token), param_ty, &arg_ty);
         if matches!(arg_ty, Type::Fn(..))

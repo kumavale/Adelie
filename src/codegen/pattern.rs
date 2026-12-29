@@ -9,6 +9,10 @@ use crate::codegen::field::push_il_ldfld;
 use crate::codegen::gen_il;
 use crate::codegen::inst::{IlField, Inst};
 use crate::codegen::operator::string_fn;
+use crate::codegen::reference::{
+    push_il_deref, push_il_innermost, push_il_new_ref, push_il_place_target, push_il_share,
+    push_il_target, target_of,
+};
 use crate::codegen::variable::{
     enum_value, push_il_bind, push_il_element, push_il_len, push_il_load_indirect,
 };
@@ -49,13 +53,25 @@ enum Index {
     Back(usize),
 }
 
+impl Part {
+    /// この部分に入っている値の型。`owner`は、全体の型
+    fn ty(&self, owner: &Type) -> Type {
+        match self {
+            Part::Field(field) => field.borrow().ty.get_type(),
+            Part::Item(_) => owner.element().unwrap().get_type(),
+        }
+    }
+}
+
 /// パターンで調べる値がある場所
 #[derive(Clone)]
 pub struct Matched {
     /// `match`の後ろに書いた値を入れた変数
-    variable: String,
+    pub variable: String,
     /// 変数の型。値の代わりに、参照を入れていることもある
-    ty: Type,
+    pub ty: Type,
+    /// `&T`型の値の代わりに、参照先のアドレスを変数に入れたか。変数の`Object::is_address`と同じ
+    is_address: bool,
     /// 値の一部を順番にたどったもの。それがある値の型との組
     parts: Vec<(Type, Part)>,
 }
@@ -65,21 +81,29 @@ impl Matched {
         Matched {
             variable,
             ty,
+            is_address: false,
             parts: vec![],
         }
     }
 
-    fn is_ref(&self) -> bool {
-        matches!(self.ty, Type::Ptr(..))
+    /// `&T`型の値の代わりに、参照先のアドレスを入れた変数
+    pub fn at_target(variable: String, ty: Type) -> Self {
+        Matched {
+            is_address: true,
+            ..Matched::new(variable, ty)
+        }
+    }
+
+    /// 値の型。値の代わりに参照が入っている場合は、参照の型になる
+    fn place_ty(&self) -> Type {
+        self.parts
+            .last()
+            .map_or_else(|| self.ty.clone(), |(owner, part)| part.ty(owner))
     }
 
     /// 参照の場合は、参照先の値の型
     fn target(&self) -> Type {
-        match self.parts.last() {
-            None => self.ty.clone().auto_deref(),
-            Some((_, Part::Field(field))) => field.borrow().ty.get_type(),
-            Some((items, Part::Item(_))) => items.element().unwrap().get_type(),
-        }
+        self.place_ty().auto_deref()
     }
 
     /// 値の一部
@@ -89,51 +113,100 @@ impl Matched {
         matched
     }
 
-    /// 値のアドレスを積む
+    /// 参照先のアドレスを、変数に直接入れているか
+    fn holds_target(&self) -> bool {
+        self.parts.is_empty() && (self.is_address || self.ty.is_il_reference())
+    }
+
+    /// 値のアドレスを積む。参照の場合は、参照先の値のアドレスになる
     fn push_il_address(&self, p: &Program) {
-        if let Type::Ptr(_, target) = &self.ty {
+        if self.holds_target() {
             p.push_il(Inst::Ldloc(self.variable.clone()));
-            let mut ty = target.get_type();
-            while let Type::Ptr(_, target) = &ty {
-                push_il_load_indirect(p, &ty);
-                ty = target.get_type();
-            }
+            push_il_innermost(p, self.ty.clone());
         } else {
-            p.push_il(Inst::Ldloca(self.variable.clone()));
+            self.push_il_place(p);
+            push_il_place_target(p, self.place_ty());
         }
-        for (owner, part) in &self.parts {
-            match part {
-                Part::Field(field) => push_il_ldfld(p, Access::Address, owner, &field.borrow()),
-                Part::Item(index) => {
-                    push_il_load_indirect(p, owner);
-                    push_il_item(p, owner, *index, true);
-                }
+    }
+
+    /// 値が入っている場所のアドレスを積む。`holds_target`の場合は使えない
+    fn push_il_place(&self, p: &Program) {
+        let Some(((owner, part), outer)) = self.split_last() else {
+            return p.push_il(Inst::Ldloca(self.variable.clone()));
+        };
+        outer.push_il_address(p);
+        match part {
+            Part::Field(field) => push_il_ldfld(p, Access::Address, owner, &field.borrow()),
+            Part::Item(index) => {
+                push_il_load_indirect(p, owner);
+                push_il_item(p, owner, *index, true);
             }
         }
     }
 
-    /// 値を積む
+    /// 参照の場合は、参照先の値を積む
     fn push_il_value(&self, p: &Program) {
-        if let Some(((owner, part), outer)) = self.parts.split_last() {
-            let outer = Matched {
-                parts: outer.to_vec(),
-                ..self.clone()
-            };
-            match part {
-                Part::Field(field) => {
-                    outer.push_il_address(p);
-                    push_il_ldfld(p, Access::Value, owner, &field.borrow());
-                }
-                Part::Item(index) => {
-                    outer.push_il_value(p);
-                    push_il_item(p, owner, *index, false);
-                }
-            }
-        } else if self.is_ref() {
+        if self.holds_target() {
             self.push_il_address(p);
             push_il_load_indirect(p, &self.target());
         } else {
+            self.push_il_place_value(p);
+            push_il_deref(p, &self.place_ty());
+        }
+    }
+
+    /// 値を積む。参照の場合は、参照を積む
+    fn push_il_place_value(&self, p: &Program) {
+        let Some(((owner, part), outer)) = self.split_last() else {
             p.push_il(Inst::Ldloc(self.variable.clone()));
+            if let Type::Ptr(kind, target) = &self.ty
+                && self.is_address
+            {
+                push_il_share(p, &target_of(*kind, target));
+            }
+            return;
+        };
+        match part {
+            Part::Field(field) => {
+                outer.push_il_address(p);
+                push_il_ldfld(p, Access::Value, owner, &field.borrow());
+            }
+            Part::Item(index) => {
+                outer.push_il_value(p);
+                push_il_item(p, owner, *index, false);
+            }
+        }
+    }
+
+    /// 最後にたどった部分と、それがある値
+    fn split_last(&self) -> Option<(&(Type, Part), Self)> {
+        let (last, outer) = self.parts.split_last()?;
+        let outer = Matched {
+            parts: outer.to_vec(),
+            ..self.clone()
+        };
+        Some((last, outer))
+    }
+
+    /// 変数`obj`に入れる値を積む
+    fn push_il_bound(&self, p: &Program, obj: &Object) {
+        let ty = self.place_ty();
+        // 変数の値が、この場所への参照なのか、この場所に入っている値なのか
+        let refers = matches!(obj.ty.get_type(), Type::Ptr(_, target) if target.get_type() == ty);
+        match (obj.holds_address(), &ty) {
+            (true, _) if refers => self.push_il_place(p),
+            (true, Type::Ptr(kind, target)) if !self.holds_target() => {
+                self.push_il_place(p);
+                push_il_target(p, *kind, target);
+            }
+            (true, _) => p.push_il(Inst::Ldloc(self.variable.clone())),
+            (false, _) if refers && obj.ty.get_type().is_il_reference() => self.push_il_place(p),
+            (false, _) => {
+                self.push_il_place_value(p);
+                if refers {
+                    push_il_new_ref(p, &ty);
+                }
+            }
         }
     }
 }
@@ -183,15 +256,10 @@ pub fn gen_il_pattern(
     match &pattern.kind {
         PatternKind::Wildcard | PatternKind::Unit => (),
         PatternKind::Variable(_) if !binds => (),
-        PatternKind::Variable(obj) => push_il_bind(p, &obj.borrow(), || {
-            if matched.parts.is_empty() {
-                p.push_il(Inst::Ldloc(matched.variable.clone()));
-            } else if matched.is_ref() {
-                matched.push_il_address(p);
-            } else {
-                matched.push_il_value(p);
-            }
-        }),
+        PatternKind::Variable(obj) => {
+            let obj = obj.borrow();
+            push_il_bind(p, &obj, || matched.push_il_bound(p, &obj));
+        }
         PatternKind::At(variable, content) => {
             gen_il_pattern(p, content, matched, fail, binds)?;
             gen_il_pattern(p, variable, matched, fail, binds)?;

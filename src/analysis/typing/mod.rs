@@ -187,7 +187,13 @@ pub fn typing(
 
 /// `ty`型の値を入れる、一時的な変数
 pub fn declare_temporary(st: &RefCell<SymbolTable>, name: String, ty: &RRType) {
+    declare_matched(st, name, ty, false);
+}
+
+/// パターンで調べる値を入れる、一時的な変数。`is_address`は、`Object::is_address`
+pub fn declare_matched(st: &RefCell<SymbolTable>, name: String, ty: &RRType, is_address: bool) {
     let offset = st.borrow().offset(ObjectKind::Local);
-    let obj = Object::new(name, offset, ObjectKind::Local, ty.clone(), false);
+    let mut obj = Object::new(name, offset, ObjectKind::Local, ty.clone(), false);
+    obj.is_address = is_address;
     st.borrow_mut().push(Rc::new(RefCell::new(obj)));
 }

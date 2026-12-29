@@ -120,6 +120,7 @@ e2e_tests! {
     process,
     r#pub,
     random,
+    reference,
     regex,
     r#return,
     self_value,

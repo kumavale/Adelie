@@ -199,6 +199,12 @@
             ret
         }
     }
+    // `delegate void Reader(in int value)`
+    .class nested public auto ansi sealed Reader extends [System.Runtime]System.MulticastDelegate
+    {
+        .method public hidebysig specialname rtspecialname instance void .ctor(object 'object', native int 'method') runtime managed {}
+        .method public hidebysig newslot virtual instance void Invoke([in] int32& 'value') runtime managed {}
+    }
     .class nested public auto ansi sealed Callback extends [System.Runtime]System.MulticastDelegate
     {
         .method public hidebysig specialname rtspecialname instance void .ctor(object 'object', native int 'method') runtime managed {}
