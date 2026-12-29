@@ -57,7 +57,7 @@ use crate::syntax::item::{Attribute, Item, ItemKind};
 use crate::syntax::keyword::Keyword;
 use crate::syntax::parser::attribute::parse_public_key_token;
 use crate::syntax::parser::pattern::Variable;
-use crate::syntax::parser::{Link, Parser};
+use crate::syntax::parser::{DerivedClass, Link, Parser};
 use crate::syntax::token::{Delimiter, LiteralKind, TokenKind};
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -495,6 +495,12 @@ impl<'a> Parser<'a> {
             let base = self.type_no_bounds();
             if self.is_foreign && kind != ClassKind::Struct {
                 // クラスの継承
+                self.derived_classes
+                    .extend(base.clone().map(|base| DerivedClass {
+                        ty: cl.ty(),
+                        base,
+                        name: &self.tokens[name_idx..=name_idx],
+                    }));
                 cl.base = base;
             } else {
                 let at = self.at(begin..self.idx);

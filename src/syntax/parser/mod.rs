@@ -51,6 +51,14 @@ pub const MAX_DEPTH: usize = 500;
 /// 関数の仮引数と、`enum`の1つの値が持つフィールドの数の上限。.NETでは、8,000個くらいより多いと実行できない
 const MAX_PARAMS: usize = 1000;
 
+/// `extern`の中で宣言した、別のクラスを継承しているクラス
+#[derive(Debug)]
+struct DerivedClass<'a> {
+    ty: Type,
+    base: RRType,
+    name: &'a [Token],
+}
+
 #[derive(Debug)]
 pub struct Parser<'a> {
     source: &'a Source, // 解析中のファイル
@@ -83,6 +91,7 @@ pub struct Parser<'a> {
     type_params: Vec<TypeParam>, // 解析中の場所で使える型引数。型のもの、関数のものの順番になる
     assoc_types: Vec<AssocType<'a>>, // 解析中の関数か、`impl`の関数以外の部分に書いた、`I::Item`
     structs: Vec<(Type, &'a [Token])>, // 定義した構造体と、その名前
+    derived_classes: Vec<DerivedClass<'a>>,
     uppercase_variables: Vec<(Path, &'a [Token])>, // 大文字で始まる変数
     generic_impls: Vec<(RRType, Vec<TypeParam>, &'a [Token])>, // 型引数を宣言した`impl`の対象の型と、その型引数
     imports: Vec<Import<'a>>,
@@ -190,6 +199,7 @@ impl<'a> Parser<'a> {
             type_params: vec![],
             assoc_types: vec![],
             structs: vec![],
+            derived_classes: vec![],
             uppercase_variables: vec![],
             generic_impls: vec![],
             imports: vec![],
@@ -263,6 +273,7 @@ impl<'a> Parser<'a> {
             .iter()
             .chain(&std_traits)
             .for_each(|named_type| program.resolve_type(named_type));
+        self.check_inheritance();
         program.check_aliases();
         program.complete_bounds();
         self.check_impls();

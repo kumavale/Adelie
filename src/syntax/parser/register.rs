@@ -6,13 +6,14 @@ use crate::error::{Location, e0000, e0005};
 use crate::program::Program;
 use crate::program::assoc::is_assoc_name;
 use crate::program::class::LangType;
+use crate::program::library::MAX_ANCESTORS;
 use crate::program::namespace::{FOREIGN_MODULE, Visibility};
 use crate::program::resolve::{Def, NameKind};
 use crate::program::traits::StdTrait;
 use crate::program::types::Type;
 use crate::standard::is_std;
 use crate::syntax::item::{Item, ItemKind};
-use crate::syntax::parser::{Link, Parser};
+use crate::syntax::parser::{DerivedClass, Link, Parser};
 use std::cell::RefCell;
 use std::collections::HashSet;
 use std::rc::Rc;
@@ -120,6 +121,39 @@ impl<'a> Parser<'a> {
                         param.name
                     ),
                 );
+            }
+        }
+    }
+
+    /// `extern`の中で宣言したクラスが、自分自身を継承していないかを調べる。
+    /// 誤っているものは、この後で継承元を調べ続けないように、継承していないことにする
+    pub(super) fn check_inheritance(&self) {
+        for DerivedClass { ty, base, name } in &self.derived_classes {
+            let mut ancestors = vec![];
+            let mut next = Some(base.get_type());
+            let message = loop {
+                let Some(ancestor) = next else {
+                    break None;
+                };
+                if ancestor.is_same_definition(ty) {
+                    break Some("inherits from itself");
+                }
+                // 継承元のクラスが、自分自身を継承している。そのクラスの方に報告する
+                if (ancestors.iter()).any(|other| ancestor.is_same_definition(other)) {
+                    break None;
+                }
+                if ancestors.len() == MAX_ANCESTORS {
+                    break Some("has too many base classes");
+                }
+                next = ancestor.base();
+                ancestors.push(ancestor);
+            };
+            if let Some(message) = message {
+                e0000(
+                    Location::new(&self.errors, name),
+                    &format!("the class `{}` {message}", name[0].kind),
+                );
+                base.set_type(Type::Unknown);
             }
         }
     }
