@@ -6,6 +6,7 @@ use crate::program::class::ClassKind;
 use crate::program::function::Function;
 use crate::program::object::FindSymbol;
 use crate::program::traits::search::Unsatisfied;
+use crate::program::traits::send::{into_sent, suggest_sent};
 use crate::program::traits::{Bound, StdTrait, TraitDef, TraitImpl, bind, interface_head};
 use crate::program::types::{MUT_REF_USAGE, RRType, Type};
 use crate::standard::is_std;
@@ -351,7 +352,21 @@ impl<'a> Program<'a> {
         if !is_own && !matches!(self_ty, Type::Enum(None, ..)) {
             let at = self.at(im.token);
             e0000(at, &format!("cannot implement `Send` for `{self_ty}`"));
-            at.help("it can be implemented only for the structs and the enums in the program");
+            return at
+                .help("it can be implemented only for the structs and the enums in the program");
+        }
+        if let Some(found) = self.find_referring(&self_ty, true) {
+            let at = self.at(im.token);
+            e0000(
+                at,
+                &format!("cannot implement `Send` for `{self_ty}`, because it contains `{found}`"),
+            );
+            at.help(
+                &suggest_sent(&into_sent(found.clone()), &found).unwrap_or_else(|| {
+                    "references cannot be used by other threads. Store the value itself instead"
+                        .to_string()
+                }),
+            );
         }
     }
 

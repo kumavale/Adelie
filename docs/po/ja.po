@@ -2951,8 +2951,8 @@ msgid "// 8\n"
 msgstr "// 8\n"
 
 #: src/syntax/closure.md
-msgid "The type of a closure that can [run on another thread](#closures-on-other-threads) is `fn() + Send`. A closure of the type `fn()` may change its variables, so it cannot be passed to another thread. A closure of the type `fn() + Send` can also be used as `fn()`."
-msgstr "[別のスレッドで動かせる](#別のスレッドで動くクロージャ)クロージャの型は、`fn() + Send`です。`fn()`型のクロージャは、変数を変更する可能性があるので、別のスレッドには渡せません。`fn() + Send`型のクロージャは、`fn()`型としても使えます。"
+msgid "The type of a closure that can [run on another thread](#closures-on-other-threads) is `fn() + Send`. A closure of the type `fn()` may change its variables, so it cannot be passed to another thread. It cannot be stored in `Mutex` and channels either. A closure of the type `fn() + Send` can also be used as `fn()`."
+msgstr "[別のスレッドで動かせる](#別のスレッドで動くクロージャ)クロージャの型は、`fn() + Send`です。`fn()`型のクロージャは、変数を変更する可能性があるので、別のスレッドには渡せません。`Mutex`やチャネルに入れることもできません。`fn() + Send`型のクロージャは、`fn()`型としても使えます。"
 
 #: src/syntax/closure.md
 msgid ""
@@ -5666,6 +5666,10 @@ msgstr "`Send`ではない値が含まれる構造体でも、同時に使うス
 #: src/syntax/standard-trait.md
 msgid "// Only the thread started in `main` uses it\n"
 msgstr "// `main`で始めたスレッドだけが使う\n"
+
+#: src/syntax/standard-trait.md
+msgid "`Send` cannot be implemented for a type that contains a reference or a closure without `+ Send`, because the value that they refer to may no longer exist when the other thread uses it."
+msgstr "参照や、`+ Send`のないクロージャを含む型には、`Send`を実装できません。別のスレッドが使う時には、参照先の値がなくなっている可能性があるためです。"
 
 #: src/syntax/standard-trait.md
 msgid "The compiler cannot check whether such an `impl` is correct. If several threads use the value at the same time, the result is not predictable. Implement it only when there is no other way."

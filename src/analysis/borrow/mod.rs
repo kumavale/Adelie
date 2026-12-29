@@ -18,7 +18,7 @@ mod report;
 mod solve;
 mod state;
 
-pub use content::holds_reference;
+pub use content::may_hold_reference;
 
 use crate::analysis::borrow::content::Content;
 use crate::analysis::borrow::effect::{Effect, Flow};

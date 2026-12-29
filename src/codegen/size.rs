@@ -3,13 +3,13 @@
 //! .NETは、64KBを超える値の配列と、128MBを超えるフィールドのある型を、実行する時に読み込めない。`Vec`など、多くの型の中身は配列になる。
 //! ジェネリックな関数の中の型は、型引数によって大きさが変わるので、呼び出す関数を型引数と一緒に記録しておいて、最後に調べる
 
-use crate::analysis::borrow::holds_reference;
 use crate::error::{Location, e0000};
 use crate::program::Program;
 use crate::program::callee::Callee;
 use crate::program::class::ClassKind;
 use crate::program::function::{Function, FunctionId};
 use crate::program::object::FindSymbol;
+use crate::program::traits::send::{into_sent, suggest_sent};
 use crate::program::types::{RRType, RefKind, Type, TypeArgs};
 use crate::standard::is_std;
 use crate::syntax::token::Token;
@@ -55,9 +55,9 @@ enum Unusable {
     Items(Type),
     /// 値が大きすぎる型
     Value(Type),
-    /// `Mutex<&T>`のように、`&`を通して中の値を変えられる型に、参照を入れたもの。
+    /// `Mutex<&T>`のように、`&`を通して中の値を変えられる型と、それに入れた、参照を持つことができる型。
     /// 参照をいつまで使うのかが分からず、参照は別のスレッドで使えないので、入れられなくても困らない
-    Shared(Type),
+    Shared(Type, Type),
 }
 
 #[derive(Default)]
@@ -235,15 +235,21 @@ fn report(at: Location, name: Option<&str>, found: &Unusable) {
     let (ty, values, limit) = match found {
         Unusable::Items(ty) => (ty, "items", "64 KB"),
         Unusable::Value(ty) => (ty, "values", "128 MB"),
-        Unusable::Shared(ty) => {
+        Unusable::Shared(ty, found) => {
+            let (value, help) = match suggest_sent(&into_sent(found.clone()), found) {
+                Some(help) => ("a closure without `+ Send`", help),
+                None => (
+                    "a reference",
+                    "it is for sharing values between threads, and references cannot be used by other threads. Store the value itself, such as `.clone()`"
+                        .to_string(),
+                ),
+            };
             let message = match name {
-                Some(name) => format!("`{name}` uses `{ty}`, which cannot contain a reference"),
-                None => format!("`{ty}` cannot contain a reference"),
+                Some(name) => format!("`{name}` uses `{ty}`, which cannot contain {value}"),
+                None => format!("`{ty}` cannot contain {value}"),
             };
             e0000(at, &message);
-            return at.help(
-                "it is for sharing values between threads, and references cannot be used by other threads. Store the value itself, such as `.clone()`",
-            );
+            return at.help(&help);
         }
     };
     let message = match name {
@@ -308,8 +314,11 @@ impl Sizes {
             if self.size_of(p, &ty, 0) > MAX_SIZE {
                 return Some(Unusable::Value(owner.unwrap_or(ty)));
             }
-            if is_shared(&ty) && holds_reference(p, &ty) {
-                return Some(Unusable::Shared(owner.unwrap_or(ty)));
+            if is_shared(&ty)
+                && let Some(found) =
+                    (ty.type_args().iter()).find_map(|ty| p.find_referring(&ty.get_type(), true))
+            {
+                return Some(Unusable::Shared(owner.unwrap_or(ty), found));
             }
             // 型引数は、名前で指定した型なので、先に調べて報告する
             if let Type::Class(ClassKind::Struct, None, path, ..) = &ty {

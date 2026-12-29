@@ -8,6 +8,7 @@ use crate::program::traits::{
     Bound, StdTrait, TraitDef, TraitFn, TraitImpl, bind, interface_head, is_same_type, substitute,
 };
 use crate::program::types::{RRType, Type};
+use crate::standard::is_std;
 use std::collections::HashMap;
 use std::rc::Rc;
 
@@ -227,7 +228,13 @@ impl<'a> Program<'a> {
                 .filter(|im| im.is_automatic() == is_automatic);
             impls.find_map(|im| Some((im, im.matches(&actual, of_trait, is_final)?)))
         };
+        // 参照を持つ値は、`impl Send`があっても、別のスレッドでは使えない
+        let is_usable = |im: &TraitImpl| {
+            let is_claimed = is_final && !is_std(&im.scope) && *of_trait == StdTrait::Send.ty();
+            !is_claimed || self.find_referring(ty, false).is_none()
+        };
         find(false)
+            .filter(|(im, _)| is_usable(im))
             .or_else(|| find(true).filter(|_| self.uses_automatic_impl(ty, of_trait, is_final)))
     }
 

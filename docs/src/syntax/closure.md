@@ -239,7 +239,7 @@ fn compose(f: fn(i32) -> i32, g: fn(i32) -> i32) -> fn(i32) -> i32 {
 fn double(x: i32) -> i32 { x * 2 }
 ```
 
-The type of a closure that can [run on another thread](#closures-on-other-threads) is `fn() + Send`. A closure of the type `fn()` may change its variables, so it cannot be passed to another thread. A closure of the type `fn() + Send` can also be used as `fn()`.
+The type of a closure that can [run on another thread](#closures-on-other-threads) is `fn() + Send`. A closure of the type `fn()` may change its variables, so it cannot be passed to another thread. It cannot be stored in `Mutex` and channels either. A closure of the type `fn() + Send` can also be used as `fn()`.
 
 ```rust
 use std::thread;

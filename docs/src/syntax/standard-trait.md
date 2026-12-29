@@ -326,6 +326,8 @@ fn main() {
 }
 ```
 
+`Send` cannot be implemented for a type that contains a reference or a closure without `+ Send`, because the value that they refer to may no longer exist when the other thread uses it.
+
 > The compiler cannot check whether such an `impl` is correct. If several threads use the value at the same time, the result is not predictable. Implement it only when there is no other way.
 
 For generic functions and structs, write `T: Send` to pass a value of the type `T` to another thread.

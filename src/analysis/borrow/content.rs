@@ -5,7 +5,7 @@ use crate::dotnet::assembly::strip_arity;
 use crate::program::Program;
 use crate::program::class::ClassKind;
 use crate::program::drops::NeedsDrop;
-use crate::program::traits::send::is_iterator;
+use crate::program::traits::send::{is_iterator, runs_on_thread};
 use crate::program::types::{RefKind, Type};
 use crate::standard::is_std;
 use std::ops::RangeInclusive;
@@ -88,11 +88,7 @@ impl Content {
             return;
         };
         if dll.is_some() {
-            // 既に読み込んだライブラリだけを調べて、ライブラリを使わないプログラムのコンパイルを遅くしない
-            self.has_closure |= *kind != ClassKind::Struct
-                && (*ty == Type::system_class("EventHandler")
-                    || p.loaded_library()
-                        .is_some_and(|library| library.delegate(ty).is_some()));
+            self.has_closure |= *kind != ClassKind::Struct && is_delegate(p, ty);
             return;
         }
         let definition = (path.clone(), name.clone());
@@ -183,9 +179,22 @@ pub(super) fn carries(p: &Program, ty: &Type) -> bool {
     Content::new(p, ty).can_hold_any()
 }
 
-/// `ty`型の値の中に、参照が入っているか
-pub fn holds_reference(p: &Program, ty: &Type) -> bool {
-    Content::new(p, ty).has_reference()
+/// 参照を使うクロージャや、元のコレクションへの参照を持つことがある、.NETの型か。
+/// 別のスレッドで呼び出すデリゲートには、参照を使うクロージャを入れられない
+pub fn may_hold_reference(p: &Program, ty: &Type) -> bool {
+    let Type::Class(_, Some(_), path, name, ..) = ty else {
+        return false;
+    };
+    *ty == Type::system_class("Object")
+        || is_view(path, name)
+        || is_delegate(p, ty) && !runs_on_thread(ty)
+}
+
+/// .NETのデリゲートか。既に読み込んだライブラリだけを調べて、ライブラリを使わないプログラムのコンパイルを遅くしない
+fn is_delegate(p: &Program, ty: &Type) -> bool {
+    *ty == Type::system_class("EventHandler")
+        || p.loaded_library()
+            .is_some_and(|library| library.delegate(ty).is_some())
 }
 
 /// 繰り返したり、値を取り出したりする時に初めて、元のコレクションを読む、.NETの型か
