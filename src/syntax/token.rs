@@ -13,17 +13,8 @@ pub struct Token {
     pub cur: Range<usize>,
     pub line: usize,
     pub file: Rc<SourceFile>,
-}
-
-impl Token {
-    pub fn new(kind: TokenKind, cur: Range<usize>, line: usize, file: &Rc<SourceFile>) -> Self {
-        Token {
-            kind,
-            cur,
-            line,
-            file: Rc::clone(file),
-        }
-    }
+    /// `file`の中の、バイト単位の位置
+    pub bytes: Range<usize>,
 }
 
 #[derive(Clone, Debug, PartialEq)]

@@ -4,11 +4,11 @@
 //! Placeholder :
 //!     `{` Argument ? ( `:` Spec ) ? `}`
 //! Argument :
-//!     INTEGER | IDENTIFIER
+//!     INTEGER | IDENTIFIER | Expression
 //! Spec :
 //!     ( FILL ? ( `<` | `^` | `>` ) ) ? `+` ? `#` ? `0` ? Count ? ( `.` Count ) ? ( `?` | `x` | `X` | `o` | `b` ) ?
 //! Count :
-//!     INTEGER | Argument `$`
+//!     INTEGER | ( INTEGER | IDENTIFIER ) `$`
 //! ```
 
 use crate::error::{Location, count_noun, e0000, supplied};
@@ -20,9 +20,11 @@ use crate::syntax::builder::{
     new_builtin_call_node, new_empty_node, new_path_node, new_string_node, new_unary_op_node,
     new_variable_node,
 };
-use crate::syntax::lexer::is_variable_name;
+use crate::syntax::keyword::Keyword;
+use crate::syntax::lexer::{self, is_variable_name};
 use crate::syntax::parser::Parser;
-use crate::syntax::token::Token;
+use crate::syntax::token::{LiteralKind, Token, TokenKind};
+use std::ops::Range;
 
 /// 幅と桁数の上限。Rustと同じ
 const MAX_COUNT: i32 = 65535;
@@ -57,6 +59,8 @@ enum Argument {
     Index(usize),
     /// `{name}`
     Variable(String),
+    /// `{point.x + 1}`。式の次の文字を含む、書式文字列の値の中での位置
+    Expression(Range<usize>),
 }
 
 /// `:`より後ろ。変数で指定した幅と桁数は、`width`と`precision`に入る
@@ -69,6 +73,10 @@ struct Spec {
 
 /// 書式文字列のエラーと、直し方
 type FormatError = (String, String);
+
+/// 書式文字列の中に書けない式の直し方
+const PASS_AS_ARGUMENT: &str =
+    "pass the value as an argument, such as `println!(\"{}\", x + 1)`, or write `{{` to show `{`";
 
 impl<'a> Parser<'a> {
     /// 先頭の書式文字列を分解して、表示する値の並びに置き換える。
@@ -136,6 +144,7 @@ impl<'a> Parser<'a> {
                 }
             }
         }
+        let mut expressions = self.parse_embedded(&pieces, begin, format.token);
         // 変数を使う場所は、書式文字列とみなす
         let end = std::mem::replace(&mut self.idx, begin + 4);
         let mut values = vec![];
@@ -147,7 +156,10 @@ impl<'a> Parser<'a> {
                 }
                 Piece::Placeholder(argument, spec) => (argument, spec),
             };
-            let value = self.find_argument(argument, &args, format.token);
+            let value = match argument {
+                Argument::Expression(_) => expressions.next().unwrap_or_else(new_empty_node),
+                argument => self.find_argument(argument, &args, format.token),
+            };
             values.push(match spec {
                 None => value,
                 Some(Spec {
@@ -196,7 +208,7 @@ impl<'a> Parser<'a> {
     ) -> Node<'a> {
         match argument {
             Argument::Index(index) => args.get(index).cloned().unwrap_or_else(new_empty_node),
-            Argument::Next => new_empty_node(),
+            Argument::Next | Argument::Expression(_) => new_empty_node(),
             Argument::Variable(name) => match self.find_variable(&name) {
                 Some(obj) => new_variable_node(&obj, token),
                 // 見つからない場合のエラーは、型検査で報告する
@@ -204,6 +216,157 @@ impl<'a> Parser<'a> {
             },
         }
     }
+}
+
+impl<'a> Parser<'a> {
+    /// `pieces`の中の式。書式文字列は、`begin`から始まるマクロの呼び出しの中の、`token`にある
+    fn parse_embedded(
+        &mut self,
+        pieces: &[Piece],
+        begin: usize,
+        token: &'a [Token],
+    ) -> impl Iterator<Item = Node<'a>> + use<'a> {
+        let ranges = pieces.iter().filter_map(|piece| match piece {
+            Piece::Placeholder(Argument::Expression(range), _) => Some(range.clone()),
+            _ => None,
+        });
+        let ranges = ranges.collect::<Vec<_>>();
+        let mut nodes = vec![];
+        if ranges.is_empty() {
+            return nodes.into_iter();
+        }
+        let source = self.source;
+        let mut idx = begin..self.idx;
+        let idx =
+            idx.find(|idx| matches!(token, [token] if std::ptr::eq(token, &self.tokens[*idx])));
+        if let Some(idx) = idx
+            && let Some(cell) = source.embedded.get(&idx)
+        {
+            let literal = &self.tokens[idx];
+            let err_count = self.errors.borrow().err_count();
+            let embedded =
+                cell.get_or_init(|| lexer::tokenize_embedded(literal, &ranges, &self.errors));
+            if self.errors.borrow().err_count() == err_count {
+                nodes.extend(embedded.iter().map(|tokens| self.parse_expression(tokens)));
+            }
+        } else {
+            let at = Location::new(&self.errors, token);
+            e0000(
+                at,
+                "an expression can be used in `{}` only in a string literal",
+            );
+            at.help(PASS_AS_ARGUMENT);
+        }
+        nodes.into_iter()
+    }
+
+    /// 書式文字列の中の式。`tokens`は、その次の`}`か`:`と、`Eof`で終わる
+    fn parse_expression(&mut self, tokens: &'a [Token]) -> Node<'a> {
+        if let Err((i, message)) = check_expression(tokens) {
+            let at = Location::new(&self.errors, tokens.get(i..=i).unwrap_or(tokens));
+            e0000(at, &message);
+            at.help(PASS_AS_ARGUMENT);
+            return new_empty_node();
+        }
+        let outer_tokens = std::mem::replace(&mut self.tokens, tokens);
+        let outer_idx = std::mem::replace(&mut self.idx, 0);
+        let err_count = self.errors.borrow().err_count();
+        let node = self.with_struct_expr(true, Self::parse_expr);
+        let is_parsed = self.errors.borrow().err_count() == err_count;
+        if is_parsed && self.idx + 2 != tokens.len() {
+            let message = format!("unexpected `{}` in `{{}}`", self.token_kind());
+            e0000(self.here(), &message);
+            self.here().help(PASS_AS_ARGUMENT);
+        }
+        self.tokens = outer_tokens;
+        self.idx = outer_idx;
+        node
+    }
+}
+
+/// 書式文字列の中に書ける式かを調べる。書けない場合は、そのトークンの番号と説明を返す
+fn check_expression(tokens: &[Token]) -> Result<(), (usize, String)> {
+    let end = tokens.len().saturating_sub(2);
+    let end_text = tokens
+        .get(end)
+        .and_then(|token| token.file.text.get(token.bytes.clone()));
+    if !matches!(end_text, Some("}" | ":")) {
+        // 式の後ろが、`//`から始まるコメントになった
+        return Err((end, "a comment cannot be used in `{}`".to_string()));
+    }
+    let mut opened = vec![];
+    for (i, token) in tokens[..end].iter().enumerate() {
+        let before = i.checked_sub(1).map(|i| &tokens[i].kind);
+        let message = match &token.kind {
+            TokenKind::Literal(LiteralKind::String(_)) => {
+                "a string cannot be used in an expression in `{}`".to_string()
+            }
+            TokenKind::Or | TokenKind::OrOr if !before.is_some_and(ends_operand) => {
+                "a closure cannot be used in `{}`".to_string()
+            }
+            // `>=`は、`>`と`=`の2つのトークンになる
+            TokenKind::Assign
+                if !matches!(&tokens[..i], [.., last] if last.kind == TokenKind::Gt)
+                    || matches!(&tokens[..i], [.., a, _] if a.kind == TokenKind::Gt) =>
+            {
+                "a value cannot be assigned in `{}`".to_string()
+            }
+            TokenKind::PlusEq
+            | TokenKind::MinusEq
+            | TokenKind::StarEq
+            | TokenKind::SlashEq
+            | TokenKind::PercentEq
+            | TokenKind::CaretEq
+            | TokenKind::AndEq
+            | TokenKind::OrEq
+            | TokenKind::ShlEq
+            | TokenKind::ShrEq => "a value cannot be assigned in `{}`".to_string(),
+            TokenKind::Question => "`?` cannot be used in `{}`".to_string(),
+            TokenKind::Keyword(keyword)
+                if !matches!(
+                    keyword,
+                    Keyword::As
+                        | Keyword::Crate
+                        | Keyword::False
+                        | Keyword::Mut
+                        | Keyword::SelfLower
+                        | Keyword::SelfUpper
+                        | Keyword::Super
+                        | Keyword::True
+                ) =>
+            {
+                format!("`{keyword}` cannot be used in `{{}}`")
+            }
+            TokenKind::OpenDelim(delimiter) => {
+                opened.push((*delimiter, i));
+                continue;
+            }
+            TokenKind::CloseDelim(delimiter) => match opened.pop() {
+                Some((open, _)) if open == *delimiter => continue,
+                _ => format!("unexpected closing delimiter: `{}`", token.kind),
+            },
+            _ => continue,
+        };
+        return Err((i, message));
+    }
+    match opened.pop() {
+        Some((_, i)) => Err((i, "unclosed delimiter".to_string())),
+        None if end == 0 => Err((0, "expected an expression".to_string())),
+        None => Ok(()),
+    }
+}
+
+/// 値の後ろになるトークンか。その後ろの`|`は、クロージャではなく演算子になる
+fn ends_operand(kind: &TokenKind) -> bool {
+    matches!(
+        kind,
+        TokenKind::Identifier(_)
+            | TokenKind::Literal(_)
+            | TokenKind::Type(_)
+            | TokenKind::Keyword(_)
+            | TokenKind::CloseDelim(_)
+            | TokenKind::Gt
+    )
 }
 
 /// `{}`を、番号で指定した形に置き換える。使う引数の番号を、計算する順番に返す
@@ -243,20 +406,19 @@ fn split_format(format: &str) -> Result<Vec<Piece>, FormatError> {
         )
     };
     let mut pieces = vec![];
-    let mut chars = format.chars().peekable();
-    while let Some(c) = chars.next() {
+    let chars = format.chars().collect::<Vec<_>>();
+    let mut i = 0;
+    while let Some(&c) = chars.get(i) {
+        i += 1;
         match c {
-            '{' | '}' if chars.next_if_eq(&c).is_some() => push_char(&mut pieces, c),
+            '{' | '}' if chars.get(i) == Some(&c) => {
+                push_char(&mut pieces, c);
+                i += 1;
+            }
             '{' => {
-                let mut content = String::new();
-                loop {
-                    match chars.next() {
-                        Some('}') => break,
-                        Some(c) => content.push(c),
-                        None => return Err(unmatched('{')),
-                    }
-                }
-                pieces.push(parse_placeholder(&content)?);
+                let (piece, end) = parse_placeholder(&chars, i)?.ok_or_else(|| unmatched('{'))?;
+                pieces.push(piece);
+                i = end + 1;
             }
             '}' => return Err(unmatched('}')),
             _ => push_char(&mut pieces, c),
@@ -268,28 +430,78 @@ fn split_format(format: &str) -> Result<Vec<Piece>, FormatError> {
     Ok(pieces)
 }
 
-/// `{..}`の中
-fn parse_placeholder(content: &str) -> Result<Piece, FormatError> {
-    let (argument, spec) = match content.split_once(':') {
-        Some((argument, spec)) => (argument.trim(), Some(spec)),
-        None => (content.trim(), None),
+/// `begin`から始まる`{..}`の中と、`}`の位置。`}`がない場合は`None`を返す
+fn parse_placeholder(chars: &[char], begin: usize) -> Result<Option<(Piece, usize)>, FormatError> {
+    let Some(argument_end) = find_argument_end(chars, begin) else {
+        return Ok(None);
     };
-    let argument = if argument.is_empty() {
+    let rest = &chars[argument_end..];
+    let Some(end) = rest.iter().position(|c| *c == '}') else {
+        return Ok(None);
+    };
+    let is_space = |i: &usize| chars[*i].is_whitespace();
+    let argument_begin = begin + (begin..argument_end).take_while(is_space).count();
+    let text = chars[argument_begin..argument_end]
+        .iter()
+        .collect::<String>();
+    let text = text.trim_end();
+    let argument = if text.is_empty() {
         Argument::Next
+    } else if let Some(argument) = parse_argument(text) {
+        argument
+    } else if text
+        .replace("'{'", "")
+        .replace("'\"'", "")
+        .contains(['{', '"'])
+    {
+        // `"{\"a\": 1}"`のように、`{`をそのまま書いた場合が多い
+        let message = format!("expected a variable or an expression in `{{}}`, found `{text}`");
+        return Err((message, PASS_AS_ARGUMENT.to_string()));
     } else {
-        parse_argument(argument).ok_or_else(|| {
-            (
-                format!("expected the name of a variable in `{{}}`, found `{argument}`"),
-                "pass the value as an argument, such as `println!(\"{}\", x + 1)`, or write `{{` to show `{`"
-                    .to_string(),
-            )
-        })?
+        Argument::Expression(argument_begin..argument_end + 1)
     };
-    let spec = spec
-        .map(|spec| parse_spec(spec.trim_end()))
-        .transpose()?
-        .filter(|spec| spec.spec != FormatSpec::default());
-    Ok(Piece::Placeholder(argument, spec))
+    let spec = rest[..end].iter().skip(1).collect::<String>();
+    let spec = parse_spec(spec.trim_end())?;
+    let spec = Some(spec).filter(|spec| spec.spec != FormatSpec::default());
+    Ok(Some((
+        Piece::Placeholder(argument, spec),
+        argument_end + end,
+    )))
+}
+
+/// `begin`から始まる引数の次にある、`}`か`:`の位置
+fn find_argument_end(chars: &[char], begin: usize) -> Option<usize> {
+    let mut depth = 0_usize;
+    let mut i = begin;
+    loop {
+        match chars.get(i)? {
+            '}' => return Some(i),
+            ':' if depth == 0 => {
+                if !is_path_separator(chars, begin, i) {
+                    return Some(i);
+                }
+                i += 1;
+            }
+            // `')'`のような文字
+            '\'' if chars.get(i + 2) == Some(&'\'') => i += 2,
+            '(' | '[' => depth += 1,
+            ')' | ']' => depth = depth.saturating_sub(1),
+            _ => (),
+        }
+        i += 1;
+    }
+}
+
+/// `i`番目の`:`が、`Color::Red`の`::`か。`{x::>5}`のように、`:`で埋める場合は`false`になる
+fn is_path_separator(chars: &[char], begin: usize, i: usize) -> bool {
+    let has_name = chars[begin..i].iter().any(|c| !c.is_whitespace());
+    let is_fill = match (chars.get(i + 2), chars.get(i + 3)) {
+        (Some('>' | '^'), _) => true,
+        // `f::<i32>()`では、`<`の後ろに型がある
+        (Some('<'), Some(c)) => matches!(c, '0'..='9' | '+' | '#' | '.' | '?' | '}'),
+        _ => false,
+    };
+    has_name && chars.get(i + 1) == Some(&':') && !is_fill
 }
 
 /// 引数の番号か、変数の名前
@@ -451,9 +663,8 @@ mod tests {
             "{:05?}",
             "{:?5}",
             "{a:y}",
-            "{a.b}",
-            "{if}",
-            "{あ}",
+            "{\"a\"}",
+            "{a {}}",
             "{:-5}",
             "{:5+}",
             "{:.}",

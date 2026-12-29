@@ -13,7 +13,7 @@ use crate::standard;
 use crate::syntax::keyword::Keyword;
 use crate::syntax::lexer;
 use crate::syntax::lexer::Lexer;
-use crate::syntax::token::{Delimiter, Token, TokenKind};
+use crate::syntax::token::{Delimiter, LiteralKind, Token, TokenKind};
 use std::cell::{OnceCell, RefCell};
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -36,23 +36,34 @@ pub struct Source {
     pub modules: HashMap<usize, Source>,
     /// `#[derive(..)]`から作ったソース。キーは、`derive`のトークンの位置。中身は、構文解析の時に作る
     pub derived: HashMap<usize, OnceCell<Source>>,
+    /// 書式文字列の中に書いた、それぞれの式のトークン。キーは、文字列のトークンの位置。中身は、構文解析の時に作る
+    pub embedded: HashMap<usize, OnceCell<Vec<Vec<Token>>>>,
 }
 
 impl Source {
     pub fn new(file: Rc<SourceFile>, tokens: Vec<Token>) -> Self {
-        let is_derive =
-            |token: &Token| matches!(&token.kind, TokenKind::Identifier(name) if name == "derive");
-        let derived = tokens
-            .iter()
-            .enumerate()
-            .filter(|(_, token)| is_derive(token))
-            .map(|(i, _)| (i, OnceCell::new()))
-            .collect();
+        fn new_cells<T>(
+            tokens: &[Token],
+            has_cell: impl Fn(&TokenKind) -> bool,
+        ) -> HashMap<usize, OnceCell<T>> {
+            let tokens = tokens.iter().enumerate();
+            let tokens = tokens.filter(|(_, token)| has_cell(&token.kind));
+            tokens.map(|(i, _)| (i, OnceCell::new())).collect()
+        }
+        let derived = new_cells(
+            &tokens,
+            |kind| matches!(kind, TokenKind::Identifier(name) if name == "derive"),
+        );
+        let embedded = new_cells(
+            &tokens,
+            |kind| matches!(kind, TokenKind::Literal(LiteralKind::String(str)) if str.contains('{')),
+        );
         Source {
             file,
             tokens,
             modules: HashMap::new(),
             derived,
+            embedded,
         }
     }
 }

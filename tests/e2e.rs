@@ -79,6 +79,7 @@ e2e_tests! {
     fs,
     for_enumerable,
     for_loop,
+    format_expr,
     from,
     generic_trait,
     function,

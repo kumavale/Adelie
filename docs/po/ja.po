@@ -682,6 +682,10 @@ msgid "Arguments can have [names](function.md#named-arguments), as in `area(widt
 msgstr "`area(width: 3, height: 5)`のように、引数に[名前](function.md#名前付き引数)を書けます。仮引数には[既定値](function.md#既定値)を指定できます。"
 
 #: src/syntax/syntax.md
+msgid "Not only variables but also [expressions](../std/builtin.html#formatting) can be written in `{}` of `println!` and so on, as in `println!(\"{user.name}: {user.age + 1}\")`."
+msgstr "`println!`などの`{}`の中には、変数だけでなく[式](../std/builtin.html#書式)も、`println!(\"{user.name}: {user.age + 1}\")`のように書けます。"
+
+#: src/syntax/syntax.md
 msgid "[Ranges](control.md#for) always show whether they include the end: `0..<5` does not include `5`, and `0..<=5` does. `0..5` and `0..=5` are errors."
 msgstr "[範囲](control.md#for)には、終わりを含むかどうかを必ず書きます。`0..<5`は`5`を含まず、`0..<=5`は`5`を含みます。`0..5`と`0..=5`はエラーになります。"
 
@@ -1696,8 +1700,8 @@ msgid "// admin\n"
 msgstr "// admin\n"
 
 #: src/syntax/data-types.md
-msgid "\"{name}: {}\""
-msgstr "\"{name}: {}\""
+msgid "\"{name}: {user.age}\""
+msgstr "\"{name}: {user.age}\""
 
 #: src/syntax/data-types.md
 msgid "// Taro: 20\n"
@@ -2516,8 +2520,8 @@ msgid "\"orange\""
 msgstr "\"orange\""
 
 #: src/syntax/function.md
-msgid "\"{title}: {}\""
-msgstr "\"{title}: {}\""
+msgid "\"{title}: {items.len()}\""
+msgstr "\"{title}: {items.len()}\""
 
 #: src/syntax/function.md
 msgid "// fruits: 2\n"
@@ -3180,10 +3184,6 @@ msgid "Dropping values"
 msgstr "値の破棄"
 
 #: src/syntax/ownership.md
-msgid "\"close {}\""
-msgstr "\"close {}\""
-
-#: src/syntax/ownership.md
 msgid "\"front\""
 msgstr "\"front\""
 
@@ -3196,20 +3196,12 @@ msgid "\"open {} and {}\""
 msgstr "\"open {} and {}\""
 
 #: src/syntax/ownership.md
-msgid "\"lock {}\""
-msgstr "\"lock {}\""
-
-#: src/syntax/ownership.md
-msgid "\"{} lines\""
-msgstr "\"{} lines\""
-
-#: src/syntax/ownership.md
-msgid "\"end of {}\""
-msgstr "\"end of {}\""
-
-#: src/syntax/ownership.md
 msgid "A value is **dropped** when it is not used anymore. If its type implements the [`Drop`](standard-trait.md#drop) trait, the `drop` method is called at that time, so that something that was opened is always closed. The objects of .NET libraries, such as files, are also [closed](dotnet-library.md#disposing-of-objects) at that time."
 msgstr "使い終わった値は、**破棄**されます。型が[`Drop`](standard-trait.md#drop)トレイトを実装している場合は、その時に`drop`メソッドが呼び出されるので、開いたものを必ず閉じることができます。ファイルなどの.NETライブラリのオブジェクトも、その時に[閉じられます](dotnet-library.md#オブジェクトの破棄)。"
+
+#: src/syntax/ownership.md
+msgid "\"close {self.name}\""
+msgstr "\"close {self.name}\""
 
 #: src/syntax/ownership.md
 msgid "Values are dropped at the following times."
@@ -3258,6 +3250,14 @@ msgstr "いつ使い終わるのか分からないので、値が入っている
 #: src/syntax/ownership.md
 msgid "These restrictions do not apply to the values that are [closed automatically](dotnet-library.md#disposing-of-objects) without implementing `Drop`, such as files."
 msgstr "ファイルのように、`Drop`を実装していなくても[自動で閉じられる](dotnet-library.md#オブジェクトの破棄)値には、これらの制限はありません。"
+
+#: src/syntax/ownership.md
+msgid "\"{self.lines.len()} lines\""
+msgstr "\"{self.lines.len()} lines\""
+
+#: src/syntax/ownership.md
+msgid "\"end of {log.lines.len()}\""
+msgstr "\"end of {log.lines.len()}\""
 
 #: src/syntax/ownership.md
 msgid "The values are not dropped when the program ends with [`panic!`](../std/builtin.html#panic), `std::process::exit` or an exception that is not handled."
@@ -4617,6 +4617,9 @@ msgid "For a type parameter `P` with the bound `P: Parse`, the associated type i
 msgstr "`P: Parse`という条件のある型引数`P`の関連型は、`P::Output`と書きます。`where`には、`P::Output`の条件も書けます。関連型を決まった型に限る場合は、`P: Parse<Output = i32>`と書きます。トレイト`Parse`の関数に`where Self: Parse<Output = i32>`と書くと、`Output`が`i32`の型だけで使える関数になります。"
 
 #: src/syntax/trait.md
+msgid "\"[{item.parse()}]\""
+msgstr "\"[{item.parse()}]\""
+
 #: src/syntax/standard-trait.md
 msgid "\"[{}]\""
 msgstr "\"[{}]\""
@@ -5051,20 +5054,20 @@ msgid "Drop"
 msgstr "Drop"
 
 #: src/syntax/standard-trait.md
-msgid "\"stop {}\""
-msgstr "\"stop {}\""
-
-#: src/syntax/standard-trait.md
 msgid "\"first\""
 msgstr "\"first\""
 
 #: src/syntax/standard-trait.md
-msgid "\"start {}\""
-msgstr "\"start {}\""
+msgid "\"start {timer.name}\""
+msgstr "\"start {timer.name}\""
 
 #: src/syntax/standard-trait.md
 msgid "`drop` is called automatically when a value is [dropped](ownership.md#dropping-values), which is when it is not used anymore."
 msgstr "値を使い終わって[破棄](ownership.md#値の破棄)される時に、`drop`が自動で呼び出されます。"
+
+#: src/syntax/standard-trait.md
+msgid "\"stop {self.name}\""
+msgstr "\"stop {self.name}\""
 
 #: src/syntax/standard-trait.md
 msgid "`Drop` can be implemented for structs, and for enums whose values have fields. A type that implements `Copy` cannot implement `Drop`, because the same value would be dropped more than once. Implement it for a generic type with all type arguments, as in `impl<T> Drop for Stack<T>`."
@@ -7048,6 +7051,10 @@ msgstr "// 25\n"
 #: src/syntax/ownership.md
 msgid "\"done\""
 msgstr "\"done\""
+
+#: src/syntax/ownership.md
+msgid "\"lock {door.name}\""
+msgstr "\"lock {door.name}\""
 
 #: src/sample/webview-application.md
 msgid "\"ui\""

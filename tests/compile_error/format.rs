@@ -92,13 +92,6 @@ fn invalid_format_string() {
         &["the character to fill with must fit in `char` (16 bits): `😀`"],
     );
     check(
-        "fn main() { println!(\"{a.b}\"); }",
-        &[
-            "expected the name of a variable in `{}`, found `a.b`",
-            "due to 1 previous error",
-        ],
-    );
-    check(
         "fn main() { println!(1, 2); }",
         &["format argument must be a string literal"],
     );
@@ -133,6 +126,115 @@ fn variables() {
             "cannot capture a reference `a` in a closure",
             "test.ad:1:29\n",
         ],
+    );
+}
+
+/// `{..}`に書いた式のエラーは、文字列の中のその場所に報告する
+#[test]
+fn expressions() {
+    let decl = "struct A { x: i32, v: Vec<i32> }\n";
+    let check = |body: &str, expected: &[&str]| {
+        check(
+            &format!("{decl}fn main() {{ let a = A {{ x: 1, v: Vec::new() }};\n{body} }}"),
+            expected,
+        );
+    };
+    check(
+        "println!(\"{a.y}\");",
+        &["no field `y` on type `A`", "test.ad:3:14\n"],
+    );
+    check(
+        "println!(\"\\t\\u{3042}あ{a.x + b}\");",
+        &["cannot find value `b` in this scope", "test.ad:3:29\n"],
+    );
+    check(
+        "println!(r#\"\"{a.x}\" {\n a.y}\"#);",
+        &["no field `y` on type `A`", "test.ad:4:4\n"],
+    );
+    check(
+        "println!(\"{a.v} {a.x:.1}\");",
+        &[
+            "cannot print a value of type `Vec<i32>`",
+            "test.ad:3:14\n",
+            "help: write `{:?}`",
+        ],
+    );
+    check(
+        "println!(\"{a.x:.1}\");",
+        &["the format specifier `.` requires a floating-point number or a string"],
+    );
+    check(
+        "let b = a; println!(\"{a.x}\"); println!(b.x);",
+        &["use of moved value: `a`", "test.ad:3:23\n"],
+    );
+    check(
+        "let mut n = 1; let r = &mut n; println!(\"{n + 1}\"); *r = a.x;",
+        &["cannot use `n` because it is mutably borrowed"],
+    );
+    check(
+        "println!(\"{a.x +}\");",
+        &["expected an expression, found `}`", "test.ad:3:17\n"],
+    );
+}
+
+/// `{..}`に書けない式
+#[test]
+fn unsupported_expressions() {
+    let help = "help: pass the value as an argument, such as `println!(\"{}\", x + 1)`";
+    for (content, message, col) in [
+        ("x y", "unexpected `y` in `{}`", 41),
+        ("x,5", "unexpected `,` in `{}`", 40),
+        ("x = 1", "a value cannot be assigned in `{}`", 41),
+        ("x += 1", "a value cannot be assigned in `{}`", 41),
+        ("x >>= 1", "a value cannot be assigned in `{}`", 43),
+        ("|| 1", "a closure cannot be used in `{}`", 39),
+        ("f(|x| x)", "a closure cannot be used in `{}`", 41),
+        ("x?", "`?` cannot be used in `{}`", 40),
+        ("return", "`return` cannot be used in `{}`", 39),
+        ("x // a", "a comment cannot be used in `{}`", 39),
+        ("(x", "unclosed delimiter", 39),
+        ("x)", "unexpected closing delimiter: `)`", 40),
+        ("(x]", "unexpected closing delimiter: `]`", 41),
+        ("/* */", "expected an expression", 44),
+        (
+            "if x { 1 }",
+            "expected a variable or an expression in `{}`",
+            37,
+        ),
+        (
+            r#"\"a\": 1"#,
+            "expected a variable or an expression in `{}`",
+            37,
+        ),
+    ] {
+        check(
+            &format!("fn main() {{ let mut x = 1; println!(\"{{{content}}}\"); }}"),
+            &[
+                message,
+                &format!("test.ad:1:{col}\n"),
+                help,
+                "due to 1 previous error",
+            ],
+        );
+    }
+    for (content, message) in [
+        ("0x", "expected digits after the prefix of the number"),
+        (
+            "'ab'",
+            "character literal must contain exactly one character",
+        ),
+        ("x /* a", "unterminated block comment"),
+    ] {
+        check(
+            &format!("fn main() {{ let x = 1; println!(\"{{{content}}}\"); }}"),
+            &[message, "due to 1 previous error"],
+        );
+    }
+    // 式の入れ子の深さ
+    let content = format!("{}1{}", "(".repeat(600), ")".repeat(600));
+    check(
+        &format!("fn main() {{ println!(\"{{{content}}}\"); }}"),
+        &["the code is nested too deeply"],
     );
 }
 

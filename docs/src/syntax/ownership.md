@@ -226,7 +226,7 @@ A value is **dropped** when it is not used anymore. If its type implements the [
 ```rust
 struct Door { name: string }
 impl Drop for Door {
-    fn drop(&mut self) { println!("close {}", self.name); }
+    fn drop(&mut self) { println!("close {self.name}"); }
 }
 fn main() {
     let front = Door { name: "front" };
@@ -257,7 +257,7 @@ To drop a value earlier, move it with the `drop` function. You cannot call the `
 ```rust
 struct Door { name: string }
 impl Drop for Door {
-    fn drop(&mut self) { println!("close {}", self.name); }
+    fn drop(&mut self) { println!("close {self.name}"); }
 }
 fn main() {
     let front = Door { name: "front" };
@@ -266,7 +266,7 @@ fn main() {
     lock(back);
     println!("done");
 }
-fn lock(door: Door) { println!("lock {}", door.name); }
+fn lock(door: Door) { println!("lock {door.name}"); }
 ```
 
 ```text
@@ -286,12 +286,12 @@ These restrictions do not apply to the values that are [closed automatically](do
 ```rust
 struct Log { lines: Vec<string> }
 impl Drop for Log {
-    fn drop(&mut self) { println!("{} lines", self.lines.len()); }
+    fn drop(&mut self) { println!("{self.lines.len()} lines"); }
 }
 fn main() {
     let log = Log { lines: Vec::new() };
     let lines = log.lines;  // compile error
-    println!("end of {}", log.lines.len());
+    println!("end of {log.lines.len()}");
 }
 ```
 

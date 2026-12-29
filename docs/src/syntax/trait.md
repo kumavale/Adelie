@@ -245,7 +245,7 @@ impl Parse for Flag {
 
 fn first<P: Parse>(items: &Vec<P>) -> P::Output { items[0].parse() }
 fn show<P: Parse>(item: P) where P::Output: Display {
-    println!("[{}]", item.parse());
+    println!("[{item.parse()}]");
 }
 fn double<P: Parse<Output = i32>>(item: P) -> i32 { item.parse() * 2 }
 

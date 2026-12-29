@@ -1,0 +1,122 @@
+// 書式文字列の中の式
+
+#[derive(Debug)]
+struct User { name: string, age: i32, tags: Vec<string> }
+impl User {
+    const MAX: i32 = 99;
+    fn double(&self, times: i32 = 2) -> i32 { self.age * times }
+    fn describe(&self) -> string { format!("{self.name}/{self.age * 2}/{self.double()}/{Self::MAX}") }
+}
+#[derive(Debug, Copy, Eq)]
+enum Color { Red, Blue }
+mod shapes {
+    pub const SIDES: i32 = 4;
+    pub fn area(width: i32, height: i32) -> i32 { width * height }
+}
+use shapes::area;
+
+fn main() {
+    let user = User { name: "Taro", age: 20, tags: Vec::from(["a", "b"]) };
+    assert_eq!(format!("{user.name} is {user.age + 1} years old"), "Taro is 21 years old");
+    assert_eq!(user.describe(), "Taro/40/40/99");
+    // 値を移動しない
+    assert_eq!(format!("{user.tags:?} {user.tags:?}"), "[\"a\", \"b\"] [\"a\", \"b\"]");
+    assert_eq!(user.tags.len(), 2);
+
+    fields_and_calls();
+    operators();
+    specs();
+    positions();
+    evaluation();
+    references(&user);
+    multiline();
+    println!("{user.age - 1}: {user.tags[1]}");
+    eprint!("{user.age * 0:.<1}\n");
+}
+
+fn fields_and_calls() {
+    let items = [1, 2, 3];
+    let pair = ((1, 2.5), 'x');
+    let grid = [[1, 2], [3, 4]];
+    assert_eq!(format!("{items[0]} {items[items.len() - 1]} {items.len()}"), "1 3 3");
+    assert_eq!(format!("{pair.1} {pair.0.1} {grid[1][0]}"), "x 2.5 3");
+    assert_eq!(format!("{area(3, 4)} {area(height: 1, width: 2)} {shapes::area(5, 6)}"), "12 2 30");
+    assert_eq!(format!("{shapes::SIDES} {i32::MAX} {Color::Red:?}"), "4 2147483647 Red");
+    assert_eq!(format!("{Vec::<i32>::new().len()} {Some(1):?} {items.iter().max():?}"), "0 Some(1) Some(3)");
+    let path = "a:b:c";
+    let colon = ":";
+    // `( )`の中の`:`や、文字の`:`と`}`は、式の終わりにはならない
+    assert_eq!(format!("{path.split(separator: colon).len()} {':'} {'}'} {('}', ')'):?}"), "3 : } ('}', ')')");
+}
+
+fn operators() {
+    let x = 5;
+    let y = 2.0;
+    assert_eq!(format!("{x + 1} {x - 1} {x * 2} {x / 2} {x % 2} {-x}"), "6 4 10 2 1 -5");
+    assert_eq!(format!("{x > 3 && x < 9} {x >= 5} {x <= 4 || x == 5} {!true} {x != 5}"), "True True True False False");
+    assert_eq!(format!("{(x + 1) * 2} {x | 8} {x & 4} {x ^ 1} {x << 2} {x >> 1}"), "12 13 4 4 20 2");
+    assert_eq!(format!("{x as f64 / y} {1 + 2} {'a'} {0.5} {1_000}"), "2.5 3 a 0.5 1000");
+    let r = &x;
+    assert_eq!(format!("{*r + 1} {*&x}"), "6 5");
+    assert_eq!(format!(("{x + 1}")), "6");
+}
+
+fn specs() {
+    let price = 12.5;
+    let count = 3;
+    let width = 8;
+    assert_eq!(format!("{price * count as f64:.2}|{count + 1:>4}|{count + 1:03}"), "37.50|   4|004");
+    assert_eq!(format!("{count * 5:#x} {count * 5:b} { count + 1 : <3}|{count:}"), "0xf 1111 4  |3");
+    assert_eq!(format!("{count + 1:width$}|{price * 2.0:>width$.1}|{[1, 2]:?}"), "       4|    25.0|[1, 2]");
+    // `:`で埋める
+    assert_eq!(format!("{count::>3} {count::<3} {count::^3} {count + 1::>3} {::>3}", 7), "::3 3:: :3: ::4 ::7");
+    assert_eq!(format!("{{{count + 1}}} {{count + 1}}"), "{4} {count + 1}");
+}
+
+fn positions() {
+    // エスケープの後ろにある式
+    let x = 1;
+    assert_eq!(format!("\t\u{3042}\x41あ😀{x + 1}\\{x + 2}\"{x + 3}"), "\tあAあ😀2\\3\"4");
+    assert_eq!(format!(r"\{x + 1}\n"), "\\2\\n");
+    assert_eq!(format!(r#""{x + 1}" {'\\'} {'"'}"#), "\"2\" \\ \"");
+    assert_eq!(format!("{'\n'}{'\u{7d}'}{'\\'}{'\''}"), "\n}\\'");
+}
+
+fn evaluation() {
+    // 書いた順番に、1度だけ計算する
+    let mut log = Vec::new();
+    let text = format!("{next(&mut log)} {} {next(&mut log)} {}", next(&mut log), next(&mut log));
+    assert_eq!(text, "1 2 3 4");
+    let mut count = 0;
+    let mut add = |n: i32| { count += n; count };
+    assert_eq!(format!("{add(1)} {add(2)}"), "1 3");
+    let x = 10;
+    let show = |y: i32| format!("{x + y}");
+    assert_eq!(show(5), "15");
+    assert_eq!(count, 3);
+    let nested = || { let inner = || format!("{x * 2} {x}"); inner() };
+    assert_eq!(nested(), "20 10");
+}
+fn next(log: &mut Vec<i32>) -> i32 {
+    log.push(log.len() + 1);
+    log.len()
+}
+
+fn references(user: &User) {
+    assert_eq!(format!("{user.name}{user.double(3)}{user.tags.len()}"), "Taro602");
+    let names = Vec::from([User { name: "A", age: 1, tags: Vec::new() }]);
+    for user in &names {
+        assert_eq!(format!("{user.name.len() + 1}"), "2");
+    }
+}
+
+fn multiline() {
+    let x = 1;
+    let text = format!("a {x
+        + 1} b \
+        {x + 2}");
+    assert_eq!(text, "a 2 b 3");
+}
+
+// stdout:
+// 19: b

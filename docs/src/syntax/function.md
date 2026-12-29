@@ -123,7 +123,7 @@ fn sum(values: ...i32) -> i32 {
     total
 }
 fn show(title: string, items: ...string) {
-    println!("{title}: {}", items.len());  // fruits: 2
+    println!("{title}: {items.len()}");  // fruits: 2
 }
 ```
 

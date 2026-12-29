@@ -536,7 +536,7 @@ fn main() {
         println!(users[&"Taro"].tags[0]);  // admin
     }
     for (name, user) in &users {
-        println!("{name}: {}", user.age);  // Taro: 20
+        println!("{name}: {user.age}");  // Taro: 20
     }
 }
 ```

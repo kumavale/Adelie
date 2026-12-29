@@ -6,6 +6,7 @@ use crate::source::SourceFile;
 use crate::syntax::keyword::Keyword;
 use crate::syntax::token::{Delimiter, LiteralKind, Token, TokenKind};
 use std::cell::RefCell;
+use std::ops::Range;
 use std::rc::Rc;
 
 /// 記号。先頭が同じものは、長いものを先に書く。
@@ -124,8 +125,9 @@ fn is_ident_char(c: char) -> bool {
 /// 文字の位置
 #[derive(Clone, Copy)]
 struct Position {
-    line: usize, // 1から始まる
-    col: usize,  // 0から始まる
+    line: usize,   // 1から始まる
+    col: usize,    // 0から始まる
+    offset: usize, // バイト単位の位置
 }
 
 pub struct Lexer {
@@ -136,17 +138,43 @@ pub struct Lexer {
     position: Position,
     /// 最後に読んだトークンが`.`か
     is_after_dot: bool,
+    /// 文字列を読む時に、値のそれぞれの文字を書いた場所を入れる。`chars`の中の位置との組
+    origins: Option<Vec<(usize, Position)>>,
 }
 
 impl Lexer {
     pub fn new(file: &Rc<SourceFile>, errors: Rc<RefCell<Errors>>) -> Self {
+        let begin = Position {
+            line: 1,
+            col: 0,
+            offset: 0,
+        };
+        Lexer::starting_at(file, errors, file.text.chars().collect(), begin)
+    }
+
+    /// `file`の、`position`から始まる`chars`だけを読む
+    fn starting_at(
+        file: &Rc<SourceFile>,
+        errors: Rc<RefCell<Errors>>,
+        chars: Vec<char>,
+        position: Position,
+    ) -> Self {
         Lexer {
             file: Rc::clone(file),
             errors,
-            chars: file.text.chars().collect(),
+            chars,
             idx: 0,
-            position: Position { line: 1, col: 0 },
+            position,
             is_after_dot: false,
+            origins: None,
+        }
+    }
+
+    /// 次に読む文字の場所を、文字列の値の、次の文字を書いた場所として記録する
+    fn record_origin(&mut self) {
+        let origin = (self.idx, self.position);
+        if let Some(origins) = &mut self.origins {
+            origins.push(origin);
         }
     }
 
@@ -160,6 +188,7 @@ impl Lexer {
         let c = self.peek(0)?;
         let begin = self.position;
         self.idx += 1;
+        self.position.offset += c.len_utf8();
         if c == '\n' {
             self.position.line += 1;
             self.position.col = 0;
@@ -214,12 +243,13 @@ impl Lexer {
                 .chars()
                 .count()
         };
-        Token::new(
+        Token {
             kind,
-            begin.col..end.max(begin.col + 1),
-            begin.line,
-            &self.file,
-        )
+            cur: begin.col..end.max(begin.col + 1),
+            line: begin.line,
+            file: Rc::clone(&self.file),
+            bytes: begin.offset..self.position.offset,
+        }
     }
 
     #[track_caller]
@@ -478,6 +508,7 @@ impl Lexer {
                     self.bump();
                 }
                 Some(c) => {
+                    self.record_origin();
                     self.bump();
                     s.push(c);
                 }
@@ -511,11 +542,19 @@ impl Lexer {
                 return None;
             }
             let begin = self.position;
+            let count = s.len();
+            self.record_origin();
             match self.bump()? {
                 '\\' => s.extend(self.read_escape(begin)),
                 '\r' if self.peek(0) == Some('\n') => (), // 改行は`\n`に統一する
                 c if c == quote => return Some(s),
                 c => s.push(c),
+            }
+            if s.len() == count
+                && let Some(origins) = &mut self.origins
+            {
+                // 値の文字にならなかった
+                origins.pop();
             }
         }
     }
@@ -593,6 +632,36 @@ pub fn tokenize(lexer: &mut Lexer) -> Vec<Token> {
         tokens.push(lexer.next_token());
     }
     tokens
+}
+
+/// 文字列のリテラル`literal`の中に書いた式を、それぞれトークンに分ける。`ranges`は、文字列の値の中での位置で、
+/// 式の次にある`}`か`:`も含む
+pub fn tokenize_embedded(
+    literal: &Token,
+    ranges: &[Range<usize>],
+    errors: &Rc<RefCell<Errors>>,
+) -> Vec<Vec<Token>> {
+    let new_lexer = |chars: Vec<char>, position: Position| {
+        Lexer::starting_at(&literal.file, Rc::clone(errors), chars, position)
+    };
+    let text = literal.file.text.get(literal.bytes.clone());
+    let begin = Position {
+        line: literal.line,
+        col: literal.cur.start,
+        offset: literal.bytes.start,
+    };
+    let mut lexer = new_lexer(text.unwrap_or_default().chars().collect(), begin);
+    lexer.origins = Some(vec![]);
+    lexer.next_token();
+    let origins = lexer.origins.unwrap_or_default();
+    let tokenize_range = |range: &Range<usize>| {
+        let Some([(begin, position), .., (last, _)]) = origins.get(range.clone()) else {
+            return vec![];
+        };
+        let chars = lexer.chars[*begin..=*last].to_vec();
+        tokenize(&mut new_lexer(chars, *position))
+    };
+    ranges.iter().map(tokenize_range).collect()
 }
 
 /// 括弧の対応を確認する。構文解析で、どこが閉じていないのか分からなくなるのを防ぐ
