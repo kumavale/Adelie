@@ -388,6 +388,7 @@ pub(super) fn within_function<'a, T>(
     program.callables.take();
     program.pending_closures.take();
     program.projections.take();
+    program.conversions.take();
     program.created_closures.take();
     program.bounds.take();
     result

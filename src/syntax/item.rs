@@ -101,6 +101,11 @@ pub enum ItemKind<'a> {
 }
 
 impl ItemKind<'_> {
+    /// 名前のないフィールドを1つだけ持つ値がある`enum`か
+    pub fn has_inner(&self) -> bool {
+        matches!(self, ItemKind::Class(cl) if cl.variants.iter().flatten().any(|variant| variant.inner.is_some()))
+    }
+
     /// `enum`の名前と、`#[default]`を付けた値の名前
     pub fn default_variant(&self) -> Option<(&str, &str)> {
         match self {

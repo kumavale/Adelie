@@ -180,8 +180,11 @@ pub fn gen_il(node: Node, p: &Program, access: Access) -> Result<RRType> {
         NodeKind::Break { loop_seq } => gen_il_jump(p, loop_seq, &break_label(loop_seq)),
         NodeKind::Continue { loop_seq } => gen_il_jump(p, loop_seq, &continue_label(loop_seq)),
         NodeKind::Try {
-            expr, func_retty, ..
-        } => gen_il_try(token, p, *expr, &func_retty),
+            expr,
+            func_retty,
+            conversion,
+            ..
+        } => gen_il_try(token, p, *expr, &func_retty, conversion.take()),
         NodeKind::Cast { ty: new_type, expr } => gen_il_cast(token, p, new_type, *expr),
         NodeKind::UnaryOp {
             kind: UnaryOpKind::Deref,

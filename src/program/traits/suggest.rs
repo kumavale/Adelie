@@ -158,7 +158,10 @@ impl<'a> Program<'a> {
                 self.usable_name(ty, of_trait)
             )),
             Type::Class(ClassKind::Struct, None, path, name, ..) | Type::Enum(None, path, name)
-                if !is_std(path) && of_std.is_some_and(StdTrait::is_derivable) =>
+                if !is_std(path)
+                    && of_std.is_some_and(|of_std| {
+                        of_std.is_derivable() && of_std != StdTrait::From
+                    }) =>
             {
                 let needs_eq = of_std == Some(StdTrait::Ord) && !self.implements(ty, StdTrait::Eq);
                 Some(format!(

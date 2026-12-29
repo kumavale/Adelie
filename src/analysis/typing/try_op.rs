@@ -1,15 +1,17 @@
 //! `Option`と`Result`の値を取り出す演算子`?`の型検査
 
-use crate::analysis::typing::infer::type_inference_both;
+use crate::analysis::typing::infer::decide_conversion;
 use crate::analysis::typing::{declare_temporary, typing};
 use crate::error::{Result, e0000};
 use crate::program::Program;
+use crate::program::callee::{CalleeCell, Conversion};
 use crate::program::object::SymbolTable;
 use crate::program::types::{RRType, Type};
 use crate::standard::is_std;
 use crate::syntax::ast::{Access, Node};
 use crate::syntax::token::Token;
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
+use std::rc::Rc;
 
 /// `?`を使える型
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -53,6 +55,7 @@ pub fn typing_try(
     expr: Node,
     matched_ty: &RRType,
     func_retty: &RRType,
+    conversion: &CalleeCell,
 ) -> Result<RRType> {
     let ty = typing(expr, st, p, Access::Value)?;
     matched_ty.set_same(&ty);
@@ -104,7 +107,14 @@ pub fn typing_try(
     match (kind, Fallible::from_type(&rettype)) {
         (Fallible::Option, Some(Fallible::Option)) => (),
         (Fallible::Result, Some(Fallible::Result)) => {
-            type_inference_both(p, &rettype.type_args()[1], &args[1])
+            let conversion = Conversion {
+                from: args[1].clone(),
+                to: rettype.type_args()[1].clone(),
+                is_decided: Cell::new(false),
+                callee: Rc::clone(conversion),
+            };
+            decide_conversion(p, &conversion);
+            p.conversions.borrow_mut().push(Rc::new(conversion));
         }
         (_, other) => {
             let returned = if rettype == Type::Unit {

@@ -59,9 +59,17 @@ impl<'a> Program<'a> {
                     self.at(im.token),
                     &format!("conflicting implementations of the trait `{of_trait}` for `{ty}`"),
                 );
-                if is_std(&other.scope) {
+                if tr.is(&StdTrait::From.ty()) && ty == Type::String {
+                    self.at(im.token).help(
+                        "implement `Display` instead: every type that implements it can be converted to `string`",
+                    );
+                } else if is_std(&other.scope) {
                     self.at(im.token)
                         .help("it is implemented in the standard library");
+                } else if tr.is(&StdTrait::From.ty()) && other.is_derived && im.is_derived {
+                    self.at(im.token).help(
+                        "several values of the enum have a field of this type, so implement `From` without `derive` for the one to use",
+                    );
                 } else if other.is_derived && !im.is_derived {
                     self.at(im.token).help(&format!(
                         "it is also implemented by `#[derive({of_trait})]`"
@@ -208,7 +216,10 @@ impl<'a> Program<'a> {
                 ));
             }
         }
-        if im.is_derived || tr.is(&StdTrait::Copy.ty()) && !im.is_automatic() {
+        // `From`は、フィールドの型から作るだけなので、条件はない
+        if im.is_derived && !tr.is(&StdTrait::From.ty())
+            || tr.is(&StdTrait::Copy.ty()) && !im.is_automatic()
+        {
             self.check_fields(im, tr);
         }
         if tr.is(&StdTrait::Drop.ty()) {

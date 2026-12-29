@@ -4,7 +4,7 @@
 //! 全てのフィールドの型が、同じトレイトを実装していることは、`Program::check_traits`で調べる
 
 use crate::error::Errors;
-use crate::program::class::Variant;
+use crate::program::class::{Class, Variant};
 use crate::program::traits::StdTrait;
 use crate::source::{Source, SourceFile};
 use crate::standard::STD_MODULE;
@@ -24,31 +24,81 @@ pub fn implement(
     is_std: bool,
     errors: &Rc<RefCell<Errors>>,
 ) -> Source {
+    let std = if is_std { "crate" } else { "crate::std" };
     let mut tokens = vec![];
     for (of_trait, at) in traits {
-        let file = Rc::new(SourceFile {
-            path: String::new(),
-            text: write_impl(item, *of_trait, if is_std { "crate" } else { "crate::std" }),
-        });
-        tokens.pop(); // 前の`impl`の`Eof`
-        tokens.extend(
-            lexer::tokenize(&mut Lexer::new(&file, Rc::clone(errors)))
-                .into_iter()
-                .map(|token| Token {
-                    kind: token.kind,
-                    ..(*at).clone()
-                }),
-        );
-    }
-    for i in 2..tokens.len() {
-        // プログラムに`std`という名前のモジュールがあっても、標準ライブラリを使う
-        if tokens[i - 2].kind == TokenKind::Keyword(Keyword::Crate)
-            && tokens[i].kind == TokenKind::Identifier("std".to_string())
-        {
-            tokens[i].kind = TokenKind::Identifier(STD_MODULE.to_string());
+        let pieces = match item {
+            ItemKind::Class(cl) if *of_trait == StdTrait::From => write_from(cl, std),
+            _ => vec![Piece::Code(write_impl(item, *of_trait, std))],
+        };
+        for piece in pieces {
+            let added = match piece {
+                Piece::Code(text) => tokenize(text, errors),
+                Piece::Type(ty) => ty.iter().map(|token| token.kind.clone()).collect(),
+            };
+            tokens.extend(added.into_iter().map(|kind| Token {
+                kind,
+                ..(*at).clone()
+            }));
         }
     }
+    tokens.push(Token {
+        kind: TokenKind::Eof,
+        ..traits[traits.len() - 1].1.clone()
+    });
     Source::new(Rc::clone(&traits[0].1.file), tokens)
+}
+
+/// `impl`の一部
+enum Piece<'a> {
+    Code(String),
+    /// プログラムに書いてある型
+    Type(&'a [Token]),
+}
+
+/// `Eof`を除く、`text`のトークン
+fn tokenize(text: String, errors: &Rc<RefCell<Errors>>) -> Vec<TokenKind> {
+    let path = String::new();
+    let file = Rc::new(SourceFile { path, text });
+    let tokens = lexer::tokenize(&mut Lexer::new(&file, Rc::clone(errors)));
+    let kinds = tokens.into_iter().map(|token| token.kind);
+    let mut kinds = kinds
+        .filter(|kind| *kind != TokenKind::Eof)
+        .collect::<Vec<_>>();
+    for i in 2..kinds.len() {
+        // プログラムに`std`という名前のモジュールがあっても、標準ライブラリを使う
+        if kinds[i - 2] == TokenKind::Keyword(Keyword::Crate)
+            && kinds[i] == TokenKind::Identifier("std".to_string())
+        {
+            kinds[i] = TokenKind::Identifier(STD_MODULE.to_string());
+        }
+    }
+    kinds
+}
+
+/// 名前のないフィールドが1つだけある値ごとに、そのフィールドの型の`From`を実装する
+fn write_from<'a>(cl: &Class<'a>, std: &str) -> Vec<Piece<'a>> {
+    let generics = if cl.generics.is_empty() {
+        String::new()
+    } else {
+        let names = cl.generics.iter().map(|param| param.name.clone());
+        format!("<{}>", names.collect::<Vec<_>>().join(", "))
+    };
+    let mut pieces = vec![];
+    for variant in cl.variants.iter().flatten() {
+        let Some(ty) = variant.inner else {
+            continue;
+        };
+        let (self_ty, name) = (&cl.name, &variant.name);
+        pieces.extend([
+            Piece::Code(format!("impl{generics} {std}::convert::From<")),
+            Piece::Type(ty),
+            Piece::Code(format!("> for {self_ty}{generics} {{ fn from(value: ")),
+            Piece::Type(ty),
+            Piece::Code(format!(") -> Self {{ Self::{name}(value) }} }}")),
+        ]);
+    }
+    pieces
 }
 
 /// `std`は、標準ライブラリを表すパス

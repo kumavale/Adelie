@@ -653,6 +653,7 @@ impl<'t> Lowering<'_, '_, 't> {
                 expr,
                 ty,
                 func_retty,
+                ..
             } => {
                 let value = self.value(expr, None);
                 let args = ty.get_type().type_args();

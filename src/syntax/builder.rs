@@ -237,6 +237,7 @@ pub fn new_try_node<'a>(expr: Node<'a>, func_retty: RRType, token: &'a [Token]) 
             expr: Box::new(expr),
             ty: RRType::new(Type::Unknown),
             func_retty,
+            conversion: CalleeCell::default(),
         },
         token,
     }

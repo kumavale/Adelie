@@ -480,6 +480,8 @@ pub enum NodeKind<'a> {
         /// `expr`の型。型検査で決まる
         ty: RRType,
         func_retty: RRType,
+        /// エラーを変換する`From::from`
+        conversion: CalleeCell,
     },
     Cast {
         ty: RRType,

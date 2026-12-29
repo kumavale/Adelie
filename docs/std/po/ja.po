@@ -51,6 +51,11 @@ msgid "std::collections"
 msgstr "std::collections"
 
 #: src/SUMMARY.md
+#: src/convert.md
+msgid "std::convert"
+msgstr "std::convert"
+
+#: src/SUMMARY.md
 #: src/default.md
 msgid "std::default"
 msgstr "std::default"
@@ -300,6 +305,7 @@ msgstr "// 2000\n"
 #: src/index.md
 #: src/cmp.md
 #: src/collections.md
+#: src/convert.md
 #: src/exception.md
 #: src/hash.md
 #: src/net.md
@@ -395,6 +401,15 @@ msgstr "[`std::collections`](collections.md)"
 #: src/collections.md
 msgid "Collections other than `Vec`."
 msgstr "`Vec`以外のコレクションです。"
+
+#: src/index.md
+msgid "[`std::convert`](convert.md)"
+msgstr "[`std::convert`](convert.md)"
+
+#: src/index.md
+#: src/convert.md
+msgid "Converting values to other types."
+msgstr "値を、別の型に変換します。"
 
 #: src/index.md
 msgid "[`std::default`](default.md)"
@@ -1533,6 +1548,7 @@ msgstr "`self`と同じ、別の値を返します。"
 
 #: src/clone.md
 #: src/cmp.md
+#: src/convert.md
 #: src/default.md
 #: src/fmt.md
 #: src/hash.md
@@ -2505,6 +2521,53 @@ msgstr "`BinaryHeap::peek`"
 msgid "Returns the largest value without removing it. Returns `None` if it is empty."
 msgstr "最も大きい値を、取り除かずに返します。空の場合は、`None`を返します。"
 
+#: src/convert.md
+msgid "// 212\n"
+msgstr "// 212\n"
+
+#: src/convert.md
+msgid "`From`"
+msgstr "`From`"
+
+#: src/convert.md
+msgid "Types that can be created from a value of the type `T`."
+msgstr "`T`型の値から作れる型です。"
+
+#: src/convert.md
+msgid "`?` uses it to convert an error to the error type of the function. See [Converting errors](../syntax/option-result.html#converting-errors) for details."
+msgstr "`?`は、エラーを関数のエラーの型に変換するために、このトレイトを使います。詳しくは、[エラーの変換](../syntax/option-result.html#エラーの変換)を参照してください。"
+
+#: src/convert.md
+#: src/fs.md
+#: src/net.md
+#: src/random.md
+msgid "\"\""
+msgstr "\"\""
+
+#: src/convert.md
+msgid "// `ParseError` is converted to `ConfigError`\n"
+msgstr "// `ParseError`を`ConfigError`に変換する\n"
+
+#: src/convert.md
+msgid "\"80\""
+msgstr "\"80\""
+
+#: src/convert.md
+msgid "\"http\""
+msgstr "\"http\""
+
+#: src/convert.md
+msgid "`#[derive(From)]` implements it for an `enum`, from the type of every variant that has exactly one field without a name. The `impl` above can be replaced with it."
+msgstr "`enum`に`#[derive(From)]`を付けると、名前のないフィールドが1つだけある値ごとに、そのフィールドの型から作れるように実装します。上の例の`impl`は、これに置き換えられます。"
+
+#: src/convert.md
+msgid "`From::from`"
+msgstr "`From::from`"
+
+#: src/convert.md
+msgid "Converts `value` to `Self`."
+msgstr "`value`を`Self`に変換します。"
+
 #: src/default.md
 msgid "`Default`"
 msgstr "`Default`"
@@ -2834,12 +2897,6 @@ msgstr "\"fruits.txt\""
 #: src/fs.md
 msgid "\"cannot count: {error}\""
 msgstr "\"cannot count: {error}\""
-
-#: src/fs.md
-#: src/net.md
-#: src/random.md
-msgid "\"\""
-msgstr "\"\""
 
 #: src/fs.md
 msgid "\"apple\\n\\n\""

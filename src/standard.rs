@@ -18,6 +18,7 @@ pub const FILES: &[(&str, &str)] = &[
         "std/collections.ad",
         include_str!("../library/std/collections.ad"),
     ),
+    ("std/convert.ad", include_str!("../library/std/convert.ad")),
     ("std/default.ad", include_str!("../library/std/default.ad")),
     ("std/embed.ad", include_str!("../library/std/embed.ad")),
     ("std/env.ad", include_str!("../library/std/env.ad")),

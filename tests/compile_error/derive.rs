@@ -11,7 +11,7 @@ fn unknown_trait() {
     };
     check_struct(
         "Foo",
-        "`Clone`, `Copy`, `Debug`, `Default`, `Eq`, `FromJson`, `Hash`, `Ord` and `ToJson` can be derived",
+        "`Clone`, `Copy`, `Debug`, `Default`, `Eq`, `From`, `FromJson`, `Hash`, `Ord` and `ToJson` can be derived",
     );
     check_struct("PartialEq", "derive `Eq` instead");
     check_struct("PartialOrd", "derive `Ord` instead");

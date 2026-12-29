@@ -109,6 +109,15 @@ pub struct Projection {
     pub is_decided: Cell<bool>,
 }
 
+/// `?`で、`from`型のエラーを、関数のエラーの`to`型で返す方法
+pub struct Conversion {
+    pub from: RRType,
+    pub to: RRType,
+    pub is_decided: Cell<bool>,
+    /// 変換する`From::from`。同じ型の場合と、変換できない場合は`None`
+    pub callee: CalleeCell,
+}
+
 /// 型検査で決まった、呼び出す関数。型検査とコード生成には、複製した式を渡すので、`Rc`で共有する
 pub type CalleeCell = Rc<RefCell<Option<Callee>>>;
 

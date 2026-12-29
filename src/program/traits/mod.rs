@@ -36,6 +36,7 @@ pub enum StdTrait {
     Div,
     Drop,
     Eq,
+    From,
     FromJson,
     Hash,
     Iterator,
@@ -50,7 +51,7 @@ pub enum StdTrait {
 }
 
 impl StdTrait {
-    const ALL: [StdTrait; 21] = [
+    const ALL: [StdTrait; 22] = [
         StdTrait::Add,
         StdTrait::Clone,
         StdTrait::Collection,
@@ -61,6 +62,7 @@ impl StdTrait {
         StdTrait::Div,
         StdTrait::Drop,
         StdTrait::Eq,
+        StdTrait::From,
         StdTrait::FromJson,
         StdTrait::Hash,
         StdTrait::Iterator,
@@ -87,6 +89,7 @@ impl StdTrait {
             StdTrait::Div => ("ops", "Div"),
             StdTrait::Drop => ("ops", "Drop"),
             StdTrait::Eq => ("cmp", "Eq"),
+            StdTrait::From => ("convert", "From"),
             StdTrait::FromJson => ("json", "FromJson"),
             StdTrait::Hash => ("hash", "Hash"),
             StdTrait::Iterator => ("iter", "Iterator"),
@@ -174,6 +177,7 @@ impl StdTrait {
                 | StdTrait::Debug
                 | StdTrait::Default
                 | StdTrait::Eq
+                | StdTrait::From
                 | StdTrait::FromJson
                 | StdTrait::Hash
                 | StdTrait::Ord

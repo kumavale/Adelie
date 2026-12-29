@@ -168,6 +168,17 @@ impl<'a> Parser<'a> {
                     );
                     at.help("write `#[default]` before one of its values");
                 }
+                Some(StdTrait::From) if !item.has_inner() => {
+                    e0000(
+                        at,
+                        &format!(
+                            "`From` cannot be derived for `{name}`, because it is not an enum with a value that has exactly one field without a name"
+                        ),
+                    );
+                    at.help(&format!(
+                        "implement the trait: `impl From<..> for {name} {{ .. }}`"
+                    ));
+                }
                 Some(of_trait) if of_trait.is_derivable() => derived.push((of_trait, token)),
                 of_std => {
                     e0000(at, &format!("the trait `{of_trait}` cannot be derived"));
@@ -183,7 +194,7 @@ impl<'a> Parser<'a> {
                             format!("implement the trait: `impl {of_trait} for {name} {{ .. }}`")
                         }
                         _ => {
-                            "`Clone`, `Copy`, `Debug`, `Default`, `Eq`, `FromJson`, `Hash`, `Ord` and `ToJson` can be derived"
+                            "`Clone`, `Copy`, `Debug`, `Default`, `Eq`, `From`, `FromJson`, `Hash`, `Ord` and `ToJson` can be derived"
                                 .to_string()
                         }
                     });

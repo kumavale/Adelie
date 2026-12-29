@@ -153,7 +153,8 @@ pub fn typing(
             expr,
             ty,
             func_retty,
-        } => typing_try(token, st, p, *expr, &ty, &func_retty),
+            conversion,
+        } => typing_try(token, st, p, *expr, &ty, &func_retty, &conversion),
         NodeKind::Empty => Ok(RRType::new(Type::Unit)),
     };
     if let Ok(ty) = &ty {

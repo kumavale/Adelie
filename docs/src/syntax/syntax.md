@@ -7,7 +7,7 @@ The syntax of Adelie is based on Rust. The main differences from Rust are as fol
 - The only traits for comparison are [`Eq` and `Ord`](standard-trait.md#eq-and-ord). There are no `PartialEq` and `PartialOrd`.
 - The result of an [operator](standard-trait.md#operators) such as `+` always has the same type as the left operand. The traits do not have `Output`, and there are no traits for `+=`, which uses the same `Add` as `+`.
 - In [patterns](pattern.md), names that start with an uppercase letter are variants of enums or constants, and names that start with a lowercase letter are variables. A pattern that is never used is an error.
-- [`?`](option-result.md#the--operator) does not convert the type of the error. Use `map_err` to convert it if the types are different.
+- [`?`](option-result.md#converting-errors) converts the error with `From`, which can be derived for enums. Every error can also be converted to `string`, which is used instead of `Box<dyn Error>`. There is no `Into`.
 - References cannot be used as type arguments, as in `Option<&T>`.
 - After `in` of [`for`](control.md#for), you can write ranges, arrays, `Vec`, the [other collections](data-types.md#other-collections), types that implement [`Iterator`](iterator.md), and .NET collections. There is no `IntoIterator`.
 - An [`Iterator`](iterator.md) cannot return references. `v.iter()` copies the elements.

@@ -355,9 +355,20 @@ impl<'a> Parser<'a> {
             let delimiter = [Delimiter::Parenthesis, Delimiter::Brace]
                 .into_iter()
                 .find(|delimiter| self.eat(TokenKind::OpenDelim(*delimiter)));
+            let begin = self.idx;
             let fields = delimiter
                 .map(|delimiter| self.parse_variant_fields(delimiter))
                 .unwrap_or_default();
+            let inner = if delimiter == Some(Delimiter::Parenthesis) && fields.len() == 1 {
+                // `)`と、その前の`,`を除く
+                let tokens = &self.tokens[begin..self.idx.saturating_sub(1).max(begin)];
+                Some(match tokens {
+                    [ty @ .., last] if last.kind == TokenKind::Comma => ty,
+                    ty => ty,
+                })
+            } else {
+                None
+            };
             if is_default && delimiter.is_some() {
                 e0000(
                     self.at(attr_idx..self.idx),
@@ -385,6 +396,7 @@ impl<'a> Parser<'a> {
                 name: ident.clone(),
                 delimiter,
                 fields,
+                inner,
                 constructor: Rc::new(constructor),
                 is_default,
             });

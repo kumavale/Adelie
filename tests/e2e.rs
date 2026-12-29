@@ -77,6 +77,7 @@ e2e_tests! {
     fs,
     for_enumerable,
     for_loop,
+    from,
     generic_trait,
     function,
     generics,

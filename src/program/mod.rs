@@ -28,7 +28,7 @@ use crate::dotnet::assembly::{LinkedAssembly, load_linked};
 use crate::embed::Resource;
 use crate::error::{Errors, Location, e0000, e0012};
 use crate::program::alias::TypeAlias;
-use crate::program::callee::{Callee, Projection};
+use crate::program::callee::{Callee, Conversion, Projection};
 use crate::program::class::{Class, ClassKind, EnumDef, Impl};
 use crate::program::constant::Constant;
 use crate::program::function::{Closure, Function, FunctionId};
@@ -115,6 +115,8 @@ pub struct Program<'a> {
     pub pending_closures: RefCell<Vec<Rc<Closure<'a>>>>,
     /// 型検査中の関数で使った、条件のある関数。関連型は、型引数が決まってから推論する
     pub projections: RefCell<Vec<Rc<Projection>>>,
+    /// 型検査中の関数で、`?`で返すエラー
+    pub conversions: RefCell<Vec<Rc<Conversion>>>,
     /// クロージャの本体の型検査で報告したエラーの数
     pub closure_errors: Cell<usize>,
     /// 型検査中の関数にある、型の決まらない部分があった式。型は後から大きくなることがある
@@ -195,6 +197,7 @@ impl<'a> Program<'a> {
             callables: RefCell::new(vec![]),
             pending_closures: RefCell::new(vec![]),
             projections: RefCell::new(vec![]),
+            conversions: RefCell::new(vec![]),
             closure_errors: Cell::new(0),
             growing_types: RefCell::new(vec![]),
             mismatches: RefCell::new(vec![]),

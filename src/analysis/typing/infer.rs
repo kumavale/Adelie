@@ -5,9 +5,9 @@ use crate::analysis::typing::closure::{
     infer_default_delegate, infer_delegate, takes_same,
 };
 use crate::error::{Location, Result, e0000};
-use crate::program::callee::{Callee, Projection};
+use crate::program::callee::{Callee, Conversion, Projection};
 use crate::program::function::Function;
-use crate::program::traits::Bound;
+use crate::program::traits::{Bound, StdTrait};
 use crate::program::types::{Float, FnKind, Numeric, RRType, Type, TypeArgs};
 use crate::program::{Declaration, Program};
 use std::cell::Cell;
@@ -282,6 +282,64 @@ pub fn retry_projections(p: &Program) -> bool {
             is_changed |= is_decided.get();
         }
     });
+    for_each_conversion(p, |item| is_changed |= decide_conversion(p, item));
+    is_changed
+}
+
+/// `?`で返すエラーのうち、変換するかどうかが決まっていないものを、順番に`f`に渡す
+fn for_each_conversion(p: &Program, mut f: impl FnMut(&Conversion)) {
+    for i in 0.. {
+        let Some(item) = p.conversions.borrow().get(i).cloned() else {
+            return;
+        };
+        if !item.is_decided.get() {
+            f(&item);
+        }
+    }
+}
+
+/// `?`で返すエラーを、変換するかどうかを決める。型が決まっていない場合は、後でもう1度試す。決まったかを返す
+pub(super) fn decide_conversion(p: &Program, conversion: &Conversion) -> bool {
+    let Conversion {
+        from,
+        to,
+        is_decided,
+        callee,
+    } = conversion;
+    let (from_ty, to_ty) = (from.get_type(), to.get_type());
+    if to_ty == Type::Unknown || from_ty != Type::Unknown && is_same_error(&from_ty, &to_ty) {
+        type_inference_both(p, to, from);
+    } else if from_ty.is_undecided() {
+        return false;
+    } else if let of_trait = StdTrait::From.with_args(vec![from.clone()])
+        && p.check_implemented(&to_ty, &of_trait).is_ok()
+    {
+        let tr = p.find_trait(&of_trait).unwrap();
+        let convert = Callee::of_actual_trait(&tr, &tr.functions[0], to, &of_trait);
+        push_projection(p, &convert);
+        callee.replace(Some(convert));
+    }
+    is_decided.set(true);
+    true
+}
+
+/// `from`型のエラーを、変換せずに、`to`型のエラーとして返せるか
+fn is_same_error(from: &Type, to: &Type) -> bool {
+    to.may_equal(from) || to.accepts(from)
+}
+
+/// 関数の最後まで決まらなかった、`?`で返すエラーの1つを、関数のエラーと同じ型にする
+fn settle_conversion(p: &Program) -> bool {
+    let mut is_changed = false;
+    for_each_conversion(p, |item| {
+        if !is_changed {
+            is_changed = true;
+            if !decide_literals_in(&item.from) {
+                type_inference_both(p, &item.to, &item.from);
+                item.is_decided.set(true);
+            }
+        }
+    });
     is_changed
 }
 
@@ -289,7 +347,7 @@ pub fn retry_projections(p: &Program) -> bool {
 fn infer_projections(p: &Program) {
     for_each_projection(p, |item| infer_from_impls(p, &item.callee));
     // 1回ごとに、関連型の決まっていない関数か、型の決まっていないリテラルが減る
-    while retry_projections(p) || decide_literals(p) {}
+    while retry_projections(p) || decide_literals(p) || settle_conversion(p) {}
     // トレイトを実装していない場合は、`check_callee`で、呼び出した場所に報告する。
     // その前に、関連型が決まらないことを報告しないようにする
     for_each_projection(p, |item| {

@@ -1,0 +1,53 @@
+//! Converting values to other types.
+//!
+//! ```rust
+//! struct Celsius { degree: f64 }
+//! struct Fahrenheit { degree: f64 }
+//!
+//! impl From<Celsius> for Fahrenheit {
+//!     fn from(value: Celsius) -> Self { Fahrenheit { degree: value.degree * 1.8 + 32.0 } }
+//! }
+//!
+//! fn main() {
+//!     println!(Fahrenheit::from(Celsius { degree: 100.0 }).degree);  // 212
+//! }
+//! ```
+
+use crate::fmt::Display;
+
+/// Types that can be created from a value of the type `T`.
+///
+/// `?` uses it to convert an error to the error type of the function. See
+/// [Converting errors](../syntax/option-result.html#converting-errors) for details.
+///
+/// ```rust
+/// use std::str::ParseError;
+///
+/// enum ConfigError { Empty, Port(ParseError) }
+///
+/// impl From<ParseError> for ConfigError {
+///     fn from(error: ParseError) -> Self { ConfigError::Port(error) }
+/// }
+///
+/// fn parse_port(text: string) -> Result<i32, ConfigError> {
+///     if text == "" { return Err(ConfigError::Empty); }
+///     Ok(text.parse()?)  // `ParseError` is converted to `ConfigError`
+/// }
+///
+/// fn main() {
+///     println!(parse_port("80").is_ok());  // True
+///     println!(parse_port("http").is_err());  // True
+/// }
+/// ```
+///
+/// `#[derive(From)]` implements it for an `enum`, from the type of every variant that has exactly one field without a
+/// name. The `impl` above can be replaced with it.
+pub trait From<T> {
+    /// Converts `value` to `Self`.
+    fn from(value: T) -> Self;
+}
+
+/// Converts any error to its message with `?`. The result is the same as `to_string()`.
+impl<T: Display> From<T> for string {
+    fn from(value: T) -> string { value.to_string() }
+}

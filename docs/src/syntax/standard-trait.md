@@ -12,6 +12,7 @@ To compare the structs and enums that you define with `==`, calculate with `+`, 
 | [`Hash`](../std/hash.html)                             | Use the value as a key of [`HashMap`](data-types.md#other-collections)                  | Yes            |
 | [`Display`](#display)                                  | Show the value with `println!` and so on, and convert it to a string with `to_string()` | No             |
 | [`Debug`](#debug)                                      | Show the contents with `{:?}`, to find mistakes                                         | Yes            |
+| [`From`](option-result.md#converting-errors)           | Create the value from a value of another type, and convert errors with `?`              | Only for enums |
 | [`Drop`](#drop)                                        | Do something when the value is not used anymore                                         | No             |
 | [`Send`](#send)                                        | Use the value on another thread                                                         | Not necessary  |
 | [`Add`, `Sub`, `Mul`, `Div`, `Rem`, `Neg`](#operators) | Calculate with `+`, `-`, `*`, `/` and `%`                                               | No             |

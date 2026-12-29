@@ -690,8 +690,8 @@ msgid "In [patterns](pattern.md), names that start with an uppercase letter are 
 msgstr "[パターン](pattern.md)では、大文字で始まる名前は列挙型の値か定数、小文字で始まる名前は変数になります。使われることのないパターンはエラーになります。"
 
 #: src/syntax/syntax.md
-msgid "[`?`](option-result.md#the--operator) does not convert the type of the error. Use `map_err` to convert it if the types are different."
-msgstr "[`?`](option-result.md#演算子)は、エラーの型を変換しません。違う型の場合は、`map_err`で変換します。"
+msgid "[`?`](option-result.md#converting-errors) converts the error with `From`, which can be derived for enums. Every error can also be converted to `string`, which is used instead of `Box<dyn Error>`. There is no `Into`."
+msgstr "[`?`](option-result.md#エラーの変換)は、`From`でエラーを変換します。列挙型の`From`は、自動的に実装できます。どのエラーも`string`に変換できるので、`Box<dyn Error>`の代わりに使います。`Into`はありません。"
 
 #: src/syntax/syntax.md
 msgid "References cannot be used as type arguments, as in `Option<&T>`."
@@ -1775,6 +1775,7 @@ msgstr "// 3000000042\n"
 #: src/syntax/type-inference.md
 #: src/syntax/closure.md
 #: src/syntax/pattern.md
+#: src/syntax/option-result.md
 #: src/syntax/trait.md
 #: src/syntax/standard-trait.md
 #: src/syntax/iterator.md
@@ -3894,24 +3895,16 @@ msgid "`?` can only be used in functions that return the same kind of value: a f
 msgstr "`?`を使えるのは、同じ種類の値を返す関数の中だけです。`Option`に付ける場合は`Option`、`Result`に付ける場合は`Result`を返す関数でなければなりません。"
 
 #: src/syntax/option-result.md
-msgid "If the kinds are different, convert the value with a [method](../std/option.html#option). The type of the error is not converted automatically either, so use `map_err` if it is different."
-msgstr "種類が違う場合は、[メソッド](../std/option.html#option)で変換します。エラーの型も自動的には変換されないので、違う場合は`map_err`で変換します。"
+msgid "If the kinds are different, convert the value with a [method](../std/option.html#option)."
+msgstr "種類が違う場合は、[メソッド](../std/option.html#option)で値を変換してください。"
 
 #: src/syntax/option-result.md
 msgid "// Err(no value)\n"
 msgstr "// Err(no value)\n"
 
 #: src/syntax/option-result.md
-msgid "// Err(error 404)\n"
-msgstr "// Err(error 404)\n"
-
-#: src/syntax/option-result.md
 msgid "\"no value\""
 msgstr "\"no value\""
-
-#: src/syntax/option-result.md
-msgid "\"error \""
-msgstr "\"error \""
 
 #: src/syntax/option-result.md
 msgid "`?` in a [closure](closure.md) returns from the closure, not from the outer function."
@@ -3928,6 +3921,62 @@ msgstr "`main`も`Result<(), E>`を返せるので、`main`の中でも`?`を使
 #: src/syntax/option-result.md
 msgid "\"no_such_file.txt\""
 msgstr "\"no_such_file.txt\""
+
+#: src/syntax/option-result.md
+msgid "Converting errors"
+msgstr "エラーの変換"
+
+#: src/syntax/option-result.md
+msgid "If the error has a different type from the error of the function, `?` converts it with the trait [`From`](../std/convert.html). To collect several kinds of errors, define an `enum` with a value for each of them, and write `#[derive(From)]`. Every value that has exactly one field without a name can then be created from the type of the field."
+msgstr "エラーの型が、関数の返すエラーと違う場合、`?`は、トレイト[`From`](../std/convert.html)でエラーを変換します。何種類ものエラーをまとめるには、それぞれのための値を持つ`enum`を定義して、`#[derive(From)]`を付けてください。名前のないフィールドが1つだけある値を、そのフィールドの型から作れるようになります。"
+
+#: src/syntax/option-result.md
+msgid "\"cannot read the file: \""
+msgstr "\"cannot read the file: \""
+
+#: src/syntax/option-result.md
+msgid "\"not a number: \""
+msgstr "\"not a number: \""
+
+#: src/syntax/option-result.md
+msgid "\"the port must be from 1 to 65535\""
+msgstr "\"the port must be from 1 to 65535\""
+
+#: src/syntax/option-result.md
+msgid "// `io::Error` becomes `ConfigError::Io`\n"
+msgstr "// `io::Error`は、`ConfigError::Io`になる\n"
+
+#: src/syntax/option-result.md
+msgid "// `ParseError` becomes `ConfigError::Parse`\n"
+msgstr "// `ParseError`は、`ConfigError::Parse`になる\n"
+
+#: src/syntax/option-result.md
+msgid "\"8080\""
+msgstr "\"8080\""
+
+#: src/syntax/option-result.md
+msgid "// Ok(8080)\n"
+msgstr "// Ok(8080)\n"
+
+#: src/syntax/option-result.md
+msgid "// Err(the port must be from 1 to 65535)\n"
+msgstr "// Err(the port must be from 1 to 65535)\n"
+
+#: src/syntax/option-result.md
+msgid "To convert an error in another way, implement the trait yourself, such as `impl From<ParseError> for ConfigError { .. }`."
+msgstr "別の方法で変換する場合は、`impl From<ParseError> for ConfigError { .. }`のように、自分でトレイトを実装してください。"
+
+#: src/syntax/option-result.md
+msgid "If you do not need to distinguish the errors, use `string` as the type of the error. Every error that implements [`Display`](standard-trait.md#display) is converted to its message. This is useful for `main` and small programs."
+msgstr "エラーを区別する必要がない場合は、エラーの型を`string`にしてください。[`Display`](standard-trait.md#display)を実装しているエラーは、どれもメッセージに変換されます。`main`や、小さなプログラムで便利です。"
+
+#: src/syntax/option-result.md
+msgid "\"the second number is wrong: \""
+msgstr "\"the second number is wrong: \""
+
+#: src/syntax/option-result.md
+msgid "Use `map_err`, as in `add`, to add more information to the error."
+msgstr "エラーに情報を加えるには、`add`のように、`map_err`を使ってください。"
 
 #: src/syntax/option-result.md
 msgid "This section shows the methods that are used often. See the page of the [standard library](../std/option.html#option) for all of them."
@@ -4590,6 +4639,18 @@ msgstr "[`Debug`](#debug)"
 #: src/syntax/standard-trait.md
 msgid "Show the contents with `{:?}`, to find mistakes"
 msgstr "間違いを探すために、`{:?}`で中身を表示する"
+
+#: src/syntax/standard-trait.md
+msgid "[`From`](option-result.md#converting-errors)"
+msgstr "[`From`](option-result.md#エラーの変換)"
+
+#: src/syntax/standard-trait.md
+msgid "Create the value from a value of another type, and convert errors with `?`"
+msgstr "別の型の値から値を作る。`?`でエラーを変換する"
+
+#: src/syntax/standard-trait.md
+msgid "Only for enums"
+msgstr "列挙型だけ"
 
 #: src/syntax/standard-trait.md
 msgid "[`Add`, `Sub`, `Mul`, `Div`, `Rem`, `Neg`](#operators)"
