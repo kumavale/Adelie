@@ -321,6 +321,8 @@ impl DateTime {
         DateTime { value: self.value.AddTicks(-(self.value.get_Ticks() % 10000000)) }
     }
 
+    pub(crate) fn from_dotnet(value: DateTimeOffset) -> DateTime { DateTime { value } }
+
     fn add_ticks(&self, ticks: i64) -> DateTime {
         let value = self.value;
         match catch(|| value.AddTicks(ticks)) {

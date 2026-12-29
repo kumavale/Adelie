@@ -136,6 +136,11 @@ msgid "std::option"
 msgstr "std::option"
 
 #: src/SUMMARY.md
+#: src/path.md
+msgid "std::path"
+msgstr "std::path"
+
+#: src/SUMMARY.md
 #: src/prelude.md
 msgid "std::prelude"
 msgstr "std::prelude"
@@ -149,6 +154,11 @@ msgstr "std::process"
 #: src/random.md
 msgid "std::random"
 msgstr "std::random"
+
+#: src/SUMMARY.md
+#: src/regex.md
+msgid "std::regex"
+msgstr "std::regex"
 
 #: src/SUMMARY.md
 #: src/result.md
@@ -306,10 +316,13 @@ msgstr "// 2000\n"
 #: src/cmp.md
 #: src/collections.md
 #: src/convert.md
+#: src/env.md
 #: src/exception.md
+#: src/fs.md
 #: src/hash.md
 #: src/net.md
 #: src/option.md
+#: src/path.md
 #: src/random.md
 #: src/str.md
 #: src/sync.md
@@ -336,6 +349,7 @@ msgstr "モジュール"
 #: src/builtin.md
 #: src/cmp.md
 #: src/collections.md
+#: src/env.md
 #: src/fmt.md
 #: src/fs.md
 #: src/hash.md
@@ -347,7 +361,10 @@ msgstr "モジュール"
 #: src/mem.md
 #: src/net.md
 #: src/ops.md
+#: src/path.md
+#: src/process.md
 #: src/random.md
+#: src/regex.md
 #: src/str.md
 #: src/sync.md
 #: src/thread.md
@@ -435,8 +452,8 @@ msgstr "[`std::env`](env.md)"
 
 #: src/index.md
 #: src/env.md
-msgid "The environment of the program."
-msgstr "プログラムの環境です。"
+msgid "The arguments, the environment variables and the other surroundings of the program."
+msgstr "引数や環境変数など、プログラムの周りの情報です。"
 
 #: src/index.md
 msgid "[`std::exception`](exception.md)"
@@ -462,8 +479,8 @@ msgstr "[`std::fs`](fs.md)"
 
 #: src/index.md
 #: src/fs.md
-msgid "Reading and writing files. The text is in UTF-8."
-msgstr "ファイルの読み書きです。文字コードはUTF-8です。"
+msgid "Reading and writing files, and working with directories. The text is in UTF-8."
+msgstr "ファイルの読み書きと、ディレクトリの操作です。文字列はUTF-8で扱います。"
 
 #: src/index.md
 msgid "[`std::hash`](hash.md)"
@@ -556,6 +573,15 @@ msgid "Values that may be missing."
 msgstr "ないかもしれない値です。"
 
 #: src/index.md
+msgid "[`std::path`](path.md)"
+msgstr "[`std::path`](path.md)"
+
+#: src/index.md
+#: src/path.md
+msgid "Combining and splitting the paths of files and directories."
+msgstr "ファイルとディレクトリのパスを、つなげたり分けたりします。"
+
+#: src/index.md
 msgid "[`std::prelude`](prelude.md)"
 msgstr "[`std::prelude`](prelude.md)"
 
@@ -570,8 +596,8 @@ msgstr "[`std::process`](process.md)"
 
 #: src/index.md
 #: src/process.md
-msgid "Controlling the program itself."
-msgstr "プログラム自体の制御です。"
+msgid "Running other programs, and exiting the program itself."
+msgstr "他のプログラムの実行と、このプログラムの終了です。"
 
 #: src/index.md
 msgid "[`std::random`](random.md)"
@@ -581,6 +607,15 @@ msgstr "[`std::random`](random.md)"
 #: src/random.md
 msgid "Random numbers."
 msgstr "乱数です。"
+
+#: src/index.md
+msgid "[`std::regex`](regex.md)"
+msgstr "[`std::regex`](regex.md)"
+
+#: src/index.md
+#: src/regex.md
+msgid "Regular expressions, which search text for a pattern."
+msgstr "文字列から、決まった形の部分を探すための正規表現です。"
 
 #: src/index.md
 msgid "[`std::result`](result.md)"
@@ -1007,6 +1042,7 @@ msgstr "\"b\""
 
 #: src/builtin.md
 #: src/collections.md
+#: src/fs.md
 msgid "\"c\""
 msgstr "\"c\""
 
@@ -1057,6 +1093,7 @@ msgstr "// [     3] [   4] [0.500]\n"
 #: src/builtin.md
 #: src/cmp.md
 #: src/collections.md
+#: src/env.md
 #: src/fmt.md
 #: src/fs.md
 #: src/hash.md
@@ -1068,7 +1105,10 @@ msgstr "// [     3] [   4] [0.500]\n"
 #: src/mem.md
 #: src/net.md
 #: src/ops.md
+#: src/path.md
+#: src/process.md
 #: src/random.md
+#: src/regex.md
 #: src/str.md
 #: src/sync.md
 #: src/thread.md
@@ -1207,6 +1247,7 @@ msgid "The arguments are the same as those of [`println!`](#println), but it doe
 msgstr "引数は[`println!`](#println)と同じですが、改行しません。"
 
 #: src/builtin.md
+#: src/fs.md
 #: src/net.md
 msgid "\"hello\""
 msgstr "\"hello\""
@@ -1220,6 +1261,7 @@ msgid "`println!`"
 msgstr "`println!`"
 
 #: src/builtin.md
+#: src/process.md
 msgid "Arguments"
 msgstr "引数"
 
@@ -1248,6 +1290,7 @@ msgid "Writes the text in which `{}` are replaced with the other arguments. See 
 msgstr "`{}`を他の引数に置き換えた文字列を書く。[書式](#書式)を参照"
 
 #: src/builtin.md
+#: src/fs.md
 #: src/net.md
 msgid "// hello\n"
 msgstr "// hello\n"
@@ -1270,6 +1313,7 @@ msgid "The arguments are the same as those of [`println!`](#println). Use it for
 msgstr "引数は、[`println!`](#println)と同じです。エラーや途中経過の表示に使います。標準出力をファイルに書き込む場合でも、端末に表示されます。"
 
 #: src/builtin.md
+#: src/fs.md
 msgid "\"a.txt\""
 msgstr "\"a.txt\""
 
@@ -1428,6 +1472,7 @@ msgid "\"{bytes.len()} bytes\""
 msgstr "\"{bytes.len()} bytes\""
 
 #: src/builtin.md
+#: src/regex.md
 msgid "\"not found\""
 msgstr "\"not found\""
 
@@ -1508,6 +1553,8 @@ msgstr "`value`をヒープに置きます。"
 #: src/net.md
 #: src/ops.md
 #: src/option.md
+#: src/process.md
+#: src/regex.md
 #: src/result.md
 #: src/str.md
 #: src/sync.md
@@ -1750,6 +1797,7 @@ msgid "\"a b a\""
 msgstr "\"a b a\""
 
 #: src/collections.md
+#: src/regex.md
 msgid "\" \""
 msgstr "\" \""
 
@@ -1802,8 +1850,11 @@ msgid "\"Saburo\""
 msgstr "\"Saburo\""
 
 #: src/collections.md
+#: src/env.md
 #: src/option.md
+#: src/path.md
 #: src/result.md
+#: src/primitive/i32.md
 #: src/primitive/char.md
 #: src/primitive/string.md
 msgid "// None\n"
@@ -1983,6 +2034,7 @@ msgstr "`key`の値を`f`で変更し、`true`を返します。`key`がない�
 
 #: src/collections.md
 #: src/default.md
+#: src/fs.md
 #: src/sync.md
 msgid "// False\n"
 msgstr "// False\n"
@@ -2207,6 +2259,7 @@ msgstr "どちらかの集合にある値を返すイテレータを作ります
 
 #: src/collections.md
 #: src/fmt.md
+#: src/regex.md
 #: src/str.md
 #: src/primitive/string.md
 msgid "\"{:?}\""
@@ -2564,6 +2617,8 @@ msgstr "`?`は、エラーを関数のエラーの型に変換するために、
 #: src/convert.md
 #: src/fs.md
 #: src/net.md
+#: src/path.md
+#: src/process.md
 #: src/random.md
 msgid "\"\""
 msgstr "\"\""
@@ -2646,6 +2701,7 @@ msgid "`Dir::contains`"
 msgstr "`Dir::contains`"
 
 #: src/embed.md
+#: src/fs.md
 msgid "Returns whether there is a file at `path`."
 msgstr "`path`にファイルがあるかを返します。"
 
@@ -2658,12 +2714,164 @@ msgid "Returns the paths of all files, in order."
 msgstr "全てのファイルのパスを、順番に返します。"
 
 #: src/env.md
-msgid "`args`"
-msgstr "`args`"
+msgid "\"EDITOR\""
+msgstr "\"EDITOR\""
+
+#: src/env.md
+msgid "\"vim\""
+msgstr "\"vim\""
+
+#: src/env.md
+msgid "\"{editor} in {}\""
+msgstr "\"{editor} in {}\""
+
+#: src/env.md
+msgid "[`args`](#args)"
+msgstr "[`args`](#args)"
 
 #: src/env.md
 msgid "Returns the command line arguments. The first element is the path of the program itself."
 msgstr "コマンドライン引数を返します。最初の要素は、プログラム自体のパスです。"
+
+#: src/env.md
+msgid "[`var`](#var)"
+msgstr "[`var`](#var)"
+
+#: src/env.md
+msgid "Returns the value of the environment variable, or `None` if it is not set. On Windows, upper and lower case letters in the name are not distinguished."
+msgstr "環境変数の値を返します。設定されていない場合は、`None`を返します。Windowsでは、名前の大文字と小文字を区別しません。"
+
+#: src/env.md
+msgid "[`vars`](#vars)"
+msgstr "[`vars`](#vars)"
+
+#: src/env.md
+msgid "Returns the names and the values of all environment variables, in the order of the names."
+msgstr "全ての環境変数の名前と値を、名前の順番で返します。"
+
+#: src/env.md
+msgid "[`current_dir`](#current_dir)"
+msgstr "[`current_dir`](#current_dir)"
+
+#: src/env.md
+msgid "Returns the absolute path of the current directory, from which relative paths are found."
+msgstr "カレントディレクトリの絶対パスを返します。相対パスは、ここから探します。"
+
+#: src/env.md
+msgid "[`set_current_dir`](#set_current_dir)"
+msgstr "[`set_current_dir`](#set_current_dir)"
+
+#: src/env.md
+msgid "Changes the current directory. It affects all of the threads."
+msgstr "カレントディレクトリを変更します。全てのスレッドに影響します。"
+
+#: src/env.md
+msgid "[`home_dir`](#home_dir)"
+msgstr "[`home_dir`](#home_dir)"
+
+#: src/env.md
+msgid "Returns the home directory of the user, such as `/home/alice` and `C:\\Users\\alice`. Returns `None` if there is none."
+msgstr "`/home/alice`や`C:\\Users\\alice`のような、ユーザーのホームディレクトリを返します。ない場合は、`None`を返します。"
+
+#: src/env.md
+msgid "[`os`](#os)"
+msgstr "[`os`](#os)"
+
+#: src/env.md
+msgid "Returns the operating system on which the program is running."
+msgstr "プログラムを実行しているOSを返します。"
+
+#: src/env.md
+msgid "[`Os`](#os-1)"
+msgstr "[`Os`](#os-1)"
+
+#: src/env.md
+msgid "An operating system, returned by `os`."
+msgstr "`os`が返す、OSの種類です。"
+
+#: src/env.md
+msgid "`args`"
+msgstr "`args`"
+
+#: src/env.md
+msgid "`var`"
+msgstr "`var`"
+
+#: src/env.md
+msgid "\"PATH\""
+msgstr "\"PATH\""
+
+#: src/env.md
+msgid "\"NOT_DEFINED\""
+msgstr "\"NOT_DEFINED\""
+
+#: src/env.md
+msgid "There is no function to change an environment variable of this program. To pass one to another program, use [`Command::env`](process.md#commandenv)."
+msgstr "このプログラムの環境変数を変更する関数はありません。他のプログラムに渡すには、[`Command::env`](process.md#commandenv)を使います。"
+
+#: src/env.md
+msgid "`vars`"
+msgstr "`vars`"
+
+#: src/env.md
+msgid "\"DOTNET_\""
+msgstr "\"DOTNET_\""
+
+#: src/env.md
+msgid "\"{name}={value}\""
+msgstr "\"{name}={value}\""
+
+#: src/env.md
+msgid "`current_dir`"
+msgstr "`current_dir`"
+
+#: src/env.md
+msgid "`set_current_dir`"
+msgstr "`set_current_dir`"
+
+#: src/env.md
+msgid "To run another program in a directory, use [`Command::current_dir`](process.md#commandcurrent_dir) instead."
+msgstr "他のプログラムを、あるディレクトリで実行するには、代わりに[`Command::current_dir`](process.md#commandcurrent_dir)を使います。"
+
+#: src/env.md
+msgid "`home_dir`"
+msgstr "`home_dir`"
+
+#: src/env.md
+msgid "`os`"
+msgstr "`os`"
+
+#: src/env.md
+msgid "\"tool.exe\""
+msgstr "\"tool.exe\""
+
+#: src/env.md
+msgid "\"tool\""
+msgstr "\"tool\""
+
+#: src/env.md
+msgid "`Os`"
+msgstr "`Os`"
+
+#: src/env.md
+msgid "An operating system, returned by [`os`](#os)."
+msgstr "[`os`](#os)が返す、OSの種類です。"
+
+#: src/env.md
+msgid "`Windows`: Windows."
+msgstr "`Windows`: Windows"
+
+#: src/env.md
+msgid "`Linux`: Linux, including WSL."
+msgstr "`Linux`: Linux。WSLも含みます"
+
+#: src/env.md
+msgid "`MacOs`: macOS."
+msgstr "`MacOs`: macOS"
+
+#: src/env.md
+msgid "`Other`: The other ones, such as FreeBSD."
+msgstr "`Other`: FreeBSDなど、その他のOS"
 
 #: src/exception.md
 msgid "`catch`"
@@ -2911,8 +3119,8 @@ msgid "Ends what was started last with one of the methods whose names start with
 msgstr "名前が`begin`で始まるメソッドで最後に書き始めたものを、終わらせます。"
 
 #: src/fs.md
-msgid "The functions return the error as a [`std::io::Error`](io.md#error)."
-msgstr "関数は、エラーを[`std::io::Error`](io.md#error)で返します。"
+msgid "The functions return the error as a [`std::io::Error`](io.md#error). To combine and split paths, use [`std::path`](path.md)."
+msgstr "関数は、エラーを[`std::io::Error`](io.md#error)で返します。パスをつなげたり分けたりするには、[`std::path`](path.md)を使います。"
 
 #: src/fs.md
 msgid "\"fruits.txt\""
@@ -2931,6 +3139,18 @@ msgid "\"banana\\n\""
 msgstr "\"banana\\n\""
 
 #: src/fs.md
+msgid "The following program shows the sizes of the files in the current directory, and in the directories in it."
+msgstr "次のプログラムは、カレントディレクトリと、その中のディレクトリにあるファイルの大きさを表示します。"
+
+#: src/fs.md
+msgid "\".\""
+msgstr "\".\""
+
+#: src/fs.md
+msgid "\"{:>10} {}\""
+msgstr "\"{:>10} {}\""
+
+#: src/fs.md
 msgid "[`read_to_string`](#read_to_string)"
 msgstr "[`read_to_string`](#read_to_string)"
 
@@ -2945,6 +3165,22 @@ msgstr "[`write`](#write)"
 #: src/fs.md
 msgid "Writes `text` to the file. If the file exists, its original content is removed."
 msgstr "`text`をファイルに書き込みます。ファイルがある場合は、元の内容を消します。"
+
+#: src/fs.md
+msgid "[`read_bytes`](#read_bytes)"
+msgstr "[`read_bytes`](#read_bytes)"
+
+#: src/fs.md
+msgid "Returns the whole content of the file as bytes."
+msgstr "ファイルの内容の全体を、バイト列で返します。"
+
+#: src/fs.md
+msgid "[`write_bytes`](#write_bytes)"
+msgstr "[`write_bytes`](#write_bytes)"
+
+#: src/fs.md
+msgid "Writes `bytes` to the file. If the file exists, its original content is removed."
+msgstr "ファイルに`bytes`を書きます。ファイルがある場合は、元の内容を消します。"
 
 #: src/fs.md
 msgid "[`copy`](#copy)"
@@ -2979,12 +3215,88 @@ msgid "Creates the directory, together with the directories that contain it. If 
 msgstr "ディレクトリを、それを含むディレクトリと一緒に作ります。既にある場合は、何もしません。"
 
 #: src/fs.md
+msgid "[`remove_dir`](#remove_dir)"
+msgstr "[`remove_dir`](#remove_dir)"
+
+#: src/fs.md
+msgid "Removes the directory, which must be empty."
+msgstr "空のディレクトリを削除します。"
+
+#: src/fs.md
+msgid "[`remove_dir_all`](#remove_dir_all)"
+msgstr "[`remove_dir_all`](#remove_dir_all)"
+
+#: src/fs.md
+msgid "Removes the directory together with everything in it. The files cannot be restored, so check the path carefully."
+msgstr "ディレクトリを、中にあるものも含めて削除します。ファイルは元に戻せないので、パスをよく確かめてください。"
+
+#: src/fs.md
+msgid "[`read_dir`](#read_dir)"
+msgstr "[`read_dir`](#read_dir)"
+
+#: src/fs.md
+msgid "Returns the files and the directories in the directory, in the order of their names."
+msgstr "ディレクトリにあるファイルとディレクトリを、名前の順番で返します。"
+
+#: src/fs.md
+msgid "[`read_dir_all`](#read_dir_all)"
+msgstr "[`read_dir_all`](#read_dir_all)"
+
+#: src/fs.md
+msgid "Returns the files and the directories in the directory, and in all of the directories in it. A directory comes before the ones in it."
+msgstr "ディレクトリと、その中の全てのディレクトリにある、ファイルとディレクトリを返します。ディレクトリは、その中にあるものよりも前になります。"
+
+#: src/fs.md
+msgid "[`DirEntry`](#direntry)"
+msgstr "[`DirEntry`](#direntry)"
+
+#: src/fs.md
+msgid "A file or a directory found by `read_dir` or `read_dir_all`."
+msgstr "`read_dir`か`read_dir_all`で見つけた、ファイルかディレクトリです。"
+
+#: src/fs.md
 msgid "[`exists`](#exists)"
 msgstr "[`exists`](#exists)"
 
 #: src/fs.md
 msgid "Returns whether there is a file or a directory at `path`."
 msgstr "`path`に、ファイルかディレクトリがあるかを返します。"
+
+#: src/fs.md
+msgid "[`is_file`](#is_file)"
+msgstr "[`is_file`](#is_file)"
+
+#: src/fs.md
+msgid "[`is_dir`](#is_dir)"
+msgstr "[`is_dir`](#is_dir)"
+
+#: src/fs.md
+msgid "Returns whether there is a directory at `path`."
+msgstr "`path`にディレクトリがあるかを返します。"
+
+#: src/fs.md
+msgid "[`metadata`](#metadata)"
+msgstr "[`metadata`](#metadata)"
+
+#: src/fs.md
+msgid "Returns the size and so on of the file or the directory."
+msgstr "ファイルかディレクトリの、大きさなどを返します。"
+
+#: src/fs.md
+msgid "[`Metadata`](#metadata-1)"
+msgstr "[`Metadata`](#metadata-1)"
+
+#: src/fs.md
+msgid "The information about a file or a directory, returned by `metadata`."
+msgstr "`metadata`が返す、ファイルかディレクトリの情報です。"
+
+#: src/fs.md
+msgid "[`TempDir`](#tempdir)"
+msgstr "[`TempDir`](#tempdir)"
+
+#: src/fs.md
+msgid "A directory for temporary files. It is removed together with its content when it is dropped."
+msgstr "一時ファイルのためのディレクトリです。`drop`される時に、中にあるものも含めて削除します。"
 
 #: src/fs.md
 msgid "[`File`](#file)"
@@ -3012,6 +3324,26 @@ msgid "`write`"
 msgstr "`write`"
 
 #: src/fs.md
+msgid "`read_bytes`"
+msgstr "`read_bytes`"
+
+#: src/fs.md
+msgid "b'P'"
+msgstr "b'P'"
+
+#: src/fs.md
+msgid "b'N'"
+msgstr "b'N'"
+
+#: src/fs.md
+msgid "b'G'"
+msgstr "b'G'"
+
+#: src/fs.md
+msgid "`write_bytes`"
+msgstr "`write_bytes`"
+
+#: src/fs.md
 msgid "`copy`"
 msgstr "`copy`"
 
@@ -3028,8 +3360,188 @@ msgid "`create_dir_all`"
 msgstr "`create_dir_all`"
 
 #: src/fs.md
+msgid "`remove_dir`"
+msgstr "`remove_dir`"
+
+#: src/fs.md
+msgid "`remove_dir_all`"
+msgstr "`remove_dir_all`"
+
+#: src/fs.md
+msgid "Symbolic links are removed, but what they point to is not. If it fails, a part of the content may have been removed."
+msgstr "シンボリックリンクは削除しますが、リンクの先は削除しません。失敗した場合は、一部だけが削除されていることがあります。"
+
+#: src/fs.md
+msgid "`read_dir`"
+msgstr "`read_dir`"
+
+#: src/fs.md
+msgid "It does not return the ones in the directories in it. To do so, use [`read_dir_all`](#read_dir_all)."
+msgstr "その中のディレクトリにあるものは返しません。それも返すには、[`read_dir_all`](#read_dir_all)を使います。"
+
+#: src/fs.md
+#: src/path.md
+msgid "\"b.txt\""
+msgstr "\"b.txt\""
+
+#: src/fs.md
+#: src/mem.md
+msgid "\"{} {}\""
+msgstr "\"{} {}\""
+
+#: src/fs.md
+msgid "`read_dir_all`"
+msgstr "`read_dir_all`"
+
+#: src/fs.md
+msgid "Symbolic links are returned, but not followed. If one of the directories cannot be read, it is an `Err`."
+msgstr "シンボリックリンクも返しますが、その先は調べません。読めないディレクトリが1つでもある場合は、`Err`になります。"
+
+#: src/fs.md
+msgid "`DirEntry`"
+msgstr "`DirEntry`"
+
+#: src/fs.md
+msgid "A file or a directory found by [`read_dir`](#read_dir) or [`read_dir_all`](#read_dir_all)."
+msgstr "[`read_dir`](#read_dir)か[`read_dir_all`](#read_dir_all)で見つけた、ファイルかディレクトリです。"
+
+#: src/fs.md
+msgid "`DirEntry::path`"
+msgstr "`DirEntry::path`"
+
+#: src/fs.md
+msgid "Returns the path, which begins with the path passed to the function."
+msgstr "パスを返します。関数に渡したパスから始まります。"
+
+#: src/fs.md
+msgid "`DirEntry::file_name`"
+msgstr "`DirEntry::file_name`"
+
+#: src/fs.md
+msgid "Returns the name without the directory."
+msgstr "ディレクトリを除いた名前を返します。"
+
+#: src/fs.md
+msgid "`DirEntry::is_file`"
+msgstr "`DirEntry::is_file`"
+
+#: src/fs.md
+msgid "Returns whether it is a file. It is `false` for a symbolic link. To follow the link, use [`is_file`](#is_file)."
+msgstr "ファイルかどうかを返します。シンボリックリンクの場合は、`false`になります。リンクの先を調べるには、[`is_file`](#is_file)を使います。"
+
+#: src/fs.md
+msgid "`DirEntry::is_dir`"
+msgstr "`DirEntry::is_dir`"
+
+#: src/fs.md
+msgid "Returns whether it is a directory. It is `false` for a symbolic link. To follow the link, use [`is_dir`](#is_dir)."
+msgstr "ディレクトリかどうかを返します。シンボリックリンクの場合は、`false`になります。リンクの先を調べるには、[`is_dir`](#is_dir)を使います。"
+
+#: src/fs.md
+msgid "`DirEntry::is_symlink`"
+msgstr "`DirEntry::is_symlink`"
+
+#: src/fs.md
+msgid "Returns whether it is a symbolic link, or a junction of Windows."
+msgstr "シンボリックリンクか、Windowsのジャンクションかどうかを返します。"
+
+#: src/fs.md
 msgid "`exists`"
 msgstr "`exists`"
+
+#: src/fs.md
+msgid "`is_file`"
+msgstr "`is_file`"
+
+#: src/fs.md
+msgid "`is_dir`"
+msgstr "`is_dir`"
+
+#: src/fs.md
+msgid "`metadata`"
+msgstr "`metadata`"
+
+#: src/fs.md
+#: src/sync.md
+#: src/primitive/i32.md
+msgid "// 5\n"
+msgstr "// 5\n"
+
+#: src/fs.md
+msgid "`Metadata`"
+msgstr "`Metadata`"
+
+#: src/fs.md
+msgid "The information about a file or a directory, returned by [`metadata`](#metadata)."
+msgstr "[`metadata`](#metadata)が返す、ファイルかディレクトリの情報です。"
+
+#: src/fs.md
+msgid "`Metadata::size`"
+msgstr "`Metadata::size`"
+
+#: src/fs.md
+msgid "Returns the size in bytes. It is 0 for a directory."
+msgstr "大きさをバイト数で返します。ディレクトリの場合は、0になります。"
+
+#: src/fs.md
+msgid "`Metadata::modified`"
+msgstr "`Metadata::modified`"
+
+#: src/fs.md
+msgid "Returns the date and time when the content was last changed, in the time zone of the computer."
+msgstr "内容が最後に変更された日時を、コンピューターのタイムゾーンで返します。"
+
+#: src/fs.md
+msgid "`Metadata::is_file`"
+msgstr "`Metadata::is_file`"
+
+#: src/fs.md
+msgid "Returns whether it is a file."
+msgstr "ファイルかどうかを返します。"
+
+#: src/fs.md
+msgid "`Metadata::is_dir`"
+msgstr "`Metadata::is_dir`"
+
+#: src/fs.md
+msgid "Returns whether it is a directory."
+msgstr "ディレクトリかどうかを返します。"
+
+#: src/fs.md
+msgid "`TempDir`"
+msgstr "`TempDir`"
+
+#: src/fs.md
+msgid "A directory for temporary files. It is removed together with its content when it is [dropped](../syntax/ownership.html#dropping-values)."
+msgstr "一時ファイルのためのディレクトリです。[`drop`](../syntax/ownership.html#値の破棄)される時に、中にあるものも含めて削除します。"
+
+#: src/fs.md
+msgid "It is created in the directory for temporary files of the OS, with a name that no one can guess. On Linux, other users cannot access it."
+msgstr "OSの一時ファイル用のディレクトリに、推測できない名前で作ります。Linuxでは、他のユーザーは中を見られません。"
+
+#: src/fs.md
+msgid "\"work.txt\""
+msgstr "\"work.txt\""
+
+#: src/fs.md
+msgid "It is not removed if the program is stopped, for example with `panic!` or [`exit`](process.md#exit)."
+msgstr "`panic!`や[`exit`](process.md#exit)などで、プログラムが途中で終了した場合は、削除しません。"
+
+#: src/fs.md
+msgid "`TempDir::new`"
+msgstr "`TempDir::new`"
+
+#: src/fs.md
+msgid "Creates a directory. Keep the value in a variable while you use the files."
+msgstr "ディレクトリを作ります。ファイルを使っている間は、値を変数に入れておいてください。"
+
+#: src/fs.md
+msgid "`TempDir::path`"
+msgstr "`TempDir::path`"
+
+#: src/fs.md
+msgid "Returns the path."
+msgstr "パスを返します。"
 
 #: src/fs.md
 msgid "`File`"
@@ -3295,17 +3807,21 @@ msgstr "サーバーの応答です。"
 
 #: src/http.md
 #: src/io.md
+#: src/process.md
 msgid "[`ErrorKind`](#errorkind)"
 msgstr "[`ErrorKind`](#errorkind)"
 
 #: src/http.md
 #: src/io.md
+#: src/process.md
 msgid "The kind of an `Error`."
 msgstr "`Error`の種類です。"
 
 #: src/http.md
 #: src/io.md
 #: src/json.md
+#: src/process.md
+#: src/regex.md
 msgid "[`Error`](#error)"
 msgstr "[`Error`](#error)"
 
@@ -3539,11 +4055,13 @@ msgstr "本体をJSONから変換します。"
 
 #: src/http.md
 #: src/io.md
+#: src/process.md
 msgid "`ErrorKind`"
 msgstr "`ErrorKind`"
 
 #: src/http.md
 #: src/io.md
+#: src/process.md
 msgid "The kind of an [`Error`](#error)."
 msgstr "[`Error`](#error)の種類です。"
 
@@ -3561,6 +4079,7 @@ msgstr "`Tls`: 証明書が正しくないなどの理由で、安全な接続�
 
 #: src/http.md
 #: src/io.md
+#: src/process.md
 msgid "`TimedOut`: The time limit was exceeded."
 msgstr "`TimedOut`: 制限時間を超えました。"
 
@@ -3587,6 +4106,8 @@ msgstr "`Other`: 応答がHTTPの形式ではないなどの、その他のエ�
 #: src/http.md
 #: src/io.md
 #: src/json.md
+#: src/process.md
+#: src/regex.md
 msgid "`Error`"
 msgstr "`Error`"
 
@@ -3600,11 +4121,13 @@ msgstr "\"there is no such item\""
 
 #: src/http.md
 #: src/io.md
+#: src/process.md
 msgid "`Error::kind`"
 msgstr "`Error::kind`"
 
 #: src/http.md
 #: src/io.md
+#: src/process.md
 msgid "Returns the kind of the error."
 msgstr "エラーの種類を返します。"
 
@@ -3757,6 +4280,7 @@ msgid "The error of [`std::fs`](fs.md) and [`std::net`](net.md). `println!` show
 msgstr "[`std::fs`](fs.md)と[`std::net`](net.md)のエラーです。`println!`でメッセージを表示できます。"
 
 #: src/io.md
+#: src/path.md
 msgid "\"settings.txt\""
 msgstr "\"settings.txt\""
 
@@ -4165,6 +4689,7 @@ msgid "`Step`"
 msgstr "`Step`"
 
 #: src/iter.md
+#: src/path.md
 msgid "// Some(b)\n"
 msgstr "// Some(b)\n"
 
@@ -4384,6 +4909,7 @@ msgstr "\"[1,[2,{\\\"a\\\":3}],\\\"4\\\"]\""
 
 #: src/json.md
 #: src/result.md
+#: src/primitive/i32.md
 msgid "// 6\n"
 msgstr "// 6\n"
 
@@ -4727,10 +5253,6 @@ msgstr "`&mut self`の先にあるフィールドのように、必ず値が入�
 #: src/mem.md
 msgid "\"Hello\""
 msgstr "\"Hello\""
-
-#: src/mem.md
-msgid "\"{} {}\""
-msgstr "\"{} {}\""
 
 #: src/mem.md
 msgid "// 2 1\n"
@@ -5619,17 +6141,369 @@ msgstr "`Option::unwrap_or_default`"
 msgid "Returns the value, or `T::default()` if it is `None`."
 msgstr "値を返します。`None`の場合は、`T::default()`を返します。"
 
+#: src/path.md
+msgid "A path is a `string`. The functions other than [`absolute`](#absolute) only look at the text, so the file does not need to exist. To work with the files, use [`std::fs`](fs.md)."
+msgstr "パスは`string`で表します。[`absolute`](#absolute)以外の関数は、文字列だけを見るので、ファイルがなくても使えます。ファイルを操作するには、[`std::fs`](fs.md)を使います。"
+
+#: src/path.md
+msgid "\"photos\""
+msgstr "\"photos\""
+
+#: src/path.md
+msgid "\"cat.jpg\""
+msgstr "\"cat.jpg\""
+
+#: src/path.md
+msgid "// Some(photos)\n"
+msgstr "// Some(photos)\n"
+
+#: src/path.md
+msgid "// Some(cat.jpg)\n"
+msgstr "// Some(cat.jpg)\n"
+
+#: src/path.md
+msgid "// Some(jpg)\n"
+msgstr "// Some(jpg)\n"
+
+#: src/path.md
+msgid "\"png\""
+msgstr "\"png\""
+
+#: src/path.md
+msgid "// Some(cat.png)\n"
+msgstr "// Some(cat.png)\n"
+
+#: src/path.md
+msgid "`/` can be used between the names on every OS. On Windows, `\\` can also be used, and the results may contain it."
+msgstr "名前の間の区切りには、どのOSでも`/`を使えます。Windowsでは`\\`も使え、結果に`\\`が含まれることがあります。"
+
+#: src/path.md
+msgid "Names that you do not trust"
+msgstr "信頼できない名前"
+
+#: src/path.md
+msgid "If a name comes from someone else, such as the user of a server, it can point to a file in another directory, as in `../../settings.txt`. Take only the last name with [`file_name`](#file_name) before you use it."
+msgstr "サーバーの利用者など、他の人から受け取った名前は、`../../settings.txt`のように、別のディレクトリのファイルを指していることがあります。使う前に、[`file_name`](#file_name)で最後の名前だけを取り出してください。"
+
+#: src/path.md
+msgid "\"uploads\""
+msgstr "\"uploads\""
+
+#: src/path.md
+msgid "\"../../settings.txt\""
+msgstr "\"../../settings.txt\""
+
+#: src/path.md
+msgid "\"..\""
+msgstr "\"..\""
+
+#: src/path.md
+msgid "[`join`](#join)"
+msgstr "[`join`](#join)"
+
+#: src/path.md
+msgid "Combines `base` with `path`, which is a name or a path in it."
+msgstr "`base`と、その中の名前かパスである`path`をつなげます。"
+
+#: src/path.md
+msgid "[`parent`](#parent)"
+msgstr "[`parent`](#parent)"
+
+#: src/path.md
+msgid "Returns the path of the directory that contains it. Returns `None` if the path has no directory, such as `a.txt` and `/`."
+msgstr "それが入っているディレクトリのパスを返します。`a.txt`や`/`のように、パスにディレクトリがない場合は、`None`を返します。"
+
+#: src/path.md
+msgid "[`file_name`](#file_name)"
+msgstr "[`file_name`](#file_name)"
+
+#: src/path.md
+msgid "Returns the last name, which can also be the name of a directory. Returns `None` if there is none, such as `/`, or if it is `.` or `..`."
+msgstr "最後の名前を返します。ディレクトリの名前でも構いません。`/`のように名前がない場合と、`.`か`..`の場合は、`None`を返します。"
+
+#: src/path.md
+msgid "[`file_stem`](#file_stem)"
+msgstr "[`file_stem`](#file_stem)"
+
+#: src/path.md
+msgid "Returns the last name without the extension."
+msgstr "最後の名前から、拡張子を除いたものを返します。"
+
+#: src/path.md
+msgid "[`extension`](#extension)"
+msgstr "[`extension`](#extension)"
+
+#: src/path.md
+msgid "Returns the extension, which is the part of the last name after the last `.`, without the `.`. Returns `None` if there is none. The names that begin with their only `.`, such as `.gitignore`, do not have one."
+msgstr "拡張子を返します。最後の名前の、最後の`.`より後ろの部分で、`.`は含みません。ない場合は、`None`を返します。`.gitignore`のように、`.`が先頭だけにある名前には、拡張子はありません。"
+
+#: src/path.md
+msgid "[`with_extension`](#with_extension)"
+msgstr "[`with_extension`](#with_extension)"
+
+#: src/path.md
+msgid "Replaces the extension, or adds one if there is none. If `extension` is empty, it is removed. The `.` before it can be omitted."
+msgstr "拡張子を変えます。ない場合は、付け加えます。`extension`が空の場合は、拡張子を取り除きます。`extension`の先頭の`.`は、省略できます。"
+
+#: src/path.md
+msgid "[`is_absolute`](#is_absolute)"
+msgstr "[`is_absolute`](#is_absolute)"
+
+#: src/path.md
+msgid "Returns whether the path does not depend on the current directory, such as `/tmp` on Linux and `C:\\Users` on Windows."
+msgstr "Linuxの`/tmp`やWindowsの`C:\\Users`のように、カレントディレクトリに関係なく決まるパスかどうかを返します。"
+
+#: src/path.md
+msgid "[`absolute`](#absolute)"
+msgstr "[`absolute`](#absolute)"
+
+#: src/path.md
+msgid "Converts it to a path that does not depend on the current directory, and removes `.` and `..`."
+msgstr "カレントディレクトリに関係なく決まるパスに変換し、`.`と`..`を取り除きます。"
+
+#: src/path.md
+msgid "`join`"
+msgstr "`join`"
+
+#: src/path.md
+msgid "The result is always `base` followed by `path`, even if `path` begins with `/`. It can still leave `base` if `path` contains `..`."
+msgstr "`path`が`/`から始まる場合も、結果は必ず、`base`の後ろに`path`をつなげたものになります。ただし、`path`に`..`が含まれる場合は、`base`の外を指すことがあります。"
+
+#: src/path.md
+msgid "\"docs\""
+msgstr "\"docs\""
+
+#: src/path.md
+msgid "\"/a.md\""
+msgstr "\"/a.md\""
+
+#: src/path.md
+msgid "\"a.md\""
+msgstr "\"a.md\""
+
+#: src/path.md
+msgid "// a.md\n"
+msgstr "// a.md\n"
+
+#: src/path.md
+msgid "`parent`"
+msgstr "`parent`"
+
+#: src/path.md
+msgid "/// Creates the directory if it does not exist, and writes the file\n"
+msgstr "/// ディレクトリがない場合は作り、ファイルに書く\n"
+
+#: src/path.md
+msgid "\"notes/today.txt\""
+msgstr "\"notes/today.txt\""
+
+#: src/path.md
+msgid "// Some(notes)\n"
+msgstr "// Some(notes)\n"
+
+#: src/path.md
+msgid "\"today.txt\""
+msgstr "\"today.txt\""
+
+#: src/path.md
+msgid "`file_name`"
+msgstr "`file_name`"
+
+#: src/path.md
+msgid "\"a/b.tar.gz\""
+msgstr "\"a/b.tar.gz\""
+
+#: src/path.md
+msgid "// Some(b.tar.gz)\n"
+msgstr "// Some(b.tar.gz)\n"
+
+#: src/path.md
+msgid "\"a/b/\""
+msgstr "\"a/b/\""
+
+#: src/path.md
+msgid "\"a/..\""
+msgstr "\"a/..\""
+
+#: src/path.md
+msgid "`file_stem`"
+msgstr "`file_stem`"
+
+#: src/path.md
+msgid "// Some(b.tar)\n"
+msgstr "// Some(b.tar)\n"
+
+#: src/path.md
+msgid "\"a/.gitignore\""
+msgstr "\"a/.gitignore\""
+
+#: src/path.md
+msgid "// Some(.gitignore)\n"
+msgstr "// Some(.gitignore)\n"
+
+#: src/path.md
+msgid "`extension`"
+msgstr "`extension`"
+
+#: src/path.md
+msgid "// Some(gz)\n"
+msgstr "// Some(gz)\n"
+
+#: src/path.md
+msgid "\"a.b/c\""
+msgstr "\"a.b/c\""
+
+#: src/path.md
+msgid "`with_extension`"
+msgstr "`with_extension`"
+
+#: src/path.md
+msgid "\"main.ad\""
+msgstr "\"main.ad\""
+
+#: src/path.md
+msgid "\"exe\""
+msgstr "\"exe\""
+
+#: src/path.md
+msgid "// main.exe\n"
+msgstr "// main.exe\n"
+
+#: src/path.md
+msgid "// main\n"
+msgstr "// main\n"
+
+#: src/path.md
+msgid "`is_absolute`"
+msgstr "`is_absolute`"
+
+#: src/path.md
+msgid "`absolute`"
+msgstr "`absolute`"
+
+#: src/path.md
+msgid "Converts it to a path that does not depend on the [current directory](env.md#current_dir), and removes `.` and `..`."
+msgstr "[カレントディレクトリ](env.md#current_dir)に関係なく決まるパスに変換し、`.`と`..`を取り除きます。"
+
+#: src/path.md
+msgid "It only looks at the text, so the file does not need to exist, and symbolic links are not followed. If the path is empty, it is an `InvalidInput` error."
+msgstr "文字列だけを見るので、ファイルがなくても使えます。シンボリックリンクの先は調べません。パスが空の場合は、`InvalidInput`のエラーになります。"
+
+#: src/path.md
+msgid "\"a/../b.txt\""
+msgstr "\"a/../b.txt\""
+
 #: src/prelude.md
 msgid "If a program defines the same name, that one is used."
 msgstr "プログラムが同じ名前を定義している場合は、そちらを使います。"
 
 #: src/process.md
-msgid "`exit`"
-msgstr "`exit`"
+msgid "\"updated to {commit}\""
+msgstr "\"{commit}に更新しました\""
+
+#: src/process.md
+msgid "\"install Git first\""
+msgstr "\"先にGitをインストールしてください\""
+
+#: src/process.md
+msgid "// `git` failed with the exit code 1: ..\n"
+msgstr "// `git` failed with the exit code 1: ..\n"
+
+#: src/process.md
+msgid "// The output is shown in the terminal\n"
+msgstr "// 出力は、端末に表示される\n"
+
+#: src/process.md
+msgid "\"git\""
+msgstr "\"git\""
+
+#: src/process.md
+msgid "\"pull\""
+msgstr "\"pull\""
+
+#: src/process.md
+msgid "\"--ff-only\""
+msgstr "\"--ff-only\""
+
+#: src/process.md
+msgid "// The output is received\n"
+msgstr "// 出力を受け取る\n"
+
+#: src/process.md
+msgid "\"rev-parse\""
+msgstr "\"rev-parse\""
+
+#: src/process.md
+msgid "\"HEAD\""
+msgstr "\"HEAD\""
+
+#: src/process.md
+msgid "Each argument is passed to the program as it is, because no shell is used. Characters such as `*`, `|`, `$` and spaces have no special meaning, so you do not need to escape them."
+msgstr "引数は、1つずつそのままプログラムに渡されます。シェルは使わないので、`*`、`|`、`$`、空白などの文字に特別な意味はなく、エスケープする必要はありません。"
+
+#: src/process.md
+msgid "Do not pass text from someone else to a shell, as in `Command::new(\"sh\", \"-c\", text)`. It could run any command."
+msgstr "`Command::new(\"sh\", \"-c\", text)`のように、他の人が書いた文字列をシェルに渡さないでください。どんなコマンドでも実行できてしまいます。"
+
+#: src/process.md
+msgid "Text that begins with `-` may be taken as an option by the program. Many programs accept `--` before the other arguments, as in `Command::new(\"git\", \"add\", \"--\", path)`."
+msgstr "`-`から始まる文字列は、プログラムのオプションとみなされることがあります。多くのプログラムでは、`Command::new(\"git\", \"add\", \"--\", path)`のように、他の引数の前に`--`を書けます。"
+
+#: src/process.md
+msgid "On Windows, batch files (`.bat` and `.cmd`) are run by `cmd.exe`. The characters that are special to it, such as `&` and `%`, are escaped, but the batch file itself may interpret them again. An argument that contains a line break is an [`InvalidInput`](#errorkind) error, because it cannot be escaped."
+msgstr "Windowsでは、バッチファイル(`.bat`と`.cmd`)は`cmd.exe`が実行します。`&`や`%`など、`cmd.exe`にとって特別な文字はエスケープされますが、バッチファイル自身が、もう一度解釈することがあります。改行を含む引数は、エスケープできないので、[`InvalidInput`](#errorkind)のエラーになります。"
+
+#: src/process.md
+msgid "Programs"
+msgstr "プログラム"
+
+#: src/process.md
+msgid "If the name has no separator such as `/`, the program is searched in the directories of the environment variable `PATH`. Unlike in some shells, the current directory is not searched, so that a program that someone placed there is not run unintentionally. To run it, write `./` before the name."
+msgstr "名前に`/`などの区切りがない場合は、環境変数`PATH`のディレクトリから探します。一部のシェルとは違い、カレントディレクトリからは探しません。誰かがそこに置いたプログラムを、意図せずに実行しないようにするためです。実行するには、名前の前に`./`を書きます。"
+
+#: src/process.md
+msgid "On Windows, `.exe`, `.bat` and `.cmd` can be omitted."
+msgstr "Windowsでは、`.exe`、`.bat`、`.cmd`を省略できます。"
+
+#: src/process.md
+msgid "[`exit`](#exit)"
+msgstr "[`exit`](#exit)"
 
 #: src/process.md
 msgid "Exits the program immediately. `code` is the exit code, and `0` means success."
 msgstr "プログラムをすぐに終了します。`code`は終了コードで、`0`は成功を表します。"
+
+#: src/process.md
+msgid "[`Command`](#command)"
+msgstr "[`Command`](#command)"
+
+#: src/process.md
+msgid "Another program to run, with its arguments."
+msgstr "実行する他のプログラムと、その引数です。"
+
+#: src/process.md
+msgid "[`Child`](#child)"
+msgstr "[`Child`](#child)"
+
+#: src/process.md
+msgid "A program started with `Command::spawn`."
+msgstr "`Command::spawn`で起動したプログラムです。"
+
+#: src/process.md
+msgid "[`Output`](#output)"
+msgstr "[`Output`](#output)"
+
+#: src/process.md
+msgid "What a program wrote, returned by `Command::output`."
+msgstr "`Command::output`が返す、プログラムの出力です。"
+
+#: src/process.md
+msgid "The error of running a program. `println!` shows its message, which includes the standard error of the program if it was received with `Command::output`."
+msgstr "プログラムの実行に失敗した時のエラーです。`println!`で、メッセージを表示できます。`Command::output`で受け取った場合は、プログラムの標準エラー出力も含みます。"
+
+#: src/process.md
+msgid "`exit`"
+msgstr "`exit`"
 
 #: src/process.md
 msgid "The values that are still used are not [dropped](../syntax/ownership.html#dropping-values)."
@@ -5642,6 +6516,315 @@ msgstr "\"done\""
 #: src/process.md
 msgid "// done\n"
 msgstr "// done\n"
+
+#: src/process.md
+msgid "`Command`"
+msgstr "`Command`"
+
+#: src/process.md
+msgid "The functions other than [`run`](#commandrun), [`output`](#commandoutput) and [`spawn`](#commandspawn) move the command and return it, so you can call them one after another."
+msgstr "[`run`](#commandrun)、[`output`](#commandoutput)、[`spawn`](#commandspawn)以外の関数は、コマンドをムーブして返すので、続けて呼び出せます。"
+
+#: src/process.md
+msgid "\"rustfmt\""
+msgstr "\"rustfmt\""
+
+#: src/process.md
+msgid "\"--edition\""
+msgstr "\"--edition\""
+
+#: src/process.md
+msgid "\"2024\""
+msgstr "\"2024\""
+
+#: src/process.md
+msgid "\"RUST_BACKTRACE\""
+msgstr "\"RUST_BACKTRACE\""
+
+#: src/process.md
+msgid "\"1\""
+msgstr "\"1\""
+
+#: src/process.md
+msgid "`Command::new`"
+msgstr "`Command::new`"
+
+#: src/process.md
+msgid "Creates a command. The arguments can be passed one after another, or as a `Vec`."
+msgstr "コマンドを作ります。引数は、1つずつ並べても、`Vec`で渡しても構いません。"
+
+#: src/process.md
+msgid "\"tar\""
+msgstr "\"tar\""
+
+#: src/process.md
+msgid "\"-czf\""
+msgstr "\"-czf\""
+
+#: src/process.md
+msgid "\"files.tar.gz\""
+msgstr "\"files.tar.gz\""
+
+#: src/process.md
+#: src/primitive/string.md
+msgid "\"--\""
+msgstr "\"--\""
+
+#: src/process.md
+msgid "`Command::args`"
+msgstr "`Command::args`"
+
+#: src/process.md
+msgid "Adds arguments to the end."
+msgstr "引数を末尾に追加します。"
+
+#: src/process.md
+msgid "`Command::current_dir`"
+msgstr "`Command::current_dir`"
+
+#: src/process.md
+msgid "Runs the program in the directory. By default, it is the current directory of this program."
+msgstr "プログラムを、そのディレクトリで実行します。指定しない場合は、このプログラムのカレントディレクトリです。"
+
+#: src/process.md
+msgid "`Command::env`"
+msgstr "`Command::env`"
+
+#: src/process.md
+msgid "Sets an environment variable. The program also receives the ones of this program."
+msgstr "環境変数を設定します。このプログラムの環境変数も渡されます。"
+
+#: src/process.md
+msgid "`Command::env_remove`"
+msgstr "`Command::env_remove`"
+
+#: src/process.md
+msgid "Does not pass an environment variable of this program."
+msgstr "このプログラムの環境変数を、1つ渡さないようにします。"
+
+#: src/process.md
+msgid "`Command::env_clear`"
+msgstr "`Command::env_clear`"
+
+#: src/process.md
+msgid "Passes no environment variables, except for the ones set with [`env`](#commandenv) after this. Use it if they contain secrets that the program must not know. On Windows, many programs do not work without `SystemRoot`."
+msgstr "この後に[`env`](#commandenv)で設定するもの以外の環境変数を、渡さないようにします。プログラムに知られてはいけない秘密の情報を含む場合に使います。Windowsでは、`SystemRoot`がないと動かないプログラムが多くあります。"
+
+#: src/process.md
+msgid "`Command::stdin`"
+msgstr "`Command::stdin`"
+
+#: src/process.md
+msgid "Passes `text` to the standard input in UTF-8."
+msgstr "`text`を、UTF-8で標準入力に渡します。"
+
+#: src/process.md
+msgid "By default, the program started with [`run`](#commandrun) or [`spawn`](#commandspawn) uses the standard input of this program, and the one started with [`output`](#commandoutput) receives nothing."
+msgstr "指定しない場合、[`run`](#commandrun)と[`spawn`](#commandspawn)で起動したプログラムは、このプログラムの標準入力を使います。[`output`](#commandoutput)で起動したプログラムには、何も渡されません。"
+
+#: src/process.md
+msgid "`Command::stdin_bytes`"
+msgstr "`Command::stdin_bytes`"
+
+#: src/process.md
+msgid "Passes `bytes` to the standard input."
+msgstr "`bytes`を標準入力に渡します。"
+
+#: src/process.md
+msgid "`Command::timeout`"
+msgstr "`Command::timeout`"
+
+#: src/process.md
+msgid "Sets the time limit. When it is exceeded, the program and the ones that it started are stopped, and it is a [`TimedOut`](#errorkind) error. There is no limit by default."
+msgstr "時間の上限を設定します。超えた場合は、プログラムと、それが起動したものを止め、[`TimedOut`](#errorkind)のエラーになります。指定しない場合、上限はありません。"
+
+#: src/process.md
+msgid "`Command::run`"
+msgstr "`Command::run`"
+
+#: src/process.md
+msgid "Runs the program, and waits until it ends. It uses the standard input and output of this program, so the output is shown in the terminal."
+msgstr "プログラムを実行し、終わるまで待ちます。このプログラムの標準入力と標準出力を使うので、出力は端末に表示されます。"
+
+#: src/process.md
+msgid "If the exit code is not 0, which means a failure, it is an [`ExitCode`](#errorkind) error."
+msgstr "終了コードが失敗を表す0以外の場合は、[`ExitCode`](#errorkind)のエラーになります。"
+
+#: src/process.md
+msgid "`Command::output`"
+msgstr "`Command::output`"
+
+#: src/process.md
+msgid "Runs the program, waits until it ends, and returns what it wrote to the standard output and the standard error."
+msgstr "プログラムを実行し、終わるまで待って、標準出力と標準エラー出力に書かれたものを返します。"
+
+#: src/process.md
+msgid "If the exit code is not 0, it is an [`ExitCode`](#errorkind) error. Some programs also use it for a result. For example, `grep` returns 1 if nothing is found."
+msgstr "終了コードが0以外の場合は、[`ExitCode`](#errorkind)のエラーになります。終了コードで結果を表すプログラムもあります。例えば`grep`は、何も見つからない場合に1を返します。"
+
+#: src/process.md
+msgid "\"grep\""
+msgstr "\"grep\""
+
+#: src/process.md
+msgid "\"-rn\""
+msgstr "\"-rn\""
+
+#: src/process.md
+msgid "\"TODO\""
+msgstr "\"TODO\""
+
+#: src/process.md
+msgid "\"src\""
+msgstr "\"src\""
+
+#: src/process.md
+msgid "`Command::spawn`"
+msgstr "`Command::spawn`"
+
+#: src/process.md
+msgid "Starts the program, and returns without waiting until it ends. It uses the standard input and output of this program."
+msgstr "プログラムを起動し、終わるのを待たずに戻ります。このプログラムの標準入力と標準出力を使います。"
+
+#: src/process.md
+msgid "\"./server\""
+msgstr "\"./server\""
+
+#: src/process.md
+msgid "\"--port\""
+msgstr "\"--port\""
+
+#: src/process.md
+msgid "\"8080\""
+msgstr "\"8080\""
+
+#: src/process.md
+msgid "\"started: {}\""
+msgstr "\"起動しました: {}\""
+
+#: src/process.md
+msgid "// ..\n"
+msgstr "// ..\n"
+
+#: src/process.md
+msgid "`Child`"
+msgstr "`Child`"
+
+#: src/process.md
+msgid "A program started with [`Command::spawn`](#commandspawn)."
+msgstr "[`Command::spawn`](#commandspawn)で起動したプログラムです。"
+
+#: src/process.md
+msgid "The program continues to run even if this value is dropped, or this program ends."
+msgstr "この値が`drop`されても、このプログラムが終わっても、プログラムは動き続けます。"
+
+#: src/process.md
+msgid "`Child::id`"
+msgstr "`Child::id`"
+
+#: src/process.md
+msgid "Returns the number with which the OS identifies the program."
+msgstr "OSがプログラムを区別するための番号を返します。"
+
+#: src/process.md
+msgid "`Child::is_finished`"
+msgstr "`Child::is_finished`"
+
+#: src/process.md
+msgid "Returns whether the program has ended."
+msgstr "プログラムが終わったかを返します。"
+
+#: src/process.md
+msgid "`Child::wait`"
+msgstr "`Child::wait`"
+
+#: src/process.md
+msgid "Waits until the program ends. If the exit code is not 0, it is an [`ExitCode`](#errorkind) error."
+msgstr "プログラムが終わるまで待ちます。終了コードが0以外の場合は、[`ExitCode`](#errorkind)のエラーになります。"
+
+#: src/process.md
+msgid "If [`timeout`](#commandtimeout) was set, the time is measured from the start of the program."
+msgstr "[`timeout`](#commandtimeout)を設定した場合、時間はプログラムを起動した時から計ります。"
+
+#: src/process.md
+msgid "`Child::kill`"
+msgstr "`Child::kill`"
+
+#: src/process.md
+msgid "Stops the program and the ones that it started. If they have already ended, nothing happens."
+msgstr "プログラムと、それが起動したものを止めます。既に終わっている場合は、何も起きません。"
+
+#: src/process.md
+msgid "`Output`"
+msgstr "`Output`"
+
+#: src/process.md
+msgid "What a program wrote, returned by [`Command::output`](#commandoutput)."
+msgstr "[`Command::output`](#commandoutput)が返す、プログラムの出力です。"
+
+#: src/process.md
+msgid "`Output::stdout`"
+msgstr "`Output::stdout`"
+
+#: src/process.md
+msgid "Returns the standard output as text, including the line break at the end."
+msgstr "標準出力を、末尾の改行も含めて、文字列で返します。"
+
+#: src/process.md
+msgid "It is read in UTF-8. If it is not in UTF-8, it is read in the encoding of the terminal, because many programs of Windows use it. The parts that cannot be read are replaced."
+msgstr "UTF-8として読みます。UTF-8ではない場合は、Windowsの多くのプログラムが使う、端末の文字コードで読みます。読めない部分は、別の文字に置き換えます。"
+
+#: src/process.md
+msgid "`Output::stderr`"
+msgstr "`Output::stderr`"
+
+#: src/process.md
+msgid "Returns the standard error as text, in the same way as [`stdout`](#outputstdout)."
+msgstr "標準エラー出力を、[`stdout`](#outputstdout)と同じように文字列で返します。"
+
+#: src/process.md
+msgid "`Output::stdout_bytes`"
+msgstr "`Output::stdout_bytes`"
+
+#: src/process.md
+msgid "Returns the standard output as it is."
+msgstr "標準出力を、そのまま返します。"
+
+#: src/process.md
+msgid "`NotFound`: The program, or the directory in which to run it, does not exist."
+msgstr "`NotFound`: プログラムか、それを実行するディレクトリがありません。"
+
+#: src/process.md
+msgid "`PermissionDenied`: You are not allowed to run the program."
+msgstr "`PermissionDenied`: プログラムを実行することが許可されていません。"
+
+#: src/process.md
+msgid "`InvalidInput`: An argument or an environment variable cannot be passed correctly."
+msgstr "`InvalidInput`: 引数か環境変数を、正しく渡すことができません。"
+
+#: src/process.md
+msgid "`ExitCode`: The program ended with an exit code other than 0. If it was stopped with a signal on Linux, it is 128 plus the number of the signal."
+msgstr "`ExitCode`: プログラムが、0以外の終了コードで終わりました。Linuxでシグナルによって止められた場合は、128にシグナルの番号を足したものになります。"
+
+#: src/process.md
+msgid "`Other`: The other errors, such as when the file is not a program."
+msgstr "`Other`: ファイルがプログラムではない場合など、その他のエラーです。"
+
+#: src/process.md
+msgid "The error of running a program. `println!` shows its message, which includes the standard error of the program if it was received with [`Command::output`](#commandoutput)."
+msgstr "プログラムの実行に失敗した時のエラーです。`println!`で、メッセージを表示できます。[`Command::output`](#commandoutput)で受け取った場合は、プログラムの標準エラー出力も含みます。"
+
+#: src/process.md
+msgid "`?` can also convert it to a [`std::io::Error`](io.md#error)."
+msgstr "`?`で、[`std::io::Error`](io.md#error)に変換することもできます。"
+
+#: src/process.md
+msgid "`Error::into_output`"
+msgstr "`Error::into_output`"
+
+#: src/process.md
+msgid "Returns what the program wrote, if the kind is `ErrorKind::ExitCode` and it was run with [`Command::output`](#commandoutput)."
+msgstr "種類が`ErrorKind::ExitCode`で、[`Command::output`](#commandoutput)で実行した場合に、プログラムの出力を返します。"
 
 #: src/random.md
 msgid "\"heads\""
@@ -5844,6 +7027,471 @@ msgstr "`Vec`や配列の値の1つを返します。空の場合は、`None`を
 #: src/random.md
 msgid "`Rng::bytes`"
 msgstr "`Rng::bytes`"
+
+#: src/regex.md
+msgid "r\"(\\d+)-(\\d+)-(\\d+)\""
+msgstr "r\"(\\d+)-(\\d+)-(\\d+)\""
+
+#: src/regex.md
+msgid "\"from 2026-12-01 to 2026-12-29\""
+msgstr "\"2026-12-01から2026-12-29まで\""
+
+#: src/regex.md
+msgid "// 2026-12-01\n"
+msgstr "// 2026-12-01\n"
+
+#: src/regex.md
+msgid "\"{month}/{year}\""
+msgstr "\"{month}/{year}\""
+
+#: src/regex.md
+msgid "// 12/2026\n"
+msgstr "// 12/2026\n"
+
+#: src/regex.md
+msgid "\"$3.$2\""
+msgstr "\"$3.$2\""
+
+#: src/regex.md
+msgid "// from 01.12 to 29.12\n"
+msgstr "// 01.12から29.12まで\n"
+
+#: src/regex.md
+msgid "If you only look for fixed text, the functions of `string` such as [`contains`](primitive/string.md#stringcontains) and [`split`](primitive/string.md#stringsplit) are easier to read. To convert text to a number, use [`parse`](primitive/string.md#stringparse)."
+msgstr "決まった文字列を探すだけなら、[`contains`](primitive/string.md#stringcontains)や[`split`](primitive/string.md#stringsplit)などの`string`の関数の方が、読みやすくなります。文字列を数値に変換するには、[`parse`](primitive/string.md#stringparse)を使います。"
+
+#: src/regex.md
+msgid "Syntax"
+msgstr "構文"
+
+#: src/regex.md
+msgid "Write the expressions in [raw strings](../syntax/data-types.html#strings) such as `r\"\\d\"`, so that `\\` does not need to be escaped."
+msgstr "`r\"\\d\"`のような[生文字列](../syntax/data-types.html#文字列型)で書くと、`\\`をエスケープする必要がありません。"
+
+#: src/regex.md
+msgid "Expression"
+msgstr "式"
+
+#: src/regex.md
+msgid "What it matches"
+msgstr "一致するもの"
+
+#: src/regex.md
+msgid "`.`"
+msgstr "`.`"
+
+#: src/regex.md
+msgid "Any character except for `\\n`"
+msgstr "`\\n`以外の1文字"
+
+#: src/regex.md
+msgid "`[abc]`, `[a-z]`, `[^a-z]`"
+msgstr "`[abc]`, `[a-z]`, `[^a-z]`"
+
+#: src/regex.md
+msgid "One of the characters, or one that is not any of them"
+msgstr "いずれかの文字、またはどれでもない文字"
+
+#: src/regex.md
+msgid "`\\d`, `\\w`, `\\s`"
+msgstr "`\\d`, `\\w`, `\\s`"
+
+#: src/regex.md
+msgid "A digit, a character of a word (a letter, a digit or `_`), or a whitespace character"
+msgstr "数字、単語の文字(文字、数字、`_`)、空白文字"
+
+#: src/regex.md
+msgid "`\\D`, `\\W`, `\\S`"
+msgstr "`\\D`, `\\W`, `\\S`"
+
+#: src/regex.md
+msgid "A character that is not one of the above"
+msgstr "上のそれぞれに当てはまらない文字"
+
+#: src/regex.md
+msgid "`a*`, `a+`, `a?`"
+msgstr "`a*`, `a+`, `a?`"
+
+#: src/regex.md
+msgid "`a` repeated 0 or more times, 1 or more times, or at most once"
+msgstr "`a`の0回以上、1回以上、または1回以下の繰り返し"
+
+#: src/regex.md
+msgid "`a{3}`, `a{2,}`, `a{2,4}`"
+msgstr "`a{3}`, `a{2,}`, `a{2,4}`"
+
+#: src/regex.md
+msgid "`a` repeated 3 times, 2 or more times, or 2 to 4 times"
+msgstr "`a`の3回、2回以上、または2回から4回の繰り返し"
+
+#: src/regex.md
+msgid "`a*?`, `a+?`"
+msgstr "`a*?`, `a+?`"
+
+#: src/regex.md
+msgid "The same as the ones without `?`, but as few times as possible"
+msgstr "`?`がないものと同じ。ただし、できるだけ短い部分に一致する"
+
+#: src/regex.md
+msgid "`ab\\|cd`"
+msgstr "`ab\\|cd`"
+
+#: src/regex.md
+msgid "`ab` or `cd`"
+msgstr "`ab`または`cd`"
+
+#: src/regex.md
+msgid "`(..)`, `(?<name>..)`"
+msgstr "`(..)`, `(?<name>..)`"
+
+#: src/regex.md
+msgid "A group, whose text can be received with [`Match::group`](#matchgroup) or [`Match::named`](#matchnamed)"
+msgstr "グループ。[`Match::group`](#matchgroup)や[`Match::named`](#matchnamed)で、その部分の文字列を受け取れる"
+
+#: src/regex.md
+msgid "`(?:..)`"
+msgstr "`(?:..)`"
+
+#: src/regex.md
+msgid "A group whose text is not received"
+msgstr "文字列を受け取らないグループ"
+
+#: src/regex.md
+msgid "`^`, `$`"
+msgstr "`^`, `$`"
+
+#: src/regex.md
+msgid "The start of the text, or the end of it"
+msgstr "文字列の先頭、または末尾"
+
+#: src/regex.md
+msgid "`\\b`"
+msgstr "`\\b`"
+
+#: src/regex.md
+msgid "The start or the end of a word"
+msgstr "単語の先頭または末尾"
+
+#: src/regex.md
+msgid "`(?i)`, `(?m)`, `(?s)`"
+msgstr "`(?i)`, `(?m)`, `(?s)`"
+
+#: src/regex.md
+msgid "After this, ignores the case, makes `^` and `$` match each line, or makes `.` match `\\n` too"
+msgstr "これより後で、大文字と小文字を区別しない、`^`と`$`が各行の先頭と末尾に一致する、または`.`が`\\n`にも一致する"
+
+#: src/regex.md
+msgid "`\\d` and `\\w` also match the characters of other languages, such as `५` and `é`. To accept only the ASCII digits, write `[0-9]`."
+msgstr "`\\d`と`\\w`は、`५`や`é`など、他の言語の文字にも一致します。ASCIIの数字だけにするには、`[0-9]`と書きます。"
+
+#: src/regex.md
+msgid "The whole text is not compared unless you write `^` and `$`. `$` also matches before `\\n` at the end of the text. To exclude it, write `\\z`, as in `r\"^[a-z]+\\z\"`."
+msgstr "`^`と`$`を書かない場合、文字列の全体ではなく、一部に一致するかを調べます。`$`は、文字列の末尾にある`\\n`の前にも一致します。これを除くには、`r\"^[a-z]+\\z\"`のように`\\z`と書きます。"
+
+#: src/regex.md
+msgid "Speed"
+msgstr "速さ"
+
+#: src/regex.md
+msgid "In many languages, some expressions such as `(a+)+$` can take years for a short text, which can be used to attack a server. In Adelie, a search only takes time in proportion to the length of the text. Instead, what makes it impossible, such as `\\1` and `(?=..)`, cannot be used, and [`Regex::new`](#regexnew) returns an error. This is the same as in Rust."
+msgstr "多くの言語では、`(a+)+$`などの式で、短い文字列を調べるのに何年もかかることがあり、サーバーへの攻撃に使われます。Adelieでは、1回の検索にかかる時間は、文字列の長さに比例します。その代わりに、`\\1`や`(?=..)`など、それを不可能にするものは使えず、[`Regex::new`](#regexnew)がエラーを返します。これはRustと同じです。"
+
+#: src/regex.md
+msgid "If you use an expression written by someone else, limit its length, because creating a very long one takes time."
+msgstr "他の人が書いた式を使う場合は、非常に長い式を作るのに時間がかかるので、長さを制限してください。"
+
+#: src/regex.md
+msgid "[`Regex`](#regex)"
+msgstr "[`Regex`](#regex)"
+
+#: src/regex.md
+msgid "A regular expression."
+msgstr "正規表現です。"
+
+#: src/regex.md
+msgid "[`Match`](#match)"
+msgstr "[`Match`](#match)"
+
+#: src/regex.md
+msgid "A part of the text that a `Regex` matched."
+msgstr "`Regex`が一致した、文字列の一部です。"
+
+#: src/regex.md
+msgid "The error of a wrong regular expression. `println!` shows its message."
+msgstr "正規表現が間違っている時のエラーです。`println!`で、メッセージを表示できます。"
+
+#: src/regex.md
+msgid "`Regex`"
+msgstr "`Regex`"
+
+#: src/regex.md
+msgid "Creating it takes much more time than using it, so create it once before a loop and use it many times."
+msgstr "使う時よりも、作る時の方がずっと時間がかかるので、ループの前に一度だけ作って、何度も使ってください。"
+
+#: src/regex.md
+msgid "`Regex::new`"
+msgstr "`Regex::new`"
+
+#: src/regex.md
+msgid "Creates a regular expression from `pattern`. If it is wrong or too large, it is an error."
+msgstr "`pattern`から正規表現を作ります。間違っている場合や、大きすぎる場合はエラーになります。"
+
+#: src/regex.md
+msgid "r\"\\d+(\\.\\d+)?\""
+msgstr "r\"\\d+(\\.\\d+)?\""
+
+#: src/regex.md
+msgid "\"(a\""
+msgstr "\"(a\""
+
+#: src/regex.md
+msgid "\"ok\""
+msgstr "\"ok\""
+
+#: src/regex.md
+msgid "// invalid regular expression `(a`: Not enough )'s.\n"
+msgstr "// invalid regular expression `(a`: Not enough )'s.\n"
+
+#: src/regex.md
+msgid "`Regex::escape`"
+msgstr "`Regex::escape`"
+
+#: src/regex.md
+msgid "Escapes the characters of `text` that have a special meaning, so that the expression matches `text` itself. Use it to make an expression from text that someone entered."
+msgstr "`text`の中で特別な意味を持つ文字をエスケープし、`text`そのものに一致する式にします。誰かが入力した文字列から、式を作る時に使います。"
+
+#: src/regex.md
+msgid "\"C++\""
+msgstr "\"C++\""
+
+#: src/regex.md
+msgid "\"(?i)\""
+msgstr "\"(?i)\""
+
+#: src/regex.md
+msgid "\"I like c++\""
+msgstr "\"c++が好き\""
+
+#: src/regex.md
+msgid "`Regex::is_match`"
+msgstr "`Regex::is_match`"
+
+#: src/regex.md
+msgid "Returns whether the expression matches a part of `text`."
+msgstr "式が`text`の一部に一致するかを返します。"
+
+#: src/regex.md
+msgid "`Regex::find`"
+msgstr "`Regex::find`"
+
+#: src/regex.md
+msgid "Returns the first part of `text` that the expression matches."
+msgstr "`text`の中で、式が最初に一致した部分を返します。"
+
+#: src/regex.md
+msgid "r\"(?<key>\\w+)=(?<value>\\w+)\""
+msgstr "r\"(?<key>\\w+)=(?<value>\\w+)\""
+
+#: src/regex.md
+msgid "\"width=640\""
+msgstr "\"width=640\""
+
+#: src/regex.md
+msgid "\"value\""
+msgstr "\"value\""
+
+#: src/regex.md
+msgid "// Some(640)\n"
+msgstr "// Some(640)\n"
+
+#: src/regex.md
+msgid "`Regex::find_all`"
+msgstr "`Regex::find_all`"
+
+#: src/regex.md
+msgid "Returns all of the parts of `text` that the expression matches. They do not overlap."
+msgstr "`text`の中で、式が一致した部分を全て返します。互いに重なることはありません。"
+
+#: src/regex.md
+msgid "\"[a-z]+\""
+msgstr "\"[a-z]+\""
+
+#: src/regex.md
+msgid "\"1 one 2 two\""
+msgstr "\"1 one 2 two\""
+
+#: src/regex.md
+msgid "\"{} at {:?}\""
+msgstr "\"{} at {:?}\""
+
+#: src/regex.md
+msgid ""
+"// Output:\n"
+"// one at 2..<5\n"
+"// two at 8..<11\n"
+msgstr ""
+"// 出力:\n"
+"// one at 2..<5\n"
+"// two at 8..<11\n"
+
+#: src/regex.md
+msgid "`Regex::replace`"
+msgstr "`Regex::replace`"
+
+#: src/regex.md
+msgid "Replaces all of the parts that the expression matches with `replacement`."
+msgstr "式が一致した部分を、全て`replacement`に置き換えます。"
+
+#: src/regex.md
+msgid "In `replacement`, `$1` is the text of the first group, `${name}` is the one of a named group, and `$$` is `$`. If `replacement` is not written in the program, use [`replace_with`](#regexreplace_with), which does not interpret `$`."
+msgstr "`replacement`の中の`$1`は1番目のグループの文字列、`${name}`は名前のあるグループの文字列、`$$`は`$`になります。`replacement`がプログラムに書いたものではない場合は、`$`を解釈しない[`replace_with`](#regexreplace_with)を使ってください。"
+
+#: src/regex.md
+msgid "r\"\\s+\""
+msgstr "r\"\\s+\""
+
+#: src/regex.md
+msgid "\"a  b \\t c\""
+msgstr "\"a  b \\t c\""
+
+#: src/regex.md
+msgid "// a b c\n"
+msgstr "// a b c\n"
+
+#: src/regex.md
+msgid "r\"(\\w+)@(\\w+)\""
+msgstr "r\"(\\w+)@(\\w+)\""
+
+#: src/regex.md
+msgid "\"user@host\""
+msgstr "\"user@host\""
+
+#: src/regex.md
+msgid "\"$2: $1\""
+msgstr "\"$2: $1\""
+
+#: src/regex.md
+msgid "// host: user\n"
+msgstr "// host: user\n"
+
+#: src/regex.md
+msgid "`Regex::replace_with`"
+msgstr "`Regex::replace_with`"
+
+#: src/regex.md
+msgid "Replaces all of the parts that the expression matches with the results of `f`."
+msgstr "式が一致した部分を、全て`f`の結果に置き換えます。"
+
+#: src/regex.md
+msgid "\"[0-9]+\""
+msgstr "\"[0-9]+\""
+
+#: src/regex.md
+msgid "\"3 apples and 5 oranges\""
+msgstr "\"りんご3個とみかん5個\""
+
+#: src/regex.md
+msgid "// 6 apples and 10 oranges\n"
+msgstr "// りんご6個とみかん10個\n"
+
+#: src/regex.md
+msgid "`Regex::split`"
+msgstr "`Regex::split`"
+
+#: src/regex.md
+msgid "Splits `text` at the parts that the expression matches."
+msgstr "式が一致した部分で、`text`を区切ります。"
+
+#: src/regex.md
+msgid "r\"[,;]\\s*\""
+msgstr "r\"[,;]\\s*\""
+
+#: src/regex.md
+msgid "\"a, b;c\""
+msgstr "\"a, b;c\""
+
+#: src/regex.md
+#: src/primitive/string.md
+msgid "// [\"a\", \"b\", \"c\"]\n"
+msgstr "// [\"a\", \"b\", \"c\"]\n"
+
+#: src/regex.md
+msgid "`Match`"
+msgstr "`Match`"
+
+#: src/regex.md
+msgid "A part of the text that a [`Regex`](#regex) matched."
+msgstr "[`Regex`](#regex)が一致した、文字列の一部です。"
+
+#: src/regex.md
+msgid "`Match::text`"
+msgstr "`Match::text`"
+
+#: src/regex.md
+msgid "Returns the text of the part."
+msgstr "一致した部分の文字列を返します。"
+
+#: src/regex.md
+msgid "`Match::range`"
+msgstr "`Match::range`"
+
+#: src/regex.md
+msgid "Returns the position of the part, which can be passed to [`string::get`](primitive/string.md#stringget)."
+msgstr "一致した部分の位置を返します。[`string::get`](primitive/string.md#stringget)に渡せます。"
+
+#: src/regex.md
+msgid "`Match::group`"
+msgstr "`Match::group`"
+
+#: src/regex.md
+msgid "Returns the text of the group. The first group is 1, in the order of `(`, and the ones with names come after the ones without them. 0 is the whole part."
+msgstr "グループの文字列を返します。最初のグループは1で、`(`の順番に数えます。名前のあるグループは、名前のないものより後になります。0は、一致した部分の全体です。"
+
+#: src/regex.md
+msgid "It is `None` if the group was not used, such as `(b)` of `a|(b)` for `a`, or if it does not exist."
+msgstr "`a`に対する`a|(b)`の`(b)`のように、グループが使われなかった場合と、グループがない場合は`None`です。"
+
+#: src/regex.md
+msgid "`Match::named`"
+msgstr "`Match::named`"
+
+#: src/regex.md
+msgid "Returns the text of the group with the name, such as `year` of `(?<year>\\d+)`. It is `None` in the same cases as [`group`](#matchgroup)."
+msgstr "`(?<year>\\d+)`の`year`のような、名前のあるグループの文字列を返します。`None`になる場合は、[`group`](#matchgroup)と同じです。"
+
+#: src/regex.md
+msgid "`Match::groups`"
+msgstr "`Match::groups`"
+
+#: src/regex.md
+msgid "Returns the texts of all of the groups, except for the whole part. You can receive them with a [pattern](../syntax/pattern.html#arrays-and-vec)."
+msgstr "一致した部分の全体を除く、全てのグループの文字列を返します。[パターン](../syntax/pattern.html#配列とvec)で受け取れます。"
+
+#: src/regex.md
+msgid "r\"^(\\w+)(?::(\\d+))?$\""
+msgstr "r\"^(\\w+)(?::(\\d+))?$\""
+
+#: src/regex.md
+msgid "\"localhost:8080\""
+msgstr "\"localhost:8080\""
+
+#: src/regex.md
+msgid "\"localhost\""
+msgstr "\"localhost\""
+
+#: src/regex.md
+msgid "\"{host}, port {port}\""
+msgstr "\"{host}、ポート{port}\""
+
+#: src/regex.md
+msgid ""
+"// Output:\n"
+"// localhost, port 8080\n"
+"// localhost\n"
+msgstr ""
+"// 出力:\n"
+"// localhost、ポート8080\n"
+"// localhost\n"
 
 #: src/result.md
 msgid "`Result`"
@@ -6340,11 +7988,6 @@ msgstr "`f`が終わるまで、他のスレッドは値を使えないので、
 #: src/sync.md
 msgid "If this thread is already using the value, it `panic!`s. If two threads lock two `Mutex`es in a different order, they may wait for each other forever."
 msgstr "このスレッドが既に値を使っている場合は、`panic!`します。2つのスレッドが、2つの`Mutex`を違う順番で`lock`すると、お互いを待ち続けることがあります。"
-
-#: src/sync.md
-#: src/primitive/i32.md
-msgid "// 5\n"
-msgstr "// 5\n"
 
 #: src/sync.md
 msgid "`Mutex::share`"
@@ -7437,6 +9080,7 @@ msgid "`Vec::get`"
 msgstr "`Vec::get`"
 
 #: src/vec.md
+#: src/primitive/i32.md
 msgid "// -1\n"
 msgstr "// -1\n"
 
@@ -7897,8 +9541,56 @@ msgid "// -5\n"
 msgstr "// -5\n"
 
 #: src/primitive/i32.md
-msgid "If the result of a calculation is out of range, the overflowing part is discarded. See [Data types](../../syntax/data-types.html#integer-types) for details."
-msgstr "計算の結果が範囲外になる場合は、あふれた部分を切り捨てます。詳しくは、[データ型](../../syntax/data-types.html#整数型)を見てください。"
+msgid "If the result of a calculation is out of range, the overflowing part is discarded. To handle that case, use the following methods, which all of the integer types have."
+msgstr "計算の結果が範囲外になる場合は、あふれた部分を切り捨てます。範囲外になる場合を扱うには、次のメソッドを使います。どの整数型にもあります。"
+
+#: src/primitive/i32.md
+msgid "Methods"
+msgstr "メソッド"
+
+#: src/primitive/i32.md
+msgid "If the result is out of range"
+msgstr "結果が範囲外になる場合"
+
+#: src/primitive/i32.md
+msgid "[`checked_add`](#i32checked_add), `checked_mul` and so on"
+msgstr "[`checked_add`](#i32checked_add)、`checked_mul`など"
+
+#: src/primitive/i32.md
+msgid "It is `None`. Otherwise, it is `Some`"
+msgstr "`None`を返します。範囲内の場合は、`Some`を返します"
+
+#: src/primitive/i32.md
+msgid "[`saturating_add`](#i32saturating_add), `saturating_mul` and so on"
+msgstr "[`saturating_add`](#i32saturating_add)、`saturating_mul`など"
+
+#: src/primitive/i32.md
+msgid "It is the smallest or the largest value"
+msgstr "最も小さい値か、最も大きい値を返します"
+
+#: src/primitive/i32.md
+msgid "[`wrapping_add`](#i32wrapping_add), `wrapping_mul` and so on"
+msgstr "[`wrapping_add`](#i32wrapping_add)、`wrapping_mul`など"
+
+#: src/primitive/i32.md
+msgid "The overflowing part is discarded"
+msgstr "あふれた部分を切り捨てます"
+
+#: src/primitive/i32.md
+msgid "// -294967296\n"
+msgstr "// -294967296\n"
+
+#: src/primitive/i32.md
+msgid "// 2147483647\n"
+msgstr "// 2147483647\n"
+
+#: src/primitive/i32.md
+msgid "// 4000000000\n"
+msgstr "// 4000000000\n"
+
+#: src/primitive/i32.md
+msgid "See [Data types](../../syntax/data-types.html#integer-types) for details."
+msgstr "詳しくは、[データ型](../../syntax/data-types.html#整数型)を見てください。"
 
 #: src/primitive/i32.md
 msgid "`i32::MIN`"
@@ -7987,6 +9679,203 @@ msgid "Returns `self` raised to the power of `exponent`. If `exponent` is negati
 msgstr "`self`の`exponent`乗を返します。`exponent`が負の数の場合は、`panic!`します。"
 
 #: src/primitive/i32.md
+msgid "`i32::rem_euclid`"
+msgstr "`i32::rem_euclid`"
+
+#: src/primitive/i32.md
+#: src/primitive/i8.md
+#: src/primitive/i16.md
+#: src/primitive/i64.md
+msgid "Returns the remainder of `self / other` that is not negative, while the result of `%` has the same sign as `self`. If `other` is 0, a .NET exception is thrown."
+msgstr "`self / other`の、0以上の余りを返します。一方、`%`の結果は、`self`と同じ符号になります。`other`が0の場合は、.NETの例外が発生します。"
+
+#: src/primitive/i32.md
+msgid "`i32::checked_abs`"
+msgstr "`i32::checked_abs`"
+
+#: src/primitive/i32.md
+#: src/primitive/i8.md
+#: src/primitive/i16.md
+#: src/primitive/i64.md
+msgid "Returns the absolute value, or `None` for the smallest value."
+msgstr "絶対値を返します。最も小さい値の場合は、`None`を返します。"
+
+#: src/primitive/i32.md
+msgid "`i32::checked_neg`"
+msgstr "`i32::checked_neg`"
+
+#: src/primitive/i32.md
+#: src/primitive/i8.md
+#: src/primitive/i16.md
+#: src/primitive/i64.md
+msgid "Returns `-self`, or `None` for the smallest value."
+msgstr "`-self`を返します。最も小さい値の場合は、`None`を返します。"
+
+#: src/primitive/i32.md
+msgid "`i32::checked_add`"
+msgstr "`i32::checked_add`"
+
+#: src/primitive/i32.md
+#: src/primitive/i8.md
+#: src/primitive/i16.md
+#: src/primitive/u8.md
+#: src/primitive/u16.md
+#: src/primitive/u32.md
+#: src/primitive/u64.md
+#: src/primitive/i64.md
+msgid "Returns `self + other`, or `None` if the result is out of range."
+msgstr "`self + other`を返します。結果が範囲外になる場合は、`None`を返します。"
+
+#: src/primitive/i32.md
+msgid "`i32::checked_sub`"
+msgstr "`i32::checked_sub`"
+
+#: src/primitive/i32.md
+#: src/primitive/i8.md
+#: src/primitive/i16.md
+#: src/primitive/u8.md
+#: src/primitive/u16.md
+#: src/primitive/u32.md
+#: src/primitive/u64.md
+#: src/primitive/i64.md
+msgid "Returns `self - other`, or `None` if the result is out of range."
+msgstr "`self - other`を返します。結果が範囲外になる場合は、`None`を返します。"
+
+#: src/primitive/i32.md
+msgid "`i32::checked_mul`"
+msgstr "`i32::checked_mul`"
+
+#: src/primitive/i32.md
+#: src/primitive/i8.md
+#: src/primitive/i16.md
+#: src/primitive/u8.md
+#: src/primitive/u16.md
+#: src/primitive/u32.md
+#: src/primitive/u64.md
+#: src/primitive/i64.md
+msgid "Returns `self * other`, or `None` if the result is out of range."
+msgstr "`self * other`を返します。結果が範囲外になる場合は、`None`を返します。"
+
+#: src/primitive/i32.md
+msgid "`i32::checked_div`"
+msgstr "`i32::checked_div`"
+
+#: src/primitive/i32.md
+#: src/primitive/i8.md
+#: src/primitive/i16.md
+#: src/primitive/i64.md
+msgid "Returns `self / other`, or `None` if `other` is 0 or the result is out of range."
+msgstr "`self / other`を返します。`other`が0の場合と、結果が範囲外になる場合は、`None`を返します。"
+
+#: src/primitive/i32.md
+msgid "`i32::checked_rem`"
+msgstr "`i32::checked_rem`"
+
+#: src/primitive/i32.md
+#: src/primitive/i8.md
+#: src/primitive/i16.md
+#: src/primitive/u8.md
+#: src/primitive/u16.md
+#: src/primitive/u32.md
+#: src/primitive/u64.md
+#: src/primitive/i64.md
+msgid "Returns `self % other`, or `None` if `other` is 0."
+msgstr "`self % other`を返します。`other`が0の場合は、`None`を返します。"
+
+#: src/primitive/i32.md
+msgid "`i32::checked_pow`"
+msgstr "`i32::checked_pow`"
+
+#: src/primitive/i32.md
+#: src/primitive/i8.md
+#: src/primitive/i16.md
+#: src/primitive/u8.md
+#: src/primitive/u16.md
+#: src/primitive/u32.md
+#: src/primitive/u64.md
+#: src/primitive/i64.md
+msgid "Returns `self` raised to the power of `exponent`, or `None` if the result is out of range or `exponent` is negative."
+msgstr "`self`の`exponent`乗を返します。結果が範囲外になる場合と、`exponent`が負の数の場合は、`None`を返します。"
+
+#: src/primitive/i32.md
+msgid "`i32::saturating_add`"
+msgstr "`i32::saturating_add`"
+
+#: src/primitive/i32.md
+#: src/primitive/i8.md
+#: src/primitive/i16.md
+#: src/primitive/i64.md
+msgid "Returns `self + other`. If the result is out of range, it is the smallest or the largest value."
+msgstr "`self + other`を返します。結果が範囲外になる場合は、最も小さい値か、最も大きい値を返します。"
+
+#: src/primitive/i32.md
+msgid "`i32::saturating_sub`"
+msgstr "`i32::saturating_sub`"
+
+#: src/primitive/i32.md
+#: src/primitive/i8.md
+#: src/primitive/i16.md
+#: src/primitive/i64.md
+msgid "Returns `self - other`. If the result is out of range, it is the smallest or the largest value."
+msgstr "`self - other`を返します。結果が範囲外になる場合は、最も小さい値か、最も大きい値を返します。"
+
+#: src/primitive/i32.md
+msgid "`i32::saturating_mul`"
+msgstr "`i32::saturating_mul`"
+
+#: src/primitive/i32.md
+#: src/primitive/i8.md
+#: src/primitive/i16.md
+#: src/primitive/i64.md
+msgid "Returns `self * other`. If the result is out of range, it is the smallest or the largest value."
+msgstr "`self * other`を返します。結果が範囲外になる場合は、最も小さい値か、最も大きい値を返します。"
+
+#: src/primitive/i32.md
+msgid "`i32::wrapping_add`"
+msgstr "`i32::wrapping_add`"
+
+#: src/primitive/i32.md
+#: src/primitive/i8.md
+#: src/primitive/i16.md
+#: src/primitive/u8.md
+#: src/primitive/u16.md
+#: src/primitive/u32.md
+#: src/primitive/u64.md
+#: src/primitive/i64.md
+msgid "Returns `self + other`, and discards the part that is out of range. The result is the same as `+`, but it shows that the overflow is intended."
+msgstr "`self + other`を返します。範囲外の部分は切り捨てます。結果は`+`と同じですが、わざとあふれさせていることが分かります。"
+
+#: src/primitive/i32.md
+msgid "`i32::wrapping_sub`"
+msgstr "`i32::wrapping_sub`"
+
+#: src/primitive/i32.md
+#: src/primitive/i8.md
+#: src/primitive/i16.md
+#: src/primitive/u8.md
+#: src/primitive/u16.md
+#: src/primitive/u32.md
+#: src/primitive/u64.md
+#: src/primitive/i64.md
+msgid "Returns `self - other`, and discards the part that is out of range."
+msgstr "`self - other`を返します。範囲外の部分は切り捨てます。"
+
+#: src/primitive/i32.md
+msgid "`i32::wrapping_mul`"
+msgstr "`i32::wrapping_mul`"
+
+#: src/primitive/i32.md
+#: src/primitive/i8.md
+#: src/primitive/i16.md
+#: src/primitive/u8.md
+#: src/primitive/u16.md
+#: src/primitive/u32.md
+#: src/primitive/u64.md
+#: src/primitive/i64.md
+msgid "Returns `self * other`, and discards the part that is out of range."
+msgstr "`self * other`を返します。範囲外の部分は切り捨てます。"
+
+#: src/primitive/i32.md
 msgid "`i32::to_string`"
 msgstr "`i32::to_string`"
 
@@ -8026,6 +9915,66 @@ msgid "`i8::pow`"
 msgstr "`i8::pow`"
 
 #: src/primitive/i8.md
+msgid "`i8::rem_euclid`"
+msgstr "`i8::rem_euclid`"
+
+#: src/primitive/i8.md
+msgid "`i8::checked_abs`"
+msgstr "`i8::checked_abs`"
+
+#: src/primitive/i8.md
+msgid "`i8::checked_neg`"
+msgstr "`i8::checked_neg`"
+
+#: src/primitive/i8.md
+msgid "`i8::checked_add`"
+msgstr "`i8::checked_add`"
+
+#: src/primitive/i8.md
+msgid "`i8::checked_sub`"
+msgstr "`i8::checked_sub`"
+
+#: src/primitive/i8.md
+msgid "`i8::checked_mul`"
+msgstr "`i8::checked_mul`"
+
+#: src/primitive/i8.md
+msgid "`i8::checked_div`"
+msgstr "`i8::checked_div`"
+
+#: src/primitive/i8.md
+msgid "`i8::checked_rem`"
+msgstr "`i8::checked_rem`"
+
+#: src/primitive/i8.md
+msgid "`i8::checked_pow`"
+msgstr "`i8::checked_pow`"
+
+#: src/primitive/i8.md
+msgid "`i8::saturating_add`"
+msgstr "`i8::saturating_add`"
+
+#: src/primitive/i8.md
+msgid "`i8::saturating_sub`"
+msgstr "`i8::saturating_sub`"
+
+#: src/primitive/i8.md
+msgid "`i8::saturating_mul`"
+msgstr "`i8::saturating_mul`"
+
+#: src/primitive/i8.md
+msgid "`i8::wrapping_add`"
+msgstr "`i8::wrapping_add`"
+
+#: src/primitive/i8.md
+msgid "`i8::wrapping_sub`"
+msgstr "`i8::wrapping_sub`"
+
+#: src/primitive/i8.md
+msgid "`i8::wrapping_mul`"
+msgstr "`i8::wrapping_mul`"
+
+#: src/primitive/i8.md
 msgid "`i8::to_string`"
 msgstr "`i8::to_string`"
 
@@ -8054,6 +10003,66 @@ msgid "`i16::pow`"
 msgstr "`i16::pow`"
 
 #: src/primitive/i16.md
+msgid "`i16::rem_euclid`"
+msgstr "`i16::rem_euclid`"
+
+#: src/primitive/i16.md
+msgid "`i16::checked_abs`"
+msgstr "`i16::checked_abs`"
+
+#: src/primitive/i16.md
+msgid "`i16::checked_neg`"
+msgstr "`i16::checked_neg`"
+
+#: src/primitive/i16.md
+msgid "`i16::checked_add`"
+msgstr "`i16::checked_add`"
+
+#: src/primitive/i16.md
+msgid "`i16::checked_sub`"
+msgstr "`i16::checked_sub`"
+
+#: src/primitive/i16.md
+msgid "`i16::checked_mul`"
+msgstr "`i16::checked_mul`"
+
+#: src/primitive/i16.md
+msgid "`i16::checked_div`"
+msgstr "`i16::checked_div`"
+
+#: src/primitive/i16.md
+msgid "`i16::checked_rem`"
+msgstr "`i16::checked_rem`"
+
+#: src/primitive/i16.md
+msgid "`i16::checked_pow`"
+msgstr "`i16::checked_pow`"
+
+#: src/primitive/i16.md
+msgid "`i16::saturating_add`"
+msgstr "`i16::saturating_add`"
+
+#: src/primitive/i16.md
+msgid "`i16::saturating_sub`"
+msgstr "`i16::saturating_sub`"
+
+#: src/primitive/i16.md
+msgid "`i16::saturating_mul`"
+msgstr "`i16::saturating_mul`"
+
+#: src/primitive/i16.md
+msgid "`i16::wrapping_add`"
+msgstr "`i16::wrapping_add`"
+
+#: src/primitive/i16.md
+msgid "`i16::wrapping_sub`"
+msgstr "`i16::wrapping_sub`"
+
+#: src/primitive/i16.md
+msgid "`i16::wrapping_mul`"
+msgstr "`i16::wrapping_mul`"
+
+#: src/primitive/i16.md
 msgid "`i16::to_string`"
 msgstr "`i16::to_string`"
 
@@ -8076,6 +10085,82 @@ msgstr "`u8::max`"
 #: src/primitive/u8.md
 msgid "`u8::pow`"
 msgstr "`u8::pow`"
+
+#: src/primitive/u8.md
+msgid "`u8::checked_add`"
+msgstr "`u8::checked_add`"
+
+#: src/primitive/u8.md
+msgid "`u8::checked_sub`"
+msgstr "`u8::checked_sub`"
+
+#: src/primitive/u8.md
+msgid "`u8::checked_mul`"
+msgstr "`u8::checked_mul`"
+
+#: src/primitive/u8.md
+msgid "`u8::checked_div`"
+msgstr "`u8::checked_div`"
+
+#: src/primitive/u8.md
+#: src/primitive/u16.md
+#: src/primitive/u32.md
+#: src/primitive/u64.md
+msgid "Returns `self / other`, or `None` if `other` is 0."
+msgstr "`self / other`を返します。`other`が0の場合は、`None`を返します。"
+
+#: src/primitive/u8.md
+msgid "`u8::checked_rem`"
+msgstr "`u8::checked_rem`"
+
+#: src/primitive/u8.md
+msgid "`u8::checked_pow`"
+msgstr "`u8::checked_pow`"
+
+#: src/primitive/u8.md
+msgid "`u8::saturating_add`"
+msgstr "`u8::saturating_add`"
+
+#: src/primitive/u8.md
+#: src/primitive/u16.md
+#: src/primitive/u32.md
+#: src/primitive/u64.md
+msgid "Returns `self + other`. If the result is out of range, it is the largest value."
+msgstr "`self + other`を返します。結果が範囲外になる場合は、最も大きい値を返します。"
+
+#: src/primitive/u8.md
+msgid "`u8::saturating_sub`"
+msgstr "`u8::saturating_sub`"
+
+#: src/primitive/u8.md
+#: src/primitive/u16.md
+#: src/primitive/u32.md
+#: src/primitive/u64.md
+msgid "Returns `self - other`. If the result is out of range, it is 0."
+msgstr "`self - other`を返します。結果が範囲外になる場合は、0を返します。"
+
+#: src/primitive/u8.md
+msgid "`u8::saturating_mul`"
+msgstr "`u8::saturating_mul`"
+
+#: src/primitive/u8.md
+#: src/primitive/u16.md
+#: src/primitive/u32.md
+#: src/primitive/u64.md
+msgid "Returns `self * other`. If the result is out of range, it is the largest value."
+msgstr "`self * other`を返します。結果が範囲外になる場合は、最も大きい値を返します。"
+
+#: src/primitive/u8.md
+msgid "`u8::wrapping_add`"
+msgstr "`u8::wrapping_add`"
+
+#: src/primitive/u8.md
+msgid "`u8::wrapping_sub`"
+msgstr "`u8::wrapping_sub`"
+
+#: src/primitive/u8.md
+msgid "`u8::wrapping_mul`"
+msgstr "`u8::wrapping_mul`"
 
 #: src/primitive/u8.md
 msgid "`u8::to_string`"
@@ -8102,6 +10187,54 @@ msgid "`u16::pow`"
 msgstr "`u16::pow`"
 
 #: src/primitive/u16.md
+msgid "`u16::checked_add`"
+msgstr "`u16::checked_add`"
+
+#: src/primitive/u16.md
+msgid "`u16::checked_sub`"
+msgstr "`u16::checked_sub`"
+
+#: src/primitive/u16.md
+msgid "`u16::checked_mul`"
+msgstr "`u16::checked_mul`"
+
+#: src/primitive/u16.md
+msgid "`u16::checked_div`"
+msgstr "`u16::checked_div`"
+
+#: src/primitive/u16.md
+msgid "`u16::checked_rem`"
+msgstr "`u16::checked_rem`"
+
+#: src/primitive/u16.md
+msgid "`u16::checked_pow`"
+msgstr "`u16::checked_pow`"
+
+#: src/primitive/u16.md
+msgid "`u16::saturating_add`"
+msgstr "`u16::saturating_add`"
+
+#: src/primitive/u16.md
+msgid "`u16::saturating_sub`"
+msgstr "`u16::saturating_sub`"
+
+#: src/primitive/u16.md
+msgid "`u16::saturating_mul`"
+msgstr "`u16::saturating_mul`"
+
+#: src/primitive/u16.md
+msgid "`u16::wrapping_add`"
+msgstr "`u16::wrapping_add`"
+
+#: src/primitive/u16.md
+msgid "`u16::wrapping_sub`"
+msgstr "`u16::wrapping_sub`"
+
+#: src/primitive/u16.md
+msgid "`u16::wrapping_mul`"
+msgstr "`u16::wrapping_mul`"
+
+#: src/primitive/u16.md
 msgid "`u16::to_string`"
 msgstr "`u16::to_string`"
 
@@ -8126,6 +10259,54 @@ msgid "`u32::pow`"
 msgstr "`u32::pow`"
 
 #: src/primitive/u32.md
+msgid "`u32::checked_add`"
+msgstr "`u32::checked_add`"
+
+#: src/primitive/u32.md
+msgid "`u32::checked_sub`"
+msgstr "`u32::checked_sub`"
+
+#: src/primitive/u32.md
+msgid "`u32::checked_mul`"
+msgstr "`u32::checked_mul`"
+
+#: src/primitive/u32.md
+msgid "`u32::checked_div`"
+msgstr "`u32::checked_div`"
+
+#: src/primitive/u32.md
+msgid "`u32::checked_rem`"
+msgstr "`u32::checked_rem`"
+
+#: src/primitive/u32.md
+msgid "`u32::checked_pow`"
+msgstr "`u32::checked_pow`"
+
+#: src/primitive/u32.md
+msgid "`u32::saturating_add`"
+msgstr "`u32::saturating_add`"
+
+#: src/primitive/u32.md
+msgid "`u32::saturating_sub`"
+msgstr "`u32::saturating_sub`"
+
+#: src/primitive/u32.md
+msgid "`u32::saturating_mul`"
+msgstr "`u32::saturating_mul`"
+
+#: src/primitive/u32.md
+msgid "`u32::wrapping_add`"
+msgstr "`u32::wrapping_add`"
+
+#: src/primitive/u32.md
+msgid "`u32::wrapping_sub`"
+msgstr "`u32::wrapping_sub`"
+
+#: src/primitive/u32.md
+msgid "`u32::wrapping_mul`"
+msgstr "`u32::wrapping_mul`"
+
+#: src/primitive/u32.md
 msgid "`u32::to_string`"
 msgstr "`u32::to_string`"
 
@@ -8148,6 +10329,54 @@ msgstr "`u64::max`"
 #: src/primitive/u64.md
 msgid "`u64::pow`"
 msgstr "`u64::pow`"
+
+#: src/primitive/u64.md
+msgid "`u64::checked_add`"
+msgstr "`u64::checked_add`"
+
+#: src/primitive/u64.md
+msgid "`u64::checked_sub`"
+msgstr "`u64::checked_sub`"
+
+#: src/primitive/u64.md
+msgid "`u64::checked_mul`"
+msgstr "`u64::checked_mul`"
+
+#: src/primitive/u64.md
+msgid "`u64::checked_div`"
+msgstr "`u64::checked_div`"
+
+#: src/primitive/u64.md
+msgid "`u64::checked_rem`"
+msgstr "`u64::checked_rem`"
+
+#: src/primitive/u64.md
+msgid "`u64::checked_pow`"
+msgstr "`u64::checked_pow`"
+
+#: src/primitive/u64.md
+msgid "`u64::saturating_add`"
+msgstr "`u64::saturating_add`"
+
+#: src/primitive/u64.md
+msgid "`u64::saturating_sub`"
+msgstr "`u64::saturating_sub`"
+
+#: src/primitive/u64.md
+msgid "`u64::saturating_mul`"
+msgstr "`u64::saturating_mul`"
+
+#: src/primitive/u64.md
+msgid "`u64::wrapping_add`"
+msgstr "`u64::wrapping_add`"
+
+#: src/primitive/u64.md
+msgid "`u64::wrapping_sub`"
+msgstr "`u64::wrapping_sub`"
+
+#: src/primitive/u64.md
+msgid "`u64::wrapping_mul`"
+msgstr "`u64::wrapping_mul`"
 
 #: src/primitive/u64.md
 msgid "`u64::to_string`"
@@ -8176,6 +10405,66 @@ msgstr "`i64::max`"
 #: src/primitive/i64.md
 msgid "`i64::pow`"
 msgstr "`i64::pow`"
+
+#: src/primitive/i64.md
+msgid "`i64::rem_euclid`"
+msgstr "`i64::rem_euclid`"
+
+#: src/primitive/i64.md
+msgid "`i64::checked_abs`"
+msgstr "`i64::checked_abs`"
+
+#: src/primitive/i64.md
+msgid "`i64::checked_neg`"
+msgstr "`i64::checked_neg`"
+
+#: src/primitive/i64.md
+msgid "`i64::checked_add`"
+msgstr "`i64::checked_add`"
+
+#: src/primitive/i64.md
+msgid "`i64::checked_sub`"
+msgstr "`i64::checked_sub`"
+
+#: src/primitive/i64.md
+msgid "`i64::checked_mul`"
+msgstr "`i64::checked_mul`"
+
+#: src/primitive/i64.md
+msgid "`i64::checked_div`"
+msgstr "`i64::checked_div`"
+
+#: src/primitive/i64.md
+msgid "`i64::checked_rem`"
+msgstr "`i64::checked_rem`"
+
+#: src/primitive/i64.md
+msgid "`i64::checked_pow`"
+msgstr "`i64::checked_pow`"
+
+#: src/primitive/i64.md
+msgid "`i64::saturating_add`"
+msgstr "`i64::saturating_add`"
+
+#: src/primitive/i64.md
+msgid "`i64::saturating_sub`"
+msgstr "`i64::saturating_sub`"
+
+#: src/primitive/i64.md
+msgid "`i64::saturating_mul`"
+msgstr "`i64::saturating_mul`"
+
+#: src/primitive/i64.md
+msgid "`i64::wrapping_add`"
+msgstr "`i64::wrapping_add`"
+
+#: src/primitive/i64.md
+msgid "`i64::wrapping_sub`"
+msgstr "`i64::wrapping_sub`"
+
+#: src/primitive/i64.md
+msgid "`i64::wrapping_mul`"
+msgstr "`i64::wrapping_mul`"
 
 #: src/primitive/i64.md
 msgid "`i64::to_string`"
@@ -8227,12 +10516,39 @@ msgid "The ratio of the circumference of a circle to its diameter, 3.14159.."
 msgstr "円周率です。3.14159..になります。"
 
 #: src/primitive/f32.md
+msgid "`f32::E`"
+msgstr "`f32::E`"
+
+#: src/primitive/f32.md
+#: src/primitive/f64.md
+msgid "Euler's number, 2.71828.., which is the base of the natural logarithm."
+msgstr "自然対数の底(ネイピア数)、2.71828.."
+
+#: src/primitive/f32.md
 msgid "`f32::is_nan`"
 msgstr "`f32::is_nan`"
 
 #: src/primitive/f32.md
 msgid "Returns `true` if it is not a number (`f32::NAN`)."
 msgstr "数ではない値(`f32::NAN`)の場合に、`true`を返します。"
+
+#: src/primitive/f32.md
+msgid "`f32::is_finite`"
+msgstr "`f32::is_finite`"
+
+#: src/primitive/f32.md
+#: src/primitive/f64.md
+msgid "Returns `true` if it is neither infinite nor `NaN`."
+msgstr "無限大でも`NaN`でもない場合に、`true`を返します。"
+
+#: src/primitive/f32.md
+msgid "`f32::is_infinite`"
+msgstr "`f32::is_infinite`"
+
+#: src/primitive/f32.md
+#: src/primitive/f64.md
+msgid "Returns `true` if it is positive or negative infinity."
+msgstr "正か負の無限大の場合に、`true`を返します。"
 
 #: src/primitive/f32.md
 msgid "`f32::abs`"
@@ -8280,6 +10596,177 @@ msgid "Returns the square root, or `NaN` if `self` is negative."
 msgstr "平方根を返します。`self`が負の数の場合は、`NaN`を返します。"
 
 #: src/primitive/f32.md
+msgid "`f32::cbrt`"
+msgstr "`f32::cbrt`"
+
+#: src/primitive/f32.md
+#: src/primitive/f64.md
+msgid "Returns the cube root."
+msgstr "立方根を返します。"
+
+#: src/primitive/f32.md
+msgid "`f32::hypot`"
+msgstr "`f32::hypot`"
+
+#: src/primitive/f32.md
+#: src/primitive/f64.md
+msgid "Returns the square root of `self * self + other * other`, which is the length of the longest side of a right triangle."
+msgstr "`self * self + other * other`の平方根を返します。直角三角形の、最も長い辺の長さです。"
+
+#: src/primitive/f32.md
+msgid "`f32::exp`"
+msgstr "`f32::exp`"
+
+#: src/primitive/f32.md
+#: src/primitive/f64.md
+msgid "Returns `E` raised to the power of `self`."
+msgstr "`E`の`self`乗を返します。"
+
+#: src/primitive/f32.md
+msgid "`f32::ln`"
+msgstr "`f32::ln`"
+
+#: src/primitive/f32.md
+#: src/primitive/f64.md
+msgid "Returns the natural logarithm. It is negative infinity for 0, and `NaN` if `self` is negative."
+msgstr "自然対数を返します。0の場合は負の無限大を、`self`が負の数の場合は`NaN`を返します。"
+
+#: src/primitive/f32.md
+msgid "`f32::log2`"
+msgstr "`f32::log2`"
+
+#: src/primitive/f32.md
+#: src/primitive/f64.md
+msgid "Returns the logarithm with the base 2."
+msgstr "2を底とする対数を返します。"
+
+#: src/primitive/f32.md
+msgid "`f32::log10`"
+msgstr "`f32::log10`"
+
+#: src/primitive/f32.md
+#: src/primitive/f64.md
+msgid "Returns the logarithm with the base 10."
+msgstr "10を底とする対数を返します。"
+
+#: src/primitive/f32.md
+msgid "`f32::log`"
+msgstr "`f32::log`"
+
+#: src/primitive/f32.md
+#: src/primitive/f64.md
+msgid "Returns the logarithm with the base `base`. For 2 and 10, `log2` and `log10` are more accurate."
+msgstr "`base`を底とする対数を返します。2と10の場合は、`log2`と`log10`の方が正確です。"
+
+#: src/primitive/f32.md
+msgid "`f32::sin`"
+msgstr "`f32::sin`"
+
+#: src/primitive/f32.md
+#: src/primitive/f64.md
+msgid "Returns the sine of the angle in radians."
+msgstr "ラジアンで表した角度の、正弦(サイン)を返します。"
+
+#: src/primitive/f32.md
+msgid "`f32::cos`"
+msgstr "`f32::cos`"
+
+#: src/primitive/f32.md
+#: src/primitive/f64.md
+msgid "Returns the cosine of the angle in radians."
+msgstr "ラジアンで表した角度の、余弦(コサイン)を返します。"
+
+#: src/primitive/f32.md
+msgid "`f32::tan`"
+msgstr "`f32::tan`"
+
+#: src/primitive/f32.md
+#: src/primitive/f64.md
+msgid "Returns the tangent of the angle in radians."
+msgstr "ラジアンで表した角度の、正接(タンジェント)を返します。"
+
+#: src/primitive/f32.md
+msgid "`f32::asin`"
+msgstr "`f32::asin`"
+
+#: src/primitive/f32.md
+#: src/primitive/f64.md
+msgid "Returns the angle whose sine is `self`, from `-PI / 2` to `PI / 2`. It is `NaN` if there is none."
+msgstr "正弦が`self`になる角度を、`-PI / 2`から`PI / 2`までの値で返します。ない場合は、`NaN`を返します。"
+
+#: src/primitive/f32.md
+msgid "`f32::acos`"
+msgstr "`f32::acos`"
+
+#: src/primitive/f32.md
+#: src/primitive/f64.md
+msgid "Returns the angle whose cosine is `self`, from 0 to `PI`. It is `NaN` if there is none."
+msgstr "余弦が`self`になる角度を、0から`PI`までの値で返します。ない場合は、`NaN`を返します。"
+
+#: src/primitive/f32.md
+msgid "`f32::atan`"
+msgstr "`f32::atan`"
+
+#: src/primitive/f32.md
+#: src/primitive/f64.md
+msgid "Returns the angle whose tangent is `self`, from `-PI / 2` to `PI / 2`."
+msgstr "正接が`self`になる角度を、`-PI / 2`から`PI / 2`までの値で返します。"
+
+#: src/primitive/f32.md
+msgid "`f32::atan2`"
+msgstr "`f32::atan2`"
+
+#: src/primitive/f32.md
+#: src/primitive/f64.md
+msgid "Returns the angle of the point whose y is `self` and x is `x`, from `-PI` to `PI`."
+msgstr "yが`self`で、xが`x`の点の角度を、`-PI`から`PI`までの値で返します。"
+
+#: src/primitive/f32.md
+msgid "`f32::sinh`"
+msgstr "`f32::sinh`"
+
+#: src/primitive/f32.md
+#: src/primitive/f64.md
+msgid "Returns the hyperbolic sine."
+msgstr "双曲線正弦を返します。"
+
+#: src/primitive/f32.md
+msgid "`f32::cosh`"
+msgstr "`f32::cosh`"
+
+#: src/primitive/f32.md
+#: src/primitive/f64.md
+msgid "Returns the hyperbolic cosine."
+msgstr "双曲線余弦を返します。"
+
+#: src/primitive/f32.md
+msgid "`f32::tanh`"
+msgstr "`f32::tanh`"
+
+#: src/primitive/f32.md
+#: src/primitive/f64.md
+msgid "Returns the hyperbolic tangent."
+msgstr "双曲線正接を返します。"
+
+#: src/primitive/f32.md
+msgid "`f32::to_radians`"
+msgstr "`f32::to_radians`"
+
+#: src/primitive/f32.md
+#: src/primitive/f64.md
+msgid "Converts an angle in degrees to radians."
+msgstr "度で表した角度を、ラジアンに変換します。"
+
+#: src/primitive/f32.md
+msgid "`f32::to_degrees`"
+msgstr "`f32::to_degrees`"
+
+#: src/primitive/f32.md
+#: src/primitive/f64.md
+msgid "Converts an angle in radians to degrees."
+msgstr "ラジアンで表した角度を、度に変換します。"
+
+#: src/primitive/f32.md
 msgid "`f32::floor`"
 msgstr "`f32::floor`"
 
@@ -8305,6 +10792,24 @@ msgstr "`f32::round`"
 #: src/primitive/f64.md
 msgid "Rounds it to the nearest integer. If there are two, it is the one that is farther from 0."
 msgstr "最も近い整数に丸めます。2つある場合は、0から遠い方です。"
+
+#: src/primitive/f32.md
+msgid "`f32::trunc`"
+msgstr "`f32::trunc`"
+
+#: src/primitive/f32.md
+#: src/primitive/f64.md
+msgid "Discards the fraction. Negative values are rounded up."
+msgstr "小数の部分を切り捨てます。負の数は、0に近い方の整数になります。"
+
+#: src/primitive/f32.md
+msgid "`f32::rem_euclid`"
+msgstr "`f32::rem_euclid`"
+
+#: src/primitive/f32.md
+#: src/primitive/f64.md
+msgid "Returns the remainder of `self / other` that is not negative, while the result of `%` has the same sign as `self`. It is `NaN` if `other` is 0."
+msgstr "`self / other`の、0以上の余りを返します。一方、`%`の結果は、`self`と同じ符号になります。`other`が0の場合は、`NaN`を返します。"
 
 #: src/primitive/f32.md
 msgid "`f32::to_string`"
@@ -8356,12 +10861,24 @@ msgid "`f64::PI`"
 msgstr "`f64::PI`"
 
 #: src/primitive/f64.md
+msgid "`f64::E`"
+msgstr "`f64::E`"
+
+#: src/primitive/f64.md
 msgid "`f64::is_nan`"
 msgstr "`f64::is_nan`"
 
 #: src/primitive/f64.md
 msgid "Returns `true` if it is not a number (`f64::NAN`)."
 msgstr "数ではない値(`f64::NAN`)の場合に、`true`を返します。"
+
+#: src/primitive/f64.md
+msgid "`f64::is_finite`"
+msgstr "`f64::is_finite`"
+
+#: src/primitive/f64.md
+msgid "`f64::is_infinite`"
+msgstr "`f64::is_infinite`"
 
 #: src/primitive/f64.md
 msgid "`f64::abs`"
@@ -8384,6 +10901,86 @@ msgid "`f64::sqrt`"
 msgstr "`f64::sqrt`"
 
 #: src/primitive/f64.md
+msgid "`f64::cbrt`"
+msgstr "`f64::cbrt`"
+
+#: src/primitive/f64.md
+msgid "`f64::hypot`"
+msgstr "`f64::hypot`"
+
+#: src/primitive/f64.md
+msgid "`f64::exp`"
+msgstr "`f64::exp`"
+
+#: src/primitive/f64.md
+msgid "`f64::ln`"
+msgstr "`f64::ln`"
+
+#: src/primitive/f64.md
+msgid "`f64::log2`"
+msgstr "`f64::log2`"
+
+#: src/primitive/f64.md
+msgid "`f64::log10`"
+msgstr "`f64::log10`"
+
+#: src/primitive/f64.md
+msgid "`f64::log`"
+msgstr "`f64::log`"
+
+#: src/primitive/f64.md
+msgid "`f64::sin`"
+msgstr "`f64::sin`"
+
+#: src/primitive/f64.md
+msgid "`f64::cos`"
+msgstr "`f64::cos`"
+
+#: src/primitive/f64.md
+msgid "`f64::tan`"
+msgstr "`f64::tan`"
+
+#: src/primitive/f64.md
+msgid "`f64::asin`"
+msgstr "`f64::asin`"
+
+#: src/primitive/f64.md
+msgid "`f64::acos`"
+msgstr "`f64::acos`"
+
+#: src/primitive/f64.md
+msgid "`f64::atan`"
+msgstr "`f64::atan`"
+
+#: src/primitive/f64.md
+msgid "`f64::atan2`"
+msgstr "`f64::atan2`"
+
+#: src/primitive/f64.md
+msgid "// 135\n"
+msgstr "// 135\n"
+
+#: src/primitive/f64.md
+msgid "`f64::sinh`"
+msgstr "`f64::sinh`"
+
+#: src/primitive/f64.md
+msgid "`f64::cosh`"
+msgstr "`f64::cosh`"
+
+#: src/primitive/f64.md
+msgid "`f64::tanh`"
+msgstr "`f64::tanh`"
+
+#: src/primitive/f64.md
+msgid "`f64::to_radians`"
+msgstr "`f64::to_radians`"
+
+#: src/primitive/f64.md
+msgid "`f64::to_degrees`"
+msgstr "`f64::to_degrees`"
+
+#: src/primitive/f64.md
 msgid "`f64::floor`"
 msgstr "`f64::floor`"
 
@@ -8394,6 +10991,14 @@ msgstr "`f64::ceil`"
 #: src/primitive/f64.md
 msgid "`f64::round`"
 msgstr "`f64::round`"
+
+#: src/primitive/f64.md
+msgid "`f64::trunc`"
+msgstr "`f64::trunc`"
+
+#: src/primitive/f64.md
+msgid "`f64::rem_euclid`"
+msgstr "`f64::rem_euclid`"
 
 #: src/primitive/f64.md
 msgid "`f64::to_string`"
@@ -8750,10 +11355,6 @@ msgid "\"--name\""
 msgstr "\"--name\""
 
 #: src/primitive/string.md
-msgid "\"--\""
-msgstr "\"--\""
-
-#: src/primitive/string.md
 msgid "// Some(name)\n"
 msgstr "// Some(name)\n"
 
@@ -8812,10 +11413,6 @@ msgstr "空白で分けます。結果に、空の文字列は含まれません
 #: src/primitive/string.md
 msgid "\" a  b\\tc \""
 msgstr "\" a  b\\tc \""
-
-#: src/primitive/string.md
-msgid "// [\"a\", \"b\", \"c\"]\n"
-msgstr "// [\"a\", \"b\", \"c\"]\n"
 
 #: src/primitive/string.md
 msgid "`string::lines`"

@@ -1,0 +1,45 @@
+// Shows the lines that match a regular expression in the files of a directory
+//
+// adelie run search.ad -- "fn \w+" modules
+
+use std::env;
+use std::fs;
+use std::path;
+use std::process;
+use std::regex::Regex;
+
+fn main() {
+    let (pattern, dir) = match env::args() {
+        [_, pattern] => (pattern, "."),
+        [_, pattern, dir] => (pattern, dir),
+        _ => {
+            eprintln!("usage: search <pattern> [directory]");
+            process::exit(2);
+        }
+    };
+    match search(pattern, dir) {
+        Ok(count) => println!("{count} line(s) found"),
+        Err(message) => {
+            eprintln!("error: {message}");
+            process::exit(1);
+        }
+    }
+}
+
+/// `?` can convert every error to `string`
+fn search(pattern: string, dir: string) -> Result<i32, string> {
+    let regex = Regex::new(pattern)?;
+    let mut count = 0;
+    for entry in fs::read_dir_all(dir)? {
+        if !entry.is_file() || path::extension(entry.path()) != Some("ad") {
+            continue;
+        }
+        for (i, line) in fs::read_to_string(entry.path())?.lines().iter().enumerate() {
+            if regex.is_match(line) {
+                println!("{}:{}: {}", entry.path(), i + 1, line.trim());
+                count += 1;
+            }
+        }
+    }
+    Ok(count)
+}

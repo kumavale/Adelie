@@ -1,0 +1,186 @@
+//! Combining and splitting the paths of files and directories.
+//!
+//! A path is a `string`. The functions other than [`absolute`](#absolute) only look at the text, so the file does not
+//! need to exist. To work with the files, use [`std::fs`](fs.md).
+//!
+//! ```rust
+//! use std::path;
+//!
+//! fn main() {
+//!     let photo = path::join("photos", "cat.jpg");
+//!     println!(path::parent(photo));  // Some(photos)
+//!     println!(path::file_name(photo));  // Some(cat.jpg)
+//!     println!(path::extension(photo));  // Some(jpg)
+//!     println!(path::file_name(path::with_extension(photo, "png")));  // Some(cat.png)
+//! }
+//! ```
+//!
+//! `/` can be used between the names on every OS. On Windows, `\` can also be used, and the results may contain it.
+//!
+//! # Names that you do not trust
+//!
+//! If a name comes from someone else, such as the user of a server, it can point to a file in another directory, as in
+//! `../../settings.txt`. Take only the last name with [`file_name`](#file_name) before you use it.
+//!
+//! ```rust
+//! use std::path;
+//!
+//! fn upload_path(name: string) -> Option<string> {
+//!     Some(path::join("uploads", path::file_name(name)?))
+//! }
+//! fn main() {
+//!     println!(upload_path("../../settings.txt") == Some(path::join("uploads", "settings.txt")));  // True
+//!     println!(upload_path(".."));  // None
+//! }
+//! ```
+
+use crate::io::{self, Error};
+use crate::rt;
+use System::IO::Path;
+
+/// Combines `base` with `path`, which is a name or a path in it.
+///
+/// The result is always `base` followed by `path`, even if `path` begins with `/`. It can still leave `base` if `path`
+/// contains `..`.
+///
+/// ```rust
+/// use std::path;
+///
+/// fn main() {
+///     println!(path::join("docs", "/a.md") == path::join("docs", "a.md"));  // True
+///     println!(path::join("", "a.md"));  // a.md
+/// }
+/// ```
+pub fn join(base: string, path: string) -> string {
+    if base.is_empty() { return path; }
+    // `/`の後ろに`/server`をつなげて、Windowsの`//server`のような、別の意味のパスにしない
+    Path::Join(base, path.TrimStart([Path::DirectorySeparatorChar, Path::AltDirectorySeparatorChar]))
+}
+
+/// Returns the path of the directory that contains it. Returns `None` if the path has no directory, such as `a.txt`
+/// and `/`.
+///
+/// ```rust
+/// use std::fs;
+/// use std::io::Error;
+/// use std::path;
+///
+/// /// Creates the directory if it does not exist, and writes the file
+/// fn save(path: string, text: string) -> Result<(), Error> {
+///     if let Some(dir) = path::parent(path) { fs::create_dir_all(dir)?; }
+///     fs::write(path, text)
+/// }
+/// fn main() {
+///     println!(path::parent("notes/today.txt"));  // Some(notes)
+///     println!(path::parent("today.txt"));  // None
+/// }
+/// ```
+pub fn parent(path: string) -> Option<string> {
+    // 根元の場合は、`null`になる
+    rt::non_null(Path::GetDirectoryName(trim(path))).filter(|parent| *parent != "")
+}
+
+/// Returns the last name, which can also be the name of a directory. Returns `None` if there is none, such as `/`, or
+/// if it is `.` or `..`.
+///
+/// ```rust
+/// use std::path;
+///
+/// fn main() {
+///     println!(path::file_name("a/b.tar.gz"));  // Some(b.tar.gz)
+///     println!(path::file_name("a/b/"));  // Some(b)
+///     println!(path::file_name("a/.."));  // None
+/// }
+/// ```
+pub fn file_name(path: string) -> Option<string> {
+    match Path::GetFileName(trim(path)) { "" | "." | ".." => None, name => Some(name) }
+}
+
+/// Returns the last name without the extension.
+///
+/// ```rust
+/// use std::path;
+///
+/// fn main() {
+///     println!(path::file_stem("a/b.tar.gz"));  // Some(b.tar)
+///     println!(path::file_stem("a/.gitignore"));  // Some(.gitignore)
+/// }
+/// ```
+pub fn file_stem(path: string) -> Option<string> {
+    file_name(path).map(|name| split(name).0)
+}
+
+/// Returns the extension, which is the part of the last name after the last `.`, without the `.`. Returns `None` if there
+/// is none. The names that begin with their only `.`, such as `.gitignore`, do not have one.
+///
+/// ```rust
+/// use std::path;
+///
+/// fn main() {
+///     println!(path::extension("a/b.tar.gz"));  // Some(gz)
+///     println!(path::extension("a/.gitignore"));  // None
+///     println!(path::extension("a.b/c"));  // None
+/// }
+/// ```
+pub fn extension(path: string) -> Option<string> {
+    file_name(path).and_then(|name| split(name).1)
+}
+
+/// Replaces the extension, or adds one if there is none. If `extension` is empty, it is removed. The `.` before it can be
+/// omitted.
+///
+/// ```rust
+/// use std::path;
+///
+/// fn main() {
+///     println!(path::with_extension("main.ad", "exe"));  // main.exe
+///     println!(path::with_extension("main.ad", ""));  // main
+/// }
+/// ```
+pub fn with_extension(path: string, extension: string) -> string {
+    let path = trim(path);
+    let Some(name) = file_name(path) else { return path; };
+    let base = path.Substring(0, path.len() - name.len()) + split(name).0;
+    let extension = extension.strip_prefix(".").unwrap_or(extension);
+    if extension.is_empty() { base } else { base + "." + extension }
+}
+
+/// Returns whether the path does not depend on the current directory, such as `/tmp` on Linux and `C:\Users` on Windows.
+pub fn is_absolute(path: string) -> bool {
+    Path::IsPathFullyQualified(path)
+}
+
+/// Converts it to a path that does not depend on the [current directory](env.md#current_dir), and removes `.` and `..`.
+///
+/// It only looks at the text, so the file does not need to exist, and symbolic links are not followed. If the path is
+/// empty, it is an `InvalidInput` error.
+///
+/// ```rust
+/// use std::{env, path};
+///
+/// fn main() {
+///     let dir = env::current_dir().unwrap();
+///     println!(path::absolute("a/../b.txt").unwrap() == path::join(dir, "b.txt"));  // True
+/// }
+/// ```
+pub fn absolute(path: string) -> Result<string, Error> {
+    io::run(|| Path::GetFullPath(path))
+}
+
+/// 最後の区切りを取り除く。`/`や`C:\`のように、それ自体が根元を表すものは変えない
+fn trim(path: string) -> string {
+    let mut path = path;
+    loop {
+        let trimmed = Path::TrimEndingDirectorySeparator(path);
+        if trimmed == path { return path; }
+        path = trimmed;
+    }
+}
+
+/// 名前を、拡張子の前と、拡張子に分ける
+fn split(name: string) -> (string, Option<string>) {
+    match name.rsplit_once(".") {
+        Some((stem, extension)) if stem != "" => (stem, Some(extension)),
+        _ => (name, None),
+    }
+}

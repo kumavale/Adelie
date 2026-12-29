@@ -1,0 +1,298 @@
+// このプログラム自身を、引数を付けて起動する
+
+use std::env::{self, Os};
+use std::fs::{self, TempDir};
+use std::io;
+use std::path;
+use std::process::{self, Command, Error, ErrorKind};
+use std::thread;
+use std::time::{Duration, Instant};
+
+fn main() {
+    match env::args() {
+        [_] => (),
+        [_, mode, ..] => {
+            child(mode, env::args());
+            return;
+        }
+        [] => panic!("no arguments"),
+    }
+    arguments();
+    outputs();
+    exit_codes().unwrap();
+    inputs();
+    environment();
+    directories();
+    large_data();
+    timeouts();
+    children();
+    search();
+    invalid_values();
+    if env::os() == Os::Windows { batch_files(); } else { linux(); }
+}
+
+/// 起動されたプログラムの動作
+fn child(mode: string, args: Vec<string>) {
+    match mode {
+        "args" => for i in 2..<args.len() { println!("{:?}", args[i]); },
+        "cat" => print!(io::stdin().read_to_string().unwrap()),
+        "both" => {
+            // 両方の出力に、交互に書く
+            let text = "x".repeat(1000) + "\n";
+            for _ in 0..<2000 { print!(text); eprint!(text); }
+        }
+        "fail" => {
+            println!("before");
+            eprintln!("reason\n");
+            process::exit(args[2].parse().unwrap());
+        }
+        "env" => for i in 2..<args.len() { println!("{:?}", env::var(args[i])); },
+        "dir" => print!(env::current_dir().unwrap()),
+        "bytes" => {
+            let stdout = System::Console::OpenStandardOutput();
+            stdout.Write([0xef, 0xbb, 0xbf, b'a', 0x82, 0xa0], 0, args[2].parse().unwrap());
+        }
+        "sleep" => {
+            thread::sleep(Duration::from_millis(args[2].parse().unwrap()));
+            if args.len() == 4 { fs::write(args[3], "").unwrap(); }
+        }
+        // 別のプログラムを起動して、その出力を開いたままにする
+        "nested" => {
+            this("sleep", args[2], args[3]).spawn().unwrap();
+            thread::sleep(Duration::from_secs(20));
+        }
+        _ => panic!("unknown mode: {mode}"),
+    }
+}
+
+fn this(args: ...string) -> Command { Command::new(env::args()[0], args) }
+fn text(command: Command) -> string { command.output().unwrap().stdout().replace("\r\n", "\n") }
+fn kind(command: Command) -> ErrorKind {
+    match command.output() { Ok(_) => panic!("must fail"), Err(error) => error.kind() }
+}
+
+/// 引数は、そのまま伝わる
+fn arguments() {
+    let args = Vec::from([
+        "a", "", "a b", " ", "\"", "a\"b", "\\", "a\\", "a\\\"b", "a b\\", "\\\\", "*", "$HOME", "%PATH%", "`id`", "$(id)", "a;b", "a|b", "a&b",
+        "a>b", "'a'", "日本語 🐧", "--", "-x", "a\nb", "a\tb", "^", "!", "~", "{a,b}",
+    ]);
+    let expected = args.iter().map(|arg| format!("{arg:?}\n")).collect().join("");
+    assert_eq!(text(this("args").args(args)), expected);
+    assert_eq!(text(this("args", "1").args("2", "3").args()), "\"1\"\n\"2\"\n\"3\"\n");
+    assert_eq!(text(this("args")), "");
+}
+
+fn outputs() {
+    println!("inherited:");
+    this("args", "shown").run().unwrap();
+    let output = this("args", "a").output().unwrap();
+    assert_eq!((output.stdout().trim(), output.stderr()), ("\"a\"", ""));
+    // UTF-8として正しくない場合も、読める部分は残す
+    assert_eq!(text(this("bytes", "4")), "a");
+    assert!(text(this("bytes", "6")).contains("a"));
+    let bytes = this("bytes", "6").output().unwrap().stdout_bytes();
+    assert!(bytes == Vec::from([0xefu8, 0xbb, 0xbf, b'a', 0x82, 0xa0]));
+}
+
+/// 失敗した場合は、必ず`Err`になる
+fn exit_codes() -> Result<(), Error> {
+    let error = match this("fail", "3").output() { Ok(_) => panic!("must fail"), Err(error) => error };
+    assert_eq!(error.kind(), ErrorKind::ExitCode(3));
+    assert!(error.to_string().ends_with("` failed with the exit code 3: reason"));
+    let output = error.into_output().unwrap();
+    assert_eq!((output.stdout().trim(), output.stderr().trim()), ("before", "reason"));
+    match this("fail", "4").run() {
+        Ok(_) => panic!("must fail"),
+        Err(error) => {
+            assert!(error.to_string().ends_with("` failed with the exit code 4"));
+            assert!(error.into_output().is_none());
+        }
+    }
+    // `io::Error`にも変換できる
+    fn save(path: string) -> Result<string, io::Error> {
+        fs::write(path, this("args", "a").output()?.stdout())?;
+        this("fail", "5").output()?;
+        Ok("")
+    }
+    let dir = TempDir::new().unwrap();
+    let error = save(path::join(dir.path(), "a")).unwrap_err();
+    assert_eq!(error.kind(), io::ErrorKind::Other);
+    assert!(error.to_string().ends_with("exit code 5: reason"));
+    this("fail", "0").output()?;
+    Ok(())
+}
+
+fn inputs() {
+    assert_eq!(text(this("cat").stdin("こんにちは\nb")), "こんにちは\nb");
+    assert_eq!(text(this("cat").stdin("")), "");
+    assert_eq!(text(this("cat").stdin_bytes(Vec::from([b'a', b'b']))), "ab");
+    // 何も渡さない場合は、すぐに終わる
+    assert_eq!(text(this("cat")), "");
+    this("cat").stdin("piped\n").run().unwrap();
+    // 読まずに終わるプログラム
+    assert_eq!(text(this("args", "a").stdin("x".repeat(1000000))), "\"a\"\n");
+}
+
+fn environment() {
+    assert_eq!(text(this("env", "ADELIE_A", "ADELIE_B").env("ADELIE_A", "x =y").env("ADELIE_B", "1").env_remove("ADELIE_B")), "Some(\"x =y\")\nNone\n");
+    assert!(text(this("env", "ADELIE_A", "ADELIE_B", "PATH")).starts_with("None\nNone\nSome("));
+    // .NETが動くのに必要なものは残す
+    let mut command = this("env", "ADELIE_A", "ADELIE_B").env("ADELIE_A", "removed").env_clear().env("ADELIE_B", "é");
+    for name in ["SystemRoot", "DOTNET_ROOT", "HOME", "PATH"] {
+        if let Some(value) = env::var(name) { command = command.env(name, value); }
+    }
+    assert_eq!(text(command), "None\nSome(\"é\")\n");
+    // このプログラムの環境変数は変わらない
+    assert_eq!(env::var("ADELIE_A"), None);
+}
+
+fn directories() {
+    let dir = TempDir::new().unwrap();
+    assert_eq!(path::file_name(text(this("dir").current_dir(dir.path()))), path::file_name(dir.path()));
+    assert_eq!(kind(this("dir").current_dir(path::join(dir.path(), "none"))), ErrorKind::NotFound);
+}
+
+/// どちらの出力も、入力も、途中で止まらない
+fn large_data() {
+    let output = this("both").output().unwrap();
+    assert_eq!((output.stdout().replace("\r", "").len(), output.stderr().replace("\r", "").len()), (2002000, 2002000));
+    let input = "0123456789".repeat(300000);
+    assert!(text(this("cat").stdin(input)) == input);
+}
+
+/// 時間を超えた場合は、起動されたプログラムが起動したものも止める
+fn timeouts() {
+    let dir = TempDir::new().unwrap();
+    let file = path::join(dir.path(), "finished");
+    let start = Instant::now();
+    assert_eq!(kind(this("nested", "2500", file).timeout(Duration::from_millis(1000))), ErrorKind::TimedOut);
+    match this("sleep", "20000").timeout(Duration::from_millis(100)).run() {
+        Ok(_) => panic!("must fail"),
+        Err(error) => assert!(error.kind() == ErrorKind::TimedOut && error.to_string().ends_with("` did not end within the time limit")),
+    }
+    assert!(start.elapsed() < Duration::from_secs(15));
+    // 制限の中で終わる場合
+    assert_eq!(text(this("args", "a").timeout(Duration::from_secs(60))), "\"a\"\n");
+    thread::sleep(Duration::from_millis(4000).saturating_sub(start.elapsed()));
+    assert!(!fs::exists(file));
+}
+
+fn children() {
+    let child = this("sleep", "20000").spawn().unwrap();
+    assert!(child.id() > 0 && !child.is_finished());
+    child.kill();
+    let start = Instant::now();
+    assert!(matches!(child.wait().unwrap_err().kind(), ErrorKind::ExitCode(_)));
+    assert!(start.elapsed() < Duration::from_secs(15));
+
+    let child = this("sleep", "0").spawn().unwrap();
+    while !child.is_finished() { thread::sleep(Duration::from_millis(10)); }
+    // 終わった後に止めても、結果は変わらない
+    child.kill();
+    child.wait().unwrap();
+
+    // 別のスレッドで待つ
+    let child = this("fail", "6").spawn().unwrap();
+    let result = thread::spawn_with(child, |child| child.wait()).join().unwrap();
+    assert_eq!(result.unwrap_err().kind(), ErrorKind::ExitCode(6));
+}
+
+/// 名前だけの場合は、カレントディレクトリからは探さない
+fn search() {
+    for name in ["", "adelie-no-such-program", "./adelie-no-such-program", "a\0"] { assert_eq!(kind(Command::new(name)), ErrorKind::NotFound); }
+    let error = Command::new("git status").output().map(|_| ()).unwrap_err();
+    assert_eq!(error.to_string(), "cannot find the program `git status`. Pass the arguments separately from the name");
+
+    let program = env::args()[0];
+    let (dir, name) = (path::parent(program).unwrap(), path::file_name(program).unwrap());
+    let current = env::current_dir().unwrap();
+    env::set_current_dir(dir).unwrap();
+    assert_eq!(kind(Command::new(name, "args")), ErrorKind::NotFound);
+    assert_eq!(text(Command::new("./" + name, "args", "a")), "\"a\"\n");
+    // `current_dir`を指定しても、このプログラムのカレントディレクトリから探す
+    let other = TempDir::new().unwrap();
+    assert_eq!(text(Command::new("./" + name, "args", "a").current_dir(other.path())), "\"a\"\n");
+    env::set_current_dir(current).unwrap();
+}
+
+fn invalid_values() {
+    for command in [
+        this("args", "a\0b"), this("args").env("", "a"), this("args").env("a=b", "c"), this("args").env("a", "b\0"), this("args").env_remove("a\0"),
+    ] {
+        assert_eq!(kind(command), ErrorKind::InvalidInput);
+    }
+    let error = this("args", "secret\0").output().map(|_| ()).unwrap_err();
+    assert!(!error.to_string().contains("secret"));
+    // プログラムではないファイル
+    let dir = TempDir::new().unwrap();
+    let file = path::join(dir.path(), "text.txt");
+    fs::write(file, "hello").unwrap();
+    assert!(kind(Command::new(file)) == if env::os() == Os::Windows { ErrorKind::Other } else { ErrorKind::PermissionDenied });
+}
+
+/// バッチファイルを実行する`cmd.exe`に、別のコマンドとして解釈される文字を渡さない
+fn batch_files() {
+    let dir = TempDir::new().unwrap();
+    let file = path::join(dir.path(), "echo args.bat");
+    fs::write(file, "@echo [%~1] [%~2]\r\n@exit /b 0\r\n").unwrap();
+    assert_eq!(text(Command::new(file, "a b", "c")), "[a b] [c]\n");
+    // 拡張子は省略できる
+    assert_eq!(text(Command::new(path::with_extension(file, ""), "~", "(c)")), "[~] [(c)]\n");
+    // 引数の区切りとみなされる文字
+    for arg in ["a,b", "a;b", "--a=b", "%PATH%", "%%", "a!PATH!", ""] {
+        assert_eq!(text(Command::new(file, arg, "x")), format!("[{arg}] [x]\n"));
+    }
+
+    // 受け取った引数を、そのまま別のプログラムに渡すバッチファイル
+    let forward = path::join(dir.path(), "forward.cmd");
+    fs::write(forward, "@\"%ADELIE_THIS%\" args %*\r\n").unwrap();
+    let args = Vec::from([
+        "a&echo b", "a\"&echo b", "\"&echo b", "\"\"&echo b", "a\\\"&echo b", "%PATH%", "%ADELIE_THIS%\"&echo b", "a|b", "a>b", "a<b", "a^b", "^",
+        "a^&echo b", "!a!", "(a)", ")", "\"", "\"\"", "\\", "a\\", "a\\\\", "a b\\", "\\\"", "\\\\\"a", "", " ", "\t", "a,b;c=d", "日本語 🐧", "@echo",
+        "%cd:~,%", "%%cd:~,%&echo b", "\u{1}\u{85}", "react@^19", "https://example.com/?a=1&b=%20",
+    ]);
+    let this_path = path::with_extension(env::args()[0], "exe");
+    let expected = args.iter().map(|arg| format!("{arg:?}\n")).collect().join("");
+    assert_eq!(text(Command::new(forward, args).env("ADELIE_THIS", this_path)), expected);
+
+    // ファイルの名前
+    for name in ["a&b", "(a) b^!", "%OS%", "a%OS%&echo b", "a,b;c=d"] {
+        let inner = path::join(path::join(dir.path(), name), "x.cmd");
+        fs::create_dir_all(path::parent(inner).unwrap()).unwrap();
+        fs::copy(file, inner).unwrap();
+        assert_eq!(text(Command::new(inner, "a b")), "[a b] []\n");
+    }
+    for name in [file, path::with_extension(file, "BAT"), file + ".", file.replace("/", "\\")] {
+        for arg in ["a\nb", "a\rb", "\r\n"] { assert_eq!(kind(Command::new(name, "x", arg)), ErrorKind::InvalidInput); }
+    }
+    let error = Command::new(file, "secret\n").output().map(|_| ()).unwrap_err();
+    assert!(error.to_string().ends_with("echo args.bat` contains a line break"));
+    fs::write(file, "@exit /b 7\r\n").unwrap();
+    assert_eq!(kind(Command::new(file)), ErrorKind::ExitCode(7));
+
+    // 普通のプログラムには、制限はない
+    assert_eq!(text(this("args", "a&b\n")), "\"a&b\\n\"\n");
+    assert_eq!(text(Command::new("cmd", "/d", "/c", "echo a")), "a\n");
+}
+
+fn linux() {
+    assert_eq!(text(Command::new("sh", "-c", "echo \"$1\"", "sh", "a  b")), "a  b\n");
+    assert_eq!(kind(Command::new("sh", "-c", "kill -9 $$")), ErrorKind::ExitCode(137));
+    // `PATH`にあっても、実行する許可がないファイルは飛ばす
+    let dir = TempDir::new().unwrap();
+    fs::write(path::join(dir.path(), "adelie-tool"), "#!/bin/sh\necho found\n").unwrap();
+    let saved = env::var("PATH").unwrap();
+    System::Environment::SetEnvironmentVariable("PATH", dir.path() + ":" + saved);
+    assert_eq!(kind(Command::new("adelie-tool")), ErrorKind::NotFound);
+    Command::new("chmod", "+x", path::join(dir.path(), "adelie-tool")).run().unwrap();
+    assert_eq!(text(Command::new("adelie-tool")), "found\n");
+    System::Environment::SetEnvironmentVariable("PATH", saved);
+}
+
+// stdout:
+// inherited:
+// "shown"
+// before
+// piped
+// before

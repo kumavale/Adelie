@@ -671,8 +671,13 @@ fn std_examples_work() {
     let mut modules = String::new();
     for (i, example) in examples.iter().enumerate() {
         let Example { place, code, .. } = example;
-        let code = if code.contains("fn main() {") {
-            code.replace("fn main() {", "pub fn main() {")
+        // `main`が`Err`を返した場合は、失敗にする
+        let unwrap = match code.contains("fn main() -> Result") {
+            true => ".unwrap()",
+            false => "",
+        };
+        let code = if code.contains("fn main() ") {
+            code.replace("fn main() ", "pub fn main() ")
         } else if code.starts_with("use ") {
             code.clone() + "pub fn main() {}"
         } else {
@@ -680,7 +685,7 @@ fn std_examples_work() {
         };
         modules += &format!("// {place}\nmod example_{i} {{\n{code}\n}}\n");
         if example.is_runnable {
-            calls += &format!("println!(\"\\n== {i}\"); example_{i}::main();\n");
+            calls += &format!("println!(\"\\n== {i}\"); example_{i}::main(){unwrap};\n");
         }
     }
     let dir = setup(

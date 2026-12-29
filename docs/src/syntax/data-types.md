@@ -60,6 +60,18 @@ println!(u8::MAX + 1);  // 0
 println!(i32::MIN / -1);  // -2147483648
 ```
 
+To handle that case, use the [methods](../std/primitive/i32.html) such as `checked_add`, which returns `None`, and `saturating_add`, which returns the smallest or the largest value.
+
+```rust
+fn total(price: i32, count: i32) -> Option<i32> {
+    price.checked_mul(count)?.checked_add(500)
+}
+fn main() {
+    println!(total(1200, 3));  // Some(4100)
+    println!(total(1200, 3000000));  // None
+}
+```
+
 `<<` and `>>` shift by the remainder of the right side divided by the number of bits, so `1 << 33` is the same as `1 << 1`.
 
 Dividing an integer by `0` throws `System.DivideByZeroException`. It can be [received as a `Result`](dotnet-library.md#exceptions).

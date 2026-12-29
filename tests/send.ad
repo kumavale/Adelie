@@ -40,8 +40,10 @@ fn standard_types() {
     count += sent::<std::sync::Sender<std::fs::File>>() + sent::<std::sync::Receiver<Mutex<i32>>>() + sent::<thread::JoinHandle<i32>>();
     count += sent::<System::DateTime>() + sent::<System::Guid>() + sent::<System::Text::UTF8Encoding>() + sent::<System::DayOfWeek>();
     count += sent::<System::Threading::CancellationToken>() + sent::<Shared<System::Threading::CancellationTokenSource>>();
+    count += sent::<std::process::Command>() + sent::<std::process::Child>() + sent::<std::process::Error>() + sent::<std::fs::TempDir>();
+    count += sent::<std::regex::Regex>() + sent::<std::regex::Match>();
     count += sent::<Tree<Command>>() + sent::<Log>();
-    assert_eq!(count, 34);
+    assert_eq!(count, 40);
 }
 
 fn twice(job: fn() -> i32 + Send) -> i32 {

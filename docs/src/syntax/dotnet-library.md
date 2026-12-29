@@ -1,18 +1,18 @@
 # .NET libraries
 
-You can use the .NET libraries without declaring them. Write the namespaces in the same way as modules.
+What is often needed, such as files and regular expressions, is in the [standard library](../standard-library/standard-library.md). For the others, you can use the .NET libraries without declaring them. Write the namespaces in the same way as modules.
 
 ```rust
 use System::DateTime;
-use System::IO::Path;
+use System::Numerics::BigInteger;
 
 fn main() {
     let date = DateTime(2024, 2, 29);
     println!(date.ToString("yyyy-MM-dd"));  // 2024-02-29
-    println!(Path::GetExtension("main.ad"));  // .ad
+    println!(BigInteger::Pow(BigInteger(2), 70).ToString());  // 1180591620717411303424
 
     // You can also write the whole path from the namespace, without `use`
-    println!(System::Math::Max(3, 5));  // 5
+    println!(System::Convert::ToHexString([1, 171]));  // 01AB
 }
 ```
 
@@ -73,19 +73,19 @@ fn main() {
 To create an object, write the arguments of its constructor in `( )` after the name of the type. You can also write the values of its properties in `{ }` after them. If the constructor takes no arguments, `( )` can be omitted before `{ }`.
 
 ```rust
-use System::Diagnostics::ProcessStartInfo;
+use System::IO::FileSystemWatcher;
 use System::Text::StringBuilder;
 
 fn main() {
     let text = StringBuilder { Capacity: 64 };
     println!(text.get_Capacity());  // 64
 
-    let info = ProcessStartInfo("dotnet") {
-        UseShellExecute: false,
-        ArgumentList: ["--version", "-h"],
+    let watcher = FileSystemWatcher(".") {
+        IncludeSubdirectories: true,
+        Filters: ["*.ad", "*.md"],
     };
-    println!(info.get_FileName());  // dotnet
-    println!(info.get_ArgumentList().get_Count());  // 2
+    println!(watcher.get_Path());  // .
+    println!(watcher.get_Filters().get_Count());  // 2
 }
 ```
 
@@ -295,11 +295,10 @@ fn main() {
 You can pass [closures](closure.md) to parameters that receive a delegate.
 
 ```rust
-use System::Text::RegularExpressions::Regex;
 use System::Threading::Tasks::Task;
 
 fn main() {
-    println!(Regex::Replace("a1b22", "[0-9]+", |m| "<" + m.get_Value() + ">"));  // a<1>b<22>
+    println!(System::Array::FindIndex([3, 8, 5], |n| n % 2 == 0));  // 1
 
     let task = Task::Run(|| (1..<=100).sum());
     println!(task.get_Result());  // 5050

@@ -1,6 +1,7 @@
-//! Reading and writing files. The text is in UTF-8.
+//! Reading and writing files, and working with directories. The text is in UTF-8.
 //!
-//! The functions return the error as a [`std::io::Error`](io.md#error).
+//! The functions return the error as a [`std::io::Error`](io.md#error). To combine and split paths, use
+//! [`std::path`](path.md).
 //!
 //! ```rust
 //! use std::fs::{self, File};
@@ -27,10 +28,28 @@
 //!     file.write("banana\n")
 //! }
 //! ```
+//!
+//! The following program shows the sizes of the files in the current directory, and in the directories in it.
+//!
+//! ```rust,no_run
+//! use std::fs;
+//! use std::io::Error;
+//!
+//! fn main() -> Result<(), Error> {
+//!     for entry in fs::read_dir_all(".")? {
+//!         if entry.is_file() { println!("{:>10} {}", fs::metadata(entry.path())?.size(), entry.path()); }
+//!     }
+//!     Ok(())
+//! }
+//! ```
 
 use crate::exception::catch;
 use crate::io::{self, Error, ErrorKind};
-use System::IO::{Directory, Path, StreamReader, StreamWriter};
+use crate::path;
+use crate::rt;
+use crate::time::DateTime;
+use System::DateTimeOffset;
+use System::IO::{Directory, DirectoryInfo, FileAttributes, FileInfo, FileSystemInfo, Path, StreamReader, StreamWriter};
 use System::Text::{StringBuilder, UTF8Encoding};
 
 /// Returns the whole text of the file.
@@ -41,6 +60,28 @@ pub fn read_to_string(path: string) -> Result<string, Error> {
 /// Writes `text` to the file. If the file exists, its original content is removed.
 pub fn write(path: string, text: string) -> Result<(), Error> {
     io::run(|| System::IO::File::WriteAllText(path, text))
+}
+
+/// Returns the whole content of the file as bytes.
+///
+/// ```rust,no_run
+/// use std::fs;
+///
+/// fn is_png(path: string) -> bool {
+///     match fs::read_bytes(path) {
+///         Ok(bytes) => matches!(bytes, [137, b'P', b'N', b'G', ..]),
+///         Err(_) => false,
+///     }
+/// }
+/// ```
+pub fn read_bytes(path: string) -> Result<Vec<u8>, Error> {
+    io::run(|| System::IO::File::ReadAllBytes(path))
+}
+
+/// Writes `bytes` to the file. If the file exists, its original content is removed.
+pub fn write_bytes(path: string, bytes: &Vec<u8>) -> Result<(), Error> {
+    let bytes = bytes.ToArray();
+    io::run(|| System::IO::File::WriteAllBytes(path, &bytes))
 }
 
 /// Copies the file. If `to` exists, it is overwritten.
@@ -61,7 +102,7 @@ pub fn rename(from: string, to: string) -> Result<(), Error> {
 pub fn remove_file(path: string) -> Result<(), Error> {
     // .NETでは、ファイルがない場合も失敗しない
     if !exists(path) {
-        return Err(Error::new(ErrorKind::NotFound, "Could not find file '" + path + "'."));
+        return Err(not_found(path));
     }
     io::run(|| System::IO::File::Delete(path))
 }
@@ -71,9 +112,211 @@ pub fn create_dir_all(path: string) -> Result<(), Error> {
     io::run(|| { Directory::CreateDirectory(path); })
 }
 
+/// Removes the directory, which must be empty.
+pub fn remove_dir(path: string) -> Result<(), Error> {
+    io::run(|| Directory::Delete(path, false))
+}
+
+/// Removes the directory together with everything in it. The files cannot be restored, so check the path carefully.
+///
+/// Symbolic links are removed, but what they point to is not. If it fails, a part of the content may have been removed.
+pub fn remove_dir_all(path: string) -> Result<(), Error> {
+    io::run(|| Directory::Delete(path, true))
+}
+
+/// Returns the files and the directories in the directory, in the order of their names.
+///
+/// It does not return the ones in the directories in it. To do so, use [`read_dir_all`](#read_dir_all).
+///
+/// ```rust
+/// use std::fs::{self, TempDir};
+/// use std::io::Error;
+/// use std::path;
+///
+/// fn main() -> Result<(), Error> {
+///     let dir = TempDir::new()?;
+///     fs::write(path::join(dir.path(), "b.txt"), "")?;
+///     fs::write(path::join(dir.path(), "a.txt"), "")?;
+///     fs::create_dir_all(path::join(dir.path(), "c"))?;
+///
+///     for entry in fs::read_dir(dir.path())? {
+///         println!("{} {}", entry.file_name(), entry.is_dir());
+///     }
+///     Ok(())
+/// }
+/// ```
+///
+/// ```text
+/// a.txt False
+/// b.txt False
+/// c True
+/// ```
+pub fn read_dir(path: string) -> Result<Vec<DirEntry>, Error> {
+    let mut entries: Vec<DirEntry> = io::run(|| {
+        let mut entries = Vec::new();
+        for info in DirectoryInfo(path).GetFileSystemInfos() { entries.push(DirEntry::new(path, info)); }
+        entries
+    })?;
+    // 順番は、OSによって違う
+    entries.sort_by_key(|entry| entry.file_name);
+    Ok(entries)
+}
+
+/// Returns the files and the directories in the directory, and in all of the directories in it. A directory comes before
+/// the ones in it.
+///
+/// Symbolic links are returned, but not followed. If one of the directories cannot be read, it is an `Err`.
+pub fn read_dir_all(path: string) -> Result<Vec<DirEntry>, Error> {
+    let mut entries = Vec::new();
+    add_entries(path, &mut entries)?;
+    Ok(entries)
+}
+
+fn add_entries(path: string, entries: &mut Vec<DirEntry>) -> Result<(), Error> {
+    for entry in read_dir(path)? {
+        entries.push(entry);
+        if entry.is_dir() { add_entries(entry.path, entries)?; }
+    }
+    Ok(())
+}
+
+/// A file or a directory found by [`read_dir`](#read_dir) or [`read_dir_all`](#read_dir_all).
+#[derive(Copy, Clone)]
+pub struct DirEntry { path: string, file_name: string, is_dir: bool, is_symlink: bool }
+
+impl DirEntry {
+    fn new(dir: string, info: FileSystemInfo) -> DirEntry {
+        let attributes = info.get_Attributes();
+        // Windowsでは、OneDriveのファイルなど、リンクではないものにも`ReparsePoint`が付いている
+        let is_symlink = attributes.HasFlag(FileAttributes::ReparsePoint) && rt::non_null(info.get_LinkTarget()).is_some();
+        let file_name = info.get_Name();
+        DirEntry { path: path::join(dir, file_name), file_name, is_dir: attributes.HasFlag(FileAttributes::Directory), is_symlink }
+    }
+
+    /// Returns the path, which begins with the path passed to the function.
+    pub fn path(&self) -> string { self.path }
+
+    /// Returns the name without the directory.
+    pub fn file_name(&self) -> string { self.file_name }
+
+    /// Returns whether it is a file. It is `false` for a symbolic link. To follow the link, use [`is_file`](#is_file).
+    pub fn is_file(&self) -> bool { !self.is_dir && !self.is_symlink }
+
+    /// Returns whether it is a directory. It is `false` for a symbolic link. To follow the link, use
+    /// [`is_dir`](#is_dir).
+    pub fn is_dir(&self) -> bool { self.is_dir && !self.is_symlink }
+
+    /// Returns whether it is a symbolic link, or a junction of Windows.
+    pub fn is_symlink(&self) -> bool { self.is_symlink }
+}
+
 /// Returns whether there is a file or a directory at `path`.
 pub fn exists(path: string) -> bool {
     Path::Exists(path)
+}
+
+/// Returns whether there is a file at `path`.
+pub fn is_file(path: string) -> bool {
+    System::IO::File::Exists(path)
+}
+
+/// Returns whether there is a directory at `path`.
+pub fn is_dir(path: string) -> bool {
+    Directory::Exists(path)
+}
+
+/// Returns the size and so on of the file or the directory.
+///
+/// ```rust
+/// use std::fs::{self, TempDir};
+/// use std::io::Error;
+/// use std::path;
+/// use std::time::DateTime;
+///
+/// fn main() -> Result<(), Error> {
+///     let dir = TempDir::new()?;
+///     let path = path::join(dir.path(), "a.txt");
+///     fs::write(path, "hello")?;
+///     println!(fs::metadata(path)?.size());  // 5
+///     println!(fs::metadata(path)?.modified().year() == DateTime::now().year());  // True
+///     Ok(())
+/// }
+/// ```
+pub fn metadata(path: string) -> Result<Metadata, Error> {
+    let metadata: Option<Metadata> = io::run(|| {
+        let is_dir = Directory::Exists(path);
+        let mut info = if is_dir { DirectoryInfo(path) as FileSystemInfo } else { FileInfo(path) as FileSystemInfo };
+        // リンクの場合は、リンク自体ではなく、その先を調べる
+        if let Some(target) = rt::non_null(info.ResolveLinkTarget(true)) { info = target; }
+        if !info.get_Exists() { return None; }
+        let size = if is_dir { 0 } else { (info as FileInfo).get_Length() };
+        Some(Metadata { size, modified: DateTimeOffset(info.get_LastWriteTimeUtc()), is_dir })
+    })?;
+    metadata.ok_or(not_found(path))
+}
+
+/// The information about a file or a directory, returned by [`metadata`](#metadata).
+#[derive(Copy, Clone)]
+pub struct Metadata { size: i64, modified: DateTimeOffset, is_dir: bool }
+
+impl Metadata {
+    /// Returns the size in bytes. It is 0 for a directory.
+    pub fn size(&self) -> i64 { self.size }
+
+    /// Returns the date and time when the content was last changed, in the time zone of the computer.
+    pub fn modified(&self) -> DateTime { DateTime::from_dotnet(self.modified.ToLocalTime()) }
+
+    /// Returns whether it is a file.
+    pub fn is_file(&self) -> bool { !self.is_dir }
+
+    /// Returns whether it is a directory.
+    pub fn is_dir(&self) -> bool { self.is_dir }
+}
+
+/// A directory for temporary files. It is removed together with its content when it is
+/// [dropped](../syntax/ownership.html#dropping-values).
+///
+/// It is created in the directory for temporary files of the OS, with a name that no one can guess. On Linux, other users
+/// cannot access it.
+///
+/// ```rust
+/// use std::fs::{self, TempDir};
+/// use std::io::Error;
+/// use std::path;
+///
+/// fn main() -> Result<(), Error> {
+///     let dir = TempDir::new()?;
+///     let path = path::join(dir.path(), "work.txt");
+///     fs::write(path, "hello")?;
+///     println!(fs::read_to_string(path)?);  // hello
+///     drop(dir);
+///     println!(fs::exists(path));  // False
+///     Ok(())
+/// }
+/// ```
+///
+/// It is not removed if the program is stopped, for example with `panic!` or [`exit`](process.md#exit).
+pub struct TempDir { path: string }
+
+impl TempDir {
+    /// Creates a directory. Keep the value in a variable while you use the files.
+    pub fn new() -> Result<TempDir, Error> {
+        Ok(TempDir { path: io::run(|| Directory::CreateTempSubdirectory("adelie-").get_FullName())? })
+    }
+
+    /// Returns the path.
+    pub fn path(&self) -> string { self.path }
+}
+
+impl Drop for TempDir {
+    fn drop(&mut self) {
+        // 使用中のファイルがある場合など、失敗しても続ける
+        remove_dir_all(self.path);
+    }
+}
+
+fn not_found(path: string) -> Error {
+    Error::new(ErrorKind::NotFound, "Could not find '" + path + "'.")
 }
 
 /// An open file. It is closed when it is [dropped](../syntax/ownership.html#dropping-values), so you do not need

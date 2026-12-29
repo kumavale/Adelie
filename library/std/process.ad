@@ -1,4 +1,59 @@
-//! Controlling the program itself.
+//! Running other programs, and exiting the program itself.
+//!
+//! ```rust,no_run
+//! use std::process::{Command, Error, ErrorKind};
+//!
+//! fn main() {
+//!     match update() {
+//!         Ok(commit) => println!("updated to {commit}"),
+//!         Err(error) if error.kind() == ErrorKind::NotFound => println!("install Git first"),
+//!         Err(error) => println!(error),  // `git` failed with the exit code 1: ..
+//!     }
+//! }
+//! fn update() -> Result<string, Error> {
+//!     // The output is shown in the terminal
+//!     Command::new("git", "pull", "--ff-only").run()?;
+//!     // The output is received
+//!     let output = Command::new("git", "rev-parse", "HEAD").output()?;
+//!     Ok(output.stdout().trim())
+//! }
+//! ```
+//!
+//! # Arguments
+//!
+//! Each argument is passed to the program as it is, because no shell is used. Characters such as `*`, `|`, `$` and spaces
+//! have no special meaning, so you do not need to escape them.
+//!
+//! - Do not pass text from someone else to a shell, as in `Command::new("sh", "-c", text)`. It could run any command.
+//! - Text that begins with `-` may be taken as an option by the program. Many programs accept `--` before the other
+//!   arguments, as in `Command::new("git", "add", "--", path)`.
+//! - On Windows, batch files (`.bat` and `.cmd`) are run by `cmd.exe`. The characters that are special to it, such as `&`
+//!   and `%`, are escaped, but the batch file itself may interpret them again. An argument that contains a line break is an
+//!   [`InvalidInput`](#errorkind) error, because it cannot be escaped.
+//!
+//! # Programs
+//!
+//! If the name has no separator such as `/`, the program is searched in the directories of the environment variable
+//! `PATH`. Unlike in some shells, the current directory is not searched, so that a program that someone placed there is
+//! not run unintentionally. To run it, write `./` before the name.
+//!
+//! On Windows, `.exe`, `.bat` and `.cmd` can be omitted.
+
+// 起動には、.NETの`Process`を使う。.NETは、カレントディレクトリにあるプログラムも探し、バッチファイルの引数を正しく
+// エスケープしないので、どちらもここで処理する
+
+use crate::env::{self, Os};
+use crate::exception::catch;
+use crate::fs;
+use crate::path;
+use crate::rt;
+use crate::time::{Duration, Instant};
+use System::ComponentModel::Win32Exception;
+use System::Console;
+use System::Diagnostics::{Process, ProcessStartInfo};
+use System::IO::{File, MemoryStream, UnixFileMode};
+use System::Text::StringBuilder;
+use System::Threading::Tasks::Task;
 
 /// Exits the program immediately. `code` is the exit code, and `0` means success.
 ///
@@ -15,4 +70,451 @@
 pub fn exit(code: i32) -> ! {
     System::Environment::Exit(code);
     loop {}
+}
+
+/// Another program to run, with its arguments.
+///
+/// The functions other than [`run`](#commandrun), [`output`](#commandoutput) and [`spawn`](#commandspawn) move the
+/// command and return it, so you can call them one after another.
+///
+/// ```rust,no_run
+/// use std::process::{Command, Error};
+/// use std::time::Duration;
+///
+/// fn format(source: string) -> Result<string, Error> {
+///     let output = Command::new("rustfmt", "--edition", "2024")
+///         .env("RUST_BACKTRACE", "1")
+///         .stdin(source)
+///         .timeout(Duration::from_secs(10))
+///         .output()?;
+///     Ok(output.stdout())
+/// }
+/// ```
+#[derive(Clone)]
+pub struct Command {
+    program: string,
+    args: Vec<string>,
+    current_dir: Option<string>,
+    /// 変更する環境変数。`None`の場合は取り除く
+    env: Vec<(string, Option<string>)>,
+    clears_env: bool,
+    stdin: Option<Vec<u8>>,
+    timeout: Option<Duration>,
+}
+
+impl Command {
+    /// Creates a command. The arguments can be passed one after another, or as a `Vec`.
+    ///
+    /// ```rust,no_run
+    /// use std::process::{Command, Error};
+    ///
+    /// fn compress(files: Vec<string>) -> Result<(), Error> {
+    ///     Command::new("tar", "-czf", "files.tar.gz", "--").args(files).run()
+    /// }
+    /// ```
+    pub fn new(program: string, args: ...string) -> Command {
+        Command { program, args, current_dir: None, env: Vec::new(), clears_env: false, stdin: None, timeout: None }
+    }
+
+    /// Adds arguments to the end.
+    pub fn args(mut self, args: ...string) -> Command {
+        for arg in args { self.args.push(arg); }
+        self
+    }
+
+    /// Runs the program in the directory. By default, it is the current directory of this program.
+    pub fn current_dir(mut self, path: string) -> Command {
+        self.current_dir = Some(path);
+        self
+    }
+
+    /// Sets an environment variable. The program also receives the ones of this program.
+    pub fn env(mut self, name: string, value: string) -> Command {
+        self.env.push((name, Some(value)));
+        self
+    }
+
+    /// Does not pass an environment variable of this program.
+    pub fn env_remove(mut self, name: string) -> Command {
+        self.env.push((name, None));
+        self
+    }
+
+    /// Passes no environment variables, except for the ones set with [`env`](#commandenv) after this. Use it if they
+    /// contain secrets that the program must not know. On Windows, many programs do not work without `SystemRoot`.
+    pub fn env_clear(mut self) -> Command {
+        self.env = Vec::new();
+        self.clears_env = true;
+        self
+    }
+
+    /// Passes `text` to the standard input in UTF-8.
+    ///
+    /// By default, the program started with [`run`](#commandrun) or [`spawn`](#commandspawn) uses the standard input of
+    /// this program, and the one started with [`output`](#commandoutput) receives nothing.
+    pub fn stdin(self, text: string) -> Command { self.stdin_bytes(text.to_bytes()) }
+
+    /// Passes `bytes` to the standard input.
+    pub fn stdin_bytes(mut self, bytes: Vec<u8>) -> Command {
+        self.stdin = Some(bytes);
+        self
+    }
+
+    /// Sets the time limit. When it is exceeded, the program and the ones that it started are stopped, and it is a
+    /// [`TimedOut`](#errorkind) error. There is no limit by default.
+    pub fn timeout(mut self, timeout: Duration) -> Command {
+        self.timeout = Some(timeout);
+        self
+    }
+
+    /// Runs the program, and waits until it ends. It uses the standard input and output of this program, so the output is
+    /// shown in the terminal.
+    ///
+    /// If the exit code is not 0, which means a failure, it is an [`ExitCode`](#errorkind) error.
+    pub fn run(self) -> Result<(), Error> { self.spawn()?.wait() }
+
+    /// Runs the program, waits until it ends, and returns what it wrote to the standard output and the standard error.
+    ///
+    /// If the exit code is not 0, it is an [`ExitCode`](#errorkind) error. Some programs also use it for a result. For
+    /// example, `grep` returns 1 if nothing is found.
+    ///
+    /// ```rust,no_run
+    /// use std::process::{Command, Error, ErrorKind};
+    ///
+    /// fn find_todos() -> Result<string, Error> {
+    ///     match Command::new("grep", "-rn", "TODO", "src").output() {
+    ///         Ok(output) => Ok(output.stdout()),
+    ///         Err(error) if error.kind() == ErrorKind::ExitCode(1) => Ok(""),
+    ///         Err(error) => Err(error),
+    ///     }
+    /// }
+    /// ```
+    pub fn output(self) -> Result<Output, Error> {
+        let child = self.start(true)?;
+        let (stdout, stderr) = (MemoryStream(), MemoryStream());
+        let process = Shared::new(&child.process);
+        // 片方だけを読んでいると、もう片方がいっぱいになって、プログラムが止まってしまう
+        let readers = [
+            process.get_StandardOutput().get_BaseStream().CopyToAsync(&stdout),
+            process.get_StandardError().get_BaseStream().CopyToAsync(&stderr),
+        ];
+        for reader in readers {
+            let rest = child.rest();
+            match catch(|| reader.Wait(rest)) {
+                Ok(true) => (),
+                Ok(false) => return Err(child.stop()),
+                Err(exception) => return Err(Error::new(ErrorKind::Other, exception.GetBaseException().get_Message())),
+            }
+        }
+        let output = Output { stdout: stdout.ToArray(), stderr: stderr.ToArray() };
+        match child.wait() {
+            Ok(_) => Ok(output),
+            Err(error) => Err(error.with_output(output)),
+        }
+    }
+
+    /// Starts the program, and returns without waiting until it ends. It uses the standard input and output of this
+    /// program.
+    ///
+    /// ```rust,no_run
+    /// use std::process::{Command, Error};
+    ///
+    /// fn main() -> Result<(), Error> {
+    ///     let server = Command::new("./server", "--port", "8080").spawn()?;
+    ///     println!("started: {}", server.id());
+    ///     // ..
+    ///     server.kill();
+    ///     Ok(())
+    /// }
+    /// ```
+    pub fn spawn(self) -> Result<Child, Error> { self.start(false) }
+
+    /// `captures`の場合は、出力を受け取る
+    fn start(self, captures: bool) -> Result<Child, Error> {
+        let info = self.start_info(captures)?;
+        let name = self.program;
+        let process = Process() { StartInfo: info };
+        let started = Shared::new(&process);
+        catch(|| started.Start()).map_err(|exception| start_error(name, exception))?;
+        if let Some(bytes) = self.stdin {
+            write_and_close(started, bytes);
+        } else if captures {
+            process.get_StandardInput().Close();
+        }
+        Ok(Child { process, name, start: Instant::now(), timeout: self.timeout })
+    }
+
+    fn start_info(&self, captures: bool) -> Result<ProcessStartInfo, Error> {
+        let name = self.program;
+        let Some(program) = find_program(name) else {
+            let hint = if name.contains(" ") && !name.contains("/") { ". Pass the arguments separately from the name" } else { "" };
+            return Err(Error::new(ErrorKind::NotFound, "cannot find the program `" + name + "`" + hint));
+        };
+        let is_batch = env::os() == Os::Windows && is_batch_file(program);
+        self.check(is_batch)?;
+        let info = ProcessStartInfo() {
+            UseShellExecute: false, RedirectStandardInput: captures || self.stdin.is_some(), RedirectStandardOutput: captures,
+            RedirectStandardError: captures,
+        };
+        if is_batch {
+            info.set_FileName(path::join(System::Environment::get_SystemDirectory(), "cmd.exe"));
+            info.set_Arguments(batch_arguments(program, &self.args));
+        } else {
+            info.set_FileName(program);
+            for arg in &self.args { info.get_ArgumentList().Add(*arg); }
+        }
+        // 端末のないプログラムから使う場合に、新しい端末のウィンドウを一瞬だけ表示しない
+        if captures && env::os() == Os::Windows && catch(|| Console::get_Title()).is_err() { info.set_CreateNoWindow(true); }
+        if let Some(dir) = self.current_dir {
+            if !fs::is_dir(dir) { return Err(Error::new(ErrorKind::NotFound, "cannot find the directory `" + dir + "`")); }
+            info.set_WorkingDirectory(dir);
+        }
+        let vars = info.get_Environment();
+        if self.clears_env { vars.Clear(); }
+        for (name, value) in &self.env {
+            match value {
+                Some(value) => vars.set_Item(*name, *value),
+                None => { vars.Remove(*name); }
+            }
+        }
+        Ok(info)
+    }
+
+    /// 渡した通りに伝わらないものを、エラーにする。値には、鍵などが含まれることがあるので、表示しない
+    fn check(&self, is_batch: bool) -> Result<(), Error> {
+        let invalid = |message: string| Err(Error::new(ErrorKind::InvalidInput, message));
+        for arg in &self.args {
+            if arg.contains("\0") { return invalid("an argument of `" + self.program + "` contains `\\0`"); }
+            if is_batch && (arg.contains("\n") || arg.contains("\r")) {
+                return invalid("an argument of the batch file `" + self.program + "` contains a line break");
+            }
+        }
+        for (name, value) in &self.env {
+            if name.is_empty() || name.contains("=") || name.contains("\0") {
+                return invalid(format!("{name:?} cannot be used as the name of an environment variable"));
+            }
+            if value.unwrap_or("").contains("\0") { return invalid("the environment variable `" + *name + "` contains `\\0`"); }
+        }
+        Ok(())
+    }
+}
+
+/// A program started with [`Command::spawn`](#commandspawn).
+///
+/// The program continues to run even if this value is dropped, or this program ends.
+pub struct Child { process: Process, name: string, start: Instant, timeout: Option<Duration> }
+
+// クロージャでは使えないので、1つのスレッドだけが使う
+impl Send for Child {}
+
+impl Child {
+    /// Returns the number with which the OS identifies the program.
+    pub fn id(&self) -> i32 { self.process.get_Id() }
+
+    /// Returns whether the program has ended.
+    pub fn is_finished(&self) -> bool { self.process.get_HasExited() }
+
+    /// Waits until the program ends. If the exit code is not 0, it is an [`ExitCode`](#errorkind) error.
+    ///
+    /// If [`timeout`](#commandtimeout) was set, the time is measured from the start of the program.
+    pub fn wait(self) -> Result<(), Error> {
+        if !self.process.WaitForExit(self.rest()) { return Err(self.stop()); }
+        match self.process.get_ExitCode() {
+            0 => Ok(()),
+            code => Err(Error::new(ErrorKind::ExitCode(code), "`" + self.name + "` failed with the exit code " + code.to_string())),
+        }
+    }
+
+    /// Stops the program and the ones that it started. If they have already ended, nothing happens.
+    pub fn kill(&self) {
+        let process = Shared::new(&self.process);
+        // 調べた直後に終わった場合は、例外が発生する
+        catch(|| process.Kill(true));
+    }
+
+    /// 残り時間のミリ秒。上限がない場合は`-1`
+    fn rest(&self) -> i32 {
+        let Some(timeout) = self.timeout else { return -1; };
+        timeout.saturating_sub(self.start.elapsed()).as_millis().min(2147483647) as i32
+    }
+
+    fn stop(&self) -> Error {
+        self.kill();
+        Error::new(ErrorKind::TimedOut, "`" + self.name + "` did not end within the time limit")
+    }
+}
+
+/// What a program wrote, returned by [`Command::output`](#commandoutput).
+#[derive(Clone)]
+pub struct Output { stdout: Vec<u8>, stderr: Vec<u8> }
+
+impl Output {
+    /// Returns the standard output as text, including the line break at the end.
+    ///
+    /// It is read in UTF-8. If it is not in UTF-8, it is read in the encoding of the terminal, because many programs of
+    /// Windows use it. The parts that cannot be read are replaced.
+    pub fn stdout(&self) -> string { decode(&self.stdout) }
+
+    /// Returns the standard error as text, in the same way as [`stdout`](#outputstdout).
+    pub fn stderr(&self) -> string { decode(&self.stderr) }
+
+    /// Returns the standard output as it is.
+    pub fn stdout_bytes(self) -> Vec<u8> { self.stdout }
+}
+
+/// The kind of an [`Error`](#error).
+#[derive(Copy, Clone, Debug, Eq)]
+pub enum ErrorKind {
+    /// The program, or the directory in which to run it, does not exist.
+    NotFound,
+    /// You are not allowed to run the program.
+    PermissionDenied,
+    /// An argument or an environment variable cannot be passed correctly.
+    InvalidInput,
+    /// The time limit was exceeded.
+    TimedOut,
+    /// The program ended with an exit code other than 0. If it was stopped with a signal on Linux, it is 128 plus the
+    /// number of the signal.
+    ExitCode(i32),
+    /// The other errors, such as when the file is not a program.
+    Other,
+}
+
+/// The error of running a program. `println!` shows its message, which includes the standard error of the program if it
+/// was received with [`Command::output`](#commandoutput).
+///
+/// `?` can also convert it to a [`std::io::Error`](io.md#error).
+pub struct Error { kind: ErrorKind, message: string, output: Option<Output> }
+
+impl Error {
+    fn new(kind: ErrorKind, message: string) -> Error { Error { kind, message, output: None } }
+
+    fn with_output(self, output: Output) -> Error {
+        let reason = output.stderr().trim();
+        let message = if reason == "" || self.kind == ErrorKind::TimedOut { self.message } else { self.message + ": " + reason };
+        Error { kind: self.kind, message, output: Some(output) }
+    }
+
+    /// Returns the kind of the error.
+    pub fn kind(&self) -> ErrorKind { self.kind }
+
+    /// Returns what the program wrote, if the kind is `ErrorKind::ExitCode` and it was run with
+    /// [`Command::output`](#commandoutput).
+    pub fn into_output(self) -> Option<Output> { self.output }
+}
+
+impl Display for Error {
+    fn to_string(&self) -> string { self.message }
+}
+
+fn start_error(name: string, exception: System::Exception) -> Error {
+    let message = "cannot run `" + name + "`: ";
+    if exception.GetType().get_FullName() != "System.ComponentModel.Win32Exception" {
+        return Error::new(ErrorKind::Other, message + exception.get_Message());
+    }
+    // OSのエラーの番号
+    let code = (exception as Win32Exception).get_NativeErrorCode();
+    let kind = match code {
+        2 | 3 => ErrorKind::NotFound,
+        // 740は、Windowsの管理者の権限が必要な場合
+        5 | 13 | 740 => ErrorKind::PermissionDenied,
+        _ => ErrorKind::Other,
+    };
+    // Windowsの`ERROR_BAD_EXE_FORMAT`と`ERROR_EXE_MACHINE_TYPE_MISMATCH`のメッセージは、`%1`を含んでいる
+    let is_bad_format = env::os() == Os::Windows && (code == 193 || code == 216);
+    let reason = if is_bad_format { "the file is not a program for this OS" } else { Win32Exception(code).get_Message() };
+    Error::new(kind, message + reason)
+}
+
+/// 別のスレッドで書く。プログラムが読む前に終わった場合など、書けなくてもよい
+fn write_and_close(process: Shared<Process>, bytes: Vec<u8>) {
+    let bytes = bytes.ToArray();
+    let stdin = process.get_StandardInput();
+    Task::Run(|| {
+        catch(|| stdin.get_BaseStream().Write(&bytes, 0, bytes.len()));
+        catch(|| stdin.Close());
+    });
+}
+
+fn decode(bytes: &Vec<u8>) -> string {
+    let text = match string::from_utf8(bytes) {
+        Ok(text) => text,
+        Err(_) => Console::get_OutputEncoding().GetString(bytes),
+    };
+    // 先頭のBOM
+    text.strip_prefix("\u{feff}").unwrap_or(text)
+}
+
+/// 実行するファイルの絶対パス
+fn find_program(name: string) -> Option<string> {
+    if name.is_empty() || name.contains("\0") { return None; }
+    let is_windows = env::os() == Os::Windows;
+    if name.contains("/") || is_windows && (name.contains("\\") || name.contains(":")) {
+        let path = path::absolute(name).ok()?;
+        // 実行する許可がない場合は、起動する時のエラーで分かるようにする
+        return if !is_windows && fs::is_file(path) { Some(path) } else { find_file(path, is_windows) };
+    }
+    for dir in env::var("PATH")?.split(if is_windows { ";" } else { ":" }) {
+        let dir = if is_windows { dir.Trim('"') } else { dir };
+        // 空の場合と相対パスの場合は、カレントディレクトリにあるものが実行されてしまう
+        if !path::is_absolute(dir) { continue; }
+        if let Some(file) = find_file(path::join(dir, name), is_windows) { return Some(file); }
+    }
+    None
+}
+
+/// `path`か、Windowsでは`path`に拡張子を付けたもの
+fn find_file(path: string, is_windows: bool) -> Option<string> {
+    if !is_windows {
+        return if fs::is_file(path) && is_executable(path) { Some(path) } else { None };
+    }
+    if path::extension(path).is_some() && fs::is_file(path) { return Some(path); }
+    for extension in [".exe", ".bat", ".cmd"] {
+        if fs::is_file(path + extension) { return Some(path + extension); }
+    }
+    None
+}
+
+fn is_batch_file(program: string) -> bool {
+    // Windowsは、最後の空白と`.`を無視する
+    let program = program.to_lowercase().TrimEnd([' ', '.']);
+    program.ends_with(".bat") || program.ends_with(".cmd")
+}
+
+/// バッチファイルを実行する`cmd.exe`の引数。.NETは、`cmd.exe`が解釈する文字をエスケープせずに渡すので、Rustの
+/// `std::process`と同じ方法で作る。1つの引数で、別のコマンドを実行できないようにする
+fn batch_arguments(program: string, args: &Vec<string>) -> string {
+    // `/v:OFF`は、`!`で囲まれた環境変数を展開しない。`/d`は、レジストリにあるコマンドを実行しない。
+    // 全体を囲む引用符は、`cmd.exe`が取り除く
+    let line = StringBuilder("/e:ON /v:OFF /d /c \"\"" + program.replace("%", "%%cd:~,%") + "\"");
+    for arg in args {
+        line.Append(" ");
+        append_batch_argument(line, *arg);
+    }
+    line.Append("\"").ToString()
+}
+
+fn append_batch_argument(line: StringBuilder, arg: string) {
+    // `,`や`=`などは、引数の区切りとみなされる。安全だと分かっている文字だけの場合は、`"%1"=="--help"`のように
+    // 比べているバッチファイルのために、囲まない
+    let is_safe = |c| c > '\u{a0}' || System::Char::IsAsciiLetterOrDigit(c) || "#$*+-./:?@\\_".Contains(c);
+    let is_quoted = arg.is_empty() || arg.ends_with("\\") || !arg.chars().iter().all(is_safe);
+    if is_quoted { line.Append("\""); }
+    // 直前に続いている`\`の数。引用符の前の`\`は、2つで1つの`\`を表す
+    let mut backslashes = 0;
+    for c in arg.chars() {
+        match c {
+            '"' => { line.Append('\\', backslashes).Append("\"\""); }
+            // 空の文字列になる`%cd:~,%`を挟んで、環境変数の名前とみなされないようにする
+            '%' => { line.Append("%%cd:~,%"); }
+            _ => { line.Append(c); }
+        }
+        backslashes = if c == '\\' { backslashes + 1 } else { 0 };
+    }
+    if is_quoted { line.Append('\\', backslashes).Append("\""); }
+}
+
+fn is_executable(path: string) -> bool {
+    let mode = File::GetUnixFileMode(path);
+    (mode & (UnixFileMode::UserExecute | UnixFileMode::GroupExecute | UnixFileMode::OtherExecute)) != UnixFileMode::None
 }

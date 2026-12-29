@@ -56,9 +56,11 @@ pub mod mem;
 pub mod net;
 pub mod ops;
 pub mod option;
+pub mod path;
 pub mod prelude;
 pub mod process;
 pub mod random;
+pub mod regex;
 pub mod result;
 pub mod shared;
 pub mod str;
@@ -70,7 +72,8 @@ pub mod webview;
 
 // 言語に組み込まれている型のメソッド。`use`しなくても使える
 mod array;
-mod number;
+mod integer;
+mod float;
 mod text;
 
 mod rt;
