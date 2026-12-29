@@ -296,7 +296,7 @@ impl<'p, 'a> FlowChecker<'p, 'a> {
             NodeKind::Call {
                 path, args, callee, ..
             } => {
-                self.visit_args(args, callee);
+                self.visit_args(&args.values, callee);
                 if self.p.is_diverging(path) {
                     self.diverge();
                 }
@@ -335,7 +335,7 @@ impl<'p, 'a> FlowChecker<'p, 'a> {
                         self.check_mutable_borrow(&expr);
                     }
                 }
-                self.visit_args(args, callee);
+                self.visit_args(&args.values, callee);
                 // どのメソッドなのかは、型検査の後で分かる
                 self.visit_callee(callee);
             }
@@ -346,7 +346,7 @@ impl<'p, 'a> FlowChecker<'p, 'a> {
                 if callee.borrow().as_ref().is_none_or(Callee::is_delegate) {
                     self.visit_place(expr);
                 }
-                self.visit_all(args);
+                self.visit_all(&args.values);
                 self.visit_callee(callee);
             }
             NodeKind::Variable { .. }

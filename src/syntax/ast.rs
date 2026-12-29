@@ -1,6 +1,6 @@
 //! 構文木の、式と文
 
-use crate::program::callee::{Callee, CalleeCell, Derefs, VariantCell};
+use crate::program::callee::{Callee, CalleeCell, Derefs};
 use crate::program::class::EnumDef;
 use crate::program::constant::Constant;
 use crate::program::library::member::StaticField;
@@ -163,10 +163,10 @@ impl<'a> Node<'a> {
             | NodeKind::Continue { .. }
             | NodeKind::Empty => vec![],
             NodeKind::Builtin { args: nodes, .. }
-            | NodeKind::Call { args: nodes, .. }
             | NodeKind::Array { items: nodes, .. }
             | NodeKind::Tuple { items: nodes }
             | NodeKind::Block { stmts: nodes } => nodes.iter_mut().collect(),
+            NodeKind::Call { args, .. } => args.values.iter_mut().collect(),
             NodeKind::Let { init: expr, .. } | NodeKind::Return { expr, .. } => {
                 expr.iter_mut().map(|node| &mut **node).collect()
             }
@@ -175,13 +175,14 @@ impl<'a> Node<'a> {
                 [&mut **init].into_iter().chain(els).collect()
             }
             NodeKind::Method { expr, args, .. } | NodeKind::CallValue { expr, args, .. } => {
-                [&mut **expr].into_iter().chain(args).collect()
+                [&mut **expr].into_iter().chain(&mut args.values).collect()
             }
             NodeKind::Struct {
                 args, values, base, ..
             } => {
+                let args = args.iter_mut().flat_map(|args| &mut args.values);
                 let base = base.iter_mut().map(|base| &mut base.expr);
-                (args.iter_mut().flatten().chain(values).chain(base)).collect()
+                args.chain(values).chain(base).collect()
             }
             NodeKind::Field { expr, .. }
             | NodeKind::Repeat { value: expr, .. }
@@ -253,7 +254,7 @@ impl<'a> Node<'a> {
                 expr: expr.clone(),
                 ident: INDEX_METHOD.to_string(),
                 generics: None,
-                args: vec![(**idx).clone()],
+                args: vec![(**idx).clone()].into(),
                 scope: Rc::from([]),
                 callee: Rc::clone(callee),
                 derefs: Derefs::default(),
@@ -432,7 +433,7 @@ pub enum NodeKind<'a> {
     },
     Call {
         path: Path,
-        args: Vec<Node<'a>>,
+        args: Args<'a>,
         callee: CalleeCell,
     },
     Method {
@@ -440,7 +441,7 @@ pub enum NodeKind<'a> {
         ident: String,
         /// `a.f::<i32>()`の`<i32>`
         generics: Option<Vec<RRType>>,
-        args: Vec<Node<'a>>,
+        args: Args<'a>,
         /// 式を書いたモジュール。使えるトレイトを調べるために使う
         scope: Rc<[String]>,
         /// 言語に組み込まれているメソッドの場合は、中身は`None`のままになる
@@ -452,7 +453,7 @@ pub enum NodeKind<'a> {
         expr: Box<Node<'a>>,
         /// 変数の場合は、その名前。変数の値を呼び出せない場合は、同じ名前の関数を呼び出す
         path: Option<Path>,
-        args: Vec<Node<'a>>,
+        args: Args<'a>,
         callee: CalleeCell,
     },
     /// クロージャの本体は、外側の関数の`closures`にある
@@ -466,12 +467,12 @@ pub enum NodeKind<'a> {
         obj: Rc<RefCell<Object>>,
         path: Path,
         /// `Button(owner) { Text: "OK" }`の、`( )`の中の引数
-        args: Option<Vec<Node<'a>>>,
+        args: Option<Args<'a>>,
         names: Vec<FieldName<'a>>,
         values: Vec<Node<'a>>,
         base: Option<Box<StructBase<'a>>>,
         /// `enum`の値の場合は、値を作る関数。型検査で決まる
-        constructor: VariantCell,
+        constructor: CalleeCell,
     },
     Field {
         expr: Box<Node<'a>>,
@@ -638,11 +639,28 @@ impl fmt::Display for ShortCircuitOpKind {
     }
 }
 
-/// `Point { x: 1, y }`や、そのパターンに書いた、フィールドの名前
+/// `Point { x: 1, y }`や、そのパターンに書いた、フィールドの名前。引数に書いた、仮引数の名前にも使う
 #[derive(Clone, Debug, PartialEq)]
 pub struct FieldName<'a> {
     pub name: String,
     pub token: &'a [Token],
+}
+
+/// 呼び出しの`( )`の中に書いた引数。書いた順番に並んでいる
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Args<'a> {
+    pub values: Vec<Node<'a>>,
+    /// `width: 3`の`width`。名前のある引数は、名前のない引数より後ろに書くので、最後の`names.len()`個の引数の名前になる
+    pub names: Vec<FieldName<'a>>,
+}
+
+impl<'a> From<Vec<Node<'a>>> for Args<'a> {
+    fn from(values: Vec<Node<'a>>) -> Self {
+        Args {
+            values,
+            names: vec![],
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

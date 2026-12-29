@@ -1,6 +1,7 @@
 //! プログラムにある、型や関数などの情報
 
 pub mod alias;
+pub mod argument;
 pub mod assoc;
 pub mod callee;
 pub mod class;

@@ -91,7 +91,7 @@ pub fn evaluate_constants<'a>(p: &Program<'a>, lens: &[(ArrayLen, Rc<Function<'a
         }
     }
     for (func, _) in &constants {
-        evaluate_all(p, func, ConstantKind::Item, &owners);
+        evaluate_all(p, func, ConstantKind::of(func), &owners);
     }
 }
 
@@ -185,24 +185,43 @@ fn calculate<'a>(
     kind: ConstantKind,
     owner: Option<Type>,
 ) -> Option<Constant> {
-    if !func.rettype.get_type().has_value() {
+    let ty = func.rettype.get_type();
+    if !ty.has_value() {
         e0000(p.at(func.token), "a constant must have a value");
+        return None;
+    }
+    if kind == ConstantKind::Default && ty.uses_any_param() {
+        let at = p.at(func.token);
+        e0000(
+            at,
+            "a parameter whose type depends on a generic parameter cannot have a default value",
+        );
+        at.help("remove it, and pass the argument in every call");
         return None;
     }
     let il_func = within_function(p, func, || {
         check_function(p, func).and_then(|()| gen_function(p, func, String::new()))
     })?;
     let (_, value) = evaluate(p, &func.statements.borrow())?;
-    let ty = func.rettype.get_type();
     if p.needs_drop(&ty) != NeedsDrop::No {
         let at = p.at(func.token);
+        let (what, help) = match kind {
+            ConstantKind::Default => (
+                "a default value",
+                "remove it, and pass the argument in every call",
+            ),
+            _ => (
+                "a constant",
+                "write a function that returns the value instead",
+            ),
+        };
         e0000(
             at,
             &format!(
-                "a value of type `{ty}` cannot be a constant, because it implements `Drop` or contains a value that does"
+                "a value of type `{ty}` cannot be {what}, because it implements `Drop` or contains a value that does"
             ),
         );
-        at.help("write a function that returns the value instead");
+        at.help(help);
         return None;
     }
     let mut holder = String::new();
@@ -215,7 +234,7 @@ fn calculate<'a>(
         );
         constant_fns.insert(FunctionId::new(func), il_func);
     }
-    debug_assert!(kind == ConstantKind::Item || matches!(value, ConstantValue::Integer(_)));
+    debug_assert!(kind != ConstantKind::ArrayLen || matches!(value, ConstantValue::Integer(_)));
     Some(Constant {
         name: func.name.clone(),
         ty,

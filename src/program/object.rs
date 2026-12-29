@@ -1,5 +1,6 @@
 //! 変数とフィールド
 
+use crate::program::argument::DefaultValue;
 use crate::program::namespace::Visibility;
 use crate::program::types::RRType;
 use std::cell::RefCell;
@@ -38,6 +39,8 @@ pub struct Object {
     /// 標準ライブラリの関数で、`#[caller_location]`を付けた仮引数か。関数を呼び出した場所を受け取る。
     /// 関数を値として使う場合に、デリゲートのインスタンスとして渡せるように、`self`以外の最初の仮引数にする
     pub is_caller_location: bool,
+    /// 省略できる仮引数の場合は、省略した時に渡す値
+    pub default: Option<Rc<DefaultValue>>,
 }
 
 impl Object {
@@ -56,6 +59,7 @@ impl Object {
             declared: None,
             is_readonly: false,
             is_caller_location: false,
+            default: None,
         }
     }
 

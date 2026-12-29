@@ -334,6 +334,17 @@ pub(super) fn integer_inst(p: &Program, ty: &Type, num: i128) -> Inst {
     }
 }
 
+/// .NETの`const`のフィールドか、既定値の値を積む命令
+pub(super) fn library_constant_inst(constant: &Constant) -> Inst {
+    match constant {
+        Constant::I32(value) => Inst::LdcI4(*value),
+        Constant::I64(value) => Inst::LdcI8(*value),
+        Constant::F32(value) => Inst::LdcR4(*value),
+        Constant::F64(value) => Inst::LdcR8(*value),
+        Constant::String(value) => Inst::Ldstr(value.clone()),
+    }
+}
+
 pub(super) fn gen_il_path(token: &[Token], p: &Program, value: PathValue) -> Result<RRType> {
     match value {
         PathValue::Variant(ed, field) => {
@@ -354,11 +365,7 @@ pub(super) fn gen_il_path(token: &[Token], p: &Program, value: PathValue) -> Res
                 return Err(());
             }
             p.push_il(match &field.constant {
-                Some(Constant::I32(value)) => Inst::LdcI4(*value),
-                Some(Constant::I64(value)) => Inst::LdcI8(*value),
-                Some(Constant::F32(value)) => Inst::LdcR4(*value),
-                Some(Constant::F64(value)) => Inst::LdcR8(*value),
-                Some(Constant::String(value)) => Inst::Ldstr(value.clone()),
+                Some(constant) => library_constant_inst(constant),
                 None => Inst::Ldsfld(IlField {
                     ty: field.declared.to_ilstr(),
                     owner: field.owner.to_il_owner(),

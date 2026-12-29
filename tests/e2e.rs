@@ -39,6 +39,7 @@ macro_rules! e2e_tests {
 
 e2e_tests! {
     arith,
+    arguments,
     array,
     assign,
     assoc_type,

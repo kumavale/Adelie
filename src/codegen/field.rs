@@ -1,7 +1,6 @@
 //! 構造体と`enum`の値と、そのフィールド
 
-use crate::codegen::call::{gen_il_arg, gen_il_call, gen_il_result, push_il_static};
-use crate::codegen::check::{check_callee, check_instance, check_type};
+use crate::codegen::check::{check_instance, check_type};
 use crate::codegen::drops::Operands;
 use crate::codegen::inst::{IlField, Inst};
 use crate::codegen::unit::push_il_drop_unit;
@@ -9,7 +8,6 @@ use crate::codegen::variable::Target;
 use crate::codegen::{drops, gen_il_operand, gen_il_receiver};
 use crate::error::Result;
 use crate::program::Program;
-use crate::program::callee::VariantCall;
 use crate::program::object::Object;
 use crate::program::types::{RRType, Type};
 use crate::syntax::ast::{Access, Node};
@@ -39,42 +37,6 @@ pub(super) fn gen_il_assign_field(
         p.push_il(Inst::Stfld(il_field));
     }
     Ok(())
-}
-
-/// `E::A { x: 1 }`
-pub(super) fn gen_il_variant(
-    token: &[Token],
-    p: &Program,
-    constructor: VariantCall,
-    values: Vec<Node>,
-) -> Result<RRType> {
-    let VariantCall {
-        mut callee,
-        mut temporaries,
-    } = constructor;
-    if temporaries.is_empty() {
-        return gen_il_call(token, p, callee, values);
-    }
-    check_callee(p.at(token), p, &mut callee)?;
-    let mut operands = Operands::new(&values, 0);
-    for (value, (index, name)) in values.into_iter().zip(&temporaries) {
-        gen_il_arg(
-            p,
-            &callee,
-            value,
-            &callee.params[*index].get_type(),
-            0,
-            &mut operands,
-        )?;
-        p.push_il(Inst::Stloc(name.clone()));
-    }
-    operands.finish(p);
-    temporaries.sort_unstable();
-    for (_, name) in temporaries {
-        p.push_il(Inst::Ldloc(name.clone()));
-    }
-    push_il_static(p, Inst::Call, &callee);
-    Ok(gen_il_result(p, &callee, callee.returns_value()))
 }
 
 pub(super) fn gen_il_struct(

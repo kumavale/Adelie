@@ -182,7 +182,14 @@ impl<'a> Setting<'_, '_, 'a> {
         let FieldName { name, token } = self.name;
         let object = new_variable_node(self.obj, token);
         let call = |object: Node<'a>, method: &str, args: Vec<Node<'a>>, token: &'a [Token]| {
-            new_method_call_node(object, method.to_string(), None, args, self.scope, token)
+            new_method_call_node(
+                object,
+                method.to_string(),
+                None,
+                args.into(),
+                self.scope,
+                token,
+            )
         };
         let member = self.find(name).ok_or_else(|| self.report_unknown())?;
         match (member, value.kind) {

@@ -469,12 +469,24 @@ pub fn e0028(at: Location, ident: &str) {
     at.report(AdErrorKind::Deny, Some(28), message);
 }
 
+/// 関数が受け取る引数の数
+#[derive(Clone, Copy, Debug)]
+pub enum ArgCount {
+    Exactly(usize),
+    AtLeast(usize),
+    AtMost(usize),
+}
+
 /// this function takes {} argument{s} but {} argument{s} were supplied
 #[track_caller]
-pub fn e0029(at: Location, expect: usize, is_variadic: bool, actual: usize) {
+pub fn e0029(at: Location, expect: ArgCount, actual: usize) {
+    let (limit, expect) = match expect {
+        ArgCount::Exactly(count) => ("", count),
+        ArgCount::AtLeast(count) => ("at least ", count),
+        ArgCount::AtMost(count) => ("at most ", count),
+    };
     let message = format!(
-        "this function takes {}{} but {}",
-        if is_variadic { "at least " } else { "" },
+        "this function takes {limit}{} but {}",
         count_noun(expect, "argument"),
         supplied(actual, "argument")
     );

@@ -584,6 +584,26 @@ impl Metadata {
             .is_some_and(|row| self.cell(PARAM, row, 0) & (IN | OUT) == IN)
     }
 
+    /// `index`番目の仮引数の名前。書かれていない場合もある
+    pub fn param_name(&self, method: &Method, index: usize) -> Option<&str> {
+        let row = self.param_row(method, index)?;
+        Some(self.string(PARAM, row, 2)).filter(|name| !name.is_empty())
+    }
+
+    /// `index`番目の仮引数の既定値。`(値の型, 値)`の組
+    pub fn param_default(&self, method: &Method, index: usize) -> Option<(u8, &[u8])> {
+        const OPTIONAL: usize = 0x10;
+        let row = self.param_row(method, index)?;
+        if self.cell(PARAM, row, 0) & OPTIONAL == 0 {
+            return None;
+        }
+        let constant = self.rows_of(CONSTANT, 1, (PARAM, row)).next()?;
+        Some((
+            self.cell(CONSTANT, constant, 0) as u8,
+            self.blob(CONSTANT, constant, 2),
+        ))
+    }
+
     /// `namespace`の`name`属性のコンストラクタ
     pub fn attribute_ctors(&self, namespace: &str, name: &str) -> AttributeCtors {
         let methods = self

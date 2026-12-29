@@ -122,7 +122,12 @@ impl<'a> Parser<'a> {
     }
 
     /// 定数の値になる式。`name`と`token`は、エラーに表示する名前と場所
-    fn parse_constant(&mut self, name: &str, ty: RRType, token: &'a [Token]) -> Function<'a> {
+    pub(super) fn parse_constant(
+        &mut self,
+        name: &str,
+        ty: RRType,
+        token: &'a [Token],
+    ) -> Function<'a> {
         self.isolated(|this| {
             let begin = this.idx;
             this.enter_function(Function {

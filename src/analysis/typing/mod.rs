@@ -1,5 +1,6 @@
 //! 型検査。式の型を推論して、合っているかを調べる
 
+mod argument;
 pub mod builtin;
 mod call;
 pub mod closure;

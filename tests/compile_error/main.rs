@@ -1,5 +1,6 @@
 //! コンパイルエラーになるべきコードで、期待したエラーが出ることを確認する。
 
+mod arguments;
 mod array;
 mod assoc_types;
 mod borrow;

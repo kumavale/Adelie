@@ -2,7 +2,7 @@
 
 use crate::analysis::typing::infer::{type_inference, type_inference_both};
 use crate::analysis::typing::typing;
-use crate::error::{Result, e0000, e0029};
+use crate::error::{ArgCount, Result, e0000, e0029};
 use crate::program::Program;
 use crate::program::object::SymbolTable;
 use crate::program::types::{Numeric, RRType, Type};
@@ -48,7 +48,7 @@ fn typing_builtin_assert(
     mut args: Vec<Node>,
 ) -> Result<RRType> {
     if args.len() != 1 {
-        e0029(p.at(token), 1, false, args.len());
+        e0029(p.at(token), ArgCount::Exactly(1), args.len());
         return Err(());
     }
     let arg = args.pop().unwrap();
@@ -64,7 +64,7 @@ fn typing_builtin_assert_eq(
     mut args: Vec<Node>,
 ) -> Result<RRType> {
     if args.len() != 2 {
-        e0029(p.at(token), 2, false, args.len());
+        e0029(p.at(token), ArgCount::Exactly(2), args.len());
         return Err(());
     }
     let rhs = args.pop().unwrap();

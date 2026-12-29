@@ -309,6 +309,10 @@ msgid "**Variadic functions**"
 msgstr "**可変長引数**"
 
 #: src/introduction.md
+msgid "**Named arguments**"
+msgstr "**名前付き引数**"
+
+#: src/introduction.md
 msgid "**Memory safety**"
 msgstr "**メモリ安全**"
 
@@ -672,6 +676,10 @@ msgstr "Adelieの構文は、Rustを基にしています。Rustとの主な違�
 #: src/syntax/syntax.md
 msgid "[References](ownership.md#rules-for-borrowing) are checked in the same way as Rust, but there is no syntax for lifetimes such as `'a`. A reference that a function returns is treated as if it refers to all of its arguments."
 msgstr "[参照](ownership.md#借用の規則)は、Rustと同じように検査しますが、`'a`のようなライフタイムの構文はありません。関数が返す参照は、全ての引数を指しているものとして扱います。"
+
+#: src/syntax/syntax.md
+msgid "Arguments can have [names](function.md#named-arguments), as in `area(width: 3, height: 5)`, and parameters can have [default values](function.md#default-values)."
+msgstr "`area(width: 3, height: 5)`のように、引数に[名前](function.md#名前付き引数)を書けます。仮引数には[既定値](function.md#既定値)を指定できます。"
 
 #: src/syntax/syntax.md
 msgid "[Ranges](control.md#for) always show whether they include the end: `0..<5` does not include `5`, and `0..<=5` does. `0..5` and `0..=5` are errors."
@@ -1972,6 +1980,7 @@ msgid "If the value of a variable is never used, it is a compile error, because 
 msgstr "変数の値を1回も使わない場合は、書き間違いの可能性が高いので、コンパイルエラーになります。値を代入するだけでは、使ったことになりません。"
 
 #: src/syntax/variable.md
+#: src/syntax/function.md
 msgid "// 900\n"
 msgstr "// 900\n"
 
@@ -2402,6 +2411,62 @@ msgstr "引数"
 #: src/syntax/function.md
 msgid "A function receives arguments if you specify the names and the types of the parameters."
 msgstr "仮引数名及び型名を指定することで、引数を受け取ることができます。"
+
+#: src/syntax/function.md
+msgid "Named arguments"
+msgstr "名前付き引数"
+
+#: src/syntax/function.md
+msgid "You can write the name of the parameter before an argument. It makes the meaning of numbers and `bool` values clear. No declaration is needed, so it can be used for every function."
+msgstr "引数の前に、仮引数の名前を書けます。数値や`bool`の値の意味が分かりやすくなります。宣言は必要ないので、どの関数でも使えます。"
+
+#: src/syntax/function.md
+msgid "// 1500\n"
+msgstr "// 1500\n"
+
+#: src/syntax/function.md
+msgid "Named arguments can be written in any order. They are evaluated in the order in which you write them"
+msgstr "名前を書いた引数は、好きな順番に並べられます。値は、書いた順番に計算します"
+
+#: src/syntax/function.md
+msgid "Arguments without names are passed in order, and must be written before the named ones"
+msgstr "名前のない引数は、順番に渡します。名前のある引数より前に書く必要があります"
+
+#: src/syntax/function.md
+msgid "The arguments of [closures](closure.md), values of function types, macros, and variants of enums such as `Some(1)` cannot have names"
+msgstr "[クロージャ](closure.md)、関数型の値、マクロ、`Some(1)`のような列挙型の値の引数には、名前を書けません"
+
+#: src/syntax/function.md
+msgid "Default values"
+msgstr "既定値"
+
+#: src/syntax/function.md
+msgid "If you write `=` and a value after the type of a parameter, the argument can be omitted."
+msgstr "仮引数の型の後ろに`=`と値を書くと、引数を省略できるようになります。"
+
+#: src/syntax/function.md
+msgid "\"Alice\""
+msgstr "\"Alice\""
+
+#: src/syntax/function.md
+msgid "// Hello, Alice!\n"
+msgstr "// Hello, Alice!\n"
+
+#: src/syntax/function.md
+msgid "\"Bob\""
+msgstr "\"Bob\""
+
+#: src/syntax/function.md
+msgid "\"Good morning\""
+msgstr "\"Good morning\""
+
+#: src/syntax/function.md
+msgid "// Good morning, Bob!\n"
+msgstr "// Good morning, Bob!\n"
+
+#: src/syntax/function.md
+msgid "\"Carol\""
+msgstr "\"Carol\""
 
 #: src/syntax/function.md
 msgid "Return values"
@@ -3442,10 +3507,43 @@ msgstr "// maybe?\n"
 msgid "\"NG\""
 msgstr "\"NG\""
 
+#: src/syntax/function.md
 #: src/syntax/pattern.md
 #: src/syntax/generics.md
 msgid "\"?\""
 msgstr "\"?\""
+
+#: src/syntax/function.md
+msgid "// Hello, Carol?\n"
+msgstr "// Hello, Carol?\n"
+
+#: src/syntax/function.md
+msgid "\"{greeting}, {name}{mark}\""
+msgstr "\"{greeting}, {name}{mark}\""
+
+#: src/syntax/function.md
+msgid "The value must be one that can be written as a [constant](variable.md#constants). A new value is made for every call, so changing it in the function does not affect the next call"
+msgstr "値には、[定数](variable.md#constants)に書けるものだけを書けます。呼び出すたびに新しい値を作るので、関数の中で変更しても、次の呼び出しには影響しません"
+
+#: src/syntax/function.md
+msgid "The parameters with default values must come after the ones without them. Only a [variadic parameter](#variadic-functions) can follow them"
+msgstr "既定値のある仮引数は、既定値のない仮引数より後ろに書く必要があります。その後ろに書けるのは、[可変長引数](#variadic-functions)だけです"
+
+#: src/syntax/function.md
+msgid "For the functions of a [trait](trait.md), write the default values in the declaration of the trait, not in the `impl`"
+msgstr "[トレイト](trait.md)の関数の既定値は、`impl`ではなく、トレイトの宣言に書きます"
+
+#: src/syntax/function.md
+msgid "The type of the parameter cannot contain a [generic parameter](generics.md)"
+msgstr "仮引数の型に、[型引数](generics.md)を含めることはできません"
+
+#: src/syntax/function.md
+msgid "When you use the function as a [value](#functions-as-values), all the arguments are needed"
+msgstr "関数を[値として使う](#functions-as-values)場合は、全ての引数が必要です"
+
+#: src/syntax/function.md
+msgid "If the value depends on another argument or has to be calculated, receive an `Option`."
+msgstr "他の引数によって値が決まる場合や、計算が必要な場合は、`Option`で受け取ります。"
 
 #: src/syntax/pattern.md
 msgid "Patterns of fields"
@@ -6181,6 +6279,26 @@ msgid "For overloaded methods, the one that fits the types of the arguments is c
 msgstr "オーバーロードされたメソッドは、引数の型に合うものが選ばれます。同じくらい合うメソッドが複数ある場合はエラーになるので、引数を`as`で変換して、どれを呼び出すのかを選んでください。"
 
 #: src/syntax/dotnet-library.md
+msgid "The arguments can have [names](function.md#named-arguments), and the ones that have default values can be omitted. The names are the ones in the documentation of .NET, which start with a lowercase letter."
+msgstr "引数には[名前](function.md#名前付き引数)を書けて、既定値のある引数は省略できます。名前は、.NETのドキュメントにある、小文字で始まるものです。"
+
+#: src/syntax/dotnet-library.md
+msgid "// JsonNode.Parse(string json, JsonNodeOptions? nodeOptions = default, JsonDocumentOptions documentOptions = default)\n"
+msgstr "// JsonNode.Parse(string json, JsonNodeOptions? nodeOptions = default, JsonDocumentOptions documentOptions = default)\n"
+
+#: src/syntax/dotnet-library.md
+msgid "\"[1, 2]\""
+msgstr "\"[1, 2]\""
+
+#: src/syntax/dotnet-library.md
+msgid "// [1,2]\n"
+msgstr "// [1,2]\n"
+
+#: src/syntax/dotnet-library.md
+msgid "\"7\""
+msgstr "\"7\""
+
+#: src/syntax/dotnet-library.md
 msgid "Creating objects"
 msgstr "オブジェクトの作成"
 
@@ -6675,10 +6793,6 @@ msgid "Calling extension methods like `v.Select(..)`. Write `Enumerable::Select(
 msgstr "拡張メソッドの、`v.Select(..)`のような呼び出し方。`Enumerable::Select(&v, ..)`と書きます"
 
 #: src/syntax/dotnet-library.md
-msgid "Omitting optional arguments. Write all arguments"
-msgstr "省略可能な引数の省略。全ての引数を書きます"
-
-#: src/syntax/dotnet-library.md
 msgid "Inheriting classes, and implementing interfaces"
 msgstr "クラスの継承と、インターフェイスの実装"
 
@@ -7031,9 +7145,14 @@ msgstr "'('"
 msgid "')'"
 msgstr "')'"
 
+#: src/syntax/dotnet-library.md
 #: src/sample/calculator.md
 msgid "'0'"
 msgstr "'0'"
+
+#: src/syntax/dotnet-library.md
+msgid "// 007\n"
+msgstr "// 007\n"
 
 #: src/sample/calculator.md
 msgid "'9'"
