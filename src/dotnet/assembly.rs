@@ -367,6 +367,30 @@ impl Assemblies {
             .collect()
     }
 
+    /// 名前空間`namespace`の中にある、型と名前空間の名前。`namespace`が空の場合は、最も外側にあるもの
+    pub fn names_in(&self, namespace: &str) -> HashSet<String> {
+        let prefix = match namespace {
+            "" => String::new(),
+            namespace => format!("{namespace}."),
+        };
+        let mut names = HashSet::new();
+        // 名前空間の外にある型は、自作のアセンブリにしかない
+        let framework = if namespace.is_empty() {
+            &self.core
+        } else {
+            self.all()
+        };
+        for index in [&self.linked, framework] {
+            let types = index.types.keys().map(|full| strip_arity(full));
+            let types = types.filter_map(|full| full.strip_prefix(&prefix));
+            names.extend(types.filter(|name| !name.contains('.')));
+            let inner = index.namespaces.iter();
+            let inner = inner.filter_map(|full| full.strip_prefix(&prefix)?.split('.').next());
+            names.extend(inner);
+        }
+        names.into_iter().map(str::to_string).collect()
+    }
+
     /// `outer`の中にある型
     pub fn find_nested(&self, outer: TypeId, name: &str) -> Option<TypeId> {
         let assembly = &self.list[outer.assembly];
@@ -379,6 +403,17 @@ impl Assemblies {
                 row: *nested,
             })
             .find(|id| self.def(*id).name == name && self.def(*id).is_nested_public())
+    }
+
+    /// `outer`の中にある型の、型引数の数を除いた名前
+    pub fn nested_names(&self, outer: TypeId) -> impl Iterator<Item = &str> {
+        let assembly = &self.list[outer.assembly];
+        let nested = assembly.nested().iter();
+        nested
+            .filter(move |(row, _)| *row == outer.row)
+            .map(move |(_, row)| TypeId { row: *row, ..outer })
+            .filter(|id| self.def(*id).is_nested_public())
+            .map(|id| strip_arity(self.def(id).name))
     }
 
     /// `outer`の中にある、型引数の数を除いた名前が`name`の型

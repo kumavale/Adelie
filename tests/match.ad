@@ -279,7 +279,7 @@ fn main() {
     match swap(Pair { first: 1, second: "a" }) {
         Pair { first: a, second: b } => { assert_eq!(a, "a"); assert_eq!(b, 1); }
     }
-    assert!(match DateTime::.ctor(2020, 1, 2) { DateTime { .. } => true });
+    assert!(match DateTime(2020, 1, 2) { DateTime { .. } => true });
     assert_eq!(day(DayOfWeek::Sunday) + day(DayOfWeek::Monday), "restwork");
 
     // 途中で抜ける分岐

@@ -13,14 +13,17 @@ use crate::analysis::typing::value::typing_lang_new;
 use crate::error::{Location, Result, e0000, e0013, e0014, e0029};
 use crate::program::Program;
 use crate::program::callee::{Callee, CalleeCell, DELEGATE_METHOD, Variadic};
+use crate::program::class::Class;
 use crate::program::member::all_vec_methods;
-use crate::program::object::SymbolTable;
+use crate::program::object::{Object, SymbolTable};
+use crate::program::resolve::suggest::NameUse;
 use crate::program::resolve::{Def, NameKind, wrong_arity};
 use crate::program::traits::send::{into_sent, suggest_sent};
 use crate::program::types::{RRType, Type, TypeParam};
 use crate::syntax::ast::{Access, Builtin, Node, Path};
 use crate::syntax::token::{Delimiter, Token};
 use std::cell::RefCell;
+use std::rc::Rc;
 
 /// e.g. `(i32, string)`
 pub(super) fn describe_params(params: &[RRType]) -> String {
@@ -402,6 +405,42 @@ pub(super) fn report_vec_method(at: Location, path: &Path) -> bool {
     true
 }
 
+/// `P(..)`のように、関数ではない構造体`cl`を呼び出した場合の、値を作る方法。`name`は、書いた名前
+fn how_to_create(p: &Program, name: &str, cl: &Class) -> Option<String> {
+    let is_visible =
+        |field: &Rc<RefCell<Object>>| field.borrow().vis.is_visible_from(&p.current_mod.borrow());
+    if cl.lang.is_some() || cl.find_fn("new").is_some() {
+        Some(format!("call its function `new`: `{name}::new(..)`"))
+    } else if cl.variants.is_none() && cl.fields().iter().all(is_visible) {
+        Some(format!("write the names of its fields: `{name} {{ .. }}`"))
+    } else {
+        None
+    }
+}
+
+/// Rustのように`T::new(..)`と書いた場合に、値を作る方法を案内する。`argc`は、引数の数
+fn suggest_constructor(p: &Program, path: &Path, argc: usize) -> Option<String> {
+    let mut owner = path.clone();
+    if path.base.is_some() || owner.segments.pop()? != "new" || owner.segments.is_empty() {
+        return None;
+    }
+    owner
+        .generics
+        .retain(|(index, _)| *index < owner.segments.len());
+    let name = owner.segments.join("::");
+    if let Ok(Def::Class(cl)) = p.find_def(&owner, NameKind::Type)
+        && cl.borrow().reference.is_none()
+    {
+        return how_to_create(p, &name, &cl.borrow());
+    }
+    let constructor = p.constructor_path(&owner)?;
+    let def = p.find_def(&constructor, NameKind::Value).ok()?;
+    let mut constructors = p.callees(&constructor, &def)?.into_iter();
+    constructors.find(|func| func.params.len() == argc)?;
+    let args = if argc == 0 { "" } else { ".." };
+    Some(format!("write `{name}({args})` to create the object"))
+}
+
 /// 関数や、型に属する関数の呼び出し
 pub(super) fn typing_call(
     token: &[Token],
@@ -429,15 +468,35 @@ pub(super) fn typing_call(
             .ok_or_else(|| e0013(p.at(token), path.name()))?,
         Err(_) if report_vec_method(p.at(token), path) => return Err(()),
         Err(e) => {
-            e.report(p.at(token), |at, class| match class {
+            let ty = p.find_def(path, NameKind::Type);
+            // 型を呼び出していて、その型が使えないか、取り込んでいない場合は、型について報告する
+            let e = match &ty {
+                Err(of_type) if e.is_unknown_name() && of_type.is_helpful() => of_type.clone(),
+                _ => e,
+            };
+            let not_found = |at: Location, class: Option<String>| match class {
+                Some(class) if path.is_constructor() => {
+                    e0000(at, &format!("`{class}` has no public constructor"));
+                }
                 Some(class) => e0014(at, path.name(), &class),
                 None => e0013(at, path.name()),
+            };
+            let e = e.with_help(p.explain_value(path, NameUse::Call));
+            e.report(p.at(token), not_found, || {
+                suggest_constructor(p, path, args.len())
+                    .or_else(|| p.suggest_name(path, NameUse::Call))
+                    .or_else(|| p.suggest_name(path, NameUse::Type))
             });
             if let [name] = &path.segments[..]
                 && Builtin::from_name(name).is_some()
             {
                 p.at(token)
                     .help(&format!("use `!` to call the macro: `{name}!(..)`"));
+            }
+            if let Ok(Def::Class(cl)) = ty
+                && let Some(help) = how_to_create(p, &path.segments.join("::"), &cl.borrow())
+            {
+                p.at(token).help(&help);
             }
             return Err(());
         }
@@ -446,15 +505,11 @@ pub(super) fn typing_call(
         return typing_method_as_function(token, st, p, candidates, path, args, callee);
     }
     candidates.retain(|candidate| candidate.is_static);
-    let candidates = specify_type_args(
-        p.at(token),
-        path.name(),
-        candidates,
-        path.generics_from_end(0),
-    )?;
+    let name = path.shown_name();
+    let candidates = specify_type_args(p.at(token), name, candidates, path.generics_from_end(0))?;
     let func = callee
         .borrow_mut()
-        .insert(typing_args(token, st, p, path.name(), candidates, args)?)
+        .insert(typing_args(token, st, p, name, candidates, args)?)
         .clone();
     Ok(func.result_type())
 }

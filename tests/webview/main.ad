@@ -32,7 +32,7 @@ fn main() {
     window.command("throw", |n: i32| 10 / n);
     window.command("surrogate", |_: ()| "a" + System::Convert::ToChar(55357).ToString());
     window.command("dialog", |_: ()| {
-        let dialog = Form::.ctor();
+        let dialog = Form();
         dialog.add_Shown(|_, _| dialog.Close());
         dialog.ShowDialog();
     });

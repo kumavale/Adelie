@@ -64,8 +64,8 @@ struct Form1 {
 impl Form1 {
     fn new() -> Form1 {
         Form1 {
-            form: System::Windows::Forms::Form::.ctor(),
-            button: System::Windows::Forms::Button::.ctor(),
+            form: System::Windows::Forms::Form(),
+            button: System::Windows::Forms::Button(),
         }
     }
     fn Text(&mut self, text: string) { self.form.set_Text(text) }
@@ -86,14 +86,14 @@ fn main() {
 
 fn same_names() {
     use System::Windows::Forms::{ComboBox, ListBox};
-    let list_box = ListBox::.ctor();
+    let list_box = ListBox();
     let items: ListBox::ObjectCollection = list_box.get_Items();
     items.Add("a");
     items.Add("b");
-    let combo_box = ComboBox::.ctor();
+    let combo_box = ComboBox();
     let combo_items: ComboBox::ObjectCollection = combo_box.get_Items();
     combo_items.Add("c");
     assert_eq!((2, 1), (items.get_Count(), combo_items.get_Count()));
-    let copied = ListBox::ObjectCollection::.ctor(list_box, items);
+    let copied = ListBox::ObjectCollection(list_box, items);
     assert_eq!(2, copied.get_Count());
 }

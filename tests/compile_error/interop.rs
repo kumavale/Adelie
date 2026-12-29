@@ -37,12 +37,12 @@ fn duplicated_values() {
             "Option<S>",
         ),
         (
-            "let d = Dictionary::<string, Vec<i32>>::.ctor();",
+            "let d = Dictionary::<string, Vec<i32>>();",
             "use `Vec<i32>` in `Dictionary` of .NET",
             "Vec<i32>",
         ),
         (
-            "let l = System::Lazy::.ctor(|| s());",
+            "let l = System::Lazy(|| s());",
             "use `S` in `Lazy` of .NET",
             "S",
         ),
@@ -102,7 +102,7 @@ fn duplicated_values() {
 #[test]
 fn duplicated_help() {
     check_main(
-        "let d = Dictionary::<string, P>::.ctor();",
+        "let d = Dictionary::<string, P>();",
         &["help: add `#[derive(Copy)]` to `P`", "test.ad:3:21"],
     );
     check_main(
@@ -110,7 +110,7 @@ fn duplicated_help() {
         &["help: add `#[derive(Copy)]` to `P`"],
     );
     check_main(
-        "let d = Dictionary::<string, S>::.ctor();",
+        "let d = Dictionary::<string, S>();",
         &["help: use `std::collections::HashMap` instead"],
     );
     check_main(
@@ -132,7 +132,7 @@ fn duplicated_help() {
 /// .NETのオブジェクトに入れたクロージャは、取り出した時に、参照を使っている値を変えることができない
 #[test]
 fn stored_closures() {
-    let functions = "let mut v = Vec::from([1]); let functions = Dictionary::<i32, fn()>::.ctor();";
+    let functions = "let mut v = Vec::from([1]); let functions = Dictionary::<i32, fn()>();";
     let used = "let p = &v[0]; functions.get_Item(1)(); println!(*p);";
     let expect = &[
         "error: the closure cannot change `v` because it is borrowed",
@@ -145,14 +145,14 @@ fn stored_closures() {
         "let add = || functions.Add(1, || v[0] = 9); add();",
         "let add = |f: fn()| functions.Add(1, f); add(|| v[0] = 9);",
         "fn add(functions: Dictionary<i32, fn()>, f: fn()) { functions.Add(1, f); } add(functions, || v[0] = 9);",
-        "let all = Dictionary::.ctor(); all.Add('a', functions); all.get_Item('a').Add(1, || v[0] = 9);",
+        "let all = Dictionary(); all.Add('a', functions); all.get_Item('a').Add(1, || v[0] = 9);",
     ] {
         check_main(&format!("{functions} {store} {used}"), expect);
     }
     for stmts in [
         "let mut v = Vec::from([1]); let o = (|| v[0] = 9) as Object; let p = &v[0]; (o as fn())(); println!(*p);",
-        "let mut v = Vec::from([1]); let list = System::Collections::ArrayList::.ctor(); list.Add(|| v[0] = 9); let p = &v[0]; (list.get_Item(0) as fn())(); println!(*p);",
-        "let mut v = 1; let lazy = System::Lazy::.ctor(|| { v += 1; v }); let p = &v; println!(lazy.get_Value()); println!(*p);",
+        "let mut v = Vec::from([1]); let list = System::Collections::ArrayList(); list.Add(|| v[0] = 9); let p = &v[0]; (list.get_Item(0) as fn())(); println!(*p);",
+        "let mut v = 1; let lazy = System::Lazy(|| { v += 1; v }); let p = &v; println!(lazy.get_Value()); println!(*p);",
         "let mut v = 1; let q = Enumerable::Select(Enumerable::Range(0, 3), |x| { v += x; v }); let p = &v; for x in q { println!(x); } println!(*p);",
     ] {
         check_main(stmts, expect);
@@ -160,7 +160,7 @@ fn stored_closures() {
     // 呼び出す関数の中では、引数のオブジェクトに、参照の先を使うものを入れられない
     check(
         &format!(
-            "{TYPES}\nfn f(d: Dictionary<i32, fn()>, v: &Vec<i32>) {{ let mut it = v.iter(); d.Add(1, || println!(it.next().is_some())); }}\nfn main() {{ f(Dictionary::.ctor(), &Vec::new()); }}"
+            "{TYPES}\nfn f(d: Dictionary<i32, fn()>, v: &Vec<i32>) {{ let mut it = v.iter(); d.Add(1, || println!(it.next().is_some())); }}\nfn main() {{ f(Dictionary(), &Vec::new()); }}"
         ),
         &["a closure that uses an iterator over a reference cannot be used after the function"],
     );
@@ -200,7 +200,7 @@ fn lazy_collections() {
             "e",
         ),
         (
-            "let d = Dictionary::<char, IEnumerable<i32>>::.ctor(); d.Add('a', &v); v.push(3); println!(Enumerable::Count(d.get_Item('a')));",
+            "let d = Dictionary::<char, IEnumerable<i32>>(); d.Add('a', &v); v.push(3); println!(Enumerable::Count(d.get_Item('a')));",
             "d",
         ),
         (

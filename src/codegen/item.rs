@@ -2,6 +2,7 @@
 
 use crate::analysis::borrow::check_borrows;
 use crate::analysis::flow::{Check, check_flow};
+use crate::analysis::object::expand_objects;
 use crate::analysis::typing::closure::closure_returns_unit;
 use crate::analysis::typing::infer::infer_function;
 use crate::analysis::typing::try_op::Fallible;
@@ -511,7 +512,7 @@ pub(super) fn gen_function(program: &Program, func: &Function, name: String) -> 
         && func.rettype.is_type(&Type::Unit);
 
     begin_function(program);
-    let mut body = func.statements.clone();
+    let mut body = func.statements.borrow().clone();
     let rettype = program.with_body(|| {
         if is_entrypoint {
             push_il_call_runtime(program.at(func.token), program, "init_console", &[])?;
@@ -614,6 +615,8 @@ pub(super) fn check_function(program: &Program, func: &Function) -> Option<()> {
     let err_count = program.errors.borrow().err_count();
     let count_errors = || program.errors.borrow().err_count() - err_count;
     let result = || (count_errors() == 0).then_some(());
+    expand_objects(program, func);
+    result()?;
     check_flow(program, func, Check::Assignment);
     result()?;
     program.closure_errors.set(0);

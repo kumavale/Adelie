@@ -8,6 +8,7 @@ use crate::program::traits::send::{calls_on_thread, into_sent};
 use crate::program::traits::{Bound, TraitDef, interface_head};
 use crate::program::types::{RRType, Type, TypeArgs};
 use crate::standard::{STD_MODULE, is_std};
+use crate::syntax::ast::CONSTRUCTOR;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
@@ -100,6 +101,9 @@ pub struct Callee {
     pub is_external: bool,
     /// `Vec::new`のように、中身がコンパイラにある型の値を作る関数の場合は、その型
     pub lang: Option<LangType>,
+    /// 値を作る時にだけ設定できる、C#の`init`のプロパティに書き込むメソッドの場合は、その印になる型。
+    /// ILでは、戻り値の型に付ける
+    pub init: Option<Type>,
 }
 
 /// 条件のある関数の呼び出し
@@ -207,6 +211,7 @@ impl Callee {
             function: Some(FunctionId::new(func)),
             is_external: func.is_external(),
             lang: None,
+            init: None,
         };
         callee.instantiate(
             func.generics
@@ -252,8 +257,17 @@ impl Callee {
     /// 中身がコンパイラにある型の値を作る、`name`という名前の関数。`ty`は作る値の型
     pub fn lang(lang: LangType, name: &str, ty: Type) -> Self {
         Callee {
-            owner: None,
             name: name.to_string(),
+            lang: Some(lang),
+            ..Callee::constructor(ty)
+        }
+    }
+
+    /// 引数を受け取らずに、`ty`型の値を作る関数
+    pub fn constructor(ty: Type) -> Self {
+        Callee {
+            owner: None,
+            name: CONSTRUCTOR.to_string(),
             params: vec![],
             takes_location: false,
             rettype: RRType::new(ty),
@@ -270,7 +284,8 @@ impl Callee {
             extends: None,
             function: None,
             is_external: false,
-            lang: Some(lang),
+            lang: None,
+            init: None,
         }
     }
 
@@ -296,6 +311,7 @@ impl Callee {
             function: None,
             is_external: false,
             lang: None,
+            init: None,
         }
     }
 
@@ -477,11 +493,16 @@ impl Callee {
 
     /// ILでの戻り値の型。型引数は、番号で表す
     pub fn to_il_rettype(&self) -> String {
-        self.declared
+        let rettype = self
+            .declared
             .as_ref()
             .map_or(&self.rettype, |declared| &declared.rettype)
             .get_type()
-            .to_il_rettype()
+            .to_il_rettype();
+        match &self.init {
+            Some(init) => format!("{rettype} modreq({})", init.to_il_owner()),
+            None => rettype,
+        }
     }
 
     /// 呼び出した後で、スタックに戻り値が残るか。戻り値の型引数が`()`になった場合は、`()`型の値が残る

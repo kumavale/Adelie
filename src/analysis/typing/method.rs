@@ -1,19 +1,22 @@
 //! メソッドの呼び出し
 
 use crate::analysis::typing::call::{is_callable, specify_type_args, typing_args};
-use crate::analysis::typing::closure::{infer_closures, infer_default_delegate};
+use crate::analysis::typing::closure::{
+    delegate_signature, infer_closures, infer_default_delegate,
+};
 use crate::analysis::typing::infer::{check_known, type_inference, type_inference_both};
 use crate::analysis::typing::try_op::Fallible;
 use crate::analysis::typing::{declare_temporary, typing};
-use crate::error::{Result, e0000, e0012, e0014, e0029, e0031};
+use crate::error::{Location, Result, e0000, e0012, e0014, e0029, e0031};
 use crate::program::Program;
 use crate::program::callee::{Callee, CalleeCell, DELEGATE_METHOD, Derefs};
 use crate::program::member::VEC_METHODS;
-use crate::program::object::SymbolTable;
+use crate::program::object::{Object, SymbolTable, ignored_name};
+use crate::program::resolve::suggest::NameUse;
 use crate::program::resolve::wrong_arity;
 use crate::program::traits::StdTrait;
 use crate::program::types::{Float, FnKind, Numeric, RRType, RefKind, Type};
-use crate::syntax::ast::{Access, Node, Path};
+use crate::syntax::ast::{Access, Node, NodeKind, Path};
 use crate::syntax::token::Token;
 use std::cell::RefCell;
 
@@ -76,7 +79,26 @@ pub(super) fn typing_method_as_function(
     if candidates[0].of_trait.is_some() || candidates[0].is_extension() {
         return typing_candidates(token, st, p, candidates, method, args, callee);
     }
-    typing_method_call(token, st, p, receiver_ty.auto_deref(), method, args, callee)
+    let owner = receiver_ty.auto_deref();
+    let rettype = typing_method_call(token, st, p, owner.clone(), method, args, callee)?;
+    check_init(p.at(token), &owner.get_type(), callee)?;
+    Ok(rettype)
+}
+
+/// `init`のプロパティには、値を作る時にだけ書き込める。`owner`は、メソッドを呼び出す値の型
+fn check_init(at: Location, owner: &Type, callee: &CalleeCell) -> Result<()> {
+    let callee = callee.borrow();
+    let Some(func) = callee.as_ref().filter(|func| func.init.is_some()) else {
+        return Ok(());
+    };
+    let name = func.name.trim_start_matches("set_");
+    e0000(
+        at,
+        &format!("`{name}` can be set only when the object is created"),
+    );
+    let owner = owner.clone().into_owned();
+    at.help(&format!("write it in `{{ }}`: `{owner} {{ {name}: .. }}`"));
+    Err(())
 }
 
 /// 呼び出すメソッドの、呼び出す場所での書き方
@@ -135,6 +157,8 @@ pub(super) fn typing_method(
     derefs: &Derefs,
 ) -> Result<RRType> {
     let is_place = expr.place_test();
+    let is_creating =
+        matches!(&expr.kind, NodeKind::Variable { obj } if obj.borrow().is_created_object());
     // メソッドを使えない理由は、`typing_method_call`で報告する
     let has_method = |ty: &RRType| {
         p.find_methods(ty, method.ident, method.scope)
@@ -154,6 +178,9 @@ pub(super) fn typing_method(
         Some(p.last_temporary())
     };
     let rettype = typing_method_call(token, st, p, ty.clone().auto_deref(), method, args, callee)?;
+    if !is_creating {
+        check_init(p.at(token), &ty.get_type().auto_deref(), callee)?;
+    }
     // トレイトのメソッドは、`&self`の場合は、参照型の値でもアドレスを受け取る
     if let Some(name) = temporary
         && callee
@@ -259,7 +286,7 @@ pub(super) fn typing_method_call(
                 if ident == "drop" && matches!(ty, Type::Owned(_)) {
                     p.at(token)
                         .help("write `drop(x)` to dispose of the value early");
-                } else if let Some(help) = help {
+                } else if let Some(help) = p.suggest_other_method(ty, ident, scope).or(help) {
                     p.at(token).help(&help);
                 } else if p
                     .find_field(ty, ident)
@@ -278,6 +305,8 @@ pub(super) fn typing_method_call(
                     && let Err(message) = p.library()
                 {
                     p.at(token).help(message);
+                } else if let Some(help) = p.suggest_member(ty, ident, NameUse::Call, scope) {
+                    p.at(token).help(&help);
                 }
                 return Err(());
             }
@@ -327,11 +356,43 @@ fn typing_candidates(
         ident, generics, ..
     } = method;
     let candidates = specify_type_args(p.at(token), ident, candidates, generics)?;
+    if ident.starts_with("add_")
+        && let ([event], [handler]) = (&candidates[..], &args[..])
+    {
+        complete_handler(p, event, handler);
+    }
     let func = callee
         .borrow_mut()
         .insert(typing_args(token, st, p, ident, candidates, args)?)
         .clone();
     Ok(func.result_type())
+}
+
+/// .NETのイベントに加えるクロージャは、引数を使わない場合に、`|| ..`と書ける。省略した仮引数を、`event`に合わせて加える
+fn complete_handler(p: &Program, event: &Callee, handler: &Node) {
+    let NodeKind::Lambda { name } = &handler.kind else {
+        return;
+    };
+    let closure = p.find_closure(name);
+    let Type::Closure(params, rettype) = closure.ty.get_type() else {
+        return;
+    };
+    if !event.is_foreign() || !params.is_empty() {
+        return;
+    }
+    let Some(Ok(delegate)) = (event.params.first()).map(|ty| delegate_signature(p, &ty.get_type()))
+    else {
+        return;
+    };
+    let params = (1..=delegate.params.len())
+        .map(|offset| {
+            let ty = RRType::new(Type::Unknown);
+            let param = Object::new_param(ignored_name(), offset, ty.clone(), false);
+            closure.func.symbol_table.borrow_mut().push(param);
+            ty
+        })
+        .collect();
+    closure.ty.set_type(Type::Closure(params, rettype));
 }
 
 /// 型の決まっていない数値リテラルのメソッドを呼び出す場合の、候補。

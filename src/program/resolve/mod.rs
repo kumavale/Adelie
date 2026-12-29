@@ -11,6 +11,7 @@
 
 pub mod named_type;
 mod resolver;
+pub mod suggest;
 
 use crate::error::{Location, count_noun, e0000, e0005, e0031, e0032, supplied};
 use crate::program::Program;
@@ -22,10 +23,11 @@ use crate::program::library::member::StaticField;
 use crate::program::namespace::{FOREIGN_MODULE, Import, Module, NameSpace, Visibility, is_block};
 use crate::program::object::EnumObject;
 use crate::program::resolve::resolver::{Resolver, find_own_item};
+use crate::program::resolve::suggest::{NameUse, suggest_type};
 use crate::program::traits::TraitDef;
 use crate::program::types::{RRType, Type};
 use crate::standard::{STD_MODULE, is_std};
-use crate::syntax::ast::Path;
+use crate::syntax::ast::{CONSTRUCTOR, Path};
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -85,8 +87,8 @@ impl Def<'_> {
             (Def::LibraryType(l), Def::LibraryType(r)) => l == r,
             (Def::LibraryFn(l, lname), Def::LibraryFn(r, rname)) => l == r && lname == rname,
             (Def::StaticField(l), Def::StaticField(r)) => l == r,
-            (Def::Trait(l), Def::Trait(r)) => Rc::ptr_eq(l, r),
-            (Def::Alias(l), Def::Alias(r)) => Rc::ptr_eq(l, r),
+            (Def::Trait(l), Def::Trait(r)) => std::ptr::addr_eq(Rc::as_ptr(l), Rc::as_ptr(r)),
+            (Def::Alias(l), Def::Alias(r)) => std::ptr::addr_eq(Rc::as_ptr(l), Rc::as_ptr(r)),
             _ => false,
         }
     }
@@ -220,7 +222,7 @@ impl<'a> Found<'a> {
     }
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 enum Cause {
     /// パスの最後の名前が見つからない。型の中を探した場合は、その型の名前
     NotFound(Option<String>),
@@ -236,16 +238,41 @@ enum Cause {
     Cyclic,
 }
 
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct ResolveError {
     cause: Cause,
     help: Option<String>,
 }
 
 impl ResolveError {
-    /// `not_found`は、パスの最後の名前が見つからない場合のエラーを報告する関数
+    /// どこにもない名前で、案内することもないか。型の中を探した場合は含まない
+    pub fn is_unknown_name(&self) -> bool {
+        self.cause == Cause::NotFound(None) && self.help.is_none()
+    }
+
+    /// 名前を使えない理由か、使う方法が分かっているか
+    pub fn is_helpful(&self) -> bool {
+        self.help.is_some() || !matches!(self.cause, Cause::NotFound(_))
+    }
+
+    /// 名前が見つからない場合の案内を、`help`に変える
+    pub fn with_help(self, help: Option<String>) -> Self {
+        match self.cause {
+            Cause::NotFound(_) if help.is_some() => ResolveError { help, ..self },
+            _ => self,
+        }
+    }
+
+    /// `not_found`は、パスの最後の名前が見つからない場合のエラーを報告する関数。
+    /// `suggest`は、他に案内することがない場合に、似ている名前などを探す関数
     #[track_caller]
-    pub fn report(self, at: Location, not_found: impl FnOnce(Location, Option<String>)) {
+    pub fn report(
+        self,
+        at: Location,
+        not_found: impl FnOnce(Location, Option<String>),
+        suggest: impl FnOnce() -> Option<String>,
+    ) {
+        let is_missing = matches!(self.cause, Cause::NotFound(_) | Cause::Other(_));
         match self.cause {
             Cause::NotFound(class) => not_found(at, class),
             Cause::Other(message) | Cause::Ambiguous(message) => {
@@ -255,7 +282,7 @@ impl ResolveError {
             Cause::InvalidImport | Cause::Cyclic if at.any_deny() => return,
             Cause::InvalidImport | Cause::Cyclic => not_found(at, None),
         }
-        if let Some(help) = self.help {
+        if let Some(help) = (self.help).or_else(|| is_missing.then(suggest).flatten()) {
             at.help(&help);
         }
     }
@@ -315,14 +342,42 @@ impl<'a> Program<'a> {
                      declare `{}` again",
                     path.segments[0]
                 )),
+                NameKind::Type if let Some(help) = suggest_type(&path.segments) => Some(help),
                 _ => self.suggest_import(&path.scope, &path.segments[0], kind),
             };
             ResolveError {
                 cause,
                 help: help
                     .or_else(|| self.explain_missing_library(&path.segments))
-                    .or_else(|| self.suggest_nested_class(path.name())),
+                    .or_else(|| {
+                        let is_last = |index| index + 1 == path.segments.len();
+                        self.suggest_nested_class(path.name())
+                            .filter(|_| self.find_missing(path, NameUse::Type).is_some_and(is_last))
+                    }),
             }
+        })
+    }
+
+    /// `path`が指すものがあるか。見えないものや、1つに決まらないものも含む
+    pub fn has_name(&self, path: &Path, kind: NameKind) -> bool {
+        !matches!(self.lookup(path, kind), Err((Cause::NotFound(_), _)))
+    }
+
+    /// `path`が、.NETのクラスか構造体か、その別名の場合は、コンストラクタを指すパス。
+    /// 使えない型の場合も、その理由を、コンストラクタを探す時に報告する
+    pub fn constructor_path(&self, path: &Path) -> Option<Path> {
+        if path.base.is_some() {
+            return None;
+        }
+        let mut resolver = Resolver::new(self);
+        let is_foreign = match resolver.resolve(path, NameKind::Type) {
+            Ok(found) => resolver.is_foreign_type(&found.def),
+            Err(cause) => matches!(cause, Cause::Other(_)),
+        };
+        is_foreign.then(|| {
+            let mut path = path.clone();
+            path.segments.push(CONSTRUCTOR.to_string());
+            path
         })
     }
 
@@ -561,7 +616,10 @@ impl<'a> Program<'a> {
         if let Some((at, path)) = invalid.first()
             && !at.any_deny()
         {
-            e0032(*at, path, None);
+            e0032(*at, &path.segments.join("::"), None);
+            if let Some(help) = self.suggest_name(path, NameUse::Import) {
+                at.help(&help);
+            }
         }
     }
 
@@ -569,7 +627,7 @@ impl<'a> Program<'a> {
     fn check_imports_in<'s>(
         &'s self,
         module: &Module<'a>,
-        invalid: &mut Vec<(Location<'s>, String)>,
+        invalid: &mut Vec<(Location<'s>, Path)>,
     ) {
         let module = module.borrow();
         let mut imported: Vec<(&str, NameKind)> = vec![];
@@ -578,9 +636,10 @@ impl<'a> Program<'a> {
             let mut report = |cause| {
                 let path = import.path.segments.join("::");
                 let help = match cause {
-                    Cause::NotFound(_) | Cause::Other(_) | Cause::Ambiguous(_) => {
-                        self.explain_missing_library(&import.path.segments)
-                    }
+                    Cause::NotFound(_) | Cause::Other(_) => self
+                        .explain_missing_library(&import.path.segments)
+                        .or_else(|| self.suggest_name(&import.path, NameUse::Import)),
+                    Cause::Ambiguous(_) => self.explain_missing_library(&import.path.segments),
                     _ => None,
                 };
                 match cause {
@@ -595,7 +654,7 @@ impl<'a> Program<'a> {
                         e0032(at, &path, Some(&message))
                     }
                     Cause::Private(item) => e0031(at, &item),
-                    Cause::InvalidImport => invalid.push((at, path)),
+                    Cause::InvalidImport => invalid.push((at, import.path.clone())),
                 }
                 if let Some(help) = help {
                     at.help(&help);

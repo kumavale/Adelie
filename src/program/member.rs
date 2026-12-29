@@ -80,7 +80,7 @@ fn new_field(field: Field) -> Rc<RefCell<Object>> {
 
 impl<'a> Program<'a> {
     /// `ty`型の定義
-    fn find_classes(&self, ty: &Type) -> Vec<Rc<RefCell<Class<'a>>>> {
+    pub fn find_classes(&self, ty: &Type) -> Vec<Rc<RefCell<Class<'a>>>> {
         match ty {
             // 同じ.NETの型の一部を、別々のモジュールに書いてもよい
             Type::Class(kind, dll @ Some(_), path, name, ..)
@@ -376,8 +376,14 @@ impl<'a> Program<'a> {
 
     /// `enum`か、言語に組み込まれている型の`impl`にある、`ident`という名前の関数を探す
     pub fn find_extension(&self, ty: &Type, ident: &str) -> Option<&Rc<Function<'a>>> {
+        self.extensions_of(ty)
+            .find_map(|im| im.functions.find(ident))
+    }
+
+    /// `enum`か、言語に組み込まれている型の`impl`
+    pub fn extensions_of(&self, ty: &Type) -> impl Iterator<Item = &Impl<'a>> {
         let name = ty.dotnet_name();
-        let is_extended = |im: &&Impl| {
+        let is_extended = move |im: &&Impl| {
             let self_ty = im.self_ty.get_type();
             // まだ決まっていない数値リテラルの型は、`i32`や`f64`として扱う
             if name.is_some() {
@@ -390,10 +396,7 @@ impl<'a> Program<'a> {
                 }
             }
         };
-        self.extensions
-            .iter()
-            .filter(is_extended)
-            .find_map(|im| im.functions.find(ident))
+        self.extensions.iter().filter(is_extended)
     }
 
     /// `ty`型のフィールドを、基底クラスも含めて探す。フィールドを持つクラスの型も返す

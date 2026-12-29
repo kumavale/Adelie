@@ -158,7 +158,7 @@ pub fn to_string<T: ToJson>(value: &T) -> string {
 
 /// Converts a value to JSON with line breaks and indentation.
 pub fn to_string_pretty<T: ToJson>(value: &T) -> string {
-    let out = StringBuilder::.ctor();
+    let out = StringBuilder();
     value.to_json().write(out, true, 0);
     out.ToString()
 }
@@ -256,7 +256,7 @@ impl Value {
 
 impl Display for Value {
     fn to_string(&self) -> string {
-        let out = StringBuilder::.ctor();
+        let out = StringBuilder();
         self.write(out, false, 0);
         out.ToString()
     }
@@ -302,7 +302,7 @@ impl Send for Object {}
 impl Object {
     /// Creates an empty object.
     pub fn new() -> Object {
-        Object { members: Dictionary::.ctor() }
+        Object { members: Dictionary() }
     }
 
     /// Returns the number of the values.

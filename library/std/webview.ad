@@ -124,11 +124,9 @@ impl Window {
         }
         Application::SetHighDpiMode(HighDpiMode::PerMonitorV2);
         Application::EnableVisualStyles();
-        let form = Form::.ctor();
-        form.set_Text(identifier);
-        form.set_StartPosition(FormStartPosition::CenterScreen);
+        let form = Form { Text: identifier, StartPosition: FormStartPosition::CenterScreen };
         let handle = Handle { form: Shared::leak(form), view: native::webview_new() };
-        Window { identifier, assets, size: Size::.ctor(800, 600), commands: Dictionary::.ctor(), handle }
+        Window { identifier, assets, size: Size(800, 600), commands: Dictionary(), handle }
     }
 
     /// Sets the text of the title bar.
@@ -137,7 +135,7 @@ impl Window {
     /// Sets the size of the content. The unit is a pixel at the display scale of 100%.
     pub fn set_size(&mut self, #[caller_location] location: string, width: i32, height: i32) {
         if width <= 0 || height <= 0 { rt::begin_panic("the size of a window must be positive", location); }
-        self.size = Size::.ctor(width, height);
+        self.size = Size(width, height);
     }
 
     /// Lets scripts call `f` with `invoke(name, args)`.
@@ -404,7 +402,7 @@ fn respond(assets: &Dir, view: System::Object, url: string, request: System::Obj
 
 /// `url`が指す、埋め込んだファイルのパス
 fn asset_path(url: string) -> string {
-    let path = System::Uri::UnescapeDataString(System::Uri::.ctor(url).get_AbsolutePath()).Substring(1);
+    let path = System::Uri::UnescapeDataString(System::Uri(url).get_AbsolutePath()).Substring(1);
     if path.is_empty() || path.ends_with("/") { path + "index.html" } else { path }
 }
 

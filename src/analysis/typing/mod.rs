@@ -36,6 +36,7 @@ use crate::analysis::typing::value::{
 use crate::error::{Result, e0000};
 use crate::program::Program;
 use crate::program::object::{Object, ObjectKind, SymbolTable};
+use crate::program::resolve::suggest::NameUse;
 use crate::program::types::{RRType, Type};
 use crate::syntax::ast::{Access, Node, NodeKind};
 use std::cell::RefCell;
@@ -103,6 +104,7 @@ pub fn typing(
             values,
             base,
             constructor,
+            ..
         } => {
             let base = base.as_deref();
             typing_struct(token, st, p, obj, &path, &names, values, base, &constructor)
@@ -119,7 +121,7 @@ pub fn typing(
         NodeKind::Array { ty, items } => typing_array(st, p, ty, items),
         NodeKind::Tuple { items } => typing_tuple(st, p, items),
         NodeKind::Repeat { ty, value, len } => typing_repeat(st, p, ty, *value, len),
-        NodeKind::Path { path, value } => typing_path(token, p, &path, &value),
+        NodeKind::Path { path, value } => typing_path(token, p, &path, &value, NameUse::Value),
         NodeKind::Block { stmts } => typing_block(st, p, stmts),
         NodeKind::If { cond, then, els } => typing_if(st, p, *cond, *then, els),
         NodeKind::Match {

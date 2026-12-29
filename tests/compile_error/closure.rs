@@ -361,8 +361,11 @@ fn function_value() {
         &["cannot use the overloaded function `Max` as a value"],
     );
     check_main(
-        "let g = System::Random::.ctor;",
-        &["cannot use the constructor `.ctor` as a value"],
+        "let g = System::Random;",
+        &[
+            "cannot use the constructor `Random` as a value",
+            "`|x| System::Random(x)`",
+        ],
     );
     check_main(
         "let g = Vec::new;",
@@ -494,15 +497,15 @@ fn moved_variable() {
     );
     // クロージャの中で代入する場合も、元の値の後始末をするので、値が必要
     check(
-        "use System::IO::MemoryStream; fn main() {\nlet mut a = MemoryStream::.ctor(); let b = a; let f = || { a = MemoryStream::.ctor(); }; f(); b.Flush(); }",
+        "use System::IO::MemoryStream; fn main() {\nlet mut a = MemoryStream(); let b = a; let f = || { a = MemoryStream(); }; f(); b.Flush(); }",
         &[
             "use of moved value: `a`",
-            "test.ad:2:60\n",
+            "test.ad:2:53\n",
             "due to 1 previous",
         ],
     );
     check(
-        "use System::IO::MemoryStream; fn main() {\nlet mut a = MemoryStream::.ctor(); let f = || { a = MemoryStream::.ctor(); }; let b = a; f(); b.Flush(); }",
+        "use System::IO::MemoryStream; fn main() {\nlet mut a = MemoryStream(); let f = || { a = MemoryStream(); }; let b = a; f(); b.Flush(); }",
         &[
             "use of moved value: `a`",
             "help: `a` is used by the closure in `f`",

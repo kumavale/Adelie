@@ -18,7 +18,7 @@ mod nested {
 
     pub mod glob {
         use System::Text::*;
-        pub fn build() -> StringBuilder { StringBuilder::.ctor("built") }
+        pub fn build() -> StringBuilder { StringBuilder("built") }
     }
 }
 
@@ -56,7 +56,7 @@ fn fields() {
 }
 
 fn instances() {
-    let sb = text::StringBuilder::.ctor();
+    let sb = text::StringBuilder();
     sb.Append("a").Append(1).Append('b').Append(2.5);
     assert_eq!("a1b2.5", sb.ToString());
     assert_eq!(6, sb.get_Length());
@@ -65,7 +65,7 @@ fn instances() {
     assert_eq!("built", nested::glob::build().ToString());
     assert_eq!(3.0, nested::root(9.0));
 
-    let reader = StringReader::.ctor("x\ny");
+    let reader = StringReader("x\ny");
     assert_eq!("x", reader.ReadLine());
     assert_eq!("y", reader.ReadLine());
 }
@@ -92,7 +92,7 @@ fn builtin_types() {
 }
 
 fn structs() {
-    let leap = DateTime::.ctor(2024, 2, 29);
+    let leap = DateTime(2024, 2, 29);
     assert_eq!("2024-03-01", leap.AddDays(1.0).ToString("yyyy-MM-dd"));
     assert_eq!(DayOfWeek::Thursday, leap.get_DayOfWeek());
     assert_eq!("Thursday", leap.get_DayOfWeek().ToString());
@@ -114,7 +114,7 @@ fn casts() {
     let object = 5 as System::Object;
     assert_eq!("5", object.ToString());
     assert_eq!(6, object as i32 + 1);
-    let error = System::ArgumentException::.ctor("message");
+    let error = System::ArgumentException("message");
     assert_eq!("message", (error as System::Exception).get_Message());
     assert_eq!("message", (error as System::Object as System::Exception).get_Message());
     assert_eq!("Wednesday", (3 as DayOfWeek).ToString());
@@ -148,7 +148,7 @@ fn enums() {
 }
 
 fn interfaces() {
-    let list = System::Collections::ArrayList::.ctor();
+    let list = System::Collections::ArrayList();
     list.Add(1);
     list.Add("two");
     let items = list.GetEnumerator();
@@ -160,10 +160,10 @@ fn interfaces() {
 fn closures() {
     let count = AtomicI32::new(0);
     // デリゲートの型は、渡す引数から決まる
-    let thread = Thread::.ctor(|| { count.fetch_add(1); });
+    let thread = Thread(|| { count.fetch_add(1); });
     thread.Start();
     thread.Join();
-    let thread = Thread::.ctor(|value| { println!(value.ToString()); count.fetch_add(1); });
+    let thread = Thread(|value| { println!(value.ToString()); count.fetch_add(1); });
     thread.Start("value");
     thread.Join();
     let start: ThreadStart = || { count.fetch_add(1); };

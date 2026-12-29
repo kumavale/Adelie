@@ -43,7 +43,7 @@
 //!     `[` ( Expression ( `,` Expression ) * `,` ? ) ? `]`
 //!   | `[` Expression `;` INTEGER_LITERAL `]`
 //! StructExpression :
-//!     PathExpression `{` StructExprFields ? `}`
+//!     PathExpression ( `(` CallParams ? `)` ) ? `{` StructExprFields ? `}`
 //! StructExprFields :
 //!     StructExprField ( `,` StructExprField ) * ( `,` StructBase | `,` ? )
 //!   | StructBase
@@ -52,7 +52,7 @@
 //! StructExprField :
 //!     IDENTIFIER ( `:` Expression ) ?
 //! PathExpression :
-//!     ( `crate` | `self` | `super` | `Self` | IDENTIFIER ) ( `::` ( `super` | `.ctor` | IDENTIFIER | GenericArgs ) ) *
+//!     ( `crate` | `self` | `super` | `Self` | IDENTIFIER ) ( `::` ( `super` | IDENTIFIER | GenericArgs ) ) *
 //! CallExpression :
 //!     Expression ( `.` IDENTIFIER ( `::` GenericArgs ) ? ) ? `(` CallParams ? `)`
 //! CallParams :
@@ -124,7 +124,7 @@ use crate::program::class::ImplKind;
 use crate::program::types::{Float, Numeric, RRType, RefKind, Type};
 use crate::snippet::{macro_args, position, source_text};
 use crate::syntax::ast::{
-    BinaryOpKind, Builtin, FieldName, FormatKind, FormatSpec, Node, NodeKind, Path,
+    BUILTINS, BinaryOpKind, Builtin, FieldName, FormatKind, FormatSpec, Node, NodeKind, Path,
     ShortCircuitOpKind, UnaryOpKind,
 };
 use crate::syntax::builder::{
@@ -138,6 +138,7 @@ use crate::syntax::builder::{
 use crate::syntax::keyword::Keyword;
 use crate::syntax::parser::Parser;
 use crate::syntax::token::{Delimiter, LiteralKind, TokenKind};
+use crate::utils::similar;
 use std::rc::Rc;
 
 impl<'a> Parser<'a> {
@@ -556,6 +557,13 @@ impl<'a> Parser<'a> {
         let kind = self.token_kind();
         self.bump();
         match kind {
+            // C#の`new DateTime(..)`
+            TokenKind::Identifier(name) if name == "new" && self.is_path_start() => {
+                e0000(self.prev(), "`new` is not used to create an object");
+                self.prev()
+                    .help("remove `new`, and write only the type and the arguments");
+                self.nested(Self::parse_term)
+            }
             TokenKind::OpenDelim(Delimiter::Parenthesis) => self.parse_parentheses(),
             TokenKind::OpenDelim(Delimiter::Bracket) => self.parse_array(),
             TokenKind::OpenDelim(Delimiter::Brace)
@@ -620,24 +628,34 @@ impl<'a> Parser<'a> {
         }
     }
 
+    /// ない組み込み関数`name!(..)`を報告して、括弧の中を読み飛ばす。中には、式として正しくないものも書ける
+    fn report_unknown_macro(&mut self, name: &str, begin: usize) {
+        let at = self.at(begin..=begin);
+        e0000(at, &format!("cannot find macro `{name}` in this scope"));
+        let names = BUILTINS.map(|(name, _)| name.to_string());
+        match name {
+            "vec" => at.help("use `Vec::from([..])` or `Vec::new()`"),
+            "todo" | "unimplemented" | "unreachable" => at.help("use `panic!(..)` instead"),
+            _ => {
+                if let Some(similar) = similar(name, &names).first() {
+                    at.help(&format!("there is a similar name: `{similar}!`"));
+                }
+            }
+        }
+        if let TokenKind::OpenDelim(delim) = self.token_kind() {
+            self.bump();
+            self.close_delimiter(*delim);
+        }
+    }
+
     /// `println!(..)`など。`name`は既に読んでいる
     fn parse_macro_call(&mut self, name: &str) -> Node<'a> {
         let begin = self.idx - 1;
         self.expect(TokenKind::Not);
         let kind = Builtin::from_name(name);
         if kind.is_none() {
-            e0000(
-                self.at(begin..=begin),
-                &format!("cannot find macro `{name}` in this scope"),
-            );
-            if name == "vec" {
-                self.at(begin..=begin)
-                    .help("use `Vec::from([..])` or `Vec::new()`");
-            }
-            if self.eat(TokenKind::OpenDelim(Delimiter::Bracket)) {
-                self.parse_array();
-                return new_empty_node();
-            }
+            self.report_unknown_macro(name, begin);
+            return new_empty_node();
         }
         self.expect(TokenKind::OpenDelim(Delimiter::Parenthesis));
         if kind == Some(Builtin::Matches) {
@@ -832,26 +850,7 @@ impl<'a> Parser<'a> {
             path.base = Some(RRType::new(Type::Param(param.clone())));
         }
         if self.allow_struct_expr && self.eat(TokenKind::OpenDelim(Delimiter::Brace)) {
-            // struct expression
-            let name = path.name().to_string();
-            let args = path.generics_from_end(0).cloned().unwrap_or_default();
-            let ty = match &path.base {
-                // `Self { .. }`
-                Some(base) if path.segments.len() == 1 => base.clone(),
-                _ => self.named_type(path.clone(), args, true, &self.tokens[begin..path_end]),
-            };
-            let (names, mut values, base) = self.parse_struct_fields();
-            let mut stmts = vec![];
-            let base = base.map(|base| self.bind_base(base, &mut values, &mut stmts));
-            let obj = self.declare_local(format!("{}:{}", name, crate::seq!()), ty, false);
-            obj.borrow_mut().assigned = true;
-            let token = &self.tokens[begin..self.idx];
-            let node = new_struct_expr_node(obj, path, names, values, base, token);
-            if stmts.is_empty() {
-                return node;
-            }
-            stmts.push(node);
-            new_block_node(stmts, token)
+            self.parse_struct_expr(path, None, begin, path_end)
         } else if let [name] = &path.segments[..]
             && path.generics.is_empty()
             && let Some(obj) = self.find_variable(name)
@@ -861,9 +860,63 @@ impl<'a> Parser<'a> {
         } else if self.eat(TokenKind::OpenDelim(Delimiter::Parenthesis)) {
             // function
             let args = self.parse_args();
+            if self.allow_struct_expr && self.is_struct_body() {
+                self.bump();
+                return self.parse_struct_expr(path, Some(args), begin, path_end);
+            }
             new_function_call_node(path, args, &self.tokens[begin..self.idx])
         } else {
             new_path_node(path, &self.tokens[begin..self.idx])
         }
+    }
+
+    /// 次にあるのが、文のブロックではなく、`{ x: 1 }`のような、名前と値の並びか
+    fn is_struct_body(&self) -> bool {
+        let kind = |offset: usize| self.tokens.get(self.idx + offset).map(|token| &token.kind);
+        let is_name_end = |kind: Option<&TokenKind>| {
+            matches!(
+                kind,
+                Some(TokenKind::Colon | TokenKind::Comma | TokenKind::CloseDelim(Delimiter::Brace))
+            )
+        };
+        self.check(TokenKind::OpenDelim(Delimiter::Brace))
+            && match kind(1) {
+                Some(TokenKind::CloseDelim(Delimiter::Brace) | TokenKind::DotDot) => true,
+                Some(TokenKind::Identifier(_)) => is_name_end(kind(2)),
+                _ => false,
+            }
+    }
+
+    /// `Point { x: 1 }`か`Button(owner) { Text: "OK" }`の、`{`より後ろ。`args`は、`( )`の中の引数。
+    /// パスは、`begin`から`path_end`までのトークンにある
+    fn parse_struct_expr(
+        &mut self,
+        path: Path,
+        args: Option<Vec<Node<'a>>>,
+        begin: usize,
+        path_end: usize,
+    ) -> Node<'a> {
+        let name = path.name().to_string();
+        let generics = path.generics_from_end(0).cloned().unwrap_or_default();
+        let ty = match &path.base {
+            // `Self { .. }`
+            Some(base) if path.segments.len() == 1 => base.clone(),
+            _ => {
+                let token = &self.tokens[begin..path_end];
+                self.named_type(path.clone(), generics, true, token)
+            }
+        };
+        let (names, mut values, base) = self.parse_struct_fields();
+        let mut stmts = vec![];
+        let base = base.map(|base| self.bind_base(base, &mut values, &mut stmts));
+        let obj = self.declare_local(format!("{}:{}", name, crate::seq!()), ty, false);
+        obj.borrow_mut().assigned = true;
+        let token = &self.tokens[begin..self.idx];
+        let node = new_struct_expr_node(obj, path, args, names, values, base, token);
+        if stmts.is_empty() {
+            return node;
+        }
+        stmts.push(node);
+        new_block_node(stmts, token)
     }
 }

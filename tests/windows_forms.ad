@@ -3,11 +3,11 @@ use System::Threading::{ApartmentState, Thread};
 use System::Windows::Forms::*;
 
 fn main() {
-    let form = Form::.ctor();
+    let form = Form();
     form.set_Text("title");
-    form.set_ClientSize(Size::.ctor(300, 200));
-    let button = Button::.ctor();
-    button.set_Location(Point::.ctor(1, 2));
+    form.set_ClientSize(Size(300, 200));
+    let button = Button();
+    button.set_Location(Point(1, 2));
     button.set_Anchor(AnchorStyles::Top | AnchorStyles::Right);
     form.get_Controls().Add(button);
 
@@ -31,16 +31,53 @@ fn main() {
 
     disposed_with_form();
     todo();
+    nested();
 
     // ダイアログやクリップボードを使うために必要になる
     assert_eq!(ApartmentState::STA, Thread::get_CurrentThread().GetApartmentState());
 }
 
+/// 作る時に、プロパティ、イベント、中に置くコントロールを、まとめて書く
+fn nested() {
+    let mut clicked = Vec::new();
+    let label = Label { Text: "0", Size: Size(30, 10) };
+    let form = Form {
+        Text: "nested",
+        ClientSize: Size(300, 200),
+        Controls: [
+            label,
+            Panel {
+                Location: Point(0, 20),
+                Controls: [
+                    Button { Text: "a", Click: || clicked.push("a") },
+                    Button { Text: "b", Click: |sender, _| clicked.push((sender as Button).get_Text()) },
+                ],
+            },
+        ],
+    };
+    assert_eq!("nested", form.get_Text());
+    assert_eq!(2, form.get_Controls().get_Count());
+    let buttons = form.get_Controls().get_Item(1).get_Controls();
+    assert_eq!(20, form.get_Controls().get_Item(1).get_Top());
+    // 表示していないフォームのボタンは押せないので、取り出してから押す
+    for button in [buttons.get_Item(1) as Button, buttons.get_Item(0) as Button] {
+        buttons.Remove(button);
+        button.PerformClick();
+    }
+    assert_eq!("[\"b\", \"a\"]", format!("{clicked:?}"));
+
+    // 中に置いたコントロールは、フォームと一緒に破棄される
+    label.set_Text("1");
+    assert!(!label.get_IsDisposed());
+    drop(form);
+    assert!(label.get_IsDisposed());
+}
+
 struct App { form: Form, label: Shared<Label>, count: i32 }
 impl App {
     fn new() -> App {
-        let form = Form::.ctor();
-        let label = Label::.ctor();
+        let form = Form();
+        let label = Label();
         form.get_Controls().Add(label);
         App { form, label: Shared::new(&label), count: 0 }
     }
@@ -53,9 +90,9 @@ impl App {
 /// イベントのハンドラが変える`Vec`を、画面に表示する。ハンドラをいつ呼び出すのかは分からないので、エラーにはならない
 fn todo() {
     let mut items = Vec::from(["a", "b"]);
-    let form = Form::.ctor();
-    let list = ListBox::.ctor();
-    let add = Button::.ctor();
+    let form = Form();
+    let list = ListBox();
+    let add = Button();
     let refresh = || {
         list.get_Items().Clear();
         for item in &items { list.get_Items().Add(*item); }
@@ -75,7 +112,7 @@ fn todo() {
     assert_eq!((list.get_Items().get_Count(), items.len()), (3, 3));
 }
 fn new_label(text: string) -> Label {
-    let label = Label::.ctor();
+    let label = Label();
     label.set_Text(text);
     label
 }
@@ -83,14 +120,14 @@ fn new_label(text: string) -> Label {
 /// フォームに追加した部品は、フォームと一緒に破棄される
 fn disposed_with_form() {
     let mut app = App::new();
-    let button = Button::.ctor();
+    let button = Button();
     app.form.get_Controls().Add(button);
     button.add_TextChanged(|sender, e| app.increment());
     button.set_Text("changed");
     assert_eq!("1", app.label.get_Text());
 
     let form = App::new().form;
-    let label = Label::.ctor();
+    let label = Label();
     form.get_Controls().Add(label);
     assert!(!label.get_IsDisposed());
     drop(form);

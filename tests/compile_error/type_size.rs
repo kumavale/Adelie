@@ -58,13 +58,13 @@ fn items() {
             "put the large values in a `Box`",
         ),
         (
-            "fn main() { let a = System::ArraySegment::<(C, C)>::.ctor(Vec::new()); println!(a.get_Count()); }",
+            "fn main() { let a = System::ArraySegment::<(C, C)>(Vec::new()); println!(a.get_Count()); }",
             "ArraySegment<(C, C)>",
             "put the large values in a `Box`",
         ),
         // 1つの値は小さくても、.NETや標準ライブラリの型の中で、並べて配列に入れることがある
         (
-            "fn main() { let d = Dictionary::<C, C>::.ctor(); println!(d.get_Count()); }",
+            "fn main() { let d = Dictionary::<C, C>(); println!(d.get_Count()); }",
             "Dictionary<C, C>",
             "put the large values in a `Box`",
         ),

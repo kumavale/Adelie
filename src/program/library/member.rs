@@ -6,6 +6,8 @@ use crate::program::class::ClassKind;
 use crate::program::library::{Instance, Library, Result, VEC_MUT_METHODS};
 use crate::program::traits::send::{calls_on_thread, into_sent};
 use crate::program::types::{Float, Numeric, RRType, RefKind, Type, TypeArgs};
+use crate::syntax::ast::CONSTRUCTOR;
+use std::collections::BTreeSet;
 use std::rc::Rc;
 
 /// インスタンスのフィールド
@@ -108,14 +110,14 @@ impl Library {
         let Some(instance) = self.instance(ty) else {
             return Ok(found);
         };
-        if name == ".ctor" && self.assemblies.def(instance.id).is_abstract() {
+        if name == CONSTRUCTOR && self.assemblies.def(instance.id).is_abstract() {
             return Err(format!(
                 "cannot create an instance of `{}`, because it is abstract or static",
                 ty.clone().into_owned()
             ));
         }
         let is_interface = self.assemblies.def(instance.id).is_interface();
-        let hierarchy = if name == ".ctor" {
+        let hierarchy = if name == CONSTRUCTOR {
             vec![instance]
         } else {
             self.hierarchy(instance)
@@ -151,13 +153,72 @@ impl Library {
                 }
             }
         }
+        // 構造体は、引数のないコンストラクタがなくても、全てのフィールドが`0`などの値を作れる
+        if name == CONSTRUCTOR
+            && ty.is_valuetype()
+            && (!found.is_empty() || unsupported.is_none())
+            && !found.iter().any(|func| func.params.is_empty())
+            && let Ok(owner) = owner
+        {
+            found.push(Callee {
+                owner: Some(owner.clone()),
+                ..Callee::constructor(owner)
+            });
+        }
         match unsupported {
-            Some(reason) if found.is_empty() => Err(format!(
-                "`{name}` of `{}` is not supported yet, because {reason}",
-                ty.clone().into_owned()
-            )),
+            Some(reason) if found.is_empty() => {
+                let ty = ty.clone().into_owned();
+                Err(if name == CONSTRUCTOR {
+                    format!("the constructor of `{ty}` is not supported yet, because {reason}")
+                } else {
+                    format!("`{name}` of `{ty}` is not supported yet, because {reason}")
+                })
+            }
             _ => Ok(found),
         }
+    }
+
+    /// `ty`型の値の、公開されているプロパティ、イベント、フィールドの名前。使えないものも含む
+    pub fn member_names(&self, ty: &Type) -> BTreeSet<String> {
+        let mut names = BTreeSet::new();
+        if let Some(instance) = self.instance(ty) {
+            names.extend(
+                self.assemblies
+                    .nested_names(instance.id)
+                    .map(str::to_string),
+            );
+        }
+        let hierarchy = self.instance(ty).map(|instance| self.hierarchy(instance));
+        for instance in hierarchy.unwrap_or_default() {
+            let meta = self.assemblies.meta(instance.id);
+            let methods = self.assemblies.def(instance.id).methods.clone();
+            let methods = methods
+                .map(|row| meta.method(row))
+                .filter(|method| method.is_public());
+            for method in methods {
+                let prefixes = ["set_", "add_", "get_"].iter();
+                let mut property = prefixes.filter_map(|prefix| method.name.strip_prefix(prefix));
+                names.extend(property.next().map(str::to_string));
+                names.insert(method.name.to_string());
+            }
+            for is_static in [false, true] {
+                let fields = self.public_fields(&instance, is_static);
+                names.extend(fields.map(|field| field.name.to_string()));
+            }
+        }
+        names
+    }
+
+    /// `ty`型が、引数のないコンストラクタを宣言しているか
+    pub fn declares_empty_constructor(&self, ty: &Type) -> bool {
+        let Some(id) = self.instance(ty).map(|instance| instance.id) else {
+            return false;
+        };
+        let meta = self.assemblies.meta(id);
+        (self.assemblies.def(id).methods.clone())
+            .map(|row| meta.method(row))
+            .filter(|method| method.is_public() && method.name == CONSTRUCTOR)
+            .any(|method| matches!(method.signature, [_, 0, ..]))
     }
 
     /// `func`がある型が、`base`がある型を継承しているか
@@ -197,6 +258,7 @@ impl Library {
         }
         let (count, rest) = read_compressed(signature).ok_or_else(broken)?;
         signature = rest;
+        let init = self.decode_init(id, method, &mut signature);
         let rettype = self.decode(id, arity, &mut signature).map_err(uses)?;
         let params = (0..count)
             .map(|index| {
@@ -230,7 +292,7 @@ impl Library {
         if packed.into_iter().any(|ty| is_actions(&ty)) {
             return Err("it uses an array of `System.Action`".to_string());
         }
-        let is_ctor = method.name == ".ctor";
+        let is_ctor = method.name == CONSTRUCTOR;
         let generics = method_params
             .iter()
             .map(|param| self.generic_param(id, arity, param))
@@ -291,6 +353,7 @@ impl Library {
             function: None,
             is_external: false,
             lang: None,
+            init,
         };
         Ok(callee.instantiate(type_args))
     }

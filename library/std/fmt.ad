@@ -175,11 +175,11 @@ struct Group {
 impl Formatter {
     pub(crate) fn new(is_alternate: bool, precision: i32) -> Formatter {
         Formatter {
-            text: StringBuilder::.ctor(),
+            text: StringBuilder(),
             is_alternate,
             precision,
             group: Group::new("", "", false, false),
-            outer: Stack::<Group>::.ctor(),
+            outer: Stack::<Group>(),
         }
     }
 
@@ -281,7 +281,7 @@ impl Formatter {
         }
     }
 
-    fn indentation(&self) -> string { System::String::.ctor(' ', 4 * self.outer.get_Count()) }
+    fn indentation(&self) -> string { System::String(' ', 4 * self.outer.get_Count()) }
 
     fn write_float(&mut self, value: f64, text: string) {
         self.write_str(if self.precision >= 0 {

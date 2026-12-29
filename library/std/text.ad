@@ -104,7 +104,7 @@ impl string {
     /// ```
     pub fn repeat(&self, #[caller_location] location: string, count: i32) -> string {
         if count < 0 { rt::begin_panic("the count must not be negative: " + count.to_string(), location); }
-        StringBuilder::.ctor().Insert(0, *self, count).ToString()
+        StringBuilder().Insert(0, *self, count).ToString()
     }
 
     /// Converts it to uppercase.
@@ -226,7 +226,7 @@ impl string {
     /// ```
     pub fn from_utf8(bytes: &Vec<u8>) -> Result<string, Error> {
         let bytes = bytes.ToArray();
-        io::run(|| UTF8Encoding::.ctor(false, true).GetString(&bytes))
+        io::run(|| UTF8Encoding(false, true).GetString(&bytes))
     }
 
     /// Returns the same text.

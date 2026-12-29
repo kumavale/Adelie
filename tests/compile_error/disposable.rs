@@ -7,7 +7,7 @@ const HEADER: &str = concat!(
     "struct Pair { a: MemoryStream, b: MemoryStream } ",
     "impl Pair { fn set(&mut self) { self.a = new(); } fn get(&self) {} } ",
     "struct Log { a: MemoryStream } impl Drop for Log { fn drop(&mut self) {} } ",
-    "fn new() -> MemoryStream { MemoryStream::.ctor() } ",
+    "fn new() -> MemoryStream { MemoryStream() } ",
     "fn pair() -> Pair { Pair { a: new(), b: new() } } ",
     "fn own(_x: MemoryStream) {} fn share(_x: Shared<MemoryStream>) {} fn lend(_x: &MemoryStream) {}",
 );
@@ -41,7 +41,7 @@ fn use_of_moved_value() {
 #[test]
 fn move_after_hand_over() {
     check_main(
-        "let x = new(); let w = StreamWriter::.ctor(x); w.Flush();\nown(x);",
+        "let x = new(); let w = StreamWriter(x); w.Flush();\nown(x);",
         &[
             "cannot move `x`, because its ownership was passed to .NET",
             "test.ad:4:5\n",
@@ -210,7 +210,7 @@ fn mismatched_ownership() {
             help,
         ),
         (
-            "let x: Stream = StreamWriter::.ctor(new()).get_BaseStream(); x.Flush();",
+            "let x: Stream = StreamWriter(new()).get_BaseStream(); x.Flush();",
             "Stream",
             "Shared<Stream>",
             not_owned,
@@ -234,10 +234,10 @@ fn mismatched_ownership() {
     }
     // 継承元の型の変数に、別の型の値を入れられてしまう
     check(
-        "fn f(x: &mut System::Object) { *x = 1 as System::Object; }\nfn main() { let mut x = System::Text::StringBuilder::.ctor(); f(&mut x); }",
+        "fn f(x: &mut System::Object) { *x = 1 as System::Object; }\nfn main() { let mut x = System::Text::StringBuilder(); f(&mut x); }",
         &[
             "expected `&mut Object`, found `&mut StringBuilder`",
-            "test.ad:2:65\n",
+            "test.ad:2:58\n",
         ],
     );
 }
@@ -315,10 +315,10 @@ fn shared() {
 #[test]
 fn containers() {
     check_main(
-        "let mut x = Vec::new(); x.push(new());\nSystem::Collections::ArrayList::.ctor(x);",
+        "let mut x = Vec::new(); x.push(new());\nSystem::Collections::ArrayList(x);",
         &[
             "cannot pass a value of type `Vec<MemoryStream>` to .NET, because its `Dispose` would not be called",
-            "test.ad:4:39\n",
+            "test.ad:4:32\n",
             "due to 1 previous error",
         ],
     );
@@ -331,7 +331,7 @@ fn containers() {
     for (expr, name) in [
         ("System::Linq::Enumerable::First(&v)", "First"),
         ("System::Linq::Enumerable::Select(&v, |x| 1)", "Select"),
-        ("System::Lazy::.ctor(|| new())", "Lazy"),
+        ("System::Lazy(|| new())", "Lazy"),
     ] {
         check_main(
             &format!("let mut v = Vec::new(); v.push(new());\n{expr};"),
@@ -366,12 +366,12 @@ fn members() {
     );
     check_main("new().size;", &["no field `size` on type `MemoryStream`"]);
     check_main(
-        "Stream::.ctor();",
+        "Stream();",
         &["cannot create an instance of `Stream`, because it is abstract or static"],
     );
     check_main(
-        "MemoryStream::.ctor(\"\", \"\");",
-        &["no overload of `.ctor`"],
+        "MemoryStream(\"\", \"\");",
+        &["no overload of `MemoryStream`"],
     );
     check(
         "impl Drop for System::IO::MemoryStream { fn drop(&mut self) {} } fn main() {}",

@@ -36,7 +36,7 @@ use crate::program::il_types::escape_il_name;
 use crate::program::library::Library;
 use crate::program::member::Callable;
 use crate::program::namespace::{Import, Module, NameSpace, is_block};
-use crate::program::object::Object;
+use crate::program::object::{Object, SymbolTable};
 use crate::program::resolve::Def;
 use crate::program::resolve::named_type::NamedType;
 use crate::program::traits::{Bound, TraitDef, TraitImpl};
@@ -105,6 +105,10 @@ pub struct Program<'a> {
     pub loops: RefCell<Vec<ActiveLoop>>,
     /// 標準ライブラリ以外で、名前を付けた変数。仮引数は含まない
     pub variables: Vec<NamedVariable<'a>>,
+    /// 本体の型検査をしている関数と、その中のクロージャの変数。外側のものから順に並べる
+    pub symbol_tables: RefCell<Vec<Rc<RefCell<SymbolTable>>>>,
+    /// 見つからない名前に似ている名前を、探した回数
+    pub searches: Cell<usize>,
     /// 型検査中の関数で宣言された変数
     pub declared: RefCell<Vec<Declaration>>,
     /// 型検査とコード生成をしている関数の中にあるクロージャ
@@ -192,6 +196,8 @@ impl<'a> Program<'a> {
             stacked: Cell::new(0),
             loops: RefCell::new(vec![]),
             variables: vec![],
+            symbol_tables: RefCell::new(vec![]),
+            searches: Cell::new(0),
             declared: RefCell::new(vec![]),
             closures: RefCell::new(vec![]),
             callables: RefCell::new(vec![]),

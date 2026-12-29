@@ -213,34 +213,34 @@ fn other_closures() {
 fn values() {
     let builder = "`StringBuilder` may not work on several threads at the same time. Create it in the closure instead";
     check_one(
-        "let b = StringBuilder::.ctor(); thread::spawn(|| b.Append(\"a\").get_Length());",
+        "let b = StringBuilder(); thread::spawn(|| b.Append(\"a\").get_Length());",
         &[
             "cannot use `b` on another thread, because `Send` is not implemented for `StringBuilder`",
             builder,
-            "test.ad:4:62",
+            "test.ad:4:55",
         ],
     );
     check_one(
-        "let p = Pair { a: StringBuilder::.ctor(), b: 1 }; thread::spawn(|| p.b);",
+        "let p = Pair { a: StringBuilder(), b: 1 }; thread::spawn(|| p.b);",
         &[
             "`Send` is not implemented for `Pair<StringBuilder>`",
             "it contains `StringBuilder`, which may not work on several threads at the same time",
         ],
     );
     check_one(
-        "thread::spawn_with(StringBuilder::.ctor(), |b| {});",
+        "thread::spawn_with(StringBuilder(), |b| {});",
         &[
             "the trait `Send` is not implemented for `StringBuilder`",
             builder,
         ],
     );
     check_one(
-        "thread::spawn(|| StringBuilder::.ctor());",
+        "thread::spawn(|| StringBuilder());",
         &["the trait `Send` is not implemented for `StringBuilder`"],
     );
     // 中の値を、他のスレッドも使える場合
     check_one(
-        "let m = Mutex::new(StringBuilder::.ctor()); thread::spawn(|| m.lock(|b| b.get_Length()));",
+        "let m = Mutex::new(StringBuilder()); thread::spawn(|| m.lock(|b| b.get_Length()));",
         &["`Send` is not implemented for `Mutex<StringBuilder>`"],
     );
     check_one(
@@ -413,7 +413,7 @@ fn library() {
         &[changes],
     );
     check_one(
-        "let mut n = 0; let t = System::Threading::Thread::.ctor(|| n += 1);",
+        "let mut n = 0; let t = System::Threading::Thread(|| n += 1);",
         &[changes],
     );
     check_one(
@@ -433,13 +433,13 @@ fn library() {
         &["cannot change `n` because another thread may be using it"],
     );
     check_one(
-        "let d: System::Collections::Generic::Dictionary<i32, i32> = System::Collections::Generic::Dictionary::.ctor(); Parallel::For(0, 10, |i| d.Add(i, i));",
+        "let d: System::Collections::Generic::Dictionary<i32, i32> = System::Collections::Generic::Dictionary(); Parallel::For(0, 10, |i| d.Add(i, i));",
         &["`Send` is not implemented for `Dictionary<i32, i32>`"],
     );
     // `extern`で宣言した場合
     check(
         "#[link(name=\"System.Runtime.dll\", publickeytoken=\"B0 3F 5F 7F 11 D5 0A 3A\")] extern { mod System { mod Threading { mod Tasks { class Task {} impl Task { fn .ctor(f: fn()) {} } } } } }
-fn main() { let mut n = 0; System::Threading::Tasks::Task::.ctor(|| { n += 1; }); }",
+fn main() { let mut n = 0; System::Threading::Tasks::Task(|| { n += 1; }); }",
         &[changes],
     );
 }

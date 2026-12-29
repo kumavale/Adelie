@@ -12,6 +12,7 @@ use crate::program::callee::{Callee, CalleeCell};
 use crate::program::class::LangType;
 use crate::program::member::Callable;
 use crate::program::object::{Object, SymbolTable};
+use crate::program::resolve::suggest::NameUse;
 use crate::program::resolve::{Def, NameKind, wrong_arity};
 use crate::program::types::{ArrayLen, MAX_FN_PARAMS, Numeric, RRType, Type};
 use crate::program::{Declaration, Program};
@@ -339,11 +340,16 @@ pub(super) fn typing_path(
     p: &Program,
     path: &Path,
     value: &RefCell<Option<PathValue>>,
+    usage: NameUse,
 ) -> Result<RRType> {
     let at = p.at(token);
     let def = p.resolve(path, NameKind::Value).map_err(|e| {
         if !report_vec_method(at, path) {
-            e.report(at, |at, _| e0007(at, path.name()));
+            e.with_help(p.explain_value(path, usage)).report(
+                at,
+                |at, _| e0007(at, path.name()),
+                || p.suggest_name(path, usage),
+            );
         }
     })?;
     if matches!(def, Def::Variant(..) | Def::StaticField(_))
@@ -384,12 +390,16 @@ pub(super) fn typing_path(
             if let Def::Constructor(..) = def {
                 find_constructor(at, p, path, &def, Some(Delimiter::Parenthesis))?;
             }
+            let segments = match &path.segments[..] {
+                [ty @ .., _] if path.is_constructor() => ty,
+                segments => segments,
+            };
             let func = function_value(p, path, &def)
                 .ok_or_else(|| e0007(at, path.name()))?
                 .map_err(|kind| {
                     e0000(
                         at,
-                        &format!("cannot use the {kind} `{}` as a value", path.name()),
+                        &format!("cannot use the {kind} `{}` as a value", path.shown_name()),
                     );
                     let params = match &def {
                         Def::LangFn(LangType::Vec) => "",
@@ -397,7 +407,7 @@ pub(super) fn typing_path(
                     };
                     at.help(&format!(
                         "call it in a closure, such as `|{params}| {}({params})`",
-                        path.segments.join("::")
+                        segments.join("::")
                     ));
                 })?;
             // `enum`の値の後ろに書いた型引数は、型のものなので、`function_value`で使っている

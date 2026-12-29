@@ -17,7 +17,7 @@ enum Color { Red, Green }
 
 struct Table { rows: Dictionary<string, Point>, colors: List<Color> }
 impl Table {
-    fn new() -> Table { Table { rows: Dictionary::.ctor(), colors: Vec::new() } }
+    fn new() -> Table { Table { rows: Dictionary(), colors: Vec::new() } }
     fn add(&self, name: string, x: i32) { self.rows.Add(name, Point { x, y: x + 1 }); }
     fn get(&self, name: string) -> i32 { self.rows.get_Item(name).sum() }
 }
@@ -31,7 +31,7 @@ fn numbers() -> Vec<i32> {
 }
 
 fn dictionary() {
-    let ages: Dictionary<string, i32> = Dictionary::.ctor();
+    let ages: Dictionary<string, i32> = Dictionary();
     ages.Add("a", 1);
     ages.set_Item("b", 2);
     assert_eq!(2, ages.get_Count());
@@ -51,12 +51,12 @@ fn dictionary() {
     assert_eq!(3, sum);
 
     // 型引数は、使い方から決まる
-    let inferred = Dictionary::.ctor();
+    let inferred = Dictionary();
     inferred.Add('x', 1.5);
     assert_eq!(1.5, inferred.get_Item('x'));
 
     // `_`で、一部だけを省略できる
-    let long = Dictionary::<_, i64>::.ctor();
+    let long = Dictionary::<_, i64>();
     long.Add(Color::Red, 5000000000);
     assert_eq!(5000000000, long.get_Item(Color::Red));
 
@@ -72,8 +72,8 @@ fn nested() {
     assert_eq!(11, table.get("b"));
     assert_eq!(0, table.colors.len());
 
-    let outer: Dictionary<string, Dictionary<i32, Option<string>>> = Dictionary::.ctor();
-    let inner = Dictionary::.ctor();
+    let outer: Dictionary<string, Dictionary<i32, Option<string>>> = Dictionary();
+    let inner = Dictionary();
     inner.Add(1, Some("deep"));
     outer.Add("x", inner);
     assert_eq!("deep", outer.get_Item("x").get_Item(1).unwrap());
@@ -82,16 +82,16 @@ fn nested() {
 }
 
 fn collections() {
-    let set = HashSet::.ctor();
+    let set = HashSet();
     assert!(set.Add("a"));
     assert!(!set.Add("a"));
-    let queue = Queue::.ctor();
+    let queue = Queue();
     queue.Enqueue(1i64);
     queue.Enqueue(2);
     assert_eq!(3, queue.Dequeue() + queue.Peek());
     // `&v`を渡すと、`v`は移動しない
     let v = numbers();
-    let stack = Stack::.ctor(&v);
+    let stack = Stack(&v);
     assert_eq!(2, stack.Pop());
     assert_eq!(3, v.len());
 
@@ -175,7 +175,7 @@ fn interfaces() {
     assert_eq!(2, count("a b".Split(' ')));
     let e = numbers() as IEnumerable<_>;
     assert_eq!(1, Enumerable::ToList(e)[1]);
-    let d = Dictionary::<i32, i32>::.ctor() as Object as IDictionary<i32, i32>;
+    let d = Dictionary::<i32, i32>() as Object as IDictionary<i32, i32>;
     d.Add(1, 2);
     assert_eq!(1, d.get_Count());
 }
@@ -201,7 +201,7 @@ fn methods() {
 }
 
 fn values() {
-    let n = Nullable::<i32>::.ctor(5);
+    let n = Nullable::<i32>(5);
     assert!(n.get_HasValue());
     assert_eq!(5, n.get_Value());
     let t = Tuple::Create(1, "a");
@@ -210,7 +210,7 @@ fn values() {
     t.0 = 7;
     assert_eq!(7, t.0);
     assert_eq!("(7, a)", t.ToString());
-    let t = ValueTuple::<i32, i64>::.ctor(3, 4);
+    let t = ValueTuple::<i32, i64>(3, 4);
     assert_eq!(4, t.1);
     let pair = KeyValuePair::Create("a", 1);
     assert_eq!("[a, 1]", pair.ToString());
@@ -230,7 +230,7 @@ fn delegates() {
     assert_eq!(5, received);
 
     let mut called = 0;
-    let lazy = Lazy::.ctor(|| { called += 1; 5 });
+    let lazy = Lazy(|| { called += 1; 5 });
     assert_eq!(10, lazy.get_Value() + lazy.get_Value());
     assert_eq!(1, called);
     let task = Task::Run(|| numbers().len());

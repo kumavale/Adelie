@@ -26,7 +26,8 @@ pub struct Function<'a> {
     /// 宣言と本体に書いた、`I::Item`
     pub assoc_types: Vec<AssocType<'a>>,
     pub rettype: RRType,
-    pub statements: Node<'a>,
+    /// 本体。型検査をする前に、`expand_objects`で一部を置き換える
+    pub statements: RefCell<Node<'a>>,
     /// トレイトの宣言の中で、本体を省略した場合と、本体が`std.il`にある場合は`false`
     pub has_body: bool,
     /// 関数の名前
@@ -73,7 +74,7 @@ impl<'a> Function<'a> {
             impl_bounds: vec![],
             assoc_types: vec![],
             rettype: RRType::new(Type::Unit),
-            statements: new_block_node(vec![], &[]),
+            statements: RefCell::new(new_block_node(vec![], &[])),
             has_body: true,
             token: &[],
             symbol_table: Rc::new(RefCell::new(SymbolTable::new())),
@@ -158,7 +159,7 @@ impl<'a> Function<'a> {
 
     /// 本体の値になる式。エラーを報告する場所に使う
     pub fn result_token(&self) -> &'a [Token] {
-        self.statements.result_token()
+        self.statements.borrow().result_token()
     }
 
     /// エラーに表示する、関数の宣言

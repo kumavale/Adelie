@@ -98,8 +98,8 @@ impl File {
     /// Opens the file for reading.
     pub fn open(path: string) -> Result<File, Error> {
         // UTF-8として正しくない場合は、例外を発生させる。最初にBOMがある場合は、取り除く
-        let encoding = UTF8Encoding::.ctor(true, true);
-        let reader = io::run(|| StreamReader::.ctor(path, encoding, false))?;
+        let encoding = UTF8Encoding(true, true);
+        let reader = io::run(|| StreamReader(path, encoding, false))?;
         Ok(File { reader: Some(reader), buffer: "", position: 0, writer: None })
     }
 
@@ -114,7 +114,7 @@ impl File {
     }
 
     fn open_writer(path: string, append: bool) -> Result<File, Error> {
-        let writer = io::run(|| StreamWriter::.ctor(path, append))?;
+        let writer = io::run(|| StreamWriter(path, append))?;
         Ok(File { reader: None, buffer: "", position: 0, writer: Some(writer) })
     }
 
@@ -136,7 +136,7 @@ impl File {
     pub fn read_line(&mut self) -> Result<Option<string>, Error> {
         let reader = self.reader()?;
         if let Some(line) = self.buffered_line() { return Ok(Some(trim_return(line))); }
-        let line = StringBuilder::.ctor();
+        let line = StringBuilder();
         loop {
             line.Append(self.take_buffer());
             self.buffer = io::run(|| read_block(reader))?;
@@ -198,7 +198,7 @@ impl File {
 fn read_block(reader: Shared<StreamReader>) -> string {
     let mut chars = ['\0'; 4096];
     let len = reader.Read(&mut chars, 0, 4096);
-    System::String::.ctor(&chars, 0, len)
+    System::String(&chars, 0, len)
 }
 
 /// `\n`の前にある`\r`を取り除く

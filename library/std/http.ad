@@ -179,7 +179,7 @@ impl Request {
         let millis = self.timeout.as_millis();
         let request = self;
         let result = catch(|| {
-            let source = CancellationTokenSource::.ctor(TimeSpan::FromMilliseconds(millis as f64));
+            let source = CancellationTokenSource(TimeSpan::FromMilliseconds(millis as f64));
             follow(&request, url, source.get_Token())
         });
         let response = result.unwrap_or_else(|exception| Err(Error::from_exception(exception)))?;
@@ -203,9 +203,9 @@ impl Request {
         let text = self.url;
         let added = self.query;
         let url = catch(|| {
-            let url = Uri::.ctor(text);
+            let url = Uri(text);
             if added == "" { return url; }
-            let builder = UriBuilder::.ctor(url);
+            let builder = UriBuilder(url);
             let query = url.get_Query();
             builder.set_Query(if query.len() > 1 { query + "&" + added } else { added });
             builder.get_Uri()
@@ -424,18 +424,17 @@ fn check_url(url: Uri) -> Result<(), Error> {
 /// 接続を使い回すために、プログラムの中で1つだけ作る
 fn client() -> Shared<HttpClient> {
     rt::once(|| {
-        let handler = SocketsHttpHandler::.ctor();
-        handler.set_AllowAutoRedirect(false);
-        // 関係のない要求の間で、クッキーを共有しない
-        handler.set_UseCookies(false);
-        // `All`に含まれる形式は、.NETのバージョンによって違う。どのバージョンでも、同じ要求を送る
-        handler.set_AutomaticDecompression(DecompressionMethods::GZip | DecompressionMethods::Deflate | DecompressionMethods::Brotli);
-        // サーバーのアドレスが変わった場合に、古いものを使い続けない
-        handler.set_PooledConnectionLifetime(TimeSpan::FromMinutes(5.0));
-        let client = HttpClient::.ctor(handler);
+        let handler = SocketsHttpHandler {
+            AllowAutoRedirect: false,
+            // 関係のない要求の間で、クッキーを共有しない
+            UseCookies: false,
+            // `All`に含まれる形式は、.NETのバージョンによって違う。どのバージョンでも、同じ要求を送る
+            AutomaticDecompression: DecompressionMethods::GZip | DecompressionMethods::Deflate | DecompressionMethods::Brotli,
+            // サーバーのアドレスが変わった場合に、古いものを使い続けない
+            PooledConnectionLifetime: TimeSpan::FromMinutes(5.0),
+        };
         // 時間の上限は、要求ごとに決める
-        client.set_Timeout(Timeout::InfiniteTimeSpan);
-        Shared::leak(client)
+        Shared::leak(HttpClient(handler) { Timeout: Timeout::InfiniteTimeSpan })
     })
 }
 
@@ -448,7 +447,7 @@ fn follow(request: &Request, url: Uri, token: CancellationToken) -> Result<Respo
     if find(&headers, "User-Agent").is_none() { headers.push(Header { name: "User-Agent", value: "adelie" }); }
     let mut has_body = true;
     for _ in 0..<=10 {
-        let message = HttpRequestMessage::.ctor(HttpMethod::.ctor(method), url);
+        let message = HttpRequestMessage(HttpMethod(method), url);
         for header in &headers { message.get_Headers().TryAddWithoutValidation(header.name, header.value); }
         if let Some(body) = &request.body {
             if has_body { message.set_Content(content(body, request.content_type, &headers)); }
@@ -465,7 +464,7 @@ fn follow(request: &Request, url: Uri, token: CancellationToken) -> Result<Respo
             Some(location) => location,
             None => return Ok(Response { status, url: url.get_AbsoluteUri(), headers: received_headers, body: received.read(token, request.max_size)? }),
         };
-        let next = catch(|| Uri::.ctor(url, location)).map_err(|_| Error::new(ErrorKind::Redirect, "the server redirected the request to an invalid URL"))?;
+        let next = catch(|| Uri(url, location)).map_err(|_| Error::new(ErrorKind::Redirect, "the server redirected the request to an invalid URL"))?;
         if check_url(next).is_err() || url.get_Scheme() == "https" && next.get_Scheme() == "http" {
             return Err(Error::new(ErrorKind::Redirect, "the server redirected the request to an unsafe URL"));
         }
@@ -484,7 +483,7 @@ fn follow(request: &Request, url: Uri, token: CancellationToken) -> Result<Respo
 
 /// 送る本体。`Content-Type`などの、本体についてのヘッダーは、`HttpRequestMessage`には追加できないので、ここで追加する
 fn content(body: &Vec<u8>, content_type: string, headers: &Vec<Header>) -> ByteArrayContent {
-    let content = ByteArrayContent::.ctor(body.ToArray());
+    let content = ByteArrayContent(body.ToArray());
     for header in headers { content.get_Headers().TryAddWithoutValidation(header.name, header.value); }
     if find(headers, "Content-Type").is_none() { content.get_Headers().TryAddWithoutValidation("Content-Type", content_type); }
     content
@@ -509,7 +508,7 @@ impl Received {
     fn read(&self, token: CancellationToken, max_size: i32) -> Result<Vec<u8>, Error> {
         let stream = self.message.get_Content().ReadAsStream();
         let buffer = [0u8; 65536];
-        let body = MemoryStream::.ctor();
+        let body = MemoryStream();
         loop {
             let len = stream.ReadAsync(&buffer, 0, buffer.len(), token).GetAwaiter().GetResult();
             if len == 0 { return Ok(body.ToArray()); }

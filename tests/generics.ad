@@ -161,7 +161,7 @@ fn compose<A, B, C>(f: fn(A) -> B, g: fn(B) -> C) -> fn(A) -> C { |x| g(f(x)) }
 
 struct Memo<K, V> { cache: Dictionary<K, V>, f: fn(K) -> V }
 impl<K: Copy, V: Copy> Memo<K, V> {
-    fn new(f: fn(K) -> V) -> Memo<K, V> { Memo { cache: Dictionary::.ctor(), f } }
+    fn new(f: fn(K) -> V) -> Memo<K, V> { Memo { cache: Dictionary(), f } }
     // 型の型引数と、関数の型引数の両方を、クロージャの中で使う
     fn describer<T: Copy>(&self, prefix: T) -> fn(V) -> string {
         let size = self.cache.get_Count();
@@ -206,7 +206,7 @@ fn run<T: Copy>(f: fn() -> T + Send) -> T { Task::Run(f).get_Result() }
 
 // .NETのジェネリックな型と組み合わせる
 fn library() {
-    let d = Dictionary::.ctor();
+    let d = Dictionary();
     d.Add("x", 1);
     d.Add("y", 2);
     let e = entries(d);

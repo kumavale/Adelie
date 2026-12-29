@@ -104,7 +104,7 @@ impl Describe for DateTime {
 }
 fn main() {
     println!(true.describe());  // yes
-    println!(DateTime::.ctor(2020, 1, 1).describe());  // year 2020
+    println!(DateTime(2020, 1, 1).describe());  // year 2020
 }
 ```
 

@@ -294,9 +294,9 @@ impl Year for fn(i32) -> i32 { fn year(&self) -> i32 { self(2000) } }
 fn year<T: Year>(x: T) -> i32 { x.year() }
 
 fn dotnet_types() {
-    assert_eq!(2020, year(System::DateTime::.ctor(2020, 1, 1)));
-    assert_eq!(8080, System::Uri::.ctor("http://localhost:8080").year());
-    assert_eq!(0, year(System::Collections::Generic::List::<string>::.ctor()));
+    assert_eq!(2020, year(System::DateTime(2020, 1, 1)));
+    assert_eq!(8080, System::Uri("http://localhost:8080").year());
+    assert_eq!(0, year(System::Collections::Generic::List::<string>()));
     assert_eq!(2001, year(|x: i32| x + 1));
 }
 
@@ -395,8 +395,8 @@ fn shown<T: Shown>(x: T) -> string { x.ToString() }
 fn dotnet_methods() {
     assert_eq!(3, "abc".get_Length());
     assert_eq!("trait", Shown::get_Length(&"abc"));
-    assert_eq!(0, System::Text::StringBuilder::.ctor().get_Length());
-    let stream = System::IO::MemoryStream::.ctor();
+    assert_eq!(0, System::Text::StringBuilder().get_Length());
+    let stream = System::IO::MemoryStream();
     assert_eq!(0, stream.get_Length());
     assert_eq!("trait", Shown::get_Length(&stream));
     assert_eq!("1", 1.ToString());

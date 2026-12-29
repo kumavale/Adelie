@@ -137,7 +137,7 @@ mod exit {
             });
         }
     }
-    pub fn random() -> System::Random { System::Random::.ctor(1) }
+    pub fn random() -> System::Random { System::Random(1) }
 }
 // 同じ.NETの型の別の部分を、別のモジュールで宣言できる
 mod random {

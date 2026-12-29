@@ -94,6 +94,9 @@ pub enum Access {
     Reference,
 }
 
+/// .NETの型のコンストラクタの、ILでの名前
+pub const CONSTRUCTOR: &str = ".ctor";
+
 /// `x[i]`で呼び出す、標準ライブラリの型の関数。参照を返す
 pub const INDEX_METHOD: &str = "index";
 
@@ -144,6 +147,73 @@ impl<'a> Node<'a> {
                 || value
                     .as_ref()
                     .is_some_and(|value| value.borrow().as_ref().is_some_and(is_shared))
+        }
+    }
+
+    /// この式の中にある式。パターンに書いた値と、クロージャの本体は含まない
+    pub fn children_mut(&mut self) -> Vec<&mut Self> {
+        match &mut self.kind {
+            NodeKind::Integer { .. }
+            | NodeKind::Float { .. }
+            | NodeKind::String { .. }
+            | NodeKind::Lambda { .. }
+            | NodeKind::Variable { .. }
+            | NodeKind::Path { .. }
+            | NodeKind::Break { .. }
+            | NodeKind::Continue { .. }
+            | NodeKind::Empty => vec![],
+            NodeKind::Builtin { args: nodes, .. }
+            | NodeKind::Call { args: nodes, .. }
+            | NodeKind::Array { items: nodes, .. }
+            | NodeKind::Tuple { items: nodes }
+            | NodeKind::Block { stmts: nodes } => nodes.iter_mut().collect(),
+            NodeKind::Let { init: expr, .. } | NodeKind::Return { expr, .. } => {
+                expr.iter_mut().map(|node| &mut **node).collect()
+            }
+            NodeKind::LetPattern { init, els, .. } => {
+                let els = els.iter_mut().map(|node| &mut **node);
+                [&mut **init].into_iter().chain(els).collect()
+            }
+            NodeKind::Method { expr, args, .. } | NodeKind::CallValue { expr, args, .. } => {
+                [&mut **expr].into_iter().chain(args).collect()
+            }
+            NodeKind::Struct {
+                args, values, base, ..
+            } => {
+                let base = base.iter_mut().map(|base| &mut base.expr);
+                (args.iter_mut().flatten().chain(values).chain(base)).collect()
+            }
+            NodeKind::Field { expr, .. }
+            | NodeKind::Repeat { value: expr, .. }
+            | NodeKind::Loop { then: expr, .. }
+            | NodeKind::Try { expr, .. }
+            | NodeKind::Cast { expr, .. }
+            | NodeKind::UnaryOp { expr, .. }
+            | NodeKind::Semi { expr } => vec![expr],
+            NodeKind::ArrayRef {
+                expr: l, idx: r, ..
+            }
+            | NodeKind::While {
+                cond: l, then: r, ..
+            }
+            | NodeKind::Range {
+                begin: l, end: r, ..
+            }
+            | NodeKind::Assign { lhs: l, rhs: r }
+            | NodeKind::BinaryOp { lhs: l, rhs: r, .. }
+            | NodeKind::ShortCircuitOp { lhs: l, rhs: r, .. } => vec![l, r],
+            NodeKind::If { cond, then, els } => {
+                let els = els.iter_mut().map(|node| &mut **node);
+                [&mut **cond, &mut **then].into_iter().chain(els).collect()
+            }
+            NodeKind::Match { expr, arms, .. } => {
+                let arms = arms.iter_mut().flat_map(Arm::children_mut);
+                [&mut **expr].into_iter().chain(arms).collect()
+            }
+            NodeKind::For { iter, arm, .. } => [&mut **iter]
+                .into_iter()
+                .chain(arm.children_mut())
+                .collect(),
         }
     }
 
@@ -234,7 +304,9 @@ impl<'a> Node<'a> {
         match &self.kind {
             NodeKind::Variable { obj } => {
                 let obj = obj.borrow();
-                obj.is_operand() && !matches!(obj.ty.get_type(), Type::Ptr(..))
+                obj.is_operand()
+                    && !obj.is_created_object()
+                    && !matches!(obj.ty.get_type(), Type::Ptr(..))
             }
             NodeKind::Field { expr, .. } => expr.is_in_temporary(),
             _ => false,
@@ -267,6 +339,19 @@ impl Path {
     /// 最後の名前
     pub fn name(&self) -> &str {
         self.segments.last().unwrap()
+    }
+
+    /// .NETの型のコンストラクタを指すか
+    pub fn is_constructor(&self) -> bool {
+        self.name() == CONSTRUCTOR
+    }
+
+    /// プログラムに書いた、最後の名前。コンストラクタの場合は、型の名前になる
+    pub fn shown_name(&self) -> &str {
+        match &self.segments[..] {
+            [.., ty, _] if self.is_constructor() => ty,
+            _ => self.name(),
+        }
     }
 
     /// 後ろから`i`番目の名前に書いた型引数
@@ -374,11 +459,14 @@ pub enum NodeKind<'a> {
     Lambda {
         name: String,
     },
-    /// `Point { x: 1, y: 2 }`か`Shape::Circle { radius: 1.0 }`。フィールドの値は、書いた順番に計算する
+    /// `Point { x: 1, y: 2 }`か`Shape::Circle { radius: 1.0 }`。フィールドの値は、書いた順番に計算する。
+    /// .NETのオブジェクトを作る場合は、関数を処理する前に、`expand_objects`で別の式に置き換える
     Struct {
         /// 構造体の値を作るための、一時的な変数
         obj: Rc<RefCell<Object>>,
         path: Path,
+        /// `Button(owner) { Text: "OK" }`の、`( )`の中の引数
+        args: Option<Vec<Node<'a>>>,
         names: Vec<FieldName<'a>>,
         values: Vec<Node<'a>>,
         base: Option<Box<StructBase<'a>>>,

@@ -51,7 +51,7 @@ fn main() {
     }
 
     // 例外の値は、`println!`などで表示できる
-    let error = Exception::.ctor("message");
+    let error = Exception("message");
     println!(error);
     println!("{error}, {}", error.get_Message());
     let result: Result<i32, Exception> = Err(error);

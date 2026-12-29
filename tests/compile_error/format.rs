@@ -266,7 +266,7 @@ fn debug() {
         &["cannot show the contents of a value of type"],
     );
     check(
-        "fn main() { println!(\"{:?}\", System::Text::StringBuilder::.ctor()); }",
+        "fn main() { println!(\"{:?}\", System::Text::StringBuilder()); }",
         &["help: convert it to `string` with `.ToString()`"],
     );
     check(

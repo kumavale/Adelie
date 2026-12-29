@@ -3,7 +3,9 @@
 use crate::program::Program;
 use crate::program::alias::{MAX_ALIAS_DEPTH, TOO_DEEP_MESSAGE, TypeAlias};
 use crate::program::class::LangType;
-use crate::program::namespace::{FOREIGN_MODULE, Import, Module, NameSpace, Visibility, is_block};
+use crate::program::namespace::{
+    FOREIGN_MODULE, Import, Module, NameSpace, Visibility, foreign_namespace, is_block,
+};
 use crate::program::object::FindSymbol;
 use crate::program::resolve::{Cause, Def, Found, NameKind, Result, wrong_arity};
 use crate::program::traits::TraitDef;
@@ -288,6 +290,16 @@ impl<'p, 'a> Resolver<'p, 'a> {
         }
     }
 
+    /// `def`が、.NETのクラスか構造体か、その別名か
+    pub(super) fn is_foreign_type(&mut self, def: &Def<'a>) -> bool {
+        match def {
+            Def::LibraryType(_) => true,
+            Def::Class(cl) => cl.borrow().reference.is_some(),
+            Def::Alias(alias) => (self.follow(alias)).is_ok_and(|def| self.is_foreign_type(&def)),
+            _ => false,
+        }
+    }
+
     /// `def`の中にある`name`
     fn find_member(&mut self, def: &Def<'a>, name: &str, kind: NameKind) -> Result<Found<'a>> {
         match (def, kind) {
@@ -304,12 +316,8 @@ impl<'p, 'a> Resolver<'p, 'a> {
             (Def::Module(module), _) => match self.find_in_module(module, name, kind) {
                 // `extern`には、.NETの名前空間の一部だけを書いてもよい
                 Err(Cause::NotFound(_)) if module.borrow().is_foreign => {
-                    let path = &module.borrow().path;
-                    let begin = path
-                        .iter()
-                        .rposition(|segment| segment == FOREIGN_MODULE)
-                        .map_or(0, |i| i + 1);
-                    self.find_in_library(&path[begin..].join("."), name, kind)
+                    let namespace = foreign_namespace(&module.borrow().path);
+                    self.find_in_library(&namespace, name, kind)
                 }
                 found => found,
             },
@@ -394,7 +402,7 @@ impl<'p, 'a> Resolver<'p, 'a> {
         name: &str,
         kind: NameKind,
     ) -> Result<Found<'a>> {
-        let mut cause = Cause::NotFound(Some(types[0].to_string()));
+        let mut cause = Cause::NotFound(Some(types[0].clone().into_owned().to_string()));
         let Ok(library) = self.p.library() else {
             return Err(cause);
         };

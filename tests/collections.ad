@@ -115,7 +115,7 @@ fn map_references() {
 
 /// 増減を繰り返しても、.NETの`Dictionary`と同じ結果になる
 fn many_keys() {
-    let expect = System::Collections::Generic::Dictionary::<i32, i32>::.ctor();
+    let expect = System::Collections::Generic::Dictionary::<i32, i32>();
     let mut map = HashMap::new();
     let mut seed = 1;
     for i in 0..<20000 {

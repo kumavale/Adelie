@@ -192,7 +192,7 @@ use System::Collections::Generic::Dictionary;
 
 struct Cache<K, V> { values: Dictionary<K, V>, load: fn(K) -> V }
 impl<K: Copy, V: Copy> Cache<K, V> {
-    fn new(load: fn(K) -> V) -> Self { Self { values: Dictionary::.ctor(), load } }
+    fn new(load: fn(K) -> V) -> Self { Self { values: Dictionary(), load } }
     fn size(&self) -> i32 { self.values.get_Count() }
 }
 fn main() {

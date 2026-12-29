@@ -43,7 +43,7 @@ const VEC_MUT_METHODS: [&str; 15] = [
 
 /// 1つの型について調べる、継承元の型とインターフェースの数の上限。
 /// 型引数を変えながら互いに実装するインターフェースがあると、小さなアセンブリでも、数が際限なく増えてしまう
-const MAX_ANCESTORS: usize = 500;
+pub const MAX_ANCESTORS: usize = 500;
 
 #[derive(Debug)]
 pub struct Library {

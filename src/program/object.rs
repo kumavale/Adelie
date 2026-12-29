@@ -77,7 +77,12 @@ impl Object {
 
     /// 式の途中の値を入れるために、コンパイラが作った変数か
     pub fn is_operand(&self) -> bool {
-        self.name.starts_with(OPERAND_PREFIX)
+        self.name.starts_with(OPERAND_PREFIX) || self.is_created_object()
+    }
+
+    /// `Button { Text: "OK" }`のように作っている、.NETのオブジェクトを入れた変数か
+    pub fn is_created_object(&self) -> bool {
+        self.name.starts_with(OBJECT_PREFIX)
     }
 
     /// メソッドの`&self`か`&mut self`か
@@ -119,6 +124,9 @@ const IGNORED_PREFIX: &str = "<ignored>";
 
 /// 式の途中の値を入れるために、コンパイラが作る変数の名前の先頭
 pub const OPERAND_PREFIX: &str = "operand:";
+
+/// 作っている途中の.NETのオブジェクトを入れるために、コンパイラが作る変数の名前の先頭
+pub const OBJECT_PREFIX: &str = "object:";
 
 /// `_`と書いた変数や仮引数の、他とぶつからない名前
 pub fn ignored_name() -> String {

@@ -56,13 +56,13 @@ struct Pair<T> { value: T, count: i32 }
 fn name(text: string) -> Name { Name { text } }
 
 fn contains<T: Copy>(value: T, other: T) -> bool {
-    let set = HashSet::.ctor();
+    let set = HashSet();
     set.Add(value);
     set.Contains(other)
 }
 
 fn keys() {
-    let ages = Dictionary::<Name, i32>::.ctor();
+    let ages = Dictionary::<Name, i32>();
     ages.Add(name("Taro"), 20);
     ages.set_Item(name("TARO"), 21);
     ages.set_Item(name("Jiro"), 18);

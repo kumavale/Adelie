@@ -178,11 +178,11 @@ fn moved() {
     }
     assert_eq!((lengths[0], lengths[2]), (2, 4));
 
-    let mut stream = MemoryStream::.ctor();
-    let reset = || { stream = MemoryStream::.ctor(); stream.WriteByte(1); };
+    let mut stream = MemoryStream();
+    let reset = || { stream = MemoryStream(); stream.WriteByte(1); };
     reset();
     let old = stream;
-    stream = MemoryStream::.ctor();
+    stream = MemoryStream();
     reset();
     assert_eq!((old.get_Length(), stream.get_Length()), (1, 1));
 }
@@ -207,7 +207,7 @@ fn dropped() {
 /// .NETのオブジェクトが持つクロージャ
 fn stored() {
     let mut n = 0;
-    let functions = Dictionary::<string, fn()>::.ctor();
+    let functions = Dictionary::<string, fn()>();
     functions.Add("one", || n += 1);
     functions.Add("ten", || n += 10);
     functions.get_Item("one")();
@@ -237,7 +237,7 @@ fn lazy() {
     // 結果が`Vec`などの場合は、すぐに読み終わる
     let copied = Enumerable::ToList(Enumerable::Select(&v, |x| x * 2));
     let count = Enumerable::Count(Enumerable::Where(&v, |x| x > 1));
-    let stack = Stack::.ctor(&v);
+    let stack = Stack(&v);
     v.push(count);
     assert_eq!((copied, stack.get_Count()), (Vec::from([2, 4, 6]), 3));
     for x in Enumerable::ToList(Enumerable::Skip(&v, 2)) { v.push(x); }

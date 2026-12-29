@@ -414,7 +414,7 @@ impl Date {
     pub fn from_ymd(year: i32, month: i32, day: i32) -> Option<Date> {
         let is_valid = year >= 1 && year <= 9999 && month >= 1 && month <= 12 && day >= 1
             && day <= System::DateTime::DaysInMonth(year, month);
-        if is_valid { Some(Date { value: DateOnly::.ctor(year, month, day) }) } else { None }
+        if is_valid { Some(Date { value: DateOnly(year, month, day) }) } else { None }
     }
 
     /// Returns the year, from 1 to 9999.
@@ -543,12 +543,12 @@ fn checked_date(location: string, f: fn() -> DateOnly) -> Date {
 
 fn time(hour: i32, minute: i32, second: i32) -> Option<TimeOnly> {
     let is_valid = hour >= 0 && hour <= 23 && minute >= 0 && minute <= 59 && second >= 0 && second <= 59;
-    if is_valid { Some(TimeOnly::.ctor(hour, minute, second)) } else { None }
+    if is_valid { Some(TimeOnly(hour, minute, second)) } else { None }
 }
 
 /// 時差が14時間を超える場合と、協定世界時の年が範囲の外になる場合は、`None`を返す
 fn new_date_time(value: System::DateTime, offset: TimeSpan) -> Option<DateTime> {
-    match catch(|| DateTimeOffset::.ctor(value, offset)) {
+    match catch(|| DateTimeOffset(value, offset)) {
         Ok(value) => Some(DateTime { value }),
         Err(_) => None,
     }

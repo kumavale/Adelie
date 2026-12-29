@@ -13,6 +13,14 @@ use std::rc::{Rc, Weak};
 /// `extern`の中のものを入れるモジュールの名前。予約語なので、他のモジュールの名前と重ならない
 pub const FOREIGN_MODULE: &str = "extern";
 
+/// `extern`の中のモジュール`path`が表す、.NETの名前空間
+pub fn foreign_namespace(path: &[String]) -> String {
+    let begin = (path.iter())
+        .rposition(|segment| segment == FOREIGN_MODULE)
+        .map_or(0, |i| i + 1);
+    path[begin..].join(".")
+}
+
 /// `use`か関数を書いたブロックの名前。`function`は、ブロックがある関数の名前。`n`は、ブロックごとの番号
 pub fn block_name(function: &str, n: usize) -> String {
     format!("{{{function}:{n}}}")

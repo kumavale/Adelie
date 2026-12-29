@@ -127,6 +127,37 @@ fn struct_body() {
     );
 }
 
+/// 継承元を調べ続けて、スタックがあふれていた
+#[test]
+fn cyclic_inheritance() {
+    let check = |classes: &str, messages: &[&str]| {
+        let source = format!(
+            "#[link(name=\"System.Runtime.dll\")] extern {{ mod Foo {{\n{classes}\nimpl A {{ fn f(&self) {{}} }} }} }}
+            fn f(a: Foo::A) {{ a.g(); a.h; }} fn main() {{}}"
+        );
+        check(&source, messages);
+    };
+    check(
+        "class A : A {}",
+        &["the class `A` inherits from itself", "test.ad:2:7\n"],
+    );
+    check(
+        "class A : B {} class B : A {}",
+        &["the class `A` inherits from itself", "test.ad:2:7\n"],
+    );
+    check(
+        "class A : B {} class B : C::D {} class C : B { class D : C {} }",
+        &["the class `B` inherits from itself", "test.ad:2:22\n"],
+    );
+    let classes: String = (0..600)
+        .map(|i| format!("class C{i} : C{} {{}}\n", i + 1))
+        .collect();
+    check(
+        &format!("class A : C0 {{}}\n{classes}class C600 {{}}"),
+        &["the class `A` has too many base classes", "test.ad:2:7\n"],
+    );
+}
+
 #[test]
 fn attributes() {
     check(

@@ -52,7 +52,7 @@ pub fn spawn<T: Send>(f: fn() -> T + Send) -> JoinHandle<T> {
 pub fn spawn_with<V: Send, T: Send>(value: V, f: fn(V) -> T + Send) -> JoinHandle<T> {
     let value = rt::into_object(value);
     let mut result = None;
-    let thread = Thread::.ctor(|| {
+    let thread = Thread(|| {
         let finished = catch(|| rt::into_object(f(rt::from_object::<V>(value))));
         // `join`を呼び出さない場合も、失敗したことに気付けるようにする
         if let Err(exception) = finished {

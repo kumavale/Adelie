@@ -7,10 +7,11 @@ use crate::analysis::typing::infer::{
 };
 use crate::analysis::typing::method::typing_receiver;
 use crate::analysis::typing::typing;
-use crate::analysis::typing::value::typing_array_ref;
+use crate::analysis::typing::value::{typing_array_ref, typing_path};
 use crate::error::{Location, Result, e0000, e0019, e0022, e0024};
 use crate::program::Program;
 use crate::program::object::SymbolTable;
+use crate::program::resolve::suggest::NameUse;
 use crate::program::traits::StdTrait;
 use crate::program::types::{Float, Numeric, RRType, RefKind, Type};
 use crate::syntax::ast::{Access, BinaryOpKind, Node, NodeKind, UnaryOpKind};
@@ -57,7 +58,7 @@ pub(super) fn typing_assign(
             let parent = expr.clone();
             let parent_ty = typing_receiver(*expr, st, p, &derefs, is_not_container)?.get_type();
             let parent_ty = parent_ty.auto_deref();
-            let field = find_field(p.at(lhs.token), p, &parent_ty, &ident)?;
+            let field = find_field(p.at(lhs.token), p, &parent_ty, &ident, NameUse::Target)?;
             let field_ty = field.borrow().ty.clone();
             let rty = typing(rhs, st, p, Access::Value)?;
             type_inference_both(p, &field_ty, &rty);
@@ -83,11 +84,10 @@ pub(super) fn typing_assign(
             let rty = typing(rhs, st, p, Access::Value)?;
             type_inference_both(p, &lty, &rty);
         }
-        NodeKind::Path { .. } => {
+        NodeKind::Path { path, value } => {
             // 変数が見つからない場合は、そのエラーを報告する
-            let token = lhs.token;
-            typing(lhs, st, p, Access::Value)?;
-            e0019(p.at(token));
+            typing_path(lhs.token, p, &path, &value, NameUse::Target)?;
+            e0019(p.at(lhs.token));
         }
         _ => e0019(p.at(token)),
     }

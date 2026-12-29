@@ -20,7 +20,7 @@ fn main() {
     assert_eq!(words.len(), 2);
 
     // 始めた後は、同時に動く
-    let (first, second) = (ManualResetEvent::.ctor(false), ManualResetEvent::.ctor(false));
+    let (first, second) = (ManualResetEvent(false), ManualResetEvent(false));
     let (a, b) = (Shared::new(&first), Shared::new(&second));
     let handle = thread::spawn(|| { a.Set(); b.WaitOne() });
     assert!(a.WaitOne());
@@ -57,7 +57,7 @@ fn main() {
     assert_eq!(sum, 2470);
 
     // 終わらないスレッドがあっても、プログラムは終了する
-    let started = CountdownEvent::.ctor(1);
+    let started = CountdownEvent(1);
     let shared = Shared::new(&started);
     thread::spawn(|| -> () { shared.Signal(); loop { thread::sleep(Duration::from_secs(1)); } });
     started.Wait();

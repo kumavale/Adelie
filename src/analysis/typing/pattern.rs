@@ -6,6 +6,7 @@ use crate::analysis::typing::{declare_temporary, typing};
 use crate::error::{Location, Result, e0000, e0012};
 use crate::program::class::ClassKind;
 use crate::program::object::{Object, SymbolTable};
+use crate::program::resolve::suggest::NameUse;
 use crate::program::resolve::{Def, NameKind, wrong_arity};
 use crate::program::types::{RRType, RefKind, Type, TypeArgs};
 use crate::program::{Declaration, Program};
@@ -314,7 +315,7 @@ fn find_constructor(
             .find(|kind| p.find_def(path, *kind).is_ok())
             .unwrap_or(NameKind::Value);
         let def = p.resolve(path, kind).map_err(|e| {
-            e.report(at, |at, _| {
+            let not_found = |at: Location, _| {
                 e0000(
                     at,
                     &format!("cannot find the enum value, the struct or the constant `{name}` in this scope"),
@@ -329,6 +330,12 @@ fn find_constructor(
                         "in a pattern, the name of a variable must start with a lowercase letter",
                     );
                 }
+            };
+            e.report(at, not_found, || {
+                let is_variant = path.segments.len() == 1
+                    && p.variant_names(ty).iter().any(|variant| variant == name);
+                let suggest = || p.suggest_name(path, NameUse::Pattern);
+                (!is_variant).then(suggest).flatten()
             })
         })?;
         match def {
