@@ -682,8 +682,8 @@ msgid "The only traits for comparison are [`Eq` and `Ord`](standard-trait.md#eq-
 msgstr "比較のためのトレイトは、[`Eq`と`Ord`](standard-trait.md#eqとord)だけです。`PartialEq`と`PartialOrd`はありません。"
 
 #: src/syntax/syntax.md
-msgid "[Operators](standard-trait.md#operators) such as `+` can only calculate with two values of the same type. There are no traits for `+=`, which uses the same `Add` as `+`."
-msgstr "`+`などの[演算子](standard-trait.md#演算子)で計算できるのは、同じ型の値同士だけです。`+=`のためのトレイトはなく、`+`と同じ`Add`を使います。"
+msgid "The result of an [operator](standard-trait.md#operators) such as `+` always has the same type as the left operand. The traits do not have `Output`, and there are no traits for `+=`, which uses the same `Add` as `+`."
+msgstr "`+`などの[演算子](standard-trait.md#演算子)の結果は、いつも左辺と同じ型になります。演算子のトレイトに`Output`はありません。`+=`のためのトレイトもなく、`+`と同じ`Add`を使います。"
 
 #: src/syntax/syntax.md
 msgid "In [patterns](pattern.md), names that start with an uppercase letter are variants of enums or constants, and names that start with a lowercase letter are variables. A pattern that is never used is an error."
@@ -762,8 +762,8 @@ msgid "Slices such as `&[T]`, patterns for arrays, and type parameters for the l
 msgstr "`&[T]`のようなスライスと、配列のパターンと、配列の長さを表す型引数"
 
 #: src/syntax/syntax.md
-msgid "Some features of [traits](trait.md#not-supported-yet), such as `dyn` and traits with type parameters"
-msgstr "[トレイト](trait.md#まだ対応していないこと)の一部。`dyn`や、型引数のあるトレイトなど"
+msgid "Some features of [traits](trait.md#not-supported-yet), such as `dyn`"
+msgstr "[トレイト](trait.md#まだ対応していないこと)の一部。`dyn`など"
 
 #: src/syntax/syntax.md
 msgid "`const` in traits, and in the `impl` of a type with type parameters"
@@ -4399,6 +4399,42 @@ msgid "[Iterators](iterator.md) are a trait that uses an associated type."
 msgstr "[イテレータ](iterator.md)は、関連型を使ったトレイトです。"
 
 #: src/syntax/trait.md
+msgid "Type parameters"
+msgstr "型引数"
+
+#: src/syntax/trait.md
+msgid "Traits can also have type parameters. One type can implement such a trait many times, with different type arguments. The types of the arguments and the result decide which one is called."
+msgstr "トレイトにも、型引数を付けられます。1つの型に、型引数を変えて何度も実装できます。どの実装を呼び出すかは、引数と結果の型で決まります。"
+
+#: src/syntax/trait.md
+msgid "// The type arguments are also written in bounds\n"
+msgstr "// 条件にも、型引数を書く\n"
+
+#: src/syntax/trait.md
+msgid "// 36.5\n"
+msgstr "// 36.5\n"
+
+#: src/syntax/trait.md
+msgid "// 20\n"
+msgstr "// 20\n"
+
+#: src/syntax/trait.md
+msgid "\"36.5\""
+msgstr "\"36.5\""
+
+#: src/syntax/trait.md
+msgid "If the arguments and the result do not decide it, write the type arguments after the name of the trait, as in `Convert::<i32>::convert(1)`."
+msgstr "引数と結果の型から決まらない場合は、`Convert::<i32>::convert(1)`のように、トレイトの名前の後ろに型引数を書いてください。"
+
+#: src/syntax/trait.md
+msgid "To omit a type argument, write its default type in the declaration, as in `trait Merge<T = Self>`. The [traits of the operators](standard-trait.md#calculating-with-different-types) use this."
+msgstr "`trait Merge<T = Self>`のように、宣言に既定の型を書くと、型引数を省略できるようになります。[演算子のトレイト](standard-trait.md#違う型の計算)は、これを使っています。"
+
+#: src/syntax/trait.md
+msgid "Use an [associated type](#associated-types) if there is only one possible type for each type that implements the trait, and a type parameter if there can be several."
+msgstr "トレイトを実装する型ごとに、使う型が1つに決まる場合は[関連型](#関連型)、いくつもある場合は型引数を使ってください。"
+
+#: src/syntax/trait.md
 msgid "Where traits can be used"
 msgstr "トレイトを使える場所"
 
@@ -4432,8 +4468,8 @@ msgid "Values whose types are decided at runtime, such as `dyn Shape`"
 msgstr "`dyn Shape`のような、実行時に型を決める値"
 
 #: src/syntax/trait.md
-msgid "Traits with type parameters, such as `trait From<T>`"
-msgstr "`trait From<T>`のような、型引数のあるトレイト"
+msgid "Bounds of the type parameters of a trait, such as `trait Convert<T: Display>`. Write them on the functions that need them, as in `where T: Display`"
+msgstr "`trait Convert<T: Display>`のような、トレイトの型引数の条件。必要な関数に、`where T: Display`のように書いてください"
 
 #: src/syntax/trait.md
 msgid "Bounds and defaults of associated types, such as `type Item: Display;`"
@@ -4865,60 +4901,60 @@ msgid "Function"
 msgstr "関数"
 
 #: src/syntax/standard-trait.md
-msgid "`Add`"
-msgstr "`Add`"
+msgid "`Add<Rhs = Self>`"
+msgstr "`Add<Rhs = Self>`"
 
 #: src/syntax/standard-trait.md
-msgid "`fn add(self, other: Self) -> Self`"
-msgstr "`fn add(self, other: Self) -> Self`"
+msgid "`fn add(self, other: Rhs) -> Self`"
+msgstr "`fn add(self, other: Rhs) -> Self`"
 
 #: src/syntax/standard-trait.md
 msgid "`a + b`, `a += b`"
 msgstr "`a + b`、`a += b`"
 
 #: src/syntax/standard-trait.md
-msgid "`Sub`"
-msgstr "`Sub`"
+msgid "`Sub<Rhs = Self>`"
+msgstr "`Sub<Rhs = Self>`"
 
 #: src/syntax/standard-trait.md
-msgid "`fn sub(self, other: Self) -> Self`"
-msgstr "`fn sub(self, other: Self) -> Self`"
+msgid "`fn sub(self, other: Rhs) -> Self`"
+msgstr "`fn sub(self, other: Rhs) -> Self`"
 
 #: src/syntax/standard-trait.md
 msgid "`a - b`, `a -= b`"
 msgstr "`a - b`、`a -= b`"
 
 #: src/syntax/standard-trait.md
-msgid "`Mul`"
-msgstr "`Mul`"
+msgid "`Mul<Rhs = Self>`"
+msgstr "`Mul<Rhs = Self>`"
 
 #: src/syntax/standard-trait.md
-msgid "`fn mul(self, other: Self) -> Self`"
-msgstr "`fn mul(self, other: Self) -> Self`"
+msgid "`fn mul(self, other: Rhs) -> Self`"
+msgstr "`fn mul(self, other: Rhs) -> Self`"
 
 #: src/syntax/standard-trait.md
 msgid "`a * b`, `a *= b`"
 msgstr "`a * b`、`a *= b`"
 
 #: src/syntax/standard-trait.md
-msgid "`Div`"
-msgstr "`Div`"
+msgid "`Div<Rhs = Self>`"
+msgstr "`Div<Rhs = Self>`"
 
 #: src/syntax/standard-trait.md
-msgid "`fn div(self, other: Self) -> Self`"
-msgstr "`fn div(self, other: Self) -> Self`"
+msgid "`fn div(self, other: Rhs) -> Self`"
+msgstr "`fn div(self, other: Rhs) -> Self`"
 
 #: src/syntax/standard-trait.md
 msgid "`a / b`, `a /= b`"
 msgstr "`a / b`、`a /= b`"
 
 #: src/syntax/standard-trait.md
-msgid "`Rem`"
-msgstr "`Rem`"
+msgid "`Rem<Rhs = Self>`"
+msgstr "`Rem<Rhs = Self>`"
 
 #: src/syntax/standard-trait.md
-msgid "`fn rem(self, other: Self) -> Self`"
-msgstr "`fn rem(self, other: Self) -> Self`"
+msgid "`fn rem(self, other: Rhs) -> Self`"
+msgstr "`fn rem(self, other: Rhs) -> Self`"
 
 #: src/syntax/standard-trait.md
 msgid "`a % b`, `a %= b`"
@@ -4949,12 +4985,24 @@ msgid "Calculating with different types"
 msgstr "違う型の計算"
 
 #: src/syntax/standard-trait.md
-msgid "You can only calculate with two values of the same type, and the result is of the same type, too. To calculate with a value of a different type, use a normal method."
-msgstr "計算できるのは、同じ型の値同士だけです。結果も、同じ型になります。違う型の値と計算するには、普通のメソッドを使います。"
+msgid "To calculate with a value of a different type, write the type of the right operand as the type argument, such as `Mul<f64>`. If you omit it, the right operand has the same type as the left one. One type can implement the same operator for several types."
+msgstr "違う型の値と計算するには、`Mul<f64>`のように、右辺の型を型引数に書きます。省略すると、右辺も左辺と同じ型になります。1つの型に、同じ演算子を、右辺の型を変えていくつも実装できます。"
 
 #: src/syntax/standard-trait.md
-msgid "// 4.5\n"
-msgstr "// 4.5\n"
+msgid "// 1.5, 3\n"
+msgstr "// 1.5, 3\n"
+
+#: src/syntax/standard-trait.md
+msgid "// 3, 6\n"
+msgstr "// 3, 6\n"
+
+#: src/syntax/standard-trait.md
+msgid "The result always has the same type as the left operand. This means that `2.0 * v` cannot be used, and that bounds such as `T: Mul<f64>` do not need the type of the result. If the result has another type, such as the number of days between two dates, use a normal method."
+msgstr "結果は、いつも左辺と同じ型になります。そのため、`2.0 * v`とは書けませんが、`T: Mul<f64>`のような条件に、結果の型を書く必要もありません。2つの日付の間の日数のように、結果が違う型になる場合は、普通のメソッドを使ってください。"
+
+#: src/syntax/standard-trait.md
+msgid "The operators of numbers, and `+` of `string`, cannot be changed."
+msgstr "数値の演算子と、`string`の`+`は、変えられません。"
 
 #: src/syntax/standard-trait.md
 msgid "Moving the values"

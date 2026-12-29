@@ -78,6 +78,8 @@ pub struct Parser<'a> {
     is_derived: bool, // `#[derive(..)]`から作ったソースか
     foreign_reference: Option<Dll>,
     named_types: Vec<NamedType<'a>>,
+    /// トレイトの型引数の、既定の型の中で使った型。トレイトの名前を調べる前に、置き換えておく
+    default_types: Vec<NamedType<'a>>,
     type_params: Vec<TypeParam>, // 解析中の場所で使える型引数。型のもの、関数のものの順番になる
     assoc_types: Vec<AssocType<'a>>, // 解析中の関数か、`impl`の関数以外の部分に書いた、`I::Item`
     structs: Vec<(Type, &'a [Token])>, // 定義した構造体と、その名前
@@ -184,6 +186,7 @@ impl<'a> Parser<'a> {
             is_derived: false,
             foreign_reference: None,
             named_types: vec![],
+            default_types: vec![],
             type_params: vec![],
             assoc_types: vec![],
             structs: vec![],
@@ -245,7 +248,7 @@ impl<'a> Parser<'a> {
         let items = self.parse_items();
         self.register_items(&mut program, items);
         self.check_links(&program);
-        let named_types = std::mem::take(&mut self.named_types);
+        let named_types = self.take_named_types();
         let std_traits = self.parse_std(&mut program);
         for (scope, item) in std::mem::take(&mut self.local_items) {
             program.within_module(&scope, |program| self.register_items(program, vec![item]));
@@ -288,11 +291,18 @@ impl<'a> Parser<'a> {
         // 標準ライブラリと同じ`impl`があれば、プログラムの方に報告する
         program.trait_impls = std::mem::take(&mut self.trait_impls);
         program.trait_impls.extend(own_impls);
-        let (traits, types) = std::mem::take(&mut self.named_types)
+        let (traits, types) = self
+            .take_named_types()
             .into_iter()
-            .partition(|named_type| named_type.is_trait);
+            .partition(|named_type| named_type.implementor.is_some());
         program.set_std_types(types);
         traits
+    }
+
+    fn take_named_types(&mut self) -> Vec<NamedType<'a>> {
+        let mut types = std::mem::take(&mut self.default_types);
+        types.append(&mut self.named_types);
+        types
     }
 
     /// エラーを報告する場所

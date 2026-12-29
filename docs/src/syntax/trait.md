@@ -262,6 +262,38 @@ References cannot be used as associated types.
 
 [Iterators](iterator.md) are a trait that uses an associated type.
 
+## Type parameters
+
+Traits can also have type parameters. One type can implement such a trait many times, with different type arguments. The types of the arguments and the result decide which one is called.
+
+```rust
+trait Convert<T> { fn convert(value: T) -> Self; }
+
+struct Celsius { degree: f64 }
+impl Convert<f64> for Celsius {
+    fn convert(value: f64) -> Celsius { Celsius { degree: value } }
+}
+impl Convert<i32> for Celsius {
+    fn convert(value: i32) -> Celsius { Celsius { degree: value as f64 } }
+}
+
+// The type arguments are also written in bounds
+fn double<T: Convert<i32>>(value: i32) -> T { T::convert(value * 2) }
+
+fn main() {
+    println!(Celsius::convert(36.5).degree);  // 36.5
+    let temperature: Celsius = double(10);
+    println!(temperature.degree);  // 20
+    Celsius::convert("36.5");  // compile error
+}
+```
+
+If the arguments and the result do not decide it, write the type arguments after the name of the trait, as in `Convert::<i32>::convert(1)`.
+
+To omit a type argument, write its default type in the declaration, as in `trait Merge<T = Self>`. The [traits of the operators](standard-trait.md#calculating-with-different-types) use this.
+
+Use an [associated type](#associated-types) if there is only one possible type for each type that implements the trait, and a type parameter if there can be several.
+
 ## Where traits can be used
 
 The functions of a trait can be used where the trait is defined, or where it is imported with [`use`](module.md). If it is written as a bound, you do not have to import it.
@@ -306,7 +338,7 @@ fn main() {
 ## Not supported yet
 
 - Values whose types are decided at runtime, such as `dyn Shape`
-- Traits with type parameters, such as `trait From<T>`
+- Bounds of the type parameters of a trait, such as `trait Convert<T: Display>`. Write them on the functions that need them, as in `where T: Display`
 - Bounds and defaults of associated types, such as `type Item: Display;`
 - Supertraits with associated types, and the notation `<T as Trait>::Item`
 

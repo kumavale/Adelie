@@ -462,7 +462,7 @@ impl<'p, 'a> FlowChecker<'p, 'a> {
     fn is_computable(&self, kind: BinaryOpKind, lhs: &Node) -> bool {
         StdTrait::from_operator(kind).is_none_or(|of_trait| {
             self.type_of(lhs)
-                .is_none_or(|ty| ty.copyable() || self.p.implements(&ty, of_trait))
+                .is_none_or(|ty| ty.copyable() || self.p.has_operator(&ty, of_trait))
         })
     }
 

@@ -133,13 +133,14 @@ impl Def<'_> {
         }
     }
 
-    /// 型の場合は、受け取る型引数の数。同じ名前で、型引数の数が違う型もある
+    /// 型かトレイトの場合は、受け取る型引数の数。同じ名前で、型引数の数が違う型もある
     pub fn arities(&self) -> Vec<usize> {
         match self {
             Def::Class(cl) if cl.borrow().lang.is_some() => vec![1],
             Def::Class(cl) => vec![cl.borrow().generics.len()],
             Def::LibraryType(types) => types.iter().map(Type::arity).collect(),
             Def::Alias(alias) => vec![alias.generics.len()],
+            Def::Trait(tr) => tr.arities(),
             _ => vec![0],
         }
     }

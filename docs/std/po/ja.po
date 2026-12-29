@@ -5032,40 +5032,40 @@ msgid "[`Add`](#add)"
 msgstr "[`Add`](#add)"
 
 #: src/ops.md
-msgid "Types that can be added with `+`. `a += b` is the same as `a = a + b`."
-msgstr "`+`で足せる型です。`a += b`は、`a = a + b`と同じです。"
+msgid "Types to which a value of the type `Rhs` can be added with `+`. `a += b` is the same as `a = a + b`."
+msgstr "`+`で、`Rhs`型の値を足せる型です。`a += b`は、`a = a + b`と同じです。"
 
 #: src/ops.md
 msgid "[`Sub`](#sub)"
 msgstr "[`Sub`](#sub)"
 
 #: src/ops.md
-msgid "Types that can be subtracted with `-`."
-msgstr "`-`で引ける型です。"
+msgid "Types from which a value of the type `Rhs` can be subtracted with `-`."
+msgstr "`-`で、`Rhs`型の値を引ける型です。"
 
 #: src/ops.md
 msgid "[`Mul`](#mul)"
 msgstr "[`Mul`](#mul)"
 
 #: src/ops.md
-msgid "Types that can be multiplied with `*`."
-msgstr "`*`で掛けられる型です。"
+msgid "Types that can be multiplied by a value of the type `Rhs` with `*`."
+msgstr "`*`で、`Rhs`型の値を掛けられる型です。"
 
 #: src/ops.md
 msgid "[`Div`](#div)"
 msgstr "[`Div`](#div)"
 
 #: src/ops.md
-msgid "Types that can be divided with `/`."
-msgstr "`/`で割れる型です。"
+msgid "Types that can be divided by a value of the type `Rhs` with `/`."
+msgstr "`/`で、`Rhs`型の値で割れる型です。"
 
 #: src/ops.md
 msgid "[`Rem`](#rem)"
 msgstr "[`Rem`](#rem)"
 
 #: src/ops.md
-msgid "Types whose remainder can be calculated with `%`."
-msgstr "`%`で余りを計算できる型です。"
+msgid "Types whose remainder of the division by a value of the type `Rhs` can be calculated with `%`."
+msgstr "`%`で、`Rhs`型の値で割った余りを計算できる型です。"
 
 #: src/ops.md
 msgid "[`Neg`](#neg)"
@@ -5130,6 +5130,10 @@ msgstr "直接呼び出すことはできません。値を早く破棄するに
 #: src/ops.md
 msgid "`Add`"
 msgstr "`Add`"
+
+#: src/ops.md
+msgid "The result always has the same type as `self`."
+msgstr "結果は、いつも`self`と同じ型になります。"
 
 #: src/ops.md
 msgid "`Add::add`"
@@ -6619,6 +6623,10 @@ msgid "// 90.5s\n"
 msgstr "// 90.5s\n"
 
 #: src/time.md
+msgid "It can also be multiplied and divided by an `i32`, such as `Duration::from_millis(100) * 3`."
+msgstr "`Duration::from_millis(100) * 3`のように、`i32`を掛けたり、`i32`で割ったりすることもできます。"
+
+#: src/time.md
 msgid "It cannot be negative. If the right side of `-` is longer, it `panic!`s."
 msgstr "負の数にはなりません。`-`の右側の方が長い場合は、`panic!`します。"
 
@@ -6753,6 +6761,18 @@ msgstr "`println!`は、[RFC 3339](https://www.rfc-editor.org/rfc/rfc3339)の形
 #: src/time.md
 msgid "The year is from 1 to 9999, and the smallest unit is 100 nanoseconds."
 msgstr "年は1から9999までで、最小の単位は100ナノ秒です。"
+
+#: src/time.md
+msgid "A [`Duration`](#duration) can be added and subtracted. The offset does not change. If the year is not from 1 to 9999, it `panic!`s."
+msgstr "[`Duration`](#duration)を足したり引いたりできます。時差は変わりません。年が1から9999の範囲に収まらない場合は、`panic!`します。"
+
+#: src/time.md
+msgid "\"2026-12-31T23:00:00Z\""
+msgstr "\"2026-12-31T23:00:00Z\""
+
+#: src/time.md
+msgid "// 2027-01-01T01:00:00Z\n"
+msgstr "// 2027-01-01T01:00:00Z\n"
 
 #: src/time.md
 msgid "`DateTime::now`"
@@ -6941,30 +6961,6 @@ msgstr "\"2026-12-28T09:30:00.123Z\""
 #: src/time.md
 msgid "// 2026-12-28T09:30:00Z\n"
 msgstr "// 2026-12-28T09:30:00Z\n"
-
-#: src/time.md
-msgid "`DateTime::add`"
-msgstr "`DateTime::add`"
-
-#: src/time.md
-msgid "Returns the point in time after `duration`. The offset does not change. If the year exceeds 9999, it `panic!`s."
-msgstr "`duration`の後の時点を返します。時差は変わりません。年が9999を超える場合は、`panic!`します。"
-
-#: src/time.md
-msgid "\"2026-12-31T23:00:00Z\""
-msgstr "\"2026-12-31T23:00:00Z\""
-
-#: src/time.md
-msgid "// 2027-01-01T01:00:00Z\n"
-msgstr "// 2027-01-01T01:00:00Z\n"
-
-#: src/time.md
-msgid "`DateTime::sub`"
-msgstr "`DateTime::sub`"
-
-#: src/time.md
-msgid "Returns the point in time before `duration`. The offset does not change. If the year becomes smaller than 1, it `panic!`s."
-msgstr "`duration`の前の時点を返します。時差は変わりません。年が1より小さくなる場合は、`panic!`します。"
 
 #: src/time.md
 msgid "`DateTime::duration_since`"

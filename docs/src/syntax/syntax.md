@@ -5,7 +5,7 @@ The syntax of Adelie is based on Rust. The main differences from Rust are as fol
 - [References](ownership.md#rules-for-borrowing) are checked in the same way as Rust, but there is no syntax for lifetimes such as `'a`. A reference that a function returns is treated as if it refers to all of its arguments.
 - Integer calculations do not `panic!` when they overflow.
 - The only traits for comparison are [`Eq` and `Ord`](standard-trait.md#eq-and-ord). There are no `PartialEq` and `PartialOrd`.
-- [Operators](standard-trait.md#operators) such as `+` can only calculate with two values of the same type. There are no traits for `+=`, which uses the same `Add` as `+`.
+- The result of an [operator](standard-trait.md#operators) such as `+` always has the same type as the left operand. The traits do not have `Output`, and there are no traits for `+=`, which uses the same `Add` as `+`.
 - In [patterns](pattern.md), names that start with an uppercase letter are variants of enums or constants, and names that start with a lowercase letter are variables. A pattern that is never used is an error.
 - [`?`](option-result.md#the--operator) does not convert the type of the error. Use `map_err` to convert it if the types are different.
 - References cannot be used as type arguments, as in `Option<&T>`.
@@ -27,6 +27,6 @@ The following syntax is not supported yet.
 
 - Tuple structs such as `struct Point(i32, i32);`
 - Slices such as `&[T]`, patterns for arrays, and type parameters for the length of an array
-- Some features of [traits](trait.md#not-supported-yet), such as `dyn` and traits with type parameters
+- Some features of [traits](trait.md#not-supported-yet), such as `dyn`
 - `const` in traits, and in the `impl` of a type with type parameters
 

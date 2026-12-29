@@ -4,8 +4,8 @@ use crate::program::assoc::is_assoc_name;
 use crate::program::class::LangType;
 use crate::program::function::{Function, FunctionId};
 use crate::program::il_types::{il_type_args, il_types};
-use crate::program::traits::Bound;
 use crate::program::traits::send::{calls_on_thread, into_sent};
+use crate::program::traits::{Bound, TraitDef, interface_head};
 use crate::program::types::{RRType, Type, TypeArgs};
 use crate::standard::{STD_MODULE, is_std};
 use std::cell::{Cell, RefCell};
@@ -81,7 +81,7 @@ pub struct Callee {
     pub type_args: Vec<RRType>,
     /// ILで、`Signature::bounds`のそれぞれの実装を表す型。コード生成で決まる
     pub witnesses: Vec<RRType>,
-    /// トレイトの関数の場合は、そのトレイト。`type_args`は、`Self`、関連型、関数の型引数の順番になる
+    /// トレイトの関数の場合は、そのトレイト。`type_args`は、`Self`、トレイトの型引数、関連型、関数の型引数の順番になる
     pub of_trait: Option<Type>,
     pub variadic: Variadic,
     pub is_static: bool,
@@ -216,6 +216,19 @@ impl Callee {
         callee.instantiate(type_args)
     }
 
+    /// 型引数の決まっているトレイト`actual`の関数。`self_ty`は`Self`が表す型
+    pub fn of_actual_trait(
+        tr: &TraitDef,
+        func: &Function,
+        self_ty: &RRType,
+        actual: &Type,
+    ) -> Self {
+        let callee = Callee::of_trait(tr.ty(), func, self_ty.clone());
+        let mut type_args = interface_head(self_ty, actual);
+        type_args.extend_from_slice(&callee.type_args[type_args.len()..]);
+        callee.instantiate(type_args)
+    }
+
     /// `v.into_iter()`や`v.get(0)`のように、`Vec`か配列の要素を使うメソッド。`func`は、`Vec`か配列を1つ目の引数で受け取る関数
     pub fn of_elements(func: &Function, item_ty: &RRType, borrows_self: bool) -> Self {
         let mut callee = Callee::new(func, None).instantiate(vec![item_ty.clone()]);
@@ -288,7 +301,7 @@ impl Callee {
         let is_std = self.is_extension()
             || (self.name.strip_prefix(STD_MODULE)).is_some_and(|rest| rest.starts_with('.'))
             || matches!(&self.owner, Some(Type::Class(_, None, path, ..)) if is_std(path))
-            || matches!(&self.of_trait, Some(Type::Trait(path, _)) if is_std(path));
+            || matches!(&self.of_trait, Some(Type::Trait(path, ..)) if is_std(path));
         // `Some(f)`など
         let is_variant = self.is_ctor && !self.is_foreign();
         !is_std && !is_variant
@@ -368,11 +381,15 @@ impl Callee {
         self
     }
 
-    /// `f::<i32>()`のように、呼び出す場所に書ける型引数か。トレイトの`Self`、関連型、`v.iter()`の要素の型は書けない
+    /// `f::<i32>()`のように、呼び出す場所に書ける型引数か。トレイトの`Self`、トレイトの型引数、関連型、`v.iter()`の
+    /// 要素の型は書けない
     fn is_explicit(&self) -> impl Iterator<Item = bool> {
         let takes_elements = self.owner.is_none() && self.self_value.is_some()
             || matches!(self.extends, Some(Type::Vec(_) | Type::Array(..)));
-        let of_self = usize::from(self.of_trait.is_some() || takes_elements);
+        let of_self = match &self.of_trait {
+            Some(of_trait) => 1 + of_trait.type_args().len(),
+            None => takes_elements.into(),
+        };
         self.declared
             .iter()
             .flat_map(|declared| &declared.generics)
@@ -397,7 +414,7 @@ impl Callee {
         self.instantiate(type_args)
     }
 
-    /// トレイトの関数の場合は、トレイトのインターフェイスに渡す型引数。`Self`と、関連型の順番になる
+    /// トレイトの関数の場合は、トレイトのインターフェイスに渡す型引数。`Self`、トレイトの型引数、関連型の順番になる
     pub fn trait_args(&self) -> &[RRType] {
         let count = self
             .declared
@@ -407,9 +424,20 @@ impl Callee {
         &self.type_args[..count]
     }
 
+    /// トレイトの関数の場合は、型引数を実際の型に置き換えたトレイト
+    pub fn actual_trait(&self) -> Option<Type> {
+        let args = TypeArgs {
+            of_type: &[],
+            of_method: &self.type_args,
+        };
+        self.of_trait
+            .as_ref()
+            .map(|of_trait| of_trait.substitute(args))
+    }
+
     /// ILで、関数の名前の後ろに書く型引数
     pub fn to_il_type_args(&self) -> String {
-        // トレイトの場合は、`Self`と関連型と、`Self`の実装は、関数の型引数ではない
+        // トレイトの場合は、`Self`とトレイトの型引数と関連型と、`Self`の実装は、関数の型引数ではない
         let begin = self.of_trait.is_some() as usize;
         il_type_args(
             &[

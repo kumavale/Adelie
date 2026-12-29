@@ -1,0 +1,246 @@
+// 型引数のあるトレイト
+
+use std::ops::{Add, Div, Mul, Sub};
+
+trait Convert<T> {
+    fn convert(value: T) -> Self;
+}
+
+#[derive(Copy, Debug, Eq)]
+struct Celsius { degree: f64 }
+
+impl Convert<f64> for Celsius {
+    fn convert(value: f64) -> Celsius { Celsius { degree: value } }
+}
+
+impl Convert<i32> for Celsius {
+    fn convert(value: i32) -> Celsius { Celsius { degree: value as f64 } }
+}
+
+impl Convert<string> for Celsius {
+    fn convert(value: string) -> Celsius { Celsius { degree: value.parse().unwrap() } }
+}
+
+impl Convert<Celsius> for string {
+    fn convert(value: Celsius) -> string { format!("{}°C", value.degree) }
+}
+
+/// 型引数の違う条件を、同時に書ける
+fn convert_both<T: Convert<i32> + Convert<string>>(a: i32, b: string) -> (T, T) {
+    (T::convert(a), T::convert(b))
+}
+
+fn convert_all<T, U: Convert<T>>(values: Vec<T>) -> Vec<U> {
+    let mut converted = Vec::new();
+    for value in values { converted.push(U::convert(value)); }
+    converted
+}
+
+fn convert() {
+    // どの`impl`を使うかは、引数の型で決まる
+    assert_eq!(Celsius::convert(20), Celsius { degree: 20.0 });
+    assert_eq!(Celsius::convert(20.5), Celsius { degree: 20.5 });
+    assert_eq!(Celsius::convert("-1.5"), Celsius { degree: -1.5 });
+    let converted: Celsius = Convert::convert("3");
+    assert_eq!(converted, Celsius { degree: 3.0 });
+    assert_eq!(string::convert(converted), "3°C");
+    // 型引数は、トレイトの名前の後ろに書ける
+    let converted: Celsius = Convert::<i32>::convert(4);
+    assert_eq!(converted.degree, 4.0);
+
+    let (a, b): (Celsius, Celsius) = convert_both(1, "2");
+    assert_eq!((a.degree, b.degree), (1.0, 2.0));
+    let converted: Vec<Celsius> = convert_all(Vec::from([1, 2]));
+    assert_eq!(converted[1].degree, 2.0);
+    let converted = Vec::from([5, 6]).into_iter().map(|x| Celsius::convert(x)).collect();
+    assert_eq!(converted[1].degree, 6.0);
+}
+
+/// 型引数の既定の型には、`Self`と、前にある型引数を使える
+trait Merge<T = Self, U = Vec<T>> {
+    fn merge(self, other: T) -> U;
+}
+
+impl Merge for i32 {
+    fn merge(self, other: i32) -> Vec<i32> { Vec::from([self, other]) }
+}
+
+impl Merge<string> for i32 {
+    fn merge(self, other: string) -> Vec<string> { Vec::from([self.to_string(), other]) }
+}
+
+impl Merge<bool, string> for i32 {
+    fn merge(self, other: bool) -> string { format!("{self} {other}") }
+}
+
+fn merge_twice<T: Merge + Copy>(value: T) -> i32 { value.merge(value).len() }
+
+fn defaults() {
+    assert_eq!(1.merge(2), Vec::from([1, 2]));
+    assert_eq!(1.merge("a"), Vec::from(["1", "a"]));
+    assert_eq!(1.merge(true), "1 True");
+    assert_eq!(merge_twice(3), 2);
+}
+
+/// 型引数から、関連型が決まる
+trait Get<K> {
+    type Value;
+    fn get(&self, key: K) -> Self::Value;
+    fn get_both(&self, a: K, b: K) -> (Self::Value, Self::Value) { (self.get(a), self.get(b)) }
+}
+
+struct Names { names: Vec<string> }
+
+impl Get<i32> for Names {
+    type Value = Option<string>;
+    fn get(&self, key: i32) -> Option<string> { self.names.get(key) }
+}
+
+impl Get<string> for Names {
+    type Value = i32;
+    fn get(&self, key: string) -> i32 { self.names.iter().position(|name| name == key).unwrap_or(-1) }
+}
+
+fn get_next<T: Get<K, Value = i32>, K>(table: &T, key: K) -> i32 { table.get(key) + 1 }
+
+fn associated_types() {
+    let names = Names { names: Vec::from(["a", "b"]) };
+    assert_eq!((names.get(0), names.get("b")), (Some("a"), 1));
+    assert_eq!(names.get_both(1, 2), (Some("b"), None));
+    assert_eq!(names.get_both("a", "c"), (0, -1));
+    assert_eq!(get_next(&names, "b"), 2);
+}
+
+/// 型引数の違う、同じトレイトを継承する
+trait Parse<T>: Convert<T> + Convert<string> {
+    fn parse_both(value: T, text: string) -> (Self, Self) { (Self::convert(value), Self::convert(text)) }
+}
+
+impl Parse<i32> for Celsius {}
+
+fn parse_generic<T, P: Parse<T>>(value: T, text: string) -> (P, P) {
+    // 継承元のトレイトも、条件に含まれる
+    let _first: P = Convert::convert(text);
+    P::parse_both(value, text)
+}
+
+trait Number: Add + Sub + Mul + Div<i32> + Default + Copy {}
+impl Number for i32 {}
+impl Number for Vector {}
+
+fn average<T: Number>(values: &Vec<T>) -> T {
+    let mut sum = T::default();
+    for value in values { sum += *value; }
+    sum / values.len()
+}
+
+fn inheritance() {
+    let (a, b): (Celsius, Celsius) = parse_generic(1, "2");
+    assert_eq!((a.degree, b.degree), (1.0, 2.0));
+    assert_eq!(average(&Vec::from([1, 2, 6])), 3);
+    let vectors = Vec::from([Vector { x: 1.0, y: 0.0 }, Vector { x: 3.0, y: 5.0 }]);
+    assert_eq!(average(&vectors), Vector { x: 2.0, y: 2.5 });
+}
+
+/// ジェネリックな型の`impl`
+trait Wrap<T> {
+    fn wrap(value: T) -> Self;
+    fn head(&self) -> T;
+}
+
+impl<T: Copy> Wrap<T> for Vec<T> {
+    fn wrap(value: T) -> Vec<T> { Vec::from([value]) }
+    fn head(&self) -> T { self[0] }
+}
+
+impl<T: Copy> Wrap<(T, T)> for Vec<T> {
+    fn wrap(value: (T, T)) -> Vec<T> { Vec::from([value.0, value.1]) }
+    fn head(&self) -> (T, T) { (self[0], self[1]) }
+}
+
+impl<T: Display + Copy> Wrap<T> for Option<T> {
+    fn wrap(value: T) -> Option<T> { Some(value) }
+    fn head(&self) -> T { self.unwrap() }
+}
+
+fn wrap_into<W: Wrap<T>, T>(value: T) -> W { W::wrap(value) }
+
+fn generic_impls() {
+    let items: Vec<i32> = Vec::wrap(5);
+    assert_eq!(items, Vec::from([5]));
+    let items: Vec<i32> = Vec::wrap((1, 2));
+    assert_eq!(items, Vec::from([1, 2]));
+    let (one, two): (i32, (i32, i32)) = (items.head(), items.head());
+    assert_eq!((one, two), (1, (1, 2)));
+    let wrapped: Option<string> = wrap_into("a");
+    assert_eq!(wrapped, Some("a"));
+    let wrapped: Vec<string> = wrap_into(("a", "b"));
+    assert_eq!(wrapped, Vec::from(["a", "b"]));
+}
+
+/// 演算子の右辺の型を選べる。結果は、左辺と同じ型になる
+#[derive(Copy, Debug, Default, Eq)]
+struct Vector { x: f64, y: f64 }
+
+impl Add for Vector {
+    fn add(self, other: Vector) -> Vector { Vector { x: self.x + other.x, y: self.y + other.y } }
+}
+
+impl Sub for Vector {
+    fn sub(self, other: Vector) -> Vector { Vector { x: self.x - other.x, y: self.y - other.y } }
+}
+
+impl Mul for Vector {
+    fn mul(self, other: Vector) -> Vector { Vector { x: self.x * other.x, y: self.y * other.y } }
+}
+
+impl Mul<f64> for Vector {
+    fn mul(self, scale: f64) -> Vector { Vector { x: self.x * scale, y: self.y * scale } }
+}
+
+impl Div<i32> for Vector {
+    fn div(self, count: i32) -> Vector { self * (1.0 / count as f64) }
+}
+
+fn scale<T: Mul<f64>>(value: T, scale: f64) -> T { value * scale }
+
+/// 値を移動する型
+struct Path { names: Vec<string> }
+
+impl Div<string> for Path {
+    fn div(self, name: string) -> Path {
+        let mut names = self.names;
+        names.push(name);
+        Path { names }
+    }
+}
+
+fn operators() {
+    let v = Vector { x: 1.0, y: 2.0 };
+    assert_eq!(v * 2.0, Vector { x: 2.0, y: 4.0 });
+    assert_eq!(v * v + v, Vector { x: 2.0, y: 6.0 });
+    assert_eq!(-(v / 2).x * 4.0, -2.0);
+    let mut moved = v;
+    moved *= 3.0;
+    moved -= v;
+    moved /= 2;
+    assert_eq!(moved, v);
+    assert_eq!(scale(v, 0.5).y + scale(3.0, 2.0), 7.0);
+    let double = |v: Vector| v * 2.0;
+    assert_eq!(double(v).x, 2.0);
+    let total = [v, v].iter().fold(Vector::default(), |sum, v| sum + v * 0.5);
+    assert_eq!(total, v);
+
+    let mut path = Path { names: Vec::new() } / "usr" / "bin";
+    path /= "env";
+    assert_eq!(path.names.join("/"), "usr/bin/env");
+}
+
+fn main() {
+    convert();
+    defaults();
+    associated_types();
+    inheritance();
+    generic_impls();
+    operators();
+}

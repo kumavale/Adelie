@@ -143,7 +143,7 @@ pub fn typing(
         NodeKind::Return { expr, func_retty } => typing_return(st, p, expr, func_retty),
         NodeKind::Cast { ty: new_type, expr } => typing_cast(st, p, new_type, *expr),
         NodeKind::UnaryOp { kind, expr } => typing_unaryop(token, st, p, kind, *expr),
-        NodeKind::BinaryOp { kind, lhs, rhs } => typing_binaryop(st, p, kind, *lhs, *rhs),
+        NodeKind::BinaryOp { kind, lhs, rhs } => typing_binaryop(token, st, p, kind, *lhs, *rhs),
         NodeKind::ShortCircuitOp { lhs, rhs, .. } => typing_shortcircuitop(st, p, *lhs, *rhs),
         NodeKind::Semi { expr } => {
             typing(*expr, st, p, Access::Value).map(|ty| ty.get_type().without_value())

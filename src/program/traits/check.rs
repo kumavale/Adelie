@@ -6,7 +6,7 @@ use crate::program::class::ClassKind;
 use crate::program::function::Function;
 use crate::program::object::FindSymbol;
 use crate::program::traits::search::Unsatisfied;
-use crate::program::traits::{Bound, StdTrait, TraitDef, TraitImpl, bind};
+use crate::program::traits::{Bound, StdTrait, TraitDef, TraitImpl, bind, interface_head};
 use crate::program::types::{RRType, Type};
 use crate::standard::is_std;
 use std::rc::Rc;
@@ -17,11 +17,7 @@ impl<'a> Program<'a> {
     pub fn check_traits(&self, of_std: bool) {
         for tr in self.traits.iter().filter(|tr| is_std(&tr.path) == of_std) {
             for (ty, token) in &tr.supertraits {
-                if self
-                    .with_supertraits(&ty.get_type())
-                    .iter()
-                    .any(|other| Rc::ptr_eq(other, tr))
-                {
+                if self.is_own_supertrait(tr, &ty.get_type()) {
                     e0000(
                         self.at(token),
                         &format!("the trait `{}` is a supertrait of itself", tr.name),
@@ -50,13 +46,15 @@ impl<'a> Program<'a> {
             let of_trait = im.of_trait.get_type();
             let tr = self.find_trait(&of_trait).unwrap();
             let is_conflicting = |other: &&Rc<TraitImpl>| {
-                other.of_trait.is_type(&of_trait)
+                other.of_trait.get_type().is_same_definition(&of_trait)
                     && !im.is_automatic()
                     && (!other.is_automatic() || !of_std && self.is_fixed(im))
                     && other.overlaps(im)
             };
             if let Some(other) = self.trait_impls[..i].iter().find(is_conflicting) {
                 let (ty, other_ty) = (im.self_ty.get_type(), other.self_ty.get_type());
+                let of_trait = self.shown_trait(&ty, &of_trait);
+                let other_trait = self.shown_trait(&other_ty, &other.of_trait.get_type());
                 e0000(
                     self.at(im.token),
                     &format!("conflicting implementations of the trait `{of_trait}` for `{ty}`"),
@@ -67,6 +65,10 @@ impl<'a> Program<'a> {
                 } else if other.is_derived && !im.is_derived {
                     self.at(im.token).help(&format!(
                         "it is also implemented by `#[derive({of_trait})]`"
+                    ));
+                } else if of_trait != other_trait {
+                    self.at(im.token).help(&format!(
+                        "`{other_trait}` is also implemented for `{other_ty}`"
                     ));
                 } else if ty != other_ty {
                     self.at(im.token)
@@ -87,9 +89,26 @@ impl<'a> Program<'a> {
                 &format!("cannot implement a trait for the reference `{self_ty}`"),
             );
         }
-        // 対象の型か、`I: Iterator<Item = T>`のような条件から決まる型引数
+        if let Some(of_trait) = StdTrait::from_type(&tr.ty())
+            && of_trait.is_operator()
+            && self_ty.has_builtin_operator(of_trait)
+            && !is_std(&im.scope)
+        {
+            let operator = of_trait.operator();
+            e0000(
+                at,
+                &format!("cannot change the meaning of `{operator}` of `{self_ty}`"),
+            );
+            return at.help(
+                "implement the trait for the type of the other value, and write that value on the left of the operator",
+            );
+        }
+        // 対象の型か、トレイトの型引数か、`I: Iterator<Item = T>`のような条件から決まる型引数
         let mut args = vec![None; im.generics.len()];
-        bind(&self_ty, &im.self_ty, &mut args, true);
+        let of_trait = im.of_trait.get_type();
+        for ty in interface_head(&im.self_ty, &of_trait) {
+            bind(&ty.get_type(), &ty, &mut args, true);
+        }
         let mut visited = vec![false; im.bounds.len()];
         while let Some(i) = im.next_bound(&args, &visited) {
             visited[i] = true;
@@ -99,12 +118,16 @@ impl<'a> Program<'a> {
                 .for_each(|(_, ty)| _ = bind(&ty.get_type(), ty, &mut args, true));
         }
         if let Some((param, _)) = im.generics.iter().zip(&args).find(|(_, arg)| arg.is_none()) {
+            let name = &param.name;
             return e0000(
                 at,
-                &format!(
-                    "the generic parameter `{}` is not used in `{self_ty}`",
-                    param.name
-                ),
+                &if tr.params.is_empty() {
+                    format!("the generic parameter `{name}` is not used in `{self_ty}`")
+                } else {
+                    format!(
+                        "the generic parameter `{name}` is used in neither `{of_trait}` nor `{self_ty}`"
+                    )
+                },
             );
         }
         let missing = tr
@@ -158,7 +181,9 @@ impl<'a> Program<'a> {
             }
         }
         self.bounds.replace(im.bounds.clone());
+        let trait_args = im.trait_args(tr);
         for (ty, _) in &tr.supertraits {
+            let ty = ty.map_params(&|param| trait_args.get(param.index).cloned());
             let ty = ty.get_type();
             if let Err(causes) = self.check_implemented(&self_ty, &ty) {
                 let Unsatisfied {
@@ -166,6 +191,8 @@ impl<'a> Program<'a> {
                     of_trait,
                     ..
                 } = &causes[0];
+                let of_trait = self.shown_trait(cause, of_trait);
+                let ty = self.shown_trait(&self_ty, &ty);
                 e0000(
                     at,
                     &format!("the trait `{of_trait}` is not implemented for `{cause}`"),
@@ -208,7 +235,7 @@ impl<'a> Program<'a> {
                 );
                 if StdTrait::from_type(&tr.ty()).is_some_and(StdTrait::is_operator) {
                     at.help(&format!(
-                        "the result of `{}` always has the same type as the operands",
+                        "the result of `{}` always has the same type as `Self`",
                         StdTrait::from_type(&tr.ty()).unwrap().operator()
                     ));
                 }
@@ -341,7 +368,7 @@ impl<'a> Program<'a> {
         }
     }
 
-    /// `impl`の関数の型が、トレイトの宣言と同じかを調べる。`trait_args`は、`impl`の型と関連型
+    /// `impl`の関数の型が、トレイトの宣言と同じかを調べる。`trait_args`は、`impl`の型と、トレイトの型引数と関連型
     fn check_signature(
         &self,
         tr: &TraitDef,
@@ -350,7 +377,7 @@ impl<'a> Program<'a> {
         trait_args: &[RRType],
     ) {
         let at = self.at(func.token);
-        // トレイトの型引数を、`impl`の型と関連型と、`impl`の関数の型引数に置き換える
+        // 宣言の関数の型引数を、`impl`の型とトレイトの型引数と関連型と、`impl`の関数の型引数に置き換える
         let convert = |ty: &RRType| {
             ty.map_params(&|param| match trait_args.get(param.index) {
                 Some(ty) => Some(ty.clone()),
@@ -407,7 +434,7 @@ impl<'a> Program<'a> {
         let is_declared = |bound: &Bound| {
             expect.bounds.iter().any(|expect| {
                 convert(&expect.ty) == bound.ty
-                    && expect.of_trait == bound.of_trait
+                    && convert(&expect.of_trait) == bound.of_trait
                     && is_same_assoc(expect, bound)
             })
         };
@@ -416,7 +443,7 @@ impl<'a> Program<'a> {
                 at,
                 &format!(
                     "the bound `{}` of `{}` is not in the declaration in the trait `{}`",
-                    bound.describe(),
+                    self.describe_bound(bound),
                     func.name,
                     tr.name
                 ),

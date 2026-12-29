@@ -41,34 +41,36 @@ pub trait Drop {
     fn drop(&mut self);
 }
 
-/// Types that can be added with `+`. `a += b` is the same as `a = a + b`.
-pub trait Add {
+/// Types to which a value of the type `Rhs` can be added with `+`. `a += b` is the same as `a = a + b`.
+///
+/// The result always has the same type as `self`.
+pub trait Add<Rhs = Self> {
     /// Returns `self + other`.
-    fn add(self, other: Self) -> Self;
+    fn add(self, other: Rhs) -> Self;
 }
 
-/// Types that can be subtracted with `-`.
-pub trait Sub {
+/// Types from which a value of the type `Rhs` can be subtracted with `-`.
+pub trait Sub<Rhs = Self> {
     /// Returns `self - other`.
-    fn sub(self, other: Self) -> Self;
+    fn sub(self, other: Rhs) -> Self;
 }
 
-/// Types that can be multiplied with `*`.
-pub trait Mul {
+/// Types that can be multiplied by a value of the type `Rhs` with `*`.
+pub trait Mul<Rhs = Self> {
     /// Returns `self * other`.
-    fn mul(self, other: Self) -> Self;
+    fn mul(self, other: Rhs) -> Self;
 }
 
-/// Types that can be divided with `/`.
-pub trait Div {
+/// Types that can be divided by a value of the type `Rhs` with `/`.
+pub trait Div<Rhs = Self> {
     /// Returns `self / other`.
-    fn div(self, other: Self) -> Self;
+    fn div(self, other: Rhs) -> Self;
 }
 
-/// Types whose remainder can be calculated with `%`.
-pub trait Rem {
+/// Types whose remainder of the division by a value of the type `Rhs` can be calculated with `%`.
+pub trait Rem<Rhs = Self> {
     /// Returns `self % other`.
-    fn rem(self, other: Self) -> Self;
+    fn rem(self, other: Rhs) -> Self;
 }
 
 /// Types whose sign can be reversed with `-`.

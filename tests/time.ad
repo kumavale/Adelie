@@ -96,18 +96,19 @@ fn offsets() {
 fn calculate() {
     let t = time("2026-12-31T23:59:59.5+09:00");
     let hour = Duration::from_secs(3600);
-    assert_eq!(t.add(Duration::from_millis(500)).to_string(), "2027-01-01T00:00:00+09:00");
-    assert_eq!((t.sub(hour).to_string(), t.add(hour).sub(hour)), ("2026-12-31T22:59:59.5+09:00", t));
+    assert_eq!((hour * 2, hour * 0, hour / 60), (Duration::from_secs(7200), Duration::default(), Duration::from_secs(60)));
+    assert_eq!((t + Duration::from_millis(500)).to_string(), "2027-01-01T00:00:00+09:00");
+    assert_eq!(((t - hour).to_string(), t + hour - hour), ("2026-12-31T22:59:59.5+09:00", t));
     // 時差が違っても、同じ時点から計算する
-    assert_eq!(t.add(hour).duration_since(&t.to_utc()), Ok(hour));
-    assert_eq!((t.duration_since(&t.add(hour)), t.duration_since(&t)), (Err(hour), Ok(Duration::default())));
+    assert_eq!((t + hour).duration_since(&t.to_utc()), Ok(hour));
+    assert_eq!((t.duration_since(&(t + hour)), t.duration_since(&t)), (Err(hour), Ok(Duration::default())));
 }
 
 fn compare() {
     let (tokyo, utc) = (time("2026-12-28T09:30:00+09:00"), time("2026-12-28T00:30:00Z"));
     assert!(tokyo == utc && tokyo <= utc && tokyo < time("2026-12-28T01:00:00Z") && tokyo != time("2026-12-28T09:30:00Z"));
     assert_eq!(HashSet::from([tokyo, utc]).len(), 1);
-    let mut times = [tokyo.add(Duration::from_secs(1)), utc];
+    let mut times = [tokyo + Duration::from_secs(1), utc];
     times.sort();
     assert_eq!(times[0], tokyo);
     let mut days = Vec::from([date(2026, 1, 2), date(2025, 12, 31), date(2026, 1, 1)]);

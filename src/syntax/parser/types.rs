@@ -550,7 +550,7 @@ impl<'a> Parser<'a> {
         let ty = RRType::new(Type::RRIdent(path.name().to_string()));
         self.named_types.push(NamedType {
             ty: ty.clone(),
-            is_trait: false,
+            implementor: None,
             path,
             args,
             assoc: vec![],

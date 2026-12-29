@@ -2,13 +2,16 @@
 
 use crate::analysis::constant::report_changed;
 use crate::analysis::typing::field::{find_field, is_not_container};
-use crate::analysis::typing::infer::{check_known, type_inference, type_inference_both};
+use crate::analysis::typing::infer::{
+    check_known, push_projection, type_inference, type_inference_both,
+};
 use crate::analysis::typing::method::typing_receiver;
 use crate::analysis::typing::typing;
 use crate::analysis::typing::value::typing_array_ref;
-use crate::error::{Location, Result, e0000, e0019, e0022};
+use crate::error::{Location, Result, e0000, e0019, e0022, e0024};
 use crate::program::Program;
 use crate::program::object::SymbolTable;
+use crate::program::traits::StdTrait;
 use crate::program::types::{Float, Numeric, RRType, RefKind, Type};
 use crate::syntax::ast::{Access, BinaryOpKind, Node, NodeKind, UnaryOpKind};
 use crate::syntax::token::Token;
@@ -197,6 +200,7 @@ fn is_literal(node: &Node) -> bool {
 }
 
 pub(super) fn typing_binaryop(
+    token: &[Token],
     st: &RefCell<SymbolTable>,
     p: &Program,
     kind: BinaryOpKind,
@@ -205,6 +209,27 @@ pub(super) fn typing_binaryop(
 ) -> Result<RRType> {
     let ltype = typing(lhs, st, p, Access::Value)?;
     let rtype = typing(rhs, st, p, Access::Value)?;
+    if let Some(of_trait) = StdTrait::from_operator(kind)
+        && let Some(callee) = p.operator_fn(of_trait, &ltype, &rtype)
+    {
+        // 右辺の型は、`impl`から決まる。使えない場合は、ILを生成する時に報告する
+        push_projection(p, &callee);
+        return Ok(ltype);
+    }
+    if let Some(of_trait) = StdTrait::from_operator(kind)
+        && ltype.get_type().has_builtin_operator(of_trait)
+        && let ty = rtype.get_type()
+        && p.has_operator(&ty, of_trait)
+        && !p.implements(&ty, of_trait)
+    {
+        // `2.0 * v`
+        e0024(p.at(token), kind, &ltype.get_type(), &ty);
+        p.at(token).help(&format!(
+            "write the value of `{ty}` on the left, because the result of `{}` has the same type as the left operand",
+            of_trait.operator()
+        ));
+        return Err(());
+    }
     if kind.is_shift() {
         // ずらす幅の型は、左辺の型と違ってもよい
         if rtype.get_type() == Type::Unknown {

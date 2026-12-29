@@ -235,7 +235,7 @@ impl Completer {
     fn assoc_names(&self, of_trait: &RRType) -> Option<&[String]> {
         self.traits
             .iter()
-            .find(|(ty, _)| of_trait.is_type(ty))
+            .find(|(ty, _)| of_trait.with_type(|other| other.is_same_definition(ty)))
             .map(|(_, names)| names.as_slice())
     }
 
@@ -418,7 +418,9 @@ impl Completer {
             })
         };
         for bound in bounds.iter_mut() {
+            // `T: Add`の`Add<T>`のように、トレイトの型引数に含まれることもある
             bound.ty = copy(&bound.ty);
+            bound.of_trait = copy(&bound.of_trait);
             bound.assoc.iter_mut().for_each(|(_, ty)| *ty = copy(ty));
         }
         self.resolve(&assoc_types, bounds, &[])

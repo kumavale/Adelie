@@ -77,6 +77,7 @@ e2e_tests! {
     fs,
     for_enumerable,
     for_loop,
+    generic_trait,
     function,
     generics,
     if_let,
@@ -1135,7 +1136,7 @@ fn panic_messages_of_time() {
         ("d.add_days(-2147483647)", "the year must be from 1 to 9999"),
         ("d.add_years(2147483647)", "the year must be from 1 to 9999"),
         (
-            "t.add(Duration::from_secs(9000000000))",
+            "let _x = t + Duration::from_secs(9000000000)",
             "the year must be from 1 to 9999",
         ),
         (

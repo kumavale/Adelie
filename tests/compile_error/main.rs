@@ -15,6 +15,7 @@ mod enum_fields;
 mod float;
 mod for_loop;
 mod format;
+mod generic_traits;
 mod generics;
 mod import;
 mod include;

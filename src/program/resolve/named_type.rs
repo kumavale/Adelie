@@ -15,8 +15,8 @@ use crate::syntax::token::Token;
 #[derive(Clone, Debug)]
 pub struct NamedType<'a> {
     pub ty: RRType,
-    /// 型ではなく、`T: Show`などの条件に書いたトレイトか
-    pub is_trait: bool,
+    /// 型ではなく、`T: Show`などの条件に書いたトレイトの場合は、それを実装する型
+    pub implementor: Option<RRType>,
     pub path: ItemPath,
     /// `Vec<T>`の`T`。型引数を書いていない場合は空になる
     pub args: Vec<RRType>,
@@ -33,7 +33,7 @@ impl<'a> Program<'a> {
         &self,
         NamedType {
             ty,
-            is_trait,
+            implementor,
             path,
             args,
             assoc,
@@ -43,10 +43,29 @@ impl<'a> Program<'a> {
     ) {
         let at = self.at(token);
         let def = self.resolve(path, NameKind::Type);
-        if *is_trait {
+        let check_args = |args: &[RRType]| {
+            if args
+                .iter()
+                .any(|arg| matches!(arg.get_type(), Type::Ptr(..)))
+            {
+                e0000(
+                    at,
+                    &format!(
+                        "cannot use a reference as a generic argument of `{}`",
+                        path.name()
+                    ),
+                );
+            }
+        };
+        if let Some(implementor) = implementor {
             return match def {
                 Ok(Def::Trait(tr)) => {
-                    ty.set_type(tr.ty());
+                    let expect = tr.arities();
+                    if !expect.contains(&args.len()) {
+                        return e0000(at, &wrong_arity(path.name(), &expect, args.len()));
+                    }
+                    ty.set_type(tr.instantiate(implementor, args));
+                    check_args(args);
                     self.check_assoc_items(&tr, assoc);
                 }
                 Ok(def) => e0000(
@@ -95,20 +114,6 @@ impl<'a> Program<'a> {
                 found.into_owned()
             });
         };
-        let check_args = || {
-            if args
-                .iter()
-                .any(|arg| matches!(arg.get_type(), Type::Ptr(..)))
-            {
-                e0000(
-                    at,
-                    &format!(
-                        "cannot use a reference as a generic argument of `{}`",
-                        path.name()
-                    ),
-                );
-            }
-        };
         match def {
             Ok(Def::Class(cl)) => {
                 let lang = cl.borrow().lang;
@@ -123,14 +128,14 @@ impl<'a> Program<'a> {
                 } else {
                     set_type(found);
                 }
-                check_args();
+                check_args(&args);
             }
             Ok(Def::Enum(ed)) => ty.set_type(ed.ty()),
             Ok(Def::Alias(alias)) => {
                 self.resolve_alias(&alias);
                 // 別名が表す型は、所有するかが既に決まっている
                 let found = alias.instantiate(Some(&args));
-                check_args();
+                check_args(&args);
                 if found.is_too_large() {
                     return e0000(at, &format!("the type `{}` is too large", path.name()));
                 }
@@ -146,7 +151,7 @@ impl<'a> Program<'a> {
                     .find(|ty| ty.arity() == args.len())
                     .unwrap();
                 set_type(library_ty.instantiate(&args));
-                check_args();
+                check_args(&args);
             }
             Ok(Def::Trait(tr)) => {
                 e0000(at, &format!("expected type, found trait `{}`", tr.name));

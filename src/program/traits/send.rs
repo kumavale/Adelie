@@ -130,7 +130,7 @@ impl Program<'_> {
     /// `visited`は、既に調べた型
     fn find_local_within(&self, ty: &Type, visited: &mut Vec<Type>) -> Option<Type> {
         let of_trait = StdTrait::Send.ty();
-        if visited.contains(ty) || self.find_bound(ty, &of_trait).is_some() {
+        if visited.contains(ty) || !self.find_bounds(ty, &of_trait, true).is_empty() {
             return None;
         }
         if visited.len() == MAX_TYPES || ty.is_too_large() {
@@ -141,7 +141,7 @@ impl Program<'_> {
         let found = self
             .impls_of(&of_trait)
             .filter(|im| !im.is_automatic())
-            .find_map(|im| Some((im, im.matches(&actual, true)?)));
+            .find_map(|im| Some((im, im.matches(&actual, &of_trait, true)?)));
         if let Some((im, args)) = found {
             return im.bounds.iter().find_map(|bound| {
                 let ty = substitute(&bound.ty, &args).get_type();

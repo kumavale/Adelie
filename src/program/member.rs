@@ -7,6 +7,7 @@ use crate::program::function::Function;
 use crate::program::library::member::Field;
 use crate::program::object::{FindSymbol, Object, ObjectKind};
 use crate::program::resolve::{Def, wrong_arity};
+use crate::program::traits::StdTrait;
 use crate::program::types::{Numeric, RRType, Type, TypeArgs, TypeParam};
 use crate::standard::is_std;
 use crate::syntax::ast::Path as ItemPath;
@@ -248,6 +249,45 @@ impl<'a> Program<'a> {
         Ok(methods)
     }
 
+    /// `ltype`型と`rtype`型の値を、演算子のトレイト`of_trait`の関数で計算する場合は、その関数。
+    /// 言語に組み込まれている型の計算は、言語で決まっている
+    pub fn operator_fn(
+        &self,
+        of_trait: StdTrait,
+        ltype: &RRType,
+        rtype: &RRType,
+    ) -> Option<Callee> {
+        if !self.has_operator(&ltype.get_type(), of_trait) {
+            return None;
+        }
+        let tr = self.find_trait(&of_trait.ty())?;
+        let of_trait = of_trait.with_args(vec![rtype.clone()]);
+        Some(Callee::of_actual_trait(
+            &tr,
+            &tr.functions[0],
+            ltype,
+            &of_trait,
+        ))
+    }
+
+    /// `ltype`型の値を、演算子のトレイト`of_trait`で計算できるか。右辺の型は調べない
+    pub fn has_operator(&self, ltype: &Type, of_trait: StdTrait) -> bool {
+        let is_builtin = ltype.has_builtin_operator(of_trait)
+            || matches!(ltype, Type::Unknown | Type::Never | Type::Ptr(..));
+        !is_builtin && {
+            let unknown = RRType::new(Type::Unknown);
+            self.may_implement(ltype, &of_trait.with_args(vec![unknown]))
+        }
+    }
+
+    /// `ltype`型の値を、演算子のトレイト`of_trait`で計算する場合の、右辺の型
+    pub fn operand_types(&self, ltype: &Type, of_trait: StdTrait) -> Vec<Type> {
+        self.other_impls(ltype, &of_trait.ty())
+            .into_iter()
+            .filter_map(|of_trait| Some(of_trait.type_args().first()?.get_type()))
+            .collect()
+    }
+
     /// `path`が指す、`cl`の`index`番目の値を作る関数。型引数の数が誤っている場合は、その説明を返す
     pub fn constructor(&self, path: &ItemPath, cl: &Class, index: usize) -> Result<Callee, String> {
         let ty = cl.ty();
@@ -286,10 +326,18 @@ impl<'a> Program<'a> {
                 vec![self.constructor(path, &cl.borrow(), *index).ok()?]
             }
             Def::TraitFn(tr, func, self_ty) => {
-                let self_ty = self_ty
-                    .clone()
-                    .unwrap_or_else(|| RRType::new(Type::Unknown));
-                vec![Callee::of_trait(tr.ty(), func, self_ty)]
+                let unknown = || RRType::new(Type::Unknown);
+                // `Convert::<i32>::convert`と`S::convert`のどちらでも、書いていないものは、型推論で決める
+                let args = match self_ty {
+                    Some(_) => None,
+                    None => path.generics_from_end(1),
+                };
+                let self_ty = self_ty.clone().unwrap_or_else(unknown);
+                let of_trait = match args {
+                    Some(args) => tr.instantiate(&self_ty, args),
+                    None => tr.any_ty(),
+                };
+                vec![Callee::of_actual_trait(tr, func, &self_ty, &of_trait)]
             }
             Def::AssociatedFn(cl, func) => {
                 let ty = cl.borrow().ty();

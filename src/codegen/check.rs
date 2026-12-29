@@ -1,7 +1,7 @@
 //! 型が決まった後の検査
 
 use crate::codegen::size::use_callee;
-use crate::error::{Location, Result, e0000, e0012};
+use crate::error::{Location, Result, e0000, e0012, list};
 use crate::program::Program;
 use crate::program::assoc::is_assoc_name;
 use crate::program::callee::{Callee, GenericParam};
@@ -58,7 +58,10 @@ fn find_witnesses(at: Location, p: &Program, callee: &mut Callee) -> Result<()> 
     {
         e0000(
             at,
-            &format!("type annotations needed for `Self` of `{of_trait}::{name}`"),
+            &format!(
+                "type annotations needed for `Self` of `{}::{name}`",
+                p.find_trait(of_trait).unwrap().name
+            ),
         );
         at.help(&format!(
             "call it with the type that implements the trait, such as `S::{name}(..)`"
@@ -75,19 +78,30 @@ fn find_witnesses(at: Location, p: &Program, callee: &mut Callee) -> Result<()> 
         for bound in &declared.bounds {
             let ty = bound.ty.substitute(args).get_type();
             if !ty.has_unknown()
-                && let Err(causes) = p.find_witness(&ty, &bound.of_trait.get_type())
+                && let Err(causes) =
+                    p.find_witness(&ty, &bound.of_trait.substitute(args).get_type())
             {
                 report_unsatisfied(at, p, name, &causes);
                 return Err(());
             }
         }
     }
-    check_type_args(at, p, name, &declared.generics, &callee.type_args, args)?;
+    let write_args = |i: usize| {
+        // トレイトの型引数は、トレイトの名前の後ろに書く
+        let of_trait = callee.of_trait.as_ref();
+        let of_trait = of_trait.filter(|of_trait| (1..=of_trait.type_args().len()).contains(&i));
+        match of_trait.and_then(|of_trait| p.find_trait(of_trait)) {
+            Some(tr) => explicit_args(&tr.name, tr.params.len()) + "::" + name,
+            None => explicit_args(name, callee.arity()),
+        }
+    };
+    let (generics, types) = (&declared.generics, &callee.type_args);
+    check_type_args(at, p, name, generics, types, args, write_args)?;
     if callee.is_foreign() {
         check_foreign_args(at, p, name, &callee.type_args)?;
     }
     let witnesses = declared.bounds.iter().map(|bound| {
-        let (ty, of_trait) = (bound.ty.substitute(args).get_type(), bound.of_trait.get_type());
+        let (ty, of_trait) = (bound.ty.substitute(args).get_type(), bound.of_trait.substitute(args).get_type());
         let found = p.find_witness(&ty, &of_trait).map_err(|causes| report_unsatisfied(at, p, name, &causes))?;
         for ((assoc, expect), actual) in bound.assoc.iter().zip(&found.assoc) {
             let (expect, actual) = (expect.substitute(args).get_type(), actual.get_type());
@@ -111,6 +125,7 @@ fn report_unsatisfied(at: Location, p: &Program, name: &str, causes: &[Unsatisfi
         reason,
     } = &causes[0];
     let is_required = |Unsatisfied { ty, of_trait, .. }: &Unsatisfied| {
+        let of_trait = p.shown_trait(ty, of_trait);
         format!("it is required for `{ty}` to implement `{of_trait}`")
     };
     if !matches!(reason, Reason::NotImplemented) {
@@ -123,16 +138,23 @@ fn report_unsatisfied(at: Location, p: &Program, name: &str, causes: &[Unsatisfi
     }
     e0000(
         at,
-        &format!("the trait `{of_trait}` is not implemented for `{ty}`"),
+        &format!(
+            "the trait `{}` is not implemented for `{ty}`",
+            p.shown_trait(ty, of_trait)
+        ),
     );
     let is_suggested =
-        matches!(ty, Type::Param(_)) || matches!(of_trait, Type::Trait(path, _) if is_std(path));
+        matches!(ty, Type::Param(_)) || matches!(of_trait, Type::Trait(path, ..) if is_std(path));
     if let Some(ty) = p.literal_type(ty, of_trait) {
         at.help(&format!(
             "it is implemented for `{ty}`, so write the type of the literal, such as `1{ty}`"
         ));
     } else if let Some(help) = p.suggest_impl(ty, of_trait).filter(|_| is_suggested) {
         at.help(&help);
+    } else if let others = p.other_impls(ty, of_trait)
+        && !others.is_empty()
+    {
+        at.help(&format!("`{ty}` implements {}", list(&others, "and")));
     } else if let [_, cause, ..] = causes {
         at.help(&is_required(cause));
     } else {
@@ -205,6 +227,11 @@ pub(super) fn check_copied(at: Location, p: &Program, ty: &Type, callee: &Callee
     Err(())
 }
 
+/// `name`の後ろに、`count`個の型引数を書く例
+fn explicit_args(name: &str, count: usize) -> String {
+    format!("{name}::<{}>", vec!["i32"; count].join(", "))
+}
+
 /// ジェネリックな型の型引数を調べる
 pub(super) fn check_instance(at: Location, p: &Program, ty: &Type) -> Result<()> {
     let types = ty.type_args();
@@ -223,6 +250,7 @@ pub(super) fn check_instance(at: Location, p: &Program, ty: &Type) -> Result<()>
             of_type: &types,
             of_method: &[],
         },
+        |_| explicit_args(name, types.len()),
     )?;
     if matches!(ty, Type::Class(_, Some(_), ..)) {
         check_foreign_args(at, p, name, &types)?;
@@ -330,6 +358,7 @@ fn check_type_args(
     generics: &[GenericParam],
     types: &[RRType],
     args: TypeArgs,
+    write_args: impl Fn(usize) -> String,
 ) -> Result<()> {
     for (i, ty) in types.iter().enumerate() {
         let unknown = ty;
@@ -339,14 +368,8 @@ fn check_type_args(
             if !p.report_unknown(at, unknown, &message) {
                 return Err(());
             }
-            let count = generics
-                .iter()
-                .filter(|param| !is_assoc_name(&param.name))
-                .count();
-            at.help(&format!(
-                "write them explicitly, such as `{name}::<{}>`",
-                vec!["i32"; count].join(", ")
-            ));
+            let example = write_args(i);
+            at.help(&format!("write them explicitly, such as `{example}`"));
             return Err(());
         }
         let param = generics

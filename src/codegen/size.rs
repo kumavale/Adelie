@@ -160,7 +160,11 @@ impl Call {
         let Some(of_trait) = &self.of_trait else {
             return Some(self);
         };
-        let witness = p.find_witness(&self.of_method.first()?.get_type(), of_trait);
+        let of_trait = of_trait.substitute(TypeArgs {
+            of_type: &[],
+            of_method: &self.of_method,
+        });
+        let witness = p.find_witness(&self.of_method.first()?.get_type(), &of_trait);
         let witness = witness.ok()?.witness;
         let im = p.find_impl_of(&witness)?;
         let Some(func) = im.functions.find(&self.name) else {

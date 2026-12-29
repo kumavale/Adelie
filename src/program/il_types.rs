@@ -307,7 +307,7 @@ impl Type {
             Type::Param(TypeParam { name, index, .. }) if name.is_empty() => format!("!!{index}"),
             // クロージャの中では、`Program::localize_il`で、クラスの型引数にする
             Type::Param(TypeParam { name, .. }) => format!("!!'{name}'"),
-            Type::Trait(path, name) => format!("class '{}'", il_type_name(path, name)),
+            Type::Trait(path, name, _) => format!("class '{}'", il_type_name(path, name)),
             Type::Closure(..) | Type::Unknown | Type::RRIdent(..) => {
                 panic!("cannot to ilstr: {}", self)
             }

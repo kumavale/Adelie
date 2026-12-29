@@ -4,6 +4,7 @@ use crate::codegen::inst::Inst;
 use crate::dotnet::assembly::strip_arity;
 use crate::program::class::ClassKind;
 use crate::program::dll::{Dll, DllOrigin};
+use crate::program::traits::StdTrait;
 use crate::standard::is_std;
 use std::cell::{Cell, RefCell};
 use std::fmt;
@@ -142,7 +143,7 @@ pub enum Type {
     Unknown,
     Param(TypeParam),
     /// トレイト。`T: Show`などの条件だけに使い、値の型にはならない
-    Trait(Vec<String>, String), // (path, name)
+    Trait(Vec<String>, String, Vec<RRType>), // (path, name, generic args)
 
     /// 名前で指定した型。構文解析が終わった時に、名前が指す型に置き換える
     RRIdent(String),
@@ -179,7 +180,7 @@ impl PartialEq for Type {
             (Type::Never, Type::Never) => true,
             (Type::Unknown, Type::Unknown) => true,
             (Type::Param(l), Type::Param(r)) => l == r,
-            (Type::Trait(pl, nl), Type::Trait(pr, nr)) => pl == pr && nl == nr,
+            (Type::Trait(pl, nl, l), Type::Trait(pr, nr, r)) => pl == pr && nl == nr && l == r,
             (Type::RRIdent(l), Type::RRIdent(r)) => l == r,
             _ => false,
         }
@@ -324,9 +325,10 @@ impl Type {
             Type::Fn(_, params, rettype) | Type::Closure(params, rettype) => {
                 params.iter().chain([rettype]).collect()
             }
-            Type::Class(.., args) | Type::Action(_, args) | Type::Tuple(args) => {
-                args.iter().collect()
-            }
+            Type::Class(.., args)
+            | Type::Action(_, args)
+            | Type::Tuple(args)
+            | Type::Trait(.., args) => args.iter().collect(),
             _ => vec![],
         }
     }
@@ -385,7 +387,10 @@ impl Type {
     pub fn type_args(&self) -> Vec<RRType> {
         match self {
             Type::Vec(ty) => vec![ty.clone()],
-            Type::Class(.., args) | Type::Action(_, args) | Type::Tuple(args) => args.clone(),
+            Type::Class(.., args)
+            | Type::Action(_, args)
+            | Type::Tuple(args)
+            | Type::Trait(.., args) => args.clone(),
             Type::Fn(_, params, rettype) => fn_types(params, rettype),
             _ => vec![],
         }
@@ -396,6 +401,15 @@ impl Type {
         match self {
             Type::Fn(_, params, rettype) if rettype.is_type(&Type::Unit) => params.len(),
             ty => ty.type_args().len(),
+        }
+    }
+
+    /// 値を`of_trait`の演算子で計算した結果が、言語で決まっている型か
+    pub fn has_builtin_operator(&self, of_trait: StdTrait) -> bool {
+        match self {
+            Type::Numeric(_) | Type::Float(_) => true,
+            Type::String => of_trait == StdTrait::Add,
+            _ => false,
         }
     }
 
@@ -440,6 +454,7 @@ impl Type {
                 base.clone(),
                 map_all(types),
             ),
+            Type::Trait(path, name, args) => Type::Trait(path.clone(), name.clone(), map_all(args)),
             ty => ty.clone(),
         }
     }
@@ -488,6 +503,7 @@ impl Type {
             (Type::Class(kl, rl, pl, nl, ..), Type::Class(kr, rr, pr, nr, ..)) => {
                 kl == kr && rl == rr && pl == pr && nl == nr
             }
+            (Type::Trait(pl, nl, _), Type::Trait(pr, nr, _)) => pl == pr && nl == nr,
             _ => false,
         }
     }
@@ -748,7 +764,10 @@ impl fmt::Display for Type {
             Type::Never => write!(f, "!"),
             Type::Unknown => write!(f, "_"),
             Type::Param(param) => write!(f, "{}", param.name),
-            Type::Trait(_, name) => write!(f, "{name}"),
+            Type::Trait(_, name, args) => {
+                write!(f, "{name}")?;
+                fmt_type_args(args, f)
+            }
             Type::RRIdent(n) => write!(f, "RRIdent<{}>", n),
         }
     }
@@ -785,14 +804,18 @@ impl Type {
                 .collect::<Vec<_>>()
                 .join("::")
         )?;
-        let args = self.type_args();
-        if !args.is_empty() {
-            write!(f, "<")?;
-            fmt_types(&args, f)?;
-            write!(f, ">")?;
-        }
-        Ok(())
+        fmt_type_args(&self.type_args(), f)
     }
+}
+
+/// `<`と`>`で囲んだ型引数。ない場合は、何も出力しない
+fn fmt_type_args(args: &[RRType], f: &mut fmt::Formatter) -> fmt::Result {
+    if args.is_empty() {
+        return Ok(());
+    }
+    write!(f, "<")?;
+    fmt_types(args, f)?;
+    write!(f, ">")
 }
 
 /// `, `で区切った型の並び

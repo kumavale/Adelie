@@ -356,14 +356,14 @@ fn main() {
 }
 ```
 
-| Trait | Function                            | Operators         |
-| :---- | :---------------------------------- | :---------------- |
-| `Add` | `fn add(self, other: Self) -> Self` | `a + b`, `a += b` |
-| `Sub` | `fn sub(self, other: Self) -> Self` | `a - b`, `a -= b` |
-| `Mul` | `fn mul(self, other: Self) -> Self` | `a * b`, `a *= b` |
-| `Div` | `fn div(self, other: Self) -> Self` | `a / b`, `a /= b` |
-| `Rem` | `fn rem(self, other: Self) -> Self` | `a % b`, `a %= b` |
-| `Neg` | `fn neg(self) -> Self`              | `-a`              |
+| Trait             | Function                           | Operators         |
+| :---------------- | :--------------------------------- | :---------------- |
+| `Add<Rhs = Self>` | `fn add(self, other: Rhs) -> Self` | `a + b`, `a += b` |
+| `Sub<Rhs = Self>` | `fn sub(self, other: Rhs) -> Self` | `a - b`, `a -= b` |
+| `Mul<Rhs = Self>` | `fn mul(self, other: Rhs) -> Self` | `a * b`, `a *= b` |
+| `Div<Rhs = Self>` | `fn div(self, other: Rhs) -> Self` | `a / b`, `a /= b` |
+| `Rem<Rhs = Self>` | `fn rem(self, other: Rhs) -> Self` | `a % b`, `a %= b` |
+| `Neg`             | `fn neg(self) -> Self`             | `-a`              |
 
 `a += b` calculates the same as `a = a + b`. There is no trait that corresponds to `AddAssign` of Rust.
 
@@ -371,23 +371,33 @@ If the type implements `Drop`, or contains such a type, `a` must be a variable o
 
 ### Calculating with different types
 
-You can only calculate with two values of the same type, and the result is of the same type, too. To calculate with a value of a different type, use a normal method.
+To calculate with a value of a different type, write the type of the right operand as the type argument, such as `Mul<f64>`. If you omit it, the right operand has the same type as the left one. One type can implement the same operator for several types.
 
 ```rust
-use std::ops::Mul;
+use std::ops::{Add, Mul};
 
-struct Meter { value: f64 }
-impl Mul for Meter {
-    fn mul(self, other: Meter) -> Meter { Meter { value: self.value * other.value } }
+#[derive(Copy)]
+struct Vector { x: f64, y: f64 }
+impl Add for Vector {
+    fn add(self, other: Vector) -> Vector { Vector { x: self.x + other.x, y: self.y + other.y } }
 }
-impl Meter {
-    fn times(self, n: f64) -> Meter { Meter { value: self.value * n } }
+impl Mul<f64> for Vector {
+    fn mul(self, scale: f64) -> Vector { Vector { x: self.x * scale, y: self.y * scale } }
 }
 fn main() {
-    println!(Meter { value: 1.5 }.times(3.0).value);  // 4.5
-    Meter { value: 1.5 } * 3.0;  // compile error
+    let v = Vector { x: 1.0, y: 2.0 };
+    let mut moved = v + v * 0.5;
+    println!("{}, {}", moved.x, moved.y);  // 1.5, 3
+    moved *= 2.0;
+    println!("{}, {}", moved.x, moved.y);  // 3, 6
+    v * v;  // compile error
+    2.0 * v;  // compile error
 }
 ```
+
+The result always has the same type as the left operand. This means that `2.0 * v` cannot be used, and that bounds such as `T: Mul<f64>` do not need the type of the result. If the result has another type, such as the number of days between two dates, use a normal method.
+
+The operators of numbers, and `+` of `string`, cannot be changed.
 
 ### Moving the values
 
