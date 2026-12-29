@@ -2,6 +2,7 @@
 
 use crate::analysis::typing::try_op::{Fallible, question};
 use crate::codegen::call::{push_il_constructor, push_il_trait_fn};
+use crate::codegen::check::push_il_checked;
 use crate::codegen::control::push_il_unwind;
 use crate::codegen::field::push_il_ldfld;
 use crate::codegen::gen_il;
@@ -38,7 +39,7 @@ pub fn gen_il_try(
             rettype.type_args()[1].get_type(),
             ty.type_args()[1].get_type(),
         );
-        if conversion.is_none() && !expect.accepts(&actual) {
+        if conversion.is_none() && !expect.accepts_erased(&actual) {
             let at = p.at(question(token));
             e0000(
                 at,
@@ -67,6 +68,11 @@ pub fn gen_il_try(
     push_il_fields(failure);
     if let Some(callee) = conversion {
         push_il_trait_fn(p.at(question(token)), p, callee)?;
+    } else if kind == Fallible::Result {
+        let [expect, actual] = [&rettype, &ty].map(|ty| ty.type_args()[1].get_type());
+        if actual.erased_as(&expect).is_some() {
+            push_il_checked(p, question(token), &expect, &actual);
+        }
     }
     push_il_constructor(p.at(token), p, &rettype, failure)?;
     p.push_il(Inst::Ret);

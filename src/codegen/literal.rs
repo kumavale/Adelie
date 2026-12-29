@@ -114,8 +114,8 @@ pub(super) fn gen_il_array(
         p.push_il(Inst::LdcI4(i as i32));
         // 配列、`dup`した配列、添字
         let item_ty = gen_il_operand(item, p, 3)?;
-        push_il_checked(p, token, &ty.get_type(), &item_ty.get_type());
-        operands.push(p, &item_ty.get_type());
+        let item_ty = push_il_checked(p, token, &ty.get_type(), &item_ty.get_type());
+        operands.push(p, &item_ty);
         p.push_il(Inst::Stelem(ty.to_ilstr()));
     }
     operands.finish(p);

@@ -694,6 +694,10 @@ msgid "Structs and enums can [contain themselves](data-types.md#enum-types) with
 msgstr "`enum List { Node(i32, List), End }`のように、構造体と列挙型は、`Box`を使わずに[自分自身を含む](data-types.md#列挙型)ことができます。"
 
 #: src/syntax/syntax.md
+msgid "[`dyn Shape`](trait.md#dyn-types) owns the value, like the other types, so `Box` is not needed. Values are converted to it automatically."
+msgstr "[`dyn Shape`](trait.md#dyn型)は、他の型と同じように値を所有するので、`Box`は必要ありません。値は自動的に変換されます。"
+
+#: src/syntax/syntax.md
 msgid "[Ranges](control.md#for) always show whether they include the end: `0..<5` does not include `5`, and `0..<=5` does. `0..5` and `0..=5` are errors."
 msgstr "[範囲](control.md#for)には、終わりを含むかどうかを必ず書きます。`0..<5`は`5`を含まず、`0..<=5`は`5`を含みます。`0..5`と`0..=5`はエラーになります。"
 
@@ -810,8 +814,8 @@ msgid "Type parameters for the length of an array"
 msgstr "配列の長さを表す型引数"
 
 #: src/syntax/syntax.md
-msgid "Some features of [traits](trait.md#not-supported-yet), such as `dyn`"
-msgstr "[トレイト](trait.md#まだ対応していないこと)の一部。`dyn`など"
+msgid "Some features of [traits](trait.md#not-supported-yet), such as the bounds of associated types"
+msgstr "[トレイト](trait.md#まだ対応していないこと)の一部。関連型の条件など"
 
 #: src/syntax/syntax.md
 msgid "`const` in traits, and in the `impl` of a type with type parameters"
@@ -1792,6 +1796,15 @@ msgid "These are the types of functions and [closures](closure.md). `fn(i32)` is
 msgstr "関数や[クロージャ](closure.md)の型です。`fn(i32)`は、`fn(i32) -> ()`と同じ型です。.NETのメソッドに渡す時は、[`System.Action<int>`に変換されます](dotnet-library.md#型の対応)。"
 
 #: src/syntax/data-types.md
+#: src/syntax/trait.md
+msgid "`dyn` types"
+msgstr "`dyn`型"
+
+#: src/syntax/data-types.md
+msgid "A value of the type `dyn Shape` can be a value of any type that implements the trait `Shape`. See [Traits](trait.md#dyn-types) for the details."
+msgstr "`dyn Shape`型の値は、トレイト`Shape`を実装する、どの型の値にもなれます。詳しくは[トレイト](trait.md#dyn型)を参照してください。"
+
+#: src/syntax/data-types.md
 #: src/syntax/ownership.md
 #: src/syntax/option-result.md
 msgid "References"
@@ -2256,6 +2269,7 @@ msgstr "// a b c\n"
 #: src/syntax/ownership.md
 #: src/syntax/pattern.md
 #: src/syntax/option-result.md
+#: src/syntax/trait.md
 #: src/syntax/iterator.md
 #: src/syntax/dotnet-library.md
 msgid "\"Taro\""
@@ -4897,6 +4911,66 @@ msgid "Use an [associated type](#associated-types) if there is only one possible
 msgstr "トレイトを実装する型ごとに、使う型が1つに決まる場合は[関連型](#関連型)、いくつもある場合は型引数を使ってください。"
 
 #: src/syntax/trait.md
+msgid "A value of the type `dyn Shape` can be a value of any type that implements `Shape`. Its original type is decided when the program runs, so you can put values of different types in one `Vec`, or return one of several types from a function."
+msgstr "`dyn Shape`型の値は、`Shape`を実装する、どの型の値にもなれます。元の型は、プログラムを実行する時に決まります。型の違う値を1つの`Vec`に入れたり、いくつかの型のうちの1つを関数から返したりできます。"
+
+#: src/syntax/trait.md
+msgid "// 17\n"
+msgstr "// 17\n"
+
+#: src/syntax/trait.md
+msgid "A value is converted automatically where a `dyn Shape` is expected, such as arguments, results, fields, and variables with a type. In other places, write `as`, as in `square as dyn Shape`. A reference is also converted, from `&Square` to `&dyn Shape`. The values that are already in another value are not converted, so a `Vec<Square>` cannot be used as a `Vec<dyn Shape>`."
+msgstr "引数、戻り値、フィールド、型を書いた変数など、`dyn Shape`が必要な場所では、値は自動的に変換されます。他の場所では、`square as dyn Shape`のように`as`を書いてください。参照も、`&Square`から`&dyn Shape`に変換されます。既に別の値の中に入っている値は変換されないので、`Vec<Square>`を`Vec<dyn Shape>`として使うことはできません。"
+
+#: src/syntax/trait.md
+msgid "`dyn Shape` [owns](ownership.md) the value, in the same way as `Square`. The value is moved with it, and dropped with it. It is stored on the heap, so `Box` is not needed."
+msgstr "`dyn Shape`は、`Square`と同じように、値を[所有](ownership.md)します。値は一緒に移動して、一緒に破棄されます。値はヒープに置かれるので、`Box`は必要ありません。"
+
+#: src/syntax/trait.md
+msgid "You can use the functions of the trait and its [supertraits](#supertraits). `dyn Shape` implements these traits, so it can also be passed to functions with the bound `T: Shape`, and converted to the `dyn` type of a supertrait. It cannot be converted back to the original type. To do something different for each type, add a function to the trait, or use an [enum](data-types.md#enum-types)."
+msgstr "トレイトと、その[継承元のトレイト](#継承元のトレイト)の関数を使えます。`dyn Shape`はこれらのトレイトを実装しているので、`T: Shape`という条件のある関数に渡したり、継承元のトレイトの`dyn`型に変換したりすることもできます。元の型には戻せません。型ごとに違うことをするには、トレイトに関数を加えるか、[列挙型](data-types.md#列挙型)を使ってください。"
+
+#: src/syntax/trait.md
+msgid "If the trait has type parameters or associated types, write all of them, as in `dyn Iterator<Item = i32>`."
+msgstr "トレイトに型引数や関連型がある場合は、`dyn Iterator<Item = i32>`のように、全て書いてください。"
+
+#: src/syntax/trait.md
+msgid "// 21\n"
+msgstr "// 21\n"
+
+#: src/syntax/trait.md
+msgid "If the type is known where the function is called, use a [type parameter](#trait-bounds) instead, as in `fn print_area<T: Shape>(shape: &T)`. It is faster, and can be used with every trait."
+msgstr "関数を呼び出す場所で型が分かっている場合は、`fn print_area<T: Shape>(shape: &T)`のように、代わりに[型引数](#条件)を使ってください。その方が速く、どのトレイトにも使えます。"
+
+#: src/syntax/trait.md
+msgid "`dyn` types have the following restrictions."
+msgstr "`dyn`型には、次の制限があります。"
+
+#: src/syntax/trait.md
+msgid "Every function of the trait and its supertraits must receive `self`. It cannot have type parameters, and cannot use `Self` in the types of the other parameters and the result. For example, `dyn Clone` and `dyn Eq` cannot be used"
+msgstr "トレイトと継承元のトレイトの全ての関数が、`self`を受け取る必要があります。関数に型引数があったり、他の引数や戻り値の型に`Self`を使っていたりすると、使えません。例えば、`dyn Clone`や`dyn Eq`は使えません"
+
+#: src/syntax/trait.md
+msgid "A `dyn` value that contains a [reference](ownership.md#storing-references) cannot be used after the function that created it ends, in the same way as a [closure](closure.md#capturing-variables). It can be returned if the type shows that there is a reference, as in `dyn Iterator<Item = &User>`"
+msgstr "[参照](ownership.md#参照を入れる)が入っている`dyn`の値は、[クロージャ](closure.md#変数の参照)と同じように、作った関数が終わった後は使えません。`dyn Iterator<Item = &User>`のように、参照があることが型から分かる場合は返せます"
+
+#: src/syntax/trait.md
+msgid "To use the value on another [thread](../std/thread.html), or to put it in a `Mutex` or a channel, write the type as `dyn Shape + Send`. Only the values that can be used on other threads can be converted to it"
+msgstr "値を別の[スレッド](../std/thread.html)で使ったり、`Mutex`やチャネルに入れたりするには、型を`dyn Shape + Send`と書いてください。別のスレッドで使える値だけを変換できます"
+
+#: src/syntax/trait.md
+msgid "You cannot use a variable of a `dyn` type in a closure, because the value may call [`drop`](ownership.md#dropping-values). Use a reference to it"
+msgstr "値が[`drop`](ownership.md#値の破棄)を呼び出すかもしれないので、`dyn`型の変数はクロージャで使えません。その変数への参照を使ってください"
+
+#: src/syntax/trait.md
+msgid "A `&mut Square` cannot be converted to `&mut dyn Shape`, because another type of value could be assigned to it. Put the value in a variable of type `dyn Shape` first"
+msgstr "`&mut Square`は`&mut dyn Shape`に変換できません。別の型の値を代入できてしまうからです。先に、値を`dyn Shape`型の変数に入れてください"
+
+#: src/syntax/trait.md
+msgid "\"user \""
+msgstr "\"user \""
+
+#: src/syntax/trait.md
 msgid "Where traits can be used"
 msgstr "トレイトを使える場所"
 
@@ -4926,10 +5000,6 @@ msgid "Not supported yet"
 msgstr "まだ対応していないこと"
 
 #: src/syntax/trait.md
-msgid "Values whose types are decided at runtime, such as `dyn Shape`"
-msgstr "`dyn Shape`のような、実行時に型を決める値"
-
-#: src/syntax/trait.md
 msgid "Bounds of the type parameters of a trait, such as `trait Convert<T: Display>`. Write them on the functions that need them, as in `where T: Display`"
 msgstr "`trait Convert<T: Display>`のような、トレイトの型引数の条件。必要な関数に、`where T: Display`のように書いてください"
 
@@ -4944,6 +5014,10 @@ msgstr "関連型のあるトレイトの継承と、`<T as Trait>::Item`とい�
 #: src/syntax/trait.md
 msgid "A trait becomes a .NET interface with `static` functions. An `impl` becomes a struct without values that implements the interface. When a function with the bound `T: Shape` is called, the compiler passes the struct of the `impl` it chose as a type argument. The function to call is determined before the program runs."
 msgstr "トレイトは、`static`な関数を持つ.NETのインターフェイスになります。`impl`は、そのインターフェイスを実装する、値のない構造体になります。`T: Shape`という条件のある関数を呼び出す時は、コンパイラが選んだ`impl`の構造体を、型引数として渡します。呼び出す関数は、実行する前に決まります。"
+
+#: src/syntax/trait.md
+msgid "A type such as `dyn Shape` becomes an abstract class with the functions of the trait. When a value is converted to it, the value is put in an object of a class that inherits from it, and calls the functions of the `impl`."
+msgstr "`dyn Shape`のような型は、トレイトの関数を持つ抽象クラスになります。値を変換すると、そのクラスを継承したクラスのオブジェクトに入り、`impl`の関数を呼び出すようになります。"
 
 #: src/syntax/standard-trait.md
 msgid "To compare the structs and enums that you define with `==`, calculate with `+`, or show them with `println!`, implement the [traits](trait.md) of the standard library."
@@ -5648,6 +5722,14 @@ msgid "`fn() + Send`"
 msgstr "`fn() + Send`"
 
 #: src/syntax/standard-trait.md
+msgid "`dyn Shape`"
+msgstr "`dyn Shape`"
+
+#: src/syntax/standard-trait.md
+msgid "`dyn Shape + Send`"
+msgstr "`dyn Shape + Send`"
+
+#: src/syntax/standard-trait.md
 msgid "Classes of .NET libraries"
 msgstr ".NETのライブラリのクラス"
 
@@ -5668,8 +5750,8 @@ msgid "// Only the thread started in `main` uses it\n"
 msgstr "// `main`で始めたスレッドだけが使う\n"
 
 #: src/syntax/standard-trait.md
-msgid "`Send` cannot be implemented for a type that contains a reference or a closure without `+ Send`, because the value that they refer to may no longer exist when the other thread uses it."
-msgstr "参照や、`+ Send`のないクロージャを含む型には、`Send`を実装できません。別のスレッドが使う時には、参照先の値がなくなっている可能性があるためです。"
+msgid "`Send` cannot be implemented for a type that contains a reference, or a closure or a `dyn` value without `+ Send`, because the value that they refer to may no longer exist when the other thread uses it."
+msgstr "参照や、`+ Send`のないクロージャか`dyn`型の値を含む型には、`Send`を実装できません。別のスレッドが使う時には、参照先の値がなくなっている可能性があるためです。"
 
 #: src/syntax/standard-trait.md
 msgid "The compiler cannot check whether such an `impl` is correct. If several threads use the value at the same time, the result is not predictable. Implement it only when there is no other way."
@@ -6152,6 +6234,7 @@ msgid "// Without `pub`, it cannot be used outside of the module\n"
 msgstr "// `pub`を付けないものは、モジュールの外からは使えない\n"
 
 #: src/syntax/pattern.md
+#: src/syntax/trait.md
 #: src/syntax/module.md
 msgid "// 12\n"
 msgstr "// 12\n"

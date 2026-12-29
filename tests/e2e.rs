@@ -67,6 +67,7 @@ e2e_tests! {
     drop_containers,
     drop_exception,
     drop_order,
+    dyn_trait,
     entrypoint,
     r#enum,
     enum_fields,

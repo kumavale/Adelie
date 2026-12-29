@@ -68,6 +68,18 @@ pub(super) fn gen_il_cast(
     expr: Node,
 ) -> Result<RRType> {
     let owned_type = new_type.get_type();
+    if owned_type.as_dyn().is_some() {
+        let old_type = gen_il_operand(expr, p, 0)?.get_type();
+        if old_type == Type::Never {
+            return Ok(new_type);
+        }
+        return Ok(RRType::new(push_il_checked(
+            p,
+            token,
+            &owned_type,
+            &old_type,
+        )));
+    }
     if let Type::Owned(class) = &owned_type {
         // 所有している値を、他のクラスの値として移動する
         let old_type = gen_il_operand(expr, p, 0)?.get_type();

@@ -134,8 +134,12 @@ fn gen_il_new_value(
         push_il_load_cell(p, obj);
     }
     let ty = gen_il_stacked(value, p, is_shared as usize, access)?;
-    push_il_checked(p, token, &obj.ty.get_type(), &ty.get_type());
-    Ok(ty.get_type())
+    Ok(push_il_checked(
+        p,
+        token,
+        &obj.ty.get_type(),
+        &ty.get_type(),
+    ))
 }
 
 /// 宣言した後の変数に、`value`の値を入れる

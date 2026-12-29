@@ -13,6 +13,7 @@ mod derive;
 mod disposable;
 mod dotnet_object;
 mod drop;
+mod dyn_trait;
 mod enum_fields;
 mod float;
 mod for_loop;

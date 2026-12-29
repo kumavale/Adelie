@@ -9,7 +9,7 @@ use crate::program::callee::Callee;
 use crate::program::class::ClassKind;
 use crate::program::function::{Function, FunctionId};
 use crate::program::object::FindSymbol;
-use crate::program::traits::send::{into_sent, suggest_sent};
+use crate::program::traits::send::describe_unsent;
 use crate::program::types::{RRType, RefKind, Type, TypeArgs};
 use crate::standard::is_std;
 use crate::syntax::token::Token;
@@ -236,14 +236,11 @@ fn report(at: Location, name: Option<&str>, found: &Unusable) {
         Unusable::Items(ty) => (ty, "items", "64 KB"),
         Unusable::Value(ty) => (ty, "values", "128 MB"),
         Unusable::Shared(ty, found) => {
-            let (value, help) = match suggest_sent(&into_sent(found.clone()), found) {
-                Some(help) => ("a closure without `+ Send`", help),
-                None => (
-                    "a reference",
-                    "it is for sharing values between threads, and references cannot be used by other threads. Store the value itself, such as `.clone()`"
-                        .to_string(),
-                ),
-            };
+            let (value, help) = describe_unsent(found).unwrap_or_else(|| (
+                "a reference",
+                "it is for sharing values between threads, and references cannot be used by other threads. Store the value itself, such as `.clone()`"
+                    .to_string(),
+            ));
             let message = match name {
                 Some(name) => format!("`{name}` uses `{ty}`, which cannot contain {value}"),
                 None => format!("`{ty}` cannot contain {value}"),

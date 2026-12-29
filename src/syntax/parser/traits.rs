@@ -178,7 +178,9 @@ impl<'a> Parser<'a> {
             );
         }
         let path = match self.named_types.last() {
-            Some(named_type) if named_type.ty.is_same(&self_ty) => {
+            Some(named_type)
+                if named_type.ty.is_same(&self_ty) && named_type.dyn_kind.is_none() =>
+            {
                 let NamedType { path, args, .. } = named_type;
                 let args = if args.is_empty() {
                     vec![]
@@ -234,6 +236,7 @@ impl<'a> Parser<'a> {
                 functions,
                 scope,
                 is_derived,
+                is_dyn: false,
                 token,
             }));
         }
@@ -514,18 +517,29 @@ impl<'a> Parser<'a> {
             path = self.path(vec!["Self".to_string()]);
             self_ty = RRType::new(ty.clone());
             extends = Some(ty);
-        } else if self.is_builtin_type() {
+        } else if self.is_builtin_type() || self.check(TokenKind::Keyword(Keyword::Dyn)) {
+            let is_dyn = self.check(TokenKind::Keyword(Keyword::Dyn));
             self_ty = self
                 .type_no_bounds()
                 .unwrap_or_else(|| RRType::new(Type::Unknown));
             is_builtin = true;
-            let name = self_ty.get_type().to_string();
+            // `dyn`の後ろに書いた名前は、まだ何を指すのか分からない
+            let name = match self.named_types.last().filter(|_| is_dyn) {
+                Some(found) => format!("dyn {}", found.path.name()),
+                None => self_ty.get_type().to_string(),
+            };
             let at = self.at(begin..self.idx.max(begin + 1));
-            e0000(
-                at,
-                &format!("cannot write `impl` for `{name}`, which is a built-in type"),
-            );
-            at.help("define a trait, and implement it: `impl Trait for Type { .. }`");
+            let reason = if is_dyn {
+                ""
+            } else {
+                ", which is a built-in type"
+            };
+            e0000(at, &format!("cannot write `impl` for `{name}`{reason}"));
+            at.help(if is_dyn {
+                "write the functions in the trait instead"
+            } else {
+                "define a trait, and implement it: `impl Trait for Type { .. }`"
+            });
             path = self.path(vec![name]);
         } else {
             let mut ty_path = self.parse_path();

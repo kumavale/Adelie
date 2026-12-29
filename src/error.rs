@@ -334,10 +334,13 @@ pub fn e0012(at: Location, expect: &Type, actual: &Type) {
     {
         at.help("write `&mut` instead of `&` to allow changing the value");
     }
+    if let Some(help) = suggest_dyn(expect, actual) {
+        at.help(&help);
+    }
     if let Type::Ptr(kind, expect) = expect
         && !matches!(actual, Type::Ptr(..))
         && let expect = expect.get_type()
-        && (expect.has_unknown() || expect.accepts(actual))
+        && (expect.has_unknown() || expect.accepts_erased(actual))
     {
         at.help(&format!(
             "add `{}` to pass a reference to the value",
@@ -357,6 +360,29 @@ pub fn e0012(at: Location, expect: &Type, actual: &Type) {
         at.help(&format!(
             "the value is not owned by this program. If it is not necessary to own it, write the type `{actual}`"
         ));
+    }
+}
+
+/// `dyn Shape`への変換が必要なのに、変換できない場合の、直し方
+fn suggest_dyn(expect: &Type, actual: &Type) -> Option<String> {
+    let referred = |ty: &Type| match ty {
+        Type::Ptr(kind, ty) => Some((*kind, ty.get_type())),
+        _ => None,
+    };
+    match (referred(expect), referred(actual)) {
+        (Some((RefKind::Mut, ty @ Type::Dyn(_))), Some((RefKind::Mut, _))) => Some(format!(
+            "the value must be converted before it is borrowed. Store it in a variable first: `let mut x: {ty} = ..;`"
+        )),
+        (None, Some((_, ty))) if expect.as_dyn().is_some() && expect.accepts_erased(&ty) => Some(
+            format!("`{expect}` owns the value, so pass the value itself instead of the reference"),
+        ),
+        (None, None) if expect.as_dyn().is_none() => {
+            let ty = expect.find_dyn().filter(|_| actual.find_dyn().is_none())?;
+            Some(format!(
+                "only the value itself is converted automatically. Convert each value when it is stored: `x as {ty}`"
+            ))
+        }
+        _ => None,
     }
 }
 

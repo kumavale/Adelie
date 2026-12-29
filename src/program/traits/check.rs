@@ -6,7 +6,7 @@ use crate::program::class::ClassKind;
 use crate::program::function::Function;
 use crate::program::object::FindSymbol;
 use crate::program::traits::search::Unsatisfied;
-use crate::program::traits::send::{into_sent, suggest_sent};
+use crate::program::traits::send::describe_unsent;
 use crate::program::traits::{Bound, StdTrait, TraitDef, TraitImpl, bind, interface_head};
 use crate::program::types::{MUT_REF_USAGE, RRType, Type};
 use crate::standard::is_std;
@@ -42,7 +42,7 @@ impl<'a> Program<'a> {
             .trait_impls
             .iter()
             .enumerate()
-            .filter(|(_, im)| is_std(&im.scope) == of_std)
+            .filter(|(_, im)| is_std(&im.scope) == of_std && !im.is_dyn)
         {
             let of_trait = im.of_trait.get_type();
             let tr = self.find_trait(&of_trait).unwrap();
@@ -50,6 +50,8 @@ impl<'a> Program<'a> {
                 other.of_trait.get_type().is_same_definition(&of_trait)
                     && !im.is_automatic()
                     && (!other.is_automatic() || !of_std && self.is_fixed(im))
+                    // 全ての型に対する`impl`は、`dyn Shape`には使わない
+                    && !(other.is_dyn && matches!(im.self_ty.get_type(), Type::Param(_)))
                     && other.overlaps(im)
             };
             if let Some(other) = self.trait_impls[..i].iter().find(is_conflicting) {
@@ -60,7 +62,10 @@ impl<'a> Program<'a> {
                     self.at(im.token),
                     &format!("conflicting implementations of the trait `{of_trait}` for `{ty}`"),
                 );
-                if tr.is(&StdTrait::From.ty()) && ty == Type::String {
+                if other.is_dyn {
+                    self.at(im.token)
+                        .help(&format!("`{ty}` always implements the trait"));
+                } else if tr.is(&StdTrait::From.ty()) && ty == Type::String {
                     self.at(im.token).help(
                         "implement `Display` instead: every type that implements it can be converted to `string`",
                     );
@@ -361,12 +366,13 @@ impl<'a> Program<'a> {
                 at,
                 &format!("cannot implement `Send` for `{self_ty}`, because it contains `{found}`"),
             );
-            at.help(
-                &suggest_sent(&into_sent(found.clone()), &found).unwrap_or_else(|| {
+            at.help(&describe_unsent(&found).map_or_else(
+                || {
                     "references cannot be used by other threads. Store the value itself instead"
                         .to_string()
-                }),
-            );
+                },
+                |(_, help)| help,
+            ));
         }
     }
 

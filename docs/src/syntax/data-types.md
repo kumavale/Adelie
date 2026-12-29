@@ -659,6 +659,10 @@ let double: fn(i32) -> i32 = |x| x * 2;
 assert_eq!(double(21), 42);
 ```
 
+### `dyn` types
+
+A value of the type `dyn Shape` can be a value of any type that implements the trait `Shape`. See [Traits](trait.md#dyn-types) for the details.
+
 ## References
 
 `&T` is the type that represents the place of a value of type `T`. To change the value, use `&mut T`. See [Ownership and references](ownership.md#references) for the details.

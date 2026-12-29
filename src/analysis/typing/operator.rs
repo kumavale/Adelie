@@ -6,8 +6,8 @@ use crate::analysis::typing::infer::{
     check_known, push_projection, type_inference, type_inference_both,
 };
 use crate::analysis::typing::method::typing_receiver;
-use crate::analysis::typing::typing;
 use crate::analysis::typing::value::{typing_array_ref, typing_path};
+use crate::analysis::typing::{typing, typing_expected, typing_into};
 use crate::error::{Location, Result, e0000, e0019, e0022, e0024};
 use crate::program::Program;
 use crate::program::object::SymbolTable;
@@ -28,8 +28,9 @@ pub(super) fn typing_assign(
 ) -> Result<RRType> {
     match lhs.kind {
         NodeKind::Variable { obj } => {
-            let rty = typing(rhs, st, p, Access::Value)?;
-            type_inference_both(p, &obj.borrow().ty, &rty);
+            let lty = obj.borrow().ty.clone();
+            let rty = typing_into(rhs, st, p, &lty)?;
+            type_inference_both(p, &lty, &rty);
             if obj.borrow().is_operand() && rty.get_type() == Type::Never {
                 // `if a && let Some(x) = b { return; } else { return; }`のように、どの分岐にも値がない
                 let mut declared = p.declared.borrow_mut();
@@ -47,7 +48,7 @@ pub(super) fn typing_assign(
         } => {
             let ptr_ty = typing(*expr, st, p, Access::Receiver)?.get_type();
             let lty = deref_type(p.at(token), &ptr_ty)?;
-            let rty = typing(rhs, st, p, Access::Value)?;
+            let rty = typing_into(rhs, st, p, &lty)?;
             type_inference_both(p, &lty, &rty);
         }
         NodeKind::Field {
@@ -60,7 +61,7 @@ pub(super) fn typing_assign(
             let parent_ty = parent_ty.auto_deref();
             let field = find_field(p.at(lhs.token), p, &parent_ty, &ident, NameUse::Target)?;
             let field_ty = field.borrow().ty.clone();
-            let rty = typing(rhs, st, p, Access::Value)?;
+            let rty = typing_into(rhs, st, p, &field_ty)?;
             type_inference_both(p, &field_ty, &rty);
             if parent.is_in_temporary() {
                 e0000(
@@ -81,7 +82,7 @@ pub(super) fn typing_assign(
                 at.help("use the methods such as `insert` and `modify`");
                 return Err(());
             }
-            let rty = typing(rhs, st, p, Access::Value)?;
+            let rty = typing_into(rhs, st, p, &lty)?;
             type_inference_both(p, &lty, &rty);
         }
         NodeKind::Path { path, value } => {
@@ -100,6 +101,7 @@ pub(super) fn typing_unaryop(
     p: &Program,
     kind: UnaryOpKind,
     expr: Node,
+    expect: Option<&RRType>,
 ) -> Result<RRType> {
     match kind {
         UnaryOpKind::Not | UnaryOpKind::Neg => Ok(calculated(typing(expr, st, p, Access::Value)?)),
@@ -107,7 +109,8 @@ pub(super) fn typing_unaryop(
             let operand = (kind == RefKind::Mut && matches!(expr.kind, NodeKind::Path { .. }))
                 .then(|| expr.clone());
             let is_range_index = expr.is_range_index();
-            let ty = typing(expr, st, p, Access::Address)?;
+            let target = expect.and_then(|expect| referred(&expect.get_type()));
+            let ty = typing_expected(expr, st, p, Access::Address, target.as_ref())?;
             if is_range_index && ty.get_type().slice_item().is_some() {
                 return Ok(ty);
             }
@@ -127,6 +130,17 @@ pub(super) fn typing_unaryop(
             let ptr_ty = typing(expr, st, p, Access::Receiver)?.get_type();
             deref_type(p.at(token), &ptr_ty)
         }
+    }
+}
+
+/// `expect`型の場所に入れる`&x`の、`x`の型。`&[T]`の場合は、`&[a, b]`の要素の型が分かるように、配列の型にする
+fn referred(expect: &Type) -> Option<RRType> {
+    if let Some(item) = expect.slice_item() {
+        return Some(RRType::new(Type::Array(item.clone(), None)));
+    }
+    match expect {
+        Type::Ptr(_, target) => Some(target.clone()),
+        _ => None,
     }
 }
 
@@ -157,7 +171,7 @@ pub(super) fn typing_cast(
     expr: Node,
 ) -> Result<RRType> {
     let is_literal = is_literal(&expr);
-    let ty = typing(expr, st, p, Access::Value)?;
+    let ty = typing_into(expr, st, p, &new_type)?;
     // 所有していない値は、型を変えても、所有することにはならない。所有している値を他の型として使う場合は、中のインスタンスを使う
     let ty = match (ty.get_type(), new_type.get_type()) {
         (Type::Owned(_), Type::Owned(_)) => ty,

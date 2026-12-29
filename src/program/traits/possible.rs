@@ -56,10 +56,16 @@ impl<'a> Program<'a> {
 
     /// `ty`型に当てはまる可能性がある、`of_trait`の`impl`。条件を満たすかどうかは調べない
     fn matched_impls(&self, ty: &RRType, of_trait: &Type) -> Vec<Matched<'_, 'a>> {
-        self.impls_of(of_trait)
+        let mut found = self
+            .impls_of(of_trait)
             .filter(|im| !im.is_automatic())
             .filter_map(|im| Some((im, im.matches(ty, of_trait, false)?)))
-            .collect()
+            .collect::<Vec<_>>();
+        if found.iter().any(|(im, _)| im.is_dyn) {
+            // 全ての型に対する`impl`よりも優先する
+            found.retain(|(im, _)| im.is_dyn);
+        }
+        found
     }
 
     /// `im`の条件を、全て満たす可能性があるか。関連型は調べない

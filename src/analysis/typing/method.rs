@@ -7,7 +7,7 @@ use crate::analysis::typing::closure::{
 };
 use crate::analysis::typing::infer::{check_known, type_inference, type_inference_both};
 use crate::analysis::typing::try_op::Fallible;
-use crate::analysis::typing::{declare_temporary, typing};
+use crate::analysis::typing::{declare_temporary, typing, typing_into};
 use crate::error::{ArgCount, Location, Result, e0000, e0012, e0014, e0029, e0031};
 use crate::program::Program;
 use crate::program::callee::{Callee, CalleeCell, DELEGATE_METHOD, Derefs};
@@ -256,7 +256,7 @@ pub(super) fn typing_method_call(
         )?;
         let func = callee
             .borrow_mut()
-            .insert(typing_args(token, st, p, ident, candidates, args)?)
+            .insert(typing_args(token, st, p, ident, candidates, args, None)?)
             .clone();
         // 仮引数の型が、引数の型から決まることもある
         infer_closures(p);
@@ -274,12 +274,7 @@ pub(super) fn typing_method_call(
         }
         Type::Vec(ty) if ident == "push" => {
             check_argc(1)?;
-            let arg_ty = typing(
-                args.values.into_iter().next().unwrap(),
-                st,
-                p,
-                Access::Value,
-            )?;
+            let arg_ty = typing_into(args.values.into_iter().next().unwrap(), st, p, ty)?;
             type_inference_both(p, ty, &arg_ty);
             Ok(RRType::new(Type::Unit))
         }
@@ -288,7 +283,7 @@ pub(super) fn typing_method_call(
             let params = &runtime.params[1..];
             check_argc(params.len())?;
             for (arg, param) in args.values.into_iter().zip(params) {
-                let arg_ty = typing(arg, st, p, Access::Value)?;
+                let arg_ty = typing_into(arg, st, p, param)?;
                 type_inference_both(p, param, &arg_ty);
             }
             Ok(runtime.rettype)
@@ -399,7 +394,7 @@ fn typing_candidates(
     }
     let func = callee
         .borrow_mut()
-        .insert(typing_args(token, st, p, ident, candidates, args)?)
+        .insert(typing_args(token, st, p, ident, candidates, args, None)?)
         .clone();
     Ok(func.result_type())
 }

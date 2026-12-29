@@ -9,7 +9,7 @@ use crate::analysis::typing::infer::{
     check_known, push_projection, type_inference, type_inference_both,
 };
 use crate::analysis::typing::method::{MethodName, typing_method_call};
-use crate::analysis::typing::{declare_temporary, typing};
+use crate::analysis::typing::{declare_temporary, typing, typing_into};
 use crate::error::{ArgCount, Result, e0000, e0007, e0012, e0029};
 use crate::program::callee::{Callee, CalleeCell};
 use crate::program::class::LangType;
@@ -84,6 +84,7 @@ fn typing_shared(
 }
 
 /// `Box::new(..)`、`Vec::new()`、`Shared::new(..)`
+#[allow(clippy::too_many_arguments)]
 pub(super) fn typing_lang_new(
     token: &[Token],
     st: &RefCell<SymbolTable>,
@@ -92,6 +93,7 @@ pub(super) fn typing_lang_new(
     path: &Path,
     args: Args,
     callee: &CalleeCell,
+    expect: Option<&RRType>,
 ) -> Result<RRType> {
     if let Some(generics) = path.generics_from_end(0) {
         e0000(p.at(token), &wrong_arity(path.name(), &[0], generics.len()));
@@ -126,7 +128,11 @@ pub(super) fn typing_lang_new(
         .unwrap_or_else(|| RRType::new(Type::Unknown));
     if let Some(arg) = args.into_iter().next() {
         let token = arg.token;
-        let arg_ty = typing(arg, st, p, Access::Value)?;
+        let content = match expect.map(RRType::get_type) {
+            Some(Type::Box(content)) if explicit.is_none() => content,
+            _ => ty.clone(),
+        };
+        let arg_ty = typing_into(arg, st, p, &content)?;
         if explicit.is_none() {
             ty = arg_ty;
         } else {
@@ -159,13 +165,14 @@ pub(super) fn typing_let(
     let mut ty = Type::Unit;
     if let Some(init) = init {
         let expect = obj.borrow().ty.get_type();
-        let rty = typing(*init, st, p, Access::Value)?;
+        let var_ty = obj.borrow().ty.clone();
+        let rty = typing_into(*init, st, p, &var_ty)?;
         ty = rty.get_type();
         // 後で別の値を入れることもあるので、型は決めない
         p.declared.borrow_mut()[index].diverges = ty == Type::Never;
-        type_inference_both(p, &obj.borrow().ty, &rty);
-        let (var_ty, rty) = (obj.borrow().ty.get_type(), rty.get_type());
-        if expect != Type::Unknown && var_ty.has_unknown() && !var_ty.accepts(&rty) {
+        type_inference_both(p, &var_ty, &rty);
+        let (var_ty, rty) = (var_ty.get_type(), rty.get_type());
+        if expect != Type::Unknown && var_ty.has_unknown() && !var_ty.accepts_erased(&rty) {
             e0012(p.at(token), &var_ty, &rty);
             return Err(());
         }
@@ -194,6 +201,7 @@ pub(super) fn typing_range(
             if is_inclusive { "..<=" } else { "..<" },
             vec![candidate],
             vec![begin, end].into(),
+            None,
         )?)
         .clone();
     Ok(func.result_type())
@@ -233,11 +241,11 @@ pub(super) fn typing_array(
     let len = items.len();
     for item in items {
         let token = item.token;
-        let item_ty = typing(item, st, p, Access::Value)?;
+        let item_ty = typing_into(item, st, p, &ty)?;
         type_inference_both(p, &ty, &item_ty);
         // 型が決まっていない部分は、後で決まってから調べる
         let (expect, actual) = (ty.get_type(), item_ty.get_type());
-        if !expect.accepts(&actual) && !expect.may_equal(&actual) {
+        if !expect.accepts_erased(&actual) && !expect.may_equal(&actual) {
             e0012(p.at(token), &expect, &actual);
             return Err(());
         }
@@ -268,7 +276,7 @@ pub(super) fn typing_repeat(
     value: Node,
     len: ArrayLen,
 ) -> Result<RRType> {
-    let value_ty = typing(value, st, p, Access::Value)?;
+    let value_ty = typing_into(value, st, p, &ty)?;
     type_inference_both(p, &ty, &value_ty);
     Ok(RRType::new(Type::Array(ty, Some(len))))
 }

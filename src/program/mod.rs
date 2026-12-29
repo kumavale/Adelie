@@ -40,6 +40,7 @@ use crate::program::namespace::{Import, Module, NameSpace, is_block};
 use crate::program::object::{Object, SymbolTable};
 use crate::program::resolve::Def;
 use crate::program::resolve::named_type::NamedType;
+use crate::program::traits::dynamic::UsedDyn;
 use crate::program::traits::{Bound, TraitDef, TraitImpl};
 use crate::program::types::{FnKind, RRType, Type};
 use crate::standard::{STD_MODULE, is_std};
@@ -148,6 +149,8 @@ pub struct Program<'a> {
     /// 調べている途中の別名の数
     alias_depth: Cell<usize>,
     pub trait_impls: Vec<Rc<TraitImpl<'a>>>,
+    /// `dyn Shape`のように使った型の、トレイト。型引数だけが違うものは、1つにまとめる
+    pub dyn_traits: RefCell<Vec<UsedDyn<'a>>>,
     /// 型検査とコード生成をしている関数で成り立つ、型引数の条件
     pub bounds: RefCell<Vec<Bound>>,
     /// 生成中の関数が、`self`のアドレスではなく値を受け取っているか。`Type::to_il_self`で決まる
@@ -219,6 +222,7 @@ impl<'a> Program<'a> {
             aliases: vec![],
             alias_depth: Cell::new(0),
             trait_impls: vec![],
+            dyn_traits: RefCell::new(vec![]),
             bounds: RefCell::new(vec![]),
             takes_self_value: Cell::new(false),
             returns_unit: Cell::new(false),

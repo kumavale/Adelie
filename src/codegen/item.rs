@@ -7,10 +7,11 @@ use crate::analysis::typing::closure::closure_returns_unit;
 use crate::analysis::typing::infer::infer_function;
 use crate::analysis::typing::try_op::Fallible;
 use crate::codegen::call::{push_il_call_runtime, push_il_static, report_result_type};
-use crate::codegen::check::check_dropped;
+use crate::codegen::check::{check_dropped, push_il_result};
 use crate::codegen::drops::{
     begin_function, declare_owned, end_function, enter_statement, expand, leave_scope,
 };
+use crate::codegen::dyn_trait::gen_dyn;
 use crate::codegen::equality::gen_equality;
 use crate::codegen::gen_il;
 use crate::codegen::glue::gen_glue;
@@ -72,6 +73,7 @@ pub fn gen_program(program: &Program) -> Il {
         .iter()
         .filter(|im| !is_std(&im.scope))
         .for_each(|im| gen_trait_impl(program, &mut il, im));
+    (program.used_dyn_types().iter()).for_each(|of| gen_dyn(program, &mut il, of));
     gen_std(program, &mut il);
     if !program.errors.borrow().any_deny() {
         check_sizes(program);
@@ -543,6 +545,10 @@ pub(super) fn gen_function(program: &Program, func: &Function, name: String) -> 
         }
         let ty = gen_il(body, program, Access::Value)?.get_type();
         let expect = func.rettype.get_type();
+        if ty.erased_as(&expect).is_some() {
+            let ty = push_il_result(program, func.result_token(), &expect, &ty);
+            return Ok(RRType::new(ty));
+        }
         if matches!(ty, Type::Ptr(..)) && expect.accepts(&ty) {
             push_il_reborrow(program, &expect, &ty);
             return Ok(RRType::new(expect));
@@ -699,7 +705,7 @@ pub(super) fn check_function(program: &Program, func: &Function) -> Option<()> {
                 &ty,
                 &format!("use `{}` in a closure", obj.name),
                 |method| format!("the type `{ty}` needs `{method}`"),
-                "pass it to a function, or use a loop instead of the closure",
+                "use a reference in the closure instead, such as `let r = &x;`, or pass the value to a function",
             );
         }
     }

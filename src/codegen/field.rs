@@ -58,7 +58,7 @@ pub(super) fn gen_il_struct(
         let (owner, field) = p.find_field(&ty, name).unwrap();
         let token = value.token;
         let value_ty = gen_il_operand(value, p, 1)?.get_type();
-        push_il_checked(p, token, &field.borrow().ty.get_type(), &value_ty);
+        let value_ty = push_il_checked(p, token, &field.borrow().ty.get_type(), &value_ty);
         operands.push(p, &value_ty);
         push_il_separate(p, &field.borrow());
         p.push_il(Inst::Stfld(il_field(&owner, &field.borrow())));

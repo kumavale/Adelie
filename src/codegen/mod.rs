@@ -7,6 +7,7 @@ mod check;
 pub mod constant;
 mod control;
 pub mod drops;
+mod dyn_trait;
 mod equality;
 mod field;
 mod for_loop;
@@ -168,10 +169,19 @@ pub fn gen_il(node: Node, p: &Program, access: Access) -> Result<RRType> {
             }
         }
         NodeKind::Block { stmts } => gen_il_block(p, stmts),
-        NodeKind::If { cond, then, els } => gen_il_if(token, p, *cond, *then, els),
+        NodeKind::If {
+            cond,
+            then,
+            els,
+            result,
+        } => gen_il_if(token, p, *cond, *then, els, &result.get_type()),
         NodeKind::Match {
-            kind, expr, arms, ..
-        } => gen_il_match(token, p, kind, *expr, arms),
+            kind,
+            expr,
+            arms,
+            result,
+            ..
+        } => gen_il_match(token, p, kind, *expr, arms, &result.get_type()),
         NodeKind::While {
             cond,
             then,

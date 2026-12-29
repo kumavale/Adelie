@@ -669,7 +669,9 @@ impl<'t> Lowering<'_, '_, 't> {
                 self.leave_scope();
                 result
             }
-            NodeKind::If { cond, then, els } => {
+            NodeKind::If {
+                cond, then, els, ..
+            } => {
                 self.condition(cond);
                 let result = self.new_value();
                 let before = self.current;
@@ -689,6 +691,7 @@ impl<'t> Lowering<'_, '_, 't> {
                 expr,
                 ty,
                 arms,
+                ..
             } => self.match_arms(*kind, expr, &ty.get_type(), arms, expect),
             NodeKind::While {
                 cond,

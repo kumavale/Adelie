@@ -186,6 +186,7 @@ impl<'a> Program<'a> {
             | Type::Tuple(_)
             | Type::Box(_)
             | Type::Owned(_)
+            | Type::Dyn(_)
                 if of_std != Some(StdTrait::Copy) =>
             {
                 let of_trait = self.usable_name(ty, of_trait);

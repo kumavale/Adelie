@@ -86,6 +86,7 @@ fn reserved_word(ident: &str) -> Option<TokenKind> {
         "class" => TokenKind::Keyword(Keyword::Class),
         "continue" => TokenKind::Keyword(Keyword::Continue),
         "crate" => TokenKind::Keyword(Keyword::Crate),
+        "dyn" => TokenKind::Keyword(Keyword::Dyn),
         "else" => TokenKind::Keyword(Keyword::Else),
         "enum" => TokenKind::Keyword(Keyword::Enum),
         "extern" => TokenKind::Keyword(Keyword::Extern),

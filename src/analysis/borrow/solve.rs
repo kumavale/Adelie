@@ -64,8 +64,8 @@ pub(super) enum Problem<'t> {
         is_ref: bool,
         token: &'t [Token],
     },
-    /// 関数が終わった後も使えるクロージャが、引数の参照を使う
-    Outside { token: &'t [Token] },
+    /// 関数が終わった後も使えるクロージャか、`dyn Trait`の値が、引数の参照を使う
+    Outside { is_dyn: bool, token: &'t [Token] },
     /// 引数の参照の先に、同じ引数の参照の先にある値の参照を入れている
     Itself { loan: LoanId, token: &'t [Token] },
     /// トレイトの関数の結果が、宣言からは分からない、引数`param`の参照の先を指している
@@ -110,7 +110,7 @@ impl<'t> Problem<'t> {
             | Problem::Reentry { token, .. }
             | Problem::Moved { token, .. }
             | Problem::Return { token, .. }
-            | Problem::Outside { token }
+            | Problem::Outside { token, .. }
             | Problem::Shared { token, .. }
             | Problem::Changed { token, .. }
             | Problem::Kept { token, .. }
@@ -669,7 +669,8 @@ impl<'t> Solver<'_, 't> {
                 });
                 return;
             } else if self.is_captured_outside(id, hold, content) {
-                self.problems.push(Problem::Outside { token });
+                let is_dyn = hold != Hold::Captured || content.has_dyn;
+                self.problems.push(Problem::Outside { is_dyn, token });
                 return;
             }
             match self.body.locals[place.local] {
@@ -690,8 +691,8 @@ impl<'t> Solver<'_, 't> {
         }
     }
 
-    /// `content`型の値が持つ`loan`が、引数の参照を使うクロージャか。
-    /// 呼び出す側では、結果のクロージャが引数を使うことが分からない
+    /// `content`型の値が持つ`loan`が、引数の参照を使うクロージャか、参照が入った`dyn Trait`の値か。
+    /// 呼び出す側では、結果のクロージャなどが引数を使うことが分からない
     fn is_captured_outside(&self, loan: LoanId, hold: Hold, content: &Content) -> bool {
         let local = self.body.loans[loan].place.local;
         matches!(
@@ -700,7 +701,7 @@ impl<'t> Solver<'_, 't> {
                 kind: OutsideKind::Target | OutsideKind::InnerTarget,
                 ..
             }
-        ) && hold == Hold::Captured
+        ) && (hold == Hold::Captured || content.has_dyn && hold != Hold::Closure)
             && !content.has_reference()
     }
 
@@ -761,8 +762,11 @@ impl<'t> Solver<'_, 't> {
                 });
                 continue;
             }
-            if self.is_captured_outside(id, hold, content) {
-                self.problems.push(Problem::Outside { token });
+            // `&mut T`の引数は、最初から、引数の参照の先を指している
+            let is_param = matches!(hold, Hold::Reference(_));
+            if !is_param && self.is_captured_outside(id, hold, content) {
+                let is_dyn = hold != Hold::Captured || content.has_dyn;
+                self.problems.push(Problem::Outside { is_dyn, token });
                 continue;
             }
             if !self.is_captured(local) {

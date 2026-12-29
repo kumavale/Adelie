@@ -107,6 +107,20 @@ pub fn suggest_sent(expect: &Type, actual: &Type) -> Option<String> {
     })
 }
 
+/// `ty`型が、`+ Send`のないクロージャか`dyn`型の場合の、エラーに表示する値の種類と、説明
+pub fn describe_unsent(ty: &Type) -> Option<(&'static str, String)> {
+    match ty {
+        Type::Dyn(_) => Some((
+            "a `dyn` value without `+ Send`",
+            format!(
+                "write the type as `{ty} + Send`, so that only the values that can be used on other threads can be stored"
+            ),
+        )),
+        ty => suggest_sent(&into_sent(ty.clone()), ty)
+            .map(|help| ("a closure without `+ Send`", help)),
+    }
+}
+
 /// `Vec`の値を1つずつ取り出すイテレータ。元の`Vec`を参照していることがある
 pub fn is_iterator(ty: &Type) -> bool {
     matches!(
@@ -191,7 +205,9 @@ impl Program<'_> {
                 let types = fields.iter().map(|field| field.borrow().ty.clone());
                 find(&types.collect::<Vec<_>>())
             }
-            Type::Fn(FnKind::Local, ..)
+            Type::Dyn(of) if of.kind == FnKind::Send => None,
+            Type::Dyn(_)
+            | Type::Fn(FnKind::Local, ..)
             | Type::Action(FnKind::Local, _)
             | Type::Ptr(..)
             | Type::Param(_)
@@ -229,11 +245,12 @@ impl Program<'_> {
                 Type::Ptr(..) | Type::Fn(FnKind::Local, ..) | Type::Action(FnKind::Local, _) => {
                     return Some(ty);
                 }
+                Type::Dyn(of) if of.kind == FnKind::Local => return Some(ty),
                 Type::Param(_) if skips_param => continue,
                 Type::Param(_) if self.find_bounds(&ty, &of_trait, true).is_empty() => {
                     return Some(ty);
                 }
-                Type::Fn(..) | Type::Action(..) | Type::Closure(..) => continue,
+                Type::Fn(..) | Type::Action(..) | Type::Closure(..) | Type::Dyn(_) => continue,
                 _ if is_iterator(&ty) => return Some(ty),
                 _ if !is_hidden && may_hold_reference(self, &ty) => return Some(ty),
                 _ if visited.len() == MAX_TYPES || ty.is_too_large() => return Some(ty),
@@ -279,7 +296,7 @@ impl Program<'_> {
         let local = self.find_local(ty)?;
         Some(match &local {
             Type::Param(_) => format!("add a bound to the generic parameter: `{local}: Send`"),
-            Type::Fn(..) => suggest_sent(&into_sent(local.clone()), &local)?,
+            Type::Fn(..) | Type::Dyn(_) => describe_unsent(&local)?.1,
             Type::Ptr(..) => "pass the value instead of the reference".to_string(),
             ty if is_iterator(ty) => {
                 "the iterator may refer to a `Vec` of this thread. Use `.collect()` to pass the items"

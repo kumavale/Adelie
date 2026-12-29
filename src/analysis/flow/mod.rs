@@ -367,7 +367,9 @@ impl<'p, 'a> FlowChecker<'p, 'a> {
                     }
                 }
             }
-            NodeKind::If { cond, then, els } => {
+            NodeKind::If {
+                cond, then, els, ..
+            } => {
                 self.visit(cond);
                 let after_cond = self.state.clone();
                 self.visit(then);

@@ -354,6 +354,10 @@
         ldarg 'type'
         callvirt instance bool [System.Runtime]System.Type::IsAssignableFrom(class [System.Runtime]System.Type)
         brfalse IL_not_droppable
+        // `dyn Shape`の値は、どの型が入っているのかが、実行する時まで分からない
+        ldarg 'type'
+        call instance bool [System.Runtime]System.Type::get_IsAbstract()
+        brtrue IL_yes
         ldarg 'type'
         call object [System.Runtime]System.Runtime.CompilerServices.RuntimeHelpers::GetUninitializedObject(class [System.Runtime]System.Type)
         castclass 'droppable'

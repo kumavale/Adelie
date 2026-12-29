@@ -255,6 +255,7 @@ impl Parts {
             }
             Type::Class(..)
             | Type::Owned(_)
+            | Type::Dyn(_)
             | Type::Action(..)
             | Type::ForeignArray(_)
             | Type::Unknown

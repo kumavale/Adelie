@@ -12,6 +12,8 @@ use std::rc::Rc;
 const RESOURCE_NAME: &str = "adelie.embedded";
 /// 標準ライブラリの型と関数の、ILでの名前の先頭。`il_name`で付けている
 const STD_PREFIX: &str = "<std>.";
+/// `dyn Shape`に入れた値を持つフィールドの名前
+pub const DYN_CONTENT: &str = "value";
 /// リソースの内容を、ilasmに渡すファイルの拡張子
 pub const RESOURCE_EXTENSION: &str = "embedded";
 
@@ -261,7 +263,7 @@ impl IlEnum {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum IlClassKind {
     /// 型に属さない関数を入れるクラス
     Static,
@@ -270,6 +272,13 @@ pub enum IlClassKind {
     Closure,
     /// トレイト
     Interface,
+    /// `dyn Shape`を表すクラス
+    Dyn,
+    /// `dyn Shape`に入れた値を持つクラス。継承元のクラスと、値の型
+    DynValue {
+        base: String,
+        content: String,
+    },
 }
 
 /// 型や関数の宣言で、名前の後ろに書く型引数。ない場合は空になる
@@ -300,13 +309,13 @@ impl IlClass {
         let keyword = match self.kind {
             IlClassKind::Static => "",
             IlClassKind::Struct => "valuetype ",
-            IlClassKind::Closure | IlClassKind::Interface => "class ",
+            _ => "class ",
         };
         format!("{keyword}'{}'{args}", self.name)
     }
 
     fn write(&self, writer: &mut impl Write, is_written: fn(&Inst) -> bool) -> Result<()> {
-        let (attrs, base) = match self.kind {
+        let (attrs, base) = match &self.kind {
             IlClassKind::Static => (
                 "private auto ansi abstract sealed beforefieldinit",
                 " extends [System.Runtime]System.Object",
@@ -320,6 +329,14 @@ impl IlClass {
                 " extends [System.Runtime]System.Object",
             ),
             IlClassKind::Interface => ("interface private auto ansi abstract", ""),
+            IlClassKind::Dyn => (
+                "private auto ansi abstract beforefieldinit",
+                " extends [System.Runtime]System.Object",
+            ),
+            IlClassKind::DynValue { base, .. } => (
+                "private auto ansi sealed beforefieldinit",
+                &*format!(" extends {base}"),
+            ),
         };
         let interfaces = if self.interfaces.is_empty() {
             String::new()
@@ -333,16 +350,32 @@ impl IlClass {
             il_generics(&self.generics)
         )?;
 
-        if self.kind == IlClassKind::Closure {
+        let base = match &self.kind {
+            IlClassKind::Closure | IlClassKind::Dyn => Some("[System.Runtime]System.Object"),
+            IlClassKind::DynValue { base, .. } => Some(&**base),
+            _ => None,
+        };
+        if let Some(base) = base {
+            // 値を持つクラスは、その値を受け取る
+            let content = match &self.kind {
+                IlClassKind::DynValue { content, .. } => Some(content),
+                _ => None,
+            };
             writeln!(
                 writer,
-                "\t.method public hidebysig specialname rtspecialname instance void .ctor() cil managed {{"
+                "\t.method public hidebysig specialname rtspecialname instance void .ctor({}) cil managed {{",
+                content.map_or("", |content| content)
             )?;
             writeln!(writer, "\t\tldarg.0")?;
-            writeln!(
-                writer,
-                "\t\tcall instance void [System.Runtime]System.Object::.ctor()"
-            )?;
+            writeln!(writer, "\t\tcall instance void {base}::.ctor()")?;
+            if let Some(content) = content {
+                let args = (0..self.generics.len()).map(|i| format!("!{i}"));
+                let args = args.collect::<Vec<_>>().join(", ");
+                let owner = self.to_il_owner(&format!("<{args}>"));
+                writeln!(writer, "\t\tldarg.0")?;
+                writeln!(writer, "\t\tldarg.1")?;
+                writeln!(writer, "\t\tstfld {content} {owner}::'{DYN_CONTENT}'")?;
+            }
             writeln!(writer, "\t\tret")?;
             writeln!(writer, "\t}}")?;
         }
@@ -368,6 +401,10 @@ pub enum IlFuncKind {
     Override(IlMethod),
     /// `library/std.il`のインターフェイスの実装
     Virtual,
+    /// `dyn Shape`の値に入れた値の関数を呼び出す、メソッドの宣言
+    Slot,
+    /// `Slot`の実装
+    SlotOverride,
     /// `System.Object`の、指定した名前のメソッドの実装
     Object(&'static str),
     /// 静的なフィールドに、最初の値を入れる関数
@@ -403,6 +440,8 @@ impl IlFunc {
             (IlFuncKind::Virtual | IlFuncKind::Object(_), _) => {
                 "public hidebysig newslot virtual final instance"
             }
+            (IlFuncKind::Slot, _) => "public hidebysig newslot abstract virtual instance",
+            (IlFuncKind::SlotOverride, _) => "public hidebysig virtual final instance",
             (IlFuncKind::Initializer, _) => "private hidebysig specialname rtspecialname static",
         };
         let inline = if self.is_inline {
@@ -418,7 +457,7 @@ impl IlFunc {
             il_generics(&self.generics),
             self.params.join(", ")
         )?;
-        if matches!(self.kind, IlFuncKind::Abstract) {
+        if matches!(self.kind, IlFuncKind::Abstract | IlFuncKind::Slot) {
             return writeln!(writer, "}}");
         }
         writeln!(writer)?;

@@ -3,6 +3,7 @@
 use crate::analysis::typing::closure::delegate_signature;
 use crate::codegen::builtin::push_il_location;
 use crate::codegen::call::{check_foreign, push_il_call_runtime, push_il_conversion};
+use crate::codegen::check::push_il_checked;
 use crate::codegen::constant::gen_il_constant;
 use crate::codegen::drops::Operands;
 use crate::codegen::inst::{IlMethod, Inst};
@@ -59,11 +60,14 @@ pub(super) fn gen_il_arg(
 ) -> Result<()> {
     let token = arg.token;
     let takes_address = callee.takes_address(param_ty);
-    let arg_ty = if takes_address {
+    let mut arg_ty = if takes_address {
         gen_il_address(arg, p, stacked)?
     } else {
         gen_il_operand(arg, p, stacked)?.get_type()
     };
+    if arg_ty.erased_as(param_ty).is_some() {
+        arg_ty = push_il_checked(p, token, param_ty, &arg_ty);
+    }
     operands.push(p, &arg_ty);
     let passed_ty = callee
         .passed_type(param_ty, &RRType::new(arg_ty.clone()))

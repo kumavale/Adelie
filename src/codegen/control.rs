@@ -3,7 +3,7 @@
 use crate::analysis::coverage::check_arms;
 use crate::analysis::node_type::type_of;
 use crate::codegen::call::push_il_unreachable;
-use crate::codegen::check::{Discarded, check_type, push_il_checked};
+use crate::codegen::check::{Discarded, check_type, push_il_result};
 use crate::codegen::drops::{
     enter_block, enter_statement, leave_scope, push_il_discard, push_il_drop_scopes, scope_count,
 };
@@ -68,22 +68,31 @@ pub(super) fn gen_il_block(p: &Program, stmts: Vec<Node>) -> Result<RRType> {
     Ok(ty.or_never(diverges))
 }
 
-/// 分岐の値が参照の場合に、全ての分岐の値を変換する型。
-/// `&mut T`や`&&T`は、`&T`とはILでの表し方が違うので、`&T`の分岐がある場合は変換する必要がある
-fn common_ref<'n, 'a: 'n>(
+/// 分岐の値を、それぞれ変換する型。`&mut T`や`&&T`は、`&T`とはILでの表し方が違うので、`&T`の分岐がある場合は変換する必要がある。
+/// `result`は、`NodeKind::If`の`result`
+fn common_type<'n, 'a: 'n>(
     p: &Program,
+    result: &Type,
     branches: impl IntoIterator<Item = &'n Node<'a>>,
 ) -> Option<Type> {
+    if result.as_dyn().is_some() {
+        return Some(result.clone());
+    }
     let types = branches.into_iter().filter_map(|node| type_of(p, node));
     let types = types.filter(|ty| *ty != Type::Never);
     let ty = types.reduce(|l, r| l.unify(&r).unwrap_or(l))?;
     ty.is_il_ref_struct().then_some(ty)
 }
 
-/// 分岐の値。`common`は、`common_ref`の結果
+/// 分岐の値。`common`は、`common_type`の結果
 fn gen_il_branch(node: Node, p: &Program, common: Option<&Type>) -> Result<RRType> {
+    let token = node.result_token();
     let ty = gen_il(node, p, Access::Value)?;
     match common {
+        Some(common) if ty.get_type().erased_as(common).is_some() => {
+            push_il_result(p, token, common, &ty.get_type());
+            Ok(RRType::new(common.clone()))
+        }
         Some(common) if ty.get_type() != Type::Never && common.accepts(&ty.get_type()) => {
             push_il_reborrow(p, common, &ty.get_type());
             Ok(RRType::new(common.clone()))
@@ -98,13 +107,16 @@ pub(super) fn gen_il_if(
     cond: Node,
     then: Node,
     els: Option<Box<Node>>,
+    result: &Type,
 ) -> Result<RRType> {
     gen_il_condition(p, cond)?;
     let seq = label_seq();
     let else_label = format!("IL_else{seq}");
     let end_label = format!("IL_end{seq}");
     p.push_il(Inst::Brfalse(else_label.clone()));
-    let common = common_ref(p, els.as_deref().into_iter().chain([&then]));
+    let common = els
+        .as_deref()
+        .and_then(|els| common_type(p, result, [els, &then]));
     let then_type = gen_il_branch(then, p, common.as_ref())?;
     p.push_il(Inst::Br(end_label.clone()));
     p.push_il_label(&else_label);
@@ -130,6 +142,7 @@ pub(super) fn gen_il_match(
     kind: MatchKind,
     expr: Node,
     arms: Vec<Arm>,
+    common: &Type,
 ) -> Result<RRType> {
     let expr_token = expr.token;
     // `match`で調べる一時的な値は、`match`を含む文の終わりまで残る。`if let`などでは、分岐の終わりまで残る
@@ -144,7 +157,7 @@ pub(super) fn gen_il_match(
     let end_label = format!("IL_end{seq}");
     let mut result = Type::Never;
     let else_arm = kind.is_if_let_with_else().then(|| arms.len() - 1);
-    let common = common_ref(p, arms.iter().map(|arm| &arm.body));
+    let common = common_type(p, common, arms.iter().map(|arm| &arm.body));
     for (
         i,
         Arm {
@@ -426,7 +439,7 @@ pub(super) fn gen_il_return(
     });
     p.stacked.set(stacked);
     let rettype = rettype?.get_type();
-    push_il_checked(p, token, &func_retty.get_type(), &rettype);
+    let rettype = push_il_result(p, token, &func_retty.get_type(), &rettype);
     if p.returns_unit.get() && rettype == Type::Unit {
         push_il_unit(p);
     }

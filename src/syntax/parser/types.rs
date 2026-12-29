@@ -7,11 +7,12 @@
 //!     `<` Type ( `,` Type ) * `,` ? `>`
 //! Type :
 //!     TypeNoBounds
-//!   | FunctionType `+` `Send`
+//!   | ( FunctionType | DynType ) `+` `Send`
 //! TypeNoBounds :
 //!     TYPES
 //!   | ReferenceType
 //!   | FunctionType
+//!   | DynType
 //!   | ArrayType
 //!   | TupleType
 //! TupleType :
@@ -22,6 +23,8 @@
 //!     `&` TypeNoBounds
 //! FunctionType :
 //!     `fn` `(` ( FunctionTypeParam ( `,` FunctionTypeParam ) * `,` ? ) ? `)` FunctionReturnType ?
+//! DynType :
+//!     `dyn` SimplePath TraitArguments ?
 //! FunctionTypeParam :
 //!     ( IDENTIFIER `:` ) ? Type
 //! ```
@@ -56,28 +59,42 @@ impl<'a> Parser<'a> {
             return Some(ty);
         }
         let (kind, inner) = match ty.get_type() {
-            Type::Ptr(kind, inner) => (Some(kind), inner.get_type()),
-            ty => (None, ty),
+            Type::Ptr(kind, inner) => (Some(kind), inner),
+            _ => (None, ty.clone()),
         };
-        let Type::Fn(_, params, rettype) = inner else {
-            return Some(ty);
+        // 名前で指定した型は、まだトレイトの名前が分からない。中の型を先に解析しているので、最後のものになる
+        let is_dyn = (self.named_types.last())
+            .is_some_and(|found| found.dyn_kind.is_some() && found.ty.is_same(&inner));
+        let sent = match inner.get_type() {
+            Type::Fn(_, params, rettype) => RRType::new(Type::Fn(FnKind::Send, params, rettype)),
+            _ if is_dyn => inner,
+            _ => return Some(ty),
         };
         self.bump();
         let bound_idx = self.idx;
         let bound = self.parse_path();
         let at = self.at(bound_idx..self.idx);
+        let (name, example) = if is_dyn {
+            ("`dyn` type", "dyn Trait")
+        } else {
+            ("function type", "fn(..)")
+        };
         if !matches!(&bound.segments[..], [name] if name == "Send") {
-            e0000(at, "only `Send` can be added to a function type");
+            e0000(at, &format!("only `Send` can be added to a {name}"));
+            if is_dyn {
+                at.help("define a trait that has both as supertraits: `trait Both: A + B {}`");
+            }
         } else if let Some(kind) = kind {
-            e0000(
-                self.at(begin..self.idx),
-                "`+ Send` cannot be written after a reference",
-            );
-            self.at(begin..self.idx).help(&format!(
-                "enclose the function type in parentheses: `{kind}(fn(..) + Send)`"
+            let at = self.at(begin..self.idx);
+            e0000(at, "`+ Send` cannot be written after a reference");
+            at.help(&format!(
+                "enclose the {name} in parentheses: `{kind}({example} + Send)`"
             ));
         }
-        Some(RRType::new(Type::Fn(FnKind::Send, params, rettype)))
+        if is_dyn && let Some(found) = self.named_types.last_mut() {
+            found.dyn_kind = Some(FnKind::Send);
+        }
+        Some(sent)
     }
 
     /// `()`があれば読み進める
@@ -148,6 +165,8 @@ impl<'a> Parser<'a> {
             })
         } else if self.eat_keyword(Keyword::Fn) {
             self.parse_fn_type()
+        } else if self.eat_keyword(Keyword::Dyn) {
+            self.parse_dyn_type()
         } else if matches!(self.token_kind(), TokenKind::Identifier(name) if name == "_") {
             self.bump();
             if !self.allow_placeholder {
@@ -605,6 +624,7 @@ impl<'a> Parser<'a> {
             args,
             assoc: vec![],
             is_inferred,
+            dyn_kind: None,
             token,
         });
         ty

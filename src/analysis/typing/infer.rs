@@ -106,6 +106,20 @@ fn infer_within(p: &Program, source: &RRType, target: &RRType, rest: &Cell<usize
         {
             infer_within(p, l, target, rest)
         }
+        (Type::Dyn(l), Type::Dyn(r)) if l.is_same_definition(r) => {
+            (l.args.iter())
+                .zip(&r.args)
+                .for_each(|(l, r)| infer_within(p, l, r, rest));
+        }
+        // `dyn Shape`に変換する値の型は、変わらない
+        (l, r) if let Some((content, of)) = l.erased_as(r).or_else(|| r.erased_as(l)) => {
+            if of.args.iter().any(|arg| arg.get_type().has_unknown()) {
+                let assoc = p.infer_assoc_types(&RRType::new(content), &of.of_trait(), false);
+                (of.assoc_types())
+                    .zip(assoc.unwrap_or_default())
+                    .for_each(|((_, expect), actual)| infer_within(p, &actual, expect, rest));
+            }
+        }
         (l, r)
             if [l, r]
                 .iter()

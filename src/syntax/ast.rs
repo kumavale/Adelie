@@ -218,7 +218,9 @@ impl<'a> Node<'a> {
             | NodeKind::Assign { lhs: l, rhs: r }
             | NodeKind::BinaryOp { lhs: l, rhs: r, .. }
             | NodeKind::ShortCircuitOp { lhs: l, rhs: r, .. } => vec![l, r],
-            NodeKind::If { cond, then, els } => {
+            NodeKind::If {
+                cond, then, els, ..
+            } => {
                 let els = els.iter_mut().map(|node| &mut **node);
                 [&mut **cond, &mut **then].into_iter().chain(els).collect()
             }
@@ -586,12 +588,16 @@ pub enum NodeKind<'a> {
         cond: Box<Node<'a>>,
         then: Box<Node<'a>>,
         els: Option<Box<Node<'a>>>,
+        /// 分岐の値を、それぞれ`dyn Shape`に変換する場合は、`dyn Shape`を含む型。型検査で決まる
+        result: RRType,
     },
     Match {
         kind: MatchKind,
         expr: Box<Node<'a>>,
         /// `expr`の型。型検査で決まる
         ty: RRType,
+        /// `If`の`result`と同じ
+        result: RRType,
         arms: Vec<Arm<'a>>,
     },
     While {

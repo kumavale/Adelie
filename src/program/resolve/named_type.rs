@@ -6,11 +6,12 @@ use crate::program::assoc::AssocItem;
 use crate::program::class::LangType;
 use crate::program::namespace::FOREIGN_MODULE;
 use crate::program::resolve::suggest::NameUse;
-use crate::program::resolve::{Def, NameKind, wrong_arity};
+use crate::program::resolve::{Def, NameKind, ResolveError, wrong_arity};
 use crate::program::traits::{StdTrait, TraitDef};
-use crate::program::types::{MUT_REF_USAGE, RRType, RefKind, Type};
+use crate::program::types::{DynTrait, FnKind, MUT_REF_USAGE, RRType, RefKind, Type};
 use crate::syntax::ast::Path as ItemPath;
 use crate::syntax::token::Token;
+use std::rc::Rc;
 
 /// 名前で指定した型。後から定義される場合もあるので、解析が終わってから、名前が示す型に置き換える
 #[derive(Clone, Debug)]
@@ -25,6 +26,8 @@ pub struct NamedType<'a> {
     pub assoc: Vec<AssocItem<'a>>,
     /// 式の中の型のように、型引数を省略した場合は推論するか
     pub is_inferred: bool,
+    /// `dyn Shape`に書いたトレイトの場合は、`+ Send`の有無
+    pub dyn_kind: Option<FnKind>,
     pub token: &'a [Token],
 }
 
@@ -39,6 +42,7 @@ impl<'a> Program<'a> {
             args,
             assoc,
             is_inferred,
+            dyn_kind,
             token,
         }: &NamedType<'a>,
     ) {
@@ -56,41 +60,26 @@ impl<'a> Program<'a> {
                 at.help(MUT_REF_USAGE);
             }
         };
-        if let Some(implementor) = implementor {
-            return match def {
-                Ok(Def::Trait(tr)) => {
-                    let expect = tr.arities();
-                    if !expect.contains(&args.len()) {
-                        return e0000(at, &wrong_arity(path.name(), &expect, args.len()));
-                    }
-                    ty.set_type(tr.instantiate(implementor, args));
-                    check_args(args);
-                    self.check_assoc_items(&tr, assoc);
-                }
-                Ok(def) => e0000(
-                    at,
-                    &format!(
-                        "expected a trait, found {} `{}`",
-                        def.kind_name(),
-                        path.name()
-                    ),
-                ),
-                Err(_) if path.name().is_empty() => (),
-                Err(e) => {
-                    let message = format!("cannot find the trait `{}` in this scope", path.name());
-                    e.report(
-                        at,
-                        |at, _| e0000(at, &message),
-                        || self.suggest_name(path, NameUse::Trait),
-                    );
-                    if let Some(name) = path.name().strip_suffix("Assign")
-                        && StdTrait::from_name(name).is_some_and(StdTrait::is_operator)
-                        && self.traits.iter().all(|tr| tr.name != path.name())
-                    {
-                        at.help(&format!("implement `std::ops::{name}` instead: it is also used for the assignment"));
-                    }
-                }
+        if implementor.is_some() || dyn_kind.is_some() {
+            let Some(tr) = self.named_trait(at, path, def) else {
+                return;
             };
+            let expect = tr.arities();
+            if !expect.contains(&args.len()) {
+                return e0000(at, &wrong_arity(path.name(), &expect, args.len()));
+            }
+            if let Some(implementor) = implementor {
+                ty.set_type(tr.instantiate(implementor, args));
+            }
+            check_args(args);
+            self.check_assoc_items(&tr, assoc);
+            if let Some(kind) = dyn_kind
+                && let Some(of) = self.dyn_trait(at, &tr, args, assoc, *kind)
+            {
+                self.use_dyn(token, &of);
+                ty.set_type(Type::Dyn(Rc::new(of)));
+            }
+            return;
         }
         let mut args = args.clone();
         if let Ok(def) = &def {
@@ -120,6 +109,15 @@ impl<'a> Program<'a> {
                     Some(lang) => lang.ty(args[0].clone()),
                     None => cl.borrow().ty().instantiate(&args),
                 };
+                if lang == Some(LangType::Box)
+                    && let boxed @ Type::Dyn(_) = args[0].get_type()
+                {
+                    let message = format!("a `Box` is not needed for `{boxed}`");
+                    e0000(at, &message);
+                    at.help(&format!(
+                        "write only `{boxed}`, because its values are already stored on the heap"
+                    ));
+                }
                 if lang == Some(LangType::Shared) {
                     self.check_shared(at, &args[0].get_type());
                     // 所有していない型を、所有する型に戻さない
@@ -158,7 +156,7 @@ impl<'a> Program<'a> {
             Ok(Def::Trait(tr)) => {
                 e0000(at, &format!("expected type, found trait `{}`", tr.name));
                 at.help(&format!(
-                    "use a generic parameter with a bound, such as `fn f<T: {}>(x: T)`",
+                    "use a generic parameter with a bound, such as `fn f<T: {0}>(x: T)`, or write `dyn {0}` for values whose types are decided at runtime",
                     tr.name
                 ));
             }
@@ -189,6 +187,96 @@ impl<'a> Program<'a> {
                 },
             ),
         }
+    }
+
+    /// 条件か`dyn`に書いた、`path`のトレイト。トレイトではない場合は、エラーを報告する
+    fn named_trait(
+        &self,
+        at: Location,
+        path: &ItemPath,
+        def: Result<Def<'a>, ResolveError>,
+    ) -> Option<Rc<TraitDef<'a>>> {
+        match def {
+            Ok(Def::Trait(tr)) => return Some(tr),
+            Ok(def) => e0000(
+                at,
+                &format!(
+                    "expected a trait, found {} `{}`",
+                    def.kind_name(),
+                    path.name()
+                ),
+            ),
+            Err(_) if path.name().is_empty() => (),
+            Err(e) => {
+                let message = format!("cannot find the trait `{}` in this scope", path.name());
+                e.report(
+                    at,
+                    |at, _| e0000(at, &message),
+                    || self.suggest_name(path, NameUse::Trait),
+                );
+                if let Some(name) = path.name().strip_suffix("Assign")
+                    && StdTrait::from_name(name).is_some_and(StdTrait::is_operator)
+                    && self.traits.iter().all(|tr| tr.name != path.name())
+                {
+                    at.help(&format!(
+                        "implement `std::ops::{name}` instead: it is also used for the assignment"
+                    ));
+                }
+            }
+        }
+        None
+    }
+
+    /// `dyn Iterator<Item = i32>`の、トレイトの型引数と関連型を調べる。書いていないものがある場合は、エラーを報告する
+    fn dyn_trait(
+        &self,
+        at: Location,
+        tr: &TraitDef,
+        args: &[RRType],
+        assoc: &[AssocItem],
+        kind: FnKind,
+    ) -> Option<DynTrait> {
+        let is_self = |ty: &Type| matches!(ty, Type::Param(param) if param.index == 0);
+        let omitted = tr.params[args.len()..].iter();
+        let uses_self = |default: &RRType| default.with_type(|ty| ty.has(&is_self));
+        if let Some(param) = omitted
+            .clone()
+            .find(|param| param.default.as_ref().is_some_and(uses_self))
+        {
+            let message = format!(
+                "the generic parameter `{}` of `dyn {}` must be written, because it is based on `Self` by default",
+                param.name, tr.name
+            );
+            e0000(at, &message);
+            return None;
+        }
+        let Type::Trait(path, name, mut args) = tr.instantiate(&RRType::new(Type::Unknown), args)
+        else {
+            unreachable!()
+        };
+        for expect in &tr.assoc {
+            let found = assoc.iter().find(|item| item.name == expect.name);
+            let Some(found) = found else {
+                let message = format!(
+                    "the associated type `{}` of `dyn {}` is not specified",
+                    expect.name, tr.name
+                );
+                e0000(at, &message);
+                at.help(&format!(
+                    "write it after the name, such as `dyn {}<{} = i32>`",
+                    tr.name, expect.name
+                ));
+                return None;
+            };
+            args.push(found.ty.clone());
+        }
+        Some(DynTrait {
+            kind,
+            path,
+            name,
+            args,
+            assoc: tr.assoc.iter().map(|item| item.name.clone()).collect(),
+        })
     }
 
     /// `ty`に、`Nullable<&T>`のように、参照を入れる.NETの型があれば、エラーにする

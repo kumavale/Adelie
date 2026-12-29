@@ -238,6 +238,13 @@ pub(super) fn report(p: &Program, body: &Body, problems: Vec<Problem>) {
                     line(body.loans[loan].token)
                 ));
             }
+            Problem::Outside { is_dyn: true, .. } => {
+                e0000(
+                    at,
+                    "a `dyn` value that contains a reference cannot be used after the function",
+                );
+                at.help("store a copy of the value instead of the reference, such as `.clone()`");
+            }
             Problem::Outside { .. } => {
                 e0000(
                     at,

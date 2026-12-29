@@ -2,7 +2,7 @@
 
 use crate::analysis::typing::field::{check_missing_patterns, find_fields};
 use crate::analysis::typing::infer::{check_known, type_inference_both};
-use crate::analysis::typing::{declare_matched, declare_temporary, typing};
+use crate::analysis::typing::{declare_matched, declare_temporary, typing, typing_into};
 use crate::error::{Location, Result, e0000, e0012};
 use crate::program::class::ClassKind;
 use crate::program::member::list_items;
@@ -82,7 +82,7 @@ pub(super) fn typing_let_pattern(
     els: Option<Box<Node>>,
 ) -> Result<RRType> {
     let is_address = init.is_fixed_variable();
-    let init_ty = typing(init, st, p, Access::Value)?;
+    let init_ty = typing_into(init, st, p, ty)?;
     if ty.is_type(&Type::Unknown) {
         ty.set_same(&init_ty);
     } else {

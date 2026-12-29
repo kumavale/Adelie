@@ -1,7 +1,7 @@
 //! 型の、ILでの表し方
 
 use crate::program::class::ClassKind;
-use crate::program::types::{RRType, RefKind, Type, TypeParam, fn_types};
+use crate::program::types::{DynTrait, RRType, RefKind, Type, TypeParam, fn_types};
 use std::cell::RefCell;
 
 impl Type {
@@ -122,6 +122,19 @@ pub fn il_class_name(path: &[String], name: &str, argc: usize) -> String {
         format!("`{argc}")
     };
     il_type_name(path, &format!("{name}{arity}"))
+}
+
+impl DynTrait {
+    /// `dyn Shape`を表すクラスの、ILでの名前。空白を含むので、プログラムで定義した型の名前とは重ならない
+    pub fn il_name(&self) -> String {
+        il_class_name(&self.path, &format!("dyn {}", self.name), self.args.len())
+    }
+
+    /// `dyn Shape`に入れた値を持つクラスの、ILでの名前。型引数は、値の型と、その`impl`の分だけ多い
+    pub fn il_value_name(&self) -> String {
+        let name = format!("dyn {} value", self.name);
+        il_class_name(&self.path, &name, self.args.len() + 2)
+    }
 }
 
 /// ILでの型引数。e.g. `<int32, string>`。ない場合は空になる
@@ -332,6 +345,7 @@ impl Type {
             // クロージャの中では、`Program::localize_il`で、クラスの型引数にする
             Type::Param(TypeParam { name, .. }) => format!("!!'{name}'"),
             Type::Trait(path, name, _) => format!("class '{}'", il_type_name(path, name)),
+            Type::Dyn(of) => format!("class '{}'{}", of.il_name(), il_type_args(&of.args)),
             Type::Closure(..) | Type::Unknown | Type::RRIdent(..) => {
                 panic!("cannot to ilstr: {}", self)
             }

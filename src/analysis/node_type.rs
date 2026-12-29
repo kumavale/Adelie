@@ -84,6 +84,11 @@ pub fn type_of(p: &Program, node: &Node) -> Option<Type> {
             Some(callee.borrow().as_ref()?.result_type().get_type())
         }
         NodeKind::Block { stmts } => type_of(p, stmts.last()?),
+        NodeKind::If { result, .. } | NodeKind::Match { result, .. }
+            if result.get_type().as_dyn().is_some() =>
+        {
+            Some(result.get_type())
+        }
         NodeKind::If { then, els, .. } => {
             let branches = [Some(&**then), els.as_deref()].into_iter().flatten();
             type_of_branches(p, branches)

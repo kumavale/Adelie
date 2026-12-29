@@ -17,6 +17,8 @@ pub(super) struct Content {
     /// `Vec<&T>`のように、値の中に参照が入っているか。イテレータが、元の`Vec`を参照していることも含む
     pub(super) has_inner: bool,
     pub(super) has_closure: bool,
+    /// `dyn Trait`の値。型からは分からない参照を持つことがあるので、クロージャと同じように、関数が終わった後は使えない
+    pub(super) has_dyn: bool,
     /// .NETのオブジェクト。作った時に渡したクロージャを、後で呼び出すことがある
     pub(super) has_object: bool,
     /// クロージャやイテレータを入れて、後で取り出すことができる、.NETのコレクション
@@ -62,10 +64,18 @@ impl Content {
             self.has_closure = true;
             return;
         }
+        let is_dyn = matches!(ty, Type::Dyn(_));
+        self.has_closure |= is_dyn;
+        // 別のスレッドで使える値は、参照を持たない
+        if is_dyn && p.find_local(ty).is_none() {
+            return;
+        }
         let mut inner = Content::default();
+        // `dyn Iterator<Item = &T>`のように、参照を持つことが分かる型もある
         for ty in ty.contents() {
             inner.add(p, &ty.get_type(), outer, is_hidden);
         }
+        inner.has_dyn |= is_dyn;
         if let Type::Class(kind, Some(_), path, name, ..) = ty
             && !is_hidden
         {
@@ -79,6 +89,7 @@ impl Content {
         }
         self.has_inner |= inner.has_inner || is_iterator(ty) || matches!(ty, Type::Ptr(..));
         self.has_closure |= inner.has_closure;
+        self.has_dyn |= inner.has_dyn;
         self.has_object |= inner.has_object;
         self.is_store |= inner.is_store;
         if is_iterator(ty) {
@@ -114,7 +125,7 @@ impl Content {
         self.holds() || self.has_object
     }
 
-    /// 他の場所を指すことができるか
+    /// 他の場所を指すことが、型から分かるか
     pub(super) fn has_reference(&self) -> bool {
         !self.refs.is_empty() || self.has_inner
     }
@@ -123,7 +134,7 @@ impl Content {
     pub(super) fn can_hold(&self, hold: Hold) -> bool {
         match hold {
             Hold::Reference(target) => target < self.refs.len(),
-            Hold::Inner => self.has_inner,
+            Hold::Inner => self.has_inner || self.has_dyn,
             Hold::Captured | Hold::Closure => self.has_closure || self.has_object,
         }
     }
@@ -230,7 +241,8 @@ fn drops_holder(p: &Program, ty: &Type, visited: &mut Vec<Type>) -> bool {
     if visited.contains(ty) {
         return false;
     }
-    if visited.len() == MAX_TYPES || p.has_drop(ty) && holds(p, ty) {
+    let is_dyn = matches!(ty, Type::Dyn(_));
+    if visited.len() == MAX_TYPES || (is_dyn || p.has_drop(ty)) && holds(p, ty) {
         return true;
     }
     visited.push(ty.clone());

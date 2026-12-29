@@ -1,8 +1,10 @@
 //! 型が決まった後の検査
 
 use crate::analysis::typing::try_op::is_result;
+use crate::codegen::dyn_trait::push_il_erased;
 use crate::codegen::reference::push_il_reborrow;
 use crate::codegen::size::use_callee;
+use crate::codegen::unit::push_il_unit;
 use crate::error::{Location, Result, UNUSED_RESULT, e0000, e0012, list};
 use crate::program::Program;
 use crate::program::assoc::is_assoc_name;
@@ -23,10 +25,24 @@ pub(super) fn check_type(at: Location, expect: &Type, actual: &Type) {
     }
 }
 
-/// `check_type`で調べた後で、スタックにある`actual`型の値を、`expect`型の場所に入れる値にする
-pub(super) fn push_il_checked(p: &Program, token: &[Token], expect: &Type, actual: &Type) {
+/// `gen_il`で積んだ、関数や分岐の結果の`push_il_checked`。`()`型の値は、変換する場合にだけ積む
+pub(super) fn push_il_result(p: &Program, token: &[Token], expect: &Type, actual: &Type) -> Type {
+    if *actual == Type::Unit && actual.erased_as(expect).is_some() {
+        push_il_unit(p);
+    }
+    push_il_checked(p, token, expect, actual)
+}
+
+/// `check_type`で調べた後で、スタックにある`actual`型の値を、`expect`型の場所に入れる値にする。変換した後の値の型を返す
+pub(super) fn push_il_checked(p: &Program, token: &[Token], expect: &Type, actual: &Type) -> Type {
+    if let Some(erased) = actual.erased_as(expect) {
+        // 誤りは報告しているので、変換したことにして続ける
+        let _ = push_il_erased(p.at(token), p, expect, actual, erased);
+        return expect.clone();
+    }
     check_type(p.at(token), expect, actual);
     push_il_reborrow(p, expect, actual);
+    actual.clone()
 }
 
 /// .NETでは、`&mut T`を変数や引数以外に入れることができない
@@ -377,7 +393,13 @@ pub(super) fn check_dropped(
         .find_droppable_param(ty)
         .filter(|_| !is_std(&p.current_mod.borrow()));
     let (reason, help) = match (p.needs_drop(ty), param) {
-        (NeedsDrop::Yes, _) => (reason("Drop"), help.to_string()),
+        (NeedsDrop::Yes, _) => (
+            match ty.find_dyn() {
+                Some(found) => format!("the value in `{found}` may need `Drop`"),
+                None => reason("Drop"),
+            },
+            help.to_string(),
+        ),
         (NeedsDrop::Maybe | NeedsDrop::Dispose, Some(param)) => (
             format!("`{param}` may be a type that needs `Drop`"),
             p.suggest_impl(&param, &StdTrait::Copy.ty())
