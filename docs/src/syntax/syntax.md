@@ -7,7 +7,7 @@ The syntax of Adelie is based on Rust. The main differences from Rust are as fol
 - Not only variables but also [expressions](../std/builtin.html#formatting) can be written in `{}` of `println!` and so on, as in `println!("{user.name}: {user.age + 1}")`.
 - Structs and enums can [contain themselves](data-types.md#enum-types) without `Box`, as in `enum List { Node(i32, List), End }`.
 - [Ranges](control.md#for) always show whether they include the end: `0..<5` does not include `5`, and `0..<=5` does. `0..5` and `0..=5` are errors.
-- Integer calculations do not `panic!` when they overflow.
+- Integer calculations do not `panic!` when they overflow. Use [`checked_add`](data-types.md#integer-types) and so on where it can happen.
 - The only traits for comparison are [`Eq` and `Ord`](standard-trait.md#eq-and-ord). There are no `PartialEq` and `PartialOrd`.
 - The result of an [operator](standard-trait.md#operators) such as `+` always has the same type as the left operand. The traits do not have `Output`, and there are no traits for `+=`, which uses the same `Add` as `+`. `&`, `|` and `^` cannot be used with `bool`.
 - In [patterns](pattern.md), names that start with an uppercase letter are variants of enums or constants, and names that start with a lowercase letter are variables. A pattern that is never used is an error.
@@ -17,6 +17,8 @@ The syntax of Adelie is based on Rust. The main differences from Rust are as fol
 - After `in` of [`for`](control.md#for), you can write ranges, arrays, `Vec`, the [other collections](data-types.md#other-collections), types that implement [`Iterator`](iterator.md), and .NET collections. There is no `IntoIterator`.
 - An [`Iterator`](iterator.md) cannot return references. `v.iter()` copies the elements.
 - [`HashMap`](../std/collections.html#hashmap) keeps the order in which the keys were added. Use `get_or_insert` instead of `entry`.
+- [`Command`](../std/process.html#command) returns `Err` if the exit code of the program is not 0, so that a failure is not overlooked.
+- Paths are `string`s, which are handled with [`std::path`](../std/path.html). There is no `Path` or `PathBuf`.
 - [Constants](variable.md#constants) must have names in uppercase, and cannot call functions. A constant that contains an array and so on cannot be changed even through `&mut`. There is no `static`.
 - [Type aliases](data-types.md#type-aliases) cannot be declared in functions, and `impl` cannot be written for them.
 - There are no labeled blocks. Use `loop` with [`break 'name value;`](control.md#while-and-loop) instead.

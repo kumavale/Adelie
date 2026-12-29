@@ -156,6 +156,11 @@ msgid "std::random"
 msgstr "std::random"
 
 #: src/SUMMARY.md
+#: src/regex.md
+msgid "std::regex"
+msgstr "std::regex"
+
+#: src/SUMMARY.md
 #: src/result.md
 msgid "std::result"
 msgstr "std::result"
@@ -359,6 +364,7 @@ msgstr "モジュール"
 #: src/path.md
 #: src/process.md
 #: src/random.md
+#: src/regex.md
 #: src/str.md
 #: src/sync.md
 #: src/thread.md
@@ -601,6 +607,15 @@ msgstr "[`std::random`](random.md)"
 #: src/random.md
 msgid "Random numbers."
 msgstr "乱数です。"
+
+#: src/index.md
+msgid "[`std::regex`](regex.md)"
+msgstr "[`std::regex`](regex.md)"
+
+#: src/index.md
+#: src/regex.md
+msgid "Regular expressions, which search text for a pattern."
+msgstr "文字列から、決まった形の部分を探すための正規表現です。"
 
 #: src/index.md
 msgid "[`std::result`](result.md)"
@@ -1093,6 +1108,7 @@ msgstr "// [     3] [   4] [0.500]\n"
 #: src/path.md
 #: src/process.md
 #: src/random.md
+#: src/regex.md
 #: src/str.md
 #: src/sync.md
 #: src/thread.md
@@ -1456,6 +1472,7 @@ msgid "\"{bytes.len()} bytes\""
 msgstr "\"{bytes.len()} bytes\""
 
 #: src/builtin.md
+#: src/regex.md
 msgid "\"not found\""
 msgstr "\"not found\""
 
@@ -1537,6 +1554,7 @@ msgstr "`value`をヒープに置きます。"
 #: src/ops.md
 #: src/option.md
 #: src/process.md
+#: src/regex.md
 #: src/result.md
 #: src/str.md
 #: src/sync.md
@@ -1779,6 +1797,7 @@ msgid "\"a b a\""
 msgstr "\"a b a\""
 
 #: src/collections.md
+#: src/regex.md
 msgid "\" \""
 msgstr "\" \""
 
@@ -2240,6 +2259,7 @@ msgstr "どちらかの集合にある値を返すイテレータを作ります
 
 #: src/collections.md
 #: src/fmt.md
+#: src/regex.md
 #: src/str.md
 #: src/primitive/string.md
 msgid "\"{:?}\""
@@ -3801,6 +3821,7 @@ msgstr "`Error`の種類です。"
 #: src/io.md
 #: src/json.md
 #: src/process.md
+#: src/regex.md
 msgid "[`Error`](#error)"
 msgstr "[`Error`](#error)"
 
@@ -4086,6 +4107,7 @@ msgstr "`Other`: 応答がHTTPの形式ではないなどの、その他のエ�
 #: src/io.md
 #: src/json.md
 #: src/process.md
+#: src/regex.md
 msgid "`Error`"
 msgstr "`Error`"
 
@@ -7005,6 +7027,471 @@ msgstr "`Vec`や配列の値の1つを返します。空の場合は、`None`を
 #: src/random.md
 msgid "`Rng::bytes`"
 msgstr "`Rng::bytes`"
+
+#: src/regex.md
+msgid "r\"(\\d+)-(\\d+)-(\\d+)\""
+msgstr "r\"(\\d+)-(\\d+)-(\\d+)\""
+
+#: src/regex.md
+msgid "\"from 2026-12-01 to 2026-12-29\""
+msgstr "\"2026-12-01から2026-12-29まで\""
+
+#: src/regex.md
+msgid "// 2026-12-01\n"
+msgstr "// 2026-12-01\n"
+
+#: src/regex.md
+msgid "\"{month}/{year}\""
+msgstr "\"{month}/{year}\""
+
+#: src/regex.md
+msgid "// 12/2026\n"
+msgstr "// 12/2026\n"
+
+#: src/regex.md
+msgid "\"$3.$2\""
+msgstr "\"$3.$2\""
+
+#: src/regex.md
+msgid "// from 01.12 to 29.12\n"
+msgstr "// 01.12から29.12まで\n"
+
+#: src/regex.md
+msgid "If you only look for fixed text, the functions of `string` such as [`contains`](primitive/string.md#stringcontains) and [`split`](primitive/string.md#stringsplit) are easier to read. To convert text to a number, use [`parse`](primitive/string.md#stringparse)."
+msgstr "決まった文字列を探すだけなら、[`contains`](primitive/string.md#stringcontains)や[`split`](primitive/string.md#stringsplit)などの`string`の関数の方が、読みやすくなります。文字列を数値に変換するには、[`parse`](primitive/string.md#stringparse)を使います。"
+
+#: src/regex.md
+msgid "Syntax"
+msgstr "構文"
+
+#: src/regex.md
+msgid "Write the expressions in [raw strings](../syntax/data-types.html#strings) such as `r\"\\d\"`, so that `\\` does not need to be escaped."
+msgstr "`r\"\\d\"`のような[生文字列](../syntax/data-types.html#文字列型)で書くと、`\\`をエスケープする必要がありません。"
+
+#: src/regex.md
+msgid "Expression"
+msgstr "式"
+
+#: src/regex.md
+msgid "What it matches"
+msgstr "一致するもの"
+
+#: src/regex.md
+msgid "`.`"
+msgstr "`.`"
+
+#: src/regex.md
+msgid "Any character except for `\\n`"
+msgstr "`\\n`以外の1文字"
+
+#: src/regex.md
+msgid "`[abc]`, `[a-z]`, `[^a-z]`"
+msgstr "`[abc]`, `[a-z]`, `[^a-z]`"
+
+#: src/regex.md
+msgid "One of the characters, or one that is not any of them"
+msgstr "いずれかの文字、またはどれでもない文字"
+
+#: src/regex.md
+msgid "`\\d`, `\\w`, `\\s`"
+msgstr "`\\d`, `\\w`, `\\s`"
+
+#: src/regex.md
+msgid "A digit, a character of a word (a letter, a digit or `_`), or a whitespace character"
+msgstr "数字、単語の文字(文字、数字、`_`)、空白文字"
+
+#: src/regex.md
+msgid "`\\D`, `\\W`, `\\S`"
+msgstr "`\\D`, `\\W`, `\\S`"
+
+#: src/regex.md
+msgid "A character that is not one of the above"
+msgstr "上のそれぞれに当てはまらない文字"
+
+#: src/regex.md
+msgid "`a*`, `a+`, `a?`"
+msgstr "`a*`, `a+`, `a?`"
+
+#: src/regex.md
+msgid "`a` repeated 0 or more times, 1 or more times, or at most once"
+msgstr "`a`の0回以上、1回以上、または1回以下の繰り返し"
+
+#: src/regex.md
+msgid "`a{3}`, `a{2,}`, `a{2,4}`"
+msgstr "`a{3}`, `a{2,}`, `a{2,4}`"
+
+#: src/regex.md
+msgid "`a` repeated 3 times, 2 or more times, or 2 to 4 times"
+msgstr "`a`の3回、2回以上、または2回から4回の繰り返し"
+
+#: src/regex.md
+msgid "`a*?`, `a+?`"
+msgstr "`a*?`, `a+?`"
+
+#: src/regex.md
+msgid "The same as the ones without `?`, but as few times as possible"
+msgstr "`?`がないものと同じ。ただし、できるだけ短い部分に一致する"
+
+#: src/regex.md
+msgid "`ab\\|cd`"
+msgstr "`ab\\|cd`"
+
+#: src/regex.md
+msgid "`ab` or `cd`"
+msgstr "`ab`または`cd`"
+
+#: src/regex.md
+msgid "`(..)`, `(?<name>..)`"
+msgstr "`(..)`, `(?<name>..)`"
+
+#: src/regex.md
+msgid "A group, whose text can be received with [`Match::group`](#matchgroup) or [`Match::named`](#matchnamed)"
+msgstr "グループ。[`Match::group`](#matchgroup)や[`Match::named`](#matchnamed)で、その部分の文字列を受け取れる"
+
+#: src/regex.md
+msgid "`(?:..)`"
+msgstr "`(?:..)`"
+
+#: src/regex.md
+msgid "A group whose text is not received"
+msgstr "文字列を受け取らないグループ"
+
+#: src/regex.md
+msgid "`^`, `$`"
+msgstr "`^`, `$`"
+
+#: src/regex.md
+msgid "The start of the text, or the end of it"
+msgstr "文字列の先頭、または末尾"
+
+#: src/regex.md
+msgid "`\\b`"
+msgstr "`\\b`"
+
+#: src/regex.md
+msgid "The start or the end of a word"
+msgstr "単語の先頭または末尾"
+
+#: src/regex.md
+msgid "`(?i)`, `(?m)`, `(?s)`"
+msgstr "`(?i)`, `(?m)`, `(?s)`"
+
+#: src/regex.md
+msgid "After this, ignores the case, makes `^` and `$` match each line, or makes `.` match `\\n` too"
+msgstr "これより後で、大文字と小文字を区別しない、`^`と`$`が各行の先頭と末尾に一致する、または`.`が`\\n`にも一致する"
+
+#: src/regex.md
+msgid "`\\d` and `\\w` also match the characters of other languages, such as `५` and `é`. To accept only the ASCII digits, write `[0-9]`."
+msgstr "`\\d`と`\\w`は、`५`や`é`など、他の言語の文字にも一致します。ASCIIの数字だけにするには、`[0-9]`と書きます。"
+
+#: src/regex.md
+msgid "The whole text is not compared unless you write `^` and `$`. `$` also matches before `\\n` at the end of the text. To exclude it, write `\\z`, as in `r\"^[a-z]+\\z\"`."
+msgstr "`^`と`$`を書かない場合、文字列の全体ではなく、一部に一致するかを調べます。`$`は、文字列の末尾にある`\\n`の前にも一致します。これを除くには、`r\"^[a-z]+\\z\"`のように`\\z`と書きます。"
+
+#: src/regex.md
+msgid "Speed"
+msgstr "速さ"
+
+#: src/regex.md
+msgid "In many languages, some expressions such as `(a+)+$` can take years for a short text, which can be used to attack a server. In Adelie, a search only takes time in proportion to the length of the text. Instead, what makes it impossible, such as `\\1` and `(?=..)`, cannot be used, and [`Regex::new`](#regexnew) returns an error. This is the same as in Rust."
+msgstr "多くの言語では、`(a+)+$`などの式で、短い文字列を調べるのに何年もかかることがあり、サーバーへの攻撃に使われます。Adelieでは、1回の検索にかかる時間は、文字列の長さに比例します。その代わりに、`\\1`や`(?=..)`など、それを不可能にするものは使えず、[`Regex::new`](#regexnew)がエラーを返します。これはRustと同じです。"
+
+#: src/regex.md
+msgid "If you use an expression written by someone else, limit its length, because creating a very long one takes time."
+msgstr "他の人が書いた式を使う場合は、非常に長い式を作るのに時間がかかるので、長さを制限してください。"
+
+#: src/regex.md
+msgid "[`Regex`](#regex)"
+msgstr "[`Regex`](#regex)"
+
+#: src/regex.md
+msgid "A regular expression."
+msgstr "正規表現です。"
+
+#: src/regex.md
+msgid "[`Match`](#match)"
+msgstr "[`Match`](#match)"
+
+#: src/regex.md
+msgid "A part of the text that a `Regex` matched."
+msgstr "`Regex`が一致した、文字列の一部です。"
+
+#: src/regex.md
+msgid "The error of a wrong regular expression. `println!` shows its message."
+msgstr "正規表現が間違っている時のエラーです。`println!`で、メッセージを表示できます。"
+
+#: src/regex.md
+msgid "`Regex`"
+msgstr "`Regex`"
+
+#: src/regex.md
+msgid "Creating it takes much more time than using it, so create it once before a loop and use it many times."
+msgstr "使う時よりも、作る時の方がずっと時間がかかるので、ループの前に一度だけ作って、何度も使ってください。"
+
+#: src/regex.md
+msgid "`Regex::new`"
+msgstr "`Regex::new`"
+
+#: src/regex.md
+msgid "Creates a regular expression from `pattern`. If it is wrong or too large, it is an error."
+msgstr "`pattern`から正規表現を作ります。間違っている場合や、大きすぎる場合はエラーになります。"
+
+#: src/regex.md
+msgid "r\"\\d+(\\.\\d+)?\""
+msgstr "r\"\\d+(\\.\\d+)?\""
+
+#: src/regex.md
+msgid "\"(a\""
+msgstr "\"(a\""
+
+#: src/regex.md
+msgid "\"ok\""
+msgstr "\"ok\""
+
+#: src/regex.md
+msgid "// invalid regular expression `(a`: Not enough )'s.\n"
+msgstr "// invalid regular expression `(a`: Not enough )'s.\n"
+
+#: src/regex.md
+msgid "`Regex::escape`"
+msgstr "`Regex::escape`"
+
+#: src/regex.md
+msgid "Escapes the characters of `text` that have a special meaning, so that the expression matches `text` itself. Use it to make an expression from text that someone entered."
+msgstr "`text`の中で特別な意味を持つ文字をエスケープし、`text`そのものに一致する式にします。誰かが入力した文字列から、式を作る時に使います。"
+
+#: src/regex.md
+msgid "\"C++\""
+msgstr "\"C++\""
+
+#: src/regex.md
+msgid "\"(?i)\""
+msgstr "\"(?i)\""
+
+#: src/regex.md
+msgid "\"I like c++\""
+msgstr "\"c++が好き\""
+
+#: src/regex.md
+msgid "`Regex::is_match`"
+msgstr "`Regex::is_match`"
+
+#: src/regex.md
+msgid "Returns whether the expression matches a part of `text`."
+msgstr "式が`text`の一部に一致するかを返します。"
+
+#: src/regex.md
+msgid "`Regex::find`"
+msgstr "`Regex::find`"
+
+#: src/regex.md
+msgid "Returns the first part of `text` that the expression matches."
+msgstr "`text`の中で、式が最初に一致した部分を返します。"
+
+#: src/regex.md
+msgid "r\"(?<key>\\w+)=(?<value>\\w+)\""
+msgstr "r\"(?<key>\\w+)=(?<value>\\w+)\""
+
+#: src/regex.md
+msgid "\"width=640\""
+msgstr "\"width=640\""
+
+#: src/regex.md
+msgid "\"value\""
+msgstr "\"value\""
+
+#: src/regex.md
+msgid "// Some(640)\n"
+msgstr "// Some(640)\n"
+
+#: src/regex.md
+msgid "`Regex::find_all`"
+msgstr "`Regex::find_all`"
+
+#: src/regex.md
+msgid "Returns all of the parts of `text` that the expression matches. They do not overlap."
+msgstr "`text`の中で、式が一致した部分を全て返します。互いに重なることはありません。"
+
+#: src/regex.md
+msgid "\"[a-z]+\""
+msgstr "\"[a-z]+\""
+
+#: src/regex.md
+msgid "\"1 one 2 two\""
+msgstr "\"1 one 2 two\""
+
+#: src/regex.md
+msgid "\"{} at {:?}\""
+msgstr "\"{} at {:?}\""
+
+#: src/regex.md
+msgid ""
+"// Output:\n"
+"// one at 2..<5\n"
+"// two at 8..<11\n"
+msgstr ""
+"// 出力:\n"
+"// one at 2..<5\n"
+"// two at 8..<11\n"
+
+#: src/regex.md
+msgid "`Regex::replace`"
+msgstr "`Regex::replace`"
+
+#: src/regex.md
+msgid "Replaces all of the parts that the expression matches with `replacement`."
+msgstr "式が一致した部分を、全て`replacement`に置き換えます。"
+
+#: src/regex.md
+msgid "In `replacement`, `$1` is the text of the first group, `${name}` is the one of a named group, and `$$` is `$`. If `replacement` is not written in the program, use [`replace_with`](#regexreplace_with), which does not interpret `$`."
+msgstr "`replacement`の中の`$1`は1番目のグループの文字列、`${name}`は名前のあるグループの文字列、`$$`は`$`になります。`replacement`がプログラムに書いたものではない場合は、`$`を解釈しない[`replace_with`](#regexreplace_with)を使ってください。"
+
+#: src/regex.md
+msgid "r\"\\s+\""
+msgstr "r\"\\s+\""
+
+#: src/regex.md
+msgid "\"a  b \\t c\""
+msgstr "\"a  b \\t c\""
+
+#: src/regex.md
+msgid "// a b c\n"
+msgstr "// a b c\n"
+
+#: src/regex.md
+msgid "r\"(\\w+)@(\\w+)\""
+msgstr "r\"(\\w+)@(\\w+)\""
+
+#: src/regex.md
+msgid "\"user@host\""
+msgstr "\"user@host\""
+
+#: src/regex.md
+msgid "\"$2: $1\""
+msgstr "\"$2: $1\""
+
+#: src/regex.md
+msgid "// host: user\n"
+msgstr "// host: user\n"
+
+#: src/regex.md
+msgid "`Regex::replace_with`"
+msgstr "`Regex::replace_with`"
+
+#: src/regex.md
+msgid "Replaces all of the parts that the expression matches with the results of `f`."
+msgstr "式が一致した部分を、全て`f`の結果に置き換えます。"
+
+#: src/regex.md
+msgid "\"[0-9]+\""
+msgstr "\"[0-9]+\""
+
+#: src/regex.md
+msgid "\"3 apples and 5 oranges\""
+msgstr "\"りんご3個とみかん5個\""
+
+#: src/regex.md
+msgid "// 6 apples and 10 oranges\n"
+msgstr "// りんご6個とみかん10個\n"
+
+#: src/regex.md
+msgid "`Regex::split`"
+msgstr "`Regex::split`"
+
+#: src/regex.md
+msgid "Splits `text` at the parts that the expression matches."
+msgstr "式が一致した部分で、`text`を区切ります。"
+
+#: src/regex.md
+msgid "r\"[,;]\\s*\""
+msgstr "r\"[,;]\\s*\""
+
+#: src/regex.md
+msgid "\"a, b;c\""
+msgstr "\"a, b;c\""
+
+#: src/regex.md
+#: src/primitive/string.md
+msgid "// [\"a\", \"b\", \"c\"]\n"
+msgstr "// [\"a\", \"b\", \"c\"]\n"
+
+#: src/regex.md
+msgid "`Match`"
+msgstr "`Match`"
+
+#: src/regex.md
+msgid "A part of the text that a [`Regex`](#regex) matched."
+msgstr "[`Regex`](#regex)が一致した、文字列の一部です。"
+
+#: src/regex.md
+msgid "`Match::text`"
+msgstr "`Match::text`"
+
+#: src/regex.md
+msgid "Returns the text of the part."
+msgstr "一致した部分の文字列を返します。"
+
+#: src/regex.md
+msgid "`Match::range`"
+msgstr "`Match::range`"
+
+#: src/regex.md
+msgid "Returns the position of the part, which can be passed to [`string::get`](primitive/string.md#stringget)."
+msgstr "一致した部分の位置を返します。[`string::get`](primitive/string.md#stringget)に渡せます。"
+
+#: src/regex.md
+msgid "`Match::group`"
+msgstr "`Match::group`"
+
+#: src/regex.md
+msgid "Returns the text of the group. The first group is 1, in the order of `(`, and the ones with names come after the ones without them. 0 is the whole part."
+msgstr "グループの文字列を返します。最初のグループは1で、`(`の順番に数えます。名前のあるグループは、名前のないものより後になります。0は、一致した部分の全体です。"
+
+#: src/regex.md
+msgid "It is `None` if the group was not used, such as `(b)` of `a|(b)` for `a`, or if it does not exist."
+msgstr "`a`に対する`a|(b)`の`(b)`のように、グループが使われなかった場合と、グループがない場合は`None`です。"
+
+#: src/regex.md
+msgid "`Match::named`"
+msgstr "`Match::named`"
+
+#: src/regex.md
+msgid "Returns the text of the group with the name, such as `year` of `(?<year>\\d+)`. It is `None` in the same cases as [`group`](#matchgroup)."
+msgstr "`(?<year>\\d+)`の`year`のような、名前のあるグループの文字列を返します。`None`になる場合は、[`group`](#matchgroup)と同じです。"
+
+#: src/regex.md
+msgid "`Match::groups`"
+msgstr "`Match::groups`"
+
+#: src/regex.md
+msgid "Returns the texts of all of the groups, except for the whole part. You can receive them with a [pattern](../syntax/pattern.html#arrays-and-vec)."
+msgstr "一致した部分の全体を除く、全てのグループの文字列を返します。[パターン](../syntax/pattern.html#配列とvec)で受け取れます。"
+
+#: src/regex.md
+msgid "r\"^(\\w+)(?::(\\d+))?$\""
+msgstr "r\"^(\\w+)(?::(\\d+))?$\""
+
+#: src/regex.md
+msgid "\"localhost:8080\""
+msgstr "\"localhost:8080\""
+
+#: src/regex.md
+msgid "\"localhost\""
+msgstr "\"localhost\""
+
+#: src/regex.md
+msgid "\"{host}, port {port}\""
+msgstr "\"{host}、ポート{port}\""
+
+#: src/regex.md
+msgid ""
+"// Output:\n"
+"// localhost, port 8080\n"
+"// localhost\n"
+msgstr ""
+"// 出力:\n"
+"// localhost、ポート8080\n"
+"// localhost\n"
 
 #: src/result.md
 msgid "`Result`"
@@ -10926,10 +11413,6 @@ msgstr "空白で分けます。結果に、空の文字列は含まれません
 #: src/primitive/string.md
 msgid "\" a  b\\tc \""
 msgstr "\" a  b\\tc \""
-
-#: src/primitive/string.md
-msgid "// [\"a\", \"b\", \"c\"]\n"
-msgstr "// [\"a\", \"b\", \"c\"]\n"
 
 #: src/primitive/string.md
 msgid "`string::lines`"

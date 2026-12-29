@@ -60,6 +60,7 @@ pub mod path;
 pub mod prelude;
 pub mod process;
 pub mod random;
+pub mod regex;
 pub mod result;
 pub mod shared;
 pub mod str;

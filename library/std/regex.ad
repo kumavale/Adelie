@@ -1,0 +1,310 @@
+//! Regular expressions, which search text for a pattern.
+//!
+//! ```rust
+//! use std::regex::Regex;
+//!
+//! fn main() {
+//!     let date = Regex::new(r"(\d+)-(\d+)-(\d+)").unwrap();
+//!     let text = "from 2026-12-01 to 2026-12-29";
+//!
+//!     println!(date.is_match(text));  // True
+//!     if let Some(found) = date.find(text) {
+//!         println!(found.text());  // 2026-12-01
+//!         if let [Some(year), Some(month), _] = found.groups() {
+//!             println!("{month}/{year}");  // 12/2026
+//!         }
+//!     }
+//!     println!(date.replace(text, "$3.$2"));  // from 01.12 to 29.12
+//! }
+//! ```
+//!
+//! If you only look for fixed text, the functions of `string` such as [`contains`](primitive/string.md#stringcontains)
+//! and [`split`](primitive/string.md#stringsplit) are easier to read. To convert text to a number, use
+//! [`parse`](primitive/string.md#stringparse).
+//!
+//! # Syntax
+//!
+//! Write the expressions in [raw strings](../syntax/data-types.html#strings) such as `r"\d"`, so that `\` does not
+//! need to be escaped.
+//!
+//! | Expression                  | What it matches                                                                       |
+//! | :-------------------------- | :------------------------------------------------------------------------------------ |
+//! | `.`                         | Any character except for `\n`                                                         |
+//! | `[abc]`, `[a-z]`, `[^a-z]`  | One of the characters, or one that is not any of them                                 |
+//! | `\d`, `\w`, `\s`            | A digit, a character of a word (a letter, a digit or `_`), or a whitespace character  |
+//! | `\D`, `\W`, `\S`            | A character that is not one of the above                                              |
+//! | `a*`, `a+`, `a?`            | `a` repeated 0 or more times, 1 or more times, or at most once                        |
+//! | `a{3}`, `a{2,}`, `a{2,4}`   | `a` repeated 3 times, 2 or more times, or 2 to 4 times                                |
+//! | `a*?`, `a+?`                | The same as the ones without `?`, but as few times as possible                        |
+//! | `ab\|cd`                    | `ab` or `cd`                                                                          |
+//! | `(..)`, `(?<name>..)`       | A group, whose text can be received with [`Match::group`](#matchgroup) or [`Match::named`](#matchnamed) |
+//! | `(?:..)`                    | A group whose text is not received                                                    |
+//! | `^`, `$`                    | The start of the text, or the end of it                                               |
+//! | `\b`                        | The start or the end of a word                                                        |
+//! | `(?i)`, `(?m)`, `(?s)`      | After this, ignores the case, makes `^` and `$` match each line, or makes `.` match `\n` too |
+//!
+//! - `\d` and `\w` also match the characters of other languages, such as `५` and `é`. To accept only the ASCII digits,
+//!   write `[0-9]`.
+//! - The whole text is not compared unless you write `^` and `$`. `$` also matches before `\n` at the end of the text. To
+//!   exclude it, write `\z`, as in `r"^[a-z]+\z"`.
+//!
+//! # Speed
+//!
+//! In many languages, some expressions such as `(a+)+$` can take years for a short text, which can be used to attack a
+//! server. In Adelie, a search only takes time in proportion to the length of the text. Instead, what makes it impossible,
+//! such as `\1` and `(?=..)`, cannot be used, and [`Regex::new`](#regexnew) returns an error. This is the same as in Rust.
+//!
+//! If you use an expression written by someone else, limit its length, because creating a very long one takes time.
+
+use crate::exception::catch;
+use crate::ops::Range;
+use System::Text::RegularExpressions::{self, RegexOptions};
+use System::Text::StringBuilder;
+
+/// A regular expression.
+///
+/// Creating it takes much more time than using it, so create it once before a loop and use it many times.
+#[derive(Copy, Clone)]
+pub struct Regex { regex: RegularExpressions::Regex }
+
+impl Regex {
+    /// Creates a regular expression from `pattern`. If it is wrong or too large, it is an error.
+    ///
+    /// ```rust
+    /// use std::regex::Regex;
+    ///
+    /// fn main() {
+    ///     println!(Regex::new(r"\d+(\.\d+)?").is_ok());  // True
+    ///     match Regex::new("(a") {
+    ///         Ok(_) => println!("ok"),
+    ///         Err(error) => println!(error),  // invalid regular expression `(a`: Not enough )'s.
+    ///     }
+    /// }
+    /// ```
+    pub fn new(pattern: string) -> Result<Regex, Error> {
+        // 通常の方法は、式によっては終わらなくなる。OSの言語によって、大文字と小文字の規則が変わらないようにする
+        let options = RegexOptions::NonBacktracking | RegexOptions::CultureInvariant;
+        match catch(|| RegularExpressions::Regex(pattern, options)) {
+            Ok(regex) => Ok(Regex { regex }),
+            Err(exception) => Err(Error { message: "invalid regular expression `" + pattern + "`: " + reason(exception.get_Message()) }),
+        }
+    }
+
+    /// Escapes the characters of `text` that have a special meaning, so that the expression matches `text` itself. Use it
+    /// to make an expression from text that someone entered.
+    ///
+    /// ```rust
+    /// use std::regex::Regex;
+    ///
+    /// fn main() {
+    ///     let word = "C++";
+    ///     let regex = Regex::new("(?i)" + Regex::escape(word)).unwrap();
+    ///     println!(regex.is_match("I like c++"));  // True
+    /// }
+    /// ```
+    pub fn escape(text: string) -> string {
+        // .NETは、`[..]`の中で意味を持つ文字を、エスケープしない
+        RegularExpressions::Regex::Escape(text).replace("]", "\\]").replace("}", "\\}").replace("-", "\\-")
+    }
+
+    /// Returns whether the expression matches a part of `text`.
+    pub fn is_match(&self, text: string) -> bool { self.regex.IsMatch(text) }
+
+    /// Returns the first part of `text` that the expression matches.
+    ///
+    /// ```rust
+    /// use std::regex::Regex;
+    ///
+    /// fn main() {
+    ///     let regex = Regex::new(r"(?<key>\w+)=(?<value>\w+)").unwrap();
+    ///     match regex.find("width=640") {
+    ///         Some(found) => println!(found.named("value")),  // Some(640)
+    ///         None => println!("not found"),
+    ///     }
+    /// }
+    /// ```
+    pub fn find(&self, text: string) -> Option<Match> {
+        let found = self.regex.Match(text);
+        if found.get_Success() { Some(Match::new(found)) } else { None }
+    }
+
+    /// Returns all of the parts of `text` that the expression matches. They do not overlap.
+    ///
+    /// ```rust
+    /// use std::regex::Regex;
+    ///
+    /// fn main() {
+    ///     for found in Regex::new("[a-z]+").unwrap().find_all("1 one 2 two") {
+    ///         println!("{} at {:?}", found.text(), found.range());
+    ///     }
+    /// }
+    ///
+    /// // Output:
+    /// // one at 2..<5
+    /// // two at 8..<11
+    /// ```
+    pub fn find_all(&self, text: string) -> Vec<Match> {
+        let mut matches = Vec::new();
+        let mut found = self.regex.Match(text);
+        while found.get_Success() {
+            matches.push(Match::new(found));
+            found = found.NextMatch();
+        }
+        matches
+    }
+
+    /// Replaces all of the parts that the expression matches with `replacement`.
+    ///
+    /// In `replacement`, `$1` is the text of the first group, `${name}` is the one of a named group, and `$$` is `$`. If
+    /// `replacement` is not written in the program, use [`replace_with`](#regexreplace_with), which does not interpret `$`.
+    ///
+    /// ```rust
+    /// use std::regex::Regex;
+    ///
+    /// fn main() {
+    ///     println!(Regex::new(r"\s+").unwrap().replace("a  b \t c", " "));  // a b c
+    ///     println!(Regex::new(r"(\w+)@(\w+)").unwrap().replace("user@host", "$2: $1"));  // host: user
+    /// }
+    /// ```
+    pub fn replace(&self, text: string, replacement: string) -> string { self.regex.Replace(text, replacement) }
+
+    /// Replaces all of the parts that the expression matches with the results of `f`.
+    ///
+    /// ```rust
+    /// use std::regex::Regex;
+    ///
+    /// fn main() {
+    ///     let number = Regex::new("[0-9]+").unwrap();
+    ///     let doubled = number.replace_with("3 apples and 5 oranges", |found| {
+    ///         let n: i32 = found.text().parse().unwrap();
+    ///         (n * 2).to_string()
+    ///     });
+    ///     println!(doubled);  // 6 apples and 10 oranges
+    /// }
+    /// ```
+    pub fn replace_with(&self, text: string, f: fn(Match) -> string) -> string {
+        let result = StringBuilder();
+        let mut start = 0;
+        for found in self.find_all(text) {
+            let range = found.range();
+            result.Append(text, start, range.start - start).Append(f(found));
+            start = range.end;
+        }
+        result.Append(text, start, text.len() - start).ToString()
+    }
+
+    /// Splits `text` at the parts that the expression matches.
+    ///
+    /// ```rust
+    /// use std::regex::Regex;
+    ///
+    /// fn main() {
+    ///     println!("{:?}", Regex::new(r"[,;]\s*").unwrap().split("a, b;c"));  // ["a", "b", "c"]
+    /// }
+    /// ```
+    pub fn split(&self, text: string) -> Vec<string> {
+        // .NETの`Split`は、グループの文字列も含める
+        let mut parts = Vec::new();
+        let mut start = 0;
+        for found in self.find_all(text) {
+            let range = found.range();
+            parts.push(text.Substring(start, range.start - start));
+            start = range.end;
+        }
+        parts.push(text.Substring(start));
+        parts
+    }
+}
+
+/// Returns the expression.
+impl Display for Regex {
+    fn to_string(&self) -> string { self.regex.ToString() }
+}
+
+/// A part of the text that a [`Regex`](#regex) matched.
+#[derive(Copy, Clone)]
+pub struct Match { found: RegularExpressions::Match }
+
+// `Match::new`で、グループを先に調べている
+impl Send for Match {}
+
+impl Match {
+    fn new(found: RegularExpressions::Match) -> Match {
+        // .NETの`Match`は、グループを最初に使う時に調べるので、そのままでは、複数のスレッドから同時に使えない
+        Match { found: RegularExpressions::Match::Synchronized(found) }
+    }
+
+    /// Returns the text of the part.
+    pub fn text(&self) -> string { self.found.get_Value() }
+
+    /// Returns the position of the part, which can be passed to [`string::get`](primitive/string.md#stringget).
+    pub fn range(&self) -> Range<i32> {
+        let start = self.found.get_Index();
+        start..<start + self.found.get_Length()
+    }
+
+    /// Returns the text of the group. The first group is 1, in the order of `(`, and the ones with names come after the ones
+    /// without them. 0 is the whole part.
+    ///
+    /// It is `None` if the group was not used, such as `(b)` of `a|(b)` for `a`, or if it does not exist.
+    pub fn group(&self, index: i32) -> Option<string> {
+        // ない番号の場合は、`Success`が`false`のグループになる
+        group_text(self.found.get_Groups().get_Item(index))
+    }
+
+    /// Returns the text of the group with the name, such as `year` of `(?<year>\d+)`. It is `None` in the same cases as
+    /// [`group`](#matchgroup).
+    pub fn named(&self, name: string) -> Option<string> { group_text(self.found.get_Groups().get_Item(name)) }
+
+    /// Returns the texts of all of the groups, except for the whole part. You can receive them with a
+    /// [pattern](../syntax/pattern.html#arrays-and-vec).
+    ///
+    /// ```rust
+    /// use std::regex::Regex;
+    ///
+    /// fn main() {
+    ///     let address = Regex::new(r"^(\w+)(?::(\d+))?$").unwrap();
+    ///     for text in ["localhost:8080", "localhost"] {
+    ///         match address.find(text).unwrap().groups() {
+    ///             [Some(host), Some(port)] => println!("{host}, port {port}"),
+    ///             [Some(host), None] => println!(host),
+    ///             _ => (),
+    ///         }
+    ///     }
+    /// }
+    ///
+    /// // Output:
+    /// // localhost, port 8080
+    /// // localhost
+    /// ```
+    pub fn groups(&self) -> Vec<Option<string>> {
+        let groups = self.found.get_Groups();
+        (1..<groups.get_Count()).map(|i| group_text(groups.get_Item(i))).collect()
+    }
+}
+
+/// Returns the text.
+impl Display for Match {
+    fn to_string(&self) -> string { self.text() }
+}
+
+/// The error of a wrong regular expression. `println!` shows its message.
+pub struct Error { message: string }
+
+impl Display for Error {
+    fn to_string(&self) -> string { self.message }
+}
+
+fn group_text(group: RegularExpressions::Group) -> Option<string> {
+    if group.get_Success() { Some(group.get_Value()) } else { None }
+}
+
+/// .NETのメッセージから、`Regex::new`のメッセージと重複する部分と、.NETの機能の名前を取り除く
+fn reason(message: string) -> string {
+    if let Some((_, reason)) = message.rsplit_once(". ") {
+        if message.starts_with("Invalid pattern '") { return reason; }
+    }
+    if let Some((_, syntax)) = message.split_once("expressions containing: ") { return syntax.TrimEnd('.') + " cannot be used"; }
+    if message.contains("NonBacktracking") { return "it is too large"; }
+    message
+}

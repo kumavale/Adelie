@@ -268,7 +268,7 @@ Methods, constructors, `Vec::new` and overloaded .NET methods cannot be used as 
 
 ```rust
 fn main() {
-    let max: fn(i32, i32) -> i32 = |a, b| System::Math::Max(a, b);
+    let max: fn(i32, i32) -> i32 = |a, b| a.max(b);
     println!(max(3, 5));  // 5
 }
 ```

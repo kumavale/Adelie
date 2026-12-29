@@ -694,8 +694,8 @@ msgid "[Ranges](control.md#for) always show whether they include the end: `0..<5
 msgstr "[範囲](control.md#for)には、終わりを含むかどうかを必ず書きます。`0..<5`は`5`を含まず、`0..<=5`は`5`を含みます。`0..5`と`0..=5`はエラーになります。"
 
 #: src/syntax/syntax.md
-msgid "Integer calculations do not `panic!` when they overflow."
-msgstr "整数の計算があふれても、`panic!`しません。"
+msgid "Integer calculations do not `panic!` when they overflow. Use [`checked_add`](data-types.md#integer-types) and so on where it can happen."
+msgstr "整数の計算があふれても、`panic!`しません。起こり得る場所では、[`checked_add`](data-types.md#整数型)などを使ってください。"
 
 #: src/syntax/syntax.md
 msgid "The only traits for comparison are [`Eq` and `Ord`](standard-trait.md#eq-and-ord). There are no `PartialEq` and `PartialOrd`."
@@ -732,6 +732,14 @@ msgstr "[`Iterator`](iterator.md)から、参照を取り出すことはでき�
 #: src/syntax/syntax.md
 msgid "[`HashMap`](../std/collections.html#hashmap) keeps the order in which the keys were added. Use `get_or_insert` instead of `entry`."
 msgstr "[`HashMap`](../std/collections.html#hashmap)は、キーを追加した順番を保ちます。`entry`の代わりに、`get_or_insert`を使ってください。"
+
+#: src/syntax/syntax.md
+msgid "[`Command`](../std/process.html#command) returns `Err` if the exit code of the program is not 0, so that a failure is not overlooked."
+msgstr "[`Command`](../std/process.html#command)は、プログラムの終了コードが0以外の場合に`Err`を返すので、失敗を見落としません。"
+
+#: src/syntax/syntax.md
+msgid "Paths are `string`s, which are handled with [`std::path`](../std/path.html). There is no `Path` or `PathBuf`."
+msgstr "パスは`string`で、[`std::path`](../std/path.html)で扱います。`Path`や`PathBuf`はありません。"
 
 #: src/syntax/syntax.md
 msgid "[Constants](variable.md#constants) must have names in uppercase, and cannot call functions. A constant that contains an array and so on cannot be changed even through `&mut`. There is no `static`."
@@ -6239,8 +6247,8 @@ msgid "The command only reads the declarations. To find mistakes in the program,
 msgstr "このコマンドは、宣言だけを読みます。プログラムの誤りを探すには、`adelie check`を使ってください。"
 
 #: src/syntax/dotnet-library.md
-msgid "You can use the .NET libraries without declaring them. Write the namespaces in the same way as modules."
-msgstr ".NETのライブラリは、宣言せずに使うことができます。名前空間はモジュールと同じように書きます。"
+msgid "What is often needed, such as files and regular expressions, is in the [standard library](../standard-library/standard-library.md). For the others, you can use the .NET libraries without declaring them. Write the namespaces in the same way as modules."
+msgstr "ファイルや正規表現など、よく使うものは[標準ライブラリ](../standard-library/standard-library.md)にあります。それ以外のものは、.NETのライブラリを、宣言せずに使えます。名前空間は、モジュールと同じように書きます。"
 
 #: src/syntax/dotnet-library.md
 msgid "\"yyyy-MM-dd\""
@@ -6251,16 +6259,20 @@ msgid "// 2024-02-29\n"
 msgstr "// 2024-02-29\n"
 
 #: src/syntax/dotnet-library.md
+msgid "// 1180591620717411303424\n"
+msgstr "// 1180591620717411303424\n"
+
+#: src/syntax/dotnet-library.md
 msgid "\"main.ad\""
 msgstr "\"main.ad\""
 
 #: src/syntax/dotnet-library.md
-msgid "// .ad\n"
-msgstr "// .ad\n"
-
-#: src/syntax/dotnet-library.md
 msgid "// You can also write the whole path from the namespace, without `use`\n"
 msgstr "// `use`を使わずに、名前空間から書くこともできる\n"
+
+#: src/syntax/dotnet-library.md
+msgid "// 01AB\n"
+msgstr "// 01AB\n"
 
 #: src/syntax/dotnet-library.md
 msgid "Corresponding syntax"
@@ -6407,20 +6419,20 @@ msgid "To create an object, write the arguments of its constructor in `( )` afte
 msgstr "オブジェクトを作るには、型の名前の後ろの`( )`に、コンストラクタの引数を書きます。その後ろの`{ }`に、プロパティの値も書けます。コンストラクタに引数がない場合は、`{ }`の前の`( )`を省略できます。"
 
 #: src/syntax/dotnet-library.md
-msgid "\"dotnet\""
-msgstr "\"dotnet\""
+msgid "\".\""
+msgstr "\".\""
 
 #: src/syntax/dotnet-library.md
-msgid "\"--version\""
-msgstr "\"--version\""
+msgid "\"*.ad\""
+msgstr "\"*.ad\""
 
 #: src/syntax/dotnet-library.md
-msgid "\"-h\""
-msgstr "\"-h\""
+msgid "\"*.md\""
+msgstr "\"*.md\""
 
 #: src/syntax/dotnet-library.md
-msgid "// dotnet\n"
-msgstr "// dotnet\n"
+msgid "// .\n"
+msgstr "// .\n"
 
 #: src/syntax/dotnet-library.md
 msgid "The names in `{ }` can be the following. They are set in the order in which they are written, after the constructor is called."
@@ -6697,26 +6709,6 @@ msgstr "`ArrayList`のように、型引数のない`IEnumerable`だけを実装
 #: src/syntax/dotnet-library.md
 msgid "You can pass [closures](closure.md) to parameters that receive a delegate."
 msgstr "デリゲートを受け取る引数には、[クロージャ](closure.md)を渡すことができます。"
-
-#: src/syntax/dotnet-library.md
-msgid "\"a1b22\""
-msgstr "\"a1b22\""
-
-#: src/syntax/dotnet-library.md
-msgid "\"[0-9]+\""
-msgstr "\"[0-9]+\""
-
-#: src/syntax/dotnet-library.md
-msgid "\"<\""
-msgstr "\"<\""
-
-#: src/syntax/dotnet-library.md
-msgid "\">\""
-msgstr "\">\""
-
-#: src/syntax/dotnet-library.md
-msgid "// a<1>b<22>\n"
-msgstr "// a<1>b<22>\n"
 
 #: src/syntax/dotnet-library.md
 msgid "// 5050\n"
@@ -7057,8 +7049,20 @@ msgid "[`Vec`](../std/vec.html#vec), [`Option`](../std/option.html#option), [`Re
 msgstr "[`Vec`](../std/vec.html#vec)、[`Option`](../std/option.html#option)、[`Result`](../std/result.html#result)、[`Iterator`](../std/iter.html#iterator)"
 
 #: src/standard-library/standard-library.md
-msgid "[`std::fs`](../std/fs.html) for files, [`std::json`](../std/json.html) for JSON, and [`std::http`](../std/http.html) for communicating with web servers"
-msgstr "ファイルを扱う[`std::fs`](../std/fs.html)、JSONを扱う[`std::json`](../std/json.html)、Webサーバーと通信する[`std::http`](../std/http.html)"
+msgid "[`std::fs`](../std/fs.html) for files and directories, [`std::path`](../std/path.html) for their paths, and [`std::env`](../std/env.html) for the arguments and the environment variables of the program"
+msgstr "ファイルとディレクトリを扱う[`std::fs`](../std/fs.html)、そのパスを扱う[`std::path`](../std/path.html)、プログラムの引数と環境変数を扱う[`std::env`](../std/env.html)"
+
+#: src/standard-library/standard-library.md
+msgid "[`std::process`](../std/process.html) for running other programs"
+msgstr "他のプログラムを実行する[`std::process`](../std/process.html)"
+
+#: src/standard-library/standard-library.md
+msgid "[`std::regex`](../std/regex.html) for searching text with regular expressions"
+msgstr "正規表現で文字列を探す[`std::regex`](../std/regex.html)"
+
+#: src/standard-library/standard-library.md
+msgid "[`std::json`](../std/json.html) for JSON, and [`std::http`](../std/http.html) for communicating with web servers"
+msgstr "JSONを扱う[`std::json`](../std/json.html)と、Webサーバーと通信する[`std::http`](../std/http.html)"
 
 #: src/standard-library/standard-library.md
 msgid "[`std::webview`](../std/webview.html) for windows written in HTML"
@@ -7132,6 +7136,14 @@ msgstr "`calculator.ad`"
 #: src/sample/sample.md
 msgid "[Calculator](calculator.md)"
 msgstr "[電卓](calculator.md)"
+
+#: src/sample/sample.md
+msgid "`search.ad`"
+msgstr "`search.ad`"
+
+#: src/sample/sample.md
+msgid "Searching the files of a directory with a [regular expression](../std/regex.html)"
+msgstr "ディレクトリの中のファイルを、[正規表現](../std/regex.html)で検索する"
 
 #: src/sample/sample.md
 msgid "`benchmark.ad`"
