@@ -54,6 +54,20 @@ fn main() {
 
 For overloaded methods, the one that fits the types of the arguments is chosen. If several methods fit equally well, an error is reported, so convert an argument with `as` to choose one of them.
 
+The arguments can have [names](function.md#named-arguments), and the ones that have default values can be omitted. The names are the ones in the documentation of .NET, which start with a lowercase letter.
+
+```rust
+use System::Text::Json::Nodes::JsonNode;
+
+fn main() {
+    // JsonNode.Parse(string json, JsonNodeOptions? nodeOptions = default, JsonDocumentOptions documentOptions = default)
+    let node = JsonNode::Parse("[1, 2]");
+    println!(node.ToJsonString());  // [1,2]
+
+    println!("7".PadLeft(totalWidth: 3, paddingChar: '0'));  // 007
+}
+```
+
 ## Creating objects
 
 To create an object, write the arguments of its constructor in `( )` after the name of the type. You can also write the values of its properties in `{ }` after them. If the constructor takes no arguments, `( )` can be omitted before `{ }`.
@@ -462,7 +476,6 @@ fn sum(a: string, b: string) -> Result<i32, Exception> {
 
 - Types that can only be placed on the stack, such as `Span<T>`
 - Calling extension methods like `v.Select(..)`. Write `Enumerable::Select(&v, ..)`
-- Omitting optional arguments. Write all arguments
 - Inheriting classes, and implementing interfaces
 - Changing `readonly` fields
 - Pointers, multidimensional arrays, `volatile` fields, static abstract methods, and enums in generic types

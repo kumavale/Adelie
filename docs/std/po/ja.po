@@ -820,29 +820,59 @@ msgid "// {a}\n"
 msgstr "// {a}\n"
 
 #: src/builtin.md
-msgid "To show a variable, you can also write its name in `{}`. To show the value of an expression, such as a field, pass it as an argument."
-msgstr "変数を表示する時は、`{}`の中に変数の名前を書くこともできます。フィールドなどの、式の値を表示する時は、引数に渡します。"
+msgid "You can also write a variable or an expression in `{}`, if the first argument is a string literal."
+msgstr "1つ目の引数が文字列リテラルの場合は、`{}`の中に変数や式を書くこともできます。"
 
 #: src/builtin.md
 msgid "\"Adelie\""
 msgstr "\"Adelie\""
 
 #: src/builtin.md
+msgid "\"{name}: {prices[0] + prices[1]}\""
+msgstr "\"{name}: {prices[0] + prices[1]}\""
+
+#: src/builtin.md
+msgid "// Adelie: 200\n"
+msgstr "// Adelie: 200\n"
+
+#: src/builtin.md
+msgid "\"{name.len()} letters, {prices.len()} prices\""
+msgstr "\"{name.len()} letters, {prices.len()} prices\""
+
+#: src/builtin.md
+msgid "// 6 letters, 2 prices\n"
+msgstr "// 6 letters, 2 prices\n"
+
+#: src/builtin.md
+msgid "In `{}`, you can use fields, indexes, operators, function calls and so on. Pass the value as an argument instead if it needs a string, a block, a closure, an assignment or `?`."
+msgstr "`{}`の中では、フィールド、添字、演算子、関数の呼び出しなどを使えます。文字列、ブロック、クロージャ、代入、`?`が必要な場合は、代わりに値を引数に渡します。"
+
+#: src/builtin.md
 #: src/collections.md
-msgid "\"{name}: {age}\""
-msgstr "\"{name}: {age}\""
+msgid "\"Hanako\""
+msgstr "\"Hanako\""
 
 #: src/builtin.md
-msgid "// Adelie: 3\n"
-msgstr "// Adelie: 3\n"
+#: src/collections.md
+#: src/hash.md
+msgid "\"Taro\""
+msgstr "\"Taro\""
 
 #: src/builtin.md
-msgid "\"{name}: {}\""
-msgstr "\"{name}: {}\""
+msgid "\"{names[0]}: {}\""
+msgstr "\"{names[0]}: {}\""
 
 #: src/builtin.md
-msgid "// Adelie: 4\n"
-msgstr "// Adelie: 4\n"
+msgid "\"long\""
+msgstr "\"long\""
+
+#: src/builtin.md
+msgid "\"short\""
+msgstr "\"short\""
+
+#: src/builtin.md
+msgid "// Hanako: long\n"
+msgstr "// Hanako: long\n"
 
 #: src/builtin.md
 msgid "To use an argument more than once, or in another order, write its number, which starts from `0`."
@@ -877,8 +907,8 @@ msgid "Format specifiers"
 msgstr "書式の指定"
 
 #: src/builtin.md
-msgid "To specify the number of digits, the width and so on, write `:` and the specifiers at the end of `{}`. When you use two or more of them, write them in the order of this table."
-msgstr "桁数や幅などを指定するには、`{}`の最後に、`:`と指定を書きます。2つ以上を組み合わせる場合は、次の表の順番に書きます。"
+msgid "To specify the number of digits, the width and so on, write `:` and the specifiers at the end of `{}`, such as `{price * 1.1:.2}`. When you use two or more of them, write them in the order of this table."
+msgstr "桁数や幅などを指定するには、`{price * 1.1:.2}`のように、`{}`の最後に`:`と指定を書きます。2つ以上を指定する時は、この表の順番に書きます。"
 
 #: src/builtin.md
 msgid "Specifier"
@@ -957,13 +987,12 @@ msgid "Shows the contents. `{:.2?}` specifies the digits of all the numbers in t
 msgstr "中身を表示する。`{:.2?}`は、値に含まれる全ての数の桁数を指定する"
 
 #: src/builtin.md
-msgid "\"{pi:.2}\""
-msgstr "\"{pi:.2}\""
+msgid "\"{pi:.2} {pi * 2.0:.2}\""
+msgstr "\"{pi:.2} {pi * 2.0:.2}\""
 
 #: src/builtin.md
-#: src/primitive/f64.md
-msgid "// 3.14\n"
-msgstr "// 3.14\n"
+msgid "// 3.14 6.28\n"
+msgstr "// 3.14 6.28\n"
 
 #: src/builtin.md
 msgid "\"[{:>6}] [{:<6}] [{:-^6}]\""
@@ -1395,8 +1424,8 @@ msgid "\"images/logo.png\""
 msgstr "\"images/logo.png\""
 
 #: src/builtin.md
-msgid "\"{} bytes\""
-msgstr "\"{} bytes\""
+msgid "\"{bytes.len()} bytes\""
+msgstr "\"{bytes.len()} bytes\""
 
 #: src/builtin.md
 msgid "\"not found\""
@@ -1451,8 +1480,8 @@ msgid "A value on the heap."
 msgstr "ヒープに置く値です。"
 
 #: src/boxed.md
-msgid "It is used for types that contain themselves, because the size of a `Box` does not depend on its content. See [Box type](../syntax/data-types.html#box-type) for how to use it."
-msgstr "`Box`の大きさは中身によって変わらないので、自分自身を含む型に使います。使い方は、[Box型](../syntax/data-types.html#box型)を見てください。"
+msgid "Moving a `Box` does not copy its content, even if the content is large. See [Box type](../syntax/data-types.html#box-type) for how to use it."
+msgstr "中身が大きな値でも、`Box`を移動する時に、中身はコピーされません。使い方は、[Box型](../syntax/data-types.html#box型)を見てください。"
 
 #: src/boxed.md
 #: src/primitive/string.md
@@ -1761,15 +1790,6 @@ msgid "The type of the keys must implement [`Hash`](hash.md#hash) and [`Eq`](cmp
 msgstr "キーの型は、[`Hash`](hash.md#hash)と[`Eq`](cmp.md#eq)を実装している必要があります。数値、`string`、`#[derive(Eq, Hash)]`を付けた自分の型などです。"
 
 #: src/collections.md
-#: src/hash.md
-msgid "\"Taro\""
-msgstr "\"Taro\""
-
-#: src/collections.md
-msgid "\"Hanako\""
-msgstr "\"Hanako\""
-
-#: src/collections.md
 msgid "\"Jiro\""
 msgstr "\"Jiro\""
 
@@ -1792,6 +1812,10 @@ msgstr "// None\n"
 #: src/collections.md
 msgid "// 10\n"
 msgstr "// 10\n"
+
+#: src/collections.md
+msgid "\"{name}: {age}\""
+msgstr "\"{name}: {age}\""
 
 #: src/collections.md
 msgid ""
@@ -2241,8 +2265,8 @@ msgid "`VecDeque`"
 msgstr "`VecDeque`"
 
 #: src/collections.md
-msgid "\"{name}: {} left\""
-msgstr "\"{name}: {} left\""
+msgid "\"{name}: {queue.len()} left\""
+msgstr "\"{name}: {queue.len()} left\""
 
 #: src/collections.md
 msgid ""
@@ -8302,6 +8326,10 @@ msgstr "// -3\n"
 #: src/primitive/f64.md
 msgid "\"F2\""
 msgstr "\"F2\""
+
+#: src/primitive/f64.md
+msgid "// 3.14\n"
+msgstr "// 3.14\n"
 
 #: src/primitive/f64.md
 msgid "See [Data types](../../syntax/data-types.html#floating-point-types) for details."

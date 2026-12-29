@@ -4,7 +4,7 @@ use crate::program::callee::{CalleeCell, Derefs};
 use crate::program::object::Object;
 use crate::program::types::{ArrayLen, FloatLit, Numeric, RRType, Type};
 use crate::syntax::ast::{
-    BinaryOpKind, Builtin, FieldName, Node, NodeKind, Path, ShortCircuitOpKind, StructBase,
+    Args, BinaryOpKind, Builtin, FieldName, Node, NodeKind, Path, ShortCircuitOpKind, StructBase,
     UnaryOpKind,
 };
 use crate::syntax::pattern::{Arm, MatchKind, Pattern, PatternKind};
@@ -328,7 +328,7 @@ pub fn new_builtin_call_node<'a>(
     }
 }
 
-pub fn new_function_call_node<'a>(path: Path, args: Vec<Node<'a>>, token: &'a [Token]) -> Node<'a> {
+pub fn new_function_call_node<'a>(path: Path, args: Args<'a>, token: &'a [Token]) -> Node<'a> {
     Node {
         kind: NodeKind::Call {
             path,
@@ -342,7 +342,7 @@ pub fn new_function_call_node<'a>(path: Path, args: Vec<Node<'a>>, token: &'a [T
 pub fn new_struct_expr_node<'a>(
     obj: Rc<RefCell<Object>>,
     path: Path,
-    args: Option<Vec<Node<'a>>>,
+    args: Option<Args<'a>>,
     names: Vec<FieldName<'a>>,
     values: Vec<Node<'a>>,
     base: Option<Node<'a>>,
@@ -383,7 +383,7 @@ pub fn new_method_call_node<'a>(
     expr: Node<'a>,
     ident: String,
     generics: Option<Vec<RRType>>,
-    args: Vec<Node<'a>>,
+    args: Args<'a>,
     scope: &[String],
     token: &'a [Token],
 ) -> Node<'a> {
@@ -404,7 +404,7 @@ pub fn new_method_call_node<'a>(
 pub fn new_call_value_node<'a>(
     expr: Node<'a>,
     path: Option<Path>,
-    args: Vec<Node<'a>>,
+    args: Args<'a>,
     token: &'a [Token],
 ) -> Node<'a> {
     Node {

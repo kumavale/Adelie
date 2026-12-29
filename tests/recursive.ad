@@ -1,0 +1,200 @@
+// `Box`を使わずに自分自身を含む、構造体と`enum`
+
+use System::Collections::Generic::KeyValuePair;
+
+#[derive(Debug, Clone, Eq, Ord, Hash, Default)]
+struct Node { value: i32, next: Option<Node> }
+
+#[derive(Debug, Clone, Eq, Default)]
+enum List { Node(i32, List), Pair { left: List, right: List }, Boxed(Box<List>), #[default] End }
+impl List {
+    fn sum(&self) -> i32 {
+        match self {
+            List::Node(value, rest) => *value + rest.sum(),
+            List::Pair { left, right } => left.sum() + right.sum(),
+            List::Boxed(list) => list.sum(),
+            List::End => 0,
+        }
+    }
+}
+
+// ジェネリックな型
+#[derive(Debug, Clone)]
+struct Item<T> { value: T, next: Option<Item<T>> }
+#[derive(Debug)]
+struct Stack<T> { head: Option<Item<T>>, len: i32 }
+impl<T> Stack<T> {
+    fn new() -> Stack<T> { Stack { head: None, len: 0 } }
+    fn push(&mut self, value: T) {
+        let next = self.head.take();
+        self.head = Some(Item { value, next });
+        self.len += 1;
+    }
+    fn pop(&mut self) -> Option<T> {
+        let item = self.head.take()?;
+        self.head = item.next;
+        self.len -= 1;
+        Some(item.value)
+    }
+}
+
+// お互いを含む型と、タプルや他の型の型引数を通して含む型
+#[derive(Debug)]
+struct Folder { name: string, parent: Option<Entry> }
+#[derive(Debug)]
+struct Entry { size: i32, of: (Folder, i32), wrapped: Wrapper<Option<Entry>> }
+#[derive(Debug)]
+struct Wrapper<T> { value: T }
+struct Paired { value: i32, pair: Option<KeyValuePair<i32, Paired>> }
+
+#[derive(Debug, Default)]
+struct Tree { value: i32, left: Option<Tree>, right: Option<Tree> }
+fn insert(tree: &mut Option<Tree>, value: i32) {
+    match tree {
+        None => { *tree = Some(Tree { value, left: None, right: None }); }
+        Some(node) => if value < node.value { insert(&mut node.left, value) } else { insert(&mut node.right, value) }
+    }
+}
+fn collect(tree: &Option<Tree>, found: &mut Vec<i32>) {
+    if let Some(node) = tree {
+        collect(&node.left, found);
+        found.push(node.value);
+        collect(&node.right, found);
+    }
+}
+
+struct D { n: i32 } impl Drop for D { fn drop(&mut self) { print!("d{self.n} "); } }
+struct Owner { d: D, next: Option<Owner> }
+struct Branch { d: D, kids: (Option<Branch>, Option<Branch>) }
+enum L { Node(D, L), Pair { a: L, b: L, d: D }, End }
+fn owners(n: i32) -> Option<Owner> { if n == 0 { None } else { Some(Owner { d: D { n }, next: owners(n - 1) }) } }
+fn chain(n: i32) -> L { if n == 0 { L::End } else { L::Node(D { n }, chain(n - 1)) } }
+fn assign() { let mut a = owners(3).unwrap(); a.next = owners(1); println!("| assigned"); let _b = a.next; println!("| moved"); a.next = owners(2); println!("| again"); }
+fn partial(flag: bool) { let a = owners(3).unwrap(); if flag { let _n = a.next; println!("| taken"); } println!("| end of partial"); }
+fn early(flag: bool) -> Option<i32> { let a = owners(3)?; let next = a.next?; if flag { return None; } let third = next.next?; println!("| {third.d.n}"); None }
+fn pattern(l: L) { match l { L::Node(d, L::Node(_, rest)) => { let _r = rest; println!("| in {d.n}"); } L::Pair { a, .. } => { let _a = a; println!("| pair"); } _ => println!("| other") } println!("| after"); }
+fn replace() { let mut l = chain(3); if let L::Node(_, rest) = &mut l { *rest = chain(1); println!("| replaced"); } l = chain(2); println!("| whole"); if let L::Node(d, _) = l { println!("| {d.n}"); } println!("| x"); }
+fn swap() { let mut a = owners(2).unwrap(); let mut b = owners(3).unwrap(); std::mem::swap(&mut a.next, &mut b.next); println!("| swapped"); let old = std::mem::replace(&mut a.next, None); println!("| {old.is_some()}"); }
+fn tree() { let mut t = Branch { d: D { n: 1 }, kids: (Some(Branch { d: D { n: 2 }, kids: (None, None) }), None) }; t.kids.1 = Some(Branch { d: D { n: 3 }, kids: (None, None) }); println!("| t"); let (l, _r) = t.kids; println!("| {l.is_some()}"); }
+fn update() { let a = owners(2).unwrap(); let b = Owner { d: D { n: 9 }, ..a }; println!("| {b.next.is_some()}"); }
+fn advance() { let mut cur = owners(4); while let Some(node) = cur { print!("{node.d.n}: "); cur = node.next; } println!("| done"); }
+fn walk() { let l = owners(3); let mut n = 0; let mut cur = &l; while let Some(node) = cur { n += node.d.n; cur = &node.next; } println!("| {n}"); }
+fn closure() { let a = owners(2).unwrap(); let v = a.next.is_some(); println!("| {v}"); }
+fn vecs() { let mut v = Vec::new(); v.push(owners(2).unwrap()); v.push(owners(1).unwrap()); v[0].next = None; println!("| v"); let x = v.pop().unwrap(); println!("| {x.d.n}"); v.push(x); }
+fn drops() {
+    assign(); println!(); partial(true); println!(); partial(false); println!(); early(true); println!(); early(false); println!();
+    pattern(chain(4)); println!(); pattern(chain(1)); println!(); pattern(L::Pair { a: chain(1), b: chain(2), d: D { n: 7 } }); println!();
+    replace(); println!(); swap(); println!(); tree(); println!(); update(); println!(); advance(); println!(); walk(); println!(); closure(); println!(); vecs(); println!("| end");
+}
+
+fn main() {
+    let mut node = Node { value: 1, next: Some(Node { value: 2, next: None }) };
+    let copy = node.clone();
+    assert_eq!(node, copy);
+    if let Some(next) = &mut node.next {
+        next.value = 5;
+        next.next = Some(Node { value: 6, next: None });
+    }
+    assert!(node > copy);
+    assert_eq!(format!("{node:?}"), "Node { value: 1, next: Some(Node { value: 5, next: Some(Node { value: 6, next: None }) }) }");
+    // 複製した値は変わらない
+    assert_eq!(format!("{copy:?}"), "Node { value: 1, next: Some(Node { value: 2, next: None }) }");
+    let next = copy.next;
+    assert_eq!(next.unwrap().value + copy.value, 3);
+    assert_eq!(Node::default(), Node { value: 0, next: None });
+
+    let list = List::Node(1, List::Pair { left: List::Node(2, List::End), right: List::Boxed(Box::new(List::Node(3, List::End))) });
+    assert_eq!(list.sum(), 6);
+    assert_eq!(list.clone(), list);
+    assert!(list != List::End);
+    if let List::Node(1, List::Pair { left: List::Node(value, _), right }) = &list {
+        assert_eq!(*value, 2);
+        assert_eq!(right.sum(), 3);
+    } else {
+        panic!("not matched");
+    }
+    let List::Node(_, rest) = list else { return };
+    assert_eq!(rest.sum(), 5);
+    assert_eq!(List::default(), List::End);
+
+    let mut stack = Stack::new();
+    for i in 0..<3 { stack.push(format!("a{i}")); }
+    let items = stack.head.clone();
+    assert_eq!(stack.pop(), Some("a2"));
+    assert_eq!(stack.len, 2);
+    assert_eq!(format!("{items.unwrap().next.unwrap().value}"), "a1");
+    assert_eq!(format!("{stack:?}"), "Stack { head: Some(Item { value: \"a1\", next: Some(Item { value: \"a0\", next: None }) }), len: 2 }");
+
+    let root = Folder { name: "root", parent: None };
+    let entry = Entry { size: 1, of: (root, 2), wrapped: Wrapper { value: None } };
+    let entry = Entry { size: 3, of: (Folder { name: "a", parent: Some(entry) }, 4), wrapped: Wrapper { value: None } };
+    assert_eq!(entry.of.0.parent.unwrap().of.0.name, "root");
+    assert_eq!(entry.size + entry.of.1, 7);
+    assert!(entry.wrapped.value.is_none());
+    let paired = Paired { value: 1, pair: None };
+    assert!(paired.pair.is_none() && paired.value == 1);
+
+    let mut tree = None;
+    for value in [5, 2, 8, 1, 9, 3] { insert(&mut tree, value); }
+    let mut found = Vec::new();
+    collect(&tree, &mut found);
+    assert_eq!(found, Vec::from([1, 2, 3, 5, 8, 9]));
+
+    // 長いリスト
+    let mut head = None;
+    for value in 0..<100_000 { head = Some(Node { value, next: head }); }
+    let mut count = 0;
+    let mut current = &head;
+    while let Some(node) = current {
+        count += 1;
+        current = &node.next;
+    }
+    assert_eq!(count, 100_000);
+
+    drops();
+}
+
+// stdout:
+// d2 d1 | assigned
+// | moved
+// | again
+// d1 d3 d2 d1 
+// | taken
+// d2 d1 | end of partial
+// d3 
+// | end of partial
+// d3 d2 d1 
+// d2 d1 d3 
+// | 1
+// d1 d2 d3 
+// | in 4
+// d2 d1 d4 | after
+// d3 
+// | other
+// | after
+// d1 
+// | pair
+// d1 | after
+// d2 d1 d7 
+// d2 d1 | replaced
+// d3 d1 | whole
+// | 2
+// d2 | x
+// d1 
+// | swapped
+// | True
+// d2 d1 d3 d1 d2 
+// | t
+// | True
+// d3 d2 d1 
+// | True
+// d9 d1 d2 
+// 4: d4 3: d3 2: d2 1: d1 | done
+// 
+// | 6
+// d3 d2 d1 
+// | True
+// d2 d1 
+// d1 | v
+// | 1
+// d2 d1 | end

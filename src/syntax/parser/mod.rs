@@ -51,6 +51,9 @@ pub const MAX_DEPTH: usize = 500;
 /// 関数の仮引数と、`enum`の1つの値が持つフィールドの数の上限。.NETでは、8,000個くらいより多いと実行できない
 const MAX_PARAMS: usize = 1000;
 
+/// 配列か`Vec`のパターンに書ける、要素の数の上限
+const MAX_LIST_PATTERN: usize = 1000;
+
 /// `extern`の中で宣言した、別のクラスを継承しているクラス
 #[derive(Debug)]
 struct DerivedClass<'a> {

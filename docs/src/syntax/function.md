@@ -25,6 +25,58 @@ fn area(width: i32, height: i32) {
 }
 ```
 
+### Named arguments
+
+You can write the name of the parameter before an argument. It makes the meaning of numbers and `bool` values clear. No declaration is needed, so it can be used for every function.
+
+```rust
+fn main() {
+    println!(area(width: 30, height: 50));  // 1500
+    println!(area(height: 50, width: 30));  // 1500
+    println!(area(30, height: 50));         // 1500
+}
+fn area(width: i32, height: i32) -> i32 {
+    width * height
+}
+```
+
+- Named arguments can be written in any order. They are evaluated in the order in which you write them
+- Arguments without names are passed in order, and must be written before the named ones
+- The arguments of [closures](closure.md), values of function types, macros, and variants of enums such as `Some(1)` cannot have names
+
+### Default values
+
+If you write `=` and a value after the type of a parameter, the argument can be omitted.
+
+```rust
+fn main() {
+    println!(greet("Alice"));                // Hello, Alice!
+    println!(greet("Bob", "Good morning"));  // Good morning, Bob!
+    println!(greet("Carol", mark: "?"));     // Hello, Carol?
+}
+fn greet(name: string, greeting: string = "Hello", mark: string = "!") -> string {
+    format!("{greeting}, {name}{mark}")
+}
+```
+
+- The value must be one that can be written as a [constant](variable.md#constants). A new value is made for every call, so changing it in the function does not affect the next call
+- The parameters with default values must come after the ones without them. Only a [variadic parameter](#variadic-functions) can follow them
+- For the functions of a [trait](trait.md), write the default values in the declaration of the trait, not in the `impl`
+- The type of the parameter cannot contain a [generic parameter](generics.md)
+- When you use the function as a [value](#functions-as-values), all the arguments are needed
+
+If the value depends on another argument or has to be calculated, receive an `Option`.
+
+```rust
+fn main() {
+    println!(area(30));                    // 900
+    println!(area(30, height: Some(50)));  // 1500
+}
+fn area(width: i32, height: Option<i32> = None) -> i32 {
+    width * height.unwrap_or(width)
+}
+```
+
 ## Return values
 
 A function returns a value if you specify the type after `->`.  
@@ -71,7 +123,7 @@ fn sum(values: ...i32) -> i32 {
     total
 }
 fn show(title: string, items: ...string) {
-    println!("{title}: {}", items.len());  // fruits: 2
+    println!("{title}: {items.len()}");  // fruits: 2
 }
 ```
 

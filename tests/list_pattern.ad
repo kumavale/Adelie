@@ -1,0 +1,293 @@
+// 配列と`Vec`のパターン
+
+fn main() {
+    arrays();
+    vecs();
+    references();
+    nested();
+    places();
+    generics();
+    drops();
+}
+
+const ORIGIN: [i32; 3] = [0, 5, 0];
+const COUNT: i32 = 2;
+
+fn arrays() {
+    let [x, y, z] = [1, 2, 3];
+    assert_eq!(x * 100 + y * 10 + z, 123);
+    let [first, ..] = [4, 5, 6];
+    let [.., last] = ["a", "b"];
+    assert_eq!(format!("{first}{last}"), "4b");
+    let [a, .., mut b, _] = [1, 2, 3, 4, 5];
+    b += a;
+    assert_eq!(b, 5);
+    let [] = [0; 0];
+    let [..] = [0; 100000];
+    let [one, .., end] = [7; 100000];
+    assert_eq!(one + end, 14);
+    let [_, middle, ..] = ORIGIN;
+    assert_eq!(middle, 5);
+    let [p, q]: [i64; COUNT] = [1, 2];
+    assert_eq!(p + q, 3i64);
+
+    assert_eq!(classify([0, 0]), "origin");
+    assert_eq!(classify([0, 3]), "y: 3");
+    assert_eq!(classify([-2, 0]), "x: -2");
+    assert_eq!(classify([1, 2]), "1, 2");
+
+    assert_eq!(add([1, 2]), 3);
+    let f = |[x, .., y]: [i32; 3]| x - y;
+    assert_eq!(f([9, 0, 4]), 5);
+    let mut total = 0;
+    for [a, b] in [[1, 2], [3, 4]] {
+        total += a * b;
+    }
+    assert_eq!(total, 14);
+
+    let mut a = 1;
+    let mut b = 2;
+    [a, b] = [b, a];
+    assert_eq!((a, b), (2, 1));
+    let mut items = [0, 0];
+    [items[1], .., items[0]] = [1, 2, 3];
+    assert_eq!(items, [3, 1]);
+    ([a, _], b) = ([8, 9], a);
+    assert_eq!((a, b), (8, 2));
+}
+fn classify(point: [i32; 2]) -> string {
+    match point {
+        [0, 0] => "origin",
+        [0, y] => format!("y: {y}"),
+        [x, 0] => format!("x: {x}"),
+        [x, y] => format!("{x}, {y}"),
+    }
+}
+fn add([a, b]: [i32; 2]) -> i32 { a + b }
+
+fn vecs() {
+    assert_eq!(run(Vec::from(["add", "x"])), "add x");
+    assert_eq!(run(Vec::from(["list"])), "list");
+    assert_eq!(run(Vec::new()), "help");
+    assert_eq!(run(Vec::from(["add"])), "add: missing name");
+    assert_eq!(run(Vec::from(["add", "x", "y"])), "add: 2 names");
+    assert_eq!(run(Vec::from(["x", "y"])), "unknown: x");
+
+    let numbers = Vec::from([1, 2, 3, 4]);
+    assert!(matches!(numbers, [1, .., 4]));
+    assert!(!matches!(numbers, [_, _, _]));
+    assert!(matches!(numbers, [_, 2 | 3, 1..<=9, ..]));
+    assert!(matches!(Vec::from([1]), [.., 1]));
+    // `..`の両側は、別々の要素になる
+    assert!(!matches!(Vec::from([1]), [1, .., 1]));
+    let [first, second, ..] = numbers else { panic!("too short") };
+    assert_eq!(first + second, 3);
+    let text = if let [a, b] = numbers { a + b } else { -1 };
+    assert_eq!(text, -1);
+    let whole = match numbers {
+        whole @ [_, _, ..] => whole.len(),
+        _ => 0,
+    };
+    assert_eq!(whole, 4);
+
+    let mut stack = Vec::from([1, 2, 3]);
+    let mut total = 0;
+    while let [.., top] = stack {
+        total = total * 10 + top;
+        stack.pop();
+    }
+    assert_eq!(total, 321);
+
+    // .NETの配列
+    let parts = "key=value".Split('=');
+    let [key, value] = parts else { return };
+    assert_eq!(key + value, "keyvalue");
+}
+fn run(args: Vec<string>) -> string {
+    match args {
+        [] => "help",
+        ["list"] => "list",
+        ["add", name] => format!("add {name}"),
+        ["add"] => "add: missing name",
+        ["add", ..] => format!("add: {} names", args.len() - 1),
+        [command, ..] => "unknown: " + command,
+    }
+}
+
+fn references() {
+    let mut items = Vec::from([1, 2, 3]);
+    if let [first, .., last] = &mut items {
+        *first += 10;
+        *last = *first;
+    }
+    assert_eq!(items, Vec::from([11, 2, 11]));
+    assert_eq!(sum(&items), 24);
+    let mut pair = [Item { n: 1 }, Item { n: 2 }];
+    let [a, b] = &mut pair;
+    a.n = b.n + 5;
+    b.n = 0;
+    match &pair {
+        [Item { n: 7 }, second] => assert_eq!(second.n, 0),
+        _ => panic!("not matched"),
+    }
+}
+fn sum(items: &Vec<i32>) -> i32 {
+    match items {
+        [] => 0,
+        [one] => *one,
+        [first, .., last] if items.len() == 2 => *first + *last,
+        [first, second, ..] => *first + *second + items[2],
+    }
+}
+struct Item { n: i32 }
+
+enum Shape { Line([i32; 2], [i32; 2]), Path(Vec<(i32, i32)>), Empty }
+fn describe(shape: &Shape) -> string {
+    match shape {
+        Shape::Line([0, 0], [x, y]) | Shape::Line([x, y], [0, 0]) => format!("line {x} {y}"),
+        Shape::Line([_, a], [_, b]) => format!("line {}", *a + *b),
+        Shape::Path([(x, _), .., (_, y)]) => format!("path {x} {y}"),
+        Shape::Path([(x, y)]) => format!("point {x} {y}"),
+        Shape::Path([]) | Shape::Empty => "empty",
+    }
+}
+fn nested() {
+    assert_eq!(describe(&Shape::Line([0, 0], [1, 2])), "line 1 2");
+    assert_eq!(describe(&Shape::Line([3, 4], [0, 0])), "line 3 4");
+    assert_eq!(describe(&Shape::Line([3, 4], [5, 6])), "line 10");
+    assert_eq!(describe(&Shape::Path(Vec::from([(1, 2), (3, 4), (5, 6)]))), "path 1 6");
+    assert_eq!(describe(&Shape::Path(Vec::from([(1, 2)]))), "point 1 2");
+    assert_eq!(describe(&Shape::Path(Vec::new())), "empty");
+    let grid = [[1, 2, 3], [4, 5, 6], [7, 8, 9]];
+    let [[a, .., b], .., [c, _, d]] = grid;
+    assert_eq!([a, b, c, d], [1, 3, 7, 9]);
+    let units = Vec::from([(), ()]);
+    assert!(matches!(units, [(), ()]));
+    if let [unit, _] = units {
+        assert_eq!(unit, ());
+    }
+    let options = [Some(1), None, Some(3)];
+    // 条件が成り立たない場合は、次のパターンを試す
+    let found = match options {
+        [Some(n), ..] | [.., Some(n)] if n > 2 => n,
+        _ => 0,
+    };
+    assert_eq!(found, 3);
+}
+
+struct Store { items: Vec<string>, sizes: [Item; 2] }
+fn places() {
+    let store = Store { items: Vec::from(["a", "b"]), sizes: [Item { n: 1 }, Item { n: 2 }] };
+    if let [a, _] = store.items {
+        assert_eq!(a, "a");
+    }
+    let [_, Item { n }] = store.sizes;
+    assert_eq!(n, 2);
+    // 要素を移動しても、他のフィールドは使える
+    let [first, _] = store.sizes;
+    assert_eq!(first.n + store.items.len(), 3);
+    let table = Vec::from([[1, 2], [3, 4]]);
+    let [_, x] = table[1];
+    assert_eq!(x, 4);
+    let boxed = Box::new([5, 6]);
+    let [y, _] = *boxed;
+    assert_eq!(y, 5);
+}
+
+fn both<T: Copy>(items: Vec<T>) -> Option<(T, T)> {
+    if let [a, .., b] = items { Some((a, b)) } else { None }
+}
+fn first<T>(items: Vec<T>) -> Option<T> {
+    match items {
+        [item, ..] => Some(item),
+        [] => None,
+    }
+}
+fn swap<T>([a, b]: [T; 2]) -> [T; 2] { [b, a] }
+fn generics() {
+    assert_eq!(both(Vec::from(["a", "b", "c"])), Some(("a", "c")));
+    assert_eq!(both(Vec::from([1])), None);
+    assert_eq!(first(Vec::from([2.5, 1.0])), Some(2.5));
+    assert_eq!(swap([1, 2]), [2, 1]);
+}
+
+struct Noisy { n: i32 }
+impl Drop for Noisy {
+    fn drop(&mut self) { println!("drop {}", self.n); }
+}
+fn noisy(count: i32) -> Vec<Noisy> {
+    let mut items = Vec::new();
+    for n in 1..<=count {
+        items.push(Noisy { n });
+    }
+    items
+}
+fn drops() {
+    // 変数に入れなかった要素も、1度だけ破棄する
+    if let [a, .., b] = noisy(5) {
+        println!("both: {} {}", a.n, b.n);
+    }
+    let items = noisy(4);
+    match items {
+        [_] => println!("one"),
+        [_, x, ..] => println!("second: {}", x.n),
+        [] => println!("none"),
+    }
+    println!("array");
+    {
+        let [p, _, q] = [Noisy { n: 1 }, Noisy { n: 2 }, Noisy { n: 3 }];
+        println!("{} {}", p.n, q.n);
+    }
+    println!("not matched");
+    if let [_, x] = noisy(1) {
+        println!(x.n);
+    }
+    println!("first");
+    let x = first(noisy(3));
+    println!("got {}", x.unwrap().n);
+    println!("loop");
+    for [a, _] in Vec::from([[Noisy { n: 1 }, Noisy { n: 2 }], [Noisy { n: 3 }, Noisy { n: 4 }]]) {
+        println!("item {}", a.n);
+        if a.n == 1 { continue; }
+        break;
+    }
+    println!("swap");
+    let [s, t] = swap([Noisy { n: 1 }, Noisy { n: 2 }]);
+    println!("end {} {}", s.n, t.n);
+}
+
+// stdout:
+// both: 1 5
+// drop 5
+// drop 1
+// drop 2
+// drop 3
+// drop 4
+// second: 2
+// drop 2
+// array
+// drop 2
+// 1 3
+// drop 3
+// drop 1
+// not matched
+// drop 1
+// first
+// drop 2
+// drop 3
+// got 1
+// drop 1
+// loop
+// item 1
+// drop 1
+// drop 2
+// item 3
+// drop 3
+// drop 4
+// swap
+// end 2 1
+// drop 1
+// drop 2
+// drop 1
+// drop 3
+// drop 4

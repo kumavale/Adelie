@@ -1,5 +1,6 @@
 //! 呼び出す関数
 
+use crate::program::argument::{Arrangement, ParamDecl};
 use crate::program::assoc::is_assoc_name;
 use crate::program::class::LangType;
 use crate::program::function::{Function, FunctionId};
@@ -73,6 +74,10 @@ pub struct Callee {
     pub name: String,
     /// 仮引数の型。`self`と、呼び出した場所を受け取る仮引数は含まない
     pub params: Vec<RRType>,
+    /// 仮引数の名前と既定値。引数に名前を書けない関数では、空になっている
+    pub decls: Rc<[ParamDecl]>,
+    /// 引数に名前を書いた場合と、省略した場合の、引数の渡し方。型検査で決まる
+    pub arrangement: Option<Arrangement>,
     /// 最後の仮引数で、呼び出した場所を受け取るか
     pub takes_location: bool,
     pub rettype: RRType,
@@ -125,17 +130,6 @@ pub struct Conversion {
 /// 型検査で決まった、呼び出す関数。型検査とコード生成には、複製した式を渡すので、`Rc`で共有する
 pub type CalleeCell = Rc<RefCell<Option<Callee>>>;
 
-/// フィールドのある`enum`の値を`{ }`で作る関数と、引数の渡し方
-#[derive(Clone, Debug, PartialEq)]
-pub struct VariantCall {
-    pub callee: Callee,
-    /// 書いた順番が、宣言した順番と違う場合に、値を入れておく一時的な変数の名前。
-    /// 書いた順番に並んでいて、それぞれ、何番目の引数に渡すかとの組になっている
-    pub temporaries: Vec<(usize, String)>,
-}
-
-pub type VariantCell = Rc<RefCell<Option<VariantCall>>>;
-
 /// `Box`の中身のメソッドかフィールドを使う場合に、その前にある式に付ける`*`の数。型検査で決まる
 pub type Derefs = Rc<Cell<usize>>;
 
@@ -156,6 +150,8 @@ impl Callee {
             }
         };
         let is_sent = is_foreign && owner.as_ref().is_some_and(calls_on_thread);
+        let decls = params.iter().map(|param| ParamDecl::new(&param.borrow()));
+        let decls = decls.collect();
         let params = params.iter().map(|param| {
             let ty = convert(&param.borrow().ty);
             if is_sent {
@@ -191,6 +187,8 @@ impl Callee {
             },
             owner,
             params,
+            decls,
+            arrangement: None,
             takes_location: !locations.is_empty(),
             rettype,
             declared,
@@ -249,6 +247,7 @@ impl Callee {
         let declared = Rc::make_mut(callee.declared.as_mut().unwrap());
         callee.self_value = Some(declared.params.remove(0));
         callee.params.remove(0);
+        callee.decls = callee.decls[1..].into();
         callee.is_static = false;
         callee.borrows_self = borrows_self;
         callee
@@ -269,6 +268,8 @@ impl Callee {
             owner: None,
             name: CONSTRUCTOR.to_string(),
             params: vec![],
+            decls: Rc::from([]),
+            arrangement: None,
             takes_location: false,
             rettype: RRType::new(ty),
             declared: None,
@@ -295,6 +296,8 @@ impl Callee {
             owner: None,
             name: DELEGATE_METHOD.to_string(),
             params,
+            decls: Rc::from([]),
+            arrangement: None,
             takes_location: false,
             rettype,
             declared: None,
@@ -555,6 +558,9 @@ impl Callee {
     }
 
     fn param_in(&self, params: &[RRType], i: usize) -> Option<RRType> {
+        if let Some(arrangement) = &self.arrangement {
+            return params.get(arrangement.target(i)?).cloned();
+        }
         match self.expand(params) {
             Some((begin, ty)) if i >= begin => Some(ty),
             _ => params.get(i).cloned(),

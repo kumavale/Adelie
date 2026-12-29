@@ -1,5 +1,6 @@
 //! 関数の本体から、ILを生成する
 
+mod argument;
 mod builtin;
 mod call;
 mod check;
@@ -30,7 +31,7 @@ use crate::codegen::control::{
     break_label, continue_label, gen_il_block, gen_il_if, gen_il_jump, gen_il_let_pattern,
     gen_il_loop, gen_il_match, gen_il_return, gen_il_semi, gen_il_while,
 };
-use crate::codegen::field::{gen_il_field, gen_il_struct, gen_il_variant};
+use crate::codegen::field::{gen_il_field, gen_il_struct};
 use crate::codegen::for_loop::gen_il_for;
 use crate::codegen::inst::Inst;
 use crate::codegen::literal::{
@@ -86,7 +87,9 @@ pub fn gen_il(node: Node, p: &Program, access: Access) -> Result<RRType> {
             let els = els.map(|els| *els);
             gen_il_let_pattern(token, p, kind, *pattern, &ty.get_type(), *init, els)
         }
-        NodeKind::Call { args, callee, .. } => gen_il_call(token, p, callee.take().unwrap(), args),
+        NodeKind::Call { args, callee, .. } => {
+            gen_il_call(token, p, callee.take().unwrap(), args.values)
+        }
         NodeKind::Method {
             expr,
             ident,
@@ -100,15 +103,15 @@ pub fn gen_il(node: Node, p: &Program, access: Access) -> Result<RRType> {
             expr.into_dereferenced(&derefs),
             &ident,
             callee.take(),
-            args,
+            args.values,
         ),
         NodeKind::CallValue {
             expr, args, callee, ..
         } => match callee.take().unwrap() {
             callee if callee.is_delegate() => {
-                gen_il_method(token, p, *expr, DELEGATE_METHOD, Some(callee), args)
+                gen_il_method(token, p, *expr, DELEGATE_METHOD, Some(callee), args.values)
             }
-            callee => gen_il_call(token, p, callee, args),
+            callee => gen_il_call(token, p, callee, args.values),
         },
         NodeKind::Lambda { name } => gen_il_lambda(p, &name),
         NodeKind::Struct {
@@ -119,7 +122,7 @@ pub fn gen_il(node: Node, p: &Program, access: Access) -> Result<RRType> {
             constructor,
             ..
         } => match constructor.take() {
-            Some(constructor) => gen_il_variant(token, p, constructor, values),
+            Some(constructor) => gen_il_call(token, p, constructor, values),
             None => {
                 let mut names = names
                     .into_iter()

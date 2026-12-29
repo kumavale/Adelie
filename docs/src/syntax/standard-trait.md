@@ -262,11 +262,11 @@ A type that implements only `Display` is shown in the same way as `{}`. To choos
 ```rust
 struct Timer { name: string }
 impl Drop for Timer {
-    fn drop(&mut self) { println!("stop {}", self.name); }
+    fn drop(&mut self) { println!("stop {self.name}"); }
 }
 fn main() {
     let timer = Timer { name: "first" };
-    println!("start {}", timer.name);
+    println!("start {timer.name}");
 }
 ```
 

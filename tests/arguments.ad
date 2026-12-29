@@ -1,0 +1,194 @@
+// 引数の名前と、省略できる引数
+
+use System::Text::Json::JsonDocument;
+use System::Text::Json::Nodes::JsonNode;
+use System::Text::StringBuilder;
+
+fn main() {
+    // 名前を書いた引数は、好きな順番に書ける
+    assert_eq!(draw(1, 2), "1 2 10 False");
+    assert_eq!(draw(1, 2, 3), "1 2 3 False");
+    assert_eq!(draw(1, 2, 3, true), "1 2 3 True");
+    assert_eq!(draw(1, 2, filled: true), "1 2 10 True");
+    assert_eq!(draw(y: 5, x: 4), "4 5 10 False");
+    assert_eq!(draw(1, filled: true, y: 9), "1 9 10 True");
+    assert_eq!(draw(filled: true, width: 3, y: 2, x: 1,), "1 2 3 True");
+
+    evaluation();
+    values();
+    methods();
+    variadic();
+    generics();
+    references();
+    drops();
+    dotnet();
+
+    fn inner(a: i32, b: i32 = 4) -> i32 { a * b }
+    assert_eq!(inner(2) + inner(b: 1, a: 2), 10);
+    // クロージャの中の一時的な変数
+    let f = |x: i32| inner(b: x, a: inner(b: x, a: 2));
+    assert_eq!(f(3), 18);
+    // 値として使う場合は、全ての引数を渡す
+    let g = inner;
+    assert_eq!(g(3, 5), 15);
+}
+
+fn draw(x: i32, y: i32, width: i32 = 10, filled: bool = false) -> string {
+    format!("{x} {y} {width} {filled}")
+}
+
+// 書いた順番に計算する
+fn evaluation() {
+    assert_eq!(sub(b: say(1), a: say(5)), 4);
+    assert_eq!(sub(b: sub(b: say(2), a: say(8)), a: sub(9, b: say(1))), 2);
+    // `return`で途中で抜ける場合
+    assert_eq!(leave(true), Err("left"));
+    assert_eq!(leave(false), Ok(-1));
+    let total = 100 + sub(b: { let x = say(3); x * 2 }, a: if total_of([1, 2]) > 2 { 10 } else { 0 });
+    assert_eq!(total, 104);
+}
+
+fn say(n: i32) -> i32 {
+    println!("say {n}");
+    n
+}
+fn sub(a: i32, b: i32) -> i32 { a - b }
+fn total_of(items: [i32; 2]) -> i32 { items[0] + items[1] }
+fn leave(fails: bool) -> Result<i32, string> {
+    Ok(sub(b: { if fails { return Err("left"); } 2 }, a: 1))
+}
+
+// 既定値に書ける値
+const SIZE: i32 = 3;
+#[derive(Copy, Eq)]
+struct Point { x: i32, y: i32 }
+enum Color { Red, Green }
+fn show(
+    size: i32 = SIZE * 2,
+    name: string = "a" + "b",
+    ratio: f64 = 0.5,
+    color: Color = Color::Green,
+    limit: Option<i32> = None,
+    (left, right): (i32, i32) = (1, 2),
+    _: char = 'c',
+) -> string {
+    let is_green = matches!(color, Color::Green);
+    format!("{size} {name} {ratio} {is_green} {} {left} {right}", limit.unwrap_or(-1))
+}
+fn grow(items: [i32; 3] = [1, 2, 3], origin: Point = Point { x: 4, y: 5 }) -> i32 {
+    let mut items = items;
+    items[0] += 1;
+    items[0] + items[1] + items[2] + origin.x
+}
+fn values() {
+    assert_eq!(show(), "6 ab 0.5 True -1 1 2");
+    assert_eq!(show(limit: Some(7), color: Color::Red), "6 ab 0.5 False 7 1 2");
+    // 呼び出すたびに、新しい値になる
+    assert_eq!(grow() + grow(), 22);
+    assert_eq!(grow(origin: Point { x: 0, y: 0 }), 7);
+}
+
+struct Counter { count: i32 }
+impl Counter {
+    const START: i32 = 5;
+    fn new(count: i32 = Self::START) -> Self { Self { count } }
+    fn add(&mut self, amount: i32 = 1, times: i32 = 1) -> i32 {
+        self.count += amount * times;
+        self.count
+    }
+}
+trait Greet {
+    fn greet(&self, name: string = "world", mark: string = "!") -> string;
+    fn twice(&self, count: i32 = 2) -> string { format!("{} {count}", self.greet()) }
+}
+// 名前と既定値は、トレイトの宣言のものを使う
+impl Greet for Counter {
+    fn greet(&self, who: string, end: string) -> string { format!("{} {who}{end}", self.count) }
+}
+fn greet_all<T: Greet>(x: &T) -> string { x.greet(mark: "?") + x.twice() }
+
+fn methods() {
+    let mut counter = Counter::new();
+    assert_eq!(counter.add(), 6);
+    assert_eq!(counter.add(times: 2), 8);
+    assert_eq!(counter.add(times: 2, amount: 3), 14);
+    assert_eq!(Counter::add(&mut counter), 15);
+    assert_eq!(Counter::add(&mut counter, times: 5), 20);
+    assert_eq!(Counter::new(count: 1).greet(name: "a"), "1 a!");
+    assert_eq!(greet_all(&counter), "20 world?20 world! 2");
+}
+
+fn log(text: string, level: i32 = 1, items: ...i32) -> string {
+    let mut total = 0;
+    for item in items {
+        total += item;
+    }
+    format!("{text} {level} {total}")
+}
+fn variadic() {
+    assert_eq!(log("a"), "a 1 0");
+    assert_eq!(log("a", 2, 3, 4), "a 2 7");
+    assert_eq!(log("a", level: 5), "a 5 0");
+    assert_eq!(log(level: 5, text: "b"), "b 5 0");
+    let items = Vec::from([1, 2]);
+    assert_eq!(log("a", items: items.clone()), "a 1 3");
+    assert_eq!(log(items: items, text: "b", level: 0), "b 0 3");
+}
+
+fn pick<T: Copy>(first: T, second: T, takes_first: bool = true) -> T {
+    if takes_first { first } else { second }
+}
+fn generics() {
+    assert_eq!(pick(second: "a", first: "b"), "b");
+    assert_eq!(pick(takes_first: false, second: 2.5, first: 1.5), 2.5);
+}
+
+fn add_to(target: &mut i32, amount: i32 = 1) { *target += amount; }
+fn references() {
+    let mut x = 1;
+    add_to(&mut x);
+    add_to(amount: 5, target: &mut x);
+    add_to(amount: x, target: &mut x);
+    assert_eq!(x, 14);
+}
+
+struct Noisy { name: string }
+impl Drop for Noisy {
+    fn drop(&mut self) { println!("drop {}", self.name); }
+}
+fn take(a: i32, noisy: Noisy, b: i32 = 3) { println!("take {a} {} {b}", noisy.name); }
+fn fail(fails: bool) -> Result<i32, string> { if fails { Err("failed") } else { Ok(1) } }
+fn try_take(name: string, fails: bool) -> Result<(), string> {
+    take(noisy: Noisy { name }, a: fail(fails)?);
+    Ok(())
+}
+fn drops() {
+    assert!(try_take("x", false).is_ok());
+    // 渡す前に抜ける場合も、1度だけ破棄する
+    assert!(try_take("y", true).is_err());
+}
+
+fn dotnet() {
+    assert_eq!("abc".PadLeft(paddingChar: '*', totalWidth: 5), "**abc");
+    assert_eq!("abcde".Substring(length: say(2), startIndex: say(1)), "bc");
+    let text = StringBuilder(capacity: 10, value: "x");
+    assert_eq!(text.get_Capacity(), 10);
+    // 省略できる引数の既定値は、.NETの宣言にあるものになる
+    let node = JsonNode::Parse("[1, 2]");
+    assert_eq!(node.ToJsonString(), "[1,2]");
+    let document = JsonDocument::Parse(json: "[1]");
+    assert_eq!(document.get_RootElement().GetArrayLength(), 1);
+}
+
+// stdout:
+// say 1
+// say 5
+// say 2
+// say 8
+// say 1
+// say 3
+// take 1 x 3
+// drop x
+// drop y
+// say 2
+// say 1

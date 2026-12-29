@@ -1,6 +1,7 @@
 //! プログラムにある、型や関数などの情報
 
 pub mod alias;
+pub mod argument;
 pub mod assoc;
 pub mod callee;
 pub mod class;
@@ -13,7 +14,7 @@ pub mod library;
 pub mod member;
 pub mod namespace;
 pub mod object;
-mod recursion;
+pub mod recursion;
 pub mod resolve;
 pub mod traits;
 pub mod types;

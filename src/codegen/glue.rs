@@ -4,7 +4,7 @@
 
 use crate::codegen::call::push_il_trait_fn;
 use crate::codegen::drops::{drop_all, drop_place};
-use crate::codegen::field::il_field;
+use crate::codegen::field::field_address;
 use crate::codegen::il::{IlFunc, IlFuncKind};
 use crate::codegen::inst::{IlMethod, Inst};
 use crate::codegen::pattern::variant_tag;
@@ -81,7 +81,7 @@ fn gen_drop_content(p: &Program, cl: &Class, ty: &Type) -> Result<(Vec<String>, 
         let mut drops = vec![];
         for field in fields {
             let field = field.borrow();
-            let place = vec![Inst::Ldarg(0), Inst::Ldflda(il_field(ty, &field))];
+            let place = [&[Inst::Ldarg(0)], &field_address(ty, &field)[..]].concat();
             drop_place(p, &field.ty.get_type(), place, &mut drops);
         }
         drops

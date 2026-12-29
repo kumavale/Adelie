@@ -1,5 +1,6 @@
 //! コンパイルエラーになるべきコードで、期待したエラーが出ることを確認する。
 
+mod arguments;
 mod array;
 mod assoc_types;
 mod borrow;
@@ -27,6 +28,7 @@ mod interop;
 mod json;
 mod let_else;
 mod library;
+mod list_pattern;
 mod literal;
 mod local_fn;
 mod loops;
@@ -37,6 +39,7 @@ mod parse;
 mod pattern;
 mod position;
 mod random;
+mod recursive;
 mod send;
 mod standard;
 mod std_traits;

@@ -1,15 +1,14 @@
 //! 構造体と`enum`の値と、そのフィールド
 
-use crate::codegen::call::{gen_il_arg, gen_il_call, gen_il_result, push_il_static};
-use crate::codegen::check::{check_callee, check_instance, check_type};
+use crate::codegen::check::{check_instance, check_type};
 use crate::codegen::drops::Operands;
 use crate::codegen::inst::{IlField, Inst};
+use crate::codegen::operator::{box_content, new_box};
 use crate::codegen::unit::push_il_drop_unit;
 use crate::codegen::variable::Target;
 use crate::codegen::{drops, gen_il_operand, gen_il_receiver};
 use crate::error::Result;
 use crate::program::Program;
-use crate::program::callee::VariantCall;
 use crate::program::object::Object;
 use crate::program::types::{RRType, Type};
 use crate::syntax::ast::{Access, Node};
@@ -33,48 +32,13 @@ pub(super) fn gen_il_assign_field(
     }
     let ty = gen_il_operand(value, p, 1)?;
     check_type(p.at(token), &field_ty, &ty.get_type());
+    push_il_separate(p, &field.borrow());
     if replaces {
-        target.push_il_store(p, &field_ty);
+        target.push_il_store(p, &field.borrow().stored_ty().get_type());
     } else {
         p.push_il(Inst::Stfld(il_field));
     }
     Ok(())
-}
-
-/// `E::A { x: 1 }`
-pub(super) fn gen_il_variant(
-    token: &[Token],
-    p: &Program,
-    constructor: VariantCall,
-    values: Vec<Node>,
-) -> Result<RRType> {
-    let VariantCall {
-        mut callee,
-        mut temporaries,
-    } = constructor;
-    if temporaries.is_empty() {
-        return gen_il_call(token, p, callee, values);
-    }
-    check_callee(p.at(token), p, &mut callee)?;
-    let mut operands = Operands::new(&values, 0);
-    for (value, (index, name)) in values.into_iter().zip(&temporaries) {
-        gen_il_arg(
-            p,
-            &callee,
-            value,
-            &callee.params[*index].get_type(),
-            0,
-            &mut operands,
-        )?;
-        p.push_il(Inst::Stloc(name.clone()));
-    }
-    operands.finish(p);
-    temporaries.sort_unstable();
-    for (_, name) in temporaries {
-        p.push_il(Inst::Ldloc(name.clone()));
-    }
-    push_il_static(p, Inst::Call, &callee);
-    Ok(gen_il_result(p, &callee, callee.returns_value()))
 }
 
 pub(super) fn gen_il_struct(
@@ -96,6 +60,7 @@ pub(super) fn gen_il_struct(
         let value_ty = gen_il_operand(value, p, 1)?.get_type();
         check_type(p.at(token), &field.borrow().ty.get_type(), &value_ty);
         operands.push(p, &value_ty);
+        push_il_separate(p, &field.borrow());
         p.push_il(Inst::Stfld(il_field(&owner, &field.borrow())));
     }
     operands.finish(p);
@@ -116,13 +81,31 @@ pub(super) fn gen_il_field(p: &Program, access: Access, expr: Node, ident: &str)
 
 /// フィールドの値かアドレスを積む
 pub fn push_il_ldfld(p: &Program, access: Access, owner: &Type, field: &Object) {
-    let is_address = access.needs_address(&field.ty.get_type());
-    let field = il_field(owner, field);
-    p.push_il(if is_address {
-        Inst::Ldflda(field)
+    if access.needs_address(&field.ty.get_type()) {
+        return p.push_il_insts(&field_address(owner, field));
+    }
+    p.push_il(Inst::Ldfld(il_field(owner, field)));
+    if field.is_indirect {
+        p.push_il(Inst::Ldfld(box_content(&field.stored_ty().get_type())));
+    }
+}
+
+/// スタックにある`owner`型の値のアドレスを、`field`フィールドの値のアドレスに置き換える命令
+pub fn field_address(owner: &Type, field: &Object) -> Vec<Inst> {
+    let il_field = il_field(owner, field);
+    if field.is_indirect {
+        let content = box_content(&field.stored_ty().get_type());
+        vec![Inst::Ldfld(il_field), Inst::Ldflda(content)]
     } else {
-        Inst::Ldfld(field)
-    });
+        vec![Inst::Ldflda(il_field)]
+    }
+}
+
+/// 別の場所に入れるフィールドの場合は、スタックにある値を、それを入れた場所への参照に置き換える
+fn push_il_separate(p: &Program, field: &Object) {
+    if field.is_indirect {
+        p.push_il(new_box(&field.stored_ty().get_type()));
+    }
 }
 
 /// `owner`型の`field`フィールド

@@ -560,7 +560,7 @@ impl<T: Debug> Debug for HashSet<T> {
 ///     let mut queue = VecDeque::from(["a", "b"]);
 ///     queue.push_back("c");
 ///     while let Some(name) = queue.pop_front() {
-///         println!("{name}: {} left", queue.len());
+///         println!("{name}: {queue.len()} left");
 ///     }
 ///     // a: 2 left
 ///     // b: 1 left

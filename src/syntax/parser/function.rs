@@ -10,7 +10,7 @@
 //! SelfParam :
 //!     `&` ? `mut` ? `self`
 //! FunctionParam :
-//!     ( `mut` ? IDENTIFIER | PatternWithoutOr ) `:` Type
+//!     ( `mut` ? IDENTIFIER | PatternWithoutOr ) `:` Type ( `=` Expression ) ?
 //!   | `mut` ? IDENTIFIER `:` `...` Type
 //! FunctionReturnType :
 //!     `->` Type
@@ -23,8 +23,10 @@
 //! ```
 
 use crate::error::{Location, e0000, e0001, e0005, e0008};
-use crate::program::class::ImplKind;
+use crate::program::argument::{DefaultValue, default_name};
+use crate::program::class::{Impl, ImplKind};
 use crate::program::function::{Capture, Closure, Function};
+use crate::program::namespace::Visibility;
 use crate::program::object::{Object, ObjectKind, ignored_name};
 use crate::program::types::{RRType, Type};
 use crate::standard::is_std;
@@ -32,6 +34,7 @@ use crate::syntax::ast::Node;
 use crate::syntax::builder::{
     new_empty_node, new_lambda_node, new_let_node, new_let_pattern_node, new_variable_node,
 };
+use crate::syntax::item::{Item, ItemKind};
 use crate::syntax::keyword::Keyword;
 use crate::syntax::parser::{FunctionScope, Parser};
 use crate::syntax::pattern::MatchKind;
@@ -184,7 +187,10 @@ impl<'a> Parser<'a> {
                 }
                 params.push(param);
             } else {
-                params.extend(self.parse_param(&params, params.len(), false));
+                if let Some(param) = self.parse_param(&params, params.len(), false) {
+                    self.parse_default(&param, &params, begin);
+                    params.push(param);
+                }
                 variadic = begin..self.idx;
             }
             if !self.eat(TokenKind::Comma)
@@ -279,6 +285,77 @@ impl<'a> Parser<'a> {
         Some(param)
     }
 
+    /// 仮引数`param`の型より後ろの、`= 値`。`params`は、これまでに解析したもので、`begin`は、`param`の始まり。
+    /// 値は、関数を書いたモジュールの定数として登録する
+    fn parse_default(
+        &mut self,
+        param: &Rc<RefCell<Object>>,
+        params: &[Rc<RefCell<Object>>],
+        begin: usize,
+    ) {
+        if !self.eat(TokenKind::Assign) {
+            if let Some(last) = params.last()
+                && last.borrow().default.is_some()
+                && !self.current_fn().is_variadic
+            {
+                let at = self.at(begin..self.idx);
+                e0000(
+                    at,
+                    "a parameter without a default value cannot follow a parameter with one",
+                );
+                at.help("write its default value too, or change the order of the parameters");
+            }
+            return;
+        }
+        let value_idx = self.idx;
+        let ty = param.borrow().ty.clone();
+        let outer_names = self.outer_names.clone();
+        let names = params.iter().map(|param| param.borrow().name.clone());
+        self.outer_names.extend(names);
+        let name = default_name();
+        let mut func = self.parse_constant(&name, ty, &[]);
+        self.outer_names = outer_names;
+        func.token = &self.tokens[value_idx..self.idx.max(value_idx + 1)];
+
+        let is_trait_impl = |im: &Impl| im.kind == ImplKind::Trait;
+        let error = if self.current_fn().is_variadic {
+            Some((
+                "a variadic parameter cannot have a default value",
+                "remove it, as the parameter receives no values if the arguments are omitted",
+            ))
+        } else if self.is_foreign {
+            Some((
+                "a function in an extern block cannot have default values",
+                "remove it, and pass the argument in every call",
+            ))
+        } else if self.current_impl.as_ref().is_some_and(is_trait_impl) {
+            Some((
+                "default values must be written in the declaration of the trait",
+                "remove it, as every call uses the value in the declaration",
+            ))
+        } else {
+            None
+        };
+        if let Some((message, help)) = error {
+            let at = Location::new(&self.errors, func.token);
+            e0000(at, message);
+            at.help(help);
+            return;
+        }
+        let module = self.current_mod.clone();
+        param.borrow_mut().default = Some(Rc::new(DefaultValue::Constant {
+            module: module.clone(),
+            name,
+        }));
+        let item = Item {
+            attrs: vec![],
+            vis: Visibility::within(&module),
+            token: func.token,
+            kind: ItemKind::Fn(Box::new(func)),
+        };
+        self.local_items.push((module, item));
+    }
+
     /// `name`が、既に解析した仮引数か、そのパターンの中の変数の名前か
     fn is_param_name(&self, params: &[Rc<RefCell<Object>>], name: &str) -> bool {
         let symbol_table = self.current_fn().symbol_table.borrow();
@@ -360,7 +437,16 @@ impl<'a> Parser<'a> {
         let mut params = vec![];
         while !self.eat(TokenKind::Or) {
             // ILでは、クロージャのクラスのインスタンスが1つ目の引数になる
+            let begin = self.idx;
             params.extend(self.parse_param(&params, params.len() + 1, true));
+            if self.check(TokenKind::Assign) {
+                e0000(self.here(), "a closure cannot have default values");
+                self.here()
+                    .help("declare a function with `fn`, or pass the argument in every call");
+                self.skip_until(begin, |kind| {
+                    matches!(kind, TokenKind::Comma | TokenKind::Or)
+                });
+            }
             if !self.eat(TokenKind::Comma) && !self.check(TokenKind::Or) {
                 e0008(self.here(), TokenKind::Or);
                 break;

@@ -31,17 +31,18 @@ The features marked with 🚧 are still being developed.
 | **Architecture**             | .NET           | Native         | .NET           |
 | **Paradigm**                 | Multi-paradigm | Multi-paradigm | Multi-paradigm |
 | **Typing**                   | Strong, static | Strong, static | Strong, static |
-| **Type inference**           | ✅             | ✅             | ✅             |
-| **Garbage collection**       | ✅             |                | ✅             |
-| **Shadowing**                | ✅             | ✅             |                |
-| **Function overloading**[^2] | ✅             |                | ✅             |
-| **Properties**               |                |                | ✅             |
-| **Class inheritance**        |                |                | ✅             |
-| **Variadic functions**       | ✅             |                | ✅             |
-| **Memory safety**            | ✅             | ✅             |                |
-| **Ownership**                | 🚧             | ✅             |                |
-| **Lifetimes**                | 🚧             | ✅             |                |
-| **Pattern matching**         | ✅             | ✅             | ✅             |
+| **Type inference**           | ✅              | ✅              | ✅              |
+| **Garbage collection**       | ✅              |                | ✅              |
+| **Shadowing**                | ✅              | ✅              |                |
+| **Function overloading**[^2] | ✅              |                | ✅              |
+| **Properties**               |                |                | ✅              |
+| **Class inheritance**        |                |                | ✅              |
+| **Variadic functions**       | ✅              |                | ✅              |
+| **Named arguments**          | ✅              |                | ✅              |
+| **Memory safety**            | ✅              | ✅              |                |
+| **Ownership**                | 🚧              | ✅              |                |
+| **Lifetimes**                | 🚧              | ✅              |                |
+| **Pattern matching**         | ✅              | ✅              | ✅              |
 
 [^1]: Rustacean: a person who writes Rust
 

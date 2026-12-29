@@ -1,5 +1,6 @@
 //! リテラル、変数、パスが指す値
 
+use crate::analysis::typing::argument::report_names;
 use crate::analysis::typing::call::{report_vec_method, specify_type_args, typing_args};
 use crate::analysis::typing::field::find_constructor;
 use crate::analysis::typing::infer::{
@@ -7,7 +8,7 @@ use crate::analysis::typing::infer::{
 };
 use crate::analysis::typing::method::{MethodName, typing_method_call};
 use crate::analysis::typing::typing;
-use crate::error::{Result, e0000, e0007, e0012, e0029};
+use crate::error::{ArgCount, Result, e0000, e0007, e0012, e0029};
 use crate::program::callee::{Callee, CalleeCell};
 use crate::program::class::LangType;
 use crate::program::member::Callable;
@@ -17,7 +18,7 @@ use crate::program::resolve::{Def, NameKind, wrong_arity};
 use crate::program::types::{ArrayLen, MAX_FN_PARAMS, Numeric, RRType, Type};
 use crate::program::{Declaration, Program};
 use crate::standard::is_std;
-use crate::syntax::ast::{Access, INDEX_METHOD, Node, NodeKind, Path, PathValue};
+use crate::syntax::ast::{Access, Args, INDEX_METHOD, Node, NodeKind, Path, PathValue};
 use crate::syntax::token::{Delimiter, Token};
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -87,7 +88,7 @@ pub(super) fn typing_lang_new(
     p: &Program,
     lang: LangType,
     path: &Path,
-    args: Vec<Node>,
+    args: Args,
     callee: &CalleeCell,
 ) -> Result<RRType> {
     if let Some(generics) = path.generics_from_end(0) {
@@ -98,8 +99,13 @@ pub(super) fn typing_lang_new(
         LangType::Box | LangType::Shared => 1,
         LangType::Vec => 0,
     };
+    if !args.names.is_empty() {
+        report_names(p, path.shown_name(), &args);
+        return Err(());
+    }
+    let args = args.values;
     if args.len() != argc {
-        e0029(p.at(token), argc, false, args.len());
+        e0029(p.at(token), ArgCount::Exactly(argc), args.len());
         return Err(());
     }
     let explicit = p
@@ -185,7 +191,7 @@ pub(super) fn typing_range(
             p,
             if is_inclusive { "..<=" } else { "..<" },
             vec![candidate],
-            vec![begin, end],
+            vec![begin, end].into(),
         )?)
         .clone();
     Ok(func.result_type())
@@ -290,7 +296,7 @@ pub(super) fn typing_array_ref(
             scope: &[],
         };
         let ty = RRType::new(ty);
-        let ty = typing_method_call(token, st, p, ty, method, vec![idx], callee)?;
+        let ty = typing_method_call(token, st, p, ty, method, vec![idx].into(), callee)?;
         // `*x.index(i)`の、`x.index(i)`の値の分
         p.next_temporary();
         let Type::Ptr(_, ty) = ty.get_type() else {

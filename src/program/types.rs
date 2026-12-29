@@ -471,6 +471,12 @@ impl Type {
             || (self.contents().iter()).any(|ty| ty.get_type().uses_type_param())
     }
 
+    /// 型の宣言か関数の型引数が含まれるか
+    pub fn uses_any_param(&self) -> bool {
+        matches!(self, Type::Param(_))
+            || (self.contents().iter()).any(|ty| ty.get_type().uses_any_param())
+    }
+
     /// 決まっていない部分を推論すると、`other`と同じ型になる可能性があるか
     pub fn may_equal(&self, other: &Type) -> bool {
         let may_equal = |l: &RRType, r: &RRType| l.get_type().may_equal(&r.get_type());

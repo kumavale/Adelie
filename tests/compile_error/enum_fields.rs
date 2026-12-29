@@ -34,17 +34,6 @@ fn declaration() {
         "enum E { A(&i32) }",
         &["cannot store a reference in the field `0`"],
     );
-    check(
-        "enum E { A, B(E) }",
-        &[
-            "the enum `E` contains itself, so its size is infinite",
-            "help: put the value in `Box` or `Vec`",
-        ],
-    );
-    check(
-        "enum E { A, B(S) } struct S { e: E }",
-        &["contains itself, so its size is infinite"],
-    );
     check("enum E { A(Nothing) }", &["`Nothing`"]);
     check(
         "extern { mod N { enum E { A(i32) } } }",

@@ -4,15 +4,16 @@ use crate::analysis::typing::call::typing_args;
 use crate::analysis::typing::infer::{check_known, type_inference_both};
 use crate::analysis::typing::method::typing_receiver;
 use crate::analysis::typing::pattern::{check_delimiter, report_field_count};
-use crate::analysis::typing::{declare_temporary, typing};
+use crate::analysis::typing::typing;
 use crate::error::{Location, Result, e0000, e0012, e0015, e0016, e0017, e0031};
 use crate::program::Program;
-use crate::program::callee::{Callee, CalleeCell, Derefs, VariantCall, VariantCell};
+use crate::program::argument::Arrangement;
+use crate::program::callee::{Callee, CalleeCell, Derefs};
 use crate::program::object::{Object, SymbolTable};
 use crate::program::resolve::suggest::NameUse;
 use crate::program::resolve::{Def, NameKind};
 use crate::program::types::{RRType, Type};
-use crate::syntax::ast::{Access, FieldName, Node, Path, StructBase};
+use crate::syntax::ast::{Access, Args, FieldName, Node, Path, StructBase};
 use crate::syntax::token::{Delimiter, Token};
 use crate::utils::remove_seq;
 use std::cell::RefCell;
@@ -48,15 +49,15 @@ pub(super) fn typing_constructor(
     p: &Program,
     path: &Path,
     constructor: Callee,
-    args: Vec<Node>,
+    args: Args,
     callee: &CalleeCell,
 ) -> Result<RRType> {
-    if constructor.params.len() != args.len() {
+    if constructor.params.len() != args.values.len() {
         report_field_count(
             p.at(token),
             "value",
             path.name(),
-            args.len(),
+            args.values.len(),
             constructor.params.len(),
         );
         return Err(());
@@ -85,7 +86,7 @@ fn typing_variant(
     def: &Def,
     names: &[FieldName],
     values: Vec<Node>,
-    constructor: &VariantCell,
+    constructor: &CalleeCell,
 ) -> Result<RRType> {
     let callee = find_constructor(p.at(token), p, path, def, Some(Delimiter::Brace))?;
     let Def::Constructor(cl, index) = def else {
@@ -99,31 +100,14 @@ fn typing_variant(
     check_missing(p.at(token), p, &owner, &indexes, &declared)?;
 
     // 値は、書いた順番に型検査をして、書いた順番に計算する
-    let written = Callee {
-        params: indexes.iter().map(|i| callee.params[*i].clone()).collect(),
-        ..callee.clone()
-    };
-    let written = typing_args(token, st, p, path.name(), vec![written], values)?;
-    let temporaries = if indexes.is_sorted() {
-        vec![]
-    } else {
-        let declare = |(index, ty): (&usize, &RRType)| {
-            // `$`は名前に使えないので、変数の名前と同じにならない
-            let name = format!("field${}", crate::seq!());
-            declare_temporary(st, name.clone(), ty);
-            (*index, name)
-        };
-        indexes.iter().zip(&written.params).map(declare).collect()
-    };
+    let sources = (0..declared.len()).map(|field| indexes.iter().position(|i| *i == field));
     let callee = Callee {
-        params: callee.params,
-        ..written
+        arrangement: Some(Arrangement::new(sources.collect())),
+        ..callee
     };
+    let callee = typing_args(token, st, p, path.name(), vec![callee], values.into())?;
     let ty = callee.result_type();
-    constructor.replace(Some(VariantCall {
-        callee,
-        temporaries,
-    }));
+    constructor.replace(Some(callee));
     Ok(ty)
 }
 
@@ -137,7 +121,7 @@ pub(super) fn typing_struct(
     names: &[FieldName],
     values: Vec<Node>,
     base: Option<&StructBase>,
-    constructor: &VariantCell,
+    constructor: &CalleeCell,
 ) -> Result<RRType> {
     let ty = obj.borrow().ty.clone();
     if matches!(ty.get_type(), Type::RRIdent(_))

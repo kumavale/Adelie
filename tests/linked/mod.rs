@@ -414,3 +414,47 @@ fn large_values() {
     let output = command.args(["check", "main.ad"]).current_dir(dir).output();
     assert!(output.unwrap().status.success());
 }
+
+/// 省略できる引数の既定値と、引数の名前
+#[test]
+fn default_values() {
+    let names = &["Test-Defaults"];
+    let dir = &assemble("default_values", names);
+    check_output(
+        dir,
+        names,
+        "use Defaults::Level;\nuse Defaults::Size;\nuse Defaults::Values; ",
+        "    println!(Values().Name);
+    println!(Values(name: \"a\").Name);
+    println!(Values { Name: \"b\" }.Name);
+    println!(Values::Numbers());
+    println!(Values::Numbers(e: 0.5, a: 3));
+    println!(Values::Others());
+    println!(Values::Others(c: Level::Low));
+    println!(Values::Nulls::<i32>());
+    println!(Values::Nulls::<string>(b: 1));
+    println!(Values::Sum(rest: 5));
+    println!(Values::Sum(rest: 5, size: Size { Width: 1, Height: 2 }));
+    println!(Values::Default::<i32>());
+    println!(Values::Default(x: 2));
+    println!(Values::Choose(1));
+    println!(Values::Choose(1, b: 2));
+    println!(Values::Choose(\"a\"));
+    println!(Values::Choose('a'));
+    println!(Values::Names(5, 1, 10));",
+        "none\na\nb\n-1 4000000000 5000000000 1.5 -2.5\n3 4000000000 5000000000 1.5 0.5\n\
+         True A High\nTrue A Low\nTrue\nFalse\n5\n7\n0\n2\none\ntwo\nstring\nobject\n14\n",
+    );
+    for name in [
+        "NoValue",
+        "WrongType",
+        "WrongSize",
+        "NotOptional",
+        "Reference",
+        "Generic::<i32>",
+    ] {
+        let stmt = format!("Defaults::Values::{name}();");
+        let message = "this function takes 1 argument but 0 arguments were supplied";
+        check_error(dir, names, &stmt, message, 1);
+    }
+}

@@ -1,7 +1,8 @@
 //! 変数とフィールド
 
+use crate::program::argument::DefaultValue;
 use crate::program::namespace::Visibility;
-use crate::program::types::RRType;
+use crate::program::types::{RRType, Type};
 use std::cell::RefCell;
 use std::collections::BTreeSet;
 use std::rc::Rc;
@@ -35,9 +36,13 @@ pub struct Object {
     pub declared: Option<RRType>,
     /// .NETの`readonly`のフィールドか
     pub is_readonly: bool,
+    /// 自分自身と同じ型の値が中に入るので、`Box`と同じように、値を別の場所に入れるフィールドか
+    pub is_indirect: bool,
     /// 標準ライブラリの関数で、`#[caller_location]`を付けた仮引数か。関数を呼び出した場所を受け取る。
     /// 関数を値として使う場合に、デリゲートのインスタンスとして渡せるように、`self`以外の最初の仮引数にする
     pub is_caller_location: bool,
+    /// 省略できる仮引数の場合は、省略した時に渡す値
+    pub default: Option<Rc<DefaultValue>>,
 }
 
 impl Object {
@@ -55,7 +60,9 @@ impl Object {
             vis: Visibility::PUBLIC,
             declared: None,
             is_readonly: false,
+            is_indirect: false,
             is_caller_location: false,
+            default: None,
         }
     }
 
@@ -96,7 +103,22 @@ impl Object {
 
     /// フィールドを指定する時に書く、ILでの型。型引数は、番号で表す
     pub fn to_il_field(&self) -> String {
-        self.declared.as_ref().unwrap_or(&self.ty).to_ilstr()
+        let ty = self.declared.as_ref().unwrap_or(&self.ty);
+        self.stored_as(ty).to_ilstr()
+    }
+
+    /// フィールドに入れる値の型
+    pub fn stored_ty(&self) -> RRType {
+        self.stored_as(&self.ty)
+    }
+
+    /// `ty`型の値を、このフィールドに入れる時の型
+    fn stored_as(&self, ty: &RRType) -> RRType {
+        if self.is_indirect {
+            RRType::new(Type::Box(ty.clone()))
+        } else {
+            ty.clone()
+        }
     }
 
     /// クロージャのクラスの中で、`cell`を入れるフィールドの名前

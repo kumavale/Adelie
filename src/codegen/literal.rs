@@ -4,6 +4,7 @@ use crate::codegen::check::{check_storable, check_type};
 use crate::codegen::drops::Operands;
 use crate::codegen::gen_il_operand;
 use crate::codegen::inst::{IlMethod, Inst};
+use crate::codegen::operator::new_box;
 use crate::error::{Result, e0000};
 use crate::program::Program;
 use crate::program::il_types::il_type_args;
@@ -81,7 +82,7 @@ pub(super) fn gen_il_box(p: &Program, arg: Node) -> Result<RRType> {
     let boxed_ty = gen_il_operand(arg, p, 0)?;
     check_storable(p.at(token), &boxed_ty.get_type(), "`Box`");
     let ty = Type::Box(boxed_ty);
-    p.push_il(Inst::Newobj(IlMethod::constructor(&ty.to_ilstr(), &["!0"])));
+    p.push_il(new_box(&ty));
     Ok(RRType::new(ty))
 }
 

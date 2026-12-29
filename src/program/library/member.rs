@@ -1,6 +1,7 @@
 //! .NETの型の、関数とフィールド
 
 use crate::dotnet::metadata::{self, Method, read_compressed};
+use crate::program::argument::{DefaultValue, ParamDecl};
 use crate::program::callee::{Callee, Signature, Variadic};
 use crate::program::class::ClassKind;
 use crate::program::library::{Instance, Library, Result, VEC_MUT_METHODS};
@@ -55,6 +56,9 @@ impl StaticField {
         }
     }
 }
+
+/// メタデータの`Constant::parse`の`kind`のうち、`null`を表すもの
+const NULL: u8 = 0x12;
 
 impl Constant {
     /// `kind`は、メタデータでの値の型
@@ -292,6 +296,11 @@ impl Library {
         if packed.into_iter().any(|ty| is_actions(&ty)) {
             return Err("it uses an array of `System.Action`".to_string());
         }
+        let decls = params.iter().enumerate().map(|(index, ty)| ParamDecl {
+            name: meta.param_name(method, index).map(str::to_string),
+            default: self.default_value(meta.param_default(method, index), &ty.get_type()),
+        });
+        let decls = decls.collect();
         let is_ctor = method.name == CONSTRUCTOR;
         let generics = method_params
             .iter()
@@ -327,6 +336,8 @@ impl Library {
             owner: Some(owner),
             name: method.name.to_string(),
             params: params.clone(),
+            decls,
+            arrangement: None,
             takes_location: false,
             declared: (is_generic || instance.args.as_ref().is_some_and(|args| !args.is_empty()))
                 .then(|| {
@@ -356,6 +367,17 @@ impl Library {
             init,
         };
         Ok(callee.instantiate(type_args))
+    }
+
+    /// `ty`型の仮引数の、メタデータにある既定値。使えない値の場合は、引数を省略できない
+    fn default_value(&self, constant: Option<(u8, &[u8])>, ty: &Type) -> Option<DefaultValue> {
+        match constant? {
+            // 構造体の`default`も、`null`になっている
+            (NULL, _) => (!matches!(ty, Type::Ptr(..))).then_some(DefaultValue::Zero),
+            (kind, value) => Constant::parse(kind, value)
+                .filter(|constant| self.is_constant_of(constant, ty))
+                .map(DefaultValue::Library),
+        }
     }
 
     /// `ty`型の、公開されているフィールドと、それがある型。継承元の型にあるものも含む。
@@ -461,7 +483,7 @@ impl Library {
                 let mut constants = self.assemblies.meta(instance.id).field_constants();
                 let constant = constants.find(|(row, ..)| *row == field.row);
                 let constant = match constant {
-                    Some((_, 0x12, _)) => Err("its value is `null`"),
+                    Some((_, NULL, _)) => Err("its value is `null`"),
                     Some((_, kind, value)) => Constant::parse(kind, value)
                         .filter(|constant| self.is_constant_of(constant, &ty.get_type()))
                         .ok_or("its value is invalid"),

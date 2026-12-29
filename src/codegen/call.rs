@@ -4,7 +4,7 @@ use crate::analysis::typing::closure::{
     closure_returns_unit, delegate_returns_value, delegate_signature,
 };
 use crate::analysis::typing::infer::returns_same;
-use crate::codegen::builtin::push_il_location;
+use crate::codegen::argument::{gen_il_arg, gen_il_args};
 use crate::codegen::check::{
     check_callee, check_copied, check_dropped, check_duplicated, check_type,
 };
@@ -19,12 +19,12 @@ use crate::codegen::variable::{
 use crate::codegen::{drops, gen_il_operand, gen_il_receiver, gen_il_reference};
 use crate::error::{Location, Result, e0000, e0012, e0014};
 use crate::program::Program;
-use crate::program::callee::{Callee, DELEGATE_METHOD, Variadic};
+use crate::program::callee::{Callee, DELEGATE_METHOD};
 use crate::program::class::{ClassKind, LangType};
 use crate::program::il_types::{STATIC_CLASS, il_type_args, il_types};
 use crate::program::member::VEC_METHODS;
 use crate::program::traits::{StdTrait, interface_args, to_il_trait_type};
-use crate::program::types::{FnKind, Numeric, RRType, RefKind, Type};
+use crate::program::types::{Numeric, RRType, RefKind, Type};
 use crate::syntax::ast::{Access, Node};
 use crate::syntax::token::Token;
 
@@ -95,47 +95,6 @@ fn check_items(p: &Program, token: &[Token], container: &Type, ident: &str) {
     }
 }
 
-/// `callee`の、`param_ty`型の引数を1つ積む。`stacked`は、それより前に積んだ値の数
-pub(super) fn gen_il_arg(
-    p: &Program,
-    callee: &Callee,
-    arg: Node,
-    param_ty: &Type,
-    stacked: usize,
-    operands: &mut Operands,
-) -> Result<()> {
-    let token = arg.token;
-    let arg_ty = gen_il_operand(arg, p, stacked)?.get_type();
-    operands.push(p, &arg_ty);
-    let passed_ty = callee
-        .passed_type(param_ty, &RRType::new(arg_ty.clone()))
-        .get_type();
-    if p.conversion(&passed_ty, param_ty).is_some() {
-        let is_foreign = matches!(callee.owner, Some(Type::Class(_, Some(_), ..)));
-        if is_foreign
-            || matches!(
-                param_ty,
-                Type::Class(_, Some(_), ..) | Type::ForeignArray(_)
-            )
-        {
-            check_foreign(p, token, &passed_ty, param_ty);
-        }
-        push_il_conversion(p, &arg_ty, param_ty);
-    } else {
-        e0012(p.at(token), param_ty, &arg_ty);
-        if matches!(arg_ty, Type::Fn(..))
-            && !matches!(
-                param_ty,
-                Type::Fn(FnKind::Send, ..) | Type::Action(FnKind::Send, _)
-            )
-            && delegate_signature(p, param_ty).is_ok()
-        {
-            p.at(token).help("call it in a closure, such as `|x| f(x)`");
-        }
-    }
-    Ok(())
-}
-
 /// `drop`は、値を使い終わった時にだけ呼び出せる
 fn check_explicit_drop(p: &Program, token: &[Token], callee: &Callee) -> Result<()> {
     if callee.of_trait != Some(StdTrait::Drop.ty()) {
@@ -148,78 +107,6 @@ fn check_explicit_drop(p: &Program, token: &[Token], callee: &Callee) -> Result<
     p.at(token)
         .help("it is called automatically. Use the function `drop(x)` to drop the value earlier");
     Err(())
-}
-
-/// 引数を積む。`token`は呼び出す場所で、`stacked`は、引数より前に積んだ値の数
-fn gen_il_args(
-    token: &[Token],
-    p: &Program,
-    callee: &Callee,
-    args: Vec<Node>,
-    mut stacked: usize,
-) -> Result<()> {
-    if callee.takes_location {
-        push_il_location(p, token);
-        stacked += 1;
-    }
-    let (begin, elem_ty) = callee
-        .expanded()
-        .unwrap_or((args.len(), RRType::new(Type::Unit)));
-    let mut operands = Operands::new(&args, 0);
-    let mut args = args.into_iter();
-    for (i, (arg, param)) in args.by_ref().take(begin).zip(&callee.params).enumerate() {
-        gen_il_arg(
-            p,
-            callee,
-            arg,
-            &param.get_type(),
-            stacked + i,
-            &mut operands,
-        )?;
-    }
-    if callee.variadic == Variadic::Expanded {
-        p.push_il(Inst::LdcI4(args.len() as i32));
-        if callee.variadic_item().is_some() {
-            let vec = Type::Vec(elem_ty.clone()).to_ilstr();
-            p.push_il(Inst::Newobj(IlMethod::constructor(&vec, &["int32"])));
-            for arg in args {
-                p.push_il(Inst::Dup);
-                gen_il_arg(
-                    p,
-                    callee,
-                    arg,
-                    &elem_ty.get_type(),
-                    stacked + begin + 2,
-                    &mut operands,
-                )?;
-                p.push_il(Inst::Callvirt(IlMethod::instance(
-                    "void",
-                    &vec,
-                    "Add",
-                    &["!0"],
-                )));
-            }
-        } else {
-            let elem_il = elem_ty.to_ilstr();
-            p.push_il(Inst::Newarr(elem_il.clone()));
-            for (i, arg) in args.enumerate() {
-                p.push_il(Inst::Dup);
-                p.push_il(Inst::LdcI4(i as i32));
-                // 配列、`dup`した配列、添字
-                gen_il_arg(
-                    p,
-                    callee,
-                    arg,
-                    &elem_ty.get_type(),
-                    stacked + begin + 3,
-                    &mut operands,
-                )?;
-                p.push_il(Inst::Stelem(elem_il.clone()));
-            }
-        }
-    }
-    operands.finish(p);
-    Ok(())
 }
 
 /// スタックにある`from`型の値を、`to`型に変換する。`Program::conversion`で、変換できることを確認しておく必要がある

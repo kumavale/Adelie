@@ -6,6 +6,7 @@
 //!   | TupleTarget `=` Expression
 //! TupleTarget :
 //!     `(` ( Target `,` ) + Target ? `)`    // `..`がある場合は、1つだけでもよい
+//!   | `[` ( Target ( `,` Target ) * `,` ? ) ? `]`
 //! Target :
 //!     `_`
 //!   | `..`    // 1回だけ
@@ -24,7 +25,7 @@
 //!   | Expression `>>=` Expression
 //! ```
 
-use crate::error::{e0000, e0008, e0019};
+use crate::error::{e0008, e0019};
 use crate::program::object::{OPERAND_PREFIX, Object};
 use crate::program::types::{RRType, Type};
 use crate::syntax::ast::{BinaryOpKind, Node, NodeKind, UnaryOpKind};
@@ -70,8 +71,11 @@ impl<'a> Parser<'a> {
         end.and_then(|_| tokens.next()).map(|token| &token.kind)
     }
 
-    /// 次にあるのが、`(a)`ではなく、`(a, b)`か`(..)`か
+    /// 次にあるのが、`(a)`ではなく、`(a, b)`か`(..)`か`[a]`か
     fn is_tuple_target(&self) -> bool {
+        if self.check(TokenKind::OpenDelim(Delimiter::Bracket)) {
+            return true;
+        }
         if !self.check(TokenKind::OpenDelim(Delimiter::Parenthesis)) {
             return false;
         }
@@ -100,7 +104,7 @@ impl<'a> Parser<'a> {
         let value = self.parse_expr();
         let ty = RRType::new(Type::Unknown);
         let mut stmts = vec![new_let_pattern_node(
-            MatchKind::Let,
+            MatchKind::Assign,
             pattern,
             ty,
             value,
@@ -115,16 +119,20 @@ impl<'a> Parser<'a> {
         new_block_node(stmts, &self.tokens[begin..self.idx])
     }
 
-    /// 値を分けて入れる場所。`(`は、まだ読んでいない
+    /// 値を分けて入れる場所。`(`か`[`は、まだ読んでいない
     fn parse_tuple_target(&mut self, targets: &mut Vec<Target<'a>>) -> Pattern<'a> {
         let begin = self.idx;
-        let delim = Delimiter::Parenthesis;
+        let delim = if self.check(TokenKind::OpenDelim(Delimiter::Bracket)) {
+            Delimiter::Bracket
+        } else {
+            Delimiter::Parenthesis
+        };
         self.bump();
         let mut fields = PatternFields::new(delim);
         while !self.eat_close(delim) {
             if self.eat(TokenKind::DotDot) {
                 if fields.rest.replace(fields.patterns.len()).is_some() {
-                    e0000(self.prev(), "`..` can be used only once in the fields");
+                    self.report_second_rest(delim);
                 }
             } else {
                 let target = self.nested(|this| this.parse_target(targets));
@@ -135,6 +143,9 @@ impl<'a> Parser<'a> {
                 self.close_delimiter(delim);
                 break;
             }
+        }
+        if delim == Delimiter::Bracket {
+            self.check_list_len(begin, fields.patterns.len());
         }
         Pattern {
             kind: PatternKind::Constructor {

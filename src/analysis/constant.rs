@@ -6,13 +6,14 @@
 use crate::analysis::object::created_with;
 use crate::error::{Location, e0000, e0030};
 use crate::program::Program;
+use crate::program::argument::is_default_name;
 use crate::program::constant::ConstantValue;
 use crate::program::function::Function;
 use crate::program::library::member::Constant as LibraryConstant;
 use crate::program::resolve::{Def, NameKind};
 use crate::program::types::{Float, Numeric, Type};
 use crate::syntax::ast::{
-    BinaryOpKind, Node, NodeKind, Path, PathValue, ShortCircuitOpKind, UnaryOpKind,
+    Args, BinaryOpKind, Node, NodeKind, Path, PathValue, ShortCircuitOpKind, UnaryOpKind,
 };
 use crate::syntax::token::Token;
 use std::rc::Rc;
@@ -29,6 +30,19 @@ pub enum ConstantKind {
     Item,
     /// `[T; N]`の`N`
     ArrayLen,
+    /// 仮引数の既定値
+    Default,
+}
+
+impl ConstantKind {
+    /// `const`と同じように登録した、`func`の種類
+    pub fn of(func: &Function) -> Self {
+        if is_default_name(&func.name) {
+            ConstantKind::Default
+        } else {
+            ConstantKind::Item
+        }
+    }
 }
 
 /// 型と値。型は、`{integer}`などの決まっていないものにはならない
@@ -88,7 +102,7 @@ fn visit<'a>(
             init: Some(init), ..
         } if node.binds_operand() => visit(p, init, kind, found),
         NodeKind::Call { path, args, .. } => match p.find_def(path, NameKind::Value) {
-            Ok(Def::Constructor(..)) => visit_all(&mut args.iter()),
+            Ok(Def::Constructor(..)) => visit_all(&mut args.values.iter()),
             _ => report(p, node.token, "call a function", kind),
         },
         NodeKind::Path { path, .. } => match p.find_def(path, NameKind::Value) {
@@ -142,6 +156,12 @@ fn report(p: &Program, token: &[Token], action: &str, kind: ConstantKind) -> boo
             );
             at.help(USE_VEC);
         }
+        ConstantKind::Default => {
+            e0000(at, &format!("cannot {action} in a default value"));
+            at.help(
+                "a default value can be made only of literals, operators, constants, and the arrays, tuples, structs and enums that contain them",
+            );
+        }
     }
     false
 }
@@ -164,6 +184,15 @@ fn report_variable(p: &Program, token: &[Token], path: &Path, kind: ConstantKind
             );
             at.help(USE_VEC);
         }
+        ConstantKind::Default => {
+            e0000(
+                at,
+                &format!("cannot use the variable `{name}` in a default value"),
+            );
+            at.help(
+                "receive an `Option` whose default value is `None`, and choose the value in the function",
+            );
+        }
     }
     false
 }
@@ -184,7 +213,10 @@ pub fn evaluate(p: &Program, node: &Node) -> Option<Value> {
         NodeKind::Array { items: nodes, .. }
         | NodeKind::Tuple { items: nodes }
         | NodeKind::Struct { values: nodes, .. }
-        | NodeKind::Call { args: nodes, .. } => {
+        | NodeKind::Call {
+            args: Args { values: nodes, .. },
+            ..
+        } => {
             // 誤りがあっても、残りも調べて、まとめて報告する
             let values = nodes.iter().map(|node| evaluate(p, node));
             let values = values.collect::<Vec<_>>();

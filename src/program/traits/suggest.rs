@@ -83,7 +83,9 @@ impl<'a> Program<'a> {
                 .struct_fields(ty)
                 .unwrap_or_default()
                 .iter()
-                .all(|field| self.is_copy(&field.borrow().ty.get_type()))
+                .all(|field| {
+                    !field.borrow().is_indirect && self.is_copy(&field.borrow().ty.get_type())
+                })
                 // `Copy`と`Drop`は、両方を実装できない
                 && !self.implements_drop(ty);
         self.suggest_impl(ty, &StdTrait::Copy.ty())

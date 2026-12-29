@@ -547,7 +547,7 @@ impl<'t> Lowering<'_, '_, 't> {
             }
             NodeKind::Repeat { value, .. } => self.value(value, None),
             NodeKind::Call { path, args, callee } => {
-                let result = self.call(node.token, args, callee);
+                let result = self.call(node.token, &args.values, callee);
                 if self.p.is_diverging(path) {
                     self.diverge();
                 }
@@ -560,10 +560,13 @@ impl<'t> Lowering<'_, '_, 't> {
                 callee,
                 derefs,
                 ..
-            } => self.method(node.token, &expr.dereferenced(derefs), ident, args, callee),
+            } => {
+                let expr = expr.dereferenced(derefs);
+                self.method(node.token, &expr, ident, &args.values, callee)
+            }
             NodeKind::CallValue {
                 expr, args, callee, ..
-            } => self.call_value(node.token, expr, args, callee),
+            } => self.call_value(node.token, expr, &args.values, callee),
             NodeKind::Variable { .. }
             | NodeKind::Field { .. }
             | NodeKind::ArrayRef { .. }

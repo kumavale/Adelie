@@ -332,7 +332,7 @@ fn fields(p: &Program, ty: &Type) -> (Vec<Type>, usize) {
             (cl.slots().0, WORD)
         } else {
             let fields = cl.fields();
-            let types = fields.iter().map(|field| field.borrow().ty.clone());
+            let types = fields.iter().map(|field| field.borrow().stored_ty());
             (types.collect(), 0)
         };
         let args = ty.type_args();

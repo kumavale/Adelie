@@ -124,7 +124,7 @@ use crate::program::class::ImplKind;
 use crate::program::types::{Float, Numeric, RRType, RefKind, Type};
 use crate::snippet::{macro_args, position, source_text};
 use crate::syntax::ast::{
-    BUILTINS, BinaryOpKind, Builtin, FieldName, FormatKind, FormatSpec, Node, NodeKind, Path,
+    Args, BUILTINS, BinaryOpKind, Builtin, FieldName, FormatKind, FormatSpec, Node, NodeKind, Path,
     ShortCircuitOpKind, UnaryOpKind,
 };
 use crate::syntax::builder::{
@@ -402,13 +402,31 @@ impl<'a> Parser<'a> {
         }
     }
 
-    /// 開き括弧より後ろの、`,`で区切られた式の並び
-    fn parse_args(&mut self) -> Vec<Node<'a>> {
+    /// 開き括弧より後ろの、`,`で区切られた引数の並び
+    fn parse_args(&mut self) -> Args<'a> {
         let delim = Delimiter::Parenthesis;
         self.with_struct_expr(true, |this| {
-            let mut args = vec![];
+            let mut args = Args::default();
             while !this.eat_close(delim) {
-                args.push(this.parse_expr());
+                let mut name = this.parse_arg_name();
+                let mut value = this.parse_expr();
+                if name.is_none() {
+                    (name, value) = this.check_assigned_arg(value);
+                }
+                if let (None, Some(last)) = (&name, args.names.last()) {
+                    let at = Location::new(&this.errors, value.token);
+                    e0000(
+                        at,
+                        "an argument without a name cannot follow an argument with one",
+                    );
+                    at.help(&format!(
+                        "write the name of its parameter too, or move it before `{}`",
+                        last.name
+                    ));
+                } else {
+                    args.values.push(value);
+                    args.names.extend(name);
+                }
                 if !this.eat(TokenKind::Comma) && !this.check(TokenKind::CloseDelim(delim)) {
                     e0008(this.here(), TokenKind::CloseDelim(delim));
                     this.close_delimiter(delim);
@@ -417,6 +435,40 @@ impl<'a> Parser<'a> {
             }
             args
         })
+    }
+
+    /// `width: 3`の、`width:`の部分。.NETの仮引数の名前には、この言語の予約語もある
+    fn parse_arg_name(&mut self) -> Option<FieldName<'a>> {
+        let name = match self.token_kind() {
+            TokenKind::Identifier(name) => name.clone(),
+            TokenKind::Keyword(keyword) => keyword.to_string(),
+            _ => return None,
+        };
+        if self.tokens[self.idx + 1].kind != TokenKind::Colon {
+            return None;
+        }
+        let token = &self.tokens[self.idx..=self.idx];
+        self.bump();
+        self.bump();
+        Some(FieldName { name, token })
+    }
+
+    /// `f(width = 3)`のように、変数ではない名前に代入する式を引数に書いた場合は、`width: 3`の書き方を案内する
+    fn check_assigned_arg(&self, value: Node<'a>) -> (Option<FieldName<'a>>, Node<'a>) {
+        let name = match &value.kind {
+            NodeKind::Assign { lhs, .. } => match &lhs.kind {
+                NodeKind::Path { path, .. } if path.segments.len() == 1 => FieldName {
+                    name: path.name().to_string(),
+                    token: lhs.token,
+                },
+                _ => return (None, value),
+            },
+            _ => return (None, value),
+        };
+        let at = Location::new(&self.errors, value.token);
+        e0000(at, "use `:` instead of `=` to pass an argument by name");
+        at.help(&format!("write `{}: ..`", name.name));
+        (Some(name), value)
     }
 
     /// 次にあるのが、値やパターンを省略したフィールドか。`offset`は、名前までのトークンの数
@@ -661,7 +713,15 @@ impl<'a> Parser<'a> {
         if kind == Some(Builtin::Matches) {
             return self.parse_matches(begin);
         }
-        let args = self.parse_args();
+        let Args {
+            values: args,
+            names,
+        } = self.parse_args();
+        if let Some(name) = names.first() {
+            let at = Location::new(&self.errors, name.token);
+            e0000(at, "the arguments of a macro cannot have names");
+            at.help(&format!("remove `{}:`", name.name));
+        }
         let mut stmts = vec![];
         let args = match kind {
             Some(Builtin::Print | Builtin::Eprint | Builtin::Format) if args.is_empty() => {
@@ -892,7 +952,7 @@ impl<'a> Parser<'a> {
     fn parse_struct_expr(
         &mut self,
         path: Path,
-        args: Option<Vec<Node<'a>>>,
+        args: Option<Args<'a>>,
         begin: usize,
         path_end: usize,
     ) -> Node<'a> {

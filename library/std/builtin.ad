@@ -13,14 +13,21 @@
 //! println!("{{{}}}", "a");  // {a}
 //! ```
 //!
-//! To show a variable, you can also write its name in `{}`. To show the value of an expression, such as a field, pass
-//! it as an argument.
+//! You can also write a variable or an expression in `{}`, if the first argument is a string literal.
 //!
 //! ```rust
 //! let name = "Adelie";
-//! let age = 3;
-//! println!("{name}: {age}");  // Adelie: 3
-//! println!("{name}: {}", age + 1);  // Adelie: 4
+//! let prices = [120, 80];
+//! println!("{name}: {prices[0] + prices[1]}");  // Adelie: 200
+//! println!("{name.len()} letters, {prices.len()} prices");  // 6 letters, 2 prices
+//! ```
+//!
+//! In `{}`, you can use fields, indexes, operators, function calls and so on. Pass the value as an argument instead if it
+//! needs a string, a block, a closure, an assignment or `?`.
+//!
+//! ```rust
+//! let names = ["Hanako", "Taro"];
+//! println!("{names[0]}: {}", if names[0].len() > 4 { "long" } else { "short" });  // Hanako: long
 //! ```
 //!
 //! To use an argument more than once, or in another order, write its number, which starts from `0`.
@@ -42,8 +49,8 @@
 //!
 //! ## Format specifiers
 //!
-//! To specify the number of digits, the width and so on, write `:` and the specifiers at the end of `{}`. When you use
-//! two or more of them, write them in the order of this table.
+//! To specify the number of digits, the width and so on, write `:` and the specifiers at the end of `{}`, such as
+//! `{price * 1.1:.2}`. When you use two or more of them, write them in the order of this table.
 //!
 //! | Specifier                        | Description                                                                         |
 //! | :------------------------------- | :---------------------------------------------------------------------------------- |
@@ -59,7 +66,7 @@
 //!
 //! ```rust
 //! let pi = 3.14159;
-//! println!("{pi:.2}");  // 3.14
+//! println!("{pi:.2} {pi * 2.0:.2}");  // 3.14 6.28
 //! println!("[{:>6}] [{:<6}] [{:-^6}]", "a", "b", "c");  // [     a] [b     ] [--c---]
 //! println!("[{pi:8.3}] [{:+}] [{:05}]", 1, -42);  // [   3.142] [+1] [-0042]
 //! println!("{0:x} {0:#X} {0:#b}", 10);  // a 0xA 0b1010
@@ -250,7 +257,7 @@ pub fn dbg!(value: T) -> T;
 ///
 ///     let assets = include_dir!("assets");
 ///     match assets.get("images/logo.png") {
-///         Some(bytes) => println!("{} bytes", bytes.len()),
+///         Some(bytes) => println!("{bytes.len()} bytes"),
 ///         None => println!("not found"),
 ///     }
 /// }

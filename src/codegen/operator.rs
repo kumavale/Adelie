@@ -322,6 +322,11 @@ pub(super) fn gen_il_unaryop(
     }
 }
 
+/// スタックにある値を、`Box<T>`の`ty`型の値に入れる命令
+pub(super) fn new_box(ty: &Type) -> Inst {
+    Inst::Newobj(IlMethod::constructor(&ty.to_ilstr(), &["!0"]))
+}
+
 /// `Box<T>`か`Type::Owned`の`ty`型の、中身の値を入れるフィールド
 pub(super) fn box_content(ty: &Type) -> IlField {
     IlField {

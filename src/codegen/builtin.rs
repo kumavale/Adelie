@@ -5,7 +5,7 @@ use crate::codegen::inst::{IlMethod, Inst};
 use crate::codegen::operator::{box_content, report_mismatched_operands};
 use crate::codegen::variable::push_il_deref;
 use crate::codegen::{gen_il, gen_il_read};
-use crate::error::{Location, Result, e0000, e0012, e0029};
+use crate::error::{ArgCount, Location, Result, e0000, e0012, e0029};
 use crate::program::Program;
 use crate::program::traits::StdTrait;
 use crate::program::types::{Numeric, RRType, Type};
@@ -49,7 +49,7 @@ pub fn push_il_location(p: &Program, token: &[Token]) {
 /// assertion failed: {arg}
 fn gen_il_builtin_assert(token: &[Token], p: &Program, mut args: Vec<Node>) -> Result<RRType> {
     if args.len() != 1 {
-        e0029(p.at(token), 1, false, args.len());
+        e0029(p.at(token), ArgCount::Exactly(1), args.len());
         return Err(());
     }
     let arg = args.pop().unwrap();

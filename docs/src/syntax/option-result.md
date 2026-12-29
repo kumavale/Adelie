@@ -290,13 +290,13 @@ panicked at 'called `Option::unwrap()` on a `None` value', main.ad:3:19
 If you take out the value of a type that is [not copied](ownership.md#types-that-are-copied), such as `Vec` and `Box`, the `Option` is moved. If the variable is `mut`, `take()` takes the value out and leaves `None` in its place.
 
 ```rust
-struct Node { value: i32, next: Option<Box<Node>> }
-struct Stack { head: Option<Box<Node>> }
+struct Node { value: i32, next: Option<Node> }
+struct Stack { head: Option<Node> }
 
 impl Stack {
     fn push(&mut self, value: i32) {
         let next = self.head.take();
-        self.head = Some(Box::new(Node { value, next }));
+        self.head = Some(Node { value, next });
     }
     fn pop(&mut self) -> Option<i32> {
         let node = self.head.take()?;

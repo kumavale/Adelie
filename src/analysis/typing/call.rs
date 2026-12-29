@@ -1,5 +1,6 @@
 //! 関数の呼び出しと、オーバーロードの選択
 
+use crate::analysis::typing::argument::{arrange_only, declare_arguments, report_unknown_name};
 use crate::analysis::typing::closure::infer_closures;
 use crate::analysis::typing::closure::{delegate_signature, infer_closure_params};
 use crate::analysis::typing::field::{find_constructor, typing_constructor};
@@ -10,8 +11,9 @@ use crate::analysis::typing::method::{MethodName, typing_method_as_function, typ
 use crate::analysis::typing::overload::{is_ambiguous, most_derived, report_ambiguity};
 use crate::analysis::typing::typing;
 use crate::analysis::typing::value::typing_lang_new;
-use crate::error::{Location, Result, e0000, e0013, e0014, e0029};
+use crate::error::{Location, Result, e0000, e0013, e0014};
 use crate::program::Program;
+use crate::program::argument::Arrangement;
 use crate::program::callee::{Callee, CalleeCell, DELEGATE_METHOD, Variadic};
 use crate::program::class::Class;
 use crate::program::member::all_vec_methods;
@@ -20,7 +22,7 @@ use crate::program::resolve::suggest::NameUse;
 use crate::program::resolve::{Def, NameKind, wrong_arity};
 use crate::program::traits::send::{into_sent, suggest_sent};
 use crate::program::types::{RRType, Type, TypeParam};
-use crate::syntax::ast::{Access, Builtin, Node, Path};
+use crate::syntax::ast::{Access, Args, Builtin, FieldName, Node, Path};
 use crate::syntax::token::{Delimiter, Token};
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -47,7 +49,7 @@ pub(super) fn typing_args(
     p: &Program,
     name: &str,
     mut candidates: Vec<Callee>,
-    args: Vec<Node>,
+    args: Args,
 ) -> Result<Callee> {
     let expanded = candidates
         .iter()
@@ -58,26 +60,34 @@ pub(super) fn typing_args(
         })
         .collect::<Vec<_>>();
     candidates.extend(expanded);
-    let mut only = match &candidates[..] {
-        [only] => Some(only.clone()),
+    let only = match &candidates[..] {
+        [only] => Some((only, None)),
         // Adelieの関数は、`Vec`を渡しているのかを、引数の型で決める
-        [_, expanded] if expanded.variadic_item().is_some() => Some(expanded.clone()),
+        [only, expanded] if expanded.variadic_item().is_some() => Some((only, Some(expanded))),
         _ => None,
     };
-    if let Some(only) = &only
-        && !only.accepts_argc(args.len())
-    {
-        match only.expanded() {
-            Some((begin, _)) => e0029(p.at(token), begin, true, args.len()),
-            None => e0029(p.at(token), only.params.len(), false, args.len()),
+    let mut only = match only {
+        Some((only, expanded)) => {
+            match arrange_only(token, p, name, only, expanded, &args) {
+                Ok(only) => Some(only),
+                // 名前を書いていない引数は、どの仮引数に渡すのかが分かるので、型も調べる
+                Err(()) if args.names.is_empty() => Some(expanded.unwrap_or(only).clone()),
+                Err(()) => {
+                    for arg in args.values {
+                        let _ = typing(arg, st, p, Access::Value);
+                    }
+                    return Err(());
+                }
+            }
         }
-    }
+        None => None,
+    };
     if let Some(only) = &only {
         push_projection(p, only);
     }
     let mut arguments = vec![];
-    let argc = args.len();
-    for (i, arg) in args.into_iter().enumerate() {
+    let argc = args.values.len();
+    for (i, arg) in args.values.into_iter().enumerate() {
         arguments.push(
             if let Some(only) = &mut only
                 && let Some(mut param) = only.param(i)
@@ -85,6 +95,7 @@ pub(super) fn typing_args(
                 let ty = typing(arg, st, p, Access::Value)?;
                 let ty = only.passed_type(&param.get_type(), &ty);
                 if let Type::Vec(item) = ty.get_type()
+                    && only.variadic == Variadic::Expanded
                     && argc == only.params.len()
                     && i + 1 == argc
                     && let Some(expect) = only.variadic_item()
@@ -104,7 +115,8 @@ pub(super) fn typing_args(
             },
         );
     }
-    if let Some(only) = only {
+    if let Some(mut only) = only {
+        declare_arguments(st, &mut only);
         // 後ろの引数で仮引数の型が決まったクロージャ。`f(|x| .., 1).len()`のように、すぐに戻り値の型を使うこともある
         infer_closures(p);
         return Ok(only);
@@ -113,10 +125,13 @@ pub(super) fn typing_args(
     arguments
         .iter()
         .for_each(|argument| infer_never(p, argument));
+    let arranged = candidates
+        .iter()
+        .filter_map(|candidate| candidate.clone().arrange(argc, &args.names).ok())
+        .collect::<Vec<_>>();
     let available = loop {
-        let mut available = candidates
+        let mut available = arranged
             .iter()
-            .filter(|candidate| candidate.accepts_argc(arguments.len()))
             .filter_map(|candidate| infer_type_args(p, candidate, &arguments))
             .filter_map(|candidate| Some((conversion_cost(p, &candidate, &arguments)?, candidate)))
             .collect::<Vec<_>>();
@@ -125,14 +140,17 @@ pub(super) fn typing_args(
         if !infer_closure_params(p, all, &arguments)
             && !infer_closure_params(p, most_derived(&available), &arguments)
         {
-            // 同じ場合は、ジェネリックではない関数と、値を返さない関数を受け取るものと、継承先の型にあるものを優先する
+            // 同じ場合は、ジェネリックではない関数と、値を返さない関数を受け取るものと、引数を省略しないものと、
+            // 継承先の型にあるものを優先する
             let returns_unit =
                 |candidate: &Callee| candidate.type_args.iter().any(|ty| ty.is_type(&Type::Unit));
             let key = |(cost, candidate): &(usize, Callee)| {
+                let arrangement = candidate.arrangement.as_ref();
                 (
                     *cost,
                     !candidate.type_args.is_empty(),
                     returns_unit(candidate),
+                    arrangement.is_some_and(Arrangement::uses_defaults),
                 )
             };
             let best = available.iter().map(key).min();
@@ -141,8 +159,8 @@ pub(super) fn typing_args(
         }
     };
     let mut available = available.into_iter().map(|(_, candidate)| candidate);
-    let Some(callee) = available.next() else {
-        report_overload(p.at(token), name, candidates, &arguments);
+    let Some(mut callee) = available.next() else {
+        report_overload(token, p, name, candidates, &arguments, &args.names);
         return Err(());
     };
     if let Some(other) = available.find(|other| is_ambiguous(p, &callee, other, &arguments)) {
@@ -153,6 +171,7 @@ pub(super) fn typing_args(
         let param = callee.param(i).unwrap();
         type_inference_both(p, &param, &callee.passed_type(&param.get_type(), argument));
     }
+    declare_arguments(st, &mut callee);
     infer_closures(p);
     Ok(callee)
 }
@@ -167,7 +186,23 @@ fn may_be_same(l: &Type, r: &Type) -> bool {
 }
 
 /// `arguments`を渡せる関数が、`candidates`にないことを報告する
-fn report_overload(at: Location, name: &str, mut candidates: Vec<Callee>, arguments: &[RRType]) {
+fn report_overload(
+    token: &[Token],
+    p: &Program,
+    name: &str,
+    mut candidates: Vec<Callee>,
+    arguments: &[RRType],
+    names: &[FieldName],
+) {
+    let has_name = |written: &&FieldName| {
+        let mut decls = candidates.iter().flat_map(|callee| callee.decls.iter());
+        decls.any(|decl| decl.name.as_ref() == Some(&written.name))
+    };
+    if let Some(unknown) = names.iter().find(|name| !has_name(name)) {
+        let candidates = candidates.iter().collect::<Vec<_>>();
+        return report_unknown_name(p, name, unknown, &candidates);
+    }
+    let at = p.at(token);
     let types = arguments
         .iter()
         .map(|argument| argument.get_type())
@@ -182,26 +217,32 @@ fn report_overload(at: Location, name: &str, mut candidates: Vec<Callee>, argume
         );
         return;
     }
+    let positional = types.len() - names.len();
+    let written = [None].iter().cycle().take(positional).copied();
+    let written = written.chain(names.iter().map(|name| Some(name.name.as_str())));
     let actual = types
         .iter()
-        .map(|ty| ty.to_string())
+        .zip(written)
+        .map(|(ty, name)| describe_param(name, ty, false))
         .collect::<Vec<_>>()
         .join(", ");
     candidates.retain(|candidate| candidate.variadic != Variadic::Expanded);
     candidates.sort_by_key(|candidate| candidate.params.len().abs_diff(arguments.len()));
     // 決まっていない型引数は、名前で表示する
     let describe = |candidate: &Callee| {
-        // .NETの関数には、値を所有している場合も、していない場合も渡せる
         let describe_params = |params: &[RRType]| {
-            describe_params(
-                &params
-                    .iter()
-                    .map(|ty| match ty.get_type() {
-                        ty if candidate.is_foreign() => RRType::new(ty.into_owned()),
-                        ty => RRType::new(ty),
-                    })
-                    .collect::<Vec<_>>(),
-            )
+            let describe = |(i, ty): (usize, &RRType)| {
+                // .NETの関数には、値を所有している場合も、していない場合も渡せる
+                let ty = match ty.get_type() {
+                    ty if candidate.is_foreign() => ty.into_owned(),
+                    ty => ty,
+                };
+                let name = candidate.param_name(i).filter(|_| !names.is_empty());
+                let decl = candidate.decls.get(i);
+                describe_param(name, &ty, decl.is_some_and(|decl| decl.default.is_some()))
+            };
+            let params = params.iter().enumerate().map(describe);
+            format!("`({})`", params.collect::<Vec<_>>().join(", "))
         };
         let Some(declared) = &candidate.declared else {
             return describe_params(&candidate.params);
@@ -249,6 +290,13 @@ fn report_overload(at: Location, name: &str, mut candidates: Vec<Callee>, argume
         "available: {available}{}",
         if candidates.len() > 5 { ", .." } else { "" }
     ));
+}
+
+/// e.g. `i32`, `width: i32 = ..`。`is_optional`は、省略できる仮引数か
+fn describe_param(name: Option<&str>, ty: &Type, is_optional: bool) -> String {
+    let name = name.map_or(String::new(), |name| format!("{name}: "));
+    let default = if is_optional { " = .." } else { "" };
+    format!("{name}{ty}{default}")
 }
 
 /// 引数を`callee`に渡すための変換の大きさ。渡せない場合は`None`
@@ -447,7 +495,7 @@ pub(super) fn typing_call(
     st: &RefCell<SymbolTable>,
     p: &Program,
     path: &Path,
-    args: Vec<Node>,
+    args: Args,
     callee: &CalleeCell,
 ) -> Result<RRType> {
     let mut candidates = match p.resolve(path, NameKind::Value) {
@@ -483,7 +531,7 @@ pub(super) fn typing_call(
             };
             let e = e.with_help(p.explain_value(path, NameUse::Call));
             e.report(p.at(token), not_found, || {
-                suggest_constructor(p, path, args.len())
+                suggest_constructor(p, path, args.values.len())
                     .or_else(|| p.suggest_name(path, NameUse::Call))
                     .or_else(|| p.suggest_name(path, NameUse::Type))
             });
@@ -520,7 +568,7 @@ pub(super) fn typing_call_value(
     p: &Program,
     expr: Node,
     path: Option<Path>,
-    args: Vec<Node>,
+    args: Args,
     callee: &CalleeCell,
 ) -> Result<RRType> {
     let ty = typing(expr, st, p, Access::Receiver)?.auto_deref();

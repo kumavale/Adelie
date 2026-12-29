@@ -39,6 +39,7 @@ macro_rules! e2e_tests {
 
 e2e_tests! {
     arith,
+    arguments,
     array,
     assign,
     assoc_type,
@@ -78,6 +79,8 @@ e2e_tests! {
     fs,
     for_enumerable,
     for_loop,
+    format_expr,
+    recursive,
     from,
     generic_trait,
     function,
@@ -97,6 +100,7 @@ e2e_tests! {
     library_generics,
     #[cfg_attr(not(windows), ignore = "Windows Forms is only available on Windows")]
     linear,
+    list_pattern,
     local_fn,
     loop_control,
     r#match,

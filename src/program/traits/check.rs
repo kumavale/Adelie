@@ -317,6 +317,15 @@ impl<'a> Program<'a> {
         };
         for (field, name) in fields.iter().zip(names) {
             let ty = field.borrow().ty.get_type();
+            if tr.is(&StdTrait::Copy.ty()) && field.borrow().is_indirect {
+                let action = if im.is_derived { "derive" } else { "implement" };
+                let message = format!(
+                    "cannot {action} `Copy` for `{self_ty}`, because the field `{name}` can contain another `{self_ty}`"
+                );
+                e0000(at, &message);
+                at.help("use `Clone` instead");
+                continue;
+            }
             if let Err(causes) = self.check_implemented(&ty, &tr.ty()) {
                 let action = if im.is_derived { "derive" } else { "implement" };
                 e0000(

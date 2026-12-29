@@ -1,5 +1,6 @@
 //! メソッドの呼び出し
 
+use crate::analysis::typing::argument::report_names;
 use crate::analysis::typing::call::{is_callable, specify_type_args, typing_args};
 use crate::analysis::typing::closure::{
     delegate_signature, infer_closures, infer_default_delegate,
@@ -7,7 +8,7 @@ use crate::analysis::typing::closure::{
 use crate::analysis::typing::infer::{check_known, type_inference, type_inference_both};
 use crate::analysis::typing::try_op::Fallible;
 use crate::analysis::typing::{declare_temporary, typing};
-use crate::error::{Location, Result, e0000, e0012, e0014, e0029, e0031};
+use crate::error::{ArgCount, Location, Result, e0000, e0012, e0014, e0029, e0031};
 use crate::program::Program;
 use crate::program::callee::{Callee, CalleeCell, DELEGATE_METHOD, Derefs};
 use crate::program::member::VEC_METHODS;
@@ -16,7 +17,7 @@ use crate::program::resolve::suggest::NameUse;
 use crate::program::resolve::wrong_arity;
 use crate::program::traits::StdTrait;
 use crate::program::types::{Float, FnKind, Numeric, RRType, RefKind, Type};
-use crate::syntax::ast::{Access, Node, NodeKind, Path};
+use crate::syntax::ast::{Access, Args, Node, NodeKind, Path};
 use crate::syntax::token::Token;
 use std::cell::RefCell;
 
@@ -27,17 +28,33 @@ pub(super) fn typing_method_as_function(
     p: &Program,
     candidates: Vec<Callee>,
     path: &Path,
-    mut args: Vec<Node>,
+    mut args: Args,
     callee: &CalleeCell,
 ) -> Result<RRType> {
     let is_variadic = candidates[0].variadic_item().is_some();
-    let argc = candidates[0].params.len() + usize::from(!is_variadic);
-    let is_enough = args.len() == argc || is_variadic && args.len() > argc;
-    if args.is_empty() || candidates.len() == 1 && !is_enough {
-        e0029(p.at(token), argc, is_variadic, args.len());
+    let required = candidates[0].required() + 1;
+    let has_defaults = candidates[0]
+        .decls
+        .iter()
+        .any(|decl| decl.default.is_some());
+    let argc = args.values.len();
+    let is_enough = argc == required || is_variadic && argc > required;
+    // 名前と既定値を使う場合は、残りの引数を渡す時に調べる
+    let is_arranged = has_defaults || !args.names.is_empty();
+    if argc == args.names.len() || candidates.len() == 1 && !is_enough && !is_arranged {
+        let expect = if is_variadic || is_arranged {
+            ArgCount::AtLeast(required)
+        } else {
+            ArgCount::Exactly(required)
+        };
+        e0029(p.at(token), expect, argc);
+        if !args.names.is_empty() {
+            p.at(token)
+                .help("pass the value of `self` first, without a name");
+        }
         return Err(());
     }
-    let receiver = args.remove(0);
+    let receiver = args.values.remove(0);
     let receiver_token = receiver.token;
     let receiver_ty = typing(receiver, st, p, Access::Receiver)?;
     let owner = match &candidates[0] {
@@ -152,7 +169,7 @@ pub(super) fn typing_method(
     p: &Program,
     expr: Node,
     method: MethodName,
-    args: Vec<Node>,
+    args: Args,
     callee: &CalleeCell,
     derefs: &Derefs,
 ) -> Result<RRType> {
@@ -203,7 +220,7 @@ pub(super) fn typing_method_call(
     p: &Program,
     parent_ty: RRType,
     method: MethodName,
-    args: Vec<Node>,
+    args: Args,
     callee: &CalleeCell,
 ) -> Result<RRType> {
     let MethodName {
@@ -216,8 +233,12 @@ pub(super) fn typing_method_call(
             e0000(p.at(token), &wrong_arity(ident, &[0], generics.len()));
             return Err(());
         }
-        if args.len() != expect {
-            e0029(p.at(token), expect, false, args.len());
+        if !args.names.is_empty() {
+            report_names(p, ident, &args);
+            return Err(());
+        }
+        if args.values.len() != expect {
+            e0029(p.at(token), ArgCount::Exactly(expect), args.values.len());
             return Err(());
         }
         Ok(())
@@ -251,7 +272,12 @@ pub(super) fn typing_method_call(
         }
         Type::Vec(ty) if ident == "push" => {
             check_argc(1)?;
-            let arg_ty = typing(args.into_iter().next().unwrap(), st, p, Access::Value)?;
+            let arg_ty = typing(
+                args.values.into_iter().next().unwrap(),
+                st,
+                p,
+                Access::Value,
+            )?;
             type_inference_both(p, ty, &arg_ty);
             Ok(RRType::new(Type::Unit))
         }
@@ -259,7 +285,7 @@ pub(super) fn typing_method_call(
             let runtime = p.vec_method(ident, ty);
             let params = &runtime.params[1..];
             check_argc(params.len())?;
-            for (arg, param) in args.into_iter().zip(params) {
+            for (arg, param) in args.values.into_iter().zip(params) {
                 let arg_ty = typing(arg, st, p, Access::Value)?;
                 type_inference_both(p, param, &arg_ty);
             }
@@ -349,7 +375,7 @@ fn typing_candidates(
     p: &Program,
     candidates: Vec<Callee>,
     method: MethodName,
-    args: Vec<Node>,
+    args: Args,
     callee: &CalleeCell,
 ) -> Result<RRType> {
     let MethodName {
@@ -357,7 +383,7 @@ fn typing_candidates(
     } = method;
     let candidates = specify_type_args(p.at(token), ident, candidates, generics)?;
     if ident.starts_with("add_")
-        && let ([event], [handler]) = (&candidates[..], &args[..])
+        && let ([event], [handler]) = (&candidates[..], &args.values[..])
     {
         complete_handler(p, event, handler);
     }
