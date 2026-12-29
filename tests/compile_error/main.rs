@@ -41,6 +41,7 @@ mod send;
 mod standard;
 mod std_traits;
 mod struct_fields;
+mod suggest;
 mod syntax;
 mod traits;
 mod tuple;

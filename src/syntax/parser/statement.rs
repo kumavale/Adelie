@@ -135,7 +135,7 @@ impl<'a> Parser<'a> {
         let begin = self.idx;
         if self.eat(TokenKind::Semi) {
             new_empty_node()
-        } else if self.eat_keyword(Keyword::Let) {
+        } else if self.eat_keyword(Keyword::Let) || self.eat_var() {
             self.parse_let_stmt()
         } else if self.eat_keyword(Keyword::Return) {
             let has_value = !self.check(TokenKind::Semi)
@@ -196,6 +196,19 @@ impl<'a> Parser<'a> {
             }
             node
         }
+    }
+
+    /// C#の`var x = 1;`の`var`。`let`として扱う
+    fn eat_var(&mut self) -> bool {
+        let is_var = matches!(self.token_kind(), TokenKind::Identifier(name) if name == "var")
+            && matches!(self.tokens[self.idx + 1].kind, TokenKind::Identifier(_));
+        if is_var {
+            e0000(self.here(), "`var` is not used to declare a variable");
+            self.here()
+                .help("write `let`, or `let mut` if the value changes");
+            self.bump();
+        }
+        is_var
     }
 
     /// `return`などの文の終わり。ブロックの最後では、`;`を省略できる

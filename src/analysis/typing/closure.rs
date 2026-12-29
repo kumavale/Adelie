@@ -124,7 +124,11 @@ pub(super) fn infer_closures(p: &Program) {
 pub(super) fn infer_body(p: &Program, func: &Function) -> Result<RRType> {
     func.symbol_table.borrow_mut().clear_local();
     let body = func.statements.borrow().clone();
-    let rettype = p.with_body(|| typing(body, &func.symbol_table, p, Access::Value))?;
+    let symbol_table = Rc::clone(&func.symbol_table);
+    p.symbol_tables.borrow_mut().push(symbol_table);
+    let rettype = p.with_body(|| typing(body, &func.symbol_table, p, Access::Value));
+    p.symbol_tables.borrow_mut().pop();
+    let rettype = rettype?;
     // 暗黙の戻り値の型推論
     type_inference_both(p, &func.rettype, &rettype);
     Ok(rettype)

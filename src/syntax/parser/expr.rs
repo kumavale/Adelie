@@ -124,7 +124,7 @@ use crate::program::class::ImplKind;
 use crate::program::types::{Float, Numeric, RRType, RefKind, Type};
 use crate::snippet::{macro_args, position, source_text};
 use crate::syntax::ast::{
-    BinaryOpKind, Builtin, FieldName, FormatKind, FormatSpec, Node, NodeKind, Path,
+    BUILTINS, BinaryOpKind, Builtin, FieldName, FormatKind, FormatSpec, Node, NodeKind, Path,
     ShortCircuitOpKind, UnaryOpKind,
 };
 use crate::syntax::builder::{
@@ -138,6 +138,7 @@ use crate::syntax::builder::{
 use crate::syntax::keyword::Keyword;
 use crate::syntax::parser::Parser;
 use crate::syntax::token::{Delimiter, LiteralKind, TokenKind};
+use crate::utils::similar;
 use std::rc::Rc;
 
 impl<'a> Parser<'a> {
@@ -556,6 +557,13 @@ impl<'a> Parser<'a> {
         let kind = self.token_kind();
         self.bump();
         match kind {
+            // C#の`new DateTime(..)`
+            TokenKind::Identifier(name) if name == "new" && self.is_path_start() => {
+                e0000(self.prev(), "`new` is not used to create an object");
+                self.prev()
+                    .help("remove `new`, and write only the type and the arguments");
+                self.nested(Self::parse_term)
+            }
             TokenKind::OpenDelim(Delimiter::Parenthesis) => self.parse_parentheses(),
             TokenKind::OpenDelim(Delimiter::Bracket) => self.parse_array(),
             TokenKind::OpenDelim(Delimiter::Brace)
@@ -620,24 +628,34 @@ impl<'a> Parser<'a> {
         }
     }
 
+    /// ない組み込み関数`name!(..)`を報告して、括弧の中を読み飛ばす。中には、式として正しくないものも書ける
+    fn report_unknown_macro(&mut self, name: &str, begin: usize) {
+        let at = self.at(begin..=begin);
+        e0000(at, &format!("cannot find macro `{name}` in this scope"));
+        let names = BUILTINS.map(|(name, _)| name.to_string());
+        match name {
+            "vec" => at.help("use `Vec::from([..])` or `Vec::new()`"),
+            "todo" | "unimplemented" | "unreachable" => at.help("use `panic!(..)` instead"),
+            _ => {
+                if let Some(similar) = similar(name, &names).first() {
+                    at.help(&format!("there is a similar name: `{similar}!`"));
+                }
+            }
+        }
+        if let TokenKind::OpenDelim(delim) = self.token_kind() {
+            self.bump();
+            self.close_delimiter(*delim);
+        }
+    }
+
     /// `println!(..)`など。`name`は既に読んでいる
     fn parse_macro_call(&mut self, name: &str) -> Node<'a> {
         let begin = self.idx - 1;
         self.expect(TokenKind::Not);
         let kind = Builtin::from_name(name);
         if kind.is_none() {
-            e0000(
-                self.at(begin..=begin),
-                &format!("cannot find macro `{name}` in this scope"),
-            );
-            if name == "vec" {
-                self.at(begin..=begin)
-                    .help("use `Vec::from([..])` or `Vec::new()`");
-            }
-            if self.eat(TokenKind::OpenDelim(Delimiter::Bracket)) {
-                self.parse_array();
-                return new_empty_node();
-            }
+            self.report_unknown_macro(name, begin);
+            return new_empty_node();
         }
         self.expect(TokenKind::OpenDelim(Delimiter::Parenthesis));
         if kind == Some(Builtin::Matches) {

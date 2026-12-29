@@ -12,6 +12,7 @@ use crate::program::callee::{Callee, CalleeCell};
 use crate::program::class::LangType;
 use crate::program::member::Callable;
 use crate::program::object::{Object, SymbolTable};
+use crate::program::resolve::suggest::NameUse;
 use crate::program::resolve::{Def, NameKind, wrong_arity};
 use crate::program::types::{ArrayLen, MAX_FN_PARAMS, Numeric, RRType, Type};
 use crate::program::{Declaration, Program};
@@ -339,11 +340,16 @@ pub(super) fn typing_path(
     p: &Program,
     path: &Path,
     value: &RefCell<Option<PathValue>>,
+    usage: NameUse,
 ) -> Result<RRType> {
     let at = p.at(token);
     let def = p.resolve(path, NameKind::Value).map_err(|e| {
         if !report_vec_method(at, path) {
-            e.report(at, |at, _| e0007(at, path.name()));
+            e.with_help(p.explain_value(path, usage)).report(
+                at,
+                |at, _| e0007(at, path.name()),
+                || p.suggest_name(path, usage),
+            );
         }
     })?;
     if matches!(def, Def::Variant(..) | Def::StaticField(_))

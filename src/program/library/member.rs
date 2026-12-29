@@ -179,24 +179,32 @@ impl Library {
     }
 
     /// `ty`型の値の、公開されているプロパティ、イベント、フィールドの名前。使えないものも含む
-    pub fn property_names(&self, ty: &Type) -> BTreeSet<String> {
-        let hierarchy = self.instance(ty).map(|instance| self.hierarchy(instance));
+    pub fn member_names(&self, ty: &Type) -> BTreeSet<String> {
         let mut names = BTreeSet::new();
+        if let Some(instance) = self.instance(ty) {
+            names.extend(
+                self.assemblies
+                    .nested_names(instance.id)
+                    .map(str::to_string),
+            );
+        }
+        let hierarchy = self.instance(ty).map(|instance| self.hierarchy(instance));
         for instance in hierarchy.unwrap_or_default() {
             let meta = self.assemblies.meta(instance.id);
             let methods = self.assemblies.def(instance.id).methods.clone();
             let methods = methods
                 .map(|row| meta.method(row))
-                .filter(|method| method.is_public() && !method.is_static());
-            let prefixes = ["set_", "add_", "get_"];
-            names.extend(methods.filter_map(|method| {
-                let name = prefixes
-                    .iter()
-                    .find_map(|prefix| method.name.strip_prefix(prefix));
-                name.map(str::to_string)
-            }));
-            let fields = self.public_fields(&instance, false);
-            names.extend(fields.map(|field| field.name.to_string()));
+                .filter(|method| method.is_public());
+            for method in methods {
+                let prefixes = ["set_", "add_", "get_"].iter();
+                let mut property = prefixes.filter_map(|prefix| method.name.strip_prefix(prefix));
+                names.extend(property.next().map(str::to_string));
+                names.insert(method.name.to_string());
+            }
+            for is_static in [false, true] {
+                let fields = self.public_fields(&instance, is_static);
+                names.extend(fields.map(|field| field.name.to_string()));
+            }
         }
         names
     }

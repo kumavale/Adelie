@@ -16,7 +16,7 @@ use crate::syntax::builder::{
     new_let_node, new_method_call_node, new_semi_node, new_variable_node,
 };
 use crate::syntax::token::Token;
-use crate::utils::distance;
+use crate::utils::similar;
 use std::cell::RefCell;
 use std::collections::HashSet;
 use std::rc::Rc;
@@ -268,15 +268,12 @@ impl<'a> Setting<'_, '_, 'a> {
         let Ok(library) = p.library() else {
             return;
         };
-        let mut similar = (library.property_names(self.ty).into_iter())
-            .filter_map(|other| Some((distance(name, &other)?, other)))
-            .collect::<Vec<_>>();
-        similar.sort();
-        let is_available = |name: &String| {
+        let names = library.member_names(self.ty);
+        let is_available = |name: &&String| {
             self.find(name)
                 .is_some_and(|member| !matches!(member, Member::ReadOnly))
         };
-        if let Some(other) = (similar.into_iter().map(|(_, other)| other)).find(is_available) {
+        if let Some(other) = similar(name, &names).into_iter().find(is_available) {
             at.help(&format!("there is a similar name: `{other}`"));
         }
     }

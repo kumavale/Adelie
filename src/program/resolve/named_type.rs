@@ -5,6 +5,7 @@ use crate::program::Program;
 use crate::program::assoc::AssocItem;
 use crate::program::class::LangType;
 use crate::program::namespace::FOREIGN_MODULE;
+use crate::program::resolve::suggest::NameUse;
 use crate::program::resolve::{Def, NameKind, wrong_arity};
 use crate::program::traits::{StdTrait, TraitDef};
 use crate::program::types::{RRType, Type};
@@ -78,12 +79,12 @@ impl<'a> Program<'a> {
                 ),
                 Err(_) if path.name().is_empty() => (),
                 Err(e) => {
-                    e.report(at, |at, _| {
-                        e0000(
-                            at,
-                            &format!("cannot find the trait `{}` in this scope", path.name()),
-                        )
-                    });
+                    let message = format!("cannot find the trait `{}` in this scope", path.name());
+                    e.report(
+                        at,
+                        |at, _| e0000(at, &message),
+                        || self.suggest_name(path, NameUse::Trait),
+                    );
                     if let Some(name) = path.name().strip_suffix("Assign")
                         && StdTrait::from_name(name).is_some_and(StdTrait::is_operator)
                         && self.traits.iter().all(|tr| tr.name != path.name())
@@ -173,7 +174,19 @@ impl<'a> Program<'a> {
                         self.find_def(path, NameKind::Value),
                         Ok(Def::Constructor(..) | Def::Variant(..))
                     ) => {}
-            Err(e) => e.report(at, |at, _| e0016(at, path.name())),
+            Err(e) => e.report(
+                at,
+                |at, _| e0016(at, path.name()),
+                || {
+                    // `E::A { .. }`のような`enum`の値のこともある
+                    let usage = if *is_inferred {
+                        NameUse::Pattern
+                    } else {
+                        NameUse::Type
+                    };
+                    self.suggest_name(path, usage)
+                },
+            ),
         }
     }
 

@@ -12,6 +12,7 @@ use crate::program::Program;
 use crate::program::callee::{Callee, CalleeCell, DELEGATE_METHOD, Derefs};
 use crate::program::member::VEC_METHODS;
 use crate::program::object::{Object, SymbolTable, ignored_name};
+use crate::program::resolve::suggest::NameUse;
 use crate::program::resolve::wrong_arity;
 use crate::program::traits::StdTrait;
 use crate::program::types::{Float, FnKind, Numeric, RRType, RefKind, Type};
@@ -285,7 +286,7 @@ pub(super) fn typing_method_call(
                 if ident == "drop" && matches!(ty, Type::Owned(_)) {
                     p.at(token)
                         .help("write `drop(x)` to dispose of the value early");
-                } else if let Some(help) = help {
+                } else if let Some(help) = p.suggest_other_method(ty, ident, scope).or(help) {
                     p.at(token).help(&help);
                 } else if p
                     .find_field(ty, ident)
@@ -304,6 +305,8 @@ pub(super) fn typing_method_call(
                     && let Err(message) = p.library()
                 {
                     p.at(token).help(message);
+                } else if let Some(help) = p.suggest_member(ty, ident, NameUse::Call, scope) {
+                    p.at(token).help(&help);
                 }
                 return Err(());
             }

@@ -9,6 +9,7 @@ use crate::error::{Location, Result, e0000, e0012, e0015, e0016, e0017, e0031};
 use crate::program::Program;
 use crate::program::callee::{Callee, CalleeCell, Derefs, VariantCall, VariantCell};
 use crate::program::object::{Object, SymbolTable};
+use crate::program::resolve::suggest::NameUse;
 use crate::program::resolve::{Def, NameKind};
 use crate::program::types::{RRType, Type};
 use crate::syntax::ast::{Access, FieldName, Node, Path, StructBase};
@@ -251,12 +252,13 @@ pub fn check_field_visibility(at: Location, p: &Program, class_name: &str, field
     }
 }
 
-/// `parent_ty`型のフィールドを探す。見つからない場合は、エラーを報告する
+/// `parent_ty`型のフィールドを探す。見つからない場合は、エラーを報告する。`usage`は、フィールドの使い方
 pub(super) fn find_field(
     at: Location,
     p: &Program,
     parent_ty: &Type,
     ident: &str,
+    usage: NameUse,
 ) -> Result<Rc<RefCell<Object>>> {
     check_known(at, parent_ty)?;
     if let Some((owner, field)) = p.find_field(parent_ty, ident) {
@@ -282,6 +284,10 @@ pub(super) fn find_field(
     if !p.variant_names(parent_ty).is_empty() {
         at.help("use `match` to get the fields of the value of an enum");
     }
+    let scope = p.current_mod.borrow().clone();
+    if let Some(help) = p.suggest_member(parent_ty, ident, usage, &scope) {
+        at.help(&help);
+    }
     Err(())
 }
 
@@ -301,7 +307,7 @@ pub(super) fn typing_field(
     let parent_ty = typing_receiver(expr, st, p, derefs, is_not_container)?
         .get_type()
         .auto_deref();
-    let field = find_field(p.at(token), p, &parent_ty, ident)?;
+    let field = find_field(p.at(token), p, &parent_ty, ident, NameUse::Value)?;
     Ok(field.borrow().ty.clone())
 }
 
