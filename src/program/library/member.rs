@@ -250,6 +250,7 @@ impl Library {
         }
         let (count, rest) = read_compressed(signature).ok_or_else(broken)?;
         signature = rest;
+        let init = self.decode_init(id, method, &mut signature);
         let rettype = self.decode(id, arity, &mut signature).map_err(uses)?;
         let params = (0..count)
             .map(|index| {
@@ -344,6 +345,7 @@ impl Library {
             function: None,
             is_external: false,
             lang: None,
+            init,
         };
         Ok(callee.instantiate(type_args))
     }

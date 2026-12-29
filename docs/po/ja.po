@@ -6241,6 +6241,10 @@ msgid "The closure to call. If you do not use the arguments of the event, they c
 msgstr "呼び出すクロージャ。イベントの引数を使わない場合は、`\\|\\| ..`のように省略できます"
 
 #: src/syntax/dotnet-library.md
+msgid "Properties declared with `init` in C# can be set only here. They have no method with the prefix `set_`."
+msgstr "C#で`init`と宣言されているプロパティは、ここでだけ設定できます。`set_`を付けたメソッドは使えません。"
+
+#: src/syntax/dotnet-library.md
 msgid "Because the values can also be objects, you can write the structure of a window as it is. To use a control after that, store it in a variable first."
 msgstr "値にもオブジェクトを書けるので、ウィンドウの構造をそのまま書けます。部品を後で使う場合は、先に変数に入れます。"
 
@@ -6683,8 +6687,8 @@ msgid "Changing `readonly` fields"
 msgstr "`readonly`のフィールドの変更"
 
 #: src/syntax/dotnet-library.md
-msgid "Pointers, multidimensional arrays, `init` accessors, `volatile` fields, static abstract methods, and enums in generic types"
-msgstr "ポインター、多次元配列、`init`アクセサー、`volatile`のフィールド、静的抽象メソッド、ジェネリックな型の中にある列挙型"
+msgid "Pointers, multidimensional arrays, `volatile` fields, static abstract methods, and enums in generic types"
+msgstr "ポインター、多次元配列、`volatile`のフィールド、静的抽象メソッド、ジェネリックな型の中にある列挙型"
 
 #: src/syntax/dotnet-library.md
 msgid "Versions of .NET"

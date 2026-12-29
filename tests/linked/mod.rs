@@ -288,8 +288,8 @@ fn unsupported_members() {
         ),
         ("Members::Unusable::Null;", "Null", "its value is `null`", 1),
         (
-            "Members::Unusable().set_Init(1);",
-            "set_Init",
+            "Members::Unusable().Init(1);",
+            "Init",
             "it uses an `init` accessor",
             21,
         ),
@@ -307,6 +307,37 @@ fn unsupported_members() {
         ),
     ] {
         let message = format!("`{member}` of `Unusable` is not supported yet, because {reason}");
+        check_error(dir, names, stmt, &message, column);
+    }
+}
+
+/// `init`のプロパティは、オブジェクトを作る時にだけ設定できる
+#[test]
+fn init_only_properties() {
+    let names = &["Test-Members"];
+    let dir = &assemble("init_only_properties", names);
+    check_output(
+        dir,
+        names,
+        "use Members::{Area, Person, Student};",
+        "let person = Person { Name: \"a\", Tag: 'x' };
+        println!(\"{} {}\", person.get_Name(), person.get_Tag());
+        let student = Student { Tag: 5, Name: \"b\" };
+        println!(\"{} {}\", student.get_Name(), student.get_Tag());
+        println!(\"{} {}\", Area { Width: 3 }.get_Width(), Area().get_Width());",
+        "a x\nb 5\n3 0\n",
+    );
+    for (stmt, name, column) in [
+        ("let s = Members::Student(); s.set_Tag(1);", "Tag", 31),
+        ("Members::Student { Tag: 1 }.set_Name(\"\");", "Name", 29),
+        (
+            "let p = Members::Person::<i32>(); Members::Person::set_Tag(&p, 1);",
+            "Tag",
+            35,
+        ),
+        ("let mut a = Members::Area(); a.set_Width(1);", "Width", 32),
+    ] {
+        let message = format!("`{name}` can be set only when the object is created");
         check_error(dir, names, stmt, &message, column);
     }
 }

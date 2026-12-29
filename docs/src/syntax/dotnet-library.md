@@ -83,6 +83,8 @@ The names in `{ }` can be the following. They are set in the order in which they
 | Read-only property of a collection | The items to add to it, in `[ ]`                                                                  |
 | Event                              | The closure to call. If you do not use the arguments of the event, they can be omitted: `\|\| ..` |
 
+Properties declared with `init` in C# can be set only here. They have no method with the prefix `set_`.
+
 Because the values can also be objects, you can write the structure of a window as it is. To use a control after that, store it in a variable first.
 
 ```rust
@@ -463,7 +465,7 @@ fn sum(a: string, b: string) -> Result<i32, Exception> {
 - Omitting optional arguments. Write all arguments
 - Inheriting classes, and implementing interfaces
 - Changing `readonly` fields
-- Pointers, multidimensional arrays, `init` accessors, `volatile` fields, static abstract methods, and enums in generic types
+- Pointers, multidimensional arrays, `volatile` fields, static abstract methods, and enums in generic types
 
 ## Versions of .NET
 

@@ -132,9 +132,42 @@
         call instance void [System.Runtime]System.Object::.ctor()
         ret
     }
-    .method public hidebysig specialname instance void modreq([System.Runtime]System.Runtime.CompilerServices.IsExternalInit) set_Init(int32 'value') cil managed { ret }
+    .method public hidebysig specialname instance void modreq([System.Runtime]System.Runtime.CompilerServices.IsExternalInit) Init(int32 'value') cil managed { ret }
     .method public hidebysig static void In(int32& modreq([System.Runtime]System.Runtime.InteropServices.InAttribute) x) cil managed { ret }
     .method public hidebysig static void Const(int32 modopt([System.Runtime]System.Runtime.CompilerServices.IsConst) x) cil managed { ret }
+}
+
+// `init`のプロパティがある型。古い.NETでも使えるライブラリは、印になる型を自分で宣言している
+.class private abstract auto ansi sealed beforefieldinit System.Runtime.CompilerServices.IsExternalInit extends [System.Runtime]System.Object {}
+.class public auto ansi beforefieldinit Members.Person`1<T> extends [System.Runtime]System.Object
+{
+    .field private string name
+    .field private !T tag
+    .method public hidebysig specialname rtspecialname instance void .ctor() cil managed
+    {
+        ldarg.0
+        call instance void [System.Runtime]System.Object::.ctor()
+        ret
+    }
+    .method public hidebysig specialname instance string get_Name() cil managed { ldarg.0 ldfld string class Members.Person`1<!T>::name ret }
+    .method public hidebysig specialname instance void modreq([System.Runtime]System.Runtime.CompilerServices.IsExternalInit) set_Name(string 'value') cil managed { ldarg.0 ldarg.1 stfld string class Members.Person`1<!T>::name ret }
+    .method public hidebysig specialname instance !T get_Tag() cil managed { ldarg.0 ldfld !0 class Members.Person`1<!T>::tag ret }
+    .method public hidebysig specialname instance void modreq(System.Runtime.CompilerServices.IsExternalInit) set_Tag(!T 'value') cil managed { ldarg.0 ldarg.1 stfld !0 class Members.Person`1<!T>::tag ret }
+}
+.class public auto ansi beforefieldinit Members.Student extends class Members.Person`1<int32>
+{
+    .method public hidebysig specialname rtspecialname instance void .ctor() cil managed
+    {
+        ldarg.0
+        call instance void class Members.Person`1<int32>::.ctor()
+        ret
+    }
+}
+.class public sequential ansi sealed beforefieldinit Members.Area extends [System.Runtime]System.ValueType
+{
+    .field private int32 width
+    .method public hidebysig specialname instance int32 get_Width() cil managed { ldarg.0 ldfld int32 Members.Area::width ret }
+    .method public hidebysig specialname instance void modreq(System.Runtime.CompilerServices.IsExternalInit) set_Width(int32 'value') cil managed { ldarg.0 ldarg.1 stfld int32 Members.Area::width ret }
 }
 
 // `System.IDisposable`を実装している型

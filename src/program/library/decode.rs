@@ -1,7 +1,7 @@
 //! メタデータに書かれた型を、Adelieの型にする
 
 use crate::dotnet::assembly::{MAX_NESTING, TypeId, strip_arity};
-use crate::dotnet::metadata::read_compressed;
+use crate::dotnet::metadata::{Method, read_compressed};
 use crate::program::class::ClassKind;
 use crate::program::library::{Library, Result};
 use crate::program::types::{FnKind, MAX_TUPLE_LEN, RRType, RefKind, Type, TypeArgs, TypeParam};
@@ -276,6 +276,30 @@ impl Library {
             }
             _ => Err(broken()),
         }
+    }
+
+    /// `method`が、`init`のプロパティに書き込むメソッドの場合は、戻り値の型の前にある印を読み、印になる型を返す。
+    /// 印は、それぞれのアセンブリで宣言していることもある
+    pub(super) fn decode_init(
+        &self,
+        id: TypeId,
+        method: &Method,
+        signature: &mut &[u8],
+    ) -> Option<Type> {
+        let (0x1F, rest) = signature.split_first().map(|(kind, rest)| (*kind, rest))? else {
+            return None;
+        };
+        let (token, rest) = read_compressed(rest)?;
+        let modifier = self.decode_type_id(id, token)?;
+        if self.assemblies.def(modifier).name != "IsExternalInit"
+            || method.is_static()
+            || !method.name.starts_with("set_")
+        {
+            return None;
+        }
+        let ty = self.type_of(modifier).ok()?;
+        *signature = rest;
+        Some(ty)
     }
 
     /// フィールドの型
