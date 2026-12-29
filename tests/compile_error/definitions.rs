@@ -13,11 +13,33 @@ fn main_function() {
     );
     check(
         "fn main() -> i32 { 1 }",
-        &["`main` can only return `()`", "test.ad:1:14\n"],
+        &[
+            "`main` can only return `()` or `Result<(), E>`",
+            "test.ad:1:14\n",
+        ],
     );
     check(
-        "fn main() -> Result<(), string> { Ok(()) }",
-        &["`main` can only return `()`"],
+        "fn main() -> Result<i32, string> { Ok(1) }",
+        &["`main` can only return `()` or `Result<(), E>`"],
+    );
+    check(
+        "type R = (i32, string); fn main() -> R { (1, \"x\") }",
+        &["`main` can only return `()` or `Result<(), E>`"],
+    );
+    check(
+        "enum E { A(i32) } fn main() -> Result<(), E> { Ok(()) }",
+        &[
+            "the trait `Display` is not implemented for `E`",
+            "test.ad:1:32\n",
+            "help: the error that `main` returns is shown with `Display`",
+        ],
+    );
+    check(
+        "fn main() -> Result<(), string> { println!(1); }",
+        &[
+            "expected `Result<(), string>`, found `()`",
+            "help: write `Ok(())` at the end of the function",
+        ],
     );
 }
 

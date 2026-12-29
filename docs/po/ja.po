@@ -762,10 +762,6 @@ msgid "Slices such as `&[T]`, patterns for arrays, and type parameters for the l
 msgstr "`&[T]`のようなスライスと、配列のパターンと、配列の長さを表す型引数"
 
 #: src/syntax/syntax.md
-msgid "Returning a `Result` from `main`"
-msgstr "`main`から`Result`を返すこと"
-
-#: src/syntax/syntax.md
 msgid "Some features of [traits](trait.md#not-supported-yet), such as `dyn` and traits with type parameters"
 msgstr "[トレイト](trait.md#まだ対応していないこと)の一部。`dyn`や、型引数のあるトレイトなど"
 
@@ -3924,6 +3920,14 @@ msgstr "[クロージャ](closure.md)の中の`?`は、外側の関数ではな�
 #: src/syntax/option-result.md
 msgid "// Some(3)\n"
 msgstr "// Some(3)\n"
+
+#: src/syntax/option-result.md
+msgid "`main` can also return `Result<(), E>`, so you can use `?` in it. If it returns `Err`, the program writes the error to the standard error output, and exits with the exit code `1`. The type of the error must implement [`Display`](standard-trait.md#display)."
+msgstr "`main`も`Result<(), E>`を返せるので、`main`の中でも`?`を使えます。`Err`を返した場合は、エラーを標準エラー出力に書いて、終了コード`1`で終了します。エラーの型は、[`Display`](standard-trait.md#display)を実装している必要があります。"
+
+#: src/syntax/option-result.md
+msgid "\"no_such_file.txt\""
+msgstr "\"no_such_file.txt\""
 
 #: src/syntax/option-result.md
 msgid "This section shows the methods that are used often. See the page of the [standard library](../std/option.html#option) for all of them."

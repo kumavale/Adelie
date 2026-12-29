@@ -27,7 +27,6 @@ The following syntax is not supported yet.
 
 - Tuple structs such as `struct Point(i32, i32);`
 - Slices such as `&[T]`, patterns for arrays, and type parameters for the length of an array
-- Returning a `Result` from `main`
 - Some features of [traits](trait.md#not-supported-yet), such as `dyn` and traits with type parameters
 - `const` in traits, and in the `impl` of a type with type parameters
 

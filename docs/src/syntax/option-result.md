@@ -185,6 +185,18 @@ fn main() {
 }
 ```
 
+`main` can also return `Result<(), E>`, so you can use `?` in it. If it returns `Err`, the program writes the error to the standard error output, and exits with the exit code `1`. The type of the error must implement [`Display`](standard-trait.md#display).
+
+```rust
+use std::{fs, io};
+
+fn main() -> Result<(), io::Error> {
+    let text = fs::read_to_string("no_such_file.txt")?;
+    println!(text);
+    Ok(())
+}
+```
+
 ## Methods
 
 This section shows the methods that are used often. See the page of the [standard library](../std/option.html#option) for all of them.

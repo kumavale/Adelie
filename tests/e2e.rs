@@ -252,6 +252,67 @@ fn check_panic_at(name: &str, stmt: &str, message: &str, position: &str) {
     );
 }
 
+/// `main`が`Err`を返した場合は、エラーを表示して、終了コードが`1`になる
+#[test]
+fn main_result() {
+    let check = |name: &str, source: &str, code: i32, stdout: &str, stderr: &str| {
+        let mut command = compile(name, source);
+        let output = command.stdin(Stdio::null()).output().unwrap();
+        let text = |bytes: &[u8]| String::from_utf8_lossy(bytes).replace("\r\n", "\n");
+        assert_eq!(output.status.code(), Some(code), "{output:?}");
+        assert_eq!(text(&output.stdout), stdout);
+        assert_eq!(text(&output.stderr), stderr);
+    };
+    check(
+        "main_ok",
+        "fn main() -> Result<(), string> { println!(1); Ok(()) }",
+        0,
+        "1\n",
+        "",
+    );
+    let source = r#"
+enum Error { NotFound(string), Stopped }
+type Result = std::result::Result<(), Error>;
+
+impl Display for Error {
+    fn to_string(&self) -> string {
+        match self {
+            Error::NotFound(name) => format!("not found: {name}"),
+            Error::Stopped => "停止しました",
+        }
+    }
+}
+
+struct Guard { name: string }
+impl Drop for Guard { fn drop(&mut self) { println!("drop {}", self.name); } }
+
+fn find(name: string) -> Result { Err(Error::NotFound(name)) }
+fn stop(is_stopped: bool) -> Result { if is_stopped { Err(Error::Stopped) } else { Ok(()) } }
+
+fn main() -> Result {
+    let _guard = Guard { name: "a" };
+    stop(IS_STOPPED)?;
+    find("b")?;
+    println!("not reached");
+    Ok(())
+}
+"#;
+    check(
+        "main_err",
+        &source.replace("IS_STOPPED", "false"),
+        1,
+        "drop a\n",
+        "error: not found: b\n",
+    );
+    check(
+        "main_err_unicode",
+        &source.replace("IS_STOPPED", "true"),
+        1,
+        "drop a\n",
+        "error: 停止しました\n",
+    );
+}
+
 /// 同じスレッドで2回使うと、同じ値への`&mut`が2つできてしまう
 #[test]
 fn panic_mutex() {

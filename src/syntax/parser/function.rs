@@ -102,14 +102,14 @@ impl<'a> Parser<'a> {
         if is_ctor && self.check(TokenKind::RArrow) {
             e0000(self.here(), "`.ctor` cannot have a return type");
         }
-        if self.eat(TokenKind::RArrow)
-            && let Some(ty) = self.parse_return_type(Self::any_type)
-        {
-            if self.is_main_function() && ty.get_type() != Type::Unit {
-                // TODO: std::process::Termination
-                e0000(self.prev(), "`main` can only return `()`");
+        if self.eat(TokenKind::RArrow) {
+            let begin = self.idx;
+            if let Some(ty) = self.parse_return_type(Self::any_type) {
+                if self.is_main_function() {
+                    self.main_rettype = &self.tokens[begin..self.idx];
+                }
+                self.current_fn_mut().rettype = ty;
             }
-            self.current_fn_mut().rettype = ty;
         }
 
         let where_idx = self.idx;

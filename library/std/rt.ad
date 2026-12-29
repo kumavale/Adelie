@@ -26,6 +26,14 @@ pub fn init_console() {
     });
 }
 
+/// `main`が返した`result`。`Err`の場合は、エラーを表示して、終了コードを`1`にする
+pub fn finish_main<T: Display>(result: Result<(), T>) {
+    if let Err(error) = result {
+        eprint("error: " + error.to_string(), true);
+        System::Environment::set_ExitCode(1);
+    }
+}
+
 /// `panic!`の`message`を標準エラー出力に書いて、プログラムを終了する
 pub fn begin_panic(message: string, location: string) -> ! {
     eprint(System::String::Concat("panicked at '", message, "', ", location), true);

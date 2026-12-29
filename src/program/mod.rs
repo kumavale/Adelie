@@ -325,6 +325,11 @@ impl<'a> Program<'a> {
             .for_each(|named_type| self.resolve_type(named_type));
     }
 
+    /// エントリーポイントになる関数。メソッドやモジュールの中の`main`は、普通の関数になる
+    pub fn main(&self) -> Option<Rc<Function<'a>>> {
+        self.namespace.borrow().find_fn("main")
+    }
+
     /// 演算子とマクロを展開したコードなどが使う、標準ライブラリの関数。`path`は、`rt`の中でのパス
     pub fn runtime_fn(&self, path: &str) -> Rc<Function<'a>> {
         let (modules, name) = path.rsplit_once("::").unwrap_or(("", path));

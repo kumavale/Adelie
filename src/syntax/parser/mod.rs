@@ -65,6 +65,8 @@ pub struct Parser<'a> {
     used_outer_names: Vec<OuterName<'a>>,
     /// リテラルではない、配列の長さを計算する定数。全てのファイルを解析した後で計算する
     array_lens: Vec<(ArrayLen, Rc<Function<'a>>)>,
+    /// エントリーポイントの`main`に書いた、戻り値の型
+    main_rettype: &'a [Token],
     current_impl: Option<Impl<'a>>,
     current_class: Vec<String>,
     current_mod: Vec<String>, // `extern`の中の場合は`FOREIGN_MODULE`、`use`か関数があるブロックの中の場合は`block_name`を含む
@@ -170,6 +172,7 @@ impl<'a> Parser<'a> {
             item_blocks: vec![],
             used_outer_names: vec![],
             array_lens: vec![],
+            main_rettype: &[],
             current_impl: None,
             current_class: vec![],
             current_mod: vec![],
