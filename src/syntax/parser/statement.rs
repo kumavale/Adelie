@@ -176,6 +176,9 @@ impl<'a> Parser<'a> {
         {
             self.skip_unsupported_item();
             new_empty_node()
+        } else if self.is_type_alias() {
+            self.skip_unsupported_item();
+            new_empty_node()
         } else {
             // ブロックで終わる式は、`.`か`?`が続かなければ、そこで文が終わる。後ろの`-1`などは、次の文になる
             let err_count = self.errors.borrow().err_count();

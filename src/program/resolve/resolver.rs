@@ -1,6 +1,7 @@
 //! 名前が指すものを、モジュールや`use`をたどって探す
 
 use crate::program::Program;
+use crate::program::alias::{MAX_ALIAS_DEPTH, TOO_DEEP_MESSAGE, TypeAlias};
 use crate::program::class::LangType;
 use crate::program::namespace::{FOREIGN_MODULE, Import, Module, NameSpace, Visibility, is_block};
 use crate::program::object::FindSymbol;
@@ -30,6 +31,8 @@ pub(super) struct Resolver<'p, 'a> {
     p: &'p Program<'a>,
     /// モジュールの中の名前を調べた結果。調べている途中の場合は`Cause::Cyclic`になる
     found: HashMap<(Vec<String>, String, NameKind), Result<Found<'a>>>,
+    /// 指すものを調べている途中の、型の別名
+    followed: Vec<Rc<TypeAlias<'a>>>,
 }
 
 impl<'p, 'a> Resolver<'p, 'a> {
@@ -37,6 +40,7 @@ impl<'p, 'a> Resolver<'p, 'a> {
         Resolver {
             p,
             found: HashMap::new(),
+            followed: vec![],
         }
     }
 
@@ -245,6 +249,45 @@ impl<'p, 'a> Resolver<'p, 'a> {
         }
     }
 
+    /// 別名の別名もたどって、`alias`が指すものを探す
+    fn follow(&mut self, alias: &Rc<TypeAlias<'a>>) -> Result<Def<'a>> {
+        // `type A = A::B;`は、`A`を調べるために`A`を調べる必要がある
+        if self.followed.iter().any(|other| Rc::ptr_eq(other, alias)) {
+            return Err(Cause::Other(alias.cyclic_message()));
+        }
+        if self.followed.len() >= MAX_ALIAS_DEPTH {
+            return Err(Cause::Other(TOO_DEEP_MESSAGE.to_string()));
+        }
+        let Some((path, args)) = alias.target() else {
+            return Err(Cause::NotFound(Some(alias.ty.get_type().to_string())));
+        };
+        self.followed.push(Rc::clone(alias));
+        let found = self
+            .resolve(path, NameKind::Type)
+            .and_then(|found| match found.def {
+                Def::Alias(alias) => self.follow(&alias),
+                Def::LibraryType(mut types) => {
+                    types.retain(|ty| ty.arity() == args.len());
+                    if types.is_empty() {
+                        return Err(Cause::NotFound(None));
+                    }
+                    Ok(Def::LibraryType(types))
+                }
+                def => Ok(def),
+            });
+        self.followed.pop();
+        found
+    }
+
+    /// `alias`が指す型が、`use`で値を取り込める`enum`か
+    pub(super) fn is_enum_alias(&mut self, alias: &Rc<TypeAlias<'a>>) -> bool {
+        match self.follow(alias) {
+            Ok(Def::Enum(_)) => true,
+            Ok(Def::Class(cl)) => cl.borrow().variants.is_some(),
+            _ => false,
+        }
+    }
+
     /// `def`の中にある`name`
     fn find_member(&mut self, def: &Def<'a>, name: &str, kind: NameKind) -> Result<Found<'a>> {
         match (def, kind) {
@@ -271,6 +314,10 @@ impl<'p, 'a> Resolver<'p, 'a> {
                 found => found,
             },
             (Def::Namespace(namespace), _) => self.find_in_library(namespace, name, kind),
+            (Def::Alias(alias), _) => {
+                let def = self.follow(alias)?;
+                self.find_member(&def, name, kind)
+            }
             (Def::Class(cl), NameKind::Value)
                 if let Some(lang) = cl.borrow().lang
                     && lang.functions().contains(&name) =>

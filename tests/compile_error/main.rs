@@ -41,6 +41,7 @@ mod struct_fields;
 mod syntax;
 mod traits;
 mod tuple;
+mod type_alias;
 mod type_size;
 mod types;
 mod unused;

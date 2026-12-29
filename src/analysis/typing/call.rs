@@ -415,7 +415,7 @@ pub(super) fn typing_call(
         Ok(Def::LangFn(lang)) => return typing_lang_new(token, st, p, lang, path, args, callee),
         Ok(def @ (Def::Constructor(..) | Def::Variant(..))) => {
             let constructor =
-                find_constructor(p.at(token), path, &def, Some(Delimiter::Parenthesis))?;
+                find_constructor(p.at(token), p, path, &def, Some(Delimiter::Parenthesis))?;
             return typing_constructor(token, st, p, path, constructor, args, callee);
         }
         Ok(Def::Fn(func) | Def::AssociatedFn(_, func)) if func.is_const => {

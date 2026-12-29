@@ -40,6 +40,7 @@ pub enum ItemKind {
     Trait,
     Function,
     Constant,
+    Alias,
     Primitive,
 }
 
@@ -424,6 +425,21 @@ impl<'s> Extractor<'s> {
             if is_pub {
                 module.items.push(constant.into_item(ItemKind::Constant));
             }
+            return;
+        }
+        if self.name(keyword) == "type" {
+            let name = self.name(keyword + 1);
+            let end = self.skip_past(TokenKind::Semi);
+            if !is_pub {
+                self.found.private_names.insert(name);
+                return;
+            }
+            let alias = Function {
+                name,
+                docs,
+                declaration: self.text(vis..end) + ";",
+            };
+            module.items.push(alias.into_item(ItemKind::Alias));
             return;
         }
         let TokenKind::Keyword(kind) = self.kind() else {

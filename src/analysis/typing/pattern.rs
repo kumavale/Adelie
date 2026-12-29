@@ -359,7 +359,8 @@ fn find_constructor(
                     cl.variants.as_ref().unwrap()[index].delimiter,
                     delimiter,
                 )?;
-                let constructor = Program::constructor(path, &cl, index)
+                let constructor = p
+                    .constructor(path, &cl, index)
                     .map_err(|message| e0000(at, &message))?;
                 return Ok((Constructor::Variant(index), constructor.rettype));
             }
@@ -375,6 +376,15 @@ fn find_constructor(
             }
             Def::LibraryType(types) if types[0].is_valuetype() => {
                 (Constructor::Struct, instantiate(at, path, &types[0])?)
+            }
+            Def::Alias(alias)
+                if let ty = alias.ty.get_type()
+                    && p.variant_names(&ty).is_empty()
+                    && p.struct_fields(&ty).is_some() =>
+            {
+                check_arity(at, path, alias.generics.len())?;
+                let ty = alias.instantiate(path.generics_from_end(0));
+                (Constructor::Struct, RRType::new(ty))
             }
             def => {
                 e0000(
@@ -407,17 +417,25 @@ pub fn name_without_args(ty: &Type) -> String {
     name.split('<').next().unwrap_or(&name).to_string()
 }
 
+/// `path`の最後の名前に型引数を書いた場合は、`count`個かを調べる
+fn check_arity(at: Location, path: &Path, count: usize) -> Result<()> {
+    match path.generics_from_end(0) {
+        Some(args) if args.len() != count => {
+            e0000(at, &wrong_arity(path.name(), &[count], args.len()));
+            Err(())
+        }
+        _ => Ok(()),
+    }
+}
+
 /// `path`に型引数を書いた場合はそれを使い、書いていない場合は型推論で決める
 fn instantiate(at: Location, path: &Path, ty: &Type) -> Result<RRType> {
     let count = ty.type_args().len();
+    check_arity(at, path, count)?;
     let args = path
         .generics_from_end(0)
         .cloned()
         .unwrap_or_else(|| (0..count).map(|_| RRType::new(Type::Unknown)).collect());
-    if args.len() != count {
-        e0000(at, &wrong_arity(path.name(), &[count], args.len()));
-        return Err(());
-    }
     Ok(RRType::new(ty.substitute(TypeArgs {
         of_type: &args,
         of_method: &[],

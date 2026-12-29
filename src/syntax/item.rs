@@ -1,5 +1,6 @@
 //! 構文木の、関数や型などの項目
 
+use crate::program::alias::TypeAlias;
 use crate::program::class::{Class, EnumDef};
 use crate::program::function::Function;
 use crate::program::namespace::Visibility;
@@ -85,6 +86,10 @@ pub enum ItemKind<'a> {
     ///
     /// E.g., `trait Foo { .. }`.
     Trait(TraitDef<'a>),
+    /// A type alias (`type`).
+    ///
+    /// E.g., `type Foo<A> = Bar<A>;`.
+    Alias(TypeAlias<'a>),
     /// An implementation.
     ///
     /// E.g., `impl<A> Foo<A> { .. }` or `impl<A> Trait for Foo<A> { .. }`.

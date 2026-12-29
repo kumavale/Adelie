@@ -1,5 +1,6 @@
 //! プログラムにある、型や関数などの情報
 
+pub mod alias;
 pub mod assoc;
 pub mod callee;
 pub mod class;
@@ -26,6 +27,7 @@ use crate::codegen::unit::Adapter;
 use crate::dotnet::assembly::{LinkedAssembly, load_linked};
 use crate::embed::Resource;
 use crate::error::{Errors, Location, e0000, e0012};
+use crate::program::alias::TypeAlias;
 use crate::program::callee::{Callee, Projection};
 use crate::program::class::{Class, ClassKind, EnumDef, Impl};
 use crate::program::constant::Constant;
@@ -134,6 +136,10 @@ pub struct Program<'a> {
     /// `enum`の`impl`と、標準ライブラリにある、言語に組み込まれている型の`impl`
     pub extensions: Vec<Impl<'a>>,
     pub traits: Vec<Rc<TraitDef<'a>>>,
+    /// 全てのモジュールの、型の別名
+    pub aliases: Vec<Rc<TypeAlias<'a>>>,
+    /// 調べている途中の別名の数
+    alias_depth: Cell<usize>,
     pub trait_impls: Vec<Rc<TraitImpl<'a>>>,
     /// 型検査とコード生成をしている関数で成り立つ、型引数の条件
     pub bounds: RefCell<Vec<Bound>>,
@@ -200,6 +206,8 @@ impl<'a> Program<'a> {
             library: OnceCell::new(),
             extensions: vec![],
             traits: vec![],
+            aliases: vec![],
+            alias_depth: Cell::new(0),
             trait_impls: vec![],
             bounds: RefCell::new(vec![]),
             takes_self_value: Cell::new(false),

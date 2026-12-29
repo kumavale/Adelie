@@ -1,5 +1,6 @@
 //! 構文解析
 
+mod alias;
 mod assign;
 pub mod attribute;
 mod condition;
@@ -256,6 +257,7 @@ impl<'a> Parser<'a> {
             .iter()
             .chain(&std_traits)
             .for_each(|named_type| program.resolve_type(named_type));
+        program.check_aliases();
         program.complete_bounds();
         self.check_impls();
         self.check_variable_names(&program);

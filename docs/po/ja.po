@@ -714,6 +714,10 @@ msgid "[Constants](variable.md#constants) must have names in uppercase, and cann
 msgstr "[定数](variable.md#定数)の名前は大文字にする必要があり、値には関数の呼び出しを書けません。配列などの入った定数は、`&mut`を使っても変更できません。`static`はありません。"
 
 #: src/syntax/syntax.md
+msgid "[Type aliases](data-types.md#type-aliases) cannot be declared in functions, and `impl` cannot be written for them."
+msgstr "[型の別名](data-types.md#型の別名)は、関数の中には宣言できません。別名に対して`impl`を書くこともできません。"
+
+#: src/syntax/syntax.md
 msgid "There are no labeled blocks. Use `loop` with [`break 'name value;`](control.md#while-and-loop) instead."
 msgstr "ラベルの付いたブロックはありません。代わりに、`loop`と[`break 'name value;`](control.md#whileとloop)を使います。"
 
@@ -1833,6 +1837,18 @@ msgstr "\"1.5\""
 msgid "See [`std::str`](../std/str.html) for the strings that can be converted, and how to convert strings to your own types."
 msgstr "変換できる文字列と、自分で定義した型に変換する方法は、[`std::str`](../std/str.html)を参照してください。"
 
+#: src/syntax/data-types.md
+msgid "Type aliases"
+msgstr "型の別名"
+
+#: src/syntax/data-types.md
+msgid "`type` gives another name to a type. Use it to give a short name to a long type, or to explain what the values are."
+msgstr "`type`で、型に別の名前を付けられます。長い型に短い名前を付けたり、何を表す値なのかを説明したりするために使います。"
+
+#: src/syntax/data-types.md
+msgid "\"math\""
+msgstr "\"math\""
+
 #: src/syntax/variable.md
 msgid "Declaration and assignment"
 msgstr "宣言と代入"
@@ -2449,6 +2465,7 @@ msgstr ""
 "プログラムを終了する場合など、呼び出し元に戻らない関数の戻り値は、「`!`」と書きます。  \n"
 "どの型の値が必要な場所でも呼び出すことができます。"
 
+#: src/syntax/data-types.md
 #: src/syntax/variable.md
 #: src/syntax/function.md
 #: src/syntax/closure.md
@@ -3021,9 +3038,30 @@ msgstr "参照先の変数がなくなった後は、参照を使えません。
 msgid "// `first` is not used anymore\n"
 msgstr "// `first`は、もう使わない\n"
 
+#: src/syntax/data-types.md
 #: src/syntax/ownership.md
 msgid "// 2 1\n"
 msgstr "// 2 1\n"
+
+#: src/syntax/data-types.md
+msgid "The alias is the same type as the original one, not a new type. You can assign the values to each other, and use the alias to call the functions and write the variants, as in `Scores::new()`. If you want to distinguish the types, define a [struct](struct.md)."
+msgstr "別名は、新しい型ではなく、元の型と同じ型を表します。値を互いに代入でき、`Scores::new()`のように、関数の呼び出しや列挙型の値にも使えます。型を区別する場合は、[構造体](struct.md)を定義してください。"
+
+#: src/syntax/data-types.md
+msgid "As with structs, aliases can have type parameters, but not their bounds. Write `pub` to use the alias in other [modules](module.md), and import it with `use`."
+msgstr "構造体と同じように、型引数を付けられますが、型引数の条件は書けません。他の[モジュール](module.md)から使う場合は、`pub`を付けて、`use`で取り込みます。"
+
+#: src/syntax/data-types.md
+msgid "A reference cannot be an alias. Write `&` where you use the alias."
+msgstr "参照の別名は宣言できません。別名を使う場所で`&`を書いてください。"
+
+#: src/syntax/data-types.md
+msgid "`impl` must be written for the original type."
+msgstr "`impl`は、元の型に対して書きます。"
+
+#: src/syntax/data-types.md
+msgid "An alias cannot refer to itself. To define a type that contains itself, use a struct or an enum."
+msgstr "別名は、自分自身を参照できません。自分自身を含む型を定義する場合は、構造体か列挙型を使います。"
 
 #: src/syntax/ownership.md
 msgid "You can use references to different fields at the same time, such as `&mut p.x` and `&mut p.y`. The elements of an array or a `Vec` are not distinguished, so you cannot use `&mut v[0]` and `&mut v[1]` at the same time."

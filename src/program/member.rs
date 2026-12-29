@@ -248,24 +248,14 @@ impl<'a> Program<'a> {
         Ok(methods)
     }
 
-    /// `path`が、`owner`型に属するものを指す場合の、`owner`型の型引数。書いていない場合は、型推論で決める
-    pub fn owner_args(path: &ItemPath, owner: &Type) -> Vec<RRType> {
-        let inferred = || {
-            std::iter::repeat_with(|| RRType::new(Type::Unknown))
-                .take(owner.arity())
-                .collect()
-        };
-        path.generics_from_end(1).cloned().unwrap_or_else(inferred)
-    }
-
     /// `path`が指す、`cl`の`index`番目の値を作る関数。型引数の数が誤っている場合は、その説明を返す
-    pub fn constructor(path: &ItemPath, cl: &Class, index: usize) -> Result<Callee, String> {
+    pub fn constructor(&self, path: &ItemPath, cl: &Class, index: usize) -> Result<Callee, String> {
         let ty = cl.ty();
         // `Option::<i32>::None`と`None::<i32>`のどちらでも、型の型引数になる
         let args = path
             .generics_from_end(0)
             .cloned()
-            .unwrap_or_else(|| Self::owner_args(path, &ty));
+            .unwrap_or_else(|| self.owner_args(path, &ty));
         if args.len() != cl.generics.len() {
             return Err(wrong_arity(path.name(), &[cl.generics.len()], args.len()));
         }
@@ -284,7 +274,7 @@ impl<'a> Program<'a> {
         Some(match def {
             Def::Fn(func) if func.extends_elements() => {
                 let ty = func.extends.as_ref().unwrap();
-                let args = Self::owner_args(path, ty);
+                let args = self.owner_args(path, ty);
                 let owner = ty.substitute(TypeArgs {
                     of_type: &[],
                     of_method: &args,
@@ -293,7 +283,7 @@ impl<'a> Program<'a> {
             }
             Def::Fn(func) => vec![Callee::new(func, func.extends.clone())],
             Def::Constructor(cl, index) => {
-                vec![Self::constructor(path, &cl.borrow(), *index).ok()?]
+                vec![self.constructor(path, &cl.borrow(), *index).ok()?]
             }
             Def::TraitFn(tr, func, self_ty) => {
                 let self_ty = self_ty
@@ -303,11 +293,11 @@ impl<'a> Program<'a> {
             }
             Def::AssociatedFn(cl, func) => {
                 let ty = cl.borrow().ty();
-                let args = Self::owner_args(path, &ty);
+                let args = self.owner_args(path, &ty);
                 vec![Callee::new(func, Some(ty.instantiate(&args)))]
             }
             Def::LibraryFn(ty, name) => {
-                let args = Self::owner_args(path, ty);
+                let args = self.owner_args(path, ty);
                 self.library()
                     .unwrap()
                     .find_functions(&ty.instantiate(&args), name)

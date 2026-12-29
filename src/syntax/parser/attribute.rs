@@ -74,6 +74,8 @@ impl<'a> Parser<'a> {
                 self.prev().help("declare it outside");
             }
             ItemKind::Fn(Box::new(self.parse_item_const()))
+        } else if self.is_type_alias() {
+            ItemKind::Alias(self.parse_item_type())
         } else if self.eat_keyword(Keyword::Struct) {
             ItemKind::Class(self.parse_item_class(ClassKind::Struct))
         } else if self.eat_keyword(Keyword::Class) {

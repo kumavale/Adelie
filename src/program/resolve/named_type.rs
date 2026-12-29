@@ -12,7 +12,7 @@ use crate::syntax::ast::Path as ItemPath;
 use crate::syntax::token::Token;
 
 /// 名前で指定した型。後から定義される場合もあるので、解析が終わってから、名前が示す型に置き換える
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct NamedType<'a> {
     pub ty: RRType,
     /// 型ではなく、`T: Show`などの条件に書いたトレイトか
@@ -39,7 +39,7 @@ impl<'a> Program<'a> {
             assoc,
             is_inferred,
             token,
-        }: &NamedType,
+        }: &NamedType<'a>,
     ) {
         let at = self.at(token);
         let def = self.resolve(path, NameKind::Type);
@@ -126,6 +126,20 @@ impl<'a> Program<'a> {
                 check_args();
             }
             Ok(Def::Enum(ed)) => ty.set_type(ed.ty()),
+            Ok(Def::Alias(alias)) => {
+                self.resolve_alias(&alias);
+                // 別名が表す型は、所有するかが既に決まっている
+                let found = alias.instantiate(Some(&args));
+                check_args();
+                if found.is_too_large() {
+                    return e0000(at, &format!("the type `{}` is too large", path.name()));
+                }
+                ty.set_type(if is_foreign_item {
+                    found.into_foreign_arg()
+                } else {
+                    found
+                });
+            }
             Ok(Def::LibraryType(types)) => {
                 let library_ty = types
                     .into_iter()

@@ -20,6 +20,7 @@ use std::rc::Rc;
 /// `def`の`enum`の値を作る関数。`delimiter`は、フィールドを囲んだ括弧
 pub(super) fn find_constructor(
     at: Location,
+    p: &Program,
     path: &Path,
     def: &Def,
     delimiter: Option<Delimiter>,
@@ -35,7 +36,8 @@ pub(super) fn find_constructor(
         cl.variants.as_ref().unwrap()[*index].delimiter,
         delimiter,
     )?;
-    Program::constructor(path, &cl, *index).map_err(|message| e0000(at, &message))
+    p.constructor(path, &cl, *index)
+        .map_err(|message| e0000(at, &message))
 }
 
 /// `E::A(..)`
@@ -84,7 +86,7 @@ fn typing_variant(
     values: Vec<Node>,
     constructor: &VariantCell,
 ) -> Result<RRType> {
-    let callee = find_constructor(p.at(token), path, def, Some(Delimiter::Brace))?;
+    let callee = find_constructor(p.at(token), p, path, def, Some(Delimiter::Brace))?;
     let Def::Constructor(cl, index) = def else {
         return Err(());
     };

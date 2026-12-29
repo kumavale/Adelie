@@ -635,3 +635,43 @@ assert_eq!("1.5".parse::<f64>(), Ok(1.5));
 
 See [`std::str`](../std/str.html) for the strings that can be converted, and how to convert strings to your own types.
 
+## Type aliases
+
+`type` gives another name to a type. Use it to give a short name to a long type, or to explain what the values are.
+
+```rust
+use std::collections::HashMap;
+
+type Scores = HashMap<string, Vec<i32>>;
+type Callback = fn(i32) -> bool;
+type Pair<T> = (T, T);
+
+fn swap<T>(pair: Pair<T>) -> Pair<T> {
+    (pair.1, pair.0)
+}
+
+fn count(scores: &Scores, name: string, is_counted: Callback) -> i32 {
+    let mut count = 0;
+    for score in &scores[&name] {
+        if is_counted(*score) {
+            count += 1;
+        }
+    }
+    count
+}
+
+fn main() {
+    let mut scores = Scores::new();
+    scores.insert("math", Vec::from([90, 60, 80]));
+    println!(count(&scores, "math", |score| score >= 70));  // 2
+    let (a, b) = swap((1, 2));
+    println!("{a} {b}");  // 2 1
+}
+```
+
+The alias is the same type as the original one, not a new type. You can assign the values to each other, and use the alias to call the functions and write the variants, as in `Scores::new()`. If you want to distinguish the types, define a [struct](struct.md).
+
+- As with structs, aliases can have type parameters, but not their bounds. Write `pub` to use the alias in other [modules](module.md), and import it with `use`.
+- A reference cannot be an alias. Write `&` where you use the alias.
+- `impl` must be written for the original type.
+- An alias cannot refer to itself. To define a type that contains itself, use a struct or an enum.

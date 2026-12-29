@@ -124,6 +124,7 @@ e2e_tests! {
     traits,
     try_op,
     tuple,
+    type_alias,
     type_inference,
     unary,
     unit,

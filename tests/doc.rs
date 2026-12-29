@@ -417,6 +417,31 @@ Not in the table"
     );
 }
 
+/// 型の別名
+#[test]
+fn type_aliases() {
+    let source = r#"
+use std::collections::HashMap;
+/// Names and scores
+pub type Scores<T> = HashMap<string, T>;
+type Hidden = i32;
+/// Not shown
+impl Clone for Hidden { fn clone(&self) -> Self { 1 } }
+"#;
+    assert_eq!(
+        index("type_aliases", source),
+        "# main
+
+## `Scores`
+
+```rust,ignore
+pub type Scores<T> = HashMap<string, T>;
+```
+
+Names and scores"
+    );
+}
+
 /// 定数。長い値は省略する
 #[test]
 fn constants() {

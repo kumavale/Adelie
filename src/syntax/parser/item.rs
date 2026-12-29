@@ -14,6 +14,7 @@
 //!   | Struct
 //!   | Enum
 //!   | Trait
+//!   | TypeAlias
 //!   | Implementation
 //!   | UseDeclaration
 //!   )

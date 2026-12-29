@@ -316,7 +316,7 @@ impl<'a> Parser<'a> {
         declared
     }
 
-    /// 構造体か`enum`の型引数。`kind`は、エラーに表示する、型の種類
+    /// 構造体か`enum`、型の別名の型引数。`kind`は、エラーに表示する、型の種類
     pub(super) fn parse_type_generics(&mut self, name: &str, kind: &str) -> Vec<TypeParam> {
         let begin = self.idx;
         let (generics, bounds) = self.parse_generic_params(false, vec![]);
@@ -326,9 +326,11 @@ impl<'a> Parser<'a> {
                 self.at(begin..self.idx),
                 &format!("bounds are not allowed for {kind}"),
             );
-            self.prev().help(&format!(
-                "write them on `impl`, such as `impl<T: Show> {name}<T>`"
-            ));
+            self.prev().help(&if kind == "a type alias" {
+                "write them on the functions that use the type".to_string()
+            } else {
+                format!("write them on `impl`, such as `impl<T: Show> {name}<T>`")
+            });
         }
         generics
     }

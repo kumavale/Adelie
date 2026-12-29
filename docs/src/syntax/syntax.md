@@ -13,6 +13,7 @@ The syntax of Adelie is based on Rust. The main differences from Rust are as fol
 - An [`Iterator`](iterator.md) cannot return references. `v.iter()` copies the elements.
 - [`HashMap`](../std/collections.html#hashmap) keeps the order in which the keys were added. Use `get_or_insert` instead of `entry`.
 - [Constants](variable.md#constants) must have names in uppercase, and cannot call functions. A constant that contains an array and so on cannot be changed even through `&mut`. There is no `static`.
+- [Type aliases](data-types.md#type-aliases) cannot be declared in functions, and `impl` cannot be written for them.
 - There are no labeled blocks. Use `loop` with [`break 'name value;`](control.md#while-and-loop) instead.
 - There are no byte strings such as `b"abc"`. `b'a'` can be used.
 - [Arrays](data-types.md#array-type) are moved even if their elements are `Copy`.

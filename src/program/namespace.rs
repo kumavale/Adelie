@@ -1,5 +1,6 @@
 //! モジュールと、見える範囲
 
+use crate::program::alias::TypeAlias;
 use crate::program::class::{Class, EnumDef};
 use crate::program::function::Function;
 use crate::program::resolve::{Def, NameKind};
@@ -75,6 +76,7 @@ pub struct NameSpace<'a> {
     pub classes: Vec<Rc<RefCell<Class<'a>>>>,
     pub enums: Vec<Rc<EnumDef>>,
     pub traits: Vec<Rc<TraitDef<'a>>>,
+    pub aliases: Vec<Rc<TypeAlias<'a>>>,
     pub functions: Vec<Rc<Function<'a>>>,
     pub imports: Vec<Import<'a>>,
     pub is_foreign: bool,
@@ -97,6 +99,7 @@ impl<'a> NameSpace<'a> {
             classes: vec![],
             enums: vec![],
             traits: vec![],
+            aliases: vec![],
             functions: vec![],
             imports: vec![],
             is_foreign: false,
@@ -112,7 +115,8 @@ impl<'a> NameSpace<'a> {
                 .map(Def::Module)
                 .or_else(|| self.find_class(name).map(Def::Class))
                 .or_else(|| self.find_enum(name).map(Def::Enum))
-                .or_else(|| self.find_trait(name).map(Def::Trait)),
+                .or_else(|| self.find_trait(name).map(Def::Trait))
+                .or_else(|| self.find_alias(name).map(Def::Alias)),
             NameKind::Value => self.find_fn(name).map(Def::Fn),
         }
     }
@@ -133,6 +137,13 @@ impl<'a> NameSpace<'a> {
 
     pub fn find_trait(&self, name: &str) -> Option<Rc<TraitDef<'a>>> {
         self.traits
+            .iter()
+            .find(|item| item.name == name)
+            .map(Rc::clone)
+    }
+
+    pub fn find_alias(&self, name: &str) -> Option<Rc<TypeAlias<'a>>> {
+        self.aliases
             .iter()
             .find(|item| item.name == name)
             .map(Rc::clone)

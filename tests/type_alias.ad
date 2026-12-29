@@ -1,0 +1,166 @@
+// 型の別名
+
+use m::{Shape, Table as Names};
+use std::collections::HashMap;
+use System::Collections::Generic::Queue;
+use System::Text::StringBuilder;
+
+type Id = i32;
+type IdPair = Pair<Id>;
+type Pair<T> = (T, T);
+type Scores = HashMap<string, Vec<Id>>;
+type Callback = fn(&Point, i32) -> i32;
+type Row = [Id; WIDTH];
+type Grid = Vec<Row>;
+type MaybeError<T> = Result<T, string>;
+// 宣言の順番は関係ない
+type Later = Earlier;
+type Earlier = Vec<Pair<Id>>;
+type Swapped<A, B> = Two<B, A>;
+type Color = Rgb;
+type Position = Point;
+type Maybe<T> = Option<T>;
+type Heap<T> = Box<T>;
+// .NETの型
+type Builder = StringBuilder;
+type Ids = Queue<Id>;
+type Day = System::DayOfWeek;
+type Math = System::Math;
+
+const WIDTH: i32 = 3;
+
+struct Two<A, B> { a: A, b: B }
+
+impl<A, B> Two<A, B> {
+    fn new(a: A, b: B) -> Self { Two { a, b } }
+}
+
+struct Point { x: i32, y: i32 }
+
+impl Point {
+    const ORIGIN: Position = Position { x: 0, y: 0 };
+    fn new(x: i32, y: i32) -> Self { Point { x, y } }
+    fn sum(&self) -> i32 { self.x + self.y }
+}
+
+struct Button { on_click: Callback }
+
+#[derive(Copy, Debug, Eq)]
+enum Rgb { Red, Green, Blue }
+
+mod m {
+    pub type Shape = super::inner::Shape;
+    pub type Table<V> = std::collections::HashMap<string, V>;
+}
+
+mod inner {
+    pub enum Shape { Circle(f64), Rect { w: f64, h: f64 }, Empty }
+}
+
+mod variants {
+    use super::m::Shape::*;
+
+    pub fn unit() -> super::Shape { Rect { w: 1.0, h: 1.0 } }
+}
+
+trait Area { fn area(&self) -> f64; }
+
+impl Area for Shape {
+    fn area(&self) -> f64 {
+        match self {
+            Shape::Circle(r) => *r * *r * 3.0,
+            Shape::Rect { w, h } => *w * *h,
+            Self::Empty => 0.0,
+        }
+    }
+}
+
+trait Total {
+    fn total(&self) -> i32;
+    fn zero() -> Self;
+}
+
+impl Total for Pair<Id> {
+    fn total(&self) -> i32 { self.0 + self.1 }
+    fn zero() -> Self { (0, 0) }
+}
+
+fn parse(s: string) -> MaybeError<Id> {
+    if s == "" { Err("empty") } else { Ok(s.len()) }
+}
+
+fn parse_twice(s: string) -> MaybeError<Pair<Id>> {
+    let n = parse(s)?;
+    Ok((n, n))
+}
+
+fn first<T: Copy>(pair: Pair<T>) -> T { pair.0 }
+
+fn sum(grid: &Grid) -> Id {
+    let mut total = 0;
+    for row in grid {
+        for n in row { total += *n; }
+    }
+    total
+}
+
+fn name(color: Color) -> string {
+    match color {
+        Color::Red => "red",
+        Rgb::Green => "green",
+        Color::Blue => "blue",
+    }
+}
+
+fn main() {
+    let mut scores = Scores::new();
+    scores.insert("a", Vec::from([1, 2]));
+    assert_eq!((1, 2), (scores.len(), scores[&"a"].len()));
+    let button = Button { on_click: |p, n| p.sum() * n };
+    assert_eq!(9, (button.on_click)(&Point::new(1, 2), 3));
+    assert_eq!((3, "empty"), (parse("abc").unwrap(), parse("").unwrap_err()));
+    assert_eq!((2, 2), parse_twice("ab").unwrap());
+    assert_eq!((1, "x"), (first((1, 2)), first(("x", "y"))));
+    let grid: Grid = Vec::from([[1; WIDTH], [2; WIDTH]]);
+    assert_eq!(9, sum(&grid));
+    let mut later = Later::new();
+    later.push((1, 2));
+    assert_eq!(2, later[0].1);
+
+    // 型引数は、別名が指す型のものに置き換わる
+    let swapped: Swapped<string, i32> = Two::new(1, "one");
+    assert_eq!((1, "one"), (swapped.a, swapped.b));
+    let swapped = Swapped::<string, i32>::new(2, "two");
+    assert_eq!((2, "two"), (swapped.a, swapped.b));
+    let Swapped::<bool, i32> { a, b } = Swapped::<bool, i32> { a: 3, b: true };
+    assert_eq!((3, true), (a, b));
+    let mut names = Names::<bool>::new();
+    names.insert("x", true);
+    assert_eq!(Some(true), names.get(&"x"));
+    assert!(Maybe::<i32>::None.is_none());
+    assert_eq!(5, Maybe::Some(5).unwrap());
+    assert_eq!(6, *Heap::new(6));
+
+    // 型に属する関数、定数、`enum`の値
+    let p = Position { x: 1, y: 2 };
+    let Position { x, .. } = p;
+    assert_eq!((1, 3, 0), (x, Position::sum(&p), Position::ORIGIN.x));
+    assert_eq!(("red", "green", "blue"), (name(Color::Red), name(Rgb::Green), name(Color::Blue)));
+    assert_eq!((3.0, 0.0, 1.0), (Shape::Circle(1.0).area(), Shape::Empty.area(), variants::unit().area()));
+    assert_eq!(7, IdPair::zero().total() + (3, 4).total());
+    assert_eq!(2147483647, Id::MAX);
+
+    // .NETの型
+    let mut builder = Builder::.ctor();
+    builder.Append("built");
+    assert_eq!("built", builder.ToString());
+    let mut ids = Ids::.ctor();
+    ids.Enqueue(4);
+    assert_eq!(4, ids.Dequeue());
+    assert!(matches!(Day::Monday, Day::Monday));
+    assert_eq!(2, Math::Max(1, 2));
+
+    // `type`は予約語ではない
+    let type = 5;
+    assert_eq!(6, type + 1);
+}

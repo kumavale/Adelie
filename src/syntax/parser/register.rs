@@ -240,6 +240,14 @@ impl<'a> Parser<'a> {
                         types[0]
                     ),
                 ),
+                Ok(Def::Alias(alias)) => {
+                    let name = &alias.name;
+                    e0000(
+                        at,
+                        &format!("cannot write `impl` for the type alias `{name}`"),
+                    );
+                    at.help("write the name of the type itself");
+                }
                 // 型が見つからない場合のエラーは、`Program::resolve_type`で報告する
                 _ => (),
             }
@@ -305,6 +313,15 @@ impl<'a> Parser<'a> {
                 let tr = Rc::new(tr);
                 ns.traits.push(Rc::clone(&tr));
                 program.traits.push(tr);
+            }
+            ItemKind::Alias(mut alias) => {
+                alias.vis = item.vis;
+                if ns.find_item(&alias.name, NameKind::Type).is_some() {
+                    report_duplicated(&alias.name);
+                }
+                let alias = Rc::new(alias);
+                ns.aliases.push(Rc::clone(&alias));
+                program.aliases.push(alias);
             }
             ItemKind::Impl | ItemKind::Use => (),
             ItemKind::Mod(name, items) => {
