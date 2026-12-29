@@ -1,5 +1,7 @@
-use std::fs::{self, File};
+use std::fs::{self, File, TempDir};
 use std::io::{Error, ErrorKind};
+use std::path;
+use std::time::{DateTime, Duration};
 use System::IO::{FileAccess, FileMode, FileShare, FileStream, Path, StreamReader};
 
 fn main() {
@@ -23,6 +25,130 @@ fn run(dir: string) -> Result<(), Error> {
     failed_write(Path::Combine(dir, "failed.txt"))?;
     closed(Path::Combine(dir, "closed.txt"))?;
     failures(dir)?;
+    bytes(Path::Combine(dir, "bytes.bin"))?;
+    directories(Path::Combine(dir, "directories"))?;
+    links(Path::Combine(dir, "links"))?;
+    metadata(Path::Combine(dir, "metadata"))?;
+    temp_dir()
+}
+
+fn bytes(path: string) -> Result<(), Error> {
+    let bytes = Vec::from([0u8, 255, 239, 187, 191, 13, 10]);
+    fs::write_bytes(path, &bytes)?;
+    assert!(fs::read_bytes(path)? == bytes);
+    fs::write_bytes(path, &Vec::new())?;
+    assert_eq!(fs::read_bytes(path)?.len(), 0);
+    fs::write(path, "é")?;
+    assert!(fs::read_bytes(path)? == Vec::from([195u8, 169]));
+    assert!(kind(fs::read_bytes(path + "x").map(|_| ())) == ErrorKind::NotFound);
+    assert!(kind(fs::write_bytes(path + "/x", &bytes)) != ErrorKind::Other || !System::OperatingSystem::IsWindows());
+    Ok(())
+}
+
+fn names(entries: Vec<fs::DirEntry>) -> string {
+    entries.iter().map(|entry| entry.file_name() + if entry.is_dir() { "/" } else { "" }).collect().join(" ")
+}
+
+fn directories(dir: string) -> Result<(), Error> {
+    fs::create_dir_all(path::join(dir, "b/c"))?;
+    for name in ["b.txt", "C", "a", "b/2", "b/10", "b/c/x", ".hidden"] { fs::write(path::join(dir, name), name)?; }
+    // 文字の番号の順番
+    assert_eq!(names(fs::read_dir(dir)?), ".hidden C a b/ b.txt");
+    assert_eq!(names(fs::read_dir_all(dir)?), ".hidden C a b/ 10 2 c/ x b.txt");
+    for entry in fs::read_dir_all(dir)? {
+        assert!(entry.path().starts_with(dir) && path::file_name(entry.path()) == Some(entry.file_name()));
+        assert!(fs::is_dir(entry.path()) == entry.is_dir() && fs::is_file(entry.path()) == entry.is_file() && !entry.is_symlink());
+    }
+    // 渡したパスから始まる
+    let current = std::env::current_dir()?;
+    std::env::set_current_dir(dir)?;
+    assert_eq!(fs::read_dir("b")?.iter().map(|entry| entry.path().replace("\\", "/")).collect().join(" "), "b/10 b/2 b/c");
+    assert!(std::env::current_dir()?.ends_with("directories"));
+    std::env::set_current_dir(current)?;
+
+    assert!(!fs::is_dir(path::join(dir, "a")) && !fs::is_file(path::join(dir, "b")) && !fs::is_file(path::join(dir, "z")));
+    assert!(kind(fs::read_dir(path::join(dir, "z")).map(|_| ())) == ErrorKind::NotFound);
+    assert!(kind(fs::read_dir("").map(|_| ())) == ErrorKind::InvalidInput);
+    assert!(fs::read_dir(path::join(dir, "a")).is_err());
+    assert!(kind(std::env::set_current_dir(path::join(dir, "z"))) == ErrorKind::NotFound);
+
+    // 空ではないディレクトリは、`remove_dir_all`だけで削除できる
+    assert!(fs::remove_dir(path::join(dir, "b")).is_err() && fs::exists(path::join(dir, "b/c/x")));
+    fs::create_dir_all(path::join(dir, "empty"))?;
+    fs::remove_dir(path::join(dir, "empty"))?;
+    fs::remove_dir_all(path::join(dir, "b"))?;
+    assert_eq!(names(fs::read_dir(dir)?), ".hidden C a b.txt");
+    assert!(kind(fs::remove_dir(path::join(dir, "b"))) == ErrorKind::NotFound);
+    assert!(kind(fs::remove_dir_all(path::join(dir, "b"))) == ErrorKind::NotFound);
+    assert!(kind(fs::remove_dir_all("")) == ErrorKind::InvalidInput);
+    // ファイルは削除しない
+    assert!(fs::remove_dir(path::join(dir, "a")).is_err() && fs::remove_dir_all(path::join(dir, "a")).is_err() && fs::exists(path::join(dir, "a")));
+    Ok(())
+}
+
+/// リンクの先は、一覧に入れず、削除もしない
+fn links(dir: string) -> Result<(), Error> {
+    let (outside, inside) = (path::join(dir, "outside"), path::join(dir, "inside"));
+    fs::create_dir_all(outside)?;
+    fs::create_dir_all(inside)?;
+    fs::write(path::join(outside, "keep.txt"), "12345")?;
+    let link = |from: string, to: string| -> Result<(), System::Exception> {
+        std::exception::catch(|| { System::IO::Directory::CreateSymbolicLink(from, to); })
+    };
+    // Windowsでは、設定によっては作れない
+    if link(path::join(inside, "dir"), outside).is_err() { return Ok(()); }
+    link(path::join(inside, "loop"), inside).unwrap();
+    link(path::join(inside, "broken"), path::join(dir, "nothing")).unwrap();
+    std::exception::catch(|| { System::IO::File::CreateSymbolicLink(path::join(inside, "file"), path::join(outside, "keep.txt")); }).unwrap();
+
+    let entries = fs::read_dir_all(inside)?;
+    assert_eq!(names(entries.clone()), "broken dir file loop");
+    for entry in entries { assert!(entry.is_symlink() && !entry.is_dir() && !entry.is_file()); }
+    assert!(fs::is_dir(path::join(inside, "dir")) && fs::is_file(path::join(inside, "file")));
+    assert_eq!(fs::metadata(path::join(inside, "file"))?.size(), 5);
+    assert!(fs::metadata(path::join(inside, "dir"))?.is_dir());
+    assert!(kind(fs::metadata(path::join(inside, "broken")).map(|_| ())) == ErrorKind::NotFound);
+
+    fs::remove_dir_all(path::join(inside, "loop"))?;
+    assert_eq!(names(fs::read_dir(inside)?), "broken dir file");
+    fs::remove_dir_all(inside)?;
+    assert!(!fs::exists(inside));
+    assert_eq!(names(fs::read_dir(outside)?), "keep.txt");
+    Ok(())
+}
+
+fn metadata(dir: string) -> Result<(), Error> {
+    fs::create_dir_all(dir)?;
+    let file = path::join(dir, "a");
+    fs::write(file, "あ")?;
+    let metadata = fs::metadata(file)?;
+    assert_eq!((metadata.size(), metadata.is_file(), metadata.is_dir()), (3, true, false));
+    let past = match DateTime::now().duration_since(&metadata.modified()) { Ok(past) => past, Err(future) => future };
+    assert!(past < Duration::from_secs(60));
+    assert_eq!(metadata.modified().offset_minutes(), metadata.modified().to_local().offset_minutes());
+    let metadata = fs::metadata(dir)?;
+    assert_eq!((metadata.size(), metadata.is_file(), metadata.is_dir()), (0, false, true));
+    assert!(kind(fs::metadata(path::join(dir, "b")).map(|_| ())) == ErrorKind::NotFound);
+    assert!(kind(fs::metadata("").map(|_| ())) == ErrorKind::InvalidInput);
+    Ok(())
+}
+
+fn temp_dir() -> Result<(), Error> {
+    let first = TempDir::new()?;
+    let kept = first.path();
+    {
+        let second = TempDir::new()?;
+        assert!(first.path() != second.path() && fs::is_dir(second.path()));
+        assert_eq!(names(fs::read_dir(second.path())?), "");
+        fs::create_dir_all(path::join(second.path(), "a/b"))?;
+        fs::write(path::join(second.path(), "a/b/c"), "")?;
+        let path = second.path();
+        drop(second);
+        assert!(!fs::exists(path));
+    }
+    assert!(fs::is_dir(kept));
+    // 既に削除していてもよい
+    fs::remove_dir(kept)?;
     Ok(())
 }
 

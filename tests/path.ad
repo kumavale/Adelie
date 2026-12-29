@@ -1,0 +1,88 @@
+use std::io::ErrorKind;
+use std::path;
+use System::IO::Path;
+
+fn main() {
+    let is_windows = System::OperatingSystem::IsWindows();
+    join();
+    parts();
+    extensions();
+    absolute(is_windows);
+    if is_windows { windows(); } else { linux(); }
+}
+
+/// 区切りを`/`に統一する。Windowsでは、結果に`\`が含まれることがある
+fn unify(path: string) -> string { path.Replace(Path::DirectorySeparatorChar, '/') }
+
+fn join() {
+    for (base, path, expected) in [
+        ("a", "b", "a/b"), ("a/", "b", "a/b"), ("a", "b/c.txt", "a/b/c.txt"), ("a", "b/", "a/b/"), ("/", "b", "/b"),
+        // 2つ目のパスは、必ず1つ目の中になる
+        ("a", "/b", "a/b"), ("a/", "/b", "a/b"), ("/", "/server/share", "/server/share"), ("a", "//b", "a/b"),
+        ("", "b", "b"), ("", "/b", "/b"), ("a", "", "a"), ("", "", ""), ("a", "../b", "a/../b"),
+    ] {
+        assert_eq!(unify(path::join(base, path)), expected);
+    }
+    assert_eq!(unify(path::join(path::join("a", "b"), "c")), "a/b/c");
+}
+
+fn parts() {
+    for (path, parent, name) in [
+        ("a", None, Some("a")), ("a/b", Some("a"), Some("b")), ("a/b/c", Some("a/b"), Some("c")), ("a/b/", Some("a"), Some("b")),
+        ("a/b//", Some("a"), Some("b")), ("/a", Some("/"), Some("a")), ("/", None, None), ("", None, None),
+        (".", None, None), ("..", None, None), ("a/..", Some("a"), None), ("a/.", Some("a"), None), ("../a", Some(".."), Some("a")),
+        ("こんにちは/世界 1.txt", Some("こんにちは"), Some("世界 1.txt")),
+    ] {
+        assert_eq!(path::parent(path).map(|parent| unify(parent)), parent);
+        assert_eq!(path::file_name(path), name);
+    }
+    // 必ず終わる
+    let mut path = "/a/b/c/d";
+    let mut count = 0;
+    while let Some(parent) = path::parent(path) {
+        path = parent;
+        count += 1;
+    }
+    assert_eq!((unify(path), count), ("/", 4));
+}
+
+fn extensions() {
+    for (path, stem, extension, changed) in [
+        ("a.txt", Some("a"), Some("txt"), "a.md"), ("a", Some("a"), None, "a.md"), ("a.tar.gz", Some("a.tar"), Some("gz"), "a.tar.md"),
+        (".gitignore", Some(".gitignore"), None, ".gitignore.md"), (".a.b", Some(".a"), Some("b"), ".a.md"),
+        ("a.", Some("a"), Some(""), "a.md"), ("a.b/c", Some("c"), None, "a.b/c.md"), ("a.b/", Some("a"), Some("b"), "a.md"),
+        ("..", None, None, ".."), ("/", None, None, "/"), ("", None, None, ""), ("...", Some(".."), Some(""), "...md"),
+    ] {
+        assert_eq!((path::file_stem(path), path::extension(path)), (stem, extension));
+        assert_eq!(path::with_extension(path, "md"), changed);
+        assert_eq!(path::with_extension(path, ".md"), changed);
+    }
+    assert_eq!((path::with_extension("a/b.txt", ""), path::with_extension("a/b", "")), ("a/b", "a/b"));
+}
+
+fn absolute(is_windows: bool) {
+    let current = std::env::current_dir().unwrap();
+    assert!(path::is_absolute(current));
+    assert!(!path::is_absolute("a") && !path::is_absolute("") && !path::is_absolute("../a"));
+    assert_eq!(path::absolute("a/./b/../c").unwrap(), path::join(path::join(current, "a"), "c"));
+    assert_eq!(path::absolute(current).unwrap(), current);
+    for path in ["", "a\0"] {
+        assert_eq!(path::absolute(path).unwrap_err().kind(), ErrorKind::InvalidInput);
+    }
+    assert_eq!((path::is_absolute("/a"), path::is_absolute("C:/a")), (!is_windows, is_windows));
+}
+
+fn windows() {
+    assert_eq!((path::parent("C:\\a"), path::parent("C:\\"), path::parent("C:/a/b")), (Some("C:\\"), None, Some("C:\\a")));
+    assert_eq!((path::file_name("C:\\"), path::file_name("a\\..\\b"), path::file_name("C:a")), (None, Some("b"), Some("a")));
+    assert_eq!((path::join("a", "\\b"), path::join("a", "C:\\b"), path::join("C:\\", "a")), ("a\\b", "a\\C:\\b", "C:\\a"));
+    assert_eq!((path::parent("\\\\server\\share\\a"), path::parent("\\\\server\\share")), (Some("\\\\server\\share"), None));
+    // `\\server`を作らない
+    assert!(!path::join("\\", "\\server\\share").starts_with("\\\\"));
+}
+
+fn linux() {
+    // `\`は、名前に使える文字
+    assert_eq!((path::file_name("a\\b"), path::parent("a\\b")), (Some("a\\b"), None));
+    assert_eq!((path::absolute("/a/../../b").unwrap(), path::join("a", "\\b")), ("/b", "a/\\b"));
+}

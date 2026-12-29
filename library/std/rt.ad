@@ -98,6 +98,12 @@ pub fn once<T>(create: fn() -> T) -> T;
 /// 全てのフィールドが`0`か`null`か`false`の、.NETの構造体の値。本体は、`std.il`にある
 pub fn zeroed<T>() -> T;
 
+/// .NETのクラスの値。`null`の場合は、`None`を返す
+pub fn non_null<T: Copy>(value: T) -> Option<T> {
+    let null = zeroed::<System::Object>();
+    if System::Object::ReferenceEquals(value as System::Object, null) { None } else { Some(value) }
+}
+
 /// `value`を、.NETのオブジェクトの中に移動する。後始末は行われなくなるので、必ず`from_object`で取り出すこと。
 /// 本体は、`std.il`にある
 pub fn into_object<T>(value: T) -> System::Object;

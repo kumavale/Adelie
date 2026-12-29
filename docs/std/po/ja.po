@@ -136,6 +136,11 @@ msgid "std::option"
 msgstr "std::option"
 
 #: src/SUMMARY.md
+#: src/path.md
+msgid "std::path"
+msgstr "std::path"
+
+#: src/SUMMARY.md
 #: src/prelude.md
 msgid "std::prelude"
 msgstr "std::prelude"
@@ -306,10 +311,13 @@ msgstr "// 2000\n"
 #: src/cmp.md
 #: src/collections.md
 #: src/convert.md
+#: src/env.md
 #: src/exception.md
+#: src/fs.md
 #: src/hash.md
 #: src/net.md
 #: src/option.md
+#: src/path.md
 #: src/random.md
 #: src/str.md
 #: src/sync.md
@@ -336,6 +344,7 @@ msgstr "モジュール"
 #: src/builtin.md
 #: src/cmp.md
 #: src/collections.md
+#: src/env.md
 #: src/fmt.md
 #: src/fs.md
 #: src/hash.md
@@ -347,6 +356,7 @@ msgstr "モジュール"
 #: src/mem.md
 #: src/net.md
 #: src/ops.md
+#: src/path.md
 #: src/random.md
 #: src/str.md
 #: src/sync.md
@@ -435,8 +445,8 @@ msgstr "[`std::env`](env.md)"
 
 #: src/index.md
 #: src/env.md
-msgid "The environment of the program."
-msgstr "プログラムの環境です。"
+msgid "The arguments, the environment variables and the other surroundings of the program."
+msgstr "引数や環境変数など、プログラムの周りの情報です。"
 
 #: src/index.md
 msgid "[`std::exception`](exception.md)"
@@ -462,8 +472,8 @@ msgstr "[`std::fs`](fs.md)"
 
 #: src/index.md
 #: src/fs.md
-msgid "Reading and writing files. The text is in UTF-8."
-msgstr "ファイルの読み書きです。文字コードはUTF-8です。"
+msgid "Reading and writing files, and working with directories. The text is in UTF-8."
+msgstr "ファイルの読み書きと、ディレクトリの操作です。文字列はUTF-8で扱います。"
 
 #: src/index.md
 msgid "[`std::hash`](hash.md)"
@@ -554,6 +564,15 @@ msgstr "[`std::option`](option.md)"
 #: src/option.md
 msgid "Values that may be missing."
 msgstr "ないかもしれない値です。"
+
+#: src/index.md
+msgid "[`std::path`](path.md)"
+msgstr "[`std::path`](path.md)"
+
+#: src/index.md
+#: src/path.md
+msgid "Combining and splitting the paths of files and directories."
+msgstr "ファイルとディレクトリのパスを、つなげたり分けたりします。"
 
 #: src/index.md
 msgid "[`std::prelude`](prelude.md)"
@@ -1007,6 +1026,7 @@ msgstr "\"b\""
 
 #: src/builtin.md
 #: src/collections.md
+#: src/fs.md
 msgid "\"c\""
 msgstr "\"c\""
 
@@ -1057,6 +1077,7 @@ msgstr "// [     3] [   4] [0.500]\n"
 #: src/builtin.md
 #: src/cmp.md
 #: src/collections.md
+#: src/env.md
 #: src/fmt.md
 #: src/fs.md
 #: src/hash.md
@@ -1068,6 +1089,7 @@ msgstr "// [     3] [   4] [0.500]\n"
 #: src/mem.md
 #: src/net.md
 #: src/ops.md
+#: src/path.md
 #: src/random.md
 #: src/str.md
 #: src/sync.md
@@ -1207,6 +1229,7 @@ msgid "The arguments are the same as those of [`println!`](#println), but it doe
 msgstr "引数は[`println!`](#println)と同じですが、改行しません。"
 
 #: src/builtin.md
+#: src/fs.md
 #: src/net.md
 msgid "\"hello\""
 msgstr "\"hello\""
@@ -1248,6 +1271,7 @@ msgid "Writes the text in which `{}` are replaced with the other arguments. See 
 msgstr "`{}`を他の引数に置き換えた文字列を書く。[書式](#書式)を参照"
 
 #: src/builtin.md
+#: src/fs.md
 #: src/net.md
 msgid "// hello\n"
 msgstr "// hello\n"
@@ -1270,6 +1294,7 @@ msgid "The arguments are the same as those of [`println!`](#println). Use it for
 msgstr "引数は、[`println!`](#println)と同じです。エラーや途中経過の表示に使います。標準出力をファイルに書き込む場合でも、端末に表示されます。"
 
 #: src/builtin.md
+#: src/fs.md
 msgid "\"a.txt\""
 msgstr "\"a.txt\""
 
@@ -1802,7 +1827,9 @@ msgid "\"Saburo\""
 msgstr "\"Saburo\""
 
 #: src/collections.md
+#: src/env.md
 #: src/option.md
+#: src/path.md
 #: src/result.md
 #: src/primitive/i32.md
 #: src/primitive/char.md
@@ -1984,6 +2011,7 @@ msgstr "`key`の値を`f`で変更し、`true`を返します。`key`がない�
 
 #: src/collections.md
 #: src/default.md
+#: src/fs.md
 #: src/sync.md
 msgid "// False\n"
 msgstr "// False\n"
@@ -2565,6 +2593,7 @@ msgstr "`?`は、エラーを関数のエラーの型に変換するために、
 #: src/convert.md
 #: src/fs.md
 #: src/net.md
+#: src/path.md
 #: src/random.md
 msgid "\"\""
 msgstr "\"\""
@@ -2647,6 +2676,7 @@ msgid "`Dir::contains`"
 msgstr "`Dir::contains`"
 
 #: src/embed.md
+#: src/fs.md
 msgid "Returns whether there is a file at `path`."
 msgstr "`path`にファイルがあるかを返します。"
 
@@ -2659,12 +2689,156 @@ msgid "Returns the paths of all files, in order."
 msgstr "全てのファイルのパスを、順番に返します。"
 
 #: src/env.md
-msgid "`args`"
-msgstr "`args`"
+msgid "\"EDITOR\""
+msgstr "\"EDITOR\""
+
+#: src/env.md
+msgid "\"vim\""
+msgstr "\"vim\""
+
+#: src/env.md
+msgid "\"{editor} in {}\""
+msgstr "\"{editor} in {}\""
+
+#: src/env.md
+msgid "[`args`](#args)"
+msgstr "[`args`](#args)"
 
 #: src/env.md
 msgid "Returns the command line arguments. The first element is the path of the program itself."
 msgstr "コマンドライン引数を返します。最初の要素は、プログラム自体のパスです。"
+
+#: src/env.md
+msgid "[`var`](#var)"
+msgstr "[`var`](#var)"
+
+#: src/env.md
+msgid "Returns the value of the environment variable, or `None` if it is not set. On Windows, upper and lower case letters in the name are not distinguished."
+msgstr "環境変数の値を返します。設定されていない場合は、`None`を返します。Windowsでは、名前の大文字と小文字を区別しません。"
+
+#: src/env.md
+msgid "[`vars`](#vars)"
+msgstr "[`vars`](#vars)"
+
+#: src/env.md
+msgid "Returns the names and the values of all environment variables, in the order of the names."
+msgstr "全ての環境変数の名前と値を、名前の順番で返します。"
+
+#: src/env.md
+msgid "[`current_dir`](#current_dir)"
+msgstr "[`current_dir`](#current_dir)"
+
+#: src/env.md
+msgid "Returns the absolute path of the current directory, from which relative paths are found."
+msgstr "カレントディレクトリの絶対パスを返します。相対パスは、ここから探します。"
+
+#: src/env.md
+msgid "[`set_current_dir`](#set_current_dir)"
+msgstr "[`set_current_dir`](#set_current_dir)"
+
+#: src/env.md
+msgid "Changes the current directory. It affects all of the threads."
+msgstr "カレントディレクトリを変更します。全てのスレッドに影響します。"
+
+#: src/env.md
+msgid "[`home_dir`](#home_dir)"
+msgstr "[`home_dir`](#home_dir)"
+
+#: src/env.md
+msgid "Returns the home directory of the user, such as `/home/alice` and `C:\\Users\\alice`. Returns `None` if there is none."
+msgstr "`/home/alice`や`C:\\Users\\alice`のような、ユーザーのホームディレクトリを返します。ない場合は、`None`を返します。"
+
+#: src/env.md
+msgid "[`os`](#os)"
+msgstr "[`os`](#os)"
+
+#: src/env.md
+msgid "Returns the operating system on which the program is running."
+msgstr "プログラムを実行しているOSを返します。"
+
+#: src/env.md
+msgid "[`Os`](#os-1)"
+msgstr "[`Os`](#os-1)"
+
+#: src/env.md
+msgid "An operating system, returned by `os`."
+msgstr "`os`が返す、OSの種類です。"
+
+#: src/env.md
+msgid "`args`"
+msgstr "`args`"
+
+#: src/env.md
+msgid "`var`"
+msgstr "`var`"
+
+#: src/env.md
+msgid "\"PATH\""
+msgstr "\"PATH\""
+
+#: src/env.md
+msgid "\"NOT_DEFINED\""
+msgstr "\"NOT_DEFINED\""
+
+#: src/env.md
+msgid "`vars`"
+msgstr "`vars`"
+
+#: src/env.md
+msgid "\"DOTNET_\""
+msgstr "\"DOTNET_\""
+
+#: src/env.md
+msgid "\"{name}={value}\""
+msgstr "\"{name}={value}\""
+
+#: src/env.md
+msgid "`current_dir`"
+msgstr "`current_dir`"
+
+#: src/env.md
+msgid "`set_current_dir`"
+msgstr "`set_current_dir`"
+
+#: src/env.md
+msgid "`home_dir`"
+msgstr "`home_dir`"
+
+#: src/env.md
+msgid "`os`"
+msgstr "`os`"
+
+#: src/env.md
+msgid "\"tool.exe\""
+msgstr "\"tool.exe\""
+
+#: src/env.md
+msgid "\"tool\""
+msgstr "\"tool\""
+
+#: src/env.md
+msgid "`Os`"
+msgstr "`Os`"
+
+#: src/env.md
+msgid "An operating system, returned by [`os`](#os)."
+msgstr "[`os`](#os)が返す、OSの種類です。"
+
+#: src/env.md
+msgid "`Windows`: Windows."
+msgstr "`Windows`: Windows"
+
+#: src/env.md
+msgid "`Linux`: Linux, including WSL."
+msgstr "`Linux`: Linux。WSLも含みます"
+
+#: src/env.md
+msgid "`MacOs`: macOS."
+msgstr "`MacOs`: macOS"
+
+#: src/env.md
+msgid "`Other`: The other ones, such as FreeBSD."
+msgstr "`Other`: FreeBSDなど、その他のOS"
 
 #: src/exception.md
 msgid "`catch`"
@@ -2912,8 +3086,8 @@ msgid "Ends what was started last with one of the methods whose names start with
 msgstr "名前が`begin`で始まるメソッドで最後に書き始めたものを、終わらせます。"
 
 #: src/fs.md
-msgid "The functions return the error as a [`std::io::Error`](io.md#error)."
-msgstr "関数は、エラーを[`std::io::Error`](io.md#error)で返します。"
+msgid "The functions return the error as a [`std::io::Error`](io.md#error). To combine and split paths, use [`std::path`](path.md)."
+msgstr "関数は、エラーを[`std::io::Error`](io.md#error)で返します。パスをつなげたり分けたりするには、[`std::path`](path.md)を使います。"
 
 #: src/fs.md
 msgid "\"fruits.txt\""
@@ -2932,6 +3106,18 @@ msgid "\"banana\\n\""
 msgstr "\"banana\\n\""
 
 #: src/fs.md
+msgid "The following program shows the sizes of the files in the current directory, and in the directories in it."
+msgstr "次のプログラムは、カレントディレクトリと、その中のディレクトリにあるファイルの大きさを表示します。"
+
+#: src/fs.md
+msgid "\".\""
+msgstr "\".\""
+
+#: src/fs.md
+msgid "\"{:>10} {}\""
+msgstr "\"{:>10} {}\""
+
+#: src/fs.md
 msgid "[`read_to_string`](#read_to_string)"
 msgstr "[`read_to_string`](#read_to_string)"
 
@@ -2946,6 +3132,22 @@ msgstr "[`write`](#write)"
 #: src/fs.md
 msgid "Writes `text` to the file. If the file exists, its original content is removed."
 msgstr "`text`をファイルに書き込みます。ファイルがある場合は、元の内容を消します。"
+
+#: src/fs.md
+msgid "[`read_bytes`](#read_bytes)"
+msgstr "[`read_bytes`](#read_bytes)"
+
+#: src/fs.md
+msgid "Returns the whole content of the file as bytes."
+msgstr "ファイルの内容の全体を、バイト列で返します。"
+
+#: src/fs.md
+msgid "[`write_bytes`](#write_bytes)"
+msgstr "[`write_bytes`](#write_bytes)"
+
+#: src/fs.md
+msgid "Writes `bytes` to the file. If the file exists, its original content is removed."
+msgstr "ファイルに`bytes`を書きます。ファイルがある場合は、元の内容を消します。"
 
 #: src/fs.md
 msgid "[`copy`](#copy)"
@@ -2980,12 +3182,88 @@ msgid "Creates the directory, together with the directories that contain it. If 
 msgstr "ディレクトリを、それを含むディレクトリと一緒に作ります。既にある場合は、何もしません。"
 
 #: src/fs.md
+msgid "[`remove_dir`](#remove_dir)"
+msgstr "[`remove_dir`](#remove_dir)"
+
+#: src/fs.md
+msgid "Removes the directory, which must be empty."
+msgstr "空のディレクトリを削除します。"
+
+#: src/fs.md
+msgid "[`remove_dir_all`](#remove_dir_all)"
+msgstr "[`remove_dir_all`](#remove_dir_all)"
+
+#: src/fs.md
+msgid "Removes the directory together with everything in it. The files cannot be restored, so check the path carefully."
+msgstr "ディレクトリを、中にあるものも含めて削除します。ファイルは元に戻せないので、パスをよく確かめてください。"
+
+#: src/fs.md
+msgid "[`read_dir`](#read_dir)"
+msgstr "[`read_dir`](#read_dir)"
+
+#: src/fs.md
+msgid "Returns the files and the directories in the directory, in the order of their names."
+msgstr "ディレクトリにあるファイルとディレクトリを、名前の順番で返します。"
+
+#: src/fs.md
+msgid "[`read_dir_all`](#read_dir_all)"
+msgstr "[`read_dir_all`](#read_dir_all)"
+
+#: src/fs.md
+msgid "Returns the files and the directories in the directory, and in all of the directories in it. A directory comes before the ones in it."
+msgstr "ディレクトリと、その中の全てのディレクトリにある、ファイルとディレクトリを返します。ディレクトリは、その中にあるものよりも前になります。"
+
+#: src/fs.md
+msgid "[`DirEntry`](#direntry)"
+msgstr "[`DirEntry`](#direntry)"
+
+#: src/fs.md
+msgid "A file or a directory found by `read_dir` or `read_dir_all`."
+msgstr "`read_dir`か`read_dir_all`で見つけた、ファイルかディレクトリです。"
+
+#: src/fs.md
 msgid "[`exists`](#exists)"
 msgstr "[`exists`](#exists)"
 
 #: src/fs.md
 msgid "Returns whether there is a file or a directory at `path`."
 msgstr "`path`に、ファイルかディレクトリがあるかを返します。"
+
+#: src/fs.md
+msgid "[`is_file`](#is_file)"
+msgstr "[`is_file`](#is_file)"
+
+#: src/fs.md
+msgid "[`is_dir`](#is_dir)"
+msgstr "[`is_dir`](#is_dir)"
+
+#: src/fs.md
+msgid "Returns whether there is a directory at `path`."
+msgstr "`path`にディレクトリがあるかを返します。"
+
+#: src/fs.md
+msgid "[`metadata`](#metadata)"
+msgstr "[`metadata`](#metadata)"
+
+#: src/fs.md
+msgid "Returns the size and so on of the file or the directory."
+msgstr "ファイルかディレクトリの、大きさなどを返します。"
+
+#: src/fs.md
+msgid "[`Metadata`](#metadata-1)"
+msgstr "[`Metadata`](#metadata-1)"
+
+#: src/fs.md
+msgid "The information about a file or a directory, returned by `metadata`."
+msgstr "`metadata`が返す、ファイルかディレクトリの情報です。"
+
+#: src/fs.md
+msgid "[`TempDir`](#tempdir)"
+msgstr "[`TempDir`](#tempdir)"
+
+#: src/fs.md
+msgid "A directory for temporary files. It is removed together with its content when it is dropped."
+msgstr "一時ファイルのためのディレクトリです。`drop`される時に、中にあるものも含めて削除します。"
 
 #: src/fs.md
 msgid "[`File`](#file)"
@@ -3013,6 +3291,26 @@ msgid "`write`"
 msgstr "`write`"
 
 #: src/fs.md
+msgid "`read_bytes`"
+msgstr "`read_bytes`"
+
+#: src/fs.md
+msgid "b'P'"
+msgstr "b'P'"
+
+#: src/fs.md
+msgid "b'N'"
+msgstr "b'N'"
+
+#: src/fs.md
+msgid "b'G'"
+msgstr "b'G'"
+
+#: src/fs.md
+msgid "`write_bytes`"
+msgstr "`write_bytes`"
+
+#: src/fs.md
 msgid "`copy`"
 msgstr "`copy`"
 
@@ -3029,8 +3327,188 @@ msgid "`create_dir_all`"
 msgstr "`create_dir_all`"
 
 #: src/fs.md
+msgid "`remove_dir`"
+msgstr "`remove_dir`"
+
+#: src/fs.md
+msgid "`remove_dir_all`"
+msgstr "`remove_dir_all`"
+
+#: src/fs.md
+msgid "Symbolic links are removed, but what they point to is not. If it fails, a part of the content may have been removed."
+msgstr "シンボリックリンクは削除しますが、リンクの先は削除しません。失敗した場合は、一部だけが削除されていることがあります。"
+
+#: src/fs.md
+msgid "`read_dir`"
+msgstr "`read_dir`"
+
+#: src/fs.md
+msgid "It does not return the ones in the directories in it. To do so, use [`read_dir_all`](#read_dir_all)."
+msgstr "その中のディレクトリにあるものは返しません。それも返すには、[`read_dir_all`](#read_dir_all)を使います。"
+
+#: src/fs.md
+#: src/path.md
+msgid "\"b.txt\""
+msgstr "\"b.txt\""
+
+#: src/fs.md
+#: src/mem.md
+msgid "\"{} {}\""
+msgstr "\"{} {}\""
+
+#: src/fs.md
+msgid "`read_dir_all`"
+msgstr "`read_dir_all`"
+
+#: src/fs.md
+msgid "Symbolic links are returned, but not followed. If one of the directories cannot be read, it is an `Err`."
+msgstr "シンボリックリンクも返しますが、その先は調べません。読めないディレクトリが1つでもある場合は、`Err`になります。"
+
+#: src/fs.md
+msgid "`DirEntry`"
+msgstr "`DirEntry`"
+
+#: src/fs.md
+msgid "A file or a directory found by [`read_dir`](#read_dir) or [`read_dir_all`](#read_dir_all)."
+msgstr "[`read_dir`](#read_dir)か[`read_dir_all`](#read_dir_all)で見つけた、ファイルかディレクトリです。"
+
+#: src/fs.md
+msgid "`DirEntry::path`"
+msgstr "`DirEntry::path`"
+
+#: src/fs.md
+msgid "Returns the path, which begins with the path passed to the function."
+msgstr "パスを返します。関数に渡したパスから始まります。"
+
+#: src/fs.md
+msgid "`DirEntry::file_name`"
+msgstr "`DirEntry::file_name`"
+
+#: src/fs.md
+msgid "Returns the name without the directory."
+msgstr "ディレクトリを除いた名前を返します。"
+
+#: src/fs.md
+msgid "`DirEntry::is_file`"
+msgstr "`DirEntry::is_file`"
+
+#: src/fs.md
+msgid "Returns whether it is a file. It is `false` for a symbolic link. To follow the link, use [`is_file`](#is_file)."
+msgstr "ファイルかどうかを返します。シンボリックリンクの場合は、`false`になります。リンクの先を調べるには、[`is_file`](#is_file)を使います。"
+
+#: src/fs.md
+msgid "`DirEntry::is_dir`"
+msgstr "`DirEntry::is_dir`"
+
+#: src/fs.md
+msgid "Returns whether it is a directory. It is `false` for a symbolic link. To follow the link, use [`is_dir`](#is_dir)."
+msgstr "ディレクトリかどうかを返します。シンボリックリンクの場合は、`false`になります。リンクの先を調べるには、[`is_dir`](#is_dir)を使います。"
+
+#: src/fs.md
+msgid "`DirEntry::is_symlink`"
+msgstr "`DirEntry::is_symlink`"
+
+#: src/fs.md
+msgid "Returns whether it is a symbolic link, or a junction of Windows."
+msgstr "シンボリックリンクか、Windowsのジャンクションかどうかを返します。"
+
+#: src/fs.md
 msgid "`exists`"
 msgstr "`exists`"
+
+#: src/fs.md
+msgid "`is_file`"
+msgstr "`is_file`"
+
+#: src/fs.md
+msgid "`is_dir`"
+msgstr "`is_dir`"
+
+#: src/fs.md
+msgid "`metadata`"
+msgstr "`metadata`"
+
+#: src/fs.md
+#: src/sync.md
+#: src/primitive/i32.md
+msgid "// 5\n"
+msgstr "// 5\n"
+
+#: src/fs.md
+msgid "`Metadata`"
+msgstr "`Metadata`"
+
+#: src/fs.md
+msgid "The information about a file or a directory, returned by [`metadata`](#metadata)."
+msgstr "[`metadata`](#metadata)が返す、ファイルかディレクトリの情報です。"
+
+#: src/fs.md
+msgid "`Metadata::size`"
+msgstr "`Metadata::size`"
+
+#: src/fs.md
+msgid "Returns the size in bytes. It is 0 for a directory."
+msgstr "大きさをバイト数で返します。ディレクトリの場合は、0になります。"
+
+#: src/fs.md
+msgid "`Metadata::modified`"
+msgstr "`Metadata::modified`"
+
+#: src/fs.md
+msgid "Returns the date and time when the content was last changed, in the time zone of the computer."
+msgstr "内容が最後に変更された日時を、コンピューターのタイムゾーンで返します。"
+
+#: src/fs.md
+msgid "`Metadata::is_file`"
+msgstr "`Metadata::is_file`"
+
+#: src/fs.md
+msgid "Returns whether it is a file."
+msgstr "ファイルかどうかを返します。"
+
+#: src/fs.md
+msgid "`Metadata::is_dir`"
+msgstr "`Metadata::is_dir`"
+
+#: src/fs.md
+msgid "Returns whether it is a directory."
+msgstr "ディレクトリかどうかを返します。"
+
+#: src/fs.md
+msgid "`TempDir`"
+msgstr "`TempDir`"
+
+#: src/fs.md
+msgid "A directory for temporary files. It is removed together with its content when it is [dropped](../syntax/ownership.html#dropping-values)."
+msgstr "一時ファイルのためのディレクトリです。[`drop`](../syntax/ownership.html#値の破棄)される時に、中にあるものも含めて削除します。"
+
+#: src/fs.md
+msgid "It is created in the directory for temporary files of the OS, with a name that no one can guess. On Linux, other users cannot access it."
+msgstr "OSの一時ファイル用のディレクトリに、推測できない名前で作ります。Linuxでは、他のユーザーは中を見られません。"
+
+#: src/fs.md
+msgid "\"work.txt\""
+msgstr "\"work.txt\""
+
+#: src/fs.md
+msgid "It is not removed if the program is stopped, for example with `panic!` or [`exit`](process.md#exit)."
+msgstr "`panic!`や[`exit`](process.md#exit)などで、プログラムが途中で終了した場合は、削除しません。"
+
+#: src/fs.md
+msgid "`TempDir::new`"
+msgstr "`TempDir::new`"
+
+#: src/fs.md
+msgid "Creates a directory. Keep the value in a variable while you use the files."
+msgstr "ディレクトリを作ります。ファイルを使っている間は、値を変数に入れておいてください。"
+
+#: src/fs.md
+msgid "`TempDir::path`"
+msgstr "`TempDir::path`"
+
+#: src/fs.md
+msgid "Returns the path."
+msgstr "パスを返します。"
 
 #: src/fs.md
 msgid "`File`"
@@ -3758,6 +4236,7 @@ msgid "The error of [`std::fs`](fs.md) and [`std::net`](net.md). `println!` show
 msgstr "[`std::fs`](fs.md)と[`std::net`](net.md)のエラーです。`println!`でメッセージを表示できます。"
 
 #: src/io.md
+#: src/path.md
 msgid "\"settings.txt\""
 msgstr "\"settings.txt\""
 
@@ -4166,6 +4645,7 @@ msgid "`Step`"
 msgstr "`Step`"
 
 #: src/iter.md
+#: src/path.md
 msgid "// Some(b)\n"
 msgstr "// Some(b)\n"
 
@@ -4729,10 +5209,6 @@ msgstr "`&mut self`の先にあるフィールドのように、必ず値が入�
 #: src/mem.md
 msgid "\"Hello\""
 msgstr "\"Hello\""
-
-#: src/mem.md
-msgid "\"{} {}\""
-msgstr "\"{} {}\""
 
 #: src/mem.md
 msgid "// 2 1\n"
@@ -5621,6 +6097,258 @@ msgstr "`Option::unwrap_or_default`"
 msgid "Returns the value, or `T::default()` if it is `None`."
 msgstr "値を返します。`None`の場合は、`T::default()`を返します。"
 
+#: src/path.md
+msgid "A path is a `string`. The functions other than [`absolute`](#absolute) only look at the text, so the file does not need to exist. To work with the files, use [`std::fs`](fs.md)."
+msgstr "パスは`string`で表します。[`absolute`](#absolute)以外の関数は、文字列だけを見るので、ファイルがなくても使えます。ファイルを操作するには、[`std::fs`](fs.md)を使います。"
+
+#: src/path.md
+msgid "\"photos\""
+msgstr "\"photos\""
+
+#: src/path.md
+msgid "\"cat.jpg\""
+msgstr "\"cat.jpg\""
+
+#: src/path.md
+msgid "// Some(photos)\n"
+msgstr "// Some(photos)\n"
+
+#: src/path.md
+msgid "// Some(cat.jpg)\n"
+msgstr "// Some(cat.jpg)\n"
+
+#: src/path.md
+msgid "// Some(jpg)\n"
+msgstr "// Some(jpg)\n"
+
+#: src/path.md
+msgid "\"png\""
+msgstr "\"png\""
+
+#: src/path.md
+msgid "// Some(cat.png)\n"
+msgstr "// Some(cat.png)\n"
+
+#: src/path.md
+msgid "`/` can be used between the names on every OS. On Windows, `\\` can also be used, and the results may contain it."
+msgstr "名前の間の区切りには、どのOSでも`/`を使えます。Windowsでは`\\`も使え、結果に`\\`が含まれることがあります。"
+
+#: src/path.md
+msgid "Names that you do not trust"
+msgstr "信頼できない名前"
+
+#: src/path.md
+msgid "If a name comes from someone else, such as the user of a server, it can point to a file in another directory, as in `../../settings.txt`. Take only the last name with [`file_name`](#file_name) before you use it."
+msgstr "サーバーの利用者など、他の人から受け取った名前は、`../../settings.txt`のように、別のディレクトリのファイルを指していることがあります。使う前に、[`file_name`](#file_name)で最後の名前だけを取り出してください。"
+
+#: src/path.md
+msgid "\"uploads\""
+msgstr "\"uploads\""
+
+#: src/path.md
+msgid "\"../../settings.txt\""
+msgstr "\"../../settings.txt\""
+
+#: src/path.md
+msgid "\"..\""
+msgstr "\"..\""
+
+#: src/path.md
+msgid "[`join`](#join)"
+msgstr "[`join`](#join)"
+
+#: src/path.md
+msgid "Combines `base` with `path`, which is a name or a path in it."
+msgstr "`base`と、その中の名前かパスである`path`をつなげます。"
+
+#: src/path.md
+msgid "[`parent`](#parent)"
+msgstr "[`parent`](#parent)"
+
+#: src/path.md
+msgid "Returns the path of the directory that contains it. Returns `None` if the path has no directory, such as `a.txt` and `/`."
+msgstr "それが入っているディレクトリのパスを返します。`a.txt`や`/`のように、パスにディレクトリがない場合は、`None`を返します。"
+
+#: src/path.md
+msgid "[`file_name`](#file_name)"
+msgstr "[`file_name`](#file_name)"
+
+#: src/path.md
+msgid "Returns the last name, which can also be the name of a directory. Returns `None` if there is none, such as `/`, or if it is `.` or `..`."
+msgstr "最後の名前を返します。ディレクトリの名前でも構いません。`/`のように名前がない場合と、`.`か`..`の場合は、`None`を返します。"
+
+#: src/path.md
+msgid "[`file_stem`](#file_stem)"
+msgstr "[`file_stem`](#file_stem)"
+
+#: src/path.md
+msgid "Returns the last name without the extension."
+msgstr "最後の名前から、拡張子を除いたものを返します。"
+
+#: src/path.md
+msgid "[`extension`](#extension)"
+msgstr "[`extension`](#extension)"
+
+#: src/path.md
+msgid "Returns the extension, which is the part of the last name after the last `.`, without the `.`. Returns `None` if there is none. The names that begin with their only `.`, such as `.gitignore`, do not have one."
+msgstr "拡張子を返します。最後の名前の、最後の`.`より後ろの部分で、`.`は含みません。ない場合は、`None`を返します。`.gitignore`のように、`.`が先頭だけにある名前には、拡張子はありません。"
+
+#: src/path.md
+msgid "[`with_extension`](#with_extension)"
+msgstr "[`with_extension`](#with_extension)"
+
+#: src/path.md
+msgid "Replaces the extension, or adds one if there is none. If `extension` is empty, it is removed. The `.` before it can be omitted."
+msgstr "拡張子を変えます。ない場合は、付け加えます。`extension`が空の場合は、拡張子を取り除きます。`extension`の先頭の`.`は、省略できます。"
+
+#: src/path.md
+msgid "[`is_absolute`](#is_absolute)"
+msgstr "[`is_absolute`](#is_absolute)"
+
+#: src/path.md
+msgid "Returns whether the path does not depend on the current directory, such as `/tmp` on Linux and `C:\\Users` on Windows."
+msgstr "Linuxの`/tmp`やWindowsの`C:\\Users`のように、カレントディレクトリに関係なく決まるパスかどうかを返します。"
+
+#: src/path.md
+msgid "[`absolute`](#absolute)"
+msgstr "[`absolute`](#absolute)"
+
+#: src/path.md
+msgid "Converts it to a path that does not depend on the current directory, and removes `.` and `..`."
+msgstr "カレントディレクトリに関係なく決まるパスに変換し、`.`と`..`を取り除きます。"
+
+#: src/path.md
+msgid "`join`"
+msgstr "`join`"
+
+#: src/path.md
+msgid "The result is always `base` followed by `path`, even if `path` begins with `/`. It can still leave `base` if `path` contains `..`."
+msgstr "`path`が`/`から始まる場合も、結果は必ず、`base`の後ろに`path`をつなげたものになります。ただし、`path`に`..`が含まれる場合は、`base`の外を指すことがあります。"
+
+#: src/path.md
+msgid "\"docs\""
+msgstr "\"docs\""
+
+#: src/path.md
+msgid "\"/a.md\""
+msgstr "\"/a.md\""
+
+#: src/path.md
+msgid "\"a.md\""
+msgstr "\"a.md\""
+
+#: src/path.md
+msgid "// a.md\n"
+msgstr "// a.md\n"
+
+#: src/path.md
+msgid "`parent`"
+msgstr "`parent`"
+
+#: src/path.md
+msgid "/// Creates the directory if it does not exist, and writes the file\n"
+msgstr "/// ディレクトリがない場合は作り、ファイルに書く\n"
+
+#: src/path.md
+msgid "\"notes/today.txt\""
+msgstr "\"notes/today.txt\""
+
+#: src/path.md
+msgid "// Some(notes)\n"
+msgstr "// Some(notes)\n"
+
+#: src/path.md
+msgid "\"today.txt\""
+msgstr "\"today.txt\""
+
+#: src/path.md
+msgid "`file_name`"
+msgstr "`file_name`"
+
+#: src/path.md
+msgid "\"a/b.tar.gz\""
+msgstr "\"a/b.tar.gz\""
+
+#: src/path.md
+msgid "// Some(b.tar.gz)\n"
+msgstr "// Some(b.tar.gz)\n"
+
+#: src/path.md
+msgid "\"a/b/\""
+msgstr "\"a/b/\""
+
+#: src/path.md
+msgid "\"a/..\""
+msgstr "\"a/..\""
+
+#: src/path.md
+msgid "`file_stem`"
+msgstr "`file_stem`"
+
+#: src/path.md
+msgid "// Some(b.tar)\n"
+msgstr "// Some(b.tar)\n"
+
+#: src/path.md
+msgid "\"a/.gitignore\""
+msgstr "\"a/.gitignore\""
+
+#: src/path.md
+msgid "// Some(.gitignore)\n"
+msgstr "// Some(.gitignore)\n"
+
+#: src/path.md
+msgid "`extension`"
+msgstr "`extension`"
+
+#: src/path.md
+msgid "// Some(gz)\n"
+msgstr "// Some(gz)\n"
+
+#: src/path.md
+msgid "\"a.b/c\""
+msgstr "\"a.b/c\""
+
+#: src/path.md
+msgid "`with_extension`"
+msgstr "`with_extension`"
+
+#: src/path.md
+msgid "\"main.ad\""
+msgstr "\"main.ad\""
+
+#: src/path.md
+msgid "\"exe\""
+msgstr "\"exe\""
+
+#: src/path.md
+msgid "// main.exe\n"
+msgstr "// main.exe\n"
+
+#: src/path.md
+msgid "// main\n"
+msgstr "// main\n"
+
+#: src/path.md
+msgid "`is_absolute`"
+msgstr "`is_absolute`"
+
+#: src/path.md
+msgid "`absolute`"
+msgstr "`absolute`"
+
+#: src/path.md
+msgid "Converts it to a path that does not depend on the [current directory](env.md#current_dir), and removes `.` and `..`."
+msgstr "[カレントディレクトリ](env.md#current_dir)に関係なく決まるパスに変換し、`.`と`..`を取り除きます。"
+
+#: src/path.md
+msgid "It only looks at the text, so the file does not need to exist, and symbolic links are not followed. If the path is empty, it is an `InvalidInput` error."
+msgstr "文字列だけを見るので、ファイルがなくても使えます。シンボリックリンクの先は調べません。パスが空の場合は、`InvalidInput`のエラーになります。"
+
+#: src/path.md
+msgid "\"a/../b.txt\""
+msgstr "\"a/../b.txt\""
+
 #: src/prelude.md
 msgid "If a program defines the same name, that one is used."
 msgstr "プログラムが同じ名前を定義している場合は、そちらを使います。"
@@ -6342,11 +7070,6 @@ msgstr "`f`が終わるまで、他のスレッドは値を使えないので、
 #: src/sync.md
 msgid "If this thread is already using the value, it `panic!`s. If two threads lock two `Mutex`es in a different order, they may wait for each other forever."
 msgstr "このスレッドが既に値を使っている場合は、`panic!`します。2つのスレッドが、2つの`Mutex`を違う順番で`lock`すると、お互いを待ち続けることがあります。"
-
-#: src/sync.md
-#: src/primitive/i32.md
-msgid "// 5\n"
-msgstr "// 5\n"
 
 #: src/sync.md
 msgid "`Mutex::share`"

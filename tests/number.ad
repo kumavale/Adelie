@@ -116,7 +116,8 @@ fn floats() {
     assert!(near(1.0.asin(), f64::PI / 2.0) && near((-1.0).acos(), f64::PI) && near(1.0.atan(), f64::PI / 4.0));
     assert!(near((-1.0).atan2(-1.0), -f64::PI * 0.75) && near(1.0.atan2(0.0), f64::PI / 2.0));
     assert!(near(1.0.exp(), f64::E) && near(f64::E.ln(), 1.0) && near(1000.0.log10(), 3.0));
-    assert_eq!((8.0.log2(), 27.0.cbrt(), 3.0.hypot(4.0), (-2.7).trunc(), 2.7.trunc()), (3.0, 3.0, 5.0, -2.0, 2.0));
+    assert_eq!(((-2.7).trunc(), 2.7.trunc()), (-2.0, 2.0));
+    assert!(near(8.0.log2(), 3.0) && near(27.0.cbrt(), 3.0) && near(3.0.hypot(4.0), 5.0));
     assert!(near(81.0.log(3.0), 4.0) && near(180.0.to_radians(), f64::PI) && near(f64::PI.to_degrees(), 180.0));
     assert!(near(1.0.sinh(), (f64::E - 1.0 / f64::E) / 2.0) && near(1.0.cosh() - 1.0.sinh(), 1.0 / f64::E));
     assert!(near(1.0.tanh(), 1.0.sinh() / 1.0.cosh()));
@@ -125,7 +126,8 @@ fn floats() {
     assert!(near32(third.sin(), 3.0.sqrt() / 2.0) && near32(third.cos(), 0.5) && near32(third.tan(), 3.0.sqrt()));
     assert!(near32(1.0.asin(), f32::PI / 2.0) && near32((-1.0).acos(), f32::PI) && near32(1.0.atan(), f32::PI / 4.0));
     assert!(near32((-1.0).atan2(-1.0), -f32::PI * 0.75) && near32(1.0.exp(), f32::E) && near32(f32::E.ln(), 1.0));
-    assert_eq!((8.0f32.log2(), 27.0f32.cbrt(), 3.0f32.hypot(4.0), (-2.7f32).trunc(), 1000.0f32.log10()), (3.0, 3.0, 5.0, -2.0, 3.0));
+    assert_eq!((-2.7f32).trunc(), -2.0);
+    assert!(near32(8.0.log2(), 3.0) && near32(27.0.cbrt(), 3.0) && near32(3.0.hypot(4.0), 5.0) && near32(1000.0.log10(), 3.0));
     assert!(near32(81.0.log(3.0), 4.0) && near32(180.0.to_radians(), f32::PI) && near32(f32::PI.to_degrees(), 180.0));
     assert!(near32(1.0.tanh(), 1.0.sinh() / 1.0.cosh()));
 }

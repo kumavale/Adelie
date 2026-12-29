@@ -40,6 +40,7 @@ pub const FILES: &[(&str, &str)] = &[
     ("std/net.ad", include_str!("../library/std/net.ad")),
     ("std/ops.ad", include_str!("../library/std/ops.ad")),
     ("std/option.ad", include_str!("../library/std/option.ad")),
+    ("std/path.ad", include_str!("../library/std/path.ad")),
     ("std/prelude.ad", include_str!("../library/std/prelude.ad")),
     ("std/process.ad", include_str!("../library/std/process.ad")),
     ("std/random.ad", include_str!("../library/std/random.ad")),
