@@ -124,8 +124,12 @@ fn items() {
         &["type annotations needed", "test.ad:1:13\n"],
     );
     check(
-        "fn main() { let x = 1; let a = [&x]; }",
-        &["cannot store a reference in an array", "test.ad:1:32\n"],
+        "fn main() { let mut x = 1; let a = [&mut x]; }",
+        &[
+            "cannot store a `&mut` reference in an array",
+            "help: a `&mut` reference can only be used as a variable, a parameter or a result",
+            "test.ad:1:36\n",
+        ],
     );
     check(
         "fn main() { let v: Vec<i32> = Vec::new(); let a = [v; 3]; }",

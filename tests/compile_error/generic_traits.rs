@@ -77,8 +77,8 @@ fn arguments() {
         &["`Convert` takes 1 generic argument but 2 generic arguments were supplied"],
     );
     check(
-        "impl Convert<&i32> for string {}",
-        &["cannot use a reference as a generic argument of `Convert`"],
+        "impl Convert<&mut i32> for string {}",
+        &["cannot use a `&mut` reference as a generic argument of `Convert`"],
     );
     check(
         "trait A {} impl A<i32> for S {}",

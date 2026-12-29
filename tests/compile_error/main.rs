@@ -43,6 +43,7 @@ mod recursive;
 mod send;
 mod standard;
 mod std_traits;
+mod stored_reference;
 mod struct_fields;
 mod suggest;
 mod syntax;

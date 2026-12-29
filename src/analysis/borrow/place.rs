@@ -34,7 +34,7 @@ impl<'t> Lowering<'_, '_, 't> {
             passed.push(Passed::new(node, value, ty));
         }
         self.release(held);
-        self.finish_call(token, passed, None);
+        self.finish_call(token, passed, None, None);
     }
 
     /// 比べたり表示したりするだけで、値を移動しない式
@@ -80,7 +80,12 @@ impl<'t> Lowering<'_, '_, 't> {
         let value = content.can_hold_any().then(|| {
             let to = self.new_value();
             let from = place.local;
-            self.emit(Step::Take { from, to, content });
+            self.emit(Step::Take {
+                from,
+                to,
+                content,
+                is_borrowed: false,
+            });
             to
         });
         self.access(&place, access, node.token);

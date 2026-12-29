@@ -2,7 +2,8 @@
 
 The syntax of Adelie is based on Rust. The main differences from Rust are as follows.
 
-- [References](ownership.md#rules-for-borrowing) are checked in the same way as Rust, but there is no syntax for lifetimes such as `'a`. A reference that a function returns is treated as if it refers to all of its arguments.
+- [References](ownership.md#rules-for-borrowing) are checked in the same way as Rust, but there is no syntax for lifetimes such as `'a`. What the result of a function refers to is [decided from the types](ownership.md#storing-references) of the parameters and the result.
+- `&T` references can be stored in structs and so on, but `&mut T` references can only be used as variables, parameters and results.
 - Arguments can have [names](function.md#named-arguments), as in `area(width: 3, height: 5)`, and parameters can have [default values](function.md#default-values).
 - Not only variables but also [expressions](../std/builtin.html#formatting) can be written in `{}` of `println!` and so on, as in `println!("{user.name}: {user.age + 1}")`.
 - Structs and enums can [contain themselves](data-types.md#enum-types) without `Box`, as in `enum List { Node(i32, List), End }`.
@@ -14,9 +15,8 @@ The syntax of Adelie is based on Rust. The main differences from Rust are as fol
 - [`[a, .., b]`](pattern.md#arrays-and-vec) matches not only an array but also a `Vec`. The elements in the place of `..` cannot be stored in a variable, as in `[a, rest @ ..]`.
 - [`?`](option-result.md#converting-errors) converts the error with `From`, which can be derived for enums. Every error can also be converted to `string`, which is used instead of `Box<dyn Error>`. There is no `Into`.
 - A `Result` that is not used is an error, not a warning. To ignore a failure, call [`ignore`](option-result.md#results-that-are-not-used). There is no `#[must_use]`.
-- References cannot be used as type arguments, as in `Option<&T>`.
 - After `in` of [`for`](control.md#for), you can write ranges, arrays, `Vec`, the [other collections](data-types.md#other-collections), types that implement [`Iterator`](iterator.md), and .NET collections. There is no `IntoIterator`.
-- An [`Iterator`](iterator.md) cannot return references. `v.iter()` copies the elements.
+- [`v.iter()`](iterator.md) copies the elements.
 - [`HashMap`](../std/collections.html#hashmap) keeps the order in which the keys were added. Use `get_or_insert` instead of `entry`.
 - [`Command`](../std/process.html#command) returns `Err` if the exit code of the program is not 0, so `?` also handles the failure of the program.
 - Paths are `string`s, which are handled with [`std::path`](../std/path.html). There is no `Path` or `PathBuf`.

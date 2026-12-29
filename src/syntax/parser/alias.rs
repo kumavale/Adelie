@@ -39,9 +39,9 @@ impl<'a> Parser<'a> {
             ty = self.any_type();
             let at = self.at(begin..self.idx.max(begin + 1));
             match ty.as_ref().map(RRType::get_type) {
-                Some(Type::Ptr(..)) => {
-                    e0000(at, "a type alias cannot be a reference");
-                    at.help("write `&` where the type alias is used");
+                Some(ty) if ty.is_mut_ref() => {
+                    e0000(at, "a type alias cannot be a `&mut` reference");
+                    at.help("write `&mut` where the type alias is used");
                 }
                 Some(Type::Param(param)) => {
                     let message =

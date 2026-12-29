@@ -7,7 +7,7 @@ use crate::program::function::Function;
 use crate::program::object::FindSymbol;
 use crate::program::traits::search::Unsatisfied;
 use crate::program::traits::{Bound, StdTrait, TraitDef, TraitImpl, bind, interface_head};
-use crate::program::types::{RRType, Type};
+use crate::program::types::{MUT_REF_USAGE, RRType, Type};
 use crate::standard::is_std;
 use std::rc::Rc;
 
@@ -91,7 +91,7 @@ impl<'a> Program<'a> {
     fn check_trait_impl(&self, im: &TraitImpl<'a>, tr: &TraitDef<'a>) {
         let at = self.at(im.token);
         let self_ty = im.self_ty.get_type();
-        if matches!(self_ty, Type::Ptr(..)) {
+        if matches!(self_ty, Type::Ptr(..)) && !is_std(&im.scope) {
             return e0000(
                 at,
                 &format!("cannot implement a trait for the reference `{self_ty}`"),
@@ -252,14 +252,15 @@ impl<'a> Program<'a> {
                 }
             } else if im.assoc[..i].iter().any(|other| other.name == item.name) {
                 e0005(at, &item.name);
-            } else if matches!(item.ty.get_type(), Type::Ptr(..)) {
+            } else if item.ty.get_type().is_mut_ref() {
                 e0000(
                     at,
                     &format!(
-                        "cannot use a reference as the associated type `{}`",
+                        "cannot use a `&mut` reference as the associated type `{}`",
                         item.name
                     ),
                 );
+                at.help(MUT_REF_USAGE);
             }
         }
         let missing = tr

@@ -113,11 +113,15 @@ pub(super) fn push_il_shared(p: &Program, ty: &Type) -> Type {
 }
 
 /// スタックにある`actual`型の値が参照の場合は、`expect`型の参照に変換する。
-/// `&mut T`は`&T`として、継承した型の値への参照は、継承元の型の値への参照として使える
+/// `&mut T`と`&&T`は`&T`として、継承した型の値への参照は、継承元の型の値への参照として使える
 pub(super) fn push_il_reborrow(p: &Program, expect: &Type, actual: &Type) {
     let (Type::Ptr(RefKind::Shared, to), Type::Ptr(kind, from)) = (expect, actual) else {
         return;
     };
+    if expect.ref_kinds().len() < actual.ref_kinds().len() {
+        let ty = push_il_load_target(p, *kind, from);
+        return push_il_reborrow(p, expect, &ty);
+    }
     let (to, from) = (target_of(RefKind::Shared, to), target_of(*kind, from));
     match kind {
         RefKind::Mut => push_il_share(p, &from),

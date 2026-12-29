@@ -31,8 +31,8 @@ fn declaration() {
         ],
     );
     check(
-        "enum E { A(&i32) }",
-        &["cannot store a reference in the field `0`"],
+        "enum E { A(&mut i32) }",
+        &["cannot store a `&mut` reference in the field `0`"],
     );
     check("enum E { A(Nothing) }", &["`Nothing`"]);
     check(
@@ -102,7 +102,10 @@ fn construction() {
         "let n = O::<i32, i32>::N;",
         &["`O` takes 1 generic argument but 2 generic arguments were supplied"],
     );
-    check_main("let r = 1; let n = O::S(&r);", &["reference"]);
+    check_main(
+        "let mut r = 1; let n = O::S(&mut r);",
+        &["a `&mut` reference can only be used as"],
+    );
     check(
         "mod m { enum E { A(i32) } } fn main() { m::E::A(1); }",
         &["error[E0031]", "enum `E` is private"],

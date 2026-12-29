@@ -11,8 +11,8 @@ fn check_main(stmts: &str, expects: &[&str]) -> String {
 fn values() {
     check_main("let a = None;", &["type annotations needed for `a`"]);
     check_main(
-        "let a = 1; let b = Some(&a);",
-        &["a reference cannot be stored in a .NET object"],
+        "let mut a = 1; let b = Some(&mut a);",
+        &["a `&mut` reference can only be used as a variable, a parameter or a result"],
     );
     check_main(
         "println!(Some(P { x: 1 }));",

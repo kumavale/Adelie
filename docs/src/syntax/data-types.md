@@ -696,6 +696,6 @@ fn main() {
 The alias is the same type as the original one, not a new type. You can assign the values to each other, and use the alias to call the functions and write the variants, as in `Scores::new()`. If you want to distinguish the types, define a [struct](struct.md).
 
 - As with structs, aliases can have type parameters, but not their bounds. Write `pub` to use the alias in other [modules](module.md), and import it with `use`.
-- A reference cannot be an alias. Write `&` where you use the alias.
+- A `&mut T` reference cannot be an alias. Write `&mut` where you use the alias.
 - `impl` must be written for the original type.
 - An alias cannot refer to itself. To define a type that contains itself, use a struct or an enum.

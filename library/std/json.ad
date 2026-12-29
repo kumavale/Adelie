@@ -711,6 +711,10 @@ impl<T: ToJson> ToJson for Box<T> {
     fn to_json(&self) -> Value { (**self).to_json() }
 }
 
+impl<T: ToJson> ToJson for &T {
+    fn to_json(&self) -> Value { (**self).to_json() }
+}
+
 impl<T: FromJson> FromJson for Box<T> {
     fn from_json(value: Value) -> Result<Box<T>, Error> { Ok(Box::new(T::from_json(value)?)) }
 

@@ -674,8 +674,12 @@ msgid "The syntax of Adelie is based on Rust. The main differences from Rust are
 msgstr "Adelieの構文は、Rustを基にしています。Rustとの主な違いは次の通りです。"
 
 #: src/syntax/syntax.md
-msgid "[References](ownership.md#rules-for-borrowing) are checked in the same way as Rust, but there is no syntax for lifetimes such as `'a`. A reference that a function returns is treated as if it refers to all of its arguments."
-msgstr "[参照](ownership.md#借用の規則)は、Rustと同じように検査しますが、`'a`のようなライフタイムの構文はありません。関数が返す参照は、全ての引数を指しているものとして扱います。"
+msgid "[References](ownership.md#rules-for-borrowing) are checked in the same way as Rust, but there is no syntax for lifetimes such as `'a`. What the result of a function refers to is [decided from the types](ownership.md#storing-references) of the parameters and the result."
+msgstr "[参照](ownership.md#借用の規則)は、Rustと同じように検査しますが、`'a`のような、ライフタイムの構文はありません。関数の結果が何を参照するかは、仮引数と結果の[型から決まります](ownership.md#参照を入れる)。"
+
+#: src/syntax/syntax.md
+msgid "`&T` references can be stored in structs and so on, but `&mut T` references can only be used as variables, parameters and results."
+msgstr "`&T`の参照は、構造体などに入れられます。`&mut T`の参照は、変数、仮引数、戻り値としてだけ使えます。"
 
 #: src/syntax/syntax.md
 msgid "Arguments can have [names](function.md#named-arguments), as in `area(width: 3, height: 5)`, and parameters can have [default values](function.md#default-values)."
@@ -722,16 +726,12 @@ msgid "A `Result` that is not used is an error, not a warning. To ignore a failu
 msgstr "使わない`Result`は、警告ではなくエラーになります。失敗を無視するには、[`ignore`](option-result.md#使わないresult)を呼び出します。`#[must_use]`はありません。"
 
 #: src/syntax/syntax.md
-msgid "References cannot be used as type arguments, as in `Option<&T>`."
-msgstr "`Option<&T>`のように、参照を型引数にすることはできません。"
-
-#: src/syntax/syntax.md
 msgid "After `in` of [`for`](control.md#for), you can write ranges, arrays, `Vec`, the [other collections](data-types.md#other-collections), types that implement [`Iterator`](iterator.md), and .NET collections. There is no `IntoIterator`."
 msgstr "[`for`](control.md#for)の`in`の後には、範囲、配列、`Vec`、[その他のコレクション](data-types.md#その他のコレクション)、[`Iterator`](iterator.md)を実装した型、.NETのコレクションを書けます。`IntoIterator`はありません。"
 
 #: src/syntax/syntax.md
-msgid "An [`Iterator`](iterator.md) cannot return references. `v.iter()` copies the elements."
-msgstr "[`Iterator`](iterator.md)から、参照を取り出すことはできません。`v.iter()`は、要素をコピーします。"
+msgid "[`v.iter()`](iterator.md) copies the elements."
+msgstr "[`v.iter()`](iterator.md)は、要素をコピーします。"
 
 #: src/syntax/syntax.md
 msgid "[`HashMap`](../std/collections.html#hashmap) keeps the order in which the keys were added. Use `get_or_insert` instead of `entry`."
@@ -1431,6 +1431,7 @@ msgid "You can define methods with `impl`, in the same way as for [structs](stru
 msgstr "[構造体](struct.md#メソッド)と同じように、`impl`でメソッドを定義することもできます。"
 
 #: src/syntax/data-types.md
+#: src/syntax/ownership.md
 #: src/syntax/pattern.md
 #: src/syntax/option-result.md
 #: src/syntax/trait.md
@@ -2244,6 +2245,7 @@ msgstr "// a b c\n"
 
 #: src/syntax/data-types.md
 #: src/syntax/control.md
+#: src/syntax/ownership.md
 #: src/syntax/pattern.md
 #: src/syntax/option-result.md
 #: src/syntax/iterator.md
@@ -2253,7 +2255,9 @@ msgstr "\"Taro\""
 
 #: src/syntax/data-types.md
 #: src/syntax/control.md
+#: src/syntax/ownership.md
 #: src/syntax/pattern.md
+#: src/syntax/option-result.md
 #: src/syntax/iterator.md
 #: src/syntax/dotnet-library.md
 msgid "\"Hanako\""
@@ -2568,8 +2572,8 @@ msgid "// Some(20)\n"
 msgstr "// Some(20)\n"
 
 #: src/syntax/function.md
-msgid "Methods can also be variadic, but closures cannot. The type of a variadic parameter cannot be a reference."
-msgstr "メソッドも、可変長引数を受け取れます。クロージャでは使えません。可変長引数の型を、参照にはできません。"
+msgid "Methods can also be variadic, but closures cannot. The type of a variadic parameter cannot be a `&mut T` reference."
+msgstr "メソッドも、可変長引数を受け取れます。クロージャでは使えません。可変長引数の型を、`&mut T`の参照にはできません。"
 
 #: src/syntax/function.md
 msgid "Functions that never return"
@@ -2739,8 +2743,12 @@ msgid "The shared variables can be used even after the outer function has ended.
 msgstr "共有した変数は、外側の関数が終わった後も使うことができます。"
 
 #: src/syntax/closure.md
-msgid "However, `&T` [references](ownership.md) and the values that call [`drop`](ownership.md#dropping-values) cannot be used in a closure. `&self` is also a reference, so store the fields you need in variables first. To pass a value that calls `drop` to another thread, use [`std::thread::spawn_with`](../std/thread.html#spawn_with)."
-msgstr "ただし、`&T`の[参照](ownership.md)と、[`drop`](ownership.md#値の破棄)を呼び出す値は、クロージャの中で使えません。`&self`も参照なので、必要なフィールドを、先に変数に入れてください。`drop`を呼び出す値を別のスレッドに渡すには、[`std::thread::spawn_with`](../std/thread.html#spawn_with)を使ってください。"
+msgid "A closure that uses a `&T` [reference](ownership.md#storing-references) can only be used in the function that created it. `&self` is also a reference, so to return a closure, store copies of the fields you need in variables first. `&mut T` references, including `&mut self`, cannot be used in a closure."
+msgstr "`&T`の[参照](ownership.md#参照を入れる)を使うクロージャは、そのクロージャを作った関数の中でだけ使えます。`&self`も参照なので、クロージャを返す場合は、必要なフィールドのコピーを、先に変数に入れてください。`&mut self`などの`&mut T`の参照は、クロージャの中で使えません。"
+
+#: src/syntax/closure.md
+msgid "The values that call [`drop`](ownership.md#dropping-values) cannot be used in a closure either, but references to them can. To pass a value that calls `drop` to another thread, use [`std::thread::spawn_with`](../std/thread.html#spawn_with)."
+msgstr "[`drop`](ownership.md#値の破棄)を呼び出す値も、クロージャの中で使えませんが、その値への参照は使えます。`drop`を呼び出す値を別のスレッドに渡すには、[`std::thread::spawn_with`](../std/thread.html#spawn_with)を使ってください。"
 
 #: src/syntax/closure.md
 msgid "An [iterator](iterator.md#arrays-and-vec) created with `v.iter()` also refers to `v`. If `v` is a reference received as an argument, a closure that uses the iterator cannot be returned from the function. Create the iterator with `v.clone().into_iter()` instead."
@@ -2988,8 +2996,8 @@ msgid "To compare structs with `==`, calculate with `+`, or show them with `prin
 msgstr "構造体の値を、`==`で比較したり、`+`で計算したり、`println!`で表示したりするには、[標準のトレイト](standard-trait.md)を実装します。"
 
 #: src/syntax/struct.md
-msgid "A field cannot directly contain a value of the same type as the struct itself, because its size could not be determined. It can contain it in a `Vec<T>`."
-msgstr "自分自身と同じ型の値を、直接フィールドに入れることはできません。大きさが決まらないためです。`Vec<T>`に入れると、持つことができます。"
+msgid "The type of a field cannot be the same as the struct itself, because a value could never be created. Use `Option<T>`, `Vec<T>` and so on to contain other values of the same type."
+msgstr "フィールドの型を、その構造体自身にすることはできません。値を作れないためです。同じ型の別の値を持たせるには、`Option<T>`や`Vec<T>`などを使ってください。"
 
 #: src/syntax/struct.md
 msgid "To decide the types of the fields later, use [generics](generics.md)."
@@ -3177,8 +3185,8 @@ msgid "As with structs, aliases can have type parameters, but not their bounds. 
 msgstr "構造体と同じように、型引数を付けられますが、型引数の条件は書けません。他の[モジュール](module.md)から使う場合は、`pub`を付けて、`use`で取り込みます。"
 
 #: src/syntax/data-types.md
-msgid "A reference cannot be an alias. Write `&` where you use the alias."
-msgstr "参照の別名は宣言できません。別名を使う場所で`&`を書いてください。"
+msgid "A `&mut T` reference cannot be an alias. Write `&mut` where you use the alias."
+msgstr "`&mut T`の参照の別名は宣言できません。別名を使う場所で`&mut`を書いてください。"
 
 #: src/syntax/data-types.md
 msgid "`impl` must be written for the original type."
@@ -3193,28 +3201,56 @@ msgid "You can use references to different fields at the same time, such as `&mu
 msgstr "`&mut p.x`と`&mut p.y`のような、別々のフィールドの参照は、同時に使えます。配列や`Vec`の要素は区別しないので、`&mut v[0]`と`&mut v[1]`を同時に使うことはできません。"
 
 #: src/syntax/ownership.md
-msgid "There is no syntax for lifetimes such as `'a`. A reference that a function returns is treated as if it refers to all of the values whose references were passed to the function."
-msgstr "`'a`のような、ライフタイムの構文はありません。関数が返す参照は、関数に渡した参照の、全ての参照先を指しているものとして扱います。"
-
-#: src/syntax/ownership.md
-msgid "Restrictions on references"
-msgstr "参照の制限"
-
-#: src/syntax/ownership.md
-msgid "There are restrictions on references, so that they never refer to a variable that no longer exists."
-msgstr "参照が、なくなった変数を指すことがないように、参照の使い方には制限があります。"
-
-#: src/syntax/ownership.md
 msgid "You cannot return a reference to a local variable. You can return a reference to a field and so on of a reference that was received as an argument."
 msgstr "ローカル変数の参照を返すことはできません。引数で受け取った参照の、フィールドなどの参照は返せます。"
 
 #: src/syntax/ownership.md
-msgid "You cannot store references in the fields of structs, or the elements of an array or a `Vec`."
-msgstr "構造体のフィールドや、配列や`Vec`の要素に、参照を入れることはできません。"
+msgid "Storing references"
+msgstr "参照を入れる"
 
 #: src/syntax/ownership.md
-msgid "You cannot use references in [closures](closure.md#capturing-variables)."
-msgstr "参照を、[クロージャ](closure.md#変数の参照)の中で使うことはできません。"
+msgid "`&T` references can be stored in the fields of structs and enums, the elements of an array or a `Vec`, and so on. They can also be used as type arguments, as in `Option<&T>`, and in [closures](closure.md#capturing-variables). A value that contains references is treated in the same way as a reference: while it is in use, you cannot change or move the values that it refers to."
+msgstr "`&T`の参照は、構造体や`enum`のフィールド、配列や`Vec`の要素などに入れられます。`Option<&T>`のように型引数にしたり、[クロージャ](closure.md#変数の参照)の中で使ったりすることもできます。参照が入った値は、参照と同じように扱います。その値を使っている間は、参照先の値を変更したり、移動したりできません。"
+
+#: src/syntax/ownership.md
+msgid "\"- {user.name}\""
+msgstr "\"- {user.name}\""
+
+#: src/syntax/ownership.md
+msgid "\"Adults\""
+msgstr "\"Adults\""
+
+#: src/syntax/ownership.md
+msgid "There is no syntax for lifetimes such as `'a`. Which arguments the result of a function refers to is decided from the types of the parameters and the result. The result of the following function refers to `users`, but not to `name`, because a `&User` cannot be obtained from a `string`. If there are several arguments that it can be obtained from, the result is treated as if it refers to all of them."
+msgstr "`'a`のような、ライフタイムの構文はありません。関数の結果がどの引数を参照するかは、仮引数と結果の型から決まります。次の関数の結果は、`users`を参照しますが、`name`は参照しません。`string`から`&User`は取り出せないためです。取り出せる引数が複数ある場合は、その全てを参照しているものとして扱います。"
+
+#: src/syntax/ownership.md
+msgid "There are the following restrictions, so that a reference never refers to a value that no longer exists."
+msgstr "参照先の値がなくなった後に参照を使うことがないように、次の制限があります。"
+
+#: src/syntax/ownership.md
+msgid "`&mut T` references can only be used as variables, parameters and results. They cannot be stored in other values, or used as type arguments"
+msgstr "`&mut T`の参照は、変数、仮引数、戻り値としてだけ使えます。他の値に入れたり、型引数にしたりすることはできません"
+
+#: src/syntax/ownership.md
+msgid "The values that contain references cannot be used on other [threads](../std/thread.html), and cannot be stored in `Mutex` and channels"
+msgstr "参照が入った値は、別の[スレッド](../std/thread.html)で使えません。`Mutex`やチャネルにも入れられません"
+
+#: src/syntax/ownership.md
+msgid "A closure that uses references cannot be used after the function that created it ends"
+msgstr "参照を使うクロージャは、そのクロージャを作った関数が終わった後には使えません"
+
+#: src/syntax/ownership.md
+msgid "The result of a closure passed as `fn(&T) -> U` cannot refer to its parameter, because the declaration does not tell that `U` refers to it. The result of `fn(&T) -> &U` can"
+msgstr "`fn(&T) -> U`として渡したクロージャは、仮引数への参照を返せません。`U`が仮引数を参照することが、宣言から分からないためです。`fn(&T) -> &U`の場合は返せます"
+
+#: src/syntax/ownership.md
+msgid "When you implement a [trait](trait.md), the result can only refer to what the declaration in the trait tells. For example, `next` of [`Iterator`](iterator.md) cannot return references to the iterator itself"
+msgstr "[トレイト](trait.md)を実装する場合、結果は、トレイトの宣言から分かるものだけを参照できます。例えば、[`Iterator`](iterator.md)の`next`は、イテレータ自身への参照を返せません"
+
+#: src/syntax/ownership.md
+msgid "References cannot be used as the type arguments of .NET types"
+msgstr ".NETの型の型引数に、参照を使うことはできません"
 
 #: src/syntax/ownership.md
 msgid "Dropping values"
@@ -3899,6 +3935,7 @@ msgid "\"Jiro\""
 msgstr "\"Jiro\""
 
 #: src/syntax/pattern.md
+#: src/syntax/option-result.md
 msgid "// Hanako\n"
 msgstr "// Hanako\n"
 
@@ -4270,8 +4307,12 @@ msgid "If the type of the value inside implements them, `Option` and `Result` al
 msgstr "中の値の型が実装していれば、`Option`と`Result`も、[標準のトレイト](standard-trait.md)の`Copy`、`Clone`、`Eq`、`Ord`、`Display`を実装します。`Option`は`Default`も実装していて、初期値は`None`です。"
 
 #: src/syntax/option-result.md
-msgid "Because of the restrictions of .NET, they cannot contain references, as in `Option<&T>`. To use the value inside without moving it, add `&` to match a reference."
-msgstr ".NETの制限により、`Option<&T>`のように、参照を入れることはできません。値を移動せずに中の値を使うには、`&`を付けて調べます。"
+msgid "To use the value inside without moving it, add `&` to match a reference."
+msgstr "値を移動せずに中の値を使うには、`&`を付けて調べます。"
+
+#: src/syntax/option-result.md
+msgid "They can also contain [references](ownership.md#storing-references), as in `Option<&T>`. This is useful to return a value that was found without copying it."
+msgstr "`Option<&T>`のように、[参照](ownership.md#参照を入れる)を入れることもできます。見つけた値を、コピーせずに返す場合などに使います。"
 
 #: src/syntax/generics.md
 msgid "You can define structs and functions whose types are decided later."
@@ -4347,8 +4388,8 @@ msgid "// System.Collections.Generic.List`1[System.Int32]\n"
 msgstr "// System.Collections.Generic.List`1[System.Int32]\n"
 
 #: src/syntax/generics.md
-msgid "References such as `&i32` cannot be used as type arguments."
-msgstr "型引数に、`&i32`のような参照を使うことはできません。"
+msgid "[References](ownership.md#storing-references) such as `&i32` can also be used as type arguments, except for `&mut T` references and the type arguments of .NET types."
+msgstr "`&i32`のような[参照](ownership.md#参照を入れる)も、型引数にできます。ただし、`&mut T`の参照は型引数にできません。また、.NETの型の型引数に、参照を使うことはできません。"
 
 #: src/syntax/generics.md
 msgid "What you can do with values of type parameters"
@@ -4567,8 +4608,8 @@ msgid "// year 2020\n"
 msgstr "// year 2020\n"
 
 #: src/syntax/trait.md
-msgid "You cannot implement a trait for references such as `&T`. You also cannot implement the same trait twice for one type."
-msgstr "`&T`などの参照には実装できません。また、1つの型に、同じトレイトを2回実装することはできません。"
+msgid "You cannot implement a trait for references such as `&T`. If `T` implements `Display`, `Debug`, `Eq`, `Ord` or `Hash`, then `&T` also implements it. You also cannot implement the same trait twice for one type."
+msgstr "`&T`などの参照には実装できません。`T`が`Display`、`Debug`、`Eq`、`Ord`、`Hash`を実装している場合は、`&T`もそれを実装しています。また、1つの型に、同じトレイトを2回実装することはできません。"
 
 #: src/syntax/trait.md
 msgid "Trait bounds"
@@ -4691,8 +4732,8 @@ msgid "// [False]\n"
 msgstr "// [False]\n"
 
 #: src/syntax/trait.md
-msgid "References cannot be used as associated types."
-msgstr "参照を関連型にすることはできません。"
+msgid "`&mut T` references cannot be used as associated types."
+msgstr "`&mut T`の参照を、関連型にすることはできません。"
 
 #: src/syntax/trait.md
 msgid "[Iterators](iterator.md) are a trait that uses an associated type."
@@ -5906,8 +5947,8 @@ msgid "To write the value of a struct directly after `in` of `for`, enclose it i
 msgstr "`for`の`in`の後ろに構造体の値を直接書く場合は、`( )`で囲みます。"
 
 #: src/syntax/iterator.md
-msgid "An iterator cannot return references. It is an error to write `type Item = &T;`."
-msgstr "参照を取り出すことはできません。`type Item = &T;`と書くとエラーになります。"
+msgid "An iterator can return the [references](ownership.md#storing-references) stored in it, as in `type Item = &T;`, but not references to the iterator itself."
+msgstr "`type Item = &T;`のように、イテレータに入れた[参照](ownership.md#参照を入れる)を取り出すことはできますが、イテレータ自身への参照は取り出せません。"
 
 #: src/syntax/iterator.md
 msgid "You cannot override the methods other than `next` in `impl`."

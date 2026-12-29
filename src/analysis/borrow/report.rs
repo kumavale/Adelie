@@ -241,9 +241,20 @@ pub(super) fn report(p: &Program, body: &Body, problems: Vec<Problem>) {
             Problem::Outside { .. } => {
                 e0000(
                     at,
-                    "a closure that uses an iterator over a reference cannot be used after the function",
+                    "a closure that uses a reference cannot be used after the function",
                 );
-                at.help("iterate over a copy of the items: `.clone().into_iter()`");
+                at.help("clone the value before the closure, and use it instead of the reference");
+            }
+            Problem::Undeclared { param, .. } => {
+                let name = describe(body, &Place::new(param));
+                let implemented = body.implements.as_deref().unwrap_or_default();
+                e0000(
+                    at,
+                    &format!("cannot return a value that refers to `{name}`"),
+                );
+                at.help(&format!(
+                    "the result of `{implemented}` does not refer to it in the declaration of the trait. Return a copy of the value instead, such as `.clone()`"
+                ));
             }
             Problem::Itself { loan, .. } => {
                 let place = describe(body, &body.loans[loan].place);
@@ -252,7 +263,7 @@ pub(super) fn report(p: &Program, body: &Body, problems: Vec<Problem>) {
                     at,
                     &format!("cannot store a reference to `{place}` in `{owner}` itself"),
                 );
-                at.help("iterate over a copy of the items: `.clone().into_iter()`");
+                at.help("store a copy of the value instead, such as `.clone()`");
             }
         }
     }

@@ -34,6 +34,7 @@ impl Aliases {
             match step {
                 Step::Flow { from, to }
                 | Step::Take { from, to, .. }
+                | Step::Wrap { from, to }
                 | Step::Assign {
                     from: Some(from),
                     to,

@@ -4,7 +4,7 @@ use crate::analysis::borrow::content::Content;
 use crate::analysis::borrow::effect::{Effect, Effects, Flow};
 use crate::analysis::borrow::state::{State, Transfer};
 use crate::analysis::borrow::{
-    Access, BlockId, Body, Hold, LoanId, Local, LocalId, Place, Segment, Step,
+    Access, BlockId, Body, Hold, LoanId, Local, LocalId, OutsideKind, Place, Segment, Step,
 };
 use crate::program::types::RefKind;
 use crate::syntax::token::Token;
@@ -64,10 +64,22 @@ pub(super) enum Problem<'t> {
         is_ref: bool,
         token: &'t [Token],
     },
-    /// 関数が終わった後も使えるクロージャが、引数の参照の先にある`Vec`のイテレータを使う
+    /// 関数が終わった後も使えるクロージャが、引数の参照を使う
     Outside { token: &'t [Token] },
     /// 引数の参照の先に、同じ引数の参照の先にある値の参照を入れている
     Itself { loan: LoanId, token: &'t [Token] },
+    /// トレイトの関数の結果が、宣言からは分からない、引数`param`の参照の先を指している
+    Undeclared { param: LocalId, token: &'t [Token] },
+}
+
+/// 関数の本体を調べた結果
+pub(super) struct Solution<'t> {
+    /// 書いた順番に並べたもの
+    pub(super) problems: Vec<Problem<'t>>,
+    /// クロージャの場合は、外側の変数の使い方
+    pub(super) effects: Vec<Effect<LocalId>>,
+    /// クロージャの場合は、参照の先にある場所への参照を返す仮引数
+    pub(super) returned: BTreeSet<LocalId>,
 }
 
 /// 使い方が`access`の場所`place`と、同じ変数の中にある、参照の先の場所`borrowed`が、同じ値を含むか
@@ -102,6 +114,7 @@ impl<'t> Problem<'t> {
             | Problem::Shared { token, .. }
             | Problem::Changed { token, .. }
             | Problem::Kept { token, .. }
+            | Problem::Undeclared { token, .. }
             | Problem::Itself { token, .. } => token,
         }
     }
@@ -130,6 +143,7 @@ impl Step<'_> {
             Step::Assign { from, .. } => (*from, None, &[][..]),
             Step::Flow { from: value, .. }
             | Step::Take { from: value, .. }
+            | Step::Wrap { from: value, .. }
             | Step::Use(value)
             | Step::Share { value, .. }
             | Step::Run { value, .. }
@@ -153,6 +167,7 @@ struct Solver<'b, 't> {
     /// クロージャの本体での、外側の変数の使い方
     effects: Effects,
     problems: Vec<Problem<'t>>,
+    returned: BTreeSet<LocalId>,
     /// 別のスレッドで呼び出すことがあるクロージャを作った時に、誤りが見つかったもの。
     /// 呼び出した時の誤りは、同じ原因なので報告しない
     reported: BTreeSet<LoanId>,
@@ -169,18 +184,22 @@ struct Position<'s> {
     live: &'s Live,
 }
 
-/// 誤りを書いた順番に並べたものと、クロージャの本体の場合は、外側の変数の使い方を返す
-pub(super) fn solve<'t>(body: &Body<'t>) -> (Vec<Problem<'t>>, Vec<Effect<LocalId>>) {
+pub(super) fn solve<'t>(body: &Body<'t>) -> Solution<'t> {
     let effects = Effects::new(body);
     // 参照もクロージャもなければ、誤りもない
     if body.loans.is_empty() {
-        return (vec![], effects.0);
+        return Solution {
+            problems: vec![],
+            effects: effects.0,
+            returned: BTreeSet::new(),
+        };
     }
     let mut solver = Solver {
         body,
         transfer: Transfer::new(body),
         effects,
         problems: vec![],
+        returned: BTreeSet::new(),
         reported: BTreeSet::new(),
     };
     let live = solver.live_in();
@@ -209,7 +228,11 @@ pub(super) fn solve<'t>(body: &Body<'t>) -> (Vec<Problem<'t>>, Vec<Effect<LocalI
         let token = problem.token().first();
         token.map(|token| (token.line, token.cur.start, is_reserved))
     });
-    (problems, solver.effects.0)
+    Solution {
+        problems,
+        effects: solver.effects.0,
+        returned: solver.returned,
+    }
 }
 
 impl<'t> Solver<'_, 't> {
@@ -649,18 +672,32 @@ impl<'t> Solver<'_, 't> {
                 self.problems.push(Problem::Outside { token });
                 return;
             }
+            match self.body.locals[place.local] {
+                Local::Outside {
+                    of: param,
+                    kind: OutsideKind::Undeclared,
+                } => {
+                    self.problems.push(Problem::Undeclared { param, token });
+                    return;
+                }
+                Local::Outside {
+                    of,
+                    kind: OutsideKind::Target,
+                } => _ = self.returned.insert(of),
+                _ => (),
+            }
             self.give(id, hold);
         }
     }
 
-    /// `content`型の値が持つ`loan`が、引数の参照の先にある`Vec`のイテレータを使うクロージャか。
+    /// `content`型の値が持つ`loan`が、引数の参照を使うクロージャか。
     /// 呼び出す側では、結果のクロージャが引数を使うことが分からない
     fn is_captured_outside(&self, loan: LoanId, hold: Hold, content: &Content) -> bool {
         let local = self.body.loans[loan].place.local;
         matches!(
             self.body.locals[local],
             Local::Outside {
-                is_borrowed: true,
+                kind: OutsideKind::Target | OutsideKind::InnerTarget,
                 ..
             }
         ) && hold == Hold::Captured
@@ -830,7 +867,7 @@ impl<'t> Solver<'_, 't> {
                     Step::Return { value, content, .. } if holders.contains(value) => {
                         return Some(!content.refs.is_empty());
                     }
-                    Step::Flow { from, to } if holders.contains(from) => {
+                    Step::Flow { from, to } | Step::Wrap { from, to } if holders.contains(from) => {
                         holders.insert(*to);
                     }
                     _ if holders.iter().any(|holder| step.uses(*holder)) => return None,

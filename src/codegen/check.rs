@@ -10,7 +10,7 @@ use crate::program::callee::{Callee, GenericParam};
 use crate::program::drops::NeedsDrop;
 use crate::program::traits::search::{Reason, Unsatisfied};
 use crate::program::traits::{StdTrait, is_same_type};
-use crate::program::types::{RRType, Type, TypeArgs};
+use crate::program::types::{MUT_REF_USAGE, RRType, RefKind, Type, TypeArgs};
 use crate::standard::is_std;
 use crate::syntax::ast::{Node, NodeKind};
 use crate::syntax::token::Token;
@@ -28,10 +28,14 @@ pub(super) fn push_il_checked(p: &Program, token: &[Token], expect: &Type, actua
     push_il_reborrow(p, expect, actual);
 }
 
-/// .NETでは、参照を変数や引数以外に入れることができない
+/// .NETでは、`&mut T`を変数や引数以外に入れることができない
 pub(super) fn check_storable(at: Location, ty: &Type, container: &str) {
-    if matches!(ty, Type::Ptr(..)) {
-        e0000(at, &format!("cannot store a reference in {container}"));
+    if ty.is_mut_ref() {
+        e0000(
+            at,
+            &format!("cannot store a `&mut` reference in {container}"),
+        );
+        at.help(MUT_REF_USAGE);
     }
 }
 
@@ -166,11 +170,13 @@ fn find_witnesses(at: Location, p: &Program, callee: &mut Callee) -> Result<()> 
             None => explicit_args(name, callee.arity()),
         }
     };
-    let (generics, types) = (&declared.generics, &callee.type_args);
-    check_type_args(at, p, name, generics, types, args, write_args)?;
-    if callee.is_foreign() {
-        check_foreign_args(at, p, name, &callee.type_args)?;
-    }
+    let instance = Instance {
+        name,
+        is_foreign: callee.is_foreign(),
+        generics: &declared.generics,
+        types: &callee.type_args,
+    };
+    check_type_args(at, p, instance, args, write_args)?;
     let witnesses = declared.bounds.iter().map(|bound| {
         let (ty, of_trait) = (bound.ty.substitute(args).get_type(), bound.of_trait.substitute(args).get_type());
         let found = p.find_witness(&ty, &of_trait).map_err(|causes| report_unsatisfied(at, p, name, &causes))?;
@@ -311,22 +317,17 @@ pub(super) fn check_instance(at: Location, p: &Program, ty: &Type) -> Result<()>
     }
     let name = ty.to_string();
     let name = name.split('<').next().unwrap_or(&name);
-    check_type_args(
-        at,
-        p,
+    let instance = Instance {
         name,
-        &p.generics(ty),
-        &types,
-        TypeArgs {
-            of_type: &types,
-            of_method: &[],
-        },
-        |_| explicit_args(name, types.len()),
-    )?;
-    if matches!(ty, Type::Class(_, Some(_), ..)) {
-        check_foreign_args(at, p, name, &types)?;
-    }
-    Ok(())
+        is_foreign: matches!(ty, Type::Class(_, Some(_), ..)),
+        generics: &p.generics(ty),
+        types: &types,
+    };
+    let args = TypeArgs {
+        of_type: &types,
+        of_method: &[],
+    };
+    check_type_args(at, p, instance, args, |_| explicit_args(name, types.len()))
 }
 
 /// `Copy`ではない型は、.NETのジェネリックな型や関数の型引数にできない。
@@ -421,16 +422,30 @@ pub(super) fn check_dropped(
     Err(())
 }
 
-/// `name`の型引数`types`が、全て決まっていて、.NETで使えるかを調べる
+/// 型引数を決めた、型か関数
+#[derive(Clone, Copy)]
+struct Instance<'t> {
+    name: &'t str,
+    /// .NETの型か関数か
+    is_foreign: bool,
+    generics: &'t [GenericParam],
+    types: &'t [RRType],
+}
+
+/// `instance`の型引数が、全て決まっていて、.NETで使えるかを調べる
 fn check_type_args(
     at: Location,
     p: &Program,
-    name: &str,
-    generics: &[GenericParam],
-    types: &[RRType],
+    instance: Instance,
     args: TypeArgs,
     write_args: impl Fn(usize) -> String,
 ) -> Result<()> {
+    let Instance {
+        name,
+        is_foreign,
+        generics,
+        types,
+    } = instance;
     for (i, ty) in types.iter().enumerate() {
         let unknown = ty;
         let ty = ty.get_type();
@@ -447,7 +462,10 @@ fn check_type_args(
             .get(i)
             .map_or_else(String::new, |param| format!(" `{}`", param.name));
         let reason = match &ty {
-            Type::Ptr(..) => Some("a reference cannot be stored in a .NET object".to_string()),
+            Type::Ptr(..) if is_foreign => {
+                Some("a reference cannot be stored in a .NET object".to_string())
+            }
+            Type::Ptr(RefKind::Mut, _) => Some(MUT_REF_USAGE.to_string()),
             Type::Never => Some("it must have a value".to_string()),
             ty => generics
                 .get(i)
@@ -466,6 +484,9 @@ fn check_type_args(
             }
             return Err(());
         }
+    }
+    if is_foreign {
+        check_foreign_args(at, p, name, types)?;
     }
     Ok(())
 }

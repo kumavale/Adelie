@@ -7,7 +7,7 @@ use crate::program::function::{Function, FunctionId};
 use crate::program::il_types::{il_type_args, il_types};
 use crate::program::traits::send::{calls_on_thread, into_sent};
 use crate::program::traits::{Bound, TraitDef, interface_head};
-use crate::program::types::{RRType, RefKind, Type, TypeArgs};
+use crate::program::types::{RRType, RefKind, Type, TypeArgs, TypeParam};
 use crate::standard::{STD_MODULE, is_std};
 use crate::syntax::ast::CONSTRUCTOR;
 use std::cell::{Cell, RefCell};
@@ -576,6 +576,50 @@ impl Callee {
             Some((begin, ty)) if i >= begin => Some(ty),
             _ => params.get(i).cloned(),
         }
+    }
+
+    /// 型引数を置き換える前の、`self`の型。`&self`の場合も、`&`は含まない。`self`を受け取らない場合は`None`
+    pub fn declared_self(&self) -> Option<Type> {
+        let param = |index, is_method| {
+            RRType::new(Type::Param(TypeParam {
+                name: String::new(),
+                index,
+                is_method,
+            }))
+        };
+        if self.is_static {
+            return None;
+        }
+        if self.of_trait.is_some() {
+            return Some(param(0, true).get_type());
+        }
+        if let Some(ty) = &self.self_value {
+            return Some(ty.get_type());
+        }
+        Some(match self.extends.as_ref().or(self.owner.as_ref())? {
+            Type::Class(kind, dll, path, name, base, args) => {
+                let args = (0..args.len()).map(|i| param(i, false)).collect();
+                Type::Class(
+                    kind.clone(),
+                    dll.clone(),
+                    path.clone(),
+                    name.clone(),
+                    base.clone(),
+                    args,
+                )
+            }
+            // `List<T>`のメソッド
+            Type::Vec(_) => Type::Vec(param(0, false)),
+            ty => ty.clone(),
+        })
+    }
+
+    /// 型引数を置き換える前の、結果の型
+    pub fn declared_result(&self) -> RRType {
+        let declared = self.declared.as_ref().filter(|_| !self.is_ctor);
+        declared
+            .map_or(&self.rettype, |declared| &declared.rettype)
+            .clone()
     }
 
     /// 呼び出した結果の型

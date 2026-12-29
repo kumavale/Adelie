@@ -30,7 +30,9 @@ use crate::error::{Location, e0000, e0002, e0008};
 use crate::program::assoc::{AssocType, assoc_name};
 use crate::program::class::{Impl, ImplKind};
 use crate::program::resolve::named_type::NamedType;
-use crate::program::types::{FnKind, MAX_FN_PARAMS, MAX_TUPLE_LEN, RRType, RefKind, Type};
+use crate::program::types::{
+    FnKind, MAX_FN_PARAMS, MAX_TUPLE_LEN, MUT_REF_USAGE, RRType, RefKind, Type,
+};
 use crate::standard::is_std;
 use crate::syntax::ast::Path;
 use crate::syntax::keyword::Keyword;
@@ -208,11 +210,10 @@ impl<'a> Parser<'a> {
             let ty = self.any_type()?;
             let type_end = self.idx;
             has_comma = self.eat(TokenKind::Comma);
-            if matches!(ty.get_type(), Type::Ptr(..)) && (has_comma || !types.is_empty()) {
-                e0000(
-                    self.at(type_idx..type_end),
-                    "cannot store a reference in a tuple",
-                );
+            if ty.get_type().is_mut_ref() && (has_comma || !types.is_empty()) {
+                let at = self.at(type_idx..type_end);
+                e0000(at, "cannot store a `&mut` reference in a tuple");
+                at.help(MUT_REF_USAGE);
             }
             types.push(ty);
             if !has_comma && !self.check(TokenKind::CloseDelim(Delimiter::Parenthesis)) {
@@ -386,12 +387,12 @@ impl<'a> Parser<'a> {
             }
             let param_idx = self.idx;
             let param = self.any_type()?;
-            if let Type::Ptr(_, ty) = param.get_type()
-                && matches!(ty.get_type(), Type::Ptr(..))
+            if let Type::Ptr(RefKind::Mut, ty) = param.get_type()
+                && ty.get_type().is_mut_ref()
             {
                 e0000(
                     self.at(param_idx..self.idx),
-                    "function values with a reference to a reference are not supported yet",
+                    "function values with `&mut &mut` are not supported yet",
                 );
             }
             params.push(param);

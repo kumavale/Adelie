@@ -108,7 +108,7 @@ fn main() {
 }
 ```
 
-You cannot implement a trait for references such as `&T`. You also cannot implement the same trait twice for one type.
+You cannot implement a trait for references such as `&T`. If `T` implements `Display`, `Debug`, `Eq`, `Ord` or `Hash`, then `&T` also implements it. You also cannot implement the same trait twice for one type.
 
 ```rust
 trait Describe {}
@@ -258,7 +258,7 @@ fn main() {
 }
 ```
 
-References cannot be used as associated types.
+`&mut T` references cannot be used as associated types.
 
 [Iterators](iterator.md) are a trait that uses an associated type.
 

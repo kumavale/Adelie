@@ -197,7 +197,11 @@ impl Type {
             (Type::Box(l), Type::Box(r)) => l.get_type().accepts(&r.get_type()),
             // `&mut T`は、`&T`としても使える。`&mut &T`には、`&mut &mut T`を渡せない。
             // 渡せると、`&T`を入れて、`&mut T`として取り出せてしまう
-            (Type::Ptr(RefKind::Shared, l), Type::Ptr(_, r)) => l.get_type().accepts(&r.get_type()),
+            // `&&T`の先の参照は、`&T`として取り出せる
+            (Type::Ptr(RefKind::Shared, l), Type::Ptr(_, r)) => {
+                let (l, r) = (l.get_type(), r.get_type());
+                l.accepts(&r) || matches!(r, Type::Ptr(..)) && self.accepts(&r)
+            }
             (Type::Ptr(RefKind::Mut, l), Type::Ptr(RefKind::Mut, r)) => {
                 let (l, r) = (l.get_type(), r.get_type());
                 l.ref_kinds() == r.ref_kinds() && l.fn_kind() == r.fn_kind() && l.accepts(&r)
@@ -271,8 +275,13 @@ impl Type {
         }
     }
 
+    /// `&mut T`か。使える場所は、`MUT_REF_USAGE`で説明する。ILでは.NETの参照になるので、`Vec`などの中には入れられない
+    pub fn is_mut_ref(&self) -> bool {
+        matches!(self, Type::Ptr(RefKind::Mut, _))
+    }
+
     /// 何重もの参照の、それぞれの種類
-    fn ref_kinds(&self) -> Vec<RefKind> {
+    pub fn ref_kinds(&self) -> Vec<RefKind> {
         match self {
             Type::Ptr(kind, ty) => [vec![*kind], ty.get_type().ref_kinds()].concat(),
             _ => vec![],
@@ -880,6 +889,9 @@ pub const MAX_FN_PARAMS: usize = 16;
 
 /// タプルの値の数の上限。`System.ValueTuple`は、8個目からは別のタプルの中に入れるようになっている
 pub const MAX_TUPLE_LEN: usize = 7;
+/// `&mut T`を使える場所の説明
+pub const MUT_REF_USAGE: &str =
+    "a `&mut` reference can only be used as a variable, a parameter or a result";
 
 impl Type {
     /// 言語に組み込まれている、値そのものを表す型か

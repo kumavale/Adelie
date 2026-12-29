@@ -107,7 +107,7 @@ fn main() {
 }
 ```
 
-References such as `&i32` cannot be used as type arguments.
+[References](ownership.md#storing-references) such as `&i32` can also be used as type arguments, except for `&mut T` references and the type arguments of .NET types.
 
 ## What you can do with values of type parameters
 

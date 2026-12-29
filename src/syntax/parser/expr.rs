@@ -311,10 +311,12 @@ impl<'a> Parser<'a> {
         let kind = match self.token_kind() {
             TokenKind::Minus => UnaryOpKind::Neg,
             TokenKind::Not => UnaryOpKind::Not,
-            TokenKind::And => UnaryOpKind::Ref(RefKind::Shared),
+            TokenKind::And | TokenKind::AndAnd => UnaryOpKind::Ref(RefKind::Shared),
             TokenKind::Star => UnaryOpKind::Deref,
             _ => return self.parse_postfix(),
         };
+        // `&&x`は、`&(&x)`と同じ
+        let is_double = self.check(TokenKind::AndAnd);
         self.bump();
         let kind = match kind {
             UnaryOpKind::Ref(_) => UnaryOpKind::Ref(self.parse_ref_kind()),
@@ -322,6 +324,10 @@ impl<'a> Parser<'a> {
         };
         let expr = self.nested(Self::parse_unary);
         let token = &self.tokens[begin..self.idx];
+        if is_double {
+            let inner = new_unary_op_node(kind, expr, token);
+            return new_unary_op_node(UnaryOpKind::Ref(RefKind::Shared), inner, token);
+        }
         match expr.kind {
             // `i32`などの最小値を表せるように、負のリテラルとして扱う
             NodeKind::Integer { ty, num }

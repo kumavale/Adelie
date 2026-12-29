@@ -55,23 +55,18 @@ fn arguments() {
         &["error[E0012]", "test.ad:1:58\n"],
     );
     // .NETの型引数にできない型
+    let usage = "a `&mut` reference can only be used as a variable, a parameter or a result";
     check(
-        "fn f<T>(x: T) {} fn main() { let a = 1; f(&a); }",
-        &[
-            "generic argument `T` of `f`",
-            "a reference cannot be stored",
-        ],
+        "fn f<T>(x: T) {} fn main() { let mut a = 1; f(&mut a); }",
+        &["generic argument `T` of `f`", usage],
     );
     check(
-        "struct S<T> { x: T } fn main() { let a = 1; S { x: &a }; }",
-        &[
-            "generic argument `T` of `S`",
-            "a reference cannot be stored",
-        ],
+        "struct S<T> { x: T } fn main() { let mut a = 1; S { x: &mut a }; }",
+        &["generic argument `T` of `S`", usage],
     );
     check(
-        "struct S<T> { x: T } fn f(s: S<&i32>) {} fn main() {}",
-        &["cannot use a reference as a generic argument of `S`"],
+        "struct S<T> { x: T } fn f(s: S<&mut i32>) {} fn main() {}",
+        &["cannot use a `&mut` reference as a generic argument of `S`"],
     );
     check(
         "fn main() { Some(1).map(|x| -> ! { panic!() }); }",

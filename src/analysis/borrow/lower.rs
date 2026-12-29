@@ -3,18 +3,21 @@
 use crate::analysis::borrow::call::Passed;
 use crate::analysis::borrow::content::{Content, carries, runs_closure_on_drop};
 use crate::analysis::borrow::effect::{Effect, Flow};
+use crate::analysis::borrow::reach::{Declaration, borrowed_params};
 use crate::analysis::borrow::report::{describe, report_immutable};
 use crate::analysis::borrow::{
-    Access, Block, BlockId, Body, Hold, Loan, Local, LocalId, Place, Step, check_body,
+    Access, Block, BlockId, Body, Checked, Hold, Loan, Local, LocalId, OutsideKind, Place, Step,
+    check_body,
 };
 use crate::analysis::flow::moves::moves_from_place;
 use crate::analysis::flow::ownership::is_moved_by_cast;
 use crate::analysis::node_type::type_of;
+use crate::error::e0000;
 use crate::program::Program;
 use crate::program::drops::NeedsDrop;
 use crate::program::function::Function;
 use crate::program::object::Object;
-use crate::program::types::{RefKind, Type};
+use crate::program::types::{RRType, RefKind, Type};
 use crate::syntax::ast::{Builtin, Node, NodeKind, UnaryOpKind};
 use crate::syntax::token::Token;
 use std::cell::RefCell;
@@ -55,7 +58,7 @@ pub(super) struct Lowering<'p, 'a, 't> {
     extends: bool,
     loops: Vec<Loop>,
     /// 調べたクロージャの名前と、その結果
-    closures: HashMap<String, Vec<Effect<Rc<RefCell<Object>>>>>,
+    closures: HashMap<String, Checked>,
     /// なくなる時に、`Drop`がクロージャを呼び出すかもしれない変数と、それを宣言した場所
     drops: BTreeMap<LocalId, &'t [Token]>,
 }
@@ -125,6 +128,10 @@ impl<'t> Lowering<'_, '_, 't> {
             (self.declare(obj, func.token), content)
         });
         let params = params.collect::<Vec<_>>();
+        self.body.params = params.iter().map(|(local, _)| *local).collect();
+        if !is_closure && Content::new(self.p, rettype).has_reference() {
+            self.add_undeclared(func, &params);
+        }
         let left = params
             .iter()
             .filter_map(|(local, content)| match content.refs.first() {
@@ -147,38 +154,57 @@ impl<'t> Lowering<'_, '_, 't> {
         left
     }
 
+    /// トレイトの関数を実装する`func`の場合に、結果に入らないことになっている、参照の先にあるものを加える
+    fn add_undeclared(&mut self, func: &Function, params: &[(LocalId, Content)]) {
+        let Some((tr, expect)) = self.p.find_implemented(func) else {
+            return;
+        };
+        let types = expect.symbol_table.borrow();
+        let types = types.objs.iter().filter(|obj| obj.borrow().is_param());
+        let types = types.map(|obj| Some(obj.borrow().ty.get_type()));
+        let types = types.collect::<Vec<_>>();
+        let given = Declaration::of_trait(self.p, &expect);
+        let given = given.given(&types, &expect.rettype.get_type());
+        for ((of, content), (ty, given)) in params.iter().zip(types.iter().zip(given)) {
+            if matches!(ty, Some(Type::Ptr(..))) && !given.borrow {
+                let hold = Hold::Reference(content.refs.len().saturating_sub(1));
+                self.add_outside_loan(*of, OutsideKind::Undeclared, hold);
+            }
+        }
+        self.body.implements = Some(format!("{}::{}", tr.name, func.name));
+    }
+
     /// 仮引数か、クロージャの外側の変数`of`に、最初から入っている値が指すものを加える
     fn add_outside(&mut self, of: LocalId, content: &Content) {
+        let depth = content.refs.len();
+        let outer = Hold::Reference(depth.saturating_sub(1));
         let kinds = [
-            // 参照の先にある`Vec`は、関数が終わると、変更できるようになる
-            (
-                !content.refs.is_empty() && content.has_items,
-                true,
-                Hold::Reference(0),
-            ),
-            (content.has_iterator, false, Hold::Iterator),
-            (content.has_closure, false, Hold::Closure),
+            (depth > 0, OutsideKind::Target, outer),
+            (depth > 1, OutsideKind::InnerTarget, Hold::Reference(0)),
+            (content.has_inner, OutsideKind::Content, Hold::Inner),
+            (content.has_closure, OutsideKind::Content, Hold::Closure),
         ];
-        for (_, is_borrowed, hold) in kinds.into_iter().filter(|(is_held, ..)| *is_held) {
-            let outside = self.new_local(Local::Outside { of, is_borrowed });
-            let flow = (hold == Hold::Closure).then(|| Flow {
-                gives: true,
-                ..Flow::default()
-            });
-            self.body.loans.push(Loan {
-                place: Place::new(outside),
-                kind: RefKind::Shared,
-                content: Content {
-                    has_items: true,
-                    ..Content::default()
-                },
-                token: &[],
-                flow,
-            });
-            self.body
-                .outside
-                .push((of, self.body.loans.len() - 1, hold));
+        for (_, kind, hold) in kinds.into_iter().filter(|(is_held, ..)| *is_held) {
+            self.add_outside_loan(of, kind, hold);
         }
+    }
+
+    fn add_outside_loan(&mut self, of: LocalId, kind: OutsideKind, hold: Hold) {
+        let outside = self.new_local(Local::Outside { of, kind });
+        let flow = (hold == Hold::Closure).then(|| Flow {
+            gives: true,
+            ..Flow::default()
+        });
+        self.body.loans.push(Loan {
+            place: Place::new(outside),
+            kind: RefKind::Shared,
+            content: Content::default(),
+            token: &[],
+            flow,
+        });
+        self.body
+            .outside
+            .push((of, self.body.loans.len() - 1, hold));
     }
 
     /// `let x = &f();`のように、変数に入れる`init`が一時的な値の参照の場合は、その値を、変数と同じ時まで残す
@@ -293,13 +319,27 @@ impl<'t> Lowering<'_, '_, 't> {
         }
     }
 
-    /// `values`の全ての参照を持つ値
-    pub(super) fn union(&mut self, values: Vec<Option<LocalId>>) -> Option<LocalId> {
+    /// `values`を中に入れた値
+    fn wrap(&mut self, values: Vec<Option<LocalId>>) -> Option<LocalId> {
         let mut values = values.into_iter().flatten().peekable();
         values.peek()?;
-        let result = self.new_value();
-        values.for_each(|value| self.flow(Some(value), result));
-        Some(result)
+        let to = self.new_value();
+        values.for_each(|from| self.emit(Step::Wrap { from, to }));
+        Some(to)
+    }
+
+    /// `from`から取り出した、`ty`型の値
+    fn unwrap(&mut self, from: Option<LocalId>, ty: &Type) -> Option<LocalId> {
+        let content = Content::new(self.p, ty);
+        let from = from.filter(|_| content.can_hold_any())?;
+        let to = self.new_value();
+        self.emit(Step::Take {
+            from,
+            to,
+            content,
+            is_borrowed: false,
+        });
+        Some(to)
     }
 
     /// 最も内側のスコープ。`is_short`ではない場合は、文のスコープを除く
@@ -491,6 +531,37 @@ impl<'t> Lowering<'_, '_, 't> {
         !self.p.is_copy(ty) && (is_variable || moves_from_place(self.p, ty))
     }
 
+    /// 型引数を置き換える前の型が`declared`の場所に入れる`node`が、`fn(&T) -> U`型のクロージャの場合に、
+    /// `U`に、引数の参照を入れないかを調べる。クロージャを呼び出す側では、結果が引数を参照することが分からない
+    pub(super) fn check_callback(&self, node: &Node<'t>, declared: &Type) {
+        let Type::Fn(_, params, rettype) = declared else {
+            return;
+        };
+        let Some(Type::Fn(_, actual_params, actual_ret)) = type_of(self.p, node) else {
+            return;
+        };
+        if !Content::new(self.p, &actual_ret.get_type()).has_reference() {
+            return;
+        }
+        let known = borrowed_params(self.p, params, rettype);
+        let returned = match &node.kind {
+            NodeKind::Lambda { name } => {
+                let checked = self.closures.get(name);
+                checked.map_or(vec![], |checked| checked.returned.clone())
+            }
+            _ => borrowed_params(self.p, &actual_params, &actual_ret),
+        };
+        if returned.iter().any(|param| !known.contains(param)) {
+            let at = self.p.at(node.token);
+            e0000(at, "the result of the closure refers to its parameter");
+            let copy = match actual_ret.get_type() {
+                Type::Ptr(_, value) if self.p.is_copy(&value.get_type()) => "adding `*`",
+                _ => "adding `.clone()`",
+            };
+            at.help(&format!("the parameter can only be used in the closure, so return a copy of the value instead, for example by {copy}"));
+        }
+    }
+
     pub(super) fn values(&mut self, nodes: &[Node<'t>]) -> Vec<Option<LocalId>> {
         nodes.iter().map(|node| self.value(node, None)).collect()
     }
@@ -534,18 +605,36 @@ impl<'t> Lowering<'_, '_, 't> {
                 self.let_pattern(pattern, &ty.get_type(), init, els.as_deref());
                 None
             }
-            NodeKind::Struct { values, base, .. } => {
-                let mut values = self.values(values);
+            NodeKind::Struct {
+                obj,
+                names,
+                values: nodes,
+                base,
+                ..
+            } => {
+                let mut values = self.values(nodes);
+                let fields = self.p.struct_fields(&obj.borrow().ty.get_type());
+                let fields = fields.unwrap_or_default();
+                for (name, node) in names.iter().zip(nodes) {
+                    let mut fields = fields.iter();
+                    let field = fields.find(|field| field.borrow().name == name.name);
+                    if let Some(ty) = field.and_then(|field| field.borrow().declared.clone()) {
+                        self.check_callback(node, &ty.get_type());
+                    }
+                }
                 for value in base.iter().flat_map(|base| base.values()) {
                     values.push(self.value(&value, None));
                 }
-                self.union(values)
+                self.wrap(values)
             }
             NodeKind::Array { items: values, .. } | NodeKind::Tuple { items: values } => {
                 let values = self.values(values);
-                self.union(values)
+                self.wrap(values)
             }
-            NodeKind::Repeat { value, .. } => self.value(value, None),
+            NodeKind::Repeat { value, .. } => {
+                let value = self.value(value, None);
+                self.wrap(vec![value])
+            }
             NodeKind::Call { path, args, callee } => {
                 let result = self.call(node.token, &args.values, callee);
                 if self.p.is_diverging(path) {
@@ -660,11 +749,11 @@ impl<'t> Lowering<'_, '_, 't> {
             } => {
                 let value = self.value(expr, None);
                 let args = ty.get_type().type_args();
-                let carries = |i: usize| {
-                    args.get(i)
-                        .is_some_and(|ty| carries(self.p, &ty.get_type()))
-                };
-                let (value, error) = (value.filter(|_| carries(0)), value.filter(|_| carries(1)));
+                let carries = |ty: &RRType| carries(self.p, &ty.get_type());
+                let error = value.filter(|_| args.get(1).is_some_and(carries));
+                let value = args
+                    .first()
+                    .and_then(|ty| self.unwrap(value, &ty.get_type()));
                 let before = self.current;
                 self.enter_block();
                 self.exits(error, &func_retty.get_type(), node.token);
@@ -721,7 +810,7 @@ impl<'t> Lowering<'_, '_, 't> {
             Passed::new(operand, value, type_of(self.p, operand))
         });
         let operands = operands.collect();
-        self.finish_call(node.token, operands, type_of(self.p, node))
+        self.finish_call(node.token, operands, type_of(self.p, node), None)
     }
 
     fn block(&mut self, stmts: &[Node<'t>], expect: Option<&Type>) -> Option<LocalId> {
@@ -839,6 +928,15 @@ impl<'t> Lowering<'_, '_, 't> {
             _ => "assign to the dereferenced value".to_string(),
         };
         self.check_mutable(&place, &action, token);
+        if let NodeKind::Field { expr, ident, .. } = &lhs.kind {
+            let owner = type_of(self.p, expr).map(Type::auto_deref);
+            let fields = owner.and_then(|ty| self.p.struct_fields(&ty));
+            let mut fields = fields.into_iter().flatten();
+            let field = fields.find(|field| field.borrow().name == *ident);
+            if let Some(ty) = field.and_then(|field| field.borrow().declared.clone()) {
+                self.check_callback(rhs, &ty.get_type());
+            }
+        }
         self.access(&place, Access::Write, token);
         self.drop_value(Some(place.local), drops);
         let content = ty.map(|ty| Content::new(self.p, &ty)).unwrap_or_default();
@@ -854,10 +952,11 @@ impl<'t> Lowering<'_, '_, 't> {
     fn lambda(&mut self, name: &str, token: &'t [Token]) -> Option<LocalId> {
         let closure = self.p.find_closure(name);
         let effects = match self.closures.get(name) {
-            Some(effects) => effects.clone(),
+            Some(checked) => checked.effects.clone(),
             None => {
-                let effects = check_body(self.p, &closure.func, true);
-                self.closures.insert(name.to_string(), effects.clone());
+                let checked = check_body(self.p, &closure.func, true);
+                let effects = checked.effects.clone();
+                self.closures.insert(name.to_string(), checked);
                 effects
             }
         };

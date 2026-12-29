@@ -8,7 +8,7 @@ use crate::program::namespace::FOREIGN_MODULE;
 use crate::program::resolve::suggest::NameUse;
 use crate::program::resolve::{Def, NameKind, wrong_arity};
 use crate::program::traits::{StdTrait, TraitDef};
-use crate::program::types::{RRType, Type};
+use crate::program::types::{MUT_REF_USAGE, RRType, RefKind, Type};
 use crate::syntax::ast::Path as ItemPath;
 use crate::syntax::token::Token;
 
@@ -45,17 +45,15 @@ impl<'a> Program<'a> {
         let at = self.at(token);
         let def = self.resolve(path, NameKind::Type);
         let check_args = |args: &[RRType]| {
-            if args
-                .iter()
-                .any(|arg| matches!(arg.get_type(), Type::Ptr(..)))
-            {
+            if args.iter().any(|arg| arg.get_type().is_mut_ref()) {
                 e0000(
                     at,
                     &format!(
-                        "cannot use a reference as a generic argument of `{}`",
+                        "cannot use a `&mut` reference as a generic argument of `{}`",
                         path.name()
                     ),
                 );
+                at.help(MUT_REF_USAGE);
             }
         };
         if let Some(implementor) = implementor {
@@ -130,6 +128,7 @@ impl<'a> Program<'a> {
                     set_type(found);
                 }
                 check_args(&args);
+                self.check_foreign_args(at, &ty.get_type());
             }
             Ok(Def::Enum(ed)) => ty.set_type(ed.ty()),
             Ok(Def::Alias(alias)) => {
@@ -145,6 +144,7 @@ impl<'a> Program<'a> {
                 } else {
                     found
                 });
+                self.check_foreign_args(at, &ty.get_type());
             }
             Ok(Def::LibraryType(types)) => {
                 let library_ty = types
@@ -153,6 +153,7 @@ impl<'a> Program<'a> {
                     .unwrap();
                 set_type(library_ty.instantiate(&args));
                 check_args(&args);
+                self.check_foreign_args(at, &ty.get_type());
             }
             Ok(Def::Trait(tr)) => {
                 e0000(at, &format!("expected type, found trait `{}`", tr.name));
@@ -190,6 +191,24 @@ impl<'a> Program<'a> {
         }
     }
 
+    /// `ty`に、`Nullable<&T>`のように、参照を入れる.NETの型があれば、エラーにする
+    fn check_foreign_args(&self, at: Location, ty: &Type) {
+        let is_shared = |arg: &RRType| matches!(arg.get_type(), Type::Ptr(RefKind::Shared, _));
+        if let Type::Class(_, Some(_), .., args) = ty
+            && args.iter().any(is_shared)
+        {
+            let name = ty.to_string();
+            let name = name.split('<').next().unwrap_or(&name);
+            let message = format!(
+                "cannot use a reference as a generic argument of `{name}`, because it is a .NET type"
+            );
+            return e0000(at, &message);
+        }
+        for ty in ty.contents() {
+            self.check_foreign_args(at, &ty.get_type());
+        }
+    }
+
     /// `Shared<T>`の`T`が、`System.IDisposable`を実装しているクラスかを調べる
     pub fn check_shared(&self, at: Location, ty: &Type) {
         if matches!(ty, Type::Owned(_) | Type::Unknown | Type::RRIdent(_)) {
@@ -220,14 +239,15 @@ impl<'a> Program<'a> {
                 );
             } else if assoc[..i].iter().any(|other| other.name == item.name) {
                 e0005(at, &item.name);
-            } else if matches!(item.ty.get_type(), Type::Ptr(..)) {
+            } else if item.ty.get_type().is_mut_ref() {
                 e0000(
                     at,
                     &format!(
-                        "cannot use a reference as the associated type `{}`",
+                        "cannot use a `&mut` reference as the associated type `{}`",
                         item.name
                     ),
                 );
+                at.help(MUT_REF_USAGE);
             }
         }
     }

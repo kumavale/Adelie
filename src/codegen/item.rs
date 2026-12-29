@@ -673,11 +673,14 @@ pub(super) fn check_function(program: &Program, func: &Function) -> Option<()> {
                 &obj.ty,
                 &format!("type annotations needed for {name}"),
             );
-        } else if obj.cell.is_some() && matches!(ty, Type::Ptr(..)) {
+        } else if obj.cell.is_some() && ty.is_mut_ref() {
             // クロージャが参照する変数は、クラスのフィールドになる
             e0000(
                 program.at(&token),
-                &format!("cannot capture a reference `{}` in a closure", obj.name),
+                &format!(
+                    "cannot capture the `&mut` reference `{}` in a closure",
+                    obj.name
+                ),
             );
             if obj.is_self() {
                 program.at(&token).help(

@@ -347,15 +347,36 @@ fn main() {
 
 ## References
 
-Because of the restrictions of .NET, they cannot contain references, as in `Option<&T>`. To use the value inside without moving it, add `&` to match a reference.
+To use the value inside without moving it, add `&` to match a reference.
 
 ```rust
 fn main() {
     let items = Some(Vec::<i32>::new());
-    let count = Some(&items);  // compile error
     if let Some(items) = &items {
         println!(items.len());  // 0
     }
     println!(items.is_some());  // True
+}
+```
+
+They can also contain [references](ownership.md#storing-references), as in `Option<&T>`. This is useful to return a value that was found without copying it.
+
+```rust
+struct User { name: string, age: i32 }
+fn oldest(users: &Vec<User>) -> Option<&User> {
+    let mut found: Option<&User> = None;
+    for user in users {
+        match found {
+            Some(other) if other.age >= user.age => {}
+            _ => found = Some(user),
+        }
+    }
+    found
+}
+fn main() {
+    let users = Vec::from([User { name: "Taro", age: 20 }, User { name: "Hanako", age: 25 }]);
+    if let Some(user) = oldest(&users) {
+        println!(user.name);  // Hanako
+    }
 }
 ```

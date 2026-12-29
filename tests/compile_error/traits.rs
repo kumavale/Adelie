@@ -321,7 +321,11 @@ fn bounds() {
     );
     check(
         "trait A {} fn f<T>() where &T: A {} fn main() {}",
-        &["a reference cannot implement a trait", "test.ad:1:28\n"],
+        &[
+            "a bound cannot be written for a reference",
+            "help: write it for the type without `&`",
+            "test.ad:1:28\n",
+        ],
     );
     check(
         "trait A {} struct S<T: A> { x: T } fn main() {}",

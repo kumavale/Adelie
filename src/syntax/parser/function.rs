@@ -428,8 +428,8 @@ impl<'a> Parser<'a> {
                 at,
                 "a function in an extern block cannot have a variadic parameter",
             );
-        } else if matches!(ty.get_type(), Type::Ptr(..)) {
-            e0000(at, "a variadic parameter cannot receive references");
+        } else if ty.get_type().is_mut_ref() {
+            e0000(at, "a variadic parameter cannot receive `&mut` references");
         }
         self.current_fn_mut().is_variadic = !is_closure;
         Some(RRType::new(Type::Vec(ty)))

@@ -148,7 +148,7 @@ fn main() {
 ```
 
 - To write the value of a struct directly after `in` of `for`, enclose it in `( )`.
-- An iterator cannot return references. It is an error to write `type Item = &T;`.
+- An iterator can return the [references](ownership.md#storing-references) stored in it, as in `type Item = &T;`, but not references to the iterator itself.
 - You cannot override the methods other than `next` in `impl`.
 
 `for` moves the iterator. To take some values out and use the rest later, call `next` with `while let`.

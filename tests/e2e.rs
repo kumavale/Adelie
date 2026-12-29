@@ -121,6 +121,8 @@ e2e_tests! {
     r#pub,
     random,
     reference,
+    reference_field,
+    reference_generic,
     regex,
     r#return,
     self_value,

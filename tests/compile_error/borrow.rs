@@ -346,7 +346,7 @@ fn lifetime() {
         "struct H { v: Vec<i32>, it: std::vec::IntoIter<i32> }\nimpl H { fn reset(&mut self) { self.it = self.v.iter(); } } fn main() {}",
         &[
             "cannot store a reference to `self.v` in `self` itself",
-            "help: iterate over a copy of the items: `.clone().into_iter()`",
+            "help: store a copy of the value instead, such as `.clone()`",
             "test.ad:2:49\n",
             "due to 1 previous error",
         ],
@@ -357,8 +357,8 @@ fn lifetime() {
 #[test]
 fn captured_iterator() {
     let expect = [
-        "a closure that uses an iterator over a reference cannot be used after the function",
-        "help: iterate over a copy of the items: `.clone().into_iter()`",
+        "a closure that uses a reference cannot be used after the function",
+        "help: clone the value before the closure, and use it instead of the reference",
         "due to 1 previous error",
     ];
     check(

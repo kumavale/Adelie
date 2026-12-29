@@ -2,6 +2,7 @@
 
 use crate::program::Program;
 use crate::program::assoc::is_assoc_name;
+use crate::program::function::{Function, FunctionId};
 use crate::program::il_types::il_type_args;
 use crate::program::traits::{
     Bound, StdTrait, TraitDef, TraitFn, TraitImpl, bind, interface_head, is_same_type, substitute,
@@ -189,6 +190,17 @@ impl<'a> Program<'a> {
     pub fn find_impl_of(&self, witness: &Type) -> Option<&Rc<TraitImpl<'a>>> {
         let mut impls = self.trait_impls.iter();
         impls.find(|im| im.own_witness().is_same_definition(witness))
+    }
+
+    /// `impl`の関数`func`が実装する、トレイトの関数
+    pub fn find_implemented(&self, func: &Function) -> Option<TraitFn<'a>> {
+        let id = FunctionId::new(func);
+        let is_same = |other: &Rc<Function>| FunctionId::new(other) == id;
+        let mut impls = self.trait_impls.iter();
+        let im = impls.find(|im| im.functions.iter().any(is_same))?;
+        let tr = self.find_trait(&im.of_trait.get_type())?;
+        let expect = tr.find_fn(&func.name)?;
+        Some((tr, expect))
     }
 
     /// `ty`型の宣言に対して、`#[derive(..)]`を使わずに自分で書いた、`of_trait`の`impl`。特定の型引数だけの場合も含む

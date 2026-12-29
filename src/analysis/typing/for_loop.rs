@@ -124,9 +124,10 @@ fn typing_iter(st: &RefCell<SymbolTable>, p: &Program, iter: Node) -> Result<(RR
             return Err(());
         }
     };
+    let is_address = ty.get_type().ref_kind() == Some(RefKind::Shared);
     declare(&ty.auto_deref());
     declare(&index_ty);
-    let is_address = item_ty.get_type().ref_kind() == Some(RefKind::Shared);
+
     declare_matched(st, p.next_temporary(), &item_ty, is_address);
     Ok((item_ty, is_address))
 }

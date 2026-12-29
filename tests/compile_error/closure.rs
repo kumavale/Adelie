@@ -32,34 +32,39 @@ fn reference() {
         "let b = B { v: Vec::new() }; let p = &b; let v = p.v;",
         &["cannot move a value of type `Vec<", "out of a reference"],
     );
-    // 参照を、変数や引数以外に入れることはできない
+    // `&mut T`を、変数や引数以外に入れることはできない
     check_main(
-        "let a = 1; let b = Box::new(&a);",
-        &["cannot store a reference in `Box`"],
+        "let mut a = 1; let b = Box::new(&mut a);",
+        &["cannot store a `&mut` reference in `Box`"],
     );
     check_main(
-        "let a = 1; let mut v = Vec::new(); v.push(&a);",
-        &["cannot store a reference in `Vec`"],
+        "let mut a = 1; let mut v = Vec::new(); v.push(&mut a);",
+        &["cannot store a `&mut` reference in `Vec`"],
     );
-    let nested = "cannot use a reference as a generic argument of `Vec`";
-    for ty in ["Vec<Vec<&i32>>", "Option<Vec<&i32>>", "Vec<fn(Vec<&i32>)>"] {
+    let nested = "cannot use a `&mut` reference as a generic argument of `Vec`";
+    for ty in [
+        "Vec<Vec<&mut i32>>",
+        "Option<Vec<&mut i32>>",
+        "Vec<fn(Vec<&mut i32>)>",
+    ] {
         check_main(&format!("let _a: {ty} = panic!();"), &[nested]);
     }
     check_main(
-        "let _a: Box<Box<&i32>> = panic!();",
-        &["cannot use a reference as a generic argument of `Box`"],
+        "let _a: Box<Box<&mut i32>> = panic!();",
+        &["cannot use a `&mut` reference as a generic argument of `Box`"],
     );
-    check("fn f(x: Vec<&i32>) {} fn main() {}", &[nested]);
+    check("fn f(x: Vec<&mut i32>) {} fn main() {}", &[nested]);
     check(
-        "struct A { x: &i32 } fn main() {}",
+        "struct A { x: &mut i32 } fn main() {}",
         &[
-            "cannot store a reference in the field `x`",
+            "cannot store a `&mut` reference in the field `x`",
+            "help: a `&mut` reference can only be used as a variable, a parameter or a result",
             "test.ad:1:15\n",
         ],
     );
     check_main(
-        "let a = 1; let p = &a; let c = || { println!(*p); };",
-        &["cannot capture a reference `p` in a closure"],
+        "let mut a = 1; let p = &mut a; let c = || { println!(*p); };",
+        &["cannot capture the `&mut` reference `p` in a closure"],
     );
 }
 
@@ -275,16 +280,16 @@ fn function_type() {
         &["error[E0008]", "test.ad:1:16\n"],
     );
     check(
-        "fn f(g: fn(&&i32)) {} fn main() {}",
+        "fn f(g: fn(&mut &mut i32)) {} fn main() {}",
         &[
-            "function values with a reference to a reference are not supported yet",
+            "function values with `&mut &mut` are not supported yet",
             "test.ad:1:12\n",
         ],
     );
     check(
-        "fn main() { let f = |p: &&i32| **p; }",
+        "fn main() { let f = |p: &mut &mut i32| **p; }",
         &[
-            "function values with a reference to a reference are not supported yet",
+            "function values with `&mut &mut` are not supported yet",
             "test.ad:1:21\n",
         ],
     );
@@ -529,30 +534,30 @@ fn moved_variable() {
     );
 }
 
-/// 参照は、クロージャのクラスのフィールドに入れられない
+/// `&mut T`は、クロージャのクラスのフィールドに入れられない
 #[test]
 fn captured_reference() {
     let check_method = |body: &str, expect: &[&str]| {
         check(
             &format!(
-                "struct A {{ x: i32 }} impl A {{ fn f(&self, p: &i32) {{ {body} }} }} fn main() {{}}"
+                "struct A {{ x: i32 }} impl A {{ fn f(&mut self, p: &mut i32) {{ {body} }} }} fn main() {{}}"
             ),
             expect,
         );
     };
     let expect = [
-        "cannot capture a reference `self` in a closure",
+        "cannot capture the `&mut` reference `self` in a closure",
         "help: copy the field into a variable",
-        "test.ad:1:75\n",
+        "test.ad:1:83\n",
     ];
     check_method("let f = || { println!(self.x); };", &expect);
     check_method(
         "let f = || { let g = || { println!(self.x); }; };",
-        &["cannot capture a reference `self`"],
+        &["cannot capture the `&mut` reference `self`"],
     );
     check_method(
         "let f = || { println!(*p); };",
-        &["cannot capture a reference `p`"],
+        &["cannot capture the `&mut` reference `p`"],
     );
 }
 

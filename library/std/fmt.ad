@@ -89,6 +89,10 @@ impl<T: Display> Display for Box<T> {
     fn to_string(&self) -> string { (**self).to_string() }
 }
 
+impl<T: Display> Display for &T {
+    fn to_string(&self) -> string { (**self).to_string() }
+}
+
 /// Types whose contents can be shown with `{:?}`, such as to find a mistake in a program.
 ///
 /// `#[derive(Debug)]` implements it for a struct or an enum whose fields implement it. Bring it into scope to write it
@@ -368,6 +372,10 @@ impl Debug for string {
 }
 
 impl<T: Debug> Debug for Box<T> {
+    fn fmt(&self, f: &mut Formatter) { (**self).fmt(f); }
+}
+
+impl<T: Debug> Debug for &T {
     fn fmt(&self, f: &mut Formatter) { (**self).fmt(f); }
 }
 

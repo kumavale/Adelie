@@ -138,6 +138,10 @@ impl<T: Hash> Hash for Box<T> {
     fn hash(&self, hasher: &mut Hasher) { (**self).hash(hasher); }
 }
 
+impl<T: Hash> Hash for &T {
+    fn hash(&self, hasher: &mut Hasher) { (**self).hash(hasher); }
+}
+
 // 長さも加えて、`([1], [2, 3])`と`([1, 2], [3])`を区別する
 impl<T: Hash> Hash for Vec<T> {
     fn hash(&self, hasher: &mut Hasher) {

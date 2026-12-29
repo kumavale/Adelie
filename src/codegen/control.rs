@@ -68,20 +68,25 @@ pub(super) fn gen_il_block(p: &Program, stmts: Vec<Node>) -> Result<RRType> {
     Ok(ty.or_never(diverges))
 }
 
-/// `&T`型の値になる分岐があるか。`&mut T`とはILでの表し方が違うので、`&mut T`の分岐の値を変換する必要がある
-fn has_shared<'n, 'a: 'n>(p: &Program, branches: impl IntoIterator<Item = &'n Node<'a>>) -> bool {
-    let mut branches = branches.into_iter();
-    branches.any(|node| matches!(type_of(p, node), Some(Type::Ptr(RefKind::Shared, _))))
+/// 分岐の値が参照の場合に、全ての分岐の値を変換する型。
+/// `&mut T`や`&&T`は、`&T`とはILでの表し方が違うので、`&T`の分岐がある場合は変換する必要がある
+fn common_ref<'n, 'a: 'n>(
+    p: &Program,
+    branches: impl IntoIterator<Item = &'n Node<'a>>,
+) -> Option<Type> {
+    let types = branches.into_iter().filter_map(|node| type_of(p, node));
+    let types = types.filter(|ty| *ty != Type::Never);
+    let ty = types.reduce(|l, r| l.unify(&r).unwrap_or(l))?;
+    matches!(ty, Type::Ptr(RefKind::Shared, _)).then_some(ty)
 }
 
-/// 分岐の値。`is_shared`は、`has_shared`の結果
-fn gen_il_branch(node: Node, p: &Program, is_shared: bool) -> Result<RRType> {
+/// 分岐の値。`common`は、`common_ref`の結果
+fn gen_il_branch(node: Node, p: &Program, common: Option<&Type>) -> Result<RRType> {
     let ty = gen_il(node, p, Access::Value)?;
-    match ty.get_type() {
-        Type::Ptr(RefKind::Mut, target) if is_shared => {
-            let shared = Type::Ptr(RefKind::Shared, target);
-            push_il_reborrow(p, &shared, &ty.get_type());
-            Ok(RRType::new(shared))
+    match common {
+        Some(common) if ty.get_type() != Type::Never && common.accepts(&ty.get_type()) => {
+            push_il_reborrow(p, common, &ty.get_type());
+            Ok(RRType::new(common.clone()))
         }
         _ => Ok(ty),
     }
@@ -99,11 +104,11 @@ pub(super) fn gen_il_if(
     let else_label = format!("IL_else{seq}");
     let end_label = format!("IL_end{seq}");
     p.push_il(Inst::Brfalse(else_label.clone()));
-    let is_shared = has_shared(p, els.as_deref().into_iter().chain([&then]));
-    let then_type = gen_il_branch(then, p, is_shared)?;
+    let common = common_ref(p, els.as_deref().into_iter().chain([&then]));
+    let then_type = gen_il_branch(then, p, common.as_ref())?;
     p.push_il(Inst::Br(end_label.clone()));
     p.push_il_label(&else_label);
-    let els = els.map(|els| (els.token, gen_il_branch(*els, p, is_shared)));
+    let els = els.map(|els| (els.token, gen_il_branch(*els, p, common.as_ref())));
     p.push_il_label(&end_label);
     let Some((els_token, els_type)) = els else {
         if then_type.get_type().has_value() {
@@ -139,7 +144,7 @@ pub(super) fn gen_il_match(
     let end_label = format!("IL_end{seq}");
     let mut result = Type::Never;
     let else_arm = kind.is_if_let_with_else().then(|| arms.len() - 1);
-    let is_shared = has_shared(p, arms.iter().map(|arm| &arm.body));
+    let common = common_ref(p, arms.iter().map(|arm| &arm.body));
     for (
         i,
         Arm {
@@ -162,7 +167,7 @@ pub(super) fn gen_il_match(
             own_pattern(p, &pattern, &matched, &source)?;
         }
         let body_token = body.token;
-        let arm_ty = gen_il_branch(body, p, is_shared)?.get_type();
+        let arm_ty = gen_il_branch(body, p, common.as_ref())?.get_type();
         leave_scope(p);
         p.push_il(Inst::Br(end_label.clone()));
         p.push_il_label(&next_label);

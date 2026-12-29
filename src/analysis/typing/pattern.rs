@@ -96,7 +96,8 @@ pub(super) fn typing_let_pattern(
     Ok(init_ty.get_type().without_value())
 }
 
-/// パターンの型検査。`ty`は、調べる値の型。`outer`は、参照の先にある値を調べている場合の、参照の種類
+/// パターンの型検査。`ty`は、調べる値の型。`outer`は、参照の先にある値を調べている場合の、参照の種類。
+/// その場合、変数は`ty`型の値への参照になる。`ty`が参照でも同じなので、`Option<T>`の`T`が何であっても変わらない
 pub fn typing_pattern(
     p: &Program,
     st: &RefCell<SymbolTable>,
@@ -104,16 +105,15 @@ pub fn typing_pattern(
     ty: &RRType,
     outer: Option<RefKind>,
 ) -> Result<()> {
-    let ref_kind = outer.or(ty.get_type().ref_kind());
+    // `&mut`の先にある`&T`の先は、変更できない
+    let ref_kind = ty.get_type().ref_kind().or(outer);
     let target = ty.clone().auto_deref();
     match &pattern.kind {
         PatternKind::Wildcard => Ok(()),
         PatternKind::Unit => {
             unify_pattern(p.at(pattern.token), p, &RRType::new(Type::Unit), &target)
         }
-        PatternKind::Variable(obj) => {
-            typing_pattern_variable(p, st, pattern.token, obj, ty, ref_kind)
-        }
+        PatternKind::Variable(obj) => typing_pattern_variable(p, st, pattern.token, obj, ty, outer),
         PatternKind::At(variable, content) => {
             typing_pattern(p, st, content, ty, outer)?;
             typing_pattern(p, st, variable, ty, outer)
@@ -184,7 +184,7 @@ pub fn typing_pattern(
         }
         PatternKind::Or(patterns) => patterns
             .iter()
-            .try_for_each(|pattern| typing_pattern(p, st, pattern, ty, ref_kind)),
+            .try_for_each(|pattern| typing_pattern(p, st, pattern, ty, outer)),
     }
 }
 
@@ -194,17 +194,16 @@ fn typing_pattern_variable(
     token: &[Token],
     obj: &Rc<RefCell<Object>>,
     ty: &RRType,
-    ref_kind: Option<RefKind>,
+    outer: Option<RefKind>,
 ) -> Result<()> {
-    // 値の全体を入れる場合は、`ty`が既に参照になっている
-    let ty = match ref_kind {
-        Some(kind) if !matches!(ty.get_type(), Type::Ptr(..)) => {
+    let ty = match outer {
+        Some(kind) => {
             obj.borrow_mut().is_address = kind == RefKind::Shared;
             RRType::new(Type::Ptr(kind, ty.clone()))
         }
-        _ => ty.clone(),
+        None => ty.clone(),
     };
-    if obj.borrow().is_mutable() && ref_kind.is_some() {
+    if obj.borrow().is_mutable() && outer.is_some() {
         e0000(
             p.at(token),
             "`mut` cannot be used here, because the variable refers to a part of the matched value",

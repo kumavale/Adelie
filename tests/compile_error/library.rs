@@ -330,9 +330,18 @@ fn generic_types() {
     check(
         "fn f(d: System::Nullable<&i32>) {} fn main() {}",
         &[
-            "cannot use a reference as a generic argument of `Nullable`",
+            "cannot use a reference as a generic argument of `Nullable`, because it is a .NET type",
             "test.ad:1:9\n",
         ],
+    );
+    let message = "cannot use a reference as a generic argument of `Dictionary`";
+    check(
+        "type D<T> = System::Collections::Generic::Dictionary<i32, T>; fn f(d: Option<D<&i32>>) {} fn main() {}",
+        &[message, "test.ad:1:78\n"],
+    );
+    check_generic(
+        "let a = 1; let mut d = System::Collections::Generic::Dictionary(); d.Add(1, &a);",
+        &["a reference cannot be stored in a .NET object"],
     );
     check(
         "impl System::Nullable<i32> { fn f() {} } fn main() {}",

@@ -252,7 +252,7 @@ pub(super) fn check_callable(
         return Ok(());
     };
     let is_unknown = |ty: &RRType| ty.get_type().has_unknown();
-    let is_nested = |ty: &RRType| matches!(ty.get_type(), Type::Ptr(_, ty) if matches!(ty.get_type(), Type::Ptr(..)));
+    let is_nested = |ty: &RRType| matches!(ty.get_type(), Type::Ptr(RefKind::Mut, ty) if ty.get_type().is_mut_ref());
     let at = p.at(token);
     // 値の型が合わないので、決まらなかった場合
     if let Some(result) = result
@@ -272,10 +272,7 @@ pub(super) fn check_callable(
             "write the type of the result, such as `|| -> Vec<i32> { Vec::new() }`"
         });
     } else if params.iter().chain([&rettype]).any(is_nested) {
-        e0000(
-            at,
-            "function values with a reference to a reference are not supported yet",
-        );
+        e0000(at, "function values with `&mut &mut` are not supported yet");
     } else {
         return Ok(());
     }

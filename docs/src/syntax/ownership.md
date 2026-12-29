@@ -190,15 +190,7 @@ fn swap(a: &mut i32, b: &mut i32) {
 
 You can use references to different fields at the same time, such as `&mut p.x` and `&mut p.y`. The elements of an array or a `Vec` are not distinguished, so you cannot use `&mut v[0]` and `&mut v[1]` at the same time.
 
-There is no syntax for lifetimes such as `'a`. A reference that a function returns is treated as if it refers to all of the values whose references were passed to the function.
-
-## Restrictions on references
-
-There are restrictions on references, so that they never refer to a variable that no longer exists.
-
-- You cannot return a reference to a local variable. You can return a reference to a field and so on of a reference that was received as an argument.
-- You cannot store references in the fields of structs, or the elements of an array or a `Vec`.
-- You cannot use references in [closures](closure.md#capturing-variables).
+You cannot return a reference to a local variable. You can return a reference to a field and so on of a reference that was received as an argument.
 
 ```rust
 struct Point { x: i32, y: i32 }
@@ -218,6 +210,68 @@ fn local() -> &i32 {
     &n  // compile error
 }
 ```
+
+## Storing references
+
+`&T` references can be stored in the fields of structs and enums, the elements of an array or a `Vec`, and so on. They can also be used as type arguments, as in `Option<&T>`, and in [closures](closure.md#capturing-variables). A value that contains references is treated in the same way as a reference: while it is in use, you cannot change or move the values that it refers to.
+
+```rust
+struct User { name: string, age: i32 }
+struct Report { title: string, users: Vec<&User> }
+impl Report {
+    fn new(title: string, users: &Vec<User>, min: i32) -> Report {
+        let mut found = Vec::new();
+        for user in users {
+            if user.age >= min { found.push(user); }
+        }
+        Report { title, users: found }
+    }
+    fn print(&self) {
+        println!(self.title);
+        for user in &self.users { println!("- {user.name}"); }
+    }
+}
+fn main() {
+    let mut users = Vec::from([User { name: "Taro", age: 17 }, User { name: "Hanako", age: 25 }]);
+    let report = Report::new("Adults", &users, 18);
+    users.clear();  // compile error
+    report.print();
+}
+```
+
+```text
+Adults
+- Hanako
+```
+
+There is no syntax for lifetimes such as `'a`. Which arguments the result of a function refers to is decided from the types of the parameters and the result. The result of the following function refers to `users`, but not to `name`, because a `&User` cannot be obtained from a `string`. If there are several arguments that it can be obtained from, the result is treated as if it refers to all of them.
+
+```rust
+struct User { name: string, age: i32 }
+fn find(users: &Vec<User>, name: &string) -> Option<&User> {
+    for user in users {
+        if user.name == *name { return Some(user); }
+    }
+    None
+}
+fn main() {
+    let users = Vec::from([User { name: "Taro", age: 20 }]);
+    let found = {
+        let name = "Taro";
+        find(&users, &name)
+    };
+    println!(found.is_some());  // True
+}
+```
+
+There are the following restrictions, so that a reference never refers to a value that no longer exists.
+
+- `&mut T` references can only be used as variables, parameters and results. They cannot be stored in other values, or used as type arguments
+- The values that contain references cannot be used on other [threads](../std/thread.html), and cannot be stored in `Mutex` and channels
+- A closure that uses references cannot be used after the function that created it ends
+- The result of a closure passed as `fn(&T) -> U` cannot refer to its parameter, because the declaration does not tell that `U` refers to it. The result of `fn(&T) -> &U` can
+- When you implement a [trait](trait.md), the result can only refer to what the declaration in the trait tells. For example, `next` of [`Iterator`](iterator.md) cannot return references to the iterator itself
+- References cannot be used as the type arguments of .NET types
 
 ## Dropping values
 

@@ -12,13 +12,11 @@ use std::ops::RangeInclusive;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(super) struct Content {
-    /// `&&mut T`の場合は、外側から順番に`&`と`&mut`。構造体などの中には、参照を入れられない
+    /// `&&mut T`の場合は、外側から順番に`&`と`&mut`
     pub(super) refs: Vec<RefKind>,
-    /// `Vec`の値を1つずつ取り出すイテレータ。元の`Vec`を参照していることがある
-    pub(super) has_iterator: bool,
+    /// `Vec<&T>`のように、値の中に参照が入っているか。イテレータが、元の`Vec`を参照していることも含む
+    pub(super) has_inner: bool,
     pub(super) has_closure: bool,
-    /// イテレータを作ることができる、`Vec`か配列
-    pub(super) has_items: bool,
     /// .NETのオブジェクト。作った時に渡したクロージャを、後で呼び出すことがある
     pub(super) has_object: bool,
     /// クロージャやイテレータを入れて、後で取り出すことができる、.NETのコレクション
@@ -40,7 +38,7 @@ impl Content {
     /// .NETの`Object`に入れた値が持つもの
     pub(super) fn object() -> Self {
         Content {
-            has_iterator: true,
+            has_inner: true,
             has_closure: true,
             has_object: true,
             ..Content::default()
@@ -56,15 +54,9 @@ impl Content {
         outer: &mut Vec<(Vec<String>, String)>,
         is_hidden: bool,
     ) {
-        match ty {
-            Type::Fn(..) | Type::Closure(..) | Type::Action(..) => {
-                self.has_closure = true;
-                return;
-            }
-            Type::Vec(_) | Type::Array(..) => self.has_items = true,
-            // 定義の中の型引数は、実際の型を別に調べる
-            Type::Param(_) if outer.is_empty() => self.has_items = true,
-            _ => (),
+        if matches!(ty, Type::Fn(..) | Type::Closure(..) | Type::Action(..)) {
+            self.has_closure = true;
+            return;
         }
         let mut inner = Content::default();
         for ty in ty.contents() {
@@ -75,20 +67,14 @@ impl Content {
         {
             let is_view = is_view(path, name);
             inner.is_store |= inner.can_hold_any() && !is_view && *kind != ClassKind::Struct;
-            inner.has_iterator |= is_view;
+            inner.has_inner |= is_view;
             inner.has_object |= *kind != ClassKind::Struct;
             if *ty == Type::system_class("Object") {
                 inner = Content::object();
             }
         }
-        // イテレータの中の`Vec`は、値を取り出すまで使えない
-        if is_iterator(ty) {
-            inner.has_iterator = true;
-            inner.has_items = false;
-        }
-        self.has_iterator |= inner.has_iterator;
+        self.has_inner |= inner.has_inner || is_iterator(ty) || matches!(ty, Type::Ptr(..));
         self.has_closure |= inner.has_closure;
-        self.has_items |= inner.has_items;
         self.has_object |= inner.has_object;
         self.is_store |= inner.is_store;
         if is_iterator(ty) {
@@ -130,16 +116,35 @@ impl Content {
 
     /// 他の場所を指すことができるか
     pub(super) fn has_reference(&self) -> bool {
-        !self.refs.is_empty() || self.has_iterator
+        !self.refs.is_empty() || self.has_inner
     }
 
     /// `hold`の持ち方ができるか
     pub(super) fn can_hold(&self, hold: Hold) -> bool {
         match hold {
             Hold::Reference(target) => target < self.refs.len(),
-            Hold::Iterator => self.has_iterator,
+            Hold::Inner => self.has_inner,
             Hold::Captured | Hold::Closure => self.has_closure || self.has_object,
         }
+    }
+
+    /// 値の中にある参照`hold`を、取り出した値の持ち方。クロージャの場合は、クロージャのまま持つ
+    pub(super) fn taken(&self, hold: Hold) -> impl Iterator<Item = Hold> {
+        let is_inner = hold == Hold::Inner;
+        // 何重の参照の先にあったのかは分からないので、使い終わるのが最も遅いものにする
+        let reference = (is_inner && !self.refs.is_empty()).then_some(Hold::Reference(0));
+        let same = (!matches!(hold, Hold::Reference(_)) && self.can_hold(hold)).then_some(hold);
+        [reference, same].into_iter().flatten()
+    }
+
+    /// 参照`hold`を、この型の値に、分からない方法で入れた場合の持ち方
+    pub(super) fn received(&self, hold: Hold) -> impl Iterator<Item = Hold> {
+        let is_reference = matches!(hold, Hold::Reference(_) | Hold::Inner);
+        let depth = if is_reference { self.refs.len() } else { 0 };
+        let inner = (is_reference && self.has_inner).then_some(Hold::Inner);
+        let captured = if is_reference { Hold::Captured } else { hold };
+        let captured = Some(captured).filter(|hold| self.can_hold(*hold));
+        (0..depth).map(Hold::Reference).chain(inner).chain(captured)
     }
 
     /// 参照を除いたもの
@@ -172,6 +177,11 @@ impl Content {
 /// `ty`型の値が、参照かクロージャを持つ可能性があるか
 pub(super) fn carries(p: &Program, ty: &Type) -> bool {
     Content::new(p, ty).can_hold_any()
+}
+
+/// `ty`型の値の中に、参照が入っているか
+pub fn holds_reference(p: &Program, ty: &Type) -> bool {
+    Content::new(p, ty).has_reference()
 }
 
 /// 繰り返したり、値を取り出したりする時に初めて、元のコレクションを読む、.NETの型か

@@ -240,10 +240,9 @@ impl<'a> Parser<'a> {
             if let Some(ty) = &ty
                 && matches!(ty.get_type(), Type::Ptr(..))
             {
-                e0000(
-                    self.at(begin..self.idx),
-                    "a reference cannot implement a trait",
-                );
+                let at = self.at(begin..self.idx);
+                e0000(at, "a bound cannot be written for a reference");
+                at.help("write it for the type without `&`");
             }
             if let Some(ty) = ty
                 && self.eat(TokenKind::Colon)
