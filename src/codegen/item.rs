@@ -322,6 +322,11 @@ fn gen_struct(cl: &Class, mut funcs: Vec<IlFunc>, glue: Vec<IlFunc>) -> IlClass 
         );
         funcs.extend((0..variants.len()).map(|index| gen_constructor(cl, index)));
     }
+    if fields.is_empty() {
+        // フィールドのない構造体を、`try`のある関数の間で渡すと、.NET 11.0の最適化の不具合で異常終了することがある。
+        // 何もなくても1バイトになるので、大きさは変わらない
+        fields.push(".field private uint8 '<empty>'".to_string());
+    }
     IlClass {
         name: il_class_name(&cl.path, &cl.name, cl.generics.len()),
         generics: gen_generics(&cl.generics),

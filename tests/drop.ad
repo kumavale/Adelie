@@ -203,7 +203,27 @@ fn guard(pair: (Option<Loud>, Option<Loud>)) -> i32 {
     }
 }
 
+/// フィールドのない構造体を、後始末のある関数の間で渡す
+struct Empty {}
+struct Quiet { n: i32 }
+
+impl Drop for Quiet {
+    fn drop(&mut self) { self.n = 0; }
+}
+
+fn take_empty(_value: Empty) -> i32 {
+    let quiet = Quiet { n: 2 };
+    quiet.n
+}
+
+fn empty() -> i32 {
+    let quiet = Quiet { n: 1 };
+    let pair = (Empty {}, 3);
+    take_empty(pair.0) + quiet.n + pair.1
+}
+
 fn main() {
+    assert_eq!(empty(), 6);
     scopes();
     moves(true);
     moves(false);
