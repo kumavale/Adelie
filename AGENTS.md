@@ -73,6 +73,7 @@ People compile programs written by others, so do not trust the source files, the
 ## Rules
 
 - Base the syntax on Rust, but do not simply copy it. If there is a better way to write something than in Rust, choose it, such as `0..<5` instead of `0..5`. Also adopt the strengths of .NET languages such as C# and F# where Adelie can benefit from them. Write the main differences from Rust in `docs/src/syntax/syntax.md`.
+- Programs written in Adelie should need to use the .NET libraries (`System::*`) directly as little as possible. If something common can only be done with them, add it to the standard library, with names and types that suit Adelie.
 - Write comments and commit messages in Japanese, except for the descriptions (`///` and `//!`) of the public items in `library/std`, which are published as the docs of the standard library. Write them in English. Write the messages of the compiler, the README files, and the comments in `examples` and the workflows in English.
 - Write `docs` in English in `docs/src`, and translate every text into Japanese in `docs/po/ja.po`. The docs of the standard library are created from the comments in `library/std`, and translated in `docs/std/po/ja.po`. See [docs/README.md](docs/README.md#translation).
 - When the language, the standard library or the command line options change, update `docs` and its translation in the same commit. The code in the docs must compile. Do not explain the language in the README files.
