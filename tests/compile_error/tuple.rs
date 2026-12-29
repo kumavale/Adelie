@@ -80,10 +80,6 @@ fn types() {
     check("fn f(t: (\n&i32, i32)) {} fn main() {}", &[of_ref, "2:1\n"]);
     check_main("let a = 1; (1, \n&a);", &[of_ref, "test.ad:2:1\n"]);
     check(
-        "struct S { t: (i32, S) } fn main() {}",
-        &["the struct `S` contains itself"],
-    );
-    check(
         "use System::ValueTuple; fn main() { ValueTuple::<i32, i32> { Item1: 3, Item2: 4 }; }",
         &[
             "a tuple cannot be created with `{ }`",

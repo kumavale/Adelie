@@ -13,7 +13,7 @@
 //! 実行時に選ぶ
 
 use crate::analysis::node_type::type_of;
-use crate::codegen::field::{il_field, push_il_ldfld};
+use crate::codegen::field::{field_address, push_il_ldfld};
 use crate::codegen::il::{IlClass, IlFunc, IlFuncKind};
 use crate::codegen::inst::{Either, IlField, IlMethod, Inst};
 use crate::codegen::operator::box_content;
@@ -200,7 +200,7 @@ pub fn drop_place(p: &Program, ty: &Type, place: Vec<Inst>, drops: &mut Vec<Vec<
         Type::Tuple(_) => {
             for field in p.struct_fields(ty).unwrap_or_default() {
                 let field = field.borrow();
-                let place = then(&[Inst::Ldflda(il_field(ty, &field))]);
+                let place = then(&field_address(ty, &field));
                 drop_place(p, &field.ty.get_type(), place, drops);
             }
         }

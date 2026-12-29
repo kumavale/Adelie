@@ -340,13 +340,13 @@ fn main() {
 
 To use the values of the fields, find out which variant it is with [`match`](pattern.md#enums).
 
-For an enum that contains itself, use [`Box`](#box-type).
+An enum can contain itself, and so can a struct, as in `struct Node { value: i32, next: Option<Node> }`.
 
 ```rust
 enum Expr {
     Number(f64),
-    Add(Box<Expr>, Box<Expr>),
-    Negate(Box<Expr>),
+    Add(Expr, Expr),
+    Negate(Expr),
 }
 impl Expr {
     fn eval(&self) -> f64 {
@@ -358,11 +358,14 @@ impl Expr {
     }
 }
 fn main() {
-    let two = Box::new(Expr::Number(2.0));
-    let expr = Expr::Add(Box::new(Expr::Number(1.5)), Box::new(Expr::Negate(two)));
+    let expr = Expr::Add(Expr::Number(1.5), Expr::Negate(Expr::Number(2.0)));
     println!(expr.eval());  // -0.5
 }
 ```
+
+The fields that can contain a value of the same type are automatically stored in another place on the heap, so each of them takes a little time and memory, like a [`Box`](#box-type). The [ownership](ownership.md) of the values is the same as that of the other fields, but these types cannot implement [`Copy`](standard-trait.md#copy).
+
+It is a compile error if a value always needs another value of the same type, as in `struct Node { next: Node }`, because it can never be created.
 
 An enum that has a variant with fields cannot be converted to an integer with `as`, and the numbers cannot be specified with `=`.
 
@@ -428,6 +431,8 @@ let mut name = Box::new("a");
 *name = "b";
 assert_eq!(*name, "b");
 ```
+
+[Structs and enums that contain themselves](#enum-types) do not need `Box`. Use it to avoid copying a large value when it is moved, for example.
 
 An item of an array, a `Vec` and so on can be up to 64 KB, because .NET cannot create an array of larger values. To store larger structs, put each of them in a `Box`, as in `Vec<Box<T>>`.
 

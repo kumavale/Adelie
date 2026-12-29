@@ -16,6 +16,7 @@ use crate::codegen::gen_il;
 use crate::codegen::glue::gen_glue;
 use crate::codegen::il::{Il, IlClass, IlClassKind, IlEnum, IlFunc, IlFuncKind, IlManifest};
 use crate::codegen::inst::{IlField, Inst};
+use crate::codegen::operator::new_box;
 use crate::codegen::pattern::variant_tag;
 use crate::codegen::size::{check_sizes, use_type};
 use crate::codegen::stack::{MAX_STACK, max_stack};
@@ -350,15 +351,16 @@ fn gen_constructor(cl: &Class, index: usize) -> IlFunc {
         Inst::Stfld(variant_tag(&ty)),
     ];
     for (i, (field, slot)) in variant.fields.iter().zip(&cl.slots().1[index]).enumerate() {
-        insts.extend([
-            Inst::Ldloca(value.clone()),
-            Inst::Ldarg(i),
-            Inst::Stfld(IlField {
-                ty: field.borrow().ty.to_declared().to_ilstr(),
-                owner: ty.to_il_owner(),
-                name: slot_name(*slot),
-            }),
-        ]);
+        let stored = field.borrow().stored_ty();
+        insts.extend([Inst::Ldloca(value.clone()), Inst::Ldarg(i)]);
+        if field.borrow().is_indirect {
+            insts.push(new_box(&stored.get_type()));
+        }
+        insts.push(Inst::Stfld(IlField {
+            ty: stored.to_declared().to_ilstr(),
+            owner: ty.to_il_owner(),
+            name: slot_name(*slot),
+        }));
     }
     insts.push(Inst::Ldloc(value));
     IlFunc {
@@ -386,7 +388,14 @@ fn gen_fields(field: &SymbolTable) -> Vec<String> {
     field
         .objs
         .iter()
-        .map(|obj| format!(".field public {}", typed_name(&obj.borrow())))
+        .map(|obj| obj.borrow())
+        .map(|obj| {
+            format!(
+                ".field public {} '{}'",
+                obj.stored_ty().to_ilstr(),
+                obj.name
+            )
+        })
         .collect()
 }
 

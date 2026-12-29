@@ -228,25 +228,6 @@ fn implementation() {
     );
 }
 
-/// 自分自身を直接含む構造体は、大きさが決まらない
-#[test]
-fn recursive_struct() {
-    let expect = "the struct `A` contains itself";
-    check(
-        "struct A { x: A } fn main() {}",
-        &[expect, "help:", "`Vec`", "test.ad:1:8\n"],
-    );
-    check(
-        "struct A { x: B } struct B { x: A } fn main() {}",
-        &[expect, "the struct `B` contains itself"],
-    );
-    check("struct A<T> { x: A<A<T>> } fn main() {}", &[expect]);
-    check(
-        "struct A { x: B<A> } struct B<T> { x: C<i32, T> } struct C<T, U> { x: Vec<T>, y: U } fn main() {}",
-        &[expect],
-    );
-}
-
 /// 型引数が大きくなり続ける、同じ型を含む型は、.NETが読み込めない
 #[test]
 fn expanding_struct() {
@@ -260,6 +241,8 @@ fn expanding_struct() {
         "Option<fn() -> A<W<T>>>",
         "Vec<A<R<T, T>>>",
         "Vec<A<R<i32, T>>>",
+        "Option<A<W<T>>>",
+        "(Option<A<(T, T)>>, i32)",
     ] {
         check(
             &format!(

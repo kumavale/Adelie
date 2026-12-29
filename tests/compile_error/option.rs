@@ -30,13 +30,6 @@ fn values() {
         "match r() { Ok(1) => {}, Err(\"\") => {} }",
         &["not covered"],
     );
-    check(
-        "struct S { next: Option<S> } fn main() {}",
-        &[
-            "the struct `S` contains itself",
-            "help: put the value in `Box` or `Vec`",
-        ],
-    );
 }
 
 #[test]

@@ -242,7 +242,7 @@ impl<'a> Class<'a> {
             .map(|variant| {
                 let mut used = vec![];
                 for field in &variant.fields {
-                    let ty = field.borrow().ty.clone();
+                    let ty = field.borrow().stored_ty();
                     let index = (0..slots.len())
                         .find(|i| !used.contains(i) && slots[*i].to_ilstr() == ty.to_ilstr())
                         .unwrap_or_else(|| {

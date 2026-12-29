@@ -2,7 +2,7 @@
 
 /// A value on the heap.
 ///
-/// It is used for types that contain themselves, because the size of a `Box` does not depend on its content. See
+/// Moving a `Box` does not copy its content, even if the content is large. See
 /// [Box type](../syntax/data-types.html#box-type) for how to use it.
 ///
 /// ```rust

@@ -80,6 +80,7 @@ e2e_tests! {
     for_enumerable,
     for_loop,
     format_expr,
+    recursive,
     from,
     generic_trait,
     function,

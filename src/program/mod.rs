@@ -14,7 +14,7 @@ pub mod library;
 pub mod member;
 pub mod namespace;
 pub mod object;
-mod recursion;
+pub mod recursion;
 pub mod resolve;
 pub mod traits;
 pub mod types;

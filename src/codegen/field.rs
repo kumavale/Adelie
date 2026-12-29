@@ -3,6 +3,7 @@
 use crate::codegen::check::{check_instance, check_type};
 use crate::codegen::drops::Operands;
 use crate::codegen::inst::{IlField, Inst};
+use crate::codegen::operator::{box_content, new_box};
 use crate::codegen::unit::push_il_drop_unit;
 use crate::codegen::variable::Target;
 use crate::codegen::{drops, gen_il_operand, gen_il_receiver};
@@ -31,8 +32,9 @@ pub(super) fn gen_il_assign_field(
     }
     let ty = gen_il_operand(value, p, 1)?;
     check_type(p.at(token), &field_ty, &ty.get_type());
+    push_il_separate(p, &field.borrow());
     if replaces {
-        target.push_il_store(p, &field_ty);
+        target.push_il_store(p, &field.borrow().stored_ty().get_type());
     } else {
         p.push_il(Inst::Stfld(il_field));
     }
@@ -58,6 +60,7 @@ pub(super) fn gen_il_struct(
         let value_ty = gen_il_operand(value, p, 1)?.get_type();
         check_type(p.at(token), &field.borrow().ty.get_type(), &value_ty);
         operands.push(p, &value_ty);
+        push_il_separate(p, &field.borrow());
         p.push_il(Inst::Stfld(il_field(&owner, &field.borrow())));
     }
     operands.finish(p);
@@ -78,13 +81,31 @@ pub(super) fn gen_il_field(p: &Program, access: Access, expr: Node, ident: &str)
 
 /// フィールドの値かアドレスを積む
 pub fn push_il_ldfld(p: &Program, access: Access, owner: &Type, field: &Object) {
-    let is_address = access.needs_address(&field.ty.get_type());
-    let field = il_field(owner, field);
-    p.push_il(if is_address {
-        Inst::Ldflda(field)
+    if access.needs_address(&field.ty.get_type()) {
+        return p.push_il_insts(&field_address(owner, field));
+    }
+    p.push_il(Inst::Ldfld(il_field(owner, field)));
+    if field.is_indirect {
+        p.push_il(Inst::Ldfld(box_content(&field.stored_ty().get_type())));
+    }
+}
+
+/// スタックにある`owner`型の値のアドレスを、`field`フィールドの値のアドレスに置き換える命令
+pub fn field_address(owner: &Type, field: &Object) -> Vec<Inst> {
+    let il_field = il_field(owner, field);
+    if field.is_indirect {
+        let content = box_content(&field.stored_ty().get_type());
+        vec![Inst::Ldfld(il_field), Inst::Ldflda(content)]
     } else {
-        Inst::Ldfld(field)
-    });
+        vec![Inst::Ldflda(il_field)]
+    }
+}
+
+/// 別の場所に入れるフィールドの場合は、スタックにある値を、それを入れた場所への参照に置き換える
+fn push_il_separate(p: &Program, field: &Object) {
+    if field.is_indirect {
+        p.push_il(new_box(&field.stored_ty().get_type()));
+    }
 }
 
 /// `owner`型の`field`フィールド

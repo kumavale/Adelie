@@ -8,6 +8,7 @@ use crate::program::assoc::is_assoc_name;
 use crate::program::class::LangType;
 use crate::program::library::MAX_ANCESTORS;
 use crate::program::namespace::{FOREIGN_MODULE, Visibility};
+use crate::program::recursion::Endless;
 use crate::program::resolve::{Def, NameKind};
 use crate::program::traits::StdTrait;
 use crate::program::types::Type;
@@ -158,37 +159,45 @@ impl<'a> Parser<'a> {
         }
     }
 
-    /// 自分自身を直接含む構造体と`enum`は、大きさが決まらない。
-    /// 型引数が大きくなり続ける、同じ型を含むものは、型の数が決まらない
+    /// 自分自身を直接含む構造体と`enum`は、値を別の場所に入れるようにする。
+    /// 値を作れないものと、型引数が大きくなり続ける、同じ型を含むものは、エラーにする
     pub(super) fn check_recursive_structs(&self, program: &Program<'a>) {
-        for (ty, token) in &self.structs {
-            let (reason, help) = if program.embeds_itself(ty) {
-                (
-                    ", so its size is infinite",
-                    "put the value in `Box` or `Vec`",
-                )
-            } else if program.expands_itself(ty) {
-                (
-                    " with generic arguments that grow without end",
-                    "use the same generic arguments as the declaration",
-                )
-            } else {
-                continue;
+        let report = |ty: &Type, message: &dyn Fn(&str) -> String, help: &str| {
+            let mut structs = self.structs.iter();
+            let Some((_, token)) = structs.find(|(other, _)| other.is_same_definition(ty)) else {
+                return;
             };
+            let cl = program.find_class(ty);
+            let is_enum = cl.is_some_and(|cl| cl.borrow().variants.is_some());
+            let kind = if is_enum { "enum" } else { "struct" };
             let at = Location::new(&self.errors, token);
-            let kind = if program
-                .find_class(ty)
-                .is_some_and(|cl| cl.borrow().variants.is_some())
-            {
-                "enum"
-            } else {
-                "struct"
-            };
-            e0000(
-                at,
-                &format!("the {kind} `{}` contains itself{reason}", token[0].kind),
-            );
+            e0000(at, &message(&format!("the {kind} `{}`", token[0].kind)));
             at.help(help);
+        };
+        let types = self.structs.iter().map(|(ty, _)| ty.clone());
+        let types = types.collect::<Vec<_>>();
+        let recursive = program.separate_recursive_fields(&types);
+        for (ty, reason) in program.find_endless(&recursive) {
+            let (reason, help) = match reason {
+                Endless::Field { name, ty } => (
+                    format!("its field `{name}` always needs another `{ty}`"),
+                    format!("use `Option<{ty}>` or `Vec<{ty}>` for the field"),
+                ),
+                Endless::Variants => (
+                    "all of its variants need another recursive value".to_string(),
+                    "add a variant that does not contain the enum".to_string(),
+                ),
+            };
+            let message =
+                |name: &str| format!("a value of {name} can never be created, because {reason}");
+            report(&ty, &message, &help);
+        }
+        for ty in types.iter().filter(|ty| program.expands_itself(ty)) {
+            let message = |name: &str| {
+                format!("{name} contains itself with generic arguments that grow without end")
+            };
+            let help = "use the same generic arguments as the declaration";
+            report(ty, &message, help);
         }
     }
 
