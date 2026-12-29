@@ -1,0 +1,400 @@
+// 小数のメソッド
+
+use System::Globalization::CultureInfo;
+
+/// A 32-bit floating-point number, with about 6 to 9 digits.
+impl f32 {
+    /// The smallest finite value.
+    pub const MIN: f32 = System::Single::MinValue;
+
+    /// The largest finite value.
+    pub const MAX: f32 = System::Single::MaxValue;
+
+    /// Positive infinity, which is larger than all the other values.
+    pub const INFINITY: f32 = System::Single::PositiveInfinity;
+
+    /// The value that is not a number, such as the result of `0.0 / 0.0`. It is not equal to any value, even to itself,
+    /// so use `is_nan` to find it.
+    pub const NAN: f32 = System::Single::NaN;
+
+    /// The ratio of the circumference of a circle to its diameter, 3.14159..
+    pub const PI: f32 = System::MathF::PI;
+
+    /// Euler's number, 2.71828.., which is the base of the natural logarithm.
+    pub const E: f32 = System::MathF::E;
+
+    /// Returns `true` if it is not a number (`f32::NAN`).
+    pub fn is_nan(&self) -> bool {
+        *self != *self
+    }
+
+    /// Returns `true` if it is neither infinite nor `NaN`.
+    pub fn is_finite(&self) -> bool {
+        System::Single::IsFinite(*self)
+    }
+
+    /// Returns `true` if it is positive or negative infinity.
+    pub fn is_infinite(&self) -> bool {
+        System::Single::IsInfinity(*self)
+    }
+
+    /// Returns the absolute value.
+    pub fn abs(&self) -> f32 {
+        System::MathF::Abs(*self)
+    }
+
+    /// Returns the smaller value. If one of them is `NaN`, it is the other one.
+    pub fn min(&self, other: f32) -> f32 {
+        if *self != *self || other < *self { other } else { *self }
+    }
+
+    /// Returns the larger value. If one of them is `NaN`, it is the other one.
+    pub fn max(&self, other: f32) -> f32 {
+        if *self != *self || other > *self { other } else { *self }
+    }
+
+    /// Returns `self` raised to the power of `exponent`.
+    pub fn powf(&self, exponent: f32) -> f32 {
+        System::MathF::Pow(*self, exponent)
+    }
+
+    /// Returns the square root, or `NaN` if `self` is negative.
+    pub fn sqrt(&self) -> f32 {
+        System::MathF::Sqrt(*self)
+    }
+
+    /// Returns the cube root.
+    pub fn cbrt(&self) -> f32 {
+        System::MathF::Cbrt(*self)
+    }
+
+    /// Returns the square root of `self * self + other * other`, which is the length of the longest side of a right
+    /// triangle.
+    pub fn hypot(&self, other: f32) -> f32 {
+        System::Single::Hypot(*self, other)
+    }
+
+    /// Returns `E` raised to the power of `self`.
+    pub fn exp(&self) -> f32 {
+        System::MathF::Exp(*self)
+    }
+
+    /// Returns the natural logarithm. It is negative infinity for 0, and `NaN` if `self` is negative.
+    pub fn ln(&self) -> f32 {
+        System::MathF::Log(*self)
+    }
+
+    /// Returns the logarithm with the base 2.
+    pub fn log2(&self) -> f32 {
+        System::MathF::Log2(*self)
+    }
+
+    /// Returns the logarithm with the base 10.
+    pub fn log10(&self) -> f32 {
+        System::MathF::Log10(*self)
+    }
+
+    /// Returns the logarithm with the base `base`. For 2 and 10, `log2` and `log10` are more accurate.
+    pub fn log(&self, base: f32) -> f32 {
+        System::MathF::Log(*self, base)
+    }
+
+    /// Returns the sine of the angle in radians.
+    pub fn sin(&self) -> f32 {
+        System::MathF::Sin(*self)
+    }
+
+    /// Returns the cosine of the angle in radians.
+    pub fn cos(&self) -> f32 {
+        System::MathF::Cos(*self)
+    }
+
+    /// Returns the tangent of the angle in radians.
+    pub fn tan(&self) -> f32 {
+        System::MathF::Tan(*self)
+    }
+
+    /// Returns the angle whose sine is `self`, from `-PI / 2` to `PI / 2`. It is `NaN` if there is none.
+    pub fn asin(&self) -> f32 {
+        System::MathF::Asin(*self)
+    }
+
+    /// Returns the angle whose cosine is `self`, from 0 to `PI`. It is `NaN` if there is none.
+    pub fn acos(&self) -> f32 {
+        System::MathF::Acos(*self)
+    }
+
+    /// Returns the angle whose tangent is `self`, from `-PI / 2` to `PI / 2`.
+    pub fn atan(&self) -> f32 {
+        System::MathF::Atan(*self)
+    }
+
+    /// Returns the angle of the point whose y is `self` and x is `x`, from `-PI` to `PI`.
+    pub fn atan2(&self, x: f32) -> f32 {
+        System::MathF::Atan2(*self, x)
+    }
+
+    /// Returns the hyperbolic sine.
+    pub fn sinh(&self) -> f32 {
+        System::MathF::Sinh(*self)
+    }
+
+    /// Returns the hyperbolic cosine.
+    pub fn cosh(&self) -> f32 {
+        System::MathF::Cosh(*self)
+    }
+
+    /// Returns the hyperbolic tangent.
+    pub fn tanh(&self) -> f32 {
+        System::MathF::Tanh(*self)
+    }
+
+    /// Converts an angle in degrees to radians.
+    pub fn to_radians(&self) -> f32 {
+        System::Single::DegreesToRadians(*self)
+    }
+
+    /// Converts an angle in radians to degrees.
+    pub fn to_degrees(&self) -> f32 {
+        System::Single::RadiansToDegrees(*self)
+    }
+
+    /// Rounds it down to an integer.
+    pub fn floor(&self) -> f32 {
+        System::MathF::Floor(*self)
+    }
+
+    /// Rounds it up to an integer.
+    pub fn ceil(&self) -> f32 {
+        System::MathF::Ceiling(*self)
+    }
+
+    /// Rounds it to the nearest integer. If there are two, it is the one that is farther from 0.
+    pub fn round(&self) -> f32 {
+        System::MathF::Round(*self, System::MidpointRounding::AwayFromZero)
+    }
+
+    /// Discards the fraction. Negative values are rounded up.
+    pub fn trunc(&self) -> f32 {
+        System::MathF::Truncate(*self)
+    }
+
+    /// Returns the remainder of `self / other` that is not negative, while the result of `%` has the same sign as
+    /// `self`. It is `NaN` if `other` is 0.
+    pub fn rem_euclid(&self, other: f32) -> f32 {
+        let rest = *self % other;
+        if rest < 0.0 { rest + other.abs() } else { rest }
+    }
+
+    /// Converts it to a `string`, such as `-1.5`.
+    pub fn to_string(&self) -> string {
+        self.ToString(CultureInfo::get_InvariantCulture())
+    }
+}
+
+/// A 64-bit floating-point number, with about 15 to 17 digits.
+///
+/// It is the type of literals with a fraction such as `1.5`, unless another type is needed. To write a literal of
+/// `f32`, add its name, as in `1.5f32`.
+///
+/// ```rust
+/// println!(2.0.sqrt() > 1.4);  // True
+/// println!((-2.5).round());  // -3
+/// println!((f64::PI / 6.0).sin() < 0.51);  // True
+/// println!(3.14159.ToString("F2"));  // 3.14
+/// ```
+///
+/// See [Data types](../../syntax/data-types.html#floating-point-types) for details.
+impl f64 {
+    /// The smallest finite value.
+    pub const MIN: f64 = System::Double::MinValue;
+
+    /// The largest finite value.
+    pub const MAX: f64 = System::Double::MaxValue;
+
+    /// Positive infinity, which is larger than all the other values.
+    pub const INFINITY: f64 = System::Double::PositiveInfinity;
+
+    /// The value that is not a number, such as the result of `0.0 / 0.0`. It is not equal to any value, even to itself,
+    /// so use `is_nan` to find it.
+    pub const NAN: f64 = System::Double::NaN;
+
+    /// The ratio of the circumference of a circle to its diameter, 3.14159..
+    pub const PI: f64 = System::Math::PI;
+
+    /// Euler's number, 2.71828.., which is the base of the natural logarithm.
+    pub const E: f64 = System::Math::E;
+
+    /// Returns `true` if it is not a number (`f64::NAN`).
+    pub fn is_nan(&self) -> bool {
+        *self != *self
+    }
+
+    /// Returns `true` if it is neither infinite nor `NaN`.
+    pub fn is_finite(&self) -> bool {
+        System::Double::IsFinite(*self)
+    }
+
+    /// Returns `true` if it is positive or negative infinity.
+    pub fn is_infinite(&self) -> bool {
+        System::Double::IsInfinity(*self)
+    }
+
+    /// Returns the absolute value.
+    pub fn abs(&self) -> f64 {
+        System::Math::Abs(*self)
+    }
+
+    /// Returns the smaller value. If one of them is `NaN`, it is the other one.
+    pub fn min(&self, other: f64) -> f64 {
+        if *self != *self || other < *self { other } else { *self }
+    }
+
+    /// Returns the larger value. If one of them is `NaN`, it is the other one.
+    pub fn max(&self, other: f64) -> f64 {
+        if *self != *self || other > *self { other } else { *self }
+    }
+
+    /// Returns `self` raised to the power of `exponent`.
+    pub fn powf(&self, exponent: f64) -> f64 {
+        System::Math::Pow(*self, exponent)
+    }
+
+    /// Returns the square root, or `NaN` if `self` is negative.
+    pub fn sqrt(&self) -> f64 {
+        System::Math::Sqrt(*self)
+    }
+
+    /// Returns the cube root.
+    pub fn cbrt(&self) -> f64 {
+        System::Math::Cbrt(*self)
+    }
+
+    /// Returns the square root of `self * self + other * other`, which is the length of the longest side of a right
+    /// triangle.
+    pub fn hypot(&self, other: f64) -> f64 {
+        System::Double::Hypot(*self, other)
+    }
+
+    /// Returns `E` raised to the power of `self`.
+    pub fn exp(&self) -> f64 {
+        System::Math::Exp(*self)
+    }
+
+    /// Returns the natural logarithm. It is negative infinity for 0, and `NaN` if `self` is negative.
+    pub fn ln(&self) -> f64 {
+        System::Math::Log(*self)
+    }
+
+    /// Returns the logarithm with the base 2.
+    pub fn log2(&self) -> f64 {
+        System::Math::Log2(*self)
+    }
+
+    /// Returns the logarithm with the base 10.
+    pub fn log10(&self) -> f64 {
+        System::Math::Log10(*self)
+    }
+
+    /// Returns the logarithm with the base `base`. For 2 and 10, `log2` and `log10` are more accurate.
+    pub fn log(&self, base: f64) -> f64 {
+        System::Math::Log(*self, base)
+    }
+
+    /// Returns the sine of the angle in radians.
+    pub fn sin(&self) -> f64 {
+        System::Math::Sin(*self)
+    }
+
+    /// Returns the cosine of the angle in radians.
+    pub fn cos(&self) -> f64 {
+        System::Math::Cos(*self)
+    }
+
+    /// Returns the tangent of the angle in radians.
+    pub fn tan(&self) -> f64 {
+        System::Math::Tan(*self)
+    }
+
+    /// Returns the angle whose sine is `self`, from `-PI / 2` to `PI / 2`. It is `NaN` if there is none.
+    pub fn asin(&self) -> f64 {
+        System::Math::Asin(*self)
+    }
+
+    /// Returns the angle whose cosine is `self`, from 0 to `PI`. It is `NaN` if there is none.
+    pub fn acos(&self) -> f64 {
+        System::Math::Acos(*self)
+    }
+
+    /// Returns the angle whose tangent is `self`, from `-PI / 2` to `PI / 2`.
+    pub fn atan(&self) -> f64 {
+        System::Math::Atan(*self)
+    }
+
+    /// Returns the angle of the point whose y is `self` and x is `x`, from `-PI` to `PI`.
+    ///
+    /// ```rust
+    /// let (x, y) = (-1.0, 1.0);
+    /// println!(y.atan2(x).to_degrees());  // 135
+    /// ```
+    pub fn atan2(&self, x: f64) -> f64 {
+        System::Math::Atan2(*self, x)
+    }
+
+    /// Returns the hyperbolic sine.
+    pub fn sinh(&self) -> f64 {
+        System::Math::Sinh(*self)
+    }
+
+    /// Returns the hyperbolic cosine.
+    pub fn cosh(&self) -> f64 {
+        System::Math::Cosh(*self)
+    }
+
+    /// Returns the hyperbolic tangent.
+    pub fn tanh(&self) -> f64 {
+        System::Math::Tanh(*self)
+    }
+
+    /// Converts an angle in degrees to radians.
+    pub fn to_radians(&self) -> f64 {
+        System::Double::DegreesToRadians(*self)
+    }
+
+    /// Converts an angle in radians to degrees.
+    pub fn to_degrees(&self) -> f64 {
+        System::Double::RadiansToDegrees(*self)
+    }
+
+    /// Rounds it down to an integer.
+    pub fn floor(&self) -> f64 {
+        System::Math::Floor(*self)
+    }
+
+    /// Rounds it up to an integer.
+    pub fn ceil(&self) -> f64 {
+        System::Math::Ceiling(*self)
+    }
+
+    /// Rounds it to the nearest integer. If there are two, it is the one that is farther from 0.
+    pub fn round(&self) -> f64 {
+        System::Math::Round(*self, System::MidpointRounding::AwayFromZero)
+    }
+
+    /// Discards the fraction. Negative values are rounded up.
+    pub fn trunc(&self) -> f64 {
+        System::Math::Truncate(*self)
+    }
+
+    /// Returns the remainder of `self / other` that is not negative, while the result of `%` has the same sign as
+    /// `self`. It is `NaN` if `other` is 0.
+    pub fn rem_euclid(&self, other: f64) -> f64 {
+        let rest = *self % other;
+        if rest < 0.0 { rest + other.abs() } else { rest }
+    }
+
+    /// Converts it to a `string`, such as `-1.5`.
+    pub fn to_string(&self) -> string {
+        self.ToString(CultureInfo::get_InvariantCulture())
+    }
+}

@@ -1,0 +1,141 @@
+// 溢れを扱う整数のメソッドと、小数の数学関数
+
+fn main() {
+    small_integers();
+    signed();
+    unsigned();
+    powers();
+    remainders();
+    floats();
+    special_floats();
+}
+
+/// 8ビットの整数の、全ての組み合わせを、大きい型で計算した結果と比べる
+fn small_integers() {
+    let mut count = 0;
+    for x in -128..<=127 {
+        for y in -128..<=127 {
+            let (a, b) = (x as i8, y as i8);
+            assert_eq!(a.checked_add(b), small(x + y));
+            assert_eq!(a.checked_sub(b), small(x - y));
+            assert_eq!(a.checked_mul(b), small(x * y));
+            assert_eq!(a.saturating_add(b) as i32, (x + y).max(-128).min(127));
+            assert_eq!(a.saturating_sub(b) as i32, (x - y).max(-128).min(127));
+            assert_eq!(a.saturating_mul(b) as i32, (x * y).max(-128).min(127));
+            assert_eq!(a.wrapping_add(b), (x + y) as i8);
+            assert_eq!(a.wrapping_sub(b), (x - y) as i8);
+            assert_eq!(a.wrapping_mul(b), (x * y) as i8);
+            assert_eq!(a.checked_div(b), if y == 0 { None } else { small(x / y) });
+            assert_eq!(a.checked_rem(b), if y == 0 { None } else { small(x % y) });
+
+            let (a, b, x, y) = (a as u8, b as u8, a as u8 as i32, b as u8 as i32);
+            assert_eq!(a.checked_add(b), byte(x + y));
+            assert_eq!(a.checked_sub(b), byte(x - y));
+            assert_eq!(a.checked_mul(b), byte(x * y));
+            assert_eq!(a.saturating_add(b) as i32, (x + y).min(255));
+            assert_eq!(a.saturating_sub(b) as i32, (x - y).max(0));
+            assert_eq!(a.saturating_mul(b) as i32, (x * y).min(255));
+            assert_eq!(a.wrapping_add(b), (x + y) as u8);
+            assert_eq!(a.wrapping_sub(b), (x - y) as u8);
+            assert_eq!(a.wrapping_mul(b), (x * y) as u8);
+            assert_eq!(a.checked_div(b), if y == 0 { None } else { byte(x / y) });
+            assert_eq!(a.checked_rem(b), if y == 0 { None } else { byte(x % y) });
+            count += 1;
+        }
+    }
+    assert_eq!(count, 65536);
+}
+
+fn small(n: i32) -> Option<i8> { if n < -128 || n > 127 { None } else { Some(n as i8) } }
+fn byte(n: i32) -> Option<u8> { if n < 0 || n > 255 { None } else { Some(n as u8) } }
+
+fn signed() {
+    assert_eq!((32767i16.checked_add(1), (-32768i16).checked_sub(1), 181i16.checked_mul(181)), (None, None, Some(32761)));
+    assert_eq!((182i16.checked_mul(182), (-256i16).checked_mul(128)), (None, Some(-32768)));
+    assert_eq!((i16::MIN.checked_neg(), i16::MIN.checked_abs(), (-5i16).checked_abs()), (None, None, Some(5)));
+
+    assert_eq!((i32::MAX.checked_add(1), i32::MAX.checked_add(0), i32::MIN.checked_add(-1)), (None, Some(i32::MAX), None));
+    assert_eq!((i32::MIN.checked_sub(1), 0.checked_sub(i32::MIN), (-1).checked_sub(i32::MIN)), (None, None, Some(i32::MAX)));
+    assert_eq!((46340.checked_mul(46340), 46341.checked_mul(46341)), (Some(2147395600), None));
+    assert_eq!((i32::MIN.checked_mul(-1), i32::MIN.checked_mul(1), (-65536).checked_mul(32768)), (None, Some(i32::MIN), Some(i32::MIN)));
+    assert_eq!((i32::MIN.checked_div(-1), 7.checked_div(0), (-7).checked_div(2)), (None, None, Some(-3)));
+    assert_eq!((i32::MIN.checked_rem(-1), 7.checked_rem(0), (-7).checked_rem(2)), (Some(0), None, Some(-1)));
+    assert_eq!((i32::MIN.checked_neg(), i32::MIN.checked_abs(), 5.checked_neg()), (None, None, Some(-5)));
+    assert_eq!((i32::MAX.saturating_add(1), i32::MIN.saturating_add(-1), 1.saturating_add(2)), (i32::MAX, i32::MIN, 3));
+    assert_eq!((i32::MAX.saturating_sub(-1), i32::MIN.saturating_sub(1), 1.saturating_sub(2)), (i32::MAX, i32::MIN, -1));
+    assert_eq!((i32::MIN.saturating_mul(-1), i32::MIN.saturating_mul(2), 100000.saturating_mul(100000)), (i32::MAX, i32::MIN, i32::MAX));
+    assert_eq!((i32::MAX.wrapping_add(1), i32::MIN.wrapping_sub(1), 100000.wrapping_mul(100000)), (i32::MIN, i32::MAX, 1410065408));
+
+    let (min, max) = (i64::MIN, i64::MAX);
+    assert_eq!((max.checked_add(1), min.checked_add(max), min.checked_sub(1), 0i64.checked_sub(min)), (None, Some(-1), None, None));
+    assert_eq!((3037000499i64.checked_mul(3037000499), 3037000500i64.checked_mul(3037000500)), (Some(9223372030926249001), None));
+    assert_eq!((min.checked_mul(-1), (-1i64).checked_mul(min), min.checked_mul(1), 1i64.checked_mul(min)), (None, None, Some(min), Some(min)));
+    assert_eq!((0i64.checked_mul(min), (-4294967296i64).checked_mul(2147483648), 4294967296i64.checked_mul(2147483648)), (Some(0), Some(min), None));
+    assert_eq!((min.checked_div(-1), min.checked_rem(-1), 5i64.checked_div(0)), (None, Some(0), None));
+    assert_eq!((max.saturating_add(max), min.saturating_sub(max), min.saturating_mul(max), min.saturating_mul(min)), (max, min, min, max));
+    assert_eq!((max.wrapping_add(1), max.wrapping_mul(2), min.checked_neg(), min.checked_abs()), (min, -2, None, None));
+}
+
+fn unsigned() {
+    assert_eq!((65535u16.checked_add(1), 0u16.checked_sub(1), 255u16.checked_mul(257), 256u16.checked_mul(256)), (None, None, Some(65535), None));
+    let max = u32::MAX;
+    assert_eq!((max.checked_add(1), max.checked_add(0), max.checked_add(max), 5u32.checked_sub(6)), (None, Some(max), None, None));
+    assert_eq!((65535u32.checked_mul(65537), 65536u32.checked_mul(65536), max.checked_div(0)), (Some(max), None, None));
+    assert_eq!((max.saturating_add(max), 5u32.saturating_sub(6), max.saturating_mul(2)), (max, 0, max));
+    assert_eq!((max.wrapping_add(1), 0u32.wrapping_sub(1), max.wrapping_mul(max)), (0, max, 1));
+    let max = u64::MAX;
+    assert_eq!((max.checked_add(1), max.checked_sub(max), 5u64.checked_sub(6)), (None, Some(0), None));
+    assert_eq!((4294967295u64.checked_mul(4294967297), 4294967296u64.checked_mul(4294967296), max.checked_mul(1)), (Some(max), None, Some(max)));
+    assert_eq!((max.saturating_add(max), 5u64.saturating_sub(6), max.saturating_mul(2), 3u64.saturating_mul(2)), (max, 0, max, 6));
+    assert_eq!((max.wrapping_add(2), 0u64.wrapping_sub(1), max.checked_rem(10), max.checked_rem(0)), (1, max, Some(5), None));
+}
+
+fn powers() {
+    assert_eq!((2.checked_pow(30), 2.checked_pow(31), (-2).checked_pow(31), (-2).checked_pow(32)), (Some(1073741824), None, Some(i32::MIN), None));
+    assert_eq!((0.checked_pow(0), 0.checked_pow(5), 1.checked_pow(i32::MAX), (-1).checked_pow(i32::MAX)), (Some(1), Some(0), Some(1), Some(-1)));
+    assert_eq!((2.checked_pow(-1), i32::MAX.checked_pow(1), i32::MIN.checked_pow(1), i32::MAX.checked_pow(2)), (None, Some(i32::MAX), Some(i32::MIN), None));
+    assert_eq!(((-2i8).checked_pow(7), 2i8.checked_pow(7), 3u8.checked_pow(5), 3u8.checked_pow(6)), (Some(-128), None, Some(243), None));
+    assert_eq!(((-2i64).checked_pow(63), 2i64.checked_pow(63), 2u64.checked_pow(63), 2u64.checked_pow(64)), (Some(i64::MIN), None, Some(9223372036854775808), None));
+    assert_eq!((10i64.checked_pow(18), 10i64.checked_pow(19), 10u64.checked_pow(19)), (Some(1000000000000000000), None, Some(10000000000000000000)));
+}
+
+fn remainders() {
+    assert_eq!((7.rem_euclid(3), (-7).rem_euclid(3), 7.rem_euclid(-3), (-7).rem_euclid(-3)), (1, 2, 1, 2));
+    assert_eq!(((-6).rem_euclid(3), i32::MIN.rem_euclid(-1), i32::MIN.rem_euclid(i32::MAX), (-1).rem_euclid(i32::MIN)), (0, 0, i32::MAX - 1, i32::MAX));
+    assert_eq!(((-7i8).rem_euclid(3), (-7i16).rem_euclid(3), (-7i64).rem_euclid(3), (-1i8).rem_euclid(-128)), (2, 2, 2, 127));
+    assert_eq!(((-30.0).rem_euclid(360.0), 370.0.rem_euclid(360.0), (-1.5f32).rem_euclid(-1.0)), (330.0, 10.0, 0.5));
+    assert!(1.0.rem_euclid(0.0).is_nan());
+}
+
+fn near(a: f64, b: f64) -> bool { (a - b).abs() < 0.000000000001 }
+fn near32(a: f32, b: f32) -> bool { (a - b).abs() < 0.00001 }
+
+fn floats() {
+    let third = f64::PI / 3.0;
+    assert!(near(third.sin(), 3.0.sqrt() / 2.0) && near(third.cos(), 0.5) && near(third.tan(), 3.0.sqrt()));
+    assert!(near(1.0.asin(), f64::PI / 2.0) && near((-1.0).acos(), f64::PI) && near(1.0.atan(), f64::PI / 4.0));
+    assert!(near((-1.0).atan2(-1.0), -f64::PI * 0.75) && near(1.0.atan2(0.0), f64::PI / 2.0));
+    assert!(near(1.0.exp(), f64::E) && near(f64::E.ln(), 1.0) && near(1000.0.log10(), 3.0));
+    assert_eq!((8.0.log2(), 27.0.cbrt(), 3.0.hypot(4.0), (-2.7).trunc(), 2.7.trunc()), (3.0, 3.0, 5.0, -2.0, 2.0));
+    assert!(near(81.0.log(3.0), 4.0) && near(180.0.to_radians(), f64::PI) && near(f64::PI.to_degrees(), 180.0));
+    assert!(near(1.0.sinh(), (f64::E - 1.0 / f64::E) / 2.0) && near(1.0.cosh() - 1.0.sinh(), 1.0 / f64::E));
+    assert!(near(1.0.tanh(), 1.0.sinh() / 1.0.cosh()));
+
+    let third = f32::PI / 3.0;
+    assert!(near32(third.sin(), 3.0.sqrt() / 2.0) && near32(third.cos(), 0.5) && near32(third.tan(), 3.0.sqrt()));
+    assert!(near32(1.0.asin(), f32::PI / 2.0) && near32((-1.0).acos(), f32::PI) && near32(1.0.atan(), f32::PI / 4.0));
+    assert!(near32((-1.0).atan2(-1.0), -f32::PI * 0.75) && near32(1.0.exp(), f32::E) && near32(f32::E.ln(), 1.0));
+    assert_eq!((8.0f32.log2(), 27.0f32.cbrt(), 3.0f32.hypot(4.0), (-2.7f32).trunc(), 1000.0f32.log10()), (3.0, 3.0, 5.0, -2.0, 3.0));
+    assert!(near32(81.0.log(3.0), 4.0) && near32(180.0.to_radians(), f32::PI) && near32(f32::PI.to_degrees(), 180.0));
+    assert!(near32(1.0.tanh(), 1.0.sinh() / 1.0.cosh()));
+}
+
+fn special_floats() {
+    assert_eq!((1.0.is_finite(), f64::INFINITY.is_finite(), f64::NAN.is_finite()), (true, false, false));
+    assert_eq!((1.0.is_infinite(), (-f64::INFINITY).is_infinite(), f64::NAN.is_infinite()), (false, true, false));
+    assert_eq!((1.0f32.is_finite(), f32::INFINITY.is_infinite(), f32::NAN.is_finite()), (true, true, false));
+    assert!((-1.0).ln().is_nan() && 2.0.asin().is_nan() && 2.0.acos().is_nan());
+    assert!(0.0.ln() == -f64::INFINITY);
+    // 途中の計算が、範囲を超えない
+    assert!(near(3e200.hypot(4e200) / 1e200, 5.0) && near(f64::INFINITY.atan(), f64::PI / 2.0));
+}

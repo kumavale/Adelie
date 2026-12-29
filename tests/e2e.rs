@@ -109,6 +109,7 @@ e2e_tests! {
     net,
     never,
     noret,
+    number,
     operators,
     option,
     parse,

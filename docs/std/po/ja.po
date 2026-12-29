@@ -1804,6 +1804,7 @@ msgstr "\"Saburo\""
 #: src/collections.md
 #: src/option.md
 #: src/result.md
+#: src/primitive/i32.md
 #: src/primitive/char.md
 #: src/primitive/string.md
 msgid "// None\n"
@@ -4384,6 +4385,7 @@ msgstr "\"[1,[2,{\\\"a\\\":3}],\\\"4\\\"]\""
 
 #: src/json.md
 #: src/result.md
+#: src/primitive/i32.md
 msgid "// 6\n"
 msgstr "// 6\n"
 
@@ -7437,6 +7439,7 @@ msgid "`Vec::get`"
 msgstr "`Vec::get`"
 
 #: src/vec.md
+#: src/primitive/i32.md
 msgid "// -1\n"
 msgstr "// -1\n"
 
@@ -7897,8 +7900,56 @@ msgid "// -5\n"
 msgstr "// -5\n"
 
 #: src/primitive/i32.md
-msgid "If the result of a calculation is out of range, the overflowing part is discarded. See [Data types](../../syntax/data-types.html#integer-types) for details."
-msgstr "計算の結果が範囲外になる場合は、あふれた部分を切り捨てます。詳しくは、[データ型](../../syntax/data-types.html#整数型)を見てください。"
+msgid "If the result of a calculation is out of range, the overflowing part is discarded. To handle that case, use the following methods, which all of the integer types have."
+msgstr "計算の結果が範囲外になる場合は、あふれた部分を切り捨てます。範囲外になる場合を扱うには、次のメソッドを使います。どの整数型にもあります。"
+
+#: src/primitive/i32.md
+msgid "Methods"
+msgstr "メソッド"
+
+#: src/primitive/i32.md
+msgid "If the result is out of range"
+msgstr "結果が範囲外になる場合"
+
+#: src/primitive/i32.md
+msgid "[`checked_add`](#i32checked_add), `checked_mul` and so on"
+msgstr "[`checked_add`](#i32checked_add)、`checked_mul`など"
+
+#: src/primitive/i32.md
+msgid "It is `None`. Otherwise, it is `Some`"
+msgstr "`None`を返します。範囲内の場合は、`Some`を返します"
+
+#: src/primitive/i32.md
+msgid "[`saturating_add`](#i32saturating_add), `saturating_mul` and so on"
+msgstr "[`saturating_add`](#i32saturating_add)、`saturating_mul`など"
+
+#: src/primitive/i32.md
+msgid "It is the smallest or the largest value"
+msgstr "最も小さい値か、最も大きい値を返します"
+
+#: src/primitive/i32.md
+msgid "[`wrapping_add`](#i32wrapping_add), `wrapping_mul` and so on"
+msgstr "[`wrapping_add`](#i32wrapping_add)、`wrapping_mul`など"
+
+#: src/primitive/i32.md
+msgid "The overflowing part is discarded"
+msgstr "あふれた部分を切り捨てます"
+
+#: src/primitive/i32.md
+msgid "// -294967296\n"
+msgstr "// -294967296\n"
+
+#: src/primitive/i32.md
+msgid "// 2147483647\n"
+msgstr "// 2147483647\n"
+
+#: src/primitive/i32.md
+msgid "// 4000000000\n"
+msgstr "// 4000000000\n"
+
+#: src/primitive/i32.md
+msgid "See [Data types](../../syntax/data-types.html#integer-types) for details."
+msgstr "詳しくは、[データ型](../../syntax/data-types.html#整数型)を見てください。"
 
 #: src/primitive/i32.md
 msgid "`i32::MIN`"
@@ -7987,6 +8038,203 @@ msgid "Returns `self` raised to the power of `exponent`. If `exponent` is negati
 msgstr "`self`の`exponent`乗を返します。`exponent`が負の数の場合は、`panic!`します。"
 
 #: src/primitive/i32.md
+msgid "`i32::rem_euclid`"
+msgstr "`i32::rem_euclid`"
+
+#: src/primitive/i32.md
+#: src/primitive/i8.md
+#: src/primitive/i16.md
+#: src/primitive/i64.md
+msgid "Returns the remainder of `self / other` that is not negative, while the result of `%` has the same sign as `self`. If `other` is 0, a .NET exception is thrown."
+msgstr "`self / other`の、0以上の余りを返します。一方、`%`の結果は、`self`と同じ符号になります。`other`が0の場合は、.NETの例外が発生します。"
+
+#: src/primitive/i32.md
+msgid "`i32::checked_abs`"
+msgstr "`i32::checked_abs`"
+
+#: src/primitive/i32.md
+#: src/primitive/i8.md
+#: src/primitive/i16.md
+#: src/primitive/i64.md
+msgid "Returns the absolute value, or `None` for the smallest value."
+msgstr "絶対値を返します。最も小さい値の場合は、`None`を返します。"
+
+#: src/primitive/i32.md
+msgid "`i32::checked_neg`"
+msgstr "`i32::checked_neg`"
+
+#: src/primitive/i32.md
+#: src/primitive/i8.md
+#: src/primitive/i16.md
+#: src/primitive/i64.md
+msgid "Returns `-self`, or `None` for the smallest value."
+msgstr "`-self`を返します。最も小さい値の場合は、`None`を返します。"
+
+#: src/primitive/i32.md
+msgid "`i32::checked_add`"
+msgstr "`i32::checked_add`"
+
+#: src/primitive/i32.md
+#: src/primitive/i8.md
+#: src/primitive/i16.md
+#: src/primitive/u8.md
+#: src/primitive/u16.md
+#: src/primitive/u32.md
+#: src/primitive/u64.md
+#: src/primitive/i64.md
+msgid "Returns `self + other`, or `None` if the result is out of range."
+msgstr "`self + other`を返します。結果が範囲外になる場合は、`None`を返します。"
+
+#: src/primitive/i32.md
+msgid "`i32::checked_sub`"
+msgstr "`i32::checked_sub`"
+
+#: src/primitive/i32.md
+#: src/primitive/i8.md
+#: src/primitive/i16.md
+#: src/primitive/u8.md
+#: src/primitive/u16.md
+#: src/primitive/u32.md
+#: src/primitive/u64.md
+#: src/primitive/i64.md
+msgid "Returns `self - other`, or `None` if the result is out of range."
+msgstr "`self - other`を返します。結果が範囲外になる場合は、`None`を返します。"
+
+#: src/primitive/i32.md
+msgid "`i32::checked_mul`"
+msgstr "`i32::checked_mul`"
+
+#: src/primitive/i32.md
+#: src/primitive/i8.md
+#: src/primitive/i16.md
+#: src/primitive/u8.md
+#: src/primitive/u16.md
+#: src/primitive/u32.md
+#: src/primitive/u64.md
+#: src/primitive/i64.md
+msgid "Returns `self * other`, or `None` if the result is out of range."
+msgstr "`self * other`を返します。結果が範囲外になる場合は、`None`を返します。"
+
+#: src/primitive/i32.md
+msgid "`i32::checked_div`"
+msgstr "`i32::checked_div`"
+
+#: src/primitive/i32.md
+#: src/primitive/i8.md
+#: src/primitive/i16.md
+#: src/primitive/i64.md
+msgid "Returns `self / other`, or `None` if `other` is 0 or the result is out of range."
+msgstr "`self / other`を返します。`other`が0の場合と、結果が範囲外になる場合は、`None`を返します。"
+
+#: src/primitive/i32.md
+msgid "`i32::checked_rem`"
+msgstr "`i32::checked_rem`"
+
+#: src/primitive/i32.md
+#: src/primitive/i8.md
+#: src/primitive/i16.md
+#: src/primitive/u8.md
+#: src/primitive/u16.md
+#: src/primitive/u32.md
+#: src/primitive/u64.md
+#: src/primitive/i64.md
+msgid "Returns `self % other`, or `None` if `other` is 0."
+msgstr "`self % other`を返します。`other`が0の場合は、`None`を返します。"
+
+#: src/primitive/i32.md
+msgid "`i32::checked_pow`"
+msgstr "`i32::checked_pow`"
+
+#: src/primitive/i32.md
+#: src/primitive/i8.md
+#: src/primitive/i16.md
+#: src/primitive/u8.md
+#: src/primitive/u16.md
+#: src/primitive/u32.md
+#: src/primitive/u64.md
+#: src/primitive/i64.md
+msgid "Returns `self` raised to the power of `exponent`, or `None` if the result is out of range or `exponent` is negative."
+msgstr "`self`の`exponent`乗を返します。結果が範囲外になる場合と、`exponent`が負の数の場合は、`None`を返します。"
+
+#: src/primitive/i32.md
+msgid "`i32::saturating_add`"
+msgstr "`i32::saturating_add`"
+
+#: src/primitive/i32.md
+#: src/primitive/i8.md
+#: src/primitive/i16.md
+#: src/primitive/i64.md
+msgid "Returns `self + other`. If the result is out of range, it is the smallest or the largest value."
+msgstr "`self + other`を返します。結果が範囲外になる場合は、最も小さい値か、最も大きい値を返します。"
+
+#: src/primitive/i32.md
+msgid "`i32::saturating_sub`"
+msgstr "`i32::saturating_sub`"
+
+#: src/primitive/i32.md
+#: src/primitive/i8.md
+#: src/primitive/i16.md
+#: src/primitive/i64.md
+msgid "Returns `self - other`. If the result is out of range, it is the smallest or the largest value."
+msgstr "`self - other`を返します。結果が範囲外になる場合は、最も小さい値か、最も大きい値を返します。"
+
+#: src/primitive/i32.md
+msgid "`i32::saturating_mul`"
+msgstr "`i32::saturating_mul`"
+
+#: src/primitive/i32.md
+#: src/primitive/i8.md
+#: src/primitive/i16.md
+#: src/primitive/i64.md
+msgid "Returns `self * other`. If the result is out of range, it is the smallest or the largest value."
+msgstr "`self * other`を返します。結果が範囲外になる場合は、最も小さい値か、最も大きい値を返します。"
+
+#: src/primitive/i32.md
+msgid "`i32::wrapping_add`"
+msgstr "`i32::wrapping_add`"
+
+#: src/primitive/i32.md
+#: src/primitive/i8.md
+#: src/primitive/i16.md
+#: src/primitive/u8.md
+#: src/primitive/u16.md
+#: src/primitive/u32.md
+#: src/primitive/u64.md
+#: src/primitive/i64.md
+msgid "Returns `self + other`, and discards the part that is out of range. The result is the same as `+`, but it shows that the overflow is intended."
+msgstr "`self + other`を返します。範囲外の部分は切り捨てます。結果は`+`と同じですが、わざとあふれさせていることが分かります。"
+
+#: src/primitive/i32.md
+msgid "`i32::wrapping_sub`"
+msgstr "`i32::wrapping_sub`"
+
+#: src/primitive/i32.md
+#: src/primitive/i8.md
+#: src/primitive/i16.md
+#: src/primitive/u8.md
+#: src/primitive/u16.md
+#: src/primitive/u32.md
+#: src/primitive/u64.md
+#: src/primitive/i64.md
+msgid "Returns `self - other`, and discards the part that is out of range."
+msgstr "`self - other`を返します。範囲外の部分は切り捨てます。"
+
+#: src/primitive/i32.md
+msgid "`i32::wrapping_mul`"
+msgstr "`i32::wrapping_mul`"
+
+#: src/primitive/i32.md
+#: src/primitive/i8.md
+#: src/primitive/i16.md
+#: src/primitive/u8.md
+#: src/primitive/u16.md
+#: src/primitive/u32.md
+#: src/primitive/u64.md
+#: src/primitive/i64.md
+msgid "Returns `self * other`, and discards the part that is out of range."
+msgstr "`self * other`を返します。範囲外の部分は切り捨てます。"
+
+#: src/primitive/i32.md
 msgid "`i32::to_string`"
 msgstr "`i32::to_string`"
 
@@ -8026,6 +8274,66 @@ msgid "`i8::pow`"
 msgstr "`i8::pow`"
 
 #: src/primitive/i8.md
+msgid "`i8::rem_euclid`"
+msgstr "`i8::rem_euclid`"
+
+#: src/primitive/i8.md
+msgid "`i8::checked_abs`"
+msgstr "`i8::checked_abs`"
+
+#: src/primitive/i8.md
+msgid "`i8::checked_neg`"
+msgstr "`i8::checked_neg`"
+
+#: src/primitive/i8.md
+msgid "`i8::checked_add`"
+msgstr "`i8::checked_add`"
+
+#: src/primitive/i8.md
+msgid "`i8::checked_sub`"
+msgstr "`i8::checked_sub`"
+
+#: src/primitive/i8.md
+msgid "`i8::checked_mul`"
+msgstr "`i8::checked_mul`"
+
+#: src/primitive/i8.md
+msgid "`i8::checked_div`"
+msgstr "`i8::checked_div`"
+
+#: src/primitive/i8.md
+msgid "`i8::checked_rem`"
+msgstr "`i8::checked_rem`"
+
+#: src/primitive/i8.md
+msgid "`i8::checked_pow`"
+msgstr "`i8::checked_pow`"
+
+#: src/primitive/i8.md
+msgid "`i8::saturating_add`"
+msgstr "`i8::saturating_add`"
+
+#: src/primitive/i8.md
+msgid "`i8::saturating_sub`"
+msgstr "`i8::saturating_sub`"
+
+#: src/primitive/i8.md
+msgid "`i8::saturating_mul`"
+msgstr "`i8::saturating_mul`"
+
+#: src/primitive/i8.md
+msgid "`i8::wrapping_add`"
+msgstr "`i8::wrapping_add`"
+
+#: src/primitive/i8.md
+msgid "`i8::wrapping_sub`"
+msgstr "`i8::wrapping_sub`"
+
+#: src/primitive/i8.md
+msgid "`i8::wrapping_mul`"
+msgstr "`i8::wrapping_mul`"
+
+#: src/primitive/i8.md
 msgid "`i8::to_string`"
 msgstr "`i8::to_string`"
 
@@ -8054,6 +8362,66 @@ msgid "`i16::pow`"
 msgstr "`i16::pow`"
 
 #: src/primitive/i16.md
+msgid "`i16::rem_euclid`"
+msgstr "`i16::rem_euclid`"
+
+#: src/primitive/i16.md
+msgid "`i16::checked_abs`"
+msgstr "`i16::checked_abs`"
+
+#: src/primitive/i16.md
+msgid "`i16::checked_neg`"
+msgstr "`i16::checked_neg`"
+
+#: src/primitive/i16.md
+msgid "`i16::checked_add`"
+msgstr "`i16::checked_add`"
+
+#: src/primitive/i16.md
+msgid "`i16::checked_sub`"
+msgstr "`i16::checked_sub`"
+
+#: src/primitive/i16.md
+msgid "`i16::checked_mul`"
+msgstr "`i16::checked_mul`"
+
+#: src/primitive/i16.md
+msgid "`i16::checked_div`"
+msgstr "`i16::checked_div`"
+
+#: src/primitive/i16.md
+msgid "`i16::checked_rem`"
+msgstr "`i16::checked_rem`"
+
+#: src/primitive/i16.md
+msgid "`i16::checked_pow`"
+msgstr "`i16::checked_pow`"
+
+#: src/primitive/i16.md
+msgid "`i16::saturating_add`"
+msgstr "`i16::saturating_add`"
+
+#: src/primitive/i16.md
+msgid "`i16::saturating_sub`"
+msgstr "`i16::saturating_sub`"
+
+#: src/primitive/i16.md
+msgid "`i16::saturating_mul`"
+msgstr "`i16::saturating_mul`"
+
+#: src/primitive/i16.md
+msgid "`i16::wrapping_add`"
+msgstr "`i16::wrapping_add`"
+
+#: src/primitive/i16.md
+msgid "`i16::wrapping_sub`"
+msgstr "`i16::wrapping_sub`"
+
+#: src/primitive/i16.md
+msgid "`i16::wrapping_mul`"
+msgstr "`i16::wrapping_mul`"
+
+#: src/primitive/i16.md
 msgid "`i16::to_string`"
 msgstr "`i16::to_string`"
 
@@ -8076,6 +8444,82 @@ msgstr "`u8::max`"
 #: src/primitive/u8.md
 msgid "`u8::pow`"
 msgstr "`u8::pow`"
+
+#: src/primitive/u8.md
+msgid "`u8::checked_add`"
+msgstr "`u8::checked_add`"
+
+#: src/primitive/u8.md
+msgid "`u8::checked_sub`"
+msgstr "`u8::checked_sub`"
+
+#: src/primitive/u8.md
+msgid "`u8::checked_mul`"
+msgstr "`u8::checked_mul`"
+
+#: src/primitive/u8.md
+msgid "`u8::checked_div`"
+msgstr "`u8::checked_div`"
+
+#: src/primitive/u8.md
+#: src/primitive/u16.md
+#: src/primitive/u32.md
+#: src/primitive/u64.md
+msgid "Returns `self / other`, or `None` if `other` is 0."
+msgstr "`self / other`を返します。`other`が0の場合は、`None`を返します。"
+
+#: src/primitive/u8.md
+msgid "`u8::checked_rem`"
+msgstr "`u8::checked_rem`"
+
+#: src/primitive/u8.md
+msgid "`u8::checked_pow`"
+msgstr "`u8::checked_pow`"
+
+#: src/primitive/u8.md
+msgid "`u8::saturating_add`"
+msgstr "`u8::saturating_add`"
+
+#: src/primitive/u8.md
+#: src/primitive/u16.md
+#: src/primitive/u32.md
+#: src/primitive/u64.md
+msgid "Returns `self + other`. If the result is out of range, it is the largest value."
+msgstr "`self + other`を返します。結果が範囲外になる場合は、最も大きい値を返します。"
+
+#: src/primitive/u8.md
+msgid "`u8::saturating_sub`"
+msgstr "`u8::saturating_sub`"
+
+#: src/primitive/u8.md
+#: src/primitive/u16.md
+#: src/primitive/u32.md
+#: src/primitive/u64.md
+msgid "Returns `self - other`. If the result is out of range, it is 0."
+msgstr "`self - other`を返します。結果が範囲外になる場合は、0を返します。"
+
+#: src/primitive/u8.md
+msgid "`u8::saturating_mul`"
+msgstr "`u8::saturating_mul`"
+
+#: src/primitive/u8.md
+#: src/primitive/u16.md
+#: src/primitive/u32.md
+#: src/primitive/u64.md
+msgid "Returns `self * other`. If the result is out of range, it is the largest value."
+msgstr "`self * other`を返します。結果が範囲外になる場合は、最も大きい値を返します。"
+
+#: src/primitive/u8.md
+msgid "`u8::wrapping_add`"
+msgstr "`u8::wrapping_add`"
+
+#: src/primitive/u8.md
+msgid "`u8::wrapping_sub`"
+msgstr "`u8::wrapping_sub`"
+
+#: src/primitive/u8.md
+msgid "`u8::wrapping_mul`"
+msgstr "`u8::wrapping_mul`"
 
 #: src/primitive/u8.md
 msgid "`u8::to_string`"
@@ -8102,6 +8546,54 @@ msgid "`u16::pow`"
 msgstr "`u16::pow`"
 
 #: src/primitive/u16.md
+msgid "`u16::checked_add`"
+msgstr "`u16::checked_add`"
+
+#: src/primitive/u16.md
+msgid "`u16::checked_sub`"
+msgstr "`u16::checked_sub`"
+
+#: src/primitive/u16.md
+msgid "`u16::checked_mul`"
+msgstr "`u16::checked_mul`"
+
+#: src/primitive/u16.md
+msgid "`u16::checked_div`"
+msgstr "`u16::checked_div`"
+
+#: src/primitive/u16.md
+msgid "`u16::checked_rem`"
+msgstr "`u16::checked_rem`"
+
+#: src/primitive/u16.md
+msgid "`u16::checked_pow`"
+msgstr "`u16::checked_pow`"
+
+#: src/primitive/u16.md
+msgid "`u16::saturating_add`"
+msgstr "`u16::saturating_add`"
+
+#: src/primitive/u16.md
+msgid "`u16::saturating_sub`"
+msgstr "`u16::saturating_sub`"
+
+#: src/primitive/u16.md
+msgid "`u16::saturating_mul`"
+msgstr "`u16::saturating_mul`"
+
+#: src/primitive/u16.md
+msgid "`u16::wrapping_add`"
+msgstr "`u16::wrapping_add`"
+
+#: src/primitive/u16.md
+msgid "`u16::wrapping_sub`"
+msgstr "`u16::wrapping_sub`"
+
+#: src/primitive/u16.md
+msgid "`u16::wrapping_mul`"
+msgstr "`u16::wrapping_mul`"
+
+#: src/primitive/u16.md
 msgid "`u16::to_string`"
 msgstr "`u16::to_string`"
 
@@ -8126,6 +8618,54 @@ msgid "`u32::pow`"
 msgstr "`u32::pow`"
 
 #: src/primitive/u32.md
+msgid "`u32::checked_add`"
+msgstr "`u32::checked_add`"
+
+#: src/primitive/u32.md
+msgid "`u32::checked_sub`"
+msgstr "`u32::checked_sub`"
+
+#: src/primitive/u32.md
+msgid "`u32::checked_mul`"
+msgstr "`u32::checked_mul`"
+
+#: src/primitive/u32.md
+msgid "`u32::checked_div`"
+msgstr "`u32::checked_div`"
+
+#: src/primitive/u32.md
+msgid "`u32::checked_rem`"
+msgstr "`u32::checked_rem`"
+
+#: src/primitive/u32.md
+msgid "`u32::checked_pow`"
+msgstr "`u32::checked_pow`"
+
+#: src/primitive/u32.md
+msgid "`u32::saturating_add`"
+msgstr "`u32::saturating_add`"
+
+#: src/primitive/u32.md
+msgid "`u32::saturating_sub`"
+msgstr "`u32::saturating_sub`"
+
+#: src/primitive/u32.md
+msgid "`u32::saturating_mul`"
+msgstr "`u32::saturating_mul`"
+
+#: src/primitive/u32.md
+msgid "`u32::wrapping_add`"
+msgstr "`u32::wrapping_add`"
+
+#: src/primitive/u32.md
+msgid "`u32::wrapping_sub`"
+msgstr "`u32::wrapping_sub`"
+
+#: src/primitive/u32.md
+msgid "`u32::wrapping_mul`"
+msgstr "`u32::wrapping_mul`"
+
+#: src/primitive/u32.md
 msgid "`u32::to_string`"
 msgstr "`u32::to_string`"
 
@@ -8148,6 +8688,54 @@ msgstr "`u64::max`"
 #: src/primitive/u64.md
 msgid "`u64::pow`"
 msgstr "`u64::pow`"
+
+#: src/primitive/u64.md
+msgid "`u64::checked_add`"
+msgstr "`u64::checked_add`"
+
+#: src/primitive/u64.md
+msgid "`u64::checked_sub`"
+msgstr "`u64::checked_sub`"
+
+#: src/primitive/u64.md
+msgid "`u64::checked_mul`"
+msgstr "`u64::checked_mul`"
+
+#: src/primitive/u64.md
+msgid "`u64::checked_div`"
+msgstr "`u64::checked_div`"
+
+#: src/primitive/u64.md
+msgid "`u64::checked_rem`"
+msgstr "`u64::checked_rem`"
+
+#: src/primitive/u64.md
+msgid "`u64::checked_pow`"
+msgstr "`u64::checked_pow`"
+
+#: src/primitive/u64.md
+msgid "`u64::saturating_add`"
+msgstr "`u64::saturating_add`"
+
+#: src/primitive/u64.md
+msgid "`u64::saturating_sub`"
+msgstr "`u64::saturating_sub`"
+
+#: src/primitive/u64.md
+msgid "`u64::saturating_mul`"
+msgstr "`u64::saturating_mul`"
+
+#: src/primitive/u64.md
+msgid "`u64::wrapping_add`"
+msgstr "`u64::wrapping_add`"
+
+#: src/primitive/u64.md
+msgid "`u64::wrapping_sub`"
+msgstr "`u64::wrapping_sub`"
+
+#: src/primitive/u64.md
+msgid "`u64::wrapping_mul`"
+msgstr "`u64::wrapping_mul`"
 
 #: src/primitive/u64.md
 msgid "`u64::to_string`"
@@ -8176,6 +8764,66 @@ msgstr "`i64::max`"
 #: src/primitive/i64.md
 msgid "`i64::pow`"
 msgstr "`i64::pow`"
+
+#: src/primitive/i64.md
+msgid "`i64::rem_euclid`"
+msgstr "`i64::rem_euclid`"
+
+#: src/primitive/i64.md
+msgid "`i64::checked_abs`"
+msgstr "`i64::checked_abs`"
+
+#: src/primitive/i64.md
+msgid "`i64::checked_neg`"
+msgstr "`i64::checked_neg`"
+
+#: src/primitive/i64.md
+msgid "`i64::checked_add`"
+msgstr "`i64::checked_add`"
+
+#: src/primitive/i64.md
+msgid "`i64::checked_sub`"
+msgstr "`i64::checked_sub`"
+
+#: src/primitive/i64.md
+msgid "`i64::checked_mul`"
+msgstr "`i64::checked_mul`"
+
+#: src/primitive/i64.md
+msgid "`i64::checked_div`"
+msgstr "`i64::checked_div`"
+
+#: src/primitive/i64.md
+msgid "`i64::checked_rem`"
+msgstr "`i64::checked_rem`"
+
+#: src/primitive/i64.md
+msgid "`i64::checked_pow`"
+msgstr "`i64::checked_pow`"
+
+#: src/primitive/i64.md
+msgid "`i64::saturating_add`"
+msgstr "`i64::saturating_add`"
+
+#: src/primitive/i64.md
+msgid "`i64::saturating_sub`"
+msgstr "`i64::saturating_sub`"
+
+#: src/primitive/i64.md
+msgid "`i64::saturating_mul`"
+msgstr "`i64::saturating_mul`"
+
+#: src/primitive/i64.md
+msgid "`i64::wrapping_add`"
+msgstr "`i64::wrapping_add`"
+
+#: src/primitive/i64.md
+msgid "`i64::wrapping_sub`"
+msgstr "`i64::wrapping_sub`"
+
+#: src/primitive/i64.md
+msgid "`i64::wrapping_mul`"
+msgstr "`i64::wrapping_mul`"
 
 #: src/primitive/i64.md
 msgid "`i64::to_string`"
@@ -8227,12 +8875,39 @@ msgid "The ratio of the circumference of a circle to its diameter, 3.14159.."
 msgstr "円周率です。3.14159..になります。"
 
 #: src/primitive/f32.md
+msgid "`f32::E`"
+msgstr "`f32::E`"
+
+#: src/primitive/f32.md
+#: src/primitive/f64.md
+msgid "Euler's number, 2.71828.., which is the base of the natural logarithm."
+msgstr "自然対数の底(ネイピア数)、2.71828.."
+
+#: src/primitive/f32.md
 msgid "`f32::is_nan`"
 msgstr "`f32::is_nan`"
 
 #: src/primitive/f32.md
 msgid "Returns `true` if it is not a number (`f32::NAN`)."
 msgstr "数ではない値(`f32::NAN`)の場合に、`true`を返します。"
+
+#: src/primitive/f32.md
+msgid "`f32::is_finite`"
+msgstr "`f32::is_finite`"
+
+#: src/primitive/f32.md
+#: src/primitive/f64.md
+msgid "Returns `true` if it is neither infinite nor `NaN`."
+msgstr "無限大でも`NaN`でもない場合に、`true`を返します。"
+
+#: src/primitive/f32.md
+msgid "`f32::is_infinite`"
+msgstr "`f32::is_infinite`"
+
+#: src/primitive/f32.md
+#: src/primitive/f64.md
+msgid "Returns `true` if it is positive or negative infinity."
+msgstr "正か負の無限大の場合に、`true`を返します。"
 
 #: src/primitive/f32.md
 msgid "`f32::abs`"
@@ -8280,6 +8955,177 @@ msgid "Returns the square root, or `NaN` if `self` is negative."
 msgstr "平方根を返します。`self`が負の数の場合は、`NaN`を返します。"
 
 #: src/primitive/f32.md
+msgid "`f32::cbrt`"
+msgstr "`f32::cbrt`"
+
+#: src/primitive/f32.md
+#: src/primitive/f64.md
+msgid "Returns the cube root."
+msgstr "立方根を返します。"
+
+#: src/primitive/f32.md
+msgid "`f32::hypot`"
+msgstr "`f32::hypot`"
+
+#: src/primitive/f32.md
+#: src/primitive/f64.md
+msgid "Returns the square root of `self * self + other * other`, which is the length of the longest side of a right triangle."
+msgstr "`self * self + other * other`の平方根を返します。直角三角形の、最も長い辺の長さです。"
+
+#: src/primitive/f32.md
+msgid "`f32::exp`"
+msgstr "`f32::exp`"
+
+#: src/primitive/f32.md
+#: src/primitive/f64.md
+msgid "Returns `E` raised to the power of `self`."
+msgstr "`E`の`self`乗を返します。"
+
+#: src/primitive/f32.md
+msgid "`f32::ln`"
+msgstr "`f32::ln`"
+
+#: src/primitive/f32.md
+#: src/primitive/f64.md
+msgid "Returns the natural logarithm. It is negative infinity for 0, and `NaN` if `self` is negative."
+msgstr "自然対数を返します。0の場合は負の無限大を、`self`が負の数の場合は`NaN`を返します。"
+
+#: src/primitive/f32.md
+msgid "`f32::log2`"
+msgstr "`f32::log2`"
+
+#: src/primitive/f32.md
+#: src/primitive/f64.md
+msgid "Returns the logarithm with the base 2."
+msgstr "2を底とする対数を返します。"
+
+#: src/primitive/f32.md
+msgid "`f32::log10`"
+msgstr "`f32::log10`"
+
+#: src/primitive/f32.md
+#: src/primitive/f64.md
+msgid "Returns the logarithm with the base 10."
+msgstr "10を底とする対数を返します。"
+
+#: src/primitive/f32.md
+msgid "`f32::log`"
+msgstr "`f32::log`"
+
+#: src/primitive/f32.md
+#: src/primitive/f64.md
+msgid "Returns the logarithm with the base `base`. For 2 and 10, `log2` and `log10` are more accurate."
+msgstr "`base`を底とする対数を返します。2と10の場合は、`log2`と`log10`の方が正確です。"
+
+#: src/primitive/f32.md
+msgid "`f32::sin`"
+msgstr "`f32::sin`"
+
+#: src/primitive/f32.md
+#: src/primitive/f64.md
+msgid "Returns the sine of the angle in radians."
+msgstr "ラジアンで表した角度の、正弦(サイン)を返します。"
+
+#: src/primitive/f32.md
+msgid "`f32::cos`"
+msgstr "`f32::cos`"
+
+#: src/primitive/f32.md
+#: src/primitive/f64.md
+msgid "Returns the cosine of the angle in radians."
+msgstr "ラジアンで表した角度の、余弦(コサイン)を返します。"
+
+#: src/primitive/f32.md
+msgid "`f32::tan`"
+msgstr "`f32::tan`"
+
+#: src/primitive/f32.md
+#: src/primitive/f64.md
+msgid "Returns the tangent of the angle in radians."
+msgstr "ラジアンで表した角度の、正接(タンジェント)を返します。"
+
+#: src/primitive/f32.md
+msgid "`f32::asin`"
+msgstr "`f32::asin`"
+
+#: src/primitive/f32.md
+#: src/primitive/f64.md
+msgid "Returns the angle whose sine is `self`, from `-PI / 2` to `PI / 2`. It is `NaN` if there is none."
+msgstr "正弦が`self`になる角度を、`-PI / 2`から`PI / 2`までの値で返します。ない場合は、`NaN`を返します。"
+
+#: src/primitive/f32.md
+msgid "`f32::acos`"
+msgstr "`f32::acos`"
+
+#: src/primitive/f32.md
+#: src/primitive/f64.md
+msgid "Returns the angle whose cosine is `self`, from 0 to `PI`. It is `NaN` if there is none."
+msgstr "余弦が`self`になる角度を、0から`PI`までの値で返します。ない場合は、`NaN`を返します。"
+
+#: src/primitive/f32.md
+msgid "`f32::atan`"
+msgstr "`f32::atan`"
+
+#: src/primitive/f32.md
+#: src/primitive/f64.md
+msgid "Returns the angle whose tangent is `self`, from `-PI / 2` to `PI / 2`."
+msgstr "正接が`self`になる角度を、`-PI / 2`から`PI / 2`までの値で返します。"
+
+#: src/primitive/f32.md
+msgid "`f32::atan2`"
+msgstr "`f32::atan2`"
+
+#: src/primitive/f32.md
+#: src/primitive/f64.md
+msgid "Returns the angle of the point whose y is `self` and x is `x`, from `-PI` to `PI`."
+msgstr "yが`self`で、xが`x`の点の角度を、`-PI`から`PI`までの値で返します。"
+
+#: src/primitive/f32.md
+msgid "`f32::sinh`"
+msgstr "`f32::sinh`"
+
+#: src/primitive/f32.md
+#: src/primitive/f64.md
+msgid "Returns the hyperbolic sine."
+msgstr "双曲線正弦を返します。"
+
+#: src/primitive/f32.md
+msgid "`f32::cosh`"
+msgstr "`f32::cosh`"
+
+#: src/primitive/f32.md
+#: src/primitive/f64.md
+msgid "Returns the hyperbolic cosine."
+msgstr "双曲線余弦を返します。"
+
+#: src/primitive/f32.md
+msgid "`f32::tanh`"
+msgstr "`f32::tanh`"
+
+#: src/primitive/f32.md
+#: src/primitive/f64.md
+msgid "Returns the hyperbolic tangent."
+msgstr "双曲線正接を返します。"
+
+#: src/primitive/f32.md
+msgid "`f32::to_radians`"
+msgstr "`f32::to_radians`"
+
+#: src/primitive/f32.md
+#: src/primitive/f64.md
+msgid "Converts an angle in degrees to radians."
+msgstr "度で表した角度を、ラジアンに変換します。"
+
+#: src/primitive/f32.md
+msgid "`f32::to_degrees`"
+msgstr "`f32::to_degrees`"
+
+#: src/primitive/f32.md
+#: src/primitive/f64.md
+msgid "Converts an angle in radians to degrees."
+msgstr "ラジアンで表した角度を、度に変換します。"
+
+#: src/primitive/f32.md
 msgid "`f32::floor`"
 msgstr "`f32::floor`"
 
@@ -8305,6 +9151,24 @@ msgstr "`f32::round`"
 #: src/primitive/f64.md
 msgid "Rounds it to the nearest integer. If there are two, it is the one that is farther from 0."
 msgstr "最も近い整数に丸めます。2つある場合は、0から遠い方です。"
+
+#: src/primitive/f32.md
+msgid "`f32::trunc`"
+msgstr "`f32::trunc`"
+
+#: src/primitive/f32.md
+#: src/primitive/f64.md
+msgid "Discards the fraction. Negative values are rounded up."
+msgstr "小数の部分を切り捨てます。負の数は、0に近い方の整数になります。"
+
+#: src/primitive/f32.md
+msgid "`f32::rem_euclid`"
+msgstr "`f32::rem_euclid`"
+
+#: src/primitive/f32.md
+#: src/primitive/f64.md
+msgid "Returns the remainder of `self / other` that is not negative, while the result of `%` has the same sign as `self`. It is `NaN` if `other` is 0."
+msgstr "`self / other`の、0以上の余りを返します。一方、`%`の結果は、`self`と同じ符号になります。`other`が0の場合は、`NaN`を返します。"
 
 #: src/primitive/f32.md
 msgid "`f32::to_string`"
@@ -8356,12 +9220,24 @@ msgid "`f64::PI`"
 msgstr "`f64::PI`"
 
 #: src/primitive/f64.md
+msgid "`f64::E`"
+msgstr "`f64::E`"
+
+#: src/primitive/f64.md
 msgid "`f64::is_nan`"
 msgstr "`f64::is_nan`"
 
 #: src/primitive/f64.md
 msgid "Returns `true` if it is not a number (`f64::NAN`)."
 msgstr "数ではない値(`f64::NAN`)の場合に、`true`を返します。"
+
+#: src/primitive/f64.md
+msgid "`f64::is_finite`"
+msgstr "`f64::is_finite`"
+
+#: src/primitive/f64.md
+msgid "`f64::is_infinite`"
+msgstr "`f64::is_infinite`"
 
 #: src/primitive/f64.md
 msgid "`f64::abs`"
@@ -8384,6 +9260,86 @@ msgid "`f64::sqrt`"
 msgstr "`f64::sqrt`"
 
 #: src/primitive/f64.md
+msgid "`f64::cbrt`"
+msgstr "`f64::cbrt`"
+
+#: src/primitive/f64.md
+msgid "`f64::hypot`"
+msgstr "`f64::hypot`"
+
+#: src/primitive/f64.md
+msgid "`f64::exp`"
+msgstr "`f64::exp`"
+
+#: src/primitive/f64.md
+msgid "`f64::ln`"
+msgstr "`f64::ln`"
+
+#: src/primitive/f64.md
+msgid "`f64::log2`"
+msgstr "`f64::log2`"
+
+#: src/primitive/f64.md
+msgid "`f64::log10`"
+msgstr "`f64::log10`"
+
+#: src/primitive/f64.md
+msgid "`f64::log`"
+msgstr "`f64::log`"
+
+#: src/primitive/f64.md
+msgid "`f64::sin`"
+msgstr "`f64::sin`"
+
+#: src/primitive/f64.md
+msgid "`f64::cos`"
+msgstr "`f64::cos`"
+
+#: src/primitive/f64.md
+msgid "`f64::tan`"
+msgstr "`f64::tan`"
+
+#: src/primitive/f64.md
+msgid "`f64::asin`"
+msgstr "`f64::asin`"
+
+#: src/primitive/f64.md
+msgid "`f64::acos`"
+msgstr "`f64::acos`"
+
+#: src/primitive/f64.md
+msgid "`f64::atan`"
+msgstr "`f64::atan`"
+
+#: src/primitive/f64.md
+msgid "`f64::atan2`"
+msgstr "`f64::atan2`"
+
+#: src/primitive/f64.md
+msgid "// 135\n"
+msgstr "// 135\n"
+
+#: src/primitive/f64.md
+msgid "`f64::sinh`"
+msgstr "`f64::sinh`"
+
+#: src/primitive/f64.md
+msgid "`f64::cosh`"
+msgstr "`f64::cosh`"
+
+#: src/primitive/f64.md
+msgid "`f64::tanh`"
+msgstr "`f64::tanh`"
+
+#: src/primitive/f64.md
+msgid "`f64::to_radians`"
+msgstr "`f64::to_radians`"
+
+#: src/primitive/f64.md
+msgid "`f64::to_degrees`"
+msgstr "`f64::to_degrees`"
+
+#: src/primitive/f64.md
 msgid "`f64::floor`"
 msgstr "`f64::floor`"
 
@@ -8394,6 +9350,14 @@ msgstr "`f64::ceil`"
 #: src/primitive/f64.md
 msgid "`f64::round`"
 msgstr "`f64::round`"
+
+#: src/primitive/f64.md
+msgid "`f64::trunc`"
+msgstr "`f64::trunc`"
+
+#: src/primitive/f64.md
+msgid "`f64::rem_euclid`"
+msgstr "`f64::rem_euclid`"
 
 #: src/primitive/f64.md
 msgid "`f64::to_string`"

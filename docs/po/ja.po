@@ -2120,6 +2120,14 @@ msgstr "また、型を決めるための手がかりがない場合は、コン
 msgid "// 0\n"
 msgstr "// 0\n"
 
+#: src/syntax/data-types.md
+msgid "To handle that case, use the [methods](../std/primitive/i32.html) such as `checked_add`, which returns `None`, and `saturating_add`, which returns the smallest or the largest value."
+msgstr "範囲外になる場合を扱うには、`None`を返す`checked_add`や、最も小さい値か最も大きい値を返す`saturating_add`などの[メソッド](../std/primitive/i32.html)を使います。"
+
+#: src/syntax/data-types.md
+msgid "// Some(4100)\n"
+msgstr "// Some(4100)\n"
+
 #: src/syntax/type-inference.md
 msgid "The types of the parameters and the return value of a [closure](closure.md) are also inferred from how it is used."
 msgstr "[クロージャ](closure.md)の仮引数と戻り値の型も、使い方から推論されます。"
@@ -3917,6 +3925,7 @@ msgstr ""
 msgid "// Some(8)\n"
 msgstr "// Some(8)\n"
 
+#: src/syntax/data-types.md
 #: src/syntax/pattern.md
 #: src/syntax/option-result.md
 msgid "// None\n"

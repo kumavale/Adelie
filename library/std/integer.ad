@@ -1,0 +1,1011 @@
+// 整数のメソッド
+
+use crate::rt;
+use System::Globalization::CultureInfo;
+
+/// A signed 8-bit integer, from -128 to 127.
+impl i8 {
+    /// The smallest value.
+    pub const MIN: i8 = -128;
+
+    /// The largest value.
+    pub const MAX: i8 = 127;
+
+    /// Returns the absolute value. The absolute value of the smallest value is out of range, so it is returned as
+    /// it is.
+    pub fn abs(&self) -> i8 {
+        if *self < 0 { -*self } else { *self }
+    }
+
+    /// Returns the smaller value.
+    pub fn min(&self, other: i8) -> i8 {
+        if other < *self { other } else { *self }
+    }
+
+    /// Returns the larger value.
+    pub fn max(&self, other: i8) -> i8 {
+        if other > *self { other } else { *self }
+    }
+
+    /// Returns `self` raised to the power of `exponent`. If `exponent` is negative, it `panic!`s.
+    pub fn pow(&self, #[caller_location] location: string, exponent: i32) -> i8 {
+        if exponent < 0 {
+            rt::begin_panic("the exponent must not be negative: " + exponent.to_string(), location);
+        }
+        let mut result: i8 = 1;
+        let mut base = *self;
+        let mut rest = exponent;
+        while rest > 0 {
+            if rest % 2 == 1 {
+                result *= base;
+            }
+            base *= base;
+            rest /= 2;
+        }
+        result
+    }
+
+    /// Returns the remainder of `self / other` that is not negative, while the result of `%` has the same sign as
+    /// `self`. If `other` is 0, a .NET exception is thrown.
+    pub fn rem_euclid(&self, other: i8) -> i8 {
+        let rest = *self % other;
+        if rest >= 0 { rest } else if other < 0 { rest - other } else { rest + other }
+    }
+
+    /// Returns the absolute value, or `None` for the smallest value.
+    pub fn checked_abs(&self) -> Option<i8> {
+        if *self == i8::MIN { None } else { Some(self.abs()) }
+    }
+
+    /// Returns `-self`, or `None` for the smallest value.
+    pub fn checked_neg(&self) -> Option<i8> {
+        if *self == i8::MIN { None } else { Some(-*self) }
+    }
+
+    /// Returns `self + other`, or `None` if the result is out of range.
+    pub fn checked_add(&self, other: i8) -> Option<i8> {
+        let sum = *self + other;
+        if (other < 0) == (sum < *self) { Some(sum) } else { None }
+    }
+
+    /// Returns `self - other`, or `None` if the result is out of range.
+    pub fn checked_sub(&self, other: i8) -> Option<i8> {
+        let difference = *self - other;
+        if (other > 0) == (difference < *self) { Some(difference) } else { None }
+    }
+
+    /// Returns `self * other`, or `None` if the result is out of range.
+    pub fn checked_mul(&self, other: i8) -> Option<i8> {
+        let product = *self as i64 * other as i64;
+        if product < i8::MIN as i64 || product > i8::MAX as i64 { None } else { Some(product as i8) }
+    }
+
+    /// Returns `self / other`, or `None` if `other` is 0 or the result is out of range.
+    pub fn checked_div(&self, other: i8) -> Option<i8> {
+        if other == 0 || other == -1 && *self == i8::MIN { None } else { Some(*self / other) }
+    }
+
+    /// Returns `self % other`, or `None` if `other` is 0.
+    pub fn checked_rem(&self, other: i8) -> Option<i8> {
+        if other == 0 { None } else { Some(*self % other) }
+    }
+
+    /// Returns `self` raised to the power of `exponent`, or `None` if the result is out of range or `exponent` is
+    /// negative.
+    pub fn checked_pow(&self, exponent: i32) -> Option<i8> {
+        if exponent < 0 { return None; }
+        let mut result: i8 = 1;
+        let mut base = *self;
+        let mut rest = exponent;
+        loop {
+            if rest % 2 == 1 { result = result.checked_mul(base)?; }
+            rest /= 2;
+            if rest == 0 { return Some(result); }
+            base = base.checked_mul(base)?;
+        }
+    }
+
+    /// Returns `self + other`. If the result is out of range, it is the smallest or the largest value.
+    pub fn saturating_add(&self, other: i8) -> i8 {
+        self.checked_add(other).unwrap_or(if other < 0 { i8::MIN } else { i8::MAX })
+    }
+
+    /// Returns `self - other`. If the result is out of range, it is the smallest or the largest value.
+    pub fn saturating_sub(&self, other: i8) -> i8 {
+        self.checked_sub(other).unwrap_or(if other < 0 { i8::MAX } else { i8::MIN })
+    }
+
+    /// Returns `self * other`. If the result is out of range, it is the smallest or the largest value.
+    pub fn saturating_mul(&self, other: i8) -> i8 {
+        self.checked_mul(other).unwrap_or(if (*self < 0) == (other < 0) { i8::MAX } else { i8::MIN })
+    }
+
+    /// Returns `self + other`, and discards the part that is out of range. The result is the same as `+`, but it shows
+    /// that the overflow is intended.
+    pub fn wrapping_add(&self, other: i8) -> i8 { *self + other }
+
+    /// Returns `self - other`, and discards the part that is out of range.
+    pub fn wrapping_sub(&self, other: i8) -> i8 { *self - other }
+
+    /// Returns `self * other`, and discards the part that is out of range.
+    pub fn wrapping_mul(&self, other: i8) -> i8 { *self * other }
+
+    /// Converts it to a `string` in decimal.
+    pub fn to_string(&self) -> string {
+        self.ToString(CultureInfo::get_InvariantCulture())
+    }
+}
+
+/// A signed 16-bit integer, from -32768 to 32767.
+impl i16 {
+    /// The smallest value.
+    pub const MIN: i16 = -32768;
+
+    /// The largest value.
+    pub const MAX: i16 = 32767;
+
+    /// Returns the absolute value. The absolute value of the smallest value is out of range, so it is returned as
+    /// it is.
+    pub fn abs(&self) -> i16 {
+        if *self < 0 { -*self } else { *self }
+    }
+
+    /// Returns the smaller value.
+    pub fn min(&self, other: i16) -> i16 {
+        if other < *self { other } else { *self }
+    }
+
+    /// Returns the larger value.
+    pub fn max(&self, other: i16) -> i16 {
+        if other > *self { other } else { *self }
+    }
+
+    /// Returns `self` raised to the power of `exponent`. If `exponent` is negative, it `panic!`s.
+    pub fn pow(&self, #[caller_location] location: string, exponent: i32) -> i16 {
+        if exponent < 0 {
+            rt::begin_panic("the exponent must not be negative: " + exponent.to_string(), location);
+        }
+        let mut result: i16 = 1;
+        let mut base = *self;
+        let mut rest = exponent;
+        while rest > 0 {
+            if rest % 2 == 1 {
+                result *= base;
+            }
+            base *= base;
+            rest /= 2;
+        }
+        result
+    }
+
+    /// Returns the remainder of `self / other` that is not negative, while the result of `%` has the same sign as
+    /// `self`. If `other` is 0, a .NET exception is thrown.
+    pub fn rem_euclid(&self, other: i16) -> i16 {
+        let rest = *self % other;
+        if rest >= 0 { rest } else if other < 0 { rest - other } else { rest + other }
+    }
+
+    /// Returns the absolute value, or `None` for the smallest value.
+    pub fn checked_abs(&self) -> Option<i16> {
+        if *self == i16::MIN { None } else { Some(self.abs()) }
+    }
+
+    /// Returns `-self`, or `None` for the smallest value.
+    pub fn checked_neg(&self) -> Option<i16> {
+        if *self == i16::MIN { None } else { Some(-*self) }
+    }
+
+    /// Returns `self + other`, or `None` if the result is out of range.
+    pub fn checked_add(&self, other: i16) -> Option<i16> {
+        let sum = *self + other;
+        if (other < 0) == (sum < *self) { Some(sum) } else { None }
+    }
+
+    /// Returns `self - other`, or `None` if the result is out of range.
+    pub fn checked_sub(&self, other: i16) -> Option<i16> {
+        let difference = *self - other;
+        if (other > 0) == (difference < *self) { Some(difference) } else { None }
+    }
+
+    /// Returns `self * other`, or `None` if the result is out of range.
+    pub fn checked_mul(&self, other: i16) -> Option<i16> {
+        let product = *self as i64 * other as i64;
+        if product < i16::MIN as i64 || product > i16::MAX as i64 { None } else { Some(product as i16) }
+    }
+
+    /// Returns `self / other`, or `None` if `other` is 0 or the result is out of range.
+    pub fn checked_div(&self, other: i16) -> Option<i16> {
+        if other == 0 || other == -1 && *self == i16::MIN { None } else { Some(*self / other) }
+    }
+
+    /// Returns `self % other`, or `None` if `other` is 0.
+    pub fn checked_rem(&self, other: i16) -> Option<i16> {
+        if other == 0 { None } else { Some(*self % other) }
+    }
+
+    /// Returns `self` raised to the power of `exponent`, or `None` if the result is out of range or `exponent` is
+    /// negative.
+    pub fn checked_pow(&self, exponent: i32) -> Option<i16> {
+        if exponent < 0 { return None; }
+        let mut result: i16 = 1;
+        let mut base = *self;
+        let mut rest = exponent;
+        loop {
+            if rest % 2 == 1 { result = result.checked_mul(base)?; }
+            rest /= 2;
+            if rest == 0 { return Some(result); }
+            base = base.checked_mul(base)?;
+        }
+    }
+
+    /// Returns `self + other`. If the result is out of range, it is the smallest or the largest value.
+    pub fn saturating_add(&self, other: i16) -> i16 {
+        self.checked_add(other).unwrap_or(if other < 0 { i16::MIN } else { i16::MAX })
+    }
+
+    /// Returns `self - other`. If the result is out of range, it is the smallest or the largest value.
+    pub fn saturating_sub(&self, other: i16) -> i16 {
+        self.checked_sub(other).unwrap_or(if other < 0 { i16::MAX } else { i16::MIN })
+    }
+
+    /// Returns `self * other`. If the result is out of range, it is the smallest or the largest value.
+    pub fn saturating_mul(&self, other: i16) -> i16 {
+        self.checked_mul(other).unwrap_or(if (*self < 0) == (other < 0) { i16::MAX } else { i16::MIN })
+    }
+
+    /// Returns `self + other`, and discards the part that is out of range. The result is the same as `+`, but it shows
+    /// that the overflow is intended.
+    pub fn wrapping_add(&self, other: i16) -> i16 { *self + other }
+
+    /// Returns `self - other`, and discards the part that is out of range.
+    pub fn wrapping_sub(&self, other: i16) -> i16 { *self - other }
+
+    /// Returns `self * other`, and discards the part that is out of range.
+    pub fn wrapping_mul(&self, other: i16) -> i16 { *self * other }
+
+    /// Converts it to a `string` in decimal.
+    pub fn to_string(&self) -> string {
+        self.ToString(CultureInfo::get_InvariantCulture())
+    }
+}
+
+/// A signed 32-bit integer, from -2147483648 to 2147483647.
+///
+/// It is the type of integer literals such as `42`, unless another type is needed. To write a literal of another
+/// type, add its name, as in `42u8`.
+///
+/// To call a method of a negative literal, enclose it in `()`. `-5.abs()` means the same as `-(5.abs())`.
+///
+/// ```rust
+/// println!(2.pow(10).max(1000));  // 1024
+/// println!((-5).abs());  // 5
+/// println!(-5.abs());  // -5
+/// ```
+///
+/// If the result of a calculation is out of range, the overflowing part is discarded. To handle that case, use the
+/// following methods, which all of the integer types have.
+///
+/// | Methods                                                            | If the result is out of range           |
+/// | :----------------------------------------------------------------- | :-------------------------------------- |
+/// | [`checked_add`](#i32checked_add), `checked_mul` and so on          | It is `None`. Otherwise, it is `Some`   |
+/// | [`saturating_add`](#i32saturating_add), `saturating_mul` and so on | It is the smallest or the largest value |
+/// | [`wrapping_add`](#i32wrapping_add), `wrapping_mul` and so on       | The overflowing part is discarded       |
+///
+/// ```rust
+/// let price = 2000000000;
+/// println!(price + price);  // -294967296
+/// println!(price.checked_add(price));  // None
+/// println!(price.saturating_add(price));  // 2147483647
+/// println!(price as i64 + price as i64);  // 4000000000
+/// ```
+///
+/// See [Data types](../../syntax/data-types.html#integer-types) for details.
+impl i32 {
+    /// The smallest value.
+    pub const MIN: i32 = -2147483648;
+
+    /// The largest value.
+    pub const MAX: i32 = 2147483647;
+
+    /// Returns the absolute value. The absolute value of the smallest value is out of range, so it is returned as
+    /// it is.
+    pub fn abs(&self) -> i32 {
+        if *self < 0 { -*self } else { *self }
+    }
+
+    /// Returns the smaller value.
+    pub fn min(&self, other: i32) -> i32 {
+        if other < *self { other } else { *self }
+    }
+
+    /// Returns the larger value.
+    pub fn max(&self, other: i32) -> i32 {
+        if other > *self { other } else { *self }
+    }
+
+    /// Returns `self` raised to the power of `exponent`. If `exponent` is negative, it `panic!`s.
+    pub fn pow(&self, #[caller_location] location: string, exponent: i32) -> i32 {
+        if exponent < 0 {
+            rt::begin_panic("the exponent must not be negative: " + exponent.to_string(), location);
+        }
+        let mut result: i32 = 1;
+        let mut base = *self;
+        let mut rest = exponent;
+        while rest > 0 {
+            if rest % 2 == 1 {
+                result *= base;
+            }
+            base *= base;
+            rest /= 2;
+        }
+        result
+    }
+
+    /// Returns the remainder of `self / other` that is not negative, while the result of `%` has the same sign as
+    /// `self`. If `other` is 0, a .NET exception is thrown.
+    ///
+    /// ```rust
+    /// println!((-1).rem_euclid(7));  // 6
+    /// println!(-1 % 7);  // -1
+    /// ```
+    pub fn rem_euclid(&self, other: i32) -> i32 {
+        let rest = *self % other;
+        if rest >= 0 { rest } else if other < 0 { rest - other } else { rest + other }
+    }
+
+    /// Returns the absolute value, or `None` for the smallest value.
+    pub fn checked_abs(&self) -> Option<i32> {
+        if *self == i32::MIN { None } else { Some(self.abs()) }
+    }
+
+    /// Returns `-self`, or `None` for the smallest value.
+    pub fn checked_neg(&self) -> Option<i32> {
+        if *self == i32::MIN { None } else { Some(-*self) }
+    }
+
+    /// Returns `self + other`, or `None` if the result is out of range.
+    pub fn checked_add(&self, other: i32) -> Option<i32> {
+        let sum = *self + other;
+        if (other < 0) == (sum < *self) { Some(sum) } else { None }
+    }
+
+    /// Returns `self - other`, or `None` if the result is out of range.
+    pub fn checked_sub(&self, other: i32) -> Option<i32> {
+        let difference = *self - other;
+        if (other > 0) == (difference < *self) { Some(difference) } else { None }
+    }
+
+    /// Returns `self * other`, or `None` if the result is out of range.
+    pub fn checked_mul(&self, other: i32) -> Option<i32> {
+        let product = *self as i64 * other as i64;
+        if product < i32::MIN as i64 || product > i32::MAX as i64 { None } else { Some(product as i32) }
+    }
+
+    /// Returns `self / other`, or `None` if `other` is 0 or the result is out of range.
+    pub fn checked_div(&self, other: i32) -> Option<i32> {
+        if other == 0 || other == -1 && *self == i32::MIN { None } else { Some(*self / other) }
+    }
+
+    /// Returns `self % other`, or `None` if `other` is 0.
+    pub fn checked_rem(&self, other: i32) -> Option<i32> {
+        if other == 0 { None } else { Some(*self % other) }
+    }
+
+    /// Returns `self` raised to the power of `exponent`, or `None` if the result is out of range or `exponent` is
+    /// negative.
+    pub fn checked_pow(&self, exponent: i32) -> Option<i32> {
+        if exponent < 0 { return None; }
+        let mut result: i32 = 1;
+        let mut base = *self;
+        let mut rest = exponent;
+        loop {
+            if rest % 2 == 1 { result = result.checked_mul(base)?; }
+            rest /= 2;
+            if rest == 0 { return Some(result); }
+            base = base.checked_mul(base)?;
+        }
+    }
+
+    /// Returns `self + other`. If the result is out of range, it is the smallest or the largest value.
+    pub fn saturating_add(&self, other: i32) -> i32 {
+        self.checked_add(other).unwrap_or(if other < 0 { i32::MIN } else { i32::MAX })
+    }
+
+    /// Returns `self - other`. If the result is out of range, it is the smallest or the largest value.
+    pub fn saturating_sub(&self, other: i32) -> i32 {
+        self.checked_sub(other).unwrap_or(if other < 0 { i32::MAX } else { i32::MIN })
+    }
+
+    /// Returns `self * other`. If the result is out of range, it is the smallest or the largest value.
+    pub fn saturating_mul(&self, other: i32) -> i32 {
+        self.checked_mul(other).unwrap_or(if (*self < 0) == (other < 0) { i32::MAX } else { i32::MIN })
+    }
+
+    /// Returns `self + other`, and discards the part that is out of range. The result is the same as `+`, but it shows
+    /// that the overflow is intended.
+    pub fn wrapping_add(&self, other: i32) -> i32 { *self + other }
+
+    /// Returns `self - other`, and discards the part that is out of range.
+    pub fn wrapping_sub(&self, other: i32) -> i32 { *self - other }
+
+    /// Returns `self * other`, and discards the part that is out of range.
+    pub fn wrapping_mul(&self, other: i32) -> i32 { *self * other }
+
+    /// Converts it to a `string` in decimal.
+    pub fn to_string(&self) -> string {
+        self.ToString(CultureInfo::get_InvariantCulture())
+    }
+}
+
+/// A signed 64-bit integer, from -9223372036854775808 to 9223372036854775807.
+impl i64 {
+    /// The smallest value.
+    pub const MIN: i64 = -9223372036854775808;
+
+    /// The largest value.
+    pub const MAX: i64 = 9223372036854775807;
+
+    /// Returns the absolute value. The absolute value of the smallest value is out of range, so it is returned as
+    /// it is.
+    pub fn abs(&self) -> i64 {
+        if *self < 0 { -*self } else { *self }
+    }
+
+    /// Returns the smaller value.
+    pub fn min(&self, other: i64) -> i64 {
+        if other < *self { other } else { *self }
+    }
+
+    /// Returns the larger value.
+    pub fn max(&self, other: i64) -> i64 {
+        if other > *self { other } else { *self }
+    }
+
+    /// Returns `self` raised to the power of `exponent`. If `exponent` is negative, it `panic!`s.
+    pub fn pow(&self, #[caller_location] location: string, exponent: i32) -> i64 {
+        if exponent < 0 {
+            rt::begin_panic("the exponent must not be negative: " + exponent.to_string(), location);
+        }
+        let mut result: i64 = 1;
+        let mut base = *self;
+        let mut rest = exponent;
+        while rest > 0 {
+            if rest % 2 == 1 {
+                result *= base;
+            }
+            base *= base;
+            rest /= 2;
+        }
+        result
+    }
+
+    /// Returns the remainder of `self / other` that is not negative, while the result of `%` has the same sign as
+    /// `self`. If `other` is 0, a .NET exception is thrown.
+    pub fn rem_euclid(&self, other: i64) -> i64 {
+        let rest = *self % other;
+        if rest >= 0 { rest } else if other < 0 { rest - other } else { rest + other }
+    }
+
+    /// Returns the absolute value, or `None` for the smallest value.
+    pub fn checked_abs(&self) -> Option<i64> {
+        if *self == i64::MIN { None } else { Some(self.abs()) }
+    }
+
+    /// Returns `-self`, or `None` for the smallest value.
+    pub fn checked_neg(&self) -> Option<i64> {
+        if *self == i64::MIN { None } else { Some(-*self) }
+    }
+
+    /// Returns `self + other`, or `None` if the result is out of range.
+    pub fn checked_add(&self, other: i64) -> Option<i64> {
+        let sum = *self + other;
+        if (other < 0) == (sum < *self) { Some(sum) } else { None }
+    }
+
+    /// Returns `self - other`, or `None` if the result is out of range.
+    pub fn checked_sub(&self, other: i64) -> Option<i64> {
+        let difference = *self - other;
+        if (other > 0) == (difference < *self) { Some(difference) } else { None }
+    }
+
+    /// Returns `self * other`, or `None` if the result is out of range.
+    pub fn checked_mul(&self, other: i64) -> Option<i64> {
+        let mut low = 0i64;
+        // 128ビットの結果の、上位の64ビット
+        let high = System::Math::BigMul(*self, other, &mut low);
+        if high == low >> 63 { Some(low) } else { None }
+    }
+
+    /// Returns `self / other`, or `None` if `other` is 0 or the result is out of range.
+    pub fn checked_div(&self, other: i64) -> Option<i64> {
+        if other == 0 || other == -1 && *self == i64::MIN { None } else { Some(*self / other) }
+    }
+
+    /// Returns `self % other`, or `None` if `other` is 0.
+    pub fn checked_rem(&self, other: i64) -> Option<i64> {
+        if other == 0 { None } else { Some(*self % other) }
+    }
+
+    /// Returns `self` raised to the power of `exponent`, or `None` if the result is out of range or `exponent` is
+    /// negative.
+    pub fn checked_pow(&self, exponent: i32) -> Option<i64> {
+        if exponent < 0 { return None; }
+        let mut result: i64 = 1;
+        let mut base = *self;
+        let mut rest = exponent;
+        loop {
+            if rest % 2 == 1 { result = result.checked_mul(base)?; }
+            rest /= 2;
+            if rest == 0 { return Some(result); }
+            base = base.checked_mul(base)?;
+        }
+    }
+
+    /// Returns `self + other`. If the result is out of range, it is the smallest or the largest value.
+    pub fn saturating_add(&self, other: i64) -> i64 {
+        self.checked_add(other).unwrap_or(if other < 0 { i64::MIN } else { i64::MAX })
+    }
+
+    /// Returns `self - other`. If the result is out of range, it is the smallest or the largest value.
+    pub fn saturating_sub(&self, other: i64) -> i64 {
+        self.checked_sub(other).unwrap_or(if other < 0 { i64::MAX } else { i64::MIN })
+    }
+
+    /// Returns `self * other`. If the result is out of range, it is the smallest or the largest value.
+    pub fn saturating_mul(&self, other: i64) -> i64 {
+        self.checked_mul(other).unwrap_or(if (*self < 0) == (other < 0) { i64::MAX } else { i64::MIN })
+    }
+
+    /// Returns `self + other`, and discards the part that is out of range. The result is the same as `+`, but it shows
+    /// that the overflow is intended.
+    pub fn wrapping_add(&self, other: i64) -> i64 { *self + other }
+
+    /// Returns `self - other`, and discards the part that is out of range.
+    pub fn wrapping_sub(&self, other: i64) -> i64 { *self - other }
+
+    /// Returns `self * other`, and discards the part that is out of range.
+    pub fn wrapping_mul(&self, other: i64) -> i64 { *self * other }
+
+    /// Converts it to a `string` in decimal.
+    pub fn to_string(&self) -> string {
+        self.ToString(CultureInfo::get_InvariantCulture())
+    }
+}
+
+/// An unsigned 8-bit integer, from 0 to 255.
+impl u8 {
+    /// The smallest value.
+    pub const MIN: u8 = 0;
+
+    /// The largest value.
+    pub const MAX: u8 = 255;
+
+    /// Returns the smaller value.
+    pub fn min(&self, other: u8) -> u8 {
+        if other < *self { other } else { *self }
+    }
+
+    /// Returns the larger value.
+    pub fn max(&self, other: u8) -> u8 {
+        if other > *self { other } else { *self }
+    }
+
+    /// Returns `self` raised to the power of `exponent`. If `exponent` is negative, it `panic!`s.
+    pub fn pow(&self, #[caller_location] location: string, exponent: i32) -> u8 {
+        if exponent < 0 {
+            rt::begin_panic("the exponent must not be negative: " + exponent.to_string(), location);
+        }
+        let mut result: u8 = 1;
+        let mut base = *self;
+        let mut rest = exponent;
+        while rest > 0 {
+            if rest % 2 == 1 {
+                result *= base;
+            }
+            base *= base;
+            rest /= 2;
+        }
+        result
+    }
+
+    /// Returns `self + other`, or `None` if the result is out of range.
+    pub fn checked_add(&self, other: u8) -> Option<u8> {
+        let sum = *self + other;
+        if sum < other { None } else { Some(sum) }
+    }
+
+    /// Returns `self - other`, or `None` if the result is out of range.
+    pub fn checked_sub(&self, other: u8) -> Option<u8> {
+        if *self < other { None } else { Some(*self - other) }
+    }
+
+    /// Returns `self * other`, or `None` if the result is out of range.
+    pub fn checked_mul(&self, other: u8) -> Option<u8> {
+        let product = *self as u64 * other as u64;
+        if product > u8::MAX as u64 { None } else { Some(product as u8) }
+    }
+
+    /// Returns `self / other`, or `None` if `other` is 0.
+    pub fn checked_div(&self, other: u8) -> Option<u8> {
+        if other == 0 { None } else { Some(*self / other) }
+    }
+
+    /// Returns `self % other`, or `None` if `other` is 0.
+    pub fn checked_rem(&self, other: u8) -> Option<u8> {
+        if other == 0 { None } else { Some(*self % other) }
+    }
+
+    /// Returns `self` raised to the power of `exponent`, or `None` if the result is out of range or `exponent` is
+    /// negative.
+    pub fn checked_pow(&self, exponent: i32) -> Option<u8> {
+        if exponent < 0 { return None; }
+        let mut result: u8 = 1;
+        let mut base = *self;
+        let mut rest = exponent;
+        loop {
+            if rest % 2 == 1 { result = result.checked_mul(base)?; }
+            rest /= 2;
+            if rest == 0 { return Some(result); }
+            base = base.checked_mul(base)?;
+        }
+    }
+
+    /// Returns `self + other`. If the result is out of range, it is the largest value.
+    pub fn saturating_add(&self, other: u8) -> u8 {
+        self.checked_add(other).unwrap_or(u8::MAX)
+    }
+
+    /// Returns `self - other`. If the result is out of range, it is 0.
+    pub fn saturating_sub(&self, other: u8) -> u8 {
+        self.checked_sub(other).unwrap_or(0)
+    }
+
+    /// Returns `self * other`. If the result is out of range, it is the largest value.
+    pub fn saturating_mul(&self, other: u8) -> u8 {
+        self.checked_mul(other).unwrap_or(u8::MAX)
+    }
+
+    /// Returns `self + other`, and discards the part that is out of range. The result is the same as `+`, but it shows
+    /// that the overflow is intended.
+    pub fn wrapping_add(&self, other: u8) -> u8 { *self + other }
+
+    /// Returns `self - other`, and discards the part that is out of range.
+    pub fn wrapping_sub(&self, other: u8) -> u8 { *self - other }
+
+    /// Returns `self * other`, and discards the part that is out of range.
+    pub fn wrapping_mul(&self, other: u8) -> u8 { *self * other }
+
+    /// Converts it to a `string` in decimal.
+    pub fn to_string(&self) -> string {
+        self.ToString(CultureInfo::get_InvariantCulture())
+    }
+}
+
+/// An unsigned 16-bit integer, from 0 to 65535.
+impl u16 {
+    /// The smallest value.
+    pub const MIN: u16 = 0;
+
+    /// The largest value.
+    pub const MAX: u16 = 65535;
+
+    /// Returns the smaller value.
+    pub fn min(&self, other: u16) -> u16 {
+        if other < *self { other } else { *self }
+    }
+
+    /// Returns the larger value.
+    pub fn max(&self, other: u16) -> u16 {
+        if other > *self { other } else { *self }
+    }
+
+    /// Returns `self` raised to the power of `exponent`. If `exponent` is negative, it `panic!`s.
+    pub fn pow(&self, #[caller_location] location: string, exponent: i32) -> u16 {
+        if exponent < 0 {
+            rt::begin_panic("the exponent must not be negative: " + exponent.to_string(), location);
+        }
+        let mut result: u16 = 1;
+        let mut base = *self;
+        let mut rest = exponent;
+        while rest > 0 {
+            if rest % 2 == 1 {
+                result *= base;
+            }
+            base *= base;
+            rest /= 2;
+        }
+        result
+    }
+
+    /// Returns `self + other`, or `None` if the result is out of range.
+    pub fn checked_add(&self, other: u16) -> Option<u16> {
+        let sum = *self + other;
+        if sum < other { None } else { Some(sum) }
+    }
+
+    /// Returns `self - other`, or `None` if the result is out of range.
+    pub fn checked_sub(&self, other: u16) -> Option<u16> {
+        if *self < other { None } else { Some(*self - other) }
+    }
+
+    /// Returns `self * other`, or `None` if the result is out of range.
+    pub fn checked_mul(&self, other: u16) -> Option<u16> {
+        let product = *self as u64 * other as u64;
+        if product > u16::MAX as u64 { None } else { Some(product as u16) }
+    }
+
+    /// Returns `self / other`, or `None` if `other` is 0.
+    pub fn checked_div(&self, other: u16) -> Option<u16> {
+        if other == 0 { None } else { Some(*self / other) }
+    }
+
+    /// Returns `self % other`, or `None` if `other` is 0.
+    pub fn checked_rem(&self, other: u16) -> Option<u16> {
+        if other == 0 { None } else { Some(*self % other) }
+    }
+
+    /// Returns `self` raised to the power of `exponent`, or `None` if the result is out of range or `exponent` is
+    /// negative.
+    pub fn checked_pow(&self, exponent: i32) -> Option<u16> {
+        if exponent < 0 { return None; }
+        let mut result: u16 = 1;
+        let mut base = *self;
+        let mut rest = exponent;
+        loop {
+            if rest % 2 == 1 { result = result.checked_mul(base)?; }
+            rest /= 2;
+            if rest == 0 { return Some(result); }
+            base = base.checked_mul(base)?;
+        }
+    }
+
+    /// Returns `self + other`. If the result is out of range, it is the largest value.
+    pub fn saturating_add(&self, other: u16) -> u16 {
+        self.checked_add(other).unwrap_or(u16::MAX)
+    }
+
+    /// Returns `self - other`. If the result is out of range, it is 0.
+    pub fn saturating_sub(&self, other: u16) -> u16 {
+        self.checked_sub(other).unwrap_or(0)
+    }
+
+    /// Returns `self * other`. If the result is out of range, it is the largest value.
+    pub fn saturating_mul(&self, other: u16) -> u16 {
+        self.checked_mul(other).unwrap_or(u16::MAX)
+    }
+
+    /// Returns `self + other`, and discards the part that is out of range. The result is the same as `+`, but it shows
+    /// that the overflow is intended.
+    pub fn wrapping_add(&self, other: u16) -> u16 { *self + other }
+
+    /// Returns `self - other`, and discards the part that is out of range.
+    pub fn wrapping_sub(&self, other: u16) -> u16 { *self - other }
+
+    /// Returns `self * other`, and discards the part that is out of range.
+    pub fn wrapping_mul(&self, other: u16) -> u16 { *self * other }
+
+    /// Converts it to a `string` in decimal.
+    pub fn to_string(&self) -> string {
+        self.ToString(CultureInfo::get_InvariantCulture())
+    }
+}
+
+/// An unsigned 32-bit integer, from 0 to 4294967295.
+impl u32 {
+    /// The smallest value.
+    pub const MIN: u32 = 0;
+
+    /// The largest value.
+    pub const MAX: u32 = 4294967295;
+
+    /// Returns the smaller value.
+    pub fn min(&self, other: u32) -> u32 {
+        if other < *self { other } else { *self }
+    }
+
+    /// Returns the larger value.
+    pub fn max(&self, other: u32) -> u32 {
+        if other > *self { other } else { *self }
+    }
+
+    /// Returns `self` raised to the power of `exponent`. If `exponent` is negative, it `panic!`s.
+    pub fn pow(&self, #[caller_location] location: string, exponent: i32) -> u32 {
+        if exponent < 0 {
+            rt::begin_panic("the exponent must not be negative: " + exponent.to_string(), location);
+        }
+        let mut result: u32 = 1;
+        let mut base = *self;
+        let mut rest = exponent;
+        while rest > 0 {
+            if rest % 2 == 1 {
+                result *= base;
+            }
+            base *= base;
+            rest /= 2;
+        }
+        result
+    }
+
+    /// Returns `self + other`, or `None` if the result is out of range.
+    pub fn checked_add(&self, other: u32) -> Option<u32> {
+        let sum = *self + other;
+        if sum < other { None } else { Some(sum) }
+    }
+
+    /// Returns `self - other`, or `None` if the result is out of range.
+    pub fn checked_sub(&self, other: u32) -> Option<u32> {
+        if *self < other { None } else { Some(*self - other) }
+    }
+
+    /// Returns `self * other`, or `None` if the result is out of range.
+    pub fn checked_mul(&self, other: u32) -> Option<u32> {
+        let product = *self as u64 * other as u64;
+        if product > u32::MAX as u64 { None } else { Some(product as u32) }
+    }
+
+    /// Returns `self / other`, or `None` if `other` is 0.
+    pub fn checked_div(&self, other: u32) -> Option<u32> {
+        if other == 0 { None } else { Some(*self / other) }
+    }
+
+    /// Returns `self % other`, or `None` if `other` is 0.
+    pub fn checked_rem(&self, other: u32) -> Option<u32> {
+        if other == 0 { None } else { Some(*self % other) }
+    }
+
+    /// Returns `self` raised to the power of `exponent`, or `None` if the result is out of range or `exponent` is
+    /// negative.
+    pub fn checked_pow(&self, exponent: i32) -> Option<u32> {
+        if exponent < 0 { return None; }
+        let mut result: u32 = 1;
+        let mut base = *self;
+        let mut rest = exponent;
+        loop {
+            if rest % 2 == 1 { result = result.checked_mul(base)?; }
+            rest /= 2;
+            if rest == 0 { return Some(result); }
+            base = base.checked_mul(base)?;
+        }
+    }
+
+    /// Returns `self + other`. If the result is out of range, it is the largest value.
+    pub fn saturating_add(&self, other: u32) -> u32 {
+        self.checked_add(other).unwrap_or(u32::MAX)
+    }
+
+    /// Returns `self - other`. If the result is out of range, it is 0.
+    pub fn saturating_sub(&self, other: u32) -> u32 {
+        self.checked_sub(other).unwrap_or(0)
+    }
+
+    /// Returns `self * other`. If the result is out of range, it is the largest value.
+    pub fn saturating_mul(&self, other: u32) -> u32 {
+        self.checked_mul(other).unwrap_or(u32::MAX)
+    }
+
+    /// Returns `self + other`, and discards the part that is out of range. The result is the same as `+`, but it shows
+    /// that the overflow is intended.
+    pub fn wrapping_add(&self, other: u32) -> u32 { *self + other }
+
+    /// Returns `self - other`, and discards the part that is out of range.
+    pub fn wrapping_sub(&self, other: u32) -> u32 { *self - other }
+
+    /// Returns `self * other`, and discards the part that is out of range.
+    pub fn wrapping_mul(&self, other: u32) -> u32 { *self * other }
+
+    /// Converts it to a `string` in decimal.
+    pub fn to_string(&self) -> string {
+        self.ToString(CultureInfo::get_InvariantCulture())
+    }
+}
+
+/// An unsigned 64-bit integer, from 0 to 18446744073709551615.
+impl u64 {
+    /// The smallest value.
+    pub const MIN: u64 = 0;
+
+    /// The largest value.
+    pub const MAX: u64 = 18446744073709551615;
+
+    /// Returns the smaller value.
+    pub fn min(&self, other: u64) -> u64 {
+        if other < *self { other } else { *self }
+    }
+
+    /// Returns the larger value.
+    pub fn max(&self, other: u64) -> u64 {
+        if other > *self { other } else { *self }
+    }
+
+    /// Returns `self` raised to the power of `exponent`. If `exponent` is negative, it `panic!`s.
+    pub fn pow(&self, #[caller_location] location: string, exponent: i32) -> u64 {
+        if exponent < 0 {
+            rt::begin_panic("the exponent must not be negative: " + exponent.to_string(), location);
+        }
+        let mut result: u64 = 1;
+        let mut base = *self;
+        let mut rest = exponent;
+        while rest > 0 {
+            if rest % 2 == 1 {
+                result *= base;
+            }
+            base *= base;
+            rest /= 2;
+        }
+        result
+    }
+
+    /// Returns `self + other`, or `None` if the result is out of range.
+    pub fn checked_add(&self, other: u64) -> Option<u64> {
+        let sum = *self + other;
+        if sum < other { None } else { Some(sum) }
+    }
+
+    /// Returns `self - other`, or `None` if the result is out of range.
+    pub fn checked_sub(&self, other: u64) -> Option<u64> {
+        if *self < other { None } else { Some(*self - other) }
+    }
+
+    /// Returns `self * other`, or `None` if the result is out of range.
+    pub fn checked_mul(&self, other: u64) -> Option<u64> {
+        let mut low = 0u64;
+        // 128ビットの結果の、上位の64ビット
+        let high = System::Math::BigMul(*self, other, &mut low);
+        if high == 0 { Some(low) } else { None }
+    }
+
+    /// Returns `self / other`, or `None` if `other` is 0.
+    pub fn checked_div(&self, other: u64) -> Option<u64> {
+        if other == 0 { None } else { Some(*self / other) }
+    }
+
+    /// Returns `self % other`, or `None` if `other` is 0.
+    pub fn checked_rem(&self, other: u64) -> Option<u64> {
+        if other == 0 { None } else { Some(*self % other) }
+    }
+
+    /// Returns `self` raised to the power of `exponent`, or `None` if the result is out of range or `exponent` is
+    /// negative.
+    pub fn checked_pow(&self, exponent: i32) -> Option<u64> {
+        if exponent < 0 { return None; }
+        let mut result: u64 = 1;
+        let mut base = *self;
+        let mut rest = exponent;
+        loop {
+            if rest % 2 == 1 { result = result.checked_mul(base)?; }
+            rest /= 2;
+            if rest == 0 { return Some(result); }
+            base = base.checked_mul(base)?;
+        }
+    }
+
+    /// Returns `self + other`. If the result is out of range, it is the largest value.
+    pub fn saturating_add(&self, other: u64) -> u64 {
+        self.checked_add(other).unwrap_or(u64::MAX)
+    }
+
+    /// Returns `self - other`. If the result is out of range, it is 0.
+    pub fn saturating_sub(&self, other: u64) -> u64 {
+        self.checked_sub(other).unwrap_or(0)
+    }
+
+    /// Returns `self * other`. If the result is out of range, it is the largest value.
+    pub fn saturating_mul(&self, other: u64) -> u64 {
+        self.checked_mul(other).unwrap_or(u64::MAX)
+    }
+
+    /// Returns `self + other`, and discards the part that is out of range. The result is the same as `+`, but it shows
+    /// that the overflow is intended.
+    pub fn wrapping_add(&self, other: u64) -> u64 { *self + other }
+
+    /// Returns `self - other`, and discards the part that is out of range.
+    pub fn wrapping_sub(&self, other: u64) -> u64 { *self - other }
+
+    /// Returns `self * other`, and discards the part that is out of range.
+    pub fn wrapping_mul(&self, other: u64) -> u64 { *self * other }
+
+    /// Converts it to a `string` in decimal.
+    pub fn to_string(&self) -> string {
+        self.ToString(CultureInfo::get_InvariantCulture())
+    }
+}
