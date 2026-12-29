@@ -445,12 +445,28 @@ pub(super) fn report_vec_method(at: Location, path: &Path) -> bool {
     let [ty, name] = &path.segments[..] else {
         return false;
     };
-    if ty != "Vec" || !all_vec_methods().any(|method| method == name) {
-        return false;
+    let is_found = ty == "Vec" && all_vec_methods().any(|method| method == name);
+    if is_found {
+        report_method_as_fn(at, path);
     }
-    e0000(at, &format!("cannot use `Vec::{name}` as a function"));
+    is_found
+}
+
+/// `Vec::get`のように、値の型によって違う結果になるメソッドは、値が分からないと選べないので、関数として使うとエラーになる
+pub(super) fn check_as_fn(at: Location, path: &Path, def: &Def) -> Result<()> {
+    if !def.function().is_some_and(|func| func.has_copying) {
+        return Ok(());
+    }
+    report_method_as_fn(at, path);
+    Err(())
+}
+
+fn report_method_as_fn(at: Location, path: &Path) {
+    let name = path.name();
+    let ty = path.segments.iter().rev().nth(1);
+    let ty = ty.map_or_else(String::new, |ty| format!("{ty}::"));
+    e0000(at, &format!("cannot use `{ty}{name}` as a function"));
     at.help(&format!("call it as a method, such as `v.{name}(..)`"));
-    true
 }
 
 /// `P(..)`のように、関数ではない構造体`cl`を呼び出した場合の、値を作る方法。`name`は、書いた名前
@@ -511,9 +527,11 @@ pub(super) fn typing_call(
             at.help(&format!("remove the parentheses: `{name}`"));
             return Err(());
         }
-        Ok(def) => p
-            .callees(path, &def)
-            .ok_or_else(|| e0013(p.at(token), path.name()))?,
+        Ok(def) => {
+            check_as_fn(p.at(token), path, &def)?;
+            p.callees(path, &def)
+                .ok_or_else(|| e0013(p.at(token), path.name()))?
+        }
         Err(_) if report_vec_method(p.at(token), path) => return Err(()),
         Err(e) => {
             let ty = p.find_def(path, NameKind::Type);

@@ -35,40 +35,97 @@ fn missing_trait() {
     );
 }
 
-/// 値をコピーするメソッドの代わりに、参照を使う方法を説明する
+/// `get`などは、値が`Copy`かによって、値のコピーか、値への参照を返す
 #[test]
-fn copied_values() {
-    for (stmt, name, help) in [
-        ("HashMap::from([(1, a())]).get(&1);", "get", "`&map[&key]`"),
-        (
-            "HashMap::from([(1, a())]).values();",
-            "values",
-            "`for (key, value) in &map`",
-        ),
-        (
-            "HashMap::from([(1, a())]).iter();",
-            "iter",
-            "`for (key, value) in &map`",
-        ),
-        ("VecDeque::from([a()]).get(0);", "get", "`&queue[i]`"),
-        ("VecDeque::from([a()]).front();", "front", "`&queue[0]`"),
-        (
-            "VecDeque::from([a()]).back();",
-            "back",
-            "`&queue[queue.len() - 1]`",
-        ),
-        ("VecDeque::from([a()]).iter();", "iter", "`for x in &queue`"),
-        ("BinaryHeap::<A>::new().peek();", "peek", "`for x in &heap`"),
+fn copied_or_borrowed() {
+    let v = "let mut v = Vec::from([a()]);";
+    let m = "let mut v = HashMap::from([(1, a())]);";
+    let s = "let mut v = HashSet::from([\"a\"]);";
+    let q = "let mut v = VecDeque::from([a()]);";
+    for (stmt, value) in [
+        (v, "v.get(0).unwrap()"),
+        (v, "v.first().unwrap()"),
+        (v, "v.last()"),
+        (v, "v.iter()"),
+        (v, "v.iter().rev()"),
+        (v, "v.iter().map(|a| &a.n)"),
+        (v, "v.iter().filter(|a| a.n.is_empty()).collect()"),
+        (m, "v.get(&1).unwrap()"),
+        (m, "v.values()"),
+        (m, "v.iter().next().unwrap().1"),
+        (q, "v.get(0)"),
+        (q, "v.front().unwrap()"),
+        (q, "v.back().unwrap()"),
+        (q, "v.iter()"),
     ] {
         check_main(
-            stmt,
+            &format!("{stmt} let r = {value}; v.clear(); drop(r);"),
             &[
-                &format!("cannot use `{name}` for `"),
-                "but `A` does not implement `Copy`",
-                help,
+                "cannot borrow `v` as mutable because it is already borrowed",
+                "used later through `r`",
             ],
         );
     }
+    // `Vec`の`iter`は、コピーする場合も、`Vec`を使いながら1つずつコピーする
+    check_main(
+        "let mut v = Vec::from([1]); let r = v.iter(); v.clear(); drop(r);",
+        &["cannot borrow `v` as mutable because it is already borrowed"],
+    );
+    // 値をコピーした後は、元のコレクションを変更できる
+    check_main(
+        &format!("{s} let r = v.iter(); v.clear(); drop(r); let () = 1;"),
+        &[
+            "expected `{integer}`, found `()`",
+            "due to 1 previous error",
+        ],
+    );
+    check(
+        "use std::collections::HashSet; use std::hash::Hash; fn main() {} fn f<T: Hash + Eq>(a: HashSet<T>, mut b: HashSet<T>) { let r = a.union(&b); b.clear(); drop(r); }",
+        &["cannot borrow `b` as mutable because it is already borrowed"],
+    );
+    check(
+        "fn f(v: &Vec<string>) -> std::slice::Iter<string> { v.iter() } fn main() {}",
+        &["expected `Iter<string>`, found `IntoIter<string>`"],
+    );
+    check(
+        "fn f<T>(v: Vec<T>) -> std::slice::Iter<T> { v.iter() } fn main() {}",
+        &["cannot return a value that refers to the local variable `v`"],
+    );
+}
+
+/// 値の型が分からないうちに呼び出した場合は、`Copy`だと仮定する
+#[test]
+fn decided_later() {
+    let message = "the type of the values was not known when `iter` was called, but it is `A`";
+    check_main(
+        "let mut v = Vec::new(); println!(v.iter().count()); v.push(a());",
+        &[
+            message,
+            "write the type of the variable: `let x: Vec<A> = ..;`",
+        ],
+    );
+    check_main(
+        "let mut m = HashMap::new(); m.get(&1).is_some(); m.insert(1, a());",
+        &["was not known when `get` was called, but it is `A`"],
+    );
+}
+
+/// 値の型が分からないと、どちらのメソッドを使うのかを決められない
+#[test]
+fn as_function() {
+    let help = "call it as a method, such as `v.get(..)`";
+    check_main(
+        "Vec::get(&Vec::from([1]), 0);",
+        &["cannot use `Vec::get` as a function", help],
+    );
+    check_main(
+        "let f = HashMap::<i32, i32>::get;",
+        &["cannot use `HashMap::get` as a function", help],
+    );
+    check_main(
+        "Vec::from([1]).get_copied(0);",
+        &["error[E0031]: method `get_copied` is private"],
+    );
 }
 
 /// `map[&key]`は、値への`&`の参照になる

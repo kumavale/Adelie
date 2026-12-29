@@ -8,6 +8,7 @@ use crate::program::Program;
 use crate::program::assoc::is_assoc_name;
 use crate::program::callee::{Callee, GenericParam};
 use crate::program::drops::NeedsDrop;
+use crate::program::function::COPYING_SUFFIX;
 use crate::program::traits::search::{Reason, Unsatisfied};
 use crate::program::traits::{StdTrait, is_same_type};
 use crate::program::types::{MUT_REF_USAGE, RRType, RefKind, Type, TypeArgs};
@@ -239,24 +240,16 @@ fn report_unsatisfied(at: Location, p: &Program, name: &str, causes: &[Unsatisfi
     }
 }
 
-/// 値をコピーする、標準ライブラリの`Vec`や`HashMap`などのメソッドを、`Copy`ではない値に使った場合は、値を参照する方法を説明する。
-/// `ty`は、メソッドの前にある値の型
+/// `Vec`の`iter`のように、値が`Copy`かによって違う結果になるメソッドは、型推論の途中で選ぶ。
+/// その時に分からなかった値の型が、後で`Copy`ではない型に決まった場合は、エラーを報告する。`ty`は、メソッドの前にある値の型
 pub(super) fn check_copied(at: Location, p: &Program, ty: &Type, callee: &Callee) -> Result<()> {
     let name = callee.name.rsplit('.').next().unwrap_or(&callee.name);
-    let refer = match ty {
-        Type::Vec(_) | Type::Array(..) => "v",
-        Type::Class(_, None, path, name, ..) if is_std(path) => match name.as_str() {
-            "HashMap" => "map",
-            "HashSet" => "set",
-            "VecDeque" => "queue",
-            "BinaryHeap" => "heap",
-            _ => return Ok(()),
-        },
-        _ => return Ok(()),
+    let Some(name) = name.strip_suffix(COPYING_SUFFIX) else {
+        return Ok(());
     };
     let copy = StdTrait::Copy.ty();
     let bounds = callee.declared.iter().flat_map(|declared| &declared.bounds);
-    let of_type = ty.type_args();
+    let of_type = ty.item_types();
     let args = TypeArgs {
         of_type: &of_type,
         of_method: &callee.type_args,
@@ -268,39 +261,15 @@ pub(super) fn check_copied(at: Location, p: &Program, ty: &Type, callee: &Callee
     else {
         return Ok(());
     };
-    let (copied, help) = match (refer, name) {
-        ("map", "get") => (
-            "the value",
-            "check the key with `map.contains_key(&key)`, and use `&map[&key]` to get the reference to the value".to_string(),
-        ),
-        ("queue", "get") => (
-            "the value",
-            "check the index with `i < queue.len()`, and use `&queue[i]` to get the reference to the value".to_string(),
-        ),
-        (_, "first" | "front") => (
-            "the value",
-            format!("check that it is not empty, and use `&{refer}[0]` to get the reference to the value"),
-        ),
-        (_, "last" | "back") => (
-            "the value",
-            format!("check that it is not empty, and use `&{refer}[{refer}.len() - 1]` to get the reference to the value"),
-        ),
-        ("map", _) => (
-            "the keys or the values",
-            "use `for (key, value) in &map` to get the references to the keys and the values".to_string(),
-        ),
-        _ => (
-            "the values",
-            format!("use `for x in &{refer}` to get the references to the values"),
-        ),
-    };
     e0000(
         at,
         &format!(
-            "cannot use `{name}` for `{ty}`, because it copies {copied}, but `{item_ty}` does not implement `Copy`"
+            "the type of the values was not known when `{name}` was called, but it is `{item_ty}`"
         ),
     );
-    at.help(&help);
+    at.help(&format!(
+        "write the type of the variable: `let x: {ty} = ..;`"
+    ));
     Err(())
 }
 

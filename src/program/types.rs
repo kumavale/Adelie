@@ -322,6 +322,12 @@ impl Type {
         }
     }
 
+    /// `Vec`や配列、`HashMap`などの、値の型
+    pub fn item_types(&self) -> Vec<RRType> {
+        let item_ty = self.element().map(|ty| vec![ty]);
+        item_ty.unwrap_or_else(|| self.type_args())
+    }
+
     /// この型に直接含まれる型
     pub fn contents(&self) -> Vec<&RRType> {
         match self {

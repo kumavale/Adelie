@@ -730,8 +730,8 @@ msgid "After `in` of [`for`](control.md#for), you can write ranges, arrays, `Vec
 msgstr "[`for`](control.md#for)の`in`の後には、範囲、配列、`Vec`、[その他のコレクション](data-types.md#その他のコレクション)、[`Iterator`](iterator.md)を実装した型、.NETのコレクションを書けます。`IntoIterator`はありません。"
 
 #: src/syntax/syntax.md
-msgid "[`v.iter()`](iterator.md) copies the elements."
-msgstr "[`v.iter()`](iterator.md)は、要素をコピーします。"
+msgid "[`v.iter()`](iterator.md#arrays-and-vec), `v.get(0)` and so on copy the elements if their type is `Copy`. For the other types, they return references, as in Rust."
+msgstr "[`v.iter()`](iterator.md#配列とvec)や`v.get(0)`などは、要素の型が`Copy`の場合は、要素をコピーします。それ以外の型の場合は、Rustと同じように、参照を返します。"
 
 #: src/syntax/syntax.md
 msgid "[`HashMap`](../std/collections.html#hashmap) keeps the order in which the keys were added. Use `get_or_insert` instead of `entry`."
@@ -1689,8 +1689,8 @@ msgid "// 8080\n"
 msgstr "// 8080\n"
 
 #: src/syntax/data-types.md
-msgid "`get()` copies the element, so the type of the elements must be [`Copy`](standard-trait.md#copy). For the other types, check the index with `i < a.len()`, and use the reference `&a[i]`."
-msgstr "`get()`は要素をコピーするので、要素の型は[`Copy`](standard-trait.md#copy)でなければなりません。それ以外の型の場合は、`i < a.len()`で番号を確認してから、参照の`&a[i]`を使います。"
+msgid "`get()` copies the element if its type is [`Copy`](standard-trait.md#copy). For the other types, it returns a [reference](ownership.md#references) to the element, so the element is not moved."
+msgstr "`get()`は、要素の型が[`Copy`](standard-trait.md#copy)の場合は、要素をコピーします。それ以外の型の場合は、要素への[参照](ownership.md#参照)を返すので、要素は移動しません。"
 
 #: src/syntax/data-types.md
 msgid "Other collections"
@@ -1733,8 +1733,8 @@ msgid "// Taro: 20\n"
 msgstr "// Taro: 20\n"
 
 #: src/syntax/data-types.md
-msgid "`map[&key]` refers to a value. If the map does not have the key, it `panic!`s. `get()` returns an [`Option`](option-result.md), but the values must be [`Copy`](standard-trait.md#copy) as in `Vec`. For the other types, check the key with `contains_key()`, and use `&map[&key]`."
-msgstr "`map[&key]`は、値を指します。キーがない場合は、`panic!`します。`get()`は[`Option`](option-result.md)を返しますが、`Vec`と同じように、値の型は[`Copy`](standard-trait.md#copy)でなければなりません。それ以外の型の場合は、`contains_key()`でキーを確かめてから、`&map[&key]`を使ってください。"
+msgid "`map[&key]` refers to a value. If the map does not have the key, it `panic!`s. `get()` returns an [`Option`](option-result.md) of the value or a reference to it, as in `Vec`."
+msgstr "`map[&key]`は、値を参照します。キーがない場合は`panic!`します。`get()`は、`Vec`と同じように、値かその参照を、[`Option`](option-result.md)で返します。"
 
 #: src/syntax/data-types.md
 msgid "The keys are numbers, strings, and the types that implement `Eq` and [`Hash`](../std/hash.html). Write `#[derive(Eq, Hash)]` to use the types that you define."
@@ -3936,6 +3936,7 @@ msgstr "\"Jiro\""
 
 #: src/syntax/pattern.md
 #: src/syntax/option-result.md
+#: src/syntax/iterator.md
 msgid "// Hanako\n"
 msgstr "// Hanako\n"
 
@@ -5699,8 +5700,8 @@ msgid "`v.iter()`"
 msgstr "`v.iter()`"
 
 #: src/syntax/iterator.md
-msgid "Copies of the elements"
-msgstr "要素のコピー"
+msgid "Copies of the elements, or references to them"
+msgstr "要素のコピーか、要素への参照"
 
 #: src/syntax/iterator.md
 msgid "Can be used afterwards"
@@ -5719,8 +5720,8 @@ msgid "Moved"
 msgstr "移動する"
 
 #: src/syntax/iterator.md
-msgid "`v.iter()` can only be used if the type of the elements is [`Copy`](standard-trait.md#copy), such as numbers and `string`. Unlike Rust, it returns values instead of references. You cannot change `v` while the iterator is [in use](ownership.md#rules-for-borrowing)."
-msgstr "`v.iter()`は、数値や`string`などの、[`Copy`](standard-trait.md#copy)の型だけで使えます。Rustとは違って、参照ではなく値を取り出します。イテレータを[使っている間](ownership.md#借用の規則)は、`v`を変更できません。"
+msgid "`v.iter()` copies the elements if their type is [`Copy`](standard-trait.md#copy), such as numbers and `string`, so there is no need to write `*`. For the other types, it returns [references](ownership.md#references) to them. You cannot change `v` while the iterator is [in use](ownership.md#rules-for-borrowing)."
+msgstr "`v.iter()`は、数値や`string`のように、要素の型が[`Copy`](standard-trait.md#copy)の場合は、要素をコピーするので、`*`を書く必要はありません。それ以外の型の場合は、要素への[参照](ownership.md#参照)を返します。イテレータを[使っている間](ownership.md#借用の規則)は、`v`を変更できません。"
 
 #: src/syntax/iterator.md
 msgid "// 95\n"
@@ -5731,8 +5732,8 @@ msgid "// 248\n"
 msgstr "// 248\n"
 
 #: src/syntax/iterator.md
-msgid "If the type is not `Copy` and you want to use `v` afterwards, get references with [`for x in &v`](control.md#for), or write `v.clone().into_iter()`."
-msgstr "`Copy`ではない型の`v`を後でも使う場合は、[`for x in &v`](control.md#for)で参照を取り出すか、`v.clone().into_iter()`と書きます。"
+msgid "In a generic function, `v.iter()` returns references unless the type of the elements has the bound `T: Copy`. The other methods that find elements, such as `v.get(0)` and `v.first()`, also return copies or references by the same rule."
+msgstr "ジェネリックな関数では、要素の型に`T: Copy`の条件がなければ、`v.iter()`は参照を返します。`v.get(0)`や`v.first()`など、要素を探す他のメソッドも、同じ規則で、コピーか参照を返します。"
 
 #: src/syntax/iterator.md
 msgid "The following methods return another iterator. They do not calculate anything until the values are taken out, so a statement that does not use the iterator, such as `v.iter().map(f);`, is a compile error."

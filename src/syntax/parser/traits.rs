@@ -276,6 +276,7 @@ impl<'a> Parser<'a> {
             func.vis = vis;
             func.is_inline = attr == "inline";
             func.is_final = attr == "final";
+            func.has_copying = attr == "copied";
             // トレイトの`impl`の場合は、トレイトの宣言と比べる時に調べる
             if kind != ImplKind::Trait
                 && !func.is_ctor

@@ -319,7 +319,7 @@ pub mod embed {
 pub mod array {
     use crate::vec::IntoIter;
 
-    /// 配列の`iter`と`into_iter`
+    /// 配列の`into_iter`
     pub fn into_iter<T>(items: [T; _]) -> IntoIter<T> {
         IntoIter::new(to_vec(items))
     }
@@ -335,10 +335,9 @@ pub mod array {
         moved
     }
 
-    /// 配列の`get`。`T`は、`Copy`を実装している
-    pub fn get<T>(items: [T; _], index: i32) -> Option<T> {
-        if index < 0 || items.len() <= index { return None; }
-        Some(items[index])
+    /// 配列の`iter`。`T`は、`Copy`を実装している
+    pub fn iter<T>(items: &[T; _]) -> IntoIter<T> {
+        into_iter(*items)
     }
 }
 
@@ -403,20 +402,19 @@ pub mod slice {
 pub mod vec {
     use crate::vec::IntoIter;
 
-    /// `Vec`の`iter`と`into_iter`
+    /// `Vec`の`into_iter`
     pub fn into_iter<T>(items: Vec<T>) -> IntoIter<T> {
         IntoIter::new(items)
+    }
+
+    /// `Vec`の`iter`。`items`は複製せずに、イテレータと一緒に使う。`T`は、`Copy`を実装している
+    pub fn iter<T>(items: &Vec<T>) -> IntoIter<T> {
+        IntoIter::new(*items)
     }
 
     /// `items`の値を移動する。同じ場所の値を、2回以上使ってはいけない
     pub fn take<T>(items: &Vec<T>, index: i32) -> T {
         items[index]
-    }
-
-    /// `Vec`の`get`。`T`は、`Copy`を実装している
-    pub fn get<T>(items: Vec<T>, index: i32) -> Option<T> {
-        if index < 0 || items.len() <= index { return None; }
-        Some(items[index])
     }
 
     /// `begin`番目から`end`番目の前までの値だけを残す。残りの値は、既に移動していなければならない

@@ -359,7 +359,6 @@ impl Library {
             },
             is_static: method.is_static() || is_ctor,
             is_ctor,
-            borrows_self: false,
             extends: None,
             function: None,
             is_external: false,

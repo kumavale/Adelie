@@ -147,7 +147,7 @@ fn takes_self_value(callee: &CalleeCell) -> bool {
     callee
         .borrow()
         .as_ref()
-        .is_some_and(|callee| callee.self_value.is_some() && !callee.borrows_self)
+        .is_some_and(|callee| callee.self_value.is_some())
 }
 
 struct FlowChecker<'p, 'a> {

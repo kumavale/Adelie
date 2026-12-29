@@ -1,7 +1,9 @@
 //! リテラル、変数、パスが指す値
 
 use crate::analysis::typing::argument::report_names;
-use crate::analysis::typing::call::{report_vec_method, specify_type_args, typing_args};
+use crate::analysis::typing::call::{
+    check_as_fn, report_vec_method, specify_type_args, typing_args,
+};
 use crate::analysis::typing::field::find_constructor;
 use crate::analysis::typing::infer::{
     check_known, push_projection, type_inference, type_inference_both,
@@ -361,6 +363,7 @@ pub(super) fn typing_path(
             );
         }
     })?;
+    check_as_fn(at, path, &def)?;
     if matches!(def, Def::Variant(..) | Def::StaticField(_))
         && let Some(generics) = path.generics_from_end(0)
     {

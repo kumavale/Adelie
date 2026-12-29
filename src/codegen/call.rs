@@ -378,7 +378,6 @@ fn gen_il_value_method(
     token: &[Token],
     p: &Program,
     expr: Node,
-    ident: &str,
     callee: Callee,
     args: Vec<Node>,
 ) -> Result<RRType> {
@@ -394,29 +393,6 @@ fn gen_il_value_method(
         operands.push(p, &ty);
     } else if !is_place && let Some((slot, _)) = drops::take_receiver(p) {
         operands.push_owned(slot);
-    }
-    if callee.borrows_self
-        && let item_ty = callee.type_args[0].get_type()
-        && !p.is_copy(&item_ty)
-    {
-        let (copied, help) = match ident {
-            "get" => (
-                "the item",
-                "check the index with `i < v.len()`, and use `&v[i]` to get the reference to the item, or `v[i].clone()` to clone it",
-            ),
-            _ => (
-                "the items",
-                "use `for x in &v` to get the references to the items, `v.into_iter()` to move them, or `v.clone().into_iter()` to clone them",
-            ),
-        };
-        e0000(
-            p.at(token),
-            &format!(
-                "cannot use `{ident}` for `{ty}`, because it copies {copied}, but `{item_ty}` does not implement `Copy`"
-            ),
-        );
-        p.at(token).help(help);
-        return Err(());
     }
     let mut callee = decide_method(p.at(token), p, &ty, callee)?;
     check_callee(p.at(token), p, &mut callee)?;
@@ -435,7 +411,7 @@ pub(super) fn gen_il_method(
     args: Vec<Node>,
 ) -> Result<RRType> {
     if let Some(callee) = callee.clone().filter(|callee| callee.self_value.is_some()) {
-        return gen_il_value_method(token, p, expr, ident, callee, args);
+        return gen_il_value_method(token, p, expr, callee, args);
     }
     if let Some(mut callee) = callee.clone().filter(|callee| callee.of_trait.is_some()) {
         check_explicit_drop(p, token, &callee)?;
@@ -487,7 +463,7 @@ pub(super) fn gen_il_method(
             is_instance: true,
             rettype: callee.to_il_rettype(),
             owner: owner.to_il_owner(),
-            name: ident.to_string(),
+            name: callee.name.clone(),
             type_args: callee.to_il_type_args(),
             params: callee.to_il_params(),
         }));

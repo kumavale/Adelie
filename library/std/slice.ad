@@ -1,10 +1,67 @@
-// `Vec`と配列などの、共通の処理
+//! References to the values of a `Vec` or an array.
 
+// `Vec`と配列などの、共通の処理もある
+
+use crate::iter::{Backward, Rev};
 use crate::rt;
 use crate::vec::IntoIter;
 
+/// `Vec`か配列への参照
+enum Source<T> { Vec(&Vec<T>), Array(&[T; _]) }
+
+/// The iterator created by [`Vec::iter`](vec.md#veciter) if the values are not `Copy`. It returns references to the values.
+pub struct Iter<T> {
+    source: Source<T>,
+    /// 次の値の番号
+    index: i32,
+    /// 最後の値の次の番号
+    end: i32,
+}
+
+impl<T> Iter<T> {
+    pub(crate) fn of_vec(items: &Vec<T>) -> Iter<T> {
+        Iter { source: Source::Vec(items), index: 0, end: items.len() }
+    }
+
+    pub(crate) fn of_array(items: &[T; _]) -> Iter<T> {
+        Iter { source: Source::Array(items), index: 0, end: items.len() }
+    }
+
+    fn at(&self, index: i32) -> &T {
+        match self.source {
+            Source::Vec(items) => &items[index],
+            Source::Array(items) => &items[index],
+        }
+    }
+
+    /// Creates an iterator that returns the values from the last one.
+    pub fn rev(self) -> Rev<Iter<T>> { Rev::new(self) }
+}
+
+impl<T> Iterator for Iter<T> {
+    type Item = &T;
+
+    #[inline]
+    fn next(&mut self) -> Option<&T> {
+        if self.index >= self.end { return None; }
+        self.index += 1;
+        Some(self.at(self.index - 1))
+    }
+}
+
+impl<T> Backward for Iter<T> {
+    type Item = &T;
+
+    #[inline]
+    fn next_back(&mut self) -> Option<&T> {
+        if self.index >= self.end { return None; }
+        self.end -= 1;
+        Some(self.at(self.end))
+    }
+}
+
 /// 値が並んでいて、番号で指定できる型
-pub trait Slice {
+pub(crate) trait Slice {
     type Item;
 
     fn len_of(&self) -> i32;
@@ -13,7 +70,7 @@ pub trait Slice {
 }
 
 /// `Vec`と配列以外で、`for`で値を取り出せる型
-pub trait Collection {
+pub(crate) trait Collection {
     type Item;
 
     /// `index`番目か、その後にある、最初の値の番号。ない場合は、負の数を返す
@@ -41,7 +98,7 @@ impl<T> Slice for [T; _] {
 }
 
 /// `keys`の小さい順に並べ替える。`keys`は、`items`のそれぞれの値に対応する
-pub fn sort_by_keys<S: Slice, K: Ord>(items: &mut S, keys: Vec<K>) {
+pub(crate) fn sort_by_keys<S: Slice, K: Ord>(items: &mut S, keys: Vec<K>) {
     let mut order = (0..<keys.len()).collect();
     rt::slice::sort_by(&mut order, |a: &i32, b: &i32| keys[*a].cmp(&keys[*b]));
     reorder(items, order);
@@ -62,26 +119,26 @@ fn reorder<S: Slice>(items: &mut S, order: Vec<i32>) {
     }
 }
 
-pub fn reverse<S: Slice>(items: &mut S) {
+pub(crate) fn reverse<S: Slice>(items: &mut S) {
     let len = items.len_of();
     for i in 0..<len / 2 { rt::slice::swap(items, i, len - 1 - i); }
 }
 
-pub fn position<S: Slice>(items: &S, f: fn(&S::Item) -> bool) -> Option<i32> {
+pub(crate) fn position<S: Slice>(items: &S, f: fn(&S::Item) -> bool) -> Option<i32> {
     for i in 0..<items.len_of() {
         if f(items.at(i)) { return Some(i); }
     }
     None
 }
 
-pub fn contains<S: Slice>(items: &S, value: &S::Item) -> bool where S::Item: Eq {
+pub(crate) fn contains<S: Slice>(items: &S, value: &S::Item) -> bool where S::Item: Eq {
     for i in 0..<items.len_of() {
         if items.at(i).eq(value) { return true; }
     }
     false
 }
 
-pub fn join<S: Slice>(items: &S, separator: string) -> string where S::Item: Display {
+pub(crate) fn join<S: Slice>(items: &S, separator: string) -> string where S::Item: Display {
     let mut text = System::Text::StringBuilder();
     for i in 0..<items.len_of() {
         if i > 0 { text.Append(separator); }

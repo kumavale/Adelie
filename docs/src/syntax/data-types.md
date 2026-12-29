@@ -529,7 +529,12 @@ assert_eq!(ports.get(2), None);
 println!(ports.get(5).unwrap_or(8080));  // 8080
 ```
 
-`get()` copies the element, so the type of the elements must be [`Copy`](standard-trait.md#copy). For the other types, check the index with `i < a.len()`, and use the reference `&a[i]`.
+`get()` copies the element if its type is [`Copy`](standard-trait.md#copy). For the other types, it returns a [reference](ownership.md#references) to the element, so the element is not moved.
+
+```rust
+let rows = Vec::from([Vec::from([1, 2]), Vec::from([3])]);
+if let Some(row) = rows.get(0) { println!(row.len()); }  // 2
+```
 
 ### Other collections
 
@@ -549,8 +554,9 @@ fn main() {
     let mut users = HashMap::new();
     users.insert("Taro", User { age: 20, tags: Vec::new() });
     users.modify(&"Taro", |user| user.tags.push("admin"));
-    if users.contains_key(&"Taro") {
-        println!(users[&"Taro"].tags[0]);  // admin
+    println!(users[&"Taro"].tags[0]);  // admin
+    if let Some(user) = users.get(&"Taro") {
+        println!(user.tags.len());  // 1
     }
     for (name, user) in &users {
         println!("{name}: {user.age}");  // Taro: 20
@@ -558,7 +564,7 @@ fn main() {
 }
 ```
 
-`map[&key]` refers to a value. If the map does not have the key, it `panic!`s. `get()` returns an [`Option`](option-result.md), but the values must be [`Copy`](standard-trait.md#copy) as in `Vec`. For the other types, check the key with `contains_key()`, and use `&map[&key]`.
+`map[&key]` refers to a value. If the map does not have the key, it `panic!`s. `get()` returns an [`Option`](option-result.md) of the value or a reference to it, as in `Vec`.
 
 The keys are numbers, strings, and the types that implement `Eq` and [`Hash`](../std/hash.html). Write `#[derive(Eq, Hash)]` to use the types that you define.
 

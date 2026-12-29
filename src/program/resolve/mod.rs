@@ -70,7 +70,15 @@ pub enum Def<'a> {
     TraitFn(Rc<TraitDef<'a>>, Rc<Function<'a>>, Option<RRType>),
 }
 
-impl Def<'_> {
+impl<'a> Def<'a> {
+    /// 型に属する関数か、型に属さない関数の場合は、その関数
+    pub fn function(&self) -> Option<&Rc<Function<'a>>> {
+        match self {
+            Def::Fn(func) | Def::AssociatedFn(_, func) => Some(func),
+            _ => None,
+        }
+    }
+
     fn is_same(&self, other: &Def) -> bool {
         match (self, other) {
             (Def::Module(l), Def::Module(r)) => std::ptr::addr_eq(Rc::as_ptr(l), Rc::as_ptr(r)),

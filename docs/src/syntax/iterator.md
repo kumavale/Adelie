@@ -41,12 +41,12 @@ fn main() {
 
 Use the following methods to create an iterator from an array or a `Vec`.
 
-| Notation        | Values                 | `v`                    |
-| :-------------- | :--------------------- | :--------------------- |
-| `v.iter()`      | Copies of the elements | Can be used afterwards |
-| `v.into_iter()` | The elements           | Moved                  |
+| Notation        | Values                                        | `v`                    |
+| :-------------- | :-------------------------------------------- | :--------------------- |
+| `v.iter()`      | Copies of the elements, or references to them | Can be used afterwards |
+| `v.into_iter()` | The elements                                  | Moved                  |
 
-`v.iter()` can only be used if the type of the elements is [`Copy`](standard-trait.md#copy), such as numbers and `string`. Unlike Rust, it returns values instead of references. You cannot change `v` while the iterator is [in use](ownership.md#rules-for-borrowing).
+`v.iter()` copies the elements if their type is [`Copy`](standard-trait.md#copy), such as numbers and `string`, so there is no need to write `*`. For the other types, it returns [references](ownership.md#references) to them. You cannot change `v` while the iterator is [in use](ownership.md#rules-for-borrowing).
 
 ```rust
 struct Name { text: string }
@@ -63,12 +63,12 @@ fn main() {
     let mut names = Vec::new();
     names.push(Name { text: "Taro" });
     names.push(Name { text: "Hanako" });
-    names.iter();  // compile error
+    println!(names.iter().find(|name| name.text.len() > 4).unwrap().text);  // Hanako
     println!(names.into_iter().map(|name| name.text.len()).sum());  // 10
 }
 ```
 
-If the type is not `Copy` and you want to use `v` afterwards, get references with [`for x in &v`](control.md#for), or write `v.clone().into_iter()`.
+In a generic function, `v.iter()` returns references unless the type of the elements has the bound `T: Copy`. The other methods that find elements, such as `v.get(0)` and `v.first()`, also return copies or references by the same rule.
 
 ## Methods
 

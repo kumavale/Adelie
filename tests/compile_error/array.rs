@@ -172,8 +172,8 @@ fn ownership() {
         &["cannot return a reference to the local variable `a`"],
     );
     check(
-        "struct S {} fn main() { let a = [S {}]; for x in a.iter() {} }",
-        &["cannot use `iter` for `[S; 1]`"],
+        "struct S {} fn main() { let a = [S {}]; for x in a.iter() { let _s: S = x; } }",
+        &["expected `S`, found `&S`"],
     );
 }
 

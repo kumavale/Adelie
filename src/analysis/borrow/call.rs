@@ -265,7 +265,7 @@ impl<'t> Lowering<'_, '_, 't> {
             .map_or(is_builtin_mut(ident), |callee| callee.takes_mut_self);
         let takes_value = found
             .as_ref()
-            .is_some_and(|callee| callee.self_value.is_some() && !callee.borrows_self);
+            .is_some_and(|callee| callee.self_value.is_some());
         let (value, ty, arguments) = if takes_value {
             let value = self.self_value(expr);
             let arguments = self.arguments(args, found.as_ref());

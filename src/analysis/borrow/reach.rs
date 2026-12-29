@@ -239,7 +239,9 @@ impl Parts {
                     && may_hold(p, &rettype.get_type());
             }
             Type::Class(ClassKind::Struct, None, ..) => {
-                let fields = p.struct_fields(ty).unwrap_or_default();
+                let Some(fields) = p.struct_fields(ty) else {
+                    return self.add_contents(p, ty, is_behind);
+                };
                 for field in fields {
                     let field = field.borrow().ty.get_type();
                     // `iter`が返すイテレータは、元の`Vec`を参照している
@@ -250,7 +252,6 @@ impl Parts {
                         self.add(p, &field, is_behind);
                     }
                 }
-                self.add_contents(p, ty, is_behind);
             }
             Type::Class(..)
             | Type::Owned(_)

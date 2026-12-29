@@ -123,6 +123,7 @@ e2e_tests! {
     reference,
     reference_field,
     reference_generic,
+    reference_method,
     regex,
     r#return,
     self_value,

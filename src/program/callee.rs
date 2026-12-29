@@ -96,8 +96,6 @@ pub struct Callee {
     pub takes_mut_self: bool,
     /// `&`のない`self`を受け取るメソッドの場合は、宣言での`self`の型
     pub self_value: Option<RRType>,
-    /// `self_value`のうち、値を移動しないもの。`Vec`の`iter`と`get`
-    pub borrows_self: bool,
     /// 標準ライブラリにある、言語に組み込まれている型のメソッドの場合は、宣言での型
     pub extends: Option<Type>,
     /// 関数の宣言。.NETの関数などの、宣言がないものは`None`
@@ -204,7 +202,6 @@ impl Callee {
             is_ctor: func.is_ctor,
             takes_mut_self: func.takes_mut_self(),
             self_value: func.self_value().map(|ty| ty.to_declared()),
-            borrows_self: false,
             extends: (func.extends.clone()).map(|ty| RRType::new(ty).to_declared().get_type()),
             function: Some(FunctionId::new(func)),
             is_external: func.is_external(),
@@ -241,15 +238,14 @@ impl Callee {
         callee.instantiate(type_args)
     }
 
-    /// `v.into_iter()`や`v.get(0)`のように、`Vec`か配列の要素を使うメソッド。`func`は、`Vec`か配列を1つ目の引数で受け取る関数
-    pub fn of_elements(func: &Function, item_ty: &RRType, borrows_self: bool) -> Self {
+    /// `v.into_iter()`のように、`Vec`か配列の値を使うメソッド。`func`は、`Vec`か配列を1つ目の引数で受け取る関数
+    pub fn of_elements(func: &Function, item_ty: &RRType) -> Self {
         let mut callee = Callee::new(func, None).instantiate(vec![item_ty.clone()]);
         let declared = Rc::make_mut(callee.declared.as_mut().unwrap());
         callee.self_value = Some(declared.params.remove(0));
         callee.params.remove(0);
         callee.decls = callee.decls[1..].into();
         callee.is_static = false;
-        callee.borrows_self = borrows_self;
         callee
     }
 
@@ -281,7 +277,6 @@ impl Callee {
             is_ctor: true,
             takes_mut_self: false,
             self_value: None,
-            borrows_self: false,
             extends: None,
             function: None,
             is_external: false,
@@ -309,7 +304,6 @@ impl Callee {
             is_ctor: false,
             takes_mut_self: false,
             self_value: None,
-            borrows_self: false,
             extends: None,
             function: None,
             is_external: false,
@@ -596,7 +590,11 @@ impl Callee {
         if let Some(ty) = &self.self_value {
             return Some(ty.get_type());
         }
-        Some(match self.extends.as_ref().or(self.owner.as_ref())? {
+        // 標準ライブラリに書いてあるメソッド
+        if let Some(ty) = &self.extends {
+            return Some(ty.clone());
+        }
+        Some(match self.owner.as_ref()? {
             Type::Class(kind, dll, path, name, base, args) => {
                 let args = (0..args.len()).map(|i| param(i, false)).collect();
                 Type::Class(

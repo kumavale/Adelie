@@ -77,33 +77,17 @@ fn methods() {
 /// `Vec`と配列の`get`
 #[test]
 fn get() {
-    // 要素をコピーするので、コピーできない型では使えない
-    for (stmts, ty, item, column) in [
-        ("let v = Vec::<P>::new(); v.get(0);", "Vec<P>", "P", 40),
-        ("[P { x: 1 }].get(0);", "[P; 1]", "P", 26),
-        (
-            "let a: [[i32; 2]; 1] = [[1, 2]]; a.get(0);",
-            "[[i32; 2]; 1]",
-            "[i32; 2]",
-            48,
-        ),
+    // コピーできない型の場合は、要素への参照になる
+    for (stmts, item) in [
+        ("let v = Vec::<P>::new(); let x: () = v.get(0);", "P"),
+        ("let x: () = [P { x: 1 }].get(0);", "P"),
+        ("let x: () = [[1, 2]].get(0);", "[{integer}; 2]"),
     ] {
-        check_main(
-            stmts,
-            &[
-                &format!(
-                    "cannot use `get` for `{ty}`, because it copies the item, but `{item}` does not implement `Copy`"
-                ),
-                "help: check the index with `i < v.len()`, and use `&v[i]`",
-                "`v[i].clone()`",
-                &format!("test.ad:1:{column}\n"),
-                "due to 1 previous error",
-            ],
-        );
+        check_main(stmts, &[&format!("found `Option<&{item}>`")]);
     }
     check(
         "fn f<T>(v: &Vec<T>) -> Option<T> { v.get(0) } fn main() {}",
-        &["`T` does not implement `Copy`", "test.ad:1:38\n"],
+        &["expected `Option<T>`, found `Option<&T>`"],
     );
     check_main("[1, 2].get();", &["error[E0029]", "test.ad:1:20\n"]);
     check_main("[1, 2].get(0, 1);", &["error[E0029]", "test.ad:1:20\n"]);
