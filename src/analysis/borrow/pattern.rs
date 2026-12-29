@@ -232,6 +232,9 @@ impl<'t> Lowering<'_, '_, 't> {
             PatternKind::Variable(_) if self.is_moved(ty, is_variable) => {
                 self.access(place, Access::Move, token);
             }
+            PatternKind::At(variable, _) => {
+                self.move_into_pattern(place, is_variable, variable, ty, token);
+            }
             PatternKind::Constructor {
                 fields: Some(fields),
                 found,

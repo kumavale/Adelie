@@ -3302,6 +3302,14 @@ msgid "All values. The value is stored in the variable `x`"
 msgstr "全ての値。その値を、変数`x`に入れる"
 
 #: src/syntax/pattern.md
+msgid "`n @ 1..=5`"
+msgstr "`n @ 1..=5`"
+
+#: src/syntax/pattern.md
+msgid "The values that match the pattern after `@`. The whole value is stored in `n`"
+msgstr "`@`の後ろのパターンに当てはまる値。変数`n`に、値の全体を入れる"
+
+#: src/syntax/pattern.md
 msgid "`_`"
 msgstr "`_`"
 
@@ -3351,6 +3359,18 @@ msgstr "\"B\""
 #: src/syntax/pattern.md
 msgid "\"C\""
 msgstr "\"C\""
+
+#: src/syntax/pattern.md
+msgid "To use the value that matched a range or a variant, write the name of a variable and `@` before the pattern. To write several patterns after `@`, enclose them in `( )`. There cannot be other variables in the patterns after `@`."
+msgstr "範囲や列挙型の値などに当てはまった値を使うには、パターンの前に、変数の名前と`@`を書きます。`@`の後ろに複数のパターンを書く場合は、`( )`で囲んでください。`@`の後ろのパターンの中には、他の変数を書けません。"
+
+#: src/syntax/pattern.md
+msgid "// one digit: 7\n"
+msgstr "// one digit: 7\n"
+
+#: src/syntax/pattern.md
+msgid "// round: 50\n"
+msgstr "// round: 50\n"
 
 #: src/syntax/pattern.md
 msgid "A [constant](variable.md#constants) in a pattern matches the same value. It can also be used at the ends of a range. The type of the constant must be a number, a character, `bool`, `string` or an enum whose variants have no fields."
@@ -3737,9 +3757,22 @@ msgstr ""
 msgid "// Some(8)\n"
 msgstr "// Some(8)\n"
 
+#: src/syntax/pattern.md
 #: src/syntax/option-result.md
 msgid "// None\n"
 msgstr "// None\n"
+
+#: src/syntax/pattern.md
+msgid "\"one digit: {n}\""
+msgstr "\"one digit: {n}\""
+
+#: src/syntax/pattern.md
+msgid "\"round: {n}\""
+msgstr "\"round: {n}\""
+
+#: src/syntax/pattern.md
+msgid "\"{other:?}\""
+msgstr "\"{other:?}\""
 
 #: src/syntax/option-result.md
 msgid "Use [`match`](pattern.md), [`if let`](pattern.md#if-let-and-while-let) or [`let` with `else`](pattern.md#let-with-else) to take the value out."

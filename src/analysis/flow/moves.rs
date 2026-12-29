@@ -285,6 +285,7 @@ impl<'p, 'a> FlowChecker<'p, 'a> {
                         .help("to use it without moving, match on a reference: `match &x { .. }`");
                 }
             }
+            PatternKind::At(variable, _) => self.move_into_pattern(expr, variable, ty, part),
             PatternKind::Constructor {
                 fields: Some(fields),
                 found,

@@ -108,6 +108,10 @@ pub fn typing_pattern(
         PatternKind::Variable(obj) => {
             typing_pattern_variable(p, st, pattern.token, obj, ty, ref_kind)
         }
+        PatternKind::At(variable, content) => {
+            typing_pattern(p, st, content, ty, outer)?;
+            typing_pattern(p, st, variable, ty, outer)
+        }
         PatternKind::Literal(node) => {
             let own_ty = typing((**node).clone(), st, p, Access::Value)?;
             unify_pattern(p.at(pattern.token), p, &own_ty, &target)

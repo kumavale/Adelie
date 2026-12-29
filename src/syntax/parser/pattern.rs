@@ -75,6 +75,10 @@ impl<'a> Parser<'a> {
                         variable.borrow().name
                     ),
                 );
+                if matches!(patterns.last(), Some(last) if matches!(last.kind, PatternKind::At(..)))
+                {
+                    at.help("write `( )` around the patterns after `@`: `n @ (1 | 2)`");
+                }
             }
             patterns.push(pattern);
         }
@@ -102,11 +106,13 @@ impl<'a> Parser<'a> {
                 Keyword::Crate | Keyword::SelfLower | Keyword::SelfUpper | Keyword::Super,
             ) => matches!(
                 self.tokens[self.idx + 1].kind,
-                TokenKind::PathSep | TokenKind::OpenDelim(_)
+                TokenKind::PathSep | TokenKind::OpenDelim(_) | TokenKind::At
             ),
-            TokenKind::Keyword(Keyword::Mut) => {
-                matches!(self.tokens[self.idx + 1].kind, TokenKind::OpenDelim(_))
-            }
+            TokenKind::Keyword(Keyword::Mut) => match self.tokens[self.idx + 1].kind {
+                TokenKind::OpenDelim(_) => true,
+                TokenKind::Identifier(_) => self.tokens[self.idx + 2].kind == TokenKind::At,
+                _ => false,
+            },
             TokenKind::OpenDelim(_)
             | TokenKind::Literal(_)
             | TokenKind::Keyword(Keyword::True | Keyword::False) => true,
@@ -174,7 +180,7 @@ impl<'a> Parser<'a> {
             }
             TokenKind::Keyword(Keyword::Mut) => {
                 self.bump();
-                if self.is_destructuring() {
+                if matches!(self.token_kind(), TokenKind::OpenDelim(_)) {
                     e0000(
                         self.prev(),
                         "`mut` must be written before each variable in the pattern",
@@ -232,13 +238,28 @@ impl<'a> Parser<'a> {
                 return None;
             }
         };
-        Some((
-            Pattern {
-                kind,
+        let mut pattern = Pattern {
+            kind,
+            token: &self.tokens[begin..self.idx],
+        };
+        if matches!(pattern.kind, PatternKind::Variable(_)) && self.eat(TokenKind::At) {
+            let (content, others) = self.nested(|this| this.parse_pattern_without_or(&[]))?;
+            if let Some(variable) = others.first() {
+                let name = &variable.borrow().name;
+                let at = Location::new(&self.errors, content.token);
+                e0000(
+                    at,
+                    &format!("the variable `{name}` cannot be declared in the pattern after `@`"),
+                );
+                at.help("match on the whole value again to get its parts");
+                return None;
+            }
+            pattern = Pattern {
+                kind: PatternKind::At(Box::new(pattern), Box::new(content)),
                 token: &self.tokens[begin..self.idx],
-            },
-            variables,
-        ))
+            };
+        }
+        Some((pattern, variables))
     }
 
     /// `idx`から、`enum`の値、構造体、定数のパスが始まるか

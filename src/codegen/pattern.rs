@@ -138,6 +138,10 @@ pub fn gen_il_pattern(
                 matched.push_il_value(p);
             }
         }),
+        PatternKind::At(variable, content) => {
+            gen_il_pattern(p, content, matched, fail, binds)?;
+            gen_il_pattern(p, variable, matched, fail, binds)?;
+        }
         PatternKind::Literal(node) => {
             matched.push_il_value(p);
             match matched.target() {
@@ -369,6 +373,7 @@ fn gen_il_move(
             disown();
             drops::declare_owned(p, &obj.borrow());
         }
+        PatternKind::At(variable, _) => gen_il_move(p, variable, matched, place)?,
         PatternKind::Constructor {
             fields: Some(patterns),
             found,

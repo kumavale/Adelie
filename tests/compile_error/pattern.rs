@@ -293,6 +293,58 @@ fn variables() {
     );
 }
 
+/// `n @ 1..=9`
+#[test]
+fn at() {
+    check_main(
+        "match Some(1) { a @ Some(b) => {} _ => {} }",
+        &[
+            "the variable `b` cannot be declared in the pattern after `@`",
+            "help: match on the whole value again to get its parts",
+            "test.ad:1:33\n",
+        ],
+    );
+    check_main(
+        "match 1 { a @ 1 | 2 => {} _ => {} }",
+        &[
+            "the variable `a` is not declared in all the patterns separated by `|`",
+            "help: write `( )` around the patterns after `@`: `n @ (1 | 2)`",
+            "test.ad:1:31\n",
+        ],
+    );
+    check_main(
+        "match 1 { a @ 1 => {} }",
+        &["`..=0` and `2..` are not covered"],
+    );
+    check_main(
+        "match 1 { 1..=5 => {} a @ 3 => {} _ => {} }",
+        &["unreachable pattern", "test.ad:1:35\n"],
+    );
+    check_main(
+        "match 1 { a @ \"x\" => {} _ => {} }",
+        &["error[E0012]", "test.ad:1:27\n"],
+    );
+    check_main("match 1 { a @ => {} }", &["expected a pattern, found `=>`"]);
+    check_main("let a = 1 @ 2;", &["expected `;`, found `@`"]);
+    check_main(
+        "let o = Some(Vec::from([1])); match o { a @ Some(_) => println!(a.is_some()), None => {} } o.is_some();",
+        &["use of moved value: `o`"],
+    );
+    check_main(
+        "let o = Some(Vec::from([1])); match *&o { a @ Some(_) => println!(a.is_some()), None => {} }",
+        &["cannot move a value of type `Option<Vec<{integer}>>` out of a reference"],
+    );
+    check_main(
+        "let mut o = Some(1); match &o { a @ Some(_) => { o = None; println!(a.is_some()); } None => {} }",
+        &["cannot assign to `o` because it is borrowed"],
+    );
+    let nested = "a @ ".repeat(1000);
+    check_main(
+        &format!("match 1 {{ {nested} 1 => {{}} }}"),
+        &["nested too deeply"],
+    );
+}
+
 #[test]
 fn types() {
     check_main(

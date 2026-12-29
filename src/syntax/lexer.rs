@@ -48,6 +48,7 @@ const SYMBOLS: &[(&str, TokenKind)] = &[
     ("]", TokenKind::CloseDelim(Delimiter::Bracket)),
     ("#", TokenKind::Pound),
     ("?", TokenKind::Question),
+    ("@", TokenKind::At),
     ("...", TokenKind::DotDotDot),
     ("..=", TokenKind::DotDotEq),
     ("..", TokenKind::DotDot),

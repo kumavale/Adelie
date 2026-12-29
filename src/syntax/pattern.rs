@@ -72,6 +72,8 @@ pub enum PatternKind<'a> {
     Unit,
     /// 値を入れる変数。`A(x) | B(x)`のように、同じ変数を複数の場所に書くこともある
     Variable(Rc<RefCell<Object>>),
+    /// `n @ 1..=9`。右側に当てはまった値の全体を、左側の変数に入れる。右側に変数はない
+    At(Box<Pattern<'a>>, Box<Pattern<'a>>),
     /// `NodeKind::Integer`、`NodeKind::Float`、`NodeKind::String`のいずれか
     Literal(Box<Node<'a>>),
     /// `1..=9`や`1..`。両端は、`NodeKind::Integer`か`NodeKind::Float`か、定数を表す`NodeKind::Path`
@@ -123,6 +125,7 @@ impl<'a> Pattern<'a> {
     pub fn variables(&self) -> Vec<&Rc<RefCell<Object>>> {
         match &self.kind {
             PatternKind::Variable(obj) => vec![obj],
+            PatternKind::At(variable, _) => variable.variables(),
             PatternKind::Constructor {
                 fields: Some(fields),
                 ..

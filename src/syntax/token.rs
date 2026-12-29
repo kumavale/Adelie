@@ -47,6 +47,7 @@ pub enum TokenKind {
 
     Pound,    // #
     Question, // ?
+    At,       // @
 
     /// An opening delimiter (e.g., `{`).
     OpenDelim(Delimiter),
@@ -170,6 +171,7 @@ impl fmt::Display for TokenKind {
 
             TokenKind::Pound => write!(f, "#"),
             TokenKind::Question => write!(f, "?"),
+            TokenKind::At => write!(f, "@"),
 
             TokenKind::OpenDelim(Delimiter::Parenthesis) => write!(f, "("),
             TokenKind::OpenDelim(Delimiter::Brace) => write!(f, "{{"),

@@ -286,6 +286,10 @@ fn lower(p: &Program, pattern: &Pattern, ty: &Type) -> Option<Pat> {
             }
             Pat::Any
         }
+        PatternKind::At(variable, content) => {
+            lower(p, variable, ty)?;
+            lower(p, content, ty)?
+        }
         PatternKind::Literal(node) => Pat::Kind(
             match &node.kind {
                 NodeKind::Integer { num, .. } => Kind::Range(*num, *num),

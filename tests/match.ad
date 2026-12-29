@@ -199,7 +199,59 @@ fn items(count: i32) -> Items {
     Items { values, others, count }
 }
 
+/// `n @ 1..=9`
+fn describe(n: i32) -> string {
+    match n {
+        0 => "zero",
+        d @ 1..=9 => format!("digit {d}"),
+        n @ (10 | 20) => format!("round {n}"),
+        n @ 30 | n @ 40 if n > 35 => format!("large {n}"),
+        mut n @ ..0 => { n = -n; format!("minus {n}") }
+        _ => "other",
+    }
+}
+
+#[derive(Debug)]
+enum Token { Number(i32), Name { text: string }, End }
+
+fn next(token: Token) -> Token {
+    match token {
+        small @ Token::Number(1..=5) => small,
+        Token::Name { text: x @ ("x" | "y") } => Token::Name { text: x + "!" },
+        end @ (Token::End | Token::Number(_)) => end,
+        Token::Name { text: _ } => Token::End,
+    }
+}
+
+fn at_patterns() {
+    let described = [0, 5, 20, 30, 40, -3].iter().map(|n| describe(n)).collect();
+    assert_eq!(described, Vec::from(["zero", "digit 5", "round 20", "other", "large 40", "minus 3"]));
+    let mut tokens = "";
+    for token in [Token::Number(3), Token::Number(9), Token::Name { text: "y" }, Token::Name { text: "z" }, Token::End] {
+        tokens += format!("{:?} ", next(token));
+    }
+    assert_eq!(tokens, "Number(3) Number(9) Name { text: \"y!\" } End End ");
+
+    // 参照の先の値を調べる場合は、変数も参照になる
+    let mut found = Some(Vec::from([1]));
+    match &mut found { some @ Some(_) => { *some = None; } None => {} }
+    assert!(found.is_none());
+    if let c @ 'a'..='z' = 'q' { assert_eq!(c, 'q'); } else { panic!("unreachable"); }
+    assert!(matches!(5, n @ 1..=9 if n > 4));
+
+    let whole @ (_, _) = (1, 2);
+    assert_eq!(whole, (1, 2));
+    let mut n @ 1..=9 = 5 else { panic!("unreachable") };
+    n += 1;
+    assert_eq!(n, 6);
+    let mut sum = 0;
+    for pair @ (_, _) in [(1, 2), (3, 4)] { sum += pair.0 * pair.1; }
+    let add = |pair @ (_, _): (i32, i32)| pair.0 + pair.1;
+    assert_eq!(sum + add((5, 6)), 25);
+}
+
 fn main() {
+    at_patterns();
     assert_eq!(color_name(Color::Red) + color_name(Color::Green) + color_name(Color::Blue), "redgreenblue");
     assert_eq!(Color::Red.code() * 10 + Color::Blue.code(), 12);
     let level = match Level::Middle { Level::Low => 1, Level::Middle => 2, Level::High => 3 };

@@ -52,6 +52,7 @@ fn main() {
 | `Point { x, y: 0 }`               | The value of a [struct](struct.md). The fields are also compared with patterns      |
 | `(x, 0)`                          | The [tuple](data-types.md#tuple-types). The values are also compared with patterns  |
 | `x`, `mut x`                      | All values. The value is stored in the variable `x`                                 |
+| `n @ 1..=5`                       | The values that match the pattern after `@`. The whole value is stored in `n`       |
 | `_`                               | All values                                                                          |
 | `1 \| 2`                          | The values that match either of the patterns                                        |
 
@@ -70,6 +71,23 @@ fn grade(score: i32, is_late: bool) -> string {
         90.. if !is_late => "A",
         n if n >= 60 => "B",
         _ => "C",
+    }
+}
+```
+
+To use the value that matched a range or a variant, write the name of a variable and `@` before the pattern. To write several patterns after `@`, enclose them in `( )`. There cannot be other variables in the patterns after `@`.
+
+```rust
+fn main() {
+    println!(describe(Some(7)));  // one digit: 7
+    println!(describe(Some(50)));  // round: 50
+    println!(describe(None));  // None
+}
+fn describe(value: Option<i32>) -> string {
+    match value {
+        Some(n @ 0..=9) => format!("one digit: {n}"),
+        Some(n @ (10 | 50 | 100)) => format!("round: {n}"),
+        other @ (Some(_) | None) => format!("{other:?}"),
     }
 }
 ```
