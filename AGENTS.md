@@ -73,7 +73,7 @@ People compile programs written by others, so do not trust the source files, the
 ## Rules
 
 - Base the syntax on Rust, but do not simply copy it. If there is a better way to write something than in Rust, choose it, such as `0..<5` instead of `0..5`. Also adopt the strengths of .NET languages such as C# and F# where Adelie can benefit from them. Write the main differences from Rust in `docs/src/syntax/syntax.md`.
-- Programs written in Adelie should need to use the .NET libraries (`System::*`) directly as little as possible. If something common can only be done with them, add it to the standard library, with names and types that suit Adelie.
+- Programs can use the .NET libraries (`System::*`) directly, but do not assume that they usually do. Provide what is commonly needed in the standard library, with names and types that suit Adelie.
 - Write comments and commit messages in Japanese, except for the descriptions (`///` and `//!`) of the public items in `library/std`, which are published as the docs of the standard library. Write them in English. Write the messages of the compiler, the README files, and the comments in `examples` and the workflows in English.
 - Write `docs` in English in `docs/src`, and translate every text into Japanese in `docs/po/ja.po`. The docs of the standard library are created from the comments in `library/std`, and translated in `docs/std/po/ja.po`. See [docs/README.md](docs/README.md#translation).
 - When the language, the standard library or the command line options change, update `docs` and its translation in the same commit. The code in the docs must compile. Do not explain the language in the README files.
@@ -82,6 +82,6 @@ People compile programs written by others, so do not trust the source files, the
 - Change the version in `Cargo.toml` and `Cargo.lock` only right before a release, in a pull request that changes nothing else, and tag the commit that it adds to `main`. Do not change it in the pull requests of other changes, even if they are incompatible.
 - Code that is included in the compiled programs must be licensed under MIT-0, so that users can distribute their programs without the license of Adelie. Do not add features that can make users violate other licenses unintentionally, such as embedding the .NET runtime.
 - Do not install external tools such as ilasm automatically, and do not add files to manage them. Only show how to install them.
-- Windows Forms is the only GUI library to support, except for `std::webview`, which shows HTML in a window of Windows Forms. Do not add cross-platform ones.
+- Windows Forms is the only GUI library to support, except for `std::webview`, which shows HTML in a window of Windows Forms. Do not add cross-platform ones. Programs use `System::Windows::Forms` directly, so do not add a module that wraps it, such as `std::gui`.
 - After changing `uses` in `.github/workflows`, update `actions.lock` with [`gh actions-lock`](https://github.com/github/gh-actions-lock). Do not edit it by hand.
 - Commit each change separately, and do not push unless asked.
