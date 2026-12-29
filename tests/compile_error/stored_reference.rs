@@ -206,6 +206,22 @@ fn closure() {
             &["a closure that uses a reference cannot be used after the function"],
         );
     }
+    // 型引数が参照の場合は、呼び出す側で調べる
+    for (item, main) in [
+        (
+            "fn make<T: Copy>(x: T) -> fn() -> T { || x }",
+            "let f = make(&p); p.x = 2; f();",
+        ),
+        (
+            "fn add<T: Copy>(all: &mut Vec<fn() -> T>, x: T) { all.push(|| x); }",
+            "let mut all: Vec<fn() -> &Part> = Vec::new(); add(&mut all, &p); p.x = 2; all[0]();",
+        ),
+    ] {
+        check_items(
+            &format!("{item} fn main() {{ let mut p = part(1); {main} }}"),
+            &["cannot assign to `p.x` because it is borrowed"],
+        );
+    }
 }
 
 /// トレイトの関数の戻り値が何を参照するかは、トレイトの宣言で決まる

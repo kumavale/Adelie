@@ -611,6 +611,9 @@ impl<'b, 't> Transfer<'b, 't> {
                     if !(if is_outer { given.borrow } else { given.inner }) {
                         continue;
                     }
+                    // 型引数`T`が参照の場合は、関数の中を調べても、クロージャに入れたことが分からない
+                    let is_captured = !is_outer && dest.has_closure;
+                    passed.extend(is_captured.then_some((id, Hold::Captured)));
                     passed.extend(dest.has_inner.then_some((id, Hold::Inner)));
                     let reachable = arg.content.reachable(target);
                     // 値の中に入っている参照がある場所を、指すこともある
