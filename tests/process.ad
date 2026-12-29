@@ -238,7 +238,7 @@ fn batch_files() {
     fs::write(file, "@echo [%~1] [%~2]\r\n@exit /b 0\r\n").unwrap();
     assert_eq!(text(Command::new(file, "a b", "c")), "[a b] [c]\n");
     // 拡張子は省略できる
-    assert_eq!(text(Command::new(path::with_extension(file, ""), "日本", "(c)")), "[日本] [(c)]\n");
+    assert_eq!(text(Command::new(path::with_extension(file, ""), "~", "(c)")), "[~] [(c)]\n");
     // 引数の区切りとみなされる文字
     for arg in ["a,b", "a;b", "--a=b", "%PATH%", "%%", "a!PATH!", ""] {
         assert_eq!(text(Command::new(file, arg, "x")), format!("[{arg}] [x]\n"));

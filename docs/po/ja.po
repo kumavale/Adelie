@@ -734,8 +734,8 @@ msgid "[`HashMap`](../std/collections.html#hashmap) keeps the order in which the
 msgstr "[`HashMap`](../std/collections.html#hashmap)は、キーを追加した順番を保ちます。`entry`の代わりに、`get_or_insert`を使ってください。"
 
 #: src/syntax/syntax.md
-msgid "[`Command`](../std/process.html#command) returns `Err` if the exit code of the program is not 0, so that a failure is not overlooked."
-msgstr "[`Command`](../std/process.html#command)は、プログラムの終了コードが0以外の場合に`Err`を返すので、失敗を見落としません。"
+msgid "[`Command`](../std/process.html#command) returns `Err` if the exit code of the program is not 0, so `?` also handles the failure of the program."
+msgstr "[`Command`](../std/process.html#command)は、プログラムの終了コードが0以外の場合に`Err`を返すので、プログラムの失敗も`?`で扱えます。"
 
 #: src/syntax/syntax.md
 msgid "Paths are `string`s, which are handled with [`std::path`](../std/path.html). There is no `Path` or `PathBuf`."
