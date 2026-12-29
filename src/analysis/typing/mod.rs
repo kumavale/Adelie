@@ -103,6 +103,7 @@ pub fn typing(
             values,
             base,
             constructor,
+            ..
         } => {
             let base = base.as_deref();
             typing_struct(token, st, p, obj, &path, &names, values, base, &constructor)

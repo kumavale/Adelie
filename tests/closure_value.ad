@@ -274,7 +274,7 @@ fn libraries() {
     assert_eq!(7, count);
 
     let year = |date: DateTime| date.get_Year();
-    assert_eq!(2024, year(DateTime::.ctor(2024, 2, 29)));
+    assert_eq!(2024, year(DateTime(2024, 2, 29)));
     let is_monday = |day| day == DayOfWeek::Monday;
     assert!(is_monday(DayOfWeek::Monday));
 

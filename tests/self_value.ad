@@ -146,8 +146,8 @@ fn traits() {
     assert_eq!("0", i32::consume(Default::default()));
     assert_eq!("", string::consume(Default::default()));
 
-    assert_eq!("2000", consume(System::DateTime::.ctor(2000, 1, 1)));
-    let builder = System::Text::StringBuilder::.ctor();
+    assert_eq!("2000", consume(System::DateTime(2000, 1, 1)));
+    let builder = System::Text::StringBuilder();
     builder.Append("z");
     assert_eq!("z", builder.consume());
 }

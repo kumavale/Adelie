@@ -201,7 +201,7 @@ fn closure() {
             "test.ad:2:5\n",
         ),
         (
-            "fn f<T>(x: T) {\nlet v = (x, System::IO::MemoryStream::.ctor()); let g = || v.1.Flush(); g(); }",
+            "fn f<T>(x: T) {\nlet v = (x, System::IO::MemoryStream()); let g = || v.1.Flush(); g(); }",
             "v",
             "T",
             "test.ad:2:5\n",
@@ -295,9 +295,9 @@ fn foreign_generics() {
             "Select",
             "L",
         ),
-        ("System::Lazy::.ctor(|| (true, new()))", "Lazy", "(bool, L)"),
+        ("System::Lazy(|| (true, new()))", "Lazy", "(bool, L)"),
         (
-            "System::Collections::Generic::Dictionary::<string, L>::.ctor()",
+            "System::Collections::Generic::Dictionary::<string, L>()",
             "Dictionary",
             "L",
         ),
@@ -315,7 +315,7 @@ fn foreign_generics() {
         );
     }
     check_main(
-        "let mut v = Vec::new(); v.push(new());\nlet a = System::Collections::ArrayList::.ctor(&v);\na.get_Item(0) as L;",
+        "let mut v = Vec::new(); v.push(new());\nlet a = System::Collections::ArrayList(&v);\na.get_Item(0) as L;",
         &[
             "cannot take a value of type `L` out of a .NET object, because its `Drop` would be called more than once",
             "test.ad:5:1\n",
@@ -336,7 +336,7 @@ fn foreign_type_params() {
             "test.ad:2:1\n",
         ),
         (
-            format!("fn f<K, U, V: Copy>() {{\n{DICTIONARY}::<string, (V, fn(U) -> V, Option<K>)>::.ctor(); }}"),
+            format!("fn f<K, U, V: Copy>() {{\n{DICTIONARY}::<string, (V, fn(U) -> V, Option<K>)>(); }}"),
             "K",
             use_in("(V, fn(U) -> V, Option<K>)", "Dictionary"),
             "test.ad:2:1\n",

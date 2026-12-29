@@ -28,7 +28,7 @@ extern {}
 use MyLibrary::Greeter;
 
 fn main() {
-    let mut greeter = Greeter::.ctor("Adelie");
+    let mut greeter = Greeter("Adelie");
     println!(greeter.Greet(3));  // Hello, Adelie! x3
 
     greeter.Name = "Penguin";

@@ -77,14 +77,14 @@ fn not_iterable() {
 #[test]
 fn enumerable() {
     check_main(
-        "for x in System::Collections::ArrayList::.ctor() {}",
+        "for x in System::Collections::ArrayList() {}",
         &[
             "cannot iterate over a value of type `ArrayList`",
             "`System::Linq::Enumerable::Cast::<T>(..)`",
         ],
     );
     check_main(
-        "for x in System::Text::StringBuilder::.ctor() {}",
+        "for x in System::Text::StringBuilder() {}",
         &[
             "cannot iterate over a value of type `StringBuilder`",
             "`System::Collections::Generic::IEnumerable`",
@@ -95,7 +95,7 @@ fn enumerable() {
         &["error[E0012]"],
     );
     check_main(
-        "let d = System::Collections::Generic::Dictionary::.ctor(); for x in d {}",
+        "let d = System::Collections::Generic::Dictionary(); for x in d {}",
         &["type annotations needed for `d`"],
     );
 }

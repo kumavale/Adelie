@@ -477,11 +477,17 @@ impl<'a> Parser<'a> {
                 path.generics.push((path.segments.len() - 1, args));
                 continue;
             }
-            let segment = if self.eat_keyword(Keyword::Ctor) {
-                ".ctor".to_string()
-            } else {
-                self.expect_segment(&path.segments)
-            };
+            if self.eat_keyword(Keyword::Ctor) {
+                e0000(
+                    self.prev(),
+                    "a constructor cannot be called by the name `.ctor`",
+                );
+                let name = path.segments.join("::");
+                self.prev()
+                    .help(&format!("call the type to create its value: `{name}(..)`"));
+                continue;
+            }
+            let segment = self.expect_segment(&path.segments);
             path.segments.push(segment);
         }
         path

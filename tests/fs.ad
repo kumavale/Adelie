@@ -89,8 +89,8 @@ fn lines(path: string) -> Result<(), Error> {
     write(2)?;
     file.flush()?;
     // 閉じる前でも、`flush`した内容は読める
-    let stream = FileStream::.ctor(path, FileMode::Open, FileAccess::Read, FileShare::ReadWrite);
-    assert_eq!("12", StreamReader::.ctor(stream).ReadToEnd());
+    let stream = FileStream(path, FileMode::Open, FileAccess::Read, FileShare::ReadWrite);
+    assert_eq!("12", StreamReader(stream).ReadToEnd());
     Ok(())
 }
 

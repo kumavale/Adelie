@@ -10,6 +10,7 @@ mod constant;
 mod definitions;
 mod derive;
 mod disposable;
+mod dotnet_object;
 mod drop;
 mod enum_fields;
 mod float;

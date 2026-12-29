@@ -550,7 +550,7 @@ These are the classes of the [.NET libraries](dotnet-library.md). You cannot def
 use System::Text::StringBuilder;
 
 fn main() {
-    let text: StringBuilder = StringBuilder::.ctor();
+    let text: StringBuilder = StringBuilder();
     text.Append("foo").Append(42);
     println!(text.ToString());  // foo42
 }

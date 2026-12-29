@@ -48,13 +48,13 @@ extern {
 fn hello() { System::Console::WriteLine("hello"); }
 fn main() {
     //System::Windows::Forms::MessageBox::Show("hello!");
-    let _r: System::Random = System::Random::.ctor();
+    let _r: System::Random = System::Random();
     System::Console::WriteLine("ok");
-    System::Threading::Tasks::Task::.ctor(hello).RunSynchronously();
+    System::Threading::Tasks::Task(hello).RunSynchronously();
     let count = std::sync::AtomicI32::new(1);
     let add = || { count.fetch_add(1); };
-    System::Threading::Tasks::Task::.ctor(add).RunSynchronously();
-    System::Threading::Tasks::Task::.ctor(|| add()).RunSynchronously();
+    System::Threading::Tasks::Task(add).RunSynchronously();
+    System::Threading::Tasks::Task(|| add()).RunSynchronously();
     assert_eq!(3, count.load());
 }
 

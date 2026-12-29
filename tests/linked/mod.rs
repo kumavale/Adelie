@@ -62,13 +62,13 @@ fn unsupported_type_args() {
         dir,
         names,
         "use Members::*;",
-        "let mut handlers = Handlers::.ctor(); handlers.Clear(); println!(handlers.get_Count());
-        println!(\"{} {}\", Grid::.ctor().Rank(), Grid::Name(1));",
+        "let mut handlers = Handlers(); handlers.Clear(); println!(handlers.get_Count());
+        println!(\"{} {}\", Grid().Rank(), Grid::Name(1));",
         "0\n2 table\n",
     );
     for (stmt, member, column) in [
-        ("Members::Grid::.ctor().Fill(1);", "Fill", 24),
-        ("Members::Grid::.ctor().Size;", "Size", 24),
+        ("Members::Grid().Fill(1);", "Fill", 17),
+        ("Members::Grid().Size;", "Size", 17),
         ("Members::Grid::Tables;", "Tables", 1),
     ] {
         let message = format!(
@@ -113,7 +113,7 @@ fn same_names() {
     check_error(
         dir,
         names,
-        "Same::Helper::.ctor();",
+        "Same::Helper();",
         "`Same::Helper` is ambiguous, because it is in both `Test-SameA.dll` and `Test-SameB.dll`",
         1,
     );
@@ -136,7 +136,7 @@ fn classes_named_like_value_types() {
         dir,
         names,
         "use Members::*;",
-        "println!(\"{} {}\", Enum::.ctor().Name(), Color::.ctor().Name());",
+        "println!(\"{} {}\", Enum().Name(), Color().Name());",
         "class class\n",
     );
 }
@@ -150,7 +150,7 @@ fn hidden_fields() {
         dir,
         names,
         "use Members::*;",
-        "let mut derived = Derived::.ctor(); println!(derived.Value);
+        "let mut derived = Derived(); println!(derived.Value);
         derived.Value = \"changed\";
         println!(\"{} {}\", derived.Value, (derived as Base).Value);
         derived.Items.push(5); derived.Items.Add(6); println!(derived.Items.len());",
@@ -160,16 +160,16 @@ fn hidden_fields() {
     check_error(
         dir,
         names,
-        "Members::Derived::.ctor().Other;",
+        "Members::Derived().Other;",
         "`Other` of `Derived` is not supported yet, because it uses `[i32]`",
-        27,
+        20,
     );
     check_error(
         dir,
         names,
-        "let mut derived = Members::Derived::.ctor(); derived.Items = Vec::new();",
+        "let mut derived = Members::Derived(); derived.Items = Vec::new();",
         "`derived.Items` is a `readonly` field",
-        46,
+        39,
     );
 }
 
@@ -185,19 +185,19 @@ fn fields_of_owned_values() {
         struct Holder { inner: Resource }
         fn same(resource: &mut Resource) -> &mut Resource { resource }
         fn append(resource: &mut Resource, text: string) { resource.Name += text; }",
-        "let mut a = Resource::.ctor(); a.Name = \"a\"; a.Name += \"1\"; append(&mut a, \"2\");
-        let mut b = Holder { inner: Resource::.ctor() }; b.inner.Name = \"b\";
-        let mut c = [Resource::.ctor()]; c[0].Name = \"c\";
-        let mut d = Box::new(Resource::.ctor()); d.Name = \"d\";
-        let mut e = Resource::.ctor(); same(&mut e).Name = \"e\";",
+        "let mut a = Resource(); a.Name = \"a\"; a.Name += \"1\"; append(&mut a, \"2\");
+        let mut b = Holder { inner: Resource() }; b.inner.Name = \"b\";
+        let mut c = [Resource()]; c[0].Name = \"c\";
+        let mut d = Box::new(Resource()); d.Name = \"d\";
+        let mut e = Resource(); same(&mut e).Name = \"e\";",
         "dispose e\ndispose d\ndispose c\ndispose b\ndispose a12\n",
     );
     check_error(
         dir,
         names,
-        "let a = Members::Resource::.ctor(); a.Name = \"a\";",
+        "let a = Members::Resource(); a.Name = \"a\";",
         "cannot assign to field `Name`, as `a` is not declared as mutable",
-        37,
+        30,
     );
 }
 
@@ -218,9 +218,9 @@ fn enums() {
     check_error(
         dir,
         names,
-        "Members::Table::<i32>::.ctor().GetKind();",
+        "Members::Table::<i32>().GetKind();",
         "`GetKind` of `Table<i32>` is not supported yet, because it uses an enum in a generic type",
-        32,
+        25,
     );
     check_error(
         dir,
@@ -242,7 +242,7 @@ fn nested_types() {
         "use Members::Resource;
         struct Holder { inner: Resource::Inner }
         fn named(name: string) -> Resource::Inner {
-            let mut inner = Resource::Inner::.ctor(); inner.Name = name; inner
+            let mut inner = Resource::Inner(); inner.Name = name; inner
         }",
         "{ let _a = named(\"a\"); }
         let _b = Holder { inner: named(\"b\") };
@@ -254,9 +254,9 @@ fn nested_types() {
     check_error(
         dir,
         names,
-        "let a = Members::Resource::Inner::.ctor(); let _b = a; a.Name;",
+        "let a = Members::Resource::Inner(); let _b = a; a.Name;",
         "use of moved value: `a`",
-        56,
+        49,
     );
     check_error(
         dir,
@@ -288,10 +288,10 @@ fn unsupported_members() {
         ),
         ("Members::Unusable::Null;", "Null", "its value is `null`", 1),
         (
-            "Members::Unusable::.ctor().set_Init(1);",
+            "Members::Unusable().set_Init(1);",
             "set_Init",
             "it uses an `init` accessor",
-            28,
+            21,
         ),
         (
             "Members::Unusable::In(1);",
@@ -320,7 +320,7 @@ fn events() {
         dir,
         names,
         "fn on_click() { println!(\"function\"); }",
-        "let button = Members::Button::.ctor();
+        "let button = Members::Button();
         button.add_Click(on_click); button.Click();
         button.remove_Click(on_click); button.Click();
         let closure = || println!(\"closure\");
@@ -339,7 +339,7 @@ fn ambiguous_calls() {
         dir,
         names,
         "use Members::*;",
-        "let both = Both::.ctor() as IBoth;
+        "let both = Both() as IBoth;
         println!(\"{} {} {}\", (both as ILeft).Get(), (both as IRight).Get(), both.Same());
         println!(Both::Pair(1, 2 as System::Object));
         println!(Both::Pair(1, \"a\"));
@@ -348,9 +348,9 @@ fn ambiguous_calls() {
     );
     for (stmt, message, column) in [
         (
-            "(Members::Both::.ctor() as Members::IBoth).Get();",
+            "(Members::Both() as Members::IBoth).Get();",
             "the call of `Get` is ambiguous, because both `ILeft` and `IRight` have it",
-            44,
+            37,
         ),
         (
             "Members::Both::Pair(1, 2);",
@@ -358,7 +358,7 @@ fn ambiguous_calls() {
             1,
         ),
         (
-            "Members::Both::One(Members::Both::.ctor());",
+            "Members::Both::One(Members::Both());",
             "both `(ILeft)` and `(IRight)` can take the arguments",
             1,
         ),

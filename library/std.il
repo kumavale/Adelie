@@ -788,6 +788,13 @@
         ret
     }
 
+    .method public static hidebysig !!T 'zeroed'<T>() cil managed {
+        .maxstack 1
+        .locals init (!!T)
+        ldloc.0
+        ret
+    }
+
     .method public static hidebysig object 'into_object'<T>(!!T 'value') cil managed {
         .maxstack 1
         ldarg 'value'

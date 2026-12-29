@@ -168,7 +168,7 @@ fn display_only() {
     assert_eq!(format!("{:?} {}", Item { id: Id { value: 4 } }, display(5)), "Item { id: #4 } 5");
     assert_eq!(format!("{:?}", io::Error::new(io::ErrorKind::Other, "message")), "message");
     assert_eq!(format!("{:?}", io::ErrorKind::NotFound), "NotFound");
-    assert_eq!(format!("{:?}", System::Exception::.ctor("a")), "a");
+    assert_eq!(format!("{:?}", System::Exception("a")), "a");
 }
 
 fn display<T: Display>(value: T) -> string { format!("{value:?}") }

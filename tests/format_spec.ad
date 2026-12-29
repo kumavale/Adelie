@@ -112,7 +112,7 @@ fn generic<T: Display>(value: T) -> string {
 
 /// 地域の設定に関係なく、いつも同じ形で表示する
 fn culture() {
-    let culture = CultureInfo::.ctor("");
+    let culture = CultureInfo("");
     culture.get_NumberFormat().set_NegativeSign("~");
     culture.get_NumberFormat().set_NumberDecimalSeparator(",");
     let original = CultureInfo::get_CurrentCulture();

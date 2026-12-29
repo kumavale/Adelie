@@ -158,7 +158,7 @@ impl Send for AtomicI32 {}
 
 impl AtomicI32 {
     /// Creates a variable that contains `value`.
-    pub fn new(value: i32) -> AtomicI32 { AtomicI32 { cell: StrongBox::.ctor(value) } }
+    pub fn new(value: i32) -> AtomicI32 { AtomicI32 { cell: StrongBox(value) } }
 
     /// Returns the value.
     pub fn load(&self) -> i32 {
@@ -228,7 +228,7 @@ impl Send for AtomicI64 {}
 
 impl AtomicI64 {
     /// Creates a variable that contains `value`.
-    pub fn new(value: i64) -> AtomicI64 { AtomicI64 { cell: StrongBox::.ctor(value) } }
+    pub fn new(value: i64) -> AtomicI64 { AtomicI64 { cell: StrongBox(value) } }
 
     /// Returns the value.
     pub fn load(&self) -> i64 {
@@ -291,7 +291,7 @@ impl Send for AtomicBool {}
 
 impl AtomicBool {
     /// Creates a variable that contains `value`.
-    pub fn new(value: bool) -> AtomicBool { AtomicBool { cell: StrongBox::.ctor(value) } }
+    pub fn new(value: bool) -> AtomicBool { AtomicBool { cell: StrongBox(value) } }
 
     /// Returns the value.
     pub fn load(&self) -> bool {

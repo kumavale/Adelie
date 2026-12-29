@@ -82,7 +82,7 @@ pub fn contains<S: Slice>(items: &S, value: &S::Item) -> bool where S::Item: Eq 
 }
 
 pub fn join<S: Slice>(items: &S, separator: string) -> string where S::Item: Display {
-    let mut text = System::Text::StringBuilder::.ctor();
+    let mut text = System::Text::StringBuilder();
     for i in 0..<items.len_of() {
         if i > 0 { text.Append(separator); }
         text.Append(items.at(i).to_string());

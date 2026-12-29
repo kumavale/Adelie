@@ -115,7 +115,7 @@ impl TcpStream {
     pub fn connect_timeout(address: string, timeout: Duration) -> Result<TcpStream, Error> {
         // 指定できる時間には、上限がある
         let millis = timeout.as_millis().min(2147483647);
-        let source = CancellationTokenSource::.ctor(TimeSpan::FromMilliseconds(millis as f64));
+        let source = CancellationTokenSource(TimeSpan::FromMilliseconds(millis as f64));
         connect(address, source.get_Token())
     }
 
@@ -202,7 +202,7 @@ impl TcpStream {
     ///
     /// If it fails, the connection is closed, because it is not known how much was sent.
     pub fn write(&mut self, text: string) -> Result<(), Error> {
-        let bytes: Vec<u8> = run(|| UTF8Encoding::.ctor(false, true).GetBytes(text))?;
+        let bytes: Vec<u8> = run(|| UTF8Encoding(false, true).GetBytes(text))?;
         self.write_bytes(&bytes)
     }
 
@@ -249,7 +249,7 @@ impl TcpStream {
         let socket = self.socket.raw;
         let bytes = [0u8; 8192];
         let len = receive(socket, deadline, || socket.Receive(&bytes))?;
-        self.buffer.AddRange(ArraySegment::.ctor(&bytes, 0, len));
+        self.buffer.AddRange(ArraySegment(&bytes, 0, len));
         Ok(len > 0)
     }
 
@@ -344,10 +344,10 @@ impl UdpSocket {
         // 1つのデータの大きさは、65535バイトを超えない
         let bytes = [0u8; 65535];
         let any = if socket.get_AddressFamily() == AddressFamily::InterNetworkV6 { IPAddress::IPv6Any } else { IPAddress::Any };
-        let mut from = IPEndPoint::.ctor(any, 0) as EndPoint;
+        let mut from = IPEndPoint(any, 0) as EndPoint;
         let len = receive(socket, deadline(self.timeout), || socket.ReceiveFrom(&bytes, &mut from))?;
         let mut data = Vec::new();
-        data.AddRange(ArraySegment::.ctor(&bytes, 0, len));
+        data.AddRange(ArraySegment(&bytes, 0, len));
         Ok((data, from.ToString()))
     }
 }
@@ -364,7 +364,7 @@ impl SharedSocket {
 
     /// 他では使っていない`socket`を閉じる責任を、引き受ける
     fn from_shared(socket: Shared<Socket>) -> SharedSocket {
-        SharedSocket { raw: socket, users: Shared::leak(CountdownEvent::.ctor(1)) }
+        SharedSocket { raw: socket, users: Shared::leak(CountdownEvent(1)) }
     }
 }
 
@@ -386,7 +386,7 @@ impl Drop for SharedSocket {
 
 fn new_socket(address: IPEndPoint, socket_type: SocketType) -> Socket {
     let protocol = if socket_type == SocketType::Stream { ProtocolType::Tcp } else { ProtocolType::Udp };
-    Socket::.ctor(address.get_AddressFamily(), socket_type, protocol)
+    Socket(address.get_AddressFamily(), socket_type, protocol)
 }
 
 fn connect(address: string, token: CancellationToken) -> Result<TcpStream, Error> {
@@ -413,7 +413,7 @@ fn try_each<T>(address: string, token: CancellationToken, f: fn(IPEndPoint) -> T
     let mut error = Error::new(ErrorKind::NotFound, "Could not find the address of `" + host + "`.");
     for ip in &addresses {
         let ip = *ip;
-        match run(|| f(IPEndPoint::.ctor(ip, port as i32))) {
+        match run(|| f(IPEndPoint(ip, port as i32))) {
             Ok(value) => return Ok(value),
             Err(e) => error = e,
         }

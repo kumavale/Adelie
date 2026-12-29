@@ -267,7 +267,7 @@ impl Eq for System::DateTime {
 
 // .NETの型は`Copy`で、`enum`は`Eq`になる
 fn dotnet_types() {
-    let date = System::DateTime::.ctor(2000, 1, 2);
+    let date = System::DateTime(2000, 1, 2);
     let event = Event { date, day: date.get_DayOfWeek() };
     let other = event;
     assert!(event.date == other.date);
@@ -276,7 +276,7 @@ fn dotnet_types() {
     assert!(same(event.day, other.day) && !same(event.day, System::DayOfWeek::Monday));
 
     // クラスの場合は、同じものを指す
-    let builder = System::Text::StringBuilder::.ctor();
+    let builder = System::Text::StringBuilder();
     builder.clone().Append("a");
     assert_eq!("a", builder.ToString());
 }

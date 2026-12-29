@@ -29,7 +29,7 @@ pub struct Dir {
 impl Send for Dir {}
 
 impl Dir {
-    pub(crate) fn new() -> Dir { Dir { files: Dictionary::.ctor() } }
+    pub(crate) fn new() -> Dir { Dir { files: Dictionary() } }
 
     pub(crate) fn insert(&mut self, path: string, start: i32) { self.files.Add(path, start); }
 

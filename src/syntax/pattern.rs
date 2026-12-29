@@ -94,6 +94,13 @@ pub enum PatternKind<'a> {
     Or(Vec<Pattern<'a>>),
 }
 
+impl<'a> Arm<'a> {
+    /// パターンの後ろにある式
+    pub fn children_mut(&mut self) -> impl Iterator<Item = &mut Node<'a>> {
+        self.guard.iter_mut().chain([&mut self.body])
+    }
+}
+
 /// フィールドのパターン。`( )`の場合は宣言した順番に、`{ }`の場合は名前で対応する
 #[derive(Clone, Debug, PartialEq)]
 pub struct PatternFields<'a> {

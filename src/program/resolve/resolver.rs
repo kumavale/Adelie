@@ -288,6 +288,16 @@ impl<'p, 'a> Resolver<'p, 'a> {
         }
     }
 
+    /// `def`が、.NETのクラスか構造体か、その別名か
+    pub(super) fn is_foreign_type(&mut self, def: &Def<'a>) -> bool {
+        match def {
+            Def::LibraryType(_) => true,
+            Def::Class(cl) => cl.borrow().reference.is_some(),
+            Def::Alias(alias) => (self.follow(alias)).is_ok_and(|def| self.is_foreign_type(&def)),
+            _ => false,
+        }
+    }
+
     /// `def`の中にある`name`
     fn find_member(&mut self, def: &Def<'a>, name: &str, kind: NameKind) -> Result<Found<'a>> {
         match (def, kind) {

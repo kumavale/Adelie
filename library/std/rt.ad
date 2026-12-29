@@ -8,7 +8,7 @@ pub fn init_console() {
     use System::Text::UTF8Encoding;
 
     fn writer(stream: Shared<Stream>) -> StreamWriter {
-        let writer = StreamWriter::.ctor(stream, UTF8Encoding::.ctor(false));
+        let writer = StreamWriter(stream, UTF8Encoding(false));
         writer.set_AutoFlush(true);
         writer
     }
@@ -18,9 +18,9 @@ pub fn init_console() {
         if Console::get_IsOutputRedirected() { Console::SetOut(writer(Console::OpenStandardOutput())); }
         if Console::get_IsErrorRedirected() { Console::SetError(writer(Console::OpenStandardError())); }
         // `std::fs`と同じように、最初にBOMがある場合は取り除き、正しくない場合は例外を発生させる
-        let encoding = UTF8Encoding::.ctor(true, true);
+        let encoding = UTF8Encoding(true, true);
         if Console::get_IsInputRedirected() {
-            Console::SetIn(StreamReader::.ctor(Console::OpenStandardInput(), encoding, false));
+            Console::SetIn(StreamReader(Console::OpenStandardInput(), encoding, false));
         }
         encoding
     });
@@ -94,6 +94,9 @@ pub fn catch<T>(f: fn() -> T, handler: fn(System::Exception) -> T) -> T;
 /// `create`の結果を、プログラムが終了するまで残し、2回目からは同じ値を返す。
 /// `T`は.NETのクラスで、値は`T`の型ごとに1つになる。本体は、`std.il`にある
 pub fn once<T>(create: fn() -> T) -> T;
+
+/// 全てのフィールドが`0`か`null`か`false`の、.NETの構造体の値。本体は、`std.il`にある
+pub fn zeroed<T>() -> T;
 
 /// `value`を、.NETのオブジェクトの中に移動する。後始末は行われなくなるので、必ず`from_object`で取り出すこと。
 /// 本体は、`std.il`にある
@@ -249,7 +252,7 @@ pub mod fmt {
     }
 
     fn repeat(c: char, count: i32) -> string {
-        System::String::.ctor(c, count)
+        System::String(c, count)
     }
 }
 
@@ -299,7 +302,7 @@ pub mod embed {
     fn open(start: i32) -> BinaryReader {
         let stream = Assembly::GetExecutingAssembly().GetManifestResourceStream("adelie.embedded");
         stream.Seek(start as i64, SeekOrigin::Begin);
-        BinaryReader::.ctor(stream)
+        BinaryReader(stream)
     }
 
     fn read_block(reader: &BinaryReader) -> Vec<u8> {

@@ -82,7 +82,7 @@ impl<'p, 'a> FlowChecker<'p, 'a> {
             let mut checker = self.closure_checker(&closure);
             checker.is_silent = is_silent;
             checker.is_repeated = true;
-            checker.visit(&closure.func.statements);
+            checker.visit(&closure.func.statements.borrow());
             if self.p.errors.borrow().err_count() != err_count {
                 self.reported_closures.insert(name);
             }

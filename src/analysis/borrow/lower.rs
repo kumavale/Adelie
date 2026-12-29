@@ -78,8 +78,8 @@ pub(super) fn lower<'t>(p: &Program, func: &Function<'t>, is_closure: bool) -> B
     lowering.exit = lowering.new_block();
     let rettype = func.rettype.get_type();
     let left = lowering.parameters(func, &rettype, is_closure);
-    let result = lowering.value(&func.statements, Some(&rettype));
-    lowering.exits(result, &rettype, func.statements.result_token());
+    let result = lowering.value(&func.statements.borrow(), Some(&rettype));
+    lowering.exits(result, &rettype, func.result_token());
 
     // 引数の参照の先や、クロージャの外側の変数に入れた参照は、関数が終わった後も使える
     lowering.current = lowering.exit;

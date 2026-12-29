@@ -7,7 +7,7 @@ use System::DateTime;
 use System::IO::Path;
 
 fn main() {
-    let date = DateTime::.ctor(2024, 2, 29);
+    let date = DateTime(2024, 2, 29);
     println!(date.ToString("yyyy-MM-dd"));  // 2024-02-29
     println!(Path::GetExtension("main.ad"));  // .ad
 
@@ -21,8 +21,9 @@ fn main() {
 | C#                              | Adelie                            |
 | :------------------------------ | :-------------------------------- |
 | `using System.IO;`              | `use System::IO::*;`              |
-| `new Button()`                  | `Button::.ctor()`                 |
-| `using var form = new Form();`  | `let form = Form::.ctor();`       |
+| `new Button()`                  | `Button()`                        |
+| `new Button { Text = "OK" }`    | `Button { Text: "OK" }`           |
+| `using var form = new Form();`  | `let form = Form();`              |
 | `Math.Max(3, 5)`                | `Math::Max(3, 5)`                 |
 | `Math.PI`                       | `Math::PI`                        |
 | `text.Length`                   | `text.get_Length()`               |
@@ -31,8 +32,8 @@ fn main() {
 | `DayOfWeek.Monday`              | `DayOfWeek::Monday`               |
 | `(Button)sender`                | `sender as Button`                |
 
-- The name of constructors is `.ctor`.
-- Adelie has no properties, so use the methods with the prefix `get_` to read them, and `set_` to write them.
+- Call the type to create its value. See [Creating objects](#creating-objects).
+- Use the methods with the prefix `get_` to read properties, and `set_` to write them.
 - Use the methods with the prefix `add_` to add event handlers, and `remove_` to remove them.
 
 ```rust
@@ -41,35 +42,85 @@ use System::DateTime;
 use System::Text::StringBuilder;
 
 fn main() {
-    let text = StringBuilder::.ctor("PI = ");
+    let text = StringBuilder("PI = ");
     text.Append(System::Math::PI).set_Length(9);
     println!(text.ToString());  // PI = 3.14
     println!(text.get_Length());  // 9
 
-    let date = DateTime::.ctor(2024, 2, 29);
+    let date = DateTime(2024, 2, 29);
     println!(date.get_DayOfWeek() == DayOfWeek::Thursday);  // True
 }
 ```
 
 For overloaded methods, the one that fits the types of the arguments is chosen. If several methods fit equally well, an error is reported, so convert an argument with `as` to choose one of them.
 
+## Creating objects
+
+To create an object, write the arguments of its constructor in `( )` after the name of the type. You can also write the values of its properties in `{ }` after them. If the constructor takes no arguments, `( )` can be omitted before `{ }`.
+
+```rust
+use System::Diagnostics::ProcessStartInfo;
+use System::Text::StringBuilder;
+
+fn main() {
+    let text = StringBuilder { Capacity: 64 };
+    println!(text.get_Capacity());  // 64
+
+    let info = ProcessStartInfo("dotnet") {
+        UseShellExecute: false,
+        ArgumentList: ["--version", "-h"],
+    };
+    println!(info.get_FileName());  // dotnet
+    println!(info.get_ArgumentList().get_Count());  // 2
+}
+```
+
+The names in `{ }` can be the following. They are set in the order in which they are written, after the constructor is called.
+
+| Name                               | Value                                                                                             |
+| :--------------------------------- | :------------------------------------------------------------------------------------------------ |
+| Property or field                  | The value to set                                                                                  |
+| Read-only property of a collection | The items to add to it, in `[ ]`                                                                  |
+| Event                              | The closure to call. If you do not use the arguments of the event, they can be omitted: `\|\| ..` |
+
+Because the values can also be objects, you can write the structure of a window as it is. To use a control after that, store it in a variable first.
+
+```rust
+use System::Windows::Forms::{Application, Button, Form, Label};
+
+fn main() {
+    let label = Label { Text: "Hello" };
+    let form = Form {
+        Text: "Example",
+        Controls: [
+            label,
+            Button { Text: "Change", Top: 40, Click: || label.set_Text("Changed") },
+            Button { Text: "Close", Top: 80, Click: || Application::Exit() },
+        ],
+    };
+    Application::Run(form);
+}
+```
+
+The value of a .NET struct created without arguments, as in `Point()`, has `0`, `false` and so on in all of its fields. Structs with public fields, such as `System::Numerics::Vector2`, are created like the [structs](data-types.md#struct-types) of Adelie: write all of the fields in `{ }`.
+
 ## Corresponding types
 
 The types of the arguments and return values correspond as follows.
 
-| .NET type                            | Adelie                                                                                |
-| :----------------------------------- | :------------------------------------------------------------------------------------ |
-| `sbyte`, `short`, `int`, `long`      | `i8`, `i16`, `i32`, `i64`                                                             |
-| `byte`, `ushort`, `uint`, `ulong`    | `u8`, `u16`, `u32`, `u64`                                                             |
-| `float`, `double`                    | `f32`, `f64`                                                                          |
-| `bool`, `char`, `string`             | `bool`, `char`, `string`                                                              |
-| `T[]`, `List<T>`                     | `Vec<T>`                                                                              |
-| `(int, string)` (`ValueTuple`)       | `(i32, string)`                                                                       |
-| `ref T`, `out T`                     | `&mut T`                                                                              |
-| `in T`                               | `&T`                                                                                  |
-| Classes that implement `IDisposable` | The class for a value created with `.ctor`, and [`Shared<T>`](#shared) for the others |
-| `Action<int>`, `Func<int, string>`   | `fn(i32)`, `fn(i32) -> string`                                                        |
-| Delegates such as `EventHandler`     | The type with the same name. Closures can be passed                                   |
+| .NET type                            | Adelie                                                                                                 |
+| :----------------------------------- | :----------------------------------------------------------------------------------------------------- |
+| `sbyte`, `short`, `int`, `long`      | `i8`, `i16`, `i32`, `i64`                                                                              |
+| `byte`, `ushort`, `uint`, `ulong`    | `u8`, `u16`, `u32`, `u64`                                                                              |
+| `float`, `double`                    | `f32`, `f64`                                                                                           |
+| `bool`, `char`, `string`             | `bool`, `char`, `string`                                                                               |
+| `T[]`, `List<T>`                     | `Vec<T>`                                                                                               |
+| `(int, string)` (`ValueTuple`)       | `(i32, string)`                                                                                        |
+| `ref T`, `out T`                     | `&mut T`                                                                                               |
+| `in T`                               | `&T`                                                                                                   |
+| Classes that implement `IDisposable` | The class for a value that you [created](#creating-objects), and [`Shared<T>`](#shared) for the others |
+| `Action<int>`, `Func<int, string>`   | `fn(i32)`, `fn(i32) -> string`                                                                         |
+| Delegates such as `EventHandler`     | The type with the same name. Closures can be passed                                                    |
 
 ```rust
 use System::Int32;
@@ -107,7 +158,7 @@ use System::Collections::Generic::Dictionary;
 use System::Linq::Enumerable;
 
 fn main() {
-    let ages: Dictionary<string, i32> = Dictionary::.ctor();
+    let ages: Dictionary<string, i32> = Dictionary();
     ages.Add("penguin", 3);
     ages.Add("cat", 5);
     println!(ages.get_Item("penguin"));  // 3
@@ -122,7 +173,7 @@ To write the type arguments, add `::<..>` after the name.
 
 | C#                              | Adelie                                   |
 | :------------------------------ | :--------------------------------------- |
-| `new Dictionary<string, int>()` | `Dictionary::<string, i32>::.ctor()`     |
+| `new Dictionary<string, int>()` | `Dictionary::<string, i32>()`            |
 | `Enumerable.Empty<int>()`       | `Enumerable::Empty::<i32>()`             |
 | `list.Select(x => x * x)`       | `Enumerable::Select(&list, \|x\| x * x)` |
 
@@ -135,7 +186,7 @@ use System::Collections::Generic::Dictionary;
 struct Tags { items: Vec<string> }
 
 fn main() {
-    let tags = Dictionary::<string, Tags>::.ctor();  // compile error
+    let tags = Dictionary::<string, Tags>();  // compile error
 
     let mut tags = HashMap::new();
     tags.insert("cat", Tags { items: Vec::from(["small", "cute"]) });
@@ -186,7 +237,7 @@ You can take the elements out one by one with [`for`](control.md#for) if the typ
 use System::Collections::Generic::Dictionary;
 
 fn main() {
-    let ages = Dictionary::.ctor();
+    let ages = Dictionary();
     ages.Add("Taro", 20);
     ages.Add("Hanako", 25);
     for entry in ages {
@@ -215,7 +266,7 @@ For types that only implement `IEnumerable` without a type argument, such as `Ar
 
 ```rust
 fn main() {
-    let list = System::Collections::ArrayList::.ctor();
+    let list = System::Collections::ArrayList();
     list.Add("a");
     for text in System::Linq::Enumerable::Cast::<string>(list) {
         println!(text.len());  // 1
@@ -248,7 +299,7 @@ use System::Collections::Generic::Dictionary;
 
 fn main() {
     let mut numbers = Vec::from([1]);
-    let actions = Dictionary::.ctor();
+    let actions = Dictionary();
     actions.Add("add", || numbers.push(2));
     let first = &numbers[0];
     actions.get_Item("add")();  // compile error
@@ -290,13 +341,13 @@ fn main() {
     File::Delete("hello.txt");
 }
 fn save(path: string, text: string) {
-    let writer = StreamWriter::.ctor(path);
+    let writer = StreamWriter(path);
     writer.Write(text);
     // The file is closed here
 }
 ```
 
-A value created with `.ctor` is **owned** by the program. It is [moved](ownership.md#moving-values) instead of copied, unlike the values of the other classes, so that `Dispose` is not called while the value is still in use. To pass it to a function without moving it, use a reference such as `&StreamWriter`.
+A value that you [created](#creating-objects) is **owned** by the program. It is [moved](ownership.md#moving-values) instead of copied, unlike the values of the other classes, so that `Dispose` is not called while the value is still in use. To pass it to a function without moving it, use a reference such as `&StreamWriter`.
 
 ### Passing values to .NET
 
@@ -306,8 +357,8 @@ When you pass an owned value to a .NET method, its ownership is passed to .NET. 
 use System::IO::{MemoryStream, StreamWriter};
 
 fn main() {
-    let stream = MemoryStream::.ctor();
-    let writer = StreamWriter::.ctor(stream);
+    let stream = MemoryStream();
+    let writer = StreamWriter(stream);
     writer.Write("abc");
     writer.Flush();
     println!(stream.get_Length());  // 3
@@ -324,7 +375,7 @@ use System::IO::{File, MemoryStream};
 
 fn main() {
     let source = File::OpenRead("main.ad");
-    let copy = MemoryStream::.ctor();
+    let copy = MemoryStream();
     source.CopyTo(&copy);
     println!(copy.get_CanRead());  // True
 }
@@ -356,9 +407,8 @@ struct Counter {
 }
 impl Counter {
     fn new() -> Counter {
-        let form = Form::.ctor();
-        let label = Label::.ctor();
-        form.get_Controls().Add(label);
+        let label = Label();
+        let form = Form { Controls: [label] };
         Counter { form, label: Shared::new(&label), count: 0 }
     }
     fn increment(&mut self) {
@@ -377,7 +427,7 @@ If you use a `Shared<T>` value after `Dispose` was called, many methods throw a 
 - .NET collections such as `Dictionary` do not call `Dispose` for their values. `Vec` does.
 - You cannot pass a `Vec` of owned values to the generic methods of .NET, such as `Enumerable::Select`. Use a `for` loop, or a `Vec` of `Shared<T>`.
 - .NET does not call `Dispose` for some of the values it receives, such as the font passed to `set_Font`, and a button removed with `Controls.Remove`. They are released by the garbage collector at some point. To release them earlier, call `Dispose()` yourself.
-- To pass a closure that creates such a value to .NET, give up the ownership, as in `|| Shared::leak(MemoryStream::.ctor())`.
+- To pass a closure that creates such a value to .NET, give up the ownership, as in `|| Shared::leak(MemoryStream())`.
 
 ## Exceptions
 

@@ -10,16 +10,16 @@ mod area {
 }
 
 fn main() {
-    let mut circle = Circle::.ctor(2);
+    let mut circle = Circle(2);
     println!(circle.Area());
     println!(circle.Name);
     circle.Name = "renamed";
     println!((circle as Shape).Describe());
     println!((circle as IShape).Area());
-    println!(area::total(circle, Circle::.ctor(1)));
+    println!(area::total(circle, Circle(1)));
     println!(Shape::Kinds);
 
-    let mut v = Vector::.ctor(1, 2);
+    let mut v = Vector(1, 2);
     v.Scale(3);
     v.X += 1;
     println!("{} {}", v.X, v.Y);
@@ -33,5 +33,5 @@ fn main() {
     twice(7);
 
     // `Test-Shapes.dll`が使っている、別のdll
-    println!(circle.Scaled(Base::Ratio::.ctor(10)));
+    println!(circle.Scaled(Base::Ratio(10)));
 }

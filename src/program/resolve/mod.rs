@@ -25,7 +25,7 @@ use crate::program::resolve::resolver::{Resolver, find_own_item};
 use crate::program::traits::TraitDef;
 use crate::program::types::{RRType, Type};
 use crate::standard::{STD_MODULE, is_std};
-use crate::syntax::ast::Path;
+use crate::syntax::ast::{CONSTRUCTOR, Path};
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -85,8 +85,8 @@ impl Def<'_> {
             (Def::LibraryType(l), Def::LibraryType(r)) => l == r,
             (Def::LibraryFn(l, lname), Def::LibraryFn(r, rname)) => l == r && lname == rname,
             (Def::StaticField(l), Def::StaticField(r)) => l == r,
-            (Def::Trait(l), Def::Trait(r)) => Rc::ptr_eq(l, r),
-            (Def::Alias(l), Def::Alias(r)) => Rc::ptr_eq(l, r),
+            (Def::Trait(l), Def::Trait(r)) => std::ptr::addr_eq(Rc::as_ptr(l), Rc::as_ptr(r)),
+            (Def::Alias(l), Def::Alias(r)) => std::ptr::addr_eq(Rc::as_ptr(l), Rc::as_ptr(r)),
             _ => false,
         }
     }
@@ -220,7 +220,7 @@ impl<'a> Found<'a> {
     }
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 enum Cause {
     /// パスの最後の名前が見つからない。型の中を探した場合は、その型の名前
     NotFound(Option<String>),
@@ -236,13 +236,23 @@ enum Cause {
     Cyclic,
 }
 
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct ResolveError {
     cause: Cause,
     help: Option<String>,
 }
 
 impl ResolveError {
+    /// どこにもない名前で、案内することもないか。型の中を探した場合は含まない
+    pub fn is_unknown_name(&self) -> bool {
+        self.cause == Cause::NotFound(None) && self.help.is_none()
+    }
+
+    /// 名前を使えない理由か、使う方法が分かっているか
+    pub fn is_helpful(&self) -> bool {
+        self.help.is_some() || !matches!(self.cause, Cause::NotFound(_))
+    }
+
     /// `not_found`は、パスの最後の名前が見つからない場合のエラーを報告する関数
     #[track_caller]
     pub fn report(self, at: Location, not_found: impl FnOnce(Location, Option<String>)) {
@@ -323,6 +333,29 @@ impl<'a> Program<'a> {
                     .or_else(|| self.explain_missing_library(&path.segments))
                     .or_else(|| self.suggest_nested_class(path.name())),
             }
+        })
+    }
+
+    /// `path`が指すものがあるか。見えないものや、1つに決まらないものも含む
+    pub fn has_name(&self, path: &Path, kind: NameKind) -> bool {
+        !matches!(self.lookup(path, kind), Err((Cause::NotFound(_), _)))
+    }
+
+    /// `path`が、.NETのクラスか構造体か、その別名の場合は、コンストラクタを指すパス。
+    /// 使えない型の場合も、その理由を、コンストラクタを探す時に報告する
+    pub fn constructor_path(&self, path: &Path) -> Option<Path> {
+        if path.base.is_some() {
+            return None;
+        }
+        let mut resolver = Resolver::new(self);
+        let is_foreign = match resolver.resolve(path, NameKind::Type) {
+            Ok(found) => resolver.is_foreign_type(&found.def),
+            Err(cause) => matches!(cause, Cause::Other(_)),
+        };
+        is_foreign.then(|| {
+            let mut path = path.clone();
+            path.segments.push(CONSTRUCTOR.to_string());
+            path
         })
     }
 

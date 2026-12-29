@@ -298,11 +298,11 @@ use std::thread;
 use System::Text::StringBuilder;
 
 fn main() {
-    let shared = StringBuilder::.ctor();
+    let shared = StringBuilder();
     thread::spawn(|| { shared.Append("a"); });  // compile error
 
     let handle = thread::spawn(|| {
-        let text = StringBuilder::.ctor();
+        let text = StringBuilder();
         text.Append("a");
         text.ToString()
     });
@@ -321,7 +321,7 @@ struct Log { text: StringBuilder }
 impl Send for Log {}
 
 fn main() {
-    let log = Log { text: StringBuilder::.ctor() };
+    let log = Log { text: StringBuilder() };
     thread::spawn(|| { log.text.Append("a"); }).join().unwrap();
 }
 ```
@@ -520,7 +520,7 @@ impl Eq for DateTime {
     fn eq(&self, other: &Self) -> bool { self.Equals(*other) }
 }
 fn main() {
-    let date = DateTime::.ctor(2020, 1, 1);
+    let date = DateTime(2020, 1, 1);
     println!(date == date.AddDays(0.0));  // True
 }
 ```

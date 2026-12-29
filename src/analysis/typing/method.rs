@@ -1,7 +1,9 @@
 //! メソッドの呼び出し
 
 use crate::analysis::typing::call::{is_callable, specify_type_args, typing_args};
-use crate::analysis::typing::closure::{infer_closures, infer_default_delegate};
+use crate::analysis::typing::closure::{
+    delegate_signature, infer_closures, infer_default_delegate,
+};
 use crate::analysis::typing::infer::{check_known, type_inference, type_inference_both};
 use crate::analysis::typing::try_op::Fallible;
 use crate::analysis::typing::{declare_temporary, typing};
@@ -9,11 +11,11 @@ use crate::error::{Result, e0000, e0012, e0014, e0029, e0031};
 use crate::program::Program;
 use crate::program::callee::{Callee, CalleeCell, DELEGATE_METHOD, Derefs};
 use crate::program::member::VEC_METHODS;
-use crate::program::object::SymbolTable;
+use crate::program::object::{Object, SymbolTable, ignored_name};
 use crate::program::resolve::wrong_arity;
 use crate::program::traits::StdTrait;
 use crate::program::types::{Float, FnKind, Numeric, RRType, RefKind, Type};
-use crate::syntax::ast::{Access, Node, Path};
+use crate::syntax::ast::{Access, Node, NodeKind, Path};
 use crate::syntax::token::Token;
 use std::cell::RefCell;
 
@@ -327,11 +329,43 @@ fn typing_candidates(
         ident, generics, ..
     } = method;
     let candidates = specify_type_args(p.at(token), ident, candidates, generics)?;
+    if ident.starts_with("add_")
+        && let ([event], [handler]) = (&candidates[..], &args[..])
+    {
+        complete_handler(p, event, handler);
+    }
     let func = callee
         .borrow_mut()
         .insert(typing_args(token, st, p, ident, candidates, args)?)
         .clone();
     Ok(func.result_type())
+}
+
+/// .NETのイベントに加えるクロージャは、引数を使わない場合に、`|| ..`と書ける。省略した仮引数を、`event`に合わせて加える
+fn complete_handler(p: &Program, event: &Callee, handler: &Node) {
+    let NodeKind::Lambda { name } = &handler.kind else {
+        return;
+    };
+    let closure = p.find_closure(name);
+    let Type::Closure(params, rettype) = closure.ty.get_type() else {
+        return;
+    };
+    if !event.is_foreign() || !params.is_empty() {
+        return;
+    }
+    let Some(Ok(delegate)) = (event.params.first()).map(|ty| delegate_signature(p, &ty.get_type()))
+    else {
+        return;
+    };
+    let params = (1..=delegate.params.len())
+        .map(|offset| {
+            let ty = RRType::new(Type::Unknown);
+            let param = Object::new_param(ignored_name(), offset, ty.clone(), false);
+            closure.func.symbol_table.borrow_mut().push(param);
+            ty
+        })
+        .collect();
+    closure.ty.set_type(Type::Closure(params, rettype));
 }
 
 /// 型の決まっていない数値リテラルのメソッドを呼び出す場合の、候補。

@@ -384,12 +384,16 @@ pub(super) fn typing_path(
             if let Def::Constructor(..) = def {
                 find_constructor(at, p, path, &def, Some(Delimiter::Parenthesis))?;
             }
+            let segments = match &path.segments[..] {
+                [ty @ .., _] if path.is_constructor() => ty,
+                segments => segments,
+            };
             let func = function_value(p, path, &def)
                 .ok_or_else(|| e0007(at, path.name()))?
                 .map_err(|kind| {
                     e0000(
                         at,
-                        &format!("cannot use the {kind} `{}` as a value", path.name()),
+                        &format!("cannot use the {kind} `{}` as a value", path.shown_name()),
                     );
                     let params = match &def {
                         Def::LangFn(LangType::Vec) => "",
@@ -397,7 +401,7 @@ pub(super) fn typing_path(
                     };
                     at.help(&format!(
                         "call it in a closure, such as `|{params}| {}({params})`",
-                        path.segments.join("::")
+                        segments.join("::")
                     ));
                 })?;
             // `enum`の値の後ろに書いた型引数は、型のものなので、`function_value`で使っている

@@ -342,6 +342,7 @@ pub fn new_function_call_node<'a>(path: Path, args: Vec<Node<'a>>, token: &'a [T
 pub fn new_struct_expr_node<'a>(
     obj: Rc<RefCell<Object>>,
     path: Path,
+    args: Option<Vec<Node<'a>>>,
     names: Vec<FieldName<'a>>,
     values: Vec<Node<'a>>,
     base: Option<Node<'a>>,
@@ -357,6 +358,7 @@ pub fn new_struct_expr_node<'a>(
         kind: NodeKind::Struct {
             obj,
             path,
+            args,
             names,
             values,
             base,

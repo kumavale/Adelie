@@ -61,6 +61,7 @@ e2e_tests! {
     deep_stack,
     derive,
     disposable,
+    dotnet_object,
     drop,
     drop_containers,
     drop_exception,
@@ -1084,7 +1085,7 @@ fn panic_messages() {
         );
     }
     // 数値は、地域の設定に関係なく、同じ形で表示する
-    let culture = "let culture = System::Globalization::CultureInfo::.ctor(\"\"); \
+    let culture = "let culture = System::Globalization::CultureInfo(\"\"); \
         culture.get_NumberFormat().set_NumberDecimalSeparator(\",\"); \
         System::Globalization::CultureInfo::set_CurrentCulture(culture);\n    ";
     check_panic_at(

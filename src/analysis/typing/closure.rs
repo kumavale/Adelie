@@ -123,14 +123,8 @@ pub(super) fn infer_closures(p: &Program) {
 /// 関数かクロージャの、本体の型検査をする。本体の値の型を返す
 pub(super) fn infer_body(p: &Program, func: &Function) -> Result<RRType> {
     func.symbol_table.borrow_mut().clear_local();
-    let rettype = p.with_body(|| {
-        typing(
-            func.statements.clone(),
-            &func.symbol_table,
-            p,
-            Access::Value,
-        )
-    })?;
+    let body = func.statements.borrow().clone();
+    let rettype = p.with_body(|| typing(body, &func.symbol_table, p, Access::Value))?;
     // 暗黙の戻り値の型推論
     type_inference_both(p, &func.rettype, &rettype);
     Ok(rettype)

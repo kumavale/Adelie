@@ -3,6 +3,7 @@
 //! 定数には、コンパイルする時に値が決まる、リテラル、演算子、他の定数と、それらを入れた配列や構造体などを書ける。
 //! 計算の結果が型の範囲に入らない場合は、値が変わってしまう前に、エラーにする
 
+use crate::analysis::object::created_with;
 use crate::error::{Location, e0000, e0030};
 use crate::program::Program;
 use crate::program::constant::ConstantValue;
@@ -60,6 +61,11 @@ fn visit<'a>(
     match &node.kind {
         NodeKind::Integer { .. } | NodeKind::Float { .. } | NodeKind::String { .. } => true,
         NodeKind::Array { items, .. } | NodeKind::Tuple { items } => visit_all(&mut items.iter()),
+        NodeKind::Struct {
+            obj, path, names, ..
+        } if created_with(p, path, &obj.borrow().ty.get_type(), names).is_some() => {
+            report(p, node.token, "create a .NET object", kind)
+        }
         NodeKind::Struct { values, .. } => visit_all(&mut values.iter()),
         NodeKind::Repeat { value: expr, .. }
         | NodeKind::Cast { expr, .. }

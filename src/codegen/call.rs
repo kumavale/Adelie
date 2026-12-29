@@ -325,7 +325,9 @@ pub(super) fn gen_il_call(
     check_explicit_drop(p, token, &callee)?;
     check_callee(p.at(token), p, &mut callee)?;
     gen_il_args(token, p, &callee, args, 0)?;
-    if callee.is_ctor {
+    if let Some(ty) = zeroed_type(p, &callee) {
+        push_il_call_runtime(p.at(token), p, "zeroed", &[ty])?;
+    } else if callee.is_ctor {
         let owner = callee.owner.as_ref().unwrap().to_il_owner();
         p.push_il(Inst::Newobj(IlMethod {
             params: callee.to_il_params(),
@@ -339,6 +341,17 @@ pub(super) fn gen_il_call(
         push_il_static(p, Inst::Call, &callee);
     }
     Ok(gen_il_result(p, &callee, callee.returns_value()))
+}
+
+/// `callee`が、引数のないコンストラクタを宣言していない.NETの構造体の値を、引数を書かずに作る場合は、その型
+fn zeroed_type<'c>(p: &Program, callee: &'c Callee) -> Option<&'c Type> {
+    let owner = callee.owner.as_ref()?;
+    let is_zeroed = callee.is_ctor
+        && callee.params.is_empty()
+        && owner.is_valuetype()
+        && callee.function.is_none()
+        && !p.library().ok()?.declares_empty_constructor(owner);
+    is_zeroed.then_some(owner)
 }
 
 /// 標準ライブラリの`rt`にある関数を呼び出す。`type_args`は、関数の型引数

@@ -487,7 +487,7 @@ impl<'a> Parser<'a> {
             let token = body.token;
             body = new_block_node(prologue.into_iter().chain([body]).collect(), token);
         }
-        func.statements = body;
+        func.statements = RefCell::new(body);
         (func, captures)
     }
 

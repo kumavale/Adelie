@@ -41,7 +41,7 @@ struct Pending<'a> {
 impl<'a> Pending<'a> {
     /// 書けない式がある場合は`None`
     fn new(p: &Program<'a>, func: Rc<Function<'a>>, kind: ConstantKind) -> Option<Self> {
-        let dependencies = find_dependencies(p, &func.statements, kind)?;
+        let dependencies = find_dependencies(p, &func.statements.borrow(), kind)?;
         Some(Pending {
             func,
             kind,
@@ -192,7 +192,7 @@ fn calculate<'a>(
     let il_func = within_function(p, func, || {
         check_function(p, func).and_then(|()| gen_function(p, func, String::new()))
     })?;
-    let (_, value) = evaluate(p, &func.statements)?;
+    let (_, value) = evaluate(p, &func.statements.borrow())?;
     let ty = func.rettype.get_type();
     if p.needs_drop(&ty) != NeedsDrop::No {
         let at = p.at(func.token);

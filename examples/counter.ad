@@ -31,17 +31,17 @@ impl Counter {
 fn main() {
     Application::EnableVisualStyles();
 
-    let form = Form::.ctor();
+    let form = Form();
     form.set_Text("Counter");
-    form.set_ClientSize(Size::.ctor(300, 180));
+    form.set_ClientSize(Size(300, 180));
     form.set_FormBorderStyle(FormBorderStyle::FixedSingle);
     form.set_MaximizeBox(false);
 
-    let label = Label::.ctor();
+    let label = Label();
     label.set_Text("0");
     label.set_TextAlign(ContentAlignment::MiddleCenter);
-    label.set_Size(Size::.ctor(300, 110));
-    label.set_Font(Font::.ctor("Segoe UI", 40.0));
+    label.set_Size(Size(300, 110));
+    label.set_Font(Font("Segoe UI", 40.0));
     form.get_Controls().Add(label);
 
     // The closures share `counter` and `label` with each other
@@ -59,10 +59,10 @@ fn main() {
 }
 
 fn button(text: string, x: i32, on_click: fn()) -> Button {
-    let button = Button::.ctor();
+    let button = Button();
     button.set_Text(text);
-    button.set_Location(Point::.ctor(x, 125));
-    button.set_Size(Size::.ctor(80, 36));
+    button.set_Location(Point(x, 125));
+    button.set_Size(Size(80, 36));
     button.add_Click(|sender, e| on_click());
     button
 }

@@ -29,7 +29,7 @@ fn files() {
     let path = Path::GetTempFileName();
     write(path, "hello");
     assert_eq!("hello", File::ReadAllText(path));
-    let reader = StreamReader::.ctor(path);
+    let reader = StreamReader(path);
     assert_eq!("hello", reader.ReadLine());
     drop(reader);
     // 閉じていないファイルは、もう一度開けない
@@ -39,11 +39,11 @@ fn files() {
     assert!(!File::Exists(path));
 }
 fn write(path: string, text: string) {
-    let writer = StreamWriter::.ctor(path);
+    let writer = StreamWriter(path);
     writer.Write(text);
 }
 fn first_line(path: string) -> Option<string> {
-    let reader = StreamReader::.ctor(path);
+    let reader = StreamReader(path);
     while !reader.get_EndOfStream() {
         return Some(reader.ReadLine());
     }
@@ -51,21 +51,21 @@ fn first_line(path: string) -> Option<string> {
 }
 
 fn scopes() {
-    let a = MemoryStream::.ctor();
+    let a = MemoryStream();
     let shared_a = Shared::new(&a);
     let shared_b;
     {
-        let b = MemoryStream::.ctor();
+        let b = MemoryStream();
         shared_b = Shared::new(&b);
         assert!(is_open(shared_b));
     }
     assert!(!is_open(shared_b));
     assert!(is_open(shared_a));
-    assert!(MemoryStream::.ctor().get_CanRead());
+    assert!(MemoryStream().get_CanRead());
 
     let mut all = Vec::new();
     for i in 0..<4 {
-        let stream = MemoryStream::.ctor();
+        let stream = MemoryStream();
         all.push(Shared::new(&stream));
         if i == 1 { continue; }
         if i == 2 { break; }
@@ -79,7 +79,7 @@ fn scopes() {
 struct Pair { a: MemoryStream, b: MemoryStream }
 
 fn moves() {
-    let a = MemoryStream::.ctor();
+    let a = MemoryStream();
     let shared = Shared::new(&a);
     assert_eq!(0i64, length(&a));
     let b = a;
@@ -97,13 +97,13 @@ fn moves() {
     drop(rest);
     assert!(!is_open(b));
 }
-fn create() -> MemoryStream { MemoryStream::.ctor() }
+fn create() -> MemoryStream { MemoryStream() }
 fn length(stream: &MemoryStream) -> i64 { stream.get_Length() }
 fn consume(stream: MemoryStream) -> i64 { stream.get_Length() }
 
 /// .NETから受け取った値は、所有していないので、`Dispose`を呼び出さない
 fn not_owned() {
-    let writer = StreamWriter::.ctor(MemoryStream::.ctor());
+    let writer = StreamWriter(MemoryStream());
     {
         let stream: Shared<Stream> = writer.get_BaseStream();
         assert!(stream.get_CanRead());
@@ -119,8 +119,8 @@ fn not_owned() {
 
 /// .NETに渡した値は、受け取った側が`Dispose`を呼び出す
 fn hand_over() {
-    let stream = MemoryStream::.ctor();
-    let writer = StreamWriter::.ctor(stream);
+    let stream = MemoryStream();
+    let writer = StreamWriter(stream);
     writer.Write("abc");
     writer.Flush();
     // 渡した後も使える
@@ -129,7 +129,7 @@ fn hand_over() {
     assert!(!stream.get_CanRead());
 
     // 参照を渡した場合は、所有権は移らない
-    let stream = MemoryStream::.ctor();
+    let stream = MemoryStream();
     let source = create();
     source.CopyTo(&stream);
     let shared = Shared::new(&stream);
@@ -148,7 +148,7 @@ fn hand_over() {
     assert!(is_open(shared));
 }
 fn pass_if(condition: bool) -> Shared<MemoryStream> {
-    let stream = MemoryStream::.ctor();
+    let stream = MemoryStream();
     if condition { create().CopyTo(stream); }
     assert!(stream.get_CanRead());
     Shared::new(&stream)
@@ -235,7 +235,7 @@ fn containers() {
     assert!(!is_open(shared));
 
     // .NETのコレクションは、値を所有しない
-    let map = System::Collections::Generic::Dictionary::<string, MemoryStream>::.ctor();
+    let map = System::Collections::Generic::Dictionary::<string, MemoryStream>();
     let stream = create();
     map.Add("a", stream);
     map.Add("b", create());
@@ -292,14 +292,14 @@ fn closures() {
     for stream in all { assert!(!is_open(stream)); }
 
     // 作った値を.NETに返す
-    let lazy = System::Lazy::<MemoryStream>::.ctor(|| Shared::leak(create()));
+    let lazy = System::Lazy::<MemoryStream>(|| Shared::leak(create()));
     assert!(lazy.get_Value().get_CanRead());
 }
 
 fn exceptions() {
     let path = Path::GetTempFileName();
     let result = catch(|| {
-        let writer = StreamWriter::.ctor(path);
+        let writer = StreamWriter(path);
         writer.Write("before");
         System::Int32::Parse("x")
     });
@@ -367,7 +367,7 @@ fn traits() {
 }
 
 fn iterators() {
-    let items = System::Collections::Concurrent::BlockingCollection::<i32>::.ctor();
+    let items = System::Collections::Concurrent::BlockingCollection::<i32>();
     items.Add(1);
     items.Add(2);
     let mut sum = 0;

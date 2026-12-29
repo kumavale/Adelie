@@ -217,16 +217,16 @@ impl Send for SecureServer {}
 /// 信頼できない証明書のサーバーには、要求を送らない
 fn certificate() {
     let key = RSA::Create(2048);
-    let request = CertificateRequest::.ctor("CN=localhost", key, HashAlgorithmName::get_SHA256(), RSASignaturePadding::get_Pkcs1());
+    let request = CertificateRequest("CN=localhost", key, HashAlgorithmName::get_SHA256(), RSASignaturePadding::get_Pkcs1());
     let now = DateTimeOffset::get_UtcNow();
     let created = request.CreateSelfSigned(now.AddDays(-1.0), now.AddDays(1.0));
-    let certificate = X509Certificate2::.ctor(created.Export(X509ContentType::Pfx, ""), "");
-    let listener = TcpListener::.ctor(IPAddress::Loopback, 0);
+    let certificate = X509Certificate2(created.Export(X509ContentType::Pfx, ""), "");
+    let listener = TcpListener(IPAddress::Loopback, 0);
     listener.Start();
     let port = (listener.get_LocalEndpoint() as IPEndPoint).get_Port();
     let server = SecureServer { listener: Shared::new(&listener), certificate: Shared::new(&certificate) };
     let received = Task::Run(|| {
-        let stream = SslStream::.ctor(server.listener.AcceptTcpClient().GetStream());
+        let stream = SslStream(server.listener.AcceptTcpClient().GetStream());
         // 相手が接続を切ると、例外になるか、0バイトを受け取る
         std::exception::catch(|| {
             stream.AuthenticateAsServer(server.certificate);

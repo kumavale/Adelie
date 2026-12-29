@@ -182,10 +182,6 @@ pub(super) fn typing_struct(
             || ty.get_type().dotnet_name().is_some()
         {
             e0000(p.at(token), &format!("`{}` is not a struct", ty.get_type()));
-            p.at(token).help(&format!(
-                "call the constructor: `{}::.ctor(..)`",
-                ty.get_type()
-            ));
         } else {
             e0016(p.at(token), &remove_seq(&obj.borrow().name));
         }

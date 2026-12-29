@@ -734,6 +734,10 @@ msgid "[Arrays](data-types.md#array-type) are moved even if their elements are `
 msgstr "[配列](data-types.md#配列型)は、要素が`Copy`の場合も移動します。"
 
 #: src/syntax/syntax.md
+msgid "[.NET objects](dotnet-library.md#creating-objects) are created with `Type(..)` or `Type { .. }`, where the type is called like a function. They have no function `new`."
+msgstr "[.NETのオブジェクト](dotnet-library.md#オブジェクトの作成)は、型を関数のように呼び出して、`Type(..)`や`Type { .. }`で作ります。関数`new`はありません。"
+
+#: src/syntax/syntax.md
 msgid "The memory is managed by the garbage collector of .NET."
 msgstr "メモリの管理は、.NETのガベージコレクションが行います。"
 
@@ -1976,6 +1980,7 @@ msgid "If you do not need the value, write `_` instead of the name, or start the
 msgstr "値が不要な場合は、名前の代わりに`_`を書くか、名前を`_`で始めます。"
 
 #: src/syntax/variable.md
+#: src/syntax/dotnet-library.md
 msgid "\"Hello\""
 msgstr "\"Hello\""
 
@@ -5372,6 +5377,7 @@ msgid "// Square the even numbers from 0 to 9, and put them in a `Vec`\n"
 msgstr "// 0から9までの偶数を2乗して、`Vec`に入れる\n"
 
 #: src/syntax/iterator.md
+#: src/syntax/dotnet-library.md
 msgid "// 64\n"
 msgstr "// 64\n"
 
@@ -6079,12 +6085,20 @@ msgid "`using var form = new Form();`"
 msgstr "`using var form = new Form();`"
 
 #: src/syntax/dotnet-library.md
-msgid "`let form = Form::.ctor();`"
-msgstr "`let form = Form::.ctor();`"
+msgid "`let form = Form();`"
+msgstr "`let form = Form();`"
 
 #: src/syntax/dotnet-library.md
-msgid "`Button::.ctor()`"
-msgstr "`Button::.ctor()`"
+msgid "`Button()`"
+msgstr "`Button()`"
+
+#: src/syntax/dotnet-library.md
+msgid "`new Button { Text = \"OK\" }`"
+msgstr "`new Button { Text = \"OK\" }`"
+
+#: src/syntax/dotnet-library.md
+msgid "`Button { Text: \"OK\" }`"
+msgstr "`Button { Text: \"OK\" }`"
 
 #: src/syntax/dotnet-library.md
 msgid "`Math.Max(3, 5)`"
@@ -6143,12 +6157,12 @@ msgid "`sender as Button`"
 msgstr "`sender as Button`"
 
 #: src/syntax/dotnet-library.md
-msgid "The name of constructors is `.ctor`."
-msgstr "コンストラクタの名前は`.ctor`です。"
+msgid "Call the type to create its value. See [Creating objects](#creating-objects)."
+msgstr "値を作るには、型を呼び出します。[オブジェクトの作成](#オブジェクトの作成)で説明しています。"
 
 #: src/syntax/dotnet-library.md
-msgid "Adelie has no properties, so use the methods with the prefix `get_` to read them, and `set_` to write them."
-msgstr "Adelieには「プロパティ」がないため、値を読む時は`get_`、書く時は`set_`を付けたメソッドを使います。"
+msgid "Use the methods with the prefix `get_` to read properties, and `set_` to write them."
+msgstr "プロパティを読み取るには`get_`、書き込むには`set_`を付けたメソッドを使います。"
 
 #: src/syntax/dotnet-library.md
 msgid "Use the methods with the prefix `add_` to add event handlers, and `remove_` to remove them."
@@ -6165,6 +6179,90 @@ msgstr "// PI = 3.14\n"
 #: src/syntax/dotnet-library.md
 msgid "For overloaded methods, the one that fits the types of the arguments is chosen. If several methods fit equally well, an error is reported, so convert an argument with `as` to choose one of them."
 msgstr "オーバーロードされたメソッドは、引数の型に合うものが選ばれます。同じくらい合うメソッドが複数ある場合はエラーになるので、引数を`as`で変換して、どれを呼び出すのかを選んでください。"
+
+#: src/syntax/dotnet-library.md
+msgid "Creating objects"
+msgstr "オブジェクトの作成"
+
+#: src/syntax/dotnet-library.md
+msgid "To create an object, write the arguments of its constructor in `( )` after the name of the type. You can also write the values of its properties in `{ }` after them. If the constructor takes no arguments, `( )` can be omitted before `{ }`."
+msgstr "オブジェクトを作るには、型の名前の後ろの`( )`に、コンストラクタの引数を書きます。その後ろの`{ }`に、プロパティの値も書けます。コンストラクタに引数がない場合は、`{ }`の前の`( )`を省略できます。"
+
+#: src/syntax/dotnet-library.md
+msgid "\"dotnet\""
+msgstr "\"dotnet\""
+
+#: src/syntax/dotnet-library.md
+msgid "\"--version\""
+msgstr "\"--version\""
+
+#: src/syntax/dotnet-library.md
+msgid "\"-h\""
+msgstr "\"-h\""
+
+#: src/syntax/dotnet-library.md
+msgid "// dotnet\n"
+msgstr "// dotnet\n"
+
+#: src/syntax/dotnet-library.md
+msgid "The names in `{ }` can be the following. They are set in the order in which they are written, after the constructor is called."
+msgstr "`{ }`には、次の名前を書けます。コンストラクタを呼び出した後で、書いた順番に設定します。"
+
+#: src/syntax/dotnet-library.md
+msgid "Name"
+msgstr "名前"
+
+#: src/syntax/dotnet-library.md
+msgid "Value"
+msgstr "値"
+
+#: src/syntax/dotnet-library.md
+msgid "Property or field"
+msgstr "プロパティかフィールド"
+
+#: src/syntax/dotnet-library.md
+msgid "The value to set"
+msgstr "設定する値"
+
+#: src/syntax/dotnet-library.md
+msgid "Read-only property of a collection"
+msgstr "書き込めない、コレクションのプロパティ"
+
+#: src/syntax/dotnet-library.md
+msgid "The items to add to it, in `[ ]`"
+msgstr "`[ ]`で囲んだ、追加する要素"
+
+#: src/syntax/dotnet-library.md
+msgid "Event"
+msgstr "イベント"
+
+#: src/syntax/dotnet-library.md
+msgid "The closure to call. If you do not use the arguments of the event, they can be omitted: `\\|\\| ..`"
+msgstr "呼び出すクロージャ。イベントの引数を使わない場合は、`\\|\\| ..`のように省略できます"
+
+#: src/syntax/dotnet-library.md
+msgid "Because the values can also be objects, you can write the structure of a window as it is. To use a control after that, store it in a variable first."
+msgstr "値にもオブジェクトを書けるので、ウィンドウの構造をそのまま書けます。部品を後で使う場合は、先に変数に入れます。"
+
+#: src/syntax/dotnet-library.md
+msgid "\"Example\""
+msgstr "\"Example\""
+
+#: src/syntax/dotnet-library.md
+msgid "\"Change\""
+msgstr "\"Change\""
+
+#: src/syntax/dotnet-library.md
+msgid "\"Changed\""
+msgstr "\"Changed\""
+
+#: src/syntax/dotnet-library.md
+msgid "\"Close\""
+msgstr "\"Close\""
+
+#: src/syntax/dotnet-library.md
+msgid "The value of a .NET struct created without arguments, as in `Point()`, has `0`, `false` and so on in all of its fields. Structs with public fields, such as `System::Numerics::Vector2`, are created like the [structs](data-types.md#struct-types) of Adelie: write all of the fields in `{ }`."
+msgstr "`Point()`のように、引数を書かずに作った.NETの構造体の値は、全てのフィールドが`0`や`false`などになります。`System::Numerics::Vector2`のような、公開されているフィールドのある構造体は、Adelieの[構造体](data-types.md#構造体型)と同じように、`{ }`に全てのフィールドを書いて作ります。"
 
 #: src/syntax/dotnet-library.md
 msgid "Corresponding types"
@@ -6239,8 +6337,8 @@ msgid "Classes that implement `IDisposable`"
 msgstr "`IDisposable`を実装しているクラス"
 
 #: src/syntax/dotnet-library.md
-msgid "The class for a value created with `.ctor`, and [`Shared<T>`](#shared) for the others"
-msgstr "`.ctor`で作った値はそのクラス、それ以外は[`Shared<T>`](#shared)"
+msgid "The class for a value that you [created](#creating-objects), and [`Shared<T>`](#shared) for the others"
+msgstr "[作った](#オブジェクトの作成)値はそのクラス、それ以外は[`Shared<T>`](#shared)"
 
 #: src/syntax/dotnet-library.md
 msgid "The type with the same name. Closures can be passed"
@@ -6307,8 +6405,8 @@ msgid "`new Dictionary<string, int>()`"
 msgstr "`new Dictionary<string, int>()`"
 
 #: src/syntax/dotnet-library.md
-msgid "`Dictionary::<string, i32>::.ctor()`"
-msgstr "`Dictionary::<string, i32>::.ctor()`"
+msgid "`Dictionary::<string, i32>()`"
+msgstr "`Dictionary::<string, i32>()`"
 
 #: src/syntax/dotnet-library.md
 msgid "`Enumerable.Empty<int>()`"
@@ -6461,8 +6559,8 @@ msgid "// The file is closed here\n"
 msgstr "// ここでファイルが閉じられる\n"
 
 #: src/syntax/dotnet-library.md
-msgid "A value created with `.ctor` is **owned** by the program. It is [moved](ownership.md#moving-values) instead of copied, unlike the values of the other classes, so that `Dispose` is not called while the value is still in use. To pass it to a function without moving it, use a reference such as `&StreamWriter`."
-msgstr "`.ctor`で作った値は、プログラムが**所有**します。使っている間に`Dispose`が呼び出されないように、他のクラスの値とは違い、コピーではなく[移動](ownership.md#値の移動)します。移動せずに関数に渡すには、`&StreamWriter`のような参照を使います。"
+msgid "A value that you [created](#creating-objects) is **owned** by the program. It is [moved](ownership.md#moving-values) instead of copied, unlike the values of the other classes, so that `Dispose` is not called while the value is still in use. To pass it to a function without moving it, use a reference such as `&StreamWriter`."
+msgstr "[作った](#オブジェクトの作成)値は、プログラムが**所有**します。使っている間に`Dispose`が呼び出されないように、他のクラスの値とは違い、コピーではなく[移動](ownership.md#値の移動)します。移動せずに関数に渡すには、`&StreamWriter`のような参照を使います。"
 
 #: src/syntax/dotnet-library.md
 msgid "Passing values to .NET"
@@ -6533,8 +6631,8 @@ msgid ".NET does not call `Dispose` for some of the values it receives, such as 
 msgstr "`set_Font`に渡したフォントや、`Controls.Remove`で取り除いたボタンのように、.NETが受け取った値の`Dispose`を呼び出さないこともあります。それらは、いつかガベージコレクションによって解放されます。早く解放したい場合は、自分で`Dispose()`を呼び出してください。"
 
 #: src/syntax/dotnet-library.md
-msgid "To pass a closure that creates such a value to .NET, give up the ownership, as in `|| Shared::leak(MemoryStream::.ctor())`."
-msgstr "値を作るクロージャを.NETに渡す場合は、`|| Shared::leak(MemoryStream::.ctor())`のように、所有権を手放してください。"
+msgid "To pass a closure that creates such a value to .NET, give up the ownership, as in `|| Shared::leak(MemoryStream())`."
+msgstr "値を作るクロージャを.NETに渡す場合は、`|| Shared::leak(MemoryStream())`のように、所有権を手放してください。"
 
 #: src/syntax/dotnet-library.md
 msgid "Exceptions"
@@ -6970,12 +7068,8 @@ msgid "This is a counter application that uses Windows Forms. The buttons increa
 msgstr "Windows Formsを使用したカウンターアプリです。ボタンで数を増減し、正の数は緑、負の数は赤で表示します。Windowsでのみ動作します。`adelie build`で作った`.exe`ファイルは、ダブルクリックで起動できます。"
 
 #: src/sample/windows-forms-application.md
-msgid "Adelie does not support properties, so add the prefix `set_` or `get_` to use them. To add an event handler, use the prefix `add_`."
-msgstr "Adelieでは「プロパティ」をサポートしていないため、プロパティを使用する際には「`set_`」または「`get_`」を接頭辞にする必要があります。また、イベントハンドラの追加には「`add_`」を接頭辞にします。"
-
-#: src/sample/windows-forms-application.md
-msgid "`.ctor()` is a special name that calls the constructor of a .NET class. See [.NET libraries](../syntax/dotnet-library.md) for the details."
-msgstr "`.ctor()`は特別な名前であり、.NETのクラスのコンストラクタを呼び出します。詳しくは[.NETライブラリ](../syntax/dotnet-library.md)で説明しています。"
+msgid "The controls are [created](../syntax/dotnet-library.md#creating-objects) with their properties and event handlers in `{ }`. To change a property after that, use the method with the prefix `set_`, such as `set_Text`."
+msgstr "部品は、`{ }`にプロパティとイベントハンドラを書いて[作ります](../syntax/dotnet-library.md#オブジェクトの作成)。その後でプロパティを変えるには、`set_Text`のように`set_`を付けたメソッドを使います。"
 
 #: src/sample/windows-forms-application.md
 msgid "\"Counter\""
@@ -7019,8 +7113,8 @@ msgid "The `button` function receives what to do when the button is clicked as a
 msgstr "`button`関数は、押された時の処理を[クロージャ](../syntax/closure.md)で受け取ります。"
 
 #: src/sample/windows-forms-application.md
-msgid "`form.get_Controls().Add(label)` passes the ownership of `label` to the form, which [disposes of](../syntax/dotnet-library.md#passing-values-to-net) its controls when it is closed. The closures can still use `label` after that."
-msgstr "`form.get_Controls().Add(label)`は、`label`の所有権をフォームに渡します。フォームは、閉じる時に部品を[破棄](../syntax/dotnet-library.md#netに渡す)します。クロージャは、渡した後も`label`を使えます。"
+msgid "`Controls: [label, ..]` passes the ownership of `label` to the form, which [disposes of](../syntax/dotnet-library.md#passing-values-to-net) its controls when it is closed. The closures can still use `label` after that."
+msgstr "`Controls: [label, ..]`は、`label`の所有権をフォームに渡します。フォームは、閉じる時に部品を[破棄](../syntax/dotnet-library.md#netに渡す)します。クロージャは、渡した後も`label`を使えます。"
 
 #: src/sample/windows-forms-application.md
 msgid "`Application::EnableVisualStyles()` gives the buttons and other controls the look of the current version of Windows."

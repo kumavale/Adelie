@@ -123,7 +123,7 @@ fn nested() {
         let show = || println!("sender: {}", sender.ToString());
         show.Invoke();
     };
-    handler.Invoke("button", EventArgs::.ctor());
+    handler.Invoke("button", EventArgs());
 
     // 自分自身を呼び出す
     let mut rest = 3;
@@ -224,7 +224,7 @@ fn delegates() {
     // 変数に入れた後で決まる場合
     let count = AtomicI32::new(0);
     let work = || { count.fetch_add(1); };
-    let thread = Thread::.ctor(work);
+    let thread = Thread(work);
     thread.Start();
     thread.Join();
     println!(count.load());

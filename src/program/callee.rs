@@ -8,6 +8,7 @@ use crate::program::traits::send::{calls_on_thread, into_sent};
 use crate::program::traits::{Bound, TraitDef, interface_head};
 use crate::program::types::{RRType, Type, TypeArgs};
 use crate::standard::{STD_MODULE, is_std};
+use crate::syntax::ast::CONSTRUCTOR;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
@@ -252,8 +253,17 @@ impl Callee {
     /// 中身がコンパイラにある型の値を作る、`name`という名前の関数。`ty`は作る値の型
     pub fn lang(lang: LangType, name: &str, ty: Type) -> Self {
         Callee {
-            owner: None,
             name: name.to_string(),
+            lang: Some(lang),
+            ..Callee::constructor(ty)
+        }
+    }
+
+    /// 引数を受け取らずに、`ty`型の値を作る関数
+    pub fn constructor(ty: Type) -> Self {
+        Callee {
+            owner: None,
+            name: CONSTRUCTOR.to_string(),
             params: vec![],
             takes_location: false,
             rettype: RRType::new(ty),
@@ -270,7 +280,7 @@ impl Callee {
             extends: None,
             function: None,
             is_external: false,
-            lang: Some(lang),
+            lang: None,
         }
     }
 

@@ -23,7 +23,7 @@ fn not_found() {
         &["error[E0014]", "`WriteLin`", "`Console`"],
     );
     check_main(
-        "System::Random::.ctor().Nxt();",
+        "System::Random().Nxt();",
         &["error[E0014]", "`Nxt`", "`Random`"],
     );
     check_main("\"a\".foo();", &["error[E0014]", "`foo`", "`string`"]);
@@ -33,7 +33,10 @@ fn not_found() {
     );
     check_main("System::DayOfWeek::Foo;", &["error[E0007]", "`Foo`"]);
     check_main("System::Math::Pi;", &["error[E0007]", "`Pi`"]);
-    check_main("System::Random;", &["error[E0007]", "`Random`"]);
+    check_main(
+        "System::Random;",
+        &["cannot use the constructor `Random` as a value"],
+    );
     check_main(
         "let a: System::IO = 1;",
         &["expected type, found module `System::IO`"],
@@ -79,11 +82,11 @@ fn unsupported() {
         ],
     );
     check(
-        "use System::*; fn main() { ArgIterator::.ctor(); }",
+        "use System::*; fn main() { ArgIterator(); }",
         &["`ArgIterator` can only be stored on the stack"],
     );
     check_main(
-        "System::IO::Stream::.ctor();",
+        "System::IO::Stream();",
         &["cannot create an instance of `Stream`"],
     );
     check_main(
@@ -93,10 +96,6 @@ fn unsupported() {
             "it is a static abstract method",
             "test.ad:1:13\n",
         ],
-    );
-    check_main(
-        "System::Random {};",
-        &["`Random` is not a struct", "help:", "`Random::.ctor(..)`"],
     );
     check(
         "use System::Console::*; fn main() {}",
@@ -118,7 +117,7 @@ fn arguments() {
         ],
     );
     check_main(
-        "System::Random::.ctor().NextDouble(1);",
+        "System::Random().NextDouble(1);",
         &[
             "error[E0029]",
             "takes 0 arguments but 1 argument was supplied",
@@ -143,11 +142,11 @@ fn mutability() {
         )
     };
     check_point(
-        "let p = Point::.ctor(1, 2); p.set_X(3);",
+        "let p = Point(1, 2); p.set_X(3);",
         &["error[E0030]", "`set_X`", "`p`"],
     );
     check_point(
-        "let p = Point::.ctor(1, 2); p.Offset(1, 1);",
+        "let p = Point(1, 2); p.Offset(1, 1);",
         &["error[E0030]", "`Offset`", "`p`"],
     );
 }
@@ -158,7 +157,7 @@ fn readonly_field() {
         check(
             &format!(
                 "use System::Reflection::PortableExecutable::DirectoryEntry;
-fn main() {{ let mut d = DirectoryEntry::.ctor(1, 2);
+fn main() {{ let mut d = DirectoryEntry(1, 2);
 {stmts} }}"
             ),
             expect,
@@ -198,9 +197,9 @@ fn closure() {
         &["a closure for `EventHandler` must take `(Object, EventArgs)`"],
     );
     check_main(
-        "System::Threading::Thread::.ctor(|a, b| {});",
+        "System::Threading::Thread(|a, b| {});",
         &[
-            "no overload of `.ctor` takes `(|_, _| ..)`",
+            "no overload of `Thread` takes `(|_, _| ..)`",
             "`(ThreadStart)`",
         ],
     );
@@ -233,8 +232,8 @@ fn closure() {
         &["error[E0012]", "test.ad:1:38\n"],
     );
     check_main(
-        "let f: fn() = || {}; System::Threading::Thread::.ctor(f);",
-        &["no overload of `.ctor` takes `(fn())`"],
+        "let f: fn() = || {}; System::Threading::Thread(f);",
+        &["no overload of `Thread` takes `(fn())`"],
     );
     check_main(
         &format!("let f: fn(System::Object, System::EventArgs) = |a, b| {{}}; {add_handler}(f);"),
@@ -274,15 +273,15 @@ fn generic_types() {
         );
     };
     check_generic(
-        "let d: Dictionary = Dictionary::.ctor();",
+        "let d: Dictionary = Dictionary();",
         &["missing generics for `Dictionary`"],
     );
     check_generic(
-        "let d: Dictionary<i32> = Dictionary::.ctor();",
+        "let d: Dictionary<i32> = Dictionary();",
         &["`Dictionary` takes 2 generic arguments but 1 generic argument was supplied"],
     );
     check_generic(
-        "Dictionary::<i32>::.ctor();",
+        "Dictionary::<i32>();",
         &["`Dictionary` takes 2 generic arguments but 1 generic argument was supplied"],
     );
     check_generic(
@@ -290,11 +289,11 @@ fn generic_types() {
         &["`Task` takes 0 or 1 generic arguments but 2 generic arguments were supplied"],
     );
     check_generic(
-        "let d = Dictionary::.ctor();",
+        "let d = Dictionary();",
         &["type annotations needed for `d`"],
     );
     check_generic(
-        "Dictionary::.ctor();",
+        "Dictionary();",
         &[
             "type annotations needed for the generic arguments of `Dictionary`",
             "help:",
@@ -302,30 +301,30 @@ fn generic_types() {
         ],
     );
     check_generic(
-        "let d = Dictionary::<string, i32>::.ctor(); d.Add(1, 1);",
-        &["error[E0012]", "test.ad:1:136\n"],
+        "let d = Dictionary::<string, i32>(); d.Add(1, 1);",
+        &["error[E0012]", "test.ad:1:129\n"],
     );
     check_generic(
-        "let d = Dictionary::<string, i32>::.ctor(); d.Foo();",
+        "let d = Dictionary::<string, i32>(); d.Foo();",
         &["error[E0014]", "`Foo`", "`Dictionary<string, i32>`"],
     );
     check_generic(
-        "let a = 1; let s = HashSet::.ctor(); s.Add(&a);",
+        "let a = 1; let s = HashSet(); s.Add(&a);",
         &[
             "generic argument `T` of `HashSet`",
             "a reference cannot be stored",
         ],
     );
     check_generic(
-        "System::Nullable::<string>::.ctor(\"a\");",
+        "System::Nullable::<string>(\"a\");",
         &["`string` as the generic argument `T` of `Nullable`: it must be a value type"],
     );
     check_generic(
-        "System::Nullable::.ctor(System::Nullable::.ctor(5));",
+        "System::Nullable(System::Nullable(5));",
         &["argument `T` of `Nullable`: it must be a value type that is not `Nullable`"],
     );
     check_generic(
-        "System::Collections::<i32>::Hashtable::.ctor();",
+        "System::Collections::<i32>::Hashtable();",
         &["`Collections` takes no generic arguments"],
     );
     check(
@@ -404,7 +403,7 @@ fn generic_methods() {
 #[test]
 fn cast() {
     check_main(
-        "System::Random::.ctor() as System::Text::StringBuilder;",
+        "System::Random() as System::Text::StringBuilder;",
         &["error[E0020]", "`StringBuilder`"],
     );
     check_main("\"a\" as System::Byte;", &["error[E0020]", "`u8`"]);
@@ -486,7 +485,7 @@ fn windows_forms() {
         &["error[E0032]", "help: Windows Forms"],
     );
     check_main(
-        "System::Windows::Forms::Form::.ctor();",
+        "System::Windows::Forms::Form();",
         &[
             "could not find `Forms` in `System::Windows`",
             "help: Windows Forms",

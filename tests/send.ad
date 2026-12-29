@@ -140,7 +140,7 @@ fn changes() {
 }
 
 fn escape_hatch() {
-    let log = Log { text: StringBuilder::.ctor() };
+    let log = Log { text: StringBuilder() };
     thread::spawn(|| { log.text.Append("one"); }).join().unwrap();
     log.text.Append(" two");
     println!(log.text.ToString());
@@ -148,20 +148,20 @@ fn escape_hatch() {
 
 /// 別のスレッドでクロージャを呼び出す、.NETのメソッド
 fn library() {
-    let queue = ConcurrentQueue::.ctor();
+    let queue = ConcurrentQueue();
     Parallel::For(0, 10, |i| queue.Enqueue(i));
     assert_eq!(Task::Run(|| queue.get_Count()).get_Result(), 10);
     let total = AtomicI32::new(0);
     ParallelEnumerable::ForAll(ParallelEnumerable::AsParallel::<i32>(&Vec::from([1, 2, 3])), |n: i32| { total.fetch_add(n); });
     assert_eq!(total.load(), 6);
-    let numbers = Regex::.ctor("[0-9]+");
+    let numbers = Regex("[0-9]+");
     assert!(Task::Run(|| numbers.IsMatch("a1")).get_Result());
-    let done = ManualResetEventSlim::.ctor();
+    let done = ManualResetEventSlim();
     let signal = Shared::new(&done);
     ThreadPool::QueueUserWorkItem(|_| signal.Set());
     done.Wait();
     let work = || println!("work");
-    let thread = Thread::.ctor(work);
+    let thread = Thread(work);
     thread.Start();
     thread.Join();
 

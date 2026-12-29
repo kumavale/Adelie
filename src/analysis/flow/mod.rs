@@ -184,7 +184,7 @@ pub fn check_flow(p: &Program, func: &Function, check: Check) {
             vars: HashMap::new(),
         },
     );
-    checker.visit(&func.statements);
+    checker.visit(&func.statements.borrow());
 }
 
 impl<'p, 'a> FlowChecker<'p, 'a> {
@@ -250,7 +250,7 @@ impl<'p, 'a> FlowChecker<'p, 'a> {
         checker.is_silent = self.is_silent;
         checker.is_repeated = self.is_repeated;
         checker.loop_heads = Rc::clone(&self.loop_heads);
-        checker.visit(&closure.func.statements);
+        checker.visit(&closure.func.statements.borrow());
     }
 
     /// `closure`の本体を、外側の変数の今の状態で調べるもの

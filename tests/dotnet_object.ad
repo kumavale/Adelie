@@ -1,0 +1,207 @@
+// .NETのオブジェクトを、`Type(..)`か`Type { .. }`で作る
+use System::Collections::Generic::Dictionary;
+use System::Collections::ObjectModel::ObservableCollection;
+use System::Diagnostics::ProcessStartInfo;
+use System::Drawing::{Point, Rectangle, Size};
+use System::IO::{MemoryStream, StreamWriter};
+use System::Numerics::Vector2;
+use System::Text::StringBuilder;
+
+type Ages = Dictionary<string, i32>;
+
+fn main() {
+    constructors();
+    names();
+    properties();
+    structs();
+    collections();
+    order();
+    events();
+    ownership();
+    generics();
+    places();
+}
+
+fn constructors() {
+    assert_eq!(300, Size(300, 180).get_Width());
+    assert_eq!("ab", StringBuilder("ab").ToString());
+    assert_eq!("aaa", System::String('a', 3));
+    let text = System::Text::StringBuilder("a", 64);
+    assert_eq!(64, text.get_Capacity());
+
+    // 型引数は、推論できる場合は省略できる
+    let counts = Dictionary::<string, i32>();
+    counts.Add("a", 1);
+    let ages = Ages();
+    ages.Add("b", 2);
+    let inferred: Dictionary<string, i32> = Dictionary();
+    assert_eq!(3, counts.get_Item("a") + ages.get_Item("b") + inferred.get_Count());
+
+    // 構造体は、引数がない場合は、全てのフィールドが`0`などの値になる
+    assert_eq!(0, Point().get_X());
+    assert_eq!(1, System::DateTime().get_Year());
+    assert!(System::Guid().Equals(System::Guid::Empty));
+    assert!(!System::Nullable::<i32>().get_HasValue());
+}
+
+/// 同じ名前の関数や変数がある場合は、そちらを優先する
+fn names() {
+    fn Size(width: i32) -> i32 { width * 2 }
+    assert_eq!(6, Size(3));
+    assert_eq!(3, System::Drawing::Size { Width: 3 }.get_Width());
+    let point = |x| x + 1;
+    assert_eq!(2, point(1));
+    assert_eq!(1, Point(1, 2).get_X());
+}
+
+fn properties() {
+    let text = StringBuilder { Capacity: 64 };
+    assert_eq!(64, text.get_Capacity());
+    let text = StringBuilder("abc") { Length: 2, Capacity: 32 };
+    assert_eq!("ab 32", format!("{} {}", text.ToString(), text.get_Capacity()));
+    // 何も書かない場合は、コンストラクタを呼び出すだけになる
+    assert_eq!("", StringBuilder {}.ToString());
+    assert_eq!("a", StringBuilder("a") {}.ToString());
+    // 変数の名前がプロパティと同じ場合は、省略できる
+    let Length = 1;
+    assert_eq!("a", StringBuilder("abc") { Length }.ToString());
+    // 途中の値として使える
+    assert_eq!(9, StringBuilder { Capacity: 9 }.get_Capacity());
+    let value = if text.get_Length() == 2 { StringBuilder { Capacity: 5 } } else { text };
+    assert_eq!(5, value.get_Capacity());
+}
+
+fn structs() {
+    let point = Point { X: 1, Y: 2 };
+    assert_eq!(3, point.get_X() + point.get_Y());
+    let point = Point(5, 6) { X: 9 };
+    assert_eq!(15, point.get_X() + point.get_Y());
+    let area = Rectangle { Location: Point(1, 2), Size: Size(3, 4) };
+    assert_eq!(10, area.get_Right() + area.get_Bottom());
+
+    // 公開されているフィールドのある構造体は、Adelieの構造体と同じように、全てのフィールドを書く
+    let vector = Vector2 { X: 3.0, Y: 4.0 };
+    assert_eq!(5.0, vector.Length());
+    assert_eq!(2.0, Vector2 { X: 2.0, ..Vector2() }.Length());
+    let Vector2 { X, Y } = Vector2(3.0) { X: 4.0 };
+    assert_eq!(7.0, X + Y);
+}
+
+/// 書き込めないコレクションのプロパティには、要素を加える
+fn collections() {
+    let start = ProcessStartInfo("tool") {
+        UseShellExecute: false,
+        ArgumentList: ["a", "b".to_uppercase()],
+    };
+    assert_eq!(2, start.get_ArgumentList().get_Count());
+    assert_eq!("B", start.get_ArgumentList().get_Item(1));
+    let start = ProcessStartInfo { ArgumentList: [] };
+    assert_eq!(0, start.get_ArgumentList().get_Count());
+}
+
+/// コンストラクタの後で、書いた順番に計算して、設定する
+fn order() {
+    let mut log = Vec::new();
+    let mut next = |value: i32| { log.push(value); value };
+    let text = StringBuilder(next(1)) { Capacity: next(20), Length: next(3) };
+    assert_eq!(20, text.get_Capacity());
+    assert_eq!("[1, 20, 3]", format!("{log:?}"));
+
+    // 後ろの設定が、前の設定の結果を変えることもある
+    let text = StringBuilder("abcd") { Length: 2, Capacity: 2 };
+    assert_eq!("ab", text.ToString());
+}
+
+/// イベントの引数を使わない場合は、省略できる
+fn events() {
+    let mut count = 0;
+    let items = ObservableCollection::<i32> { CollectionChanged: || count += 1 };
+    items.Add(1);
+    items.Add(2);
+    assert_eq!(2, count);
+
+    let mut last = 0;
+    let items = ObservableCollection::<i32>();
+    items.add_CollectionChanged(|| last += 10);
+    items.add_CollectionChanged(|_, e| last += e.get_NewStartingIndex());
+    items.Add(5);
+    items.Add(6);
+    assert_eq!(21, last);
+}
+
+struct Broken {}
+
+fn fail(is_broken: bool) -> Result<i32, Broken> {
+    if is_broken { Err(Broken {}) } else { Ok(1) }
+}
+
+/// 作っている途中で関数から抜ける場合は、作りかけのオブジェクトを破棄する
+fn ownership() {
+    fn write(stream: &MemoryStream, is_broken: bool) -> Result<StreamWriter, Broken> {
+        let mut is_first = true;
+        let writer = StreamWriter(Shared::new(stream)) {
+            NewLine: "!",
+            AutoFlush: {
+                is_first = false;
+                fail(is_broken)? == 1
+            },
+        };
+        assert!(!is_first);
+        Ok(writer)
+    }
+    let stream = MemoryStream();
+    assert!(write(&stream, true).is_err());
+    assert!(!stream.get_CanWrite());
+
+    let stream = MemoryStream();
+    let writer = write(&stream, false).ok().unwrap();
+    assert!(stream.get_CanWrite());
+    writer.WriteLine("ab");
+    assert_eq!(3, stream.get_Length());
+    drop(writer);
+    assert!(!stream.get_CanWrite());
+
+    // 変数に入れない場合は、すぐに破棄する
+    let stream = MemoryStream();
+    StreamWriter(Shared::new(&stream)) { AutoFlush: true };
+    assert!(!stream.get_CanWrite());
+    for _ in 0..<2 {
+        let stream = MemoryStream { Position: 0 };
+        assert!(stream.get_CanRead());
+    }
+}
+
+fn create<T: Copy>(value: T) -> ObservableCollection<T> {
+    let items = ObservableCollection::<T> { CollectionChanged: || {} };
+    items.Add(value);
+    items
+}
+
+fn generics() {
+    assert_eq!(1, create(5).get_Count());
+    assert_eq!("a", create("a").get_Item(0));
+}
+
+struct Holder { text: StringBuilder, points: Vec<Point> }
+
+impl Holder {
+    fn new() -> Self {
+        Self { text: StringBuilder { Capacity: 7 }, points: Vec::from([Point { X: 1 }, Point(2, 3)]) }
+    }
+}
+
+/// 引数、フィールド、配列、クロージャの中などで使う
+fn places() {
+    let holder = Holder::new();
+    assert_eq!(7, holder.text.get_Capacity());
+    assert_eq!(3, holder.points[1].get_Y());
+    let make = |capacity: i32| StringBuilder("a") { Capacity: capacity };
+    assert_eq!("8 a", format!("{} {}", make(8).get_Capacity(), make(9).ToString()));
+    let nested = StringBuilder { Capacity: StringBuilder { Capacity: 11 }.get_Capacity() };
+    assert_eq!(11, nested.get_Capacity());
+    // `if`などの条件の後ろの`{`は、ブロックの始まりになる
+    let mut log = "";
+    if Point(1, 2).Equals(Point(1, 2)) { log = "same"; }
+    match Point(1, 2) { point => assert_eq!(1, point.get_X()) }
+    assert_eq!("same", log);
+}
