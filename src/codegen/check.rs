@@ -1,7 +1,8 @@
 //! 型が決まった後の検査
 
+use crate::analysis::typing::try_op::is_result;
 use crate::codegen::size::use_callee;
-use crate::error::{Location, Result, e0000, e0012, list};
+use crate::error::{Location, Result, UNUSED_RESULT, e0000, e0012, list};
 use crate::program::Program;
 use crate::program::assoc::is_assoc_name;
 use crate::program::callee::{Callee, GenericParam};
@@ -10,6 +11,7 @@ use crate::program::traits::search::{Reason, Unsatisfied};
 use crate::program::traits::{StdTrait, is_same_type};
 use crate::program::types::{RRType, Type, TypeArgs};
 use crate::standard::is_std;
+use crate::syntax::ast::{Node, NodeKind};
 
 /// `expect`型の場所に`actual`型の値を入れられない場合は、エラーを報告する
 pub(super) fn check_type(at: Location, expect: &Type, actual: &Type) {
@@ -22,6 +24,67 @@ pub(super) fn check_type(at: Location, expect: &Type, actual: &Type) {
 pub(super) fn check_storable(at: Location, ty: &Type, container: &str) {
     if matches!(ty, Type::Ptr(..)) {
         e0000(at, &format!("cannot store a reference in {container}"));
+    }
+}
+
+/// `Result`の値を調べるだけで、失敗を処理したことにはならないメソッド
+const RESULT_QUERIES: [&str; 4] = ["ok", "err", "is_ok", "is_err"];
+
+/// 値を使わずに捨てる式
+pub(super) struct Discarded<'a> {
+    at: Location<'a>,
+    /// `f().ok()`のように、`Result`を調べただけの式の場合は、そのメソッドの名前
+    query: Option<&'static str>,
+}
+
+impl<'a> Discarded<'a> {
+    pub(super) fn new(p: &'a Program, expr: &Node<'a>) -> Self {
+        let query = match &expr.kind {
+            NodeKind::Method { callee, .. } | NodeKind::Call { callee, .. } => {
+                callee.borrow().as_ref().and_then(|callee| {
+                    let owner = callee.owner.as_ref()?;
+                    let is_query = |name: &&str| callee.name == **name;
+                    let query = RESULT_QUERIES.into_iter().find(is_query)?;
+                    is_result(owner).then_some(query)
+                })
+            }
+            _ => None,
+        };
+        Discarded {
+            at: p.at(expr.result_token()),
+            query,
+        }
+    }
+
+    /// 失敗したことに気付けない場合は、エラーを報告する。`ty`は、捨てる値の型。
+    /// 関数の中身は、型引数が決まる前に調べるので、型引数の値が`Result`になる場合は調べられない
+    pub(super) fn check_result(&self, ty: &Type) {
+        let message = match self.query {
+            Some(query) => format!(
+                "the value of `{query}` is not used, so a failure of the `Result` would not be noticed"
+            ),
+            None if is_result(ty) => {
+                "the `Result` is not used, so a failure would not be noticed".to_string()
+            }
+            None => return,
+        };
+        e0000(self.at, &message);
+        self.at.help(match self.query {
+            Some(_) => "call `.ignore()` instead to ignore the failure intentionally",
+            None => UNUSED_RESULT,
+        });
+    }
+
+    /// 文の値を捨てる場合の検査。何もしない文になるイテレータも、エラーにする
+    pub(super) fn check(&self, p: &Program, ty: &Type) {
+        self.check_result(ty);
+        if !matches!(ty, Type::Ptr(..) | Type::Never) && p.implements(ty, StdTrait::Iterator) {
+            e0000(
+                self.at,
+                "the iterator is not used, so this statement does nothing",
+            );
+            self.at.help("use `for` to process the items");
+        }
     }
 }
 

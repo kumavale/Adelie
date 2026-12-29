@@ -311,7 +311,7 @@ impl TempDir {
 impl Drop for TempDir {
     fn drop(&mut self) {
         // 使用中のファイルがある場合など、失敗しても続ける
-        remove_dir_all(self.path);
+        remove_dir_all(self.path).ignore();
     }
 }
 
@@ -451,7 +451,7 @@ fn trim_return(line: string) -> string {
 
 /// 書けなかった内容は、`writer`に残っている。後始末で、もう一度書こうとして例外が発生しないように、ここで閉じる
 fn close_on_error(writer: Shared<StreamWriter>, result: Result<(), Error>) -> Result<(), Error> {
-    if result.is_err() { catch(|| writer.Dispose()); }
+    if result.is_err() { catch(|| writer.Dispose()).ignore(); }
     result
 }
 

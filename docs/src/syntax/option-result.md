@@ -89,6 +89,22 @@ fn check_name(name: string) -> Result<(), string> {
 }
 ```
 
+### Results that are not used
+
+If you do not use a `Result`, it is a compile error, because you would not notice a failure. To show that a failure does not matter, call `ignore`.
+
+```rust
+use std::fs;
+
+fn main() {
+    fs::write("no_such_directory/a.txt", "a");  // compile error
+    fs::remove_file("no_such_file.txt").ignore();
+}
+```
+
+- `let _ = f();` and `f().ok();` are also errors, so that there is only one way to ignore a failure.
+- A value of a type argument is not checked. In `fn repeat<T>(f: fn() -> T)`, a failure is not noticed if `T` is a `Result`. If you do not need the value, receive `fn()` instead.
+
 ## The ? operator
 
 If you add `?` after an expression, the value inside `Some` or `Ok` is taken out. If it is `None` or `Err`, the function returns that value.

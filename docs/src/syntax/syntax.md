@@ -13,6 +13,7 @@ The syntax of Adelie is based on Rust. The main differences from Rust are as fol
 - In [patterns](pattern.md), names that start with an uppercase letter are variants of enums or constants, and names that start with a lowercase letter are variables. A pattern that is never used is an error.
 - [`[a, .., b]`](pattern.md#arrays-and-vec) matches not only an array but also a `Vec`. The elements in the place of `..` cannot be stored in a variable, as in `[a, rest @ ..]`.
 - [`?`](option-result.md#converting-errors) converts the error with `From`, which can be derived for enums. Every error can also be converted to `string`, which is used instead of `Box<dyn Error>`. There is no `Into`.
+- A `Result` that is not used is an error, not a warning. To ignore a failure, call [`ignore`](option-result.md#results-that-are-not-used). There is no `#[must_use]`.
 - References cannot be used as type arguments, as in `Option<&T>`.
 - After `in` of [`for`](control.md#for), you can write ranges, arrays, `Vec`, the [other collections](data-types.md#other-collections), types that implement [`Iterator`](iterator.md), and .NET collections. There is no `IntoIterator`.
 - An [`Iterator`](iterator.md) cannot return references. `v.iter()` copies the elements.

@@ -140,6 +140,7 @@ e2e_tests! {
     type_inference,
     unary,
     unit,
+    unused_result,
     r#use,
     variable,
     variadic,
@@ -1151,7 +1152,7 @@ fn panic_messages_of_time() {
             "the year must be from 1 to 9999",
         ),
         (
-            "t.duration_since(&DateTime::now())",
+            "t.duration_since(&DateTime::now()).unwrap()",
             "a duration is too long: ",
         ),
         (
@@ -1320,9 +1321,9 @@ fn panic_messages_of_unwrap() {
     );
     check_panic_at(
         "panic_step_by",
-        "(0..<3).step_by(0);",
+        "let _x = (0..<3).step_by(0);",
         "the step of `step_by` must be positive",
-        "2:13",
+        "2:22",
     );
 }
 

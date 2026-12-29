@@ -329,7 +329,7 @@ impl Child {
     pub fn kill(&self) {
         let process = Shared::new(&self.process);
         // 調べた直後に終わった場合は、例外が発生する
-        catch(|| process.Kill(true));
+        catch(|| process.Kill(true)).ignore();
     }
 
     /// 残り時間のミリ秒。上限がない場合は`-1`
@@ -431,8 +431,8 @@ fn write_and_close(process: Shared<Process>, bytes: Vec<u8>) {
     let bytes = bytes.ToArray();
     let stdin = process.get_StandardInput();
     Task::Run(|| {
-        catch(|| stdin.get_BaseStream().Write(&bytes, 0, bytes.len()));
-        catch(|| stdin.Close());
+        catch(|| stdin.get_BaseStream().Write(&bytes, 0, bytes.len())).ignore();
+        catch(|| stdin.Close()).ignore();
     });
 }
 

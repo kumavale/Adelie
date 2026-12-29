@@ -4,6 +4,7 @@ use crate::analysis::typing::closure::{
     closure_returns_unit, delegate_returns_value, delegate_signature,
 };
 use crate::analysis::typing::infer::returns_same;
+use crate::analysis::typing::try_op::is_result;
 use crate::codegen::argument::{gen_il_arg, gen_il_args};
 use crate::codegen::check::{
     check_callee, check_copied, check_dropped, check_duplicated, check_type,
@@ -588,7 +589,7 @@ pub(super) fn push_il_new_delegate(
 /// クロージャの戻り値の型が、`expect`と違うことを報告する
 pub fn report_result_type(at: Location, expect: &Type, actual: &Type) {
     e0012(at, expect, actual);
-    if *expect == Type::Unit {
+    if *expect == Type::Unit && !is_result(actual) {
         at.help("add `;` to discard the value: `|x| { f(x); }`");
     }
 }

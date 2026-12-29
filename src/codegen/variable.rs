@@ -2,7 +2,7 @@
 
 use crate::codegen::builtin::push_il_location;
 use crate::codegen::call::{gen_il_call, push_il_new_delegate, push_il_static};
-use crate::codegen::check::{check_callee, check_type};
+use crate::codegen::check::{Discarded, check_callee, check_type};
 use crate::codegen::drops::SlotId;
 use crate::codegen::inst::{IlField, IlMethod, Inst};
 use crate::codegen::unit::push_il_drop_unit;
@@ -115,7 +115,11 @@ pub(super) fn gen_il_let(
         Access::Value
     };
     drops::extend_temporary(p, &init);
+    let discarded = obj.is_ignored().then(|| Discarded::new(p, &init));
     let ty = gen_il_new_value(token, p, obj, *init, access)?;
+    if let Some(discarded) = discarded {
+        discarded.check_result(&ty);
+    }
     push_il_store(p, obj);
     if !obj.is_ignored() {
         drops::declare_owned(p, obj);

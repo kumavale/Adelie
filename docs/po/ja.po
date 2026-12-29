@@ -718,6 +718,10 @@ msgid "[`?`](option-result.md#converting-errors) converts the error with `From`,
 msgstr "[`?`](option-result.md#エラーの変換)は、`From`でエラーを変換します。列挙型の`From`は、自動的に実装できます。どのエラーも`string`に変換できるので、`Box<dyn Error>`の代わりに使います。`Into`はありません。"
 
 #: src/syntax/syntax.md
+msgid "A `Result` that is not used is an error, not a warning. To ignore a failure, call [`ignore`](option-result.md#results-that-are-not-used). There is no `#[must_use]`."
+msgstr "使わない`Result`は、警告ではなくエラーになります。失敗を無視するには、[`ignore`](option-result.md#使わないresult)を呼び出します。`#[must_use]`はありません。"
+
+#: src/syntax/syntax.md
 msgid "References cannot be used as type arguments, as in `Option<&T>`."
 msgstr "`Option<&T>`のように、参照を型引数にすることはできません。"
 
@@ -2943,6 +2947,7 @@ msgstr "`impl`には、型に関係する定数も書けます。詳しくは[�
 #: src/syntax/closure.md
 #: src/syntax/struct.md
 #: src/syntax/pattern.md
+#: src/syntax/option-result.md
 #: src/syntax/generics.md
 #: src/syntax/trait.md
 #: src/syntax/standard-trait.md
@@ -4032,6 +4037,18 @@ msgid "\"empty name\""
 msgstr "\"empty name\""
 
 #: src/syntax/option-result.md
+msgid "Results that are not used"
+msgstr "使わないResult"
+
+#: src/syntax/option-result.md
+msgid "If you do not use a `Result`, it is a compile error, because you would not notice a failure. To show that a failure does not matter, call `ignore`."
+msgstr "`Result`を使わないと、失敗したことに気付けないので、コンパイルエラーになります。失敗しても構わないことを示すには、`ignore`を呼び出します。"
+
+#: src/syntax/option-result.md
+msgid "\"no_such_directory/a.txt\""
+msgstr "\"no_such_directory/a.txt\""
+
+#: src/syntax/option-result.md
 msgid "The ? operator"
 msgstr "?演算子"
 
@@ -4131,6 +4148,14 @@ msgstr "`main`も`Result<(), E>`を返せるので、`main`の中でも`?`を使
 #: src/syntax/option-result.md
 msgid "\"no_such_file.txt\""
 msgstr "\"no_such_file.txt\""
+
+#: src/syntax/option-result.md
+msgid "`let _ = f();` and `f().ok();` are also errors, so that there is only one way to ignore a failure."
+msgstr "失敗を無視する書き方を1つにするために、`let _ = f();`と`f().ok();`もエラーになります。"
+
+#: src/syntax/option-result.md
+msgid "A value of a type argument is not checked. In `fn repeat<T>(f: fn() -> T)`, a failure is not noticed if `T` is a `Result`. If you do not need the value, receive `fn()` instead."
+msgstr "型引数の値は調べません。`fn repeat<T>(f: fn() -> T)`では、`T`が`Result`の場合に、失敗したことに気付けません。値が必要ない場合は、代わりに`fn()`を受け取ってください。"
 
 #: src/syntax/option-result.md
 msgid "Converting errors"
@@ -5669,8 +5694,8 @@ msgid "If the type is not `Copy` and you want to use `v` afterwards, get referen
 msgstr "`Copy`ではない型の`v`を後でも使う場合は、[`for x in &v`](control.md#for)で参照を取り出すか、`v.clone().into_iter()`と書きます。"
 
 #: src/syntax/iterator.md
-msgid "The following methods return another iterator. They do not calculate anything until the values are taken out."
-msgstr "次のメソッドは、別のイテレータを返します。値を取り出すまでは、何も計算しません。"
+msgid "The following methods return another iterator. They do not calculate anything until the values are taken out, so a statement that does not use the iterator, such as `v.iter().map(f);`, is a compile error."
+msgstr "次のメソッドは、別のイテレータを返します。値を取り出すまでは何も計算しないので、`v.iter().map(f);`のように、イテレータを使わない文はコンパイルエラーになります。"
 
 #: src/syntax/iterator.md
 msgid "Method"

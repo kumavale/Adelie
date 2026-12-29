@@ -2,7 +2,7 @@
 
 use crate::analysis::coverage::check_arms;
 use crate::codegen::call::push_il_unreachable;
-use crate::codegen::check::check_type;
+use crate::codegen::check::{Discarded, check_type};
 use crate::codegen::drops::{
     enter_block, enter_statement, leave_scope, push_il_discard, push_il_drop_scopes, scope_count,
 };
@@ -45,13 +45,17 @@ pub(super) fn gen_il_block(p: &Program, stmts: Vec<Node>) -> Result<RRType> {
     enter_block(p);
     while let Some(stmt) = stmts.next() {
         let is_statement = !stmt.binds_operand();
+        let discarded = stmts.peek().map(|_| Discarded::new(p, &stmt));
         if is_statement {
             enter_statement(p);
         }
         ty = gen_il(stmt, p, Access::Value)?;
         diverges |= ty.get_type() == Type::Never;
-        if stmts.peek().is_some() && ty.get_type().has_value() {
+        if let Some(discarded) = discarded
+            && ty.get_type().has_value()
+        {
             // 途中の文の値は使わないので捨てる
+            discarded.check(p, &ty.get_type());
             push_il_discard(p, &ty.get_type());
         }
         if is_statement {
@@ -412,8 +416,10 @@ pub(super) fn gen_il_jump(p: &Program, loop_seq: usize, label: &str) -> Result<R
 }
 
 pub(super) fn gen_il_semi(p: &Program, expr: Node) -> Result<RRType> {
+    let discarded = Discarded::new(p, &expr);
     let ty = gen_il(expr, p, Access::Value)?;
     if ty.get_type().has_value() {
+        discarded.check(p, &ty.get_type());
         push_il_discard(p, &ty.get_type());
     }
     Ok(ty.get_type().without_value())

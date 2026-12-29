@@ -1,5 +1,6 @@
 //! エラーと警告の報告
 
+use crate::analysis::typing::try_op::is_result;
 use crate::program::traits::send::suggest_sent;
 use crate::program::types::{RefKind, Type};
 use crate::snippet::snippet;
@@ -297,6 +298,9 @@ pub fn e0008(at: Location, close: TokenKind) {
     at.report(AdErrorKind::Deny, Some(8), message);
 }
 
+/// `Result`を使わずに捨てる場合の、直し方
+pub const UNUSED_RESULT: &str = "handle it with `?`, `match` or `unwrap()`, or call `.ignore()` to ignore the failure intentionally";
+
 /// expected `{type}`, found `{type}`
 #[track_caller]
 pub fn e0012(at: Location, expect: &Type, actual: &Type) {
@@ -315,6 +319,9 @@ pub fn e0012(at: Location, expect: &Type, actual: &Type) {
             RefKind::Shared => "to use the content of `Box`, write `&**x`",
             RefKind::Mut => "to use the content of `Box`, write `&mut **x`",
         });
+    }
+    if *expect == Type::Unit && is_result(actual) {
+        at.help(UNUSED_RESULT);
     }
     if let Some(help) = suggest_sent(expect, actual) {
         at.help(&help);
@@ -398,6 +405,9 @@ pub fn e0018(at: Location, then_type: &Type) {
     let message =
         format!("`if` may be missing an `else` clause: expected `()`, found `{then_type}`");
     at.report(AdErrorKind::Deny, Some(18), message);
+    if is_result(then_type) {
+        return at.help(UNUSED_RESULT);
+    }
     at.help(
         "without `else`, the value is `()`: add `;` to discard the value, or add `else { .. }`",
     );

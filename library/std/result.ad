@@ -34,6 +34,18 @@ impl<T, E> Result<T, E> {
         !self.is_ok()
     }
 
+    /// Does nothing, even if it is `Err`. A `Result` that is not used is an error, so call this to show that the failure
+    /// does not matter.
+    ///
+    /// ```rust,no_run
+    /// use std::fs;
+    ///
+    /// fn main() {
+    ///     fs::remove_file("cache.txt").ignore();
+    /// }
+    /// ```
+    pub fn ignore(self) {}
+
     /// Returns the value of `Ok`, or `None` if it is `Err`.
     pub fn ok(self) -> Option<T> {
         match self { Ok(value) => Some(value), Err(_) => None }

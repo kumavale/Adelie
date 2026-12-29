@@ -72,7 +72,7 @@ If the type is not `Copy` and you want to use `v` afterwards, get references wit
 
 ## Methods
 
-The following methods return another iterator. They do not calculate anything until the values are taken out.
+The following methods return another iterator. They do not calculate anything until the values are taken out, so a statement that does not use the iterator, such as `v.iter().map(f);`, is a compile error.
 
 | Method             | Values                                                                                                   |
 | :----------------- | :------------------------------------------------------------------------------------------------------- |

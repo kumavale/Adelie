@@ -324,6 +324,7 @@ msgstr "// 2000\n"
 #: src/option.md
 #: src/path.md
 #: src/random.md
+#: src/regex.md
 #: src/str.md
 #: src/sync.md
 #: src/time.md
@@ -7536,6 +7537,18 @@ msgstr "`Result::is_err`"
 #: src/result.md
 msgid "Returns whether it is `Err`."
 msgstr "`Err`かどうかを返します。"
+
+#: src/result.md
+msgid "`Result::ignore`"
+msgstr "`Result::ignore`"
+
+#: src/result.md
+msgid "Does nothing, even if it is `Err`. A `Result` that is not used is an error, so call this to show that the failure does not matter."
+msgstr "`Err`の場合も、何もしません。使わない`Result`はエラーになるので、失敗しても構わないことを示すために呼び出します。"
+
+#: src/result.md
+msgid "\"cache.txt\""
+msgstr "\"cache.txt\""
 
 #: src/result.md
 msgid "`Result::ok`"
