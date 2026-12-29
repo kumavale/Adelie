@@ -466,6 +466,13 @@ table[0][1] = table[1][2];
 assert_eq!(table[0], [0, 3, 0]);
 ```
 
+To store the elements in variables, write a [pattern](pattern.md#arrays-and-vec). The same applies to `Vec`.
+
+```rust
+let [x, y, z] = [1, 2, 3];
+assert_eq!(x + y + z, 6);
+```
+
 Unlike Rust, arrays are [moved](ownership.md) even if their elements are `Copy`. Use `clone()` to copy an array.
 
 If the index is a literal, using an element that is out of range is a compile error. Otherwise, it throws a .NET exception, and the program exits. If the index may be out of range, use [`get()`](#vec-type).

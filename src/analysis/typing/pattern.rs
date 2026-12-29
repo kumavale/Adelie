@@ -5,16 +5,19 @@ use crate::analysis::typing::infer::{check_known, type_inference_both};
 use crate::analysis::typing::{declare_temporary, typing};
 use crate::error::{Location, Result, e0000, e0012};
 use crate::program::class::ClassKind;
+use crate::program::member::list_items;
 use crate::program::object::{Object, SymbolTable};
 use crate::program::resolve::suggest::NameUse;
 use crate::program::resolve::{Def, NameKind, wrong_arity};
-use crate::program::types::{RRType, RefKind, Type, TypeArgs};
+use crate::program::types::{ArrayLen, RRType, RefKind, Type, TypeArgs};
 use crate::program::{Declaration, Program};
 use crate::syntax::ast::{Access, Node, NodeKind, Path};
-use crate::syntax::pattern::{Constructor, Pattern, PatternFields, PatternKind};
+use crate::syntax::pattern::{Constructor, ListShape, Pattern, PatternFields, PatternKind};
 use crate::syntax::token::{Delimiter, Token};
 use std::cell::RefCell;
 use std::rc::Rc;
+
+const MATCH_BOX: &str = "match on the value in the `Box`: `match &*x { .. }`";
 
 impl Constructor {
     /// `ty`型の値の、パターンで取り出せるフィールド
@@ -23,6 +26,7 @@ impl Constructor {
             Constructor::Struct => p.struct_fields(ty).unwrap_or_default(),
             Constructor::Value(..) | Constructor::Constant(_) => vec![],
             Constructor::Variant(index) => p.variant_fields(ty, *index),
+            Constructor::List(shape) => list_items(ty, shape.count()),
         }
     }
 }
@@ -132,9 +136,13 @@ pub fn typing_pattern(
         } => {
             let delimiter = fields.as_ref().map(|fields| fields.delimiter);
             let at = p.at(pattern.token);
-            let (constructor, own_ty) = match path {
-                Some(path) => find_constructor(at, p, path, delimiter, &target.get_type())?,
-                None => (
+            let (constructor, own_ty) = match (path, fields) {
+                (Some(path), _) => find_constructor(at, p, path, delimiter, &target.get_type())?,
+                (None, Some(fields)) if fields.delimiter == Delimiter::Bracket => {
+                    let shape = fields.list_shape();
+                    (Constructor::List(shape), list_type(at, shape, &target)?)
+                }
+                (None, _) => (
                     Constructor::Struct,
                     tuple_type(at, fields.as_ref(), &target)?,
                 ),
@@ -247,6 +255,49 @@ fn tuple_type(at: Location, fields: Option<&PatternFields>, ty: &RRType) -> Resu
     }
 }
 
+/// 配列か`Vec`のパターン`shape`で調べられる値の型。`ty`は、調べる値の型
+fn list_type(at: Location, shape: ListShape, ty: &RRType) -> Result<RRType> {
+    let content = match ty.get_type() {
+        Type::Array(_, Some(len)) if !shape.accepts(len.get()) => {
+            report_list_len(at, shape, len.get());
+            return Err(());
+        }
+        Type::Vec(_) | Type::Array(..) => return Ok(ty.clone()),
+        Type::Never => {
+            let len = ArrayLen::new(shape.count());
+            return Ok(RRType::new(Type::Array(
+                RRType::new(Type::Never),
+                Some(len),
+            )));
+        }
+        Type::Box(content) => Some(content.get_type()),
+        _ => None,
+    };
+    let ty = ty.get_type();
+    check_known(at, &ty)?;
+    let message = format!("expected an array or a `Vec`, found `{ty}`");
+    e0000(at, &message);
+    if content.is_some_and(|content| content.element().is_some()) {
+        at.help(MATCH_BOX);
+    }
+    Err(())
+}
+
+/// 長さが`len`の配列に、当てはまることのないパターンを書いたことを報告する
+fn report_list_len(at: Location, shape: ListShape, len: usize) {
+    let written = shape.count();
+    let at_least = if shape.has_rest { "at least " } else { "" };
+    let elements = if written == 1 { "element" } else { "elements" };
+    let message =
+        format!("this pattern has {at_least}{written} {elements}, but the array has {len}");
+    e0000(at, &message);
+    if written < len {
+        at.help(
+            "write `_` for each element that is not used, or `..` for the rest of the elements",
+        );
+    }
+}
+
 /// `path`が、`ty`とは別の`enum`の値だが、`ty`にも同じ名前の値がある場合の説明
 fn suggest_variant(at: Location, p: &Program, path: &Path, ty: &Type) {
     let name = path.name();
@@ -286,7 +337,7 @@ fn unify_pattern(at: Location, p: &Program, own_ty: &RRType, ty: &RRType) -> Res
     if let Type::Box(content) = expect
         && content.get_type().may_equal(&actual)
     {
-        at.help("match on the value in the `Box`: `match &*x { .. }`");
+        at.help(MATCH_BOX);
     }
     Err(())
 }

@@ -656,14 +656,15 @@
         brfalse IL_end
         ldloc rest
         ldc.i4.0
-        call void 'std'::'drop_rest'<!!T>(class [System.Runtime]System.Collections.Generic.IList`1<!!0>, int32)
+        ldc.i4.0
+        call void 'std'::'drop_items'<!!T>(class [System.Runtime]System.Collections.Generic.IList`1<!!0>, int32, int32)
     IL_end:
         ret
     }
 
-    // `items`の、`index`番目から後ろの値の後始末をする
-    .method public static hidebysig void 'drop_rest'<T>(class [System.Runtime]System.Collections.Generic.IList`1<!!T> items, int32 index) cil managed {
-        .maxstack 2
+    // `items`の、`index`番目から後ろの値の後始末をする。末尾の`back`個は残す
+    .method public static hidebysig void 'drop_items'<T>(class [System.Runtime]System.Collections.Generic.IList`1<!!T> items, int32 index, int32 back) cil managed {
+        .maxstack 3
         .locals init (!!T 'value', class [System.Runtime]System.Exception 'first')
         ldsfld bool class 'drops`1'<!!T>::'needed'
         brfalse IL_end
@@ -685,6 +686,8 @@
             ldarg index
             ldarg items
             callvirt instance int32 class [System.Runtime]System.Collections.Generic.ICollection`1<!!T>::get_Count()
+            ldarg back
+            sub
             blt IL_item
             leave IL_dropped
         } catch [System.Runtime]System.Exception {

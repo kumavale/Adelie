@@ -70,6 +70,12 @@ fn tuple_fields(types: &[RRType]) -> Vec<Rc<RefCell<Object>>> {
     fields.collect()
 }
 
+/// 配列か`Vec`の`ty`型の値の、パターンで調べる`count`個の要素
+pub fn list_items(ty: &Type, count: usize) -> Vec<Rc<RefCell<Object>>> {
+    ty.element()
+        .map_or(vec![], |item| tuple_fields(&vec![item; count]))
+}
+
 /// .NETの型のフィールド
 fn new_field(field: Field) -> Rc<RefCell<Object>> {
     let mut obj = Object::new(field.name, 0, ObjectKind::Field, field.ty, true);

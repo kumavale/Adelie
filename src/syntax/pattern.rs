@@ -22,9 +22,10 @@ pub enum MatchKind {
     Matches,
     /// `else`のある`let`
     LetElse,
-    /// `for`、`let`、仮引数の分岐は1つだけ
+    /// `for`、`let`、代入、仮引数の分岐は1つだけ
     For,
     Let,
+    Assign,
     Param,
 }
 
@@ -82,9 +83,10 @@ pub enum PatternKind<'a> {
         end: Option<Box<Node<'a>>>,
         is_inclusive: bool,
     },
-    /// `Color::Red`や`Point { x, .. }`のような、`enum`の値か構造体か、`(a, b)`のようなタプル
+    /// `Color::Red`や`Point { x, .. }`のような、`enum`の値か構造体か、`(a, b)`のようなタプルか、
+    /// `[a, ..]`のような配列か`Vec`
     Constructor {
-        /// タプルの場合は`None`
+        /// タプルと、配列か`Vec`の場合は`None`
         path: Option<Path>,
         fields: Option<PatternFields<'a>>,
         /// 型検査で決まる
@@ -101,7 +103,7 @@ impl<'a> Arm<'a> {
     }
 }
 
-/// フィールドのパターン。`( )`の場合は宣言した順番に、`{ }`の場合は名前で対応する
+/// フィールドのパターン。`( )`の場合は宣言した順番に、`{ }`の場合は名前で対応する。`[ ]`の場合は要素になる
 #[derive(Clone, Debug, PartialEq)]
 pub struct PatternFields<'a> {
     pub delimiter: Delimiter,
@@ -123,8 +125,46 @@ pub enum Constructor {
     Value(Rc<EnumDef>, EnumObject),
     /// フィールドのある`enum`の、値の番号
     Variant(usize),
+    /// 配列か`Vec`
+    List(ListShape),
     /// `const`で宣言した、数値や文字列など
     Constant(Rc<Constant>),
+}
+
+/// 配列か`Vec`のパターンが調べる要素
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ListShape {
+    /// 先頭から順番に調べる要素の数
+    pub front: usize,
+    /// 末尾にある、`..`より後ろの要素の数
+    pub back: usize,
+    /// `..`があるか。`front`と`back`の間に、他の要素がいくつあってもよい
+    pub has_rest: bool,
+}
+
+impl ListShape {
+    pub fn exact(len: usize) -> Self {
+        ListShape {
+            front: len,
+            back: 0,
+            has_rest: false,
+        }
+    }
+
+    /// 調べる要素の数
+    pub fn count(self) -> usize {
+        self.front + self.back
+    }
+
+    /// `[..]`のように、どの長さの値にも当てはまるか
+    pub fn accepts_any(self) -> bool {
+        self.accepts(0) && self.has_rest
+    }
+
+    /// 長さが`len`の値に当てはまるか
+    pub fn accepts(self, len: usize) -> bool {
+        self.count() == len || self.has_rest && self.count() < len
+    }
 }
 
 impl<'a> Pattern<'a> {
@@ -227,6 +267,16 @@ impl<'a> PatternFields<'a> {
             names: vec![],
             rest: None,
             indexes: Default::default(),
+        }
+    }
+
+    /// `[ ]`の場合に、調べる要素
+    pub fn list_shape(&self) -> ListShape {
+        let front = self.rest.unwrap_or(self.patterns.len());
+        ListShape {
+            front,
+            back: self.patterns.len() - front,
+            has_rest: self.rest.is_some(),
         }
     }
 

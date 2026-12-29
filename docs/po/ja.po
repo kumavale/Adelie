@@ -702,6 +702,10 @@ msgid "In [patterns](pattern.md), names that start with an uppercase letter are 
 msgstr "[パターン](pattern.md)では、大文字で始まる名前は列挙型の値か定数、小文字で始まる名前は変数になります。使われることのないパターンはエラーになります。"
 
 #: src/syntax/syntax.md
+msgid "[`[a, .., b]`](pattern.md#arrays-and-vec) matches not only an array but also a `Vec`. The elements in the place of `..` cannot be stored in a variable, as in `[a, rest @ ..]`."
+msgstr "[`[a, .., b]`](pattern.md#配列とvec)は、配列だけではなく、`Vec`にも当てはまります。`[a, rest @ ..]`のように、`..`の場所の要素を変数に入れることはできません。"
+
+#: src/syntax/syntax.md
 msgid "[`?`](option-result.md#converting-errors) converts the error with `From`, which can be derived for enums. Every error can also be converted to `string`, which is used instead of `Box<dyn Error>`. There is no `Into`."
 msgstr "[`?`](option-result.md#エラーの変換)は、`From`でエラーを変換します。列挙型の`From`は、自動的に実装できます。どのエラーも`string`に変換できるので、`Box<dyn Error>`の代わりに使います。`Into`はありません。"
 
@@ -774,8 +778,8 @@ msgid "Tuple structs such as `struct Point(i32, i32);`"
 msgstr "`struct Point(i32, i32);`のようなタプル構造体"
 
 #: src/syntax/syntax.md
-msgid "Slices such as `&[T]`, patterns for arrays, and type parameters for the length of an array"
-msgstr "`&[T]`のようなスライスと、配列のパターンと、配列の長さを表す型引数"
+msgid "Slices such as `&[T]`, and type parameters for the length of an array"
+msgstr "`&[T]`のようなスライスと、配列の長さを表す型引数"
 
 #: src/syntax/syntax.md
 msgid "Some features of [traits](trait.md#not-supported-yet), such as `dyn`"
@@ -1553,10 +1557,12 @@ msgid "\"name = Taro \""
 msgstr "\"name = Taro \""
 
 #: src/syntax/data-types.md
+#: src/syntax/pattern.md
 msgid "\"=\""
 msgstr "\"=\""
 
 #: src/syntax/data-types.md
+#: src/syntax/pattern.md
 msgid "\"name\""
 msgstr "\"name\""
 
@@ -1600,6 +1606,10 @@ msgstr "長さは、リテラル、[定数](variable.md#定数)、それらの�
 #: src/syntax/data-types.md
 msgid "An element can also be an array."
 msgstr "配列を要素にすることもできます。"
+
+#: src/syntax/data-types.md
+msgid "To store the elements in variables, write a [pattern](pattern.md#arrays-and-vec). The same applies to `Vec`."
+msgstr "要素を変数に入れるには、[パターン](pattern.md#配列とvec)を書きます。`Vec`も同じです。"
 
 #: src/syntax/data-types.md
 msgid "Unlike Rust, arrays are [moved](ownership.md) even if their elements are `Copy`. Use `clone()` to copy an array."
@@ -2207,6 +2217,7 @@ msgstr "\"Taro\""
 
 #: src/syntax/data-types.md
 #: src/syntax/control.md
+#: src/syntax/pattern.md
 #: src/syntax/iterator.md
 #: src/syntax/dotnet-library.md
 msgid "\"Hanako\""
@@ -2899,6 +2910,7 @@ msgstr "`impl`には、型に関係する定数も書けます。詳しくは[�
 #: src/syntax/data-types.md
 #: src/syntax/closure.md
 #: src/syntax/struct.md
+#: src/syntax/pattern.md
 #: src/syntax/generics.md
 #: src/syntax/trait.md
 #: src/syntax/standard-trait.md
@@ -2910,6 +2922,7 @@ msgstr "\"a\""
 #: src/syntax/data-types.md
 #: src/syntax/closure.md
 #: src/syntax/struct.md
+#: src/syntax/pattern.md
 #: src/syntax/generics.md
 #: src/syntax/trait.md
 #: src/syntax/standard-trait.md
@@ -3360,6 +3373,14 @@ msgid "The value of a [struct](struct.md). The fields are also compared with pat
 msgstr "[構造体](struct.md)の値。フィールドも、パターンと比べる"
 
 #: src/syntax/pattern.md
+msgid "`[x, 0]`, `[x, ..]`"
+msgstr "`[x, 0]`, `[x, ..]`"
+
+#: src/syntax/pattern.md
+msgid "The [array or `Vec`](#arrays-and-vec). The elements are also compared with patterns"
+msgstr "[配列か`Vec`](#配列とvec)。要素もパターンで調べる"
+
+#: src/syntax/pattern.md
 msgid "`(x, 0)`"
 msgstr "`(x, 0)`"
 
@@ -3523,11 +3544,11 @@ msgstr "\"{greeting}, {name}{mark}\""
 
 #: src/syntax/function.md
 msgid "The value must be one that can be written as a [constant](variable.md#constants). A new value is made for every call, so changing it in the function does not affect the next call"
-msgstr "値には、[定数](variable.md#constants)に書けるものだけを書けます。呼び出すたびに新しい値を作るので、関数の中で変更しても、次の呼び出しには影響しません"
+msgstr "値には、[定数](variable.md#定数)に書けるものだけを書けます。呼び出すたびに新しい値を作るので、関数の中で変更しても、次の呼び出しには影響しません"
 
 #: src/syntax/function.md
 msgid "The parameters with default values must come after the ones without them. Only a [variadic parameter](#variadic-functions) can follow them"
-msgstr "既定値のある仮引数は、既定値のない仮引数より後ろに書く必要があります。その後ろに書けるのは、[可変長引数](#variadic-functions)だけです"
+msgstr "既定値のある仮引数は、既定値のない仮引数より後ろに書く必要があります。その後ろに書けるのは、[可変長引数](#可変長引数)だけです"
 
 #: src/syntax/function.md
 msgid "For the functions of a [trait](trait.md), write the default values in the declaration of the trait, not in the `impl`"
@@ -3539,7 +3560,7 @@ msgstr "仮引数の型に、[型引数](generics.md)を含めることはでき
 
 #: src/syntax/function.md
 msgid "When you use the function as a [value](#functions-as-values), all the arguments are needed"
-msgstr "関数を[値として使う](#functions-as-values)場合は、全ての引数が必要です"
+msgstr "関数を[値として使う](#値としての関数)場合は、全ての引数が必要です"
 
 #: src/syntax/function.md
 msgid "If the value depends on another argument or has to be calculated, receive an `Option`."
@@ -3831,6 +3852,22 @@ msgstr "`&`を付けて参照を調べると、変数には、フィールドの
 #: src/syntax/pattern.md
 msgid "With `&mut`, you can also change the values of the fields through the references."
 msgstr "`&mut`を付けると、参照を使って、フィールドの値を変更することもできます。"
+
+#: src/syntax/pattern.md
+msgid "If you take an element that is not `Copy` out of an array or a `Vec`, the whole array or `Vec` is moved. To keep using it, match a reference."
+msgstr "配列や`Vec`から`Copy`ではない要素を取り出すと、配列や`Vec`の全体が移動します。使い続ける場合は、参照を調べます。"
+
+#: src/syntax/pattern.md
+msgid "\"Jiro\""
+msgstr "\"Jiro\""
+
+#: src/syntax/pattern.md
+msgid "// Hanako\n"
+msgstr "// Hanako\n"
+
+#: src/syntax/pattern.md
+msgid "// Jiro\n"
+msgstr "// Jiro\n"
 
 #: src/syntax/pattern.md
 msgid "You cannot take a value out of a reference or an element of a `Vec`. In this case, also add `&` to match a reference."
@@ -4275,9 +4312,22 @@ msgstr "`System.Object`のメソッド(`ToString`、`GetHashCode`、`GetType`)�
 msgid "To do anything else, restrict the types that can be used with a [trait](trait.md#trait-bounds). For example, to calculate with `+`, restrict them to the types that implement `Add` of the standard library."
 msgstr "それ以外のことをするには、[トレイト](trait.md#条件)で、使える型を絞り込みます。例えば、`+`で計算するには、標準ライブラリの`Add`を実装している型に限ります。"
 
+#: src/syntax/pattern.md
 #: src/syntax/generics.md
 msgid "\"c\""
 msgstr "\"c\""
+
+#: src/syntax/pattern.md
+msgid "\"d\""
+msgstr "\"d\""
+
+#: src/syntax/pattern.md
+msgid "// a d\n"
+msgstr "// a d\n"
+
+#: src/syntax/pattern.md
+msgid "The length of a `Vec` is not known, so the other lengths must be handled too, for example with `else`."
+msgstr "`Vec`の長さは分からないので、`else`などで、他の長さの場合も扱う必要があります。"
 
 #: src/syntax/generics.md
 msgid "// abc\n"
@@ -5060,9 +5110,22 @@ msgstr "Debug"
 msgid "`{:?}` shows the contents of a value. For the structs and enums that you define, write `#[derive(Debug)]`. `{:#?}` shows each field in its own line."
 msgstr "`{:?}`は、値の中身を表示します。自分で定義した構造体と`enum`には、`#[derive(Debug)]`を書きます。`{:#?}`は、フィールドを1行に1つずつ表示します。"
 
+#: src/syntax/pattern.md
 #: src/syntax/standard-trait.md
 msgid "\"{:?}\""
 msgstr "\"{:?}\""
+
+#: src/syntax/pattern.md
+msgid "\"name = Taro\""
+msgstr "\"name = Taro\""
+
+#: src/syntax/pattern.md
+msgid "// Some((\"name\", \"Taro\"))\n"
+msgstr "// Some((\"name\", \"Taro\"))\n"
+
+#: src/syntax/pattern.md
+msgid "The elements in the place of `..` cannot be stored in a variable. To use them, skip the first elements, such as `args.iter().skip(1)`."
+msgstr "`..`の場所の要素を、変数に入れることはできません。使う場合は、`args.iter().skip(1)`のように、先頭の要素を飛ばします。"
 
 #: src/syntax/standard-trait.md
 msgid "// [Point { x: 1, y: 2 }, Point { x: 3, y: 4 }]\n"
@@ -5512,9 +5575,18 @@ msgstr "`a..`、`..<b`、`..<=b`は、[パターン](pattern.md)でだけ使え�
 msgid "Use the following methods to create an iterator from an array or a `Vec`."
 msgstr "配列か`Vec`からイテレータを作るには、次のメソッドを使います。"
 
+#: src/syntax/pattern.md
 #: src/syntax/iterator.md
 msgid "Arrays and Vec"
 msgstr "配列とVec"
+
+#: src/syntax/pattern.md
+msgid "In `[ ]`, write the patterns of the elements of an [array](data-types.md#array-type) or a [`Vec`](data-types.md#vec-type). The value matches only if it has the same number of elements as the pattern."
+msgstr "`[ ]`の中に、[配列](data-types.md#配列型)か[`Vec`](data-types.md#vec型)の要素のパターンを書きます。要素の数がパターンと同じ場合だけ当てはまります。"
+
+#: src/syntax/pattern.md
+msgid "If you write `..`, there can be any number of elements in its place. It can be written at the beginning, in the middle or at the end, but only once."
+msgstr "`..`を書くと、その場所には要素がいくつあっても構いません。先頭、途中、末尾のどこにでも書けますが、1度しか書けません。"
 
 #: src/syntax/iterator.md
 msgid "Values"
@@ -7198,10 +7270,31 @@ msgstr "部品は、`{ }`にプロパティとイベントハンドラを書い�
 msgid "\"Counter\""
 msgstr "\"Counter\""
 
+#: src/syntax/pattern.md
 #: src/syntax/dotnet-library.md
 #: src/sample/webview-application.md
 msgid "\"add\""
 msgstr "\"add\""
+
+#: src/syntax/pattern.md
+msgid "\"milk\""
+msgstr "\"milk\""
+
+#: src/syntax/pattern.md
+msgid "// added milk\n"
+msgstr "// added milk\n"
+
+#: src/syntax/pattern.md
+msgid "\"eggs\""
+msgstr "\"eggs\""
+
+#: src/syntax/pattern.md
+msgid "// too many names\n"
+msgstr "// too many names\n"
+
+#: src/syntax/pattern.md
+msgid "// usage: add <name>\n"
+msgstr "// usage: add <name>\n"
 
 #: src/syntax/dotnet-library.md
 msgid "The compiler does not know when .NET calls the closures passed to events, such as `button.add_Click`, so it does not check them. If such a closure changes a `Vec` while a reference to its element is in use, the reference keeps referring to the old value or another element. This can happen when you change a control while using the reference, and the event of the control calls the closure."
@@ -7279,9 +7372,34 @@ msgstr "\"write something to do\""
 msgid "\"toggle\""
 msgstr "\"toggle\""
 
+#: src/syntax/pattern.md
 #: src/sample/webview-application.md
 msgid "\"remove\""
 msgstr "\"remove\""
+
+#: src/syntax/pattern.md
+msgid "// unknown command: remove\n"
+msgstr "// unknown command: remove\n"
+
+#: src/syntax/pattern.md
+msgid "\"usage: add <name>\""
+msgstr "\"usage: add <name>\""
+
+#: src/syntax/pattern.md
+msgid "\"added {name}\""
+msgstr "\"added {name}\""
+
+#: src/syntax/pattern.md
+msgid "\"too many names\""
+msgstr "\"too many names\""
+
+#: src/syntax/pattern.md
+msgid "\"unknown command: {command}\""
+msgstr "\"unknown command: {command}\""
+
+#: src/syntax/pattern.md
+msgid "The length of an array is known when the program is compiled, so a pattern that has a different number of elements is an error. Its elements can be taken out with `let`."
+msgstr "配列の長さはコンパイル時に分かるので、要素の数が違うパターンはエラーになります。要素は`let`で取り出せます。"
 
 #: src/sample/webview-application.md
 msgid "`ui/main.js` calls the commands and shows the result."

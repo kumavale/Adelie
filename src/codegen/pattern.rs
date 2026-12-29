@@ -9,14 +9,16 @@ use crate::codegen::field::push_il_ldfld;
 use crate::codegen::gen_il;
 use crate::codegen::inst::{IlField, Inst};
 use crate::codegen::operator::string_fn;
-use crate::codegen::variable::{enum_value, push_il_bind, push_il_load_indirect};
+use crate::codegen::variable::{
+    enum_value, push_il_bind, push_il_element, push_il_len, push_il_load_indirect,
+};
 use crate::error::Result;
 use crate::program::Program;
 use crate::program::class::VARIANT_TAG;
 use crate::program::object::Object;
 use crate::program::types::Type;
 use crate::syntax::ast::{Access, NodeKind};
-use crate::syntax::pattern::{Constructor, Pattern, PatternFields, PatternKind};
+use crate::syntax::pattern::{Constructor, ListShape, Pattern, PatternFields, PatternKind};
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -30,6 +32,23 @@ pub enum Source {
     Fixed,
 }
 
+/// 値の一部
+#[derive(Clone)]
+enum Part {
+    /// 構造体や`enum`の値のフィールド
+    Field(Rc<RefCell<Object>>),
+    /// 配列か`Vec`の要素
+    Item(Index),
+}
+
+/// 配列か`Vec`の要素の番号
+#[derive(Clone, Copy)]
+enum Index {
+    Front(usize),
+    /// 末尾から数える。最後の要素は`1`になる
+    Back(usize),
+}
+
 /// パターンで調べる値がある場所
 #[derive(Clone)]
 pub struct Matched {
@@ -37,8 +56,8 @@ pub struct Matched {
     variable: String,
     /// 変数の型。値の代わりに、参照を入れていることもある
     ty: Type,
-    /// 値の中のフィールドを順番にたどったもの。フィールドがある型との組
-    fields: Vec<(Type, Rc<RefCell<Object>>)>,
+    /// 値の一部を順番にたどったもの。それがある値の型との組
+    parts: Vec<(Type, Part)>,
 }
 
 impl Matched {
@@ -46,7 +65,7 @@ impl Matched {
         Matched {
             variable,
             ty,
-            fields: vec![],
+            parts: vec![],
         }
     }
 
@@ -56,16 +75,17 @@ impl Matched {
 
     /// 参照の場合は、参照先の値の型
     fn target(&self) -> Type {
-        self.fields.last().map_or_else(
-            || self.ty.clone().auto_deref(),
-            |(_, field)| field.borrow().ty.get_type(),
-        )
+        match self.parts.last() {
+            None => self.ty.clone().auto_deref(),
+            Some((_, Part::Field(field))) => field.borrow().ty.get_type(),
+            Some((items, Part::Item(_))) => items.element().unwrap().get_type(),
+        }
     }
 
-    /// 値の中のフィールド
-    fn field(&self, field: Rc<RefCell<Object>>) -> Self {
+    /// 値の一部
+    fn part(&self, part: Part) -> Self {
         let mut matched = self.clone();
-        matched.fields.push((self.target(), field));
+        matched.parts.push((self.target(), part));
         matched
     }
 
@@ -81,20 +101,34 @@ impl Matched {
         } else {
             p.push_il(Inst::Ldloca(self.variable.clone()));
         }
-        self.fields
-            .iter()
-            .for_each(|(owner, field)| push_il_ldfld(p, Access::Address, owner, &field.borrow()));
+        for (owner, part) in &self.parts {
+            match part {
+                Part::Field(field) => push_il_ldfld(p, Access::Address, owner, &field.borrow()),
+                Part::Item(index) => {
+                    push_il_load_indirect(p, owner);
+                    push_il_item(p, owner, *index, true);
+                }
+            }
+        }
     }
 
     /// 値を積む
     fn push_il_value(&self, p: &Program) {
-        if let Some(((owner, field), outer)) = self.fields.split_last() {
-            Matched {
-                fields: outer.to_vec(),
+        if let Some(((owner, part), outer)) = self.parts.split_last() {
+            let outer = Matched {
+                parts: outer.to_vec(),
                 ..self.clone()
+            };
+            match part {
+                Part::Field(field) => {
+                    outer.push_il_address(p);
+                    push_il_ldfld(p, Access::Value, owner, &field.borrow());
+                }
+                Part::Item(index) => {
+                    outer.push_il_value(p);
+                    push_il_item(p, owner, *index, false);
+                }
             }
-            .push_il_address(p);
-            push_il_ldfld(p, Access::Value, owner, &field.borrow());
         } else if self.is_ref() {
             self.push_il_address(p);
             push_il_load_indirect(p, &self.target());
@@ -102,6 +136,26 @@ impl Matched {
             p.push_il(Inst::Ldloc(self.variable.clone()));
         }
     }
+}
+
+/// スタックにある`Vec`か配列を、`index`番目の要素の値かアドレスに置き換える
+fn push_il_item(p: &Program, items: &Type, index: Index, is_address: bool) {
+    match index {
+        Index::Front(index) => p.push_il(Inst::LdcI4(index as i32)),
+        Index::Back(back) => {
+            p.push_il(Inst::Dup);
+            push_il_len(p, items);
+            p.push_il_insts(&[Inst::LdcI4(back as i32), Inst::Sub]);
+        }
+    }
+    push_il_element(p, items, is_address);
+}
+
+/// パターン`shape`で調べる、それぞれの要素
+fn list_parts(shape: ListShape) -> Vec<Part> {
+    let front = (0..shape.front).map(Index::Front);
+    let back = (1..=shape.back).rev().map(Index::Back);
+    front.chain(back).map(Part::Item).collect()
 }
 
 /// フィールドのある`enum`の`ty`型の値が、何番目の値かを入れるフィールド
@@ -130,7 +184,7 @@ pub fn gen_il_pattern(
         PatternKind::Wildcard | PatternKind::Unit => (),
         PatternKind::Variable(_) if !binds => (),
         PatternKind::Variable(obj) => push_il_bind(p, &obj.borrow(), || {
-            if matched.fields.is_empty() {
+            if matched.parts.is_empty() {
                 p.push_il(Inst::Ldloc(matched.variable.clone()));
             } else if matched.is_ref() {
                 matched.push_il_address(p);
@@ -191,8 +245,9 @@ pub fn gen_il_pattern(
             let found = found.borrow();
             let constructor = found.as_ref().unwrap();
             let ty = matched.target();
-            let slots = match constructor {
-                Constructor::Struct => constructor.fields(p, &ty),
+            let to_parts = |fields: Vec<_>| fields.into_iter().map(Part::Field).collect();
+            let parts: Vec<_> = match constructor {
+                Constructor::Struct => to_parts(constructor.fields(p, &ty)),
                 Constructor::Value(ed, field) => {
                     matched.push_il_value(p);
                     p.push_il(enum_value(p, ed, field));
@@ -215,11 +270,26 @@ pub fn gen_il_pattern(
                     push_il_variant_tag(p, &ty);
                     p.push_il(Inst::LdcI4(*index as i32));
                     p.push_il(Inst::BneUn(fail.to_string()));
-                    p.variant_slots(&ty, *index)
+                    to_parts(p.variant_slots(&ty, *index))
+                }
+                Constructor::List(shape) => {
+                    // 配列の長さは、型検査で調べている
+                    let is_known = matches!(ty, Type::Array(_, Some(_)));
+                    if !is_known && !shape.accepts_any() {
+                        matched.push_il_value(p);
+                        push_il_len(p, &ty);
+                        p.push_il(Inst::LdcI4(shape.count() as i32));
+                        p.push_il(if shape.has_rest {
+                            Inst::Blt(fail.to_string())
+                        } else {
+                            Inst::BneUn(fail.to_string())
+                        });
+                    }
+                    list_parts(*shape)
                 }
             };
-            for (field, pattern) in fields.iter().flat_map(|fields| fields.zip(&slots)) {
-                gen_il_pattern(p, pattern, &matched.field(field), fail, binds)?;
+            for (part, pattern) in fields.iter().flat_map(|fields| fields.zip(&parts)) {
+                gen_il_pattern(p, pattern, &matched.part(part), fail, binds)?;
             }
         }
         PatternKind::Or(patterns) => {
@@ -266,14 +336,19 @@ pub fn own_pattern(
     }
 }
 
-/// 構造体や`enum`の値を表すパターンの、それぞれのフィールドと、それに書いたパターン
-fn pattern_fields<'a, 'b>(
+/// 構造体や`enum`の値などを表すパターンの、それぞれのフィールドか要素と、それに書いたパターン。
+/// 配列か`Vec`の、`..`で省略した要素は含まない
+fn pattern_parts<'a, 'b>(
     p: &Program,
     patterns: &'b PatternFields<'a>,
     constructor: &Constructor,
     ty: &Type,
-) -> Vec<(Rc<RefCell<Object>>, Option<&'b Pattern<'a>>)> {
+) -> Vec<(Part, Option<&'b Pattern<'a>>)> {
     let fields = match constructor {
+        Constructor::List(shape) => {
+            let parts = patterns.zip(&list_parts(*shape)).into_iter();
+            return parts.map(|(part, pattern)| (part, Some(pattern))).collect();
+        }
         Constructor::Variant(index) => p.variant_slots(ty, *index),
         _ => constructor.fields(p, ty),
     };
@@ -285,7 +360,7 @@ fn pattern_fields<'a, 'b>(
     };
     let find_all = |field: Rc<RefCell<Object>>| {
         let pattern = find(&field);
-        (field, pattern)
+        (Part::Field(field), pattern)
     };
     fields.into_iter().map(find_all).collect()
 }
@@ -336,15 +411,30 @@ fn own_unbound(
         } => {
             let found = found.borrow();
             let constructor = found.as_ref().unwrap();
-            let fields = pattern_fields(p, patterns, constructor, &matched.target());
-            for (field, pattern) in fields.into_iter().rev() {
-                let matched = matched.field(field);
-                match pattern {
-                    Some(pattern) => own_unbound(p, pattern, &matched, whole)?,
-                    None => own(&matched),
-                }
+            let ty = matched.target();
+            let parts = pattern_parts(p, patterns, constructor, &ty);
+            let own_parts = |parts: &[(Part, Option<&Pattern>)]| {
+                parts.iter().rev().try_for_each(|(part, pattern)| {
+                    let matched = matched.part(part.clone());
+                    match pattern {
+                        Some(pattern) => own_unbound(p, pattern, &matched, whole)?,
+                        None => own(&matched),
+                    }
+                    Ok(())
+                })
+            };
+            let Constructor::List(shape) = constructor else {
+                return own_parts(&parts);
+            };
+            let (front, back) = parts.split_at(shape.front);
+            own_parts(back)?;
+            if shape.has_rest {
+                let item_ty = ty.element().unwrap().get_type();
+                drops::own_middle(p, &item_ty, whole, (shape.front, shape.back), || {
+                    matched.push_il_value(p);
+                });
             }
-            Ok(())
+            own_parts(front)
         }
         PatternKind::Or(patterns) => gen_il_matched(p, patterns, matched, |pattern| {
             own_unbound(p, pattern, matched, whole)
@@ -382,17 +472,22 @@ fn gen_il_move(
             let found = found.borrow();
             let constructor = found.as_ref().unwrap();
             let ty = matched.target();
-            if place.is_some() && matches!(constructor, Constructor::Variant(_)) {
-                // `enum`の値の一部を移動した場合は、全体を使えなくする
+            if place.is_some() && *constructor != Constructor::Struct {
+                // `enum`の値や、配列か`Vec`の一部を移動した場合は、全体を使えなくする
                 disown();
                 own_unbound(p, pattern, matched, slots.first().copied())?;
             }
             let place = place.filter(|_| *constructor == Constructor::Struct);
-            for (field, pattern) in pattern_fields(p, patterns, constructor, &ty) {
+            for (part, pattern) in pattern_parts(p, patterns, constructor, &ty) {
                 let Some(pattern) = pattern else { continue };
-                let path = place.map(|(_, path)| [path, &[field.borrow().name.clone()]].concat());
+                let path = match (&part, place) {
+                    (Part::Field(field), Some((_, path))) => {
+                        Some([path, &[field.borrow().name.clone()]].concat())
+                    }
+                    _ => None,
+                };
                 let place = place.map(|(obj, _)| obj).zip(path.as_deref());
-                gen_il_move(p, pattern, &matched.field(field), place)?;
+                gen_il_move(p, pattern, &matched.part(part), place)?;
             }
         }
         PatternKind::Or(patterns) => gen_il_matched(p, patterns, matched, |pattern| {

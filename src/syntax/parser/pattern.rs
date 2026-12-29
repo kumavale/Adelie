@@ -12,6 +12,7 @@
 //!   | PathExpression ( `(` PatternFields ? `)` | `{` NamedPatternFields ? `}` ) ?
 //!   | `(` Pattern `)`
 //!   | `(` PatternFields `)`
+//!   | `[` PatternFields ? `]`
 //! PatternLiteral :
 //!     `-` ? LiteralExpression
 //! RangeEnd :
@@ -33,7 +34,7 @@ use crate::program::types::{RRType, Type};
 use crate::syntax::ast::{FieldName, Node, NodeKind, Path};
 use crate::syntax::builder::{new_bool_node, new_float_node, new_num_node, new_path_node};
 use crate::syntax::keyword::Keyword;
-use crate::syntax::parser::Parser;
+use crate::syntax::parser::{MAX_LIST_PATTERN, Parser};
 use crate::syntax::pattern::{Pattern, PatternFields, PatternKind};
 use crate::syntax::token::{Delimiter, Token, TokenKind};
 use std::cell::RefCell;
@@ -171,9 +172,15 @@ impl<'a> Parser<'a> {
                 }
             }
             TokenKind::OpenDelim(Delimiter::Bracket) => {
-                e0000(self.here(), "array patterns are not supported yet");
-                self.here().help("use the elements, such as `a[0]`");
-                return None;
+                self.bump();
+                let fields =
+                    self.parse_pattern_fields(Delimiter::Bracket, known, &mut variables)?;
+                self.check_list_len(begin, fields.patterns.len());
+                PatternKind::Constructor {
+                    path: None,
+                    fields: Some(fields),
+                    found: Default::default(),
+                }
             }
             TokenKind::Identifier(name) if name == "_" => {
                 self.bump();
@@ -246,6 +253,16 @@ impl<'a> Parser<'a> {
             token: &self.tokens[begin..self.idx],
         };
         if matches!(pattern.kind, PatternKind::Variable(_)) && self.eat(TokenKind::At) {
+            if self.check(TokenKind::DotDot) && !self.is_range_end(self.idx + 1) {
+                e0000(
+                    self.here(),
+                    "the rest of the values cannot be stored in a variable",
+                );
+                self.here().help(
+                    "to use the rest of the elements, skip the first ones: `items.iter().skip(1)`",
+                );
+                return None;
+            }
             let (content, others) = self.nested(|this| this.parse_pattern_without_or(&[]))?;
             if let Some(variable) = others.first() {
                 let name = &variable.borrow().name;
@@ -263,6 +280,26 @@ impl<'a> Parser<'a> {
             };
         }
         Some((pattern, variables))
+    }
+
+    /// `begin`から始まる配列か`Vec`のパターンの、要素の数を調べる
+    pub(super) fn check_list_len(&self, begin: usize, len: usize) {
+        if len > MAX_LIST_PATTERN {
+            let message = format!(
+                "a pattern can have at most {MAX_LIST_PATTERN} elements, but this has {len}"
+            );
+            e0000(self.at(begin..self.idx), &message);
+        }
+    }
+
+    /// `..`を2回書いたことを報告する
+    pub(super) fn report_second_rest(&self, delimiter: Delimiter) {
+        let place = match delimiter {
+            Delimiter::Bracket => "`[ ]`",
+            _ => "the fields",
+        };
+        let message = format!("`..` can be used only once in {place}");
+        e0000(self.prev(), &message);
     }
 
     /// `idx`から、`enum`の値、構造体、定数のパスが始まるか
@@ -362,7 +399,7 @@ impl<'a> Parser<'a> {
             if self.check(TokenKind::DotDot) && !self.is_range_end(self.idx + 1) {
                 self.bump();
                 if fields.rest.replace(fields.patterns.len()).is_some() {
-                    e0000(self.prev(), "`..` can be used only once in the fields");
+                    self.report_second_rest(delimiter);
                 } else if delimiter == Delimiter::Brace
                     && !self.check(TokenKind::CloseDelim(delimiter))
                 {

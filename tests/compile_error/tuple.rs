@@ -239,10 +239,6 @@ fn let_patterns() {
     check_main("let \n(a, b); a = 1;", &[no_value, "test.ad:2:1\n", one]);
     check_main("let (a, b): (i32, i32);", &[no_value, one]);
     check_main(
-        "let \n[a, b] = [1, 2]; 1;",
-        &["array patterns are not supported yet", "test.ad:2:1\n", one],
-    );
-    check_main(
         "let \nmut (a, b) = (1, 2); 1;",
         &["`mut` must be written before each variable", "2:1\n", one],
     );
@@ -292,10 +288,6 @@ fn param_patterns() {
             "test.ad:2:1\n",
             one,
         ],
-    );
-    check(
-        "fn f(\n[a, b]: [i32; 2], c: i32) {} fn main() {}",
-        &["array patterns are not supported yet", "test.ad:2:1\n", one],
     );
     check(
         "fn f(\nmut (a, b): (i32, i32), c: i32) {} fn main() {}",

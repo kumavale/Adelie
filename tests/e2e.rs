@@ -98,6 +98,7 @@ e2e_tests! {
     library_generics,
     #[cfg_attr(not(windows), ignore = "Windows Forms is only available on Windows")]
     linear,
+    list_pattern,
     local_fn,
     loop_control,
     r#match,

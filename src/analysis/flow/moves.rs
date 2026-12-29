@@ -19,8 +19,8 @@ pub(super) enum MatchedPart {
     Whole,
     /// フィールドを順番にたどったもの
     Field(Vec<String>),
-    /// `enum`の値の中。フィールドだけではたどれないので、一部を移動した場合は、`enum`の値の全体を使えなくする
-    InVariant(Vec<String>),
+    /// `enum`の値か、配列か`Vec`の中。フィールドだけではたどれないので、一部を移動した場合は、全体を使えなくする
+    Inside(Vec<String>),
 }
 
 impl MatchedPart {
@@ -29,10 +29,10 @@ impl MatchedPart {
         let mut path = match self {
             MatchedPart::Whole => vec![],
             MatchedPart::Field(path) => path.clone(),
-            MatchedPart::InVariant(path) => return MatchedPart::InVariant(path.clone()),
+            MatchedPart::Inside(path) => return MatchedPart::Inside(path.clone()),
         };
         if *constructor != Constructor::Struct {
-            return MatchedPart::InVariant(path);
+            return MatchedPart::Inside(path);
         }
         path.push(name.to_string());
         MatchedPart::Field(path)
@@ -270,7 +270,7 @@ impl<'p, 'a> FlowChecker<'p, 'a> {
             PatternKind::Variable(_) => {
                 let path = match part {
                     MatchedPart::Whole => return self.move_out(expr),
-                    MatchedPart::Field(path) | MatchedPart::InVariant(path) => path,
+                    MatchedPart::Field(path) | MatchedPart::Inside(path) => path,
                 };
                 if self.p.is_copy(ty) || !moves_from_place(self.p, ty) {
                     return;

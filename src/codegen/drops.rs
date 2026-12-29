@@ -173,14 +173,16 @@ fn push_il_drop_value(p: &Program, ty: &Type) {
 }
 
 /// スタックにある`Vec`か配列の、`ty`型の全ての値の後始末をする命令
-fn drop_items(ty: &Type) -> [Inst; 2] {
-    [Inst::LdcI4(0), drop_rest(ty)]
+fn drop_items(ty: &Type) -> [Inst; 3] {
+    let [back, drop] = drop_rest(ty, 0);
+    [Inst::LdcI4(0), back, drop]
 }
 
-/// スタックにある`Vec`か配列の、スタックにある番号から後ろの、`ty`型の値の後始末をする命令
-fn drop_rest(ty: &Type) -> Inst {
+/// スタックにある`Vec`か配列の、スタックにある番号から後ろの、`ty`型の値の後始末をする命令。末尾の`back`個は残す
+fn drop_rest(ty: &Type, back: usize) -> [Inst; 2] {
     let items = "class [System.Runtime]System.Collections.Generic.IList`1<!!0>";
-    runtime_fn("drop_rest", ty, &[items, "int32"])
+    let drop = runtime_fn("drop_items", ty, &[items, "int32", "int32"]);
+    [Inst::LdcI4(back as i32), drop]
 }
 
 /// `place`がアドレスを積む場所にある、`ty`型の値の後始末をする命令を、値を1つずつ`drops`に加える。
@@ -615,7 +617,29 @@ pub fn own_rest(p: &Program, items: &str, index: &str, ty: &Type) {
         p.push_il(Inst::Ldloc(index.to_string()));
     });
     let Some(slot) = slot else { return };
-    let drop = p.capture_il(|| p.push_il(drop_rest(ty)));
+    own_items(p, slot, ty, 0);
+}
+
+/// `load`が積む`Vec`か配列の`ty`型の要素のうち、先頭の`front`個と末尾の`back`個を除いたものを、`own_part`と同じように後始末する
+pub fn own_middle(
+    p: &Program,
+    ty: &Type,
+    whole: Option<SlotId>,
+    (front, back): (usize, usize),
+    load: impl FnOnce(),
+) {
+    let slot = new_slot(p, ty, whole.map_or(Until::ScopeEnd, Until::End), || {
+        load();
+        p.push_il(Inst::LdcI4(front as i32));
+    });
+    if let Some(slot) = slot {
+        own_items(p, slot, ty, back);
+    }
+}
+
+/// `slot`の、`Vec`か配列と番号を積む命令の後で、`drop_rest`によって後始末する
+fn own_items(p: &Program, slot: SlotId, ty: &Type, back: usize) {
+    let drop = p.capture_il(|| p.push_il_insts(&drop_rest(ty, back)));
     p.drops.borrow_mut().slots[slot].drop = drop;
     push_il_own(p, &[slot]);
 }

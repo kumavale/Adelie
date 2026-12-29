@@ -28,6 +28,7 @@ mod interop;
 mod json;
 mod let_else;
 mod library;
+mod list_pattern;
 mod literal;
 mod local_fn;
 mod loops;

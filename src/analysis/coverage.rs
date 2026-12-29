@@ -6,10 +6,11 @@ use crate::analysis::typing::pattern::name_without_args;
 use crate::error::e0000;
 use crate::program::Program;
 use crate::program::constant::ConstantValue;
+use crate::program::member::list_items;
 use crate::program::object::Object;
 use crate::program::types::{Float, Type};
 use crate::syntax::ast::{Node, NodeKind};
-use crate::syntax::pattern::{Arm, Constructor, MatchKind, Pattern, PatternKind};
+use crate::syntax::pattern::{Arm, Constructor, ListShape, MatchKind, Pattern, PatternKind};
 use crate::syntax::token::{Delimiter, Token};
 use std::cell::{Cell, OnceCell, RefCell};
 use std::rc::Rc;
@@ -47,6 +48,8 @@ enum Kind {
     Struct,
     /// フィールドのある`enum`の、値の番号
     Variant(usize),
+    /// 配列か`Vec`の、長さと、パターンで調べる要素
+    List(ListShape),
     /// 整数、文字、`bool`、フィールドのない`enum`の、連続した値
     Range(i128, i128),
     /// 種類を数えられない値。エラーに表示する書き方で表す
@@ -62,6 +65,11 @@ impl Kind {
             (Kind::Range(begin, end), Kind::Range(part_begin, part_end)) => {
                 begin <= part_begin && part_end <= end
             }
+            // 同じ要素を調べられる場合だけ含む。`part`は、`split`によって、`self`より多くの要素を調べる
+            (Kind::List(shape), Kind::List(part)) if shape.has_rest && part.has_rest => {
+                shape.front <= part.front && shape.back <= part.back
+            }
+            (Kind::List(shape), Kind::List(part)) => !part.has_rest && shape.accepts(part.count()),
             (Kind::Opaque, _) => false,
             _ => self == part,
         }
@@ -170,6 +178,10 @@ pub fn check_arms(p: &Program, kind: MatchKind, token: &[Token], ty: &Type, arms
         MatchKind::Let => Some((
             "`let`",
             "write what to do with the other values after `else`: `let .. = .. else { return };`",
+        )),
+        MatchKind::Assign => Some((
+            "an assignment",
+            "assign the variables in the body of `if let`",
         )),
         MatchKind::Param => Some((
             "a parameter",
@@ -334,6 +346,13 @@ fn lower(p: &Program, pattern: &Pattern, ty: &Type) -> Option<Pat> {
                 }
                 Constructor::Struct => Kind::Struct,
                 Constructor::Variant(index) => Kind::Variant(*index),
+                Constructor::List(shape) => match ty {
+                    // 長さが決まっている場合は、全ての要素を調べるパターンと同じになる
+                    Type::Array(_, Some(len)) if len.get() == shape.count() => {
+                        Kind::List(ListShape::exact(shape.count()))
+                    }
+                    _ => Kind::List(*shape),
+                },
                 Constructor::Constant(constant) => match &constant.value {
                     ConstantValue::Integer(num) => Kind::Range(*num, *num),
                     ConstantValue::Float(num) => {
@@ -381,6 +400,11 @@ fn kinds_of(p: &Program, ty: &Type) -> Option<Vec<Kind>> {
     match ty {
         Type::Unit => Some(vec![Kind::Struct]),
         Type::Bool => Some(vec![Kind::Range(0, 0), Kind::Range(1, 1)]),
+        Type::Vec(_) | Type::Array(..) => Some(vec![Kind::List(ListShape {
+            front: 0,
+            back: 0,
+            has_rest: true,
+        })]),
         // .NETの`enum`は、宣言していない値になることもある
         Type::Enum(None, ..) => {
             let mut kinds = vec![];
@@ -407,6 +431,7 @@ fn field_types(p: &Program, kind: &Kind, ty: &Type) -> Vec<Type> {
     let fields = match kind {
         Kind::Struct => Constructor::Struct.fields(p, ty),
         Kind::Variant(index) => p.variant_fields(ty, *index),
+        Kind::List(shape) => list_items(ty, shape.count()),
         _ => vec![],
     };
     fields
@@ -415,10 +440,12 @@ fn field_types(p: &Program, kind: &Kind, ty: &Type) -> Vec<Type> {
         .collect()
 }
 
-/// `kind`を、`used`のそれぞれに全体が含まれるか、全く含まれない部分に分ける
-fn split(kind: &Kind, used: &[Kind]) -> Vec<Kind> {
-    let Kind::Range(begin, end) = kind else {
-        return vec![kind.clone()];
+/// `kind`を、`used`のそれぞれに全体が含まれるか、全く含まれない部分に分ける。`ty`は、`kind`の値の型
+fn split(kind: &Kind, used: &[Kind], ty: &Type) -> Vec<Kind> {
+    let (begin, end) = match kind {
+        Kind::Range(begin, end) => (begin, end),
+        Kind::List(shape) if shape.has_rest => return split_list(*shape, used, ty),
+        _ => return vec![kind.clone()],
     };
     let mut begins = vec![*begin];
     for kind in used {
@@ -440,14 +467,64 @@ fn split(kind: &Kind, used: &[Kind]) -> Vec<Kind> {
         .collect()
 }
 
+/// `..`のある`shape`を、`used`のどのパターンにも書いていない長さになるまで、長さごとに分ける。
+/// それより長い値では、`used`のどのパターンも、間にある要素を調べない
+fn split_list(shape: ListShape, used: &[Kind], ty: &Type) -> Vec<Kind> {
+    let (mut front, mut back, mut min) = (shape.front, shape.back, 0);
+    for kind in used {
+        if let Kind::List(used) = kind {
+            if used.has_rest {
+                front = front.max(used.front);
+                back = back.max(used.back);
+            } else {
+                min = min.max(used.count() + 1);
+            }
+        }
+    }
+    let exact = |len: usize| Kind::List(ListShape::exact(len));
+    let rest = |front: usize| {
+        Kind::List(ListShape {
+            front,
+            back,
+            has_rest: true,
+        })
+    };
+    if let Type::Array(_, Some(len)) = ty {
+        // 配列の長さは、1通りしかない
+        let len = len.get();
+        return if len < min || len <= front + back {
+            vec![exact(len)]
+        } else {
+            vec![rest(front)]
+        };
+    }
+    front = front.max(min.saturating_sub(back));
+    let lens = shape.count()..front + back;
+    lens.map(exact).chain([rest(front)]).collect()
+}
+
+/// `pat`のフィールドのパターン。`count`は、調べる値の種類のフィールドの数
+fn fields_of(pat: &Pat, count: usize) -> Vec<Pat> {
+    match pat {
+        // `..`で省略した要素は、何にでも当てはまる
+        Pat::Kind(Kind::List(shape), fields) => {
+            let (front, back) = fields.split_at(shape.front);
+            let skipped = vec![Pat::Any; count - fields.len()];
+            [front, &skipped, back].concat()
+        }
+        Pat::Kind(_, fields) => fields.clone(),
+        _ => vec![Pat::Any; count],
+    }
+}
+
 /// `row`の1列目が`kind`の値に当てはまる場合は、1列目を、そのフィールドに置き換える
 fn specialize(row: &[Pat], kind: &Kind, count: usize) -> Option<Vec<Pat>> {
-    let fields = match &row[0] {
-        Pat::Any => vec![Pat::Any; count],
-        Pat::Kind(own, fields) if own.contains(kind) => fields.clone(),
-        _ => return None,
+    let is_matched = match &row[0] {
+        Pat::Any => true,
+        Pat::Kind(own, _) => own.contains(kind),
+        Pat::Or(_) => false,
     };
-    Some([&fields[..], &row[1..]].concat())
+    is_matched.then(|| [&fields_of(&row[0], count), &row[1..]].concat())
 }
 
 /// 1列目の`|`を、別々の行に分ける
@@ -578,7 +655,11 @@ impl<'p, 'a> Search<'p, 'a> {
                     .collect()
             };
         }
-        for kind in kinds.iter().flat_map(|kind| split(kind, &used)) {
+        for kind in kinds.iter().flat_map(|kind| split(kind, &used, ty)) {
+            if let Kind::List(_) = kind {
+                // 長さの数だけ、全ての行と比べる
+                self.steps.set(self.steps.get() + used.len());
+            }
             let types = field_types(p, &kind, ty);
             if matches!(query[0], Pat::Any) && !used.iter().any(|used| used.contains(&kind)) {
                 let value = describe(p, &kind, ty, vec!["_".to_string(); types.len()]);
@@ -594,12 +675,7 @@ impl<'p, 'a> Search<'p, 'a> {
                 .iter()
                 .filter_map(|row| specialize(row, &kind, types.len()))
                 .collect::<Vec<_>>();
-            let fields = if let Pat::Kind(_, fields) = &query[0] {
-                fields.clone()
-            } else {
-                vec![Pat::Any; types.len()]
-            };
-            let query = [&fields[..], &query[1..]].concat();
+            let query = [&fields_of(&query[0], types.len()), &query[1..]].concat();
             for mut values in self.uncovered(&rows, &query, &[&types[..], rest_types].concat()) {
                 let rest = values.split_off(types.len());
                 found.push([vec![describe(p, &kind, ty, values)], rest].concat());
@@ -692,6 +768,16 @@ fn describe(p: &Program, kind: &Kind, ty: &Type, fields: Vec<String>) -> String 
                 }
                 Some(_) => format!("{name}({})", fields.join(", ")),
             }
+        }
+        Kind::List(shape) => {
+            let (front, back) = fields.split_at(shape.front);
+            let rest = shape.has_rest.then(|| "..".to_string());
+            let items = front
+                .iter()
+                .cloned()
+                .chain(rest)
+                .chain(back.iter().cloned());
+            format!("[{}]", items.collect::<Vec<_>>().join(", "))
         }
         Kind::Range(begin, end) if begin == end => describe_value(*begin),
         Kind::Range(begin, end) => match bounds(ty) {

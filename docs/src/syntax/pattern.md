@@ -47,9 +47,10 @@ fn main() {
 | `1`, `-2.5`, `'a'`, `"a"`, `true` | The same value                                                                      |
 | `1..<=5`, `1..<5`, `1..`, `..<5`  | The values in the range. They can be used with numeric types and the character type |
 | `MAX`, `Self::MAX`                | The value of the [constant](#constants)                                             |
-| `Color::Red`                      | The variant of an [enum](data-types.md#enum-types)                                       |
+| `Color::Red`                      | The variant of an [enum](data-types.md#enum-types)                                  |
 | `Shape::Circle(x)`                | The variant of an enum with fields. The fields are also compared with patterns      |
 | `Point { x, y: 0 }`               | The value of a [struct](struct.md). The fields are also compared with patterns      |
+| `[x, 0]`, `[x, ..]`               | The [array or `Vec`](#arrays-and-vec). The elements are also compared with patterns |
 | `(x, 0)`                          | The [tuple](data-types.md#tuple-types). The values are also compared with patterns  |
 | `x`, `mut x`                      | All values. The value is stored in the variable `x`                                 |
 | `n @ 1..<=5`                      | The values that match the pattern after `@`. The whole value is stored in `n`       |
@@ -221,6 +222,57 @@ fn main() {
 ```
 
 > You cannot write the value of a struct directly after `match`, as in `match Point { x: 1, y: 2 } { .. }`. Enclose it in `( )`, as in `match (Point { x: 1, y: 2 }) { .. }`.
+
+## Arrays and Vec
+
+In `[ ]`, write the patterns of the elements of an [array](data-types.md#array-type) or a [`Vec`](data-types.md#vec-type). The value matches only if it has the same number of elements as the pattern.
+
+If you write `..`, there can be any number of elements in its place. It can be written at the beginning, in the middle or at the end, but only once.
+
+```rust
+fn main() {
+    println!(run(Vec::from(["add", "milk"])));  // added milk
+    println!(run(Vec::from(["add", "milk", "eggs"])));  // too many names
+    println!(run(Vec::new()));  // usage: add <name>
+    println!(run(Vec::from(["remove"])));  // unknown command: remove
+}
+fn run(args: Vec<string>) -> string {
+    match args {
+        [] | ["add"] => "usage: add <name>",
+        ["add", name] => format!("added {name}"),
+        ["add", ..] => "too many names",
+        [command, ..] => format!("unknown command: {command}"),
+    }
+}
+```
+
+The length of an array is known when the program is compiled, so a pattern that has a different number of elements is an error. Its elements can be taken out with `let`.
+
+```rust
+fn main() {
+    let [x, y, z] = [1, 2, 3];
+    println!(x + y + z);  // 6
+    let [first, .., last] = ["a", "b", "c", "d"];
+    println!("{first} {last}");  // a d
+
+    let [a, b] = [1, 2, 3];  // compile error
+}
+```
+
+The length of a `Vec` is not known, so the other lengths must be handled too, for example with `else`.
+
+```rust
+fn parse(line: string) -> Option<(string, string)> {
+    let [key, value] = line.split("=") else { return None; };
+    Some((key.trim(), value.trim()))
+}
+fn main() {
+    println!("{:?}", parse("name = Taro"));  // Some(("name", "Taro"))
+    println!("{:?}", parse("name"));  // None
+}
+```
+
+The elements in the place of `..` cannot be stored in a variable. To use them, skip the first elements, such as `args.iter().skip(1)`.
 
 ## Handling all values
 
@@ -440,6 +492,23 @@ fn main() {
         Command::Move(n) => println!(n),  // 11
         _ => {}
     }
+}
+```
+
+If you take an element that is not `Copy` out of an array or a `Vec`, the whole array or `Vec` is moved. To keep using it, match a reference.
+
+```rust
+struct User { name: string }
+fn main() {
+    let mut users = Vec::from([User { name: "Taro" }, User { name: "Hanako" }]);
+    if let [first, .., last] = &mut users {
+        first.name = "Jiro";
+        println!(last.name);  // Hanako
+    }
+    if let [first, ..] = users {
+        println!(first.name);  // Jiro
+    }
+    println!(users.len());  // compile error
 }
 ```
 
