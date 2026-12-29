@@ -409,6 +409,12 @@ impl Type {
         match self {
             Type::Numeric(_) | Type::Float(_) => true,
             Type::String => of_trait == StdTrait::Add,
+            Type::Bool => of_trait == StdTrait::Not,
+            // .NETの`enum`は、値を組み合わせて使う
+            Type::Enum(Some(_), ..) => matches!(
+                of_trait,
+                StdTrait::BitAnd | StdTrait::BitOr | StdTrait::BitXor
+            ),
             _ => false,
         }
     }

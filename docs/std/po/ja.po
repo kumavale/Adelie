@@ -5133,6 +5133,54 @@ msgid "Types whose sign can be reversed with `-`."
 msgstr "`-`で符号を逆にできる型です。"
 
 #: src/ops.md
+msgid "[`BitAnd`](#bitand)"
+msgstr "[`BitAnd`](#bitand)"
+
+#: src/ops.md
+msgid "Types whose values can be combined with a value of the type `Rhs` with `&`."
+msgstr "`&`で、`Rhs`型の値と組み合わせられる型です。"
+
+#: src/ops.md
+msgid "[`BitOr`](#bitor)"
+msgstr "[`BitOr`](#bitor)"
+
+#: src/ops.md
+msgid "Types whose values can be combined with a value of the type `Rhs` with `\\|`."
+msgstr "`\\|`で、`Rhs`型の値と組み合わせられる型です。"
+
+#: src/ops.md
+msgid "[`BitXor`](#bitxor)"
+msgstr "[`BitXor`](#bitxor)"
+
+#: src/ops.md
+msgid "Types whose values can be combined with a value of the type `Rhs` with `^`."
+msgstr "`^`で、`Rhs`型の値と組み合わせられる型です。"
+
+#: src/ops.md
+msgid "[`Shl`](#shl)"
+msgstr "[`Shl`](#shl)"
+
+#: src/ops.md
+msgid "Types that can be shifted to the left with `<<`. The width is an `i32` by default."
+msgstr "`<<`で、左にずらせる型です。ずらす幅の型を省略すると、`i32`になります。"
+
+#: src/ops.md
+msgid "[`Shr`](#shr)"
+msgstr "[`Shr`](#shr)"
+
+#: src/ops.md
+msgid "Types that can be shifted to the right with `>>`. The width is an `i32` by default."
+msgstr "`>>`で、右にずらせる型です。ずらす幅の型を省略すると、`i32`になります。"
+
+#: src/ops.md
+msgid "[`Not`](#not)"
+msgstr "[`Not`](#not)"
+
+#: src/ops.md
+msgid "Types whose value can be inverted with `!`."
+msgstr "`!`で、値を反転できる型です。"
+
+#: src/ops.md
 msgid "[`Range`](#range)"
 msgstr "[`Range`](#range)"
 
@@ -5259,6 +5307,82 @@ msgstr "`Neg::neg`"
 #: src/ops.md
 msgid "Returns `-self`."
 msgstr "`-self`を返します。"
+
+#: src/ops.md
+msgid "`BitAnd`"
+msgstr "`BitAnd`"
+
+#: src/ops.md
+msgid "`BitAnd::bitand`"
+msgstr "`BitAnd::bitand`"
+
+#: src/ops.md
+msgid "Returns `self & other`."
+msgstr "`self & other`を返します。"
+
+#: src/ops.md
+msgid "`BitOr`"
+msgstr "`BitOr`"
+
+#: src/ops.md
+msgid "Types whose values can be combined with a value of the type `Rhs` with `|`."
+msgstr "`|`で、`Rhs`型の値と組み合わせられる型です。"
+
+#: src/ops.md
+msgid "`BitOr::bitor`"
+msgstr "`BitOr::bitor`"
+
+#: src/ops.md
+msgid "Returns `self | other`."
+msgstr "`self | other`を返します。"
+
+#: src/ops.md
+msgid "`BitXor`"
+msgstr "`BitXor`"
+
+#: src/ops.md
+msgid "`BitXor::bitxor`"
+msgstr "`BitXor::bitxor`"
+
+#: src/ops.md
+msgid "Returns `self ^ other`."
+msgstr "`self ^ other`を返します。"
+
+#: src/ops.md
+msgid "`Shl`"
+msgstr "`Shl`"
+
+#: src/ops.md
+msgid "`Shl::shl`"
+msgstr "`Shl::shl`"
+
+#: src/ops.md
+msgid "Returns `self << other`."
+msgstr "`self << other`を返します。"
+
+#: src/ops.md
+msgid "`Shr`"
+msgstr "`Shr`"
+
+#: src/ops.md
+msgid "`Shr::shr`"
+msgstr "`Shr::shr`"
+
+#: src/ops.md
+msgid "Returns `self >> other`."
+msgstr "`self >> other`を返します。"
+
+#: src/ops.md
+msgid "`Not`"
+msgstr "`Not`"
+
+#: src/ops.md
+msgid "`Not::not`"
+msgstr "`Not::not`"
+
+#: src/ops.md
+msgid "Returns `!self`."
+msgstr "`!self`を返します。"
 
 #: src/ops.md
 msgid "`Range`"

@@ -260,7 +260,7 @@ pub(super) fn gen_il_unaryop(
 ) -> Result<RRType> {
     match kind {
         UnaryOpKind::Not => {
-            let ty = gen_il(expr, p, Access::Value)?;
+            let ty = gen_il_operand(expr, p, 0)?;
             match ty.get_type() {
                 Type::Bool => p.push_il_insts(&[Inst::LdcI4(0), Inst::Ceq]),
                 Type::Numeric(_) => {
@@ -268,15 +268,16 @@ pub(super) fn gen_il_unaryop(
                     push_il_wrap(p, &ty.get_type());
                 }
                 Type::Never => (),
+                ty if p.implements(&ty, StdTrait::Not) => {
+                    push_il_operator(p.at(token), p, StdTrait::Not, &ty)?
+                }
                 ty => {
                     e0000(
                         p.at(token),
                         &format!("cannot apply unary operator `!` to type `{ty}`"),
                     );
-                    if matches!(&ty, Type::Ptr(..))
-                        && matches!(ty.auto_deref(), Type::Bool | Type::Numeric(_))
-                    {
-                        p.at(token).help(DEREF_HELP);
+                    if let Some(help) = suggest_operand(p, StdTrait::Not, &ty, None) {
+                        p.at(token).help(&help);
                     }
                     return Err(());
                 }
@@ -512,6 +513,27 @@ fn suggest_operand(
     let lvalue = ltype.clone().auto_deref();
     let rvalue = rtype.map(|ty| ty.clone().auto_deref());
     let operator = of_trait.operator();
+    if (&lvalue, rvalue.as_ref()) == (&Type::Bool, Some(&Type::Bool)) {
+        // 短絡評価をしない演算子は、`bool`では使えない
+        let operator = match of_trait {
+            StdTrait::BitAnd => "&&",
+            StdTrait::BitOr => "||",
+            StdTrait::BitXor => "!=",
+            _ => return None,
+        };
+        return Some(format!("use `{operator}` instead"));
+    }
+    if matches!(of_trait, StdTrait::Shl | StdTrait::Shr)
+        && matches!(lvalue, Type::Numeric(_))
+        && let Some(rvalue) = &rvalue
+    {
+        // ずらす幅には、どの整数型も使える
+        return Some(if matches!(rvalue, Type::Numeric(_)) {
+            DEREF_HELP.to_string()
+        } else {
+            format!("the right operand of `{operator}` must be an integer")
+        });
+    }
     let of_operands = match &rvalue {
         Some(rvalue) => of_trait.with_args(vec![RRType::new(rvalue.clone())]),
         None => of_trait.ty(),
@@ -538,13 +560,15 @@ fn suggest_operand(
         if lvalue.unify(rvalue).is_none() {
             // 演算子と同じ名前のメソッドがある場合
             let name = &p.find_trait(&of_trait.ty())?.functions[0].name;
-            let methods = p.find_methods(&RRType::new(lvalue), name, &[]);
+            let methods = p.find_methods(&RRType::new(lvalue.clone()), name, &[]);
             let is_method = methods.is_ok_and(|methods| {
                 methods
                     .iter()
                     .any(|method| (method.params.iter()).any(|ty| ty.get_type().may_equal(rvalue)))
             });
-            return is_method.then(|| format!("call the method instead: `x.{name}(y)`"));
+            if is_method {
+                return Some(format!("call the method instead: `x.{name}(y)`"));
+            }
         }
     }
     if let Type::Box(ty) = &lvalue
@@ -626,10 +650,7 @@ pub(super) fn gen_il_binaryop(
             (&ltype, &rtype),
             (Type::Numeric(_), Type::Numeric(_) | Type::Never)
         ) {
-            e0024(p.at(token), kind, &ltype, &rtype);
-            if matches!(ltype, Type::Ptr(..)) || matches!(rtype, Type::Ptr(..)) {
-                p.at(token).help(DEREF_HELP);
-            }
+            report_operands(p.at(token), p, kind, &ltype, &rtype);
             return Err(());
         }
         if matches!(rtype, Type::Numeric(ty) if ty.is_long()) {

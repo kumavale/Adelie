@@ -155,7 +155,7 @@ impl<'a> Program<'a> {
             ),
             Type::Param(_) => Some(format!(
                 "add a bound to the generic parameter: `{ty}: {}`",
-                self.usable_name(ty, of_trait)
+                with_literal_types(&self.usable_name(ty, of_trait))
             )),
             Type::Class(ClassKind::Struct, None, path, name, ..) | Type::Enum(None, path, name)
                 if !is_std(path)
@@ -187,12 +187,15 @@ impl<'a> Program<'a> {
                 if of_std != Some(StdTrait::Copy) =>
             {
                 let of_trait = self.usable_name(ty, of_trait);
-                let header = format!("impl {of_trait} for {ty}")
-                    .replace("{integer}", "i32")
-                    .replace("{float}", "f64");
+                let header = with_literal_types(&format!("impl {of_trait} for {ty}"));
                 Some(format!("implement the trait: `{header} {{ .. }}`"))
             }
             _ => None,
         }
     }
+}
+
+/// 型の決まっていないリテラルの型を、プログラムに書ける型に置き換える
+fn with_literal_types(text: &str) -> String {
+    text.replace("{integer}", "i32").replace("{float}", "f64")
 }

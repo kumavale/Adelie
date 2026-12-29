@@ -1,6 +1,6 @@
 // 演算子で計算できるようにする、標準のトレイト
 
-use std::ops::{Add, Div, Mul, Neg, Rem, Sub};
+use std::ops::{Add, BitAnd, BitOr, BitXor, Div, Mul, Neg, Not, Rem, Shl, Shr, Sub};
 
 #[derive(Copy, Eq, Default)]
 struct Point { x: i32, y: i32 }
@@ -222,8 +222,56 @@ fn order() {
     assert!(a.add({ a = point(20, 20); a }) == point(30, 30));
 }
 
+/// ビットの演算子
+#[derive(Copy, Debug, Eq)]
+struct Flags { bits: u8 }
+
+impl BitAnd for Flags { fn bitand(self, other: Flags) -> Flags { flags(self.bits & other.bits) } }
+impl BitOr for Flags { fn bitor(self, other: Flags) -> Flags { flags(self.bits | other.bits) } }
+impl BitXor for Flags { fn bitxor(self, other: Flags) -> Flags { flags(self.bits ^ other.bits) } }
+impl Shl for Flags { fn shl(self, width: i32) -> Flags { flags(self.bits << width) } }
+impl Shr for Flags { fn shr(self, width: i32) -> Flags { flags(self.bits >> width) } }
+impl Not for Flags { fn not(self) -> Flags { flags(!self.bits) } }
+
+fn flags(bits: u8) -> Flags { Flags { bits } }
+
+/// 値を順番に加える
+struct Writer { text: string }
+
+impl<T: Display> Shl<T> for Writer {
+    fn shl(self, value: T) -> Writer { Writer { text: self.text + value.to_string() } }
+}
+
+fn low_bits<T: BitAnd + Shr + Not>(value: T, mask: T, width: i32) -> T { !(value >> width) & mask }
+
+fn bits() {
+    let (a, b) = (flags(0b0101), flags(0b0110));
+    assert_eq!((a & b, a | b, a ^ b), (flags(0b0100), flags(0b0111), flags(0b0011)));
+    assert_eq!((a << 1, a >> 2, !a), (flags(0b1010), flags(0b0001), flags(0b11111010)));
+    let mut c = a;
+    c |= b;
+    c <<= 2;
+    assert_eq!(c, flags(0b11100));
+    c >>= 1;
+    c &= !b;
+    c ^= flags(1);
+    assert_eq!(c, flags(0b1001));
+
+    let writer = Writer { text: "" } << 1 << ", " << 2.5 << true;
+    assert_eq!(writer.text, "1, 2.5True");
+
+    assert_eq!((low_bits(0b1100, 0b11, 1), low_bits(0b1100u8, 0b11, 2)), (0b01, 0b00));
+    assert_eq!(low_bits(a, flags(0b11), 0), flags(0b10));
+    let not = |value: bool| value.not();
+    assert!(not(false) && 5.bitand(6) == 4 && 1i64.shl(40) == 1 << 40);
+    // .NETの`enum`は、値を組み合わせられる
+    let options = System::StringSplitOptions::RemoveEmptyEntries | System::StringSplitOptions::TrimEntries;
+    assert_eq!(options as i32, 3);
+}
+
 fn main() {
     structs();
+    bits();
     assignment();
     moved_values();
     generics();

@@ -682,8 +682,8 @@ msgid "The only traits for comparison are [`Eq` and `Ord`](standard-trait.md#eq-
 msgstr "比較のためのトレイトは、[`Eq`と`Ord`](standard-trait.md#eqとord)だけです。`PartialEq`と`PartialOrd`はありません。"
 
 #: src/syntax/syntax.md
-msgid "The result of an [operator](standard-trait.md#operators) such as `+` always has the same type as the left operand. The traits do not have `Output`, and there are no traits for `+=`, which uses the same `Add` as `+`."
-msgstr "`+`などの[演算子](standard-trait.md#演算子)の結果は、いつも左辺と同じ型になります。演算子のトレイトに`Output`はありません。`+=`のためのトレイトもなく、`+`と同じ`Add`を使います。"
+msgid "The result of an [operator](standard-trait.md#operators) such as `+` always has the same type as the left operand. The traits do not have `Output`, and there are no traits for `+=`, which uses the same `Add` as `+`. `&`, `|` and `^` cannot be used with `bool`."
+msgstr "`+`などの[演算子](standard-trait.md#演算子)の結果は、必ず左辺と同じ型になります。トレイトに`Output`はありません。`+=`のためのトレイトもなく、`+`と同じ`Add`を使います。`&`、`|`、`^`は、`bool`には使えません。"
 
 #: src/syntax/syntax.md
 msgid "In [patterns](pattern.md), names that start with an uppercase letter are variants of enums or constants, and names that start with a lowercase letter are variables. A pattern that is never used is an error."
@@ -4625,6 +4625,14 @@ msgid "Not necessary"
 msgstr "不要"
 
 #: src/syntax/standard-trait.md
+msgid "[`Add`, `Mul`, `BitAnd`, `Not` and so on](#operators)"
+msgstr "[`Add`、`Mul`、`BitAnd`、`Not`など](#演算子)"
+
+#: src/syntax/standard-trait.md
+msgid "Calculate with operators such as `+`, `*`, `&` and `!`"
+msgstr "`+`、`*`、`&`、`!`などの演算子で計算する"
+
+#: src/syntax/standard-trait.md
 msgid "Show the value with `println!` and so on, and convert it to a string with `to_string()`"
 msgstr "`println!`などで表示する、`to_string()`で文字列にする"
 
@@ -4651,14 +4659,6 @@ msgstr "別の型の値から値を作る。`?`でエラーを変換する"
 #: src/syntax/standard-trait.md
 msgid "Only for enums"
 msgstr "列挙型だけ"
-
-#: src/syntax/standard-trait.md
-msgid "[`Add`, `Sub`, `Mul`, `Div`, `Rem`, `Neg`](#operators)"
-msgstr "[`Add`、`Sub`、`Mul`、`Div`、`Rem`、`Neg`](#演算子)"
-
-#: src/syntax/standard-trait.md
-msgid "Calculate with `+`, `-`, `*`, `/` and `%`"
-msgstr "`+`、`-`、`*`、`/`、`%`で計算する"
 
 #: src/syntax/standard-trait.md
 msgid "[`Iterator`](iterator.md)"
@@ -5034,6 +5034,78 @@ msgid "`-a`"
 msgstr "`-a`"
 
 #: src/syntax/standard-trait.md
+msgid "`BitAnd<Rhs = Self>`"
+msgstr "`BitAnd<Rhs = Self>`"
+
+#: src/syntax/standard-trait.md
+msgid "`fn bitand(self, other: Rhs) -> Self`"
+msgstr "`fn bitand(self, other: Rhs) -> Self`"
+
+#: src/syntax/standard-trait.md
+msgid "`a & b`, `a &= b`"
+msgstr "`a & b`、`a &= b`"
+
+#: src/syntax/standard-trait.md
+msgid "`BitOr<Rhs = Self>`"
+msgstr "`BitOr<Rhs = Self>`"
+
+#: src/syntax/standard-trait.md
+msgid "`fn bitor(self, other: Rhs) -> Self`"
+msgstr "`fn bitor(self, other: Rhs) -> Self`"
+
+#: src/syntax/standard-trait.md
+msgid "`a \\| b`, `a \\|= b`"
+msgstr "`a \\| b`、`a \\|= b`"
+
+#: src/syntax/standard-trait.md
+msgid "`BitXor<Rhs = Self>`"
+msgstr "`BitXor<Rhs = Self>`"
+
+#: src/syntax/standard-trait.md
+msgid "`fn bitxor(self, other: Rhs) -> Self`"
+msgstr "`fn bitxor(self, other: Rhs) -> Self`"
+
+#: src/syntax/standard-trait.md
+msgid "`a ^ b`, `a ^= b`"
+msgstr "`a ^ b`、`a ^= b`"
+
+#: src/syntax/standard-trait.md
+msgid "`Shl<Rhs = i32>`"
+msgstr "`Shl<Rhs = i32>`"
+
+#: src/syntax/standard-trait.md
+msgid "`fn shl(self, other: Rhs) -> Self`"
+msgstr "`fn shl(self, other: Rhs) -> Self`"
+
+#: src/syntax/standard-trait.md
+msgid "`a << b`, `a <<= b`"
+msgstr "`a << b`、`a <<= b`"
+
+#: src/syntax/standard-trait.md
+msgid "`Shr<Rhs = i32>`"
+msgstr "`Shr<Rhs = i32>`"
+
+#: src/syntax/standard-trait.md
+msgid "`fn shr(self, other: Rhs) -> Self`"
+msgstr "`fn shr(self, other: Rhs) -> Self`"
+
+#: src/syntax/standard-trait.md
+msgid "`a >> b`, `a >>= b`"
+msgstr "`a >> b`、`a >>= b`"
+
+#: src/syntax/standard-trait.md
+msgid "`Not`"
+msgstr "`Not`"
+
+#: src/syntax/standard-trait.md
+msgid "`fn not(self) -> Self`"
+msgstr "`fn not(self) -> Self`"
+
+#: src/syntax/standard-trait.md
+msgid "`!a`"
+msgstr "`!a`"
+
+#: src/syntax/standard-trait.md
 msgid "`a += b` calculates the same as `a = a + b`. There is no trait that corresponds to `AddAssign` of Rust."
 msgstr "`a += b`は、`a = a + b`と同じ計算をします。Rustの`AddAssign`にあたるトレイトはありません。"
 
@@ -5046,8 +5118,8 @@ msgid "Calculating with different types"
 msgstr "違う型の計算"
 
 #: src/syntax/standard-trait.md
-msgid "To calculate with a value of a different type, write the type of the right operand as the type argument, such as `Mul<f64>`. If you omit it, the right operand has the same type as the left one. One type can implement the same operator for several types."
-msgstr "違う型の値と計算するには、`Mul<f64>`のように、右辺の型を型引数に書きます。省略すると、右辺も左辺と同じ型になります。1つの型に、同じ演算子を、右辺の型を変えていくつも実装できます。"
+msgid "To calculate with a value of a different type, write the type of the right operand as the type argument, such as `Mul<f64>`. If you omit it, the right operand has the same type as the left one, or is an `i32` for `Shl` and `Shr`. One type can implement the same operator for several types."
+msgstr "違う型の値と計算するには、`Mul<f64>`のように、右辺の型を型引数に書きます。省略した場合は、左辺と同じ型になります。ただし、`Shl`と`Shr`は`i32`になります。1つの型に、同じ演算子を、右辺の型を変えていくつも実装できます。"
 
 #: src/syntax/standard-trait.md
 msgid "// 1.5, 3\n"
@@ -5062,8 +5134,8 @@ msgid "The result always has the same type as the left operand. This means that 
 msgstr "結果は、いつも左辺と同じ型になります。そのため、`2.0 * v`とは書けませんが、`T: Mul<f64>`のような条件に、結果の型を書く必要もありません。2つの日付の間の日数のように、結果が違う型になる場合は、普通のメソッドを使ってください。"
 
 #: src/syntax/standard-trait.md
-msgid "The operators of numbers, and `+` of `string`, cannot be changed."
-msgstr "数値の演算子と、`string`の`+`は、変えられません。"
+msgid "The operators of numbers, `!` of `bool`, `+` of `string`, and `&`, `|` and `^` of .NET enums cannot be changed."
+msgstr "数値の演算子、`bool`の`!`、`string`の`+`、.NETの列挙型の`&`、`|`、`^`は変更できません。"
 
 #: src/syntax/standard-trait.md
 msgid "Moving the values"
@@ -5215,8 +5287,8 @@ msgid "For tuples, `[T; N]`, `Vec<T>` and `Box<T>`, the types that they contain 
 msgstr "タプルと`[T; N]`、`Vec<T>`、`Box<T>`の場合は、中の値の型も同じトレイトを実装している必要があります。ただし、`Vec<T>`の`Default`は、どの`T`でも使えます。"
 
 #: src/syntax/standard-trait.md
-msgid "Numbers implement the operator traits, but unsigned integers do not implement `Neg`. `string` implements only `Add`."
-msgstr "数値は、演算子のトレイトを実装しています。ただし、符号なし整数は`Neg`を実装していません。`string`が実装しているのは`Add`だけです。"
+msgid "Integers implement the operator traits, but unsigned integers do not implement `Neg`. Floating-point numbers implement `Add`, `Sub`, `Mul`, `Div`, `Rem` and `Neg`, `string` implements only `Add`, and `bool` implements only `Not`. To combine `bool` values, use `&&`, `||` and `!=` instead of `&`, `|` and `^`."
+msgstr "整数は、演算子のトレイトを実装しています。ただし、符号なし整数は`Neg`を実装していません。浮動小数点数は`Add`、`Sub`、`Mul`、`Div`、`Rem`、`Neg`を、`string`は`Add`だけを、`bool`は`Not`だけを実装しています。`bool`の値を組み合わせるには、`&`、`|`、`^`の代わりに、`&&`、`||`、`!=`を使ってください。"
 
 #: src/syntax/standard-trait.md
 msgid "A copy of the value of a .NET class refers to the same object as the original."

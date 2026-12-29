@@ -51,8 +51,30 @@ fn not_implemented() {
             "`impl std::ops::Mul for P<i32> { .. }`",
         ],
     );
-    check_main("s << s;", &["error[E0024]"]);
-    check_main("s & s;", &["error[E0024]"]);
+    for (expr, expect) in [
+        ("s << s", "`impl std::ops::Shl<S> for S { .. }`"),
+        ("s >> 1", "`impl std::ops::Shr<i32> for S { .. }`"),
+        ("s & s", "`impl std::ops::BitAnd for S { .. }`"),
+        ("s * 2.5", "`impl std::ops::Mul<f64> for S { .. }`"),
+        ("1 << s", "the right operand of `<<` must be an integer"),
+        ("1 << 1.5", "the right operand of `<<` must be an integer"),
+        ("true & false", "use `&&` instead"),
+        ("true | false", "use `||` instead"),
+        ("true ^ false", "use `!=` instead"),
+    ] {
+        check_main(&format!("{expr};"), &["error[E0024]", "help:", expect]);
+    }
+    check_main(
+        "!s;",
+        &[
+            "cannot apply unary operator `!` to type `S`",
+            "help: implement the trait: `impl std::ops::Not for S { .. }`",
+        ],
+    );
+    check(
+        "fn f<T>(x: T) -> T { x * 2.5 } fn main() {}",
+        &["error[E0024]", "help:", "`T: std::ops::Mul<f64>`"],
+    );
     check(
         "fn f<T: Eq>(x: T) -> T { -x } fn main() {}",
         &["error[E0021]", "help:", "`T: std::ops::Neg`"],
@@ -286,6 +308,10 @@ fn implementation() {
             "help: implement the trait for the type of the other value",
             "test.ad:1:37\n",
         ],
+    );
+    check(
+        "impl std::ops::BitOr<i32> for System::DayOfWeek { fn bitor(self, other: i32) -> Self { self } } fn main() {}",
+        &["cannot change the meaning of `|` of `DayOfWeek`"],
     );
     check(
         "impl std::ops::Add for i32 { fn add(self, other: i32) -> i32 { 1 } } fn main() {}",

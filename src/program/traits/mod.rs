@@ -26,6 +26,9 @@ use std::rc::Rc;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum StdTrait {
     Add,
+    BitAnd,
+    BitOr,
+    BitXor,
     Clone,
     /// `Vec`と配列以外の、`for`で値を取り出せる型
     Collection,
@@ -42,17 +45,23 @@ pub enum StdTrait {
     Iterator,
     Mul,
     Neg,
+    Not,
     Ord,
     Rem,
     Send,
+    Shl,
+    Shr,
     Step,
     Sub,
     ToJson,
 }
 
 impl StdTrait {
-    const ALL: [StdTrait; 22] = [
+    const ALL: [StdTrait; 28] = [
         StdTrait::Add,
+        StdTrait::BitAnd,
+        StdTrait::BitOr,
+        StdTrait::BitXor,
         StdTrait::Clone,
         StdTrait::Collection,
         StdTrait::Copy,
@@ -68,9 +77,12 @@ impl StdTrait {
         StdTrait::Iterator,
         StdTrait::Mul,
         StdTrait::Neg,
+        StdTrait::Not,
         StdTrait::Ord,
         StdTrait::Rem,
         StdTrait::Send,
+        StdTrait::Shl,
+        StdTrait::Shr,
         StdTrait::Step,
         StdTrait::Sub,
         StdTrait::ToJson,
@@ -80,6 +92,9 @@ impl StdTrait {
     pub fn location(self) -> (&'static str, &'static str) {
         match self {
             StdTrait::Add => ("ops", "Add"),
+            StdTrait::BitAnd => ("ops", "BitAnd"),
+            StdTrait::BitOr => ("ops", "BitOr"),
+            StdTrait::BitXor => ("ops", "BitXor"),
             StdTrait::Clone => ("clone", "Clone"),
             StdTrait::Collection => ("slice", "Collection"),
             StdTrait::Copy => ("marker", "Copy"),
@@ -95,9 +110,12 @@ impl StdTrait {
             StdTrait::Iterator => ("iter", "Iterator"),
             StdTrait::Mul => ("ops", "Mul"),
             StdTrait::Neg => ("ops", "Neg"),
+            StdTrait::Not => ("ops", "Not"),
             StdTrait::Ord => ("cmp", "Ord"),
             StdTrait::Rem => ("ops", "Rem"),
             StdTrait::Send => ("marker", "Send"),
+            StdTrait::Shl => ("ops", "Shl"),
+            StdTrait::Shr => ("ops", "Shr"),
             StdTrait::Step => ("iter", "Step"),
             StdTrait::Sub => ("ops", "Sub"),
             StdTrait::ToJson => ("json", "ToJson"),
@@ -120,9 +138,12 @@ impl StdTrait {
 
     /// `self_ty`型の条件に、型引数を書かずに、名前だけを書いた場合のトレイト
     pub fn with_defaults(self, self_ty: &Type) -> Type {
-        let is_binary = self.is_operator() && self != StdTrait::Neg;
-        let args = is_binary.then(|| RRType::new(self_ty.clone()));
-        self.with_args(args.into_iter().collect())
+        let arg = match self {
+            StdTrait::Neg | StdTrait::Not => None,
+            StdTrait::Shl | StdTrait::Shr => Some(Type::Numeric(Numeric::I32)),
+            _ => self.is_operator().then(|| self_ty.clone()),
+        };
+        self.with_args(arg.into_iter().map(RRType::new).collect())
     }
 
     pub fn from_name(name: &str) -> Option<Self> {
@@ -147,6 +168,11 @@ impl StdTrait {
             BinaryOpKind::Mul => StdTrait::Mul,
             BinaryOpKind::Div => StdTrait::Div,
             BinaryOpKind::Rem => StdTrait::Rem,
+            BinaryOpKind::BitAnd => StdTrait::BitAnd,
+            BinaryOpKind::BitOr => StdTrait::BitOr,
+            BinaryOpKind::BitXor => StdTrait::BitXor,
+            BinaryOpKind::Shl => StdTrait::Shl,
+            BinaryOpKind::Shr => StdTrait::Shr,
             _ => return None,
         })
     }
@@ -164,6 +190,12 @@ impl StdTrait {
             StdTrait::Mul => "*",
             StdTrait::Div => "/",
             StdTrait::Rem => "%",
+            StdTrait::BitAnd => "&",
+            StdTrait::BitOr => "|",
+            StdTrait::BitXor => "^",
+            StdTrait::Shl => "<<",
+            StdTrait::Shr => ">>",
+            StdTrait::Not => "!",
             _ => unreachable!(),
         }
     }

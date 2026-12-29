@@ -79,12 +79,54 @@ pub trait Neg {
     fn neg(self) -> Self;
 }
 
+/// Types whose values can be combined with a value of the type `Rhs` with `&`.
+pub trait BitAnd<Rhs = Self> {
+    /// Returns `self & other`.
+    fn bitand(self, other: Rhs) -> Self;
+}
+
+/// Types whose values can be combined with a value of the type `Rhs` with `|`.
+pub trait BitOr<Rhs = Self> {
+    /// Returns `self | other`.
+    fn bitor(self, other: Rhs) -> Self;
+}
+
+/// Types whose values can be combined with a value of the type `Rhs` with `^`.
+pub trait BitXor<Rhs = Self> {
+    /// Returns `self ^ other`.
+    fn bitxor(self, other: Rhs) -> Self;
+}
+
+/// Types that can be shifted to the left with `<<`. The width is an `i32` by default.
+pub trait Shl<Rhs = i32> {
+    /// Returns `self << other`.
+    fn shl(self, other: Rhs) -> Self;
+}
+
+/// Types that can be shifted to the right with `>>`. The width is an `i32` by default.
+pub trait Shr<Rhs = i32> {
+    /// Returns `self >> other`.
+    fn shr(self, other: Rhs) -> Self;
+}
+
+/// Types whose value can be inverted with `!`.
+pub trait Not {
+    /// Returns `!self`.
+    fn not(self) -> Self;
+}
+
 impl Add for i32 { fn add(self, other: i32) -> i32 { self + other } }
 impl Sub for i32 { fn sub(self, other: i32) -> i32 { self - other } }
 impl Mul for i32 { fn mul(self, other: i32) -> i32 { self * other } }
 impl Div for i32 { fn div(self, other: i32) -> i32 { self / other } }
 impl Rem for i32 { fn rem(self, other: i32) -> i32 { self % other } }
 impl Neg for i32 { fn neg(self) -> i32 { -self } }
+impl BitAnd for i32 { fn bitand(self, other: i32) -> i32 { self & other } }
+impl BitOr for i32 { fn bitor(self, other: i32) -> i32 { self | other } }
+impl BitXor for i32 { fn bitxor(self, other: i32) -> i32 { self ^ other } }
+impl Shl for i32 { fn shl(self, other: i32) -> i32 { self << other } }
+impl Shr for i32 { fn shr(self, other: i32) -> i32 { self >> other } }
+impl Not for i32 { fn not(self) -> i32 { !self } }
 
 impl Add for i8 { fn add(self, other: i8) -> i8 { self + other } }
 impl Sub for i8 { fn sub(self, other: i8) -> i8 { self - other } }
@@ -92,6 +134,12 @@ impl Mul for i8 { fn mul(self, other: i8) -> i8 { self * other } }
 impl Div for i8 { fn div(self, other: i8) -> i8 { self / other } }
 impl Rem for i8 { fn rem(self, other: i8) -> i8 { self % other } }
 impl Neg for i8 { fn neg(self) -> i8 { -self } }
+impl BitAnd for i8 { fn bitand(self, other: i8) -> i8 { self & other } }
+impl BitOr for i8 { fn bitor(self, other: i8) -> i8 { self | other } }
+impl BitXor for i8 { fn bitxor(self, other: i8) -> i8 { self ^ other } }
+impl Shl for i8 { fn shl(self, other: i32) -> i8 { self << other } }
+impl Shr for i8 { fn shr(self, other: i32) -> i8 { self >> other } }
+impl Not for i8 { fn not(self) -> i8 { !self } }
 
 impl Add for i16 { fn add(self, other: i16) -> i16 { self + other } }
 impl Sub for i16 { fn sub(self, other: i16) -> i16 { self - other } }
@@ -99,30 +147,60 @@ impl Mul for i16 { fn mul(self, other: i16) -> i16 { self * other } }
 impl Div for i16 { fn div(self, other: i16) -> i16 { self / other } }
 impl Rem for i16 { fn rem(self, other: i16) -> i16 { self % other } }
 impl Neg for i16 { fn neg(self) -> i16 { -self } }
+impl BitAnd for i16 { fn bitand(self, other: i16) -> i16 { self & other } }
+impl BitOr for i16 { fn bitor(self, other: i16) -> i16 { self | other } }
+impl BitXor for i16 { fn bitxor(self, other: i16) -> i16 { self ^ other } }
+impl Shl for i16 { fn shl(self, other: i32) -> i16 { self << other } }
+impl Shr for i16 { fn shr(self, other: i32) -> i16 { self >> other } }
+impl Not for i16 { fn not(self) -> i16 { !self } }
 
 impl Add for u8 { fn add(self, other: u8) -> u8 { self + other } }
 impl Sub for u8 { fn sub(self, other: u8) -> u8 { self - other } }
 impl Mul for u8 { fn mul(self, other: u8) -> u8 { self * other } }
 impl Div for u8 { fn div(self, other: u8) -> u8 { self / other } }
 impl Rem for u8 { fn rem(self, other: u8) -> u8 { self % other } }
+impl BitAnd for u8 { fn bitand(self, other: u8) -> u8 { self & other } }
+impl BitOr for u8 { fn bitor(self, other: u8) -> u8 { self | other } }
+impl BitXor for u8 { fn bitxor(self, other: u8) -> u8 { self ^ other } }
+impl Shl for u8 { fn shl(self, other: i32) -> u8 { self << other } }
+impl Shr for u8 { fn shr(self, other: i32) -> u8 { self >> other } }
+impl Not for u8 { fn not(self) -> u8 { !self } }
 
 impl Add for u16 { fn add(self, other: u16) -> u16 { self + other } }
 impl Sub for u16 { fn sub(self, other: u16) -> u16 { self - other } }
 impl Mul for u16 { fn mul(self, other: u16) -> u16 { self * other } }
 impl Div for u16 { fn div(self, other: u16) -> u16 { self / other } }
 impl Rem for u16 { fn rem(self, other: u16) -> u16 { self % other } }
+impl BitAnd for u16 { fn bitand(self, other: u16) -> u16 { self & other } }
+impl BitOr for u16 { fn bitor(self, other: u16) -> u16 { self | other } }
+impl BitXor for u16 { fn bitxor(self, other: u16) -> u16 { self ^ other } }
+impl Shl for u16 { fn shl(self, other: i32) -> u16 { self << other } }
+impl Shr for u16 { fn shr(self, other: i32) -> u16 { self >> other } }
+impl Not for u16 { fn not(self) -> u16 { !self } }
 
 impl Add for u32 { fn add(self, other: u32) -> u32 { self + other } }
 impl Sub for u32 { fn sub(self, other: u32) -> u32 { self - other } }
 impl Mul for u32 { fn mul(self, other: u32) -> u32 { self * other } }
 impl Div for u32 { fn div(self, other: u32) -> u32 { self / other } }
 impl Rem for u32 { fn rem(self, other: u32) -> u32 { self % other } }
+impl BitAnd for u32 { fn bitand(self, other: u32) -> u32 { self & other } }
+impl BitOr for u32 { fn bitor(self, other: u32) -> u32 { self | other } }
+impl BitXor for u32 { fn bitxor(self, other: u32) -> u32 { self ^ other } }
+impl Shl for u32 { fn shl(self, other: i32) -> u32 { self << other } }
+impl Shr for u32 { fn shr(self, other: i32) -> u32 { self >> other } }
+impl Not for u32 { fn not(self) -> u32 { !self } }
 
 impl Add for u64 { fn add(self, other: u64) -> u64 { self + other } }
 impl Sub for u64 { fn sub(self, other: u64) -> u64 { self - other } }
 impl Mul for u64 { fn mul(self, other: u64) -> u64 { self * other } }
 impl Div for u64 { fn div(self, other: u64) -> u64 { self / other } }
 impl Rem for u64 { fn rem(self, other: u64) -> u64 { self % other } }
+impl BitAnd for u64 { fn bitand(self, other: u64) -> u64 { self & other } }
+impl BitOr for u64 { fn bitor(self, other: u64) -> u64 { self | other } }
+impl BitXor for u64 { fn bitxor(self, other: u64) -> u64 { self ^ other } }
+impl Shl for u64 { fn shl(self, other: i32) -> u64 { self << other } }
+impl Shr for u64 { fn shr(self, other: i32) -> u64 { self >> other } }
+impl Not for u64 { fn not(self) -> u64 { !self } }
 
 impl Add for i64 { fn add(self, other: i64) -> i64 { self + other } }
 impl Sub for i64 { fn sub(self, other: i64) -> i64 { self - other } }
@@ -130,6 +208,12 @@ impl Mul for i64 { fn mul(self, other: i64) -> i64 { self * other } }
 impl Div for i64 { fn div(self, other: i64) -> i64 { self / other } }
 impl Rem for i64 { fn rem(self, other: i64) -> i64 { self % other } }
 impl Neg for i64 { fn neg(self) -> i64 { -self } }
+impl BitAnd for i64 { fn bitand(self, other: i64) -> i64 { self & other } }
+impl BitOr for i64 { fn bitor(self, other: i64) -> i64 { self | other } }
+impl BitXor for i64 { fn bitxor(self, other: i64) -> i64 { self ^ other } }
+impl Shl for i64 { fn shl(self, other: i32) -> i64 { self << other } }
+impl Shr for i64 { fn shr(self, other: i32) -> i64 { self >> other } }
+impl Not for i64 { fn not(self) -> i64 { !self } }
 
 impl Add for f32 { fn add(self, other: f32) -> f32 { self + other } }
 impl Sub for f32 { fn sub(self, other: f32) -> f32 { self - other } }
@@ -144,6 +228,8 @@ impl Mul for f64 { fn mul(self, other: f64) -> f64 { self * other } }
 impl Div for f64 { fn div(self, other: f64) -> f64 { self / other } }
 impl Rem for f64 { fn rem(self, other: f64) -> f64 { self % other } }
 impl Neg for f64 { fn neg(self) -> f64 { -self } }
+
+impl Not for bool { fn not(self) -> bool { !self } }
 
 /// 2つの文字列をつなげる
 impl Add for string { fn add(self, other: string) -> string { self + other } }
