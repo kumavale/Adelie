@@ -7,10 +7,13 @@
 //!
 //! メソッドの`&self`と、.NETの関数に渡す`&T`は、呼び出している間しか使わないので、コピーせずに.NETの参照で渡す
 
+use crate::analysis::node_type::type_of;
+use crate::codegen::call::push_il_static;
 use crate::codegen::inst::{IlField, IlMethod, Inst};
 use crate::codegen::variable::push_il_load_indirect;
 use crate::program::Program;
 use crate::program::types::{RRType, RefKind, Type};
+use crate::syntax::ast::Node;
 
 /// `&T`の先にある参照の型。`& &mut T`からは値を変更できないので、`& &T`と同じものとして扱う
 pub(super) fn shared(ty: &Type) -> Type {
@@ -112,13 +115,57 @@ pub(super) fn push_il_shared(p: &Program, ty: &Type) -> Type {
     expect
 }
 
+/// 何重の参照か。`&[T]`も、値への参照として数える
+fn depth_of(ty: &Type) -> usize {
+    match ty {
+        Type::Ptr(_, target) => 1 + depth_of(&target.get_type()),
+        ty => ty.slice_item().is_some().into(),
+    }
+}
+
+/// 比べる2つの値の型の、片方だけが`&[T]`の場合などに、両方を変換する型
+pub(super) fn common_slice(p: &Program, lhs: &Node, rhs: &Node) -> Option<Type> {
+    let (lhs, rhs) = (type_of(p, lhs)?, type_of(p, rhs)?);
+    let ty = lhs.unify(&rhs)?;
+    let has_slice = |ty: &Type| ty.clone().auto_deref().slice_item().is_some();
+    (has_slice(&ty) && !(has_slice(&lhs) && has_slice(&rhs))).then(|| ty.auto_deref())
+}
+
+/// スタックにある`ty`型の、比べる値を、参照ではない値に置き換える。`slice`は、`common_slice`の結果。値の型を返す
+pub(super) fn push_il_compared(p: &Program, ty: &Type, slice: Option<&Type>) -> Type {
+    match slice {
+        Some(slice) if slice.accepts(ty) => {
+            push_il_reborrow(p, slice, ty);
+            slice.clone()
+        }
+        _ => push_il_deref(p, ty),
+    }
+}
+
 /// スタックにある`actual`型の値が参照の場合は、`expect`型の参照に変換する。
-/// `&mut T`と`&&T`は`&T`として、継承した型の値への参照は、継承元の型の値への参照として使える
+/// `&mut T`と`&&T`は`&T`として、継承した型の値への参照は、継承元の型の値への参照として、
+/// `&Vec<T>`と`&[T; N]`は`&[T]`として使える
 pub(super) fn push_il_reborrow(p: &Program, expect: &Type, actual: &Type) {
+    if let (Some(item), Type::Ptr(kind, target)) = (expect.slice_item(), actual) {
+        let target_ty = target_of(*kind, target);
+        let name = match target_ty {
+            Type::Vec(_) => "slice::of_vec",
+            Type::Array(..) => "slice::of_array",
+            _ => {
+                let ty = push_il_load_target(p, *kind, target);
+                return push_il_reborrow(p, expect, &ty);
+            }
+        };
+        if *kind == RefKind::Mut {
+            push_il_share(p, &target_ty);
+        }
+        let callee = p.runtime_callee(name, vec![item.clone()]);
+        return push_il_static(p, Inst::Call, &callee);
+    }
     let (Type::Ptr(RefKind::Shared, to), Type::Ptr(kind, from)) = (expect, actual) else {
         return;
     };
-    if expect.ref_kinds().len() < actual.ref_kinds().len() {
+    if depth_of(expect) < depth_of(actual) {
         let ty = push_il_load_target(p, *kind, from);
         return push_il_reborrow(p, expect, &ty);
     }

@@ -180,10 +180,11 @@ fn ownership() {
 #[test]
 fn syntax() {
     check(
-        "fn f(a: &[i32]) {} fn main() {}",
+        "fn f(a: [i32]) {} fn main() {}",
         &[
-            "slices are not supported yet",
-            "test.ad:1:10\n",
+            "a slice can be used only as a reference",
+            "write `&[T]` to refer to elements",
+            "test.ad:1:9\n",
             "due to 1 previous error",
         ],
     );

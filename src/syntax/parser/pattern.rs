@@ -253,13 +253,13 @@ impl<'a> Parser<'a> {
             token: &self.tokens[begin..self.idx],
         };
         if matches!(pattern.kind, PatternKind::Variable(_)) && self.eat(TokenKind::At) {
-            if self.check(TokenKind::DotDot) && !self.is_range_end(self.idx + 1) {
+            if self.is_rest(self.idx) {
                 e0000(
                     self.here(),
                     "the rest of the values cannot be stored in a variable",
                 );
                 self.here().help(
-                    "to use the rest of the elements, skip the first ones: `items.iter().skip(1)`",
+                    "only the rest of the elements in `[ ]` can be stored: `[first, rest @ ..]`",
                 );
                 return None;
             }
@@ -395,8 +395,25 @@ impl<'a> Parser<'a> {
     ) -> Option<PatternFields<'a>> {
         let mut fields = PatternFields::new(delimiter);
         while !self.eat_close(delimiter) {
-            // `..5`は、`..<5`か`..<=5`の書き間違いになる
-            if self.check(TokenKind::DotDot) && !self.is_range_end(self.idx + 1) {
+            let has_variable = delimiter == Delimiter::Bracket && self.is_rest_variable();
+            if has_variable || self.is_rest(self.idx) {
+                if has_variable {
+                    let begin = self.idx;
+                    let is_mutable = self.eat(TokenKind::Keyword(Keyword::Mut));
+                    let name = self.expect_ident();
+                    let mut declared = vec![];
+                    let kind = self.declare_pattern_variable(
+                        name,
+                        is_mutable,
+                        false,
+                        known,
+                        &mut declared,
+                    );
+                    let token = &self.tokens[begin..self.idx];
+                    self.add_variables(declared, token, variables);
+                    self.eat(TokenKind::At);
+                    fields.rest_variable = Some(Box::new(Pattern { kind, token }));
+                }
                 self.bump();
                 if fields.rest.replace(fields.patterns.len()).is_some() {
                     self.report_second_rest(delimiter);
@@ -414,19 +431,7 @@ impl<'a> Parser<'a> {
                 } else {
                     self.parse_pattern(known)?
                 };
-                for variable in declared {
-                    let name = variable.borrow().name.clone();
-                    if variables.iter().any(|other| other.borrow().name == name) {
-                        let at = Location::new(&self.errors, pattern.token);
-                        e0000(
-                            at,
-                            &format!(
-                                "the variable `{name}` is declared more than once in the same pattern"
-                            ),
-                        );
-                    }
-                    variables.push(variable);
-                }
+                self.add_variables(declared, pattern.token, variables);
                 fields.patterns.push(pattern);
             }
             if !self.eat(TokenKind::Comma) && !self.check(TokenKind::CloseDelim(delimiter)) {
@@ -435,6 +440,39 @@ impl<'a> Parser<'a> {
             }
         }
         Some(fields)
+    }
+
+    /// `idx`にあるトークンが、残りの値を表す`..`か。`..5`は、`..<5`か`..<=5`の書き間違いになる
+    fn is_rest(&self, idx: usize) -> bool {
+        self.tokens[idx].kind == TokenKind::DotDot && !self.is_range_end(idx + 1)
+    }
+
+    /// 次にあるのが、`rest @ ..`か`mut rest @ ..`か
+    fn is_rest_variable(&self) -> bool {
+        let is_mutable = self.check(TokenKind::Keyword(Keyword::Mut));
+        let idx = self.idx + usize::from(is_mutable);
+        matches!(&self.tokens[idx].kind, TokenKind::Identifier(name) if name != "_")
+            && !self.is_pattern_path(idx)
+            && self.tokens[idx + 1].kind == TokenKind::At
+            && self.is_rest(idx + 2)
+    }
+
+    /// `token`のパターンで宣言した変数`declared`を、`variables`に加える
+    fn add_variables(
+        &self,
+        declared: Vec<Variable>,
+        token: &[Token],
+        variables: &mut Vec<Variable>,
+    ) {
+        for variable in declared {
+            let name = variable.borrow().name.clone();
+            if variables.iter().any(|other| other.borrow().name == name) {
+                let message =
+                    format!("the variable `{name}` is declared more than once in the same pattern");
+                e0000(Location::new(&self.errors, token), &message);
+            }
+            variables.push(variable);
+        }
     }
 
     /// `x: 0`や、`x: x`を省略した`x`

@@ -31,7 +31,7 @@ impl Scrutinee {
 impl<'t> Lowering<'_, '_, 't> {
     /// `ty`型の`node`の値を、パターンで調べる
     fn scrutinee(&mut self, node: &Node<'t>, ty: &Type) -> Scrutinee {
-        if matches!(ty, Type::Ptr(..)) {
+        if ty.referred().is_some() {
             return Scrutinee::Ref(self.value(node, Some(ty)));
         }
         let place = self.place(node);
@@ -258,7 +258,7 @@ impl<'t> Lowering<'_, '_, 't> {
                 fields: Some(fields),
                 found,
                 ..
-            } => {
+            } if ty.referred().is_none() => {
                 let found = found.borrow();
                 let Some(constructor) = found.as_ref() else {
                     return;
@@ -287,10 +287,8 @@ impl<'t> Lowering<'_, '_, 't> {
         let (head, after) = (self.current(), self.new_block());
         if let Some(items) = items {
             // イテレータは、値を取り出す時にクロージャを呼び出すことがある
-            if !matches!(
-                type_of(self.p, iter),
-                Some(Type::Vec(_) | Type::Array(..) | Type::Ptr(..))
-            ) {
+            let ty = type_of(self.p, iter);
+            if !ty.is_some_and(|ty| ty.element().is_some() || ty.referred().is_some()) {
                 self.run(Some(items), iter.token, describe(iter), iter.token, false);
             }
             self.emit(Step::Use(items));
@@ -299,7 +297,7 @@ impl<'t> Lowering<'_, '_, 't> {
         self.enter_block();
         self.enter_loop(loop_seq, head, after);
         self.enter_scope();
-        let is_borrowed = matches!(type_of(self.p, iter), Some(Type::Ptr(..)));
+        let is_borrowed = type_of(self.p, iter).is_some_and(|ty| ty.referred().is_some());
         let items = items.map(|items| (items, is_borrowed));
         self.bind_variables(&arm.pattern, None, items);
         self.value(&arm.body, None);

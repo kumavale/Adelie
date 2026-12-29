@@ -1,0 +1,364 @@
+// `Vec`や配列の一部を参照する`&[T]`
+
+use std::collections::HashSet;
+use std::fmt::Debug;
+
+#[derive(Debug, Eq, Ord)]
+struct Part { x: i32, name: string }
+struct Tree { name: string, children: Vec<Tree> }
+struct Node { id: i32, next: &[Node] }
+struct Both { a: &[i32], b: Option<&[i32]> }
+struct Generic<T> { item: T }
+#[derive(Clone)]
+struct Holder { items: &[i32], list: &Vec<i32> }
+struct Noisy { name: string }
+
+type Ints = &[i32];
+
+impl Drop for Noisy { fn drop(&mut self) { println!("drop {}", self.name); } }
+
+fn part(x: i32) -> Part { Part { x, name: format!("p{x}") } }
+
+fn sum(items: &[i32]) -> i32 {
+    let mut n = 0;
+    for x in items { n += *x; }
+    n
+}
+
+fn total(parts: &[Part]) -> i32 { parts.iter().map(|part| part.x).sum() }
+
+fn largest<T: Ord>(items: &[T]) -> &T {
+    let mut best = &items[0];
+    for x in items.iter() { if x > best { best = x; } }
+    best
+}
+
+fn debug<T: Debug>(value: T) -> string { format!("{value:?}") }
+
+/// `&Vec<T>`と`&[T; N]`は、`&[T]`として使える
+fn conversions() {
+    let v = Vec::from([1, 2, 3]);
+    assert_eq!(sum(&v), 6);
+    assert_eq!(sum(&[4, 5]), 9);
+    assert_eq!(sum(&[]), 0);
+    assert_eq!(total(&Vec::from([part(1), part(2)])), 3);
+    assert_eq!(total(&[part(3)]), 3);
+    let s: &[i32] = &v;
+    assert_eq!(s.len(), 3);
+    assert_eq!(s[1], 2);
+    assert_eq!(debug(s), "[1, 2, 3]");
+    assert_eq!(*largest(s), 3);
+    assert_eq!(*largest(&["b", "c", "a"]), "c");
+    let aliased: Ints = s;
+    assert_eq!(sum(aliased), 6);
+
+    fn early(b: bool, v: &Vec<i32>, m: &mut Vec<i32>) -> &[i32] { if b { return v; } return m; }
+    let mut m = Vec::from([7]);
+    assert_eq!(debug(early(true, &v, &mut m)), "[1, 2, 3]");
+    assert_eq!(debug(early(false, &v, &mut m)), "[7]");
+    fn len_of(f: fn(&Vec<i32>) -> &[i32], v: &Vec<i32>) -> i32 { f(v).len() }
+    assert_eq!(len_of(|v| &v[1..], &v), 2);
+    assert_eq!(len_of(|v| v, &v), 3);
+    let both = Both { a: &v, b: Some(&[1, 2][..]) };
+    assert_eq!(both.a.len() + both.b.unwrap().len(), 5);
+    let mut all: Vec<&[i32]> = Vec::from([s, &v, &[1]]);
+    all.push(&v[1..]);
+    assert_eq!(all.iter().map(|s| s.len()).sum(), 9);
+    let f = |s: &[i32]| s.len();
+    assert_eq!(f(&v) + f(s) + f(&[1]), 7);
+
+    // 何重の参照でもよい
+    fn nested(s: &&[i32]) -> i32 { s.len() + s[0] }
+    fn twice(s: &&Vec<i32>) -> i32 { nested(s) }
+    assert_eq!(nested(&&v) + twice(&&v) + nested(&s), 12);
+    let ss = &s;
+    assert_eq!(ss.len() + (*ss).len(), 6);
+    {
+        let r = &mut m;
+        r.push(8);
+        assert_eq!(r[1..].len(), 1);
+        let s: &[i32] = r;
+        assert_eq!(s[1], 8);
+    }
+}
+
+/// 分岐の値の種類が違う場合は、`&[T]`になる
+fn common_types() {
+    fn pick(b: bool, v: &Vec<i32>, a: &[i32; 2]) -> &[i32] { if b { v } else { a } }
+    let v = Vec::from([3, 1, 2]);
+    let b = v.len() == 3;
+    assert_eq!(debug(pick(b, &v, &[1, 2])), "[3, 1, 2]");
+    assert_eq!(debug(pick(!b, &v, &[1, 2])), "[1, 2]");
+    let s = if b { &v } else { &[] };
+    assert_eq!(s.len(), 3);
+    let t: &[i32] = match v.len() { 1 => &[1], 2 => &[1, 2], _ => &v };
+    assert_eq!(t, &v);
+    assert_eq!((if b { &v } else { t }).len() + (if b { t } else { &v }).len(), 6);
+    let (r, rr) = (&"abc", &&"de");
+    assert_eq!((if b { rr } else { &r }).len() + (if b { r } else { rr }).len(), 5);
+}
+
+/// `&v[1..<3]`は、一部への参照になる
+fn ranges() {
+    let v = Vec::from([1, 2, 3, 4, 5]);
+    assert_eq!(debug(&v[1..<3]), "[2, 3]");
+    assert_eq!(debug(&v[1..<=3]), "[2, 3, 4]");
+    assert_eq!(debug(&v[3..]), "[4, 5]");
+    assert_eq!(debug(&v[..<2]), "[1, 2]");
+    assert_eq!(debug(&v[..<=2]), "[1, 2, 3]");
+    assert_eq!(debug(&v[..]), "[1, 2, 3, 4, 5]");
+    assert_eq!(debug(&v[5..]), "[]");
+    assert_eq!(debug(&v[2..<2]), "[]");
+    let n = 1;
+    assert_eq!(debug(&v[n + 1..<v.len() - n]), "[3, 4]");
+    // `&`は、メソッドを呼び出す場合には要らない
+    assert_eq!(v[1..<4].len(), 3);
+    assert_eq!(v[1..<4][1], 3);
+    let s = &v[2..];
+    assert_eq!(debug(&s[1..]), "[4, 5]");
+    assert_eq!(debug(&s[1..][..<1]), "[4]");
+    let parts = [part(1), part(2), part(3)];
+    assert_eq!(parts[1..][0].x, 2);
+    assert_eq!(&parts[2].name, &"p3");
+    assert_eq!((&parts[..<2]).iter().map(|p| p.x).sum(), 3);
+    assert_eq!(debug(v.get_range(1..<=2)), "Some([2, 3])");
+    assert_eq!(debug(v.get_range(1..<=5)), "None");
+    assert_eq!(debug(s.get_range(2..<3)), "Some([5])");
+    assert_eq!(debug(s.get_range(-1..<3)), "None");
+    assert_eq!(debug(s.get_range(2..<1)), "None");
+    assert_eq!(debug([1, 2].get_range(0..<=2147483647)), "None");
+
+    // 文字列の場合は、新しい文字列になる
+    let text = "adelie";
+    assert_eq!(text[1..<3], "de");
+    assert_eq!(text[..<=1], "ad");
+    assert_eq!(text[4..], "ie");
+    assert_eq!(text[1..<3].len(), 2);
+    let copy: string = text[..];
+    assert_eq!(copy, text);
+}
+
+fn methods() {
+    let v = Vec::from([3, 1, 2]);
+    let s: &[i32] = &v;
+    assert!(!s.is_empty() && s[3..].is_empty());
+    assert_eq!(debug((s.first(), s.last(), s.get(1), s.get(3), s.get(-1))), "(Some(3), Some(2), Some(1), None, None)");
+    assert_eq!(s.iter().map(|x| x * 2).collect(), Vec::from([6, 2, 4]));
+    assert_eq!(s.iter().rev().collect(), Vec::from([2, 1, 3]));
+    assert_eq!(s.iter().zip(s[1..].iter()).map(|(a, b)| a * b).sum(), 5);
+    assert_eq!(debug(s.position(|x| *x == 2)), "Some(2)");
+    assert!(s.contains(&2) && !s[..<2].contains(&2));
+    assert_eq!(s.join("-"), "3-1-2");
+    assert_eq!("a bc def".split(" ")[1..].join("+"), "bc+def");
+    let mut copy = s.to_vec();
+    copy.push(4);
+    assert_eq!((copy.len(), s.len()), (4, 3));
+    let items = Vec::from([1, 2, 3, 4, 5]);
+    assert_eq!(debug(items.chunks(2).collect()), "[[1, 2], [3, 4], [5]]");
+    assert_eq!(debug(items[1..].chunks(4).collect()), "[[2, 3, 4, 5]]");
+    assert_eq!(debug([1, 4, 9].windows(2).map(|w| w[1] - w[0]).collect()), "[3, 5]");
+    assert_eq!(items.windows(6).count(), 0);
+    let parts = [part(1), part(2)];
+    let s = &parts[..];
+    assert_eq!(s.first().unwrap().name, "p1");
+    assert_eq!(s.get(1).map(|p| p.x), Some(2));
+    assert_eq!(s.iter().rev().map(|p| p.x).collect(), Vec::from([2, 1]));
+}
+
+fn loops() {
+    let v = Vec::from([1, 2, 3]);
+    let s: &[i32] = &v;
+    let mut log = Vec::new();
+    for x in s { log.push(*x); }
+    for x in &s { log.push(*x); }
+    for x in s.iter() { log.push(x); }
+    for x in &v[1..] { if *x == 3 { break; } log.push(*x); }
+    for i in 1..<s.len() { log.push(s[i]); }
+    assert_eq!(log.join(""), "123123123223");
+    let mut rest = s;
+    let mut n = 0;
+    while !rest.is_empty() { n = n * 10 + rest.len(); rest = &rest[1..]; }
+    assert_eq!(n, 321);
+    for Part { x, name } in &[part(1), part(2)][1..] { assert_eq!((*x, *name), (2, "p2")); }
+    let rows = [Vec::from([1, 2]), Vec::from([3])];
+    let mut n = 0;
+    for row in &rows[..] { for x in row { n += *x; } }
+    for row in &rows { n += sum(row); }
+    assert_eq!(n, 12);
+    for w in s.windows(2) {
+        let [a, b] = w else { panic!(); };
+        assert_eq!(*a + 1, *b);
+    }
+}
+
+/// `[first, rest @ ..]`の`rest`は、`&[T]`になる
+fn patterns() {
+    fn sum(s: &[i32]) -> i32 { match s { [] => 0, [first, rest @ ..] => *first + sum(rest) } }
+    assert_eq!(sum(&[1, 2, 3]), 6);
+    assert_eq!(sum(&Vec::from([1, 2, 3, 4])[1..]), 9);
+
+    fn is_palindrome(s: &[char]) -> bool {
+        match s {
+            [first, middle @ .., last] => first == last && is_palindrome(middle),
+            _ => true,
+        }
+    }
+    assert!(is_palindrome(&"level".chars()) && !is_palindrome(&"levels".chars()));
+
+    fn command(args: &[string]) -> string {
+        match args {
+            ["add", a, b] => format!("add {a} {b}"),
+            ["help"] | [] => "help",
+            ["run", rest @ ..] => format!("run {rest:?}"),
+            [name, ..] if name.len() > 5 => format!("long {name}"),
+            [.., last] => format!("unknown {last}"),
+        }
+    }
+    assert_eq!(command(&["add", "1", "2"]), "add 1 2");
+    assert_eq!(command(&["help"]) + command(&[]), "helphelp");
+    assert_eq!(command(&["run", "a", "b"]), "run [\"a\", \"b\"]");
+    assert_eq!(command(&["run"]), "run []");
+    assert_eq!(command(&["longer", "b"]), "long longer");
+    assert_eq!(command(&["x", "y"]), "unknown y");
+
+    // `Vec`と配列への参照でも使える
+    let v = Vec::from([part(1), part(2), part(3)]);
+    let [_, rest @ ..] = &v else { panic!(); };
+    assert_eq!(total(rest), 5);
+    let array = [1, 2, 3, 4];
+    let [first, middle @ .., last] = &array;
+    assert_eq!(debug((first, middle, last)), "(1, [2, 3], 4)");
+    let [[a, b], pairs @ ..] = &[[1, 2], [3, 4]];
+    assert_eq!(debug((a, b, pairs)), "(1, 2, [[3, 4]])");
+    fn second([_, second, rest @ ..]: &[i32; 4]) -> i32 { *second + rest.len() }
+    assert_eq!(second(&array), 4);
+
+    let s: &[i32] = &array;
+    assert!(matches!(s, [1, ..]) && matches!(s, [.., 1 | 4]) && matches!(s, [_, 2..<=3, ..]));
+    assert!(!matches!(s, [_, _]) && matches!(s, [_, _, _, _]));
+    let f = || match s { [x, y @ .., _] => (|| *x + y.len())(), _ => 0 };
+    assert_eq!(f(), 3);
+    let nested: &[&[i32]] = &[s, &s[1..]];
+    match nested {
+        [[a, ..], [b, rest @ ..]] => assert_eq!(debug((a, b, rest)), "(1, 2, [3, 4])"),
+        _ => panic!(),
+    }
+    for option in [&Some(s), &Some(&s[1..])] {
+        let Some([x, rest @ ..]) = option else { panic!(); };
+        assert_eq!(*x + rest.len(), 4);
+    }
+    fn both(a: &[i32], b: &[i32]) -> string {
+        match (a, b) {
+            ([x, ..], [y, ..]) => format!("{x}-{y}"),
+            ([x, mut rest @ ..], []) => { rest = &rest[1..]; format!("{x}{rest:?}") }
+            ([], _) => "none",
+        }
+    }
+    assert_eq!(both(&[1], &[2]) + both(&[1, 2, 3], &[]) + both(&[], &[]), "1-21[3]none");
+    fn either(s: &[i32]) -> i32 { match s { [1, rest @ ..] | [rest @ .., 2] => rest.len(), _ => -1 } }
+    assert_eq!((either(&[1]), either(&[5, 6, 2]), either(&[2, 1]), either(&[])), (0, 2, -1, -1));
+    let mut items = &v[..];
+    let mut names = "";
+    while let [Part { name, .. }, rest @ ..] = items { names += *name; items = rest; }
+    assert_eq!(names, "p1p2p3");
+}
+
+fn structures() {
+    fn count(trees: &[Tree]) -> i32 {
+        let mut n = trees.len();
+        for tree in trees { n += count(&tree.children); }
+        n
+    }
+    let leaf = |name: string| Tree { name, children: Vec::new() };
+    let trees = [Tree { name: "x", children: Vec::from([leaf("y"), leaf("z")]) }, leaf("w")];
+    assert_eq!(count(&trees), 4);
+    assert_eq!(trees[0].children[1..][0].name + trees[1].name, "zw");
+
+    fn depth(node: &Node) -> i32 { if node.next.is_empty() { 1 } else { 1 + depth(&node.next[0]) } }
+    let leaves: Vec<Node> = Vec::new();
+    let middle = [Node { id: 1, next: &leaves }];
+    let root = Node { id: 2, next: &middle };
+    assert_eq!((depth(&root), root.next[0].id, root.id), (2, 1, 2));
+
+    let v = Vec::from([1, 2]);
+    let g = Generic { item: &v[1..] };
+    assert_eq!(g.item[0], 2);
+    let boxed: Box<&[i32]> = Box::new(&v[..]);
+    assert_eq!(boxed.len(), 2);
+    let copy = Holder { items: &v[1..], list: &v }.clone();
+    assert_eq!((copy.items.len(), copy.list.len()), (1, 2));
+
+    fn quick(v: &[i32]) -> Vec<i32> {
+        let [pivot, rest @ ..] = v else { return Vec::new(); };
+        let mut sorted = quick(&rest.iter().filter(|x| *x < *pivot).collect());
+        sorted.push(*pivot);
+        sorted.extend(quick(&rest.iter().filter(|x| *x >= *pivot).collect()).into_iter());
+        sorted
+    }
+    assert_eq!(quick(&[3, 1, 2, 5, 1]), Vec::from([1, 1, 2, 3, 5]));
+}
+
+fn implementations() {
+    let v = Vec::from([3, 1, 2]);
+    let (s, t): (&[i32], &[i32]) = (&v[..], &[3, 1, 2][..]);
+    assert!(s == t && s == &v && &v == s && &v == &[3, 1, 2] && s != &v[1..]);
+    assert!(s < &[4] && s > &v[1..] && !(s < t));
+    assert_eq!(s, t);
+    assert_eq!(&v[1..], &[1, 2]);
+    assert_eq!(&[1, 2], &v[1..]);
+    assert_ne!(&s[1..], &[1]);
+    let mut set = HashSet::new();
+    set.insert(s);
+    assert!(set.contains(&t) && !set.contains(&&v[1..]));
+    let mut sorted = Vec::from([s, &v[1..], &v[2..]]);
+    sorted.sort();
+    assert_eq!(debug(sorted), "[[1, 2], [2], [3, 1, 2]]");
+    assert_eq!(std::json::to_string(&s), "[3,1,2]");
+    let copy = s;
+    assert_eq!(copy.len() + s.clone().len(), 6);
+}
+
+/// 値の後始末は、元の値だけで行う
+fn drops() {
+    fn make() -> Vec<Noisy> { Vec::from([Noisy { name: "a" }, Noisy { name: "b" }]) }
+    fn names(items: &[Noisy]) -> string { items.iter().map(|item| item.name).collect().join("") }
+    println!(names(&make()));
+    println!(names(&make()[1..]));
+    let items = make();
+    let rest = &items[1..];
+    let [first, ..] = rest else { return; };
+    println!("first {}", first.name);
+}
+
+/// 数値や文字列などへの参照は、どこでも使える
+fn literals() {
+    fn one() -> &i32 { &1 }
+    fn text(b: bool, s: &string) -> &string { if b { s } else { &"abc" } }
+    fn empty() -> &[i32] { &[] }
+    let x = if one() == &1 { &5 } else { &6 };
+    assert_eq!((*one(), *text(false, &"x"), *x, empty().len()), (1, "abc", 5, 0));
+}
+
+fn main() {
+    conversions();
+    common_types();
+    ranges();
+    methods();
+    loops();
+    patterns();
+    structures();
+    implementations();
+    drops();
+    literals();
+}
+
+// stdout:
+// ab
+// drop a
+// drop b
+// b
+// drop a
+// drop b
+// first b
+// drop a
+// drop b

@@ -96,9 +96,15 @@ impl<'t> Lowering<'_, '_, 't> {
         args: &[Node<'t>],
         callee: &CalleeCell,
     ) -> Option<LocalId> {
-        let callee = callee.borrow().clone();
-        let args = self.arguments(args, callee.as_ref());
-        self.finish_call_of(token, args, callee.as_ref())
+        let found = callee.borrow().clone();
+        // `Clone::clone(&x)`のように、`self`を1つ目の引数として渡す場合
+        if let Some(method) = found.as_ref().filter(|callee| callee.receives_self())
+            && let [receiver, args @ ..] = args
+        {
+            return self.method(token, receiver, &method.name, args, callee);
+        }
+        let args = self.arguments(args, found.as_ref());
+        self.finish_call_of(token, args, found.as_ref())
     }
 
     fn finish_call_of(

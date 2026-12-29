@@ -572,6 +572,11 @@ impl Callee {
         }
     }
 
+    /// `x.f()`の`x`を受け取る、メソッドか
+    pub fn receives_self(&self) -> bool {
+        !self.is_static && !self.is_ctor && !self.is_delegate()
+    }
+
     /// 型引数を置き換える前の、`self`の型。`&self`の場合も、`&`は含まない。`self`を受け取らない場合は`None`
     pub fn declared_self(&self) -> Option<Type> {
         let param = |index, is_method| {

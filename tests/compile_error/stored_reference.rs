@@ -59,7 +59,7 @@ fn returned() {
         &expect,
     );
     check_items(
-        "fn f() -> Option<&i32> { Some(&1) } fn main() {}",
+        "fn f() -> Option<&i32> { Some(&(1 + 1)) } fn main() {}",
         &["cannot return a value that refers to a temporary value"],
     );
     check_items(

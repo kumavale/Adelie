@@ -79,8 +79,8 @@ pub fn read_bytes(path: string) -> Result<Vec<u8>, Error> {
 }
 
 /// Writes `bytes` to the file. If the file exists, its original content is removed.
-pub fn write_bytes(path: string, bytes: &Vec<u8>) -> Result<(), Error> {
-    let bytes = bytes.ToArray();
+pub fn write_bytes(path: string, bytes: &[u8]) -> Result<(), Error> {
+    let bytes = bytes.copy().ToArray();
     io::run(|| System::IO::File::WriteAllBytes(path, &bytes))
 }
 

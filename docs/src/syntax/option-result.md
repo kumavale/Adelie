@@ -18,7 +18,7 @@ fn main() {
     println!(numbers.pop());  // Some(8)
     println!(find_even(&numbers));  // None
 }
-fn find_even(numbers: &Vec<i32>) -> Option<i32> {
+fn find_even(numbers: &[i32]) -> Option<i32> {
     for n in numbers {
         if *n % 2 == 0 {
             return Some(*n);
@@ -166,7 +166,7 @@ fn check_order(a: i32, b: i32) -> Result<(), string> {
 `?` can only be used in functions that return the same kind of value: a function that returns an `Option` for an `Option`, and a function that returns a `Result` for a `Result`.
 
 ```rust
-fn first(numbers: &Vec<i32>) -> Option<i32> {
+fn first(numbers: &[i32]) -> Option<i32> {
     numbers.get(0)
 }
 fn main() {
@@ -363,7 +363,7 @@ They can also contain [references](ownership.md#storing-references), as in `Opti
 
 ```rust
 struct User { name: string, age: i32 }
-fn oldest(users: &Vec<User>) -> Option<&User> {
+fn oldest(users: &[User]) -> Option<&User> {
     let mut found: Option<&User> = None;
     for user in users {
         match found {

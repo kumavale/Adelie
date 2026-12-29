@@ -62,6 +62,9 @@ pub fn gen_il(node: Node, p: &Program, access: Access) -> Result<RRType> {
     if let Some(call) = node.index_call() {
         return gen_il(call, p, access);
     }
+    if let Some(slice) = node.sliced() {
+        return gen_il(slice.clone(), p, access);
+    }
     let is_read = access == Access::Read;
     let access = if is_read { Access::Value } else { access };
     let needs_temporary = access != Access::Value && !node.is_place();

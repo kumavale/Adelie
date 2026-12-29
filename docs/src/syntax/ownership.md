@@ -213,13 +213,13 @@ fn local() -> &i32 {
 
 ## Storing references
 
-`&T` references can be stored in the fields of structs and enums, the elements of an array or a `Vec`, and so on. They can also be used as type arguments, as in `Option<&T>`, and in [closures](closure.md#capturing-variables). A value that contains references is treated in the same way as a reference: while it is in use, you cannot change or move the values that it refers to.
+`&T` references, including [slices](data-types.md#slices), can be stored in the fields of structs and enums, the elements of an array or a `Vec`, and so on. They can also be used as type arguments, as in `Option<&T>`, and in [closures](closure.md#capturing-variables). A value that contains references is treated in the same way as a reference: while it is in use, you cannot change or move the values that it refers to.
 
 ```rust
 struct User { name: string, age: i32 }
 struct Report { title: string, users: Vec<&User> }
 impl Report {
-    fn new(title: string, users: &Vec<User>, min: i32) -> Report {
+    fn new(title: string, users: &[User], min: i32) -> Report {
         let mut found = Vec::new();
         for user in users {
             if user.age >= min { found.push(user); }
@@ -248,7 +248,7 @@ There is no syntax for lifetimes such as `'a`. Which arguments the result of a f
 
 ```rust
 struct User { name: string, age: i32 }
-fn find(users: &Vec<User>, name: &string) -> Option<&User> {
+fn find(users: &[User], name: &string) -> Option<&User> {
     for user in users {
         if user.name == *name { return Some(user); }
     }

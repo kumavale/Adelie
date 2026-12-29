@@ -64,6 +64,10 @@ pub fn is_windows_only(module: &[String]) -> bool {
     is_std(module) && module[1..] == ["webview"]
 }
 
+/// `&[T]`を表す構造体の名前と、それがあるモジュール
+pub const SLICE: &str = "Slice";
+pub const SLICE_MODULE: &str = "slice";
+
 /// 標準ライブラリの中のモジュールか
 pub fn is_std(module: &[String]) -> bool {
     module.first().is_some_and(|name| name == STD_MODULE)

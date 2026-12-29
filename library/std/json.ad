@@ -128,6 +128,7 @@
 use crate::collections::{HashMap, HashSet, VecDeque};
 use crate::exception::catch;
 use crate::hash::Hash;
+use crate::slice::Slice;
 use crate::str::FromStr;
 use crate::time::{Date, DateTime};
 use System::Collections::Generic::Dictionary;
@@ -787,6 +788,14 @@ impl<T: FromJson> FromJson for VecDeque<T> {
 
 // 長さが型から決まらないので、配列には`FromJson`がない
 impl<T: ToJson> ToJson for [T; _] {
+    fn to_json(&self) -> Value {
+        let mut items = Vec::new();
+        for item in self { items.push(item.to_json()); }
+        Value::Array(items)
+    }
+}
+
+impl<T: ToJson> ToJson for Slice<T> {
     fn to_json(&self) -> Value {
         let mut items = Vec::new();
         for item in self { items.push(item.to_json()); }

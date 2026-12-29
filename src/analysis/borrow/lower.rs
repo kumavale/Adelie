@@ -770,6 +770,16 @@ impl<'t> Lowering<'_, '_, 't> {
                 };
                 value.filter(|_| carries(self.p, &to))
             }
+            NodeKind::UnaryOp { .. } if let Some(slice) = node.sliced() => {
+                self.value(slice, expect)
+            }
+            NodeKind::UnaryOp {
+                kind: UnaryOpKind::Ref(RefKind::Shared),
+                expr,
+            } if expr.is_literal() => {
+                self.take_extends();
+                None
+            }
             NodeKind::UnaryOp {
                 kind: UnaryOpKind::Ref(kind),
                 expr,

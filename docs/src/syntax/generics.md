@@ -146,7 +146,7 @@ fn main() {
     words.push("apple");
     println!(*max(&words, |a, b| (*a).len() < (*b).len()));  // banana
 }
-fn max<T>(items: &Vec<T>, less: fn(&T, &T) -> bool) -> &T {
+fn max<T>(items: &[T], less: fn(&T, &T) -> bool) -> &T {
     let mut result = 0;
     for i in 1..<items.len() {
         if less(&items[result], &items[i]) { result = i; }

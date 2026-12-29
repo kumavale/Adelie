@@ -193,7 +193,10 @@ impl<'a> Program<'a> {
 
     /// `ty`に、`Nullable<&T>`のように、参照を入れる.NETの型があれば、エラーにする
     fn check_foreign_args(&self, at: Location, ty: &Type) {
-        let is_shared = |arg: &RRType| matches!(arg.get_type(), Type::Ptr(RefKind::Shared, _));
+        let is_shared = |arg: &RRType| {
+            let referred = arg.get_type().referred();
+            referred.is_some_and(|(kind, _)| kind == RefKind::Shared)
+        };
         if let Type::Class(_, Some(_), .., args) = ty
             && args.iter().any(is_shared)
         {

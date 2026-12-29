@@ -70,9 +70,10 @@ fn tuple_fields(types: &[RRType]) -> Vec<Rc<RefCell<Object>>> {
     fields.collect()
 }
 
-/// 配列か`Vec`の`ty`型の値の、パターンで調べる`count`個の要素
+/// 配列か`Vec`か`&[T]`の`ty`型の値の、パターンで調べる`count`個の要素
 pub fn list_items(ty: &Type, count: usize) -> Vec<Rc<RefCell<Object>>> {
     ty.element()
+        .or_else(|| ty.slice_item().cloned())
         .map_or(vec![], |item| tuple_fields(&vec![item; count]))
 }
 

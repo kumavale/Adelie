@@ -97,7 +97,7 @@ fn returned_reference() {
         "fn f(p: &i32, c: bool) -> &i32 { let x = 1; let mut q = p; while c { q = &x; } q }",
         "the local variable `x`",
     );
-    check_fn("fn f() -> &i32 { &1 }", "a temporary value");
+    check_fn("fn f() -> &i32 { &id(&1).abs() }", "a temporary value");
     check_fn("fn f() -> &A { A { x: 1 }.me() }", "a temporary value");
 }
 

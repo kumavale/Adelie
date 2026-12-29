@@ -35,6 +35,7 @@ pub fn type_of(p: &Program, node: &Node) -> Option<Type> {
             Type::Ptr(_, ty) | Type::Box(ty) | Type::Owned(ty) => Some(ty.get_type()),
             _ => None,
         },
+        NodeKind::UnaryOp { .. } if let Some(slice) = node.sliced() => type_of(p, slice),
         NodeKind::UnaryOp {
             kind: UnaryOpKind::Ref(kind),
             expr,

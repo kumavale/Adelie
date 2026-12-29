@@ -243,7 +243,7 @@ impl Parse for Flag {
     fn parse(&self) -> bool { self.text == "on" }
 }
 
-fn first<P: Parse>(items: &Vec<P>) -> P::Output { items[0].parse() }
+fn first<P: Parse>(items: &[P]) -> P::Output { items[0].parse() }
 fn show<P: Parse>(item: P) where P::Output: Display {
     println!("[{item.parse()}]");
 }

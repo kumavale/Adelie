@@ -372,6 +372,7 @@ impl<K: Copy, V: Copy> HashMap<K, V> {
 
 impl<K, V> Collection for HashMap<K, V> {
     type Item = (K, V);
+    type Items = IntoIter<(K, V)>;
 
     fn next_index(&self, index: i32) -> i32 {
         for i in index..<self.entries.len() {
@@ -601,6 +602,7 @@ impl<T: Copy> HashSet<T> {
 
 impl<T> Collection for HashSet<T> {
     type Item = T;
+    type Items = IntoIter<T>;
 
     fn next_index(&self, index: i32) -> i32 { self.map.next_index(index) }
     fn at(&self, index: i32) -> &T { &self.map.at(index).0 }
@@ -813,6 +815,7 @@ impl<T: Eq> VecDeque<T> {
 
 impl<T> Collection for VecDeque<T> {
     type Item = T;
+    type Items = IntoIter<T>;
 
     fn next_index(&self, index: i32) -> i32 { if index < self.count { index } else { -1 } }
 
@@ -977,6 +980,7 @@ impl<T: Copy> BinaryHeap<T> {
 
 impl<T> Collection for BinaryHeap<T> {
     type Item = T;
+    type Items = IntoIter<T>;
 
     fn next_index(&self, index: i32) -> i32 { if index < self.items.len() { index } else { -1 } }
     fn at(&self, index: i32) -> &T { &self.items[index] }

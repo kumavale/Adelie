@@ -17,7 +17,9 @@ use crate::program::resolve::suggest::NameUse;
 use crate::program::resolve::wrong_arity;
 use crate::program::traits::StdTrait;
 use crate::program::types::{Float, FnKind, Numeric, RRType, RefKind, Type};
-use crate::syntax::ast::{Access, Args, Node, NodeKind, Path};
+use crate::syntax::ast::{
+    Access, Args, INDEX_FROM_METHOD, INDEX_RANGE_METHOD, Node, NodeKind, Path,
+};
 use crate::syntax::token::Token;
 use std::cell::RefCell;
 
@@ -301,6 +303,14 @@ pub(super) fn typing_method_call(
                     p.find_unsatisfied_fn(ty, ident, scope, true)
                         .map(|(tr, func)| Callee::of_trait(tr.ty(), &func, parent_ty.clone())),
                 );
+            }
+            if candidates.is_empty() && [INDEX_RANGE_METHOD, INDEX_FROM_METHOD].contains(&ident) {
+                let ty = ty.clone().into_owned();
+                e0000(
+                    p.at(token),
+                    &format!("cannot use a range as the index of a value of type `{ty}`"),
+                );
+                return Err(());
             }
             if candidates.is_empty() {
                 let help = if ident == "rev" && p.may_implement(ty, &StdTrait::Iterator.ty()) {

@@ -714,8 +714,16 @@ msgid "In [patterns](pattern.md), names that start with an uppercase letter are 
 msgstr "[パターン](pattern.md)では、大文字で始まる名前は列挙型の値か定数、小文字で始まる名前は変数になります。使われることのないパターンはエラーになります。"
 
 #: src/syntax/syntax.md
-msgid "[`[a, .., b]`](pattern.md#arrays-and-vec) matches not only an array but also a `Vec`. The elements in the place of `..` cannot be stored in a variable, as in `[a, rest @ ..]`."
-msgstr "[`[a, .., b]`](pattern.md#配列とvec)は、配列だけではなく、`Vec`にも当てはまります。`[a, rest @ ..]`のように、`..`の場所の要素を変数に入れることはできません。"
+msgid "[`[a, .., b]`](pattern.md#arrays-and-vec) matches not only an array but also a `Vec`. `[a, rest @ ..]` can only be used when you match a reference, and the type of `rest` is a [slice](data-types.md#slices)."
+msgstr "[`[a, .., b]`](pattern.md#配列とvec)は、配列だけではなく、`Vec`にも当てはまります。`[a, rest @ ..]`は、参照を調べる場合だけ使えます。`rest`の型は[スライス](data-types.md#スライス)になります。"
+
+#: src/syntax/syntax.md
+msgid "[Slices](data-types.md#slices) are written with the same ranges, as in `&v[1..<3]` and `&v[1..]`. They cannot be changed, so there is no `&mut [T]`. If the branches of `if` and so on are `&Vec<T>` and `&[T; N]`, the result is `&[T]`."
+msgstr "[スライス](data-types.md#スライス)も、`&v[1..<3]`や`&v[1..]`のように、同じ書き方の範囲で書きます。スライスの先は変更できないので、`&mut [T]`はありません。`if`などの分岐の値が`&Vec<T>`と`&[T; N]`の場合は、結果が`&[T]`になります。"
+
+#: src/syntax/syntax.md
+msgid "There is no `str`. `s[1..<3]` creates a new `string` that is a part of the string `s`, so it is written without `&`."
+msgstr "`str`はありません。`s[1..<3]`は、文字列`s`の一部から新しい`string`を作るので、`&`を付けずに書きます。"
 
 #: src/syntax/syntax.md
 msgid "[`?`](option-result.md#converting-errors) converts the error with `From`, which can be derived for enums. Every error can also be converted to `string`, which is used instead of `Box<dyn Error>`. There is no `Into`."
@@ -798,8 +806,8 @@ msgid "Tuple structs such as `struct Point(i32, i32);`"
 msgstr "`struct Point(i32, i32);`のようなタプル構造体"
 
 #: src/syntax/syntax.md
-msgid "Slices such as `&[T]`, and type parameters for the length of an array"
-msgstr "`&[T]`のようなスライスと、配列の長さを表す型引数"
+msgid "Type parameters for the length of an array"
+msgstr "配列の長さを表す型引数"
 
 #: src/syntax/syntax.md
 msgid "Some features of [traits](trait.md#not-supported-yet), such as `dyn`"
@@ -2267,6 +2275,26 @@ msgstr "\"Hanako\""
 msgid "\"name = Hanako\""
 msgstr "\"name = Hanako\""
 
+#: src/syntax/data-types.md
+msgid "A part of a string can be taken out with a range of positions. The result is a new string. If the range is out of range, it `panic!`s."
+msgstr "文字列の一部は、位置の範囲を書いて取り出せます。結果は新しい文字列になります。範囲が文字列に収まらない場合は、`panic!`します。"
+
+#: src/syntax/data-types.md
+msgid "\"2026-12-29\""
+msgstr "\"2026-12-29\""
+
+#: src/syntax/data-types.md
+msgid "\"2026\""
+msgstr "\"2026\""
+
+#: src/syntax/data-types.md
+msgid "\"12\""
+msgstr "\"12\""
+
+#: src/syntax/data-types.md
+msgid "\"29\""
+msgstr "\"29\""
+
 #: src/syntax/control.md
 msgid "// 4 6\n"
 msgstr "// 4 6\n"
@@ -2352,6 +2380,7 @@ msgstr "`for x in &v`で繰り返している間は、`v.push(..)`などで`v`�
 msgid "To take the characters out of a string, write `for c in text.chars()`."
 msgstr "文字列の文字を取り出すには、`for c in text.chars()`と書きます。"
 
+#: src/syntax/data-types.md
 #: src/syntax/control.md
 #: src/syntax/struct.md
 #: src/syntax/ownership.md
@@ -2359,6 +2388,88 @@ msgstr "文字列の文字を取り出すには、`for c in text.chars()`と書�
 #: src/syntax/trait.md
 msgid "// 11\n"
 msgstr "// 11\n"
+
+#: src/syntax/data-types.md
+msgid "If a function only reads the elements, use `&[T]` for its parameter instead of `&Vec<T>`."
+msgstr "関数で要素を読むだけの場合は、仮引数の型を、`&Vec<T>`ではなく`&[T]`にしてください。"
+
+#: src/syntax/data-types.md
+msgid "To refer to some of the elements, write a range in `[ ]`. The elements are not copied, and the indexes of the slice start at 0."
+msgstr "一部の要素を参照するには、`[ ]`の中に範囲を書きます。要素はコピーしません。スライスの番号は0から始まります。"
+
+#: src/syntax/data-types.md
+msgid "Elements"
+msgstr "要素"
+
+#: src/syntax/data-types.md
+msgid "`&v[a..<b]`"
+msgstr "`&v[a..<b]`"
+
+#: src/syntax/data-types.md
+msgid "From `v[a]` to the element before `v[b]`"
+msgstr "`v[a]`から、`v[b]`の前まで"
+
+#: src/syntax/data-types.md
+msgid "`&v[a..<=b]`"
+msgstr "`&v[a..<=b]`"
+
+#: src/syntax/data-types.md
+msgid "From `v[a]` to `v[b]`"
+msgstr "`v[a]`から`v[b]`まで"
+
+#: src/syntax/data-types.md
+msgid "`&v[a..]`"
+msgstr "`&v[a..]`"
+
+#: src/syntax/data-types.md
+msgid "From `v[a]` to the last one"
+msgstr "`v[a]`から最後まで"
+
+#: src/syntax/data-types.md
+msgid "`&v[..<b]`, `&v[..<=b]`"
+msgstr "`&v[..<b]`、`&v[..<=b]`"
+
+#: src/syntax/data-types.md
+msgid "From the first one to the end of the range"
+msgstr "最初から、範囲の終わりまで"
+
+#: src/syntax/data-types.md
+msgid "`&v[..]`"
+msgstr "`&v[..]`"
+
+#: src/syntax/data-types.md
+msgid "All elements"
+msgstr "全ての要素"
+
+#: src/syntax/data-types.md
+msgid "`&` can be omitted when you call a method, as in `v[1..].len()`. If the range is out of range, it `panic!`s. If it may be out of range, use `get_range()`, which returns an `Option`."
+msgstr "`v[1..].len()`のように、メソッドを呼び出す場合は、`&`を省略できます。範囲が要素の数に収まらない場合は、`panic!`します。収まらないことがある場合は、`Option`を返す`get_range()`を使ってください。"
+
+#: src/syntax/data-types.md
+msgid "\"{pair:?}\""
+msgstr "\"{pair:?}\""
+
+#: src/syntax/data-types.md
+msgid ""
+"// [1, 2]\n"
+"// [3, 4]\n"
+"// [5]\n"
+msgstr ""
+"// [1, 2]\n"
+"// [3, 4]\n"
+"// [5]\n"
+
+#: src/syntax/data-types.md
+msgid "A slice is a [reference](ownership.md#references), so you cannot change `v` while it is in use. You cannot change the elements through a slice either, and there is no `&mut [T]`. Use `&mut Vec<T>` instead."
+msgstr "スライスは[参照](ownership.md#参照)なので、使っている間は`v`を変更できません。スライスから要素を変更することもできないので、`&mut [T]`はありません。代わりに`&mut Vec<T>`を使います。"
+
+#: src/syntax/data-types.md
+msgid "`&v` is converted to a slice when it is passed to a function, returned and so on, but not when it is in another value: `Some(&v)` is of type `Option<&Vec<T>>`. Write `Some(&v[..])` instead."
+msgstr "`&v`は、関数に渡す時や、関数から返す時などに、スライスに変換されます。他の値に入れた場合は変換されないので、`Some(&v)`は`Option<&Vec<T>>`型になります。代わりに`Some(&v[..])`と書いてください。"
+
+#: src/syntax/data-types.md
+msgid "See [`Slice`](../std/slice.html#slice) for the methods you can use. To take out the elements one by one, write a [pattern](pattern.md#arrays-and-vec) such as `[first, rest @ ..]`."
+msgstr "使えるメソッドは、[`Slice`](../std/slice.html#slice)を参照してください。要素を1つずつ取り出すには、`[first, rest @ ..]`のような[パターン](pattern.md#配列とvec)を書きます。"
 
 #: src/syntax/control.md
 msgid "// 63\n"
@@ -2388,6 +2499,7 @@ msgstr "`while`は、条件が`true`の間、繰り返します。`loop`は、`b
 msgid "See [Pattern matching](pattern.md#if-let-and-while-let) for `while let`."
 msgstr "`while let`は、[パターンマッチ](pattern.md#if-letとwhile-let)で説明します。"
 
+#: src/syntax/data-types.md
 #: src/syntax/variable.md
 #: src/syntax/control.md
 #: src/syntax/trait.md
@@ -2599,6 +2711,14 @@ msgstr ""
 #: src/syntax/dotnet-library.md
 msgid "// 2\n"
 msgstr "// 2\n"
+
+#: src/syntax/data-types.md
+msgid "Slices"
+msgstr "スライス"
+
+#: src/syntax/data-types.md
+msgid "`&[T]` refers to the elements of an array or a `Vec`, or to some of them. It can be used in the same way for both."
+msgstr "`&[T]`は、配列か`Vec`の要素の、全てか一部を参照します。どちらの場合も、同じように使えます。"
 
 #: src/syntax/variable.md
 msgid "There is no `static`. To share a value that changes, pass it to the functions that need it."
@@ -3209,8 +3329,8 @@ msgid "Storing references"
 msgstr "参照を入れる"
 
 #: src/syntax/ownership.md
-msgid "`&T` references can be stored in the fields of structs and enums, the elements of an array or a `Vec`, and so on. They can also be used as type arguments, as in `Option<&T>`, and in [closures](closure.md#capturing-variables). A value that contains references is treated in the same way as a reference: while it is in use, you cannot change or move the values that it refers to."
-msgstr "`&T`の参照は、構造体や`enum`のフィールド、配列や`Vec`の要素などに入れられます。`Option<&T>`のように型引数にしたり、[クロージャ](closure.md#変数の参照)の中で使ったりすることもできます。参照が入った値は、参照と同じように扱います。その値を使っている間は、参照先の値を変更したり、移動したりできません。"
+msgid "`&T` references, including [slices](data-types.md#slices), can be stored in the fields of structs and enums, the elements of an array or a `Vec`, and so on. They can also be used as type arguments, as in `Option<&T>`, and in [closures](closure.md#capturing-variables). A value that contains references is treated in the same way as a reference: while it is in use, you cannot change or move the values that it refers to."
+msgstr "`&T`の参照は、構造体や`enum`のフィールド、配列や`Vec`の要素などに入れられます。[スライス](data-types.md#スライス)も同じです。`Option<&T>`のように型引数にしたり、[クロージャ](closure.md#変数の参照)の中で使ったりすることもできます。参照が入った値は、参照と同じように扱います。その値を使っている間は、参照先の値を変更したり、移動したりできません。"
 
 #: src/syntax/ownership.md
 msgid "\"- {user.name}\""
@@ -4426,8 +4546,8 @@ msgid "// a d\n"
 msgstr "// a d\n"
 
 #: src/syntax/pattern.md
-msgid "The length of a `Vec` is not known, so the other lengths must be handled too, for example with `else`."
-msgstr "`Vec`の長さは分からないので、`else`などで、他の長さの場合も扱う必要があります。"
+msgid "The lengths of a `Vec` and a slice are not known, so the other lengths must be handled too, for example with `else`."
+msgstr "`Vec`とスライスの長さは分からないので、`else`などで、他の長さの場合も扱う必要があります。"
 
 #: src/syntax/generics.md
 msgid "// abc\n"
@@ -5227,8 +5347,28 @@ msgid "// Some((\"name\", \"Taro\"))\n"
 msgstr "// Some((\"name\", \"Taro\"))\n"
 
 #: src/syntax/pattern.md
-msgid "The elements in the place of `..` cannot be stored in a variable. To use them, skip the first elements, such as `args.iter().skip(1)`."
-msgstr "`..`の場所の要素を、変数に入れることはできません。使う場合は、`args.iter().skip(1)`のように、先頭の要素を飛ばします。"
+msgid "To store the elements in the place of `..` in a variable, write `rest @ ..`. The variable becomes a [slice](data-types.md#slices), so this can only be used when you match a [reference](#moving-values)."
+msgstr "`..`の場所の要素を変数に入れるには、`rest @ ..`と書きます。変数は[スライス](data-types.md#スライス)になるので、[参照](#値の移動)を調べる場合だけ使えます。"
+
+#: src/syntax/pattern.md
+msgid "\"run\""
+msgstr "\"run\""
+
+#: src/syntax/pattern.md
+msgid "\"a.ad\""
+msgstr "\"a.ad\""
+
+#: src/syntax/pattern.md
+msgid "\"b.ad\""
+msgstr "\"b.ad\""
+
+#: src/syntax/pattern.md
+msgid "\"{files:?}\""
+msgstr "\"{files:?}\""
+
+#: src/syntax/pattern.md
+msgid "// [\"a.ad\", \"b.ad\"]\n"
+msgstr "// [\"a.ad\", \"b.ad\"]\n"
 
 #: src/syntax/standard-trait.md
 msgid "// [Point { x: 1, y: 2 }, Point { x: 3, y: 4 }]\n"
@@ -5671,12 +5811,12 @@ msgid "Ranges are not `Copy`, so passing them [moves](ownership.md) them. To use
 msgstr "範囲は`Copy`ではないので、渡すと[移動](ownership.md)します。同じ範囲を2回使うには、`clone()`で複製します。"
 
 #: src/syntax/iterator.md
-msgid "`a..`, `..<b` and `..<=b` can only be used in [patterns](pattern.md)."
-msgstr "`a..`、`..<b`、`..<=b`は、[パターン](pattern.md)でだけ使えます。"
+msgid "`a..`, `..<b` and `..<=b` can only be used in [patterns](pattern.md) and [slices](data-types.md#slices)."
+msgstr "`a..`、`..<b`、`..<=b`は、[パターン](pattern.md)と[スライス](data-types.md#スライス)でだけ使えます。"
 
 #: src/syntax/iterator.md
-msgid "Use the following methods to create an iterator from an array or a `Vec`."
-msgstr "配列か`Vec`からイテレータを作るには、次のメソッドを使います。"
+msgid "Use the following methods to create an iterator from an array or a `Vec`. [Slices](data-types.md#slices) also have them, except for `into_iter`."
+msgstr "配列か`Vec`からイテレータを作るには、次のメソッドを使います。[スライス](data-types.md#スライス)でも、`into_iter`以外は使えます。"
 
 #: src/syntax/pattern.md
 #: src/syntax/iterator.md
@@ -5684,8 +5824,8 @@ msgid "Arrays and Vec"
 msgstr "配列とVec"
 
 #: src/syntax/pattern.md
-msgid "In `[ ]`, write the patterns of the elements of an [array](data-types.md#array-type) or a [`Vec`](data-types.md#vec-type). The value matches only if it has the same number of elements as the pattern."
-msgstr "`[ ]`の中に、[配列](data-types.md#配列型)か[`Vec`](data-types.md#vec型)の要素のパターンを書きます。要素の数がパターンと同じ場合だけ当てはまります。"
+msgid "In `[ ]`, write the patterns of the elements of an [array](data-types.md#array-type), a [`Vec`](data-types.md#vec-type) or a [slice](data-types.md#slices). The value matches only if it has the same number of elements as the pattern."
+msgstr "`[ ]`の中に、[配列](data-types.md#配列型)か[`Vec`](data-types.md#vec型)か[スライス](data-types.md#スライス)の、要素のパターンを書きます。要素の数がパターンと同じ場合だけ当てはまります。"
 
 #: src/syntax/pattern.md
 msgid "If you write `..`, there can be any number of elements in its place. It can be written at the beginning, in the middle or at the end, but only once."
@@ -5706,6 +5846,22 @@ msgstr "要素のコピーか、要素への参照"
 #: src/syntax/iterator.md
 msgid "Can be used afterwards"
 msgstr "後でも使える"
+
+#: src/syntax/iterator.md
+msgid "`v.chunks(n)`"
+msgstr "`v.chunks(n)`"
+
+#: src/syntax/iterator.md
+msgid "Slices of `n` elements each. The last may be fewer"
+msgstr "`n`個ずつの要素のスライス。最後は少ないこともある"
+
+#: src/syntax/iterator.md
+msgid "`v.windows(n)`"
+msgstr "`v.windows(n)`"
+
+#: src/syntax/iterator.md
+msgid "Slices of every `n` elements in a row"
+msgstr "連続する`n`個の要素の、全てのスライス"
 
 #: src/syntax/iterator.md
 msgid "`v.into_iter()`"

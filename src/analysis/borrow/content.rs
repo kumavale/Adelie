@@ -12,7 +12,7 @@ use std::ops::RangeInclusive;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(super) struct Content {
-    /// `&&mut T`の場合は、外側から順番に`&`と`&mut`
+    /// `&&mut T`の場合は、外側から順番に`&`と`&mut`。`&[T]`は、値への`&`として数える
     pub(super) refs: Vec<RefKind>,
     /// `Vec<&T>`のように、値の中に参照が入っているか。イテレータが、元の`Vec`を参照していることも含む
     pub(super) has_inner: bool,
@@ -31,6 +31,10 @@ impl Content {
             content.refs.push(kind);
             ty = target.get_type();
         }
+        // `&Vec<T>`から変換した`&[T]`は、`&Vec<T>`と同じ参照を持つ
+        content
+            .refs
+            .extend(ty.slice_item().map(|_| RefKind::Shared));
         content.add(p, &ty, &mut vec![], false);
         content
     }

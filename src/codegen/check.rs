@@ -431,7 +431,7 @@ fn check_type_args(
             .get(i)
             .map_or_else(String::new, |param| format!(" `{}`", param.name));
         let reason = match &ty {
-            Type::Ptr(..) if is_foreign => {
+            ty if is_foreign && ty.referred().is_some() => {
                 Some("a reference cannot be stored in a .NET object".to_string())
             }
             Type::Ptr(RefKind::Mut, _) => Some(MUT_REF_USAGE.to_string()),

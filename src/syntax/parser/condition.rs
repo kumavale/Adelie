@@ -30,7 +30,7 @@ use std::rc::Rc;
 pub(super) enum Condition<'a> {
     /// `let`を書いていない場合は、`&&`や`||`を含むこともある
     Expr(Node<'a>),
-    Let(Pattern<'a>, Node<'a>),
+    Let(Box<Pattern<'a>>, Node<'a>),
 }
 
 impl<'a> Parser<'a> {
@@ -64,7 +64,7 @@ impl<'a> Parser<'a> {
                     self.skip_body();
                     return None;
                 };
-                conditions.push(Condition::Let(pattern, expr));
+                conditions.push(Condition::Let(Box::new(pattern), expr));
             } else {
                 conditions.push(Condition::Expr(self.parse_binary_op(0)));
             }
@@ -214,7 +214,7 @@ impl<'a> Parser<'a> {
             match conditions.remove(0) {
                 Condition::Expr(cond) => return new_while_node(cond, then, loop_seq, token),
                 Condition::Let(pattern, expr) => {
-                    new_if_let_node(MatchKind::WhileLet, expr, pattern, then, exit, token)
+                    new_if_let_node(MatchKind::WhileLet, expr, *pattern, then, exit, token)
                 }
             }
         };
@@ -237,7 +237,7 @@ impl<'a> Condition<'a> {
     ) -> Node<'a> {
         let (pattern, expr) = match self {
             Condition::Expr(cond) => return new_if_node(cond, then, els, token),
-            Condition::Let(pattern, expr) => (pattern, expr),
+            Condition::Let(pattern, expr) => (*pattern, expr),
         };
         let kind = MatchKind::IfLet {
             has_else: els.is_some(),

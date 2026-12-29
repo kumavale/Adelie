@@ -27,7 +27,7 @@ fn gen_il_address(arg: Node, p: &Program, stacked: usize) -> Result<Type> {
         NodeKind::UnaryOp {
             kind: UnaryOpKind::Ref(kind),
             expr,
-        } if !expr.holds_address() => {
+        } if !expr.holds_address() && !expr.is_slicing() => {
             let ty = gen_il_stacked(*expr, p, stacked, Access::Address)?;
             Ok(match ty.get_type() {
                 Type::Never => Type::Never,

@@ -424,6 +424,15 @@ assert_eq!(line.find("="), Some(5));
 assert_eq!(line.replace("Taro", "Hanako").trim(), "name = Hanako");
 ```
 
+A part of a string can be taken out with a range of positions. The result is a new string. If the range is out of range, it `panic!`s.
+
+```rust
+let date = "2026-12-29";
+assert_eq!(date[..<4], "2026");
+assert_eq!(date[5..<=6], "12");
+assert_eq!(date[8..], "29");
+```
+
 See [`string`](../std/primitive/string.html) for the methods you can use.
 
 ### Box type
@@ -535,6 +544,56 @@ println!(ports.get(5).unwrap_or(8080));  // 8080
 let rows = Vec::from([Vec::from([1, 2]), Vec::from([3])]);
 if let Some(row) = rows.get(0) { println!(row.len()); }  // 2
 ```
+
+### Slices
+
+`&[T]` refers to the elements of an array or a `Vec`, or to some of them. It can be used in the same way for both.
+
+```rust
+fn sum(numbers: &[i32]) -> i32 {
+    let mut total = 0;
+    for n in numbers { total += *n; }
+    total
+}
+fn main() {
+    let v = Vec::from([1, 2, 3, 4]);
+    println!(sum(&v));  // 10
+    println!(sum(&[5, 6]));  // 11
+    println!(sum(&v[1..<3]));  // 5
+}
+```
+
+If a function only reads the elements, use `&[T]` for its parameter instead of `&Vec<T>`.
+
+To refer to some of the elements, write a range in `[ ]`. The elements are not copied, and the indexes of the slice start at 0.
+
+| Notation                  | Elements                                           |
+| :------------------------ | :------------------------------------------------- |
+| `&v[a..<b]`               | From `v[a]` to the element before `v[b]`           |
+| `&v[a..<=b]`              | From `v[a]` to `v[b]`                              |
+| `&v[a..]`                 | From `v[a]` to the last one                        |
+| `&v[..<b]`, `&v[..<=b]`   | From the first one to the end of the range         |
+| `&v[..]`                  | All elements                                       |
+
+`&` can be omitted when you call a method, as in `v[1..].len()`. If the range is out of range, it `panic!`s. If it may be out of range, use `get_range()`, which returns an `Option`.
+
+```rust
+let v = Vec::from([1, 2, 3, 4, 5]);
+let middle = &v[1..<4];
+assert_eq!(middle, &[2, 3, 4]);
+assert_eq!(middle[0], 2);
+assert_eq!(v.get_range(3..<=5), None);
+for pair in v.chunks(2) { println!("{pair:?}"); }
+// [1, 2]
+// [3, 4]
+// [5]
+```
+
+A slice is a [reference](ownership.md#references), so you cannot change `v` while it is in use. You cannot change the elements through a slice either, and there is no `&mut [T]`. Use `&mut Vec<T>` instead.
+
+`&v` is converted to a slice when it is passed to a function, returned and so on, but not when it is in another value: `Some(&v)` is of type `Option<&Vec<T>>`. Write `Some(&v[..])` instead.
+
+See [`Slice`](../std/slice.html#slice) for the methods you can use. To take out the elements one by one, write a [pattern](pattern.md#arrays-and-vec) such as `[first, rest @ ..]`.
 
 ### Other collections
 

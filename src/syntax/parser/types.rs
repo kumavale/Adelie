@@ -33,7 +33,7 @@ use crate::program::resolve::named_type::NamedType;
 use crate::program::types::{
     FnKind, MAX_FN_PARAMS, MAX_TUPLE_LEN, MUT_REF_USAGE, RRType, RefKind, Type,
 };
-use crate::standard::is_std;
+use crate::standard::{SLICE, SLICE_MODULE, STD_MODULE, is_std};
 use crate::syntax::ast::Path;
 use crate::syntax::keyword::Keyword;
 use crate::syntax::parser::Parser;
@@ -115,13 +115,20 @@ impl<'a> Parser<'a> {
         }
     }
 
+    /// `&`の後ろ
+    fn reference_type(&mut self) -> Option<RRType> {
+        let kind = self.parse_ref_kind();
+        if self.eat(TokenKind::OpenDelim(Delimiter::Bracket)) {
+            return self.nested(|this| this.parse_array_type(Some(kind)));
+        }
+        Some(RRType::new(Type::Ptr(kind, self.type_no_bounds()?)))
+    }
+
     fn parse_type(&mut self) -> Option<RRType> {
         if self.eat(TokenKind::And) {
-            let kind = self.parse_ref_kind();
-            Some(RRType::new(Type::Ptr(kind, self.type_no_bounds()?)))
+            self.reference_type()
         } else if self.eat(TokenKind::AndAnd) {
-            let kind = self.parse_ref_kind();
-            let inner = RRType::new(Type::Ptr(kind, self.type_no_bounds()?));
+            let inner = self.reference_type()?;
             Some(RRType::new(Type::Ptr(RefKind::Shared, inner)))
         } else if let TokenKind::Type(ty) = self.token_kind() {
             self.bump();
@@ -131,7 +138,7 @@ impl<'a> Parser<'a> {
         } else if self.eat(TokenKind::OpenDelim(Delimiter::Parenthesis)) {
             self.parse_tuple_type()
         } else if self.eat(TokenKind::OpenDelim(Delimiter::Bracket)) {
-            self.parse_array_type()
+            self.parse_array_type(None)
         } else if self.eat_keyword(Keyword::SelfUpper) {
             let self_ty = self.self_type()?.self_ty.clone();
             Some(if self.eat(TokenKind::PathSep) {
@@ -241,15 +248,12 @@ impl<'a> Parser<'a> {
         }
     }
 
-    /// `[T; 3]`の、`[`より後ろ
-    fn parse_array_type(&mut self) -> Option<RRType> {
+    /// `[T; 3]`か`[T]`の、`[`より後ろ。`&`の後ろの場合は、`reference`は参照の種類
+    fn parse_array_type(&mut self, reference: Option<RefKind>) -> Option<RRType> {
         let begin = self.idx - 1;
         let ty = self.any_type()?;
         if self.eat(TokenKind::CloseDelim(Delimiter::Bracket)) {
-            let at = self.at(begin..self.idx);
-            e0000(at, "slices are not supported yet");
-            at.help("use an array such as `[i32; 3]`, or `Vec<i32>`");
-            return Some(RRType::new(Type::Vec(ty)));
+            return Some(self.slice_type(reference, ty, begin));
         }
         self.expect(TokenKind::Semi);
         let is_any = is_std(&self.current_mod)
@@ -261,7 +265,46 @@ impl<'a> Parser<'a> {
         } else {
             Some(self.parse_array_len())
         };
-        Some(RRType::new(Type::Array(ty, len)))
+        let ty = RRType::new(Type::Array(ty, len));
+        Some(match reference {
+            Some(kind) => RRType::new(Type::Ptr(kind, ty)),
+            None => ty,
+        })
+    }
+
+    /// `&[T]`。`ty`は`T`で、`begin`は`[`の位置
+    fn slice_type(&mut self, reference: Option<RefKind>, ty: RRType, begin: usize) -> RRType {
+        let at = self.at(begin..self.idx);
+        match reference {
+            Some(RefKind::Shared) if ty.get_type().is_mut_ref() => {
+                e0000(at, "cannot store a `&mut` reference in a slice");
+                at.help(MUT_REF_USAGE);
+            }
+            Some(RefKind::Shared) => {
+                let path = if is_std(&self.current_mod) {
+                    // 標準ライブラリの型は、書いたモジュールごとに読み込む
+                    let segments = ["crate", SLICE_MODULE, SLICE];
+                    self.path(segments.map(str::to_string).to_vec())
+                } else {
+                    // `std`という名前のモジュールを宣言していても、標準ライブラリの型を探す
+                    Path {
+                        scope: vec![STD_MODULE.to_string(), SLICE_MODULE.to_string()],
+                        ..self.path(vec![SLICE.to_string()])
+                    }
+                };
+                return self.named_type(path, vec![ty], false, &self.tokens[begin..self.idx]);
+            }
+            Some(RefKind::Mut) => {
+                e0000(at, "a slice cannot be changed, so there is no `&mut [T]`");
+                at.help("use `&mut Vec<T>` to change the elements");
+            }
+            None => {
+                e0000(at, "a slice can be used only as a reference");
+                at.help("write `&[T]` to refer to elements, `[T; 3]` for an array, or `Vec<T>`");
+            }
+        }
+        let ty = RRType::new(Type::Vec(ty));
+        reference.map_or(ty.clone(), |kind| RRType::new(Type::Ptr(kind, ty)))
     }
 
     /// 型引数`param`の、`name`という名前の関連型。`begin`は、`param`の位置

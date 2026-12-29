@@ -125,7 +125,7 @@ pub(super) fn push_il_conversion(p: &Program, from: &Type, to: &Type) {
             push_il_owned_content(p, from);
             push_il_conversion(p, &class.get_type(), to);
         }
-        (Type::Ptr(..), Type::Ptr(..)) => push_il_reborrow(p, to, from),
+        (Type::Ptr(..), to) if to.is_il_ref_struct() => push_il_reborrow(p, to, from),
         (Type::Ptr(kind, from), Type::Class(..) | Type::ForeignArray(_)) => {
             let from = push_il_load_target(p, *kind, from);
             push_il_conversion(p, &from, to);

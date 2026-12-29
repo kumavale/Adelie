@@ -54,6 +54,7 @@ pub fn typing(
     access: Access,
 ) -> Result<RRType> {
     let is_place = node.place_test();
+    let is_range_index = node.is_range_index();
     let token = node.token;
     let ty = match node.kind {
         NodeKind::Integer { ty, .. } | NodeKind::Float { ty, .. } | NodeKind::String { ty, .. } => {
@@ -171,6 +172,20 @@ pub fn typing(
         }
         if ty.clone().auto_deref().is_type(&Type::Unknown) {
             retry_projections(p);
+        }
+    }
+    if is_range_index
+        && let Ok(ty) = &ty
+        && ty.get_type().slice_item().is_some()
+    {
+        if access == Access::Value {
+            e0000(p.at(token), "a slice can be used only as a reference");
+            p.at(token).help("write `&` before it, such as `&v[1..<3]`");
+            return Err(());
+        }
+        // `&v[1..<3]`は、`v[1..<3]`と同じ意味になる
+        if access == Access::Address {
+            return Ok(ty.clone());
         }
     }
     if access != Access::Value && !is_place() {

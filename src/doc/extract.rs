@@ -416,9 +416,7 @@ impl<'s> Extractor<'s> {
             .map(|(_, range)| self.text(range.clone()) + "\n")
             .collect::<String>();
         let vis = self.idx;
-        // 標準ライブラリの、利用者が直接使わない項目
-        let is_hidden = attrs.iter().any(|(attr, _)| attr == "hidden");
-        let is_pub = self.visibility() && is_visible && !is_hidden;
+        let is_pub = self.visibility() && is_visible && !is_hidden(&attrs);
         let keyword = self.idx;
         if self.is_const() {
             let constant = self.constant(vis, docs);
@@ -782,9 +780,9 @@ impl<'s> Extractor<'s> {
         self.idx = body + 1;
         while !self.is_end() {
             let docs = self.docs_before(self.idx);
-            self.attributes();
+            let is_hidden = is_hidden(&self.attributes());
             let vis = self.idx;
-            let is_pub = self.visibility();
+            let is_pub = self.visibility() && !is_hidden;
             if self.is_const() {
                 let constant = self.constant(vis, docs);
                 if is_pub {
@@ -825,6 +823,11 @@ impl<'s> Extractor<'s> {
         }
         self.name(idx)
     }
+}
+
+/// 標準ライブラリの、利用者が直接使わない項目に付ける`#[hidden]`があるか
+fn is_hidden(attrs: &[(String, Range<usize>)]) -> bool {
+    attrs.iter().any(|(attr, _)| attr == "hidden")
 }
 
 /// `{`と`}`で囲んで、1行ずつ字下げする

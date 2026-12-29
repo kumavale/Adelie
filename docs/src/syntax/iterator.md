@@ -35,16 +35,18 @@ fn main() {
 
 - `a..<b` is of type `Range<T>`, and `a..<=b` is of type `RangeInclusive<T>`. Both are in [`std::ops`](../std/ops.html).
 - Ranges are not `Copy`, so passing them [moves](ownership.md) them. To use the same range twice, copy it with `clone()`.
-- `a..`, `..<b` and `..<=b` can only be used in [patterns](pattern.md).
+- `a..`, `..<b` and `..<=b` can only be used in [patterns](pattern.md) and [slices](data-types.md#slices).
 
 ## Arrays and Vec
 
-Use the following methods to create an iterator from an array or a `Vec`.
+Use the following methods to create an iterator from an array or a `Vec`. [Slices](data-types.md#slices) also have them, except for `into_iter`.
 
-| Notation        | Values                                        | `v`                    |
-| :-------------- | :-------------------------------------------- | :--------------------- |
-| `v.iter()`      | Copies of the elements, or references to them | Can be used afterwards |
-| `v.into_iter()` | The elements                                  | Moved                  |
+| Notation        | Values                                             | `v`                    |
+| :-------------- | :------------------------------------------------- | :--------------------- |
+| `v.iter()`      | Copies of the elements, or references to them      | Can be used afterwards |
+| `v.chunks(n)`   | Slices of `n` elements each. The last may be fewer | Can be used afterwards |
+| `v.windows(n)`  | Slices of every `n` elements in a row              | Can be used afterwards |
+| `v.into_iter()` | The elements                                       | Moved                  |
 
 `v.iter()` copies the elements if their type is [`Copy`](standard-trait.md#copy), such as numbers and `string`, so there is no need to write `*`. For the other types, it returns [references](ownership.md#references) to them. You cannot change `v` while the iterator is [in use](ownership.md#rules-for-borrowing).
 

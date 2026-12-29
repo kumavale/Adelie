@@ -128,6 +128,7 @@ e2e_tests! {
     r#return,
     self_value,
     send,
+    slice,
     standard,
     std_traits,
     string,
@@ -1141,6 +1142,50 @@ fn panic_messages() {
         r#"assert_eq!("{0}", "{1}");"#,
         "assertion `left == right` failed\n  left: \"{0}\"\n right: \"{1}\"",
     );
+}
+
+/// `&[T]`の番号は、元の値ではなく、`&[T]`の中で数える
+#[test]
+fn panic_messages_of_slice() {
+    let range = |len: i32, range: &str| {
+        format!("range out of range: the length is {len}, but the range is {range}")
+    };
+    let index = |len: i32, index: i32| {
+        format!("index out of range: the length is {len}, but the index is {index}")
+    };
+    for (i, (expr, message, column)) in [
+        ("v[4..].len()", range(3, "4.."), 6),
+        ("v[3..<2].len()", range(3, "3..<2"), 6),
+        ("v[1..<=3].len()", range(3, "1..<=3"), 6),
+        ("v[-1..<2].len()", range(3, "-1..<2"), 6),
+        ("v[0..<=2147483647].len()", range(3, "0..<=2147483647"), 6),
+        ("[1][2..].len()", range(1, "2.."), 8),
+        ("\"abc\"[2..<9].len()", range(3, "2..<9"), 10),
+        ("\"abc\"[4..].len()", range(3, "4.."), 10),
+        ("v[1..][2]", index(2, 2), 11),
+        ("v[1..][-1]", index(2, -1), 11),
+        ("v[1..][1..][..<2].len()", range(1, "0..<2"), 16),
+        (
+            "v.chunks(0).count()",
+            "the size of the chunks must be positive".to_string(),
+            7,
+        ),
+        (
+            "v[1..].windows(-1).count()",
+            "the size of the windows must be positive".to_string(),
+            12,
+        ),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        check_panic_at(
+            &format!("panic_slice_{i}"),
+            &format!("let v = Vec::from([1, 2, 3]); assert_eq!(v.len(), 3);\n    {expr};"),
+            &message,
+            &format!("3:{column}"),
+        );
+    }
 }
 
 /// `unwrap`などは、呼び出した場所を表示する

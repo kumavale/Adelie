@@ -344,9 +344,26 @@ pub mod array {
 /// `Vec`と配列に共通の処理
 pub mod slice {
     use crate::cmp::Ordering;
-    use crate::slice::Slice;
+    use crate::slice::{Items, Slice};
 
-    pub fn swap<S: Slice>(items: &mut S, a: i32, b: i32) {
+    /// `&Vec<T>`を、`&[T]`の場所で使う場合の変換
+    pub fn of_vec<T>(items: &Vec<T>) -> &[T] { Slice::of_vec(items) }
+
+    /// `&[T; N]`を、`&[T]`の場所で使う場合の変換
+    pub fn of_array<T>(items: &[T; _]) -> &[T] { Slice::of_array(items) }
+
+    /// `&[T]`のパターンで使う。番号は、長さを調べた後なので、範囲内になる
+    pub fn len_of<T>(items: &[T]) -> i32 { items.len() }
+
+    pub fn front<T>(items: &[T], index: i32) -> &T { &items[index] }
+
+    /// 末尾から数えた要素。最後の要素は`1`になる
+    pub fn back<T>(items: &[T], back: i32) -> &T { &items[items.len() - back] }
+
+    /// `rest @ ..`に入れる値。先頭の`front`個と、末尾の`back`個を除いたもの
+    pub fn middle<T>(items: &[T], front: i32, back: i32) -> &[T] { &items[front..<items.len() - back] }
+
+    pub fn swap<S: Items>(items: &mut S, a: i32, b: i32) {
         // 番号が誤っている場合は、何も変えない
         let old = *items.at(b);
         *items.at_mut(b) = *items.at(a);
@@ -355,7 +372,7 @@ pub mod slice {
 
     /// 比べた結果が同じ値は、元の順番のままにする。
     /// 並べ替えた後で`items`に書くので、`compare`で例外が発生した場合は、何も変えない。ボトムアップのマージソート
-    pub fn sort_by<S: Slice>(items: &mut S, compare: fn(&S::Item, &S::Item) -> Ordering) {
+    pub fn sort_by<S: Items>(items: &mut S, compare: fn(&S::Item, &S::Item) -> Ordering) {
         let len = items.len_of();
         let mut from = Vec::new();
         let mut to = Vec::new();

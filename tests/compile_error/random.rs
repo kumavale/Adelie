@@ -24,13 +24,17 @@ fn unsupported_types() {
             "it is implemented only for `i8`, ",
         ),
         (
-            "random::choose(&(1..<3));",
-            "the trait `Slice` is not implemented for `Range<i32>`",
+            "random::shuffle(&mut (1..<3));",
+            "the trait `Items` is not implemented for `Range<i32>`",
             "it is implemented only for `Vec<T>` and `[T; _]`",
         ),
     ] {
         check_main(stmt, &[message, help, "test.ad:2:13\n"]);
     }
+    check_main(
+        "random::choose(&(1..<3));",
+        &["error[E0012]", "`&Range<{integer}>`", "`&[_]`"],
+    );
     check_main(
         "random::choose(&[Vec::from([1])]);",
         &["the trait `Copy` is not implemented for `Vec<{integer}>`"],

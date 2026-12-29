@@ -320,6 +320,9 @@ pub fn e0012(at: Location, expect: &Type, actual: &Type) {
             RefKind::Mut => "to use the content of `Box`, write `&mut **x`",
         });
     }
+    if expect.slices_inside(actual) {
+        at.help("write `&v[..]` to convert it to a slice before it is stored in another value");
+    }
     if *expect == Type::Unit && is_result(actual) {
         at.help(UNUSED_RESULT);
     }

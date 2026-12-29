@@ -3,6 +3,7 @@
 //! パターンは上から順番に調べて、値が当てはまる最初の分岐を実行する。
 //! 参照の先にある値を調べる場合は、変数には、値の代わりに参照を入れる
 
+use crate::codegen::call::push_il_static;
 use crate::codegen::constant::push_il_constant;
 use crate::codegen::drops::{self, SlotId, Temporary};
 use crate::codegen::field::push_il_ldfld;
@@ -10,8 +11,8 @@ use crate::codegen::gen_il;
 use crate::codegen::inst::{IlField, Inst};
 use crate::codegen::operator::string_fn;
 use crate::codegen::reference::{
-    push_il_deref, push_il_innermost, push_il_new_ref, push_il_place_target, push_il_share,
-    push_il_target, target_of,
+    push_il_deref, push_il_innermost, push_il_new_ref, push_il_place_target, push_il_reborrow,
+    push_il_share, push_il_target, target_of,
 };
 use crate::codegen::variable::{
     enum_value, push_il_bind, push_il_element, push_il_len, push_il_load_indirect,
@@ -20,7 +21,7 @@ use crate::error::Result;
 use crate::program::Program;
 use crate::program::class::VARIANT_TAG;
 use crate::program::object::Object;
-use crate::program::types::Type;
+use crate::program::types::{RRType, RefKind, Type};
 use crate::syntax::ast::{Access, NodeKind};
 use crate::syntax::pattern::{Constructor, ListShape, Pattern, PatternFields, PatternKind};
 use std::cell::RefCell;
@@ -340,6 +341,12 @@ pub fn gen_il_pattern(
                     p.push_il(Inst::BneUn(fail.to_string()));
                     to_parts(p.variant_slots(&ty, *index))
                 }
+                Constructor::List(shape) if ty.slice_item().is_some() => {
+                    let fields = fields.as_ref().unwrap();
+                    gen_il_items(p, fields, *shape, matched, fail, binds)?;
+                    gen_il_rest(p, fields, *shape, matched, binds);
+                    return Ok(());
+                }
                 Constructor::List(shape) => {
                     // 配列の長さは、型検査で調べている
                     let is_known = matches!(ty, Type::Array(_, Some(_)));
@@ -359,6 +366,9 @@ pub fn gen_il_pattern(
             for (part, pattern) in fields.iter().flat_map(|fields| fields.zip(&parts)) {
                 gen_il_pattern(p, pattern, &matched.part(part), fail, binds)?;
             }
+            if let (Constructor::List(shape), Some(fields)) = (constructor, fields) {
+                gen_il_rest(p, fields, *shape, matched, binds);
+            }
         }
         PatternKind::Or(patterns) => {
             let seq = crate::seq!();
@@ -375,6 +385,89 @@ pub fn gen_il_pattern(
         }
     }
     Ok(())
+}
+
+/// `&[T]`の`matched`の値の、それぞれの要素を調べる。要素の場所は型によって違うので、`&T`を変数に入れて調べる
+fn gen_il_items(
+    p: &Program,
+    fields: &PatternFields,
+    shape: ListShape,
+    matched: &Matched,
+    fail: &str,
+    binds: bool,
+) -> Result<()> {
+    let ty = matched.target();
+    let item = ty.slice_item().unwrap();
+    let push_il_call = |name: &str, args: &[usize]| {
+        matched.push_il_value(p);
+        args.iter()
+            .for_each(|arg| p.push_il(Inst::LdcI4(*arg as i32)));
+        push_il_static(p, Inst::Call, &p.runtime_callee(name, vec![item.clone()]));
+    };
+    if !shape.accepts_any() {
+        push_il_call("slice::len_of", &[]);
+        p.push_il(Inst::LdcI4(shape.count() as i32));
+        p.push_il(if shape.has_rest {
+            Inst::Blt(fail.to_string())
+        } else {
+            Inst::BneUn(fail.to_string())
+        });
+    }
+    let item_ref = Type::Ptr(RefKind::Shared, item.clone());
+    let names = fields.items.borrow();
+    for ((part, pattern), name) in fields.zip(&list_parts(shape)).into_iter().zip(&*names) {
+        if matches!(pattern.kind, PatternKind::Wildcard) {
+            continue;
+        }
+        match part {
+            Part::Item(Index::Front(index)) => push_il_call("slice::front", &[index]),
+            Part::Item(Index::Back(back)) => push_il_call("slice::back", &[back]),
+            Part::Field(_) => unreachable!(),
+        }
+        p.push_il(Inst::Stloc(name.clone()));
+        let matched = Matched::new(name.clone(), item_ref.clone());
+        gen_il_pattern(p, pattern, &matched, fail, binds)?;
+    }
+    Ok(())
+}
+
+/// `matched`の、`shape`で調べる要素以外を、`rest @ ..`の変数に入れる
+fn gen_il_rest(
+    p: &Program,
+    fields: &PatternFields,
+    shape: ListShape,
+    matched: &Matched,
+    binds: bool,
+) {
+    let Some(PatternKind::Variable(obj)) = fields.rest_variable.as_ref().map(|rest| &rest.kind)
+    else {
+        return;
+    };
+    if !binds {
+        return;
+    }
+    let obj = obj.borrow();
+    let slice_ty = obj.ty.get_type();
+    let item = slice_ty.slice_item().unwrap().clone();
+    push_il_bind(p, &obj, || {
+        let ty = matched.target();
+        matched.push_il_value(p);
+        if ty.slice_item().is_none() {
+            push_il_new_ref(p, &ty);
+            push_il_reborrow(
+                p,
+                &slice_ty,
+                &Type::Ptr(RefKind::Shared, RRType::new(ty.clone())),
+            );
+        }
+        p.push_il(Inst::LdcI4(shape.front as i32));
+        p.push_il(Inst::LdcI4(shape.back as i32));
+        push_il_static(
+            p,
+            Inst::Call,
+            &p.runtime_callee("slice::middle", vec![item]),
+        );
+    });
 }
 
 /// 後始末が必要な値を、パターンの変数に移動するか

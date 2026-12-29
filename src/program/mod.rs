@@ -488,7 +488,10 @@ impl<'a> Program<'a> {
             // 要素の型は、渡すことが決まってから推論する
             (Type::Vec(from), Type::Vec(to) | Type::ForeignArray(to))
             | (Type::Array(from, _), Type::ForeignArray(to))
-                if is_any(from) || is_any(to) || to.get_type().accepts(&from.get_type()) =>
+                if is_any(from)
+                    || is_any(to)
+                    || !to.get_type().is_il_ref_struct()
+                        && to.get_type().accepts(&from.get_type()) =>
             {
                 Some(1 + from.get_type().literal_distance(&to.get_type()))
             }
@@ -498,7 +501,8 @@ impl<'a> Program<'a> {
             {
                 self.conversion(&from.get_type(), to).map(|cost| cost + 1)
             }
-            (Type::Ptr(..) | Type::Unknown, _) => None,
+            (Type::Unknown, _) => None,
+            (from, _) if from.referred().is_some() => None,
             // 型引数が決まっていない場合は、型引数の一部が決まっている型を優先する
             (_, Type::Unknown) => Some(1),
             _ if to.is_object() => Some(TO_OBJECT),

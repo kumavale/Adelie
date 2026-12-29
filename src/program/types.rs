@@ -5,7 +5,7 @@ use crate::dotnet::assembly::strip_arity;
 use crate::program::class::ClassKind;
 use crate::program::dll::{Dll, DllOrigin};
 use crate::program::traits::StdTrait;
-use crate::standard::is_std;
+use crate::standard::{SLICE, SLICE_MODULE, STD_MODULE, is_std};
 use std::cell::{Cell, RefCell};
 use std::fmt;
 use std::rc::Rc;
@@ -194,7 +194,16 @@ impl Type {
             (Type::Numeric(..), Type::Numeric(Numeric::Integer)) => true,
             (Type::Float(..), Type::Float(Float::F)) => true,
             (_, Type::Never) => true,
-            (Type::Box(l), Type::Box(r)) => l.get_type().accepts(&r.get_type()),
+            // 中の値は変換できないので、ILでの表し方が違う参照は入れられない
+            (Type::Box(l), Type::Box(r)) => {
+                let (l, r) = (l.get_type(), r.get_type());
+                l == r || !l.is_il_ref_struct() && l.accepts(&r)
+            }
+            // `&Vec<T>`と`&[T; N]`は、`&[T]`としても使える
+            (l, Type::Ptr(_, r)) if l.slice_item().is_some() => {
+                let r = r.get_type();
+                l.accepts(&r) || r.element().is_some() && r.element().as_ref() == l.slice_item()
+            }
             // `&mut T`は、`&T`としても使える。`&mut &T`には、`&mut &mut T`を渡せない。
             // 渡せると、`&T`を入れて、`&mut T`として取り出せてしまう
             // `&&T`の先の参照は、`&T`として取り出せる
@@ -237,8 +246,54 @@ impl Type {
         } else if other.accepts(self) {
             Some(other.clone())
         } else {
-            None
+            self.common_slice(other)
+                .filter(|slice| slice.accepts(self) && slice.accepts(other))
         }
+    }
+
+    /// 片方が`&Vec<T>`で、もう片方が`&[T; N]`などの場合に、両方を変換できる`&[T]`。要素の型が同じかは調べない
+    pub fn common_slice(&self, other: &Type) -> Option<Type> {
+        let (item, l) = self.sliceable()?;
+        let (_, r) = other.sliceable()?;
+        let is_same = match (&l, &r) {
+            (Type::Vec(_), Type::Vec(_)) => true,
+            (Type::Array(_, l), Type::Array(_, r)) => l == r,
+            _ => l.slice_item().is_some() && r.slice_item().is_some(),
+        };
+        (!is_same).then(|| Type::slice(item))
+    }
+
+    /// `&[T]`として使える参照の場合は、`T`と、参照先の`Vec`か配列かスライスの型
+    fn sliceable(&self) -> Option<(RRType, Type)> {
+        if let Some(item) = self.slice_item() {
+            return Some((item.clone(), self.clone()));
+        }
+        let Type::Ptr(_, target) = self else {
+            return None;
+        };
+        let target = target.get_type();
+        match target.element() {
+            Some(item) => Some((item, target)),
+            None => target.sliceable(),
+        }
+    }
+
+    /// `Option<&[T]>`の場所の、`Option<&Vec<T>>`型の値のように、中の値が`&[T]`なら入れられるか
+    pub fn slices_inside(&self, value: &Type) -> bool {
+        let (expect, actual) = (self.contents(), value.contents());
+        expect.len() == actual.len()
+            && expect.iter().zip(actual).any(|(expect, actual)| {
+                let (expect, actual) = (expect.get_type(), actual.get_type());
+                expect.slice_item().is_some() && expect != actual && expect.accepts(&actual)
+                    || expect.slices_inside(&actual)
+            })
+    }
+
+    /// `&[item]`
+    pub fn slice(item: RRType) -> Type {
+        let path = vec![STD_MODULE.to_string(), SLICE_MODULE.to_string()];
+        let name = SLICE.to_string();
+        Type::Class(ClassKind::Struct, None, path, name, None, vec![item])
     }
 
     /// `base`を継承している場合は、継承関係がどれだけ離れているかを返す
@@ -320,6 +375,31 @@ impl Type {
             Type::Vec(ty) | Type::Array(ty, _) => Some(ty.clone()),
             _ => None,
         }
+    }
+
+    /// `&[T]`の場合は、`T`。標準ライブラリの構造体の`std::slice::Slice<T>`として扱う
+    pub fn slice_item(&self) -> Option<&RRType> {
+        match self {
+            Type::Class(ClassKind::Struct, None, path, name, _, args)
+                if name == SLICE && is_std(path) && path[1..] == [SLICE_MODULE] =>
+            {
+                args.first()
+            }
+            _ => None,
+        }
+    }
+
+    /// 参照の場合は、その種類と、参照先の値の型。`&[T]`の先の値は、`Vec<T>`として扱う
+    pub fn referred(&self) -> Option<(RefKind, Type)> {
+        match self {
+            Type::Ptr(kind, target) => Some((*kind, target.get_type())),
+            ty => Some((RefKind::Shared, Type::Vec(ty.slice_item()?.clone()))),
+        }
+    }
+
+    /// `&T`か`&[T]`のように、参照先を表す値が、ILでは構造体になる参照か
+    pub fn is_il_ref_struct(&self) -> bool {
+        matches!(self, Type::Ptr(RefKind::Shared, _)) || self.slice_item().is_some()
     }
 
     /// `Vec`や配列、`HashMap`などの、値の型
@@ -735,6 +815,11 @@ impl fmt::Display for Type {
                 write!(f, ">")
             }
             Type::Owned(ty) => ty.get_type().fmt_name(f),
+            ty if let Some(item) = ty.slice_item() => {
+                write!(f, "&[")?;
+                fmt::Display::fmt(&item.get_type(), f)?;
+                write!(f, "]")
+            }
             Type::Class(..) | Type::Enum(..) => self.fmt_name(f),
             Type::Box(t) if f.alternate() => write!(f, "Box<{:#}>", t.get_type()),
             Type::Vec(t) if f.alternate() => write!(f, "Vec<{:#}>", t.get_type()),

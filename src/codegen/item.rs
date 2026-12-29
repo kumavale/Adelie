@@ -543,7 +543,7 @@ pub(super) fn gen_function(program: &Program, func: &Function, name: String) -> 
         }
         let ty = gen_il(body, program, Access::Value)?.get_type();
         let expect = func.rettype.get_type();
-        if matches!((&expect, &ty), (Type::Ptr(..), Type::Ptr(..))) && expect.accepts(&ty) {
+        if matches!(ty, Type::Ptr(..)) && expect.accepts(&ty) {
             push_il_reborrow(program, &expect, &ty);
             return Ok(RRType::new(expect));
         }

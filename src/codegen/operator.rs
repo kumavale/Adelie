@@ -9,7 +9,7 @@ use crate::codegen::drops::Operands;
 use crate::codegen::field::gen_il_assign_field;
 use crate::codegen::inst::{IlField, IlMethod, Inst};
 use crate::codegen::reference::{
-    push_il_deref, push_il_new_ref, push_il_share, push_il_shared, target_of,
+    common_slice, push_il_compared, push_il_new_ref, push_il_share, push_il_shared, target_of,
 };
 use crate::codegen::unit::{push_il_cast_to_fn, push_il_drop_unit};
 use crate::codegen::variable::{Target, gen_il_store, gen_il_store_element, push_il_load_indirect};
@@ -621,10 +621,11 @@ pub(super) fn gen_il_binaryop(
     lhs: Node,
     rhs: Node,
 ) -> Result<RRType> {
+    let slice = common_slice(p, &lhs, &rhs).filter(|_| kind.is_comparison());
     // 参照を比較する場合は、参照先の値を比較する
     let load = |ty: &Type| {
         if kind.is_comparison() {
-            push_il_deref(p, ty)
+            push_il_compared(p, ty, slice.as_ref())
         } else {
             ty.clone()
         }

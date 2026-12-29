@@ -60,7 +60,16 @@ pub(super) fn typing_if(
         return Ok(els_type);
     }
     type_inference_both(p, &els_type, &then_type);
-    Ok(then_type)
+    Ok(common_type(then_type, els_type))
+}
+
+/// 2つの分岐の値の型。片方が`&T`で、もう片方が`&mut T`などの場合は、`gen_il`の`common_ref`と同じ型にする
+fn common_type(l: RRType, r: RRType) -> RRType {
+    let (left, right) = (l.get_type(), r.get_type());
+    match left.common_slice(&right).or_else(|| left.unify(&right)) {
+        Some(ty) if ty != left && ty.is_il_ref_struct() => RRType::new(ty),
+        _ => l,
+    }
 }
 
 /// `match`。`matched_ty`を、`expr`の型にする
@@ -100,6 +109,7 @@ pub(super) fn typing_match(
             result = arm_ty;
         } else {
             type_inference_both(p, &result, &arm_ty);
+            result = common_type(result, arm_ty);
         }
     }
     Ok(if ty.get_type() == Type::Never {

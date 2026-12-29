@@ -106,7 +106,11 @@ pub(super) fn typing_unaryop(
         UnaryOpKind::Ref(kind) => {
             let operand = (kind == RefKind::Mut && matches!(expr.kind, NodeKind::Path { .. }))
                 .then(|| expr.clone());
+            let is_range_index = expr.is_range_index();
             let ty = typing(expr, st, p, Access::Address)?;
+            if is_range_index && ty.get_type().slice_item().is_some() {
+                return Ok(ty);
+            }
             // 数値などの定数は、借用の検査では、使うたびに作る値として扱う
             if let Some(constant) = operand.and_then(|node| node.constant()) {
                 let name = &constant.name;

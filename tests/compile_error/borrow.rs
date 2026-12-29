@@ -316,7 +316,10 @@ fn lifetime() {
         "fn f() -> &i32 { let mut n = Vec::new(); n.push(1); &n[0] }",
         local,
     );
-    returned("fn f() -> &i32 { &1 }", "a reference to a temporary value");
+    returned(
+        "fn f() -> &i32 { &(1 + 1) }",
+        "a reference to a temporary value",
+    );
     returned(
         "fn f() -> std::vec::IntoIter<i32> { let mut n = Vec::new(); n.push(1); n.iter() }",
         "cannot return a value that refers to the local variable `n`",

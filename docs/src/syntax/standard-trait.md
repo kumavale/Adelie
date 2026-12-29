@@ -439,7 +439,7 @@ fn main() {
 If you write a standard trait as a [bound](trait.md#trait-bounds), you can use operators, `println!` and so on with values of type `T`.
 
 ```rust
-fn largest<T: Ord + Copy>(items: &Vec<T>) -> T {
+fn largest<T: Ord + Copy>(items: &[T]) -> T {
     let mut result = items[0];
     for item in items {
         if *item > result { result = *item; }
@@ -473,7 +473,7 @@ struct Money { yen: i32 }
 impl Add for Money {
     fn add(self, other: Money) -> Money { Money { yen: self.yen + other.yen } }
 }
-fn sum<T: Add + Default + Copy>(items: &Vec<T>) -> T {
+fn sum<T: Add + Default + Copy>(items: &[T]) -> T {
     let mut total = T::default();
     for item in items {
         total += *item;

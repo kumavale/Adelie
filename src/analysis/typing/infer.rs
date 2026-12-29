@@ -27,6 +27,9 @@ fn infer_within(p: &Program, source: &RRType, target: &RRType, rest: &Cell<usize
     if source.is_same(target) && !source.with_type(|ty| matches!(ty, Type::Closure(..))) {
         return;
     }
+    if let Some((l, r)) = slice_items(&source.get_type(), &target.get_type()) {
+        return infer_within(p, &l, &r, rest);
+    }
     match (&source.get_type(), &target.get_type()) {
         // ライブラリの関数の`System.Action`は、プログラムでは`fn`型になる
         (Type::Action(kind, params), _) => infer_within(
@@ -88,6 +91,9 @@ fn infer_within(p: &Program, source: &RRType, target: &RRType, rest: &Cell<usize
         | (Type::Vec(l), Type::ForeignArray(r))
         | (Type::Array(l, _), Type::Array(r, _) | Type::ForeignArray(r))
         | (Type::ForeignArray(l), Type::Array(r, _))
+        // `if b { &v } else { &[] }`のような分岐の値は、`&[T]`になる
+        | (Type::Vec(l), Type::Array(r, _))
+        | (Type::Array(l, _), Type::Vec(r))
         | (Type::Ptr(_, l), Type::Ptr(_, r)) => infer_within(p, l, r, rest),
         // `Vec`と配列は、参照のまま`IEnumerable<T>`などとして渡せる
         (Type::Class(..) | Type::ForeignArray(_), Type::Ptr(_, r))
@@ -113,6 +119,23 @@ fn infer_within(p: &Program, source: &RRType, target: &RRType, rest: &Cell<usize
         }
         _ => p.note_mismatch(source, target),
     }
+}
+
+/// 片方が`&[T]`で、もう片方が`&Vec<T>`や`&&[T]`などの場合の、対応する要素の型の組
+fn slice_items(l: &Type, r: &Type) -> Option<(RRType, RRType)> {
+    /// `&[T]`として使える参照の、`T`
+    fn referred(ty: &Type) -> Option<RRType> {
+        let Type::Ptr(_, target) = ty else {
+            return None;
+        };
+        let target = target.get_type();
+        let item = target.element().or_else(|| target.slice_item().cloned());
+        item.or_else(|| referred(&target))
+    }
+    if let Some(item) = l.slice_item() {
+        return Some((item.clone(), referred(r)?));
+    }
+    Some((referred(l)?, r.slice_item()?.clone()))
 }
 
 /// 同じジェネリックな型か、片方がもう片方を継承している場合の、対応する型引数の組

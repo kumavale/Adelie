@@ -331,6 +331,13 @@ pub(super) fn typing_array_ref(
             &Type::Numeric(Numeric::I32),
             &idx_ty.get_type(),
         );
+        if matches!(
+            idx_ty.get_type(),
+            Type::Class(_, None, path, name, ..) if is_std(&path) && name.starts_with("Range")
+        ) {
+            p.at(idx_token)
+                .help("write the range in `[ ]`, such as `&v[a..<b]`, or use `get_range`");
+        }
         return Err(());
     }
     if let (Type::Array(_, Some(len)), Some(index)) = (&ty, constant)

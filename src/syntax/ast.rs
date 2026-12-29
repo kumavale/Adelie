@@ -101,6 +101,12 @@ pub const CONSTRUCTOR: &str = ".ctor";
 /// `x[i]`で呼び出す、標準ライブラリの型の関数。参照を返す
 pub const INDEX_METHOD: &str = "index";
 
+/// `x[a..<b]`と`x[a..<=b]`で呼び出す、標準ライブラリの型の関数
+pub const INDEX_RANGE_METHOD: &str = "index_range";
+
+/// `x[a..]`で呼び出す、標準ライブラリの型の関数
+pub const INDEX_FROM_METHOD: &str = "index_from";
+
 impl Access {
     /// `ty`型の式の場合に、値ではなくアドレスを使うか。`&T`はILでは普通の値なので、参照先のアドレスを得るために、
     /// `&T`が入っている場所のアドレスを使う
@@ -281,6 +287,51 @@ impl<'a> Node<'a> {
             token: self.token,
         };
         Some(new_unary_op_node(UnaryOpKind::Deref, call, self.token))
+    }
+
+    /// `v[1..<3]`か。構文解析で、関数の呼び出しに置き換えている
+    pub fn is_range_index(&self) -> bool {
+        matches!(&self.kind, NodeKind::Method { ident, .. }
+            if [INDEX_RANGE_METHOD, INDEX_FROM_METHOD].contains(&ident.as_str()))
+    }
+
+    /// `v[1..<3]`の値が、スライスになるか。`string`の場合は、新しい`string`になる。型が決まった後に使う
+    pub fn is_slicing(&self) -> bool {
+        self.is_range_index()
+            && matches!(&self.kind, NodeKind::Method { callee, .. } if callee.borrow().as_ref()
+                .is_some_and(|callee| callee.result_type().get_type().slice_item().is_some()))
+    }
+
+    /// `&v[1..<3]`の場合は、同じ意味の`v[1..<3]`。スライスは参照を表す値なので、`&`があっても、さらに参照にはしない。
+    /// 型が決まった後に使う
+    pub fn sliced(&self) -> Option<&Self> {
+        match &self.kind {
+            NodeKind::UnaryOp {
+                kind: UnaryOpKind::Ref(_),
+                expr,
+            } if expr.is_slicing() => Some(expr),
+            _ => None,
+        }
+    }
+
+    /// `[1, 2]`のように、いつ計算しても同じ値になり、`Drop`も必要ない式か。参照を、値がなくなった後でも使える
+    pub fn is_literal(&self) -> bool {
+        match &self.kind {
+            NodeKind::Integer { .. } | NodeKind::Float { .. } | NodeKind::String { .. } => true,
+            NodeKind::Path { value, .. } => match value.borrow().as_ref() {
+                Some(PathValue::Constant(constant)) => !constant.is_aggregate(),
+                value => matches!(value, Some(PathValue::Variant(..))),
+            },
+            NodeKind::Array { items, .. } | NodeKind::Tuple { items } => {
+                items.iter().all(Self::is_literal)
+            }
+            NodeKind::Repeat { value: expr, .. }
+            | NodeKind::UnaryOp {
+                kind: UnaryOpKind::Neg | UnaryOpKind::Not | UnaryOpKind::Ref(RefKind::Shared),
+                expr,
+            } => expr.is_literal(),
+            _ => false,
+        }
     }
 
     /// 式の途中の値を、コンパイラが作った変数に入れる文か。

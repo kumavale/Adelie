@@ -13,7 +13,7 @@ use crate::codegen::reference::push_il_reborrow;
 use crate::codegen::unit::push_il_unit;
 use crate::codegen::{drops, gen_il, gen_il_operand, gen_il_read, label_seq};
 use crate::error::{Result, e0000, e0012, e0018};
-use crate::program::types::{RRType, RefKind, Type};
+use crate::program::types::{RRType, Type};
 use crate::program::{ActiveLoop, Program};
 use crate::syntax::ast::{Access, Node};
 use crate::syntax::builder::new_empty_node;
@@ -77,7 +77,7 @@ fn common_ref<'n, 'a: 'n>(
     let types = branches.into_iter().filter_map(|node| type_of(p, node));
     let types = types.filter(|ty| *ty != Type::Never);
     let ty = types.reduce(|l, r| l.unify(&r).unwrap_or(l))?;
-    matches!(ty, Type::Ptr(RefKind::Shared, _)).then_some(ty)
+    ty.is_il_ref_struct().then_some(ty)
 }
 
 /// 分岐の値。`common`は、`common_ref`の結果

@@ -397,14 +397,18 @@ fn kinds_of(p: &Program, ty: &Type) -> Option<Vec<Kind>> {
     if let Some((min, max)) = bounds(ty) {
         return Some(vec![Kind::Range(min, max)]);
     }
-    match ty {
-        Type::Unit => Some(vec![Kind::Struct]),
-        Type::Bool => Some(vec![Kind::Range(0, 0), Kind::Range(1, 1)]),
-        Type::Vec(_) | Type::Array(..) => Some(vec![Kind::List(ListShape {
+    let list = || {
+        Some(vec![Kind::List(ListShape {
             front: 0,
             back: 0,
             has_rest: true,
-        })]),
+        })])
+    };
+    match ty {
+        Type::Unit => Some(vec![Kind::Struct]),
+        Type::Bool => Some(vec![Kind::Range(0, 0), Kind::Range(1, 1)]),
+        Type::Vec(_) | Type::Array(..) => list(),
+        ty if ty.slice_item().is_some() => list(),
         // .NETの`enum`は、宣言していない値になることもある
         Type::Enum(None, ..) => {
             let mut kinds = vec![];
