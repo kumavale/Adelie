@@ -9,8 +9,8 @@
 //! string literal, it is checked at compile time. [`format!`](#format) returns the text instead of showing it.
 //!
 //! ```rust
-//! println!("{} + {} = {}", 1, 2, 1 + 2);  // 1 + 2 = 3
-//! println!("{{{}}}", "a");  // {a}
+//! println!("{} + {} = {}", 1, 2, 1 + 2); // 1 + 2 = 3
+//! println!("{{{}}}", "a"); // {a}
 //! ```
 //!
 //! You can also write a variable or an expression in `{}`, if the first argument is a string literal.
@@ -18,8 +18,8 @@
 //! ```rust
 //! let name = "Adelie";
 //! let prices = [120, 80];
-//! println!("{name}: {prices[0] + prices[1]}");  // Adelie: 200
-//! println!("{name.len()} letters, {prices.len()} prices");  // 6 letters, 2 prices
+//! println!("{name}: {prices[0] + prices[1]}"); // Adelie: 200
+//! println!("{name.len()} letters, {prices.len()} prices"); // 6 letters, 2 prices
 //! ```
 //!
 //! In `{}`, you can use fields, indexes, operators, function calls and so on. Pass the value as an argument instead if it
@@ -27,13 +27,13 @@
 //!
 //! ```rust
 //! let names = ["Hanako", "Taro"];
-//! println!("{names[0]}: {}", if names[0].len() > 4 { "long" } else { "short" });  // Hanako: long
+//! println!("{names[0]}: {}", if names[0].len() > 4 { "long" } else { "short" }); // Hanako: long
 //! ```
 //!
 //! To use an argument more than once, or in another order, write its number, which starts from `0`.
 //!
 //! ```rust
-//! println!("{0} + {0} = {1}", 1, 1 + 1);  // 1 + 1 = 2
+//! println!("{0} + {0} = {1}", 1, 1 + 1); // 1 + 1 = 2
 //! ```
 //!
 //! Numbers are always shown in the same way, such as `-1.5`, regardless of the regional settings (the culture of .NET)
@@ -44,7 +44,7 @@
 //! [`Debug`](fmt.md#debug). `{:#?}` shows each of them in its own line.
 //!
 //! ```rust
-//! println!("{:?} {:?}", [1, 2], Some("a"));  // [1, 2] Some("a")
+//! println!("{:?} {:?}", [1, 2], Some("a")); // [1, 2] Some("a")
 //! ```
 //!
 //! ## Format specifiers
@@ -66,10 +66,10 @@
 //!
 //! ```rust
 //! let pi = 3.14159;
-//! println!("{pi:.2} {pi * 2.0:.2}");  // 3.14 6.28
-//! println!("[{:>6}] [{:<6}] [{:-^6}]", "a", "b", "c");  // [     a] [b     ] [--c---]
-//! println!("[{pi:8.3}] [{:+}] [{:05}]", 1, -42);  // [   3.142] [+1] [-0042]
-//! println!("{0:x} {0:#X} {0:#b}", 10);  // a 0xA 0b1010
+//! println!("{pi:.2} {pi * 2.0:.2}"); // 3.14 6.28
+//! println!("[{:>6}] [{:<6}] [{:-^6}]", "a", "b", "c"); // [     a] [b     ] [--c---]
+//! println!("[{pi:8.3}] [{:+}] [{:05}]", 1, -42); // [   3.142] [+1] [-0042]
+//! println!("{0:x} {0:#X} {0:#b}", 10); // a 0xA 0b1010
 //! ```
 //!
 //! - To specify the width or the number of digits with a variable or an argument, write its name or number, and `$`.
@@ -81,7 +81,7 @@
 //!
 //! ```rust
 //! let width = 6;
-//! println!("[{:>width$}] [{:>1$}] [{2:.0$}]", 3, 4, 0.5);  // [     3] [   4] [0.500]
+//! println!("[{:>width$}] [{:>1$}] [{2:.0$}]", 3, 4, 0.5); // [     3] [   4] [0.500]
 //! ```
 
 // 本体はコンパイラにある。このファイルは、`adelie doc`だけが使う
@@ -107,9 +107,9 @@ pub fn print!(..);
 ///
 /// ```rust
 /// println!();
-/// println!("hello");  // hello
-/// println!(42);  // 42
-/// println!("{}", 42);  // 42
+/// println!("hello"); // hello
+/// println!(42); // 42
+/// println!("{}", 42); // 42
 /// ```
 pub fn println!(..);
 
@@ -140,7 +140,7 @@ pub fn eprintln!(..);
 /// ```rust
 /// let price = 12.5;
 /// let text = format!("{}: {price:.2}", "tea");
-/// println!(text);  // tea: 12.50
+/// println!(text); // tea: 12.50
 /// ```
 pub fn format!(..);
 
@@ -238,7 +238,7 @@ pub fn matches!(value: T, pattern) -> bool;
 ///
 /// ```rust
 /// let area = dbg!(3 + 4) * 2;
-/// println!(area);  // 14
+/// println!(area); // 14
 /// ```
 ///
 /// ```text

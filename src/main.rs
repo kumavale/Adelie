@@ -5,6 +5,7 @@ mod doc;
 mod dotnet;
 mod embed;
 mod error;
+mod formatter;
 mod network;
 mod program;
 mod snippet;
@@ -15,11 +16,12 @@ mod testing;
 mod utils;
 
 use crate::analysis::unused::check_unused;
-use crate::cli::{Action, Command, DocOptions, Emit, Options};
+use crate::cli::{Action, Command, DocOptions, Emit, FormatOptions, Options};
 use crate::codegen::il::Il;
 use crate::codegen::item::{dependencies, gen_program};
 use crate::dotnet::{Dependencies, TempDir, assembly};
 use crate::error::{Errors, FatalError, print_error, print_line, print_warning, printable};
+use crate::formatter::files;
 use crate::syntax::parser::Parser;
 use crate::testing::TestFn;
 use std::cell::RefCell;
@@ -58,6 +60,16 @@ fn run() {
                 print_error(&message, options.color);
                 exit(FAILURE);
             });
+        }
+        Ok(Action::Format(options)) => {
+            let is_formatted = format(&options).unwrap_or_else(|message| {
+                print_error(&message, options.color);
+                exit(FAILURE);
+            });
+            if !is_formatted {
+                exit(FAILURE);
+            }
+            return;
         }
         // `print!`は、表示できない場合に、異常終了する
         Ok(Action::Print(text)) => return drop(stdout().write_all(text.as_bytes())),
@@ -189,6 +201,44 @@ fn test(
     dotnet::write_dll(il, il_path, &dotnet::find_ilasm()?, dependencies)?;
     let is_passed = testing::run(il_path, tests, &options.filter, options.color)?;
     Ok(if is_passed { 0 } else { FAILURE })
+}
+
+/// ファイルを整形する。`--check`では、整形してあるかを返す
+fn format(options: &FormatOptions) -> Result<bool, String> {
+    let color = options.color;
+    let errors = Rc::new(RefCell::new(Errors::new()));
+    let Some(inputs) = &options.inputs else {
+        let texts = files::format_stdin(&errors)?;
+        report_errors(&errors, color);
+        let Some((old, new)) = texts else {
+            return Ok(false);
+        };
+        if options.is_check {
+            return Ok(old == new);
+        }
+        let result = stdout().write_all(new.as_bytes());
+        return result.map(|()| true).map_err(|e| e.to_string());
+    };
+    if !options.quiet {
+        for input in inputs {
+            print_progress("Formatting", input);
+        }
+    }
+    let sources = files::load(inputs, &errors)?;
+    report_errors(&errors, color);
+    let changes = files::find_changes(&sources)?;
+    if !options.is_check {
+        changes.iter().try_for_each(|change| change.write())?;
+        return Ok(true);
+    }
+    changes.iter().for_each(|change| change.report(&errors));
+    errors.borrow().display(color);
+    if let count @ 1.. = changes.len() {
+        let files = if count == 1 { "file is" } else { "files are" };
+        let message = format!("{count} {files} not formatted: use `adelie fmt` to format");
+        print_error(&message, color);
+    }
+    Ok(changes.is_empty())
 }
 
 /// `pub`の付いた項目のドキュメントを、ディレクトリに書き込む

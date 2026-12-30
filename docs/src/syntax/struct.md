@@ -11,8 +11,8 @@ struct Point {
 }
 fn main() {
     let p = Point { x: 1, y: 2 };
-    println!(p.x);  // 1
-    println!(p.y);  // 2
+    println!(p.x); // 1
+    println!(p.y); // 2
 }
 ```
 
@@ -24,11 +24,11 @@ If a variable has the same name as the field, you can write only the name.
 struct Point { x: i32, y: i32 }
 fn main() {
     let x = 3;
-    let p = Point { y: 4, x };  // The same as `Point { y: 4, x: x }`
-    println!("{}, {}", p.x, p.y);  // 3, 4
+    let p = Point { y: 4, x }; // The same as `Point { y: 4, x: x }`
+    println!("{}, {}", p.x, p.y); // 3, 4
 
-    let p = Point { x: 1 };  // compile error
-    let p = Point { 1, 2 };  // compile error
+    let p = Point { x: 1 }; // compile error
+    let p = Point { 1, 2 }; // compile error
 }
 ```
 
@@ -41,10 +41,10 @@ struct Settings { width: i32, height: i32, title: string, is_dark: bool }
 fn main() {
     let base = Settings { width: 800, height: 600, title: "Adelie", is_dark: false };
     let dark = Settings { is_dark: true, ..base };
-    println!("{} {} {}", dark.width, dark.title, dark.is_dark);  // 800 Adelie true
+    println!("{} {} {}", dark.width, dark.title, dark.is_dark); // 800 Adelie true
 
     let empty = Settings { title: "Empty", ..Settings::default() };
-    println!("{} {}", empty.width, empty.title);  // 0 Empty
+    println!("{} {}", empty.width, empty.title); // 0 Empty
 }
 ```
 
@@ -57,11 +57,11 @@ struct Point { x: i32, y: i32 }
 fn main() {
     let mut p = Point { x: 1, y: 2 };
     p.x += 10;
-    println!(p.x);  // 11
+    println!(p.x); // 11
 
     let q = Point { x: 1, y: 2 };
-    q.x += 10;  // compile error
-    println!(q.x);  // 1
+    q.x += 10; // compile error
+    println!(q.x); // 1
 }
 ```
 
@@ -82,13 +82,13 @@ impl Feet {
 
 fn main() {
     let distance = Meters(1.5) + Feet(10.0).to_meters();
-    println!(distance.0);  // 4.548
-    println!("{:?}", distance * 2.0);  // Meters(9.096)
+    println!(distance.0); // 4.548
+    println!("{:?}", distance * 2.0); // Meters(9.096)
 
     let Meters(value) = distance;
-    println!(value);  // 4.548
+    println!(value); // 4.548
 
-    Meters(1.0) + Feet(1.0);  // compile error
+    Meters(1.0) + Feet(1.0); // compile error
 }
 ```
 
@@ -107,7 +107,7 @@ fn main() {
 Two or more fields must have names, so that their order is not mistaken.
 
 ```rust
-struct Point(i32, i32);  // compile error
+struct Point(i32, i32); // compile error
 ```
 
 ## Methods
@@ -136,7 +136,7 @@ fn main() {
     let mut counter = Counter::new();
     counter.add(3);
     counter.add(4);
-    println!(counter.get());  // 7
+    println!(counter.get()); // 7
 }
 ```
 
@@ -154,8 +154,8 @@ impl Counter {
 }
 fn main() {
     let counter = Counter { count: 0 };
-    counter.add(1);  // compile error
-    println!(counter.count);  // 0
+    counter.add(1); // compile error
+    println!(counter.count); // 0
 }
 ```
 
@@ -174,8 +174,8 @@ impl Message {
 fn main() {
     let message = Message::new().with("a").with("b");
     let words = message.into_words();
-    println!(words.len());  // 2
-    message.into_words();  // compile error
+    println!(words.len()); // 2
+    message.into_words(); // compile error
 }
 ```
 
@@ -208,6 +208,6 @@ fn main() {
     let mut root = Node::new(1);
     root.children.push(Node::new(2));
     root.children.push(Node::new(3));
-    println!(root.sum());  // 6
+    println!(root.sum()); // 6
 }
 ```

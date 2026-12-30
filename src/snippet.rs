@@ -159,7 +159,7 @@ fn shown(line: &str) -> String {
 }
 
 /// 端末に表示した時の幅
-fn width(line: &str) -> usize {
+pub fn width(line: &str) -> usize {
     shown(line).chars().map(char_width).sum()
 }
 

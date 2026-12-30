@@ -11,8 +11,8 @@
 ///
 /// fn main() {
 ///     let settings = Settings::default();
-///     println!(settings.volume);  // 0
-///     println!(settings.is_muted);  // False
+///     println!(settings.volume); // 0
+///     println!(settings.is_muted); // False
 /// }
 /// ```
 pub trait Default {

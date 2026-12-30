@@ -1,32 +1,32 @@
 fn main() {
-    assert_eq!( 0, 0);
+    assert_eq!(0, 0);
     assert_eq!(42, 42);
-    assert_eq!(21, 5+20-4);
+    assert_eq!(21, 5 + 20 - 4);
     assert_eq!(41, 12 + 34 - 5);
-    assert_eq!(47, 5+6*7);
-    assert_eq!(15, 5*(9-6));
-    assert_eq!( 4, (3+5)/2);
-    assert_eq!(10, -10+20);
-    assert_eq!(10, - -10);
+    assert_eq!(47, 5 + 6 * 7);
+    assert_eq!(15, 5 * (9 - 6));
+    assert_eq!(4, (3 + 5) / 2);
+    assert_eq!(10, -10 + 20);
+    assert_eq!(10, --10);
 
-    assert_eq!(false, 0==1);
-    assert_eq!( true, 42==42);
-    assert_eq!( true, 0!=1);
-    assert_eq!(false, 42!=42);
+    assert_eq!(false, 0 == 1);
+    assert_eq!(true, 42 == 42);
+    assert_eq!(true, 0 != 1);
+    assert_eq!(false, 42 != 42);
 
-    assert_eq!( true, 0<1);
-    assert_eq!(false, 1<1);
-    assert_eq!(false, 2<1);
-    assert_eq!( true, 0<=1);
-    assert_eq!( true, 1<=1);
-    assert_eq!(false, 2<=1);
+    assert_eq!(true, 0 < 1);
+    assert_eq!(false, 1 < 1);
+    assert_eq!(false, 2 < 1);
+    assert_eq!(true, 0 <= 1);
+    assert_eq!(true, 1 <= 1);
+    assert_eq!(false, 2 <= 1);
 
-    assert_eq!( true, 1>0);
-    assert_eq!(false, 1>1);
-    assert_eq!(false, 1>2);
-    assert_eq!( true, 1>=0);
-    assert_eq!( true, 1>=1);
-    assert_eq!(false, 1>=2);
+    assert_eq!(true, 1 > 0);
+    assert_eq!(false, 1 > 1);
+    assert_eq!(false, 1 > 2);
+    assert_eq!(true, 1 >= 0);
+    assert_eq!(true, 1 >= 1);
+    assert_eq!(false, 1 >= 2);
 
     assert_eq!(-42, -42);
     assert_eq!(-43, !42);
@@ -34,47 +34,47 @@ fn main() {
     assert_eq!(false, !true);
     assert_eq!(true, !!true);
 
-    assert_eq!( 0,  0&1);
-    assert_eq!( 1,  3&1);
-    assert_eq!( 3,  7&3);
-    assert_eq!(10, -1&10);
-    assert_eq!( 1,  0|1);
-    assert_eq!(19, 16|3);
-    assert_eq!( 0,  0^0);
-    assert_eq!( 0, 15^15);
+    assert_eq!(0, 0 & 1);
+    assert_eq!(1, 3 & 1);
+    assert_eq!(3, 7 & 3);
+    assert_eq!(10, -1 & 10);
+    assert_eq!(1, 0 | 1);
+    assert_eq!(19, 16 | 3);
+    assert_eq!(0, 0 ^ 0);
+    assert_eq!(0, 15 ^ 15);
 
-    assert_eq!( 2, { let mut i:i32= 6; i&=3; i });
-    assert_eq!( 7, { let mut i:i32= 6; i|=3; i });
-    assert_eq!(10, { let mut i:i32=15; i^=5; i });
+    assert_eq!(2, { let mut i: i32 = 6; i &= 3; i });
+    assert_eq!(7, { let mut i: i32 = 6; i |= 3; i });
+    assert_eq!(10, { let mut i: i32 = 15; i ^= 5; i });
 
     assert_eq!(false, false && true);
-    assert_eq!(false,  true && (1==2) && true);
-    assert_eq!(false,  true && false);
-    assert_eq!( true,  true && true);
-    assert_eq!( true,  true && (1==1));
-    assert_eq!( true, false || true);
-    assert_eq!( true, false || (1==2) || true);
+    assert_eq!(false, true && (1 == 2) && true);
+    assert_eq!(false, true && false);
+    assert_eq!(true, true && true);
+    assert_eq!(true, true && (1 == 1));
+    assert_eq!(true, false || true);
+    assert_eq!(true, false || (1 == 2) || true);
     assert_eq!(false, false || false);
-    assert_eq!(false, false || (1==2));
+    assert_eq!(false, false || (1 == 2));
 
-    assert_eq!( 1, 1<<0);
-    assert_eq!( 8, 1<<3);
-    assert_eq!(10, 5<<1);
-    assert_eq!( 2, 5>>1);
-    assert_eq!(-1, -1>>1);
-    assert_eq!( 1, { let mut i:i32=1; i<<=0; i });
-    assert_eq!( 8, { let mut i:i32=1; i<<=3; i });
-    assert_eq!(10, { let mut i:i32=5; i<<=1; i });
-    assert_eq!( 2, { let mut i:i32=5; i>>=1; i });
-    assert_eq!(-1, { let mut i:i32=-1; i });
-    assert_eq!(-1, { let mut i:i32=-1; i>>=1; i });
+    assert_eq!(1, 1 << 0);
+    assert_eq!(8, 1 << 3);
+    assert_eq!(10, 5 << 1);
+    assert_eq!(2, 5 >> 1);
+    assert_eq!(-1, -1 >> 1);
+    assert_eq!(1, { let mut i: i32 = 1; i <<= 0; i });
+    assert_eq!(8, { let mut i: i32 = 1; i <<= 3; i });
+    assert_eq!(10, { let mut i: i32 = 5; i <<= 1; i });
+    assert_eq!(2, { let mut i: i32 = 5; i >>= 1; i });
+    assert_eq!(-1, { let mut i: i32 = -1; i });
+    assert_eq!(-1, { let mut i: i32 = -1; i >>= 1; i });
 
     // 優先順位
     assert_eq!(5, 1 | 8 >> 1);
     assert_eq!(2, 3 & 8 >> 2);
     assert_eq!(4, 16 >> 1 + 1);
     assert_eq!(true, 1 < 8 >> 1);
-    assert_eq!(16, { let mut i:i32=64; i>>=1+1; i });
+    assert_eq!(16, { let mut i: i32 = 64; i >>= 1 + 1; i });
 
     // should compile error
     // 'a' + 1 + 'a';

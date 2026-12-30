@@ -62,6 +62,18 @@ const SYMBOLS: &[(&str, TokenKind)] = &[
     (":", TokenKind::Colon),
 ];
 
+/// 空白を入れずに続けて書くと、別のトークンになるか
+pub fn is_joined(left: &str, right: &str) -> bool {
+    let joins = |symbol: &str| {
+        symbol
+            .strip_prefix(left)
+            .is_some_and(|rest| !rest.is_empty() && right.starts_with(rest))
+    };
+    left.ends_with(is_ident_char) && right.starts_with(is_ident_char)
+        || (left, right) == (".", "ctor")
+        || SYMBOLS.iter().any(|(symbol, _)| joins(symbol))
+}
+
 /// 変数として使える名前か。`self`も含む
 pub fn is_variable_name(name: &str) -> bool {
     name.chars().all(is_ident_char)

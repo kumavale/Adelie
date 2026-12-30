@@ -6,9 +6,9 @@ Something that values can be taken out of one by one is called an iterator. An i
 fn main() {
     // Square the even numbers from 0 to 9, and put them in a `Vec`
     let squares = (0..<10).filter(|x| *x % 2 == 0).map(|x| x * x).collect();
-    println!(squares.len());  // 5
-    println!(squares[4]);  // 64
-    println!(squares.iter().sum());  // 120
+    println!(squares.len()); // 5
+    println!(squares[4]); // 64
+    println!(squares.iter().sum()); // 120
 }
 ```
 
@@ -26,10 +26,10 @@ fn sum(range: Range<i32>) -> i32 {
 }
 fn main() {
     let range = 1..<4;
-    println!("{} {}", range.start, range.end);  // 1 4
-    println!(sum(range.clone()));  // 6
-    println!(sum(range));  // 6
-    println!(sum(range));  // compile error
+    println!("{} {}", range.start, range.end); // 1 4
+    println!(sum(range.clone())); // 6
+    println!(sum(range)); // 6
+    println!(sum(range)); // compile error
 }
 ```
 
@@ -58,15 +58,15 @@ fn main() {
     scores.push(70);
     scores.push(95);
     scores.push(80);
-    println!(scores.iter().max().unwrap());  // 95
-    println!(scores.iter().map(|x| x + 1).sum());  // 248
-    println!(scores.len());  // 3
+    println!(scores.iter().max().unwrap()); // 95
+    println!(scores.iter().map(|x| x + 1).sum()); // 248
+    println!(scores.len()); // 3
 
     let mut names = Vec::new();
     names.push(Name { text: "Taro" });
     names.push(Name { text: "Hanako" });
-    println!(names.iter().find(|name| name.text.len() > 4).unwrap().text);  // Hanako
-    println!(names.into_iter().map(|name| name.text.len()).sum());  // 10
+    println!(names.iter().find(|name| name.text.len() > 4).unwrap().text); // Hanako
+    println!(names.into_iter().map(|name| name.text.len()).sum()); // 10
 }
 ```
 
@@ -107,18 +107,18 @@ fn show<I: Iterator<Item = i32>>(items: I) {
     println!(items.fold("", |text, x| text + x.to_string() + " "));
 }
 fn main() {
-    show((0..<10).skip(7));  // 7 8 9
-    show((0..<10).step_by(4));  // 0 4 8
-    show((0..<3).chain(7..<9));  // 0 1 2 7 8
-    show((0..<3).rev());  // 2 1 0
-    show((1..<100).map(|x| x * x).take_while(|x| *x < 20));  // 1 4 9 16
+    show((0..<10).skip(7)); // 7 8 9
+    show((0..<10).step_by(4)); // 0 4 8
+    show((0..<3).chain(7..<9)); // 0 1 2 7 8
+    show((0..<3).rev()); // 2 1 0
+    show((1..<100).map(|x| x * x).take_while(|x| *x < 20)); // 1 4 9 16
 
-    for (i, c) in ('a'..<='c').enumerate() { println!("{i} {c}"); }  // 0 a 1 b 2 c
-    println!((1..<=3).zip(4..<=6).map(|(a, b)| a * b).sum());  // 32
+    for (i, c) in ('a'..<='c').enumerate() { println!("{i} {c}"); } // 0 a 1 b 2 c
+    println!((1..<=3).zip(4..<=6).map(|(a, b)| a * b).sum()); // 32
 
-    println!((1..<=5).any(|x| x == 3));  // True
-    println!((1..<=5).find(|x| *x * *x > 10).unwrap());  // 4
-    println!((1..<1).max().is_none());  // True
+    println!((1..<=5).any(|x| x == 3)); // True
+    println!((1..<=5).find(|x| *x * *x > 10).unwrap()); // 4
+    println!((1..<1).max().is_none()); // True
 }
 ```
 
@@ -143,9 +143,9 @@ impl Iterator for Fibonacci {
 fn main() {
     for x in (Fibonacci { a: 0, b: 1 }) {
         if x > 10 { break; }
-        println!(x);  // 0 1 1 2 3 5 8
+        println!(x); // 0 1 1 2 3 5 8
     }
-    println!((Fibonacci { a: 0, b: 1 }).take(10).sum());  // 88
+    println!((Fibonacci { a: 0, b: 1 }).take(10).sum()); // 88
 }
 ```
 
@@ -161,7 +161,7 @@ fn main() {
     while let Some(x) = range.next() {
         if x == 2 { break; }
     }
-    println!(range.count());  // 2
+    println!(range.count()); // 2
 }
 ```
 
@@ -185,9 +185,9 @@ fn average<I: Iterator<Item = i32>>(items: I) -> f64 {
     total as f64 / count as f64
 }
 fn main() {
-    print_all('a'..<='c');  // a b c
-    println!(average(1..<=4));  // 2.5
-    average("a".chars().into_iter());  // compile error
+    print_all('a'..<='c'); // a b c
+    println!(average(1..<=4)); // 2.5
+    average("a".chars().into_iter()); // compile error
 }
 ```
 

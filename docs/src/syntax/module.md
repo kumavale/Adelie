@@ -15,8 +15,8 @@ mod shape {
 
 fn main() {
     let circle = shape::Circle::new(2);
-    println!(circle.area());  // 12
-    println!(shape::square(2));  // compile error
+    println!(circle.area()); // 12
+    println!(shape::square(2)); // compile error
 }
 ```
 
@@ -51,9 +51,9 @@ use shape::{cube, square as sq};
 use shape::unit;
 
 fn main() {
-    println!(sq(3));  // 9
-    println!(cube(3));  // 27
-    println!(unit::name());  // cm
+    println!(sq(3)); // 9
+    println!(cube(3)); // 27
+    println!(unit::name()); // cm
 }
 ```
 
@@ -88,7 +88,7 @@ mod outer {
 }
 
 fn main() {
-    println!(outer::inner::value());  // 40
+    println!(outer::inner::value()); // 40
 }
 ```
 
@@ -103,8 +103,8 @@ mod shape;
 use shape::Circle;
 
 fn main() {
-    println!(Circle::new(2).area());  // 12
-    println!(shape::rect::area(3, 4));  // 12
+    println!(Circle::new(2).area()); // 12
+    println!(shape::rect::area(3, 4)); // 12
 }
 ```
 

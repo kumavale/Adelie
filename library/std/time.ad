@@ -4,15 +4,15 @@
 //! use std::time::{Date, DateTime, Weekday};
 //!
 //! fn main() {
-//!     println!(DateTime::now().year() >= 2026);  // True
+//!     println!(DateTime::now().year() >= 2026); // True
 //!
 //!     let release: DateTime = "2026-12-28T09:30:00+09:00".parse().unwrap();
-//!     println!(release.to_utc());  // 2026-12-28T00:30:00Z
-//!     println!("{}/{} {}:{:02}", release.month(), release.day(), release.hour(), release.minute());  // 12/28 9:30
+//!     println!(release.to_utc()); // 2026-12-28T00:30:00Z
+//!     println!("{}/{} {}:{:02}", release.month(), release.day(), release.hour(), release.minute()); // 12/28 9:30
 //!
 //!     let new_year = Date::from_ymd(2027, 1, 1).unwrap();
-//!     println!(new_year.days_since(&release.date()));  // 4
-//!     println!(new_year.weekday() == Weekday::Friday);  // True
+//!     println!(new_year.days_since(&release.date())); // 4
+//!     println!(new_year.weekday() == Weekday::Friday); // True
 //! }
 //! ```
 //!
@@ -26,8 +26,8 @@
 //! fn main() {
 //!     let start = Instant::now();
 //!     thread::sleep(Duration::from_millis(100));
-//!     println!(start.elapsed() >= Duration::from_millis(100));  // True
-//!     println!(Duration::from_millis(1500).as_secs_f64());  // 1.5
+//!     println!(start.elapsed() >= Duration::from_millis(100)); // True
+//!     println!(Duration::from_millis(1500).as_secs_f64()); // 1.5
 //! }
 //! ```
 
@@ -48,8 +48,8 @@ use System::Globalization::CultureInfo;
 ///
 /// fn main() {
 ///     let total = Duration::from_secs(90) + Duration::from_millis(500);
-///     println!(total.as_secs() / 60);  // 1
-///     println!("{total:?}");  // 90.5s
+///     println!(total.as_secs() / 60); // 1
+///     println!("{total:?}"); // 90.5s
 /// }
 /// ```
 ///
@@ -220,7 +220,7 @@ impl Instant {
 ///
 /// fn main() {
 ///     let start: DateTime = "2026-12-31T23:00:00Z".parse().unwrap();
-///     println!(start + Duration::from_secs(2 * 60 * 60));  // 2027-01-01T01:00:00Z
+///     println!(start + Duration::from_secs(2 * 60 * 60)); // 2027-01-01T01:00:00Z
 /// }
 /// ```
 #[derive(Copy, Clone)]
@@ -297,8 +297,8 @@ impl DateTime {
     ///
     /// fn main() {
     ///     let start: DateTime = "2026-07-01T12:00:00Z".parse().unwrap();
-    ///     println!(start.to_timezone("Asia/Tokyo").unwrap());  // 2026-07-01T21:00:00+09:00
-    ///     println!(start.to_timezone("America/New_York").unwrap());  // 2026-07-01T08:00:00-04:00
+    ///     println!(start.to_timezone("Asia/Tokyo").unwrap()); // 2026-07-01T21:00:00+09:00
+    ///     println!(start.to_timezone("America/New_York").unwrap()); // 2026-07-01T08:00:00-04:00
     /// }
     /// ```
     pub fn to_timezone(&self, name: string) -> Option<DateTime> {
@@ -314,7 +314,7 @@ impl DateTime {
     ///
     /// fn main() {
     ///     let time: DateTime = "2026-12-28T09:30:00.123Z".parse().unwrap();
-    ///     println!(time.trunc_to_secs());  // 2026-12-28T09:30:00Z
+    ///     println!(time.trunc_to_secs()); // 2026-12-28T09:30:00Z
     /// }
     /// ```
     pub fn trunc_to_secs(&self) -> DateTime {
@@ -341,7 +341,7 @@ impl DateTime {
     ///     let deadline: DateTime = "2026-12-28T12:00:00+09:00".parse().unwrap();
     ///     let now: DateTime = "2026-12-28T10:30:00+09:00".parse().unwrap();
     ///     match deadline.duration_since(&now) {
-    ///         Ok(rest) => println!("{} minutes left", rest.as_secs() / 60),  // 90 minutes left
+    ///         Ok(rest) => println!("{} minutes left", rest.as_secs() / 60), // 90 minutes left
     ///         Err(over) => println!("{} minutes late", over.as_secs() / 60),
     ///     }
     /// }
@@ -399,10 +399,10 @@ impl FromStr for DateTime {
 ///
 /// fn main() {
 ///     let date: Date = "2028-01-31".parse().unwrap();
-///     println!(date.add_days(1));  // 2028-02-01
-///     println!(date.add_months(1));  // 2028-02-29
-///     println!(date > Date::from_ymd(2027, 12, 31).unwrap());  // True
-///     println!(Date::from_ymd(2027, 2, 29).is_none());  // True
+///     println!(date.add_days(1)); // 2028-02-01
+///     println!(date.add_months(1)); // 2028-02-29
+///     println!(date > Date::from_ymd(2027, 12, 31).unwrap()); // True
+///     println!(Date::from_ymd(2027, 2, 29).is_none()); // True
 /// }
 /// ```
 #[derive(Copy, Clone)]
@@ -484,8 +484,8 @@ impl Date {
     ///
     /// fn main() {
     ///     let date = Date::from_ymd(2026, 12, 28).unwrap();
-    ///     println!(date.at_utc(9, 30, 0).unwrap());  // 2026-12-28T09:30:00Z
-    ///     println!(date.at_utc(24, 0, 0).is_none());  // True
+    ///     println!(date.at_utc(9, 30, 0).unwrap()); // 2026-12-28T09:30:00Z
+    ///     println!(date.at_utc(24, 0, 0).is_none()); // True
     /// }
     /// ```
     pub fn at_utc(&self, hour: i32, minute: i32, second: i32) -> Option<DateTime> {

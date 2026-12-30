@@ -12,7 +12,7 @@
 /// fn main() {
 ///     let a = Point { x: 1, y: 2 };
 ///     let b = a;
-///     println!(a.x + b.y);  // 3
+///     println!(a.x + b.y); // 3
 /// }
 /// ```
 pub trait Copy {}
@@ -36,7 +36,7 @@ impl<T> Copy for T {}
 /// }
 ///
 /// fn main() {
-///     run(Point { x: 1, y: 2 }, |p| println!(p.x + p.y));  // 3
+///     run(Point { x: 1, y: 2 }, |p| println!(p.x + p.y)); // 3
 /// }
 /// ```
 pub trait Send {}

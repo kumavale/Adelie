@@ -86,7 +86,7 @@ $ adelie check main.ad
 ```rust
 fn main() {
     let numbers: Vec<i32> = Vec::new();
-    numbers.push(1);  // compile error
+    numbers.push(1); // compile error
     println!(numbers.len());
 }
 ```
@@ -106,6 +106,28 @@ error[E0030]: cannot call `push` that takes `&mut self`, as `numbers` is not dec
 $ adelie test main.ad
 ```
 
+## Formatting
+
+`adelie fmt` formats the files, so that everyone writes programs in the same style. The files that are loaded with [`mod`](../syntax/module.md) are also formatted.
+
+```
+$ adelie fmt main.ad
+```
+
+The style is based on `rustfmt`, and there are no settings. Unlike `rustfmt`, it does not change where the lines are broken, so short functions can be written in one line.
+
+- Only spaces, indentation and empty lines are changed. Line breaks are removed only before `{` and `else`, and in empty brackets
+- If the comments at the ends of successive lines are aligned, they stay aligned
+- It can also be used while the program has compile errors, unless a bracket or a `"` is not closed
+
+With `--check`, the files are not changed. If one of them is not formatted, its position is shown, and the exit code is not 0. This is useful for CI.
+
+```
+$ adelie fmt --check main.ad
+```
+
+If `-` is specified instead of a file, the standard input is formatted, and written to the standard output. This is useful for editors.
+
 ## Options
 
 `adelie --help` shows the usage.
@@ -114,6 +136,7 @@ $ adelie test main.ad
 | :---------------------- | :--------------------------------------------------------------------------------------------------------------- |
 | `-o`, `--output <PATH>` | The file or directory to write to. The extension of the file can be omitted                                      |
 | `--emit <KIND>`         | What `build` creates: `exe` (default), `dll` or `il`. `il` creates only the `.il` file, and does not use `ilasm` |
+| `--check`               | Do not change the files that `fmt` formats, and fail if they are not formatted                                   |
 | `--color <WHEN>`        | When to color the messages: `auto` (default), `always` or `never`                                                |
 | `-q`, `--quiet`         | Do not show the progress, such as `Compiling`                                                                    |
 | `-h`, `--help`          | Show the usage                                                                                                   |

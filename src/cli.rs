@@ -13,6 +13,7 @@ Usage: adelie build [OPTIONS] <FILE>
        adelie run [OPTIONS] <FILE> [ARGS]...
        adelie test [OPTIONS] <FILE> [FILTER]
        adelie check [OPTIONS] <FILE>
+       adelie fmt [OPTIONS] <FILE>...
        adelie doc [OPTIONS] <FILE>
 
 Commands:
@@ -21,6 +22,8 @@ Commands:
   test   Compile the program and run the functions with `#[test]`. If <FILTER> is specified, only
          the ones whose names contain it are run
   check  Report the errors without writing any files
+  fmt    Format the files, including the ones of `mod name;`. The line breaks are not changed. If
+         <FILE> is `-`, the standard input is formatted, and written to the standard output
   doc    Write the docs of the `pub` items in Markdown, which mdBook converts to HTML
 
 Options:
@@ -30,6 +33,7 @@ Options:
                          `exe` (default): a single executable file
                          `dll`: the files to run with the `dotnet` command
                          `il`: only the IL, which does not require ilasm
+      --check          Do not write the files that `fmt` formats, and fail if they are not formatted
       --color <WHEN>   Color the messages: `auto` (default), `always` or `never`
   -q, --quiet          Do not print the progress
   -h, --help           Print this help
@@ -42,12 +46,16 @@ Environment variables:
 
 type Result<T> = std::result::Result<T, String>;
 
+/// `fmt`で、標準入力を表すファイルの名前
+const STDIN: &str = "-";
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Command {
     Build,
     Run,
     Test,
     Check,
+    Fmt,
     Doc,
 }
 
@@ -58,6 +66,7 @@ impl Command {
             "run" => Some(Command::Run),
             "test" => Some(Command::Test),
             "check" => Some(Command::Check),
+            "fmt" => Some(Command::Fmt),
             "doc" => Some(Command::Doc),
             _ => None,
         }
@@ -104,10 +113,22 @@ pub struct DocOptions {
     pub quiet: bool,
 }
 
+/// `fmt`の設定
+#[derive(Debug, PartialEq, Eq)]
+pub struct FormatOptions {
+    /// 整形するファイル。標準入力の場合は`None`
+    pub inputs: Option<Vec<String>>,
+    /// 書き込まずに、整形してあるかを調べるか
+    pub is_check: bool,
+    pub color: bool,
+    pub quiet: bool,
+}
+
 /// 引数で指定されたこと
 #[derive(Debug, PartialEq, Eq)]
 pub enum Action {
     Compile(Options),
+    Format(FormatOptions),
     Doc(DocOptions),
     /// 標準出力に表示して終了する
     Print(String),
@@ -116,12 +137,12 @@ pub enum Action {
 /// `args`は、コンパイラ自身のパスを含まない。使い方の誤りは`Err`になる
 pub fn parse(args: impl IntoIterator<Item = OsString>) -> Result<Action> {
     let mut args = args.into_iter();
-    let (mut command, mut input) = (None, None::<String>);
+    let (mut command, mut inputs) = (None, vec![]);
     let (mut output, mut emit, mut color, mut quiet) = (None, None, None, false);
-    let mut filter = None;
+    let (mut filter, mut is_check) = (None, false);
 
     // `run`では、ファイルより後ろの引数は、全てプログラムに渡す
-    while !(command == Some(Command::Run) && input.is_some()) {
+    while !(command == Some(Command::Run) && !inputs.is_empty()) {
         let Some(arg) = args.next() else { break };
         let arg = utf8(arg)?;
         // `--name=value`
@@ -152,6 +173,7 @@ pub fn parse(args: impl IntoIterator<Item = OsString>) -> Result<Action> {
                     &[("exe", Emit::Exe), ("dll", Emit::Dll), ("il", Emit::Il)],
                 )?)
             }
+            "--check" => is_check = true,
             "--color" => {
                 color = Some(choose(
                     name,
@@ -163,6 +185,7 @@ pub fn parse(args: impl IntoIterator<Item = OsString>) -> Result<Action> {
                     ],
                 )?)
             }
+            STDIN if command == Some(Command::Fmt) => inputs.push(arg.clone()),
             _ if name.starts_with('-') => return Err(format!("unknown option `{name}`")),
             _ if command.is_none() => match Command::find(&arg) {
                 Some(found) => command = Some(found),
@@ -173,7 +196,9 @@ pub fn parse(args: impl IntoIterator<Item = OsString>) -> Result<Action> {
                 }
                 None => return Err(format!("unknown command `{arg}`")),
             },
-            _ if input.is_none() => input = Some(remove_verbatim_prefix(&arg).to_string()),
+            _ if inputs.is_empty() || command == Some(Command::Fmt) => {
+                inputs.push(remove_verbatim_prefix(&arg).to_string());
+            }
             _ if command == Some(Command::Test) => {
                 if filter.is_some() {
                     return Err(format!(
@@ -194,18 +219,29 @@ pub fn parse(args: impl IntoIterator<Item = OsString>) -> Result<Action> {
     }
 
     let command = command.ok_or("no command is specified")?;
-    let input = input.ok_or("no file is specified")?;
-    let writes_files = !matches!(command, Command::Check | Command::Test);
-    if output.is_some() && !writes_files {
-        return Err(
-            "`--output` cannot be used with `check` and `test`, which do not write any files"
-                .to_string(),
-        );
+    let input = inputs.first().cloned().ok_or("no file is specified")?;
+    if output.is_some() && matches!(command, Command::Check | Command::Test | Command::Fmt) {
+        return Err("`--output` can be used only with `build`, `run` and `doc`".to_string());
+    }
+    if is_check && command != Command::Fmt {
+        return Err("`--check` can be used only with `fmt`".to_string());
     }
     if command != Command::Build && emit.is_some() {
         return Err("`--emit` can be used only with `build`".to_string());
     }
     let color = color.flatten().unwrap_or_else(use_color);
+    if command == Command::Fmt {
+        let reads_stdin = inputs.iter().any(|input| input == STDIN);
+        if reads_stdin && inputs.len() > 1 {
+            return Err("`-` cannot be used with other files".to_string());
+        }
+        return Ok(Action::Format(FormatOptions {
+            inputs: (!reads_stdin).then_some(inputs),
+            is_check,
+            color,
+            quiet,
+        }));
+    }
     if command == Command::Doc {
         return Ok(Action::Doc(DocOptions {
             input,
@@ -356,6 +392,35 @@ mod tests {
     }
 
     #[test]
+    fn format() {
+        let format = |args: &[&str]| match parse(args) {
+            Ok(Action::Format(options)) => (options.inputs, options.is_check),
+            result => panic!("{result:?}"),
+        };
+        let files = |files: &[&str]| Some(files.iter().map(|file| file.to_string()).collect());
+        assert_eq!(format(&["fmt", "a.ad"]), (files(&["a.ad"]), false));
+        assert_eq!(
+            format(&["fmt", "a.ad", "--check", "b.ad"]),
+            (files(&["a.ad", "b.ad"]), true)
+        );
+        assert_eq!(format(&["fmt", "-"]), (None, false));
+        assert_eq!(format(&["fmt", "--check", "-"]), (None, true));
+        for wrong in [
+            ["fmt", "--check", ""],
+            ["fmt", "-", "a.ad"],
+            ["fmt", "a.ad", "-"],
+            ["fmt", "a.ad", "--output=b"],
+            ["fmt", "a.ad", "--emit=il"],
+            ["fmt", "a.ad", "--check=a"],
+            ["check", "a.ad", "--check"],
+            ["check", "-", ""],
+        ] {
+            let args = wrong.iter().copied().filter(|arg| !arg.is_empty());
+            assert!(parse(&args.collect::<Vec<_>>()).is_err(), "{wrong:?}");
+        }
+    }
+
+    #[test]
     fn doc() {
         let doc = |args: &[&str]| match parse(args) {
             Ok(Action::Doc(options)) => options,
@@ -470,7 +535,7 @@ mod tests {
         );
         check(
             &["check", "main.ad", "-o", "app.dll"],
-            "`--output` cannot be used with `check` and `test`, which do not write any files",
+            "`--output` can be used only with `build`, `run` and `doc`",
         );
     }
 }

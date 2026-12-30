@@ -20,7 +20,7 @@ All primitive types of Adelie correspond to .NET types.
 Integers are written in decimal, in hexadecimal with `0x`, in octal with `0o`, or in binary with `0b`. You can separate the digits with `_`.
 
 ```rust
-println!("{} {} {}", 0xff, 0b1010, 1_000_000);  // 255 10 1000000
+println!("{} {} {}", 0xff, 0b1010, 1_000_000); // 255 10 1000000
 ```
 
 You can add the name of a type, such as `i64` or `u8`, to specify it.  
@@ -29,16 +29,16 @@ If the type is not specified, it is [inferred](type-inference.md) from how the v
 ```rust
 let a: i32 = 42;
 let b = 3000000000i64;
-let c = 42;  // i32
+let c = 42; // i32
 let d: u8 = 200;
-println!("{a} {b} {c} {d}");  // 42 3000000000 42 200
+println!("{a} {b} {c} {d}"); // 42 3000000000 42 200
 ```
 
 The smallest and the largest values of each type are `MIN` and `MAX`, such as `i32::MAX`. A literal that is out of range is a compile error.
 
 ```rust
-let a: u8 = 256;  // compile error
-let b = -1 as u32;  // compile error
+let a: u8 = 256; // compile error
+let b = -1 as u32; // compile error
 ```
 
 `b'a'` is the `u8` value of an ASCII character. It is useful for processing bytes.
@@ -48,16 +48,16 @@ fn is_digit(byte: u8) -> bool {
     matches!(byte, b'0'..<=b'9')
 }
 fn main() {
-    println!("{} {}", b'a', is_digit(b'5'));  // 97 True
+    println!("{} {}", b'a', is_digit(b'5')); // 97 True
 }
 ```
 
 If the result of a calculation is out of range, it does not `panic!`, and the overflowing part is discarded.
 
 ```rust
-println!(i32::MAX + 1);  // -2147483648
-println!(u8::MAX + 1);  // 0
-println!(i32::MIN / -1);  // -2147483648
+println!(i32::MAX + 1); // -2147483648
+println!(u8::MAX + 1); // 0
+println!(i32::MIN / -1); // -2147483648
 ```
 
 To handle that case, use the [methods](../std/primitive/i32.html) such as `checked_add`, which returns `None`, and `saturating_add`, which returns the smallest or the largest value.
@@ -67,8 +67,8 @@ fn total(price: i32, count: i32) -> Option<i32> {
     price.checked_mul(count)?.checked_add(500)
 }
 fn main() {
-    println!(total(1200, 3));  // Some(4100)
-    println!(total(1200, 3000000));  // None
+    println!(total(1200, 3)); // Some(4100)
+    println!(total(1200, 3000000)); // None
 }
 ```
 
@@ -88,8 +88,8 @@ If the type is not specified, it is inferred from how the value is used. If that
 
 ```rust
 let a: f32 = 3.14f32;
-let b = 1.5e3;  // f64
-println!("{a} {b}");  // 3.14 1500
+let b = 1.5e3; // f64
+println!("{a} {b}"); // 3.14 1500
 ```
 
 There are constants such as `f64::PI`, `f64::INFINITY` and `f64::NAN`. See [f64](../std/primitive/f64.html).
@@ -105,7 +105,7 @@ The value is `true` or `false`.
 ```rust
 let a: bool = true;
 let b: bool = false;
-println!("{a} {b}");  // True False
+println!("{a} {b}"); // True False
 ```
 
 ### Character type
@@ -122,7 +122,7 @@ Write a single character enclosed in `'` (single quotes).
 let a: char = 'a';
 let b: char = '☺';
 let c: char = '\n';
-println!(a < b && c < a);  // True
+println!(a < b && c < a); // True
 ```
 
 You can use the following escape sequences. They are the same in strings.
@@ -156,7 +156,7 @@ fn main() {
     let a: () = ();
     let b = hello();
     assert_eq!(a, b);
-    println!(b);  // ()
+    println!(b); // ()
 }
 ```
 
@@ -165,8 +165,8 @@ It is mainly used as a type argument that shows that there is no value to return
 ```rust
 fn main() {
     // The result of a closure that returns no value is `()`, so this is a value of type `Option<()>`
-    let result = Some(1).map(|n| println!(n));  // 1
-    println!(result);  // Some(())
+    let result = Some(1).map(|n| println!(n)); // 1
+    println!(result); // Some(())
 }
 ```
 
@@ -185,13 +185,13 @@ The values are named `0`, `1` and so on, in the order in which they are written.
 ```rust
 fn main() {
     let mut user = (1, "Taro");
-    println!("{} {}", user.0, user.1);  // 1 Taro
+    println!("{} {}", user.0, user.1); // 1 Taro
     user.0 = 5;
-    println!(user.0);  // 5
+    println!(user.0); // 5
 
     // Store each value in a variable
     let (id, name) = user;
-    println!("{id} {name}");  // 5 Taro
+    println!("{id} {name}"); // 5 Taro
 }
 ```
 
@@ -202,7 +202,7 @@ fn divide(a: i32, b: i32) -> (i32, i32) { (a / b, a % b) }
 
 fn main() {
     let (quotient, remainder) = divide(7, 2);
-    println!("{quotient} {remainder}");  // 3 1
+    println!("{quotient} {remainder}"); // 3 1
 }
 ```
 
@@ -214,11 +214,11 @@ fn main() {
     for _ in 0..<10 {
         (a, b) = (b, a + b);
     }
-    println!(a);  // 55
+    println!(a); // 55
 
     let mut v = Vec::from([1, 2, 3]);
     (v[0], v[2]) = (v[2], v[0]);
-    println!(v.join(", "));  // 3, 2, 1
+    println!(v.join(", ")); // 3, 2, 1
 }
 ```
 
@@ -306,8 +306,8 @@ impl Color {
     }
 }
 fn main() {
-    println!(Color::first().is_red());  // True
-    println!(Color::Blue.is_red());  // False
+    println!(Color::first().is_red()); // True
+    println!(Color::Blue.is_red()); // False
 }
 ```
 
@@ -318,8 +318,8 @@ If you write `#[derive(Copy, Eq)]` before the declaration, the values can be com
 enum Color { Red, Green, Blue }
 fn main() {
     let color = Color::Green;
-    println!(color == Color::Green);  // True
-    println!(color != Color::Red);  // True
+    println!(color == Color::Green); // True
+    println!(color != Color::Red); // True
 }
 ```
 
@@ -343,10 +343,10 @@ impl Message {
     }
 }
 fn main() {
-    Message::Write("hello").run();  // hello
+    Message::Write("hello").run(); // hello
     // Write the names and the values of the fields, like a struct
-    Message::Move { x: 1, y: 2 }.run();  // 1, 2
-    Message::Quit.run();  // bye
+    Message::Move { x: 1, y: 2 }.run(); // 1, 2
+    Message::Quit.run(); // bye
 }
 ```
 
@@ -371,7 +371,7 @@ impl Expr {
 }
 fn main() {
     let expr = Expr::Add(Expr::Number(1.5), Expr::Negate(Expr::Number(2.0)));
-    println!(expr.eval());  // -0.5
+    println!(expr.eval()); // -0.5
 }
 ```
 
@@ -395,14 +395,14 @@ In Adelie, the `string` type represents a sequence of UTF-16.
 
 ```rust
 let a: string = "foo";
-println!(a);  // foo
+println!(a); // foo
 ```
 
 A string can contain line breaks. If you add `r` before a string, `\` in it is not an escape, but a normal character. If it also contains `"`, enclose it in `r#"` and `"#`. The number of `#` can be increased if the string contains `"#`.
 
 ```rust
-println!(r"C:\new\text.txt");  // C:\new\text.txt
-println!(r#"{"name": "Taro"}"#.len());  // 16
+println!(r"C:\new\text.txt"); // C:\new\text.txt
+println!(r#"{"name": "Taro"}"#.len()); // 16
 ```
 
 Strings can be concatenated with `+`, and compared with `==`, `<` and so on. The order is determined by the UTF-16 values of the characters, so `"Z" < "a"` is `true` on every computer.
@@ -535,14 +535,14 @@ Using an element that is out of range, such as `a[5]`, `panic!`s. If the index m
 let ports = [80, 443];
 assert_eq!(ports.get(1), Some(443));
 assert_eq!(ports.get(2), None);
-println!(ports.get(5).unwrap_or(8080));  // 8080
+println!(ports.get(5).unwrap_or(8080)); // 8080
 ```
 
 `get()` copies the element if its type is [`Copy`](standard-trait.md#copy). For the other types, it returns a [reference](ownership.md#references) to the element, so the element is not moved.
 
 ```rust
 let rows = Vec::from([Vec::from([1, 2]), Vec::from([3])]);
-if let Some(row) = rows.get(0) { println!(row.len()); }  // 2
+if let Some(row) = rows.get(0) { println!(row.len()); } // 2
 ```
 
 ### Slices
@@ -557,9 +557,9 @@ fn sum(numbers: &[i32]) -> i32 {
 }
 fn main() {
     let v = Vec::from([1, 2, 3, 4]);
-    println!(sum(&v));  // 10
-    println!(sum(&[5, 6]));  // 11
-    println!(sum(&v[1..<3]));  // 5
+    println!(sum(&v)); // 10
+    println!(sum(&[5, 6])); // 11
+    println!(sum(&v[1..<3])); // 5
 }
 ```
 
@@ -613,12 +613,12 @@ fn main() {
     let mut users = HashMap::new();
     users.insert("Taro", User { age: 20, tags: Vec::new() });
     users.modify(&"Taro", |user| user.tags.push("admin"));
-    println!(users[&"Taro"].tags[0]);  // admin
+    println!(users[&"Taro"].tags[0]); // admin
     if let Some(user) = users.get(&"Taro") {
-        println!(user.tags.len());  // 1
+        println!(user.tags.len()); // 1
     }
     for (name, user) in &users {
-        println!("{name}: {user.age}");  // Taro: 20
+        println!("{name}: {user.age}"); // Taro: 20
     }
 }
 ```
@@ -641,7 +641,7 @@ use System::Text::StringBuilder;
 fn main() {
     let text: StringBuilder = StringBuilder();
     text.Append("foo").Append(42);
-    println!(text.ToString());  // foo42
+    println!(text.ToString()); // foo42
 }
 ```
 
@@ -685,27 +685,27 @@ You cannot calculate with two different numeric types. Convert them with `as`.
 ```rust
 let a: i32 = 42;
 let b: i64 = 3000000000;
-println!(a as i64 + b);  // 3000000042
-println!(3.9 as i32);    // 3
-println!('a' as i32);    // 97
-println!(97 as char);    // a
-println!(true as i32);   // 1
+println!(a as i64 + b); // 3000000042
+println!(3.9 as i32);   // 3
+println!('a' as i32);   // 97
+println!(97 as char);   // a
+println!(true as i32);  // 1
 ```
 
 If an integer does not fit into the type after the conversion, only the lower digits in binary remain.
 
 ```rust
 let a = 300;
-println!(a as u8);   // 44
+println!(a as u8); // 44
 let b = -1;
-println!(b as u32);  // 4294967295
+println!(b as u32); // 4294967295
 ```
 
 If a floating-point number does not fit into an integer type, it becomes the minimum or the maximum value of the type. `NaN` becomes `0`.
 
 ```rust
-println!(300.5 as u8);   // 255
-println!(-1.5 as u8);    // 0
+println!(300.5 as u8); // 255
+println!(-1.5 as u8);  // 0
 ```
 
 | Type after the conversion | Types that can be converted                                                             |
@@ -756,9 +756,9 @@ fn count(scores: &Scores, name: string, is_counted: Callback) -> i32 {
 fn main() {
     let mut scores = Scores::new();
     scores.insert("math", Vec::from([90, 60, 80]));
-    println!(count(&scores, "math", |score| score >= 70));  // 2
+    println!(count(&scores, "math", |score| score >= 70)); // 2
     let (a, b) = swap((1, 2));
-    println!("{a} {b}");  // 2 1
+    println!("{a} {b}"); // 2 1
 }
 ```
 

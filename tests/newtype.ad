@@ -126,7 +126,7 @@ fn generics() {
 // 他のモジュールから使う
 mod ids {
     pub struct UserId(i32);
-    pub struct Point(pub (i32, i32));
+    pub struct Point(pub(i32, i32));
     pub struct Local(pub(crate) i32);
     pub fn first() -> UserId { UserId(1) }
     impl UserId { pub fn number(&self) -> i32 { self.0 } }

@@ -40,9 +40,9 @@ use crate::vec::IntoIter;
 /// fn main() {
 ///     let mut ages = HashMap::from([("Taro", 20), ("Hanako", 30)]);
 ///     ages.insert("Jiro", 10);
-///     println!(ages.get(&"Taro"));  // Some(20)
-///     println!(ages.get(&"Saburo"));  // None
-///     println!(ages[&"Jiro"]);  // 10
+///     println!(ages.get(&"Taro")); // Some(20)
+///     println!(ages.get(&"Saburo")); // None
+///     println!(ages[&"Jiro"]); // 10
 ///     ages.remove(&"Taro");
 ///     for (name, age) in &ages { println!("{name}: {age}"); }
 ///     // Hanako: 30
@@ -110,7 +110,7 @@ impl<K, V> HashMap<K, V> {
     ///         *count -= 1;
     ///         *count > 0
     ///     });
-    ///     println!("{stock:?}");  // {"orange": 2}
+    ///     println!("{stock:?}"); // {"orange": 2}
     /// }
     /// ```
     pub fn retain(&mut self, f: fn(&K, &mut V) -> bool) {
@@ -169,7 +169,7 @@ impl<K: Hash + Eq, V> HashMap<K, V> {
     /// fn main() {
     ///     let words = Vec::from(["a", "bbb"]);
     ///     let lens = HashMap::from_iter(words.iter().map(|word| (word, word.len())));
-    ///     println!("{lens:?}");  // {"a": 1, "bbb": 3}
+    ///     println!("{lens:?}"); // {"a": 1, "bbb": 3}
     /// }
     /// ```
     pub fn from_iter<I: Iterator<Item = (K, V)>>(pairs: I) -> HashMap<K, V> {
@@ -211,7 +211,7 @@ impl<K: Hash + Eq, V> HashMap<K, V> {
     ///     for (line, word) in [(1, "a"), (2, "b"), (3, "a")] {
     ///         lines.get_or_insert(word, Vec::new()).push(line);
     ///     }
-    ///     println!("{lines:?}");  // {"a": [1, 3], "b": [2]}
+    ///     println!("{lines:?}"); // {"a": [1, 3], "b": [2]}
     /// }
     /// ```
     pub fn get_or_insert(&mut self, key: K, value: V) -> &mut V {
@@ -236,9 +236,9 @@ impl<K: Hash + Eq, V> HashMap<K, V> {
     ///
     /// fn main() {
     ///     let mut ages = HashMap::from([("Taro", 20)]);
-    ///     println!(ages.modify(&"Taro", |age| *age += 1));  // True
-    ///     println!(ages.modify(&"Jiro", |age| *age += 1));  // False
-    ///     println!("{ages:?}");  // {"Taro": 21}
+    ///     println!(ages.modify(&"Taro", |age| *age += 1)); // True
+    ///     println!(ages.modify(&"Jiro", |age| *age += 1)); // False
+    ///     println!("{ages:?}"); // {"Taro": 21}
     /// }
     /// ```
     pub fn modify(&mut self, key: &K, f: fn(&mut V)) -> bool {
@@ -336,7 +336,7 @@ impl<K, V> HashMap<K, V> {
     /// fn main() {
     ///     let ages = HashMap::from([("Taro", 20), ("Hanako", 25)]);
     ///     let (name, _) = ages.iter().find(|(_, age)| *age > 20).unwrap();
-    ///     println!(name);  // Hanako
+    ///     println!(name); // Hanako
     /// }
     /// ```
     #[copied]
@@ -432,10 +432,10 @@ impl<K: Debug, V: Debug> Debug for HashMap<K, V> {
 /// fn main() {
 ///     let mut seen = HashSet::new();
 ///     for n in [3, 1, 3, 2] {
-///         if !seen.insert(n) { println!("{n} is duplicated"); }  // 3 is duplicated
+///         if !seen.insert(n) { println!("{n} is duplicated"); } // 3 is duplicated
 ///     }
-///     println!(seen.contains(&1));  // True
-///     println!("{seen:?}");  // {3, 1, 2}
+///     println!(seen.contains(&1)); // True
+///     println!("{seen:?}"); // {3, 1, 2}
 /// }
 /// ```
 ///
@@ -527,10 +527,10 @@ impl<T: Hash + Eq> HashSet<T> {
     /// fn main() {
     ///     let a = HashSet::from([1, 2, 3]);
     ///     let b = HashSet::from([2, 3, 4]);
-    ///     println!("{:?}", a.union(&b).collect());  // [1, 2, 3, 4]
-    ///     println!("{:?}", a.intersection(&b).collect());  // [2, 3]
-    ///     println!("{:?}", a.difference(&b).collect());  // [1]
-    ///     println!("{:?}", a.symmetric_difference(&b).collect());  // [1, 4]
+    ///     println!("{:?}", a.union(&b).collect()); // [1, 2, 3, 4]
+    ///     println!("{:?}", a.intersection(&b).collect()); // [2, 3]
+    ///     println!("{:?}", a.difference(&b).collect()); // [1]
+    ///     println!("{:?}", a.symmetric_difference(&b).collect()); // [1, 4]
     /// }
     /// ```
     #[copied]

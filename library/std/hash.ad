@@ -12,7 +12,7 @@
 //! fn main() {
 //!     let mut names = HashMap::new();
 //!     names.insert(Point { x: 0, y: 0 }, "origin");
-//!     println!(names.get(&Point { x: 0, y: 0 }).unwrap());  // origin
+//!     println!(names.get(&Point { x: 0, y: 0 }).unwrap()); // origin
 //! }
 //! ```
 
@@ -43,7 +43,7 @@ use System::HashCode;
 ///
 /// fn main() {
 ///     let names = HashSet::from([Name { text: "Taro" }]);
-///     println!(names.contains(&Name { text: "TARO" }));  // True
+///     println!(names.contains(&Name { text: "TARO" })); // True
 /// }
 /// ```
 pub trait Hash {

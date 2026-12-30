@@ -19,7 +19,7 @@
 //!     for handle in handles { handle.join().unwrap(); }
 //!     names.lock(|names| {
 //!         names.sort();
-//!         println!("{names:?}");  // ["thread 1", "thread 2", "thread 3"]
+//!         println!("{names:?}"); // ["thread 1", "thread 2", "thread 3"]
 //!     });
 //! }
 //! ```
@@ -55,7 +55,7 @@ use System::Threading::{Interlocked, Monitor, Volatile};
 ///     let (a, b) = (counter.start(), counter.start());
 ///     a.join().unwrap();
 ///     b.join().unwrap();
-///     println!(counter.count.lock(|count| *count));  // 2000
+///     println!(counter.count.lock(|count| *count)); // 2000
 /// }
 /// ```
 pub struct Mutex<T> {
@@ -84,7 +84,7 @@ impl<T> Mutex<T> {
     ///     let scores = Mutex::new(Vec::from([3, 5]));
     ///     scores.lock(|scores| scores.push(4));
     ///     let best = scores.lock(|scores| scores.iter().max().unwrap());
-    ///     println!(best);  // 5
+    ///     println!(best); // 5
     /// }
     /// ```
     pub fn lock<R>(&self, #[caller_location] location: string, f: fn(&mut T) -> R) -> R {
@@ -105,7 +105,7 @@ impl<T> Mutex<T> {
     ///     let a = Mutex::new(1);
     ///     let b = a.share();
     ///     b.lock(|n| *n += 1);
-    ///     println!(a.lock(|n| *n));  // 2
+    ///     println!(a.lock(|n| *n)); // 2
     /// }
     /// ```
     pub fn share(&self) -> Mutex<T> {
@@ -149,7 +149,7 @@ impl<T> Drop for Mutex<T> {
 ///         for _ in 0..<1000 { count.fetch_add(1); }
 ///     })).collect();
 ///     for handle in handles { handle.join().unwrap(); }
-///     println!(count.load());  // 4000
+///     println!(count.load()); // 4000
 /// }
 /// ```
 pub struct AtomicI32 { cell: StrongBox<i32> }
@@ -194,9 +194,9 @@ impl AtomicI32 {
     ///
     /// fn main() {
     ///     let owner = AtomicI32::new(0);
-    ///     println!(owner.compare_exchange(0, 5).is_ok());  // True
-    ///     println!(owner.compare_exchange(0, 7).is_ok());  // False
-    ///     println!(owner.load());  // 5
+    ///     println!(owner.compare_exchange(0, 5).is_ok()); // True
+    ///     println!(owner.compare_exchange(0, 7).is_ok()); // False
+    ///     println!(owner.load()); // 5
     /// }
     /// ```
     pub fn compare_exchange(&self, current: i32, new: i32) -> Result<i32, i32> {
@@ -218,8 +218,8 @@ impl AtomicI32 {
 ///
 /// fn main() {
 ///     let total = AtomicI64::new(5000000000);
-///     println!(total.fetch_add(1));  // 5000000000
-///     println!(total.load());  // 5000000001
+///     println!(total.fetch_add(1)); // 5000000000
+///     println!(total.load()); // 5000000001
 /// }
 /// ```
 pub struct AtomicI64 { cell: StrongBox<i64> }
@@ -282,7 +282,7 @@ impl AtomicI64 {
 ///         count
 ///     });
 ///     stop.store(true);
-///     println!(handle.join().unwrap() >= 0);  // True
+///     println!(handle.join().unwrap() >= 0); // True
 /// }
 /// ```
 pub struct AtomicBool { cell: StrongBox<bool> }
@@ -310,7 +310,7 @@ impl AtomicBool {
     ///
     /// fn main() {
     ///     let is_started = AtomicBool::new(false);
-    ///     if !is_started.swap(true) { println!("start"); }  // start
+    ///     if !is_started.swap(true) { println!("start"); } // start
     ///     if !is_started.swap(true) { println!("again"); }
     /// }
     /// ```
@@ -349,7 +349,7 @@ impl AtomicBool {
 ///     drop(tx);
 ///     let mut total = 0;
 ///     for value in rx { total += value; }
-///     println!(total);  // 60
+///     println!(total); // 60
 /// }
 /// ```
 pub fn channel<T>() -> (Sender<T>, Receiver<T>) {
@@ -449,11 +449,11 @@ impl<T> Receiver<T> {
     ///
     /// fn main() {
     ///     let (tx, rx) = channel();
-    ///     println!(rx.try_recv() == Err(TryRecvError::Empty));  // True
+    ///     println!(rx.try_recv() == Err(TryRecvError::Empty)); // True
     ///     tx.send(5).unwrap();
-    ///     println!(rx.try_recv() == Ok(5));  // True
+    ///     println!(rx.try_recv() == Ok(5)); // True
     ///     drop(tx);
-    ///     println!(rx.try_recv() == Err(TryRecvError::Disconnected));  // True
+    ///     println!(rx.try_recv() == Err(TryRecvError::Disconnected)); // True
     /// }
     /// ```
     pub fn try_recv(&self) -> Result<T, TryRecvError> {

@@ -44,7 +44,7 @@ fn main() {
         1..<=5 => "weekday",
         _ => panic!("invalid day"),
     };
-    println!(name);  // Saturday
+    println!(name); // Saturday
 }
 ```
 
@@ -56,7 +56,7 @@ If you check only one pattern, you can also use `if let` and `while let`. See [i
 fn main() {
     let score = Some(80);
     if let Some(n) = score {
-        println!(n);  // 80
+        println!(n); // 80
     }
 }
 ```
@@ -72,17 +72,17 @@ There are three kinds of loops: `for`, `while` and `loop`.
 ```rust
 fn main() {
     for i in 0..<3 {
-        println!(i);  // 0 1 2
+        println!(i); // 0 1 2
     }
     for c in 'a'..<='c' {
-        println!(c);  // a b c
+        println!(c); // a b c
     }
 
     let mut names = Vec::new();
     names.push("Taro");
     names.push("Hanako");
     for name in &names {
-        println!(name.len());  // 4 6
+        println!(name.len()); // 4 6
     }
 }
 ```
@@ -114,16 +114,16 @@ fn main() {
         *score += 1;
     }
     for _ in &scores {
-        scores.push(0);  // compile error
+        scores.push(0); // compile error
     }
-    println!(scores[0]);  // 11
+    println!(scores[0]); // 11
 
     let mut sum = 0;
     for score in scores {
         sum += score;
     }
-    println!(sum);  // 63
-    println!(scores.len());  // compile error
+    println!(sum); // 63
+    println!(scores.len()); // compile error
 }
 ```
 
@@ -141,7 +141,7 @@ fn main() {
     for _ in 0..<3 {
         print!("!");
     }
-    println!();  // !!!
+    println!(); // !!!
 }
 ```
 
@@ -157,7 +157,7 @@ fn main() {
     while i > 0 {
         i -= 1;
     }
-    println!(i);  // 0
+    println!(i); // 0
 
     let mut count = 0;
     loop {
@@ -166,7 +166,7 @@ fn main() {
             break;
         }
     }
-    println!(count);  // 10
+    println!(count); // 10
 }
 ```
 
@@ -179,7 +179,7 @@ fn main() {
     for i in 0..<10 {
         if i % 2 == 0 { continue; }
         if i > 5 { break; }
-        println!(i);  // 1 3 5
+        println!(i); // 1 3 5
     }
 }
 ```
@@ -193,7 +193,7 @@ fn main() {
         for i in 2..<n {
             if n % i == 0 { continue 'next; }
         }
-        println!(n);  // 2 3 5 7 11 13 17 19
+        println!(n); // 2 3 5 7 11 13 17 19
     }
 }
 ```
@@ -209,7 +209,7 @@ fn main() {
         n = if n % 2 == 0 { n / 2 } else { n * 3 + 1 };
         count += 1;
     };
-    println!(steps);  // 111
+    println!(steps); // 111
 }
 ```
 

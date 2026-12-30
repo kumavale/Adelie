@@ -224,7 +224,11 @@ fn copy_dir(from: &Path, to: &Path) {
 fn compile_and_run(name: &str) {
     let source = fs::read_to_string(tests_dir().join(format!("{name}.ad"))).unwrap();
     let stdout = run(&mut compile(name, &source));
-    assert_eq!(stdout.replace("\r\n", "\n"), expected_stdout(&source));
+    // コメントの行末の空白は、`adelie fmt`で取り除かれる
+    let lines = stdout
+        .lines()
+        .map(|line| line.trim_end().to_string() + "\n");
+    assert_eq!(lines.collect::<String>(), expected_stdout(&source));
 }
 
 /// `// stdout:`より後ろに、コメントで書いた出力

@@ -279,9 +279,9 @@ impl i16 {
 /// To call a method of a negative literal, enclose it in `()`. `-5.abs()` means the same as `-(5.abs())`.
 ///
 /// ```rust
-/// println!(2.pow(10).max(1000));  // 1024
-/// println!((-5).abs());  // 5
-/// println!(-5.abs());  // -5
+/// println!(2.pow(10).max(1000)); // 1024
+/// println!((-5).abs()); // 5
+/// println!(-5.abs()); // -5
 /// ```
 ///
 /// If the result of a calculation is out of range, the overflowing part is discarded. To handle that case, use the
@@ -295,10 +295,10 @@ impl i16 {
 ///
 /// ```rust
 /// let price = 2000000000;
-/// println!(price + price);  // -294967296
-/// println!(price.checked_add(price));  // None
-/// println!(price.saturating_add(price));  // 2147483647
-/// println!(price as i64 + price as i64);  // 4000000000
+/// println!(price + price); // -294967296
+/// println!(price.checked_add(price)); // None
+/// println!(price.saturating_add(price)); // 2147483647
+/// println!(price as i64 + price as i64); // 4000000000
 /// ```
 ///
 /// See [Data types](../../syntax/data-types.html#integer-types) for details.
@@ -347,8 +347,8 @@ impl i32 {
     /// `self`. If `other` is 0, it `panic!`s.
     ///
     /// ```rust
-    /// println!((-1).rem_euclid(7));  // 6
-    /// println!(-1 % 7);  // -1
+    /// println!((-1).rem_euclid(7)); // 6
+    /// println!(-1 % 7); // -1
     /// ```
     pub fn rem_euclid(&self, #[caller_location] location: string, other: i32) -> i32 {
         if other == 0 { rt::begin_panic("division by zero", location); }

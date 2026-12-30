@@ -16,8 +16,8 @@ use crate::rt;
 ///     a.members.push("Alice");
 ///     let b = a.clone();
 ///     a.members.push("Bob");
-///     println!(a.members.len());  // 2
-///     println!(b.members.len());  // 1
+///     println!(a.members.len()); // 2
+///     println!(b.members.len()); // 1
 /// }
 /// ```
 pub trait Clone {

@@ -619,6 +619,38 @@ msgid "`adelie test` runs the functions with [`#[test]`](../syntax/test.md), whi
 msgstr "`adelie test`は、プログラムが期待どおりに動くかを確かめる、[`#[test]`](../syntax/test.md)の付いた関数を実行します。"
 
 #: src/getting-started/compile-and-run.md
+msgid "Formatting"
+msgstr "ソースの整形"
+
+#: src/getting-started/compile-and-run.md
+msgid "`adelie fmt` formats the files, so that everyone writes programs in the same style. The files that are loaded with [`mod`](../syntax/module.md) are also formatted."
+msgstr "`adelie fmt`は、誰が書いても同じ書き方になるように、ファイルを整形します。[`mod`](../syntax/module.md)で読み込むファイルも整形します。"
+
+#: src/getting-started/compile-and-run.md
+msgid "The style is based on `rustfmt`, and there are no settings. Unlike `rustfmt`, it does not change where the lines are broken, so short functions can be written in one line."
+msgstr "書き方は`rustfmt`を基にしたもので、設定はありません。`rustfmt`と違って、改行する場所は変えないので、短い関数を1行で書くこともできます。"
+
+#: src/getting-started/compile-and-run.md
+msgid "Only spaces, indentation and empty lines are changed. Line breaks are removed only before `{` and `else`, and in empty brackets"
+msgstr "変えるのは、空白、字下げ、空行だけです。改行を取り除くのは、`{`と`else`の前と、中に何もない括弧だけです"
+
+#: src/getting-started/compile-and-run.md
+msgid "If the comments at the ends of successive lines are aligned, they stay aligned"
+msgstr "続く行の行末のコメントをそろえてある場合は、そろえたままにします"
+
+#: src/getting-started/compile-and-run.md
+msgid "It can also be used while the program has compile errors, unless a bracket or a `\"` is not closed"
+msgstr "コンパイルエラーがあるプログラムでも、括弧や`\"`を閉じてあれば、整形できます"
+
+#: src/getting-started/compile-and-run.md
+msgid "With `--check`, the files are not changed. If one of them is not formatted, its position is shown, and the exit code is not 0. This is useful for CI."
+msgstr "`--check`を付けると、ファイルを変えません。整形していないファイルがある場合は、その場所を表示して、終了コードが0以外になります。CIで使えます。"
+
+#: src/getting-started/compile-and-run.md
+msgid "If `-` is specified instead of a file, the standard input is formatted, and written to the standard output. This is useful for editors."
+msgstr "ファイルの代わりに`-`を指定すると、標準入力を整形して、標準出力に書きます。エディタから使えます。"
+
+#: src/getting-started/compile-and-run.md
 msgid "Options"
 msgstr "オプション"
 
@@ -641,6 +673,14 @@ msgstr "`--emit <KIND>`"
 #: src/getting-started/compile-and-run.md
 msgid "What `build` creates: `exe` (default), `dll` or `il`. `il` creates only the `.il` file, and does not use `ilasm`"
 msgstr "`build`で作るものを選びます。`exe`(既定)、`dll`、`il`のどれかです。`il`の場合は`.il`ファイルだけを作り、`ilasm`は使いません"
+
+#: src/getting-started/compile-and-run.md
+msgid "`--check`"
+msgstr "`--check`"
+
+#: src/getting-started/compile-and-run.md
+msgid "Do not change the files that `fmt` formats, and fail if they are not formatted"
+msgstr "`fmt`で、ファイルを変えずに、整形していない場合は失敗する"
 
 #: src/getting-started/compile-and-run.md
 msgid "`--color <WHEN>`"

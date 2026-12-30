@@ -39,6 +39,7 @@ adelie run main.ad
 | `adelie run main.ad [ARGS]...`  | Compile the program and run it                                              |
 | `adelie test main.ad [FILTER]`  | Run the functions with `#[test]`                                            |
 | `adelie check main.ad`          | Report the errors without writing any files                                 |
+| `adelie fmt main.ad`            | Format the files                                                            |
 
 | Option                | Description                                                                                |
 | :-------------------- | :----------------------------------------------------------------------------------------- |

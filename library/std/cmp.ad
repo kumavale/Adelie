@@ -7,9 +7,9 @@
 ///
 /// fn main() {
 ///     let order = 1.cmp(&2);
-///     println!(order == Ordering::Less);  // True
-///     println!(order.reverse() == Ordering::Greater);  // True
-///     println!(Ordering::Equal.then(order) == Ordering::Less);  // True
+///     println!(order == Ordering::Less); // True
+///     println!(order.reverse() == Ordering::Greater); // True
+///     println!(Ordering::Equal.then(order) == Ordering::Less); // True
 /// }
 /// ```
 #[derive(Copy, Debug, Eq, Ord)]

@@ -71,15 +71,41 @@ impl Source {
 /// 最初のファイルと、そこから`mod foo;`で読み込むファイルを、全て読み込む。
 /// 最初のファイル以外を読み込めない場合は、`errors`に報告する
 pub fn load(path: &str, errors: &Rc<RefCell<Errors>>) -> io::Result<Source> {
+    load_with(path, errors, false)
+}
+
+/// `load`と同じように読み込む。ただし、`mod foo;`のファイルが見つからない場合は、報告せずに、読み込まない。
+/// 最初のファイルがモジュールの場合は、その中の`mod foo;`のファイルを探す場所が分からない
+pub fn load_existing(path: &str, errors: &Rc<RefCell<Errors>>) -> io::Result<Source> {
+    load_with(path, errors, true)
+}
+
+fn load_with(
+    path: &str,
+    errors: &Rc<RefCell<Errors>>,
+    ignores_missing: bool,
+) -> io::Result<Source> {
     let text = read_text(path)?;
     // OSによってエラーの表示が変わらないように、区切りには常に`/`を使う
     let dir = parent_dir(path);
     let mut loader = Loader {
         errors,
         embedded: None,
+        ignores_missing,
         opened: vec![],
     };
     Ok(loader.load(path.to_string(), text, dir))
+}
+
+/// 内容が`text`のファイル`path`の、字句解析をする。`mod foo;`のファイルは読み込まない
+pub fn tokenize(path: String, text: String, errors: &Rc<RefCell<Errors>>) -> Source {
+    let file = Rc::new(SourceFile { path, text });
+    let err_count = errors.borrow().err_count();
+    let tokens = lexer::tokenize(&mut Lexer::new(&file, Rc::clone(errors)));
+    if errors.borrow().err_count() == err_count {
+        lexer::check_delimiters(&tokens, errors);
+    }
+    Source::new(file, tokens)
 }
 
 /// `path`のファイルがあるディレクトリ。空でなければ、区切りの文字で終わる
@@ -104,6 +130,7 @@ pub fn load_std(errors: &Rc<RefCell<Errors>>) -> Source {
     let mut loader = Loader {
         errors,
         embedded: Some(standard::FILES),
+        ignores_missing: false,
         opened: vec![],
     };
     loader.load(path.to_string(), text.to_string(), "std/")
@@ -113,6 +140,8 @@ struct Loader<'e> {
     errors: &'e Rc<RefCell<Errors>>,
     /// 埋め込まれているファイルから読み込む場合は、そのパスと内容
     embedded: Option<&'static [(&'static str, &'static str)]>,
+    /// 見つからないモジュールを、報告しないか
+    ignores_missing: bool,
     /// 読み込んでいる途中のファイル
     opened: Vec<(PathBuf, String)>,
 }
@@ -139,24 +168,13 @@ impl Loader<'_> {
     /// `dir`は、このファイルの中の`mod foo;`のファイルを探すディレクトリ。空でなければ、`/`で終わる
     fn load(&mut self, path: String, text: String, dir: &str) -> Source {
         self.opened.push((canonicalize(&path), path.clone()));
-        let file = Rc::new(SourceFile { path, text });
         let err_count = self.errors.borrow().err_count();
-        let has_error = || self.errors.borrow().err_count() != err_count;
-
-        let tokens = lexer::tokenize(&mut Lexer::new(&file, Rc::clone(self.errors)));
-        if !has_error() {
-            lexer::check_delimiters(&tokens, self.errors);
+        let mut source = tokenize(path, text, self.errors);
+        if self.errors.borrow().err_count() == err_count {
+            source.modules = self.load_modules(&source.tokens, dir);
         }
-        let modules = if has_error() {
-            HashMap::new()
-        } else {
-            self.load_modules(&tokens, dir)
-        };
         self.opened.pop();
-        Source {
-            modules,
-            ..Source::new(file, tokens)
-        }
+        source
     }
 
     /// `tokens`の中にある`mod foo;`のファイルを読み込む
@@ -221,6 +239,7 @@ impl Loader<'_> {
         let path = match candidates.each_ref().map(|path| self.is_file(path)) {
             [true, false] => &candidates[0],
             [false, true] => &candidates[1],
+            [false, false] if self.ignores_missing => return None,
             [false, false] => {
                 e0033(at, name);
                 at.help(&format!(
@@ -264,6 +283,6 @@ impl Loader<'_> {
 }
 
 /// 同じファイルかどうかを比較するためのパス
-fn canonicalize(path: &str) -> PathBuf {
+pub fn canonicalize(path: &str) -> PathBuf {
     fs::canonicalize(path).unwrap_or_else(|_| PathBuf::from(path))
 }

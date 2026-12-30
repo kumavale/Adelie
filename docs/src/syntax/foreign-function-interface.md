@@ -22,19 +22,19 @@ public class Greeter
 Set `name` to the path of the dll, relative to the first file (the one with the `main` function). Files on the network cannot be specified, such as `\\server\share`, and symbolic links to the network are not followed. The file must have the same name as the assembly in it, because .NET finds it by this name.
 
 ```rust
-#[link(name="lib/MyLibrary.dll")]
+#[link(name = "lib/MyLibrary.dll")]
 extern {}
 
 use MyLibrary::Greeter;
 
 fn main() {
     let mut greeter = Greeter("Adelie");
-    println!(greeter.Greet(3));  // Hello, Adelie! x3
+    println!(greeter.Greet(3)); // Hello, Adelie! x3
 
     greeter.Name = "Penguin";
-    println!(greeter.Name);  // Penguin
+    println!(greeter.Name); // Penguin
 
-    println!(Greeter::Add(1, 2));  // 3
+    println!(Greeter::Add(1, 2)); // 3
 }
 ```
 
@@ -48,7 +48,7 @@ If several dlls contain a type with the same name, they are different types, and
 You can also declare the `class`, `struct`, `enum` and `fn` defined in the dll in an `extern` block. This is usually not necessary.
 
 ```rust
-#[link(name="System.Console.dll", publickeytoken="B0 3F 5F 7F 11 D5 0A 3A")]
+#[link(name = "System.Console.dll", publickeytoken = "B0 3F 5F 7F 11 D5 0A 3A")]
 extern {
     mod System {
         struct Console {}
@@ -70,7 +70,7 @@ You do not have to declare everything that is defined in the dll. It is enough t
 A class can contain other classes. Write the name of the outer class to use them, as in `Control::ControlCollection`. It can be omitted inside the outer class.
 
 ```rust
-#[link(name="System.Windows.Forms.dll", publickeytoken="B7 7A 5C 56 19 34 E0 89")]
+#[link(name = "System.Windows.Forms.dll", publickeytoken = "B7 7A 5C 56 19 34 E0 89")]
 extern {
     mod System {
         mod Windows {

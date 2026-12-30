@@ -125,7 +125,7 @@ pub enum ErrorKind {
 ///         Err(error) if error.kind() == ErrorKind::NotFound => "default",
 ///         Err(error) => panic!("cannot read the settings: {error}"),
 ///     };
-///     println!(settings);  // default
+///     println!(settings); // default
 /// }
 /// ```
 #[derive(Clone)]

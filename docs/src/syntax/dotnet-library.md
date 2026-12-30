@@ -8,11 +8,11 @@ use System::Numerics::BigInteger;
 
 fn main() {
     let date = DateTime(2024, 2, 29);
-    println!(date.ToString("yyyy-MM-dd"));  // 2024-02-29
-    println!(BigInteger::Pow(BigInteger(2), 70).ToString());  // 1180591620717411303424
+    println!(date.ToString("yyyy-MM-dd")); // 2024-02-29
+    println!(BigInteger::Pow(BigInteger(2), 70).ToString()); // 1180591620717411303424
 
     // You can also write the whole path from the namespace, without `use`
-    println!(System::Convert::ToHexString([1, 171]));  // 01AB
+    println!(System::Convert::ToHexString([1, 171])); // 01AB
 }
 ```
 
@@ -44,11 +44,11 @@ use System::Text::StringBuilder;
 fn main() {
     let text = StringBuilder("PI = ");
     text.Append(System::Math::PI).set_Length(9);
-    println!(text.ToString());  // PI = 3.14
-    println!(text.get_Length());  // 9
+    println!(text.ToString()); // PI = 3.14
+    println!(text.get_Length()); // 9
 
     let date = DateTime(2024, 2, 29);
-    println!(date.get_DayOfWeek() == DayOfWeek::Thursday);  // True
+    println!(date.get_DayOfWeek() == DayOfWeek::Thursday); // True
 }
 ```
 
@@ -62,9 +62,9 @@ use System::Text::Json::Nodes::JsonNode;
 fn main() {
     // JsonNode.Parse(string json, JsonNodeOptions? nodeOptions = default, JsonDocumentOptions documentOptions = default)
     let node = JsonNode::Parse("[1, 2]");
-    println!(node.ToJsonString());  // [1,2]
+    println!(node.ToJsonString()); // [1,2]
 
-    println!("7".PadLeft(totalWidth: 3, paddingChar: '0'));  // 007
+    println!("7".PadLeft(totalWidth: 3, paddingChar: '0')); // 007
 }
 ```
 
@@ -78,14 +78,14 @@ use System::Text::StringBuilder;
 
 fn main() {
     let text = StringBuilder { Capacity: 64 };
-    println!(text.get_Capacity());  // 64
+    println!(text.get_Capacity()); // 64
 
     let watcher = FileSystemWatcher(".") {
         IncludeSubdirectories: true,
         Filters: ["*.ad", "*.md"],
     };
-    println!(watcher.get_Path());  // .
-    println!(watcher.get_Filters().get_Count());  // 2
+    println!(watcher.get_Path()); // .
+    println!(watcher.get_Filters().get_Count()); // 2
 }
 ```
 
@@ -143,12 +143,12 @@ use System::Int32;
 
 fn main() {
     let words = "a,b,c".Split(',');
-    println!(words.len());  // 3
-    println!(System::String::Join("-", words));  // a-b-c
+    println!(words.len()); // 3
+    println!(System::String::Join("-", words)); // a-b-c
 
     let mut number = 0;
     if Int32::TryParse("42", &mut number) {
-        println!(number + 1);  // 43
+        println!(number + 1); // 43
     }
 }
 ```
@@ -177,11 +177,11 @@ fn main() {
     let ages: Dictionary<string, i32> = Dictionary();
     ages.Add("penguin", 3);
     ages.Add("cat", 5);
-    println!(ages.get_Item("penguin"));  // 3
-    println!(ages.ContainsKey("dog"));  // False
+    println!(ages.get_Item("penguin")); // 3
+    println!(ages.ContainsKey("dog")); // False
 
     let squares = Enumerable::Select(ages, |entry| entry.get_Value() * entry.get_Value());
-    println!(System::String::Join(", ", squares));  // 9, 25
+    println!(System::String::Join(", ", squares)); // 9, 25
 }
 ```
 
@@ -202,11 +202,11 @@ use System::Collections::Generic::Dictionary;
 struct Tags { items: Vec<string> }
 
 fn main() {
-    let tags = Dictionary::<string, Tags>();  // compile error
+    let tags = Dictionary::<string, Tags>(); // compile error
 
     let mut tags = HashMap::new();
     tags.insert("cat", Tags { items: Vec::from(["small", "cute"]) });
-    println!(tags["cat"].items.len());  // 2
+    println!(tags["cat"].items.len()); // 2
 }
 ```
 
@@ -218,9 +218,9 @@ use System::Linq::Enumerable;
 fn main() {
     let mut v = Vec::from([3, 1, 2]);
     v.InsertRange(1, [5, 4]);
-    println!(System::String::Join(",", &v));  // 3,5,4,1,2
-    println!(Enumerable::Sum(&v));  // 15
-    println!(v.len());  // 5
+    println!(System::String::Join(",", &v)); // 3,5,4,1,2
+    println!(Enumerable::Sum(&v)); // 15
+    println!(v.len()); // 5
 }
 ```
 
@@ -234,12 +234,12 @@ use System::Linq::Enumerable;
 fn main() {
     let mut numbers = Vec::from([1, 2, 3]);
     let large = Enumerable::Where(&numbers, |n| n > 1);
-    numbers.push(4);  // compile error
-    println!(Enumerable::Count(large));  // 2
+    numbers.push(4); // compile error
+    println!(Enumerable::Count(large)); // 2
 
     let large = Enumerable::ToList(Enumerable::Where(&numbers, |n| n > 1));
     numbers.push(5);
-    println!(large.len());  // 3
+    println!(large.len()); // 3
 }
 ```
 
@@ -285,7 +285,7 @@ fn main() {
     let list = System::Collections::ArrayList();
     list.Add("a");
     for text in System::Linq::Enumerable::Cast::<string>(list) {
-        println!(text.len());  // 1
+        println!(text.len()); // 1
     }
 }
 ```
@@ -298,10 +298,10 @@ You can pass [closures](closure.md) to parameters that receive a delegate.
 use System::Threading::Tasks::Task;
 
 fn main() {
-    println!(System::Array::FindIndex([3, 8, 5], |n| n % 2 == 0));  // 1
+    println!(System::Array::FindIndex([3, 8, 5], |n| n % 2 == 0)); // 1
 
     let task = Task::Run(|| (1..<=100).sum());
-    println!(task.get_Result());  // 5050
+    println!(task.get_Result()); // 5050
 }
 ```
 
@@ -317,10 +317,10 @@ fn main() {
     let actions = Dictionary();
     actions.Add("add", || numbers.push(2));
     let first = &numbers[0];
-    actions.get_Item("add")();  // compile error
-    println!(*first);  // 1
+    actions.get_Item("add")(); // compile error
+    println!(*first); // 1
     actions.get_Item("add")();
-    println!(numbers.len());  // 2
+    println!(numbers.len()); // 2
 }
 ```
 
@@ -338,8 +338,8 @@ use System::Object;
 
 fn main() {
     let object = 42 as Object;
-    println!(object.ToString());  // 42
-    println!(object as i32 + 1);  // 43
+    println!(object.ToString()); // 42
+    println!(object as i32 + 1); // 43
 }
 ```
 
@@ -352,7 +352,7 @@ use System::IO::{File, StreamWriter};
 
 fn main() {
     save("hello.txt", "Hello!");
-    println!(File::ReadAllText("hello.txt"));  // Hello!
+    println!(File::ReadAllText("hello.txt")); // Hello!
     File::Delete("hello.txt");
 }
 fn save(path: string, text: string) {
@@ -376,10 +376,10 @@ fn main() {
     let writer = StreamWriter(stream);
     writer.Write("abc");
     writer.Flush();
-    println!(stream.get_Length());  // 3
-    drop(writer);  // Also closes `stream`
-    println!(stream.get_CanRead());  // False
-    drop(stream);  // compile error
+    println!(stream.get_Length()); // 3
+    drop(writer); // Also closes `stream`
+    println!(stream.get_CanRead()); // False
+    drop(stream); // compile error
 }
 ```
 
@@ -392,7 +392,7 @@ fn main() {
     let source = File::OpenRead("main.ad");
     let copy = MemoryStream();
     source.CopyTo(&copy);
-    println!(copy.get_CanRead());  // True
+    println!(copy.get_CanRead()); // True
 }
 ```
 
@@ -413,7 +413,7 @@ use System::Windows::Forms::{Form, Label};
 fn main() {
     let mut counter = Counter::new();
     counter.increment();
-    println!(counter.label.get_Text());  // 1
+    println!(counter.label.get_Text()); // 1
 }
 struct Counter {
     form: Form,
@@ -454,7 +454,7 @@ use System::Exception;
 use System::Int32;
 
 fn main() {
-    println!(sum("1", "2"));  // Ok(3)
+    println!(sum("1", "2")); // Ok(3)
     match sum("1", "two") {
         Ok(sum) => println!(sum),
         Err(error) => println!("cannot calculate: {error}"),

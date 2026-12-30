@@ -5,7 +5,7 @@ The functions with `#[test]` check that the program works as expected. `adelie t
 ```rust
 fn absolute(n: i32) -> i32 { if n < 0 { -n } else { n } }
 
-fn main() { println!(absolute(-3)); }  // 3
+fn main() { println!(absolute(-3)); } // 3
 
 #[test]
 fn negative() { assert_eq!(absolute(-3), 3); }
@@ -40,7 +40,7 @@ The tests are not a part of the program: `adelie build`, `adelie run` and `adeli
 ```rust
 fn absolute(n: i32) -> i32 { if n < 0 { -n } else { n } }
 
-fn main() { println!(absolute(-3)); }  // 3
+fn main() { println!(absolute(-3)); } // 3
 
 #[test]
 mod tests {
@@ -70,7 +70,7 @@ fn half(n: i32) -> i32 {
     n / 2
 }
 
-fn main() { println!(half(4)); }  // 2
+fn main() { println!(half(4)); } // 2
 
 #[test(panics = "n % 2 == 0")]
 fn odd() { half(3); }

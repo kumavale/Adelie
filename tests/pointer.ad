@@ -1,7 +1,7 @@
 fn swap(x: &mut i32, y: &mut i32) {
-    let tmp:i32=*x;
-    *x=*y;
-    *y=tmp;
+    let tmp: i32 = *x;
+    *x = *y;
+    *y = tmp;
 }
 struct Point { x: i32, y: i32 }
 impl Point {
@@ -30,19 +30,19 @@ fn edit(line: &mut Line) {
 fn set_blue(color: &mut Color) { *color = Color::Blue; }
 
 fn main() {
-    assert_eq!(3, { let x:i32=3; *&x });
-    assert_eq!(3, { let x:i32=3; let y:&i32=&x; let z:&&i32=&y; **z });
-    assert_eq!(3, { let a:i32=3; let b:&i32=&a; let c:&&i32=&b; let d:&&&i32=&c; let e:&&&&i32=&d; ****e });
-    assert_eq!(5, { let mut x:i32=3; let y:&mut i32=&mut x; *y=5; x });
-    assert_eq!(3, { let mut x:i32=3; let mut y:i32=5; swap(&mut x, &mut y); y });
-    assert_eq!(5, { let mut x:i32=3; let mut y:i32=5; swap(&mut x, &mut y); x });
+    assert_eq!(3, { let x: i32 = 3; *&x });
+    assert_eq!(3, { let x: i32 = 3; let y: &i32 = &x; let z: &&i32 = &y; **z });
+    assert_eq!(3, { let a: i32 = 3; let b: &i32 = &a; let c: &&i32 = &b; let d: &&&i32 = &c; let e: &&&&i32 = &d; ****e });
+    assert_eq!(5, { let mut x: i32 = 3; let y: &mut i32 = &mut x; *y = 5; x });
+    assert_eq!(3, { let mut x: i32 = 3; let mut y: i32 = 5; swap(&mut x, &mut y); y });
+    assert_eq!(5, { let mut x: i32 = 3; let mut y: i32 = 5; swap(&mut x, &mut y); x });
 
     // 変数以外の参照
     let mut p = Point { x: 1, y: 2 };
     swap(&mut p.x, &mut p.y);
     assert_eq!(2, p.x);
     assert_eq!(1, p.y);
-    assert_eq!(3, { let mut x:i32=5; swap(&mut x, &mut (1 + 2)); x });
+    assert_eq!(3, { let mut x: i32 = 5; swap(&mut x, &mut (1 + 2)); x });
 
     // いろいろな型の参照
     assert_eq!(5, { let mut a = 1; let p = &mut a; *p = 5; a });

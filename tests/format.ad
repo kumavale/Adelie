@@ -1,12 +1,12 @@
 use System::Globalization::CultureInfo;
 
 fn main() {
-    println!("{{}}");           // {}
-    println!("{{{}}}", 42);     // {42}
-    println!("a{{b}}{}", 'c');  // a{b}c
-    println!("{}{}", 1, '2');   // 12
+    println!("{{}}");          // {}
+    println!("{{{}}}", 42);    // {42}
+    println!("a{{b}}{}", 'c'); // a{b}c
+    println!("{}{}", 1, '2');  // 12
 
-    println!("{}", "ok");  // ok
+    println!("{}", "ok"); // ok
 
     println!("");
     println!();

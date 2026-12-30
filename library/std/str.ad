@@ -18,8 +18,8 @@
 //! }
 //!
 //! fn main() {
-//!     println!("{:?}", "80x25".parse::<Size>().unwrap());  // Size { width: 80, height: 25 }
-//!     println!("80x".parse::<Size>().is_err());  // True
+//!     println!("{:?}", "80x25".parse::<Size>().unwrap()); // Size { width: 80, height: 25 }
+//!     println!("80x".parse::<Size>().is_err()); // True
 //! }
 //! ```
 

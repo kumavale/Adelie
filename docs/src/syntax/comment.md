@@ -6,7 +6,7 @@ The characters from `//` to the end of the line are a line comment.
 
 ```rust
 // this is a comment
-println!(1 + 1);  // comment too
+println!(1 + 1); // comment too
 ```
 
 ## Block comments
@@ -21,7 +21,7 @@ Block comments can be nested, and can span several lines.
        // comment
     */
 */
-println!(/* 1 + */ 1);  // 1
+println!(/* 1 + */ 1); // 1
 ```
 
 ## Doc comments
@@ -36,7 +36,7 @@ The lines that start with `///` describe the item after them, such as a function
 /// It returns `32.0` for `0.0`.
 pub fn to_fahrenheit(celsius: f64) -> f64 { celsius * 1.8 + 32.0 }
 
-fn main() { println!(to_fahrenheit(100.0)); }  // 212
+fn main() { println!(to_fahrenheit(100.0)); } // 212
 ```
 
 `adelie doc` writes the docs of everything that is `pub` to the directory `doc`, one page for each module. The directory can be changed with `-o`.

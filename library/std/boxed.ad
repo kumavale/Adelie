@@ -8,9 +8,9 @@
 /// ```rust
 /// let mut a = Box::new(42);
 /// *a += 1;
-/// println!(*a);  // 43
+/// println!(*a); // 43
 /// ```
-#[lang(name="Box")]
+#[lang(name = "Box")]
 pub struct Box<T> {}
 
 #[builtin]
