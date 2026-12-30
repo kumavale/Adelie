@@ -101,6 +101,8 @@ pub struct Program<'a> {
     /// 生成中の関数の命令
     il_insts: RefCell<Vec<Inst>>,
     pub references: Vec<Attribute>,
+    /// `adelie.toml`に書いたパッケージに入っている`.dll`
+    pub packages: Vec<PathBuf>,
     /// `adelie test`で実行する関数。それ以外では`None`になる
     pub tests: Option<Vec<TestFn>>,
     /// 型検査とコード生成をしているモジュール
@@ -141,7 +143,7 @@ pub struct Program<'a> {
     pub current_closure: RefCell<Option<Rc<Closure<'a>>>>,
     /// 型検査かコード生成をしている関数で使った、一時的な変数の数
     temporaries: Cell<usize>,
-    /// `references`のうち、自作のアセンブリ
+    /// `references`のうちの自作のアセンブリと、`packages`
     linked: OnceCell<Result<Vec<LinkedAssembly>, String>>,
     /// .NETのライブラリ。使わないプログラムのコンパイルが遅くならないように、必要になった時に読み込む
     library: OnceCell<Result<Library, String>>,
@@ -200,6 +202,7 @@ impl<'a> Program<'a> {
             errors,
             il_insts: RefCell::new(vec![]),
             references: vec![],
+            packages: vec![],
             tests: None,
             current_mod: RefCell::new(vec![]),
             stacked: Cell::new(0),
@@ -386,14 +389,17 @@ impl<'a> Program<'a> {
         self.reached.borrow_mut().pop()
     }
 
-    /// `#[link(name="...")]`で指定された、自作のアセンブリ。読み込めない場合は、その理由を返す
+    /// `#[link(name="...")]`で指定された、自作のアセンブリと、パッケージに入っているもの。
+    /// 読み込めない場合は、その理由を返す
     pub fn linked(&self) -> Result<&[LinkedAssembly], &str> {
         let names = || {
             self.references
                 .iter()
                 .filter_map(|attr| attr.find_value("name").map(|name| name.to_string()))
         };
-        let linked = self.linked.get_or_init(|| load_linked(&self.dir, names()));
+        let linked = self
+            .linked
+            .get_or_init(|| load_linked(&self.dir, names(), &self.packages));
         linked.as_deref().map_err(|message| message.as_str())
     }
 

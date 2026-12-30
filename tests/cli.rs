@@ -258,6 +258,59 @@ fn run() {
     check_error(&dir, &["run", "error.ad"], 1, "error[E0012]");
 }
 
+/// ファイルを省略すると、現在のディレクトリの`adelie.toml`に書いたファイルを使う
+#[test]
+fn omitted_file() {
+    let source = format!("{ECHO}\n#[test] fn a() {{}} #[test] fn b() {{}}");
+    let files = [
+        ("adelie.toml", "[package]\nmain = \"app.ad\""),
+        ("app.ad", &source),
+    ];
+    let dir = setup("omitted_file", &files);
+    let run = |args: &[&str]| run_with_input(&mut command(&dir, args));
+    let output = run(&["run", "-q"]);
+    assert_eq!(output.status.code(), Some(1), "{output:?}");
+    assert_eq!(text(&output.stdout), "input\n");
+    let output = run(&["run", "--", "a", "--", "-q"]);
+    assert_eq!(output.status.code(), Some(4), "{output:?}");
+    assert_eq!(text(&output.stdout), "[a]\n[--]\n[-q]\ninput\n");
+    assert_eq!(text(&output.stderr), " Compiling 'app.ad'\n");
+    let output = run(&["run", "--", "--"]);
+    assert_eq!(text(&output.stdout), "[--]\ninput\n");
+
+    let output = adelie(&dir, &["test"], 0);
+    assert!(text(&output.stdout).contains("2 passed"), "{output:?}");
+    let output = adelie(&dir, &["test", "--", "b"], 0);
+    assert!(text(&output.stdout).contains("1 passed"), "{output:?}");
+    adelie(&dir, &["build", "-o", "out/"], 0);
+    adelie(&dir, &["check"], 0);
+    adelie(&dir, &["doc"], 0);
+    adelie(&dir, &["fmt"], 0);
+    assert_ne!(fs::read_to_string(dir.join("app.ad")).unwrap(), source);
+
+    fs::write(dir.join("adelie.toml"), "[package]\nmain = app.ad").unwrap();
+    let error = "error: expected a string, found `a`\n --> adelie.toml:2:8\n";
+    for args in [["check", "-q"], ["fetch", "-q"], ["check", "app.ad"]] {
+        check_error(&dir, &args, 1, error);
+    }
+    fs::write(dir.join("adelie.toml"), "").unwrap();
+    check_error(&dir, &["check"], 1, "error: main.ad: ");
+
+    // 親のディレクトリの`adelie.toml`は使わない
+    fs::create_dir(dir.join("sub")).unwrap();
+    let message =
+        "error: no file is specified, and `adelie.toml` is not found in the current directory\n";
+    check_error(&dir.join("sub"), &["run"], 2, message);
+    let message = "error: `adelie.toml` is not found\n";
+    check_error(&dir.join("sub"), &["fetch"], 1, message);
+    check_error(
+        &dir,
+        &["fetch", "sub/main.ad"],
+        1,
+        "error: `sub/adelie.toml` is not found\n",
+    );
+}
+
 #[test]
 fn output() {
     let dir = setup("output", &[("main.ad", HELLO)]);
@@ -1031,7 +1084,7 @@ fn help_and_usage() {
     let dir = setup("help_and_usage", &[]);
     let output = adelie(&dir, &["run", "--help"], 0);
     assert!(
-        text(&output.stdout).contains("Usage: adelie build [OPTIONS] <FILE>\n"),
+        text(&output.stdout).contains("Usage: adelie build [OPTIONS] [FILE]\n"),
         "{output:?}"
     );
     let output = adelie(&dir, &["--version"], 0);

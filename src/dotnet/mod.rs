@@ -10,6 +10,9 @@
 //!   - `#[link(name="...")]`で指定された`.dll`
 //! - `Emit::Il`: `foo.il`だけ
 //!
+//! `adelie.toml`に書いたパッケージに入っている`.dll`は、`#[link(name="...")]`で指定されたものと同じように扱う。
+//! `adelie build`では、それらのライセンスの一覧`foo.licenses.txt`も、同じディレクトリに出力する
+//!
 //! `include_bytes!`などを使っている場合は、`foo.il`と一緒に、埋め込む内容をまとめた`foo.embedded`も出力する
 
 mod apphost;
@@ -59,10 +62,20 @@ pub struct Dependencies {
     pub frameworks: Vec<Framework>,
     /// ウィンドウを表示するプログラムか
     pub is_gui: bool,
-    /// 自作のアセンブリの場所
-    pub assemblies: Vec<PathBuf>,
+    /// `#[link(name="...")]`で指定されたものと、パッケージに入っているもの
+    pub assemblies: Vec<LinkedFile>,
     /// `include_str!`などで読み込んだファイル
     pub embedded: Vec<PathBuf>,
+    /// 隣に出力する、パッケージのライセンスの一覧
+    pub licenses: Option<String>,
+}
+
+/// 出力するディレクトリにコピーするアセンブリ
+#[derive(Clone, Debug)]
+pub struct LinkedFile {
+    pub path: PathBuf,
+    /// e.g. `13.0.0.0`
+    pub version: String,
 }
 
 /// 出力するディレクトリを用意する。
@@ -86,14 +99,14 @@ pub fn prepare(options: &Options, emit: Emit, dependencies: &Dependencies) -> Re
             ));
         }
         let file_name = |path: &Path| path.file_name().unwrap_or_default().to_ascii_lowercase();
-        if let Some(path) = dependencies
+        if let Some(linked) = dependencies
             .assemblies
             .iter()
-            .find(|path| file_name(path) == file_name(&dll_path))
+            .find(|linked| file_name(&linked.path) == file_name(&dll_path))
         {
             return Err(format!(
                 "the output file has the same name as the linked file `{}`: specify another name with `--output`",
-                path.display()
+                linked.path.display()
             ));
         }
         // .NETは、このファイルがあれば、中に書かれている`.dll`を、プログラムの前に実行する
@@ -122,6 +135,9 @@ pub fn prepare(options: &Options, emit: Emit, dependencies: &Dependencies) -> Re
         }
         // 他のファイルは、一時的なディレクトリに作る
         outputs = vec![path];
+    }
+    if dependencies.licenses.is_some() {
+        outputs.push(licenses_path(il_path));
     }
     // 出力するファイルのうち、既にあるもの
     let existing = outputs
@@ -154,7 +170,8 @@ pub fn prepare(options: &Options, emit: Emit, dependencies: &Dependencies) -> Re
 
 /// 出力するディレクトリに既にあるファイルは、これから調べたり、内容を比べたりするので、その前にリンクを確認する
 fn check_output_links(il_path: &Path, dependencies: &Dependencies) -> Result<()> {
-    let linked = dependencies.assemblies.iter().map(|path| file_name(path));
+    let linked = dependencies.assemblies.iter();
+    let linked = linked.map(|linked| file_name(&linked.path));
     let outputs = [
         il_path.to_path_buf(),
         resource_path(il_path),
@@ -163,6 +180,7 @@ fn check_output_links(il_path: &Path, dependencies: &Dependencies) -> Result<()>
         il_path.with_extension(DEV_CONFIG_EXTENSION),
         config_path(il_path),
         deps_path(il_path),
+        licenses_path(il_path),
     ]
     .into_iter()
     .chain(
@@ -208,10 +226,7 @@ pub fn output(il_path: &Path, args: &[OsString]) -> Result<Output> {
 
 /// `il_path`から作ったプログラムを実行するコマンド
 fn command(il_path: &Path, args: &[OsString]) -> Result<Command> {
-    let dotnet = find_dotnet().ok_or(
-        "the `dotnet` command is not found: install .NET (https://dotnet.microsoft.com/download)",
-    )?;
-    let mut command = Command::new(dotnet);
+    let mut command = Command::new(find_dotnet()?);
     command
         .arg(to_argument(&il_path.with_extension("dll")))
         .args(args);
@@ -220,13 +235,17 @@ fn command(il_path: &Path, args: &[OsString]) -> Result<Command> {
 
 /// `dotnet`コマンドの場所。コンパイルするプログラムと一緒に置かれた偽物を使わないように、
 /// `PATH`にある相対パスは無視する
-fn find_dotnet() -> Option<PathBuf> {
+pub fn find_dotnet() -> Result<PathBuf> {
     let path = env::var_os("PATH").unwrap_or_default();
     env::split_paths(&path)
         .filter(|dir| dir.is_absolute())
         .chain(dotnet_roots())
         .map(|dir| dir.join(format!("dotnet{EXE_SUFFIX}")))
         .find(|path| path.is_file())
+        .ok_or_else(|| {
+            "the `dotnet` command is not found: install .NET (https://dotnet.microsoft.com/download)"
+                .to_string()
+        })
 }
 
 fn config_path(il_path: &Path) -> PathBuf {
@@ -235,6 +254,11 @@ fn config_path(il_path: &Path) -> PathBuf {
 
 fn deps_path(il_path: &Path) -> PathBuf {
     il_path.with_extension("deps.json")
+}
+
+/// パッケージのライセンスの一覧
+fn licenses_path(il_path: &Path) -> PathBuf {
+    il_path.with_extension("licenses.txt")
 }
 
 /// 埋め込むリソースの内容を入れるファイル
@@ -285,10 +309,11 @@ fn build(il: &Il, il_path: &Path, ilasm: &Path) -> Result<[(String, Vec<u8>); 2]
     })
 }
 
-/// `#[link(name="...")]`で指定された`.dll`を、`il_path`と同じディレクトリにコピーして、それらの名前を返す
-fn copy_linked(il_path: &Path, dependencies: &Dependencies) -> Result<Vec<String>> {
+/// プログラムが使う`.dll`と、それらのライセンスの一覧を、`il_path`と同じディレクトリに出力する。
+/// `.dll`の名前とバージョンを返す
+fn copy_linked(il_path: &Path, dependencies: &Dependencies) -> Result<Vec<(String, String)>> {
     let mut names = vec![];
-    for path in &dependencies.assemblies {
+    for LinkedFile { path, version } in &dependencies.assemblies {
         // Adelieで作った`.dll`と同じ場所にあるもの。コンパイラのバージョンに合うものを使う
         if path
             .file_stem()
@@ -300,7 +325,10 @@ fn copy_linked(il_path: &Path, dependencies: &Dependencies) -> Result<Vec<String
             &il_path.with_file_name(path.file_name().unwrap_or_default()),
             &read(path)?,
         )?;
-        names.push(file_name(path));
+        names.push((file_name(path), version.clone()));
+    }
+    if let Some(licenses) = &dependencies.licenses {
+        write_if_changed(&licenses_path(il_path), licenses.as_bytes())?;
     }
     Ok(names)
 }
@@ -400,7 +428,7 @@ fn read(path: &Path) -> Result<Vec<u8>> {
 
 /// 毎回上書きすると、実行中にコンパイルできなくなるので、内容が同じであれば何もしない。
 /// 同時に実行している他のコンパイルやプログラムが、書いている途中のファイルを読まないように、書き終わってから置き換える
-fn write_if_changed(path: &Path, data: &[u8]) -> Result<()> {
+pub fn write_if_changed(path: &Path, data: &[u8]) -> Result<()> {
     let is_latest = || fs::read(path).is_ok_and(|current| current == data);
     if is_latest() {
         return Ok(());

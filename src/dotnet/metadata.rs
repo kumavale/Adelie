@@ -489,6 +489,13 @@ impl Metadata {
         self.string(ASSEMBLY, 1, 7)
     }
 
+    /// e.g. `13.0.0.0`
+    pub fn assembly_version(&self) -> String {
+        [1, 2, 3, 4]
+            .map(|column| self.cell(ASSEMBLY, 1, column).to_string())
+            .join(".")
+    }
+
     /// 参照しているアセンブリの名前
     pub fn references(&self) -> impl Iterator<Item = &str> {
         (1..=self.row_count(ASSEMBLY_REF)).map(|row| self.string(ASSEMBLY_REF, row, 6))

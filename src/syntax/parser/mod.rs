@@ -44,6 +44,7 @@ use crate::syntax::token::{Delimiter, LiteralKind, Token, TokenKind};
 use crate::testing::TestFn;
 use std::cell::RefCell;
 use std::collections::HashSet;
+use std::path::PathBuf;
 use std::rc::Rc;
 
 /// 式、ブロック、型、パターン、モジュールなどを、入れ子にできる深さ。
@@ -103,6 +104,7 @@ pub struct Parser<'a> {
     generic_impls: Vec<(RRType, Vec<TypeParam>, &'a [Token])>, // 型引数を宣言した`impl`の対象の型と、その型引数
     imports: Vec<Import<'a>>,
     links: Vec<Link<'a>>,
+    packages: Vec<PathBuf>,              // パッケージに入っている`.dll`
     impls: Vec<(Impl<'a>, &'a [Token])>, // `impl`から対象の型までのトークンとの組
     extensions: Vec<Impl<'a>>,           // 言語に組み込まれている型の`impl`
     trait_impls: Vec<Rc<TraitImpl<'a>>>,
@@ -212,6 +214,7 @@ impl<'a> Parser<'a> {
             generic_impls: vec![],
             imports: vec![],
             links: vec![],
+            packages: vec![],
             impls: vec![],
             extensions: vec![],
             trait_impls: vec![],
@@ -220,6 +223,11 @@ impl<'a> Parser<'a> {
             depth: 0,
             height: 0,
         }
+    }
+
+    /// パッケージに入っている`.dll`の型を、使えるようにする
+    pub fn use_packages(&mut self, dlls: Vec<PathBuf>) {
+        self.packages = dlls;
     }
 
     /// `#[test]`の付いたものも、プログラムに含める
@@ -267,6 +275,7 @@ impl<'a> Parser<'a> {
     /// `name`は、出力するアセンブリの名前
     pub fn gen_ast(&mut self, name: &str) -> Program<'a> {
         let mut program = Program::new(name, &self.source.file.path, Rc::clone(&self.errors));
+        program.packages = std::mem::take(&mut self.packages);
         self.current_class.push(program.name.to_string());
         let items = self.parse_items();
         self.register_items(&mut program, items);

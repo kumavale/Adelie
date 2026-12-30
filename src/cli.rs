@@ -9,22 +9,28 @@ use std::{env, io};
 const HELP: &str = "\
 The compiler of the Adelie programming language
 
-Usage: adelie build [OPTIONS] <FILE>
-       adelie run [OPTIONS] <FILE> [ARGS]...
-       adelie test [OPTIONS] <FILE> [FILTER]
-       adelie check [OPTIONS] <FILE>
-       adelie fmt [OPTIONS] <FILE>...
-       adelie doc [OPTIONS] <FILE>
+Usage: adelie build [OPTIONS] [FILE]
+       adelie run [OPTIONS] [FILE] [ARGS]...
+       adelie test [OPTIONS] [FILE] [FILTER]
+       adelie check [OPTIONS] [FILE]
+       adelie fmt [OPTIONS] [FILE]...
+       adelie doc [OPTIONS] [FILE]
+       adelie fetch [OPTIONS] [FILE]
+
+If [FILE] is omitted, `main` of `adelie.toml` in the current directory is used. In this case, write
+`--` before [ARGS] and [FILTER], such as `adelie run -- a b`
 
 Commands:
   build  Compile the program
-  run    Compile the program and run it. The arguments after <FILE> are passed to the program
-  test   Compile the program and run the functions with `#[test]`. If <FILTER> is specified, only
+  run    Compile the program and run it. The arguments after [FILE] are passed to the program
+  test   Compile the program and run the functions with `#[test]`. If [FILTER] is specified, only
          the ones whose names contain it are run
   check  Report the errors without writing any files
   fmt    Format the files, including the ones of `mod name;`. The line breaks are not changed. If
-         <FILE> is `-`, the standard input is formatted, and written to the standard output
+         [FILE] is `-`, the standard input is formatted, and written to the standard output
   doc    Write the docs of the `pub` items in Markdown, which mdBook converts to HTML
+  fetch  Get the packages in `adelie.toml`, which is next to [FILE], from NuGet, and write
+         `adelie.lock`. This is the only command that uses the network
 
 Options:
   -o, --output <PATH>  Write the output to the file or the directory <PATH>. The default of `doc`
@@ -57,6 +63,7 @@ pub enum Command {
     Check,
     Fmt,
     Doc,
+    Fetch,
 }
 
 impl Command {
@@ -68,6 +75,7 @@ impl Command {
             "check" => Some(Command::Check),
             "fmt" => Some(Command::Fmt),
             "doc" => Some(Command::Doc),
+            "fetch" => Some(Command::Fetch),
             _ => None,
         }
     }
@@ -124,25 +132,39 @@ pub struct FormatOptions {
     pub quiet: bool,
 }
 
+/// `fetch`の設定
+#[derive(Debug, PartialEq, Eq)]
+pub struct FetchOptions {
+    /// `adelie.toml`と同じディレクトリにあるファイル。現在のディレクトリの場合は、空でもよい
+    pub file: String,
+    pub color: bool,
+    pub quiet: bool,
+}
+
 /// 引数で指定されたこと
 #[derive(Debug, PartialEq, Eq)]
 pub enum Action {
     Compile(Options),
     Format(FormatOptions),
     Doc(DocOptions),
+    Fetch(FetchOptions),
     /// 標準出力に表示して終了する
     Print(String),
 }
 
-/// `args`は、コンパイラ自身のパスを含まない。使い方の誤りは`Err`になる
-pub fn parse(args: impl IntoIterator<Item = OsString>) -> Result<Action> {
+/// `args`は、コンパイラ自身のパスを含まない。使い方の誤りは`Err`になる。
+/// `find_main`は、ファイルを省略した場合に、最初のファイルを返す。引数は、メッセージに色を付けるか
+pub fn parse(
+    args: impl IntoIterator<Item = OsString>,
+    find_main: impl FnOnce(bool) -> Result<String>,
+) -> Result<Action> {
     let mut args = args.into_iter();
     let (mut command, mut inputs) = (None, vec![]);
     let (mut output, mut emit, mut color, mut quiet) = (None, None, None, false);
-    let (mut filter, mut is_check) = (None, false);
+    let (mut filter, mut is_check, mut omits_file) = (None, false, false);
 
     // `run`では、ファイルより後ろの引数は、全てプログラムに渡す
-    while !(command == Some(Command::Run) && !inputs.is_empty()) {
+    while !(command == Some(Command::Run) && (omits_file || !inputs.is_empty())) {
         let Some(arg) = args.next() else { break };
         let arg = utf8(arg)?;
         // `--name=value`
@@ -186,6 +208,10 @@ pub fn parse(args: impl IntoIterator<Item = OsString>) -> Result<Action> {
                 )?)
             }
             STDIN if command == Some(Command::Fmt) => inputs.push(arg.clone()),
+            // `adelie run -- a b`
+            "--" if matches!(command, Some(Command::Run | Command::Test)) && inputs.is_empty() => {
+                omits_file = true;
+            }
             _ if name.starts_with('-') => return Err(format!("unknown option `{name}`")),
             _ if command.is_none() => match Command::find(&arg) {
                 Some(found) => command = Some(found),
@@ -196,7 +222,7 @@ pub fn parse(args: impl IntoIterator<Item = OsString>) -> Result<Action> {
                 }
                 None => return Err(format!("unknown command `{arg}`")),
             },
-            _ if inputs.is_empty() || command == Some(Command::Fmt) => {
+            _ if (inputs.is_empty() && !omits_file) || command == Some(Command::Fmt) => {
                 inputs.push(remove_verbatim_prefix(&arg).to_string());
             }
             _ if command == Some(Command::Test) => {
@@ -219,8 +245,8 @@ pub fn parse(args: impl IntoIterator<Item = OsString>) -> Result<Action> {
     }
 
     let command = command.ok_or("no command is specified")?;
-    let input = inputs.first().cloned().ok_or("no file is specified")?;
-    if output.is_some() && matches!(command, Command::Check | Command::Test | Command::Fmt) {
+    let has_output = matches!(command, Command::Build | Command::Run | Command::Doc);
+    if output.is_some() && !has_output {
         return Err("`--output` can be used only with `build`, `run` and `doc`".to_string());
     }
     if is_check && command != Command::Fmt {
@@ -230,6 +256,16 @@ pub fn parse(args: impl IntoIterator<Item = OsString>) -> Result<Action> {
         return Err("`--emit` can be used only with `build`".to_string());
     }
     let color = color.flatten().unwrap_or_else(use_color);
+    if command == Command::Fetch {
+        return Ok(Action::Fetch(FetchOptions {
+            file: inputs.pop().unwrap_or_default(),
+            color,
+            quiet,
+        }));
+    }
+    if inputs.is_empty() {
+        inputs.push(find_main(color)?);
+    }
     if command == Command::Fmt {
         let reads_stdin = inputs.iter().any(|input| input == STDIN);
         if reads_stdin && inputs.len() > 1 {
@@ -242,6 +278,7 @@ pub fn parse(args: impl IntoIterator<Item = OsString>) -> Result<Action> {
             quiet,
         }));
     }
+    let input = inputs.swap_remove(0);
     if command == Command::Doc {
         return Ok(Action::Doc(DocOptions {
             input,
@@ -266,7 +303,7 @@ pub fn parse(args: impl IntoIterator<Item = OsString>) -> Result<Action> {
         // `cargo run`のように、`--`で区切ることもできる
         args: args
             .enumerate()
-            .filter(|(i, arg)| !(*i == 0 && arg == "--"))
+            .filter(|(i, arg)| omits_file || !(*i == 0 && arg == "--"))
             .map(|(_, arg)| arg)
             .collect(),
         filter: filter.unwrap_or_default(),
@@ -358,7 +395,8 @@ mod tests {
     use super::*;
 
     fn parse(args: &[&str]) -> Result<Action> {
-        super::parse(args.iter().map(OsString::from))
+        let find_main = |_| Err("no file is specified".to_string());
+        super::parse(args.iter().map(OsString::from), find_main)
     }
 
     #[track_caller]
@@ -389,6 +427,40 @@ mod tests {
         assert!(parse(&["test", "main.ad", "a", "b"]).is_err());
         assert!(parse(&["test", "main.ad", "-o", "a"]).is_err());
         assert!(parse(&["test"]).is_err());
+    }
+
+    #[test]
+    fn omitted_file() {
+        let parse = |args: &[&str]| {
+            super::parse(
+                args.iter().map(OsString::from),
+                |_| Ok("a/b.ad".to_string()),
+            )
+        };
+        let options = |args: &[&str]| match parse(args) {
+            Ok(Action::Compile(options)) => options,
+            result => panic!("{result:?}"),
+        };
+        let built = options(&["build"]);
+        assert_eq!(built.input, "a/b.ad");
+        assert_eq!(built.il_path, Path::new("a/b.il"));
+        assert_eq!(options(&["run", "--", "-q", "--"]).args, ["-q", "--"]);
+        assert_eq!(options(&["test", "--", "c", "-q"]).filter, "c");
+        for wrong in [
+            ["test", "--", "c", "d"],
+            ["build", "--", "c", ""],
+            ["fmt", "--", "", ""],
+        ] {
+            assert!(parse(&wrong).is_err(), "{wrong:?}");
+        }
+        for (args, expect) in [(&["fetch"][..], ""), (&["fetch", "a/b.ad"], "a/b.ad")] {
+            let Ok(Action::Fetch(options)) = parse(args) else {
+                panic!("{args:?}");
+            };
+            assert_eq!(options.file, expect);
+        }
+        assert!(parse(&["fetch", "a.ad", "b.ad"]).is_err());
+        assert!(parse(&["fetch", "-o", "a"]).is_err());
     }
 
     #[test]

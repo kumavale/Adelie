@@ -40,13 +40,13 @@ struct Entry {
 }
 
 /// `assemblies`を埋め込んだ実行ファイルの内容。`assemblies`は、名前と内容の並びで、最初のものを起動する。
-/// `linked`は、埋め込まずに、実行ファイルと同じディレクトリから読み込むアセンブリの名前。
+/// `linked`は、埋め込まずに、実行ファイルと同じディレクトリから読み込むアセンブリの、名前とバージョン。
 /// `config`は、`runtimeconfig.json`の内容。
 /// `is_gui`の場合は、Windowsで起動した時に、コンソールを開かない
 pub fn create(
     template: Vec<u8>,
     assemblies: &[(String, Vec<u8>)],
-    linked: &[String],
+    linked: &[(String, String)],
     config: &str,
     is_gui: bool,
 ) -> Option<Vec<u8>> {
@@ -156,19 +156,23 @@ fn write_string(host: &mut Vec<u8>, text: &str) {
 
 /// 実行に使うアセンブリの一覧。`assemblies`と`linked`は、`create`と同じ。
 /// これがないと、同じディレクトリにある、関係のないファイルも読み込もうとする
-pub fn deps_json(assemblies: &[(String, Vec<u8>)], linked: &[String]) -> String {
+pub fn deps_json(assemblies: &[(String, Vec<u8>)], linked: &[(String, String)]) -> String {
     let escape = |c| match c {
         '"' | '\\' => format!("\\{c}"),
         _ if c.is_ascii_control() => format!("\\u{:04x}", c as u32),
         _ => c.to_string(),
     };
+    // .NETにも同じ名前のアセンブリがある場合は、バージョンが新しい方が使われる
+    let linked = linked
+        .iter()
+        .map(|(name, version)| (name, format!(r#" "assemblyVersion": "{version}" "#)));
     let assemblies = assemblies
         .iter()
-        .map(|(name, _)| name)
+        .map(|(name, _)| (name, String::new()))
         .chain(linked)
-        .map(|name| {
+        .map(|(name, properties)| {
             format!(
-                r#""{}": {{}}"#,
+                r#""{}": {{{properties}}}"#,
                 name.chars().map(escape).collect::<String>()
             )
         })
@@ -212,7 +216,13 @@ mod tests {
             (dll_name.to_string(), b"main".to_vec()),
             ("b.dll".to_string(), b"sub".to_vec()),
         ];
-        super::create(template, &assemblies, &["c.dll".to_string()], "{}", is_gui)
+        super::create(
+            template,
+            &assemblies,
+            &[("c.dll".to_string(), "1.2.3.4".to_string())],
+            "{}",
+            is_gui,
+        )
     }
 
     #[test]
@@ -284,11 +294,9 @@ mod tests {
         );
         assert_eq!((files[0].3 % ALIGNMENT, files[0].4), (0, &b"main"[..]));
         assert_eq!((files[1].3 % ALIGNMENT, files[1].4), (0, &b"sub"[..]));
-        assert!(
-            str::from_utf8(files[2].4)
-                .unwrap()
-                .contains(r#"{ "a.dll": {}, "b.dll": {}, "c.dll": {} }"#)
-        );
+        assert!(str::from_utf8(files[2].4).unwrap().contains(
+            r#"{ "a.dll": {}, "b.dll": {}, "c.dll": { "assemblyVersion": "1.2.3.4" } }"#
+        ));
         assert_eq!(files[3].4, b"{}");
         assert_eq!(locations, [files[2].2, files[3].2].concat());
     }

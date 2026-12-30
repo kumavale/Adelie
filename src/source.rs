@@ -115,7 +115,7 @@ pub fn parent_dir(path: &str) -> &str {
 }
 
 /// Windowsのエディタなどが先頭に付ける、BOMは取り除く
-fn read_text(path: &str) -> io::Result<String> {
+pub fn read_text(path: &str) -> io::Result<String> {
     check_links(Path::new(path))?;
     let text = fs::read_to_string(path)?;
     Ok(match text.strip_prefix('\u{feff}') {

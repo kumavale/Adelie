@@ -7,6 +7,7 @@ mod embed;
 mod error;
 mod formatter;
 mod network;
+mod package;
 mod program;
 mod snippet;
 mod source;
@@ -16,12 +17,17 @@ mod testing;
 mod utils;
 
 use crate::analysis::unused::check_unused;
-use crate::cli::{Action, Command, DocOptions, Emit, FormatOptions, Options};
+use crate::cli::{Action, Command, DocOptions, Emit, FetchOptions, FormatOptions, Options};
 use crate::codegen::il::Il;
 use crate::codegen::item::{dependencies, gen_program};
 use crate::dotnet::{Dependencies, TempDir, assembly};
-use crate::error::{Errors, FatalError, print_error, print_line, print_warning, printable};
+use crate::error::{
+    Errors, FatalError, count_noun, print_error, print_line, print_warning, printable,
+};
 use crate::formatter::files;
+use crate::package::installed::{self, Package};
+use crate::package::manifest::{MANIFEST, Manifest};
+use crate::package::{fetch, licenses};
 use crate::syntax::parser::Parser;
 use crate::testing::TestFn;
 use std::cell::RefCell;
@@ -53,10 +59,16 @@ fn main() {
 }
 
 fn run() {
-    let options = match cli::parse(env::args_os().skip(1)) {
+    let options = match cli::parse(env::args_os().skip(1), find_main) {
         Ok(Action::Compile(options)) => options,
         Ok(Action::Doc(options)) => {
             return document(&options).unwrap_or_else(|message| {
+                print_error(&message, options.color);
+                exit(FAILURE);
+            });
+        }
+        Ok(Action::Fetch(options)) => {
+            return fetch(&options).unwrap_or_else(|message| {
                 print_error(&message, options.color);
                 exit(FAILURE);
             });
@@ -96,6 +108,42 @@ fn run() {
     }
 }
 
+/// ファイルを指定しない場合に使う、現在のディレクトリの`adelie.toml`に書かれた、最初のファイル
+fn find_main(color: bool) -> Result<String, String> {
+    let errors = RefCell::new(Errors::new());
+    let manifest = Manifest::find("", &errors)?;
+    report_errors(&errors, color);
+    let manifest = manifest.ok_or_else(|| {
+        format!("no file is specified, and `{MANIFEST}` is not found in the current directory")
+    })?;
+    Ok(manifest.main_path())
+}
+
+/// `adelie.toml`に書いたパッケージを取得する
+fn fetch(options: &FetchOptions) -> Result<(), String> {
+    let FetchOptions { file, color, quiet } = options;
+    let path = format!("{}{MANIFEST}", source::parent_dir(file));
+    let errors = RefCell::new(Errors::new());
+    let manifest = Manifest::find(file, &errors)?;
+    report_errors(&errors, *color);
+    let manifest = manifest.ok_or_else(|| format!("`{path}` is not found"))?;
+    if !quiet {
+        print_progress("Fetching", &path);
+    }
+    let packages = fetch::fetch(&manifest, &errors)?;
+    errors.borrow().display(*color);
+    if errors.borrow().any_deny() {
+        let count = count_noun(errors.borrow().err_count(), "previous error");
+        return Err(format!("could not get the packages due to {count}"));
+    }
+    for package in packages.iter().filter(|_| !quiet) {
+        let license = package.license.as_deref().unwrap_or("unknown license");
+        let line = format!("{} {} ({license})", package.name, package.version);
+        print_line(&format!("{:>10} {}", "Fetched", printable(&line)));
+    }
+    Ok(())
+}
+
 /// 終了コードを返す。プログラムのエラーは、表示して終了する。それ以外の理由で失敗した場合は、その理由を返す
 fn compile(options: &Options) -> Result<i32, String> {
     let Options { input, il_path, .. } = options;
@@ -117,9 +165,13 @@ fn compile(options: &Options) -> Result<i32, String> {
     // ファイルの読み込みと、字句解析の段階のエラーを表示
     report_errors(&errors, options.color);
 
+    let packages = installed::load(input, &errors)?;
+    report_errors(&errors, options.color);
+
     let std_source = source::load_std(&errors);
 
     let mut parser = Parser::new(&source, &std_source, Rc::clone(&errors));
+    parser.use_packages(packages.iter().flat_map(Package::dlls).collect());
     if options.command == Command::Test {
         parser.include_tests();
     }
@@ -134,6 +186,7 @@ fn compile(options: &Options) -> Result<i32, String> {
 
     // パース段階のエラーを表示
     report_errors(&program.errors, options.color);
+    program.linked()?;
 
     // il生成
     let il = gen_program(&program);
@@ -147,7 +200,11 @@ fn compile(options: &Options) -> Result<i32, String> {
     }
 
     // ファイルに出力
-    let dependencies = dependencies(&program, &il);
+    let mut dependencies = dependencies(&program, &il);
+    // 配布するためのものを出力する場合
+    if options.command == Command::Build && !packages.is_empty() {
+        dependencies.licenses = Some(licenses::to_text(&packages)?);
+    }
     if let Some(tests) = &program.tests {
         return test(options, &il, &dependencies, tests);
     }

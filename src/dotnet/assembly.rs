@@ -694,17 +694,19 @@ pub fn is_std_name(name: &str) -> bool {
     name.eq_ignore_ascii_case(STD_NAME)
 }
 
-/// `names`のうち、`dir`にあるアセンブリを読み込む。それらが使うアセンブリも、同じ場所にあれば読み込む。
+/// `names`のうち、`dir`にあるアセンブリと、`packages`を読み込む。それらが使うアセンブリも、同じ場所にあれば読み込む。
 /// `dir`にないものは、.NETのアセンブリとして扱う
 pub fn load_linked(
     dir: &Path,
     names: impl IntoIterator<Item = String>,
+    packages: &[PathBuf],
 ) -> Result<Vec<LinkedAssembly>, String> {
     let mut linked: Vec<LinkedAssembly> = vec![];
     let mut paths = names
         .into_iter()
         .filter(|name| !is_network_path(name))
         .map(|name| dir.join(name))
+        .chain(packages.iter().cloned())
         .collect::<Vec<_>>();
     while let Some(path) = paths.pop() {
         check_links(&path).map_err(|e| io_error(&path, e))?;
