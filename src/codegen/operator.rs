@@ -24,6 +24,7 @@ use crate::syntax::ast::{Access, BinaryOpKind, Node, NodeKind, ShortCircuitOpKin
 use crate::syntax::token::Token;
 
 pub(super) fn gen_il_assign(token: &[Token], p: &Program, lhs: Node, rhs: Node) -> Result<RRType> {
+    let lhs = lhs.index_call().unwrap_or(lhs);
     let target = Target::new(p, &lhs, &rhs);
     match lhs.kind {
         NodeKind::Variable { obj } => {

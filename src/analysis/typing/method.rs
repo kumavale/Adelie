@@ -200,7 +200,18 @@ pub(super) fn typing_method(
     if !is_creating {
         check_init(p.at(token), &ty.get_type().auto_deref(), callee)?;
     }
-    // トレイトのメソッドは、`&self`の場合は、参照型の値でもアドレスを受け取る
+    declare_receiver(st, temporary, &ty, callee);
+    Ok(rettype)
+}
+
+/// トレイトのメソッドは、`&self`の場合は、参照型の値でもアドレスを受け取るので、メソッドの前にある`ty`型の値を入れる、
+/// `temporary`という名前の変数を宣言する
+pub(super) fn declare_receiver(
+    st: &RefCell<SymbolTable>,
+    temporary: Option<String>,
+    ty: &RRType,
+    callee: &CalleeCell,
+) {
     if let Some(name) = temporary
         && callee
             .borrow()
@@ -209,9 +220,8 @@ pub(super) fn typing_method(
         && Access::Reference.needs_address(&ty.get_type())
         && !Access::Receiver.needs_address(&ty.get_type())
     {
-        declare_temporary(st, name, &ty);
+        declare_temporary(st, name, ty);
     }
-    Ok(rettype)
 }
 
 /// `parent_ty`型の値の、メソッドの呼び出し
@@ -374,7 +384,7 @@ fn has_method(p: &Program, ty: &Type, ident: &str, scope: &[String]) -> bool {
 
 /// `candidates`のいずれかのメソッドの呼び出し
 #[allow(clippy::too_many_arguments)]
-fn typing_candidates(
+pub(super) fn typing_candidates(
     token: &[Token],
     st: &RefCell<SymbolTable>,
     p: &Program,

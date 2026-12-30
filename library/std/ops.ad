@@ -115,6 +115,60 @@ pub trait Not {
     fn not(self) -> Self;
 }
 
+/// Types whose values can be used with `x[index]`.
+///
+/// `x[index]` is the value that the returned reference points to. If there is more than one value in `[ ]`, they are
+/// passed as a tuple.
+///
+/// ```rust
+/// use std::ops::Index;
+///
+/// struct Grid { width: i32, cells: Vec<i32> }
+///
+/// impl Index<(i32, i32)> for Grid {
+///     type Output = i32;
+///     fn index(&self, (x, y): (i32, i32)) -> &i32 { &self.cells[y * self.width + x] }
+/// }
+///
+/// fn main() {
+///     let grid = Grid { width: 2, cells: Vec::from([1, 2, 3, 4]) };
+///     println!(grid[1, 0]);  // 2
+/// }
+/// ```
+pub trait Index<I> {
+    /// The type of `x[index]`.
+    type Output;
+
+    /// Returns the reference to the value of `index`. If there is no such value, it should `panic!`.
+    fn index(&self, index: I) -> &Self::Output;
+}
+
+/// Types whose values can be changed with `x[index]`, such as `x[index] = value` and `&mut x[index]`.
+///
+/// ```rust
+/// use std::ops::{Index, IndexMut};
+///
+/// struct Counter { counts: Vec<i32> }
+///
+/// impl Index<char> for Counter {
+///     type Output = i32;
+///     fn index(&self, c: char) -> &i32 { &self.counts[c as i32 - 'a' as i32] }
+/// }
+/// impl IndexMut<char> for Counter {
+///     fn index_mut(&mut self, c: char) -> &mut i32 { &mut self.counts[c as i32 - 'a' as i32] }
+/// }
+///
+/// fn main() {
+///     let mut counter = Counter { counts: Vec::from([0; 26]) };
+///     for c in "banana".chars() { counter[c] += 1; }
+///     println!(counter['a']);  // 3
+/// }
+/// ```
+pub trait IndexMut<I>: Index<I> {
+    /// Returns the reference to the value of `index`, which can be used to change it.
+    fn index_mut(&mut self, index: I) -> &mut Self::Output;
+}
+
 impl Add for i32 { fn add(self, other: i32) -> i32 { self + other } }
 impl Sub for i32 { fn sub(self, other: i32) -> i32 { self - other } }
 impl Mul for i32 { fn mul(self, other: i32) -> i32 { self * other } }

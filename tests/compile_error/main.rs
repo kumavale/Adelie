@@ -23,6 +23,7 @@ mod generic_traits;
 mod generics;
 mod import;
 mod include;
+mod index;
 mod inference;
 mod integer;
 mod interop;

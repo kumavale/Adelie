@@ -16,10 +16,11 @@ To compare the structs and enums that you define with `==`, calculate with `+`, 
 | [`Drop`](#drop)                                        | Do something when the value is not used anymore                                         | No             |
 | [`Send`](#send)                                        | Use the value on another thread                                                         | Not necessary  |
 | [`Add`, `Mul`, `BitAnd`, `Not` and so on](#operators)  | Calculate with operators such as `+`, `*`, `&` and `!`                                  | No             |
+| [`Index`, `IndexMut`](#indexing)                       | Use the elements with `x[i]`                                                            | No             |
 | [`Iterator`](iterator.md)                              | Take the values out one by one with `for`, and use `map` and so on                      | No             |
 | [`ToJson`, `FromJson`](../std/json.html)               | Convert to and from JSON                                                                | Yes            |
 
-Import the names of the operator traits, `Debug`, `Hash`, `ToJson` and `FromJson` before using them, as in `use std::ops::Add;`. This is not necessary to derive them. The other traits can be used without `use`.
+Import the names of the operator traits, `Index`, `IndexMut`, `Debug`, `Hash`, `ToJson` and `FromJson` before using them, as in `use std::ops::Add;`. This is not necessary to derive them. The other traits can be used without `use`.
 
 ## Deriving traits
 
@@ -437,6 +438,52 @@ fn main() {
     println!(b.lines.len());  // compile error
 }
 ```
+
+## Indexing
+
+If you implement `Index`, you can write `x[i]` for the type that you define. The type argument is the type of the index, and `Output` is the type of the element. If you write several indexes, as in `grid[x, y]`, they are passed as a tuple.
+
+To allow the elements to be changed, also implement `IndexMut`. It is used when you write `grid[x, y] = 1`, `grid[x, y] += 1`, `&mut grid[x, y]` and so on.
+
+```rust
+use std::ops::{Index, IndexMut};
+
+struct Grid { width: i32, cells: Vec<i32> }
+impl Index<(i32, i32)> for Grid {
+    type Output = i32;
+    fn index(&self, (x, y): (i32, i32)) -> &i32 { &self.cells[y * self.width + x] }
+}
+impl IndexMut<(i32, i32)> for Grid {
+    // The type of the result can also be written as `&mut i32`
+    fn index_mut(&mut self, (x, y): (i32, i32)) -> &mut Self::Output {
+        &mut self.cells[y * self.width + x]
+    }
+}
+fn main() {
+    let mut grid = Grid { width: 2, cells: Vec::from([1, 2, 3, 4]) };
+    println!(grid[1, 0]);  // 2
+    grid[1, 0] = 10;
+    grid[1, 0] += 5;
+    println!("{:?}", grid.cells);  // [1, 15, 3, 4]
+    grid[0];  // compile error
+}
+```
+
+The functions return a reference to the element. If there is no such element, `panic!`, or provide another method that returns an `Option`. One type can implement `Index` for several types of indexes, such as `Index<i32>` and `Index<string>`.
+
+`Vec`, arrays, [slices](data-types.md#slices) and the [other collections](data-types.md#other-collections) also implement `Index`, so you can write functions that receive any of them.
+
+```rust
+use std::ops::Index;
+
+fn first<L: Index<i32>>(list: &L) -> &L::Output { &list[0] }
+fn main() {
+    println!(first(&Vec::from([1, 2])));  // 1
+    println!(first(&["a", "b"]));  // a
+}
+```
+
+Ranges such as `x[1..<3]` cannot be used for the types that you define.
 
 ## Using them as bounds
 

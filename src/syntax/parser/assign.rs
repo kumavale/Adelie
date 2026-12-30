@@ -233,7 +233,9 @@ impl<'a> Parser<'a> {
             rhs = self.bind(rhs, &mut stmts);
         }
         let lhs = self.bind_operands(lhs, has_effects, &mut stmts);
-        let value = new_binary_op_node(kind, lhs.clone(), rhs, rhs_token);
+        // `grid[x, y] += 1`では、値を読む時と書き込む時に、別の関数を呼び出すので、複製したままにはしない
+        let old = self.bind_operands(lhs.clone(), false, &mut stmts);
+        let value = new_binary_op_node(kind, old, rhs, rhs_token);
         self.new_assign(lhs, value, stmts, &self.tokens[begin..self.idx])
     }
 

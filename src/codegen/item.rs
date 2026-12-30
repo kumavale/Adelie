@@ -4,6 +4,7 @@ use crate::analysis::borrow::check_borrows;
 use crate::analysis::flow::{Check, check_flow};
 use crate::analysis::object::expand_objects;
 use crate::analysis::typing::closure::closure_returns_unit;
+use crate::analysis::typing::index::choose_index_fns;
 use crate::analysis::typing::infer::infer_function;
 use crate::analysis::typing::try_op::Fallible;
 use crate::codegen::call::{push_il_call_runtime, push_il_static, report_result_type};
@@ -709,6 +710,8 @@ pub(super) fn check_function(program: &Program, func: &Function) -> Option<()> {
             );
         }
     }
+    result()?;
+    choose_index_fns(program, func);
     result()?;
     check_flow(program, func, Check::Move);
     check_borrows(program, func);

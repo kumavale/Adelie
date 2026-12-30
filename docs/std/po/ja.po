@@ -1436,6 +1436,7 @@ msgstr "'c'"
 #: src/builtin.md
 #: src/fmt.md
 #: src/iter.md
+#: src/ops.md
 #: src/random.md
 msgid "'a'"
 msgstr "'a'"
@@ -1622,6 +1623,7 @@ msgstr "\"Bob\""
 #: src/clone.md
 #: src/fs.md
 #: src/mem.md
+#: src/ops.md
 #: src/sync.md
 #: src/vec.md
 #: src/primitive/string.md
@@ -2360,8 +2362,8 @@ msgstr ""
 "    // c: 0 left\n"
 
 #: src/collections.md
-msgid "`queue[index]` refers to the value at `index`, which starts at 0. If `index` is out of range, it `panic!`s. To change a value, use [`modify`](#vecdequemodify)."
-msgstr "`queue[index]`は、`index`番目の値を指します。`index`は0から始まります。`index`が範囲外の場合は、`panic!`します。値を変更するには、[`modify`](#vecdequemodify)を使ってください。"
+msgid "`queue[index]` refers to the value at `index`, which starts at 0. If `index` is out of range, it `panic!`s."
+msgstr "`queue[index]`は、`index`番目の値を指します。`index`は0から始まります。`index`が範囲外の場合は、`panic!`します。"
 
 #: src/collections.md
 msgid "`VecDeque::new`"
@@ -5251,6 +5253,7 @@ msgstr "数値、`bool`、`char`、`string`と、.NETのほとんどの型は、
 
 #: src/marker.md
 #: src/mem.md
+#: src/ops.md
 #: src/vec.md
 #: src/primitive/string.md
 #: src/primitive/array.md
@@ -5746,6 +5749,22 @@ msgid "Types whose value can be inverted with `!`."
 msgstr "`!`で、値を反転できる型です。"
 
 #: src/ops.md
+msgid "[`Index`](#index)"
+msgstr "[`Index`](#index)"
+
+#: src/ops.md
+msgid "Types whose values can be used with `x[index]`."
+msgstr "値を`x[index]`と書いて使える型。"
+
+#: src/ops.md
+msgid "[`IndexMut`](#indexmut)"
+msgstr "[`IndexMut`](#indexmut)"
+
+#: src/ops.md
+msgid "Types whose values can be changed with `x[index]`, such as `x[index] = value` and `&mut x[index]`."
+msgstr "`x[index] = value`や`&mut x[index]`のように、`x[index]`の値を変更できる型。"
+
+#: src/ops.md
 msgid "[`Range`](#range)"
 msgstr "[`Range`](#range)"
 
@@ -5948,6 +5967,42 @@ msgstr "`Not::not`"
 #: src/ops.md
 msgid "Returns `!self`."
 msgstr "`!self`を返します。"
+
+#: src/ops.md
+msgid "`Index`"
+msgstr "`Index`"
+
+#: src/ops.md
+msgid "`x[index]` is the value that the returned reference points to. If there is more than one value in `[ ]`, they are passed as a tuple."
+msgstr "`x[index]`は、返した参照が指す値になります。`[ ]`に複数の値がある場合は、タプルとして渡します。"
+
+#: src/ops.md
+msgid "`Output`: The type of `x[index]`."
+msgstr "`Output`: `x[index]`の型。"
+
+#: src/ops.md
+msgid "`Index::index`"
+msgstr "`Index::index`"
+
+#: src/ops.md
+msgid "Returns the reference to the value of `index`. If there is no such value, it should `panic!`."
+msgstr "`index`の値への参照を返します。値がない場合は、`panic!`してください。"
+
+#: src/ops.md
+msgid "`IndexMut`"
+msgstr "`IndexMut`"
+
+#: src/ops.md
+msgid "\"banana\""
+msgstr "\"banana\""
+
+#: src/ops.md
+msgid "`IndexMut::index_mut`"
+msgstr "`IndexMut::index_mut`"
+
+#: src/ops.md
+msgid "Returns the reference to the value of `index`, which can be used to change it."
+msgstr "`index`の値への、変更できる参照を返します。"
 
 #: src/ops.md
 msgid "`Range`"

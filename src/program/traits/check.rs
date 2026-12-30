@@ -109,6 +109,16 @@ impl<'a> Program<'a> {
                 "implement the trait for the type of the other value, and write that value on the left of the operator",
             );
         }
+        let of_std = StdTrait::from_type(&tr.ty());
+        if matches!(of_std, Some(StdTrait::Index | StdTrait::IndexMut))
+            && self.has_builtin_index(&self_ty)
+            && !is_std(&im.scope)
+        {
+            return e0000(
+                at,
+                &format!("cannot change the meaning of `[ ]` of `{self_ty}`"),
+            );
+        }
         // 対象の型か、トレイトの型引数か、`I: Iterator<Item = T>`のような条件から決まる型引数
         let mut args = vec![None; im.generics.len()];
         let of_trait = im.of_trait.get_type();

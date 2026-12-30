@@ -436,7 +436,16 @@ impl<'a> Parser<'a> {
         let start = if self.is_range_operator() {
             None
         } else {
-            let idx = self.parse_expr_before_range();
+            let start = self.idx;
+            let mut idx = self.parse_expr_before_range();
+            if self.check(TokenKind::Comma) {
+                // `grid[x, y]`は、`grid[(x, y)]`と同じ
+                let mut items = vec![idx];
+                while self.eat(TokenKind::Comma) {
+                    items.push(self.parse_expr());
+                }
+                idx = new_tuple_node(items, &self.tokens[start..self.idx]);
+            }
             if !self.is_range_operator() {
                 self.expect(TokenKind::CloseDelim(Delimiter::Bracket));
                 return new_array_ref_node(node, idx, &self.tokens[begin..self.idx]);

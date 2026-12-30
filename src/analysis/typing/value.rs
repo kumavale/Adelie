@@ -5,11 +5,8 @@ use crate::analysis::typing::call::{
     check_as_fn, report_vec_method, specify_type_args, typing_args,
 };
 use crate::analysis::typing::field::find_constructor;
-use crate::analysis::typing::infer::{
-    check_known, push_projection, type_inference, type_inference_both,
-};
-use crate::analysis::typing::method::{MethodName, typing_method_call};
-use crate::analysis::typing::{declare_temporary, typing, typing_into};
+use crate::analysis::typing::infer::{check_known, push_projection, type_inference_both};
+use crate::analysis::typing::{typing, typing_into};
 use crate::error::{ArgCount, Result, e0000, e0007, e0012, e0029};
 use crate::program::callee::{Callee, CalleeCell};
 use crate::program::class::LangType;
@@ -17,10 +14,9 @@ use crate::program::member::Callable;
 use crate::program::object::{Object, SymbolTable};
 use crate::program::resolve::suggest::NameUse;
 use crate::program::resolve::{Def, NameKind, wrong_arity};
-use crate::program::types::{ArrayLen, MAX_FN_PARAMS, Numeric, RRType, Type};
+use crate::program::types::{ArrayLen, MAX_FN_PARAMS, RRType, Type};
 use crate::program::{Declaration, Program};
-use crate::standard::is_std;
-use crate::syntax::ast::{Access, Args, INDEX_METHOD, Node, NodeKind, Path, PathValue};
+use crate::syntax::ast::{Access, Args, Node, Path, PathValue};
 use crate::syntax::token::{Delimiter, Token};
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -279,86 +275,6 @@ pub(super) fn typing_repeat(
     let value_ty = typing_into(value, st, p, &ty)?;
     type_inference_both(p, &ty, &value_ty);
     Ok(RRType::new(Type::Array(ty, Some(len))))
-}
-
-/// `x[i]`で使う`index`がある、標準ライブラリの型か
-fn has_index(p: &Program, ty: &Type) -> bool {
-    matches!(ty, Type::Class(_, None, path, ..) if is_std(path))
-        && p.find_methods(&RRType::new(ty.clone()), INDEX_METHOD, &[])
-            .is_ok_and(|methods| !methods.is_empty())
-}
-
-pub(super) fn typing_array_ref(
-    token: &[Token],
-    st: &RefCell<SymbolTable>,
-    p: &Program,
-    expr: Node,
-    idx: Node,
-    callee: &CalleeCell,
-) -> Result<RRType> {
-    let ty = typing(expr, st, p, Access::Receiver)?
-        .get_type()
-        .auto_deref();
-    if has_index(p, &ty) {
-        let method = MethodName {
-            ident: INDEX_METHOD,
-            generics: None,
-            scope: &[],
-        };
-        let ty = RRType::new(ty);
-        let ty = typing_method_call(token, st, p, ty, method, vec![idx].into(), callee)?;
-        // `*x.index(i)`の、`x.index(i)`の値の分
-        let name = p.next_temporary();
-        if Access::Receiver.needs_address(&ty.get_type()) {
-            declare_temporary(st, name, &ty);
-        }
-        let Type::Ptr(_, ty) = ty.get_type() else {
-            unreachable!()
-        };
-        return Ok(ty);
-    }
-
-    let Some(item_ty) = ty.element() else {
-        check_known(p.at(token), &ty)?;
-        e0000(
-            p.at(token),
-            &format!("cannot index into a value of type `{ty}`"),
-        );
-        return Err(());
-    };
-    let idx_token = idx.token;
-    let constant = match idx.kind {
-        NodeKind::Integer { num, .. } => Some(num),
-        _ => None,
-    };
-    let idx_ty = typing(idx, st, p, Access::Value)?;
-    type_inference(p, &RRType::new(Type::Numeric(Numeric::I32)), &idx_ty);
-    if !Type::Numeric(Numeric::I32).accepts(&idx_ty.get_type()) {
-        e0012(
-            p.at(idx_token),
-            &Type::Numeric(Numeric::I32),
-            &idx_ty.get_type(),
-        );
-        if matches!(
-            idx_ty.get_type(),
-            Type::Class(_, None, path, name, ..) if is_std(&path) && name.starts_with("Range")
-        ) {
-            p.at(idx_token)
-                .help("write the range in `[ ]`, such as `&v[a..<b]`, or use `get_range`");
-        }
-        return Err(());
-    }
-    if let (Type::Array(_, Some(len)), Some(index)) = (&ty, constant)
-        && let len = len.get()
-        && !(0..len as i128).contains(&index)
-    {
-        e0000(
-            p.at(idx_token),
-            &format!("index out of bounds: the length is {len}, but the index is {index}"),
-        );
-        return Err(());
-    }
-    Ok(item_ty)
 }
 
 pub(super) fn typing_path(

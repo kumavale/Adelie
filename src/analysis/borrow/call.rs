@@ -7,11 +7,11 @@ use crate::analysis::borrow::{Argument, Local, LocalId, Place, Segment, Step};
 use crate::analysis::flow::describe_place;
 use crate::analysis::node_type::type_of;
 use crate::program::callee::{Callee, CalleeCell};
-use crate::program::member::VEC_METHODS;
+use crate::program::member::takes_mut_self;
 use crate::program::types::{RRType, RefKind, Type, TypeParam};
 use crate::syntax::ast::{Node, UnaryOpKind};
 use crate::syntax::builder::new_unary_op_node;
-use crate::syntax::token::Token;
+use crate::syntax::token::{Delimiter, Token, TokenKind};
 
 /// 関数に渡す式
 pub(super) struct Passed<'t> {
@@ -50,11 +50,6 @@ impl<'t> Passed<'t> {
 /// 場所を表す式の書き方
 pub(super) fn describe(node: &Node) -> Option<String> {
     node.denotes_place().then(|| describe_place(node))
-}
-
-/// 中身がコンパイラにある、`Vec`を変更するメソッドか
-fn is_builtin_mut(ident: &str) -> bool {
-    ident == "push" || VEC_METHODS.contains(&ident)
 }
 
 impl<'t> Lowering<'_, '_, 't> {
@@ -266,9 +261,7 @@ impl<'t> Lowering<'_, '_, 't> {
             return self.call_value(token, expr, args, callee);
         }
         let receiver_ty = type_of(self.p, expr).map(Type::auto_deref);
-        let takes_mut_self = found
-            .as_ref()
-            .map_or(is_builtin_mut(ident), |callee| callee.takes_mut_self);
+        let takes_mut_self = takes_mut_self(ident, found.as_ref());
         let takes_value = found
             .as_ref()
             .is_some_and(|callee| callee.self_value.is_some());
@@ -329,7 +322,7 @@ impl<'t> Lowering<'_, '_, 't> {
             RefKind::Mut,
             RRType::new(Type::Vec(RRType::new(item.clone()))),
         ));
-        let result = receiver_ty.filter(|_| is_builtin_mut(ident));
+        let result = receiver_ty.filter(|_| takes_mut_self);
         let declaration = Declaration::new(self.p);
         self.finish_call(token, passed, result, Some((declaration, item)))
     }
@@ -343,7 +336,13 @@ impl<'t> Lowering<'_, '_, 't> {
         token: &'t [Token],
     ) -> LocalId {
         if kind == RefKind::Mut {
-            let action = format!("call `{ident}` that takes `&mut self`");
+            let is_index = matches!(token, [token, ..] if token.kind == TokenKind::OpenDelim(Delimiter::Bracket));
+            let action = if is_index {
+                // `grid[x, y] = 1`など
+                "change this value".to_string()
+            } else {
+                format!("call `{ident}` that takes `&mut self`")
+            };
             self.check_mutable(&place, &action, token);
         }
         self.borrow(place, ty, kind, token)

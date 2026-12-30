@@ -3,7 +3,7 @@
 use crate::cmp::Ordering;
 use crate::iter::Rev;
 use crate::rt;
-use crate::ops::Bounds;
+use crate::ops::{Bounds, Index, IndexMut};
 use crate::slice::{self, Chunks, Iter, Slice, Windows};
 
 /// Values of the same type in a row. The values can be added and removed.
@@ -263,6 +263,15 @@ impl<T: Display> Vec<T> {
     /// println!(Vec::from([1, 2, 3]).join(", "));  // 1, 2, 3
     /// ```
     pub fn join(&self, separator: string) -> string { Slice::of_vec(self).join(separator) }
+}
+
+impl<T> Index<i32> for Vec<T> {
+    type Output = T;
+    fn index(&self, index: i32) -> &T { &self[index] }
+}
+
+impl<T> IndexMut<i32> for Vec<T> {
+    fn index_mut(&mut self, index: i32) -> &mut T { &mut self[index] }
 }
 
 /// The iterator created by [`Vec::into_iter`](#vecinto_iter), and [`Vec::iter`](#veciter) if the values are `Copy`.

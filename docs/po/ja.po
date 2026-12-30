@@ -714,6 +714,10 @@ msgid "The result of an [operator](standard-trait.md#operators) such as `+` alwa
 msgstr "`+`などの[演算子](standard-trait.md#演算子)の結果は、必ず左辺と同じ型になります。トレイトに`Output`はありません。`+=`のためのトレイトもなく、`+`と同じ`Add`を使います。`&`、`|`、`^`は、`bool`には使えません。"
 
 #: src/syntax/syntax.md
+msgid "Several values can be written in `[ ]`, as in `grid[x, y]`. They are passed to [`Index`](standard-trait.md#indexing) as a tuple."
+msgstr "`grid[x, y]`のように、`[ ]`に複数の値を書けます。[`Index`](standard-trait.md#添字)には、タプルとして渡します。"
+
+#: src/syntax/syntax.md
 msgid "In [patterns](pattern.md), names that start with an uppercase letter are variants of enums or constants, and names that start with a lowercase letter are variables. A pattern that is never used is an error."
 msgstr "[パターン](pattern.md)では、大文字で始まる名前は列挙型の値か定数、小文字で始まる名前は変数になります。使われることのないパターンはエラーになります。"
 
@@ -5136,6 +5140,14 @@ msgid "Calculate with operators such as `+`, `*`, `&` and `!`"
 msgstr "`+`、`*`、`&`、`!`などの演算子で計算する"
 
 #: src/syntax/standard-trait.md
+msgid "[`Index`, `IndexMut`](#indexing)"
+msgstr "[`Index`、`IndexMut`](#添字)"
+
+#: src/syntax/standard-trait.md
+msgid "Use the elements with `x[i]`"
+msgstr "`x[i]`で要素を使う"
+
+#: src/syntax/standard-trait.md
 msgid "Show the value with `println!` and so on, and convert it to a string with `to_string()`"
 msgstr "`println!`などで表示する、`to_string()`で文字列にする"
 
@@ -5180,8 +5192,8 @@ msgid "Convert to and from JSON"
 msgstr "JSONとの変換"
 
 #: src/syntax/standard-trait.md
-msgid "Import the names of the operator traits, `Debug`, `Hash`, `ToJson` and `FromJson` before using them, as in `use std::ops::Add;`. This is not necessary to derive them. The other traits can be used without `use`."
-msgstr "演算子のトレイトと、`Debug`、`Hash`、`ToJson`、`FromJson`は、`use std::ops::Add;`のように取り込んでから使います。`derive`する場合は必要ありません。他のトレイトは、`use`しなくても使えます。"
+msgid "Import the names of the operator traits, `Index`, `IndexMut`, `Debug`, `Hash`, `ToJson` and `FromJson` before using them, as in `use std::ops::Add;`. This is not necessary to derive them. The other traits can be used without `use`."
+msgstr "演算子のトレイトと、`Index`、`IndexMut`、`Debug`、`Hash`、`ToJson`、`FromJson`は、`use std::ops::Add;`のように取り込んでから使います。`derive`する場合は必要ありません。他のトレイトは、`use`しなくても使えます。"
 
 #: src/syntax/standard-trait.md
 msgid "Deriving traits"
@@ -5684,6 +5696,38 @@ msgstr "演算子で計算すると、値は[移動](ownership.md)します。�
 #: src/syntax/standard-trait.md
 msgid "\"start\""
 msgstr "\"start\""
+
+#: src/syntax/standard-trait.md
+msgid "Indexing"
+msgstr "添字"
+
+#: src/syntax/standard-trait.md
+msgid "If you implement `Index`, you can write `x[i]` for the type that you define. The type argument is the type of the index, and `Output` is the type of the element. If you write several indexes, as in `grid[x, y]`, they are passed as a tuple."
+msgstr "`Index`を実装すると、自分で定義した型でも、`x[i]`と書けます。型引数は添字の型、`Output`は要素の型です。`grid[x, y]`のように複数の添字を書くと、タプルとして渡します。"
+
+#: src/syntax/standard-trait.md
+msgid "To allow the elements to be changed, also implement `IndexMut`. It is used when you write `grid[x, y] = 1`, `grid[x, y] += 1`, `&mut grid[x, y]` and so on."
+msgstr "要素を変更できるようにするには、`IndexMut`も実装します。`grid[x, y] = 1`、`grid[x, y] += 1`、`&mut grid[x, y]`などと書いた場合に使われます。"
+
+#: src/syntax/standard-trait.md
+msgid "// The type of the result can also be written as `&mut i32`\n"
+msgstr "// 戻り値の型は、`&mut i32`とも書ける\n"
+
+#: src/syntax/standard-trait.md
+msgid "// [1, 15, 3, 4]\n"
+msgstr "// [1, 15, 3, 4]\n"
+
+#: src/syntax/standard-trait.md
+msgid "The functions return a reference to the element. If there is no such element, `panic!`, or provide another method that returns an `Option`. One type can implement `Index` for several types of indexes, such as `Index<i32>` and `Index<string>`."
+msgstr "関数は、要素への参照を返します。要素がない場合は、`panic!`してください。`Option`を返す別のメソッドを用意することもできます。1つの型に、`Index<i32>`と`Index<string>`のように、複数の型の添字の`Index`を実装できます。"
+
+#: src/syntax/standard-trait.md
+msgid "`Vec`, arrays, [slices](data-types.md#slices) and the [other collections](data-types.md#other-collections) also implement `Index`, so you can write functions that receive any of them."
+msgstr "`Vec`、配列、[スライス](data-types.md#スライス)、[その他のコレクション](data-types.md#その他のコレクション)も`Index`を実装しているので、どれでも受け取れる関数を書けます。"
+
+#: src/syntax/standard-trait.md
+msgid "Ranges such as `x[1..<3]` cannot be used for the types that you define."
+msgstr "自分で定義した型では、`x[1..<3]`のような範囲は使えません。"
 
 #: src/syntax/standard-trait.md
 msgid "Using them as bounds"

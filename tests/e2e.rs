@@ -96,6 +96,7 @@ e2e_tests! {
     let_else,
     let_pattern,
     #[cfg_attr(not(windows), ignore = "Windows Forms is only available on Windows")]
+    index,
     inheritance,
     integer,
     library,

@@ -12,6 +12,7 @@ The syntax of Adelie is based on Rust. The main differences from Rust are as fol
 - Integer calculations do not `panic!` when they overflow. Use [`checked_add`](data-types.md#integer-types) and so on where it can happen.
 - The only traits for comparison are [`Eq` and `Ord`](standard-trait.md#eq-and-ord). There are no `PartialEq` and `PartialOrd`.
 - The result of an [operator](standard-trait.md#operators) such as `+` always has the same type as the left operand. The traits do not have `Output`, and there are no traits for `+=`, which uses the same `Add` as `+`. `&`, `|` and `^` cannot be used with `bool`.
+- Several values can be written in `[ ]`, as in `grid[x, y]`. They are passed to [`Index`](standard-trait.md#indexing) as a tuple.
 - In [patterns](pattern.md), names that start with an uppercase letter are variants of enums or constants, and names that start with a lowercase letter are variables. A pattern that is never used is an error.
 - [`[a, .., b]`](pattern.md#arrays-and-vec) matches not only an array but also a `Vec`. `[a, rest @ ..]` can only be used when you match a reference, and the type of `rest` is a [slice](data-types.md#slices).
 - [Slices](data-types.md#slices) are written with the same ranges, as in `&v[1..<3]` and `&v[1..]`. They cannot be changed, so there is no `&mut [T]`. If the branches of `if` and so on are `&Vec<T>` and `&[T; N]`, the result is `&[T]`.

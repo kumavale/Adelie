@@ -43,6 +43,8 @@ pub enum StdTrait {
     From,
     FromJson,
     Hash,
+    Index,
+    IndexMut,
     Iterator,
     Mul,
     Neg,
@@ -58,7 +60,7 @@ pub enum StdTrait {
 }
 
 impl StdTrait {
-    const ALL: [StdTrait; 28] = [
+    const ALL: [StdTrait; 30] = [
         StdTrait::Add,
         StdTrait::BitAnd,
         StdTrait::BitOr,
@@ -75,6 +77,8 @@ impl StdTrait {
         StdTrait::From,
         StdTrait::FromJson,
         StdTrait::Hash,
+        StdTrait::Index,
+        StdTrait::IndexMut,
         StdTrait::Iterator,
         StdTrait::Mul,
         StdTrait::Neg,
@@ -108,6 +112,8 @@ impl StdTrait {
             StdTrait::From => ("convert", "From"),
             StdTrait::FromJson => ("json", "FromJson"),
             StdTrait::Hash => ("hash", "Hash"),
+            StdTrait::Index => ("ops", "Index"),
+            StdTrait::IndexMut => ("ops", "IndexMut"),
             StdTrait::Iterator => ("iter", "Iterator"),
             StdTrait::Mul => ("ops", "Mul"),
             StdTrait::Neg => ("ops", "Neg"),
@@ -180,7 +186,8 @@ impl StdTrait {
 
     /// 演算子で値を計算するためのトレイトか
     pub fn is_operator(self) -> bool {
-        self.location().0 == "ops" && self != StdTrait::Drop
+        let others = [StdTrait::Drop, StdTrait::Index, StdTrait::IndexMut];
+        self.location().0 == "ops" && !others.contains(&self)
     }
 
     /// 値を計算するための演算子。`-a`と`a - b`は、同じ書き方になる

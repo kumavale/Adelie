@@ -10,7 +10,7 @@ use crate::program::resolve::{Def, wrong_arity};
 use crate::program::traits::StdTrait;
 use crate::program::types::{Numeric, RRType, Type, TypeArgs, TypeParam};
 use crate::standard::is_std;
-use crate::syntax::ast::Path as ItemPath;
+use crate::syntax::ast::{INDEX_METHOD, Path as ItemPath};
 use crate::syntax::token::Token;
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -68,6 +68,13 @@ fn tuple_fields(types: &[RRType]) -> Vec<Rc<RefCell<Object>>> {
         })
     });
     fields.collect()
+}
+
+/// `x.ident(..)`が、`x`の値を変更できるか。`callee`は、呼び出す関数。中身がコンパイラにある場合は`None`
+pub fn takes_mut_self(ident: &str, callee: Option<&Callee>) -> bool {
+    callee.map_or(ident == "push" || VEC_METHODS.contains(&ident), |callee| {
+        callee.takes_mut_self
+    })
 }
 
 /// 配列か`Vec`か`&[T]`の`ty`型の値の、パターンで調べる`count`個の要素
@@ -161,6 +168,17 @@ impl<'a> Program<'a> {
             let owner = func.extends.clone().unwrap_or_else(|| ty.clone());
             Callee::new(&func, Some(owner))
         })
+    }
+
+    /// `ty`型の値の`x[i]`の意味が、言語か標準ライブラリで決まっているか。`Index`を実装しても変わらない
+    pub fn has_builtin_index(&self, ty: &Type) -> bool {
+        match ty {
+            Type::Vec(_) | Type::Array(..) => true,
+            Type::Class(_, None, path, ..) if is_std(path) => {
+                self.find_own_method(ty, INDEX_METHOD).is_some()
+            }
+            _ => false,
+        }
     }
 
     /// `receiver`型の値で呼び出せる、`ident`という名前のメソッド。`impl`、.NETのライブラリ、`scope`で使えるトレイトの順番に探す。
