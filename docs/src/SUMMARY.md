@@ -7,6 +7,7 @@
 - [Getting started](getting-started/getting-started.md)
     - [Installation](getting-started/installation.md)
     - [Compiling and running](getting-started/compile-and-run.md)
+    - [Packages](getting-started/packages.md)
 
 ## Syntax
 

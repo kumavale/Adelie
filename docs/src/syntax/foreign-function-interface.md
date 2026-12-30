@@ -1,6 +1,6 @@
 # External dlls
 
-With `#[link]`, you can also use managed dlls that are not included in the .NET SDK.
+With `#[link]`, you can also use managed dlls that are not included in the .NET SDK. To use the libraries that are published on NuGet, write them as [packages](../getting-started/packages.md) instead.
 
 The following C# library is used as an example.
 

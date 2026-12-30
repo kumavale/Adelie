@@ -36,6 +36,11 @@ msgid "Compiling and running"
 msgstr "コンパイルと実行"
 
 #: src/SUMMARY.md
+#: src/getting-started/packages.md
+msgid "Packages"
+msgstr "パッケージ"
+
+#: src/SUMMARY.md
 #: src/syntax/syntax.md
 msgid "Syntax"
 msgstr "構文"
@@ -454,8 +459,8 @@ msgid "The exit code is the same as the one of the program. If there is a compil
 msgstr "終了コードは、実行したプログラムと同じになります。コンパイルエラーがある場合は、実行しません。"
 
 #: src/getting-started/compile-and-run.md
-msgid "Even if the program is split into several files, specify only the first one. The other files are loaded with [`mod`](../syntax/module.md)."
-msgstr "プログラムを複数のファイルに分けた場合も、指定するのは最初のファイルだけです。残りのファイルは[`mod`](../syntax/module.md)で読み込みます。"
+msgid "Even if the program is split into several files, specify only the first one. The other files are loaded with [`mod`](../syntax/module.md). It can also be [omitted](packages.md#omitting-the-file) by creating `adelie.toml`."
+msgstr "プログラムを複数のファイルに分けた場合も、指定するのは最初のファイルだけです。残りのファイルは[`mod`](../syntax/module.md)で読み込みます。`adelie.toml`を作ると、最初のファイルも[省略](packages.md#ファイルの省略)できます。"
 
 #: src/getting-started/compile-and-run.md
 msgid "Compiling"
@@ -466,8 +471,8 @@ msgid "`adelie build` only compiles the program, and creates a single executable
 msgstr "`adelie build`は、コンパイルだけをして、実行ファイルを1つ作ります。"
 
 #: src/getting-started/compile-and-run.md
-msgid "`main.exe` (`main` on systems other than Windows) is created in the same directory as the specified file. Everything needed to run it is embedded except the .NET runtime, so it still runs if you move only this file. The [dlls specified with `#[link]`](../syntax/foreign-function-interface.md) are not embedded but copied next to it, so move them together."
-msgstr "指定したファイルと同じディレクトリに、`main.exe`(Windows以外では`main`)が作られます。実行に必要なものは、.NETのランタイム以外は全て埋め込まれているので、このファイルだけを移動しても実行できます。[`#[link]`で指定したdll](../syntax/foreign-function-interface.md)は埋め込まれずに隣にコピーされるので、一緒に移動してください。"
+msgid "`main.exe` (`main` on systems other than Windows) is created in the same directory as the specified file. Everything needed to run it is embedded except the .NET runtime, so it still runs if you move only this file. The dlls of the [packages](packages.md) and the ones [specified with `#[link]`](../syntax/foreign-function-interface.md) are not embedded but copied next to it, so move them together."
+msgstr "指定したファイルと同じディレクトリに、`main.exe`(Windows以外では`main`)が作られます。実行に必要なものは、.NETのランタイム以外は全て埋め込まれているので、このファイルだけを移動しても実行できます。[パッケージ](packages.md)のdllと[`#[link]`で指定したdll](../syntax/foreign-function-interface.md)は埋め込まれずに隣にコピーされるので、一緒に移動してください。"
 
 #: src/getting-started/compile-and-run.md
 msgid "To run it on another computer, the following conditions must be met."
@@ -512,6 +517,10 @@ msgstr "実行ファイルには、[`include_str!`](../std/builtin.html#include_
 #: src/getting-started/compile-and-run.md
 msgid "The [dlls specified with `#[link]`](../syntax/foreign-function-interface.md) are separate from the executable file."
 msgstr "[`#[link]`で指定したdll](../syntax/foreign-function-interface.md)は、実行ファイルとは別のファイルになります。"
+
+#: src/getting-started/compile-and-run.md
+msgid "The licenses of the [packages](packages.md#licenses) are written to `main.licenses.txt`."
+msgstr "[パッケージのライセンス](packages.md#ライセンス)は、`main.licenses.txt`に出力されます。"
 
 #: src/getting-started/compile-and-run.md
 msgid "Creating a dll"
@@ -729,6 +738,42 @@ msgstr "`adelie run`では、オプションはファイルより前に書きま
 #: src/getting-started/compile-and-run.md
 msgid "With `--color auto`, the messages are colored only when they are shown in a terminal. If the environment variable `NO_COLOR` is set, they are not colored."
 msgstr "`--color auto`では、メッセージを端末に表示する場合だけ、色を付けます。環境変数`NO_COLOR`を設定すると、色を付けません。"
+
+#: src/getting-started/packages.md
+msgid "Programs can use the .NET packages of [NuGet](https://www.nuget.org/)."
+msgstr "[NuGet](https://www.nuget.org/)にある.NETのパッケージを使えます。"
+
+#: src/getting-started/packages.md
+msgid "Using a package"
+msgstr "パッケージの使い方"
+
+#: src/getting-started/packages.md
+msgid "Create `adelie.toml` in the same directory as the first file, and write the names and the versions of the packages in `[dependencies]`."
+msgstr "最初のファイルと同じディレクトリに`adelie.toml`を作り、`[dependencies]`にパッケージの名前とバージョンを書きます。"
+
+#: src/getting-started/packages.md
+msgid ""
+"```toml\n"
+"[dependencies]\n"
+"\"Newtonsoft.Json\" = \"13.0.3\"\n"
+"```"
+msgstr ""
+"```toml\n"
+"[dependencies]\n"
+"\"Newtonsoft.Json\" = \"13.0.3\"\n"
+"```"
+
+#: src/getting-started/packages.md
+msgid "Then run `adelie fetch` to download them."
+msgstr "次に、`adelie fetch`を実行してダウンロードします。"
+
+#: src/getting-started/packages.md
+msgid "The types in the packages are used in the same way as the [.NET libraries](../syntax/dotnet-library.md)."
+msgstr "パッケージの型は、[.NETのライブラリ](../syntax/dotnet-library.md)と同じように使えます。"
+
+#: src/getting-started/packages.md
+msgid "r#\"{ \"name\": \"Adelie\" }\"#"
+msgstr "r#\"{ \"name\": \"Adelie\" }\"#"
 
 #: src/syntax/syntax.md
 msgid "The syntax of Adelie is based on Rust. The main differences from Rust are as follows."
@@ -1679,10 +1724,121 @@ msgstr "\"name = Taro \""
 msgid "\"=\""
 msgstr "\"=\""
 
+#: src/getting-started/packages.md
 #: src/syntax/data-types.md
 #: src/syntax/pattern.md
 msgid "\"name\""
 msgstr "\"name\""
+
+#: src/getting-started/packages.md
+msgid "// Adelie\n"
+msgstr "// Adelie\n"
+
+#: src/getting-started/packages.md
+msgid "`adelie fetch` is the only command that uses the network. The other commands use the downloaded packages, and show an error if `adelie fetch` has to be run again"
+msgstr "ネットワークを使うコマンドは、`adelie fetch`だけです。他のコマンドは、ダウンロードしたパッケージを使い、もう一度`adelie fetch`を実行する必要がある場合はエラーを表示します"
+
+#: src/getting-started/packages.md
+msgid "The code in the packages is not executed until the program runs. The commands that some packages contain for the build are ignored"
+msgstr "パッケージのコードは、プログラムを実行するまで動きません。ビルドの時に実行するコマンドが入っているパッケージもありますが、無視します"
+
+#: src/getting-started/packages.md
+msgid "Only `adelie.toml` in the same directory as the first file is used. The ones in the parent directories are ignored"
+msgstr "最初のファイルと同じディレクトリの`adelie.toml`だけを使います。親のディレクトリにあるものは無視します"
+
+#: src/getting-started/packages.md
+msgid "Versions"
+msgstr "バージョン"
+
+#: src/getting-started/packages.md
+msgid "Write the exact version. Newer versions are not used automatically."
+msgstr "正確なバージョンを書きます。新しいバージョンが自動で使われることはありません。"
+
+#: src/getting-started/packages.md
+msgid "The packages that a package uses are also downloaded. If they need different versions of the same package, the newest one of those is used. If it is newer than the one written in `adelie.toml`, `adelie fetch` shows an error, so write the newer version."
+msgstr "パッケージが使っている別のパッケージも、ダウンロードします。同じパッケージの違うバージョンが必要な場合は、その中で最も新しいものを使います。`adelie.toml`に書いたものより新しいバージョンが必要な場合は、`adelie fetch`がエラーを表示するので、新しいバージョンに書き換えてください。"
+
+#: src/getting-started/packages.md
+msgid "`adelie fetch` writes the versions and the hashes of all packages to `adelie.lock`. Add it to the repository of your program. If the content of a package is different from the hash, for example because it was replaced after you started to use it, an error is shown."
+msgstr "`adelie fetch`は、全てのパッケージのバージョンとハッシュを`adelie.lock`に書き込みます。このファイルも、プログラムのリポジトリに入れてください。使い始めた後に別の内容に置き換えられた場合など、パッケージの内容がハッシュと違う場合は、エラーを表示します。"
+
+#: src/getting-started/packages.md
+msgid "Licenses"
+msgstr "ライセンス"
+
+#: src/getting-started/packages.md
+msgid "Many licenses require that you include the copyright notice and the license when you distribute the program. If the program uses packages, `adelie build` writes them to `main.licenses.txt` next to the executable file. Distribute it together with the program and the dlls of the packages, and check that you follow the licenses."
+msgstr "多くのライセンスは、プログラムを配布する時に、著作権表示とライセンスを付けることを求めています。パッケージを使っている場合、`adelie build`は、それらを実行ファイルの隣の`main.licenses.txt`に出力します。プログラムとパッケージのdllと一緒に配布し、ライセンスを守っているかを確認してください。"
+
+#: src/getting-started/packages.md
+msgid "`adelie fetch` shows the license of each package. It also shows a warning if the author of a package has not specified the license, because you may not be allowed to distribute it."
+msgstr "`adelie fetch`は、それぞれのパッケージのライセンスを表示します。作者がライセンスを書いていないパッケージは、配布を許可されていないかもしれないので、警告も表示します。"
+
+#: src/getting-started/packages.md
+msgid "Omitting the file"
+msgstr "ファイルの省略"
+
+#: src/getting-started/packages.md
+msgid "In the directory that contains `adelie.toml`, the first file can be omitted. It is `main.ad`, unless another name is specified with `main`."
+msgstr "`adelie.toml`があるディレクトリでは、最初のファイルを省略できます。省略すると`main.ad`になり、別の名前にする場合は`main`に書きます。"
+
+#: src/getting-started/packages.md
+msgid ""
+"```toml\n"
+"[package]\n"
+"main = \"app.ad\"\n"
+"```"
+msgstr ""
+"```toml\n"
+"[package]\n"
+"main = \"app.ad\"\n"
+"```"
+
+#: src/getting-started/packages.md
+msgid "To pass arguments to the program, write them after `--`. The filter of `adelie test` is also written after it."
+msgstr "プログラムに引数を渡す場合は、`--`の後ろに書きます。`adelie test`で実行するテストの絞り込みも、同じように書きます。"
+
+#: src/getting-started/packages.md
+msgid "Packages that cannot be used"
+msgstr "使えないパッケージ"
+
+#: src/getting-started/packages.md
+msgid "`adelie fetch` shows an error for the following packages."
+msgstr "次のパッケージは、`adelie fetch`がエラーを表示します。"
+
+#: src/getting-started/packages.md
+msgid "The ones that do not support .NET 10, which is the oldest version that Adelie supports, or that are only for Windows"
+msgstr "Adelieが対応している最も古いバージョンの.NET 10に対応していないものと、Windows専用のもの"
+
+#: src/getting-started/packages.md
+msgid "The ones that contain different files for each OS, such as SQLite"
+msgstr "SQLiteなど、OSごとに違うファイルが入っているもの"
+
+#: src/getting-started/packages.md
+msgid "The ones that require ASP.NET Core"
+msgstr "ASP.NET Coreが必要なもの"
+
+#: src/getting-started/packages.md
+msgid "If a package is only for the .NET Framework, a warning is shown, because it may not work. If a package contains messages in several languages, only the ones in its default language are used."
+msgstr ".NET Framework専用のパッケージは、動かないことがあるので、警告を表示します。いくつかの言語のメッセージが入っているパッケージでは、既定の言語のものだけを使います。"
+
+#: src/getting-started/packages.md
+msgid "Other sources"
+msgstr "他の配布元"
+
+#: src/getting-started/packages.md
+msgid "The packages are downloaded from the sources in the settings of NuGet for the user, which are only nuget.org by default. To add another one, such as the server of your company, use the `dotnet` command. `nuget.config` in the directory of the program is ignored."
+msgstr "パッケージは、利用者のNuGetの設定にある配布元からダウンロードします。初めはnuget.orgだけになっています。会社のサーバーなどを追加するには、`dotnet`コマンドを使います。プログラムのディレクトリにある`nuget.config`は無視します。"
+
+#: src/getting-started/packages.md
+msgid ""
+"```\n"
+"$ dotnet nuget add source https://example.com/index.json\n"
+"```"
+msgstr ""
+"```\n"
+"$ dotnet nuget add source https://example.com/index.json\n"
+"```"
 
 #: src/syntax/data-types.md
 msgid "See [`string`](../std/primitive/string.html) for the methods you can use."
@@ -7522,8 +7678,8 @@ msgid "Programs that use Windows Forms run only on Windows."
 msgstr "Windows Formsを使うプログラムは、Windowsでのみ動作します。"
 
 #: src/syntax/foreign-function-interface.md
-msgid "With `#[link]`, you can also use managed dlls that are not included in the .NET SDK."
-msgstr "`#[link]`を使用することで、.NETのSDKに含まれていないマネージドdllも使うことができます。"
+msgid "With `#[link]`, you can also use managed dlls that are not included in the .NET SDK. To use the libraries that are published on NuGet, write them as [packages](../getting-started/packages.md) instead."
+msgstr "`#[link]`を使用することで、.NETのSDKに含まれていないマネージドdllも使うことができます。NuGetで公開されているライブラリを使う場合は、代わりに[パッケージ](../getting-started/packages.md)として書いてください。"
 
 #: src/syntax/foreign-function-interface.md
 msgid "The following C# library is used as an example."

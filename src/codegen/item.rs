@@ -26,7 +26,7 @@ use crate::codegen::stack::{MAX_STACK, max_stack};
 use crate::codegen::trait_item::{gen_trait, gen_trait_functions, gen_trait_impl, within_function};
 use crate::codegen::unit::push_il_unit;
 use crate::dotnet::assembly::{Framework, WINDOWS_DESKTOP, assembly_name};
-use crate::dotnet::{Dependencies, GUI_ASSEMBLIES, default_frameworks};
+use crate::dotnet::{Dependencies, GUI_ASSEMBLIES, LinkedFile, default_frameworks};
 use crate::error::{Result, e0000, e0012};
 use crate::program::callee::Callee;
 use crate::program::class::{Class, EnumDef, VARIANT_TAG, slot_name};
@@ -130,9 +130,13 @@ pub fn dependencies(program: &Program, il: &Il) -> Dependencies {
             .linked()
             .unwrap_or_default()
             .iter()
-            .map(|linked| linked.path.clone())
+            .map(|linked| LinkedFile {
+                path: linked.path.clone(),
+                version: linked.meta.assembly_version(),
+            })
             .collect(),
         embedded: program.resource.files.clone(),
+        licenses: None,
     }
 }
 

@@ -16,7 +16,7 @@ $ adelie run main.ad foo bar
 
 The exit code is the same as the one of the program. If there is a compile error, the program does not run.
 
-Even if the program is split into several files, specify only the first one. The other files are loaded with [`mod`](../syntax/module.md).
+Even if the program is split into several files, specify only the first one. The other files are loaded with [`mod`](../syntax/module.md). It can also be [omitted](packages.md#omitting-the-file) by creating `adelie.toml`.
 
 ## Compiling
 
@@ -27,7 +27,7 @@ $ adelie build main.ad
 $ ./main
 ```
 
-`main.exe` (`main` on systems other than Windows) is created in the same directory as the specified file. Everything needed to run it is embedded except the .NET runtime, so it still runs if you move only this file. The [dlls specified with `#[link]`](../syntax/foreign-function-interface.md) are not embedded but copied next to it, so move them together.
+`main.exe` (`main` on systems other than Windows) is created in the same directory as the specified file. Everything needed to run it is embedded except the .NET runtime, so it still runs if you move only this file. The dlls of the [packages](packages.md) and the ones [specified with `#[link]`](../syntax/foreign-function-interface.md) are not embedded but copied next to it, so move them together.
 
 To run it on another computer, the following conditions must be met.
 
@@ -52,6 +52,7 @@ For everything that is not part of Adelie, follow the respective licenses.
 - The executable file also contains the program that starts .NET ([MIT](https://github.com/dotnet/runtime/blob/main/LICENSE.TXT)). The compiler writes its copyright notice and license into the executable file.
 - The executable file contains the files embedded with [`include_str!`](../std/builtin.html#include_str) and so on.
 - The [dlls specified with `#[link]`](../syntax/foreign-function-interface.md) are separate from the executable file.
+- The licenses of the [packages](packages.md#licenses) are written to `main.licenses.txt`.
 
 ### Creating a dll
 
