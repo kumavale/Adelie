@@ -9,13 +9,18 @@ use std::process::Command;
 fn assemble(test: &str, names: &[&str]) -> PathBuf {
     let dir = output_dir(test);
     copy_dir(&tests_dir().join("linked"), &dir);
+    assemble_in(&dir, names);
+    dir
+}
+
+/// `dir`にある、`names`の`.il`をdllにする
+fn assemble_in(dir: &Path, names: &[&str]) {
     for name in names {
         run(Command::new(ilasm())
             .args(["-QUIET", "-NOLOGO", "-DLL"])
             .args([&format!("-OUTPUT={name}.dll"), &format!("{name}.il")])
-            .current_dir(&dir));
+            .current_dir(dir));
     }
-    dir
 }
 
 /// `items`と、`stmts`を実行する`main`だけのプログラム。`main`の中は3行目になる
@@ -26,6 +31,39 @@ fn write_program(dir: &Path, names: &[&str], items: &str, stmts: &str) {
         .collect::<String>();
     let source = format!("{links}{items}\nfn main() {{\n{stmts}\n}}\n");
     fs::write(dir.join("main.ad"), source).unwrap();
+}
+
+/// コンパイラが出力する`adelie_std.dll`と同じ名前の、別のライブラリを使う`.dll`は、実行した時に落ちるので、エラーにする
+#[test]
+fn library_named_like_std() {
+    let dir = output_dir("library_named_like_std");
+    let il = [
+        (
+            "adelie_std",
+            ".assembly extern System.Runtime {} .assembly adelie_std {}
+.class public Fake.Penguin extends [System.Runtime]System.Object {}",
+        ),
+        (
+            "Bird",
+            ".assembly extern adelie_std {} .assembly Bird {}
+.class public Bird.Bird extends [adelie_std]Fake.Penguin {}",
+        ),
+    ];
+    for (name, il) in il {
+        fs::write(dir.join(name).with_extension("il"), il).unwrap();
+    }
+    assemble_in(&dir, &il.map(|(name, _)| name));
+    write_program(&dir, &["Bird"], "use Bird::Bird;", "Bird();");
+    let mut command = Command::new(env!("CARGO_BIN_EXE_adelie"));
+    let output = command
+        .args(["check", "main.ad"])
+        .current_dir(&dir)
+        .output();
+    let output = output.unwrap();
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert_eq!(output.status.code(), Some(1), "{stderr}");
+    let message = "is used by the compiler, but it is a different library";
+    assert!(stderr.contains(message), "{stderr}");
 }
 
 /// `stmts`を実行すると、`expect`を出力することを確認する

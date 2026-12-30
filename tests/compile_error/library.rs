@@ -460,6 +460,16 @@ fn invalid_link() {
             &["invalid file name: ", "test.ad:2:1\n"],
         );
     }
+    // コンパイラが同じ名前のファイルを出力するので、指定したものは使えない
+    for name in ["adelie_std.dll", "lib/Adelie_STD.dll"] {
+        check(
+            &format!("#[link(name=\"{name}\")]\n{extern_a}"),
+            &[
+                &format!("the name of `{name}` is used by the compiler"),
+                "test.ad:2:1\n",
+            ],
+        );
+    }
     for token in [
         "",
         "00",

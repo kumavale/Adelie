@@ -19,7 +19,7 @@ pub mod metadata;
 use crate::cli::{Emit, Options};
 use crate::codegen::il::{Il, RESOURCE_EXTENSION};
 use crate::dotnet::assembly::{
-    Framework, OLDEST_DOTNET, dotnet_roots, find_newest, is_framework_assembly,
+    Framework, OLDEST_DOTNET, dotnet_roots, find_newest, is_framework_assembly, is_std_name,
 };
 use crate::network::check_links;
 use std::collections::HashSet;
@@ -74,17 +74,12 @@ pub fn prepare(options: &Options, emit: Emit, dependencies: &Dependencies) -> Re
     let mut outputs = vec![il_path.clone(), resource_path(il_path)];
     if emit != Emit::Il {
         let dll_path = il_path.with_extension("dll");
-        // .NETは、アセンブリの名前の大文字と小文字を区別しない
-        if il_path
-            .file_stem()
-            .unwrap_or_default()
-            .eq_ignore_ascii_case(STD_NAME)
-        {
+        let name = il_path.file_stem().unwrap_or_default().to_string_lossy();
+        if is_std_name(&name) {
             return Err(format!(
                 "the name `{STD_NAME}` is used by the compiler: rename the file, or specify another name with `--output`"
             ));
         }
-        let name = il_path.file_stem().unwrap_or_default().to_string_lossy();
         if is_framework_assembly(&name, &dependencies.frameworks) {
             return Err(format!(
                 "the name `{name}` is used by a library of .NET: rename the file, or specify another name with `--output`"
@@ -297,7 +292,7 @@ fn copy_linked(il_path: &Path, dependencies: &Dependencies) -> Result<Vec<String
         // Adelieで作った`.dll`と同じ場所にあるもの。コンパイラのバージョンに合うものを使う
         if path
             .file_stem()
-            .is_some_and(|name| name.eq_ignore_ascii_case(STD_NAME))
+            .is_some_and(|name| is_std_name(&name.to_string_lossy()))
         {
             continue;
         }

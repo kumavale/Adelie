@@ -242,7 +242,10 @@ impl Assemblies {
             .map(Assembly::linked)
             .collect::<Vec<_>>();
         assemblies.list.extend(linked);
-        assemblies.linked = Index::new(&assemblies.list, Assembly::is_linked);
+        // `adelie_std.dll`は、コンパイラが作ったものに置き換えるので、中の型を名前で使えないようにする
+        assemblies.linked = Index::new(&assemblies.list, |assembly| {
+            assembly.is_linked() && !is_std_name(&assembly.name)
+        });
         assemblies.core = Index::new(&assemblies.list, |assembly| {
             CORE_ASSEMBLIES.contains(&assembly.name.as_str())
         });
@@ -686,6 +689,11 @@ pub fn is_valid_assembly_name(name: &str) -> bool {
     !name.is_empty() && !name.contains(is_invalid)
 }
 
+/// コンパイラが作る`adelie_std.dll`の名前か。.NETは、アセンブリの名前の大文字と小文字を区別しない
+pub fn is_std_name(name: &str) -> bool {
+    name.eq_ignore_ascii_case(STD_NAME)
+}
+
 /// `names`のうち、`dir`にあるアセンブリを読み込む。それらが使うアセンブリも、同じ場所にあれば読み込む。
 /// `dir`にないものは、.NETのアセンブリとして扱う
 pub fn load_linked(
@@ -710,7 +718,7 @@ pub fn load_linked(
         };
         if let Some(LinkedAssembly { path: other, .. }) = linked.iter().find(has_same_name) {
             // `adelie_std.dll`は、このコンパイラが作ったものを使う
-            if name.eq_ignore_ascii_case(STD_NAME)
+            if is_std_name(&name.to_string_lossy())
                 || fs::read(other).is_ok_and(|other| other == data)
             {
                 continue;
@@ -734,6 +742,15 @@ pub fn load_linked(
         if !name.eq_ignore_ascii_case(assembly_name) {
             return Err(format!(
                 "`{}` contains the assembly `{assembly_name}`: rename the file to `{assembly_name}.dll`",
+                path.display(),
+            ));
+        }
+        // Adelieで作った`.dll`と一緒に出力されたものは、`std`という型を含む
+        if is_std_name(assembly_name)
+            && !meta.type_rows().any(|row| meta.type_def(row).name == "std")
+        {
+            return Err(format!(
+                "the name of `{}` is used by the compiler, but it is a different library",
                 path.display(),
             ));
         }

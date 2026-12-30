@@ -44,7 +44,7 @@
 //!     ( `#` `[` `default` `]` ) ? IDENTIFIER ( `=` INTEGER_LITERAL | `(` Type ( `,` Type ) * `,` ? `)` | `{` StructFields ? `}` ) ?
 //! ```
 
-use crate::dotnet::assembly::{assembly_name, is_valid_assembly_name};
+use crate::dotnet::assembly::{assembly_name, is_std_name, is_valid_assembly_name};
 use crate::error::{Location, e0000, e0001, e0005, e0008};
 use crate::network::is_network_path;
 use crate::program::class::{Class, ClassKind, EnumDef, Variant};
@@ -209,6 +209,10 @@ impl<'a> Parser<'a> {
             }
             Some(name) if !is_valid_assembly_name(assembly_name(name)) => {
                 e0000(at, &format!("invalid file name: `{name}`"));
+                reference = None;
+            }
+            Some(name) if is_std_name(assembly_name(name)) => {
+                e0000(at, &format!("the name of `{name}` is used by the compiler"));
                 reference = None;
             }
             Some(_) => (),
