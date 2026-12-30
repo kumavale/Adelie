@@ -27,7 +27,7 @@ $ adelie build main.ad
 $ ./main
 ```
 
-`main.exe` (`main` on systems other than Windows) is created in the same directory as the specified file. Everything needed to run it is embedded except the .NET runtime, so it still runs if you move only this file. The dlls of the [packages](packages.md) and the ones [specified with `#[link]`](../syntax/foreign-function-interface.md) are not embedded but copied next to it, so move them together.
+`main.exe` (`main` on systems other than Windows) is created in the same directory as the specified file. Everything needed to run it is embedded except the .NET runtime, so it still runs if you move only this file. The libraries in the [packages](packages.md) and the dlls [specified with `#[link]`](../syntax/foreign-function-interface.md) are not embedded but copied next to it, so move them together.
 
 To run it on another computer, the following conditions must be met.
 

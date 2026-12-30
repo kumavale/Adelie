@@ -1,26 +1,29 @@
-//! パッケージの取得。ネットワークを使うのは、ここだけになる
+//! パッケージの取得
 //!
 //! 一時的なディレクトリに作ったプロジェクトを、`dotnet restore`に渡す。取得したものは、NuGetのパッケージフォルダに入る。
 //! パッケージに入っている、ビルドの時に実行される処理は、`dotnet restore`では実行されない
 
-use crate::dotnet::assembly::OLDEST_DOTNET;
-use crate::dotnet::{TempDir, find_dotnet, io_error, nuget_packages};
+use crate::dotnet::{io_error, nuget_packages};
 use crate::error::{Errors, Location, e0000, warning};
+use crate::package::asset::{Asset, is_supported_rid};
 use crate::package::installed::different_content;
 use crate::package::json::Json;
-use crate::package::lock::{self, LockedPackage, is_valid_file};
+use crate::package::lock::{self, LockedPackage};
 use crate::package::manifest::{Dependency, MANIFEST, Manifest, at};
 use crate::package::nuspec::Nuspec;
-use crate::package::{installed_hash, is_valid_name, normalize_version, package_dir};
+use crate::package::project::{PROJECT, Project};
+use crate::package::version::normalize_version;
+use crate::package::{installed_hash, is_valid_name, package_dir};
 use std::cell::RefCell;
 use std::path::Path;
-use std::process::{Command, Stdio};
-use std::{env, fs, slice};
+use std::{fs, slice};
 
-/// 取得するためのプロジェクト。NuGetのメッセージには、拡張子を除いた名前が表示される
-const PROJECT: &str = "adelie.toml.csproj";
+/// 終わった後に、プロセスを残さない
+const NO_REUSE: &str = "-nodeReuse:false";
 /// Adelieのライブラリが持つファイル
 const LIBRARY_MANIFEST: &str = "adelie/adelie.toml";
+/// 開発する時に使うファイルや、説明の拡張子。プログラムの実行には必要ない
+const DEVELOPMENT_EXTENSIONS: [&str; 8] = ["pdb", "lib", "a", "exp", "h", "xml", "txt", "md"];
 
 /// `manifest`のパッケージを取得して、`adelie.lock`を書く。取得したパッケージを返す。
 /// 利用者が直せるエラーと警告は、`errors`に報告する
@@ -75,27 +78,12 @@ fn restore(
     errors: &RefCell<Errors>,
 ) -> Result<Vec<LockedPackage>, String> {
     let root = nuget_packages().ok_or("could not find the home directory")?;
-    let dir = create_project(&manifest.dependencies)?;
-    let dotnet = find_dotnet()?;
-    let mut command = Command::new(&dotnet);
-    // `-nodeReuse:false`: 終わった後に、プロセスを残さない
-    command
-        .args(["restore", PROJECT, "-nologo", "-v:q", "-tl:off"])
-        .arg("-nodeReuse:false")
-        .current_dir(dir.path())
-        .stdin(Stdio::null())
-        // 設定ファイルで別の場所に変えていても、コンパイルする時に見つけられるようにする
-        .env("NUGET_PACKAGES", &root)
-        .env("DOTNET_CLI_UI_LANGUAGE", "en")
-        .env("DOTNET_NOLOGO", "1")
-        // `adelie fetch`を実行した利用者が、予想していないことをしないようにする
-        .env("DOTNET_CLI_TELEMETRY_OPTOUT", "1")
-        .env("DOTNET_CLI_WORKLOAD_UPDATE_NOTIFY_DISABLE", "1")
-        .env("DOTNET_GENERATE_ASPNET_CERTIFICATE", "false");
-    let output = command
-        .output()
-        .map_err(|e| format!("failed to run `{}`: {e}", dotnet.display()))?;
-    let assets = fs::read_to_string(dir.path().join("obj").join("project.assets.json"));
+    let project = Project::new(&manifest.dependencies)?;
+    let output = project.run(
+        "restore",
+        &[PROJECT, "-nologo", "-v:q", "-tl:off", NO_REUSE],
+    )?;
+    let assets = fs::read_to_string(project.path().join("obj").join("project.assets.json"));
     let assets = assets.ok().and_then(|text| Json::parse(&text));
 
     let mut packages = vec![];
@@ -128,53 +116,6 @@ fn restore(
     Ok(packages)
 }
 
-/// パッケージを使うプロジェクトを、一時的なディレクトリに作る。
-/// 親のディレクトリにある設定を読み込むので、他の利用者がファイルを置けない、ホームディレクトリの中に作る
-fn create_project(dependencies: &[Dependency]) -> Result<TempDir, String> {
-    let home = env::home_dir().filter(|home| home.is_absolute());
-    let parent = home
-        .ok_or("could not find the home directory")?
-        .join(".nuget");
-    fs::create_dir_all(&parent).map_err(|e| io_error(&parent, e))?;
-    let dir = TempDir::new(&parent)?;
-    let references = dependencies
-        .iter()
-        .map(|Dependency { name, version }| {
-            format!(
-                "    <PackageReference Include=\"{}\" Version=\"{}\" />\n",
-                name.text, version.text
-            )
-        })
-        .collect::<String>();
-    // .NET自身は、パッケージとして取得する必要がない
-    let project = format!(
-        "<Project Sdk=\"Microsoft.NET.Sdk\">
-  <PropertyGroup>
-    <TargetFramework>net{OLDEST_DOTNET}.0</TargetFramework>
-    <DisableImplicitFrameworkReferences>true</DisableImplicitFrameworkReferences>
-    <RestoreFallbackFolders>clear</RestoreFallbackFolders>
-  </PropertyGroup>
-  <ItemGroup>
-{references}  </ItemGroup>
-</Project>
-"
-    );
-    let empty = "<Project />\n";
-    // `dotnet`は、これらのファイルを親のディレクトリからも探すので、何もしないものを置いておく
-    for (name, text) in [
-        (PROJECT, project.as_str()),
-        ("Directory.Build.props", empty),
-        ("Directory.Build.targets", empty),
-        ("Directory.Packages.props", empty),
-        ("Directory.Build.rsp", ""),
-        ("global.json", "{}\n"),
-    ] {
-        let path = dir.path().join(name);
-        fs::write(&path, text).map_err(|e| io_error(&path, e))?;
-    }
-    Ok(dir)
-}
-
 /// NuGetが書いた`project.assets.json`から、使うパッケージを読み取る
 fn read_packages(
     assets: &Json,
@@ -203,18 +144,61 @@ fn read_packages(
             at.help(&format!("the closest version is `{version}`"));
             continue;
         }
+        let at = find(dependencies, name, errors);
         match read_package(name, &version, target, library, root) {
             Ok(package) => packages.push(LockedPackage {
                 requested: requested.map(|dependency| dependency.version.text.clone()),
                 ..package
             }),
-            Err(reason) => {
-                let at = find(dependencies, name, errors);
-                e0000(at, &format!("`{name}` {version} {reason}"));
-            }
+            Err(reason) => e0000(at, &format!("`{name}` {version} {reason}")),
+        }
+        if let Some(file) = runtime_files(target).find_map(RuntimeFile::unusable_data) {
+            let message = format!(
+                "`{name}` {version} may not work: only libraries are copied next to the program, but it contains `{file}`"
+            );
+            warning(at, &message);
         }
     }
     Ok(packages)
+}
+
+/// パッケージの`runtimes`に入っている、特定のOSのためのファイル
+struct RuntimeFile<'a> {
+    path: &'a str,
+    is_native: bool,
+}
+
+impl<'a> RuntimeFile<'a> {
+    /// .NET以外のファイルは、ライブラリだけを使う
+    fn is_usable(&self) -> bool {
+        !self.is_native || Asset::find(self.path).is_some()
+    }
+
+    /// 使わないファイルのうち、実行する時に必要かもしれないもの
+    fn unusable_data(self) -> Option<&'a str> {
+        let extension = Path::new(self.path).extension().unwrap_or_default();
+        let is_for_development = DEVELOPMENT_EXTENSIONS
+            .iter()
+            .any(|other| extension.eq_ignore_ascii_case(other));
+        let is_unused = !self.is_usable() && !is_for_development && !self.path.ends_with("/_._");
+        is_unused.then_some(self.path)
+    }
+}
+
+/// Adelieのプログラムを実行できるOSのためのファイル
+fn runtime_files(target: &Json) -> impl Iterator<Item = RuntimeFile<'_>> {
+    let files = target.get("runtimeTargets");
+    let files = files.map_or(&[][..], Json::entries).iter();
+    files.filter_map(|(path, file)| {
+        let text = |key| file.get(key).and_then(Json::as_str);
+        let is_native = match text("assetType")? {
+            "native" => true,
+            "runtime" => false,
+            // 翻訳したメッセージ
+            _ => return None,
+        };
+        is_supported_rid(text("rid")?).then_some(RuntimeFile { path, is_native })
+    })
 }
 
 /// 使えないパッケージの場合は、その理由を返す
@@ -230,11 +214,6 @@ fn read_package(
     if all_files.any(|file| file.as_str().is_some_and(|file| file == LIBRARY_MANIFEST)) {
         return Err("is a library written in Adelie, which is not supported yet".to_string());
     }
-    if (target.get("runtimeTargets")).is_some_and(|files| !files.entries().is_empty()) {
-        return Err(
-            "contains different files for each OS, which are not supported yet".to_string(),
-        );
-    }
     let frameworks = target.get("frameworkReferences");
     let mut frameworks = frameworks.map_or(&[][..], Json::items).iter();
     let other = frameworks.find_map(|framework| {
@@ -245,12 +224,15 @@ fn read_package(
         return Err(format!("requires `{framework}`, which is not supported"));
     }
     let files = target.get("runtime").map_or(&[][..], Json::entries).iter();
-    // `lib/net8.0/_._`は、使うファイルがないことを表す
+    let runtime_files = runtime_files(target).filter(RuntimeFile::is_usable);
     let files = files
-        .map(|(path, _)| path.clone())
+        .map(|(path, _)| path.as_str())
+        .chain(runtime_files.map(|file| file.path))
+        // `lib/net8.0/_._`は、使うファイルがないことを表す
         .filter(|path| !path.ends_with("/_._"))
+        .map(String::from)
         .collect::<Vec<_>>();
-    if let Some(file) = files.iter().find(|file| !is_valid_file(file)) {
+    if let Some(file) = files.iter().find(|file| Asset::find(file).is_none()) {
         return Err(format!("contains `{file}`, which is not supported"));
     }
     let dir = package_dir(root, name, version);

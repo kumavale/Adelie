@@ -1,8 +1,9 @@
 //! `adelie fetch`で取得したパッケージ。ネットワークは使わない
 
-use crate::dotnet::nuget_packages;
+use crate::dotnet::{nuget_packages, runtime_identifier};
 use crate::error::Errors;
 use crate::network::check_links;
+use crate::package::asset::{self, AssetKind};
 use crate::package::lock::{self, LOCK, LockedPackage};
 use crate::package::manifest::{MANIFEST, Manifest};
 use crate::package::{installed_hash, package_dir};
@@ -17,8 +18,11 @@ pub struct Package {
 }
 
 impl Package {
-    pub fn dlls(&self) -> impl Iterator<Item = PathBuf> {
-        self.locked.files.iter().map(|file| self.dir.join(file))
+    /// 使っているOSとCPUで使うファイル
+    pub fn files(&self, kind: AssetKind) -> impl Iterator<Item = PathBuf> {
+        asset::select(&self.locked.files, kind, &runtime_identifier())
+            .into_iter()
+            .map(|file| self.dir.join(file))
     }
 }
 

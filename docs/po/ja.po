@@ -471,8 +471,8 @@ msgid "`adelie build` only compiles the program, and creates a single executable
 msgstr "`adelie build`は、コンパイルだけをして、実行ファイルを1つ作ります。"
 
 #: src/getting-started/compile-and-run.md
-msgid "`main.exe` (`main` on systems other than Windows) is created in the same directory as the specified file. Everything needed to run it is embedded except the .NET runtime, so it still runs if you move only this file. The dlls of the [packages](packages.md) and the ones [specified with `#[link]`](../syntax/foreign-function-interface.md) are not embedded but copied next to it, so move them together."
-msgstr "指定したファイルと同じディレクトリに、`main.exe`(Windows以外では`main`)が作られます。実行に必要なものは、.NETのランタイム以外は全て埋め込まれているので、このファイルだけを移動しても実行できます。[パッケージ](packages.md)のdllと[`#[link]`で指定したdll](../syntax/foreign-function-interface.md)は埋め込まれずに隣にコピーされるので、一緒に移動してください。"
+msgid "`main.exe` (`main` on systems other than Windows) is created in the same directory as the specified file. Everything needed to run it is embedded except the .NET runtime, so it still runs if you move only this file. The libraries in the [packages](packages.md) and the dlls [specified with `#[link]`](../syntax/foreign-function-interface.md) are not embedded but copied next to it, so move them together."
+msgstr "指定したファイルと同じディレクトリに、`main.exe`(Windows以外では`main`)が作られます。実行に必要なものは、.NETのランタイム以外は全て埋め込まれているので、このファイルだけを移動しても実行できます。[パッケージ](packages.md)に入っているライブラリと[`#[link]`で指定したdll](../syntax/foreign-function-interface.md)は埋め込まれずに隣にコピーされるので、一緒に移動してください。"
 
 #: src/getting-started/compile-and-run.md
 msgid "To run it on another computer, the following conditions must be met."
@@ -748,24 +748,28 @@ msgid "Using a package"
 msgstr "パッケージの使い方"
 
 #: src/getting-started/packages.md
-msgid "Create `adelie.toml` in the same directory as the first file, and write the names and the versions of the packages in `[dependencies]`."
-msgstr "最初のファイルと同じディレクトリに`adelie.toml`を作り、`[dependencies]`にパッケージの名前とバージョンを書きます。"
+msgid "Run `adelie add` in the directory of the first file. It downloads the latest version of the package."
+msgstr "最初のファイルがあるディレクトリで、`adelie add`を実行します。パッケージの最新のバージョンをダウンロードします。"
+
+#: src/getting-started/packages.md
+msgid "The packages are written in `[dependencies]` of `adelie.toml`, which is created if it does not exist."
+msgstr "パッケージは、`adelie.toml`の`[dependencies]`に書かれます。このファイルがない場合は、新しく作ります。"
 
 #: src/getting-started/packages.md
 msgid ""
 "```toml\n"
 "[dependencies]\n"
-"\"Newtonsoft.Json\" = \"13.0.3\"\n"
+"\"Newtonsoft.Json\" = \"13.0.4\"\n"
 "```"
 msgstr ""
 "```toml\n"
 "[dependencies]\n"
-"\"Newtonsoft.Json\" = \"13.0.3\"\n"
+"\"Newtonsoft.Json\" = \"13.0.4\"\n"
 "```"
 
 #: src/getting-started/packages.md
-msgid "Then run `adelie fetch` to download them."
-msgstr "次に、`adelie fetch`を実行してダウンロードします。"
+msgid "If you edit this file yourself, or get a program written by others, run `adelie fetch` to download the packages in it."
+msgstr "このファイルを自分で書き換えた場合や、他の人が書いたプログラムを入手した場合は、`adelie fetch`を実行すると、書いてあるパッケージをダウンロードします。"
 
 #: src/getting-started/packages.md
 msgid "The types in the packages are used in the same way as the [.NET libraries](../syntax/dotnet-library.md)."
@@ -1735,8 +1739,8 @@ msgid "// Adelie\n"
 msgstr "// Adelie\n"
 
 #: src/getting-started/packages.md
-msgid "`adelie fetch` is the only command that uses the network. The other commands use the downloaded packages, and show an error if `adelie fetch` has to be run again"
-msgstr "ネットワークを使うコマンドは、`adelie fetch`だけです。他のコマンドは、ダウンロードしたパッケージを使い、もう一度`adelie fetch`を実行する必要がある場合はエラーを表示します"
+msgid "Only `adelie add`, `adelie update` and `adelie fetch` use the network. The other commands use the downloaded packages, and show an error if `adelie fetch` has to be run again"
+msgstr "ネットワークを使うコマンドは、`adelie add`、`adelie update`、`adelie fetch`だけです。他のコマンドは、ダウンロードしたパッケージを使い、もう一度`adelie fetch`を実行する必要がある場合はエラーを表示します"
 
 #: src/getting-started/packages.md
 msgid "The code in the packages is not executed until the program runs. The commands that some packages contain for the build are ignored"
@@ -1751,16 +1755,32 @@ msgid "Versions"
 msgstr "バージョン"
 
 #: src/getting-started/packages.md
-msgid "Write the exact version. Newer versions are not used automatically."
-msgstr "正確なバージョンを書きます。新しいバージョンが自動で使われることはありません。"
+msgid "The versions in `adelie.toml` are exact, and newer versions are not used automatically."
+msgstr "`adelie.toml`に書いてあるとおりのバージョンを使います。新しいバージョンが自動で使われることはありません。"
+
+#: src/getting-started/packages.md
+msgid "`adelie update` changes all packages to the latest versions. To change only some of them, write their names, such as `adelie update Newtonsoft.Json`. The major versions may also change, so check the changes of the packages"
+msgstr "`adelie update`は、全てのパッケージを最新のバージョンに変えます。一部だけを変える場合は、`adelie update Newtonsoft.Json`のように名前を書きます。メジャーバージョンも変わることがあるので、パッケージの変更点を確認してください"
+
+#: src/getting-started/packages.md
+msgid "`adelie add Newtonsoft.Json@13.0.3` uses the specified version. If the package is already in `adelie.toml`, only its version is changed"
+msgstr "`adelie add Newtonsoft.Json@13.0.3`は、指定したバージョンを使います。既に`adelie.toml`に書いてあるパッケージの場合は、バージョンだけを変えます"
+
+#: src/getting-started/packages.md
+msgid "Prereleases such as `2.0.0-beta.1` are used by `adelie update` only if the current version is also a prerelease. To start to use one, specify the version with `adelie add`"
+msgstr "`2.0.0-beta.1`などのプレリリース版は、今のバージョンもプレリリース版の場合だけ、`adelie update`で使われます。使い始めるには、`adelie add`でバージョンを指定してください"
+
+#: src/getting-started/packages.md
+msgid "If the packages cannot be downloaded or used, `adelie.toml` is not changed"
+msgstr "パッケージをダウンロードできない場合や、使えない場合は、`adelie.toml`を変えません"
 
 #: src/getting-started/packages.md
 msgid "The packages that a package uses are also downloaded. If they need different versions of the same package, the newest one of those is used. If it is newer than the one written in `adelie.toml`, `adelie fetch` shows an error, so write the newer version."
 msgstr "パッケージが使っている別のパッケージも、ダウンロードします。同じパッケージの違うバージョンが必要な場合は、その中で最も新しいものを使います。`adelie.toml`に書いたものより新しいバージョンが必要な場合は、`adelie fetch`がエラーを表示するので、新しいバージョンに書き換えてください。"
 
 #: src/getting-started/packages.md
-msgid "`adelie fetch` writes the versions and the hashes of all packages to `adelie.lock`. Add it to the repository of your program. If the content of a package is different from the hash, for example because it was replaced after you started to use it, an error is shown."
-msgstr "`adelie fetch`は、全てのパッケージのバージョンとハッシュを`adelie.lock`に書き込みます。このファイルも、プログラムのリポジトリに入れてください。使い始めた後に別の内容に置き換えられた場合など、パッケージの内容がハッシュと違う場合は、エラーを表示します。"
+msgid "These commands and `adelie fetch` write the versions and the hashes of all packages to `adelie.lock`. Add it to the repository of your program. If the content of a package is different from the hash, for example because it was replaced after you started to use it, an error is shown."
+msgstr "これらのコマンドと`adelie fetch`は、全てのパッケージのバージョンとハッシュを`adelie.lock`に書き込みます。このファイルも、プログラムのリポジトリに入れてください。使い始めた後に別の内容に置き換えられた場合など、パッケージの内容がハッシュと違う場合は、エラーを表示します。"
 
 #: src/getting-started/packages.md
 msgid "Licenses"
@@ -1773,6 +1793,22 @@ msgstr "多くのライセンスは、プログラムを配布する時に、著
 #: src/getting-started/packages.md
 msgid "`adelie fetch` shows the license of each package. It also shows a warning if the author of a package has not specified the license, because you may not be allowed to distribute it."
 msgstr "`adelie fetch`は、それぞれのパッケージのライセンスを表示します。作者がライセンスを書いていないパッケージは、配布を許可されていないかもしれないので、警告も表示します。"
+
+#: src/getting-started/packages.md
+msgid "Files for each OS"
+msgstr "OSごとのファイル"
+
+#: src/getting-started/packages.md
+msgid "Some packages, such as the ones of SQLite, contain libraries that are not written for .NET, with a different file for each OS and CPU. The ones for the computer that compiles the program are copied next to the executable file. Files created with `--emit dll` also run only on the same OS and CPU if the program uses such a package."
+msgstr "SQLiteのパッケージなどには、.NET以外のライブラリが、OSとCPUごとに別のファイルで入っています。プログラムをコンパイルするコンピュータに合うものを、実行ファイルの隣にコピーします。このようなパッケージを使う場合は、`--emit dll`で作ったファイルも、同じOSとCPUでだけ実行できます。"
+
+#: src/getting-started/packages.md
+msgid "`adelie.lock` contains the files for all of them, so it is the same on every OS. If a package does not contain the files for your OS, the program compiles, but fails when it uses them."
+msgstr "`adelie.lock`には全てのOSのファイルを記録するので、どのOSでも同じ内容になります。使っているOSのファイルがパッケージに入っていない場合、コンパイルはできますが、それを使う時に失敗します。"
+
+#: src/getting-started/packages.md
+msgid "Only `.dll`, `.so` and `.dylib` files are copied, so that a package cannot overwrite your other files. `adelie fetch` shows a warning if the package may need the others."
+msgstr "パッケージがあなたの他のファイルを上書きしないように、コピーするのは`.dll`、`.so`、`.dylib`だけです。それ以外のファイルも必要かもしれないパッケージには、`adelie fetch`が警告を表示します。"
 
 #: src/getting-started/packages.md
 msgid "Omitting the file"
@@ -1809,10 +1845,6 @@ msgstr "次のパッケージは、`adelie fetch`がエラーを表示します�
 #: src/getting-started/packages.md
 msgid "The ones that do not support .NET 10, which is the oldest version that Adelie supports, or that are only for Windows"
 msgstr "Adelieが対応している最も古いバージョンの.NET 10に対応していないものと、Windows専用のもの"
-
-#: src/getting-started/packages.md
-msgid "The ones that contain different files for each OS, such as SQLite"
-msgstr "SQLiteなど、OSごとに違うファイルが入っているもの"
 
 #: src/getting-started/packages.md
 msgid "The ones that require ASP.NET Core"

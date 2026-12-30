@@ -224,9 +224,11 @@ impl<'a> Parser<'a> {
             at.help("write 16 hexadecimal digits, such as `B0 3F 5F 7F 11 D5 0A 3A`");
         }
         let link = reference.map(|name| name.to_string());
-        let reference = reference.map(|name| Dll::new(assembly_name(name), DllOrigin::Declared));
+        // 指定が正しくない場合も、中で宣言した型は、.NETの型として扱う
+        let assembly = reference.map_or("", |name| assembly_name(name));
+        let reference = Dll::new(assembly, DllOrigin::Declared);
 
-        let outer_reference = std::mem::replace(&mut self.foreign_reference, reference);
+        let outer_reference = self.foreign_reference.replace(reference);
         let outer_is_foreign = std::mem::replace(&mut self.is_foreign, true);
         self.current_mod.push(FOREIGN_MODULE.to_string());
         let mut items = self.parse_braced_items();

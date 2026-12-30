@@ -11,6 +11,7 @@
 //! - `Emit::Il`: `foo.il`だけ
 //!
 //! `adelie.toml`に書いたパッケージに入っている`.dll`は、`#[link(name="...")]`で指定されたものと同じように扱う。
+//! .NET以外のライブラリが入っている場合は、使っているOSとCPUのものを、同じディレクトリにコピーする。
 //! `adelie build`では、それらのライセンスの一覧`foo.licenses.txt`も、同じディレクトリに出力する
 //!
 //! `include_bytes!`などを使っている場合は、`foo.il`と一緒に、埋め込む内容をまとめた`foo.embedded`も出力する
@@ -21,6 +22,7 @@ pub mod metadata;
 
 use crate::cli::{Emit, Options};
 use crate::codegen::il::{Il, RESOURCE_EXTENSION};
+use crate::dotnet::apphost::Linked;
 use crate::dotnet::assembly::{
     Framework, OLDEST_DOTNET, dotnet_roots, find_newest, is_framework_assembly, is_std_name,
 };
@@ -64,6 +66,8 @@ pub struct Dependencies {
     pub is_gui: bool,
     /// `#[link(name="...")]`で指定されたものと、パッケージに入っているもの
     pub assemblies: Vec<LinkedFile>,
+    /// パッケージに入っている、.NET以外のライブラリ
+    pub natives: Vec<PathBuf>,
     /// `include_str!`などで読み込んだファイル
     pub embedded: Vec<PathBuf>,
     /// 隣に出力する、パッケージのライセンスの一覧
@@ -123,6 +127,10 @@ pub fn prepare(options: &Options, emit: Emit, dependencies: &Dependencies) -> Re
             deps_path(il_path),
             dir.join(STD_NAME).with_extension("dll"),
         ]);
+        if emit == Emit::Exe {
+            outputs.push(il_path.with_extension(EXE_EXTENSION));
+        }
+        check_native_names(dependencies, &outputs)?;
     }
     if emit == Emit::Exe {
         let path = il_path.with_extension(EXE_EXTENSION);
@@ -135,6 +143,10 @@ pub fn prepare(options: &Options, emit: Emit, dependencies: &Dependencies) -> Re
         }
         // 他のファイルは、一時的なディレクトリに作る
         outputs = vec![path];
+    }
+    if emit != Emit::Il {
+        let natives = dependencies.natives.iter().map(|path| file_name(path));
+        outputs.extend(natives.map(|name| dir.join(name)));
     }
     if dependencies.licenses.is_some() {
         outputs.push(licenses_path(il_path));
@@ -168,10 +180,39 @@ pub fn prepare(options: &Options, emit: Emit, dependencies: &Dependencies) -> Re
     fs::create_dir_all(dir).map_err(|e| io_error(dir, e))
 }
 
+/// パッケージに入っている.NET以外のライブラリが、同じ名前の別のファイルを上書きしないかを調べる。
+/// `outputs`は、コンパイラが出力するファイル
+fn check_native_names(dependencies: &Dependencies, outputs: &[PathBuf]) -> Result<()> {
+    let assemblies = dependencies.assemblies.iter().map(|linked| &linked.path);
+    let mut paths = outputs.iter().chain(assemblies).collect::<Vec<_>>();
+    for native in &dependencies.natives {
+        check_links(native).map_err(|e| io_error(native, e))?;
+        let name = file_name(native);
+        let is_same = |other: &&&PathBuf| file_name(other).eq_ignore_ascii_case(&name);
+        match paths.iter().find(is_same) {
+            None => paths.push(native),
+            // いくつかのパッケージに、同じファイルが入っていることがある
+            Some(other)
+                if dependencies.natives.contains(other) && read(other)? == read(native)? => {}
+            Some(other) => {
+                return Err(format!(
+                    "`{}` cannot be copied next to the program, because `{}` has the same name",
+                    native.display(),
+                    other.display()
+                ));
+            }
+        }
+    }
+    Ok(())
+}
+
 /// 出力するディレクトリに既にあるファイルは、これから調べたり、内容を比べたりするので、その前にリンクを確認する
 fn check_output_links(il_path: &Path, dependencies: &Dependencies) -> Result<()> {
     let linked = dependencies.assemblies.iter();
-    let linked = linked.map(|linked| file_name(&linked.path));
+    let linked = linked
+        .map(|linked| &linked.path)
+        .chain(&dependencies.natives);
+    let linked = linked.map(|path| file_name(path));
     let outputs = [
         il_path.to_path_buf(),
         resource_path(il_path),
@@ -309,10 +350,14 @@ fn build(il: &Il, il_path: &Path, ilasm: &Path) -> Result<[(String, Vec<u8>); 2]
     })
 }
 
-/// プログラムが使う`.dll`と、それらのライセンスの一覧を、`il_path`と同じディレクトリに出力する。
-/// `.dll`の名前とバージョンを返す
-fn copy_linked(il_path: &Path, dependencies: &Dependencies) -> Result<Vec<(String, String)>> {
-    let mut names = vec![];
+/// プログラムが使う`.dll`などと、それらのライセンスの一覧を、`il_path`と同じディレクトリに出力する
+fn copy_linked(il_path: &Path, dependencies: &Dependencies) -> Result<Linked> {
+    let mut linked = Linked::default();
+    let copy = |path: &Path| {
+        let name = file_name(path);
+        write_if_changed(&il_path.with_file_name(&name), &read(path)?)?;
+        Ok::<_, String>(name)
+    };
     for LinkedFile { path, version } in &dependencies.assemblies {
         // Adelieで作った`.dll`と同じ場所にあるもの。コンパイラのバージョンに合うものを使う
         if path
@@ -321,16 +366,18 @@ fn copy_linked(il_path: &Path, dependencies: &Dependencies) -> Result<Vec<(Strin
         {
             continue;
         }
-        write_if_changed(
-            &il_path.with_file_name(path.file_name().unwrap_or_default()),
-            &read(path)?,
-        )?;
-        names.push((file_name(path), version.clone()));
+        linked.assemblies.push((copy(path)?, version.clone()));
+    }
+    for path in &dependencies.natives {
+        let name = copy(path)?;
+        if !linked.natives.contains(&name) {
+            linked.natives.push(name);
+        }
     }
     if let Some(licenses) = &dependencies.licenses {
         write_if_changed(&licenses_path(il_path), licenses.as_bytes())?;
     }
-    Ok(names)
+    Ok(linked)
 }
 
 fn file_name(path: &Path) -> String {
@@ -485,11 +532,13 @@ pub fn nuget_packages() -> Option<PathBuf> {
         .filter(|path| path.is_absolute())
 }
 
-/// e.g. `win-x64`, `linux-arm64`
-fn runtime_identifier() -> String {
+/// 使っているOSとCPU。e.g. `win-x64`, `linux-arm64`
+pub fn runtime_identifier() -> String {
     let os = match OS {
         "windows" => "win",
         "macos" => "osx",
+        // Alpine Linuxなど
+        "linux" if cfg!(target_env = "musl") => "linux-musl",
         os => os,
     };
     let arch = match ARCH {

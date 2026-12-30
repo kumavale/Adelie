@@ -1,11 +1,14 @@
 //! `adelie.toml`の読み込み
 
+use crate::dotnet::write_if_changed;
 use crate::error::{Errors, Location, e0000};
+use crate::package::is_valid_name;
 use crate::package::toml::{self, Table, Value, Word};
-use crate::package::{is_valid_name, normalize_version};
+use crate::package::version::normalize_version;
 use crate::source::{SourceFile, parent_dir, read_text};
 use std::cell::RefCell;
 use std::io::ErrorKind;
+use std::path::Path;
 use std::rc::Rc;
 
 pub const MANIFEST: &str = "adelie.toml";
@@ -22,6 +25,7 @@ pub struct Dependency {
 
 #[derive(Debug)]
 pub struct Manifest {
+    pub file: Rc<SourceFile>,
     /// `adelie.toml`があるディレクトリ。空でなければ、区切りの文字で終わる
     pub dir: String,
     /// 最初のファイルの名前
@@ -44,13 +48,27 @@ impl Manifest {
         Ok(Self::parse(dir, &file, errors).ok())
     }
 
-    fn parse(dir: String, file: &Rc<SourceFile>, errors: &RefCell<Errors>) -> Result<Self, ()> {
-        let tables = toml::parse(file, errors)?;
-        let mut manifest = Manifest {
+    /// 現在のディレクトリに新しく作る、空の`adelie.toml`
+    pub fn empty() -> Self {
+        let file = Rc::new(SourceFile {
+            path: MANIFEST.to_string(),
+            text: String::new(),
+        });
+        Self::new(String::new(), file)
+    }
+
+    fn new(dir: String, file: Rc<SourceFile>) -> Self {
+        Manifest {
+            file,
             dir,
             main: DEFAULT_MAIN.to_string(),
             dependencies: vec![],
-        };
+        }
+    }
+
+    pub fn parse(dir: String, file: &Rc<SourceFile>, errors: &RefCell<Errors>) -> Result<Self, ()> {
+        let tables = toml::parse(file, errors)?;
+        let mut manifest = Self::new(dir, Rc::clone(file));
         for table in &tables {
             match table.name.text.as_str() {
                 "package" if !table.is_array => manifest.read_package(table, errors),
@@ -123,6 +141,19 @@ impl Manifest {
                 version: version.clone(),
             });
         }
+    }
+
+    /// `[dependencies]`に書いてある、パッケージ`name`のバージョン
+    pub fn version(&self, name: &str) -> Option<&str> {
+        let mut dependencies = self.dependencies.iter();
+        dependencies
+            .find(|dependency| dependency.name.text.eq_ignore_ascii_case(name))
+            .map(|dependency| dependency.version.text.as_str())
+    }
+
+    /// 変更した内容を書き込む
+    pub fn save(&self) -> Result<(), String> {
+        write_if_changed(Path::new(&self.file.path), self.file.text.as_bytes())
     }
 
     /// 最初のファイルのパス

@@ -16,6 +16,8 @@ Usage: adelie build [OPTIONS] [FILE]
        adelie fmt [OPTIONS] [FILE]...
        adelie doc [OPTIONS] [FILE]
        adelie fetch [OPTIONS] [FILE]
+       adelie add [OPTIONS] <PACKAGE>[@VERSION]...
+       adelie update [OPTIONS] [PACKAGE]...
 
 If [FILE] is omitted, `main` of `adelie.toml` in the current directory is used. In this case, write
 `--` before [ARGS] and [FILTER], such as `adelie run -- a b`
@@ -30,7 +32,13 @@ Commands:
          [FILE] is `-`, the standard input is formatted, and written to the standard output
   doc    Write the docs of the `pub` items in Markdown, which mdBook converts to HTML
   fetch  Get the packages in `adelie.toml`, which is next to [FILE], from NuGet, and write
-         `adelie.lock`. This is the only command that uses the network
+         `adelie.lock`
+  add    Add the packages to `adelie.toml` in the current directory, and get them like `fetch`.
+         The default of @VERSION is the latest version
+  update Change the packages in `adelie.toml` in the current directory to the latest versions, and
+         get them like `fetch`. The default is all of them
+
+Only `fetch`, `add` and `update` use the network
 
 Options:
   -o, --output <PATH>  Write the output to the file or the directory <PATH>. The default of `doc`
@@ -64,6 +72,8 @@ pub enum Command {
     Fmt,
     Doc,
     Fetch,
+    Add,
+    Update,
 }
 
 impl Command {
@@ -76,6 +86,8 @@ impl Command {
             "fmt" => Some(Command::Fmt),
             "doc" => Some(Command::Doc),
             "fetch" => Some(Command::Fetch),
+            "add" => Some(Command::Add),
+            "update" => Some(Command::Update),
             _ => None,
         }
     }
@@ -141,6 +153,15 @@ pub struct FetchOptions {
     pub quiet: bool,
 }
 
+/// `add`と`update`の設定
+#[derive(Debug, PartialEq, Eq)]
+pub struct EditOptions {
+    /// パッケージの名前。`add`では、`Newtonsoft.Json@13.0.3`のように、バージョンも書ける
+    pub packages: Vec<String>,
+    pub color: bool,
+    pub quiet: bool,
+}
+
 /// 引数で指定されたこと
 #[derive(Debug, PartialEq, Eq)]
 pub enum Action {
@@ -148,6 +169,8 @@ pub enum Action {
     Format(FormatOptions),
     Doc(DocOptions),
     Fetch(FetchOptions),
+    Add(EditOptions),
+    Update(EditOptions),
     /// 標準出力に表示して終了する
     Print(String),
 }
@@ -222,6 +245,9 @@ pub fn parse(
                 }
                 None => return Err(format!("unknown command `{arg}`")),
             },
+            _ if matches!(command, Some(Command::Add | Command::Update)) => {
+                inputs.push(arg.clone());
+            }
             _ if (inputs.is_empty() && !omits_file) || command == Some(Command::Fmt) => {
                 inputs.push(remove_verbatim_prefix(&arg).to_string());
             }
@@ -256,6 +282,18 @@ pub fn parse(
         return Err("`--emit` can be used only with `build`".to_string());
     }
     let color = color.flatten().unwrap_or_else(use_color);
+    if matches!(command, Command::Add | Command::Update) {
+        let options = EditOptions {
+            packages: inputs,
+            color,
+            quiet,
+        };
+        return match command {
+            Command::Update => Ok(Action::Update(options)),
+            _ if options.packages.is_empty() => Err("no package is specified".to_string()),
+            _ => Ok(Action::Add(options)),
+        };
+    }
     if command == Command::Fetch {
         return Ok(Action::Fetch(FetchOptions {
             file: inputs.pop().unwrap_or_default(),
@@ -459,6 +497,19 @@ mod tests {
             };
             assert_eq!(options.file, expect);
         }
+        for (args, expect) in [
+            (&["add", "A.B@1.0", "c", "-q"][..], &["A.B@1.0", "c"][..]),
+            (&["update", "-q"], &[]),
+        ] {
+            let Ok(Action::Add(options) | Action::Update(options)) = parse(args) else {
+                panic!("{args:?}");
+            };
+            assert_eq!(options.packages, expect);
+            assert!(options.quiet);
+        }
+        assert!(parse(&["add"]).is_err());
+        assert!(parse(&["add", "--", "a"]).is_err());
+        assert!(parse(&["update", "-o", "a"]).is_err());
         assert!(parse(&["fetch", "a.ad", "b.ad"]).is_err());
         assert!(parse(&["fetch", "-o", "a"]).is_err());
     }

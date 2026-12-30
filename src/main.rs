@@ -17,7 +17,9 @@ mod testing;
 mod utils;
 
 use crate::analysis::unused::check_unused;
-use crate::cli::{Action, Command, DocOptions, Emit, FetchOptions, FormatOptions, Options};
+use crate::cli::{
+    Action, Command, DocOptions, EditOptions, Emit, FetchOptions, FormatOptions, Options,
+};
 use crate::codegen::il::Il;
 use crate::codegen::item::{dependencies, gen_program};
 use crate::dotnet::{Dependencies, TempDir, assembly};
@@ -25,9 +27,12 @@ use crate::error::{
     Errors, FatalError, count_noun, print_error, print_line, print_warning, printable,
 };
 use crate::formatter::files;
-use crate::package::installed::{self, Package};
+use crate::package::asset::AssetKind;
+use crate::package::edit::Change;
+use crate::package::installed;
+use crate::package::lock::LockedPackage;
 use crate::package::manifest::{MANIFEST, Manifest};
-use crate::package::{fetch, licenses};
+use crate::package::{edit, fetch, licenses};
 use crate::syntax::parser::Parser;
 use crate::testing::TestFn;
 use std::cell::RefCell;
@@ -69,6 +74,18 @@ fn run() {
         }
         Ok(Action::Fetch(options)) => {
             return fetch(&options).unwrap_or_else(|message| {
+                print_error(&message, options.color);
+                exit(FAILURE);
+            });
+        }
+        Ok(Action::Add(options)) => {
+            return edit(Command::Add, &options).unwrap_or_else(|message| {
+                print_error(&message, options.color);
+                exit(FAILURE);
+            });
+        }
+        Ok(Action::Update(options)) => {
+            return edit(Command::Update, &options).unwrap_or_else(|message| {
                 print_error(&message, options.color);
                 exit(FAILURE);
             });
@@ -127,11 +144,22 @@ fn fetch(options: &FetchOptions) -> Result<(), String> {
     let manifest = Manifest::find(file, &errors)?;
     report_errors(&errors, *color);
     let manifest = manifest.ok_or_else(|| format!("`{path}` is not found"))?;
+    fetch_packages(&manifest, &errors, *color, *quiet)?;
+    Ok(())
+}
+
+/// `manifest`のパッケージを取得して、結果を表示する。`errors`のエラーと警告も表示する
+fn fetch_packages(
+    manifest: &Manifest,
+    errors: &RefCell<Errors>,
+    color: bool,
+    quiet: bool,
+) -> Result<Vec<LockedPackage>, String> {
     if !quiet {
-        print_progress("Fetching", &path);
+        print_progress("Fetching", &manifest.file.path);
     }
-    let packages = fetch::fetch(&manifest, &errors)?;
-    errors.borrow().display(*color);
+    let packages = fetch::fetch(manifest, errors)?;
+    errors.borrow().display(color);
     if errors.borrow().any_deny() {
         let count = count_noun(errors.borrow().err_count(), "previous error");
         return Err(format!("could not get the packages due to {count}"));
@@ -139,9 +167,48 @@ fn fetch(options: &FetchOptions) -> Result<(), String> {
     for package in packages.iter().filter(|_| !quiet) {
         let license = package.license.as_deref().unwrap_or("unknown license");
         let line = format!("{} {} ({license})", package.name, package.version);
-        print_line(&format!("{:>10} {}", "Fetched", printable(&line)));
+        print_status("Fetched", &line);
     }
-    Ok(())
+    Ok(packages)
+}
+
+/// `add`と`update`。現在のディレクトリの`adelie.toml`を書き換えて、パッケージを取得する。
+/// 取得できない場合は、`adelie.toml`を変えない
+fn edit(command: Command, options: &EditOptions) -> Result<(), String> {
+    let EditOptions {
+        packages,
+        color,
+        quiet,
+    } = options;
+    let errors = RefCell::new(Errors::new());
+    let manifest = Manifest::find("", &errors)?;
+    report_errors(&errors, *color);
+    let (manifest, mut changes) = if command == Command::Update {
+        let manifest = manifest.ok_or_else(|| format!("`{MANIFEST}` is not found"))?;
+        let changes = edit::update(&manifest, packages)?;
+        (manifest, changes)
+    } else {
+        let manifest = manifest.unwrap_or_else(Manifest::empty);
+        let changes = edit::add(&manifest, packages)?;
+        (manifest, changes)
+    };
+    for change in changes.iter().filter(|_| !quiet) {
+        let Change { name, old, new } = change;
+        match old {
+            None => print_status("Adding", &format!("{name} {new}")),
+            Some(_) if change.is_same() => print_status("Keeping", &format!("{name} {new}")),
+            Some(old) => print_status("Updating", &format!("{name} {old} -> {new}")),
+        }
+    }
+    let Some(edited) = edit::apply(&manifest, &changes, &errors) else {
+        report_errors(&errors, *color);
+        return Err(format!("could not edit `{MANIFEST}`"));
+    };
+    let fetched = fetch_packages(&edited, &errors, *color, *quiet)?;
+    edit::use_actual_names(&mut changes, &fetched);
+    edit::apply(&manifest, &changes, &errors)
+        .unwrap_or(edited)
+        .save()
 }
 
 /// 終了コードを返す。プログラムのエラーは、表示して終了する。それ以外の理由で失敗した場合は、その理由を返す
@@ -171,7 +238,8 @@ fn compile(options: &Options) -> Result<i32, String> {
     let std_source = source::load_std(&errors);
 
     let mut parser = Parser::new(&source, &std_source, Rc::clone(&errors));
-    parser.use_packages(packages.iter().flat_map(Package::dlls).collect());
+    let package_files = |kind| packages.iter().flat_map(move |package| package.files(kind));
+    parser.use_packages(package_files(AssetKind::Assembly).collect());
     if options.command == Command::Test {
         parser.include_tests();
     }
@@ -201,6 +269,7 @@ fn compile(options: &Options) -> Result<i32, String> {
 
     // ファイルに出力
     let mut dependencies = dependencies(&program, &il);
+    dependencies.natives = package_files(AssetKind::Native).collect();
     // 配布するためのものを出力する場合
     if options.command == Command::Build && !packages.is_empty() {
         dependencies.licenses = Some(licenses::to_text(&packages)?);
@@ -318,7 +387,11 @@ fn document(options: &DocOptions) -> Result<(), String> {
 }
 
 fn print_progress(action: &str, input: &str) {
-    print_line(&format!("{action:>10} '{}'", printable(input)));
+    print_status(action, &format!("'{input}'"));
+}
+
+fn print_status(action: &str, text: &str) {
+    print_line(&format!("{action:>10} {}", printable(text)));
 }
 
 /// 溜まっているエラーと警告を表示する。エラーがあれば終了する

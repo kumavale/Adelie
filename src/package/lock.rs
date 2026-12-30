@@ -4,9 +4,11 @@
 
 use crate::dotnet::write_if_changed;
 use crate::error::{Errors, e0000};
+use crate::package::asset::Asset;
+use crate::package::is_valid_name;
 use crate::package::manifest::at;
 use crate::package::toml::{self, Table, Value, Word, quote};
-use crate::package::{is_valid_name, normalize_version};
+use crate::package::version::normalize_version;
 use crate::source::{SourceFile, read_text};
 use std::cell::RefCell;
 use std::io::ErrorKind;
@@ -30,17 +32,9 @@ pub struct LockedPackage {
     /// NuGetが計算した、内容のハッシュ
     pub hash: String,
     pub license: Option<String>,
-    /// 使う`.dll`の、パッケージの中のパス
+    /// 使うファイルの、パッケージの中のパス。`Asset::find`で種類が分かるものだけになる。
+    /// どのOSでも同じ`adelie.lock`を使えるように、全てのOSのファイルを含む
     pub files: Vec<String>,
-}
-
-/// パッケージの中の、`.dll`のパスとして使えるか。パッケージの外を指すものは使えない
-pub fn is_valid_file(path: &str) -> bool {
-    let is_name = |name: &str| {
-        !matches!(name, "" | "." | "..")
-            && !name.contains(|c: char| c.is_control() || matches!(c, '\\' | ':'))
-    };
-    path.starts_with("lib/") && path.ends_with(".dll") && path.split('/').all(is_name)
 }
 
 fn is_valid_hash(hash: &str) -> bool {
@@ -113,7 +107,10 @@ fn read_package(table: &Table) -> Result<LockedPackage, &'static str> {
         Some(Value::Array(files)) => files.iter().map(|file| file.text.clone()).collect(),
         _ => vec![],
     };
-    if !files.iter().all(|file: &String| is_valid_file(file)) {
+    if !files
+        .iter()
+        .all(|file: &String| Asset::find(file).is_some())
+    {
         return Err("files");
     }
     Ok(LockedPackage {
@@ -154,8 +151,8 @@ fn to_text(packages: &[LockedPackage]) -> String {
         }
         if !package.files.is_empty() {
             let files = package.files.iter().map(|file| quote(file));
-            let files = files.collect::<Vec<_>>().join(", ");
-            text += &format!("files = [{files}]\n");
+            let files = files.map(|file| format!("  {file},\n"));
+            text += &format!("files = [\n{}]\n", files.collect::<String>());
         }
     }
     text
@@ -182,7 +179,10 @@ mod tests {
             requested: Some("1.0-Beta".to_string()),
             hash: "aB1+/=".to_string(),
             license: Some("\"MIT\"\n\\".to_string()),
-            files: vec!["lib/net8.0/A.dll".to_string(), "lib/B C.dll".to_string()],
+            files: vec![
+                "lib/net8.0/A.dll".to_string(),
+                "runtimes/win/native/B C.dll".to_string(),
+            ],
         }
     }
 
@@ -217,12 +217,7 @@ mod tests {
             ("aB1+/=", ""),
             ("aB1+/=", "あ"),
             ("lib/net8.0/A.dll", "lib/../../A.dll"),
-            ("lib/net8.0/A.dll", "/lib/A.dll"),
-            ("lib/net8.0/A.dll", "lib//A.dll"),
-            ("lib/net8.0/A.dll", "lib/C:/A.dll"),
-            ("lib/net8.0/A.dll", "lib/..\\\\A.dll"),
-            ("lib/net8.0/A.dll", "tools/A.dll"),
-            ("lib/net8.0/A.dll", "lib/A.exe"),
+            ("native/B C.dll", "native/main.ad"),
         ] {
             assert!(valid.contains(from), "{from}");
             let text = valid.replace(from, to);

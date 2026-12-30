@@ -135,6 +135,7 @@ pub fn dependencies(program: &Program, il: &Il) -> Dependencies {
                 version: linked.meta.assembly_version(),
             })
             .collect(),
+        natives: vec![],
         embedded: program.resource.files.clone(),
         licenses: None,
     }
