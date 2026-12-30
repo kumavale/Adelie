@@ -1,4 +1,4 @@
-use super::check;
+use super::{check, check_files};
 
 fn check_main(stmts: &str, expect: &[&str]) {
     check(&format!("fn main() {{ {stmts} }}"), expect);
@@ -433,7 +433,9 @@ fn cast() {
 
 #[test]
 fn invalid_link() {
+    // 指定が正しくないこと以外のエラーは、報告しない
     let extern_a = "extern { struct A {} impl A { fn f() {} } } fn main() { A::f(); }";
+    let count = "due to 1 previous error";
     for name in [
         "//server/share/a.dll",
         r"\\\\server\\share\\a.dll",
@@ -442,7 +444,7 @@ fn invalid_link() {
     ] {
         check(
             &format!("#[link(name=\"{name}\")]\n{extern_a}"),
-            &["is a file on the network", "test.ad:2:1\n"],
+            &["is a file on the network", "test.ad:2:1\n", count],
         );
     }
     // ILに、別の内容を書き込めないようにする
@@ -457,17 +459,26 @@ fn invalid_link() {
     ] {
         check(
             &format!("#[link(name=\"{name}\")]\n{extern_a}"),
-            &["invalid file name: ", "test.ad:2:1\n"],
+            &["invalid file name: ", "test.ad:2:1\n", count],
         );
     }
     // コンパイラが同じ名前のファイルを出力するので、指定したものは使えない
     for name in ["adelie_std.dll", "lib/Adelie_STD.dll"] {
-        check(
-            &format!("#[link(name=\"{name}\")]\n{extern_a}"),
+        let source = format!("#[link(name=\"{name}\")]\n{extern_a}");
+        check_files(
+            &[("test.ad", &source[..]), (name, "")],
             &[
                 &format!("the name of `{name}` is used by the compiler"),
                 "test.ad:2:1\n",
+                count,
             ],
+        );
+    }
+    let token = "publickeytoken=\"B0 3F 5F 7F 11 D5 0A 3A\"";
+    for link in ["name=\"\"", "name=\"a\"", token] {
+        check(
+            &format!("#[link({link})]\n{extern_a}"),
+            &["specify the `.dll` file", "test.ad:2:1\n", count],
         );
     }
     for token in [
@@ -483,6 +494,7 @@ fn invalid_link() {
                 "invalid `publickeytoken`: ",
                 "write 16 hexadecimal digits",
                 "test.ad:2:1\n",
+                count,
             ],
         );
     }

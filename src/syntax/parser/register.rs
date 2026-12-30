@@ -14,7 +14,7 @@ use crate::program::resolve::{Def, NameKind};
 use crate::program::traits::StdTrait;
 use crate::program::types::Type;
 use crate::standard::is_std;
-use crate::syntax::item::{Item, ItemKind};
+use crate::syntax::item::{Attribute, Item, ItemKind};
 use crate::syntax::parser::{DerivedClass, Link, Parser};
 use std::cell::RefCell;
 use std::collections::BTreeSet;
@@ -413,11 +413,14 @@ impl<'a> Parser<'a> {
             }
             ItemKind::ForeignMod(items) => {
                 drop(ns);
-                program.references.extend(
-                    item.attrs
-                        .into_iter()
-                        .filter(|attr| attr.find_item("link").is_some()),
-                );
+                // 正しくない指定は報告済みなので、.NETのライブラリを読み込む時に、別のエラーの原因にならないようにする
+                let is_valid = |attr: &Attribute| {
+                    let name = attr.find_item("link").and(attr.find_value("name"));
+                    name.is_some_and(|name| self.links.iter().any(|link| link.name == *name))
+                };
+                program
+                    .references
+                    .extend(item.attrs.into_iter().filter(is_valid));
                 self.register_mod(program, FOREIGN_MODULE, Visibility::PUBLIC, items, true);
             }
         }
