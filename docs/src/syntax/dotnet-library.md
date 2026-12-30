@@ -18,23 +18,24 @@ fn main() {
 
 ## Corresponding syntax
 
-| C#                              | Adelie                            |
-| :------------------------------ | :-------------------------------- |
-| `using System.IO;`              | `use System::IO::*;`              |
-| `new Button()`                  | `Button()`                        |
-| `new Button { Text = "OK" }`    | `Button { Text: "OK" }`           |
-| `using var form = new Form();`  | `let form = Form();`              |
-| `Math.Max(3, 5)`                | `Math::Max(3, 5)`                 |
-| `Math.PI`                       | `Math::PI`                        |
-| `text.Length`                   | `text.get_Length()`               |
-| `button.Text = "OK";`           | `button.set_Text("OK");`          |
-| `button.Click += (s, e) => { }` | `button.add_Click(\|s, e\| { });` |
-| `DayOfWeek.Monday`              | `DayOfWeek::Monday`               |
-| `(Button)sender`                | `sender as Button`                |
+| C#                              | Adelie                               |
+| :------------------------------ | :----------------------------------- |
+| `using System.IO;`              | `use System::IO::*;`                 |
+| `new Button()`                  | `Button()`                           |
+| `new Button { Text = "OK" }`    | `Button { Text: "OK" }`              |
+| `using var form = new Form();`  | `let form = Form();`                 |
+| `Math.Max(3, 5)`                | `Math::Max(3, 5)`                    |
+| `Math.PI`                       | `Math::PI`                           |
+| `text.Length`                   | `text.get_Length()`                  |
+| `button.Text = "OK";`           | `button.set_Text("OK");`             |
+| `button.Click += (s, e) => { }` | `button.add_Click(\|s, e\| { });`    |
+| `DayOfWeek.Monday`              | `DayOfWeek::Monday`                  |
+| `sender as Button`              | `downcast::<Shared<Button>>(sender)` |
 
 - Call the type to create its value. See [Creating objects](#creating-objects).
 - Use the methods with the prefix `get_` to read properties, and `set_` to write them.
 - Use the methods with the prefix `add_` to add event handlers, and `remove_` to remove them.
+- `downcast` returns an `Option`. See [Converting types](#converting-types).
 
 ```rust
 use System::DayOfWeek;
@@ -163,7 +164,7 @@ System::Array::Sort(&a);
 assert_eq!(a, [1, 2, 3]);
 ```
 
-`Action` is converted to a `fn` type only in the arguments and return values of methods, and when an object is converted with `as`, as in `object as Action`. Methods that have `Action` in a type argument, such as `IEnumerable<Action>`, cannot be used. You cannot pass a `Vec` to a method that receives an `Action[]`, but you can pass the closures one after another as variadic arguments, as in `Parallel::Invoke(f, g)`.
+`Action` is converted to a `fn` type only in the arguments and return values of methods, and when it is taken out of an object, as in `downcast::<Action>(object)`. Methods that have `Action` in a type argument, such as `IEnumerable<Action>`, cannot be used. You cannot pass a `Vec` to a method that receives an `Action[]`, but you can pass the closures one after another as variadic arguments, as in `Parallel::Invoke(f, g)`.
 
 ## Generic types and methods
 
@@ -330,8 +331,7 @@ fn main() {
 
 ## Converting types
 
-The value of a class can be converted to its base classes and `Object`. It is converted automatically when it is passed as an argument.  
-Use `as` to convert it back from a base class to the original type. If the actual type is different, a .NET exception is thrown. The original type must implement [`Copy`](standard-trait.md#copy), because the same object can be converted many times.
+The value of a class can be converted to its base classes, its interfaces and `Object` with `as`. It is converted automatically when it is passed as an argument.
 
 ```rust
 use System::Object;
@@ -339,9 +339,32 @@ use System::Object;
 fn main() {
     let object = 42 as Object;
     println!(object.ToString()); // 42
-    println!(object as i32 + 1); // 43
 }
 ```
+
+`as` cannot convert it back, because the variable may refer to a value of another type. Use [`std::any::downcast`](../std/any.html#downcast), which returns `None` if the actual type is different.
+
+```rust
+use std::any::downcast;
+use System::Object;
+
+fn main() {
+    show(42); // the number 42
+    show("a"); // something else
+}
+fn show(value: Object) {
+    if let Some(number) = downcast::<i32>(value) {
+        println!("the number {number}");
+    } else {
+        println!("something else");
+    }
+}
+```
+
+- If you are sure of the type, write `downcast::<i32>(value).unwrap()`
+- The type must implement [`Copy`](standard-trait.md#copy), because the same object can be converted many times. For a class that implements `IDisposable`, write [`Shared<T>`](#shared)
+- To convert an [owned](#disposing-of-objects) value, refer to it without moving it, as in `downcast::<Shared<MemoryStream>>(stream as Object)`
+- The type cannot contain a [generic parameter](generics.md). Pass `downcast::<i32>` to the generic function as an argument of the type `fn(Object) -> Option<T>` instead
 
 ## Disposing of objects
 
@@ -467,7 +490,8 @@ fn sum(a: string, b: string) -> Result<i32, Exception> {
 }
 ```
 
-- `println!` shows the message of the exception. `error.GetType().get_Name()` returns the name of its type
+- `println!` shows the message of the exception
+- To handle only some types of exceptions, use [`downcast`](#converting-types), as in `if let Some(error) = downcast::<FormatException>(error)`
 - The changes that the closure made before the exception are not undone
 - An index that is out of range, a key that is not in a `HashMap`, and a division by `0` are also exceptions, whose messages contain the position in the source, as in `division by zero (main.ad:3:13)`. If they can happen, use the methods that return an `Option` instead, such as `get()` and `checked_div()`, so that you cannot forget to handle them
 - [`panic!`](../std/builtin.html#panic) is not an exception, so the program exits even in `catch`

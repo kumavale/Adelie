@@ -126,6 +126,7 @@
 
 // 値は、必ず`Value`を経由して変換する。文字列の解析には、.NETの`System.Text.Json`を使う
 
+use crate::any::downcast;
 use crate::collections::{HashMap, HashSet, VecDeque};
 use crate::exception::catch;
 use crate::hash::Hash;
@@ -406,8 +407,7 @@ impl Error {
 
     fn from_exception(exception: System::Exception, text: string) -> Error {
         let message = exception.get_Message();
-        if exception.GetType().get_FullName() != "System.Text.Json.JsonException" { return Error::new(message); }
-        let exception = exception as JsonException;
+        let Some(exception) = downcast::<JsonException>(exception) else { return Error::new(message); };
         let lines = text.split("\n");
         let line = (exception.get_LineNumber().GetValueOrDefault() as i32).min(lines.len() - 1);
         // 行の中の位置は、UTF-8のバイト数なので、文字数に直す

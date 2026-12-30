@@ -78,7 +78,7 @@ fn duplicated_values() {
         ),
         (
             "let o = 1 as Object; let e = o as IEnumerable<S>;",
-            "convert `Object` to `IEnumerable<S>`",
+            "take a value of type `IEnumerable<S>` out of a .NET object",
             "S",
         ),
         (
@@ -124,7 +124,7 @@ fn duplicated_help() {
     check_main(
         "let l = Enumerable::ToList(Enumerable::Range(0, 3)) as Object; l as Vec<i32>;",
         &[
-            "help: copy the items with `System::Linq::Enumerable::ToList(object as System::Collections::Generic::IEnumerable<i32>)`",
+            "help: use `std::any::downcast::<System::Collections::Generic::IEnumerable<i32>>(x)`, and copy the items with `System::Linq::Enumerable::ToList`",
         ],
     );
 }

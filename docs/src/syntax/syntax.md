@@ -34,6 +34,7 @@ The syntax of Adelie is based on Rust. The main differences from Rust are as fol
 - There are no labeled blocks. Use `loop` with [`break 'name value;`](control.md#while-and-loop) instead.
 - There are no byte strings such as `b"abc"`. `b'a'` can be used.
 - [Arrays](data-types.md#array-type) are moved even if their elements are `Copy`.
+- [`as`](dotnet-library.md#converting-types) is only for the conversions that always succeed. `std::any::downcast` converts a .NET object to its actual type. There is no `dyn Any`.
 - [.NET objects](dotnet-library.md#creating-objects) are created with `Type(..)` or `Type { .. }`, where the type is called like a function. They have no function `new`.
 - The memory is managed by the garbage collector of .NET.
 - Expressions, blocks, types and so on can be nested up to 500 levels deep. This includes the number of chained operators, as in `a + b + c`.

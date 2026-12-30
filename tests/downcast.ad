@@ -1,0 +1,137 @@
+// `System::Object`や基底クラスの値から、実際の型の値を取り出す`std::any::downcast`
+
+use std::any::downcast;
+use std::exception::catch;
+use System::{Action, DayOfWeek, Exception, ICloneable, IDisposable, Nullable, Object};
+use System::Collections::{ArrayList, Hashtable, IEnumerable};
+use System::Collections::Generic::IEnumerable as Items;
+use System::IO::{File, FileNotFoundException, FileStream, IOException, MemoryStream, Stream};
+use System::Linq::Enumerable;
+
+fn describe(value: Object) -> string {
+    if let Some(number) = downcast::<i32>(value) {
+        format!("number {number}")
+    } else if let Some(text) = downcast::<string>(value) {
+        format!("text {text}")
+    } else {
+        "other"
+    }
+}
+
+#[derive(Copy, Clone, Eq, Debug)]
+enum Color { Red, Green }
+
+#[derive(Copy, Clone, Eq, Debug)]
+struct Point { x: i32, y: i32 }
+
+/// 値の型は、正確に調べる
+fn values() {
+    assert_eq!("number 42", describe(42));
+    assert_eq!("text a", describe("a"));
+    assert_eq!("other", describe(1.5));
+    assert_eq!(downcast::<i32>(5u8), None);
+    assert_eq!(downcast::<u8>(5u8), Some(5u8));
+    assert_eq!(downcast::<i32>(DayOfWeek::Friday), None);
+    assert!(downcast::<DayOfWeek>(DayOfWeek::Friday).unwrap() == DayOfWeek::Friday);
+    assert_eq!(downcast::<Color>(Color::Green), Some(Color::Green));
+    assert_eq!(downcast::<i32>(Color::Green), None);
+    assert_eq!(downcast::<Point>(Point { x: 1, y: 2 }), Some(Point { x: 1, y: 2 }));
+    assert_eq!(downcast::<(i32, string)>((1, "a")), Some((1, "a")));
+    assert_eq!(downcast::<(i32, i32)>((1, "a")), None);
+    assert_eq!(downcast::<Option<i32>>(Some(3)), Some(Some(3)));
+    assert_eq!(downcast::<()>(()), Some(()));
+    assert_eq!(3, downcast::<Nullable<i32>>(3).unwrap().get_Value());
+    // 使い方から決まる型
+    let number: Option<i64> = downcast(7i64);
+    assert_eq!(7, number.unwrap());
+    assert_eq!(0, downcast("a").unwrap_or(0));
+}
+
+/// 継承元の型とインターフェイスの値でもある
+fn classes() {
+    let list = ArrayList();
+    list.Add(1);
+    let items = list as IEnumerable;
+    assert_eq!(1, downcast::<ArrayList>(items).unwrap().get_Count());
+    assert!(downcast::<ICloneable>(items).is_some());
+    assert!(downcast::<IDisposable>(items).is_none());
+    assert_eq!(6, Enumerable::Sum(downcast::<Items<i32>>(Enumerable::Range(1, 3)).unwrap()));
+    assert!(downcast::<Items<Object>>("a b".Split(' ').AsReadOnly()).is_some());
+    assert!(downcast::<Items<string>>(Enumerable::Range(1, 3)).is_none());
+
+    // `null`は、どの型の値でもない
+    let missing = Hashtable().get_Item("missing");
+    assert!(downcast::<string>(missing).is_none());
+    assert!(downcast::<Object>(missing).is_none());
+    assert!(downcast::<Action>(missing).is_none());
+}
+
+/// 後始末が必要なクラスの値は、所有せずに使う
+fn disposable() {
+    let stream = MemoryStream() as Stream;
+    {
+        let memory = downcast::<Shared<MemoryStream>>(stream as Object).unwrap();
+        memory.WriteByte(1);
+        assert!(downcast::<Shared<FileStream>>(stream as Object).is_none());
+    }
+    assert!(stream.get_CanRead());
+    assert_eq!(1, stream.get_Length());
+}
+
+fn exceptions() {
+    let kind = |error: Exception| {
+        if downcast::<FileNotFoundException>(error).is_some() {
+            "not found"
+        } else if downcast::<IOException>(error).is_some() {
+            "io"
+        } else {
+            "other"
+        }
+    };
+    assert_eq!("not found", kind(catch(|| File::ReadAllText("missing.txt")).unwrap_err()));
+    assert_eq!("io", kind(catch(|| File::ReadAllText("missing/a.txt")).unwrap_err()));
+    assert_eq!("other", kind(catch(|| File::ReadAllText("")).unwrap_err()));
+}
+
+fn closures() {
+    let mut count = 0;
+    let object = (|| count += 1) as Object;
+    downcast::<fn()>(object).unwrap()();
+    downcast::<Action>(object).unwrap()();
+    assert!(downcast::<fn(i32)>(object).is_none());
+    assert!(downcast::<fn() -> i32>(object).is_none());
+    assert_eq!(2, count);
+    assert_eq!(3, downcast::<fn(i32) -> i32>(|x: i32| x + 1).unwrap()(2));
+}
+
+fn find<T>(objects: &[Object], f: fn(Object) -> Option<T>) -> Option<T> {
+    for object in objects {
+        if let Some(found) = f(*object) { return Some(found); }
+    }
+    None
+}
+
+/// ジェネリックな関数には、調べる関数を渡す
+fn as_function() {
+    let objects = [1 as Object, "a" as Object, (|| {}) as Object];
+    assert_eq!(find(&objects, downcast::<string>), Some("a"));
+    assert!(find(&objects, downcast::<f64>).is_none());
+    assert!(find(&objects, |x| downcast::<fn()>(x)).is_some());
+}
+
+/// 取り出した値も、元の参照を使っている
+fn references() {
+    let a = 1;
+    let object = Some(&a) as Object;
+    assert_eq!(1, *downcast::<Option<&i32>>(object).unwrap().unwrap());
+}
+
+fn main() {
+    values();
+    classes();
+    disposable();
+    exceptions();
+    closures();
+    as_function();
+    references();
+}

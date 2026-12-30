@@ -44,6 +44,7 @@
 // 通信には、.NETの`HttpClient`を使う。証明書は必ず検査し、無効にする方法は用意しない。
 // 転送先のサーバーに、鍵などを含むヘッダーを渡さないように、転送は.NETに任せずに、ここで処理する
 
+use crate::any::downcast;
 use crate::exception::catch;
 use crate::json::{self, FromJson, ToJson};
 use crate::rt;
@@ -321,14 +322,16 @@ impl Error {
         let message = exception.get_Message();
         // 詳しい理由は、内側の例外にある
         let reason = exception.GetBaseException().get_Message();
-        match exception.GetType().get_FullName() {
-            "System.Threading.Tasks.TaskCanceledException" | "System.OperationCanceledException" => Error::new(ErrorKind::TimedOut, "the request timed out"),
-            "System.Net.Http.HttpRequestException" => match (exception as HttpRequestException).get_HttpRequestError() {
+        if let Some(error) = downcast::<HttpRequestException>(exception) {
+            return match error.get_HttpRequestError() {
                 HttpRequestError::NameResolutionError | HttpRequestError::ConnectionError => Error::new(ErrorKind::Connection, message),
                 HttpRequestError::SecureConnectionError => Error::new(ErrorKind::Tls, "a secure connection could not be established: " + reason),
                 HttpRequestError::ResponseEnded | HttpRequestError::ProxyTunnelError => Error::new(ErrorKind::Connection, reason),
                 _ => Error::new(ErrorKind::Other, reason),
-            },
+            };
+        }
+        match exception.GetType().get_FullName() {
+            "System.Threading.Tasks.TaskCanceledException" | "System.OperationCanceledException" => Error::new(ErrorKind::TimedOut, "the request timed out"),
             // 本体を受け取っている途中で、接続が切れた場合
             "System.Net.Http.HttpIOException" | "System.IO.IOException" => Error::new(ErrorKind::Connection, reason),
             _ => Error::new(ErrorKind::Other, reason),

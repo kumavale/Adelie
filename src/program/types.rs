@@ -575,6 +575,14 @@ impl Type {
         self.has(&|ty| matches!(ty, Type::Fn(FnKind::Send, ..)))
     }
 
+    /// この型か、含まれる型にある型引数
+    pub fn find_param(&self) -> Option<Type> {
+        match self {
+            Type::Param(_) => Some(self.clone()),
+            _ => (self.contents().iter()).find_map(|ty| ty.with_type(Type::find_param)),
+        }
+    }
+
     /// この型か、含まれる型のいずれかで、`is_matched`が成り立つか
     pub fn has(&self, is_matched: &dyn Fn(&Type) -> bool) -> bool {
         is_matched(self)

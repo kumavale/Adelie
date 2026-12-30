@@ -1,5 +1,6 @@
 // .NETの例外を、`Result`として受け取る
 
+use std::any::downcast;
 use std::exception;
 use std::exception::catch;
 use System::Exception;
@@ -59,7 +60,8 @@ fn main() {
 
     // 元の型に戻す
     let error = catch(|| Int32::Parse("x")).unwrap_err();
-    let error = error as FormatException;
+    assert!(downcast::<System::OverflowException>(error).is_none());
+    let error = downcast::<FormatException>(error).unwrap();
     assert_eq!(error.GetType().get_Name(), "FormatException");
 }
 

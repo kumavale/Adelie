@@ -3,6 +3,7 @@
 use crate::codegen::builtin::push_il_location;
 use crate::codegen::call::{gen_il_call, push_il_new_delegate, push_il_static};
 use crate::codegen::check::{Discarded, check_callee, push_il_checked};
+use crate::codegen::downcast::{check_downcast_value, downcast_type};
 use crate::codegen::drops::SlotId;
 use crate::codegen::inst::{IlField, IlMethod, Inst};
 use crate::codegen::reference::push_il_share;
@@ -425,6 +426,9 @@ pub(super) fn gen_il_path(token: &[Token], p: &Program, value: PathValue) -> Res
         }
         PathValue::Function(mut callee, ty) => {
             check_callee(p.at(token), p, &mut callee)?;
+            if let Some(ty) = downcast_type(&callee) {
+                check_downcast_value(p.at(token), &ty)?;
+            }
             // `self`を受け取らない関数の場合は、インスタンスの代わりに`null`を渡す。
             // 呼び出した場所を受け取る関数の場合は、この場所が1つ目の引数になる
             if callee.takes_location {

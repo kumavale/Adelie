@@ -917,6 +917,10 @@ msgid "[Arrays](data-types.md#array-type) are moved even if their elements are `
 msgstr "[配列](data-types.md#配列型)は、要素が`Copy`の場合も移動します。"
 
 #: src/syntax/syntax.md
+msgid "[`as`](dotnet-library.md#converting-types) is only for the conversions that always succeed. `std::any::downcast` converts a .NET object to its actual type. There is no `dyn Any`."
+msgstr "[`as`](dotnet-library.md#型の変換)は、必ず成功する変換だけに使えます。.NETのオブジェクトを実際の型に変換するには、`std::any::downcast`を使います。`dyn Any`はありません。"
+
+#: src/syntax/syntax.md
 msgid "[.NET objects](dotnet-library.md#creating-objects) are created with `Type(..)` or `Type { .. }`, where the type is called like a function. They have no function `new`."
 msgstr "[.NETのオブジェクト](dotnet-library.md#オブジェクトの作成)は、型を関数のように呼び出して、`Type(..)`や`Type { .. }`で作ります。関数`new`はありません。"
 
@@ -7182,12 +7186,12 @@ msgid "`DayOfWeek::Monday`"
 msgstr "`DayOfWeek::Monday`"
 
 #: src/syntax/dotnet-library.md
-msgid "`(Button)sender`"
-msgstr "`(Button)sender`"
-
-#: src/syntax/dotnet-library.md
 msgid "`sender as Button`"
 msgstr "`sender as Button`"
+
+#: src/syntax/dotnet-library.md
+msgid "`downcast::<Shared<Button>>(sender)`"
+msgstr "`downcast::<Shared<Button>>(sender)`"
 
 #: src/syntax/dotnet-library.md
 msgid "Call the type to create its value. See [Creating objects](#creating-objects)."
@@ -7200,6 +7204,10 @@ msgstr "プロパティを読み取るには`get_`、書き込むには`set_`を
 #: src/syntax/dotnet-library.md
 msgid "Use the methods with the prefix `add_` to add event handlers, and `remove_` to remove them."
 msgstr "イベントハンドラの追加には`add_`、削除には`remove_`を付けたメソッドを使います。"
+
+#: src/syntax/dotnet-library.md
+msgid "`downcast` returns an `Option`. See [Converting types](#converting-types)."
+msgstr "`downcast`は`Option`を返します。詳しくは[型の変換](#型の変換)を参照してください。"
 
 #: src/syntax/dotnet-library.md
 msgid "\"PI = \""
@@ -7434,8 +7442,8 @@ msgid "An [array](data-types.md#array-type) can also be passed to a parameter of
 msgstr "`T[]`型の引数には、[配列](data-types.md#配列型)も渡せます。コピーせずに渡すので、メソッドが要素を変えることもあります。メソッドが返す`T[]`は、コンパイルする時に長さが分からないので、いつも`Vec<T>`になります。"
 
 #: src/syntax/dotnet-library.md
-msgid "`Action` is converted to a `fn` type only in the arguments and return values of methods, and when an object is converted with `as`, as in `object as Action`. Methods that have `Action` in a type argument, such as `IEnumerable<Action>`, cannot be used. You cannot pass a `Vec` to a method that receives an `Action[]`, but you can pass the closures one after another as variadic arguments, as in `Parallel::Invoke(f, g)`."
-msgstr "`Action`は、メソッドの引数と戻り値の場合と、`object as Action`のように`as`で変換する場合だけ、`fn`型に変換されます。`IEnumerable<Action>`のように、型引数の中に`Action`があるメソッドは使えません。`Action[]`を受け取るメソッドには、`Vec`は渡せませんが、`Parallel::Invoke(f, g)`のように、可変長引数として並べて渡せます。"
+msgid "`Action` is converted to a `fn` type only in the arguments and return values of methods, and when it is taken out of an object, as in `downcast::<Action>(object)`. Methods that have `Action` in a type argument, such as `IEnumerable<Action>`, cannot be used. You cannot pass a `Vec` to a method that receives an `Action[]`, but you can pass the closures one after another as variadic arguments, as in `Parallel::Invoke(f, g)`."
+msgstr "`Action`は、メソッドの引数と戻り値の場合と、`downcast::<Action>(object)`のようにオブジェクトから取り出す場合だけ、`fn`型に変換されます。`IEnumerable<Action>`のように、型引数の中に`Action`があるメソッドは使えません。`Action[]`を受け取るメソッドには、`Vec`は渡せませんが、`Parallel::Invoke(f, g)`のように、可変長引数として並べて渡せます。"
 
 #: src/syntax/dotnet-library.md
 msgid "Generic types and methods"
@@ -7554,12 +7562,44 @@ msgid "Converting types"
 msgstr "型の変換"
 
 #: src/syntax/dotnet-library.md
-msgid ""
-"The value of a class can be converted to its base classes and `Object`. It is converted automatically when it is passed as an argument.  \n"
-"Use `as` to convert it back from a base class to the original type. If the actual type is different, a .NET exception is thrown. The original type must implement [`Copy`](standard-trait.md#copy), because the same object can be converted many times."
-msgstr ""
-"クラスの値は、継承元のクラスや`Object`に変換できます。引数に渡す時は、自動的に変換されます。  \n"
-"継承元のクラスから元の型に戻すには、`as`を使います。実際の型が違う場合は、.NETの例外が発生します。同じオブジェクトを何度も変換できるので、元の型は[`Copy`](standard-trait.md#copy)を実装している必要があります。"
+msgid "The value of a class can be converted to its base classes, its interfaces and `Object` with `as`. It is converted automatically when it is passed as an argument."
+msgstr "クラスの値は、`as`を使って、継承元のクラス、インターフェイス、`Object`に変換できます。引数に渡す時は、自動的に変換されます。"
+
+#: src/syntax/dotnet-library.md
+msgid "`as` cannot convert it back, because the variable may refer to a value of another type. Use [`std::any::downcast`](../std/any.html#downcast), which returns `None` if the actual type is different."
+msgstr "変数が別の型の値を参照しているかもしれないので、元の型に戻す変換に`as`は使えません。[`std::any::downcast`](../std/any.html#downcast)を使うと、実際の型が違う場合は`None`が返ります。"
+
+#: src/syntax/dotnet-library.md
+msgid "// the number 42\n"
+msgstr "// 42という数値\n"
+
+#: src/syntax/dotnet-library.md
+msgid "// something else\n"
+msgstr "// その他\n"
+
+#: src/syntax/dotnet-library.md
+msgid "\"the number {number}\""
+msgstr "\"{number}という数値\""
+
+#: src/syntax/dotnet-library.md
+msgid "\"something else\""
+msgstr "\"その他\""
+
+#: src/syntax/dotnet-library.md
+msgid "If you are sure of the type, write `downcast::<i32>(value).unwrap()`"
+msgstr "型が分かっている場合は、`downcast::<i32>(value).unwrap()`と書きます"
+
+#: src/syntax/dotnet-library.md
+msgid "The type must implement [`Copy`](standard-trait.md#copy), because the same object can be converted many times. For a class that implements `IDisposable`, write [`Shared<T>`](#shared)"
+msgstr "同じオブジェクトを何度も変換できるので、変換する型は[`Copy`](standard-trait.md#copy)を実装している必要があります。`IDisposable`を実装しているクラスの場合は、[`Shared<T>`](#shared)と書きます"
+
+#: src/syntax/dotnet-library.md
+msgid "To convert an [owned](#disposing-of-objects) value, refer to it without moving it, as in `downcast::<Shared<MemoryStream>>(stream as Object)`"
+msgstr "[所有している](#オブジェクトの破棄)値を変換するには、`downcast::<Shared<MemoryStream>>(stream as Object)`のように、移動せずに参照します"
+
+#: src/syntax/dotnet-library.md
+msgid "The type cannot contain a [generic parameter](generics.md). Pass `downcast::<i32>` to the generic function as an argument of the type `fn(Object) -> Option<T>` instead"
+msgstr "変換する型に、[型引数](generics.md)を含めることはできません。代わりに、ジェネリックな関数の`fn(Object) -> Option<T>`型の引数に、`downcast::<i32>`を渡します"
 
 #: src/syntax/variable.md
 #: src/syntax/dotnet-library.md
@@ -7684,8 +7724,12 @@ msgid "\"cannot calculate: {error}\""
 msgstr "\"cannot calculate: {error}\""
 
 #: src/syntax/dotnet-library.md
-msgid "`println!` shows the message of the exception. `error.GetType().get_Name()` returns the name of its type"
-msgstr "`println!`は、例外のメッセージを表示します。`error.GetType().get_Name()`は、例外の型の名前を返します"
+msgid "`println!` shows the message of the exception"
+msgstr "`println!`は、例外のメッセージを表示します"
+
+#: src/syntax/dotnet-library.md
+msgid "To handle only some types of exceptions, use [`downcast`](#converting-types), as in `if let Some(error) = downcast::<FormatException>(error)`"
+msgstr "一部の種類の例外だけを処理するには、`if let Some(error) = downcast::<FormatException>(error)`のように、[`downcast`](#型の変換)を使います"
 
 #: src/syntax/dotnet-library.md
 msgid "The changes that the closure made before the exception are not undone"

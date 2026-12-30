@@ -9,6 +9,7 @@ use crate::codegen::argument::{gen_il_arg, gen_il_args};
 use crate::codegen::check::{
     check_callee, check_copied, check_dropped, check_duplicated, push_il_checked,
 };
+use crate::codegen::downcast::{downcast_type, push_il_downcast_target};
 use crate::codegen::drops::Operands;
 use crate::codegen::inst::{IlMethod, Inst};
 use crate::codegen::literal::{gen_il_box, gen_il_vec};
@@ -215,6 +216,9 @@ pub(super) fn gen_il_call(
     check_explicit_drop(p, token, &callee)?;
     check_callee(p.at(token), p, &mut callee)?;
     gen_il_args(token, p, &callee, args, 0)?;
+    if let Some(ty) = downcast_type(&callee) {
+        push_il_downcast_target(p, &ty);
+    }
     if let Some(ty) = zeroed_type(p, &callee) {
         push_il_call_runtime(p.at(token), p, "zeroed", &[ty])?;
     } else if callee.is_ctor {

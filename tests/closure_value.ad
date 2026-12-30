@@ -1,3 +1,4 @@
+use std::any::downcast;
 use std::sync::AtomicI32;
 use System::{Console, DateTime, DayOfWeek, Delegate, EventArgs, Math, Object};
 use System::Text::RegularExpressions::Regex;
@@ -280,9 +281,9 @@ fn libraries() {
 
     // `System.Object`などに変換する
     let object = (|x: i32| x + 1) as Object;
-    assert_eq!(4, (object as fn(i32) -> i32)(3));
+    assert_eq!(4, downcast::<fn(i32) -> i32>(object).unwrap()(3));
     let combined = Delegate::Combine(|x: i32| x, |x: i32| x + 1);
-    assert_eq!(6, (combined as fn(i32) -> i32)(5));
+    assert_eq!(6, downcast::<fn(i32) -> i32>(combined).unwrap()(5));
     Console::WriteLine(|x: i32| x == 1);
 }
 

@@ -1039,4 +1039,13 @@
         unbox.any !!T
         ret
     }
+
+    .method public static hidebysig bool 'is_object_of'<T>(object 'object') cil managed {
+        .maxstack 2
+        ldarg 'object'
+        isinst !!T
+        ldnull
+        cgt.un
+        ret
+    }
 }

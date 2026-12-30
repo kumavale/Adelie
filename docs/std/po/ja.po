@@ -31,6 +31,11 @@ msgid "Built-in functions"
 msgstr "組み込み関数"
 
 #: src/SUMMARY.md
+#: src/any.md
+msgid "std::any"
+msgstr "std::any"
+
+#: src/SUMMARY.md
 #: src/boxed.md
 msgid "std::boxed"
 msgstr "std::boxed"
@@ -389,6 +394,15 @@ msgstr "[組み込み関数](builtin.md)"
 #: src/builtin.md
 msgid "The functions that can be used everywhere without `use`. Add `!` after their names to call them."
 msgstr "`use`しなくても、どこでも使える関数です。呼び出す時は、名前の後ろに`!`を付けます。"
+
+#: src/index.md
+msgid "[`std::any`](any.md)"
+msgstr "[`std::any`](any.md)"
+
+#: src/index.md
+#: src/any.md
+msgid "Finding out the actual type of a .NET object."
+msgstr ".NETのオブジェクトの、実際の型を調べます。"
 
 #: src/index.md
 msgid "[`std::boxed`](boxed.md)"
@@ -858,6 +872,7 @@ msgid "\"{{{}}}\""
 msgstr "\"{{{}}}\""
 
 #: src/builtin.md
+#: src/any.md
 #: src/collections.md
 #: src/exception.md
 #: src/fmt.md
@@ -1536,6 +1551,74 @@ msgstr "`include_dir!`"
 #: src/builtin.md
 msgid "The files and directories whose names start with `.`, such as `.env` and `.git`, are ignored. It cannot embed the directory of the first source file itself. See [`include_str!`](#include_str) for the other restrictions."
 msgstr "`.env`や`.git`のように、名前が`.`で始まるファイルとディレクトリは無視します。最初のソースファイルがあるディレクトリ自体は、埋め込めません。その他の制限については、[`include_str!`](#include_str)を見てください。"
+
+#: src/any.md
+msgid "A variable whose type is `System::Object` or a base class, such as `System::Exception`, can refer to a value of various types. [`downcast`](any.md#downcast) converts it to the actual type."
+msgstr "`System::Object`型の変数や、`System::Exception`のような継承元のクラスの変数は、さまざまな型の値を参照できます。[`downcast`](any.md#downcast)は、それを実際の型に変換します。"
+
+#: src/any.md
+msgid "It is only needed when you use the [.NET libraries](../syntax/dotnet-library.html#converting-types) directly. To handle several types in one variable, use an [`enum`](../syntax/data-types.html#enum-types) or [`dyn`](../syntax/trait.html#dyn-types)."
+msgstr "必要になるのは、[.NETのライブラリ](../syntax/dotnet-library.html#型の変換)を直接使う場合だけです。1つの変数で複数の型を扱うには、[`enum`](../syntax/data-types.html#列挙型)か[`dyn`](../syntax/trait.html#dyn型)を使ってください。"
+
+#: src/any.md
+msgid "`downcast`"
+msgstr "`downcast`"
+
+#: src/any.md
+msgid "Returns `value` as a value of the type `T`, or `None` if it is not of the type."
+msgstr "`value`を`T`型の値として返します。`T`型の値ではない場合は、`None`を返します。"
+
+#: src/any.md
+msgid "\"a number {number}\""
+msgstr "\"数値の{number}\""
+
+#: src/any.md
+msgid "\"a text {text}\""
+msgstr "\"文字列の{text}\""
+
+#: src/any.md
+msgid "\"something else\""
+msgstr "\"その他\""
+
+#: src/any.md
+msgid "// a number 42\n"
+msgstr "// 数値の42\n"
+
+#: src/any.md
+msgid "// a text a\n"
+msgstr "// 文字列のa\n"
+
+#: src/any.md
+msgid "// something else\n"
+msgstr "// その他\n"
+
+#: src/any.md
+msgid "It can also find out what kind of exception [`catch`](exception.md#catch) returned."
+msgstr "[`catch`](exception.md#catch)が返した例外の種類を調べることもできます。"
+
+#: src/any.md
+msgid "\"abc\""
+msgstr "\"abc\""
+
+#: src/any.md
+msgid "// startIndex\n"
+msgstr "// startIndex\n"
+
+#: src/any.md
+msgid "A value of a class is also a value of its base classes and its interfaces"
+msgstr "クラスの値は、継承元のクラスとインターフェイスの値でもあります"
+
+#: src/any.md
+msgid "The numbers are not converted. If `value` is `u8`, it is not a value of the type `i32`"
+msgstr "数値の変換はしません。`value`が`u8`の場合は、`i32`型の値ではありません"
+
+#: src/any.md
+msgid "The result does not own the object. Write [`Shared<T>`](shared.md#shared) for a class that implements `IDisposable`"
+msgstr "結果は、オブジェクトを所有しません。`IDisposable`を実装しているクラスの場合は、[`Shared<T>`](shared.md#shared)と書きます"
+
+#: src/any.md
+msgid "`T` must be a concrete type, instead of a generic parameter"
+msgstr "`T`は、型引数ではなく、具体的な型でなければなりません"
 
 #: src/boxed.md
 msgid "`Box`"

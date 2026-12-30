@@ -223,7 +223,7 @@ fn certificate() {
     let certificate = X509Certificate2(created.Export(X509ContentType::Pfx, ""), "");
     let listener = TcpListener(IPAddress::Loopback, 0);
     listener.Start();
-    let port = (listener.get_LocalEndpoint() as IPEndPoint).get_Port();
+    let port = std::any::downcast::<IPEndPoint>(listener.get_LocalEndpoint()).unwrap().get_Port();
     let server = SecureServer { listener: Shared::new(&listener), certificate: Shared::new(&certificate) };
     let received = Task::Run(|| {
         let stream = SslStream(server.listener.AcceptTcpClient().GetStream());

@@ -49,8 +49,8 @@ enum AdapterKind {
     ToUnit,
     /// `()`型の値を返すデリゲートを呼び出して、何も返さない
     ToAction,
-    /// どちらかのデリゲートの`object`型の値から、`()`型の値を返すデリゲートを作る
-    Cast,
+    /// `object`型の値が、`void`を返すデリゲートの場合は、`()`型の値を返すデリゲートを作る。他の値は、そのまま返す
+    FromObject,
 }
 
 /// 別のデリゲートを呼び出すデリゲートを作るための関数。元のデリゲートを、1つ目の引数で受け取る
@@ -82,7 +82,7 @@ impl Adapter {
         let kind = match self.kind {
             AdapterKind::ToUnit => "<unit>",
             AdapterKind::ToAction => "<action>",
-            AdapterKind::Cast => "<cast>",
+            AdapterKind::FromObject => "<from object>",
         };
         format!("{kind}{shape}")
     }
@@ -116,13 +116,13 @@ impl Adapter {
         match self.kind {
             AdapterKind::ToUnit => Type::Unit.to_ilstr(),
             AdapterKind::ToAction => "void".to_string(),
-            AdapterKind::Cast => void_or_unit_fn(self.params(), true).to_ilstr(),
+            AdapterKind::FromObject => "object".to_string(),
         }
     }
 
     /// ILでの仮引数の型
     fn il_params(&self) -> Vec<String> {
-        if self.kind == AdapterKind::Cast {
+        if self.kind == AdapterKind::FromObject {
             return vec!["object".to_string()];
         }
         [self.source().to_ilstr()]
@@ -146,8 +146,7 @@ impl Adapter {
     /// 関数の本体
     fn gen_insts(&self) -> Vec<Inst> {
         let source = self.source();
-        if self.kind == AdapterKind::Cast {
-            let target = void_or_unit_fn(self.params(), true);
+        if self.kind == AdapterKind::FromObject {
             let end = "IL_end".to_string();
             let type_args = self.params().iter().map(referent).collect::<Vec<_>>();
             let adapter = Adapter {
@@ -156,21 +155,15 @@ impl Adapter {
             };
             return vec![
                 Inst::Ldarg(0),
-                Inst::Isinst(target.to_ilstr()),
-                Inst::Dup,
-                Inst::Brtrue(end.clone()),
-                // 同じ型ではない場合は、`System.Action`として変換する。`null`は、そのまま返す
-                Inst::Pop,
+                Inst::Isinst(source.to_ilstr()),
+                Inst::Brfalse(end.clone()),
                 Inst::Ldarg(0),
-                Inst::Brfalse("IL_null".to_string()),
-                Inst::Ldarg(0),
-                Inst::UnboxAny(source.to_ilstr()),
+                Inst::Isinst(source.to_ilstr()),
                 Inst::Ldftn(adapter.method(&type_args)),
-                new_delegate(&target),
-                Inst::Br(end.clone()),
-                Inst::Label("IL_null".to_string()),
-                Inst::Ldnull,
+                new_delegate(&void_or_unit_fn(self.params(), true)),
+                Inst::Ret,
                 Inst::Label(end),
+                Inst::Ldarg(0),
             ];
         }
         let (rettype, params) = source.fn_signature().unwrap();
@@ -259,10 +252,9 @@ fn remove_adapter(p: &Program, adapter: &Adapter) -> bool {
     })
 }
 
-/// スタックにあるオブジェクトを、`params`を受け取って何も返さない`fn`型に変換する。
-/// `fn`型の値の他に、.NETが作った`System.Action`でもよい
-pub fn push_il_cast_to_fn(p: &Program, params: &[RRType]) {
-    let adapter = Adapter::new(AdapterKind::Cast, params);
+/// スタックにあるオブジェクトが、`params`を受け取る`System.Action`の場合は、`fn`型のオブジェクトに変換する
+pub fn push_il_action_to_fn(p: &Program, params: &[RRType]) {
+    let adapter = Adapter::new(AdapterKind::FromObject, params);
     let args = params.iter().map(referent).collect::<Vec<_>>();
     p.push_il(Inst::Call(adapter.method(&args)));
     let mut adapters = p.adapters.borrow_mut();

@@ -1,6 +1,7 @@
 //! 型が決まった後の検査
 
 use crate::analysis::typing::try_op::is_result;
+use crate::codegen::downcast::{check_downcast, downcast_type};
 use crate::codegen::dyn_trait::push_il_erased;
 use crate::codegen::reference::push_il_reborrow;
 use crate::codegen::size::use_callee;
@@ -194,6 +195,9 @@ fn find_witnesses(at: Location, p: &Program, callee: &mut Callee) -> Result<()> 
         types: &callee.type_args,
     };
     check_type_args(at, p, instance, args, write_args)?;
+    if let Some(ty) = downcast_type(callee) {
+        check_downcast(at, p, &ty)?;
+    }
     let witnesses = declared.bounds.iter().map(|bound| {
         let (ty, of_trait) = (bound.ty.substitute(args).get_type(), bound.of_trait.substitute(args).get_type());
         let found = p.find_witness(&ty, &of_trait).map_err(|causes| report_unsatisfied(at, p, name, &causes))?;

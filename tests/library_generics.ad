@@ -175,7 +175,7 @@ fn interfaces() {
     assert_eq!(2, count("a b".Split(' ')));
     let e = numbers() as IEnumerable<_>;
     assert_eq!(1, Enumerable::ToList(e)[1]);
-    let d = Dictionary::<i32, i32>() as Object as IDictionary<i32, i32>;
+    let d = Dictionary::<i32, i32>() as IDictionary<i32, i32>;
     d.Add(1, 2);
     assert_eq!(1, d.get_Count());
 }

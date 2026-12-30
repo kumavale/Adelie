@@ -42,6 +42,7 @@
 // 起動には、.NETの`Process`を使う。.NETは、カレントディレクトリにあるプログラムも探し、バッチファイルの引数を正しく
 // エスケープしないので、どちらもここで処理する
 
+use crate::any::downcast;
 use crate::env::{self, Os};
 use crate::exception::catch;
 use crate::fs;
@@ -409,11 +410,11 @@ impl Display for Error {
 
 fn start_error(name: string, exception: System::Exception) -> Error {
     let message = "cannot run `" + name + "`: ";
-    if exception.GetType().get_FullName() != "System.ComponentModel.Win32Exception" {
+    let Some(error) = downcast::<Win32Exception>(exception) else {
         return Error::new(ErrorKind::Other, message + exception.get_Message());
-    }
+    };
     // OSのエラーの番号
-    let code = (exception as Win32Exception).get_NativeErrorCode();
+    let code = error.get_NativeErrorCode();
     let kind = match code {
         2 | 3 => ErrorKind::NotFound,
         // 740は、Windowsの管理者の権限が必要な場合

@@ -1,4 +1,5 @@
 // `System.IDisposable`を実装している.NETのクラスの値は、使い終わると`Dispose`を呼び出す
+use std::any::downcast;
 use System::IO::{File, MemoryStream, Path, Stream, StreamReader, StreamWriter};
 use System::Object;
 use std::exception::catch;
@@ -313,7 +314,7 @@ fn casts() {
     let shared = Shared::new(&stream);
     // 所有していない値にする
     let object = stream as Object;
-    assert!((object as MemoryStream).get_CanRead());
+    assert!(downcast::<Shared<MemoryStream>>(object).unwrap().get_CanRead());
     assert!((stream as Shared<Stream>).get_CanRead());
     // 所有している、継承元の型の値にする
     let base = stream as Stream;
