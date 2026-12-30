@@ -95,8 +95,8 @@ e2e_tests! {
     let_chain,
     let_else,
     let_pattern,
-    #[cfg_attr(not(windows), ignore = "Windows Forms is only available on Windows")]
     index,
+    #[cfg_attr(not(windows), ignore = "Windows Forms is only available on Windows")]
     inheritance,
     integer,
     library,
@@ -135,9 +135,9 @@ e2e_tests! {
     specific_impl,
     standard,
     std_traits,
-    supertrait_assoc,
     string,
     r#struct,
+    supertrait_assoc,
     sync,
     temporary,
     thread,
