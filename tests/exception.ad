@@ -14,13 +14,6 @@ fn main() {
     assert_eq!(kind(catch(|| Int32::Parse("x"))), "FormatException");
     assert_eq!(kind(catch(|| Int32::Parse("9999999999"))), "OverflowException");
 
-    // Adelieの式で発生する例外
-    let zero = 0;
-    assert_eq!(kind(catch(|| 1 / zero)), "DivideByZeroException");
-    assert_eq!(kind(catch(|| 1 % zero)), "DivideByZeroException");
-    let index = 3;
-    assert_eq!(kind(catch(|| [1, 2, 3][index])), "IndexOutOfRangeException");
-
     // 例外が発生するまでの処理は、取り消されない
     let mut count = 0;
     let result = catch(|| {

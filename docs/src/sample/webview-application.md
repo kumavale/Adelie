@@ -43,13 +43,19 @@ fn main() {
         todos.push(Todo { title: title.trim(), is_done: false });
         Ok(todos.clone())
     });
-    window.command("toggle", |index: i32| {
+    window.try_command("toggle", |index: i32| {
+        if todos.get(index).is_none() {
+            return Err("the item does not exist");
+        }
         todos[index].is_done = !todos[index].is_done;
-        todos.clone()
+        Ok(todos.clone())
     });
-    window.command("remove", |index: i32| {
+    window.try_command("remove", |index: i32| {
+        if todos.get(index).is_none() {
+            return Err("the item does not exist");
+        }
         todos.remove(index);
-        todos.clone()
+        Ok(todos.clone())
     });
 
     window.run();
@@ -135,4 +141,4 @@ await update("load");
 - [`#[derive(FromJson, ToJson)]`](../std/json.html) converts `Todo` to a JavaScript object, such as `{ title: "Read the docs", is_done: false }`.
 - All commands share `todos`, because they are [closures](../syntax/closure.md).
 - The string of `Err` is the `message` of the exception in JavaScript.
-- If `index` is out of the range, `todos[index]` throws an exception, and the page shows its message.
+- If `index` were out of range, `todos[index]` would `panic!` and the program would exit. This can happen when the button is clicked twice in a row, so the commands check it first.

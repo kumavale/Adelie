@@ -139,10 +139,7 @@ impl<T> Slice<T> {
     /// `s[index]`
     #[hidden]
     pub fn index(&self, #[caller_location] location: string, index: i32) -> &T {
-        if index < 0 || self.count <= index {
-            let message = format!("index out of range: the length is {self.count}, but the index is {index}");
-            rt::begin_panic(message, location);
-        }
+        rt::check_index(self.count, index, location);
         self.at(index)
     }
 

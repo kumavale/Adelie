@@ -29,7 +29,7 @@ fn main() {
     window.command("add", |todo: Todo| { todos.push(todo); todos.clone() });
     window.try_command("divide", divide);
     window.try_command("read", |path: string| std::fs::read_to_string(path));
-    window.command("throw", |n: i32| 10 / n);
+    window.command("throw", |n: i32| System::Convert::ToByte(n));
     window.command("surrogate", |_: ()| "a" + System::Convert::ToChar(55357).ToString());
     window.command("dialog", |_: ()| {
         let dialog = Form();
@@ -60,7 +60,7 @@ fn main() {
 // divide: "cannot divide by zero"
 // wrong type: "invalid arguments of the command `divide`: `left`: expected an integer, found a string"
 // no arguments: "invalid arguments of the command `divide`: expected an object, found null"
-// exception: "Attempted to divide by zero."
+// exception: "Value was either too large or too small for an unsigned byte."
 // io error: "failed"
 // surrogate: 55357
 // dialog: null

@@ -36,21 +36,24 @@ fn store_indirect(ty: &Type) -> Inst {
 }
 
 /// 代入の左辺が表す場所の、元の値の後始末をどのように行うか
-pub(super) struct Target {
+pub(super) struct Target<'a> {
+    /// 左辺の、ソースの中の場所
+    token: &'a [Token],
     /// 変数の一部の値を、全体とは別に入れた場所
     slots: Vec<SlotId>,
     /// `a += b`のように、元の値を既に使っているか
     is_compound: bool,
 }
 
-impl Target {
-    pub fn new(p: &Program, lhs: &Node, rhs: &Node) -> Self {
+impl<'a> Target<'a> {
+    pub fn new(p: &Program, lhs: &Node<'a>, rhs: &Node) -> Self {
         // `a += b`は、`a = a + b`に置き換えている
         let is_compound = matches!(
             &rhs.kind,
             NodeKind::BinaryOp { lhs: old, .. } if std::ptr::eq(old.token, lhs.token)
         );
         Target {
+            token: lhs.token,
             slots: drops::find_assigned(p, lhs),
             is_compound,
         }
@@ -246,20 +249,50 @@ pub(super) fn gen_il_variable(p: &Program, access: Access, obj: &Object) -> RRTy
 
 /// `expr[idx]`の値かアドレスを積む
 pub(super) fn gen_il_array_ref(
+    token: &[Token],
     p: &Program,
     access: Access,
     expr: Node,
     idx: Node,
 ) -> Result<RRType> {
+    let is_literal = matches!(idx.kind, NodeKind::Integer { .. });
     let container = gen_il_receiver(expr, p)?;
     gen_il_operand(idx, p, 1)?;
     let ty = container.element().ok_or(())?;
     let is_address = access.needs_address(&ty.get_type());
-    push_il_element(p, &container, is_address);
+    if is_literal && matches!(container, Type::Array(..)) {
+        // 範囲の外の場合は、型検査でエラーになっている
+        push_il_element(p, &container, is_address);
+    } else {
+        push_il_location(p, token);
+        let (name, rettype) = if is_address {
+            ("item_ref", "!!0&")
+        } else {
+            ("item", "!!0")
+        };
+        let items = il_items(&container);
+        p.push_il(Inst::Call(IlMethod {
+            type_args: il_type_args(std::slice::from_ref(&ty)),
+            ..IlMethod::new(
+                rettype,
+                "[adelie_std]std",
+                name,
+                &[items, "int32", "string"],
+            )
+        }));
+    }
     if !is_address {
         push_il_drop_unit(p, &ty);
     }
     Ok(ty)
+}
+
+/// 要素の型を`!!0`で表した、`Vec`か配列の`container`の、ILでの型
+fn il_items(container: &Type) -> &'static str {
+    match container {
+        Type::Array(..) => "!!0[]",
+        _ => "class [System.Collections]System.Collections.Generic.List`1<!!0>",
+    }
 }
 
 /// スタックにある`Vec`か配列を、その長さに置き換える
@@ -275,7 +308,7 @@ pub fn push_il_len(p: &Program, container: &Type) {
     )));
 }
 
-/// スタックにある`Vec`か配列と番号を、その要素の値かアドレスに置き換える
+/// スタックにある`Vec`か配列と番号を、その要素の値かアドレスに置き換える。番号は、範囲の中になっていなければならない
 pub fn push_il_element(p: &Program, container: &Type, is_address: bool) {
     p.push_il(match container {
         Type::Array(ty, _) if is_address => Inst::Ldelema(ty.to_ilstr()),
@@ -286,10 +319,7 @@ pub fn push_il_element(p: &Program, container: &Type, is_address: bool) {
                 "!!0&",
                 "[adelie_std]std",
                 "element",
-                &[
-                    "class [System.Collections]System.Collections.Generic.List`1<!!0>",
-                    "int32",
-                ],
+                &[il_items(container), "int32"],
             )
         }),
         vec_ty => Inst::Call(IlMethod::instance(
@@ -315,19 +345,20 @@ pub(super) fn gen_il_store_element(
     let ty = gen_il_operand(value, p, 2)?;
     let elem_ty = container.element().ok_or(())?;
     push_il_checked(p, token, &elem_ty.get_type(), &ty.get_type());
-    let store = match &container {
-        Type::Array(ty, _) => Inst::Stelem(ty.to_ilstr()),
-        vec_ty => Inst::Call(IlMethod::instance(
-            "void",
-            &vec_ty.to_ilstr(),
-            "set_Item",
-            &["int32", "!0"],
-        )),
-    };
     if target.is_compound {
-        p.push_il(store);
+        // 元の値を使う時に、番号を調べている
+        p.push_il(match &container {
+            Type::Array(ty, _) => Inst::Stelem(ty.to_ilstr()),
+            vec_ty => Inst::Call(IlMethod::instance(
+                "void",
+                &vec_ty.to_ilstr(),
+                "set_Item",
+                &["int32", "!0"],
+            )),
+        });
     } else {
-        drops::push_il_replace_item(p, &container, &elem_ty.get_type(), store);
+        push_il_location(p, target.token);
+        drops::push_il_replace_item(p, il_items(&container), &elem_ty.get_type());
     }
     Ok(())
 }

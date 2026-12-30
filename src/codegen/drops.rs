@@ -234,21 +234,15 @@ pub fn push_il_replace(p: &Program, ty: &Type, plain: Inst) {
     }
 }
 
-/// スタックにある`Vec`か配列、番号、新しい値を使って、要素を置き換える
-pub fn push_il_replace_item(p: &Program, container: &Type, ty: &Type, plain: Inst) {
+/// スタックにある`Vec`か配列、番号、新しい値、ソースの中の場所を使って、`ty`型の要素を置き換える。
+/// `items`は、`Vec`か配列の、ILでの型
+pub fn push_il_replace_item(p: &Program, items: &str, ty: &Type) {
+    let params = [items, "int32", "!!0", "string"];
+    let plain = runtime_fn("set_item", ty, &params);
     if !is_droppable(p, ty) {
         return p.push_il(plain);
     }
-    let items = match container {
-        Type::Array(..) => "!!0[]",
-        _ => "class [System.Collections]System.Collections.Generic.List`1<!!0>",
-    };
-    push_il_either(
-        p,
-        ty,
-        plain,
-        runtime_fn("store_item", ty, &[items, "int32", "!!0"]),
-    );
+    push_il_either(p, ty, plain, runtime_fn("store_item", ty, &params));
 }
 
 /// `until`に後始末をする場所を加える

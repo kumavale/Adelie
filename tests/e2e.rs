@@ -1193,6 +1193,76 @@ fn panic_messages_of_slice() {
     }
 }
 
+/// `Vec`と配列の番号と、整数の割り算
+#[test]
+fn panic_messages_of_calculation() {
+    let index = |len: i32, index: i32| {
+        format!("index out of range: the length is {len}, but the index is {index}")
+    };
+    let zero = || "division by zero".to_string();
+    let variables =
+        r#"let mut v = Vec::from([1, 2, 3]); let mut a = [1, 2]; let mut three = v.len(); \
+        let mut names = Vec::from(["a"]); let mut words = ["a"]; \
+        let mut rows = Vec::from([Vec::from([1])]); let mut lists = [Vec::from([1])]; \
+        println!("{v:?}{a:?}{names:?}{words:?}{rows:?}{lists:?}{three}");"#
+            .replace("\\\n", " ");
+    let mut source = String::new();
+    for (i, (statement, message, column)) in [
+        ("println!(v[three]);", index(3, 3), 15),
+        ("println!(v[-1]);", index(3, -1), 15),
+        ("println!(names[three]);", index(1, 3), 19),
+        ("println!(&names[three]);", index(1, 3), 20),
+        ("println!(rows[0][three]);", index(1, 3), 21),
+        ("println!(a[three]);", index(2, 3), 15),
+        ("println!(words[three].len());", index(1, 3), 19),
+        ("v[three] = 1;", index(3, 3), 6),
+        ("v[three] += 1;", index(3, 3), 6),
+        ("names[three] = \"b\";", index(1, 3), 10),
+        ("rows[three] = Vec::new();", index(1, 3), 9),
+        ("a[three] = 1;", index(2, 3), 6),
+        ("a[three] += 1;", index(2, 3), 6),
+        ("words[three] = \"b\";", index(1, 3), 10),
+        ("lists[three] = Vec::new();", index(1, 3), 10),
+        ("v.insert(4, 1);", index(3, 4), 7),
+        ("println!(v.remove(three));", index(3, 3), 16),
+        ("v.swap(0, three);", index(3, 3), 7),
+        ("a.swap(-1, 0);", index(2, -1), 7),
+        ("println!(three / (three - 3));", zero(), 14),
+        ("println!(three % (three - 3));", zero(), 14),
+        ("println!(1i64 / (three - 3) as i64);", zero(), 14),
+        ("println!(1u64 % (three - 3) as u64);", zero(), 14),
+        ("println!(1u8 / (three - 3) as u8);", zero(), 14),
+        ("three /= three - 3; println!(three);", zero(), 5),
+        ("println!(three.rem_euclid(0));", zero(), 20),
+        ("println!((|n: i32| 1 / n)(0));", zero(), 24),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let line = i * 4 + 3;
+        source += &format!(
+            "#[test(panics = \"{message}', main.ad:{line}:{column}\")]
+fn test{i}() {{ {variables}
+    {statement}
+}}
+"
+        );
+    }
+    let dir = output_dir("panic_messages_of_calculation");
+    fs::write(dir.join("main.ad"), source).unwrap();
+    let output = Command::new(env!("CARGO_BIN_EXE_adelie"))
+        .args(["test", "main.ad"])
+        .current_dir(&dir)
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "{}{}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    );
+}
+
 /// `unwrap`などは、呼び出した場所を表示する
 #[test]
 fn panic_messages_of_time() {

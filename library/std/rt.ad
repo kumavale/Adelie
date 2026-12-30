@@ -56,10 +56,15 @@ pub mod test {
     }
 }
 
-/// `panic!`の`message`を標準エラー出力に書いて、プログラムを終了する
-pub fn begin_panic(message: string, location: string) -> ! {
-    eprint(System::String::Concat("panicked at '", message, "', ", location), true);
-    crate::process::exit(101)
+/// `panic!`の`message`を標準エラー出力に書いて、プログラムを終了する。本体は、`std.il`にある
+pub fn begin_panic(message: string, location: string) -> !;
+
+/// `len`個の値の番号`index`が、範囲の外になっていることを報告する。本体は、`std.il`にある
+pub fn out_of_range(len: i32, index: i32, location: string) -> !;
+
+/// `index`が、`len`個の値の番号になっていることを確かめる
+pub fn check_index(len: i32, index: i32, location: string) {
+    if index < 0 || len <= index { out_of_range(len, index, location); }
 }
 
 /// `eprint!`と、`has_newline`が`true`の場合は`eprintln!`
@@ -385,8 +390,8 @@ pub mod slice {
     /// `rest @ ..`に入れる値。先頭の`front`個と、末尾の`back`個を除いたもの
     pub fn middle<T>(items: &[T], front: i32, back: i32) -> &[T] { &items[front..<items.len() - back] }
 
+    /// `a`番目と`b`番目を入れ替える。番号は、範囲内になっていなければならない
     pub fn swap<S: Items>(items: &mut S, a: i32, b: i32) {
-        // 番号が誤っている場合は、何も変えない
         let old = *items.at(b);
         *items.at_mut(b) = *items.at(a);
         *items.at_mut(a) = old;
@@ -480,6 +485,21 @@ pub mod vec {
         removed
     }
 
+    /// `index`番目に`value`を入れて、後ろの値を1つずつずらす
+    pub fn insert<T>(items: &mut Vec<T>, index: i32, value: T, location: string) {
+        let len = items.len();
+        if index < 0 || len < index { crate::rt::out_of_range(len, index, location); }
+        items.Insert(index, value);
+    }
+
+    /// `index`番目の値を取り出して、後ろの値を1つずつ前にずらす
+    pub fn remove<T>(items: &mut Vec<T>, index: i32, location: string) -> T {
+        crate::rt::check_index(items.len(), index, location);
+        let value = items[index];
+        items.RemoveAt(index);
+        value
+    }
+
     // 次の関数は、`Vec`のメソッドになる。`Vec`は.NETのクラスなので、呼び出した場所の`Vec`が変わる
 
     pub fn pop<T>(mut items: Vec<T>) -> Option<T> {
@@ -488,16 +508,6 @@ pub mod vec {
         let value = items[last];
         items.RemoveAt(last);
         Some(value)
-    }
-
-    /// `index`番目に`value`を入れて、後ろの値を1つずつずらす。本体は、`std.il`にある
-    pub fn insert<T>(items: Vec<T>, index: i32, value: T);
-
-    /// `index`番目の値を取り出して、後ろの値を1つずつ前にずらす
-    pub fn remove<T>(mut items: Vec<T>, index: i32) -> T {
-        let value = items[index];
-        items.RemoveAt(index);
-        value
     }
 
     /// 先頭の`len`個だけを残す。本体は、`std.il`にある

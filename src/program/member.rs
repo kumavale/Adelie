@@ -16,7 +16,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 /// `library/std/rt.ad`の`vec`モジュールにある、`Vec`のメソッド
-pub const VEC_METHODS: [&str; 5] = ["pop", "insert", "remove", "truncate", "clear"];
+pub const VEC_METHODS: [&str; 3] = ["pop", "truncate", "clear"];
 
 /// `library/std/rt.ad`の`vec`モジュールと`array`モジュールの両方にあるメソッド
 const INTO_ITER: &str = "into_iter";

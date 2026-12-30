@@ -755,10 +755,7 @@ impl<T> VecDeque<T> {
     }
 
     fn check_index(&self, index: i32, location: string) {
-        if index < 0 || self.count <= index {
-            let message = "index out of range: the length is " + self.count.to_string();
-            rt::begin_panic(message + ", but the index is " + index.to_string(), location);
-        }
+        rt::check_index(self.count, index, location);
     }
 
     /// 先頭から`index`番目の値の、`slots`での番号。和が`i32`の範囲を超えても、下位のビットは変わらない

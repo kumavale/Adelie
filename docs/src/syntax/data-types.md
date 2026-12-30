@@ -74,7 +74,7 @@ fn main() {
 
 `<<` and `>>` shift by the remainder of the right side divided by the number of bits, so `1 << 33` is the same as `1 << 1`.
 
-Dividing an integer by `0` throws `System.DivideByZeroException`. It can be [received as a `Result`](dotnet-library.md#exceptions).
+Dividing an integer by `0` `panic!`s, and is a compile error if the `0` is written as a literal. If the divisor may be `0`, use `checked_div()` or `checked_rem()`, which return `None`.
 
 ### Floating-point types
 
@@ -501,7 +501,7 @@ assert_eq!(x + y + z, 6);
 
 Unlike Rust, arrays are [moved](ownership.md) even if their elements are `Copy`. Use `clone()` to copy an array.
 
-If the index is a literal, using an element that is out of range is a compile error. Otherwise, it throws a .NET exception, and the program exits. If the index may be out of range, use [`get()`](#vec-type).
+If the index is a literal, using an element that is out of range is a compile error. Otherwise, it `panic!`s, and shows the position in the source. If the index may be out of range, use [`get()`](#vec-type).
 
 See [arrays](../std/primitive/array.html) for the methods you can use, such as `sort()` and `contains()`.
 
@@ -529,7 +529,7 @@ assert!(b.contains(&2));
 
 `pop()` removes the last element, and returns it as an [`Option`](option-result.md). `Vec::from([..])` creates a `Vec` that contains the elements of an array. See [`Vec`](../std/vec.html) for the other methods.
 
-Using an element that is out of range, such as `a[5]`, throws a .NET exception, and the program exits. If the index may be out of range, use `get()`, which returns an `Option`. Arrays also have `get()`.
+Using an element that is out of range, such as `a[5]`, `panic!`s. If the index may be out of range, use `get()`, which returns an `Option`. Arrays also have `get()`.
 
 ```rust
 let ports = [80, 443];

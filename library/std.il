@@ -3,6 +3,7 @@
 
 .assembly extern System.Runtime {}
 .assembly extern System.Collections {}
+.assembly extern System.Console {}
 .assembly extern System.Runtime.InteropServices {}
 .assembly extern System.Threading {}
 .assembly 'adelie_std' {}
@@ -262,6 +263,179 @@
     IL_below:
         ldarg 'value'
         conv.u8
+        ret
+    }
+
+    // `panic!`の`message`を標準エラー出力に書いて、プログラムを終了する。
+    // 最後の`throw`は実行しない。これがあると、呼び出した所の次の命令は実行されないものとして、最適化される
+    .method public static hidebysig void 'begin_panic'(string message, string location) cil managed {
+        .maxstack 5
+        call class [System.Runtime]System.IO.TextWriter [System.Console]System.Console::get_Error()
+        ldstr "panicked at '"
+        ldarg message
+        ldstr "', "
+        ldarg location
+        call string [System.Runtime]System.String::Concat(string, string, string, string)
+        callvirt instance void [System.Runtime]System.IO.TextWriter::WriteLine(string)
+        ldc.i4 101
+        call void [System.Runtime]System.Environment::Exit(int32)
+        ldnull
+        throw
+    }
+
+    // `len`個の値の番号`index`が、範囲の外になっている
+    .method public static hidebysig void 'out_of_range'(int32 len, int32 index, string location) cil managed {
+        .maxstack 4
+        call class [System.Runtime]System.Globalization.CultureInfo [System.Runtime]System.Globalization.CultureInfo::get_InvariantCulture()
+        ldstr "index out of range: the length is {0}, but the index is {1}"
+        ldarg len
+        box [System.Runtime]System.Int32
+        ldarg index
+        box [System.Runtime]System.Int32
+        call string [System.Runtime]System.String::Format(class [System.Runtime]System.IFormatProvider, string, object, object)
+        ldarg location
+        call void 'std'::'begin_panic'(string, string)
+        ldnull
+        throw
+    }
+
+    // `items[index]`の値
+    .method public static hidebysig !!T 'item'<T>(!!T[] items, int32 index, string location) cil managed aggressiveinlining {
+        .maxstack 3
+        ldarg index
+        ldarg items
+        ldlen
+        conv.i4
+        blt.un IL_found
+        ldarg items
+        ldlen
+        conv.i4
+        ldarg index
+        ldarg location
+        call void 'std'::'out_of_range'(int32, int32, string)
+    IL_found:
+        ldarg items
+        ldarg index
+        ldelem !!T
+        ret
+    }
+    .method public static hidebysig !!T 'item'<T>(class [System.Collections]System.Collections.Generic.List`1<!!T> items, int32 index, string location) cil managed aggressiveinlining {
+        .maxstack 3
+        ldarg index
+        ldarg items
+        callvirt instance int32 class [System.Collections]System.Collections.Generic.List`1<!!T>::get_Count()
+        blt.un IL_found
+        ldarg items
+        callvirt instance int32 class [System.Collections]System.Collections.Generic.List`1<!!T>::get_Count()
+        ldarg index
+        ldarg location
+        call void 'std'::'out_of_range'(int32, int32, string)
+    IL_found:
+        ldarg items
+        ldarg index
+        callvirt instance !0 class [System.Collections]System.Collections.Generic.List`1<!!T>::get_Item(int32)
+        ret
+    }
+
+    // `items[index]`のアドレス
+    .method public static hidebysig !!T& 'item_ref'<T>(!!T[] items, int32 index, string location) cil managed aggressiveinlining {
+        .maxstack 3
+        ldarg index
+        ldarg items
+        ldlen
+        conv.i4
+        blt.un IL_found
+        ldarg items
+        ldlen
+        conv.i4
+        ldarg index
+        ldarg location
+        call void 'std'::'out_of_range'(int32, int32, string)
+    IL_found:
+        ldarg items
+        ldarg index
+        readonly. ldelema !!T
+        ret
+    }
+    .method public static hidebysig !!T& 'item_ref'<T>(class [System.Collections]System.Collections.Generic.List`1<!!T> items, int32 index, string location) cil managed aggressiveinlining {
+        .maxstack 3
+        ldarg index
+        ldarg items
+        callvirt instance int32 class [System.Collections]System.Collections.Generic.List`1<!!T>::get_Count()
+        blt.un IL_found
+        ldarg items
+        callvirt instance int32 class [System.Collections]System.Collections.Generic.List`1<!!T>::get_Count()
+        ldarg index
+        ldarg location
+        call void 'std'::'out_of_range'(int32, int32, string)
+    IL_found:
+        ldarg items
+        ldarg index
+        call !!0& 'std'::'element'<!!T>(class [System.Collections]System.Collections.Generic.List`1<!!0>, int32)
+        ret
+    }
+
+    // `items[index] = value`。元の値の後始末はしない
+    .method public static hidebysig void 'set_item'<T>(!!T[] items, int32 index, !!T 'value', string location) cil managed aggressiveinlining {
+        .maxstack 3
+        ldarg index
+        ldarg items
+        ldlen
+        conv.i4
+        blt.un IL_found
+        ldarg items
+        ldlen
+        conv.i4
+        ldarg index
+        ldarg location
+        call void 'std'::'out_of_range'(int32, int32, string)
+    IL_found:
+        ldarg items
+        ldarg index
+        ldarg 'value'
+        stelem !!T
+        ret
+    }
+    .method public static hidebysig void 'set_item'<T>(class [System.Collections]System.Collections.Generic.List`1<!!T> items, int32 index, !!T 'value', string location) cil managed aggressiveinlining {
+        .maxstack 3
+        ldarg index
+        ldarg items
+        callvirt instance int32 class [System.Collections]System.Collections.Generic.List`1<!!T>::get_Count()
+        blt.un IL_found
+        ldarg items
+        callvirt instance int32 class [System.Collections]System.Collections.Generic.List`1<!!T>::get_Count()
+        ldarg index
+        ldarg location
+        call void 'std'::'out_of_range'(int32, int32, string)
+    IL_found:
+        ldarg items
+        ldarg index
+        ldarg 'value'
+        callvirt instance void class [System.Collections]System.Collections.Generic.List`1<!!T>::set_Item(int32, !0)
+        ret
+    }
+
+    // 整数を割る数`value`。`0`の場合は`panic!`する
+    .method public static hidebysig int32 'divisor'(int32 'value', string location) cil managed aggressiveinlining {
+        .maxstack 2
+        ldarg 'value'
+        brtrue IL_valid
+        ldstr "division by zero"
+        ldarg location
+        call void 'std'::'begin_panic'(string, string)
+    IL_valid:
+        ldarg 'value'
+        ret
+    }
+    .method public static hidebysig int64 'divisor'(int64 'value', string location) cil managed aggressiveinlining {
+        .maxstack 2
+        ldarg 'value'
+        brtrue IL_valid
+        ldstr "division by zero"
+        ldarg location
+        call void 'std'::'begin_panic'(string, string)
+    IL_valid:
+        ldarg 'value'
         ret
     }
 
@@ -610,21 +784,14 @@
         ret
     }
 
-    // `items[index] = value`
-    .method public static hidebysig void 'store_item'<T>(class [System.Collections]System.Collections.Generic.List`1<!!T> items, int32 index, !!T 'value') cil managed {
+    // `items[index] = value`。元の値の後始末をする
+    .method public static hidebysig void 'store_item'<T>(class [System.Collections]System.Collections.Generic.List`1<!!T> items, int32 index, !!T 'value', string location) cil managed {
         .maxstack 3
         .locals init (!!T old)
-        // 番号が範囲の外の場合は、`get_Item`で例外が発生するので、先に`value`の後始末をする
-        ldarg index
-        ldarg items
-        callvirt instance int32 class [System.Collections]System.Collections.Generic.List`1<!!T>::get_Count()
-        blt.un IL_found
-        ldarg 'value'
-        call void 'std'::'drop'<!!T>(!!0)
-    IL_found:
         ldarg items
         ldarg index
-        callvirt instance !0 class [System.Collections]System.Collections.Generic.List`1<!!T>::get_Item(int32)
+        ldarg location
+        call !!0 'std'::'item'<!!T>(class [System.Collections]System.Collections.Generic.List`1<!!0>, int32, string)
         stloc old
         ldarg items
         ldarg index
@@ -634,20 +801,13 @@
         call void 'std'::'drop'<!!T>(!!0)
         ret
     }
-    .method public static hidebysig void 'store_item'<T>(!!T[] items, int32 index, !!T 'value') cil managed {
+    .method public static hidebysig void 'store_item'<T>(!!T[] items, int32 index, !!T 'value', string location) cil managed {
         .maxstack 3
         .locals init (!!T old)
-        ldarg index
-        ldarg items
-        ldlen
-        conv.i4
-        blt.un IL_found
-        ldarg 'value'
-        call void 'std'::'drop'<!!T>(!!0)
-    IL_found:
         ldarg items
         ldarg index
-        ldelem !!T
+        ldarg location
+        call !!0 'std'::'item'<!!T>(!!0[], int32, string)
         stloc old
         ldarg items
         ldarg index
@@ -655,23 +815,6 @@
         stelem !!T
         ldloc old
         call void 'std'::'drop'<!!T>(!!0)
-        ret
-    }
-
-    // `Vec`の`insert`。番号が範囲の外の場合は、`Insert`で例外が発生するので、先に`value`の後始末をする
-    .method public static hidebysig void 'insert'<T>(class [System.Collections]System.Collections.Generic.List`1<!!T> items, int32 index, !!T 'value') cil managed {
-        .maxstack 3
-        ldarg index
-        ldarg items
-        callvirt instance int32 class [System.Collections]System.Collections.Generic.List`1<!!T>::get_Count()
-        ble.un IL_insert
-        ldarg 'value'
-        call void 'std'::'drop'<!!T>(!!0)
-    IL_insert:
-        ldarg items
-        ldarg index
-        ldarg 'value'
-        callvirt instance void class [System.Collections]System.Collections.Generic.List`1<!!T>::Insert(int32, !0)
         ret
     }
 

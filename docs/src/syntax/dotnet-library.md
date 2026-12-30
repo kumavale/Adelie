@@ -469,7 +469,7 @@ fn sum(a: string, b: string) -> Result<i32, Exception> {
 
 - `println!` shows the message of the exception. `error.GetType().get_Name()` returns the name of its type
 - The changes that the closure made before the exception are not undone
-- [`panic!`](../std/builtin.html#panic) is not an exception, so the program exits even in `catch`
+- [`panic!`](../std/builtin.html#panic) is not an exception, so the program exits even in `catch`. An index that is out of range and a division by `0` also `panic!`. Use the methods that return an `Option`, such as `get()` and `checked_div()`
 
 ## What cannot be used
 

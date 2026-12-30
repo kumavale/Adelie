@@ -2297,6 +2297,7 @@ msgid "// [1, 2, 3, 4]\n"
 msgstr "// [1, 2, 3, 4]\n"
 
 #: src/collections.md
+#: src/vec.md
 msgid "// [2, 3]\n"
 msgstr "// [2, 3]\n"
 
@@ -9357,8 +9358,8 @@ msgid "// [1, 2, 3]\n"
 msgstr "// [1, 2, 3]\n"
 
 #: src/vec.md
-msgid "`v[index]` reads or writes the value at `index`, which starts at 0. If `index` is out of range, a .NET exception is thrown. To handle that case, use [`get`](#vecget), which returns `None`."
-msgstr "`v[index]`で、`index`の位置の値を読み書きします。位置は0から始まります。`index`が範囲外の場合は、.NETの例外が発生します。範囲外になる可能性がある場合は、`None`を返す[`get`](#vecget)を使います。"
+msgid "`v[index]` reads or writes the value at `index`, which starts at 0. If `index` is out of range, it `panic!`s. To handle that case, use [`get`](#vecget), which returns `None`."
+msgstr "`v[index]`で、`index`の位置の値を読み書きします。位置は0から始まります。`index`が範囲外の場合は、`panic!`します。範囲外になる可能性がある場合は、`None`を返す[`get`](#vecget)を使います。"
 
 #: src/vec.md
 msgid "`Vec::new`"
@@ -9379,30 +9380,6 @@ msgstr "`Vec::push`"
 #: src/vec.md
 msgid "`Vec::pop`"
 msgstr "`Vec::pop`"
-
-#: src/vec.md
-msgid "`Vec::insert`"
-msgstr "`Vec::insert`"
-
-#: src/vec.md
-msgid "Inserts a value at `index`, and shifts the values after it."
-msgstr "`index`の位置に値を挿入し、その後ろの値をずらします。"
-
-#: src/vec.md
-msgid "If `index` is larger than the length, a .NET exception is thrown."
-msgstr "`index`が長さより大きい場合は、.NETの例外が発生します。"
-
-#: src/vec.md
-msgid "`Vec::remove`"
-msgstr "`Vec::remove`"
-
-#: src/vec.md
-msgid "Removes the value at `index`, and returns it. The values after it are shifted."
-msgstr "`index`の位置の値を取り除いて返します。その後ろの値をずらします。"
-
-#: src/vec.md
-msgid "If `index` is out of range, a .NET exception is thrown."
-msgstr "`index`が範囲外の場合は、.NETの例外が発生します。"
 
 #: src/vec.md
 msgid "`Vec::truncate`"
@@ -9436,6 +9413,30 @@ msgstr "配列の値が入った`Vec`を作ります。"
 #: src/vec.md
 msgid "`Vec::is_empty`"
 msgstr "`Vec::is_empty`"
+
+#: src/vec.md
+msgid "`Vec::insert`"
+msgstr "`Vec::insert`"
+
+#: src/vec.md
+msgid "Inserts a value at `index`, and shifts the values after it."
+msgstr "`index`の位置に値を挿入し、その後ろの値をずらします。"
+
+#: src/vec.md
+msgid "If `index` is negative or larger than the length, it `panic!`s."
+msgstr "`index`が負の数か、長さより大きい場合は、`panic!`します。"
+
+#: src/vec.md
+msgid "`Vec::remove`"
+msgstr "`Vec::remove`"
+
+#: src/vec.md
+msgid "Removes the value at `index`, and returns it. The values after it are shifted."
+msgstr "`index`の位置の値を取り除いて返します。その後ろの値をずらします。"
+
+#: src/vec.md
+msgid "If `index` is out of range, it `panic!`s."
+msgstr "`index`が範囲外の場合は、`panic!`します。"
 
 #: src/vec.md
 msgid "`Vec::get`"
@@ -9532,8 +9533,8 @@ msgstr "`Vec::swap`"
 
 #: src/vec.md
 #: src/primitive/array.md
-msgid "Swaps the values at `a` and `b`. If one of them is out of range, a .NET exception is thrown."
-msgstr "`a`番目と`b`番目の値を入れ替えます。範囲外の場合は、.NETの例外が発生します。"
+msgid "Swaps the values at `a` and `b`. If one of them is out of range, it `panic!`s."
+msgstr "`a`番目と`b`番目の値を入れ替えます。どちらかが範囲外の場合は、`panic!`します。"
 
 #: src/vec.md
 msgid "`Vec::reverse`"
@@ -10039,8 +10040,8 @@ msgstr "`i32::rem_euclid`"
 #: src/primitive/i8.md
 #: src/primitive/i16.md
 #: src/primitive/i64.md
-msgid "Returns the remainder of `self / other` that is not negative, while the result of `%` has the same sign as `self`. If `other` is 0, a .NET exception is thrown."
-msgstr "`self / other`の、0以上の余りを返します。一方、`%`の結果は、`self`と同じ符号になります。`other`が0の場合は、.NETの例外が発生します。"
+msgid "Returns the remainder of `self / other` that is not negative, while the result of `%` has the same sign as `self`. If `other` is 0, it `panic!`s."
+msgstr "`self / other`の、負の数にならない余りを返します。`%`の結果は、`self`と同じ符号になります。`other`が0の場合は、`panic!`します。"
 
 #: src/primitive/i32.md
 msgid "`i32::checked_abs`"

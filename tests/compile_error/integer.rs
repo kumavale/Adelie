@@ -36,6 +36,15 @@ fn out_of_range() {
     );
 }
 
+/// `0`で割ることが、コンパイルする時に分かる場合
+#[test]
+fn division_by_zero() {
+    let expects = ["this calculation divides a number by zero", "test.ad:2:1\n"];
+    for statement in ["1 / 0;", "1u8 % 0;", "5i64 / 0;", "a /= 0;", "a %= 0;"] {
+        check_main(&format!("let mut a = 1; a += 1;\n{statement}"), &expects);
+    }
+}
+
 #[test]
 fn mismatched() {
     check_main(
