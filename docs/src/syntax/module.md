@@ -71,11 +71,11 @@ You can also write `use` in a block. If a variable outside of the block has the 
 
 Paths start from the current module. You can use the following keywords at the beginning.
 
-| Keyword | Description                                       |
-| :------ | :------------------------------------------------ |
-| `crate` | The first file (the one with the `main` function) |
-| `self`  | The current module                                |
-| `super` | The parent module                                 |
+| Keyword | Description                                                                 |
+| :------ | :-------------------------------------------------------------------------- |
+| `crate` | The first file (the one with the `main` function, or `lib.ad` of a library) |
+| `self`  | The current module                                                          |
+| `super` | The parent module                                                           |
 
 ```rust
 fn scale() -> i32 { 10 }
@@ -130,6 +130,8 @@ The files are searched for in the following order.
 | :--------- | :----------- | :------------------------------------- |
 | `main.ad`  | `mod shape;` | `shape.ad` or `shape/mod.ad`           |
 | `shape.ad` | `mod rect;`  | `shape/rect.ad` or `shape/rect/mod.ad` |
+
+To use the same modules in several programs, write them as a [library](../getting-started/libraries.md).
 
 When compiling, specify only `main.ad`.
 

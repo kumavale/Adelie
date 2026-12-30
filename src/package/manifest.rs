@@ -2,10 +2,12 @@
 
 use crate::dotnet::write_if_changed;
 use crate::error::{Errors, Location, e0000};
+use crate::network::check_links;
 use crate::package::is_valid_name;
-use crate::package::toml::{self, Table, Value, Word};
+use crate::package::toml::{self, InlineTable, Table, Value, Word};
 use crate::package::version::normalize_version;
 use crate::source::{SourceFile, parent_dir, read_text};
+use crate::syntax::lexer::is_variable_name;
 use std::cell::RefCell;
 use std::io::ErrorKind;
 use std::path::Path;
@@ -14,13 +16,24 @@ use std::rc::Rc;
 pub const MANIFEST: &str = "adelie.toml";
 /// `main`を省略した場合の、最初のファイル
 const DEFAULT_MAIN: &str = "main.ad";
+/// ライブラリの、最初のファイル
+pub const LIBRARY_MAIN: &str = "lib.ad";
 
 /// 使うパッケージ
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct Dependency {
     pub name: Word,
     /// `adelie.toml`に書いてあるとおりのもの
     pub version: Word,
+}
+
+/// `"MyUtils" = { path = "../my_utils" }`と書いた、手元のライブラリ
+#[derive(Debug)]
+pub struct LocalLibrary {
+    /// プログラムで使う名前。識別子を`.`で区切ったもの
+    pub name: Word,
+    /// `adelie.toml`から見た、`lib.ad`があるディレクトリ。`/`で区切った相対パス
+    pub path: Word,
 }
 
 #[derive(Debug)]
@@ -28,9 +41,10 @@ pub struct Manifest {
     pub file: Rc<SourceFile>,
     /// `adelie.toml`があるディレクトリ。空でなければ、区切りの文字で終わる
     pub dir: String,
-    /// 最初のファイルの名前
-    main: String,
+    /// 最初のファイルの名前。省略した場合は`None`
+    main: Option<String>,
     pub dependencies: Vec<Dependency>,
+    pub libraries: Vec<LocalLibrary>,
 }
 
 impl Manifest {
@@ -61,8 +75,9 @@ impl Manifest {
         Manifest {
             file,
             dir,
-            main: DEFAULT_MAIN.to_string(),
+            main: None,
             dependencies: vec![],
+            libraries: vec![],
         }
     }
 
@@ -97,7 +112,7 @@ impl Manifest {
                         e0000(at, "`main` must be the name of a file");
                         at.help(&format!("it is in the same directory as `{MANIFEST}`"));
                     }
-                    self.main = main.text.clone();
+                    self.main = Some(main.text.clone());
                 }
                 ("main", _) => e0000(key_at, "expected a string"),
                 (name, _) => {
@@ -116,19 +131,29 @@ impl Manifest {
                 continue;
             }
             // NuGetは、名前の大文字と小文字を区別しない
-            let is_same = |other: &&Dependency| other.name.text.eq_ignore_ascii_case(&name.text);
-            if let Some(other) = self.dependencies.iter().find(is_same) {
-                let other = &other.name.text;
+            let is_same = |other: &&Word| other.text.eq_ignore_ascii_case(&name.text);
+            let packages = self.dependencies.iter().map(|dependency| &dependency.name);
+            let mut others = packages.chain(self.libraries.iter().map(|library| &library.name));
+            if let Some(other) = others.find(is_same) {
+                let other = &other.text;
                 e0000(
                     name_at,
                     &format!("`{}` is the same package as `{other}`", name.text),
                 );
                 continue;
             }
-            let Value::String(version) = value else {
-                e0000(name_at, "the version of the package must be a string");
-                name_at.help(&format!("write it as `\"{}\" = \"1.0.0\"`", name.text));
-                continue;
+            let version = match value {
+                Value::String(version) => version,
+                Value::Table(table) => {
+                    let library = read_library(name, table, errors);
+                    self.libraries.extend(library);
+                    continue;
+                }
+                Value::Array(_) => {
+                    e0000(name_at, "the version of the package must be a string");
+                    name_at.help(&format!("write it as `\"{}\" = \"1.0.0\"`", name.text));
+                    continue;
+                }
             };
             if normalize_version(&version.text).is_none() {
                 let at = at(version, errors);
@@ -156,10 +181,96 @@ impl Manifest {
         write_if_changed(Path::new(&self.file.path), self.file.text.as_bytes())
     }
 
-    /// 最初のファイルのパス
+    /// 最初のファイルのパス。指定していない場合は、`main.ad`になる。`lib.ad`だけがある場合は、`lib.ad`になる
     pub fn main_path(&self) -> String {
-        format!("{}{}", self.dir, self.main)
+        let path = |name: &str| format!("{}{name}", self.dir);
+        if let Some(main) = &self.main {
+            return path(main);
+        }
+        let is_file =
+            |path: &str| check_links(Path::new(path)).is_ok() && Path::new(path).is_file();
+        let [main, library] = [DEFAULT_MAIN, LIBRARY_MAIN].map(path);
+        if !is_file(&main) && is_file(&library) {
+            library
+        } else {
+            main
+        }
     }
+}
+
+/// `path`が、ライブラリの最初のファイルか
+pub fn is_library_main(path: &str) -> bool {
+    &path[parent_dir(path).len()..] == LIBRARY_MAIN
+}
+
+/// `{ path = "../my_utils" }`。誤りがある場合は、`errors`に報告する
+fn read_library(
+    name: &Word,
+    table: &InlineTable,
+    errors: &RefCell<Errors>,
+) -> Option<LocalLibrary> {
+    let name_at = at(name, errors);
+    let mut path = None;
+    for (key, value) in &table.pairs {
+        if key.text == "path" {
+            path = Some(value);
+            continue;
+        }
+        let key_at = at(key, errors);
+        e0000(key_at, &format!("unknown name `{}` of a library", key.text));
+        key_at.help("only `path` can be specified");
+        return None;
+    }
+    let Some(path) = path else {
+        e0000(name_at, "specify the directory of the library");
+        name_at.help(&format!(
+            "write it as `\"{}\" = {{ path = \"../directory\" }}`",
+            name.text
+        ));
+        return None;
+    };
+    // Windowsでは、`C:a`や`\\server\share`のように、`:`と`\`に特別な意味がある
+    if path.text.is_empty() || path.text.starts_with('/') || path.text.contains(['\\', ':']) {
+        let at = at(path, errors);
+        e0000(
+            at,
+            &format!("`{}` cannot be used as the path of a library", path.text),
+        );
+        at.help("write a relative path separated by `/`, such as `../my_utils`");
+        return None;
+    }
+    let is_identifier = |part: &str| is_variable_name(part) && !matches!(part, "self" | "_");
+    let (message, example) = match name.text.split('.').next() {
+        _ if !name.text.split('.').all(is_identifier) => (
+            format!("`{}` cannot be used as a name in a program", name.text),
+            name.text.replace('-', "_"),
+        ),
+        Some(root @ "std") => (
+            format!("the name `{root}` is used by the standard library"),
+            "my_std".to_string(),
+        ),
+        Some(root @ "System") => (
+            format!("names that start with `{root}` are used by .NET"),
+            "MySystem".to_string(),
+        ),
+        _ => {
+            return Some(LocalLibrary {
+                name: name.clone(),
+                path: path.clone(),
+            });
+        }
+    };
+    e0000(name_at, &message);
+    let example = if example.split('.').all(is_identifier) {
+        example
+    } else {
+        "my_library".to_string()
+    };
+    name_at.help(&format!(
+        "write the name to use in the program before `=`, such as `\"{example}\" = {{ path = \"{}\" }}`",
+        path.text
+    ));
+    None
 }
 
 pub fn at<'a>(word: &'a Word, errors: &'a RefCell<Errors>) -> Location<'a> {
@@ -194,6 +305,32 @@ mod tests {
         assert_eq!(manifest.main_path(), "a/app.ad");
         assert!(manifest.dependencies.is_empty());
         assert_eq!(parse("").unwrap().main_path(), "a/main.ad");
+
+        let manifest = parse(
+            "[dependencies]\n\"Taro.Markdown\" = { path = \"../markdown\" }\nMyUtils = { path = '.' }\nA = '1.0'",
+        )
+        .unwrap();
+        let libraries = manifest.libraries.iter();
+        let libraries = libraries
+            .map(|LocalLibrary { name, path }| (name.text.as_str(), path.text.as_str()))
+            .collect::<Vec<_>>();
+        assert_eq!(
+            libraries,
+            [("Taro.Markdown", "../markdown"), ("MyUtils", ".")]
+        );
+        assert_eq!(manifest.dependencies.len(), 1);
+    }
+
+    #[test]
+    fn library_main() {
+        for (path, expect) in [
+            ("lib.ad", true),
+            ("../a/lib.ad", true),
+            ("mylib.ad", false),
+            ("lib.ad/main.ad", false),
+        ] {
+            assert_eq!(is_library_main(path), expect, "{path}");
+        }
     }
 
     #[test]
@@ -211,6 +348,25 @@ mod tests {
             ("[dependencies]\n'../a' = '1.0'\n'b' = '*'", 2),
             ("[dependencies]\na = '1.0'\nA = '1.0'", 1),
             ("[dependencies]\na = { path = '../a' }\nb = '*'", 1),
+            ("[dependencies]\na = { path = '../a' }\nA = '1.0'", 1),
+            ("[dependencies]\na = '1.0'\nA = { path = '../a' }", 1),
+            ("[dependencies]\na = {}", 1),
+            ("[dependencies]\na = { version = '1.0' }", 1),
+            ("[dependencies]\na = { path = '../a', version = '1.0' }", 1),
+            ("[dependencies]\na = { path = '' }", 1),
+            ("[dependencies]\na = { path = '/a' }", 1),
+            ("[dependencies]\na = { path = 'C:/a' }", 1),
+            ("[dependencies]\na = { path = '\\\\server\\share' }", 1),
+            ("[dependencies]\na = { path = '//server/share' }", 1),
+            ("[dependencies]\na-b = { path = '../a' }", 1),
+            ("[dependencies]\n'a.1' = { path = '../a' }", 1),
+            ("[dependencies]\nfn = { path = '../a' }", 1),
+            ("[dependencies]\ni32 = { path = '../a' }", 1),
+            ("[dependencies]\nself = { path = '../a' }", 1),
+            ("[dependencies]\n_ = { path = '../a' }", 1),
+            ("[dependencies]\nstd = { path = '../a' }", 1),
+            ("[dependencies]\n'std.a' = { path = '../a' }", 1),
+            ("[dependencies]\n'System.Text' = { path = '../a' }", 1),
             ("[dependencies]\na = ['1.0']", 1),
             ("[dependencies]\na = '[1.0,2.0)'\n[b]", 2),
         ] {

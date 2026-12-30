@@ -16,6 +16,7 @@
 
 use crate::error::{Location, e0000, e0001, e0004};
 use crate::program::class::ClassKind;
+use crate::program::krate::crate_root;
 use crate::program::namespace::Visibility;
 use crate::program::traits::StdTrait;
 use crate::standard::is_std;
@@ -285,11 +286,12 @@ impl<'a> Parser<'a> {
             return None;
         }
         let mut module = self.current_mod.clone();
+        let root = crate_root(&module).len();
         for segment in segments {
             match segment.as_str() {
-                "crate" => module.truncate(is_std(&module) as usize),
+                "crate" => module.truncate(root),
                 "self" => (),
-                "super" if module.len() > is_std(&module) as usize => _ = module.pop(),
+                "super" if module.len() > root => _ = module.pop(),
                 "super" => {
                     e0000(
                         at,

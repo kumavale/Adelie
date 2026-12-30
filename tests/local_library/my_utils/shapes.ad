@@ -1,0 +1,26 @@
+#[derive(Clone, Debug, Eq, Default)]
+pub struct Circle {
+    radius: f64,
+}
+
+impl Circle {
+    pub fn new(radius: f64) -> Circle { Circle { radius: radius } }
+
+    pub fn radius(&self) -> f64 { self.radius }
+}
+
+pub trait Shape {
+    fn area(&self) -> f64;
+
+    fn describe(&self) -> string { format!("area {self.area()}") }
+}
+
+impl Shape for Circle {
+    fn area(&self) -> f64 { self.radius * self.radius * 3.0 }
+}
+
+pub fn total(shapes: &[dyn Shape]) -> f64 {
+    let mut sum = 0.0;
+    for shape in shapes { sum += shape.area(); }
+    sum
+}

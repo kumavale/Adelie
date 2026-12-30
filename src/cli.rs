@@ -31,8 +31,8 @@ Commands:
   fmt    Format the files, including the ones of `mod name;`. The line breaks are not changed. If
          [FILE] is `-`, the standard input is formatted, and written to the standard output
   doc    Write the docs of the `pub` items in Markdown, which mdBook converts to HTML
-  fetch  Get the packages in `adelie.toml`, which is next to [FILE], from NuGet, and write
-         `adelie.lock`
+  fetch  Get the packages in `adelie.toml`, which is next to [FILE], and the ones that its
+         libraries use, from NuGet, and write `adelie.lock`
   add    Add the packages to `adelie.toml` in the current directory, and get them like `fetch`.
          The default of @VERSION is the latest version
   update Change the packages in `adelie.toml` in the current directory to the latest versions, and

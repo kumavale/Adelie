@@ -861,7 +861,14 @@ fn overwriting() {
         &dir,
         &["build", "main.ad"],
         1,
-        "are different files, but .NET can use only one assembly with the same name",
+        "are different files, but .NET can use only one assembly with the same name\n --> main.ad:1:",
+    );
+    // 標準ライブラリの中の、関係のないエラーは表示しない
+    check_error(
+        &dir,
+        &["build", "main.ad"],
+        1,
+        "error: could not compile due to 1 previous error",
     );
     source(&["lib.dll", "c/Lib.dll"]);
     adelie(&dir, &["build", "main.ad"], 0);

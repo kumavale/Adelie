@@ -6,9 +6,11 @@ mod render;
 use crate::dotnet::io_error;
 use crate::error::Errors;
 use crate::network::check_links;
-use crate::source::Source;
+use crate::package::manifest::LIBRARY_MAIN;
+use crate::source::{Source, canonicalize};
 use std::cell::RefCell;
 use std::collections::HashMap;
+use std::ffi::OsStr;
 use std::fs;
 use std::path::Path;
 
@@ -17,13 +19,15 @@ pub fn generate(source: &Source, input: &str, errors: &RefCell<Errors>) -> Vec<(
     render::render(&extract::extract(source, &root_name(input), errors))
 }
 
-/// 最も外側のモジュールの名前。`std/mod.ad`の場合は、`std`になる。
+/// 最も外側のモジュールの名前。`std/mod.ad`と`std/lib.ad`の場合は、`std`になる。
 /// Markdownとして特別な意味を持つ文字は、`_`に置き換える
 fn root_name(input: &str) -> String {
     let path = Path::new(input);
-    let is_mod = path.file_stem().is_some_and(|stem| stem == "mod");
-    let dir_name = path.parent().and_then(Path::file_name);
-    let name = dir_name.filter(|_| is_mod).or(path.file_stem());
+    let is_first = |name: &OsStr| name == "mod.ad" || name == LIBRARY_MAIN;
+    let canonical = canonicalize(input);
+    let dir_name = canonical.parent().and_then(Path::file_name);
+    let dir_name = dir_name.filter(|_| path.file_name().is_some_and(is_first));
+    let name = dir_name.or(path.file_stem());
     let name = name.unwrap_or_default().to_string_lossy();
     name.replace(|c: char| !c.is_alphanumeric() && c != '-', "_")
 }

@@ -11,6 +11,7 @@ pub mod drops;
 pub mod extension;
 pub mod function;
 pub mod il_types;
+pub mod krate;
 pub mod library;
 pub mod member;
 pub mod namespace;
@@ -35,6 +36,7 @@ use crate::program::class::{Class, ClassKind, EnumDef, Impl};
 use crate::program::constant::Constant;
 use crate::program::function::{Closure, Function, FunctionId};
 use crate::program::il_types::escape_il_name;
+use crate::program::krate::LibraryName;
 use crate::program::library::Library;
 use crate::program::member::Callable;
 use crate::program::namespace::{Import, Module, NameSpace, is_block};
@@ -45,12 +47,12 @@ use crate::program::traits::dynamic::UsedDyn;
 use crate::program::traits::{Bound, TraitDef, TraitImpl};
 use crate::program::types::{FnKind, RRType, Type};
 use crate::standard::{STD_MODULE, is_std};
-use crate::syntax::item::Attribute;
+use crate::syntax::parser::Link;
 use crate::syntax::token::Token;
 use crate::testing::TestFn;
 use std::cell::{Cell, OnceCell, RefCell};
 use std::collections::{BTreeSet, HashMap, HashSet};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::rc::{Rc, Weak};
 
 /// 変数と、それを宣言した場所
@@ -89,8 +91,10 @@ pub struct ActiveLoop {
 pub struct Program<'a> {
     /// 出力するアセンブリの、ILでの名前
     pub name: String,
-    /// 最初のファイルがあるディレクトリ
-    pub dir: PathBuf,
+    /// プログラムではなく、ライブラリだけを調べるか
+    pub is_library: bool,
+    /// それぞれのライブラリで使える、ライブラリの名前。キーは、最も外側のモジュールの名前で、プログラムの場合は空になる
+    pub libraries: HashMap<String, Vec<LibraryName>>,
     /// `include_str!`などで読み込んだファイル
     pub resource: Resource,
     pub namespace: Rc<RefCell<NameSpace<'a>>>,
@@ -100,7 +104,8 @@ pub struct Program<'a> {
     pub errors: Rc<RefCell<Errors>>,
     /// 生成中の関数の命令
     il_insts: RefCell<Vec<Inst>>,
-    pub references: Vec<Attribute>,
+    /// `#[link(name="...")]`で指定された`.dll`
+    pub references: Vec<Link<'a>>,
     /// `adelie.toml`に書いたパッケージに入っている`.dll`
     pub packages: Vec<PathBuf>,
     /// `adelie test`で実行する関数。それ以外では`None`になる
@@ -186,15 +191,13 @@ pub struct Program<'a> {
 }
 
 impl<'a> Program<'a> {
-    /// `name`は、出力するアセンブリの名前。`path`は、最初のファイルのパス
-    pub fn new(name: &str, path: &str, errors: Rc<RefCell<Errors>>) -> Self {
+    /// `name`は、出力するアセンブリの名前
+    pub fn new(name: &str, errors: Rc<RefCell<Errors>>) -> Self {
         let namespace = Rc::new(RefCell::new(NameSpace::new("crate", None)));
         Program {
             name: escape_il_name(name),
-            dir: Path::new(&path)
-                .parent()
-                .map(Path::to_path_buf)
-                .unwrap_or_default(),
+            is_library: false,
+            libraries: HashMap::new(),
             resource: Resource::default(),
             namespace: Rc::clone(&namespace),
             current_namespace: namespace,
@@ -392,14 +395,11 @@ impl<'a> Program<'a> {
     /// `#[link(name="...")]`で指定された、自作のアセンブリと、パッケージに入っているもの。
     /// 読み込めない場合は、その理由を返す
     pub fn linked(&self) -> Result<&[LinkedAssembly], &str> {
-        let names = || {
-            self.references
-                .iter()
-                .filter_map(|attr| attr.find_value("name").map(|name| name.to_string()))
+        let load = || {
+            let references = self.references.iter().map(Link::path);
+            load_linked(references.chain(self.packages.iter().cloned()).collect())
         };
-        let linked = self
-            .linked
-            .get_or_init(|| load_linked(&self.dir, names(), &self.packages));
+        let linked = self.linked.get_or_init(load);
         linked.as_deref().map_err(|message| message.as_str())
     }
 

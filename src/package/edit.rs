@@ -37,7 +37,7 @@ pub fn add(manifest: &Manifest, args: &[String]) -> Result<Vec<Change>, String> 
             Some((name, version)) => (name, Some(version)),
             None => (arg.as_str(), None),
         };
-        check_name(name, &specs)?;
+        check_name(name, &specs, manifest)?;
         if let Some(version) = version.filter(|version| normalize_version(version).is_none()) {
             return Err(format!(
                 "invalid version `{version}`: write the exact version, such as `{name}@1.2.3`"
@@ -75,7 +75,7 @@ pub fn update(manifest: &Manifest, args: &[String]) -> Result<Vec<Change>, Strin
                 "`update` always uses the latest version: to choose the version of `{name}`, use `adelie add`"
             ));
         }
-        check_name(name, &specs)?;
+        check_name(name, &specs, manifest)?;
         if manifest.version(name).is_none() {
             return Err(format!(
                 "`{name}` is not written in `[{DEPENDENCIES}]` of `{MANIFEST}`"
@@ -103,9 +103,19 @@ pub fn update(manifest: &Manifest, args: &[String]) -> Result<Vec<Change>, Strin
     Ok(changes)
 }
 
-fn check_name(name: &str, others: &[(&str, Option<&str>)]) -> Result<(), String> {
+fn check_name(
+    name: &str,
+    others: &[(&str, Option<&str>)],
+    manifest: &Manifest,
+) -> Result<(), String> {
     if !is_valid_name(name) {
         return Err(format!("invalid package name `{name}`"));
+    }
+    let mut libraries = manifest.libraries.iter();
+    if libraries.any(|library| library.name.text.eq_ignore_ascii_case(name)) {
+        return Err(format!(
+            "`{name}` is the name of a library with `path` in `{MANIFEST}`, not a package"
+        ));
     }
     let mut others = others.iter();
     if others.any(|(other, _)| other.eq_ignore_ascii_case(name)) {
@@ -196,6 +206,7 @@ fn set_version(text: &str, tables: &[Table], name: &str, version: &str) -> Strin
     // 最後のパッケージの次の行に加える
     let last = match table.pairs.last() {
         Some((_, Value::String(version))) => &version.token,
+        Some((_, Value::Table(library))) => &library.token,
         _ => &table.name.token,
     };
     let last = last.bytes.end;
@@ -274,6 +285,10 @@ mod tests {
             (
                 "[dependencies]\nC = \"1.0\"",
                 "[dependencies]\nC = \"1.0\"\n\"A.B\" = \"2.0\"\n",
+            ),
+            (
+                "[dependencies]\nC = { path = \"../c\" } # c\n[package]\n",
+                "[dependencies]\nC = { path = \"../c\" } # c\n\"A.B\" = \"2.0\"\n[package]\n",
             ),
             // 名前と、バージョンの前後は変えない
             (

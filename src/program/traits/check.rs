@@ -5,6 +5,7 @@ use crate::program::Program;
 use crate::program::assoc::AssocItem;
 use crate::program::class::ClassKind;
 use crate::program::function::Function;
+use crate::program::krate::{describe_library, is_same_crate};
 use crate::program::object::FindSymbol;
 use crate::program::traits::search::Unsatisfied;
 use crate::program::traits::send::describe_unsent;
@@ -61,9 +62,15 @@ impl<'a> Program<'a> {
                     self.at(im.token).help(
                         "implement `Display` instead: every type that implements it can be converted to `string`",
                     );
-                } else if is_std(&other.scope) {
-                    self.at(im.token)
-                        .help("it is implemented in the standard library");
+                } else if !is_same_crate(&other.scope, &im.scope) {
+                    let library = describe_library(&other.scope);
+                    let help = if of_trait == other_trait && ty == other_ty || is_std(&other.scope)
+                    {
+                        format!("it is implemented in {library}")
+                    } else {
+                        format!("`{other_trait}` is implemented for `{other_ty}` in {library}")
+                    };
+                    self.at(im.token).help(&help);
                 } else if tr.is(&StdTrait::From.ty()) && other.is_derived && im.is_derived {
                     self.at(im.token).help(
                         "several values of the enum have a field of this type, so implement `From` without `derive` for the one to use",
@@ -108,6 +115,10 @@ impl<'a> Program<'a> {
             return at.help(
                 "implement the trait for the type of the other value, and write that value on the left of the operator",
             );
+        }
+        self.current_mod.replace(im.scope.clone());
+        if !is_std(&im.scope) && !self.check_owner(im, tr) {
+            return;
         }
         let of_std = StdTrait::from_type(&tr.ty());
         if matches!(of_std, Some(StdTrait::Index | StdTrait::IndexMut))
@@ -239,6 +250,40 @@ impl<'a> Program<'a> {
             self.check_send(im);
         }
         self.bounds.take();
+    }
+
+    /// `im`を、書いてある場所のプログラムかライブラリで、実装してよいかを調べる
+    fn check_owner(&self, im: &TraitImpl<'a>, tr: &TraitDef<'a>) -> bool {
+        let self_ty = im.self_ty.get_type();
+        let of_trait = im.of_trait.get_type();
+        let at = self.at(im.token);
+        if StdTrait::from_type(&tr.ty()).is_some_and(StdTrait::is_about_value)
+            && let Some(path) = self_ty.definition_path()
+            && !is_same_crate(path, &im.scope)
+        {
+            e0000(
+                at,
+                &format!("cannot implement `{}` for `{self_ty}`", tr.name),
+            );
+            let library = describe_library(path);
+            at.help(&format!(
+                "only {library} can implement it, because `{self_ty}` is defined there"
+            ));
+            return false;
+        }
+        if self.can_implement(&self_ty, &of_trait, &im.scope) {
+            return true;
+        }
+        let of_trait = self.shown_trait(&self_ty, &of_trait);
+        e0000(
+            at,
+            &format!("a library cannot implement the trait `{of_trait}` for `{self_ty}`"),
+        );
+        at.help(
+            "either the trait or the type must be defined in this library, because another library \
+             may have the same `impl`. Define a struct that contains the value",
+        );
+        false
     }
 
     /// `impl`に、トレイトの全ての関連型が正しく書かれているかを調べる
@@ -375,9 +420,7 @@ impl<'a> Program<'a> {
     /// `Send`を実装できる型かを調べる。安全かどうかは、プログラムを書いた人にしか分からない
     fn check_send(&self, im: &TraitImpl<'a>) {
         let self_ty = im.self_ty.get_type();
-        let is_own =
-            matches!(&self_ty, Type::Class(ClassKind::Struct, None, path, ..) if !is_std(path));
-        if !is_own && !matches!(self_ty, Type::Enum(None, ..)) {
+        if self_ty.definition_path().is_none() {
             let at = self.at(im.token);
             e0000(at, &format!("cannot implement `Send` for `{self_ty}`"));
             return at
@@ -403,8 +446,7 @@ impl<'a> Program<'a> {
     fn check_drop(&self, im: &TraitImpl<'a>) {
         let at = self.at(im.token);
         let self_ty = im.self_ty.get_type();
-        let is_own = matches!(&self_ty, Type::Class(ClassKind::Struct, None, path, ..) if is_std(path) == is_std(&im.scope));
-        if !is_own {
+        if !matches!(self_ty, Type::Class(ClassKind::Struct, None, ..)) {
             e0000(at, &format!("cannot implement `Drop` for `{self_ty}`"));
             return at.help("it can be implemented only for the structs in the program, and the enums whose values have fields");
         }

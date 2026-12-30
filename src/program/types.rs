@@ -4,6 +4,7 @@ use crate::codegen::inst::Inst;
 use crate::dotnet::assembly::strip_arity;
 use crate::program::class::ClassKind;
 use crate::program::dll::{Dll, DllOrigin};
+use crate::program::krate::{crate_root, shown_crate};
 use crate::program::traits::StdTrait;
 use crate::standard::{SLICE, SLICE_MODULE, STD_MODULE, is_std};
 use std::cell::{Cell, RefCell};
@@ -729,6 +730,14 @@ impl Type {
         }
     }
 
+    /// この型を定義したモジュール。.NETの型と、言語に組み込まれている型の場合は`None`
+    pub fn definition_path(&self) -> Option<&[String]> {
+        match self {
+            Type::Class(_, None, path, ..) | Type::Enum(None, path, _) => Some(path),
+            _ => None,
+        }
+    }
+
     /// 型引数を除いて、同じ型か
     pub fn is_same_definition(&self, other: &Type) -> bool {
         match (self, other) {
@@ -1060,11 +1069,10 @@ impl Type {
     }
 }
 
-/// プログラムか標準ライブラリの、モジュールの名前。e.g. `crate::shapes::`
+/// プログラムかライブラリの、モジュールの名前。e.g. `crate::shapes::`
 fn fmt_path(path: &[String], f: &mut fmt::Formatter) -> fmt::Result {
-    let is_std = is_std(path);
-    write!(f, "{}::", if is_std { "std" } else { "crate" })?;
-    path[is_std as usize..]
+    write!(f, "{}::", shown_crate(path))?;
+    path[crate_root(path).len()..]
         .iter()
         .try_for_each(|segment| write!(f, "{segment}::"))
 }

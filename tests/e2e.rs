@@ -11,6 +11,7 @@ use std::time::{Duration, Instant};
 
 mod http;
 mod linked;
+mod local_library;
 mod package;
 
 macro_rules! e2e_tests {

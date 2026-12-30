@@ -1,0 +1,29 @@
+pub enum Item {
+    Bold(string),
+    Plain(string),
+}
+
+#[derive(Debug)]
+pub enum Error {
+    Empty { position: i32 },
+    Unknown(string),
+}
+
+pub trait Render {
+    fn render(&self) -> string;
+}
+
+pub fn render(item: &Item) -> string {
+    match item {
+        Item::Bold(text) => format!("<b>{text}</b>"),
+        Item::Plain(text) => text.clone(),
+    }
+}
+
+pub fn parse(text: string) -> Result<Item, Error> {
+    match text {
+        "*" => Err(Error::Empty { position: 1 }),
+        "?" => Err(Error::Unknown(text)),
+        _ => Ok(Item::Plain(text)),
+    }
+}

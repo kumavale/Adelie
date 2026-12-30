@@ -48,6 +48,8 @@ The functions with `#[test]` are skipped by `syntax/parser/test.rs`, except in `
 
 `adelie fetch` gets the NuGet packages in `adelie.toml` with `dotnet restore`, and writes `adelie.lock` (`package/fetch.rs`). When a program is compiled, `package/installed.rs` finds the packages in `adelie.lock`, and their `.dll` files are used in the same way as the ones of `#[link]`. `adelie.lock` contains the files for every OS, and `package/asset.rs` chooses the ones to use. `adelie add` and `adelie update` find the latest versions with `dotnet package search` (`package/search.rs`), and change `adelie.toml` (`package/edit.rs`).
 
+`package/workspace.rs` finds the libraries with `path` in `adelie.toml`, including the ones that they use. `syntax/parser` registers each of them as a module such as `<MyUtils>` in the root of `Program`, where `<std>` is the standard library, so that every path shows which library it belongs to (`program/krate.rs`).
+
 `adelie doc` only reads the tokens of the files with `doc/extract.rs`, and writes the pages with `doc/render.rs`.
 
 The types of the .NET libraries are read from the assemblies by `dotnet/assembly.rs` and `dotnet/metadata.rs`, and converted to the types of Adelie by `program/library`.
@@ -61,6 +63,7 @@ Add tests for every change in behavior.
 - `tests/*.ad`: programs that must compile and exit successfully. Check the values with `assert_eq!`. If the program prints something, write the expected output in comments after `// stdout:` at the end of the file. Add the name of a new file to `e2e_tests!` in `tests/e2e.rs`.
 - `tests/compile_error/*.rs`: programs that must not compile, one file for each topic. Add the name of a new file to `main.rs`. Check the message and its position. A wrong program must always be reported as an error, and must never make the compiler panic or ilasm fail.
 - `tests/linked`: programs that use `.dll` files, which are assembled from the `.il` files in the same directory. Write the tests in `mod.rs`.
+- `tests/local_library`: a program that uses the libraries in the same directory, and the commands for libraries.
 - `tests/package`: programs that use NuGet packages, which are created by the tests and fetched from a directory. The tests must not use the network.
 - `tests/http`: a program that uses `std::http`. The server that it communicates with is in `mod.rs`.
 - `tests/cli.rs`: the command line options.

@@ -4,7 +4,7 @@
 
 use crate::dotnet::metadata::{AttributeCtors, Metadata, Method, Scope, TypeDef, TypeToken};
 use crate::dotnet::{STD_NAME, io_error, nuget_packages};
-use crate::network::{check_links, is_network_path};
+use crate::network::check_links;
 use std::cell::OnceCell;
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -694,20 +694,10 @@ pub fn is_std_name(name: &str) -> bool {
     name.eq_ignore_ascii_case(STD_NAME)
 }
 
-/// `names`のうち、`dir`にあるアセンブリと、`packages`を読み込む。それらが使うアセンブリも、同じ場所にあれば読み込む。
-/// `dir`にないものは、.NETのアセンブリとして扱う
-pub fn load_linked(
-    dir: &Path,
-    names: impl IntoIterator<Item = String>,
-    packages: &[PathBuf],
-) -> Result<Vec<LinkedAssembly>, String> {
+/// `paths`のうち、ファイルがあるものを読み込む。それらが使うアセンブリも、同じ場所にあれば読み込む。
+/// ファイルがないものは、.NETのアセンブリとして扱う
+pub fn load_linked(mut paths: Vec<PathBuf>) -> Result<Vec<LinkedAssembly>, String> {
     let mut linked: Vec<LinkedAssembly> = vec![];
-    let mut paths = names
-        .into_iter()
-        .filter(|name| !is_network_path(name))
-        .map(|name| dir.join(name))
-        .chain(packages.iter().cloned())
-        .collect::<Vec<_>>();
     while let Some(path) = paths.pop() {
         check_links(&path).map_err(|e| io_error(&path, e))?;
         if !path.is_file() || linked.iter().any(|linked| linked.path == path) {

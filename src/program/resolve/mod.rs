@@ -6,7 +6,8 @@
 //!
 //! のどちらかで使える。関数の中に`use`か関数を書いた場合は、そのブロックを、それだけがあるモジュールとして扱う
 //!
-//! モジュールで見つからない名前は、標準ライブラリの`prelude`にある名前と`std`、.NETのライブラリの名前空間と型の順に探す。
+//! モジュールで見つからない名前は、`adelie.toml`に書いたライブラリ、標準ライブラリの`prelude`にある名前と`std`、
+//! .NETのライブラリの名前空間と型の順に探す。
 //! `extern`に書いた名前空間と型の中で見つからない名前も、同じ名前の.NETのものから探す
 
 pub mod named_type;
@@ -18,6 +19,7 @@ use crate::program::Program;
 use crate::program::alias::TypeAlias;
 use crate::program::class::{Class, ClassKind, EnumDef, LangType};
 use crate::program::function::Function;
+use crate::program::krate::{crate_root, is_library_root};
 use crate::program::library::LibraryItem;
 use crate::program::library::member::StaticField;
 use crate::program::namespace::{FOREIGN_MODULE, Import, Module, NameSpace, Visibility, is_block};
@@ -332,13 +334,13 @@ impl<'a> Program<'a> {
             if path.base.is_some() || help.is_some() {
                 return ResolveError { cause, help };
             }
+            let found = Resolver::new(self).find_from(&path.scope, &path.segments, kind);
+            let is_missing = !matches!(found, Ok(_) | Err(Cause::Other(_)));
             let kind = if path.segments.len() == 1 {
                 kind
             } else {
                 NameKind::Type
             };
-            let found = Resolver::new(self).find_from(&path.scope, &path.segments[0], kind);
-            let is_missing = !matches!(found, Ok(_) | Err(Cause::Other(_)));
             let help = match kind {
                 _ if !is_missing => None,
                 NameKind::Value if path.is_outer => Some(
@@ -370,6 +372,15 @@ impl<'a> Program<'a> {
     /// `path`が指すものがあるか。見えないものや、1つに決まらないものも含む
     pub fn has_name(&self, path: &Path, kind: NameKind) -> bool {
         !matches!(self.lookup(path, kind), Err((Cause::NotFound(_), _)))
+    }
+
+    /// 標準ライブラリの、`use`なしで使える型かモジュールの名前か
+    pub fn is_in_prelude(&self, name: &str) -> bool {
+        let prelude = self.std_module().borrow().find_child("prelude");
+        prelude.is_some_and(|prelude| {
+            let found = Resolver::new(self).find_in_module(&prelude, name, NameKind::Type);
+            found.is_ok()
+        })
     }
 
     /// `path`が、.NETのクラスか構造体か、その別名の場合は、コンストラクタを指すパス。
@@ -566,7 +577,15 @@ impl<'a> Program<'a> {
     /// 別のモジュールにある`name`を、`scope`で使う方法
     fn suggest_import(&self, scope: &[String], name: &str, kind: NameKind) -> Option<String> {
         let mut found = vec![];
-        let mut modules = vec![("crate".to_string(), Rc::clone(&self.namespace))];
+        let own = self.find_namespace(crate_root(scope));
+        let libraries = self.library_names(scope).iter().rev();
+        let mut modules = [("std".to_string(), self.std_module())]
+            .into_iter()
+            .chain(libraries.filter_map(|library| {
+                Some((library.segments.join("::"), self.library_module(library)?))
+            }))
+            .chain(own.map(|own| ("crate".to_string(), own)))
+            .collect::<Vec<_>>();
         while let Some((path, module)) = modules.pop() {
             let module = module.borrow();
             if module
@@ -579,9 +598,7 @@ impl<'a> Program<'a> {
                 let NameSpace { name, vis, .. } = &*child.borrow();
                 if name == FOREIGN_MODULE {
                     modules.push((path.clone(), Rc::clone(child)));
-                } else if name == STD_MODULE {
-                    modules.push(("std".to_string(), Rc::clone(child)));
-                } else if !is_block(name) && vis.is_visible_from(scope) {
+                } else if !is_library_root(name) && !is_block(name) && vis.is_visible_from(scope) {
                     modules.push((format!("{path}::{name}"), Rc::clone(child)));
                 }
             }

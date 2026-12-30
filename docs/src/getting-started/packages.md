@@ -1,6 +1,6 @@
 # Packages
 
-Programs can use the .NET packages of [NuGet](https://www.nuget.org/).
+Programs can use the .NET packages of [NuGet](https://www.nuget.org/). To use code written in Adelie, see [Libraries](libraries.md).
 
 ## Using a package
 
@@ -66,7 +66,7 @@ Only `.dll`, `.so` and `.dylib` files are copied, so that a package cannot overw
 
 ## Omitting the file
 
-In the directory that contains `adelie.toml`, the first file can be omitted. It is `main.ad`, unless another name is specified with `main`.
+In the directory that contains `adelie.toml`, the first file can be omitted. It is `main.ad`, or `lib.ad` of a [library](libraries.md) if there is no `main.ad`. Another name can be specified with `main`.
 
 ```toml
 [package]

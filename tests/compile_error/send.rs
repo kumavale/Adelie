@@ -383,16 +383,18 @@ fn implementations() {
     let program =
         |item: &str| format!("struct S {{ x: i32 }} enum E {{ A }} {item} fn main() {{}}");
     let only = "help: it can be implemented only for the structs and the enums in the program";
-    for ty in [
-        "Vec<S>",
-        "System::Text::StringBuilder",
-        "fn()",
-        "std::collections::HashSet<i32>",
+    let only_std =
+        "help: only the standard library can implement it, because `HashSet<i32>` is defined there";
+    for (ty, help) in [
+        ("Vec<S>", only),
+        ("System::Text::StringBuilder", only),
+        ("fn()", only),
+        ("std::collections::HashSet<i32>", only_std),
     ] {
         let expect = ty.rsplit("::").next().unwrap();
         check(
             &program(&format!("impl Send for {ty} {{}}")),
-            &[&format!("cannot implement `Send` for `{expect}`"), only],
+            &[&format!("cannot implement `Send` for `{expect}`"), help],
         );
     }
     check(
