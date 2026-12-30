@@ -4867,6 +4867,18 @@ msgid "// [False]\n"
 msgstr "// [False]\n"
 
 #: src/syntax/trait.md
+msgid "A trait also has the associated types of its [supertraits](#supertraits). They are specified only in the `impl` of the supertrait."
+msgstr "トレイトは、[継承元のトレイト](#継承元のトレイト)の関連型も持ちます。その型は、継承元のトレイトの`impl`だけに書きます。"
+
+#: src/syntax/trait.md
+msgid "\"playing {self.title()}\""
+msgstr "\"playing {self.title()}\""
+
+#: src/syntax/trait.md
+msgid "\"countdown\""
+msgstr "\"countdown\""
+
+#: src/syntax/trait.md
 msgid "`&mut T` references cannot be used as associated types."
 msgstr "`&mut T`の参照を、関連型にすることはできません。"
 
@@ -5008,8 +5020,12 @@ msgid "Bounds and defaults of associated types, such as `type Item: Display;`"
 msgstr "関連型の条件と、省略した場合の型。`type Item: Display;`など"
 
 #: src/syntax/trait.md
-msgid "Supertraits with associated types, and the notation `<T as Trait>::Item`"
-msgstr "関連型のあるトレイトの継承と、`<T as Trait>::Item`という書き方"
+msgid "Supertraits that have associated types with the same name, and functions with type parameters in a trait that has the associated types of its supertraits"
+msgstr "同じ名前の関連型がある2つ以上のトレイトの継承と、継承元のトレイトの関連型を持つトレイトの、型引数のある関数"
+
+#: src/syntax/trait.md
+msgid "The notation `<T as Trait>::Item`"
+msgstr "`<T as Trait>::Item`という書き方"
 
 #: src/syntax/trait.md
 msgid "A trait becomes a .NET interface with `static` functions. An `impl` becomes a struct without values that implements the interface. When a function with the bound `T: Shape` is called, the compiler passes the struct of the `impl` it chose as a type argument. The function to call is determined before the program runs."

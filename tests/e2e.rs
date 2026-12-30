@@ -132,6 +132,7 @@ e2e_tests! {
     slice,
     standard,
     std_traits,
+    supertrait_assoc,
     string,
     r#struct,
     sync,

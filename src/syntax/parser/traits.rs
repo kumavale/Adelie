@@ -41,6 +41,7 @@ impl<'a> Parser<'a> {
             params: vec![],
             supertraits: vec![],
             assoc: vec![],
+            inherited: vec![],
             functions: vec![],
         };
         // 宣言の中の関数は、`Self: Show`を満たす型引数`Self`を受け取る関数になる
@@ -408,11 +409,12 @@ impl<'a> Parser<'a> {
             }
         };
         if let Some(ty) = ty {
-            self.current_impl
-                .as_mut()
-                .unwrap()
-                .assoc
-                .push(AssocItem { name, ty, token });
+            self.current_impl.as_mut().unwrap().assoc.push(AssocItem {
+                name,
+                ty,
+                token,
+                is_implied: false,
+            });
         }
         while !matches!(
             self.token_kind(),

@@ -86,18 +86,19 @@ impl<'a> Program<'a> {
             name: name.clone(),
             ty: ty.clone(),
             token,
+            is_implied: false,
         });
         let assoc = assoc.collect::<Vec<_>>();
         let self_ty = RRType::new(Type::Dyn(Rc::new(of.clone())));
         let traits = self.with_supertraits(&self_ty, &of.of_trait());
-        let impls = traits.into_iter().enumerate().map(|(i, (_, of_trait))| {
+        let impls = traits.into_iter().map(|(tr, of_trait)| {
+            let own = assoc.iter().filter(|item| tr.has_assoc(&item.name));
             Rc::new(TraitImpl {
                 of_trait: RRType::new(of_trait),
                 self_ty: self_ty.clone(),
                 generics: generics.clone(),
                 bounds: vec![],
-                // 継承元のトレイトには、関連型はない
-                assoc: if i == 0 { assoc.clone() } else { vec![] },
+                assoc: own.cloned().collect(),
                 assoc_types: vec![],
                 functions: vec![],
                 scope: vec![],

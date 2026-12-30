@@ -230,7 +230,12 @@ impl<'a> Parser<'a> {
             };
             let token = &self.tokens[begin..self.idx];
             if let Some(name) = name {
-                assoc.push(AssocItem { name, ty, token });
+                assoc.push(AssocItem {
+                    name,
+                    ty,
+                    token,
+                    is_implied: false,
+                });
             } else if assoc.is_empty() {
                 args.push(ty);
             } else {

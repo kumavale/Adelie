@@ -1,0 +1,141 @@
+// 関連型のあるトレイトの継承
+
+trait At<I> {
+    type Output;
+    fn at(&self, index: I) -> &Self::Output;
+}
+
+trait AtMut<I>: At<I> {
+    fn at_mut(&mut self, index: I) -> &mut Self::Output;
+    fn replace(&mut self, index: I, value: Self::Output) { *self.at_mut(index) = value; }
+}
+
+struct Grid { width: i32, cells: Vec<i32> }
+
+impl At<(i32, i32)> for Grid {
+    type Output = i32;
+    fn at(&self, (x, y): (i32, i32)) -> &i32 { &self.cells[y * self.width + x] }
+}
+
+// 継承元の`impl`に書いた関連型は、`Self::Output`とも書ける
+impl AtMut<(i32, i32)> for Grid {
+    fn at_mut(&mut self, (x, y): (i32, i32)) -> &mut Self::Output {
+        &mut self.cells[y * self.width + x]
+    }
+}
+
+struct List<T> { items: Vec<T> }
+
+impl<T> At<i32> for List<T> {
+    type Output = T;
+    fn at(&self, index: i32) -> &T { &self.items[index] }
+}
+
+impl<U> AtMut<i32> for List<U> {
+    fn at_mut(&mut self, index: i32) -> &mut U { &mut self.items[index] }
+}
+
+fn set<I, T: AtMut<I>>(list: &mut T, index: I, value: T::Output) { *list.at_mut(index) = value; }
+
+fn first<T: AtMut<i32, Output = string>>(list: &T) -> string { *list.at(0) }
+
+// 継承元のトレイトの条件も書いた場合は、同じ関連型になる
+fn swap_first<T: AtMut<i32> + At<i32>>(list: &mut T, value: T::Output) -> T::Output
+where
+    T::Output: Copy,
+{
+    let old = *list.at(0);
+    *list.at_mut(0) = value;
+    old
+}
+
+// 標準ライブラリのトレイトも継承できる
+trait Named: Iterator {
+    fn name(&self) -> string;
+}
+
+trait Loud: Named {
+    fn shout(&mut self) -> Option<Self::Item> {
+        println!("{self.name()}!");
+        self.next()
+    }
+}
+
+struct Count { n: i32 }
+
+impl Iterator for Count {
+    type Item = i32;
+    fn next(&mut self) -> Option<i32> {
+        self.n += 1;
+        if self.n > 3 { None } else { Some(self.n) }
+    }
+}
+
+impl Named for Count { fn name(&self) -> string { "count" } }
+impl Loud for Count {}
+
+fn total<N: Named<Item = i32>>(numbers: N) -> i32 { numbers.map(|n| n * 10).sum() }
+
+fn last_of<N: Loud>(values: N) -> Option<N::Item> {
+    let mut last = None;
+    for value in values { last = Some(value); }
+    last
+}
+
+// 継承元の`impl`が、型引数の条件から決まる場合
+struct Wrapper<T> { inner: T }
+
+impl<T: At<i32>> At<i32> for Wrapper<T> {
+    type Output = T::Output;
+    fn at(&self, index: i32) -> &T::Output { self.inner.at(index) }
+}
+
+impl<T: AtMut<i32>> AtMut<i32> for Wrapper<T> {
+    fn at_mut(&mut self, index: i32) -> &mut Self::Output { self.inner.at_mut(index) }
+}
+
+// 同じトレイトを、2つのトレイトから継承する
+trait Left: At<i32> { fn left(&self) -> &Self::Output { self.at(0) } }
+trait Right: At<i32> { fn right(&self) -> &Self::Output { self.at(1) } }
+trait Both: Left + Right {
+    fn pick(&self, is_left: bool) -> &Self::Output { if is_left { self.left() } else { self.right() } }
+}
+impl<T> Left for List<T> {}
+impl<T> Right for List<T> {}
+impl<T> Both for List<T> {}
+
+fn numbers() -> dyn Loud<Item = i32> { Count { n: 0 } }
+
+fn main() {
+    let mut grid = Grid { width: 2, cells: Vec::from([1, 2, 3, 4]) };
+    assert_eq!(*grid.at((1, 1)), 4);
+    grid.replace((1, 0), 7);
+    set(&mut grid, (0, 1), 5);
+    assert_eq!(grid.cells, Vec::from([1, 7, 5, 4]));
+
+    let mut list = List { items: Vec::from(["a", "b"]) };
+    assert_eq!(first(&list), "a");
+    assert_eq!(swap_first(&mut list, "z"), "a");
+    assert_eq!(first(&list), "z");
+    assert_eq!(*list.pick(true), "z");
+    assert_eq!(*list.pick(false), "b");
+
+    let mut nested = Wrapper { inner: Wrapper { inner: list } };
+    set(&mut nested, 1, "y");
+    assert_eq!(*nested.at(1), "y");
+
+    assert_eq!(total(Count { n: 0 }), 60);
+    assert_eq!(last_of(Count { n: 1 }), Some(3));
+    assert_eq!(Count { n: 2 }.shout(), Some(3));
+
+    let mut values = numbers();
+    assert_eq!(values.name(), "count");
+    assert_eq!(values.shout(), Some(1));
+    let rest: dyn Iterator<Item = i32> = values;
+    assert_eq!(rest.collect(), Vec::from([2, 3]));
+    assert_eq!(total(numbers()), 60);
+}
+
+// stdout:
+// count!
+// count!

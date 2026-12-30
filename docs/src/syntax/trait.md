@@ -258,6 +258,42 @@ fn main() {
 }
 ```
 
+A trait also has the associated types of its [supertraits](#supertraits). They are specified only in the `impl` of the supertrait.
+
+```rust
+trait Playlist: Iterator {
+    fn title(&self) -> string;
+    fn play_next(&mut self) -> Option<Self::Item> {
+        println!("playing {self.title()}");
+        self.next()
+    }
+}
+struct Countdown { n: i32 }
+impl Iterator for Countdown {
+    type Item = i32;
+    fn next(&mut self) -> Option<i32> {
+        if self.n == 0 { return None; }
+        self.n -= 1;
+        Some(self.n + 1)
+    }
+}
+impl Playlist for Countdown {
+    fn title(&self) -> string { "countdown" }
+}
+
+fn total<P: Playlist<Item = i32>>(list: P) -> i32 { list.sum() }
+fn main() {
+    println!(Countdown { n: 3 }.play_next().unwrap());
+    println!(total(Countdown { n: 3 }));
+}
+```
+
+```text
+playing countdown
+3
+6
+```
+
 `&mut T` references cannot be used as associated types.
 
 [Iterators](iterator.md) are a trait that uses an associated type.
@@ -416,7 +452,8 @@ fn main() {
 
 - Bounds of the type parameters of a trait, such as `trait Convert<T: Display>`. Write them on the functions that need them, as in `where T: Display`
 - Bounds and defaults of associated types, such as `type Item: Display;`
-- Supertraits with associated types, and the notation `<T as Trait>::Item`
+- Supertraits that have associated types with the same name, and functions with type parameters in a trait that has the associated types of its supertraits
+- The notation `<T as Trait>::Item`
 
 ## Relation to .NET
 

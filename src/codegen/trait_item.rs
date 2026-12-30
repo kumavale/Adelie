@@ -77,6 +77,7 @@ pub(super) fn gen_trait_fn(
 /// トレイトを表すインターフェイスと、本体のある関数
 pub(super) fn gen_trait<'a>(program: &Program<'a>, il: &mut Il, tr: &TraitDef<'a>) {
     let trait_args = interface_args(tr.arity());
+    let own_assoc = &trait_args[1 + tr.params.len()..];
     let declare = |func: &Rc<Function>| {
         gen_trait_fn(
             program,
@@ -113,7 +114,12 @@ pub(super) fn gen_trait<'a>(program: &Program<'a>, il: &mut Il, tr: &TraitDef<'a
             .iter()
             .map(|(ty, _)| {
                 let ty = to_il_trait_type(ty, &trait_args);
-                program.il_interface(&ty, &interface_head(&trait_args[0], &ty.get_type()))
+                let mut args = interface_head(&trait_args[0], &ty.get_type());
+                let supertrait = program.find_trait(&ty.get_type());
+                for item in supertrait.iter().flat_map(|supertrait| &supertrait.assoc) {
+                    args.push(program.assoc_of(&tr.ty(), &item.name, own_assoc));
+                }
+                program.il_interface(&ty, &args)
             })
             .collect(),
         fields: vec![],
@@ -197,7 +203,7 @@ pub(super) fn gen_trait_impl<'a>(program: &Program<'a>, il: &mut Il, im: &TraitI
     let self_ty = &im.self_ty;
     let traits = program.with_supertraits(self_ty, &im.of_trait.get_type());
     let ((tr, _), supertraits) = traits.split_first().unwrap();
-    let trait_args = &im.trait_args(tr)[..];
+    let trait_args = &program.impl_trait_args(im, tr)[..];
     let own_args = |tr: &TraitDef, func: &Function| {
         (0..own_arity(tr, func))
             .map(|i| format!("!!{i}"))
@@ -279,16 +285,16 @@ pub(super) fn gen_trait_impl<'a>(program: &Program<'a>, il: &mut Il, im: &TraitI
         ));
     }
     program.bounds.replace(im.bounds.clone());
+    let mut interfaces = vec![program.il_interface(&im.of_trait, trait_args)];
     for (i, (tr, of_trait)) in supertraits.iter().enumerate() {
-        // 継承元のトレイトには、関連型はない
-        let trait_args = &interface_head(self_ty, of_trait)[..];
-        let witness = program
+        let found = program
             .find_witness(&self_ty.get_type(), of_trait)
             .ok()
-            .expect("checked by `check_traits`")
-            .witness
-            .to_ilstr();
-        for func in &tr.functions {
+            .expect("checked by `check_traits`");
+        let trait_args = &[interface_head(self_ty, of_trait), found.assoc].concat()[..];
+        interfaces.push(program.il_interface(&RRType::new(of_trait.clone()), trait_args));
+        let witness = found.witness.to_ilstr();
+        for func in tr.functions.iter().filter(|func| !func.is_final) {
             let args = own_args(tr, func);
             let generics = if args.is_empty() {
                 String::new()
@@ -324,18 +330,7 @@ pub(super) fn gen_trait_impl<'a>(program: &Program<'a>, il: &mut Il, im: &TraitI
         ]
         .concat(),
         kind: IlClassKind::Struct,
-        interfaces: traits
-            .iter()
-            .enumerate()
-            .map(|(i, (_, of_trait))| {
-                let args = if i == 0 {
-                    trait_args.to_vec()
-                } else {
-                    interface_head(self_ty, of_trait)
-                };
-                program.il_interface(&RRType::new(of_trait.clone()), &args)
-            })
-            .collect(),
+        interfaces,
         fields: vec![],
         funcs,
         glue: vec![],

@@ -270,8 +270,11 @@ pub struct TraitDef<'a> {
     pub params: Vec<TraitParam>,
     /// `trait A: B + C`の`B`と`C`。`A`の`Self`と型引数を含むこともある
     pub supertraits: Vec<(RRType, &'a [Token])>,
-    /// `type Item;`。型は、`Self::Item`を表す型引数になっている
+    /// `type Item;`。型は、`Self::Item`を表す型引数になっている。`Program::inherit_assoc_types`の後では、
+    /// 継承元のトレイトの関連型も、最後に並ぶ
     pub assoc: Vec<AssocItem<'a>>,
+    /// `assoc`の最後にある、継承した関連型を宣言した、それぞれのトレイト。このトレイトの`Self`と型引数を含むこともある
+    pub inherited: Vec<RRType>,
     /// `Self`は1つ目の型引数、トレイトの型引数と関連型は、その次の型引数になっている
     pub functions: Vec<Rc<Function<'a>>>,
 }
@@ -360,6 +363,30 @@ impl<'a> TraitDef<'a> {
     pub fn has_assoc(&self, name: &str) -> bool {
         self.assoc.iter().any(|item| item.name == name)
     }
+
+    /// 継承した関連型と、それを宣言したトレイトの組
+    pub fn inherited_assoc(&self) -> impl Iterator<Item = (&AssocItem<'a>, &RRType)> {
+        let own_count = self.assoc.len() - self.inherited.len();
+        self.assoc[own_count..].iter().zip(&self.inherited)
+    }
+
+    /// 関連型の名前と、それを宣言したトレイト
+    pub fn declared_assoc(&self) -> Vec<(String, RRType)> {
+        let own = self.assoc.len() - self.inherited.len();
+        let own = std::iter::repeat_n(RRType::new(self.ty()), own);
+        let origins = own.chain(self.inherited.iter().cloned());
+        (self.assoc.iter().map(|item| item.name.clone()))
+            .zip(origins)
+            .collect()
+    }
+
+    /// `name`という名前の関連型を継承している場合は、`self_ty`型が`of_trait`を実装している時の、それを宣言したトレイト
+    pub fn origin(&self, name: &str, self_ty: &RRType, of_trait: &Type) -> Option<Type> {
+        let (_, origin) = self.inherited_assoc().find(|(item, _)| item.name == name)?;
+        let args = interface_head(self_ty, of_trait);
+        let origin = origin.map_params(&|param| args.get(param.index).cloned());
+        Some(origin.get_type())
+    }
 }
 
 /// `impl Show for S { .. }`
@@ -441,24 +468,32 @@ impl TraitImpl<'_> {
         params.into_iter().zip(of_trait.type_args())
     }
 
-    /// `tr`の関連型。宣言と同じ順番に並べる
-    fn assoc_types(&self, tr: &TraitDef) -> Vec<RRType> {
-        let find = |name: &str| {
-            self.assoc
-                .iter()
-                .find(|item| item.name == name)
-                .map(|item| item.ty.clone())
-        };
-        tr.assoc
-            .iter()
-            .map(|item| find(&item.name).unwrap_or_else(|| RRType::new(Type::Unknown)))
-            .collect()
+    /// `impl`に書いた、`name`という名前の関連型
+    fn find_assoc(&self, name: &str) -> Option<&RRType> {
+        let mut items = self.assoc.iter();
+        (items.find(|item| item.name == name && !item.is_implied)).map(|item| &item.ty)
     }
 
-    /// ILで、`tr`のインターフェイスに渡す型引数
-    pub fn trait_args(&self, tr: &TraitDef) -> Vec<RRType> {
-        let head = interface_head(&self.self_ty, &self.of_trait.get_type());
-        [head, self.assoc_types(tr)].concat()
+    /// `tr`の関連型。宣言と同じ順番に並べる。継承したものは、継承元のトレイトの`impl`に書いてあるので、
+    /// それを宣言したトレイトと名前を`inherit`に渡して調べる
+    fn assoc_types<E>(
+        &self,
+        tr: &TraitDef,
+        self_ty: &RRType,
+        of_trait: &Type,
+        substitute: impl Fn(&RRType) -> RRType,
+        mut inherit: impl FnMut(&Type, &str) -> Result<RRType, E>,
+    ) -> Result<Vec<RRType>, E> {
+        let types = tr.assoc.iter().map(|item| {
+            if let Some(ty) = self.find_assoc(&item.name) {
+                return Ok(substitute(ty));
+            }
+            match tr.origin(&item.name, self_ty, of_trait) {
+                Some(origin) => inherit(&origin, &item.name),
+                None => Ok(RRType::new(Type::Unknown)),
+            }
+        });
+        types.collect()
     }
 
     /// `visited`ではない条件のうち、条件を満たさなければならない型と、トレイトの型引数が、型引数`args`から決まるもの

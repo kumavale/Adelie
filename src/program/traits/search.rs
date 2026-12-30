@@ -293,6 +293,36 @@ impl<'a> Program<'a> {
         Ok(found)
     }
 
+    /// `of_trait`の、`name`という名前の関連型。`assoc`は、全ての関連型を、宣言と同じ順番に並べたもの
+    pub fn assoc_of(&self, of_trait: &Type, name: &str, assoc: &[RRType]) -> RRType {
+        let tr = self.find_trait(of_trait);
+        let index = tr.and_then(|tr| tr.assoc.iter().position(|item| item.name == name));
+        index
+            .and_then(|index| assoc.get(index).cloned())
+            .unwrap_or_else(|| RRType::new(Type::Unknown))
+    }
+
+    /// ILで、`im`が実装する`tr`のインターフェイスに渡す型引数。継承元のトレイトを実装していない場合は、
+    /// その関連型は`Type::Unknown`になる
+    pub fn impl_trait_args(&self, im: &TraitImpl<'a>, tr: &TraitDef<'a>) -> Vec<RRType> {
+        let of_trait = im.of_trait.get_type();
+        let outer = self.bounds.replace(im.bounds.clone());
+        let inherit = |origin: &Type, name: &str| {
+            let ty = im.self_ty.get_type();
+            let search = &mut Search::default();
+            let found = self.find_witness_within(&ty, origin, MAX_DEPTH, search);
+            let assoc = found.map_or(vec![], |found| found.assoc);
+            Ok::<_, ()>(self.assoc_of(origin, name, &assoc))
+        };
+        let assoc = im.assoc_types(tr, &im.self_ty, &of_trait, RRType::clone, inherit);
+        self.bounds.replace(outer);
+        [
+            interface_head(&im.self_ty, &of_trait),
+            assoc.unwrap_or_default(),
+        ]
+        .concat()
+    }
+
     /// `ty`型が`of_trait`を実装しているかだけを調べる。実装していない場合は、`find_witness`と同じものを返す
     pub fn check_implemented(&self, ty: &Type, of_trait: &Type) -> Result<(), Vec<Unsatisfied>> {
         self.find_witness_within(ty, of_trait, MAX_DEPTH, &mut Search::default())
@@ -340,18 +370,22 @@ impl<'a> Program<'a> {
                 let traits = self.with_supertraits(&bound.ty, &own_trait);
                 traits.into_iter().map(|(_, ty)| ty).collect()
             };
+            // 継承元のトレイトの関連型は、継承したトレイトの関連型でもある
+            let assoc = |of_trait: &Type| {
+                let tr = self.find_trait(of_trait);
+                let names = tr.iter().flat_map(|tr| &tr.assoc).map(|item| &item.name);
+                let types = names.map(|name| bound.find_assoc(name));
+                types
+                    .map(|ty| ty.unwrap_or_else(|| RRType::new(Type::Unknown)))
+                    .collect()
+            };
             for of_trait in traits.into_iter().filter(is_matched) {
                 if found.iter().any(|(other, _)| *other == of_trait) {
                     continue;
                 }
                 let implementation = Implementation {
                     witness: Type::Param(bound.witness.clone()),
-                    // 継承元のトレイトには、関連型はない
-                    assoc: if is_own {
-                        bound.assoc.iter().map(|(_, ty)| ty.clone()).collect()
-                    } else {
-                        vec![]
-                    },
+                    assoc: assoc(&of_trait),
                     size: 1,
                 };
                 found.push((of_trait, implementation));
@@ -448,13 +482,26 @@ impl<'a> Program<'a> {
         let Some(params) = args.iter().cloned().chain(witnesses).collect() else {
             return Err(vec![unsatisfied(Reason::NotImplemented)]);
         };
-        let assoc = self
-            .find_trait(of_trait)
-            .map(|tr| im.assoc_types(&tr))
-            .unwrap_or_default();
+        let inherit = |origin: &Type, name: &str| {
+            let found = self
+                .find_witness_within(ty, origin, limit - 1, search)
+                .map_err(|mut causes| {
+                    causes.push(unsatisfied(Reason::NotImplemented));
+                    causes
+                })?;
+            Ok::<_, Vec<Unsatisfied>>(self.assoc_of(origin, name, &found.assoc))
+        };
+        let assoc = match self.find_trait(of_trait) {
+            Some(tr) => {
+                let self_ty = RRType::new(ty.clone());
+                let substitute = |ty: &RRType| substitute(ty, &args);
+                im.assoc_types(&tr, &self_ty, of_trait, substitute, inherit)?
+            }
+            None => vec![],
+        };
         let found = Implementation {
             witness: im.witness(params),
-            assoc: assoc.iter().map(|ty| substitute(ty, &args)).collect(),
+            assoc,
             size,
         };
         if let Some(key) = key {

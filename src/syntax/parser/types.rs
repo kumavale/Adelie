@@ -30,7 +30,7 @@
 //! ```
 
 use crate::error::{Location, e0000, e0002, e0008};
-use crate::program::assoc::{AssocType, assoc_name};
+use crate::program::assoc::{AssocItem, AssocType, assoc_name};
 use crate::program::class::{Impl, ImplKind};
 use crate::program::resolve::named_type::NamedType;
 use crate::program::types::{
@@ -338,41 +338,39 @@ impl<'a> Parser<'a> {
     pub(super) fn self_assoc_type(&mut self) -> RRType {
         let begin = self.idx - 2;
         let name = self.expect_ident();
-        let im = self.current_impl.as_ref().unwrap();
+        let token = &self.tokens[begin..self.idx];
+        let im = self.current_impl.as_mut().unwrap();
+        // 継承元のトレイトの型引数などは、関連型より前に書く
+        let is_in_body = im.kind != ImplKind::TraitDef || !im.bounds.is_empty();
+        if im.kind == ImplKind::TraitDef && is_in_body && !name.is_empty() {
+            // 関数の条件から決まることと、継承元のトレイトに宣言していることもある
+            return self.assoc_type("Self", &name, begin);
+        }
         if let Some(item) = im.assoc.iter().find(|item| item.name == name) {
-            return if im.kind == ImplKind::TraitDef {
-                // 関数の条件から決まることもある
-                self.assoc_type("Self", &name, begin)
-            } else {
-                item.ty.clone()
-            };
+            return item.ty.clone();
         }
-        if !name.is_empty() {
-            let at = self.at(begin..self.idx);
-            match im.kind {
-                ImplKind::Inherent => e0000(
-                    at,
-                    &format!("`Self::{name}` can be used only in a trait and its implementations"),
-                ),
-                ImplKind::Trait => {
-                    e0000(
-                        at,
-                        &format!("cannot find the associated type `{name}` in this `impl`"),
-                    );
-                    at.help(&format!(
-                        "write it in the `impl`, such as `type {name} = i32;`"
-                    ));
-                }
-                ImplKind::TraitDef => {
-                    e0000(
-                        at,
-                        &format!("cannot find the associated type `{name}` in this trait"),
-                    );
-                    at.help(&format!("declare it in the trait: `type {name};`"));
-                }
-            }
+        let invalid = RRType::new(Type::RRIdent(format!("Self::{name}")));
+        if im.kind == ImplKind::Trait && !name.is_empty() {
+            // 継承元のトレイトの`impl`に書いた型は、後で調べる
+            im.assoc.push(AssocItem {
+                name,
+                ty: invalid.clone(),
+                token,
+                is_implied: true,
+            });
+        } else if im.kind == ImplKind::TraitDef && !name.is_empty() {
+            let at = Location::new(&self.errors, token);
+            e0000(
+                at,
+                &format!("cannot use the associated type `{name}` before the body of the trait"),
+            );
+        } else if !name.is_empty() {
+            e0000(
+                Location::new(&self.errors, token),
+                &format!("`Self::{name}` can be used only in a trait and its implementations"),
+            );
         }
-        RRType::new(Type::RRIdent(format!("Self::{name}")))
+        invalid
     }
 
     /// 式の中の`I::Item::f`の、`::Item`。関連型に属する関数を使う場合だけ、読み進める

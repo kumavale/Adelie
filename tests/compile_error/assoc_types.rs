@@ -32,14 +32,6 @@ fn declaration() {
         ],
     );
     check(
-        "trait A { type T; } trait B: A {} fn main() {}",
-        &[
-            "supertraits with associated types are not supported yet",
-            "test.ad:1:30\n",
-            ONE,
-        ],
-    );
-    check(
         "trait A { type T; fn f(&self) -> Self::U; } fn main() {}",
         &[
             "cannot find the associated type `U` in this trait",
@@ -62,6 +54,116 @@ fn declaration() {
             "`Self::T` can be used only in a trait and its implementations",
             "test.ad:1:30\n",
         ],
+    );
+}
+
+/// 継承元のトレイトの関連型
+#[test]
+fn inherited() {
+    let header = "trait A { type T; fn a(&self) -> Self::T; } trait B: A { fn b(&self) -> Self::T; } struct S {}";
+    let implemented =
+        format!("{header} impl A for S {{ type T = i32; fn a(&self) -> i32 {{ 1 }} }}");
+    let check = |header: &str, rest: &str, expect: &[&str]| {
+        check(
+            &format!("{header}\n{rest} fn main() {{}}"),
+            &[expect, &[ONE]].concat(),
+        );
+    };
+    check(
+        header,
+        "trait C: B { type T; }",
+        &[
+            "`T` is already an associated type of the supertrait `A`",
+            "help: remove it, and use `Self::T` as it is",
+            "test.ad:2:14\n",
+        ],
+    );
+    check(
+        header,
+        "trait A2 { type T; } trait C: A + A2 {}",
+        &[
+            "the supertraits `A` and `A2` have associated types with the same name `T`",
+            "test.ad:2:31\n",
+        ],
+    );
+    check(
+        header,
+        "trait I<X> { type O; } trait C: I<i32> + I<string> {}",
+        &["the supertraits `I<i32>` and `I<string>` have associated types with the same name `O`"],
+    );
+    check(
+        header,
+        "trait C: B { fn c<X>(&self, x: X) {} }",
+        &[
+            "`c` cannot have generic parameters, because the trait `C` inherits the associated type `T`",
+            "help: write a function outside the trait, with the bound `T: C`",
+            "test.ad:2:",
+        ],
+    );
+    check(
+        header,
+        "trait I<X> {} trait C: I<Self::O> { type O; }",
+        &["cannot use the associated type `O` before the body of the trait"],
+    );
+    check(
+        header,
+        "trait C: B { fn c(&self) -> Self::U; }",
+        &["cannot find the associated type `U` in this trait"],
+    );
+    check(
+        header,
+        "trait C: Unknown { fn c(&self) -> Self::U; }",
+        &["cannot find the trait `Unknown` in this scope"],
+    );
+    check(
+        header,
+        "trait X<Y>: X<Vec<Y>> { type U; fn f(&self) -> Self::U; }",
+        &["the trait `X` is a supertrait of itself"],
+    );
+    check(
+        &implemented,
+        "impl B for S { type T = i32; fn b(&self) -> i32 { 1 } }",
+        &[
+            "`T` is an associated type of the supertrait `A`, so it cannot be specified here",
+            "help: remove it, and use `Self::T` as it is",
+            "test.ad:2:16\n",
+        ],
+    );
+    check(
+        &implemented,
+        "impl B for S { fn b(&self) -> string { \"\" } }",
+        &["expected `fn b(&self) -> i32`, found `fn b(&self) -> string`"],
+    );
+    check(
+        &implemented,
+        "impl B for S { fn b(&self) -> Self::U { 1 } }",
+        &["cannot find the associated type `U` in this `impl`"],
+    );
+    for rettype in ["i32", "Self::T"] {
+        check(
+            header,
+            &format!("impl B for S {{ fn b(&self) -> {rettype} {{ 1 }} }}"),
+            &[
+                "the trait `A` is not implemented for `S`",
+                "help: it is required, because `A` is a supertrait of `B`",
+            ],
+        );
+    }
+    let implemented = format!("{implemented} impl B for S {{ fn b(&self) -> i32 {{ 1 }} }}");
+    check(
+        &implemented,
+        "fn f<X: B<T = string>>(x: X) {} fn g() { f(S {}); }",
+        &["expected the associated type `T` of `S` to be `string`, found `i32`"],
+    );
+    check(
+        &implemented,
+        "fn f(x: dyn B) {}",
+        &["the associated type `T` of `dyn B` is not specified"],
+    );
+    check(
+        &implemented,
+        "fn f(x: dyn B<T = i32>) -> dyn A<T = string> { x }",
+        &["expected the associated type `T` of `dyn B<T = i32>` to be `string`, found `i32`"],
     );
 }
 

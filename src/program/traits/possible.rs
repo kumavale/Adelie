@@ -142,7 +142,6 @@ impl<'a> Program<'a> {
         for (expect, actual) in im.trait_params(of_trait) {
             type_inference_both(self, &substitute(&expect, &args), &actual);
         }
-        let assoc = im.assoc_types(&*self.find_trait(of_trait)?);
         let mut visited = im
             .bounds
             .iter()
@@ -166,10 +165,13 @@ impl<'a> Program<'a> {
                 type_inference_both(self, &substitute(expect, &args), &actual);
             }
         }
-        let assoc = assoc
-            .iter()
-            .map(|ty| substitute(ty, &args))
-            .collect::<Vec<_>>();
+        let inherit = |origin: &Type, name: &str| {
+            let found = self.infer_assoc_types_within(ty, origin, is_last, limit - 1, inference);
+            Ok::<_, ()>(self.assoc_of(origin, name, &found.ok_or(())?))
+        };
+        let tr = self.find_trait(of_trait)?;
+        let assoc = im.assoc_types(&tr, ty, of_trait, |ty| substitute(ty, &args), inherit);
+        let assoc = assoc.ok()?;
         inference
             .found
             .push((ty.clone(), of_trait.clone(), assoc.clone()));
