@@ -444,6 +444,7 @@ impl<'a> Parser<'a> {
                 while self.eat(TokenKind::Comma) {
                     items.push(self.parse_expr());
                 }
+                self.check_tuple_len(start, items.len());
                 idx = new_tuple_node(items, &self.tokens[start..self.idx]);
             }
             if !self.is_range_operator() {

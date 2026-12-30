@@ -35,6 +35,7 @@ mod literal;
 mod local_fn;
 mod loops;
 mod module_file;
+mod newtype;
 mod operators;
 mod option;
 mod parse;

@@ -312,10 +312,15 @@ impl<'a> Program<'a> {
     pub fn constructor(&self, path: &ItemPath, cl: &Class, index: usize) -> Result<Callee, String> {
         let ty = cl.ty();
         // `Option::<i32>::None`と`None::<i32>`のどちらでも、型の型引数になる
-        let args = path
-            .generics_from_end(0)
-            .cloned()
-            .unwrap_or_else(|| self.owner_args(path, &ty));
+        let args = if cl.newtype.is_some() {
+            let unknown = || RRType::new(Type::Unknown);
+            self.written_newtype_args(path)?
+                .unwrap_or_else(|| cl.generics.iter().map(|_| unknown()).collect())
+        } else {
+            path.generics_from_end(0)
+                .cloned()
+                .unwrap_or_else(|| self.owner_args(path, &ty))
+        };
         if args.len() != cl.generics.len() {
             return Err(wrong_arity(path.name(), &[cl.generics.len()], args.len()));
         }
@@ -323,10 +328,7 @@ impl<'a> Program<'a> {
             of_type: &args,
             of_method: &[],
         });
-        Ok(Callee::new(
-            &cl.variants.as_ref().unwrap()[index].constructor,
-            Some(owner),
-        ))
+        Ok(Callee::new(&cl.variant(index).constructor, Some(owner)))
     }
 
     /// `path`が指す`def`が関数の場合は、その候補。中身がコンパイラにある関数は含まない
@@ -514,10 +516,7 @@ impl<'a> Program<'a> {
     pub fn variant_constructor(&self, ty: &Type, name: &str) -> Callee {
         let index = self.variant_index(ty, name);
         let cl = self.find_class(ty).unwrap();
-        let callee = Callee::new(
-            &cl.borrow().variants.as_ref().unwrap()[index].constructor,
-            Some(ty.clone()),
-        );
+        let callee = Callee::new(&cl.borrow().variant(index).constructor, Some(ty.clone()));
         self.reach(&Def::Constructor(cl, index));
         callee
     }
@@ -526,7 +525,7 @@ impl<'a> Program<'a> {
     pub fn variant_fields(&self, ty: &Type, index: usize) -> Vec<Rc<RefCell<Object>>> {
         let cl = self.find_class(ty).unwrap();
         let cl = cl.borrow();
-        cl.variants.as_ref().unwrap()[index]
+        cl.variant(index)
             .fields
             .iter()
             .map(|field| instantiate_field(ty, field))

@@ -53,7 +53,7 @@ pub enum Def<'a> {
     LangFn(LangType),
     /// `enum`の値
     Variant(Rc<EnumDef>, EnumObject),
-    /// フィールドのある`enum`の、値の番号
+    /// フィールドのある`enum`の、値の番号。`struct Meters(f64);`の`Meters(..)`の場合は0
     Constructor(Rc<RefCell<Class<'a>>>, usize),
     /// .NETの名前空間
     Namespace(String),
@@ -135,6 +135,7 @@ impl<'a> Def<'a> {
             Def::AssociatedFn(..) | Def::LangFn(_) | Def::LibraryFn(..) | Def::TraitFn(..) => {
                 "associated function"
             }
+            Def::Constructor(cl, _) if cl.borrow().newtype.is_some() => "struct",
             Def::Variant(..) | Def::Constructor(..) => "variant",
             Def::Namespace(_) => "namespace",
             Def::LibraryType(types) if types[0].is_valuetype() => "struct",

@@ -7,6 +7,7 @@ The syntax of Adelie is based on Rust. The main differences from Rust are as fol
 - Arguments can have [names](function.md#named-arguments), as in `area(width: 3, height: 5)`, and parameters can have [default values](function.md#default-values).
 - Not only variables but also [expressions](../std/builtin.html#formatting) can be written in `{}` of `println!` and so on, as in `println!("{user.name}: {user.age + 1}")`.
 - Structs and enums can [contain themselves](data-types.md#enum-types) without `Box`, as in `enum List { Node(i32, List), End }`.
+- The names of the fields can be omitted only if the struct [has exactly one field](struct.md#structs-with-one-field), as in `struct Meters(f64);`. Operators such as `+` can be derived for it. A struct without fields is written as `struct Marker {}`.
 - [`dyn Shape`](trait.md#dyn-types) owns the value, like the other types, so `Box` is not needed. Values are converted to it automatically.
 - [Ranges](control.md#for) always show whether they include the end: `0..<5` does not include `5`, and `0..<=5` does. `0..5` and `0..=5` are errors.
 - Integer calculations do not `panic!` when they overflow. Use [`checked_add`](data-types.md#integer-types) and so on where it can happen.
@@ -38,7 +39,6 @@ The syntax of Adelie is based on Rust. The main differences from Rust are as fol
 
 The following syntax is not supported yet.
 
-- Tuple structs such as `struct Point(i32, i32);`
 - Type parameters for the length of an array
 - Some features of [traits](trait.md#not-supported-yet), such as the bounds of associated types
 - `const` in traits, and in the `impl` of a type with type parameters

@@ -110,7 +110,7 @@ fn not_implemented() {
     check(
         "#[derive(Add)] struct S {} fn main() {}",
         &[
-            "the trait `Add` cannot be derived",
+            "`Add` can be derived only for a struct that has one field without a name, such as `struct Meters(f64);`",
             "help:",
             "`impl std::ops::Add for S { .. }`",
         ],

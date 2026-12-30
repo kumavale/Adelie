@@ -161,14 +161,15 @@ impl<'a> Program<'a> {
             )),
             Type::Class(ClassKind::Struct, None, path, name, ..) | Type::Enum(None, path, name)
                 if !is_std(path)
-                    && of_std.is_some_and(|of_std| {
-                        of_std.is_derivable() && of_std != StdTrait::From
-                    }) =>
+                    && let Some(of_std) = of_std
+                    && (of_std.is_derivable() && of_std != StdTrait::From
+                        || self.can_derive_operator(ty, of_std, of_trait)) =>
             {
-                let needs_eq = of_std == Some(StdTrait::Ord) && !self.implements(ty, StdTrait::Eq);
+                let needs_eq = of_std == StdTrait::Ord && !self.implements(ty, StdTrait::Eq);
                 Some(format!(
-                    "add `#[derive({}{of_trait})]` to `{name}`",
-                    if needs_eq { "Eq, " } else { "" }
+                    "add `#[derive({}{})]` to `{name}`",
+                    if needs_eq { "Eq, " } else { "" },
+                    of_std.location().1
                 ))
             }
             Type::Class(_, Some(_), ..)
@@ -195,6 +196,28 @@ impl<'a> Program<'a> {
             }
             _ => None,
         }
+    }
+}
+
+impl Program<'_> {
+    /// `struct Meters(f64);`のような`ty`型に、`#[derive(..)]`で演算子のトレイト`of_trait`を実装できるか
+    fn can_derive_operator(&self, ty: &Type, of_std: StdTrait, of_trait: &Type) -> bool {
+        let Some(cl) = self.find_class(ty) else {
+            return false;
+        };
+        let fields = self.struct_fields(ty).unwrap_or_default();
+        let ([inner], true) = (&fields[..], cl.borrow().newtype.is_some()) else {
+            return false;
+        };
+        let inner = inner.borrow().ty.get_type();
+        let operand = match of_std {
+            StdTrait::Mul | StdTrait::Div => &inner,
+            _ => ty,
+        };
+        let args = of_trait.type_args();
+        of_std.is_derivable_for_newtype()
+            && (args.first()).is_none_or(|arg| operand.accepts(&arg.get_type()))
+            && (self.check_implemented(&inner, &of_std.with_defaults(&inner))).is_ok()
     }
 }
 

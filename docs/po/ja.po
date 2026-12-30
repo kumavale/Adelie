@@ -694,6 +694,10 @@ msgid "Structs and enums can [contain themselves](data-types.md#enum-types) with
 msgstr "`enum List { Node(i32, List), End }`のように、構造体と列挙型は、`Box`を使わずに[自分自身を含む](data-types.md#列挙型)ことができます。"
 
 #: src/syntax/syntax.md
+msgid "The names of the fields can be omitted only if the struct [has exactly one field](struct.md#structs-with-one-field), as in `struct Meters(f64);`. Operators such as `+` can be derived for it. A struct without fields is written as `struct Marker {}`."
+msgstr "フィールドの名前を省略できるのは、`struct Meters(f64);`のように、[フィールドが1つの構造体](struct.md#フィールドが1つの構造体)だけです。`+`などの演算子を`derive`できます。フィールドのない構造体は、`struct Marker {}`と書きます。"
+
+#: src/syntax/syntax.md
 msgid "[`dyn Shape`](trait.md#dyn-types) owns the value, like the other types, so `Box` is not needed. Values are converted to it automatically."
 msgstr "[`dyn Shape`](trait.md#dyn型)は、他の型と同じように値を所有するので、`Box`は必要ありません。値は自動的に変換されます。"
 
@@ -808,10 +812,6 @@ msgstr "名前は、255文字までです。"
 #: src/syntax/syntax.md
 msgid "The following syntax is not supported yet."
 msgstr "次の構文には、まだ対応していません。"
-
-#: src/syntax/syntax.md
-msgid "Tuple structs such as `struct Point(i32, i32);`"
-msgstr "`struct Point(i32, i32);`のようなタプル構造体"
 
 #: src/syntax/syntax.md
 msgid "Type parameters for the length of an array"
@@ -3023,6 +3023,18 @@ msgid "To change the value of a field, the variable must be `mut`."
 msgstr "フィールドの値を変更するには、変数を`mut`にする必要があります。"
 
 #: src/syntax/struct.md
+msgid "Structs with one field"
+msgstr "フィールドが1つの構造体"
+
+#: src/syntax/struct.md
+msgid "A number may be a length in meters or in feet, and an ID may belong to a user or to an order. If you define a type for each of them, using the wrong one becomes a compile error. For a struct with exactly one field, the name of the field can be omitted. Write the type of the field in `( )`, and `;` at the end."
+msgstr "同じ数値でも、メートルの長さのこともあれば、フィートの長さのこともあります。IDも、利用者のものと注文のものがあります。それぞれの型を定義すると、間違えて使った場合に、コンパイルエラーになります。フィールドが1つだけの構造体では、フィールドの名前を省略できます。`( )`の中にフィールドの型を書き、最後に`;`を書きます。"
+
+#: src/syntax/struct.md
+msgid "// 4.548\n"
+msgstr "// 4.548\n"
+
+#: src/syntax/struct.md
 #: src/syntax/option-result.md
 #: src/syntax/iterator.md
 msgid "Methods"
@@ -3576,8 +3588,8 @@ msgid "The variant of an enum with fields. The fields are also compared with pat
 msgstr "フィールドのある列挙型の値。フィールドも、パターンと比べる"
 
 #: src/syntax/pattern.md
-msgid "`Point { x, y: 0 }`"
-msgstr "`Point { x, y: 0 }`"
+msgid "`Point { x, y: 0 }`, `Meters(x)`"
+msgstr "`Point { x, y: 0 }`、`Meters(x)`"
 
 #: src/syntax/pattern.md
 msgid "The value of a [struct](struct.md). The fields are also compared with patterns"
@@ -5043,13 +5055,31 @@ msgstr "`dyn Shape`のような型は、トレイトの関数を持つ抽象ク�
 msgid "To compare the structs and enums that you define with `==`, calculate with `+`, or show them with `println!`, implement the [traits](trait.md) of the standard library."
 msgstr "自分で定義した構造体や列挙型を、`==`で比較したり、`+`で計算したり、`println!`で表示したりするには、標準ライブラリの[トレイト](trait.md)を実装します。"
 
+#: src/syntax/struct.md
 #: src/syntax/standard-trait.md
 msgid "Trait"
 msgstr "トレイト"
 
+#: src/syntax/struct.md
 #: src/syntax/standard-trait.md
 msgid "What it lets you do"
 msgstr "できるようになること"
+
+#: src/syntax/struct.md
+msgid "`Add`, `Sub`"
+msgstr "`Add`、`Sub`"
+
+#: src/syntax/struct.md
+msgid "`Meters + Meters`"
+msgstr "`Meters + Meters`"
+
+#: src/syntax/struct.md
+msgid "`Mul`, `Div`"
+msgstr "`Mul`、`Div`"
+
+#: src/syntax/struct.md
+msgid "`Meters * f64`"
+msgstr "`Meters * f64`"
 
 #: src/syntax/standard-trait.md
 msgid "Can be derived"
@@ -5138,6 +5168,10 @@ msgstr "[`Add`、`Mul`、`BitAnd`、`Not`など](#演算子)"
 #: src/syntax/standard-trait.md
 msgid "Calculate with operators such as `+`, `*`, `&` and `!`"
 msgstr "`+`、`*`、`&`、`!`などの演算子で計算する"
+
+#: src/syntax/standard-trait.md
+msgid "Only for [structs with one field](struct.md#structs-with-one-field)"
+msgstr "[フィールドが1つの構造体](struct.md#フィールドが1つの構造体)だけ"
 
 #: src/syntax/standard-trait.md
 msgid "[`Index`, `IndexMut`](#indexing)"
@@ -5435,10 +5469,31 @@ msgstr "Debug"
 msgid "`{:?}` shows the contents of a value. For the structs and enums that you define, write `#[derive(Debug)]`. `{:#?}` shows each field in its own line."
 msgstr "`{:?}`は、値の中身を表示します。自分で定義した構造体と`enum`には、`#[derive(Debug)]`を書きます。`{:#?}`は、フィールドを1行に1つずつ表示します。"
 
+#: src/syntax/struct.md
 #: src/syntax/pattern.md
 #: src/syntax/standard-trait.md
 msgid "\"{:?}\""
 msgstr "\"{:?}\""
+
+#: src/syntax/struct.md
+msgid "// Meters(9.096)\n"
+msgstr "// Meters(9.096)\n"
+
+#: src/syntax/struct.md
+msgid "Create the value with `Meters(1.5)`, and use the field with `.0` or the [pattern](pattern.md) `Meters(value)`."
+msgstr "値は`Meters(1.5)`で作ります。フィールドは、`.0`か、`Meters(value)`という[パターン](pattern.md)で使います。"
+
+#: src/syntax/struct.md
+msgid "`Meters` is also a function that receives the field, so you can write `numbers.iter().map(Meters)`."
+msgstr "`Meters`は、フィールドの値を受け取る関数としても使えるので、`numbers.iter().map(Meters)`と書けます。"
+
+#: src/syntax/struct.md
+msgid "To use the field in other modules, write `pub` before the type: `struct Meters(pub f64);`. Without it, the other modules cannot create the value with `Meters(..)` either. See [Modules](module.md) for the details."
+msgstr "他のモジュールでフィールドを使えるようにするには、`struct Meters(pub f64);`のように、型の前に`pub`を書きます。書かない場合は、他のモジュールでは、`Meters(..)`で値を作ることもできません。詳しくは[モジュール](module.md)で説明します。"
+
+#: src/syntax/struct.md
+msgid "The calculations of the field can be used by writing them in `#[derive(..)]`."
+msgstr "`#[derive(..)]`に書くと、フィールドの値の計算を、そのまま使えます。"
 
 #: src/syntax/pattern.md
 msgid "\"name = Taro\""
@@ -5569,9 +5624,26 @@ msgstr "`fn rem(self, other: Rhs) -> Self`"
 msgid "`a % b`, `a %= b`"
 msgstr "`a % b`、`a %= b`"
 
+#: src/syntax/struct.md
 #: src/syntax/standard-trait.md
 msgid "`Neg`"
 msgstr "`Neg`"
+
+#: src/syntax/struct.md
+msgid "`-Meters`"
+msgstr "`-Meters`"
+
+#: src/syntax/struct.md
+msgid "`BitAnd`, `BitOr`, `BitXor` and `Not`"
+msgstr "`BitAnd`、`BitOr`、`BitXor`、`Not`"
+
+#: src/syntax/struct.md
+msgid "`Flags \\| Flags`, `!Flags`"
+msgstr "`Flags \\| Flags`、`!Flags`"
+
+#: src/syntax/struct.md
+msgid "Two or more fields must have names, so that their order is not mistaken."
+msgstr "フィールドが2つ以上の場合は、順番を間違えないように、名前を書かなければなりません。"
 
 #: src/syntax/standard-trait.md
 msgid "`fn neg(self) -> Self`"
@@ -5652,6 +5724,10 @@ msgstr "`fn not(self) -> Self`"
 #: src/syntax/standard-trait.md
 msgid "`!a`"
 msgstr "`!a`"
+
+#: src/syntax/standard-trait.md
+msgid "For a struct with one field, such as `struct Meters(f64);`, some of them can be derived with `#[derive(Add, Sub)]`. See [Structs with one field](struct.md#structs-with-one-field)."
+msgstr "`struct Meters(f64);`のような、フィールドが1つの構造体では、一部のトレイトを`#[derive(Add, Sub)]`で実装できます。詳しくは[フィールドが1つの構造体](struct.md#フィールドが1つの構造体)で説明します。"
 
 #: src/syntax/standard-trait.md
 msgid "`a += b` calculates the same as `a = a + b`. There is no trait that corresponds to `AddAssign` of Rust."

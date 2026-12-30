@@ -224,6 +224,23 @@ impl StdTrait {
                 | StdTrait::ToJson
         )
     }
+
+    /// `struct Meters(f64);`の場合だけ、中の値の計算を使って、自動的に実装できるか。
+    /// `Rem`は、右辺が`Meters`と`f64`のどちらでも意味があるので、含まない
+    pub fn is_derivable_for_newtype(self) -> bool {
+        matches!(
+            self,
+            StdTrait::Add
+                | StdTrait::Sub
+                | StdTrait::Mul
+                | StdTrait::Div
+                | StdTrait::Neg
+                | StdTrait::BitAnd
+                | StdTrait::BitOr
+                | StdTrait::BitXor
+                | StdTrait::Not
+        )
+    }
 }
 
 /// `T: Show`などの条件

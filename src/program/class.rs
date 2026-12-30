@@ -99,7 +99,7 @@ impl LangType {
     }
 }
 
-/// フィールドのある`enum`の値
+/// フィールドのある`enum`の値か、`struct Meters(f64);`の値
 #[derive(Clone, Debug, PartialEq)]
 pub struct Variant<'a> {
     pub name: String,
@@ -107,9 +107,9 @@ pub struct Variant<'a> {
     pub delimiter: Option<Delimiter>,
     /// `( .. )`の場合は、名前の代わりに番号になる
     pub fields: Vec<Rc<RefCell<Object>>>,
-    /// 名前のないフィールドが1つだけある場合の、そのフィールドの型。`#[derive(From)]`で使う
+    /// 名前のないフィールドが1つだけある場合の、そのフィールドの型。`#[derive(..)]`で使う
     pub inner: Option<&'a [Token]>,
-    /// フィールドの値を受け取って、`enum`の値を作る関数
+    /// フィールドの値を受け取って、値を作る関数
     pub constructor: Rc<Function<'a>>,
     /// `#[default]`を付けた値か
     pub is_default: bool,
@@ -124,6 +124,8 @@ pub struct Class<'a> {
     pub field: SymbolTable,
     /// フィールドのある`enum`の場合は、その値。フィールドのない`enum`は、`EnumDef`で表す
     pub variants: Option<Vec<Variant<'a>>>,
+    /// `struct Meters(f64);`の場合の、`Meters(..)`。フィールドは、`field`にもある
+    pub newtype: Option<Variant<'a>>,
     pub path: Vec<String>,
     pub reference: Option<Dll>,
     pub impls: Vec<Rc<Impl<'a>>>,
@@ -142,6 +144,7 @@ impl<'a> Class<'a> {
             generics: vec![],
             field: SymbolTable::new(),
             variants: None,
+            newtype: None,
             path,
             reference,
             impls: vec![],
@@ -221,6 +224,21 @@ impl<'a> Class<'a> {
                 .iter()
                 .map(|field| field.borrow().name.clone())
                 .collect(),
+        }
+    }
+
+    /// `Def::Constructor`の、`index`番目の値。`struct Meters(f64);`の場合は、1つだけある
+    pub fn variant(&self, index: usize) -> &Variant<'a> {
+        let variants = self.variants.as_deref().unwrap_or_default();
+        self.newtype.as_ref().unwrap_or_else(|| &variants[index])
+    }
+
+    /// エラーに表示する、`variant`の種類
+    pub fn variant_kind(&self) -> &'static str {
+        if self.newtype.is_some() {
+            "struct"
+        } else {
+            "enum value"
         }
     }
 

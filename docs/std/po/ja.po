@@ -4860,6 +4860,14 @@ msgid "`{\"x\":1}`"
 msgstr "`{\"x\":1}`"
 
 #: src/json.md
+msgid "`struct S(i32);`"
+msgstr "`struct S(i32);`"
+
+#: src/json.md
+msgid "`1`"
+msgstr "`1`"
+
+#: src/json.md
 msgid "`enum E { A }`"
 msgstr "`enum E { A }`"
 

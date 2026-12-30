@@ -9,6 +9,7 @@ use crate::error::{Location, Result, e0000, e0012, e0015, e0016, e0017, e0031};
 use crate::program::Program;
 use crate::program::argument::Arrangement;
 use crate::program::callee::{Callee, CalleeCell, Derefs};
+use crate::program::class::Class;
 use crate::program::object::{Object, SymbolTable};
 use crate::program::resolve::suggest::NameUse;
 use crate::program::resolve::{Def, NameKind};
@@ -28,21 +29,32 @@ pub(super) fn find_constructor(
     delimiter: Option<Delimiter>,
 ) -> Result<Callee> {
     let Def::Constructor(cl, index) = def else {
-        check_delimiter(at, path, None, delimiter)?;
+        check_delimiter(at, path, "enum value", None, delimiter)?;
         return Err(());
     };
+    find_variant(at, p, path, cl, *index, delimiter)
+}
+
+/// `path`が指す、`cl`の`index`番目の値を作る関数。`delimiter`は、フィールドを囲んだ括弧
+pub(super) fn find_variant(
+    at: Location,
+    p: &Program,
+    path: &Path,
+    cl: &Rc<RefCell<Class>>,
+    index: usize,
+    delimiter: Option<Delimiter>,
+) -> Result<Callee> {
     let cl = cl.borrow();
-    check_delimiter(
-        at,
-        path,
-        cl.variants.as_ref().unwrap()[*index].delimiter,
-        delimiter,
-    )?;
-    p.constructor(path, &cl, *index)
+    let variant = cl.variant(index);
+    check_delimiter(at, path, cl.variant_kind(), variant.delimiter, delimiter)?;
+    if cl.newtype.is_some() {
+        check_field_visibility(at, p, &cl.name, &variant.fields[0].borrow());
+    }
+    p.constructor(path, &cl, index)
         .map_err(|message| e0000(at, &message))
 }
 
-/// `E::A(..)`
+/// `E::A(..)`と、`struct Meters(f64);`の`Meters(..)`
 #[allow(clippy::too_many_arguments)]
 pub(super) fn typing_constructor(
     token: &[Token],
@@ -96,9 +108,7 @@ fn typing_variant(
     let Def::Constructor(cl, index) = def else {
         return Err(());
     };
-    let declared = cl.borrow().variants.as_ref().unwrap()[*index]
-        .fields
-        .clone();
+    let declared = cl.borrow().variant(*index).fields.clone();
     let owner = path.segments.join("::");
     let indexes = find_fields(p, &owner, names, &declared)?;
     check_missing(p.at(token), p, &owner, &indexes, &declared)?;
@@ -175,6 +185,11 @@ pub(super) fn typing_struct(
         e0000(p.at(token), "a tuple cannot be created with `{ }`");
         p.at(token).help("write the values in `( )`: `(a, b)`");
         return Err(());
+    }
+    if let Some(cl) = p.find_class(&ty.get_type())
+        && cl.borrow().newtype.is_some()
+    {
+        find_variant(p.at(token), p, path, &cl, 0, Some(Delimiter::Brace))?;
     }
     let Some(fields) = p.struct_fields(&ty.get_type()) else {
         if matches!(ty.get_type(), Type::Class(_, Some(_), ..) | Type::Owned(_))

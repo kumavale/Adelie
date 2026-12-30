@@ -451,11 +451,19 @@ impl<'s> Extractor<'s> {
                 // 標準ライブラリの`Vec`など。中身はコンパイラにある
                 let is_lang = attrs.iter().any(|(attr, _)| attr == "lang");
                 let body = self.find_from(keyword, |kind| {
-                    matches!(kind, TokenKind::OpenDelim(Delimiter::Brace))
+                    let delimiters = [Delimiter::Brace, Delimiter::Parenthesis];
+                    matches!(kind, TokenKind::OpenDelim(delimiter) if delimiters.contains(delimiter))
                 });
                 let header = derives + &self.text(vis..body);
-                let (fields, members) = self.fields(body, is_lang);
-                self.idx = self.skip_group(body);
+                let end = self.skip_group(body);
+                let is_newtype =
+                    *self.kind_at(body) == TokenKind::OpenDelim(Delimiter::Parenthesis);
+                let (fields, members) = if is_newtype {
+                    (self.newtype_field(body, end), vec![])
+                } else {
+                    self.fields(body, is_lang)
+                };
+                self.idx = end + usize::from(*self.kind_at(end) == TokenKind::Semi);
                 Item {
                     kind: ItemKind::Struct,
                     name,
@@ -674,6 +682,23 @@ impl<'s> Extractor<'s> {
             fields.push("..".to_string());
         }
         (block(&fields), members)
+    }
+
+    /// `struct Meters(pub f64);`の、`body`から`end`までの`(pub f64)`
+    fn newtype_field(&mut self, body: usize, end: usize) -> String {
+        // `pub (i32, i32)`は、公開したタプルになる
+        let is_restricted = *self.kind_at(body + 2) == TokenKind::OpenDelim(Delimiter::Parenthesis)
+            && matches!(
+                self.kind_at(body + 3),
+                TokenKind::Keyword(
+                    Keyword::Crate | Keyword::In | Keyword::SelfLower | Keyword::Super
+                )
+            );
+        if *self.kind_at(body + 1) == TokenKind::Keyword(Keyword::Pub) && !is_restricted {
+            self.text(body..end) + ";"
+        } else {
+            "(..);".to_string()
+        }
     }
 
     fn enum_values(&mut self, body: usize) -> (String, Vec<(String, String)>) {

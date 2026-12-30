@@ -110,6 +110,7 @@ e2e_tests! {
     method,
     r#mod,
     net,
+    newtype,
     never,
     noret,
     number,

@@ -307,8 +307,7 @@ pub(super) fn typing_path(
             (PathValue::Variant(ed, field), ty)
         }
         Def::Constructor(cl, index)
-            if cl.borrow().variants.as_ref().unwrap()[index].delimiter
-                != Some(Delimiter::Parenthesis) =>
+            if cl.borrow().variant(index).delimiter != Some(Delimiter::Parenthesis) =>
         {
             let constructor = find_constructor(at, p, path, &Def::Constructor(cl, index), None)?;
             let ty = constructor.rettype.clone();
@@ -353,7 +352,7 @@ pub(super) fn typing_path(
                         segments.join("::")
                     ));
                 })?;
-            // `enum`の値の後ろに書いた型引数は、型のものなので、`function_value`で使っている
+            // 値を作る関数の後ろに書いた型引数は、型のものなので、`function_value`で使っている
             let generics = path
                 .generics_from_end(0)
                 .filter(|_| !matches!(def, Def::Constructor(..)));

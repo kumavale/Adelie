@@ -15,7 +15,7 @@ To compare the structs and enums that you define with `==`, calculate with `+`, 
 | [`From`](option-result.md#converting-errors)           | Create the value from a value of another type, and convert errors with `?`              | Only for enums |
 | [`Drop`](#drop)                                        | Do something when the value is not used anymore                                         | No             |
 | [`Send`](#send)                                        | Use the value on another thread                                                         | Not necessary  |
-| [`Add`, `Mul`, `BitAnd`, `Not` and so on](#operators)  | Calculate with operators such as `+`, `*`, `&` and `!`                                  | No             |
+| [`Add`, `Mul`, `BitAnd`, `Not` and so on](#operators)  | Calculate with operators such as `+`, `*`, `&` and `!`                                  | Only for [structs with one field](struct.md#structs-with-one-field) |
 | [`Index`, `IndexMut`](#indexing)                       | Use the elements with `x[i]`                                                            | No             |
 | [`Iterator`](iterator.md)                              | Take the values out one by one with `for`, and use `map` and so on                      | No             |
 | [`ToJson`, `FromJson`](../std/json.html)               | Convert to and from JSON                                                                | Yes            |
@@ -376,6 +376,8 @@ fn main() {
 | `Shl<Rhs = i32>`     | `fn shl(self, other: Rhs) -> Self`    | `a << b`, `a <<= b`    |
 | `Shr<Rhs = i32>`     | `fn shr(self, other: Rhs) -> Self`    | `a >> b`, `a >>= b`    |
 | `Not`                | `fn not(self) -> Self`                | `!a`                   |
+
+For a struct with one field, such as `struct Meters(f64);`, some of them can be derived with `#[derive(Add, Sub)]`. See [Structs with one field](struct.md#structs-with-one-field).
 
 `a += b` calculates the same as `a = a + b`. There is no trait that corresponds to `AddAssign` of Rust.
 

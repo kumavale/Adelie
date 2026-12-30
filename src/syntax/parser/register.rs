@@ -54,6 +54,7 @@ impl<'a> Parser<'a> {
         for (path, token) in &self.uppercase_variables {
             let def = program.find_def(path, NameKind::Value);
             let kind = match &def {
+                Ok(Def::Constructor(cl, _)) if cl.borrow().newtype.is_some() => Some("a struct"),
                 Ok(Def::Variant(..) | Def::Constructor(..)) => Some("a value of an enum"),
                 Ok(Def::Fn(func)) if func.is_const => Some("a constant"),
                 _ => None,
@@ -339,7 +340,9 @@ impl<'a> Parser<'a> {
                         .filter(|attr| attr.find_item("lang").is_some())
                         .find_map(|attr| LangType::from_name(attr.find_value("name")?));
                 }
-                if ns.find_item(&cl.name, NameKind::Type).is_some() {
+                if ns.find_item(&cl.name, NameKind::Type).is_some()
+                    || cl.newtype.is_some() && ns.find_fn(&cl.name).is_some()
+                {
                     report_duplicated(&cl.name);
                 }
                 // 入れ子のクラスの重複は、`Parser::parse_item_class`で調べている
@@ -363,7 +366,7 @@ impl<'a> Parser<'a> {
             }
             ItemKind::Fn(mut f) => {
                 f.vis = item.vis;
-                if ns.find_fn(&f.name).is_some() {
+                if ns.find_item(&f.name, NameKind::Value).is_some() {
                     report_duplicated(&f.name);
                 }
                 ns.push_fn(*f);

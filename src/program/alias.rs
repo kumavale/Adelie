@@ -4,7 +4,7 @@ use crate::error::{Location, e0000};
 use crate::program::Program;
 use crate::program::namespace::Visibility;
 use crate::program::resolve::named_type::NamedType;
-use crate::program::resolve::{Def, NameKind};
+use crate::program::resolve::{Def, NameKind, wrong_arity};
 use crate::program::types::{RRType, Type, TypeArgs, TypeParam};
 use crate::syntax::ast::Path as ItemPath;
 use crate::syntax::token::Token;
@@ -150,8 +150,31 @@ impl<'a> Program<'a> {
     /// `path`の、最後の名前より前にある型に書いた型引数。型の別名の場合は、別名が指す型の型引数になる。
     /// 書いていない場合は`None`になる
     pub fn written_owner_args(&self, path: &ItemPath) -> Option<Vec<RRType>> {
-        let mut args = path.generics_from_end(1).cloned();
-        let mut alias = self.owner_alias(path);
+        self.follow_args(path.generics_from_end(1), self.owner_alias(path))
+    }
+
+    /// `struct Wrapper<T>(T);`の値を作る`path`に書いた、型引数。型の別名の場合は、別名が指す型の型引数になる。
+    /// 書いていない場合は`None`、数が誤っている場合は、その説明を返す
+    pub fn written_newtype_args(&self, path: &ItemPath) -> Result<Option<Vec<RRType>>, String> {
+        let alias = self.find_alias(path);
+        let args = path.generics_from_end(0);
+        match (&alias, args) {
+            (Some(alias), Some(args)) if args.len() != alias.generics.len() => Err(wrong_arity(
+                path.name(),
+                &[alias.generics.len()],
+                args.len(),
+            )),
+            _ => Ok(self.follow_args(args, alias)),
+        }
+    }
+
+    /// `args`を、`alias`が指す型の型引数にする
+    fn follow_args(
+        &self,
+        args: Option<&Vec<RRType>>,
+        alias: Option<Rc<TypeAlias<'a>>>,
+    ) -> Option<Vec<RRType>> {
+        let (mut args, mut alias) = (args.cloned(), alias);
         for _ in 0..MAX_ALIAS_DEPTH {
             let Some(found) = alias else {
                 break;

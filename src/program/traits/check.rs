@@ -342,6 +342,7 @@ impl<'a> Program<'a> {
                 );
             }
         };
+        let of_std = StdTrait::from_type(&tr.ty()).filter(|of_std| of_std.is_operator());
         for (field, name) in fields.iter().zip(names) {
             let ty = field.borrow().ty.get_type();
             if tr.is(&StdTrait::Copy.ty()) && field.borrow().is_indirect {
@@ -353,7 +354,9 @@ impl<'a> Program<'a> {
                 at.help("use `Clone` instead");
                 continue;
             }
-            if let Err(causes) = self.check_implemented(&ty, &tr.ty()) {
+            // `Add`などは、同じ型の値と計算できればよい
+            let of_trait = of_std.map_or_else(|| tr.ty(), |of_std| of_std.with_defaults(&ty));
+            if let Err(causes) = self.check_implemented(&ty, &of_trait) {
                 let action = if im.is_derived { "derive" } else { "implement" };
                 e0000(
                     at,

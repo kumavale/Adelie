@@ -91,6 +91,14 @@ fn types() {
         "x[0, 1];",
         &["expected `i32`, found `({integer}, {integer})`"],
     );
+    check_with(
+        "x: R",
+        "x[0, 1, 2, 3, 4, 5, 6, 7];",
+        &[
+            "a tuple can have at most 7 values, but this has 8",
+            "test.ad:8:3\n",
+        ],
+    );
     check(
         "fn main() { let x = [1]; x[0,]; }",
         &["expected an expression, found `]`", "test.ad:1:31\n"],

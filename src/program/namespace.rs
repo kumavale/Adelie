@@ -125,8 +125,17 @@ impl<'a> NameSpace<'a> {
                 .or_else(|| self.find_enum(name).map(Def::Enum))
                 .or_else(|| self.find_trait(name).map(Def::Trait))
                 .or_else(|| self.find_alias(name).map(Def::Alias)),
-            NameKind::Value => self.find_fn(name).map(Def::Fn),
+            NameKind::Value => self
+                .find_fn(name)
+                .map(Def::Fn)
+                .or_else(|| self.find_newtype(name).map(|cl| Def::Constructor(cl, 0))),
         }
+    }
+
+    /// `struct Meters(f64);`
+    fn find_newtype(&self, name: &str) -> Option<Rc<RefCell<Class<'a>>>> {
+        self.find_class(name)
+            .filter(|cl| cl.borrow().newtype.is_some())
     }
 
     pub fn find_child(&self, name: &str) -> Option<Rc<RefCell<Self>>> {

@@ -29,6 +29,9 @@ pub fn implement(
     for (of_trait, at) in traits {
         let pieces = match item {
             ItemKind::Class(cl) if *of_trait == StdTrait::From => write_from(cl, std),
+            ItemKind::Class(cl) if matches!(of_trait, StdTrait::Mul | StdTrait::Div) => {
+                write_scaling(cl, *of_trait, std)
+            }
             _ => vec![Piece::Code(write_impl(item, *of_trait, std))],
         };
         for piece in pieces {
@@ -76,14 +79,47 @@ fn tokenize(text: String, errors: &Rc<RefCell<Errors>>) -> Vec<TokenKind> {
     kinds
 }
 
+/// `struct Meters(f64);`の、`Mul<f64>`か`Div<f64>`。`Meters * Meters`は面積になるので、中の値の型だけで計算できる
+fn write_scaling<'a>(cl: &Class<'a>, of_trait: StdTrait, std: &str) -> Vec<Piece<'a>> {
+    let Some(ty) = cl.newtype.as_ref().and_then(|newtype| newtype.inner) else {
+        unreachable!("呼び出す前に調べている")
+    };
+    let (module, name) = of_trait.location();
+    let path = format!("{std}::{module}::{name}");
+    let (params, args) = write_generics(cl, Some(&path));
+    let (self_ty, method, operator) = (&cl.name, name.to_lowercase(), of_trait.operator());
+    vec![
+        Piece::Code(format!("impl{params} {path}<")),
+        Piece::Type(ty),
+        Piece::Code(format!(
+            "> for {self_ty}{args} {{ fn {method}(self, other: "
+        )),
+        Piece::Type(ty),
+        Piece::Code(format!(") -> Self {{ Self(self.0 {operator} other) }} }}")),
+    ]
+}
+
+/// `<T: Clone>`と`<T>`のような、`impl`と`cl`の後ろに書く型引数。ない場合は、どちらも空になる
+fn write_generics(cl: &Class, bound: Option<&str>) -> (String, String) {
+    if cl.generics.is_empty() {
+        return (String::new(), String::new());
+    }
+    let names = cl.generics.iter().map(|param| param.name.clone());
+    let args = names.collect::<Vec<_>>();
+    let with_bound = |name: &String| match bound {
+        Some(bound) => format!("{name}: {bound}"),
+        None => name.clone(),
+    };
+    let params = args.iter().map(with_bound).collect::<Vec<_>>();
+    (
+        format!("<{}>", params.join(", ")),
+        format!("<{}>", args.join(", ")),
+    )
+}
+
 /// 名前のないフィールドが1つだけある値ごとに、そのフィールドの型の`From`を実装する
 fn write_from<'a>(cl: &Class<'a>, std: &str) -> Vec<Piece<'a>> {
-    let generics = if cl.generics.is_empty() {
-        String::new()
-    } else {
-        let names = cl.generics.iter().map(|param| param.name.clone());
-        format!("<{}>", names.collect::<Vec<_>>().join(", "))
-    };
+    let (_, generics) = write_generics(cl, None);
     let mut pieces = vec![];
     for variant in cl.variants.iter().flatten() {
         let Some(ty) = variant.inner else {
@@ -105,63 +141,57 @@ fn write_from<'a>(cl: &Class<'a>, std: &str) -> Vec<Piece<'a>> {
 fn write_impl(item: &ItemKind, of_trait: StdTrait, std: &str) -> String {
     let (module, name) = of_trait.location();
     let of_trait_path = format!("{std}::{module}::{name}");
-    let (self_ty, generics, body) = match item {
-        ItemKind::Class(cl) if let Some(variants) = &cl.variants => (
-            &cl.name,
-            &cl.generics[..],
-            write_variants_body(variants, of_trait, &of_trait_path, std),
-        ),
-        ItemKind::Class(cl) => {
-            let fields = cl
-                .field
-                .objs
-                .iter()
-                .map(|obj| obj.borrow().name.clone())
-                .collect::<Vec<_>>();
-            (
-                &cl.name,
-                &cl.generics[..],
-                write_struct_body(&cl.name, &fields, of_trait, &of_trait_path, std),
-            )
+    let cl = match item {
+        ItemKind::Class(cl) => cl,
+        ItemKind::Enum(ed) => {
+            let names = ed.fields.iter().map(|field| field.name.clone());
+            let names = names.collect::<Vec<_>>();
+            let default = ed.default.as_deref();
+            let body = write_enum_body(&names, default, of_trait, &of_trait_path, std);
+            return format!("impl {of_trait_path} for {} {{ {body} }}", ed.name);
         }
-        ItemKind::Enum(ed) => (
-            &ed.name,
-            &[][..],
-            write_enum_body(
-                &ed.fields
-                    .iter()
-                    .map(|field| field.name.clone())
-                    .collect::<Vec<_>>(),
-                ed.default.as_deref(),
-                of_trait,
-                &of_trait_path,
-                std,
-            ),
-        ),
         _ => unreachable!(),
     };
-    if generics.is_empty() {
-        return format!("impl {of_trait_path} for {self_ty} {{ {body} }}");
-    }
+    let body = if let Some(variants) = &cl.variants {
+        write_variants_body(variants, of_trait, &of_trait_path, std)
+    } else if cl.newtype.is_some() {
+        write_newtype_body(&cl.name, of_trait, &of_trait_path, std)
+    } else {
+        write_struct_body(&cl.name, &cl.field_names(), of_trait, &of_trait_path, std)
+    };
     // `enum`の`Default`は、フィールドのない値を作るだけなので、型引数の条件は必要ない
-    let needs_bound = !matches!(item, ItemKind::Class(cl) if cl.variants.is_some() && of_trait == StdTrait::Default);
-    let params = generics
-        .iter()
-        .map(|param| {
-            if needs_bound {
-                format!("{}: {of_trait_path}", param.name)
-            } else {
-                param.name.clone()
-            }
-        })
-        .collect::<Vec<_>>()
-        .join(", ");
-    let args = generics
-        .iter()
-        .map(|param| param.name.clone())
-        .collect::<Vec<_>>()
-        .join(", ");
-    format!("impl<{params}> {of_trait_path} for {self_ty}<{args}> {{ {body} }}")
+    let needs_bound = cl.variants.is_none() || of_trait != StdTrait::Default;
+    let (params, args) = write_generics(cl, needs_bound.then_some(&*of_trait_path));
+    format!(
+        "impl{params} {of_trait_path} for {}{args} {{ {body} }}",
+        cl.name
+    )
+}
+
+/// `struct Meters(f64);`の場合。計算とJSONでは、中の値を使う
+fn write_newtype_body(name: &str, of_trait: StdTrait, path: &str, std: &str) -> String {
+    let method = of_trait.location().1.to_lowercase();
+    match of_trait {
+        StdTrait::Clone => format!("fn clone(&self) -> Self {{ Self({path}::clone(&self.0)) }}"),
+        StdTrait::Debug => write_fmt(&write_group("tuple", name, "f.item(&self.0); "), std),
+        StdTrait::Default => format!("fn default() -> Self {{ Self({path}::default()) }}"),
+        StdTrait::ToJson => {
+            format!("fn to_json(&self) -> {std}::json::Value {{ {path}::to_json(&self.0) }}")
+        }
+        StdTrait::FromJson => write_from_json(
+            &format!("{std}::result::Result::Ok(Self({path}::from_json(value)?))"),
+            std,
+        ),
+        StdTrait::Neg | StdTrait::Not => {
+            let operator = of_trait.operator();
+            format!("fn {method}(self) -> Self {{ Self({operator}self.0) }}")
+        }
+        _ if of_trait.is_operator() => {
+            let operator = of_trait.operator();
+            format!("fn {method}(self, other: Self) -> Self {{ Self(self.0 {operator} other.0) }}")
+        }
+        _ => write_struct_body(name, &["0".to_string()], of_trait, path, std),
+    }
 }
 
 /// `x: 0, y: 0`のような、`{ }`の中のフィールド

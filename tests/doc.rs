@@ -417,6 +417,65 @@ Not in the table"
     );
 }
 
+/// `struct Meters(f64);`
+#[test]
+fn newtypes() {
+    let source = r#"
+/// A length
+#[derive(Copy, Add)]
+pub struct Meters(pub f64);
+pub struct Id<T>(T);
+pub struct Point(pub (i32, i32));
+pub struct Hidden(pub(crate) i32);
+struct Private(pub i32);
+impl Meters { pub fn km(self) -> f64 { self.0 / 1000.0 } }
+"#;
+    assert_eq!(
+        index("newtypes", source),
+        "# main
+
+| Item | Description |
+| :-- | :-- |
+| [`Meters`](#meters) | A length |
+| [`Id`](#id) |  |
+| [`Point`](#point) |  |
+| [`Hidden`](#hidden) |  |
+
+## `Meters`
+
+```rust,ignore
+#[derive(Copy, Add)]
+pub struct Meters(pub f64);
+```
+
+A length
+
+### `Meters::km`
+
+```rust,ignore
+pub fn km(self) -> f64
+```
+
+## `Id`
+
+```rust,ignore
+pub struct Id<T>(..);
+```
+
+## `Point`
+
+```rust,ignore
+pub struct Point(pub (i32, i32));
+```
+
+## `Hidden`
+
+```rust,ignore
+pub struct Hidden(..);
+```"
+    );
+}
+
 /// 型の別名
 #[test]
 fn type_aliases() {

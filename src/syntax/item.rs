@@ -80,7 +80,7 @@ pub enum ItemKind<'a> {
     Enum(EnumDef),
     /// A struct definition (`struct`).
     ///
-    /// E.g., `struct Foo<A> { x: A }`.
+    /// E.g., `struct Foo<A> { x: A }` or `struct Foo<A>(A);`.
     Class(Class<'a>),
     /// A trait definition (`trait`).
     ///

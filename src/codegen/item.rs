@@ -328,6 +328,9 @@ fn gen_struct(cl: &Class, mut funcs: Vec<IlFunc>, glue: Vec<IlFunc>) -> IlClass 
         );
         funcs.extend((0..variants.len()).map(|index| gen_constructor(cl, index)));
     }
+    if cl.newtype.is_some() {
+        funcs.push(gen_constructor(cl, 0));
+    }
     if fields.is_empty() {
         // フィールドのない構造体を、`try`のある関数の間で渡すと、.NET 11.0の最適化の不具合で異常終了することがある。
         // 何もなくても1バイトになるので、大きさは変わらない
@@ -344,17 +347,23 @@ fn gen_struct(cl: &Class, mut funcs: Vec<IlFunc>, glue: Vec<IlFunc>) -> IlClass 
     }
 }
 
-/// フィールドの値を受け取って、`enum`の`index`番目の値を作る関数
+/// フィールドの値を受け取って、`Class::variant`の`index`番目の値を作る関数
 fn gen_constructor(cl: &Class, index: usize) -> IlFunc {
-    let variant = &cl.variants.as_ref().unwrap()[index];
+    let variant = cl.variant(index);
     let ty = cl.ty();
     let value = "0".to_string();
-    let mut insts = vec![
-        Inst::Ldloca(value.clone()),
-        Inst::LdcI4(index as i32),
-        Inst::Stfld(variant_tag(&ty)),
-    ];
-    for (i, (field, slot)) in variant.fields.iter().zip(&cl.slots().1[index]).enumerate() {
+    let mut insts = vec![];
+    let names: Vec<String> = if cl.variants.is_some() {
+        insts.extend([
+            Inst::Ldloca(value.clone()),
+            Inst::LdcI4(index as i32),
+            Inst::Stfld(variant_tag(&ty)),
+        ]);
+        cl.slots().1[index].iter().map(|i| slot_name(*i)).collect()
+    } else {
+        cl.field_names()
+    };
+    for (i, (field, name)) in variant.fields.iter().zip(names).enumerate() {
         let stored = field.borrow().stored_ty();
         insts.extend([Inst::Ldloca(value.clone()), Inst::Ldarg(i)]);
         if field.borrow().is_indirect {
@@ -363,12 +372,12 @@ fn gen_constructor(cl: &Class, index: usize) -> IlFunc {
         insts.push(Inst::Stfld(IlField {
             ty: stored.to_declared().to_ilstr(),
             owner: ty.to_il_owner(),
-            name: slot_name(*slot),
+            name,
         }));
     }
     insts.push(Inst::Ldloc(value));
     IlFunc {
-        name: variant.name.clone(),
+        name: variant.constructor.name.clone(),
         kind: IlFuncKind::Normal,
         is_static: true,
         is_entrypoint: false,
