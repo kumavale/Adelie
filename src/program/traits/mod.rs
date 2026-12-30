@@ -536,24 +536,39 @@ impl TraitImpl<'_> {
 
     /// 同じトレイトの、両方の`impl`に当てはまる型があるか
     fn overlaps(&self, other: &TraitImpl) -> bool {
-        let count = self.generics.len();
-        let shift = |ty: &RRType| {
-            ty.map_params(&|param| {
-                Some(RRType::new(Type::Param(TypeParam {
-                    index: param.index + count,
-                    ..param.clone()
-                })))
-            })
-        };
-        let mut unifier = Unifier {
-            args: vec![None; count + other.generics.len()],
-            steps: 0,
-        };
-        unifier.unify(&self.self_ty, &shift(&other.self_ty))
-            && self
-                .trait_params(&other.of_trait.get_type())
-                .all(|(l, r)| unifier.unify(&l, &shift(&r)))
+        let types = [(self.self_ty.clone(), other.self_ty.clone())].into_iter();
+        Unifier::can_be_same(
+            types.chain(self.trait_params(&other.of_trait.get_type())),
+            self.generics.len(),
+            other.generics.len(),
+        )
     }
+}
+
+/// `impl`の対象の型`pattern`に、`ty`型が当てはまるか。`count`は、`impl`の型引数の数
+pub fn applies(pattern: &Type, ty: &Type, count: usize, is_final: bool) -> bool {
+    pattern.is_same_definition(ty)
+        && bind(
+            pattern,
+            &RRType::new(ty.clone()),
+            &mut vec![None; count],
+            is_final,
+        )
+}
+
+/// `impl`の対象の型`pattern`を、`ty`型にする、`count`個の型引数。決まらないものは`Type::Unknown`になる
+pub fn extension_args(pattern: &Type, ty: &Type, count: usize) -> Vec<RRType> {
+    let mut args = vec![None; count];
+    bind(pattern, &RRType::new(ty.clone()), &mut args, false);
+    let args = args.into_iter();
+    args.map(|arg| arg.unwrap_or_else(|| RRType::new(Type::Unknown)))
+        .collect()
+}
+
+/// 2つの`impl`の、対象の型と型引数の数を受け取って、両方に当てはまる型があるかを返す
+pub fn can_be_same((l, lcount): (&Type, usize), (r, rcount): (&Type, usize)) -> bool {
+    let types = (RRType::new(l.clone()), RRType::new(r.clone()));
+    Unifier::can_be_same([types].into_iter(), lcount, rcount)
 }
 
 /// 同じ種類の型の場合は、対応する部分の組を返す。違う型の場合は`None`
@@ -655,6 +670,27 @@ struct Unifier {
 }
 
 impl Unifier {
+    /// `types`の全ての組が、同じ型になることがあるか。左の型の型引数は`lcount`個、右の型の型引数は`rcount`個ある
+    fn can_be_same(
+        mut types: impl Iterator<Item = (RRType, RRType)>,
+        lcount: usize,
+        rcount: usize,
+    ) -> bool {
+        let shift = |ty: &RRType| {
+            ty.map_params(&|param| {
+                Some(RRType::new(Type::Param(TypeParam {
+                    index: param.index + lcount,
+                    ..param.clone()
+                })))
+            })
+        };
+        let mut unifier = Unifier {
+            args: vec![None; lcount + rcount],
+            steps: 0,
+        };
+        types.all(|(l, r)| unifier.unify(&l, &shift(&r)))
+    }
+
     /// `l`と`r`が同じ型になるように、型引数を決められるか。上限を超えた場合は、決められることにする
     fn unify(&mut self, l: &RRType, r: &RRType) -> bool {
         self.steps += 1;

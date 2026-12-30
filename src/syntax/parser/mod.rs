@@ -291,6 +291,7 @@ impl<'a> Parser<'a> {
         let has_assoc_types = program.resolve_implied_assoc_types();
         program.implement_dyn_traits();
         self.check_impls();
+        program.check_extensions();
         self.check_variable_names(&program);
         self.check_recursive_structs(&program);
         // 型の誤りがあると、値を計算できない

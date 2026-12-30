@@ -303,6 +303,9 @@ pub struct Impl<'a> {
     pub self_ty: RRType,
     /// `extern`の中にあるか
     pub is_foreign: bool,
+    /// 言語に組み込まれている型か、`impl<T> Stack<Vec<T>>`のような特定の型だけの`impl`の場合は、その型引数の数。
+    /// 関数は、`impl`の型引数も受け取る。詳しくは、`Function::extends`で説明している
+    pub extension_params: Option<usize>,
     /// `impl<T: Show> S<T>`の`T: Show`
     pub bounds: Vec<Bound>,
     /// トレイトと、トレイトの`impl`の場合の、`type Item = i32;`

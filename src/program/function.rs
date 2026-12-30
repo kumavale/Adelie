@@ -40,8 +40,11 @@ pub struct Function<'a> {
     /// この関数の中にあるクロージャ。クロージャの中にあるものも含む
     pub closures: Vec<Rc<Closure<'a>>>,
     pub vis: Visibility,
-    /// 言語に組み込まれている型のメソッドの場合は、その型。ILでは、`self`を1つ目の引数とする普通の関数になる
+    /// `enum`、言語に組み込まれている型、`impl Stack<i32>`のような特定の型だけの`impl`の関数の場合は、その型。
+    /// ILでは、`self`を1つ目の引数とする普通の関数になる
     pub extends: Option<Type>,
+    /// `generics`の始めにある、`extends`の型の`impl`の型引数の数
+    pub impl_params: usize,
     /// トレイトの関数か、トレイトの`impl`の関数か。
     /// ILでは、`self`のアドレスか値を1つ目の引数とする、インスタンスのない関数になる
     pub is_trait_fn: bool,
@@ -90,17 +93,13 @@ impl<'a> Function<'a> {
             closures: vec![],
             vis: Visibility::PUBLIC,
             extends: None,
+            impl_params: 0,
             is_trait_fn: false,
             is_inline: false,
             is_final: false,
             has_copying: false,
             is_const: false,
         }
-    }
-
-    /// 標準ライブラリの`impl<T> Vec<T>`か`impl<T> [T; _]`の関数か。1つ目の型引数は、要素の型になる
-    pub fn extends_elements(&self) -> bool {
-        matches!(self.extends, Some(Type::Vec(_) | Type::Array(..)))
     }
 
     /// 標準ライブラリの関数で、本体が`std.il`にあるか
@@ -114,7 +113,7 @@ impl<'a> Function<'a> {
             _ if self.is_external() => self.name.clone(),
             // 別々のモジュールにある、同じ名前の`enum`と区別する
             Some(Type::Enum(_, path, name)) => il_name(path, &format!("{name}.{}", self.name)),
-            Some(ty) => il_name(&self.path, &format!("{ty}.{}", self.name)),
+            Some(ty) => il_name(&self.path, &format!("{ty:#}.{}", self.name)),
             None => il_name(&self.path, &self.name),
         }
     }

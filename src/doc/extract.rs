@@ -793,14 +793,22 @@ impl<'s> Extractor<'s> {
             _ => Target::Other,
         };
 
-        // 条件のある`impl`の関数は、条件も表示する
+        // 条件のある`impl`と、`impl Stack<i32>`のような特定の型だけの`impl`の関数は、条件も表示する
+        let mut args = HashSet::new();
         let has_bounds = of_trait.is_none()
-            && (begin..body).any(|idx| {
+            && ((begin..body).any(|idx| {
                 matches!(
                     self.kind_at(idx),
                     TokenKind::Colon | TokenKind::Keyword(Keyword::Where)
                 )
-            });
+            }) || matches!(target, Target::Named(_))
+                && (target_idx..body).any(|idx| match self.kind_at(idx) {
+                    TokenKind::Identifier(name) if is_param(name) => !args.insert(name),
+                    // `a::b::Stack<..>`の型の名前
+                    TokenKind::Identifier(_) => idx > self.path_end(target_idx),
+                    TokenKind::PathSep | TokenKind::Lt | TokenKind::Comma | TokenKind::Gt => false,
+                    _ => true,
+                }));
         let mut functions = vec![];
         self.idx = body + 1;
         while !self.is_end() {
@@ -842,11 +850,16 @@ impl<'s> Extractor<'s> {
 
     /// `a::b::C<T>`の`C`
     fn path_name(&self, begin: usize) -> String {
+        self.name(self.path_end(begin))
+    }
+
+    /// `a::b::C<T>`の、`C`の位置
+    fn path_end(&self, begin: usize) -> usize {
         let mut idx = begin;
         while *self.kind_at(idx + 1) == TokenKind::PathSep {
             idx += 2;
         }
-        self.name(idx)
+        idx
     }
 }
 

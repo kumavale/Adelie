@@ -347,7 +347,11 @@ pub(super) fn push_il_static(p: &Program, inst: fn(IlMethod) -> Inst, callee: &C
 /// `receiver`型の値で呼び出すメソッド。
 /// リテラルの型は、メソッドを探した後で決まることがある。仮引数と戻り値の型は、リテラルと一緒に決まっている
 fn decide_method(at: Location, p: &Program, receiver: &Type, callee: Callee) -> Result<Callee> {
-    if !callee.is_extension() || callee.owner.as_ref() == Some(receiver) {
+    let is_decided = match &callee.extends {
+        Some(Type::Class(..)) | None => true,
+        Some(_) => callee.owner.as_ref() == Some(receiver),
+    };
+    if is_decided {
         return Ok(callee);
     }
     // ILでの名前は、`型の名前.メソッドの名前`になっている

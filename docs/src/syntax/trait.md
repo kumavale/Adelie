@@ -448,6 +448,22 @@ fn main() {
 }
 ```
 
+For a function that does not receive `self`, call it in a function whose type parameter has the bound of the trait.
+
+```rust
+trait A { fn name() -> string; }
+trait B { fn name() -> string; }
+impl A for i32 { fn name() -> string { "A" } }
+impl B for i32 { fn name() -> string { "B" } }
+
+fn name_of<T: A>() -> string { T::name() }
+
+fn main() {
+    println!(name_of::<i32>());  // A
+    println!(i32::name());  // compile error
+}
+```
+
 ## Not supported yet
 
 - Bounds of the type parameters of a trait, such as `trait Convert<T: Display>`. Write them on the functions that need them, as in `where T: Display`

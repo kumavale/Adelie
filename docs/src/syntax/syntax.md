@@ -26,6 +26,7 @@ The syntax of Adelie is based on Rust. The main differences from Rust are as fol
 - [`Command`](../std/process.html#command) returns `Err` if the exit code of the program is not 0, so `?` also handles the failure of the program.
 - Paths are `string`s, which are handled with [`std::path`](../std/path.html). There is no `Path` or `PathBuf`.
 - [Constants](variable.md#constants) must have names in uppercase, and cannot call functions. A constant that contains an array and so on cannot be changed even through `&mut`. There is no `static`.
+- There is no `<S as A>::name()`. If several traits have functions with the same name, write `A::show(&value)`, or [a function with a type parameter](trait.md#functions-with-the-same-name).
 - [Type aliases](data-types.md#type-aliases) cannot be declared in functions, and `impl` cannot be written for them.
 - There are no labeled blocks. Use `loop` with [`break 'name value;`](control.md#while-and-loop) instead.
 - There are no byte strings such as `b"abc"`. `b'a'` can be used.
@@ -41,5 +42,5 @@ The following syntax is not supported yet.
 
 - Type parameters for the length of an array
 - Some features of [traits](trait.md#not-supported-yet), such as the bounds of associated types
-- `const` in traits, and in the `impl` of a type with type parameters
+- `const` in traits, and in an `impl` with type parameters, such as `impl<T> Stack<T>`
 

@@ -45,6 +45,7 @@ mod random;
 mod recursive;
 mod send;
 mod slice;
+mod specific_impl;
 mod standard;
 mod std_traits;
 mod stored_reference;

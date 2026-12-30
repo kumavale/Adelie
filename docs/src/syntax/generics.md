@@ -38,8 +38,6 @@ fn main() {
 }
 ```
 
-You cannot write an `impl` only for a specific type, such as `impl Stack<i32>`. This is possible for the `impl` of a [trait](trait.md).
-
 Methods can also have their own type parameters, in addition to those of the struct.
 
 ```rust
@@ -51,6 +49,58 @@ fn main() {
     let pair = Pair { first: 1, second: "a" };
     let other = pair.with_second(2, true);
     println!("{} {}", other.first, other.second);  // 2 True
+}
+```
+
+### Methods for specific types
+
+An `impl` can also be written only for some of the types. Its functions can use what is possible only with those types. If the types are different, the functions can have the same name.
+
+```rust
+struct Stack<T> { items: Vec<T> }
+
+impl<T> Stack<T> {
+    fn new() -> Self { Self { items: Vec::new() } }
+    fn push(&mut self, value: T) { self.items.push(value); }
+}
+
+impl Stack<i32> {
+    fn total(&self) -> i32 { self.items.iter().sum() }
+}
+
+impl Stack<string> {
+    fn total(&self) -> string { self.items.join("") }
+}
+
+// `Stack<Vec<i32>>`, `Stack<Vec<string>>` and so on
+impl<T> Stack<Vec<T>> {
+    fn total_len(&self) -> i32 { self.items.iter().map(|items| items.len()).sum() }
+}
+
+fn main() {
+    let mut numbers = Stack::new();
+    numbers.push(1);
+    numbers.push(2);
+    println!(numbers.total());  // 3
+
+    let mut lists = Stack::new();
+    lists.push(["a", "b"].into_iter().collect());
+    println!(lists.total_len());  // 2
+    lists.total();  // compile error
+}
+```
+
+If the method is needed for all types that satisfy a condition, write a [bound](trait.md#trait-bounds) instead, as in `impl<T: Display> Stack<T>`.
+
+If two `impl`s can be used for the same type, their functions cannot have the same name. For example, `impl<T> Stack<T>` and `impl Stack<i32>` can both be used for `Stack<i32>`.
+
+```rust
+struct Stack<T> { items: Vec<T> }
+impl<T> Stack<T> {
+    fn len(&self) -> i32 { self.items.len() }
+}
+impl Stack<i32> {
+    fn len(&self) -> i32 { 0 }  // compile error
 }
 ```
 

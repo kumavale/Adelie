@@ -28,7 +28,17 @@ use crate::syntax::ast::Path;
 use crate::syntax::keyword::Keyword;
 use crate::syntax::parser::Parser;
 use crate::syntax::token::{Delimiter, Token, TokenKind};
+use std::collections::HashSet;
 use std::rc::Rc;
+
+/// `impl<T, U> A<U, T>`のように、`impl`の対象の型の型引数`args`が、全ての型に当てはまるか
+fn is_for_all(args: &[RRType]) -> bool {
+    let mut names = HashSet::new();
+    args.iter().all(|arg| match arg.get_type() {
+        Type::Param(param) => !is_assoc_name(&param.name) && names.insert(param.name),
+        _ => false,
+    })
+}
 
 impl<'a> Parser<'a> {
     /// トレイトの宣言
@@ -66,6 +76,7 @@ impl<'a> Parser<'a> {
             },
             self_ty: self_ty.clone(),
             is_foreign: false,
+            extension_params: None,
             bounds: vec![],
             assoc: vec![],
             assoc_types: vec![],
@@ -211,6 +222,7 @@ impl<'a> Parser<'a> {
             path,
             self_ty,
             is_foreign: false,
+            extension_params: None,
             bounds,
             assoc: vec![],
             assoc_types: vec![],
@@ -495,6 +507,7 @@ impl<'a> Parser<'a> {
         };
         let (path, self_ty);
         let mut is_builtin = false;
+        let mut is_extension = extends.is_some() || extends_elements;
         if let Some(ty) = &extends {
             if !is_std(&self.current_mod) {
                 e0000(
@@ -547,20 +560,24 @@ impl<'a> Parser<'a> {
             let mut ty_path = self.parse_path();
             let args = self.parse_type_arguments().unwrap_or_default();
             let token = &self.tokens[begin..self.idx.max(begin + 1)];
-            // `impl<T, U> A<U, T>`のように、宣言とは違う順番でもよい。ILでは、構造体での番号で表す
-            for (index, arg) in args.iter().enumerate() {
-                if let Type::Param(param) = arg.get_type()
-                    && !is_assoc_name(&param.name)
-                {
-                    let param = TypeParam { index, ..param };
+            is_extension = !is_for_all(&args);
+            if is_extension {
+                // 関数の型引数になる
+                (self.type_params.iter_mut()).for_each(|param| param.is_method = true);
+            } else {
+                // `impl<T, U> A<U, T>`のように、宣言とは違う順番でもよい。ILでは、構造体での番号で表す
+                for (index, arg) in args.iter().enumerate() {
+                    let Type::Param(param) = arg.get_type() else {
+                        unreachable!()
+                    };
                     self.type_params
                         .iter_mut()
                         .filter(|other| other.name == param.name)
                         .for_each(|other| other.index = index);
-                    arg.set_type(Type::Param(param));
                 }
+                self.type_params.sort_by_key(|param| param.index);
             }
-            self.type_params.sort_by_key(|param| param.index);
+            args.iter().for_each(|arg| self.renumber_params(arg));
             // `I: Iterator<Item = A<T>>`の`A<T>`は、名前が指す型に、まだ置き換えていない
             let written = self.named_types[first_type..].iter();
             written
@@ -588,6 +605,7 @@ impl<'a> Parser<'a> {
             path,
             self_ty,
             is_foreign,
+            extension_params: is_extension.then_some(self.type_params.len()),
             bounds,
             assoc: vec![],
             assoc_types: vec![],

@@ -202,6 +202,9 @@ impl<T: Add> Point<T> {
     pub fn add(self) -> T { self.x + self.x }
 }
 
+impl Point<i32> { pub fn sum(&self) -> i32 { self.x } }
+impl<U> Point<(U, U)> { pub fn swap(self) -> Self { self } }
+
 impl Private { pub fn f(&self) {} }
 trait Hidden {}
 impl Hidden for Shape {}
@@ -285,6 +288,22 @@ pub fn get<U>(
 ```rust,ignore
 impl<T: Add> Point<T> {
     pub fn add(self) -> T
+}
+```
+
+### `Point::sum`
+
+```rust,ignore
+impl Point<i32> {
+    pub fn sum(&self) -> i32
+}
+```
+
+### `Point::swap`
+
+```rust,ignore
+impl<U> Point<(U, U)> {
+    pub fn swap(self) -> Self
 }
 ```
 

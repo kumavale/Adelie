@@ -770,6 +770,10 @@ msgid "[Constants](variable.md#constants) must have names in uppercase, and cann
 msgstr "[定数](variable.md#定数)の名前は大文字にする必要があり、値には関数の呼び出しを書けません。配列などの入った定数は、`&mut`を使っても変更できません。`static`はありません。"
 
 #: src/syntax/syntax.md
+msgid "There is no `<S as A>::name()`. If several traits have functions with the same name, write `A::show(&value)`, or [a function with a type parameter](trait.md#functions-with-the-same-name)."
+msgstr "`<S as A>::name()`という書き方はありません。複数のトレイトに同じ名前の関数がある場合は、`A::show(&value)`と書くか、[型引数のある関数](trait.md#同じ名前の関数)を書きます。"
+
+#: src/syntax/syntax.md
 msgid "[Type aliases](data-types.md#type-aliases) cannot be declared in functions, and `impl` cannot be written for them."
 msgstr "[型の別名](data-types.md#型の別名)は、関数の中には宣言できません。別名に対して`impl`を書くこともできません。"
 
@@ -822,8 +826,8 @@ msgid "Some features of [traits](trait.md#not-supported-yet), such as the bounds
 msgstr "[トレイト](trait.md#まだ対応していないこと)の一部。関連型の条件など"
 
 #: src/syntax/syntax.md
-msgid "`const` in traits, and in the `impl` of a type with type parameters"
-msgstr "トレイトの中と、型引数のある型の`impl`の中の`const`"
+msgid "`const` in traits, and in an `impl` with type parameters, such as `impl<T> Stack<T>`"
+msgstr "トレイトの`const`と、`impl<T> Stack<T>`のような、型引数のある`impl`の`const`"
 
 #: src/syntax/data-types.md
 msgid "All primitive types of Adelie correspond to .NET types."
@@ -1856,6 +1860,7 @@ msgstr "// 3000000042\n"
 #: src/syntax/closure.md
 #: src/syntax/pattern.md
 #: src/syntax/option-result.md
+#: src/syntax/generics.md
 #: src/syntax/trait.md
 #: src/syntax/standard-trait.md
 #: src/syntax/iterator.md
@@ -3652,6 +3657,7 @@ msgid "If you write `if condition` after the pattern, it matches only if the con
 msgstr "パターンの後ろに`if 条件`を書くと、条件も成り立つ場合だけ当てはまります。条件の中では、調べる値とパターンの変数を読むことしかできません。条件が成り立たない場合は、同じ値を次のパターンで調べるので、変更や移動はできません。"
 
 #: src/syntax/pattern.md
+#: src/syntax/trait.md
 msgid "// A\n"
 msgstr "// A\n"
 
@@ -4206,6 +4212,7 @@ msgid "// Ok(())\n"
 msgstr "// Ok(())\n"
 
 #: src/syntax/option-result.md
+#: src/syntax/generics.md
 #: src/syntax/iterator.md
 #: src/sample/calculator.md
 #: src/sample/webview-application.md
@@ -4490,16 +4497,32 @@ msgid "// `Self` is the same as `Stack<T>`\n"
 msgstr "// `Self`は、`Stack<T>`と同じ\n"
 
 #: src/syntax/generics.md
-msgid "You cannot write an `impl` only for a specific type, such as `impl Stack<i32>`. This is possible for the `impl` of a [trait](trait.md)."
-msgstr "`impl Stack<i32>`のように、特定の型だけの`impl`を書くことはできません。[トレイト](trait.md)の`impl`では書くことができます。"
-
-#: src/syntax/generics.md
 msgid "Methods can also have their own type parameters, in addition to those of the struct."
 msgstr "メソッドにも、構造体とは別の型引数を書くことができます。"
 
 #: src/syntax/generics.md
 msgid "// 2 True\n"
 msgstr "// 2 True\n"
+
+#: src/syntax/generics.md
+msgid "Methods for specific types"
+msgstr "特定の型だけのメソッド"
+
+#: src/syntax/generics.md
+msgid "An `impl` can also be written only for some of the types. Its functions can use what is possible only with those types. If the types are different, the functions can have the same name."
+msgstr "`impl`は、一部の型だけに対して書くこともできます。その中の関数では、その型だけでできることを使えます。型が違えば、同じ名前の関数を定義できます。"
+
+#: src/syntax/generics.md
+msgid "// `Stack<Vec<i32>>`, `Stack<Vec<string>>` and so on\n"
+msgstr "// `Stack<Vec<i32>>`、`Stack<Vec<string>>`など\n"
+
+#: src/syntax/generics.md
+msgid "If the method is needed for all types that satisfy a condition, write a [bound](trait.md#trait-bounds) instead, as in `impl<T: Display> Stack<T>`."
+msgstr "条件を満たす全ての型で使うメソッドの場合は、代わりに、`impl<T: Display> Stack<T>`のように[条件](trait.md#条件)を書きます。"
+
+#: src/syntax/generics.md
+msgid "If two `impl`s can be used for the same type, their functions cannot have the same name. For example, `impl<T> Stack<T>` and `impl Stack<i32>` can both be used for `Stack<i32>`."
+msgstr "2つの`impl`の両方を使える型がある場合は、同じ名前の関数を定義できません。例えば、`Stack<i32>`では、`impl<T> Stack<T>`と`impl Stack<i32>`の両方を使えます。"
 
 #: src/syntax/generics.md
 msgid "Enums can also have type parameters."
@@ -5022,6 +5045,10 @@ msgstr "構造体などの`impl`に書いたメソッドと、`string`などが�
 #: src/syntax/trait.md
 msgid "// 100\n"
 msgstr "// 100\n"
+
+#: src/syntax/trait.md
+msgid "For a function that does not receive `self`, call it in a function whose type parameter has the bound of the trait."
+msgstr "`self`を受け取らない関数の場合は、型引数にトレイトの条件を付けた関数の中で呼び出します。"
 
 #: src/syntax/trait.md
 msgid "Not supported yet"

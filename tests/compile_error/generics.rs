@@ -187,23 +187,6 @@ fn implementation() {
             expect,
         )
     };
-    check_impl(
-        "impl S<i32, i32>",
-        &[
-            "cannot write `impl` for the specific type `S<i32, i32>`",
-            "help:",
-            "`impl<T1, T2> S<T1, T2>`",
-            "test.ad:1:36\n",
-        ],
-    );
-    check_impl(
-        "impl<T> S<T, T>",
-        &["cannot write `impl` for the specific type `S<T, T>`"],
-    );
-    check_impl(
-        "impl<T, U> S<Vec<T>, U>",
-        &["cannot write `impl` for the specific type `S<Vec<T>, U>`"],
-    );
     check_impl("impl S<T, U>", &["error[E0016]", "`T`"]);
     check_impl("impl<T, U> S", &["missing generics for `S`"]);
     check_impl(

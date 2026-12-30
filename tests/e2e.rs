@@ -132,6 +132,7 @@ e2e_tests! {
     self_value,
     send,
     slice,
+    specific_impl,
     standard,
     std_traits,
     supertrait_assoc,

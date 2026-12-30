@@ -327,6 +327,8 @@ pub(super) fn typing_method_call(
                 if ident == "drop" && matches!(ty, Type::Owned(_)) {
                     p.at(token)
                         .help("write `drop(x)` to dispose of the value early");
+                } else if let Some(help) = p.suggest_extension(ty, ident) {
+                    p.at(token).help(&help);
                 } else if let Some(help) = p.suggest_other_method(ty, ident, scope).or(help) {
                     p.at(token).help(&help);
                 } else if p
@@ -355,6 +357,12 @@ pub(super) fn typing_method_call(
             if is_own && !p.is_method_visible(ty, ident) {
                 e0031(p.at(token), &format!("method `{ident}`"));
                 return Err(());
+            }
+            // `Stack<_>`の値で`impl Stack<i32>`のメソッドを呼び出すと、`Stack<i32>`に決まる
+            if let Some(Type::Class(..)) = &candidates[0].extends
+                && let Some(owner) = &candidates[0].owner
+            {
+                type_inference_both(p, &RRType::new(owner.clone()), &parent_ty);
             }
             let candidates = literal_methods(p, &parent_ty, ident, candidates);
             typing_candidates(token, st, p, candidates, method, args, callee)

@@ -475,6 +475,9 @@ impl<'a> Program<'a> {
         scope: &[String],
     ) -> std::result::Result<Def<'a>, (Cause, Option<String>)> {
         let own_ty = ty.get_type();
+        if let Some(message) = self.describe_ambiguity(&own_ty, name) {
+            return Err((Cause::Other(message), None));
+        }
         let own = self
             .find_extension(&own_ty, name)
             .map(|func| Found::from(Def::Fn(Rc::clone(func))));
@@ -491,7 +494,8 @@ impl<'a> Program<'a> {
             Ok(None) if let Some(own) = own => Err((Cause::Private(own.describe(name)), None)),
             Ok(None) => Err((
                 Cause::NotFound(Some(own_ty.to_string())),
-                self.suggest_trait(&own_ty, name, scope, false),
+                (self.suggest_extension(&own_ty, name))
+                    .or_else(|| self.suggest_trait(&own_ty, name, scope, false)),
             )),
             Err(message) => Err((Cause::Other(message), None)),
         }

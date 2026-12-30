@@ -8,6 +8,7 @@ pub mod class;
 pub mod constant;
 pub mod dll;
 pub mod drops;
+pub mod extension;
 pub mod function;
 pub mod il_types;
 pub mod library;
