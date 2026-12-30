@@ -244,8 +244,10 @@ kind = "dotnet"
 license = "docs\\License.txt in the package"
 files = ["lib/net8.0/Test-Mid.dll"]"#
     );
-    // 途中で使ったファイルは残さない
-    assert_eq!(files(&env.dir.join("home/.nuget")), [""; 0]);
+    // 途中で使ったファイルは残さない。Windows以外では、NuGetが利用者の設定を`NuGet`に作る
+    let mut rest = files(&env.dir.join("home/.nuget"));
+    rest.retain(|name| cfg!(windows) || name != "NuGet");
+    assert_eq!(rest, [""; 0]);
     assert!(!marker.exists());
 
     // 取得した後は、配布元を使わない
