@@ -320,9 +320,12 @@ impl Callee {
     /// 引数のクロージャを、関数が終わった後も使えるように、分からない場所に入れることがあるか。
     /// 標準ライブラリの関数は、結果か引数にしか入れないか、`fn() + Send`型で受け取る
     pub fn may_keep(&self) -> bool {
-        let is_std = self.is_extension()
-            || (self.name.strip_prefix(STD_MODULE)).is_some_and(|rest| rest.starts_with('.'))
-            || matches!(&self.owner, Some(Type::Class(_, None, path, ..)) if is_std(path))
+        let is_std = (self.name.strip_prefix(STD_MODULE)).is_some_and(|rest| rest.starts_with('.'))
+            || match &self.owner {
+                Some(Type::Class(_, None, path, ..) | Type::Enum(None, path, _)) => is_std(path),
+                // 言語に組み込まれている型のメソッドは、標準ライブラリにしかない
+                _ => self.is_extension(),
+            }
             || matches!(&self.of_trait, Some(Type::Trait(path, ..)) if is_std(path));
         // `Some(f)`など
         let is_variant = self.is_ctor && !self.is_foreign();
