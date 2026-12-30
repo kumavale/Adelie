@@ -551,6 +551,116 @@ fn edited_manifest() {
     assert_eq!(manifest(), text);
 }
 
+/// `path`のライブラリが使うパッケージは、プログラムの`adelie fetch`で取得する
+#[test]
+fn packages_of_libraries() {
+    let env = Env::new("packages_of_libraries");
+    let app = env.app();
+    for version in ["1.0.0", "1.2.0", "1.10.0"] {
+        let class = format!(
+            ".class public Test.A extends {DOTNET} {{
+    .method public static string Version() {{ ldstr \"{version}\" ret }}
+}}"
+        );
+        let dll = env.assemble("Test-A", &(version.replace('.', ":") + ":0"), &[], &class);
+        env.pack("Test.A", version, MIT, &[("lib/net8.0/Test-A.dll", &dll)]);
+    }
+    env.pack_empty("Test.B", "1.0.0", MIT);
+    for (name, text) in [
+        (
+            "one/adelie.toml",
+            "[dependencies]\nTwo = { path = \"../two\" }\n\"Test.A\" = \"1.2\"\n",
+        ),
+        (
+            "one/lib.ad",
+            "pub fn version() -> string { format!(\"{Test::A::Version()} {Two::version()}\") }",
+        ),
+        (
+            "two/adelie.toml",
+            "[dependencies]\n\"test.a\" = \"1.0.0\"\n",
+        ),
+        (
+            "two/lib.ad",
+            "pub fn version() -> string { Test::A::Version() }",
+        ),
+        ("app/main.ad", "fn main() { println!(One::version()); }"),
+    ] {
+        let path = env.dir.join(name);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, text).unwrap();
+    }
+
+    // ライブラリごとに違うバージョンを使っている場合は、最も新しいものになる
+    let one = "One = { path = \"../one\" }\n";
+    env.write_manifest(one);
+    env.check_error(&["check"], &["error: `adelie.lock` is not found: run"]);
+    let (_, stderr) = env.adelie(&["fetch"], 0);
+    assert_eq!(
+        stderr,
+        "  Fetching 'adelie.toml'\n   Fetched Test.A 1.2.0 (MIT)\n"
+    );
+    assert_eq!(files(&app), ["adelie.lock", "adelie.toml", "main.ad"]);
+    let (stdout, _) = env.adelie(&["run"], 0);
+    assert_eq!(stdout, "1.2.0 1.2.0\n");
+
+    // ライブラリの`adelie.toml`を変えた場合も、取得し直す
+    let two = |version: &str| {
+        let text = format!("[dependencies]\n\"test.a\" = \"{version}\"\n");
+        fs::write(env.dir.join("two/adelie.toml"), text).unwrap();
+    };
+    two("1.10.0");
+    env.check_error(
+        &["check"],
+        &["error: `adelie.toml` was changed after `adelie.lock` was written"],
+    );
+    env.adelie(&["fetch"], 0);
+    let (stdout, _) = env.adelie(&["run"], 0);
+    assert_eq!(stdout, "1.10.0 1.10.0\n");
+
+    // プログラムに書いたバージョンは、変えない
+    env.write_manifest(&format!("{one}\"Test.A\" = \"1.9.0\"\n"));
+    let expect = "error: `Test.A` 1.9.0 is older than the version that a library uses
+ --> adelie.toml:3:12
+3 | \"Test.A\" = \"1.9.0\"
+  |            ^^^^^^^
+  = help: `../one/../two/adelie.toml` uses `1.10.0`, so write it or a later one
+";
+    env.check_error(&["fetch"], &[expect]);
+    env.check_error(&["check"], &[expect]);
+
+    // `add`と`update`は、ライブラリを変えない
+    env.write_manifest(one);
+    let (_, stderr) = env.adelie(&["add", "Test.B"], 0);
+    let expect = "    Adding Test.B 1.0.0
+  Fetching 'adelie.toml'
+   Fetched Test.A 1.10.0 (MIT)
+   Fetched Test.B 1.0.0 (MIT)
+";
+    assert_eq!(stderr, expect);
+    let expect = format!("[dependencies]\n{one}\"Test.B\" = \"1.0.0\"\n");
+    assert_eq!(read(&app.join("adelie.toml")), expect);
+    let (_, stderr) = env.adelie(&["update"], 0);
+    assert!(
+        stderr.starts_with("   Keeping Test.B 1.0.0\n  Fetching"),
+        "{stderr}"
+    );
+    assert_eq!(read(&app.join("adelie.toml")), expect);
+    let message =
+        "error: `one` is the name of a library with `path` in `adelie.toml`, not a package";
+    env.check_error(&["update", "one"], &[message]);
+    env.check_error(&["add", "one"], &[message]);
+
+    // ライブラリの中の誤りは、その`adelie.toml`の場所と一緒に表示する
+    two("9.0.0");
+    env.check_error(
+        &["fetch"],
+        &[
+            "Unable to find package test.a with version (>= 9.0.0)",
+            " --> ../one/../two/adelie.toml:2:",
+        ],
+    );
+}
+
 /// `adelie add`と`adelie update`が失敗した場合は、`adelie.toml`と`adelie.lock`を変えない
 #[test]
 fn unchanged_manifest() {

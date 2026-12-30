@@ -2,6 +2,7 @@
 
 use crate::program::Program;
 use crate::program::callee::Callee;
+use crate::program::krate::is_library_root;
 use crate::program::member::all_vec_methods;
 use crate::program::namespace::{FOREIGN_MODULE, foreign_namespace, is_block};
 use crate::program::resolve::resolver::Resolver;
@@ -232,7 +233,10 @@ impl<'a> Program<'a> {
         if path.base.is_some() {
             return (len == 2).then_some(1);
         }
-        (0..len).find(|index| {
+        // `Taro.Markdown`というライブラリの場合は、`Taro`だけでは見つからない
+        let library = self.find_library(&path.scope, &path.segments);
+        let begin = library.map_or(0, |library| library.segments.len() - 1);
+        (begin..len).find(|index| {
             let path = Path {
                 segments: path.segments[..=*index].to_vec(),
                 generics: vec![],
@@ -293,6 +297,8 @@ impl<'a> Program<'a> {
         modules.push(Def::Namespace(String::new()));
         let mut names = self.names_in(modules, path, source);
         names.insert("std".to_string());
+        let libraries = self.library_names(&path.scope).iter();
+        names.extend(libraries.map(|library| library.segments[0].clone()));
         names
     }
 
@@ -314,7 +320,7 @@ impl<'a> Program<'a> {
                     for child in &module.children {
                         if child.borrow().name == FOREIGN_MODULE {
                             pending.push(Def::Module(child.clone()));
-                        } else {
+                        } else if !is_library_root(&child.borrow().name) {
                             names.insert(child.borrow().name.clone());
                         }
                     }

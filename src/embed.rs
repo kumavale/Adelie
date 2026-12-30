@@ -68,34 +68,58 @@ enum Kind {
 }
 
 /// ファイルを読み込んで、`Resource`を作る。
-/// ファイルの場所は、`dir`からの相対パスを、名前ごとに分けたもので表す
+/// ファイルの場所は、`root`からの相対パスを、名前ごとに分けたもので表す
 #[derive(Debug)]
 pub struct Embedder {
-    /// 最初のファイルがあるディレクトリ。空でなければ、区切りの文字で終わる
-    dir: String,
-    /// `dir`の絶対パス
-    root: Option<PathBuf>,
+    root: Root,
     /// それぞれのファイルは、内容の長さと、内容になる。
     /// ディレクトリは、ファイルの数と、それぞれのファイルのパスの長さ、パス、位置になる
     data: Vec<u8>,
     files: Vec<PathBuf>,
-    /// 既に埋め込んだものの位置
-    starts: HashMap<(Kind, Vec<String>), i32>,
     /// 文字列リテラルとして出力した、ファイルの大きさの合計
     literals: usize,
+}
+
+/// 埋め込むファイルを探すディレクトリ。プログラムと、それぞれのライブラリで違う
+#[derive(Debug)]
+pub struct Root {
+    /// 最初のファイルがあるディレクトリ。空でなければ、区切りの文字で終わる
+    dir: String,
+    /// `dir`の絶対パス
+    path: Option<PathBuf>,
+    /// 既に埋め込んだものの位置
+    starts: HashMap<(Kind, Vec<String>), i32>,
+}
+
+impl Root {
+    fn new(path: &str) -> Self {
+        Root {
+            dir: parent_dir(path).to_string(),
+            path: None,
+            starts: HashMap::new(),
+        }
+    }
 }
 
 impl Embedder {
     /// `path`は、最初のファイル
     pub fn new(path: &str) -> Self {
         Embedder {
-            dir: parent_dir(path).to_string(),
-            root: None,
+            root: Root::new(path),
             data: vec![],
             files: vec![],
-            starts: HashMap::new(),
             literals: 0,
         }
+    }
+
+    /// ライブラリの解析を始める。`path`は、その最初のファイル。それまでのディレクトリを返す
+    pub fn enter(&mut self, path: &str) -> Root {
+        std::mem::replace(&mut self.root, Root::new(path))
+    }
+
+    /// `enter`で始めた、ライブラリの解析を終える
+    pub fn leave(&mut self, outer: Root) {
+        self.root = outer;
     }
 
     pub fn finish(&mut self) -> Resource {
@@ -109,7 +133,7 @@ impl Embedder {
     pub fn text(&mut self, source: &str, path: &str) -> Result<Text> {
         let names = self.resolve(source, path)?;
         let key = (Kind::Text, names);
-        if let Some(start) = self.starts.get(&key) {
+        if let Some(start) = self.root.starts.get(&key) {
             return Ok(Text::Resource(*start));
         }
         let text = String::from_utf8(self.read(&key.1)?).map_err(|_| {
@@ -125,7 +149,7 @@ impl Embedder {
             return Ok(Text::Literal(text.to_string()));
         }
         let start = self.push_block(text.as_bytes())?;
-        self.starts.insert(key, start);
+        self.root.starts.insert(key, start);
         Ok(Text::Resource(start))
     }
 
@@ -146,7 +170,7 @@ impl Embedder {
             ));
         }
         let key = (Kind::Dir, names);
-        if let Some(start) = self.starts.get(&key) {
+        if let Some(start) = self.root.starts.get(&key) {
             return Ok(*start);
         }
         let mut entries = vec![];
@@ -159,13 +183,13 @@ impl Embedder {
             self.push_block(path.as_bytes())?;
             self.push(&file.to_le_bytes())?;
         }
-        self.starts.insert(key, start);
+        self.root.starts.insert(key, start);
         Ok(start)
     }
 
     /// エラーに表示するパス
     fn show(&self, names: &[String]) -> String {
-        format!("{}{}", self.dir, names.join("/"))
+        format!("{}{}", self.root.dir, names.join("/"))
     }
 
     /// `source`から見た相対パス`path`の場所
@@ -178,7 +202,7 @@ impl Embedder {
             ));
         }
         // `mod foo;`で読み込んだファイルのパスは、`dir`の後ろに、`/`で区切ったモジュールの名前を付けたもの
-        let source = source.strip_prefix(&self.dir).unwrap_or(source);
+        let source = source.strip_prefix(&self.root.dir).unwrap_or(source);
         let mut names = source.split('/').map(str::to_string).collect::<Vec<_>>();
         names.pop();
         for name in path.split('/') {
@@ -200,16 +224,21 @@ impl Embedder {
     /// `names`の絶対パス。
     /// シンボリックリンクは、`dir`の外やネットワークの先を指していることがあるので、たどらずにエラーにする
     fn find(&mut self, names: &[String]) -> Result<(PathBuf, Metadata)> {
-        let mut path = match &self.root {
+        let mut path = match &self.root.path {
             Some(root) => root.clone(),
             None => {
-                let dir = if self.dir.is_empty() { "." } else { &self.dir };
+                let dir = if self.root.dir.is_empty() {
+                    "."
+                } else {
+                    &self.root.dir
+                };
                 // Windowsでは`\\?\`で始まるパスになり、`CON`や`a.txt.`のような名前も、特別な意味を持たなくなる
                 let root = fs::canonicalize(dir).map_err(|e| read_error(dir, &e))?;
-                self.root.insert(root).clone()
+                self.root.path.insert(root).clone()
             }
         };
-        let mut metadata = fs::symlink_metadata(&path).map_err(|e| read_error(&self.dir, &e))?;
+        let mut metadata =
+            fs::symlink_metadata(&path).map_err(|e| read_error(&self.root.dir, &e))?;
         for (i, name) in names.iter().enumerate() {
             path.push(name);
             let shown = self.show(&names[..=i]);
@@ -292,12 +321,12 @@ impl Embedder {
 
     fn push_file(&mut self, names: Vec<String>) -> Result<i32> {
         let key = (Kind::Bytes, names);
-        if let Some(start) = self.starts.get(&key) {
+        if let Some(start) = self.root.starts.get(&key) {
             return Ok(*start);
         }
         let content = self.read(&key.1)?;
         let start = self.push_block(&content)?;
-        self.starts.insert(key, start);
+        self.root.starts.insert(key, start);
         Ok(start)
     }
 

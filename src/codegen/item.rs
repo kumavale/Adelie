@@ -40,7 +40,6 @@ use crate::program::types::{RRType, Type, TypeParam};
 use crate::program::{Declaration, Program, Reached};
 use crate::standard::{STD_MODULE, is_std};
 use crate::syntax::ast::{Access, Node, NodeKind};
-use crate::syntax::parser::attribute::parse_public_key_token;
 use crate::syntax::pattern::MatchKind;
 use crate::testing::{self, TestFn};
 use std::cell::RefCell;
@@ -151,10 +150,8 @@ fn gen_manifest(program: &Program) -> IlManifest {
     manifest.push_asm("adelie_std", None);
 
     // externブロックで使用
-    for assembly in &program.references {
-        let name = assembly.find_value("name").unwrap();
-        let token = assembly.find_value("publickeytoken");
-        manifest.push_asm(assembly_name(name), token.and_then(parse_public_key_token));
+    for link in &program.references {
+        manifest.push_asm(assembly_name(&link.name), link.public_key_token);
     }
 
     manifest

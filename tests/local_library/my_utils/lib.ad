@@ -1,0 +1,71 @@
+//! `app`が使うライブラリ
+
+use Common::Text;
+use std::ops::Add;
+
+pub use Common::Text as Shared;
+
+pub mod shapes;
+mod private {
+    pub(crate) fn hello(name: string) -> string { "Hello, " + name }
+}
+
+pub const SIZE: i32 = 2 + 3;
+
+pub fn greet(name: string) -> string {
+    // ライブラリを使う人には関係がないので、使わない変数のエラーは、`adelie check lib.ad`だけで表示する
+    let unused = 0;
+    crate::private::hello(name) + "!"
+}
+
+pub fn common_name() -> string { Common::name() }
+
+pub fn common_text(text: string) -> Text { Text(text) }
+
+pub fn embedded() -> string { include_str!("name.txt").trim() }
+
+pub fn assets() -> std::embed::Dir { include_dir!("assets") }
+
+pub struct Stack<T> {
+    items: Vec<T>,
+}
+
+impl<T> Stack<T> {
+    pub fn new() -> Self { Stack { items: Vec::new() } }
+
+    pub fn push(&mut self, item: T) { self.items.push(item); }
+
+    pub fn pop(&mut self) -> Option<T> { self.items.pop() }
+}
+
+pub fn apply(x: i32, f: fn(i32) -> i32) -> i32 { f(x) }
+
+pub struct Countdown(pub i32);
+
+impl Iterator for Countdown {
+    type Item = i32;
+
+    fn next(&mut self) -> Option<i32> {
+        self.0 -= 1;
+        if self.0 < 0 { None } else { Some(self.0) }
+    }
+}
+
+#[derive(Clone, Copy, Add)]
+pub struct Meters(pub f64);
+
+// ライブラリの中で定義した型は、他のライブラリのトレイトも実装できる
+impl From<Meters> for f64 {
+    fn from(meters: Meters) -> f64 { meters.0 }
+}
+
+impl Add<f64> for Meters {
+    fn add(self, other: f64) -> Meters { Meters(self.0 + other) }
+}
+
+// ライブラリのテストは、プログラムの`adelie test`では実行しない
+#[test]
+fn failure() { panic!(); }
+
+#[test]
+fn main() {}

@@ -318,6 +318,20 @@ fn copy() {
             ],
         );
     }
+    // 標準ライブラリの型にも、参照先を共有するものがある
+    for item in [
+        "impl Copy for std::embed::Dir {}",
+        "impl<T> Copy for std::collections::HashSet<T> {}",
+        "impl Copy for std::json::Value {}",
+    ] {
+        check(
+            &format!("{item} fn main() {{}}"),
+            &[
+                "cannot implement `Copy` for",
+                "help: only the standard library can implement it, because",
+            ],
+        );
+    }
 }
 
 #[test]

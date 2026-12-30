@@ -1,0 +1,105 @@
+use MyUtils::shapes::{Circle, Shape, total};
+use MyUtils::{Stack, *};
+use Taro::Markdown as markdown;
+use Taro::Markdown::{Item, render};
+use std::fmt::Debug;
+
+mod inner {
+    // `crate`は、プログラムを指す
+    use crate::Square;
+
+    pub fn unit() -> Square { Square(MyUtils::SIZE as f64) }
+
+    // モジュールの中のものは、ライブラリより優先される
+    mod Text {
+        pub fn name() -> string { "module" }
+    }
+
+    pub fn text() -> string { Text::name() }
+}
+
+struct Square(f64);
+
+impl Shape for Square {
+    fn area(&self) -> f64 { self.0 * self.0 }
+}
+
+// プログラムは、ライブラリの型に、別のライブラリのトレイトを実装できる
+impl Display for Circle {
+    fn to_string(&self) -> string { format!("a circle of {self.radius()}") }
+}
+
+impl markdown::Render for Vec<Circle> {
+    fn render(&self) -> string { format!("{self.len()} circles") }
+}
+
+#[derive(Clone, Debug, Eq, Default)]
+struct Pair {
+    circle: Circle,
+    count: i32,
+}
+
+struct Noisy(string);
+
+impl Drop for Noisy {
+    fn drop(&mut self) { println!("drop {self.0}"); }
+}
+
+fn show<T: Debug>(value: &T) { println!("{value:?}"); }
+
+fn length(text: SameText::Text) -> i32 { text.0.len() }
+
+fn main() {
+    assert_eq!(greet("Adelie"), "Hello, Adelie!");
+    assert_eq!(MyUtils::greet("Adelie"), "Hello, Adelie!");
+
+    // 同じ名前の別のライブラリと、違う名前の同じライブラリ
+    assert_eq!(Text::name(), "my_utils/text");
+    assert_eq!(MyUtils::common_name(), "text");
+    assert_eq!(SameText::name(), "text");
+    assert_eq!(length(MyUtils::common_text("abc")), 3);
+    assert_eq!(MyUtils::Shared("abcd").0, SameText::Text("abcd").0);
+    assert_eq!(inner::text(), "module");
+
+    // 型とトレイト
+    let circle = Circle::new(2.0);
+    println!("{circle}, {circle.area()}, {circle.describe()}");
+    println!("{Square(3.0).describe()}");
+    let shapes: Vec<dyn Shape> = Vec::from([inner::unit(), Circle::new(1.0)]);
+    assert_eq!(total(&shapes), 28.0);
+    let pair = Pair { circle: Circle::new(1.5), count: 2 };
+    show(&pair.clone());
+    assert_eq!(pair == Pair::default(), false);
+    assert_eq!(render(&Item::Bold("x")), "<b>x</b>");
+    match markdown::parse("*") {
+        Ok(_) => panic!(),
+        Err(markdown::Error::Empty { position }) => assert_eq!(position, 1),
+        Err(markdown::Error::Unknown(_)) => panic!(),
+    }
+    println!("{markdown::Render::render(&Vec::from([Circle::new(1.0)]))}");
+    assert_eq!((Meters(1.5) + Meters(2.0)).0, 3.5);
+
+    // ジェネリクス、クロージャ、イテレータ
+    let mut stack = Stack::new();
+    stack.push(Noisy("a"));
+    stack.push(Noisy("b"));
+    drop(stack.pop());
+    println!("popped");
+    let factor = 3;
+    assert_eq!(apply(4, |x| x * factor), 12);
+    assert_eq!(Countdown(3).map(|x| x * 2).collect(), Vec::from([4, 2, 0]));
+
+    // 埋め込むファイルは、それぞれのディレクトリから探す
+    assert_eq!(include_str!("name.txt").trim(), "app");
+    assert_eq!(MyUtils::embedded(), "my_utils");
+    assert_eq!(MyUtils::assets().paths(), Vec::from(["1.txt", "2.txt"]));
+    assert_eq!(include_dir!("assets").paths(), Vec::from(["3.txt"]));
+}
+// stdout:
+// a circle of 2, 12, area 12
+// area 9
+// Pair { circle: Circle { radius: 1.5 }, count: 2 }
+// 1 circles
+// drop b
+// popped
+// drop a

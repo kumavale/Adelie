@@ -9,7 +9,7 @@ use crate::package::asset::{Asset, is_supported_rid};
 use crate::package::installed::different_content;
 use crate::package::json::Json;
 use crate::package::lock::{self, LockedPackage};
-use crate::package::manifest::{Dependency, MANIFEST, Manifest, at};
+use crate::package::manifest::{Dependency, MANIFEST, at};
 use crate::package::nuspec::Nuspec;
 use crate::package::project::{PROJECT, Project};
 use crate::package::version::normalize_version;
@@ -25,21 +25,25 @@ const LIBRARY_MANIFEST: &str = "adelie/adelie.toml";
 /// 開発する時に使うファイルや、説明の拡張子。プログラムの実行には必要ない
 const DEVELOPMENT_EXTENSIONS: [&str; 8] = ["pdb", "lib", "a", "exp", "h", "xml", "txt", "md"];
 
-/// `manifest`のパッケージを取得して、`adelie.lock`を書く。取得したパッケージを返す。
+/// `dependencies`のパッケージを取得して、`dir`に`adelie.lock`を書く。取得したパッケージを返す。
 /// 利用者が直せるエラーと警告は、`errors`に報告する
-pub fn fetch(manifest: &Manifest, errors: &RefCell<Errors>) -> Result<Vec<LockedPackage>, String> {
-    let old = lock::load(&manifest.dir, errors)?.unwrap_or_default();
+pub fn fetch(
+    dir: &str,
+    dependencies: &[Dependency],
+    errors: &RefCell<Errors>,
+) -> Result<Vec<LockedPackage>, String> {
+    let old = lock::load(dir, errors)?.unwrap_or_default();
     if errors.borrow().any_deny() {
         return Ok(vec![]);
     }
     let mut packages = vec![];
-    if manifest.dependencies.is_empty() {
+    if dependencies.is_empty() {
         warning(
             Location::new(errors, &[]),
-            &format!("no packages are written in `[dependencies]` of `{MANIFEST}`"),
+            &format!("there is nothing to fetch, because no packages are written in `{MANIFEST}`"),
         );
     } else {
-        packages = restore(manifest, &old, errors)?;
+        packages = restore(dependencies, &old, errors)?;
     }
     if errors.borrow().any_deny() {
         return Ok(vec![]);
@@ -47,13 +51,13 @@ pub fn fetch(manifest: &Manifest, errors: &RefCell<Errors>) -> Result<Vec<Locked
     for package in packages.iter().filter(|package| package.license.is_none()) {
         let LockedPackage { name, version, .. } = package;
         warning(
-            find(&manifest.dependencies, name, errors),
+            find(dependencies, name, errors),
             &format!(
                 "the license of `{name}` {version} is not specified: check it before you distribute the program"
             ),
         );
     }
-    lock::save(&manifest.dir, &packages)?;
+    lock::save(dir, &packages)?;
     Ok(packages)
 }
 
@@ -73,12 +77,12 @@ fn find<'a>(
 }
 
 fn restore(
-    manifest: &Manifest,
+    dependencies: &[Dependency],
     old: &[LockedPackage],
     errors: &RefCell<Errors>,
 ) -> Result<Vec<LockedPackage>, String> {
     let root = nuget_packages().ok_or("could not find the home directory")?;
-    let project = Project::new(&manifest.dependencies)?;
+    let project = Project::new(dependencies)?;
     let output = project.run(
         "restore",
         &[PROJECT, "-nologo", "-v:q", "-tl:off", NO_REUSE],
@@ -91,10 +95,10 @@ fn restore(
         let Some(assets) = &assets else {
             return Err("failed to read the result of `dotnet restore`".to_string());
         };
-        packages = read_packages(assets, &root, &manifest.dependencies, errors)?;
+        packages = read_packages(assets, &root, dependencies, errors)?;
     }
     let logs = assets.as_ref().and_then(|assets| assets.get("logs"));
-    let is_reported = report_logs(logs, &manifest.dependencies, errors);
+    let is_reported = report_logs(logs, dependencies, errors);
     if !output.status.success() && !is_reported {
         return Err(format!(
             "failed to get the packages\n{}{}",

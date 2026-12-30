@@ -1,0 +1,6 @@
+[dependencies]
+"MyUtils" = { path = "../my_utils" }
+"Taro.Markdown" = { path = "../markdown" }
+Text = { path = "../my_utils/text" }
+# `MyUtils`が`Common`という名前で使っているものと、同じライブラリ
+SameText = { path = "./../text/" }

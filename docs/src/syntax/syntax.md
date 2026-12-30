@@ -26,6 +26,7 @@ The syntax of Adelie is based on Rust. The main differences from Rust are as fol
 - [`HashMap`](../std/collections.html#hashmap) keeps the order in which the keys were added. Use `get_or_insert` instead of `entry`.
 - [`Command`](../std/process.html#command) returns `Err` if the exit code of the program is not 0, so `?` also handles the failure of the program.
 - Paths are `string`s, which are handled with [`std::path`](../std/path.html). There is no `Path` or `PathBuf`.
+- A program can implement the traits of a library for the types of another library. In a [library](../getting-started/libraries.md#implementing-traits), one of them must be defined in the library itself.
 - [Constants](variable.md#constants) must have names in uppercase, and cannot call functions. A constant that contains an array and so on cannot be changed even through `&mut`. There is no `static`.
 - There is no `<S as A>::name()`. If several traits have functions with the same name, write `A::show(&value)`, or [a function with a type parameter](trait.md#functions-with-the-same-name).
 - [Type aliases](data-types.md#type-aliases) cannot be declared in functions, and `impl` cannot be written for them.

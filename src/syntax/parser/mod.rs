@@ -23,6 +23,8 @@ use crate::analysis::unused::NamedVariable;
 use crate::codegen::constant::evaluate_constants;
 use crate::embed::Embedder;
 use crate::error::{Errors, FatalError, Location, e0000, e0001, e0003};
+use crate::package::manifest::is_library_main;
+use crate::package::workspace::Workspace;
 use crate::program::Program;
 use crate::program::assoc::AssocType;
 use crate::program::class::Impl;
@@ -33,7 +35,7 @@ use crate::program::object::Object;
 use crate::program::resolve::named_type::NamedType;
 use crate::program::traits::TraitImpl;
 use crate::program::types::{ArrayLen, RRType, Type, TypeParam};
-use crate::source::Source;
+use crate::source::{Source, parent_dir};
 use crate::standard::STD_MODULE;
 use crate::syntax::ast::{Node, NodeKind, Path};
 use crate::syntax::builder::new_block_node;
@@ -68,7 +70,10 @@ struct DerivedClass<'a> {
 #[derive(Debug)]
 pub struct Parser<'a> {
     source: &'a Source, // 解析中のファイル
+    main: &'a str,      // 解析中のプログラムかライブラリの、最初のファイルのパス
     std_source: &'a Source,
+    libraries: Option<Libraries<'a>>,
+    allows_library: bool, // 最初のファイルが`lib.ad`の場合に、`main`関数がなくてもよいか
     tokens: &'a [Token],
     idx: usize,
     errors: Rc<RefCell<Errors>>,
@@ -136,11 +141,28 @@ struct ParsedBlock<'a> {
 
 /// `#[link(name="...")] extern { .. }`
 #[derive(Debug)]
-struct Link<'a> {
-    name: String,
+pub struct Link<'a> {
+    pub name: String,
+    /// これを書いたプログラムかライブラリの、最初のファイルのパス
+    main: &'a str,
+    pub public_key_token: Option<[u8; 8]>,
     /// `{ .. }`の中が空の場合は、dllに入っている型を使うために書かれている
     is_empty: bool,
     token: &'a [Token],
+}
+
+impl Link<'_> {
+    /// `.dll`のパス。.NETのアセンブリの場合は、そのファイルはない
+    pub fn path(&self) -> PathBuf {
+        PathBuf::from(format!("{}{}", parent_dir(self.main), self.name))
+    }
+}
+
+/// `adelie.toml`に書いたライブラリ。`sources`は、`Workspace::libraries`と同じ順番に並ぶ
+#[derive(Clone, Copy, Debug)]
+struct Libraries<'a> {
+    workspace: &'a Workspace,
+    sources: &'a [Source],
 }
 
 /// 解析中のループ
@@ -182,7 +204,10 @@ impl<'a> Parser<'a> {
     pub fn new(source: &'a Source, std_source: &'a Source, errors: Rc<RefCell<Errors>>) -> Self {
         Parser {
             source,
+            main: &source.file.path,
             std_source,
+            libraries: None,
+            allows_library: false,
             tokens: &source.tokens,
             idx: 0,
             errors,
@@ -230,9 +255,19 @@ impl<'a> Parser<'a> {
         self.packages = dlls;
     }
 
+    /// `adelie.toml`に書いたライブラリを、使えるようにする
+    pub fn use_libraries(&mut self, workspace: &'a Workspace, sources: &'a [Source]) {
+        self.libraries = Some(Libraries { workspace, sources });
+    }
+
     /// `#[test]`の付いたものも、プログラムに含める
     pub fn include_tests(&mut self) {
         self.tests = Some(vec![]);
+    }
+
+    /// `main`関数のないライブラリも、調べられるようにする
+    pub fn allow_library(&mut self) {
+        self.allows_library = true;
     }
 
     /// 式の中の式のように、入れ子になる構文を解析する。再帰する時は、必ずこれを使う
@@ -274,11 +309,17 @@ impl<'a> Parser<'a> {
 
     /// `name`は、出力するアセンブリの名前
     pub fn gen_ast(&mut self, name: &str) -> Program<'a> {
-        let mut program = Program::new(name, &self.source.file.path, Rc::clone(&self.errors));
+        let mut program = Program::new(name, Rc::clone(&self.errors));
+        program.is_library = is_library_main(self.main);
         program.packages = std::mem::take(&mut self.packages);
         self.current_class.push(program.name.to_string());
         let items = self.parse_items();
         self.register_items(&mut program, items);
+        // 同じ`impl`がライブラリにもあれば、プログラムの方に報告する
+        let own_impls = std::mem::take(&mut self.trait_impls);
+        self.parse_libraries(&mut program);
+        self.trait_impls.extend(own_impls);
+        program.references = std::mem::take(&mut self.links);
         self.check_links(&program);
         let named_types = self.take_named_types();
         let std_traits = self.parse_std(&mut program);
@@ -288,6 +329,7 @@ impl<'a> Parser<'a> {
         for import in std::mem::take(&mut self.imports) {
             program.push_import(import);
         }
+        self.check_library_names(&program);
         program.check_imports();
         self.check_outer_names(&program);
         self.register_impls(&mut program);

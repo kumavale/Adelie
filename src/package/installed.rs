@@ -5,7 +5,7 @@ use crate::error::Errors;
 use crate::network::check_links;
 use crate::package::asset::{self, AssetKind};
 use crate::package::lock::{self, LOCK, LockedPackage};
-use crate::package::manifest::{MANIFEST, Manifest};
+use crate::package::manifest::{Dependency, MANIFEST};
 use crate::package::{installed_hash, package_dir};
 use std::cell::RefCell;
 use std::path::PathBuf;
@@ -26,22 +26,24 @@ impl Package {
     }
 }
 
-/// 最初のファイル`input`のプログラムが使うパッケージ。`adelie.toml`などの誤りは、`errors`に報告する
-pub fn load(input: &str, errors: &RefCell<Errors>) -> Result<Vec<Package>, String> {
-    let Some(manifest) = Manifest::find(input, errors)? else {
-        return Ok(vec![]);
-    };
-    if manifest.dependencies.is_empty() {
+/// `dependencies`のパッケージと、それが使うパッケージ。`dir`は、`adelie.lock`があるディレクトリ。
+/// `adelie.lock`の誤りは、`errors`に報告する
+pub fn load(
+    dir: &str,
+    dependencies: &[Dependency],
+    errors: &RefCell<Errors>,
+) -> Result<Vec<Package>, String> {
+    if dependencies.is_empty() {
         return Ok(vec![]);
     }
     let run_fetch = "run `adelie fetch` to get the packages";
-    let Some(locked) = lock::load(&manifest.dir, errors)? else {
+    let Some(locked) = lock::load(dir, errors)? else {
         return Err(format!("`{LOCK}` is not found: {run_fetch}"));
     };
     if errors.borrow().any_deny() {
         return Ok(vec![]);
     }
-    if !is_latest(&manifest, &locked) {
+    if !is_latest(dependencies, &locked) {
         return Err(format!(
             "`{MANIFEST}` was changed after `{LOCK}` was written: {run_fetch}"
         ));
@@ -63,13 +65,13 @@ pub fn load(input: &str, errors: &RefCell<Errors>) -> Result<Vec<Package>, Strin
 }
 
 /// `adelie.lock`を作った後に、`adelie.toml`のパッケージが変わっていないか
-fn is_latest(manifest: &Manifest, locked: &[LockedPackage]) -> bool {
+fn is_latest(dependencies: &[Dependency], locked: &[LockedPackage]) -> bool {
     let requested = locked
         .iter()
         .filter_map(|package| Some((&package.name, package.requested.as_ref()?)))
         .collect::<Vec<_>>();
-    requested.len() == manifest.dependencies.len()
-        && manifest.dependencies.iter().all(|dependency| {
+    requested.len() == dependencies.len()
+        && dependencies.iter().all(|dependency| {
             requested.iter().any(|(name, version)| {
                 name.eq_ignore_ascii_case(&dependency.name.text)
                     && **version == dependency.version.text

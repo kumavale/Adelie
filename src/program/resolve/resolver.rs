@@ -3,6 +3,7 @@
 use crate::program::Program;
 use crate::program::alias::{MAX_ALIAS_DEPTH, TOO_DEEP_MESSAGE, TypeAlias};
 use crate::program::class::LangType;
+use crate::program::krate::{LibraryName, crate_root};
 use crate::program::namespace::{
     FOREIGN_MODULE, Import, Module, NameSpace, Visibility, foreign_namespace, is_block,
 };
@@ -10,7 +11,7 @@ use crate::program::object::FindSymbol;
 use crate::program::resolve::{Cause, Def, Found, NameKind, Result, wrong_arity};
 use crate::program::traits::TraitDef;
 use crate::program::types::{RRType, Type};
-use crate::standard::{is_std, is_windows_only};
+use crate::standard::{STD_MODULE, is_windows_only};
 use crate::syntax::ast::Path;
 use std::collections::HashMap;
 use std::rc::Rc;
@@ -153,14 +154,15 @@ impl<'p, 'a> Resolver<'p, 'a> {
         };
 
         let mut i = 0;
-        // 標準ライブラリの`crate`は、標準ライブラリの最も外側のモジュールになる
-        let root = &scope[..is_std(scope) as usize];
+        let root = crate_root(scope);
         let mut module = scope.as_slice();
         while module.last().is_some_and(|name| is_block(name)) {
             module = &module[..module.len() - 1];
         }
         if segments[0] == "crate" {
-            module = root;
+            // `#[derive(..)]`から作った`crate::<std>`は、ライブラリの中でも、標準ライブラリを指す
+            let is_std = segments.get(1).is_some_and(|name| name == STD_MODULE);
+            module = if is_std { &[] } else { root };
             i += 1;
         } else {
             i += (segments[0] == "self") as usize;
@@ -175,11 +177,11 @@ impl<'p, 'a> Resolver<'p, 'a> {
             }
         }
         let mut found = if i == 0 {
-            i += 1;
-            let found = self
-                .find_from(scope, &segments[0], kind_at(0))
+            let (found, len) = self
+                .find_from(scope, segments, kind)
                 .map_err(|cause| explain(0, cause))?;
-            specify(0, found)?
+            i = len;
+            specify(len - 1, found)?
         } else {
             Def::Module(self.p.find_namespace(module).ok_or(Cause::NotFound(None))?).into()
         };
@@ -199,28 +201,68 @@ impl<'p, 'a> Resolver<'p, 'a> {
         Ok(found)
     }
 
-    /// パスの先頭の名前を、`scope`のモジュールから探す。見つからない場合は、標準ライブラリと.NETのライブラリから探す
+    /// パスの先頭の名前を、`scope`のモジュールから探す。見つからない場合は、`adelie.toml`に書いたライブラリ、
+    /// 標準ライブラリ、.NETのライブラリの順に探す。見つけたものと、それを指す名前の数を返す
     pub(super) fn find_from(
         &mut self,
         scope: &[String],
-        name: &str,
+        segments: &[String],
         kind: NameKind,
-    ) -> Result<Found<'a>> {
-        let std_module = self.p.std_module();
-        let cause = match self.find_in_scope(scope, name, kind) {
-            Err(cause @ (Cause::NotFound(_) | Cause::Other(_))) => cause,
-            found => return found,
+    ) -> Result<(Found<'a>, usize)> {
+        let name = &segments[0];
+        let own_kind = if segments.len() == 1 {
+            kind
+        } else {
+            NameKind::Type
         };
+        let cause = match self.find_in_scope(scope, name, own_kind) {
+            Err(cause @ (Cause::NotFound(_) | Cause::Other(_))) => cause,
+            found => return found.map(|found| (found, 1)),
+        };
+        if let Some(library) = self.p.find_library(scope, segments)
+            && (library.segments.len() < segments.len() || kind == NameKind::Type)
+        {
+            let module = self.find_library(scope, library)?;
+            return Ok((Def::Module(module).into(), library.segments.len()));
+        }
+        let found = self.find_outside(name, own_kind);
+        match found {
+            Err(Cause::NotFound(_)) => Err(cause),
+            found => found.map(|found| (found, 1)),
+        }
+    }
+
+    /// `adelie.toml`に書いたライブラリ。`Taro`と`Taro.Markdown`の両方を使っていて、
+    /// `Taro`の中にも`Markdown`がある場合は、どちらか決まらない
+    fn find_library(&mut self, scope: &[String], library: &LibraryName) -> Result<Module<'a>> {
+        let path = &library.segments;
+        for len in 1..path.len() {
+            let others = self.p.library_names(scope).iter();
+            let outer = (others.clone()).find(|other| other.segments == path[..len]);
+            if let Some(outer) = outer.and_then(|outer| self.p.library_module(outer))
+                && let Ok(found) = self.find_in_module(&outer, &path[len], NameKind::Type)
+                && found.vis.is_visible_from(scope)
+            {
+                return Err(Cause::Ambiguous(format!(
+                    "`{}` is ambiguous, because it is a library, and also in the library `{}`: \
+                     write another name before `=` in `adelie.toml`",
+                    path.join("::"),
+                    path[..len].join("::")
+                )));
+            }
+        }
+        self.p.library_module(library).ok_or(Cause::NotFound(None))
+    }
+
+    /// 標準ライブラリの、`use`なしで使えるものと、.NETのライブラリから探す
+    fn find_outside(&mut self, name: &str, kind: NameKind) -> Result<Found<'a>> {
+        let std_module = self.p.std_module();
         let prelude = std_module.borrow().find_child("prelude").unwrap();
-        let found = match self.find_in_module(&prelude, name, kind) {
+        match self.find_in_module(&prelude, name, kind) {
             Err(Cause::NotFound(_)) if name == "std" && kind == NameKind::Type => {
                 Ok(Def::Module(std_module).into())
             }
             Err(Cause::NotFound(_)) => self.find_in_library("", name, kind),
-            found => found,
-        };
-        match found {
-            Err(Cause::NotFound(_)) => Err(cause),
             found => found,
         }
     }

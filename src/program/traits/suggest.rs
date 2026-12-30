@@ -3,6 +3,7 @@
 use crate::error::list;
 use crate::program::Program;
 use crate::program::class::ClassKind;
+use crate::program::krate::{describe_library, is_same_crate};
 use crate::program::traits::search::{Reason, Unsatisfied};
 use crate::program::traits::{StdTrait, TraitDef};
 use crate::program::types::{RRType, Type};
@@ -23,7 +24,13 @@ impl<'a> Program<'a> {
             .hidden
             .first()
         {
-            let path = tr.import_path();
+            let Some(path) = self.import_path(&tr.path, &tr.name, scope) else {
+                return Some(format!(
+                    "it is a function of the trait `{}`, but {} is not written in `adelie.toml`",
+                    tr.name,
+                    describe_library(&tr.path)
+                ));
+            };
             return Some(if tr.vis.is_visible_from(scope) {
                 format!("the trait must be in scope: `use {path};`")
             } else {
@@ -108,13 +115,13 @@ impl<'a> Program<'a> {
 
     /// 調べている場所での、`ty`型が実装する`of_trait`の書き方
     fn usable_name(&self, ty: &Type, of_trait: &Type) -> String {
-        let hidden = self.find_trait(of_trait).filter(|tr| {
-            is_std(&tr.path) && !self.is_trait_in_scope(tr, &self.current_mod.borrow())
-        });
+        let scope = self.current_mod.borrow();
+        let hidden = self
+            .find_trait(of_trait)
+            .filter(|tr| is_std(&tr.path) && !self.is_trait_in_scope(tr, &scope))
+            .and_then(|tr| self.import_path(&tr.path, &tr.name, &scope));
         match (hidden, self.shown_trait(ty, of_trait)) {
-            (Some(tr), Type::Trait(path, _, args)) => {
-                Type::Trait(path, tr.import_path(), args).to_string()
-            }
+            (Some(name), Type::Trait(path, _, args)) => Type::Trait(path, name, args).to_string(),
             (_, of_trait) => of_trait.to_string(),
         }
     }
@@ -160,7 +167,7 @@ impl<'a> Program<'a> {
                 with_literal_types(&self.usable_name(ty, of_trait))
             )),
             Type::Class(ClassKind::Struct, None, path, name, ..) | Type::Enum(None, path, name)
-                if !is_std(path)
+                if is_same_crate(path, &self.current_mod.borrow())
                     && let Some(of_std) = of_std
                     && (of_std.is_derivable() && of_std != StdTrait::From
                         || self.can_derive_operator(ty, of_std, of_trait)) =>
@@ -188,7 +195,8 @@ impl<'a> Program<'a> {
             | Type::Box(_)
             | Type::Owned(_)
             | Type::Dyn(_)
-                if of_std != Some(StdTrait::Copy) =>
+                if of_std != Some(StdTrait::Copy)
+                    && self.can_implement(ty, of_trait, &self.current_mod.borrow()) =>
             {
                 let of_trait = self.usable_name(ty, of_trait);
                 let header = with_literal_types(&format!("impl {of_trait} for {ty}"));

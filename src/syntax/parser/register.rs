@@ -3,10 +3,12 @@
 use crate::analysis::typing::try_op::Fallible;
 use crate::dotnet::assembly::assembly_name;
 use crate::error::{Location, e0000, e0005};
+use crate::package::manifest;
 use crate::program::Program;
 use crate::program::assoc::is_assoc_name;
 use crate::program::class::LangType;
 use crate::program::function::Function;
+use crate::program::krate::{LibraryName, describe_library, is_same_crate};
 use crate::program::library::MAX_ANCESTORS;
 use crate::program::namespace::{FOREIGN_MODULE, Visibility};
 use crate::program::recursion::Endless;
@@ -14,25 +16,40 @@ use crate::program::resolve::{Def, NameKind};
 use crate::program::traits::StdTrait;
 use crate::program::types::Type;
 use crate::standard::is_std;
-use crate::syntax::item::{Attribute, Item, ItemKind};
-use crate::syntax::parser::{DerivedClass, Link, Parser};
+use crate::syntax::item::{Item, ItemKind};
+use crate::syntax::parser::{DerivedClass, Libraries, Link, Parser};
 use std::cell::RefCell;
 use std::collections::BTreeSet;
 use std::rc::Rc;
 
+/// `module`にある型`name`に、別のプログラムかライブラリで`impl`を書いたエラー
+fn report_foreign_impl(at: Location, name: &str, module: &[String]) {
+    let library = describe_library(module);
+    e0000(
+        at,
+        &format!("cannot write `impl` for `{name}`, which is defined in {library}"),
+    );
+    if !is_std(module) {
+        at.help(&format!(
+            "define a trait, and implement it: `impl MyTrait for {name} {{ .. }}`"
+        ));
+    }
+}
+
 impl<'a> Parser<'a> {
     /// `#[link(name="...")]`で指定した`.dll`があるかを調べる
     pub(super) fn check_links(&self, program: &Program<'a>) {
-        let Some(first) = self.links.first() else {
+        let Some(first) = program.references.first() else {
             return;
         };
         if let Err(message) = program.linked() {
             e0000(Location::new(&self.errors, first.token), message);
             return;
         }
-        for Link { name, token, .. } in self.links.iter().filter(|link| link.is_empty) {
+        for link in program.references.iter().filter(|link| link.is_empty) {
+            let Link { name, token, .. } = link;
             let at = Location::new(&self.errors, token);
-            if program.dir.join(name).is_file() {
+            if link.path().is_file() {
                 continue;
             }
             match program.library() {
@@ -41,10 +58,74 @@ impl<'a> Parser<'a> {
                     e0000(at, &format!("file not found: `{name}`"));
                     at.help(&format!(
                         "the path is relative to the directory of `{}`",
-                        self.source.file.path
+                        link.main
                     ));
                 }
                 Err(message) => e0000(at, message),
+            }
+        }
+    }
+
+    /// `adelie.toml`に書いたライブラリを、プログラムの最も外側のモジュールの中に登録する。
+    /// ライブラリの`#[test]`は、そのライブラリの作者が実行するものなので、含めない
+    pub(super) fn parse_libraries(&mut self, program: &mut Program<'a>) {
+        let Some(Libraries { workspace, sources }) = self.libraries else {
+            return;
+        };
+        let tests = self.tests.take();
+        let variable_count = self.variables.len();
+        for (library, source) in workspace.libraries.iter().zip(sources) {
+            let outer_embedder = self.embedder.enter(&library.path);
+            let outer_main = std::mem::replace(&mut self.main, &library.path);
+            self.current_mod.push(library.root.clone());
+            let items = self.parse_source(source);
+            self.current_mod.pop();
+            self.main = outer_main;
+            self.embedder.leave(outer_embedder);
+            self.register_mod(program, &library.root, Visibility::PUBLIC, items, false);
+        }
+        // 使わない変数は、ライブラリの作者が直すもの
+        self.variables.truncate(variable_count);
+        self.tests = tests;
+
+        let libraries = workspace.libraries.iter();
+        let names = libraries.map(|library| (library.root.clone(), &library.names));
+        for (root, names) in names.chain([(String::new(), &workspace.names)]) {
+            let names = names.iter().map(|library| LibraryName {
+                segments: library.name.text.split('.').map(str::to_string).collect(),
+                root: workspace.libraries[library.index].root.clone(),
+            });
+            program.libraries.insert(root, names.collect());
+        }
+    }
+
+    /// `adelie.toml`に書いたライブラリの名前が、それを使う場所の、他のものの名前と重なっていないかを調べる
+    pub(super) fn check_library_names(&self, program: &Program<'a>) {
+        let Some(Libraries { workspace, .. }) = self.libraries else {
+            return;
+        };
+        let main = &self.source.file.path;
+        let libraries = workspace.libraries.iter();
+        let libraries =
+            libraries.map(|library| (Some(&library.root), &library.path, &library.names));
+        for (root, main, names) in libraries.chain([(None, main, &workspace.names)]) {
+            let scope = root.into_iter().cloned().collect::<Vec<_>>();
+            let module = program.find_namespace(&scope);
+            for library in names {
+                let first = library.name.text.split('.').next().unwrap_or_default();
+                let is_own = (module.as_ref()).is_some_and(|module| {
+                    module.borrow().find_item(first, NameKind::Type).is_some()
+                });
+                let message = if is_own {
+                    format!("the name `{first}` is also defined in `{main}`")
+                } else if program.is_in_prelude(first) {
+                    format!("the name `{first}` is used by the standard library")
+                } else {
+                    continue;
+                };
+                let at = manifest::at(&library.name, &self.errors);
+                e0000(at, &message);
+                at.help("write another name before `=`, and use it in the program");
             }
         }
     }
@@ -192,9 +273,14 @@ impl<'a> Parser<'a> {
         if let Some(main) = program.main() {
             let at = Location::new(&self.errors, self.main_rettype);
             self.check_result(program, &main, at, "`main`");
-        } else if program.tests.is_none() {
+        } else if program.tests.is_none() && !(program.is_library && self.allows_library) {
             let message = format!("`main` function not found in `{}`", self.source.file.path);
             e0000(self.at(0..0), &message);
+            if program.is_library {
+                self.at(0..0).help(
+                    "it is the first file of a library: use `adelie check` or `adelie test` to check it",
+                );
+            }
         }
         for test in program.tests.iter().flatten() {
             let func = program.test_fn(test);
@@ -233,15 +319,11 @@ impl<'a> Parser<'a> {
             let at = Location::new(&self.errors, &token[1..]);
             match program.find_def(&impl_item.path, NameKind::Type) {
                 Ok(Def::Class(cl))
-                    if is_std(&cl.borrow().path) && !is_std(&impl_item.path.scope) =>
+                    if cl.borrow().reference.is_none()
+                        && !is_same_crate(&cl.borrow().path, &impl_item.path.scope) =>
                 {
-                    e0000(
-                        at,
-                        &format!(
-                            "cannot write `impl` for `{}`, which is defined in the standard library",
-                            cl.borrow().name
-                        ),
-                    );
+                    let cl = cl.borrow();
+                    report_foreign_impl(at, &cl.name, &cl.path);
                 }
                 Ok(Def::Class(cl))
                     if !impl_item.is_foreign && impl_item.extension_params.is_some() =>
@@ -288,14 +370,8 @@ impl<'a> Parser<'a> {
                         ed.ty()
                     ),
                 ),
-                Ok(Def::Enum(ed)) if is_std(&ed.path) && !is_std(&impl_item.path.scope) => {
-                    e0000(
-                        at,
-                        &format!(
-                            "cannot write `impl` for `{}`, which is defined in the standard library",
-                            ed.name
-                        ),
-                    );
+                Ok(Def::Enum(ed)) if !is_same_crate(&ed.path, &impl_item.path.scope) => {
+                    report_foreign_impl(at, &ed.name, &ed.path);
                 }
                 Ok(Def::Enum(ed)) => {
                     impl_item.self_ty.set_type(ed.ty());
@@ -413,14 +489,6 @@ impl<'a> Parser<'a> {
             }
             ItemKind::ForeignMod(items) => {
                 drop(ns);
-                // 正しくない指定は報告済みなので、.NETのライブラリを読み込む時に、別のエラーの原因にならないようにする
-                let is_valid = |attr: &Attribute| {
-                    let name = attr.find_item("link").and(attr.find_value("name"));
-                    name.is_some_and(|name| self.links.iter().any(|link| link.name == *name))
-                };
-                program
-                    .references
-                    .extend(item.attrs.into_iter().filter(is_valid));
                 self.register_mod(program, FOREIGN_MODULE, Visibility::PUBLIC, items, true);
             }
         }

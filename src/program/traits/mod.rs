@@ -167,6 +167,11 @@ impl StdTrait {
         Self::from_name(name).filter(|tr| root == STD_MODULE && tr.location().0 == module)
     }
 
+    /// 値の扱い方を決めるトレイトか。型を定義したプログラムかライブラリだけが、正しく実装できる
+    pub fn is_about_value(self) -> bool {
+        matches!(self, StdTrait::Copy | StdTrait::Drop | StdTrait::Send)
+    }
+
     /// 二項演算子で値を計算するための、トレイト。`Eq`と`Ord`は含まない
     pub fn from_operator(kind: BinaryOpKind) -> Option<Self> {
         Some(match kind {
@@ -360,19 +365,6 @@ impl<'a> TraitDef<'a> {
     /// 本体のある関数の、ILでの名前
     pub fn il_default_name(&self, name: &str) -> String {
         il_name(&self.path, &format!("{}.{name}", self.name))
-    }
-
-    /// 別のモジュールで使うためのパス
-    pub fn import_path(&self) -> String {
-        let is_std = is_std(&self.path);
-        let root = if is_std { "std" } else { "crate" };
-        [
-            &[root.to_string()],
-            &self.path[is_std as usize..],
-            std::slice::from_ref(&self.name),
-        ]
-        .concat()
-        .join("::")
     }
 
     pub fn find_fn(&self, name: &str) -> Option<Rc<Function<'a>>> {

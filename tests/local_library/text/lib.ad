@@ -1,0 +1,4 @@
+#[derive(Debug)]
+pub struct Text(pub string);
+
+pub fn name() -> string { "text" }

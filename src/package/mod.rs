@@ -7,6 +7,8 @@
 //!
 //! `adelie.toml`は、最初のファイルと同じディレクトリにあるものだけを使う。
 //! 親のディレクトリも探すと、他の人が置いたファイルで、別の`.dll`を使わせることができてしまう
+//!
+//! `path`で場所を指定した、Adelieのライブラリは、`workspace.rs`が探す
 
 pub mod asset;
 pub mod edit;
@@ -21,6 +23,7 @@ mod project;
 mod search;
 mod toml;
 mod version;
+pub mod workspace;
 
 use crate::package::json::Json;
 use std::fs;

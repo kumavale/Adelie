@@ -41,6 +41,11 @@ msgid "Packages"
 msgstr "パッケージ"
 
 #: src/SUMMARY.md
+#: src/getting-started/libraries.md
+msgid "Libraries"
+msgstr "ライブラリ"
+
+#: src/SUMMARY.md
 #: src/syntax/syntax.md
 msgid "Syntax"
 msgstr "構文"
@@ -740,8 +745,8 @@ msgid "With `--color auto`, the messages are colored only when they are shown in
 msgstr "`--color auto`では、メッセージを端末に表示する場合だけ、色を付けます。環境変数`NO_COLOR`を設定すると、色を付けません。"
 
 #: src/getting-started/packages.md
-msgid "Programs can use the .NET packages of [NuGet](https://www.nuget.org/)."
-msgstr "[NuGet](https://www.nuget.org/)にある.NETのパッケージを使えます。"
+msgid "Programs can use the .NET packages of [NuGet](https://www.nuget.org/). To use code written in Adelie, see [Libraries](libraries.md)."
+msgstr "[NuGet](https://www.nuget.org/)にある.NETのパッケージを使えます。Adelieで書いたコードを使う方法は、[ライブラリ](libraries.md)を参照してください。"
 
 #: src/getting-started/packages.md
 msgid "Using a package"
@@ -878,6 +883,10 @@ msgstr "[`Command`](../std/process.html#command)は、プログラムの終了�
 #: src/syntax/syntax.md
 msgid "Paths are `string`s, which are handled with [`std::path`](../std/path.html). There is no `Path` or `PathBuf`."
 msgstr "パスは`string`で、[`std::path`](../std/path.html)で扱います。`Path`や`PathBuf`はありません。"
+
+#: src/syntax/syntax.md
+msgid "A program can implement the traits of a library for the types of another library. In a [library](../getting-started/libraries.md#implementing-traits), one of them must be defined in the library itself."
+msgstr "プログラムは、ライブラリのトレイトを、別のライブラリの型に実装できます。[ライブラリ](../getting-started/libraries.md#トレイトの実装)の中では、どちらかをそのライブラリ自体で定義している必要があります。"
 
 #: src/syntax/syntax.md
 msgid "[Constants](variable.md#constants) must have names in uppercase, and cannot call functions. A constant that contains an array and so on cannot be changed even through `&mut`. There is no `static`."
@@ -1815,8 +1824,8 @@ msgid "Omitting the file"
 msgstr "ファイルの省略"
 
 #: src/getting-started/packages.md
-msgid "In the directory that contains `adelie.toml`, the first file can be omitted. It is `main.ad`, unless another name is specified with `main`."
-msgstr "`adelie.toml`があるディレクトリでは、最初のファイルを省略できます。省略すると`main.ad`になり、別の名前にする場合は`main`に書きます。"
+msgid "In the directory that contains `adelie.toml`, the first file can be omitted. It is `main.ad`, or `lib.ad` of a [library](libraries.md) if there is no `main.ad`. Another name can be specified with `main`."
+msgstr "`adelie.toml`があるディレクトリでは、最初のファイルを省略できます。省略すると`main.ad`になり、`main.ad`がない場合は[ライブラリ](libraries.md)の`lib.ad`になります。別の名前にする場合は`main`に書きます。"
 
 #: src/getting-started/packages.md
 msgid ""
@@ -1871,6 +1880,22 @@ msgstr ""
 "```\n"
 "$ dotnet nuget add source https://example.com/index.json\n"
 "```"
+
+#: src/getting-started/libraries.md
+msgid "Code that is used by several programs can be written as a library."
+msgstr "複数のプログラムで使うコードは、ライブラリとして書けます。"
+
+#: src/getting-started/libraries.md
+msgid "Creating a library"
+msgstr "ライブラリを作る"
+
+#: src/getting-started/libraries.md
+msgid "A library is a directory whose first file is `lib.ad`. The programs that use it can only use the items with `pub`."
+msgstr "ライブラリは、最初のファイルが`lib.ad`のディレクトリです。ライブラリを使うプログラムからは、`pub`の付いたものだけを使えます。"
+
+#: src/getting-started/libraries.md
+msgid "// my_utils/lib.ad\n"
+msgstr "// my_utils/lib.ad\n"
 
 #: src/syntax/data-types.md
 msgid "See [`string`](../std/primitive/string.html) for the methods you can use."
@@ -4417,6 +4442,7 @@ msgstr "// Hello, Taro\n"
 msgid "// Hello, guest\n"
 msgstr "// Hello, guest\n"
 
+#: src/getting-started/libraries.md
 #: src/syntax/option-result.md
 #: src/syntax/trait.md
 msgid "\"Hello, \""
@@ -6807,8 +6833,8 @@ msgid "`crate`"
 msgstr "`crate`"
 
 #: src/syntax/module.md
-msgid "The first file (the one with the `main` function)"
-msgstr "最初のファイル(`main`関数があるファイル)"
+msgid "The first file (the one with the `main` function, or `lib.ad` of a library)"
+msgstr "最初のファイル(`main`関数があるファイルか、ライブラリの`lib.ad`)"
 
 #: src/syntax/module.md
 msgid "The current module"
@@ -6886,6 +6912,10 @@ msgstr "`mod rect;`"
 #: src/syntax/module.md
 msgid "`shape/rect.ad` or `shape/rect/mod.ad`"
 msgstr "`shape/rect.ad`または`shape/rect/mod.ad`"
+
+#: src/syntax/module.md
+msgid "To use the same modules in several programs, write them as a [library](../getting-started/libraries.md)."
+msgstr "同じモジュールを複数のプログラムで使うには、[ライブラリ](../getting-started/libraries.md)として書きます。"
 
 #: src/syntax/module.md
 msgid "When compiling, specify only `main.ad`."
@@ -7710,8 +7740,8 @@ msgid "Programs that use Windows Forms run only on Windows."
 msgstr "Windows Formsを使うプログラムは、Windowsでのみ動作します。"
 
 #: src/syntax/foreign-function-interface.md
-msgid "With `#[link]`, you can also use managed dlls that are not included in the .NET SDK. To use the libraries that are published on NuGet, write them as [packages](../getting-started/packages.md) instead."
-msgstr "`#[link]`を使用することで、.NETのSDKに含まれていないマネージドdllも使うことができます。NuGetで公開されているライブラリを使う場合は、代わりに[パッケージ](../getting-started/packages.md)として書いてください。"
+msgid "With `#[link]`, you can also use managed dlls that are not included in the .NET SDK. To use the libraries that are published on NuGet, write them as [packages](../getting-started/packages.md) instead. [Libraries](../getting-started/libraries.md) written in Adelie do not need `#[link]`, either."
+msgstr "`#[link]`を使用することで、.NETのSDKに含まれていないマネージドdllも使うことができます。NuGetで公開されているライブラリを使う場合は、代わりに[パッケージ](../getting-started/packages.md)として書いてください。Adelieで書いた[ライブラリ](../getting-started/libraries.md)にも、`#[link]`は必要ありません。"
 
 #: src/syntax/foreign-function-interface.md
 msgid "The following C# library is used as an example."
@@ -7757,11 +7787,132 @@ msgstr "`name`に、最初のファイル(`main`関数があるファイル)か�
 msgid "\"lib/MyLibrary.dll\""
 msgstr "\"lib/MyLibrary.dll\""
 
+#: src/getting-started/libraries.md
 #: src/syntax/closure.md
 #: src/syntax/struct.md
 #: src/syntax/foreign-function-interface.md
 msgid "\"Adelie\""
 msgstr "\"Adelie\""
+
+#: src/getting-started/libraries.md
+msgid "\"Hello, Adelie\""
+msgstr "\"Hello, Adelie\""
+
+#: src/getting-started/libraries.md
+msgid "It does not need a `main` function. Use `adelie check` to find the errors in it, and `adelie test` to run its [tests](../syntax/test.md)."
+msgstr "`main`関数は必要ありません。エラーを調べるには`adelie check`、[テスト](../syntax/test.md)を実行するには`adelie test`を使います。"
+
+#: src/getting-started/libraries.md
+msgid "Using a library"
+msgstr "ライブラリを使う"
+
+#: src/getting-started/libraries.md
+msgid "Write the directory of the library in `[dependencies]` of `adelie.toml`, which is in the same directory as the first file of the program."
+msgstr "ライブラリのディレクトリを、プログラムの最初のファイルと同じディレクトリにある`adelie.toml`の、`[dependencies]`に書きます。"
+
+#: src/getting-started/libraries.md
+msgid ""
+"```toml\n"
+"[dependencies]\n"
+"\"MyUtils\" = { path = \"../my_utils\" }\n"
+"```"
+msgstr ""
+"```toml\n"
+"[dependencies]\n"
+"\"MyUtils\" = { path = \"../my_utils\" }\n"
+"```"
+
+#: src/getting-started/libraries.md
+msgid "The name is used in the program in the same way as the name of a [module](../syntax/module.md)."
+msgstr "プログラムでは、その名前を[モジュール](../syntax/module.md)の名前と同じように使います。"
+
+#: src/getting-started/libraries.md
+msgid "// Hello, Adelie\n"
+msgstr "// Hello, Adelie\n"
+
+#: src/getting-started/libraries.md
+msgid "// 1.5\n"
+msgstr "// 1.5\n"
+
+#: src/getting-started/libraries.md
+msgid "You can choose any name, which does not have to be the same as the name of the directory. A name with dots, such as `\"Taro.Markdown\"`, is written as `Taro::Markdown` in the program"
+msgstr "名前は自由に決められ、ディレクトリの名前と同じでなくても構いません。`\"Taro.Markdown\"`のように点を含む名前は、プログラムでは`Taro::Markdown`と書きます"
+
+#: src/getting-started/libraries.md
+msgid "If the name is the same as the one of a module or a type in the first file, or of an item that can be used without `use`, such as `Vec`, an error is shown. Write another name in `adelie.toml`"
+msgstr "最初のファイルにあるモジュールや型、または`Vec`のように`use`なしで使えるものと同じ名前の場合は、エラーになります。`adelie.toml`に別の名前を書いてください"
+
+#: src/getting-started/libraries.md
+msgid "The path is relative to the directory of `adelie.toml`. Separate the names of the directories with `/` on every OS"
+msgstr "パスは、`adelie.toml`のディレクトリからの相対パスです。どのOSでも、ディレクトリの名前は`/`で区切ります"
+
+#: src/getting-started/libraries.md
+msgid "The library is compiled together with the program, and becomes a part of the executable file. If you use a library written by others, check its license before you distribute the program."
+msgstr "ライブラリはプログラムと一緒にコンパイルされ、実行ファイルの一部になります。他の人が書いたライブラリを使う場合は、プログラムを配布する前に、そのライセンスを確認してください。"
+
+#: src/getting-started/libraries.md
+msgid "Differences from modules"
+msgstr "モジュールとの違い"
+
+#: src/getting-started/libraries.md
+msgid "In the library, `crate` is the library itself. The items with `pub(crate)` cannot be used by the program"
+msgstr "ライブラリの中では、`crate`はそのライブラリを指します。`pub(crate)`の付いたものは、プログラムからは使えません"
+
+#: src/getting-started/libraries.md
+msgid "The files of [`mod name;`](../syntax/module.md#splitting-files), `include_str!` and so on, and [`#[link]`](../syntax/foreign-function-interface.md) are searched for from the directory of the library"
+msgstr "[`mod name;`](../syntax/module.md#ファイルの分割)、`include_str!`など、[`#[link]`](../syntax/foreign-function-interface.md)のファイルは、ライブラリのディレクトリから探します"
+
+#: src/getting-started/libraries.md
+msgid "`adelie test` of the program does not run the tests of the library"
+msgstr "プログラムの`adelie test`では、ライブラリのテストは実行されません"
+
+#: src/getting-started/libraries.md
+msgid "Variables that are not used in the library are errors only when you check the library itself"
+msgstr "ライブラリの中の使われていない変数は、ライブラリ自体を調べる時だけエラーになります"
+
+#: src/getting-started/libraries.md
+msgid "Using other libraries in a library"
+msgstr "ライブラリの中で他のライブラリを使う"
+
+#: src/getting-started/libraries.md
+msgid "A library can also use other libraries and [packages](packages.md). Write them in `adelie.toml` in the directory of the library."
+msgstr "ライブラリも、他のライブラリや[パッケージ](packages.md)を使えます。ライブラリのディレクトリの`adelie.toml`に書きます。"
+
+#: src/getting-started/libraries.md
+msgid "The names in this file can be used only in this library. To let the program use the items of another library, write `pub use`"
+msgstr "このファイルに書いた名前は、このライブラリの中だけで使えます。他のライブラリのものをプログラムからも使えるようにするには、`pub use`を書きます"
+
+#: src/getting-started/libraries.md
+msgid "If several libraries use the same directory, it is only one library, even if its names are different. Libraries cannot use each other"
+msgstr "複数のライブラリが同じディレクトリを使っている場合は、名前が違っていても、1つのライブラリになります。互いに使い合うことはできません"
+
+#: src/getting-started/libraries.md
+msgid "To download the packages that the libraries use, run `adelie fetch` in the directory of the program. If the libraries need different versions of the same package, the newest one of those is used. If it is newer than the one written in `adelie.toml` of the program, an error is shown, so write the newer version"
+msgstr "ライブラリが使うパッケージを取得するには、プログラムのディレクトリで`adelie fetch`を実行します。ライブラリごとに違うバージョンの同じパッケージが必要な場合は、その中で最も新しいものを使います。プログラムの`adelie.toml`に書いたものより新しい場合はエラーになるので、新しい方のバージョンを書いてください"
+
+#: src/getting-started/libraries.md
+msgid "Implementing traits"
+msgstr "トレイトの実装"
+
+#: src/getting-started/libraries.md
+msgid "A program can implement every [trait](../syntax/trait.md) for the types of the libraries, even if the trait is also defined in a library."
+msgstr "プログラムは、ライブラリの型に、どの[トレイト](../syntax/trait.md)でも実装できます。トレイトが別のライブラリで定義されていても構いません。"
+
+#: src/getting-started/libraries.md
+msgid "\"a circle of {self.radius()}\""
+msgstr "\"a circle of {self.radius()}\""
+
+#: src/getting-started/libraries.md
+msgid "// a circle of 1.5\n"
+msgstr "// a circle of 1.5\n"
+
+#: src/getting-started/libraries.md
+msgid "A library can do this only if the trait or the type is defined in the library itself. Otherwise, two libraries that contain the same `impl` could not be used together. Define a struct that contains the value, and implement the trait for it instead."
+msgstr "ライブラリでは、トレイトか型のどちらかを、そのライブラリの中で定義している場合だけ実装できます。そうでない場合も実装できると、同じ`impl`を含む2つのライブラリを、一緒に使えなくなるためです。代わりに、その値を含む構造体を定義して、それにトレイトを実装してください。"
+
+#: src/getting-started/libraries.md
+msgid "`Copy`, `Drop` and `Send` change how the values can be used, so only the library that defines the type can implement them. Programs cannot, either."
+msgstr "`Copy`、`Drop`、`Send`は、値の使い方を変えるものなので、型を定義したライブラリだけが実装できます。プログラムでも実装できません。"
 
 #: src/syntax/closure.md
 msgid "\"Hello, {name}!\""

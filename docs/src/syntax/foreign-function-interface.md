@@ -1,6 +1,6 @@
 # External dlls
 
-With `#[link]`, you can also use managed dlls that are not included in the .NET SDK. To use the libraries that are published on NuGet, write them as [packages](../getting-started/packages.md) instead.
+With `#[link]`, you can also use managed dlls that are not included in the .NET SDK. To use the libraries that are published on NuGet, write them as [packages](../getting-started/packages.md) instead. [Libraries](../getting-started/libraries.md) written in Adelie do not need `#[link]`, either.
 
 The following C# library is used as an example.
 

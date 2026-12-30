@@ -32,6 +32,7 @@ use crate::package::edit::Change;
 use crate::package::installed;
 use crate::package::lock::LockedPackage;
 use crate::package::manifest::{MANIFEST, Manifest};
+use crate::package::workspace::Workspace;
 use crate::package::{edit, fetch, licenses};
 use crate::syntax::parser::Parser;
 use crate::testing::TestFn;
@@ -148,7 +149,8 @@ fn fetch(options: &FetchOptions) -> Result<(), String> {
     Ok(())
 }
 
-/// `manifest`のパッケージを取得して、結果を表示する。`errors`のエラーと警告も表示する
+/// `manifest`のパッケージと、そこに書いたライブラリが使うパッケージを取得して、結果を表示する。
+/// `errors`のエラーと警告も表示する
 fn fetch_packages(
     manifest: &Manifest,
     errors: &RefCell<Errors>,
@@ -158,7 +160,12 @@ fn fetch_packages(
     if !quiet {
         print_progress("Fetching", &manifest.file.path);
     }
-    let packages = fetch::fetch(manifest, errors)?;
+    let workspace = Workspace::load(Some(manifest), errors);
+    let packages = if errors.borrow().any_deny() {
+        vec![]
+    } else {
+        fetch::fetch(&manifest.dir, &workspace.packages, errors)?
+    };
     errors.borrow().display(color);
     if errors.borrow().any_deny() {
         let count = count_noun(errors.borrow().err_count(), "previous error");
@@ -232,16 +239,24 @@ fn compile(options: &Options) -> Result<i32, String> {
     // ファイルの読み込みと、字句解析の段階のエラーを表示
     report_errors(&errors, options.color);
 
-    let packages = installed::load(input, &errors)?;
+    let manifest = Manifest::find(input, &errors)?;
+    let workspace = Workspace::load(manifest.as_ref(), &errors);
+    report_errors(&errors, options.color);
+    let dir = source::parent_dir(input);
+    let packages = installed::load(dir, &workspace.packages, &errors)?;
+    let library_sources = workspace.load_sources(&errors)?;
     report_errors(&errors, options.color);
 
     let std_source = source::load_std(&errors);
 
     let mut parser = Parser::new(&source, &std_source, Rc::clone(&errors));
+    parser.use_libraries(&workspace, &library_sources);
     let package_files = |kind| packages.iter().flat_map(move |package| package.files(kind));
     parser.use_packages(package_files(AssetKind::Assembly).collect());
-    if options.command == Command::Test {
-        parser.include_tests();
+    match options.command {
+        Command::Test => parser.include_tests(),
+        Command::Check => parser.allow_library(),
+        _ => (),
     }
     let name = il_path.file_stem().unwrap_or_default().to_string_lossy();
     let program =

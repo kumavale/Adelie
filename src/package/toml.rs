@@ -1,6 +1,6 @@
 //! TOMLのうち、`adelie.toml`と`adelie.lock`で使う書き方の解析
 //!
-//! 値は、文字列か、文字列の配列になる。
+//! 値は、文字列、文字列の配列、`{ path = ".." }`のような、文字列だけを含むテーブルのいずれかになる。
 //! それ以外の書き方は、読み飛ばさずにエラーにする
 
 use crate::error::{Errors, Location, e0000};
@@ -23,6 +23,15 @@ pub struct Word {
 pub enum Value {
     String(Word),
     Array(Vec<Word>),
+    /// `{ a = "b" }`
+    Table(InlineTable),
+}
+
+/// 1行で書いたテーブル。`token`は、`{`から`}`までの場所
+#[derive(Debug)]
+pub struct InlineTable {
+    pub pairs: Vec<(Word, Word)>,
+    pub token: Token,
 }
 
 /// `[name]`か`[[name]]`と、その後ろに書いたもの
@@ -252,15 +261,49 @@ impl Parser<'_> {
         self.expect('=')?;
         self.skip_spaces();
         let value = match self.peek() {
-            Some('"' | '\'') => Value::String(self.parse_string()?),
             Some('[') => Value::Array(self.parse_array()?),
-            _ => {
-                let result = self.unexpected("a string");
-                self.help("write the value in quotes, such as `\"1.0.0\"`");
-                return result;
-            }
+            Some('{') => Value::Table(self.parse_inline_table()?),
+            _ => Value::String(self.parse_string_value()?),
         };
         Ok((key, value))
+    }
+
+    /// 引用符を書き忘れている場合は、書き方を案内する
+    fn parse_string_value(&mut self) -> Result<Word> {
+        if matches!(self.peek(), Some('"' | '\'')) {
+            return self.parse_string();
+        }
+        let result = self.unexpected("a string");
+        self.help("write the value in quotes, such as `\"1.0.0\"`");
+        result
+    }
+
+    /// `{ a = "b", c = "d" }`。途中で改行はできない
+    fn parse_inline_table(&mut self) -> Result<InlineTable> {
+        let begin = self.token();
+        self.expect('{')?;
+        self.skip_spaces();
+        let mut pairs: Vec<(Word, Word)> = vec![];
+        while !self.eat('}') {
+            if !pairs.is_empty() {
+                if !self.eat(',') {
+                    return self.unexpected("`,` or `}`");
+                }
+                self.skip_spaces();
+            }
+            let key = self.parse_key()?;
+            if pairs.iter().any(|(other, _)| other.text == key.text) {
+                let message = format!("`{}` is written multiple times", key.text);
+                return self.error_at(&key.token, &message);
+            }
+            self.skip_spaces();
+            self.expect('=')?;
+            self.skip_spaces();
+            pairs.push((key, self.parse_string_value()?));
+            self.skip_spaces();
+        }
+        let Word { token, .. } = self.word(String::new(), begin);
+        Ok(InlineTable { pairs, token })
     }
 
     /// `["a", "b"]`。途中で改行してもよい
@@ -377,11 +420,15 @@ mod tests {
     #[test]
     fn tables() {
         let text = "# comment\r\n\r\n[package] # comment\nmain = 'a\\b.ad'\n\t\"k\\u0041\\\"\" = \"\\t\\\\\"\n\
-            [[a-b_1]]\nfiles = [ \"x\", # comment\n 'y',\n]\n[[a-b_1]]\n[ d ]\n'x.y' = []";
+            [[a-b_1]]\nfiles = [ \"x\", # comment\n 'y',\n]\n[[a-b_1]]\n[ d ]\n'x.y' = []\n\
+            e = { a='b' , 'c' = \"d\"} # comment\nf = {}";
         let tables = parse(text).unwrap();
         let shown = |value: &Value| match value {
             Value::String(word) => word.text.clone(),
             Value::Array(words) => words.iter().map(|word| word.text.clone() + ";").collect(),
+            Value::Table(InlineTable { pairs, .. }) => (pairs.iter())
+                .map(|(key, value)| format!("{}={};", key.text, value.text))
+                .collect(),
         };
         let pairs = |table: &Table| {
             (table.pairs.iter())
@@ -403,7 +450,11 @@ mod tests {
                 ),
                 ("a-b_1", true, vec![pair("files", "x;y;")]),
                 ("a-b_1", true, vec![]),
-                ("d", false, vec![pair("x.y", "")]),
+                (
+                    "d",
+                    false,
+                    vec![pair("x.y", ""), pair("e", "a=b;c=d;"), pair("f", "")]
+                ),
             ]
         );
         assert!(parse("").unwrap().is_empty());
@@ -427,6 +478,12 @@ mod tests {
         assert_eq!(position(key), (2, 2..6));
         assert_eq!(position(value), (2, 11..14));
         assert_eq!(&key.token.file.text[key.token.bytes.clone()], "\"日本\"");
+
+        let tables = parse("[a]\nb = { c = '日本' } # d").unwrap();
+        let (_, Value::Table(InlineTable { token, .. })) = &tables[0].pairs[0] else {
+            panic!("{tables:?}");
+        };
+        assert_eq!(&token.file.text[token.bytes.clone()], "{ c = '日本' }");
     }
 
     /// 誤りは、必ず1つだけ報告する
@@ -462,7 +519,16 @@ mod tests {
             "[a]\nb = [",
             "[a]\nb = ['c' 'd']",
             "[a]\nb = [['c']]",
-            "[a]\nb = { c = 'd' }",
+            "[a]\nb = {",
+            "[a]\nb = { c }",
+            "[a]\nb = { c = 'd'",
+            "[a]\nb = { c = 'd', }",
+            "[a]\nb = { c = 'd' e = 'f' }",
+            "[a]\nb = { c = 'd', c = 'e' }",
+            "[a]\nb = { c = d }",
+            "[a]\nb = { c = { d = 'e' } }",
+            "[a]\nb = { c = 'd',\ne = 'f' }",
+            "[a]\nb = { c = 'd' } }",
             "[a]\nあ = 'b'",
         ] {
             assert_eq!(parse(text).err(), Some(1), "{text:?}");

@@ -217,9 +217,9 @@ impl<'a> Parser<'a> {
             }
             Some(_) => (),
         }
-        if let Some(token) = attr.and_then(|attr| attr.find_value("publickeytoken"))
-            && parse_public_key_token(token).is_none()
-        {
+        let token = attr.and_then(|attr| attr.find_value("publickeytoken"));
+        let public_key_token = token.and_then(parse_public_key_token);
+        if let Some(token) = token.filter(|_| public_key_token.is_none()) {
             e0000(at, &format!("invalid `publickeytoken`: `{token}`"));
             at.help("write 16 hexadecimal digits, such as `B0 3F 5F 7F 11 D5 0A 3A`");
         }
@@ -238,6 +238,8 @@ impl<'a> Parser<'a> {
         if let Some(name) = link {
             self.links.push(Link {
                 name,
+                main: self.main,
+                public_key_token,
                 is_empty: items.is_empty(),
                 token: &self.tokens[begin..=begin + 1],
             });
