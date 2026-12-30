@@ -11,6 +11,7 @@ The syntax of Adelie is based on Rust. The main differences from Rust are as fol
 - [`dyn Shape`](trait.md#dyn-types) owns the value, like the other types, so `Box` is not needed. Values are converted to it automatically.
 - [Ranges](control.md#for) always show whether they include the end: `0..<5` does not include `5`, and `0..<=5` does. `0..5` and `0..=5` are errors.
 - Integer calculations do not `panic!` when they overflow. Use [`checked_add`](data-types.md#integer-types) and so on where it can happen.
+- An index that is out of range and a division by `0` throw an [exception](dotnet-library.md#exceptions) instead of `panic!`. `std::exception::catch` receives it as a `Result`, so the program can continue.
 - The only traits for comparison are [`Eq` and `Ord`](standard-trait.md#eq-and-ord). There are no `PartialEq` and `PartialOrd`.
 - The result of an [operator](standard-trait.md#operators) such as `+` always has the same type as the left operand. The traits do not have `Output`, and there are no traits for `+=`, which uses the same `Add` as `+`. `&`, `|` and `^` cannot be used with `bool`.
 - Several values can be written in `[ ]`, as in `grid[x, y]`. They are passed to [`Index`](standard-trait.md#indexing) as a tuple.

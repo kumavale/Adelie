@@ -37,8 +37,8 @@ fn mutex() {
 
     // 例外が発生しても、他のスレッドが使える
     let numbers = Mutex::new(Vec::from([1]));
-    let result = catch(|| numbers.lock(|numbers| { numbers.push(2); System::Int32::Parse("x") }));
-    assert_eq!(result.err().unwrap().GetType().get_Name(), "FormatException");
+    let result = catch(|| numbers.lock(|numbers| { numbers.push(2); numbers[5] }));
+    assert_eq!(result.err().unwrap().GetType().get_Name(), "IndexOutOfRangeException");
     assert_eq!(thread::spawn(|| numbers.lock(|numbers| numbers.len())).join().unwrap(), 2);
 
     // 別の`Mutex`は、中で使える
@@ -175,7 +175,7 @@ fn messages() {
     drop(error);
     // スレッドが例外で終わっても、受け取る側は終わる
     let (tx, rx) = channel();
-    let handle = thread::spawn_with(tx, |tx| { tx.send(1).unwrap(); System::Int32::Parse(tx.send(2).map_or("0", |_| "x")) });
+    let handle = thread::spawn_with(tx, |tx| { tx.send(1).unwrap(); Vec::from([0])[tx.send(2).map_or(0, |_| 9)] });
     assert_eq!(rx.sum(), 3);
     assert!(handle.join().is_err());
 }

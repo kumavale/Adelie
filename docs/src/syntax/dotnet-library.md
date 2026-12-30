@@ -469,7 +469,8 @@ fn sum(a: string, b: string) -> Result<i32, Exception> {
 
 - `println!` shows the message of the exception. `error.GetType().get_Name()` returns the name of its type
 - The changes that the closure made before the exception are not undone
-- [`panic!`](../std/builtin.html#panic) is not an exception, so the program exits even in `catch`. An index that is out of range and a division by `0` also `panic!`. Use the methods that return an `Option`, such as `get()` and `checked_div()`
+- An index that is out of range, a key that is not in a `HashMap`, and a division by `0` are also exceptions, whose messages contain the position in the source, as in `division by zero (main.ad:3:13)`. If they can happen, use the methods that return an `Option` instead, such as `get()` and `checked_div()`, so that you cannot forget to handle them
+- [`panic!`](../std/builtin.html#panic) is not an exception, so the program exits even in `catch`
 
 ## What cannot be used
 

@@ -105,7 +105,7 @@ impl<T> [T; _] {
     /// Returns the index of the first value for which `f` returns `true`, or `None` if there is no such value.
     pub fn position(&self, f: fn(&T) -> bool) -> Option<i32> { Slice::of_array(self).position(f) }
 
-    /// Swaps the values at `a` and `b`. If one of them is out of range, it `panic!`s.
+    /// Swaps the values at `a` and `b`. If one of them is out of range, an exception is thrown.
     pub fn swap(&mut self, #[caller_location] location: string, a: i32, b: i32) {
         rt::check_index(self.len(), a, location);
         rt::check_index(self.len(), b, location);

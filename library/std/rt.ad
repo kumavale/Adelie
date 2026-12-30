@@ -56,10 +56,25 @@ pub mod test {
     }
 }
 
-/// `panic!`の`message`を標準エラー出力に書いて、プログラムを終了する。本体は、`std.il`にある
-pub fn begin_panic(message: string, location: string) -> !;
+/// `panic!`の`message`を標準エラー出力に書いて、プログラムを終了する
+pub fn begin_panic(message: string, location: string) -> ! {
+    eprint(System::String::Concat("panicked at '", message, "', ", location), true);
+    crate::process::exit(101)
+}
 
-/// `len`個の値の番号`index`が、範囲の外になっていることを報告する。本体は、`std.il`にある
+// 番号やキーの誤りと、`0`での割り算は、`panic!`ではなく、`std::exception::catch`で受け取れる例外にする。
+// 一部の処理が失敗しても、プログラムの全体は続けられる。本体は、`std.il`にある
+
+/// 番号が範囲の外になっている場合の例外
+pub fn throw_index(message: string, location: string) -> !;
+
+/// キーがない場合の例外
+pub fn throw_key(message: string, location: string) -> !;
+
+/// `0`で割ろうとした場合の例外
+pub fn throw_division(location: string) -> !;
+
+/// `len`個の値の番号`index`が、範囲の外になっている場合の例外
 pub fn out_of_range(len: i32, index: i32, location: string) -> !;
 
 /// `index`が、`len`個の値の番号になっていることを確かめる
@@ -485,12 +500,9 @@ pub mod vec {
         removed
     }
 
-    /// `index`番目に`value`を入れて、後ろの値を1つずつずらす
-    pub fn insert<T>(items: &mut Vec<T>, index: i32, value: T, location: string) {
-        let len = items.len();
-        if index < 0 || len < index { crate::rt::out_of_range(len, index, location); }
-        items.Insert(index, value);
-    }
+    /// `index`番目に`value`を入れて、後ろの値を1つずつずらす。`rt`の中では`value`の後始末をしないので、
+    /// 番号は、呼び出す前に確かめなければならない
+    pub fn insert<T>(items: &mut Vec<T>, index: i32, value: T) { items.Insert(index, value); }
 
     /// `index`番目の値を取り出して、後ろの値を1つずつ前にずらす
     pub fn remove<T>(items: &mut Vec<T>, index: i32, location: string) -> T {

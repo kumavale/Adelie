@@ -24,8 +24,8 @@ use crate::vec::IntoIter;
 /// }
 /// ```
 ///
-/// `s[index]` reads the value at `index`, which starts at 0. If `index` is out of range, it `panic!`s. The values cannot be
-/// changed.
+/// `s[index]` reads the value at `index`, which starts at 0. If `index` is out of range, an
+/// [exception](exception.md) is thrown. The values cannot be changed.
 pub struct Slice<T> {
     source: Source<T>,
     /// 最初の値の、`source`での番号
@@ -182,7 +182,7 @@ pub(crate) fn range_from<T>(items: &[T], begin: i32, location: string) -> &[T] {
 
 /// `v[1..<3]`の`range`が、`len`個の値の範囲に収まっていないことを報告する
 pub(crate) fn report_range(range: string, len: i32, location: string) -> ! {
-    rt::begin_panic(format!("range out of range: the length is {len}, but the range is {range}"), location)
+    rt::throw_index(format!("range out of range: the length is {len}, but the range is {range}"), location)
 }
 
 pub(crate) fn chunks_of<T>(items: &[T], size: i32, location: string) -> Chunks<T> {

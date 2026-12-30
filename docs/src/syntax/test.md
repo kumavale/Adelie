@@ -23,7 +23,7 @@ test zero ... ok
 2 passed; 0 failed
 ```
 
-A test fails if it `panic!`s, for example in [`assert_eq!`](../std/builtin.html#assert_eq), or returns `Err`. What it printed is shown only if it fails. If any of the tests fails, the exit code of `adelie test` is not 0.
+A test fails if it `panic!`s, for example in [`assert_eq!`](../std/builtin.html#assert_eq), throws an exception, or returns `Err`. What it printed is shown only if it fails. If any of the tests fails, the exit code of `adelie test` is not 0.
 
 To run only some of the tests, write a part of their names after the file.
 

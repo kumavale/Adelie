@@ -1,20 +1,19 @@
 // 例外によって途中で抜ける時も、使い終わった値の後始末をする
 use std::exception::catch;
 use System::IO::{File, FileAccess, FileMode, FileShare, Path};
-use System::Int32;
 
 struct Loud { id: i32 }
 
 impl Drop for Loud {
     fn drop(&mut self) {
         println!("  drop {}", self.id);
-        if self.id < 0 { fail(); }
+        if self.id < 0 { divide(0); }
     }
 }
 
 fn make(id: i32) -> Loud { Loud { id } }
 
-fn fail() -> i32 { Int32::Parse("x") }
+fn divide(n: i32) -> i32 { 10 / n }
 
 fn add(a: Loud, b: i32, c: Loud) -> i32 { a.id + b + c.id }
 
@@ -25,7 +24,7 @@ fn nested() -> i32 {
     for i in 0..<3 {
         let _b = make(10 + i);
         // 先に積んだ値も、後始末する
-        if i == 1 { add(make(3), fail(), make(4)); }
+        if i == 1 { add(make(3), divide(0), make(4)); }
     }
     0
 }
@@ -44,7 +43,7 @@ struct Outer { pair: Pair, items: Vec<Loud>, tuple: (Loud, i32) }
 impl Drop for Outer {
     fn drop(&mut self) {
         println!("  drop outer");
-        fail();
+        divide(0);
     }
 }
 
@@ -69,6 +68,9 @@ fn remaining() {
     println!("  {}", catch(|| { let mut p = pair(-1, 1); let _b = p.b; p.a = make(2); p.a.id }).is_err());
     println!("vectors");
     println!("  {}", catch(|| { let mut v = numbers([1, -2, 3]); v.truncate(1); println!("  not reached"); }).is_err());
+    println!("  {}", catch(|| { let mut v = numbers([1, 2, 3]); v[3] = make(4); }).is_err());
+    println!("  {}", catch(|| { let mut v = numbers([1, 2, 3]); v.insert(4, make(4)); }).is_err());
+    println!("  {}", catch(|| { let mut a = [make(1)]; let i = -1; a[i] = make(2); }).is_err());
 
     // 最初に発生した例外を受け取る
     println!("first error");
@@ -81,7 +83,7 @@ fn remaining() {
 fn read(path: string) -> i32 {
     for line in File::ReadLines(path) {
         println!("  {}", line);
-        fail();
+        divide(0);
     }
     0
 }
@@ -156,6 +158,19 @@ fn main() {
 // vectors
 //   drop -2
 //   drop 3
+//   drop 1
+//   True
+//   drop 4
+//   drop 1
+//   drop 2
+//   drop 3
+//   True
+//   drop 4
+//   drop 1
+//   drop 2
+//   drop 3
+//   True
+//   drop 2
 //   drop 1
 //   True
 // first error

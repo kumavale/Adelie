@@ -25,19 +25,13 @@ fn main() {
         todos.push(Todo { title: title.trim(), is_done: false });
         Ok(todos.clone())
     });
-    window.try_command("toggle", |index: i32| {
-        if todos.get(index).is_none() {
-            return Err("the item does not exist");
-        }
+    window.command("toggle", |index: i32| {
         todos[index].is_done = !todos[index].is_done;
-        Ok(todos.clone())
+        todos.clone()
     });
-    window.try_command("remove", |index: i32| {
-        if todos.get(index).is_none() {
-            return Err("the item does not exist");
-        }
+    window.command("remove", |index: i32| {
         todos.remove(index);
-        Ok(todos.clone())
+        todos.clone()
     });
 
     window.run();

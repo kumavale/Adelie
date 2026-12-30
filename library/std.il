@@ -266,20 +266,44 @@
         ret
     }
 
-    // `panic!`の`message`を標準エラー出力に書いて、プログラムを終了する。
-    // 最後の`throw`は実行しない。これがあると、呼び出した所の次の命令は実行されないものとして、最適化される
-    .method public static hidebysig void 'begin_panic'(string message, string location) cil managed {
-        .maxstack 5
-        call class [System.Runtime]System.IO.TextWriter [System.Console]System.Console::get_Error()
-        ldstr "panicked at '"
+    // 例外の`message`に、発生したソースの中の場所を加える
+    .method private static hidebysig string 'with_location'(string message, string location) cil managed {
+        .maxstack 4
         ldarg message
-        ldstr "', "
+        ldstr " ("
         ldarg location
+        ldstr ")"
         call string [System.Runtime]System.String::Concat(string, string, string, string)
-        callvirt instance void [System.Runtime]System.IO.TextWriter::WriteLine(string)
-        ldc.i4 101
-        call void [System.Runtime]System.Environment::Exit(int32)
-        ldnull
+        ret
+    }
+
+    // 番号が範囲の外になっている
+    .method public static hidebysig void 'throw_index'(string message, string location) cil managed {
+        .maxstack 2
+        ldarg message
+        ldarg location
+        call string 'std'::'with_location'(string, string)
+        newobj instance void [System.Runtime]System.IndexOutOfRangeException::.ctor(string)
+        throw
+    }
+
+    // `HashMap`にキーがない
+    .method public static hidebysig void 'throw_key'(string message, string location) cil managed {
+        .maxstack 2
+        ldarg message
+        ldarg location
+        call string 'std'::'with_location'(string, string)
+        newobj instance void [System.Runtime]System.Collections.Generic.KeyNotFoundException::.ctor(string)
+        throw
+    }
+
+    // `0`で割ろうとしている
+    .method public static hidebysig void 'throw_division'(string location) cil managed {
+        .maxstack 2
+        ldstr "division by zero"
+        ldarg location
+        call string 'std'::'with_location'(string, string)
+        newobj instance void [System.Runtime]System.DivideByZeroException::.ctor(string)
         throw
     }
 
@@ -294,7 +318,7 @@
         box [System.Runtime]System.Int32
         call string [System.Runtime]System.String::Format(class [System.Runtime]System.IFormatProvider, string, object, object)
         ldarg location
-        call void 'std'::'begin_panic'(string, string)
+        call void 'std'::'throw_index'(string, string)
         ldnull
         throw
     }
@@ -415,14 +439,13 @@
         ret
     }
 
-    // 整数を割る数`value`。`0`の場合は`panic!`する
+    // 整数を割る数`value`。`0`の場合は、例外を発生させる
     .method public static hidebysig int32 'divisor'(int32 'value', string location) cil managed aggressiveinlining {
         .maxstack 2
         ldarg 'value'
         brtrue IL_valid
-        ldstr "division by zero"
         ldarg location
-        call void 'std'::'begin_panic'(string, string)
+        call void 'std'::'throw_division'(string)
     IL_valid:
         ldarg 'value'
         ret
@@ -431,9 +454,8 @@
         .maxstack 2
         ldarg 'value'
         brtrue IL_valid
-        ldstr "division by zero"
         ldarg location
-        call void 'std'::'begin_panic'(string, string)
+        call void 'std'::'throw_division'(string)
     IL_valid:
         ldarg 'value'
         ret
@@ -788,6 +810,14 @@
     .method public static hidebysig void 'store_item'<T>(class [System.Collections]System.Collections.Generic.List`1<!!T> items, int32 index, !!T 'value', string location) cil managed {
         .maxstack 3
         .locals init (!!T old)
+        // 番号が範囲の外の場合は、`item`で例外が発生するので、先に`value`の後始末をする
+        ldarg index
+        ldarg items
+        callvirt instance int32 class [System.Collections]System.Collections.Generic.List`1<!!T>::get_Count()
+        blt.un IL_found
+        ldarg 'value'
+        call void 'std'::'drop'<!!T>(!!0)
+    IL_found:
         ldarg items
         ldarg index
         ldarg location
@@ -804,6 +834,14 @@
     .method public static hidebysig void 'store_item'<T>(!!T[] items, int32 index, !!T 'value', string location) cil managed {
         .maxstack 3
         .locals init (!!T old)
+        ldarg index
+        ldarg items
+        ldlen
+        conv.i4
+        blt.un IL_found
+        ldarg 'value'
+        call void 'std'::'drop'<!!T>(!!0)
+    IL_found:
         ldarg items
         ldarg index
         ldarg location

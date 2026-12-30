@@ -771,6 +771,10 @@ msgid "Integer calculations do not `panic!` when they overflow. Use [`checked_ad
 msgstr "整数の計算があふれても、`panic!`しません。起こり得る場所では、[`checked_add`](data-types.md#整数型)などを使ってください。"
 
 #: src/syntax/syntax.md
+msgid "An index that is out of range and a division by `0` throw an [exception](dotnet-library.md#exceptions) instead of `panic!`. `std::exception::catch` receives it as a `Result`, so the program can continue."
+msgstr "範囲外の番号と`0`での割り算は、`panic!`ではなく[例外](dotnet-library.md#例外)になります。`std::exception::catch`で`Result`として受け取り、プログラムを続けられます。"
+
+#: src/syntax/syntax.md
 msgid "The only traits for comparison are [`Eq` and `Ord`](standard-trait.md#eq-and-ord). There are no `PartialEq` and `PartialOrd`."
 msgstr "比較のためのトレイトは、[`Eq`と`Ord`](standard-trait.md#eqとord)だけです。`PartialEq`と`PartialOrd`はありません。"
 
@@ -1106,8 +1110,8 @@ msgid "`<<` and `>>` shift by the remainder of the right side divided by the num
 msgstr "`<<`と`>>`は、右辺をビット数で割った余りだけずらします。`1 << 33`は、`1 << 1`と同じです。"
 
 #: src/syntax/data-types.md
-msgid "Dividing an integer by `0` `panic!`s, and is a compile error if the `0` is written as a literal. If the divisor may be `0`, use `checked_div()` or `checked_rem()`, which return `None`."
-msgstr "整数を`0`で割ると、`panic!`します。`0`をリテラルで書いた場合は、コンパイルエラーになります。割る数が`0`になる可能性がある場合は、`None`を返す`checked_div()`や`checked_rem()`を使います。"
+msgid "Dividing an integer by `0` is a compile error if the `0` is written as a literal. Otherwise, it throws an [exception](dotnet-library.md#exceptions). If the divisor may be `0`, use `checked_div()` or `checked_rem()`, which return `None`."
+msgstr "整数の割り算で、割る数の`0`をリテラルで書いた場合は、コンパイルエラーになります。それ以外の場合に`0`で割ると、[例外](dotnet-library.md#例外)が発生します。割る数が`0`になる可能性がある場合は、`None`を返す`checked_div()`や`checked_rem()`を使います。"
 
 #: src/syntax/data-types.md
 msgid "// -2147483648\n"
@@ -1730,8 +1734,8 @@ msgid "Unlike Rust, arrays are [moved](ownership.md) even if their elements are 
 msgstr "Rustとは違って、配列は、要素が`Copy`の場合も[移動](ownership.md)します。複製するには`clone()`を使います。"
 
 #: src/syntax/data-types.md
-msgid "If the index is a literal, using an element that is out of range is a compile error. Otherwise, it `panic!`s, and shows the position in the source. If the index may be out of range, use [`get()`](#vec-type)."
-msgstr "番号をリテラルで書いた場合は、範囲外の要素を使うとコンパイルエラーになります。それ以外の場合は、`panic!`して、ソースの中の位置を表示します。範囲外になる可能性がある場合は、[`get()`](#vec型)を使います。"
+msgid "If the index is a literal, using an element that is out of range is a compile error. Otherwise, it throws an [exception](dotnet-library.md#exceptions) that contains the position in the source. If the index may be out of range, use [`get()`](#vec-type)."
+msgstr "番号をリテラルで書いた場合は、範囲外の要素を使うとコンパイルエラーになります。それ以外の場合は、ソースの中の位置を含む[例外](dotnet-library.md#例外)が発生します。範囲外になる可能性がある場合は、[`get()`](#vec型)を使います。"
 
 #: src/syntax/data-types.md
 msgid "See [arrays](../std/primitive/array.html) for the methods you can use, such as `sort()` and `contains()`."
@@ -1814,8 +1818,8 @@ msgid "// Taro: 20\n"
 msgstr "// Taro: 20\n"
 
 #: src/syntax/data-types.md
-msgid "`map[&key]` refers to a value. If the map does not have the key, it `panic!`s. `get()` returns an [`Option`](option-result.md) of the value or a reference to it, as in `Vec`."
-msgstr "`map[&key]`は、値を参照します。キーがない場合は`panic!`します。`get()`は、`Vec`と同じように、値かその参照を、[`Option`](option-result.md)で返します。"
+msgid "`map[&key]` refers to a value. If the map does not have the key, an exception is thrown. `get()` returns an [`Option`](option-result.md) of the value or a reference to it, as in `Vec`."
+msgstr "`map[&key]`は、値を参照します。キーがない場合は、例外が発生します。`get()`は、`Vec`と同じように、値かその参照を、[`Option`](option-result.md)で返します。"
 
 #: src/syntax/data-types.md
 msgid "The keys are numbers, strings, and the types that implement `Eq` and [`Hash`](../std/hash.html). Write `#[derive(Eq, Hash)]` to use the types that you define."
@@ -2361,8 +2365,8 @@ msgid "\"name = Hanako\""
 msgstr "\"name = Hanako\""
 
 #: src/syntax/data-types.md
-msgid "A part of a string can be taken out with a range of positions. The result is a new string. If the range is out of range, it `panic!`s."
-msgstr "文字列の一部は、位置の範囲を書いて取り出せます。結果は新しい文字列になります。範囲が文字列に収まらない場合は、`panic!`します。"
+msgid "A part of a string can be taken out with a range of positions. The result is a new string. If the range is out of range, an [exception](dotnet-library.md#exceptions) is thrown."
+msgstr "文字列の一部は、位置の範囲を書いて取り出せます。結果は新しい文字列になります。範囲が文字列に収まらない場合は、[例外](dotnet-library.md#例外)が発生します。"
 
 #: src/syntax/data-types.md
 msgid "\"2026-12-29\""
@@ -2527,8 +2531,8 @@ msgid "All elements"
 msgstr "全ての要素"
 
 #: src/syntax/data-types.md
-msgid "`&` can be omitted when you call a method, as in `v[1..].len()`. If the range is out of range, it `panic!`s. If it may be out of range, use `get_range()`, which returns an `Option`."
-msgstr "`v[1..].len()`のように、メソッドを呼び出す場合は、`&`を省略できます。範囲が要素の数に収まらない場合は、`panic!`します。収まらないことがある場合は、`Option`を返す`get_range()`を使ってください。"
+msgid "`&` can be omitted when you call a method, as in `v[1..].len()`. If the range is out of range, an exception is thrown. If it may be out of range, use `get_range()`, which returns an `Option`."
+msgstr "`v[1..].len()`のように、メソッドを呼び出す場合は、`&`を省略できます。範囲が要素の数に収まらない場合は、例外が発生します。収まらないことがある場合は、`Option`を返す`get_range()`を使ってください。"
 
 #: src/syntax/data-types.md
 msgid "\"{pair:?}\""
@@ -4896,8 +4900,8 @@ msgid "`pop()` removes the last element, and returns it as an [`Option`](option-
 msgstr "`pop()`は、最後の要素を取り除いて、[`Option`](option-result.md)で返します。`Vec::from([..])`は、配列の要素が入った`Vec`を作ります。他のメソッドは、[`Vec`](../std/vec.html)を参照してください。"
 
 #: src/syntax/data-types.md
-msgid "Using an element that is out of range, such as `a[5]`, `panic!`s. If the index may be out of range, use `get()`, which returns an `Option`. Arrays also have `get()`."
-msgstr "`a[5]`のように範囲外の要素を使うと、`panic!`します。範囲外になる可能性がある場合は、`Option`を返す`get()`を使います。`get()`は、配列でも使えます。"
+msgid "Using an element that is out of range, such as `a[5]`, throws an [exception](dotnet-library.md#exceptions). If the index may be out of range, use `get()`, which returns an `Option`. Arrays also have `get()`."
+msgstr "`a[5]`のように範囲外の要素を使うと、[例外](dotnet-library.md#例外)が発生します。範囲外になる可能性がある場合は、`Option`を返す`get()`を使います。`get()`は、配列でも使えます。"
 
 #: src/syntax/trait.md
 msgid "// [ 1 2 ]\n"
@@ -6704,8 +6708,8 @@ msgid "The functions with `#[test]` check that the program works as expected. `a
 msgstr "`#[test]`の付いた関数で、プログラムが期待どおりに動くかを確かめられます。`adelie test`は、それらを全て実行します。"
 
 #: src/syntax/test.md
-msgid "A test fails if it `panic!`s, for example in [`assert_eq!`](../std/builtin.html#assert_eq), or returns `Err`. What it printed is shown only if it fails. If any of the tests fails, the exit code of `adelie test` is not 0."
-msgstr "[`assert_eq!`](../std/builtin.html#assert_eq)などで`panic!`した場合と、`Err`を返した場合は、テストの失敗になります。テストが表示したものは、失敗した場合だけ表示します。失敗したテストがある場合は、`adelie test`の終了コードが0以外になります。"
+msgid "A test fails if it `panic!`s, for example in [`assert_eq!`](../std/builtin.html#assert_eq), throws an exception, or returns `Err`. What it printed is shown only if it fails. If any of the tests fails, the exit code of `adelie test` is not 0."
+msgstr "[`assert_eq!`](../std/builtin.html#assert_eq)などで`panic!`した場合、例外が発生した場合、`Err`を返した場合は、テストの失敗になります。テストが表示したものは、失敗した場合だけ表示します。失敗したテストがある場合は、`adelie test`の終了コードが0以外になります。"
 
 #: src/syntax/test.md
 msgid "To run only some of the tests, write a part of their names after the file."
@@ -7470,8 +7474,12 @@ msgid "The changes that the closure made before the exception are not undone"
 msgstr "例外が発生する前にクロージャが行った変更は、元に戻りません"
 
 #: src/syntax/dotnet-library.md
-msgid "[`panic!`](../std/builtin.html#panic) is not an exception, so the program exits even in `catch`. An index that is out of range and a division by `0` also `panic!`. Use the methods that return an `Option`, such as `get()` and `checked_div()`"
-msgstr "[`panic!`](../std/builtin.html#panic)は例外ではないので、`catch`の中でもプログラムを終了します。範囲外の番号や`0`での割り算も、`panic!`します。`get()`や`checked_div()`などの、`Option`を返すメソッドを使ってください"
+msgid "An index that is out of range, a key that is not in a `HashMap`, and a division by `0` are also exceptions, whose messages contain the position in the source, as in `division by zero (main.ad:3:13)`. If they can happen, use the methods that return an `Option` instead, such as `get()` and `checked_div()`, so that you cannot forget to handle them"
+msgstr "範囲外の番号、`HashMap`にないキー、`0`での割り算も、例外になります。メッセージには、`division by zero (main.ad:3:13)`のように、ソースの中の位置が含まれます。起こる可能性がある場合は、`get()`や`checked_div()`などの、`Option`を返すメソッドを使うと、処理を忘れることがありません"
+
+#: src/syntax/dotnet-library.md
+msgid "[`panic!`](../std/builtin.html#panic) is not an exception, so the program exits even in `catch`"
+msgstr "[`panic!`](../std/builtin.html#panic)は例外ではないので、`catch`の中でもプログラムを終了します"
 
 #: src/syntax/dotnet-library.md
 msgid "What cannot be used"
@@ -8054,10 +8062,6 @@ msgstr "\"write something to do\""
 msgid "\"toggle\""
 msgstr "\"toggle\""
 
-#: src/sample/webview-application.md
-msgid "\"the item does not exist\""
-msgstr "\"the item does not exist\""
-
 #: src/syntax/pattern.md
 #: src/sample/webview-application.md
 msgid "\"remove\""
@@ -8220,5 +8224,5 @@ msgid "The string of `Err` is the `message` of the exception in JavaScript."
 msgstr "`Err`の文字列は、JavaScriptでは例外の`message`になります。"
 
 #: src/sample/webview-application.md
-msgid "If `index` were out of range, `todos[index]` would `panic!` and the program would exit. This can happen when the button is clicked twice in a row, so the commands check it first."
-msgstr "`index`が範囲外の場合は、`todos[index]`が`panic!`して、プログラムが終了します。ボタンを続けて2回押した時などに起こりうるので、先に確認しています。"
+msgid "If `index` is out of the range, `todos[index]` throws an exception, and the page shows its message."
+msgstr "`index`が範囲外の場合は、`todos[index]`で例外が発生して、ページにその内容が表示されます。"

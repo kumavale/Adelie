@@ -51,8 +51,8 @@ use crate::vec::IntoIter;
 /// ```
 ///
 /// `map[&key]` refers to the value of `key`, and it can also be used for the values that are not `Copy`. If the map does
-/// not have `key`, it `panic!`s. To change a value, use [`insert`](#hashmapinsert), [`modify`](#hashmapmodify) or
-/// [`get_or_insert`](#hashmapget_or_insert).
+/// not have `key`, an [exception](exception.md) is thrown. To change a value, use [`insert`](#hashmapinsert),
+/// [`modify`](#hashmapmodify) or [`get_or_insert`](#hashmapget_or_insert).
 ///
 /// Unlike Rust, the keys are always in the order in which they were added. Replacing a value does not change the order.
 #[derive(Clone)]
@@ -257,7 +257,7 @@ impl<K: Hash + Eq, V> HashMap<K, V> {
     #[hidden]
     pub fn index(&self, #[caller_location] location: string, key: &K) -> &V {
         let index = self.find(key, hash_of(key));
-        if index < 0 { rt::begin_panic("the key is not found in the `HashMap`", location); }
+        if index < 0 { rt::throw_key("the key is not found in the `HashMap`", location); }
         &self.at(index).1
     }
 
@@ -648,7 +648,8 @@ impl<T: Debug> Debug for HashSet<T> {
 /// }
 /// ```
 ///
-/// `queue[index]` refers to the value at `index`, which starts at 0. If `index` is out of range, it `panic!`s.
+/// `queue[index]` refers to the value at `index`, which starts at 0. If `index` is out of range, an
+/// [exception](exception.md) is thrown.
 #[derive(Clone)]
 pub struct VecDeque<T> {
     /// 長さは、0か2のべき乗。値は`head`番目から並び、最後まで来たら、先頭に戻る

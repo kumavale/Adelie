@@ -1153,118 +1153,132 @@ fn panic_messages() {
     );
 }
 
-/// `&[T]`の番号は、元の値ではなく、`&[T]`の中で数える
 #[test]
 fn panic_messages_of_slice() {
-    let range = |len: i32, range: &str| {
-        format!("range out of range: the length is {len}, but the range is {range}")
-    };
-    let index = |len: i32, index: i32| {
-        format!("index out of range: the length is {len}, but the index is {index}")
-    };
-    for (i, (expr, message, column)) in [
-        ("v[4..].len()", range(3, "4.."), 6),
-        ("v[3..<2].len()", range(3, "3..<2"), 6),
-        ("v[1..<=3].len()", range(3, "1..<=3"), 6),
-        ("v[-1..<2].len()", range(3, "-1..<2"), 6),
-        ("v[0..<=2147483647].len()", range(3, "0..<=2147483647"), 6),
-        ("[1][2..].len()", range(1, "2.."), 8),
-        ("\"abc\"[2..<9].len()", range(3, "2..<9"), 10),
-        ("\"abc\"[4..].len()", range(3, "4.."), 10),
-        ("v[1..][2]", index(2, 2), 11),
-        ("v[1..][-1]", index(2, -1), 11),
-        ("v[1..][1..][..<2].len()", range(1, "0..<2"), 16),
-        (
-            "v.chunks(0).count()",
-            "the size of the chunks must be positive".to_string(),
-            7,
-        ),
-        (
-            "v[1..].windows(-1).count()",
-            "the size of the windows must be positive".to_string(),
-            12,
-        ),
-    ]
-    .into_iter()
-    .enumerate()
-    {
+    for (name, expr, message, column) in [
+        ("panic_chunks", "v.chunks(0)", "chunks", 7),
+        ("panic_windows", "v[1..].windows(-1)", "windows", 12),
+    ] {
         check_panic_at(
-            &format!("panic_slice_{i}"),
-            &format!("let v = Vec::from([1, 2, 3]); assert_eq!(v.len(), 3);\n    {expr};"),
-            &message,
+            name,
+            &format!("let v = Vec::from([1, 2, 3]); assert_eq!(v.len(), 3);\n    {expr}.count();"),
+            &format!("the size of the {message} must be positive"),
             &format!("3:{column}"),
         );
     }
 }
 
-/// `Vec`と配列の番号と、整数の割り算
+/// 番号、範囲、キーの誤りと、`0`での割り算は、`panic!`ではなく、受け取れる例外になる
 #[test]
-fn panic_messages_of_calculation() {
+fn exception_messages() {
     let index = |len: i32, index: i32| {
-        format!("index out of range: the length is {len}, but the index is {index}")
+        format!(
+            "IndexOutOfRangeException: index out of range: the length is {len}, but the index is {index}"
+        )
     };
-    let zero = || "division by zero".to_string();
-    let variables =
-        r#"let mut v = Vec::from([1, 2, 3]); let mut a = [1, 2]; let mut three = v.len(); \
-        let mut names = Vec::from(["a"]); let mut words = ["a"]; \
-        let mut rows = Vec::from([Vec::from([1])]); let mut lists = [Vec::from([1])]; \
-        println!("{v:?}{a:?}{names:?}{words:?}{rows:?}{lists:?}{three}");"#
-            .replace("\\\n", " ");
-    let mut source = String::new();
+    let range = |len: i32, range: &str| {
+        format!(
+            "IndexOutOfRangeException: range out of range: the length is {len}, but the range is {range}"
+        )
+    };
+    let key = || "KeyNotFoundException: the key is not found in the `HashMap`".to_string();
+    let zero = || "DivideByZeroException: division by zero".to_string();
+    // 例外が発生しても、値は変わらない
+    let variables = r#"let mut v = Vec::from([1, 2, 3]); let mut a = [1, 2]; let mut three = 3;
+        let mut names = Vec::from(["a"]); let mut words = ["a"];
+        let mut rows = Vec::from([Vec::from([1])]); let mut lists = [Vec::from([1])];
+        let mut queue = VecDeque::from([1]); let map = HashMap::from([("a", 1)]);"#;
+    let show = r#""{v:?}{a:?}{names:?}{words:?}{rows:?}{lists:?}{queue:?}{map:?}{three}""#;
+    let mut source =
+        "use std::collections::{HashMap, VecDeque};\nuse std::exception::catch;\n".to_string();
+    let mut main = String::new();
+    let mut expected = String::new();
     for (i, (statement, message, column)) in [
-        ("println!(v[three]);", index(3, 3), 15),
-        ("println!(v[-1]);", index(3, -1), 15),
-        ("println!(names[three]);", index(1, 3), 19),
-        ("println!(&names[three]);", index(1, 3), 20),
-        ("println!(rows[0][three]);", index(1, 3), 21),
-        ("println!(a[three]);", index(2, 3), 15),
-        ("println!(words[three].len());", index(1, 3), 19),
-        ("v[three] = 1;", index(3, 3), 6),
-        ("v[three] += 1;", index(3, 3), 6),
-        ("names[three] = \"b\";", index(1, 3), 10),
-        ("rows[three] = Vec::new();", index(1, 3), 9),
-        ("a[three] = 1;", index(2, 3), 6),
-        ("a[three] += 1;", index(2, 3), 6),
-        ("words[three] = \"b\";", index(1, 3), 10),
-        ("lists[three] = Vec::new();", index(1, 3), 10),
-        ("v.insert(4, 1);", index(3, 4), 7),
-        ("println!(v.remove(three));", index(3, 3), 16),
-        ("v.swap(0, three);", index(3, 3), 7),
-        ("a.swap(-1, 0);", index(2, -1), 7),
-        ("println!(three / (three - 3));", zero(), 14),
-        ("println!(three % (three - 3));", zero(), 14),
-        ("println!(1i64 / (three - 3) as i64);", zero(), 14),
-        ("println!(1u64 % (three - 3) as u64);", zero(), 14),
-        ("println!(1u8 / (three - 3) as u8);", zero(), 14),
-        ("three /= three - 3; println!(three);", zero(), 5),
-        ("println!(three.rem_euclid(0));", zero(), 20),
-        ("println!((|n: i32| 1 / n)(0));", zero(), 24),
+        ("println!(v[three]);", index(3, 3), 11),
+        ("println!(v[-1]);", index(3, -1), 11),
+        ("println!(names[three]);", index(1, 3), 15),
+        ("println!(&names[three]);", index(1, 3), 16),
+        ("println!(rows[0][three]);", index(1, 3), 17),
+        ("println!(a[three]);", index(2, 3), 11),
+        ("println!(words[three].len());", index(1, 3), 15),
+        ("println!(queue[three]);", index(1, 3), 15),
+        ("println!(v[1..][2]);", index(2, 2), 16),
+        ("println!(v[1..][-1]);", index(2, -1), 16),
+        ("v[three] = 1;", index(3, 3), 2),
+        ("v[three] += 1;", index(3, 3), 2),
+        ("names[three] = \"b\";", index(1, 3), 6),
+        ("rows[three] = Vec::new();", index(1, 3), 5),
+        ("a[three] = 1;", index(2, 3), 2),
+        ("a[three] += 1;", index(2, 3), 2),
+        ("words[three] = \"b\";", index(1, 3), 6),
+        ("lists[three] = Vec::new();", index(1, 3), 6),
+        ("queue[three] = 1;", index(1, 3), 6),
+        ("v.insert(4, 1);", index(3, 4), 3),
+        ("v.insert(-1, 1);", index(3, -1), 3),
+        ("println!(v.remove(three));", index(3, 3), 12),
+        ("v.swap(0, three);", index(3, 3), 3),
+        ("a.swap(-1, 0);", index(2, -1), 3),
+        ("println!(v[4..].len());", range(3, "4.."), 11),
+        ("println!(v[3..<2].len());", range(3, "3..<2"), 11),
+        ("println!(v[1..<=3].len());", range(3, "1..<=3"), 11),
+        ("println!(v[-1..<2].len());", range(3, "-1..<2"), 11),
+        (
+            "println!(v[0..<=2147483647].len());",
+            range(3, "0..<=2147483647"),
+            11,
+        ),
+        ("println!([1][2..].len());", range(1, "2.."), 13),
+        ("println!(\"abc\"[2..<9].len());", range(3, "2..<9"), 15),
+        ("println!(\"abc\"[4..].len());", range(3, "4.."), 15),
+        ("println!(v[1..][1..][..<2].len());", range(1, "0..<2"), 21),
+        ("println!(map[&\"b\"]);", key(), 13),
+        ("println!(three / (three - 3));", zero(), 10),
+        ("println!(three % (three - 3));", zero(), 10),
+        ("println!(1i64 / (three - 3) as i64);", zero(), 10),
+        ("println!(1u64 % (three - 3) as u64);", zero(), 10),
+        ("println!(1u8 / (three - 3) as u8);", zero(), 10),
+        ("three /= three - 3;", zero(), 1),
+        ("println!(three.rem_euclid(0));", zero(), 16),
+        ("println!((|n: i32| 1 / n)(0));", zero(), 20),
     ]
     .into_iter()
     .enumerate()
     {
-        let line = i * 4 + 3;
         source += &format!(
-            "#[test(panics = \"{message}', main.ad:{line}:{column}\")]
-fn test{i}() {{ {variables}
-    {statement}
-}}
-"
+            "fn test{i}() {{ {} let result = catch(|| {{\n",
+            variables.replace('\n', " ")
         );
+        let line = source.lines().count() + 1;
+        source +=
+            &format!("{statement}\n}}); assert_eq!(format!({show}), values()); show(result); }}\n");
+        main += &format!("test{i}();\n");
+        expected += &format!("{message} (exception_messages.ad:{line}:{column})\n");
     }
-    let dir = output_dir("panic_messages_of_calculation");
-    fs::write(dir.join("main.ad"), source).unwrap();
-    let output = Command::new(env!("CARGO_BIN_EXE_adelie"))
-        .args(["test", "main.ad"])
-        .current_dir(&dir)
-        .output()
-        .unwrap();
-    assert!(
-        output.status.success(),
-        "{}{}",
-        String::from_utf8_lossy(&output.stdout),
-        String::from_utf8_lossy(&output.stderr)
+    source += &format!(
+        r#"fn values() -> string {{ {variables} three += 0; format!({show}) }}
+fn show(result: Result<(), System::Exception>) {{
+    let error = result.err().unwrap();
+    println!("{{error.GetType().get_Name()}}: {{error}}");
+}}
+fn main() {{ {main} }}"#
     );
+    let stdout = run(&mut compile("exception_messages", &source));
+    assert_eq!(stdout.replace("\r\n", "\n"), expected);
+}
+
+/// 受け取らなかった例外は、ソースの中の場所と一緒に表示して、プログラムを終了する
+#[test]
+fn unhandled_exception() {
+    let source = "fn main() {\n    let v = Vec::from([1]);\n    println!(v[v.len()]);\n}\n";
+    let mut command = compile("unhandled_exception", source);
+    let output = command.stdin(Stdio::null()).output().unwrap();
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        !output.status.success() && output.stdout.is_empty(),
+        "{output:?}"
+    );
+    let expected = "System.IndexOutOfRangeException: index out of range: the length is 1, but the index is 1 (unhandled_exception.ad:3:15)";
+    assert!(stderr.contains(expected), "{stderr}");
 }
 
 /// `unwrap`などは、呼び出した場所を表示する

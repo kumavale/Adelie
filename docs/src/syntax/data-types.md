@@ -74,7 +74,7 @@ fn main() {
 
 `<<` and `>>` shift by the remainder of the right side divided by the number of bits, so `1 << 33` is the same as `1 << 1`.
 
-Dividing an integer by `0` `panic!`s, and is a compile error if the `0` is written as a literal. If the divisor may be `0`, use `checked_div()` or `checked_rem()`, which return `None`.
+Dividing an integer by `0` is a compile error if the `0` is written as a literal. Otherwise, it throws an [exception](dotnet-library.md#exceptions). If the divisor may be `0`, use `checked_div()` or `checked_rem()`, which return `None`.
 
 ### Floating-point types
 
@@ -424,7 +424,7 @@ assert_eq!(line.find("="), Some(5));
 assert_eq!(line.replace("Taro", "Hanako").trim(), "name = Hanako");
 ```
 
-A part of a string can be taken out with a range of positions. The result is a new string. If the range is out of range, it `panic!`s.
+A part of a string can be taken out with a range of positions. The result is a new string. If the range is out of range, an [exception](dotnet-library.md#exceptions) is thrown.
 
 ```rust
 let date = "2026-12-29";
@@ -501,7 +501,7 @@ assert_eq!(x + y + z, 6);
 
 Unlike Rust, arrays are [moved](ownership.md) even if their elements are `Copy`. Use `clone()` to copy an array.
 
-If the index is a literal, using an element that is out of range is a compile error. Otherwise, it `panic!`s, and shows the position in the source. If the index may be out of range, use [`get()`](#vec-type).
+If the index is a literal, using an element that is out of range is a compile error. Otherwise, it throws an [exception](dotnet-library.md#exceptions) that contains the position in the source. If the index may be out of range, use [`get()`](#vec-type).
 
 See [arrays](../std/primitive/array.html) for the methods you can use, such as `sort()` and `contains()`.
 
@@ -529,7 +529,7 @@ assert!(b.contains(&2));
 
 `pop()` removes the last element, and returns it as an [`Option`](option-result.md). `Vec::from([..])` creates a `Vec` that contains the elements of an array. See [`Vec`](../std/vec.html) for the other methods.
 
-Using an element that is out of range, such as `a[5]`, `panic!`s. If the index may be out of range, use `get()`, which returns an `Option`. Arrays also have `get()`.
+Using an element that is out of range, such as `a[5]`, throws an [exception](dotnet-library.md#exceptions). If the index may be out of range, use `get()`, which returns an `Option`. Arrays also have `get()`.
 
 ```rust
 let ports = [80, 443];
@@ -575,7 +575,7 @@ To refer to some of the elements, write a range in `[ ]`. The elements are not c
 | `&v[..<b]`, `&v[..<=b]`   | From the first one to the end of the range         |
 | `&v[..]`                  | All elements                                       |
 
-`&` can be omitted when you call a method, as in `v[1..].len()`. If the range is out of range, it `panic!`s. If it may be out of range, use `get_range()`, which returns an `Option`.
+`&` can be omitted when you call a method, as in `v[1..].len()`. If the range is out of range, an exception is thrown. If it may be out of range, use `get_range()`, which returns an `Option`.
 
 ```rust
 let v = Vec::from([1, 2, 3, 4, 5]);
@@ -623,7 +623,7 @@ fn main() {
 }
 ```
 
-`map[&key]` refers to a value. If the map does not have the key, it `panic!`s. `get()` returns an [`Option`](option-result.md) of the value or a reference to it, as in `Vec`.
+`map[&key]` refers to a value. If the map does not have the key, an exception is thrown. `get()` returns an [`Option`](option-result.md) of the value or a reference to it, as in `Vec`.
 
 The keys are numbers, strings, and the types that implement `Eq` and [`Hash`](../std/hash.html). Write `#[derive(Eq, Hash)]` to use the types that you define.
 
