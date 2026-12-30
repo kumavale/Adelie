@@ -494,6 +494,133 @@ fn native_library_names() {
     assert_eq!(read(&app.join("b.dll")), "b");
 }
 
+/// `adelie add`と`adelie update`
+#[test]
+fn edited_manifest() {
+    let env = Env::new("edited_manifest");
+    let app = env.app();
+    for version in ["1.0.0", "1.9.0", "1.10.0", "2.0.0-beta.1"] {
+        env.pack_empty("Test.A", version, MIT);
+    }
+    env.pack_empty("Test.B", "0.1.0", MIT);
+    env.pack_empty("Test.C", "1.0.0-rc.1", MIT);
+    let manifest = || read(&app.join("adelie.toml"));
+
+    // `adelie.toml`がない場合は、新しく作る
+    env.check_error(&["update"], &["error: `adelie.toml` is not found\n"]);
+    let (_, stderr) = env.adelie(&["add", "test.a", "Test.B"], 0);
+    assert_eq!(
+        stderr,
+        "    Adding Test.A 1.10.0
+    Adding Test.B 0.1.0
+  Fetching 'adelie.toml'
+   Fetched Test.A 1.10.0 (MIT)
+   Fetched Test.B 0.1.0 (MIT)
+"
+    );
+    let expect = "[dependencies]\n\"Test.A\" = \"1.10.0\"\n\"Test.B\" = \"0.1.0\"\n";
+    assert_eq!(manifest(), expect);
+    fs::write(app.join("main.ad"), "fn main() {}").unwrap();
+    env.adelie(&["check"], 0);
+
+    // 書いてあるものは変えずに、バージョンだけを変える
+    let text = |version: &str| {
+        format!(
+            "# x\n[package]\nmain = \"main.ad\"\n\n[dependencies]\n\"Test.B\" = '0.1' # b\n'test.a' = \"{version}\" # a\n"
+        )
+    };
+    fs::write(app.join("adelie.toml"), text("1.0")).unwrap();
+    let (_, stderr) = env.adelie(&["update"], 0);
+    let expect =
+        "   Keeping Test.B 0.1\n  Updating Test.A 1.0 -> 1.10.0\n  Fetching 'adelie.toml'\n";
+    assert!(stderr.starts_with(expect), "{stderr}");
+    assert_eq!(manifest(), text("1.10.0"));
+    env.adelie(&["check"], 0);
+    let (_, stderr) = env.adelie(&["add", "Test.A@1.9.0", "-q"], 0);
+    assert_eq!(stderr, "");
+    assert_eq!(manifest(), text("1.9.0"));
+
+    // 名前を指定したものだけを変える。`-beta`などは、使っている場合だけ選ぶ
+    env.pack_empty("Test.A", "2.0.0-alpha.1", MIT);
+    env.adelie(&["add", "test.a@2.0.0-alpha.1", "test.c@1.0.0-rc.1"], 0);
+    env.pack_empty("Test.C", "1.0.0", MIT);
+    let (_, stderr) = env.adelie(&["update", "TEST.A"], 0);
+    let expect = "  Updating Test.A 2.0.0-alpha.1 -> 2.0.0-beta.1\n";
+    assert!(stderr.starts_with(expect), "{stderr}");
+    let text = text("2.0.0-beta.1") + "\"Test.C\" = \"1.0.0-rc.1\"\n";
+    assert_eq!(manifest(), text);
+}
+
+/// `adelie add`と`adelie update`が失敗した場合は、`adelie.toml`と`adelie.lock`を変えない
+#[test]
+fn unchanged_manifest() {
+    let env = Env::new("unchanged_manifest");
+    let app = env.app();
+    env.pack_empty("Test.A", "1.0.0", MIT);
+    env.pack_empty("Test.Pre", "1.0.0-rc.1", MIT);
+    env.pack("Test.Exe", "1.0.0", MIT, &[("lib/net8.0/a.exe", b"")]);
+    env.adelie(&["add", "Test.A"], 0);
+    let manifest = || read(&app.join("adelie.toml"));
+    let (text, lock) = (manifest(), read(&app.join("adelie.lock")));
+    for (args, expect) in [
+        (
+            ["add", "No.Such"],
+            "error: the package `No.Such` is not found",
+        ),
+        (["add", "../a"], "error: invalid package name `../a`"),
+        (["add", "Test.A@"], "error: invalid version ``"),
+        (
+            ["add", "Test.A@1.*"],
+            "error: invalid version `1.*`: write the exact version, such as `Test.A@1.2.3`",
+        ),
+        (
+            ["add", "Test.Pre"],
+            "error: only the prereleases of `Test.Pre` are available: specify the version, such as `adelie add Test.Pre@1.0.0-rc.1`",
+        ),
+        (
+            ["add", "Test.Exe"],
+            "error: `Test.Exe` 1.0.0 contains `lib/net8.0/a.exe`, which is not supported",
+        ),
+        (
+            ["add", "Test.A@3.0"],
+            "error: Unable to find package Test.A with version (>= 3.0.0)",
+        ),
+        (
+            ["update", "Test.Pre"],
+            "error: `Test.Pre` is not written in `[dependencies]` of `adelie.toml`",
+        ),
+        (
+            ["update", "Test.A@1.0.0"],
+            "to choose the version of `Test.A`, use `adelie add`",
+        ),
+    ] {
+        env.check_error(&args, &[expect]);
+        assert_eq!(manifest(), text, "{args:?}");
+        assert_eq!(read(&app.join("adelie.lock")), lock, "{args:?}");
+    }
+    env.check_error(
+        &["add", "Test.A", "test.a@1.0.0"],
+        &["error: `test.a` is specified multiple times"],
+    );
+
+    fs::write(app.join("adelie.toml"), "[dependencies]\na = 1\n").unwrap();
+    env.check_error(
+        &["add", "Test.A"],
+        &["expected a string", " --> adelie.toml:2:5\n"],
+    );
+
+    // NuGetの設定が壊れている場合
+    env.write_manifest("");
+    fs::write(env.dir.join("home/nuget.config"), "<broken").unwrap();
+    env.check_error(
+        &["add", "Test.A"],
+        &[
+            "error: failed to search for the package `Test.A`\n",
+            "is not valid XML",
+        ],
+    );
+}
+
 /// NuGetが報告したエラーも、`adelie.toml`の中の場所と一緒に表示する
 #[test]
 fn unavailable_packages() {

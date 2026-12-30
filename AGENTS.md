@@ -46,7 +46,7 @@ The functions with `#[test]` are skipped by `syntax/parser/test.rs`, except in `
 
 `adelie fmt` only changes the spaces between the tokens and the comments. `formatter/layout.rs` decides the indentation, and `formatter/role.rs` the spaces. The result is not written if anything else would change.
 
-`adelie fetch` gets the NuGet packages in `adelie.toml` with `dotnet restore`, and writes `adelie.lock` (`package/fetch.rs`). When a program is compiled, `package/installed.rs` finds the packages in `adelie.lock`, and their `.dll` files are used in the same way as the ones of `#[link]`. `adelie.lock` contains the files for every OS, and `package/asset.rs` chooses the ones to use.
+`adelie fetch` gets the NuGet packages in `adelie.toml` with `dotnet restore`, and writes `adelie.lock` (`package/fetch.rs`). When a program is compiled, `package/installed.rs` finds the packages in `adelie.lock`, and their `.dll` files are used in the same way as the ones of `#[link]`. `adelie.lock` contains the files for every OS, and `package/asset.rs` chooses the ones to use. `adelie add` and `adelie update` find the latest versions with `dotnet package search` (`package/search.rs`), and change `adelie.toml` (`package/edit.rs`).
 
 `adelie doc` only reads the tokens of the files with `doc/extract.rs`, and writes the pages with `doc/render.rs`.
 
@@ -78,8 +78,8 @@ People compile programs written by others, so do not trust the source files, the
 - Wrong input must be reported as an error. Do not use `unwrap`, indexing or unchecked arithmetic on values read from a file unless they have been checked, and make sure that every loop and recursion ends, even if a `.dll` contains circular references. In `syntax/parser`, recurse only through `Parser::nested`, which limits the depth.
 - Escape everything that comes from the input: names in the IL with `escape_il_name`, strings in the IL with `Inst::Ldstr`, and text shown in the terminal with `printable`.
 - Start other programs with `std::process::Command` and separate arguments, never through a shell. Pass paths with `to_argument`, so that they are not taken as options. Do not search for programs in the current directory or in relative paths.
-- Only `adelie fetch` may access the network, because the user runs it for this purpose. The other commands must not access it, including network paths such as `\\server\share` and the symbolic links to them. Call `check_links` in `src/network.rs` before opening a file or checking if it exists.
-- `adelie fetch` must not execute the code in the packages, or use the settings of MSBuild and NuGet in the directory of the program. `adelie.lock` may be written by others, so check its values before using them as paths.
+- Only `adelie fetch`, `adelie add` and `adelie update` may access the network, because the user runs them for this purpose. The other commands must not access it, including network paths such as `\\server\share` and the symbolic links to them. Call `check_links` in `src/network.rs` before opening a file or checking if it exists.
+- The commands that access the network must not execute the code in the packages, or use the settings of MSBuild and NuGet in the directory of the program. `adelie.lock` may be written by others, so check its values before using them as paths.
 - Create temporary files only in `TempDir`, which other users cannot access.
 - In the workflows, give each job only the permissions that it needs, and pass values to `run` through `env` instead of `${{ }}`.
 - Add a test that reproduces the problem when fixing a vulnerability.

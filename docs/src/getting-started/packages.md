@@ -4,20 +4,23 @@ Programs can use the .NET packages of [NuGet](https://www.nuget.org/).
 
 ## Using a package
 
-Create `adelie.toml` in the same directory as the first file, and write the names and the versions of the packages in `[dependencies]`.
+Run `adelie add` in the directory of the first file. It downloads the latest version of the package.
+
+```
+$ adelie add Newtonsoft.Json
+    Adding Newtonsoft.Json 13.0.4
+  Fetching 'adelie.toml'
+   Fetched Newtonsoft.Json 13.0.4 (MIT)
+```
+
+The packages are written in `[dependencies]` of `adelie.toml`, which is created if it does not exist.
 
 ```toml
 [dependencies]
-"Newtonsoft.Json" = "13.0.3"
+"Newtonsoft.Json" = "13.0.4"
 ```
 
-Then run `adelie fetch` to download them.
-
-```
-$ adelie fetch
-  Fetching 'adelie.toml'
-   Fetched Newtonsoft.Json 13.0.3 (MIT)
-```
+If you edit this file yourself, or get a program written by others, run `adelie fetch` to download the packages in it.
 
 The types in the packages are used in the same way as the [.NET libraries](../syntax/dotnet-library.md).
 
@@ -30,17 +33,22 @@ fn main() {
 }
 ```
 
-- `adelie fetch` is the only command that uses the network. The other commands use the downloaded packages, and show an error if `adelie fetch` has to be run again
+- Only `adelie add`, `adelie update` and `adelie fetch` use the network. The other commands use the downloaded packages, and show an error if `adelie fetch` has to be run again
 - The code in the packages is not executed until the program runs. The commands that some packages contain for the build are ignored
 - Only `adelie.toml` in the same directory as the first file is used. The ones in the parent directories are ignored
 
 ## Versions
 
-Write the exact version. Newer versions are not used automatically.
+The versions in `adelie.toml` are exact, and newer versions are not used automatically.
+
+- `adelie update` changes all packages to the latest versions. To change only some of them, write their names, such as `adelie update Newtonsoft.Json`. The major versions may also change, so check the changes of the packages
+- `adelie add Newtonsoft.Json@13.0.3` uses the specified version. If the package is already in `adelie.toml`, only its version is changed
+- Prereleases such as `2.0.0-beta.1` are used by `adelie update` only if the current version is also a prerelease. To start to use one, specify the version with `adelie add`
+- If the packages cannot be downloaded or used, `adelie.toml` is not changed
 
 The packages that a package uses are also downloaded. If they need different versions of the same package, the newest one of those is used. If it is newer than the one written in `adelie.toml`, `adelie fetch` shows an error, so write the newer version.
 
-`adelie fetch` writes the versions and the hashes of all packages to `adelie.lock`. Add it to the repository of your program. If the content of a package is different from the hash, for example because it was replaced after you started to use it, an error is shown.
+These commands and `adelie fetch` write the versions and the hashes of all packages to `adelie.lock`. Add it to the repository of your program. If the content of a package is different from the hash, for example because it was replaced after you started to use it, an error is shown.
 
 ## Licenses
 

@@ -1,10 +1,9 @@
-//! パッケージの取得。ネットワークを使うのは、ここだけになる
+//! パッケージの取得
 //!
 //! 一時的なディレクトリに作ったプロジェクトを、`dotnet restore`に渡す。取得したものは、NuGetのパッケージフォルダに入る。
 //! パッケージに入っている、ビルドの時に実行される処理は、`dotnet restore`では実行されない
 
-use crate::dotnet::assembly::OLDEST_DOTNET;
-use crate::dotnet::{TempDir, find_dotnet, io_error, nuget_packages};
+use crate::dotnet::{io_error, nuget_packages};
 use crate::error::{Errors, Location, e0000, warning};
 use crate::package::asset::{Asset, is_supported_rid};
 use crate::package::installed::different_content;
@@ -12,14 +11,15 @@ use crate::package::json::Json;
 use crate::package::lock::{self, LockedPackage};
 use crate::package::manifest::{Dependency, MANIFEST, Manifest, at};
 use crate::package::nuspec::Nuspec;
-use crate::package::{installed_hash, is_valid_name, normalize_version, package_dir};
+use crate::package::project::{PROJECT, Project};
+use crate::package::version::normalize_version;
+use crate::package::{installed_hash, is_valid_name, package_dir};
 use std::cell::RefCell;
 use std::path::Path;
-use std::process::{Command, Stdio};
-use std::{env, fs, slice};
+use std::{fs, slice};
 
-/// 取得するためのプロジェクト。NuGetのメッセージには、拡張子を除いた名前が表示される
-const PROJECT: &str = "adelie.toml.csproj";
+/// 終わった後に、プロセスを残さない
+const NO_REUSE: &str = "-nodeReuse:false";
 /// Adelieのライブラリが持つファイル
 const LIBRARY_MANIFEST: &str = "adelie/adelie.toml";
 /// 開発する時に使うファイルや、説明の拡張子。プログラムの実行には必要ない
@@ -78,27 +78,12 @@ fn restore(
     errors: &RefCell<Errors>,
 ) -> Result<Vec<LockedPackage>, String> {
     let root = nuget_packages().ok_or("could not find the home directory")?;
-    let dir = create_project(&manifest.dependencies)?;
-    let dotnet = find_dotnet()?;
-    let mut command = Command::new(&dotnet);
-    // `-nodeReuse:false`: 終わった後に、プロセスを残さない
-    command
-        .args(["restore", PROJECT, "-nologo", "-v:q", "-tl:off"])
-        .arg("-nodeReuse:false")
-        .current_dir(dir.path())
-        .stdin(Stdio::null())
-        // 設定ファイルで別の場所に変えていても、コンパイルする時に見つけられるようにする
-        .env("NUGET_PACKAGES", &root)
-        .env("DOTNET_CLI_UI_LANGUAGE", "en")
-        .env("DOTNET_NOLOGO", "1")
-        // `adelie fetch`を実行した利用者が、予想していないことをしないようにする
-        .env("DOTNET_CLI_TELEMETRY_OPTOUT", "1")
-        .env("DOTNET_CLI_WORKLOAD_UPDATE_NOTIFY_DISABLE", "1")
-        .env("DOTNET_GENERATE_ASPNET_CERTIFICATE", "false");
-    let output = command
-        .output()
-        .map_err(|e| format!("failed to run `{}`: {e}", dotnet.display()))?;
-    let assets = fs::read_to_string(dir.path().join("obj").join("project.assets.json"));
+    let project = Project::new(&manifest.dependencies)?;
+    let output = project.run(
+        "restore",
+        &[PROJECT, "-nologo", "-v:q", "-tl:off", NO_REUSE],
+    )?;
+    let assets = fs::read_to_string(project.path().join("obj").join("project.assets.json"));
     let assets = assets.ok().and_then(|text| Json::parse(&text));
 
     let mut packages = vec![];
@@ -129,53 +114,6 @@ fn restore(
         }
     }
     Ok(packages)
-}
-
-/// パッケージを使うプロジェクトを、一時的なディレクトリに作る。
-/// 親のディレクトリにある設定を読み込むので、他の利用者がファイルを置けない、ホームディレクトリの中に作る
-fn create_project(dependencies: &[Dependency]) -> Result<TempDir, String> {
-    let home = env::home_dir().filter(|home| home.is_absolute());
-    let parent = home
-        .ok_or("could not find the home directory")?
-        .join(".nuget");
-    fs::create_dir_all(&parent).map_err(|e| io_error(&parent, e))?;
-    let dir = TempDir::new(&parent)?;
-    let references = dependencies
-        .iter()
-        .map(|Dependency { name, version }| {
-            format!(
-                "    <PackageReference Include=\"{}\" Version=\"{}\" />\n",
-                name.text, version.text
-            )
-        })
-        .collect::<String>();
-    // .NET自身は、パッケージとして取得する必要がない
-    let project = format!(
-        "<Project Sdk=\"Microsoft.NET.Sdk\">
-  <PropertyGroup>
-    <TargetFramework>net{OLDEST_DOTNET}.0</TargetFramework>
-    <DisableImplicitFrameworkReferences>true</DisableImplicitFrameworkReferences>
-    <RestoreFallbackFolders>clear</RestoreFallbackFolders>
-  </PropertyGroup>
-  <ItemGroup>
-{references}  </ItemGroup>
-</Project>
-"
-    );
-    let empty = "<Project />\n";
-    // `dotnet`は、これらのファイルを親のディレクトリからも探すので、何もしないものを置いておく
-    for (name, text) in [
-        (PROJECT, project.as_str()),
-        ("Directory.Build.props", empty),
-        ("Directory.Build.targets", empty),
-        ("Directory.Packages.props", empty),
-        ("Directory.Build.rsp", ""),
-        ("global.json", "{}\n"),
-    ] {
-        let path = dir.path().join(name);
-        fs::write(&path, text).map_err(|e| io_error(&path, e))?;
-    }
-    Ok(dir)
 }
 
 /// NuGetが書いた`project.assets.json`から、使うパッケージを読み取る

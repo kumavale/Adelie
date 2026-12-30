@@ -5,9 +5,10 @@
 use crate::dotnet::write_if_changed;
 use crate::error::{Errors, e0000};
 use crate::package::asset::Asset;
+use crate::package::is_valid_name;
 use crate::package::manifest::at;
 use crate::package::toml::{self, Table, Value, Word, quote};
-use crate::package::{is_valid_name, normalize_version};
+use crate::package::version::normalize_version;
 use crate::source::{SourceFile, read_text};
 use std::cell::RefCell;
 use std::io::ErrorKind;
