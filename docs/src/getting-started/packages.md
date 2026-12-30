@@ -77,7 +77,7 @@ $ adelie test -- parser
 - The ones that contain different files for each OS, such as SQLite
 - The ones that require ASP.NET Core
 
-If a package is only for the .NET Framework, a warning is shown, because it may not work.
+If a package is only for the .NET Framework, a warning is shown, because it may not work. If a package contains messages in several languages, only the ones in its default language are used.
 
 ## Other sources
 

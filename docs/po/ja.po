@@ -1819,8 +1819,8 @@ msgid "The ones that require ASP.NET Core"
 msgstr "ASP.NET Coreが必要なもの"
 
 #: src/getting-started/packages.md
-msgid "If a package is only for the .NET Framework, a warning is shown, because it may not work."
-msgstr ".NET Framework専用のパッケージは、動かないことがあるので、警告を表示します。"
+msgid "If a package is only for the .NET Framework, a warning is shown, because it may not work. If a package contains messages in several languages, only the ones in its default language are used."
+msgstr ".NET Framework専用のパッケージは、動かないことがあるので、警告を表示します。いくつかの言語のメッセージが入っているパッケージでは、既定の言語のものだけを使います。"
 
 #: src/getting-started/packages.md
 msgid "Other sources"
