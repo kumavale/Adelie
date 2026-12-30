@@ -98,6 +98,14 @@ error[E0030]: cannot call `push` that takes `&mut self`, as `numbers` is not dec
   |             ^^^^^^^
 ```
 
+## Testing
+
+`adelie test` runs the functions with [`#[test]`](../syntax/test.md), which check that the program works as expected.
+
+```
+$ adelie test main.ad
+```
+
 ## Options
 
 `adelie --help` shows the usage.

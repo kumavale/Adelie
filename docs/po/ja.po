@@ -117,6 +117,11 @@ msgid "Modules"
 msgstr "モジュール"
 
 #: src/SUMMARY.md
+#: src/syntax/test.md
+msgid "Tests"
+msgstr "テスト"
+
+#: src/SUMMARY.md
 #: src/syntax/comment.md
 msgid "Comments"
 msgstr "コメント"
@@ -606,6 +611,14 @@ msgid "// compile error\n"
 msgstr "// compile error\n"
 
 #: src/getting-started/compile-and-run.md
+msgid "Testing"
+msgstr "テストの実行"
+
+#: src/getting-started/compile-and-run.md
+msgid "`adelie test` runs the functions with [`#[test]`](../syntax/test.md), which check that the program works as expected."
+msgstr "`adelie test`は、プログラムが期待どおりに動くかを確かめる、[`#[test]`](../syntax/test.md)の付いた関数を実行します。"
+
+#: src/getting-started/compile-and-run.md
 msgid "Options"
 msgstr "オプション"
 
@@ -776,6 +789,10 @@ msgstr "`<S as A>::name()`という書き方はありません。複数のトレ
 #: src/syntax/syntax.md
 msgid "[Type aliases](data-types.md#type-aliases) cannot be declared in functions, and `impl` cannot be written for them."
 msgstr "[型の別名](data-types.md#型の別名)は、関数の中には宣言できません。別名に対して`impl`を書くこともできません。"
+
+#: src/syntax/syntax.md
+msgid "[`#[test]`](test.md) can also be written for a module, instead of `#[cfg(test)]`. `#[test(panics = \"..\")]` is used instead of `#[should_panic]`."
+msgstr "[`#[test]`](test.md)は、`#[cfg(test)]`の代わりに、モジュールにも付けられます。`#[should_panic]`の代わりに、`#[test(panics = \"..\")]`を使います。"
 
 #: src/syntax/syntax.md
 msgid "There are no labeled blocks. Use `loop` with [`break 'name value;`](control.md#while-and-loop) instead."
@@ -1864,6 +1881,7 @@ msgstr "// 3000000042\n"
 #: src/syntax/trait.md
 #: src/syntax/standard-trait.md
 #: src/syntax/iterator.md
+#: src/syntax/test.md
 #: src/syntax/dotnet-library.md
 #: src/syntax/foreign-function-interface.md
 msgid "// 3\n"
@@ -2731,6 +2749,7 @@ msgstr ""
 #: src/syntax/generics.md
 #: src/syntax/standard-trait.md
 #: src/syntax/iterator.md
+#: src/syntax/test.md
 #: src/syntax/dotnet-library.md
 msgid "// 2\n"
 msgstr "// 2\n"
@@ -6403,6 +6422,7 @@ msgid "// 12\n"
 msgstr "// 12\n"
 
 #: src/syntax/pattern.md
+#: src/sample/calculator.md
 msgid "\"3\""
 msgstr "\"3\""
 
@@ -6630,6 +6650,66 @@ msgstr "`shape/rect.ad`または`shape/rect/mod.ad`"
 #: src/syntax/module.md
 msgid "When compiling, specify only `main.ad`."
 msgstr "コンパイルする時に指定するのは、`main.ad`だけです。"
+
+#: src/syntax/test.md
+msgid "The functions with `#[test]` check that the program works as expected. `adelie test` runs all of them."
+msgstr "`#[test]`の付いた関数で、プログラムが期待どおりに動くかを確かめられます。`adelie test`は、それらを全て実行します。"
+
+#: src/syntax/test.md
+msgid "A test fails if it `panic!`s, for example in [`assert_eq!`](../std/builtin.html#assert_eq), or returns `Err`. What it printed is shown only if it fails. If any of the tests fails, the exit code of `adelie test` is not 0."
+msgstr "[`assert_eq!`](../std/builtin.html#assert_eq)などで`panic!`した場合と、`Err`を返した場合は、テストの失敗になります。テストが表示したものは、失敗した場合だけ表示します。失敗したテストがある場合は、`adelie test`の終了コードが0以外になります。"
+
+#: src/syntax/test.md
+msgid "To run only some of the tests, write a part of their names after the file."
+msgstr "一部のテストだけを実行するには、ファイルの後ろに、テストの名前の一部を書きます。"
+
+#: src/syntax/test.md
+msgid "The tests are not a part of the program: `adelie build`, `adelie run` and `adelie check` ignore them."
+msgstr "テストは、プログラムには含まれません。`adelie build`、`adelie run`、`adelie check`は、テストを無視します。"
+
+#: src/syntax/test.md
+msgid "Items used only in tests"
+msgstr "テストだけで使うもの"
+
+#: src/syntax/test.md
+msgid "`#[test]` can also be written for a module. Everything in it exists only in `adelie test`, so you can write the functions, the types and the `use`s that only the tests need."
+msgstr "`#[test]`は、モジュールにも付けられます。中に書いたものは、`adelie test`の時だけ存在するので、テストだけで使う関数や型、`use`を書けます。"
+
+#: src/syntax/test.md
+msgid "The names of these tests are `tests::small` and `tests::large`. Tests can also be written in the [other files](module.md#splitting-files) of the program, or in a file of their own with `#[test] mod tests;`."
+msgstr "これらのテストの名前は、`tests::small`と`tests::large`になります。テストは、プログラムの[他のファイル](module.md#ファイルの分割)にも書けます。`#[test] mod tests;`と書くと、テストだけのファイルに分けられます。"
+
+#: src/syntax/test.md
+msgid "Tests that panic"
+msgstr "`panic!`するテスト"
+
+#: src/syntax/test.md
+msgid "To check that something panics, write a part of the message. The test fails if it does not panic, or panics with another message."
+msgstr "`panic!`することを確かめるには、表示されるメッセージの一部を書きます。`panic!`しなかった場合や、メッセージが違う場合は、テストの失敗になります。"
+
+#: src/syntax/test.md
+msgid "\"n % 2 == 0\""
+msgstr "\"n % 2 == 0\""
+
+#: src/syntax/test.md
+msgid "How the tests run"
+msgstr "テストの実行のされ方"
+
+#: src/syntax/test.md
+msgid "Each test runs in its own process. Even if a test panics or exits, the others are not affected."
+msgstr "それぞれのテストは、別々のプロセスで実行します。`panic!`したり、プログラムを終了したりしても、他のテストには影響しません。"
+
+#: src/syntax/test.md
+msgid "Several tests run at the same time, so they must not write to the same file."
+msgstr "複数のテストを同時に実行するので、同じファイルに書き込まないようにしてください。"
+
+#: src/syntax/test.md
+msgid "They run in the directory where you ran `adelie test`, and nothing can be read from the standard input."
+msgstr "`adelie test`を実行したディレクトリで動きます。標準入力からは、何も読み込めません。"
+
+#: src/syntax/test.md
+msgid "`main` is not called, and can be omitted. You can test a file that contains only functions."
+msgstr "`main`は呼び出されず、省略もできます。関数だけを書いたファイルもテストできます。"
 
 #: src/syntax/comment.md
 msgid "Line comments"
@@ -7760,6 +7840,10 @@ msgid "// The next character other than spaces\n"
 msgstr "// 空白を除いた、次の文字\n"
 
 #: src/sample/calculator.md
+msgid "\"1 + 2 * (3 - 4)\""
+msgstr "\"1 + 2 * (3 - 4)\""
+
+#: src/sample/calculator.md
 msgid "When an error occurs during the calculation, the functions return one after another from the one with [`?`](../syntax/option-result.md#the--operator), and finally `main` shows the error."
 msgstr "計算の途中でエラーが起きると、[`?`](../syntax/option-result.md#演算子)を付けた関数から順に戻り、最後に`main`でエラーを表示します。"
 
@@ -7770,6 +7854,10 @@ msgstr "エラーは、値を持つ[列挙型](../syntax/data-types.md#列挙型
 #: src/sample/calculator.md
 msgid "`peek` and `current` return `None` if there is no next character."
 msgstr "次の文字がない場合は、`peek`と`current`が`None`を返します。"
+
+#: src/sample/calculator.md
+msgid "The functions in `tests` are run with [`adelie test`](../syntax/test.md)."
+msgstr "`tests`の中の関数は、[`adelie test`](../syntax/test.md)で実行します。"
 
 #: src/sample/calculator.md
 msgid "`sum` calls `product`, and `product` calls `factor`. This is why `*` and `/` are calculated before `+` and `-`."
@@ -7825,9 +7913,38 @@ msgstr "\"Segoe UI\""
 msgid "// `update` is called by the three buttons below. All closures share `counter`\n"
 msgstr "// `update`は、下の3つのボタンから呼び出される。`counter`は、全てのクロージャで共有する\n"
 
+#: src/sample/calculator.md
 #: src/sample/windows-forms-application.md
 msgid "\"-1\""
 msgstr "\"-1\""
+
+#: src/sample/calculator.md
+msgid "\"8 - 3 - 2\""
+msgstr "\"8 - 3 - 2\""
+
+#: src/sample/calculator.md
+msgid "\"-(-3) * 2.5 / 3\""
+msgstr "\"-(-3) * 2.5 / 3\""
+
+#: src/sample/calculator.md
+msgid "\"2.5\""
+msgstr "\"2.5\""
+
+#: src/sample/calculator.md
+msgid "\"1 / (2 - 2)\""
+msgstr "\"1 / (2 - 2)\""
+
+#: src/sample/calculator.md
+msgid "\"(1 + 2\""
+msgstr "\"(1 + 2\""
+
+#: src/sample/calculator.md
+msgid "\"1.2.3\""
+msgstr "\"1.2.3\""
+
+#: src/sample/calculator.md
+msgid "\"invalid number `1.2.3`\""
+msgstr "\"invalid number `1.2.3`\""
 
 #: src/sample/windows-forms-application.md
 msgid "\"Reset\""

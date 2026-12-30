@@ -37,6 +37,7 @@ adelie run main.ad
 | :------------------------------ | :-------------------------------------------------------------------------- |
 | `adelie build main.ad`          | Compile the program to a single executable file: `main.exe` (`main` on Linux) |
 | `adelie run main.ad [ARGS]...`  | Compile the program and run it                                              |
+| `adelie test main.ad [FILTER]`  | Run the functions with `#[test]`                                            |
 | `adelie check main.ad`          | Report the errors without writing any files                                 |
 
 | Option                | Description                                                                                |

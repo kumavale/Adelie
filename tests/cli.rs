@@ -413,6 +413,147 @@ fn check() {
     assert_eq!(files(&dir), ["error.ad", "main.ad"]);
 }
 
+/// `adelie test`の標準出力
+#[track_caller]
+fn test_results(dir: &Path, args: &[&str], status: i32) -> String {
+    let output = adelie(dir, &[&["test", "-q"], args].concat(), status);
+    assert_eq!(text(&output.stderr), "");
+    text(&output.stdout)
+}
+
+#[test]
+fn test_passes() {
+    let source = "
+        mod shape;
+        fn twice(n: i32) -> i32 { n * 2 }
+        #[test] fn returns_unit() { assert_eq!(twice(2), 4); }
+        #[test] fn returns_result() -> Result<(), string> { Ok(()) }
+        #[test(panics = \"is 3\")] fn panics() { panic!(\"the value is {}\", 3); }
+        #[test]
+        mod tests {
+            use super::twice;
+            struct Point { x: i32 }
+            // `main`という名前でもよい。標準出力は表示しない
+            #[test] fn main() { println!(\"hidden\"); assert_eq!(Point { x: 1 }.x, 1); }
+            mod inner { #[test] fn twice() { assert_eq!(super::twice(3), 6); } }
+        }
+        #[test] mod others;";
+    let dir = setup(
+        "test_passes",
+        &[
+            // `main`はなくてもよい
+            ("lib.ad", source),
+            ("shape.ad", "#[test] fn is_shape() {}"),
+            (
+                "others.ad",
+                "#[test] fn read() { assert_eq!(read_line!(), None); }",
+            ),
+        ],
+    );
+    let tests = [
+        "shape::is_shape",
+        "returns_unit",
+        "returns_result",
+        "panics",
+        "tests::main",
+        "tests::inner::twice",
+        "others::read",
+    ];
+    let lines = tests.map(|name| format!("test {name} ... ok\n")).concat();
+    let expect = format!("{lines}\n7 passed; 0 failed\n");
+    assert_eq!(test_results(&dir, &["lib.ad"], 0), expect);
+    assert_eq!(
+        test_results(&dir, &["lib.ad", "inner::t"], 0),
+        "test tests::inner::twice ... ok\n\n1 passed; 0 failed; 6 filtered out\n"
+    );
+    check_error(
+        &dir,
+        &["test", "lib.ad", "missing"],
+        1,
+        "error: no test has a name that contains `missing`\n",
+    );
+    assert_eq!(files(&dir), ["lib.ad", "others.ad", "shape.ad"]);
+
+    // `main`は実行しない
+    fs::write(dir.join("main.ad"), HELLO).unwrap();
+    let output = adelie(&dir, &["test", "main.ad", "--color=never"], 0);
+    assert_eq!(text(&output.stdout), "\n0 passed; 0 failed\n");
+    assert_eq!(
+        text(&output.stderr),
+        " Compiling 'main.ad'\nwarning: no function in `main.ad` has `#[test]`\n"
+    );
+}
+
+#[test]
+fn test_fails() {
+    let source = "#[test] fn asserts() { println!(\"a\"); eprint!(\"b\"); assert!(1 == 2); }
+#[test] fn returns_error() -> Result<(), string> { print!(\"c\"); Err(\"no file\") }
+#[test] fn exits() { std::process::exit(0); }
+#[test(panics = \"big\")] fn other_panic() { panic!(\"small\"); }
+#[test(panics = \"big\")] fn no_panic() { eprintln!(\"big\"); }
+#[test(panics = \"big\")] fn no_panic_but_error() -> Result<(), string> { Err(\"big\") }
+#[test] fn passes() {}
+";
+    let dir = setup("test_fails", &[("main.ad", source)]);
+    let results = test_results(&dir, &["main.ad"], 1);
+    let expect = "test asserts ... FAILED
+test returns_error ... FAILED
+test exits ... FAILED
+test other_panic ... FAILED
+test no_panic ... FAILED
+test no_panic_but_error ... FAILED
+test passes ... ok
+
+---- asserts ----
+a
+bpanicked at 'assertion failed: 1 == 2', main.ad:1:53
+
+---- returns_error ----
+c
+error: no file
+
+---- exits ----
+the test ended the program with the exit code 0 before it was finished
+
+---- other_panic ----
+panicked at 'small', main.ad:4:44
+the message of the panic does not contain `big`
+
+---- no_panic ----
+big
+the test did not panic, but it is expected to panic with `big`
+
+---- no_panic_but_error ----
+error: big
+the test did not panic, but it is expected to panic with `big`
+
+1 passed; 6 failed
+";
+    assert_eq!(results, expect);
+    let output = adelie(&dir, &["test", "--color=always", "main.ad", "passes"], 0);
+    assert!(text(&output.stdout).contains("test passes ... \x1b[32mok\x1b[0m\n"));
+}
+
+#[test]
+fn test_example() {
+    let examples = Path::new(env!("CARGO_MANIFEST_DIR")).join("examples");
+    let results = test_results(&examples, &["calculator.ad"], 0);
+    assert!(results.ends_with("\n2 passed; 0 failed\n"), "{results}");
+}
+
+/// `build`と`run`では、テストをプログラムに含めない
+#[test]
+fn build_without_tests() {
+    let source = "#[test] fn twice() {}
+        fn main() { println!(\"hello\"); }
+        #[test] mod tests { fn main() { not_found(); } }";
+    let dir = setup("build_without_tests", &[("main.ad", source)]);
+    let output = adelie(&dir, &["run", "main.ad"], 0);
+    assert_eq!(text(&output.stdout), "hello\n");
+    let il = fs::read_to_string(dir.join("main.il")).unwrap();
+    assert!(!il.contains("twice") && !il.contains("tests"));
+}
+
 #[test]
 fn emit_il() {
     let dir = setup("emit_il", &[("main.ad", HELLO)]);

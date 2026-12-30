@@ -26,7 +26,7 @@ use std::collections::HashSet;
 use std::env::consts::{ARCH, EXE_EXTENSION, EXE_SUFFIX, OS};
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, Output, Stdio};
 use std::{env, fs, io, panic, process, thread};
 
 /// `library/std.il`と`library/webview.il`のアセンブリの名前
@@ -189,13 +189,8 @@ fn to_argument(path: &Path) -> PathBuf {
 
 /// `il_path`から作ったプログラムを実行して、終了コードを返す
 pub fn run(il_path: &Path, args: &[OsString]) -> Result<i32> {
-    let dotnet = find_dotnet().ok_or(
-        "the `dotnet` command is not found: install .NET (https://dotnet.microsoft.com/download)",
-    )?;
-    let mut command = Command::new(&dotnet);
-    command
-        .arg(to_argument(&il_path.with_extension("dll")))
-        .args(args);
+    let mut command = command(il_path, args)?;
+    let dotnet = PathBuf::from(command.get_program());
     let failed = |e| format!("failed to run `{}`: {e}", dotnet.display());
     // シグナルでの終了も同じになるように、プロセスを置き換える
     #[cfg(unix)]
@@ -207,6 +202,25 @@ pub fn run(il_path: &Path, args: &[OsString]) -> Result<i32> {
         .status()
         .map(|status| status.code().unwrap_or(1))
         .map_err(failed);
+}
+
+/// `il_path`から作ったプログラムを、標準入力を空にして実行して、終わるまで待つ
+pub fn output(il_path: &Path, args: &[OsString]) -> Result<Output> {
+    let mut command = command(il_path, args)?;
+    let output = command.stdin(Stdio::null()).output();
+    output.map_err(|e| format!("failed to run `{}`: {e}", command.get_program().display()))
+}
+
+/// `il_path`から作ったプログラムを実行するコマンド
+fn command(il_path: &Path, args: &[OsString]) -> Result<Command> {
+    let dotnet = find_dotnet().ok_or(
+        "the `dotnet` command is not found: install .NET (https://dotnet.microsoft.com/download)",
+    )?;
+    let mut command = Command::new(dotnet);
+    command
+        .arg(to_argument(&il_path.with_extension("dll")))
+        .args(args);
+    Ok(command)
 }
 
 /// `dotnet`コマンドの場所。コンパイルするプログラムと一緒に置かれた偽物を使わないように、
@@ -352,11 +366,15 @@ fn allow_execution(_path: &Path) -> io::Result<()> {
 }
 
 /// 使い終わったら削除する、空のディレクトリ。他の利用者は、中を見ることも変更することもできない
-struct TempDir(PathBuf);
+pub struct TempDir(PathBuf);
 
 impl TempDir {
+    pub fn path(&self) -> &Path {
+        &self.0
+    }
+
     /// `dir`の中に作る
-    fn new(dir: &Path) -> Result<Self> {
+    pub fn new(dir: &Path) -> Result<Self> {
         // Windowsの`env::temp_dir`は、利用者ごとに違う場所になる
         #[cfg_attr(not(unix), allow(unused_mut))]
         let mut builder = fs::DirBuilder::new();

@@ -34,6 +34,28 @@ pub fn finish_main<T: Display>(result: Result<(), T>) {
     }
 }
 
+/// `adelie test`で作るプログラムの、エントリーポイントが使う関数
+pub mod test {
+    use System::Environment;
+
+    /// 実行するテストの番号が`index`か。番号は、プログラムの引数になる
+    pub fn is_selected(index: i32) -> bool {
+        Environment::GetCommandLineArgs()[1] == index.to_string()
+    }
+
+    /// テストが最後まで終わった。`status`は、そのことを表す終了コード
+    pub fn finish(status: i32) {
+        Environment::set_ExitCode(status);
+    }
+
+    /// `Result`を返すテストが最後まで終わった。`Err`の場合は、`panic!`と同じ終了コードにする
+    pub fn finish_result<T: Display>(result: Result<(), T>, status: i32) {
+        let is_ok = result.is_ok();
+        super::finish_main(result);
+        finish(if is_ok { status } else { 101 });
+    }
+}
+
 /// `panic!`の`message`を標準エラー出力に書いて、プログラムを終了する
 pub fn begin_panic(message: string, location: string) -> ! {
     eprint(System::String::Concat("panicked at '", message, "', ", location), true);

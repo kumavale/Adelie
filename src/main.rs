@@ -11,15 +11,19 @@ mod snippet;
 mod source;
 mod standard;
 mod syntax;
+mod testing;
 mod utils;
 
 use crate::analysis::unused::check_unused;
 use crate::cli::{Action, Command, DocOptions, Emit, Options};
+use crate::codegen::il::Il;
 use crate::codegen::item::{dependencies, gen_program};
-use crate::dotnet::assembly;
+use crate::dotnet::{Dependencies, TempDir, assembly};
 use crate::error::{Errors, FatalError, print_error, print_line, print_warning, printable};
 use crate::syntax::parser::Parser;
+use crate::testing::TestFn;
 use std::cell::RefCell;
+use std::env;
 use std::io::{Write, stdout};
 use std::panic::{AssertUnwindSafe, catch_unwind, resume_unwind};
 use std::path::PathBuf;
@@ -47,7 +51,7 @@ fn main() {
 }
 
 fn run() {
-    let options = match cli::parse(std::env::args_os().skip(1)) {
+    let options = match cli::parse(env::args_os().skip(1)) {
         Ok(Action::Compile(options)) => options,
         Ok(Action::Doc(options)) => {
             return document(&options).unwrap_or_else(|message| {
@@ -68,17 +72,20 @@ fn run() {
         exit(FAILURE);
     };
 
-    compile(&options).unwrap_or_else(|message| exit_with(message));
+    let status = compile(&options).unwrap_or_else(|message| exit_with(message));
     if options.command == Command::Run {
         exit(
             dotnet::run(&options.il_path, &options.args)
                 .unwrap_or_else(|message| exit_with(message)),
         );
     }
+    if status != 0 {
+        exit(status);
+    }
 }
 
-/// プログラムのエラーは、表示して終了する。それ以外の理由で失敗した場合は、その理由を返す
-fn compile(options: &Options) -> Result<(), String> {
+/// 終了コードを返す。プログラムのエラーは、表示して終了する。それ以外の理由で失敗した場合は、その理由を返す
+fn compile(options: &Options) -> Result<i32, String> {
     let Options { input, il_path, .. } = options;
     if !options.quiet {
         print_progress(
@@ -101,6 +108,9 @@ fn compile(options: &Options) -> Result<(), String> {
     let std_source = source::load_std(&errors);
 
     let mut parser = Parser::new(&source, &std_source, Rc::clone(&errors));
+    if options.command == Command::Test {
+        parser.include_tests();
+    }
     let name = il_path.file_stem().unwrap_or_default().to_string_lossy();
     let program =
         catch_unwind(AssertUnwindSafe(|| parser.gen_ast(&name))).unwrap_or_else(|payload| {
@@ -121,11 +131,14 @@ fn compile(options: &Options) -> Result<(), String> {
     check_unused(&program);
     report_errors(&program.errors, options.color);
     if options.command == Command::Check {
-        return Ok(());
+        return Ok(0);
     }
 
     // ファイルに出力
     let dependencies = dependencies(&program, &il);
+    if let Some(tests) = &program.tests {
+        return test(options, &il, &dependencies, tests);
+    }
     let mut emit = options.emit;
     let mut template = PathBuf::new();
     if emit == Emit::Exe {
@@ -142,14 +155,40 @@ fn compile(options: &Options) -> Result<(), String> {
     }
     dotnet::prepare(options, emit, &dependencies)?;
     if emit == Emit::Il {
-        return dotnet::write_il(&il, il_path);
+        dotnet::write_il(&il, il_path)?;
+        return Ok(0);
     }
     let ilasm = dotnet::find_ilasm()?;
     if emit == Emit::Exe {
-        dotnet::write_executable(&il, il_path, &ilasm, &template, &dependencies)
+        dotnet::write_executable(&il, il_path, &ilasm, &template, &dependencies)?;
     } else {
-        dotnet::write_dll(&il, il_path, &ilasm, &dependencies)
+        dotnet::write_dll(&il, il_path, &ilasm, &dependencies)?;
     }
+    Ok(0)
+}
+
+/// `tests`を実行して、終了コードを返す。プログラムは、一時的なディレクトリに出力する
+fn test(
+    options: &Options,
+    il: &Il,
+    dependencies: &Dependencies,
+    tests: &[TestFn],
+) -> Result<i32, String> {
+    if tests.is_empty() {
+        let message = format!("no function in `{}` has `#[test]`", options.input);
+        print_warning(&message, options.color);
+    }
+    let dir = TempDir::new(&env::temp_dir())?;
+    let name = options.il_path.file_name().unwrap_or_default();
+    let options = Options {
+        il_path: dir.path().join(name),
+        ..options.clone()
+    };
+    let il_path = &options.il_path;
+    dotnet::prepare(&options, Emit::Dll, dependencies)?;
+    dotnet::write_dll(il, il_path, &dotnet::find_ilasm()?, dependencies)?;
+    let is_passed = testing::run(il_path, tests, &options.filter, options.color)?;
+    Ok(if is_passed { 0 } else { FAILURE })
 }
 
 /// `pub`の付いた項目のドキュメントを、ディレクトリに書き込む

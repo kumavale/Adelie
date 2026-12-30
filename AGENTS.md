@@ -38,6 +38,8 @@ cargo run -- build --emit il --output target/ examples/fizzbuzz.ad
 3. `codegen/item.rs` processes each function: `analysis/flow` checks that the variables are initialized, `analysis/typing` infers and checks the types, `analysis/flow` checks that moved values are not used, `analysis/borrow` checks that values are not changed while they are borrowed or used by another thread, and `codegen` generates the IL (`codegen/il.rs`) from the instructions (`codegen/inst.rs`), including the calls of `drop` for the values that are not used anymore (`codegen/drops.rs`). If there are no errors, `analysis/unused.rs` checks that every variable is used.
 4. `dotnet` assembles the IL with ilasm, and `dotnet/apphost.rs` creates the executable file.
 
+The functions with `#[test]` are skipped by `syntax/parser/test.rs`, except in `adelie test`, where `testing.rs` runs each of them in its own process.
+
 `adelie doc` only reads the tokens of the files with `doc/extract.rs`, and writes the pages with `doc/render.rs`.
 
 The types of the .NET libraries are read from the assemblies by `dotnet/assembly.rs` and `dotnet/metadata.rs`, and converted to the types of Adelie by `program/library`.

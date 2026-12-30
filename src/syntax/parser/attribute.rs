@@ -6,6 +6,7 @@
 //! MetaItem :
 //!     IDENTIFIER `(` IDENTIFIER `=` STRING_LITERAL ( `,` IDENTIFIER `=` STRING_LITERAL ) * `)`
 //!   | `derive` `(` ( IDENTIFIER ( `,` IDENTIFIER ) * `,` ? ) ? `)`
+//!   | TestAttr
 //!   | `builtin`
 //!   | `hidden`
 //! Visibility :
@@ -40,16 +41,23 @@ pub fn parse_public_key_token(token: &str) -> Option<[u8; 8]> {
 
 impl<'a> Parser<'a> {
     pub(super) fn parse_item_with_attrs(&mut self) -> Option<Item<'a>> {
-        while self.is_std_item_attr("builtin") {
+        let (attrs, is_test) = loop {
+            while self.is_std_item_attr("builtin") {
+                self.skip_item();
+            }
+            if self.is_std_item_attr("hidden") {
+                self.parse_std_attr();
+            }
+            let mut attrs = vec![];
+            while self.eat(TokenKind::Pound) {
+                attrs.extend(self.parse_outer_attr());
+            }
+            let is_test = self.is_test(&attrs);
+            if !is_test || self.tests.is_some() {
+                break (attrs, is_test);
+            }
             self.skip_item();
-        }
-        if self.is_std_item_attr("hidden") {
-            self.parse_std_attr();
-        }
-        let mut attrs = vec![];
-        while self.eat(TokenKind::Pound) {
-            attrs.extend(self.parse_outer_attr());
-        }
+        };
         let vis_idx = self.idx;
         let vis = self.parse_visibility();
         let begin = self.idx;
@@ -109,6 +117,9 @@ impl<'a> Parser<'a> {
             return None;
         };
         let is_valid = self.errors.borrow().err_count() == err_count;
+        if is_test {
+            self.push_test(&attrs, &kind);
+        }
         for attr in &attrs {
             if let AttrItem::Derive(idx, traits) = &attr.item {
                 self.derive_traits(&kind, *idx, traits, is_valid);
@@ -305,6 +316,9 @@ impl<'a> Parser<'a> {
         self.expect(TokenKind::OpenDelim(Delimiter::Bracket));
         let begin = self.idx;
         let ident = self.expect_ident();
+        if ident == "test" {
+            return Some(self.parse_test_attr());
+        }
         // `#[lang(..)]`は、標準ライブラリだけで使う
         let is_lang = ident == "lang" && is_std(&self.current_mod);
         if !matches!(ident.as_str(), "derive" | "link") && !is_lang {

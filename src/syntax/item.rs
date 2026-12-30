@@ -26,7 +26,7 @@ impl Attribute {
             AttrItem::Delimited(n, _) /*| AttrItem::Eq(n, _)*/ => {
                 if n == name { Some(&self.item) } else { None }
             }
-            AttrItem::Derive(..) => None,
+            AttrItem::Derive(..) | AttrItem::Test(..) => None,
         }
     }
 
@@ -43,7 +43,7 @@ impl Attribute {
                 }
                 None
             }
-            AttrItem::Derive(..) => None,
+            AttrItem::Derive(..) | AttrItem::Test(..) => None,
         }
     }
 }
@@ -56,6 +56,8 @@ pub enum AttrItem {
     Delimited(String, Vec<(String, String)>),
     /// `#[derive(Copy, Eq)]`。`derive`のトークンの位置と、トレイトの名前とその位置
     Derive(usize, Vec<(String, usize)>),
+    /// `#[test]`か`#[test(panics = "..")]`。`test`のトークンの位置と、表示するはずの文
+    Test(usize, Option<String>),
     ///// Arguments of a key-value attribute: `#[attr = "value"]`.
     //Eq(String, String),
 }

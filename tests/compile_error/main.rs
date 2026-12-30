@@ -52,6 +52,7 @@ mod stored_reference;
 mod struct_fields;
 mod suggest;
 mod syntax;
+mod test_attr;
 mod traits;
 mod tuple;
 mod type_alias;
@@ -77,6 +78,12 @@ fn check(source: &str, expects: &[&str]) -> String {
 /// 複数のファイルの場合。`files`は、パスと内容の並び。`test.ad`をコンパイルする
 #[track_caller]
 fn check_files(files: &[(&str, &str)], expects: &[&str]) -> String {
+    check_command("build", files, expects)
+}
+
+/// `adelie {command}`の場合
+#[track_caller]
+fn check_command(command: &str, files: &[(&str, &str)], expects: &[&str]) -> String {
     // テストは並列に実行されるので、出力先を分ける
     let thread = std::thread::current();
     let dir = Path::new(env!("CARGO_TARGET_TMPDIR"))
@@ -91,7 +98,7 @@ fn check_files(files: &[(&str, &str)], expects: &[&str]) -> String {
     }
 
     let output = Command::new(env!("CARGO_BIN_EXE_adelie"))
-        .args(["build", "test.ad"])
+        .args([command, "test.ad"])
         .current_dir(&dir)
         .stdin(Stdio::null())
         .output()

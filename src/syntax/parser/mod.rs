@@ -15,6 +15,7 @@ mod pattern;
 mod register;
 mod scope;
 mod statement;
+mod test;
 mod traits;
 mod types;
 
@@ -40,6 +41,7 @@ use crate::syntax::item::Item;
 use crate::syntax::keyword::Keyword;
 use crate::syntax::parser::scope::{ItemBlock, OuterName};
 use crate::syntax::token::{Delimiter, LiteralKind, Token, TokenKind};
+use crate::testing::TestFn;
 use std::cell::RefCell;
 use std::collections::HashSet;
 use std::rc::Rc;
@@ -78,6 +80,8 @@ pub struct Parser<'a> {
     array_lens: Vec<(ArrayLen, Rc<Function<'a>>)>,
     /// エントリーポイントの`main`に書いた、戻り値の型
     main_rettype: &'a [Token],
+    /// `adelie test`では、見つけたテスト。それ以外では、テストをプログラムに含めないので`None`になる
+    tests: Option<Vec<TestFn>>,
     current_impl: Option<Impl<'a>>,
     current_class: Vec<String>,
     current_mod: Vec<String>, // `extern`の中の場合は`FOREIGN_MODULE`、`use`か関数があるブロックの中の場合は`block_name`を含む
@@ -187,6 +191,7 @@ impl<'a> Parser<'a> {
             used_outer_names: vec![],
             array_lens: vec![],
             main_rettype: &[],
+            tests: None,
             current_impl: None,
             current_class: vec![],
             current_mod: vec![],
@@ -215,6 +220,11 @@ impl<'a> Parser<'a> {
             depth: 0,
             height: 0,
         }
+    }
+
+    /// `#[test]`の付いたものも、プログラムに含める
+    pub fn include_tests(&mut self) {
+        self.tests = Some(vec![]);
     }
 
     /// 式の中の式のように、入れ子になる構文を解析する。再帰する時は、必ずこれを使う
@@ -299,6 +309,7 @@ impl<'a> Parser<'a> {
             evaluate_constants(&program, &std::mem::take(&mut self.array_lens));
         }
         program.check_traits(false);
+        program.tests = self.tests.take();
         self.check_main(&program);
         program.variables = std::mem::take(&mut self.variables);
         program.resource = self.embedder.finish();

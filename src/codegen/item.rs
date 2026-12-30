@@ -42,6 +42,7 @@ use crate::standard::{STD_MODULE, is_std};
 use crate::syntax::ast::{Access, Node, NodeKind};
 use crate::syntax::parser::attribute::parse_public_key_token;
 use crate::syntax::pattern::MatchKind;
+use crate::testing::{self, TestFn};
 use std::cell::RefCell;
 use std::collections::HashSet;
 use std::rc::Rc;
@@ -200,20 +201,12 @@ fn gen_namespace<'a>(
     }
 }
 
-/// `main`が`Result<(), E>`を返す場合のエントリーポイント。`main`を呼び出して、`Err`の場合はエラーを表示する
+/// `main`以外の関数が必要な場合の、エントリーポイント
 fn gen_entrypoint(program: &Program) -> Option<IlFunc> {
-    let main = program.main()?;
-    let args = main.rettype.get_type().type_args();
-    let [_, error] = &args[..] else {
-        return None;
+    let insts = match &program.tests {
+        Some(tests) => gen_tests(program, tests)?,
+        None => gen_fallible_main(program)?,
     };
-    let insts = within_function(program, &main, || {
-        let at = program.at(main.token);
-        push_il_call_runtime(at, program, "init_console", &[]).ok()?;
-        push_il_static(program, Inst::Call, &Callee::new(&main, None));
-        push_il_call_runtime(at, program, "finish_main", &[&error.get_type()]).ok()?;
-        Some(program.drain_il_insts())
-    })?;
     Some(IlFunc {
         // 名前には使えない文字を入れて、プログラムの関数と同じ名前にならないようにする
         name: "<main>".to_string(),
@@ -229,6 +222,57 @@ fn gen_entrypoint(program: &Program) -> Option<IlFunc> {
         insts,
         slots: vec![],
     })
+}
+
+/// `main`が`Result<(), E>`を返す場合は、`main`を呼び出して、`Err`の場合はエラーを表示する
+fn gen_fallible_main(program: &Program) -> Option<Vec<Inst>> {
+    let main = program.main()?;
+    let error = result_error(&main)?;
+    within_function(program, &main, || {
+        let at = program.at(main.token);
+        push_il_call_runtime(at, program, "init_console", &[]).ok()?;
+        push_il_static(program, Inst::Call, &Callee::new(&main, None));
+        push_il_call_runtime(at, program, "finish_main", &[&error]).ok()?;
+        Some(program.drain_il_insts())
+    })
+}
+
+/// `adelie test`では、プログラムの引数にした番号のテストを呼び出す
+fn gen_tests(program: &Program, tests: &[TestFn]) -> Option<Vec<Inst>> {
+    let mut insts = vec![];
+    for (i, test) in tests.iter().enumerate() {
+        let func = program.test_fn(test);
+        let error = result_error(&func);
+        insts.extend(within_function(program, &func, || {
+            let at = program.at(func.token);
+            let label = format!("IL_test{i}");
+            if i == 0 {
+                push_il_call_runtime(at, program, "init_console", &[]).ok()?;
+            }
+            program.push_il(Inst::LdcI4(i.try_into().ok()?));
+            push_il_call_runtime(at, program, "test::is_selected", &[]).ok()?;
+            program.push_il(Inst::Brfalse(label.clone()));
+            push_il_static(program, Inst::Call, &Callee::new(&func, None));
+            program.push_il(Inst::LdcI4(testing::PASSED));
+            if let Some(error) = &error {
+                push_il_call_runtime(at, program, "test::finish_result", &[error]).ok()?;
+            } else {
+                push_il_call_runtime(at, program, "test::finish", &[]).ok()?;
+            }
+            program.push_il_label(&label);
+            Some(program.drain_il_insts())
+        })?);
+    }
+    insts.push(Inst::Ret);
+    Some(insts)
+}
+
+/// `Result<(), E>`を返す関数の場合は、`E`の型
+fn result_error(func: &Function) -> Option<Type> {
+    match &func.rettype.get_type().type_args()[..] {
+        [_, error] => Some(error.get_type()),
+        _ => None,
+    }
 }
 
 /// 標準ライブラリのうち、使ったもの。それを生成する時に、さらに別のものを使うこともある
@@ -530,9 +574,8 @@ pub(super) fn gen_function(program: &Program, func: &Function, name: String) -> 
         .collect::<Vec<_>>();
 
     // 値を返す場合は、`gen_entrypoint`で作る関数がエントリーポイントになる
-    let is_entrypoint = program
-        .main()
-        .is_some_and(|main| std::ptr::addr_eq(&*main, func))
+    let is_entrypoint = program.tests.is_none()
+        && (program.main()).is_some_and(|main| std::ptr::addr_eq(&*main, func))
         && func.rettype.is_type(&Type::Unit);
 
     begin_function(program);

@@ -11,12 +11,15 @@ The compiler of the Adelie programming language
 
 Usage: adelie build [OPTIONS] <FILE>
        adelie run [OPTIONS] <FILE> [ARGS]...
+       adelie test [OPTIONS] <FILE> [FILTER]
        adelie check [OPTIONS] <FILE>
        adelie doc [OPTIONS] <FILE>
 
 Commands:
   build  Compile the program
   run    Compile the program and run it. The arguments after <FILE> are passed to the program
+  test   Compile the program and run the functions with `#[test]`. If <FILTER> is specified, only
+         the ones whose names contain it are run
   check  Report the errors without writing any files
   doc    Write the docs of the `pub` items in Markdown, which mdBook converts to HTML
 
@@ -43,6 +46,7 @@ type Result<T> = std::result::Result<T, String>;
 pub enum Command {
     Build,
     Run,
+    Test,
     Check,
     Doc,
 }
@@ -52,6 +56,7 @@ impl Command {
         match name {
             "build" => Some(Command::Build),
             "run" => Some(Command::Run),
+            "test" => Some(Command::Test),
             "check" => Some(Command::Check),
             "doc" => Some(Command::Doc),
             _ => None,
@@ -70,7 +75,7 @@ pub enum Emit {
     Il,
 }
 
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Options {
     pub command: Command,
     /// 最初のファイル
@@ -82,8 +87,10 @@ pub struct Options {
     /// メッセージに色を付けるか
     pub color: bool,
     pub quiet: bool,
-    /// 実行するプログラムに渡す引数
+    /// `run`で、実行するプログラムに渡す引数
     pub args: Vec<OsString>,
+    /// `test`で実行するテストの、名前に含まれる文字列
+    pub filter: String,
 }
 
 /// `doc`の設定
@@ -111,6 +118,7 @@ pub fn parse(args: impl IntoIterator<Item = OsString>) -> Result<Action> {
     let mut args = args.into_iter();
     let (mut command, mut input) = (None, None::<String>);
     let (mut output, mut emit, mut color, mut quiet) = (None, None, None, false);
+    let mut filter = None;
 
     // `run`では、ファイルより後ろの引数は、全てプログラムに渡す
     while !(command == Some(Command::Run) && input.is_some()) {
@@ -166,6 +174,14 @@ pub fn parse(args: impl IntoIterator<Item = OsString>) -> Result<Action> {
                 None => return Err(format!("unknown command `{arg}`")),
             },
             _ if input.is_none() => input = Some(remove_verbatim_prefix(&arg).to_string()),
+            _ if command == Some(Command::Test) => {
+                if filter.is_some() {
+                    return Err(format!(
+                        "unexpected argument `{arg}`: only one filter can be specified"
+                    ));
+                }
+                filter = Some(arg.clone());
+            }
             _ => {
                 return Err(format!(
                     "unexpected argument `{arg}`: only the first file of the program can be specified"
@@ -179,9 +195,11 @@ pub fn parse(args: impl IntoIterator<Item = OsString>) -> Result<Action> {
 
     let command = command.ok_or("no command is specified")?;
     let input = input.ok_or("no file is specified")?;
-    if command == Command::Check && output.is_some() {
+    let writes_files = !matches!(command, Command::Check | Command::Test);
+    if output.is_some() && !writes_files {
         return Err(
-            "`--output` cannot be used with `check`, which does not write any files".to_string(),
+            "`--output` cannot be used with `check` and `test`, which do not write any files"
+                .to_string(),
         );
     }
     if command != Command::Build && emit.is_some() {
@@ -196,7 +214,7 @@ pub fn parse(args: impl IntoIterator<Item = OsString>) -> Result<Action> {
             quiet,
         }));
     }
-    // `run`は、`dotnet`コマンドで実行する
+    // `run`と`test`は、`dotnet`コマンドで実行する
     let emit = emit.unwrap_or(if command == Command::Build {
         Emit::Exe
     } else {
@@ -215,6 +233,7 @@ pub fn parse(args: impl IntoIterator<Item = OsString>) -> Result<Action> {
             .filter(|(i, arg)| !(*i == 0 && arg == "--"))
             .map(|(_, arg)| arg)
             .collect(),
+        filter: filter.unwrap_or_default(),
     }))
 }
 
@@ -324,6 +343,16 @@ mod tests {
         );
         // コマンドの後ろは、ファイルの名前になる
         assert_eq!(options(&["run", "check"]).input, "check");
+    }
+
+    #[test]
+    fn test() {
+        assert_eq!(options(&["test", "main.ad"]).filter, "");
+        let filtered = options(&["test", "main.ad", "a::b", "-q"]);
+        assert_eq!((filtered.filter.as_str(), filtered.quiet), ("a::b", true));
+        assert!(parse(&["test", "main.ad", "a", "b"]).is_err());
+        assert!(parse(&["test", "main.ad", "-o", "a"]).is_err());
+        assert!(parse(&["test"]).is_err());
     }
 
     #[test]
@@ -441,7 +470,7 @@ mod tests {
         );
         check(
             &["check", "main.ad", "-o", "app.dll"],
-            "`--output` cannot be used with `check`, which does not write any files",
+            "`--output` cannot be used with `check` and `test`, which do not write any files",
         );
     }
 }
