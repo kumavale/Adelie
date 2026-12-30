@@ -65,6 +65,7 @@ e2e_tests! {
     derive,
     disposable,
     dotnet_object,
+    downcast,
     drop,
     drop_containers,
     drop_exception,

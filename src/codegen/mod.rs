@@ -6,6 +6,7 @@ mod call;
 mod check;
 pub mod constant;
 mod control;
+mod downcast;
 pub mod drops;
 mod dyn_trait;
 mod equality;

@@ -1,5 +1,6 @@
 // 値が1つしかない`()`型
 
+use std::any::downcast;
 use std::cmp::Ordering;
 use std::exception::catch;
 use std::sync::AtomicI32;
@@ -395,24 +396,24 @@ fn delegates() {
     // `System.Object`などに変換する
     let action: Action<i32> = show_number;
     let object = action as Object;
-    (object as fn(i32))(12);
-    let both = Delegate::Combine(show, show) as fn(i32);
+    downcast::<fn(i32)>(object).unwrap()(12);
+    let both = downcast::<fn(i32)>(Delegate::Combine(show, show)).unwrap();
     both(13);
     Console::WriteLine(());
-    assert_eq!(() as Object as (), ());
+    assert_eq!(downcast::<()>(()), Some(()));
 }
 
-fn call_action<T: Copy>(action: Object, x: T) { (action as Action<T>)(x); }
+fn call_action(action: Object, x: i32) { downcast::<Action<i32>>(action).unwrap()(x); }
 
-/// .NETが作った`System.Action`を、`as`で変換する
+/// .NETが作った`System.Action`を、`downcast`で変換する
 fn foreign_actions() {
     let list = ArrayList();
     let create = |ty: string, name: string| Delegate::CreateDelegate(Type::GetType(ty), list, name);
     list.Add("a");
-    let clear = create("System.Action", "Clear") as Action;
+    let clear = downcast::<Action>(create("System.Action", "Clear")).unwrap();
     clear();
     assert_eq!(0, list.get_Count());
-    let insert = create("System.Action`2[System.Int32,System.Object]", "Insert") as fn(i32, Object);
+    let insert = downcast::<fn(i32, Object)>(create("System.Action`2[System.Int32,System.Object]", "Insert")).unwrap();
     insert(0, "b");
     insert(0, "c");
     assert_eq!("c", list.get_Item(0).ToString());
@@ -426,14 +427,13 @@ fn foreign_actions() {
     // 組み合わせたデリゲートは、全て呼び出す
     let both = Delegate::Combine(remove, create("System.Action`1[System.Int32]", "set_Capacity"));
     list.Add("d");
-    (both as Action<i32>)(1);
+    downcast::<Action<i32>>(both).unwrap()(1);
     assert_eq!((14, 1, 1), (sum, list.get_Count(), list.get_Capacity()));
 
     let table = Hashtable();
-    let missing = table.get_Item("missing") as Action;
-    assert!(Object::ReferenceEquals(missing, table.get_Item("missing")));
-    let result = catch(|| { ("text" as Object as Action)(); });
-    assert_eq!("InvalidCastException", result.unwrap_err().GetType().get_Name());
+    assert!(downcast::<Action>(table.get_Item("missing")).is_none());
+    assert!(downcast::<Action>("text").is_none());
+    assert!(downcast::<Action>(remove).is_none());
 }
 
 fn main() {

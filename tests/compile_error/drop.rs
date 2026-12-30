@@ -362,12 +362,6 @@ fn foreign_type_params() {
             "pass a value of type `Self` to .NET".to_string(),
             "test.ad:2:10\n",
         ),
-        (
-            "fn f<T>(o: System::Object) -> T {\no as T }".to_string(),
-            "T",
-            "take a value of type `T` out of a .NET object".to_string(),
-            "test.ad:2:1\n",
-        ),
     ] {
         check(
             &format!("{func} fn main() {{}}"),

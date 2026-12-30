@@ -1,3 +1,4 @@
+use std::any::downcast;
 use std::cmp::Ordering;
 use std::ops::{Add, Range};
 use System::Collections::Generic::Dictionary;
@@ -288,7 +289,7 @@ fn dotnet() {
     assert_eq!(5, Math::Max(3u8, 5));
     let object = 5u8 as Object;
     assert_eq!("Byte", object.GetType().get_Name());
-    assert_eq!(6, object as u8 + 1);
+    assert_eq!(6, downcast::<u8>(object).unwrap() + 1);
     let map = Dictionary::<u8, u64>();
     map.Add(1, 2);
     assert_eq!(2, map.get_Item(1));

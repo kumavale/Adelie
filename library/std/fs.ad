@@ -43,6 +43,7 @@
 //! }
 //! ```
 
+use crate::any::downcast;
 use crate::exception::catch;
 use crate::io::{self, Error, ErrorKind};
 use crate::path;
@@ -249,7 +250,7 @@ pub fn metadata(path: string) -> Result<Metadata, Error> {
         // リンクの場合は、リンク自体ではなく、その先を調べる
         if let Some(target) = rt::non_null(info.ResolveLinkTarget(true)) { info = target; }
         if !info.get_Exists() { return None; }
-        let size = if is_dir { 0 } else { (info as FileInfo).get_Length() };
+        let size = downcast::<FileInfo>(info).map_or(0, |file| file.get_Length());
         Some(Metadata { size, modified: DateTimeOffset(info.get_LastWriteTimeUtc()), is_dir })
     })?;
     metadata.ok_or(not_found(path))

@@ -4,15 +4,16 @@ use crate::codegen::builtin::push_il_location;
 use crate::codegen::call::{
     check_foreign, push_il_call_runtime, push_il_new_owned, push_il_owned_content, push_il_trait_fn,
 };
-use crate::codegen::check::{check_dropped, check_duplicated, push_il_checked};
+use crate::codegen::check::push_il_checked;
 use crate::codegen::control::gen_il_condition;
+use crate::codegen::downcast::check_downcast;
 use crate::codegen::drops::Operands;
 use crate::codegen::field::gen_il_assign_field;
 use crate::codegen::inst::{IlField, IlMethod, Inst};
 use crate::codegen::reference::{
     common_slice, push_il_compared, push_il_new_ref, push_il_share, push_il_shared, target_of,
 };
-use crate::codegen::unit::{push_il_cast_to_fn, push_il_drop_unit};
+use crate::codegen::unit::push_il_drop_unit;
 use crate::codegen::variable::{Target, gen_il_store, gen_il_store_element, push_il_load_indirect};
 use crate::codegen::{gen_il, gen_il_operand, gen_il_read, gen_il_receiver, label_seq};
 use crate::error::{Location, Result, e0000, e0012, e0020, e0021, e0022, e0023, e0024, list};
@@ -88,8 +89,12 @@ pub(super) fn gen_il_cast(
         let Type::Owned(old_class) = &old_type else {
             return Ok(new_type);
         };
+        let (from, to) = (old_class.get_type(), class.get_type());
+        if is_narrowing(p, &from, &to) {
+            return report_narrowing(p, token, &old_type, &owned_type);
+        }
         push_il_owned_content(p, &old_type);
-        let Some(inst) = foreign_cast_inst(p, &old_class.get_type(), &class.get_type()) else {
+        let Some(inst) = foreign_cast_inst(p, &from, &to) else {
             e0020(p.at(token), &owned_type);
             return Err(());
         };
@@ -101,8 +106,9 @@ pub(super) fn gen_il_cast(
     if old_type == Type::Never {
         return Ok(new_type);
     }
-    if let Type::Owned(class) = &old_type {
-        push_il_owned_content(p, &old_type);
+    let given_type = old_type.clone();
+    if let Type::Owned(class) = &given_type {
+        push_il_owned_content(p, &given_type);
         old_type = class.get_type();
     }
     if new_type.get_type().has_unknown() {
@@ -111,27 +117,11 @@ pub(super) fn gen_il_cast(
     }
     if let Some(inst) = foreign_cast_inst(p, &old_type, &new_type.get_type()) {
         check_foreign(p, token, &old_type, &new_type.get_type());
-        if matches!(inst, Inst::UnboxAny(_)) {
-            check_unboxed(p, token, &new_type.get_type());
-            if new_type.get_type().has_sent_fn() {
-                e0020(p.at(token), &new_type.get_type());
-                p.at(token)
-                    .help("the closure may change the variables that it uses. Cast it as `fn()`");
-                return Err(());
-            }
-        }
-        match new_type.get_type() {
-            Type::Fn(_, params, rettype)
-                if rettype.is_type(&Type::Unit)
-                    && matches!(inst, Inst::UnboxAny(_))
-                    && new_type.get_type().delegate_name().is_some() =>
-            {
-                push_il_cast_to_fn(p, &params)
-            }
-            _ => p.push_il(inst),
-        }
-        push_il_drop_unit(p, &new_type);
+        p.push_il(inst);
         return Ok(new_type);
+    }
+    if is_narrowing(p, &old_type, &new_type.get_type()) {
+        return report_narrowing(p, token, &given_type, &new_type.get_type());
     }
     if matches!(old_type, Type::Fn(..)) && new_type.get_type().accepts(&old_type) {
         return Ok(new_type);
@@ -218,22 +208,23 @@ fn is_native(ty: &Type) -> bool {
     matches!(ty.il_keyword(), Some("native int" | "native uint"))
 }
 
-/// .NETのオブジェクトから取り出した値は複製なので、後始末をすると、元の値の後始末と重なってしまう
-fn check_unboxed(p: &Program, token: &[Token], ty: &Type) {
-    let action = format!("take a value of type `{ty}` out of a .NET object");
-    let help = "keep the value in a variable or a `Vec` instead of a .NET object";
-    let reason = |method: &str| format!("its `{method}` would be called more than once");
-    if check_dropped(p.at(token), p, ty, &action, reason, help).is_err() {
-        return;
-    }
-    let help = match ty {
-        Type::Vec(item) if p.implements(&item.get_type(), StdTrait::Copy) => format!(
-            "copy the items with `System::Linq::Enumerable::ToList(object as System::Collections::Generic::IEnumerable<{}>)`",
-            item.get_type()
-        ),
-        _ => help.to_string(),
+/// `from`型の値が、実行するまで分からない型なので、`to`型に変換できないことを報告する
+fn report_narrowing(p: &Program, token: &[Token], from: &Type, to: &Type) -> Result<RRType> {
+    let target = match to {
+        Type::Owned(class) => &class.get_type(),
+        _ => to,
     };
-    let _ = check_duplicated(p.at(token), p, ty, &action, &help);
+    // 所有している値は、`Object`を受け取る関数にそのまま渡せない
+    let value = match from {
+        Type::Owned(_) => "x as System::Object",
+        _ => "x",
+    };
+    check_downcast(p.at(token), p, target)?;
+    e0020(p.at(token), to);
+    p.at(token).help(&format!(
+        "the value of type `{from}` may be of another type. Use `std::any::downcast::<{target}>({value})`, which returns `None` in that case"
+    ));
+    Err(())
 }
 
 /// .NETの型から、または.NETの型に変換する命令。変換できない場合は`None`
@@ -249,20 +240,26 @@ fn foreign_cast_inst(p: &Program, from: &Type, to: &Type) -> Option<Inst> {
             repr.conv_inst()
         });
     }
-    let is_reference =
-        |ty: &Type| matches!(ty, Type::Class(kind, Some(_), ..) if *kind != ClassKind::Struct);
-    if is_reference(to) && p.conversion(from, to).is_some() {
+    if is_foreign_reference(to) && p.conversion(from, to).is_some() {
         return Some(if from.may_be_valuetype() {
             Inst::Box(from.to_ilstr())
         } else {
             Inst::Nop
         });
     }
-    if is_reference(from) && p.conversion(to, from).is_some() {
-        // 実行時に、`to`型の値かどうかを検査する
-        return Some(Inst::UnboxAny(to.to_ilstr()));
-    }
     None
+}
+
+/// .NETのクラスかインターフェイスか
+fn is_foreign_reference(ty: &Type) -> bool {
+    matches!(ty, Type::Class(kind, Some(_), ..) if *kind != ClassKind::Struct)
+}
+
+/// `foreign_cast_inst`で変換できない`from`型の値が、実行時には`to`型の値になっている場合があるか
+fn is_narrowing(p: &Program, from: &Type, to: &Type) -> bool {
+    is_foreign_reference(from)
+        && p.conversion(to, from).is_some()
+        && p.conversion(from, to).is_none()
 }
 
 const DEREF_HELP: &str = "add `*` to use the value that the reference points to";

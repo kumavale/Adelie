@@ -108,7 +108,8 @@ pub mod assert {
 
     pub fn objects_with_debug<T: Debug>(left: Object, right: Object, is_eq: bool, location: string) {
         if Object::Equals(left, right) != is_eq {
-            fail(debug(left as T, false, -1), debug(right as T, false, -1), is_eq, location);
+            let (left, right) = (super::from_object::<T>(left), super::from_object::<T>(right));
+            fail(debug(left, false, -1), debug(right, false, -1), is_eq, location);
         }
     }
 
@@ -152,6 +153,12 @@ pub fn into_object<T>(value: T) -> System::Object;
 
 /// `into_object`で入れた値を取り出す。同じものから、2回取り出してはならない。本体は、`std.il`にある
 pub fn from_object<T>(object: System::Object) -> T;
+
+/// `object`を`T`型に変換できると、.NETが判断するか。`null`の場合は、`false`を返す。本体は、`std.il`にある
+pub fn is_object_of<T>(object: System::Object) -> bool;
+
+/// `T`型の、.NETでの型。本体は、`std.il`にある
+pub fn type_of<T>() -> System::Type;
 
 /// `Box`を`into_object`に渡した結果の、中の値への参照。同時に2つ使わないように、呼び出す側で確かめること。
 /// 本体は、`std.il`にある

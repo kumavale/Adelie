@@ -1,3 +1,4 @@
+use std::any::downcast;
 use System::Drawing::{Color, Point, Size};
 use System::Threading::{ApartmentState, Thread};
 use System::Windows::Forms::*;
@@ -23,7 +24,7 @@ fn main() {
     button.add_MouseClick(|sender, e| { clicked += e.get_X(); });
     button.add_TextChanged(|sender, e| {
         clicked += 1;
-        (sender as Button).set_BackColor(Color::get_Red());
+        downcast::<Shared<Button>>(sender).unwrap().set_BackColor(Color::get_Red());
     });
     button.set_Text("changed");
     assert_eq!(1, clicked);
@@ -50,7 +51,7 @@ fn nested() {
                 Location: Point(0, 20),
                 Controls: [
                     Button { Text: "a", Click: || clicked.push("a") },
-                    Button { Text: "b", Click: |sender, _| clicked.push((sender as Button).get_Text()) },
+                    Button { Text: "b", Click: |sender, _| clicked.push(downcast::<Shared<Button>>(sender).unwrap().get_Text()) },
                 ],
             },
         ],
@@ -60,7 +61,8 @@ fn nested() {
     let buttons = form.get_Controls().get_Item(1).get_Controls();
     assert_eq!(20, form.get_Controls().get_Item(1).get_Top());
     // 表示していないフォームのボタンは押せないので、取り出してから押す
-    for button in [buttons.get_Item(1) as Button, buttons.get_Item(0) as Button] {
+    for button in [buttons.get_Item(1), buttons.get_Item(0)] {
+        let button = downcast::<Shared<Button>>(button).unwrap();
         buttons.Remove(button);
         button.PerformClick();
     }

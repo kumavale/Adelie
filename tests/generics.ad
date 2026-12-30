@@ -134,7 +134,8 @@ fn references() {
 
 fn describe<T>(x: T) -> string { x.ToString() + ":" + x.GetType().get_Name() }
 fn equals<T: Copy>(a: &T, b: T) -> bool { a.Equals(b) }
-fn cast<T: Copy>(x: System::Object) -> T { x as T }
+/// 型引数の型かどうかは、実行時に正しく調べられるとは限らないので、調べる関数を受け取る
+fn cast<T>(x: System::Object, f: fn(System::Object) -> Option<T>) -> T { f(x).unwrap() }
 
 // どの型の値でも、`System.Object`のメソッドを使える
 fn object_methods() {
@@ -143,8 +144,8 @@ fn object_methods() {
     assert_eq!("Green:Color", describe(Color::Green));
     assert!(equals(&1, 1));
     assert!(!equals(&"a", "b"));
-    assert_eq!(5, cast::<i32>(5));
-    assert_eq!("a", cast::<string>("a"));
+    assert_eq!(5, cast(5, std::any::downcast::<i32>));
+    assert_eq!("a", cast("a", std::any::downcast::<string>));
 }
 
 fn map<T, U>(v: &Vec<T>, f: fn(&T) -> U) -> Vec<U> {

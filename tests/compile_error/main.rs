@@ -12,6 +12,7 @@ mod definitions;
 mod derive;
 mod disposable;
 mod dotnet_object;
+mod downcast;
 mod drop;
 mod dyn_trait;
 mod enum_fields;

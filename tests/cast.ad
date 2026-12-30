@@ -1,3 +1,4 @@
+use std::any::downcast;
 use System::Collections::Generic::IEnumerable;
 
 enum Color { Red, Green }
@@ -13,14 +14,14 @@ fn copied() {
     assert_eq!(1.5, n as i32 as f64 + n - 1.0);
     let f = |x: i32| x + 1;
     let object = f as System::Object;
-    assert_eq!(5, f(1) + (object as fn(i32) -> i32)(2));
+    assert_eq!(5, f(1) + downcast::<fn(i32) -> i32>(object).unwrap()(2));
 }
 
 /// コピーできない値は移動する
 fn moved() {
     let point = Point { x: 3 };
     let object = point as System::Object;
-    assert_eq!(3, (object as Point).x);
+    assert_eq!(3, downcast::<Point>(object).unwrap().x);
     let mut v = Vec::new();
     v.push(4);
     let mut sum = 0;

@@ -318,8 +318,8 @@ fn function_types() {
     check_one(
         "let f = (|| {}) as System::Object; f as fn() + Send;",
         &[
-            "error[E0020]: cannot cast as `fn() + Send`",
-            "help: the closure may change the variables that it uses. Cast it as `fn()`",
+            "cannot take a value of type `fn() + Send` out of a .NET object, because the closure may change the variables that it uses",
+            "help: write the type without `Send`",
         ],
     );
     check_one(

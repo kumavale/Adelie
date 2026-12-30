@@ -50,7 +50,7 @@ impl<T: Clone> Clone for [T; _] {
             i += 1;
         }
         // 同じ長さの配列を作って、複製した値を移動する。元の値の後始末は、`self`の所有者が行う
-        let cloned = self.Clone() as [T; _];
+        let cloned: [T; _] = rt::from_object(self.Clone());
         items.CopyTo(&cloned);
         rt::vec::keep(&mut items, 0, 0);
         cloned

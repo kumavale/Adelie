@@ -79,6 +79,7 @@
 //! }
 //! ```
 
+use crate::any::downcast;
 use crate::exception::catch;
 use crate::io::{self, Error, ErrorKind};
 use crate::time::Duration;
@@ -471,18 +472,17 @@ fn run<T>(f: fn() -> T) -> Result<T, Error> {
 }
 
 fn from_exception(exception: System::Exception) -> Error {
-    // `SocketException`を継承した型の場合もある
-    let kind = match catch(|| (exception as SocketException).get_SocketErrorCode()) {
-        Ok(SocketError::ConnectionRefused) => ErrorKind::ConnectionRefused,
-        Ok(SocketError::ConnectionReset | SocketError::ConnectionAborted | SocketError::NotConnected | SocketError::Shutdown) => ErrorKind::ConnectionReset,
-        Ok(SocketError::TimedOut) => ErrorKind::TimedOut,
-        Ok(SocketError::AddressAlreadyInUse) => ErrorKind::AddrInUse,
-        Ok(SocketError::AddressNotAvailable) => ErrorKind::InvalidInput,
-        Ok(SocketError::AccessDenied) => ErrorKind::PermissionDenied,
-        Ok(SocketError::HostNotFound | SocketError::NoData | SocketError::TryAgain) => ErrorKind::NotFound,
-        Ok(SocketError::MessageSize) => ErrorKind::TooLarge,
-        Ok(_) => ErrorKind::Other,
-        Err(_) => match exception.GetType().get_FullName() {
+    let kind = match downcast::<SocketException>(exception).map(|error| error.get_SocketErrorCode()) {
+        Some(SocketError::ConnectionRefused) => ErrorKind::ConnectionRefused,
+        Some(SocketError::ConnectionReset | SocketError::ConnectionAborted | SocketError::NotConnected | SocketError::Shutdown) => ErrorKind::ConnectionReset,
+        Some(SocketError::TimedOut) => ErrorKind::TimedOut,
+        Some(SocketError::AddressAlreadyInUse) => ErrorKind::AddrInUse,
+        Some(SocketError::AddressNotAvailable) => ErrorKind::InvalidInput,
+        Some(SocketError::AccessDenied) => ErrorKind::PermissionDenied,
+        Some(SocketError::HostNotFound | SocketError::NoData | SocketError::TryAgain) => ErrorKind::NotFound,
+        Some(SocketError::MessageSize) => ErrorKind::TooLarge,
+        Some(_) => ErrorKind::Other,
+        None => match exception.GetType().get_FullName() {
             "System.OperationCanceledException" | "System.Threading.Tasks.TaskCanceledException" => return Error::new(ErrorKind::TimedOut, "The operation timed out."),
             // `write`に失敗して、接続を切った後
             "System.ObjectDisposedException" => return Error::new(ErrorKind::ConnectionReset, "The connection is closed."),

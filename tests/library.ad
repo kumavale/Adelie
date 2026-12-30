@@ -113,10 +113,10 @@ fn structs() {
 fn casts() {
     let object = 5 as System::Object;
     assert_eq!("5", object.ToString());
-    assert_eq!(6, object as i32 + 1);
+    assert_eq!(6, std::any::downcast::<i32>(object).unwrap() + 1);
     let error = System::ArgumentException("message");
     assert_eq!("message", (error as System::Exception).get_Message());
-    assert_eq!("message", (error as System::Object as System::Exception).get_Message());
+    assert_eq!("message", std::any::downcast::<System::Exception>(error).unwrap().get_Message());
     assert_eq!("Wednesday", (3 as DayOfWeek).ToString());
 
     // .NETの数値の型は、言語の型と同じになる

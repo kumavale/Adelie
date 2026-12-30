@@ -1,0 +1,84 @@
+//! Finding out the actual type of a .NET object.
+//!
+//! A variable whose type is `System::Object` or a base class, such as `System::Exception`, can refer to a value of
+//! various types. [`downcast`](any.md#downcast) converts it to the actual type.
+//!
+//! It is only needed when you use the [.NET libraries](../syntax/dotnet-library.html#converting-types) directly. To
+//! handle several types in one variable, use an [`enum`](../syntax/data-types.html#enum-types) or
+//! [`dyn`](../syntax/trait.html#dyn-types).
+
+use crate::rt;
+use System::Type;
+
+/// Returns `value` as a value of the type `T`, or `None` if it is not of the type.
+///
+/// ```rust
+/// use std::any::downcast;
+/// use System::Object;
+///
+/// fn describe(value: Object) -> string {
+///     if let Some(number) = downcast::<i32>(value) {
+///         format!("a number {number}")
+///     } else if let Some(text) = downcast::<string>(value) {
+///         format!("a text {text}")
+///     } else {
+///         "something else"
+///     }
+/// }
+///
+/// fn main() {
+///     println!(describe(42)); // a number 42
+///     println!(describe("a")); // a text a
+///     println!(describe(1.5)); // something else
+/// }
+/// ```
+///
+/// It can also find out what kind of exception [`catch`](exception.md#catch) returned.
+///
+/// ```rust
+/// use std::any::downcast;
+/// use std::exception::catch;
+/// use System::ArgumentOutOfRangeException;
+///
+/// fn main() {
+///     let error = catch(|| "abc".Substring(5)).unwrap_err();
+///     if let Some(error) = downcast::<ArgumentOutOfRangeException>(error) {
+///         println!(error.get_ParamName()); // startIndex
+///     }
+/// }
+/// ```
+///
+/// - A value of a class is also a value of its base classes and its interfaces
+/// - The numbers are not converted. If `value` is `u8`, it is not a value of the type `i32`
+/// - The parameters and the result of a closure must have the same types as the ones of `T`
+/// - The result does not own the object. Write [`Shared<T>`](shared.md#shared) for a class that implements
+///   `IDisposable`
+/// - `T` must be a concrete type, instead of a generic parameter
+pub fn downcast<T: Copy>(value: System::Object) -> Option<T> {
+    if !rt::is_object_of::<T>(value) || !is_exact(value.GetType(), rt::type_of::<T>()) { return None; }
+    Some(rt::from_object(value))
+}
+
+/// .NETが`from`型から`to`型に変換できると判断した時に、値の型が変わらないか。
+/// .NETは、`i32`の配列を、`u32`や`enum`の配列としても扱うので、そのままでは、存在しない列挙子の値などを取り出せてしまう
+fn is_exact(from: Type, to: Type) -> bool {
+    if from.Equals(to) { return true; }
+    if to.get_IsArray() { return is_exact_item(from.GetElementType(), to.GetElementType()); }
+    if !to.get_IsGenericType() { return true; }
+    // クラスの型引数は、継承元のクラスに変換しても変わらないが、デリゲートの型引数は変わる
+    if !to.get_IsInterface() { return !to.IsSubclassOf(rt::type_of::<System::Delegate>()); }
+    is_exact_interface(from, to) || from.GetInterfaces().iter().any(|interface| is_exact_interface(interface, to))
+}
+
+/// 型引数の他は同じインターフェイスで、型引数の値の型も変わらないか
+fn is_exact_interface(from: Type, to: Type) -> bool {
+    if from.Equals(to) { return true; }
+    if !from.get_IsGenericType() || !from.GetGenericTypeDefinition().Equals(to.GetGenericTypeDefinition()) { return false; }
+    if !to.IsAssignableFrom(from) { return false; }
+    let items = from.GetGenericArguments();
+    items.iter().zip(to.GetGenericArguments().iter()).all(|(from, to)| is_exact_item(from, to))
+}
+
+fn is_exact_item(from: Type, to: Type) -> bool {
+    from.Equals(to) || to.IsAssignableFrom(from) && is_exact(from, to)
+}
