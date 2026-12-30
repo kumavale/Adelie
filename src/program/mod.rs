@@ -47,6 +47,7 @@ use crate::program::types::{FnKind, RRType, Type};
 use crate::standard::{STD_MODULE, is_std};
 use crate::syntax::item::Attribute;
 use crate::syntax::token::Token;
+use crate::testing::TestFn;
 use std::cell::{Cell, OnceCell, RefCell};
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -100,6 +101,8 @@ pub struct Program<'a> {
     /// 生成中の関数の命令
     il_insts: RefCell<Vec<Inst>>,
     pub references: Vec<Attribute>,
+    /// `adelie test`で実行する関数。それ以外では`None`になる
+    pub tests: Option<Vec<TestFn>>,
     /// 型検査とコード生成をしているモジュール
     pub current_mod: RefCell<Vec<String>>,
     /// 生成中の式より前に積んで、スタックに残っている値の数
@@ -197,6 +200,7 @@ impl<'a> Program<'a> {
             errors,
             il_insts: RefCell::new(vec![]),
             references: vec![],
+            tests: None,
             current_mod: RefCell::new(vec![]),
             stacked: Cell::new(0),
             loops: RefCell::new(vec![]),
@@ -343,6 +347,13 @@ impl<'a> Program<'a> {
     /// エントリーポイントになる関数。メソッドやモジュールの中の`main`は、普通の関数になる
     pub fn main(&self) -> Option<Rc<Function<'a>>> {
         self.namespace.borrow().find_fn("main")
+    }
+
+    pub fn test_fn(&self, test: &TestFn) -> Rc<Function<'a>> {
+        let module = (test.path.iter()).fold(Rc::clone(&self.namespace), |module, name| {
+            module.borrow().find_child(name).unwrap()
+        });
+        module.borrow().find_fn(&test.name).unwrap()
     }
 
     /// 演算子とマクロを展開したコードなどが使う、標準ライブラリの関数。`path`は、`rt`の中でのパス

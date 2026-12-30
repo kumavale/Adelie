@@ -31,9 +31,9 @@ You can write the name of the parameter before an argument. It makes the meaning
 
 ```rust
 fn main() {
-    println!(area(width: 30, height: 50));  // 1500
-    println!(area(height: 50, width: 30));  // 1500
-    println!(area(30, height: 50));         // 1500
+    println!(area(width: 30, height: 50)); // 1500
+    println!(area(height: 50, width: 30)); // 1500
+    println!(area(30, height: 50));        // 1500
 }
 fn area(width: i32, height: i32) -> i32 {
     width * height
@@ -50,9 +50,9 @@ If you write `=` and a value after the type of a parameter, the argument can be 
 
 ```rust
 fn main() {
-    println!(greet("Alice"));                // Hello, Alice!
-    println!(greet("Bob", "Good morning"));  // Good morning, Bob!
-    println!(greet("Carol", mark: "?"));     // Hello, Carol?
+    println!(greet("Alice"));               // Hello, Alice!
+    println!(greet("Bob", "Good morning")); // Good morning, Bob!
+    println!(greet("Carol", mark: "?"));    // Hello, Carol?
 }
 fn greet(name: string, greeting: string = "Hello", mark: string = "!") -> string {
     format!("{greeting}, {name}{mark}")
@@ -69,8 +69,8 @@ If the value depends on another argument or has to be calculated, receive an `Op
 
 ```rust
 fn main() {
-    println!(area(30));                    // 900
-    println!(area(30, height: Some(50)));  // 1500
+    println!(area(30));                   // 900
+    println!(area(30, height: Some(50))); // 1500
 }
 fn area(width: i32, height: Option<i32> = None) -> i32 {
     width * height.unwrap_or(width)
@@ -110,8 +110,8 @@ A function receives any number of values if you write `...` before the type of t
 
 ```rust
 fn main() {
-    println!(sum());         // 0
-    println!(sum(1, 2, 3));  // 6
+    println!(sum());        // 0
+    println!(sum(1, 2, 3)); // 6
 
     show("fruits", "apple", "orange");
 }
@@ -123,7 +123,7 @@ fn sum(values: ...i32) -> i32 {
     total
 }
 fn show(title: string, items: ...string) {
-    println!("{title}: {items.len()}");  // fruits: 2
+    println!("{title}: {items.len()}"); // fruits: 2
 }
 ```
 
@@ -134,7 +134,7 @@ fn main() {
     let mut numbers = Vec::new();
     numbers.push(10);
     numbers.push(20);
-    println!(max(numbers));  // Some(20)
+    println!(max(numbers)); // Some(20)
 }
 fn max(values: ...i32) -> Option<i32> {
     values.into_iter().max()
@@ -150,7 +150,7 @@ It can be called wherever a value of any type is needed.
 
 ```rust
 fn main() {
-    println!(divide(6, 3));  // 2
+    println!(divide(6, 3)); // 2
 }
 fn divide(a: i32, b: i32) -> i32 {
     if b == 0 { fail("division by zero") } else { a / b }
@@ -166,7 +166,7 @@ A function that is used only in one place can be written in the function that us
 
 ```rust
 fn main() {
-    println!(square_sum(3, 4));  // 25
+    println!(square_sum(3, 4)); // 25
 
     fn square_sum(a: i32, b: i32) -> i32 {
         square(a) + square(b)
@@ -183,10 +183,10 @@ It cannot use the variables and the generic parameters of the function outside o
 fn main() {
     let rate = 3;
     let with_rate = |x| x * rate;
-    println!(with_rate(5));  // 15
+    println!(with_rate(5)); // 15
 
     fn show(x: i32) {
-        println!(x * rate);  // compile error
+        println!(x * rate); // compile error
     }
 }
 ```
@@ -197,7 +197,7 @@ Functions can be stored in variables and passed to other functions. See [Closure
 
 ```rust
 fn main() {
-    println!(twice(increment, 5));  // 7
+    println!(twice(increment, 5)); // 7
 }
 fn increment(x: i32) -> i32 { x + 1 }
 fn twice(f: fn(i32) -> i32, x: i32) -> i32 { f(f(x)) }

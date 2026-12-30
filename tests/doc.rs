@@ -38,7 +38,7 @@ fn page(dir: &Path, path: &str) -> String {
 
 /// `text`を`main.ad`に書いた時の、`index.md`
 fn index(name: &str, text: &str) -> String {
-    let dir = setup(name, &[("main.ad", text)]);
+    let dir = setup(name, &[("main.ad", text), ("others.ad", "pub fn f() {}")]);
     let output = adelie(&dir, &["doc", "main.ad"]);
     assert!(output.status.success(), "{output:?}");
     page(&dir, "index.md")
@@ -581,6 +581,29 @@ The origin"
 }
 
 /// mdBookに、関係のないファイルを読ませない
+/// `#[test]`の付いたものは載せない
+#[test]
+fn tests() {
+    let page = index(
+        "tests",
+        "/// The item.
+pub struct Item { pub x: i32 }
+/// It is tested.
+#[test]
+pub fn is_tested() -> Result<(), string> { Ok(()) }
+#[test(panics = \"a\")] fn panics() {}
+#[test] pub mod tests { impl super::Item { pub fn helper(&self) {} } }
+#[test] pub mod others;
+/// The last function.
+pub fn last() {}
+",
+    );
+    assert!(page.contains("The item.") && page.contains("The last function."));
+    for name in ["tested", "panics", "helper", "others"] {
+        assert!(!page.contains(name), "{page}");
+    }
+}
+
 #[test]
 fn mdbook_includes() {
     let docs =

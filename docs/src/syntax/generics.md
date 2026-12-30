@@ -4,8 +4,8 @@ You can define structs and functions whose types are decided later.
 
 ```rust
 fn main() {
-    println!(pick(true, 1, 2));  // 1
-    println!(pick(false, "a", "b"));  // b
+    println!(pick(true, 1, 2)); // 1
+    println!(pick(false, "a", "b")); // b
 }
 fn pick<T>(first: bool, a: T, b: T) -> T {
     if first { a } else { b }
@@ -33,8 +33,8 @@ fn main() {
     let mut stack = Stack::new();
     stack.push("a");
     stack.push("b");
-    println!(stack.len());  // 2
-    println!(*stack.last());  // b
+    println!(stack.len()); // 2
+    println!(*stack.last()); // b
 }
 ```
 
@@ -48,7 +48,7 @@ impl<A, B> Pair<A, B> {
 fn main() {
     let pair = Pair { first: 1, second: "a" };
     let other = pair.with_second(2, true);
-    println!("{} {}", other.first, other.second);  // 2 True
+    println!("{} {}", other.first, other.second); // 2 True
 }
 ```
 
@@ -81,12 +81,12 @@ fn main() {
     let mut numbers = Stack::new();
     numbers.push(1);
     numbers.push(2);
-    println!(numbers.total());  // 3
+    println!(numbers.total()); // 3
 
     let mut lists = Stack::new();
     lists.push(["a", "b"].into_iter().collect());
-    println!(lists.total_len());  // 2
-    lists.total();  // compile error
+    println!(lists.total_len()); // 2
+    lists.total(); // compile error
 }
 ```
 
@@ -100,7 +100,7 @@ impl<T> Stack<T> {
     fn len(&self) -> i32 { self.items.len() }
 }
 impl Stack<i32> {
-    fn len(&self) -> i32 { 0 }  // compile error
+    fn len(&self) -> i32 { 0 } // compile error
 }
 ```
 
@@ -119,8 +119,8 @@ impl<T> Maybe<T> {
     }
 }
 fn main() {
-    println!(find(2).unwrap_or("?"));  // two
-    println!(find(3).unwrap_or("?"));  // ?
+    println!(find(2).unwrap_or("?")); // two
+    println!(find(3).unwrap_or("?")); // ?
 }
 fn find(n: i32) -> Maybe<string> {
     match n {
@@ -149,11 +149,11 @@ fn type_name<T>() -> string {
 }
 fn main() {
     let stack = Stack::<i32>::new();
-    println!(stack.len());  // 0
+    println!(stack.len()); // 0
     let other: Stack<string> = Stack::new();
-    println!(other.len());  // 0
-    println!(type_name::<i32>());  // System.Collections.Generic.List`1[System.Int32]
-    println!(type_name());  // compile error
+    println!(other.len()); // 0
+    println!(type_name::<i32>()); // System.Collections.Generic.List`1[System.Int32]
+    println!(type_name()); // compile error
 }
 ```
 
@@ -165,7 +165,7 @@ fn main() {
 
 ```rust
 fn add<T>(a: T, b: T) {
-    let sum = a + b;  // compile error
+    let sum = a + b; // compile error
 }
 ```
 
@@ -179,8 +179,8 @@ use std::ops::Add;
 
 fn sum<T: Add>(a: T, b: T, c: T) -> T { a + b + c }
 fn main() {
-    println!(sum(1, 2, 3));  // 6
-    println!(sum("a", "b", "c"));  // abc
+    println!(sum(1, 2, 3)); // 6
+    println!(sum("a", "b", "c")); // abc
 }
 ```
 
@@ -194,7 +194,7 @@ fn main() {
     words.push("fig");
     words.push("banana");
     words.push("apple");
-    println!(*max(&words, |a, b| (*a).len() < (*b).len()));  // banana
+    println!(*max(&words, |a, b| (*a).len() < (*b).len())); // banana
 }
 fn max<T>(items: &[T], less: fn(&T, &T) -> bool) -> &T {
     let mut result = 0;
@@ -209,7 +209,7 @@ A value of type `T` may be of a type that is moved, such as `Vec`, so using it [
 
 ```rust
 fn first<T>(items: Vec<T>) {
-    let item = items[0];  // compile error
+    let item = items[0]; // compile error
 }
 fn second<T: Copy>(items: Vec<T>) -> T { items[1] }
 fn third<T: Clone>(items: Vec<T>) -> T { items[2].clone() }
@@ -224,9 +224,9 @@ When you use a generic function as a value, the type arguments are fixed.
 ```rust
 fn main() {
     let f = id::<i32>;
-    println!(f(1));  // 1
+    println!(f(1)); // 1
     let g: fn(string) -> string = id;
-    println!(g("a"));  // a
+    println!(g("a")); // a
 }
 fn id<T>(x: T) -> T { x }
 ```
@@ -247,7 +247,7 @@ impl<K: Copy, V: Copy> Cache<K, V> {
 }
 fn main() {
     let cache = Cache::new(|name: string| name.len());
-    println!(cache.size());  // 0
-    println!((cache.load)("adelie"));  // 6
+    println!(cache.size()); // 0
+    println!((cache.load)("adelie")); // 6
 }
 ```

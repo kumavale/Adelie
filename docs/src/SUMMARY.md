@@ -26,6 +26,7 @@
     - [Standard traits](syntax/standard-trait.md)
     - [Iterators](syntax/iterator.md)
     - [Modules](syntax/module.md)
+    - [Tests](syntax/test.md)
     - [Comments](syntax/comment.md)
     - [.NET libraries](syntax/dotnet-library.md)
     - [External dlls](syntax/foreign-function-interface.md)

@@ -3,7 +3,7 @@ use System::DayOfWeek;
 
 enum Color { Red, Green, Blue }
 enum Level { Low = 1, Middle, High = 10 }
-enum Never { }
+enum Never {}
 
 impl Color {
     fn code(&self) -> i32 {
@@ -164,9 +164,9 @@ fn first_flag(flags: Flags) -> i32 {
     }
 }
 
-fn impossible(value: Never) -> i32 { match value { } }
+fn impossible(value: Never) -> i32 { match value {} }
 fn forever() -> i32 {
-    match loop { } { _ => 1 }
+    match loop {} { _ => 1 }
 }
 
 fn total(values: Vec<i32>) -> i32 {

@@ -7,14 +7,14 @@
 //!     let date = Regex::new(r"(\d+)-(\d+)-(\d+)").unwrap();
 //!     let text = "from 2026-12-01 to 2026-12-29";
 //!
-//!     println!(date.is_match(text));  // True
+//!     println!(date.is_match(text)); // True
 //!     if let Some(found) = date.find(text) {
-//!         println!(found.text());  // 2026-12-01
+//!         println!(found.text()); // 2026-12-01
 //!         if let [Some(year), Some(month), _] = found.groups() {
-//!             println!("{month}/{year}");  // 12/2026
+//!             println!("{month}/{year}"); // 12/2026
 //!         }
 //!     }
-//!     println!(date.replace(text, "$3.$2"));  // from 01.12 to 29.12
+//!     println!(date.replace(text, "$3.$2")); // from 01.12 to 29.12
 //! }
 //! ```
 //!
@@ -74,10 +74,10 @@ impl Regex {
     /// use std::regex::Regex;
     ///
     /// fn main() {
-    ///     println!(Regex::new(r"\d+(\.\d+)?").is_ok());  // True
+    ///     println!(Regex::new(r"\d+(\.\d+)?").is_ok()); // True
     ///     match Regex::new("(a") {
     ///         Ok(_) => println!("ok"),
-    ///         Err(error) => println!(error),  // invalid regular expression `(a`: Not enough )'s.
+    ///         Err(error) => println!(error), // invalid regular expression `(a`: Not enough )'s.
     ///     }
     /// }
     /// ```
@@ -99,7 +99,7 @@ impl Regex {
     /// fn main() {
     ///     let word = "C++";
     ///     let regex = Regex::new("(?i)" + Regex::escape(word)).unwrap();
-    ///     println!(regex.is_match("I like c++"));  // True
+    ///     println!(regex.is_match("I like c++")); // True
     /// }
     /// ```
     pub fn escape(text: string) -> string {
@@ -118,7 +118,7 @@ impl Regex {
     /// fn main() {
     ///     let regex = Regex::new(r"(?<key>\w+)=(?<value>\w+)").unwrap();
     ///     match regex.find("width=640") {
-    ///         Some(found) => println!(found.named("value")),  // Some(640)
+    ///         Some(found) => println!(found.named("value")), // Some(640)
     ///         None => println!("not found"),
     ///     }
     /// }
@@ -162,8 +162,8 @@ impl Regex {
     /// use std::regex::Regex;
     ///
     /// fn main() {
-    ///     println!(Regex::new(r"\s+").unwrap().replace("a  b \t c", " "));  // a b c
-    ///     println!(Regex::new(r"(\w+)@(\w+)").unwrap().replace("user@host", "$2: $1"));  // host: user
+    ///     println!(Regex::new(r"\s+").unwrap().replace("a  b \t c", " ")); // a b c
+    ///     println!(Regex::new(r"(\w+)@(\w+)").unwrap().replace("user@host", "$2: $1")); // host: user
     /// }
     /// ```
     pub fn replace(&self, text: string, replacement: string) -> string { self.regex.Replace(text, replacement) }
@@ -179,7 +179,7 @@ impl Regex {
     ///         let n: i32 = found.text().parse().unwrap();
     ///         (n * 2).to_string()
     ///     });
-    ///     println!(doubled);  // 6 apples and 10 oranges
+    ///     println!(doubled); // 6 apples and 10 oranges
     /// }
     /// ```
     pub fn replace_with(&self, text: string, f: fn(Match) -> string) -> string {
@@ -199,7 +199,7 @@ impl Regex {
     /// use std::regex::Regex;
     ///
     /// fn main() {
-    ///     println!("{:?}", Regex::new(r"[,;]\s*").unwrap().split("a, b;c"));  // ["a", "b", "c"]
+    ///     println!("{:?}", Regex::new(r"[,;]\s*").unwrap().split("a, b;c")); // ["a", "b", "c"]
     /// }
     /// ```
     pub fn split(&self, text: string) -> Vec<string> {

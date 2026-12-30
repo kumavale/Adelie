@@ -8,11 +8,11 @@ use crate::rt;
 ///
 /// ```rust
 /// let mut o = Some(3);
-/// println!(o.filter(|n| *n > 5));  // None
-/// println!(o.or(Some(1)));  // Some(3)
-/// println!(o.replace(4));  // Some(3)
-/// println!(o.take());  // Some(4)
-/// println!(o.is_none());  // True
+/// println!(o.filter(|n| *n > 5)); // None
+/// println!(o.or(Some(1))); // Some(3)
+/// println!(o.replace(4)); // Some(3)
+/// println!(o.take()); // Some(4)
+/// println!(o.is_none()); // True
 /// ```
 #[derive(Copy, Clone, Debug, Eq, Ord)]
 pub enum Option<T> {
@@ -37,8 +37,8 @@ impl<T> Option<T> {
     ///
     /// ```rust
     /// let words = Some(Vec::from(["a", "b"]));
-    /// println!(words.as_ref().map(|words| words.len()));  // Some(2)
-    /// println!(words.is_some());  // True
+    /// println!(words.as_ref().map(|words| words.len())); // Some(2)
+    /// println!(words.is_some()); // True
     /// ```
     pub fn as_ref(&self) -> Option<&T> {
         match self { Some(value) => Some(value), None => None }

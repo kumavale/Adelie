@@ -34,10 +34,52 @@ pub fn finish_main<T: Display>(result: Result<(), T>) {
     }
 }
 
+/// `adelie test`で作るプログラムの、エントリーポイントが使う関数
+pub mod test {
+    use System::Environment;
+
+    /// 実行するテストの番号が`index`か。番号は、プログラムの引数になる
+    pub fn is_selected(index: i32) -> bool {
+        Environment::GetCommandLineArgs()[1] == index.to_string()
+    }
+
+    /// テストが最後まで終わった。`status`は、そのことを表す終了コード
+    pub fn finish(status: i32) {
+        Environment::set_ExitCode(status);
+    }
+
+    /// `Result`を返すテストが最後まで終わった。`Err`の場合は、`panic!`と同じ終了コードにする
+    pub fn finish_result<T: Display>(result: Result<(), T>, status: i32) {
+        let is_ok = result.is_ok();
+        super::finish_main(result);
+        finish(if is_ok { status } else { 101 });
+    }
+}
+
 /// `panic!`の`message`を標準エラー出力に書いて、プログラムを終了する
 pub fn begin_panic(message: string, location: string) -> ! {
     eprint(System::String::Concat("panicked at '", message, "', ", location), true);
     crate::process::exit(101)
+}
+
+// 番号やキーの誤りと、`0`での割り算は、`panic!`ではなく、`std::exception::catch`で受け取れる例外にする。
+// 一部の処理が失敗しても、プログラムの全体は続けられる。本体は、`std.il`にある
+
+/// 番号が範囲の外になっている場合の例外
+pub fn throw_index(message: string, location: string) -> !;
+
+/// キーがない場合の例外
+pub fn throw_key(message: string, location: string) -> !;
+
+/// `0`で割ろうとした場合の例外
+pub fn throw_division(location: string) -> !;
+
+/// `len`個の値の番号`index`が、範囲の外になっている場合の例外
+pub fn out_of_range(len: i32, index: i32, location: string) -> !;
+
+/// `index`が、`len`個の値の番号になっていることを確かめる
+pub fn check_index(len: i32, index: i32, location: string) {
+    if index < 0 || len <= index { out_of_range(len, index, location); }
 }
 
 /// `eprint!`と、`has_newline`が`true`の場合は`eprintln!`
@@ -363,8 +405,8 @@ pub mod slice {
     /// `rest @ ..`に入れる値。先頭の`front`個と、末尾の`back`個を除いたもの
     pub fn middle<T>(items: &[T], front: i32, back: i32) -> &[T] { &items[front..<items.len() - back] }
 
+    /// `a`番目と`b`番目を入れ替える。番号は、範囲内になっていなければならない
     pub fn swap<S: Items>(items: &mut S, a: i32, b: i32) {
-        // 番号が誤っている場合は、何も変えない
         let old = *items.at(b);
         *items.at_mut(b) = *items.at(a);
         *items.at_mut(a) = old;
@@ -458,6 +500,18 @@ pub mod vec {
         removed
     }
 
+    /// `index`番目に`value`を入れて、後ろの値を1つずつずらす。`rt`の中では`value`の後始末をしないので、
+    /// 番号は、呼び出す前に確かめなければならない
+    pub fn insert<T>(items: &mut Vec<T>, index: i32, value: T) { items.Insert(index, value); }
+
+    /// `index`番目の値を取り出して、後ろの値を1つずつ前にずらす
+    pub fn remove<T>(items: &mut Vec<T>, index: i32, location: string) -> T {
+        crate::rt::check_index(items.len(), index, location);
+        let value = items[index];
+        items.RemoveAt(index);
+        value
+    }
+
     // 次の関数は、`Vec`のメソッドになる。`Vec`は.NETのクラスなので、呼び出した場所の`Vec`が変わる
 
     pub fn pop<T>(mut items: Vec<T>) -> Option<T> {
@@ -466,16 +520,6 @@ pub mod vec {
         let value = items[last];
         items.RemoveAt(last);
         Some(value)
-    }
-
-    /// `index`番目に`value`を入れて、後ろの値を1つずつずらす。本体は、`std.il`にある
-    pub fn insert<T>(items: Vec<T>, index: i32, value: T);
-
-    /// `index`番目の値を取り出して、後ろの値を1つずつ前にずらす
-    pub fn remove<T>(mut items: Vec<T>, index: i32) -> T {
-        let value = items[index];
-        items.RemoveAt(index);
-        value
     }
 
     /// 先頭の`len`個だけを残す。本体は、`std.il`にある

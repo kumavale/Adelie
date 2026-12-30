@@ -15,8 +15,8 @@ impl Shape for Rect {
     fn area(&self) -> f64 { self.width * self.height }
 }
 fn main() {
-    println!(Square { size: 3.0 }.area());  // 9
-    print_area(&Rect { width: 2.0, height: 4.0 });  // 8
+    println!(Square { size: 3.0 }.area()); // 9
+    print_area(&Rect { width: 2.0, height: 4.0 }); // 8
 }
 // Accepts only the values of types that implement `Shape`
 fn print_area<T: Shape>(shape: &T) {
@@ -31,7 +31,7 @@ trait Shape {
     fn area(&self) -> f64;
 }
 struct Square { size: f64 }
-impl Shape for Square {}  // compile error
+impl Shape for Square {} // compile error
 ```
 
 The functions of a trait have the same visibility as the trait, so do not add `pub`. Besides `&self`, they can also receive [`&mut self` and `self`](struct.md#methods). In `impl`, write them in the same way as in `trait`.
@@ -57,8 +57,8 @@ impl Greet for Cat {
     fn greet(&self) -> string { "Meow" }
 }
 fn main() {
-    println!(Dog {}.greet());  // Hello, dog
-    println!(Cat {}.greet());  // Meow
+    println!(Dog {}.greet()); // Hello, dog
+    println!(Cat {}.greet()); // Meow
 }
 ```
 
@@ -78,11 +78,11 @@ impl Zero for string {
 }
 fn make<T: Zero>() -> T { T::zero() }
 fn main() {
-    println!(i32::zero());  // 0
-    println!(make::<string>());  // zero
+    println!(i32::zero()); // 0
+    println!(make::<string>()); // zero
     // The type is also determined by how the value is used
     let n: i32 = Zero::zero();
-    println!(n);  // 0
+    println!(n); // 0
 }
 ```
 
@@ -103,8 +103,8 @@ impl Describe for DateTime {
     fn describe(&self) -> string { "year " + self.get_Year().to_string() }
 }
 fn main() {
-    println!(true.describe());  // yes
-    println!(DateTime(2020, 1, 1).describe());  // year 2020
+    println!(true.describe()); // yes
+    println!(DateTime(2020, 1, 1).describe()); // year 2020
 }
 ```
 
@@ -113,7 +113,7 @@ You cannot implement a trait for references such as `&T`. If `T` implements `Dis
 ```rust
 trait Describe {}
 impl<T> Describe for Vec<T> {}
-impl Describe for Vec<i32> {}  // compile error
+impl Describe for Vec<i32> {} // compile error
 ```
 
 ## Trait bounds
@@ -126,8 +126,8 @@ impl Show for i32 { fn show(&self) -> string { self.to_string() } }
 
 fn twice<T: Show>(value: T) -> string { value.show() + value.show() }
 fn main() {
-    println!(twice(1));  // 11
-    println!(twice("a"));  // compile error
+    println!(twice(1)); // 11
+    println!(twice("a")); // compile error
 }
 ```
 
@@ -148,8 +148,8 @@ where
     a.double().show() + b.show()
 }
 fn main() {
-    println!(f(5));  // 10
-    println!(g(5, 6));  // 106
+    println!(f(5)); // 10
+    println!(g(5, 6)); // 106
 }
 ```
 
@@ -176,9 +176,9 @@ fn main() {
     let mut items = Vec::new();
     items.push(1);
     items.push(2);
-    println!(items.show());  // [ 1 2 ]
-    println!(Pair { first: 1, second: 2 }.both());  // 1, 2
-    println!(Pair { first: "a", second: "b" }.both());  // compile error
+    println!(items.show()); // [ 1 2 ]
+    println!(Pair { first: 1, second: 2 }.both()); // 1, 2
+    println!(Pair { first: "a", second: "b" }.both()); // compile error
 }
 ```
 
@@ -200,7 +200,7 @@ impl Part for Bolt { fn price(&self) -> i32 { 10 } }
 
 fn describe<T: Part>(part: &T) -> string { part.name() + " / " + part.label() }
 fn main() {
-    println!(describe(&Bolt {}));  // bolt / bolt: 10
+    println!(describe(&Bolt {})); // bolt / bolt: 10
 }
 ```
 
@@ -225,8 +225,8 @@ impl Parse for Flag {
     fn parse(&self) -> bool { self.text == "on" }
 }
 fn main() {
-    println!(Number { text: "abc" }.parse());  // 3
-    println!(Flag { text: "on" }.parse());  // True
+    println!(Number { text: "abc" }.parse()); // 3
+    println!(Flag { text: "on" }.parse()); // True
 }
 ```
 
@@ -252,9 +252,9 @@ fn double<P: Parse<Output = i32>>(item: P) -> i32 { item.parse() * 2 }
 fn main() {
     let mut flags = Vec::new();
     flags.push(Flag { text: "on" });
-    println!(first(&flags));  // True
-    show(Flag { text: "off" });  // [False]
-    double(Flag { text: "on" });  // compile error
+    println!(first(&flags)); // True
+    show(Flag { text: "off" }); // [False]
+    double(Flag { text: "on" }); // compile error
 }
 ```
 
@@ -317,10 +317,10 @@ impl Convert<i32> for Celsius {
 fn double<T: Convert<i32>>(value: i32) -> T { T::convert(value * 2) }
 
 fn main() {
-    println!(Celsius::convert(36.5).degree);  // 36.5
+    println!(Celsius::convert(36.5).degree); // 36.5
     let temperature: Celsius = double(10);
-    println!(temperature.degree);  // 20
-    Celsius::convert("36.5");  // compile error
+    println!(temperature.degree); // 20
+    Celsius::convert("36.5"); // compile error
 }
 ```
 
@@ -359,7 +359,7 @@ fn main() {
     let mut shapes: Vec<dyn Shape> = Vec::new();
     shapes.push(Square { size: 3.0 });
     shapes.push(create(2.0, 4.0));
-    println!(total(&shapes));  // 17
+    println!(total(&shapes)); // 17
 }
 ```
 
@@ -376,8 +376,8 @@ fn numbers(only_even: bool) -> dyn Iterator<Item = i32> {
     if only_even { (1..<=6).filter(|n| *n % 2 == 0) } else { 1..<=6 }
 }
 fn main() {
-    println!(numbers(true).sum());  // 12
-    println!(numbers(false).sum());  // 21
+    println!(numbers(true).sum()); // 12
+    println!(numbers(false).sum()); // 21
 }
 ```
 
@@ -398,7 +398,7 @@ impl Name for User { fn name(&self) -> string { self.name } }
 struct Label { user: &User }
 impl Name for Label { fn name(&self) -> string { "user " + self.user.name } }
 
-fn label(user: &User) -> dyn Name { Label { user } }  // compile error
+fn label(user: &User) -> dyn Name { Label { user } } // compile error
 
 fn main() {
     let user = User { name: "Taro" };
@@ -418,12 +418,12 @@ mod shape {
     impl Corners for Square { fn corners(&self) -> i32 { 4 } }
 }
 mod other {
-    pub fn f() -> i32 { crate::shape::Square {}.corners() }  // compile error
+    pub fn f() -> i32 { crate::shape::Square {}.corners() } // compile error
 }
 use shape::Corners;
 
 fn main() {
-    println!(shape::Square {}.corners());  // 4
+    println!(shape::Square {}.corners()); // 4
 }
 ```
 
@@ -441,10 +441,10 @@ impl A for i32 {}
 impl B for i32 {}
 
 fn main() {
-    println!("abc".len());  // 3
-    println!(Length::len(&"abc"));  // 100
-    println!(B::f(&1));  // B
-    println!(1.f());  // compile error
+    println!("abc".len()); // 3
+    println!(Length::len(&"abc")); // 100
+    println!(B::f(&1)); // B
+    println!(1.f()); // compile error
 }
 ```
 
@@ -459,8 +459,8 @@ impl B for i32 { fn name() -> string { "B" } }
 fn name_of<T: A>() -> string { T::name() }
 
 fn main() {
-    println!(name_of::<i32>());  // A
-    println!(i32::name());  // compile error
+    println!(name_of::<i32>()); // A
+    println!(i32::name()); // compile error
 }
 ```
 

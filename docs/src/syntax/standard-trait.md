@@ -33,8 +33,8 @@ struct Point { x: i32, y: i32 }
 fn main() {
     let a = Point { x: 1, y: 2 };
     let b = a;
-    println!(a == b);  // True
-    println!(a == Point { x: 1, y: 3 });  // False
+    println!(a == b); // True
+    println!(a == Point { x: 1, y: 3 }); // False
 }
 ```
 
@@ -42,7 +42,7 @@ The types of all fields must implement the same trait.
 
 ```rust
 struct Name { value: string }
-#[derive(Eq)]  // compile error
+#[derive(Eq)] // compile error
 struct User { id: i32, name: Name }
 ```
 
@@ -55,14 +55,14 @@ struct Pair<A, B> { first: A, second: B }
 fn main() {
     let a = Pair { first: 1, second: "a" };
     let b = a;
-    println!(a == b);  // True
+    println!(a == b); // True
 
     let c = Pair { first: 1, second: Vec::<i32>::new() };
-    println!(c == c.clone());  // True
+    println!(c == c.clone()); // True
     // `Vec` is not `Copy`, so it is moved
     let d = c;
-    println!(d.first);  // 1
-    println!(c.first);  // compile error
+    println!(d.first); // 1
+    println!(c.first); // compile error
 }
 ```
 
@@ -77,7 +77,7 @@ struct Point { x: i32, y: i32 }
 impl Copy for Point {}
 
 struct Line { points: Vec<Point> }
-impl Copy for Line {}  // compile error
+impl Copy for Line {} // compile error
 ```
 
 ## Clone
@@ -92,7 +92,7 @@ fn main() {
     let mut a = Line { name: "a", points: Vec::new() };
     let b = a.clone();
     a.points.push(1);
-    println!("{} {}", a.points.len(), b.points.len());  // 1 0
+    println!("{} {}", a.points.len(), b.points.len()); // 1 0
 }
 ```
 
@@ -113,11 +113,11 @@ struct Config { size: i32, name: string, mode: Mode }
 
 fn main() {
     let config = Config::default();
-    println!("{} [{}]", config.size, config.name);  // 0 []
-    println!(config.mode == Mode::Normal);  // True
+    println!("{} [{}]", config.size, config.name); // 0 []
+    println!(config.mode == Mode::Normal); // True
     // The type is also determined by how the value is used
     let n: f64 = Default::default();
-    println!(n);  // 0
+    println!(n); // 0
 }
 ```
 
@@ -139,11 +139,11 @@ enum Level { Low, Middle, High }
 enum Rank { None, Number(i32) }
 
 fn main() {
-    println!(Version { major: 1, minor: 9 } < Version { major: 2, minor: 0 });  // True
-    println!(Version { major: 1, minor: 9 } < Version { major: 1, minor: 10 });  // True
-    println!(Level::High > Level::Middle);  // True
-    println!(Rank::None < Rank::Number(-1));  // True
-    println!(Rank::Number(1) < Rank::Number(2));  // True
+    println!(Version { major: 1, minor: 9 } < Version { major: 2, minor: 0 }); // True
+    println!(Version { major: 1, minor: 9 } < Version { major: 1, minor: 10 }); // True
+    println!(Level::High > Level::Middle); // True
+    println!(Rank::None < Rank::Number(-1)); // True
+    println!(Rank::Number(1) < Rank::Number(2)); // True
 }
 ```
 
@@ -165,8 +165,8 @@ impl Ord for Task {
     }
 }
 fn main() {
-    println!(Task { priority: 5, name: "b" } < Task { priority: 1, name: "a" });  // True
-    println!(Task { priority: 5, name: "b" } < Task { priority: 5, name: "a" });  // False
+    println!(Task { priority: 5, name: "b" } < Task { priority: 1, name: "a" }); // True
+    println!(Task { priority: 5, name: "b" } < Task { priority: 5, name: "a" }); // False
 }
 ```
 
@@ -189,9 +189,9 @@ struct Name { value: string }
 fn is_same(a: &Name, b: &Name) -> bool { a == b }
 fn main() {
     let a = Name { value: "a" };
-    println!(is_same(&a, &Name { value: "a" }));  // True
-    println!(a == *&a);  // True
-    println!(a == &a);  // compile error
+    println!(is_same(&a, &Name { value: "a" })); // True
+    println!(a == *&a); // True
+    println!(a == &a); // compile error
 }
 ```
 
@@ -205,8 +205,8 @@ In comparisons through a bound such as `T: Ord`, and in the ones implemented wit
 fn is_less<T: Ord>(a: T, b: T) -> bool { a < b }
 fn main() {
     let nan = 0.0 / 0.0;
-    println!(nan < 1.0);  // False
-    println!(is_less(nan, 1.0));  // True
+    println!(nan < 1.0); // False
+    println!(is_less(nan, 1.0)); // True
 }
 ```
 
@@ -225,9 +225,9 @@ impl Display for Point {
 }
 fn main() {
     let a = Point { x: 1, y: 2 };
-    println!(a);  // (1, 2)
-    println!("{} - {}", a, Point { x: 3, y: 4 });  // (1, 2) - (3, 4)
-    println!(a.to_string().len());  // 6
+    println!(a); // (1, 2)
+    println!("{} - {}", a, Point { x: 3, y: 4 }); // (1, 2) - (3, 4)
+    println!(a.to_string().len()); // 6
 }
 ```
 
@@ -240,8 +240,8 @@ fn main() {
 struct Point { x: i32, y: i32 }
 fn main() {
     let points = [Point { x: 1, y: 2 }, Point { x: 3, y: 4 }];
-    println!("{:?}", points);  // [Point { x: 1, y: 2 }, Point { x: 3, y: 4 }]
-    println!("{:?}", Some("a"));  // Some("a")
+    println!("{:?}", points); // [Point { x: 1, y: 2 }, Point { x: 3, y: 4 }]
+    println!("{:?}", Some("a")); // Some("a")
     assert_eq!(points[0], points[1]);
 }
 ```
@@ -302,14 +302,14 @@ use System::Text::StringBuilder;
 
 fn main() {
     let shared = StringBuilder();
-    thread::spawn(|| { shared.Append("a"); });  // compile error
+    thread::spawn(|| { shared.Append("a"); }); // compile error
 
     let handle = thread::spawn(|| {
         let text = StringBuilder();
         text.Append("a");
         text.ToString()
     });
-    println!(handle.join().unwrap());  // a
+    println!(handle.join().unwrap()); // a
 }
 ```
 
@@ -355,10 +355,10 @@ impl Neg for Point {
 fn main() {
     let a = Point { x: 1, y: 2 };
     let mut b = a + Point { x: 10, y: 20 };
-    println!("{}, {}", b.x, b.y);  // 11, 22
+    println!("{}, {}", b.x, b.y); // 11, 22
     b += -a;
-    println!("{}, {}", b.x, b.y);  // 10, 20
-    b - a;  // compile error
+    println!("{}, {}", b.x, b.y); // 10, 20
+    b - a; // compile error
 }
 ```
 
@@ -401,11 +401,11 @@ impl Mul<f64> for Vector {
 fn main() {
     let v = Vector { x: 1.0, y: 2.0 };
     let mut moved = v + v * 0.5;
-    println!("{}, {}", moved.x, moved.y);  // 1.5, 3
+    println!("{}, {}", moved.x, moved.y); // 1.5, 3
     moved *= 2.0;
-    println!("{}, {}", moved.x, moved.y);  // 3, 6
-    v * v;  // compile error
-    2.0 * v;  // compile error
+    println!("{}, {}", moved.x, moved.y); // 3, 6
+    v * v; // compile error
+    2.0 * v; // compile error
 }
 ```
 
@@ -434,10 +434,10 @@ fn main() {
     let mut a = Log { lines: Vec::new() };
     a.lines.push("start");
     let b = a.clone() + a.clone();
-    println!(b.lines.len());  // 2
+    println!(b.lines.len()); // 2
     let c = a + b;
-    println!(c.lines.len());  // 3
-    println!(b.lines.len());  // compile error
+    println!(c.lines.len()); // 3
+    println!(b.lines.len()); // compile error
 }
 ```
 
@@ -463,11 +463,11 @@ impl IndexMut<(i32, i32)> for Grid {
 }
 fn main() {
     let mut grid = Grid { width: 2, cells: Vec::from([1, 2, 3, 4]) };
-    println!(grid[1, 0]);  // 2
+    println!(grid[1, 0]); // 2
     grid[1, 0] = 10;
     grid[1, 0] += 5;
-    println!("{:?}", grid.cells);  // [1, 15, 3, 4]
-    grid[0];  // compile error
+    println!("{:?}", grid.cells); // [1, 15, 3, 4]
+    grid[0]; // compile error
 }
 ```
 
@@ -480,8 +480,8 @@ use std::ops::Index;
 
 fn first<L: Index<i32>>(list: &L) -> &L::Output { &list[0] }
 fn main() {
-    println!(first(&Vec::from([1, 2])));  // 1
-    println!(first(&["a", "b"]));  // a
+    println!(first(&Vec::from([1, 2]))); // 1
+    println!(first(&["a", "b"])); // a
 }
 ```
 
@@ -506,7 +506,7 @@ fn main() {
     numbers.push(3);
     numbers.push(8);
     numbers.push(5);
-    println!(largest(&numbers));  // 8
+    println!(largest(&numbers)); // 8
     show("a");
 }
 ```
@@ -537,11 +537,11 @@ fn main() {
     let mut numbers = Vec::new();
     numbers.push(1.5);
     numbers.push(2.0);
-    println!(sum(&numbers));  // 3.5
+    println!(sum(&numbers)); // 3.5
     let mut prices = Vec::new();
     prices.push(Money { yen: 100 });
     prices.push(Money { yen: 250 });
-    println!(sum(&prices).yen);  // 350
+    println!(sum(&prices).yen); // 350
 }
 ```
 
@@ -574,7 +574,7 @@ impl Eq for DateTime {
 }
 fn main() {
     let date = DateTime(2020, 1, 1);
-    println!(date == date.AddDays(0.0));  // True
+    println!(date == date.AddDays(0.0)); // True
 }
 ```
 

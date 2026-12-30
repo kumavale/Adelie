@@ -179,21 +179,21 @@ fn main() {
     while n < 6 { assert_eq!(100 + n, diverge_in_operand(n)); n += 1; }
     assert_eq!(12, diverge_in_operand(6));
 
-    assert_eq!(2, {let mut x: i32; if true  { x=2 } else { x=3 } x });
-    assert_eq!(3, {let mut x: i32; if false { x=2 } else { x=3 } x });
+    assert_eq!(2, { let mut x: i32; if true { x = 2 } else { x = 3 } x });
+    assert_eq!(3, { let mut x: i32; if false { x = 2 } else { x = 3 } x });
 
-    assert_eq!( 5, { let mut i: i32=5; let mut j: i32=0; while i>0 { j+=1; i-=1; } j });
-    assert_eq!( 1, { while 1==0 { /* infinity */ } 1 });
-    assert_eq!(55, { let mut i: i32=0; let mut j: i32=0; while i<=10 { j=i+j; i+=1; } j });
+    assert_eq!(5, { let mut i: i32 = 5; let mut j: i32 = 0; while i > 0 { j += 1; i -= 1; } j });
+    assert_eq!(1, { while 1 == 0 { /* infinity */ } 1 });
+    assert_eq!(55, { let mut i: i32 = 0; let mut j: i32 = 0; while i <= 10 { j = i + j; i += 1; } j });
 
-    assert_eq!(42, if 1==1 { let a:i32=42; if 1==1 { let _a:i32=3; } a } else {0});
-    assert_eq!(42, { let a:i32=if true { 42 } else { 21 }; a });
+    assert_eq!(42, if 1 == 1 { let a: i32 = 42; if 1 == 1 { let _a: i32 = 3; } a } else { 0 });
+    assert_eq!(42, { let a: i32 = if true { 42 } else { 21 }; a });
 
-    assert_eq!(3, { let mut i:i32=0; while true{if i==3{break;}i+=1;}i });
-    assert_eq!(3, { let mut i:i32=0; while true{while true{break;}if i==3{break;}i+=1;}i });
-    assert_eq!(3, { let mut i:i32=0; loop{loop{break;}if i==3{break;}i+=1;}i });
-    assert_eq!(3, { let mut i:i32=0; loop{while true{break;}if i==3{break;}i+=1;}i });
-    assert_eq!(3, { let mut i:i32=0; while true{loop{break;}if i==3{break;}i+=1;}i });
+    assert_eq!(3, { let mut i: i32 = 0; while true { if i == 3 { break; } i += 1; } i });
+    assert_eq!(3, { let mut i: i32 = 0; while true { while true { break; } if i == 3 { break; } i += 1; } i });
+    assert_eq!(3, { let mut i: i32 = 0; loop { loop { break; } if i == 3 { break; } i += 1; } i });
+    assert_eq!(3, { let mut i: i32 = 0; loop { while true { break; } if i == 3 { break; } i += 1; } i });
+    assert_eq!(3, { let mut i: i32 = 0; while true { loop { break; } if i == 3 { break; } i += 1; } i });
 
     assert_eq!(2, { if false { 1 } else if true { 2 } else { 3 } });
 }

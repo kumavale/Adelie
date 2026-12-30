@@ -4,10 +4,10 @@
 
 ```rust
 fn main() {
-    println!(describe(0));  // zero
-    println!(describe(7));  // small odd number
-    println!(describe(8));  // small even number
-    println!(describe(-1));  // negative number
+    println!(describe(0)); // zero
+    println!(describe(7)); // small odd number
+    println!(describe(8)); // small even number
+    println!(describe(-1)); // negative number
 }
 fn describe(n: i32) -> string {
     match n {
@@ -36,7 +36,7 @@ fn main() {
             }
         }
     }
-    println!(count);  // 3
+    println!(count); // 3
 }
 ```
 
@@ -63,9 +63,9 @@ If you write `if condition` after the pattern, it matches only if the condition 
 
 ```rust
 fn main() {
-    println!(grade(95, false));  // A
-    println!(grade(95, true));  // B
-    println!(grade(20, true));  // C
+    println!(grade(95, false)); // A
+    println!(grade(95, true)); // B
+    println!(grade(20, true)); // C
 }
 fn grade(score: i32, is_late: bool) -> string {
     match score {
@@ -80,9 +80,9 @@ To use the value that matched a range or a variant, write the name of a variable
 
 ```rust
 fn main() {
-    println!(describe(Some(7)));  // one digit: 7
-    println!(describe(Some(50)));  // round: 50
-    println!(describe(None));  // None
+    println!(describe(Some(7))); // one digit: 7
+    println!(describe(Some(50))); // round: 50
+    println!(describe(None)); // None
 }
 fn describe(value: Option<i32>) -> string {
     match value {
@@ -110,7 +110,7 @@ fn state(temperature: i32) -> string {
     }
 }
 fn main() {
-    println!(state(25));  // water
+    println!(state(25)); // water
 }
 ```
 
@@ -135,9 +135,9 @@ impl Shape {
     }
 }
 fn main() {
-    println!(Shape::Point.area());  // 0
-    println!(Shape::Circle(2.0).area());  // 12.56
-    println!(Shape::Rect { width: 2.0, height: 1.5 }.area());  // 3
+    println!(Shape::Point.area()); // 0
+    println!(Shape::Circle(2.0).area()); // 12.56
+    println!(Shape::Rect { width: 2.0, height: 1.5 }.area()); // 3
 }
 ```
 
@@ -148,8 +148,8 @@ enum Answer { Yes, No, Other(string) }
 use Answer::*;
 
 fn main() {
-    println!(message(Yes));  // OK
-    println!(message(Other("maybe")));  // maybe?
+    println!(message(Yes)); // OK
+    println!(message(Other("maybe"))); // maybe?
 }
 fn message(answer: Answer) -> string {
     match answer {
@@ -173,10 +173,10 @@ struct Point { x: i32, y: i32 }
 enum Event { Click { at: Point, button: i32 }, Key(char, bool), Close }
 
 fn main() {
-    show(Event::Click { at: Point { x: 0, y: 5 }, button: 1 });  // left edge: 5
-    show(Event::Click { at: Point { x: 3, y: 4 }, button: 2 });  // right button
-    show(Event::Click { at: Point { x: 3, y: 4 }, button: 1 });  // 3, 4
-    show(Event::Key('q', false));  // quit
+    show(Event::Click { at: Point { x: 0, y: 5 }, button: 1 }); // left edge: 5
+    show(Event::Click { at: Point { x: 3, y: 4 }, button: 2 }); // right button
+    show(Event::Click { at: Point { x: 3, y: 4 }, button: 1 }); // 3, 4
+    show(Event::Key('q', false)); // quit
 }
 fn show(event: Event) {
     match event {
@@ -194,9 +194,9 @@ In `( )`, `..` can also be written at the beginning or in the middle. The same a
 ```rust
 fn main() {
     let (first, .., last) = (1, 2, 3, 4);
-    println!("{first} {last}");  // 1 4
-    show((0, 5));  // on the vertical axis
-    show((3, 4));  // 3, 4
+    println!("{first} {last}"); // 1 4
+    show((0, 5)); // on the vertical axis
+    show((3, 4)); // 3, 4
 }
 fn show(point: (i32, i32)) {
     match point {
@@ -215,9 +215,9 @@ struct Point { x: i32, y: i32 }
 fn main() {
     let p = Point { x: 1, y: 2 };
     match &p {
-        Point { x: a, y: b } => println!(*a + *b),  // 3
+        Point { x: a, y: b } => println!(*a + *b), // 3
     }
-    match &p { Point { x } => println!(*x) }  // compile error
+    match &p { Point { x } => println!(*x) } // compile error
 }
 ```
 
@@ -231,10 +231,10 @@ If you write `..`, there can be any number of elements in its place. It can be w
 
 ```rust
 fn main() {
-    println!(run(Vec::from(["add", "milk"])));  // added milk
-    println!(run(Vec::from(["add", "milk", "eggs"])));  // too many names
-    println!(run(Vec::new()));  // usage: add <name>
-    println!(run(Vec::from(["remove"])));  // unknown command: remove
+    println!(run(Vec::from(["add", "milk"]))); // added milk
+    println!(run(Vec::from(["add", "milk", "eggs"]))); // too many names
+    println!(run(Vec::new())); // usage: add <name>
+    println!(run(Vec::from(["remove"]))); // unknown command: remove
 }
 fn run(args: Vec<string>) -> string {
     match args {
@@ -251,11 +251,11 @@ The length of an array is known when the program is compiled, so a pattern that 
 ```rust
 fn main() {
     let [x, y, z] = [1, 2, 3];
-    println!(x + y + z);  // 6
+    println!(x + y + z); // 6
     let [first, .., last] = ["a", "b", "c", "d"];
-    println!("{first} {last}");  // a d
+    println!("{first} {last}"); // a d
 
-    let [a, b] = [1, 2, 3];  // compile error
+    let [a, b] = [1, 2, 3]; // compile error
 }
 ```
 
@@ -267,8 +267,8 @@ fn parse(line: string) -> Option<(string, string)> {
     Some((key.trim(), value.trim()))
 }
 fn main() {
-    println!("{:?}", parse("name = Taro"));  // Some(("name", "Taro"))
-    println!("{:?}", parse("name"));  // None
+    println!("{:?}", parse("name = Taro")); // Some(("name", "Taro"))
+    println!("{:?}", parse("name")); // None
 }
 ```
 
@@ -282,10 +282,10 @@ fn sum(numbers: &[i32]) -> i32 {
     }
 }
 fn main() {
-    println!(sum(&[1, 2, 3]));  // 6
+    println!(sum(&[1, 2, 3])); // 6
     let args = Vec::from(["run", "a.ad", "b.ad"]);
     if let ["run", files @ ..] = &args {
-        println!("{files:?}");  // ["a.ad", "b.ad"]
+        println!("{files:?}"); // ["a.ad", "b.ad"]
     }
 }
 ```
@@ -300,7 +300,7 @@ fn main() {
     show(Color::Red);
 }
 fn show(color: Color) {
-    match color { Color::Red => println!("red"), Color::Green => println!("green") }  // compile error
+    match color { Color::Red => println!("red"), Color::Green => println!("green") } // compile error
 }
 ```
 
@@ -319,7 +319,7 @@ A pattern that is never used, because the patterns above it match all of its val
 fn main() {
     match 5 {
         0..<=9 => println!("one digit"),
-        5 => println!("five"),  // compile error
+        5 => println!("five"), // compile error
         _ => {}
     }
 }
@@ -333,10 +333,10 @@ If you check only one pattern, `if let` is shorter than `match`. It runs the cod
 enum Event { Click { x: i32, y: i32 }, Key(char), Close }
 
 fn main() {
-    show(Event::Click { x: 3, y: 4 });  // click: 3, 4
-    show(Event::Key('q'));  // quit
-    show(Event::Key('a'));  // other
-    show(Event::Close);  // other
+    show(Event::Click { x: 3, y: 4 }); // click: 3, 4
+    show(Event::Key('q')); // quit
+    show(Event::Key('a')); // other
+    show(Event::Close); // other
 }
 fn show(event: Event) {
     if let Event::Click { x, y } = event {
@@ -355,7 +355,7 @@ It can also return a value, like `if`. In that case, `else` is required.
 fn main() {
     let score = Some(80);
     let text = if let Some(n) = score { n.to_string() } else { "no score" };
-    println!(text);  // 80
+    println!(text); // 80
 }
 ```
 
@@ -372,7 +372,7 @@ fn main() {
     while let Some(n) = stack.pop() {
         sum += n;
     }
-    println!(sum);  // 6
+    println!(sum); // 6
 }
 ```
 
@@ -382,7 +382,7 @@ A pattern that matches all values is an error, because there is no point in chec
 
 ```rust
 fn main() {
-    if let x = 5 { println!(x); }  // compile error
+    if let x = 5 { println!(x); } // compile error
 }
 ```
 
@@ -390,7 +390,7 @@ fn main() {
 
 ```rust
 fn main() {
-    println!(is_vowel('e'));  // True
+    println!(is_vowel('e')); // True
 }
 fn is_vowel(c: char) -> bool { matches!(c, 'a' | 'e' | 'i' | 'o' | 'u') }
 ```
@@ -403,7 +403,7 @@ You can connect `let` with other conditions using `&&`. They are checked from le
 fn main() {
     let scores = Vec::from([80, 45]);
     if let Some(first) = scores.get(0) && let Some(second) = scores.get(1) && first > second {
-        println!("the first score is higher by {}", first - second);  // the first score is higher by 35
+        println!("the first score is higher by {}", first - second); // the first score is higher by 35
     } else {
         println!("no");
     }
@@ -413,7 +413,7 @@ fn main() {
     while sum < 8 && let Some(n) = numbers.pop() {
         sum += n;
     }
-    println!("{sum} {numbers:?}");  // 9 [1, 2, 3]
+    println!("{sum} {numbers:?}"); // 9 [1, 2, 3]
 }
 ```
 
@@ -425,8 +425,8 @@ The conditions after the first `&&` can also be patterns that match all values, 
 
 ```rust
 fn main() {
-    println!(area("3x4"));  // 12
-    println!(area("3"));  // -1
+    println!(area("3x4")); // 12
+    println!(area("3")); // -1
 }
 fn area(size: string) -> i32 {
     let Some((width, height)) = size.split_once("x") else { return -1; };
@@ -439,7 +439,7 @@ The block must not continue to the next statement, because the variables have no
 
 ```rust
 fn main() {
-    let Some(n) = Some(5) else { println!("none"); };  // compile error
+    let Some(n) = Some(5) else { println!("none"); }; // compile error
     println!(n);
 }
 ```
@@ -460,18 +460,18 @@ fn length(Point { x, y }: Point) -> i32 { x * x + y * y }
 fn main() {
     let (a, mut b) = (1, 2);
     b += a;
-    println!("{a} {b}");  // 1 3
+    println!("{a} {b}"); // 1 3
 
-    println!(length(Point { x: 3, y: 4 }));  // 25
+    println!(length(Point { x: 3, y: 4 })); // 25
 
     let add = |(a, b), c| a + b + c;
-    println!(add((1, 2), 3));  // 6
+    println!(add((1, 2), 3)); // 6
 
     for (i, name) in ["Taro"].iter().enumerate() {
-        println!("{i} {name}");  // 0 Taro
+        println!("{i} {name}"); // 0 Taro
     }
 
-    let Some(n) = Some(5);  // compile error
+    let Some(n) = Some(5); // compile error
 }
 ```
 
@@ -484,10 +484,10 @@ enum Command { Add(Vec<i32>), Quit }
 fn main() {
     let command = Command::Add(Vec::new());
     match command {
-        Command::Add(items) => println!(items.len()),  // 0
+        Command::Add(items) => println!(items.len()), // 0
         Command::Quit => {}
     }
-    let other = command;  // compile error
+    let other = command; // compile error
 }
 ```
 
@@ -505,7 +505,7 @@ fn main() {
         Command::Quit => {}
     }
     match command {
-        Command::Move(n) => println!(n),  // 11
+        Command::Move(n) => println!(n), // 11
         _ => {}
     }
 }
@@ -519,12 +519,12 @@ fn main() {
     let mut users = Vec::from([User { name: "Taro" }, User { name: "Hanako" }]);
     if let [first, .., last] = &mut users {
         first.name = "Jiro";
-        println!(last.name);  // Hanako
+        println!(last.name); // Hanako
     }
     if let [first, ..] = users {
-        println!(first.name);  // Jiro
+        println!(first.name); // Jiro
     }
-    println!(users.len());  // compile error
+    println!(users.len()); // compile error
 }
 ```
 
@@ -533,9 +533,9 @@ You cannot take a value out of a reference or an element of a `Vec`. In this cas
 ```rust
 enum Command { Add(Vec<i32>), Quit }
 fn run(commands: &[Command]) {
-    match commands[0] { Command::Add(items) => println!(items.len()), _ => {} }  // compile error
+    match commands[0] { Command::Add(items) => println!(items.len()), _ => {} } // compile error
     match &commands[0] {
-        Command::Add(items) => println!(items.len()),  // 0
+        Command::Add(items) => println!(items.len()), // 0
         Command::Quit => {}
     }
 }

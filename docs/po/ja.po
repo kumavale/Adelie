@@ -117,6 +117,11 @@ msgid "Modules"
 msgstr "モジュール"
 
 #: src/SUMMARY.md
+#: src/syntax/test.md
+msgid "Tests"
+msgstr "テスト"
+
+#: src/SUMMARY.md
 #: src/syntax/comment.md
 msgid "Comments"
 msgstr "コメント"
@@ -403,6 +408,14 @@ msgid "To use an `ilasm` in another place, set the environment variable `ADELIE_
 msgstr "別の場所にある`ilasm`を使う場合は、環境変数`ADELIE_ILASM`にパスを指定します。"
 
 #: src/getting-started/installation.md
+msgid "Editors"
+msgstr "エディタ"
+
+#: src/getting-started/installation.md
+msgid "[`editors/vim`](https://github.com/kumavale/Adelie/tree/main/editors/vim) adds syntax highlighting, indentation and the command `:AdelieFmt`, which formats the file, to Vim and Neovim. With [vim-plug](https://github.com/junegunn/vim-plug), add this line to your `vimrc`."
+msgstr "[`editors/vim`](https://github.com/kumavale/Adelie/tree/main/editors/vim)を使うと、VimとNeovimで、色分けと字下げができ、`:AdelieFmt`でファイルを整形できます。[vim-plug](https://github.com/junegunn/vim-plug)の場合は、次の行を`vimrc`に加えます。"
+
+#: src/getting-started/installation.md
 msgid "Running in the repository"
 msgstr "リポジトリの中での実行"
 
@@ -606,6 +619,46 @@ msgid "// compile error\n"
 msgstr "// compile error\n"
 
 #: src/getting-started/compile-and-run.md
+msgid "Testing"
+msgstr "テストの実行"
+
+#: src/getting-started/compile-and-run.md
+msgid "`adelie test` runs the functions with [`#[test]`](../syntax/test.md), which check that the program works as expected."
+msgstr "`adelie test`は、プログラムが期待どおりに動くかを確かめる、[`#[test]`](../syntax/test.md)の付いた関数を実行します。"
+
+#: src/getting-started/compile-and-run.md
+msgid "Formatting"
+msgstr "ソースの整形"
+
+#: src/getting-started/compile-and-run.md
+msgid "`adelie fmt` formats the files, so that everyone writes programs in the same style. The files that are loaded with [`mod`](../syntax/module.md) are also formatted."
+msgstr "`adelie fmt`は、誰が書いても同じ書き方になるように、ファイルを整形します。[`mod`](../syntax/module.md)で読み込むファイルも整形します。"
+
+#: src/getting-started/compile-and-run.md
+msgid "The style is based on `rustfmt`, and there are no settings. Unlike `rustfmt`, it does not change where the lines are broken, so short functions can be written in one line."
+msgstr "書き方は`rustfmt`を基にしたもので、設定はありません。`rustfmt`と違って、改行する場所は変えないので、短い関数を1行で書くこともできます。"
+
+#: src/getting-started/compile-and-run.md
+msgid "Only spaces, indentation and empty lines are changed. Line breaks are removed only before `{` and `else`, and in empty brackets"
+msgstr "変えるのは、空白、字下げ、空行だけです。改行を取り除くのは、`{`と`else`の前と、中に何もない括弧だけです"
+
+#: src/getting-started/compile-and-run.md
+msgid "If the comments at the ends of successive lines are aligned, they stay aligned"
+msgstr "続く行の行末のコメントをそろえてある場合は、そろえたままにします"
+
+#: src/getting-started/compile-and-run.md
+msgid "It can also be used while the program has compile errors, unless a bracket or a `\"` is not closed"
+msgstr "コンパイルエラーがあるプログラムでも、括弧や`\"`を閉じてあれば、整形できます"
+
+#: src/getting-started/compile-and-run.md
+msgid "With `--check`, the files are not changed. If one of them is not formatted, its position is shown, and the exit code is not 0. This is useful for CI."
+msgstr "`--check`を付けると、ファイルを変えません。整形していないファイルがある場合は、その場所を表示して、終了コードが0以外になります。CIで使えます。"
+
+#: src/getting-started/compile-and-run.md
+msgid "If `-` is specified instead of a file, the standard input is formatted, and written to the standard output. This is useful for editors."
+msgstr "ファイルの代わりに`-`を指定すると、標準入力を整形して、標準出力に書きます。エディタから使えます。"
+
+#: src/getting-started/compile-and-run.md
 msgid "Options"
 msgstr "オプション"
 
@@ -628,6 +681,14 @@ msgstr "`--emit <KIND>`"
 #: src/getting-started/compile-and-run.md
 msgid "What `build` creates: `exe` (default), `dll` or `il`. `il` creates only the `.il` file, and does not use `ilasm`"
 msgstr "`build`で作るものを選びます。`exe`(既定)、`dll`、`il`のどれかです。`il`の場合は`.il`ファイルだけを作り、`ilasm`は使いません"
+
+#: src/getting-started/compile-and-run.md
+msgid "`--check`"
+msgstr "`--check`"
+
+#: src/getting-started/compile-and-run.md
+msgid "Do not change the files that `fmt` formats, and fail if they are not formatted"
+msgstr "`fmt`で、ファイルを変えずに、整形していない場合は失敗する"
 
 #: src/getting-started/compile-and-run.md
 msgid "`--color <WHEN>`"
@@ -710,6 +771,10 @@ msgid "Integer calculations do not `panic!` when they overflow. Use [`checked_ad
 msgstr "整数の計算があふれても、`panic!`しません。起こり得る場所では、[`checked_add`](data-types.md#整数型)などを使ってください。"
 
 #: src/syntax/syntax.md
+msgid "An index that is out of range and a division by `0` throw an [exception](dotnet-library.md#exceptions) instead of `panic!`. `std::exception::catch` receives it as a `Result`, so the program can continue."
+msgstr "範囲外の番号と`0`での割り算は、`panic!`ではなく[例外](dotnet-library.md#例外)になります。`std::exception::catch`で`Result`として受け取り、プログラムを続けられます。"
+
+#: src/syntax/syntax.md
 msgid "The only traits for comparison are [`Eq` and `Ord`](standard-trait.md#eq-and-ord). There are no `PartialEq` and `PartialOrd`."
 msgstr "比較のためのトレイトは、[`Eq`と`Ord`](standard-trait.md#eqとord)だけです。`PartialEq`と`PartialOrd`はありません。"
 
@@ -776,6 +841,10 @@ msgstr "`<S as A>::name()`という書き方はありません。複数のトレ
 #: src/syntax/syntax.md
 msgid "[Type aliases](data-types.md#type-aliases) cannot be declared in functions, and `impl` cannot be written for them."
 msgstr "[型の別名](data-types.md#型の別名)は、関数の中には宣言できません。別名に対して`impl`を書くこともできません。"
+
+#: src/syntax/syntax.md
+msgid "[`#[test]`](test.md) can also be written for a module, instead of `#[cfg(test)]`. `#[test(panics = \"..\")]` is used instead of `#[should_panic]`."
+msgstr "[`#[test]`](test.md)は、`#[cfg(test)]`の代わりに、モジュールにも付けられます。`#[should_panic]`の代わりに、`#[test(panics = \"..\")]`を使います。"
 
 #: src/syntax/syntax.md
 msgid "There are no labeled blocks. Use `loop` with [`break 'name value;`](control.md#while-and-loop) instead."
@@ -1041,8 +1110,8 @@ msgid "`<<` and `>>` shift by the remainder of the right side divided by the num
 msgstr "`<<`と`>>`は、右辺をビット数で割った余りだけずらします。`1 << 33`は、`1 << 1`と同じです。"
 
 #: src/syntax/data-types.md
-msgid "Dividing an integer by `0` throws `System.DivideByZeroException`. It can be [received as a `Result`](dotnet-library.md#exceptions)."
-msgstr "整数を`0`で割ると、`System.DivideByZeroException`が発生します。この例外は、[`Result`で受け取れます](dotnet-library.md#例外)。"
+msgid "Dividing an integer by `0` is a compile error if the `0` is written as a literal. Otherwise, it throws an [exception](dotnet-library.md#exceptions). If the divisor may be `0`, use `checked_div()` or `checked_rem()`, which return `None`."
+msgstr "整数の割り算で、割る数の`0`をリテラルで書いた場合は、コンパイルエラーになります。それ以外の場合に`0`で割ると、[例外](dotnet-library.md#例外)が発生します。割る数が`0`になる可能性がある場合は、`None`を返す`checked_div()`や`checked_rem()`を使います。"
 
 #: src/syntax/data-types.md
 msgid "// -2147483648\n"
@@ -1665,8 +1734,8 @@ msgid "Unlike Rust, arrays are [moved](ownership.md) even if their elements are 
 msgstr "Rustとは違って、配列は、要素が`Copy`の場合も[移動](ownership.md)します。複製するには`clone()`を使います。"
 
 #: src/syntax/data-types.md
-msgid "If the index is a literal, using an element that is out of range is a compile error. Otherwise, it throws a .NET exception, and the program exits. If the index may be out of range, use [`get()`](#vec-type)."
-msgstr "番号をリテラルで書いた場合は、範囲外の要素を使うとコンパイルエラーになります。それ以外の場合は、.NETの例外が発生して、プログラムが終了します。範囲外になる可能性がある場合は、[`get()`](#vec型)を使います。"
+msgid "If the index is a literal, using an element that is out of range is a compile error. Otherwise, it throws an [exception](dotnet-library.md#exceptions) that contains the position in the source. If the index may be out of range, use [`get()`](#vec-type)."
+msgstr "番号をリテラルで書いた場合は、範囲外の要素を使うとコンパイルエラーになります。それ以外の場合は、ソースの中の位置を含む[例外](dotnet-library.md#例外)が発生します。範囲外になる可能性がある場合は、[`get()`](#vec型)を使います。"
 
 #: src/syntax/data-types.md
 msgid "See [arrays](../std/primitive/array.html) for the methods you can use, such as `sort()` and `contains()`."
@@ -1699,10 +1768,6 @@ msgstr "Vec"
 #: src/syntax/data-types.md
 msgid "System.Collections.Generic.List"
 msgstr "System.Collections.Generic.List"
-
-#: src/syntax/data-types.md
-msgid "Using an element that is out of range, such as `a[5]`, throws a .NET exception, and the program exits. If the index may be out of range, use `get()`, which returns an `Option`. Arrays also have `get()`."
-msgstr "`a[5]`のように範囲外の要素を使うと、.NETの例外が発生してプログラムが終了します。範囲外になる可能性がある場合は、`Option`を返す`get()`を使います。`get()`は、配列でも使えます。"
 
 #: src/syntax/data-types.md
 msgid "// 8080\n"
@@ -1753,8 +1818,8 @@ msgid "// Taro: 20\n"
 msgstr "// Taro: 20\n"
 
 #: src/syntax/data-types.md
-msgid "`map[&key]` refers to a value. If the map does not have the key, it `panic!`s. `get()` returns an [`Option`](option-result.md) of the value or a reference to it, as in `Vec`."
-msgstr "`map[&key]`は、値を参照します。キーがない場合は`panic!`します。`get()`は、`Vec`と同じように、値かその参照を、[`Option`](option-result.md)で返します。"
+msgid "`map[&key]` refers to a value. If the map does not have the key, an exception is thrown. `get()` returns an [`Option`](option-result.md) of the value or a reference to it, as in `Vec`."
+msgstr "`map[&key]`は、値を参照します。キーがない場合は、例外が発生します。`get()`は、`Vec`と同じように、値かその参照を、[`Option`](option-result.md)で返します。"
 
 #: src/syntax/data-types.md
 msgid "The keys are numbers, strings, and the types that implement `Eq` and [`Hash`](../std/hash.html). Write `#[derive(Eq, Hash)]` to use the types that you define."
@@ -1864,6 +1929,7 @@ msgstr "// 3000000042\n"
 #: src/syntax/trait.md
 #: src/syntax/standard-trait.md
 #: src/syntax/iterator.md
+#: src/syntax/test.md
 #: src/syntax/dotnet-library.md
 #: src/syntax/foreign-function-interface.md
 msgid "// 3\n"
@@ -2299,8 +2365,8 @@ msgid "\"name = Hanako\""
 msgstr "\"name = Hanako\""
 
 #: src/syntax/data-types.md
-msgid "A part of a string can be taken out with a range of positions. The result is a new string. If the range is out of range, it `panic!`s."
-msgstr "文字列の一部は、位置の範囲を書いて取り出せます。結果は新しい文字列になります。範囲が文字列に収まらない場合は、`panic!`します。"
+msgid "A part of a string can be taken out with a range of positions. The result is a new string. If the range is out of range, an [exception](dotnet-library.md#exceptions) is thrown."
+msgstr "文字列の一部は、位置の範囲を書いて取り出せます。結果は新しい文字列になります。範囲が文字列に収まらない場合は、[例外](dotnet-library.md#例外)が発生します。"
 
 #: src/syntax/data-types.md
 msgid "\"2026-12-29\""
@@ -2465,8 +2531,8 @@ msgid "All elements"
 msgstr "全ての要素"
 
 #: src/syntax/data-types.md
-msgid "`&` can be omitted when you call a method, as in `v[1..].len()`. If the range is out of range, it `panic!`s. If it may be out of range, use `get_range()`, which returns an `Option`."
-msgstr "`v[1..].len()`のように、メソッドを呼び出す場合は、`&`を省略できます。範囲が要素の数に収まらない場合は、`panic!`します。収まらないことがある場合は、`Option`を返す`get_range()`を使ってください。"
+msgid "`&` can be omitted when you call a method, as in `v[1..].len()`. If the range is out of range, an exception is thrown. If it may be out of range, use `get_range()`, which returns an `Option`."
+msgstr "`v[1..].len()`のように、メソッドを呼び出す場合は、`&`を省略できます。範囲が要素の数に収まらない場合は、例外が発生します。収まらないことがある場合は、`Option`を返す`get_range()`を使ってください。"
 
 #: src/syntax/data-types.md
 msgid "\"{pair:?}\""
@@ -2731,6 +2797,7 @@ msgstr ""
 #: src/syntax/generics.md
 #: src/syntax/standard-trait.md
 #: src/syntax/iterator.md
+#: src/syntax/test.md
 #: src/syntax/dotnet-library.md
 msgid "// 2\n"
 msgstr "// 2\n"
@@ -4832,6 +4899,10 @@ msgstr "\"1, 2, 3\""
 msgid "`pop()` removes the last element, and returns it as an [`Option`](option-result.md). `Vec::from([..])` creates a `Vec` that contains the elements of an array. See [`Vec`](../std/vec.html) for the other methods."
 msgstr "`pop()`は、最後の要素を取り除いて、[`Option`](option-result.md)で返します。`Vec::from([..])`は、配列の要素が入った`Vec`を作ります。他のメソッドは、[`Vec`](../std/vec.html)を参照してください。"
 
+#: src/syntax/data-types.md
+msgid "Using an element that is out of range, such as `a[5]`, throws an [exception](dotnet-library.md#exceptions). If the index may be out of range, use `get()`, which returns an `Option`. Arrays also have `get()`."
+msgstr "`a[5]`のように範囲外の要素を使うと、[例外](dotnet-library.md#例外)が発生します。範囲外になる可能性がある場合は、`Option`を返す`get()`を使います。`get()`は、配列でも使えます。"
+
 #: src/syntax/trait.md
 msgid "// [ 1 2 ]\n"
 msgstr "// [ 1 2 ]\n"
@@ -6403,6 +6474,7 @@ msgid "// 12\n"
 msgstr "// 12\n"
 
 #: src/syntax/pattern.md
+#: src/sample/calculator.md
 msgid "\"3\""
 msgstr "\"3\""
 
@@ -6630,6 +6702,66 @@ msgstr "`shape/rect.ad`または`shape/rect/mod.ad`"
 #: src/syntax/module.md
 msgid "When compiling, specify only `main.ad`."
 msgstr "コンパイルする時に指定するのは、`main.ad`だけです。"
+
+#: src/syntax/test.md
+msgid "The functions with `#[test]` check that the program works as expected. `adelie test` runs all of them."
+msgstr "`#[test]`の付いた関数で、プログラムが期待どおりに動くかを確かめられます。`adelie test`は、それらを全て実行します。"
+
+#: src/syntax/test.md
+msgid "A test fails if it `panic!`s, for example in [`assert_eq!`](../std/builtin.html#assert_eq), throws an exception, or returns `Err`. What it printed is shown only if it fails. If any of the tests fails, the exit code of `adelie test` is not 0."
+msgstr "[`assert_eq!`](../std/builtin.html#assert_eq)などで`panic!`した場合、例外が発生した場合、`Err`を返した場合は、テストの失敗になります。テストが表示したものは、失敗した場合だけ表示します。失敗したテストがある場合は、`adelie test`の終了コードが0以外になります。"
+
+#: src/syntax/test.md
+msgid "To run only some of the tests, write a part of their names after the file."
+msgstr "一部のテストだけを実行するには、ファイルの後ろに、テストの名前の一部を書きます。"
+
+#: src/syntax/test.md
+msgid "The tests are not a part of the program: `adelie build`, `adelie run` and `adelie check` ignore them."
+msgstr "テストは、プログラムには含まれません。`adelie build`、`adelie run`、`adelie check`は、テストを無視します。"
+
+#: src/syntax/test.md
+msgid "Items used only in tests"
+msgstr "テストだけで使うもの"
+
+#: src/syntax/test.md
+msgid "`#[test]` can also be written for a module. Everything in it exists only in `adelie test`, so you can write the functions, the types and the `use`s that only the tests need."
+msgstr "`#[test]`は、モジュールにも付けられます。中に書いたものは、`adelie test`の時だけ存在するので、テストだけで使う関数や型、`use`を書けます。"
+
+#: src/syntax/test.md
+msgid "The names of these tests are `tests::small` and `tests::large`. Tests can also be written in the [other files](module.md#splitting-files) of the program, or in a file of their own with `#[test] mod tests;`."
+msgstr "これらのテストの名前は、`tests::small`と`tests::large`になります。テストは、プログラムの[他のファイル](module.md#ファイルの分割)にも書けます。`#[test] mod tests;`と書くと、テストだけのファイルに分けられます。"
+
+#: src/syntax/test.md
+msgid "Tests that panic"
+msgstr "`panic!`するテスト"
+
+#: src/syntax/test.md
+msgid "To check that something panics, write a part of the message. The test fails if it does not panic, or panics with another message."
+msgstr "`panic!`することを確かめるには、表示されるメッセージの一部を書きます。`panic!`しなかった場合や、メッセージが違う場合は、テストの失敗になります。"
+
+#: src/syntax/test.md
+msgid "\"n % 2 == 0\""
+msgstr "\"n % 2 == 0\""
+
+#: src/syntax/test.md
+msgid "How the tests run"
+msgstr "テストの実行のされ方"
+
+#: src/syntax/test.md
+msgid "Each test runs in its own process. Even if a test panics or exits, the others are not affected."
+msgstr "それぞれのテストは、別々のプロセスで実行します。`panic!`したり、プログラムを終了したりしても、他のテストには影響しません。"
+
+#: src/syntax/test.md
+msgid "Several tests run at the same time, so they must not write to the same file."
+msgstr "複数のテストを同時に実行するので、同じファイルに書き込まないようにしてください。"
+
+#: src/syntax/test.md
+msgid "They run in the directory where you ran `adelie test`, and nothing can be read from the standard input."
+msgstr "`adelie test`を実行したディレクトリで動きます。標準入力からは、何も読み込めません。"
+
+#: src/syntax/test.md
+msgid "`main` is not called, and can be omitted. You can test a file that contains only functions."
+msgstr "`main`は呼び出されず、省略もできます。関数だけを書いたファイルもテストできます。"
 
 #: src/syntax/comment.md
 msgid "Line comments"
@@ -7342,6 +7474,10 @@ msgid "The changes that the closure made before the exception are not undone"
 msgstr "例外が発生する前にクロージャが行った変更は、元に戻りません"
 
 #: src/syntax/dotnet-library.md
+msgid "An index that is out of range, a key that is not in a `HashMap`, and a division by `0` are also exceptions, whose messages contain the position in the source, as in `division by zero (main.ad:3:13)`. If they can happen, use the methods that return an `Option` instead, such as `get()` and `checked_div()`, so that you cannot forget to handle them"
+msgstr "範囲外の番号、`HashMap`にないキー、`0`での割り算も、例外になります。メッセージには、`division by zero (main.ad:3:13)`のように、ソースの中の位置が含まれます。起こる可能性がある場合は、`get()`や`checked_div()`などの、`Option`を返すメソッドを使うと、処理を忘れることがありません"
+
+#: src/syntax/dotnet-library.md
 msgid "[`panic!`](../std/builtin.html#panic) is not an exception, so the program exits even in `catch`"
 msgstr "[`panic!`](../std/builtin.html#panic)は例外ではないので、`catch`の中でもプログラムを終了します"
 
@@ -7760,6 +7896,10 @@ msgid "// The next character other than spaces\n"
 msgstr "// 空白を除いた、次の文字\n"
 
 #: src/sample/calculator.md
+msgid "\"1 + 2 * (3 - 4)\""
+msgstr "\"1 + 2 * (3 - 4)\""
+
+#: src/sample/calculator.md
 msgid "When an error occurs during the calculation, the functions return one after another from the one with [`?`](../syntax/option-result.md#the--operator), and finally `main` shows the error."
 msgstr "計算の途中でエラーが起きると、[`?`](../syntax/option-result.md#演算子)を付けた関数から順に戻り、最後に`main`でエラーを表示します。"
 
@@ -7770,6 +7910,10 @@ msgstr "エラーは、値を持つ[列挙型](../syntax/data-types.md#列挙型
 #: src/sample/calculator.md
 msgid "`peek` and `current` return `None` if there is no next character."
 msgstr "次の文字がない場合は、`peek`と`current`が`None`を返します。"
+
+#: src/sample/calculator.md
+msgid "The functions in `tests` are run with [`adelie test`](../syntax/test.md)."
+msgstr "`tests`の中の関数は、[`adelie test`](../syntax/test.md)で実行します。"
 
 #: src/sample/calculator.md
 msgid "`sum` calls `product`, and `product` calls `factor`. This is why `*` and `/` are calculated before `+` and `-`."
@@ -7825,9 +7969,38 @@ msgstr "\"Segoe UI\""
 msgid "// `update` is called by the three buttons below. All closures share `counter`\n"
 msgstr "// `update`は、下の3つのボタンから呼び出される。`counter`は、全てのクロージャで共有する\n"
 
+#: src/sample/calculator.md
 #: src/sample/windows-forms-application.md
 msgid "\"-1\""
 msgstr "\"-1\""
+
+#: src/sample/calculator.md
+msgid "\"8 - 3 - 2\""
+msgstr "\"8 - 3 - 2\""
+
+#: src/sample/calculator.md
+msgid "\"-(-3) * 2.5 / 3\""
+msgstr "\"-(-3) * 2.5 / 3\""
+
+#: src/sample/calculator.md
+msgid "\"2.5\""
+msgstr "\"2.5\""
+
+#: src/sample/calculator.md
+msgid "\"1 / (2 - 2)\""
+msgstr "\"1 / (2 - 2)\""
+
+#: src/sample/calculator.md
+msgid "\"(1 + 2\""
+msgstr "\"(1 + 2\""
+
+#: src/sample/calculator.md
+msgid "\"1.2.3\""
+msgstr "\"1.2.3\""
+
+#: src/sample/calculator.md
+msgid "\"invalid number `1.2.3`\""
+msgstr "\"invalid number `1.2.3`\""
 
 #: src/sample/windows-forms-application.md
 msgid "\"Reset\""

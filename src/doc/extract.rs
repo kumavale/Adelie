@@ -410,6 +410,16 @@ impl<'s> Extractor<'s> {
         let begin = self.idx;
         let docs = self.docs_before(begin);
         let attrs = self.attributes();
+        if attrs.iter().any(|(attr, _)| attr == "test") {
+            let body = self.find_from(self.idx, |kind| {
+                matches!(
+                    kind,
+                    TokenKind::OpenDelim(Delimiter::Brace) | TokenKind::Semi
+                )
+            });
+            self.idx = self.skip_group(body);
+            return;
+        }
         let derives = attrs
             .iter()
             .filter(|(attr, _)| attr == "derive")

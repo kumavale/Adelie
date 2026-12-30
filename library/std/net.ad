@@ -74,8 +74,8 @@
 //!     a.send_to(&"hello".to_bytes(), b.local_addr()).unwrap();
 //!
 //!     let (bytes, from) = b.recv_from().unwrap();
-//!     println!(string::from_utf8(&bytes).unwrap());  // hello
-//!     println!(from == a.local_addr());  // True
+//!     println!(string::from_utf8(&bytes).unwrap()); // hello
+//!     println!(from == a.local_addr()); // True
 //! }
 //! ```
 

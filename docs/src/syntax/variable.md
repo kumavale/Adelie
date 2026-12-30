@@ -9,7 +9,7 @@ In most cases, the type can be omitted.
 fn main() {
     let a: i32 = 42;
     let b = 42;
-    println!(a + b);  // 84
+    println!(a + b); // 84
 }
 ```
 
@@ -20,9 +20,9 @@ You do not have to initialize a variable when you declare it, but you cannot use
 ```rust
 fn main() {
     let a: i32;
-    println!(a);  // compile error
+    println!(a); // compile error
     a = 1;
-    println!(a);  // 1
+    println!(a); // 1
 }
 ```
 
@@ -31,7 +31,7 @@ To store the values of a [tuple](data-types.md#tuple-types) or the fields of a s
 ```rust
 fn main() {
     let (a, b) = (1, 2);
-    println!(a + b);  // 3
+    println!(a + b); // 3
 }
 ```
 
@@ -42,8 +42,8 @@ Variables are **immutable** by default.
 ```rust
 fn main() {
     let a: i32 = 42;
-    a = 57;  // compile error
-    println!(a);  // 42
+    a = 57; // compile error
+    println!(a); // 42
 }
 ```
 
@@ -52,9 +52,9 @@ To change the value, make the variable mutable with the `mut` keyword.
 ```rust
 fn main() {
     let mut a: i32 = 42;
-    println!(a);  // 42
-    a = 57;  // OK!!
-    println!(a);  // 57
+    println!(a); // 42
+    a = 57; // OK!!
+    println!(a); // 57
 }
 ```
 
@@ -88,8 +88,8 @@ const TITLE: string = "Adelie " + "0.1";
 const PRIMES: [i32; 4] = [2, 3, 5, 7];
 
 fn main() {
-    println!("{TITLE}: {}", WIDTH * HEIGHT);  // Adelie 0.1: 1600
-    println!(PRIMES[2]);  // 5
+    println!("{TITLE}: {}", WIDTH * HEIGHT); // Adelie 0.1: 1600
+    println!(PRIMES[2]); // 5
 }
 ```
 
@@ -110,7 +110,7 @@ impl Point {
 
 fn main() {
     const OFFSET: i32 = 10;
-    println!(Point::ORIGIN.x + OFFSET);  // 10
+    println!(Point::ORIGIN.x + OFFSET); // 10
 }
 ```
 
@@ -121,8 +121,8 @@ const PRIMES: [i32; 4] = [2, 3, 5, 7];
 fn main() {
     let mut numbers = PRIMES;
     numbers[0] = 100;
-    println!(PRIMES[0]);  // 2
-    PRIMES[0] = 100;  // compile error
+    println!(PRIMES[0]); // 2
+    PRIMES[0] = 100; // compile error
 }
 ```
 
@@ -135,8 +135,8 @@ If the value of a variable is never used, it is a compile error, because it is p
 ```rust
 fn main() {
     let width = 30;
-    let height = 50;  // compile error
-    println!(width * width);  // 900
+    let height = 50; // compile error
+    println!(width * width); // 900
 }
 ```
 
@@ -146,7 +146,7 @@ If you do not need the value, write `_` instead of the name, or start the name w
 fn main() {
     let (first, _) = (1, 2);
     let _second = 2;
-    println!(first);  // 1
+    println!(first); // 1
 
     for _ in 0..<2 {
         println!("Hello");

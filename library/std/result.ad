@@ -10,10 +10,10 @@ use crate::rt;
 /// ```rust
 /// let ok: Result<i32, string> = Ok(3);
 /// let err: Result<i32, string> = Err("failed");
-/// println!(ok.map(|n| n + 1));  // Ok(4)
-/// println!(err.map_err(|e| e.len()));  // Err(6)
-/// println!(err.ok());  // None
-/// println!(err.unwrap_or_else(|e| e.len()));  // 6
+/// println!(ok.map(|n| n + 1)); // Ok(4)
+/// println!(err.map_err(|e| e.len())); // Err(6)
+/// println!(err.ok()); // None
+/// println!(err.unwrap_or_else(|e| e.len())); // 6
 /// ```
 #[derive(Copy, Clone, Debug, Eq, Ord)]
 pub enum Result<T, E> {

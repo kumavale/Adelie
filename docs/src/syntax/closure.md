@@ -5,7 +5,7 @@ A closure is a function that can be written directly in an expression. It can be
 ```rust
 fn main() {
     let add = |a: i32, b: i32| a + b;
-    println!(add(1, 2));  // 3
+    println!(add(1, 2)); // 3
 }
 ```
 
@@ -26,10 +26,10 @@ The types of the parameters can be omitted if they can be inferred from how the 
 fn main() {
     // Determined by the arguments of the first call
     let add = |a, b| a + b;
-    println!(add(1, 2));  // 3
+    println!(add(1, 2)); // 3
 
     // Determined by the type of the parameter it is passed to
-    println!(apply(|x| x * 10, 5));  // 50
+    println!(apply(|x| x * 10, 5)); // 50
 }
 fn apply(f: fn(i32) -> i32, x: i32) -> i32 { f(x) }
 ```
@@ -39,7 +39,7 @@ It is a compile error if nothing determines the type.
 
 ```rust
 fn main() {
-    let ignore = |x| {};  // compile error
+    let ignore = |x| {}; // compile error
 }
 ```
 
@@ -53,7 +53,7 @@ fn main() {
     let increment = || { count += 1; };
     increment();
     increment();
-    println!(count);  // 2
+    println!(count); // 2
 }
 ```
 
@@ -65,10 +65,10 @@ fn main() {
     numbers.push(1);
     let add = || numbers.push(2);
     let first = &numbers[0];
-    add();  // compile error
-    println!(*first);  // 1
+    add(); // compile error
+    println!(*first); // 1
     add();
-    println!(numbers.len());  // 2
+    println!(numbers.len()); // 2
 }
 ```
 
@@ -82,9 +82,9 @@ fn main() {
     numbers.push(1);
     let count = || numbers.len();
     let moved = numbers;
-    println!(count());  // compile error
+    println!(count()); // compile error
     numbers = Vec::new();
-    println!("{} {}", count(), moved.len());  // 0 1
+    println!("{} {}", count(), moved.len()); // 0 1
 }
 ```
 
@@ -94,9 +94,9 @@ The shared variables can be used even after the outer function has ended.
 fn main() {
     let a = counter();
     let b = counter();
-    println!(a());  // 1
-    println!(a());  // 2
-    println!(b());  // 1
+    println!(a()); // 1
+    println!(a()); // 2
+    println!(b()); // 1
 }
 fn counter() -> fn() -> i32 {
     let mut count = 0;
@@ -136,7 +136,7 @@ If the type of a variable contains a [type parameter](generics.md) `T`, add the 
 ```rust
 fn main() {
     let greet = repeater("Hi");
-    println!(greet(3));  // Hi Hi Hi
+    println!(greet(3)); // Hi Hi Hi
 }
 fn repeater<T: Copy + Display>(value: T) -> fn(i32) -> string {
     |count| {
@@ -157,11 +157,11 @@ use std::thread;
 fn main() {
     let numbers = Vec::from([1, 2, 3]);
     let mut sum = 0;
-    thread::spawn(|| { sum = numbers.iter().sum(); });  // compile error
+    thread::spawn(|| { sum = numbers.iter().sum(); }); // compile error
 
     let handle = thread::spawn(|| numbers.iter().sum());
-    println!(numbers.len());  // 3
-    println!(handle.join().unwrap());  // 6
+    println!(numbers.len()); // 3
+    println!(handle.join().unwrap()); // 6
 }
 ```
 
@@ -176,10 +176,10 @@ fn main() {
     let copy = count;
     let handle = thread::spawn(|| copy * 10);
     count += 1;
-    println!("{} {}", handle.join().unwrap(), count);  // 20 3
+    println!("{} {}", handle.join().unwrap(), count); // 20 3
 
     thread::spawn(|| println!(count));
-    count += 1;  // compile error
+    count += 1; // compile error
 }
 ```
 
@@ -194,7 +194,7 @@ fn main() {
     let handle = thread::spawn(|| words.lock(|words| words.push("a")));
     words.lock(|words| words.push("b"));
     handle.join().unwrap();
-    println!(words.lock(|words| words.len()));  // 2
+    println!(words.lock(|words| words.len())); // 2
 }
 ```
 
@@ -231,7 +231,7 @@ A function can also receive a function and return a new one.
 ```rust
 fn main() {
     let f = compose(|x| x + 1, double);
-    println!(f(3));  // 8
+    println!(f(3)); // 8
 }
 fn compose(f: fn(i32) -> i32, g: fn(i32) -> i32) -> fn(i32) -> i32 {
     |x| g(f(x))
@@ -249,7 +249,7 @@ fn main() {
     run_twice(|| println!("Hello, {name}!"));
 
     let job: fn() = || println!("Hello!");
-    run_twice(job);  // compile error
+    run_twice(job); // compile error
 }
 fn run_twice(job: fn() + Send) {
     thread::spawn(job).join().unwrap();
@@ -271,7 +271,7 @@ Methods, constructors, `Vec::new` and overloaded .NET methods cannot be used as 
 ```rust
 fn main() {
     let max: fn(i32, i32) -> i32 = |a, b| a.max(b);
-    println!(max(3, 5));  // 5
+    println!(max(3, 5)); // 5
 }
 ```
 
@@ -283,9 +283,9 @@ A closure that returns a value cannot be used where the type is `fn(i32)`, which
 fn main() {
     let mut numbers = Vec::new();
     each(3, |x| { numbers.push(x); });
-    each(3, |x| x + 1);  // compile error
+    each(3, |x| x + 1); // compile error
     each(3, |x| { x + 1; });
-    println!(numbers.len());  // 3
+    println!(numbers.len()); // 3
 }
 fn each(count: i32, f: fn(i32)) {
     for i in 0..<count {

@@ -5,13 +5,13 @@
 //!
 //! fn main() {
 //!     let dice = random::range(1..<=6);
-//!     println!(dice >= 1 && dice <= 6);  // True
+//!     println!(dice >= 1 && dice <= 6); // True
 //!     if random::chance(0.5) { println!("heads"); } else { println!("tails"); }
 //!
 //!     let mut cards = (1..<=52).collect();
 //!     random::shuffle(&mut cards);
-//!     println!(cards.len());  // 52
-//!     println!(random::choose(&["red", "green", "blue"]).is_some());  // True
+//!     println!(cards.len()); // 52
+//!     println!(random::choose(&["red", "green", "blue"]).is_some()); // True
 //! }
 //! ```
 //!
@@ -23,7 +23,7 @@
 //!
 //! fn main() {
 //!     let token = random::bytes(16).iter().map(|byte| format!("{byte:02x}")).collect().join("");
-//!     println!(token.len());  // 32
+//!     println!(token.len()); // 32
 //! }
 //! ```
 //!
@@ -45,9 +45,9 @@ use System::Security::Cryptography::RandomNumberGenerator;
 ///
 /// fn main() {
 ///     let ratio = random::range(0.0..<1.0);
-///     println!(ratio >= 0.0 && ratio < 1.0);  // True
+///     println!(ratio >= 0.0 && ratio < 1.0); // True
 ///     let letter = random::range('a'..<='z');
-///     println!(letter.is_alphabetic());  // True
+///     println!(letter.is_alphabetic()); // True
 /// }
 /// ```
 pub fn range<R: Bounds>(#[caller_location] location: string, range: R) -> R::Item where R::Item: Uniform {
@@ -77,7 +77,7 @@ pub fn shuffle<S: Items>(items: &mut S) { Rng::new().shuffle(items); }
 /// fn main() {
 ///     let quizzes = [Quiz { question: "1 + 1", answer: "2" }, Quiz { question: "2 * 3", answer: "6" }];
 ///     let quiz = &quizzes[random::range(0..<quizzes.len())];
-///     println!(quiz.question.len() == 5 && quiz.answer.len() == 1);  // True
+///     println!(quiz.question.len() == 5 && quiz.answer.len() == 1); // True
 /// }
 /// ```
 pub fn choose<T: Copy>(items: &[T]) -> Option<T> { Rng::new().choose(items) }

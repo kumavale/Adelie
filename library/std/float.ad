@@ -198,10 +198,10 @@ impl f32 {
 /// `f32`, add its name, as in `1.5f32`.
 ///
 /// ```rust
-/// println!(2.0.sqrt() > 1.4);  // True
-/// println!((-2.5).round());  // -3
-/// println!((f64::PI / 6.0).sin() < 0.51);  // True
-/// println!(3.14159.ToString("F2"));  // 3.14
+/// println!(2.0.sqrt() > 1.4); // True
+/// println!((-2.5).round()); // -3
+/// println!((f64::PI / 6.0).sin() < 0.51); // True
+/// println!(3.14159.ToString("F2")); // 3.14
 /// ```
 ///
 /// See [Data types](../../syntax/data-types.html#floating-point-types) for details.
@@ -335,7 +335,7 @@ impl f64 {
     ///
     /// ```rust
     /// let (x, y) = (-1.0, 1.0);
-    /// println!(y.atan2(x).to_degrees());  // 135
+    /// println!(y.atan2(x).to_degrees()); // 135
     /// ```
     pub fn atan2(&self, x: f64) -> f64 {
         System::Math::Atan2(*self, x)

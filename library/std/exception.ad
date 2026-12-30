@@ -1,8 +1,12 @@
-//! Handling the exceptions of .NET.
+//! Handling exceptions.
+//!
+//! The libraries of .NET throw exceptions when they fail. An index that is out of range, a key that is not in a
+//! [`HashMap`](collections.md#hashmap), and a division by 0 are also exceptions, whose messages contain the position in
+//! the source.
 
 use crate::rt;
 
-/// Calls `f`, and returns its result as `Ok`. If a .NET exception is thrown, returns it as `Err`.
+/// Calls `f`, and returns its result as `Ok`. If an exception is thrown, returns it as `Err`.
 ///
 /// Without it, an exception exits the program. See [Exceptions](../syntax/dotnet-library.html#exceptions) for
 /// details. `panic!` is not an exception, so it always exits the program.
@@ -10,9 +14,16 @@ use crate::rt;
 /// ```rust
 /// use std::exception::catch;
 ///
+/// fn average(numbers: &[i32]) -> i32 { numbers.iter().sum() / numbers.len() }
+///
 /// fn main() {
-///     println!(catch(|| System::Int32::Parse("42")).unwrap());  // 42
-///     println!(catch(|| System::Int32::Parse("a")).is_err());  // True
+///     println!(catch(|| System::Int32::Parse("42")).unwrap()); // 42
+///     println!(catch(|| System::Int32::Parse("a")).is_err()); // True
+///
+///     match catch(|| average(&[])) {
+///         Ok(average) => println!(average),
+///         Err(error) => eprintln!(error), // division by zero (main.ad:3:60)
+///     }
 /// }
 /// ```
 pub fn catch<T>(f: fn() -> T) -> Result<T, System::Exception> {

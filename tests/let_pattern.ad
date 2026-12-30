@@ -183,5 +183,5 @@ fn diverge(n: i32) {
 // small
 // 5
 // 1
-// 1a 2b 01.5x 12.5y 1a 2b 
+// 1a 2b 01.5x 12.5y 1a 2b
 // return

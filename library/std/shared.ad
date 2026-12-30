@@ -4,7 +4,7 @@
 ///
 /// `Dispose` is not called for it automatically. It has the same methods as `T`, and is copied like the values of
 /// the other classes. See [Shared](../syntax/dotnet-library.html#shared) for how to use it.
-#[lang(name="Shared")]
+#[lang(name = "Shared")]
 pub struct Shared<T> {}
 
 #[builtin]

@@ -48,7 +48,7 @@ fn main() {
 
     // 例外が発生しても、渡した値の後始末をして、他のスレッドは続ける
     let result = thread::spawn_with(Door { name: "side" }, |door| numbers_of(&door)[5]).join();
-    assert_eq!(result.err().unwrap().GetType().get_Name(), "ArgumentOutOfRangeException");
+    assert_eq!(result.err().unwrap().GetType().get_Name(), "IndexOutOfRangeException");
 
     let mut handles: Vec<JoinHandle<i32>> = Vec::new();
     for i in 0..<20 { handles.push(thread::spawn(|| { thread::sleep(Duration::from_millis(1)); i * i })); }

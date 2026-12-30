@@ -13,8 +13,8 @@ use System::Text::{Encoding, StringBuilder, UTF8Encoding};
 ///
 /// ```rust
 /// let words = "Hello, world".split(", ");
-/// println!(words[1]);  // world
-/// println!(words[0].chars()[4]);  // o
+/// println!(words[1]); // world
+/// println!(words[0].chars()[4]); // o
 /// ```
 ///
 /// You can also use the methods of `System.String`, such as `"adelie".Substring(0, 3)`. See [the types of
@@ -48,8 +48,8 @@ impl string {
     /// Returns the position of the first `pattern`, or `None` if it is not found.
     ///
     /// ```rust
-    /// println!("key=value".find("="));  // Some(3)
-    /// println!("key".find("="));  // None
+    /// println!("key=value".find("=")); // Some(3)
+    /// println!("key".find("=")); // None
     /// ```
     pub fn find(&self, pattern: string) -> Option<i32> {
         found(self.IndexOf(pattern, System::StringComparison::Ordinal))
@@ -63,9 +63,9 @@ impl string {
     /// Returns the characters whose positions are in `range`, or `None` if `range` is out of range.
     ///
     /// ```rust
-    /// println!("adelie".get(1..<3));  // Some(de)
-    /// println!("adelie".get(1..<=3));  // Some(del)
-    /// println!("adelie".get(1..<7));  // None
+    /// println!("adelie".get(1..<3)); // Some(de)
+    /// println!("adelie".get(1..<=3)); // Some(del)
+    /// println!("adelie".get(1..<7)); // None
     /// ```
     ///
     /// If the range is always valid, write `s[1..<3]` instead.
@@ -102,10 +102,10 @@ impl string {
     /// the strings that can be converted.
     ///
     /// ```rust
-    /// println!("42".parse::<i32>().unwrap() + 1);  // 43
-    /// println!("4x".parse::<i32>().is_err());  // True
+    /// println!("42".parse::<i32>().unwrap() + 1); // 43
+    /// println!("4x".parse::<i32>().is_err()); // True
     /// let size: f64 = "1.5".parse().unwrap_or(1.0);
-    /// println!(size * 2.0);  // 3
+    /// println!(size * 2.0); // 3
     /// ```
     pub fn parse<T: FromStr>(&self) -> Result<T, T::Err> {
         T::from_str(*self)
@@ -114,7 +114,7 @@ impl string {
     /// Replaces every `from` with `to`. If `from` is empty, nothing is replaced.
     ///
     /// ```rust
-    /// println!("a-b-c".replace("-", "+"));  // a+b+c
+    /// println!("a-b-c".replace("-", "+")); // a+b+c
     /// ```
     pub fn replace(&self, from: string, to: string) -> string {
         if from.is_empty() { *self } else { self.Replace(from, to, System::StringComparison::Ordinal) }
@@ -123,7 +123,7 @@ impl string {
     /// Repeats it `count` times. If `count` is negative, it `panic!`s.
     ///
     /// ```rust
-    /// println!("ab".repeat(3));  // ababab
+    /// println!("ab".repeat(3)); // ababab
     /// ```
     pub fn repeat(&self, #[caller_location] location: string, count: i32) -> string {
         if count < 0 { rt::begin_panic("the count must not be negative: " + count.to_string(), location); }
@@ -158,7 +158,7 @@ impl string {
     /// Returns the part after `prefix`, or `None` if it does not start with `prefix`.
     ///
     /// ```rust
-    /// println!("--name".strip_prefix("--"));  // Some(name)
+    /// println!("--name".strip_prefix("--")); // Some(name)
     /// ```
     pub fn strip_prefix(&self, prefix: string) -> Option<string> {
         if self.starts_with(prefix) { Some(self.Substring(prefix.len())) } else { None }
@@ -178,7 +178,7 @@ impl string {
     ///
     /// ```rust
     /// if let Some((key, value)) = "name=a=b".split_once("=") {
-    ///     println!("{key}: {value}");  // name: a=b
+    ///     println!("{key}: {value}"); // name: a=b
     /// }
     /// ```
     pub fn split_once(&self, separator: string) -> Option<(string, string)> {
@@ -195,7 +195,7 @@ impl string {
     /// Splits it at the whitespace. The result does not contain empty strings.
     ///
     /// ```rust
-    /// println!("{:?}", " a  b\tc ".split_whitespace());  // ["a", "b", "c"]
+    /// println!("{:?}", " a  b\tc ".split_whitespace()); // ["a", "b", "c"]
     /// ```
     pub fn split_whitespace(&self) -> Vec<string> {
         let mut words = Vec::new();
@@ -211,7 +211,7 @@ impl string {
     /// Splits it into lines, which end with `\n` or `\r\n`. The results do not contain them.
     ///
     /// ```rust
-    /// println!("{:?}", "a\n\nb\r\n".lines());  // ["a", "", "b"]
+    /// println!("{:?}", "a\n\nb\r\n".lines()); // ["a", "", "b"]
     /// ```
     pub fn lines(&self) -> Vec<string> {
         let mut lines = Vec::new();
@@ -244,8 +244,8 @@ impl string {
     ///
     /// ```rust
     /// let bytes = "π".to_bytes();
-    /// println!(bytes.len());  // 2
-    /// println!(string::from_utf8(&bytes).unwrap() == "π");  // True
+    /// println!(bytes.len()); // 2
+    /// println!(string::from_utf8(&bytes).unwrap() == "π"); // True
     /// ```
     pub fn from_utf8(bytes: &[u8]) -> Result<string, Error> {
         let bytes = bytes.copy().ToArray();
@@ -319,9 +319,9 @@ impl char {
     /// not from 2 to 36, it `panic!`s.
     ///
     /// ```rust
-    /// println!('7'.to_digit(10));  // Some(7)
-    /// println!('f'.to_digit(16));  // Some(15)
-    /// println!('8'.to_digit(8));  // None
+    /// println!('7'.to_digit(10)); // Some(7)
+    /// println!('f'.to_digit(16)); // Some(15)
+    /// println!('8'.to_digit(8)); // None
     /// ```
     pub fn to_digit(&self, #[caller_location] location: string, radix: i32) -> Option<i32> {
         if radix < 2 || 36 < radix {

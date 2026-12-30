@@ -17,8 +17,8 @@
 //! use std::time::Duration;
 //!
 //! fn main() {
-//!     println!(Duration::from_secs(2).as_millis());  // 2000
-//!     println!(std::cmp::Ordering::Less == 1.cmp(&2));  // True
+//!     println!(Duration::from_secs(2).as_millis()); // 2000
+//!     println!(std::cmp::Ordering::Less == 1.cmp(&2)); // True
 //! }
 //! ```
 //!

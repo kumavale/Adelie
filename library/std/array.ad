@@ -11,8 +11,8 @@ use crate::vec::IntoIter;
 /// ```rust
 /// let mut a = [3, 1, 2];
 /// a.sort();
-/// println!(a.join(", "));  // 1, 2, 3
-/// println!(a.len());  // 3
+/// println!(a.join(", ")); // 1, 2, 3
+/// println!(a.len()); // 3
 /// ```
 ///
 /// To add and remove values, use [`Vec`](../vec.md#vec).
@@ -67,8 +67,8 @@ impl<T> [T; _] {
     ///
     /// ```rust
     /// let v = [1, 2, 3];
-    /// println!("{:?}", v.get_range(1..<=2));  // Some([2, 3])
-    /// println!("{:?}", v.get_range(1..<=3));  // None
+    /// println!("{:?}", v.get_range(1..<=2)); // Some([2, 3])
+    /// println!("{:?}", v.get_range(1..<=3)); // None
     /// ```
     pub fn get_range<R: Bounds<Item = i32>>(&self, range: R) -> Option<&[T]> { Slice::of_array(self).get_range(range) }
 
@@ -105,8 +105,12 @@ impl<T> [T; _] {
     /// Returns the index of the first value for which `f` returns `true`, or `None` if there is no such value.
     pub fn position(&self, f: fn(&T) -> bool) -> Option<i32> { Slice::of_array(self).position(f) }
 
-    /// Swaps the values at `a` and `b`. If one of them is out of range, a .NET exception is thrown.
-    pub fn swap(&mut self, a: i32, b: i32) { rt::slice::swap(self, a, b); }
+    /// Swaps the values at `a` and `b`. If one of them is out of range, an exception is thrown.
+    pub fn swap(&mut self, #[caller_location] location: string, a: i32, b: i32) {
+        rt::check_index(self.len(), a, location);
+        rt::check_index(self.len(), b, location);
+        rt::slice::swap(self, a, b);
+    }
 
     /// Reverses the order of the values.
     pub fn reverse(&mut self) { slice::reverse(self); }

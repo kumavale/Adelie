@@ -13,10 +13,10 @@ fn main() {
     let mut numbers = Vec::new();
     numbers.push(3);
     numbers.push(8);
-    println!(find_even(&numbers));  // Some(8)
+    println!(find_even(&numbers)); // Some(8)
     // Remove the last element and return it
-    println!(numbers.pop());  // Some(8)
-    println!(find_even(&numbers));  // None
+    println!(numbers.pop()); // Some(8)
+    println!(find_even(&numbers)); // None
 }
 fn find_even(numbers: &[i32]) -> Option<i32> {
     for n in numbers {
@@ -32,8 +32,8 @@ Use [`match`](pattern.md), [`if let`](pattern.md#if-let-and-while-let) or [`let`
 
 ```rust
 fn main() {
-    println!(message(Some("Taro")));  // Hello, Taro
-    println!(message(None));  // Hello, guest
+    println!(message(Some("Taro"))); // Hello, Taro
+    println!(message(None)); // Hello, guest
 }
 fn message(name: Option<string>) -> string {
     match name {
@@ -51,9 +51,9 @@ The value of a `Result<T, E>` is either `Ok(value)` if it succeeded, or `Err(err
 enum AgeError { Negative, TooLarge(i32) }
 
 fn main() {
-    show(check(20));  // OK: 20
-    show(check(-1));  // negative
-    show(check(999));  // too large: 999
+    show(check(20)); // OK: 20
+    show(check(-1)); // negative
+    show(check(999)); // too large: 999
 }
 fn check(age: i32) -> Result<i32, AgeError> {
     match age {
@@ -75,10 +75,10 @@ If there is no value to return on success, use the [`()` type](data-types.md#uni
 
 ```rust
 fn main() {
-    println!(check_name("Taro"));  // Ok(())
+    println!(check_name("Taro")); // Ok(())
     match check_name("") {
         Ok(()) => println!("ok"),
-        Err(error) => println!(error),  // empty name
+        Err(error) => println!(error), // empty name
     }
 }
 fn check_name(name: string) -> Result<(), string> {
@@ -97,7 +97,7 @@ If you do not use a `Result`, it is a compile error, because you would not notic
 use std::fs;
 
 fn main() {
-    fs::write("no_such_directory/a.txt", "a");  // compile error
+    fs::write("no_such_directory/a.txt", "a"); // compile error
     fs::remove_file("no_such_file.txt").ignore();
 }
 ```
@@ -111,8 +111,8 @@ If you add `?` after an expression, the value inside `Some` or `Ok` is taken out
 
 ```rust
 fn main() {
-    println!(add("1", "2"));  // Ok(3)
-    println!(add("1", "x"));  // Err(not a digit: x)
+    println!(add("1", "2")); // Ok(3)
+    println!(add("1", "x")); // Err(not a digit: x)
 }
 fn add(a: string, b: string) -> Result<i32, string> {
     Ok(digit(a)? + digit(b)?)
@@ -141,8 +141,8 @@ fn digit(text: string) -> Result<i32, string> {
     if text == "1" { Ok(1) } else { Err("not a digit: " + text) }
 }
 fn main() {
-    println!(double("1"));  // Ok(2)
-    println!(double("x"));  // Err(not a digit: x)
+    println!(double("1")); // Ok(2)
+    println!(double("x")); // Err(not a digit: x)
 }
 ```
 
@@ -150,8 +150,8 @@ If you add it to a value of type `Result<(), E>`, the function returns only if i
 
 ```rust
 fn main() {
-    println!(check_range(5, 1, 10));  // Ok(())
-    println!(check_range(5, 6, 10));  // Err(5 is less than 6)
+    println!(check_range(5, 1, 10)); // Ok(())
+    println!(check_range(5, 6, 10)); // Err(5 is less than 6)
 }
 fn check_range(n: i32, min: i32, max: i32) -> Result<(), string> {
     check_order(min, n)?;
@@ -171,8 +171,8 @@ fn first(numbers: &[i32]) -> Option<i32> {
 }
 fn main() {
     let numbers: Vec<i32> = Vec::new();
-    println!(first(&numbers));  // None
-    println!(first(&numbers)?);  // compile error
+    println!(first(&numbers)); // None
+    println!(first(&numbers)?); // compile error
 }
 ```
 
@@ -180,8 +180,8 @@ If the kinds are different, convert the value with a [method](../std/option.html
 
 ```rust
 fn main() {
-    println!(total(Some(1), Ok(2)));  // Ok(3)
-    println!(total(None, Ok(2)));  // Err(no value)
+    println!(total(Some(1), Ok(2))); // Ok(3)
+    println!(total(None, Ok(2))); // Err(no value)
 }
 fn total(a: Option<i32>, b: Result<i32, string>) -> Result<i32, string> {
     let a = a.ok_or("no value")?;
@@ -194,8 +194,8 @@ fn total(a: Option<i32>, b: Result<i32, string>) -> Result<i32, string> {
 ```rust
 fn main() {
     let add = |a: Option<i32>, b: Option<i32>| Some(a? + b?);
-    println!(add(Some(1), Some(2)));  // Some(3)
-    println!(add(Some(1), None));  // None
+    println!(add(Some(1), Some(2))); // Some(3)
+    println!(add(Some(1), None)); // None
 }
 ```
 
@@ -236,17 +236,17 @@ impl Display for ConfigError {
 }
 
 fn read_port(path: string) -> Result<i32, ConfigError> {
-    parse_port(fs::read_to_string(path)?)  // `io::Error` becomes `ConfigError::Io`
+    parse_port(fs::read_to_string(path)?) // `io::Error` becomes `ConfigError::Io`
 }
 fn parse_port(text: string) -> Result<i32, ConfigError> {
-    let port: i32 = text.parse()?;  // `ParseError` becomes `ConfigError::Parse`
+    let port: i32 = text.parse()?; // `ParseError` becomes `ConfigError::Parse`
     if port < 1 || port > 65535 { return Err(ConfigError::OutOfRange); }
     Ok(port)
 }
 fn main() {
-    println!(parse_port("8080"));  // Ok(8080)
-    println!(parse_port("0"));  // Err(the port must be from 1 to 65535)
-    println!(read_port("no_such_file.txt").is_err());  // True
+    println!(parse_port("8080")); // Ok(8080)
+    println!(parse_port("0")); // Err(the port must be from 1 to 65535)
+    println!(read_port("no_such_file.txt").is_err()); // True
 }
 ```
 
@@ -258,8 +258,8 @@ If you do not need to distinguish the errors, use `string` as the type of the er
 use std::fs;
 
 fn main() -> Result<(), string> {
-    println!(add("1", "2")?);  // 3
-    println!(add("1", "x").is_err());  // True
+    println!(add("1", "2")?); // 3
+    println!(add("1", "x").is_err()); // True
     let text = fs::read_to_string("no_such_file.txt")?;
     println!(text);
     Ok(())
@@ -281,12 +281,12 @@ fn main() {
     let some = Some(5);
     let none: Option<i32> = None;
     // Use another value if there is no value
-    println!(some.unwrap_or(0) + none.unwrap_or(1));  // 6
+    println!(some.unwrap_or(0) + none.unwrap_or(1)); // 6
     // Convert the value only if there is one
-    println!(some.map(|n| n * 2));  // Some(10)
-    println!(none.map(|n| n * 2));  // None
+    println!(some.map(|n| n * 2)); // Some(10)
+    println!(none.map(|n| n * 2)); // None
     // Do the next step only if there is a value
-    println!(some.and_then(|n| if n > 5 { Some("large") } else { None }));  // None
+    println!(some.and_then(|n| if n > 5 { Some("large") } else { None })); // None
 }
 ```
 
@@ -324,9 +324,9 @@ fn main() {
     let mut stack = Stack { head: None };
     stack.push(1);
     stack.push(2);
-    println!(stack.pop());  // Some(2)
-    println!(stack.pop());  // Some(1)
-    println!(stack.pop());  // None
+    println!(stack.pop()); // Some(2)
+    println!(stack.pop()); // Some(1)
+    println!(stack.pop()); // None
 }
 ```
 
@@ -339,9 +339,9 @@ If the type of the value inside implements them, `Option` and `Result` also impl
 struct User { name: string, age: Option<i32> }
 
 fn main() {
-    println!(Some(1) == Some(1));  // True
-    println!(None < Some(0));  // True
-    println!(User::default().age);  // None
+    println!(Some(1) == Some(1)); // True
+    println!(None < Some(0)); // True
+    println!(User::default().age); // None
 }
 ```
 
@@ -353,9 +353,9 @@ To use the value inside without moving it, add `&` to match a reference.
 fn main() {
     let items = Some(Vec::<i32>::new());
     if let Some(items) = &items {
-        println!(items.len());  // 0
+        println!(items.len()); // 0
     }
-    println!(items.is_some());  // True
+    println!(items.is_some()); // True
 }
 ```
 
@@ -376,7 +376,7 @@ fn oldest(users: &[User]) -> Option<&User> {
 fn main() {
     let users = Vec::from([User { name: "Taro", age: 20 }, User { name: "Hanako", age: 25 }]);
     if let Some(user) = oldest(&users) {
-        println!(user.name);  // Hanako
+        println!(user.name); // Hanako
     }
 }
 ```

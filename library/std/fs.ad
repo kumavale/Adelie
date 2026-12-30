@@ -9,7 +9,7 @@
 //!
 //! fn main() {
 //!     match count_fruits("fruits.txt") {
-//!         Ok(count) => println!(count),  // 2
+//!         Ok(count) => println!(count), // 2
 //!         Err(error) => println!("cannot count: {error}"),
 //!     }
 //! }
@@ -237,8 +237,8 @@ pub fn is_dir(path: string) -> bool {
 ///     let dir = TempDir::new()?;
 ///     let path = path::join(dir.path(), "a.txt");
 ///     fs::write(path, "hello")?;
-///     println!(fs::metadata(path)?.size());  // 5
-///     println!(fs::metadata(path)?.modified().year() == DateTime::now().year());  // True
+///     println!(fs::metadata(path)?.size()); // 5
+///     println!(fs::metadata(path)?.modified().year() == DateTime::now().year()); // True
 ///     Ok(())
 /// }
 /// ```
@@ -288,9 +288,9 @@ impl Metadata {
 ///     let dir = TempDir::new()?;
 ///     let path = path::join(dir.path(), "work.txt");
 ///     fs::write(path, "hello")?;
-///     println!(fs::read_to_string(path)?);  // hello
+///     println!(fs::read_to_string(path)?); // hello
 ///     drop(dir);
-///     println!(fs::exists(path));  // False
+///     println!(fs::exists(path)); // False
 ///     Ok(())
 /// }
 /// ```

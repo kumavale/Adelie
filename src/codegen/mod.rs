@@ -157,7 +157,7 @@ pub fn gen_il(node: Node, p: &Program, access: Access) -> Result<RRType> {
         NodeKind::Array { ty, items } => gen_il_array(token, p, ty, items),
         NodeKind::Tuple { items } => gen_il_tuple(p, items),
         NodeKind::Repeat { ty, value, len } => gen_il_repeat(token, p, ty, *value, len),
-        NodeKind::ArrayRef { expr, idx, .. } => gen_il_array_ref(p, access, *expr, *idx),
+        NodeKind::ArrayRef { expr, idx, .. } => gen_il_array_ref(token, p, access, *expr, *idx),
         NodeKind::Path { value, .. } => {
             // 定数の値を計算する時に、もう1度使う
             let value = value.borrow().clone().unwrap();

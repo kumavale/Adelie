@@ -9,8 +9,8 @@
 //!         for i in 1..<=100 { sum += i; }
 //!         sum
 //!     });
-//!     println!("waiting");  // waiting
-//!     println!(handle.join().unwrap());  // 5050
+//!     println!("waiting"); // waiting
+//!     println!(handle.join().unwrap()); // 5050
 //! }
 //! ```
 //!

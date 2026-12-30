@@ -38,7 +38,7 @@ fn mutex() {
     // 例外が発生しても、他のスレッドが使える
     let numbers = Mutex::new(Vec::from([1]));
     let result = catch(|| numbers.lock(|numbers| { numbers.push(2); numbers[5] }));
-    assert_eq!(result.err().unwrap().GetType().get_Name(), "ArgumentOutOfRangeException");
+    assert_eq!(result.err().unwrap().GetType().get_Name(), "IndexOutOfRangeException");
     assert_eq!(thread::spawn(|| numbers.lock(|numbers| numbers.len())).join().unwrap(), 2);
 
     // 別の`Mutex`は、中で使える

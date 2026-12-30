@@ -158,43 +158,43 @@ fn main() {
 // d2 d1 | assigned
 // | moved
 // | again
-// d1 d3 d2 d1 
+// d1 d3 d2 d1
 // | taken
 // d2 d1 | end of partial
-// d3 
+// d3
 // | end of partial
-// d3 d2 d1 
-// d2 d1 d3 
+// d3 d2 d1
+// d2 d1 d3
 // | 1
-// d1 d2 d3 
+// d1 d2 d3
 // | in 4
 // d2 d1 d4 | after
-// d3 
+// d3
 // | other
 // | after
-// d1 
+// d1
 // | pair
 // d1 | after
-// d2 d1 d7 
+// d2 d1 d7
 // d2 d1 | replaced
 // d3 d1 | whole
 // | 2
 // d2 | x
-// d1 
+// d1
 // | swapped
 // | True
-// d2 d1 d3 d1 d2 
+// d2 d1 d3 d1 d2
 // | t
 // | True
-// d3 d2 d1 
+// d3 d2 d1
 // | True
-// d9 d1 d2 
+// d9 d1 d2
 // 4: d4 3: d3 2: d2 1: d1 | done
-// 
+//
 // | 6
-// d3 d2 d1 
+// d3 d2 d1
 // | True
-// d2 d1 
+// d2 d1
 // d1 | v
 // | 1
 // d2 d1 | end

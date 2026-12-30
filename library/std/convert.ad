@@ -9,7 +9,7 @@
 //! }
 //!
 //! fn main() {
-//!     println!(Fahrenheit::from(Celsius { degree: 100.0 }).degree);  // 212
+//!     println!(Fahrenheit::from(Celsius { degree: 100.0 }).degree); // 212
 //! }
 //! ```
 
@@ -31,12 +31,12 @@ use crate::fmt::Display;
 ///
 /// fn parse_port(text: string) -> Result<i32, ConfigError> {
 ///     if text == "" { return Err(ConfigError::Empty); }
-///     Ok(text.parse()?)  // `ParseError` is converted to `ConfigError`
+///     Ok(text.parse()?) // `ParseError` is converted to `ConfigError`
 /// }
 ///
 /// fn main() {
-///     println!(parse_port("80").is_ok());  // True
-///     println!(parse_port("http").is_err());  // True
+///     println!(parse_port("80").is_ok()); // True
+///     println!(parse_port("http").is_err()); // True
 /// }
 /// ```
 ///

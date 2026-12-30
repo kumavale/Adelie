@@ -164,17 +164,22 @@ pub fn is_bidi_control(c: char) -> bool {
 
 /// `message`の色は、エスケープシーケンスで書く。`color`が`false`の場合は、取り除いて表示する
 fn print_message(message: &str, color: bool) {
-    if color {
-        print_line(message);
-    } else {
-        print_line(&remove_colors(message));
-    }
+    print_colored(io::stderr(), message, color);
 }
 
-/// 標準エラー出力に、1行を表示する。
-/// `head`などが途中で読むのをやめると、表示できなくなるが、コンパイルには影響しないので無視する
+/// 標準エラー出力に、1行を表示する
 pub fn print_line(line: &str) {
-    let _ = writeln!(io::stderr(), "{line}");
+    print_colored(io::stderr(), line, true);
+}
+
+/// 色を付けた1行を、`output`に表示する。`color`が`false`の場合は、色を取り除く。
+/// `head`などが途中で読むのをやめると、表示できなくなるが、コンパイルには影響しないので無視する
+pub fn print_colored(mut output: impl Write, line: &str, color: bool) {
+    let _ = if color {
+        writeln!(output, "{line}")
+    } else {
+        writeln!(output, "{}", remove_colors(line))
+    };
 }
 
 fn remove_colors(message: &str) -> String {

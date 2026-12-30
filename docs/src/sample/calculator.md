@@ -153,9 +153,37 @@ impl Parser {
         }
     }
 }
+
+#[test]
+mod tests {
+    use super::calculate;
+
+    fn check(text: string, expected: string) {
+        let result = match calculate(text) {
+            Ok(value) => value.to_string(),
+            Err(error) => error.to_string(),
+        };
+        assert_eq!(result, expected);
+    }
+
+    #[test]
+    fn precedence() {
+        check("1 + 2 * (3 - 4)", "-1");
+        check("8 - 3 - 2", "3");
+        check("-(-3) * 2.5 / 3", "2.5");
+    }
+
+    #[test]
+    fn errors() {
+        check("1 / (2 - 2)", "division by zero");
+        check("(1 + 2", "unexpected end of the expression");
+        check("1.2.3", "invalid number `1.2.3`");
+    }
+}
 ```
 
 - When an error occurs during the calculation, the functions return one after another from the one with [`?`](../syntax/option-result.md#the--operator), and finally `main` shows the error.
 - The error is an [enum](../syntax/data-types.md#enum-types) whose variants have values. It implements [`Display`](../syntax/standard-trait.md#display), so it can be shown with `println!`.
 - `peek` and `current` return `None` if there is no next character.
+- The functions in `tests` are run with [`adelie test`](../syntax/test.md).
 - `sum` calls `product`, and `product` calls `factor`. This is why `*` and `/` are calculated before `+` and `-`.

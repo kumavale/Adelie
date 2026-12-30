@@ -8,10 +8,10 @@
 //!
 //! fn main() {
 //!     let photo = path::join("photos", "cat.jpg");
-//!     println!(path::parent(photo));  // Some(photos)
-//!     println!(path::file_name(photo));  // Some(cat.jpg)
-//!     println!(path::extension(photo));  // Some(jpg)
-//!     println!(path::file_name(path::with_extension(photo, "png")));  // Some(cat.png)
+//!     println!(path::parent(photo)); // Some(photos)
+//!     println!(path::file_name(photo)); // Some(cat.jpg)
+//!     println!(path::extension(photo)); // Some(jpg)
+//!     println!(path::file_name(path::with_extension(photo, "png"))); // Some(cat.png)
 //! }
 //! ```
 //!
@@ -29,8 +29,8 @@
 //!     Some(path::join("uploads", path::file_name(name)?))
 //! }
 //! fn main() {
-//!     println!(upload_path("../../settings.txt") == Some(path::join("uploads", "settings.txt")));  // True
-//!     println!(upload_path(".."));  // None
+//!     println!(upload_path("../../settings.txt") == Some(path::join("uploads", "settings.txt"))); // True
+//!     println!(upload_path("..")); // None
 //! }
 //! ```
 
@@ -47,8 +47,8 @@ use System::IO::Path;
 /// use std::path;
 ///
 /// fn main() {
-///     println!(path::join("docs", "/a.md") == path::join("docs", "a.md"));  // True
-///     println!(path::join("", "a.md"));  // a.md
+///     println!(path::join("docs", "/a.md") == path::join("docs", "a.md")); // True
+///     println!(path::join("", "a.md")); // a.md
 /// }
 /// ```
 pub fn join(base: string, path: string) -> string {
@@ -71,8 +71,8 @@ pub fn join(base: string, path: string) -> string {
 ///     fs::write(path, text)
 /// }
 /// fn main() {
-///     println!(path::parent("notes/today.txt"));  // Some(notes)
-///     println!(path::parent("today.txt"));  // None
+///     println!(path::parent("notes/today.txt")); // Some(notes)
+///     println!(path::parent("today.txt")); // None
 /// }
 /// ```
 pub fn parent(path: string) -> Option<string> {
@@ -87,9 +87,9 @@ pub fn parent(path: string) -> Option<string> {
 /// use std::path;
 ///
 /// fn main() {
-///     println!(path::file_name("a/b.tar.gz"));  // Some(b.tar.gz)
-///     println!(path::file_name("a/b/"));  // Some(b)
-///     println!(path::file_name("a/.."));  // None
+///     println!(path::file_name("a/b.tar.gz")); // Some(b.tar.gz)
+///     println!(path::file_name("a/b/")); // Some(b)
+///     println!(path::file_name("a/..")); // None
 /// }
 /// ```
 pub fn file_name(path: string) -> Option<string> {
@@ -102,8 +102,8 @@ pub fn file_name(path: string) -> Option<string> {
 /// use std::path;
 ///
 /// fn main() {
-///     println!(path::file_stem("a/b.tar.gz"));  // Some(b.tar)
-///     println!(path::file_stem("a/.gitignore"));  // Some(.gitignore)
+///     println!(path::file_stem("a/b.tar.gz")); // Some(b.tar)
+///     println!(path::file_stem("a/.gitignore")); // Some(.gitignore)
 /// }
 /// ```
 pub fn file_stem(path: string) -> Option<string> {
@@ -117,9 +117,9 @@ pub fn file_stem(path: string) -> Option<string> {
 /// use std::path;
 ///
 /// fn main() {
-///     println!(path::extension("a/b.tar.gz"));  // Some(gz)
-///     println!(path::extension("a/.gitignore"));  // None
-///     println!(path::extension("a.b/c"));  // None
+///     println!(path::extension("a/b.tar.gz")); // Some(gz)
+///     println!(path::extension("a/.gitignore")); // None
+///     println!(path::extension("a.b/c")); // None
 /// }
 /// ```
 pub fn extension(path: string) -> Option<string> {
@@ -133,8 +133,8 @@ pub fn extension(path: string) -> Option<string> {
 /// use std::path;
 ///
 /// fn main() {
-///     println!(path::with_extension("main.ad", "exe"));  // main.exe
-///     println!(path::with_extension("main.ad", ""));  // main
+///     println!(path::with_extension("main.ad", "exe")); // main.exe
+///     println!(path::with_extension("main.ad", "")); // main
 /// }
 /// ```
 pub fn with_extension(path: string, extension: string) -> string {
@@ -160,7 +160,7 @@ pub fn is_absolute(path: string) -> bool {
 ///
 /// fn main() {
 ///     let dir = env::current_dir().unwrap();
-///     println!(path::absolute("a/../b.txt").unwrap() == path::join(dir, "b.txt"));  // True
+///     println!(path::absolute("a/../b.txt").unwrap() == path::join(dir, "b.txt")); // True
 /// }
 /// ```
 pub fn absolute(path: string) -> Result<string, Error> {

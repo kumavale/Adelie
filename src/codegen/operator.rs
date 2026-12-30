@@ -1,5 +1,6 @@
 //! 演算子、代入、`as`
 
+use crate::codegen::builtin::push_il_location;
 use crate::codegen::call::{
     check_foreign, push_il_call_runtime, push_il_new_owned, push_il_owned_content, push_il_trait_fn,
 };
@@ -463,6 +464,18 @@ fn division_fn(kind: BinaryOpKind, ty: &Type) -> Option<Inst> {
     )))
 }
 
+/// スタックにある、`ty`型の値を割る数が、`0`ではないことを確かめる
+fn push_il_divisor(p: &Program, token: &[Token], ty: Numeric) {
+    let ty = if ty.is_long() { "int64" } else { "int32" };
+    push_il_location(p, token);
+    p.push_il(Inst::Call(IlMethod::new(
+        ty,
+        "[adelie_std]'std'",
+        "divisor",
+        &[ty, "string"],
+    )));
+}
+
 /// 2つの文字列を受け取る、`System.String`の関数
 pub(super) fn string_fn(rettype: &str, name: &str) -> IlMethod {
     IlMethod::new(rettype, "System.String", name, &["string", "string"])
@@ -648,12 +661,10 @@ pub(super) fn gen_il_binaryop(
     } else {
         gen_il_operand
     };
-    let shift = match rhs.kind {
+    let literal = match rhs.kind {
         NodeKind::Integer { num, .. } => Some(num),
         _ => None,
     };
-    // `-1`以外の数で割る場合は、範囲を超えない
-    let is_safe_divisor = matches!(rhs.kind, NodeKind::Integer { num, .. } if num != -1);
     let mut operands = Operands::new(std::slice::from_ref(&rhs), 1);
     let lhs_ty = gen_il_side(lhs, p, 0)?.get_type();
     if !kind.is_comparison() {
@@ -693,7 +704,7 @@ pub(super) fn gen_il_binaryop(
         }
         // ビット数以上ずらした時の.NETの結果は、CPUによって違うので、ビット数で割った余りだけずらす
         if let Type::Numeric(ty) = &ltype
-            && !shift.is_some_and(|shift| (0..ty.bits().into()).contains(&shift))
+            && !literal.is_some_and(|shift| (0..ty.bits().into()).contains(&shift))
         {
             p.push_il_insts(&[Inst::LdcI4(ty.bits() - 1), Inst::And]);
         }
@@ -721,6 +732,20 @@ pub(super) fn gen_il_binaryop(
                 report_operands(p.at(token), p, kind, &ltype, &rtype);
                 return Err(());
             };
+            if matches!(kind, BinaryOpKind::Div | BinaryOpKind::Rem)
+                && let Type::Numeric(ty) = ltype
+            {
+                match literal {
+                    Some(0) => {
+                        e0000(p.at(token), "this calculation divides a number by zero");
+                        return Err(());
+                    }
+                    Some(_) => (),
+                    None => push_il_divisor(p, token, ty),
+                }
+            }
+            // `-1`以外の数で割る場合は、範囲を超えない
+            let is_safe_divisor = literal.is_some_and(|num| num != -1);
             let division = division_fn(kind, &ltype).filter(|_| !is_safe_divisor);
             p.push_il(division.unwrap_or(inst));
             push_il_wrap(p, &ltype);

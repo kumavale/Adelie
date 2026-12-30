@@ -14,10 +14,10 @@
 //! fn main() {
 //!     let mut config = Config { name: "a", sizes: Vec::new(), theme: Theme::Dark, path: None };
 //!     config.sizes.push(1);
-//!     println!(json::to_string(&config));  // {"name":"a","sizes":[1],"theme":"Dark","path":null}
+//!     println!(json::to_string(&config)); // {"name":"a","sizes":[1],"theme":"Dark","path":null}
 //!
-//!     show("{\"name\":\"b\",\"sizes\":[2,3],\"theme\":\"Light\"}");  // b
-//!     show("{\"name\":\"b\",\"sizes\":[2,\"3\"]}");  // `sizes[1]`: expected an integer, found a string
+//!     show("{\"name\":\"b\",\"sizes\":[2,3],\"theme\":\"Light\"}"); // b
+//!     show("{\"name\":\"b\",\"sizes\":[2,\"3\"]}"); // `sizes[1]`: expected an integer, found a string
 //! }
 //! fn show(text: string) {
 //!     match json::parse::<Config>(text) {
@@ -69,12 +69,12 @@
 //! use std::json::{self, Object, ToJson, Value};
 //!
 //! fn main() {
-//!     println!(sum(json::parse("[1,[2,{\"a\":3}],\"4\"]").unwrap()));  // 6
+//!     println!(sum(json::parse("[1,[2,{\"a\":3}],\"4\"]").unwrap())); // 6
 //!
 //!     let mut object = Object::new();
 //!     object.insert("id", 1.to_json());
 //!     object.insert("name", "a".to_json());
-//!     println!(json::to_string(&object));  // {"id":1,"name":"a"}
+//!     println!(json::to_string(&object)); // {"id":1,"name":"a"}
 //! }
 //! fn sum(value: Value) -> f64 {
 //!     match value {
@@ -116,10 +116,10 @@
 //! }
 //!
 //! fn main() {
-//!     println!(json::to_string(&Size { width: 1, height: 2 }));  // [1,2]
+//!     println!(json::to_string(&Size { width: 1, height: 2 })); // [1,2]
 //!     match json::parse::<Vec<Size>>("[[1,2],[3,-4]]") {
 //!         Ok(sizes) => println!(sizes.len()),
-//!         Err(error) => println!(error),  // `[1]`: the size must not be negative
+//!         Err(error) => println!(error), // `[1]`: the size must not be negative
 //!     }
 //! }
 //! ```

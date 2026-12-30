@@ -101,7 +101,7 @@ mod extension {
 fn helper() -> i32 { 8 }
 // モジュールの中の`extern`とクロージャ。`extern`の中のものは、`extern`を書いたモジュールにあるものとして扱う
 mod exit {
-    #[link(name="System.Runtime.dll", publickeytoken="B0 3F 5F 7F 11 D5 0A 3A")]
+    #[link(name = "System.Runtime.dll", publickeytoken = "B0 3F 5F 7F 11 D5 0A 3A")]
     extern {
         mod System {
             class EventHandler {}
@@ -141,7 +141,7 @@ mod exit {
 }
 // 同じ.NETの型の別の部分を、別のモジュールで宣言できる
 mod random {
-    #[link(name="System.Runtime.dll", publickeytoken="B0 3F 5F 7F 11 D5 0A 3A")]
+    #[link(name = "System.Runtime.dll", publickeytoken = "B0 3F 5F 7F 11 D5 0A 3A")]
     extern {
         mod System {
             class Random {}

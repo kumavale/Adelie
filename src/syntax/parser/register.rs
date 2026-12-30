@@ -6,6 +6,7 @@ use crate::error::{Location, e0000, e0005};
 use crate::program::Program;
 use crate::program::assoc::is_assoc_name;
 use crate::program::class::LangType;
+use crate::program::function::Function;
 use crate::program::library::MAX_ANCESTORS;
 use crate::program::namespace::{FOREIGN_MODULE, Visibility};
 use crate::program::recursion::Endless;
@@ -188,12 +189,23 @@ impl<'a> Parser<'a> {
         if self.errors.borrow().any_deny() {
             return;
         }
-        let Some(main) = program.main() else {
+        if let Some(main) = program.main() {
+            let at = Location::new(&self.errors, self.main_rettype);
+            self.check_result(program, &main, at, "`main`");
+        } else if program.tests.is_none() {
             let message = format!("`main` function not found in `{}`", self.source.file.path);
-            return e0000(self.at(0..0), &message);
-        };
-        let rettype = main.rettype.get_type();
-        let at = Location::new(&self.errors, self.main_rettype);
+            e0000(self.at(0..0), &message);
+        }
+        for test in program.tests.iter().flatten() {
+            let func = program.test_fn(test);
+            let at = Location::new(&self.errors, func.token);
+            self.check_result(program, &func, at, &format!("the test `{}`", test.name));
+        }
+    }
+
+    /// エントリーポイントから呼び出す関数の、戻り値の型を調べる。`name`は、エラーに表示する名前
+    fn check_result(&self, program: &Program<'a>, func: &Function<'a>, at: Location, name: &str) {
+        let rettype = func.rettype.get_type();
         match Fallible::from_type(&rettype) {
             _ if rettype == Type::Unit => (),
             Some(Fallible::Result) if rettype.type_args()[0].is_type(&Type::Unit) => {
@@ -203,10 +215,15 @@ impl<'a> Parser<'a> {
                         at,
                         &format!("the trait `Display` is not implemented for `{error}`"),
                     );
-                    at.help("the error that `main` returns is shown with `Display`");
+                    at.help(&format!(
+                        "the error that {name} returns is shown with `Display`"
+                    ));
                 }
             }
-            _ => e0000(at, "`main` can only return `()` or `Result<(), E>`"),
+            _ => e0000(
+                at,
+                &format!("{name} can only return `()` or `Result<(), E>`"),
+            ),
         }
     }
 

@@ -11,6 +11,7 @@ The syntax of Adelie is based on Rust. The main differences from Rust are as fol
 - [`dyn Shape`](trait.md#dyn-types) owns the value, like the other types, so `Box` is not needed. Values are converted to it automatically.
 - [Ranges](control.md#for) always show whether they include the end: `0..<5` does not include `5`, and `0..<=5` does. `0..5` and `0..=5` are errors.
 - Integer calculations do not `panic!` when they overflow. Use [`checked_add`](data-types.md#integer-types) and so on where it can happen.
+- An index that is out of range and a division by `0` throw an [exception](dotnet-library.md#exceptions) instead of `panic!`. `std::exception::catch` receives it as a `Result`, so the program can continue.
 - The only traits for comparison are [`Eq` and `Ord`](standard-trait.md#eq-and-ord). There are no `PartialEq` and `PartialOrd`.
 - The result of an [operator](standard-trait.md#operators) such as `+` always has the same type as the left operand. The traits do not have `Output`, and there are no traits for `+=`, which uses the same `Add` as `+`. `&`, `|` and `^` cannot be used with `bool`.
 - Several values can be written in `[ ]`, as in `grid[x, y]`. They are passed to [`Index`](standard-trait.md#indexing) as a tuple.
@@ -28,6 +29,7 @@ The syntax of Adelie is based on Rust. The main differences from Rust are as fol
 - [Constants](variable.md#constants) must have names in uppercase, and cannot call functions. A constant that contains an array and so on cannot be changed even through `&mut`. There is no `static`.
 - There is no `<S as A>::name()`. If several traits have functions with the same name, write `A::show(&value)`, or [a function with a type parameter](trait.md#functions-with-the-same-name).
 - [Type aliases](data-types.md#type-aliases) cannot be declared in functions, and `impl` cannot be written for them.
+- [`#[test]`](test.md) can also be written for a module, instead of `#[cfg(test)]`. `#[test(panics = "..")]` is used instead of `#[should_panic]`.
 - There are no labeled blocks. Use `loop` with [`break 'name value;`](control.md#while-and-loop) instead.
 - There are no byte strings such as `b"abc"`. `b'a'` can be used.
 - [Arrays](data-types.md#array-type) are moved even if their elements are `Copy`.

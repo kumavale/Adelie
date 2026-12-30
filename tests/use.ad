@@ -8,7 +8,7 @@ use self::shape::nested as inner;
 use crate::shape::nested::deep::{self as deepest, three};
 use twice::twice;
 
-#[link(name="System.Runtime.dll", publickeytoken="B0 3F 5F 7F 11 D5 0A 3A")]
+#[link(name = "System.Runtime.dll", publickeytoken = "B0 3F 5F 7F 11 D5 0A 3A")]
 extern {
     mod System {
         class Random {}

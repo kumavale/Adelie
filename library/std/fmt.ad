@@ -17,7 +17,7 @@ use System::Text::StringBuilder;
 /// }
 ///
 /// fn main() {
-///     println!(Point { x: 1, y: 2 });  // (1, 2)
+///     println!(Point { x: 1, y: 2 }); // (1, 2)
 /// }
 /// ```
 pub trait Display {
@@ -109,9 +109,9 @@ impl<T: Display> Display for &T {
 /// }
 ///
 /// fn main() {
-///     println!("{:?}", Point { x: 1, y: 2 });  // Point { x: 1, y: 2 }
-///     println!("{:?}", Shape::Circle(Point { x: 1, y: 2 }, 3.0));  // Circle(Point { x: 1, y: 2 }, 3.0)
-///     println!("{:?}", [Some("a"), None]);  // [Some("a"), None]
+///     println!("{:?}", Point { x: 1, y: 2 }); // Point { x: 1, y: 2 }
+///     println!("{:?}", Shape::Circle(Point { x: 1, y: 2 }, 3.0)); // Circle(Point { x: 1, y: 2 }, 3.0)
+///     println!("{:?}", [Some("a"), None]); // [Some("a"), None]
 /// }
 /// ```
 ///
@@ -150,7 +150,7 @@ pub trait Debug {
 /// }
 ///
 /// fn main() {
-///     println!("{:?}", User { name: "a", password: "b" });  // User { name: "a", password: "***" }
+///     println!("{:?}", User { name: "a", password: "b" }); // User { name: "a", password: "***" }
 /// }
 /// ```
 pub struct Formatter {

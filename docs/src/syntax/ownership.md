@@ -9,8 +9,8 @@ fn main() {
     let mut a = Vec::new();
     a.push(1);
     let b = a;
-    println!(b.len());  // 1
-    println!(a.len());  // compile error
+    println!(b.len()); // 1
+    println!(a.len()); // compile error
 }
 ```
 
@@ -18,7 +18,7 @@ fn main() {
 fn main() {
     let numbers: Vec<i32> = Vec::new();
     consume(numbers);
-    consume(numbers);  // compile error
+    consume(numbers); // compile error
 }
 fn consume(numbers: Vec<i32>) {}
 ```
@@ -41,8 +41,8 @@ fn main() {
     a.push(1);
     let mut b = a.clone();
     b.push(2);
-    println!(a.len());  // 1
-    println!(b.len());  // 2
+    println!(a.len()); // 1
+    println!(b.len()); // 2
 }
 ```
 
@@ -54,8 +54,8 @@ fn main() {
     a.push(1);
     let b = a;
     a = Vec::new();
-    println!(a.len());  // 0
-    println!(b.len());  // 1
+    println!(a.len()); // 0
+    println!(b.len()); // 1
 }
 ```
 
@@ -85,7 +85,7 @@ fn main() {
     let a = Point { x: 1, y: 2 };
     let mut b = a;
     b.x = 5;
-    println!("{} {}", a.x, b.x);  // 1 5
+    println!("{} {}", a.x, b.x); // 1 5
 }
 ```
 
@@ -98,8 +98,8 @@ fn main() {
     let mut numbers = Vec::new();
     numbers.push(3);
     numbers.push(4);
-    println!(sum(&numbers));  // 7
-    println!(numbers.len());  // 2
+    println!(sum(&numbers)); // 7
+    println!(numbers.len()); // 2
 }
 fn sum(numbers: &Vec<i32>) -> i32 {
     let mut total = 0;
@@ -119,7 +119,7 @@ struct Counter { count: i32 }
 fn main() {
     let counters = [Counter { count: 1 }, Counter { count: 2 }];
     let first = &counters[0];
-    let second = counters[1];  // compile error
+    let second = counters[1]; // compile error
     println!(first.count);
 }
 ```
@@ -133,8 +133,8 @@ fn main() {
     let mut p = Point { x: 1, y: 2 };
     increment(&mut n);
     move_right(&mut p);
-    println!(n);    // 2
-    println!(p.x);  // 11
+    println!(n);   // 2
+    println!(p.x); // 11
 }
 fn increment(n: &mut i32) { *n += 1; }
 fn move_right(p: &mut Point) { p.x += 10; }
@@ -148,8 +148,8 @@ fn main() {
     add(&numbers);
 }
 fn add(numbers: &Vec<i32>) {
-    numbers.push(1);  // compile error
-    println!(numbers.len());  // 0
+    numbers.push(1); // compile error
+    println!(numbers.len()); // 0
 }
 ```
 
@@ -166,10 +166,10 @@ fn main() {
     let mut numbers = Vec::new();
     numbers.push(1);
     let first = &numbers[0];
-    numbers.push(2);  // compile error
-    println!(*first);  // 1
-    numbers.push(3);  // `first` is not used anymore
-    println!(numbers.len());  // 2
+    numbers.push(2); // compile error
+    println!(*first); // 1
+    numbers.push(3); // `first` is not used anymore
+    println!(numbers.len()); // 2
 }
 ```
 
@@ -178,8 +178,8 @@ fn main() {
     let mut a = 1;
     let mut b = 2;
     swap(&mut a, &mut b);
-    swap(&mut a, &mut a);  // compile error
-    println!("{} {}", a, b);  // 2 1
+    swap(&mut a, &mut a); // compile error
+    println!("{} {}", a, b); // 2 1
 }
 fn swap(a: &mut i32, b: &mut i32) {
     let old = *a;
@@ -197,7 +197,7 @@ struct Point { x: i32, y: i32 }
 fn main() {
     let mut p = Point { x: 1, y: 2 };
     *larger(&mut p) = 0;
-    println!(p.y);  // 0
+    println!(p.y); // 0
 }
 fn larger(p: &mut Point) -> &mut i32 {
     if p.x > p.y { &mut p.x } else { &mut p.y }
@@ -207,7 +207,7 @@ fn larger(p: &mut Point) -> &mut i32 {
 ```rust
 fn local() -> &i32 {
     let n = 1;
-    &n  // compile error
+    &n // compile error
 }
 ```
 
@@ -234,7 +234,7 @@ impl Report {
 fn main() {
     let mut users = Vec::from([User { name: "Taro", age: 17 }, User { name: "Hanako", age: 25 }]);
     let report = Report::new("Adults", &users, 18);
-    users.clear();  // compile error
+    users.clear(); // compile error
     report.print();
 }
 ```
@@ -260,7 +260,7 @@ fn main() {
         let name = "Taro";
         find(&users, &name)
     };
-    println!(found.is_some());  // True
+    println!(found.is_some()); // True
 }
 ```
 
@@ -344,7 +344,7 @@ impl Drop for Log {
 }
 fn main() {
     let log = Log { lines: Vec::new() };
-    let lines = log.lines;  // compile error
+    let lines = log.lines; // compile error
     println!("end of {log.lines.len()}");
 }
 ```

@@ -215,9 +215,7 @@ impl<'a> Parser<'a> {
         self.idx += len;
         forget_read(&lhs);
         // `a += b` -> `a = a + b`。どちらかの計算で変数の値が変わることがある場合は、`b`を先に計算する
-        let begin_rhs = self.idx;
         let mut rhs = self.parse_expr();
-        let rhs_token = &self.tokens[begin_rhs..self.idx];
         let token = &self.tokens[begin..self.idx];
         if let NodeKind::Path { .. } = lhs.kind {
             // 変数が見つからないことは、型検査で報告する
@@ -235,8 +233,8 @@ impl<'a> Parser<'a> {
         let lhs = self.bind_operands(lhs, has_effects, &mut stmts);
         // `grid[x, y] += 1`では、値を読む時と書き込む時に、別の関数を呼び出すので、複製したままにはしない
         let old = self.bind_operands(lhs.clone(), false, &mut stmts);
-        let value = new_binary_op_node(kind, old, rhs, rhs_token);
-        self.new_assign(lhs, value, stmts, &self.tokens[begin..self.idx])
+        let value = new_binary_op_node(kind, old, rhs, token);
+        self.new_assign(lhs, value, stmts, token)
     }
 
     /// `stmts`の後の代入。`v[f()] = g()`は、`g()`を先に計算する。

@@ -16,9 +16,12 @@ cargo test --test compile_error closure
 # Compile and run a program, or output only the IL to see what is generated
 cargo run -- run examples/fizzbuzz.ad
 cargo run -- build --emit il --output target/ examples/fizzbuzz.ad
+
+# Format the files written in Adelie
+cargo run -- fmt library/std/mod.ad examples/fizzbuzz.ad
 ```
 
-- Before every commit, run `cargo fmt`, and make sure that clippy and all of the tests pass. Use the default settings of rustfmt.
+- Before every commit, run `cargo fmt`, and make sure that clippy and all of the tests pass. Use the default settings of rustfmt. Format the `.ad` files and the code in the docs with `adelie fmt`, which is checked by `tests/fmt.rs`.
 - The .NET SDK and ilasm are required. If ilasm is not installed, the compiler shows the commands to install it.
 
 ## Structure
@@ -30,6 +33,7 @@ cargo run -- build --emit il --output target/ examples/fizzbuzz.ad
 | `tests`     | The tests. See [below](#tests)                                                                             |
 | `docs`      | The docs for the users of the language, in English and Japanese. See [docs/README.md](docs/README.md)      |
 | `examples`  | The sample programs. See [examples/README.md](examples/README.md)                                          |
+| `editors`   | The support for editors. See [editors/vim/README.md](editors/vim/README.md)                                |
 
 `compile` in `src/main.rs` runs the following phases. The errors are collected in `Errors` (`src/error.rs`), and reported after each phase.
 
@@ -37,6 +41,10 @@ cargo run -- build --emit il --output target/ examples/fizzbuzz.ad
 2. `syntax/parser` creates the AST (`syntax/ast.rs`) and registers the items in `Program` (`program`). `embed.rs` reads the files of `include_str!` and so on. `program/resolve` finds what a name refers to, and `program/traits` handles the traits and their implementations.
 3. `codegen/item.rs` processes each function: `analysis/flow` checks that the variables are initialized, `analysis/typing` infers and checks the types, `analysis/flow` checks that moved values are not used, `analysis/borrow` checks that values are not changed while they are borrowed or used by another thread, and `codegen` generates the IL (`codegen/il.rs`) from the instructions (`codegen/inst.rs`), including the calls of `drop` for the values that are not used anymore (`codegen/drops.rs`). If there are no errors, `analysis/unused.rs` checks that every variable is used.
 4. `dotnet` assembles the IL with ilasm, and `dotnet/apphost.rs` creates the executable file.
+
+The functions with `#[test]` are skipped by `syntax/parser/test.rs`, except in `adelie test`, where `testing.rs` runs each of them in its own process.
+
+`adelie fmt` only changes the spaces between the tokens and the comments. `formatter/layout.rs` decides the indentation, and `formatter/role.rs` the spaces. The result is not written if anything else would change.
 
 `adelie doc` only reads the tokens of the files with `doc/extract.rs`, and writes the pages with `doc/render.rs`.
 
@@ -53,7 +61,9 @@ Add tests for every change in behavior.
 - `tests/linked`: programs that use `.dll` files, which are assembled from the `.il` files in the same directory. Write the tests in `mod.rs`.
 - `tests/http`: a program that uses `std::http`. The server that it communicates with is in `mod.rs`.
 - `tests/cli.rs`: the command line options.
+- `tests/fmt.rs`: `adelie fmt`, and whether the files in this repository are formatted.
 - `tests/doc.rs`: `adelie doc`, and the code and the links in the descriptions of the standard library.
+- `tests/vim.rs`: `editors/vim`. It requires Vim, so it is not run by default. After changing `editors/vim` or the style of `adelie fmt`, run `cargo test --test vim -- --ignored`. When a keyword or a built-in function is added, a test of `src/syntax/lexer.rs` fails until it is also added to `syntax/adelie.vim`.
 - `tests/webview`: a program that opens a window with `std::webview`. It is not run by default. After changing `std::webview`, run `cargo test --test e2e webview -- --ignored` on Windows.
 - The tests must pass on both Windows and Linux. Mark the ones that require Windows with `#[cfg_attr(not(windows), ignore = "..")]`.
 

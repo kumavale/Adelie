@@ -13,7 +13,7 @@ use crate::vec::IntoIter;
 ///
 /// ```rust
 /// let odd = (1..<10).filter(|n| *n % 2 == 1);
-/// println!(odd.map(|n| n * n).sum());  // 165
+/// println!(odd.map(|n| n * n).sum()); // 165
 /// ```
 ///
 /// The methods that return another iterator, such as `map`, do nothing until the values are taken out.
@@ -133,7 +133,7 @@ pub trait Iterator {
     /// value.
     ///
     /// ```rust
-    /// println!((1..<=4).fold("0", |text, n| text + "+" + n.to_string()));  // 0+1+2+3+4
+    /// println!((1..<=4).fold("0", |text, n| text + "+" + n.to_string())); // 0+1+2+3+4
     /// ```
     #[final]
     fn fold<B>(self, init: B, f: fn(B, Self::Item) -> B) -> B {
@@ -175,7 +175,7 @@ pub trait Iterator {
     /// taken out.
     ///
     /// ```rust
-    /// println!((10..<20).position(|n| n % 7 == 0));  // Some(4)
+    /// println!((10..<20).position(|n| n % 7 == 0)); // Some(4)
     /// ```
     #[final]
     fn position(&mut self, f: fn(Self::Item) -> bool) -> Option<i32> {
@@ -373,8 +373,8 @@ impl<T> Backward for IntoIter<T> {
 ///
 /// fn last<T: Step>(range: Range<T>) -> Option<T> { range.rev().next() }
 /// fn main() {
-///     println!(last(0..<5));  // Some(4)
-///     println!(last('a'..<'c'));  // Some(b)
+///     println!(last(0..<5)); // Some(4)
+///     println!(last('a'..<'c')); // Some(b)
 /// }
 /// ```
 pub trait Step: Copy {

@@ -1,5 +1,5 @@
 // パスは、最初のファイルがあるディレクトリから始まる
-#[link(name="lib/Test-Shapes.dll")]
+#[link(name = "lib/Test-Shapes.dll")]
 extern {}
 
 use Shapes::{Circle, IShape, Shape, Vector};
