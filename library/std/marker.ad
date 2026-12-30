@@ -32,7 +32,7 @@ impl<T> Copy for T {}
 /// struct Point { x: i32, y: i32 }
 ///
 /// fn run<T: Send>(value: T, job: fn(T) + Send) {
-///     thread::spawn_with(value, job).join();
+///     thread::spawn_with(value, job).join().unwrap();
 /// }
 ///
 /// fn main() {

@@ -225,7 +225,7 @@ fn main() {
 
 ## Arrays and Vec
 
-In `[ ]`, write the patterns of the elements of an [array](data-types.md#array-type) or a [`Vec`](data-types.md#vec-type). The value matches only if it has the same number of elements as the pattern.
+In `[ ]`, write the patterns of the elements of an [array](data-types.md#array-type), a [`Vec`](data-types.md#vec-type) or a [slice](data-types.md#slices). The value matches only if it has the same number of elements as the pattern.
 
 If you write `..`, there can be any number of elements in its place. It can be written at the beginning, in the middle or at the end, but only once.
 
@@ -259,7 +259,7 @@ fn main() {
 }
 ```
 
-The length of a `Vec` is not known, so the other lengths must be handled too, for example with `else`.
+The lengths of a `Vec` and a slice are not known, so the other lengths must be handled too, for example with `else`.
 
 ```rust
 fn parse(line: string) -> Option<(string, string)> {
@@ -272,7 +272,23 @@ fn main() {
 }
 ```
 
-The elements in the place of `..` cannot be stored in a variable. To use them, skip the first elements, such as `args.iter().skip(1)`.
+To store the elements in the place of `..` in a variable, write `rest @ ..`. The variable becomes a [slice](data-types.md#slices), so this can only be used when you match a [reference](#moving-values).
+
+```rust
+fn sum(numbers: &[i32]) -> i32 {
+    match numbers {
+        [] => 0,
+        [first, rest @ ..] => *first + sum(rest),
+    }
+}
+fn main() {
+    println!(sum(&[1, 2, 3]));  // 6
+    let args = Vec::from(["run", "a.ad", "b.ad"]);
+    if let ["run", files @ ..] = &args {
+        println!("{files:?}");  // ["a.ad", "b.ad"]
+    }
+}
+```
 
 ## Handling all values
 
@@ -516,7 +532,7 @@ You cannot take a value out of a reference or an element of a `Vec`. In this cas
 
 ```rust
 enum Command { Add(Vec<i32>), Quit }
-fn run(commands: &Vec<Command>) {
+fn run(commands: &[Command]) {
     match commands[0] { Command::Add(items) => println!(items.len()), _ => {} }  // compile error
     match &commands[0] {
         Command::Add(items) => println!(items.len()),  // 0

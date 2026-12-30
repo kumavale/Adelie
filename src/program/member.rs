@@ -3,7 +3,7 @@
 use crate::program::Program;
 use crate::program::callee::{Callee, GenericParam};
 use crate::program::class::{Class, ClassKind, EnumDef, Impl, slot_name};
-use crate::program::function::Function;
+use crate::program::function::{COPYING_SUFFIX, Function};
 use crate::program::library::member::Field;
 use crate::program::object::{FindSymbol, Object, ObjectKind};
 use crate::program::resolve::{Def, wrong_arity};
@@ -18,13 +18,13 @@ use std::rc::Rc;
 /// `library/std/rt.ad`の`vec`モジュールにある、`Vec`のメソッド
 pub const VEC_METHODS: [&str; 5] = ["pop", "insert", "remove", "truncate", "clear"];
 
-/// `library/std/rt.ad`の`vec`モジュールと`array`モジュールにある、`Vec`と配列のメソッド
-const ELEMENT_METHODS: [&str; 3] = ["into_iter", "iter", "get"];
+/// `library/std/rt.ad`の`vec`モジュールと`array`モジュールの両方にあるメソッド
+const INTO_ITER: &str = "into_iter";
 
 /// 中身がコンパイラにある、`Vec`の全てのメソッド
 pub fn all_vec_methods() -> impl Iterator<Item = &'static str> {
     let methods = ["len", "push"].into_iter();
-    methods.chain(VEC_METHODS).chain(ELEMENT_METHODS)
+    methods.chain(VEC_METHODS).chain([INTO_ITER])
 }
 
 /// 式の値として使った、クロージャか関数
@@ -70,9 +70,10 @@ fn tuple_fields(types: &[RRType]) -> Vec<Rc<RefCell<Object>>> {
     fields.collect()
 }
 
-/// 配列か`Vec`の`ty`型の値の、パターンで調べる`count`個の要素
+/// 配列か`Vec`か`&[T]`の`ty`型の値の、パターンで調べる`count`個の要素
 pub fn list_items(ty: &Type, count: usize) -> Vec<Rc<RefCell<Object>>> {
     ty.element()
+        .or_else(|| ty.slice_item().cloned())
         .map_or(vec![], |item| tuple_fields(&vec![item; count]))
 }
 
@@ -195,20 +196,15 @@ impl<'a> Program<'a> {
     ) -> Result<Vec<Callee>, String> {
         let ty = &receiver.get_type();
         if let Some(item_ty) = ty.element()
-            && ELEMENT_METHODS.contains(&ident)
+            && ident == INTO_ITER
         {
             // 型引数を受け取る型のメソッドは、まだ標準ライブラリに書けない
             let module = match ty {
                 Type::Array(..) => "array",
                 _ => "vec",
             };
-            let takes_value = ident == "into_iter";
-            let name = if ident == "iter" { "into_iter" } else { ident };
-            return Ok(vec![Callee::of_elements(
-                &self.runtime_fn(&format!("{module}::{name}")),
-                &item_ty,
-                !takes_value,
-            )]);
+            let func = self.runtime_fn(&format!("{module}::{ident}"));
+            return Ok(vec![Callee::of_elements(&func, &item_ty)]);
         }
         let is_param = matches!(ty, Type::Param(_));
         let mut methods = Ok(vec![]);
@@ -363,21 +359,49 @@ impl<'a> Program<'a> {
 
     /// `ty`型のメソッドを、基底クラスも含めて探す
     fn find_method(&self, ty: &Type, ident: &str) -> Option<Rc<Function<'a>>> {
+        let def = self.lookup_method(ty, ident)?;
+        let copying = |func: &Function| {
+            let copying = self.lookup_method(ty, &format!("{}{COPYING_SUFFIX}", func.name));
+            copying.filter(|def| def.function().is_some_and(|func| self.copies(ty, func)))
+        };
+        let def = match def.function() {
+            Some(func) if func.has_copying => copying(func).unwrap_or(def),
+            _ => def,
+        };
+        self.reach(&def);
+        def.function().cloned()
+    }
+
+    /// `ty`型の値の`COPYING_SUFFIX`の付いたメソッド`func`を、使えるか。まだ型が決まっていない場合は、使えることにして、
+    /// 型推論が終わってから調べる
+    fn copies(&self, ty: &Type, func: &Function) -> bool {
+        let args = ty.item_types();
+        let args = TypeArgs {
+            of_type: &args,
+            of_method: &args,
+        };
+        let copy = StdTrait::Copy.ty();
+        let mut bounds = func.bounds.iter();
+        bounds.all(|bound| {
+            !bound.of_trait.is_type(&copy)
+                || self.may_implement(&bound.ty.substitute(args).get_type(), &copy)
+        })
+    }
+
+    fn lookup_method(&self, ty: &Type, ident: &str) -> Option<Def<'a>> {
         for cl in self.find_classes(ty) {
             let func = cl.borrow().find_fn(ident).filter(|func| !func.is_static);
             if let Some(func) = func {
-                self.reach(&Def::AssociatedFn(cl, Rc::clone(&func)));
-                return Some(func);
+                return Some(Def::AssociatedFn(cl, func));
             }
         }
         if let Some(func) = self
             .find_extension(ty, ident)
             .filter(|func| !func.is_static)
         {
-            self.reach(&Def::Fn(Rc::clone(func)));
-            return Some(Rc::clone(func));
+            return Some(Def::Fn(Rc::clone(func)));
         }
-        self.find_method(&ty.base()?, ident)
+        self.lookup_method(&ty.base()?, ident)
     }
 
     /// `enum`か、言語に組み込まれている型の`impl`にある、`ident`という名前の関数を探す
@@ -538,7 +562,8 @@ impl<'a> Program<'a> {
 
     /// `extern`の外で宣言した`ident`メソッドが、型検査をしているモジュールから見えるか
     pub fn is_method_visible(&self, ty: &Type, ident: &str) -> bool {
-        self.find_method(ty, ident)
-            .is_none_or(|func| func.vis.is_visible_from(&self.current_mod.borrow()))
+        let def = self.lookup_method(ty, ident);
+        let func = def.as_ref().and_then(Def::function);
+        func.is_none_or(|func| func.vis.is_visible_from(&self.current_mod.borrow()))
     }
 }

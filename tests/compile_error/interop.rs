@@ -162,7 +162,7 @@ fn stored_closures() {
         &format!(
             "{TYPES}\nfn f(d: Dictionary<i32, fn()>, v: &Vec<i32>) {{ let mut it = v.iter(); d.Add(1, || println!(it.next().is_some())); }}\nfn main() {{ f(Dictionary(), &Vec::new()); }}"
         ),
-        &["a closure that uses an iterator over a reference cannot be used after the function"],
+        &["a closure that uses a reference cannot be used after the function"],
     );
 }
 

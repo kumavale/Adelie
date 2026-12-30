@@ -1,0 +1,242 @@
+// 構造体、`enum`、`Vec`などに入れた参照と、参照を使うクロージャ
+
+use std::collections::HashMap;
+
+struct Part { x: i32, name: string, v: Vec<i32> }
+struct View { part: &Part, n: i32 }
+struct Pair<T, U> { a: T, b: U }
+enum Shape { One(&Part), Two(&Part, &string), Num(&i32), Nested(Option<&View>) }
+struct Tree { value: i32, left: Option<Tree>, right: Option<Tree> }
+struct Node { value: i32, parent: Option<&Node> }
+
+type Found<T> = Option<&T>;
+
+fn part(x: i32) -> Part { Part { x, name: "p", v: Vec::from([x, x + 1]) } }
+
+impl Part {
+    fn adder(&self, n: i32) -> i32 {
+        let add = |m: i32| self.x + n + m;
+        let nested = || { let inner = || self.v[0] + self.x; inner() };
+        add(1) + nested()
+    }
+    fn views(&self) -> Vec<View> { Vec::from([View { part: self, n: 0 }, View { part: self, n: 1 }]) }
+    fn change(&mut self) { let me = &self; let y = me.x; self.x = y + 1; }
+}
+
+impl View {
+    fn sum(&self) -> i32 { let f = || self.part.x + self.n; f() }
+    fn into_part(self) -> &Part { self.part }
+}
+
+impl Tree {
+    fn leaf(value: i32) -> Tree { Tree { value, left: None, right: None } }
+    fn insert(&mut self, value: i32) {
+        let child = if value < self.value { &mut self.left } else { &mut self.right };
+        match child { Some(tree) => tree.insert(value), None => *child = Some(Tree::leaf(value)) }
+    }
+    fn collect(&self, out: &mut Vec<&i32>) {
+        if let Some(left) = &self.left { left.collect(out); }
+        out.push(&self.value);
+        if let Some(right) = &self.right { right.collect(out); }
+    }
+    fn max(&self) -> &Tree { match &self.right { Some(right) => right.max(), None => self } }
+    fn find(&self, value: i32) -> Option<&Tree> {
+        if self.value == value { return Some(self); }
+        let next = if value < self.value { &self.left } else { &self.right };
+        match next { Some(tree) => tree.find(value), None => None }
+    }
+}
+
+fn longest(parts: &Vec<Part>) -> Found<Part> {
+    let mut found: Found<Part> = None;
+    for part in parts {
+        match found {
+            Some(best) if best.x >= part.x => (),
+            _ => found = Some(part),
+        }
+    }
+    found
+}
+
+/// 親への参照をたどる
+fn parents() {
+    let root = Node { value: 1, parent: None };
+    let child = Node { value: 2, parent: Some(&root) };
+    let leaf = Node { value: 3, parent: Some(&child) };
+    let mut sum = 0;
+    let mut at = Some(&leaf);
+    while let Some(node) = at { sum = sum * 10 + node.value; at = node.parent; }
+    assert_eq!(sum, 321);
+}
+
+/// `Vec`、タプル、配列、`Box`の要素
+fn containers() {
+    let parts = Vec::from([part(3), part(5), part(4)]);
+    assert_eq!(longest(&parts).unwrap().x, 5);
+    let mut refs = Vec::new();
+    for part in &parts { refs.push(part); }
+    assert_eq!((refs.len(), refs[1].x), (3, 5));
+    let mut sum = 0;
+    for part in &refs { sum += part.x; }
+    for part in refs { sum += part.x; }
+    assert_eq!(sum, 24);
+    let pair = (&parts[0], &parts[1]);
+    let (a, b) = pair;
+    assert_eq!((pair.0.x, a.x - b.x), (3, -2));
+    let array = [a, b];
+    assert_eq!((array[1].x, [b; 2][0].x), (5, 5));
+    let boxed = Box::new(a);
+    assert_eq!(boxed.x, 3);
+    let nested: Vec<Vec<&Part>> = Vec::from([Vec::from([a, b])]);
+    assert_eq!(nested[0][1].x, 5);
+    assert_eq!(Some(a).map(|p| p.x).unwrap_or(0), 3);
+}
+
+/// 参照を使うクロージャ
+fn closures() {
+    let p = part(3);
+    assert_eq!(p.adder(2), 12);
+    assert_eq!(View { part: &p, n: 2 }.sum(), 5);
+    let f = match &p { Part { x, v: [first, ..], .. } => || *x + *first, _ => panic!() };
+    assert_eq!(f(), 6);
+    let mut total = 0;
+    for n in &p.v { let g = || { total += *n; }; g(); }
+    assert_eq!(total, 7);
+    let mut last: Option<&i32> = None;
+    let keep = |v: &Vec<i32>| v.len();
+    assert_eq!(keep(&p.v), 2);
+    let mut set = || last = Some(&p.v[1]);
+    set();
+    assert_eq!(*last.unwrap(), 4);
+}
+
+/// 参照が入ったフィールドのパターン
+fn patterns() {
+    let (p, s) = (part(1), "s");
+    let view = View { part: &p, n: 7 };
+    let shapes = Vec::from([Shape::One(&p), Shape::Two(&p, &s), Shape::Num(&view.n), Shape::Nested(Some(&view)), Shape::Nested(None)]);
+    let mut out = Vec::new();
+    for shape in &shapes {
+        out.push(match shape {
+            Shape::One(Part { x, .. }) => *x,
+            Shape::Two(part, name) => part.x + name.len() + 10,
+            Shape::Num(7) => 70,
+            Shape::Num(n) => **n,
+            Shape::Nested(Some(View { part: Part { v: [a, b], .. }, n })) => *a + *b + *n,
+            Shape::Nested(_) => 0,
+        });
+    }
+    for shape in shapes {
+        out.push(match shape { Shape::One(p) => p.x, Shape::Two(p, name) if *name == "s" => p.x, Shape::Nested(Some(v)) => v.n, _ => -1 });
+    }
+    assert_eq!(out, Vec::from([1, 12, 70, 10, 0, 1, 1, -1, 7, -1]));
+    let View { part, n } = view;
+    assert_eq!(part.x + n, 8);
+    let pair = Pair { a: &p, b: &s };
+    let Pair { a: Part { name, .. }, b } = &pair;
+    // フィールドが参照の場合も、変数はフィールドへの参照になる
+    assert_eq!((*name, **b), ("p", "s"));
+    let changed = Pair { a: &p, ..Pair { a: &p, b: &n } };
+    assert_eq!(*changed.b, 7);
+    let list = Vec::from([&p, &p]);
+    if let [first, .., last] = &list { assert_eq!(first.x + last.x, 2); } else { panic!(); }
+    let mut o = Some(&p);
+    while let Some(q) = o { assert_eq!(q.x, 1); o = None; }
+    let t = (&p, (1, &s));
+    let (q, (_, r)) = t;
+    assert_eq!((q.x, *r), (1, "s"));
+}
+
+fn trees() {
+    let mut tree = Tree::leaf(5);
+    for n in [3, 8, 1, 4, 9] { tree.insert(n); }
+    let mut out = Vec::new();
+    tree.collect(&mut out);
+    let mut text = "";
+    for n in &out { text += format!("{n}"); }
+    assert_eq!(text, "134589");
+    assert_eq!(tree.max().value, 9);
+    assert_eq!(tree.find(8).unwrap().max().value, 9);
+    assert!(tree.find(7).is_none());
+    let mut stack = Vec::from([&tree]);
+    let mut count = 0;
+    while let Some(node) = stack.pop() {
+        count += 1;
+        for child in [&node.left, &node.right] { if let Some(child) = child { stack.push(child); } }
+    }
+    assert_eq!(count, 6);
+}
+
+/// 参照が入ったフィールドの変更
+fn changes() {
+    let mut p = part(1);
+    p.change();
+    let views = p.views();
+    assert_eq!(views[1].part.x + views[1].n, 3);
+    let q = part(9);
+    let mut view = View { part: &p, n: 0 };
+    view.part = &q;
+    view.n += 1;
+    assert_eq!(view.sum(), 10);
+    assert_eq!(view.into_part().x, 9);
+    let mut list = Vec::from([&p, &q]);
+    list[0] = &q;
+    assert_eq!(list[0].x, 9);
+    let r = &mut list;
+    r[1] = &p;
+    for item in r { *item = &q; }
+    assert_eq!(list[1].x, 9);
+    let mut groups: HashMap<string, Vec<&Part>> = HashMap::new();
+    for item in [&p, &q] { groups.get_or_insert_with(item.name.clone(), || Vec::new()).push(item); }
+    assert_eq!(groups[&"p"].len(), 2);
+}
+
+fn pick(a: &string, b: &string) -> (&string, &string) { if a.len() < b.len() { (a, b) } else { (b, a) } }
+fn owner(shape: &Shape, other: &Part) -> &Part { match shape { Shape::One(p) => p, _ => other } }
+
+/// 参照への参照は、参照としても使える
+fn nested() {
+    let (p, q) = (part(1), part(2));
+    assert_eq!(owner(&Shape::One(&p), &q).x, 1);
+    assert_eq!(owner(&Shape::Num(&1), &q).x, 2);
+    let r = &p;
+    let view = View { part: &&r, n: 0 };
+    assert_eq!(view.part.x, 1);
+    let (a, b) = ("xyz", "z");
+    let (short, long) = pick(&&a, &b);
+    assert_eq!((*short, *long), ("z", "xyz"));
+}
+
+struct Noisy { name: string }
+impl Drop for Noisy { fn drop(&mut self) { println!("drop {}", self.name); } }
+struct Watch<T> { target: &T, others: Vec<&T> }
+
+/// 参照が入った値を捨てても、参照先の値は残る
+fn drops() {
+    let (a, b) = (Noisy { name: "a" }, Noisy { name: "b" });
+    let r = &a;
+    let show = || println!("closure {}", r.name);
+    {
+        let watch = Watch { target: &a, others: Vec::from([&a, &b]) };
+        let boxed = Box::new((&b, Some(&a)));
+        println!("inner {} {} {}", watch.target.name, watch.others.len(), boxed.0.name);
+    }
+    show();
+}
+
+fn main() {
+    parents();
+    containers();
+    closures();
+    patterns();
+    trees();
+    changes();
+    nested();
+    drops();
+}
+
+// stdout:
+// inner a 2 b
+// closure a
+// drop b
+// drop a

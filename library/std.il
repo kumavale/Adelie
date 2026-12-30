@@ -143,6 +143,49 @@
     }
 }
 
+// `&T`。参照している間は元の値が変わらないので、値のコピーを持つ。元の値を所有していないので、`droppable`を実装しない。
+// .NETのクラスとして使う場合は、中の値と同じように表示したり比較したりする
+.class public sequential ansi sealed beforefieldinit 'ref`1'<T> extends [System.Runtime]System.ValueType {
+    .field public !T 'value'
+    .method public hidebysig specialname rtspecialname instance void .ctor(!T 'value') cil managed aggressiveinlining {
+        ldarg.0
+        ldarg 'value'
+        stfld !0 valuetype 'ref`1'<!T>::'value'
+        ret
+    }
+    .method public hidebysig virtual instance string ToString() cil managed {
+        ldarg.0
+        ldfld !0 valuetype 'ref`1'<!T>::'value'
+        box !T
+        call string [System.Runtime]System.Convert::ToString(object)
+        ret
+    }
+    .method public hidebysig virtual instance int32 GetHashCode() cil managed {
+        ldarg.0
+        ldfld !0 valuetype 'ref`1'<!T>::'value'
+        call int32 [System.Runtime]System.HashCode::Combine<!T>(!!0)
+        ret
+    }
+    .method public hidebysig virtual instance bool Equals(object other) cil managed {
+        .maxstack 2
+        ldarg other
+        isinst valuetype 'ref`1'<!T>
+        brfalse IL_other
+        ldarg.0
+        ldfld !0 valuetype 'ref`1'<!T>::'value'
+        box !T
+        ldarg other
+        unbox valuetype 'ref`1'<!T>
+        ldfld !0 valuetype 'ref`1'<!T>::'value'
+        box !T
+        call bool [System.Runtime]System.Object::Equals(object, object)
+        ret
+    IL_other:
+        ldc.i4.0
+        ret
+    }
+}
+
 // `T`型の値の後始末について、型ごとに1回だけ調べた結果
 .class public abstract auto ansi sealed beforefieldinit 'drops`1'<T> extends [System.Runtime]System.Object {
     // 後始末が必要か
@@ -311,6 +354,10 @@
         ldarg 'type'
         callvirt instance bool [System.Runtime]System.Type::IsAssignableFrom(class [System.Runtime]System.Type)
         brfalse IL_not_droppable
+        // `dyn Shape`の値は、どの型が入っているのかが、実行する時まで分からない
+        ldarg 'type'
+        call instance bool [System.Runtime]System.Type::get_IsAbstract()
+        brtrue IL_yes
         ldarg 'type'
         call object [System.Runtime]System.Runtime.CompilerServices.RuntimeHelpers::GetUninitializedObject(class [System.Runtime]System.Type)
         castclass 'droppable'

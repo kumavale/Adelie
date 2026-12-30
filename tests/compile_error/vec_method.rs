@@ -41,13 +41,6 @@ fn bounds() {
         );
     }
     check(
-        "fn main() { Vec::from([a()]).first(); } struct A {} fn a() -> A { A {} }",
-        &[
-            "cannot use `first` for `Vec<A>`, because it copies the value, but `A` does not implement `Copy`",
-            "`&v[0]`",
-        ],
-    );
-    check(
         "fn f<T>(mut v: Vec<T>) { v.sort(); } fn main() { f(Vec::from([1])); }",
         &["`T: Ord`", "test.ad:1:28\n"],
     );

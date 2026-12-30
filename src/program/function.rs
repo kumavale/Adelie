@@ -50,9 +50,15 @@ pub struct Function<'a> {
     /// 標準ライブラリのトレイトの`#[final]`。`impl`では上書きできないので、インターフェイスには入れずに、
     /// 使ったものだけを、`Self`を型引数とする関数として出力する
     pub is_final: bool,
+    /// 標準ライブラリの`#[copied]`。値への参照を返す関数で、値が`Copy`の場合は、代わりに、
+    /// 名前に`COPYING_SUFFIX`を付けた関数を使って、値をコピーする
+    pub has_copying: bool,
     /// `const`か。仮引数はなく、本体は定数の値になる
     pub is_const: bool,
 }
+
+/// `Function::has_copying`の関数の代わりに使う関数の、名前の最後の部分
+pub const COPYING_SUFFIX: &str = "_copied";
 
 /// 関数の宣言を区別する値。宣言は`Rc`で共有していて、コンパイルが終わるまで動かない
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -87,6 +93,7 @@ impl<'a> Function<'a> {
             is_trait_fn: false,
             is_inline: false,
             is_final: false,
+            has_copying: false,
             is_const: false,
         }
     }

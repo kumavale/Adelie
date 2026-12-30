@@ -2,9 +2,10 @@
 
 use crate::codegen::builtin::push_il_location;
 use crate::codegen::call::{gen_il_call, push_il_new_delegate, push_il_static};
-use crate::codegen::check::{check_callee, check_type};
+use crate::codegen::check::{Discarded, check_callee, push_il_checked};
 use crate::codegen::drops::SlotId;
 use crate::codegen::inst::{IlField, IlMethod, Inst};
+use crate::codegen::reference::push_il_share;
 use crate::codegen::unit::push_il_drop_unit;
 use crate::codegen::{drops, gen_il_operand, gen_il_receiver, gen_il_stacked};
 use crate::error::{Result, e0000};
@@ -14,24 +15,14 @@ use crate::program::function::Closure;
 use crate::program::il_types::il_type_args;
 use crate::program::library::member::Constant;
 use crate::program::object::{EnumObject, Object};
-use crate::program::types::{RRType, Type};
+use crate::program::types::{RRType, RefKind, Type};
 use crate::syntax::ast::{Access, Node, NodeKind, PathValue};
 use crate::syntax::token::Token;
-
-/// スタックにある`ty`型の値が参照の場合は、参照先の値に置き換える。値の型を返す
-pub fn push_il_deref(p: &Program, ty: &Type) -> Type {
-    let mut ty = ty.clone();
-    while let Type::Ptr(_, target) = ty {
-        ty = target.get_type();
-        push_il_load_indirect(p, &ty);
-    }
-    ty
-}
 
 /// スタックにあるアドレスから、`ty`型の値を取り出す
 pub fn push_il_load_indirect(p: &Program, ty: &Type) {
     p.push_il(match ty {
-        Type::Ptr(..) => Inst::LdindI,
+        ty if ty.is_il_reference() => Inst::LdindI,
         ty => Inst::Ldobj(ty.to_ilstr()),
     });
 }
@@ -39,7 +30,7 @@ pub fn push_il_load_indirect(p: &Program, ty: &Type) {
 /// スタックにあるアドレスに、`ty`型の値を入れる命令
 fn store_indirect(ty: &Type) -> Inst {
     match ty {
-        Type::Ptr(..) => Inst::StindI,
+        ty if ty.is_il_reference() => Inst::StindI,
         ty => Inst::Stobj(ty.to_ilstr()),
     }
 }
@@ -115,7 +106,11 @@ pub(super) fn gen_il_let(
         Access::Value
     };
     drops::extend_temporary(p, &init);
+    let discarded = obj.is_ignored().then(|| Discarded::new(p, &init));
     let ty = gen_il_new_value(token, p, obj, *init, access)?;
+    if let Some(discarded) = discarded {
+        discarded.check_result(&ty);
+    }
     push_il_store(p, obj);
     if !obj.is_ignored() {
         drops::declare_owned(p, obj);
@@ -139,8 +134,12 @@ fn gen_il_new_value(
         push_il_load_cell(p, obj);
     }
     let ty = gen_il_stacked(value, p, is_shared as usize, access)?;
-    check_type(p.at(token), &obj.ty.get_type(), &ty.get_type());
-    Ok(ty.get_type())
+    Ok(push_il_checked(
+        p,
+        token,
+        &obj.ty.get_type(),
+        &ty.get_type(),
+    ))
 }
 
 /// 宣言した後の変数に、`value`の値を入れる
@@ -151,7 +150,7 @@ pub(super) fn gen_il_store(token: &[Token], p: &Program, obj: &Object, value: No
         push_il_load_cell(p, obj);
         p.push_il(Inst::Ldflda(cell_value(obj)));
         let ty = gen_il_operand(value, p, 1)?;
-        check_type(p.at(token), &obj_ty, &ty.get_type());
+        push_il_checked(p, token, &obj_ty, &ty.get_type());
         drops::push_il_replace(p, &obj_ty, store_indirect(&obj_ty));
         return Ok(());
     }
@@ -201,8 +200,26 @@ pub(super) fn il_captured(closure: &Closure, obj: &Object) -> IlField {
     }
 }
 
+/// `Object::holds_address`の変数に入っている、参照先のアドレスを積む
+pub(super) fn push_il_variable_target(p: &Program, obj: &Object) {
+    p.push_il(if obj.is_self() && p.takes_self_value.get() {
+        Inst::Ldarga(0)
+    } else if obj.is_param() {
+        Inst::Ldarg(obj.offset)
+    } else {
+        Inst::Ldloc(obj.offset.to_string())
+    });
+}
+
 pub(super) fn gen_il_variable(p: &Program, access: Access, obj: &Object) -> RRType {
     if access == Access::Value && obj.ty.is_type(&Type::Unit) {
+        return obj.ty.clone();
+    }
+    if let Type::Ptr(RefKind::Shared, target) = obj.ty.get_type()
+        && obj.holds_address()
+    {
+        push_il_variable_target(p, obj);
+        push_il_share(p, &target.get_type());
         return obj.ty.clone();
     }
     let is_address = access.needs_address(&obj.ty.get_type());
@@ -214,8 +231,8 @@ pub(super) fn gen_il_variable(p: &Program, access: Access, obj: &Object) -> RRTy
         } else {
             Inst::Ldfld(cell_value(obj))
         });
-    } else if is_param && obj.is_self() && p.takes_self_value.get() {
-        p.push_il(Inst::Ldarga(0));
+    } else if obj.holds_address() && !is_address {
+        push_il_variable_target(p, obj);
     } else {
         p.push_il(match (is_param, is_address) {
             (true, true) => Inst::Ldarga(obj.offset),
@@ -297,7 +314,7 @@ pub(super) fn gen_il_store_element(
     gen_il_operand(idx, p, 1)?;
     let ty = gen_il_operand(value, p, 2)?;
     let elem_ty = container.element().ok_or(())?;
-    check_type(p.at(token), &elem_ty.get_type(), &ty.get_type());
+    push_il_checked(p, token, &elem_ty.get_type(), &ty.get_type());
     let store = match &container {
         Type::Array(ty, _) => Inst::Stelem(ty.to_ilstr()),
         vec_ty => Inst::Call(IlMethod::instance(

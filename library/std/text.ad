@@ -4,6 +4,7 @@
 use crate::io::{self, Error};
 use crate::ops::Bounds;
 use crate::rt;
+use crate::slice;
 use crate::str::FromStr;
 use System::Text::{Encoding, StringBuilder, UTF8Encoding};
 
@@ -66,13 +67,35 @@ impl string {
     /// println!("adelie".get(1..<=3));  // Some(del)
     /// println!("adelie".get(1..<7));  // None
     /// ```
+    ///
+    /// If the range is always valid, write `s[1..<3]` instead.
     pub fn get<R: Bounds<Item = i32>>(&self, range: R) -> Option<string> {
         let (start, end, is_inclusive) = range.bounds();
-        // 終わりを含む場合に、1を足してもオーバーフローしないように、先に調べる
-        if start < 0 || is_inclusive && self.len() <= end { return None; }
-        let end = if is_inclusive { end + 1 } else { end };
-        if start > end || self.len() < end { return None; }
-        Some(self.Substring(start, end - start))
+        between(*self, start, end, is_inclusive)
+    }
+
+    /// `s[begin..<end]`と`s[begin..<=end]`
+    #[hidden]
+    pub fn index_range(
+        &self,
+        #[caller_location] location: string,
+        begin: i32,
+        end: i32,
+        is_inclusive: bool,
+    ) -> string {
+        match between(*self, begin, end, is_inclusive) {
+            Some(text) => text,
+            None => slice::report_range(slice::range_text(begin, end, is_inclusive), self.len(), location),
+        }
+    }
+
+    /// `s[begin..]`
+    #[hidden]
+    pub fn index_from(&self, #[caller_location] location: string, begin: i32) -> string {
+        match between(*self, begin, self.len(), false) {
+            Some(text) => text,
+            None => slice::report_range(format!("{begin}.."), self.len(), location),
+        }
     }
 
     /// Converts it to a value of another type, such as a number. See [`FromStr`](../str.md#fromstr) for the types and
@@ -224,8 +247,8 @@ impl string {
     /// println!(bytes.len());  // 2
     /// println!(string::from_utf8(&bytes).unwrap() == "π");  // True
     /// ```
-    pub fn from_utf8(bytes: &Vec<u8>) -> Result<string, Error> {
-        let bytes = bytes.ToArray();
+    pub fn from_utf8(bytes: &[u8]) -> Result<string, Error> {
+        let bytes = bytes.copy().ToArray();
         io::run(|| UTF8Encoding(false, true).GetString(&bytes))
     }
 
@@ -340,4 +363,13 @@ impl bool {
     pub fn to_string(&self) -> string {
         self.ToString()
     }
+}
+
+/// `text`の、`begin`番目から`end`番目の前まで。範囲外の場合は`None`を返す
+fn between(text: string, begin: i32, end: i32, is_inclusive: bool) -> Option<string> {
+    // 終わりを含む場合に、1を足してもオーバーフローしないように、先に調べる
+    if begin < 0 || is_inclusive && text.len() <= end { return None; }
+    let end = if is_inclusive { end + 1 } else { end };
+    if begin > end || text.len() < end { return None; }
+    Some(text.Substring(begin, end - begin))
 }

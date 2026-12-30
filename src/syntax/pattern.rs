@@ -112,8 +112,12 @@ pub struct PatternFields<'a> {
     pub names: Vec<FieldName<'a>>,
     /// `..`を書いた場所
     pub rest: Option<usize>,
+    /// `[first, rest @ ..]`の、`rest`
+    pub rest_variable: Option<Box<Pattern<'a>>>,
     /// それぞれのパターンが、何番目のフィールドに対応するか。型検査で決まる
     pub indexes: Rc<RefCell<Vec<usize>>>,
+    /// `&[T]`の要素を調べる場合に、それぞれの要素への参照を入れる変数の名前。型検査で決まる
+    pub items: Rc<RefCell<Vec<String>>>,
 }
 
 /// パターンに書いた名前が指すもの
@@ -179,6 +183,7 @@ impl<'a> Pattern<'a> {
             } => fields
                 .patterns
                 .iter()
+                .chain(fields.rest_variable.as_deref())
                 .flat_map(Pattern::variables)
                 .collect(),
             PatternKind::Or(patterns) => patterns.iter().flat_map(Pattern::variables).collect(),
@@ -266,7 +271,9 @@ impl<'a> PatternFields<'a> {
             patterns: vec![],
             names: vec![],
             rest: None,
+            rest_variable: None,
             indexes: Default::default(),
+            items: Default::default(),
         }
     }
 

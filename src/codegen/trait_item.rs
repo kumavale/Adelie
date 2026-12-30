@@ -1,6 +1,7 @@
 //! トレイトと、その実装のコード生成
 
 use crate::codegen::constant::gen_constant;
+use crate::codegen::dyn_trait::gen_dyn_impl;
 use crate::codegen::il::{Il, IlClass, IlClassKind, IlFunc, IlFuncKind};
 use crate::codegen::inst::{IlMethod, Inst};
 use crate::codegen::item::{
@@ -26,7 +27,7 @@ fn il_trait_self(func: &Function, self_ty: &RRType) -> Option<String> {
 
 /// ILでの、関数の戻り値の型。`rettype`は宣言での型で、`convert`は、型引数を置き換える関数。
 /// 戻り値を`Self`だと宣言した関数は、`Self`が`()`の場合も、`void`ではなく値を返す
-fn il_rettype(rettype: &RRType, convert: impl Fn(&RRType) -> RRType) -> String {
+pub(super) fn il_rettype(rettype: &RRType, convert: impl Fn(&RRType) -> RRType) -> String {
     if rettype.get_type().has_value() {
         convert(rettype).to_ilstr()
     } else {
@@ -35,7 +36,7 @@ fn il_rettype(rettype: &RRType, convert: impl Fn(&RRType) -> RRType) -> String {
 }
 
 /// トレイトの関数を実装する、本体が`insts`の関数。`trait_args`は、`Self`とトレイトの型引数と関連型が表す型
-fn gen_trait_fn(
+pub(super) fn gen_trait_fn(
     program: &Program,
     func: &Function,
     trait_args: &[RRType],
@@ -144,7 +145,7 @@ fn il_trait_params(func: &Function, convert: impl Fn(&RRType) -> RRType) -> Vec<
 }
 
 /// `impl`にある、トレイトの関数。`trait_args`は、`impl`の型と、トレイトの型引数と関連型。`type_args`は、名前の後ろに書く型引数
-fn il_trait_method(
+pub(super) fn il_trait_method(
     program: &Program,
     tr: &TraitDef,
     func: &Function,
@@ -169,7 +170,7 @@ fn own_arity(tr: &TraitDef, func: &Function) -> usize {
 }
 
 /// `tr`の`func`を実装することを表す
-fn overriding(
+pub(super) fn overriding(
     program: &Program,
     tr: &TraitDef,
     func: &Function,
@@ -190,6 +191,9 @@ fn gen_forwarding(func: &Function, insts: Vec<Inst>) -> Vec<Inst> {
 
 /// トレイトの`impl`を表す構造体。継承元のトレイトの関数も実装する
 pub(super) fn gen_trait_impl<'a>(program: &Program<'a>, il: &mut Il, im: &TraitImpl<'a>) {
+    if im.is_dyn {
+        return gen_dyn_impl(program, il, im);
+    }
     let self_ty = &im.self_ty;
     let traits = program.with_supertraits(self_ty, &im.of_trait.get_type());
     let ((tr, _), supertraits) = traits.split_first().unwrap();

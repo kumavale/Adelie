@@ -51,7 +51,7 @@ use crate::program::dll::{Dll, DllOrigin};
 use crate::program::function::Function;
 use crate::program::namespace::{FOREIGN_MODULE, Import, Visibility, is_block};
 use crate::program::object::{EnumObject, Object, ObjectKind};
-use crate::program::types::{RRType, Type};
+use crate::program::types::{MUT_REF_USAGE, RRType};
 use crate::source::Source;
 use crate::syntax::item::{Attribute, Item, ItemKind};
 use crate::syntax::keyword::Keyword;
@@ -264,12 +264,12 @@ impl<'a> Parser<'a> {
     fn parse_field_type(&mut self, name: &str) -> Option<RRType> {
         let begin = self.idx;
         let ty = self.any_type()?;
-        if matches!(ty.get_type(), Type::Ptr(..)) {
-            // .NETでは、参照を変数や引数以外に入れることができない
-            e0000(
-                self.at(begin..self.idx),
-                &format!("cannot store a reference in the field `{name}`"),
-            );
+        if ty.get_type().is_mut_ref() {
+            // .NETでは、`&mut T`を変数や引数以外に入れることができない
+            let at = self.at(begin..self.idx);
+            let message = format!("cannot store a `&mut` reference in the field `{name}`");
+            e0000(at, &message);
+            at.help(MUT_REF_USAGE);
         }
         Some(ty)
     }

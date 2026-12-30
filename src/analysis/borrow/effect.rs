@@ -17,7 +17,7 @@ pub(super) struct Effect<V> {
 pub(super) struct Flow<V> {
     /// 変数の参照を、結果か、`&mut`の引数の先に入れるか
     pub(super) gives: bool,
-    /// 変数に入っているイテレータを、結果か、`&mut`の引数の先に入れるか
+    /// 変数に入っている参照を、結果か、`&mut`の引数の先に入れるか
     pub(super) shares: bool,
     /// 引数が持つ参照やクロージャを、変数に入れるか
     pub(super) accepts: bool,

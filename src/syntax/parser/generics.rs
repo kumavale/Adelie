@@ -17,7 +17,8 @@ use crate::error::{Location, e0000, e0001};
 use crate::program::assoc::AssocItem;
 use crate::program::resolve::named_type::NamedType;
 use crate::program::traits::Bound;
-use crate::program::types::{RRType, Type, TypeParam};
+use crate::program::types::{FnKind, RRType, Type, TypeParam};
+use crate::syntax::ast::Path;
 use crate::syntax::keyword::Keyword;
 use crate::syntax::parser::Parser;
 use crate::syntax::token::{Delimiter, TokenKind};
@@ -144,17 +145,7 @@ impl<'a> Parser<'a> {
         is_bound: bool,
     ) -> Option<(RRType, Vec<(String, RRType)>)> {
         let begin = self.idx;
-        if !self.is_path_start() {
-            e0000(
-                self.here(),
-                &format!("expected a trait, found `{}`", self.token_kind()),
-            );
-            if matches!(self.token_kind(), TokenKind::Type(_)) {
-                self.bump();
-            }
-            return None;
-        }
-        let path = self.parse_path();
+        let path = self.parse_trait_path()?;
         let token = &self.tokens[begin..self.idx];
         let (args, assoc) = self.parse_trait_arguments();
         if let Some(item) = assoc.first().filter(|_| !is_bound) {
@@ -177,9 +168,44 @@ impl<'a> Parser<'a> {
             args,
             assoc,
             is_inferred: false,
+            dyn_kind: None,
             token,
         });
         Some((ty, types))
+    }
+
+    /// トレイトの名前。ない場合は、エラーを報告する
+    fn parse_trait_path(&mut self) -> Option<Path> {
+        if self.is_path_start() {
+            return Some(self.parse_path());
+        }
+        e0000(
+            self.here(),
+            &format!("expected a trait, found `{}`", self.token_kind()),
+        );
+        if matches!(self.token_kind(), TokenKind::Type(_)) {
+            self.bump();
+        }
+        None
+    }
+
+    /// `dyn Iterator<Item = i32>`の、`dyn`より後ろ。`+ Send`は、`any_type`で解析する
+    pub(super) fn parse_dyn_type(&mut self) -> Option<RRType> {
+        let begin = self.idx - 1;
+        let path = self.parse_trait_path()?;
+        let (args, assoc) = self.parse_trait_arguments();
+        let ty = RRType::new(Type::RRIdent(path.name().to_string()));
+        self.named_types.push(NamedType {
+            ty: ty.clone(),
+            implementor: None,
+            path,
+            args,
+            assoc,
+            is_inferred: false,
+            dyn_kind: Some(FnKind::Local),
+            token: &self.tokens[begin..self.idx],
+        });
+        Some(ty)
     }
 
     /// `Convert<string>`の型引数と、`Iterator<Item = i32>`の関連型。ない場合は空になる
@@ -240,10 +266,9 @@ impl<'a> Parser<'a> {
             if let Some(ty) = &ty
                 && matches!(ty.get_type(), Type::Ptr(..))
             {
-                e0000(
-                    self.at(begin..self.idx),
-                    "a reference cannot implement a trait",
-                );
+                let at = self.at(begin..self.idx);
+                e0000(at, "a bound cannot be written for a reference");
+                at.help("write it for the type without `&`");
             }
             if let Some(ty) = ty
                 && self.eat(TokenKind::Colon)

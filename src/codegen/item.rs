@@ -7,10 +7,11 @@ use crate::analysis::typing::closure::closure_returns_unit;
 use crate::analysis::typing::infer::infer_function;
 use crate::analysis::typing::try_op::Fallible;
 use crate::codegen::call::{push_il_call_runtime, push_il_static, report_result_type};
-use crate::codegen::check::check_dropped;
+use crate::codegen::check::{check_dropped, push_il_result};
 use crate::codegen::drops::{
     begin_function, declare_owned, end_function, enter_statement, expand, leave_scope,
 };
+use crate::codegen::dyn_trait::gen_dyn;
 use crate::codegen::equality::gen_equality;
 use crate::codegen::gen_il;
 use crate::codegen::glue::gen_glue;
@@ -18,13 +19,14 @@ use crate::codegen::il::{Il, IlClass, IlClassKind, IlEnum, IlFunc, IlFuncKind, I
 use crate::codegen::inst::{IlField, Inst};
 use crate::codegen::operator::new_box;
 use crate::codegen::pattern::variant_tag;
+use crate::codegen::reference::push_il_reborrow;
 use crate::codegen::size::{check_sizes, use_type};
 use crate::codegen::stack::{MAX_STACK, max_stack};
 use crate::codegen::trait_item::{gen_trait, gen_trait_functions, gen_trait_impl, within_function};
 use crate::codegen::unit::push_il_unit;
 use crate::dotnet::assembly::{Framework, WINDOWS_DESKTOP, assembly_name};
 use crate::dotnet::{Dependencies, GUI_ASSEMBLIES, default_frameworks};
-use crate::error::{e0000, e0012};
+use crate::error::{Result, e0000, e0012};
 use crate::program::callee::Callee;
 use crate::program::class::{Class, EnumDef, VARIANT_TAG, slot_name};
 use crate::program::drops::NeedsDrop;
@@ -71,6 +73,7 @@ pub fn gen_program(program: &Program) -> Il {
         .iter()
         .filter(|im| !is_std(&im.scope))
         .for_each(|im| gen_trait_impl(program, &mut il, im));
+    (program.used_dyn_types().iter()).for_each(|of| gen_dyn(program, &mut il, of));
     gen_std(program, &mut il);
     if !program.errors.borrow().any_deny() {
         check_sizes(program);
@@ -403,6 +406,8 @@ fn gen_fields(field: &SymbolTable) -> Vec<String> {
 fn typed_name(obj: &Object) -> String {
     let ty = if obj.cell.is_some() {
         obj.ty.get_type().to_il_cell()
+    } else if obj.holds_address() {
+        obj.ty.get_type().to_il_address()
     } else {
         obj.ty.to_ilstr()
     };
@@ -522,7 +527,7 @@ pub(super) fn gen_function(program: &Program, func: &Function, name: String) -> 
 
     begin_function(program);
     let mut body = func.statements.borrow().clone();
-    let rettype = program.with_body(|| {
+    let rettype: Result<RRType> = program.with_body(|| {
         if is_entrypoint {
             push_il_call_runtime(program.at(func.token), program, "init_console", &[])?;
         }
@@ -538,7 +543,17 @@ pub(super) fn gen_function(program: &Program, func: &Function, name: String) -> 
                 leave_scope(program);
             }
         }
-        gen_il(body, program, Access::Value)
+        let ty = gen_il(body, program, Access::Value)?.get_type();
+        let expect = func.rettype.get_type();
+        if ty.erased_as(&expect).is_some() {
+            let ty = push_il_result(program, func.result_token(), &expect, &ty);
+            return Ok(RRType::new(ty));
+        }
+        if matches!(ty, Type::Ptr(..)) && expect.accepts(&ty) {
+            push_il_reborrow(program, &expect, &ty);
+            return Ok(RRType::new(expect));
+        }
+        Ok(RRType::new(ty))
     });
     let slots = end_function(program);
     if program.returns_unit.get() && rettype.as_ref().is_ok_and(|ty| ty.is_type(&Type::Unit)) {
@@ -664,11 +679,14 @@ pub(super) fn check_function(program: &Program, func: &Function) -> Option<()> {
                 &obj.ty,
                 &format!("type annotations needed for {name}"),
             );
-        } else if obj.cell.is_some() && matches!(ty, Type::Ptr(..)) {
+        } else if obj.cell.is_some() && ty.is_mut_ref() {
             // クロージャが参照する変数は、クラスのフィールドになる
             e0000(
                 program.at(&token),
-                &format!("cannot capture a reference `{}` in a closure", obj.name),
+                &format!(
+                    "cannot capture the `&mut` reference `{}` in a closure",
+                    obj.name
+                ),
             );
             if obj.is_self() {
                 program.at(&token).help(
@@ -687,7 +705,7 @@ pub(super) fn check_function(program: &Program, func: &Function) -> Option<()> {
                 &ty,
                 &format!("use `{}` in a closure", obj.name),
                 |method| format!("the type `{ty}` needs `{method}`"),
-                "pass it to a function, or use a loop instead of the closure",
+                "use a reference in the closure instead, such as `let r = &x;`, or pass the value to a function",
             );
         }
     }

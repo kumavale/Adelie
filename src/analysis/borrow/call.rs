@@ -2,14 +2,14 @@
 
 use crate::analysis::borrow::content::Content;
 use crate::analysis::borrow::lower::Lowering;
+use crate::analysis::borrow::reach::{Declaration, Given};
 use crate::analysis::borrow::{Argument, Local, LocalId, Place, Segment, Step};
 use crate::analysis::flow::describe_place;
 use crate::analysis::node_type::type_of;
 use crate::program::callee::{Callee, CalleeCell};
 use crate::program::member::VEC_METHODS;
-use crate::program::types::{RRType, RefKind, Type};
-use crate::standard::is_std;
-use crate::syntax::ast::{INDEX_METHOD, Node, UnaryOpKind};
+use crate::program::types::{RRType, RefKind, Type, TypeParam};
+use crate::syntax::ast::{Node, UnaryOpKind};
 use crate::syntax::builder::new_unary_op_node;
 use crate::syntax::token::Token;
 
@@ -19,6 +19,8 @@ pub(super) struct Passed<'t> {
     value: Option<LocalId>,
     /// 仮引数の型。分からない場合は、値の型
     ty: Option<Type>,
+    /// 型引数を置き換える前の、仮引数の型
+    declared: Option<Type>,
     token: &'t [Token],
     /// 変数などに入っている場合は、その書き方
     name: Option<String>,
@@ -35,6 +37,7 @@ impl<'t> Passed<'t> {
         Passed {
             value,
             ty,
+            declared: None,
             token: node.token,
             name: value.and_then(|_| describe(node)),
             is_callee: false,
@@ -71,7 +74,15 @@ impl<'t> Lowering<'_, '_, 't> {
                 } else {
                     self.value(arg, ty.as_ref())
                 };
+                let declared = callee.and_then(|callee| {
+                    let declared = callee.declared_param(i).or_else(|| callee.param(i));
+                    declared.map(|ty| ty.get_type())
+                });
+                if let Some(declared) = &declared {
+                    self.check_callback(arg, declared);
+                }
                 Passed {
+                    declared,
                     is_kept: callee.is_some_and(Callee::may_keep),
                     ..Passed::new(arg, value, ty.or_else(|| type_of(self.p, arg)))
                 }
@@ -85,28 +96,43 @@ impl<'t> Lowering<'_, '_, 't> {
         args: &[Node<'t>],
         callee: &CalleeCell,
     ) -> Option<LocalId> {
-        let callee = callee.borrow().clone();
-        let args = self.arguments(args, callee.as_ref());
-        self.finish_call(
-            token,
-            args,
-            callee.map(|callee| callee.result_type().get_type()),
-        )
+        let found = callee.borrow().clone();
+        // `Clone::clone(&x)`のように、`self`を1つ目の引数として渡す場合
+        if let Some(method) = found.as_ref().filter(|callee| callee.receives_self())
+            && let [receiver, args @ ..] = args
+        {
+            return self.method(token, receiver, &method.name, args, callee);
+        }
+        let args = self.arguments(args, found.as_ref());
+        self.finish_call_of(token, args, found.as_ref())
     }
 
-    /// 引数を計算した後の処理。`result`は、結果の型
+    fn finish_call_of(
+        &mut self,
+        token: &'t [Token],
+        args: Vec<Passed<'t>>,
+        callee: Option<&Callee>,
+    ) -> Option<LocalId> {
+        let result = callee.map(|callee| callee.result_type().get_type());
+        let declared = callee.filter(|callee| !callee.is_foreign() && !callee.is_ctor);
+        let declared = declared.map(|callee| {
+            let result = callee.declared_result().get_type();
+            (Declaration::of(self.p, callee), result)
+        });
+        self.finish_call(token, args, result, declared)
+    }
+
+    /// 引数を計算した後の処理。`result`は、結果の型。`declared`は、関数の宣言と、宣言での結果の型。
+    /// 宣言が分からない場合は、どの引数の参照も、結果に入る可能性があることにする
     pub(super) fn finish_call(
         &mut self,
         token: &'t [Token],
         args: Vec<Passed<'t>>,
         result: Option<Type>,
+        declared: Option<(Declaration, Type)>,
     ) -> Option<LocalId> {
         let is_never = result == Some(Type::Never);
-        let args = args
-            .into_iter()
-            .filter(|arg| arg.value.is_some())
-            .collect::<Vec<_>>();
-        if args.is_empty() {
+        if args.iter().all(|arg| arg.value.is_none()) {
             if is_never {
                 self.diverge();
             }
@@ -124,26 +150,12 @@ impl<'t> Lowering<'_, '_, 't> {
                 });
             }
         }
-        let args = args.into_iter().filter_map(|arg| {
-            let content = arg.ty.map(|ty| Content::new(self.p, &ty));
-            let content = content.unwrap_or_default();
-            Some(Argument {
-                value: arg.value?,
-                store: if arg.is_object_store {
-                    Some(Content::object())
-                } else {
-                    content.is_store.then(|| content.inner())
-                },
-                content,
-                is_callee: arg.is_callee,
-            })
-        });
-        let args = args.collect::<Vec<_>>();
-        let values = args.iter().map(|arg| arg.value).collect::<Vec<_>>();
         let result = result
             .map(|ty| Content::new(self.p, &ty))
             .filter(Content::can_hold_any)
             .map(|content| (self.new_value(), content));
+        let args = self.passed(args, declared, result.is_some());
+        let values = args.iter().map(|arg| arg.value).collect::<Vec<_>>();
         let value = result.as_ref().map(|(value, _)| *value);
         self.emit(Step::Call {
             args,
@@ -160,6 +172,62 @@ impl<'t> Lowering<'_, '_, 't> {
             self.diverge();
         }
         value
+    }
+
+    /// 値が参照などを持つ引数`args`の、呼び出した後の行き先を決める
+    fn passed(
+        &self,
+        args: Vec<Passed<'t>>,
+        declared: Option<(Declaration, Type)>,
+        has_result: bool,
+    ) -> Vec<Argument> {
+        let contents = args.iter().map(|arg| {
+            let content = arg.ty.as_ref().map(|ty| Content::new(self.p, ty));
+            content.unwrap_or_default()
+        });
+        let contents = contents.collect::<Vec<_>>();
+        // 値が参照などを持たない引数も、型から分かることがある
+        let count = args.iter().filter(|arg| arg.value.is_some()).count();
+        let params = args.iter().map(|arg| arg.declared.clone());
+        let params = params.collect::<Vec<_>>();
+        let given = |dest: Option<&Type>| match (&declared, dest) {
+            (Some((declaration, _)), Some(dest)) => declaration.given(&params, dest),
+            _ => vec![Given::ALL; args.len()],
+        };
+        let result = declared.as_ref().filter(|_| has_result);
+        let results = given(result.map(|(_, result)| result));
+        // `v.push(x)`のように、`&mut T`の先に、他の引数の参照が入ることがある
+        let targets = params.iter().zip(&contents).map(|(ty, content)| {
+            let is_mut = content.refs.first() == Some(&RefKind::Mut);
+            let is_store = is_mut && content.target().can_hold_any() && count > 1;
+            given(
+                match ty {
+                    Some(Type::Ptr(_, target)) if is_store => Some(target.get_type()),
+                    _ => None,
+                }
+                .as_ref(),
+            )
+        });
+        // `Argument`にする、値が参照などを持つ引数だけ
+        let targets = targets.zip(&args).filter(|(_, arg)| arg.value.is_some());
+        let targets = targets.map(|(given, _)| given).collect::<Vec<_>>();
+        let args = args.into_iter().zip(contents).enumerate();
+        let args = args.filter_map(|(i, (arg, content))| {
+            Some(Argument {
+                value: arg.value?,
+                store: if arg.is_object_store {
+                    Some(Content::object())
+                } else {
+                    content.is_store.then(|| content.inner())
+                },
+                content,
+                is_callee: arg.is_callee,
+                is_reference: (arg.declared).is_none_or(|ty| matches!(ty, Type::Ptr(..))),
+                given: results[i],
+                stored: targets.iter().map(|given| given[i]).collect(),
+            })
+        });
+        args.collect()
     }
 
     /// `f(..)`の形の、クロージャか関数の値の呼び出し
@@ -181,11 +249,7 @@ impl<'t> Lowering<'_, '_, 't> {
             ..Passed::new(expr, func, None)
         }];
         arguments.extend(self.arguments(args, found.as_ref()));
-        self.finish_call(
-            token,
-            arguments,
-            found.map(|callee| callee.result_type().get_type()),
-        )
+        self.finish_call_of(token, arguments, found.as_ref())
     }
 
     /// `expr.ident(..)`
@@ -207,7 +271,7 @@ impl<'t> Lowering<'_, '_, 't> {
             .map_or(is_builtin_mut(ident), |callee| callee.takes_mut_self);
         let takes_value = found
             .as_ref()
-            .is_some_and(|callee| callee.self_value.is_some() && !callee.borrows_self);
+            .is_some_and(|callee| callee.self_value.is_some());
         let (value, ty, arguments) = if takes_value {
             let value = self.self_value(expr);
             let arguments = self.arguments(args, found.as_ref());
@@ -235,14 +299,11 @@ impl<'t> Lowering<'_, '_, 't> {
                 .map(|ty| Type::Ptr(kind, RRType::new(ty)));
             (Some(value), ty, arguments)
         };
-        let result = match &found {
-            Some(callee) => Some(callee.result_type().get_type()),
-            // `v.pop()`などの結果は、要素を持つ
-            None if is_builtin_mut(ident) => receiver_ty.clone(),
-            None => None,
-        };
-        let is_index = ident == INDEX_METHOD
-            && matches!(&receiver_ty, Some(Type::Class(_, None, path, ..)) if is_std(path));
+        let self_ty = found.as_ref().and_then(Callee::declared_self);
+        let declared = self_ty.map(|self_ty| match &ty {
+            Some(Type::Ptr(kind, _)) if !takes_value => Type::Ptr(*kind, RRType::new(self_ty)),
+            _ => self_ty,
+        });
         // `ArrayList`のように、何でも入れることができる型もある
         let object = Type::system_class("Object");
         let is_object_store = found.as_ref().is_some_and(|callee| {
@@ -250,17 +311,27 @@ impl<'t> Lowering<'_, '_, 't> {
                 && (0..args.len()).any(|i| callee.param(i).is_some_and(|ty| ty.is_type(&object)))
         });
         let mut passed = vec![Passed {
+            declared,
             is_object_store,
             ..Passed::new(expr, value, ty)
         }];
-        if is_index {
-            // `map[&key]`の結果は、`key`を参照しない
-            let keys = arguments.into_iter().filter_map(|key| key.value);
-            keys.for_each(|key| self.emit(Step::Use(key)));
-        } else {
-            passed.extend(arguments);
+        passed.extend(arguments);
+        if found.is_some() {
+            return self.finish_call_of(token, passed, found.as_ref());
         }
-        self.finish_call(token, passed, result)
+        // `v.pop()`などの結果は、要素の値になる
+        let item = Type::Param(TypeParam {
+            name: String::new(),
+            index: 0,
+            is_method: false,
+        });
+        passed[0].declared = Some(Type::Ptr(
+            RefKind::Mut,
+            RRType::new(Type::Vec(RRType::new(item.clone()))),
+        ));
+        let result = receiver_ty.filter(|_| is_builtin_mut(ident));
+        let declaration = Declaration::new(self.p);
+        self.finish_call(token, passed, result, Some((declaration, item)))
     }
 
     fn borrow_receiver(

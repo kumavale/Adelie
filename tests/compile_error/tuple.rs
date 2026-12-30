@@ -76,9 +76,12 @@ fn types() {
         "fn f(t: \n(i32, i32, i32, i32, i32, i32, i32, i32)) {} fn main() {}",
         &[too_many, "test.ad:2:1\n", "define a struct"],
     );
-    let of_ref = "cannot store a reference in a tuple";
-    check("fn f(t: (\n&i32, i32)) {} fn main() {}", &[of_ref, "2:1\n"]);
-    check_main("let a = 1; (1, \n&a);", &[of_ref, "test.ad:2:1\n"]);
+    let of_ref = "cannot store a `&mut` reference in a tuple";
+    check(
+        "fn f(t: (\n&mut i32, i32)) {} fn main() {}",
+        &[of_ref, "2:1\n"],
+    );
+    check_main("let mut a = 1; (1, \n&mut a);", &[of_ref, "test.ad:2:1\n"]);
     check(
         "use System::ValueTuple; fn main() { ValueTuple::<i32, i32> { Item1: 3, Item2: 4 }; }",
         &[

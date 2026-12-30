@@ -55,7 +55,7 @@ fn loops(start: i32) -> Result<i32, string> {
 fn convert(n: i32) -> Result<string, i32> {
     let n = check(n).map_err(|e| e.len())?;
     let small = small(n).ok_or(-1)?;
-    check(small).ok();
+    check(small).ignore();
     Ok(small.to_string())
 }
 

@@ -3,6 +3,7 @@
 use crate::analysis::borrow::alias::Aliases;
 use crate::analysis::borrow::content::Content;
 use crate::analysis::borrow::effect::Flow;
+use crate::analysis::borrow::reach::Given;
 use crate::analysis::borrow::{
     Access, Argument, Body, Hold, Loan, LoanId, Local, LocalId, Place, Segment, Step,
 };
@@ -126,19 +127,38 @@ fn retain(loans: &mut Loans, is_kept: impl Fn(&Held) -> bool) {
 
 /// 値を、クロージャが使う変数に入れた場合の持ち方
 fn capture((loan, hold): Held) -> Held {
-    let is_reference = matches!(hold, Hold::Reference(_) | Hold::Iterator);
+    let is_reference = matches!(hold, Hold::Reference(_) | Hold::Inner);
     (loan, if is_reference { Hold::Captured } else { hold })
 }
 
-/// クロージャが使う場所への参照を、クロージャから受け取った、`dest`型の値の持ち方
-fn given(loan: &Loan, dest: &Content) -> impl Iterator<Item = Hold> {
-    [
-        (!dest.refs.is_empty()).then_some(Hold::Reference(0)),
-        (dest.has_iterator && loan.content.has_items).then_some(Hold::Iterator),
-        dest.has_closure.then_some(Hold::Captured),
-    ]
-    .into_iter()
-    .flatten()
+/// 値を、別の値の中に入れた場合の持ち方
+fn wrap((loan, hold): Held) -> Held {
+    let is_reference = matches!(hold, Hold::Reference(_));
+    (loan, if is_reference { Hold::Inner } else { hold })
+}
+
+fn map(loans: Loans, convert: impl Fn(Held) -> Held) -> Loans {
+    if loans.iter().all(|held| convert(*held) == *held) {
+        return loans;
+    }
+    Rc::new(loans.iter().copied().map(convert).collect())
+}
+
+/// `place`に入れた値が持つものを、`place`の変数が持つものにする
+fn within(place: &Place, loans: Loans) -> Loans {
+    if place.is_part() {
+        map(loans, wrap)
+    } else {
+        loans
+    }
+}
+
+/// 値の一部`content`を取り出した場合の持ち方。`is_borrowed`は、値が参照で、値の一部の参照を作るか
+fn take(content: &Content, is_borrowed: bool, hold: Hold) -> impl Iterator<Item = Hold> {
+    let is_kept = is_borrowed && matches!(hold, Hold::Reference(_));
+    let depth = content.refs.len().checked_sub(1);
+    let reference = depth.filter(|_| is_kept).map(Hold::Reference);
+    reference.into_iter().chain(content.taken(hold))
 }
 
 impl<'b, 't> Transfer<'b, 't> {
@@ -221,7 +241,7 @@ impl<'b, 't> Transfer<'b, 't> {
         if closures.is_empty() {
             return;
         }
-        let captured = Rc::new(loans.iter().copied().map(capture).collect());
+        let captured = map(Rc::clone(loans), capture);
         for (holder, held) in &mut state.held {
             let mut closures = closures.iter();
             if *holder != local && closures.any(|loan| held.contains(&(*loan, Hold::Closure))) {
@@ -272,9 +292,20 @@ impl<'b, 't> Transfer<'b, 't> {
                 self.add(state, *dest, &loans);
             }
             Step::Flow { from, to } => self.add(state, *to, &state.get(*from)),
-            Step::Take { from, to, content } => {
-                let mut loans = state.get(*from);
-                retain(&mut loans, |(_, hold)| content.can_hold(*hold));
+            Step::Take {
+                from,
+                to,
+                content,
+                is_borrowed,
+            } => {
+                let loans = state.loans(*from).flat_map(|(loan, hold)| {
+                    take(content, *is_borrowed, hold).map(move |hold| (loan, hold))
+                });
+                let loans = Rc::new(loans.collect());
+                self.add(state, *to, &loans);
+            }
+            Step::Wrap { from, to } => {
+                let loans = map(state.get(*from), wrap);
                 self.add(state, *to, &loans);
             }
             Step::Assign { from, to, is_new } => {
@@ -295,8 +326,10 @@ impl<'b, 't> Transfer<'b, 't> {
                 content,
             } => {
                 let loans = from.map(|from| state.get(from)).unwrap_or_default();
-                for target in self.targets(place, content, state) {
-                    self.add(state, target, &loans);
+                let wrapped = map(Rc::clone(&loans), wrap);
+                for (target, is_part) in self.targets(place, content, state) {
+                    let loans = if is_part { &wrapped } else { &loans };
+                    self.add(state, target, loans);
                 }
                 self.forget(place, state);
             }
@@ -350,34 +383,38 @@ impl<'b, 't> Transfer<'b, 't> {
             if !state.moved.is_empty() && !state.has_closure(id) {
                 state.moved.retain(|(other, _)| *other != id);
             }
-            if loans.iter().any(|held| capture(*held) != *held) {
-                loans = Rc::new(loans.iter().copied().map(capture).collect());
-            }
+            loans = map(loans, capture);
             Rc::make_mut(&mut loans).insert((id, Hold::Closure));
             return loans;
         }
-        // `&mut T`を通して作った参照は、`&mut T`が入っていた変数も借用する
+        // 作る参照の先にある値が、何重の参照か
         let depth = loan.content.refs.len();
-        let kinds = loan.place.path.iter().rev();
-        let kinds = kinds.filter_map(|segment| match segment {
-            Segment::Target(kind) => Some(*kind),
-            _ => None,
-        });
-        let limit = depth + kinds.take_while(|kind| *kind == RefKind::Mut).count();
-        let is_kept = |hold: &Hold| match hold {
-            Hold::Reference(target) => *target <= limit,
-            hold => loan.content.can_hold(*hold),
+        let (targets, rest) = loan.place.split();
+        // `&mut T`を通して作った参照は、`&mut T`が入っていた変数も借用する
+        let is_mut = |segment: &&Segment| **segment == Segment::Target(RefKind::Mut);
+        let borrowed = targets.iter().rev().take_while(is_mut).count();
+        // 値の中に入っている`&T`の先にあるか。その値は、`&T`が入っていた場所が変わっても、変わらない
+        let is_inner = rest.contains(&Segment::Target(RefKind::Shared));
+        let reborrow = |hold: Hold| {
+            let reference = match hold {
+                Hold::Reference(target) if rest.is_empty() => {
+                    (target <= depth + borrowed).then_some(target.min(depth))
+                }
+                Hold::Reference(target) => (target <= borrowed && !is_inner).then_some(depth),
+                Hold::Inner => (is_inner || depth > 0).then_some(0),
+                _ => None,
+            };
+            let same = !matches!(hold, Hold::Reference(_)) && loan.content.can_hold(hold);
+            let same = same.then_some(hold);
+            reference.map(Hold::Reference).into_iter().chain(same)
         };
-        let reborrow = |hold: Hold| match hold {
-            Hold::Reference(target) => Hold::Reference(target.min(depth)),
-            hold => hold,
-        };
-        if !loans
-            .iter()
-            .all(|(_, hold)| is_kept(hold) && reborrow(*hold) == *hold)
-        {
-            let kept = loans.iter().filter(|(_, hold)| is_kept(hold));
-            loans = Rc::new(kept.map(|(loan, hold)| (*loan, reborrow(*hold))).collect());
+        let is_same = |(_, hold): &Held| reborrow(*hold).eq([*hold]);
+        if !loans.iter().all(is_same) {
+            let loan = |(loan, hold): &Held| {
+                let loan = *loan;
+                reborrow(*hold).map(move |hold| (loan, hold))
+            };
+            loans = Rc::new(loans.iter().flat_map(loan).collect());
         }
         // `&T`の先にある値は、変数に別の値を入れても変わらない
         if !loan.place.is_shared() {
@@ -386,15 +423,17 @@ impl<'b, 't> Transfer<'b, 't> {
         loans
     }
 
-    /// `content`の値がある`place`に入れたものを、使うことができる変数
-    fn targets(&self, place: &Place, content: &Content, state: &State) -> BTreeSet<LocalId> {
-        let mut targets = BTreeSet::from([place.local]);
+    /// `content`の値がある`place`に入れたものを、使うことができる変数と、変数の値の中に入れたことになるか
+    fn targets(&self, place: &Place, content: &Content, state: &State) -> Vec<(LocalId, bool)> {
+        let is_part = place.is_part();
+        let mut targets = vec![(place.local, is_part)];
         if place.is_target() {
-            let depth = content.refs.len();
+            let depth = if is_part { 0 } else { content.refs.len() };
             targets.extend(state.loans(place.local).filter_map(|(loan, hold)| {
                 let loan = self.loan(loan);
                 let is_target = matches!(hold, Hold::Reference(target) if target >= depth);
-                (is_target && loan.kind == RefKind::Mut).then_some(loan.place.local)
+                let is_target = is_target && loan.kind == RefKind::Mut;
+                is_target.then_some((loan.place.local, is_part || loan.place.is_part()))
             }));
         }
         targets
@@ -480,10 +519,11 @@ impl<'b, 't> Transfer<'b, 't> {
                     self.keep(state, *to, &loans);
                 }
                 for to in &flow.copies {
-                    let held = state.get(loan.place.local);
                     let content = self.content(*to);
-                    let held = held.iter().flat_map(|held| [*held, capture(*held)]);
-                    let held = held.filter(|(_, hold)| content.can_hold(*hold));
+                    let held = state.loans(loan.place.local);
+                    let held = held.flat_map(|(loan, hold)| {
+                        content.received(hold).map(move |hold| (loan, hold))
+                    });
                     let loans = Rc::new(held.collect::<BTreeSet<_>>());
                     is_changed |= !loans.is_subset(&state.get(*to));
                     self.keep(state, *to, &loans);
@@ -521,7 +561,12 @@ impl<'b, 't> Transfer<'b, 't> {
                 }
                 for (other, from) in args.iter().enumerate() {
                     if other != index {
-                        let loans = self.pass(from, &loan.content, state);
+                        let given = match hold {
+                            Hold::Closure => Given::ALL,
+                            _ => from.stored[index],
+                        };
+                        let loans = self.pass(from, &loan.content, given, state);
+                        let loans = within(&loan.place, loans);
                         let target = if loan.content.has_object {
                             &mut stored
                         } else {
@@ -533,12 +578,13 @@ impl<'b, 't> Transfer<'b, 't> {
             }
             let Some(content) = &to.store else { continue };
             for from in args.iter().enumerate().filter(|(other, _)| *other != index) {
-                stored.push((to.value, self.pass(from.1, content, state)));
+                stored.push((to.value, self.pass(from.1, content, Given::ALL, state)));
             }
         }
         // 結果は、どの引数の参照と同じ値を指しているか分からない
         if let Some((value, content)) = result {
-            let passed = args.iter().map(|arg| self.pass(arg, content, state));
+            let passed = args.iter();
+            let passed = passed.map(|arg| self.pass(arg, content, arg.given, state));
             added.extend(passed.map(|loans| (*value, loans)));
         }
         for (local, loans) in added {
@@ -550,7 +596,7 @@ impl<'b, 't> Transfer<'b, 't> {
     }
 
     /// `arg`を渡した関数が作る、`dest`型の値が持つ可能性があるもの
-    fn pass(&self, arg: &Argument, dest: &Content, state: &State) -> Loans {
+    fn pass(&self, arg: &Argument, dest: &Content, given: Given, state: &State) -> Loans {
         let mut passed = BTreeSet::new();
         if !dest.can_hold_any() {
             return Rc::new(passed);
@@ -561,33 +607,50 @@ impl<'b, 't> Transfer<'b, 't> {
                 // 呼び出したクロージャ自身の参照は、結果に関係しない
                 Hold::Reference(_) if arg.is_callee => (),
                 Hold::Reference(target) => {
-                    let reachable = arg.content.reachable(target);
-                    if dest.has_iterator && loan.content.has_items && reachable.contains(&0) {
-                        passed.insert((id, Hold::Iterator));
+                    let is_outer = arg.is_reference && target + 1 == arg.content.refs.len();
+                    if !(if is_outer { given.borrow } else { given.inner }) {
+                        continue;
                     }
-                    let targets = reachable.filter(|target| *target < dest.refs.len());
+                    // 型引数`T`が参照の場合は、関数の中を調べても、クロージャに入れたことが分からない
+                    let is_captured = !is_outer && dest.has_closure;
+                    passed.extend(is_captured.then_some((id, Hold::Captured)));
+                    passed.extend(dest.has_inner.then_some((id, Hold::Inner)));
+                    let reachable = arg.content.reachable(target);
+                    // 値の中に入っている参照がある場所を、指すこともある
+                    let end = if arg.content.has_inner {
+                        dest.refs.len()
+                    } else {
+                        dest.refs.len().min(target + 1)
+                    };
+                    let targets = *reachable.start()..end;
                     passed.extend(targets.map(|target| (id, Hold::Reference(target))));
                 }
-                Hold::Iterator | Hold::Captured | Hold::Closure => {
-                    let holds = [hold, capture((id, hold)).1].into_iter();
-                    passed.extend(
-                        holds
-                            .filter(|hold| dest.can_hold(*hold))
-                            .map(|hold| (id, hold)),
-                    );
+                Hold::Inner if !given.inner => (),
+                Hold::Inner => {
+                    let captured = dest.can_hold(Hold::Captured).then_some(Hold::Captured);
+                    let holds = dest.taken(hold).chain(captured);
+                    passed.extend(holds.map(|hold| (id, hold)));
+                }
+                Hold::Captured | Hold::Closure => {
+                    passed.extend(dest.can_hold(hold).then_some((id, hold)));
                 }
             }
             let Some(flow) = loan.flow.as_ref().filter(|_| hold == Hold::Closure) else {
                 continue;
             };
             if flow.gives {
-                passed.extend(given(loan, dest).map(|hold| (id, hold)));
+                // クロージャが使う場所への参照を、クロージャから受け取る
+                let holds = dest.received(Hold::Reference(0));
+                passed.extend(holds.map(|hold| (id, hold)));
             }
             if flow.shares {
                 let shared = state.loans(loan.place.local);
-                let shared = shared.filter(|(_, hold)| *hold == Hold::Iterator);
-                let shared = shared.flat_map(|held| [held, capture(held)]);
-                passed.extend(shared.filter(|(_, hold)| dest.can_hold(*hold)));
+                let shared =
+                    shared.filter(|(_, hold)| matches!(hold, Hold::Reference(_) | Hold::Inner));
+                passed
+                    .extend(shared.flat_map(|(loan, hold)| {
+                        dest.received(hold).map(move |hold| (loan, hold))
+                    }));
             }
         }
         Rc::new(passed)

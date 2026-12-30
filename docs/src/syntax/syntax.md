@@ -2,20 +2,24 @@
 
 The syntax of Adelie is based on Rust. The main differences from Rust are as follows.
 
-- [References](ownership.md#rules-for-borrowing) are checked in the same way as Rust, but there is no syntax for lifetimes such as `'a`. A reference that a function returns is treated as if it refers to all of its arguments.
+- [References](ownership.md#rules-for-borrowing) are checked in the same way as Rust, but there is no syntax for lifetimes such as `'a`. What the result of a function refers to is [decided from the types](ownership.md#storing-references) of the parameters and the result.
+- `&T` references can be stored in structs and so on, but `&mut T` references can only be used as variables, parameters and results.
 - Arguments can have [names](function.md#named-arguments), as in `area(width: 3, height: 5)`, and parameters can have [default values](function.md#default-values).
 - Not only variables but also [expressions](../std/builtin.html#formatting) can be written in `{}` of `println!` and so on, as in `println!("{user.name}: {user.age + 1}")`.
 - Structs and enums can [contain themselves](data-types.md#enum-types) without `Box`, as in `enum List { Node(i32, List), End }`.
+- [`dyn Shape`](trait.md#dyn-types) owns the value, like the other types, so `Box` is not needed. Values are converted to it automatically.
 - [Ranges](control.md#for) always show whether they include the end: `0..<5` does not include `5`, and `0..<=5` does. `0..5` and `0..=5` are errors.
 - Integer calculations do not `panic!` when they overflow. Use [`checked_add`](data-types.md#integer-types) and so on where it can happen.
 - The only traits for comparison are [`Eq` and `Ord`](standard-trait.md#eq-and-ord). There are no `PartialEq` and `PartialOrd`.
 - The result of an [operator](standard-trait.md#operators) such as `+` always has the same type as the left operand. The traits do not have `Output`, and there are no traits for `+=`, which uses the same `Add` as `+`. `&`, `|` and `^` cannot be used with `bool`.
 - In [patterns](pattern.md), names that start with an uppercase letter are variants of enums or constants, and names that start with a lowercase letter are variables. A pattern that is never used is an error.
-- [`[a, .., b]`](pattern.md#arrays-and-vec) matches not only an array but also a `Vec`. The elements in the place of `..` cannot be stored in a variable, as in `[a, rest @ ..]`.
+- [`[a, .., b]`](pattern.md#arrays-and-vec) matches not only an array but also a `Vec`. `[a, rest @ ..]` can only be used when you match a reference, and the type of `rest` is a [slice](data-types.md#slices).
+- [Slices](data-types.md#slices) are written with the same ranges, as in `&v[1..<3]` and `&v[1..]`. They cannot be changed, so there is no `&mut [T]`. If the branches of `if` and so on are `&Vec<T>` and `&[T; N]`, the result is `&[T]`.
+- There is no `str`. `s[1..<3]` creates a new `string` that is a part of the string `s`, so it is written without `&`.
 - [`?`](option-result.md#converting-errors) converts the error with `From`, which can be derived for enums. Every error can also be converted to `string`, which is used instead of `Box<dyn Error>`. There is no `Into`.
-- References cannot be used as type arguments, as in `Option<&T>`.
+- A `Result` that is not used is an error, not a warning. To ignore a failure, call [`ignore`](option-result.md#results-that-are-not-used). There is no `#[must_use]`.
 - After `in` of [`for`](control.md#for), you can write ranges, arrays, `Vec`, the [other collections](data-types.md#other-collections), types that implement [`Iterator`](iterator.md), and .NET collections. There is no `IntoIterator`.
-- An [`Iterator`](iterator.md) cannot return references. `v.iter()` copies the elements.
+- [`v.iter()`](iterator.md#arrays-and-vec), `v.get(0)` and so on copy the elements if their type is `Copy`. For the other types, they return references, as in Rust.
 - [`HashMap`](../std/collections.html#hashmap) keeps the order in which the keys were added. Use `get_or_insert` instead of `entry`.
 - [`Command`](../std/process.html#command) returns `Err` if the exit code of the program is not 0, so `?` also handles the failure of the program.
 - Paths are `string`s, which are handled with [`std::path`](../std/path.html). There is no `Path` or `PathBuf`.
@@ -34,7 +38,7 @@ The syntax of Adelie is based on Rust. The main differences from Rust are as fol
 The following syntax is not supported yet.
 
 - Tuple structs such as `struct Point(i32, i32);`
-- Slices such as `&[T]`, and type parameters for the length of an array
-- Some features of [traits](trait.md#not-supported-yet), such as `dyn`
+- Type parameters for the length of an array
+- Some features of [traits](trait.md#not-supported-yet), such as the bounds of associated types
 - `const` in traits, and in the `impl` of a type with type parameters
 

@@ -171,6 +171,11 @@ msgid "std::shared"
 msgstr "std::shared"
 
 #: src/SUMMARY.md
+#: src/slice.md
+msgid "std::slice"
+msgstr "std::slice"
+
+#: src/SUMMARY.md
 #: src/str.md
 msgid "std::str"
 msgstr "std::str"
@@ -324,6 +329,7 @@ msgstr "// 2000\n"
 #: src/option.md
 #: src/path.md
 #: src/random.md
+#: src/regex.md
 #: src/str.md
 #: src/sync.md
 #: src/time.md
@@ -365,6 +371,7 @@ msgstr "モジュール"
 #: src/process.md
 #: src/random.md
 #: src/regex.md
+#: src/slice.md
 #: src/str.md
 #: src/sync.md
 #: src/thread.md
@@ -636,6 +643,15 @@ msgid "References to .NET objects that the program does not own."
 msgstr "プログラムが所有していない、.NETのオブジェクトへの参照です。"
 
 #: src/index.md
+msgid "[`std::slice`](slice.md)"
+msgstr "[`std::slice`](slice.md)"
+
+#: src/index.md
+#: src/slice.md
+msgid "References to the values of a `Vec` or an array."
+msgstr "`Vec`や配列の値への参照。"
+
+#: src/index.md
 msgid "[`std::str`](str.md)"
 msgstr "[`std::str`](str.md)"
 
@@ -846,6 +862,7 @@ msgstr "\"{{{}}}\""
 #: src/exception.md
 #: src/fmt.md
 #: src/json.md
+#: src/option.md
 #: src/vec.md
 msgid "\"a\""
 msgstr "\"a\""
@@ -1036,6 +1053,7 @@ msgstr "\"[{:>6}] [{:<6}] [{:-^6}]\""
 #: src/builtin.md
 #: src/collections.md
 #: src/fmt.md
+#: src/option.md
 #: src/vec.md
 msgid "\"b\""
 msgstr "\"b\""
@@ -1109,6 +1127,7 @@ msgstr "// [     3] [   4] [0.500]\n"
 #: src/process.md
 #: src/random.md
 #: src/regex.md
+#: src/slice.md
 #: src/str.md
 #: src/sync.md
 #: src/thread.md
@@ -1443,6 +1462,7 @@ msgid "It writes the value to the standard error in the same way as `{:#?}`, wit
 msgstr "場所と式も一緒に、値を`{:#?}`と同じように標準エラー出力に書きます。結果を変えずに、式の一部を囲めます。値は移動するので、後で変数を使う場合は参照を渡します。"
 
 #: src/builtin.md
+#: src/vec.md
 msgid "// 14\n"
 msgstr "// 14\n"
 
@@ -1556,6 +1576,7 @@ msgstr "`value`をヒープに置きます。"
 #: src/process.md
 #: src/regex.md
 #: src/result.md
+#: src/slice.md
 #: src/str.md
 #: src/sync.md
 #: src/thread.md
@@ -1854,13 +1875,17 @@ msgstr "\"Saburo\""
 #: src/option.md
 #: src/path.md
 #: src/result.md
+#: src/slice.md
+#: src/vec.md
 #: src/primitive/i32.md
 #: src/primitive/char.md
 #: src/primitive/string.md
+#: src/primitive/array.md
 msgid "// None\n"
 msgstr "// None\n"
 
 #: src/collections.md
+#: src/slice.md
 msgid "// 10\n"
 msgstr "// 10\n"
 
@@ -2056,44 +2081,40 @@ msgid "Adds all pairs of an iterator. The values of the keys that it already has
 msgstr "イテレータの全ての組を追加します。既にあるキーの値は置き換えます。"
 
 #: src/collections.md
-msgid "`HashMap::index`"
-msgstr "`HashMap::index`"
-
-#: src/collections.md
-msgid "`map[&key]`"
-msgstr "`map[&key]`"
-
-#: src/collections.md
 msgid "`HashMap::get`"
 msgstr "`HashMap::get`"
 
 #: src/collections.md
-msgid "Returns the value of `key`. Returns `None` if it does not have `key`."
-msgstr "`key`の値を返します。`key`がない場合は、`None`を返します。"
+msgid "Returns a reference to the value of `key`, or a copy of it if `V` is `Copy`. Returns `None` if it does not have `key`."
+msgstr "`key`の値への参照を返します。`V`が`Copy`の場合は、値をコピーして返します。`key`がない場合は`None`を返します。"
 
 #: src/collections.md
 msgid "`HashMap::keys`"
 msgstr "`HashMap::keys`"
 
 #: src/collections.md
-msgid "Creates an iterator that returns the keys. If they are not `Copy`, use `for (key, _) in &map`."
-msgstr "キーを返すイテレータを作ります。キーが`Copy`ではない場合は、`for (key, _) in &map`を使ってください。"
+msgid "Creates an iterator that returns references to the keys, or copies of them if `K` is `Copy`."
+msgstr "キーへの参照を返すイテレータを作ります。`K`が`Copy`の場合は、キーをコピーして返します。"
 
 #: src/collections.md
 msgid "`HashMap::values`"
 msgstr "`HashMap::values`"
 
 #: src/collections.md
-msgid "Creates an iterator that returns the values. If they are not `Copy`, use `for (_, value) in &map`."
-msgstr "値を返すイテレータを作ります。値が`Copy`ではない場合は、`for (_, value) in &map`を使ってください。"
+msgid "Creates an iterator that returns references to the values, or copies of them if `V` is `Copy`."
+msgstr "値への参照を返すイテレータを作ります。`V`が`Copy`の場合は、値をコピーして返します。"
 
 #: src/collections.md
 msgid "`HashMap::iter`"
 msgstr "`HashMap::iter`"
 
 #: src/collections.md
-msgid "Creates an iterator that returns the pairs. If they are not `Copy`, use `for (key, value) in &map`."
-msgstr "組を返すイテレータを作ります。`Copy`ではない場合は、`for (key, value) in &map`を使ってください。"
+msgid "Creates an iterator that returns the pairs of references to the key and the value, or copies of the pairs if both `K` and `V` are `Copy`."
+msgstr "キーと値への参照の組を返すイテレータを作ります。`K`と`V`の両方が`Copy`の場合は、組をコピーして返します。"
+
+#: src/collections.md
+msgid "// Hanako\n"
+msgstr "// Hanako\n"
 
 #: src/collections.md
 msgid "`HashSet`"
@@ -2138,6 +2159,7 @@ msgstr "`HashSet::len`"
 #: src/collections.md
 #: src/iter.md
 #: src/json.md
+#: src/slice.md
 #: src/vec.md
 #: src/primitive/array.md
 msgid "Returns the number of the values."
@@ -2254,14 +2276,17 @@ msgid "`HashSet::union`"
 msgstr "`HashSet::union`"
 
 #: src/collections.md
-msgid "Creates an iterator that returns the values in either of the sets."
-msgstr "どちらかの集合にある値を返すイテレータを作ります。"
+msgid "Creates an iterator that returns references to the values in either of the sets, or copies of them if `T` is `Copy`."
+msgstr "どちらかの集合にある値への参照を返すイテレータを作ります。`T`が`Copy`の場合は、値をコピーして返します。"
 
 #: src/collections.md
 #: src/fmt.md
 #: src/regex.md
+#: src/slice.md
 #: src/str.md
+#: src/vec.md
 #: src/primitive/string.md
+#: src/primitive/array.md
 msgid "\"{:?}\""
 msgstr "\"{:?}\""
 
@@ -2286,32 +2311,35 @@ msgid "`HashSet::intersection`"
 msgstr "`HashSet::intersection`"
 
 #: src/collections.md
-msgid "Creates an iterator that returns the values in both of the sets."
-msgstr "両方の集合にある値を返すイテレータを作ります。"
+msgid "Creates an iterator that returns the values in both of the sets, in the same way as [`union`](#hashsetunion)."
+msgstr "[`union`](#hashsetunion)と同じように、両方の集合にある値を返すイテレータを作ります。"
 
 #: src/collections.md
 msgid "`HashSet::difference`"
 msgstr "`HashSet::difference`"
 
 #: src/collections.md
-msgid "Creates an iterator that returns the values that are not in `other`."
-msgstr "`other`にない値を返すイテレータを作ります。"
+msgid "Creates an iterator that returns the values that are not in `other`, in the same way as [`union`](#hashsetunion)."
+msgstr "[`union`](#hashsetunion)と同じように、`other`にない値を返すイテレータを作ります。"
 
 #: src/collections.md
 msgid "`HashSet::symmetric_difference`"
 msgstr "`HashSet::symmetric_difference`"
 
 #: src/collections.md
-msgid "Creates an iterator that returns the values that are only in one of the sets."
-msgstr "片方の集合だけにある値を返すイテレータを作ります。"
+msgid "Creates an iterator that returns the values that are only in one of the sets, in the same way as [`union`](#hashsetunion)."
+msgstr "[`union`](#hashsetunion)と同じように、片方の集合だけにある値を返すイテレータを作ります。"
 
 #: src/collections.md
 msgid "`HashSet::iter`"
 msgstr "`HashSet::iter`"
 
 #: src/collections.md
-msgid "Creates an iterator that returns the values. If they are not `Copy`, use `for value in &set`."
-msgstr "値を返すイテレータを作ります。値が`Copy`ではない場合は、`for value in &set`を使ってください。"
+#: src/slice.md
+#: src/vec.md
+#: src/primitive/array.md
+msgid "Creates an iterator that returns references to the values, or copies of them if `T` is `Copy`."
+msgstr "値への参照を返すイテレータを作ります。`T`が`Copy`の場合は、値をコピーして返します。"
 
 #: src/collections.md
 msgid "`VecDeque`"
@@ -2431,46 +2459,35 @@ msgid "Creates an iterator that takes the values out one by one. `for value in q
 msgstr "値を1つずつ取り出すイテレータを作ります。`for value in queue`も同じです。"
 
 #: src/collections.md
-msgid "`VecDeque::index`"
-msgstr "`VecDeque::index`"
-
-#: src/collections.md
-msgid "`queue[index]`"
-msgstr "`queue[index]`"
-
-#: src/collections.md
 msgid "`VecDeque::get`"
 msgstr "`VecDeque::get`"
 
 #: src/collections.md
+#: src/slice.md
 #: src/vec.md
 #: src/primitive/array.md
-msgid "Returns the value at `index`. Returns `None` if `index` is out of range."
-msgstr "`index`の位置の値を返します。`index`が範囲外の場合は、`None`を返します。"
+msgid "Returns a reference to the value at `index`, or a copy of it if `T` is `Copy`. Returns `None` if `index` is out of range."
+msgstr "`index`番目の値への参照を返します。`T`が`Copy`の場合は、値をコピーして返します。`index`が範囲外の場合は`None`を返します。"
 
 #: src/collections.md
 msgid "`VecDeque::front`"
 msgstr "`VecDeque::front`"
 
 #: src/collections.md
-msgid "Returns the first value without removing it. Returns `None` if it is empty."
-msgstr "先頭の値を、取り除かずに返します。空の場合は、`None`を返します。"
+msgid "Returns the first value without removing it, in the same way as [`get`](#vecdequeget). Returns `None` if it is empty."
+msgstr "最初の値を、取り除かずに、[`get`](#vecdequeget)と同じように返します。空の場合は`None`を返します。"
 
 #: src/collections.md
 msgid "`VecDeque::back`"
 msgstr "`VecDeque::back`"
 
 #: src/collections.md
-msgid "Returns the last value without removing it. Returns `None` if it is empty."
-msgstr "末尾の値を、取り除かずに返します。空の場合は、`None`を返します。"
+msgid "Returns the last value without removing it, in the same way as [`get`](#vecdequeget). Returns `None` if it is empty."
+msgstr "最後の値を、取り除かずに、[`get`](#vecdequeget)と同じように返します。空の場合は`None`を返します。"
 
 #: src/collections.md
 msgid "`VecDeque::iter`"
 msgstr "`VecDeque::iter`"
-
-#: src/collections.md
-msgid "Creates an iterator that returns the values. If they are not `Copy`, use `for value in &queue`."
-msgstr "値を返すイテレータを作ります。値が`Copy`ではない場合は、`for value in &queue`を使ってください。"
 
 #: src/collections.md
 msgid "`VecDeque::contains`"
@@ -2595,8 +2612,8 @@ msgid "`BinaryHeap::peek`"
 msgstr "`BinaryHeap::peek`"
 
 #: src/collections.md
-msgid "Returns the largest value without removing it. Returns `None` if it is empty."
-msgstr "最も大きい値を、取り除かずに返します。空の場合は、`None`を返します。"
+msgid "Returns a reference to the largest value without removing it, or a copy of it if `T` is `Copy`. Returns `None` if it is empty."
+msgstr "最も大きい値への参照を、取り除かずに返します。`T`が`Copy`の場合は、値をコピーして返します。空の場合は`None`を返します。"
 
 #: src/convert.md
 msgid "// 212\n"
@@ -3462,6 +3479,7 @@ msgid "`metadata`"
 msgstr "`metadata`"
 
 #: src/fs.md
+#: src/slice.md
 #: src/sync.md
 #: src/primitive/i32.md
 msgid "// 5\n"
@@ -5154,6 +5172,7 @@ msgid "`Object::is_empty`"
 msgstr "`Object::is_empty`"
 
 #: src/json.md
+#: src/slice.md
 #: src/vec.md
 msgid "Returns whether there are no values."
 msgstr "値がないかを返します。"
@@ -5951,6 +5970,7 @@ msgid "`Range::rev`"
 msgstr "`Range::rev`"
 
 #: src/ops.md
+#: src/slice.md
 #: src/vec.md
 msgid "Creates an iterator that returns the values from the last one."
 msgstr "最後の値から順番に返すイテレータを作ります。"
@@ -6012,6 +6032,19 @@ msgstr "`Option::is_none`"
 #: src/option.md
 msgid "Returns whether there is no value."
 msgstr "値がないかを返します。"
+
+#: src/option.md
+msgid "`Option::as_ref`"
+msgstr "`Option::as_ref`"
+
+#: src/option.md
+msgid "Returns a reference to the value, so that the value is not moved."
+msgstr "値を移動しないように、値への参照を返します。"
+
+#: src/option.md
+#: src/vec.md
+msgid "// Some(2)\n"
+msgstr "// Some(2)\n"
 
 #: src/option.md
 msgid "`Option::is_some_and`"
@@ -7538,6 +7571,26 @@ msgid "Returns whether it is `Err`."
 msgstr "`Err`かどうかを返します。"
 
 #: src/result.md
+msgid "`Result::as_ref`"
+msgstr "`Result::as_ref`"
+
+#: src/result.md
+msgid "Returns a reference to the value or the error, so that it is not moved."
+msgstr "値やエラーを移動しないように、その参照を返します。"
+
+#: src/result.md
+msgid "`Result::ignore`"
+msgstr "`Result::ignore`"
+
+#: src/result.md
+msgid "Does nothing, even if it is `Err`. A `Result` that is not used is an error, so call this to show that the failure does not matter."
+msgstr "`Err`の場合も、何もしません。使わない`Result`はエラーになるので、失敗しても構わないことを示すために呼び出します。"
+
+#: src/result.md
+msgid "\"cache.txt\""
+msgstr "\"cache.txt\""
+
+#: src/result.md
 msgid "`Result::ok`"
 msgstr "`Result::ok`"
 
@@ -7668,6 +7721,240 @@ msgstr "`Shared::leak`"
 #: src/shared.md
 msgid "Moves `value`, and gives up the ownership. `Dispose` is not called for it automatically."
 msgstr "`value`を移動して、所有権を手放します。`Dispose`は、自動的には呼び出されません。"
+
+#: src/slice.md
+msgid "[`Slice`](#slice)"
+msgstr "[`Slice`](#slice)"
+
+#: src/slice.md
+msgid "A reference to the values of a `Vec` or an array, or to some of them. Its type is written as `&[T]`. See Slices."
+msgstr "`Vec`か配列の、全てか一部の値への参照です。型は`&[T]`と書きます。スライスを参照してください。"
+
+#: src/slice.md
+msgid "[`Iter`](#iter)"
+msgstr "[`Iter`](#iter)"
+
+#: src/slice.md
+msgid "The iterator that returns references to the values. It is created by `iter` of `Slice`, `Vec` and arrays if the values are not `Copy`."
+msgstr "値への参照を返すイテレータです。値が`Copy`ではない場合に、`Slice`、`Vec`、配列の`iter`で作ります。"
+
+#: src/slice.md
+msgid "[`Copied`](#copied)"
+msgstr "[`Copied`](#copied)"
+
+#: src/slice.md
+msgid "The iterator created by `Slice::iter` if the values are `Copy`. It returns copies of the values."
+msgstr "値が`Copy`の場合に、`Slice::iter`で作るイテレータです。値のコピーを返します。"
+
+#: src/slice.md
+msgid "[`Chunks`](#chunks)"
+msgstr "[`Chunks`](#chunks)"
+
+#: src/slice.md
+msgid "The iterator created by `Slice::chunks`."
+msgstr "`Slice::chunks`で作るイテレータです。"
+
+#: src/slice.md
+msgid "[`Windows`](#windows)"
+msgstr "[`Windows`](#windows)"
+
+#: src/slice.md
+msgid "The iterator created by `Slice::windows`."
+msgstr "`Slice::windows`で作るイテレータです。"
+
+#: src/slice.md
+msgid "`Slice`"
+msgstr "`Slice`"
+
+#: src/slice.md
+msgid "A reference to the values of a `Vec` or an array, or to some of them. Its type is written as `&[T]`. See [Slices](../syntax/data-types.html#slices)."
+msgstr "`Vec`か配列の、全てか一部の値への参照です。型は`&[T]`と書きます。[スライス](../syntax/data-types.html#スライス)を参照してください。"
+
+#: src/slice.md
+msgid "// 11\n"
+msgstr "// 11\n"
+
+#: src/slice.md
+msgid "`s[index]` reads the value at `index`, which starts at 0. If `index` is out of range, it `panic!`s. The values cannot be changed."
+msgstr "`s[index]`は、`index`番目の値を読みます。`index`は0から始まります。`index`が範囲外の場合は、`panic!`します。値は変更できません。"
+
+#: src/slice.md
+msgid "`Slice::len`"
+msgstr "`Slice::len`"
+
+#: src/slice.md
+msgid "`Slice::is_empty`"
+msgstr "`Slice::is_empty`"
+
+#: src/slice.md
+msgid "`Slice::get`"
+msgstr "`Slice::get`"
+
+#: src/slice.md
+msgid "`Slice::get_range`"
+msgstr "`Slice::get_range`"
+
+#: src/slice.md
+msgid "Returns the values whose indexes are in `range`, or `None` if `range` is out of range."
+msgstr "番号が`range`に入っている値を返します。`range`が範囲外の場合は、`None`を返します。"
+
+#: src/slice.md
+#: src/vec.md
+#: src/primitive/array.md
+msgid "// Some([2, 3])\n"
+msgstr "// Some([2, 3])\n"
+
+#: src/slice.md
+msgid "If the range is always valid, write `&v[1..<=2]` instead."
+msgstr "常に範囲内の場合は、代わりに`&v[1..<=2]`と書いてください。"
+
+#: src/slice.md
+msgid "`Slice::first`"
+msgstr "`Slice::first`"
+
+#: src/slice.md
+msgid "Returns the first value in the same way as [`get`](#sliceget), or `None` if it is empty."
+msgstr "最初の値を、[`get`](#sliceget)と同じように返します。空の場合は、`None`を返します。"
+
+#: src/slice.md
+msgid "`Slice::last`"
+msgstr "`Slice::last`"
+
+#: src/slice.md
+msgid "Returns the last value in the same way as [`get`](#sliceget), or `None` if it is empty."
+msgstr "最後の値を、[`get`](#sliceget)と同じように返します。空の場合は、`None`を返します。"
+
+#: src/slice.md
+msgid "`Slice::iter`"
+msgstr "`Slice::iter`"
+
+#: src/slice.md
+msgid "`Slice::chunks`"
+msgstr "`Slice::chunks`"
+
+#: src/slice.md
+msgid "Creates an iterator that returns `size` values at a time. The last ones may be fewer."
+msgstr "値を`size`個ずつ返すイテレータを作ります。最後は少ないこともあります。"
+
+#: src/slice.md
+msgid "If `size` is not positive, it `panic!`s."
+msgstr "`size`が0以下の場合は、`panic!`します。"
+
+#: src/slice.md
+msgid "\"{chunk:?}\""
+msgstr "\"{chunk:?}\""
+
+#: src/slice.md
+msgid ""
+"// [1, 2]\n"
+"// [3, 4]\n"
+"// [5]\n"
+msgstr ""
+"// [1, 2]\n"
+"// [3, 4]\n"
+"// [5]\n"
+
+#: src/slice.md
+msgid "`Slice::windows`"
+msgstr "`Slice::windows`"
+
+#: src/slice.md
+msgid "Creates an iterator that returns every `size` values in a row."
+msgstr "連続する`size`個の値を、最初から1つずつずらして返すイテレータを作ります。"
+
+#: src/slice.md
+msgid "If `size` is not positive, it `panic!`s. If there are fewer values than `size`, it returns nothing."
+msgstr "`size`が0以下の場合は、`panic!`します。値の数が`size`より少ない場合は、何も返しません。"
+
+#: src/slice.md
+msgid "// [3, 5, 7]\n"
+msgstr "// [3, 5, 7]\n"
+
+#: src/slice.md
+msgid "`Slice::position`"
+msgstr "`Slice::position`"
+
+#: src/slice.md
+#: src/vec.md
+#: src/primitive/array.md
+msgid "Returns the index of the first value for which `f` returns `true`, or `None` if there is no such value."
+msgstr "`f`が`true`を返す最初の値の番号を返します。そのような値がない場合は`None`を返します。"
+
+#: src/slice.md
+msgid "`Slice::contains`"
+msgstr "`Slice::contains`"
+
+#: src/slice.md
+#: src/vec.md
+#: src/primitive/array.md
+msgid "Returns whether there is a value that is equal to `value`."
+msgstr "`value`と等しい値があるかを返します。"
+
+#: src/slice.md
+msgid "`Slice::join`"
+msgstr "`Slice::join`"
+
+#: src/slice.md
+#: src/vec.md
+#: src/primitive/array.md
+msgid "Converts the values to strings, and combines them with `separator` between them."
+msgstr "値を文字列に変換して、間に`separator`を入れてつなげます。"
+
+#: src/slice.md
+msgid "`Slice::to_vec`"
+msgstr "`Slice::to_vec`"
+
+#: src/slice.md
+msgid "Creates a `Vec` that contains the clones of the values."
+msgstr "値を複製した`Vec`を作ります。"
+
+#: src/slice.md
+msgid "\"{last:?}\""
+msgstr "\"{last:?}\""
+
+#: src/slice.md
+msgid "// [2, 3, 4]\n"
+msgstr "// [2, 3, 4]\n"
+
+#: src/slice.md
+msgid "`Iter`"
+msgstr "`Iter`"
+
+#: src/slice.md
+msgid "The iterator that returns references to the values. It is created by `iter` of [`Slice`](#sliceiter), [`Vec`](vec.md#veciter) and arrays if the values are not `Copy`."
+msgstr "値への参照を返すイテレータです。値が`Copy`ではない場合に、[`Slice`](#sliceiter)、[`Vec`](vec.md#veciter)、配列の`iter`で作ります。"
+
+#: src/slice.md
+msgid "`Iter::rev`"
+msgstr "`Iter::rev`"
+
+#: src/slice.md
+msgid "`Copied`"
+msgstr "`Copied`"
+
+#: src/slice.md
+msgid "The iterator created by [`Slice::iter`](#sliceiter) if the values are `Copy`. It returns copies of the values."
+msgstr "値が`Copy`の場合に、[`Slice::iter`](#sliceiter)で作るイテレータです。値のコピーを返します。"
+
+#: src/slice.md
+msgid "`Copied::rev`"
+msgstr "`Copied::rev`"
+
+#: src/slice.md
+msgid "`Chunks`"
+msgstr "`Chunks`"
+
+#: src/slice.md
+msgid "The iterator created by [`Slice::chunks`](#slicechunks)."
+msgstr "[`Slice::chunks`](#slicechunks)で作るイテレータです。"
+
+#: src/slice.md
+msgid "`Windows`"
+msgstr "`Windows`"
+
+#: src/slice.md
+msgid "The iterator created by [`Slice::windows`](#slicewindows)."
+msgstr "[`Slice::windows`](#slicewindows)で作るイテレータです。"
 
 #: src/str.md
 msgid "Use [`string::parse`](primitive/string.md#stringparse) to convert a string."
@@ -8991,8 +9278,8 @@ msgid "[`IntoIter`](#intoiter)"
 msgstr "[`IntoIter`](#intoiter)"
 
 #: src/vec.md
-msgid "The iterator created by `Vec::iter` and `Vec::into_iter`."
-msgstr "`Vec::iter`と`Vec::into_iter`が作るイテレータです。"
+msgid "The iterator created by `Vec::into_iter`, and `Vec::iter` if the values are `Copy`."
+msgstr "`Vec::into_iter`と、値が`Copy`の場合の`Vec::iter`で作るイテレータです。"
 
 #: src/vec.md
 msgid "`Vec`"
@@ -9076,24 +9363,6 @@ msgid "Creates an iterator that takes the values out one by one."
 msgstr "値を1つずつ取り出すイテレータを作ります。"
 
 #: src/vec.md
-msgid "`Vec::get`"
-msgstr "`Vec::get`"
-
-#: src/vec.md
-#: src/primitive/i32.md
-msgid "// -1\n"
-msgstr "// -1\n"
-
-#: src/vec.md
-msgid "`Vec::iter`"
-msgstr "`Vec::iter`"
-
-#: src/vec.md
-#: src/primitive/array.md
-msgid "Creates an iterator that copies the values one by one."
-msgstr "値を1つずつコピーするイテレータを作ります。"
-
-#: src/vec.md
 msgid "`Vec::from`"
 msgstr "`Vec::from`"
 
@@ -9106,13 +9375,61 @@ msgid "`Vec::is_empty`"
 msgstr "`Vec::is_empty`"
 
 #: src/vec.md
-msgid "`Vec::position`"
-msgstr "`Vec::position`"
+msgid "`Vec::get`"
+msgstr "`Vec::get`"
 
 #: src/vec.md
-#: src/primitive/array.md
-msgid "Returns the index of the first value for which `f` returns `true`, or `None` if there is no such value."
-msgstr "`f`が`true`を返す最初の値の番号を返します。そのような値がない場合は`None`を返します。"
+#: src/primitive/i32.md
+msgid "// -1\n"
+msgstr "// -1\n"
+
+#: src/vec.md
+msgid "`Vec::first`"
+msgstr "`Vec::first`"
+
+#: src/vec.md
+msgid "Returns the first value in the same way as [`get`](#vecget), or `None` if it is empty."
+msgstr "最初の値を、[`get`](#vecget)と同じように返します。空の場合は`None`を返します。"
+
+#: src/vec.md
+msgid "`Vec::last`"
+msgstr "`Vec::last`"
+
+#: src/vec.md
+msgid "Returns the last value in the same way as [`get`](#vecget), or `None` if it is empty. To remove it, use [`pop`](#vecpop)."
+msgstr "最後の値を、[`get`](#vecget)と同じように返します。空の場合は`None`を返します。値を取り除くには、[`pop`](#vecpop)を使ってください。"
+
+#: src/vec.md
+msgid "`Vec::iter`"
+msgstr "`Vec::iter`"
+
+#: src/vec.md
+msgid "`Vec::get_range`"
+msgstr "`Vec::get_range`"
+
+#: src/vec.md
+msgid "Returns the values whose indexes are in `range`, or `None` if `range` is out of range. If the range is always valid, write `&v[1..<3]` instead. See [`Slice::get_range`](slice.md#sliceget_range)."
+msgstr "番号が`range`に入っている値を返します。`range`が範囲外の場合は、`None`を返します。常に範囲内の場合は、代わりに`&v[1..<3]`と書いてください。[`Slice::get_range`](slice.md#sliceget_range)を参照してください。"
+
+#: src/vec.md
+msgid "`Vec::chunks`"
+msgstr "`Vec::chunks`"
+
+#: src/vec.md
+msgid "Creates an iterator that returns `size` values at a time. The last ones may be fewer. See [`Slice::chunks`](slice.md#slicechunks)."
+msgstr "値を`size`個ずつ返すイテレータを作ります。最後は少ないこともあります。[`Slice::chunks`](slice.md#slicechunks)を参照してください。"
+
+#: src/vec.md
+msgid "`Vec::windows`"
+msgstr "`Vec::windows`"
+
+#: src/vec.md
+msgid "Creates an iterator that returns every `size` values in a row. See [`Slice::windows`](slice.md#slicewindows)."
+msgstr "連続する`size`個の値を、最初から1つずつずらして返すイテレータを作ります。[`Slice::windows`](slice.md#slicewindows)を参照してください。"
+
+#: src/vec.md
+msgid "`Vec::position`"
+msgstr "`Vec::position`"
 
 #: src/vec.md
 msgid "\"bcd\""
@@ -9225,11 +9542,6 @@ msgid "`Vec::contains`"
 msgstr "`Vec::contains`"
 
 #: src/vec.md
-#: src/primitive/array.md
-msgid "Returns whether there is a value that is equal to `value`."
-msgstr "`value`と等しい値があるかを返します。"
-
-#: src/vec.md
 msgid "`Vec::dedup`"
 msgstr "`Vec::dedup`"
 
@@ -9242,30 +9554,8 @@ msgid "// [1, 2, 1]\n"
 msgstr "// [1, 2, 1]\n"
 
 #: src/vec.md
-msgid "`Vec::first`"
-msgstr "`Vec::first`"
-
-#: src/vec.md
-#: src/primitive/array.md
-msgid "Returns the first value, or `None` if it is empty."
-msgstr "最初の値を返します。空の場合は`None`を返します。"
-
-#: src/vec.md
-msgid "`Vec::last`"
-msgstr "`Vec::last`"
-
-#: src/vec.md
-msgid "Returns the last value, or `None` if it is empty. To remove it, use [`pop`](#vecpop)."
-msgstr "最後の値を返します。空の場合は`None`を返します。取り除く場合は、[`pop`](#vecpop)を使います。"
-
-#: src/vec.md
 msgid "`Vec::join`"
 msgstr "`Vec::join`"
-
-#: src/vec.md
-#: src/primitive/array.md
-msgid "Converts the values to strings, and combines them with `separator` between them."
-msgstr "値を文字列に変換して、間に`separator`を入れてつなげます。"
 
 #: src/vec.md
 #: src/primitive/array.md
@@ -9277,8 +9567,8 @@ msgid "`IntoIter`"
 msgstr "`IntoIter`"
 
 #: src/vec.md
-msgid "The iterator created by [`Vec::iter`](#veciter) and [`Vec::into_iter`](#vecinto_iter)."
-msgstr "[`Vec::iter`](#veciter)と[`Vec::into_iter`](#vecinto_iter)が作るイテレータです。"
+msgid "The iterator created by [`Vec::into_iter`](#vecinto_iter), and [`Vec::iter`](#veciter) if the values are `Copy`."
+msgstr "[`Vec::into_iter`](#vecinto_iter)と、値が`Copy`の場合の[`Vec::iter`](#veciter)で作るイテレータです。"
 
 #: src/vec.md
 msgid "`IntoIter::rev`"
@@ -11259,6 +11549,10 @@ msgid "// Some(del)\n"
 msgstr "// Some(del)\n"
 
 #: src/primitive/string.md
+msgid "If the range is always valid, write `s[1..<3]` instead."
+msgstr "常に範囲内の場合は、代わりに`s[1..<3]`と書いてください。"
+
+#: src/primitive/string.md
 msgid "`string::parse`"
 msgstr "`string::parse`"
 
@@ -11487,24 +11781,52 @@ msgid "`array::get`"
 msgstr "`array::get`"
 
 #: src/primitive/array.md
-msgid "`array::iter`"
-msgstr "`array::iter`"
-
-#: src/primitive/array.md
 msgid "`array::first`"
 msgstr "`array::first`"
+
+#: src/primitive/array.md
+msgid "Returns the first value in the same way as `get`, or `None` if it is empty."
+msgstr "最初の値を、`get`と同じように返します。空の場合は`None`を返します。"
 
 #: src/primitive/array.md
 msgid "`array::last`"
 msgstr "`array::last`"
 
 #: src/primitive/array.md
-msgid "Returns the last value, or `None` if it is empty."
-msgstr "最後の値を返します。空の場合は`None`を返します。"
+msgid "Returns the last value in the same way as `get`, or `None` if it is empty."
+msgstr "最後の値を、`get`と同じように返します。空の場合は`None`を返します。"
+
+#: src/primitive/array.md
+msgid "`array::iter`"
+msgstr "`array::iter`"
 
 #: src/primitive/array.md
 msgid "`array::contains`"
 msgstr "`array::contains`"
+
+#: src/primitive/array.md
+msgid "`array::get_range`"
+msgstr "`array::get_range`"
+
+#: src/primitive/array.md
+msgid "Returns the values whose indexes are in `range`, or `None` if `range` is out of range. If the range is always valid, write `&v[1..<3]` instead. See [`Slice::get_range`](../slice.md#sliceget_range)."
+msgstr "番号が`range`に入っている値を返します。`range`が範囲外の場合は、`None`を返します。常に範囲内の場合は、代わりに`&v[1..<3]`と書いてください。[`Slice::get_range`](../slice.md#sliceget_range)を参照してください。"
+
+#: src/primitive/array.md
+msgid "`array::chunks`"
+msgstr "`array::chunks`"
+
+#: src/primitive/array.md
+msgid "Creates an iterator that returns `size` values at a time. The last ones may be fewer. See [`Slice::chunks`](../slice.md#slicechunks)."
+msgstr "値を`size`個ずつ返すイテレータを作ります。最後は少ないこともあります。[`Slice::chunks`](../slice.md#slicechunks)を参照してください。"
+
+#: src/primitive/array.md
+msgid "`array::windows`"
+msgstr "`array::windows`"
+
+#: src/primitive/array.md
+msgid "Creates an iterator that returns every `size` values in a row. See [`Slice::windows`](../slice.md#slicewindows)."
+msgstr "連続する`size`個の値を、最初から1つずつずらして返すイテレータを作ります。[`Slice::windows`](../slice.md#slicewindows)を参照してください。"
 
 #: src/primitive/array.md
 msgid "`array::position`"

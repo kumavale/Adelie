@@ -98,10 +98,33 @@ fn rest() {
         &["`..` can be used only once in `[ ]`", "test.ad:2:1\n", ONE],
     );
     check_main(
-        "let [a, rest @ \n..] = [1, 2]; 1;",
+        "let (a, rest @ \n..) = (1, 2); 1;",
         &[
             "the rest of the values cannot be stored in a variable",
-            "`items.iter().skip(1)`",
+            "`[first, rest @ ..]`",
+            "test.ad:2:1\n",
+            ONE,
+        ],
+    );
+    for value in ["[1, 2]", "Vec::from([1])", "&mut Vec::from([1])"] {
+        check_main(
+            &format!("let [a, \nrest @ ..] = {value} else {{ return; }}; 1;"),
+            &[
+                "the rest of the elements can be stored only as a reference",
+                "`match &v { .. }`",
+                "test.ad:2:1\n",
+                ONE,
+            ],
+        );
+    }
+    check_main(
+        "let [a @ .., \nb @ ..] = &[1, 2]; 1;",
+        &["`..` can be used only once in `[ ]`", "test.ad:2:5\n", ONE],
+    );
+    check_main(
+        "let [a, \na @ ..] = &[1, 2]; 1;",
+        &[
+            "the variable `a` is declared more than once",
             "test.ad:2:1\n",
             ONE,
         ],

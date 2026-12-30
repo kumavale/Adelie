@@ -3,14 +3,18 @@
 use crate::program::Program;
 use crate::program::member::VEC_METHODS;
 use crate::program::types::{ArrayLen, RRType, Type};
-use crate::syntax::ast::{Node, NodeKind, UnaryOpKind};
+use crate::syntax::ast::{Node, NodeKind, PathValue, UnaryOpKind};
 
 /// 式の型。場所を表す式と、参照を返す式に使われるものだけを調べる
 pub fn type_of(p: &Program, node: &Node) -> Option<Type> {
     match &node.kind {
+        NodeKind::Integer { ty, .. } | NodeKind::Float { ty, .. } | NodeKind::String { ty, .. } => {
+            Some(ty.get_type())
+        }
         NodeKind::Variable { obj } | NodeKind::Struct { obj, .. } => {
             Some(obj.borrow().ty.get_type())
         }
+        NodeKind::Lambda { name } => Some(p.find_closure(name).ty.get_type()),
         NodeKind::Field {
             expr,
             ident,
@@ -31,6 +35,7 @@ pub fn type_of(p: &Program, node: &Node) -> Option<Type> {
             Type::Ptr(_, ty) | Type::Box(ty) | Type::Owned(ty) => Some(ty.get_type()),
             _ => None,
         },
+        NodeKind::UnaryOp { .. } if let Some(slice) = node.sliced() => type_of(p, slice),
         NodeKind::UnaryOp {
             kind: UnaryOpKind::Ref(kind),
             expr,
@@ -39,13 +44,22 @@ pub fn type_of(p: &Program, node: &Node) -> Option<Type> {
             ty => Type::Ptr(*kind, RRType::new(ty)),
         }),
         NodeKind::UnaryOp { expr, .. } => type_of(p, expr),
-        NodeKind::BinaryOp { kind, lhs, .. } if !kind.is_comparison() => type_of(p, lhs),
-        NodeKind::Path { .. } => Some(node.constant()?.ty.clone()),
+        NodeKind::BinaryOp { kind, .. } if kind.is_comparison() => Some(Type::Bool),
+        NodeKind::BinaryOp { lhs, .. } => type_of(p, lhs),
+        NodeKind::ShortCircuitOp { .. } => Some(Type::Bool),
+        NodeKind::Path { value, .. } => Some(match value.borrow().as_ref()? {
+            PathValue::Variant(ed, _) => ed.ty(),
+            PathValue::Constructor(callee) => callee.result_type().get_type(),
+            PathValue::StaticField(field) => field.ty.get_type(),
+            PathValue::Constant(constant) => constant.ty.clone(),
+            PathValue::Function(_, ty) => ty.get_type(),
+        }),
         NodeKind::Cast { ty, .. } => Some(ty.get_type()),
         NodeKind::Array { ty, items } => {
             let len = ArrayLen::new(items.len());
             Some(Type::Array(ty.clone(), Some(len)))
         }
+        NodeKind::Repeat { ty, len, .. } => Some(Type::Array(ty.clone(), Some(len.clone()))),
         NodeKind::Tuple { items } => {
             let types = items
                 .iter()
@@ -70,6 +84,11 @@ pub fn type_of(p: &Program, node: &Node) -> Option<Type> {
             Some(callee.borrow().as_ref()?.result_type().get_type())
         }
         NodeKind::Block { stmts } => type_of(p, stmts.last()?),
+        NodeKind::If { result, .. } | NodeKind::Match { result, .. }
+            if result.get_type().as_dyn().is_some() =>
+        {
+            Some(result.get_type())
+        }
         NodeKind::If { then, els, .. } => {
             let branches = [Some(&**then), els.as_deref()].into_iter().flatten();
             type_of_branches(p, branches)

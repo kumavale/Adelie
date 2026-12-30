@@ -141,7 +141,7 @@ fn max(values: ...i32) -> Option<i32> {
 }
 ```
 
-Methods can also be variadic, but closures cannot. The type of a variadic parameter cannot be a reference.
+Methods can also be variadic, but closures cannot. The type of a variadic parameter cannot be a `&mut T` reference.
 
 ## Functions that never return
 

@@ -36,6 +36,9 @@ pub struct Object {
     pub declared: Option<RRType>,
     /// .NETの`readonly`のフィールドか
     pub is_readonly: bool,
+    /// `&T`型の値の代わりに、参照先のアドレスを入れて、参照先の値をコピーしないようにするか。
+    /// 参照先が、変数を使い終わるまで同じ場所にある、`&self`や、パターンの変数などで使う。`holds_address`で調べる
+    pub is_address: bool,
     /// 自分自身と同じ型の値が中に入るので、`Box`と同じように、値を別の場所に入れるフィールドか
     pub is_indirect: bool,
     /// 標準ライブラリの関数で、`#[caller_location]`を付けた仮引数か。関数を呼び出した場所を受け取る。
@@ -60,6 +63,7 @@ impl Object {
             vis: Visibility::PUBLIC,
             declared: None,
             is_readonly: false,
+            is_address: false,
             is_indirect: false,
             is_caller_location: false,
             default: None,
@@ -119,6 +123,11 @@ impl Object {
         } else {
             ty.clone()
         }
+    }
+
+    /// 値の代わりに、参照先のアドレスが入っているか。クロージャが参照する変数の`cell`には、アドレスは入れられない
+    pub fn holds_address(&self) -> bool {
+        self.is_address && self.cell.is_none() && matches!(self.ty.get_type(), Type::Ptr(..))
     }
 
     /// クロージャのクラスの中で、`cell`を入れるフィールドの名前

@@ -63,6 +63,7 @@ pub mod random;
 pub mod regex;
 pub mod result;
 pub mod shared;
+pub mod slice;
 pub mod str;
 pub mod sync;
 pub mod thread;
@@ -77,4 +78,3 @@ mod float;
 mod text;
 
 mod rt;
-mod slice;

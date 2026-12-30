@@ -292,18 +292,62 @@ impl<K: Hash + Eq, V> HashMap<K, V> {
     }
 }
 
-impl<K: Hash + Eq, V: Copy> HashMap<K, V> {
-    /// Returns the value of `key`. Returns `None` if it does not have `key`.
-    pub fn get(&self, key: &K) -> Option<V> {
+impl<K: Hash + Eq, V> HashMap<K, V> {
+    /// Returns a reference to the value of `key`, or a copy of it if `V` is `Copy`. Returns `None` if it does not have
+    /// `key`.
+    #[copied]
+    pub fn get(&self, key: &K) -> Option<&V> {
         let index = self.find(key, hash_of(key));
-        if index < 0 { return None; }
-        Some(self.at(index).1)
+        if index < 0 { None } else { Some(&self.at(index).1) }
+    }
+}
+
+impl<K: Hash + Eq, V: Copy> HashMap<K, V> {
+    pub(crate) fn get_copied(&self, key: &K) -> Option<V> {
+        let index = self.find(key, hash_of(key));
+        if index < 0 { None } else { Some(self.at(index).1) }
+    }
+}
+
+impl<K, V> HashMap<K, V> {
+    /// Creates an iterator that returns references to the keys, or copies of them if `K` is `Copy`.
+    #[copied]
+    pub fn keys(&self) -> IntoIter<&K> {
+        let mut keys = Vec::new();
+        for (key, _) in self { keys.push(key); }
+        keys.into_iter()
+    }
+
+    /// Creates an iterator that returns references to the values, or copies of them if `V` is `Copy`.
+    #[copied]
+    pub fn values(&self) -> IntoIter<&V> {
+        let mut values = Vec::new();
+        for (_, value) in self { values.push(value); }
+        values.into_iter()
+    }
+
+    /// Creates an iterator that returns the pairs of references to the key and the value, or copies of the pairs if both
+    /// `K` and `V` are `Copy`.
+    ///
+    /// ```rust
+    /// use std::collections::HashMap;
+    ///
+    /// fn main() {
+    ///     let ages = HashMap::from([("Taro", 20), ("Hanako", 25)]);
+    ///     let (name, _) = ages.iter().find(|(_, age)| *age > 20).unwrap();
+    ///     println!(name);  // Hanako
+    /// }
+    /// ```
+    #[copied]
+    pub fn iter(&self) -> IntoIter<(&K, &V)> {
+        let mut pairs = Vec::new();
+        for (key, value) in self { pairs.push((key, value)); }
+        pairs.into_iter()
     }
 }
 
 impl<K: Copy, V> HashMap<K, V> {
-    /// Creates an iterator that returns the keys. If they are not `Copy`, use `for (key, _) in &map`.
-    pub fn keys(&self) -> IntoIter<K> {
+    pub(crate) fn keys_copied(&self) -> IntoIter<K> {
         let mut keys = Vec::new();
         for (key, _) in self { keys.push(*key); }
         keys.into_iter()
@@ -311,8 +355,7 @@ impl<K: Copy, V> HashMap<K, V> {
 }
 
 impl<K, V: Copy> HashMap<K, V> {
-    /// Creates an iterator that returns the values. If they are not `Copy`, use `for (_, value) in &map`.
-    pub fn values(&self) -> IntoIter<V> {
+    pub(crate) fn values_copied(&self) -> IntoIter<V> {
         let mut values = Vec::new();
         for (_, value) in self { values.push(*value); }
         values.into_iter()
@@ -320,8 +363,7 @@ impl<K, V: Copy> HashMap<K, V> {
 }
 
 impl<K: Copy, V: Copy> HashMap<K, V> {
-    /// Creates an iterator that returns the pairs. If they are not `Copy`, use `for (key, value) in &map`.
-    pub fn iter(&self) -> IntoIter<(K, V)> {
+    pub(crate) fn iter_copied(&self) -> IntoIter<(K, V)> {
         let mut pairs = Vec::new();
         for pair in self { pairs.push(*pair); }
         pairs.into_iter()
@@ -330,6 +372,7 @@ impl<K: Copy, V: Copy> HashMap<K, V> {
 
 impl<K, V> Collection for HashMap<K, V> {
     type Item = (K, V);
+    type Items = IntoIter<(K, V)>;
 
     fn next_index(&self, index: i32) -> i32 {
         for i in index..<self.entries.len() {
@@ -468,8 +511,9 @@ impl<T: Hash + Eq> HashSet<T> {
     }
 }
 
-impl<T: Hash + Eq + Copy> HashSet<T> {
-    /// Creates an iterator that returns the values in either of the sets.
+impl<T: Hash + Eq> HashSet<T> {
+    /// Creates an iterator that returns references to the values in either of the sets, or copies of them if `T` is
+    /// `Copy`.
     ///
     /// ```rust
     /// use std::collections::HashSet;
@@ -483,52 +527,82 @@ impl<T: Hash + Eq + Copy> HashSet<T> {
     ///     println!("{:?}", a.symmetric_difference(&b).collect());  // [1, 4]
     /// }
     /// ```
-    pub fn union(&self, other: &HashSet<T>) -> IntoIter<T> {
+    #[copied]
+    pub fn union(&self, other: &HashSet<T>) -> IntoIter<&T> { self.in_either(other).into_iter() }
+
+    /// Creates an iterator that returns the values in both of the sets, in the same way as [`union`](#hashsetunion).
+    #[copied]
+    pub fn intersection(&self, other: &HashSet<T>) -> IntoIter<&T> { self.in_both(other).into_iter() }
+
+    /// Creates an iterator that returns the values that are not in `other`, in the same way as
+    /// [`union`](#hashsetunion).
+    #[copied]
+    pub fn difference(&self, other: &HashSet<T>) -> IntoIter<&T> { self.not_in(other).into_iter() }
+
+    /// Creates an iterator that returns the values that are only in one of the sets, in the same way as
+    /// [`union`](#hashsetunion).
+    #[copied]
+    pub fn symmetric_difference(&self, other: &HashSet<T>) -> IntoIter<&T> { self.in_one(other).into_iter() }
+
+    fn in_either(&self, other: &HashSet<T>) -> Vec<&T> {
         let mut values = Vec::new();
-        for value in self { values.push(*value); }
-        self.append_missing(&mut values, other);
-        values.into_iter()
+        for value in self { values.push(value); }
+        values.extend(other.not_in(self).into_iter());
+        values
     }
 
-    /// Creates an iterator that returns the values in both of the sets.
-    pub fn intersection(&self, other: &HashSet<T>) -> IntoIter<T> {
+    fn in_both(&self, other: &HashSet<T>) -> Vec<&T> {
         let mut values = Vec::new();
         for value in self {
-            if other.contains(value) { values.push(*value); }
+            if other.contains(value) { values.push(value); }
         }
-        values.into_iter()
+        values
     }
 
-    /// Creates an iterator that returns the values that are not in `other`.
-    pub fn difference(&self, other: &HashSet<T>) -> IntoIter<T> {
+    fn not_in(&self, other: &HashSet<T>) -> Vec<&T> {
         let mut values = Vec::new();
-        other.append_missing(&mut values, self);
-        values.into_iter()
-    }
-
-    /// Creates an iterator that returns the values that are only in one of the sets.
-    pub fn symmetric_difference(&self, other: &HashSet<T>) -> IntoIter<T> {
-        let mut values = Vec::new();
-        other.append_missing(&mut values, self);
-        self.append_missing(&mut values, other);
-        values.into_iter()
-    }
-
-    /// `other`の値のうち、`self`にないもの
-    fn append_missing(&self, values: &mut Vec<T>, other: &HashSet<T>) {
-        for value in other {
-            if !self.contains(value) { values.push(*value); }
+        for value in self {
+            if !other.contains(value) { values.push(value); }
         }
+        values
+    }
+
+    fn in_one(&self, other: &HashSet<T>) -> Vec<&T> {
+        let mut values = self.not_in(other);
+        values.extend(other.not_in(self).into_iter());
+        values
     }
 }
 
+impl<T: Hash + Eq + Copy> HashSet<T> {
+    pub(crate) fn union_copied(&self, other: &HashSet<T>) -> IntoIter<T> { copy_all(self.in_either(other)) }
+    pub(crate) fn intersection_copied(&self, other: &HashSet<T>) -> IntoIter<T> { copy_all(self.in_both(other)) }
+    pub(crate) fn difference_copied(&self, other: &HashSet<T>) -> IntoIter<T> { copy_all(self.not_in(other)) }
+
+    pub(crate) fn symmetric_difference_copied(&self, other: &HashSet<T>) -> IntoIter<T> {
+        copy_all(self.in_one(other))
+    }
+}
+
+fn copy_all<T: Copy>(values: Vec<&T>) -> IntoIter<T> {
+    let mut copies = Vec::new();
+    for value in values { copies.push(*value); }
+    copies.into_iter()
+}
+
+impl<T> HashSet<T> {
+    /// Creates an iterator that returns references to the values, or copies of them if `T` is `Copy`.
+    #[copied]
+    pub fn iter(&self) -> IntoIter<&T> { self.map.keys() }
+}
+
 impl<T: Copy> HashSet<T> {
-    /// Creates an iterator that returns the values. If they are not `Copy`, use `for value in &set`.
-    pub fn iter(&self) -> IntoIter<T> { self.map.keys() }
+    pub(crate) fn iter_copied(&self) -> IntoIter<T> { self.map.keys() }
 }
 
 impl<T> Collection for HashSet<T> {
     type Item = T;
+    type Items = IntoIter<T>;
 
     fn next_index(&self, index: i32) -> i32 { self.map.next_index(index) }
     fn at(&self, index: i32) -> &T { &self.map.at(index).0 }
@@ -687,20 +761,42 @@ impl<T> VecDeque<T> {
     }
 }
 
+impl<T> VecDeque<T> {
+    /// Returns a reference to the value at `index`, or a copy of it if `T` is `Copy`. Returns `None` if `index` is out
+    /// of range.
+    #[copied]
+    pub fn get(&self, index: i32) -> Option<&T> {
+        if index < 0 || self.count <= index { None } else { Some(self.at(index)) }
+    }
+
+    /// Returns the first value without removing it, in the same way as [`get`](#vecdequeget). Returns `None` if it is
+    /// empty.
+    #[copied]
+    pub fn front(&self) -> Option<&T> { self.get(0) }
+
+    /// Returns the last value without removing it, in the same way as [`get`](#vecdequeget). Returns `None` if it is
+    /// empty.
+    #[copied]
+    pub fn back(&self) -> Option<&T> { self.get(self.count - 1) }
+
+    /// Creates an iterator that returns references to the values, or copies of them if `T` is `Copy`.
+    #[copied]
+    pub fn iter(&self) -> IntoIter<&T> {
+        let mut values = Vec::new();
+        for value in self { values.push(value); }
+        values.into_iter()
+    }
+}
+
 impl<T: Copy> VecDeque<T> {
-    /// Returns the value at `index`. Returns `None` if `index` is out of range.
-    pub fn get(&self, index: i32) -> Option<T> {
+    pub(crate) fn get_copied(&self, index: i32) -> Option<T> {
         if index < 0 || self.count <= index { None } else { self.slots[self.slot(index)] }
     }
 
-    /// Returns the first value without removing it. Returns `None` if it is empty.
-    pub fn front(&self) -> Option<T> { self.get(0) }
+    pub(crate) fn front_copied(&self) -> Option<T> { self.get(0) }
+    pub(crate) fn back_copied(&self) -> Option<T> { self.get(self.count - 1) }
 
-    /// Returns the last value without removing it. Returns `None` if it is empty.
-    pub fn back(&self) -> Option<T> { self.get(self.count - 1) }
-
-    /// Creates an iterator that returns the values. If they are not `Copy`, use `for value in &queue`.
-    pub fn iter(&self) -> IntoIter<T> {
+    pub(crate) fn iter_copied(&self) -> IntoIter<T> {
         let mut values = Vec::new();
         for value in self { values.push(*value); }
         values.into_iter()
@@ -719,6 +815,7 @@ impl<T: Eq> VecDeque<T> {
 
 impl<T> Collection for VecDeque<T> {
     type Item = T;
+    type Items = IntoIter<T>;
 
     fn next_index(&self, index: i32) -> i32 { if index < self.count { index } else { -1 } }
 
@@ -870,13 +967,20 @@ impl<T: Ord> BinaryHeap<T> {
     }
 }
 
+impl<T> BinaryHeap<T> {
+    /// Returns a reference to the largest value without removing it, or a copy of it if `T` is `Copy`. Returns `None` if it
+    /// is empty.
+    #[copied]
+    pub fn peek(&self) -> Option<&T> { self.items.get(0) }
+}
+
 impl<T: Copy> BinaryHeap<T> {
-    /// Returns the largest value without removing it. Returns `None` if it is empty.
-    pub fn peek(&self) -> Option<T> { self.items.get(0) }
+    pub(crate) fn peek_copied(&self) -> Option<T> { self.items.get(0) }
 }
 
 impl<T> Collection for BinaryHeap<T> {
     type Item = T;
+    type Items = IntoIter<T>;
 
     fn next_index(&self, index: i32) -> i32 { if index < self.items.len() { index } else { -1 } }
     fn at(&self, index: i32) -> &T { &self.items[index] }

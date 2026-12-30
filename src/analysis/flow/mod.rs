@@ -147,7 +147,7 @@ fn takes_self_value(callee: &CalleeCell) -> bool {
     callee
         .borrow()
         .as_ref()
-        .is_some_and(|callee| callee.self_value.is_some() && !callee.borrows_self)
+        .is_some_and(|callee| callee.self_value.is_some())
 }
 
 struct FlowChecker<'p, 'a> {
@@ -367,7 +367,9 @@ impl<'p, 'a> FlowChecker<'p, 'a> {
                     }
                 }
             }
-            NodeKind::If { cond, then, els } => {
+            NodeKind::If {
+                cond, then, els, ..
+            } => {
                 self.visit(cond);
                 let after_cond = self.state.clone();
                 self.visit(then);

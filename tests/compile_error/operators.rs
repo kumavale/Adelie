@@ -156,8 +156,8 @@ fn operand_of_reference() {
     check_main(
         "Vec::from([3, 1]).sort_by_key(|x| x);",
         &[
-            "a reference cannot be stored in a .NET object",
-            "help: use the value instead of the reference",
+            "the result of the closure refers to its parameter",
+            "so return a copy of the value instead, for example by adding `*`",
         ],
     );
 }

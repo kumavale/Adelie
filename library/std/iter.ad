@@ -322,7 +322,7 @@ impl<I: Iterator, J: Iterator> Iterator for Zip<I, J> {
 }
 
 /// 最後の値から順番に取り出せる型
-trait Backward {
+pub(crate) trait Backward {
     type Item;
 
     /// 最後の値を取り出す

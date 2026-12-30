@@ -1,13 +1,15 @@
 //! ブロック、`if`、`match`、ループ
 
 use crate::analysis::coverage::check_arms;
+use crate::analysis::node_type::type_of;
 use crate::codegen::call::push_il_unreachable;
-use crate::codegen::check::check_type;
+use crate::codegen::check::{Discarded, check_type, push_il_result};
 use crate::codegen::drops::{
     enter_block, enter_statement, leave_scope, push_il_discard, push_il_drop_scopes, scope_count,
 };
 use crate::codegen::inst::Inst;
 use crate::codegen::pattern::{Matched, Source, gen_il_pattern, moves_value, own_pattern};
+use crate::codegen::reference::push_il_reborrow;
 use crate::codegen::unit::push_il_unit;
 use crate::codegen::{drops, gen_il, gen_il_operand, gen_il_read, label_seq};
 use crate::error::{Result, e0000, e0012, e0018};
@@ -45,13 +47,17 @@ pub(super) fn gen_il_block(p: &Program, stmts: Vec<Node>) -> Result<RRType> {
     enter_block(p);
     while let Some(stmt) = stmts.next() {
         let is_statement = !stmt.binds_operand();
+        let discarded = stmts.peek().map(|_| Discarded::new(p, &stmt));
         if is_statement {
             enter_statement(p);
         }
         ty = gen_il(stmt, p, Access::Value)?;
         diverges |= ty.get_type() == Type::Never;
-        if stmts.peek().is_some() && ty.get_type().has_value() {
+        if let Some(discarded) = discarded
+            && ty.get_type().has_value()
+        {
             // 途中の文の値は使わないので捨てる
+            discarded.check(p, &ty.get_type());
             push_il_discard(p, &ty.get_type());
         }
         if is_statement {
@@ -62,22 +68,59 @@ pub(super) fn gen_il_block(p: &Program, stmts: Vec<Node>) -> Result<RRType> {
     Ok(ty.or_never(diverges))
 }
 
+/// 分岐の値を、それぞれ変換する型。`&mut T`や`&&T`は、`&T`とはILでの表し方が違うので、`&T`の分岐がある場合は変換する必要がある。
+/// `result`は、`NodeKind::If`の`result`
+fn common_type<'n, 'a: 'n>(
+    p: &Program,
+    result: &Type,
+    branches: impl IntoIterator<Item = &'n Node<'a>>,
+) -> Option<Type> {
+    if result.as_dyn().is_some() {
+        return Some(result.clone());
+    }
+    let types = branches.into_iter().filter_map(|node| type_of(p, node));
+    let types = types.filter(|ty| *ty != Type::Never);
+    let ty = types.reduce(|l, r| l.unify(&r).unwrap_or(l))?;
+    ty.is_il_ref_struct().then_some(ty)
+}
+
+/// 分岐の値。`common`は、`common_type`の結果
+fn gen_il_branch(node: Node, p: &Program, common: Option<&Type>) -> Result<RRType> {
+    let token = node.result_token();
+    let ty = gen_il(node, p, Access::Value)?;
+    match common {
+        Some(common) if ty.get_type().erased_as(common).is_some() => {
+            push_il_result(p, token, common, &ty.get_type());
+            Ok(RRType::new(common.clone()))
+        }
+        Some(common) if ty.get_type() != Type::Never && common.accepts(&ty.get_type()) => {
+            push_il_reborrow(p, common, &ty.get_type());
+            Ok(RRType::new(common.clone()))
+        }
+        _ => Ok(ty),
+    }
+}
+
 pub(super) fn gen_il_if(
     token: &[Token],
     p: &Program,
     cond: Node,
     then: Node,
     els: Option<Box<Node>>,
+    result: &Type,
 ) -> Result<RRType> {
     gen_il_condition(p, cond)?;
     let seq = label_seq();
     let else_label = format!("IL_else{seq}");
     let end_label = format!("IL_end{seq}");
     p.push_il(Inst::Brfalse(else_label.clone()));
-    let then_type = gen_il(then, p, Access::Value)?;
+    let common = els
+        .as_deref()
+        .and_then(|els| common_type(p, result, [els, &then]));
+    let then_type = gen_il_branch(then, p, common.as_ref())?;
     p.push_il(Inst::Br(end_label.clone()));
     p.push_il_label(&else_label);
-    let els = els.map(|els| (els.token, gen_il(*els, p, Access::Value)));
+    let els = els.map(|els| (els.token, gen_il_branch(*els, p, common.as_ref())));
     p.push_il_label(&end_label);
     let Some((els_token, els_type)) = els else {
         if then_type.get_type().has_value() {
@@ -99,6 +142,7 @@ pub(super) fn gen_il_match(
     kind: MatchKind,
     expr: Node,
     arms: Vec<Arm>,
+    common: &Type,
 ) -> Result<RRType> {
     let expr_token = expr.token;
     // `match`で調べる一時的な値は、`match`を含む文の終わりまで残る。`if let`などでは、分岐の終わりまで残る
@@ -106,13 +150,14 @@ pub(super) fn gen_il_match(
     if has_scope {
         enter_statement(p);
     }
-    let (ty, variable, source) = gen_il_scrutinee(p, expr)?;
-    check_arms(p, kind, expr_token, &ty.get_type(), &arms);
-    let matched = Matched::new(variable, ty.get_type());
+    let (matched, source) = gen_il_scrutinee(p, expr, None)?;
+    let ty = matched.ty.clone();
+    check_arms(p, kind, expr_token, &ty, &arms);
     let seq = label_seq();
     let end_label = format!("IL_end{seq}");
     let mut result = Type::Never;
     let else_arm = kind.is_if_let_with_else().then(|| arms.len() - 1);
+    let common = common_type(p, common, arms.iter().map(|arm| &arm.body));
     for (
         i,
         Arm {
@@ -135,7 +180,7 @@ pub(super) fn gen_il_match(
             own_pattern(p, &pattern, &matched, &source)?;
         }
         let body_token = body.token;
-        let arm_ty = gen_il(body, p, Access::Value)?.get_type();
+        let arm_ty = gen_il_branch(body, p, common.as_ref())?.get_type();
         leave_scope(p);
         p.push_il(Inst::Br(end_label.clone()));
         p.push_il_label(&next_label);
@@ -153,11 +198,7 @@ pub(super) fn gen_il_match(
     if has_scope {
         leave_scope(p);
     }
-    Ok(if ty.get_type() == Type::Never {
-        ty
-    } else {
-        RRType::new(result)
-    })
+    Ok(RRType::new(if ty == Type::Never { ty } else { result }))
 }
 
 /// 条件を付けたパターン。`A(x, _) | A(_, x) if x > 0`のように、変数に入れる値の選び方が複数ある場合は、
@@ -231,8 +272,18 @@ fn gen_il_guarded(
     Ok(())
 }
 
-/// `match`などで調べる値を、一時的な変数に入れる。値の型と、変数の名前と、元の場所を返す
-fn gen_il_scrutinee(p: &Program, expr: Node) -> Result<(RRType, String, Source)> {
+/// `match`などで調べる値を、一時的な変数に入れる。調べる場所と、元の場所を返す
+/// `expect`は、変数の型。`None`の場合は、値と同じ型になる
+fn gen_il_scrutinee(p: &Program, expr: Node, expect: Option<&Type>) -> Result<(Matched, Source)> {
+    if expr.is_fixed_variable()
+        && let Some(ty @ Type::Ptr(..)) = type_of(p, &expr)
+    {
+        // 参照先のアドレスを入れて、参照先の値をコピーしないようにする
+        gen_il(expr, p, Access::Reference)?;
+        let variable = p.next_temporary();
+        p.push_il(Inst::Stloc(variable.clone()));
+        return Ok((Matched::at_target(variable, ty), Source::Fixed));
+    }
     let is_place = expr.denotes_place();
     let root = drops::root_of(p, &expr);
     let ty = if is_place {
@@ -240,6 +291,9 @@ fn gen_il_scrutinee(p: &Program, expr: Node) -> Result<(RRType, String, Source)>
     } else {
         gen_il_operand(expr, p, 0)?
     };
+    if let Some(expect) = expect {
+        push_il_reborrow(p, expect, &ty.get_type());
+    }
     let variable = p.next_temporary();
     p.push_il(Inst::Stloc(variable.clone()));
     let source = match root {
@@ -254,7 +308,7 @@ fn gen_il_scrutinee(p: &Program, expr: Node) -> Result<(RRType, String, Source)>
         }
         None => Source::Fixed,
     };
-    Ok((ty, variable, source))
+    Ok((Matched::new(variable, ty.get_type()), source))
 }
 
 /// `let (a, b) = t;`。`ty`は、パターンで調べる値の型。`els`は、当てはまらない場合に実行するブロック
@@ -268,8 +322,8 @@ pub(super) fn gen_il_let_pattern(
     els: Option<Node>,
 ) -> Result<RRType> {
     drops::extend_temporary(p, &init);
-    let (init_ty, variable, source) = gen_il_scrutinee(p, init)?;
-    let init_ty = init_ty.get_type();
+    let (mut matched, source) = gen_il_scrutinee(p, init, Some(ty))?;
+    let init_ty = matched.ty.clone();
     check_type(p.at(token), ty, &init_ty);
     let others = Pattern {
         kind: PatternKind::Wildcard,
@@ -286,7 +340,7 @@ pub(super) fn gen_il_let_pattern(
     // `els`がない場合は、全ての値に当てはまるパターンだけなので、実際には移動しない
     let seq = label_seq();
     let fail_label = format!("IL_let{seq}");
-    let matched = Matched::new(variable, ty.clone());
+    matched.ty = ty.clone();
     gen_il_pattern(p, &arms[0].pattern, &matched, &fail_label, true)?;
     own_pattern(p, &arms[0].pattern, &matched, &source)?;
     let Some(els) = els else {
@@ -385,7 +439,7 @@ pub(super) fn gen_il_return(
     });
     p.stacked.set(stacked);
     let rettype = rettype?.get_type();
-    check_type(p.at(token), &func_retty.get_type(), &rettype);
+    let rettype = push_il_result(p, token, &func_retty.get_type(), &rettype);
     if p.returns_unit.get() && rettype == Type::Unit {
         push_il_unit(p);
     }
@@ -412,8 +466,10 @@ pub(super) fn gen_il_jump(p: &Program, loop_seq: usize, label: &str) -> Result<R
 }
 
 pub(super) fn gen_il_semi(p: &Program, expr: Node) -> Result<RRType> {
+    let discarded = Discarded::new(p, &expr);
     let ty = gen_il(expr, p, Access::Value)?;
     if ty.get_type().has_value() {
+        discarded.check(p, &ty.get_type());
         push_il_discard(p, &ty.get_type());
     }
     Ok(ty.get_type().without_value())

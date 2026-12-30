@@ -7,7 +7,7 @@ use crate::program::function::{Function, FunctionId};
 use crate::program::il_types::{il_type_args, il_types};
 use crate::program::traits::send::{calls_on_thread, into_sent};
 use crate::program::traits::{Bound, TraitDef, interface_head};
-use crate::program::types::{RRType, Type, TypeArgs};
+use crate::program::types::{RRType, RefKind, Type, TypeArgs, TypeParam};
 use crate::standard::{STD_MODULE, is_std};
 use crate::syntax::ast::CONSTRUCTOR;
 use std::cell::{Cell, RefCell};
@@ -96,8 +96,6 @@ pub struct Callee {
     pub takes_mut_self: bool,
     /// `&`のない`self`を受け取るメソッドの場合は、宣言での`self`の型
     pub self_value: Option<RRType>,
-    /// `self_value`のうち、値を移動しないもの。`Vec`の`iter`と`get`
-    pub borrows_self: bool,
     /// 標準ライブラリにある、言語に組み込まれている型のメソッドの場合は、宣言での型
     pub extends: Option<Type>,
     /// 関数の宣言。.NETの関数などの、宣言がないものは`None`
@@ -204,7 +202,6 @@ impl Callee {
             is_ctor: func.is_ctor,
             takes_mut_self: func.takes_mut_self(),
             self_value: func.self_value().map(|ty| ty.to_declared()),
-            borrows_self: false,
             extends: (func.extends.clone()).map(|ty| RRType::new(ty).to_declared().get_type()),
             function: Some(FunctionId::new(func)),
             is_external: func.is_external(),
@@ -241,15 +238,14 @@ impl Callee {
         callee.instantiate(type_args)
     }
 
-    /// `v.into_iter()`や`v.get(0)`のように、`Vec`か配列の要素を使うメソッド。`func`は、`Vec`か配列を1つ目の引数で受け取る関数
-    pub fn of_elements(func: &Function, item_ty: &RRType, borrows_self: bool) -> Self {
+    /// `v.into_iter()`のように、`Vec`か配列の値を使うメソッド。`func`は、`Vec`か配列を1つ目の引数で受け取る関数
+    pub fn of_elements(func: &Function, item_ty: &RRType) -> Self {
         let mut callee = Callee::new(func, None).instantiate(vec![item_ty.clone()]);
         let declared = Rc::make_mut(callee.declared.as_mut().unwrap());
         callee.self_value = Some(declared.params.remove(0));
         callee.params.remove(0);
         callee.decls = callee.decls[1..].into();
         callee.is_static = false;
-        callee.borrows_self = borrows_self;
         callee
     }
 
@@ -281,7 +277,6 @@ impl Callee {
             is_ctor: true,
             takes_mut_self: false,
             self_value: None,
-            borrows_self: false,
             extends: None,
             function: None,
             is_external: false,
@@ -309,7 +304,6 @@ impl Callee {
             is_ctor: false,
             takes_mut_self: false,
             self_value: None,
-            borrows_self: false,
             extends: None,
             function: None,
             is_external: false,
@@ -350,6 +344,11 @@ impl Callee {
             && self.owner.as_ref().is_some_and(|owner| {
                 matches!(owner, Type::Class(_, Some(_), ..)) || owner.dotnet_name().is_some()
             })
+    }
+
+    /// `param`型の仮引数に、値の代わりに、参照先のアドレスを渡すか。.NETの関数の`in`の引数は、ILでは`&T`ではなく`T&`になる
+    pub fn takes_address(&self, param: &Type) -> bool {
+        self.is_foreign() && matches!(param, Type::Ptr(RefKind::Shared, _))
     }
 
     /// `arg`型の値を`param`型の仮引数に渡す時の型。.NETの関数は、値を所有する型ではなく、所有しない型で受け取る
@@ -482,6 +481,12 @@ impl Callee {
             .declared
             .as_ref()
             .map_or(&self.params, |declared| &declared.params);
+        if self.is_foreign() {
+            return params
+                .iter()
+                .map(|ty| ty.get_type().to_il_address())
+                .collect();
+        }
         let location = self.takes_location.then(|| RRType::new(Type::String));
         il_types(
             &self
@@ -565,6 +570,59 @@ impl Callee {
             Some((begin, ty)) if i >= begin => Some(ty),
             _ => params.get(i).cloned(),
         }
+    }
+
+    /// `x.f()`の`x`を受け取る、メソッドか
+    pub fn receives_self(&self) -> bool {
+        !self.is_static && !self.is_ctor && !self.is_delegate()
+    }
+
+    /// 型引数を置き換える前の、`self`の型。`&self`の場合も、`&`は含まない。`self`を受け取らない場合は`None`
+    pub fn declared_self(&self) -> Option<Type> {
+        let param = |index, is_method| {
+            RRType::new(Type::Param(TypeParam {
+                name: String::new(),
+                index,
+                is_method,
+            }))
+        };
+        if self.is_static {
+            return None;
+        }
+        if self.of_trait.is_some() {
+            return Some(param(0, true).get_type());
+        }
+        if let Some(ty) = &self.self_value {
+            return Some(ty.get_type());
+        }
+        // 標準ライブラリに書いてあるメソッド
+        if let Some(ty) = &self.extends {
+            return Some(ty.clone());
+        }
+        Some(match self.owner.as_ref()? {
+            Type::Class(kind, dll, path, name, base, args) => {
+                let args = (0..args.len()).map(|i| param(i, false)).collect();
+                Type::Class(
+                    kind.clone(),
+                    dll.clone(),
+                    path.clone(),
+                    name.clone(),
+                    base.clone(),
+                    args,
+                )
+            }
+            // `List<T>`のメソッド
+            Type::Vec(_) => Type::Vec(param(0, false)),
+            ty => ty.clone(),
+        })
+    }
+
+    /// 型引数を置き換える前の、結果の型
+    pub fn declared_result(&self) -> RRType {
+        let declared = self.declared.as_ref().filter(|_| !self.is_ctor);
+        declared
+            .map_or(&self.rettype, |declared| &declared.rettype)
+            .clone()
     }
 
     /// 呼び出した結果の型

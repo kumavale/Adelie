@@ -46,6 +46,8 @@ impl Program<'_> {
                 max(std::slice::from_ref(ty), visited)
             }
             Type::Owned(_) => NeedsDrop::Dispose,
+            // 中の値は、実行する時に決まる
+            Type::Dyn(_) => NeedsDrop::Yes,
             Type::Tuple(types) => max(types, visited),
             Type::Class(ClassKind::Struct, None, ..) => {
                 if visited.contains(ty) {

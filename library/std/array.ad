@@ -2,7 +2,8 @@
 
 use crate::cmp::Ordering;
 use crate::rt;
-use crate::slice;
+use crate::ops::Bounds;
+use crate::slice::{self, Chunks, Iter, Slice, Windows};
 use crate::vec::IntoIter;
 
 /// Values of the same type in a row, whose number is fixed. See [Arrays](../../syntax/data-types.html#array-type).
@@ -24,31 +25,85 @@ impl<T> [T; _] {
     pub fn into_iter(self) -> IntoIter<T>;
 }
 
-#[builtin]
-impl<T: Copy> [T; _] {
-    /// Returns the value at `index`. Returns `None` if `index` is out of range.
-    pub fn get(&self, index: i32) -> Option<T>;
+impl<T> [T; _] {
+    /// Returns a reference to the value at `index`, or a copy of it if `T` is `Copy`. Returns `None` if `index` is out
+    /// of range.
+    #[copied]
+    pub fn get(&self, index: i32) -> Option<&T> {
+        if index < 0 || self.len() <= index { None } else { Some(&self[index]) }
+    }
 
-    /// Creates an iterator that copies the values one by one.
-    pub fn iter(&self) -> IntoIter<T>;
+    /// Returns the first value in the same way as `get`, or `None` if it is empty.
+    #[copied]
+    pub fn first(&self) -> Option<&T> { self.get(0) }
+
+    /// Returns the last value in the same way as `get`, or `None` if it is empty.
+    #[copied]
+    pub fn last(&self) -> Option<&T> { self.get(self.len() - 1) }
+
+    /// Creates an iterator that returns references to the values, or copies of them if `T` is `Copy`.
+    #[copied]
+    pub fn iter(&self) -> Iter<T> { Iter::new(self) }
 }
 
 impl<T: Copy> [T; _] {
-    /// Returns the first value, or `None` if it is empty.
-    pub fn first(&self) -> Option<T> { self.get(0) }
+    pub(crate) fn get_copied(&self, index: i32) -> Option<T> {
+        if index < 0 || self.len() <= index { None } else { Some(self[index]) }
+    }
 
-    /// Returns the last value, or `None` if it is empty.
-    pub fn last(&self) -> Option<T> { self.get(self.len() - 1) }
+    pub(crate) fn first_copied(&self) -> Option<T> { self.get(0) }
+    pub(crate) fn last_copied(&self) -> Option<T> { self.get(self.len() - 1) }
+    pub(crate) fn iter_copied(&self) -> IntoIter<T> { rt::array::iter(self) }
 }
 
 impl<T: Eq> [T; _] {
     /// Returns whether there is a value that is equal to `value`.
-    pub fn contains(&self, value: &T) -> bool { slice::contains(self, value) }
+    pub fn contains(&self, value: &T) -> bool { Slice::of_array(self).contains(value) }
 }
 
 impl<T> [T; _] {
+    /// Returns the values whose indexes are in `range`, or `None` if `range` is out of range. If the range is always
+    /// valid, write `&v[1..<3]` instead. See [`Slice::get_range`](../slice.md#sliceget_range).
+    ///
+    /// ```rust
+    /// let v = [1, 2, 3];
+    /// println!("{:?}", v.get_range(1..<=2));  // Some([2, 3])
+    /// println!("{:?}", v.get_range(1..<=3));  // None
+    /// ```
+    pub fn get_range<R: Bounds<Item = i32>>(&self, range: R) -> Option<&[T]> { Slice::of_array(self).get_range(range) }
+
+    /// Creates an iterator that returns `size` values at a time. The last ones may be fewer. See
+    /// [`Slice::chunks`](../slice.md#slicechunks).
+    pub fn chunks(&self, #[caller_location] location: string, size: i32) -> Chunks<T> {
+        slice::chunks_of(self, size, location)
+    }
+
+    /// Creates an iterator that returns every `size` values in a row. See
+    /// [`Slice::windows`](../slice.md#slicewindows).
+    pub fn windows(&self, #[caller_location] location: string, size: i32) -> Windows<T> {
+        slice::windows_of(self, size, location)
+    }
+
+    /// `&v[begin..<end]`と`&v[begin..<=end]`
+    #[hidden]
+    pub fn index_range(
+        &self,
+        #[caller_location] location: string,
+        begin: i32,
+        end: i32,
+        is_inclusive: bool,
+    ) -> &[T] {
+        slice::range_of(self, begin, end, is_inclusive, location)
+    }
+
+    /// `&v[begin..]`
+    #[hidden]
+    pub fn index_from(&self, #[caller_location] location: string, begin: i32) -> &[T] {
+        slice::range_from(self, begin, location)
+    }
+
     /// Returns the index of the first value for which `f` returns `true`, or `None` if there is no such value.
-    pub fn position(&self, f: fn(&T) -> bool) -> Option<i32> { slice::position(self, f) }
+    pub fn position(&self, f: fn(&T) -> bool) -> Option<i32> { Slice::of_array(self).position(f) }
 
     /// Swaps the values at `a` and `b`. If one of them is out of range, a .NET exception is thrown.
     pub fn swap(&mut self, a: i32, b: i32) { rt::slice::swap(self, a, b); }
@@ -78,5 +133,5 @@ impl<T> [T; _] {
 
 impl<T: Display> [T; _] {
     /// Converts the values to strings, and combines them with `separator` between them.
-    pub fn join(&self, separator: string) -> string { slice::join(self, separator) }
+    pub fn join(&self, separator: string) -> string { Slice::of_array(self).join(separator) }
 }

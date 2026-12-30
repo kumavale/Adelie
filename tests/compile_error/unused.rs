@@ -99,3 +99,97 @@ fn other_errors_first() {
         &["expected `i32`, found `string`", "due to 1 previous error"],
     );
 }
+
+const RESULT: &str = "the `Result` is not used, so a failure would not be noticed";
+const IGNORE: &str = "or call `.ignore()` to ignore the failure intentionally";
+
+/// `main`の中で`statements`を実行する。`f`は、`Result`を返す
+fn check_statements(statements: &str, expects: &[&str]) -> String {
+    let source = format!(
+        "fn f(x: i32) -> Result<i32, string> {{ Ok(x) }}\nfn each(f: fn(i32)) {{ f(1); }}\nfn main() {{\n{statements}\n}}"
+    );
+    check(&source, expects)
+}
+
+#[test]
+fn results() {
+    let positions = [
+        ("f(1);", "4:1\n"),
+        ("let _ = f(1);", "4:9\n"),
+        ("let r = f(1); let _ = r;", "4:23\n"),
+        ("f(1).map(|x| x + 1);", "4:6\n"),
+        ("if true { f(1); } else { panic!(); }", "4:11\n"),
+        ("{ f(1) };", "4:3\n"),
+        ("match 1 { 1 => f(1), _ => f(2) }\nprintln!(1);", "4:1\n"),
+        ("if true { f(1) } else { f(2) }\nprintln!(1);", "4:1\n"),
+        ("for i in 0..<2 { f(i); }", "4:18\n"),
+        ("each(|x| { f(x); });", "4:12\n"),
+        ("let r = Vec::from([f(1)]); for x in r { x; }", "4:41\n"),
+        ("std::fs::write(\"a\", \"b\");", "4:1\n"),
+    ];
+    for (statements, position) in positions {
+        let expects = [RESULT, position, IGNORE, "due to 1 previous error"];
+        check_statements(statements, &expects);
+    }
+    for (statements, name, position) in [
+        ("f(1).ok();", "ok", "4:6\n"),
+        ("f(1).err();", "err", "4:6\n"),
+        ("let _ = f(1).is_ok();", "is_ok", "4:14\n"),
+        ("let r = f(1); r.is_err();", "is_err", "4:17\n"),
+        ("Result::ok(f(1));", "ok", "4:1\n"),
+    ] {
+        let message = format!(
+            "the value of `{name}` is not used, so a failure of the `Result` would not be noticed"
+        );
+        let help = "call `.ignore()` instead to ignore the failure intentionally";
+        check_statements(
+            statements,
+            &[&message, position, help, "due to 1 previous error"],
+        );
+    }
+    // ジェネリックな関数の中でも、`Result`だと分かる場合は調べる
+    check(
+        "fn f<T>(x: T) { Ok::<T, string>(x); }\nfn main() { f(1); }",
+        &[RESULT, "1:17\n", "due to 1 previous error"],
+    );
+}
+
+/// `()`が必要な場所に`Result`を書いた場合は、`;`で捨てるようには案内しない
+#[test]
+fn results_instead_of_unit() {
+    for (statements, position) in [
+        ("each(|x| f(x));", "4:10\n"),
+        ("if true { f(1) }", "4:1\n"),
+        ("for i in 0..<2 { f(i) }", "4:18\n"),
+        ("f(1)", "4:1\n"),
+    ] {
+        let expects = ["found `Result<i32, string>`", position, IGNORE];
+        let stderr = check_statements(statements, &expects);
+        assert!(!stderr.contains("add `;`"), "{stderr}");
+    }
+}
+
+#[test]
+fn iterators() {
+    let source = |statement: &str| format!("fn main() {{\nlet v = [1, 2];\n{statement}\n}}");
+    for (statement, position) in [
+        ("v.iter().map(|x| x + 1);", "3:10\n"),
+        ("v.iter();", "3:3\n"),
+        ("v.into_iter().filter(|x| *x > 1).take(1);", "3:34\n"),
+        ("println!(v[0]); 0..<5;", "3:17\n"),
+        (
+            "println!(v[0]); if true { 0..<=5 } else { 1..<=2 }; println!(1);",
+            "3:17\n",
+        ),
+    ] {
+        check(
+            &source(statement),
+            &[
+                "the iterator is not used, so this statement does nothing",
+                position,
+                "use `for` to process the items",
+                "due to 1 previous error",
+            ],
+        );
+    }
+}

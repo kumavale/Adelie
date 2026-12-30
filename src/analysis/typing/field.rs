@@ -1,10 +1,10 @@
 //! 構造体と`enum`の値と、そのフィールド。`{ }`の中のフィールドは名前で対応させるので、順番は自由に書ける
 
 use crate::analysis::typing::call::typing_args;
-use crate::analysis::typing::infer::{check_known, type_inference_both};
+use crate::analysis::typing::infer::{check_known, type_inference, type_inference_both};
 use crate::analysis::typing::method::typing_receiver;
 use crate::analysis::typing::pattern::{check_delimiter, report_field_count};
-use crate::analysis::typing::typing;
+use crate::analysis::typing::{typing, typing_into};
 use crate::error::{Location, Result, e0000, e0012, e0015, e0016, e0017, e0031};
 use crate::program::Program;
 use crate::program::argument::Arrangement;
@@ -43,6 +43,7 @@ pub(super) fn find_constructor(
 }
 
 /// `E::A(..)`
+#[allow(clippy::too_many_arguments)]
 pub(super) fn typing_constructor(
     token: &[Token],
     st: &RefCell<SymbolTable>,
@@ -51,6 +52,7 @@ pub(super) fn typing_constructor(
     constructor: Callee,
     args: Args,
     callee: &CalleeCell,
+    expect: Option<&RRType>,
 ) -> Result<RRType> {
     if constructor.params.len() != args.values.len() {
         report_field_count(
@@ -71,6 +73,7 @@ pub(super) fn typing_constructor(
             path.name(),
             vec![constructor],
             args,
+            expect,
         )?)
         .clone();
     Ok(func.result_type())
@@ -87,6 +90,7 @@ fn typing_variant(
     names: &[FieldName],
     values: Vec<Node>,
     constructor: &CalleeCell,
+    expect: Option<&RRType>,
 ) -> Result<RRType> {
     let callee = find_constructor(p.at(token), p, path, def, Some(Delimiter::Brace))?;
     let Def::Constructor(cl, index) = def else {
@@ -105,7 +109,15 @@ fn typing_variant(
         arrangement: Some(Arrangement::new(sources.collect())),
         ..callee
     };
-    let callee = typing_args(token, st, p, path.name(), vec![callee], values.into())?;
+    let callee = typing_args(
+        token,
+        st,
+        p,
+        path.name(),
+        vec![callee],
+        values.into(),
+        expect,
+    )?;
     let ty = callee.result_type();
     constructor.replace(Some(callee));
     Ok(ty)
@@ -122,6 +134,7 @@ pub(super) fn typing_struct(
     values: Vec<Node>,
     base: Option<&StructBase>,
     constructor: &CalleeCell,
+    expect: Option<&RRType>,
 ) -> Result<RRType> {
     let ty = obj.borrow().ty.clone();
     if matches!(ty.get_type(), Type::RRIdent(_))
@@ -143,6 +156,7 @@ pub(super) fn typing_struct(
             names,
             values,
             constructor,
+            expect,
         )?);
         return Ok(ty);
     }
@@ -178,9 +192,12 @@ pub(super) fn typing_struct(
         check_missing(p.at(token), p, &name, &indexes, &fields)?;
     }
     let rest = missing_fields(&indexes, &fields);
+    if let Some(expect) = expect {
+        type_inference(p, expect, &ty);
+    }
     for (value, index) in values.into_iter().zip(indexes) {
         let field_ty = fields[index].borrow().ty.clone();
-        let ty = typing(value, st, p, Access::Value)?;
+        let ty = typing_into(value, st, p, &field_ty)?;
         type_inference_both(p, &field_ty, &ty);
     }
     if let Some(base) = base {

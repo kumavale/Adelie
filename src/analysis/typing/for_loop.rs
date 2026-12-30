@@ -5,7 +5,7 @@ use crate::analysis::typing::infer::{
 };
 use crate::analysis::typing::pattern::typing_pattern;
 use crate::analysis::typing::value::range_callee;
-use crate::analysis::typing::{declare_temporary, typing};
+use crate::analysis::typing::{declare_matched, declare_temporary, typing};
 use crate::error::{Result, e0000};
 use crate::program::Program;
 use crate::program::callee::Callee;
@@ -15,14 +15,19 @@ use crate::program::traits::search::Unsatisfied;
 use crate::program::types::{Numeric, RRType, RefKind, Type};
 use crate::standard::is_std;
 use crate::syntax::ast::{Access, Node, NodeKind};
-use crate::syntax::pattern::Arm;
+use crate::syntax::pattern::{Arm, PatternKind};
 use crate::syntax::token::Token;
 use std::cell::RefCell;
 
 pub fn typing_for(st: &RefCell<SymbolTable>, p: &Program, iter: Node, arm: Arm) -> Result<RRType> {
-    let ty = typing_iter(st, p, iter)?;
+    let (ty, is_address) = typing_iter(st, p, iter)?;
     st.borrow_mut().enter_scope();
     typing_pattern(p, st, &arm.pattern, &ty, None)?;
+    if let PatternKind::Variable(obj) = &arm.pattern.kind
+        && is_address
+    {
+        obj.borrow_mut().is_address = true;
+    }
     typing(arm.body, st, p, Access::Value)?;
     st.borrow_mut().leave_scope();
     Ok(if ty.get_type() == Type::Never {
@@ -32,8 +37,8 @@ pub fn typing_for(st: &RefCell<SymbolTable>, p: &Program, iter: Node, arm: Arm) 
     })
 }
 
-/// 繰り返す値の型検査。1回ごとの値の型を返す
-fn typing_iter(st: &RefCell<SymbolTable>, p: &Program, iter: Node) -> Result<RRType> {
+/// 繰り返す値の型検査。1回ごとの値の型と、値の代わりに参照先のアドレスを使うか(`Object::is_address`)を返す
+fn typing_iter(st: &RefCell<SymbolTable>, p: &Program, iter: Node) -> Result<(RRType, bool)> {
     let declare = |ty: &RRType| declare_temporary(st, p.next_temporary(), ty);
     let index_ty = RRType::new(Type::Numeric(Numeric::I32));
     let token = iter.token;
@@ -51,10 +56,10 @@ fn typing_iter(st: &RefCell<SymbolTable>, p: &Program, iter: Node) -> Result<RRT
         type_inference_both(p, &begin_ty, &end_ty);
         let ty = begin_ty.get_type();
         if end_ty.get_type() == Type::Never {
-            return Ok(end_ty);
+            return Ok((end_ty, false));
         }
         if matches!(ty, Type::Numeric(_) | Type::Char) || !p.implements(&ty, StdTrait::Step) {
-            return Ok(begin_ty);
+            return Ok((begin_ty, false));
         }
         // 型引数などの場合は、範囲の値を作って繰り返す
         let range = range_callee(p, begin_ty, is_inclusive);
@@ -63,7 +68,7 @@ fn typing_iter(st: &RefCell<SymbolTable>, p: &Program, iter: Node) -> Result<RRT
         typing(iter, st, p, Access::Value)?
     };
     let item_ty = match ty.get_type().auto_deref() {
-        Type::Never => return Ok(ty),
+        Type::Never => return Ok((ty, false)),
         Type::Vec(item_ty) | Type::Array(item_ty, _) => match ty.get_type().ref_kind() {
             Some(kind) => RRType::new(Type::Ptr(kind, item_ty)),
             None => item_ty,
@@ -79,7 +84,7 @@ fn typing_iter(st: &RefCell<SymbolTable>, p: &Program, iter: Node) -> Result<RRT
                 [&ty, &next.result_type(), &item_ty]
                     .into_iter()
                     .for_each(declare);
-                return Ok(item_ty);
+                return Ok((item_ty, false));
             }
             if p.may_implement(&other, &StdTrait::Collection.ty()) {
                 match ty.get_type() {
@@ -95,7 +100,7 @@ fn typing_iter(st: &RefCell<SymbolTable>, p: &Program, iter: Node) -> Result<RRT
                         [&items_ty, &index_ty, &item_ty]
                             .into_iter()
                             .for_each(declare);
-                        return Ok(item_ty);
+                        return Ok((item_ty, false));
                     }
                     Type::Ptr(RefKind::Mut, _) => {}
                     _ => {
@@ -105,7 +110,7 @@ fn typing_iter(st: &RefCell<SymbolTable>, p: &Program, iter: Node) -> Result<RRT
                         [&items_ty, &next.result_type(), &item_ty]
                             .into_iter()
                             .for_each(declare);
-                        return Ok(item_ty);
+                        return Ok((item_ty, false));
                     }
                 }
             }
@@ -113,16 +118,18 @@ fn typing_iter(st: &RefCell<SymbolTable>, p: &Program, iter: Node) -> Result<RRT
                 let enumeration = enumeration?;
                 declare(&enumeration.start.rettype);
                 declare(&enumeration.item_ty());
-                return Ok(enumeration.item_ty());
+                return Ok((enumeration.item_ty(), false));
             }
             report_iter(p, token, &ty.get_type());
             return Err(());
         }
     };
+    let is_address = ty.get_type().ref_kind() == Some(RefKind::Shared);
     declare(&ty.auto_deref());
     declare(&index_ty);
-    declare(&item_ty);
-    Ok(item_ty)
+
+    declare_matched(st, p.next_temporary(), &item_ty, is_address);
+    Ok((item_ty, is_address))
 }
 
 /// `Iterator`を実装している`ty`型の`next`

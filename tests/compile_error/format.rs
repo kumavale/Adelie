@@ -121,10 +121,10 @@ fn variables() {
         &["use of moved value: `a`", "test.ad:1:57\n"],
     );
     check(
-        "fn f(a: &i32) { || println!(\"{a}\"); } fn main() {}",
+        "fn f(a: &mut i32) { || println!(\"{a}\"); } fn main() {}",
         &[
-            "cannot capture a reference `a` in a closure",
-            "test.ad:1:29\n",
+            "cannot capture the `&mut` reference `a` in a closure",
+            "test.ad:1:33\n",
         ],
     );
 }

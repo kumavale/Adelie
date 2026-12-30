@@ -3,7 +3,7 @@
 use crate::codegen::call::{push_il_call_runtime, push_il_unreachable};
 use crate::codegen::inst::{IlMethod, Inst};
 use crate::codegen::operator::{box_content, report_mismatched_operands};
-use crate::codegen::variable::push_il_deref;
+use crate::codegen::reference::{common_slice, push_il_compared, push_il_deref};
 use crate::codegen::{gen_il, gen_il_read};
 use crate::error::{ArgCount, Location, Result, e0000, e0012, e0029};
 use crate::program::Program;
@@ -75,8 +75,9 @@ fn gen_il_builtin_assert_eq(
 ) -> Result<RRType> {
     let rhs = args.pop().unwrap();
     let lhs = args.pop().unwrap();
+    let slice = common_slice(p, &lhs, &rhs);
     let lhs_ty = gen_il_read(lhs, p, 0)?.get_type();
-    let ty = push_il_deref(p, &lhs_ty);
+    let ty = push_il_compared(p, &lhs_ty, slice.as_ref());
     let has_eq = !ty.is_primitive() && p.implements(&ty, StdTrait::Eq);
     let push_il_box = |ty: &Type| {
         if !has_eq {
@@ -85,8 +86,9 @@ fn gen_il_builtin_assert_eq(
     };
     push_il_box(&ty);
     let rhs_ty = gen_il_read(rhs, p, 1)?.get_type();
-    push_il_box(&push_il_deref(p, &rhs_ty));
-    if lhs_ty.unify(&rhs_ty).is_none() {
+    let rty = push_il_compared(p, &rhs_ty, slice.as_ref());
+    push_il_box(&rty);
+    if lhs_ty.unify(&rhs_ty).is_none() || ty.unify(&rty).is_none() {
         report_mismatched_operands(p.at(token), &lhs_ty, &rhs_ty);
         return Err(());
     }

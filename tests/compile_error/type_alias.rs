@@ -23,11 +23,11 @@ fn declaration() {
     );
     check_items("type = i32;", &["expected an item, found `type`"]);
     check_items(
-        "type A = &i32;",
+        "type A = &mut i32;",
         &[
-            "a type alias cannot be a reference",
+            "a type alias cannot be a `&mut` reference",
             "test.ad:1:10\n",
-            "help: write `&` where the type alias is used",
+            "help: write `&mut` where the type alias is used",
         ],
     );
     check_items(
@@ -151,8 +151,8 @@ fn usage() {
     );
     check_main("let a: N<i32> = 1;", &["`N` takes no generic arguments"]);
     check_main(
-        "let a: P<&i32> = 1;",
-        &["cannot use a reference as a generic argument of `P`"],
+        "let a: P<&mut i32> = 1;",
+        &["cannot use a `&mut` reference as a generic argument of `P`"],
     );
     check_main("let a: N = \"x\";", &["expected `i32`, found `string`"]);
     check_main(

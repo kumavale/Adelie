@@ -263,7 +263,7 @@ impl Handle {
     fn later(&self, f: fn()) {
         let form = self.form;
         // 閉じた後は、`BeginInvoke`も、残っていた処理も、例外になることがある
-        catch(|| { form.BeginInvoke(|| { catch(f); }); });
+        catch(|| { form.BeginInvoke(|| catch(f).ignore()); }).ignore();
     }
 }
 

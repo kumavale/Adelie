@@ -239,7 +239,9 @@ impl<'a> Parser<'a> {
             Some(kind) => RRType::new(Type::Ptr(kind, self_ty)),
             None => self_ty,
         };
-        Some(Object::new_param("self".to_string(), 0, ty, is_mutable))
+        let param = Object::new_param("self".to_string(), 0, ty, is_mutable);
+        param.borrow_mut().is_address = kind.is_some();
+        Some(param)
     }
 
     /// 関数やクロージャの仮引数。`params`は、これまでに解析したもの
@@ -426,8 +428,8 @@ impl<'a> Parser<'a> {
                 at,
                 "a function in an extern block cannot have a variadic parameter",
             );
-        } else if matches!(ty.get_type(), Type::Ptr(..)) {
-            e0000(at, "a variadic parameter cannot receive references");
+        } else if ty.get_type().is_mut_ref() {
+            e0000(at, "a variadic parameter cannot receive `&mut` references");
         }
         self.current_fn_mut().is_variadic = !is_closure;
         Some(RRType::new(Type::Vec(ty)))

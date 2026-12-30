@@ -42,6 +42,10 @@ impl Fallible {
     }
 }
 
+pub fn is_result(ty: &Type) -> bool {
+    Fallible::from_type(ty) == Some(Fallible::Result)
+}
+
 /// `expr?`を書いた場所`token`のうち、`?`の部分
 pub fn question(token: &[Token]) -> &[Token] {
     &token[token.len() - 1..]

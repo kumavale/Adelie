@@ -184,8 +184,11 @@ impl Program<'_> {
         }
     }
 
-    /// `Pair<T, U>`やタプルのように、`ty`型の値の中に値が直接入る型引数
+    /// `Pair<T, U>`やタプルのように、`ty`型の値の中に値が直接入る型引数。`&T`は、ILでは値のコピーになる
     fn embedded_args(&self, ty: &Type) -> Vec<Type> {
+        if let Type::Ptr(_, target) = ty {
+            return vec![target.get_type()];
+        }
         let embeds = |index: usize| match ty {
             Type::Tuple(_) | Type::Class(ClassKind::Struct, Some(_), ..) => true,
             Type::Class(ClassKind::Struct, None, ..) => self.embeds_param(ty, index, &mut vec![]),
@@ -256,6 +259,7 @@ impl Program<'_> {
         let args = ty.type_args();
         let mut args = args.iter().enumerate();
         match ty {
+            Type::Ptr(_, target) => self.always_contains(&target.get_type(), is_target, found),
             Type::Tuple(_) => {
                 args.any(|(_, arg)| self.always_contains(&arg.get_type(), is_target, found))
             }
@@ -319,6 +323,7 @@ impl Program<'_> {
     fn contains_param(&self, ty: &Type, index: usize, visited: &mut Vec<(Type, usize)>) -> bool {
         match ty {
             Type::Param(param) => param.index == index,
+            Type::Ptr(_, target) => self.contains_param(&target.get_type(), index, visited),
             Type::Tuple(types) => types
                 .iter()
                 .any(|ty| self.contains_param(&ty.get_type(), index, visited)),

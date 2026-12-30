@@ -6,6 +6,7 @@
 use crate::codegen::call::{push_il_call_runtime, push_il_trait_fn};
 use crate::codegen::il::{IlFunc, IlFuncKind};
 use crate::codegen::inst::{IlMethod, Inst};
+use crate::codegen::reference::{push_il_new_ref, push_il_share};
 use crate::error::{Location, Result};
 use crate::program::Program;
 use crate::program::callee::Callee;
@@ -90,8 +91,9 @@ fn push_il_equals(at: Location, p: &Program, ty: &Type) -> Result<()> {
         Inst::UnboxAny(ty.to_ilstr()),
         Inst::Stloc(OTHER.to_string()),
         Inst::Ldarg(0),
-        Inst::Ldloca(OTHER.to_string()),
+        Inst::Ldloc(OTHER.to_string()),
     ]);
+    push_il_new_ref(p, ty);
     let tr = p.find_trait(&StdTrait::Eq.ty()).unwrap();
     let callee = Callee::of_trait(tr.ty(), &tr.functions[0], RRType::new(ty.clone()));
     push_il_trait_fn(at, p, callee)?;
@@ -106,5 +108,6 @@ fn push_il_hash(at: Location, p: &Program, ty: &Type) -> Result<()> {
         return Ok(());
     }
     p.push_il(Inst::Ldarg(0));
+    push_il_share(p, ty);
     push_il_call_runtime(at, p, "hash::hash_of", &[ty])
 }

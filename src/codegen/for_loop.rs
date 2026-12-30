@@ -14,7 +14,8 @@ use crate::codegen::drops::{enter_block, enter_statement, leave_scope, scope_cou
 use crate::codegen::field::push_il_ldfld;
 use crate::codegen::inst::{IlMethod, Inst};
 use crate::codegen::pattern::{Matched, Source, gen_il_pattern, own_pattern, push_il_variant_tag};
-use crate::codegen::variable::{push_il_deref, push_il_element, push_il_len};
+use crate::codegen::reference::{push_il_deref, push_il_load_target, push_il_target, target_of};
+use crate::codegen::variable::{push_il_element, push_il_len};
 use crate::codegen::{drops, gen_il, gen_il_operand};
 use crate::error::{Result, e0000};
 use crate::program::Program;
@@ -93,7 +94,13 @@ fn gen_il_loop(p: &Program, iter: Node, arm: Arm, loop_seq: usize) -> Result<RRT
             (false, _) => bge(break_label.clone()),
         });
         p.push_il_label(&next_label);
-        gen_il_body(p, token, arm, &counter, &ty, loop_seq)?;
+        gen_il_body(
+            p,
+            token,
+            arm,
+            Matched::new(counter.clone(), ty.clone()),
+            loop_seq,
+        )?;
         p.push_il_label(&continue_label(loop_seq));
         p.push_il(Inst::Ldloc(counter.clone()));
         if is_inclusive {
@@ -191,7 +198,11 @@ fn gen_il_loop(p: &Program, iter: Node, arm: Arm, loop_seq: usize) -> Result<RRT
         Some(kind) => Type::Ptr(kind, item_ty),
         None => item_ty.get_type(),
     };
-    gen_il_body(p, token, arm, &item, &ty, loop_seq)?;
+    let item = match ref_kind {
+        Some(RefKind::Shared) => Matched::at_target(item, ty),
+        _ => Matched::new(item, ty),
+    };
+    gen_il_body(p, token, arm, item, loop_seq)?;
     p.push_il_label(&continue_label(loop_seq));
     if !moves_items {
         push_il_increment();
@@ -209,22 +220,23 @@ fn gen_il_collection(
     arm: Arm,
     loop_seq: usize,
 ) -> Result<RRType> {
-    let Type::Ptr(_, target) = ty else {
+    let Type::Ptr(mut kind, mut target) = ty else {
         let into_items = collection_fn(p, &ty, "into_items");
         let items_ty = push_il_trait_fn(p.at(token), p, into_items)?.get_type();
         return gen_il_iterator(p, token, &items_ty, true, arm, loop_seq);
     };
-    let mut target = target.get_type();
-    while let Type::Ptr(_, inner) = target {
-        p.push_il(Inst::LdindI);
-        target = inner.get_type();
+    while let Type::Ptr(inner_kind, inner) = target_of(kind, &target) {
+        push_il_load_target(p, kind, &target);
+        (kind, target) = (inner_kind, inner);
     }
+    let target_ty = target.get_type();
     let [items, index, item] = [p.next_temporary(), p.next_temporary(), p.next_temporary()];
     let next_label = format!("IL_next{loop_seq}");
     let break_label = break_label(loop_seq);
     let push_il_call = |name: &str| {
-        let callee = collection_fn(p, &target, name);
-        p.push_il(Inst::Ldloc(items.clone()));
+        let callee = collection_fn(p, &target_ty, name);
+        p.push_il(Inst::Ldloca(items.clone()));
+        push_il_target(p, kind, &target);
         p.push_il(Inst::Ldloc(index.clone()));
         push_il_trait_fn(p.at(token), p, callee)
     };
@@ -239,7 +251,7 @@ fn gen_il_collection(
     p.push_il(Inst::Blt(break_label.clone()));
     let item_ty = push_il_call("at")?.get_type();
     p.push_il(Inst::Stloc(item.clone()));
-    gen_il_body(p, token, arm, &item, &item_ty, loop_seq)?;
+    gen_il_body(p, token, arm, Matched::new(item, item_ty), loop_seq)?;
     p.push_il_label(&continue_label(loop_seq));
     p.push_il(Inst::Ldloc(index.clone()));
     p.push_il(Inst::LdcI4(1));
@@ -283,8 +295,7 @@ fn gen_il_iterator(
         p,
         token,
         arm,
-        &item,
-        &next_ty.type_args()[0].get_type(),
+        Matched::new(item, next_ty.type_args()[0].get_type()),
         loop_seq,
     )?;
     p.push_il(Inst::Br(continue_label.clone()));
@@ -332,7 +343,7 @@ fn gen_il_enumeration(
     push_il_callvirt(p, &current);
     let item_ty = gen_il_result(p, &current, false).get_type();
     p.push_il(Inst::Stloc(item.clone()));
-    gen_il_body(p, token, arm, &item, &item_ty, loop_seq)?;
+    gen_il_body(p, token, arm, Matched::new(item, item_ty), loop_seq)?;
     p.push_il(Inst::Br(continue_label.clone()));
     p.push_il_label(&break_label);
     Ok(RRType::new(Type::Unit))
@@ -356,21 +367,20 @@ fn gen_il_unreachable_body(p: &Program, arm: Arm, loop_seq: usize) -> Result<RRT
     Ok(RRType::new(Type::Never))
 }
 
-/// `item`の値をパターンの変数に入れて、本体を実行する
+/// `matched`の値をパターンの変数に入れて、本体を実行する
 fn gen_il_body(
     p: &Program,
     token: &[Token],
     arm: Arm,
-    item: &str,
-    ty: &Type,
+    matched: Matched,
     loop_seq: usize,
 ) -> Result<()> {
-    check_arms(p, MatchKind::For, token, ty, std::slice::from_ref(&arm));
+    let Matched { variable, ty, .. } = &matched;
     // 全ての値に当てはまるパターンだけなので、`fail`には移動しない
-    let matched = Matched::new(item.to_string(), ty.clone());
+    check_arms(p, MatchKind::For, token, ty, std::slice::from_ref(&arm));
     let scopes = scope_count(p);
     enter_block(p);
-    let source = drops::own_temporary(p, item, ty, false)
+    let source = drops::own_temporary(p, variable, ty, false)
         .map_or(Source::Fixed, |owned| Source::Temporary(owned, vec![]));
     gen_il_pattern(p, &arm.pattern, &matched, &break_label(loop_seq), true)?;
     own_pattern(p, &arm.pattern, &matched, &source)?;

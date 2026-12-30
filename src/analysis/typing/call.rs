@@ -5,12 +5,13 @@ use crate::analysis::typing::closure::infer_closures;
 use crate::analysis::typing::closure::{delegate_signature, infer_closure_params};
 use crate::analysis::typing::field::{find_constructor, typing_constructor};
 use crate::analysis::typing::infer::{
-    check_known, conversion, infer_assoc_types, infer_never, push_projection, type_inference_both,
+    check_known, conversion, infer_assoc_types, infer_never, push_projection, type_inference,
+    type_inference_both,
 };
 use crate::analysis::typing::method::{MethodName, typing_method_as_function, typing_method_call};
 use crate::analysis::typing::overload::{is_ambiguous, most_derived, report_ambiguity};
-use crate::analysis::typing::typing;
 use crate::analysis::typing::value::typing_lang_new;
+use crate::analysis::typing::{typing, typing_into};
 use crate::error::{Location, Result, e0000, e0013, e0014};
 use crate::program::Program;
 use crate::program::argument::Arrangement;
@@ -42,7 +43,8 @@ pub(super) fn describe_params(params: &[RRType]) -> String {
 /// 可変長引数よりも、引数の数が同じ関数を優先する
 const EXPANDED_COST: usize = 50;
 
-/// 引数の型検査をして、呼び出す関数を`candidates`から選ぶ。`name`は、エラーに表示する関数の名前
+/// 引数の型検査をして、呼び出す関数を`candidates`から選ぶ。`name`は、エラーに表示する関数の名前。
+/// `expect`は、戻り値を入れる場所の、`dyn Shape`を含む型
 pub(super) fn typing_args(
     token: &[Token],
     st: &RefCell<SymbolTable>,
@@ -50,6 +52,7 @@ pub(super) fn typing_args(
     name: &str,
     mut candidates: Vec<Callee>,
     args: Args,
+    expect: Option<&RRType>,
 ) -> Result<Callee> {
     let expanded = candidates
         .iter()
@@ -84,6 +87,11 @@ pub(super) fn typing_args(
     };
     if let Some(only) = &only {
         push_projection(p, only);
+        // `Some(circle)`や`Vec::from([circle, square])`の値を、`dyn Shape`に変換できるようにする。
+        // 戻り値の型が、関数の型引数の場合は、引数から決める
+        if let Some(expect) = expect.filter(|_| !only.rettype.is_type(&Type::Unknown)) {
+            type_inference(p, expect, &only.rettype);
+        }
     }
     let mut arguments = vec![];
     let argc = args.values.len();
@@ -92,7 +100,7 @@ pub(super) fn typing_args(
             if let Some(only) = &mut only
                 && let Some(mut param) = only.param(i)
             {
-                let ty = typing(arg, st, p, Access::Value)?;
+                let ty = typing_into(arg, st, p, &param)?;
                 let ty = only.passed_type(&param.get_type(), &ty);
                 if let Type::Vec(item) = ty.get_type()
                     && only.variadic == Variadic::Expanded
@@ -445,12 +453,28 @@ pub(super) fn report_vec_method(at: Location, path: &Path) -> bool {
     let [ty, name] = &path.segments[..] else {
         return false;
     };
-    if ty != "Vec" || !all_vec_methods().any(|method| method == name) {
-        return false;
+    let is_found = ty == "Vec" && all_vec_methods().any(|method| method == name);
+    if is_found {
+        report_method_as_fn(at, path);
     }
-    e0000(at, &format!("cannot use `Vec::{name}` as a function"));
+    is_found
+}
+
+/// `Vec::get`のように、値の型によって違う結果になるメソッドは、値が分からないと選べないので、関数として使うとエラーになる
+pub(super) fn check_as_fn(at: Location, path: &Path, def: &Def) -> Result<()> {
+    if !def.function().is_some_and(|func| func.has_copying) {
+        return Ok(());
+    }
+    report_method_as_fn(at, path);
+    Err(())
+}
+
+fn report_method_as_fn(at: Location, path: &Path) {
+    let name = path.name();
+    let ty = path.segments.iter().rev().nth(1);
+    let ty = ty.map_or_else(String::new, |ty| format!("{ty}::"));
+    e0000(at, &format!("cannot use `{ty}{name}` as a function"));
     at.help(&format!("call it as a method, such as `v.{name}(..)`"));
-    true
 }
 
 /// `P(..)`のように、関数ではない構造体`cl`を呼び出した場合の、値を作る方法。`name`は、書いた名前
@@ -497,13 +521,16 @@ pub(super) fn typing_call(
     path: &Path,
     args: Args,
     callee: &CalleeCell,
+    expect: Option<&RRType>,
 ) -> Result<RRType> {
     let mut candidates = match p.resolve(path, NameKind::Value) {
-        Ok(Def::LangFn(lang)) => return typing_lang_new(token, st, p, lang, path, args, callee),
+        Ok(Def::LangFn(lang)) => {
+            return typing_lang_new(token, st, p, lang, path, args, callee, expect);
+        }
         Ok(def @ (Def::Constructor(..) | Def::Variant(..))) => {
             let constructor =
                 find_constructor(p.at(token), p, path, &def, Some(Delimiter::Parenthesis))?;
-            return typing_constructor(token, st, p, path, constructor, args, callee);
+            return typing_constructor(token, st, p, path, constructor, args, callee, expect);
         }
         Ok(Def::Fn(func) | Def::AssociatedFn(_, func)) if func.is_const => {
             let (at, name) = (p.at(token), path.name());
@@ -511,9 +538,11 @@ pub(super) fn typing_call(
             at.help(&format!("remove the parentheses: `{name}`"));
             return Err(());
         }
-        Ok(def) => p
-            .callees(path, &def)
-            .ok_or_else(|| e0013(p.at(token), path.name()))?,
+        Ok(def) => {
+            check_as_fn(p.at(token), path, &def)?;
+            p.callees(path, &def)
+                .ok_or_else(|| e0013(p.at(token), path.name()))?
+        }
         Err(_) if report_vec_method(p.at(token), path) => return Err(()),
         Err(e) => {
             let ty = p.find_def(path, NameKind::Type);
@@ -557,7 +586,7 @@ pub(super) fn typing_call(
     let candidates = specify_type_args(p.at(token), name, candidates, path.generics_from_end(0))?;
     let func = callee
         .borrow_mut()
-        .insert(typing_args(token, st, p, name, candidates, args)?)
+        .insert(typing_args(token, st, p, name, candidates, args, expect)?)
         .clone();
     Ok(func.result_type())
 }
@@ -590,7 +619,7 @@ pub(super) fn typing_call_value(
     if let Some(path) = path
         && p.resolve(&path, NameKind::Value).is_ok()
     {
-        return typing_call(token, st, p, &path, args, callee);
+        return typing_call(token, st, p, &path, args, callee, None);
     }
     check_known(p.at(token), &ty.get_type())?;
     e0000(

@@ -13,15 +13,19 @@ mod effect;
 mod lower;
 mod pattern;
 mod place;
+mod reach;
 mod report;
 mod solve;
 mod state;
 
+pub use content::may_hold_reference;
+
 use crate::analysis::borrow::content::Content;
 use crate::analysis::borrow::effect::{Effect, Flow};
 use crate::analysis::borrow::lower::lower;
+use crate::analysis::borrow::reach::Given;
 use crate::analysis::borrow::report::report;
-use crate::analysis::borrow::solve::solve;
+use crate::analysis::borrow::solve::{Solution, solve};
 use crate::program::Program;
 use crate::program::function::Function;
 use crate::program::object::Object;
@@ -53,12 +57,24 @@ enum Local {
     Matched,
     /// 途中の計算の結果が持つ参照
     Value,
-    /// 仮引数か、クロージャの外側の変数`of`に、最初から入っている値が指すもの。
-    /// `is_borrowed`は、関数が終わると、変更できるようになるか
+    /// 仮引数か、クロージャの外側の変数`of`に、最初から入っている値が指すもの
     Outside {
         of: LocalId,
-        is_borrowed: bool,
+        kind: OutsideKind,
     },
+}
+
+/// 関数の外側にあるものが、変数に入っている方法
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum OutsideKind {
+    /// 値が参照の場合に、その先にあるもの。関数が終わると、変更できるようになる
+    Target,
+    /// `&&T`の、内側の参照の先にあるもの
+    InnerTarget,
+    /// 値の中に入っている参照かクロージャ
+    Content,
+    /// 値が参照の場合に、その先にあるもの。トレイトの宣言では、結果に入らないことになっている
+    Undeclared,
 }
 
 /// 変数の中の場所をたどる方法
@@ -103,9 +119,9 @@ enum Hold {
     /// `&T`か`&mut T`。値は、`T`が何重の参照か。`&&i32`型の値は、`&i32`型の場所を1、
     /// その場所が指す`i32`型の場所を0で持っている
     Reference(usize),
-    /// `Vec`を参照しているイテレータ
-    Iterator,
-    /// クロージャが使う変数に入っている`Iterator`
+    /// `Vec<&T>`のように、値の中に参照が入っている。`Vec`を参照しているイテレータも含む
+    Inner,
+    /// クロージャが使う変数に入っている参照
     Captured,
     /// クロージャが、外側の変数を使う。クロージャと外側の関数は変数を共有するので、
     /// クロージャがあるだけでは誤りにならず、呼び出す時に調べる
@@ -145,6 +161,12 @@ struct Argument {
     content: Content,
     /// 呼び出すクロージャか
     is_callee: bool,
+    /// 宣言での仮引数の型が、参照か。`T`型の仮引数に、参照を渡した場合は含まない
+    is_reference: bool,
+    /// 結果に入る可能性があるもの
+    given: Given,
+    /// `&mut T`の引数の場合に、参照の先に入る可能性があるもの。他の引数と同じ順番に並ぶ
+    stored: Vec<Given>,
     /// 他の引数を入れて、後で取り出すことがある、.NETのオブジェクトの場合は、入れることができるもの
     store: Option<Content>,
 }
@@ -161,12 +183,16 @@ enum Step<'t> {
     Borrow { loan: LoanId, dest: LocalId },
     /// `from`が持つ参照を、`to`にも加える
     Flow { from: LocalId, to: LocalId },
-    /// `from`の一部の、`content`の値を取り出して、`to`に加える
+    /// `from`の一部の、`content`の値を取り出して、`to`に加える。`is_borrowed`は、`from`が参照で、
+    /// 取り出した値の代わりに、値がある場所の参照を加えるか
     Take {
         from: LocalId,
         to: LocalId,
         content: Content,
+        is_borrowed: bool,
     },
+    /// `from`を中に入れた値が持つ参照を、`to`に加える
+    Wrap { from: LocalId, to: LocalId },
     /// `to`に新しい値を入れる。`is_new`は、変数の宣言かどうか
     Assign {
         from: Option<LocalId>,
@@ -234,6 +260,10 @@ struct Body<'t> {
     blocks: Vec<Block<'t>>,
     /// 最初から変数に入っているもの
     outside: Vec<(LocalId, LoanId, Hold)>,
+    /// 仮引数
+    params: Vec<LocalId>,
+    /// トレイトの関数を実装する場合は、`Named::name`のような、トレイトの関数の名前
+    implements: Option<String>,
 }
 
 impl Place {
@@ -273,6 +303,18 @@ impl Place {
     fn is_shared(&self) -> bool {
         self.path.contains(&Segment::Target(RefKind::Shared))
     }
+
+    /// 変数に入っている参照をたどる部分と、その先にある値の中をたどる部分
+    fn split(&self) -> (&[Segment], &[Segment]) {
+        let mut path = self.path.iter();
+        let count = path.position(|segment| !matches!(segment, Segment::Target(_)));
+        self.path.split_at(count.unwrap_or(self.path.len()))
+    }
+
+    /// フィールドなど、値の中にある場所か。変数に入っている参照の先の、値の全体は含まない
+    fn is_part(&self) -> bool {
+        !self.split().1.is_empty()
+    }
 }
 
 impl Body<'_> {
@@ -290,14 +332,32 @@ pub fn check_borrows(p: &Program, func: &Function) {
     check_body(p, func, false);
 }
 
-/// 関数かクロージャの本体を調べる。クロージャの場合は、外側の変数の使い方を返す
-fn check_body(p: &Program, func: &Function, is_closure: bool) -> Vec<Effect<Rc<RefCell<Object>>>> {
+/// クロージャの本体を調べて分かったこと
+#[derive(Clone, Debug, Default)]
+struct Checked {
+    /// 外側の変数の使い方
+    effects: Vec<Effect<Rc<RefCell<Object>>>>,
+    /// 参照の先にある場所への参照を返す、仮引数の番号
+    returned: Vec<usize>,
+}
+
+/// 関数かクロージャの本体を調べる
+fn check_body(p: &Program, func: &Function, is_closure: bool) -> Checked {
     let body = lower(p, func, is_closure);
-    let (problems, effects) = solve(&body);
+    let Solution {
+        problems,
+        effects,
+        returned,
+    } = solve(&body);
     report(p, &body, problems);
     let variable = |local: &LocalId| match &body.locals[*local] {
         Local::Captured(obj) => Rc::clone(obj),
         _ => unreachable!("not a captured variable"),
     };
-    effects.iter().map(|effect| effect.map(variable)).collect()
+    let params = body.params.iter().enumerate();
+    let returned = params.filter(|(_, param)| returned.contains(param));
+    Checked {
+        effects: effects.iter().map(|effect| effect.map(variable)).collect(),
+        returned: returned.map(|(i, _)| i).collect(),
+    }
 }

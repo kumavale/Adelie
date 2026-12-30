@@ -276,7 +276,7 @@ fn usage() {
     check_main("T[2];", &["index out of bounds"]);
     check_main("P.y;", &["`y`"]);
     check(
-        "const A: i32 = 1; fn f() -> &i32 { &A } fn main() { f(); }",
+        "const A: i32 = 1; fn f() -> &i32 { &(A + 1) } fn main() { f(); }",
         &["cannot return a reference to a temporary value"],
     );
 }

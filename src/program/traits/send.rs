@@ -3,6 +3,7 @@
 //! `Send`を実装している型の値は、複数のスレッドで同時に読んだり、別のスレッドに渡したりできる。
 //! 言語に組み込まれている型と、フィールドの全てが`Send`の構造体や`enum`は、自動的に`Send`になる
 
+use crate::analysis::borrow::may_hold_reference;
 use crate::program::Program;
 use crate::program::class::ClassKind;
 use crate::program::dll::Dll;
@@ -106,6 +107,20 @@ pub fn suggest_sent(expect: &Type, actual: &Type) -> Option<String> {
     })
 }
 
+/// `ty`型が、`+ Send`のないクロージャか`dyn`型の場合の、エラーに表示する値の種類と、説明
+pub fn describe_unsent(ty: &Type) -> Option<(&'static str, String)> {
+    match ty {
+        Type::Dyn(_) => Some((
+            "a `dyn` value without `+ Send`",
+            format!(
+                "write the type as `{ty} + Send`, so that only the values that can be used on other threads can be stored"
+            ),
+        )),
+        ty => suggest_sent(&into_sent(ty.clone()), ty)
+            .map(|help| ("a closure without `+ Send`", help)),
+    }
+}
+
 /// `Vec`の値を1つずつ取り出すイテレータ。元の`Vec`を参照していることがある
 pub fn is_iterator(ty: &Type) -> bool {
     matches!(
@@ -143,7 +158,7 @@ impl Program<'_> {
             .filter(|im| !im.is_automatic())
             .find_map(|im| Some((im, im.matches(&actual, &of_trait, true)?)));
         if let Some((im, args)) = found {
-            return im.bounds.iter().find_map(|bound| {
+            let local = im.bounds.iter().find_map(|bound| {
                 let ty = substitute(&bound.ty, &args).get_type();
                 if bound.of_trait.is_type(&of_trait) {
                     self.find_local_within(&ty, visited)
@@ -152,6 +167,8 @@ impl Program<'_> {
                     found.is_err().then_some(ty)
                 }
             });
+            let find = || self.find_referring(ty, false);
+            return local.or_else(|| (!is_std(&im.scope)).then(find).flatten());
         }
         let mut find = |types: &[RRType]| {
             types
@@ -188,7 +205,9 @@ impl Program<'_> {
                 let types = fields.iter().map(|field| field.borrow().ty.clone());
                 find(&types.collect::<Vec<_>>())
             }
-            Type::Fn(FnKind::Local, ..)
+            Type::Dyn(of) if of.kind == FnKind::Send => None,
+            Type::Dyn(_)
+            | Type::Fn(FnKind::Local, ..)
             | Type::Action(FnKind::Local, _)
             | Type::Ptr(..)
             | Type::Param(_)
@@ -208,6 +227,53 @@ impl Program<'_> {
             | Type::Unknown
             | Type::RRIdent(_) => None,
         }
+    }
+
+    /// `ty`に、参照を持つことができる型が含まれる場合は、その型。参照の先の値は、別のスレッドが使っている間に、
+    /// 変わったり、なくなったりすることがあるので、プログラムに`impl Send`を書いても、別のスレッドでは使えない。
+    /// `skips_param`は、何になるのか分からない型引数を、調べないかどうか
+    pub fn find_referring(&self, ty: &Type, skips_param: bool) -> Option<Type> {
+        let of_trait = StdTrait::Send.ty();
+        // 調べる型と、標準ライブラリの型の中だけで使う値かどうか
+        let (mut visited, mut rest) = (vec![], vec![(ty.clone(), false)]);
+        while let Some(found) = rest.pop() {
+            if visited.contains(&found) {
+                continue;
+            }
+            let (ty, is_hidden) = found.clone();
+            match &ty {
+                Type::Ptr(..) | Type::Fn(FnKind::Local, ..) | Type::Action(FnKind::Local, _) => {
+                    return Some(ty);
+                }
+                Type::Dyn(of) if of.kind == FnKind::Local => return Some(ty),
+                Type::Param(_) if skips_param => continue,
+                Type::Param(_) if self.find_bounds(&ty, &of_trait, true).is_empty() => {
+                    return Some(ty);
+                }
+                Type::Fn(..) | Type::Action(..) | Type::Closure(..) | Type::Dyn(_) => continue,
+                _ if is_iterator(&ty) => return Some(ty),
+                _ if !is_hidden && may_hold_reference(self, &ty) => return Some(ty),
+                _ if visited.len() == MAX_TYPES || ty.is_too_large() => return Some(ty),
+                _ => (),
+            }
+            let contents = ty.contents().into_iter().map(RRType::get_type);
+            rest.extend(contents.map(|ty| (ty, is_hidden)));
+            let actual = RRType::new(ty.clone());
+            // 標準ライブラリの型の`impl Send`は、型引数の他には、参照を持たないことを確認している
+            let is_checked = self.impls_of(&of_trait).any(|im| {
+                let is_own = !im.is_automatic() && is_std(&im.scope);
+                is_own && im.matches(&actual, &of_trait, true).is_some()
+            });
+            if let Type::Class(_, None, path, ..) = &ty
+                && !is_checked
+            {
+                let fields = self.struct_fields(&ty).unwrap_or_default();
+                let fields = fields.iter().map(|field| field.borrow().ty.get_type());
+                rest.extend(fields.map(|ty| (ty, is_std(path))));
+            }
+            visited.push(found);
+        }
+        None
     }
 
     /// 複数のスレッドで同時に使える、.NETの型か。型引数は調べない
@@ -230,7 +296,7 @@ impl Program<'_> {
         let local = self.find_local(ty)?;
         Some(match &local {
             Type::Param(_) => format!("add a bound to the generic parameter: `{local}: Send`"),
-            Type::Fn(..) => suggest_sent(&into_sent(local.clone()), &local)?,
+            Type::Fn(..) | Type::Dyn(_) => describe_unsent(&local)?.1,
             Type::Ptr(..) => "pass the value instead of the reference".to_string(),
             ty if is_iterator(ty) => {
                 "the iterator may refer to a `Vec` of this thread. Use `.collect()` to pass the items"

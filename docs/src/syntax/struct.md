@@ -140,7 +140,7 @@ Constants related to the type can also be written in `impl`. See [Constants](var
 
 - After assigning the value of a struct to another variable, the original variable cannot be used. See [Ownership and references](ownership.md) for the details.
 - To compare structs with `==`, calculate with `+`, or show them with `println!`, implement the [standard traits](standard-trait.md).
-- A field cannot directly contain a value of the same type as the struct itself, because its size could not be determined. It can contain it in a `Vec<T>`.
+- The type of a field cannot be the same as the struct itself, because a value could never be created. Use `Option<T>`, `Vec<T>` and so on to contain other values of the same type.
 - To decide the types of the fields later, use [generics](generics.md).
 - To define methods that several types have in common, use [traits](trait.md).
 

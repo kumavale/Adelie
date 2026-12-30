@@ -209,9 +209,9 @@ impl TcpStream {
     /// Sends all of `bytes`.
     ///
     /// If it fails, the connection is closed, because it is not known how much was sent.
-    pub fn write_bytes(&mut self, bytes: &Vec<u8>) -> Result<(), Error> {
+    pub fn write_bytes(&mut self, bytes: &[u8]) -> Result<(), Error> {
         let socket = self.socket.raw;
-        let bytes = bytes.ToArray();
+        let bytes = bytes.copy().ToArray();
         let deadline = deadline(self.timeout);
         let result = run(|| {
             let mut sent = 0;
@@ -332,9 +332,9 @@ impl UdpSocket {
     pub fn set_timeout(&mut self, timeout: Option<Duration>) { self.timeout = timeout; }
 
     /// Sends `bytes` to `address` as one unit.
-    pub fn send_to(&self, bytes: &Vec<u8>, address: string) -> Result<(), Error> {
+    pub fn send_to(&self, bytes: &[u8], address: string) -> Result<(), Error> {
         let socket = self.socket.raw;
-        let bytes = bytes.ToArray();
+        let bytes = bytes.copy().ToArray();
         try_each(address, CancellationToken::get_None(), |address| { socket.SendTo(&bytes, address); })
     }
 

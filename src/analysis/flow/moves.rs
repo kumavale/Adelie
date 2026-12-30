@@ -357,7 +357,12 @@ pub fn moves_from_place(p: &Program, ty: &Type) -> bool {
         _ if p.is_copy(ty) => false,
         Type::Class(ClassKind::Struct, None, ..) => true,
         // 型引数は、どの型になるか分からない
-        Type::Vec(_) | Type::Array(..) | Type::Box(_) | Type::Owned(_) | Type::Param(_) => true,
+        Type::Vec(_)
+        | Type::Array(..)
+        | Type::Box(_)
+        | Type::Owned(_)
+        | Type::Dyn(_)
+        | Type::Param(_) => true,
         Type::Tuple(types) => types.iter().any(|ty| moves_from_place(p, &ty.get_type())),
         _ => false,
     }

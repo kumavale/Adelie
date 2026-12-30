@@ -7,11 +7,12 @@
 //!     `<` Type ( `,` Type ) * `,` ? `>`
 //! Type :
 //!     TypeNoBounds
-//!   | FunctionType `+` `Send`
+//!   | ( FunctionType | DynType ) `+` `Send`
 //! TypeNoBounds :
 //!     TYPES
 //!   | ReferenceType
 //!   | FunctionType
+//!   | DynType
 //!   | ArrayType
 //!   | TupleType
 //! TupleType :
@@ -22,6 +23,8 @@
 //!     `&` TypeNoBounds
 //! FunctionType :
 //!     `fn` `(` ( FunctionTypeParam ( `,` FunctionTypeParam ) * `,` ? ) ? `)` FunctionReturnType ?
+//! DynType :
+//!     `dyn` SimplePath TraitArguments ?
 //! FunctionTypeParam :
 //!     ( IDENTIFIER `:` ) ? Type
 //! ```
@@ -30,8 +33,10 @@ use crate::error::{Location, e0000, e0002, e0008};
 use crate::program::assoc::{AssocType, assoc_name};
 use crate::program::class::{Impl, ImplKind};
 use crate::program::resolve::named_type::NamedType;
-use crate::program::types::{FnKind, MAX_FN_PARAMS, MAX_TUPLE_LEN, RRType, RefKind, Type};
-use crate::standard::is_std;
+use crate::program::types::{
+    FnKind, MAX_FN_PARAMS, MAX_TUPLE_LEN, MUT_REF_USAGE, RRType, RefKind, Type,
+};
+use crate::standard::{SLICE, SLICE_MODULE, STD_MODULE, is_std};
 use crate::syntax::ast::Path;
 use crate::syntax::keyword::Keyword;
 use crate::syntax::parser::Parser;
@@ -54,28 +59,42 @@ impl<'a> Parser<'a> {
             return Some(ty);
         }
         let (kind, inner) = match ty.get_type() {
-            Type::Ptr(kind, inner) => (Some(kind), inner.get_type()),
-            ty => (None, ty),
+            Type::Ptr(kind, inner) => (Some(kind), inner),
+            _ => (None, ty.clone()),
         };
-        let Type::Fn(_, params, rettype) = inner else {
-            return Some(ty);
+        // 名前で指定した型は、まだトレイトの名前が分からない。中の型を先に解析しているので、最後のものになる
+        let is_dyn = (self.named_types.last())
+            .is_some_and(|found| found.dyn_kind.is_some() && found.ty.is_same(&inner));
+        let sent = match inner.get_type() {
+            Type::Fn(_, params, rettype) => RRType::new(Type::Fn(FnKind::Send, params, rettype)),
+            _ if is_dyn => inner,
+            _ => return Some(ty),
         };
         self.bump();
         let bound_idx = self.idx;
         let bound = self.parse_path();
         let at = self.at(bound_idx..self.idx);
+        let (name, example) = if is_dyn {
+            ("`dyn` type", "dyn Trait")
+        } else {
+            ("function type", "fn(..)")
+        };
         if !matches!(&bound.segments[..], [name] if name == "Send") {
-            e0000(at, "only `Send` can be added to a function type");
+            e0000(at, &format!("only `Send` can be added to a {name}"));
+            if is_dyn {
+                at.help("define a trait that has both as supertraits: `trait Both: A + B {}`");
+            }
         } else if let Some(kind) = kind {
-            e0000(
-                self.at(begin..self.idx),
-                "`+ Send` cannot be written after a reference",
-            );
-            self.at(begin..self.idx).help(&format!(
-                "enclose the function type in parentheses: `{kind}(fn(..) + Send)`"
+            let at = self.at(begin..self.idx);
+            e0000(at, "`+ Send` cannot be written after a reference");
+            at.help(&format!(
+                "enclose the {name} in parentheses: `{kind}({example} + Send)`"
             ));
         }
-        Some(RRType::new(Type::Fn(FnKind::Send, params, rettype)))
+        if is_dyn && let Some(found) = self.named_types.last_mut() {
+            found.dyn_kind = Some(FnKind::Send);
+        }
+        Some(sent)
     }
 
     /// `()`があれば読み進める
@@ -113,13 +132,20 @@ impl<'a> Parser<'a> {
         }
     }
 
+    /// `&`の後ろ
+    fn reference_type(&mut self) -> Option<RRType> {
+        let kind = self.parse_ref_kind();
+        if self.eat(TokenKind::OpenDelim(Delimiter::Bracket)) {
+            return self.nested(|this| this.parse_array_type(Some(kind)));
+        }
+        Some(RRType::new(Type::Ptr(kind, self.type_no_bounds()?)))
+    }
+
     fn parse_type(&mut self) -> Option<RRType> {
         if self.eat(TokenKind::And) {
-            let kind = self.parse_ref_kind();
-            Some(RRType::new(Type::Ptr(kind, self.type_no_bounds()?)))
+            self.reference_type()
         } else if self.eat(TokenKind::AndAnd) {
-            let kind = self.parse_ref_kind();
-            let inner = RRType::new(Type::Ptr(kind, self.type_no_bounds()?));
+            let inner = self.reference_type()?;
             Some(RRType::new(Type::Ptr(RefKind::Shared, inner)))
         } else if let TokenKind::Type(ty) = self.token_kind() {
             self.bump();
@@ -129,7 +155,7 @@ impl<'a> Parser<'a> {
         } else if self.eat(TokenKind::OpenDelim(Delimiter::Parenthesis)) {
             self.parse_tuple_type()
         } else if self.eat(TokenKind::OpenDelim(Delimiter::Bracket)) {
-            self.parse_array_type()
+            self.parse_array_type(None)
         } else if self.eat_keyword(Keyword::SelfUpper) {
             let self_ty = self.self_type()?.self_ty.clone();
             Some(if self.eat(TokenKind::PathSep) {
@@ -139,6 +165,8 @@ impl<'a> Parser<'a> {
             })
         } else if self.eat_keyword(Keyword::Fn) {
             self.parse_fn_type()
+        } else if self.eat_keyword(Keyword::Dyn) {
+            self.parse_dyn_type()
         } else if matches!(self.token_kind(), TokenKind::Identifier(name) if name == "_") {
             self.bump();
             if !self.allow_placeholder {
@@ -208,11 +236,10 @@ impl<'a> Parser<'a> {
             let ty = self.any_type()?;
             let type_end = self.idx;
             has_comma = self.eat(TokenKind::Comma);
-            if matches!(ty.get_type(), Type::Ptr(..)) && (has_comma || !types.is_empty()) {
-                e0000(
-                    self.at(type_idx..type_end),
-                    "cannot store a reference in a tuple",
-                );
+            if ty.get_type().is_mut_ref() && (has_comma || !types.is_empty()) {
+                let at = self.at(type_idx..type_end);
+                e0000(at, "cannot store a `&mut` reference in a tuple");
+                at.help(MUT_REF_USAGE);
             }
             types.push(ty);
             if !has_comma && !self.check(TokenKind::CloseDelim(Delimiter::Parenthesis)) {
@@ -240,15 +267,12 @@ impl<'a> Parser<'a> {
         }
     }
 
-    /// `[T; 3]`の、`[`より後ろ
-    fn parse_array_type(&mut self) -> Option<RRType> {
+    /// `[T; 3]`か`[T]`の、`[`より後ろ。`&`の後ろの場合は、`reference`は参照の種類
+    fn parse_array_type(&mut self, reference: Option<RefKind>) -> Option<RRType> {
         let begin = self.idx - 1;
         let ty = self.any_type()?;
         if self.eat(TokenKind::CloseDelim(Delimiter::Bracket)) {
-            let at = self.at(begin..self.idx);
-            e0000(at, "slices are not supported yet");
-            at.help("use an array such as `[i32; 3]`, or `Vec<i32>`");
-            return Some(RRType::new(Type::Vec(ty)));
+            return Some(self.slice_type(reference, ty, begin));
         }
         self.expect(TokenKind::Semi);
         let is_any = is_std(&self.current_mod)
@@ -260,7 +284,46 @@ impl<'a> Parser<'a> {
         } else {
             Some(self.parse_array_len())
         };
-        Some(RRType::new(Type::Array(ty, len)))
+        let ty = RRType::new(Type::Array(ty, len));
+        Some(match reference {
+            Some(kind) => RRType::new(Type::Ptr(kind, ty)),
+            None => ty,
+        })
+    }
+
+    /// `&[T]`。`ty`は`T`で、`begin`は`[`の位置
+    fn slice_type(&mut self, reference: Option<RefKind>, ty: RRType, begin: usize) -> RRType {
+        let at = self.at(begin..self.idx);
+        match reference {
+            Some(RefKind::Shared) if ty.get_type().is_mut_ref() => {
+                e0000(at, "cannot store a `&mut` reference in a slice");
+                at.help(MUT_REF_USAGE);
+            }
+            Some(RefKind::Shared) => {
+                let path = if is_std(&self.current_mod) {
+                    // 標準ライブラリの型は、書いたモジュールごとに読み込む
+                    let segments = ["crate", SLICE_MODULE, SLICE];
+                    self.path(segments.map(str::to_string).to_vec())
+                } else {
+                    // `std`という名前のモジュールを宣言していても、標準ライブラリの型を探す
+                    Path {
+                        scope: vec![STD_MODULE.to_string(), SLICE_MODULE.to_string()],
+                        ..self.path(vec![SLICE.to_string()])
+                    }
+                };
+                return self.named_type(path, vec![ty], false, &self.tokens[begin..self.idx]);
+            }
+            Some(RefKind::Mut) => {
+                e0000(at, "a slice cannot be changed, so there is no `&mut [T]`");
+                at.help("use `&mut Vec<T>` to change the elements");
+            }
+            None => {
+                e0000(at, "a slice can be used only as a reference");
+                at.help("write `&[T]` to refer to elements, `[T; 3]` for an array, or `Vec<T>`");
+            }
+        }
+        let ty = RRType::new(Type::Vec(ty));
+        reference.map_or(ty.clone(), |kind| RRType::new(Type::Ptr(kind, ty)))
     }
 
     /// 型引数`param`の、`name`という名前の関連型。`begin`は、`param`の位置
@@ -386,12 +449,12 @@ impl<'a> Parser<'a> {
             }
             let param_idx = self.idx;
             let param = self.any_type()?;
-            if let Type::Ptr(_, ty) = param.get_type()
-                && matches!(ty.get_type(), Type::Ptr(..))
+            if let Type::Ptr(RefKind::Mut, ty) = param.get_type()
+                && ty.get_type().is_mut_ref()
             {
                 e0000(
                     self.at(param_idx..self.idx),
-                    "function values with a reference to a reference are not supported yet",
+                    "function values with `&mut &mut` are not supported yet",
                 );
             }
             params.push(param);
@@ -561,6 +624,7 @@ impl<'a> Parser<'a> {
             args,
             assoc: vec![],
             is_inferred,
+            dyn_kind: None,
             token,
         });
         ty

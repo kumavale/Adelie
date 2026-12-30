@@ -124,8 +124,8 @@ use crate::program::class::ImplKind;
 use crate::program::types::{Float, Numeric, RRType, RefKind, Type};
 use crate::snippet::{macro_args, position, source_text};
 use crate::syntax::ast::{
-    Args, BUILTINS, BinaryOpKind, Builtin, FieldName, FormatKind, FormatSpec, Node, NodeKind, Path,
-    ShortCircuitOpKind, UnaryOpKind,
+    Args, BUILTINS, BinaryOpKind, Builtin, FieldName, FormatKind, FormatSpec, INDEX_FROM_METHOD,
+    INDEX_RANGE_METHOD, Node, NodeKind, Path, ShortCircuitOpKind, UnaryOpKind,
 };
 use crate::syntax::builder::{
     new_array_node, new_array_ref_node, new_binary_op_node, new_block_node, new_bool_node,
@@ -150,6 +150,22 @@ impl<'a> Parser<'a> {
                 this.parse_lambda_expr(false)
             } else {
                 this.parse_assign()
+            }
+        })
+    }
+
+    /// 式。`v[a..<b]`の`a`のように、後ろに範囲の記号がある場合は、その前まで
+    fn parse_expr_before_range(&mut self) -> Node<'a> {
+        if self.check(TokenKind::Or) || self.check(TokenKind::OrOr) {
+            return self.parse_expr();
+        }
+        self.nested(|this| {
+            let begin = this.idx;
+            let node = this.parse_logical_or();
+            if this.is_range_operator() {
+                node
+            } else {
+                this.parse_assign_rest(begin, node)
             }
         })
     }
@@ -311,10 +327,12 @@ impl<'a> Parser<'a> {
         let kind = match self.token_kind() {
             TokenKind::Minus => UnaryOpKind::Neg,
             TokenKind::Not => UnaryOpKind::Not,
-            TokenKind::And => UnaryOpKind::Ref(RefKind::Shared),
+            TokenKind::And | TokenKind::AndAnd => UnaryOpKind::Ref(RefKind::Shared),
             TokenKind::Star => UnaryOpKind::Deref,
             _ => return self.parse_postfix(),
         };
+        // `&&x`は、`&(&x)`と同じ
+        let is_double = self.check(TokenKind::AndAnd);
         self.bump();
         let kind = match kind {
             UnaryOpKind::Ref(_) => UnaryOpKind::Ref(self.parse_ref_kind()),
@@ -322,6 +340,19 @@ impl<'a> Parser<'a> {
         };
         let expr = self.nested(Self::parse_unary);
         let token = &self.tokens[begin..self.idx];
+        if kind == UnaryOpKind::Ref(RefKind::Mut) && expr.is_range_index() {
+            let at = self.at(begin..self.idx);
+            e0000(
+                at,
+                "a slice cannot be changed, so there is no `&mut` reference to it",
+            );
+            at.help("use `&mut v` and the indexes to change the values");
+            return new_empty_node();
+        }
+        if is_double {
+            let inner = new_unary_op_node(kind, expr, token);
+            return new_unary_op_node(UnaryOpKind::Ref(RefKind::Shared), inner, token);
+        }
         match expr.kind {
             // `i32`などの最小値を表せるように、負のリテラルとして扱う
             NodeKind::Integer { ty, num }
@@ -379,9 +410,7 @@ impl<'a> Parser<'a> {
                     new_field_node(node, ident, &self.tokens[name_idx..self.idx])
                 }
             } else if self.eat(TokenKind::OpenDelim(Delimiter::Bracket)) {
-                let idx = self.with_struct_expr(true, Self::parse_expr);
-                self.expect(TokenKind::CloseDelim(Delimiter::Bracket));
-                new_array_ref_node(node, idx, &self.tokens[begin..self.idx])
+                self.with_struct_expr(true, |this| this.parse_index(node, begin))
             } else if self.eat(TokenKind::OpenDelim(Delimiter::Parenthesis)) {
                 let args = self.parse_args();
                 let path = match &node.kind {
@@ -400,6 +429,42 @@ impl<'a> Parser<'a> {
             };
             self.grow();
         }
+    }
+
+    /// `node`の後ろの、`[1]`や`[1..<3]`の、`[`より後ろ。`begin`は`[`の位置
+    fn parse_index(&mut self, node: Node<'a>, begin: usize) -> Node<'a> {
+        let start = if self.is_range_operator() {
+            None
+        } else {
+            let idx = self.parse_expr_before_range();
+            if !self.is_range_operator() {
+                self.expect(TokenKind::CloseDelim(Delimiter::Bracket));
+                return new_array_ref_node(node, idx, &self.tokens[begin..self.idx]);
+            }
+            Some(idx)
+        };
+        let operator = self.idx;
+        self.bump();
+        if self.check(TokenKind::CloseDelim(Delimiter::Bracket)) {
+            self.bump();
+            let token = &self.tokens[begin..self.idx];
+            if self.tokens[operator].kind != TokenKind::DotDot {
+                let at = self.at(operator..=operator);
+                e0000(at, "the end of the range is missing");
+                at.help("write `..` for the values until the last one");
+            }
+            let start = start.unwrap_or_else(|| new_num_node(Numeric::I32, 0, token));
+            let name = INDEX_FROM_METHOD.to_string();
+            return new_method_call_node(node, name, None, vec![start].into(), &[], token);
+        }
+        let is_inclusive = self.is_inclusive_range(operator);
+        let end = self.parse_logical_or();
+        self.expect(TokenKind::CloseDelim(Delimiter::Bracket));
+        let token = &self.tokens[begin..self.idx];
+        let start = start.unwrap_or_else(|| new_num_node(Numeric::I32, 0, token));
+        let args = vec![start, end, new_bool_node(is_inclusive, token)];
+        let name = INDEX_RANGE_METHOD.to_string();
+        new_method_call_node(node, name, None, args.into(), &[], token)
     }
 
     /// 開き括弧より後ろの、`,`で区切られた引数の並び

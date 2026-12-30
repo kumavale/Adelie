@@ -272,22 +272,14 @@ fn iterator_methods() {
             one,
         ],
     );
+    // 要素が`Copy`ではない場合は、要素への参照になる
     check_main(
-        "let mut v = Vec::new(); v.push(S {}); v.iter();",
-        &[
-            "cannot use `iter` for `Vec<S>`",
-            "`S` does not implement `Copy`",
-            "help:",
-            "`for x in &v`",
-            "`v.into_iter()`",
-            "`v.clone().into_iter()`",
-            "test.ad:2:41\n",
-            one,
-        ],
+        "let mut v = Vec::new(); v.push(S {}); for x in v.iter() { let _s: S = x; }",
+        &["expected `S`, found `&S`", one],
     );
     check(
-        "fn f<T>(v: Vec<T>) { v.iter(); } fn main() {}",
-        &["`T` does not implement `Copy`"],
+        "fn f<T>(v: &Vec<T>) -> Option<T> { v.iter().next() } fn main() {}",
+        &["expected `Option<T>`, found `Option<&T>`"],
     );
     // 要素の型は、`Vec`や配列の型で決まる。違う型を書くと、メモリの内容を別の型の値として扱うことになる
     for receiver in ["[1, 2]", "Vec::<i32>::new()"] {

@@ -86,11 +86,12 @@ pub enum Access {
     Value,
     /// 値を積むが、比較や表示に使うだけなので、移動しない。コード生成だけで使う
     Read,
-    /// メソッドやフィールドの前にある式。値型の場合は、値ではなくアドレスを使う
+    /// メソッドやフィールドの前にある式。値型の場合は、値ではなくアドレスを使う。
+    /// `&T`と`&mut T`の場合は、参照先のアドレスを使う
     Receiver,
     /// `&`の後ろにある式。型に関わらず、アドレスを使う
     Address,
-    /// トレイトのメソッドの前にある式。参照の場合はそのまま使い、それ以外の場合はアドレスを使う
+    /// トレイトのメソッドの前にある式。参照の場合は参照先の、それ以外の場合は式の値のアドレスを使う
     Reference,
 }
 
@@ -100,15 +101,29 @@ pub const CONSTRUCTOR: &str = ".ctor";
 /// `x[i]`で呼び出す、標準ライブラリの型の関数。参照を返す
 pub const INDEX_METHOD: &str = "index";
 
+/// `x[a..<b]`と`x[a..<=b]`で呼び出す、標準ライブラリの型の関数
+pub const INDEX_RANGE_METHOD: &str = "index_range";
+
+/// `x[a..]`で呼び出す、標準ライブラリの型の関数
+pub const INDEX_FROM_METHOD: &str = "index_from";
+
 impl Access {
-    /// `ty`型の式の場合に、値ではなくアドレスを使うか
+    /// `ty`型の式の場合に、値ではなくアドレスを使うか。`&T`はILでは普通の値なので、参照先のアドレスを得るために、
+    /// `&T`が入っている場所のアドレスを使う
     pub fn needs_address(self, ty: &Type) -> bool {
         match self {
             Access::Value | Access::Read => false,
-            Access::Receiver => ty.may_be_valuetype(),
+            Access::Receiver => {
+                ty.may_be_valuetype() || matches!(ty, Type::Ptr(RefKind::Shared, _))
+            }
             Access::Address => *ty != Type::Never,
-            Access::Reference => !matches!(ty, Type::Never | Type::Ptr(..)),
+            Access::Reference => !matches!(ty, Type::Never | Type::Ptr(RefKind::Mut, _)),
         }
+    }
+
+    /// 参照を返す式の場合に、参照先のアドレスを使うか
+    pub fn uses_target(self) -> bool {
+        matches!(self, Access::Receiver | Access::Reference)
     }
 }
 
@@ -203,7 +218,9 @@ impl<'a> Node<'a> {
             | NodeKind::Assign { lhs: l, rhs: r }
             | NodeKind::BinaryOp { lhs: l, rhs: r, .. }
             | NodeKind::ShortCircuitOp { lhs: l, rhs: r, .. } => vec![l, r],
-            NodeKind::If { cond, then, els } => {
+            NodeKind::If {
+                cond, then, els, ..
+            } => {
                 let els = els.iter_mut().map(|node| &mut **node);
                 [&mut **cond, &mut **then].into_iter().chain(els).collect()
             }
@@ -243,6 +260,16 @@ impl<'a> Node<'a> {
         )
     }
 
+    /// 値の代わりに、参照先のアドレスが入っている変数か
+    pub fn holds_address(&self) -> bool {
+        matches!(&self.kind, NodeKind::Variable { obj } if obj.borrow().holds_address())
+    }
+
+    /// 変更できない変数か。`&T`型の場合は、変数を使い終わるまで、参照先のアドレスも変わらない
+    pub fn is_fixed_variable(&self) -> bool {
+        matches!(&self.kind, NodeKind::Variable { obj } if !obj.borrow().is_mutable())
+    }
+
     /// `map[&key]`の場合は、同じ意味の`*map.index(&key)`を返す。型が決まった後に使う
     pub fn index_call(&self) -> Option<Self> {
         let NodeKind::ArrayRef { expr, idx, callee } = &self.kind else {
@@ -262,6 +289,51 @@ impl<'a> Node<'a> {
             token: self.token,
         };
         Some(new_unary_op_node(UnaryOpKind::Deref, call, self.token))
+    }
+
+    /// `v[1..<3]`か。構文解析で、関数の呼び出しに置き換えている
+    pub fn is_range_index(&self) -> bool {
+        matches!(&self.kind, NodeKind::Method { ident, .. }
+            if [INDEX_RANGE_METHOD, INDEX_FROM_METHOD].contains(&ident.as_str()))
+    }
+
+    /// `v[1..<3]`の値が、スライスになるか。`string`の場合は、新しい`string`になる。型が決まった後に使う
+    pub fn is_slicing(&self) -> bool {
+        self.is_range_index()
+            && matches!(&self.kind, NodeKind::Method { callee, .. } if callee.borrow().as_ref()
+                .is_some_and(|callee| callee.result_type().get_type().slice_item().is_some()))
+    }
+
+    /// `&v[1..<3]`の場合は、同じ意味の`v[1..<3]`。スライスは参照を表す値なので、`&`があっても、さらに参照にはしない。
+    /// 型が決まった後に使う
+    pub fn sliced(&self) -> Option<&Self> {
+        match &self.kind {
+            NodeKind::UnaryOp {
+                kind: UnaryOpKind::Ref(_),
+                expr,
+            } if expr.is_slicing() => Some(expr),
+            _ => None,
+        }
+    }
+
+    /// `[1, 2]`のように、いつ計算しても同じ値になり、`Drop`も必要ない式か。参照を、値がなくなった後でも使える
+    pub fn is_literal(&self) -> bool {
+        match &self.kind {
+            NodeKind::Integer { .. } | NodeKind::Float { .. } | NodeKind::String { .. } => true,
+            NodeKind::Path { value, .. } => match value.borrow().as_ref() {
+                Some(PathValue::Constant(constant)) => !constant.is_aggregate(),
+                value => matches!(value, Some(PathValue::Variant(..))),
+            },
+            NodeKind::Array { items, .. } | NodeKind::Tuple { items } => {
+                items.iter().all(Self::is_literal)
+            }
+            NodeKind::Repeat { value: expr, .. }
+            | NodeKind::UnaryOp {
+                kind: UnaryOpKind::Neg | UnaryOpKind::Not | UnaryOpKind::Ref(RefKind::Shared),
+                expr,
+            } => expr.is_literal(),
+            _ => false,
+        }
     }
 
     /// 式の途中の値を、コンパイラが作った変数に入れる文か。
@@ -516,12 +588,16 @@ pub enum NodeKind<'a> {
         cond: Box<Node<'a>>,
         then: Box<Node<'a>>,
         els: Option<Box<Node<'a>>>,
+        /// 分岐の値を、それぞれ`dyn Shape`に変換する場合は、`dyn Shape`を含む型。型検査で決まる
+        result: RRType,
     },
     Match {
         kind: MatchKind,
         expr: Box<Node<'a>>,
         /// `expr`の型。型検査で決まる
         ty: RRType,
+        /// `If`の`result`と同じ
+        result: RRType,
         arms: Vec<Arm<'a>>,
     },
     While {

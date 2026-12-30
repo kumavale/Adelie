@@ -289,6 +289,8 @@ You do not need to implement it, because it is determined by the types that a ty
 | Structs, enums, tuples, `Vec<T>`, `Box<T>` and so on | If all of the types that they contain are `Send` |
 | `fn()`                                               | No                                               |
 | `fn() + Send`                                        | Yes                                              |
+| `dyn Shape`                                          | No                                               |
+| `dyn Shape + Send`                                   | Yes                                              |
 | Classes of .NET libraries                            | Only the ones that are known to be safe          |
 
 The .NET classes that are `Send` are `Regex`, `HttpClient`, `Uri`, `Version`, exceptions and so on, and the ones in `System::Threading`, `System::Collections::Concurrent` and `System::Collections::Immutable`. Create the other ones in the closure that uses them.
@@ -325,6 +327,8 @@ fn main() {
     thread::spawn(|| { log.text.Append("a"); }).join().unwrap();
 }
 ```
+
+`Send` cannot be implemented for a type that contains a reference, or a closure or a `dyn` value without `+ Send`, because the value that they refer to may no longer exist when the other thread uses it.
 
 > The compiler cannot check whether such an `impl` is correct. If several threads use the value at the same time, the result is not predictable. Implement it only when there is no other way.
 
@@ -439,7 +443,7 @@ fn main() {
 If you write a standard trait as a [bound](trait.md#trait-bounds), you can use operators, `println!` and so on with values of type `T`.
 
 ```rust
-fn largest<T: Ord + Copy>(items: &Vec<T>) -> T {
+fn largest<T: Ord + Copy>(items: &[T]) -> T {
     let mut result = items[0];
     for item in items {
         if *item > result { result = *item; }
@@ -473,7 +477,7 @@ struct Money { yen: i32 }
 impl Add for Money {
     fn add(self, other: Money) -> Money { Money { yen: self.yen + other.yen } }
 }
-fn sum<T: Add + Default + Copy>(items: &Vec<T>) -> T {
+fn sum<T: Add + Default + Copy>(items: &[T]) -> T {
     let mut total = T::default();
     for item in items {
         total += *item;

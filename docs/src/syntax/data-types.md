@@ -424,6 +424,15 @@ assert_eq!(line.find("="), Some(5));
 assert_eq!(line.replace("Taro", "Hanako").trim(), "name = Hanako");
 ```
 
+A part of a string can be taken out with a range of positions. The result is a new string. If the range is out of range, it `panic!`s.
+
+```rust
+let date = "2026-12-29";
+assert_eq!(date[..<4], "2026");
+assert_eq!(date[5..<=6], "12");
+assert_eq!(date[8..], "29");
+```
+
 See [`string`](../std/primitive/string.html) for the methods you can use.
 
 ### Box type
@@ -529,7 +538,62 @@ assert_eq!(ports.get(2), None);
 println!(ports.get(5).unwrap_or(8080));  // 8080
 ```
 
-`get()` copies the element, so the type of the elements must be [`Copy`](standard-trait.md#copy). For the other types, check the index with `i < a.len()`, and use the reference `&a[i]`.
+`get()` copies the element if its type is [`Copy`](standard-trait.md#copy). For the other types, it returns a [reference](ownership.md#references) to the element, so the element is not moved.
+
+```rust
+let rows = Vec::from([Vec::from([1, 2]), Vec::from([3])]);
+if let Some(row) = rows.get(0) { println!(row.len()); }  // 2
+```
+
+### Slices
+
+`&[T]` refers to the elements of an array or a `Vec`, or to some of them. It can be used in the same way for both.
+
+```rust
+fn sum(numbers: &[i32]) -> i32 {
+    let mut total = 0;
+    for n in numbers { total += *n; }
+    total
+}
+fn main() {
+    let v = Vec::from([1, 2, 3, 4]);
+    println!(sum(&v));  // 10
+    println!(sum(&[5, 6]));  // 11
+    println!(sum(&v[1..<3]));  // 5
+}
+```
+
+If a function only reads the elements, use `&[T]` for its parameter instead of `&Vec<T>`.
+
+To refer to some of the elements, write a range in `[ ]`. The elements are not copied, and the indexes of the slice start at 0.
+
+| Notation                  | Elements                                           |
+| :------------------------ | :------------------------------------------------- |
+| `&v[a..<b]`               | From `v[a]` to the element before `v[b]`           |
+| `&v[a..<=b]`              | From `v[a]` to `v[b]`                              |
+| `&v[a..]`                 | From `v[a]` to the last one                        |
+| `&v[..<b]`, `&v[..<=b]`   | From the first one to the end of the range         |
+| `&v[..]`                  | All elements                                       |
+
+`&` can be omitted when you call a method, as in `v[1..].len()`. If the range is out of range, it `panic!`s. If it may be out of range, use `get_range()`, which returns an `Option`.
+
+```rust
+let v = Vec::from([1, 2, 3, 4, 5]);
+let middle = &v[1..<4];
+assert_eq!(middle, &[2, 3, 4]);
+assert_eq!(middle[0], 2);
+assert_eq!(v.get_range(3..<=5), None);
+for pair in v.chunks(2) { println!("{pair:?}"); }
+// [1, 2]
+// [3, 4]
+// [5]
+```
+
+A slice is a [reference](ownership.md#references), so you cannot change `v` while it is in use. You cannot change the elements through a slice either, and there is no `&mut [T]`. Use `&mut Vec<T>` instead.
+
+`&v` is converted to a slice when it is passed to a function, returned and so on, but not when it is in another value: `Some(&v)` is of type `Option<&Vec<T>>`. Write `Some(&v[..])` instead.
+
+See [`Slice`](../std/slice.html#slice) for the methods you can use. To take out the elements one by one, write a [pattern](pattern.md#arrays-and-vec) such as `[first, rest @ ..]`.
 
 ### Other collections
 
@@ -549,8 +613,9 @@ fn main() {
     let mut users = HashMap::new();
     users.insert("Taro", User { age: 20, tags: Vec::new() });
     users.modify(&"Taro", |user| user.tags.push("admin"));
-    if users.contains_key(&"Taro") {
-        println!(users[&"Taro"].tags[0]);  // admin
+    println!(users[&"Taro"].tags[0]);  // admin
+    if let Some(user) = users.get(&"Taro") {
+        println!(user.tags.len());  // 1
     }
     for (name, user) in &users {
         println!("{name}: {user.age}");  // Taro: 20
@@ -558,7 +623,7 @@ fn main() {
 }
 ```
 
-`map[&key]` refers to a value. If the map does not have the key, it `panic!`s. `get()` returns an [`Option`](option-result.md), but the values must be [`Copy`](standard-trait.md#copy) as in `Vec`. For the other types, check the key with `contains_key()`, and use `&map[&key]`.
+`map[&key]` refers to a value. If the map does not have the key, it `panic!`s. `get()` returns an [`Option`](option-result.md) of the value or a reference to it, as in `Vec`.
 
 The keys are numbers, strings, and the types that implement `Eq` and [`Hash`](../std/hash.html). Write `#[derive(Eq, Hash)]` to use the types that you define.
 
@@ -593,6 +658,10 @@ These are the types of functions and [closures](closure.md). `fn(i32)` is the sa
 let double: fn(i32) -> i32 = |x| x * 2;
 assert_eq!(double(21), 42);
 ```
+
+### `dyn` types
+
+A value of the type `dyn Shape` can be a value of any type that implements the trait `Shape`. See [Traits](trait.md#dyn-types) for the details.
 
 ## References
 
@@ -696,6 +765,6 @@ fn main() {
 The alias is the same type as the original one, not a new type. You can assign the values to each other, and use the alias to call the functions and write the variants, as in `Scores::new()`. If you want to distinguish the types, define a [struct](struct.md).
 
 - As with structs, aliases can have type parameters, but not their bounds. Write `pub` to use the alias in other [modules](module.md), and import it with `use`.
-- A reference cannot be an alias. Write `&` where you use the alias.
+- A `&mut T` reference cannot be an alias. Write `&mut` where you use the alias.
 - `impl` must be written for the original type.
 - An alias cannot refer to itself. To define a type that contains itself, use a struct or an enum.

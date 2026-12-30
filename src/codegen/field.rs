@@ -1,6 +1,6 @@
 //! 構造体と`enum`の値と、そのフィールド
 
-use crate::codegen::check::{check_instance, check_type};
+use crate::codegen::check::{check_instance, push_il_checked};
 use crate::codegen::drops::Operands;
 use crate::codegen::inst::{IlField, Inst};
 use crate::codegen::operator::{box_content, new_box};
@@ -31,7 +31,7 @@ pub(super) fn gen_il_assign_field(
         p.push_il(Inst::Ldflda(il_field.clone()));
     }
     let ty = gen_il_operand(value, p, 1)?;
-    check_type(p.at(token), &field_ty, &ty.get_type());
+    push_il_checked(p, token, &field_ty, &ty.get_type());
     push_il_separate(p, &field.borrow());
     if replaces {
         target.push_il_store(p, &field.borrow().stored_ty().get_type());
@@ -58,7 +58,7 @@ pub(super) fn gen_il_struct(
         let (owner, field) = p.find_field(&ty, name).unwrap();
         let token = value.token;
         let value_ty = gen_il_operand(value, p, 1)?.get_type();
-        check_type(p.at(token), &field.borrow().ty.get_type(), &value_ty);
+        let value_ty = push_il_checked(p, token, &field.borrow().ty.get_type(), &value_ty);
         operands.push(p, &value_ty);
         push_il_separate(p, &field.borrow());
         p.push_il(Inst::Stfld(il_field(&owner, &field.borrow())));

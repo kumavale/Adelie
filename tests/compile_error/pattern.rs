@@ -284,8 +284,8 @@ fn variables() {
         &["`mut` must be followed by the name of a variable"],
     );
     check_main(
-        "match &p() { P { x, .. } => { let f = || *x; } }",
-        &["cannot capture a reference `x` in a closure"],
+        "let mut p = p(); match &mut p { P { x, .. } => { let f = || *x; } }",
+        &["cannot capture the `&mut` reference `x` in a closure"],
     );
     check_main(
         "match Vec::new() { x => {} }",

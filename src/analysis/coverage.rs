@@ -278,13 +278,13 @@ fn report_unreachable(p: &Program, pattern: &Pattern, arms: &[Arm]) {
 
 /// `ty`型の値を調べるパターンを、比べやすい形にする。誤りがある場合は、エラーを報告する
 fn lower(p: &Program, pattern: &Pattern, ty: &Type) -> Option<Pat> {
+    let ty = &ty.clone().auto_deref();
     let at = p.at(pattern.token);
     Some(match &pattern.kind {
         PatternKind::Wildcard => Pat::Any,
         PatternKind::Unit => Pat::Kind(Kind::Struct, vec![]),
         PatternKind::Variable(obj) => {
             let name = &obj.borrow().name;
-            let ty = &ty.clone().auto_deref();
             if p.variant_names(ty).contains(name) {
                 let ty = name_without_args(ty);
                 e0000(
@@ -397,14 +397,18 @@ fn kinds_of(p: &Program, ty: &Type) -> Option<Vec<Kind>> {
     if let Some((min, max)) = bounds(ty) {
         return Some(vec![Kind::Range(min, max)]);
     }
-    match ty {
-        Type::Unit => Some(vec![Kind::Struct]),
-        Type::Bool => Some(vec![Kind::Range(0, 0), Kind::Range(1, 1)]),
-        Type::Vec(_) | Type::Array(..) => Some(vec![Kind::List(ListShape {
+    let list = || {
+        Some(vec![Kind::List(ListShape {
             front: 0,
             back: 0,
             has_rest: true,
-        })]),
+        })])
+    };
+    match ty {
+        Type::Unit => Some(vec![Kind::Struct]),
+        Type::Bool => Some(vec![Kind::Range(0, 0), Kind::Range(1, 1)]),
+        Type::Vec(_) | Type::Array(..) => list(),
+        ty if ty.slice_item().is_some() => list(),
         // .NETの`enum`は、宣言していない値になることもある
         Type::Enum(None, ..) => {
             let mut kinds = vec![];
@@ -426,7 +430,7 @@ fn kinds_of(p: &Program, ty: &Type) -> Option<Vec<Kind>> {
     }
 }
 
-/// `kind`のフィールドの型
+/// `kind`のフィールドの型。参照の場合は、参照先の値を調べる
 fn field_types(p: &Program, kind: &Kind, ty: &Type) -> Vec<Type> {
     let fields = match kind {
         Kind::Struct => Constructor::Struct.fields(p, ty),
@@ -436,7 +440,7 @@ fn field_types(p: &Program, kind: &Kind, ty: &Type) -> Vec<Type> {
     };
     fields
         .iter()
-        .map(|field| field.borrow().ty.get_type())
+        .map(|field| field.borrow().ty.get_type().auto_deref())
         .collect()
 }
 

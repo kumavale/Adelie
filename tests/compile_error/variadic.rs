@@ -59,9 +59,9 @@ fn declaration() {
         ],
     );
     check(
-        "fn f(a: ...&i32) {}\nfn main() { f(&1); }",
+        "fn f(a: ...&mut i32) {}\nfn main() { let mut n = 1; f(&mut n); }",
         &[
-            "a variadic parameter cannot receive references",
+            "a variadic parameter cannot receive `&mut` references",
             "test.ad:1:9\n",
             "due to 1 previous error",
         ],

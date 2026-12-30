@@ -93,9 +93,9 @@ fn implementation() {
         &["error[E0005]", "`T`", "test.ad:2:30\n", ONE],
     );
     check_impl(
-        "impl A for S { type T = &i32; fn f(&self) -> i32 { 1 } }",
+        "impl A for S { type T = &mut i32; fn f(&self) -> i32 { 1 } }",
         &[
-            "cannot use a reference as the associated type `T`",
+            "cannot use a `&mut` reference as the associated type `T`",
             "test.ad:2:16\n",
             ONE,
         ],

@@ -1,0 +1,80 @@
+// 値を捨ててもよい場合
+
+use std::fs;
+
+struct Counter { n: i32 }
+
+impl Iterator for Counter {
+    type Item = i32;
+    fn next(&mut self) -> Option<i32> {
+        self.n += 1;
+        Some(self.n)
+    }
+}
+
+struct Name { text: string }
+
+impl Drop for Name {
+    fn drop(&mut self) { println!("drop {self.text}"); }
+}
+
+fn main() {
+    // 失敗を無視する
+    check(-1).ignore();
+    check(1).ignore();
+    fs::remove_file("no_such_directory/a.txt").ignore();
+    let result = check(-1);
+    result.ignore();
+    each(|x| check(x).ignore());
+    Result::ignore(check(1));
+
+    // `Ok`の値も、すぐに`drop`される
+    name("a").ignore();
+    println!("after a");
+
+    // 名前を付けた変数に入れる場合
+    let _result = check(-1);
+
+    // 値だけを捨てる場合
+    check(1).unwrap();
+    check(-1).unwrap_or(0);
+    check(-1).unwrap_or_else(|_| 0);
+    propagate().ignore();
+
+    // `Result`とイテレータ以外の値
+    let mut numbers = Vec::from([1, 2]);
+    numbers.pop();
+    numbers.len();
+    1 + 2;
+    Some(check(1));
+    let mut counter = Counter { n: 0 };
+    counter.next();
+    let _ = Counter { n: 1 };
+    assert_eq!(counter.next(), Some(2));
+
+    // 型引数の値が`Result`になる場合は、調べない
+    call(|| check(-1));
+
+    // 値を返さない`match`
+    match check(-1) {
+        Ok(value) => println!(value),
+        Err(error) => println!(error),
+    }
+    println!("end");
+}
+
+fn check(x: i32) -> Result<i32, string> { if x < 0 { Err("negative") } else { Ok(x) } }
+fn name(name: string) -> Result<Name, string> { Ok(Name { text: name }) }
+fn each(f: fn(i32)) { for x in [-1, 1] { f(x); } }
+fn call<T>(f: fn() -> T) { f(); }
+fn propagate() -> Result<i32, string> {
+    check(1)?;
+    check(-1)?;
+    panic!("`?` must return the error");
+}
+
+// stdout:
+// drop a
+// after a
+// negative
+// end

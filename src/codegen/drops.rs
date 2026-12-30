@@ -358,7 +358,7 @@ pub fn take_extends(p: &Program, node: &Node) -> bool {
                 kind: UnaryOpKind::Ref(_) | UnaryOpKind::Deref,
                 ..
             }
-    );
+    ) || node.is_slicing();
     !is_part && std::mem::take(&mut p.drops.borrow_mut().extends)
 }
 

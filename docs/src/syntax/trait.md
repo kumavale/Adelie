@@ -108,7 +108,7 @@ fn main() {
 }
 ```
 
-You cannot implement a trait for references such as `&T`. You also cannot implement the same trait twice for one type.
+You cannot implement a trait for references such as `&T`. If `T` implements `Display`, `Debug`, `Eq`, `Ord` or `Hash`, then `&T` also implements it. You also cannot implement the same trait twice for one type.
 
 ```rust
 trait Describe {}
@@ -243,7 +243,7 @@ impl Parse for Flag {
     fn parse(&self) -> bool { self.text == "on" }
 }
 
-fn first<P: Parse>(items: &Vec<P>) -> P::Output { items[0].parse() }
+fn first<P: Parse>(items: &[P]) -> P::Output { items[0].parse() }
 fn show<P: Parse>(item: P) where P::Output: Display {
     println!("[{item.parse()}]");
 }
@@ -258,7 +258,7 @@ fn main() {
 }
 ```
 
-References cannot be used as associated types.
+`&mut T` references cannot be used as associated types.
 
 [Iterators](iterator.md) are a trait that uses an associated type.
 
@@ -293,6 +293,83 @@ If the arguments and the result do not decide it, write the type arguments after
 To omit a type argument, write its default type in the declaration, as in `trait Merge<T = Self>`. The [traits of the operators](standard-trait.md#calculating-with-different-types) use this.
 
 Use an [associated type](#associated-types) if there is only one possible type for each type that implements the trait, and a type parameter if there can be several.
+
+## `dyn` types
+
+A value of the type `dyn Shape` can be a value of any type that implements `Shape`. Its original type is decided when the program runs, so you can put values of different types in one `Vec`, or return one of several types from a function.
+
+```rust
+trait Shape {
+    fn area(&self) -> f64;
+}
+struct Square { size: f64 }
+impl Shape for Square {
+    fn area(&self) -> f64 { self.size * self.size }
+}
+struct Rect { width: f64, height: f64 }
+impl Shape for Rect {
+    fn area(&self) -> f64 { self.width * self.height }
+}
+
+fn create(width: f64, height: f64) -> dyn Shape {
+    if width == height { Square { size: width } } else { Rect { width, height } }
+}
+fn total(shapes: &[dyn Shape]) -> f64 {
+    let mut total = 0.0;
+    for shape in shapes { total += shape.area(); }
+    total
+}
+fn main() {
+    let mut shapes: Vec<dyn Shape> = Vec::new();
+    shapes.push(Square { size: 3.0 });
+    shapes.push(create(2.0, 4.0));
+    println!(total(&shapes));  // 17
+}
+```
+
+A value is converted automatically where a `dyn Shape` is expected, such as arguments, results, fields, and variables with a type. In other places, write `as`, as in `square as dyn Shape`. A reference is also converted, from `&Square` to `&dyn Shape`. The values that are already in another value are not converted, so a `Vec<Square>` cannot be used as a `Vec<dyn Shape>`.
+
+`dyn Shape` [owns](ownership.md) the value, in the same way as `Square`. The value is moved with it, and dropped with it. It is stored on the heap, so `Box` is not needed.
+
+You can use the functions of the trait and its [supertraits](#supertraits). `dyn Shape` implements these traits, so it can also be passed to functions with the bound `T: Shape`, and converted to the `dyn` type of a supertrait. It cannot be converted back to the original type. To do something different for each type, add a function to the trait, or use an [enum](data-types.md#enum-types).
+
+If the trait has type parameters or associated types, write all of them, as in `dyn Iterator<Item = i32>`.
+
+```rust
+fn numbers(only_even: bool) -> dyn Iterator<Item = i32> {
+    if only_even { (1..<=6).filter(|n| *n % 2 == 0) } else { 1..<=6 }
+}
+fn main() {
+    println!(numbers(true).sum());  // 12
+    println!(numbers(false).sum());  // 21
+}
+```
+
+If the type is known where the function is called, use a [type parameter](#trait-bounds) instead, as in `fn print_area<T: Shape>(shape: &T)`. It is faster, and can be used with every trait.
+
+`dyn` types have the following restrictions.
+
+- Every function of the trait and its supertraits must receive `self`. It cannot have type parameters, and cannot use `Self` in the types of the other parameters and the result. For example, `dyn Clone` and `dyn Eq` cannot be used
+- A `dyn` value that contains a [reference](ownership.md#storing-references) cannot be used after the function that created it ends, in the same way as a [closure](closure.md#capturing-variables). It can be returned if the type shows that there is a reference, as in `dyn Iterator<Item = &User>`
+- To use the value on another [thread](../std/thread.html), or to put it in a `Mutex` or a channel, write the type as `dyn Shape + Send`. Only the values that can be used on other threads can be converted to it
+- You cannot use a variable of a `dyn` type in a closure, because the value may call [`drop`](ownership.md#dropping-values). Use a reference to it
+- A `&mut Square` cannot be converted to `&mut dyn Shape`, because another type of value could be assigned to it. Put the value in a variable of type `dyn Shape` first
+
+```rust
+trait Name { fn name(&self) -> string; }
+struct User { name: string }
+impl Name for User { fn name(&self) -> string { self.name } }
+struct Label { user: &User }
+impl Name for Label { fn name(&self) -> string { "user " + self.user.name } }
+
+fn label(user: &User) -> dyn Name { Label { user } }  // compile error
+
+fn main() {
+    let user = User { name: "Taro" };
+    let label: dyn Name = Label { user: &user };
+    println!(label.name());
+}
+```
 
 ## Where traits can be used
 
@@ -337,7 +414,6 @@ fn main() {
 
 ## Not supported yet
 
-- Values whose types are decided at runtime, such as `dyn Shape`
 - Bounds of the type parameters of a trait, such as `trait Convert<T: Display>`. Write them on the functions that need them, as in `where T: Display`
 - Bounds and defaults of associated types, such as `type Item: Display;`
 - Supertraits with associated types, and the notation `<T as Trait>::Item`
@@ -345,3 +421,5 @@ fn main() {
 ## Relation to .NET
 
 A trait becomes a .NET interface with `static` functions. An `impl` becomes a struct without values that implements the interface. When a function with the bound `T: Shape` is called, the compiler passes the struct of the `impl` it chose as a type argument. The function to call is determined before the program runs.
+
+A type such as `dyn Shape` becomes an abstract class with the functions of the trait. When a value is converted to it, the value is put in an object of a class that inherits from it, and calls the functions of the `impl`.

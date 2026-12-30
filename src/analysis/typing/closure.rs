@@ -2,14 +2,13 @@
 
 use crate::analysis::typing::call::describe_params;
 use crate::analysis::typing::infer::{infer_rettype, type_inference, type_inference_both};
-use crate::analysis::typing::typing;
+use crate::analysis::typing::typing_into;
 use crate::error::{Result, e0000, e0012};
 use crate::program::Program;
 use crate::program::callee::Callee;
 use crate::program::function::{Closure, Function};
 use crate::program::member::Callable;
-use crate::program::types::{FnKind, RRType, Type};
-use crate::syntax::ast::Access;
+use crate::program::types::{FnKind, RRType, RefKind, Type};
 use crate::syntax::token::Token;
 use std::rc::Rc;
 
@@ -126,7 +125,7 @@ pub(super) fn infer_body(p: &Program, func: &Function) -> Result<RRType> {
     let body = func.statements.borrow().clone();
     let symbol_table = Rc::clone(&func.symbol_table);
     p.symbol_tables.borrow_mut().push(symbol_table);
-    let rettype = p.with_body(|| typing(body, &func.symbol_table, p, Access::Value));
+    let rettype = p.with_body(|| typing_into(body, &func.symbol_table, p, &func.rettype));
     p.symbol_tables.borrow_mut().pop();
     let rettype = rettype?;
     // 暗黙の戻り値の型推論
@@ -165,6 +164,8 @@ pub fn delegate_signature(p: &Program, ty: &Type) -> std::result::Result<Callee,
         .find_map(|ty| match ty.get_type() {
             Type::ForeignArray(_) => Some("an array"),
             Type::Action(..) => Some("`System.Action`"),
+            // C#の`in`の引数は、ILでは`&T`とは違う型になる
+            Type::Ptr(RefKind::Shared, _) => Some("an `in` parameter"),
             _ => None,
         });
     match used {
@@ -198,9 +199,20 @@ pub(super) fn takes_same(expect: &[RRType], params: &[RRType]) -> bool {
             .all(|(expect, param)| param.get_type().may_equal(&expect.get_type()))
 }
 
-/// クロージャ。デリゲートの型は、変数や引数に入れる時に決まる
-pub(super) fn typing_lambda(token: &[Token], p: &Program, name: &str) -> RRType {
+/// クロージャ。デリゲートの型は、変数や引数に入れる時に決まる。
+/// `expect`が、`dyn Shape`を返すデリゲートの場合は、本体の値を変換できるように、戻り値の型を先に決める
+pub(super) fn typing_lambda(
+    token: &[Token],
+    p: &Program,
+    name: &str,
+    expect: Option<&RRType>,
+) -> RRType {
     let closure = p.find_closure(name);
+    if let Some(Type::Fn(_, _, rettype)) = expect.map(RRType::get_type)
+        && rettype.with_type(Type::has_dyn)
+    {
+        type_inference(p, &rettype, &closure.func.rettype);
+    }
     let ty = closure.ty.clone();
     p.callables.borrow_mut().push(Callable {
         ty: ty.clone(),
@@ -250,13 +262,13 @@ pub(super) fn check_callable(
         return Ok(());
     };
     let is_unknown = |ty: &RRType| ty.get_type().has_unknown();
-    let is_nested = |ty: &RRType| matches!(ty.get_type(), Type::Ptr(_, ty) if matches!(ty.get_type(), Type::Ptr(..)));
+    let is_nested = |ty: &RRType| matches!(ty.get_type(), Type::Ptr(RefKind::Mut, ty) if ty.get_type().is_mut_ref());
     let at = p.at(token);
     // 値の型が合わないので、決まらなかった場合
     if let Some(result) = result
         && is_unknown(&rettype)
         && !params.iter().any(is_unknown)
-        && !rettype.get_type().accepts(&result.get_type())
+        && !rettype.get_type().accepts_erased(&result.get_type())
     {
         e0012(at, &rettype.get_type(), &result.get_type());
     } else if params.iter().chain([&rettype]).any(is_unknown) && *is_function {
@@ -270,10 +282,7 @@ pub(super) fn check_callable(
             "write the type of the result, such as `|| -> Vec<i32> { Vec::new() }`"
         });
     } else if params.iter().chain([&rettype]).any(is_nested) {
-        e0000(
-            at,
-            "function values with a reference to a reference are not supported yet",
-        );
+        e0000(at, "function values with `&mut &mut` are not supported yet");
     } else {
         return Ok(());
     }

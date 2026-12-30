@@ -6,8 +6,9 @@ use crate::program::class::ClassKind;
 use crate::program::function::Function;
 use crate::program::object::FindSymbol;
 use crate::program::traits::search::Unsatisfied;
+use crate::program::traits::send::describe_unsent;
 use crate::program::traits::{Bound, StdTrait, TraitDef, TraitImpl, bind, interface_head};
-use crate::program::types::{RRType, Type};
+use crate::program::types::{MUT_REF_USAGE, RRType, Type};
 use crate::standard::is_std;
 use std::rc::Rc;
 
@@ -41,7 +42,7 @@ impl<'a> Program<'a> {
             .trait_impls
             .iter()
             .enumerate()
-            .filter(|(_, im)| is_std(&im.scope) == of_std)
+            .filter(|(_, im)| is_std(&im.scope) == of_std && !im.is_dyn)
         {
             let of_trait = im.of_trait.get_type();
             let tr = self.find_trait(&of_trait).unwrap();
@@ -49,6 +50,8 @@ impl<'a> Program<'a> {
                 other.of_trait.get_type().is_same_definition(&of_trait)
                     && !im.is_automatic()
                     && (!other.is_automatic() || !of_std && self.is_fixed(im))
+                    // 全ての型に対する`impl`は、`dyn Shape`には使わない
+                    && !(other.is_dyn && matches!(im.self_ty.get_type(), Type::Param(_)))
                     && other.overlaps(im)
             };
             if let Some(other) = self.trait_impls[..i].iter().find(is_conflicting) {
@@ -59,7 +62,10 @@ impl<'a> Program<'a> {
                     self.at(im.token),
                     &format!("conflicting implementations of the trait `{of_trait}` for `{ty}`"),
                 );
-                if tr.is(&StdTrait::From.ty()) && ty == Type::String {
+                if other.is_dyn {
+                    self.at(im.token)
+                        .help(&format!("`{ty}` always implements the trait"));
+                } else if tr.is(&StdTrait::From.ty()) && ty == Type::String {
                     self.at(im.token).help(
                         "implement `Display` instead: every type that implements it can be converted to `string`",
                     );
@@ -91,7 +97,7 @@ impl<'a> Program<'a> {
     fn check_trait_impl(&self, im: &TraitImpl<'a>, tr: &TraitDef<'a>) {
         let at = self.at(im.token);
         let self_ty = im.self_ty.get_type();
-        if matches!(self_ty, Type::Ptr(..)) {
+        if matches!(self_ty, Type::Ptr(..)) && !is_std(&im.scope) {
             return e0000(
                 at,
                 &format!("cannot implement a trait for the reference `{self_ty}`"),
@@ -252,14 +258,15 @@ impl<'a> Program<'a> {
                 }
             } else if im.assoc[..i].iter().any(|other| other.name == item.name) {
                 e0005(at, &item.name);
-            } else if matches!(item.ty.get_type(), Type::Ptr(..)) {
+            } else if item.ty.get_type().is_mut_ref() {
                 e0000(
                     at,
                     &format!(
-                        "cannot use a reference as the associated type `{}`",
+                        "cannot use a `&mut` reference as the associated type `{}`",
                         item.name
                     ),
                 );
+                at.help(MUT_REF_USAGE);
             }
         }
         let missing = tr
@@ -350,7 +357,22 @@ impl<'a> Program<'a> {
         if !is_own && !matches!(self_ty, Type::Enum(None, ..)) {
             let at = self.at(im.token);
             e0000(at, &format!("cannot implement `Send` for `{self_ty}`"));
-            at.help("it can be implemented only for the structs and the enums in the program");
+            return at
+                .help("it can be implemented only for the structs and the enums in the program");
+        }
+        if let Some(found) = self.find_referring(&self_ty, true) {
+            let at = self.at(im.token);
+            e0000(
+                at,
+                &format!("cannot implement `Send` for `{self_ty}`, because it contains `{found}`"),
+            );
+            at.help(&describe_unsent(&found).map_or_else(
+                || {
+                    "references cannot be used by other threads. Store the value itself instead"
+                        .to_string()
+                },
+                |(_, help)| help,
+            ));
         }
     }
 

@@ -1,6 +1,6 @@
 //! 見つかった誤りの報告
 
-use crate::analysis::borrow::solve::Problem;
+use crate::analysis::borrow::solve::{NextUse, Problem};
 use crate::analysis::borrow::{Access, Body, LoanId, Local, Place, Segment};
 use crate::analysis::constant::report_changed;
 use crate::error::{e0000, e0030};
@@ -150,20 +150,30 @@ pub(super) fn report(p: &Program, body: &Body, problems: Vec<Problem>) {
                 ));
             }
             Problem::Moved {
-                place, loan, name, ..
+                place,
+                loan,
+                name,
+                is_drop,
+                ..
             } => {
                 let place = describe(body, &place);
                 if !moved.insert(place.clone()) {
                     continue;
                 }
                 e0000(at, &format!("use of moved value: `{place}`"));
-                at.help(&match name {
-                    Some(name) => format!("`{place}` is used by the closure in `{name}`"),
+                let user = match name {
+                    Some(name) => format!("the closure in `{name}`"),
                     None => format!(
-                        "`{place}` is used by the closure created at line {}",
+                        "the closure created at line {}",
                         line(body.loans[loan].token)
                     ),
-                });
+                };
+                let reason = if is_drop {
+                    ", which may be called when the value is dropped"
+                } else {
+                    ""
+                };
+                at.help(&format!("`{place}` is used by {user}{reason}"));
             }
             Problem::Return { loan, is_ref, .. } => {
                 let borrowed = &body.loans[loan];
@@ -238,12 +248,30 @@ pub(super) fn report(p: &Program, body: &Body, problems: Vec<Problem>) {
                     line(body.loans[loan].token)
                 ));
             }
+            Problem::Outside { is_dyn: true, .. } => {
+                e0000(
+                    at,
+                    "a `dyn` value that contains a reference cannot be used after the function",
+                );
+                at.help("store a copy of the value instead of the reference, such as `.clone()`");
+            }
             Problem::Outside { .. } => {
                 e0000(
                     at,
-                    "a closure that uses an iterator over a reference cannot be used after the function",
+                    "a closure that uses a reference cannot be used after the function",
                 );
-                at.help("iterate over a copy of the items: `.clone().into_iter()`");
+                at.help("clone the value before the closure, and use it instead of the reference");
+            }
+            Problem::Undeclared { param, .. } => {
+                let name = describe(body, &Place::new(param));
+                let implemented = body.implements.as_deref().unwrap_or_default();
+                e0000(
+                    at,
+                    &format!("cannot return a value that refers to `{name}`"),
+                );
+                at.help(&format!(
+                    "the result of `{implemented}` does not refer to it in the declaration of the trait. Return a copy of the value instead, such as `.clone()`"
+                ));
             }
             Problem::Itself { loan, .. } => {
                 let place = describe(body, &body.loans[loan].place);
@@ -252,7 +280,7 @@ pub(super) fn report(p: &Program, body: &Body, problems: Vec<Problem>) {
                     at,
                     &format!("cannot store a reference to `{place}` in `{owner}` itself"),
                 );
-                at.help("iterate over a copy of the items: `.clone().into_iter()`");
+                at.help("store a copy of the value instead, such as `.clone()`");
             }
         }
     }
@@ -287,11 +315,14 @@ fn report_conflict(p: &Program, body: &Body, problem: Problem) {
             _ => None,
         };
         match (reference, next_use) {
-            (Some(name), Some(next)) => {
+            (Some(name), Some(NextUse::At(next))) => {
                 format!(
                     "{created} is used later through `{name}` at line {}",
                     line(next)
                 )
+            }
+            (Some(name), Some(NextUse::Drop)) => {
+                format!("{created} may be used when `{name}` is dropped")
             }
             _ => format!("{created} is still in use here"),
         }
@@ -301,11 +332,11 @@ fn report_conflict(p: &Program, body: &Body, problem: Problem) {
             Local::Variable(_) => {
                 e0000(at, &format!("`{name}` does not live long enough"));
                 at.help(&match next_use {
-                    Some(next) => format!(
+                    Some(NextUse::At(next)) => format!(
                         "the reference is used at line {}, after the block of `{name}` has ended",
                         line(next)
                     ),
-                    None => format!("the reference is used after the block of `{name}` has ended"),
+                    _ => format!("the reference is used after the block of `{name}` has ended"),
                 });
             }
             _ => {

@@ -75,6 +75,7 @@ pub fn new_if_node<'a>(
             cond: Box::new(cond),
             then: Box::new(then),
             els: els.map(Box::new),
+            result: RRType::new(Type::Unknown),
         },
         token,
     }
@@ -134,6 +135,7 @@ pub fn new_match_node<'a>(
             kind,
             expr: Box::new(expr),
             ty: RRType::new(Type::Unknown),
+            result: RRType::new(Type::Unknown),
             arms,
         },
         token,

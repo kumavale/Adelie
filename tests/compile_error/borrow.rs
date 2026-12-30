@@ -316,7 +316,10 @@ fn lifetime() {
         "fn f() -> &i32 { let mut n = Vec::new(); n.push(1); &n[0] }",
         local,
     );
-    returned("fn f() -> &i32 { &1 }", "a reference to a temporary value");
+    returned(
+        "fn f() -> &i32 { &(1 + 1) }",
+        "a reference to a temporary value",
+    );
     returned(
         "fn f() -> std::vec::IntoIter<i32> { let mut n = Vec::new(); n.push(1); n.iter() }",
         "cannot return a value that refers to the local variable `n`",
@@ -346,7 +349,7 @@ fn lifetime() {
         "struct H { v: Vec<i32>, it: std::vec::IntoIter<i32> }\nimpl H { fn reset(&mut self) { self.it = self.v.iter(); } } fn main() {}",
         &[
             "cannot store a reference to `self.v` in `self` itself",
-            "help: iterate over a copy of the items: `.clone().into_iter()`",
+            "help: store a copy of the value instead, such as `.clone()`",
             "test.ad:2:49\n",
             "due to 1 previous error",
         ],
@@ -357,8 +360,8 @@ fn lifetime() {
 #[test]
 fn captured_iterator() {
     let expect = [
-        "a closure that uses an iterator over a reference cannot be used after the function",
-        "help: iterate over a copy of the items: `.clone().into_iter()`",
+        "a closure that uses a reference cannot be used after the function",
+        "help: clone the value before the closure, and use it instead of the reference",
         "due to 1 previous error",
     ];
     check(
@@ -617,4 +620,33 @@ fn implicit_call() {
     after("println!(x == B { f: || 1 });");
     after("println!(x);");
     after("let _y = -x;");
+}
+
+/// 値を使い終わった時の`drop`だけが、参照を使う場合
+#[test]
+fn used_by_drop() {
+    let items = concat!(
+        "struct Own { n: i32 } struct R { own: &Own } impl Drop for R { fn drop(&mut self) { println!(self.own.n); } } ",
+        "struct F { f: fn() -> i32 } impl Drop for F { fn drop(&mut self) { println!((self.f)()); } }",
+    );
+    for (main, expect) in [
+        (
+            "let mut own = Own { n: 1 };\nlet r = R { own: &own };\nown.n = 2;",
+            [
+                "cannot assign to `own.n` because it is borrowed",
+                "help: the reference created at line 3 may be used when `r` is dropped",
+                "test.ad:4:1",
+            ],
+        ),
+        (
+            "let v = Vec::from([1]);\nlet x = F { f: || v.len() };\nlet _moved = v;",
+            [
+                "use of moved value: `v`",
+                "help: `v` is used by the closure created at line 3, which may be called when the value is dropped",
+                "test.ad:3:5",
+            ],
+        ),
+    ] {
+        check(&format!("{items} fn main() {{\n{main} }}"), &expect);
+    }
 }

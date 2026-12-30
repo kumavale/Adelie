@@ -2,7 +2,7 @@
 
 use crate::analysis::typing::field::{check_missing_patterns, find_fields};
 use crate::analysis::typing::infer::{check_known, type_inference_both};
-use crate::analysis::typing::{declare_temporary, typing};
+use crate::analysis::typing::{declare_matched, declare_temporary, typing, typing_into};
 use crate::error::{Location, Result, e0000, e0012};
 use crate::program::class::ClassKind;
 use crate::program::member::list_items;
@@ -81,13 +81,14 @@ pub(super) fn typing_let_pattern(
     init: Node,
     els: Option<Box<Node>>,
 ) -> Result<RRType> {
-    let init_ty = typing(init, st, p, Access::Value)?;
+    let is_address = init.is_fixed_variable();
+    let init_ty = typing_into(init, st, p, ty)?;
     if ty.is_type(&Type::Unknown) {
         ty.set_same(&init_ty);
     } else {
         type_inference_both(p, ty, &init_ty);
     }
-    declare_temporary(st, p.next_temporary(), ty);
+    declare_matched(st, p.next_temporary(), ty, is_address);
     typing_pattern(p, st, pattern, ty, None)?;
     if let Some(els) = els {
         typing(*els, st, p, Access::Value)?;
@@ -95,7 +96,8 @@ pub(super) fn typing_let_pattern(
     Ok(init_ty.get_type().without_value())
 }
 
-/// パターンの型検査。`ty`は、調べる値の型。`outer`は、参照の先にある値を調べている場合の、参照の種類
+/// パターンの型検査。`ty`は、調べる値の型。`outer`は、参照の先にある値を調べている場合の、参照の種類。
+/// その場合、変数は`ty`型の値への参照になる。`ty`が参照でも同じなので、`Option<T>`の`T`が何であっても変わらない
 pub fn typing_pattern(
     p: &Program,
     st: &RefCell<SymbolTable>,
@@ -103,16 +105,21 @@ pub fn typing_pattern(
     ty: &RRType,
     outer: Option<RefKind>,
 ) -> Result<()> {
-    let ref_kind = outer.or(ty.get_type().ref_kind());
+    // `&mut`の先にある`&T`の先は、変更できない
+    let ref_kind = ty.get_type().ref_kind().or(outer);
     let target = ty.clone().auto_deref();
+    let is_slice = target.get_type().slice_item().is_some();
+    let ref_kind = if is_slice {
+        Some(RefKind::Shared)
+    } else {
+        ref_kind
+    };
     match &pattern.kind {
         PatternKind::Wildcard => Ok(()),
         PatternKind::Unit => {
             unify_pattern(p.at(pattern.token), p, &RRType::new(Type::Unit), &target)
         }
-        PatternKind::Variable(obj) => {
-            typing_pattern_variable(p, st, pattern.token, obj, ty, ref_kind)
-        }
+        PatternKind::Variable(obj) => typing_pattern_variable(p, st, pattern.token, obj, ty, outer),
         PatternKind::At(variable, content) => {
             typing_pattern(p, st, content, ty, outer)?;
             typing_pattern(p, st, variable, ty, outer)
@@ -170,6 +177,12 @@ pub fn typing_pattern(
                     find_positions(at, name, fields, declared.len())?
                 };
                 fields.indexes.replace(indexes);
+                if is_slice {
+                    declare_items(st, fields, &own_ty);
+                }
+                if let Some(rest) = &fields.rest_variable {
+                    typing_rest(p, st, rest, &own_ty, ref_kind)?;
+                }
                 for (field, pattern) in fields.zip(&declared) {
                     let ref_kind = ref_kind.map(|kind| match field.borrow().is_readonly {
                         true => RefKind::Shared,
@@ -183,8 +196,48 @@ pub fn typing_pattern(
         }
         PatternKind::Or(patterns) => patterns
             .iter()
-            .try_for_each(|pattern| typing_pattern(p, st, pattern, ty, ref_kind)),
+            .try_for_each(|pattern| typing_pattern(p, st, pattern, ty, outer)),
     }
+}
+
+/// `&[T]`の要素は、`&T`を変数に入れてから調べる
+fn declare_items(st: &RefCell<SymbolTable>, fields: &PatternFields, ty: &Type) {
+    let Some(item) = ty.slice_item() else { return };
+    let ty = RRType::new(Type::Ptr(RefKind::Shared, item.clone()));
+    let declare = |_| {
+        // `objs`は減らないので、同じ関数の中では、他の変数の名前と同じにならない
+        let name = format!("item${}", st.borrow().objs.len());
+        declare_temporary(st, name.clone(), &ty);
+        name
+    };
+    let names = fields.patterns.iter().map(declare).collect();
+    fields.items.replace(names);
+}
+
+/// `list`型の値を調べる`[first, rest @ ..]`の、`rest`
+fn typing_rest(
+    p: &Program,
+    st: &RefCell<SymbolTable>,
+    rest: &Pattern,
+    list: &Type,
+    ref_kind: Option<RefKind>,
+) -> Result<()> {
+    let (PatternKind::Variable(obj), Some(item)) =
+        (&rest.kind, list.element().or(list.slice_item().cloned()))
+    else {
+        unreachable!()
+    };
+    if ref_kind != Some(RefKind::Shared) {
+        let at = p.at(rest.token);
+        e0000(
+            at,
+            "the rest of the elements can be stored only as a reference",
+        );
+        at.help("match on a reference to the value, such as `match &v { .. }`");
+        return Err(());
+    }
+    let ty = RRType::new(Type::slice(item));
+    typing_pattern_variable(p, st, rest.token, obj, &ty, None)
 }
 
 fn typing_pattern_variable(
@@ -193,16 +246,16 @@ fn typing_pattern_variable(
     token: &[Token],
     obj: &Rc<RefCell<Object>>,
     ty: &RRType,
-    ref_kind: Option<RefKind>,
+    outer: Option<RefKind>,
 ) -> Result<()> {
-    // 値の全体を入れる場合は、`ty`が既に参照になっている
-    let ty = match ref_kind {
-        Some(kind) if !matches!(ty.get_type(), Type::Ptr(..)) => {
+    let ty = match outer {
+        Some(kind) => {
+            obj.borrow_mut().is_address = kind == RefKind::Shared;
             RRType::new(Type::Ptr(kind, ty.clone()))
         }
-        _ => ty.clone(),
+        None => ty.clone(),
     };
-    if obj.borrow().is_mutable() && ref_kind.is_some() {
+    if obj.borrow().is_mutable() && outer.is_some() {
         e0000(
             p.at(token),
             "`mut` cannot be used here, because the variable refers to a part of the matched value",
@@ -263,6 +316,7 @@ fn list_type(at: Location, shape: ListShape, ty: &RRType) -> Result<RRType> {
             return Err(());
         }
         Type::Vec(_) | Type::Array(..) => return Ok(ty.clone()),
+        list if list.slice_item().is_some() => return Ok(ty.clone()),
         Type::Never => {
             let len = ArrayLen::new(shape.count());
             return Ok(RRType::new(Type::Array(

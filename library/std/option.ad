@@ -33,6 +33,17 @@ impl<T> Option<T> {
         !self.is_some()
     }
 
+    /// Returns a reference to the value, so that the value is not moved.
+    ///
+    /// ```rust
+    /// let words = Some(Vec::from(["a", "b"]));
+    /// println!(words.as_ref().map(|words| words.len()));  // Some(2)
+    /// println!(words.is_some());  // True
+    /// ```
+    pub fn as_ref(&self) -> Option<&T> {
+        match self { Some(value) => Some(value), None => None }
+    }
+
     /// Returns whether there is a value, and `f` returns `true` for it.
     pub fn is_some_and(self, f: fn(T) -> bool) -> bool {
         match self { Some(value) => f(value), None => false }

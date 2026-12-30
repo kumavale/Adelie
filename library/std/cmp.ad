@@ -247,6 +247,16 @@ impl<T: Ord> Ord for Box<T> {
     fn cmp(&self, other: &Box<T>) -> Ordering { (**self).cmp(&**other) }
 }
 
+// 参照の先の値を比べる
+
+impl<T: Eq> Eq for &T {
+    fn eq(&self, other: &&T) -> bool { (**self).eq(&**other) }
+}
+
+impl<T: Ord> Ord for &T {
+    fn cmp(&self, other: &&T) -> Ordering { (**self).cmp(&**other) }
+}
+
 // タプル。全ての値が等しい場合に、等しいことにする
 
 impl<A: Eq> Eq for (A,) {

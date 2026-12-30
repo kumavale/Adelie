@@ -1,0 +1,206 @@
+// 値への参照か、値のコピーを返すメソッド
+
+use std::collections::{BinaryHeap, HashMap, HashSet, VecDeque};
+use std::slice::Iter;
+
+#[derive(Clone, Debug, Eq, Hash)]
+struct Part { id: i32, name: string }
+
+fn part(id: i32) -> Part { Part { id, name: format!("p{id}") } }
+
+// 後始末をすると、`id`を表示する
+struct Guard { id: i32 }
+
+impl Drop for Guard {
+    fn drop(&mut self) { println!("drop {}", self.id); }
+}
+
+fn main() {
+    test_vec();
+    test_array();
+    test_generic();
+    test_map();
+    test_set();
+    test_queue();
+    test_as_ref();
+    test_drop();
+}
+
+fn test_vec() {
+    let v = Vec::from([part(3), part(1), part(2)]);
+    assert_eq!(v.iter().map(|p| p.id).sum(), 6);
+    assert_eq!(v.iter().filter(|p| p.id > 1).map(|p| p.name.clone()).collect().join(","), "p3,p2");
+    assert_eq!(v.iter().find(|p| p.id == 2).map(|p| p.name.len()), Some(2));
+    assert_eq!(v.iter().rev().map(|p| p.id).collect(), Vec::from([2, 1, 3]));
+    assert_eq!(v.get(1), Some(&part(1)));
+    assert!(v.get(3).is_none() && v.get(-1).is_none());
+    assert_eq!((v.first().unwrap().id, v.last().unwrap().id), (3, 2));
+    assert!(Vec::<Part>::new().first().is_none() && Vec::<Part>::new().last().is_none());
+
+    // 元の`Vec`の順番は変わらない
+    let mut sorted = v.iter().collect();
+    sorted.sort_by_key(|p| p.id);
+    assert_eq!(sorted.iter().map(|p| p.id).collect(), Vec::from([1, 2, 3]));
+    assert_eq!(v[0].id, 3);
+
+    let rows = Vec::from([Vec::from([1, 2]), Vec::new(), Vec::from([3])]);
+    let mut sum = 0;
+    for row in rows.iter() {
+        for x in row.iter() { sum += x; }
+    }
+    assert_eq!(sum, 6);
+    assert_eq!(rows.iter().map(|row| row.len()).max(), Some(2));
+
+    // `Copy`の値はコピーする
+    let mut n = Vec::from([1, 2, 3]);
+    let first = n.first().unwrap();
+    n[0] = 5;
+    assert_eq!((first, n.get(0)), (1, Some(5)));
+    assert_eq!(n.iter().rev().map(|x| x * 2).collect(), Vec::from([6, 4, 10]));
+
+    // 参照の`Vec`では、参照をコピーする
+    let parts = Vec::from([&v[0], &v[1]]);
+    let first: &Part = parts.first().unwrap();
+    assert_eq!(first.id + parts.iter().map(|p| p.id).sum(), 7);
+}
+
+fn test_array() {
+    let a = [part(1), part(2)];
+    assert_eq!(a.iter().map(|p| p.id).max(), Some(2));
+    assert_eq!(a.iter().rev().next(), Some(&part(2)));
+    assert_eq!(a.get(0).unwrap().id + a.last().unwrap().id, 3);
+    assert_eq!(a.first().unwrap().name, "p1");
+    assert_eq!([[1, 2], [3, 4]].get(1).unwrap()[0], 3);
+    assert_eq!([1.5, 2.5].get(0), Some(1.5));
+    let mut n = [1, 2];
+    let last = n.last();
+    n[1] = 5;
+    assert_eq!((last, n.last()), (Some(2), Some(5)));
+}
+
+fn count<T>(v: &Vec<T>) -> i32 {
+    let mut count = 0;
+    for _x in v.iter() { count += 1; }
+    count
+}
+
+fn largest<T: Ord>(v: &Vec<T>) -> Option<&T> {
+    let mut found = v.first();
+    for x in v.iter() {
+        if let Some(best) = found { if x > best { found = Some(x); } }
+    }
+    found
+}
+
+fn sum<T: Copy>(v: &Vec<T>, f: fn(T) -> i32) -> i32 { v.iter().map(f).sum() }
+
+fn names(parts: &Vec<Part>) -> Iter<Part> { parts.iter() }
+
+struct Parts { items: Vec<Part> }
+
+impl Parts {
+    fn iter(&self) -> Iter<Part> { self.items.iter() }
+    fn find(&self, id: i32) -> Option<&Part> { self.iter().find(|p| p.id == id) }
+}
+
+fn test_generic() {
+    let n = Vec::from([1, 3, 2]);
+    let v = Vec::from([part(1)]);
+    assert_eq!(count(&n) + count(&v), 4);
+    assert_eq!(largest(&n), Some(&3));
+    assert_eq!(largest(&Vec::from(["b", "c", "a"])), Some(&"c"));
+    assert_eq!(sum(&n, |x| x * 2), 12);
+    assert_eq!(names(&v).count(), 1);
+    let parts = Parts { items: v };
+    assert_eq!(parts.find(1).unwrap().name, "p1");
+    assert!(parts.find(2).is_none());
+}
+
+fn test_map() {
+    let mut m = HashMap::from([("a", part(1)), ("b", part(2))]);
+    assert_eq!(m.get(&"b").unwrap().id, 2);
+    assert!(m.get(&"c").is_none());
+    assert_eq!(m.keys().collect(), Vec::from(["a", "b"]));
+    assert_eq!(m.values().map(|p| p.id).sum(), 3);
+    assert_eq!(m.iter().find(|(_, p)| p.id == 2).map(|(key, _)| key.clone()), Some("b"));
+    m.modify(&"a", |p| p.id = 5);
+    assert_eq!(m.get(&"a").map(|p| p.id), Some(5));
+
+    let mut ids = HashMap::new();
+    ids.insert("a", 1);
+    let id = ids.get(&"a").unwrap_or(0);
+    ids.insert("a", 2);
+    assert_eq!((id, ids.get(&"a")), (1, Some(2)));
+    assert_eq!(ids.iter().collect(), Vec::from([("a", 2)]));
+
+    let by_part = HashMap::from([(part(1), 10)]);
+    assert_eq!(by_part.keys().next().unwrap().name, "p1");
+    assert_eq!(by_part.values().next(), Some(10));
+    assert_eq!(by_part.get(&part(1)), Some(10));
+}
+
+fn test_set() {
+    let a = HashSet::from([part(1), part(2)]);
+    let b = HashSet::from([part(2), part(3)]);
+    let ids = |parts: Vec<&Part>| parts.iter().map(|p| p.id).collect();
+    assert_eq!(ids(a.iter().collect()), Vec::from([1, 2]));
+    assert_eq!(ids(a.union(&b).collect()), Vec::from([1, 2, 3]));
+    assert_eq!(ids(a.intersection(&b).collect()), Vec::from([2]));
+    assert_eq!(ids(a.difference(&b).collect()), Vec::from([1]));
+    assert_eq!(ids(a.symmetric_difference(&b).collect()), Vec::from([1, 3]));
+    let c = HashSet::from([1, 2]);
+    assert_eq!(c.union(&HashSet::from([2, 4])).collect(), Vec::from([1, 2, 4]));
+}
+
+fn test_queue() {
+    let mut q = VecDeque::from([part(1), part(2)]);
+    q.push_front(part(0));
+    assert_eq!((q.front().unwrap().id, q.back().unwrap().id), (0, 2));
+    assert_eq!(q.get(1).unwrap().name, "p1");
+    assert!(q.get(3).is_none() && q.get(-1).is_none());
+    assert_eq!(q.iter().map(|p| p.id).collect(), Vec::from([0, 1, 2]));
+    let mut n = VecDeque::from([1, 2]);
+    let front = n.front();
+    n.clear();
+    assert_eq!((front, n.front()), (Some(1), None));
+
+    let mut heap = BinaryHeap::from([Vec::from([1]), Vec::from([3, 1]), Vec::from([2])]);
+    assert_eq!(heap.peek().unwrap().len(), 2);
+    heap.pop();
+    assert_eq!(heap.peek().unwrap()[0], 2);
+    assert_eq!(BinaryHeap::from([1, 3, 2]).peek(), Some(3));
+}
+
+fn test_as_ref() {
+    let p = Some(part(1));
+    assert_eq!(p.as_ref().map(|p| p.id), Some(1));
+    assert_eq!(p.as_ref().unwrap().name, p.unwrap().name);
+    let r: Result<Part, string> = Err("no");
+    assert_eq!(r.as_ref().map(|p| p.id), Err(&"no"));
+    assert!(r.is_err());
+}
+
+// 参照を取り出しても、値の後始末は1回だけになる
+fn test_drop() {
+    let guards = Vec::from([Guard { id: 1 }, Guard { id: 2 }]);
+    println!(guards.iter().map(|g| g.id).sum());
+    println!(guards.get(1).unwrap().id);
+    println!(guards.iter().rev().next().unwrap().id);
+    let map = HashMap::from([(1, Guard { id: 3 })]);
+    println!(map.values().count() + map.iter().count());
+    println!(map.get(&1).unwrap().id);
+    let one = Some(Guard { id: 4 });
+    println!(one.as_ref().unwrap().id);
+}
+
+// stdout:
+// 3
+// 2
+// 2
+// 2
+// 3
+// 4
+// drop 4
+// drop 3
+// drop 1
+// drop 2

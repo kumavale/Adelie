@@ -18,7 +18,7 @@ fn main() {
     println!(numbers.pop());  // Some(8)
     println!(find_even(&numbers));  // None
 }
-fn find_even(numbers: &Vec<i32>) -> Option<i32> {
+fn find_even(numbers: &[i32]) -> Option<i32> {
     for n in numbers {
         if *n % 2 == 0 {
             return Some(*n);
@@ -89,6 +89,22 @@ fn check_name(name: string) -> Result<(), string> {
 }
 ```
 
+### Results that are not used
+
+If you do not use a `Result`, it is a compile error, because you would not notice a failure. To show that a failure does not matter, call `ignore`.
+
+```rust
+use std::fs;
+
+fn main() {
+    fs::write("no_such_directory/a.txt", "a");  // compile error
+    fs::remove_file("no_such_file.txt").ignore();
+}
+```
+
+- `let _ = f();` and `f().ok();` are also errors, so that there is only one way to ignore a failure.
+- A value of a type argument is not checked. In `fn repeat<T>(f: fn() -> T)`, a failure is not noticed if `T` is a `Result`. If you do not need the value, receive `fn()` instead.
+
 ## The ? operator
 
 If you add `?` after an expression, the value inside `Some` or `Ok` is taken out. If it is `None` or `Err`, the function returns that value.
@@ -150,7 +166,7 @@ fn check_order(a: i32, b: i32) -> Result<(), string> {
 `?` can only be used in functions that return the same kind of value: a function that returns an `Option` for an `Option`, and a function that returns a `Result` for a `Result`.
 
 ```rust
-fn first(numbers: &Vec<i32>) -> Option<i32> {
+fn first(numbers: &[i32]) -> Option<i32> {
     numbers.get(0)
 }
 fn main() {
@@ -331,15 +347,36 @@ fn main() {
 
 ## References
 
-Because of the restrictions of .NET, they cannot contain references, as in `Option<&T>`. To use the value inside without moving it, add `&` to match a reference.
+To use the value inside without moving it, add `&` to match a reference.
 
 ```rust
 fn main() {
     let items = Some(Vec::<i32>::new());
-    let count = Some(&items);  // compile error
     if let Some(items) = &items {
         println!(items.len());  // 0
     }
     println!(items.is_some());  // True
+}
+```
+
+They can also contain [references](ownership.md#storing-references), as in `Option<&T>`. This is useful to return a value that was found without copying it.
+
+```rust
+struct User { name: string, age: i32 }
+fn oldest(users: &[User]) -> Option<&User> {
+    let mut found: Option<&User> = None;
+    for user in users {
+        match found {
+            Some(other) if other.age >= user.age => {}
+            _ => found = Some(user),
+        }
+    }
+    found
+}
+fn main() {
+    let users = Vec::from([User { name: "Taro", age: 20 }, User { name: "Hanako", age: 25 }]);
+    if let Some(user) = oldest(&users) {
+        println!(user.name);  // Hanako
+    }
 }
 ```

@@ -2,11 +2,13 @@
 
 use crate::program::Program;
 use crate::program::assoc::is_assoc_name;
+use crate::program::function::{Function, FunctionId};
 use crate::program::il_types::il_type_args;
 use crate::program::traits::{
     Bound, StdTrait, TraitDef, TraitFn, TraitImpl, bind, interface_head, is_same_type, substitute,
 };
 use crate::program::types::{RRType, Type};
+use crate::standard::is_std;
 use std::collections::HashMap;
 use std::rc::Rc;
 
@@ -191,6 +193,17 @@ impl<'a> Program<'a> {
         impls.find(|im| im.own_witness().is_same_definition(witness))
     }
 
+    /// `impl`の関数`func`が実装する、トレイトの関数
+    pub fn find_implemented(&self, func: &Function) -> Option<TraitFn<'a>> {
+        let id = FunctionId::new(func);
+        let is_same = |other: &Rc<Function>| FunctionId::new(other) == id;
+        let mut impls = self.trait_impls.iter();
+        let im = impls.find(|im| im.functions.iter().any(is_same))?;
+        let tr = self.find_trait(&im.of_trait.get_type())?;
+        let expect = tr.find_fn(&func.name)?;
+        Some((tr, expect))
+    }
+
     /// `ty`型の宣言に対して、`#[derive(..)]`を使わずに自分で書いた、`of_trait`の`impl`。特定の型引数だけの場合も含む
     pub fn find_own_impl(&self, ty: &Type, of_trait: StdTrait) -> Option<&Rc<TraitImpl<'a>>> {
         self.trait_impls.iter().find(|im| {
@@ -215,7 +228,13 @@ impl<'a> Program<'a> {
                 .filter(|im| im.is_automatic() == is_automatic);
             impls.find_map(|im| Some((im, im.matches(&actual, of_trait, is_final)?)))
         };
+        // 参照を持つ値は、`impl Send`があっても、別のスレッドでは使えない
+        let is_usable = |im: &TraitImpl| {
+            let is_claimed = is_final && !is_std(&im.scope) && *of_trait == StdTrait::Send.ty();
+            !is_claimed || self.find_referring(ty, false).is_none()
+        };
         find(false)
+            .filter(|(im, _)| is_usable(im))
             .or_else(|| find(true).filter(|_| self.uses_automatic_impl(ty, of_trait, is_final)))
     }
 

@@ -5,6 +5,7 @@
 //! トレイトの型引数と関連型は、インターフェイスの、`Self`の次の型引数になる
 
 mod check;
+pub mod dynamic;
 mod possible;
 pub mod search;
 pub mod send;
@@ -377,6 +378,8 @@ pub struct TraitImpl<'a> {
     pub scope: Vec<String>,
     /// `#[derive(..)]`で実装したか
     pub is_derived: bool,
+    /// `dyn Shape`が`Shape`を実装していることを表すために、コンパイラが作ったものか
+    pub is_dyn: bool,
     /// `Show for S`
     pub token: &'a [Token],
 }
@@ -521,6 +524,9 @@ fn corresponding_parts(l: &Type, r: &Type) -> Option<Vec<(RRType, RRType)>> {
             Some([zip(lparams, rparams), vec![(lret.clone(), rret.clone())]].concat())
         }
         (Type::Tuple(l), Type::Tuple(r)) if l.len() == r.len() => Some(zip(l, r)),
+        (Type::Dyn(of), Type::Dyn(other)) if l.is_same_definition(r) => {
+            Some(zip(&of.args, &other.args))
+        }
         (Type::Class(.., largs), Type::Class(.., rargs))
             if largs.len() == rargs.len() && l.is_same_definition(r) =>
         {

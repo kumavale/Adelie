@@ -309,6 +309,13 @@ fn unsupported_members() {
         let message = format!("`{member}` of `Unusable` is not supported yet, because {reason}");
         check_error(dir, names, stmt, &message, column);
     }
+    check_error(
+        dir,
+        names,
+        "let read: Members::Resource::Reader = |n| println!(n); read.Invoke(&1);",
+        "`Resource::Reader` uses an `in` parameter, which is not supported by closures yet",
+        39,
+    );
 }
 
 /// `init`のプロパティは、オブジェクトを作る時にだけ設定できる

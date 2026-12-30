@@ -40,6 +40,7 @@ use crate::program::namespace::{Import, Module, NameSpace, is_block};
 use crate::program::object::{Object, SymbolTable};
 use crate::program::resolve::Def;
 use crate::program::resolve::named_type::NamedType;
+use crate::program::traits::dynamic::UsedDyn;
 use crate::program::traits::{Bound, TraitDef, TraitImpl};
 use crate::program::types::{FnKind, RRType, Type};
 use crate::standard::{STD_MODULE, is_std};
@@ -148,6 +149,8 @@ pub struct Program<'a> {
     /// 調べている途中の別名の数
     alias_depth: Cell<usize>,
     pub trait_impls: Vec<Rc<TraitImpl<'a>>>,
+    /// `dyn Shape`のように使った型の、トレイト。型引数だけが違うものは、1つにまとめる
+    pub dyn_traits: RefCell<Vec<UsedDyn<'a>>>,
     /// 型検査とコード生成をしている関数で成り立つ、型引数の条件
     pub bounds: RefCell<Vec<Bound>>,
     /// 生成中の関数が、`self`のアドレスではなく値を受け取っているか。`Type::to_il_self`で決まる
@@ -219,6 +222,7 @@ impl<'a> Program<'a> {
             aliases: vec![],
             alias_depth: Cell::new(0),
             trait_impls: vec![],
+            dyn_traits: RefCell::new(vec![]),
             bounds: RefCell::new(vec![]),
             takes_self_value: Cell::new(false),
             returns_unit: Cell::new(false),
@@ -488,7 +492,10 @@ impl<'a> Program<'a> {
             // 要素の型は、渡すことが決まってから推論する
             (Type::Vec(from), Type::Vec(to) | Type::ForeignArray(to))
             | (Type::Array(from, _), Type::ForeignArray(to))
-                if is_any(from) || is_any(to) || to.get_type().accepts(&from.get_type()) =>
+                if is_any(from)
+                    || is_any(to)
+                    || !to.get_type().is_il_ref_struct()
+                        && to.get_type().accepts(&from.get_type()) =>
             {
                 Some(1 + from.get_type().literal_distance(&to.get_type()))
             }
@@ -498,7 +505,8 @@ impl<'a> Program<'a> {
             {
                 self.conversion(&from.get_type(), to).map(|cost| cost + 1)
             }
-            (Type::Ptr(..) | Type::Unknown, _) => None,
+            (Type::Unknown, _) => None,
+            (from, _) if from.referred().is_some() => None,
             // 型引数が決まっていない場合は、型引数の一部が決まっている型を優先する
             (_, Type::Unknown) => Some(1),
             _ if to.is_object() => Some(TO_OBJECT),

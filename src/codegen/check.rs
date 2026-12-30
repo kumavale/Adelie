@@ -1,15 +1,22 @@
 //! 型が決まった後の検査
 
+use crate::analysis::typing::try_op::is_result;
+use crate::codegen::dyn_trait::push_il_erased;
+use crate::codegen::reference::push_il_reborrow;
 use crate::codegen::size::use_callee;
-use crate::error::{Location, Result, e0000, e0012, list};
+use crate::codegen::unit::push_il_unit;
+use crate::error::{Location, Result, UNUSED_RESULT, e0000, e0012, list};
 use crate::program::Program;
 use crate::program::assoc::is_assoc_name;
 use crate::program::callee::{Callee, GenericParam};
 use crate::program::drops::NeedsDrop;
+use crate::program::function::COPYING_SUFFIX;
 use crate::program::traits::search::{Reason, Unsatisfied};
 use crate::program::traits::{StdTrait, is_same_type};
-use crate::program::types::{RRType, Type, TypeArgs};
+use crate::program::types::{MUT_REF_USAGE, RRType, RefKind, Type, TypeArgs};
 use crate::standard::is_std;
+use crate::syntax::ast::{Node, NodeKind};
+use crate::syntax::token::Token;
 
 /// `expect`型の場所に`actual`型の値を入れられない場合は、エラーを報告する
 pub(super) fn check_type(at: Location, expect: &Type, actual: &Type) {
@@ -18,10 +25,95 @@ pub(super) fn check_type(at: Location, expect: &Type, actual: &Type) {
     }
 }
 
-/// .NETでは、参照を変数や引数以外に入れることができない
+/// `gen_il`で積んだ、関数や分岐の結果の`push_il_checked`。`()`型の値は、変換する場合にだけ積む
+pub(super) fn push_il_result(p: &Program, token: &[Token], expect: &Type, actual: &Type) -> Type {
+    if *actual == Type::Unit && actual.erased_as(expect).is_some() {
+        push_il_unit(p);
+    }
+    push_il_checked(p, token, expect, actual)
+}
+
+/// `check_type`で調べた後で、スタックにある`actual`型の値を、`expect`型の場所に入れる値にする。変換した後の値の型を返す
+pub(super) fn push_il_checked(p: &Program, token: &[Token], expect: &Type, actual: &Type) -> Type {
+    if let Some(erased) = actual.erased_as(expect) {
+        // 誤りは報告しているので、変換したことにして続ける
+        let _ = push_il_erased(p.at(token), p, expect, actual, erased);
+        return expect.clone();
+    }
+    check_type(p.at(token), expect, actual);
+    push_il_reborrow(p, expect, actual);
+    actual.clone()
+}
+
+/// .NETでは、`&mut T`を変数や引数以外に入れることができない
 pub(super) fn check_storable(at: Location, ty: &Type, container: &str) {
-    if matches!(ty, Type::Ptr(..)) {
-        e0000(at, &format!("cannot store a reference in {container}"));
+    if ty.is_mut_ref() {
+        e0000(
+            at,
+            &format!("cannot store a `&mut` reference in {container}"),
+        );
+        at.help(MUT_REF_USAGE);
+    }
+}
+
+/// `Result`の値を調べるだけで、失敗を処理したことにはならないメソッド
+const RESULT_QUERIES: [&str; 4] = ["ok", "err", "is_ok", "is_err"];
+
+/// 値を使わずに捨てる式
+pub(super) struct Discarded<'a> {
+    at: Location<'a>,
+    /// `f().ok()`のように、`Result`を調べただけの式の場合は、そのメソッドの名前
+    query: Option<&'static str>,
+}
+
+impl<'a> Discarded<'a> {
+    pub(super) fn new(p: &'a Program, expr: &Node<'a>) -> Self {
+        let query = match &expr.kind {
+            NodeKind::Method { callee, .. } | NodeKind::Call { callee, .. } => {
+                callee.borrow().as_ref().and_then(|callee| {
+                    let owner = callee.owner.as_ref()?;
+                    let is_query = |name: &&str| callee.name == **name;
+                    let query = RESULT_QUERIES.into_iter().find(is_query)?;
+                    is_result(owner).then_some(query)
+                })
+            }
+            _ => None,
+        };
+        Discarded {
+            at: p.at(expr.result_token()),
+            query,
+        }
+    }
+
+    /// 失敗したことに気付けない場合は、エラーを報告する。`ty`は、捨てる値の型。
+    /// 関数の中身は、型引数が決まる前に調べるので、型引数の値が`Result`になる場合は調べられない
+    pub(super) fn check_result(&self, ty: &Type) {
+        let message = match self.query {
+            Some(query) => format!(
+                "the value of `{query}` is not used, so a failure of the `Result` would not be noticed"
+            ),
+            None if is_result(ty) => {
+                "the `Result` is not used, so a failure would not be noticed".to_string()
+            }
+            None => return,
+        };
+        e0000(self.at, &message);
+        self.at.help(match self.query {
+            Some(_) => "call `.ignore()` instead to ignore the failure intentionally",
+            None => UNUSED_RESULT,
+        });
+    }
+
+    /// 文の値を捨てる場合の検査。何もしない文になるイテレータも、エラーにする
+    pub(super) fn check(&self, p: &Program, ty: &Type) {
+        self.check_result(ty);
+        if !matches!(ty, Type::Ptr(..) | Type::Never) && p.implements(ty, StdTrait::Iterator) {
+            e0000(
+                self.at,
+                "the iterator is not used, so this statement does nothing",
+            );
+            self.at.help("use `for` to process the items");
+        }
     }
 }
 
@@ -95,11 +187,13 @@ fn find_witnesses(at: Location, p: &Program, callee: &mut Callee) -> Result<()> 
             None => explicit_args(name, callee.arity()),
         }
     };
-    let (generics, types) = (&declared.generics, &callee.type_args);
-    check_type_args(at, p, name, generics, types, args, write_args)?;
-    if callee.is_foreign() {
-        check_foreign_args(at, p, name, &callee.type_args)?;
-    }
+    let instance = Instance {
+        name,
+        is_foreign: callee.is_foreign(),
+        generics: &declared.generics,
+        types: &callee.type_args,
+    };
+    check_type_args(at, p, instance, args, write_args)?;
     let witnesses = declared.bounds.iter().map(|bound| {
         let (ty, of_trait) = (bound.ty.substitute(args).get_type(), bound.of_trait.substitute(args).get_type());
         let found = p.find_witness(&ty, &of_trait).map_err(|causes| report_unsatisfied(at, p, name, &causes))?;
@@ -162,24 +256,16 @@ fn report_unsatisfied(at: Location, p: &Program, name: &str, causes: &[Unsatisfi
     }
 }
 
-/// 値をコピーする、標準ライブラリの`Vec`や`HashMap`などのメソッドを、`Copy`ではない値に使った場合は、値を参照する方法を説明する。
-/// `ty`は、メソッドの前にある値の型
+/// `Vec`の`iter`のように、値が`Copy`かによって違う結果になるメソッドは、型推論の途中で選ぶ。
+/// その時に分からなかった値の型が、後で`Copy`ではない型に決まった場合は、エラーを報告する。`ty`は、メソッドの前にある値の型
 pub(super) fn check_copied(at: Location, p: &Program, ty: &Type, callee: &Callee) -> Result<()> {
     let name = callee.name.rsplit('.').next().unwrap_or(&callee.name);
-    let refer = match ty {
-        Type::Vec(_) | Type::Array(..) => "v",
-        Type::Class(_, None, path, name, ..) if is_std(path) => match name.as_str() {
-            "HashMap" => "map",
-            "HashSet" => "set",
-            "VecDeque" => "queue",
-            "BinaryHeap" => "heap",
-            _ => return Ok(()),
-        },
-        _ => return Ok(()),
+    let Some(name) = name.strip_suffix(COPYING_SUFFIX) else {
+        return Ok(());
     };
     let copy = StdTrait::Copy.ty();
     let bounds = callee.declared.iter().flat_map(|declared| &declared.bounds);
-    let of_type = ty.type_args();
+    let of_type = ty.item_types();
     let args = TypeArgs {
         of_type: &of_type,
         of_method: &callee.type_args,
@@ -191,39 +277,15 @@ pub(super) fn check_copied(at: Location, p: &Program, ty: &Type, callee: &Callee
     else {
         return Ok(());
     };
-    let (copied, help) = match (refer, name) {
-        ("map", "get") => (
-            "the value",
-            "check the key with `map.contains_key(&key)`, and use `&map[&key]` to get the reference to the value".to_string(),
-        ),
-        ("queue", "get") => (
-            "the value",
-            "check the index with `i < queue.len()`, and use `&queue[i]` to get the reference to the value".to_string(),
-        ),
-        (_, "first" | "front") => (
-            "the value",
-            format!("check that it is not empty, and use `&{refer}[0]` to get the reference to the value"),
-        ),
-        (_, "last" | "back") => (
-            "the value",
-            format!("check that it is not empty, and use `&{refer}[{refer}.len() - 1]` to get the reference to the value"),
-        ),
-        ("map", _) => (
-            "the keys or the values",
-            "use `for (key, value) in &map` to get the references to the keys and the values".to_string(),
-        ),
-        _ => (
-            "the values",
-            format!("use `for x in &{refer}` to get the references to the values"),
-        ),
-    };
     e0000(
         at,
         &format!(
-            "cannot use `{name}` for `{ty}`, because it copies {copied}, but `{item_ty}` does not implement `Copy`"
+            "the type of the values was not known when `{name}` was called, but it is `{item_ty}`"
         ),
     );
-    at.help(&help);
+    at.help(&format!(
+        "write the type of the variable: `let x: {ty} = ..;`"
+    ));
     Err(())
 }
 
@@ -240,22 +302,17 @@ pub(super) fn check_instance(at: Location, p: &Program, ty: &Type) -> Result<()>
     }
     let name = ty.to_string();
     let name = name.split('<').next().unwrap_or(&name);
-    check_type_args(
-        at,
-        p,
+    let instance = Instance {
         name,
-        &p.generics(ty),
-        &types,
-        TypeArgs {
-            of_type: &types,
-            of_method: &[],
-        },
-        |_| explicit_args(name, types.len()),
-    )?;
-    if matches!(ty, Type::Class(_, Some(_), ..)) {
-        check_foreign_args(at, p, name, &types)?;
-    }
-    Ok(())
+        is_foreign: matches!(ty, Type::Class(_, Some(_), ..)),
+        generics: &p.generics(ty),
+        types: &types,
+    };
+    let args = TypeArgs {
+        of_type: &types,
+        of_method: &[],
+    };
+    check_type_args(at, p, instance, args, |_| explicit_args(name, types.len()))
 }
 
 /// `Copy`ではない型は、.NETのジェネリックな型や関数の型引数にできない。
@@ -336,7 +393,13 @@ pub(super) fn check_dropped(
         .find_droppable_param(ty)
         .filter(|_| !is_std(&p.current_mod.borrow()));
     let (reason, help) = match (p.needs_drop(ty), param) {
-        (NeedsDrop::Yes, _) => (reason("Drop"), help.to_string()),
+        (NeedsDrop::Yes, _) => (
+            match ty.find_dyn() {
+                Some(found) => format!("the value in `{found}` may need `Drop`"),
+                None => reason("Drop"),
+            },
+            help.to_string(),
+        ),
         (NeedsDrop::Maybe | NeedsDrop::Dispose, Some(param)) => (
             format!("`{param}` may be a type that needs `Drop`"),
             p.suggest_impl(&param, &StdTrait::Copy.ty())
@@ -350,16 +413,30 @@ pub(super) fn check_dropped(
     Err(())
 }
 
-/// `name`の型引数`types`が、全て決まっていて、.NETで使えるかを調べる
+/// 型引数を決めた、型か関数
+#[derive(Clone, Copy)]
+struct Instance<'t> {
+    name: &'t str,
+    /// .NETの型か関数か
+    is_foreign: bool,
+    generics: &'t [GenericParam],
+    types: &'t [RRType],
+}
+
+/// `instance`の型引数が、全て決まっていて、.NETで使えるかを調べる
 fn check_type_args(
     at: Location,
     p: &Program,
-    name: &str,
-    generics: &[GenericParam],
-    types: &[RRType],
+    instance: Instance,
     args: TypeArgs,
     write_args: impl Fn(usize) -> String,
 ) -> Result<()> {
+    let Instance {
+        name,
+        is_foreign,
+        generics,
+        types,
+    } = instance;
     for (i, ty) in types.iter().enumerate() {
         let unknown = ty;
         let ty = ty.get_type();
@@ -376,7 +453,10 @@ fn check_type_args(
             .get(i)
             .map_or_else(String::new, |param| format!(" `{}`", param.name));
         let reason = match &ty {
-            Type::Ptr(..) => Some("a reference cannot be stored in a .NET object".to_string()),
+            ty if is_foreign && ty.referred().is_some() => {
+                Some("a reference cannot be stored in a .NET object".to_string())
+            }
+            Type::Ptr(RefKind::Mut, _) => Some(MUT_REF_USAGE.to_string()),
             Type::Never => Some("it must have a value".to_string()),
             ty => generics
                 .get(i)
@@ -395,6 +475,9 @@ fn check_type_args(
             }
             return Err(());
         }
+    }
+    if is_foreign {
+        check_foreign_args(at, p, name, types)?;
     }
     Ok(())
 }

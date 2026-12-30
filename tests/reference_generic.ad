@@ -1,0 +1,120 @@
+// 参照の型引数と、参照のトレイト
+
+use std::collections::{HashMap, HashSet};
+use std::fmt::Debug;
+
+#[derive(Clone, Eq, Ord, Debug, Hash)]
+struct Part { x: i32, name: string }
+#[derive(Clone, Copy, Eq, Ord, Debug, Hash)]
+struct View { part: &Part, n: i32 }
+struct Pair<T, U> { a: T, b: U }
+struct Refs<T> { items: &Vec<T>, index: i32 }
+
+impl<T> Refs<T> {
+    fn new(items: &Vec<T>) -> Refs<T> { Refs { items, index: 0 } }
+    fn first(&self) -> &T { &self.items[0] }
+    fn all(&self) -> &Vec<T> { self.items }
+}
+impl<T> Iterator for Refs<T> {
+    type Item = &T;
+    fn next(&mut self) -> Option<&T> {
+        if self.index < self.items.len() {
+            self.index += 1;
+            Some(&self.items[self.index - 1])
+        } else {
+            None
+        }
+    }
+}
+
+trait Named { fn name(&self) -> &string; }
+impl Named for Part { fn name(&self) -> &string { &self.name } }
+impl Named for View { fn name(&self) -> &string { &self.part.name } }
+
+fn show<T: Named>(value: &T) -> string { value.name().clone() }
+
+fn text<T: Display>(value: T) -> string { value.to_string() }
+fn debug<T: Debug>(value: T) -> string { format!("{value:?}") }
+fn largest<T: Ord + Copy>(values: &Vec<T>) -> T {
+    let mut found = values[0];
+    for value in values { if *value > found { found = *value; } }
+    found
+}
+
+fn parts() -> Vec<Part> { Vec::from([Part { x: 3, name: "a" }, Part { x: 5, name: "b" }]) }
+
+/// 参照を返すイテレータ
+fn iterate() {
+    let parts = parts();
+    let mut sum = 0;
+    for part in Refs::new(&parts) { sum += part.x; }
+    assert_eq!(sum, 8);
+    let refs = Refs::new(&parts);
+    assert_eq!(refs.first().x, 3);
+    assert_eq!(refs.all().len(), 2);
+    let names = Refs::new(&parts).map(|part| part.name.clone()).collect();
+    assert_eq!(names, Vec::from(["a", "b"]));
+    let found = Refs::new(&parts).filter(|part| part.x > 3).collect();
+    assert_eq!(found.len(), 1);
+    assert_eq!(found[0].name, "b");
+    let found = Refs::new(&parts).find(|part| part.x == 5);
+    assert_eq!(found.unwrap().name, "b");
+    let total = Refs::new(&parts).fold(0, |sum, part| sum + part.x);
+    assert_eq!(total, 8);
+}
+
+/// 参照が入った値のコピー
+fn copies() {
+    let part = Part { x: 3, name: "a" };
+    let view = View { part: &part, n: 2 };
+    let other = view;
+    assert_eq!(view.part.x + other.n, 5);
+    assert_eq!(show(&view), "a");
+    let pair = Pair { a: &part, b: view };
+    assert_eq!(pair.a.x + pair.b.part.x, 6);
+    // `&T`の`clone`は、参照先の値を複製する
+    let clone = (&part).clone();
+    assert_eq!(part, clone);
+}
+
+/// 参照のトレイトは、参照先の値のものと同じ結果になる
+fn implementations() {
+    let (a, b) = (Part { x: 1, name: "a" }, Part { x: 2, name: "b" });
+    let s = "text";
+    assert_eq!(text(&s), "text");
+    assert_eq!(text(&&1), "1");
+    assert_eq!(debug(&a), "Part { x: 1, name: \"a\" }");
+    assert_eq!(debug(Vec::from([&a])), "[Part { x: 1, name: \"a\" }]");
+    assert_eq!(debug(Some(&s)), "Some(\"text\")");
+    let refs = Vec::from([&a, &b, &a]);
+    assert_eq!(largest(&refs).name, "b");
+    assert_eq!(refs[0], refs[2]);
+    assert!(refs[0] != refs[1]);
+    assert!(refs[0] < refs[1]);
+    assert_eq!(Some(&a), Some(&a));
+    assert_eq!((&a, 1), (&a, 1));
+    let mut set = HashSet::new();
+    for part in &refs { set.insert(*part); }
+    assert_eq!(set.len(), 2);
+    let mut map = HashMap::new();
+    map.insert(&a, 1);
+    map.insert(&b, 2);
+    assert_eq!(map[&&b], 2);
+    let view = View { part: &a, n: 1 };
+    assert_eq!(view, View { part: &a, n: 1 });
+    assert!(view < View { part: &b, n: 0 });
+    assert_eq!(format!("{view:?}"), "View { part: Part { x: 1, name: \"a\" }, n: 1 }");
+    let mut sorted = Vec::from([&b, &a]);
+    sorted.sort();
+    assert_eq!(sorted[0].name, "a");
+    sorted.sort_by(|l, r| r.x.cmp(&l.x));
+    assert_eq!(sorted[0].name, "b");
+    assert_eq!(format!("{} {:?}", &s, &refs[0].x), "text 1");
+    assert!(refs.contains(&&a) && refs.contains(&&b));
+}
+
+fn main() {
+    iterate();
+    copies();
+    implementations();
+}

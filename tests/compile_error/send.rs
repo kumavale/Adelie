@@ -250,9 +250,12 @@ fn values() {
             "help: the iterator may refer to a `Vec` of this thread. Use `.collect()` to pass the items",
         ],
     );
-    check_one(
-        "let (tx, rx) = channel::<fn()>(); thread::spawn_with(tx, |tx| {});",
-        &["the trait `Send` is not implemented for `fn()`"],
+    check(
+        "use std::{sync::channel, thread}; fn main() { let (tx, rx) = channel::<fn()>(); thread::spawn_with(tx, |tx| {}); }",
+        &[
+            "`Receiver<fn()>` cannot contain a closure without `+ Send`",
+            "the trait `Send` is not implemented for `fn()`",
+        ],
     );
     check(
         "use std::thread; fn f<T>(v: Vec<T>) { thread::spawn_with(v, |v| {}); } fn main() {}",
@@ -394,10 +397,102 @@ fn implementations() {
         &program("#[derive(Send)] struct T {}"),
         &["the trait `Send` cannot be derived"],
     );
+    // 参照は、他のスレッドが使っている間に、参照先の値がなくなることがある
+    let reference =
+        "help: references cannot be used by other threads. Store the value itself instead";
+    for (item, found, help) in [
+        ("struct R { s: &S }", "&S", reference),
+        ("struct R { s: Vec<Option<&S>> }", "&S", reference),
+        ("enum R { A(&S), B }", "&S", reference),
+        (
+            "struct R { i: std::vec::IntoIter<i32> }",
+            "IntoIter<i32>",
+            reference,
+        ),
+        (
+            "struct R { f: System::Predicate<i32> }",
+            "Predicate<i32>",
+            reference,
+        ),
+        ("struct R { o: System::Object }", "Object", reference),
+        (
+            "struct R { f: fn() -> i32 }",
+            "fn() -> i32",
+            "Write the type of the closure as `fn() -> i32 + Send`",
+        ),
+    ] {
+        check(
+            &program(&format!("{item} impl Send for R {{}}")),
+            &[
+                &format!("cannot implement `Send` for `R`, because it contains `{found}`"),
+                help,
+            ],
+        );
+    }
+    for (item, main, message) in [
+        (
+            "",
+            "let s = S { x: 1 }; f(G { x: &s });",
+            "the trait `Send` is not implemented for `G<&S>`",
+        ),
+        (
+            "fn g<T>(x: T) { f(G { x }); }",
+            "",
+            "the trait `Send` is not implemented for `G<T>`",
+        ),
+        (
+            "",
+            "let g = G { x: || 1 }; std::thread::spawn(|| (g.x)());",
+            "cannot use `g` on another thread",
+        ),
+    ] {
+        check(
+            &format!(
+                "struct S {{ x: i32 }} struct G<T> {{ x: T }} impl<T> Send for G<T> {{}} fn f<T: Send>(x: T) {{}} {item} fn main() {{ {main} }}"
+            ),
+            &[message],
+        );
+    }
     // 条件を満たさない`impl`がある場合は、フィールドの型だけでは決まらない
     check(
         "struct S<T> { x: i32, y: Option<T> } impl<T: Copy> Send for S<T> {} struct N {} fn f<T: Send>() {} fn main() { f::<S<N>>(); }",
         &["the trait `Copy` is not implemented for `N`"],
+    );
+}
+
+/// `&`を通して中の値を変えられる型には、外側の変数を参照するクロージャを入れられない
+#[test]
+fn shared_closure() {
+    let help = "help: `fn() -> i32` may change the variables that it uses. Write the type of the closure as `fn() -> i32 + Send`";
+    check_one(
+        "let m: Mutex<fn() -> i32> = Mutex::new(|| 0); { let v = Vec::from([1]); m.lock(|f| { *f = || v.len(); }); let w = v; } m.lock(|f| f());",
+        &[
+            "`Mutex<fn() -> i32>` cannot contain a closure without `+ Send`",
+            help,
+        ],
+    );
+    check(
+        "fn main() { let v = Vec::from([1]); let (tx, rx) = std::sync::channel(); tx.send(|| v.len()).unwrap(); let w = v; rx.recv().unwrap()(); }",
+        &[
+            "`Receiver<fn() -> i32>` cannot contain a closure without `+ Send`",
+            "`Sender<fn() -> i32>` cannot contain a closure without `+ Send`",
+            help,
+        ],
+    );
+    check_one(
+        "let m: Mutex<System::Predicate<i32>> = Mutex::new(|i| true);",
+        &["`Mutex<Predicate<i32>>` cannot contain a reference"],
+    );
+    check(
+        "struct S { f: fn() -> i32 } fn main() { let m = std::sync::Mutex::new(S { f: || 1 }); }",
+        &["`Mutex<S>` cannot contain a closure without `+ Send`", help],
+    );
+    check(
+        "fn f<T>(x: T) { let m = std::sync::Mutex::new(x); } fn main() { let g: fn() -> i32 = || 1; f(g); }",
+        &[
+            "`f` uses `Mutex<fn() -> i32>`, which cannot contain a closure without `+ Send`",
+            help,
+        ],
     );
 }
 

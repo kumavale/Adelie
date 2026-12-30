@@ -23,7 +23,7 @@ use crate::analysis::typing::control::{
 };
 use crate::analysis::typing::field::{typing_field, typing_struct};
 use crate::analysis::typing::for_loop::typing_for;
-use crate::analysis::typing::infer::retry_projections;
+use crate::analysis::typing::infer::{retry_projections, type_inference};
 use crate::analysis::typing::method::{MethodName, typing_method};
 use crate::analysis::typing::operator::{
     typing_assign, typing_binaryop, typing_cast, typing_shortcircuitop, typing_unaryop,
@@ -53,13 +53,38 @@ pub fn typing(
     p: &Program,
     access: Access,
 ) -> Result<RRType> {
+    typing_expected(node, st, p, access, None)
+}
+
+/// `expect`型の場所に入れる値の型検査。`expect`が`dyn Shape`を含む場合は、`[circle, square]`の要素や、
+/// `if`の分岐の値などを、それぞれ変換できるように、中の式にも`expect`の一部を伝える。
+/// 他の場合は、`typing`と同じ結果になる
+fn typing_into(
+    node: Node,
+    st: &RefCell<SymbolTable>,
+    p: &Program,
+    expect: &RRType,
+) -> Result<RRType> {
+    let expect = expect.with_type(Type::has_dyn).then_some(expect);
+    typing_expected(node, st, p, Access::Value, expect)
+}
+
+/// `expect`は、`typing_into`から伝える、`dyn Shape`を含む型
+fn typing_expected(
+    node: Node,
+    st: &RefCell<SymbolTable>,
+    p: &Program,
+    access: Access,
+    expect: Option<&RRType>,
+) -> Result<RRType> {
     let is_place = node.place_test();
+    let is_range_index = node.is_range_index();
     let token = node.token;
     let ty = match node.kind {
         NodeKind::Integer { ty, .. } | NodeKind::Float { ty, .. } | NodeKind::String { ty, .. } => {
             Ok(ty)
         }
-        NodeKind::Lambda { name } => Ok(typing_lambda(token, p, &name)),
+        NodeKind::Lambda { name } => Ok(typing_lambda(token, p, &name, expect)),
         NodeKind::Builtin { kind, args } => typing_builtin(token, st, p, kind, args),
         NodeKind::Let { obj, init } => typing_let(token, st, p, obj, init),
         NodeKind::LetPattern {
@@ -69,7 +94,9 @@ pub fn typing(
             els,
             ..
         } => typing_let_pattern(st, p, &pattern, &ty, *init, els),
-        NodeKind::Call { path, args, callee } => typing_call(token, st, p, &path, args, &callee),
+        NodeKind::Call { path, args, callee } => {
+            typing_call(token, st, p, &path, args, &callee, expect)
+        }
         NodeKind::Method {
             expr,
             ident,
@@ -108,7 +135,18 @@ pub fn typing(
             ..
         } => {
             let base = base.as_deref();
-            typing_struct(token, st, p, obj, &path, &names, values, base, &constructor)
+            typing_struct(
+                token,
+                st,
+                p,
+                obj,
+                &path,
+                &names,
+                values,
+                base,
+                &constructor,
+                expect,
+            )
         }
         NodeKind::Field {
             expr,
@@ -119,18 +157,36 @@ pub fn typing(
         NodeKind::ArrayRef { expr, idx, callee } => {
             typing_array_ref(token, st, p, *expr, *idx, &callee)
         }
-        NodeKind::Array { ty, items } => typing_array(st, p, ty, items),
+        NodeKind::Array { ty, items } => {
+            expect_item(p, expect, &ty);
+            typing_array(st, p, ty, items)
+        }
         NodeKind::Tuple { items } => typing_tuple(st, p, items),
-        NodeKind::Repeat { ty, value, len } => typing_repeat(st, p, ty, *value, len),
+        NodeKind::Repeat { ty, value, len } => {
+            expect_item(p, expect, &ty);
+            typing_repeat(st, p, ty, *value, len)
+        }
         NodeKind::Path { path, value } => typing_path(token, p, &path, &value, NameUse::Value),
-        NodeKind::Block { stmts } => typing_block(st, p, stmts),
-        NodeKind::If { cond, then, els } => typing_if(st, p, *cond, *then, els),
+        NodeKind::Block { stmts } => typing_block(st, p, stmts, expect),
+        NodeKind::If {
+            cond,
+            then,
+            els,
+            result,
+        } => {
+            expect.iter().for_each(|expect| result.set_same(expect));
+            typing_if(st, p, *cond, *then, els, &result)
+        }
         NodeKind::Match {
             kind,
             expr,
             ty,
+            result,
             arms,
-        } => typing_match(st, p, kind, *expr, &ty, arms),
+        } => {
+            expect.iter().for_each(|expect| result.set_same(expect));
+            typing_match(st, p, kind, *expr, &ty, arms, &result)
+        }
         NodeKind::While { cond, then, .. } => typing_while(st, p, *cond, *then),
         NodeKind::Loop {
             then, has_break, ..
@@ -145,7 +201,7 @@ pub fn typing(
         NodeKind::Assign { lhs, rhs } => typing_assign(token, st, p, *lhs, *rhs),
         NodeKind::Return { expr, func_retty } => typing_return(st, p, expr, func_retty),
         NodeKind::Cast { ty: new_type, expr } => typing_cast(st, p, new_type, *expr),
-        NodeKind::UnaryOp { kind, expr } => typing_unaryop(token, st, p, kind, *expr),
+        NodeKind::UnaryOp { kind, expr } => typing_unaryop(token, st, p, kind, *expr, expect),
         NodeKind::BinaryOp { kind, lhs, rhs } => typing_binaryop(token, st, p, kind, *lhs, *rhs),
         NodeKind::ShortCircuitOp { lhs, rhs, .. } => typing_shortcircuitop(st, p, *lhs, *rhs),
         NodeKind::Semi { expr } => {
@@ -173,6 +229,20 @@ pub fn typing(
             retry_projections(p);
         }
     }
+    if is_range_index
+        && let Ok(ty) = &ty
+        && ty.get_type().slice_item().is_some()
+    {
+        if access == Access::Value {
+            e0000(p.at(token), "a slice can be used only as a reference");
+            p.at(token).help("write `&` before it, such as `&v[1..<3]`");
+            return Err(());
+        }
+        // `&v[1..<3]`は、`v[1..<3]`と同じ意味になる
+        if access == Access::Address {
+            return Ok(ty.clone());
+        }
+    }
     if access != Access::Value && !is_place() {
         let name = p.next_temporary();
         // `S::get(Default::default())`のように、まだ決まっていない型が、後で値型になることもある
@@ -185,9 +255,22 @@ pub fn typing(
     ty
 }
 
+/// `expect`型の場所に入れる`[a, b]`の、要素の型`item`を決める
+fn expect_item(p: &Program, expect: Option<&RRType>, item: &RRType) {
+    if let Some(expect) = expect.and_then(|expect| expect.get_type().element()) {
+        type_inference(p, &expect, item);
+    }
+}
+
 /// `ty`型の値を入れる、一時的な変数
 pub fn declare_temporary(st: &RefCell<SymbolTable>, name: String, ty: &RRType) {
+    declare_matched(st, name, ty, false);
+}
+
+/// パターンで調べる値を入れる、一時的な変数。`is_address`は、`Object::is_address`
+pub fn declare_matched(st: &RefCell<SymbolTable>, name: String, ty: &RRType, is_address: bool) {
     let offset = st.borrow().offset(ObjectKind::Local);
-    let obj = Object::new(name, offset, ObjectKind::Local, ty.clone(), false);
+    let mut obj = Object::new(name, offset, ObjectKind::Local, ty.clone(), false);
+    obj.is_address = is_address;
     st.borrow_mut().push(Rc::new(RefCell::new(obj)));
 }

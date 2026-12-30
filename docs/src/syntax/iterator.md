@@ -35,18 +35,20 @@ fn main() {
 
 - `a..<b` is of type `Range<T>`, and `a..<=b` is of type `RangeInclusive<T>`. Both are in [`std::ops`](../std/ops.html).
 - Ranges are not `Copy`, so passing them [moves](ownership.md) them. To use the same range twice, copy it with `clone()`.
-- `a..`, `..<b` and `..<=b` can only be used in [patterns](pattern.md).
+- `a..`, `..<b` and `..<=b` can only be used in [patterns](pattern.md) and [slices](data-types.md#slices).
 
 ## Arrays and Vec
 
-Use the following methods to create an iterator from an array or a `Vec`.
+Use the following methods to create an iterator from an array or a `Vec`. [Slices](data-types.md#slices) also have them, except for `into_iter`.
 
-| Notation        | Values                 | `v`                    |
-| :-------------- | :--------------------- | :--------------------- |
-| `v.iter()`      | Copies of the elements | Can be used afterwards |
-| `v.into_iter()` | The elements           | Moved                  |
+| Notation        | Values                                             | `v`                    |
+| :-------------- | :------------------------------------------------- | :--------------------- |
+| `v.iter()`      | Copies of the elements, or references to them      | Can be used afterwards |
+| `v.chunks(n)`   | Slices of `n` elements each. The last may be fewer | Can be used afterwards |
+| `v.windows(n)`  | Slices of every `n` elements in a row              | Can be used afterwards |
+| `v.into_iter()` | The elements                                       | Moved                  |
 
-`v.iter()` can only be used if the type of the elements is [`Copy`](standard-trait.md#copy), such as numbers and `string`. Unlike Rust, it returns values instead of references. You cannot change `v` while the iterator is [in use](ownership.md#rules-for-borrowing).
+`v.iter()` copies the elements if their type is [`Copy`](standard-trait.md#copy), such as numbers and `string`, so there is no need to write `*`. For the other types, it returns [references](ownership.md#references) to them. You cannot change `v` while the iterator is [in use](ownership.md#rules-for-borrowing).
 
 ```rust
 struct Name { text: string }
@@ -63,16 +65,16 @@ fn main() {
     let mut names = Vec::new();
     names.push(Name { text: "Taro" });
     names.push(Name { text: "Hanako" });
-    names.iter();  // compile error
+    println!(names.iter().find(|name| name.text.len() > 4).unwrap().text);  // Hanako
     println!(names.into_iter().map(|name| name.text.len()).sum());  // 10
 }
 ```
 
-If the type is not `Copy` and you want to use `v` afterwards, get references with [`for x in &v`](control.md#for), or write `v.clone().into_iter()`.
+In a generic function, `v.iter()` returns references unless the type of the elements has the bound `T: Copy`. The other methods that find elements, such as `v.get(0)` and `v.first()`, also return copies or references by the same rule.
 
 ## Methods
 
-The following methods return another iterator. They do not calculate anything until the values are taken out.
+The following methods return another iterator. They do not calculate anything until the values are taken out, so a statement that does not use the iterator, such as `v.iter().map(f);`, is a compile error.
 
 | Method             | Values                                                                                                   |
 | :----------------- | :------------------------------------------------------------------------------------------------------- |
@@ -148,7 +150,7 @@ fn main() {
 ```
 
 - To write the value of a struct directly after `in` of `for`, enclose it in `( )`.
-- An iterator cannot return references. It is an error to write `type Item = &T;`.
+- An iterator can return the [references](ownership.md#storing-references) stored in it, as in `type Item = &T;`, but not references to the iterator itself.
 - You cannot override the methods other than `next` in `impl`.
 
 `for` moves the iterator. To take some values out and use the rest later, call `next` with `while let`.

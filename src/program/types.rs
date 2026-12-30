@@ -5,7 +5,7 @@ use crate::dotnet::assembly::strip_arity;
 use crate::program::class::ClassKind;
 use crate::program::dll::{Dll, DllOrigin};
 use crate::program::traits::StdTrait;
-use crate::standard::is_std;
+use crate::standard::{SLICE, SLICE_MODULE, STD_MODULE, is_std};
 use std::cell::{Cell, RefCell};
 use std::fmt;
 use std::rc::Rc;
@@ -46,6 +46,50 @@ pub enum FnKind {
     Local,
     /// `fn() + Send`。別のスレッドで呼び出せる
     Send,
+}
+
+/// `dyn Iterator<Item = i32>`の、`dyn`より後ろ
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DynTrait {
+    /// `dyn Task + Send`の場合は、別のスレッドで使える
+    pub kind: FnKind,
+    pub path: Vec<String>,
+    pub name: String,
+    /// トレイトの型引数と、関連型。関連型は、宣言と同じ順番に並ぶ
+    pub args: Vec<RRType>,
+    /// `args`の後ろの部分に並ぶ、関連型の名前
+    pub assoc: Vec<String>,
+}
+
+impl DynTrait {
+    /// `args`のうち、トレイトの型引数の数
+    fn arity(&self) -> usize {
+        self.args.len() - self.assoc.len()
+    }
+
+    /// 関連型を除いた、トレイト
+    pub fn of_trait(&self) -> Type {
+        let args = self.args[..self.arity()].to_vec();
+        Type::Trait(self.path.clone(), self.name.clone(), args)
+    }
+
+    /// 関連型の、名前と型
+    pub fn assoc_types(&self) -> impl Iterator<Item = (&String, &RRType)> {
+        self.assoc.iter().zip(&self.args[self.arity()..])
+    }
+
+    /// 型引数と`+ Send`を除いて、同じトレイトか
+    pub fn is_same_definition(&self, other: &DynTrait) -> bool {
+        self.name == other.name && self.path == other.path
+    }
+
+    /// `f`で変えた型引数と関連型を持つもの
+    fn with_args(&self, args: Vec<RRType>) -> Type {
+        Type::Dyn(Rc::new(DynTrait {
+            args,
+            ..self.clone()
+        }))
+    }
 }
 
 /// 参照の種類
@@ -131,6 +175,9 @@ pub enum Type {
     Ptr(RefKind, RRType),
     /// `fn(i32) -> bool`のような関数の型。中身は、仮引数と戻り値の型。値は、.NETのデリゲートになる
     Fn(FnKind, Vec<RRType>, RRType),
+    /// `dyn Shape`。`Shape`を実装している、どの型の値でも入れられる。値の型は、実行する時に決まる。
+    /// ILでは、値を持つクラスになる。`codegen/dyn_trait.rs`で説明している
+    Dyn(Rc<DynTrait>),
     /// どのデリゲートにするかが決まっていない、クロージャか関数。中身は、仮引数と戻り値の型
     Closure(Vec<RRType>, RRType),
     /// 値が1つしかない`()`型。値を返さない関数や式の型になる。ILでの表し方は、`codegen/unit.rs`で説明している
@@ -171,6 +218,7 @@ impl PartialEq for Type {
             (Type::Fn(lkind, lparams, lret), Type::Fn(rkind, rparams, rret)) => {
                 lkind == rkind && lparams == rparams && lret == rret
             }
+            (Type::Dyn(l), Type::Dyn(r)) => l == r,
             (Type::Closure(lparams, lret), Type::Closure(rparams, rret)) => {
                 lparams == rparams && lret == rret
             }
@@ -194,10 +242,23 @@ impl Type {
             (Type::Numeric(..), Type::Numeric(Numeric::Integer)) => true,
             (Type::Float(..), Type::Float(Float::F)) => true,
             (_, Type::Never) => true,
-            (Type::Box(l), Type::Box(r)) => l.get_type().accepts(&r.get_type()),
+            // 中の値は変換できないので、ILでの表し方が違う参照は入れられない
+            (Type::Box(l), Type::Box(r)) => {
+                let (l, r) = (l.get_type(), r.get_type());
+                l == r || !l.is_il_ref_struct() && l.accepts(&r)
+            }
+            // `&Vec<T>`と`&[T; N]`は、`&[T]`としても使える
+            (l, Type::Ptr(_, r)) if l.slice_item().is_some() => {
+                let r = r.get_type();
+                l.accepts(&r) || r.element().is_some() && r.element().as_ref() == l.slice_item()
+            }
             // `&mut T`は、`&T`としても使える。`&mut &T`には、`&mut &mut T`を渡せない。
             // 渡せると、`&T`を入れて、`&mut T`として取り出せてしまう
-            (Type::Ptr(RefKind::Shared, l), Type::Ptr(_, r)) => l.get_type().accepts(&r.get_type()),
+            // `&&T`の先の参照は、`&T`として取り出せる
+            (Type::Ptr(RefKind::Shared, l), Type::Ptr(_, r)) => {
+                let (l, r) = (l.get_type(), r.get_type());
+                l.accepts(&r) || matches!(r, Type::Ptr(..)) && self.accepts(&r)
+            }
             (Type::Ptr(RefKind::Mut, l), Type::Ptr(RefKind::Mut, r)) => {
                 let (l, r) = (l.get_type(), r.get_type());
                 l.ref_kinds() == r.ref_kinds() && l.fn_kind() == r.fn_kind() && l.accepts(&r)
@@ -208,7 +269,62 @@ impl Type {
             (Type::Fn(FnKind::Local, lparams, lret), Type::Fn(FnKind::Send, rparams, rret)) => {
                 lparams == rparams && lret == rret
             }
+            // `dyn Task + Send`も同じ
+            (Type::Dyn(l), Type::Dyn(r)) => {
+                l.is_same_definition(r)
+                    && l.args == r.args
+                    && (l.kind == r.kind || l.kind == FnKind::Local)
+            }
             _ => self == value,
+        }
+    }
+
+    /// この型の値を`to`型の場所に入れる時に、`dyn Shape`か`&dyn Shape`に変換する場合は、参照ではない値の型と、
+    /// `dyn`のトレイト。トレイトを実装しているかどうかは調べない
+    pub fn erased_as(&self, to: &Type) -> Option<(Type, Rc<DynTrait>)> {
+        if to.accepts(self) {
+            return None;
+        }
+        let (from, to) = match (self, to) {
+            (Type::Ptr(_, from), Type::Ptr(RefKind::Shared, to)) => {
+                (from.get_type().auto_deref(), to.get_type())
+            }
+            (Type::Ptr(..), _) => return None,
+            (from, to) => (from.clone(), to.clone()),
+        };
+        let Type::Dyn(to) = to else { return None };
+        let is_unknown = matches!(from, Type::Unknown | Type::Never | Type::RRIdent(_));
+        (!is_unknown).then_some((from, to))
+    }
+
+    /// `value`型の値を、必要なら`dyn Shape`に変換して、この型の変数や引数に入れられるか
+    pub fn accepts_erased(&self, value: &Type) -> bool {
+        self.accepts(value) || value.erased_as(self).is_some()
+    }
+
+    /// `dyn Shape`か、それを含む型か
+    pub fn has_dyn(&self) -> bool {
+        self.has(&|ty| matches!(ty, Type::Dyn(_)))
+    }
+
+    /// この型に含まれる`dyn Shape`。参照の先にあるものは含まない
+    pub fn find_dyn(&self) -> Option<Type> {
+        match self {
+            Type::Dyn(_) => Some(self.clone()),
+            Type::Ptr(..) | Type::Fn(..) | Type::Action(..) => None,
+            _ => (self.contents().iter()).find_map(|ty| ty.with_type(Type::find_dyn)),
+        }
+    }
+
+    /// `dyn Shape`か`&dyn Shape`の場合は、`dyn`のトレイト
+    pub fn as_dyn(&self) -> Option<Rc<DynTrait>> {
+        match self {
+            Type::Dyn(of) => Some(Rc::clone(of)),
+            Type::Ptr(RefKind::Shared, ty) => match ty.get_type() {
+                Type::Dyn(of) => Some(of),
+                _ => None,
+            },
+            _ => None,
         }
     }
 
@@ -233,8 +349,54 @@ impl Type {
         } else if other.accepts(self) {
             Some(other.clone())
         } else {
-            None
+            self.common_slice(other)
+                .filter(|slice| slice.accepts(self) && slice.accepts(other))
         }
+    }
+
+    /// 片方が`&Vec<T>`で、もう片方が`&[T; N]`などの場合に、両方を変換できる`&[T]`。要素の型が同じかは調べない
+    pub fn common_slice(&self, other: &Type) -> Option<Type> {
+        let (item, l) = self.sliceable()?;
+        let (_, r) = other.sliceable()?;
+        let is_same = match (&l, &r) {
+            (Type::Vec(_), Type::Vec(_)) => true,
+            (Type::Array(_, l), Type::Array(_, r)) => l == r,
+            _ => l.slice_item().is_some() && r.slice_item().is_some(),
+        };
+        (!is_same).then(|| Type::slice(item))
+    }
+
+    /// `&[T]`として使える参照の場合は、`T`と、参照先の`Vec`か配列かスライスの型
+    fn sliceable(&self) -> Option<(RRType, Type)> {
+        if let Some(item) = self.slice_item() {
+            return Some((item.clone(), self.clone()));
+        }
+        let Type::Ptr(_, target) = self else {
+            return None;
+        };
+        let target = target.get_type();
+        match target.element() {
+            Some(item) => Some((item, target)),
+            None => target.sliceable(),
+        }
+    }
+
+    /// `Option<&[T]>`の場所の、`Option<&Vec<T>>`型の値のように、中の値が`&[T]`なら入れられるか
+    pub fn slices_inside(&self, value: &Type) -> bool {
+        let (expect, actual) = (self.contents(), value.contents());
+        expect.len() == actual.len()
+            && expect.iter().zip(actual).any(|(expect, actual)| {
+                let (expect, actual) = (expect.get_type(), actual.get_type());
+                expect.slice_item().is_some() && expect != actual && expect.accepts(&actual)
+                    || expect.slices_inside(&actual)
+            })
+    }
+
+    /// `&[item]`
+    pub fn slice(item: RRType) -> Type {
+        let path = vec![STD_MODULE.to_string(), SLICE_MODULE.to_string()];
+        let name = SLICE.to_string();
+        Type::Class(ClassKind::Struct, None, path, name, None, vec![item])
     }
 
     /// `base`を継承している場合は、継承関係がどれだけ離れているかを返す
@@ -271,18 +433,24 @@ impl Type {
         }
     }
 
+    /// `&mut T`か。使える場所は、`MUT_REF_USAGE`で説明する。ILでは.NETの参照になるので、`Vec`などの中には入れられない
+    pub fn is_mut_ref(&self) -> bool {
+        matches!(self, Type::Ptr(RefKind::Mut, _))
+    }
+
     /// 何重もの参照の、それぞれの種類
-    fn ref_kinds(&self) -> Vec<RefKind> {
+    pub fn ref_kinds(&self) -> Vec<RefKind> {
         match self {
             Type::Ptr(kind, ty) => [vec![*kind], ty.get_type().ref_kinds()].concat(),
             _ => vec![],
         }
     }
 
-    /// `fn`型か、それを指す参照か`Box`の場合の、`fn`型の種類
+    /// `fn`型か`dyn`型か、それを指す参照か`Box`の場合の、`+ Send`の有無
     fn fn_kind(&self) -> Option<FnKind> {
         match self {
             Type::Fn(kind, ..) | Type::Action(kind, _) => Some(*kind),
+            Type::Dyn(of) => Some(of.kind),
             Type::Ptr(_, ty) | Type::Box(ty) => ty.get_type().fn_kind(),
             _ => None,
         }
@@ -313,6 +481,37 @@ impl Type {
         }
     }
 
+    /// `&[T]`の場合は、`T`。標準ライブラリの構造体の`std::slice::Slice<T>`として扱う
+    pub fn slice_item(&self) -> Option<&RRType> {
+        match self {
+            Type::Class(ClassKind::Struct, None, path, name, _, args)
+                if name == SLICE && is_std(path) && path[1..] == [SLICE_MODULE] =>
+            {
+                args.first()
+            }
+            _ => None,
+        }
+    }
+
+    /// 参照の場合は、その種類と、参照先の値の型。`&[T]`の先の値は、`Vec<T>`として扱う
+    pub fn referred(&self) -> Option<(RefKind, Type)> {
+        match self {
+            Type::Ptr(kind, target) => Some((*kind, target.get_type())),
+            ty => Some((RefKind::Shared, Type::Vec(ty.slice_item()?.clone()))),
+        }
+    }
+
+    /// `&T`か`&[T]`のように、参照先を表す値が、ILでは構造体になる参照か
+    pub fn is_il_ref_struct(&self) -> bool {
+        matches!(self, Type::Ptr(RefKind::Shared, _)) || self.slice_item().is_some()
+    }
+
+    /// `Vec`や配列、`HashMap`などの、値の型
+    pub fn item_types(&self) -> Vec<RRType> {
+        let item_ty = self.element().map(|ty| vec![ty]);
+        item_ty.unwrap_or_else(|| self.type_args())
+    }
+
     /// この型に直接含まれる型
     pub fn contents(&self) -> Vec<&RRType> {
         match self {
@@ -329,6 +528,7 @@ impl Type {
             | Type::Action(_, args)
             | Type::Tuple(args)
             | Type::Trait(.., args) => args.iter().collect(),
+            Type::Dyn(of) => of.args.iter().collect(),
             _ => vec![],
         }
     }
@@ -375,7 +575,7 @@ impl Type {
     }
 
     /// この型か、含まれる型のいずれかで、`is_matched`が成り立つか
-    fn has(&self, is_matched: &dyn Fn(&Type) -> bool) -> bool {
+    pub fn has(&self, is_matched: &dyn Fn(&Type) -> bool) -> bool {
         is_matched(self)
             || self
                 .contents()
@@ -461,6 +661,7 @@ impl Type {
                 map_all(types),
             ),
             Type::Trait(path, name, args) => Type::Trait(path.clone(), name.clone(), map_all(args)),
+            Type::Dyn(of) => of.with_args(map_all(&of.args)),
             ty => ty.clone(),
         }
     }
@@ -497,6 +698,9 @@ impl Type {
                 Type::Fn(_, rparams, rret) | Type::Closure(rparams, rret),
             ) => all_may_equal(lparams, rparams) && may_equal(lret, rret),
             (Type::Tuple(l), Type::Tuple(r)) => all_may_equal(l, r),
+            (Type::Dyn(l), Type::Dyn(r)) => {
+                l.kind == r.kind && l.is_same_definition(r) && all_may_equal(&l.args, &r.args)
+            }
             (Type::Class(.., largs), Type::Class(.., rargs))
                 if !largs.is_empty() && largs.len() == rargs.len() =>
             {
@@ -516,6 +720,7 @@ impl Type {
                 kl == kr && rl == rr && pl == pr && nl == nr
             }
             (Type::Trait(pl, nl, _), Type::Trait(pr, nr, _)) => pl == pr && nl == nr,
+            (Type::Dyn(l), Type::Dyn(r)) => l.kind == r.kind && l.is_same_definition(r),
             _ => false,
         }
     }
@@ -720,6 +925,11 @@ impl fmt::Display for Type {
                 write!(f, ">")
             }
             Type::Owned(ty) => ty.get_type().fmt_name(f),
+            ty if let Some(item) = ty.slice_item() => {
+                write!(f, "&[")?;
+                fmt::Display::fmt(&item.get_type(), f)?;
+                write!(f, "]")
+            }
             Type::Class(..) | Type::Enum(..) => self.fmt_name(f),
             Type::Box(t) if f.alternate() => write!(f, "Box<{:#}>", t.get_type()),
             Type::Vec(t) if f.alternate() => write!(f, "Vec<{:#}>", t.get_type()),
@@ -757,6 +967,24 @@ impl fmt::Display for Type {
                 write!(f, "fn(")?;
                 fmt_types(params, f)?;
                 write!(f, "){kind}")
+            }
+            Type::Dyn(of) => {
+                write!(f, "dyn ")?;
+                if f.alternate() {
+                    fmt_path(&of.path, f)?;
+                }
+                write!(f, "{}", of.name)?;
+                if !of.args.is_empty() {
+                    write!(f, "<")?;
+                    fmt_types(&of.args[..of.arity()], f)?;
+                    for (i, (name, ty)) in of.assoc_types().enumerate() {
+                        let is_first = i == 0 && of.arity() == 0;
+                        write!(f, "{}{name} = ", if is_first { "" } else { ", " })?;
+                        fmt::Display::fmt(&ty.get_type(), f)?;
+                    }
+                    write!(f, ">")?;
+                }
+                write!(f, "{}", of.kind)
             }
             Type::Closure(params, rettype) => {
                 write!(f, "|")?;
@@ -802,11 +1030,7 @@ impl Type {
             path.iter()
                 .try_for_each(|segment| write!(f, "{segment}."))?;
         } else if f.alternate() {
-            let is_std = is_std(path);
-            write!(f, "{}::", if is_std { "std" } else { "crate" })?;
-            path[is_std as usize..]
-                .iter()
-                .try_for_each(|segment| write!(f, "{segment}::"))?;
+            fmt_path(path, f)?;
         }
         write!(
             f,
@@ -818,6 +1042,15 @@ impl Type {
         )?;
         fmt_type_args(&self.type_args(), f)
     }
+}
+
+/// プログラムか標準ライブラリの、モジュールの名前。e.g. `crate::shapes::`
+fn fmt_path(path: &[String], f: &mut fmt::Formatter) -> fmt::Result {
+    let is_std = is_std(path);
+    write!(f, "{}::", if is_std { "std" } else { "crate" })?;
+    path[is_std as usize..]
+        .iter()
+        .try_for_each(|segment| write!(f, "{segment}::"))
 }
 
 /// `<`と`>`で囲んだ型引数。ない場合は、何も出力しない
@@ -848,9 +1081,11 @@ fn fmt_rettype(ty: &Type, f: &mut fmt::Formatter) -> fmt::Result {
     fmt_no_bounds(ty, f)
 }
 
-/// `&`や`->`の後ろの型。`fn() + Send`の場合は、どこまでが1つの型なのか分かるように、`()`で囲む
+/// `&`や`->`の後ろの型。`fn() + Send`や`dyn Task + Send`の場合は、どこまでが1つの型なのか分かるように、`()`で囲む
 fn fmt_no_bounds(ty: &Type, f: &mut fmt::Formatter) -> fmt::Result {
-    if ty.fn_kind() == Some(FnKind::Send) && matches!(ty, Type::Fn(..) | Type::Action(..)) {
+    if ty.fn_kind() == Some(FnKind::Send)
+        && matches!(ty, Type::Fn(..) | Type::Action(..) | Type::Dyn(_))
+    {
         write!(f, "(")?;
         fmt::Display::fmt(ty, f)?;
         write!(f, ")")
@@ -880,6 +1115,9 @@ pub const MAX_FN_PARAMS: usize = 16;
 
 /// タプルの値の数の上限。`System.ValueTuple`は、8個目からは別のタプルの中に入れるようになっている
 pub const MAX_TUPLE_LEN: usize = 7;
+/// `&mut T`を使える場所の説明
+pub const MUT_REF_USAGE: &str =
+    "a `&mut` reference can only be used as a variable, a parameter or a result";
 
 impl Type {
     /// 言語に組み込まれている、値そのものを表す型か
@@ -917,6 +1155,8 @@ impl Type {
             Type::Owned(_)                             |
             Type::Vec(_)                               |
             Type::Array(..)                            |
+            // 中の値が、`Copy`を実装しているとは限らない
+            Type::Dyn(_)                               |
             // 全ての値が`Copy`の場合は、`Copy`になる
             Type::Tuple(_)                             |
             Type::ForeignArray(_)                      |

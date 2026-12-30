@@ -1,4 +1,4 @@
-//! .NETの上限を超える大きさの値を使っていないかの検査
+//! .NETの上限を超える大きさの値など、型引数を決めなければ、使えるかどうかが分からない型の検査
 //!
 //! .NETは、64KBを超える値の配列と、128MBを超えるフィールドのある型を、実行する時に読み込めない。`Vec`など、多くの型の中身は配列になる。
 //! ジェネリックな関数の中の型は、型引数によって大きさが変わるので、呼び出す関数を型引数と一緒に記録しておいて、最後に調べる
@@ -9,7 +9,8 @@ use crate::program::callee::Callee;
 use crate::program::class::ClassKind;
 use crate::program::function::{Function, FunctionId};
 use crate::program::object::FindSymbol;
-use crate::program::types::{RRType, Type, TypeArgs};
+use crate::program::traits::send::describe_unsent;
+use crate::program::types::{RRType, RefKind, Type, TypeArgs};
 use crate::standard::is_std;
 use crate::syntax::token::Token;
 use std::collections::{HashMap, HashSet};
@@ -48,12 +49,15 @@ struct Body {
     calls: Vec<Call>,
 }
 
-/// .NETの上限を超える型
-enum TooLarge {
+/// 使えない型
+enum Unusable {
     /// 要素が大きすぎる、`Vec`などの型
     Items(Type),
     /// 値が大きすぎる型
     Value(Type),
+    /// `Mutex<&T>`のように、`&`を通して中の値を変えられる型と、それに入れた、参照を持つことができる型。
+    /// 参照をいつまで使うのかが分からず、参照は別のスレッドで使えないので、入れられなくても困らない
+    Shared(Type, Type),
 }
 
 #[derive(Default)]
@@ -94,7 +98,7 @@ pub(super) fn use_type(at: Location, p: &Program, ty: &RRType) {
         if !types.iter().any(|other| other.is_type(&ty)) {
             types.push(RRType::new(ty));
         }
-    } else if let Some(found) = sizes.find_too_large(p, ty) {
+    } else if let Some(found) = sizes.find_unusable(p, ty) {
         report(at, None, &found);
     }
 }
@@ -217,7 +221,7 @@ pub(super) fn check_sizes(p: &Program) {
                 of_method: &call.of_method,
             };
             let mut types = body.types.iter().map(|ty| ty.substitute(args).get_type());
-            if let Some(found) = types.find_map(|ty| sizes.find_too_large(p, ty)) {
+            if let Some(found) = types.find_map(|ty| sizes.find_unusable(p, ty)) {
                 report(p.at(&token), Some(&name), &found);
                 break;
             }
@@ -227,10 +231,23 @@ pub(super) fn check_sizes(p: &Program) {
 }
 
 /// `name`は、`found`を使っているジェネリックな関数
-fn report(at: Location, name: Option<&str>, found: &TooLarge) {
+fn report(at: Location, name: Option<&str>, found: &Unusable) {
     let (ty, values, limit) = match found {
-        TooLarge::Items(ty) => (ty, "items", "64 KB"),
-        TooLarge::Value(ty) => (ty, "values", "128 MB"),
+        Unusable::Items(ty) => (ty, "items", "64 KB"),
+        Unusable::Value(ty) => (ty, "values", "128 MB"),
+        Unusable::Shared(ty, found) => {
+            let (value, help) = describe_unsent(found).unwrap_or_else(|| (
+                "a reference",
+                "it is for sharing values between threads, and references cannot be used by other threads. Store the value itself, such as `.clone()`"
+                    .to_string(),
+            ));
+            let message = match name {
+                Some(name) => format!("`{name}` uses `{ty}`, which cannot contain {value}"),
+                None => format!("`{ty}` cannot contain {value}"),
+            };
+            e0000(at, &message);
+            return at.help(&help);
+        }
     };
     let message = match name {
         Some(name) => format!("`{name}` uses `{ty}`, whose {values} are too large"),
@@ -239,7 +256,7 @@ fn report(at: Location, name: Option<&str>, found: &TooLarge) {
     let reason = format!(".NET supports only {values} of up to {limit}");
     e0000(at, &format!("{message}, because {reason}"));
     at.help(&match found {
-        TooLarge::Items(Type::Vec(item)) => {
+        Unusable::Items(Type::Vec(item)) => {
             format!(
                 "put each item in a `Box`, as in `Vec<Box<{}>>`",
                 item.get_type()
@@ -247,6 +264,14 @@ fn report(at: Location, name: Option<&str>, found: &TooLarge) {
         }
         _ => "put the large values in a `Box`".to_string(),
     });
+}
+
+/// 複数のスレッドで値を共有する、標準ライブラリの型か
+fn is_shared(ty: &Type) -> bool {
+    matches!(ty, Type::Class(_, None, path, name, ..)
+        if is_std(path)
+            && path.last().is_some_and(|name| name == "sync")
+            && ["Mutex", "Sender", "Receiver"].contains(&name.as_str()))
 }
 
 fn has_param(ty: &Type) -> bool {
@@ -257,8 +282,8 @@ fn has_param(ty: &Type) -> bool {
 }
 
 impl Sizes {
-    /// `ty`とその中にある型のうち、.NETの上限を超えるもの。1つの型は、1回だけ調べる
-    fn find_too_large(&mut self, p: &Program, ty: Type) -> Option<TooLarge> {
+    /// `ty`とその中にある型のうち、使えないもの。1つの型は、1回だけ調べる
+    fn find_unusable(&mut self, p: &Program, ty: Type) -> Option<Unusable> {
         // 調べる型と、それをフィールドに持つ標準ライブラリの型
         let mut rest = vec![(ty, None)];
         while let Some((ty, owner)) = rest.pop() {
@@ -281,10 +306,16 @@ impl Sizes {
                 let items = ty.contents().into_iter().map(RRType::get_type);
                 let items = items.map(|ty| format!("{ty:#}, ")).collect();
                 let is_new = self.reported.insert(items);
-                return is_new.then(|| TooLarge::Items(owner.unwrap_or(ty)));
+                return is_new.then(|| Unusable::Items(owner.unwrap_or(ty)));
             }
             if self.size_of(p, &ty, 0) > MAX_SIZE {
-                return Some(TooLarge::Value(owner.unwrap_or(ty)));
+                return Some(Unusable::Value(owner.unwrap_or(ty)));
+            }
+            if is_shared(&ty)
+                && let Some(found) =
+                    (ty.type_args().iter()).find_map(|ty| p.find_referring(&ty.get_type(), true))
+            {
+                return Some(Unusable::Shared(owner.unwrap_or(ty), found));
             }
             // 型引数は、名前で指定した型なので、先に調べて報告する
             if let Type::Class(ClassKind::Struct, None, path, ..) = &ty {
@@ -303,6 +334,7 @@ impl Sizes {
         let (types, size) = match ty {
             _ if depth == MAX_DEPTH || ty.is_too_large() => return MAX_SIZE + 1,
             Type::Tuple(types) => (types.iter().map(RRType::get_type).collect(), 0),
+            Type::Ptr(RefKind::Shared, target) => (vec![target.get_type()], 0),
             Type::Class(ClassKind::Struct, ..) => fields(p, ty),
             _ => return WORD,
         };

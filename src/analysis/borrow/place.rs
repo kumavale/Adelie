@@ -34,7 +34,7 @@ impl<'t> Lowering<'_, '_, 't> {
             passed.push(Passed::new(node, value, ty));
         }
         self.release(held);
-        self.finish_call(token, passed, None);
+        self.finish_call(token, passed, None, None);
     }
 
     /// 比べたり表示したりするだけで、値を移動しない式
@@ -57,7 +57,7 @@ impl<'t> Lowering<'_, '_, 't> {
     ) -> Option<LocalId> {
         let place = self.place(node);
         let ty = type_of(self.p, node)?;
-        if let Type::Ptr(kind, target) = ty {
+        if let Some((kind, target)) = ty.referred() {
             let place = place.then(Segment::Target(kind));
             // `&mut T`を渡しても、渡した先で使い終わった後は、元の参照を使える
             let kind = match expect {
@@ -68,7 +68,7 @@ impl<'t> Lowering<'_, '_, 't> {
                 let action = format!("borrow `{}` as mutable", describe(&self.body, &place));
                 self.check_mutable(&place, &action, node.token);
             }
-            return Some(self.borrow(place, Some(&target.get_type()), kind, node.token));
+            return Some(self.borrow(place, Some(&target), kind, node.token));
         }
         let is_variable = matches!(node.kind, NodeKind::Variable { .. });
         let access = if self.is_moved(&ty, is_variable) {
@@ -80,7 +80,12 @@ impl<'t> Lowering<'_, '_, 't> {
         let value = content.can_hold_any().then(|| {
             let to = self.new_value();
             let from = place.local;
-            self.emit(Step::Take { from, to, content });
+            self.emit(Step::Take {
+                from,
+                to,
+                content,
+                is_borrowed: false,
+            });
             to
         });
         self.access(&place, access, node.token);
@@ -149,7 +154,8 @@ impl<'t> Lowering<'_, '_, 't> {
                 Place::new(self.new_local(Local::Constant(constant.name.clone())))
             }
             _ => {
-                let is_extended = self.take_extends();
+                // `&f()[1..<3]`の場合は、`f()`の値を残す
+                let is_extended = !node.is_slicing() && self.take_extends();
                 let value = self.value(node, None);
                 Place::new(self.new_temporary(value, node, is_extended))
             }

@@ -279,6 +279,7 @@ impl<'a> Parser<'a> {
         self.check_inheritance();
         program.check_aliases();
         program.complete_bounds();
+        program.implement_dyn_traits();
         self.check_impls();
         self.check_variable_names(&program);
         self.check_recursive_structs(&program);
