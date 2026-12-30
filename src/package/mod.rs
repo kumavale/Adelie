@@ -7,6 +7,7 @@
 //! `adelie.toml`は、最初のファイルと同じディレクトリにあるものだけを使う。
 //! 親のディレクトリも探すと、他の人が置いたファイルで、別の`.dll`を使わせることができてしまう
 
+pub mod asset;
 pub mod fetch;
 pub mod installed;
 mod json;

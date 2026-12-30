@@ -25,7 +25,8 @@ use crate::error::{
     Errors, FatalError, count_noun, print_error, print_line, print_warning, printable,
 };
 use crate::formatter::files;
-use crate::package::installed::{self, Package};
+use crate::package::asset::AssetKind;
+use crate::package::installed;
 use crate::package::manifest::{MANIFEST, Manifest};
 use crate::package::{fetch, licenses};
 use crate::syntax::parser::Parser;
@@ -171,7 +172,8 @@ fn compile(options: &Options) -> Result<i32, String> {
     let std_source = source::load_std(&errors);
 
     let mut parser = Parser::new(&source, &std_source, Rc::clone(&errors));
-    parser.use_packages(packages.iter().flat_map(Package::dlls).collect());
+    let package_files = |kind| packages.iter().flat_map(move |package| package.files(kind));
+    parser.use_packages(package_files(AssetKind::Assembly).collect());
     if options.command == Command::Test {
         parser.include_tests();
     }
@@ -201,6 +203,7 @@ fn compile(options: &Options) -> Result<i32, String> {
 
     // ファイルに出力
     let mut dependencies = dependencies(&program, &il);
+    dependencies.natives = package_files(AssetKind::Native).collect();
     // 配布するためのものを出力する場合
     if options.command == Command::Build && !packages.is_empty() {
         dependencies.licenses = Some(licenses::to_text(&packages)?);

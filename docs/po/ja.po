@@ -471,8 +471,8 @@ msgid "`adelie build` only compiles the program, and creates a single executable
 msgstr "`adelie build`は、コンパイルだけをして、実行ファイルを1つ作ります。"
 
 #: src/getting-started/compile-and-run.md
-msgid "`main.exe` (`main` on systems other than Windows) is created in the same directory as the specified file. Everything needed to run it is embedded except the .NET runtime, so it still runs if you move only this file. The dlls of the [packages](packages.md) and the ones [specified with `#[link]`](../syntax/foreign-function-interface.md) are not embedded but copied next to it, so move them together."
-msgstr "指定したファイルと同じディレクトリに、`main.exe`(Windows以外では`main`)が作られます。実行に必要なものは、.NETのランタイム以外は全て埋め込まれているので、このファイルだけを移動しても実行できます。[パッケージ](packages.md)のdllと[`#[link]`で指定したdll](../syntax/foreign-function-interface.md)は埋め込まれずに隣にコピーされるので、一緒に移動してください。"
+msgid "`main.exe` (`main` on systems other than Windows) is created in the same directory as the specified file. Everything needed to run it is embedded except the .NET runtime, so it still runs if you move only this file. The libraries in the [packages](packages.md) and the dlls [specified with `#[link]`](../syntax/foreign-function-interface.md) are not embedded but copied next to it, so move them together."
+msgstr "指定したファイルと同じディレクトリに、`main.exe`(Windows以外では`main`)が作られます。実行に必要なものは、.NETのランタイム以外は全て埋め込まれているので、このファイルだけを移動しても実行できます。[パッケージ](packages.md)に入っているライブラリと[`#[link]`で指定したdll](../syntax/foreign-function-interface.md)は埋め込まれずに隣にコピーされるので、一緒に移動してください。"
 
 #: src/getting-started/compile-and-run.md
 msgid "To run it on another computer, the following conditions must be met."
@@ -1775,6 +1775,22 @@ msgid "`adelie fetch` shows the license of each package. It also shows a warning
 msgstr "`adelie fetch`は、それぞれのパッケージのライセンスを表示します。作者がライセンスを書いていないパッケージは、配布を許可されていないかもしれないので、警告も表示します。"
 
 #: src/getting-started/packages.md
+msgid "Files for each OS"
+msgstr "OSごとのファイル"
+
+#: src/getting-started/packages.md
+msgid "Some packages, such as the ones of SQLite, contain libraries that are not written for .NET, with a different file for each OS and CPU. The ones for the computer that compiles the program are copied next to the executable file. Files created with `--emit dll` also run only on the same OS and CPU if the program uses such a package."
+msgstr "SQLiteのパッケージなどには、.NET以外のライブラリが、OSとCPUごとに別のファイルで入っています。プログラムをコンパイルするコンピュータに合うものを、実行ファイルの隣にコピーします。このようなパッケージを使う場合は、`--emit dll`で作ったファイルも、同じOSとCPUでだけ実行できます。"
+
+#: src/getting-started/packages.md
+msgid "`adelie.lock` contains the files for all of them, so it is the same on every OS. If a package does not contain the files for your OS, the program compiles, but fails when it uses them."
+msgstr "`adelie.lock`には全てのOSのファイルを記録するので、どのOSでも同じ内容になります。使っているOSのファイルがパッケージに入っていない場合、コンパイルはできますが、それを使う時に失敗します。"
+
+#: src/getting-started/packages.md
+msgid "Only `.dll`, `.so` and `.dylib` files are copied, so that a package cannot overwrite your other files. `adelie fetch` shows a warning if the package may need the others."
+msgstr "パッケージがあなたの他のファイルを上書きしないように、コピーするのは`.dll`、`.so`、`.dylib`だけです。それ以外のファイルも必要かもしれないパッケージには、`adelie fetch`が警告を表示します。"
+
+#: src/getting-started/packages.md
 msgid "Omitting the file"
 msgstr "ファイルの省略"
 
@@ -1809,10 +1825,6 @@ msgstr "次のパッケージは、`adelie fetch`がエラーを表示します�
 #: src/getting-started/packages.md
 msgid "The ones that do not support .NET 10, which is the oldest version that Adelie supports, or that are only for Windows"
 msgstr "Adelieが対応している最も古いバージョンの.NET 10に対応していないものと、Windows専用のもの"
-
-#: src/getting-started/packages.md
-msgid "The ones that contain different files for each OS, such as SQLite"
-msgstr "SQLiteなど、OSごとに違うファイルが入っているもの"
 
 #: src/getting-started/packages.md
 msgid "The ones that require ASP.NET Core"

@@ -6,9 +6,10 @@
 use crate::dotnet::assembly::OLDEST_DOTNET;
 use crate::dotnet::{TempDir, find_dotnet, io_error, nuget_packages};
 use crate::error::{Errors, Location, e0000, warning};
+use crate::package::asset::{Asset, is_supported_rid};
 use crate::package::installed::different_content;
 use crate::package::json::Json;
-use crate::package::lock::{self, LockedPackage, is_valid_file};
+use crate::package::lock::{self, LockedPackage};
 use crate::package::manifest::{Dependency, MANIFEST, Manifest, at};
 use crate::package::nuspec::Nuspec;
 use crate::package::{installed_hash, is_valid_name, normalize_version, package_dir};
@@ -21,6 +22,8 @@ use std::{env, fs, slice};
 const PROJECT: &str = "adelie.toml.csproj";
 /// Adelieのライブラリが持つファイル
 const LIBRARY_MANIFEST: &str = "adelie/adelie.toml";
+/// 開発する時に使うファイルや、説明の拡張子。プログラムの実行には必要ない
+const DEVELOPMENT_EXTENSIONS: [&str; 8] = ["pdb", "lib", "a", "exp", "h", "xml", "txt", "md"];
 
 /// `manifest`のパッケージを取得して、`adelie.lock`を書く。取得したパッケージを返す。
 /// 利用者が直せるエラーと警告は、`errors`に報告する
@@ -203,18 +206,61 @@ fn read_packages(
             at.help(&format!("the closest version is `{version}`"));
             continue;
         }
+        let at = find(dependencies, name, errors);
         match read_package(name, &version, target, library, root) {
             Ok(package) => packages.push(LockedPackage {
                 requested: requested.map(|dependency| dependency.version.text.clone()),
                 ..package
             }),
-            Err(reason) => {
-                let at = find(dependencies, name, errors);
-                e0000(at, &format!("`{name}` {version} {reason}"));
-            }
+            Err(reason) => e0000(at, &format!("`{name}` {version} {reason}")),
+        }
+        if let Some(file) = runtime_files(target).find_map(RuntimeFile::unusable_data) {
+            let message = format!(
+                "`{name}` {version} may not work: only libraries are copied next to the program, but it contains `{file}`"
+            );
+            warning(at, &message);
         }
     }
     Ok(packages)
+}
+
+/// パッケージの`runtimes`に入っている、特定のOSのためのファイル
+struct RuntimeFile<'a> {
+    path: &'a str,
+    is_native: bool,
+}
+
+impl<'a> RuntimeFile<'a> {
+    /// .NET以外のファイルは、ライブラリだけを使う
+    fn is_usable(&self) -> bool {
+        !self.is_native || Asset::find(self.path).is_some()
+    }
+
+    /// 使わないファイルのうち、実行する時に必要かもしれないもの
+    fn unusable_data(self) -> Option<&'a str> {
+        let extension = Path::new(self.path).extension().unwrap_or_default();
+        let is_for_development = DEVELOPMENT_EXTENSIONS
+            .iter()
+            .any(|other| extension.eq_ignore_ascii_case(other));
+        let is_unused = !self.is_usable() && !is_for_development && !self.path.ends_with("/_._");
+        is_unused.then_some(self.path)
+    }
+}
+
+/// Adelieのプログラムを実行できるOSのためのファイル
+fn runtime_files(target: &Json) -> impl Iterator<Item = RuntimeFile<'_>> {
+    let files = target.get("runtimeTargets");
+    let files = files.map_or(&[][..], Json::entries).iter();
+    files.filter_map(|(path, file)| {
+        let text = |key| file.get(key).and_then(Json::as_str);
+        let is_native = match text("assetType")? {
+            "native" => true,
+            "runtime" => false,
+            // 翻訳したメッセージ
+            _ => return None,
+        };
+        is_supported_rid(text("rid")?).then_some(RuntimeFile { path, is_native })
+    })
 }
 
 /// 使えないパッケージの場合は、その理由を返す
@@ -230,11 +276,6 @@ fn read_package(
     if all_files.any(|file| file.as_str().is_some_and(|file| file == LIBRARY_MANIFEST)) {
         return Err("is a library written in Adelie, which is not supported yet".to_string());
     }
-    if (target.get("runtimeTargets")).is_some_and(|files| !files.entries().is_empty()) {
-        return Err(
-            "contains different files for each OS, which are not supported yet".to_string(),
-        );
-    }
     let frameworks = target.get("frameworkReferences");
     let mut frameworks = frameworks.map_or(&[][..], Json::items).iter();
     let other = frameworks.find_map(|framework| {
@@ -245,12 +286,15 @@ fn read_package(
         return Err(format!("requires `{framework}`, which is not supported"));
     }
     let files = target.get("runtime").map_or(&[][..], Json::entries).iter();
-    // `lib/net8.0/_._`は、使うファイルがないことを表す
+    let runtime_files = runtime_files(target).filter(RuntimeFile::is_usable);
     let files = files
-        .map(|(path, _)| path.clone())
+        .map(|(path, _)| path.as_str())
+        .chain(runtime_files.map(|file| file.path))
+        // `lib/net8.0/_._`は、使うファイルがないことを表す
         .filter(|path| !path.ends_with("/_._"))
+        .map(String::from)
         .collect::<Vec<_>>();
-    if let Some(file) = files.iter().find(|file| !is_valid_file(file)) {
+    if let Some(file) = files.iter().find(|file| Asset::find(file).is_none()) {
         return Err(format!("contains `{file}`, which is not supported"));
     }
     let dir = package_dir(root, name, version);

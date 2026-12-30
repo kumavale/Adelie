@@ -48,6 +48,14 @@ Many licenses require that you include the copyright notice and the license when
 
 `adelie fetch` shows the license of each package. It also shows a warning if the author of a package has not specified the license, because you may not be allowed to distribute it.
 
+## Files for each OS
+
+Some packages, such as the ones of SQLite, contain libraries that are not written for .NET, with a different file for each OS and CPU. The ones for the computer that compiles the program are copied next to the executable file. Files created with `--emit dll` also run only on the same OS and CPU if the program uses such a package.
+
+`adelie.lock` contains the files for all of them, so it is the same on every OS. If a package does not contain the files for your OS, the program compiles, but fails when it uses them.
+
+Only `.dll`, `.so` and `.dylib` files are copied, so that a package cannot overwrite your other files. `adelie fetch` shows a warning if the package may need the others.
+
 ## Omitting the file
 
 In the directory that contains `adelie.toml`, the first file can be omitted. It is `main.ad`, unless another name is specified with `main`.
@@ -74,7 +82,6 @@ $ adelie test -- parser
 `adelie fetch` shows an error for the following packages.
 
 - The ones that do not support .NET 10, which is the oldest version that Adelie supports, or that are only for Windows
-- The ones that contain different files for each OS, such as SQLite
 - The ones that require ASP.NET Core
 
 If a package is only for the .NET Framework, a warning is shown, because it may not work. If a package contains messages in several languages, only the ones in its default language are used.

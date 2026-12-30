@@ -46,7 +46,7 @@ The functions with `#[test]` are skipped by `syntax/parser/test.rs`, except in `
 
 `adelie fmt` only changes the spaces between the tokens and the comments. `formatter/layout.rs` decides the indentation, and `formatter/role.rs` the spaces. The result is not written if anything else would change.
 
-`adelie fetch` gets the NuGet packages in `adelie.toml` with `dotnet restore`, and writes `adelie.lock` (`package/fetch.rs`). When a program is compiled, `package/installed.rs` finds the packages in `adelie.lock`, and their `.dll` files are used in the same way as the ones of `#[link]`.
+`adelie fetch` gets the NuGet packages in `adelie.toml` with `dotnet restore`, and writes `adelie.lock` (`package/fetch.rs`). When a program is compiled, `package/installed.rs` finds the packages in `adelie.lock`, and their `.dll` files are used in the same way as the ones of `#[link]`. `adelie.lock` contains the files for every OS, and `package/asset.rs` chooses the ones to use.
 
 `adelie doc` only reads the tokens of the files with `doc/extract.rs`, and writes the pages with `doc/render.rs`.
 

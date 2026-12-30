@@ -4,7 +4,7 @@
 mod nupkg;
 
 use super::{ilasm, output_dir, run};
-use std::env::consts::EXE_SUFFIX;
+use std::env::consts::{DLL_PREFIX, DLL_SUFFIX, EXE_SUFFIX};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -234,7 +234,9 @@ name = "Test.Dep"
 version = "1.2.0"
 kind = "dotnet"
 license = "MIT"
-files = ["lib/netstandard2.0/Test-Dep.dll"]
+files = [
+  "lib/netstandard2.0/Test-Dep.dll",
+]
 
 [[package]]
 name = "Test.Mid"
@@ -242,7 +244,9 @@ version = "1.0.0"
 requested = "1.0"
 kind = "dotnet"
 license = "docs\\License.txt in the package"
-files = ["lib/net8.0/Test-Mid.dll"]"#
+files = [
+  "lib/net8.0/Test-Mid.dll",
+]"#
     );
     // 途中で使ったファイルは残さない。Windows以外では、NuGetが利用者の設定を`NuGet`に作る
     let mut rest = files(&env.dir.join("home/.nuget"));
@@ -305,15 +309,6 @@ notice
 fn unusable_packages() {
     let env = Env::new("unusable_packages");
     env.pack("Test.Library", "1.0.0", MIT, &[("adelie/adelie.toml", b"")]);
-    env.pack(
-        "Test.Native",
-        "1.0.0",
-        MIT,
-        &[
-            ("lib/net8.0/_._", b""),
-            ("runtimes/win-x64/native/a.dll", b""),
-        ],
-    );
     env.pack_empty(
         "Test.Web",
         "1.0.0",
@@ -322,26 +317,181 @@ fn unusable_packages() {
     env.pack("Test.Exe", "1.0.0", MIT, &[("lib/net8.0/a.exe", b"")]);
     env.pack_empty("Test.Newer", "1.1.0", MIT);
     env.write_manifest(
-        "\"Test.Library\" = \"1.0.0\"\n\"Test.Native\" = \"1.0.0\"\n\"Test.Web\" = \"1.0.0\"\n\"Test.Exe\" = \"1.0.0\"\n\"Test.Newer\" = \"1.0.0\"\n",
+        "\"Test.Library\" = \"1.0.0\"\n\"Test.Web\" = \"1.0.0\"\n\"Test.Exe\" = \"1.0.0\"\n\"Test.Newer\" = \"1.0.0\"\n",
     );
     env.check_error(
         &["fetch"],
         &[
             "`Test.Library` 1.0.0 is a library written in Adelie, which is not supported yet",
             " --> adelie.toml:2:1\n",
-            "`Test.Native` 1.0.0 contains different files for each OS, which are not supported yet",
-            " --> adelie.toml:3:1\n",
             "`Test.Web` 1.0.0 requires `Microsoft.AspNetCore.App`, which is not supported",
-            " --> adelie.toml:4:1\n",
+            " --> adelie.toml:3:1\n",
             "`Test.Exe` 1.0.0 contains `lib/net8.0/a.exe`, which is not supported",
-            " --> adelie.toml:5:1\n",
+            " --> adelie.toml:4:1\n",
             "`Test.Newer` 1.0.0 is not found",
-            " --> adelie.toml:6:16\n",
+            " --> adelie.toml:5:16\n",
             "the closest version is `1.1.0`",
-            "error: could not get the packages due to 5 previous errors",
+            "error: could not get the packages due to 4 previous errors",
         ],
     );
     assert!(!env.app().join("adelie.lock").exists());
+}
+
+/// .NETに含まれている、`CompressionNative_Crc32`という関数がある、.NET以外のライブラリの内容
+fn native_library() -> Vec<u8> {
+    let name = format!("{DLL_PREFIX}System.IO.Compression.Native{DLL_SUFFIX}");
+    // e.g. `Microsoft.NETCore.App 10.0.0 [/usr/lib/dotnet/shared/Microsoft.NETCore.App]`
+    let runtimes = run(Command::new("dotnet").arg("--list-runtimes"));
+    let line = runtimes
+        .lines()
+        .rfind(|line| line.starts_with("Microsoft.NETCore.App "));
+    let (runtime, dir) = line.unwrap().split_once(" [").unwrap();
+    let version = runtime.split_once(' ').unwrap().1;
+    let dir = Path::new(dir.trim_end_matches(']')).join(version);
+    fs::read(dir.join(name)).unwrap()
+}
+
+/// OSごとに違うファイルのうち、使っているOSのものだけを使う
+#[test]
+fn files_for_each_os() {
+    let env = Env::new("files_for_each_os");
+    let native = native_library();
+    let library = |name: &str, body: &str| {
+        let class = format!(
+            ".class public Os.Penguin extends {DOTNET} {{
+    .method public static pinvokeimpl(\"penguin\" as \"CompressionNative_Crc32\" cdecl) uint32 Crc(uint32, uint8*, int32) cil managed preservesig {{}}
+    .method public static int64 Check() {{
+        .locals init (int32 V)
+        ldc.i4 0x64636261 stloc.0
+        ldc.i4.0 ldloca.s 0 conv.u ldc.i4.4 call uint32 Os.Penguin::Crc(uint32, uint8*, int32) conv.u8 ret
+    }}
+    .method public static string {name}() {{ {body} ret }}
+}}"
+        );
+        env.assemble("Test-Os", "1:0:0:0", &[], &class)
+    };
+    let (any, win, unix) = (
+        library("Any", "ldstr \"any\""),
+        library("Os", "ldstr \"win\""),
+        library("Os", "ldstr \"unix\""),
+    );
+    let penguin = format!("{DLL_PREFIX}penguin{DLL_SUFFIX}");
+    let (system, other) = if cfg!(windows) {
+        ("win", "linux")
+    } else {
+        ("linux", "win")
+    };
+    env.pack(
+        "Test.Os",
+        "1.0.0",
+        MIT,
+        &[
+            ("lib/net8.0/Test-Os.dll", &any),
+            ("runtimes/win/lib/net8.0/Test-Os.dll", &win),
+            ("runtimes/unix/lib/net8.0/Test-Os.dll", &unix),
+            ("runtimes/unix/lib/net8.0/ja/Test-Os.resources.dll", &any),
+            (&format!("runtimes/{system}/native/{penguin}"), &native),
+            (&format!("runtimes/{system}/native/penguin.pdb"), b""),
+            (&format!("runtimes/{other}/native/{penguin}"), b"broken"),
+            (&format!("runtimes/{other}-x64/native/other.dll"), b""),
+            ("runtimes/browser-wasm/native/data.json", b""),
+        ],
+    );
+    env.write_manifest("\"Test.Os\" = \"1.0.0\"\n");
+    let app = env.app();
+    fs::write(
+        app.join("main.ad"),
+        "use Os::Penguin;
+#[test]
+fn crc() { assert_eq!(Penguin::Check(), 3984772369); }
+fn main() { println!(\"{Penguin::Os()} {Penguin::Check()}\"); }",
+    )
+    .unwrap();
+    let (_, stderr) = env.adelie(&["fetch"], 0);
+    assert!(!stderr.contains("warning"), "{stderr}");
+    // どのOSで取得しても、同じ内容になる
+    let lock = read(&app.join("adelie.lock"));
+    let mut expect = [
+        "lib/net8.0/Test-Os.dll".to_string(),
+        "runtimes/win/lib/net8.0/Test-Os.dll".to_string(),
+        "runtimes/unix/lib/net8.0/Test-Os.dll".to_string(),
+        format!("runtimes/{system}/native/{penguin}"),
+        format!("runtimes/{other}/native/{penguin}"),
+        format!("runtimes/{other}-x64/native/other.dll"),
+    ];
+    expect.sort();
+    let locked = lock.lines().filter_map(|line| {
+        let line = line.strip_prefix("  \"")?;
+        line.strip_suffix("\",")
+    });
+    assert_eq!(locked.collect::<Vec<_>>(), expect, "{lock}");
+
+    let name = if cfg!(windows) { "win" } else { "unix" };
+    let output = format!("{name} 3984772369");
+    assert_eq!(env.adelie(&["run"], 0).0.trim_end(), output);
+    let (stdout, _) = env.adelie(&["test"], 0);
+    assert!(stdout.contains("1 passed"), "{stdout}");
+    env.adelie(&["build", "-o", "out/"], 0);
+    let exe = format!("main{EXE_SUFFIX}");
+    let mut expect = [&exe, "Test-Os.dll", &penguin, "main.licenses.txt"];
+    expect.sort();
+    assert_eq!(files(&app.join("out")), expect);
+    let built = run(&mut Command::new(app.join("out").join(&exe)));
+    assert_eq!(built.trim_end(), output);
+}
+
+/// パッケージに入っている.NET以外のライブラリで、プログラムや他のファイルを上書きしない
+#[test]
+fn native_library_names() {
+    let env = Env::new("native_library_names");
+    let app = env.app();
+    fs::write(app.join("main.ad"), "fn main() { println!(\"ok\"); }").unwrap();
+    let pack = |id: &str, name: &str, data: &[u8]| {
+        let path = format!("runtimes/any/native/{name}");
+        env.pack(id, "1.0.0", MIT, &[("lib/net8.0/_._", b""), (&path, data)]);
+        format!("\"{id}\" = \"1.0.0\"\n")
+    };
+    let (a, same) = (pack("Test.A", "a.dll", b"a"), pack("Test.B", "a.dll", b"a"));
+    let different = pack("Test.C", "A.DLL", b"c");
+    let program = pack("Test.D", "Main.dll", b"d");
+    let source = pack("Test.E", "main.ad", b"e");
+
+    env.write_manifest(&(a.clone() + &same));
+    env.adelie(&["fetch"], 0);
+    assert_eq!(env.adelie(&["run"], 0).0, "ok\n");
+    assert_eq!(read(&app.join("a.dll")), "a");
+
+    for (manifest, name) in [(a + &different, "a.dll"), (program, "main.dll")] {
+        env.write_manifest(&manifest);
+        env.adelie(&["fetch"], 0);
+        for command in ["build", "run"] {
+            let message = format!("{name}` has the same name");
+            env.check_error(
+                &[command],
+                &["cannot be copied next to the program", &message],
+            );
+        }
+    }
+
+    // ソースファイルなどを上書きできる名前のものは使わない
+    env.write_manifest(&source);
+    let (_, stderr) = env.adelie(&["fetch"], 0);
+    let message = "warning: `Test.E` 1.0.0 may not work: only libraries are copied next to the program, but it contains `runtimes/any/native/main.ad`";
+    assert!(stderr.contains(message), "{stderr}");
+    assert_eq!(env.adelie(&["run"], 0).0, "ok\n");
+
+    // 埋め込むファイルを上書きしない
+    let embedded = pack("Test.F", "b.dll", b"f");
+    env.write_manifest(&embedded);
+    env.adelie(&["fetch"], 0);
+    fs::write(app.join("b.dll"), "b").unwrap();
+    let source = "fn main() { println!(include_str!(\"b.dll\")); }";
+    fs::write(app.join("main.ad"), source).unwrap();
+    env.check_error(
+        &["run"],
+        &["b.dll` would overwrite a file embedded in the program"],
+    );
+    assert_eq!(read(&app.join("b.dll")), "b");
 }
 
 /// NuGetが報告したエラーも、`adelie.toml`の中の場所と一緒に表示する

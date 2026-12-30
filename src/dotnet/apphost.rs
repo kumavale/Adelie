@@ -31,6 +31,15 @@ enum Kind {
     RuntimeConfigJson = 4,
 }
 
+/// 埋め込まずに、実行ファイルと同じディレクトリから読み込むファイル
+#[derive(Debug, Default)]
+pub struct Linked {
+    /// アセンブリの名前とバージョン
+    pub assemblies: Vec<(String, String)>,
+    /// .NET以外のライブラリの名前
+    pub natives: Vec<String>,
+}
+
 /// 埋め込んだファイル
 struct Entry {
     name: String,
@@ -40,13 +49,12 @@ struct Entry {
 }
 
 /// `assemblies`を埋め込んだ実行ファイルの内容。`assemblies`は、名前と内容の並びで、最初のものを起動する。
-/// `linked`は、埋め込まずに、実行ファイルと同じディレクトリから読み込むアセンブリの、名前とバージョン。
 /// `config`は、`runtimeconfig.json`の内容。
 /// `is_gui`の場合は、Windowsで起動した時に、コンソールを開かない
 pub fn create(
     template: Vec<u8>,
     assemblies: &[(String, Vec<u8>)],
-    linked: &[(String, String)],
+    linked: &Linked,
     config: &str,
     is_gui: bool,
 ) -> Option<Vec<u8>> {
@@ -154,28 +162,34 @@ fn write_string(host: &mut Vec<u8>, text: &str) {
     host.extend(text.as_bytes());
 }
 
-/// 実行に使うアセンブリの一覧。`assemblies`と`linked`は、`create`と同じ。
+/// 実行に使うファイルの一覧。`assemblies`と`linked`は、`create`と同じ。
 /// これがないと、同じディレクトリにある、関係のないファイルも読み込もうとする
-pub fn deps_json(assemblies: &[(String, Vec<u8>)], linked: &[(String, String)]) -> String {
+pub fn deps_json(assemblies: &[(String, Vec<u8>)], linked: &Linked) -> String {
     let escape = |c| match c {
         '"' | '\\' => format!("\\{c}"),
         _ if c.is_ascii_control() => format!("\\u{:04x}", c as u32),
         _ => c.to_string(),
     };
+    let object = |(name, properties): (&String, String)| {
+        let name = name.chars().map(escape).collect::<String>();
+        format!(r#""{name}": {{{properties}}}"#)
+    };
     // .NETにも同じ名前のアセンブリがある場合は、バージョンが新しい方が使われる
-    let linked = linked
+    let linked_assemblies = linked
+        .assemblies
         .iter()
         .map(|(name, version)| (name, format!(r#" "assemblyVersion": "{version}" "#)));
     let assemblies = assemblies
         .iter()
         .map(|(name, _)| (name, String::new()))
-        .chain(linked)
-        .map(|(name, properties)| {
-            format!(
-                r#""{}": {{{properties}}}"#,
-                name.chars().map(escape).collect::<String>()
-            )
-        })
+        .chain(linked_assemblies)
+        .map(object)
+        .collect::<Vec<_>>()
+        .join(", ");
+    let natives = linked
+        .natives
+        .iter()
+        .map(|name| object((name, String::new())))
         .collect::<Vec<_>>()
         .join(", ");
     format!(
@@ -183,7 +197,7 @@ pub fn deps_json(assemblies: &[(String, Vec<u8>)], linked: &[(String, String)]) 
   "runtimeTarget": {{ "name": ".NETCoreApp" }},
   "targets": {{
     ".NETCoreApp": {{
-      "program/1.0.0": {{ "runtime": {{ {assemblies} }} }}
+      "program/1.0.0": {{ "runtime": {{ {assemblies} }}, "native": {{ {natives} }} }}
     }}
   }},
   "libraries": {{
@@ -216,13 +230,11 @@ mod tests {
             (dll_name.to_string(), b"main".to_vec()),
             ("b.dll".to_string(), b"sub".to_vec()),
         ];
-        super::create(
-            template,
-            &assemblies,
-            &[("c.dll".to_string(), "1.2.3.4".to_string())],
-            "{}",
-            is_gui,
-        )
+        let linked = Linked {
+            assemblies: vec![("c.dll".to_string(), "1.2.3.4".to_string())],
+            natives: vec!["libd.so.1".to_string()],
+        };
+        super::create(template, &assemblies, &linked, "{}", is_gui)
     }
 
     #[test]
@@ -295,7 +307,7 @@ mod tests {
         assert_eq!((files[0].3 % ALIGNMENT, files[0].4), (0, &b"main"[..]));
         assert_eq!((files[1].3 % ALIGNMENT, files[1].4), (0, &b"sub"[..]));
         assert!(str::from_utf8(files[2].4).unwrap().contains(
-            r#"{ "a.dll": {}, "b.dll": {}, "c.dll": { "assemblyVersion": "1.2.3.4" } }"#
+            r#""runtime": { "a.dll": {}, "b.dll": {}, "c.dll": { "assemblyVersion": "1.2.3.4" } }, "native": { "libd.so.1": {} }"#
         ));
         assert_eq!(files[3].4, b"{}");
         assert_eq!(locations, [files[2].2, files[3].2].concat());
