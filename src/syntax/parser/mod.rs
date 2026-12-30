@@ -321,6 +321,10 @@ impl<'a> Parser<'a> {
         self.trait_impls.extend(own_impls);
         program.references = std::mem::take(&mut self.links);
         self.check_links(&program);
+        // .NETの型が1つも見つからないことによる、関係のないエラーを報告しない
+        if program.linked().is_err() {
+            return program;
+        }
         let named_types = self.take_named_types();
         let std_traits = self.parse_std(&mut program);
         for (scope, item) in std::mem::take(&mut self.local_items) {
