@@ -1048,4 +1048,11 @@
         cgt.un
         ret
     }
+
+    .method public static hidebysig class [System.Runtime]System.Type 'type_of'<T>() cil managed {
+        .maxstack 1
+        ldtoken !!T
+        call class [System.Runtime]System.Type [System.Runtime]System.Type::GetTypeFromHandle(valuetype [System.Runtime]System.RuntimeTypeHandle)
+        ret
+    }
 }

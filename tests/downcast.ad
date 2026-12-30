@@ -66,6 +66,29 @@ fn classes() {
     assert!(downcast::<Action>(missing).is_none());
 }
 
+/// .NETは、`i32`の配列を、`u32`や`enum`の配列としても扱うが、存在しない列挙子の値などができないように、区別する
+fn items() {
+    let numbers = [0, 99] as Object;
+    assert!(downcast::<Items<i32>>(numbers).is_some());
+    assert!(downcast::<Items<u32>>(numbers).is_none());
+    assert!(downcast::<Items<Color>>(numbers).is_none());
+    assert!(downcast::<Items<DayOfWeek>>(numbers).is_none());
+    assert!(downcast::<Items<i32>>([Color::Red]).is_none());
+    assert!(downcast::<Items<Color>>([Color::Red]).is_some());
+
+    // 型引数の中の配列
+    let nested = [[0, 99], [1, 2]] as Object;
+    assert!(downcast::<Items<Items<i32>>>(nested).is_some());
+    assert!(downcast::<Items<Items<Color>>>(nested).is_none());
+    assert!(downcast::<Items<Object>>(nested).is_some());
+    let create: fn() -> [i32; 2] = || [0, 99];
+    assert!(downcast::<fn() -> Items<Color>>(create as Object).is_none());
+
+    // 値として使う場合
+    let find: fn(Object) -> Option<Items<Color>> = downcast::<Items<Color>>;
+    assert!(find(numbers).is_none());
+}
+
 /// 後始末が必要なクラスの値は、所有せずに使う
 fn disposable() {
     let stream = MemoryStream() as Stream;
@@ -100,6 +123,8 @@ fn closures() {
     downcast::<Action>(object).unwrap()();
     assert!(downcast::<fn(i32)>(object).is_none());
     assert!(downcast::<fn() -> i32>(object).is_none());
+    assert!(downcast::<fn() -> Object>(|| "a").is_none());
+    assert!(downcast::<System::MulticastDelegate>(object).is_some());
     assert_eq!(2, count);
     assert_eq!(3, downcast::<fn(i32) -> i32>(|x: i32| x + 1).unwrap()(2));
 }
@@ -129,6 +154,7 @@ fn references() {
 fn main() {
     values();
     classes();
+    items();
     disposable();
     exceptions();
     closures();

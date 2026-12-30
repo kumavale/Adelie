@@ -1613,6 +1613,10 @@ msgid "The numbers are not converted. If `value` is `u8`, it is not a value of t
 msgstr "数値の変換はしません。`value`が`u8`の場合は、`i32`型の値ではありません"
 
 #: src/any.md
+msgid "The parameters and the result of a closure must have the same types as the ones of `T`"
+msgstr "クロージャの引数と戻り値の型は、`T`と同じでなければなりません"
+
+#: src/any.md
 msgid "The result does not own the object. Write [`Shared<T>`](shared.md#shared) for a class that implements `IDisposable`"
 msgstr "結果は、オブジェクトを所有しません。`IDisposable`を実装しているクラスの場合は、[`Shared<T>`](shared.md#shared)と書きます"
 
