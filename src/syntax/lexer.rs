@@ -3,7 +3,7 @@
 use crate::error::{Errors, Location, e0000, is_bidi_control};
 use crate::program::types::{Float, Numeric, Type};
 use crate::source::SourceFile;
-use crate::syntax::keyword::Keyword;
+use crate::syntax::keyword::{KEYWORDS, Keyword};
 use crate::syntax::token::{Delimiter, LiteralKind, Token, TokenKind};
 use std::cell::RefCell;
 use std::ops::Range;
@@ -86,44 +86,15 @@ fn reserved_word(ident: &str) -> Option<TokenKind> {
     if let Some(ty) = Numeric::from_name(ident) {
         return Some(TokenKind::Type(Type::Numeric(ty)));
     }
+    if let Some((_, keyword)) = KEYWORDS.iter().find(|(name, _)| *name == ident) {
+        return Some(TokenKind::Keyword(*keyword));
+    }
     Some(match ident {
         "f32" => TokenKind::Type(Type::Float(Float::F32)),
         "f64" => TokenKind::Type(Type::Float(Float::F64)),
         "bool" => TokenKind::Type(Type::Bool),
         "char" => TokenKind::Type(Type::Char),
         "string" => TokenKind::Type(Type::String),
-
-        "as" => TokenKind::Keyword(Keyword::As),
-        "break" => TokenKind::Keyword(Keyword::Break),
-        "class" => TokenKind::Keyword(Keyword::Class),
-        "continue" => TokenKind::Keyword(Keyword::Continue),
-        "crate" => TokenKind::Keyword(Keyword::Crate),
-        "dyn" => TokenKind::Keyword(Keyword::Dyn),
-        "else" => TokenKind::Keyword(Keyword::Else),
-        "enum" => TokenKind::Keyword(Keyword::Enum),
-        "extern" => TokenKind::Keyword(Keyword::Extern),
-        "false" => TokenKind::Keyword(Keyword::False),
-        "fn" => TokenKind::Keyword(Keyword::Fn),
-        "for" => TokenKind::Keyword(Keyword::For),
-        "if" => TokenKind::Keyword(Keyword::If),
-        "impl" => TokenKind::Keyword(Keyword::Impl),
-        "let" => TokenKind::Keyword(Keyword::Let),
-        "loop" => TokenKind::Keyword(Keyword::Loop),
-        "match" => TokenKind::Keyword(Keyword::Match),
-        "mod" => TokenKind::Keyword(Keyword::Mod),
-        "mut" => TokenKind::Keyword(Keyword::Mut),
-        "return" => TokenKind::Keyword(Keyword::Return),
-        "self" => TokenKind::Keyword(Keyword::SelfLower),
-        "Self" => TokenKind::Keyword(Keyword::SelfUpper),
-        "struct" => TokenKind::Keyword(Keyword::Struct),
-        "super" => TokenKind::Keyword(Keyword::Super),
-        "trait" => TokenKind::Keyword(Keyword::Trait),
-        "true" => TokenKind::Keyword(Keyword::True),
-        "in" => TokenKind::Keyword(Keyword::In),
-        "pub" => TokenKind::Keyword(Keyword::Pub),
-        "use" => TokenKind::Keyword(Keyword::Use),
-        "where" => TokenKind::Keyword(Keyword::Where),
-        "while" => TokenKind::Keyword(Keyword::While),
         _ => return None,
     })
 }
@@ -712,7 +683,37 @@ pub fn check_delimiters(tokens: &[Token], errors: &RefCell<Errors>) {
 
 #[cfg(test)]
 mod tests {
+    use crate::syntax::ast::BUILTINS;
     use crate::syntax::lexer::*;
+    use std::collections::BTreeSet;
+
+    /// Vimの色分けが、コンパイラのキーワードと組み込み関数の全てに対応しているか
+    #[test]
+    fn vim_syntax() {
+        let syntax = include_str!("../../editors/vim/syntax/adelie.vim");
+        let mut keywords = BTreeSet::new();
+        let mut macros = BTreeSet::new();
+        for line in syntax.lines() {
+            let mut words = line.split_whitespace().skip(1);
+            match (words.next(), words.next()) {
+                (Some("keyword"), Some(group)) if group != "adelieTodo" => {
+                    keywords.extend(words.take_while(|word| !word.contains('=')));
+                }
+                (Some("match"), Some("adelieMacro")) => {
+                    let names = line.split_once(r"\%(").unwrap().1;
+                    macros.extend(names.split_once(r"\)!").unwrap().0.split(r"\|"));
+                }
+                _ => (),
+            }
+        }
+        let basic_types = ["bool", "char", "f32", "f64", "string"];
+        assert!(basic_types.iter().all(|name| reserved_word(name).is_some()));
+        let expected = KEYWORDS.map(|(name, _)| name).into_iter();
+        let expected = expected.chain(basic_types);
+        let expected = expected.chain(Numeric::ALL.map(Numeric::name));
+        assert_eq!(keywords, expected.collect());
+        assert_eq!(macros, BUILTINS.map(|(name, _)| name).into_iter().collect());
+    }
 
     #[test]
     fn tokenize_test() {

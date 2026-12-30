@@ -33,6 +33,7 @@ cargo run -- fmt library/std/mod.ad examples/fizzbuzz.ad
 | `tests`     | The tests. See [below](#tests)                                                                             |
 | `docs`      | The docs for the users of the language, in English and Japanese. See [docs/README.md](docs/README.md)      |
 | `examples`  | The sample programs. See [examples/README.md](examples/README.md)                                          |
+| `editors`   | The support for editors. See [editors/vim/README.md](editors/vim/README.md)                                |
 
 `compile` in `src/main.rs` runs the following phases. The errors are collected in `Errors` (`src/error.rs`), and reported after each phase.
 
@@ -62,6 +63,7 @@ Add tests for every change in behavior.
 - `tests/cli.rs`: the command line options.
 - `tests/fmt.rs`: `adelie fmt`, and whether the files in this repository are formatted.
 - `tests/doc.rs`: `adelie doc`, and the code and the links in the descriptions of the standard library.
+- `tests/vim.rs`: `editors/vim`. It requires Vim, so it is not run by default. After changing `editors/vim` or the style of `adelie fmt`, run `cargo test --test vim -- --ignored`. When a keyword or a built-in function is added, a test of `src/syntax/lexer.rs` fails until it is also added to `syntax/adelie.vim`.
 - `tests/webview`: a program that opens a window with `std::webview`. It is not run by default. After changing `std::webview`, run `cargo test --test e2e webview -- --ignored` on Windows.
 - The tests must pass on both Windows and Linux. Mark the ones that require Windows with `#[cfg_attr(not(windows), ignore = "..")]`.
 

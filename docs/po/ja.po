@@ -408,6 +408,14 @@ msgid "To use an `ilasm` in another place, set the environment variable `ADELIE_
 msgstr "別の場所にある`ilasm`を使う場合は、環境変数`ADELIE_ILASM`にパスを指定します。"
 
 #: src/getting-started/installation.md
+msgid "Editors"
+msgstr "エディタ"
+
+#: src/getting-started/installation.md
+msgid "[`editors/vim`](https://github.com/kumavale/Adelie/tree/main/editors/vim) adds syntax highlighting, indentation and the command `:AdelieFmt`, which formats the file, to Vim and Neovim. With [vim-plug](https://github.com/junegunn/vim-plug), add this line to your `vimrc`."
+msgstr "[`editors/vim`](https://github.com/kumavale/Adelie/tree/main/editors/vim)を使うと、VimとNeovimで、色分けと字下げができ、`:AdelieFmt`でファイルを整形できます。[vim-plug](https://github.com/junegunn/vim-plug)の場合は、次の行を`vimrc`に加えます。"
+
+#: src/getting-started/installation.md
 msgid "Running in the repository"
 msgstr "リポジトリの中での実行"
 

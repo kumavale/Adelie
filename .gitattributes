@@ -1,2 +1,3 @@
-# A shell cannot run a script that contains CRLF
+# Shells and Vim cannot run a script that contains CRLF
 *.sh text eol=lf
+*.vim text eol=lf

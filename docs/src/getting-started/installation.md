@@ -40,6 +40,14 @@ The name of the package depends on the OS and the CPU, so run the commands that 
 
 To use an `ilasm` in another place, set the environment variable `ADELIE_ILASM` to its path.
 
+## Editors
+
+[`editors/vim`](https://github.com/kumavale/Adelie/tree/main/editors/vim) adds syntax highlighting, indentation and the command `:AdelieFmt`, which formats the file, to Vim and Neovim. With [vim-plug](https://github.com/junegunn/vim-plug), add this line to your `vimrc`.
+
+```vim
+Plug 'kumavale/Adelie', { 'rtp': 'editors/vim' }
+```
+
 ## Running in the repository
 
 You can also run the compiler in the repository without installing it.

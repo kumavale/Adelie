@@ -38,41 +38,44 @@ pub enum Keyword {
     While,
 }
 
+/// 識別子と同じ形をしているキーワード。`.ctor`は含まない
+pub const KEYWORDS: [(&str, Keyword); 31] = [
+    ("as", Keyword::As),
+    ("break", Keyword::Break),
+    ("class", Keyword::Class),
+    ("continue", Keyword::Continue),
+    ("crate", Keyword::Crate),
+    ("dyn", Keyword::Dyn),
+    ("else", Keyword::Else),
+    ("enum", Keyword::Enum),
+    ("extern", Keyword::Extern),
+    ("false", Keyword::False),
+    ("fn", Keyword::Fn),
+    ("for", Keyword::For),
+    ("if", Keyword::If),
+    ("impl", Keyword::Impl),
+    ("in", Keyword::In),
+    ("let", Keyword::Let),
+    ("loop", Keyword::Loop),
+    ("match", Keyword::Match),
+    ("mod", Keyword::Mod),
+    ("mut", Keyword::Mut),
+    ("pub", Keyword::Pub),
+    ("return", Keyword::Return),
+    ("self", Keyword::SelfLower),
+    ("Self", Keyword::SelfUpper),
+    ("struct", Keyword::Struct),
+    ("super", Keyword::Super),
+    ("trait", Keyword::Trait),
+    ("true", Keyword::True),
+    ("use", Keyword::Use),
+    ("where", Keyword::Where),
+    ("while", Keyword::While),
+];
+
 impl fmt::Display for Keyword {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
-        match self {
-            Keyword::As => write!(f, "as"),
-            Keyword::Break => write!(f, "break"),
-            Keyword::Class => write!(f, "class"),
-            Keyword::Continue => write!(f, "continue"),
-            Keyword::Crate => write!(f, "crate"),
-            Keyword::Ctor => write!(f, ".ctor"),
-            Keyword::Dyn => write!(f, "dyn"),
-            Keyword::Else => write!(f, "else"),
-            Keyword::Enum => write!(f, "enum"),
-            Keyword::Extern => write!(f, "extern"),
-            Keyword::False => write!(f, "false"),
-            Keyword::Fn => write!(f, "fn"),
-            Keyword::If => write!(f, "if"),
-            Keyword::In => write!(f, "in"),
-            Keyword::Impl => write!(f, "impl"),
-            Keyword::Let => write!(f, "let"),
-            Keyword::Loop => write!(f, "loop"),
-            Keyword::Match => write!(f, "match"),
-            Keyword::Pub => write!(f, "pub"),
-            Keyword::Mod => write!(f, "mod"),
-            Keyword::Mut => write!(f, "mut"),
-            Keyword::SelfLower => write!(f, "self"),
-            Keyword::SelfUpper => write!(f, "Self"),
-            Keyword::Struct => write!(f, "struct"),
-            Keyword::Super => write!(f, "super"),
-            Keyword::True => write!(f, "true"),
-            Keyword::Return => write!(f, "return"),
-            Keyword::Use => write!(f, "use"),
-            Keyword::For => write!(f, "for"),
-            Keyword::Trait => write!(f, "trait"),
-            Keyword::Where => write!(f, "where"),
-            Keyword::While => write!(f, "while"),
-        }
+        let found = KEYWORDS.iter().find(|(_, keyword)| keyword == self);
+        f.write_str(found.map_or(".ctor", |(name, _)| name))
     }
 }
