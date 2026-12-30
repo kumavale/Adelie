@@ -1,3 +1,6 @@
 # Shells and Vim cannot run a script that contains CRLF
 *.sh text eol=lf
 *.vim text eol=lf
+
+# GitHub does not know Adelie, so show the files in the colors of Rust, which has a similar syntax
+*.ad linguist-language=Rust
