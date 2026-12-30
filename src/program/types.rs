@@ -637,6 +637,22 @@ impl Type {
         })
     }
 
+    /// 型の名前の後ろに書く型引数を、`args`にした型
+    pub fn with_type_args(&self, args: Vec<RRType>) -> Type {
+        match self {
+            Type::Vec(_) if let [ty] = &args[..] => Type::Vec(ty.clone()),
+            Type::Class(kind, dll, path, name, base, _) => Type::Class(
+                kind.clone(),
+                dll.clone(),
+                path.clone(),
+                name.clone(),
+                base.clone(),
+                args,
+            ),
+            _ => self.clone(),
+        }
+    }
+
     /// 型に含まれる型引数を、`f`が返す型に置き換える。`None`の場合は置き換えない
     pub fn map_params(&self, f: &dyn Fn(&TypeParam) -> Option<RRType>) -> Type {
         let map = |ty: &RRType| ty.map_params(f);

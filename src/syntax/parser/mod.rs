@@ -272,19 +272,30 @@ impl<'a> Parser<'a> {
         program.check_imports();
         self.check_outer_names(&program);
         self.register_impls(&mut program);
-        named_types
+        // 関連型を継承するために、継承元のトレイトの名前だけを、先に調べる
+        let is_supertrait = |named_type: &&NamedType| {
+            let mut supertraits = program.traits.iter().flat_map(|tr| &tr.supertraits);
+            named_type.implementor.is_some()
+                && supertraits.any(|(ty, _)| ty.is_same(&named_type.ty))
+        };
+        let (supertraits, others): (Vec<_>, Vec<_>) = named_types
             .iter()
             .chain(&std_traits)
-            .for_each(|named_type| program.resolve_type(named_type));
+            .partition(is_supertrait);
+        (supertraits.iter()).for_each(|named_type| program.resolve_type(named_type));
+        program.inherit_assoc_types();
+        (others.iter()).for_each(|named_type| program.resolve_type(named_type));
         self.check_inheritance();
         program.check_aliases();
         program.complete_bounds();
+        let has_assoc_types = program.resolve_implied_assoc_types();
         program.implement_dyn_traits();
         self.check_impls();
+        program.check_extensions();
         self.check_variable_names(&program);
         self.check_recursive_structs(&program);
         // 型の誤りがあると、値を計算できない
-        if !self.errors.borrow().any_deny() {
+        if has_assoc_types && !self.errors.borrow().any_deny() {
             evaluate_constants(&program, &std::mem::take(&mut self.array_lens));
         }
         program.check_traits(false);

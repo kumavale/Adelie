@@ -6,7 +6,7 @@ use crate::program::class::LangType;
 use crate::program::function::{Function, FunctionId};
 use crate::program::il_types::{il_type_args, il_types};
 use crate::program::traits::send::{calls_on_thread, into_sent};
-use crate::program::traits::{Bound, TraitDef, interface_head};
+use crate::program::traits::{Bound, TraitDef, extension_args, interface_head};
 use crate::program::types::{RRType, RefKind, Type, TypeArgs, TypeParam};
 use crate::standard::{STD_MODULE, is_std};
 use crate::syntax::ast::CONSTRUCTOR;
@@ -96,8 +96,10 @@ pub struct Callee {
     pub takes_mut_self: bool,
     /// `&`のない`self`を受け取るメソッドの場合は、宣言での`self`の型
     pub self_value: Option<RRType>,
-    /// 標準ライブラリにある、言語に組み込まれている型のメソッドの場合は、宣言での型
+    /// `Function::extends`のある関数の場合は、宣言での型
     pub extends: Option<Type>,
+    /// `type_args`の始めにある、`extends`の型の`impl`の型引数の数
+    pub impl_params: usize,
     /// 関数の宣言。.NETの関数などの、宣言がないものは`None`
     pub function: Option<FunctionId>,
     /// 標準ライブラリの関数で、本体が`std.il`にあるか
@@ -203,6 +205,7 @@ impl Callee {
             takes_mut_self: func.takes_mut_self(),
             self_value: func.self_value().map(|ty| ty.to_declared()),
             extends: (func.extends.clone()).map(|ty| RRType::new(ty).to_declared().get_type()),
+            impl_params: func.impl_params,
             function: Some(FunctionId::new(func)),
             is_external: func.is_external(),
             lang: None,
@@ -278,6 +281,7 @@ impl Callee {
             takes_mut_self: false,
             self_value: None,
             extends: None,
+            impl_params: 0,
             function: None,
             is_external: false,
             lang: None,
@@ -305,6 +309,7 @@ impl Callee {
             takes_mut_self: false,
             self_value: None,
             extends: None,
+            impl_params: 0,
             function: None,
             is_external: false,
             lang: None,
@@ -312,7 +317,7 @@ impl Callee {
         }
     }
 
-    /// 標準ライブラリにある、言語に組み込まれている型のメソッドか
+    /// `Function::extends`のある関数か
     pub fn is_extension(&self) -> bool {
         self.extends.is_some()
     }
@@ -320,21 +325,33 @@ impl Callee {
     /// 引数のクロージャを、関数が終わった後も使えるように、分からない場所に入れることがあるか。
     /// 標準ライブラリの関数は、結果か引数にしか入れないか、`fn() + Send`型で受け取る
     pub fn may_keep(&self) -> bool {
-        let is_std = self.is_extension()
-            || (self.name.strip_prefix(STD_MODULE)).is_some_and(|rest| rest.starts_with('.'))
-            || matches!(&self.owner, Some(Type::Class(_, None, path, ..)) if is_std(path))
+        let is_std = (self.name.strip_prefix(STD_MODULE)).is_some_and(|rest| rest.starts_with('.'))
+            || match &self.owner {
+                Some(Type::Class(_, None, path, ..) | Type::Enum(None, path, _)) => is_std(path),
+                // 言語に組み込まれている型のメソッドは、標準ライブラリにしかない
+                _ => self.is_extension(),
+            }
             || matches!(&self.of_trait, Some(Type::Trait(path, ..)) if is_std(path));
         // `Some(f)`など
         let is_variant = self.is_ctor && !self.is_foreign();
         !is_std && !is_variant
     }
 
-    /// 標準ライブラリにある、`owner`型の`Vec`か配列の関数。`func`は、`impl<T> Vec<T>`か`impl<T> [T; _]`の関数
-    pub fn of_element_type(func: &Function, owner: Type) -> Self {
-        let item_ty = owner.element().unwrap();
+    /// `ty`型の、`Function::extends`のある関数。`impl`の型引数は、`ty`から決める。
+    /// `owner`は`impl`の対象の型になるので、`ty`に決まっていない部分がある場合は、呼び出す時に、同じ型にする
+    pub fn of_extension(func: &Function, ty: &Type) -> Self {
+        let extended = func.extends.as_ref().unwrap();
+        let args = extension_args(extended, ty, func.impl_params);
+        let owner = match extended {
+            Type::Vec(_) | Type::Array(..) => ty.clone(),
+            extended => extended.substitute(TypeArgs {
+                of_type: &[],
+                of_method: &args,
+            }),
+        };
         let mut callee = Callee::new(func, Some(owner));
-        let type_args = [vec![item_ty], callee.type_args.split_off(1)].concat();
-        callee.instantiate(type_args)
+        let own_args = callee.type_args.split_off(func.impl_params);
+        callee.instantiate([args, own_args].concat())
     }
 
     /// .NETの関数か。標準ライブラリで加えたメソッドと、`Vec`のように、この言語の型として使うもののメソッドは含まない
@@ -411,11 +428,10 @@ impl Callee {
     /// `f::<i32>()`のように、呼び出す場所に書ける型引数か。トレイトの`Self`、トレイトの型引数、関連型、`v.iter()`の
     /// 要素の型は書けない
     fn is_explicit(&self) -> impl Iterator<Item = bool> {
-        let takes_elements = self.owner.is_none() && self.self_value.is_some()
-            || matches!(self.extends, Some(Type::Vec(_) | Type::Array(..)));
         let of_self = match &self.of_trait {
             Some(of_trait) => 1 + of_trait.type_args().len(),
-            None => takes_elements.into(),
+            None if self.owner.is_none() && self.self_value.is_some() => 1,
+            None => self.impl_params,
         };
         self.declared
             .iter()

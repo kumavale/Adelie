@@ -1,10 +1,10 @@
 //! パターンの型検査。全ての値に当てはまる分岐があるかどうかは、`analysis/coverage.rs`で調べる
 
-use crate::analysis::typing::field::{check_missing_patterns, find_fields};
+use crate::analysis::typing::field::{check_missing_patterns, find_fields, find_variant};
 use crate::analysis::typing::infer::{check_known, type_inference_both};
 use crate::analysis::typing::{declare_matched, declare_temporary, typing, typing_into};
 use crate::error::{Location, Result, e0000, e0012};
-use crate::program::class::ClassKind;
+use crate::program::class::{Class, ClassKind};
 use crate::program::member::list_items;
 use crate::program::object::{Object, SymbolTable};
 use crate::program::resolve::suggest::NameUse;
@@ -31,10 +31,12 @@ impl Constructor {
     }
 }
 
-/// `path`の値のフィールドを囲んだ括弧`actual`が、宣言した時の`expect`と違う場合は、エラーを報告する
+/// `path`の値のフィールドを囲んだ括弧`actual`が、宣言した時の`expect`と違う場合は、エラーを報告する。
+/// `kind`は、値の種類
 pub fn check_delimiter(
     at: Location,
     path: &Path,
+    kind: &str,
     expect: Option<Delimiter>,
     actual: Option<Delimiter>,
 ) -> Result<()> {
@@ -44,7 +46,7 @@ pub fn check_delimiter(
     let (name, full_name) = (path.name(), path.segments.join("::"));
     let (fields, delimiters) = match expect {
         None => {
-            e0000(at, &format!("the enum value `{name}` has no fields"));
+            e0000(at, &format!("the {kind} `{name}` has no fields"));
             at.help(&format!("remove the fields: `{full_name}`"));
             return Err(());
         }
@@ -53,7 +55,7 @@ pub fn check_delimiter(
     };
     e0000(
         at,
-        &format!("the fields of the enum value `{name}` must be written in `{delimiters}`"),
+        &format!("the fields of the {kind} `{name}` must be written in `{delimiters}`"),
     );
     at.help(&format!("write `{full_name}{fields}`"));
     Err(())
@@ -396,6 +398,18 @@ fn unify_pattern(at: Location, p: &Program, own_ty: &RRType, ty: &RRType) -> Res
     Err(())
 }
 
+/// `struct Meters(f64);`の`cl`を指すパターン`path`の、値を作る関数と型
+fn newtype_type(
+    at: Location,
+    p: &Program,
+    path: &Path,
+    cl: &Rc<RefCell<Class>>,
+    delimiter: Option<Delimiter>,
+) -> Result<(Constructor, RRType)> {
+    let constructor = find_variant(at, p, path, cl, 0, delimiter)?;
+    Ok((Constructor::Struct, constructor.rettype))
+}
+
 /// `path`が指す`enum`の値か構造体と、その型。`ty`は、調べる値の型
 fn find_constructor(
     at: Location,
@@ -445,7 +459,7 @@ fn find_constructor(
         })?;
         match def {
             Def::Variant(ed, field) => {
-                check_delimiter(at, path, None, delimiter)?;
+                check_delimiter(at, path, "enum value", None, delimiter)?;
                 let ty = RRType::new(ed.ty());
                 return Ok((Constructor::Value(ed, field), ty));
             }
@@ -467,17 +481,11 @@ fn find_constructor(
                 let ty = RRType::new(constant.ty.clone());
                 return Ok((Constructor::Constant(constant), ty));
             }
+            Def::Class(cl) | Def::Constructor(cl, _) if cl.borrow().newtype.is_some() => {
+                return newtype_type(at, p, path, &cl, delimiter);
+            }
             Def::Constructor(cl, index) => {
-                let cl = cl.borrow();
-                check_delimiter(
-                    at,
-                    path,
-                    cl.variants.as_ref().unwrap()[index].delimiter,
-                    delimiter,
-                )?;
-                let constructor = p
-                    .constructor(path, &cl, index)
-                    .map_err(|message| e0000(at, &message))?;
+                let constructor = find_variant(at, p, path, &cl, index, delimiter)?;
                 return Ok((Constructor::Variant(index), constructor.rettype));
             }
             Def::Class(cl)
@@ -498,6 +506,11 @@ fn find_constructor(
                     && p.variant_names(&ty).is_empty()
                     && p.struct_fields(&ty).is_some() =>
             {
+                if let Some(cl) = p.find_class(&ty)
+                    && cl.borrow().newtype.is_some()
+                {
+                    return newtype_type(at, p, path, &cl, delimiter);
+                }
                 check_arity(at, path, alias.generics.len())?;
                 let ty = alias.instantiate(path.generics_from_end(0));
                 (Constructor::Struct, RRType::new(ty))

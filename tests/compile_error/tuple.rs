@@ -130,15 +130,6 @@ fn syntax() {
         "fn f(t: (i32, i32 string)) {} fn main() {}",
         &["error[E0008]", "found `string`", one],
     );
-    check(
-        "struct P(i32, i32); struct Q<T>(T); fn main() {}",
-        &[
-            "tuple structs are not supported yet",
-            "test.ad:1:9\n",
-            "test.ad:1:32\n",
-            "due to 2 previous errors",
-        ],
-    );
     for (ty, name) in [
         ("(i32, i32)", "(i32, i32)"),
         ("[i32; 3]", "[i32; 3]"),

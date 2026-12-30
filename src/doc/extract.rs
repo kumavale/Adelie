@@ -451,11 +451,19 @@ impl<'s> Extractor<'s> {
                 // 標準ライブラリの`Vec`など。中身はコンパイラにある
                 let is_lang = attrs.iter().any(|(attr, _)| attr == "lang");
                 let body = self.find_from(keyword, |kind| {
-                    matches!(kind, TokenKind::OpenDelim(Delimiter::Brace))
+                    let delimiters = [Delimiter::Brace, Delimiter::Parenthesis];
+                    matches!(kind, TokenKind::OpenDelim(delimiter) if delimiters.contains(delimiter))
                 });
                 let header = derives + &self.text(vis..body);
-                let (fields, members) = self.fields(body, is_lang);
-                self.idx = self.skip_group(body);
+                let end = self.skip_group(body);
+                let is_newtype =
+                    *self.kind_at(body) == TokenKind::OpenDelim(Delimiter::Parenthesis);
+                let (fields, members) = if is_newtype {
+                    (self.newtype_field(body, end), vec![])
+                } else {
+                    self.fields(body, is_lang)
+                };
+                self.idx = end + usize::from(*self.kind_at(end) == TokenKind::Semi);
                 Item {
                     kind: ItemKind::Struct,
                     name,
@@ -676,6 +684,23 @@ impl<'s> Extractor<'s> {
         (block(&fields), members)
     }
 
+    /// `struct Meters(pub f64);`の、`body`から`end`までの`(pub f64)`
+    fn newtype_field(&mut self, body: usize, end: usize) -> String {
+        // `pub (i32, i32)`は、公開したタプルになる
+        let is_restricted = *self.kind_at(body + 2) == TokenKind::OpenDelim(Delimiter::Parenthesis)
+            && matches!(
+                self.kind_at(body + 3),
+                TokenKind::Keyword(
+                    Keyword::Crate | Keyword::In | Keyword::SelfLower | Keyword::Super
+                )
+            );
+        if *self.kind_at(body + 1) == TokenKind::Keyword(Keyword::Pub) && !is_restricted {
+            self.text(body..end) + ";"
+        } else {
+            "(..);".to_string()
+        }
+    }
+
     fn enum_values(&mut self, body: usize) -> (String, Vec<(String, String)>) {
         let mut values = vec![];
         let mut members = vec![];
@@ -768,14 +793,22 @@ impl<'s> Extractor<'s> {
             _ => Target::Other,
         };
 
-        // 条件のある`impl`の関数は、条件も表示する
+        // 条件のある`impl`と、`impl Stack<i32>`のような特定の型だけの`impl`の関数は、条件も表示する
+        let mut args = HashSet::new();
         let has_bounds = of_trait.is_none()
-            && (begin..body).any(|idx| {
+            && ((begin..body).any(|idx| {
                 matches!(
                     self.kind_at(idx),
                     TokenKind::Colon | TokenKind::Keyword(Keyword::Where)
                 )
-            });
+            }) || matches!(target, Target::Named(_))
+                && (target_idx..body).any(|idx| match self.kind_at(idx) {
+                    TokenKind::Identifier(name) if is_param(name) => !args.insert(name),
+                    // `a::b::Stack<..>`の型の名前
+                    TokenKind::Identifier(_) => idx > self.path_end(target_idx),
+                    TokenKind::PathSep | TokenKind::Lt | TokenKind::Comma | TokenKind::Gt => false,
+                    _ => true,
+                }));
         let mut functions = vec![];
         self.idx = body + 1;
         while !self.is_end() {
@@ -817,11 +850,16 @@ impl<'s> Extractor<'s> {
 
     /// `a::b::C<T>`の`C`
     fn path_name(&self, begin: usize) -> String {
+        self.name(self.path_end(begin))
+    }
+
+    /// `a::b::C<T>`の、`C`の位置
+    fn path_end(&self, begin: usize) -> usize {
         let mut idx = begin;
         while *self.kind_at(idx + 1) == TokenKind::PathSep {
             idx += 2;
         }
-        self.name(idx)
+        idx
     }
 }
 

@@ -16,7 +16,7 @@ use crate::standard::is_std;
 use crate::syntax::item::{Item, ItemKind};
 use crate::syntax::parser::{DerivedClass, Link, Parser};
 use std::cell::RefCell;
-use std::collections::HashSet;
+use std::collections::BTreeSet;
 use std::rc::Rc;
 
 impl<'a> Parser<'a> {
@@ -54,6 +54,7 @@ impl<'a> Parser<'a> {
         for (path, token) in &self.uppercase_variables {
             let def = program.find_def(path, NameKind::Value);
             let kind = match &def {
+                Ok(Def::Constructor(cl, _)) if cl.borrow().newtype.is_some() => Some("a struct"),
                 Ok(Def::Variant(..) | Def::Constructor(..)) => Some("a value of an enum"),
                 Ok(Def::Fn(func)) if func.is_const => Some("a constant"),
                 _ => None,
@@ -67,7 +68,7 @@ impl<'a> Parser<'a> {
         }
     }
 
-    /// 型引数のある構造体の`impl`は、全ての型引数に対して書かなければならない
+    /// `impl`の型引数は、対象の型から決まらなければならない
     pub(super) fn check_impls(&self) {
         for (self_ty, generics, token) in &self.generic_impls {
             let ty = self_ty.get_type();
@@ -81,40 +82,15 @@ impl<'a> Parser<'a> {
                 continue;
             }
             let at = Location::new(&self.errors, token);
-            let names = args.iter().filter_map(|arg| {
-                if let Type::Param(param) = arg.get_type() {
-                    Some(param.name)
-                } else {
-                    None
+            let mut names = BTreeSet::new();
+            let mut rest = args.clone();
+            while let Some(arg) = rest.pop() {
+                match arg.get_type() {
+                    Type::Param(param) => _ = names.insert(param.name),
+                    ty => rest.extend(ty.contents().into_iter().cloned()),
                 }
-            });
-            let names = names
-                .filter(|name| !is_assoc_name(name))
-                .collect::<HashSet<_>>();
-            if names.len() != args.len() {
-                let Type::Class(_, _, _, name, ..) = &ty else {
-                    unreachable!()
-                };
-                let params = (0..args.len())
-                    .map(|i| {
-                        if args.len() == 1 {
-                            "T".to_string()
-                        } else {
-                            format!("T{}", i + 1)
-                        }
-                    })
-                    .collect::<Vec<_>>()
-                    .join(", ");
-                e0000(
-                    at,
-                    &format!(
-                        "cannot write `impl` for the specific type `{ty}` of a generic struct"
-                    ),
-                );
-                at.help(&format!(
-                    "write it for all types: `impl<{params}> {name}<{params}>`"
-                ));
-            } else if let Some(param) = generics.iter().find(|param| !names.contains(&param.name)) {
+            }
+            if let Some(param) = generics.iter().find(|param| !names.contains(&param.name)) {
                 e0000(
                     at,
                     &format!(
@@ -122,6 +98,12 @@ impl<'a> Parser<'a> {
                         param.name
                     ),
                 );
+            } else if let Some(name) = names.iter().find(|name| is_assoc_name(name)) {
+                e0000(
+                    at,
+                    &format!("cannot use the associated type `{name}` in the type of an `impl`"),
+                );
+                at.help("add a generic parameter for it, such as `T` of `impl<I: Iterator<Item = T>, T>`");
             }
         }
     }
@@ -244,6 +226,20 @@ impl<'a> Parser<'a> {
                         ),
                     );
                 }
+                Ok(Def::Class(cl))
+                    if !impl_item.is_foreign && impl_item.extension_params.is_some() =>
+                {
+                    let cl = cl.borrow();
+                    let args = impl_item.path.generics_from_end(0);
+                    // 型引数の数が違う場合のエラーは、`Program::resolve_type`で報告する
+                    if let Some(args) = args.filter(|args| args.len() == cl.generics.len()) {
+                        let ty = cl.ty().instantiate(args);
+                        for func in &mut impl_item.functions {
+                            Rc::get_mut(func).unwrap().extends = Some(ty.clone());
+                        }
+                        program.extensions.push(impl_item);
+                    }
+                }
                 Ok(Def::Class(cl)) if cl.borrow().reference.is_some() == impl_item.is_foreign => {
                     for func in impl_item.functions.iter().filter(|func| !func.is_ctor) {
                         if cl.borrow().find_fn(&func.name).is_some()
@@ -339,7 +335,9 @@ impl<'a> Parser<'a> {
                         .filter(|attr| attr.find_item("lang").is_some())
                         .find_map(|attr| LangType::from_name(attr.find_value("name")?));
                 }
-                if ns.find_item(&cl.name, NameKind::Type).is_some() {
+                if ns.find_item(&cl.name, NameKind::Type).is_some()
+                    || cl.newtype.is_some() && ns.find_fn(&cl.name).is_some()
+                {
                     report_duplicated(&cl.name);
                 }
                 // 入れ子のクラスの重複は、`Parser::parse_item_class`で調べている
@@ -363,7 +361,7 @@ impl<'a> Parser<'a> {
             }
             ItemKind::Fn(mut f) => {
                 f.vis = item.vis;
-                if ns.find_fn(&f.name).is_some() {
+                if ns.find_item(&f.name, NameKind::Value).is_some() {
                     report_duplicated(&f.name);
                 }
                 ns.push_fn(*f);

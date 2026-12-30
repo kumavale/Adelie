@@ -23,6 +23,7 @@
 
 use crate::fmt::{Debug, Formatter};
 use crate::hash::{Hash, Hasher};
+use crate::ops::{Index, IndexMut};
 use crate::rt;
 use crate::rt::hash::hash_of;
 use crate::slice::Collection;
@@ -391,6 +392,11 @@ impl<K, V> Collection for HashMap<K, V> {
     fn into_items(self) -> IntoIter<(K, V)> { self.into_iter() }
 }
 
+impl<K: Hash + Eq, V> Index<&K> for HashMap<K, V> {
+    type Output = V;
+    fn index(&self, key: &K) -> &V { &self[key] }
+}
+
 impl<K, V> Default for HashMap<K, V> {
     fn default() -> HashMap<K, V> { HashMap::new() }
 }
@@ -642,8 +648,7 @@ impl<T: Debug> Debug for HashSet<T> {
 /// }
 /// ```
 ///
-/// `queue[index]` refers to the value at `index`, which starts at 0. If `index` is out of range, it `panic!`s. To change
-/// a value, use [`modify`](#vecdequemodify).
+/// `queue[index]` refers to the value at `index`, which starts at 0. If `index` is out of range, it `panic!`s.
 #[derive(Clone)]
 pub struct VecDeque<T> {
     /// 長さは、0か2のべき乗。値は`head`番目から並び、最後まで来たら、先頭に戻る
@@ -734,11 +739,26 @@ impl<T> VecDeque<T> {
     /// `queue[index]`
     #[hidden]
     pub fn index(&self, #[caller_location] location: string, index: i32) -> &T {
+        self.check_index(index, location);
+        self.at(index)
+    }
+
+    /// `queue[index] = value`など
+    #[hidden]
+    pub fn index_mut(&mut self, #[caller_location] location: string, index: i32) -> &mut T {
+        self.check_index(index, location);
+        let slot = self.slot(index);
+        match &mut self.slots[slot] {
+            Some(value) => value,
+            None => panic!("the value was removed"),
+        }
+    }
+
+    fn check_index(&self, index: i32, location: string) {
         if index < 0 || self.count <= index {
             let message = "index out of range: the length is " + self.count.to_string();
             rt::begin_panic(message + ", but the index is " + index.to_string(), location);
         }
-        self.at(index)
     }
 
     /// 先頭から`index`番目の値の、`slots`での番号。和が`i32`の範囲を超えても、下位のビットは変わらない
@@ -827,6 +847,15 @@ impl<T> Collection for VecDeque<T> {
     }
 
     fn into_items(self) -> IntoIter<T> { self.into_iter() }
+}
+
+impl<T> Index<i32> for VecDeque<T> {
+    type Output = T;
+    fn index(&self, index: i32) -> &T { &self[index] }
+}
+
+impl<T> IndexMut<i32> for VecDeque<T> {
+    fn index_mut(&mut self, index: i32) -> &mut T { &mut self[index] }
 }
 
 impl<T> Default for VecDeque<T> {

@@ -1,0 +1,246 @@
+// `x[i]`のためのトレイト
+
+use std::cmp::Ordering;
+use std::collections::{HashMap, VecDeque};
+use std::hash::Hash;
+use std::ops::{Add, Index, IndexMut};
+use System::Text::StringBuilder;
+
+struct Grid { width: i32, cells: Vec<i32> }
+
+impl Index<(i32, i32)> for Grid {
+    type Output = i32;
+    fn index(&self, (x, y): (i32, i32)) -> &i32 { &self.cells[y * self.width + x] }
+}
+
+impl IndexMut<(i32, i32)> for Grid {
+    fn index_mut(&mut self, (x, y): (i32, i32)) -> &mut i32 { &mut self.cells[y * self.width + x] }
+}
+
+fn grids() {
+    let mut grid = Grid { width: 2, cells: Vec::from([1, 2, 3, 4]) };
+    assert_eq!(grid[1, 0], 2);
+    assert_eq!(grid[(0, 1)], 3);
+    grid[1, 0] = 5;
+    grid[1, 0] += 10;
+    let cell = &mut grid[0, 0];
+    *cell *= 7;
+    let one = 1;
+    grid[one, one] = grid[one, 0] - grid[0, 0];
+    assert_eq!(grid.cells, Vec::from([7, 15, 3, 8]));
+    assert_eq!(format!("{grid[1, 1]}, {grid[one, one - 1]}"), "8, 15");
+    let mut fill = |x: i32| { grid[x, 1] += x; grid[x, 1] };
+    assert_eq!(fill(1) + fill(1), 19);
+}
+
+// 複数の型の添字
+struct Table { rows: Vec<i32>, names: Vec<string> }
+
+impl Index<i32> for Table {
+    type Output = i32;
+    fn index(&self, i: i32) -> &i32 { &self.rows[i] }
+}
+
+impl Index<string> for Table {
+    type Output = string;
+    fn index(&self, name: string) -> &string { &self.names[name.len()] }
+}
+
+impl IndexMut<string> for Table {
+    fn index_mut(&mut self, name: string) -> &mut string { &mut self.names[name.len()] }
+}
+
+fn tables() {
+    let mut table = Table { rows: Vec::from([1, 2]), names: Vec::from(["", "a", "b"]) };
+    assert_eq!(table[1], 2);
+    assert_eq!(table["x"], "a");
+    table["xx"] = "new";
+    table["yy"] += "er";
+    assert_eq!(table["zz"], "newer");
+}
+
+// 要素の一部の変更と、入れ子
+struct Stack<T> { items: Vec<T> }
+
+impl<T> Index<i32> for Stack<T> {
+    type Output = T;
+    fn index(&self, i: i32) -> &T { &self.items[self.items.len() - 1 - i] }
+}
+
+impl<T> IndexMut<i32> for Stack<T> {
+    fn index_mut(&mut self, i: i32) -> &mut T {
+        let last = self.items.len() - 1;
+        &mut self.items[last - i]
+    }
+}
+
+impl<T: Copy> Stack<T> {
+    fn replace_top(&mut self, value: T) -> T {
+        let old = self[0];
+        self[0] = value;
+        old
+    }
+}
+
+struct Person { name: string, age: i32, tags: Vec<string> }
+
+fn nested() {
+    let mut numbers = Stack { items: Vec::from([1.5, 2.5]) };
+    assert_eq!(numbers.replace_top(9.0), 2.5);
+    assert_eq!(numbers[0], 9.0);
+
+    let mut stacks = Stack { items: Vec::from([Stack { items: Vec::from([1, 2]) }, Stack { items: Vec::from([3, 4]) }]) };
+    stacks[0][1] = 30;
+    stacks[1][0] += stacks[0][1];
+    assert_eq!(stacks[0].items, Vec::from([30, 4]));
+    assert_eq!(stacks[1].items, Vec::from([1, 32]));
+
+    let mut people = Stack { items: Vec::from([Person { name: "bob", age: 1, tags: Vec::new() }]) };
+    people[0].age += 40;
+    people[0].tags.push("x");
+    people[0].tags[0] += "y";
+    assert_eq!(people[0].age, 41);
+    assert_eq!(people[0].tags, Vec::from(["xy"]));
+    let Person { name, .. } = &people[0];
+    assert_eq!(*name, "bob");
+    for tag in &mut people[0].tags { *tag += "!"; }
+    assert_eq!(people[0].tags[0], "xy!");
+}
+
+// ない要素を、書き込む時に作る
+struct Counter<K> { slots: HashMap<K, i32>, counts: Vec<i32> }
+
+impl<K: Hash + Eq + Copy> Index<K> for Counter<K> {
+    type Output = i32;
+    fn index(&self, key: K) -> &i32 { &self.counts[self.slots[&key]] }
+}
+
+impl<K: Hash + Eq + Copy> IndexMut<K> for Counter<K> {
+    fn index_mut(&mut self, key: K) -> &mut i32 {
+        if !self.slots.contains_key(&key) {
+            self.slots.insert(key, self.counts.len());
+            self.counts.push(0);
+        }
+        let slot = self.slots[&key];
+        &mut self.counts[slot]
+    }
+}
+
+fn counts() {
+    let mut counter = Counter { slots: HashMap::new(), counts: Vec::new() };
+    for c in "banana".chars() { counter[c] += 1; }
+    assert_eq!((counter['a'], counter['b'], counter['n']), (3, 1, 2));
+}
+
+// 標準ライブラリの型
+fn sum<L: Index<i32, Output = i32>>(list: &L) -> i32 { list[0] + list[1] + list[2] }
+fn first<L: Index<i32>>(list: &L) -> &L::Output { &list[0] }
+fn set<I, L: IndexMut<I>>(list: &mut L, index: I, value: L::Output) { list[index] = value; }
+fn value<M: Index<&string>>(map: &M, key: &string) -> &M::Output { &map[key] }
+
+fn collections() {
+    let mut v = Vec::from([1, 2, 3]);
+    let mut a = [4, 5, 6];
+    let mut queue = VecDeque::from([8, 9]);
+    queue.push_front(7);
+    assert_eq!((sum(&v), sum(&a), sum(&queue), sum(&&v[0..])), (6, 15, 24, 6));
+    assert_eq!((*first(&v), *first(&a), *first(&queue), *first(&&v[1..])), (1, 4, 7, 2));
+    set(&mut v, 1, 20);
+    set(&mut a, 1, 50);
+    set(&mut queue, 1, 80);
+    assert_eq!((v[1], a[1], queue[1]), (20, 50, 80));
+
+    queue[2] = 90;
+    queue[2] += 1;
+    assert_eq!(queue, VecDeque::from([7, 80, 91]));
+    let mut lists = VecDeque::from([Vec::from([1]), Vec::from([2, 3])]);
+    lists[1].push(4);
+    lists[0][0] = 9;
+    assert_eq!((lists[0][0], lists[1].len()), (9, 3));
+
+    let map = HashMap::from([("a", 1)]);
+    assert_eq!(*value(&map, &"a"), 1);
+    let mut list: dyn IndexMut<i32, Output = i32> = v;
+    list[0] += list[1];
+    assert_eq!(list[0], 21);
+}
+
+// `Copy`ではない値と、後始末が必要な値
+struct Item { name: string }
+
+impl Drop for Item { fn drop(&mut self) { println!("drop {self.name}"); } }
+
+fn items() -> Stack<Item> { Stack { items: Vec::from([Item { name: "a" }, Item { name: "b" }]) } }
+
+fn drops() {
+    println!(items()[0].name);
+    let mut items = items();
+    items[0] = Item { name: "c" };
+    items[1].name = "d";
+    let old = std::mem::replace(&mut items[1], Item { name: "e" });
+    println!("replaced {old.name}");
+}
+
+#[derive(Copy, Debug, Eq)]
+struct Money { yen: i32 }
+
+impl Add for Money { fn add(self, other: Money) -> Money { Money { yen: self.yen + other.yen } } }
+
+fn noisy(n: i32) -> i32 { println!("noisy {n}"); n }
+
+fn orders() {
+    let mut wallet = Stack { items: Vec::from([Money { yen: 1 }, Money { yen: 2 }]) };
+    // 右辺を先に計算する
+    wallet[noisy(0)] += Money { yen: noisy(10) };
+    wallet[1].yen *= 5;
+    assert_eq!(wallet.items, Vec::from([Money { yen: 5 }, Money { yen: 12 }]));
+}
+
+// .NETのオブジェクトは、`IndexMut`がなくても変更できる
+struct Lines { list: Vec<StringBuilder> }
+
+impl Index<i32> for Lines {
+    type Output = StringBuilder;
+    fn index(&self, i: i32) -> &StringBuilder { &self.list[i] }
+}
+
+fn objects() {
+    let lines = Lines { list: Vec::from([StringBuilder("a")]) };
+    lines[0].Append("b");
+    lines[0].set_Length(lines[0].get_Length() + 1);
+    assert_eq!(lines[0].get_Length(), 3);
+}
+
+enum Pair { Two(i32, i32) }
+
+impl Index<Ordering> for Pair {
+    type Output = i32;
+    fn index(&self, which: Ordering) -> &i32 {
+        let Pair::Two(a, b) = self;
+        match which { Ordering::Less => a, _ => b }
+    }
+}
+
+fn main() {
+    grids();
+    tables();
+    nested();
+    counts();
+    collections();
+    drops();
+    orders();
+    objects();
+    assert_eq!(Pair::Two(3, 4)[Ordering::Less] + Pair::Two(5, 6)[1.cmp(&1)], 9);
+}
+
+// stdout:
+// b
+// drop a
+// drop b
+// drop b
+// replaced d
+// drop d
+// drop e
+// drop c
+// noisy 10
+// noisy 0

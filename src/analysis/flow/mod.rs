@@ -622,9 +622,11 @@ impl<'p, 'a> FlowChecker<'p, 'a> {
     fn visit_new_value(&mut self, lhs: &Node, rhs: &Node) {
         // `a += b`は、`a = a + b`に置き換えている。元の値の代わりに、すぐに新しい値が入るので、
         // 値を移動できない場所にある場合も使える。
-        // 後始末が必要な値は、計算の途中で例外が発生すると、後始末を2回行ってしまうので使えない
+        // 後始末が必要な値は、計算の途中で例外が発生すると、後始末を2回行ってしまうので使えない。
+        // `grid[x, y] += b`の`index`と`index_mut`が、同じ場所の参照を返すとは限らない
         if let NodeKind::BinaryOp { lhs: old, rhs, .. } = &rhs.kind
             && std::ptr::eq(old.token, lhs.token)
+            && !old.uses_index_fn()
             && self.place(lhs).is_none_or(|place| self.is_captured(&place))
             && self
                 .type_of(lhs)

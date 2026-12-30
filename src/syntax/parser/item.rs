@@ -33,6 +33,7 @@
 //!   | Implementation
 //! Struct :
 //!     `struct` IDENTIFIER GenericParams ? `{` StructFields ? `}`
+//!   | `struct` IDENTIFIER GenericParams ? `(` Visibility ? Type `,` ? `)` `;`
 //! StructFields :
 //!     StructField ( `,` StructField ) * `,` ?
 //! StructField :
@@ -61,6 +62,9 @@ use crate::syntax::parser::{DerivedClass, Link, Parser};
 use crate::syntax::token::{Delimiter, LiteralKind, TokenKind};
 use std::cell::RefCell;
 use std::rc::Rc;
+
+/// `struct Meters(f64);`の値を作る関数の、ILでの名前。`impl`の関数と同じ名前にならない
+const NEWTYPE_CONSTRUCTOR: &str = "<new>";
 
 impl<'a> Parser<'a> {
     pub(super) fn parse_item_mod(&mut self) -> ItemKind<'a> {
@@ -510,14 +514,21 @@ impl<'a> Parser<'a> {
         }
 
         let has_names = !self.eat(TokenKind::OpenDelim(Delimiter::Parenthesis));
+        if self.check(TokenKind::Semi) {
+            let at = self.here();
+            e0001(at, TokenKind::OpenDelim(Delimiter::Brace));
+            at.help(&format!(
+                "write `{{ }}` even if there are no fields: `struct {} {{}}`",
+                cl.name
+            ));
+            self.bump();
+            self.current_class.pop();
+            return cl;
+        }
         if has_names {
             self.expect(TokenKind::OpenDelim(Delimiter::Brace));
         } else {
-            e0000(self.prev(), "tuple structs are not supported yet");
-            self.prev()
-                .help("write the names of the fields: `struct Point { x: i32, y: i32 }`");
-            self.close_delimiter(Delimiter::Parenthesis);
-            self.eat(TokenKind::Semi);
+            self.parse_newtype(&mut cl);
         }
         let (first_impl, first_type) = (self.impls.len(), self.named_types.len());
         while has_names && !self.eat_close(Delimiter::Brace) {
@@ -580,6 +591,101 @@ impl<'a> Parser<'a> {
         self.type_params.clear();
         self.reject_assoc_types("a struct");
         cl
+    }
+
+    /// `struct Meters(f64);`の、`(`より後ろ。フィールドの名前は、タプルと同じように`0`になる
+    fn parse_newtype(&mut self, cl: &mut Class<'a>) {
+        let delimiter = Delimiter::Parenthesis;
+        let open = self.idx - 1;
+        let name = 0.to_string();
+        let mut fields = vec![];
+        while !self.eat_close(delimiter) {
+            if matches!(self.token_kind(), TokenKind::Identifier(_))
+                && self.tokens[self.idx + 1].kind == TokenKind::Colon
+            {
+                let at = self.at(self.idx..self.idx + 2);
+                e0000(at, "a field in `( )` cannot have a name");
+                at.help(&format!(
+                    "write the fields in `{{ }}` instead: `struct {} {{ {}: .. }}`",
+                    cl.name,
+                    self.token_kind()
+                ));
+                self.close_delimiter(delimiter);
+                self.eat(TokenKind::Semi);
+                return;
+            }
+            let vis = self.parse_newtype_visibility();
+            let begin = self.idx;
+            let Some(ty) = self.parse_field_type(&name) else {
+                self.close_delimiter(delimiter);
+                self.eat(TokenKind::Semi);
+                return;
+            };
+            fields.push((vis, ty, &self.tokens[begin..self.idx]));
+            if !self.eat(TokenKind::Comma) && !self.check(TokenKind::CloseDelim(delimiter)) {
+                e0001(self.here(), TokenKind::CloseDelim(delimiter));
+                self.close_delimiter(delimiter);
+                break;
+            }
+        }
+        let end = self.idx;
+        if !self.eat(TokenKind::Semi) {
+            // 次の要素の始まりを読み飛ばさない
+            e0001(self.here(), TokenKind::Semi);
+        }
+        let at = self.at(open..end);
+        if self.is_foreign {
+            e0000(at, "the fields of a .NET struct must have names");
+            return;
+        }
+        if fields.len() != 1 {
+            e0000(
+                at,
+                "the names of the fields can be omitted only if the struct has exactly one field",
+            );
+            at.help(&if fields.is_empty() {
+                format!("write `{{ }}` instead: `struct {} {{}}`", cl.name)
+            } else {
+                "write the names of the fields: `struct Point { x: i32, y: i32 }`".to_string()
+            });
+            return;
+        }
+        let (vis, ty, inner) = fields.remove(0);
+        let mut constructor = Function::new(NEWTYPE_CONSTRUCTOR, self.type_path(), false);
+        constructor.rettype = RRType::new(cl.ty());
+        constructor
+            .symbol_table
+            .borrow_mut()
+            .push(Object::new_param(name.clone(), 0, ty.clone(), false));
+        let mut field = Object::new(name, 0, ObjectKind::Field, ty, false);
+        field.vis = vis;
+        let field = Rc::new(RefCell::new(field));
+        cl.field.push(Rc::clone(&field));
+        cl.newtype = Some(Variant {
+            name: cl.name.clone(),
+            delimiter: Some(delimiter),
+            fields: vec![field],
+            inner: Some(inner),
+            constructor: Rc::new(constructor),
+            is_default: false,
+        });
+    }
+
+    /// `struct Meters(pub f64);`の`pub`。`pub (i32, i32)`は、公開したタプルになる
+    fn parse_newtype_visibility(&mut self) -> Visibility {
+        let kind = |offset: usize| self.tokens.get(self.idx + offset).map(|token| &token.kind);
+        let is_tuple = kind(1) == Some(&TokenKind::OpenDelim(Delimiter::Parenthesis))
+            && match kind(2) {
+                Some(TokenKind::Keyword(Keyword::In)) => false,
+                Some(TokenKind::Keyword(Keyword::Crate | Keyword::SelfLower | Keyword::Super)) => {
+                    kind(3) != Some(&TokenKind::CloseDelim(Delimiter::Parenthesis))
+                }
+                _ => true,
+            };
+        if is_tuple && self.eat_keyword(Keyword::Pub) {
+            return Visibility::PUBLIC;
+        }
+        self.parse_visibility()
     }
 
     /// クラスの中では、入れ子のクラスを、外側のクラスの名前を付けずに書ける。

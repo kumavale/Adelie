@@ -65,6 +65,51 @@ fn main() {
 }
 ```
 
+## Structs with one field
+
+A number may be a length in meters or in feet, and an ID may belong to a user or to an order. If you define a type for each of them, using the wrong one becomes a compile error. For a struct with exactly one field, the name of the field can be omitted. Write the type of the field in `( )`, and `;` at the end.
+
+```rust
+#[derive(Copy, Debug, Add, Mul)]
+struct Meters(f64);
+
+#[derive(Copy)]
+struct Feet(f64);
+
+impl Feet {
+    fn to_meters(self) -> Meters { Meters(self.0 * 0.3048) }
+}
+
+fn main() {
+    let distance = Meters(1.5) + Feet(10.0).to_meters();
+    println!(distance.0);  // 4.548
+    println!("{:?}", distance * 2.0);  // Meters(9.096)
+
+    let Meters(value) = distance;
+    println!(value);  // 4.548
+
+    Meters(1.0) + Feet(1.0);  // compile error
+}
+```
+
+- Create the value with `Meters(1.5)`, and use the field with `.0` or the [pattern](pattern.md) `Meters(value)`.
+- `Meters` is also a function that receives the field, so you can write `numbers.iter().map(Meters)`.
+- To use the field in other modules, write `pub` before the type: `struct Meters(pub f64);`. Without it, the other modules cannot create the value with `Meters(..)` either. See [Modules](module.md) for the details.
+- The calculations of the field can be used by writing them in `#[derive(..)]`.
+
+| Trait                                   | What it lets you do             |
+| :-------------------------------------- | :------------------------------ |
+| `Add`, `Sub`                            | `Meters + Meters`               |
+| `Mul`, `Div`                            | `Meters * f64`                  |
+| `Neg`                                   | `-Meters`                       |
+| `BitAnd`, `BitOr`, `BitXor` and `Not` | `Flags \| Flags`, `!Flags`     |
+
+Two or more fields must have names, so that their order is not mistaken.
+
+```rust
+struct Point(i32, i32);  // compile error
+```
+
 ## Methods
 
 Define the functions of a struct in `impl`. `Self` represents the type of the `impl`.

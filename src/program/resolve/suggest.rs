@@ -371,7 +371,7 @@ impl<'a> Program<'a> {
                 names.extend(functions.map(|func| func.name.clone()));
                 names.extend(cl.fields().iter().map(|field| field.borrow().name.clone()));
             }
-            let functions = self.extensions_of(&ty).flat_map(|im| &im.functions);
+            let functions = self.extensions_of(&ty, false).flat_map(|im| &im.functions);
             names.extend(functions.map(|func| func.name.clone()));
             names.extend(self.variant_names(&ty));
             own = ty.base();

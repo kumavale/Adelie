@@ -180,6 +180,22 @@ impl<'a> Parser<'a> {
                     ));
                 }
                 Some(of_trait) if of_trait.is_derivable() => derived.push((of_trait, token)),
+                Some(of_trait) if of_trait.is_derivable_for_newtype() => {
+                    if matches!(item, ItemKind::Class(cl) if cl.newtype.is_some()) {
+                        derived.push((of_trait, token));
+                        continue;
+                    }
+                    let (_, of_trait) = of_trait.location();
+                    e0000(
+                        at,
+                        &format!(
+                            "`{of_trait}` can be derived only for a struct that has one field without a name, such as `struct Meters(f64);`"
+                        ),
+                    );
+                    at.help(&format!(
+                        "implement the trait: `impl std::ops::{of_trait} for {name} {{ .. }}`"
+                    ));
+                }
                 of_std => {
                     e0000(at, &format!("the trait `{of_trait}` cannot be derived"));
                     at.help(&match of_trait.as_str() {

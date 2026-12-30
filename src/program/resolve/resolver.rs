@@ -439,6 +439,18 @@ impl<'p, 'a> Resolver<'p, 'a> {
         if let Some(def) = find_own_item(&module.borrow(), name, kind) {
             return Ok(def.into());
         }
+        // `type Distance = Meters;`の`Distance(..)`
+        if kind == NameKind::Value
+            && let Some(Def::Alias(alias)) = find_own_item(&module.borrow(), name, NameKind::Type)
+            && let Ok(Def::Class(cl)) = self.follow(&alias)
+            && cl.borrow().newtype.is_some()
+        {
+            return Ok(Found {
+                def: Def::Constructor(cl, 0),
+                vis: alias.vis.clone(),
+                is_import: false,
+            });
+        }
         let key = (module.borrow().path.clone(), name.to_string(), kind);
         if let Some(found) = self.found.get(&key) {
             return found.clone();

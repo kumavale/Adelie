@@ -207,6 +207,16 @@ fn other_closures() {
         "use std::thread; fn f(v: &mut Vec<fn()>) -> fn() { let mut n = 0; v.push(|| n += 1); || { thread::spawn(|| n); } } fn main() {}",
         &["another thread may be using it"],
     );
+    // メソッドに渡した場合も同じ
+    for item in ["struct T {}", "enum T { A }", "enum T { A(i32) }"] {
+        let method = "fn keep(f: fn()) { System::AppDomain::get_CurrentDomain().add_ProcessExit(|_, _| f()); }";
+        check(
+            &format!(
+                "{item} impl T {{ {method} }}\nfn main() {{ let mut n = 0; T::keep(|| n += 1); std::thread::spawn(|| n); }}"
+            ),
+            &[kept, "test.ad:2:"],
+        );
+    }
 }
 
 #[test]

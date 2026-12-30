@@ -43,6 +43,8 @@ pub enum StdTrait {
     From,
     FromJson,
     Hash,
+    Index,
+    IndexMut,
     Iterator,
     Mul,
     Neg,
@@ -58,7 +60,7 @@ pub enum StdTrait {
 }
 
 impl StdTrait {
-    const ALL: [StdTrait; 28] = [
+    const ALL: [StdTrait; 30] = [
         StdTrait::Add,
         StdTrait::BitAnd,
         StdTrait::BitOr,
@@ -75,6 +77,8 @@ impl StdTrait {
         StdTrait::From,
         StdTrait::FromJson,
         StdTrait::Hash,
+        StdTrait::Index,
+        StdTrait::IndexMut,
         StdTrait::Iterator,
         StdTrait::Mul,
         StdTrait::Neg,
@@ -108,6 +112,8 @@ impl StdTrait {
             StdTrait::From => ("convert", "From"),
             StdTrait::FromJson => ("json", "FromJson"),
             StdTrait::Hash => ("hash", "Hash"),
+            StdTrait::Index => ("ops", "Index"),
+            StdTrait::IndexMut => ("ops", "IndexMut"),
             StdTrait::Iterator => ("iter", "Iterator"),
             StdTrait::Mul => ("ops", "Mul"),
             StdTrait::Neg => ("ops", "Neg"),
@@ -180,7 +186,8 @@ impl StdTrait {
 
     /// 演算子で値を計算するためのトレイトか
     pub fn is_operator(self) -> bool {
-        self.location().0 == "ops" && self != StdTrait::Drop
+        let others = [StdTrait::Drop, StdTrait::Index, StdTrait::IndexMut];
+        self.location().0 == "ops" && !others.contains(&self)
     }
 
     /// 値を計算するための演算子。`-a`と`a - b`は、同じ書き方になる
@@ -215,6 +222,23 @@ impl StdTrait {
                 | StdTrait::Hash
                 | StdTrait::Ord
                 | StdTrait::ToJson
+        )
+    }
+
+    /// `struct Meters(f64);`の場合だけ、中の値の計算を使って、自動的に実装できるか。
+    /// `Rem`は、右辺が`Meters`と`f64`のどちらでも意味があるので、含まない
+    pub fn is_derivable_for_newtype(self) -> bool {
+        matches!(
+            self,
+            StdTrait::Add
+                | StdTrait::Sub
+                | StdTrait::Mul
+                | StdTrait::Div
+                | StdTrait::Neg
+                | StdTrait::BitAnd
+                | StdTrait::BitOr
+                | StdTrait::BitXor
+                | StdTrait::Not
         )
     }
 }
@@ -270,8 +294,11 @@ pub struct TraitDef<'a> {
     pub params: Vec<TraitParam>,
     /// `trait A: B + C`の`B`と`C`。`A`の`Self`と型引数を含むこともある
     pub supertraits: Vec<(RRType, &'a [Token])>,
-    /// `type Item;`。型は、`Self::Item`を表す型引数になっている
+    /// `type Item;`。型は、`Self::Item`を表す型引数になっている。`Program::inherit_assoc_types`の後では、
+    /// 継承元のトレイトの関連型も、最後に並ぶ
     pub assoc: Vec<AssocItem<'a>>,
+    /// `assoc`の最後にある、継承した関連型を宣言した、それぞれのトレイト。このトレイトの`Self`と型引数を含むこともある
+    pub inherited: Vec<RRType>,
     /// `Self`は1つ目の型引数、トレイトの型引数と関連型は、その次の型引数になっている
     pub functions: Vec<Rc<Function<'a>>>,
 }
@@ -360,6 +387,30 @@ impl<'a> TraitDef<'a> {
     pub fn has_assoc(&self, name: &str) -> bool {
         self.assoc.iter().any(|item| item.name == name)
     }
+
+    /// 継承した関連型と、それを宣言したトレイトの組
+    pub fn inherited_assoc(&self) -> impl Iterator<Item = (&AssocItem<'a>, &RRType)> {
+        let own_count = self.assoc.len() - self.inherited.len();
+        self.assoc[own_count..].iter().zip(&self.inherited)
+    }
+
+    /// 関連型の名前と、それを宣言したトレイト
+    pub fn declared_assoc(&self) -> Vec<(String, RRType)> {
+        let own = self.assoc.len() - self.inherited.len();
+        let own = std::iter::repeat_n(RRType::new(self.ty()), own);
+        let origins = own.chain(self.inherited.iter().cloned());
+        (self.assoc.iter().map(|item| item.name.clone()))
+            .zip(origins)
+            .collect()
+    }
+
+    /// `name`という名前の関連型を継承している場合は、`self_ty`型が`of_trait`を実装している時の、それを宣言したトレイト
+    pub fn origin(&self, name: &str, self_ty: &RRType, of_trait: &Type) -> Option<Type> {
+        let (_, origin) = self.inherited_assoc().find(|(item, _)| item.name == name)?;
+        let args = interface_head(self_ty, of_trait);
+        let origin = origin.map_params(&|param| args.get(param.index).cloned());
+        Some(origin.get_type())
+    }
 }
 
 /// `impl Show for S { .. }`
@@ -441,24 +492,32 @@ impl TraitImpl<'_> {
         params.into_iter().zip(of_trait.type_args())
     }
 
-    /// `tr`の関連型。宣言と同じ順番に並べる
-    fn assoc_types(&self, tr: &TraitDef) -> Vec<RRType> {
-        let find = |name: &str| {
-            self.assoc
-                .iter()
-                .find(|item| item.name == name)
-                .map(|item| item.ty.clone())
-        };
-        tr.assoc
-            .iter()
-            .map(|item| find(&item.name).unwrap_or_else(|| RRType::new(Type::Unknown)))
-            .collect()
+    /// `impl`に書いた、`name`という名前の関連型
+    fn find_assoc(&self, name: &str) -> Option<&RRType> {
+        let mut items = self.assoc.iter();
+        (items.find(|item| item.name == name && !item.is_implied)).map(|item| &item.ty)
     }
 
-    /// ILで、`tr`のインターフェイスに渡す型引数
-    pub fn trait_args(&self, tr: &TraitDef) -> Vec<RRType> {
-        let head = interface_head(&self.self_ty, &self.of_trait.get_type());
-        [head, self.assoc_types(tr)].concat()
+    /// `tr`の関連型。宣言と同じ順番に並べる。継承したものは、継承元のトレイトの`impl`に書いてあるので、
+    /// それを宣言したトレイトと名前を`inherit`に渡して調べる
+    fn assoc_types<E>(
+        &self,
+        tr: &TraitDef,
+        self_ty: &RRType,
+        of_trait: &Type,
+        substitute: impl Fn(&RRType) -> RRType,
+        mut inherit: impl FnMut(&Type, &str) -> Result<RRType, E>,
+    ) -> Result<Vec<RRType>, E> {
+        let types = tr.assoc.iter().map(|item| {
+            if let Some(ty) = self.find_assoc(&item.name) {
+                return Ok(substitute(ty));
+            }
+            match tr.origin(&item.name, self_ty, of_trait) {
+                Some(origin) => inherit(&origin, &item.name),
+                None => Ok(RRType::new(Type::Unknown)),
+            }
+        });
+        types.collect()
     }
 
     /// `visited`ではない条件のうち、条件を満たさなければならない型と、トレイトの型引数が、型引数`args`から決まるもの
@@ -477,24 +536,39 @@ impl TraitImpl<'_> {
 
     /// 同じトレイトの、両方の`impl`に当てはまる型があるか
     fn overlaps(&self, other: &TraitImpl) -> bool {
-        let count = self.generics.len();
-        let shift = |ty: &RRType| {
-            ty.map_params(&|param| {
-                Some(RRType::new(Type::Param(TypeParam {
-                    index: param.index + count,
-                    ..param.clone()
-                })))
-            })
-        };
-        let mut unifier = Unifier {
-            args: vec![None; count + other.generics.len()],
-            steps: 0,
-        };
-        unifier.unify(&self.self_ty, &shift(&other.self_ty))
-            && self
-                .trait_params(&other.of_trait.get_type())
-                .all(|(l, r)| unifier.unify(&l, &shift(&r)))
+        let types = [(self.self_ty.clone(), other.self_ty.clone())].into_iter();
+        Unifier::can_be_same(
+            types.chain(self.trait_params(&other.of_trait.get_type())),
+            self.generics.len(),
+            other.generics.len(),
+        )
     }
+}
+
+/// `impl`の対象の型`pattern`に、`ty`型が当てはまるか。`count`は、`impl`の型引数の数
+pub fn applies(pattern: &Type, ty: &Type, count: usize, is_final: bool) -> bool {
+    pattern.is_same_definition(ty)
+        && bind(
+            pattern,
+            &RRType::new(ty.clone()),
+            &mut vec![None; count],
+            is_final,
+        )
+}
+
+/// `impl`の対象の型`pattern`を、`ty`型にする、`count`個の型引数。決まらないものは`Type::Unknown`になる
+pub fn extension_args(pattern: &Type, ty: &Type, count: usize) -> Vec<RRType> {
+    let mut args = vec![None; count];
+    bind(pattern, &RRType::new(ty.clone()), &mut args, false);
+    let args = args.into_iter();
+    args.map(|arg| arg.unwrap_or_else(|| RRType::new(Type::Unknown)))
+        .collect()
+}
+
+/// 2つの`impl`の、対象の型と型引数の数を受け取って、両方に当てはまる型があるかを返す
+pub fn can_be_same((l, lcount): (&Type, usize), (r, rcount): (&Type, usize)) -> bool {
+    let types = (RRType::new(l.clone()), RRType::new(r.clone()));
+    Unifier::can_be_same([types].into_iter(), lcount, rcount)
 }
 
 /// 同じ種類の型の場合は、対応する部分の組を返す。違う型の場合は`None`
@@ -596,6 +670,27 @@ struct Unifier {
 }
 
 impl Unifier {
+    /// `types`の全ての組が、同じ型になることがあるか。左の型の型引数は`lcount`個、右の型の型引数は`rcount`個ある
+    fn can_be_same(
+        mut types: impl Iterator<Item = (RRType, RRType)>,
+        lcount: usize,
+        rcount: usize,
+    ) -> bool {
+        let shift = |ty: &RRType| {
+            ty.map_params(&|param| {
+                Some(RRType::new(Type::Param(TypeParam {
+                    index: param.index + lcount,
+                    ..param.clone()
+                })))
+            })
+        };
+        let mut unifier = Unifier {
+            args: vec![None; lcount + rcount],
+            steps: 0,
+        };
+        types.all(|(l, r)| unifier.unify(&l, &shift(&r)))
+    }
+
     /// `l`と`r`が同じ型になるように、型引数を決められるか。上限を超えた場合は、決められることにする
     fn unify(&mut self, l: &RRType, r: &RRType) -> bool {
         self.steps += 1;

@@ -202,6 +202,9 @@ impl<T: Add> Point<T> {
     pub fn add(self) -> T { self.x + self.x }
 }
 
+impl Point<i32> { pub fn sum(&self) -> i32 { self.x } }
+impl<U> Point<(U, U)> { pub fn swap(self) -> Self { self } }
+
 impl Private { pub fn f(&self) {} }
 trait Hidden {}
 impl Hidden for Shape {}
@@ -285,6 +288,22 @@ pub fn get<U>(
 ```rust,ignore
 impl<T: Add> Point<T> {
     pub fn add(self) -> T
+}
+```
+
+### `Point::sum`
+
+```rust,ignore
+impl Point<i32> {
+    pub fn sum(&self) -> i32
+}
+```
+
+### `Point::swap`
+
+```rust,ignore
+impl<U> Point<(U, U)> {
+    pub fn swap(self) -> Self
 }
 ```
 
@@ -414,6 +433,65 @@ pub fn drop<T>(value: T)
 Second
 
 Not in the table"
+    );
+}
+
+/// `struct Meters(f64);`
+#[test]
+fn newtypes() {
+    let source = r#"
+/// A length
+#[derive(Copy, Add)]
+pub struct Meters(pub f64);
+pub struct Id<T>(T);
+pub struct Point(pub (i32, i32));
+pub struct Hidden(pub(crate) i32);
+struct Private(pub i32);
+impl Meters { pub fn km(self) -> f64 { self.0 / 1000.0 } }
+"#;
+    assert_eq!(
+        index("newtypes", source),
+        "# main
+
+| Item | Description |
+| :-- | :-- |
+| [`Meters`](#meters) | A length |
+| [`Id`](#id) |  |
+| [`Point`](#point) |  |
+| [`Hidden`](#hidden) |  |
+
+## `Meters`
+
+```rust,ignore
+#[derive(Copy, Add)]
+pub struct Meters(pub f64);
+```
+
+A length
+
+### `Meters::km`
+
+```rust,ignore
+pub fn km(self) -> f64
+```
+
+## `Id`
+
+```rust,ignore
+pub struct Id<T>(..);
+```
+
+## `Point`
+
+```rust,ignore
+pub struct Point(pub (i32, i32));
+```
+
+## `Hidden`
+
+```rust,ignore
+pub struct Hidden(..);
+```"
     );
 }
 

@@ -1,0 +1,200 @@
+// フィールドが1つの構造体`struct Meters(f64);`
+
+use std::collections::HashMap;
+use std::json::{FromJson, ToJson};
+use std::ops::{Add, Mul};
+
+#[derive(Copy, Clone, Debug, Default, Eq, Ord, Hash, Add, Sub, Neg, Mul, Div, ToJson, FromJson)]
+struct Meters(f64);
+
+impl Meters {
+    fn zero() -> Self { Self(0.0) }
+    fn km(self) -> f64 { self.0 / 1000.0 }
+    fn grow(&mut self) { self.0 += 1.0; }
+    fn value(self) -> f64 { let Self(value) = self; value }
+    // 型と同じ名前でもよい
+    fn Meters(value: f64) -> Meters { Meters(value * 2.0) }
+}
+
+impl Display for Meters { fn to_string(&self) -> string { format!("{self.0}m") } }
+
+const FAR: Meters = Meters(9.5);
+const ALL: [Meters; 2] = [FAR, Meters(1.0)];
+
+fn values() {
+    let mut m = Meters(1.5);
+    assert_eq!(m.0, 1.5);
+    m.0 = 3.0;
+    m.0 *= 2.0;
+    m.grow();
+    assert_eq!((m.0, m.value(), m.km()), (7.0, 7.0, 0.007));
+    let value = &mut m.0;
+    *value += 1.0;
+    let Meters(inner) = &mut m;
+    *inner += 1.0;
+    assert_eq!(m, Meters(9.0));
+    assert_eq!((Meters::zero().0, FAR.0, ALL[1].0), (0.0, 9.5, 1.0));
+    assert_eq!(Meters::Meters(1.0), Meters(2.0));
+    assert_eq!(format!("{m} {m:?} {Meters(0.5)}"), "9m Meters(9.0) 0.5m");
+}
+
+fn patterns(m: Meters) -> string {
+    match m {
+        Meters(0.0) => "zero",
+        Meters(x) if x < 0.0 => "negative",
+        Meters(1.0 | 2.0) => "small",
+        Meters(..) => "large",
+    }
+}
+
+struct Name(Option<string>);
+
+fn more_patterns() {
+    let kinds = [patterns(Meters(0.0)), patterns(Meters(-1.0)), patterns(Meters(2.0)), patterns(Meters(3.0))];
+    assert_eq!(kinds, ["zero", "negative", "small", "large"]);
+    if let Name(Some(name)) = &Name(Some("bob")) { assert_eq!(*name, "bob"); }
+    let Name(Some(_)) = Name(None) else { return; };
+    panic!("not reached");
+}
+
+fn functions() {
+    let list = Vec::from([1.0, 2.0]).into_iter().map(Meters).collect();
+    assert_eq!(list, Vec::from([Meters(1.0), Meters(2.0)]));
+    let total = list.iter().map(|Meters(x)| x).sum();
+    assert_eq!(total, 3.0);
+    let create: fn(f64) -> Meters = Meters;
+    assert_eq!(create(4.0), Meters(4.0));
+    for Meters(x) in &list { assert!(*x > 0.0); }
+}
+
+// 計算
+#[derive(Copy, Debug, Eq, Add, Sub)]
+struct Seconds(i32);
+
+#[derive(Copy, Debug, Eq, BitAnd, BitOr, BitXor, Not)]
+struct Flags(u8);
+
+#[derive(Copy, Debug, Eq, Add)]
+struct Outer(Seconds);
+
+#[derive(Copy, Debug, Eq, Mul)]
+struct Side(i32);
+
+impl Mul for Side { fn mul(self, other: Side) -> Side { Side(self.0 * other.0 + 100) } }
+
+fn calculations() {
+    assert_eq!(Meters(1.5) + Meters(2.0) - Meters(0.5), Meters(3.0));
+    assert_eq!(-Meters(3.0) * 2.0 / 4.0, Meters(-1.5));
+    let mut m = Meters(1.0);
+    m += Meters(2.0);
+    m *= 3.0;
+    assert_eq!(m, Meters(9.0));
+    assert!(Meters(1.0) < Meters(2.0));
+    let flags = Flags(1) | Flags(4);
+    assert_eq!((flags, flags & Flags(4), flags ^ Flags(1), !flags), (Flags(5), Flags(4), Flags(4), Flags(250)));
+    assert_eq!(Outer(Seconds(1)) + Outer(Seconds(2)), Outer(Seconds(3)));
+    assert_eq!((Side(2) * 3, Side(2) * Side(3)), (Side(6), Side(106)));
+}
+
+// 型引数と、型の別名
+#[derive(Clone, Debug, Eq, Add, Mul)]
+struct Wrapper<T>(T);
+
+impl<T> Wrapper<T> {
+    fn new(value: T) -> Self { Self(value) }
+    fn get(self) -> T { self.0 }
+}
+
+type Distance = Meters;
+type Ints = Wrapper<Vec<i32>>;
+type Other<T> = Wrapper<T>;
+
+fn sum<T: Add>(a: Wrapper<T>, b: Wrapper<T>) -> T { (a + b).0 }
+
+fn generics() {
+    assert_eq!(Wrapper("x").get() + Wrapper::new("y").0, "xy");
+    assert_eq!((sum(Wrapper(1), Wrapper(2)), (Wrapper(1.5) * 2.0).0), (3, 3.0));
+    let big = Wrapper::<i64>(1);
+    assert_eq!(big.0 + i64::MAX - 1, i64::MAX);
+    let empty: Wrapper<Vec<i32>> = Wrapper(Vec::new());
+    assert_eq!(empty, Ints(Vec::new()));
+    assert_eq!(Other::<i64>(1), Other(1));
+    let Distance(value) = Distance(2.5);
+    assert_eq!(value, 2.5);
+}
+
+// 他のモジュールから使う
+mod ids {
+    pub struct UserId(i32);
+    pub struct Point(pub (i32, i32));
+    pub struct Local(pub(crate) i32);
+    pub fn first() -> UserId { UserId(1) }
+    impl UserId { pub fn number(&self) -> i32 { self.0 } }
+}
+
+use ids::Local as Renamed;
+
+fn modules() {
+    assert_eq!(ids::first().number(), 1);
+    let ids::Point((x, y)) = ids::Point((1, 2));
+    assert_eq!(x + y + Renamed(3).0, 6);
+}
+
+// いろいろな型の値
+struct Handler(fn(i32) -> i32);
+struct Tree(Vec<Tree>);
+struct Next(Option<Next>);
+struct View(&string);
+struct File(string);
+
+impl Drop for File { fn drop(&mut self) { println!("close {self.0}"); } }
+impl Tree { fn count(&self) -> i32 { 1 + self.0.iter().map(|tree| tree.count()).sum() } }
+
+fn contents() {
+    let handler = Handler(|x| x + 1);
+    assert_eq!((handler.0)(1), 2);
+    assert_eq!(Tree(Vec::from([Tree(Vec::new()), Tree(Vec::new())])).count(), 3);
+    assert!(Next(Some(Next(None))).0.is_some());
+    let text = "text";
+    assert_eq!(*View(&text).0, "text");
+    let _first = File("a");
+    let files = Vec::from([File("b")]);
+    println!("{files[0].0} is open");
+}
+
+#[derive(ToJson, FromJson, Debug, Eq)]
+struct User { id: Id, tags: Vec<Id> }
+
+#[derive(ToJson, FromJson, Debug, Eq, Hash, Copy)]
+struct Id(i64);
+
+fn json() {
+    let user = User { id: Id(1), tags: Vec::from([Id(2)]) };
+    let text = std::json::to_string(&user);
+    println!(text);
+    assert_eq!(std::json::parse::<User>(text).unwrap(), user);
+    assert_eq!(std::json::to_string(&Meters(1.25)), "1.25");
+    let error: Result<Id, std::json::Error> = std::json::parse("true");
+    assert!(error.is_err());
+
+    let mut names = HashMap::new();
+    names.insert(Id(1), "one");
+    assert_eq!(names[&Id(1)], "one");
+}
+
+fn main() {
+    values();
+    more_patterns();
+    functions();
+    calculations();
+    generics();
+    modules();
+    contents();
+    json();
+}
+
+// stdout:
+// b is open
+// close b
+// close a
+// {"id":1,"tags":[2]}

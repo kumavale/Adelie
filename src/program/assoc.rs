@@ -8,7 +8,7 @@ use crate::program::Program;
 use crate::program::class::{Impl, ImplKind};
 use crate::program::function::{Closure, Function};
 use crate::program::namespace::Module;
-use crate::program::traits::{Bound, TraitDef, TraitImpl};
+use crate::program::traits::{Bound, TraitDef, TraitImpl, interface_head};
 use crate::program::types::{RRType, Type, TypeParam};
 use crate::syntax::token::Token;
 use std::cell::RefCell;
@@ -32,6 +32,8 @@ pub struct AssocItem<'a> {
     pub name: String,
     pub ty: RRType,
     pub token: &'a [Token],
+    /// `impl`に書かずに、`Self::Item`として使ったものか。継承元のトレイトの`impl`に書いた型になる
+    pub is_implied: bool,
 }
 
 impl<'a> AssocType<'a> {
@@ -88,47 +90,195 @@ struct Outer<'o, 'a> {
     assoc_types: &'o [AssocType<'a>],
 }
 
-/// 条件を完成させるために使う、関連型のあるトレイト
+/// 関連型のあるトレイト
+struct AssocNames {
+    of_trait: Type,
+    /// 関連型の名前と、それを宣言したトレイト。継承した関連型の場合は、継承元のトレイトになる
+    names: Vec<(String, RRType)>,
+}
+
+/// 条件を完成させるために使う、トレイトの一覧
 struct Completer {
-    traits: Vec<(Type, Vec<String>)>,
+    traits: Vec<AssocNames>,
+    /// 継承元のトレイトの名前が見つからないので、関連型の全ては分からないトレイト
+    incomplete: Vec<Type>,
     errors: Rc<RefCell<Errors>>,
 }
 
 impl<'a> Program<'a> {
+    /// 継承元のトレイトの関連型を、継承したトレイトの関連型にもする。
+    /// 継承元のトレイトの名前を調べた後で、トレイトの関連型を使う前に、1回だけ呼び出す
+    pub fn inherit_assoc_types(&mut self) {
+        let inherited = self.traits.iter().map(|tr| self.inherited_assoc_types(tr));
+        let inherited = inherited.collect::<Vec<_>>();
+        if inherited.iter().all(Vec::is_empty) {
+            return;
+        }
+        self.change_traits(|traits| {
+            for (tr, inherited) in traits.iter_mut().zip(inherited) {
+                let tr = get_mut(tr);
+                for (item, origin) in inherited {
+                    tr.assoc.push(item);
+                    tr.inherited.push(origin);
+                }
+            }
+        });
+    }
+
+    /// `tr`の継承元のトレイトの関連型と、それを宣言したトレイト
+    fn inherited_assoc_types(&self, tr: &TraitDef<'a>) -> Vec<(AssocItem<'a>, RRType)> {
+        let mut inherited: Vec<(AssocItem, RRType)> = vec![];
+        let Some((_, token)) = tr.supertraits.first() else {
+            return inherited;
+        };
+        let self_ty = RRType::new(Type::Param(TypeParam {
+            name: "Self".to_string(),
+            index: 0,
+            is_method: true,
+        }));
+        let traits = self.with_supertraits(&self_ty, &tr.ty());
+        for (supertrait, origin) in traits.iter().filter(|(other, _)| !other.is(&tr.ty())) {
+            for item in &supertrait.assoc {
+                let name = &item.name;
+                if let Some(own) = tr.assoc.iter().find(|own| own.name == *name) {
+                    let at = self.at(own.token);
+                    let message = format!(
+                        "`{name}` is already an associated type of the supertrait `{origin}`"
+                    );
+                    e0000(at, &message);
+                    at.help(&format!("remove it, and use `Self::{name}` as it is"));
+                    return vec![];
+                }
+                if let Some((_, other)) = inherited.iter().find(|(item, _)| item.name == *name) {
+                    let message = format!(
+                        "the supertraits `{}` and `{origin}` have associated types with the same name `{name}`, which is not supported yet",
+                        other.get_type()
+                    );
+                    e0000(self.at(token), &message);
+                    return vec![];
+                }
+                // トレイトの関数は、自分の関連型の、次の型引数として受け取る
+                let param = TypeParam {
+                    name: assoc_name("Self", name),
+                    index: tr.arity() + inherited.len(),
+                    is_method: true,
+                };
+                let item = AssocItem {
+                    ty: RRType::new(Type::Param(param)),
+                    ..item.clone()
+                };
+                inherited.push((item, RRType::new(origin.clone())));
+            }
+        }
+        // 関数の型引数は、継承した関連型の後ろに並べられない
+        let mut functions = tr.functions.iter();
+        if let Some((item, _)) = inherited.first()
+            && let Some(func) = functions.find(|func| func.generics.len() > tr.arity())
+        {
+            let at = self.at(func.token);
+            let message = format!(
+                "`{}` cannot have generic parameters, because the trait `{}` inherits the associated type `{}`, which is not supported yet",
+                func.name, tr.name, item.name
+            );
+            e0000(at, &message);
+            at.help(&format!(
+                "write a function outside the trait, with the bound `T: {}`",
+                tr.name
+            ));
+        }
+        inherited
+    }
+
+    /// `impl`に書かずに、`Self::Item`として使った関連型を、継承元のトレイトの`impl`に書いた型にする。
+    /// `complete_bounds`の後で、`impl`の関数を使う前に、1回だけ呼び出す。分からないものがある場合は`false`を返す
+    pub fn resolve_implied_assoc_types(&self) -> bool {
+        let mut is_resolved = true;
+        for im in &self.trait_impls {
+            let implied = im.assoc.iter().filter(|item| item.is_implied);
+            let implied = implied.collect::<Vec<_>>();
+            if implied.is_empty() {
+                continue;
+            }
+            let Some(tr) = self.find_trait(&im.of_trait.get_type()) else {
+                is_resolved = false;
+                continue;
+            };
+            let args = self.impl_trait_args(im, &tr);
+            let assoc = &args[1 + tr.params.len()..];
+            for item in implied {
+                let name = &item.name;
+                let mut inherited = tr.inherited_assoc();
+                if inherited.any(|(other, _)| other.name == *name) {
+                    let found = self.assoc_of(&tr.ty(), name, assoc);
+                    if found.is_type(&Type::Unknown) {
+                        // 継承元のトレイトを実装していないことは、`check_traits`で報告する
+                        is_resolved = false;
+                    } else {
+                        item.ty.set_same(&found);
+                    }
+                    continue;
+                }
+                let at = self.at(item.token);
+                e0000(
+                    at,
+                    &format!("cannot find the associated type `{name}` in this `impl`"),
+                );
+                at.help(&format!(
+                    "write it in the `impl`, such as `type {name} = i32;`"
+                ));
+            }
+        }
+        is_resolved
+    }
+
+    /// 名前空間だけがトレイトを参照するようにしてから、`change`に渡す。並ぶ順番は、`self.traits`と同じになる
+    fn change_traits(&mut self, change: impl FnOnce(&mut [Rc<TraitDef<'a>>])) {
+        fn detach<'a>(
+            module: &Module<'a>,
+            traits: &[Rc<TraitDef<'a>>],
+            owners: &mut Vec<(Module<'a>, Vec<usize>)>,
+        ) {
+            let own = std::mem::take(&mut module.borrow_mut().traits);
+            let is_own = |i: &usize| own.iter().any(|tr| Rc::ptr_eq(tr, &traits[*i]));
+            owners.push((
+                module.clone(),
+                (0..traits.len()).filter(is_own).collect::<Vec<_>>(),
+            ));
+            (module.borrow().children.iter()).for_each(|child| detach(child, traits, owners));
+        }
+        let mut owners = vec![];
+        detach(&self.namespace, &self.traits, &mut owners);
+        change(&mut self.traits);
+        for (module, own) in owners {
+            let own = own.iter().map(|i| Rc::clone(&self.traits[*i]));
+            module.borrow_mut().traits = own.collect();
+        }
+    }
+
     /// 条件に書いたトレイトの関連型を表す、見えない型引数を追加する。
     /// 条件に書いたトレイトの名前を調べた後で、関数やトレイトを使う前に、1回だけ呼び出す
     pub fn complete_bounds(&mut self) {
         let traits = self.traits.iter().filter(|tr| !tr.assoc.is_empty());
-        let traits = traits
-            .map(|tr| {
-                (
-                    tr.ty(),
-                    tr.assoc.iter().map(|item| item.name.clone()).collect(),
-                )
-            })
-            .collect();
+        let traits = traits.map(|tr| AssocNames {
+            of_trait: tr.ty(),
+            names: tr.declared_assoc(),
+        });
+        let is_incomplete = |tr: &&Rc<TraitDef>| {
+            let mut supertraits = tr.supertraits.iter();
+            supertraits.any(|(ty, _)| matches!(ty.get_type(), Type::RRIdent(_)))
+        };
+        let incomplete = self.traits.iter().filter(is_incomplete).map(|tr| tr.ty());
         let completer = Completer {
-            traits,
+            traits: traits.collect(),
+            incomplete: incomplete.collect(),
             errors: Rc::clone(&self.errors),
         };
-        // 関数を変更できるように、名前空間だけがトレイトを参照するようにする
-        let order = std::mem::take(&mut self.traits)
-            .iter()
-            .map(Rc::as_ptr)
-            .collect::<Vec<_>>();
-        let mut found = vec![];
-        completer.complete_module(&self.namespace, &mut found);
-        self.traits = order
-            .iter()
-            .map(|ptr| {
-                Rc::clone(
-                    found
-                        .iter()
-                        .find(|tr| std::ptr::addr_eq(Rc::as_ptr(tr), *ptr))
-                        .unwrap(),
-                )
-            })
-            .collect();
+        self.change_traits(|traits| {
+            let functions = traits.iter_mut().flat_map(|tr| &mut get_mut(tr).functions);
+            functions
+                .for_each(|func| completer.complete_function(get_mut(func), &Outer::default()));
+        });
+        completer.complete_module(&self.namespace);
         self.extensions
             .iter_mut()
             .for_each(|im| completer.complete_impl(im));
@@ -144,8 +294,8 @@ fn get_mut<T>(rc: &mut Rc<T>) -> &mut T {
 }
 
 impl Completer {
-    /// `traits`に、見つけたトレイトを加える
-    fn complete_module<'a>(&self, module: &Module<'a>, traits: &mut Vec<Rc<TraitDef<'a>>>) {
+    /// トレイトの関数は、先に完成させておく
+    fn complete_module(&self, module: &Module) {
         let mut module = module.borrow_mut();
         module
             .functions
@@ -157,17 +307,10 @@ impl Completer {
                 .iter_mut()
                 .for_each(|im| self.complete_impl(get_mut(im)));
         }
-        for tr in &mut module.traits {
-            get_mut(tr)
-                .functions
-                .iter_mut()
-                .for_each(|func| self.complete_function(get_mut(func), &Outer::default()));
-        }
-        traits.extend(module.traits.iter().cloned());
         module
             .children
             .iter()
-            .for_each(|child| self.complete_module(child, traits));
+            .for_each(|child| self.complete_module(child));
     }
 
     /// トレイトの`impl`ではないもの。条件は、それぞれの関数が受け取る
@@ -232,11 +375,18 @@ impl Completer {
         }
     }
 
-    fn assoc_names(&self, of_trait: &RRType) -> Option<&[String]> {
-        self.traits
-            .iter()
-            .find(|(ty, _)| of_trait.with_type(|other| other.is_same_definition(ty)))
-            .map(|(_, names)| names.as_slice())
+    /// `bound`のトレイトの、関連型の名前と、それを宣言したトレイト
+    fn assoc_names(&self, bound: &Bound) -> Vec<(&String, Type)> {
+        let is_same = |ty: &Type| (bound.of_trait).with_type(|other| other.is_same_definition(ty));
+        let Some(found) = self.traits.iter().find(|tr| is_same(&tr.of_trait)) else {
+            return vec![];
+        };
+        let args = interface_head(&bound.ty, &bound.of_trait.get_type());
+        let names = found.names.iter().map(|(name, origin)| {
+            let origin = origin.map_params(&|param| args.get(param.index).cloned());
+            (name, origin.get_type())
+        });
+        names.collect()
     }
 
     /// `Item = T`と書いていない関連型を、見えない型引数にして、`generics`に追加する。追加したものを返す
@@ -248,15 +398,18 @@ impl Completer {
     ) -> Vec<TypeParam> {
         let mut hidden = vec![];
         for i in 0..bounds.len() {
-            let Some(names) = self.assoc_names(&bounds[i].of_trait) else {
+            let names = self.assoc_names(&bounds[i]);
+            if names.is_empty() {
                 continue;
-            };
+            }
             let assoc = names
-                .iter()
-                .map(|name| {
-                    // 同じ条件を2回書いた場合は、同じ型になる
+                .into_iter()
+                .map(|(name, origin)| {
+                    // 同じ条件を2回書いた場合と、継承元のトレイトの条件も書いた場合は、同じ型になる
                     let is_same = |other: &&Bound| {
-                        other.ty == bounds[i].ty && other.of_trait == bounds[i].of_trait
+                        other.ty == bounds[i].ty
+                            && (self.assoc_names(other).iter())
+                                .any(|(other, declarer)| *other == name && *declarer == origin)
                     };
                     let written = [&bounds[i]]
                         .into_iter()
@@ -310,12 +463,21 @@ impl Completer {
             // `where Self: A<O = i32>`と書いた関数では、`Self::O`は`i32`と同じ型になる
             let full_name = assoc_name(param, name);
             let is_other = |ty: &RRType| !matches!(ty.get_type(), Type::Param(param) if param.name == full_name);
-            return Ok(others
+            let found = others
                 .iter()
                 .filter(|bound| bound.of_trait == own.of_trait)
                 .filter_map(|bound| bound.find_assoc(name))
                 .find(is_other)
-                .or_else(|| own.find_assoc(name)));
+                .or_else(|| own.find_assoc(name));
+            let of_trait = own.of_trait.get_type();
+            let is_incomplete = |ty: &Type| ty.is_same_definition(&of_trait);
+            if found.is_none() && !self.incomplete.iter().any(is_incomplete) {
+                return Err((
+                    format!("cannot find the associated type `{name}` in this trait"),
+                    Some(format!("declare it in the trait: `type {name};`")),
+                ));
+            }
+            return Ok(found);
         }
         let mut found: Vec<(&Bound, RRType)> = vec![];
         for bound in &bounds {
@@ -340,12 +502,11 @@ impl Completer {
                 .iter()
                 .any(|bound| matches!(bound.of_trait.get_type(), Type::RRIdent(_)))
         {
-            let of_trait = self
-                .traits
-                .iter()
-                .find(|(_, names)| names.iter().any(|other| other == name));
-            let help = of_trait
-                .map(|(ty, _)| format!("add a bound to the generic parameter: `{param}: {ty}`"));
+            let of_trait = (self.traits.iter())
+                .find(|tr| tr.names.iter().any(|(other, _)| other == name))
+                .map(|tr| &tr.of_trait);
+            let help =
+                of_trait.map(|ty| format!("add a bound to the generic parameter: `{param}: {ty}`"));
             return Err((
                 format!("cannot find the associated type `{name}` of `{param}`"),
                 help,

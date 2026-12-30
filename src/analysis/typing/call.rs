@@ -483,6 +483,8 @@ fn how_to_create(p: &Program, name: &str, cl: &Class) -> Option<String> {
         |field: &Rc<RefCell<Object>>| field.borrow().vis.is_visible_from(&p.current_mod.borrow());
     if cl.lang.is_some() || cl.find_fn("new").is_some() {
         Some(format!("call its function `new`: `{name}::new(..)`"))
+    } else if cl.newtype.is_some() {
+        Some(format!("write its value in `( )`: `{name}(..)`"))
     } else if cl.variants.is_none() && cl.fields().iter().all(is_visible) {
         Some(format!("write the names of its fields: `{name} {{ .. }}`"))
     } else {

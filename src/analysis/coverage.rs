@@ -756,6 +756,9 @@ fn describe(p: &Program, kind: &Kind, ty: &Type, fields: Vec<String>) -> String 
             let comma = if fields.len() == 1 { "," } else { "" };
             format!("({}{comma})", fields.join(", "))
         }
+        Kind::Struct if (p.find_class(ty)).is_some_and(|cl| cl.borrow().newtype.is_some()) => {
+            format!("{name}({})", fields.join(", "))
+        }
         Kind::Struct => {
             let declared = p.struct_fields(ty).unwrap_or_default();
             format!("{name} {}", braces(fields, declared))
@@ -763,7 +766,7 @@ fn describe(p: &Program, kind: &Kind, ty: &Type, fields: Vec<String>) -> String 
         Kind::Variant(index) => {
             let cl = p.find_class(ty).unwrap();
             let cl = cl.borrow();
-            let variant = &cl.variants.as_ref().unwrap()[*index];
+            let variant = cl.variant(*index);
             let name = format!("{name}::{}", variant.name);
             match variant.delimiter {
                 None => name,

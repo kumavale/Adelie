@@ -2,7 +2,7 @@
 
 use crate::program::Program;
 use crate::program::callee::{Callee, GenericParam};
-use crate::program::class::{Class, ClassKind, EnumDef, Impl, slot_name};
+use crate::program::class::{Class, ClassKind, EnumDef, slot_name};
 use crate::program::function::{COPYING_SUFFIX, Function};
 use crate::program::library::member::Field;
 use crate::program::object::{FindSymbol, Object, ObjectKind};
@@ -10,7 +10,7 @@ use crate::program::resolve::{Def, wrong_arity};
 use crate::program::traits::StdTrait;
 use crate::program::types::{Numeric, RRType, Type, TypeArgs, TypeParam};
 use crate::standard::is_std;
-use crate::syntax::ast::Path as ItemPath;
+use crate::syntax::ast::{INDEX_METHOD, Path as ItemPath};
 use crate::syntax::token::Token;
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -68,6 +68,13 @@ fn tuple_fields(types: &[RRType]) -> Vec<Rc<RefCell<Object>>> {
         })
     });
     fields.collect()
+}
+
+/// `x.ident(..)`が、`x`の値を変更できるか。`callee`は、呼び出す関数。中身がコンパイラにある場合は`None`
+pub fn takes_mut_self(ident: &str, callee: Option<&Callee>) -> bool {
+    callee.map_or(ident == "push" || VEC_METHODS.contains(&ident), |callee| {
+        callee.takes_mut_self
+    })
 }
 
 /// 配列か`Vec`か`&[T]`の`ty`型の値の、パターンで調べる`count`個の要素
@@ -155,12 +162,22 @@ impl<'a> Program<'a> {
     /// `ty`型の`impl`にある、`ident`という名前のメソッド
     pub fn find_own_method(&self, ty: &Type, ident: &str) -> Option<Callee> {
         let func = self.find_method(ty, ident)?;
-        Some(if func.extends_elements() {
-            Callee::of_element_type(&func, ty.clone())
+        Some(if func.extends.is_some() {
+            Callee::of_extension(&func, ty)
         } else {
-            let owner = func.extends.clone().unwrap_or_else(|| ty.clone());
-            Callee::new(&func, Some(owner))
+            Callee::new(&func, Some(ty.clone()))
         })
+    }
+
+    /// `ty`型の値の`x[i]`の意味が、言語か標準ライブラリで決まっているか。`Index`を実装しても変わらない
+    pub fn has_builtin_index(&self, ty: &Type) -> bool {
+        match ty {
+            Type::Vec(_) | Type::Array(..) => true,
+            Type::Class(_, None, path, ..) if is_std(path) => {
+                self.find_own_method(ty, INDEX_METHOD).is_some()
+            }
+            _ => false,
+        }
     }
 
     /// `receiver`型の値で呼び出せる、`ident`という名前のメソッド。`impl`、.NETのライブラリ、`scope`で使えるトレイトの順番に探す。
@@ -172,6 +189,9 @@ impl<'a> Program<'a> {
         scope: &[String],
     ) -> Result<Vec<Callee>, String> {
         let ty = &receiver.get_type();
+        if let Some(message) = self.describe_ambiguity(ty, ident) {
+            return Err(message);
+        }
         let own = self.find_own_method(ty, ident);
         match own {
             Some(own) if !self.is_method_visible(ty, ident) => {
@@ -294,10 +314,15 @@ impl<'a> Program<'a> {
     pub fn constructor(&self, path: &ItemPath, cl: &Class, index: usize) -> Result<Callee, String> {
         let ty = cl.ty();
         // `Option::<i32>::None`と`None::<i32>`のどちらでも、型の型引数になる
-        let args = path
-            .generics_from_end(0)
-            .cloned()
-            .unwrap_or_else(|| self.owner_args(path, &ty));
+        let args = if cl.newtype.is_some() {
+            let unknown = || RRType::new(Type::Unknown);
+            self.written_newtype_args(path)?
+                .unwrap_or_else(|| cl.generics.iter().map(|_| unknown()).collect())
+        } else {
+            path.generics_from_end(0)
+                .cloned()
+                .unwrap_or_else(|| self.owner_args(path, &ty))
+        };
         if args.len() != cl.generics.len() {
             return Err(wrong_arity(path.name(), &[cl.generics.len()], args.len()));
         }
@@ -305,25 +330,19 @@ impl<'a> Program<'a> {
             of_type: &args,
             of_method: &[],
         });
-        Ok(Callee::new(
-            &cl.variants.as_ref().unwrap()[index].constructor,
-            Some(owner),
-        ))
+        Ok(Callee::new(&cl.variant(index).constructor, Some(owner)))
     }
 
     /// `path`が指す`def`が関数の場合は、その候補。中身がコンパイラにある関数は含まない
     pub fn callees(&self, path: &ItemPath, def: &Def) -> Option<Vec<Callee>> {
         Some(match def {
-            Def::Fn(func) if func.extends_elements() => {
-                let ty = func.extends.as_ref().unwrap();
-                let args = self.owner_args(path, ty);
-                let owner = ty.substitute(TypeArgs {
-                    of_type: &[],
-                    of_method: &args,
-                });
-                vec![Callee::of_element_type(func, owner)]
-            }
-            Def::Fn(func) => vec![Callee::new(func, func.extends.clone())],
+            Def::Fn(func) => vec![match &func.extends {
+                Some(ty) => {
+                    let owner = ty.with_type_args(self.owner_args(path, ty));
+                    Callee::of_extension(func, &owner)
+                }
+                None => Callee::new(func, None),
+            }],
             Def::Constructor(cl, index) => {
                 vec![self.constructor(path, &cl.borrow(), *index).ok()?]
             }
@@ -404,31 +423,6 @@ impl<'a> Program<'a> {
         self.lookup_method(&ty.base()?, ident)
     }
 
-    /// `enum`か、言語に組み込まれている型の`impl`にある、`ident`という名前の関数を探す
-    pub fn find_extension(&self, ty: &Type, ident: &str) -> Option<&Rc<Function<'a>>> {
-        self.extensions_of(ty)
-            .find_map(|im| im.functions.find(ident))
-    }
-
-    /// `enum`か、言語に組み込まれている型の`impl`
-    pub fn extensions_of(&self, ty: &Type) -> impl Iterator<Item = &Impl<'a>> {
-        let name = ty.dotnet_name();
-        let is_extended = move |im: &&Impl| {
-            let self_ty = im.self_ty.get_type();
-            // まだ決まっていない数値リテラルの型は、`i32`や`f64`として扱う
-            if name.is_some() {
-                self_ty.dotnet_name() == name
-            } else {
-                match (&self_ty, ty) {
-                    // 標準ライブラリの`impl<T> Vec<T>`と`impl<T> [T; _]`
-                    (Type::Vec(_), Type::Vec(_)) | (Type::Array(..), Type::Array(..)) => true,
-                    _ => self_ty == *ty,
-                }
-            }
-        };
-        self.extensions.iter().filter(is_extended)
-    }
-
     /// `ty`型のフィールドを、基底クラスも含めて探す。フィールドを持つクラスの型も返す
     pub fn find_field(&self, ty: &Type, ident: &str) -> Option<(Type, Rc<RefCell<Object>>)> {
         if let Type::Tuple(types) = ty {
@@ -496,10 +490,7 @@ impl<'a> Program<'a> {
     pub fn variant_constructor(&self, ty: &Type, name: &str) -> Callee {
         let index = self.variant_index(ty, name);
         let cl = self.find_class(ty).unwrap();
-        let callee = Callee::new(
-            &cl.borrow().variants.as_ref().unwrap()[index].constructor,
-            Some(ty.clone()),
-        );
+        let callee = Callee::new(&cl.borrow().variant(index).constructor, Some(ty.clone()));
         self.reach(&Def::Constructor(cl, index));
         callee
     }
@@ -508,7 +499,7 @@ impl<'a> Program<'a> {
     pub fn variant_fields(&self, ty: &Type, index: usize) -> Vec<Rc<RefCell<Object>>> {
         let cl = self.find_class(ty).unwrap();
         let cl = cl.borrow();
-        cl.variants.as_ref().unwrap()[index]
+        cl.variant(index)
             .fields
             .iter()
             .map(|field| instantiate_field(ty, field))

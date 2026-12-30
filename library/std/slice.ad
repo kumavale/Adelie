@@ -6,7 +6,7 @@ use crate::cmp::Ordering;
 use crate::fmt::{Debug, Formatter};
 use crate::hash::{Hash, Hasher};
 use crate::iter::{Backward, Rev};
-use crate::ops::Bounds;
+use crate::ops::{Bounds, Index};
 use crate::rt;
 use crate::vec::IntoIter;
 
@@ -260,6 +260,11 @@ impl<T: Clone> Slice<T> {
 
 impl<T> Copy for Source<T> {}
 impl<T> Copy for Slice<T> {}
+
+impl<T> Index<i32> for Slice<T> {
+    type Output = T;
+    fn index(&self, index: i32) -> &T { &self[index] }
+}
 
 impl<T: Eq> Eq for Slice<T> {
     fn eq(&self, other: &Slice<T>) -> bool {

@@ -7,6 +7,7 @@ pub mod closure;
 mod control;
 mod field;
 pub mod for_loop;
+pub mod index;
 pub mod infer;
 mod method;
 mod operator;
@@ -23,6 +24,7 @@ use crate::analysis::typing::control::{
 };
 use crate::analysis::typing::field::{typing_field, typing_struct};
 use crate::analysis::typing::for_loop::typing_for;
+use crate::analysis::typing::index::typing_array_ref;
 use crate::analysis::typing::infer::{retry_projections, type_inference};
 use crate::analysis::typing::method::{MethodName, typing_method};
 use crate::analysis::typing::operator::{
@@ -31,8 +33,8 @@ use crate::analysis::typing::operator::{
 use crate::analysis::typing::pattern::typing_let_pattern;
 use crate::analysis::typing::try_op::typing_try;
 use crate::analysis::typing::value::{
-    typing_array, typing_array_ref, typing_let, typing_path, typing_range, typing_repeat,
-    typing_tuple, typing_variable,
+    typing_array, typing_let, typing_path, typing_range, typing_repeat, typing_tuple,
+    typing_variable,
 };
 use crate::error::{Result, e0000};
 use crate::program::Program;

@@ -1,0 +1,210 @@
+// `impl Stack<i32>`のような、特定の型だけの`impl`
+
+#[derive(Clone, Debug, Eq)]
+struct Stack<T> { items: Vec<T> }
+
+impl<T> Stack<T> {
+    fn new() -> Self { Self { items: Vec::new() } }
+    fn push(&mut self, item: T) { self.items.push(item); }
+    fn len(&self) -> i32 { self.items.len() }
+}
+
+impl Stack<i32> {
+    const LIMIT: i32 = 100;
+    fn of(items: Vec<i32>) -> Self { Self { items } }
+    fn sum(&self) -> i32 { self.items.iter().sum() }
+    fn double(&mut self) { for i in 0..<self.len() { self.items[i] *= 2; } }
+    fn at(&self, index: i32) -> &i32 { &self.items[index] }
+    fn into_total(self) -> i32 { self.sum() + Self::LIMIT }
+    fn count(&self, n: i32) -> i32 { if n == 0 { self.len() } else { self.count(n - 1) } }
+}
+
+// 型が違えば、同じ名前でもよい
+impl Stack<string> {
+    const LIMIT: string = "max";
+    fn of(text: string) -> Self { let mut stack = Stack::new(); stack.push(text); stack }
+    fn sum(&self) -> string { self.items.join("+") }
+    fn map_all<U>(&self, f: fn(string) -> U) -> Vec<U> { self.items.iter().map(|x| f(x)).collect() }
+}
+
+// `impl`の型引数
+impl<T> Stack<Vec<T>> {
+    fn total_len(&self) -> i32 { self.items.iter().map(|x| x.len()).sum() }
+    fn first_with<U>(&self, other: U) -> (i32, U) { (self.items[0].len(), other) }
+    fn sum(&self) -> i32 { self.total_len() }
+}
+
+impl<T: Display + Copy> Stack<(T, i32)> {
+    fn show(&self) -> string {
+        let separator = ", ";
+        let show = |(value, count): (T, i32)| format!("{value}x{count}");
+        self.items.iter().map(show).collect().join(separator)
+    }
+}
+
+impl<I: Iterator> Stack<Vec<I>> {
+    fn next(&mut self) -> Option<I::Item> { self.items[0][0].next() }
+}
+
+fn values() {
+    let mut stack = Stack::new();
+    stack.push(1);
+    stack.push(2);
+    stack.double();
+    assert_eq!((stack.sum(), *stack.at(0), stack.count(3)), (6, 2, 2));
+    let sum: fn(&Stack<i32>) -> i32 = |stack| Stack::<i32>::sum(stack);
+    assert_eq!(sum(&stack), 6);
+    assert_eq!(stack.into_total(), 106);
+    assert_eq!(Stack::<i32>::of(Vec::from([1])).sum(), 1);
+    assert_eq!((Stack::<i32>::LIMIT, Stack::<string>::LIMIT), (100, "max"));
+
+    let mut stack = Stack::<string>::of("a");
+    stack.push("bc");
+    assert_eq!(stack.sum(), "a+bc");
+    assert_eq!(stack.map_all(|x| x.len()), Vec::from([1, 2]));
+    assert_eq!(stack.map_all::<bool>(|x| x == "a"), Vec::from([true, false]));
+}
+
+fn generics() {
+    let mut stack = Stack::new();
+    stack.push(Vec::from(["a", "b"]));
+    stack.push(Vec::new());
+    assert_eq!((stack.total_len(), stack.sum()), (2, 2));
+    assert_eq!(stack.first_with("x"), (2, "x"));
+
+    let mut stack = Stack::new();
+    stack.push((1.5, 2));
+    stack.push((0.5, 3));
+    assert_eq!(stack.show(), "1.5x2, 0.5x3");
+
+    let mut stack = Stack::new();
+    stack.push(Vec::from([Vec::from([7]).into_iter()]));
+    assert_eq!((stack.next(), stack.next()), (Some(7), None));
+}
+
+struct Pair<A, B> { first: A, second: B }
+
+impl<T: Eq> Pair<T, T> { fn is_same(&self) -> bool { self.first == self.second } }
+
+impl<T, U> Pair<U, Vec<T>> { fn count(&self) -> i32 { self.second.len() } }
+
+impl Pair<i32, string> {
+    fn new(first: i32) -> Self { Self { first, second: "x" } }
+    fn swap(self) -> Pair<string, i32> { Pair { first: self.second, second: self.first } }
+}
+
+impl Pair<string, i32> { fn text(&self) -> string { format!("{self.first}{self.second}") } }
+
+fn pairs() {
+    assert!(Pair { first: 1, second: 1 }.is_same());
+    assert!(!Pair { first: "a", second: "b" }.is_same());
+    assert_eq!(Pair { first: "a", second: Vec::from([1, 2]) }.count(), 2);
+    assert_eq!(Pair::<i32, string>::new(3).swap().text(), "x3");
+    assert_eq!(Pair::new(4).first, 4);
+}
+
+// 型推論
+struct Cell<T>(T);
+
+impl Cell<i64> { fn twice(&self) -> i64 { self.0 * 2 } }
+
+impl Cell<i32> { fn name(&self) -> string { "i32" } }
+
+impl Cell<u8> { fn name(&self) -> string { "u8" } }
+
+impl Cell<f64> { fn name(&self) -> string { "f64" } }
+
+fn inference() {
+    // `twice`は`i64`にしかないので、リテラルも`i64`になる
+    let cell = Cell(i64::MAX / 2);
+    assert_eq!(cell.twice(), i64::MAX - 1);
+    let cell = Cell(1);
+    let twice = cell.twice();
+    assert_eq!(twice + i64::MAX - 2, i64::MAX);
+    // 決まらない場合は、`i32`か`f64`になる
+    assert_eq!((Cell(1).name(), Cell(1.5).name(), Cell(1u8).name()), ("i32", "f64", "u8"));
+}
+
+// トレイトの関数よりも優先する
+trait Name { fn name(&self) -> string; }
+
+impl<T> Name for Cell<T> { fn name(&self) -> string { "any" } }
+
+fn traits() {
+    assert_eq!((Cell(1).name(), Cell("a").name()), ("i32", "any"));
+}
+
+// `enum`と、型の別名と、他のモジュール
+enum Tree<T> { Leaf, Node(T, Vec<Tree<T>>) }
+
+type Number = i32;
+type Numbers = Tree<Number>;
+
+impl Tree<Number> {
+    const ZERO: i32 = 0;
+    fn one(value: i32) -> Self { Tree::Node(value, Vec::new()) }
+    fn sum(&self) -> i32 {
+        match self {
+            Tree::Leaf => Self::ZERO,
+            Tree::Node(value, children) => *value + children.iter().map(|tree| tree.sum()).sum(),
+        }
+    }
+}
+
+mod shapes {
+    pub struct Size<T> { pub width: T, height: T }
+    impl Size<f64> {
+        pub fn square(width: f64) -> Self { Self { width, height: width } }
+        pub fn area(&self) -> f64 { self.width * self.height }
+    }
+}
+
+impl shapes::Size<f64> { fn half(&self) -> f64 { self.width / 2.0 } }
+
+fn others() {
+    let tree = Tree::Node(1, Vec::from([Tree::one(2), Tree::Leaf]));
+    assert_eq!((tree.sum(), Numbers::one(5).sum(), Numbers::ZERO), (3, 5, 0));
+    let size = shapes::Size::square(3.0);
+    assert_eq!((size.area(), size.half()), (9.0, 1.5));
+}
+
+// 値の移動と、クロージャ
+struct File(string);
+
+impl Drop for File { fn drop(&mut self) { println!("close {self.0}"); } }
+
+impl Stack<File> {
+    fn close_all(self) { println!("closing {self.len()}"); }
+    fn names(&self) -> string { self.items.iter().map(|File(name)| name.to_string()).collect().join(" ") }
+}
+
+impl Stack<fn() -> i32> { fn run(&self) -> i32 { self.items.iter().map(|f| f()).sum() } }
+
+fn contents() {
+    let mut files = Stack::new();
+    files.push(File("a"));
+    files.push(File("b"));
+    println!(files.names());
+    files.close_all();
+    let mut handlers = Stack::<fn() -> i32>::new();
+    let base = 10;
+    handlers.push(|| base + 1);
+    handlers.push(|| base + 2);
+    assert_eq!(handlers.run(), 23);
+}
+
+fn main() {
+    values();
+    generics();
+    pairs();
+    inference();
+    traits();
+    others();
+    contents();
+}
+
+// stdout:
+// a b
+// closing 2
+// close a
+// close b

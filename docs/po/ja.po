@@ -694,6 +694,10 @@ msgid "Structs and enums can [contain themselves](data-types.md#enum-types) with
 msgstr "`enum List { Node(i32, List), End }`のように、構造体と列挙型は、`Box`を使わずに[自分自身を含む](data-types.md#列挙型)ことができます。"
 
 #: src/syntax/syntax.md
+msgid "The names of the fields can be omitted only if the struct [has exactly one field](struct.md#structs-with-one-field), as in `struct Meters(f64);`. Operators such as `+` can be derived for it. A struct without fields is written as `struct Marker {}`."
+msgstr "フィールドの名前を省略できるのは、`struct Meters(f64);`のように、[フィールドが1つの構造体](struct.md#フィールドが1つの構造体)だけです。`+`などの演算子を`derive`できます。フィールドのない構造体は、`struct Marker {}`と書きます。"
+
+#: src/syntax/syntax.md
 msgid "[`dyn Shape`](trait.md#dyn-types) owns the value, like the other types, so `Box` is not needed. Values are converted to it automatically."
 msgstr "[`dyn Shape`](trait.md#dyn型)は、他の型と同じように値を所有するので、`Box`は必要ありません。値は自動的に変換されます。"
 
@@ -712,6 +716,10 @@ msgstr "比較のためのトレイトは、[`Eq`と`Ord`](standard-trait.md#eq�
 #: src/syntax/syntax.md
 msgid "The result of an [operator](standard-trait.md#operators) such as `+` always has the same type as the left operand. The traits do not have `Output`, and there are no traits for `+=`, which uses the same `Add` as `+`. `&`, `|` and `^` cannot be used with `bool`."
 msgstr "`+`などの[演算子](standard-trait.md#演算子)の結果は、必ず左辺と同じ型になります。トレイトに`Output`はありません。`+=`のためのトレイトもなく、`+`と同じ`Add`を使います。`&`、`|`、`^`は、`bool`には使えません。"
+
+#: src/syntax/syntax.md
+msgid "Several values can be written in `[ ]`, as in `grid[x, y]`. They are passed to [`Index`](standard-trait.md#indexing) as a tuple."
+msgstr "`grid[x, y]`のように、`[ ]`に複数の値を書けます。[`Index`](standard-trait.md#添字)には、タプルとして渡します。"
 
 #: src/syntax/syntax.md
 msgid "In [patterns](pattern.md), names that start with an uppercase letter are variants of enums or constants, and names that start with a lowercase letter are variables. A pattern that is never used is an error."
@@ -762,6 +770,10 @@ msgid "[Constants](variable.md#constants) must have names in uppercase, and cann
 msgstr "[定数](variable.md#定数)の名前は大文字にする必要があり、値には関数の呼び出しを書けません。配列などの入った定数は、`&mut`を使っても変更できません。`static`はありません。"
 
 #: src/syntax/syntax.md
+msgid "There is no `<S as A>::name()`. If several traits have functions with the same name, write `A::show(&value)`, or [a function with a type parameter](trait.md#functions-with-the-same-name)."
+msgstr "`<S as A>::name()`という書き方はありません。複数のトレイトに同じ名前の関数がある場合は、`A::show(&value)`と書くか、[型引数のある関数](trait.md#同じ名前の関数)を書きます。"
+
+#: src/syntax/syntax.md
 msgid "[Type aliases](data-types.md#type-aliases) cannot be declared in functions, and `impl` cannot be written for them."
 msgstr "[型の別名](data-types.md#型の別名)は、関数の中には宣言できません。別名に対して`impl`を書くこともできません。"
 
@@ -806,10 +818,6 @@ msgid "The following syntax is not supported yet."
 msgstr "次の構文には、まだ対応していません。"
 
 #: src/syntax/syntax.md
-msgid "Tuple structs such as `struct Point(i32, i32);`"
-msgstr "`struct Point(i32, i32);`のようなタプル構造体"
-
-#: src/syntax/syntax.md
 msgid "Type parameters for the length of an array"
 msgstr "配列の長さを表す型引数"
 
@@ -818,8 +826,8 @@ msgid "Some features of [traits](trait.md#not-supported-yet), such as the bounds
 msgstr "[トレイト](trait.md#まだ対応していないこと)の一部。関連型の条件など"
 
 #: src/syntax/syntax.md
-msgid "`const` in traits, and in the `impl` of a type with type parameters"
-msgstr "トレイトの中と、型引数のある型の`impl`の中の`const`"
+msgid "`const` in traits, and in an `impl` with type parameters, such as `impl<T> Stack<T>`"
+msgstr "トレイトの`const`と、`impl<T> Stack<T>`のような、型引数のある`impl`の`const`"
 
 #: src/syntax/data-types.md
 msgid "All primitive types of Adelie correspond to .NET types."
@@ -1852,6 +1860,7 @@ msgstr "// 3000000042\n"
 #: src/syntax/closure.md
 #: src/syntax/pattern.md
 #: src/syntax/option-result.md
+#: src/syntax/generics.md
 #: src/syntax/trait.md
 #: src/syntax/standard-trait.md
 #: src/syntax/iterator.md
@@ -3019,6 +3028,18 @@ msgid "To change the value of a field, the variable must be `mut`."
 msgstr "フィールドの値を変更するには、変数を`mut`にする必要があります。"
 
 #: src/syntax/struct.md
+msgid "Structs with one field"
+msgstr "フィールドが1つの構造体"
+
+#: src/syntax/struct.md
+msgid "A number may be a length in meters or in feet, and an ID may belong to a user or to an order. If you define a type for each of them, using the wrong one becomes a compile error. For a struct with exactly one field, the name of the field can be omitted. Write the type of the field in `( )`, and `;` at the end."
+msgstr "同じ数値でも、メートルの長さのこともあれば、フィートの長さのこともあります。IDも、利用者のものと注文のものがあります。それぞれの型を定義すると、間違えて使った場合に、コンパイルエラーになります。フィールドが1つだけの構造体では、フィールドの名前を省略できます。`( )`の中にフィールドの型を書き、最後に`;`を書きます。"
+
+#: src/syntax/struct.md
+msgid "// 4.548\n"
+msgstr "// 4.548\n"
+
+#: src/syntax/struct.md
 #: src/syntax/option-result.md
 #: src/syntax/iterator.md
 msgid "Methods"
@@ -3572,8 +3593,8 @@ msgid "The variant of an enum with fields. The fields are also compared with pat
 msgstr "フィールドのある列挙型の値。フィールドも、パターンと比べる"
 
 #: src/syntax/pattern.md
-msgid "`Point { x, y: 0 }`"
-msgstr "`Point { x, y: 0 }`"
+msgid "`Point { x, y: 0 }`, `Meters(x)`"
+msgstr "`Point { x, y: 0 }`、`Meters(x)`"
 
 #: src/syntax/pattern.md
 msgid "The value of a [struct](struct.md). The fields are also compared with patterns"
@@ -3636,6 +3657,7 @@ msgid "If you write `if condition` after the pattern, it matches only if the con
 msgstr "パターンの後ろに`if 条件`を書くと、条件も成り立つ場合だけ当てはまります。条件の中では、調べる値とパターンの変数を読むことしかできません。条件が成り立たない場合は、同じ値を次のパターンで調べるので、変更や移動はできません。"
 
 #: src/syntax/pattern.md
+#: src/syntax/trait.md
 msgid "// A\n"
 msgstr "// A\n"
 
@@ -4190,6 +4212,7 @@ msgid "// Ok(())\n"
 msgstr "// Ok(())\n"
 
 #: src/syntax/option-result.md
+#: src/syntax/generics.md
 #: src/syntax/iterator.md
 #: src/sample/calculator.md
 #: src/sample/webview-application.md
@@ -4474,16 +4497,32 @@ msgid "// `Self` is the same as `Stack<T>`\n"
 msgstr "// `Self`は、`Stack<T>`と同じ\n"
 
 #: src/syntax/generics.md
-msgid "You cannot write an `impl` only for a specific type, such as `impl Stack<i32>`. This is possible for the `impl` of a [trait](trait.md)."
-msgstr "`impl Stack<i32>`のように、特定の型だけの`impl`を書くことはできません。[トレイト](trait.md)の`impl`では書くことができます。"
-
-#: src/syntax/generics.md
 msgid "Methods can also have their own type parameters, in addition to those of the struct."
 msgstr "メソッドにも、構造体とは別の型引数を書くことができます。"
 
 #: src/syntax/generics.md
 msgid "// 2 True\n"
 msgstr "// 2 True\n"
+
+#: src/syntax/generics.md
+msgid "Methods for specific types"
+msgstr "特定の型だけのメソッド"
+
+#: src/syntax/generics.md
+msgid "An `impl` can also be written only for some of the types. Its functions can use what is possible only with those types. If the types are different, the functions can have the same name."
+msgstr "`impl`は、一部の型だけに対して書くこともできます。その中の関数では、その型だけでできることを使えます。型が違えば、同じ名前の関数を定義できます。"
+
+#: src/syntax/generics.md
+msgid "// `Stack<Vec<i32>>`, `Stack<Vec<string>>` and so on\n"
+msgstr "// `Stack<Vec<i32>>`、`Stack<Vec<string>>`など\n"
+
+#: src/syntax/generics.md
+msgid "If the method is needed for all types that satisfy a condition, write a [bound](trait.md#trait-bounds) instead, as in `impl<T: Display> Stack<T>`."
+msgstr "条件を満たす全ての型で使うメソッドの場合は、代わりに、`impl<T: Display> Stack<T>`のように[条件](trait.md#条件)を書きます。"
+
+#: src/syntax/generics.md
+msgid "If two `impl`s can be used for the same type, their functions cannot have the same name. For example, `impl<T> Stack<T>` and `impl Stack<i32>` can both be used for `Stack<i32>`."
+msgstr "2つの`impl`の両方を使える型がある場合は、同じ名前の関数を定義できません。例えば、`Stack<i32>`では、`impl<T> Stack<T>`と`impl Stack<i32>`の両方を使えます。"
 
 #: src/syntax/generics.md
 msgid "Enums can also have type parameters."
@@ -4867,6 +4906,18 @@ msgid "// [False]\n"
 msgstr "// [False]\n"
 
 #: src/syntax/trait.md
+msgid "A trait also has the associated types of its [supertraits](#supertraits). They are specified only in the `impl` of the supertrait."
+msgstr "トレイトは、[継承元のトレイト](#継承元のトレイト)の関連型も持ちます。その型は、継承元のトレイトの`impl`だけに書きます。"
+
+#: src/syntax/trait.md
+msgid "\"playing {self.title()}\""
+msgstr "\"playing {self.title()}\""
+
+#: src/syntax/trait.md
+msgid "\"countdown\""
+msgstr "\"countdown\""
+
+#: src/syntax/trait.md
 msgid "`&mut T` references cannot be used as associated types."
 msgstr "`&mut T`の参照を、関連型にすることはできません。"
 
@@ -4996,6 +5047,10 @@ msgid "// 100\n"
 msgstr "// 100\n"
 
 #: src/syntax/trait.md
+msgid "For a function that does not receive `self`, call it in a function whose type parameter has the bound of the trait."
+msgstr "`self`を受け取らない関数の場合は、型引数にトレイトの条件を付けた関数の中で呼び出します。"
+
+#: src/syntax/trait.md
 msgid "Not supported yet"
 msgstr "まだ対応していないこと"
 
@@ -5008,8 +5063,12 @@ msgid "Bounds and defaults of associated types, such as `type Item: Display;`"
 msgstr "関連型の条件と、省略した場合の型。`type Item: Display;`など"
 
 #: src/syntax/trait.md
-msgid "Supertraits with associated types, and the notation `<T as Trait>::Item`"
-msgstr "関連型のあるトレイトの継承と、`<T as Trait>::Item`という書き方"
+msgid "Supertraits that have associated types with the same name, and functions with type parameters in a trait that has the associated types of its supertraits"
+msgstr "同じ名前の関連型がある2つ以上のトレイトの継承と、継承元のトレイトの関連型を持つトレイトの、型引数のある関数"
+
+#: src/syntax/trait.md
+msgid "The notation `<T as Trait>::Item`"
+msgstr "`<T as Trait>::Item`という書き方"
 
 #: src/syntax/trait.md
 msgid "A trait becomes a .NET interface with `static` functions. An `impl` becomes a struct without values that implements the interface. When a function with the bound `T: Shape` is called, the compiler passes the struct of the `impl` it chose as a type argument. The function to call is determined before the program runs."
@@ -5023,13 +5082,31 @@ msgstr "`dyn Shape`のような型は、トレイトの関数を持つ抽象ク�
 msgid "To compare the structs and enums that you define with `==`, calculate with `+`, or show them with `println!`, implement the [traits](trait.md) of the standard library."
 msgstr "自分で定義した構造体や列挙型を、`==`で比較したり、`+`で計算したり、`println!`で表示したりするには、標準ライブラリの[トレイト](trait.md)を実装します。"
 
+#: src/syntax/struct.md
 #: src/syntax/standard-trait.md
 msgid "Trait"
 msgstr "トレイト"
 
+#: src/syntax/struct.md
 #: src/syntax/standard-trait.md
 msgid "What it lets you do"
 msgstr "できるようになること"
+
+#: src/syntax/struct.md
+msgid "`Add`, `Sub`"
+msgstr "`Add`、`Sub`"
+
+#: src/syntax/struct.md
+msgid "`Meters + Meters`"
+msgstr "`Meters + Meters`"
+
+#: src/syntax/struct.md
+msgid "`Mul`, `Div`"
+msgstr "`Mul`、`Div`"
+
+#: src/syntax/struct.md
+msgid "`Meters * f64`"
+msgstr "`Meters * f64`"
 
 #: src/syntax/standard-trait.md
 msgid "Can be derived"
@@ -5120,6 +5197,18 @@ msgid "Calculate with operators such as `+`, `*`, `&` and `!`"
 msgstr "`+`、`*`、`&`、`!`などの演算子で計算する"
 
 #: src/syntax/standard-trait.md
+msgid "Only for [structs with one field](struct.md#structs-with-one-field)"
+msgstr "[フィールドが1つの構造体](struct.md#フィールドが1つの構造体)だけ"
+
+#: src/syntax/standard-trait.md
+msgid "[`Index`, `IndexMut`](#indexing)"
+msgstr "[`Index`、`IndexMut`](#添字)"
+
+#: src/syntax/standard-trait.md
+msgid "Use the elements with `x[i]`"
+msgstr "`x[i]`で要素を使う"
+
+#: src/syntax/standard-trait.md
 msgid "Show the value with `println!` and so on, and convert it to a string with `to_string()`"
 msgstr "`println!`などで表示する、`to_string()`で文字列にする"
 
@@ -5164,8 +5253,8 @@ msgid "Convert to and from JSON"
 msgstr "JSONとの変換"
 
 #: src/syntax/standard-trait.md
-msgid "Import the names of the operator traits, `Debug`, `Hash`, `ToJson` and `FromJson` before using them, as in `use std::ops::Add;`. This is not necessary to derive them. The other traits can be used without `use`."
-msgstr "演算子のトレイトと、`Debug`、`Hash`、`ToJson`、`FromJson`は、`use std::ops::Add;`のように取り込んでから使います。`derive`する場合は必要ありません。他のトレイトは、`use`しなくても使えます。"
+msgid "Import the names of the operator traits, `Index`, `IndexMut`, `Debug`, `Hash`, `ToJson` and `FromJson` before using them, as in `use std::ops::Add;`. This is not necessary to derive them. The other traits can be used without `use`."
+msgstr "演算子のトレイトと、`Index`、`IndexMut`、`Debug`、`Hash`、`ToJson`、`FromJson`は、`use std::ops::Add;`のように取り込んでから使います。`derive`する場合は必要ありません。他のトレイトは、`use`しなくても使えます。"
 
 #: src/syntax/standard-trait.md
 msgid "Deriving traits"
@@ -5407,10 +5496,31 @@ msgstr "Debug"
 msgid "`{:?}` shows the contents of a value. For the structs and enums that you define, write `#[derive(Debug)]`. `{:#?}` shows each field in its own line."
 msgstr "`{:?}`は、値の中身を表示します。自分で定義した構造体と`enum`には、`#[derive(Debug)]`を書きます。`{:#?}`は、フィールドを1行に1つずつ表示します。"
 
+#: src/syntax/struct.md
 #: src/syntax/pattern.md
 #: src/syntax/standard-trait.md
 msgid "\"{:?}\""
 msgstr "\"{:?}\""
+
+#: src/syntax/struct.md
+msgid "// Meters(9.096)\n"
+msgstr "// Meters(9.096)\n"
+
+#: src/syntax/struct.md
+msgid "Create the value with `Meters(1.5)`, and use the field with `.0` or the [pattern](pattern.md) `Meters(value)`."
+msgstr "値は`Meters(1.5)`で作ります。フィールドは、`.0`か、`Meters(value)`という[パターン](pattern.md)で使います。"
+
+#: src/syntax/struct.md
+msgid "`Meters` is also a function that receives the field, so you can write `numbers.iter().map(Meters)`."
+msgstr "`Meters`は、フィールドの値を受け取る関数としても使えるので、`numbers.iter().map(Meters)`と書けます。"
+
+#: src/syntax/struct.md
+msgid "To use the field in other modules, write `pub` before the type: `struct Meters(pub f64);`. Without it, the other modules cannot create the value with `Meters(..)` either. See [Modules](module.md) for the details."
+msgstr "他のモジュールでフィールドを使えるようにするには、`struct Meters(pub f64);`のように、型の前に`pub`を書きます。書かない場合は、他のモジュールでは、`Meters(..)`で値を作ることもできません。詳しくは[モジュール](module.md)で説明します。"
+
+#: src/syntax/struct.md
+msgid "The calculations of the field can be used by writing them in `#[derive(..)]`."
+msgstr "`#[derive(..)]`に書くと、フィールドの値の計算を、そのまま使えます。"
 
 #: src/syntax/pattern.md
 msgid "\"name = Taro\""
@@ -5541,9 +5651,26 @@ msgstr "`fn rem(self, other: Rhs) -> Self`"
 msgid "`a % b`, `a %= b`"
 msgstr "`a % b`、`a %= b`"
 
+#: src/syntax/struct.md
 #: src/syntax/standard-trait.md
 msgid "`Neg`"
 msgstr "`Neg`"
+
+#: src/syntax/struct.md
+msgid "`-Meters`"
+msgstr "`-Meters`"
+
+#: src/syntax/struct.md
+msgid "`BitAnd`, `BitOr`, `BitXor` and `Not`"
+msgstr "`BitAnd`、`BitOr`、`BitXor`、`Not`"
+
+#: src/syntax/struct.md
+msgid "`Flags \\| Flags`, `!Flags`"
+msgstr "`Flags \\| Flags`、`!Flags`"
+
+#: src/syntax/struct.md
+msgid "Two or more fields must have names, so that their order is not mistaken."
+msgstr "フィールドが2つ以上の場合は、順番を間違えないように、名前を書かなければなりません。"
 
 #: src/syntax/standard-trait.md
 msgid "`fn neg(self) -> Self`"
@@ -5626,6 +5753,10 @@ msgid "`!a`"
 msgstr "`!a`"
 
 #: src/syntax/standard-trait.md
+msgid "For a struct with one field, such as `struct Meters(f64);`, some of them can be derived with `#[derive(Add, Sub)]`. See [Structs with one field](struct.md#structs-with-one-field)."
+msgstr "`struct Meters(f64);`のような、フィールドが1つの構造体では、一部のトレイトを`#[derive(Add, Sub)]`で実装できます。詳しくは[フィールドが1つの構造体](struct.md#フィールドが1つの構造体)で説明します。"
+
+#: src/syntax/standard-trait.md
 msgid "`a += b` calculates the same as `a = a + b`. There is no trait that corresponds to `AddAssign` of Rust."
 msgstr "`a += b`は、`a = a + b`と同じ計算をします。Rustの`AddAssign`にあたるトレイトはありません。"
 
@@ -5668,6 +5799,38 @@ msgstr "演算子で計算すると、値は[移動](ownership.md)します。�
 #: src/syntax/standard-trait.md
 msgid "\"start\""
 msgstr "\"start\""
+
+#: src/syntax/standard-trait.md
+msgid "Indexing"
+msgstr "添字"
+
+#: src/syntax/standard-trait.md
+msgid "If you implement `Index`, you can write `x[i]` for the type that you define. The type argument is the type of the index, and `Output` is the type of the element. If you write several indexes, as in `grid[x, y]`, they are passed as a tuple."
+msgstr "`Index`を実装すると、自分で定義した型でも、`x[i]`と書けます。型引数は添字の型、`Output`は要素の型です。`grid[x, y]`のように複数の添字を書くと、タプルとして渡します。"
+
+#: src/syntax/standard-trait.md
+msgid "To allow the elements to be changed, also implement `IndexMut`. It is used when you write `grid[x, y] = 1`, `grid[x, y] += 1`, `&mut grid[x, y]` and so on."
+msgstr "要素を変更できるようにするには、`IndexMut`も実装します。`grid[x, y] = 1`、`grid[x, y] += 1`、`&mut grid[x, y]`などと書いた場合に使われます。"
+
+#: src/syntax/standard-trait.md
+msgid "// The type of the result can also be written as `&mut i32`\n"
+msgstr "// 戻り値の型は、`&mut i32`とも書ける\n"
+
+#: src/syntax/standard-trait.md
+msgid "// [1, 15, 3, 4]\n"
+msgstr "// [1, 15, 3, 4]\n"
+
+#: src/syntax/standard-trait.md
+msgid "The functions return a reference to the element. If there is no such element, `panic!`, or provide another method that returns an `Option`. One type can implement `Index` for several types of indexes, such as `Index<i32>` and `Index<string>`."
+msgstr "関数は、要素への参照を返します。要素がない場合は、`panic!`してください。`Option`を返す別のメソッドを用意することもできます。1つの型に、`Index<i32>`と`Index<string>`のように、複数の型の添字の`Index`を実装できます。"
+
+#: src/syntax/standard-trait.md
+msgid "`Vec`, arrays, [slices](data-types.md#slices) and the [other collections](data-types.md#other-collections) also implement `Index`, so you can write functions that receive any of them."
+msgstr "`Vec`、配列、[スライス](data-types.md#スライス)、[その他のコレクション](data-types.md#その他のコレクション)も`Index`を実装しているので、どれでも受け取れる関数を書けます。"
+
+#: src/syntax/standard-trait.md
+msgid "Ranges such as `x[1..<3]` cannot be used for the types that you define."
+msgstr "自分で定義した型では、`x[1..<3]`のような範囲は使えません。"
 
 #: src/syntax/standard-trait.md
 msgid "Using them as bounds"

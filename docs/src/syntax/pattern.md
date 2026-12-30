@@ -49,7 +49,7 @@ fn main() {
 | `MAX`, `Self::MAX`                | The value of the [constant](#constants)                                             |
 | `Color::Red`                      | The variant of an [enum](data-types.md#enum-types)                                  |
 | `Shape::Circle(x)`                | The variant of an enum with fields. The fields are also compared with patterns      |
-| `Point { x, y: 0 }`               | The value of a [struct](struct.md). The fields are also compared with patterns      |
+| `Point { x, y: 0 }`, `Meters(x)`  | The value of a [struct](struct.md). The fields are also compared with patterns      |
 | `[x, 0]`, `[x, ..]`               | The [array or `Vec`](#arrays-and-vec). The elements are also compared with patterns |
 | `(x, 0)`                          | The [tuple](data-types.md#tuple-types). The values are also compared with patterns  |
 | `x`, `mut x`                      | All values. The value is stored in the variable `x`                                 |

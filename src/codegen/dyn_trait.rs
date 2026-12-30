@@ -32,12 +32,20 @@ fn dyn_functions<'t, 'a>(tr: &'t TraitDef<'a>) -> impl Iterator<Item = &'t Rc<Fu
     tr.functions.iter().filter(|func| !func.is_final)
 }
 
-/// ILで、`self_ty`型が実装する`of_trait`のインターフェイスに渡す型引数。関連型があるのは、`of`のトレイトだけ
-fn trait_args(of: &DynTrait, self_ty: &RRType, of_trait: &Type) -> Vec<RRType> {
+/// ILで、`self_ty`型が実装する`tr`のインターフェイスに渡す型引数。`tr`は、`of`のトレイトか、その継承元のトレイトで、
+/// `of_trait`は、その型引数を決めたもの
+fn trait_args(
+    of: &DynTrait,
+    self_ty: &RRType,
+    (tr, of_trait): &(Rc<TraitDef>, Type),
+) -> Vec<RRType> {
+    let assoc = tr.assoc.iter().map(|item| {
+        let mut types = of.assoc_types();
+        let found = types.find(|(name, _)| **name == item.name);
+        found.expect("inherited from the supertraits").1.clone()
+    });
     let mut args = interface_head(self_ty, of_trait);
-    if *of_trait == of.of_trait() {
-        args.extend(of.assoc_types().map(|(_, ty)| ty.clone()));
-    }
+    args.extend(assoc);
     args
 }
 
@@ -125,9 +133,10 @@ pub(super) fn gen_dyn(program: &Program, il: &mut Il, of: &Rc<DynTrait>) {
         name: DYN_CONTENT.to_string(),
     };
     let (mut declared, mut funcs) = (vec![], vec![]);
-    for (index, (tr, of_trait)) in slots.iter().enumerate() {
-        let dyn_args = trait_args(of, &self_ty, of_trait);
-        let args = trait_args(of, &content, of_trait);
+    for (index, slot) in slots.iter().enumerate() {
+        let tr = &slot.0;
+        let dyn_args = trait_args(of, &self_ty, slot);
+        let args = trait_args(of, &content, slot);
         for func in dyn_functions(tr) {
             let name = slot_name(tr, func, index);
             declared.push(gen_slot(IlFuncKind::Slot, name.clone(), func, &dyn_args));
@@ -168,7 +177,7 @@ pub(super) fn gen_dyn(program: &Program, il: &mut Il, of: &Rc<DynTrait>) {
     let of_trait = of.of_trait();
     let interface = program.il_interface(
         &RRType::new(of_trait.clone()),
-        &trait_args(of, &content, &of_trait),
+        &trait_args(of, &content, &slots[0]),
     );
     let mut drops = vec![];
     let place = vec![Inst::Ldarg(0), Inst::Ldflda(field)];
@@ -205,7 +214,7 @@ pub(super) fn gen_dyn_impl<'a>(program: &Program<'a>, il: &mut Il, im: &TraitImp
     let mut funcs = vec![];
     let mut interfaces = vec![];
     for (i, (tr, of_trait)) in traits.iter().enumerate() {
-        let args = trait_args(&of, self_ty, of_trait);
+        let args = trait_args(&of, self_ty, &traits[i]);
         interfaces.push(program.il_interface(&RRType::new(of_trait.clone()), &args));
         let index = (slots.iter())
             .position(|(_, ty)| ty == of_trait)

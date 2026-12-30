@@ -200,7 +200,18 @@ pub(super) fn typing_method(
     if !is_creating {
         check_init(p.at(token), &ty.get_type().auto_deref(), callee)?;
     }
-    // トレイトのメソッドは、`&self`の場合は、参照型の値でもアドレスを受け取る
+    declare_receiver(st, temporary, &ty, callee);
+    Ok(rettype)
+}
+
+/// トレイトのメソッドは、`&self`の場合は、参照型の値でもアドレスを受け取るので、メソッドの前にある`ty`型の値を入れる、
+/// `temporary`という名前の変数を宣言する
+pub(super) fn declare_receiver(
+    st: &RefCell<SymbolTable>,
+    temporary: Option<String>,
+    ty: &RRType,
+    callee: &CalleeCell,
+) {
     if let Some(name) = temporary
         && callee
             .borrow()
@@ -209,9 +220,8 @@ pub(super) fn typing_method(
         && Access::Reference.needs_address(&ty.get_type())
         && !Access::Receiver.needs_address(&ty.get_type())
     {
-        declare_temporary(st, name, &ty);
+        declare_temporary(st, name, ty);
     }
-    Ok(rettype)
 }
 
 /// `parent_ty`型の値の、メソッドの呼び出し
@@ -317,6 +327,8 @@ pub(super) fn typing_method_call(
                 if ident == "drop" && matches!(ty, Type::Owned(_)) {
                     p.at(token)
                         .help("write `drop(x)` to dispose of the value early");
+                } else if let Some(help) = p.suggest_extension(ty, ident) {
+                    p.at(token).help(&help);
                 } else if let Some(help) = p.suggest_other_method(ty, ident, scope).or(help) {
                     p.at(token).help(&help);
                 } else if p
@@ -346,6 +358,12 @@ pub(super) fn typing_method_call(
                 e0031(p.at(token), &format!("method `{ident}`"));
                 return Err(());
             }
+            // `Stack<_>`の値で`impl Stack<i32>`のメソッドを呼び出すと、`Stack<i32>`に決まる
+            if let Some(Type::Class(..)) = &candidates[0].extends
+                && let Some(owner) = &candidates[0].owner
+            {
+                type_inference_both(p, &RRType::new(owner.clone()), &parent_ty);
+            }
             let candidates = literal_methods(p, &parent_ty, ident, candidates);
             typing_candidates(token, st, p, candidates, method, args, callee)
         }
@@ -374,7 +392,7 @@ fn has_method(p: &Program, ty: &Type, ident: &str, scope: &[String]) -> bool {
 
 /// `candidates`のいずれかのメソッドの呼び出し
 #[allow(clippy::too_many_arguments)]
-fn typing_candidates(
+pub(super) fn typing_candidates(
     token: &[Token],
     st: &RefCell<SymbolTable>,
     p: &Program,

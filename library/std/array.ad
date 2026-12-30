@@ -2,7 +2,7 @@
 
 use crate::cmp::Ordering;
 use crate::rt;
-use crate::ops::Bounds;
+use crate::ops::{Bounds, Index, IndexMut};
 use crate::slice::{self, Chunks, Iter, Slice, Windows};
 use crate::vec::IntoIter;
 
@@ -134,4 +134,13 @@ impl<T> [T; _] {
 impl<T: Display> [T; _] {
     /// Converts the values to strings, and combines them with `separator` between them.
     pub fn join(&self, separator: string) -> string { Slice::of_array(self).join(separator) }
+}
+
+impl<T> Index<i32> for [T; _] {
+    type Output = T;
+    fn index(&self, index: i32) -> &T { &self[index] }
+}
+
+impl<T> IndexMut<i32> for [T; _] {
+    fn index_mut(&mut self, index: i32) -> &mut T { &mut self[index] }
 }

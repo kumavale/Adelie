@@ -98,8 +98,11 @@ pub enum Access {
 /// .NETの型のコンストラクタの、ILでの名前
 pub const CONSTRUCTOR: &str = ".ctor";
 
-/// `x[i]`で呼び出す、標準ライブラリの型の関数。参照を返す
+/// `x[i]`で呼び出す、`Index`の関数と、標準ライブラリの型の関数。参照を返す
 pub const INDEX_METHOD: &str = "index";
+
+/// `x[i] = 1`などの、値を変更する`x[i]`で呼び出す、`IndexMut`の関数と、標準ライブラリの型の関数
+pub const INDEX_MUT_METHOD: &str = "index_mut";
 
 /// `x[a..<b]`と`x[a..<=b]`で呼び出す、標準ライブラリの型の関数
 pub const INDEX_RANGE_METHOD: &str = "index_range";
@@ -270,16 +273,21 @@ impl<'a> Node<'a> {
         matches!(&self.kind, NodeKind::Variable { obj } if !obj.borrow().is_mutable())
     }
 
-    /// `map[&key]`の場合は、同じ意味の`*map.index(&key)`を返す。型が決まった後に使う
+    /// `map[&key]`と`grid[x, y]`の場合は、同じ意味の`*map.index(&key)`と`*grid.index((x, y))`を返す。
+    /// 型が決まった後に使う
     pub fn index_call(&self) -> Option<Self> {
         let NodeKind::ArrayRef { expr, idx, callee } = &self.kind else {
             return None;
         };
-        callee.borrow().as_ref()?;
+        let ident = if callee.borrow().as_ref()?.takes_mut_self {
+            INDEX_MUT_METHOD
+        } else {
+            INDEX_METHOD
+        };
         let call = Node {
             kind: NodeKind::Method {
                 expr: expr.clone(),
-                ident: INDEX_METHOD.to_string(),
+                ident: ident.to_string(),
                 generics: None,
                 args: vec![(**idx).clone()].into(),
                 scope: Rc::from([]),
@@ -289,6 +297,21 @@ impl<'a> Node<'a> {
             token: self.token,
         };
         Some(new_unary_op_node(UnaryOpKind::Deref, call, self.token))
+    }
+
+    /// `index`を呼び出して求めた場所か、その一部を表す式か。型が決まった後に使う
+    pub fn uses_index_fn(&self) -> bool {
+        match &self.kind {
+            NodeKind::ArrayRef { expr, callee, .. } => {
+                callee.borrow().is_some() || expr.uses_index_fn()
+            }
+            NodeKind::Field { expr, .. }
+            | NodeKind::UnaryOp {
+                kind: UnaryOpKind::Deref,
+                expr,
+            } => expr.uses_index_fn(),
+            _ => false,
+        }
     }
 
     /// `v[1..<3]`か。構文解析で、関数の呼び出しに置き換えている

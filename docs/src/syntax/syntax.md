@@ -7,11 +7,13 @@ The syntax of Adelie is based on Rust. The main differences from Rust are as fol
 - Arguments can have [names](function.md#named-arguments), as in `area(width: 3, height: 5)`, and parameters can have [default values](function.md#default-values).
 - Not only variables but also [expressions](../std/builtin.html#formatting) can be written in `{}` of `println!` and so on, as in `println!("{user.name}: {user.age + 1}")`.
 - Structs and enums can [contain themselves](data-types.md#enum-types) without `Box`, as in `enum List { Node(i32, List), End }`.
+- The names of the fields can be omitted only if the struct [has exactly one field](struct.md#structs-with-one-field), as in `struct Meters(f64);`. Operators such as `+` can be derived for it. A struct without fields is written as `struct Marker {}`.
 - [`dyn Shape`](trait.md#dyn-types) owns the value, like the other types, so `Box` is not needed. Values are converted to it automatically.
 - [Ranges](control.md#for) always show whether they include the end: `0..<5` does not include `5`, and `0..<=5` does. `0..5` and `0..=5` are errors.
 - Integer calculations do not `panic!` when they overflow. Use [`checked_add`](data-types.md#integer-types) and so on where it can happen.
 - The only traits for comparison are [`Eq` and `Ord`](standard-trait.md#eq-and-ord). There are no `PartialEq` and `PartialOrd`.
 - The result of an [operator](standard-trait.md#operators) such as `+` always has the same type as the left operand. The traits do not have `Output`, and there are no traits for `+=`, which uses the same `Add` as `+`. `&`, `|` and `^` cannot be used with `bool`.
+- Several values can be written in `[ ]`, as in `grid[x, y]`. They are passed to [`Index`](standard-trait.md#indexing) as a tuple.
 - In [patterns](pattern.md), names that start with an uppercase letter are variants of enums or constants, and names that start with a lowercase letter are variables. A pattern that is never used is an error.
 - [`[a, .., b]`](pattern.md#arrays-and-vec) matches not only an array but also a `Vec`. `[a, rest @ ..]` can only be used when you match a reference, and the type of `rest` is a [slice](data-types.md#slices).
 - [Slices](data-types.md#slices) are written with the same ranges, as in `&v[1..<3]` and `&v[1..]`. They cannot be changed, so there is no `&mut [T]`. If the branches of `if` and so on are `&Vec<T>` and `&[T; N]`, the result is `&[T]`.
@@ -24,6 +26,7 @@ The syntax of Adelie is based on Rust. The main differences from Rust are as fol
 - [`Command`](../std/process.html#command) returns `Err` if the exit code of the program is not 0, so `?` also handles the failure of the program.
 - Paths are `string`s, which are handled with [`std::path`](../std/path.html). There is no `Path` or `PathBuf`.
 - [Constants](variable.md#constants) must have names in uppercase, and cannot call functions. A constant that contains an array and so on cannot be changed even through `&mut`. There is no `static`.
+- There is no `<S as A>::name()`. If several traits have functions with the same name, write `A::show(&value)`, or [a function with a type parameter](trait.md#functions-with-the-same-name).
 - [Type aliases](data-types.md#type-aliases) cannot be declared in functions, and `impl` cannot be written for them.
 - There are no labeled blocks. Use `loop` with [`break 'name value;`](control.md#while-and-loop) instead.
 - There are no byte strings such as `b"abc"`. `b'a'` can be used.
@@ -37,8 +40,7 @@ The syntax of Adelie is based on Rust. The main differences from Rust are as fol
 
 The following syntax is not supported yet.
 
-- Tuple structs such as `struct Point(i32, i32);`
 - Type parameters for the length of an array
 - Some features of [traits](trait.md#not-supported-yet), such as the bounds of associated types
-- `const` in traits, and in the `impl` of a type with type parameters
+- `const` in traits, and in an `impl` with type parameters, such as `impl<T> Stack<T>`
 

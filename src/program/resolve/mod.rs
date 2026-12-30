@@ -53,7 +53,7 @@ pub enum Def<'a> {
     LangFn(LangType),
     /// `enum`の値
     Variant(Rc<EnumDef>, EnumObject),
-    /// フィールドのある`enum`の、値の番号
+    /// フィールドのある`enum`の、値の番号。`struct Meters(f64);`の`Meters(..)`の場合は0
     Constructor(Rc<RefCell<Class<'a>>>, usize),
     /// .NETの名前空間
     Namespace(String),
@@ -135,6 +135,7 @@ impl<'a> Def<'a> {
             Def::AssociatedFn(..) | Def::LangFn(_) | Def::LibraryFn(..) | Def::TraitFn(..) => {
                 "associated function"
             }
+            Def::Constructor(cl, _) if cl.borrow().newtype.is_some() => "struct",
             Def::Variant(..) | Def::Constructor(..) => "variant",
             Def::Namespace(_) => "namespace",
             Def::LibraryType(types) if types[0].is_valuetype() => "struct",
@@ -474,6 +475,9 @@ impl<'a> Program<'a> {
         scope: &[String],
     ) -> std::result::Result<Def<'a>, (Cause, Option<String>)> {
         let own_ty = ty.get_type();
+        if let Some(message) = self.describe_ambiguity(&own_ty, name) {
+            return Err((Cause::Other(message), None));
+        }
         let own = self
             .find_extension(&own_ty, name)
             .map(|func| Found::from(Def::Fn(Rc::clone(func))));
@@ -490,7 +494,8 @@ impl<'a> Program<'a> {
             Ok(None) if let Some(own) = own => Err((Cause::Private(own.describe(name)), None)),
             Ok(None) => Err((
                 Cause::NotFound(Some(own_ty.to_string())),
-                self.suggest_trait(&own_ty, name, scope, false),
+                (self.suggest_extension(&own_ty, name))
+                    .or_else(|| self.suggest_trait(&own_ty, name, scope, false)),
             )),
             Err(message) => Err((Cause::Other(message), None)),
         }

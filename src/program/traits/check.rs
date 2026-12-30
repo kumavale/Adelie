@@ -2,6 +2,7 @@
 
 use crate::error::{e0000, e0005};
 use crate::program::Program;
+use crate::program::assoc::AssocItem;
 use crate::program::class::ClassKind;
 use crate::program::function::Function;
 use crate::program::object::FindSymbol;
@@ -22,15 +23,6 @@ impl<'a> Program<'a> {
                     e0000(
                         self.at(token),
                         &format!("the trait `{}` is a supertrait of itself", tr.name),
-                    );
-                }
-                if self
-                    .find_trait(&ty.get_type())
-                    .is_some_and(|tr| !tr.assoc.is_empty())
-                {
-                    e0000(
-                        self.at(token),
-                        "supertraits with associated types are not supported yet",
                     );
                 }
             }
@@ -117,6 +109,16 @@ impl<'a> Program<'a> {
                 "implement the trait for the type of the other value, and write that value on the left of the operator",
             );
         }
+        let of_std = StdTrait::from_type(&tr.ty());
+        if matches!(of_std, Some(StdTrait::Index | StdTrait::IndexMut))
+            && self.has_builtin_index(&self_ty)
+            && !is_std(&im.scope)
+        {
+            return e0000(
+                at,
+                &format!("cannot change the meaning of `[ ]` of `{self_ty}`"),
+            );
+        }
         // 対象の型か、トレイトの型引数か、`I: Iterator<Item = T>`のような条件から決まる型引数
         let mut args = vec![None; im.generics.len()];
         let of_trait = im.of_trait.get_type();
@@ -161,7 +163,10 @@ impl<'a> Program<'a> {
                 ),
             );
         }
-        let has_assoc_types = self.check_assoc_types(im, tr);
+        let trait_args = self.impl_trait_args(im, tr);
+        // 継承元のトレイトを実装していないことは、後で報告する
+        let has_assoc_types = self.check_assoc_types(im, tr)
+            && !(trait_args.iter()).any(|ty| ty.is_type(&Type::Unknown));
         for (i, func) in im.functions.iter().enumerate() {
             let at = self.at(func.token);
             let Some(expect) = tr.find_fn(&func.name) else {
@@ -191,11 +196,10 @@ impl<'a> Program<'a> {
                 continue;
             }
             if has_assoc_types {
-                self.check_signature(tr, &expect, func, &im.trait_args(tr));
+                self.check_signature(tr, &expect, func, &trait_args);
             }
         }
         self.bounds.replace(im.bounds.clone());
-        let trait_args = im.trait_args(tr);
         for (ty, _) in &tr.supertraits {
             let ty = ty.map_params(&|param| trait_args.get(param.index).cloned());
             let ty = ty.get_type();
@@ -240,9 +244,24 @@ impl<'a> Program<'a> {
     /// `impl`に、トレイトの全ての関連型が正しく書かれているかを調べる
     fn check_assoc_types(&self, im: &TraitImpl<'a>, tr: &TraitDef<'a>) -> bool {
         let err_count = self.errors.borrow().err_count();
-        for (i, item) in im.assoc.iter().enumerate() {
+        let is_inherited = |name: &str| tr.inherited_assoc().any(|(item, _)| item.name == name);
+        let is_own = |item: &AssocItem| !item.is_implied;
+        for (i, item) in im.assoc.iter().enumerate().filter(|(_, item)| is_own(item)) {
             let at = self.at(item.token);
-            if !tr.has_assoc(&item.name) {
+            if is_inherited(&item.name) {
+                let origin = tr.origin(&item.name, &im.self_ty, &im.of_trait.get_type());
+                let origin = self.shown_trait(&im.self_ty.get_type(), &origin.unwrap());
+                let name = &item.name;
+                e0000(
+                    at,
+                    &format!(
+                        "`{name}` is an associated type of the supertrait `{origin}`, so it cannot be specified here"
+                    ),
+                );
+                at.help(&format!(
+                    "remove it, and use `Self::{name}` as it is. It is the type specified in the `impl` of `{origin}`"
+                ));
+            } else if !tr.has_assoc(&item.name) {
                 e0000(
                     at,
                     &format!(
@@ -272,7 +291,8 @@ impl<'a> Program<'a> {
         let missing = tr
             .assoc
             .iter()
-            .filter(|expect| !im.assoc.iter().any(|item| item.name == expect.name));
+            .filter(|expect| !im.assoc.iter().any(|item| item.name == expect.name))
+            .filter(|expect| !is_inherited(&expect.name));
         let missing = missing.map(|item| item.name.as_str()).collect::<Vec<_>>();
         if let Some(first) = missing.first() {
             let at = self.at(im.token);
@@ -322,6 +342,7 @@ impl<'a> Program<'a> {
                 );
             }
         };
+        let of_std = StdTrait::from_type(&tr.ty()).filter(|of_std| of_std.is_operator());
         for (field, name) in fields.iter().zip(names) {
             let ty = field.borrow().ty.get_type();
             if tr.is(&StdTrait::Copy.ty()) && field.borrow().is_indirect {
@@ -333,7 +354,9 @@ impl<'a> Program<'a> {
                 at.help("use `Clone` instead");
                 continue;
             }
-            if let Err(causes) = self.check_implemented(&ty, &tr.ty()) {
+            // `Add`などは、同じ型の値と計算できればよい
+            let of_trait = of_std.map_or_else(|| tr.ty(), |of_std| of_std.with_defaults(&ty));
+            if let Err(causes) = self.check_implemented(&ty, &of_trait) {
                 let action = if im.is_derived { "derive" } else { "implement" };
                 e0000(
                     at,

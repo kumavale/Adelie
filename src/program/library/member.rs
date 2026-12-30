@@ -360,6 +360,7 @@ impl Library {
             is_static: method.is_static() || is_ctor,
             is_ctor,
             extends: None,
+            impl_params: 0,
             function: None,
             is_external: false,
             lang: None,

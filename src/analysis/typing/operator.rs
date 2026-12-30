@@ -2,11 +2,12 @@
 
 use crate::analysis::constant::report_changed;
 use crate::analysis::typing::field::{find_field, is_not_container};
+use crate::analysis::typing::index::{is_changeable, typing_array_ref};
 use crate::analysis::typing::infer::{
     check_known, push_projection, type_inference, type_inference_both,
 };
 use crate::analysis::typing::method::typing_receiver;
-use crate::analysis::typing::value::{typing_array_ref, typing_path};
+use crate::analysis::typing::value::typing_path;
 use crate::analysis::typing::{typing, typing_expected, typing_into};
 use crate::error::{Location, Result, e0000, e0019, e0022, e0024};
 use crate::program::Program;
@@ -73,7 +74,8 @@ pub(super) fn typing_assign(
         }
         NodeKind::ArrayRef { expr, idx, callee } => {
             let lty = typing_array_ref(lhs.token, st, p, *expr, *idx, &callee)?;
-            if callee.borrow().is_some() {
+            let index = callee.borrow();
+            if index.as_ref().is_some_and(|index| !is_changeable(p, index)) {
                 let at = p.at(lhs.token);
                 e0000(
                     at,
