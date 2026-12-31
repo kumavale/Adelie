@@ -584,7 +584,7 @@ impl Assemblies {
 }
 
 /// 名前空間を含む型の名前
-fn full_name(namespace: &str, name: &str) -> String {
+pub fn full_name(namespace: &str, name: &str) -> String {
     if namespace.is_empty() {
         name.to_string()
     } else {

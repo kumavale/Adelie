@@ -1,5 +1,6 @@
 //! ILの命令
 
+use crate::codegen::debug::Mark;
 use std::fmt;
 
 /// `call`などで使う関数
@@ -212,6 +213,9 @@ pub enum Inst {
     /// スタックにある値を残したまま、別の場所にも入れる
     Guard(usize),
     Either(Box<Either>),
+
+    /// 命令ではなく、デバッグ情報のための印。ILには書かない
+    Mark(Box<Mark>),
 }
 
 /// 後始末が必要かどうかによって変わる命令。スタックへの影響は同じ
@@ -388,6 +392,7 @@ impl fmt::Display for Inst {
             Inst::EndTry => write!(f, "}}"),
             Inst::Endfault => write!(f, "endfault"),
             Inst::Leave(label) => write!(f, "leave {label}"),
+            Inst::Mark(_) => Ok(()),
             Inst::Own(_) | Inst::Disown(_) | Inst::Drop(_) | Inst::Guard(_) | Inst::Either(_) => {
                 unreachable!("replaced by `codegen/drops.rs`")
             }

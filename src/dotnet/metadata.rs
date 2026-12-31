@@ -2,6 +2,7 @@
 //!
 //! 形式は、ECMA-335のPartition IIで決められている
 
+use crate::dotnet::pe::{Headers, read};
 use std::collections::HashSet;
 use std::ops::Range;
 
@@ -301,17 +302,6 @@ pub struct AttributeCtors {
     refs: HashSet<u32>,
 }
 
-/// `data`の`offset`にある、`size`バイトの整数
-fn read(data: &[u8], offset: usize, size: usize) -> Option<usize> {
-    let bytes = data.get(offset..offset.checked_add(size)?)?;
-    Some(
-        bytes
-            .iter()
-            .rev()
-            .fold(0, |acc, byte| acc << 8 | *byte as usize),
-    )
-}
-
 /// 圧縮された整数。値と、後ろに続くデータを返す
 pub fn read_compressed(data: &[u8]) -> Option<(u32, &[u8])> {
     let first = *data.first()? as u32;
@@ -331,7 +321,7 @@ pub fn read_compressed(data: &[u8]) -> Option<(u32, &[u8])> {
 impl Metadata {
     /// .NETのアセンブリではない場合や、壊れている場合は`None`
     pub fn parse(data: Vec<u8>) -> Option<Self> {
-        let root = find_root(&data)?;
+        let root = Headers::parse(&data)?.metadata(&data)?;
         let version_len = read(&data, root + 12, 4)?;
         let mut offset = root.checked_add(16)?.checked_add(version_len)?;
         let stream_count = read(&data, offset + 2, 2)?;
@@ -565,6 +555,29 @@ impl Metadata {
         }
     }
 
+    /// 行がある表を、番号のビットで表したもの
+    pub fn table_bits(&self) -> u64 {
+        let tables = self.tables.iter().enumerate();
+        tables.fold(0, |bits, (i, table)| {
+            bits | u64::from(table.row_count > 0) << i
+        })
+    }
+
+    /// 行がある表の、行の数
+    pub fn row_counts(&self) -> Vec<u32> {
+        let counts = self.tables.iter().map(|table| table.row_count);
+        counts.filter(|count| *count > 0).collect()
+    }
+
+    pub fn method_count(&self) -> u32 {
+        self.row_count(METHOD_DEF)
+    }
+
+    /// 本体があるRVA。本体のない関数では0になる
+    pub fn method_address(&self, row: u32) -> usize {
+        self.cell(METHOD_DEF, row, 0)
+    }
+
     pub fn method(&self, row: u32) -> Method<'_> {
         Method {
             row,
@@ -692,42 +705,6 @@ impl Metadata {
             _ => None,
         })
     }
-}
-
-/// メタデータの先頭の位置
-fn find_root(data: &[u8]) -> Option<usize> {
-    if data.get(..2)? != b"MZ" {
-        return None;
-    }
-    let pe = read(data, 0x3C, 4)?;
-    if data.get(pe..pe.checked_add(4)?)? != b"PE\0\0" {
-        return None;
-    }
-    let section_count = read(data, pe + 6, 2)?;
-    let optional_size = read(data, pe + 20, 2)?;
-    let optional = pe + 24;
-    let directories = optional
-        + match read(data, optional, 2)? {
-            0x10B => 96,  // PE32
-            0x20B => 112, // PE32+
-            _ => return None,
-        };
-    // RVAを、ファイルの中での位置に変換する
-    let sections = optional + optional_size;
-    let to_offset = |rva: usize| {
-        (0..section_count).find_map(|i| {
-            let section = sections + i * 40;
-            let size = read(data, section + 16, 4)?;
-            let address = read(data, section + 12, 4)?;
-            let offset = read(data, section + 20, 4)?;
-            (address..address + size)
-                .contains(&rva)
-                .then(|| offset + (rva - address))
-        })
-    };
-    let cli_header = to_offset(read(data, directories + 14 * 8, 4)?)?;
-    let root = to_offset(read(data, cli_header + 8, 4)?)?;
-    (data.get(root..root.checked_add(4)?)? == b"BSJB").then_some(root)
 }
 
 fn parse_tables(data: &[u8], range: Range<usize>) -> Option<Vec<Table>> {

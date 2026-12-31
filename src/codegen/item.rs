@@ -10,6 +10,7 @@ use crate::analysis::typing::try_op::{Fallible, is_result};
 use crate::codegen::call::{push_il_call_runtime, push_il_static, report_result_type};
 use crate::codegen::check::{check_dropped, push_il_result};
 use crate::codegen::control::{REMOVE_SEMICOLON, is_discarded, suggest_rettype};
+use crate::codegen::debug::{at_span, body_span};
 use crate::codegen::drops::{
     begin_function, declare_owned, end_function, enter_statement, expand, leave_scope,
 };
@@ -603,7 +604,8 @@ pub(super) fn gen_function(program: &Program, func: &Function, name: String) -> 
                 leave_scope(program);
             }
         }
-        let ty = gen_il(body, program, Access::Value)?.get_type();
+        let span = body_span(program, &body);
+        let ty = at_span(program, span, || gen_il(body, program, Access::Value))?.get_type();
         let expect = func.rettype.get_type();
         if ty.erased_as(&expect).is_some() {
             let ty = push_il_result(program, func.result_token(), &expect, &ty);

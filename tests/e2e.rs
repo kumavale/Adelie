@@ -139,6 +139,7 @@ e2e_tests! {
     send,
     slice,
     specific_impl,
+    stack_trace,
     standard,
     std_traits,
     string,

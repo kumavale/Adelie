@@ -10,6 +10,7 @@ use crate::analysis::coverage::check_arms;
 use crate::analysis::typing::for_loop::{Enumeration, collection_fn, iterator_next, report_iter};
 use crate::codegen::call::{gen_il_result, push_il_owned_content, push_il_trait_fn};
 use crate::codegen::control::{break_label, continue_label, gen_il_loop_body};
+use crate::codegen::debug::push_il_position;
 use crate::codegen::drops::{enter_block, enter_statement, leave_scope, scope_count};
 use crate::codegen::field::push_il_ldfld;
 use crate::codegen::inst::{IlMethod, Inst};
@@ -104,6 +105,7 @@ fn gen_il_loop(p: &Program, iter: Node, arm: Arm, loop_seq: usize) -> Result<RRT
             loop_seq,
         )?;
         p.push_il_label(&continue_label(loop_seq));
+        push_il_position(p);
         p.push_il(Inst::Ldloc(counter.clone()));
         if is_inclusive {
             // `end`が最大の値の場合でも、あふれる前に終わる
@@ -206,6 +208,7 @@ fn gen_il_loop(p: &Program, iter: Node, arm: Arm, loop_seq: usize) -> Result<RRT
     };
     gen_il_body(p, token, arm, item, loop_seq)?;
     p.push_il_label(&continue_label(loop_seq));
+    push_il_position(p);
     if !moves_items {
         push_il_increment();
     }
@@ -255,6 +258,7 @@ fn gen_il_collection(
     p.push_il(Inst::Stloc(item.clone()));
     gen_il_body(p, token, arm, Matched::new(item, item_ty), loop_seq)?;
     p.push_il_label(&continue_label(loop_seq));
+    push_il_position(p);
     p.push_il(Inst::Ldloc(index.clone()));
     p.push_il(Inst::LdcI4(1));
     p.push_il(Inst::Add);

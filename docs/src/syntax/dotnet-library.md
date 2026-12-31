@@ -469,7 +469,31 @@ If you use a `Shared<T>` value after `Dispose` was called, many methods throw a 
 
 ## Exceptions
 
-If an exception is thrown, the program shows it and exits. To handle it, pass a closure to `std::exception::catch`. It returns the value of the closure in `Ok`, or the exception in `Err`, as a [`Result`](option-result.md#result).
+If an exception is thrown, the program shows it and exits. It also shows the functions that were being called, and the lines in the source.
+
+```rust,no_run
+use System::Int32;
+
+fn main() {
+    println!(parse("two"));
+}
+fn parse(text: string) -> i32 {
+    Int32::Parse(text)
+}
+```
+
+```
+Unhandled exception. System.FormatException: The input string 'two' was not in a correct format.
+   ...
+   at crate.parse(String text) in main.ad:line 7
+   at crate.main() in main.ad:line 4
+```
+
+- The first function is the one that threw the exception. The functions of .NET and the standard library are shown without the lines
+- For a statement written on several lines, the first line is shown
+- .NET may omit small functions, because it copies their code into the functions that call them
+
+To handle an exception, pass a closure to `std::exception::catch`. It returns the value of the closure in `Ok`, or the exception in `Err`, as a [`Result`](option-result.md#result).
 
 ```rust
 use std::exception::catch;

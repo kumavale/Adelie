@@ -58,6 +58,7 @@ fn stack_effect(inst: &Inst) -> (usize, usize) {
     match inst {
         // `ret`で残っている値は、呼び出し元には渡らない
         Inst::Label(_)
+        | Inst::Mark(_)
         | Inst::Br(_)
         | Inst::Constrained(_)
         | Inst::Nop

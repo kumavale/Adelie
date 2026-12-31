@@ -3,6 +3,7 @@
 use crate::codegen::builtin::push_il_location;
 use crate::codegen::call::{gen_il_call, push_il_new_delegate, push_il_static};
 use crate::codegen::check::{Discarded, check_callee, push_il_checked};
+use crate::codegen::debug::push_il_declared;
 use crate::codegen::downcast::{check_downcast_value, downcast_type};
 use crate::codegen::drops::SlotId;
 use crate::codegen::inst::{IlField, IlMethod, Inst};
@@ -90,6 +91,7 @@ pub fn push_il_bind(p: &Program, obj: &Object, push_value: impl FnOnce()) {
     }
     push_value();
     push_il_store(p, obj);
+    push_il_declared(p, obj);
 }
 
 pub(super) fn gen_il_let(
@@ -101,6 +103,7 @@ pub(super) fn gen_il_let(
     push_il_declare(p, obj);
     let Some(init) = init else {
         drops::declare(p, obj);
+        push_il_declared(p, obj);
         return Ok(RRType::new(Type::Unit));
     };
     let is_place = init.denotes_place();
@@ -116,6 +119,7 @@ pub(super) fn gen_il_let(
         discarded.check_result(&ty);
     }
     push_il_store(p, obj);
+    push_il_declared(p, obj);
     if !obj.is_ignored() {
         drops::declare_owned(p, obj);
     } else if !is_place && obj.cell.is_none() {

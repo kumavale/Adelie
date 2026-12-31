@@ -54,6 +54,14 @@ For everything that is not part of Adelie, follow the respective licenses.
 - The [dlls specified with `#[link]`](../syntax/foreign-function-interface.md) are separate from the executable file.
 - The licenses of the [packages](packages.md#licenses) are written to `main.licenses.txt`.
 
+### Information about the source
+
+The created files contain the following information, which is used to show the lines in the source when an [exception](../syntax/dotnet-library.md#exceptions) is thrown. It is in the format of .NET (Portable PDB), and does not make the program slower. The contents of the source files are not included.
+
+- The names of the source files. If you pass a path such as `src/main.ad` to the compiler, the path is included
+- The lines and the columns of the statements
+- The names of the variables
+
 ### Creating a dll
 
 With `--emit dll`, files to be run with the `dotnet` command are created instead of an executable file.
