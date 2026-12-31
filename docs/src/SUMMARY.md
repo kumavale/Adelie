@@ -32,6 +32,7 @@
     - [Comments](syntax/comment.md)
     - [.NET libraries](syntax/dotnet-library.md)
     - [External dlls](syntax/foreign-function-interface.md)
+    - [Grammar](syntax/grammar.md)
 
 ## Standard library
 

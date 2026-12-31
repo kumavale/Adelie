@@ -1,15 +1,4 @@
 //! `println!`などに渡す、書式文字列
-//!
-//! ```text
-//! Placeholder :
-//!     `{` Argument ? ( `:` Spec ) ? `}`
-//! Argument :
-//!     INTEGER | IDENTIFIER | Expression
-//! Spec :
-//!     ( FILL ? ( `<` | `^` | `>` ) ) ? `+` ? `#` ? `0` ? Count ? ( `.` Count ) ? ( `?` | `x` | `X` | `o` | `b` ) ?
-//! Count :
-//!     INTEGER | ( INTEGER | IDENTIFIER ) `$`
-//! ```
 
 use crate::error::{Code, Location, count_noun, report_error, supplied};
 use crate::program::types::RefKind;
@@ -395,6 +384,17 @@ fn number_arguments(pieces: &mut [Piece]) -> Vec<usize> {
         }
     }
     uses
+}
+
+/// 書式文字列として正しいか。式がある場合は`None`を返す
+#[cfg(test)]
+pub fn check_format(format: &str) -> Option<bool> {
+    let pieces = split_format(format);
+    let has_expression = pieces
+        .iter()
+        .flatten()
+        .any(|piece| matches!(piece, Piece::Placeholder(Argument::Expression(_), _)));
+    (!has_expression).then_some(pieces.is_ok())
 }
 
 fn split_format(format: &str) -> Result<Vec<Piece>, FormatError> {

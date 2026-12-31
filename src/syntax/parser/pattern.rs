@@ -1,32 +1,4 @@
 //! パターン
-//!
-//! ```text
-//! Pattern :
-//!     `|` ? PatternWithoutOr ( `|` PatternWithoutOr ) *
-//! PatternWithoutOr :
-//!     `_`
-//!   | `mut` ? IDENTIFIER
-//!   | PatternLiteral
-//!   | RangeEnd ? ( `..<` | `..<=` ) RangeEnd
-//!   | RangeEnd `..`
-//!   | PathExpression ( `(` PatternFields ? `)` | `{` NamedPatternFields ? `}` ) ?
-//!   | `(` Pattern `)`
-//!   | `(` PatternFields `)`
-//!   | `[` PatternFields ? `]`
-//! PatternLiteral :
-//!     `-` ? LiteralExpression
-//! RangeEnd :
-//!     PatternLiteral
-//!   | PathExpression
-//! PatternFields :
-//!     ( Pattern | `..` ) ( `,` ( Pattern | `..` ) ) * `,` ?
-//! NamedPatternFields :
-//!     `..`
-//!   | NamedPattern ( `,` NamedPattern ) * ( `,` `..` | `,` ? )
-//! NamedPattern :
-//!     IDENTIFIER `:` Pattern
-//!   | `mut` ? IDENTIFIER
-//! ```
 
 use crate::error::{Code, Location, expected_token, report_error};
 use crate::program::object::Object;

@@ -40,6 +40,8 @@ The docs are published by [the workflow](../.github/workflows/docs.yaml) when th
 
 If the first line is the name of a file, such as `// shape.ad`, the other code can use it as a module.
 
+The code that starts with `ebnf` in [grammar.md](src/syntax/grammar.md) is compared with the compiler by the tests in [src/syntax/grammar](../src/syntax/grammar). Write `<!-- i18n:skip -->` before it, so that it is not translated.
+
 ## Standard library
 
 The pages are created from the comments in [library/std](../library/std) with `adelie doc`, so edit the comments instead of the pages.

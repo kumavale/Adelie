@@ -1,9 +1,4 @@
 //! 型の別名
-//!
-//! ```text
-//! TypeAlias :
-//!     `type` IDENTIFIER GenericParams ? `=` Type `;`
-//! ```
 
 use crate::error::{Code, expected_token, report_error};
 use crate::program::alias::TypeAlias;

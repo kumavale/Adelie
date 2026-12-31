@@ -1,33 +1,4 @@
 //! 型と、名前のパス
-//!
-//! ```text
-//! SimplePath :
-//!     ( `crate` | `self` | `super` | IDENTIFIER ) ( `::` ( `super` | IDENTIFIER ) ) *
-//! GenericArgs :
-//!     `<` Type ( `,` Type ) * `,` ? `>`
-//! Type :
-//!     TypeNoBounds
-//!   | ( FunctionType | DynType ) `+` `Send`
-//! TypeNoBounds :
-//!     TYPES
-//!   | ReferenceType
-//!   | FunctionType
-//!   | DynType
-//!   | ArrayType
-//!   | TupleType
-//! TupleType :
-//!     `(` ( Type ( `,` Type ) * `,` ? ) ? `)`
-//! ArrayType :
-//!     `[` Type `;` INTEGER_LITERAL `]`
-//! ReferenceType :
-//!     `&` TypeNoBounds
-//! FunctionType :
-//!     `fn` `(` ( FunctionTypeParam ( `,` FunctionTypeParam ) * `,` ? ) ? `)` FunctionReturnType ?
-//! DynType :
-//!     `dyn` SimplePath TraitArguments ?
-//! FunctionTypeParam :
-//!     ( IDENTIFIER `:` ) ? Type
-//! ```
 
 use crate::error::{Code, Location, expected, expected_comma_or, report_error};
 use crate::program::assoc::{AssocItem, AssocType, assoc_name};

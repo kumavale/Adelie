@@ -1,29 +1,4 @@
 //! ブロックと文
-//!
-//! ```text
-//! BlockExpression :
-//!     `{` Statements ? `}`
-//! Statements :
-//!     Statement +
-//!   | Statement + ExpressionWithoutBlock
-//!   | ExpressionWithoutBlock
-//! Statement :
-//!     `;`
-//!   | LocalItem
-//!   | LetStatement
-//!   | ExpressionStatement
-//! LocalItem :
-//!     OuterAttr * ( Function | ConstantItem | Struct | Enum | Trait | TypeAlias | Implementation )
-//!   | UseDeclaration
-//! LetStatement :
-//!     `let` `mut` ? IDENTIFIER ( `:` Type ) ? ( `=` Expression ) ? `;`
-//!   | `let` PatternWithoutOr ( `:` Type ) ? `=` Expression ( `else` BlockExpression ) ? `;`
-//! ExpressionStatement :
-//!     ExpressionWithoutBlock `;`
-//!   | ExpressionWithBlock `;` ?
-//! ReturnExpression :
-//!     `return` Expression ?
-//! ```
 
 use crate::analysis::unused::NamedVariable;
 use crate::error::{Code, Location, expected_token, report_error};

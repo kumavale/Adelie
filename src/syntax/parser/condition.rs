@@ -1,13 +1,4 @@
 //! `if`と`while`の条件
-//!
-//! ```text
-//! Conditions :
-//!     Expression
-//!   | Condition ( `&&` Condition ) *
-//! Condition :
-//!     Expression    // `&&`と`||`は含まない
-//!   | `let` Pattern `=` Expression    // `&&`と`||`は含まない
-//! ```
 
 use crate::error::{Code, report_error};
 use crate::program::object::Object;

@@ -38,6 +38,9 @@ pub struct AdError {
     /// コンパイラの中で、エラーを報告した場所
     #[cfg(debug_assertions)]
     reported_at: &'static std::panic::Location<'static>,
+    /// ソースの中の、バイト単位の位置
+    #[cfg(test)]
+    bytes: std::ops::Range<usize>,
 }
 
 /// これ以上続けられないエラーを報告した後に、処理を打ち切るためのもの。`main`で受け止める
@@ -65,6 +68,14 @@ impl Errors {
         let mut errors = self.errors.iter();
         let first = errors.find(|e| e.kind == AdErrorKind::Deny)?;
         Some(first.code)
+    }
+
+    /// 最初のエラーの番号と、メッセージと、位置
+    #[cfg(test)]
+    pub fn first(&self) -> Option<(Code, &str, std::ops::Range<usize>)> {
+        let mut errors = self.errors.iter();
+        let first = errors.find(|e| e.kind == AdErrorKind::Deny)?;
+        Some((first.code, &first.message, first.bytes.clone()))
     }
 
     pub fn any_deny(&self) -> bool {
@@ -148,6 +159,12 @@ impl<'a> Location<'a> {
             help: None,
             #[cfg(debug_assertions)]
             reported_at: std::panic::Location::caller(),
+            #[cfg(test)]
+            bytes: match self.token {
+                [first, .., last] => first.bytes.start..last.bytes.end,
+                [token] => token.bytes.clone(),
+                [] => 0..0,
+            },
         });
     }
 }

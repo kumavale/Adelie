@@ -1,48 +1,4 @@
 //! モジュール、`use`、`extern`、型の宣言
-//!
-//! ```text
-//! Program :
-//!     ItemWithAttrs *
-//! ItemWithAttrs :
-//!     OuterAttr * Item
-//! Item :
-//!     Visibility ?
-//!   (
-//!     Function
-//!   | Mod
-//!   | ForeignMod
-//!   | Struct
-//!   | Enum
-//!   | Trait
-//!   | TypeAlias
-//!   | Implementation
-//!   | UseDeclaration
-//!   )
-//! Mod :
-//!     `mod` IDENTIFIER ( `{` Item * `}` | `;` )
-//! UseDeclaration :
-//!     `use` UseTree `;`
-//! UseTree :
-//!     ( SimplePath `::` ) ? ( `*` | `{` ( UseTree ( `,` UseTree ) * `,` ? ) ? `}` )
-//!   | SimplePath ( `as` IDENTIFIER ) ?
-//! ForeignMod :
-//!     `extern` `{` ForeignItem * `}`
-//! ForeignItem :
-//!     Function
-//!   | Struct
-//!   | Implementation
-//! Struct :
-//!     `struct` IDENTIFIER GenericParams ? `{` StructFields ? `}`
-//!   | `struct` IDENTIFIER GenericParams ? `(` Visibility ? Type `,` ? `)` `;`
-//! StructFields :
-//!     StructField ( `,` StructField ) * `,` ?
-//! StructField :
-//!     Visibility ? IDENTIFIER `:` Type
-//! Enum :
-//!     `enum` IDENTIFIER `{` ( EnumVariant ( `,` EnumVariant ) * `,` ? ) ? `}`
-//! EnumVariant :
-//!     ( `#` `[` `default` `]` ) ? IDENTIFIER ( `=` INTEGER_LITERAL | `(` Type ( `,` Type ) * `,` ? `)` | `{` StructFields ? `}` ) ?
-//! ```
 
 use crate::dotnet::assembly::{assembly_name, is_std_name, is_valid_assembly_name};
 use crate::error::{

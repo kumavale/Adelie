@@ -1,17 +1,4 @@
 //! 型引数の宣言
-//!
-//! ```text
-//! GenericParams :
-//!     `<` ( GenericParam ( `,` GenericParam ) * `,` ? ) ? `>`
-//! GenericParam :
-//!     IDENTIFIER ( `:` Bounds ) ?
-//! Bounds :
-//!     TraitBound ( `+` TraitBound ) *
-//! TraitBound :
-//!     SimplePath ( `<` ( Type `,` ) * ( IDENTIFIER `=` Type `,` ) * `>` ) ?
-//! WhereClause :
-//!     `where` ( Type `:` Bounds ( `,` Type `:` Bounds ) * `,` ? ) ?
-//! ```
 
 use crate::error::{Code, Location, expected_token, report_error};
 use crate::program::assoc::AssocItem;

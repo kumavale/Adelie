@@ -1,6 +1,6 @@
 # Syntax
 
-The syntax of Adelie is based on Rust. The main differences from Rust are as follows.
+The syntax of Adelie is based on Rust. The whole syntax is written in [Grammar](grammar.md). The main differences from Rust are as follows.
 
 - [References](ownership.md#rules-for-borrowing) are checked in the same way as Rust, but there is no syntax for lifetimes such as `'a`. What the result of a function refers to is [decided from the types](ownership.md#storing-references) of the parameters and the result.
 - `&T` references can be stored in structs and so on, but `&mut T` references can only be used as variables, parameters and results.

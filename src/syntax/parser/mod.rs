@@ -1,4 +1,6 @@
 //! 構文解析
+//!
+//! 文法は、`docs/src/syntax/grammar.md`に書いてある。`syntax/grammar`のテストで、構文解析と同じであることを確認する
 
 mod alias;
 mod assign;
@@ -42,6 +44,8 @@ use crate::syntax::ast::{Node, NodeKind, Path};
 use crate::syntax::builder::new_block_node;
 use crate::syntax::item::Item;
 use crate::syntax::keyword::Keyword;
+#[cfg(test)]
+pub use crate::syntax::parser::format::check_format;
 use crate::syntax::parser::scope::{ItemBlock, OuterName};
 use crate::syntax::token::{Delimiter, LiteralKind, Token, TokenKind};
 use crate::testing::TestFn;
@@ -311,6 +315,16 @@ impl<'a> Parser<'a> {
                 &format!("{owner} can have at most {MAX_PARAMS} {params}, but this has {count}"),
             );
         }
+    }
+
+    /// 構文解析だけを行う。名前や型は調べない
+    #[cfg(test)]
+    pub fn check_syntax(&mut self) -> Vec<Item<'a>> {
+        self.current_class.push("test".to_string());
+        let items = self.parse_items();
+        // 閉じていない括弧は字句解析の後に調べるので、最後まで読めば、項目だけが並んでいる
+        assert!(self.is_eof() || self.errors.borrow().any_deny());
+        items
     }
 
     /// `name`は、出力するアセンブリの名前

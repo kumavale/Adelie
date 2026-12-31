@@ -1,19 +1,4 @@
 //! トレイトの宣言と、`impl`
-//!
-//! ```text
-//! Trait :
-//!     `trait` IDENTIFIER TraitParams ? ( `:` Bounds ) ? `{` TraitItem * `}`
-//! TraitParams :
-//!     `<` ( IDENTIFIER ( `=` Type ) ? ) * `>`
-//! TraitItem :
-//!     FunctionSignature ( BlockExpression | `;` )
-//!   | `type` IDENTIFIER `;`
-//! Implementation :
-//!     `impl` GenericParams ? ( SimplePath GenericArgs ? `for` ) ? Type WhereClause ? `{` AssociatedItem * `}`
-//! AssociatedItem :
-//!     Visibility ? Function
-//!   | `type` IDENTIFIER `=` Type `;`
-//! ```
 
 use crate::error::{Code, Location, duplicate_name, expected_token, report_error};
 use crate::program::assoc::{AssocItem, assoc_name, is_assoc_name};

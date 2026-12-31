@@ -1,18 +1,4 @@
 //! 項目の前に書く、属性と`pub`
-//!
-//! ```text
-//! OuterAttr :
-//!     `#` `[` MetaItem `]`
-//! MetaItem :
-//!     IDENTIFIER `(` IDENTIFIER `=` STRING_LITERAL ( `,` IDENTIFIER `=` STRING_LITERAL ) * `)`
-//!   | `derive` `(` ( IDENTIFIER ( `,` IDENTIFIER ) * `,` ? ) ? `)`
-//!   | TestAttr
-//!   | `builtin`
-//!   | `hidden`
-//! Visibility :
-//!     `pub`
-//!   | `pub` `(` ( `crate` | `self` | `super` | `in` SimplePath ) `)`
-//! ```
 
 use crate::error::{Code, Location, expected_token, report_error};
 use crate::program::class::ClassKind;

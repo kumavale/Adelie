@@ -1,29 +1,4 @@
 //! 代入
-//!
-//! ```text
-//! AssignmentExpression :
-//!     Expression `=` Expression
-//!   | TupleTarget `=` Expression
-//! TupleTarget :
-//!     `(` ( Target `,` ) + Target ? `)`    // `..`がある場合は、1つだけでもよい
-//!   | `[` ( Target ( `,` Target ) * `,` ? ) ? `]`
-//! Target :
-//!     `_`
-//!   | `..`    // 1回だけ
-//!   | TupleTarget
-//!   | Expression
-//! CompoundAssignmentExpression :
-//!     Expression `+=` Expression
-//!   | Expression `-=` Expression
-//!   | Expression `*=` Expression
-//!   | Expression `/=` Expression
-//!   | Expression `%=` Expression
-//!   | Expression `&=` Expression
-//!   | Expression `|=` Expression
-//!   | Expression `^=` Expression
-//!   | Expression `<<=` Expression
-//!   | Expression `>>=` Expression
-//! ```
 
 use crate::error::{expected_comma_or, invalid_assignment};
 use crate::program::object::{OPERAND_PREFIX, Object};

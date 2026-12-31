@@ -1,26 +1,4 @@
 //! 関数の宣言とクロージャ
-//!
-//! ```text
-//! Function :
-//!     FunctionSignature BlockExpression
-//! FunctionSignature :
-//!     `fn` IDENTIFIER GenericParams ? `(` FunctionParameters ? `)` FunctionReturnType ? WhereClause ?
-//! FunctionParameters :
-//!     SelfParam ? FunctionParam ( `,` FunctionParam ) * `,` ?
-//! SelfParam :
-//!     `&` ? `mut` ? `self`
-//! FunctionParam :
-//!     ( `mut` ? IDENTIFIER | PatternWithoutOr ) `:` Type ( `=` Expression ) ?
-//!   | `mut` ? IDENTIFIER `:` `...` Type
-//! FunctionReturnType :
-//!     `->` Type
-//! LambdaExpression :
-//!     ( `||` | `|` LambdaParams ? `|` ) ( Expression | FunctionReturnType BlockExpression )
-//! LambdaParams :
-//!     LambdaParam ( `,` LambdaParam ) * `,` ?
-//! LambdaParam :
-//!     ( `mut` ? IDENTIFIER | PatternWithoutOr ) ( `:` Type ) ?
-//! ```
 
 use crate::error::{
     Code, Location, duplicate_name, expected_comma_or, expected_token, report_error,

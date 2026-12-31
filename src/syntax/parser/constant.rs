@@ -1,11 +1,4 @@
 //! 定数
-//!
-//! ```text
-//! ConstantItem :
-//!     `const` IDENTIFIER `:` Type `=` Expression `;`
-//! ArrayLength :
-//!     Expression
-//! ```
 
 use crate::error::{Code, Location, expected_token, report_error};
 use crate::program::class::ImplKind;
