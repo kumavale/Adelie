@@ -11,6 +11,7 @@ mod format;
 mod function;
 mod generics;
 mod item;
+mod other_language;
 mod pattern;
 mod register;
 mod scope;
@@ -79,8 +80,8 @@ pub struct Parser<'a> {
     errors: Rc<RefCell<Errors>>,
     functions: Vec<FunctionScope<'a>>, // 解析中の関数。クロージャの場合は、外側の関数の後ろに入れる
     outer_names: HashSet<String>, // 関数の中の関数を解析している場合は、外側の関数の、変数と型引数の名前
-    local_items: Vec<(Vec<String>, Item<'a>)>, // 関数の中に書いた関数と、書いたブロック
-    item_blocks: Vec<ItemBlock>, // 解析中の、`use`か関数があるブロック。関数の中の関数の、外側のものは含まない
+    local_items: Vec<(Vec<String>, Item<'a>)>, // 関数の中に書いた項目と、書いたブロック
+    item_blocks: Vec<ItemBlock>, // 解析中の、項目があるブロック。関数の中の項目の、外側のものは含まない
     used_outer_names: Vec<OuterName<'a>>,
     /// リテラルではない、配列の長さを計算する定数。全てのファイルを解析した後で計算する
     array_lens: Vec<(ArrayLen, Rc<Function<'a>>)>,

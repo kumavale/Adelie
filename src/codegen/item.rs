@@ -6,9 +6,10 @@ use crate::analysis::object::expand_objects;
 use crate::analysis::typing::closure::closure_returns_unit;
 use crate::analysis::typing::index::choose_index_fns;
 use crate::analysis::typing::infer::infer_function;
-use crate::analysis::typing::try_op::Fallible;
+use crate::analysis::typing::try_op::{Fallible, is_result};
 use crate::codegen::call::{push_il_call_runtime, push_il_static, report_result_type};
 use crate::codegen::check::{check_dropped, push_il_result};
+use crate::codegen::control::{REMOVE_SEMICOLON, is_discarded, suggest_rettype};
 use crate::codegen::drops::{
     begin_function, declare_owned, end_function, enter_statement, expand, leave_scope,
 };
@@ -624,6 +625,7 @@ pub(super) fn gen_function(program: &Program, func: &Function, name: String) -> 
     );
     if actual != Type::Never && expect != actual {
         let at = program.at(func.result_token());
+        let is_discarded = actual == Type::Unit && is_discarded(program, at.token(), &expect);
         if program.current_closure.borrow().is_some() {
             report_result_type(at, &expect, &actual);
         } else {
@@ -633,7 +635,22 @@ pub(super) fn gen_function(program: &Program, func: &Function, name: String) -> 
                 && expect.type_args()[0].is_type(&Type::Unit)
             {
                 at.help("write `Ok(())` at the end of the function");
+            } else if expect == Type::Unit && !is_result(&actual) {
+                let is_main = program
+                    .main()
+                    .is_some_and(|main| main.rettype.is_same(&func.rettype));
+                at.help(&if is_main {
+                    "add `;` to discard the value".to_string()
+                } else {
+                    format!(
+                        "add `;` to discard the value, or {}",
+                        suggest_rettype(&actual)
+                    )
+                });
             }
+        }
+        if is_discarded {
+            at.help(REMOVE_SEMICOLON);
         }
         return None;
     }

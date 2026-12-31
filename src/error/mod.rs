@@ -1,10 +1,14 @@
 //! エラーと警告の報告
 
 mod code;
+mod convert;
 
 pub use code::{Code, explain, explain_all};
+pub use convert::{DEREF_HELP, suggest_common_type};
 
 use crate::analysis::typing::try_op::is_result;
+use crate::error::convert::suggest_conversion;
+use crate::program::namespace::show_block_names;
 use crate::program::traits::send::suggest_sent;
 use crate::program::types::{RefKind, Type};
 use crate::snippet::snippet;
@@ -121,6 +125,16 @@ impl<'a> Location<'a> {
     pub fn help(self, message: &str) {
         if let Some(error) = self.errors.borrow_mut().errors.last_mut() {
             error.help = Some(printable(message));
+        }
+    }
+
+    /// 最後に報告したエラーに直し方がなければ、`message`を付け加える
+    pub fn help_if_none(self, message: Option<String>) {
+        let has_help = |error: &AdError| error.help.is_some();
+        if let Some(message) = message
+            && !self.errors.borrow().errors.last().is_some_and(has_help)
+        {
+            self.help(&message);
         }
     }
 
@@ -333,9 +347,16 @@ pub const UNUSED_RESULT: &str = "handle it with `?`, `match` or `unwrap()`, or c
 /// expected `{type}`, found `{type}`
 #[track_caller]
 pub fn mismatched_types(at: Location, expect: &Type, actual: &Type) {
+    mismatched_without_conversion(at, expect, actual);
+    at.help_if_none(suggest_conversion(expect, actual, at.token()));
+}
+
+/// `mismatched_types`と同じ。値を変換する方法は表示しない
+#[track_caller]
+pub fn mismatched_without_conversion(at: Location, expect: &Type, actual: &Type) {
     let message = if expect.to_string() == actual.to_string() {
-        // 別のモジュールにある、同じ名前の型
-        format!("expected `{:#}`, found `{:#}`", expect, actual)
+        // 別のモジュールか関数にある、同じ名前の型
+        show_block_names(&format!("expected `{:#}`, found `{:#}`", expect, actual))
     } else {
         format!("expected `{}`, found `{}`", expect, actual)
     };
@@ -369,7 +390,7 @@ pub fn mismatched_types(at: Location, expect: &Type, actual: &Type) {
     if let Type::Ptr(kind, expect) = expect
         && !matches!(actual, Type::Ptr(..))
         && let expect = expect.get_type()
-        && (expect.has_unknown() || expect.accepts_erased(actual))
+        && (expect.may_equal(actual) || expect.accepts_erased(actual))
     {
         at.help(&format!(
             "add `{}` to pass a reference to the value",

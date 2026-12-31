@@ -4,6 +4,7 @@ fn main() {
     from();
     find();
     change();
+    resize();
     sort();
     sort_large();
     sort_drop();
@@ -93,6 +94,23 @@ fn change() {
     nested[0].sort();
     nested.sort();
     assert_eq!(nested, Vec::from([Vec::from([1]), Vec::from([1, 2])]));
+}
+
+fn resize() {
+    let mut v = Vec::from([1, 2]);
+    v.resize(4, 7);
+    assert_eq!(v, Vec::from([1, 2, 7, 7]));
+    v.resize(1, 0);
+    assert_eq!(v, Vec::from([1]));
+    v.resize(1, 0);
+    assert_eq!(v, Vec::from([1]));
+    v.resize(0, 0);
+    assert!(v.is_empty());
+    // `Copy`ではない値は、それぞれ別の値になる
+    let mut rows = Vec::new();
+    rows.resize(2, Vec::from([0, 0]));
+    rows[0][1] = 5;
+    assert_eq!(rows, Vec::from([Vec::from([0, 5]), Vec::from([0, 0])]));
 }
 
 fn sort() {

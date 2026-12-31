@@ -80,9 +80,12 @@ The following methods return another iterator. They do not calculate anything un
 | :----------------- | :------------------------------------------------------------------------------------------------------- |
 | `it.map(f)`        | Each value converted with `f`                                                                            |
 | `it.filter(f)`     | The values for which `f` returns `true`. A reference to the value is passed to `f`                       |
+| `it.filter_map(f)` | The values in the `Some` that `f` returns. The values for which it returns `None` are removed            |
+| `it.flat_map(f)`   | The values of all iterators that `f` returns, one after another                                          |
 | `it.take(n)`       | The first `n` values                                                                                     |
 | `it.take_while(f)` | The values before the first one for which `f` returns `false`. A reference to the value is passed to `f` |
 | `it.skip(n)`       | The values after the first `n` ones                                                                      |
+| `it.skip_while(f)` | The values from the first one for which `f` returns `false`. A reference to the value is passed to `f`   |
 | `it.step_by(n)`    | Every `n`-th value, starting from the first one. It `panic!`s if `n` is `0` or less                      |
 | `it.chain(other)`  | The values of `it`, followed by the values of `other`                                                    |
 | `it.zip(other)`    | Tuples of the values of `it` and `other`, such as `(1, 'a')`. It ends when either of them ends           |
@@ -91,16 +94,18 @@ The following methods return another iterator. They do not calculate anything un
 
 The following methods take the values out, and calculate the result.
 
-| Method                   | Returns                                                                                                                                      |
-| :----------------------- | :------------------------------------------------------------------------------------------------------------------------------------------- |
-| `it.collect()`           | A `Vec` that contains all values                                                                                                             |
-| `it.count()`             | The number of values                                                                                                                         |
-| `it.sum()`               | The sum of all values. The type of the values must implement [`Add`](standard-trait.md#operators) and [`Default`](standard-trait.md#default) |
-| `it.min()`, `it.max()`   | The smallest and the largest value, as an [`Option`](option-result.md)                                                                       |
-| `it.fold(init, f)`       | The result of starting from `init`, and repeating `result = f(result, value)`                                                                |
-| `it.any(f)`, `it.all(f)` | Whether `f` returns `true` for any value, or for all values                                                                                  |
-| `it.find(f)`             | The first value for which `f` returns `true`, as an `Option`. A reference to the value is passed to `f`                                      |
-| `it.position(f)`         | The number of the first value for which `f` returns `true`, starting from `0`, as an `Option`                                              |
+| Method                                 | Returns                                                                                                                                      |
+| :------------------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------- |
+| `it.collect()`                         | A `Vec` that contains all values                                                                                                             |
+| `it.count()`                           | The number of values                                                                                                                         |
+| `it.sum()`                             | The sum of all values. The type of the values must implement [`Add`](standard-trait.md#operators) and [`Default`](standard-trait.md#default) |
+| `it.min()`, `it.max()`                 | The smallest and the largest value, as an [`Option`](option-result.md)                                                                       |
+| `it.min_by_key(f)`, `it.max_by_key(f)` | The value for which `f` returns the smallest or the largest result, as an `Option`. A reference to the value is passed to `f`                |
+| `it.partition(f)`                      | A tuple of two `Vec`s: the values for which `f` returns `true`, and the others. A reference to the value is passed to `f`                    |
+| `it.fold(init, f)`                     | The result of starting from `init`, and repeating `result = f(result, value)`                                                                |
+| `it.any(f)`, `it.all(f)`               | Whether `f` returns `true` for any value, or for all values                                                                                  |
+| `it.find(f)`                           | The first value for which `f` returns `true`, as an `Option`. A reference to the value is passed to `f`                                      |
+| `it.position(f)`                       | The number of the first value for which `f` returns `true`, starting from `0`, as an `Option`                                                |
 
 ```rust
 fn show<I: Iterator<Item = i32>>(items: I) {
@@ -119,6 +124,10 @@ fn main() {
     println!((1..<=5).any(|x| x == 3)); // True
     println!((1..<=5).find(|x| *x * *x > 10).unwrap()); // 4
     println!((1..<1).max().is_none()); // True
+
+    let words = Vec::from(["3", "apple", "14"]);
+    println!(words.iter().max_by_key(|word| word.len()).unwrap()); // apple
+    println!(words.iter().filter_map(|word| word.parse::<i32>().ok()).sum()); // 17
 }
 ```
 
@@ -164,6 +173,32 @@ fn main() {
     println!(range.count()); // 2
 }
 ```
+
+## Using your own types in for
+
+If a type has the method `iter`, you can write a reference to its value after `in` of [`for`](control.md#for). `for card in &deck` is the same as `for card in deck.iter()`.
+
+```rust
+use std::slice::Iter;
+
+struct Card { name: string }
+struct Deck { cards: Vec<Card> }
+
+impl Deck {
+    fn iter(&self) -> Iter<Card> { self.cards.iter() }
+}
+
+fn main() {
+    let deck = Deck { cards: Vec::from([Card { name: "A" }, Card { name: "K" }]) };
+    for card in &deck {
+        println!(card.name); // A K
+    }
+}
+```
+
+- `iter` receives only `&self`, and returns an iterator. You do not need to implement a trait.
+- Without `&`, `for card in deck` is the same as `for card in deck.into_iter()`. The method `into_iter(self)` can move the elements out of the value.
+- `iter()` of a `Vec` returns `Iter<T>` in [`std::slice`](../std/slice.html), or `IntoIter<T>` in [`std::vec`](../std/vec.html) if the elements are `Copy`.
 
 ## Receiving iterators in functions
 

@@ -31,6 +31,33 @@ pub fn is_block(name: &str) -> bool {
     name.starts_with('{')
 }
 
+/// `text`の中にある、`block_name`で付けた名前を、関数の名前にする。e.g. `crate::{main:0}::S` -> `crate::main::S`
+pub fn show_block_names(text: &str) -> String {
+    let function = |name: &str| {
+        let (function, n) = name.rsplit_once(':')?;
+        n.parse::<usize>().is_ok().then(|| function.to_string())
+    };
+    let mut result = String::new();
+    let mut rest = text;
+    while let Some((before, name, after)) = rest.split_once('{').and_then(|(before, rest)| {
+        let (name, after) = rest.split_once('}')?;
+        Some((before, name, after))
+    }) {
+        result += before;
+        result += &function(name).unwrap_or_else(|| format!("{{{name}}}"));
+        rest = after;
+    }
+    result + rest
+}
+
+/// `path`がブロックの場合は、そのブロックがある関数を書いたモジュール。それ以外の場合は、`path`そのもの
+pub fn enclosing_module(path: &[String]) -> &[String] {
+    let blocks = (path.iter().rev())
+        .take_while(|name| is_block(name))
+        .count();
+    &path[..path.len() - blocks]
+}
+
 pub type Module<'a> = Rc<RefCell<NameSpace<'a>>>;
 
 /// 公開範囲。名前を使えるモジュールで、その中にあるモジュールでも使える

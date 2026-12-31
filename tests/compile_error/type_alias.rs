@@ -63,14 +63,6 @@ fn declaration() {
         "#[derive(Clone)] type A = i32;",
         &["`derive` can be used only for the structs and the enums"],
     );
-    check(
-        "fn main() { type A = i32; }",
-        &[
-            "`type` cannot be used in a function",
-            "test.ad:1:13\n",
-            "help: move it out of the function",
-        ],
-    );
 }
 
 /// 使っていない別名も調べる

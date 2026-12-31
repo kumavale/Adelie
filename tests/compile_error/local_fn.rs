@@ -1,6 +1,6 @@
 use super::check;
 
-const VARIABLE: &str = "a function cannot use the variables of the function outside of it";
+const VARIABLE: &str = "an item in a function cannot use the variables of the function";
 
 #[test]
 fn outer_variable() {
@@ -40,7 +40,7 @@ fn outer_generics() {
         &[
             "cannot find struct, variant or union type `T` in this scope",
             "test.ad:1:25\n",
-            "a function cannot use the generic parameters of the function outside of it: declare `T` again",
+            "an item in a function cannot use the generic parameters of the function: declare `T` again",
             "due to 1 previous error",
         ],
     );
@@ -100,37 +100,6 @@ fn body() {
 }
 
 #[test]
-fn unsupported_items() {
-    for item in [
-        "struct S { x: i32 }",
-        "enum E { A, B }",
-        "trait T { fn f(&self); }",
-        "impl S { fn f(&self) {} }",
-        "mod m { fn f() {} }",
-        "extern { struct S {} }",
-    ] {
-        let keyword = item.split(' ').next().unwrap();
-        check(
-            &format!("fn main() {{ {item} }}"),
-            &[
-                &format!("`{keyword}` cannot be used in a function"),
-                "test.ad:1:13\n",
-                "move it out of the function",
-                "due to 1 previous error",
-            ],
-        );
-    }
-    check(
-        "fn main() { pub fn f() {} f(); }",
-        &[
-            "`pub` cannot be used in a function",
-            "test.ad:1:13\n",
-            "due to 1 previous error",
-        ],
-    );
-}
-
-#[test]
 fn incomplete() {
     for source in [
         "fn main() { fn }",
@@ -138,8 +107,6 @@ fn incomplete() {
         "fn main() { fn f( }",
         "fn main() { fn f() }",
         "fn main() { fn f() { }",
-        "fn main() { struct }",
-        "fn main() { pub }",
     ] {
         check(source, &["test.ad:1:"]);
     }

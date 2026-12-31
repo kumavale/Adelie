@@ -191,6 +191,42 @@ fn main() {
 }
 ```
 
+## Types in functions
+
+`struct`, `enum`, `trait`, `impl`, `type` and `const` can also be written in a function, in the same way as functions. This is useful for a type that is used only in one function.
+
+```rust
+fn main() {
+    let mut stats = Stats { count: 0, total: 0 };
+    for score in [70, 85, 91] {
+        stats.add(score);
+    }
+    println!(stats.average()); // 82
+
+    struct Stats {
+        count: i32,
+        total: i32,
+    }
+
+    impl Stats {
+        fn add(&mut self, score: i32) {
+            self.count += 1;
+            self.total += score;
+        }
+
+        fn average(&self) -> i32 {
+            self.total / self.count
+        }
+    }
+}
+```
+
+- The names can be used only in the block where they are written, so `pub` is not written for them.
+- If there is a type with the same name outside of the function, the one in the function is used.
+- They cannot use the variables and the generic parameters of the function, or `Self` of the `impl` that contains it.
+- An `impl` applies to the type itself, so what it adds to a type outside of the function can be used outside of the function too.
+- `mod`, `extern` and the functions with `#[test]` cannot be written in a function.
+
 ## Functions as values
 
 Functions can be stored in variables and passed to other functions. See [Closures](closure.md) for the details.

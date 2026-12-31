@@ -32,20 +32,49 @@ const OTHER_TYPES: &[(&[&str], &str)] = &[
     (&["List"], "Vec"),
 ];
 
-/// 他の言語のメソッドやプロパティの名前と、同じ意味のメソッド
-const OTHER_METHODS: &[(&[&str], &str)] = &[
-    (&["length", "size", "count", "Length", "Count"], "len"),
-    (&["add", "append", "push_back"], "push"),
-    (&["substring", "substr"], "get"),
-    (&["index_of", "indexOf"], "find"),
-    (&["index_of", "indexOf"], "position"),
-    (&["includes"], "contains"),
-    (&["to_upper", "upper"], "to_uppercase"),
-    (&["to_lower", "lower"], "to_lowercase"),
-    (&["Select"], "map"),
-    (&["Where"], "filter"),
-    (&["reduce", "Aggregate"], "fold"),
+/// 他の言語の関数の名前と、代わりの書き方
+const OTHER_FUNCTIONS: &[(&[&str], &str)] = &[
+    (
+        &["len", "length", "strlen", "sizeof"],
+        "call the method of the value: `x.len()`",
+    ),
+    (
+        &["str", "repr"],
+        "write `x.to_string()`, or `format!(\"{x:?}\")` for any type",
+    ),
+    (
+        &["int"],
+        "write `x as i32` for a number, or `x.parse::<i32>()` for a string",
+    ),
+    (
+        &["float", "double"],
+        "write `x as f64` for a number, or `x.parse::<f64>()` for a string",
+    ),
+    (
+        &["printf", "puts", "echo"],
+        "use `println!(..)` to print a line",
+    ),
+    (
+        &["range"],
+        "write `0..<n` for a range, or import `std::random::range` for a random number",
+    ),
+    (&["input", "gets", "scanf"], "use `read_line!()`"),
 ];
+
+/// 他の言語の関数`name`の代わりの書き方
+fn other_function(name: &str) -> Option<String> {
+    // 数値のメソッドと同じ名前のもの
+    let args = match name {
+        "abs" | "ceil" | "floor" | "round" | "sqrt" => Some(""),
+        "max" | "min" | "pow" => Some("y"),
+        _ => None,
+    };
+    if let Some(args) = args {
+        return Some(format!("call the method of the value: `x.{name}({args})`"));
+    }
+    let (_, help) = (OTHER_FUNCTIONS.iter()).find(|(names, _)| names.contains(&name))?;
+    Some(help.to_string())
+}
 
 /// 似ている名前を探す回数の上限。全ての名前と比べるので、誤りがとても多いプログラムでは、時間がかかりすぎる
 const MAX_SEARCHES: usize = 100;
@@ -54,18 +83,23 @@ const BUILTIN_TYPES: [&str; 13] = [
     "i8", "i16", "i32", "i64", "u8", "u16", "u32", "u64", "f32", "f64", "bool", "char", "string",
 ];
 
+/// 他の言語の型の名前と、同じ意味の型
+pub fn other_type(name: &str) -> Option<&'static str> {
+    let mut types = OTHER_TYPES.iter();
+    let (_, ty) = types.find(|(names, _)| names.contains(&name))?;
+    Some(ty)
+}
+
 /// 他の言語の型の名前から始まる`segments`の代わりに使う型
 pub(super) fn suggest_type(segments: &[String]) -> Option<String> {
     let name = segments[0].as_str();
-    let (_, ty) = OTHER_TYPES
-        .iter()
-        .find(|(names, _)| names.contains(&name))?;
+    let ty = other_type(name)?;
     if let [_, function] = segments {
         // .NETの関数の名前は、大文字から始まる
         if !function.starts_with(|c: char| c.is_ascii_lowercase()) {
             return None;
         }
-        if *ty == "string" && matches!(function.as_str(), "from" | "new") {
+        if ty == "string" && matches!(function.as_str(), "from" | "new") {
             return Some("write only the literal: the type of `\"a\"` is `string`".to_string());
         }
     }
@@ -423,6 +457,14 @@ impl<'a> Program<'a> {
         if matches!(name, "True" | "False") {
             return Some(format!("write `{}`", name.to_lowercase()));
         }
+        if usage == NameUse::Call
+            && let Some(help) = other_function(name)
+        {
+            return Some(help);
+        }
+        if matches!(name, "console" | "Console") {
+            return Some("use `println!(..)` to print a line".to_string());
+        }
         let tables = self.symbol_tables.borrow();
         let receiver = (tables.iter().rev()).find_map(|table| {
             let table = table.borrow();
@@ -440,34 +482,6 @@ impl<'a> Program<'a> {
         }
         self.find_field(&receiver, name)?;
         Some(format!("to use the field, write `self.{name}`"))
-    }
-
-    /// `ty`型の値で呼び出せるメソッド`name`の書き方。e.g. `len()`、`push(..)`
-    fn shown_call(&self, ty: &Type, name: &str, scope: &[String]) -> Option<String> {
-        let is_builtin = match ty {
-            Type::Vec(_) => all_vec_methods().any(|method| method == name),
-            Type::Array(..) => matches!(name, "len" | "iter" | "into_iter" | "get"),
-            _ => false,
-        };
-        let has_args = if is_builtin {
-            !matches!(name, "len" | "pop" | "clear" | "iter" | "into_iter")
-        } else {
-            let methods = self.find_methods(&RRType::new(ty.clone()), name, scope);
-            let methods = methods.ok().filter(|methods| !methods.is_empty())?;
-            if !self.is_method_visible(ty, name) {
-                return None;
-            }
-            methods.iter().all(|func| !func.params.is_empty())
-        };
-        Some(format!("{name}({})", if has_args { ".." } else { "" }))
-    }
-
-    /// `ty`型のメソッドを、他の言語での名前`name`で呼び出した場合の直し方
-    pub fn suggest_other_method(&self, ty: &Type, name: &str, scope: &[String]) -> Option<String> {
-        let others = OTHER_METHODS.iter();
-        let mut others = others.filter(|(names, _)| names.contains(&name));
-        let call = others.find_map(|(_, method)| self.shown_call(ty, method, scope))?;
-        Some(format!("use `{call}` instead"))
     }
 
     /// `ty`型の値にない、`value.name`か`value.name(..)`の直し方
@@ -489,9 +503,6 @@ impl<'a> Program<'a> {
         };
         if let Some(help) = find_other(name) {
             return Some(help);
-        }
-        if *ty == Type::String && matches!(name, "push" | "push_str" | "append") {
-            return Some("a string cannot be changed, so use `+=` to add to it".to_string());
         }
         let find = |method: &str| {
             let methods = self.find_methods(&RRType::new(ty.clone()), method, scope);
@@ -537,8 +548,7 @@ impl<'a> Program<'a> {
             .find_map(|source| {
                 let mut names = self.type_names(ty, source);
                 if source == Source::Program {
-                    let others = OTHER_METHODS.iter().flat_map(|(names, _)| *names);
-                    names.extend(others.map(|name| name.to_string()));
+                    names.extend(Self::other_method_names());
                 }
                 similar(name, &names).into_iter().find_map(suggest)
             })

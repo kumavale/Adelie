@@ -114,15 +114,19 @@ pub(super) fn gen_il_if(
     let else_label = format!("IL_else{seq}");
     let end_label = format!("IL_end{seq}");
     p.push_il(Inst::Brfalse(else_label.clone()));
+    let then_token = then.result_token();
     let common = els
         .as_deref()
         .and_then(|els| common_type(p, result, [els, &then]));
     let then_type = gen_il_branch(then, p, common.as_ref())?;
     p.push_il(Inst::Br(end_label.clone()));
     p.push_il_label(&else_label);
-    let els = els.map(|els| (els.token, gen_il_branch(*els, p, common.as_ref())));
+    let els = els.map(|els| {
+        let tokens = (els.token, els.result_token());
+        (tokens, gen_il_branch(*els, p, common.as_ref()))
+    });
     p.push_il_label(&end_label);
-    let Some((els_token, els_type)) = els else {
+    let Some(((els_token, els_result), els_type)) = els else {
         if then_type.get_type().has_value() {
             missing_else(p.at(token), &then_type.get_type());
             return Err(());
@@ -130,10 +134,35 @@ pub(super) fn gen_il_if(
         return Ok(RRType::new(Type::Unit));
     };
     let (then_type, els_type) = (then_type.get_type(), els_type?.get_type());
-    then_type
-        .unify(&els_type)
-        .map(RRType::new)
-        .ok_or_else(|| mismatched_types(p.at(els_token), &then_type, &els_type))
+    if let Some(ty) = then_type.unify(&els_type) {
+        if ty == Type::Unit {
+            // 両方の値を捨てた場合は、`if`の値も捨てたことにする
+            let mut discarded = p.discarded.borrow_mut();
+            let types = [then_token, els_result].map(|token| discarded.get(&token.as_ptr()));
+            if let [Some(then), Some(els)] = types
+                && let Some(ty) = then.unify(els)
+            {
+                discarded.insert(token.as_ptr(), ty);
+            }
+        }
+        return Ok(RRType::new(ty));
+    }
+    let at = p.at(els_token);
+    mismatched_types(at, &then_type, &els_type);
+    if is_discarded(p, then_token, &els_type) || is_discarded(p, els_result, &then_type) {
+        at.help(REMOVE_SEMICOLON);
+    }
+    Err(())
+}
+
+/// `;`で捨てた値が必要だった場合の、直し方
+pub(super) const REMOVE_SEMICOLON: &str = "remove the `;` at the end of the block to use the value";
+
+/// `token`の文が、`expect`型の場所に入れられる値を、`;`で捨てたか
+pub(super) fn is_discarded(p: &Program, token: &[Token], expect: &Type) -> bool {
+    let discarded = p.discarded.borrow();
+    (discarded.get(&token.as_ptr()))
+        .is_some_and(|ty| expect.accepts_erased(ty) || expect.may_equal(ty))
 }
 
 pub(super) fn gen_il_match(
@@ -156,6 +185,8 @@ pub(super) fn gen_il_match(
     let seq = label_seq();
     let end_label = format!("IL_end{seq}");
     let mut result = Type::Never;
+    // 前の分岐の値
+    let mut results = vec![];
     let else_arm = kind.is_if_let_with_else().then(|| arms.len() - 1);
     let common = common_type(p, common, arms.iter().map(|arm| &arm.body));
     for (
@@ -179,7 +210,7 @@ pub(super) fn gen_il_match(
             gen_il_pattern(p, &pattern, &matched, &next_label, true)?;
             own_pattern(p, &pattern, &matched, &source)?;
         }
-        let body_token = body.token;
+        let (body_token, body_result) = (body.token, body.result_token());
         let arm_ty = gen_il_branch(body, p, common.as_ref())?.get_type();
         leave_scope(p);
         p.push_il(Inst::Br(end_label.clone()));
@@ -188,9 +219,16 @@ pub(super) fn gen_il_match(
             missing_else(p.at(token), &result);
             return Err(());
         }
-        result = result
-            .unify(&arm_ty)
-            .ok_or_else(|| mismatched_types(p.at(body_token), &result, &arm_ty))?;
+        result = result.unify(&arm_ty).ok_or_else(|| {
+            mismatched_types(p.at(body_token), &result, &arm_ty);
+            let mut results = results.iter().copied();
+            if is_discarded(p, body_result, &result)
+                || results.any(|token| is_discarded(p, token, &arm_ty))
+            {
+                p.at(body_token).help(REMOVE_SEMICOLON);
+            }
+        })?;
+        results.push(body_result);
     }
     // 全ての値に当てはまる分岐があることは、`check_arms`で調べている
     push_il_unreachable(p);
@@ -440,14 +478,41 @@ pub(super) fn gen_il_return(
         gen_il(*expr, p, Access::Value)
     });
     p.stacked.set(stacked);
-    let rettype = rettype?.get_type();
-    let rettype = push_il_result(p, token, &func_retty.get_type(), &rettype);
+    let (expect, actual) = (func_retty.get_type(), rettype?.get_type());
+    let rettype = push_il_result(p, token, &expect, &actual);
+    if !expect.accepts_erased(&actual) {
+        p.at(token)
+            .help_if_none(suggest_return(p, &func_retty, &actual));
+    }
     if p.returns_unit.get() && rettype == Type::Unit {
         push_il_unit(p);
     }
     // 残っている値の後始末は、`finally`で行う
     p.push_il(Inst::Ret);
     Ok(RRType::new(Type::Never))
+}
+
+/// `func_retty`を返す関数で、`actual`型の値を`return`で返せない場合の、直し方
+fn suggest_return(p: &Program, func_retty: &RRType, actual: &Type) -> Option<String> {
+    if *actual == Type::Unit {
+        return Some("write the value to return: `return x;`".to_string());
+    }
+    if !func_retty.is_type(&Type::Unit) {
+        return None;
+    }
+    let is_main = p
+        .main()
+        .is_some_and(|main| main.rettype.is_same(func_retty));
+    Some(if is_main {
+        "`main` cannot return this value, so write only `return;`".to_string()
+    } else {
+        suggest_rettype(actual)
+    })
+}
+
+/// 値を返すのに、`-> i32`などを書いていない関数の、直し方
+pub(super) fn suggest_rettype(actual: &Type) -> String {
+    format!("write the type of the result after the parameters: `-> {actual}`")
 }
 
 /// ループの中から、`label`に移動する
@@ -468,9 +533,11 @@ pub(super) fn gen_il_jump(p: &Program, loop_seq: usize, label: &str) -> Result<R
 }
 
 pub(super) fn gen_il_semi(p: &Program, expr: Node) -> Result<RRType> {
+    let token = expr.token;
     let discarded = Discarded::new(p, &expr);
     let ty = gen_il(expr, p, Access::Value)?;
     if ty.get_type().has_value() {
+        (p.discarded.borrow_mut()).insert(token.as_ptr(), ty.get_type());
         discarded.check(p, &ty.get_type());
         push_il_discard(p, &ty.get_type());
     }

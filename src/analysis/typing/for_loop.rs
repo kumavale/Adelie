@@ -3,24 +3,32 @@
 use crate::analysis::typing::infer::{
     check_known, infer_assoc_types, push_projection, type_inference_both,
 };
+use crate::analysis::typing::method::{find_iter, typing_iter_call};
 use crate::analysis::typing::pattern::typing_pattern;
 use crate::analysis::typing::value::range_callee;
 use crate::analysis::typing::{declare_matched, declare_temporary, typing};
 use crate::error::{Code, Result, report_error};
 use crate::program::Program;
 use crate::program::callee::Callee;
+use crate::program::member::ITER;
 use crate::program::object::SymbolTable;
 use crate::program::traits::StdTrait;
 use crate::program::traits::search::Unsatisfied;
 use crate::program::types::{Numeric, RRType, RefKind, Type};
 use crate::standard::is_std;
-use crate::syntax::ast::{Access, Node, NodeKind};
+use crate::syntax::ast::{Access, IterCall, Node, NodeKind};
 use crate::syntax::pattern::{Arm, PatternKind};
 use crate::syntax::token::Token;
 use std::cell::RefCell;
 
-pub fn typing_for(st: &RefCell<SymbolTable>, p: &Program, iter: Node, arm: Arm) -> Result<RRType> {
-    let (ty, is_address) = typing_iter(st, p, iter)?;
+pub fn typing_for(
+    st: &RefCell<SymbolTable>,
+    p: &Program,
+    iter: Node,
+    call: &IterCall,
+    arm: Arm,
+) -> Result<RRType> {
+    let (ty, is_address) = typing_iter(st, p, iter, call)?;
     st.borrow_mut().enter_scope();
     typing_pattern(p, st, &arm.pattern, &ty, None)?;
     if let PatternKind::Variable(obj) = &arm.pattern.kind
@@ -38,10 +46,15 @@ pub fn typing_for(st: &RefCell<SymbolTable>, p: &Program, iter: Node, arm: Arm) 
 }
 
 /// 繰り返す値の型検査。1回ごとの値の型と、値の代わりに参照先のアドレスを使うか(`Object::is_address`)を返す
-fn typing_iter(st: &RefCell<SymbolTable>, p: &Program, iter: Node) -> Result<(RRType, bool)> {
+fn typing_iter(
+    st: &RefCell<SymbolTable>,
+    p: &Program,
+    iter: Node,
+    call: &IterCall,
+) -> Result<(RRType, bool)> {
     let declare = |ty: &RRType| declare_temporary(st, p.next_temporary(), ty);
-    let index_ty = RRType::new(Type::Numeric(Numeric::I32));
     let token = iter.token;
+    let is_place = iter.place_test();
     let ty = if let NodeKind::Range {
         begin,
         end,
@@ -67,8 +80,44 @@ fn typing_iter(st: &RefCell<SymbolTable>, p: &Program, iter: Node) -> Result<(RR
     } else {
         typing(iter, st, p, Access::Value)?
     };
+    if let Some(item) = typing_items(token, st, p, ty.clone())? {
+        return Ok(item);
+    }
+    let result = typing_iter_call(token, st, p, &ty, is_place(), call)?;
+    let Some(result) = result else {
+        report_iter(p, token, &ty.get_type(), &call.scope);
+        return Err(());
+    };
+    if let Some(item) = typing_items(token, st, p, result.clone())? {
+        return Ok(item);
+    }
+    let name = call.callee.borrow().as_ref().unwrap().name.clone();
+    report_error(
+        p.at(token),
+        Code::NotIterable,
+        &format!(
+            "cannot iterate over a value of type `{}`, because its method `{name}` returns `{}`",
+            ty.get_type(),
+            result.get_type()
+        ),
+    );
+    p.at(token).help(&format!(
+        "return a value that implements `Iterator` from `{name}`"
+    ));
+    Err(())
+}
+
+/// `ty`型の値を繰り返す場合の、`typing_iter`の結果。そのままでは繰り返せない型の場合は`None`
+fn typing_items(
+    token: &[Token],
+    st: &RefCell<SymbolTable>,
+    p: &Program,
+    ty: RRType,
+) -> Result<Option<(RRType, bool)>> {
+    let declare = |ty: &RRType| declare_temporary(st, p.next_temporary(), ty);
+    let index_ty = RRType::new(Type::Numeric(Numeric::I32));
     let item_ty = match ty.get_type().auto_deref() {
-        Type::Never => return Ok((ty, false)),
+        Type::Never => return Ok(Some((ty, false))),
         Type::Vec(item_ty) | Type::Array(item_ty, _) => match ty.get_type().ref_kind() {
             Some(kind) => RRType::new(Type::Ptr(kind, item_ty)),
             None => item_ty,
@@ -84,7 +133,7 @@ fn typing_iter(st: &RefCell<SymbolTable>, p: &Program, iter: Node) -> Result<(RR
                 [&ty, &next.result_type(), &item_ty]
                     .into_iter()
                     .for_each(declare);
-                return Ok((item_ty, false));
+                return Ok(Some((item_ty, false)));
             }
             if p.may_implement(&other, &StdTrait::Collection.ty()) {
                 match ty.get_type() {
@@ -100,7 +149,7 @@ fn typing_iter(st: &RefCell<SymbolTable>, p: &Program, iter: Node) -> Result<(RR
                         [&items_ty, &index_ty, &item_ty]
                             .into_iter()
                             .for_each(declare);
-                        return Ok((item_ty, false));
+                        return Ok(Some((item_ty, false)));
                     }
                     Type::Ptr(RefKind::Mut, _) => {}
                     _ => {
@@ -110,7 +159,7 @@ fn typing_iter(st: &RefCell<SymbolTable>, p: &Program, iter: Node) -> Result<(RR
                         [&items_ty, &next.result_type(), &item_ty]
                             .into_iter()
                             .for_each(declare);
-                        return Ok((item_ty, false));
+                        return Ok(Some((item_ty, false)));
                     }
                 }
             }
@@ -118,10 +167,9 @@ fn typing_iter(st: &RefCell<SymbolTable>, p: &Program, iter: Node) -> Result<(RR
                 let enumeration = enumeration?;
                 declare(&enumeration.start.rettype);
                 declare(&enumeration.item_ty());
-                return Ok((enumeration.item_ty(), false));
+                return Ok(Some((enumeration.item_ty(), false)));
             }
-            report_iter(p, token, &ty.get_type());
-            return Err(());
+            return Ok(None);
         }
     };
     let is_address = ty.get_type().ref_kind() == Some(RefKind::Shared);
@@ -129,7 +177,7 @@ fn typing_iter(st: &RefCell<SymbolTable>, p: &Program, iter: Node) -> Result<(RR
     declare(&index_ty);
 
     declare_matched(st, p.next_temporary(), &item_ty, is_address);
-    Ok((item_ty, is_address))
+    Ok(Some((item_ty, is_address)))
 }
 
 /// `Iterator`を実装している`ty`型の`next`
@@ -206,8 +254,8 @@ impl Enumeration {
     }
 }
 
-/// `for`で繰り返せない値を報告する
-pub fn report_iter(p: &Program, token: &[Token], ty: &Type) {
+/// `for`で繰り返せない値を報告する。`scope`は、`for`を書いたモジュール
+pub fn report_iter(p: &Program, token: &[Token], ty: &Type, scope: &[String]) {
     report_error(
         p.at(token),
         Code::NotIterable,
@@ -219,6 +267,7 @@ pub fn report_iter(p: &Program, token: &[Token], ty: &Type) {
             && p.library()
                 .is_ok_and(|library| library.is_untyped_enumerable(ty))
     };
+    let has_method = |ty: &Type, ident| find_iter(p, &RRType::new(ty.clone()), ident, scope);
     let help = match ty.clone().auto_deref() {
         Type::Numeric(_) => {
             let end = if let [token] = token { token.kind.to_string() } else { "n".to_string() };
@@ -229,15 +278,29 @@ pub fn report_iter(p: &Program, token: &[Token], ty: &Type) {
         inner if matches!(ty, Type::Ptr(RefKind::Mut, _)) && p.implements(&inner, StdTrait::Collection) => {
             "use `&` instead of `&mut`. To change the values, use the methods such as `modify`".to_string()
         }
+        inner if matches!(ty, Type::Ptr(RefKind::Mut, _)) && has_method(&inner, ITER) => {
+            "use `&` instead of `&mut` to call the method `iter`".to_string()
+        }
+        inner if !matches!(ty, Type::Ptr(..)) && has_method(&inner, ITER) => {
+            "write `&` before the value to call the method `iter`".to_string()
+        }
         inner if matches!(ty, Type::Ptr(..)) && p.check_implemented(&inner, &of_trait).is_ok() => {
             "iterate over the value instead of the reference to it, or use `while let Some(x) = value.next()`".to_string()
         }
         ty if is_untyped(&ty) => {
             "the type of its items is unknown. Specify it with `System::Linq::Enumerable::Cast::<T>(..)`".to_string()
         }
-        ty => {
+        inner => {
             let suggest = |causes: Vec<Unsatisfied>| p.suggest_cause(&causes);
-            let help = p.check_implemented(&ty, &of_trait).err().filter(|_| !ty.is_foreign()).and_then(suggest);
+            let causes = p.check_implemented(&inner, &of_trait).err();
+            let help = causes.filter(|_| !inner.is_foreign()).and_then(suggest);
+            // `next`は`&mut self`を受け取るので、`&S`の場合は、`S`に`Iterator`を実装しても繰り返せない
+            let is_ref = matches!(ty, Type::Ptr(..));
+            let needs_iter = is_ref && matches!(inner, Type::Class(..) | Type::Enum(..));
+            let help = help.map(|help| match needs_iter {
+                true => format!("write the method `iter(&self)` of `{inner}` that returns an iterator"),
+                false => help,
+            });
             help.unwrap_or_else(|| {
                 "it must be a range, an array, `Vec`, or a value that implements `Iterator` or `System::Collections::Generic::IEnumerable`".to_string()
             })

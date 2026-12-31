@@ -873,8 +873,8 @@ msgid "A `Result` that is not used is an error, not a warning. To ignore a failu
 msgstr "使わない`Result`は、警告ではなくエラーになります。失敗を無視するには、[`ignore`](option-result.md#使わないresult)を呼び出します。`#[must_use]`はありません。"
 
 #: src/syntax/syntax.md
-msgid "After `in` of [`for`](control.md#for), you can write ranges, arrays, `Vec`, the [other collections](data-types.md#other-collections), types that implement [`Iterator`](iterator.md), and .NET collections. There is no `IntoIterator`."
-msgstr "[`for`](control.md#for)の`in`の後には、範囲、配列、`Vec`、[その他のコレクション](data-types.md#その他のコレクション)、[`Iterator`](iterator.md)を実装した型、.NETのコレクションを書けます。`IntoIterator`はありません。"
+msgid "After `in` of [`for`](control.md#for), you can write ranges, arrays, `Vec`, the [other collections](data-types.md#other-collections), types that implement [`Iterator`](iterator.md), and .NET collections. There is no `IntoIterator`: for the other types, `for x in &value` [calls the method `iter`](iterator.md#using-your-own-types-in-for), and `for x in value` calls `into_iter`."
+msgstr "[`for`](control.md#for)の`in`の後ろには、範囲、配列、`Vec`、[その他のコレクション](data-types.md#その他のコレクション)、[`Iterator`](iterator.md)を実装している型、.NETのコレクションを書けます。`IntoIterator`はありません。それ以外の型の場合は、`for x in &value`は[メソッド`iter`を呼び出し](iterator.md#自分で定義した型をforで使う)、`for x in value`は`into_iter`を呼び出します。"
 
 #: src/syntax/syntax.md
 msgid "[`v.iter()`](iterator.md#arrays-and-vec), `v.get(0)` and so on copy the elements if their type is `Copy`. For the other types, they return references, as in Rust."
@@ -905,8 +905,8 @@ msgid "There is no `<S as A>::name()`. If several traits have functions with the
 msgstr "`<S as A>::name()`という書き方はありません。複数のトレイトに同じ名前の関数がある場合は、`A::show(&value)`と書くか、[型引数のある関数](trait.md#同じ名前の関数)を書きます。"
 
 #: src/syntax/syntax.md
-msgid "[Type aliases](data-types.md#type-aliases) cannot be declared in functions, and `impl` cannot be written for them."
-msgstr "[型の別名](data-types.md#型の別名)は、関数の中には宣言できません。別名に対して`impl`を書くこともできません。"
+msgid "`impl` cannot be written for [type aliases](data-types.md#type-aliases)."
+msgstr "[型の別名](data-types.md#型の別名)に`impl`は書けません。"
 
 #: src/syntax/syntax.md
 msgid "[`#[test]`](test.md) can also be written for a module, instead of `#[cfg(test)]`. `#[test(panics = \"..\")]` is used instead of `#[should_panic]`."
@@ -2671,6 +2671,14 @@ msgid "The values of [`HashMap` and so on](data-types.md#other-collections), in 
 msgstr "[`HashMap`など](data-types.md#その他のコレクション)の値。`Vec`と同じように使える"
 
 #: src/syntax/control.md
+msgid "`&deck`, `deck`"
+msgstr "`&deck`、`deck`"
+
+#: src/syntax/control.md
+msgid "The values of the iterator that [`deck.iter()` or `deck.into_iter()`](iterator.md#using-your-own-types-in-for) returns"
+msgstr "[`deck.iter()`か`deck.into_iter()`](iterator.md#自分で定義した型をforで使う)が返すイテレータの値"
+
+#: src/syntax/control.md
 msgid ".NET collections"
 msgstr ".NETのコレクション"
 
@@ -3065,6 +3073,38 @@ msgstr "外側の関数の変数と型引数は使えません。引数として
 #: src/syntax/dotnet-library.md
 msgid "// 15\n"
 msgstr "// 15\n"
+
+#: src/syntax/function.md
+msgid "Types in functions"
+msgstr "関数の中の型"
+
+#: src/syntax/function.md
+msgid "`struct`, `enum`, `trait`, `impl`, `type` and `const` can also be written in a function, in the same way as functions. This is useful for a type that is used only in one function."
+msgstr "`struct`、`enum`、`trait`、`impl`、`type`、`const`も、関数と同じように、関数の中に書けます。1つの関数だけで使う型を書くときに便利です。"
+
+#: src/syntax/function.md
+msgid "// 82\n"
+msgstr "// 82\n"
+
+#: src/syntax/function.md
+msgid "The names can be used only in the block where they are written, so `pub` is not written for them."
+msgstr "名前は、書いたブロックの中だけで使えるので、`pub`は書きません。"
+
+#: src/syntax/function.md
+msgid "If there is a type with the same name outside of the function, the one in the function is used."
+msgstr "関数の外に同じ名前の型があるときは、関数の中の型を使います。"
+
+#: src/syntax/function.md
+msgid "They cannot use the variables and the generic parameters of the function, or `Self` of the `impl` that contains it."
+msgstr "関数の変数や型引数と、その関数がある`impl`の`Self`は使えません。"
+
+#: src/syntax/function.md
+msgid "An `impl` applies to the type itself, so what it adds to a type outside of the function can be used outside of the function too."
+msgstr "`impl`は型そのものに対するものなので、関数の外の型に追加したものは、関数の外でも使えます。"
+
+#: src/syntax/function.md
+msgid "`mod`, `extern` and the functions with `#[test]` cannot be written in a function."
+msgstr "`mod`、`extern`と、`#[test]`の付いた関数は、関数の中に書けません。"
 
 #: src/syntax/function.md
 #: src/syntax/generics.md
@@ -3964,6 +4004,7 @@ msgstr "// C\n"
 
 #: src/syntax/pattern.md
 #: src/syntax/trait.md
+#: src/syntax/iterator.md
 msgid "\"A\""
 msgstr "\"A\""
 
@@ -4917,6 +4958,7 @@ msgstr "\"banana\""
 
 #: src/syntax/function.md
 #: src/syntax/generics.md
+#: src/syntax/iterator.md
 msgid "\"apple\""
 msgstr "\"apple\""
 
@@ -5263,6 +5305,7 @@ msgid "A value of the type `dyn Shape` can be a value of any type that implement
 msgstr "`dyn Shape`型の値は、`Shape`を実装する、どの型の値にもなれます。元の型は、プログラムを実行する時に決まります。型の違う値を1つの`Vec`に入れたり、いくつかの型のうちの1つを関数から返したりできます。"
 
 #: src/syntax/trait.md
+#: src/syntax/iterator.md
 msgid "// 17\n"
 msgstr "// 17\n"
 
@@ -6462,6 +6505,22 @@ msgid "The values for which `f` returns `true`. A reference to the value is pass
 msgstr "`f`が`true`を返す値。`f`には値の参照を渡す"
 
 #: src/syntax/iterator.md
+msgid "`it.filter_map(f)`"
+msgstr "`it.filter_map(f)`"
+
+#: src/syntax/iterator.md
+msgid "The values in the `Some` that `f` returns. The values for which it returns `None` are removed"
+msgstr "`f`が返した`Some`の中の値。`None`を返した値は取り除く"
+
+#: src/syntax/iterator.md
+msgid "`it.flat_map(f)`"
+msgstr "`it.flat_map(f)`"
+
+#: src/syntax/iterator.md
+msgid "The values of all iterators that `f` returns, one after another"
+msgstr "`f`が返すイテレータの値を、全て順番につなげたもの"
+
+#: src/syntax/iterator.md
 msgid "`it.take(n)`"
 msgstr "`it.take(n)`"
 
@@ -6484,6 +6543,14 @@ msgstr "`it.skip(n)`"
 #: src/syntax/iterator.md
 msgid "The values after the first `n` ones"
 msgstr "最初の`n`個を除いた残り"
+
+#: src/syntax/iterator.md
+msgid "`it.skip_while(f)`"
+msgstr "`it.skip_while(f)`"
+
+#: src/syntax/iterator.md
+msgid "The values from the first one for which `f` returns `false`. A reference to the value is passed to `f`"
+msgstr "`f`が最初に`false`を返す値から後ろ。`f`には値の参照を渡す"
 
 #: src/syntax/iterator.md
 msgid "`it.step_by(n)`"
@@ -6528,6 +6595,14 @@ msgstr "// 0 a 1 b 2 c\n"
 #: src/syntax/iterator.md
 msgid "// 32\n"
 msgstr "// 32\n"
+
+#: src/syntax/iterator.md
+msgid "\"14\""
+msgstr "\"14\""
+
+#: src/syntax/iterator.md
+msgid "// apple\n"
+msgstr "// apple\n"
 
 #: src/syntax/iterator.md
 msgid "`it.rev()`"
@@ -6576,6 +6651,22 @@ msgstr "`it.min()`、`it.max()`"
 #: src/syntax/iterator.md
 msgid "The smallest and the largest value, as an [`Option`](option-result.md)"
 msgstr "最も小さい値と、最も大きい値。[`Option`](option-result.md)で返す"
+
+#: src/syntax/iterator.md
+msgid "`it.min_by_key(f)`, `it.max_by_key(f)`"
+msgstr "`it.min_by_key(f)`、`it.max_by_key(f)`"
+
+#: src/syntax/iterator.md
+msgid "The value for which `f` returns the smallest or the largest result, as an `Option`. A reference to the value is passed to `f`"
+msgstr "`f`の結果が最も小さい値と、最も大きい値。`Option`で返す。`f`には値の参照を渡す"
+
+#: src/syntax/iterator.md
+msgid "`it.partition(f)`"
+msgstr "`it.partition(f)`"
+
+#: src/syntax/iterator.md
+msgid "A tuple of two `Vec`s: the values for which `f` returns `true`, and the others. A reference to the value is passed to `f`"
+msgstr "2つの`Vec`のタプル。`f`が`true`を返す値と、それ以外の値に分ける。`f`には値の参照を渡す"
 
 #: src/syntax/iterator.md
 msgid "`it.fold(init, f)`"
@@ -6662,6 +6753,34 @@ msgid "`for` moves the iterator. To take some values out and use the rest later,
 msgstr "`for`は、イテレータを移動します。途中まで取り出して、残りを後で使う場合は、`while let`で`next`を呼び出します。"
 
 #: src/syntax/iterator.md
+msgid "Using your own types in for"
+msgstr "自分で定義した型をforで使う"
+
+#: src/syntax/iterator.md
+msgid "If a type has the method `iter`, you can write a reference to its value after `in` of [`for`](control.md#for). `for card in &deck` is the same as `for card in deck.iter()`."
+msgstr "メソッド`iter`がある型は、その値への参照を、[`for`](control.md#for)の`in`の後ろに書けます。`for card in &deck`は、`for card in deck.iter()`と同じ意味です。"
+
+#: src/syntax/iterator.md
+msgid "\"K\""
+msgstr "\"K\""
+
+#: src/syntax/iterator.md
+msgid "// A K\n"
+msgstr "// A K\n"
+
+#: src/syntax/iterator.md
+msgid "`iter` receives only `&self`, and returns an iterator. You do not need to implement a trait."
+msgstr "`iter`は、`&self`だけを受け取り、イテレータを返します。トレイトを実装する必要はありません。"
+
+#: src/syntax/iterator.md
+msgid "Without `&`, `for card in deck` is the same as `for card in deck.into_iter()`. The method `into_iter(self)` can move the elements out of the value."
+msgstr "`&`を付けない`for card in deck`は、`for card in deck.into_iter()`と同じ意味です。メソッド`into_iter(self)`では、要素を値の外に移動できます。"
+
+#: src/syntax/iterator.md
+msgid "`iter()` of a `Vec` returns `Iter<T>` in [`std::slice`](../std/slice.html), or `IntoIter<T>` in [`std::vec`](../std/vec.html) if the elements are `Copy`."
+msgstr "`Vec`の`iter()`は、[`std::slice`](../std/slice.html)の`Iter<T>`を返します。要素が`Copy`の場合は、[`std::vec`](../std/vec.html)の`IntoIter<T>`を返します。"
+
+#: src/syntax/iterator.md
 msgid "Receiving iterators in functions"
 msgstr "関数で受け取る"
 
@@ -6700,6 +6819,7 @@ msgid "// 12\n"
 msgstr "// 12\n"
 
 #: src/syntax/pattern.md
+#: src/syntax/iterator.md
 #: src/sample/calculator.md
 msgid "\"3\""
 msgstr "\"3\""

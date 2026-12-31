@@ -11,6 +11,7 @@
 //! `extern`に書いた名前空間と型の中で見つからない名前も、同じ名前の.NETのものから探す
 
 pub mod named_type;
+mod other_method;
 mod resolver;
 pub mod suggest;
 
@@ -355,12 +356,12 @@ impl<'a> Program<'a> {
             let help = match kind {
                 _ if !is_missing => None,
                 NameKind::Value if path.is_outer => Some(
-                    "a function cannot use the variables of the function outside of it: \
+                    "an item in a function cannot use the variables of the function: \
                      pass the value as an argument, or use a closure"
                         .to_string(),
                 ),
                 NameKind::Type if path.is_outer => Some(format!(
-                    "a function cannot use the generic parameters of the function outside of it: \
+                    "an item in a function cannot use the generic parameters of the function: \
                      declare `{}` again",
                     path.segments[0]
                 )),

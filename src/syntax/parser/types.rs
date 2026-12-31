@@ -538,6 +538,7 @@ impl<'a> Parser<'a> {
                 Code::MisplacedItem,
                 "`Self` is only available in impls",
             );
+            self.prev().help("write the name of the type instead");
         }
         self.current_impl.as_ref()
     }

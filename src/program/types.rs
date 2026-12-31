@@ -1227,6 +1227,30 @@ impl Numeric {
         }
     }
 
+    /// 全ての値が、`other`型の範囲に入るか
+    pub fn fits_in(self, other: Numeric) -> bool {
+        let (from, to) = (self.shape(), other.shape());
+        match (from.0, to.0) {
+            (true, false) => false,
+            (false, true) => from.1 < to.1,
+            _ => from.1 <= to.1,
+        }
+    }
+
+    /// 符号があるかと、ビット数
+    fn shape(self) -> (bool, u32) {
+        match self {
+            Numeric::I8 => (true, 8),
+            Numeric::I16 => (true, 16),
+            Numeric::Integer | Numeric::I32 => (true, 32),
+            Numeric::I64 => (true, 64),
+            Numeric::U8 => (false, 8),
+            Numeric::U16 => (false, 16),
+            Numeric::U32 => (false, 32),
+            Numeric::U64 => (false, 64),
+        }
+    }
+
     pub fn from_name(name: &str) -> Option<Numeric> {
         Self::ALL.into_iter().find(|ty| ty.name() == name)
     }

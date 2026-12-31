@@ -92,6 +92,7 @@ e2e_tests! {
     generics,
     if_let,
     implicitret,
+    iterable,
     iterator,
     iterator_methods,
     json,
@@ -108,6 +109,7 @@ e2e_tests! {
     linear,
     list_pattern,
     local_fn,
+    local_item,
     loop_control,
     r#match,
     method,
@@ -161,6 +163,7 @@ e2e_tests! {
     vec_method,
     #[cfg_attr(not(windows), ignore = "Windows Forms is only available on Windows")]
     windows_forms,
+    word_names,
 }
 
 /// `box`などの予約語は`r#box`と書く必要があるので、`r#`を取り除く
@@ -1444,6 +1447,12 @@ fn panic_messages_of_unwrap() {
         "let n = -1;\n    \"a\".repeat(n);",
         "the count must not be negative: -1",
         "3:9",
+    );
+    check_panic_at(
+        "panic_resize",
+        "let mut v = Vec::from([1]);\n    v.resize(v.len() - 2, 0);",
+        "the length must not be negative: -1",
+        "3:7",
     );
     check_panic_at(
         "panic_to_digit",

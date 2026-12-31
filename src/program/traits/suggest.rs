@@ -4,6 +4,8 @@ use crate::error::list;
 use crate::program::Program;
 use crate::program::class::ClassKind;
 use crate::program::krate::{describe_library, is_same_crate};
+use crate::program::member::ITER;
+use crate::program::namespace::is_block;
 use crate::program::traits::search::{Reason, Unsatisfied};
 use crate::program::traits::{StdTrait, TraitDef};
 use crate::program::types::{RRType, Type};
@@ -24,6 +26,12 @@ impl<'a> Program<'a> {
             .hidden
             .first()
         {
+            if tr.path.last().is_some_and(|name| is_block(name)) {
+                return Some(format!(
+                    "it is a function of the trait `{}`, which can be used only in the block where it is written",
+                    tr.name
+                ));
+            }
             let Some(path) = self.import_path(&tr.path, &tr.name, scope) else {
                 return Some(format!(
                     "it is a function of the trait `{}`, but {} is not written in `adelie.toml`",
@@ -144,6 +152,12 @@ impl<'a> Program<'a> {
         (!types.is_empty()).then(|| list(&types, "and"))
     }
 
+    /// 値を順番に取り出すための、`iter`というメソッドがあるか
+    fn has_iter(&self, ty: &Type) -> bool {
+        let methods = self.find_methods(&RRType::new(ty.clone()), ITER, &[]);
+        methods.is_ok_and(|methods| !methods.is_empty())
+    }
+
     /// `ty`型で`of_trait`を使えるようにする方法
     pub fn suggest_impl(&self, ty: &Type, of_trait: &Type) -> Option<String> {
         if let Some(types) = self.types_of_private(of_trait) {
@@ -162,6 +176,9 @@ impl<'a> Program<'a> {
             Type::Vec(_) | Type::Array(..) if of_std == Some(StdTrait::Iterator) => Some(
                 "use `.iter()` or `.into_iter()` to get the iterator over the items".to_string(),
             ),
+            Type::Class(..) if of_std == Some(StdTrait::Iterator) && self.has_iter(ty) => {
+                Some("use `.iter()` to get the iterator over the items".to_string())
+            }
             Type::Param(_) => Some(format!(
                 "add a bound to the generic parameter: `{ty}: {}`",
                 with_literal_types(&self.usable_name(ty, of_trait))

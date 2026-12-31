@@ -193,7 +193,9 @@ fn typing_expected(
         NodeKind::Loop {
             then, has_break, ..
         } => typing_loop(st, p, *then, has_break),
-        NodeKind::For { iter, arm, .. } => typing_for(st, p, *iter, *arm),
+        NodeKind::For {
+            iter, call, arm, ..
+        } => typing_for(st, p, *iter, &call, *arm),
         NodeKind::Range {
             begin,
             end,

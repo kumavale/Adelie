@@ -3,7 +3,7 @@
 use crate::analysis::typing::field::{check_missing_patterns, find_fields, find_variant};
 use crate::analysis::typing::infer::{check_known, type_inference_both};
 use crate::analysis::typing::{declare_matched, declare_temporary, typing, typing_into};
-use crate::error::{Code, Location, Result, mismatched_types, report_error};
+use crate::error::{Code, Location, Result, mismatched_without_conversion, report_error};
 use crate::program::class::{Class, ClassKind};
 use crate::program::member::list_items;
 use crate::program::object::{Object, SymbolTable};
@@ -280,7 +280,7 @@ fn typing_pattern_variable(
         // `|`の前のパターンで宣言した変数
         let (expect, actual) = (var_ty.get_type(), ty.get_type());
         if !expect.accepts(&actual) {
-            mismatched_types(p.at(token), &expect, &actual);
+            mismatched_without_conversion(p.at(token), &expect, &actual);
             p.at(token)
                 .help("a variable must have the same type in all the patterns separated by `|`");
             return Err(());
@@ -405,7 +405,7 @@ fn unify_pattern(at: Location, p: &Program, own_ty: &RRType, ty: &RRType) -> Res
     if expect == Type::Never || expect.accepts(&actual) {
         return Ok(());
     }
-    mismatched_types(at, &expect, &actual);
+    mismatched_without_conversion(at, &expect, &actual);
     if let Type::Box(content) = expect
         && content.get_type().may_equal(&actual)
     {

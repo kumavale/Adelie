@@ -9,7 +9,7 @@
 //!   | `let` Pattern `=` Expression    // `&&`と`||`は含まない
 //! ```
 
-use crate::error::{Code, expected_token, report_error};
+use crate::error::{Code, report_error};
 use crate::program::object::Object;
 use crate::program::types::{RRType, Type};
 use crate::syntax::ast::{Node, ShortCircuitOpKind};
@@ -115,7 +115,7 @@ impl<'a> Parser<'a> {
         let variables = symbol_table.borrow_mut().scopes.pop()?;
         let (pattern, _) = pattern?;
         if !self.check(separator.clone()) {
-            expected_token(self.here(), separator);
+            self.expect_binding_separator(separator);
             return None;
         }
         self.bump();
@@ -132,7 +132,7 @@ impl<'a> Parser<'a> {
         }
     }
 
-    fn skip_to_block(&mut self) {
+    pub(super) fn skip_to_block(&mut self) {
         while !matches!(
             self.token_kind(),
             TokenKind::OpenDelim(Delimiter::Brace) | TokenKind::Semi | TokenKind::Eof

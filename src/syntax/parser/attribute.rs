@@ -14,10 +14,10 @@
 //!   | `pub` `(` ( `crate` | `self` | `super` | `in` SimplePath ) `)`
 //! ```
 
-use crate::error::{Code, Location, expected, expected_token, report_error};
+use crate::error::{Code, Location, expected_token, report_error};
 use crate::program::class::ClassKind;
 use crate::program::krate::crate_root;
-use crate::program::namespace::Visibility;
+use crate::program::namespace::{Visibility, enclosing_module};
 use crate::program::traits::StdTrait;
 use crate::standard::is_std;
 use crate::syntax::derive;
@@ -49,6 +49,9 @@ impl<'a> Parser<'a> {
             if self.is_std_item_attr("hidden") {
                 self.parse_std_attr();
             }
+            if self.eat_hash_comment() {
+                return None;
+            }
             let mut attrs = vec![];
             while self.eat(TokenKind::Pound) {
                 attrs.extend(self.parse_outer_attr());
@@ -60,7 +63,10 @@ impl<'a> Parser<'a> {
             self.skip_item();
         };
         let vis_idx = self.idx;
-        let vis = self.parse_visibility();
+        let mut vis = self.parse_visibility();
+        if self.is_local() {
+            vis = Visibility::within(&self.current_mod);
+        }
         let begin = self.idx;
         let err_count = self.errors.borrow().err_count();
         if begin != vis_idx
@@ -74,6 +80,18 @@ impl<'a> Parser<'a> {
                 Code::MisplacedItem,
                 &format!("`pub` is not permitted on `{}`", self.token_kind()),
             );
+        } else if begin != vis_idx && self.is_local() {
+            let at = self.at(vis_idx..begin);
+            report_error(
+                at,
+                Code::MisplacedItem,
+                "`pub` cannot be used in a function",
+            );
+            at.help("the items in a function can be used only in the same block");
+        }
+        if self.is_local() && self.is_unsupported_item() {
+            self.skip_unsupported_item();
+            return None;
         }
         let kind = if self.eat_const() {
             if self.is_foreign {
@@ -85,7 +103,7 @@ impl<'a> Parser<'a> {
                 self.prev().help("declare it outside");
             }
             ItemKind::Fn(Box::new(self.parse_item_const()))
-        } else if self.is_type_alias() {
+        } else if self.is_type_alias(self.idx) {
             ItemKind::Alias(self.parse_item_type())
         } else if self.eat_keyword(Keyword::Struct) {
             ItemKind::Class(self.parse_item_class(ClassKind::Struct))
@@ -112,10 +130,7 @@ impl<'a> Parser<'a> {
                 || !attrs.is_empty()
                 || !self.is_eof() && !self.check(TokenKind::CloseDelim(Delimiter::Brace))
             {
-                expected(self.here(), "an item");
-                if matches!(self.token_kind(), TokenKind::Identifier(name) if name == "static") {
-                    self.here().help("use `const` for a constant, or pass the value to the functions that need it");
-                }
+                self.report_not_item();
             }
             return None;
         };
@@ -274,8 +289,9 @@ impl<'a> Parser<'a> {
             }
             return Visibility::PUBLIC;
         }
+        // 関数の中の型の値は、その型を書いたブロックの外でも使えるので、フィールドもモジュールの中で使えるようにする
         module.map_or_else(
-            || Visibility::within(&self.current_mod),
+            || Visibility::within(enclosing_module(&self.current_mod)),
             |module| Visibility::within(&module),
         )
     }
@@ -330,7 +346,11 @@ impl<'a> Parser<'a> {
     /// `#[link(name = "..")]`か`#[derive(Copy, Eq)]`の、`#`より後ろ
     fn parse_outer_attr(&mut self) -> Option<Attribute> {
         let mut kvs = vec![];
-        self.expect(TokenKind::OpenDelim(Delimiter::Bracket));
+        if !self.eat(TokenKind::OpenDelim(Delimiter::Bracket)) {
+            expected_token(self.here(), TokenKind::OpenDelim(Delimiter::Bracket));
+            while self.eat(TokenKind::Pound) {}
+            return None;
+        }
         let begin = self.idx;
         let ident = self.expect_ident();
         if ident == "test" {
@@ -422,7 +442,7 @@ impl<'a> Parser<'a> {
     }
 
     /// 括弧の外にある、次の`;`か`{ .. }`の後まで読み飛ばす
-    fn skip_item(&mut self) {
+    pub(super) fn skip_item(&mut self) {
         let mut depth = 0;
         while !self.is_eof() {
             let kind = self.token_kind();

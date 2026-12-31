@@ -463,7 +463,10 @@ fn syntax() {
     );
     check_main(
         "for (i in 0..<3) {}",
-        &["error[E0101]", "expected `)`, found `in`"],
+        &[
+            "error[E0105]",
+            "the values after `for` are not written in parentheses",
+        ],
     );
     check_main("for i in 0..<3 { 7 }", &["error[E0301]", "test.ad:2:18\n"]);
     check_main(
@@ -579,5 +582,101 @@ fn resized() {
     check(
         "struct S { v: Vec<i32> } fn f(s: &mut S) { for x in &s.v { s.v.push(1); } } fn main() {}",
         &["cannot borrow `s.v` as mutable because it is already borrowed"],
+    );
+}
+
+/// `D`の`iter`などを呼び出す
+#[track_caller]
+fn check_iter(methods: &str, iter: &str, expects: &[&str]) {
+    check(
+        &format!(
+            "use std::ops::Range; struct D {{ v: Vec<i32> }} impl D {{ {methods} }} fn f(mut d: D) {{\nfor x in {iter} }} fn main() {{}}"
+        ),
+        expects,
+    );
+}
+
+#[test]
+fn iter_method() {
+    const ITER: &str = "fn iter(&self) -> Range<i32> { 0..<3 }";
+    check_iter(
+        "",
+        "&d {}",
+        &[
+            "cannot iterate over a value of type `&D`",
+            "help: write the method `iter(&self)` of `D` that returns an iterator",
+            "test.ad:2:10\n",
+            "due to 1 previous error",
+        ],
+    );
+    check_iter(
+        ITER,
+        "d {}",
+        &[
+            "cannot iterate over a value of type `D`",
+            "help: write `&` before the value to call the method `iter`",
+        ],
+    );
+    check_iter(
+        ITER,
+        "&mut d {}",
+        &[
+            "cannot iterate over a value of type `&mut D`",
+            "help: use `&` instead of `&mut` to call the method `iter`",
+        ],
+    );
+    check_iter(
+        "fn iter(&self) -> i32 { 3 }",
+        "&d {}",
+        &[
+            "cannot iterate over a value of type `&D`, because its method `iter` returns `i32`",
+            "help: return a value that implements `Iterator` from `iter`",
+            "test.ad:2:10\n",
+            "due to 1 previous error",
+        ],
+    );
+    // 同じ値を返しても、繰り返し呼び出さない
+    check_iter(
+        "fn iter(&self) -> &D { self }",
+        "&d {}",
+        &["because its method `iter` returns `&D`"],
+    );
+    // 引数のないメソッドだけを呼び出す
+    for method in [
+        "fn iter(&self, n: i32) -> Range<i32> { 0..<n }",
+        "fn iter() -> Range<i32> { 0..<3 }",
+    ] {
+        check_iter(
+            method,
+            "&d {}",
+            &["cannot iterate over a value of type `&D`"],
+        );
+    }
+    check_iter(
+        "fn iter(&mut self) -> Range<i32> { 0..<3 }",
+        "&d {}",
+        &["cannot call `iter` that takes `&mut self`"],
+    );
+    check(
+        "mod m { pub struct D {} impl D { fn iter(&self) -> std::ops::Range<i32> { 0..<3 } } } fn main() { for x in &(m::D {}) {} }",
+        &["method `iter` is private"],
+    );
+}
+
+#[test]
+fn iter_method_borrow() {
+    const ITER: &str = "fn iter(&self) -> std::vec::IntoIter<i32> { self.v.iter() } fn into_iter(self) -> std::vec::IntoIter<i32> { self.v.into_iter() }";
+    check_iter(
+        ITER,
+        "&d { d.v.push(x); }",
+        &[
+            "cannot borrow `d.v` as mutable because it is already borrowed",
+            "the loop is iterating over `d`",
+        ],
+    );
+    check_iter(
+        ITER,
+        "d {} println!(d.v.len());",
+        &["use of moved value: `d`"],
     );
 }

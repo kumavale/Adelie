@@ -4,8 +4,8 @@ use crate::program::callee::{CalleeCell, Derefs};
 use crate::program::object::Object;
 use crate::program::types::{ArrayLen, FloatLit, Numeric, RRType, Type};
 use crate::syntax::ast::{
-    Args, BinaryOpKind, Builtin, FieldName, Node, NodeKind, Path, ShortCircuitOpKind, StructBase,
-    UnaryOpKind,
+    Args, BinaryOpKind, Builtin, FieldName, IterCall, Node, NodeKind, Path, ShortCircuitOpKind,
+    StructBase, UnaryOpKind,
 };
 use crate::syntax::pattern::{Arm, MatchKind, Pattern, PatternKind};
 use crate::syntax::token::Token;
@@ -179,11 +179,17 @@ pub fn new_for_node<'a>(
     pattern: Pattern<'a>,
     body: Node<'a>,
     loop_seq: usize,
+    scope: &[String],
     token: &'a [Token],
 ) -> Node<'a> {
     Node {
         kind: NodeKind::For {
             iter: Box::new(iter),
+            call: IterCall {
+                scope: Rc::from(scope),
+                callee: CalleeCell::default(),
+                derefs: Derefs::default(),
+            },
             arm: Box::new(Arm {
                 pattern,
                 guard: None,

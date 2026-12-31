@@ -1,0 +1,30 @@
+// 他の言語の単語は、予約語ではないので、名前として使える
+
+struct Switch { try: i32, private: i32 }
+
+impl Switch {
+    fn throw(self, until: i32) -> i32 { self.try + self.private * until }
+}
+
+fn and(not: i32) -> i64 { not as i64 }
+
+fn main() {
+    let mut or = 1;
+    let elif = |public: i32| public;
+    if or == 1 { or += elif(1); }
+    assert_eq!(and(or), 2);
+    let do = Switch { try: 3, private: 4 };
+    assert_eq!(do.throw(2), 11);
+    let record = match or {
+        1 => { 5 }
+        is => { is }
+    };
+    assert_eq!(record as i64, 2);
+    let mut foreach = Some(record);
+    let switch = |x: Option<i32>| -> Option<i32> { Some(x? + 1) };
+    foreach = switch(foreach);
+    assert_eq!(foreach, Some(3));
+    let f = "a";
+    let int = -(-record);
+    assert_eq!(f + int.to_string(), "a2");
+}

@@ -6,6 +6,7 @@ fn main() {
     unsigned();
     powers();
     remainders();
+    clamp();
     floats();
     special_floats();
 }
@@ -105,6 +106,16 @@ fn remainders() {
     assert_eq!(((-7i8).rem_euclid(3), (-7i16).rem_euclid(3), (-7i64).rem_euclid(3), (-1i8).rem_euclid(-128)), (2, 2, 2, 127));
     assert_eq!(((-30.0).rem_euclid(360.0), 370.0.rem_euclid(360.0), (-1.5f32).rem_euclid(-1.0)), (330.0, 10.0, 0.5));
     assert!(1.0.rem_euclid(0.0).is_nan());
+}
+
+fn clamp() {
+    assert_eq!((5.clamp(0, 3), (-5).clamp(0, 3), 2.clamp(0, 3)), (3, 0, 2));
+    // 範囲が正しくない場合は、`max`になる
+    assert_eq!((2.clamp(3, 1), 0.clamp(3, 1), 5.clamp(3, 1)), (1, 1, 1));
+    assert_eq!((100i8.clamp(-5, 5), (-100i16).clamp(-5, 5), 5000000000i64.clamp(0, 6)), (5, -5, 6));
+    assert_eq!((200u8.clamp(1, 100), 0u16.clamp(1, 100), 9u32.clamp(1, 100), u64::MAX.clamp(1, 100)), (100, 1, 9, 100));
+    assert_eq!((1.5.clamp(0.0, 1.0), (-1.5f32).clamp(0.0, 1.0), 0.5.clamp(0.0, 1.0)), (1.0, 0.0, 0.5));
+    assert!(f64::NAN.clamp(0.0, 1.0).is_nan() && f32::NAN.clamp(0.0, 1.0).is_nan());
 }
 
 fn near(a: f64, b: f64) -> bool { (a - b).abs() < 0.000000000001 }

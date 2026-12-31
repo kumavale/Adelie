@@ -262,14 +262,23 @@ impl<'a> Parser<'a> {
     /// `{ fn f(&self) { .. } .. }`。中の関数を`current_impl`に入れて返す
     fn parse_impl_body(&mut self) -> Impl<'a> {
         let kind = self.current_impl.as_ref().unwrap().kind;
+        self.eat_other_bases();
+        if !self.check(TokenKind::OpenDelim(Delimiter::Brace)) && !self.is_eof() {
+            expected_token(self.here(), TokenKind::OpenDelim(Delimiter::Brace));
+            self.here()
+                .help("write `{ }` even if there are no functions");
+            self.eat(TokenKind::Semi);
+            return self.leave_impl();
+        }
         self.expect(TokenKind::OpenDelim(Delimiter::Brace));
         self.parse_assoc_items();
-        while self.check(TokenKind::Keyword(Keyword::Fn))
-            || self.check(TokenKind::Keyword(Keyword::Pub))
-            || self.is_assoc_item()
-            || self.is_const(self.idx)
-            || self.is_std_attr()
-        {
+        loop {
+            if self.eat_other_member() {
+                continue;
+            }
+            if !self.is_member() {
+                break;
+            }
             if self.is_assoc_item() {
                 self.skip_assoc_item();
                 continue;
@@ -317,12 +326,33 @@ impl<'a> Parser<'a> {
                 .functions
                 .push(Rc::new(func));
         }
-        self.expect(TokenKind::CloseDelim(Delimiter::Brace));
+        let close = TokenKind::CloseDelim(Delimiter::Brace);
+        if self.check(close.clone()) || self.is_eof() {
+            self.expect(close);
+        } else {
+            expected_token(self.here(), close);
+            self.close_delimiter(Delimiter::Brace);
+        }
+        self.leave_impl()
+    }
+
+    /// 解析中の`impl`か`trait`を終えて、`current_impl`を返す
+    fn leave_impl(&mut self) -> Impl<'a> {
         self.type_params.clear();
         Impl {
             assoc_types: std::mem::take(&mut self.assoc_types),
             ..self.current_impl.take().unwrap()
         }
+    }
+
+    /// 次のトークンが、`impl`か`trait`の中に書けるものの始まりか
+    fn is_member(&self) -> bool {
+        matches!(
+            self.token_kind(),
+            TokenKind::Keyword(Keyword::Fn | Keyword::Pub)
+        ) || self.is_assoc_item()
+            || self.is_const(self.idx)
+            || self.is_std_attr()
     }
 
     /// `type`は予約語ではない

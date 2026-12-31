@@ -27,6 +27,16 @@ impl i8 {
         if other > *self { other } else { *self }
     }
 
+    /// Returns `min` if it is smaller than `min`, `max` if it is larger than `max`, and otherwise the value itself.
+    /// If `min` is larger than `max`, it is `max`.
+    ///
+    /// ```rust
+    /// println!(120i8.clamp(0, 100)); // 100
+    /// ```
+    pub fn clamp(&self, min: i8, max: i8) -> i8 {
+        if *self > max || min > max { max } else if *self < min { min } else { *self }
+    }
+
     /// Returns `self` raised to the power of `exponent`. If `exponent` is negative, it `panic!`s.
     pub fn pow(&self, #[caller_location] location: string, exponent: i32) -> i8 {
         if exponent < 0 {
@@ -159,6 +169,16 @@ impl i16 {
     /// Returns the larger value.
     pub fn max(&self, other: i16) -> i16 {
         if other > *self { other } else { *self }
+    }
+
+    /// Returns `min` if it is smaller than `min`, `max` if it is larger than `max`, and otherwise the value itself.
+    /// If `min` is larger than `max`, it is `max`.
+    ///
+    /// ```rust
+    /// println!(120i16.clamp(0, 100)); // 100
+    /// ```
+    pub fn clamp(&self, min: i16, max: i16) -> i16 {
+        if *self > max || min > max { max } else if *self < min { min } else { *self }
     }
 
     /// Returns `self` raised to the power of `exponent`. If `exponent` is negative, it `panic!`s.
@@ -325,6 +345,16 @@ impl i32 {
         if other > *self { other } else { *self }
     }
 
+    /// Returns `min` if it is smaller than `min`, `max` if it is larger than `max`, and otherwise the value itself.
+    /// If `min` is larger than `max`, it is `max`.
+    ///
+    /// ```rust
+    /// println!(120.clamp(0, 100)); // 100
+    /// ```
+    pub fn clamp(&self, min: i32, max: i32) -> i32 {
+        if *self > max || min > max { max } else if *self < min { min } else { *self }
+    }
+
     /// Returns `self` raised to the power of `exponent`. If `exponent` is negative, it `panic!`s.
     pub fn pow(&self, #[caller_location] location: string, exponent: i32) -> i32 {
         if exponent < 0 {
@@ -464,6 +494,16 @@ impl i64 {
         if other > *self { other } else { *self }
     }
 
+    /// Returns `min` if it is smaller than `min`, `max` if it is larger than `max`, and otherwise the value itself.
+    /// If `min` is larger than `max`, it is `max`.
+    ///
+    /// ```rust
+    /// println!(120i64.clamp(0, 100)); // 100
+    /// ```
+    pub fn clamp(&self, min: i64, max: i64) -> i64 {
+        if *self > max || min > max { max } else if *self < min { min } else { *self }
+    }
+
     /// Returns `self` raised to the power of `exponent`. If `exponent` is negative, it `panic!`s.
     pub fn pow(&self, #[caller_location] location: string, exponent: i32) -> i64 {
         if exponent < 0 {
@@ -594,6 +634,16 @@ impl u8 {
         if other > *self { other } else { *self }
     }
 
+    /// Returns `min` if it is smaller than `min`, `max` if it is larger than `max`, and otherwise the value itself.
+    /// If `min` is larger than `max`, it is `max`.
+    ///
+    /// ```rust
+    /// println!(120u8.clamp(0, 100)); // 100
+    /// ```
+    pub fn clamp(&self, min: u8, max: u8) -> u8 {
+        if *self > max || min > max { max } else if *self < min { min } else { *self }
+    }
+
     /// Returns `self` raised to the power of `exponent`. If `exponent` is negative, it `panic!`s.
     pub fn pow(&self, #[caller_location] location: string, exponent: i32) -> u8 {
         if exponent < 0 {
@@ -701,6 +751,16 @@ impl u16 {
     /// Returns the larger value.
     pub fn max(&self, other: u16) -> u16 {
         if other > *self { other } else { *self }
+    }
+
+    /// Returns `min` if it is smaller than `min`, `max` if it is larger than `max`, and otherwise the value itself.
+    /// If `min` is larger than `max`, it is `max`.
+    ///
+    /// ```rust
+    /// println!(120u16.clamp(0, 100)); // 100
+    /// ```
+    pub fn clamp(&self, min: u16, max: u16) -> u16 {
+        if *self > max || min > max { max } else if *self < min { min } else { *self }
     }
 
     /// Returns `self` raised to the power of `exponent`. If `exponent` is negative, it `panic!`s.
@@ -812,6 +872,16 @@ impl u32 {
         if other > *self { other } else { *self }
     }
 
+    /// Returns `min` if it is smaller than `min`, `max` if it is larger than `max`, and otherwise the value itself.
+    /// If `min` is larger than `max`, it is `max`.
+    ///
+    /// ```rust
+    /// println!(120u32.clamp(0, 100)); // 100
+    /// ```
+    pub fn clamp(&self, min: u32, max: u32) -> u32 {
+        if *self > max || min > max { max } else if *self < min { min } else { *self }
+    }
+
     /// Returns `self` raised to the power of `exponent`. If `exponent` is negative, it `panic!`s.
     pub fn pow(&self, #[caller_location] location: string, exponent: i32) -> u32 {
         if exponent < 0 {
@@ -919,6 +989,16 @@ impl u64 {
     /// Returns the larger value.
     pub fn max(&self, other: u64) -> u64 {
         if other > *self { other } else { *self }
+    }
+
+    /// Returns `min` if it is smaller than `min`, `max` if it is larger than `max`, and otherwise the value itself.
+    /// If `min` is larger than `max`, it is `max`.
+    ///
+    /// ```rust
+    /// println!(120u64.clamp(0, 100)); // 100
+    /// ```
+    pub fn clamp(&self, min: u64, max: u64) -> u64 {
+        if *self > max || min > max { max } else if *self < min { min } else { *self }
     }
 
     /// Returns `self` raised to the power of `exponent`. If `exponent` is negative, it `panic!`s.

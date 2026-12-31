@@ -162,7 +162,7 @@ fn gen_il_loop(p: &Program, iter: Node, arm: Arm, loop_seq: usize) -> Result<RRT
         }
         let Some(enumeration) = Enumeration::new(p, token, &vec_ty) else {
             // 型検査の後で、`Iterator`の条件を満たさない型に決まった
-            report_iter(p, token, &vec_ty);
+            report_iter(p, token, &vec_ty, &[]);
             return Err(());
         };
         return gen_il_enumeration(p, token, &vec_ty, enumeration?, arm, loop_seq);

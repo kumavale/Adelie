@@ -293,7 +293,14 @@ pub(super) fn typing_path(
             e.with_help(p.explain_value(path, usage)).report(
                 at,
                 |at, _| value_not_found(at, path.name()),
-                || p.suggest_name(path, usage),
+                || {
+                    // `x = 3;`で変数を宣言する言語もある
+                    let is_undeclared = usage == NameUse::Target && path.segments.len() == 1;
+                    let declaration =
+                        || format!("to declare a variable, write `let {} = ..`", path.name());
+                    p.suggest_name(path, usage)
+                        .or_else(|| is_undeclared.then(declaration))
+                },
             );
         }
     })?;

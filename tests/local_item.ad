@@ -1,0 +1,386 @@
+// 関数の中の`struct`、`enum`、`trait`、`impl`、`type`
+
+use std::collections::HashMap;
+
+struct Point {
+    x: i32,
+}
+
+/// 書いた場所より前でも使える
+fn word_count(text: string) -> i32 {
+    let mut counter = Counter::new();
+    for word in text.split(" ").iter() {
+        counter.add(word);
+    }
+    return counter.max();
+
+    struct Entry {
+        word: string,
+        count: i32,
+    }
+
+    struct Counter {
+        entries: Vec<Entry>,
+    }
+
+    impl Counter {
+        fn new() -> Self {
+            Self { entries: Vec::new() }
+        }
+
+        fn add(&mut self, word: string) {
+            for i in 0..<self.entries.len() {
+                if self.entries[i].word == word {
+                    self.entries[i].count += 1;
+                    return;
+                }
+            }
+            self.entries.push(Entry { word, count: 1 });
+        }
+
+        fn max(&self) -> i32 {
+            self.entries.iter().map(|entry| entry.count).max().unwrap_or(0)
+        }
+    }
+}
+
+trait Named {
+    fn name(&self) -> string;
+}
+
+/// 外からは名前で使えない型の値を、トレイトの値として返す
+fn hidden() -> dyn Named {
+    struct Hidden {}
+
+    impl Named for Hidden {
+        fn name(&self) -> string {
+            "hidden"
+        }
+    }
+
+    Hidden {} as dyn Named
+}
+
+/// 外側の関数の型引数は使えないので、もう一度宣言する
+fn bracket<T: Display>(value: T) -> string {
+    struct Bracket<U> {
+        inner: U,
+    }
+
+    impl<U: Display> Display for Bracket<U> {
+        fn to_string(&self) -> string {
+            format!("[{}]", self.inner)
+        }
+    }
+
+    (Bracket { inner: value }).to_string()
+}
+
+impl Point {
+    /// `Self`は、関数の中の`impl`の型になる
+    fn doubled(&self) -> i32 {
+        struct Doubled {
+            value: i32,
+        }
+
+        impl Doubled {
+            fn new(value: i32) -> Self {
+                Self { value: value * 2 }
+            }
+        }
+
+        Doubled::new(self.x).value
+    }
+}
+
+/// 関数の外の型にも実装できる
+fn implement() {
+    impl Display for Point {
+        fn to_string(&self) -> string {
+            format!("({})", self.x)
+        }
+    }
+
+    impl Point {
+        fn moved(&self, x: i32) -> Point {
+            Point { x: self.x + x }
+        }
+    }
+}
+
+mod inner {
+    pub fn describe() -> string {
+        #[derive(Debug)]
+        struct Point {
+            y: string,
+        }
+
+        format!("{:?}", Point { y: helper() })
+    }
+
+    fn helper() -> string {
+        struct Helper(i32);
+
+        impl Helper {
+            fn text(&self) -> string {
+                super::bracket(self.0)
+            }
+        }
+
+        Helper(3).text()
+    }
+}
+
+fn enums() {
+    #[derive(Copy, Debug, Default, Eq)]
+    enum Direction {
+        #[default]
+        North,
+        South = 5,
+    }
+    use Direction::*;
+
+    impl Direction {
+        fn opposite(self) -> Direction {
+            match self {
+                North => South,
+                South => North,
+            }
+        }
+    }
+
+    let direction = Direction::default();
+    assert_eq!(direction, North);
+    assert_eq!(direction.opposite(), South);
+    assert_eq!(direction.opposite() as i32, 5);
+
+    #[derive(Debug, Eq)]
+    enum Tree<T> {
+        Leaf,
+        Node(T, Tree<T>, Tree<T>),
+    }
+
+    impl<T> Tree<T> {
+        fn count(&self) -> i32 {
+            match self {
+                Tree::Leaf => 0,
+                Tree::Node(_, left, right) => 1 + left.count() + right.count(),
+            }
+        }
+    }
+
+    let leaf = Tree::Node(1, Tree::Leaf, Tree::Leaf);
+    let tree = Tree::Node(2, leaf, Tree::Leaf);
+    assert_eq!(tree.count(), 2);
+    assert_eq!(format!("{:?}", tree), "Node(2, Node(1, Leaf, Leaf), Leaf)");
+}
+
+fn traits() {
+    trait Shape {
+        fn area(&self) -> i32;
+
+        fn describe(&self) -> string {
+            format!("area {}", self.area())
+        }
+    }
+
+    struct Square(i32);
+
+    impl Shape for Square {
+        fn area(&self) -> i32 {
+            self.0 * self.0
+        }
+    }
+
+    impl Shape for i32 {
+        fn area(&self) -> i32 {
+            *self
+        }
+    }
+
+    fn total<T: Shape>(shapes: &Vec<T>) -> i32 {
+        shapes.iter().map(|shape| shape.area()).sum()
+    }
+
+    assert_eq!(total(&Vec::from([Square(2), Square(3)])), 13);
+    let shapes = Vec::from([Square(2) as dyn Shape, 3 as dyn Shape]);
+    let texts: Vec<string> = shapes.iter().map(|shape| shape.describe()).collect();
+    assert_eq!(texts, Vec::from(["area 4", "area 3"]));
+}
+
+/// 同じ名前でも、ブロックごとに違うものになる
+fn blocks() {
+    let point = Point { x: 1 };
+    {
+        #[derive(Debug, Eq)]
+        struct Point {
+            y: string,
+        }
+
+        trait Show {
+            fn show(&self) -> i32;
+        }
+
+        impl Show for i32 {
+            fn show(&self) -> i32 {
+                *self
+            }
+        }
+
+        assert_eq!(Point { y: "a" }, Point { y: "a" });
+        assert_eq!(1.show(), 1);
+    }
+    {
+        #[derive(Debug, Eq)]
+        struct Point(i32);
+
+        trait Show {
+            fn show(&self) -> i32;
+        }
+
+        impl Show for i32 {
+            fn show(&self) -> i32 {
+                *self * 10
+            }
+        }
+
+        assert_eq!(Point(1), Point(1));
+        assert_eq!(1.show(), 10);
+    }
+    assert_eq!(point.x, 1);
+
+    // 型の値は、型を書いたブロックの外でも使える
+    let value = {
+        struct Value {
+            n: i32,
+        }
+
+        impl Value {
+            fn get(&self) -> i32 {
+                self.n
+            }
+        }
+
+        Value { n: 4 }
+    };
+    assert_eq!(value.n + value.get(), 8);
+
+    // 値として使える名前は、外側の変数を隠す
+    let Size = 1;
+    let size = {
+        struct Size(i32);
+
+        Size(5).0
+    };
+    assert_eq!(size + Size, 6);
+}
+
+fn closures() {
+    let double = |x: i32| {
+        struct Double(i32);
+
+        impl Double {
+            fn get(&self) -> i32 {
+                self.0 * 2
+            }
+        }
+
+        Double(x).get()
+    };
+    assert_eq!(double(4), 8);
+
+    struct Id(i32);
+
+    let ids: Vec<Id> = (0..<3).map(Id).collect();
+    assert_eq!(ids[2].0, 2);
+    let handle = std::thread::spawn(|| Id(7));
+    assert_eq!(handle.join().unwrap().0, 7);
+}
+
+fn others() {
+    type Counts = HashMap<string, i32>;
+    type Pair<T> = (T, T);
+
+    const ORIGIN: Position = Position { x: 1, y: 2 };
+
+    #[derive(Copy)]
+    struct Position {
+        x: i32,
+        y: i32,
+    }
+
+    let mut counts: Counts = HashMap::new();
+    counts.insert("a", ORIGIN.x);
+    assert_eq!(counts.len(), 1);
+    let pair: Pair<i32> = (ORIGIN.x, ORIGIN.y);
+    assert_eq!(pair.0 + pair.1, 3);
+
+    struct Countdown {
+        n: i32,
+    }
+
+    impl Iterator for Countdown {
+        type Item = i32;
+
+        fn next(&mut self) -> Option<i32> {
+            struct Step {
+                n: i32,
+            }
+
+            impl Iterator for Step {
+                type Item = string;
+
+                fn next(&mut self) -> Option<Self::Item> {
+                    Some(self.n.to_string())
+                }
+            }
+
+            if self.n == 0 {
+                return None;
+            }
+            self.n -= 1;
+            let item: Option<Self::Item> = (Step { n: self.n }).next().unwrap().parse().ok();
+            item
+        }
+    }
+
+    let items: Vec<i32> = (Countdown { n: 3 }).collect();
+    assert_eq!(items, Vec::from([2, 1, 0]));
+
+    struct Guard {
+        name: string,
+    }
+
+    impl Drop for Guard {
+        fn drop(&mut self) {
+            println!("drop {}", self.name);
+        }
+    }
+
+    let _outer = Guard { name: "outer" };
+    {
+        let _inner = Guard { name: "inner" };
+    }
+    println!("end");
+}
+
+fn main() {
+    assert_eq!(word_count("a b a c a"), 3);
+    assert_eq!(hidden().name(), "hidden");
+    assert_eq!(bracket(1) + bracket("a"), "[1][a]");
+    assert_eq!((Point { x: 3 }).doubled(), 6);
+    assert_eq!((Point { x: 3 }).to_string(), "(3)");
+    assert_eq!((Point { x: 3 }).moved(2).x, 5);
+    implement();
+    assert_eq!(inner::describe(), "Point { y: \"[3]\" }");
+    enums();
+    traits();
+    blocks();
+    closures();
+    others();
+}
+
+// stdout:
+// drop inner
+// end
+// drop outer

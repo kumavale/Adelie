@@ -201,11 +201,109 @@ fn members_of_other_languages() {
             "let mut s = \"a\"; s.push_str(\"b\");",
             "a string cannot be changed, so use `+=` to add to it",
         ),
+        ("Vec::from([1]).sort_unstable();", "use `sort()` instead"),
+        (
+            "(0..<3).SelectMany(|x| 0..<x);",
+            "use `flat_map(..)` instead",
+        ),
+        ("(0..<3).len();", "use `count()` instead"),
     ] {
         check_help(stmt, "error[E0202]: ", help);
     }
     // 同じ意味のメソッドがない型
     check_no_help("", "Some(1).length();", "no method named `length`");
+}
+
+/// 同じ意味のメソッドはないが、別の書き方ができるもの
+#[test]
+fn other_ways() {
+    for (stmts, name, help) in [
+        (
+            "(0..<3).for_each(|x| println!(x));",
+            "for_each",
+            "use `for` instead: `for x in items { .. }`",
+        ),
+        (
+            "(0..<3).nth(1);",
+            "nth",
+            "write `.skip(n).next()` to get the `n`-th value",
+        ),
+        (
+            "let v = Vec::from([1]); v.iter().product();",
+            "product",
+            "write `.fold(1, |x, y| x * y)` to multiply all values",
+        ),
+        (
+            "let mut v = Vec::from([1]); v.iter_mut();",
+            "iter_mut",
+            "write `for x in &mut v { .. }` to change the elements",
+        ),
+        (
+            "Vec::from([1]).rev();",
+            "rev",
+            "write `.iter().rev()` or `.into_iter().rev()`",
+        ),
+        (
+            "[1].peekable();",
+            "peekable",
+            "keep the next value in a variable: `let mut next = items.next();`",
+        ),
+        (
+            "Vec::from([1]).to_string();",
+            "to_string",
+            "use `format!(\"{x:?}\")` or `.join(\", \")` to convert the elements to a string",
+        ),
+        (
+            "\"a\".to_owned();",
+            "to_owned",
+            "a `string` can be used as it is, so remove the call",
+        ),
+        (
+            "\"1\".to_i64();",
+            "to_i64",
+            "write `x.parse::<i64>()`, which returns a `Result`",
+        ),
+        (
+            "1.toFloat();",
+            "toFloat",
+            "write `x as f64` to convert the value",
+        ),
+        (
+            "1.5.to_int();",
+            "to_int",
+            "write `x as i32` to convert the value",
+        ),
+        (
+            "2.sqrt();",
+            "sqrt",
+            "convert the integer first: `(x as f64).sqrt()`",
+        ),
+    ] {
+        check_help(
+            stmts,
+            &format!("no method named `{name}` found for type"),
+            help,
+        );
+    }
+}
+
+/// 標準ライブラリの中だけで使うメソッドは、表示しない
+#[test]
+fn private_methods_of_std() {
+    for (call, help) in [
+        ("m.add(1, 2)", "use `insert(..)` instead"),
+        (
+            "m.find(|x| true)",
+            "use `.iter()` to get the iterator over the items",
+        ),
+    ] {
+        check_items(
+            "use std::collections::HashMap;",
+            &format!("let mut m = HashMap::from([(1, 2)]); {call};"),
+            "no method named `",
+            help,
+        );
+    }
 }
 
 #[test]

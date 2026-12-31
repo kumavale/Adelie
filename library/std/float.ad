@@ -53,6 +53,16 @@ impl f32 {
         if *self != *self || other > *self { other } else { *self }
     }
 
+    /// Returns `min` if it is smaller than `min`, `max` if it is larger than `max`, and otherwise the value itself.
+    /// If `min` is larger than `max`, it is `max`. `NaN` remains `NaN`.
+    ///
+    /// ```rust
+    /// println!(1.5f32.clamp(0.0, 1.0)); // 1
+    /// ```
+    pub fn clamp(&self, min: f32, max: f32) -> f32 {
+        if *self > max || min > max { max } else if *self < min { min } else { *self }
+    }
+
     /// Returns `self` raised to the power of `exponent`.
     pub fn powf(&self, exponent: f32) -> f32 {
         System::MathF::Pow(*self, exponent)
@@ -253,6 +263,16 @@ impl f64 {
     /// Returns the larger value. If one of them is `NaN`, it is the other one.
     pub fn max(&self, other: f64) -> f64 {
         if *self != *self || other > *self { other } else { *self }
+    }
+
+    /// Returns `min` if it is smaller than `min`, `max` if it is larger than `max`, and otherwise the value itself.
+    /// If `min` is larger than `max`, it is `max`. `NaN` remains `NaN`.
+    ///
+    /// ```rust
+    /// println!(1.5.clamp(0.0, 1.0)); // 1
+    /// ```
+    pub fn clamp(&self, min: f64, max: f64) -> f64 {
+        if *self > max || min > max { max } else if *self < min { min } else { *self }
     }
 
     /// Returns `self` raised to the power of `exponent`.

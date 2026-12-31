@@ -114,7 +114,7 @@ impl<'a> Parser<'a> {
                 "`.ctor` cannot have a return type",
             );
         }
-        if self.eat(TokenKind::RArrow) {
+        if self.eat(TokenKind::RArrow) || self.eat_other_return_arrow() {
             let begin = self.idx;
             if let Some(ty) = self.parse_return_type(Self::any_type) {
                 if self.is_main_function() {
@@ -163,7 +163,9 @@ impl<'a> Parser<'a> {
             (bounds, outer, has_body, token);
         func.is_trait_fn = impl_kind != ImplKind::Inherent;
 
-        let body = if has_body {
+        let body = if has_body && self.eat_other_fn_body() {
+            new_empty_node()
+        } else if has_body {
             self.expect(TokenKind::OpenDelim(Delimiter::Brace));
             self.parse_block_expr()
         } else {
@@ -284,6 +286,10 @@ impl<'a> Parser<'a> {
         }
         if self.is_destructuring() {
             return self.parse_param_pattern(params, offset, is_inferred);
+        }
+        if self.report_type_before_name("a parameter") {
+            self.idx += 2;
+            return None;
         }
         let is_mutable = self.eat_keyword(Keyword::Mut);
         let ident = match &*self.expect_ident() {
@@ -430,7 +436,17 @@ impl<'a> Parser<'a> {
         if is_inferred && !self.check(TokenKind::Colon) {
             return Some(RRType::new(Type::Unknown));
         }
-        self.expect(TokenKind::Colon);
+        if !self.eat(TokenKind::Colon) {
+            expected_token(self.here(), TokenKind::Colon);
+            let is_this = matches!(&self.tokens[self.idx - 1].kind, TokenKind::Identifier(name) if name == "this");
+            self.here().help(if is_this {
+                "write `self`, `&self` or `&mut self`"
+            } else {
+                "write the type after the name of the parameter: `x: i32`"
+            });
+            self.skip_until(self.idx, |kind| *kind == TokenKind::Comma);
+            return None;
+        }
         if is_inferred {
             self.inferred_type()
         } else {
@@ -507,12 +523,20 @@ impl<'a> Parser<'a> {
         self.check_fn_params(begin, params.len());
         let rettype = if self.eat(TokenKind::RArrow) {
             self.allow_placeholder = true;
+            let named_types = self.named_types.len();
             let rettype = self.parse_return_type(Self::any_type);
             self.allow_placeholder = false;
             if !self.check(TokenKind::OpenDelim(Delimiter::Brace)) {
                 expected_token(self.here(), TokenKind::OpenDelim(Delimiter::Brace));
                 self.prev()
                     .help("a closure with a return type needs a block: `|x| -> i32 { x + 1 }`");
+                // 型として読んだ部分は、式かもしれないので、調べずに、最後まで読み飛ばす
+                self.named_types.truncate(named_types);
+                self.skip_until(self.idx, |kind| {
+                    matches!(kind, TokenKind::Comma | TokenKind::Semi)
+                });
+                self.leave_function(new_empty_node());
+                return new_empty_node();
             }
             rettype
         } else {
