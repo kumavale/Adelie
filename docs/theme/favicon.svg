@@ -1,0 +1,44 @@
+<svg
+    width="256"
+    height="256"
+    viewBox="0 0 256 256"
+    xmlns="http://www.w3.org/2000/svg"
+    xmlns:cc="http://creativecommons.org/ns#"
+    xmlns:dc="http://purl.org/dc/elements/1.1/"
+    xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+    <clipPath id="frame">
+        <rect width="256" height="256" rx="56"/>
+    </clipPath>
+    <g clip-path="url(#frame)">
+        <rect width="256" height="256" fill="#e3c795"/>
+        <g transform="translate(4 26) scale(.97)">
+            <path
+                d="M118 88C86 126 60 190 48 262H262C170 210 140 150 118 88Z"
+                fill="#fff"/>
+            <path
+                d="M46 70C62 58 76 52 90 48C98 26 116 13 137 15C163 18 174 42 172 70C172 122 202 188 262 262H204C182 232 166 206 155 181C130 184 106 192 82 210C90 180 112 160 141 147C131 122 123 104 118 90C86 126 60 190 48 262H8C26 178 58 124 92 86C76 84 60 80 46 70Z"
+                fill="#111418"/>
+            <circle cx="131" cy="54" r="14" fill="#fff"/>
+            <circle cx="131" cy="54" r="6.5" fill="#111418"/>
+        </g>
+    </g>
+    <metadata>
+        <rdf:RDF>
+            <cc:License rdf:about="http://creativecommons.org/licenses/by/4.0/">
+                <cc:permits rdf:resource="http://creativecommons.org/ns#Reproduction"/>
+                <cc:permits rdf:resource="http://creativecommons.org/ns#Distribution"/>
+                <cc:requires rdf:resource="http://creativecommons.org/ns#Notice"/>
+                <cc:requires rdf:resource="http://creativecommons.org/ns#Attribution"/>
+                <cc:permits rdf:resource="http://creativecommons.org/ns#DerivativeWorks"/>
+            </cc:License>
+            <cc:Work rdf:about="">
+                <cc:license rdf:resource="http://creativecommons.org/licenses/by/4.0/"/>
+                <dc:creator>
+                    <cc:Agent>
+                        <dc:title>kumavale</dc:title>
+                    </cc:Agent>
+                </dc:creator>
+            </cc:Work>
+        </rdf:RDF>
+    </metadata>
+</svg>

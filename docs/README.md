@@ -59,3 +59,5 @@ To add a language:
 ## LICENSE
 
 The docs, including the descriptions in the standard library, are licensed under [MIT-0](LICENSE). You can use the code in your own programs without including the copyright notice or the license.
+
+The icon of the site ([theme/favicon.svg](theme/favicon.svg)) is licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), as [the logo](../logo/adelie-logo.svg) is.
