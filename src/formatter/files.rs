@@ -1,6 +1,6 @@
 //! ファイルの整形
 
-use crate::error::{Errors, Location, e0000};
+use crate::error::{Code, Errors, Failure, Location, report_error};
 use crate::formatter::{format, verify};
 use crate::network::check_links;
 use crate::source::{self, Source, SourceFile};
@@ -19,14 +19,14 @@ pub struct Change {
 }
 
 /// `inputs`と、そこから`mod foo;`で読み込むファイルを、全て読み込む
-pub fn load(inputs: &[String], errors: &Rc<RefCell<Errors>>) -> Result<Vec<Source>, String> {
+pub fn load(inputs: &[String], errors: &Rc<RefCell<Errors>>) -> Result<Vec<Source>, Failure> {
     let load =
-        |input: &String| source::load_existing(input, errors).map_err(|e| format!("{input}: {e}"));
+        |input: &String| source::load_existing(input, errors).map_err(|e| Failure::file(input, &e));
     inputs.iter().map(load).collect()
 }
 
 /// `sources`のうち、整形すると変わるもの
-pub fn find_changes(sources: &[Source]) -> Result<Vec<Change>, String> {
+pub fn find_changes(sources: &[Source]) -> Result<Vec<Change>, Failure> {
     let mut changes = vec![];
     let mut found = HashSet::new();
     let mut rest = sources.iter().rev().collect::<Vec<_>>();
@@ -47,23 +47,26 @@ pub fn find_changes(sources: &[Source]) -> Result<Vec<Change>, String> {
 }
 
 /// 整形した内容。空白以外が変わる場合は、書き込まないように`Err`を返す
-fn format_source(source: &Source) -> Result<String, String> {
+fn format_source(source: &Source) -> Result<String, Failure> {
     let text = format(&source.file, &source.tokens);
     verify(&source.file, &source.tokens, &text).map_err(|line| {
-        format!(
+        Failure::new(Code::CompilerBug, format!(
             "{}:{line}: this file cannot be formatted without changing its meaning. This is a bug of `adelie fmt`",
             source.file.path
-        )
+        ))
     })?;
     Ok(text)
 }
 
 /// 標準入力と、それを整形した内容。字句解析のエラーがある場合は`None`。`mod foo;`のファイルは読み込まない
-pub fn format_stdin(errors: &Rc<RefCell<Errors>>) -> Result<Option<(String, String)>, String> {
+pub fn format_stdin(errors: &Rc<RefCell<Errors>>) -> Result<Option<(String, String)>, Failure> {
     let mut text = String::new();
-    stdin()
-        .read_to_string(&mut text)
-        .map_err(|e| format!("couldn't read the standard input: {e}"))?;
+    stdin().read_to_string(&mut text).map_err(|e| {
+        Failure::new(
+            Code::FileAccess,
+            format!("couldn't read the standard input: {e}"),
+        )
+    })?;
     let source = source::tokenize("<stdin>".to_string(), text.clone(), errors);
     if errors.borrow().any_deny() {
         return Ok(None);
@@ -100,11 +103,11 @@ impl Change {
             bytes: 0..0,
         }];
         let at = Location::new(errors, &token);
-        e0000(at, "this line is not formatted");
+        report_error(at, Code::NotFormatted, "this line is not formatted");
         at.help(&help);
     }
 
-    pub fn write(&self) -> Result<(), String> {
+    pub fn write(&self) -> Result<(), Failure> {
         let path = &self.file.path;
         let write = || -> io::Result<()> {
             check_links(Path::new(path))?;
@@ -117,6 +120,6 @@ impl Change {
             }
             fs::write(path, [prefix, self.text.as_bytes()].concat())
         };
-        write().map_err(|e| format!("{path}: {e}"))
+        write().map_err(|e| Failure::file(path, &e))
     }
 }

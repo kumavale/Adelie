@@ -172,7 +172,7 @@ fn readonly() {
     );
     check_items(
         "fn f(p: &mut Part) {} fn main() { let mut p = part(1); let mut q = &mut p; f(&mut q); }",
-        &["error[E0012]: expected `&mut Part`, found `&mut &mut Part`"],
+        &["error[E0301]: expected `&mut Part`, found `&mut &mut Part`"],
     );
 }
 
@@ -268,7 +268,7 @@ fn dotnet() {
     );
     check_main(
         "let p = part(1); let _a: System::Object = &p;",
-        &["error[E0012]: expected `Object`, found `&Part`"],
+        &["error[E0301]: expected `Object`, found `&Part`"],
     );
     // `Vec`は、.NETの`List<T>`のメソッドも使える
     for main in [

@@ -3,7 +3,7 @@
 //! `dyn Shape`も`Shape`を実装しているので、`impl Shape for dyn Shape`があることにして、メソッドの呼び出しなどを、
 //! 他の型と同じように扱う
 
-use crate::error::e0000;
+use crate::error::{Code, report_error};
 use crate::program::Program;
 use crate::program::assoc::AssocItem;
 use crate::program::function::Function;
@@ -46,8 +46,9 @@ impl<'a> Program<'a> {
                 let at = self.at(token);
                 let name = &tr.name;
                 let args = if tr.params.is_empty() { "" } else { "<..>" };
-                e0000(
+                report_error(
                     at,
+                    Code::InvalidDyn,
                     &format!("the trait `{name}` cannot be used with `dyn`, because {reason}"),
                 );
                 at.help(&format!(

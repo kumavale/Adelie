@@ -26,6 +26,7 @@ use crate::dotnet::apphost::Linked;
 use crate::dotnet::assembly::{
     Framework, OLDEST_DOTNET, dotnet_roots, find_newest, is_framework_assembly, is_std_name,
 };
+use crate::error::{Code, Failure};
 use crate::network::check_links;
 use std::collections::HashSet;
 use std::env::consts::{ARCH, EXE_EXTENSION, EXE_SUFFIX, OS};
@@ -55,7 +56,7 @@ const WINDOWS_DESKTOP_ASSEMBLIES: [&str; 6] = [
 /// ウィンドウを表示するプログラムが使うアセンブリ
 pub const GUI_ASSEMBLIES: [&str; 2] = ["System.Windows.Forms", "PresentationFramework"];
 
-type Result<T> = std::result::Result<T, String>;
+type Result<T> = std::result::Result<T, Failure>;
 
 /// プログラムの実行に必要なもの
 #[derive(Clone, Debug)]
@@ -93,13 +94,19 @@ pub fn prepare(options: &Options, emit: Emit, dependencies: &Dependencies) -> Re
         let dll_path = il_path.with_extension("dll");
         let name = il_path.file_stem().unwrap_or_default().to_string_lossy();
         if is_std_name(&name) {
-            return Err(format!(
-                "the name `{STD_NAME}` is used by the compiler: rename the file, or specify another name with `--output`"
+            return Err(Failure::new(
+                Code::InvalidOutput,
+                format!(
+                    "the name `{STD_NAME}` is used by the compiler: rename the file, or specify another name with `--output`"
+                ),
             ));
         }
         if is_framework_assembly(&name, &dependencies.frameworks) {
-            return Err(format!(
-                "the name `{name}` is used by a library of .NET: rename the file, or specify another name with `--output`"
+            return Err(Failure::new(
+                Code::InvalidOutput,
+                format!(
+                    "the name `{name}` is used by a library of .NET: rename the file, or specify another name with `--output`"
+                ),
             ));
         }
         let file_name = |path: &Path| path.file_name().unwrap_or_default().to_ascii_lowercase();
@@ -108,17 +115,23 @@ pub fn prepare(options: &Options, emit: Emit, dependencies: &Dependencies) -> Re
             .iter()
             .find(|linked| file_name(&linked.path) == file_name(&dll_path))
         {
-            return Err(format!(
-                "the output file has the same name as the linked file `{}`: specify another name with `--output`",
-                linked.path.display()
+            return Err(Failure::new(
+                Code::InvalidOutput,
+                format!(
+                    "the output file has the same name as the linked file `{}`: specify another name with `--output`",
+                    linked.path.display()
+                ),
             ));
         }
         // .NETは、このファイルがあれば、中に書かれている`.dll`を、プログラムの前に実行する
         let dev_config_path = il_path.with_extension(DEV_CONFIG_EXTENSION);
         if dev_config_path.exists() {
-            return Err(format!(
-                "`{}` changes how .NET runs the program: delete it, or specify another place with `--output`",
-                dev_config_path.display()
+            return Err(Failure::new(
+                Code::InvalidOutput,
+                format!(
+                    "`{}` changes how .NET runs the program: delete it, or specify another place with `--output`",
+                    dev_config_path.display()
+                ),
             ));
         }
         outputs.extend([
@@ -136,9 +149,12 @@ pub fn prepare(options: &Options, emit: Emit, dependencies: &Dependencies) -> Re
         let path = il_path.with_extension(EXE_EXTENSION);
         // e.g. Linuxで、`main.ad`と`main`ディレクトリが同じ場所にある場合
         if path.is_dir() {
-            return Err(format!(
-                "the executable file `{}` has the same name as a directory: specify another name with `--output`",
-                path.display()
+            return Err(Failure::new(
+                Code::InvalidOutput,
+                format!(
+                    "the executable file `{}` has the same name as a directory: specify another name with `--output`",
+                    path.display()
+                ),
             ));
         }
         // 他のファイルは、一時的なディレクトリに作る
@@ -161,9 +177,12 @@ pub fn prepare(options: &Options, emit: Emit, dependencies: &Dependencies) -> Re
         existing.iter().find(|(_, output)| *output == input)
     };
     if let Some((path, _)) = find_output(Path::new(&options.input)) {
-        return Err(format!(
-            "the output file `{}` would overwrite the source file: rename the source file to `*.ad`",
-            path.display()
+        return Err(Failure::new(
+            Code::InvalidOutput,
+            format!(
+                "the output file `{}` would overwrite the source file: rename the source file to `*.ad`",
+                path.display()
+            ),
         ));
     }
     if !existing.is_empty()
@@ -172,9 +191,12 @@ pub fn prepare(options: &Options, emit: Emit, dependencies: &Dependencies) -> Re
             .iter()
             .find_map(|path| find_output(path))
     {
-        return Err(format!(
-            "the output file `{}` would overwrite a file embedded in the program: specify another place with `--output`",
-            path.display()
+        return Err(Failure::new(
+            Code::InvalidOutput,
+            format!(
+                "the output file `{}` would overwrite a file embedded in the program: specify another place with `--output`",
+                path.display()
+            ),
         ));
     }
     fs::create_dir_all(dir).map_err(|e| io_error(dir, e))
@@ -195,10 +217,13 @@ fn check_native_names(dependencies: &Dependencies, outputs: &[PathBuf]) -> Resul
             Some(other)
                 if dependencies.natives.contains(other) && read(other)? == read(native)? => {}
             Some(other) => {
-                return Err(format!(
-                    "`{}` cannot be copied next to the program, because `{}` has the same name",
-                    native.display(),
-                    other.display()
+                return Err(Failure::new(
+                    Code::InvalidOutput,
+                    format!(
+                        "`{}` cannot be copied next to the program, because `{}` has the same name",
+                        native.display(),
+                        other.display()
+                    ),
                 ));
             }
         }
@@ -245,7 +270,12 @@ fn to_argument(path: &Path) -> PathBuf {
 pub fn run(il_path: &Path, args: &[OsString]) -> Result<i32> {
     let mut command = command(il_path, args)?;
     let dotnet = PathBuf::from(command.get_program());
-    let failed = |e| format!("failed to run `{}`: {e}", dotnet.display());
+    let failed = |e| {
+        Failure::new(
+            Code::MissingTool,
+            format!("failed to run `{}`: {e}", dotnet.display()),
+        )
+    };
     // シグナルでの終了も同じになるように、プロセスを置き換える
     #[cfg(unix)]
     return Err(failed(std::os::unix::process::CommandExt::exec(
@@ -262,7 +292,12 @@ pub fn run(il_path: &Path, args: &[OsString]) -> Result<i32> {
 pub fn output(il_path: &Path, args: &[OsString]) -> Result<Output> {
     let mut command = command(il_path, args)?;
     let output = command.stdin(Stdio::null()).output();
-    output.map_err(|e| format!("failed to run `{}`: {e}", command.get_program().display()))
+    output.map_err(|e| {
+        Failure::new(
+            Code::MissingTool,
+            format!("failed to run `{}`: {e}", command.get_program().display()),
+        )
+    })
 }
 
 /// `il_path`から作ったプログラムを実行するコマンド
@@ -284,8 +319,10 @@ pub fn find_dotnet() -> Result<PathBuf> {
         .map(|dir| dir.join(format!("dotnet{EXE_SUFFIX}")))
         .find(|path| path.is_file())
         .ok_or_else(|| {
-            "the `dotnet` command is not found: install .NET (https://dotnet.microsoft.com/download)"
-                .to_string()
+            Failure::new(
+                Code::MissingTool,
+                "the `dotnet` command is not found: install .NET (https://dotnet.microsoft.com/download)",
+            )
         })
 }
 
@@ -356,7 +393,7 @@ fn copy_linked(il_path: &Path, dependencies: &Dependencies) -> Result<Linked> {
     let copy = |path: &Path| {
         let name = file_name(path);
         write_if_changed(&il_path.with_file_name(&name), &read(path)?)?;
-        Ok::<_, String>(name)
+        Ok::<_, Failure>(name)
     };
     for LinkedFile { path, version } in &dependencies.assemblies {
         // Adelieで作った`.dll`と同じ場所にあるもの。コンパイラのバージョンに合うものを使う
@@ -408,9 +445,12 @@ pub fn write_executable(
         dependencies.is_gui,
     )
     .ok_or_else(|| {
-        format!(
-            "could not create an executable file from `{}`",
-            template.display()
+        Failure::new(
+            Code::MissingTool,
+            format!(
+                "could not create an executable file from `{}`",
+                template.display()
+            ),
         )
     })?;
     let path = il_path.with_extension(EXE_EXTENSION);
@@ -491,7 +531,9 @@ pub fn write_if_changed(path: &Path, data: &[u8]) -> Result<()> {
         Err(e)
             if cfg!(windows) && e.kind() == io::ErrorKind::PermissionDenied && path.is_file() =>
         {
-            Err(io_error(path, e) + "\nthe program may still be running")
+            let mut failure = io_error(path, e);
+            failure.message += "\nthe program may still be running";
+            Err(failure)
         }
         Err(e) => Err(io_error(path, e)),
     }
@@ -503,7 +545,10 @@ pub fn find_ilasm() -> Result<PathBuf> {
         return Ok(PathBuf::from(path));
     }
 
-    let packages = nuget_packages().ok_or("could not find the home directory")?;
+    let packages = nuget_packages().ok_or(Failure::new(
+        Code::MissingTool,
+        "could not find the home directory",
+    ))?;
     let rid = runtime_identifier();
     let package = format!("runtime.{rid}.Microsoft.NETCore.ILAsm");
     let path = Path::new("runtimes")
@@ -513,13 +558,13 @@ pub fn find_ilasm() -> Result<PathBuf> {
     find_newest(&packages.join(package.to_lowercase()), |dir, _| Some(dir.join(&path)).filter(|path| path.is_file()))
         .map(|(_, path)| path)
         // `dotnet package download`は、10.0.200より古い.NET SDKでは使えない
-        .ok_or_else(|| format!(
+        .ok_or_else(|| Failure::new(Code::MissingTool, format!(
             "ilasm, the IL assembler of .NET, is not installed\n\
              run the following commands once to install it from NuGet, or set `ADELIE_ILASM` to its path\n\
              the directory `ilasm` is not needed after that\n\
              \n    dotnet new classlib -o ilasm\
              \n    dotnet add ilasm package {package}"
-        ))
+        )))
 }
 
 /// NuGetのパッケージがインストールされる場所。
@@ -571,19 +616,22 @@ fn assemble(
         .arg(to_argument(il_path))
         .output()
         .map_err(|e| {
-            format!(
+            Failure::new(Code::MissingTool, format!(
                 "failed to run ilasm `{}`: {e}\nthe environment variable `ADELIE_ILASM` specifies its path",
                 ilasm.display()
-            )
+            ))
         })?;
     if output.status.success() {
         Ok((file_name(&dll_path), read(&dll_path)?))
     } else {
-        Err(format!(
-            "ilasm failed: {}\n{}{}",
-            file_name(il_path),
-            String::from_utf8_lossy(&output.stdout),
-            String::from_utf8_lossy(&output.stderr),
+        Err(Failure::new(
+            Code::CompilerBug,
+            format!(
+                "ilasm failed: {}\n{}{}",
+                file_name(il_path),
+                String::from_utf8_lossy(&output.stdout),
+                String::from_utf8_lossy(&output.stderr),
+            ),
         ))
     }
 }
@@ -635,8 +683,8 @@ fn runtimeconfig(frameworks: &[Framework]) -> String {
     )
 }
 
-pub fn io_error(path: &Path, e: io::Error) -> String {
-    format!("{}: {e}", path.display())
+pub fn io_error(path: &Path, e: io::Error) -> Failure {
+    Failure::file(path.display(), &e)
 }
 
 #[cfg(all(test, unix))]

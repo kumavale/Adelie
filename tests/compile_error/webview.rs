@@ -10,7 +10,7 @@ fn other_os() {
     let message = "`std::webview` can be used only on Windows";
     check(
         "use std::webview::Window; fn main() {}",
-        &["error[E0032]", message, "test.ad:1:5\n"],
+        &["error[E0203]", message, "test.ad:1:5\n"],
     );
     check(
         "use std::webview; fn main() { webview::Window::new(\"a.b\"); }",

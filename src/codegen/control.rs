@@ -12,7 +12,7 @@ use crate::codegen::pattern::{Matched, Source, gen_il_pattern, moves_value, own_
 use crate::codegen::reference::push_il_reborrow;
 use crate::codegen::unit::push_il_unit;
 use crate::codegen::{drops, gen_il, gen_il_operand, gen_il_read, label_seq};
-use crate::error::{Result, e0000, e0012, e0018};
+use crate::error::{Code, Result, mismatched_types, missing_else, report_error};
 use crate::program::types::{RRType, Type};
 use crate::program::{ActiveLoop, Program};
 use crate::syntax::ast::{Access, Node};
@@ -124,7 +124,7 @@ pub(super) fn gen_il_if(
     p.push_il_label(&end_label);
     let Some((els_token, els_type)) = els else {
         if then_type.get_type().has_value() {
-            e0018(p.at(token), &then_type.get_type());
+            missing_else(p.at(token), &then_type.get_type());
             return Err(());
         }
         return Ok(RRType::new(Type::Unit));
@@ -133,7 +133,7 @@ pub(super) fn gen_il_if(
     then_type
         .unify(&els_type)
         .map(RRType::new)
-        .ok_or_else(|| e0012(p.at(els_token), &then_type, &els_type))
+        .ok_or_else(|| mismatched_types(p.at(els_token), &then_type, &els_type))
 }
 
 pub(super) fn gen_il_match(
@@ -185,12 +185,12 @@ pub(super) fn gen_il_match(
         p.push_il(Inst::Br(end_label.clone()));
         p.push_il_label(&next_label);
         if i > 0 && kind.is_if_let_without_else() && result.has_value() {
-            e0018(p.at(token), &result);
+            missing_else(p.at(token), &result);
             return Err(());
         }
         result = result
             .unify(&arm_ty)
-            .ok_or_else(|| e0012(p.at(body_token), &result, &arm_ty))?;
+            .ok_or_else(|| mismatched_types(p.at(body_token), &result, &arm_ty))?;
     }
     // 全ての値に当てはまる分岐があることは、`check_arms`で調べている
     push_il_unreachable(p);
@@ -220,8 +220,9 @@ fn gen_il_guarded(
     let index = p.next_temporary();
     let Some(patterns) = pattern.expand(MAX_ALTERNATIVES) else {
         let at = p.at(pattern.token);
-        e0000(
+        report_error(
             at,
+            Code::LimitExceeded,
             "this pattern with a condition has too many alternatives",
         );
         at.help("write an arm for each of the alternatives");
@@ -356,8 +357,9 @@ pub(super) fn gen_il_let_pattern(
     leave_scope(p);
     if els_ty != Type::Never {
         let at = p.at(els_token);
-        e0000(
+        report_error(
             at,
+            Code::ElseContinues,
             "the `else` block of `let` must not continue to the next statement, because the variables have no values",
         );
         at.help("end the block with `return`, `break`, `continue` or `panic!`");
@@ -403,7 +405,7 @@ pub fn gen_il_loop_body(p: &Program, then: Node, loop_seq: usize, scopes: usize)
     p.loops.borrow_mut().pop();
     let ty = ty?.get_type();
     if ty.has_value() {
-        e0012(p.at(token), &Type::Unit, &ty);
+        mismatched_types(p.at(token), &Type::Unit, &ty);
         return Err(());
     }
     Ok(())

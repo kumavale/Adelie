@@ -1,7 +1,7 @@
 //! 値の移動
 
 use crate::analysis::flow::{Assigned, Check, FlowChecker, Place, describe_place};
-use crate::error::{e0000, e0027};
+use crate::error::{Code, report_error, uninitialized};
 use crate::program::Program;
 use crate::program::class::ClassKind;
 use crate::program::object::Object;
@@ -47,7 +47,7 @@ impl<'p, 'a> FlowChecker<'p, 'a> {
             && self.should_report(Check::Assignment)
             && self.reported.insert(id);
         if is_error {
-            e0027(self.p.at(token), &obj.borrow().name);
+            uninitialized(self.p.at(token), &obj.borrow().name);
         }
         is_error
     }
@@ -68,8 +68,9 @@ impl<'p, 'a> FlowChecker<'p, 'a> {
             return;
         };
         if self.should_report(Check::Move) && self.reported.insert(id) {
-            e0000(
+            report_error(
                 self.p.at(place.token),
+                Code::UseAfterMove,
                 &format!("use of moved value: `{moved}`"),
             );
             if moved == place.obj.borrow().name && self.iterated.contains(&id) {
@@ -106,8 +107,9 @@ impl<'p, 'a> FlowChecker<'p, 'a> {
             return self.report_drop_owner(node.token, &ty, &owner);
         }
         if let Some(container) = self.move_from(node, node.token, &[]) {
-            e0000(
+            report_error(
                 self.p.at(node.token),
+                Code::CannotMove,
                 &format!("cannot move a value of type `{ty}` out of {container}"),
             );
             if self.p.implements(&ty, StdTrait::Clone) {
@@ -138,8 +140,9 @@ impl<'p, 'a> FlowChecker<'p, 'a> {
     /// `Drop`を実装している値の一部を移動すると、`drop`で使えなくなる
     fn report_drop_owner(&self, token: &[Token], ty: &Type, owner: &Type) {
         if self.should_report(Check::Move) {
-            e0000(
+            report_error(
                 self.p.at(token),
+                Code::CannotMove,
                 &format!(
                     "cannot move a value of type `{ty}` out of `{owner}`, because `{owner}` implements `Drop`"
                 ),
@@ -157,8 +160,9 @@ impl<'p, 'a> FlowChecker<'p, 'a> {
             place.path.extend_from_slice(path);
             if self.is_captured(&place) {
                 if self.should_report(Check::Move) {
-                    e0000(
+                    report_error(
                         self.p.at(token),
+                        Code::CannotMove,
                         &format!(
                             "cannot move `{}` out of a closure",
                             place.describe(&place.path)
@@ -276,8 +280,9 @@ impl<'p, 'a> FlowChecker<'p, 'a> {
                     return;
                 }
                 if let Some(container) = self.move_from(expr, pattern.token, path) {
-                    e0000(
+                    report_error(
                         self.p.at(pattern.token),
+                        Code::CannotMove,
                         &format!("cannot move a value of type `{ty}` out of {container}"),
                     );
                     self.p

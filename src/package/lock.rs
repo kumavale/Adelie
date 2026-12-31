@@ -3,7 +3,7 @@
 //! プログラムと一緒に配布されるので、他の人が書き換えたものかもしれない。パスとして使う前に、全ての値を確認する
 
 use crate::dotnet::write_if_changed;
-use crate::error::{Errors, e0000};
+use crate::error::{Code, Errors, Failure, report_error};
 use crate::package::asset::Asset;
 use crate::package::is_valid_name;
 use crate::package::manifest::at;
@@ -43,12 +43,12 @@ fn is_valid_hash(hash: &str) -> bool {
 }
 
 /// `dir`にある`adelie.lock`。ない場合は`None`。誤りがある場合は、`errors`に報告して、空の一覧を返す
-pub fn load(dir: &str, errors: &RefCell<Errors>) -> Result<Option<Vec<LockedPackage>>, String> {
+pub fn load(dir: &str, errors: &RefCell<Errors>) -> Result<Option<Vec<LockedPackage>>, Failure> {
     let path = format!("{dir}{LOCK}");
     let text = match read_text(&path) {
         Ok(text) => text,
         Err(e) if e.kind() == ErrorKind::NotFound => return Ok(None),
-        Err(e) => return Err(format!("{path}: {e}")),
+        Err(e) => return Err(Failure::file(&path, &e)),
     };
     let file = Rc::new(SourceFile { path, text });
     Ok(Some(parse(&file, errors).unwrap_or_default()))
@@ -58,7 +58,7 @@ fn parse(file: &Rc<SourceFile>, errors: &RefCell<Errors>) -> Result<Vec<LockedPa
     let mut packages: Vec<LockedPackage> = vec![];
     let report = |word: &Word, message: &str| {
         let at = at(word, errors);
-        e0000(at, message);
+        report_error(at, Code::OutdatedLock, message);
         at.help(&format!(
             "delete `{LOCK}`, and run `adelie fetch` to create it again"
         ));
@@ -125,7 +125,7 @@ fn read_package(table: &Table) -> Result<LockedPackage, &'static str> {
     })
 }
 
-pub fn save(dir: &str, packages: &[LockedPackage]) -> Result<(), String> {
+pub fn save(dir: &str, packages: &[LockedPackage]) -> Result<(), Failure> {
     write_if_changed(
         Path::new(&format!("{dir}{LOCK}")),
         to_text(packages).as_bytes(),

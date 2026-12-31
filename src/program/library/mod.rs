@@ -9,6 +9,7 @@ pub mod member;
 use crate::dotnet::assembly::{Assemblies, Framework, LinkedAssembly, MAX_NESTING, Named, TypeId};
 use crate::dotnet::metadata;
 use crate::dotnet::metadata::TypeToken;
+use crate::error::{Code, Failure};
 use crate::program::callee::{Callee, DELEGATE_METHOD, GenericParam};
 use crate::program::class::{ClassKind, EnumDef};
 use crate::program::dll::{Dll, DllOrigin};
@@ -20,7 +21,8 @@ use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
 /// 使えない理由
-type Result<T> = std::result::Result<T, String>;
+/// 使えない場合は、その理由を返す
+type Result<T, E = String> = std::result::Result<T, E>;
 
 /// `Vec`を変更する、`System.Collections.Generic.List<T>`のメソッド
 const VEC_MUT_METHODS: [&str; 15] = [
@@ -87,7 +89,7 @@ impl Instance {
 }
 
 impl Library {
-    pub fn load(linked: &[LinkedAssembly]) -> Result<Self> {
+    pub fn load(linked: &[LinkedAssembly]) -> Result<Self, Failure> {
         Ok(Library {
             assemblies: Assemblies::load(linked)?,
             types: RefCell::new(HashMap::new()),
@@ -122,7 +124,7 @@ impl Library {
     }
 
     /// `namespace`の中の`name`。`namespace`が空の場合は、最も外側にあるもの
-    pub fn find_item(&self, namespace: &str, name: &str) -> Result<Option<LibraryItem>> {
+    pub fn find_item(&self, namespace: &str, name: &str) -> Result<Option<LibraryItem>, Failure> {
         let name = if namespace.is_empty() {
             name.to_string()
         } else {
@@ -136,7 +138,7 @@ impl Library {
     }
 
     /// `outer`型の中にある型
-    pub fn find_nested(&self, outer: &Type, name: &str) -> Result<Option<LibraryItem>> {
+    pub fn find_nested(&self, outer: &Type, name: &str) -> Result<Option<LibraryItem>, Failure> {
         let ids = self
             .instance(outer)
             .map(|outer| self.assemblies.find_all_nested(outer.id, name))
@@ -149,7 +151,7 @@ impl Library {
     }
 
     /// `ids`は、同じ名前の型
-    fn item(&self, ids: &[TypeId]) -> Result<LibraryItem> {
+    fn item(&self, ids: &[TypeId]) -> Result<LibraryItem, Failure> {
         let first = self.type_of(ids[0]);
         if let Ok(Type::Enum(..)) = first {
             return Ok(LibraryItem::Enum(self.enum_def(ids[0])));
@@ -160,11 +162,12 @@ impl Library {
         match first {
             Err(reason) if found.is_empty() => {
                 let name = self.describe(ids[0]);
-                Err(if self.assemblies.is_stack_only(ids[0]) {
+                let message = if self.assemblies.is_stack_only(ids[0]) {
                     format!("`{name}` can only be stored on the stack, which is not supported yet")
                 } else {
                     format!("`{name}` is not supported yet, because it is {reason}")
-                })
+                };
+                Err(Failure::new(Code::UnsupportedMember, message))
             }
             _ => Ok(LibraryItem::Types(found)),
         }
@@ -589,16 +592,17 @@ impl Library {
     }
 
     /// `ty`がデリゲートの場合は、呼び出される関数
-    pub fn delegate(&self, ty: &Type) -> Option<Result<Callee>> {
+    pub fn delegate(&self, ty: &Type) -> Option<Result<Callee, Failure>> {
         let base = self.assemblies.base(self.instance(ty)?.id)?;
         if self.assemblies.find("System.MulticastDelegate") != Some(base) {
             return None;
         }
         Some(self.find_functions(ty, DELEGATE_METHOD).and_then(|funcs| {
-            funcs
-                .into_iter()
-                .next()
-                .ok_or("an invalid delegate".to_string())
+            let func = funcs.into_iter().next();
+            func.ok_or_else(|| {
+                let message = format!("`{ty}` is an invalid delegate");
+                Failure::new(Code::UnsupportedMember, message)
+            })
         }))
     }
 }

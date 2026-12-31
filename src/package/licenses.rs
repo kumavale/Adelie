@@ -3,6 +3,7 @@
 //! 多くのライセンスは、配布する時に、著作権とライセンスの文章を付けることを求めている。
 //! 利用者が気付かずに違反しないように、パッケージを使うプログラムには、いつも出力する
 
+use crate::error::Failure;
 use crate::package::installed::Package;
 use crate::package::nuspec::{License, Nuspec};
 use std::fs;
@@ -25,12 +26,12 @@ const FILES: [&str; 7] = [
 ];
 
 /// `packages`のライセンスの一覧
-pub fn to_text(packages: &[Package]) -> Result<String, String> {
+pub fn to_text(packages: &[Package]) -> Result<String, Failure> {
     let mut text = HEADER.to_string();
     for package in packages {
         let (name, version) = (&package.locked.name, &package.locked.version);
         let path = package.dir.join(name.to_ascii_lowercase() + ".nuspec");
-        let nuspec = Nuspec::load(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+        let nuspec = Nuspec::load(&path).map_err(|e| Failure::file(path.display(), &e))?;
         text += &format!("\n{}\n{name} {version}\n", "-".repeat(80));
         let license = match &nuspec.license {
             Some(License::Expression(license)) => format!("{license} ({})", license_url(license)),

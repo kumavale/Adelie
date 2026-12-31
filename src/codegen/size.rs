@@ -3,7 +3,7 @@
 //! .NETは、64KBを超える値の配列と、128MBを超えるフィールドのある型を、実行する時に読み込めない。`Vec`など、多くの型の中身は配列になる。
 //! ジェネリックな関数の中の型は、型引数によって大きさが変わるので、呼び出す関数を型引数と一緒に記録しておいて、最後に調べる
 
-use crate::error::{Location, e0000};
+use crate::error::{Code, Location, report_error};
 use crate::program::Program;
 use crate::program::callee::Callee;
 use crate::program::class::ClassKind;
@@ -245,7 +245,7 @@ fn report(at: Location, name: Option<&str>, found: &Unusable) {
                 Some(name) => format!("`{name}` uses `{ty}`, which cannot contain {value}"),
                 None => format!("`{ty}` cannot contain {value}"),
             };
-            e0000(at, &message);
+            report_error(at, Code::ThreadUnsafe, &message);
             return at.help(&help);
         }
     };
@@ -254,7 +254,11 @@ fn report(at: Location, name: Option<&str>, found: &Unusable) {
         None => format!("the {values} of `{ty}` are too large"),
     };
     let reason = format!(".NET supports only {values} of up to {limit}");
-    e0000(at, &format!("{message}, because {reason}"));
+    report_error(
+        at,
+        Code::LimitExceeded,
+        &format!("{message}, because {reason}"),
+    );
     at.help(&match found {
         Unusable::Items(Type::Vec(item)) => {
             format!(

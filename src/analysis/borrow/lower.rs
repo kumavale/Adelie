@@ -12,7 +12,7 @@ use crate::analysis::borrow::{
 use crate::analysis::flow::moves::moves_from_place;
 use crate::analysis::flow::ownership::is_moved_by_cast;
 use crate::analysis::node_type::type_of;
-use crate::error::e0000;
+use crate::error::{Code, report_error};
 use crate::program::Program;
 use crate::program::drops::NeedsDrop;
 use crate::program::function::Function;
@@ -553,7 +553,11 @@ impl<'t> Lowering<'_, '_, 't> {
         };
         if returned.iter().any(|param| !known.contains(param)) {
             let at = self.p.at(node.token);
-            e0000(at, "the result of the closure refers to its parameter");
+            report_error(
+                at,
+                Code::DanglingReference,
+                "the result of the closure refers to its parameter",
+            );
             let copy = match actual_ret.get_type() {
                 Type::Ptr(_, value) if self.p.is_copy(&value.get_type()) => "adding `*`",
                 _ => "adding `.clone()`",

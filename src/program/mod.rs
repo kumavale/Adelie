@@ -29,7 +29,7 @@ use crate::codegen::size::Sizes;
 use crate::codegen::unit::Adapter;
 use crate::dotnet::assembly::{LinkedAssembly, load_linked};
 use crate::embed::Resource;
-use crate::error::{Errors, Location, e0000, e0012};
+use crate::error::{Code, Errors, Failure, Location, mismatched_types, report_error};
 use crate::program::alias::TypeAlias;
 use crate::program::callee::{Callee, Conversion, Projection};
 use crate::program::class::{Class, ClassKind, EnumDef, Impl};
@@ -149,9 +149,9 @@ pub struct Program<'a> {
     /// 型検査かコード生成をしている関数で使った、一時的な変数の数
     temporaries: Cell<usize>,
     /// `references`のうちの自作のアセンブリと、`packages`
-    linked: OnceCell<Result<Vec<LinkedAssembly>, String>>,
+    linked: OnceCell<Result<Vec<LinkedAssembly>, Failure>>,
     /// .NETのライブラリ。使わないプログラムのコンパイルが遅くならないように、必要になった時に読み込む
-    library: OnceCell<Result<Library, String>>,
+    library: OnceCell<Result<Library, Failure>>,
     /// `enum`の`impl`と、標準ライブラリにある、言語に組み込まれている型の`impl`
     pub extensions: Vec<Impl<'a>>,
     pub traits: Vec<Rc<TraitDef<'a>>>,
@@ -394,25 +394,24 @@ impl<'a> Program<'a> {
 
     /// `#[link(name="...")]`で指定された、自作のアセンブリと、パッケージに入っているもの。
     /// 読み込めない場合は、その理由を返す
-    pub fn linked(&self) -> Result<&[LinkedAssembly], &str> {
+    pub fn linked(&self) -> Result<&[LinkedAssembly], &Failure> {
         let load = || {
             let references = self.references.iter().map(Link::path);
             load_linked(references.chain(self.packages.iter().cloned()).collect())
         };
         let linked = self.linked.get_or_init(load);
-        linked.as_deref().map_err(|message| message.as_str())
+        linked.as_deref()
     }
 
     /// .NETのライブラリ。読み込めない場合は、その理由を返す
-    pub fn library(&self) -> Result<&Library, &str> {
+    pub fn library(&self) -> Result<&Library, &Failure> {
         self.library
-            .get_or_init(|| Library::load(self.linked()?))
+            .get_or_init(|| Library::load(self.linked().map_err(Failure::clone)?))
             .as_ref()
-            .map_err(|message| message.as_str())
     }
 
     /// 型検査をしている関数で使う、.NETのライブラリ
-    fn used_library(&self) -> Result<&Library, &str> {
+    fn used_library(&self) -> Result<&Library, &Failure> {
         let library = self.library()?;
         if !is_std(&self.current_mod.borrow()) {
             library.set_used();
@@ -454,12 +453,12 @@ impl<'a> Program<'a> {
         if let Some((actual, expect)) = &mismatch {
             if matches!(actual, Type::Ptr(..)) && !matches!(expect, Type::Ptr(..)) {
                 // 決まらない型を含む参照は、値の型ではなく、`&T`のような引数の型
-                e0012(at, actual, expect);
+                mismatched_types(at, actual, expect);
             } else {
-                e0012(at, expect, actual);
+                mismatched_types(at, expect, actual);
             }
         } else {
-            e0000(at, message);
+            report_error(at, Code::UnknownType, message);
         }
         mismatch.is_none()
     }

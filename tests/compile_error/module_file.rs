@@ -7,7 +7,7 @@ fn not_found() {
     check(
         "mod foo;\nfn main() {}\n",
         &[
-            "error[E0033]: file not found for module `foo`",
+            "error[E0208]: file not found for module `foo`",
             "test.ad:1:5\n",
             "help:",
             "`foo.ad`",
@@ -88,22 +88,22 @@ fn position() {
         &["unterminated character literal", "foo.ad:2:18\n"],
     );
     check_module("\nfn f() {\n", &["unclosed delimiter", "foo.ad:2:8\n"]);
-    check_module("\nfn f() { 1 + ; }\n", &["error[E0006]", "foo.ad:2:14\n"]);
+    check_module("\nfn f() { 1 + ; }\n", &["error[E0101]", "foo.ad:2:14\n"]);
     check_module(
         "\nfn f(a: A) {}\n",
-        &["error[E0016]", "foo.ad:2:9\n", "2 | fn f(a: A) {}\n"],
+        &["error[E0201]", "foo.ad:2:9\n", "2 | fn f(a: A) {}\n"],
     );
     check_module(
         "\nfn f() -> i32 { \"a\" }\n",
         &[
-            "error[E0012]",
+            "error[E0301]",
             "foo.ad:2:17\n",
             "2 | fn f() -> i32 { \"a\" }\n",
         ],
     );
     check_module(
         "\nfn f() {} fn f() {}\n",
-        &["error[E0005]", "foo.ad:2:11\n"],
+        &["error[E0204]", "foo.ad:2:11\n"],
     );
     // 複数のファイルのエラーを、まとめて表示する
     check_files(
@@ -118,8 +118,8 @@ fn position() {
 
 #[test]
 fn truncated_item() {
-    check("fn main() {} struct {} struct", &["error[E0003]"]);
-    check("fn main() {} impl", &["error[E0003]"]);
-    check("fn main() {} mod", &["error[E0003]"]);
-    check("fn main() {} mod;", &["error[E0003]"]);
+    check("fn main() {} struct {} struct", &["error[E0101]"]);
+    check("fn main() {} impl", &["error[E0101]"]);
+    check("fn main() {} mod", &["error[E0101]"]);
+    check("fn main() {} mod;", &["error[E0101]"]);
 }

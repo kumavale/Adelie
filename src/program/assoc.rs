@@ -3,7 +3,7 @@
 //! 条件に書いたトレイトに関連型があるかどうかは、構文解析の後で、名前を調べるまで分からない。
 //! 構文解析では仮の型にしておいて、`Program::complete_bounds`で、見えない型引数を追加して、仮の型を置き換える
 
-use crate::error::{Errors, Location, e0000};
+use crate::error::{Code, Errors, Location, report_error};
 use crate::program::Program;
 use crate::program::class::{Impl, ImplKind};
 use crate::program::function::{Closure, Function};
@@ -145,7 +145,7 @@ impl<'a> Program<'a> {
                     let message = format!(
                         "`{name}` is already an associated type of the supertrait `{origin}`"
                     );
-                    e0000(at, &message);
+                    report_error(at, Code::DuplicateName, &message);
                     at.help(&format!("remove it, and use `Self::{name}` as it is"));
                     return vec![];
                 }
@@ -154,7 +154,7 @@ impl<'a> Program<'a> {
                         "the supertraits `{}` and `{origin}` have associated types with the same name `{name}`, which is not supported yet",
                         other.get_type()
                     );
-                    e0000(self.at(token), &message);
+                    report_error(self.at(token), Code::NotSupportedYet, &message);
                     return vec![];
                 }
                 // トレイトの関数は、自分の関連型の、次の型引数として受け取る
@@ -180,7 +180,7 @@ impl<'a> Program<'a> {
                 "`{}` cannot have generic parameters, because the trait `{}` inherits the associated type `{}`, which is not supported yet",
                 func.name, tr.name, item.name
             );
-            e0000(at, &message);
+            report_error(at, Code::NotSupportedYet, &message);
             at.help(&format!(
                 "write a function outside the trait, with the bound `T: {}`",
                 tr.name
@@ -219,8 +219,9 @@ impl<'a> Program<'a> {
                     continue;
                 }
                 let at = self.at(item.token);
-                e0000(
+                report_error(
                     at,
+                    Code::NameNotFound,
                     &format!("cannot find the associated type `{name}` in this `impl`"),
                 );
                 at.help(&format!(
@@ -517,7 +518,7 @@ impl Completer {
 
     fn report(&self, assoc_type: &AssocType, (message, help): Message) {
         let at = Location::new(&self.errors, assoc_type.token);
-        e0000(at, &message);
+        report_error(at, Code::NameNotFound, &message);
         if let Some(help) = help {
             at.help(&help);
         }

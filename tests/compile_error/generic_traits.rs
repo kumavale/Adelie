@@ -30,10 +30,10 @@ fn declaration() {
         &["the name `T` is already used for a generic parameter"],
     );
     check("trait A<T {} fn main() {}", &["error[E0"]);
-    check("trait A<Self> {} fn main() {}", &["error[E0003]"]);
+    check("trait A<Self> {} fn main() {}", &["error[E0101]"]);
     check(
         "trait A<T = Unknown> {} fn main() {}",
-        &["error[E0016]", "test.ad:1:13\n"],
+        &["error[E0201]", "test.ad:1:13\n"],
     );
 }
 
@@ -136,7 +136,7 @@ fn unsatisfied() {
         &format!(
             "{CONVERT} fn f<T: Convert<i32>, U>(value: U) -> T {{\nT::convert(value) }} fn main() {{}}"
         ),
-        &["error[E0012]", "expected `i32`, found `U`"],
+        &["error[E0301]", "expected `i32`, found `U`"],
     );
 }
 

@@ -4,7 +4,7 @@
 //! 計算の結果が型の範囲に入らない場合は、値が変わってしまう前に、エラーにする
 
 use crate::analysis::object::created_with;
-use crate::error::{Location, e0000, e0030};
+use crate::error::{Code, Location, not_mutable, report_error};
 use crate::program::Program;
 use crate::program::argument::is_default_name;
 use crate::program::constant::ConstantValue;
@@ -133,7 +133,7 @@ fn visit<'a>(
 /// 定数`name`を変更しようとしたことを報告する
 #[track_caller]
 pub fn report_changed(at: Location, action: &str, name: &str) {
-    e0030(at, action, &format!("`{name}` is a constant"));
+    not_mutable(at, action, &format!("`{name}` is a constant"));
     at.help(&format!("copy it into a variable: `let mut x = {name};`"));
 }
 
@@ -142,14 +142,19 @@ fn report(p: &Program, token: &[Token], action: &str, kind: ConstantKind) -> boo
     let at = p.at(token);
     match kind {
         ConstantKind::Item => {
-            e0000(at, &format!("cannot {action} in a constant"));
+            report_error(
+                at,
+                Code::NotConstant,
+                &format!("cannot {action} in a constant"),
+            );
             at.help(
                 "a constant can be made only of literals, operators, other constants, and the arrays, tuples, structs and enums that contain them",
             );
         }
         ConstantKind::ArrayLen => {
-            e0000(
+            report_error(
                 at,
+                Code::NotConstant,
                 &format!(
                     "cannot {action} in the length of an array, because it must be a constant"
                 ),
@@ -157,7 +162,11 @@ fn report(p: &Program, token: &[Token], action: &str, kind: ConstantKind) -> boo
             at.help(USE_VEC);
         }
         ConstantKind::Default => {
-            e0000(at, &format!("cannot {action} in a default value"));
+            report_error(
+                at,
+                Code::InvalidParam,
+                &format!("cannot {action} in a default value"),
+            );
             at.help(
                 "a default value can be made only of literals, operators, constants, and the arrays, tuples, structs and enums that contain them",
             );
@@ -171,22 +180,25 @@ fn report_variable(p: &Program, token: &[Token], path: &Path, kind: ConstantKind
     let name = path.name();
     match kind {
         ConstantKind::Item => {
-            e0000(
+            report_error(
                 at,
+                Code::NotConstant,
                 &format!("cannot use the variable `{name}` in a constant"),
             );
             at.help("declare it with `const`, or use `let` instead of `const`");
         }
         ConstantKind::ArrayLen => {
-            e0000(
+            report_error(
                 at,
+                Code::NotConstant,
                 &format!("the length of an array must be a constant, but `{name}` is a variable"),
             );
             at.help(USE_VEC);
         }
         ConstantKind::Default => {
-            e0000(
+            report_error(
                 at,
+                Code::InvalidParam,
                 &format!("cannot use the variable `{name}` in a default value"),
             );
             at.help(
@@ -332,7 +344,11 @@ fn check_range(p: &Program, node: &Node, (ty, value): &Value) -> Option<()> {
         && !(min..=max).contains(num)
     {
         let at = p.at(node.token);
-        e0000(at, &format!("this calculation overflows `{ty}`"));
+        report_error(
+            at,
+            Code::OutOfRange,
+            &format!("this calculation overflows `{ty}`"),
+        );
         // `i128`の範囲を超えた値は、正確には分からない
         at.help(&if *num == i128::MAX {
             format!("the range of `{ty}` is `{min}..<={max}`")
@@ -430,7 +446,7 @@ fn binary_op(
 ) -> Option<Value> {
     use BinaryOpKind::*;
     let fail = |message: &str| {
-        e0000(p.at(token), message);
+        report_error(p.at(token), Code::OutOfRange, message);
         None
     };
     let value = match (lhs, rhs) {

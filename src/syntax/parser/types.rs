@@ -29,7 +29,7 @@
 //!     ( IDENTIFIER `:` ) ? Type
 //! ```
 
-use crate::error::{Location, e0000, e0002, e0008};
+use crate::error::{Code, Location, expected, expected_comma_or, report_error};
 use crate::program::assoc::{AssocItem, AssocType, assoc_name};
 use crate::program::class::{Impl, ImplKind};
 use crate::program::resolve::named_type::NamedType;
@@ -80,13 +80,21 @@ impl<'a> Parser<'a> {
             ("function type", "fn(..)")
         };
         if !matches!(&bound.segments[..], [name] if name == "Send") {
-            e0000(at, &format!("only `Send` can be added to a {name}"));
+            report_error(
+                at,
+                Code::InvalidBound,
+                &format!("only `Send` can be added to a {name}"),
+            );
             if is_dyn {
                 at.help("define a trait that has both as supertraits: `trait Both: A + B {}`");
             }
         } else if let Some(kind) = kind {
             let at = self.at(begin..self.idx);
-            e0000(at, "`+ Send` cannot be written after a reference");
+            report_error(
+                at,
+                Code::InvalidBound,
+                "`+ Send` cannot be written after a reference",
+            );
             at.help(&format!(
                 "enclose the {name} in parentheses: `{kind}({example} + Send)`"
             ));
@@ -170,8 +178,9 @@ impl<'a> Parser<'a> {
         } else if matches!(self.token_kind(), TokenKind::Identifier(name) if name == "_") {
             self.bump();
             if !self.allow_placeholder {
-                e0000(
+                report_error(
                     self.prev(),
+                    Code::MisplacedItem,
                     "the placeholder `_` is not allowed in the types of items",
                 );
             }
@@ -187,8 +196,9 @@ impl<'a> Parser<'a> {
                     .cloned()
             {
                 if !self.parse_type_arguments()?.is_empty() {
-                    e0000(
+                    report_error(
                         self.at(begin..self.idx),
+                        Code::WrongGenericArgCount,
                         &format!("`{name}` takes no generic arguments"),
                     );
                 }
@@ -198,8 +208,9 @@ impl<'a> Parser<'a> {
                 && self.type_params.iter().any(|other| other.name == *param)
             {
                 if !rest.is_empty() {
-                    e0000(
+                    report_error(
                         self.at(begin..self.idx),
+                        Code::NotSupportedYet,
                         &format!("the associated types of `{param}::{name}` are not supported yet"),
                     );
                     self.at(begin..self.idx).help(&format!(
@@ -211,7 +222,7 @@ impl<'a> Parser<'a> {
             let args = self.parse_type_arguments()?;
             Some(self.named_type(path, args, false, &self.tokens[begin..self.idx]))
         } else {
-            e0002(self.here());
+            expected(self.here(), "a type");
             None
         }
     }
@@ -238,12 +249,16 @@ impl<'a> Parser<'a> {
             has_comma = self.eat(TokenKind::Comma);
             if ty.get_type().is_mut_ref() && (has_comma || !types.is_empty()) {
                 let at = self.at(type_idx..type_end);
-                e0000(at, "cannot store a `&mut` reference in a tuple");
+                report_error(
+                    at,
+                    Code::InvalidMutReference,
+                    "cannot store a `&mut` reference in a tuple",
+                );
                 at.help(MUT_REF_USAGE);
             }
             types.push(ty);
             if !has_comma && !self.check(TokenKind::CloseDelim(Delimiter::Parenthesis)) {
-                e0008(self.here(), TokenKind::CloseDelim(Delimiter::Parenthesis));
+                expected_comma_or(self.here(), TokenKind::CloseDelim(Delimiter::Parenthesis));
                 self.close_delimiter(Delimiter::Parenthesis);
                 break;
             }
@@ -259,8 +274,9 @@ impl<'a> Parser<'a> {
     pub(super) fn check_tuple_len(&self, begin: usize, len: usize) {
         if len > MAX_TUPLE_LEN {
             let at = self.at(begin..self.idx);
-            e0000(
+            report_error(
                 at,
+                Code::LimitExceeded,
                 &format!("a tuple can have at most {MAX_TUPLE_LEN} values, but this has {len}"),
             );
             at.help("define a struct, so that each value has a name");
@@ -296,7 +312,11 @@ impl<'a> Parser<'a> {
         let at = self.at(begin..self.idx);
         match reference {
             Some(RefKind::Shared) if ty.get_type().is_mut_ref() => {
-                e0000(at, "cannot store a `&mut` reference in a slice");
+                report_error(
+                    at,
+                    Code::InvalidMutReference,
+                    "cannot store a `&mut` reference in a slice",
+                );
                 at.help(MUT_REF_USAGE);
             }
             Some(RefKind::Shared) => {
@@ -314,11 +334,19 @@ impl<'a> Parser<'a> {
                 return self.named_type(path, vec![ty], false, &self.tokens[begin..self.idx]);
             }
             Some(RefKind::Mut) => {
-                e0000(at, "a slice cannot be changed, so there is no `&mut [T]`");
+                report_error(
+                    at,
+                    Code::InvalidSlice,
+                    "a slice cannot be changed, so there is no `&mut [T]`",
+                );
                 at.help("use `&mut Vec<T>` to change the elements");
             }
             None => {
-                e0000(at, "a slice can be used only as a reference");
+                report_error(
+                    at,
+                    Code::InvalidSlice,
+                    "a slice can be used only as a reference",
+                );
                 at.help("write `&[T]` to refer to elements, `[T; 3]` for an array, or `Vec<T>`");
             }
         }
@@ -360,13 +388,15 @@ impl<'a> Parser<'a> {
             });
         } else if im.kind == ImplKind::TraitDef && !name.is_empty() {
             let at = Location::new(&self.errors, token);
-            e0000(
+            report_error(
                 at,
+                Code::MisplacedItem,
                 &format!("cannot use the associated type `{name}` before the body of the trait"),
             );
         } else if !name.is_empty() {
-            e0000(
+            report_error(
                 Location::new(&self.errors, token),
+                Code::MisplacedItem,
                 &format!("`Self::{name}` can be used only in a trait and its implementations"),
             );
         }
@@ -413,8 +443,9 @@ impl<'a> Parser<'a> {
         } in std::mem::take(&mut self.assoc_types)
         {
             let at = Location::new(&self.errors, token);
-            e0000(
+            report_error(
                 at,
+                Code::NameNotFound,
                 &format!("cannot find the associated type `{name}` of `{param}`"),
             );
             at.help(&format!(
@@ -450,8 +481,9 @@ impl<'a> Parser<'a> {
             if let Type::Ptr(RefKind::Mut, ty) = param.get_type()
                 && ty.get_type().is_mut_ref()
             {
-                e0000(
+                report_error(
                     self.at(param_idx..self.idx),
+                    Code::NotSupportedYet,
                     "function values with `&mut &mut` are not supported yet",
                 );
             }
@@ -459,7 +491,7 @@ impl<'a> Parser<'a> {
             if !self.eat(TokenKind::Comma)
                 && !self.check(TokenKind::CloseDelim(Delimiter::Parenthesis))
             {
-                e0008(self.here(), TokenKind::CloseDelim(Delimiter::Parenthesis));
+                expected_comma_or(self.here(), TokenKind::CloseDelim(Delimiter::Parenthesis));
                 self.close_delimiter(Delimiter::Parenthesis);
                 break;
             }
@@ -476,8 +508,9 @@ impl<'a> Parser<'a> {
     /// `begin`から始まる`fn`型やクロージャの、仮引数の数を調べる
     pub(super) fn check_fn_params(&self, begin: usize, count: usize) {
         if count > MAX_FN_PARAMS {
-            e0000(
+            report_error(
                 self.at(begin..self.idx),
+                Code::LimitExceeded,
                 &format!(
                     "a function value can take at most {MAX_FN_PARAMS} parameters, but this takes {count}"
                 ),
@@ -500,7 +533,11 @@ impl<'a> Parser<'a> {
     /// `Self`が表す型の`impl`。`Self`は既に読んでいる
     pub(super) fn self_type(&self) -> Option<&Impl<'a>> {
         if self.current_impl.is_none() {
-            e0000(self.prev(), "`Self` is only available in impls");
+            report_error(
+                self.prev(),
+                Code::MisplacedItem,
+                "`Self` is only available in impls",
+            );
         }
         self.current_impl.as_ref()
     }
@@ -539,8 +576,9 @@ impl<'a> Parser<'a> {
                 continue;
             }
             if self.eat_keyword(Keyword::Ctor) {
-                e0000(
+                report_error(
                     self.prev(),
+                    Code::InvalidExtern,
                     "a constructor cannot be called by the name `.ctor`",
                 );
                 let name = path.segments.join("::");

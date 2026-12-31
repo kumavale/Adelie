@@ -1,5 +1,6 @@
 //! 型が、トレイトを実装しているかを調べる
 
+use crate::error::{Code, Failure};
 use crate::program::Program;
 use crate::program::assoc::is_assoc_name;
 use crate::program::function::{Function, FunctionId};
@@ -588,7 +589,7 @@ impl<'a> Program<'a> {
         name: &str,
         scope: &[String],
         is_method: bool,
-    ) -> Result<Option<TraitFn<'a>>, String> {
+    ) -> Result<Option<TraitFn<'a>>, Failure> {
         let mut usable = self.find_trait_fns(ty, name, scope, is_method).usable;
         if usable.len() > 1 {
             let names = usable
@@ -596,8 +597,9 @@ impl<'a> Program<'a> {
                 .map(|(tr, _)| format!("`{}::{name}`", tr.name))
                 .collect::<Vec<_>>()
                 .join(" and ");
-            return Err(format!(
-                "`{name}` of `{ty}` is ambiguous: {names} are applicable"
+            return Err(Failure::new(
+                Code::AmbiguousName,
+                format!("`{name}` of `{ty}` is ambiguous: {names} are applicable"),
             ));
         }
         Ok(usable.pop())

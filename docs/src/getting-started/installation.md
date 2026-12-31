@@ -28,7 +28,7 @@ The compiler uses `ilasm`, the IL assembler of .NET. If it is not installed, the
 ```
 $ adelie run main.ad
  Compiling 'main.ad'
-error: ilasm, the IL assembler of .NET, is not installed
+error[E0903]: ilasm, the IL assembler of .NET, is not installed
 run the following commands once to install it from NuGet, or set `ADELIE_ILASM` to its path
 the directory `ilasm` is not needed after that
 

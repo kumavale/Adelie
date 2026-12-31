@@ -5,7 +5,7 @@ fn first_line() {
     check(
         "fn main() { let a: i32 = \"x\"; }",
         &[
-            "error[E0012]",
+            "error[E0301]",
             "test.ad:1:17\n",
             "1 | fn main() { let a: i32 = \"x\"; }\n  |                 ^^^^^^",
         ],
@@ -23,7 +23,7 @@ fn main() { // trailing comment
 }
 "#,
         &[
-            "error[E0012]",
+            "error[E0301]",
             "test.ad:5:24\n",
             "5 |     /* one line */ let a: i32 = \"x\";\n",
         ],
@@ -86,7 +86,7 @@ fn wide_chars() {
     check(
         "fn main() {\n\tprintln!(name);\n}",
         &[
-            "error[E0007]",
+            "error[E0201]",
             "test.ad:2:11\n",
             "2 |     println!(name);\n  |              ^^^^\n",
         ],

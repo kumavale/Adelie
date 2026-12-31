@@ -9,7 +9,9 @@ use crate::analysis::typing::infer::{
 use crate::analysis::typing::method::typing_receiver;
 use crate::analysis::typing::value::typing_path;
 use crate::analysis::typing::{typing, typing_expected, typing_into};
-use crate::error::{Location, Result, e0000, e0019, e0022, e0024};
+use crate::error::{
+    Code, Location, Result, cannot_dereference, invalid_assignment, no_operator, report_error,
+};
 use crate::program::Program;
 use crate::program::object::SymbolTable;
 use crate::program::resolve::suggest::NameUse;
@@ -65,8 +67,9 @@ pub(super) fn typing_assign(
             let rty = typing_into(rhs, st, p, &field_ty)?;
             type_inference_both(p, &field_ty, &rty);
             if parent.is_in_temporary() {
-                e0000(
+                report_error(
                     p.at(token),
+                    Code::InvalidAssignment,
                     &format!("cannot assign to field `{ident}` of a temporary value"),
                 );
                 p.at(token).help("store the value in a variable first");
@@ -77,8 +80,9 @@ pub(super) fn typing_assign(
             let index = callee.borrow();
             if index.as_ref().is_some_and(|index| !is_changeable(p, index)) {
                 let at = p.at(lhs.token);
-                e0000(
+                report_error(
                     at,
+                    Code::InvalidAssignment,
                     "cannot assign to this value, because `[..]` only refers to it",
                 );
                 at.help("use the methods such as `insert` and `modify`");
@@ -90,9 +94,9 @@ pub(super) fn typing_assign(
         NodeKind::Path { path, value } => {
             // 変数が見つからない場合は、そのエラーを報告する
             typing_path(lhs.token, p, &path, &value, NameUse::Target)?;
-            e0019(p.at(lhs.token));
+            invalid_assignment(p.at(lhs.token));
         }
-        _ => e0019(p.at(token)),
+        _ => invalid_assignment(p.at(token)),
     }
     Ok(RRType::new(Type::Unit))
 }
@@ -160,7 +164,7 @@ fn deref_type(at: Location, ty: &Type) -> Result<RRType> {
     match ty {
         Type::Ptr(_, ty) | Type::Box(ty) => Ok(ty.clone()),
         ty => {
-            e0022(at, ty);
+            cannot_dereference(at, ty);
             Err(())
         }
     }
@@ -243,7 +247,7 @@ pub(super) fn typing_binaryop(
         && !p.implements(&ty, of_trait)
     {
         // `2.0 * v`
-        e0024(p.at(token), kind, &ltype.get_type(), &ty);
+        no_operator(p.at(token), kind, &ltype.get_type(), &ty);
         p.at(token).help(&format!(
             "write the value of `{ty}` on the left, because the result of `{}` has the same type as the left operand",
             of_trait.operator()

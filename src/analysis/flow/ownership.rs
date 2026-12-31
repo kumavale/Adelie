@@ -1,7 +1,7 @@
 //! .NETに渡した、`System.IDisposable`を実装しているクラスの値の所有権
 
 use crate::analysis::flow::{Check, FlowChecker, Place, describe_place};
-use crate::error::e0000;
+use crate::error::{Code, report_error};
 use crate::program::callee::{Callee, CalleeCell};
 use crate::program::types::Type;
 use crate::syntax::ast::Node;
@@ -43,8 +43,9 @@ impl<'p, 'a> FlowChecker<'p, 'a> {
             if self.should_report(Check::Move) {
                 let name = describe_place(node);
                 let at = self.p.at(node.token);
-                e0000(
+                report_error(
                     at,
+                    Code::CannotPassToDotnet,
                     &format!("cannot pass the ownership of `{name}` to .NET, {reason}"),
                 );
                 at.help(&match name.strip_prefix('*') {
@@ -108,8 +109,9 @@ impl<'p, 'a> FlowChecker<'p, 'a> {
             format!("the ownership of `{name}`")
         };
         let at = self.p.at(token);
-        e0000(
+        report_error(
             at,
+            Code::OwnedByDotnet,
             &format!("cannot {action}, because {whose} was passed to .NET"),
         );
         at.help(&if *passed == place.path && action.starts_with("move") {

@@ -4,6 +4,7 @@
 
 use crate::dotnet::metadata::{AttributeCtors, Metadata, Method, Scope, TypeDef, TypeToken};
 use crate::dotnet::{STD_NAME, io_error, nuget_packages};
+use crate::error::{Code, Failure};
 use crate::network::check_links;
 use std::cell::OnceCell;
 use std::collections::{BTreeSet, HashMap, HashSet};
@@ -218,9 +219,12 @@ fn with_arity(name: &str, arity: usize) -> String {
 
 impl Assemblies {
     /// 自作のアセンブリの`linked`と、インストールされている.NETのアセンブリを読み込む
-    pub fn load(linked: &[LinkedAssembly]) -> Result<Self, String> {
+    pub fn load(linked: &[LinkedAssembly]) -> Result<Self, Failure> {
         let (netcore, netcore_dir) = find_framework(NETCORE, None).ok_or_else(|| {
-            format!("the reference assemblies of .NET are not found: {INSTALL_SDK}")
+            Failure::new(
+                Code::MissingTool,
+                format!("the reference assemblies of .NET are not found: {INSTALL_SDK}"),
+            )
         })?;
         let windows_desktop = find_framework(WINDOWS_DESKTOP, Some(netcore.major));
         let mut assemblies = Assemblies {
@@ -257,12 +261,12 @@ impl Assemblies {
         name: &'static str,
         version: &Version,
         dir: &Path,
-    ) -> Result<(), String> {
+    ) -> Result<(), Failure> {
         let framework = Framework {
             name,
             version: version.required(),
         };
-        let error = |e| format!("{}: {e}", dir.display());
+        let error = |e| Failure::file(dir.display(), &e);
         let mut paths = fs::read_dir(dir)
             .map_err(error)?
             .filter_map(|entry| Some(entry.ok()?.path()))
@@ -284,7 +288,7 @@ impl Assemblies {
 
     /// プログラムに書かれた名前が指すもの。自作のアセンブリにある型を優先する。
     /// `name`は、名前空間を含み、型引数の数を含まない名前
-    pub fn find_named(&self, name: &str) -> Result<Option<Named>, String> {
+    pub fn find_named(&self, name: &str) -> Result<Option<Named>, Failure> {
         let find = |index: &Index| {
             let types = (0..=MAX_ARITY)
                 .filter_map(|arity| index.types.get(&with_arity(name, arity)))
@@ -305,18 +309,21 @@ impl Assemblies {
     }
 
     /// 同じ名前の`types`のうち、名前だけで指せるもの。複数の自作のアセンブリにある場合は、どれなのかが決まらない
-    fn single(&self, name: &str, types: &[TypeId]) -> Result<TypeId, String> {
+    fn single(&self, name: &str, types: &[TypeId]) -> Result<TypeId, Failure> {
         let first = types[0];
         let is_other = |id: &&TypeId| id.assembly != first.assembly;
         match types.iter().find(is_other) {
             Some(other) if self.is_linked(first) => {
                 let mut names = [first, *other].map(|id| self.assembly_name(id));
                 names.sort();
-                Err(format!(
-                    "`{}` is ambiguous, because it is in both `{}.dll` and `{}.dll`",
-                    name.replace('.', "::"),
-                    names[0],
-                    names[1]
+                Err(Failure::new(
+                    Code::AmbiguousName,
+                    format!(
+                        "`{}` is ambiguous, because it is in both `{}.dll` and `{}.dll`",
+                        name.replace('.', "::"),
+                        names[0],
+                        names[1]
+                    ),
                 ))
             }
             _ => Ok(first),
@@ -696,14 +703,15 @@ pub fn is_std_name(name: &str) -> bool {
 
 /// `paths`のうち、ファイルがあるものを読み込む。それらが使うアセンブリも、同じ場所にあれば読み込む。
 /// ファイルがないものは、.NETのアセンブリとして扱う
-pub fn load_linked(mut paths: Vec<PathBuf>) -> Result<Vec<LinkedAssembly>, String> {
+pub fn load_linked(mut paths: Vec<PathBuf>) -> Result<Vec<LinkedAssembly>, Failure> {
     let mut linked: Vec<LinkedAssembly> = vec![];
     while let Some(path) = paths.pop() {
         check_links(&path).map_err(|e| io_error(&path, e))?;
         if !path.is_file() || linked.iter().any(|linked| linked.path == path) {
             continue;
         }
-        let data = fs::read(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+        let data = fs::read(&path)
+            .map_err(|e| Failure::new(Code::InvalidAssembly, format!("{}: {e}", path.display())))?;
         let name = path.file_stem().unwrap_or_default();
         let has_same_name = |linked: &&LinkedAssembly| {
             (linked.path.file_stem()).is_some_and(|other| other.eq_ignore_ascii_case(name))
@@ -715,35 +723,51 @@ pub fn load_linked(mut paths: Vec<PathBuf>) -> Result<Vec<LinkedAssembly>, Strin
             {
                 continue;
             }
-            return Err(format!(
-                "`{}` and `{}` are different files, but .NET can use only one assembly with the same name",
-                other.display(),
-                path.display()
+            return Err(Failure::new(
+                Code::InvalidAssembly,
+                format!(
+                    "`{}` and `{}` are different files, but .NET can use only one assembly with the same name",
+                    other.display(),
+                    path.display()
+                ),
             ));
         }
-        let meta = Metadata::parse(data)
-            .ok_or_else(|| format!("{}: not a .NET assembly", path.display()))?;
+        let meta = Metadata::parse(data).ok_or_else(|| {
+            Failure::new(
+                Code::InvalidAssembly,
+                format!("{}: not a .NET assembly", path.display()),
+            )
+        })?;
         let assembly_name = meta.assembly_name();
         if !is_valid_assembly_name(assembly_name) {
-            return Err(format!(
-                "{}: invalid assembly name `{assembly_name}`",
-                path.display(),
+            return Err(Failure::new(
+                Code::InvalidAssembly,
+                format!(
+                    "{}: invalid assembly name `{assembly_name}`",
+                    path.display(),
+                ),
             ));
         }
         // .NETは、`アセンブリの名前.dll`というファイルだけを探す
         if !name.eq_ignore_ascii_case(assembly_name) {
-            return Err(format!(
-                "`{}` contains the assembly `{assembly_name}`: rename the file to `{assembly_name}.dll`",
-                path.display(),
+            return Err(Failure::new(
+                Code::InvalidAssembly,
+                format!(
+                    "`{}` contains the assembly `{assembly_name}`: rename the file to `{assembly_name}.dll`",
+                    path.display(),
+                ),
             ));
         }
         // Adelieで作った`.dll`と一緒に出力されたものは、`std`という型を含む
         if is_std_name(assembly_name)
             && !meta.type_rows().any(|row| meta.type_def(row).name == "std")
         {
-            return Err(format!(
-                "the name of `{}` is used by the compiler, but it is a different library",
-                path.display(),
+            return Err(Failure::new(
+                Code::InvalidAssembly,
+                format!(
+                    "the name of `{}` is used by the compiler, but it is a different library",
+                    path.display(),
+                ),
             ));
         }
         paths.extend(

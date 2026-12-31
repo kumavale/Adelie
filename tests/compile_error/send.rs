@@ -291,7 +291,7 @@ fn values() {
 #[test]
 fn function_types() {
     let help = "help: `fn()` may change the variables that it uses. Write the type of the closure as `fn() + Send`";
-    let mismatch = "error[E0012]: expected `fn() + Send`, found `fn()`";
+    let mismatch = "error[E0301]: expected `fn() + Send`, found `fn()`";
     check_one("let f: fn() = || {}; thread::spawn(f);", &[mismatch, help]);
     check_one(
         "let f: fn() = || {}; let g: fn() + Send = f;",
@@ -313,7 +313,7 @@ fn function_types() {
     );
     check_one(
         "let f: fn() = || {}; f as fn() + Send;",
-        &["error[E0020]: cannot cast as `fn() + Send`"],
+        &["error[E0308]: cannot cast as `fn() + Send`"],
     );
     check_one(
         "let f = (|| {}) as System::Object; f as fn() + Send;",
@@ -324,20 +324,20 @@ fn function_types() {
     );
     check_one(
         "let f: fn() = || {}; let g: &(fn() + Send) = &f;",
-        &["error[E0012]: expected `&(fn() + Send)`, found `&fn()`"],
+        &["error[E0301]: expected `&(fn() + Send)`, found `&fn()`"],
     );
     // `&mut`の先には、`fn()`型の値を入れられる
     check_one(
         "let mut f: fn() + Send = || {}; let g: &mut fn() = &mut f;",
-        &["error[E0012]: expected `&mut fn()`, found `&mut (fn() + Send)`"],
+        &["error[E0301]: expected `&mut fn()`, found `&mut (fn() + Send)`"],
     );
     check_one(
         "let mut f: Box<fn() + Send> = Box::new(|| {}); let g: &mut Box<fn()> = &mut f;",
-        &["error[E0012]"],
+        &["error[E0301]"],
     );
     check_one(
         "let f: Vec<fn() + Send> = Vec::new(); let g: Vec<fn()> = f;",
-        &["error[E0012]: expected `Vec<fn()>`, found `Vec<fn() + Send>`"],
+        &["error[E0301]: expected `Vec<fn()>`, found `Vec<fn() + Send>`"],
     );
     check(
         "fn f() -> fn() + Send { let g: fn() = || {}; g } fn main() {}",
@@ -345,7 +345,7 @@ fn function_types() {
     );
     check(
         "fn f<T>(f: fn() -> T + Send) -> i32 { f } fn main() {}",
-        &["error[E0012]: expected `i32`, found `fn() -> T + Send`"],
+        &["error[E0301]: expected `i32`, found `fn() -> T + Send`"],
     );
 }
 

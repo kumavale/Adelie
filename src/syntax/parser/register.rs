@@ -2,7 +2,7 @@
 
 use crate::analysis::typing::try_op::Fallible;
 use crate::dotnet::assembly::assembly_name;
-use crate::error::{Location, e0000, e0005};
+use crate::error::{Code, Location, duplicate_name, report_error};
 use crate::package::manifest;
 use crate::program::Program;
 use crate::program::assoc::is_assoc_name;
@@ -25,8 +25,9 @@ use std::rc::Rc;
 /// `module`にある型`name`に、別のプログラムかライブラリで`impl`を書いたエラー
 fn report_foreign_impl(at: Location, name: &str, module: &[String]) {
     let library = describe_library(module);
-    e0000(
+    report_error(
         at,
+        Code::CannotImplement,
         &format!("cannot write `impl` for `{name}`, which is defined in {library}"),
     );
     if !is_std(module) {
@@ -42,8 +43,8 @@ impl<'a> Parser<'a> {
         let Some(first) = program.references.first() else {
             return;
         };
-        if let Err(message) = program.linked() {
-            e0000(Location::new(&self.errors, first.token), message);
+        if let Err(failure) = program.linked() {
+            failure.report(Location::new(&self.errors, first.token));
             return;
         }
         for link in program.references.iter().filter(|link| link.is_empty) {
@@ -55,13 +56,17 @@ impl<'a> Parser<'a> {
             match program.library() {
                 Ok(library) if library.assemblies().has_assembly(assembly_name(name)) => (),
                 Ok(_) => {
-                    e0000(at, &format!("file not found: `{name}`"));
+                    report_error(
+                        at,
+                        Code::InvalidAssembly,
+                        &format!("file not found: `{name}`"),
+                    );
                     at.help(&format!(
                         "the path is relative to the directory of `{}`",
                         link.main
                     ));
                 }
-                Err(message) => e0000(at, message),
+                Err(failure) => failure.report(at),
             }
         }
     }
@@ -124,7 +129,7 @@ impl<'a> Parser<'a> {
                     continue;
                 };
                 let at = manifest::at(&library.name, &self.errors);
-                e0000(at, &message);
+                report_error(at, Code::InvalidLibrary, &message);
                 at.help("write another name before `=`, and use it in the program");
             }
         }
@@ -144,7 +149,11 @@ impl<'a> Parser<'a> {
             if let Some(kind) = kind {
                 let at = Location::new(&self.errors, token);
                 let name = path.name();
-                e0000(at, &format!("`{name}` is {kind}, not a variable"));
+                report_error(
+                    at,
+                    Code::WrongKindOfName,
+                    &format!("`{name}` is {kind}, not a variable"),
+                );
                 at.help("use another name for the variable, or `match` to compare the value");
             }
         }
@@ -173,16 +182,18 @@ impl<'a> Parser<'a> {
                 }
             }
             if let Some(param) = generics.iter().find(|param| !names.contains(&param.name)) {
-                e0000(
+                report_error(
                     at,
+                    Code::UnusedTypeParam,
                     &format!(
                         "the generic parameter `{}` is not used in `{ty}`",
                         param.name
                     ),
                 );
             } else if let Some(name) = names.iter().find(|name| is_assoc_name(name)) {
-                e0000(
+                report_error(
                     at,
+                    Code::MisplacedItem,
                     &format!("cannot use the associated type `{name}` in the type of an `impl`"),
                 );
                 at.help("add a generic parameter for it, such as `T` of `impl<I: Iterator<Item = T>, T>`");
@@ -214,8 +225,9 @@ impl<'a> Parser<'a> {
                 ancestors.push(ancestor);
             };
             if let Some(message) = message {
-                e0000(
+                report_error(
                     Location::new(&self.errors, name),
+                    Code::InfiniteType,
                     &format!("the class `{}` {message}", name[0].kind),
                 );
                 base.set_type(Type::Unknown);
@@ -235,7 +247,11 @@ impl<'a> Parser<'a> {
             let is_enum = cl.is_some_and(|cl| cl.borrow().variants.is_some());
             let kind = if is_enum { "enum" } else { "struct" };
             let at = Location::new(&self.errors, token);
-            e0000(at, &message(&format!("the {kind} `{}`", token[0].kind)));
+            report_error(
+                at,
+                Code::InfiniteType,
+                &message(&format!("the {kind} `{}`", token[0].kind)),
+            );
             at.help(help);
         };
         let types = self.structs.iter().map(|(ty, _)| ty.clone());
@@ -275,7 +291,7 @@ impl<'a> Parser<'a> {
             self.check_result(program, &main, at, "`main`");
         } else if program.tests.is_none() && !(program.is_library && self.allows_library) {
             let message = format!("`main` function not found in `{}`", self.source.file.path);
-            e0000(self.at(0..0), &message);
+            report_error(self.at(0..0), Code::InvalidMain, &message);
             if program.is_library {
                 self.at(0..0).help(
                     "it is the first file of a library: use `adelie check` or `adelie test` to check it",
@@ -297,8 +313,9 @@ impl<'a> Parser<'a> {
             Some(Fallible::Result) if rettype.type_args()[0].is_type(&Type::Unit) => {
                 let error = rettype.type_args()[1].get_type();
                 if !program.implements(&error, StdTrait::Display) {
-                    e0000(
+                    report_error(
                         at,
+                        Code::TraitNotImplemented,
                         &format!("the trait `Display` is not implemented for `{error}`"),
                     );
                     at.help(&format!(
@@ -306,8 +323,9 @@ impl<'a> Parser<'a> {
                     ));
                 }
             }
-            _ => e0000(
+            _ => report_error(
                 at,
+                Code::InvalidMain,
                 &format!("{name} can only return `()` or `Result<(), E>`"),
             ),
         }
@@ -344,15 +362,16 @@ impl<'a> Parser<'a> {
                         if cl.borrow().find_fn(&func.name).is_some()
                             || cl.borrow().find_variant(&func.name).is_some()
                         {
-                            e0005(Location::new(&self.errors, func.token), &func.name);
+                            duplicate_name(Location::new(&self.errors, func.token), &func.name);
                         }
                     }
                     cl.borrow_mut().impls.push(Rc::new(impl_item));
                 }
                 Ok(Def::Class(cl)) => {
                     let name = &cl.borrow().name;
-                    e0000(
+                    report_error(
                         at,
+                        Code::InvalidExtern,
                         &format!(
                             "`impl` for `{name}` must be {} `extern` blocks",
                             if impl_item.is_foreign {
@@ -363,8 +382,9 @@ impl<'a> Parser<'a> {
                         ),
                     );
                 }
-                Ok(Def::Enum(ed)) if ed.reference.is_some() => e0000(
+                Ok(Def::Enum(ed)) if ed.reference.is_some() => report_error(
                     at,
+                    Code::CannotImplement,
                     &format!(
                         "cannot write `impl` for `{}`, which is a .NET type",
                         ed.ty()
@@ -379,14 +399,15 @@ impl<'a> Parser<'a> {
                         if ed.fields.iter().any(|field| field.name == func.name)
                             || program.find_extension(&ed.ty(), &func.name).is_some()
                         {
-                            e0005(Location::new(&self.errors, func.token), &func.name);
+                            duplicate_name(Location::new(&self.errors, func.token), &func.name);
                         }
                         Rc::get_mut(func).unwrap().extends = Some(ed.ty());
                     }
                     program.extensions.push(impl_item);
                 }
-                Ok(Def::LibraryType(types)) => e0000(
+                Ok(Def::LibraryType(types)) => report_error(
                     at,
+                    Code::CannotImplement,
                     &format!(
                         "cannot write `impl` for `{}`, which is a .NET type",
                         types[0]
@@ -394,8 +415,9 @@ impl<'a> Parser<'a> {
                 ),
                 Ok(Def::Alias(alias)) => {
                     let name = &alias.name;
-                    e0000(
+                    report_error(
                         at,
+                        Code::CannotImplement,
                         &format!("cannot write `impl` for the type alias `{name}`"),
                     );
                     at.help("write the name of the type itself");
@@ -417,7 +439,7 @@ impl<'a> Parser<'a> {
         let namespace = Rc::clone(&program.current_namespace);
         let mut ns = namespace.borrow_mut();
         let report_duplicated =
-            |name: &str| e0005(Location::new(&self.errors, &item.token[..2]), name);
+            |name: &str| duplicate_name(Location::new(&self.errors, &item.token[..2]), name);
         match item.kind {
             ItemKind::Class(mut cl) => {
                 cl.vis = item.vis;

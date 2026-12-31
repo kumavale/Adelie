@@ -5,7 +5,7 @@
 //!     `type` IDENTIFIER GenericParams ? `=` Type `;`
 //! ```
 
-use crate::error::{e0000, e0001};
+use crate::error::{Code, expected_token, report_error};
 use crate::program::alias::TypeAlias;
 use crate::program::types::{RRType, Type};
 use crate::syntax::parser::Parser;
@@ -21,8 +21,9 @@ impl<'a> Parser<'a> {
     /// `type Name<T> = Type;`
     pub(super) fn parse_item_type(&mut self) -> TypeAlias<'a> {
         if self.is_foreign {
-            e0000(
+            report_error(
                 self.here(),
+                Code::InvalidExtern,
                 "a type alias cannot be declared in an extern block",
             );
             self.here().help("declare it outside");
@@ -40,22 +41,26 @@ impl<'a> Parser<'a> {
             let at = self.at(begin..self.idx.max(begin + 1));
             match ty.as_ref().map(RRType::get_type) {
                 Some(ty) if ty.is_mut_ref() => {
-                    e0000(at, "a type alias cannot be a `&mut` reference");
+                    report_error(
+                        at,
+                        Code::InvalidMutReference,
+                        "a type alias cannot be a `&mut` reference",
+                    );
                     at.help("write `&mut` where the type alias is used");
                 }
                 Some(Type::Param(param)) => {
                     let message =
                         format!("the type alias `{name}` is the same as `{}`", param.name);
-                    e0000(at, &message);
+                    report_error(at, Code::DuplicateName, &message);
                 }
                 _ => (),
             }
         } else {
-            e0001(self.here(), TokenKind::Assign);
+            expected_token(self.here(), TokenKind::Assign);
         }
         if !self.eat(TokenKind::Semi) {
             if self.errors.borrow().err_count() == err_count {
-                e0001(self.here(), TokenKind::Semi);
+                expected_token(self.here(), TokenKind::Semi);
             }
             self.skip_until(self.idx, |kind| *kind == TokenKind::Semi);
             self.eat(TokenKind::Semi);

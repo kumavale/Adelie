@@ -8,11 +8,11 @@ fn suffix() {
     );
     check(
         "fn main() { let a: i32 = 5i64; }",
-        &["error[E0012]", "test.ad:1:17\n"],
+        &["error[E0301]", "test.ad:1:17\n"],
     );
     check(
         "fn main() { let a: f64 = 5f32; }",
-        &["error[E0012]", "test.ad:1:17\n"],
+        &["error[E0301]", "test.ad:1:17\n"],
     );
     check(
         "fn main() { println!(3000000000 as i32); }",
@@ -28,20 +28,20 @@ fn suffix() {
 fn shift() {
     check(
         "fn main() { 1 << 1.0; }",
-        &["error[E0024]", "test.ad:1:13\n"],
+        &["error[E0307]", "test.ad:1:13\n"],
     );
     check(
         "fn main() { 1.0 << 1; }",
-        &["error[E0024]", "test.ad:1:13\n"],
+        &["error[E0307]", "test.ad:1:13\n"],
     );
-    check("fn main() { true >> true; }", &["error[E0024]"]);
+    check("fn main() { true >> true; }", &["error[E0307]"]);
     check(
         "fn main() { let a: i64 = 1; let b: i32 = 1 << a; let c: i32 = a << b; }",
-        &["error[E0012]", "test.ad:1:54\n", "due to 1 previous"],
+        &["error[E0301]", "test.ad:1:54\n", "due to 1 previous"],
     );
     check(
         "fn main() { let v = Vec::new(); v[1.0]; }",
-        &["error[E0012]", "test.ad:1:35\n"],
+        &["error[E0301]", "test.ad:1:35\n"],
     );
 }
 
@@ -171,7 +171,7 @@ fn bidirectional_text() {
 fn error_after_multiline_string() {
     check(
         "fn main() {\n    println!(\"a\nb\"); let a: i32 = 'x';\n}\n",
-        &["error[E0012]", "test.ad:3:10\n"],
+        &["error[E0301]", "test.ad:3:10\n"],
     );
 }
 
@@ -179,7 +179,7 @@ fn error_after_multiline_string() {
 fn multiline_string_in_error() {
     check(
         "fn main() {\n    let a: i32 = \"a\nb\";\n}\n",
-        &["error[E0012]", "test.ad:2:9\n"],
+        &["error[E0301]", "test.ad:2:9\n"],
     );
 }
 
@@ -224,7 +224,7 @@ fn numbers() {
     }
     check(
         "fn main() { let x = 1e; println!(x); }",
-        &["error[E0001]: expected `;`, found `e`"],
+        &["error[E0101]: expected `;`, found `e`"],
     );
 }
 

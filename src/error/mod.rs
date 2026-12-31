@@ -1,5 +1,9 @@
 //! エラーと警告の報告
 
+mod code;
+
+pub use code::{Code, explain, explain_all};
+
 use crate::analysis::typing::try_op::is_result;
 use crate::program::traits::send::suggest_sent;
 use crate::program::types::{RefKind, Type};
@@ -22,7 +26,7 @@ pub enum AdErrorKind {
 #[derive(Debug)]
 pub struct AdError {
     kind: AdErrorKind,
-    code: Option<usize>,
+    code: Code,
     message: String,
     snippet: String,
     /// 直し方
@@ -50,6 +54,13 @@ pub struct Errors {
 impl Errors {
     pub fn new() -> Self {
         Self { errors: vec![] }
+    }
+
+    /// 最初のエラーの番号
+    pub fn first_code(&self) -> Option<Code> {
+        let mut errors = self.errors.iter();
+        let first = errors.find(|e| e.kind == AdErrorKind::Deny)?;
+        Some(first.code)
     }
 
     pub fn any_deny(&self) -> bool {
@@ -114,11 +125,11 @@ impl<'a> Location<'a> {
     }
 
     #[track_caller]
-    fn report(self, kind: AdErrorKind, code: Option<usize>, message: String) {
+    fn report(self, kind: AdErrorKind, code: Code, message: &str) {
         self.errors.borrow_mut().errors.push(AdError {
             kind,
             code,
-            message: printable(&message),
+            message: printable(message),
             snippet: snippet(self.token),
             help: None,
             #[cfg(debug_assertions)]
@@ -127,20 +138,59 @@ impl<'a> Location<'a> {
     }
 }
 
-/// ソースの中の場所がないエラーを表示する
-pub fn print_error(message: &str, color: bool) {
-    print_message(
-        &message_with_error_code(AdErrorKind::Deny, None, &printable(message)),
-        color,
-    );
+/// まだ表示していないエラー。ソースの中の場所がないものと、後で場所を付けて報告するもの
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Failure {
+    pub code: Code,
+    pub message: String,
 }
 
-/// ソースの中の場所がない警告を表示する
-pub fn print_warning(message: &str, color: bool) {
+impl Failure {
+    pub fn new(code: Code, message: impl Into<String>) -> Self {
+        Failure {
+            code,
+            message: message.into(),
+        }
+    }
+
+    /// `path`を読み書きできない場合
+    pub fn file(path: impl Display, error: &io::Error) -> Self {
+        Failure::new(Code::FileAccess, format!("{path}: {error}"))
+    }
+
+    #[track_caller]
+    pub fn report(&self, at: Location) {
+        report_error(at, self.code, &self.message);
+    }
+
+    pub fn print(&self, color: bool) {
+        self.print_as(AdErrorKind::Deny, color);
+    }
+
+    pub fn print_warning(&self, color: bool) {
+        self.print_as(AdErrorKind::Warning, color);
+    }
+
+    fn print_as(&self, kind: AdErrorKind, color: bool) {
+        let message = message_with_error_code(kind, self.code, &printable(&self.message));
+        print_message(&message, color);
+    }
+}
+
+/// 何に失敗したかを、番号を付けずに表示する。`code`は、原因のエラーの番号
+pub fn print_summary(message: &str, code: Code, color: bool) {
     print_message(
-        &message_with_error_code(AdErrorKind::Warning, None, &printable(message)),
+        &format!("\x1b[31merror\x1b[0m: {}", printable(message)),
         color,
     );
+    print_explain(code);
+}
+
+/// 原因と直し方を調べる方法を表示する
+pub fn print_explain(code: Code) {
+    print_line(&format!(
+        "\nfor more information, try `adelie explain {code}`"
+    ));
 }
 
 /// 端末を制御する文字を、目に見える文字に置き換える。
@@ -190,16 +240,12 @@ fn remove_colors(message: &str) -> String {
     })
 }
 
-fn message_with_error_code(kind: AdErrorKind, code: Option<usize>, msg: &str) -> String {
+fn message_with_error_code(kind: AdErrorKind, code: Code, msg: &str) -> String {
     let kindmsg = match kind {
         AdErrorKind::Warning => "\x1b[33mwarning",
         AdErrorKind::Deny => "\x1b[31merror",
     };
-    if let Some(code) = code {
-        format!("{}[E{:04}]\x1b[0m: {}", kindmsg, code, msg)
-    } else {
-        format!("{}\x1b[0m: {}", kindmsg, msg)
-    }
+    format!("{kindmsg}[{code}]\x1b[0m: {msg}")
 }
 
 /// `1 argument`、`2 arguments`など
@@ -226,17 +272,16 @@ pub fn supplied(count: usize, noun: &str) -> String {
     format!("{} {verb} supplied", count_noun(count, noun))
 }
 
-/// any message with warning
-#[allow(dead_code)]
+/// 警告を報告する
 #[track_caller]
-pub fn warning(at: Location, message: &str) {
-    at.report(AdErrorKind::Warning, None, message.to_string());
+pub fn warn(at: Location, code: Code, message: &str) {
+    at.report(AdErrorKind::Warning, code, message);
 }
 
-/// any message with error
+/// エラーを報告する。よく使うものは、下の関数で報告する
 #[track_caller]
-pub fn e0000(at: Location, message: &str) {
-    at.report(AdErrorKind::Deny, None, message.to_string());
+pub fn report_error(at: Location, code: Code, message: &str) {
+    at.report(AdErrorKind::Deny, code, message);
 }
 
 /// エラーに表示する、実際に書かれているトークン
@@ -249,58 +294,37 @@ fn found(at: Location) -> String {
 
 /// expected `{}`, found {}
 #[track_caller]
-pub fn e0001(at: Location, expect: TokenKind) {
+pub fn expected_token(at: Location, expect: TokenKind) {
     let message = format!("expected `{expect}`, found {}", found(at));
-    at.report(AdErrorKind::Deny, Some(1), message);
+    report_error(at, Code::UnexpectedToken, &message);
 }
 
-/// expected a type, found {}
+/// expected {what}, found {}
 #[track_caller]
-pub fn e0002(at: Location) {
-    let message = format!("expected a type, found {}", found(at));
-    at.report(AdErrorKind::Deny, Some(2), message);
-}
-
-/// expected an identifier, found {}
-#[track_caller]
-pub fn e0003(at: Location) {
-    let message = format!("expected an identifier, found {}", found(at));
-    at.report(AdErrorKind::Deny, Some(3), message);
-}
-
-/// expected an item, found {}
-#[track_caller]
-pub fn e0004(at: Location) {
-    let message = format!("expected an item, found {}", found(at));
-    at.report(AdErrorKind::Deny, Some(4), message);
+pub fn expected(at: Location, what: &str) {
+    let message = format!("expected {what}, found {}", found(at));
+    report_error(at, Code::UnexpectedToken, &message);
 }
 
 /// the name `{}` is defined multiple times
 #[track_caller]
-pub fn e0005(at: Location, ident: &str) {
+pub fn duplicate_name(at: Location, ident: &str) {
     let message = format!("the name `{}` is defined multiple times", ident);
-    at.report(AdErrorKind::Deny, Some(5), message);
-}
-
-/// expected an expression, found {}
-#[track_caller]
-pub fn e0006(at: Location) {
-    let message = format!("expected an expression, found {}", found(at));
-    at.report(AdErrorKind::Deny, Some(6), message);
+    report_error(at, Code::DuplicateName, &message);
 }
 
 /// cannot find value `{}` in this scope
 #[track_caller]
-pub fn e0007(at: Location, ident: &str) {
+pub fn value_not_found(at: Location, ident: &str) {
     let message = format!("cannot find value `{}` in this scope", ident);
-    at.report(AdErrorKind::Deny, Some(7), message);
+    report_error(at, Code::NameNotFound, &message);
 }
 
 /// expected `,` or `{}`, found {}。`close`は、`,`で区切った並びの終わり
 #[track_caller]
-pub fn e0008(at: Location, close: TokenKind) {
+pub fn expected_comma_or(at: Location, close: TokenKind) {
     let message = format!("expected `,` or `{close}`, found {}", found(at));
-    at.report(AdErrorKind::Deny, Some(8), message);
+    report_error(at, Code::UnexpectedToken, &message);
 }
 
 /// `Result`を使わずに捨てる場合の、直し方
@@ -308,14 +332,14 @@ pub const UNUSED_RESULT: &str = "handle it with `?`, `match` or `unwrap()`, or c
 
 /// expected `{type}`, found `{type}`
 #[track_caller]
-pub fn e0012(at: Location, expect: &Type, actual: &Type) {
+pub fn mismatched_types(at: Location, expect: &Type, actual: &Type) {
     let message = if expect.to_string() == actual.to_string() {
         // 別のモジュールにある、同じ名前の型
         format!("expected `{:#}`, found `{:#}`", expect, actual)
     } else {
         format!("expected `{}`, found `{}`", expect, actual)
     };
-    at.report(AdErrorKind::Deny, Some(12), message);
+    report_error(at, Code::MismatchedTypes, &message);
     if let (Type::Ptr(kind, expect), Type::Ptr(_, actual)) = (expect, actual)
         && let Type::Box(content) = actual.get_type()
         && content == *expect
@@ -393,52 +417,52 @@ fn suggest_dyn(expect: &Type, actual: &Type) -> Option<String> {
 
 /// cannot find function `{}` in this scope
 #[track_caller]
-pub fn e0013(at: Location, ident: &str) {
+pub fn function_not_found(at: Location, ident: &str) {
     let message = format!("cannot find function `{}` in this scope", ident);
-    at.report(AdErrorKind::Deny, Some(13), message);
+    report_error(at, Code::NameNotFound, &message);
 }
 
 /// no method named `{}` found for type `{}` in the current scope
 #[track_caller]
-pub fn e0014(at: Location, method: &str, ty: &str) {
+pub fn method_not_found(at: Location, method: &str, ty: &str) {
     let message = format!(
         "no method named `{}` found for type `{}` in the current scope",
         method, ty
     );
-    at.report(AdErrorKind::Deny, Some(14), message);
+    report_error(at, Code::MemberNotFound, &message);
 }
 
 /// no field `{}` on type `{}`
 #[track_caller]
-pub fn e0015(at: Location, field: &str, stname: &str) {
+pub fn field_not_found(at: Location, field: &str, stname: &str) {
     let message = format!("no field `{}` on type `{}`", field, stname);
-    at.report(AdErrorKind::Deny, Some(15), message);
+    report_error(at, Code::MemberNotFound, &message);
 }
 
 /// cannot find struct, variant or union type `{}` in this scope
 #[track_caller]
-pub fn e0016(at: Location, ident: &str) {
+pub fn type_not_found(at: Location, ident: &str) {
     let message = format!(
         "cannot find struct, variant or union type `{}` in this scope",
         ident
     );
-    at.report(AdErrorKind::Deny, Some(16), message);
+    report_error(at, Code::NameNotFound, &message);
 }
 
 /// missing field{s} {} in initializer of `{}`。`fields`は、`count`個のフィールドの名前
 #[track_caller]
-pub fn e0017(at: Location, fields: &str, count: usize, stname: &str) {
+pub fn missing_fields(at: Location, fields: &str, count: usize, stname: &str) {
     let plural = if count == 1 { "" } else { "s" };
     let message = format!("missing field{plural} {fields} in initializer of `{stname}`");
-    at.report(AdErrorKind::Deny, Some(17), message);
+    report_error(at, Code::WrongFields, &message);
 }
 
 /// `if` may be missing an `else` clause: expected `()`, found `{}`
 #[track_caller]
-pub fn e0018(at: Location, then_type: &Type) {
+pub fn missing_else(at: Location, then_type: &Type) {
     let message =
         format!("`if` may be missing an `else` clause: expected `()`, found `{then_type}`");
-    at.report(AdErrorKind::Deny, Some(18), message);
+    report_error(at, Code::MismatchedTypes, &message);
     if is_result(then_type) {
         return at.help(UNUSED_RESULT);
     }
@@ -449,35 +473,35 @@ pub fn e0018(at: Location, then_type: &Type) {
 
 /// invalid left-hand side of assignment
 #[track_caller]
-pub fn e0019(at: Location) {
+pub fn invalid_assignment(at: Location) {
     let message = "invalid left-hand side of assignment".to_string();
-    at.report(AdErrorKind::Deny, Some(19), message);
+    report_error(at, Code::InvalidAssignment, &message);
 }
 
 /// cannot cast as `{}`
 #[track_caller]
-pub fn e0020(at: Location, ty: &Type) {
+pub fn cannot_cast(at: Location, ty: &Type) {
     let message = format!("cannot cast as `{}`", ty);
-    at.report(AdErrorKind::Deny, Some(20), message);
+    report_error(at, Code::InvalidCast, &message);
 }
 
 /// cannot apply unary operator `-` to type `{}`
 #[track_caller]
-pub fn e0021(at: Location, ty: &Type) {
+pub fn cannot_negate(at: Location, ty: &Type) {
     let message = format!("cannot apply unary operator `-` to type `{}`", ty);
-    at.report(AdErrorKind::Deny, Some(21), message);
+    report_error(at, Code::InvalidOperand, &message);
 }
 
 /// type `{}` cannot be dereferenced
 #[track_caller]
-pub fn e0022(at: Location, ty: &Type) {
+pub fn cannot_dereference(at: Location, ty: &Type) {
     let message = format!("type `{}` cannot be dereferenced", ty);
-    at.report(AdErrorKind::Deny, Some(22), message);
+    report_error(at, Code::InvalidOperand, &message);
 }
 
 /// cannot [+-*/%] `{}` to `{}`
 #[track_caller]
-pub fn e0023(at: Location, kind: BinaryOpKind, lty: &Type, rty: &Type) {
+pub fn cannot_calculate(at: Location, kind: BinaryOpKind, lty: &Type, rty: &Type) {
     let message = match kind {
         BinaryOpKind::Add => format!("cannot add `{}` to `{}`", rty, lty),
         BinaryOpKind::Sub => format!("cannot subtract `{}` from `{}`", rty, lty),
@@ -489,28 +513,28 @@ pub fn e0023(at: Location, kind: BinaryOpKind, lty: &Type, rty: &Type) {
         ),
         _ => unreachable!(),
     };
-    at.report(AdErrorKind::Deny, Some(23), message);
+    report_error(at, Code::InvalidOperand, &message);
 }
 
 /// no implementation for `{}` {op} `{}`
 #[track_caller]
-pub fn e0024(at: Location, kind: BinaryOpKind, lty: &Type, rty: &Type) {
+pub fn no_operator(at: Location, kind: BinaryOpKind, lty: &Type, rty: &Type) {
     let message = format!("no implementation for `{}` {} `{}`", lty, kind, rty);
-    at.report(AdErrorKind::Deny, Some(24), message);
+    report_error(at, Code::InvalidOperand, &message);
 }
 
 /// use of possibly-uninitialized variable: `{}`
 #[track_caller]
-pub fn e0027(at: Location, ident: &str) {
+pub fn uninitialized(at: Location, ident: &str) {
     let message = format!("use of possibly-uninitialized variable: `{}`", ident);
-    at.report(AdErrorKind::Deny, Some(27), message);
+    report_error(at, Code::Uninitialized, &message);
 }
 
 /// cannot assign twice to immutable variable: `{}`
 #[track_caller]
-pub fn e0028(at: Location, ident: &str) {
+pub fn assigned_twice(at: Location, ident: &str) {
     let message = format!("cannot assign twice to immutable variable: `{}`", ident);
-    at.report(AdErrorKind::Deny, Some(28), message);
+    report_error(at, Code::NotMutable, &message);
 }
 
 /// 関数が受け取る引数の数
@@ -523,7 +547,7 @@ pub enum ArgCount {
 
 /// this function takes {} argument{s} but {} argument{s} were supplied
 #[track_caller]
-pub fn e0029(at: Location, expect: ArgCount, actual: usize) {
+pub fn wrong_arg_count(at: Location, expect: ArgCount, actual: usize) {
     let (limit, expect) = match expect {
         ArgCount::Exactly(count) => ("", count),
         ArgCount::AtLeast(count) => ("at least ", count),
@@ -534,36 +558,38 @@ pub fn e0029(at: Location, expect: ArgCount, actual: usize) {
         count_noun(expect, "argument"),
         supplied(actual, "argument")
     );
-    at.report(AdErrorKind::Deny, Some(29), message);
+    report_error(at, Code::WrongArgCount, &message);
 }
 
 /// cannot {}, as `{}` is not declared as mutable
 #[track_caller]
-pub fn e0030(at: Location, action: &str, reason: &str) {
+pub fn not_mutable(at: Location, action: &str, reason: &str) {
     let message = format!("cannot {action}, as {reason}");
-    at.report(AdErrorKind::Deny, Some(30), message);
+    report_error(at, Code::NotMutable, &message);
 }
 
 /// {} is private
 #[track_caller]
-pub fn e0031(at: Location, item: &str) {
+pub fn private_item(at: Location, item: &str) {
     let message = format!("{item} is private");
-    at.report(AdErrorKind::Deny, Some(31), message);
+    report_error(at, Code::PrivateItem, &message);
 }
 
 /// unresolved import `{}`
 #[track_caller]
-pub fn e0032(at: Location, path: &str, reason: Option<&str>) {
+pub fn unresolved_import(at: Location, path: &str, reason: Option<&Failure>) {
     let mut message = format!("unresolved import `{path}`");
+    let mut code = Code::UnresolvedPath;
     if let Some(reason) = reason {
-        message += &format!(": {reason}");
+        message += &format!(": {}", reason.message);
+        code = reason.code;
     }
-    at.report(AdErrorKind::Deny, Some(32), message);
+    report_error(at, code, &message);
 }
 
 /// file not found for module `{}`
 #[track_caller]
-pub fn e0033(at: Location, name: &str) {
+pub fn module_file_not_found(at: Location, name: &str) {
     let message = format!("file not found for module `{name}`");
-    at.report(AdErrorKind::Deny, Some(33), message);
+    report_error(at, Code::FileNotLoaded, &message);
 }

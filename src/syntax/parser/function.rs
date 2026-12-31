@@ -22,7 +22,9 @@
 //!     ( `mut` ? IDENTIFIER | PatternWithoutOr ) ( `:` Type ) ?
 //! ```
 
-use crate::error::{Location, e0000, e0001, e0005, e0008};
+use crate::error::{
+    Code, Location, duplicate_name, expected_comma_or, expected_token, report_error,
+};
 use crate::program::argument::{DefaultValue, default_name};
 use crate::program::class::{Impl, ImplKind};
 use crate::program::function::{Capture, Closure, Function};
@@ -72,26 +74,32 @@ impl<'a> Parser<'a> {
         let (generics, mut bounds) = self.parse_generic_params(true, params);
         self.current_fn_mut().generics = generics;
         if self.is_main_function() && !self.current_fn().generics.is_empty() {
-            e0000(
+            report_error(
                 self.at(generics_idx..self.idx),
+                Code::InvalidMain,
                 "`main` cannot have generic parameters",
             );
         }
         if is_ctor {
             if !self.is_foreign {
-                e0000(self.prev(), "`.ctor` must be inside an extern block");
+                report_error(
+                    self.prev(),
+                    Code::InvalidExtern,
+                    "`.ctor` must be inside an extern block",
+                );
             } else if let Some(self_ty) = self.current_impl.as_ref().map(|im| im.self_ty.clone()) {
                 self.current_fn_mut().rettype = self_ty;
             } else {
-                e0000(self.prev(), "`.ctor` must be an impl");
+                report_error(self.prev(), Code::InvalidExtern, "`.ctor` must be an impl");
             }
         }
 
         let start_paren = self.idx;
         let params = self.parse_fn_params();
         if self.is_main_function() && !params.is_empty() {
-            e0000(
+            report_error(
                 self.at(start_paren..self.idx),
+                Code::InvalidMain,
                 "`main` cannot take arguments",
             );
         }
@@ -100,7 +108,11 @@ impl<'a> Parser<'a> {
         }
 
         if is_ctor && self.check(TokenKind::RArrow) {
-            e0000(self.here(), "`.ctor` cannot have a return type");
+            report_error(
+                self.here(),
+                Code::InvalidExtern,
+                "`.ctor` cannot have a return type",
+            );
         }
         if self.eat(TokenKind::RArrow) {
             let begin = self.idx;
@@ -115,8 +127,9 @@ impl<'a> Parser<'a> {
         let where_idx = self.idx;
         bounds.extend(self.parse_where_clause());
         if self.is_main_function() && where_idx < self.idx {
-            e0000(
+            report_error(
                 self.at(where_idx..self.idx),
+                Code::InvalidMain,
                 "`main` cannot have a `where` clause",
             );
         }
@@ -138,8 +151,9 @@ impl<'a> Parser<'a> {
             && let Some(node) = self.functions.last().unwrap().prologue.first()
         {
             let at = Location::new(&self.errors, node.token);
-            e0000(
+            report_error(
                 at,
+                Code::InvalidParam,
                 "a pattern cannot be used in the parameters of a function without a body",
             );
             at.help("write the name of the parameter instead");
@@ -169,16 +183,18 @@ impl<'a> Parser<'a> {
         while !self.eat_close(Delimiter::Parenthesis) {
             let begin = self.idx;
             if self.current_fn().is_variadic {
-                e0000(
+                report_error(
                     self.at(variadic.clone()),
+                    Code::InvalidParam,
                     "a variadic parameter must be the last parameter",
                 );
                 self.current_fn_mut().is_variadic = false;
             }
             if let Some(param) = self.parse_self_param() {
                 if !params.is_empty() {
-                    e0000(
+                    report_error(
                         self.at(begin..self.idx),
+                        Code::InvalidParam,
                         "`self` must be the first parameter",
                     );
                 }
@@ -193,7 +209,7 @@ impl<'a> Parser<'a> {
             if !self.eat(TokenKind::Comma)
                 && !self.check(TokenKind::CloseDelim(Delimiter::Parenthesis))
             {
-                e0008(self.here(), TokenKind::CloseDelim(Delimiter::Parenthesis));
+                expected_comma_or(self.here(), TokenKind::CloseDelim(Delimiter::Parenthesis));
                 self.close_delimiter(Delimiter::Parenthesis);
                 break;
             }
@@ -217,17 +233,26 @@ impl<'a> Parser<'a> {
         let self_ty = if let Some(im) = &self.current_impl {
             im.self_ty.clone()
         } else {
-            e0000(self.prev(), "`self` parameter is only allowed in methods");
+            report_error(
+                self.prev(),
+                Code::InvalidParam,
+                "`self` parameter is only allowed in methods",
+            );
             RRType::new(Type::Unknown)
         };
         if self.is_foreign && kind.is_none() {
-            e0000(
+            report_error(
                 self.prev(),
+                Code::InvalidExtern,
                 "a method in an extern block must take `&self` or `&mut self`",
             );
         }
         if self.check(TokenKind::Colon) {
-            e0000(self.here(), "the type of `self` cannot be specified");
+            report_error(
+                self.here(),
+                Code::InvalidParam,
+                "the type of `self` cannot be specified",
+            );
             self.here().help("write `self`, `&self` or `&mut self`");
             self.bump();
             self.type_no_bounds();
@@ -251,8 +276,9 @@ impl<'a> Parser<'a> {
     ) -> Option<Rc<RefCell<Object>>> {
         let is_caller_location = self.is_std_attr() && self.parse_std_attr() == "caller_location";
         if self.eat(TokenKind::And) {
-            e0000(
+            report_error(
                 self.at(self.idx - 1..=self.idx),
+                Code::InvalidParam,
                 "variable declaration cannot be a reference",
             );
         }
@@ -269,7 +295,7 @@ impl<'a> Parser<'a> {
             ident => ident.to_string(),
         };
         if self.is_param_name(params, &ident) {
-            e0005(self.prev(), &ident);
+            duplicate_name(self.prev(), &ident);
         }
         self.check_variable_name(&ident, &self.tokens[self.idx - 1..self.idx]);
         let ty = if self.check(TokenKind::Colon)
@@ -298,8 +324,9 @@ impl<'a> Parser<'a> {
                 && !self.current_fn().is_variadic
             {
                 let at = self.at(begin..self.idx);
-                e0000(
+                report_error(
                     at,
+                    Code::InvalidParam,
                     "a parameter without a default value cannot follow a parameter with one",
                 );
                 at.help("write its default value too, or change the order of the parameters");
@@ -337,7 +364,7 @@ impl<'a> Parser<'a> {
         };
         if let Some((message, help)) = error {
             let at = Location::new(&self.errors, func.token);
-            e0000(at, message);
+            report_error(at, Code::InvalidParam, message);
             at.help(help);
             return;
         }
@@ -385,7 +412,7 @@ impl<'a> Parser<'a> {
         for variable in &variables {
             let name = &variable.borrow().name;
             if self.is_param_name(params, name) {
-                e0005(Location::new(&self.errors, token), name);
+                duplicate_name(Location::new(&self.errors, token), name);
             }
         }
         self.declare_variables(variables);
@@ -419,14 +446,23 @@ impl<'a> Parser<'a> {
         let ty = self.any_type()?;
         let at = self.at(begin..self.idx);
         if is_closure {
-            e0000(at, "a closure cannot have a variadic parameter");
-        } else if self.is_foreign {
-            e0000(
+            report_error(
                 at,
+                Code::InvalidParam,
+                "a closure cannot have a variadic parameter",
+            );
+        } else if self.is_foreign {
+            report_error(
+                at,
+                Code::InvalidExtern,
                 "a function in an extern block cannot have a variadic parameter",
             );
         } else if ty.get_type().is_mut_ref() {
-            e0000(at, "a variadic parameter cannot receive `&mut` references");
+            report_error(
+                at,
+                Code::InvalidParam,
+                "a variadic parameter cannot receive `&mut` references",
+            );
         }
         self.current_fn_mut().is_variadic = !is_closure;
         Some(RRType::new(Type::Vec(ty)))
@@ -439,7 +475,11 @@ impl<'a> Parser<'a> {
             let begin = self.idx;
             params.extend(self.parse_param(&params, params.len() + 1, true));
             if self.check(TokenKind::Assign) {
-                e0000(self.here(), "a closure cannot have default values");
+                report_error(
+                    self.here(),
+                    Code::InvalidParam,
+                    "a closure cannot have default values",
+                );
                 self.here()
                     .help("declare a function with `fn`, or pass the argument in every call");
                 self.skip_until(begin, |kind| {
@@ -447,7 +487,7 @@ impl<'a> Parser<'a> {
                 });
             }
             if !self.eat(TokenKind::Comma) && !self.check(TokenKind::Or) {
-                e0008(self.here(), TokenKind::Or);
+                expected_comma_or(self.here(), TokenKind::Or);
                 break;
             }
         }
@@ -470,7 +510,7 @@ impl<'a> Parser<'a> {
             let rettype = self.parse_return_type(Self::any_type);
             self.allow_placeholder = false;
             if !self.check(TokenKind::OpenDelim(Delimiter::Brace)) {
-                e0001(self.here(), TokenKind::OpenDelim(Delimiter::Brace));
+                expected_token(self.here(), TokenKind::OpenDelim(Delimiter::Brace));
                 self.prev()
                     .help("a closure with a return type needs a block: `|x| -> i32 { x + 1 }`");
             }

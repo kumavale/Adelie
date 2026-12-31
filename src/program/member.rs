@@ -1,5 +1,6 @@
 //! 型の名前から、その型の関数やフィールドを探す
 
+use crate::error::Failure;
 use crate::program::Program;
 use crate::program::callee::{Callee, GenericParam};
 use crate::program::class::{Class, ClassKind, EnumDef, slot_name};
@@ -187,10 +188,10 @@ impl<'a> Program<'a> {
         receiver: &RRType,
         ident: &str,
         scope: &[String],
-    ) -> Result<Vec<Callee>, String> {
+    ) -> Result<Vec<Callee>, Failure> {
         let ty = &receiver.get_type();
-        if let Some(message) = self.describe_ambiguity(ty, ident) {
-            return Err(message);
+        if let Some(failure) = self.describe_ambiguity(ty, ident) {
+            return Err(failure);
         }
         let own = self.find_own_method(ty, ident);
         match own {
@@ -213,7 +214,7 @@ impl<'a> Program<'a> {
         receiver: &RRType,
         ident: &str,
         scope: &[String],
-    ) -> Result<Vec<Callee>, String> {
+    ) -> Result<Vec<Callee>, Failure> {
         let ty = &receiver.get_type();
         if let Some(item_ty) = ty.element()
             && ident == INTO_ITER
@@ -253,7 +254,7 @@ impl<'a> Program<'a> {
     }
 
     /// .NETのライブラリにある、`ty`型の`ident`という名前のメソッド
-    fn find_library_methods(&self, ty: &Type, ident: &str) -> Result<Vec<Callee>, String> {
+    fn find_library_methods(&self, ty: &Type, ident: &str) -> Result<Vec<Callee>, Failure> {
         // `string`などの.NETのメソッドの名前には、`get_Length`のように、必ず大文字がある。
         // トレイトのメソッドを呼び出すだけで、ライブラリを読み込まないようにする
         let is_builtin = !matches!(ty, Type::Class(..) | Type::Enum(..));
@@ -311,7 +312,12 @@ impl<'a> Program<'a> {
     }
 
     /// `path`が指す、`cl`の`index`番目の値を作る関数。型引数の数が誤っている場合は、その説明を返す
-    pub fn constructor(&self, path: &ItemPath, cl: &Class, index: usize) -> Result<Callee, String> {
+    pub fn constructor(
+        &self,
+        path: &ItemPath,
+        cl: &Class,
+        index: usize,
+    ) -> Result<Callee, Failure> {
         let ty = cl.ty();
         // `Option::<i32>::None`と`None::<i32>`のどちらでも、型の型引数になる
         let args = if cl.newtype.is_some() {
@@ -455,7 +461,7 @@ impl<'a> Program<'a> {
     }
 
     /// `find_field`で見つからないフィールドが、.NETの型にはある場合に、使えない理由を返す
-    pub fn explain_field(&self, ty: &Type, ident: &str) -> Option<String> {
+    pub fn explain_field(&self, ty: &Type, ident: &str) -> Option<Failure> {
         self.library().ok()?.find_field(ty, ident).err()
     }
 

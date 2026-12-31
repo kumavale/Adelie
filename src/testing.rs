@@ -4,7 +4,7 @@
 //! 実行するテストは、`tests`の中の番号を、プログラムの引数にして伝える
 
 use crate::dotnet;
-use crate::error::{print_colored, printable};
+use crate::error::{Code, Failure, print_colored, printable};
 use std::collections::BTreeMap;
 use std::io::{self, Write};
 use std::path::Path;
@@ -22,7 +22,7 @@ const PANIC_PREFIX: &str = "panicked at '";
 /// 例外を受け止めなかった場合の、Windowsでの終了コード。Linuxでは、シグナルで終了する
 const UNHANDLED_EXCEPTION: i32 = 0xe043_4352_u32 as i32;
 
-type Result<T> = std::result::Result<T, String>;
+type Result<T> = std::result::Result<T, Failure>;
 
 /// `#[test]`の付いた関数
 #[derive(Clone, Debug)]
@@ -80,7 +80,10 @@ pub fn run(il_path: &Path, tests: &[TestFn], filter: &str, color: bool) -> Resul
         .filter(|(_, test)| test.full_name().contains(filter))
         .collect::<Vec<_>>();
     if selected.is_empty() && !filter.is_empty() {
-        return Err(format!("no test has a name that contains `{filter}`"));
+        return Err(Failure::new(
+            Code::NoTests,
+            format!("no test has a name that contains `{filter}`"),
+        ));
     }
 
     let mut failures = vec![];

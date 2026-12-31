@@ -78,7 +78,7 @@ fn items() {
             items,
             &[
                 &format!(
-                    "error: the items of `{ty}` are too large, because .NET supports only items of up to 64 KB"
+                    "error[E0113]: the items of `{ty}` are too large, because .NET supports only items of up to 64 KB"
                 ),
                 &format!("help: {help}"),
             ],
@@ -102,7 +102,7 @@ fn fields() {
     check_items(
         &(items + main),
         &[
-            "error: the values of `F` are too large, because .NET supports only values of up to 128 MB",
+            "error[E0113]: the values of `F` are too large, because .NET supports only values of up to 128 MB",
             "help: put the large values in a `Box`",
         ],
     );
@@ -144,7 +144,7 @@ fn generic_functions() {
         check_items(
             items,
             &[&format!(
-                "error: `{name}` uses `Vec<(C, C)>`, whose items are too large, because"
+                "error[E0113]: `{name}` uses `Vec<(C, C)>`, whose items are too large, because"
             )],
         );
     }

@@ -9,7 +9,7 @@ use crate::analysis::flow::loops::{LoopExits, LoopHead};
 use crate::analysis::flow::moves::MatchedPart;
 use crate::analysis::flow::ownership::{is_moved_by_cast, retain_outside};
 use crate::analysis::node_type::type_of;
-use crate::error::e0028;
+use crate::error::assigned_twice;
 use crate::program::Program;
 use crate::program::callee::{Callee, CalleeCell};
 use crate::program::drops::NeedsDrop;
@@ -613,7 +613,7 @@ impl<'p, 'a> FlowChecker<'p, 'a> {
             && self.state.get(&id).assigned != Assigned::No
             && self.should_report(Check::Assignment)
         {
-            e0028(self.p.at(token), &obj.borrow().name);
+            assigned_twice(self.p.at(token), &obj.borrow().name);
         }
         self.state.vars.insert(id, VarState::INITIALIZED);
     }

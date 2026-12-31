@@ -1,7 +1,7 @@
 //! `enum`、言語に組み込まれている型、`impl Stack<i32>`のような特定の型だけの、`impl`の関数。
 //! ILでは、`self`を1つ目の引数、`impl`の型引数を関数の型引数として受け取る、普通の関数になる
 
-use crate::error::e0005;
+use crate::error::{Code, Failure, duplicate_name};
 use crate::program::Program;
 use crate::program::class::Impl;
 use crate::program::function::Function;
@@ -66,7 +66,7 @@ impl<'a> Program<'a> {
     }
 
     /// `ty`型の、`ident`という名前の関数が、1つに決まらない場合の説明
-    pub fn describe_ambiguity(&self, ty: &Type, ident: &str) -> Option<String> {
+    pub fn describe_ambiguity(&self, ty: &Type, ident: &str) -> Option<Failure> {
         if ty.arity() == 0 {
             return None;
         }
@@ -75,10 +75,11 @@ impl<'a> Program<'a> {
             return None;
         }
         let types = found.iter().filter_map(|func| func.extends.as_ref());
-        Some(format!(
+        let message = format!(
             "cannot decide which `{ident}` to use, because the type `{ty}` is not known yet, and it is defined for {}",
             join_types(types)
-        ))
+        );
+        Some(Failure::new(Code::UnknownType, message))
     }
 
     /// `ident`という名前の関数が、`ty`型にはないが、`Stack<i32>`のような、型引数の違う型にはある場合の説明
@@ -115,7 +116,7 @@ impl<'a> Program<'a> {
                     continue;
                 }
                 if cl.borrow().find_variant(&func.name).is_some() {
-                    e0005(at, &func.name);
+                    duplicate_name(at, &func.name);
                     continue;
                 }
                 let of_all = cl.borrow().find_fn(&func.name).map(|_| cl.borrow().ty());
@@ -126,7 +127,7 @@ impl<'a> Program<'a> {
                 });
                 let other = of_all.or_else(|| same.next().map(|(other, _)| other.clone()));
                 if let Some(other) = other {
-                    e0005(at, &func.name);
+                    duplicate_name(at, &func.name);
                     at.help(&if other == ty {
                         format!("it is already defined for `{ty}`")
                     } else {

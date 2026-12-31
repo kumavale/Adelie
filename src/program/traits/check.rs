@@ -1,6 +1,6 @@
 //! トレイトの実装が、宣言に合っているかを調べる
 
-use crate::error::{e0000, e0005};
+use crate::error::{Code, duplicate_name, report_error};
 use crate::program::Program;
 use crate::program::assoc::AssocItem;
 use crate::program::class::ClassKind;
@@ -21,8 +21,9 @@ impl<'a> Program<'a> {
         for tr in self.traits.iter().filter(|tr| is_std(&tr.path) == of_std) {
             for (ty, token) in &tr.supertraits {
                 if self.is_own_supertrait(tr, &ty.get_type()) {
-                    e0000(
+                    report_error(
                         self.at(token),
+                        Code::CyclicSupertraits,
                         &format!("the trait `{}` is a supertrait of itself", tr.name),
                     );
                 }
@@ -51,8 +52,9 @@ impl<'a> Program<'a> {
                 let (ty, other_ty) = (im.self_ty.get_type(), other.self_ty.get_type());
                 let of_trait = self.shown_trait(&ty, &of_trait);
                 let other_trait = self.shown_trait(&other_ty, &other.of_trait.get_type());
-                e0000(
+                report_error(
                     self.at(im.token),
+                    Code::ConflictingImpls,
                     &format!("conflicting implementations of the trait `{of_trait}` for `{ty}`"),
                 );
                 if other.is_dyn {
@@ -97,8 +99,9 @@ impl<'a> Program<'a> {
         let at = self.at(im.token);
         let self_ty = im.self_ty.get_type();
         if matches!(self_ty, Type::Ptr(..)) && !is_std(&im.scope) {
-            return e0000(
+            return report_error(
                 at,
+                Code::CannotImplement,
                 &format!("cannot implement a trait for the reference `{self_ty}`"),
             );
         }
@@ -108,8 +111,9 @@ impl<'a> Program<'a> {
             && !is_std(&im.scope)
         {
             let operator = of_trait.operator();
-            e0000(
+            report_error(
                 at,
+                Code::CannotImplement,
                 &format!("cannot change the meaning of `{operator}` of `{self_ty}`"),
             );
             return at.help(
@@ -125,8 +129,9 @@ impl<'a> Program<'a> {
             && self.has_builtin_index(&self_ty)
             && !is_std(&im.scope)
         {
-            return e0000(
+            return report_error(
                 at,
+                Code::CannotImplement,
                 &format!("cannot change the meaning of `[ ]` of `{self_ty}`"),
             );
         }
@@ -146,8 +151,9 @@ impl<'a> Program<'a> {
         }
         if let Some((param, _)) = im.generics.iter().zip(&args).find(|(_, arg)| arg.is_none()) {
             let name = &param.name;
-            return e0000(
+            return report_error(
                 at,
+                Code::UnusedTypeParam,
                 &if tr.params.is_empty() {
                     format!("the generic parameter `{name}` is not used in `{self_ty}`")
                 } else {
@@ -166,8 +172,9 @@ impl<'a> Program<'a> {
             .collect::<Vec<_>>()
             .join(", ");
         if !missing.is_empty() {
-            e0000(
+            report_error(
                 at,
+                Code::MissingTraitItems,
                 &format!(
                     "not all functions of the trait `{}` are implemented, missing: {missing}",
                     tr.name
@@ -181,8 +188,9 @@ impl<'a> Program<'a> {
         for (i, func) in im.functions.iter().enumerate() {
             let at = self.at(func.token);
             let Some(expect) = tr.find_fn(&func.name) else {
-                e0000(
+                report_error(
                     at,
+                    Code::WrongTraitItem,
                     &format!(
                         "`{}` is not a function of the trait `{}`",
                         func.name, tr.name
@@ -194,11 +202,12 @@ impl<'a> Program<'a> {
                 .iter()
                 .any(|other| other.name == func.name)
             {
-                e0005(at, &func.name);
+                duplicate_name(at, &func.name);
             }
             if expect.is_final {
-                e0000(
+                report_error(
                     at,
+                    Code::WrongTraitItem,
                     &format!(
                         "`{}` of the trait `{}` cannot be overridden",
                         func.name, tr.name
@@ -222,8 +231,9 @@ impl<'a> Program<'a> {
                 } = &causes[0];
                 let of_trait = self.shown_trait(cause, of_trait);
                 let ty = self.shown_trait(&self_ty, &ty);
-                e0000(
+                report_error(
                     at,
+                    Code::TraitNotImplemented,
                     &format!("the trait `{of_trait}` is not implemented for `{cause}`"),
                 );
                 let advice = if im.is_derived && causes.len() == 1 {
@@ -261,8 +271,9 @@ impl<'a> Program<'a> {
             && let Some(path) = self_ty.definition_path()
             && !is_same_crate(path, &im.scope)
         {
-            e0000(
+            report_error(
                 at,
+                Code::CannotImplement,
                 &format!("cannot implement `{}` for `{self_ty}`", tr.name),
             );
             let library = describe_library(path);
@@ -275,8 +286,9 @@ impl<'a> Program<'a> {
             return true;
         }
         let of_trait = self.shown_trait(&self_ty, &of_trait);
-        e0000(
+        report_error(
             at,
+            Code::CannotImplement,
             &format!("a library cannot implement the trait `{of_trait}` for `{self_ty}`"),
         );
         at.help(
@@ -297,8 +309,9 @@ impl<'a> Program<'a> {
                 let origin = tr.origin(&item.name, &im.self_ty, &im.of_trait.get_type());
                 let origin = self.shown_trait(&im.self_ty.get_type(), &origin.unwrap());
                 let name = &item.name;
-                e0000(
+                report_error(
                     at,
+                    Code::WrongTraitItem,
                     &format!(
                         "`{name}` is an associated type of the supertrait `{origin}`, so it cannot be specified here"
                     ),
@@ -307,8 +320,9 @@ impl<'a> Program<'a> {
                     "remove it, and use `Self::{name}` as it is. It is the type specified in the `impl` of `{origin}`"
                 ));
             } else if !tr.has_assoc(&item.name) {
-                e0000(
+                report_error(
                     at,
+                    Code::WrongTraitItem,
                     &format!(
                         "`{}` is not an associated type of the trait `{}`",
                         item.name, tr.name
@@ -321,10 +335,11 @@ impl<'a> Program<'a> {
                     ));
                 }
             } else if im.assoc[..i].iter().any(|other| other.name == item.name) {
-                e0005(at, &item.name);
+                duplicate_name(at, &item.name);
             } else if item.ty.get_type().is_mut_ref() {
-                e0000(
+                report_error(
                     at,
+                    Code::InvalidMutReference,
                     &format!(
                         "cannot use a `&mut` reference as the associated type `{}`",
                         item.name
@@ -346,8 +361,9 @@ impl<'a> Program<'a> {
                 .map(|name| format!("`{name}`"))
                 .collect::<Vec<_>>()
                 .join(", ");
-            e0000(
+            report_error(
                 at,
+                Code::MissingTraitItems,
                 &format!(
                     "not all associated types of the trait `{}` are specified, missing: {names}",
                     tr.name
@@ -378,8 +394,9 @@ impl<'a> Program<'a> {
             }
             Type::Enum(None, ..) => (vec![], vec![]),
             _ => {
-                e0000(
+                report_error(
                     at,
+                    Code::CannotImplement,
                     &format!("cannot implement `{}` for `{self_ty}`", tr.name),
                 );
                 return at.help(
@@ -395,7 +412,7 @@ impl<'a> Program<'a> {
                 let message = format!(
                     "cannot {action} `Copy` for `{self_ty}`, because the field `{name}` can contain another `{self_ty}`"
                 );
-                e0000(at, &message);
+                report_error(at, Code::UnsuitableField, &message);
                 at.help("use `Clone` instead");
                 continue;
             }
@@ -403,8 +420,9 @@ impl<'a> Program<'a> {
             let of_trait = of_std.map_or_else(|| tr.ty(), |of_std| of_std.with_defaults(&ty));
             if let Err(causes) = self.check_implemented(&ty, &of_trait) {
                 let action = if im.is_derived { "derive" } else { "implement" };
-                e0000(
+                report_error(
                     at,
+                    Code::UnsuitableField,
                     &format!(
                         "cannot {action} `{}` for `{self_ty}`, because the type `{ty}` of the field `{name}` does not implement it",
                         tr.name
@@ -422,14 +440,19 @@ impl<'a> Program<'a> {
         let self_ty = im.self_ty.get_type();
         if self_ty.definition_path().is_none() {
             let at = self.at(im.token);
-            e0000(at, &format!("cannot implement `Send` for `{self_ty}`"));
+            report_error(
+                at,
+                Code::CannotImplement,
+                &format!("cannot implement `Send` for `{self_ty}`"),
+            );
             return at
                 .help("it can be implemented only for the structs and the enums in the program");
         }
         if let Some(found) = self.find_referring(&self_ty, true) {
             let at = self.at(im.token);
-            e0000(
+            report_error(
                 at,
+                Code::UnsuitableField,
                 &format!("cannot implement `Send` for `{self_ty}`, because it contains `{found}`"),
             );
             at.help(&describe_unsent(&found).map_or_else(
@@ -447,7 +470,11 @@ impl<'a> Program<'a> {
         let at = self.at(im.token);
         let self_ty = im.self_ty.get_type();
         if !matches!(self_ty, Type::Class(ClassKind::Struct, None, ..)) {
-            e0000(at, &format!("cannot implement `Drop` for `{self_ty}`"));
+            report_error(
+                at,
+                Code::CannotImplement,
+                &format!("cannot implement `Drop` for `{self_ty}`"),
+            );
             return at.help("it can be implemented only for the structs in the program, and the enums whose values have fields");
         }
         let args = self_ty.type_args();
@@ -455,8 +482,9 @@ impl<'a> Program<'a> {
             matches!(args[i].get_type(), Type::Param(_)) && !args[..i].contains(&args[i])
         };
         if !(0..args.len()).all(is_param) || !im.bounds.is_empty() {
-            e0000(
+            report_error(
                 at,
+                Code::CannotImplement,
                 "`Drop` must be implemented for all generic arguments of the type",
             );
             return at.help("write `impl<T> Drop for S<T>`, without any bounds");
@@ -467,8 +495,9 @@ impl<'a> Program<'a> {
             im.of_trait.is_type(&copy) && im.self_ty.get_type().is_same_definition(&self_ty)
         });
         if is_copy || self.is_copy(&self_ty) {
-            e0000(
+            report_error(
                 at,
+                Code::CannotImplement,
                 &format!("cannot implement `Drop` for `{self_ty}`, because it implements `Copy`"),
             );
             at.help("the copies would be dropped more than once");
@@ -510,8 +539,9 @@ impl<'a> Program<'a> {
             && expect.is_variadic == func.is_variadic
             && expect_rettype == func.rettype;
         if !is_same {
-            e0000(
+            report_error(
                 at,
+                Code::WrongTraitItem,
                 &format!(
                     "the type of `{}` is different from the declaration in the trait `{}`",
                     func.name, tr.name
@@ -546,8 +576,9 @@ impl<'a> Program<'a> {
             })
         };
         if let Some(bound) = func.bounds.iter().find(|bound| !is_declared(bound)) {
-            e0000(
+            report_error(
                 at,
+                Code::WrongTraitItem,
                 &format!(
                     "the bound `{}` of `{}` is not in the declaration in the trait `{}`",
                     self.describe_bound(bound),

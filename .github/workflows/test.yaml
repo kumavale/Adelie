@@ -4,13 +4,17 @@ on:
   push:
     branches:
       - main
-    paths-ignore:
-      - docs/**
-      - "**.md"
+    paths:
+      - "**"
+      - "!docs/**"
+      - "!**.md"
+      - src/error/explain/** # The tests check the code in the explanations of the errors
   pull_request:
-    paths-ignore:
-      - docs/**
-      - "**.md"
+    paths:
+      - "**"
+      - "!docs/**"
+      - "!**.md"
+      - src/error/explain/** # The tests check the code in the explanations of the errors
 
 permissions: {}
 

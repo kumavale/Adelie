@@ -4,7 +4,7 @@
 //! 関数の本体などは読み飛ばすので、その中の誤りは報告しない。
 //! 括弧の対応は、読み込んだ時に調べてある
 
-use crate::error::{Errors, Location, e0000, e0004};
+use crate::error::{Code, Errors, Location, expected, report_error};
 use crate::source::Source;
 use crate::syntax::keyword::Keyword;
 use crate::syntax::parser::MAX_DEPTH;
@@ -393,7 +393,9 @@ impl<'s> Extractor<'s> {
         };
         // ファイルを再帰で処理するので、制限しないと、スタックがあふれる
         if module.path.len() > MAX_DEPTH {
-            self.report(|at| e0000(at, "the modules are nested too deeply"));
+            self.report(|at| {
+                report_error(at, Code::LimitExceeded, "the modules are nested too deeply")
+            });
             return module;
         }
         while !self.is_end() {
@@ -451,7 +453,7 @@ impl<'s> Extractor<'s> {
             return;
         }
         let TokenKind::Keyword(kind) = self.kind() else {
-            self.report(e0004);
+            self.report(|at| expected(at, "an item"));
             return;
         };
         let name = self.name(keyword + 1);
@@ -522,7 +524,7 @@ impl<'s> Extractor<'s> {
                 return;
             }
             _ => {
-                self.report(e0004);
+                self.report(|at| expected(at, "an item"));
                 return;
             }
         };

@@ -3,7 +3,7 @@
 //! 値は、文字列、文字列の配列、`{ path = ".." }`のような、文字列だけを含むテーブルのいずれかになる。
 //! それ以外の書き方は、読み飛ばさずにエラーにする
 
-use crate::error::{Errors, Location, e0000};
+use crate::error::{Code, Errors, Location, report_error};
 use crate::source::SourceFile;
 use crate::syntax::token::{Token, TokenKind};
 use std::cell::RefCell;
@@ -195,7 +195,11 @@ impl Parser<'_> {
     #[track_caller]
     fn error_at<T>(&self, token: &Token, message: &str) -> Result<T> {
         let at = std::slice::from_ref(token);
-        e0000(Location::new(self.errors, at), message);
+        report_error(
+            Location::new(self.errors, at),
+            Code::InvalidManifest,
+            message,
+        );
         Err(())
     }
 

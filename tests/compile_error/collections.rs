@@ -124,7 +124,7 @@ fn as_function() {
     );
     check_main(
         "Vec::from([1]).get_copied(0);",
-        &["error[E0031]: method `get_copied` is private"],
+        &["error[E0205]: method `get_copied` is private"],
     );
 }
 

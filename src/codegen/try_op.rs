@@ -9,7 +9,7 @@ use crate::codegen::gen_il;
 use crate::codegen::inst::Inst;
 use crate::codegen::pattern::push_il_variant_tag;
 use crate::codegen::unit::push_il_drop_unit;
-use crate::error::{Result, e0000};
+use crate::error::{Code, Result, report_error};
 use crate::program::Program;
 use crate::program::callee::Callee;
 use crate::program::traits::StdTrait;
@@ -41,8 +41,9 @@ pub fn gen_il_try(
         );
         if conversion.is_none() && !expect.accepts_erased(&actual) {
             let at = p.at(question(token));
-            e0000(
+            report_error(
                 at,
+                Code::InvalidQuestionMark,
                 &format!(
                     "`?` returns the error `{actual}`, but the error of the function is `{expect}`"
                 ),

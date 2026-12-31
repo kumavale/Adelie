@@ -61,13 +61,13 @@ fn let_else() {
     check_main(
         "let Some(x) = a() else \nreturn; x;",
         &[
-            "error[E0001]: expected `{`, found `return`",
+            "error[E0101]: expected `{`, found `return`",
             "test.ad:2:1\n",
         ],
     );
     check_main(
         "let Some(x) = \n1 else { return; }; x;",
-        &["error[E0012]: expected `{integer}`, found `Option<_>`", ONE],
+        &["error[E0301]: expected `{integer}`, found `Option<_>`", ONE],
     );
     check_main(
         "let Some(x) = a() else { return; }; 1;",
@@ -84,7 +84,7 @@ fn flow() {
     );
     check_main(
         "let y: i32; let Some(x) = a() else { y = 1; y; return; }; x; \ny;",
-        &["error[E0027]", "`y`", "test.ad:2:1\n", ONE],
+        &["error[E0604]", "`y`", "test.ad:2:1\n", ONE],
     );
     check_main(
         "let v = Vec::from([1]); let Some(x) = a() else { drop(v); return; }; x; v.len(); drop(v); \nv.len();",
@@ -156,22 +156,22 @@ fn chain() {
 fn chain_types() {
     check_main(
         "if let Some(x) = a() && \nx { }",
-        &["error[E0012]: expected `bool`, found `i32`", "2:1\n", ONE],
+        &["error[E0301]: expected `bool`, found `i32`", "2:1\n", ONE],
     );
     check_main(
         "let y = if let Some(x) = a() && x > 0 { x } else \n{ \"\" }; y;",
-        &["error[E0012]: expected `i32`, found `string`", "2:1\n", ONE],
+        &["error[E0301]: expected `i32`, found `string`", "2:1\n", ONE],
     );
     check_main(
         "\nif let Some(x) = a() && x > 0 { x }",
         &[
-            "error[E0018]: `if` may be missing an `else` clause",
+            "error[E0301]: `if` may be missing an `else` clause",
             "2:1\n",
         ],
     );
     check_main(
         "while let Some(x) = a() && x > 0 { \nx }",
-        &["error[E0012]: expected `()`, found `i32`", "2:1\n", ONE],
+        &["error[E0301]: expected `()`, found `i32`", "2:1\n", ONE],
     );
     check_main(
         "let \nv = if true && let Some(_x) = a() { Vec::new() } else { Vec::new() }; v.len();",
@@ -183,6 +183,6 @@ fn chain_types() {
     );
     check_main(
         "let y: i32; if let Some(x) = a() && x > 0 { y = 1; } \ny;",
-        &["error[E0027]", "`y`", "2:1\n", ONE],
+        &["error[E0604]", "`y`", "2:1\n", ONE],
     );
 }

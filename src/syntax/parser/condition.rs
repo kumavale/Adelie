@@ -9,7 +9,7 @@
 //!   | `let` Pattern `=` Expression    // `&&`と`||`は含まない
 //! ```
 
-use crate::error::{e0000, e0001};
+use crate::error::{Code, expected_token, report_error};
 use crate::program::object::Object;
 use crate::program::types::{RRType, Type};
 use crate::syntax::ast::{Node, ShortCircuitOpKind};
@@ -75,8 +75,9 @@ impl<'a> Parser<'a> {
         }
         if conditions.iter().any(Condition::is_let) {
             if self.check(TokenKind::OrOr) {
-                e0000(
+                report_error(
                     self.here(),
+                    Code::InvalidLetCondition,
                     "`let` in a condition cannot be connected with `||`",
                 );
                 self.here()
@@ -114,7 +115,7 @@ impl<'a> Parser<'a> {
         let variables = symbol_table.borrow_mut().scopes.pop()?;
         let (pattern, _) = pattern?;
         if !self.check(separator.clone()) {
-            e0001(self.here(), separator);
+            expected_token(self.here(), separator);
             return None;
         }
         self.bump();
@@ -142,8 +143,9 @@ impl<'a> Parser<'a> {
 
     /// `if`か`while`の条件ではない場所に書いた`let`を報告して、その後ろを読み飛ばす。`let`は既に読んでいる
     pub(super) fn report_misplaced_let(&mut self) {
-        e0000(
+        report_error(
             self.prev(),
+            Code::InvalidLetCondition,
             "`let` can only be a condition of `if` or `while`, not a part of another expression",
         );
         self.prev().help(

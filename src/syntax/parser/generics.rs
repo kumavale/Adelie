@@ -13,7 +13,7 @@
 //!     `where` ( Type `:` Bounds ( `,` Type `:` Bounds ) * `,` ? ) ?
 //! ```
 
-use crate::error::{Location, e0000, e0001};
+use crate::error::{Code, Location, expected_token, report_error};
 use crate::program::assoc::AssocItem;
 use crate::program::resolve::named_type::NamedType;
 use crate::program::traits::Bound;
@@ -51,8 +51,9 @@ impl<'a> Parser<'a> {
                 break;
             }
             if outer.iter().chain(&params).any(|param| param.name == name) {
-                e0000(
+                report_error(
                     self.prev(),
+                    Code::DuplicateName,
                     &format!("the name `{name}` is already used for a generic parameter"),
                 );
             }
@@ -68,14 +69,15 @@ impl<'a> Parser<'a> {
                 );
             }
             if !self.eat(TokenKind::Comma) && !self.check(TokenKind::Gt) {
-                e0001(self.here(), TokenKind::Gt);
+                expected_token(self.here(), TokenKind::Gt);
                 self.skip_to_gt();
                 break;
             }
         }
         if self.is_foreign {
-            e0000(
+            report_error(
                 self.at(begin..self.idx),
+                Code::InvalidExtern,
                 "generic parameters are not allowed in `extern` blocks",
             );
             self.prev()
@@ -150,7 +152,11 @@ impl<'a> Parser<'a> {
         let (args, assoc) = self.parse_trait_arguments();
         if let Some(item) = assoc.first().filter(|_| !is_bound) {
             let at = Location::new(&self.errors, item.token);
-            e0000(at, "the associated types can be written only in a bound");
+            report_error(
+                at,
+                Code::MisplacedItem,
+                "the associated types can be written only in a bound",
+            );
             at.help(&format!(
                 "write it in the `impl`, such as `type {} = i32;`",
                 item.name
@@ -179,8 +185,9 @@ impl<'a> Parser<'a> {
         if self.is_path_start() {
             return Some(self.parse_path());
         }
-        e0000(
+        report_error(
             self.here(),
+            Code::WrongKindOfName,
             &format!("expected a trait, found `{}`", self.token_kind()),
         );
         if matches!(self.token_kind(), TokenKind::Type(_)) {
@@ -239,8 +246,9 @@ impl<'a> Parser<'a> {
             } else if assoc.is_empty() {
                 args.push(ty);
             } else {
-                e0000(
+                report_error(
                     Location::new(&self.errors, token),
+                    Code::UnexpectedToken,
                     "write the generic arguments before the associated types",
                 );
             }
@@ -272,7 +280,11 @@ impl<'a> Parser<'a> {
                 && matches!(ty.get_type(), Type::Ptr(..))
             {
                 let at = self.at(begin..self.idx);
-                e0000(at, "a bound cannot be written for a reference");
+                report_error(
+                    at,
+                    Code::InvalidBound,
+                    "a bound cannot be written for a reference",
+                );
                 at.help("write it for the type without `&`");
             }
             if let Some(ty) = ty
@@ -287,9 +299,9 @@ impl<'a> Parser<'a> {
                 {
                     continue;
                 }
-                e0001(self.here(), TokenKind::OpenDelim(Delimiter::Brace));
+                expected_token(self.here(), TokenKind::OpenDelim(Delimiter::Brace));
             } else if self.idx > begin {
-                e0001(self.here(), TokenKind::Colon);
+                expected_token(self.here(), TokenKind::Colon);
             }
             while !matches!(
                 self.token_kind(),
@@ -345,8 +357,9 @@ impl<'a> Parser<'a> {
         let (generics, bounds) = self.parse_generic_params(false, vec![]);
         if !bounds.is_empty() || self.check(TokenKind::Keyword(Keyword::Where)) {
             self.parse_where_clause();
-            e0000(
+            report_error(
                 self.at(begin..self.idx),
+                Code::InvalidBound,
                 &format!("bounds are not allowed for {kind}"),
             );
             self.prev().help(&if kind == "a type alias" {

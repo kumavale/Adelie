@@ -12,7 +12,7 @@ use crate::analysis::typing::method::{MethodName, typing_method_as_function, typ
 use crate::analysis::typing::overload::{is_ambiguous, most_derived, report_ambiguity};
 use crate::analysis::typing::value::typing_lang_new;
 use crate::analysis::typing::{typing, typing_into};
-use crate::error::{Location, Result, e0000, e0013, e0014};
+use crate::error::{Code, Location, Result, function_not_found, method_not_found, report_error};
 use crate::program::Program;
 use crate::program::argument::Arrangement;
 use crate::program::callee::{Callee, CalleeCell, DELEGATE_METHOD, Variadic};
@@ -219,8 +219,9 @@ fn report_overload(
         .iter()
         .position(|ty| ty.has_unknown() && !matches!(ty, Type::Closure(..)))
     {
-        e0000(
+        report_error(
             at,
+            Code::UnknownType,
             &format!("type annotations needed for argument {} of `{name}`", i + 1),
         );
         return;
@@ -280,7 +281,11 @@ fn report_overload(
         .map(describe)
         .collect::<Vec<_>>()
         .join(", ");
-    e0000(at, &format!("no overload of `{name}` takes `({actual})`"));
+    report_error(
+        at,
+        Code::NoOverload,
+        &format!("no overload of `{name}` takes `({actual})`"),
+    );
     // `fn()`型の値が、`fn() + Send`型の仮引数に渡せない場合
     let needs_send = arguments.iter().enumerate().find_map(|(i, argument)| {
         let ty = argument.get_type();
@@ -432,7 +437,7 @@ pub(super) fn specify_type_args(
     expect.sort();
     expect.dedup();
     if !expect.contains(&args.len()) {
-        e0000(at, &wrong_arity(name, &expect, args.len()));
+        wrong_arity(name, &expect, args.len()).report(at);
         return Err(());
     }
     candidates.retain(|candidate| candidate.arity() == args.len());
@@ -473,7 +478,11 @@ fn report_method_as_fn(at: Location, path: &Path) {
     let name = path.name();
     let ty = path.segments.iter().rev().nth(1);
     let ty = ty.map_or_else(String::new, |ty| format!("{ty}::"));
-    e0000(at, &format!("cannot use `{ty}{name}` as a function"));
+    report_error(
+        at,
+        Code::NotCallable,
+        &format!("cannot use `{ty}{name}` as a function"),
+    );
     at.help(&format!("call it as a method, such as `v.{name}(..)`"));
 }
 
@@ -536,14 +545,18 @@ pub(super) fn typing_call(
         }
         Ok(Def::Fn(func) | Def::AssociatedFn(_, func)) if func.is_const => {
             let (at, name) = (p.at(token), path.name());
-            e0000(at, &format!("`{name}` is a constant, not a function"));
+            report_error(
+                at,
+                Code::NotCallable,
+                &format!("`{name}` is a constant, not a function"),
+            );
             at.help(&format!("remove the parentheses: `{name}`"));
             return Err(());
         }
         Ok(def) => {
             check_as_fn(p.at(token), path, &def)?;
             p.callees(path, &def)
-                .ok_or_else(|| e0013(p.at(token), path.name()))?
+                .ok_or_else(|| function_not_found(p.at(token), path.name()))?
         }
         Err(_) if report_vec_method(p.at(token), path) => return Err(()),
         Err(e) => {
@@ -555,10 +568,14 @@ pub(super) fn typing_call(
             };
             let not_found = |at: Location, class: Option<String>| match class {
                 Some(class) if path.is_constructor() => {
-                    e0000(at, &format!("`{class}` has no public constructor"));
+                    report_error(
+                        at,
+                        Code::NoConstructor,
+                        &format!("`{class}` has no public constructor"),
+                    );
                 }
-                Some(class) => e0014(at, path.name(), &class),
-                None => e0013(at, path.name()),
+                Some(class) => method_not_found(at, path.name(), &class),
+                None => function_not_found(at, path.name()),
             };
             let e = e.with_help(p.explain_value(path, NameUse::Call));
             e.report(p.at(token), not_found, || {
@@ -624,8 +641,9 @@ pub(super) fn typing_call_value(
         return typing_call(token, st, p, &path, args, callee, None);
     }
     check_known(p.at(token), &ty.get_type())?;
-    e0000(
+    report_error(
         p.at(token),
+        Code::NotCallable,
         &format!("expected a function, found `{}`", ty.get_type()),
     );
     Err(())

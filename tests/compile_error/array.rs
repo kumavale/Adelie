@@ -5,20 +5,20 @@ fn length() {
     check(
         "fn main() { let a: [i32; 3] = [1, 2]; }",
         &[
-            "error[E0012]: expected `[i32; 3]`, found `[i32; 2]`",
+            "error[E0301]: expected `[i32; 3]`, found `[i32; 2]`",
             "test.ad:1:17\n",
         ],
     );
     check(
         "fn f(a: &[i32; 2]) {} fn main() { f(&[1, 2, 3]); }",
         &[
-            "error[E0012]: expected `&[i32; 2]`, found `&[i32; 3]`",
+            "error[E0301]: expected `&[i32; 2]`, found `&[i32; 3]`",
             "test.ad:1:37\n",
         ],
     );
     check(
         "fn main() { [1, 2] == [1, 2, 3]; }",
-        &["error[E0024]", "`[{integer}; 2]` == `[{integer}; 3]`"],
+        &["error[E0307]", "`[{integer}; 2]` == `[{integer}; 3]`"],
     );
     let help = "help: use `Vec` if the length is decided when the program runs";
     check(
@@ -47,7 +47,7 @@ fn length() {
     );
     check(
         "fn main() { [0; \"a\"]; }",
-        &["error[E0012]: expected `i32`, found `string`"],
+        &["error[E0301]: expected `i32`, found `string`"],
     );
     check(
         "struct S { a: [i32; x?] } fn main() {}",
@@ -95,7 +95,7 @@ fn index() {
     );
     check(
         "fn main() { let a = [1, 2]; a[\"0\"]; }",
-        &["error[E0012]", "test.ad:1:31\n"],
+        &["error[E0301]", "test.ad:1:31\n"],
     );
 }
 
@@ -104,14 +104,14 @@ fn items() {
     check(
         "fn main() { let a = [1, \"x\"]; }",
         &[
-            "error[E0012]: expected `{integer}`, found `string`",
+            "error[E0301]: expected `{integer}`, found `string`",
             "test.ad:1:25\n",
         ],
     );
     check(
         "fn main() { let a: [string; 2] = [\"a\", 1]; }",
         &[
-            "error[E0012]: expected `string`, found `{integer}`",
+            "error[E0301]: expected `string`, found `{integer}`",
             "test.ad:1:40\n",
         ],
     );
@@ -163,7 +163,7 @@ fn ownership() {
     check(
         "fn main() { let a = [1, 2]; a[0] = 3; }",
         &[
-            "error[E0030]: cannot assign to an element of an array",
+            "error[E0603]: cannot assign to an element of an array",
             "test.ad:1:29\n",
         ],
     );
@@ -191,19 +191,19 @@ fn syntax() {
     check(
         "fn main() { [1 2]; }",
         &[
-            "error[E0008]: expected `,` or `]`, found `2`",
+            "error[E0101]: expected `,` or `]`, found `2`",
             "due to 1 previous error",
         ],
     );
     check(
         "fn f(a: [i32, 3]) {} fn main() {}",
-        &["error[E0001]: expected `;`, found `,`"],
+        &["error[E0101]: expected `;`, found `,`"],
     );
-    check("fn main() { [1, 2; 3]; }", &["error[E0008]", "found `;`"]);
+    check("fn main() { [1, 2; 3]; }", &["error[E0101]", "found `;`"]);
     check("fn main() { let a = [1, 2", &["unclosed delimiter"]);
     check(
         "fn main() { let mut a = [1]; a.push(2); }",
-        &["error[E0014]: no method named `push` found for type `[{integer}; 1]`"],
+        &["error[E0202]: no method named `push` found for type `[{integer}; 1]`"],
     );
 }
 

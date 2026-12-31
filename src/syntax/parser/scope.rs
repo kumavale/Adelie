@@ -3,7 +3,7 @@
 //! 内側にあるものほど優先する。ブロックの中の関数と、`use`で取り込んだものは、そのブロックの外側の変数を隠す
 
 use super::Parser;
-use crate::error::{Location, e0000};
+use crate::error::{Code, Location, report_error};
 use crate::program::Program;
 use crate::program::object::Object;
 use crate::syntax::token::Token;
@@ -118,8 +118,9 @@ impl<'a> Parser<'a> {
                 continue;
             };
             let at = Location::new(&self.errors, token);
-            e0000(
+            report_error(
                 at,
+                Code::AmbiguousName,
                 &format!(
                     "`{name}` is ambiguous: it is a variable outside of this block, and a {kind} imported in this block"
                 ),

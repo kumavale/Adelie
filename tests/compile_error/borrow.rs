@@ -22,7 +22,7 @@ fn shared() {
     check(
         "fn set(p: &i32) { *p = 5; } fn main() {}",
         &[
-            "error[E0030]: cannot assign to the dereferenced value, as `p` is a `&` reference",
+            "error[E0603]: cannot assign to the dereferenced value, as `p` is a `&` reference",
             "test.ad:1:19\n",
             "receive `&mut i32` instead of `&i32`",
             one,
@@ -74,7 +74,7 @@ fn shared() {
     check_main(
         "swap(&v[0], &mut 1);",
         &[
-            "error[E0012]: expected `&mut i32`, found `&i32`",
+            "error[E0301]: expected `&mut i32`, found `&i32`",
             "write `&mut` instead of `&` to allow changing the value",
         ],
     );

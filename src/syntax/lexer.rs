@@ -1,6 +1,6 @@
 //! 字句解析
 
-use crate::error::{Errors, Location, e0000, is_bidi_control};
+use crate::error::{Code, Errors, Location, is_bidi_control, report_error};
 use crate::program::types::{Float, Numeric, Type};
 use crate::source::SourceFile;
 use crate::syntax::keyword::{KEYWORDS, Keyword};
@@ -183,6 +183,7 @@ impl Lexer {
             let code = c as u32;
             self.error(
                 begin,
+                Code::InvalidLiteral,
                 &format!(
                     "the character U+{code:04X} changes the direction of the text, so it can hide what the code does"
                 ),
@@ -237,9 +238,9 @@ impl Lexer {
     }
 
     #[track_caller]
-    fn error(&self, begin: Position, message: &str) {
+    fn error(&self, begin: Position, code: Code, message: &str) {
         let token = self.token(TokenKind::Unknown(String::new()), begin);
-        e0000(Location::new(&self.errors, &[token]), message);
+        report_error(Location::new(&self.errors, &[token]), code, message);
     }
 
     fn next_token(&mut self) -> Token {
@@ -257,7 +258,11 @@ impl Lexer {
             Some('b') if self.peek(1) == Some('"') => {
                 self.bump();
                 let string = self.read_string();
-                self.error(begin, "a string of bytes cannot be written with `b`");
+                self.error(
+                    begin,
+                    Code::InvalidLiteral,
+                    "a string of bytes cannot be written with `b`",
+                );
                 Location::new(&self.errors, &[])
                     .help("write an array of bytes, such as `[b'a', b'b']`");
                 string
@@ -269,6 +274,7 @@ impl Lexer {
                 if ident.len() > MAX_IDENT_LEN {
                     self.error(
                         begin,
+                        Code::LimitExceeded,
                         &format!("a name can have at most {MAX_IDENT_LEN} characters"),
                     );
                 }
@@ -299,7 +305,7 @@ impl Lexer {
                     } else if self.eat("*/") {
                         depth -= 1;
                     } else if self.bump().is_none() {
-                        self.error(begin, "unterminated block comment");
+                        self.error(begin, Code::UnclosedDelimiter, "unterminated block comment");
                         return;
                     }
                 }
@@ -334,7 +340,11 @@ impl Lexer {
             (Some('0'), Some('b')) => 2,
             (Some('0'), Some('X' | 'O' | 'B')) => {
                 self.read_while(is_ident_char);
-                self.error(begin, "the prefix of a number must be written in lowercase");
+                self.error(
+                    begin,
+                    Code::InvalidLiteral,
+                    "the prefix of a number must be written in lowercase",
+                );
                 return TokenKind::Literal(LiteralKind::Integer(0));
             }
             _ => 10,
@@ -363,6 +373,7 @@ impl Lexer {
             self.read_while(is_ident_char);
             self.error(
                 begin,
+                Code::InvalidLiteral,
                 &format!(
                     "the digits of this number must be from `0` to `{}`",
                     radix - 1
@@ -370,11 +381,15 @@ impl Lexer {
             );
             num = "0".to_string();
         } else if num.is_empty() {
-            self.error(begin, "expected digits after the prefix of the number");
+            self.error(
+                begin,
+                Code::InvalidLiteral,
+                "expected digits after the prefix of the number",
+            );
             num.push('0');
         }
         let num = i128::from_str_radix(&num, radix).unwrap_or_else(|_| {
-            self.error(begin, "integer literal is too large");
+            self.error(begin, Code::InvalidLiteral, "integer literal is too large");
             0
         });
         TokenKind::Literal(LiteralKind::Integer(num))
@@ -421,6 +436,7 @@ impl Lexer {
                 if c.len_utf16() != 1 {
                     self.error(
                         begin,
+                        Code::InvalidLiteral,
                         &format!("character literal `{c}` does not fit in `char` (16 bits)"),
                     );
                 }
@@ -429,12 +445,17 @@ impl Lexer {
             Some(Err(_)) => {
                 self.error(
                     begin,
+                    Code::InvalidLiteral,
                     "character literal must contain exactly one character",
                 );
                 ' '
             }
             None => {
-                self.error(begin, "unterminated character literal");
+                self.error(
+                    begin,
+                    Code::UnclosedDelimiter,
+                    "unterminated character literal",
+                );
                 ' '
             }
         };
@@ -451,6 +472,7 @@ impl Lexer {
         if !c.is_ascii() {
             self.error(
                 begin,
+                Code::InvalidLiteral,
                 &format!("a character after `b` must be ASCII, but `{c}` is not"),
             );
             Location::new(&self.errors, &[]).help("write the number of the byte, such as `0xff`");
@@ -497,7 +519,7 @@ impl Lexer {
                     s.push(c);
                 }
                 None => {
-                    self.error(begin, "unterminated raw string");
+                    self.error(begin, Code::UnclosedDelimiter, "unterminated raw string");
                     Location::new(&self.errors, &[])
                         .help(&format!("write `\"{}` at the end", "#".repeat(hashes)));
                     s.clear();
@@ -511,7 +533,11 @@ impl Lexer {
     fn read_string(&mut self) -> TokenKind {
         let begin = self.position;
         let s = self.read_quoted('"').unwrap_or_else(|| {
-            self.error(begin, "unterminated double quote string");
+            self.error(
+                begin,
+                Code::UnclosedDelimiter,
+                "unterminated double quote string",
+            );
             String::new()
         });
         TokenKind::Literal(LiteralKind::String(s))
@@ -579,6 +605,7 @@ impl Lexer {
                 if c.is_none() {
                     self.error(
                         begin,
+                        Code::InvalidLiteral,
                         "invalid escape: write two hexadecimal digits up to `\\x7f`, or the code point, such as `\\u{ff}`",
                     );
                 }
@@ -589,6 +616,7 @@ impl Lexer {
                 if c.is_none() {
                     self.error(
                         begin,
+                        Code::InvalidLiteral,
                         "invalid unicode escape: write the code point, such as `\\u{3042}`",
                     );
                 }
@@ -600,7 +628,11 @@ impl Lexer {
                 None
             }
             c => {
-                self.error(begin, &format!("unknown character escape: `{c}`"));
+                self.error(
+                    begin,
+                    Code::InvalidLiteral,
+                    &format!("unknown character escape: `{c}`"),
+                );
                 Location::new(&self.errors, &[]).help(
                     "write `\\\\` for a backslash, or add `r` before the string to use it without escapes: `r\"C:\\dir\"`",
                 );
@@ -663,13 +695,13 @@ pub fn check_delimiters(tokens: &[Token], errors: &RefCell<Errors>) {
                         TokenKind::CloseDelim(open),
                         token.kind
                     );
-                    e0000(at(i), &message);
-                    e0000(at(begin), "unclosed delimiter");
+                    report_error(at(i), Code::UnclosedDelimiter, &message);
+                    report_error(at(begin), Code::UnclosedDelimiter, "unclosed delimiter");
                     return;
                 }
                 None => {
                     let message = format!("unexpected closing delimiter: `{}`", token.kind);
-                    e0000(at(i), &message);
+                    report_error(at(i), Code::UnclosedDelimiter, &message);
                     return;
                 }
             },
@@ -677,7 +709,11 @@ pub fn check_delimiters(tokens: &[Token], errors: &RefCell<Errors>) {
         }
     }
     if let Some((_, begin)) = opened.pop() {
-        e0000(at(begin), "this file contains an unclosed delimiter");
+        report_error(
+            at(begin),
+            Code::UnclosedDelimiter,
+            "this file contains an unclosed delimiter",
+        );
     }
 }
 

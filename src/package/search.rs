@@ -3,6 +3,7 @@
 //! `dotnet restore`で`*`を指定すると、作者が取り下げたバージョンも選ばれるので、
 //! それらを含まない`dotnet package search`の結果から選ぶ
 
+use crate::error::{Code, Failure};
 use crate::package::json::Json;
 use crate::package::project::Project;
 use crate::package::version::{compare, is_prerelease, normalize_version};
@@ -20,14 +21,16 @@ pub struct Found {
 }
 
 /// `names`のパッケージの、全てのバージョン。見つからないものは空になる
-pub fn search(names: &[&str]) -> Result<Vec<Vec<Found>>, String> {
+pub fn search(names: &[&str]) -> Result<Vec<Vec<Found>>, Failure> {
     let project = Project::new(&[])?;
     let search = |name: &str| {
         let args = [name, "--exact-match", "--prerelease", "--format", "json"];
         let output = project.run("package search", &args)?;
         let text = String::from_utf8_lossy(&output.stdout);
-        let failed =
-            |message: &str| format!("failed to search for the package `{name}`\n{message}");
+        let failed = |message: &str| {
+            let message = format!("failed to search for the package `{name}`\n{message}");
+            Failure::new(Code::NuGetProblem, message)
+        };
         let Some(json) = Json::parse(&text).filter(|_| output.status.success()) else {
             // 設定が正しくない場合などは、標準出力には使い方が書かれる
             let error = String::from_utf8_lossy(&output.stderr);
@@ -44,7 +47,7 @@ pub fn search(names: &[&str]) -> Result<Vec<Vec<Found>>, String> {
             for thread in threads.collect::<Vec<_>>() {
                 results.push(thread.join().unwrap_or_else(|e| panic::resume_unwind(e))?);
             }
-            Ok::<_, String>(())
+            Ok::<_, Failure>(())
         })?;
     }
     Ok(results)

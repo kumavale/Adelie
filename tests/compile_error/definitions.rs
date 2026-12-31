@@ -193,11 +193,11 @@ fn attributes() {
 fn undefined_type() {
     check(
         "fn main() {\n    let a: Foo;\n}\n",
-        &["error[E0016]", "`Foo`", "test.ad:2:12\n"],
+        &["error[E0201]", "`Foo`", "test.ad:2:12\n"],
     );
     check(
         "fn f(a: Box<Foo>) {} fn main() {}",
-        &["error[E0016]", "test.ad:1:13\n"],
+        &["error[E0201]", "test.ad:1:13\n"],
     );
 }
 
@@ -247,7 +247,7 @@ fn self_param() {
             "due to 1 previous error",
         ],
     );
-    check_params("self b: i32", &["error[E0008]", "test.ad:2:6\n"]);
+    check_params("self b: i32", &["error[E0101]", "test.ad:2:6\n"]);
     check_params(
         "&mut x: i32",
         &[
@@ -276,7 +276,7 @@ fn nested_classes() {
         "class X { class N {} class N {} } class N {}",
         "",
         &[
-            "error[E0005]: the name `N` is defined multiple times",
+            "error[E0204]: the name `N` is defined multiple times",
             "test.ad:2:28\n",
             "due to 1 previous error",
         ],

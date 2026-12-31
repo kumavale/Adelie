@@ -14,7 +14,10 @@ pub mod named_type;
 mod resolver;
 pub mod suggest;
 
-use crate::error::{Location, count_noun, e0000, e0005, e0031, e0032, supplied};
+use crate::error::{
+    Code, Failure, Location, count_noun, duplicate_name, private_item, report_error, supplied,
+    unresolved_import,
+};
 use crate::program::Program;
 use crate::program::alias::TypeAlias;
 use crate::program::class::{Class, ClassKind, EnumDef, LangType};
@@ -160,9 +163,9 @@ impl<'a> Def<'a> {
 }
 
 /// `name`の型引数の数が誤っている場合のエラー。`expect`は、正しい数の候補
-pub fn wrong_arity(name: &str, expect: &[usize], actual: usize) -> String {
+pub fn wrong_arity(name: &str, expect: &[usize], actual: usize) -> Failure {
     let supplied = supplied(actual, "generic argument");
-    match expect {
+    let message = match expect {
         [0] => format!("`{name}` takes no generic arguments"),
         _ if actual == 0 => format!("missing generics for `{name}`"),
         [expect] => format!(
@@ -177,7 +180,8 @@ pub fn wrong_arity(name: &str, expect: &[usize], actual: usize) -> String {
                 .join(" or ");
             format!("`{name}` takes {expect} generic arguments but {supplied}")
         }
-    }
+    };
+    Failure::new(Code::WrongGenericArgCount, message)
 }
 
 /// 見つかった名前
@@ -238,9 +242,9 @@ enum Cause {
     /// パスの最後の名前が見つからない。型の中を探した場合は、その型の名前
     NotFound(Option<String>),
     /// パスの途中の名前が見つからない場合など
-    Other(String),
+    Other(Failure),
     /// 複数の`*`で、違うものを取り込んでいる
-    Ambiguous(String),
+    Ambiguous(Failure),
     /// 名前を使う場所から見えない
     Private(String),
     /// 名前を取り込む`use`が誤っている。`check_imports`で報告する
@@ -286,10 +290,12 @@ impl ResolveError {
         let is_missing = matches!(self.cause, Cause::NotFound(_) | Cause::Other(_));
         match self.cause {
             Cause::NotFound(class) => not_found(at, class),
-            Cause::Other(message) | Cause::Ambiguous(message) => {
-                e0000(at, &format!("failed to resolve: {message}"))
-            }
-            Cause::Private(item) => e0031(at, &item),
+            Cause::Other(failure) | Cause::Ambiguous(failure) => report_error(
+                at,
+                failure.code,
+                &format!("failed to resolve: {}", failure.message),
+            ),
+            Cause::Private(item) => private_item(at, &item),
             Cause::InvalidImport | Cause::Cyclic if at.any_deny() => return,
             Cause::InvalidImport | Cause::Cyclic => not_found(at, None),
         }
@@ -300,6 +306,11 @@ impl ResolveError {
 }
 
 type Result<T> = std::result::Result<T, Cause>;
+
+/// パスの途中の名前が見つからない場合などの説明
+fn unresolved(message: &str) -> Failure {
+    Failure::new(Code::UnresolvedPath, message)
+}
 
 impl<'a> Program<'a> {
     /// `path`が指すもの。標準ライブラリのものの場合は、プログラムに出力する
@@ -486,8 +497,8 @@ impl<'a> Program<'a> {
         scope: &[String],
     ) -> std::result::Result<Def<'a>, (Cause, Option<String>)> {
         let own_ty = ty.get_type();
-        if let Some(message) = self.describe_ambiguity(&own_ty, name) {
-            return Err((Cause::Other(message), None));
+        if let Some(failure) = self.describe_ambiguity(&own_ty, name) {
+            return Err((Cause::Other(failure), None));
         }
         let own = self
             .find_extension(&own_ty, name)
@@ -508,7 +519,7 @@ impl<'a> Program<'a> {
                 (self.suggest_extension(&own_ty, name))
                     .or_else(|| self.suggest_trait(&own_ty, name, scope, false)),
             )),
-            Err(message) => Err((Cause::Other(message), None)),
+            Err(failure) => Err((Cause::Other(failure), None)),
         }
     }
 
@@ -550,8 +561,8 @@ impl<'a> Program<'a> {
                 .all(|(segment, name)| segment == name)
         };
         match self.library() {
-            Err(message) if is_library(&["System"]) || is_library(&["Microsoft"]) => {
-                Some(message.to_string())
+            Err(failure) if is_library(&["System"]) || is_library(&["Microsoft"]) => {
+                Some(failure.message.clone())
             }
             Ok(library)
                 if !library.assemblies().has_windows_desktop()
@@ -646,7 +657,7 @@ impl<'a> Program<'a> {
         if let Some((at, path)) = invalid.first()
             && !at.any_deny()
         {
-            e0032(*at, &path.segments.join("::"), None);
+            unresolved_import(*at, &path.segments.join("::"), None);
             if let Some(help) = self.suggest_name(path, NameUse::Import) {
                 at.help(&help);
             }
@@ -673,17 +684,21 @@ impl<'a> Program<'a> {
                     _ => None,
                 };
                 match cause {
-                    Cause::NotFound(Some(class)) => e0032(
+                    Cause::NotFound(Some(class)) => unresolved_import(
                         at,
                         &path,
-                        Some(&format!("`{class}` is not a module or an enum")),
+                        Some(&unresolved(&format!(
+                            "`{class}` is not a module or an enum"
+                        ))),
                     ),
-                    Cause::NotFound(None) => e0032(at, &path, None),
-                    Cause::Cyclic => e0032(at, &path, Some("it refers to itself")),
-                    Cause::Other(message) | Cause::Ambiguous(message) => {
-                        e0032(at, &path, Some(&message))
+                    Cause::NotFound(None) => unresolved_import(at, &path, None),
+                    Cause::Cyclic => {
+                        unresolved_import(at, &path, Some(&unresolved("it refers to itself")))
                     }
-                    Cause::Private(item) => e0031(at, &item),
+                    Cause::Other(failure) | Cause::Ambiguous(failure) => {
+                        unresolved_import(at, &path, Some(&failure))
+                    }
+                    Cause::Private(item) => private_item(at, &item),
                     Cause::InvalidImport => invalid.push((at, import.path.clone())),
                 }
                 if let Some(help) = help {
@@ -704,8 +719,9 @@ impl<'a> Program<'a> {
                         def: Def::Alias(alias),
                         ..
                     }) if Resolver::new(self).is_enum_alias(&alias) => (),
-                    Ok(_) => e0000(
+                    Ok(_) => report_error(
                         at,
+                        Code::UnresolvedPath,
                         &format!("`{}` is not a module or an enum", import.path.name()),
                     ),
                     Err(cause) => report(cause),
@@ -723,7 +739,7 @@ impl<'a> Program<'a> {
                         let is_duplicated = imported.contains(&(name, kind))
                             || find_own_item(&module, name, kind).is_some();
                         if is_duplicated && name != "_" {
-                            e0005(at, name);
+                            duplicate_name(at, name);
                             break;
                         }
                         imported.push((name, kind));
@@ -739,8 +755,9 @@ impl<'a> Program<'a> {
                     .unwrap_or(0);
                 report(causes.swap_remove(i));
             } else if hidden.len() + causes.len() == 2 {
-                e0000(
+                report_error(
                     at,
+                    Code::PrivateItem,
                     &format!("{} is private, and cannot be re-exported", hidden[0]),
                 );
             }

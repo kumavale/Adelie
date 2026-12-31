@@ -4,19 +4,19 @@ use super::check;
 fn not_found() {
     check(
         "use std::foo; fn main() {}",
-        &["error[E0032]", "`std::foo`"],
+        &["error[E0203]", "`std::foo`"],
     );
     check(
         "use std::vec::Vec::new; fn main() {}",
-        &["error[E0032]", "`Vec` is not a module or an enum"],
+        &["error[E0203]", "`Vec` is not a module or an enum"],
     );
     check(
         "use std::time::Duration::from_secs; fn main() {}",
-        &["error[E0032]", "`Duration` is not a module or an enum"],
+        &["error[E0203]", "`Duration` is not a module or an enum"],
     );
     check(
         "fn main() { std::process::foo(); }",
-        &["error[E0013]", "`foo`"],
+        &["error[E0201]", "`foo`"],
     );
     check(
         "fn main() { crate::std::process::exit(1); }",
@@ -38,7 +38,7 @@ fn suggestion() {
     check(
         "fn main() { exit(1); }",
         &[
-            "error[E0013]",
+            "error[E0201]",
             "help: consider importing it: `use std::process::exit;`",
         ],
     );
@@ -49,7 +49,7 @@ fn suggestion() {
     check(
         "fn f(d: Duration) {} fn main() {}",
         &[
-            "error[E0016]",
+            "error[E0201]",
             "help: consider importing it: `use std::time::Duration;`",
         ],
     );
@@ -71,7 +71,7 @@ fn generics() {
     );
     check(
         "fn f(a: Vec<A>) {} fn main() {}",
-        &["error[E0016]", "`A`", "test.ad:1:13\n"],
+        &["error[E0201]", "`A`", "test.ad:1:13\n"],
     );
     check(
         "fn main() { let v = Vec::<i32, i32>::new(); }",
@@ -83,7 +83,7 @@ fn generics() {
     );
     check(
         "fn main() { let mut v = Vec::<i32>::new(); v.push(\"a\"); }",
-        &["error[E0012]", "test.ad:1:51\n"],
+        &["error[E0301]", "test.ad:1:51\n"],
     );
     check(
         "struct A {} fn main() { A::<i32> {}; }",
@@ -118,7 +118,7 @@ fn implementation() {
         "impl Vec<i32> { fn f() {} } fn main() {}",
         &["cannot write `impl` for `Vec`", "test.ad:1:6\n"],
     );
-    check("fn main() { Vec::f(); }", &["error[E0014]", "`f`", "`Vec`"]);
+    check("fn main() { Vec::f(); }", &["error[E0202]", "`f`", "`Vec`"]);
     check(
         "impl std::time::Duration { fn f() {} } fn main() {}",
         &["cannot write `impl` for `Duration`"],
@@ -129,11 +129,11 @@ fn implementation() {
 fn private() {
     check(
         "fn main() { let d = std::time::Duration { nanos: 1 }; }",
-        &["error[E0031]", "field `nanos` of struct `Duration`"],
+        &["error[E0205]", "field `nanos` of struct `Duration`"],
     );
     check(
         "fn main() { std::time::Duration::from_units(1, 1); }",
-        &["error[E0031]", "`from_units` is private"],
+        &["error[E0205]", "`from_units` is private"],
     );
 }
 
@@ -148,37 +148,37 @@ fn builtin_methods() {
     );
     check(
         "fn main() { \"a\".f(); }",
-        &["error[E0014]", "`f`", "`string`"],
+        &["error[E0202]", "`f`", "`string`"],
     );
     check(
         "fn main() { let v: Vec<i32> = Vec::new(); v.f(); }",
-        &["error[E0014]", "`f`", "`Vec<"],
+        &["error[E0202]", "`f`", "`Vec<"],
     );
     check(
         "fn main() { \"a\".contains(1); }",
-        &["error[E0012]", "test.ad:1:26\n"],
+        &["error[E0301]", "test.ad:1:26\n"],
     );
-    check("fn main() { \"a\".contains(); }", &["error[E0029]"]);
+    check("fn main() { \"a\".contains(); }", &["error[E0303]"]);
     check(
         "fn main() { let v: Vec<i32> = Vec::new(); v.len(1); }",
-        &["error[E0029]"],
+        &["error[E0303]"],
     );
     // メソッドを呼び出す時に、型が決まる
     check(
         "fn main() { let a = 5; let b: i64 = 1; a.max(b); let c: i32 = a; }",
-        &["error[E0012]", "test.ad:1:54\n"],
+        &["error[E0301]", "test.ad:1:54\n"],
     );
     check(
         "fn main() { let a = 5; let b = a.max(1); let c: i64 = a; let d: i32 = b; }",
-        &["error[E0012]", "test.ad:1:62\n"],
+        &["error[E0301]", "test.ad:1:62\n"],
     );
     check(
         "fn main() { let a: i32 = 5; let b: i64 = 1; a.max(b); }",
-        &["error[E0012]", "test.ad:1:51\n"],
+        &["error[E0301]", "test.ad:1:51\n"],
     );
     check(
         "fn main() { 3.max(\"a\"); }",
-        &["error[E0012]", "test.ad:1:19\n"],
+        &["error[E0301]", "test.ad:1:19\n"],
     );
     check(
         "fn main() { let a: i32 = 3.max(3000000000); }",
@@ -186,7 +186,7 @@ fn builtin_methods() {
     );
     check(
         "fn main() { let a = 5; a.CompareTo(1); let b: i64 = a; }",
-        &["error[E0012]"],
+        &["error[E0301]"],
     );
 }
 
@@ -195,11 +195,11 @@ fn builtin_methods() {
 fn internal() {
     check(
         "fn main() { std::rt::begin_panic(\"a\", \"b\"); }",
-        &["error[E0031]", "module `rt` is private"],
+        &["error[E0205]", "module `rt` is private"],
     );
     check(
         "use std::rt; fn main() {}",
-        &["error[E0031]", "module `rt` is private"],
+        &["error[E0205]", "module `rt` is private"],
     );
 }
 
@@ -207,15 +207,15 @@ fn internal() {
 fn never() {
     check(
         "fn f() -> ! {} fn main() { f(); }",
-        &["error[E0012]", "test.ad:1:13\n"],
+        &["error[E0301]", "test.ad:1:13\n"],
     );
     check(
         "fn f() -> ! { return 1; } fn main() { f(); }",
-        &["error[E0012]", "test.ad:1:15\n"],
+        &["error[E0301]", "test.ad:1:15\n"],
     );
     check(
         "fn f(a: !) {} fn main() {}",
-        &["error[E0002]", "test.ad:1:9\n"],
+        &["error[E0101]", "test.ad:1:9\n"],
     );
 }
 
@@ -239,7 +239,7 @@ fn macros() {
     check(
         "fn main() { println(1); }",
         &[
-            "error[E0013]",
+            "error[E0201]",
             "help: use `!` to call the macro: `println!(..)`",
         ],
     );
@@ -249,7 +249,7 @@ fn macros() {
 fn arguments() {
     check(
         "fn main() { std::process::exit(\"a\"); }",
-        &["error[E0012]", "test.ad:1:32\n"],
+        &["error[E0301]", "test.ad:1:32\n"],
     );
 }
 

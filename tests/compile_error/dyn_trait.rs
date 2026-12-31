@@ -75,7 +75,7 @@ fn types() {
         ),
         (
             "dyn Iterator<Item = i32, Item = i32>",
-            &["error[E0005]: the name `Item` is defined multiple times"],
+            &["error[E0204]: the name `Item` is defined multiple times"],
         ),
     ] {
         check_items(&format!("fn f(x: {ty}) {{}} fn main() {{}}"), expect);
@@ -97,11 +97,11 @@ fn types() {
     );
     check(
         "mod m { trait P {} } fn f(x: dyn m::P) {} fn main() {}",
-        &["error[E0031]: trait `P` is private"],
+        &["error[E0205]: trait `P` is private"],
     );
     check(
         "fn main() { let dyn = 1; }",
-        &["error[E0003]: expected an identifier, found `dyn`"],
+        &["error[E0101]: expected an identifier, found `dyn`"],
     );
 }
 
@@ -176,42 +176,42 @@ fn conversion() {
         (
             "own(&circle());",
             &[
-                "error[E0012]: expected `dyn Shape`, found `&Circle`",
+                "error[E0301]: expected `dyn Shape`, found `&Circle`",
                 "help: `dyn Shape` owns the value, so pass the value itself instead of the reference",
             ],
         ),
         (
             "read(circle());",
             &[
-                "error[E0012]: expected `&dyn Shape`, found `Circle`",
+                "error[E0301]: expected `&dyn Shape`, found `Circle`",
                 "help: add `&` to pass a reference to the value",
             ],
         ),
         (
             "let mut c = circle(); let x: &mut dyn Shape = &mut c;",
             &[
-                "error[E0012]: expected `&mut dyn Shape`, found `&mut Circle`",
+                "error[E0301]: expected `&mut dyn Shape`, found `&mut Circle`",
                 "help: the value must be converted before it is borrowed. Store it in a variable first: `let mut x: dyn Shape = ..;`",
             ],
         ),
         (
             "let v = Vec::from([circle()]); let x: Vec<dyn Shape> = v;",
             &[
-                "error[E0012]: expected `Vec<dyn Shape>`, found `Vec<Circle>`",
+                "error[E0301]: expected `Vec<dyn Shape>`, found `Vec<Circle>`",
                 "help: only the value itself is converted automatically. Convert each value when it is stored: `x as dyn Shape`",
             ],
         ),
         (
             "let x: (i32, dyn Shape) = (1, circle());",
-            &["error[E0012]: expected `(i32, dyn Shape)`, found `(i32, Circle)`"],
+            &["error[E0301]: expected `(i32, dyn Shape)`, found `(i32, Circle)`"],
         ),
         (
             "let x: dyn Shape = circle(); let y: Circle = x;",
-            &["error[E0012]: expected `Circle`, found `dyn Shape`"],
+            &["error[E0301]: expected `Circle`, found `dyn Shape`"],
         ),
         (
             "let x: dyn Shape = circle(); let y = x as Circle;",
-            &["error[E0020]: cannot cast as `Circle`"],
+            &["error[E0308]: cannot cast as `Circle`"],
         ),
         (
             "let x: dyn Shape = circle(); let y = x as dyn Named;",
@@ -219,7 +219,7 @@ fn conversion() {
         ),
         (
             "let x: dyn Shape = ();",
-            &["error[E0012]: expected `dyn Shape`, found `()`"],
+            &["error[E0301]: expected `dyn Shape`, found `()`"],
         ),
         (
             "let x: dyn Shape = || 1.0;",
@@ -230,7 +230,7 @@ fn conversion() {
     }
     check_items(
         "fn f() -> dyn Shape { circle(); } fn main() {}",
-        &["error[E0012]: expected `dyn Shape`, found `()`"],
+        &["error[E0301]: expected `dyn Shape`, found `()`"],
     );
     check_items(
         "fn f() -> dyn Shape { if true { circle() } } fn main() {}",
@@ -251,15 +251,15 @@ fn values() {
     for (main, expect) in [
         (
             "let x: dyn Shape = circle(); x.name();",
-            &["error[E0014]: no method named `name` found for type `dyn Shape`"][..],
+            &["error[E0202]: no method named `name` found for type `dyn Shape`"][..],
         ),
         (
             "let x: dyn Shape = circle(); x.r;",
-            &["error[E0015]: no field `r` on type `dyn Shape`"],
+            &["error[E0202]: no field `r` on type `dyn Shape`"],
         ),
         (
             "let x: dyn Shape = circle(); let y: dyn Shape = circle(); x == y;",
-            &["error[E0024]: no implementation for `dyn Shape` == `dyn Shape`"],
+            &["error[E0307]: no implementation for `dyn Shape` == `dyn Shape`"],
         ),
         (
             "let c = circle(); let x: dyn Shape = c; read(&x); read(&c);",
@@ -276,7 +276,7 @@ fn values() {
         (
             "let x: dyn Shape = circle(); x.set();",
             &[
-                "error[E0030]: cannot call `set` that takes `&mut self`, as `x` is not declared as mutable",
+                "error[E0603]: cannot call `set` that takes `&mut self`, as `x` is not declared as mutable",
             ],
         ),
         (

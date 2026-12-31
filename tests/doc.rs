@@ -640,7 +640,7 @@ fn existing_files() {
     let index = fs::read(dir.join("doc/index.md")).unwrap();
     let path = Path::new("doc").join("a.md");
     let message = format!(
-        "error: `{}` was not created by `adelie doc`: delete it, or specify another directory with `--output`",
+        "error[E0904]: `{}` was not created by `adelie doc`: delete it, or specify another directory with `--output`",
         path.display()
     );
     check_error(&dir, &doc, &message);

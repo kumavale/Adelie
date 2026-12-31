@@ -118,7 +118,7 @@
 //! 15. 後ろに付ける`?` `.` `( )` `[ ]`
 
 use crate::embed::Text;
-use crate::error::{Location, e0000, e0001, e0006, e0008};
+use crate::error::{Code, Location, expected, expected_comma_or, expected_token, report_error};
 use crate::program::assoc::assoc_name;
 use crate::program::class::ImplKind;
 use crate::program::types::{Float, Numeric, RRType, RefKind, Type};
@@ -207,7 +207,11 @@ impl<'a> Parser<'a> {
     pub(super) fn parse_range(&mut self) -> Node<'a> {
         let begin_idx = self.idx;
         let begin = if self.is_range_operator() {
-            e0000(self.here(), "the start of the range is missing");
+            report_error(
+                self.here(),
+                Code::UnexpectedToken,
+                "the start of the range is missing",
+            );
             new_empty_node()
         } else {
             self.parse_logical_or()
@@ -228,7 +232,11 @@ impl<'a> Parser<'a> {
         ) || self.check(TokenKind::OpenDelim(Delimiter::Brace))
             && !self.allow_struct_expr;
         if is_end {
-            e0000(self.prev(), "the end of the range is missing");
+            report_error(
+                self.prev(),
+                Code::UnexpectedToken,
+                "the end of the range is missing",
+            );
             return new_empty_node();
         }
         let is_inclusive = self.is_inclusive_range(operator);
@@ -342,8 +350,9 @@ impl<'a> Parser<'a> {
         let token = &self.tokens[begin..self.idx];
         if kind == UnaryOpKind::Ref(RefKind::Mut) && expr.is_range_index() {
             let at = self.at(begin..self.idx);
-            e0000(
+            report_error(
                 at,
+                Code::InvalidSlice,
                 "a slice cannot be changed, so there is no `&mut` reference to it",
             );
             at.help("use `&mut v` and the indexes to change the values");
@@ -388,7 +397,7 @@ impl<'a> Parser<'a> {
                 }
                 let generics = self.eat(TokenKind::PathSep).then(|| {
                     if !self.check(TokenKind::Lt) {
-                        e0001(self.here(), TokenKind::Lt);
+                        expected_token(self.here(), TokenKind::Lt);
                         return vec![];
                     }
                     self.parse_inferred_type_arguments()
@@ -460,7 +469,7 @@ impl<'a> Parser<'a> {
             let token = &self.tokens[begin..self.idx];
             if self.tokens[operator].kind != TokenKind::DotDot {
                 let at = self.at(operator..=operator);
-                e0000(at, "the end of the range is missing");
+                report_error(at, Code::UnexpectedToken, "the end of the range is missing");
                 at.help("write `..` for the values until the last one");
             }
             let start = start.unwrap_or_else(|| new_num_node(Numeric::I32, 0, token));
@@ -490,8 +499,9 @@ impl<'a> Parser<'a> {
                 }
                 if let (None, Some(last)) = (&name, args.names.last()) {
                     let at = Location::new(&this.errors, value.token);
-                    e0000(
+                    report_error(
                         at,
+                        Code::WrongNamedArgs,
                         "an argument without a name cannot follow an argument with one",
                     );
                     at.help(&format!(
@@ -503,7 +513,7 @@ impl<'a> Parser<'a> {
                     args.names.extend(name);
                 }
                 if !this.eat(TokenKind::Comma) && !this.check(TokenKind::CloseDelim(delim)) {
-                    e0008(this.here(), TokenKind::CloseDelim(delim));
+                    expected_comma_or(this.here(), TokenKind::CloseDelim(delim));
                     this.close_delimiter(delim);
                     break;
                 }
@@ -541,7 +551,11 @@ impl<'a> Parser<'a> {
             _ => return (None, value),
         };
         let at = Location::new(&self.errors, value.token);
-        e0000(at, "use `:` instead of `=` to pass an argument by name");
+        report_error(
+            at,
+            Code::OtherLanguageSyntax,
+            "use `:` instead of `=` to pass an argument by name",
+        );
         at.help(&format!("write `{}: ..`", name.name));
         (Some(name), value)
     }
@@ -585,7 +599,11 @@ impl<'a> Parser<'a> {
                     return (names, values, base);
                 }
                 let Some(name) = this.parse_field_name() else {
-                    e0000(this.here(), "expected the name of a field");
+                    report_error(
+                        this.here(),
+                        Code::UnexpectedToken,
+                        "expected the name of a field",
+                    );
                     this.here()
                         .help("write the name of the field before the value: `name: value`");
                     this.close_delimiter(delim);
@@ -594,7 +612,7 @@ impl<'a> Parser<'a> {
                 names.push(name);
                 values.push(this.parse_expr());
                 if !this.eat(TokenKind::Comma) && !this.check(TokenKind::CloseDelim(delim)) {
-                    e0008(this.here(), TokenKind::CloseDelim(delim));
+                    expected_comma_or(this.here(), TokenKind::CloseDelim(delim));
                     this.close_delimiter(delim);
                     break;
                 }
@@ -607,7 +625,11 @@ impl<'a> Parser<'a> {
     fn parse_struct_base(&mut self) -> Option<Node<'a>> {
         let delim = Delimiter::Brace;
         if self.check(TokenKind::CloseDelim(delim)) {
-            e0000(self.prev(), "the value after `..` is missing");
+            report_error(
+                self.prev(),
+                Code::UnexpectedToken,
+                "the value after `..` is missing",
+            );
             self.prev()
                 .help("write the value that the rest of the fields are taken from: `..value`");
             self.bump();
@@ -616,7 +638,7 @@ impl<'a> Parser<'a> {
         let base = self.parse_expr();
         if !self.eat(TokenKind::CloseDelim(delim)) {
             let at = self.here();
-            e0008(at, TokenKind::CloseDelim(delim));
+            expected_comma_or(at, TokenKind::CloseDelim(delim));
             if self.check(TokenKind::Comma) {
                 at.help("`..` must be at the end of the fields");
             }
@@ -639,7 +661,7 @@ impl<'a> Parser<'a> {
                 }
                 items.push(item);
                 if !this.eat(TokenKind::Comma) && !this.check(TokenKind::CloseDelim(delim)) {
-                    e0008(this.here(), TokenKind::CloseDelim(delim));
+                    expected_comma_or(this.here(), TokenKind::CloseDelim(delim));
                     this.close_delimiter(delim);
                     break;
                 }
@@ -663,7 +685,7 @@ impl<'a> Parser<'a> {
                 items.push(this.parse_expr());
             }
             if !this.eat_close(delim) {
-                e0008(this.here(), TokenKind::CloseDelim(delim));
+                expected_comma_or(this.here(), TokenKind::CloseDelim(delim));
                 this.close_delimiter(delim);
             }
             this.check_tuple_len(begin, items.len());
@@ -686,7 +708,11 @@ impl<'a> Parser<'a> {
         match kind {
             // C#の`new DateTime(..)`
             TokenKind::Identifier(name) if name == "new" && self.is_path_start() => {
-                e0000(self.prev(), "`new` is not used to create an object");
+                report_error(
+                    self.prev(),
+                    Code::OtherLanguageSyntax,
+                    "`new` is not used to create an object",
+                );
                 self.prev()
                     .help("remove `new`, and write only the type and the arguments");
                 self.nested(Self::parse_term)
@@ -749,7 +775,7 @@ impl<'a> Parser<'a> {
                 new_empty_node()
             }
             _ => {
-                e0006(self.at(begin..=begin));
+                expected(self.at(begin..=begin), "an expression");
                 new_empty_node()
             }
         }
@@ -758,7 +784,11 @@ impl<'a> Parser<'a> {
     /// ない組み込み関数`name!(..)`を報告して、括弧の中を読み飛ばす。中には、式として正しくないものも書ける
     fn report_unknown_macro(&mut self, name: &str, begin: usize) {
         let at = self.at(begin..=begin);
-        e0000(at, &format!("cannot find macro `{name}` in this scope"));
+        report_error(
+            at,
+            Code::NameNotFound,
+            &format!("cannot find macro `{name}` in this scope"),
+        );
         let names = BUILTINS.map(|(name, _)| name.to_string());
         match name {
             "vec" => at.help("use `Vec::from([..])` or `Vec::new()`"),
@@ -794,14 +824,18 @@ impl<'a> Parser<'a> {
         } = self.parse_args();
         if let Some(name) = names.first() {
             let at = Location::new(&self.errors, name.token);
-            e0000(at, "the arguments of a macro cannot have names");
+            report_error(
+                at,
+                Code::InvalidMacroArgs,
+                "the arguments of a macro cannot have names",
+            );
             at.help(&format!("remove `{}:`", name.name));
         }
         let mut stmts = vec![];
         let args = match kind {
             Some(Builtin::Print | Builtin::Eprint | Builtin::Format) if args.is_empty() => {
                 let message = "requires at least a format string argument";
-                e0000(self.at(begin..self.idx), message);
+                report_error(self.at(begin..self.idx), Code::InvalidMacroArgs, message);
                 args
             }
             Some(Builtin::Dbg) => return self.expand_dbg(args, begin),
@@ -836,13 +870,17 @@ impl<'a> Parser<'a> {
         let node = self.with_struct_expr(true, |this| {
             if this.check(TokenKind::CloseDelim(delim)) {
                 let message = "`matches!` takes 2 arguments, the value and the pattern";
-                e0000(this.here(), message);
+                report_error(this.here(), Code::InvalidMacroArgs, message);
                 return None;
             }
             let value = this.parse_expr();
             let binding = this.eat(TokenKind::Comma) && !this.check(TokenKind::CloseDelim(delim));
             if !binding {
-                e0000(this.here(), "the pattern of `matches!` is missing");
+                report_error(
+                    this.here(),
+                    Code::InvalidMacroArgs,
+                    "the pattern of `matches!` is missing",
+                );
                 this.here()
                     .help("write it after the value: `matches!(value, Some(_))`");
                 return None;
@@ -855,7 +893,7 @@ impl<'a> Parser<'a> {
             let (pattern, _) = pattern?;
             this.eat(TokenKind::Comma);
             if !this.check(TokenKind::CloseDelim(delim)) {
-                e0008(this.here(), TokenKind::CloseDelim(delim));
+                expected_comma_or(this.here(), TokenKind::CloseDelim(delim));
                 return None;
             }
             Some((value, pattern, guard))
@@ -875,7 +913,11 @@ impl<'a> Parser<'a> {
         let arg = args.pop().filter(|_| args.is_empty());
         let Some(arg) = arg else {
             let message = "`dbg!` takes 1 argument, the value to show";
-            e0000(Location::new(&self.errors, token), message);
+            report_error(
+                Location::new(&self.errors, token),
+                Code::InvalidMacroArgs,
+                message,
+            );
             return new_empty_node();
         };
         let (position, expr) = (position(token), source_text(macro_args(token)));
@@ -905,7 +947,7 @@ impl<'a> Parser<'a> {
         ] = args
         else {
             let message = "the argument must be a string literal, which is the path of the file";
-            e0000(self.at(begin..self.idx), message);
+            report_error(self.at(begin..self.idx), Code::InvalidMacroArgs, message);
             return vec![];
         };
         let source = &self.source.file.path;
@@ -922,7 +964,7 @@ impl<'a> Parser<'a> {
             Ok(node) => vec![node],
             Err(error) => {
                 let at = Location::new(&self.errors, token);
-                e0000(at, &error.message);
+                report_error(at, Code::FileNotLoaded, &error.message);
                 if let Some(help) = &error.help {
                     at.help(help);
                 }

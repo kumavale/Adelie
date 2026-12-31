@@ -6,7 +6,7 @@ use crate::analysis::typing::pattern::typing_pattern;
 use crate::analysis::typing::{
     declare_matched, declare_temporary, typing, typing_expected, typing_into,
 };
-use crate::error::{Result, e0012};
+use crate::error::{Result, mismatched_types};
 use crate::program::Program;
 use crate::program::object::SymbolTable;
 use crate::program::types::{Numeric, RRType, Type};
@@ -21,7 +21,7 @@ fn typing_condition(st: &RefCell<SymbolTable>, p: &Program, cond: Node) -> Resul
     type_inference(p, &RRType::new(Type::Bool), &ty);
     let ty = ty.get_type();
     if !Type::Bool.accepts(&ty) {
-        e0012(p.at(token), &Type::Bool, &ty);
+        mismatched_types(p.at(token), &Type::Bool, &ty);
     }
     Ok(())
 }

@@ -17,13 +17,13 @@ fn members() {
     check_main(
         "b.n = 1;",
         &[
-            "error[E0030]",
+            "error[E0603]",
             "cannot assign to field `n`, as `b` is not declared as mutable",
         ],
     );
     check_main(
         "b.add();",
-        &["error[E0030]", "`b` is not declared as mutable"],
+        &["error[E0603]", "`b` is not declared as mutable"],
     );
     check_main(
         "new().n = 1;",
@@ -34,7 +34,7 @@ fn members() {
     check_main(
         "let f = |s: &S| 1; f(&b);",
         &[
-            "error[E0012]",
+            "error[E0301]",
             "help: to use the content of `Box`, write `&**x`",
         ],
     );

@@ -36,7 +36,7 @@ use crate::analysis::typing::value::{
     typing_array, typing_let, typing_path, typing_range, typing_repeat, typing_tuple,
     typing_variable,
 };
-use crate::error::{Result, e0000};
+use crate::error::{Code, Result, report_error};
 use crate::program::Program;
 use crate::program::object::{Object, ObjectKind, SymbolTable};
 use crate::program::resolve::suggest::NameUse;
@@ -220,7 +220,11 @@ fn typing_expected(
     };
     if let Ok(ty) = &ty {
         if ty.get_type().is_too_large() {
-            e0000(p.at(token), "the type of this expression is too large");
+            report_error(
+                p.at(token),
+                Code::LimitExceeded,
+                "the type of this expression is too large",
+            );
             return Err(());
         }
         if ty.get_type().has_unknown() {
@@ -236,7 +240,11 @@ fn typing_expected(
         && ty.get_type().slice_item().is_some()
     {
         if access == Access::Value {
-            e0000(p.at(token), "a slice can be used only as a reference");
+            report_error(
+                p.at(token),
+                Code::InvalidSlice,
+                "a slice can be used only as a reference",
+            );
             p.at(token).help("write `&` before it, such as `&v[1..<3]`");
             return Err(());
         }

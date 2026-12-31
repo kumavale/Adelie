@@ -9,7 +9,7 @@ use crate::codegen::inst::{IlField, IlMethod, Inst};
 use crate::codegen::reference::push_il_share;
 use crate::codegen::unit::push_il_drop_unit;
 use crate::codegen::{drops, gen_il_operand, gen_il_receiver, gen_il_stacked};
-use crate::error::{Result, e0000};
+use crate::error::{Code, Result, report_error};
 use crate::program::Program;
 use crate::program::class::EnumDef;
 use crate::program::function::Closure;
@@ -404,8 +404,9 @@ pub(super) fn gen_il_path(token: &[Token], p: &Program, value: PathValue) -> Res
         PathValue::Constant(_) => unreachable!("`gen_il_constant`で処理している"),
         PathValue::StaticField(field) => {
             if field.owner.has_unknown() {
-                e0000(
+                report_error(
                     p.at(token),
+                    Code::UnknownType,
                     &format!(
                         "type annotations needed for the generic arguments of `{}`",
                         field.owner

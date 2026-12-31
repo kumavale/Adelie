@@ -15,7 +15,7 @@ fn not_implemented() {
     check_main(
         "a + a;",
         &[
-            "error[E0024]",
+            "error[E0307]",
             "`A` + `A`",
             "help:",
             "`impl Add for A { .. }`",
@@ -25,7 +25,7 @@ fn not_implemented() {
     check_main(
         "s - s;",
         &[
-            "error[E0024]",
+            "error[E0307]",
             "`S` - `S`",
             "help:",
             "`impl std::ops::Sub for S { .. }`",
@@ -33,20 +33,20 @@ fn not_implemented() {
     );
     check_main(
         "-s;",
-        &["error[E0021]", "`S`", "help:", "`impl Neg for S { .. }`"],
+        &["error[E0307]", "`S`", "help:", "`impl Neg for S { .. }`"],
     );
     check_main(
         "let mut b = a; b += A { x: 2 };",
-        &["error[E0024]", "`A` + `A`", "help:"],
+        &["error[E0307]", "`A` + `A`", "help:"],
     );
     check_main(
         "P { x: a } + P { x: A { x: 2 } };",
-        &["error[E0024]", "help:", "`impl Add for A { .. }`"],
+        &["error[E0307]", "help:", "`impl Add for A { .. }`"],
     );
     check_main(
         "P { x: 1 } * P { x: 2 };",
         &[
-            "error[E0024]",
+            "error[E0307]",
             "help:",
             "`impl std::ops::Mul for P<i32> { .. }`",
         ],
@@ -62,7 +62,7 @@ fn not_implemented() {
         ("true | false", "use `||` instead"),
         ("true ^ false", "use `!=` instead"),
     ] {
-        check_main(&format!("{expr};"), &["error[E0024]", "help:", expect]);
+        check_main(&format!("{expr};"), &["error[E0307]", "help:", expect]);
     }
     check_main(
         "!s;",
@@ -73,11 +73,11 @@ fn not_implemented() {
     );
     check(
         "fn f<T>(x: T) -> T { x * 2.5 } fn main() {}",
-        &["error[E0024]", "help:", "`T: std::ops::Mul<f64>`"],
+        &["error[E0307]", "help:", "`T: std::ops::Mul<f64>`"],
     );
     check(
         "fn f<T: Eq>(x: T) -> T { -x } fn main() {}",
-        &["error[E0021]", "help:", "`T: std::ops::Neg`"],
+        &["error[E0307]", "help:", "`T: std::ops::Neg`"],
     );
     check(
         "fn f<T: std::ops::Add>(x: T) {} fn main() { f(true); }",
@@ -117,7 +117,7 @@ fn not_implemented() {
     );
     check(
         "fn main() { 1.add(2); }",
-        &["error[E0014]", "`add`", "help:", "`use std::ops::Add;`"],
+        &["error[E0202]", "`add`", "help:", "`use std::ops::Add;`"],
     );
 }
 
@@ -126,7 +126,7 @@ fn not_implemented() {
 fn operand_of_reference() {
     let add = "help: add `*` to use the value that the reference points to";
     for (body, message) in [
-        ("let r = &1;\nlet y = -r; println!(y + 1);", "error[E0021]"),
+        ("let r = &1;\nlet y = -r; println!(y + 1);", "error[E0307]"),
         (
             "let r = &true;\nlet y = !r; println!(y);",
             "cannot apply unary operator `!` to type `&bool`",
@@ -137,15 +137,15 @@ fn operand_of_reference() {
         ),
         (
             "let mut v = Vec::from([3, 1]);\nv.sort_by_key(|x| -x);",
-            "error[E0021]",
+            "error[E0307]",
         ),
         (
             "let mut v = Vec::from([3, 1]);\nv.sort_by_key(|x| x * 2);",
-            "error[E0024]",
+            "error[E0307]",
         ),
         (
             "let mut v = Vec::from([3, 1]);\nv.sort_by_key(|x| x << 2);",
-            "error[E0024]",
+            "error[E0307]",
         ),
     ] {
         check_main(
@@ -180,42 +180,42 @@ fn mismatched_operands() {
     check_main(
         "s + 1;",
         &[
-            "error[E0024]",
+            "error[E0307]",
             "`S` + `",
             "help:",
             same_type,
             "test.ad:3:1\n",
         ],
     );
-    check_main("s + a;", &["error[E0024]", "`S` + `A`", "help:", same_type]);
-    check_main("1 + s;", &["error[E0012]", "test.ad:3:1\n"]);
+    check_main("s + a;", &["error[E0307]", "`S` + `A`", "help:", same_type]);
+    check_main("1 + s;", &["error[E0301]", "test.ad:3:1\n"]);
     check_main(
         "let r = &s; r + r;",
         &[
-            "error[E0024]",
+            "error[E0307]",
             "`&S` + `&S`",
             "help:",
             "add `*` to use the value that the reference points to",
         ],
     );
-    check_main("let r = &s; s + r;", &["error[E0024]", "help:", "add `*`"]);
-    check_main("let r = &1; r + 1;", &["error[E0024]", "help:", "add `*`"]);
-    check_main("let r = &1; -r;", &["error[E0021]", "help:", "add `*`"]);
+    check_main("let r = &s; s + r;", &["error[E0307]", "help:", "add `*`"]);
+    check_main("let r = &1; r + 1;", &["error[E0307]", "help:", "add `*`"]);
+    check_main("let r = &1; -r;", &["error[E0307]", "help:", "add `*`"]);
     check_main(
         "Box::new(s) + Box::new(s);",
         &[
-            "error[E0024]",
+            "error[E0307]",
             "help:",
             "add `*` to use the value in the `Box`",
         ],
     );
     check(
         &format!("{HEADER} fn f<T: Add, U: Add>(a: T, b: U) {{ a + b; }} fn main() {{}}"),
-        &["error[E0024]", "`T` + `U`", "help:", same_type],
+        &["error[E0307]", "`T` + `U`", "help:", same_type],
     );
     check(
         &format!("{HEADER} fn f<T: Add>(a: T) -> T {{ a + 1 }} fn main() {{}}"),
-        &["error[E0024]", "help:", same_type],
+        &["error[E0307]", "help:", same_type],
     );
 }
 
@@ -350,7 +350,7 @@ fn right_operand() {
             &format!(
                 "use std::time::{{DateTime, Duration}}; struct V {{}} impl V {{ fn add(self, x: f64) {{}} }}\nfn main() {{ let now = DateTime::now(); let v = V {{}}; {expr}; }}"
             ),
-            &["error[E0024]", help, "test.ad:2:"],
+            &["error[E0307]", help, "test.ad:2:"],
         );
     }
 }

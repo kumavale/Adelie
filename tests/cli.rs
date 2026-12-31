@@ -255,7 +255,7 @@ fn run() {
     assert_eq!(text(&output.stdout), "[a]\ninput\n");
     assert_eq!(text(&output.stderr), "");
 
-    check_error(&dir, &["run", "error.ad"], 1, "error[E0012]");
+    check_error(&dir, &["run", "error.ad"], 1, "error[E0301]");
 }
 
 /// ファイルを省略すると、現在のディレクトリの`adelie.toml`に書いたファイルを使う
@@ -289,25 +289,24 @@ fn omitted_file() {
     assert_ne!(fs::read_to_string(dir.join("app.ad")).unwrap(), source);
 
     fs::write(dir.join("adelie.toml"), "[package]\nmain = app.ad").unwrap();
-    let error = "error: expected a string, found `a`\n --> adelie.toml:2:8\n";
+    let error = "error[E0801]: expected a string, found `a`\n --> adelie.toml:2:8\n";
     for args in [["check", "-q"], ["fetch", "-q"], ["check", "app.ad"]] {
         check_error(&dir, &args, 1, error);
     }
     fs::write(dir.join("adelie.toml"), "").unwrap();
-    check_error(&dir, &["check"], 1, "error: main.ad: ");
+    check_error(&dir, &["check"], 1, "error[E0902]: main.ad: ");
 
     // 親のディレクトリの`adelie.toml`は使わない
     fs::create_dir(dir.join("sub")).unwrap();
-    let message =
-        "error: no file is specified, and `adelie.toml` is not found in the current directory\n";
+    let message = "error[E0901]: no file is specified, and `adelie.toml` is not found in the current directory\n";
     check_error(&dir.join("sub"), &["run"], 2, message);
-    let message = "error: `adelie.toml` is not found\n";
+    let message = "error[E0902]: `adelie.toml` is not found\n";
     check_error(&dir.join("sub"), &["fetch"], 1, message);
     check_error(
         &dir,
         &["fetch", "sub/main.ad"],
         1,
-        "error: `sub/adelie.toml` is not found\n",
+        "error[E0902]: `sub/adelie.toml` is not found\n",
     );
 }
 
@@ -523,7 +522,7 @@ fn test_passes() {
         &dir,
         &["test", "lib.ad", "missing"],
         1,
-        "error: no test has a name that contains `missing`\n",
+        "error[E0906]: no test has a name that contains `missing`\n",
     );
     assert_eq!(files(&dir), ["lib.ad", "others.ad", "shape.ad"]);
 
@@ -533,7 +532,7 @@ fn test_passes() {
     assert_eq!(text(&output.stdout), "\n0 passed; 0 failed\n");
     assert_eq!(
         text(&output.stderr),
-        " Compiling 'main.ad'\nwarning: no function in `main.ad` has `#[test]`\n"
+        " Compiling 'main.ad'\nwarning[E0906]: no function in `main.ad` has `#[test]`\n"
     );
 }
 
@@ -642,7 +641,7 @@ fn missing_ilasm() {
         assert_eq!(output.status.code(), Some(1), "{output:?}");
         let stderr = text(&output.stderr);
         assert!(
-            stderr.contains("error: ilasm, the IL assembler of .NET, is not installed\n"),
+            stderr.contains("error[E0903]: ilasm, the IL assembler of .NET, is not installed\n"),
             "{stderr}"
         );
         assert!(
@@ -673,7 +672,8 @@ fn existing_files() {
     let name = "main.runtimeconfig.dev.json";
     fs::write(dir.join(name), "{}").unwrap();
     for command in ["run", "build"] {
-        let message = format!("error: `{name}` changes how .NET runs the program: delete it");
+        let message =
+            format!("error[E0904]: `{name}` changes how .NET runs the program: delete it");
         check_error(&dir, &[command, "main.ad"], 1, &message);
     }
 }
@@ -753,12 +753,13 @@ fn fake_commands() {
     };
     let message = build("packages");
     let (_, package) = message.split_once("dotnet add ilasm package ").unwrap();
-    let id = package.trim().strip_prefix("runtime.").unwrap();
+    let package = package.lines().next().unwrap();
+    let id = package.strip_prefix("runtime.").unwrap();
     let rid = id.strip_suffix(".Microsoft.NETCore.ILAsm").unwrap();
     for packages in ["packages", "."] {
         let native = dir
             .join(packages)
-            .join(package.trim().to_lowercase())
+            .join(package.to_lowercase())
             .join("99.0.0/runtimes")
             .join(rid)
             .join("native");
@@ -773,7 +774,10 @@ fn fake_commands() {
         .output()
         .unwrap();
     let stderr = text(&output.stderr);
-    assert!(stderr.contains("error: failed to run ilasm `"), "{stderr}");
+    assert!(
+        stderr.contains("error[E0903]: failed to run ilasm `"),
+        "{stderr}"
+    );
     assert!(
         stderr.contains("the environment variable `ADELIE_ILASM` specifies its path\n"),
         "{stderr}"
@@ -877,7 +881,7 @@ fn overwriting() {
         &dir,
         &["build", "main.ad"],
         1,
-        "error: `lib2.dll` contains the assembly `lib`: rename the file to `lib.dll`\n",
+        "error[E0706]: `lib2.dll` contains the assembly `lib`: rename the file to `lib.dll`\n",
     );
     assert!(fs::read(dir.join("lib.dll")).unwrap() == lib);
 
@@ -921,7 +925,7 @@ fn embedding() {
 
     let write = |source: &str| fs::write(dir.join("a.ad"), source).unwrap();
     write("fn main() { include_str!(\"data/a.bin\"); }");
-    let expect = "error: `data/a.bin` is not valid UTF-8\n";
+    let expect = "error[E0208]: `data/a.bin` is not valid UTF-8\n";
     check_error(&dir, &["build", "a.ad"], 1, expect);
 
     // 埋め込むファイルは上書きしない
@@ -938,7 +942,7 @@ fn embedding() {
     large.set_len(256 * 1024 * 1024 + 1).unwrap();
     drop(large);
     write("fn main() { include_bytes!(\"large.bin\"); }");
-    let expect = "error: the embedded files are too large\n";
+    let expect = "error[E0208]: the embedded files are too large\n";
     check_error(&dir, &["build", "a.ad"], 1, expect);
     fs::remove_file(dir.join("large.bin")).unwrap();
 }
@@ -963,12 +967,14 @@ fn embedding_links() {
     let output = adelie(&dir.join("program"), &["check", "main.ad"], 1);
     let stderr = text(&output.stderr);
     assert_eq!(
-        stderr.matches("error: `link` is a symbolic link\n").count(),
+        stderr
+            .matches("error[E0208]: `link` is a symbolic link\n")
+            .count(),
         2,
         "{stderr}"
     );
     assert!(
-        stderr.contains("error: `files/link` is a symbolic link\n"),
+        stderr.contains("error[E0208]: `files/link` is a symbolic link\n"),
         "{stderr}"
     );
 }
@@ -1064,7 +1070,7 @@ fn color() {
         .output()
         .unwrap();
     assert!(
-        text(&output.stderr).contains("\x1b[31merror[E0012]\x1b[0m: "),
+        text(&output.stderr).contains("\x1b[31merror[E0301]\x1b[0m: "),
         "{output:?}"
     );
 }
@@ -1104,25 +1110,30 @@ fn help_and_usage() {
         &dir,
         &[],
         2,
-        "error: no command is specified\n\nfor more information, try `adelie --help`\n",
+        "error[E0901]: no command is specified\n\nfor more information, try `adelie --help`\n",
     );
     check_error(
         &dir,
         &["main.ad"],
         2,
-        "error: no command is specified: to compile the program, use `adelie build main.ad`\n",
+        "error[E0901]: no command is specified: to compile the program, use `adelie build main.ad`\n",
     );
     check_error(
         &dir,
         &["build", "main.ad", "--unknown"],
         2,
-        "error: unknown option `--unknown`\n",
+        "error[E0901]: unknown option `--unknown`\n",
     );
     check_error(
         &dir,
         &["build", "a.ad", "b.ad"],
         2,
-        "error: unexpected argument `b.ad`",
+        "error[E0901]: unexpected argument `b.ad`",
     );
-    check_error(&dir, &["build", "not_found.ad"], 1, "error: not_found.ad: ");
+    check_error(
+        &dir,
+        &["build", "not_found.ad"],
+        1,
+        "error[E0902]: not_found.ad: ",
+    );
 }

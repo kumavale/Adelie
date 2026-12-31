@@ -49,24 +49,24 @@ fn division_by_zero() {
 fn mismatched() {
     check_main(
         "let a: u8 = 1; let \nb: i32 = a;",
-        &["error[E0012]: expected `i32`, found `u8`", "test.ad:2:1\n"],
+        &["error[E0301]: expected `i32`, found `u8`", "test.ad:2:1\n"],
     );
     check_main(
         "\n1u8 + 1i8;",
-        &["error[E0012]: expected `u8`, found `i8`", "test.ad:2:1\n"],
+        &["error[E0301]: expected `u8`, found `i8`", "test.ad:2:1\n"],
     );
     check_main(
         "let v = [1, 2]; v[\n0u8];",
-        &["error[E0012]: expected `i32`, found `u8`"],
+        &["error[E0301]: expected `i32`, found `u8`"],
     );
-    check_main("\"a\" as u8;", &["error[E0020]: cannot cast as `u8`"]);
-    check_main("1u8 as bool;", &["error[E0020]: cannot cast as `bool`"]);
+    check_main("\"a\" as u8;", &["error[E0308]: cannot cast as `u8`"]);
+    check_main("1u8 as bool;", &["error[E0308]: cannot cast as `bool`"]);
     check_main(
         "for x in 0u8..<5i32 {}",
         &["the types of both ends of the range are different: `u8` and `i32`"],
     );
     // 型の名前は、変数には使えない
-    check_main("let \nu8 = 1;", &["error[E0003]", "test.ad:2:1\n"]);
+    check_main("let \nu8 = 1;", &["error[E0101]", "test.ad:2:1\n"]);
 }
 
 #[test]
@@ -75,7 +75,7 @@ fn unsigned() {
         check_main(
             &format!("let a: {ty} = 1; \n-a;"),
             &[
-                &format!("error[E0021]: cannot apply unary operator `-` to type `{ty}`"),
+                &format!("error[E0307]: cannot apply unary operator `-` to type `{ty}`"),
                 "test.ad:2:1\n",
                 "unsigned values cannot be negated",
             ],

@@ -4,7 +4,7 @@ use crate::analysis::typing::closure::{
     check_callable, delegate_signature, find_sent_callable, infer_body, infer_closures,
     infer_default_delegate, infer_delegate, takes_same,
 };
-use crate::error::{Location, Result, e0000};
+use crate::error::{Code, Location, Result, report_error};
 use crate::program::callee::{Callee, Conversion, Projection};
 use crate::program::function::Function;
 use crate::program::traits::{Bound, StdTrait};
@@ -158,12 +158,11 @@ fn common_args(p: &Program, l: &Type, r: &Type, rest: &Cell<usize>) -> Vec<(RRTy
     if l.is_same_definition(r) {
         return zip(l.type_args(), r.type_args());
     }
-    let Ok(library) = (if l.is_foreign() && r.is_foreign() && rest.get() > 0 {
-        rest.set(rest.get() - 1);
-        p.library()
-    } else {
-        Err("")
-    }) else {
+    if !l.is_foreign() || !r.is_foreign() || rest.get() == 0 {
+        return vec![];
+    }
+    rest.set(rest.get() - 1);
+    let Ok(library) = p.library() else {
         return vec![];
     };
     if let Some(args) = library.args_as(l, r) {
@@ -208,7 +207,11 @@ fn check_sizes(p: &Program) -> Result<()> {
     let types = p.growing_types.borrow();
     match types.iter().find(|(ty, _)| ty.get_type().is_too_large()) {
         Some((_, token)) => {
-            e0000(p.at(token), "the type of this expression is too large");
+            report_error(
+                p.at(token),
+                Code::LimitExceeded,
+                "the type of this expression is too large",
+            );
             Err(())
         }
         None => Ok(()),
@@ -506,7 +509,7 @@ pub fn check_known(at: Location, ty: &Type) -> Result<()> {
     if *ty != Type::Unknown {
         return Ok(());
     }
-    e0000(at, "type annotations needed");
+    report_error(at, Code::UnknownType, "type annotations needed");
     at.help("the type of this value must be known at this point");
     Err(())
 }

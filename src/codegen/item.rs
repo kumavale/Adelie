@@ -27,7 +27,7 @@ use crate::codegen::trait_item::{gen_trait, gen_trait_functions, gen_trait_impl,
 use crate::codegen::unit::push_il_unit;
 use crate::dotnet::assembly::{Framework, WINDOWS_DESKTOP, assembly_name};
 use crate::dotnet::{Dependencies, GUI_ASSEMBLIES, LinkedFile, default_frameworks};
-use crate::error::{Result, e0000, e0012};
+use crate::error::{Code, Result, mismatched_types, report_error};
 use crate::program::callee::Callee;
 use crate::program::class::{Class, EnumDef, VARIANT_TAG, slot_name};
 use crate::program::drops::NeedsDrop;
@@ -627,7 +627,7 @@ pub(super) fn gen_function(program: &Program, func: &Function, name: String) -> 
         if program.current_closure.borrow().is_some() {
             report_result_type(at, &expect, &actual);
         } else {
-            e0012(at, &expect, &actual);
+            mismatched_types(at, &expect, &actual);
             if actual == Type::Unit
                 && Fallible::from_type(&expect) == Some(Fallible::Result)
                 && expect.type_args()[0].is_type(&Type::Unit)
@@ -642,7 +642,11 @@ pub(super) fn gen_function(program: &Program, func: &Function, name: String) -> 
     }
     if max_stack(&insts) > MAX_STACK {
         let at = program.at(func.token);
-        e0000(at, "this function needs too many values at the same time");
+        report_error(
+            at,
+            Code::LimitExceeded,
+            "this function needs too many values at the same time",
+        );
         at.help("store the arguments of the nested calls in variables");
         return None;
     }
@@ -736,8 +740,9 @@ pub(super) fn check_function(program: &Program, func: &Function) -> Option<()> {
             );
         } else if obj.cell.is_some() && ty.is_mut_ref() {
             // クロージャが参照する変数は、クラスのフィールドになる
-            e0000(
+            report_error(
                 program.at(&token),
+                Code::InvalidMutReference,
                 &format!(
                     "cannot capture the `&mut` reference `{}` in a closure",
                     obj.name
@@ -758,6 +763,7 @@ pub(super) fn check_function(program: &Program, func: &Function) -> Option<()> {
                 program.at(&token),
                 program,
                 &ty,
+                Code::DropInClosure,
                 &format!("use `{}` in a closure", obj.name),
                 |method| format!("the type `{ty}` needs `{method}`"),
                 "use a reference in the closure instead, such as `let r = &x;`, or pass the value to a function",
@@ -787,8 +793,9 @@ fn check_captures(p: &Program) {
         // 外側のクロージャも、同じ変数を使う
         reported.push(obj.cell);
         let at = p.at(token);
-        e0000(
+        report_error(
             at,
+            Code::ThreadUnsafe,
             &format!(
                 "cannot use `{}` on another thread, because `Send` is not implemented for `{ty}`",
                 obj.name

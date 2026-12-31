@@ -1,7 +1,7 @@
 //! `adelie fetch`で取得したパッケージ。ネットワークは使わない
 
 use crate::dotnet::{nuget_packages, runtime_identifier};
-use crate::error::Errors;
+use crate::error::{Code, Errors, Failure};
 use crate::network::check_links;
 use crate::package::asset::{self, AssetKind};
 use crate::package::lock::{self, LOCK, LockedPackage};
@@ -32,30 +32,38 @@ pub fn load(
     dir: &str,
     dependencies: &[Dependency],
     errors: &RefCell<Errors>,
-) -> Result<Vec<Package>, String> {
+) -> Result<Vec<Package>, Failure> {
     if dependencies.is_empty() {
         return Ok(vec![]);
     }
     let run_fetch = "run `adelie fetch` to get the packages";
     let Some(locked) = lock::load(dir, errors)? else {
-        return Err(format!("`{LOCK}` is not found: {run_fetch}"));
+        return Err(Failure::new(
+            Code::OutdatedLock,
+            format!("`{LOCK}` is not found: {run_fetch}"),
+        ));
     };
     if errors.borrow().any_deny() {
         return Ok(vec![]);
     }
     if !is_latest(dependencies, &locked) {
-        return Err(format!(
-            "`{MANIFEST}` was changed after `{LOCK}` was written: {run_fetch}"
+        return Err(Failure::new(
+            Code::OutdatedLock,
+            format!("`{MANIFEST}` was changed after `{LOCK}` was written: {run_fetch}"),
         ));
     }
-    let root = nuget_packages().ok_or("could not find the home directory")?;
+    let root = nuget_packages().ok_or(Failure::new(
+        Code::MissingTool,
+        "could not find the home directory",
+    ))?;
     let find = |locked: LockedPackage| {
         let LockedPackage { name, version, .. } = &locked;
         let dir = package_dir(&root, name, version);
-        check_links(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+        check_links(&dir).map_err(|e| Failure::file(dir.display(), &e))?;
         match installed_hash(&dir) {
-            None => Err(format!(
-                "the package `{name}` {version} is not installed: {run_fetch}"
+            None => Err(Failure::new(
+                Code::OutdatedLock,
+                format!("the package `{name}` {version} is not installed: {run_fetch}"),
             )),
             Some(hash) if hash != locked.hash => Err(different_content(&locked, &dir)),
             Some(_) => Ok(Package { locked, dir }),
@@ -80,12 +88,15 @@ fn is_latest(dependencies: &[Dependency], locked: &[LockedPackage]) -> bool {
 }
 
 /// インストールされているパッケージの内容が、`adelie.lock`に記録したものと違うというエラー
-pub fn different_content(locked: &LockedPackage, dir: &std::path::Path) -> String {
+pub fn different_content(locked: &LockedPackage, dir: &std::path::Path) -> Failure {
     let LockedPackage { name, version, .. } = locked;
-    format!(
-        "the content of the package `{name}` {version} is different from the one recorded in `{LOCK}`\n\
+    Failure::new(
+        Code::ChangedPackage,
+        format!(
+            "the content of the package `{name}` {version} is different from the one recorded in `{LOCK}`\n\
          it may have been replaced by someone. If you trust the installed one, delete `{LOCK}`, and run `adelie fetch`\n\
          otherwise, delete `{}`, and run `adelie fetch`",
-        dir.display()
+            dir.display()
+        ),
     )
 }

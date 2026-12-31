@@ -135,7 +135,7 @@ fn stored_closures() {
     let functions = "let mut v = Vec::from([1]); let functions = Dictionary::<i32, fn()>();";
     let used = "let p = &v[0]; functions.get_Item(1)(); println!(*p);";
     let expect = &[
-        "error: the closure cannot change `v` because it is borrowed",
+        "error[E0605]: the closure cannot change `v` because it is borrowed",
         "help: the reference created at line 3 is used later through `p` at line 3",
     ];
     for store in [
@@ -211,7 +211,7 @@ fn lazy_collections() {
         check_main(
             &format!("{vec} {stmts}"),
             &[
-                "error: cannot borrow `v` as mutable because it is already borrowed",
+                "error[E0605]: cannot borrow `v` as mutable because it is already borrowed",
                 &format!(
                     "help: the reference created at line 3 is used later through `{name}` at line 3"
                 ),
@@ -221,7 +221,7 @@ fn lazy_collections() {
     check_main(
         &format!("{vec} for x in Enumerable::Select(&v, |x| x * 2) {{ v.push(x); }}"),
         &[
-            "error: cannot borrow `v` as mutable because it is already borrowed",
+            "error[E0605]: cannot borrow `v` as mutable because it is already borrowed",
             "help: the loop is iterating over `v`",
         ],
     );
@@ -230,7 +230,7 @@ fn lazy_collections() {
             "fn f() -> IEnumerable<i32> {{ {vec} v.push(3); Enumerable::Skip(&v, 1) }} println!(Enumerable::Count(f()));"
         ),
         &[
-            "error: cannot return a value that refers to the local variable `v`",
+            "error[E0606]: cannot return a value that refers to the local variable `v`",
             "help: pass the value itself instead of a reference, or copy the items with `System::Linq::Enumerable::ToList`",
         ],
     );

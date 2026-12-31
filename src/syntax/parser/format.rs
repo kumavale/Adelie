@@ -11,7 +11,7 @@
 //!     INTEGER | ( INTEGER | IDENTIFIER ) `$`
 //! ```
 
-use crate::error::{Location, count_noun, e0000, supplied};
+use crate::error::{Code, Location, count_noun, report_error, supplied};
 use crate::program::types::RefKind;
 use crate::syntax::ast::{
     Align, Builtin, Count, FormatKind, FormatSpec, Node, NodeKind, UnaryOpKind,
@@ -102,14 +102,14 @@ impl<'a> Parser<'a> {
         let NodeKind::String { str, .. } = &format.kind else {
             if count > 1 {
                 let message = "format argument must be a string literal";
-                e0000(at, message);
+                report_error(at, Code::InvalidMacroArgs, message);
             }
             return vec![format];
         };
         let mut pieces = match split_format(str) {
             Ok(pieces) => pieces,
             Err((message, help)) => {
-                e0000(at, &message);
+                report_error(at, Code::InvalidMacroArgs, &message);
                 at.help(&help);
                 return vec![];
             }
@@ -125,7 +125,7 @@ impl<'a> Parser<'a> {
                 count_noun(uses.len(), "placeholder"),
                 supplied(args.len(), "argument")
             );
-            e0000(self.at(begin..self.idx), &message);
+            report_error(self.at(begin..self.idx), Code::InvalidMacroArgs, &message);
         }
 
         if uses.iter().copied().ne(0..args.len()) {
@@ -188,13 +188,17 @@ impl<'a> Parser<'a> {
                 supplied(args.len(), "argument")
             );
             let at = Location::new(&self.errors, token);
-            e0000(at, &message);
+            report_error(at, Code::InvalidMacroArgs, &message);
             at.help("the arguments are numbered from 0");
         }
         for (i, arg) in args.iter().enumerate() {
             if !uses.contains(&i) {
                 let at = Location::new(&self.errors, arg.token);
-                e0000(at, "this argument is not used in the format string");
+                report_error(
+                    at,
+                    Code::InvalidMacroArgs,
+                    "this argument is not used in the format string",
+                );
             }
         }
     }
@@ -251,8 +255,9 @@ impl<'a> Parser<'a> {
             }
         } else {
             let at = Location::new(&self.errors, token);
-            e0000(
+            report_error(
                 at,
+                Code::InvalidMacroArgs,
                 "an expression can be used in `{}` only in a string literal",
             );
             at.help(PASS_AS_ARGUMENT);
@@ -264,7 +269,7 @@ impl<'a> Parser<'a> {
     fn parse_expression(&mut self, tokens: &'a [Token]) -> Node<'a> {
         if let Err((i, message)) = check_expression(tokens) {
             let at = Location::new(&self.errors, tokens.get(i..=i).unwrap_or(tokens));
-            e0000(at, &message);
+            report_error(at, Code::InvalidMacroArgs, &message);
             at.help(PASS_AS_ARGUMENT);
             return new_empty_node();
         }
@@ -275,7 +280,7 @@ impl<'a> Parser<'a> {
         let is_parsed = self.errors.borrow().err_count() == err_count;
         if is_parsed && self.idx + 2 != tokens.len() {
             let message = format!("unexpected `{}` in `{{}}`", self.token_kind());
-            e0000(self.here(), &message);
+            report_error(self.here(), Code::InvalidMacroArgs, &message);
             self.here().help(PASS_AS_ARGUMENT);
         }
         self.tokens = outer_tokens;

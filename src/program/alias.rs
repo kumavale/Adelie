@@ -1,6 +1,6 @@
 //! 型の別名。`type Name<T> = Type;`
 
-use crate::error::{Location, e0000};
+use crate::error::{Code, Failure, Location, report_error};
 use crate::program::Program;
 use crate::program::namespace::Visibility;
 use crate::program::resolve::named_type::NamedType;
@@ -103,7 +103,7 @@ impl<'a> Program<'a> {
             State::Resolved | State::Cyclic => return,
             State::Resolving => {
                 alias.state.set(State::Cyclic);
-                e0000(at, &alias.cyclic_message());
+                report_error(at, Code::InfiniteType, &alias.cyclic_message());
                 at.help("use a struct or an enum for a type that contains itself");
                 return;
             }
@@ -111,7 +111,7 @@ impl<'a> Program<'a> {
         }
         let depth = self.alias_depth.get();
         if depth >= MAX_ALIAS_DEPTH {
-            return e0000(at, TOO_DEEP_MESSAGE);
+            return report_error(at, Code::LimitExceeded, TOO_DEEP_MESSAGE);
         }
         self.alias_depth.set(depth + 1);
         alias.state.set(State::Resolving);
@@ -122,7 +122,11 @@ impl<'a> Program<'a> {
         alias.state.set(State::Resolved);
         self.alias_depth.set(depth);
         if alias.ty.get_type().is_too_large() {
-            e0000(at, &format!("the type `{}` is too large", alias.name));
+            report_error(
+                at,
+                Code::LimitExceeded,
+                &format!("the type `{}` is too large", alias.name),
+            );
         }
     }
 
@@ -155,7 +159,7 @@ impl<'a> Program<'a> {
 
     /// `struct Wrapper<T>(T);`の値を作る`path`に書いた、型引数。型の別名の場合は、別名が指す型の型引数になる。
     /// 書いていない場合は`None`、数が誤っている場合は、その説明を返す
-    pub fn written_newtype_args(&self, path: &ItemPath) -> Result<Option<Vec<RRType>>, String> {
+    pub fn written_newtype_args(&self, path: &ItemPath) -> Result<Option<Vec<RRType>>, Failure> {
         let alias = self.find_alias(path);
         let args = path.generics_from_end(0);
         match (&alias, args) {

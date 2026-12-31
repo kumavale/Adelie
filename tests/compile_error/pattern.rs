@@ -168,7 +168,7 @@ fn names() {
     );
     check_main(
         "match 1 { x => {} } println!(x);",
-        &["error[E0007]", "test.ad:1:42\n"],
+        &["error[E0201]", "test.ad:1:42\n"],
     );
     check(
         "mod m { pub struct S { x: i32 } pub fn s() -> S { S { x: 1 } } } fn main() { match m::s() { m::S { x } => {} } }",
@@ -193,14 +193,14 @@ fn fields() {
     check_main(
         "match p() { P { x, y, z } => {} }",
         &[
-            "error[E0015]: no field `z` on type `P`",
+            "error[E0202]: no field `z` on type `P`",
             "test.ad:1:35\n",
             "help: `P` has `x` and `y`",
         ],
     );
     check_main(
         "match p() { P { z: 1, .. } => {} }",
-        &["error[E0015]", "test.ad:1:29\n"],
+        &["error[E0202]", "test.ad:1:29\n"],
     );
     check_main(
         "match p() { P { x: 1, x: 2, .. } => {} }",
@@ -236,7 +236,7 @@ fn fields() {
     }
     check_main(
         "match m::s() { m::S { a, .. } => {} } } mod m { pub struct S { a: i32 } pub fn s() -> S { S { a: 1 } }",
-        &["error[E0031]", "field `a` of struct `S` is private"],
+        &["error[E0205]", "field `a` of struct `S` is private"],
     );
     check_main(
         "match m::s() { m::S { b } => {} } } mod m { pub struct S { a: i32, pub b: i32 } pub fn s() -> S { S { a: 1, b: 2 } }",
@@ -267,7 +267,7 @@ fn variables() {
     check_main(
         "match v() { V { v: a, n: 1 } | V { n: a, .. } => {} }",
         &[
-            "error[E0012]",
+            "error[E0301]",
             "help: a variable must have the same type in all the patterns separated by `|`",
         ],
     );
@@ -278,7 +278,7 @@ fn variables() {
             "help: copy the value into another variable in the arm: `let mut x = *x;`",
         ],
     );
-    check_main("match 1 { x => { x = 2; } }", &["error[E0028]"]);
+    check_main("match 1 { x => { x = 2; } }", &["error[E0603]"]);
     check_main(
         "match 1 { mut _ => {} }",
         &["`mut` must be followed by the name of a variable"],
@@ -322,7 +322,7 @@ fn at() {
     );
     check_main(
         "match 1 { a @ \"x\" => {} _ => {} }",
-        &["error[E0012]", "test.ad:1:27\n"],
+        &["error[E0301]", "test.ad:1:27\n"],
     );
     check_main("match 1 { a @ => {} }", &["expected a pattern, found `=>`"]);
     check_main("let a = 1 @ 2;", &["expected `;`, found `@`"]);
@@ -349,35 +349,35 @@ fn at() {
 fn types() {
     check_main(
         "match 1 { \"a\" => {} _ => {} }",
-        &["error[E0012]", "test.ad:1:23\n"],
+        &["error[E0301]", "test.ad:1:23\n"],
     );
     check_main(
         "match 1 { 1..<='a' => {} _ => {} }",
-        &["error[E0012]", "test.ad:1:28\n"],
+        &["error[E0301]", "test.ad:1:28\n"],
     );
     check_main(
         "match p() { E::A => {} _ => {} }",
-        &["error[E0012]", "test.ad:1:25\n"],
+        &["error[E0301]", "test.ad:1:25\n"],
     );
     check_main(
         "match Box::new(p()) { P { .. } => {} }",
         &[
-            "error[E0012]",
+            "error[E0301]",
             "help: match on the value in the `Box`: `match &*x { .. }`",
         ],
     );
     check_main(
         "let a = match 1 { 1 => \"a\", _ => 2 };",
-        &["error[E0012]", "test.ad:1:46\n"],
+        &["error[E0301]", "test.ad:1:46\n"],
     );
-    check_main("let a: string = match 1 { _ => 2 };", &["error[E0012]"]);
+    check_main("let a: string = match 1 { _ => 2 };", &["error[E0301]"]);
     check_main(
         "match 1 { x if x => {} _ => {} }",
-        &["error[E0012]", "test.ad:1:28\n"],
+        &["error[E0301]", "test.ad:1:28\n"],
     );
     check(
         "fn main() { println!(f()); } fn f() -> i32 { match 1 { 1 => 2, _ => {} } }",
-        &["error[E0012]"],
+        &["error[E0301]"],
     );
 }
 
@@ -452,7 +452,7 @@ fn syntax() {
         "match 1 { 1 => break, _ => {} }",
         &["cannot `break` outside of a loop"],
     );
-    check_main("let match = 1;", &["error[E0003]"]);
+    check_main("let match = 1;", &["error[E0101]"]);
 }
 
 #[test]
@@ -514,7 +514,7 @@ fn moves() {
     );
     check_main(
         "let a: i32; match 1 { 1 => a = 1, _ => {} } println!(a);",
-        &["error[E0027]"],
+        &["error[E0604]"],
     );
 }
 
@@ -650,16 +650,16 @@ fn matches() {
             ],
         );
     }
-    check_args("1, 1 2", &["error[E0008]: expected `,` or `)`, found `2`"]);
+    check_args("1, 1 2", &["error[E0101]: expected `,` or `)`, found `2`"]);
     check_args(
         "1, 1 => 2",
-        &["error[E0008]: expected `,` or `)`, found `=>`"],
+        &["error[E0101]: expected `,` or `)`, found `=>`"],
     );
     check_args(
         "1, 'a'",
-        &["error[E0012]: expected `{integer}`, found `char`"],
+        &["error[E0301]: expected `{integer}`, found `char`"],
     );
-    check_args("Some(1), Some(n) if n", &["error[E0012]: expected `bool`"]);
+    check_args("Some(1), Some(n) if n", &["error[E0301]: expected `bool`"]);
     check_args(
         "Some(1), Some(n)",
         &["the value of the variable `n` is never used"],
@@ -670,6 +670,6 @@ fn matches() {
     }
     check(
         "fn main() { println!(matches!(Some(1), Some(n) if n > 0)); println!(n); }",
-        &["error[E0007]: cannot find value `n`", "test.ad:1:69\n"],
+        &["error[E0201]: cannot find value `n`", "test.ad:1:69\n"],
     );
 }

@@ -3,7 +3,7 @@
 use crate::analysis::borrow::solve::{NextUse, Problem};
 use crate::analysis::borrow::{Access, Body, LoanId, Local, Place, Segment};
 use crate::analysis::constant::report_changed;
-use crate::error::{e0000, e0030};
+use crate::error::{Code, not_mutable, report_error};
 use crate::program::Program;
 use crate::program::types::{RefKind, Type};
 use crate::syntax::token::{Token, TokenKind};
@@ -54,7 +54,7 @@ pub(super) fn report_immutable(
     let at = p.at(token);
     if place.is_readonly() {
         let name = describe(body, place);
-        e0030(at, action, &format!("`{name}` is a `readonly` field"));
+        not_mutable(at, action, &format!("`{name}` is a `readonly` field"));
         return;
     }
     if let Some(end) = place.path.iter().rposition(|segment| *segment == shared) {
@@ -68,7 +68,7 @@ pub(super) fn report_immutable(
         } else {
             format!("`{name}`")
         };
-        e0030(at, action, &format!("{name} is a `&` reference"));
+        not_mutable(at, action, &format!("{name} is a `&` reference"));
         let help = match &body.locals[place.local] {
             Local::Variable(obj) if end == 0 && obj.borrow().is_self() => {
                 "receive `&mut self` instead of `&self`".to_string()
@@ -103,7 +103,7 @@ pub(super) fn report_immutable(
         && !obj.borrow().is_mutable()
     {
         let name = &obj.borrow().name;
-        e0030(at, action, &format!("`{name}` is not declared as mutable"));
+        not_mutable(at, action, &format!("`{name}` is not declared as mutable"));
     }
 }
 
@@ -142,7 +142,11 @@ pub(super) fn report(p: &Program, body: &Body, problems: Vec<Problem>) {
             } => {
                 let (loan, other) = (&body.loans[loan], &body.loans[other]);
                 let name = describe(body, &other.place);
-                e0000(at, &conflict_message(&name, Access::Run(other.kind), kind));
+                report_error(
+                    at,
+                    Code::BorrowConflict,
+                    &conflict_message(&name, Access::Run(other.kind), kind),
+                );
                 at.help(&format!(
                     "the closure created at line {} uses `{}` while it calls the other closure",
                     line(loan.token),
@@ -160,7 +164,11 @@ pub(super) fn report(p: &Program, body: &Body, problems: Vec<Problem>) {
                 if !moved.insert(place.clone()) {
                     continue;
                 }
-                e0000(at, &format!("use of moved value: `{place}`"));
+                report_error(
+                    at,
+                    Code::UseAfterMove,
+                    &format!("use of moved value: `{place}`"),
+                );
                 let user = match name {
                     Some(name) => format!("the closure in `{name}`"),
                     None => format!(
@@ -182,10 +190,15 @@ pub(super) fn report(p: &Program, body: &Body, problems: Vec<Problem>) {
                     _ => "a temporary value".to_string(),
                 };
                 if is_ref {
-                    e0000(at, &format!("cannot return a reference to {target}"));
-                } else {
-                    e0000(
+                    report_error(
                         at,
+                        Code::DanglingReference,
+                        &format!("cannot return a reference to {target}"),
+                    );
+                } else {
+                    report_error(
+                        at,
+                        Code::DanglingReference,
                         &format!("cannot return a value that refers to {target}"),
                     );
                     let is_ref =
@@ -199,8 +212,9 @@ pub(super) fn report(p: &Program, body: &Body, problems: Vec<Problem>) {
             }
             Problem::Shared { loan, .. } => {
                 let name = describe(body, &body.loans[loan].place);
-                e0000(
+                report_error(
                     at,
+                    Code::ThreadUnsafe,
                     &format!("the closure changes `{name}`, but it runs on another thread"),
                 );
                 at.help(
@@ -215,8 +229,9 @@ pub(super) fn report(p: &Program, body: &Body, problems: Vec<Problem>) {
             } => {
                 let name = describe(body, &place);
                 let loan = &body.loans[loan];
-                e0000(
+                report_error(
                     at,
+                    Code::ThreadUnsafe,
                     &match access {
                         Access::Run(_) => format!(
                             "the closure cannot change `{name}` because another thread may be using it"
@@ -237,8 +252,9 @@ pub(super) fn report(p: &Program, body: &Body, problems: Vec<Problem>) {
             }
             Problem::Kept { place, loan, .. } => {
                 let name = describe(body, &place);
-                e0000(
+                report_error(
                     at,
+                    Code::ThreadUnsafe,
                     &format!(
                         "cannot use `{name}` on another thread, because another closure may change it at the same time"
                     ),
@@ -249,15 +265,17 @@ pub(super) fn report(p: &Program, body: &Body, problems: Vec<Problem>) {
                 ));
             }
             Problem::Outside { is_dyn: true, .. } => {
-                e0000(
+                report_error(
                     at,
+                    Code::DanglingReference,
                     "a `dyn` value that contains a reference cannot be used after the function",
                 );
                 at.help("store a copy of the value instead of the reference, such as `.clone()`");
             }
             Problem::Outside { .. } => {
-                e0000(
+                report_error(
                     at,
+                    Code::DanglingReference,
                     "a closure that uses a reference cannot be used after the function",
                 );
                 at.help("clone the value before the closure, and use it instead of the reference");
@@ -265,8 +283,9 @@ pub(super) fn report(p: &Program, body: &Body, problems: Vec<Problem>) {
             Problem::Undeclared { param, .. } => {
                 let name = describe(body, &Place::new(param));
                 let implemented = body.implements.as_deref().unwrap_or_default();
-                e0000(
+                report_error(
                     at,
+                    Code::DanglingReference,
                     &format!("cannot return a value that refers to `{name}`"),
                 );
                 at.help(&format!(
@@ -276,8 +295,9 @@ pub(super) fn report(p: &Program, body: &Body, problems: Vec<Problem>) {
             Problem::Itself { loan, .. } => {
                 let place = describe(body, &body.loans[loan].place);
                 let owner = describe(body, &Place::new(body.loans[loan].place.local));
-                e0000(
+                report_error(
                     at,
+                    Code::DanglingReference,
                     &format!("cannot store a reference to `{place}` in `{owner}` itself"),
                 );
                 at.help("store a copy of the value instead, such as `.clone()`");
@@ -330,7 +350,11 @@ fn report_conflict(p: &Program, body: &Body, problem: Problem) {
     if access == Access::End {
         match &body.locals[place.local] {
             Local::Variable(_) => {
-                e0000(at, &format!("`{name}` does not live long enough"));
+                report_error(
+                    at,
+                    Code::DanglingReference,
+                    &format!("`{name}` does not live long enough"),
+                );
                 at.help(&match next_use {
                     Some(NextUse::At(next)) => format!(
                         "the reference is used at line {}, after the block of `{name}` has ended",
@@ -340,7 +364,11 @@ fn report_conflict(p: &Program, body: &Body, problem: Problem) {
                 });
             }
             _ => {
-                e0000(at, "the temporary value does not live long enough");
+                report_error(
+                    at,
+                    Code::DanglingReference,
+                    "the temporary value does not live long enough",
+                );
                 at.help("store the value in a variable first: `let x = ..;`");
             }
         }
@@ -353,11 +381,19 @@ fn report_conflict(p: &Program, body: &Body, problem: Problem) {
             Access::Run(_) => format!("change `{name}` with a closure"),
             _ => format!("assign to `{name}`"),
         };
-        e0000(at, &format!("cannot {action} in the condition of an arm"));
+        report_error(
+            at,
+            Code::BorrowConflict,
+            &format!("cannot {action} in the condition of an arm"),
+        );
         at.help("the value is still needed by the next arms when the condition is false");
         return;
     }
-    e0000(at, &conflict_message(&name, access, loan.kind));
+    report_error(
+        at,
+        Code::BorrowConflict,
+        &conflict_message(&name, access, loan.kind),
+    );
     let is_change = !matches!(
         access,
         Access::Read | Access::Borrow(RefKind::Shared) | Access::Reserve(RefKind::Shared)

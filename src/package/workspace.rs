@@ -8,7 +8,7 @@
 //! `../my_utils/lib.ad`が、ライブラリの最初のファイルになる。ライブラリも、自分の`adelie.toml`で、他のライブラリを使える。
 //! 同じディレクトリは、複数の場所から違う名前で使っていても、1つのライブラリになる
 
-use crate::error::{Errors, e0000};
+use crate::error::{Code, Errors, Failure, report_error};
 use crate::network::check_links;
 use crate::package::manifest::{Dependency, LIBRARY_MAIN, LocalLibrary, MANIFEST, Manifest, at};
 use crate::package::toml::Word;
@@ -74,9 +74,9 @@ impl Workspace {
     }
 
     /// 全てのライブラリを、字句解析まで行う。`libraries`と同じ順番に並べる
-    pub fn load_sources(&self, errors: &Rc<RefCell<Errors>>) -> Result<Vec<Source>, String> {
+    pub fn load_sources(&self, errors: &Rc<RefCell<Errors>>) -> Result<Vec<Source>, Failure> {
         let load = |library: &Library| {
-            source::load(&library.path, errors).map_err(|e| format!("{}: {e}", library.path))
+            source::load(&library.path, errors).map_err(|e| Failure::file(&library.path, &e))
         };
         self.libraries.iter().map(load).collect()
     }
@@ -122,8 +122,9 @@ impl Workspace {
                 if let Some(own) = own.get(i) {
                     let Dependency { name, version } = own;
                     let at = at(version, errors);
-                    e0000(
+                    report_error(
                         at,
+                        Code::InvalidLibrary,
                         &format!(
                             "`{}` {} is older than the version that a library uses",
                             name.text, version.text
@@ -172,11 +173,19 @@ impl Finder<'_> {
         let at = at(path, self.errors);
         let main = format!("{dir}{}/{LIBRARY_MAIN}", path.text.trim_end_matches('/'));
         if let Err(e) = check_links(Path::new(&main)) {
-            e0000(at, &format!("couldn't read `{main}`: {e}"));
+            report_error(
+                at,
+                Code::InvalidLibrary,
+                &format!("couldn't read `{main}`: {e}"),
+            );
             return None;
         }
         if !Path::new(&main).is_file() {
-            e0000(at, &format!("the library `{main}` is not found"));
+            report_error(
+                at,
+                Code::InvalidLibrary,
+                &format!("the library `{main}` is not found"),
+            );
             at.help(&format!(
                 "the path is relative to the directory of `{MANIFEST}`, and the first file of a library is `{LIBRARY_MAIN}`"
             ));
@@ -187,20 +196,28 @@ impl Finder<'_> {
             let names = self.opened[begin..].iter().map(|(_, name)| name);
             let names = names.chain([&name.text]).map(|name| format!("`{name}`"));
             let cycle = names.collect::<Vec<_>>().join(" -> ");
-            e0000(at, &format!("the library uses itself: {cycle}"));
+            report_error(
+                at,
+                Code::InvalidLibrary,
+                &format!("the library uses itself: {cycle}"),
+            );
             return None;
         }
         if let Some(index) = self.found.get(&key) {
             return Some(*index);
         }
         if self.opened.len() == MAX_DEPTH {
-            e0000(at, "the libraries are nested too deeply");
+            report_error(
+                at,
+                Code::InvalidLibrary,
+                "the libraries are nested too deeply",
+            );
             return None;
         }
         let manifest = match Manifest::find(&main, self.errors) {
             Ok(manifest) => manifest,
-            Err(message) => {
-                e0000(at, &message);
+            Err(failure) => {
+                failure.report(at);
                 return None;
             }
         };
