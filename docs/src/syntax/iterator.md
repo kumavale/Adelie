@@ -131,7 +131,30 @@ fn main() {
 }
 ```
 
+## Creating iterators with unfold
+
+[`std::iter::unfold`](../std/iter.html#unfold) creates an iterator from the first state and a function. The function receives the current state, and returns a tuple of the next value and the next state as `Some`, or `None` to end.
+
+```rust
+use std::iter::unfold;
+
+fn countdown(from: i32) -> dyn Iterator<Item = i32> {
+    unfold(from, |n| if n > 0 { Some((n, n - 1)) } else { None })
+}
+
+fn main() {
+    for n in countdown(3) { println!(n); } // 3 2 1
+
+    let powers = unfold(1, |n| Some((n, n * 2))); // never ends
+    println!(powers.take_while(|n| *n < 1000).count()); // 10
+}
+```
+
+The function is called only when a value is taken out, so you can also use it for values that take time to get, such as the pages of a website. Use a tuple if there are two or more states.
+
 ## Defining your own iterator
+
+You can also implement `Iterator` for your own type, for example to add other methods to it.
 
 To implement `Iterator`, write the function `next`. It returns the next value as `Some`, and `None` when there are no more values. Write the type of the values as `type Item = Type;`. The methods above can then be used without writing them.
 

@@ -154,6 +154,7 @@ e2e_tests! {
     type_alias,
     type_inference,
     unary,
+    unfold,
     unit,
     unused_result,
     r#use,

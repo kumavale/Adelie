@@ -291,3 +291,20 @@ fn definition() {
         &["cannot use a reference in a constant"],
     );
 }
+
+/// `unfold`の状態に入れた参照
+#[test]
+fn unfold() {
+    check_items(
+        "fn f() -> std::iter::Unfold<&Part, i32> { let p = part(1); std::iter::unfold(&p, |p| Some((p.x, p))) } fn main() {}",
+        &["cannot return a value that refers to the local variable `p`"],
+    );
+    check_items(
+        "fn f(p: &Part) -> dyn Iterator<Item = i32> { std::iter::unfold(p, |p| Some((p.x, p))) } fn main() {}",
+        &["a `dyn` value that contains a reference cannot be used after the function"],
+    );
+    check_main(
+        "let mut v = Vec::from([1]); let mut it = std::iter::unfold(&v, |v| Some((v.len(), v))); v.push(2); it.next();",
+        &["cannot borrow `v` as mutable because it is already borrowed"],
+    );
+}
