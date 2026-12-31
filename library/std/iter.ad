@@ -1,6 +1,7 @@
 //! Taking out values one by one.
 //!
-//! [`Iterator`](#iterator) can be used without `use`. The other names are used when you write their types.
+//! [`Iterator`](#iterator) can be used without `use`. [`unfold`](#unfold) creates an iterator from a function.
+//! The other names are used when you write their types.
 
 use crate::cmp::Ordering;
 use crate::ops::{Add, Range, RangeInclusive};
@@ -270,6 +271,41 @@ pub trait Iterator {
             index += 1;
         }
         None
+    }
+}
+
+/// Creates an iterator by calling `f` repeatedly, starting from `state`.
+///
+/// `f` receives the current state, and returns a tuple of the next value and the next state as `Some`,
+/// or `None` to end. It is only called when a value is taken out.
+///
+/// ```rust
+/// use std::iter::unfold;
+///
+/// fn main() {
+///     let fibonacci = unfold((0, 1), |(a, b)| Some((a, (b, a + b))));
+///     println!("{:?}", fibonacci.take(6).collect()); // [0, 1, 1, 2, 3, 5]
+///
+///     // The digits of a number, starting from the last one
+///     let digits = unfold(365, |n| if n > 0 { Some((n % 10, n / 10)) } else { None });
+///     println!("{:?}", digits.collect()); // [5, 6, 3]
+/// }
+/// ```
+pub fn unfold<S, T>(state: S, f: fn(S) -> Option<(T, S)>) -> Unfold<S, T> {
+    Unfold { state: Some(state), f }
+}
+
+/// The iterator created by [`unfold`](#unfold).
+pub struct Unfold<S, T> { state: Option<S>, f: fn(S) -> Option<(T, S)> }
+
+impl<S, T> Iterator for Unfold<S, T> {
+    type Item = T;
+
+    fn next(&mut self) -> Option<T> {
+        // 終わった後は、`None`のままになるので、`f`を呼び出さない
+        let (value, state) = (self.f)(self.state.take()?)?;
+        self.state = Some(state);
+        Some(value)
     }
 }
 

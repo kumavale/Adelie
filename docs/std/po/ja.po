@@ -4434,8 +4434,8 @@ msgid "Creates an error."
 msgstr "エラーを作ります。"
 
 #: src/iter.md
-msgid "[`Iterator`](#iterator) can be used without `use`. The other names are used when you write their types."
-msgstr "[`Iterator`](#iterator)は、`use`しなくても使えます。それ以外の名前は、型を書く時に使います。"
+msgid "[`Iterator`](#iterator) can be used without `use`. [`unfold`](#unfold) creates an iterator from a function. The other names are used when you write their types."
+msgstr "[`Iterator`](#iterator)は、`use`しなくても使えます。[`unfold`](#unfold)は、関数からイテレータを作ります。それ以外の名前は、型を書く時に使います。"
 
 #: src/iter.md
 msgid "[`Iterator`](#iterator)"
@@ -4444,6 +4444,22 @@ msgstr "[`Iterator`](#iterator)"
 #: src/iter.md
 msgid "Types whose values can be taken out one by one. They can be used in `for`."
 msgstr "値を1つずつ取り出せる型です。`for`で使えます。"
+
+#: src/iter.md
+msgid "[`unfold`](#unfold)"
+msgstr "[`unfold`](#unfold)"
+
+#: src/iter.md
+msgid "Creates an iterator by calling `f` repeatedly, starting from `state`."
+msgstr "`state`から始めて、`f`を繰り返し呼び出すイテレータを作ります。"
+
+#: src/iter.md
+msgid "[`Unfold`](#unfold-1)"
+msgstr "[`Unfold`](#unfold-1)"
+
+#: src/iter.md
+msgid "The iterator created by `unfold`."
+msgstr "`unfold`が作るイテレータです。"
 
 #: src/iter.md
 msgid "[`Map`](#map)"
@@ -4848,6 +4864,34 @@ msgstr "`f`が`true`を返す最初の値より前にある、値の数を返し
 #: src/option.md
 msgid "// Some(4)\n"
 msgstr "// Some(4)\n"
+
+#: src/iter.md
+msgid "`unfold`"
+msgstr "`unfold`"
+
+#: src/iter.md
+msgid "`f` receives the current state, and returns a tuple of the next value and the next state as `Some`, or `None` to end. It is only called when a value is taken out."
+msgstr "`f`は、今の状態を受け取り、次の値と次の状態のタプルを`Some`で返します。終わる場合は`None`を返します。値を取り出す時にだけ呼び出されます。"
+
+#: src/iter.md
+msgid "// [0, 1, 1, 2, 3, 5]\n"
+msgstr "// [0, 1, 1, 2, 3, 5]\n"
+
+#: src/iter.md
+msgid "// The digits of a number, starting from the last one\n"
+msgstr "// 数の各桁を、下の桁から順に返す\n"
+
+#: src/iter.md
+msgid "// [5, 6, 3]\n"
+msgstr "// [5, 6, 3]\n"
+
+#: src/iter.md
+msgid "`Unfold`"
+msgstr "`Unfold`"
+
+#: src/iter.md
+msgid "The iterator created by [`unfold`](#unfold)."
+msgstr "[`unfold`](#unfold)が作るイテレータです。"
 
 #: src/iter.md
 msgid "`Map`"

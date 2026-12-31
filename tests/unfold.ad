@@ -1,0 +1,95 @@
+use std::iter::{Unfold, unfold};
+
+/// ページを1つ取得したように見せる。最後のページは3
+fn fetch(page: i32) -> Option<(Vec<string>, i32)> {
+    println!("fetch {page}");
+    if page > 3 { return None; }
+    Some((Vec::from([format!("a{page}"), format!("b{page}")]), page + 1))
+}
+
+fn countdown(from: i32) -> dyn Iterator<Item = i32> {
+    unfold(from, |n| if n > 0 { Some((n, n - 1)) } else { None })
+}
+
+fn doubles(from: i32) -> Unfold<i32, i32> { unfold(from, |n| Some((n, n * 2))) }
+
+struct Noisy { n: i32 }
+
+impl Drop for Noisy {
+    fn drop(&mut self) { println!("drop {self.n}"); }
+}
+
+struct Tree { value: i32, children: Vec<Tree> }
+
+impl Tree {
+    /// 子より先に親を返す。まだ返していない木への参照を、状態として持つ
+    fn values(&self) -> Unfold<Vec<&Tree>, i32> {
+        unfold(
+            Vec::from([self]),
+            |mut rest| {
+                let tree = rest.pop()?;
+                for child in tree.children.iter().rev() { rest.push(child); }
+                Some((tree.value, rest))
+            },
+        )
+    }
+}
+
+fn leaf(value: i32) -> Tree { Tree { value, children: Vec::new() } }
+
+fn main() {
+    // 終わりがあるものと、ないもの
+    assert_eq!(countdown(3).collect(), Vec::from([3, 2, 1]));
+    assert_eq!(countdown(0).count(), 0);
+    assert_eq!(doubles(1).take(5).collect(), Vec::from([1, 2, 4, 8, 16]));
+    assert_eq!(unfold((0, 1), |(a, b)| Some((a, (b, a + b)))).take(10).sum(), 88);
+
+    // 2つを同時に進める
+    let pairs = countdown(3).zip(doubles(5)).map(|(a, b)| a * b);
+    assert_eq!(pairs.collect(), Vec::from([15, 20, 20]));
+
+    // 値を取り出す時に、必要な分だけ関数を呼び出す
+    let pages = unfold(1, fetch);
+    println!("created");
+    for name in pages.flat_map(|names| names.into_iter()).take(3) { println!(name); }
+
+    // 終わった後は、関数を呼び出さない
+    let mut calls = 0;
+    let mut once = unfold(true, |first| { calls += 1; if first { Some(('a', false)) } else { None } });
+    assert_eq!(once.next(), Some('a'));
+    assert_eq!(once.next(), None);
+    assert_eq!(once.next(), None);
+    assert_eq!(calls, 2);
+
+    // 残った状態は、イテレータと一緒に後始末する
+    {
+        let mut noisy = unfold(Noisy { n: 1 }, |x| Some((x.n, Noisy { n: x.n + 1 })));
+        assert_eq!(noisy.next(), Some(1));
+        println!("end of block");
+    }
+    let last = unfold(Noisy { n: 5 }, |x| if x.n > 5 { None } else { Some((x.n, Noisy { n: 6 })) });
+    assert_eq!(last.count(), 1);
+
+    let tree = Tree { value: 1, children: Vec::from([Tree { value: 2, children: Vec::from([leaf(3)]) }, leaf(4)]) };
+    assert_eq!(tree.values().collect(), Vec::from([1, 2, 3, 4]));
+    assert_eq!(tree.values().find(|x| *x > 1), Some(2));
+
+    // 参照も返せる
+    let words = Vec::from([format!("a"), format!("bc")]);
+    let mut longest = "";
+    for word in unfold(0, |i| words.get(i).map(|word| (word, i + 1))) { longest = word; }
+    assert_eq!(longest, "bc");
+}
+
+// stdout:
+// created
+// fetch 1
+// a1
+// b1
+// fetch 2
+// a2
+// drop 1
+// end of block
+// drop 2
+// drop 5
+// drop 6

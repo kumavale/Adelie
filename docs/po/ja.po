@@ -6605,6 +6605,26 @@ msgid "// apple\n"
 msgstr "// apple\n"
 
 #: src/syntax/iterator.md
+msgid "Creating iterators with unfold"
+msgstr "unfoldでイテレータを作る"
+
+#: src/syntax/iterator.md
+msgid "[`std::iter::unfold`](../std/iter.html#unfold) creates an iterator from the first state and a function. The function receives the current state, and returns a tuple of the next value and the next state as `Some`, or `None` to end."
+msgstr "[`std::iter::unfold`](../std/iter.html#unfold)は、最初の状態と関数から、イテレータを作ります。関数は、今の状態を受け取り、次の値と次の状態のタプルを`Some`で返します。終わる場合は`None`を返します。"
+
+#: src/syntax/iterator.md
+msgid "// 3 2 1\n"
+msgstr "// 3 2 1\n"
+
+#: src/syntax/iterator.md
+msgid "// never ends\n"
+msgstr "// 終わらない\n"
+
+#: src/syntax/iterator.md
+msgid "The function is called only when a value is taken out, so you can also use it for values that take time to get, such as the pages of a website. Use a tuple if there are two or more states."
+msgstr "関数は、値を取り出す時にだけ呼び出されます。そのため、ウェブサイトのページのように、取得に時間がかかる値にも使えます。状態が2つ以上ある場合は、タプルにします。"
+
+#: src/syntax/iterator.md
 msgid "`it.rev()`"
 msgstr "`it.rev()`"
 
@@ -6723,6 +6743,10 @@ msgstr "// 1 4 9 16\n"
 #: src/syntax/iterator.md
 msgid "Defining your own iterator"
 msgstr "自分で定義する"
+
+#: src/syntax/iterator.md
+msgid "You can also implement `Iterator` for your own type, for example to add other methods to it."
+msgstr "自分の型に`Iterator`を実装することもできます。例えば、その型に他のメソッドも加えたい場合に使います。"
 
 #: src/syntax/iterator.md
 msgid "To implement `Iterator`, write the function `next`. It returns the next value as `Some`, and `None` when there are no more values. Write the type of the values as `type Item = Type;`. The methods above can then be used without writing them."
