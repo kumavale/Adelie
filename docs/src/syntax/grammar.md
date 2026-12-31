@@ -199,7 +199,9 @@ Unary ::= ( '-' | '!' | '*' | ( '&' | '&&' ) 'mut'? ) Unary
 Postfix ::= Primary ( Call | Member | Index | '?' )*
 Call ::= '(' Args? ')'
 Member ::= '.' ( TUPLE_INDEX | IDENTIFIER ( ( '::' GenericArgs )? Call )? )
-Index ::= '[' ( Expression ( ',' Expression )* | Or? '..' | ( '..<' | '..<=' ) Or ) ']'
+Index ::= '[' ( Expression ( ',' Expression )*
+              | Or? '..'
+              | ( '..<' | '..<=' ) Or ) ']'
 Args ::= Arg ( ',' Arg )* ','?
 Arg ::= ( ( IDENTIFIER | KEYWORD ) ':' )? Expression
 
