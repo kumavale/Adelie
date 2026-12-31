@@ -187,7 +187,7 @@ impl<'a> Parser<'a> {
                     found: Default::default(),
                 }
             }
-            TokenKind::Identifier(name) if name == "_" => {
+            TokenKind::Underscore => {
                 self.bump();
                 PatternKind::Wildcard
             }
@@ -203,7 +203,7 @@ impl<'a> Parser<'a> {
                         .help("write it in the pattern, such as `(mut a, b)`");
                     return None;
                 }
-                let name = self.expect_ident();
+                let name = self.expect_variable_name(true);
                 if name.is_empty() {
                     return None;
                 }
@@ -359,13 +359,6 @@ impl<'a> Parser<'a> {
         known: &[Variable],
         variables: &mut Vec<Variable>,
     ) -> PatternKind<'a> {
-        if name == "_" {
-            report_error(
-                self.prev(),
-                Code::InvalidPattern,
-                "`mut` must be followed by the name of a variable",
-            );
-        }
         let obj = match known.iter().find(|variable| variable.borrow().name == name) {
             Some(obj) => Rc::clone(obj),
             None => {
@@ -473,7 +466,7 @@ impl<'a> Parser<'a> {
     fn is_rest_variable(&self) -> bool {
         let is_mutable = self.check(TokenKind::Keyword(Keyword::Mut));
         let idx = self.idx + usize::from(is_mutable);
-        matches!(&self.tokens[idx].kind, TokenKind::Identifier(name) if name != "_")
+        matches!(&self.tokens[idx].kind, TokenKind::Identifier(_))
             && !self.is_pattern_path(idx)
             && self.tokens[idx + 1].kind == TokenKind::At
             && self.is_rest(idx + 2)

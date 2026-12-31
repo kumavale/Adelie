@@ -167,8 +167,7 @@ impl<'a> Parser<'a> {
         if is_nested {
             return self.parse_tuple_target(targets);
         }
-        let kind = if matches!(self.token_kind(), TokenKind::Identifier(name) if name == "_") {
-            self.bump();
+        let kind = if self.eat(TokenKind::Underscore) {
             PatternKind::Wildcard
         } else {
             let target = self.with_struct_expr(true, Self::parse_range);

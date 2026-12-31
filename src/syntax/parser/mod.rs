@@ -32,7 +32,7 @@ use crate::program::class::Impl;
 use crate::program::dll::Dll;
 use crate::program::function::{Capture, Function};
 use crate::program::namespace::{Import, Visibility};
-use crate::program::object::Object;
+use crate::program::object::{Object, ignored_name};
 use crate::program::resolve::named_type::NamedType;
 use crate::program::traits::TraitImpl;
 use crate::program::types::{ArrayLen, RRType, Type, TypeParam};
@@ -544,8 +544,25 @@ impl<'a> Parser<'a> {
     fn expect_ident(&mut self) -> String {
         self.eat_ident().unwrap_or_else(|| {
             expected(self.here(), "an identifier");
+            // 名前のつもりで書いているので、後ろから解析を続ける
+            self.eat(TokenKind::Underscore);
             String::new()
         })
+    }
+
+    /// 変数か引数の名前。`_`の場合は、ほかの名前と重ならない名前を返す。`is_mutable`は、`mut`の後ろか
+    fn expect_variable_name(&mut self, is_mutable: bool) -> String {
+        if !self.eat(TokenKind::Underscore) {
+            return self.expect_ident();
+        }
+        if is_mutable {
+            report_error(
+                self.prev(),
+                Code::InvalidPattern,
+                "`mut` must be followed by the name of a variable",
+            );
+        }
+        ignored_name()
     }
 
     fn expect_string_literal(&mut self) -> String {

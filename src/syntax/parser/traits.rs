@@ -405,6 +405,7 @@ impl<'a> Parser<'a> {
     /// `type Item = i32;`か、トレイトの宣言の中の`type Item;`
     fn parse_assoc_item(&mut self) {
         let begin = self.idx;
+        let err_count = self.errors.borrow().err_count();
         self.bump();
         let name = self.expect_ident();
         let token = &self.tokens[begin..self.idx];
@@ -469,15 +470,19 @@ impl<'a> Parser<'a> {
                 is_implied: false,
             });
         }
+        if self.eat(TokenKind::Semi) {
+            return;
+        }
+        if self.errors.borrow().err_count() == err_count {
+            expected_token(self.here(), TokenKind::Semi);
+        }
         while !matches!(
             self.token_kind(),
             TokenKind::Semi | TokenKind::CloseDelim(Delimiter::Brace) | TokenKind::Eof
         ) {
             self.bump();
         }
-        if !self.eat(TokenKind::Semi) {
-            expected_token(self.here(), TokenKind::Semi);
-        }
+        self.eat(TokenKind::Semi);
     }
 
     /// `ty`に含まれる型引数を、`type_params`にある、同じ名前のものに置き換える

@@ -175,8 +175,7 @@ impl<'a> Parser<'a> {
             self.parse_fn_type()
         } else if self.eat_keyword(Keyword::Dyn) {
             self.parse_dyn_type()
-        } else if matches!(self.token_kind(), TokenKind::Identifier(name) if name == "_") {
-            self.bump();
+        } else if self.eat(TokenKind::Underscore) {
             if !self.allow_placeholder {
                 report_error(
                     self.prev(),
@@ -291,8 +290,7 @@ impl<'a> Parser<'a> {
             return Some(self.slice_type(reference, ty, begin));
         }
         self.expect(TokenKind::Semi);
-        let is_any = is_std(&self.current_mod)
-            && matches!(self.token_kind(), TokenKind::Identifier(name) if name == "_");
+        let is_any = is_std(&self.current_mod) && self.check(TokenKind::Underscore);
         let len = if is_any {
             self.bump();
             self.expect(TokenKind::CloseDelim(Delimiter::Bracket));

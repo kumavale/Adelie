@@ -28,7 +28,7 @@
 use crate::analysis::unused::NamedVariable;
 use crate::error::{Code, Location, expected_token, report_error};
 use crate::program::namespace::{Visibility, block_name, is_block};
-use crate::program::object::{Object, ObjectKind, ignored_name};
+use crate::program::object::{Object, ObjectKind};
 use crate::program::types::{RRType, Type};
 use crate::standard::is_std;
 use crate::syntax::ast::Node;
@@ -239,7 +239,10 @@ impl<'a> Parser<'a> {
     /// C#の`var x = 1;`の`var`。`let`として扱う
     fn eat_var(&mut self) -> bool {
         let is_var = matches!(self.token_kind(), TokenKind::Identifier(name) if name == "var")
-            && matches!(self.tokens[self.idx + 1].kind, TokenKind::Identifier(_));
+            && matches!(
+                self.tokens[self.idx + 1].kind,
+                TokenKind::Identifier(_) | TokenKind::Underscore
+            );
         if is_var {
             report_error(
                 self.here(),
@@ -296,10 +299,7 @@ impl<'a> Parser<'a> {
         }
         let begin = self.idx;
         let is_mutable = self.eat_keyword(Keyword::Mut);
-        let ident = match &*self.expect_ident() {
-            "_" => ignored_name(),
-            ident => ident.to_string(),
-        };
+        let ident = self.expect_variable_name(is_mutable);
         let name = &self.tokens[self.idx - 1..self.idx];
         self.check_variable_name(&ident, name);
         let order = self.variables.len();

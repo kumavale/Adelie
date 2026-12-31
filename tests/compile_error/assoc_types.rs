@@ -14,6 +14,24 @@ fn declaration() {
         "trait A { type T } fn main() {}",
         &["error[E0101]", "expected `;`", "test.ad:1:18\n"],
     );
+    // 型の後ろに、余分なものを書いた場合
+    for (source, position) in [
+        ("trait A { type T => i32; } fn main() {}", "test.ad:1:18\n"),
+        (
+            "trait A { type T; } impl A for i32 { type T = i32 string; } fn main() {}",
+            "test.ad:1:51\n",
+        ),
+        (
+            "trait A { type T; } impl A for i32 { type T = i32 != 5; } fn main() {}",
+            "test.ad:1:51\n",
+        ),
+        (
+            "trait A { type T; } impl A for i32 { type T = i32 } fn main() {}",
+            "test.ad:1:51\n",
+        ),
+    ] {
+        check(source, &["error[E0101]", "expected `;`", position, ONE]);
+    }
     check(
         "trait A { type T: Display; } fn main() {}",
         &[

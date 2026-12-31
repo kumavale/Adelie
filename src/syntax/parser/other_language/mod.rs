@@ -34,7 +34,7 @@ impl<'a> Parser<'a> {
     }
 
     /// `idx`番目のトークンと、その次のトークンの間に、空白がないか
-    fn is_joined(&self, idx: usize) -> bool {
+    pub(in crate::syntax::parser) fn is_joined(&self, idx: usize) -> bool {
         match self.tokens.get(idx..idx + 2) {
             Some([left, right]) => left.line == right.line && left.cur.end == right.cur.start,
             _ => false,

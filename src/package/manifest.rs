@@ -273,7 +273,7 @@ fn read_library(
         at.help("write a relative path separated by `/`, such as `../my_utils`");
         return None;
     }
-    let is_identifier = |part: &str| is_variable_name(part) && !matches!(part, "self" | "_");
+    let is_identifier = |part: &str| is_variable_name(part) && part != "self";
     let (message, example) = match name.text.split('.').next() {
         _ if !name.text.split('.').all(is_identifier) => (
             format!("`{}` cannot be used as a name in a program", name.text),

@@ -24,7 +24,6 @@ fn declaration() {
         ],
     );
     check_items("const maxSize: i32 = 1;", &["rename it to `MAX_SIZE`"]);
-    check_items("const _: i32 = 1;", &["must be in uppercase"]);
     check_items(
         "const A = 1;",
         &["the type of the constant is missing", "test.ad:1:9\n"],

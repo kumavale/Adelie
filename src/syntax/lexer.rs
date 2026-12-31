@@ -90,6 +90,7 @@ fn reserved_word(ident: &str) -> Option<TokenKind> {
         return Some(TokenKind::Keyword(*keyword));
     }
     Some(match ident {
+        "_" => TokenKind::Underscore,
         "f32" => TokenKind::Type(Primitive::Float(Float::F32)),
         "f64" => TokenKind::Type(Primitive::Float(Float::F64)),
         "bool" => TokenKind::Type(Primitive::Bool),

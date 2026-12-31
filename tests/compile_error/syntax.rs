@@ -194,3 +194,64 @@ fn missing_semicolon() {
         );
     }
 }
+
+/// `_`は、名前としては使えない
+#[test]
+fn underscore() {
+    for item in [
+        "struct _ {}",
+        "enum _ {}",
+        "trait _ {}",
+        "mod _ {}",
+        "fn _() {}",
+        "const _: i32 = 1;",
+        "type _ = i32;",
+        "fn f<_>() {}",
+        "struct A { _: i32 }",
+        "enum A { _ }",
+        "use std::_;",
+    ] {
+        let source = format!("fn main() {{}} {item}");
+        let at = format!("test.ad:1:{}\n", source.find('_').unwrap() + 1);
+        check(
+            &source,
+            &["error[E0101]", "found `_`", &at, "due to 1 previous error"],
+        );
+    }
+    for statement in [
+        "let x = _;",
+        "f(_);",
+        "_(1);",
+        "f(_ + 1);",
+        "println!(\"{_}\");",
+    ] {
+        check(
+            &format!("fn f(n: i32) {{}} fn main() {{ {statement} }}"),
+            &[
+                "expected an expression, found `_`",
+                "help: `_` can be used only in a pattern or a type",
+                "due to 1 previous error",
+            ],
+        );
+    }
+    check(
+        "fn main() { _ = 1; }",
+        &[
+            "expected an expression, found `_`",
+            "help: to ignore a value, write `let _ = ..`",
+            "test.ad:1:13\n",
+        ],
+    );
+    let message = "`mut` must be followed by the name of a variable";
+    for source in [
+        "fn main() { let mut _ = 1; }",
+        "fn main() { let (mut _, a) = (1, 2); println!(a); }",
+        "fn main() { f(1); } fn f(mut _: i32) {}",
+        "fn main() { let f = |mut _: i32| 1; println!(f(1)); }",
+    ] {
+        check(
+            source,
+            &["error[E0503]", message, "due to 1 previous error"],
+        );
+    }
+}

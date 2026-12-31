@@ -20,6 +20,7 @@ The changes that affect programs written in Adelie. Until 1.0.0, a new minor ver
 - Dividing an integer by the literal `0` is a compile error. An index of a `Vec` that is out of range throws `IndexOutOfRangeException` instead of `ArgumentOutOfRangeException` ([#300](https://github.com/kumavale/Adelie/pull/300))
 - A program whose first file is named `lib.ad` is a library ([#307](https://github.com/kumavale/Adelie/pull/307))
 - `dyn` is a keyword, so it cannot be used as a name ([#298](https://github.com/kumavale/Adelie/pull/298))
+- Some mistakes that were ignored are errors: a type or a function named `_`, a space between a number and its type as in `1 u8`, anything between the type and `;` in `type Item = i32;` of an `impl`, and an operator after a closure with a return type as in `|x| -> i32 { x } + 2`
 - Every error has a new number, such as `E0603` instead of `E0030` ([#309](https://github.com/kumavale/Adelie/pull/309))
 
 ### Added

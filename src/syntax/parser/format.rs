@@ -366,6 +366,7 @@ fn ends_operand(kind: &TokenKind) -> bool {
     matches!(
         kind,
         TokenKind::Identifier(_)
+            | TokenKind::Underscore
             | TokenKind::Literal(_)
             | TokenKind::Type(_)
             | TokenKind::Keyword(_)
