@@ -137,7 +137,7 @@ use crate::syntax::builder::{
 };
 use crate::syntax::keyword::Keyword;
 use crate::syntax::parser::Parser;
-use crate::syntax::token::{Delimiter, LiteralKind, TokenKind};
+use crate::syntax::token::{Delimiter, LiteralKind, Primitive, TokenKind};
 use crate::utils::similar;
 use std::rc::Rc;
 
@@ -779,7 +779,7 @@ impl<'a> Parser<'a> {
             }
             // `i32::f(..)`
             TokenKind::Type(ty) if self.check(TokenKind::PathSep) => self.parse_path_expr(Path {
-                base: Some(RRType::new(ty.clone())),
+                base: Some(RRType::new((*ty).into())),
                 ..self.path(vec![ty.to_string()])
             }),
             TokenKind::Keyword(Keyword::True) => new_bool_node(true, &self.tokens[begin..self.idx]),
@@ -1008,7 +1008,7 @@ impl<'a> Parser<'a> {
                 }
                 let suffix = Numeric::ALL
                     .into_iter()
-                    .find(|ty| self.eat(TokenKind::Type(Type::Numeric(*ty))));
+                    .find(|ty| self.eat(TokenKind::Type(Primitive::Numeric(*ty))));
                 new_num_node(
                     suffix.unwrap_or(Numeric::Integer),
                     *i,
@@ -1025,7 +1025,7 @@ impl<'a> Parser<'a> {
     fn eat_float_suffix(&mut self) -> Option<Float> {
         [Float::F32, Float::F64]
             .into_iter()
-            .find(|ty| self.eat(TokenKind::Type(Type::Float(ty.clone()))))
+            .find(|ty| self.eat(TokenKind::Type(Primitive::Float(*ty))))
     }
 
     /// 名前やパスで始まる式。`path`は、既に読んだ部分

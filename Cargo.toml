@@ -10,4 +10,13 @@ publish = false
 [lints.rust]
 unsafe_code = "forbid"
 
+# 全てのテストを、短い時間で実行するための設定。
+# コンパイラを何千回も起動するので、ビルドに時間がかかっても、最適化した方が速い。整数のオーバーフローなどは、`dev`と同じように調べる
+[profile.ci]
+inherits = "dev"
+debug = false
+incremental = false
+lto = "off"
+opt-level = 1
+
 [dependencies]

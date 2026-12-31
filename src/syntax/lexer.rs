@@ -1,10 +1,10 @@
 //! 字句解析
 
 use crate::error::{Code, Errors, Location, is_bidi_control, report_error};
-use crate::program::types::{Float, Numeric, Type};
+use crate::program::types::{Float, Numeric};
 use crate::source::SourceFile;
 use crate::syntax::keyword::{KEYWORDS, Keyword};
-use crate::syntax::token::{Delimiter, LiteralKind, Token, TokenKind};
+use crate::syntax::token::{Delimiter, LiteralKind, Primitive, Token, TokenKind};
 use std::cell::RefCell;
 use std::ops::Range;
 use std::rc::Rc;
@@ -84,17 +84,17 @@ pub fn is_variable_name(name: &str) -> bool {
 /// 識別子と同じ形をしているが、特別な意味を持つもの
 fn reserved_word(ident: &str) -> Option<TokenKind> {
     if let Some(ty) = Numeric::from_name(ident) {
-        return Some(TokenKind::Type(Type::Numeric(ty)));
+        return Some(TokenKind::Type(Primitive::Numeric(ty)));
     }
     if let Some((_, keyword)) = KEYWORDS.iter().find(|(name, _)| *name == ident) {
         return Some(TokenKind::Keyword(*keyword));
     }
     Some(match ident {
-        "f32" => TokenKind::Type(Type::Float(Float::F32)),
-        "f64" => TokenKind::Type(Type::Float(Float::F64)),
-        "bool" => TokenKind::Type(Type::Bool),
-        "char" => TokenKind::Type(Type::Char),
-        "string" => TokenKind::Type(Type::String),
+        "f32" => TokenKind::Type(Primitive::Float(Float::F32)),
+        "f64" => TokenKind::Type(Primitive::Float(Float::F64)),
+        "bool" => TokenKind::Type(Primitive::Bool),
+        "char" => TokenKind::Type(Primitive::Char),
+        "string" => TokenKind::Type(Primitive::String),
         _ => return None,
     })
 }
@@ -209,10 +209,15 @@ impl Lexer {
     /// 条件に合う文字が続く間、読む
     fn read_while(&mut self, is_matched: impl Fn(char) -> bool) -> String {
         let begin = self.idx;
+        self.skip_while(is_matched);
+        self.chars[begin..self.idx].iter().collect()
+    }
+
+    /// 条件に合う文字が続く間、読み飛ばす
+    fn skip_while(&mut self, is_matched: impl Fn(char) -> bool) {
         while self.peek(0).is_some_and(&is_matched) {
             self.bump();
         }
-        self.chars[begin..self.idx].iter().collect()
     }
 
     /// `begin`から、最後に読んだ文字までのトークン。複数行にまたがる場合は、最初の行の行末までになる
@@ -292,10 +297,10 @@ impl Lexer {
     // TODO: TokenKind::Comment
     fn skip_whitespace_and_comments(&mut self) {
         loop {
-            self.read_while(char::is_whitespace);
+            self.skip_while(char::is_whitespace);
             let begin = self.position;
             if self.eat("//") {
-                self.read_while(|c| c != '\n');
+                self.skip_while(|c| c != '\n');
             } else if self.eat("/*") {
                 // コメントの中のコメントの深さ
                 let mut depth = 1;
@@ -339,7 +344,7 @@ impl Lexer {
             (Some('0'), Some('o')) => 8,
             (Some('0'), Some('b')) => 2,
             (Some('0'), Some('X' | 'O' | 'B')) => {
-                self.read_while(is_ident_char);
+                self.skip_while(is_ident_char);
                 self.error(
                     begin,
                     Code::InvalidLiteral,
@@ -370,7 +375,7 @@ impl Lexer {
                 return TokenKind::Literal(LiteralKind::Float(num));
             }
         } else if self.peek(0).is_some_and(|c| c.is_ascii_digit()) {
-            self.read_while(is_ident_char);
+            self.skip_while(is_ident_char);
             self.error(
                 begin,
                 Code::InvalidLiteral,
@@ -631,7 +636,7 @@ impl Lexer {
             }
             '\r' | '\n' => {
                 // 行末の`\`は、改行と次の行の先頭の空白を無視する
-                self.read_while(|c| matches!(c, ' ' | '\t' | '\r' | '\n'));
+                self.skip_while(|c| matches!(c, ' ' | '\t' | '\r' | '\n'));
                 None
             }
             c => {

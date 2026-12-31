@@ -83,5 +83,10 @@ jobs:
           dotnet new classlib -o ilasm
           dotnet add ilasm package "runtime.$RID.Microsoft.NETCore.ILAsm" --version "$ILASM_VERSION"
 
-      - name: Test
-        run: cargo test --locked
+      # These do not start the compiler, so optimizing it would only take time
+      - name: Unit tests
+        run: cargo test --locked --bins
+
+      # These start the compiler thousands of times
+      - name: Integration tests
+        run: cargo test --locked --profile ci --test "*"

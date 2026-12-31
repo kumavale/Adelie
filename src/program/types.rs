@@ -912,7 +912,7 @@ pub enum Numeric {
     U64,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Float {
     F,
     F32,
@@ -1346,7 +1346,7 @@ impl Numeric {
 }
 
 impl Float {
-    pub fn to_ilstr(&self) -> String {
+    pub fn to_ilstr(self) -> String {
         match self {
             Float::F32 => "float32".to_string(),
             Float::F64 => "float64".to_string(),
