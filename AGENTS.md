@@ -7,7 +7,9 @@ Adelie is a statically typed language with a Rust-like syntax that runs on .NET.
 ```sh
 cargo fmt
 cargo clippy --locked --all-targets -- -D warnings
-cargo test --locked
+
+# Run all of the tests. They start the compiler thousands of times, so it is faster to optimize it with the profile `ci`
+cargo test --locked --profile ci
 
 # Run only some of the tests: `for_loop.ad`, and the tests of compile errors whose names contain `closure`
 cargo test --test e2e for_loop
