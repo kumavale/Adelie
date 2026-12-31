@@ -225,12 +225,12 @@ msgid "[Traits](syntax/trait.md)"
 msgstr "[トレイト](syntax/trait.md)"
 
 #: src/introduction.md
-msgid "Lifetimes"
-msgstr "ライフタイム"
+msgid "[Ownership and references](syntax/ownership.md) that are checked at compile time"
+msgstr "コンパイル時に検査する[所有権と参照](syntax/ownership.md)"
 
 #: src/introduction.md
-msgid "Ownership (the use of moved values is [checked](syntax/ownership.md))"
-msgstr "所有権 (移動した値の使用は[検査します](syntax/ownership.md))"
+msgid "[Cleaning up](syntax/standard-trait.md#drop) the values that are not used anymore, such as files"
+msgstr "ファイルなど、使わなくなった値の自動的な[後片付け](syntax/standard-trait.md#drop)"
 
 #: src/introduction.md
 msgid "[Pattern matching](syntax/pattern.md)"
@@ -243,10 +243,6 @@ msgstr "[値がない場合とエラーの処理](syntax/option-result.md)"
 #: src/introduction.md
 msgid "Comparison with the languages that influenced it"
 msgstr "影響を受けた言語との比較"
-
-#: src/introduction.md
-msgid "The features marked with 🚧 are still being developed."
-msgstr "🚧の付いた機能は、まだ開発中です。"
 
 #: src/introduction.md
 #: src/syntax/data-types.md
@@ -336,12 +332,12 @@ msgid "**Ownership**"
 msgstr "**所有権**"
 
 #: src/introduction.md
-msgid "🚧"
-msgstr "🚧"
+msgid "**Thread safety**"
+msgstr "**スレッド安全**"
 
 #: src/introduction.md
-msgid "**Lifetimes**"
-msgstr "**ライフタイム**"
+msgid "**Borrow checking**"
+msgstr "**借用の検査**"
 
 #: src/introduction.md
 msgid "**Pattern matching**"

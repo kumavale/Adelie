@@ -9,22 +9,20 @@ The basic syntax is similar to Rust, so it is easy to write for Rustaceans[^1].
 
 ## Features
 
-- [x] Strong data types
-- [x] Variables that are immutable by default
-- [x] [Type inference](syntax/type-inference.md)
-- [x] [Closures](syntax/closure.md)
-- [x] [Modules](syntax/module.md)
-- [x] [Using .NET libraries](syntax/dotnet-library.md)
-- [x] [Generics](syntax/generics.md)
-- [x] [Traits](syntax/trait.md)
-- [ ] Lifetimes
-- [ ] Ownership (the use of moved values is [checked](syntax/ownership.md))
-- [x] [Pattern matching](syntax/pattern.md)
-- [x] [Handling missing values and errors](syntax/option-result.md)
+- Strong data types
+- Variables that are immutable by default
+- [Type inference](syntax/type-inference.md)
+- [Closures](syntax/closure.md)
+- [Modules](syntax/module.md)
+- [Using .NET libraries](syntax/dotnet-library.md)
+- [Generics](syntax/generics.md)
+- [Traits](syntax/trait.md)
+- [Ownership and references](syntax/ownership.md) that are checked at compile time
+- [Cleaning up](syntax/standard-trait.md#drop) the values that are not used anymore, such as files
+- [Pattern matching](syntax/pattern.md)
+- [Handling missing values and errors](syntax/option-result.md)
 
 ## Comparison with the languages that influenced it
-
-The features marked with 🚧 are still being developed.
 
 |                              | Adelie         | Rust           | C#             |
 | :--------------------------- | :------------- | :------------- | :------------- |
@@ -39,9 +37,10 @@ The features marked with 🚧 are still being developed.
 | **Class inheritance**        |                |                | ✅              |
 | **Variadic functions**       | ✅              |                | ✅              |
 | **Named arguments**          | ✅              |                | ✅              |
-| **Memory safety**            | ✅              | ✅              |                |
-| **Ownership**                | 🚧              | ✅              |                |
-| **Lifetimes**                | 🚧              | ✅              |                |
+| **Memory safety**            | ✅              | ✅              | ✅              |
+| **Thread safety**            | ✅              | ✅              |                |
+| **Ownership**                | ✅              | ✅              |                |
+| **Borrow checking**          | ✅              | ✅              |                |
 | **Pattern matching**         | ✅              | ✅              | ✅              |
 
 [^1]: Rustacean: a person who writes Rust
