@@ -66,7 +66,7 @@ fn declaration() {
     );
     check_items(
         "static A: i32 = 1;",
-        &["error[E0101]", "help: use `const` for a constant"],
+        &["error[E0105]", "help: use `const` for a constant"],
     );
     check_items(
         "trait T { const A: i32 = 1; }",

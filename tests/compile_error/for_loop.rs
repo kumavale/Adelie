@@ -463,7 +463,10 @@ fn syntax() {
     );
     check_main(
         "for (i in 0..<3) {}",
-        &["error[E0101]", "expected `)`, found `in`"],
+        &[
+            "error[E0105]",
+            "the values after `for` are not written in parentheses",
+        ],
     );
     check_main("for i in 0..<3 { 7 }", &["error[E0301]", "test.ad:2:18\n"]);
     check_main(

@@ -448,6 +448,7 @@ impl Lexer {
                     Code::InvalidLiteral,
                     "character literal must contain exactly one character",
                 );
+                self.suggest_string();
                 ' '
             }
             None => {
@@ -456,10 +457,16 @@ impl Lexer {
                     Code::UnclosedDelimiter,
                     "unterminated character literal",
                 );
+                self.suggest_string();
                 ' '
             }
         };
         TokenKind::Literal(LiteralKind::Char(c))
+    }
+
+    /// 文字列を`'`で囲む言語もあるので、最後に報告した文字のエラーに、文字列の書き方を加える
+    fn suggest_string(&self) {
+        Location::new(&self.errors, &[]).help("write a string with `\"`: `\"abc\"`");
     }
 
     /// `b'a'`

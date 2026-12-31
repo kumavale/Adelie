@@ -362,6 +362,7 @@ impl<'a> Parser<'a> {
         let mut value: i64 = 0;
         // `= 1`のように、値を指定した場所
         let mut explicit = None;
+        let mut has_semi = false;
         while !self.eat_close(Delimiter::Brace) {
             let attr_idx = self.idx;
             let is_default = self.eat(TokenKind::Pound) && self.parse_default_attr();
@@ -476,9 +477,7 @@ impl<'a> Parser<'a> {
             ed.fields.push(EnumObject::new(ident, value));
             value += 1;
 
-            if !self.eat(TokenKind::Comma) && !self.check(TokenKind::CloseDelim(Delimiter::Brace)) {
-                expected_comma_or(self.here(), TokenKind::CloseDelim(Delimiter::Brace));
-            }
+            self.expect_field_separator(&mut has_semi);
         }
         self.type_params.clear();
         self.reject_assoc_types("an enum");
@@ -570,6 +569,7 @@ impl<'a> Parser<'a> {
             self.parse_newtype(&mut cl);
         }
         let (first_impl, first_type) = (self.impls.len(), self.named_types.len());
+        let mut has_semi = false;
         while has_names && !self.eat_close(Delimiter::Brace) {
             if self.eat_keyword(Keyword::Class) {
                 // nested class
@@ -594,6 +594,9 @@ impl<'a> Parser<'a> {
                 self.eat(TokenKind::Comma);
             } else {
                 // field
+                if self.eat_other_field(&cl.name) {
+                    continue;
+                }
                 let vis = self.parse_visibility();
                 let ident = self.expect_ident();
                 if ident.is_empty() {
@@ -618,11 +621,8 @@ impl<'a> Parser<'a> {
                     obj.vis = vis;
                     cl.field.push(Rc::new(RefCell::new(obj)));
                 }
-                if !self.eat(TokenKind::Comma)
-                    && !self.check(TokenKind::CloseDelim(Delimiter::Brace))
-                {
-                    expected_comma_or(self.here(), TokenKind::CloseDelim(Delimiter::Brace));
-                }
+                self.reject_field_value();
+                self.expect_field_separator(&mut has_semi);
             }
         }
         self.qualify_nested(&cl, first_impl, first_type);

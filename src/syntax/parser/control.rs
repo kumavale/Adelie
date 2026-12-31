@@ -153,6 +153,9 @@ impl<'a> Parser<'a> {
 
     /// `else`の後ろのブロックか`if`
     fn parse_else(&mut self) -> Option<Node<'a>> {
+        if self.eat_else_if_word() {
+            return Some(self.nested(Self::parse_if_expr));
+        }
         self.eat_keyword(Keyword::Else).then(|| {
             if self.eat_keyword(Keyword::If) {
                 self.nested(Self::parse_if_expr)
@@ -164,7 +167,11 @@ impl<'a> Parser<'a> {
 
     /// `{`から始まるブロック
     pub(super) fn parse_braces(&mut self) -> Node<'a> {
+        let is_colon = self.check(TokenKind::Colon);
         self.expect(TokenKind::OpenDelim(Delimiter::Brace));
+        if is_colon {
+            self.prev().help("write the block in `{ }`");
+        }
         self.parse_block_expr()
     }
 
@@ -279,6 +286,9 @@ impl<'a> Parser<'a> {
 
     /// `for`より後ろ
     fn parse_iterator_loop_expr(&mut self, label: Option<&'a str>) -> Node<'a> {
+        if self.eat_other_for() {
+            return new_empty_node();
+        }
         let begin = self.idx - 1;
         let parsed = self.parse_binding(TokenKind::Keyword(Keyword::In), |this| {
             this.parse_loop_cond(label, Self::parse_cond)

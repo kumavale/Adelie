@@ -32,6 +32,50 @@ const OTHER_TYPES: &[(&[&str], &str)] = &[
     (&["List"], "Vec"),
 ];
 
+/// 他の言語の関数の名前と、代わりの書き方
+const OTHER_FUNCTIONS: &[(&[&str], &str)] = &[
+    (
+        &["len", "length", "strlen", "sizeof"],
+        "call the method of the value: `x.len()`",
+    ),
+    (
+        &["str", "repr"],
+        "write `x.to_string()`, or `format!(\"{x:?}\")` for any type",
+    ),
+    (
+        &["int"],
+        "write `x as i32` for a number, or `x.parse::<i32>()` for a string",
+    ),
+    (
+        &["float", "double"],
+        "write `x as f64` for a number, or `x.parse::<f64>()` for a string",
+    ),
+    (
+        &["printf", "puts", "echo"],
+        "use `println!(..)` to print a line",
+    ),
+    (
+        &["range"],
+        "write `0..<n` for a range, or import `std::random::range` for a random number",
+    ),
+    (&["input", "gets", "scanf"], "use `read_line!()`"),
+];
+
+/// 他の言語の関数`name`の代わりの書き方
+fn other_function(name: &str) -> Option<String> {
+    // 数値のメソッドと同じ名前のもの
+    let args = match name {
+        "abs" | "ceil" | "floor" | "round" | "sqrt" => Some(""),
+        "max" | "min" | "pow" => Some("y"),
+        _ => None,
+    };
+    if let Some(args) = args {
+        return Some(format!("call the method of the value: `x.{name}({args})`"));
+    }
+    let (_, help) = (OTHER_FUNCTIONS.iter()).find(|(names, _)| names.contains(&name))?;
+    Some(help.to_string())
+}
+
 /// 似ている名前を探す回数の上限。全ての名前と比べるので、誤りがとても多いプログラムでは、時間がかかりすぎる
 const MAX_SEARCHES: usize = 100;
 
@@ -39,18 +83,23 @@ const BUILTIN_TYPES: [&str; 13] = [
     "i8", "i16", "i32", "i64", "u8", "u16", "u32", "u64", "f32", "f64", "bool", "char", "string",
 ];
 
+/// 他の言語の型の名前と、同じ意味の型
+pub fn other_type(name: &str) -> Option<&'static str> {
+    let mut types = OTHER_TYPES.iter();
+    let (_, ty) = types.find(|(names, _)| names.contains(&name))?;
+    Some(ty)
+}
+
 /// 他の言語の型の名前から始まる`segments`の代わりに使う型
 pub(super) fn suggest_type(segments: &[String]) -> Option<String> {
     let name = segments[0].as_str();
-    let (_, ty) = OTHER_TYPES
-        .iter()
-        .find(|(names, _)| names.contains(&name))?;
+    let ty = other_type(name)?;
     if let [_, function] = segments {
         // .NETの関数の名前は、大文字から始まる
         if !function.starts_with(|c: char| c.is_ascii_lowercase()) {
             return None;
         }
-        if *ty == "string" && matches!(function.as_str(), "from" | "new") {
+        if ty == "string" && matches!(function.as_str(), "from" | "new") {
             return Some("write only the literal: the type of `\"a\"` is `string`".to_string());
         }
     }
@@ -407,6 +456,14 @@ impl<'a> Program<'a> {
         }
         if matches!(name, "True" | "False") {
             return Some(format!("write `{}`", name.to_lowercase()));
+        }
+        if usage == NameUse::Call
+            && let Some(help) = other_function(name)
+        {
+            return Some(help);
+        }
+        if matches!(name, "console" | "Console") {
+            return Some("use `println!(..)` to print a line".to_string());
         }
         let tables = self.symbol_tables.borrow();
         let receiver = (tables.iter().rev()).find_map(|table| {

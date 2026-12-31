@@ -14,7 +14,7 @@
 //!   | `pub` `(` ( `crate` | `self` | `super` | `in` SimplePath ) `)`
 //! ```
 
-use crate::error::{Code, Location, expected, expected_token, report_error};
+use crate::error::{Code, Location, expected_token, report_error};
 use crate::program::class::ClassKind;
 use crate::program::krate::crate_root;
 use crate::program::namespace::{Visibility, enclosing_module};
@@ -48,6 +48,9 @@ impl<'a> Parser<'a> {
             }
             if self.is_std_item_attr("hidden") {
                 self.parse_std_attr();
+            }
+            if self.eat_hash_comment() {
+                return None;
             }
             let mut attrs = vec![];
             while self.eat(TokenKind::Pound) {
@@ -127,10 +130,7 @@ impl<'a> Parser<'a> {
                 || !attrs.is_empty()
                 || !self.is_eof() && !self.check(TokenKind::CloseDelim(Delimiter::Brace))
             {
-                expected(self.here(), "an item");
-                if matches!(self.token_kind(), TokenKind::Identifier(name) if name == "static") {
-                    self.here().help("use `const` for a constant, or pass the value to the functions that need it");
-                }
+                self.report_not_item();
             }
             return None;
         };
@@ -442,7 +442,7 @@ impl<'a> Parser<'a> {
     }
 
     /// 括弧の外にある、次の`;`か`{ .. }`の後まで読み飛ばす
-    fn skip_item(&mut self) {
+    pub(super) fn skip_item(&mut self) {
         let mut depth = 0;
         while !self.is_eof() {
             let kind = self.token_kind();

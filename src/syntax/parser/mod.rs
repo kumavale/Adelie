@@ -11,6 +11,7 @@ mod format;
 mod function;
 mod generics;
 mod item;
+mod other_language;
 mod pattern;
 mod register;
 mod scope;

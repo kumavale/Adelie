@@ -163,6 +163,7 @@ e2e_tests! {
     vec_method,
     #[cfg_attr(not(windows), ignore = "Windows Forms is only available on Windows")]
     windows_forms,
+    word_names,
 }
 
 /// `box`などの予約語は`r#box`と書く必要があるので、`r#`を取り除く

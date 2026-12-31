@@ -209,18 +209,26 @@ impl<'a> Parser<'a> {
         } else if self.is_unsupported_item() {
             self.skip_unsupported_item();
             new_empty_node()
+        } else if self.eat_other_stmt() {
+            new_empty_node()
         } else {
             // ブロックで終わる式は、`.`か`?`が続かなければ、そこで文が終わる。後ろの`-1`などは、次の文になる
             let err_count = self.errors.borrow().err_count();
+            let is_decrement = self.is_prefix_decrement();
             let block = self.parse_leading_block();
             let is_block = block.is_some();
             let node = block.unwrap_or_else(|| self.parse_expr());
             if self.eat(TokenKind::Semi) {
+                if is_decrement {
+                    self.report_prefix_decrement(begin);
+                }
                 return new_semi_node(node, &self.tokens[begin..self.idx]);
             }
             if !is_block
                 && !self.check(TokenKind::CloseDelim(Delimiter::Brace))
                 && self.errors.borrow().err_count() == err_count
+                && !self
+                    .eat_other_tuple("to assign to multiple variables, write `(a, b) = (b, a);`")
             {
                 expected_token(self.here(), TokenKind::Semi);
             }
@@ -283,6 +291,9 @@ impl<'a> Parser<'a> {
         if self.is_destructuring() {
             return self.parse_let_pattern();
         }
+        if self.report_type_before_name("a variable") {
+            self.bump();
+        }
         let begin = self.idx;
         let is_mutable = self.eat_keyword(Keyword::Mut);
         let ident = match &*self.expect_ident() {
@@ -295,7 +306,7 @@ impl<'a> Parser<'a> {
         let ty = self.parse_let_type();
         let token = &self.tokens[begin..self.idx];
         // 初期値の中では、まだこの変数を使えない
-        let init = self.eat(TokenKind::Assign).then(|| self.parse_expr());
+        let init = (self.eat(TokenKind::Assign)).then(|| self.parse_value());
         if init.is_some() && self.check(TokenKind::Keyword(Keyword::Else)) {
             report_error(
                 self.here(),
@@ -309,7 +320,9 @@ impl<'a> Parser<'a> {
         }
         let obj = self.declare_local(ident, ty, is_mutable);
         self.name_variable(order, &obj, name, false);
-        self.expect(TokenKind::Semi);
+        if !self.eat_other_tuple("to declare multiple variables, write `let (x, y) = (1, 2);`") {
+            self.expect(TokenKind::Semi);
+        }
         new_let_node(obj, init, token)
     }
 

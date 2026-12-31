@@ -342,5 +342,5 @@ fn try_operator() {
         "mod m { pub enum Option { None } pub fn f() -> Option { Option::None?; Option::None } } fn main() {}",
         &["of the standard library, but this is `Option`"],
     );
-    check_main("let a = 1 ? 2 : 3;", &["error[E0101]"]);
+    check_main("let a = 1 ? 2 : 3;", &["there is no `? :` operator"]);
 }

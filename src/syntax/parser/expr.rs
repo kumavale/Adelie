@@ -285,6 +285,9 @@ impl<'a> Parser<'a> {
         let begin = self.idx;
         let mut node = self.parse_cast();
         loop {
+            if self.eat_postfix_operator() || self.eat_other_binary() {
+                continue;
+            }
             let (operator, len) = self.peek_operator();
             // 優先順位が大きいほど、先に結び付く
             let (kind, precedence) = match operator {
@@ -310,6 +313,7 @@ impl<'a> Parser<'a> {
                 return node;
             }
             self.idx += len;
+            self.eat_strict_equality();
             let rhs = self.nested(|this| this.parse_binary_op(precedence + 1));
             self.grow();
             node = new_binary_op_node(kind, node, rhs, &self.tokens[begin..self.idx]);
@@ -331,6 +335,9 @@ impl<'a> Parser<'a> {
     }
 
     fn parse_unary(&mut self) -> Node<'a> {
+        if self.eat_prefix_operator() {
+            return self.nested(Self::parse_unary);
+        }
         let begin = self.idx;
         let kind = match self.token_kind() {
             TokenKind::Minus => UnaryOpKind::Neg,
@@ -383,7 +390,7 @@ impl<'a> Parser<'a> {
             // 字句解析では、`.ctor`は1つのトークンになる
             let is_ctor = self.eat_keyword(Keyword::Ctor);
             let name_idx = begin + !is_ctor as usize;
-            node = if is_ctor || self.eat(TokenKind::Dot) {
+            node = if is_ctor || self.eat(TokenKind::Dot) || self.eat_member_arrow() {
                 let ident = if is_ctor {
                     "ctor".to_string()
                 } else {
@@ -427,6 +434,8 @@ impl<'a> Parser<'a> {
                     _ => None,
                 };
                 new_call_value_node(node, path, args, &self.tokens[term..self.idx])
+            } else if let Some(node) = self.parse_other_question() {
+                return node;
             } else if self.eat(TokenKind::Question) {
                 new_try_node(
                     node,
@@ -493,7 +502,7 @@ impl<'a> Parser<'a> {
             let mut args = Args::default();
             while !this.eat_close(delim) {
                 let mut name = this.parse_arg_name();
-                let mut value = this.parse_expr();
+                let mut value = this.parse_value();
                 if name.is_none() {
                     (name, value) = this.check_assigned_arg(value);
                 }
@@ -674,6 +683,9 @@ impl<'a> Parser<'a> {
     fn parse_parentheses(&mut self) -> Node<'a> {
         let begin = self.idx - 1;
         let delim = Delimiter::Parenthesis;
+        if self.eat_other_cast() {
+            return self.nested(Self::parse_unary);
+        }
         self.with_struct_expr(true, |this| {
             let first = this.parse_expr();
             if !this.check(TokenKind::Comma) {
@@ -699,6 +711,7 @@ impl<'a> Parser<'a> {
             self.height = self.height.max(block.height);
             return block.node;
         }
+        self.eat_format_prefix();
         let begin = self.idx;
         if self.eat_unit() {
             return new_unit_node(&self.tokens[begin..self.idx]);
@@ -728,6 +741,9 @@ impl<'a> Parser<'a> {
                 self.parse_expr_with_block().unwrap()
             }
             TokenKind::Literal(lit) => self.parse_lit(lit),
+            TokenKind::Identifier(_) if self.check(TokenKind::Not) && self.eat_null_forgiving() => {
+                new_empty_node()
+            }
             TokenKind::Identifier(name) if self.check(TokenKind::Not) => {
                 self.parse_macro_call(name)
             }
@@ -1037,7 +1053,7 @@ impl<'a> Parser<'a> {
         } else if self.eat(TokenKind::OpenDelim(Delimiter::Parenthesis)) {
             // function
             let args = self.parse_args();
-            if self.allow_struct_expr && self.is_struct_body() {
+            if self.allow_struct_expr && self.is_struct_body(self.idx) {
                 self.bump();
                 return self.parse_struct_expr(path, Some(args), begin, path_end);
             }
@@ -1047,16 +1063,16 @@ impl<'a> Parser<'a> {
         }
     }
 
-    /// 次にあるのが、文のブロックではなく、`{ x: 1 }`のような、名前と値の並びか
-    fn is_struct_body(&self) -> bool {
-        let kind = |offset: usize| self.tokens.get(self.idx + offset).map(|token| &token.kind);
+    /// `idx`番目から始まるのが、文のブロックではなく、`{ x: 1 }`のような、名前と値の並びか
+    pub(super) fn is_struct_body(&self, idx: usize) -> bool {
+        let kind = |offset: usize| self.tokens.get(idx + offset).map(|token| &token.kind);
         let is_name_end = |kind: Option<&TokenKind>| {
             matches!(
                 kind,
                 Some(TokenKind::Colon | TokenKind::Comma | TokenKind::CloseDelim(Delimiter::Brace))
             )
         };
-        self.check(TokenKind::OpenDelim(Delimiter::Brace))
+        kind(0) == Some(&TokenKind::OpenDelim(Delimiter::Brace))
             && match kind(1) {
                 Some(TokenKind::CloseDelim(Delimiter::Brace) | TokenKind::DotDot) => true,
                 Some(TokenKind::Identifier(_)) => is_name_end(kind(2)),

@@ -42,6 +42,7 @@ mod module_file;
 mod newtype;
 mod operators;
 mod option;
+mod other_language;
 mod parse;
 mod pattern;
 mod position;
