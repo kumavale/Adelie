@@ -226,7 +226,11 @@ impl<'a> Parser<'a> {
         let kind = self.eat(TokenKind::And).then(|| self.parse_ref_kind());
         // 参照の場合の`mut`は、変数ではなく、参照の種類を表す
         let is_mutable = kind.is_none() && self.eat_keyword(Keyword::Mut);
-        if !self.eat_keyword(Keyword::SelfLower) {
+        // `self::A(x): self::A`は、普通の仮引数になる
+        let is_path = self.tokens[self.idx + 1..]
+            .first()
+            .is_some_and(|token| token.kind == TokenKind::PathSep);
+        if is_path || !self.eat_keyword(Keyword::SelfLower) {
             self.idx = begin;
             return None;
         }

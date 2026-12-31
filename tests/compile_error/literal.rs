@@ -117,6 +117,13 @@ fn unterminated_char() {
         "fn main() {\n    let c = 'a;\n}\n",
         &["unterminated character literal", "test.ad:2:13\n"],
     );
+    // 文字列とは違い、行末の`\`で次の行へ続けることはできない
+    for line_end in ["\n", "\r\n"] {
+        check(
+            &format!("fn main() {{ let c = '\\{line_end}a'; }}"),
+            &["unterminated character literal", "test.ad:1:21\n"],
+        );
+    }
 }
 
 #[test]

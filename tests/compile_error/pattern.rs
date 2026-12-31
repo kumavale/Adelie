@@ -673,3 +673,54 @@ fn matches() {
         &["error[E0201]: cannot find value `n`", "test.ad:1:69\n"],
     );
 }
+
+/// パターンに使えない値
+#[test]
+fn invalid_values() {
+    for value in ["true", "'a'", "b'a'", "N"] {
+        check(
+            &format!("const N: i32 = 1; fn main() {{ match 1 {{ -{value} => {{}} _ => {{}} }} }}"),
+            &[
+                "error[E0101]: `-` must be followed by a number in a pattern",
+                "test.ad:1:41\n",
+                "due to 1 previous error",
+            ],
+        );
+    }
+    for range in ["..<true", "false..", "1..<=true"] {
+        check_main(
+            &format!("match 1 {{ {range} => {{}} _ => {{}} }}"),
+            &["error[E0503]: only numbers and characters can be used in a range"],
+        );
+    }
+    check_main(
+        "match 1 { self => {} }",
+        &["error[E0101]: expected a pattern, found `self`"],
+    );
+    check_main(
+        "match 1 { self::super => {} _ => {} }",
+        &["error[E0101]: expected `::`, found `=>`"],
+    );
+}
+
+/// `let`の後ろの、負の数と範囲
+#[test]
+fn values_in_let() {
+    for (pattern, missing) in [
+        ("-1", "`..<=-2` and `0..`"),
+        ("1..", "`..<=0`"),
+        ("..<=N", "`2..`"),
+        ("N..<2", "`..<=0` and `2..`"),
+    ] {
+        check(
+            &format!("const N: i32 = 1; fn main() {{ let {pattern} = 1; }}"),
+            &[
+                &format!(
+                    "error[E0501]: the pattern of `let` must match all of the values, but {missing}"
+                ),
+                "test.ad:1:35\n",
+                "due to 1 previous error",
+            ],
+        );
+    }
+}

@@ -266,6 +266,13 @@ impl<'a> Parser<'a> {
         if !self.eat_keyword(Keyword::Where) {
             return bounds;
         }
+        if self.is_foreign {
+            report_error(
+                self.prev(),
+                Code::InvalidExtern,
+                "`where` is not allowed in `extern` blocks",
+            );
+        }
         while !matches!(
             self.token_kind(),
             TokenKind::OpenDelim(Delimiter::Brace) | TokenKind::Semi | TokenKind::Eof

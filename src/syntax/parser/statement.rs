@@ -432,7 +432,13 @@ impl<'a> Parser<'a> {
         let begin = self.idx - 1;
         let keyword = &self.tokens[begin].kind;
         let is_break = *keyword == TokenKind::Keyword(Keyword::Break);
-        let label = if let TokenKind::Label(name) = self.token_kind() {
+        // `break 'a: loop { .. }`の`'a`は、後ろの繰り返しのラベルになる
+        let is_target = self.tokens[self.idx + 1..]
+            .first()
+            .is_some_and(|token| token.kind != TokenKind::Colon);
+        let label = if let TokenKind::Label(name) = self.token_kind()
+            && is_target
+        {
             self.bump();
             Some(name.as_str())
         } else {

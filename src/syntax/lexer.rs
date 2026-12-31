@@ -561,7 +561,10 @@ impl Lexer {
         let mut s = String::new();
         self.bump();
         loop {
-            if quote == '\'' && self.peek(0) == Some('\n') {
+            // 文字は、行の途中で終わる。行末の`\`も使えない
+            let is_escaped = self.peek(0) == Some('\\');
+            let is_line_end = matches!(self.peek(usize::from(is_escaped)), Some('\r' | '\n'));
+            if quote == '\'' && is_line_end {
                 return None;
             }
             let begin = self.position;

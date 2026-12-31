@@ -236,7 +236,22 @@ fn operators() {
     assert_eq!(path.names.join("/"), "usr/bin/env");
 }
 
+trait ToValue<T> {
+    fn to_value(&self) -> T;
+}
+
+/// `;`のある型
+impl ToValue<[i32; 2]> for Vector {
+    fn to_value(&self) -> [i32; 2] { [self.x as i32, self.y as i32] }
+}
+
+fn array_arguments() {
+    let items: [i32; 2] = (Vector { x: 1.0, y: 2.0 }).to_value();
+    assert_eq!([1, 2], items);
+}
+
 fn main() {
+    array_arguments();
     convert();
     defaults();
     associated_types();

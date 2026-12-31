@@ -196,13 +196,6 @@ impl<'a> Parser<'a> {
         }
     }
 
-    /// `begin`から始まる、`||`より優先順位の高い式`node`から続く式
-    pub(super) fn parse_expr_rest(&mut self, begin: usize, node: Node<'a>) -> Node<'a> {
-        let node = self.parse_logical_or_rest(begin, node);
-        let node = self.parse_range_rest(begin, node);
-        self.parse_assign_rest(begin, node)
-    }
-
     /// `begin..<end`か`begin..<=end`。それ以外の場合は、`||`より優先順位の高い式
     pub(super) fn parse_range(&mut self) -> Node<'a> {
         let begin_idx = self.idx;
@@ -251,7 +244,7 @@ impl<'a> Parser<'a> {
     }
 
     /// `node`の後ろの`||`
-    fn parse_logical_or_rest(&mut self, begin: usize, mut node: Node<'a>) -> Node<'a> {
+    pub(super) fn parse_logical_or_rest(&mut self, begin: usize, mut node: Node<'a>) -> Node<'a> {
         while self.eat(TokenKind::OrOr) {
             let rhs = self.nested(Self::parse_logical_and);
             self.grow();

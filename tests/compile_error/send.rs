@@ -22,6 +22,17 @@ fn check_one(stmts: &str, expects: &[&str]) {
     assert_eq!(count, 1, "{errors}");
 }
 
+/// `+ Send`は、括弧の外側には書けない
+#[test]
+fn send_after_brackets() {
+    for ty in ["(fn()) + Send", "(dyn Show) + Send"] {
+        check(
+            &format!("trait Show {{}} fn f(x: {ty}) {{}} fn main() {{}}"),
+            &["error[E0101]: expected `,` or `)`, found `+`"],
+        );
+    }
+}
+
 #[test]
 fn changes_in_thread() {
     let changes = "the closure changes `count`, but it runs on another thread";

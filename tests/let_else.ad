@@ -3,6 +3,8 @@
 struct Point { x: i32, y: i32 }
 
 struct Noisy { n: i32 }
+
+const LIMIT: i32 = 10;
 impl Drop for Noisy { fn drop(&mut self) { println!("drop {}", self.n); } }
 
 fn half(n: Option<i32>) -> i32 {
@@ -88,6 +90,24 @@ fn main() {
         1
     };
     assert_eq!((1, 0), (get(true), get(false)));
+    // 負の数、範囲、定数
+    let is_minus = |n: i32| {
+        let -1 = n else { return false; };
+        true
+    };
+    assert_eq!((true, false), (is_minus(-1), is_minus(1)));
+    let size = |n: i32| {
+        let ..<LIMIT = n else {
+            let LIMIT..<=20 = n else {
+                let i32::MAX = n else { return "large"; };
+                return "max";
+            };
+            return "medium";
+        };
+        "small"
+    };
+    assert_eq!(("small", "medium"), (size(9), size(10)));
+    assert_eq!(("large", "max"), (size(21), size(i32::MAX)));
     let Some(items) = items else { return; };
     let Point { x: 1, y } = (Point { x: 1, y: items.len() }) else { return; };
     assert_eq!(1, y);

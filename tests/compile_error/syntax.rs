@@ -34,6 +34,48 @@ fn invalid_left_side() {
     check(&nested, &[message]);
 }
 
+/// 代入先を分ける時に、代入できない式も読む
+#[test]
+fn invalid_targets() {
+    for (target, column) in [("[0; 3]", 28), ("(a, 2)", 32), ("[a, a + 1]", 32)] {
+        check(
+            &format!("fn main() {{ let mut a = 1; {target} = (1, 2); }}"),
+            &[
+                "error[E0317]: invalid left-hand side of assignment",
+                &format!("test.ad:1:{column}\n"),
+                "due to 1 previous error",
+            ],
+        );
+    }
+}
+
+/// 条件には、代入と範囲とクロージャは書けない
+#[test]
+fn conditions() {
+    for keyword in ["if", "while"] {
+        for (rest, found) in [
+            ("x = 2", "`=`\n"),
+            ("x += 2", "`+=`\n"),
+            ("x >>= 2", "`>>=`\n"),
+            ("x..<2", "`..<`\n"),
+            ("true && x = 2", "`=`\n"),
+        ] {
+            let source = format!("fn main() {{ let mut x = 1; {keyword} {rest} {{ }} }}");
+            check(
+                &source,
+                &[
+                    &format!("error[E0101]: expected `{{`, found {found}"),
+                    "due to 1 previous error",
+                ],
+            );
+        }
+    }
+    check(
+        "fn main() { if || true { } }",
+        &["error[E0101]: expected an expression, found `||`"],
+    );
+}
+
 #[test]
 fn deep_nesting() {
     let nest = |before: &str, center: &str, after: &str| {

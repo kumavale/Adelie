@@ -528,21 +528,29 @@ impl<'a> Parser<'a> {
             }
     }
 
+    /// `impl Trait for Type`の、`Trait`の前か
+    fn has_trait_name(&self) -> bool {
+        let mut depth = 0;
+        for token in &self.tokens[self.idx..] {
+            match token.kind {
+                TokenKind::Keyword(Keyword::For) if depth == 0 => return true,
+                TokenKind::OpenDelim(Delimiter::Brace) | TokenKind::Semi if depth == 0 => {
+                    return false;
+                }
+                // `Trait<[i32; 3]>`の`;`では終わらない
+                TokenKind::OpenDelim(_) => depth += 1,
+                TokenKind::CloseDelim(_) => depth -= 1,
+                _ => (),
+            }
+        }
+        false
+    }
+
     pub(super) fn parse_item_impl(&mut self) {
         let first_type = self.named_types.len();
         let extends_elements = self.extends_elements();
         let (generics, mut bounds) = self.parse_generic_params(extends_elements, vec![]);
-        let is_end = |token: &&Token| {
-            matches!(
-                token.kind,
-                TokenKind::OpenDelim(Delimiter::Brace) | TokenKind::Semi
-            )
-        };
-        if self.tokens[self.idx..]
-            .iter()
-            .take_while(|token| !is_end(token))
-            .any(|token| token.kind == TokenKind::Keyword(Keyword::For))
-        {
+        if self.has_trait_name() {
             return self.parse_trait_impl(generics, bounds);
         }
         let begin = self.idx;
