@@ -6,6 +6,15 @@ Code that is used by several programs can be written as a library.
 
 A library is a directory whose first file is `lib.ad`. The programs that use it can only use the items with `pub`.
 
+`adelie new --lib` creates a library that contains a small function and its test.
+
+```
+$ adelie new --lib my_utils
+   Created 'my_utils'
+```
+
+Then write your own functions and types in `lib.ad`.
+
 ```rust
 // my_utils/lib.ad
 pub struct Circle { radius: f64 }

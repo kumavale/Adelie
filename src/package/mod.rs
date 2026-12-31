@@ -8,9 +8,12 @@
 //! `adelie.toml`は、最初のファイルと同じディレクトリにあるものだけを使う。
 //! 親のディレクトリも探すと、他の人が置いたファイルで、別の`.dll`を使わせることができてしまう
 //!
+//! `adelie new`(`create.rs`)が、最初の`adelie.toml`を作る
+//!
 //! `path`で場所を指定した、Adelieのライブラリは、`workspace.rs`が探す
 
 pub mod asset;
+pub mod create;
 pub mod edit;
 pub mod fetch;
 pub mod installed;

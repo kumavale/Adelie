@@ -444,6 +444,38 @@ msgstr ""
 "```"
 
 #: src/getting-started/compile-and-run.md
+msgid "Creating a program"
+msgstr "プログラムを作る"
+
+#: src/getting-started/compile-and-run.md
+msgid "`adelie new` creates a directory with a small program that you can run right away."
+msgstr "`adelie new`は、すぐに実行できる小さなプログラムを、新しいディレクトリに作ります。"
+
+#: src/getting-started/compile-and-run.md
+msgid "The program"
+msgstr "プログラム"
+
+#: src/getting-started/compile-and-run.md
+msgid "`adelie.toml`"
+msgstr "`adelie.toml`"
+
+#: src/getting-started/compile-and-run.md
+msgid "The [packages](packages.md) that the program uses. In a directory with this file, the file to compile can be [omitted](packages.md#omitting-the-file)"
+msgstr "プログラムが使う[パッケージ](packages.md)。このファイルがあるディレクトリでは、コンパイルするファイルを[省略](packages.md#ファイルの省略)できます"
+
+#: src/getting-started/compile-and-run.md
+msgid "`.gitignore`"
+msgstr "`.gitignore`"
+
+#: src/getting-started/compile-and-run.md
+msgid "The names of the files that the compiler creates, so that Git ignores them"
+msgstr "コンパイラが作るファイルの名前。Gitで管理しないようにします"
+
+#: src/getting-started/compile-and-run.md
+msgid "Write `adelie new .` to create the files in the current directory. If one of them already exists, nothing is created. To create a library instead of a program, use [`adelie new --lib`](libraries.md#creating-a-library)."
+msgstr "今のディレクトリにファイルを作るには、`adelie new .`と書きます。同じ名前のファイルが1つでもある場合は、何も作りません。プログラムの代わりにライブラリを作るには、[`adelie new --lib`](libraries.md#ライブラリを作る)を使います。"
+
+#: src/getting-started/compile-and-run.md
 msgid "Running a program right away"
 msgstr "すぐに実行する"
 
@@ -683,6 +715,14 @@ msgstr "オプション"
 #: src/getting-started/compile-and-run.md
 msgid "`adelie --help` shows the usage."
 msgstr "`adelie --help`で、使い方を表示します。"
+
+#: src/getting-started/compile-and-run.md
+msgid "`--lib`"
+msgstr "`--lib`"
+
+#: src/getting-started/compile-and-run.md
+msgid "Create a library with `new`, instead of a program"
+msgstr "`new`で、プログラムの代わりにライブラリを作る"
 
 #: src/getting-started/compile-and-run.md
 msgid "`-o`, `--output <PATH>`"
@@ -1900,6 +1940,14 @@ msgstr "ライブラリを作る"
 #: src/getting-started/libraries.md
 msgid "A library is a directory whose first file is `lib.ad`. The programs that use it can only use the items with `pub`."
 msgstr "ライブラリは、最初のファイルが`lib.ad`のディレクトリです。ライブラリを使うプログラムからは、`pub`の付いたものだけを使えます。"
+
+#: src/getting-started/libraries.md
+msgid "`adelie new --lib` creates a library that contains a small function and its test."
+msgstr "`adelie new --lib`は、小さな関数とそのテストが入ったライブラリを作ります。"
+
+#: src/getting-started/libraries.md
+msgid "Then write your own functions and types in `lib.ad`."
+msgstr "続けて、自分の関数や型を`lib.ad`に書きます。"
 
 #: src/getting-started/libraries.md
 msgid "// my_utils/lib.ad\n"

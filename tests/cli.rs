@@ -258,6 +258,98 @@ fn run() {
     check_error(&dir, &["run", "error.ad"], 1, "error[E0301]");
 }
 
+/// 作ったプログラムはそのまま実行できて、コンパイラが出力するファイルは、全て`.gitignore`に書いてある
+#[test]
+fn new_program() {
+    let dir = setup("new_program", &[]);
+    let output = adelie(&dir, &["new", "a/hello"], 0);
+    assert_eq!(text(&output.stderr), "   Created 'a/hello'\n");
+    let dir = dir.join("a/hello");
+    let created = [".gitignore", "adelie.toml", "main.ad"];
+    assert_eq!(files(&dir), created);
+    let output = adelie(&dir, &["fmt", "--check", "-q"], 0);
+    assert_eq!(text(&output.stderr), "");
+    let output = adelie(&dir, &["run", "-q"], 0);
+    assert_eq!(text(&output.stdout), "Hello, world!\n");
+    assert_eq!(text(&output.stderr), "");
+
+    let source = "fn main() { println!(include_bytes!(\"adelie.toml\").len()); }";
+    fs::write(dir.join("main.ad"), source).unwrap();
+    adelie(&dir, &["build"], 0);
+    adelie(&dir, &["build", "--emit", "dll"], 0);
+    let ignored = fs::read_to_string(dir.join(".gitignore")).unwrap();
+    let is_ignored = |name: &str| {
+        ignored.lines().any(|line| match line.strip_prefix("/*") {
+            Some(extension) => name.ends_with(extension),
+            None => line.strip_prefix('/') == Some(name),
+        })
+    };
+    let (outputs, others) =
+        (files(&dir).into_iter()).partition::<Vec<_>, _>(|name| is_ignored(name));
+    assert_eq!(others, created);
+    let main = format!("main{EXE_SUFFIX}");
+    for name in [&main, "main.dll", "main.embedded", "adelie_std.dll"] {
+        assert!(outputs.iter().any(|output| output == name), "{outputs:?}");
+    }
+}
+
+#[test]
+fn new_library() {
+    let dir = setup("new_library", &[]);
+    let output = adelie(&dir, &["new", "--lib", "my_utils", "-q"], 0);
+    assert_eq!(text(&output.stderr), "");
+    let library = dir.join("my_utils");
+    let created = ["adelie.toml", "lib.ad"];
+    assert_eq!(files(&library), created);
+    adelie(&library, &["fmt", "--check"], 0);
+    adelie(&library, &["check"], 0);
+    let output = adelie(&library, &["test"], 0);
+    assert!(text(&output.stdout).contains("1 passed"), "{output:?}");
+    assert_eq!(files(&library), created);
+
+    // 作ったプログラムから、作ったライブラリを使う
+    adelie(&dir, &["new", "app"], 0);
+    let app = dir.join("app");
+    let mut manifest = fs::read_to_string(app.join("adelie.toml")).unwrap();
+    manifest += "\"MyUtils\" = { path = \"../my_utils\" }\n";
+    fs::write(app.join("adelie.toml"), manifest).unwrap();
+    let source = "fn main() { println!(MyUtils::add(1, 2)); }";
+    fs::write(app.join("main.ad"), source).unwrap();
+    let output = adelie(&app, &["run"], 0);
+    assert_eq!(text(&output.stdout), "3\n");
+}
+
+/// 同じ名前のファイルがある場合は、何も作らず、変えない
+#[test]
+fn new_does_not_overwrite() {
+    for name in [".gitignore", "adelie.toml", "main.ad"] {
+        let dir = setup("new_does_not_overwrite", &[(name, "old")]);
+        let expect = format!("{name}` already exists, so nothing was created");
+        check_error(&dir, &["new", "."], 1, &expect);
+        assert_eq!(files(&dir), [name]);
+        assert_eq!(fs::read_to_string(dir.join(name)).unwrap(), "old");
+    }
+    // 他のファイルがあるのはよい
+    let dir = setup("new_does_not_overwrite", &[("README.md", "old")]);
+    check_error(&dir, &["new", "README.md"], 1, "error[E0902]: README.md: ");
+    adelie(&dir, &["new", "."], 0);
+    assert_eq!(
+        files(&dir),
+        [".gitignore", "README.md", "adelie.toml", "main.ad"]
+    );
+    check_error(&dir, &["new", ""], 2, "no directory is specified");
+}
+
+/// リンクが指している、まだないファイルを作らない
+#[cfg(unix)]
+#[test]
+fn new_does_not_follow_links() {
+    let dir = setup("new_does_not_follow_links", &[]);
+    std::os::unix::fs::symlink("missing", dir.join("adelie.toml")).unwrap();
+    check_error(&dir, &["new", "."], 1, "adelie.toml` already exists");
+    assert_eq!(files(&dir), ["adelie.toml"]);
+}
+
 /// ファイルを省略すると、現在のディレクトリの`adelie.toml`に書いたファイルを使う
 #[test]
 fn omitted_file() {
@@ -1105,10 +1197,8 @@ fn closed_pipes() {
 fn help_and_usage() {
     let dir = setup("help_and_usage", &[]);
     let output = adelie(&dir, &["run", "--help"], 0);
-    assert!(
-        text(&output.stdout).contains("Usage: adelie build [OPTIONS] [FILE]\n"),
-        "{output:?}"
-    );
+    let usage = "Usage: adelie new [OPTIONS] <DIRECTORY>\n       adelie build [OPTIONS] [FILE]\n";
+    assert!(text(&output.stdout).contains(usage), "{output:?}");
     let output = adelie(&dir, &["--version"], 0);
     let version = concat!("adelie ", env!("CARGO_PKG_VERSION"));
     let output = text(&output.stdout);

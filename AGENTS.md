@@ -50,6 +50,8 @@ The functions with `#[test]` are skipped by `syntax/parser/test.rs`, except in `
 
 `adelie fetch` gets the NuGet packages in `adelie.toml` with `dotnet restore`, and writes `adelie.lock` (`package/fetch.rs`). When a program is compiled, `package/installed.rs` finds the packages in `adelie.lock`, and their `.dll` files are used in the same way as the ones of `#[link]`. `adelie.lock` contains the files for every OS, and `package/asset.rs` chooses the ones to use. `adelie add` and `adelie update` find the latest versions with `dotnet package search` (`package/search.rs`), and change `adelie.toml` (`package/edit.rs`).
 
+`adelie new` writes the files in `library/template` (`package/create.rs`). They become a part of the programs of the users, so they are in `library`, which is licensed under MIT-0.
+
 `package/workspace.rs` finds the libraries with `path` in `adelie.toml`, including the ones that they use. `syntax/parser` registers each of them as a module such as `<MyUtils>` in the root of `Program`, where `<std>` is the standard library, so that every path shows which library it belongs to (`program/krate.rs`).
 
 `adelie doc` only reads the tokens of the files with `doc/extract.rs`, and writes the pages with `doc/render.rs`.
