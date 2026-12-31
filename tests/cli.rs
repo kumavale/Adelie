@@ -588,8 +588,8 @@ the test did not panic, but it is expected to panic with `big`
 
 #[test]
 fn test_example() {
-    let examples = Path::new(env!("CARGO_MANIFEST_DIR")).join("examples");
-    let results = test_results(&examples, &["calculator.ad"], 0);
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("examples/calculator");
+    let results = test_results(&dir, &["main.ad"], 0);
     assert!(results.ends_with("\n2 passed; 0 failed\n"), "{results}");
 }
 
