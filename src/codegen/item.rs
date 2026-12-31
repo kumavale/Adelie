@@ -76,6 +76,10 @@ pub fn gen_program(program: &Program) -> Il {
         .filter(|im| !is_std(&im.scope))
         .for_each(|im| gen_trait_impl(program, &mut il, im));
     (program.used_dyn_types().iter()).for_each(|of| gen_dyn(program, &mut il, of));
+    // 出力しないので、残りは生成しない。標準ライブラリの中には、プログラムの間違いによるエラーはない
+    if program.errors.borrow().any_deny() {
+        return il;
+    }
     gen_std(program, &mut il);
     if !program.errors.borrow().any_deny() {
         check_sizes(program);
