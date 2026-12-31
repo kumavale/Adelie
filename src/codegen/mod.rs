@@ -6,6 +6,7 @@ mod call;
 mod check;
 pub mod constant;
 mod control;
+pub mod debug;
 mod downcast;
 pub mod drops;
 mod dyn_trait;
@@ -79,6 +80,7 @@ pub fn gen_il(node: Node, p: &Program, access: Access) -> Result<RRType> {
     };
     let mut is_address = false; // 既にアドレスを積んだか
     let mut is_target = false; // 参照の値の代わりに、参照先のアドレスを積んだか
+    let is_compound = debug::is_compound(&node);
     let token = node.token;
     let ty = match node.kind {
         NodeKind::Integer { ty, num } => gen_il_integer(token, p, ty, num),
@@ -169,7 +171,7 @@ pub fn gen_il(node: Node, p: &Program, access: Access) -> Result<RRType> {
                 value => gen_il_path(token, p, value),
             }
         }
-        NodeKind::Block { stmts } => gen_il_block(p, stmts),
+        NodeKind::Block { stmts } => gen_il_block(token, p, stmts),
         NodeKind::If {
             cond,
             then,
@@ -237,6 +239,9 @@ pub fn gen_il(node: Node, p: &Program, access: Access) -> Result<RRType> {
         NodeKind::Semi { expr } => gen_il_semi(p, *expr),
         NodeKind::Empty => Ok(RRType::new(Type::Unit)),
     };
+    if is_compound {
+        debug::push_il_position(p);
+    }
     if let Some(moved) = moved {
         drops::push_il_moved(p, moved);
     }

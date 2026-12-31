@@ -387,6 +387,48 @@ fn executable() {
     assert_eq!(modified(), before);
 }
 
+/// 例外の表示に、ソースの行番号が出る。`.dll`と実行ファイルの他に、必要なファイルはない
+#[test]
+fn stack_trace() {
+    let read =
+        "pub fn read(path: string) -> string {\n    System::IO::File::ReadAllText(path)\n}\n";
+    let main = "mod sub;\n\nfn main() {\n    println!(\"start\");\n    let text = sub::read(\"missing\");\n    println!(text);\n}\n";
+    let dir = setup("stack_trace", &[("main.ad", main), ("sub.ad", read)]);
+    adelie(&dir, &["build", "main.ad", "-o", "exe/app"], 0);
+    adelie(
+        &dir,
+        &["build", "--emit", "dll", "main.ad", "-o", "dll/app"],
+        0,
+    );
+    for name in ["main.ad", "sub.ad"] {
+        fs::remove_file(dir.join(name)).unwrap();
+    }
+    let mut dll = Command::new("dotnet");
+    dll.arg("dll/app.dll");
+    let exe = Command::new(dir.join(format!("exe/app{EXE_SUFFIX}")));
+    for mut command in [dll, exe] {
+        let output = command.current_dir(&dir).output().unwrap();
+        let stderr = text(&output.stderr);
+        let lines = stderr.lines().map(str::trim);
+        let lines = lines.filter(|line| line.contains(".ad:line"));
+        assert_eq!(
+            lines.collect::<Vec<_>>(),
+            [
+                "at crate.sub.read(String path) in sub.ad:line 2",
+                "at crate.main() in main.ad:line 5",
+            ],
+            "{stderr}"
+        );
+    }
+    // コンパイルした場所は、他の人には関係がないので、含めない
+    let dll = fs::read(dir.join("dll/app.dll")).unwrap();
+    let dir_name = dir.file_name().unwrap().to_str().unwrap();
+    for path in [dir_name, "adelie-"] {
+        let mut parts = dll.windows(path.len());
+        assert!(!parts.any(|part| part == path.as_bytes()), "{path}");
+    }
+}
+
 #[test]
 fn emit_dll() {
     let dir = setup("emit_dll", &[("main.ad", HELLO), ("sub.ad", HELLO)]);

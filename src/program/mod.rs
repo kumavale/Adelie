@@ -22,6 +22,7 @@ pub mod traits;
 pub mod types;
 
 use crate::analysis::unused::NamedVariable;
+use crate::codegen::debug::Span;
 use crate::codegen::drops::Drops;
 use crate::codegen::il::IlFunc;
 use crate::codegen::inst::Inst;
@@ -104,6 +105,8 @@ pub struct Program<'a> {
     pub errors: Rc<RefCell<Errors>>,
     /// 生成中の関数の命令
     il_insts: RefCell<Vec<Inst>>,
+    /// 生成中の文の位置
+    pub position: RefCell<Option<Rc<Span>>>,
     /// `#[link(name="...")]`で指定された`.dll`
     pub references: Vec<Link<'a>>,
     /// `adelie.toml`に書いたパッケージに入っている`.dll`
@@ -206,6 +209,7 @@ impl<'a> Program<'a> {
             foreign_classes: vec![],
             errors,
             il_insts: RefCell::new(vec![]),
+            position: RefCell::new(None),
             references: vec![],
             packages: vec![],
             tests: None,

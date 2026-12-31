@@ -4,6 +4,7 @@ use crate::analysis::coverage::check_arms;
 use crate::analysis::node_type::type_of;
 use crate::codegen::call::push_il_unreachable;
 use crate::codegen::check::{Discarded, check_type, push_il_result};
+use crate::codegen::debug::{at_span, body_span, push_il_block_end, push_il_position, span_of};
 use crate::codegen::drops::{
     enter_block, enter_statement, leave_scope, push_il_discard, push_il_drop_scopes, scope_count,
 };
@@ -40,7 +41,13 @@ pub(super) fn gen_il_condition(p: &Program, cond: Node) -> Result<()> {
     Ok(())
 }
 
-pub(super) fn gen_il_block(p: &Program, stmts: Vec<Node>) -> Result<RRType> {
+/// パターンに付けた条件
+fn gen_il_guard(p: &Program, guard: Node) -> Result<()> {
+    let span = span_of(p, &guard);
+    at_span(p, span, || gen_il_condition(p, guard))
+}
+
+pub(super) fn gen_il_block(token: &[Token], p: &Program, stmts: Vec<Node>) -> Result<RRType> {
     let mut ty = RRType::new(Type::Unit);
     let mut diverges = false;
     let mut stmts = stmts.into_iter().peekable();
@@ -51,7 +58,8 @@ pub(super) fn gen_il_block(p: &Program, stmts: Vec<Node>) -> Result<RRType> {
         if is_statement {
             enter_statement(p);
         }
-        ty = gen_il(stmt, p, Access::Value)?;
+        let span = span_of(p, &stmt);
+        ty = at_span(p, span, || gen_il(stmt, p, Access::Value))?;
         diverges |= ty.get_type() == Type::Never;
         if let Some(discarded) = discarded
             && ty.get_type().has_value()
@@ -64,6 +72,7 @@ pub(super) fn gen_il_block(p: &Program, stmts: Vec<Node>) -> Result<RRType> {
             leave_scope(p);
         }
     }
+    push_il_block_end(p, token);
     leave_scope(p);
     Ok(ty.or_never(diverges))
 }
@@ -87,7 +96,8 @@ fn common_type<'n, 'a: 'n>(
 /// 分岐の値。`common`は、`common_type`の結果
 fn gen_il_branch(node: Node, p: &Program, common: Option<&Type>) -> Result<RRType> {
     let token = node.result_token();
-    let ty = gen_il(node, p, Access::Value)?;
+    let span = body_span(p, &node);
+    let ty = at_span(p, span, || gen_il(node, p, Access::Value))?;
     match common {
         Some(common) if ty.get_type().erased_as(common).is_some() => {
             push_il_result(p, token, common, &ty.get_type());
@@ -203,6 +213,7 @@ pub(super) fn gen_il_match(
             // `else`の中では、調べた値を使わない
             push_il_drop_scopes(p, scope_count(p) - 1);
         }
+        push_il_position(p);
         enter_block(p);
         if let Some(guard) = guard {
             gen_il_guarded(p, &pattern, guard, &matched, &source, &next_label)?;
@@ -251,7 +262,7 @@ fn gen_il_guarded(
 ) -> Result<()> {
     if !pattern.has_variable_in_alternatives() {
         gen_il_pattern(p, pattern, matched, fail, true)?;
-        gen_il_condition(p, guard)?;
+        gen_il_guard(p, guard)?;
         p.push_il(Inst::Brfalse(fail.to_string()));
         return own_pattern(p, pattern, matched, source);
     }
@@ -284,7 +295,7 @@ fn gen_il_guarded(
         p.push_il(Inst::Br(guard_label.clone()));
     }
     p.push_il_label(&guard_label);
-    gen_il_condition(p, guard)?;
+    gen_il_guard(p, guard)?;
     p.push_il(Inst::Brtrue(matched_label.clone()));
     for i in 1..patterns.len() {
         p.push_il(Inst::Ldloc(index.clone()));

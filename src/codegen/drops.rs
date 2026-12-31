@@ -13,6 +13,7 @@
 //! 実行時に選ぶ
 
 use crate::analysis::node_type::type_of;
+use crate::codegen::debug::{push_il_enter_scope, push_il_leave_scope};
 use crate::codegen::field::{field_address, push_il_ldfld};
 use crate::codegen::il::{IlClass, IlFunc, IlFuncKind};
 use crate::codegen::inst::{Either, IlField, IlMethod, Inst};
@@ -299,6 +300,7 @@ pub fn enter_block(p: &Program) {
         has_variables: true,
         slots: vec![],
     });
+    push_il_enter_scope(p);
 }
 
 /// 文や条件のように、一時的な値を使い終わるまでのスコープに入る
@@ -313,7 +315,10 @@ pub fn enter_statement(p: &Program) {
 pub fn leave_scope(p: &Program) {
     let count = p.drops.borrow().scopes.len();
     push_il_drop_scopes(p, count - 1);
-    p.drops.borrow_mut().scopes.pop();
+    let scope = p.drops.borrow_mut().scopes.pop();
+    if scope.is_some_and(|scope| scope.has_variables) {
+        push_il_leave_scope(p);
+    }
 }
 
 /// 入っているスコープの数

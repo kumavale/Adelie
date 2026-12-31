@@ -524,6 +524,26 @@ msgid "The licenses of the [packages](packages.md#licenses) are written to `main
 msgstr "[パッケージのライセンス](packages.md#ライセンス)は、`main.licenses.txt`に出力されます。"
 
 #: src/getting-started/compile-and-run.md
+msgid "Information about the source"
+msgstr "ソースについての情報"
+
+#: src/getting-started/compile-and-run.md
+msgid "The created files contain the following information, which is used to show the lines in the source when an [exception](../syntax/dotnet-library.md#exceptions) is thrown. It is in the format of .NET (Portable PDB), and does not make the program slower. The contents of the source files are not included."
+msgstr "作ったファイルには、[例外](../syntax/dotnet-library.md#例外)が発生した時にソースの行番号を表示するために、次の情報が入っています。.NETの形式(Portable PDB)で、プログラムの速さには影響しません。ソースファイルの内容は入っていません。"
+
+#: src/getting-started/compile-and-run.md
+msgid "The names of the source files. If you pass a path such as `src/main.ad` to the compiler, the path is included"
+msgstr "ソースファイルの名前。`src/main.ad`のようなパスをコンパイラに渡した場合は、そのパスが入ります"
+
+#: src/getting-started/compile-and-run.md
+msgid "The lines and the columns of the statements"
+msgstr "文の行と列"
+
+#: src/getting-started/compile-and-run.md
+msgid "The names of the variables"
+msgstr "変数の名前"
+
+#: src/getting-started/compile-and-run.md
 msgid "Creating a dll"
 msgstr "dllを作る場合"
 
@@ -4871,10 +4891,6 @@ msgid "\"one\""
 msgstr "\"one\""
 
 #: src/syntax/generics.md
-#: src/syntax/dotnet-library.md
-msgid "\"two\""
-msgstr "\"two\""
-
 #: src/syntax/generics.md
 msgid "A struct or an enum can contain itself, as in `struct List<T> { value: T, next: Option<List<T>> }`. It is a compile error if the type arguments grow without end, as in `next: Option<List<Vec<T>>>`."
 msgstr "構造体と列挙型は、`struct List<T> { value: T, next: Option<List<T>> }`のように、自分自身を含むことができます。`next: Option<List<Vec<T>>>`のように、型引数が大きくなり続ける場合は、コンパイルエラーになります。"
@@ -7864,8 +7880,28 @@ msgid "Exceptions"
 msgstr "例外"
 
 #: src/syntax/dotnet-library.md
-msgid "If an exception is thrown, the program shows it and exits. To handle it, pass a closure to `std::exception::catch`. It returns the value of the closure in `Ok`, or the exception in `Err`, as a [`Result`](option-result.md#result)."
-msgstr "例外が発生すると、プログラムはそれを表示して終了します。例外に対処するには、`std::exception::catch`にクロージャを渡します。クロージャの値を`Ok`に、例外を`Err`に入れた[`Result`](option-result.md#result)を返します。"
+msgid "If an exception is thrown, the program shows it and exits. It also shows the functions that were being called, and the lines in the source."
+msgstr "例外が発生すると、プログラムはそれを表示して終了します。呼び出していた関数と、ソースの中の行番号も表示します。"
+
+#: src/syntax/dotnet-library.md
+msgid "\"two\""
+msgstr "\"two\""
+
+#: src/syntax/dotnet-library.md
+msgid "The first function is the one that threw the exception. The functions of .NET and the standard library are shown without the lines"
+msgstr "最初の関数が、例外が発生した関数です。.NETと標準ライブラリの関数は、行番号なしで表示します"
+
+#: src/syntax/dotnet-library.md
+msgid "For a statement written on several lines, the first line is shown"
+msgstr "複数の行に書いた文の場合は、最初の行を表示します"
+
+#: src/syntax/dotnet-library.md
+msgid ".NET may omit small functions, because it copies their code into the functions that call them"
+msgstr ".NETは、小さな関数の処理を、呼び出した関数の中に展開するので、小さな関数が表示されないことがあります"
+
+#: src/syntax/dotnet-library.md
+msgid "To handle an exception, pass a closure to `std::exception::catch`. It returns the value of the closure in `Ok`, or the exception in `Err`, as a [`Result`](option-result.md#result)."
+msgstr "例外に対処するには、`std::exception::catch`にクロージャを渡します。クロージャの値を`Ok`に、例外を`Err`に入れた[`Result`](option-result.md#result)を返します。"
 
 #: src/syntax/dotnet-library.md
 msgid "\"cannot calculate: {error}\""

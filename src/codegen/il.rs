@@ -44,6 +44,20 @@ impl Il {
         Ok(())
     }
 
+    /// それぞれのクラスの関数。キーはクラスの名前で、同じ名前のクラスは1つにまとめる。`IlFunc`ではないものは`None`になる
+    pub fn class_funcs(&self) -> HashMap<String, Vec<Option<&IlFunc>>> {
+        let mut classes = HashMap::<_, Vec<_>>::new();
+        for class in &self.classes {
+            let funcs = classes.entry(class.name.clone()).or_default();
+            if class.base().is_some() {
+                // `IlClass::write`が書く、コンストラクタ
+                funcs.push(None);
+            }
+            funcs.extend(class.funcs.iter().map(Some));
+        }
+        classes
+    }
+
     /// `is_written`は、関数の命令を書き込むか
     fn write_types(&self, writer: &mut impl Write, is_written: fn(&Inst) -> bool) -> Result<()> {
         for ilenum in &self.enums {
@@ -314,6 +328,15 @@ impl IlClass {
         format!("{keyword}'{}'{args}", self.name)
     }
 
+    /// インスタンスを作るクラスの、親のクラス
+    fn base(&self) -> Option<&str> {
+        match &self.kind {
+            IlClassKind::Closure | IlClassKind::Dyn => Some("[System.Runtime]System.Object"),
+            IlClassKind::DynValue { base, .. } => Some(base),
+            _ => None,
+        }
+    }
+
     fn write(&self, writer: &mut impl Write, is_written: fn(&Inst) -> bool) -> Result<()> {
         let (attrs, base) = match &self.kind {
             IlClassKind::Static => (
@@ -350,12 +373,7 @@ impl IlClass {
             il_generics(&self.generics)
         )?;
 
-        let base = match &self.kind {
-            IlClassKind::Closure | IlClassKind::Dyn => Some("[System.Runtime]System.Object"),
-            IlClassKind::DynValue { base, .. } => Some(&**base),
-            _ => None,
-        };
-        if let Some(base) = base {
+        if let Some(base) = self.base() {
             // 値を持つクラスは、その値を受け取る
             let content = match &self.kind {
                 IlClassKind::DynValue { content, .. } => Some(content),
@@ -484,6 +502,7 @@ impl IlFunc {
         }
         for inst in self.insts.iter().filter(|inst| is_written(inst)) {
             match inst {
+                Inst::Mark(_) => (),
                 Inst::Label(_) => writeln!(writer, "{inst}")?,
                 _ => writeln!(writer, "\t{inst}")?,
             }

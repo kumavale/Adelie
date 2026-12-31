@@ -1,0 +1,196 @@
+// 例外が発生した場所と、そこまでに呼び出した関数の、ソースの行番号
+
+use std::exception::catch;
+use std::fmt::Display;
+
+#[derive(Clone, Copy, Debug)]
+struct Meters(i32);
+
+struct Guard { name: string }
+
+impl Drop for Guard {
+    fn drop(&mut self) {
+        let name = self.name;
+        assert_eq!(name, "drop");
+        fail(); // drop
+    }
+}
+
+trait Shape {
+    fn area(&self) -> i32 {
+        fail() // trait
+    }
+}
+
+impl Shape for Meters {}
+
+fn main() {
+    // それぞれの文
+    assert_eq!(trace(|| branches(0)), "if, branches"); // branches
+    assert_eq!(trace(|| branches(1)), "else if, branches 1"); // branches 1
+    assert_eq!(trace(|| branches(2)), "arm");
+    assert_eq!(trace(|| branches(3)), "block arm");
+    assert_eq!(trace(|| branches(4)), "guard");
+    assert_eq!(trace(|| branches(5)), "if let");
+    assert_eq!(trace(|| branches(6)), "after match");
+
+    assert_eq!(trace(|| loops(0)), "while");
+    assert_eq!(trace(|| loops(1)), "for");
+    assert_eq!(trace(|| loops(3)), "loop");
+    // 中の文を実行した後で、もう一度調べる条件
+    assert_eq!(trace(|| repeat()), "limit, condition");
+
+    // 複数の行に書いた文は、最初の行になる
+    assert_eq!(trace(multiline), "multiline");
+    assert_eq!(trace(after_string), "after string");
+
+    // クロージャ、ジェネリックな関数、トレイト、後始末
+    assert_eq!(trace(closure), "closure, map");
+    assert_eq!(trace(|| generic(true)), "generic");
+    assert_eq!(trace(|| generic(Meters(1).area())), "trait, call trait"); // call trait
+    assert_eq!(trace(dropping), "drop, end");
+    assert_eq!(trace(inner::fail_in_module), "module");
+
+    // 標準ライブラリの行番号は表示しない
+    let error = catch(|| Vec::from([1])[2..].len()).unwrap_err();
+    assert!(!error.ToString().contains("std/"));
+}
+
+/// 例外を発生させる
+fn fail() -> i32 {
+    System::Int32::Parse("x")
+}
+
+/// `f`で例外が発生するまでに通った行に書いてある、`// `の後ろのコメント。コメントのない行は含まない
+fn trace(f: fn() -> i32) -> string {
+    // Windowsでは、ソースの改行がCRLFになっていることがある
+    let source = include_str!("stack_trace.ad").lines();
+    let trace = catch(f).unwrap_err().ToString();
+    let mut comments = Vec::new();
+    for line in trace.lines() {
+        let Some((_, number)) = line.split_once("stack_trace.ad:line ") else {
+            continue;
+        };
+        let number: i32 = number.parse().unwrap();
+        if let Some((_, comment)) = source[number - 1].split_once("; // ") {
+            comments.push(comment);
+        } else if let Some((_, comment)) = source[number - 1].split_once(" // ") {
+            comments.push(comment);
+        }
+    }
+    comments.join(", ")
+}
+
+fn branches(kind: i32) -> i32 {
+    let n = 1;
+    if kind == 0 {
+        assert_eq!(n, 1);
+        fail() // if
+    } else if kind == 1 && fail() == 1 { // else if
+        0
+    } else {
+        let y = match kind {
+            2 => fail(), // arm
+            3 => {
+                let z = n + 1;
+                fail() + z // block arm
+            }
+            4 if fail() > 0 => 4, // guard
+            _ => {
+                if let Some(5) = Some(kind) {
+                    fail(); // if let
+                }
+                5
+            }
+        };
+        y + fail() // after match
+    }
+}
+
+fn loops(kind: i32) -> i32 {
+    let mut i = 0;
+    while i < 3 {
+        i += 1;
+        if kind == 0 {
+            fail(); // while
+        }
+    }
+    for n in 0..<3 {
+        assert!(n < 3);
+        if n == kind {
+            fail(); // for
+        }
+    }
+    loop {
+        i += 1;
+        if i > 5 {
+            fail(); // loop
+        }
+    }
+}
+
+fn repeat() -> i32 {
+    let mut i = 0;
+    while i < limit(i) { // condition
+        i += 1;
+    }
+    i
+}
+
+fn limit(i: i32) -> i32 {
+    if i == 2 {
+        fail() // limit
+    } else {
+        3
+    }
+}
+
+fn multiline() -> i32 {
+    let n = add( // multiline
+        1,
+        fail(),
+    );
+    n
+}
+
+fn add(a: i32, b: i32) -> i32 {
+    a + b
+}
+
+fn after_string() -> i32 {
+    let text = "1行目
+2行目";
+    assert_eq!(text.lines().len(), 2);
+    fail() // after string
+}
+
+fn closure() -> i32 {
+    let list = [1, 2];
+    let list: Vec<i32> = list.iter() // map
+        .map(|x| {
+            let y = x + 1;
+            y + fail() // closure
+        })
+        .collect();
+    list[0]
+}
+
+fn generic<T: Display>(value: T) -> i32 {
+    let text = value.to_string();
+
+    assert!(!text.is_empty());
+    fail() // generic
+}
+
+fn dropping() -> i32 {
+    let _guard = Guard { name: "drop" };
+    let n = 1;
+    assert_eq!(n, 1); // end
+    n
+}
+
+mod inner {
+    pub fn fail_in_module() -> i32 {
+        super::fail() // module
+    }
+}

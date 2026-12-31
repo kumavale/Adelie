@@ -19,6 +19,8 @@
 mod apphost;
 pub mod assembly;
 pub mod metadata;
+mod pdb;
+mod pe;
 
 use crate::cli::{Emit, Options};
 use crate::codegen::il::{Il, RESOURCE_EXTENSION};
@@ -383,7 +385,15 @@ fn build(il: &Il, il_path: &Path, ilasm: &Path) -> Result<[(String, Vec<u8>); 2]
         let std = scope.spawn(|| assemble(ilasm, &std_path, STD_IL.as_bytes(), true));
         let program = assemble(ilasm, &program_path, &il.to_bytes(), false);
         let std = std.join().unwrap_or_else(|e| panic::resume_unwind(e));
-        Ok([program?, std?])
+        let (name, mut program) = program?;
+        let stem = il_path.file_stem().unwrap_or_default().to_string_lossy();
+        // 作れなくても、プログラムの動作は変わらない
+        if let Some(embedded) = pdb::embed(&program, il, &stem) {
+            program = embedded;
+        } else {
+            debug_assert!(false, "デバッグ情報を作れない: {}", il_path.display());
+        }
+        Ok([(name, program), std?])
     })
 }
 
