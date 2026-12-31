@@ -6,7 +6,8 @@ use crate::program::alias::{MAX_ALIAS_DEPTH, TOO_DEEP_MESSAGE, TypeAlias};
 use crate::program::class::LangType;
 use crate::program::krate::{LibraryName, crate_root};
 use crate::program::namespace::{
-    FOREIGN_MODULE, Import, Module, NameSpace, Visibility, foreign_namespace, is_block,
+    FOREIGN_MODULE, Import, Module, NameSpace, Visibility, enclosing_module, foreign_namespace,
+    is_block,
 };
 use crate::program::object::FindSymbol;
 use crate::program::resolve::{Cause, Def, Found, NameKind, Result, unresolved, wrong_arity};
@@ -156,10 +157,7 @@ impl<'p, 'a> Resolver<'p, 'a> {
 
         let mut i = 0;
         let root = crate_root(scope);
-        let mut module = scope.as_slice();
-        while module.last().is_some_and(|name| is_block(name)) {
-            module = &module[..module.len() - 1];
-        }
+        let mut module = enclosing_module(scope);
         if segments[0] == "crate" {
             // `#[derive(..)]`から作った`crate::<std>`は、ライブラリの中でも、標準ライブラリを指す
             let is_std = segments.get(1).is_some_and(|name| name == STD_MODULE);

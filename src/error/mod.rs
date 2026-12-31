@@ -5,6 +5,7 @@ mod code;
 pub use code::{Code, explain, explain_all};
 
 use crate::analysis::typing::try_op::is_result;
+use crate::program::namespace::show_block_names;
 use crate::program::traits::send::suggest_sent;
 use crate::program::types::{RefKind, Type};
 use crate::snippet::snippet;
@@ -334,8 +335,8 @@ pub const UNUSED_RESULT: &str = "handle it with `?`, `match` or `unwrap()`, or c
 #[track_caller]
 pub fn mismatched_types(at: Location, expect: &Type, actual: &Type) {
     let message = if expect.to_string() == actual.to_string() {
-        // 別のモジュールにある、同じ名前の型
-        format!("expected `{:#}`, found `{:#}`", expect, actual)
+        // 別のモジュールか関数にある、同じ名前の型
+        show_block_names(&format!("expected `{:#}`, found `{:#}`", expect, actual))
     } else {
         format!("expected `{}`, found `{}`", expect, actual)
     };

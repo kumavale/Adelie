@@ -355,12 +355,12 @@ impl<'a> Program<'a> {
             let help = match kind {
                 _ if !is_missing => None,
                 NameKind::Value if path.is_outer => Some(
-                    "a function cannot use the variables of the function outside of it: \
+                    "an item in a function cannot use the variables of the function: \
                      pass the value as an argument, or use a closure"
                         .to_string(),
                 ),
                 NameKind::Type if path.is_outer => Some(format!(
-                    "a function cannot use the generic parameters of the function outside of it: \
+                    "an item in a function cannot use the generic parameters of the function: \
                      declare `{}` again",
                     path.segments[0]
                 )),

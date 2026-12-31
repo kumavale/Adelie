@@ -9,11 +9,12 @@
 //!   | ExpressionWithoutBlock
 //! Statement :
 //!     `;`
-//!   | UseDeclaration
-//!   | Function
-//!   | ConstantItem
+//!   | LocalItem
 //!   | LetStatement
 //!   | ExpressionStatement
+//! LocalItem :
+//!     OuterAttr * ( Function | ConstantItem | Struct | Enum | Trait | TypeAlias | Implementation )
+//!   | UseDeclaration
 //! LetStatement :
 //!     `let` `mut` ? IDENTIFIER ( `:` Type ) ? ( `=` Expression ) ? `;`
 //!   | `let` PatternWithoutOr ( `:` Type ) ? `=` Expression ( `else` BlockExpression ) ? `;`
@@ -26,8 +27,7 @@
 
 use crate::analysis::unused::NamedVariable;
 use crate::error::{Code, Location, expected_token, report_error};
-use crate::program::function::Function;
-use crate::program::namespace::{Visibility, block_name};
+use crate::program::namespace::{Visibility, block_name, is_block};
 use crate::program::object::{Object, ObjectKind, ignored_name};
 use crate::program::types::{RRType, Type};
 use crate::standard::is_std;
@@ -36,7 +36,6 @@ use crate::syntax::builder::{
     new_block_node, new_break_node, new_continue_node, new_empty_node, new_let_node,
     new_let_pattern_node, new_return_node, new_semi_node,
 };
-use crate::syntax::item::{Item, ItemKind};
 use crate::syntax::keyword::Keyword;
 use crate::syntax::parser::condition::new_exit_node;
 use crate::syntax::parser::{Loop, Parser};
@@ -44,6 +43,14 @@ use crate::syntax::pattern::MatchKind;
 use crate::syntax::token::{Delimiter, Token, TokenKind};
 use std::cell::RefCell;
 use std::rc::Rc;
+
+/// ブロックにある項目の名前
+#[derive(Default)]
+struct LocalNames {
+    /// 関数、定数、`struct Meters(f64);`のように、値として使える名前。外側の変数を隠す
+    values: Vec<String>,
+    has_use: bool,
+}
 
 impl<'a> Parser<'a> {
     /// `{`より後ろ
@@ -53,8 +60,8 @@ impl<'a> Parser<'a> {
 
     fn parse_block(&mut self) -> Node<'a> {
         let begin = self.idx - 1;
-        let (functions, has_use) = self.find_items();
-        let has_items = has_use || !functions.is_empty();
+        let items = self.find_items();
+        let has_items = items.is_some();
         if has_items {
             let name = block_name(&self.functions[0].func.name, crate::seq!());
             self.current_mod.push(name);
@@ -63,8 +70,8 @@ impl<'a> Parser<'a> {
             .symbol_table
             .borrow_mut()
             .enter_scope();
-        if has_items {
-            self.enter_item_block(functions, has_use);
+        if let Some(LocalNames { values, has_use }) = items {
+            self.enter_item_block(values, has_use);
         }
         let stmts = self.with_struct_expr(true, |this| {
             let mut stmts = vec![];
@@ -85,27 +92,66 @@ impl<'a> Parser<'a> {
         new_block_node(stmts, &self.tokens[begin..self.idx])
     }
 
-    /// 解析を始めるブロックにある関数と定数の名前と、`use`があるか。取り込んだ名前と関数は、それより前でも使える
-    fn find_items(&self) -> (Vec<String>, bool) {
-        let mut functions = vec![];
-        let mut has_use = false;
+    /// 解析を始めるブロックにある項目。項目と、取り込んだ名前は、それを書いた場所より前でも使える。項目がない場合は`None`
+    fn find_items(&self) -> Option<LocalNames> {
+        let mut names = LocalNames::default();
+        let mut has_items = false;
         let mut depth = 0;
         for (i, token) in self.tokens.iter().enumerate().skip(self.idx) {
             match token.kind {
-                TokenKind::Keyword(Keyword::Use) if depth == 0 => has_use = true,
-                TokenKind::Keyword(Keyword::Fn) if depth == 0 && self.is_item_fn(i) => {
-                    functions.push(self.tokens[i + 1].kind.to_string());
-                }
-                TokenKind::Identifier(_) if depth == 0 && self.is_const(i) => {
-                    functions.push(self.tokens[i + 1].kind.to_string());
-                }
-                TokenKind::OpenDelim(Delimiter::Brace) => depth += 1,
                 TokenKind::CloseDelim(Delimiter::Brace) if depth == 0 => break,
+                TokenKind::OpenDelim(Delimiter::Brace) => depth += 1,
                 TokenKind::CloseDelim(Delimiter::Brace) => depth -= 1,
+                _ if depth > 0 => (),
+                TokenKind::Keyword(Keyword::Use) => {
+                    has_items = true;
+                    names.has_use = true;
+                }
+                _ if self.is_local_item(i) => {
+                    has_items = true;
+                    if self.declares_value(i) {
+                        names.values.push(self.tokens[i + 1].kind.to_string());
+                    }
+                }
                 _ => (),
             }
         }
-        (functions, has_use)
+        has_items.then_some(names)
+    }
+
+    /// `idx`番目のトークンが、`use`以外の、関数の中に書ける項目の始まりか
+    fn is_local_item(&self, idx: usize) -> bool {
+        match self.tokens[idx].kind {
+            TokenKind::Pound
+            | TokenKind::Keyword(
+                Keyword::Pub
+                | Keyword::Struct
+                | Keyword::Class
+                | Keyword::Enum
+                | Keyword::Trait
+                | Keyword::Impl,
+            ) => true,
+            TokenKind::Keyword(Keyword::Fn) => self.is_item_fn(idx),
+            TokenKind::Identifier(_) => self.is_const(idx) || self.is_type_alias(idx),
+            _ => false,
+        }
+    }
+
+    /// `idx`番目のトークンから始まる項目の名前を、式の中で、値か関数として使えるか
+    fn declares_value(&self, idx: usize) -> bool {
+        match self.tokens[idx].kind {
+            TokenKind::Keyword(Keyword::Fn) => true,
+            // `struct Meters(f64);`
+            TokenKind::Keyword(Keyword::Struct) => {
+                let is_end = |token: &&Token| {
+                    let kind = &token.kind;
+                    matches!(kind, TokenKind::OpenDelim(_) | TokenKind::Semi)
+                };
+                let end = self.tokens[idx..].iter().find(is_end);
+                end.is_some_and(|token| token.kind == TokenKind::OpenDelim(Delimiter::Parenthesis))
+            }
+            _ => self.is_const(idx),
+        }
     }
 
     /// `idx`にある`fn`が、`fn(i32)`のような型ではなく、関数の宣言か
@@ -116,19 +162,26 @@ impl<'a> Parser<'a> {
         )
     }
 
-    /// 関数の中に書いた関数か定数。`fn`か`const`は、既に読んでいる。外側の関数の変数、型引数、`Self`は使えない
-    fn parse_local_item(&mut self, parse: fn(&mut Self) -> Function<'a>) {
-        let begin = self.idx - 1;
+    /// 関数の中に書いた項目。外側の関数の変数、型引数、`Self`は使えない
+    fn parse_local_item(&mut self) -> Node<'a> {
+        let begin = self.idx;
         let current_impl = self.current_impl.take();
-        let func = self.isolated(parse);
+        let item = self.isolated(Self::parse_item_with_attrs);
         self.current_impl = current_impl;
-        let item = Item {
-            attrs: vec![],
-            vis: Visibility::within(&self.current_mod),
-            kind: ItemKind::Fn(Box::new(func)),
-            token: &self.tokens[begin..self.idx.max(begin + 2)],
-        };
-        self.local_items.push((self.current_mod.clone(), item));
+        if let Some(item) = item {
+            self.local_items.push((self.current_mod.clone(), item));
+        } else if self.idx == begin {
+            self.bump();
+        }
+        Node {
+            token: &self.tokens[begin..self.idx],
+            ..new_empty_node()
+        }
+    }
+
+    /// 解析中の項目が、関数の中に書いたものか
+    pub(super) fn is_local(&self) -> bool {
+        self.current_mod.last().is_some_and(|name| is_block(name))
     }
 
     fn parse_stmt(&mut self) -> Node<'a> {
@@ -151,32 +204,9 @@ impl<'a> Parser<'a> {
         } else if self.eat_keyword(Keyword::Use) {
             self.parse_item_use(&Visibility::within(&self.current_mod));
             new_empty_node()
-        } else if self.check(TokenKind::Keyword(Keyword::Fn)) && self.is_item_fn(self.idx) {
-            self.bump();
-            self.parse_local_item(Self::parse_item_fn);
-            Node {
-                token: &self.tokens[begin..self.idx],
-                ..new_empty_node()
-            }
-        } else if self.eat_const() {
-            self.parse_local_item(Self::parse_item_const);
-            Node {
-                token: &self.tokens[begin..self.idx],
-                ..new_empty_node()
-            }
-        } else if let TokenKind::Keyword(
-            Keyword::Pub
-            | Keyword::Struct
-            | Keyword::Enum
-            | Keyword::Trait
-            | Keyword::Impl
-            | Keyword::Mod
-            | Keyword::Extern,
-        ) = self.token_kind()
-        {
-            self.skip_unsupported_item();
-            new_empty_node()
-        } else if self.is_type_alias() {
+        } else if self.is_local_item(self.idx) {
+            self.parse_local_item()
+        } else if self.is_unsupported_item() {
             self.skip_unsupported_item();
             new_empty_node()
         } else {
@@ -222,16 +252,18 @@ impl<'a> Parser<'a> {
         }
     }
 
+    /// 次に、関数の中には書けない項目があるか
+    pub(super) fn is_unsupported_item(&self) -> bool {
+        matches!(
+            self.token_kind(),
+            TokenKind::Keyword(Keyword::Mod | Keyword::Extern)
+        )
+    }
+
     /// 関数の中には書けない項目を報告して、読み飛ばす
-    fn skip_unsupported_item(&mut self) {
+    pub(super) fn skip_unsupported_item(&mut self) {
         let message = format!("`{}` cannot be used in a function", self.token_kind());
         report_error(self.here(), Code::MisplacedItem, &message);
-        if self.eat_keyword(Keyword::Pub) {
-            self.prev().help(
-                "the functions and constants in a function can be used only in the same block",
-            );
-            return;
-        }
         self.here().help("move it out of the function");
         while !self.is_eof()
             && !self.check(TokenKind::Semi)

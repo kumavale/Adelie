@@ -905,8 +905,8 @@ msgid "There is no `<S as A>::name()`. If several traits have functions with the
 msgstr "`<S as A>::name()`という書き方はありません。複数のトレイトに同じ名前の関数がある場合は、`A::show(&value)`と書くか、[型引数のある関数](trait.md#同じ名前の関数)を書きます。"
 
 #: src/syntax/syntax.md
-msgid "[Type aliases](data-types.md#type-aliases) cannot be declared in functions, and `impl` cannot be written for them."
-msgstr "[型の別名](data-types.md#型の別名)は、関数の中には宣言できません。別名に対して`impl`を書くこともできません。"
+msgid "`impl` cannot be written for [type aliases](data-types.md#type-aliases)."
+msgstr "[型の別名](data-types.md#型の別名)に`impl`は書けません。"
 
 #: src/syntax/syntax.md
 msgid "[`#[test]`](test.md) can also be written for a module, instead of `#[cfg(test)]`. `#[test(panics = \"..\")]` is used instead of `#[should_panic]`."
@@ -3073,6 +3073,38 @@ msgstr "外側の関数の変数と型引数は使えません。引数として
 #: src/syntax/dotnet-library.md
 msgid "// 15\n"
 msgstr "// 15\n"
+
+#: src/syntax/function.md
+msgid "Types in functions"
+msgstr "関数の中の型"
+
+#: src/syntax/function.md
+msgid "`struct`, `enum`, `trait`, `impl`, `type` and `const` can also be written in a function, in the same way as functions. This is useful for a type that is used only in one function."
+msgstr "`struct`、`enum`、`trait`、`impl`、`type`、`const`も、関数と同じように、関数の中に書けます。1つの関数だけで使う型を書くときに便利です。"
+
+#: src/syntax/function.md
+msgid "// 82\n"
+msgstr "// 82\n"
+
+#: src/syntax/function.md
+msgid "The names can be used only in the block where they are written, so `pub` is not written for them."
+msgstr "名前は、書いたブロックの中だけで使えるので、`pub`は書きません。"
+
+#: src/syntax/function.md
+msgid "If there is a type with the same name outside of the function, the one in the function is used."
+msgstr "関数の外に同じ名前の型があるときは、関数の中の型を使います。"
+
+#: src/syntax/function.md
+msgid "They cannot use the variables and the generic parameters of the function, or `Self` of the `impl` that contains it."
+msgstr "関数の変数や型引数と、その関数がある`impl`の`Self`は使えません。"
+
+#: src/syntax/function.md
+msgid "An `impl` applies to the type itself, so what it adds to a type outside of the function can be used outside of the function too."
+msgstr "`impl`は型そのものに対するものなので、関数の外の型に追加したものは、関数の外でも使えます。"
+
+#: src/syntax/function.md
+msgid "`mod`, `extern` and the functions with `#[test]` cannot be written in a function."
+msgstr "`mod`、`extern`と、`#[test]`の付いた関数は、関数の中に書けません。"
 
 #: src/syntax/function.md
 #: src/syntax/generics.md

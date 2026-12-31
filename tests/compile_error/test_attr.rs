@@ -61,7 +61,10 @@ fn placement() {
         "struct S {} impl S { #[test] fn f() {} } fn main() {}",
         &[" --> test.ad:1:22"],
     );
-    check("fn main() { #[test] fn f() {} }", &[" --> test.ad:1:13"]);
+    check(
+        "fn main() { #[test] fn f() {} }",
+        &["`#[test]` cannot be used in a function\n --> test.ad:1:15"],
+    );
 }
 
 #[test]

@@ -29,7 +29,7 @@ The syntax of Adelie is based on Rust. The main differences from Rust are as fol
 - A program can implement the traits of a library for the types of another library. In a [library](../getting-started/libraries.md#implementing-traits), one of them must be defined in the library itself.
 - [Constants](variable.md#constants) must have names in uppercase, and cannot call functions. A constant that contains an array and so on cannot be changed even through `&mut`. There is no `static`.
 - There is no `<S as A>::name()`. If several traits have functions with the same name, write `A::show(&value)`, or [a function with a type parameter](trait.md#functions-with-the-same-name).
-- [Type aliases](data-types.md#type-aliases) cannot be declared in functions, and `impl` cannot be written for them.
+- `impl` cannot be written for [type aliases](data-types.md#type-aliases).
 - [`#[test]`](test.md) can also be written for a module, instead of `#[cfg(test)]`. `#[test(panics = "..")]` is used instead of `#[should_panic]`.
 - There are no labeled blocks. Use `loop` with [`break 'name value;`](control.md#while-and-loop) instead.
 - There are no byte strings such as `b"abc"`. `b'a'` can be used.

@@ -4,6 +4,7 @@ use crate::error::list;
 use crate::program::Program;
 use crate::program::class::ClassKind;
 use crate::program::krate::{describe_library, is_same_crate};
+use crate::program::namespace::is_block;
 use crate::program::traits::search::{Reason, Unsatisfied};
 use crate::program::traits::{StdTrait, TraitDef};
 use crate::program::types::{RRType, Type};
@@ -24,6 +25,12 @@ impl<'a> Program<'a> {
             .hidden
             .first()
         {
+            if tr.path.last().is_some_and(|name| is_block(name)) {
+                return Some(format!(
+                    "it is a function of the trait `{}`, which can be used only in the block where it is written",
+                    tr.name
+                ));
+            }
             let Some(path) = self.import_path(&tr.path, &tr.name, scope) else {
                 return Some(format!(
                     "it is a function of the trait `{}`, but {} is not written in `adelie.toml`",

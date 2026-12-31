@@ -12,10 +12,10 @@ use crate::syntax::parser::Parser;
 use crate::syntax::token::TokenKind;
 
 impl<'a> Parser<'a> {
-    /// 次に、型の別名の宣言があるか。`type`は予約語ではない
-    pub(super) fn is_type_alias(&self) -> bool {
-        matches!(self.token_kind(), TokenKind::Identifier(name) if name == "type")
-            && matches!(self.tokens[self.idx + 1].kind, TokenKind::Identifier(_))
+    /// `idx`番目のトークンから、型の別名の宣言が始まるか。`type`は予約語ではない
+    pub(super) fn is_type_alias(&self, idx: usize) -> bool {
+        matches!(&self.tokens[idx].kind, TokenKind::Identifier(name) if name == "type")
+            && matches!(self.tokens[idx + 1].kind, TokenKind::Identifier(_))
     }
 
     /// `type Name<T> = Type;`

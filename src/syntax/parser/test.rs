@@ -51,6 +51,15 @@ impl<'a> Parser<'a> {
             return false;
         };
         let at = self.at(idx..=idx);
+        if self.is_local() {
+            report_error(
+                at,
+                Code::MisplacedItem,
+                "`#[test]` cannot be used in a function",
+            );
+            at.help("move the test out of the function");
+            return false;
+        }
         if let Some((idx, _)) = tests.next() {
             report_error(
                 self.at(idx..=idx),

@@ -160,7 +160,7 @@ fn value() {
         "fn f<T>(x: T) { const A: Option<T> = None; } fn main() { f(1); }",
         &[
             "error[E0201]",
-            "help: a function cannot use the generic parameters",
+            "help: an item in a function cannot use the generic parameters",
         ],
     );
 }

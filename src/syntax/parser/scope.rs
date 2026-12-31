@@ -78,7 +78,7 @@ impl<'a> Parser<'a> {
         Some((depth, obj))
     }
 
-    /// 関数の中に書いた関数か定数を解析する。`parse`の中では、外側の関数の変数と型引数は使えない
+    /// 関数の中に書いた項目を解析する。`parse`の中では、外側の関数の変数と型引数は使えない
     pub(super) fn isolated<T>(&mut self, parse: impl FnOnce(&mut Self) -> T) -> T {
         let outer_names = self.outer_names.clone();
         for scope in &self.functions {
@@ -87,6 +87,7 @@ impl<'a> Parser<'a> {
             self.outer_names
                 .extend(variables.map(|obj| obj.borrow().name.clone()));
         }
+        let assoc_types = std::mem::take(&mut self.assoc_types);
         let type_params = std::mem::take(&mut self.type_params);
         self.outer_names
             .extend(type_params.iter().map(|param| param.name.clone()));
@@ -98,6 +99,7 @@ impl<'a> Parser<'a> {
         self.loops = loops;
         self.functions = functions;
         self.type_params = type_params;
+        self.assoc_types = assoc_types;
         self.outer_names = outer_names;
         result
     }

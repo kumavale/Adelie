@@ -52,7 +52,7 @@ use crate::network::is_network_path;
 use crate::program::class::{Class, ClassKind, EnumDef, Variant};
 use crate::program::dll::{Dll, DllOrigin};
 use crate::program::function::Function;
-use crate::program::namespace::{FOREIGN_MODULE, Import, Visibility, is_block};
+use crate::program::namespace::{FOREIGN_MODULE, Import, Visibility};
 use crate::program::object::{EnumObject, Object, ObjectKind};
 use crate::program::types::{MUT_REF_USAGE, RRType};
 use crate::source::Source;
@@ -285,11 +285,7 @@ impl<'a> Parser<'a> {
             .iter()
             .rposition(|segment| segment == FOREIGN_MODULE)
             .map_or(0, |i| i + 1);
-        self.current_mod[begin..]
-            .iter()
-            .filter(|segment| !is_block(segment))
-            .cloned()
-            .collect()
+        self.current_mod[begin..].to_vec()
     }
 
     /// `name`という名前のフィールドの型
@@ -515,6 +511,8 @@ impl<'a> Parser<'a> {
                 Code::InvalidExtern,
                 "`class` must be inside an extern block",
             );
+            self.at(self.idx - 1..=self.idx)
+                .help("write `struct` to define your own type");
         }
         let name_idx = self.idx;
         let name = self.expect_ident();

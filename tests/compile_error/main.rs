@@ -34,6 +34,7 @@ mod library;
 mod list_pattern;
 mod literal;
 mod local_fn;
+mod local_item;
 mod local_library;
 mod loops;
 mod module_file;

@@ -109,6 +109,7 @@ e2e_tests! {
     linear,
     list_pattern,
     local_fn,
+    local_item,
     loop_control,
     r#match,
     method,
