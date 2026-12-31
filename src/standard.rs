@@ -146,7 +146,7 @@ mod tests {
     #[test]
     fn compiles() {
         let errors = Rc::new(RefCell::new(Errors::new()));
-        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("examples/fizzbuzz.ad");
+        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("examples/fizzbuzz/main.ad");
         let source = source::load(path.to_str().unwrap(), &errors).unwrap();
         let std_source = source::load_std(&errors);
         let mut program = Parser::new(&source, &std_source, Rc::clone(&errors)).gen_ast("main");

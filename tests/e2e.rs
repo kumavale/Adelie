@@ -207,9 +207,14 @@ fn executable(dir: &Path, name: &str) -> PathBuf {
     dir.join(format!("{name}{EXE_SUFFIX}"))
 }
 
-/// `compile`で作った実行ファイルに、`text`が含まれているか。埋め込まれたファイルは、圧縮されていない
+/// `compile`で作った実行ファイルに、`text`が含まれているか
 fn contains(name: &str, text: &str) -> bool {
-    let data = fs::read(executable(&output_dir(name), name)).unwrap();
+    file_contains(&executable(&output_dir(name), name), text)
+}
+
+/// 埋め込まれたファイルは、圧縮されていない
+fn file_contains(path: &Path, text: &str) -> bool {
+    let data = fs::read(path).unwrap();
     data.windows(text.len())
         .any(|bytes| bytes == text.as_bytes())
 }
@@ -649,9 +654,7 @@ pub fn index() -> string { include_str!("../ui/index.html") }
 
 #[test]
 fn example_modules() {
-    let dir = output_dir("example_modules");
-    copy_dir(&tests_dir().join("../examples/modules"), &dir);
-    let stdout = run(&mut compile_file(&dir, "main"));
+    let stdout = run(&mut compile_example("modules"));
     let expected = "circle: area = 3.141592653589793, perimeter = 6.283185307179586\n\
         rect: area = 12, perimeter = 14\n\
         rect: area = 25, perimeter = 20\n";
@@ -716,9 +719,8 @@ fn example_benchmark() {
 
 fn compile_example(name: &str) -> Command {
     let dir = output_dir(&format!("example_{name}"));
-    let file = format!("{name}.ad");
-    fs::copy(tests_dir().join("../examples").join(&file), dir.join(&file)).unwrap();
-    compile_file(&dir, name)
+    copy_dir(&tests_dir().join("../examples").join(name), &dir);
+    compile_file(&dir, "main")
 }
 
 /// `runtimeconfig.json`の中の、Windows Formsを使うための設定
@@ -728,18 +730,13 @@ const WINDOWS_DESKTOP: &str = r#""name": "Microsoft.WindowsDesktop.App""#;
 #[test]
 #[cfg_attr(not(windows), ignore = "Windows Forms is only available on Windows")]
 fn example_counter() {
-    let dir = output_dir("counter");
-    fs::copy(
-        tests_dir().join("../examples/counter.ad"),
-        dir.join("counter.ad"),
-    )
-    .unwrap();
-    compile_file(&dir, "counter");
+    compile_example("counter");
     // 起動した時に、コンソールを開かない
-    assert_eq!(subsystem(&executable(&dir, "counter")), 2);
+    let counter = executable(&output_dir("example_counter"), "main");
+    assert_eq!(subsystem(&counter), 2);
     compile("console", "fn main() {}");
     assert_eq!(subsystem(&executable(&output_dir("console"), "console")), 3);
-    assert!(contains("counter", WINDOWS_DESKTOP) && !contains("console", WINDOWS_DESKTOP));
+    assert!(file_contains(&counter, WINDOWS_DESKTOP) && !contains("console", WINDOWS_DESKTOP));
 }
 
 /// `std::webview`を使うプログラム。ウィンドウを開かずに確認できることだけを確認する
@@ -850,9 +847,7 @@ fn webview_window() {
 #[test]
 #[cfg_attr(not(windows), ignore = "std::webview is only available on Windows")]
 fn example_todo() {
-    let dir = output_dir("todo");
-    copy_dir(&tests_dir().join("../examples/todo"), &dir);
-    compile_file(&dir, "main");
+    compile_example("todo");
 }
 
 /// 文字列リテラルに、ILでの型の書き方があっても、その型を使うプログラムにはならない

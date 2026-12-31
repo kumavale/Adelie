@@ -57,7 +57,7 @@ Programs using Windows Forms or `std::webview` run only on Windows, and their ex
 ### Development
 
 ```sh
-cargo run -- run examples/fizzbuzz.ad
+cargo run -- run examples/fizzbuzz/main.ad
 cargo test
 ```
 

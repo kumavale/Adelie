@@ -438,13 +438,13 @@ msgid ""
 "```\n"
 "$ git clone https://github.com/kumavale/Adelie\n"
 "$ cd Adelie\n"
-"$ cargo run -- run examples/fizzbuzz.ad\n"
+"$ cargo run -- run examples/fizzbuzz/main.ad\n"
 "```"
 msgstr ""
 "```\n"
 "$ git clone https://github.com/kumavale/Adelie\n"
 "$ cd Adelie\n"
-"$ cargo run -- run examples/fizzbuzz.ad\n"
+"$ cargo run -- run examples/fizzbuzz/main.ad\n"
 "```"
 
 #: src/getting-started/compile-and-run.md
@@ -8258,56 +8258,56 @@ msgid "Program"
 msgstr "プログラム"
 
 #: src/sample/sample.md
-msgid "`fizzbuzz.ad`"
-msgstr "`fizzbuzz.ad`"
+msgid "`fizzbuzz`"
+msgstr "`fizzbuzz`"
 
 #: src/sample/sample.md
 msgid "FizzBuzz with `for` and `if`"
 msgstr "`for`と`if`を使ったFizzBuzz"
 
 #: src/sample/sample.md
-msgid "`modules/main.ad`"
-msgstr "`modules/main.ad`"
+msgid "`modules`"
+msgstr "`modules`"
 
 #: src/sample/sample.md
 msgid "[Splitting files](../syntax/module.md#splitting-files), and a [trait](../syntax/trait.md) implemented by two structs"
 msgstr "[ファイルの分割](../syntax/module.md#ファイルの分割)と、2つの構造体で実装する[トレイト](../syntax/trait.md)"
 
 #: src/sample/sample.md
-msgid "`calculator.ad`"
-msgstr "`calculator.ad`"
+msgid "`calculator`"
+msgstr "`calculator`"
 
 #: src/sample/sample.md
 msgid "[Calculator](calculator.md)"
 msgstr "[電卓](calculator.md)"
 
 #: src/sample/sample.md
-msgid "`search.ad`"
-msgstr "`search.ad`"
+msgid "`search`"
+msgstr "`search`"
 
 #: src/sample/sample.md
 msgid "Searching the files of a directory with a [regular expression](../std/regex.html)"
 msgstr "ディレクトリの中のファイルを、[正規表現](../std/regex.html)で検索する"
 
 #: src/sample/sample.md
-msgid "`benchmark.ad`"
-msgstr "`benchmark.ad`"
+msgid "`benchmark`"
+msgstr "`benchmark`"
 
 #: src/sample/sample.md
 msgid "Comparison of the speed of `for`, the [iterators](../syntax/iterator.md) of Adelie, and LINQ of .NET"
 msgstr "`for`、Adelieの[イテレータ](../syntax/iterator.md)、.NETのLINQの速さの比較"
 
 #: src/sample/sample.md
-msgid "`counter.ad`"
-msgstr "`counter.ad`"
+msgid "`counter`"
+msgstr "`counter`"
 
 #: src/sample/sample.md
 msgid "[A counter with Windows Forms](windows-forms-application.md)"
 msgstr "[Windows Formsのカウンター](windows-forms-application.md)"
 
 #: src/sample/sample.md
-msgid "`todo/main.ad`"
-msgstr "`todo/main.ad`"
+msgid "`todo`"
+msgstr "`todo`"
 
 #: src/sample/sample.md
 msgid "[A to-do list whose window is written in HTML](webview-application.md)"

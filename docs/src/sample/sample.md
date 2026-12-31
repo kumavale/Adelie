@@ -7,19 +7,19 @@
 
 The [`examples`](https://github.com/kumavale/Adelie/tree/main/examples) directory of the repository contains the following programs.
 
-| Program           | Description                                                                                                          |
-| :---------------- | :------------------------------------------------------------------------------------------------------------------- |
-| `fizzbuzz.ad`     | FizzBuzz with `for` and `if`                                                                                         |
-| `modules/main.ad` | [Splitting files](../syntax/module.md#splitting-files), and a [trait](../syntax/trait.md) implemented by two structs |
-| `calculator.ad`   | [Calculator](calculator.md)                                                                                          |
-| `search.ad`       | Searching the files of a directory with a [regular expression](../std/regex.html)                                      |
-| `benchmark.ad`    | Comparison of the speed of `for`, the [iterators](../syntax/iterator.md) of Adelie, and LINQ of .NET                 |
-| `counter.ad`      | [A counter with Windows Forms](windows-forms-application.md)                                                         |
-| `todo/main.ad`    | [A to-do list whose window is written in HTML](webview-application.md)                                               |
+| Program      | Description                                                                                                          |
+| :----------- | :------------------------------------------------------------------------------------------------------------------- |
+| `fizzbuzz`   | FizzBuzz with `for` and `if`                                                                                         |
+| `modules`    | [Splitting files](../syntax/module.md#splitting-files), and a [trait](../syntax/trait.md) implemented by two structs |
+| `calculator` | [Calculator](calculator.md)                                                                                          |
+| `search`     | Searching the files of a directory with a [regular expression](../std/regex.html)                                    |
+| `benchmark`  | Comparison of the speed of `for`, the [iterators](../syntax/iterator.md) of Adelie, and LINQ of .NET                 |
+| `counter`    | [A counter with Windows Forms](windows-forms-application.md)                                                         |
+| `todo`       | [A to-do list whose window is written in HTML](webview-application.md)                                               |
 
 Run them in the repository as follows.
 
 ```
-$ adelie run examples/benchmark.ad
+$ adelie run examples/benchmark/main.ad
 ```
 
