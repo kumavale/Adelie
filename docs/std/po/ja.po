@@ -876,6 +876,7 @@ msgstr "\"{{{}}}\""
 #: src/collections.md
 #: src/exception.md
 #: src/fmt.md
+#: src/iter.md
 #: src/json.md
 #: src/option.md
 #: src/vec.md
@@ -1076,6 +1077,7 @@ msgstr "\"b\""
 #: src/builtin.md
 #: src/collections.md
 #: src/fs.md
+#: src/iter.md
 msgid "\"c\""
 msgstr "\"c\""
 
@@ -1721,6 +1723,8 @@ msgstr "// 2\n"
 #: src/mem.md
 #: src/time.md
 #: src/vec.md
+#: src/primitive/f32.md
+#: src/primitive/f64.md
 msgid "// 1\n"
 msgstr "// 1\n"
 
@@ -1907,6 +1911,7 @@ msgid "\"a b a\""
 msgstr "\"a b a\""
 
 #: src/collections.md
+#: src/iter.md
 #: src/regex.md
 msgid "\" \""
 msgstr "\" \""
@@ -2370,6 +2375,7 @@ msgstr "どちらかの集合にある値への参照を返すイテレータを
 
 #: src/collections.md
 #: src/fmt.md
+#: src/iter.md
 #: src/regex.md
 #: src/slice.md
 #: src/str.md
@@ -2389,6 +2395,7 @@ msgid "// [2, 3]\n"
 msgstr "// [2, 3]\n"
 
 #: src/collections.md
+#: src/vec.md
 msgid "// [1]\n"
 msgstr "// [1]\n"
 
@@ -4455,6 +4462,22 @@ msgid "The iterator created by `Iterator::filter`."
 msgstr "`Iterator::filter`が作るイテレータです。"
 
 #: src/iter.md
+msgid "[`FilterMap`](#filtermap)"
+msgstr "[`FilterMap`](#filtermap)"
+
+#: src/iter.md
+msgid "The iterator created by `Iterator::filter_map`."
+msgstr "`Iterator::filter_map`が作るイテレータです。"
+
+#: src/iter.md
+msgid "[`FlatMap`](#flatmap)"
+msgstr "[`FlatMap`](#flatmap)"
+
+#: src/iter.md
+msgid "The iterator created by `Iterator::flat_map`."
+msgstr "`Iterator::flat_map`が作るイテレータです。"
+
+#: src/iter.md
 msgid "[`Take`](#take)"
 msgstr "[`Take`](#take)"
 
@@ -4477,6 +4500,14 @@ msgstr "[`Skip`](#skip)"
 #: src/iter.md
 msgid "The iterator created by `Iterator::skip`."
 msgstr "`Iterator::skip`が作るイテレータです。"
+
+#: src/iter.md
+msgid "[`SkipWhile`](#skipwhile)"
+msgstr "[`SkipWhile`](#skipwhile)"
+
+#: src/iter.md
+msgid "The iterator created by `Iterator::skip_while`."
+msgstr "`Iterator::skip_while`が作るイテレータです。"
 
 #: src/iter.md
 msgid "[`StepBy`](#stepby)"
@@ -4571,6 +4602,45 @@ msgid "Keeps only the values for which `f` returns `true`."
 msgstr "`f`が`true`を返す値だけを残します。"
 
 #: src/iter.md
+msgid "`Iterator::filter_map`"
+msgstr "`Iterator::filter_map`"
+
+#: src/iter.md
+msgid "Converts each value with `f`, and keeps only the results that are `Some`."
+msgstr "それぞれの値を`f`で変換して、結果が`Some`のものだけを残します。"
+
+#: src/iter.md
+#: src/process.md
+msgid "\"1\""
+msgstr "\"1\""
+
+#: src/iter.md
+msgid "\"3\""
+msgstr "\"3\""
+
+#: src/iter.md
+msgid "// [1, 3]\n"
+msgstr "// [1, 3]\n"
+
+#: src/iter.md
+msgid "`Iterator::flat_map`"
+msgstr "`Iterator::flat_map`"
+
+#: src/iter.md
+msgid "Converts each value into an iterator with `f`, and returns the values of all the iterators."
+msgstr "それぞれの値を`f`でイテレータに変換して、全てのイテレータの値を順番に返します。"
+
+#: src/iter.md
+msgid "\"a b\""
+msgstr "\"a b\""
+
+#: src/iter.md
+#: src/regex.md
+#: src/primitive/string.md
+msgid "// [\"a\", \"b\", \"c\"]\n"
+msgstr "// [\"a\", \"b\", \"c\"]\n"
+
+#: src/iter.md
 msgid "`Iterator::take`"
 msgstr "`Iterator::take`"
 
@@ -4593,6 +4663,14 @@ msgstr "`Iterator::skip`"
 #: src/iter.md
 msgid "Removes the first `n` values."
 msgstr "最初の`n`個の値を取り除きます。"
+
+#: src/iter.md
+msgid "`Iterator::skip_while`"
+msgstr "`Iterator::skip_while`"
+
+#: src/iter.md
+msgid "Removes the values before the first one for which `f` returns `false`."
+msgstr "`f`が初めて`false`を返す値の、前の値を取り除きます。"
 
 #: src/iter.md
 msgid "`Iterator::step_by`"
@@ -4661,6 +4739,57 @@ msgstr "`Iterator::max`"
 #: src/iter.md
 msgid "Returns the largest value, or `None` if there are no values. If there are several, it is the last one."
 msgstr "最も大きい値を返します。値がない場合は、`None`を返します。複数ある場合は、最後の値です。"
+
+#: src/iter.md
+msgid "`Iterator::min_by_key`"
+msgstr "`Iterator::min_by_key`"
+
+#: src/iter.md
+msgid "Returns the value for which `key` returns the smallest result, or `None` if there are no values. If there are several, it is the first one."
+msgstr "`key`の結果が最も小さい値を返します。値がない場合は、`None`を返します。複数ある場合は、最初の値です。"
+
+#: src/iter.md
+#: src/vec.md
+msgid "\"ccc\""
+msgstr "\"ccc\""
+
+#: src/iter.md
+#: src/vec.md
+msgid "\"bb\""
+msgstr "\"bb\""
+
+#: src/iter.md
+#: src/vec.md
+msgid "\"d\""
+msgstr "\"d\""
+
+#: src/iter.md
+msgid "// Some(\"a\")\n"
+msgstr "// Some(\"a\")\n"
+
+#: src/iter.md
+msgid "`Iterator::max_by_key`"
+msgstr "`Iterator::max_by_key`"
+
+#: src/iter.md
+msgid "Returns the value for which `key` returns the largest result, or `None` if there are no values. If there are several, it is the last one."
+msgstr "`key`の結果が最も大きい値を返します。値がない場合は、`None`を返します。複数ある場合は、最後の値です。"
+
+#: src/iter.md
+msgid "`Iterator::partition`"
+msgstr "`Iterator::partition`"
+
+#: src/iter.md
+msgid "Divides the values into those for which `f` returns `true`, and the others."
+msgstr "`f`が`true`を返す値と、それ以外の値に分けます。"
+
+#: src/iter.md
+msgid "\"{even:?} {odd:?}\""
+msgstr "\"{even:?} {odd:?}\""
+
+#: src/iter.md
+msgid "// [2, 4] [1, 3, 5]\n"
+msgstr "// [2, 4] [1, 3, 5]\n"
 
 #: src/iter.md
 msgid "`Iterator::fold`"
@@ -4737,6 +4866,22 @@ msgid "The iterator created by [`Iterator::filter`](#iteratorfilter)."
 msgstr "[`Iterator::filter`](#iteratorfilter)が作るイテレータです。"
 
 #: src/iter.md
+msgid "`FilterMap`"
+msgstr "`FilterMap`"
+
+#: src/iter.md
+msgid "The iterator created by [`Iterator::filter_map`](#iteratorfilter_map)."
+msgstr "[`Iterator::filter_map`](#iteratorfilter_map)が作るイテレータです。"
+
+#: src/iter.md
+msgid "`FlatMap`"
+msgstr "`FlatMap`"
+
+#: src/iter.md
+msgid "The iterator created by [`Iterator::flat_map`](#iteratorflat_map)."
+msgstr "[`Iterator::flat_map`](#iteratorflat_map)が作るイテレータです。"
+
+#: src/iter.md
 msgid "`Take`"
 msgstr "`Take`"
 
@@ -4759,6 +4904,14 @@ msgstr "`Skip`"
 #: src/iter.md
 msgid "The iterator created by [`Iterator::skip`](#iteratorskip)."
 msgstr "[`Iterator::skip`](#iteratorskip)が作るイテレータです。"
+
+#: src/iter.md
+msgid "`SkipWhile`"
+msgstr "`SkipWhile`"
+
+#: src/iter.md
+msgid "The iterator created by [`Iterator::skip_while`](#iteratorskip_while)."
+msgstr "[`Iterator::skip_while`](#iteratorskip_while)が作るイテレータです。"
 
 #: src/iter.md
 msgid "`StepBy`"
@@ -6734,10 +6887,6 @@ msgid "\"RUST_BACKTRACE\""
 msgstr "\"RUST_BACKTRACE\""
 
 #: src/process.md
-msgid "\"1\""
-msgstr "\"1\""
-
-#: src/process.md
 msgid "`Command::new`"
 msgstr "`Command::new`"
 
@@ -7601,11 +7750,6 @@ msgstr "r\"[,;]\\s*\""
 #: src/regex.md
 msgid "\"a, b;c\""
 msgstr "\"a, b;c\""
-
-#: src/regex.md
-#: src/primitive/string.md
-msgid "// [\"a\", \"b\", \"c\"]\n"
-msgstr "// [\"a\", \"b\", \"c\"]\n"
 
 #: src/regex.md
 msgid "`Match`"
@@ -9669,20 +9813,24 @@ msgid "`key` is called once for each value. The order of the values that have th
 msgstr "`key`は、それぞれの値について1回だけ呼び出します。キーが同じ値の順番は変わりません。"
 
 #: src/vec.md
-msgid "\"ccc\""
-msgstr "\"ccc\""
-
-#: src/vec.md
-msgid "\"bb\""
-msgstr "\"bb\""
-
-#: src/vec.md
-msgid "\"d\""
-msgstr "\"d\""
-
-#: src/vec.md
 msgid "// [\"a\", \"d\", \"bb\", \"ccc\"]\n"
 msgstr "// [\"a\", \"d\", \"bb\", \"ccc\"]\n"
+
+#: src/vec.md
+msgid "`Vec::resize`"
+msgstr "`Vec::resize`"
+
+#: src/vec.md
+msgid "Changes the length to `len`, by removing the last values or adding the copies of `value`."
+msgstr "長さを`len`にします。最後の値を取り除くか、`value`のコピーを追加します。"
+
+#: src/vec.md
+msgid "If `len` is negative, it `panic!`s."
+msgstr "`len`が負の場合は、`panic!`します。"
+
+#: src/vec.md
+msgid "// [1, 2, 0, 0]\n"
+msgstr "// [1, 2, 0, 0]\n"
 
 #: src/vec.md
 msgid "`Vec::sort`"
@@ -10113,6 +10261,32 @@ msgid "Returns the larger value."
 msgstr "大きい方の値を返します。"
 
 #: src/primitive/i32.md
+msgid "`i32::clamp`"
+msgstr "`i32::clamp`"
+
+#: src/primitive/i32.md
+#: src/primitive/i8.md
+#: src/primitive/i16.md
+#: src/primitive/u8.md
+#: src/primitive/u16.md
+#: src/primitive/u32.md
+#: src/primitive/u64.md
+#: src/primitive/i64.md
+msgid "Returns `min` if it is smaller than `min`, `max` if it is larger than `max`, and otherwise the value itself. If `min` is larger than `max`, it is `max`."
+msgstr "`min`より小さい場合は`min`、`max`より大きい場合は`max`、それ以外の場合はそのままの値を返します。`min`が`max`より大きい場合は、`max`を返します。"
+
+#: src/primitive/i32.md
+#: src/primitive/i8.md
+#: src/primitive/i16.md
+#: src/primitive/u8.md
+#: src/primitive/u16.md
+#: src/primitive/u32.md
+#: src/primitive/u64.md
+#: src/primitive/i64.md
+msgid "// 100\n"
+msgstr "// 100\n"
+
+#: src/primitive/i32.md
 msgid "`i32::pow`"
 msgstr "`i32::pow`"
 
@@ -10360,6 +10534,10 @@ msgid "`i8::max`"
 msgstr "`i8::max`"
 
 #: src/primitive/i8.md
+msgid "`i8::clamp`"
+msgstr "`i8::clamp`"
+
+#: src/primitive/i8.md
 msgid "`i8::pow`"
 msgstr "`i8::pow`"
 
@@ -10448,6 +10626,10 @@ msgid "`i16::max`"
 msgstr "`i16::max`"
 
 #: src/primitive/i16.md
+msgid "`i16::clamp`"
+msgstr "`i16::clamp`"
+
+#: src/primitive/i16.md
 msgid "`i16::pow`"
 msgstr "`i16::pow`"
 
@@ -10530,6 +10712,10 @@ msgstr "`u8::min`"
 #: src/primitive/u8.md
 msgid "`u8::max`"
 msgstr "`u8::max`"
+
+#: src/primitive/u8.md
+msgid "`u8::clamp`"
+msgstr "`u8::clamp`"
 
 #: src/primitive/u8.md
 msgid "`u8::pow`"
@@ -10632,6 +10818,10 @@ msgid "`u16::max`"
 msgstr "`u16::max`"
 
 #: src/primitive/u16.md
+msgid "`u16::clamp`"
+msgstr "`u16::clamp`"
+
+#: src/primitive/u16.md
 msgid "`u16::pow`"
 msgstr "`u16::pow`"
 
@@ -10704,6 +10894,10 @@ msgid "`u32::max`"
 msgstr "`u32::max`"
 
 #: src/primitive/u32.md
+msgid "`u32::clamp`"
+msgstr "`u32::clamp`"
+
+#: src/primitive/u32.md
 msgid "`u32::pow`"
 msgstr "`u32::pow`"
 
@@ -10774,6 +10968,10 @@ msgstr "`u64::min`"
 #: src/primitive/u64.md
 msgid "`u64::max`"
 msgstr "`u64::max`"
+
+#: src/primitive/u64.md
+msgid "`u64::clamp`"
+msgstr "`u64::clamp`"
 
 #: src/primitive/u64.md
 msgid "`u64::pow`"
@@ -10850,6 +11048,10 @@ msgstr "`i64::min`"
 #: src/primitive/i64.md
 msgid "`i64::max`"
 msgstr "`i64::max`"
+
+#: src/primitive/i64.md
+msgid "`i64::clamp`"
+msgstr "`i64::clamp`"
 
 #: src/primitive/i64.md
 msgid "`i64::pow`"
@@ -11025,6 +11227,15 @@ msgstr "`f32::max`"
 #: src/primitive/f64.md
 msgid "Returns the larger value. If one of them is `NaN`, it is the other one."
 msgstr "大きい方の値を返します。片方が`NaN`の場合は、もう片方を返します。"
+
+#: src/primitive/f32.md
+msgid "`f32::clamp`"
+msgstr "`f32::clamp`"
+
+#: src/primitive/f32.md
+#: src/primitive/f64.md
+msgid "Returns `min` if it is smaller than `min`, `max` if it is larger than `max`, and otherwise the value itself. If `min` is larger than `max`, it is `max`. `NaN` remains `NaN`."
+msgstr "`min`より小さい場合は`min`、`max`より大きい場合は`max`、それ以外の場合はそのままの値を返します。`min`が`max`より大きい場合は、`max`を返します。`NaN`は、`NaN`のままです。"
 
 #: src/primitive/f32.md
 msgid "`f32::powf`"
@@ -11340,6 +11551,10 @@ msgstr "`f64::min`"
 #: src/primitive/f64.md
 msgid "`f64::max`"
 msgstr "`f64::max`"
+
+#: src/primitive/f64.md
+msgid "`f64::clamp`"
+msgstr "`f64::clamp`"
 
 #: src/primitive/f64.md
 msgid "`f64::powf`"

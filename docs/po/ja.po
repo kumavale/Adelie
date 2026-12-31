@@ -4958,6 +4958,7 @@ msgstr "\"banana\""
 
 #: src/syntax/function.md
 #: src/syntax/generics.md
+#: src/syntax/iterator.md
 msgid "\"apple\""
 msgstr "\"apple\""
 
@@ -5304,6 +5305,7 @@ msgid "A value of the type `dyn Shape` can be a value of any type that implement
 msgstr "`dyn Shape`型の値は、`Shape`を実装する、どの型の値にもなれます。元の型は、プログラムを実行する時に決まります。型の違う値を1つの`Vec`に入れたり、いくつかの型のうちの1つを関数から返したりできます。"
 
 #: src/syntax/trait.md
+#: src/syntax/iterator.md
 msgid "// 17\n"
 msgstr "// 17\n"
 
@@ -6503,6 +6505,22 @@ msgid "The values for which `f` returns `true`. A reference to the value is pass
 msgstr "`f`が`true`を返す値。`f`には値の参照を渡す"
 
 #: src/syntax/iterator.md
+msgid "`it.filter_map(f)`"
+msgstr "`it.filter_map(f)`"
+
+#: src/syntax/iterator.md
+msgid "The values in the `Some` that `f` returns. The values for which it returns `None` are removed"
+msgstr "`f`が返した`Some`の中の値。`None`を返した値は取り除く"
+
+#: src/syntax/iterator.md
+msgid "`it.flat_map(f)`"
+msgstr "`it.flat_map(f)`"
+
+#: src/syntax/iterator.md
+msgid "The values of all iterators that `f` returns, one after another"
+msgstr "`f`が返すイテレータの値を、全て順番につなげたもの"
+
+#: src/syntax/iterator.md
 msgid "`it.take(n)`"
 msgstr "`it.take(n)`"
 
@@ -6525,6 +6543,14 @@ msgstr "`it.skip(n)`"
 #: src/syntax/iterator.md
 msgid "The values after the first `n` ones"
 msgstr "最初の`n`個を除いた残り"
+
+#: src/syntax/iterator.md
+msgid "`it.skip_while(f)`"
+msgstr "`it.skip_while(f)`"
+
+#: src/syntax/iterator.md
+msgid "The values from the first one for which `f` returns `false`. A reference to the value is passed to `f`"
+msgstr "`f`が最初に`false`を返す値から後ろ。`f`には値の参照を渡す"
 
 #: src/syntax/iterator.md
 msgid "`it.step_by(n)`"
@@ -6569,6 +6595,14 @@ msgstr "// 0 a 1 b 2 c\n"
 #: src/syntax/iterator.md
 msgid "// 32\n"
 msgstr "// 32\n"
+
+#: src/syntax/iterator.md
+msgid "\"14\""
+msgstr "\"14\""
+
+#: src/syntax/iterator.md
+msgid "// apple\n"
+msgstr "// apple\n"
 
 #: src/syntax/iterator.md
 msgid "`it.rev()`"
@@ -6617,6 +6651,22 @@ msgstr "`it.min()`、`it.max()`"
 #: src/syntax/iterator.md
 msgid "The smallest and the largest value, as an [`Option`](option-result.md)"
 msgstr "最も小さい値と、最も大きい値。[`Option`](option-result.md)で返す"
+
+#: src/syntax/iterator.md
+msgid "`it.min_by_key(f)`, `it.max_by_key(f)`"
+msgstr "`it.min_by_key(f)`、`it.max_by_key(f)`"
+
+#: src/syntax/iterator.md
+msgid "The value for which `f` returns the smallest or the largest result, as an `Option`. A reference to the value is passed to `f`"
+msgstr "`f`の結果が最も小さい値と、最も大きい値。`Option`で返す。`f`には値の参照を渡す"
+
+#: src/syntax/iterator.md
+msgid "`it.partition(f)`"
+msgstr "`it.partition(f)`"
+
+#: src/syntax/iterator.md
+msgid "A tuple of two `Vec`s: the values for which `f` returns `true`, and the others. A reference to the value is passed to `f`"
+msgstr "2つの`Vec`のタプル。`f`が`true`を返す値と、それ以外の値に分ける。`f`には値の参照を渡す"
 
 #: src/syntax/iterator.md
 msgid "`it.fold(init, f)`"
@@ -6769,6 +6819,7 @@ msgid "// 12\n"
 msgstr "// 12\n"
 
 #: src/syntax/pattern.md
+#: src/syntax/iterator.md
 #: src/sample/calculator.md
 msgid "\"3\""
 msgstr "\"3\""

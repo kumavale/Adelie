@@ -1448,6 +1448,12 @@ fn panic_messages_of_unwrap() {
         "3:9",
     );
     check_panic_at(
+        "panic_resize",
+        "let mut v = Vec::from([1]);\n    v.resize(v.len() - 2, 0);",
+        "the length must not be negative: -1",
+        "3:7",
+    );
+    check_panic_at(
         "panic_to_digit",
         "'a'.to_digit(37);",
         "the base must be from 2 to 36: 37",
