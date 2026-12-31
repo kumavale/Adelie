@@ -392,6 +392,7 @@ impl<'p, 'a> FlowChecker<'p, 'a> {
                 iter,
                 arm,
                 loop_seq,
+                ..
             } => {
                 self.visit_iter(iter);
                 self.visit_loop(*loop_seq, LoopHead::Pattern(&arm.pattern), &arm.body);

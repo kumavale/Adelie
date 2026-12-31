@@ -1,0 +1,193 @@
+// `iter`と`into_iter`がある型を、`for`で繰り返す
+
+use std::collections::HashMap;
+use std::ops::Range;
+use std::slice::Iter;
+use std::vec::IntoIter;
+
+struct Card { n: i32 }
+
+impl Drop for Card {
+    fn drop(&mut self) { println!("drop {}", self.n); }
+}
+
+struct Deck { cards: Vec<Card> }
+
+impl Deck {
+    fn new(n: i32) -> Deck { Deck { cards: (0..<n).map(|n| Card { n }).collect() } }
+    fn iter(&self) -> Iter<Card> { self.cards.iter() }
+    fn into_iter(self) -> IntoIter<Card> { self.cards.into_iter() }
+
+    fn total(&self) -> i32 {
+        let mut total = 0;
+        for card in self { total += card.n; }
+        total
+    }
+}
+
+struct Table { deck: Deck }
+
+fn largest(deck: &Deck) -> Option<&Card> {
+    let mut largest: Option<&Card> = None;
+    for card in deck {
+        if largest.map_or(0, |other| other.n) <= card.n { largest = Some(card); }
+    }
+    largest
+}
+
+// 参照と、値と、一時的な値
+fn decks() {
+    let deck = Deck::new(3);
+    let (r, mut sum) = (&deck, 0);
+    for a in &deck { for b in r { sum += a.n * b.n; } }
+    for card in &r { sum += card.n * 100; }
+    assert_eq!(309, sum);
+    assert_eq!(3, deck.total());
+    assert_eq!(2, largest(&deck).unwrap().n);
+    for card in deck {
+        println!("card {}", card.n);
+        if card.n == 1 { break; }
+    }
+    println!("end");
+    for card in &Deck::new(1) { println!("card {}", card.n); }
+    let table = Table { deck: Deck::new(1) };
+    for card in &table.deck { println!("card {}", card.n); }
+    println!("table");
+}
+
+struct Bag<T> { items: Vec<T> }
+
+impl<T> Bag<T> {
+    fn iter(&self) -> Iter<T> { self.items.iter() }
+}
+
+struct Names { ages: HashMap<string, i32> }
+
+impl Names {
+    fn iter(&self) -> IntoIter<(string, i32)> { self.ages.iter() }
+}
+
+// 要素の数だけ繰り返す
+#[derive(Copy)]
+struct Steps(i32);
+
+impl Steps {
+    fn iter(self) -> Range<i32> { 0..<self.0 }
+    fn into_iter(self) -> Range<i32> { 10..<10 + self.0 }
+}
+
+// `Iterator`以外の、`for`で繰り返せる値を返してもよい
+struct Lines { lines: Vec<string> }
+
+impl Lines {
+    fn iter(&self) -> &Vec<string> { &self.lines }
+}
+
+enum Shape { Dot, Line(i32) }
+
+impl Shape {
+    fn iter(&self, step: i32 = 2) -> dyn Iterator<Item = i32> {
+        let end = match self {
+            Shape::Dot => 1,
+            Shape::Line(n) => *n,
+        };
+        (0..<end).step_by(step) as dyn Iterator<Item = i32>
+    }
+}
+
+fn returned() {
+    let bag = Bag { items: Vec::from([(1, "a"), (2, "b")]) };
+    let mut n = 0;
+    for _ in &bag { n += 1; }
+    assert_eq!(2, n);
+
+    let mut ages = HashMap::new();
+    ages.insert("Taro", 20);
+    let names = Names { ages };
+    for (name, age) in &names { println!("{name} {age}"); }
+
+    let steps = Steps(2);
+    let mut items = Vec::new();
+    for i in &steps { items.push(i); }
+    for i in steps { items.push(i); }
+    for i in steps { items.push(i); }
+    for line in &(Lines { lines: Vec::from(["abc"]) }) { items.push(line.len()); }
+    for x in &Shape::Line(5) { items.push(x); }
+    for x in &Shape::Dot { items.push(x); }
+    assert_eq!(Vec::from([0, 1, 10, 11, 10, 11, 3, 0, 2, 4, 0]), items);
+
+    let boxed = Box::new(Steps(1));
+    for i in &boxed { assert_eq!(0, i); }
+    let count = || {
+        let mut n = 0;
+        for i in &steps { n += i; }
+        n
+    };
+    assert_eq!(1, count());
+}
+
+// トレイトのメソッドも呼び出す
+trait Numbers {
+    fn iter(&self) -> Range<i32>;
+}
+
+impl Numbers for string {
+    fn iter(&self) -> Range<i32> { 0..<self.len() }
+}
+
+fn sum<T: Numbers>(numbers: &T) -> i32 {
+    let mut sum = 0;
+    for n in numbers { sum += n; }
+    sum
+}
+
+// `Iterator`を実装している場合は、`&`を付けた場合だけ`iter`を呼び出す
+struct Countdown { n: i32 }
+
+impl Countdown {
+    fn iter(&self) -> Range<i32> { 0..<self.n }
+}
+
+impl Iterator for Countdown {
+    type Item = i32;
+
+    fn next(&mut self) -> Option<i32> {
+        if self.n == 0 { return None; }
+        self.n -= 1;
+        Some(self.n)
+    }
+}
+
+fn traits() {
+    assert_eq!(6, sum(&"abcd"));
+    let numbers = "ab" as dyn Numbers;
+    let mut n = 0;
+    for x in &numbers { n += x + 1; }
+    assert_eq!(3, n);
+
+    let countdown = Countdown { n: 2 };
+    let mut items = Vec::new();
+    for x in &countdown { items.push(x); }
+    for x in countdown { items.push(x); }
+    assert_eq!(Vec::from([0, 1, 1, 0]), items);
+}
+
+fn main() {
+    decks();
+    returned();
+    traits();
+}
+
+// stdout:
+// card 0
+// drop 0
+// card 1
+// drop 1
+// drop 2
+// end
+// card 0
+// drop 0
+// card 0
+// table
+// drop 0
+// Taro 20

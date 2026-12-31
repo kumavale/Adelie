@@ -873,8 +873,8 @@ msgid "A `Result` that is not used is an error, not a warning. To ignore a failu
 msgstr "使わない`Result`は、警告ではなくエラーになります。失敗を無視するには、[`ignore`](option-result.md#使わないresult)を呼び出します。`#[must_use]`はありません。"
 
 #: src/syntax/syntax.md
-msgid "After `in` of [`for`](control.md#for), you can write ranges, arrays, `Vec`, the [other collections](data-types.md#other-collections), types that implement [`Iterator`](iterator.md), and .NET collections. There is no `IntoIterator`."
-msgstr "[`for`](control.md#for)の`in`の後には、範囲、配列、`Vec`、[その他のコレクション](data-types.md#その他のコレクション)、[`Iterator`](iterator.md)を実装した型、.NETのコレクションを書けます。`IntoIterator`はありません。"
+msgid "After `in` of [`for`](control.md#for), you can write ranges, arrays, `Vec`, the [other collections](data-types.md#other-collections), types that implement [`Iterator`](iterator.md), and .NET collections. There is no `IntoIterator`: for the other types, `for x in &value` [calls the method `iter`](iterator.md#using-your-own-types-in-for), and `for x in value` calls `into_iter`."
+msgstr "[`for`](control.md#for)の`in`の後ろには、範囲、配列、`Vec`、[その他のコレクション](data-types.md#その他のコレクション)、[`Iterator`](iterator.md)を実装している型、.NETのコレクションを書けます。`IntoIterator`はありません。それ以外の型の場合は、`for x in &value`は[メソッド`iter`を呼び出し](iterator.md#自分で定義した型をforで使う)、`for x in value`は`into_iter`を呼び出します。"
 
 #: src/syntax/syntax.md
 msgid "[`v.iter()`](iterator.md#arrays-and-vec), `v.get(0)` and so on copy the elements if their type is `Copy`. For the other types, they return references, as in Rust."
@@ -2671,6 +2671,14 @@ msgid "The values of [`HashMap` and so on](data-types.md#other-collections), in 
 msgstr "[`HashMap`など](data-types.md#その他のコレクション)の値。`Vec`と同じように使える"
 
 #: src/syntax/control.md
+msgid "`&deck`, `deck`"
+msgstr "`&deck`、`deck`"
+
+#: src/syntax/control.md
+msgid "The values of the iterator that [`deck.iter()` or `deck.into_iter()`](iterator.md#using-your-own-types-in-for) returns"
+msgstr "[`deck.iter()`か`deck.into_iter()`](iterator.md#自分で定義した型をforで使う)が返すイテレータの値"
+
+#: src/syntax/control.md
 msgid ".NET collections"
 msgstr ".NETのコレクション"
 
@@ -3964,6 +3972,7 @@ msgstr "// C\n"
 
 #: src/syntax/pattern.md
 #: src/syntax/trait.md
+#: src/syntax/iterator.md
 msgid "\"A\""
 msgstr "\"A\""
 
@@ -6660,6 +6669,34 @@ msgstr "`next`以外のメソッドを、`impl`で上書きすることはでき
 #: src/syntax/iterator.md
 msgid "`for` moves the iterator. To take some values out and use the rest later, call `next` with `while let`."
 msgstr "`for`は、イテレータを移動します。途中まで取り出して、残りを後で使う場合は、`while let`で`next`を呼び出します。"
+
+#: src/syntax/iterator.md
+msgid "Using your own types in for"
+msgstr "自分で定義した型をforで使う"
+
+#: src/syntax/iterator.md
+msgid "If a type has the method `iter`, you can write a reference to its value after `in` of [`for`](control.md#for). `for card in &deck` is the same as `for card in deck.iter()`."
+msgstr "メソッド`iter`がある型は、その値への参照を、[`for`](control.md#for)の`in`の後ろに書けます。`for card in &deck`は、`for card in deck.iter()`と同じ意味です。"
+
+#: src/syntax/iterator.md
+msgid "\"K\""
+msgstr "\"K\""
+
+#: src/syntax/iterator.md
+msgid "// A K\n"
+msgstr "// A K\n"
+
+#: src/syntax/iterator.md
+msgid "`iter` receives only `&self`, and returns an iterator. You do not need to implement a trait."
+msgstr "`iter`は、`&self`だけを受け取り、イテレータを返します。トレイトを実装する必要はありません。"
+
+#: src/syntax/iterator.md
+msgid "Without `&`, `for card in deck` is the same as `for card in deck.into_iter()`. The method `into_iter(self)` can move the elements out of the value."
+msgstr "`&`を付けない`for card in deck`は、`for card in deck.into_iter()`と同じ意味です。メソッド`into_iter(self)`では、要素を値の外に移動できます。"
+
+#: src/syntax/iterator.md
+msgid "`iter()` of a `Vec` returns `Iter<T>` in [`std::slice`](../std/slice.html), or `IntoIter<T>` in [`std::vec`](../std/vec.html) if the elements are `Copy`."
+msgstr "`Vec`の`iter()`は、[`std::slice`](../std/slice.html)の`Iter<T>`を返します。要素が`Copy`の場合は、[`std::vec`](../std/vec.html)の`IntoIter<T>`を返します。"
 
 #: src/syntax/iterator.md
 msgid "Receiving iterators in functions"

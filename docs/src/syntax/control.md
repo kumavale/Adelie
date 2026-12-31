@@ -97,6 +97,7 @@ You can write the following values after `in`.
 | `&v`, `&mut v`           | References to the elements of the array or the `Vec`                                                   |
 | `v`                      | The elements of the array or the `Vec`. `v` is [moved](ownership.md), so it cannot be used afterwards  |
 | `&map`, `map`            | The values of [`HashMap` and so on](data-types.md#other-collections), in the same way as `Vec`          |
+| `&deck`, `deck`          | The values of the iterator that [`deck.iter()` or `deck.into_iter()`](iterator.md#using-your-own-types-in-for) returns |
 | .NET collections         | The elements of a type that implements [`IEnumerable<T>`](dotnet-library.md#for), such as `Dictionary` |
 
 - Both ends of a range are integers or characters. They are calculated only once, before the loop starts. A range can also be [stored in a variable](iterator.md#ranges).

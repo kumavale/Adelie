@@ -289,7 +289,8 @@ impl<'a> Parser<'a> {
         };
         let (then, Loop { loop_seq, .. }) = self.parse_loop_body(label, false);
         self.current_fn().symbol_table.borrow_mut().leave_scope();
-        new_for_node(iter, pattern, then, loop_seq, &self.tokens[begin..self.idx])
+        let token = &self.tokens[begin..self.idx];
+        new_for_node(iter, pattern, then, loop_seq, &self.current_mod, token)
     }
 
     /// `while`の条件か、`for`で繰り返す値。その中では、そのループの`break`と`continue`は使えない

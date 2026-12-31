@@ -720,6 +720,7 @@ impl<'t> Lowering<'_, '_, 't> {
                 iter,
                 arm,
                 loop_seq,
+                ..
             } => {
                 self.for_loop(iter, arm, *loop_seq);
                 None

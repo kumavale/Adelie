@@ -299,6 +299,24 @@ impl<'a> Node<'a> {
         Some(new_unary_op_node(UnaryOpKind::Deref, call, self.token))
     }
 
+    /// `for x in &deck`の`&deck`で、`iter`を呼び出す場合は、同じ意味の`(&deck).iter()`。`&`がない場合は、
+    /// `iter`の代わりに`into_iter`を呼び出す。型が決まった後に使う
+    pub fn iter_call(&self, call: &IterCall) -> Option<Self> {
+        let ident = call.callee.borrow().as_ref()?.name.clone();
+        Some(Node {
+            kind: NodeKind::Method {
+                expr: Box::new(self.clone()),
+                ident,
+                generics: None,
+                args: vec![].into(),
+                scope: Rc::clone(&call.scope),
+                callee: Rc::clone(&call.callee),
+                derefs: Rc::clone(&call.derefs),
+            },
+            token: self.token,
+        })
+    }
+
     /// `index`を呼び出して求めた場所か、その一部を表す式か。型が決まった後に使う
     pub fn uses_index_fn(&self) -> bool {
         match &self.kind {
@@ -408,6 +426,16 @@ impl<'a> Node<'a> {
             _ => false,
         }
     }
+}
+
+/// `for x in &deck`の`&deck`のように、そのままでは繰り返せない値から呼び出す、`iter`か`into_iter`
+#[derive(Clone, Debug, PartialEq)]
+pub struct IterCall {
+    /// `for`を書いたモジュール
+    pub scope: Rc<[String]>,
+    /// 型検査で決まる。呼び出さない場合は`None`
+    pub callee: CalleeCell,
+    pub derefs: Derefs,
 }
 
 /// `a::b::c`のような、変数ではない名前。何を指すのかは、`Program::resolve`で調べる
@@ -636,6 +664,8 @@ pub enum NodeKind<'a> {
     /// `for pattern in iter { .. }`
     For {
         iter: Box<Node<'a>>,
+        /// `iter`の値から呼び出すメソッド
+        call: IterCall,
         /// パターンと、本体
         arm: Box<Arm<'a>>,
         loop_seq: usize,

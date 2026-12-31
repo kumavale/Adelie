@@ -92,6 +92,7 @@ e2e_tests! {
     generics,
     if_let,
     implicitret,
+    iterable,
     iterator,
     iterator_methods,
     json,

@@ -147,7 +147,14 @@ fn visit(p: &Program, node: &mut Node) {
     node.children_mut()
         .into_iter()
         .for_each(|child| visit(p, child));
-    match &node.kind {
+    match &mut node.kind {
+        NodeKind::For { iter, call, .. } => {
+            if let Some(result) = iter.iter_call(call) {
+                **iter = result;
+                // 書き換えるのは1回だけ
+                call.callee = CalleeCell::default();
+            }
+        }
         NodeKind::Assign { lhs, .. } => change(p, lhs),
         NodeKind::UnaryOp {
             kind: UnaryOpKind::Ref(RefKind::Mut),

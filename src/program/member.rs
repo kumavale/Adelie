@@ -19,8 +19,12 @@ use std::rc::Rc;
 /// `library/std/rt.ad`の`vec`モジュールにある、`Vec`のメソッド
 pub const VEC_METHODS: [&str; 3] = ["pop", "truncate", "clear"];
 
-/// `library/std/rt.ad`の`vec`モジュールと`array`モジュールの両方にあるメソッド
-const INTO_ITER: &str = "into_iter";
+/// `library/std/rt.ad`の`vec`モジュールと`array`モジュールの両方にあるメソッド。
+/// `for x in deck`で、`deck`をそのままでは繰り返せない場合にも呼び出す
+pub const INTO_ITER: &str = "into_iter";
+
+/// `for x in &deck`で、`&deck`をそのままでは繰り返せない場合に呼び出すメソッド
+pub const ITER: &str = "iter";
 
 /// 中身がコンパイラにある、`Vec`の全てのメソッド
 pub fn all_vec_methods() -> impl Iterator<Item = &'static str> {

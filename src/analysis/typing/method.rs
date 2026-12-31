@@ -14,14 +14,14 @@ use crate::error::{
 };
 use crate::program::Program;
 use crate::program::callee::{Callee, CalleeCell, DELEGATE_METHOD, Derefs};
-use crate::program::member::VEC_METHODS;
+use crate::program::member::{INTO_ITER, ITER, VEC_METHODS};
 use crate::program::object::{Object, SymbolTable, ignored_name};
 use crate::program::resolve::suggest::NameUse;
 use crate::program::resolve::wrong_arity;
 use crate::program::traits::StdTrait;
 use crate::program::types::{Float, FnKind, Numeric, RRType, RefKind, Type};
 use crate::syntax::ast::{
-    Access, Args, INDEX_FROM_METHOD, INDEX_RANGE_METHOD, Node, NodeKind, Path,
+    Access, Args, INDEX_FROM_METHOD, INDEX_RANGE_METHOD, IterCall, Node, NodeKind, Path,
 };
 use crate::syntax::token::Token;
 use std::cell::RefCell;
@@ -142,7 +142,18 @@ pub(super) fn typing_receiver(
     derefs: &Derefs,
     has_member: impl Fn(&RRType) -> bool,
 ) -> Result<RRType> {
-    let mut ty = typing(expr, st, p, Access::Receiver)?;
+    let ty = typing(expr, st, p, Access::Receiver)?;
+    Ok(deref_receiver(ty, st, p, derefs, has_member))
+}
+
+/// `ty`型の式に付ける`*`の数を決めて、付けた後の型を返す
+fn deref_receiver(
+    mut ty: RRType,
+    st: &RefCell<SymbolTable>,
+    p: &Program,
+    derefs: &Derefs,
+    has_member: impl Fn(&RRType) -> bool,
+) -> RRType {
     let mut count = 0;
     let uses_content = |ty: RRType| match ty.get_type() {
         Type::Box(_) => !has_member(&ty),
@@ -165,7 +176,59 @@ pub(super) fn typing_receiver(
         }
     }
     derefs.set(count);
-    Ok(ty)
+    ty
+}
+
+/// `for x in &deck`の、型検査をした`&deck`の値から`iter`を呼び出す。`&`がない場合は、`into_iter`を呼び出す。
+/// 結果の型を返す。引数なしで呼び出せるメソッドがない場合は`None`を返す。`is_place`は、`&deck`が場所を表す式か
+pub(super) fn typing_iter_call(
+    token: &[Token],
+    st: &RefCell<SymbolTable>,
+    p: &Program,
+    ty: &RRType,
+    is_place: bool,
+    call: &IterCall,
+) -> Result<Option<RRType>> {
+    let is_ref = match ty.get_type() {
+        Type::Ptr(RefKind::Mut, _) => return Ok(None),
+        ty => matches!(ty, Type::Ptr(..)),
+    };
+    let ident = if is_ref { ITER } else { INTO_ITER };
+    let has_method = |ty: &RRType| find_iter(p, ty, ident, &call.scope);
+    let mut content = ty.clone().auto_deref();
+    while !has_method(&content) {
+        content = match content.get_type() {
+            Type::Box(target) | Type::Owned(target) => target.auto_deref(),
+            _ => return Ok(None),
+        };
+    }
+    // この後は、`(&deck).iter()`の型検査と同じになる
+    let temporary = (!is_place).then(|| p.next_temporary());
+    if let Some(name) = &temporary
+        && Access::Receiver.needs_address(&ty.get_type())
+    {
+        declare_temporary(st, name.clone(), ty);
+    }
+    let ty = deref_receiver(ty.clone(), st, p, &call.derefs, has_method);
+    let temporary = match call.derefs.get() {
+        0 => temporary,
+        _ => Some(p.last_temporary()),
+    };
+    let method = MethodName {
+        ident,
+        generics: None,
+        scope: &call.scope,
+    };
+    let owner = ty.clone().auto_deref();
+    let rettype = typing_method_call(token, st, p, owner, method, vec![].into(), &call.callee)?;
+    declare_receiver(st, temporary, &ty, &call.callee);
+    Ok(Some(rettype))
+}
+
+/// `ty`型の値から、`ident`という名前のメソッドを、引数なしで呼び出せるか
+pub(super) fn find_iter(p: &Program, ty: &RRType, ident: &str, scope: &[String]) -> bool {
+    p.find_methods(ty, ident, scope)
+        .is_ok_and(|methods| methods.iter().any(|method| method.required() == 0))
 }
 
 #[allow(clippy::too_many_arguments)]

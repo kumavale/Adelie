@@ -197,6 +197,7 @@ pub fn gen_il(node: Node, p: &Program, access: Access) -> Result<RRType> {
             iter,
             arm,
             loop_seq,
+            ..
         } => gen_il_for(p, *iter, *arm, loop_seq),
         NodeKind::Range {
             begin, end, callee, ..

@@ -165,6 +165,32 @@ fn main() {
 }
 ```
 
+## Using your own types in for
+
+If a type has the method `iter`, you can write a reference to its value after `in` of [`for`](control.md#for). `for card in &deck` is the same as `for card in deck.iter()`.
+
+```rust
+use std::slice::Iter;
+
+struct Card { name: string }
+struct Deck { cards: Vec<Card> }
+
+impl Deck {
+    fn iter(&self) -> Iter<Card> { self.cards.iter() }
+}
+
+fn main() {
+    let deck = Deck { cards: Vec::from([Card { name: "A" }, Card { name: "K" }]) };
+    for card in &deck {
+        println!(card.name); // A K
+    }
+}
+```
+
+- `iter` receives only `&self`, and returns an iterator. You do not need to implement a trait.
+- Without `&`, `for card in deck` is the same as `for card in deck.into_iter()`. The method `into_iter(self)` can move the elements out of the value.
+- `iter()` of a `Vec` returns `Iter<T>` in [`std::slice`](../std/slice.html), or `IntoIter<T>` in [`std::vec`](../std/vec.html) if the elements are `Copy`.
+
 ## Receiving iterators in functions
 
 To write a function that receives any iterator, add the [bound](trait.md#trait-bounds) `I: Iterator`. The type of the values is `I::Item`.
