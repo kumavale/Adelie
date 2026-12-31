@@ -7,7 +7,7 @@
 //!     match update() {
 //!         Ok(commit) => println!("updated to {commit}"),
 //!         Err(error) if error.kind() == ErrorKind::NotFound => println!("install Git first"),
-//!         Err(error) => println!(error),  // `git` failed with the exit code 1: ..
+//!         Err(error) => println!(error), // `git` failed with the exit code 1: ..
 //!     }
 //! }
 //! fn update() -> Result<string, Error> {
@@ -64,7 +64,7 @@ use System::Threading::Tasks::Task;
 /// use std::process::exit;
 ///
 /// fn main() {
-///     println!("done");  // done
+///     println!("done"); // done
 ///     exit(0);
 /// }
 /// ```

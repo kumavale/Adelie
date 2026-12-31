@@ -235,7 +235,7 @@ fn main() {
 
 `{:?}` shows the contents of a value. For the structs and enums that you define, write `#[derive(Debug)]`. `{:#?}` shows each field in its own line.
 
-```rust
+```rust,no_run
 #[derive(Debug, Eq)]
 struct Point { x: i32, y: i32 }
 fn main() {
@@ -296,7 +296,7 @@ You do not need to implement it, because it is determined by the types that a ty
 
 The .NET classes that are `Send` are `Regex`, `HttpClient`, `Uri`, `Version`, exceptions and so on, and the ones in `System::Threading`, `System::Collections::Concurrent` and `System::Collections::Immutable`. Create the other ones in the closure that uses them.
 
-```rust
+```rust,error
 use std::thread;
 use System::Text::StringBuilder;
 

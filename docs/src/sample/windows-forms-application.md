@@ -8,7 +8,7 @@ This is a counter application that uses Windows Forms. The buttons increase and 
 
 The controls are [created](../syntax/dotnet-library.md#creating-objects) with their properties and event handlers in `{ }`. To change a property after that, use the method with the prefix `set_`, such as `set_Text`.
 
-```rust
+```rust,no_run
 use System::Drawing::{Color, ContentAlignment, Font, Point, Size};
 use System::Windows::Forms::{Application, Button, Form, FormBorderStyle, Label};
 

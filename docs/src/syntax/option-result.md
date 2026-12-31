@@ -201,7 +201,7 @@ fn main() {
 
 `main` can also return `Result<(), E>`, so you can use `?` in it. If it returns `Err`, the program writes the error to the standard error output, and exits with the exit code `1`. The type of the error must implement [`Display`](standard-trait.md#display).
 
-```rust
+```rust,no_run
 use std::{fs, io};
 
 fn main() -> Result<(), io::Error> {
@@ -254,7 +254,7 @@ To convert an error in another way, implement the trait yourself, such as `impl 
 
 If you do not need to distinguish the errors, use `string` as the type of the error. Every error that implements [`Display`](standard-trait.md#display) is converted to its message. This is useful for `main` and small programs.
 
-```rust
+```rust,no_run
 use std::fs;
 
 fn main() -> Result<(), string> {
@@ -292,7 +292,7 @@ fn main() {
 
 `unwrap()` takes the value out. If it is `None` or `Err`, the program shows where `unwrap()` was called and exits. Use it only when you know that there is a value.
 
-```rust
+```rust,no_run
 fn main() {
     let none: Option<i32> = None;
     println!(none.unwrap());

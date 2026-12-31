@@ -72,7 +72,7 @@ pub fn get(url: string) -> Result<Response, Error> {
 ///
 /// fn search(word: string, token: string) -> Result<string, Error> {
 ///     let response = Request::get("https://example.com/search")
-///         .query("q", word)  // https://example.com/search?q=..
+///         .query("q", word) // https://example.com/search?q=..
 ///         .header("Authorization", "Bearer " + token)
 ///         .timeout(Duration::from_secs(5))
 ///         .send()?;

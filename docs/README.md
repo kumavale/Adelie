@@ -27,6 +27,19 @@ mdbook serve --open
 
 The docs are published by [the workflow](../.github/workflows/docs.yaml) when this directory, `library/std`, `logo/adelie-icon.svg` or `src/doc` is changed on the `main` branch.
 
+## Code
+
+`cargo test --test guide` checks the code of the language docs, which starts with one of the following. Code without `main` can also be written.
+
+| Start          | What is checked                                                                                                                                     |
+| :------------- | :-------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `rust`         | It runs, and each `println!` prints what is written after it in `// ..`. Each line with `// compile error` causes an error, and the rest does not |
+| `rust,error`   | Only the lines with `// compile error` cause errors. Use this if the rest does not compile without those lines                                      |
+| `rust,no_run`  | The same as `rust`, but it does not run. Use this for the code that opens a window, waits for input, or fails on purpose                            |
+| `rust,ignore`  | Nothing except the format. Use this for the code that requires packages or `.dll` files                                                             |
+
+If the first line is the name of a file, such as `// shape.ad`, the other code can use it as a module.
+
 ## Standard library
 
 The pages are created from the comments in [library/std](../library/std) with `adelie doc`, so edit the comments instead of the pages.

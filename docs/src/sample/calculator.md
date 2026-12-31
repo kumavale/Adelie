@@ -16,7 +16,7 @@ error: unexpected end of the expression
 
 The program does not exit when you enter an expression that cannot be calculated. The functions that can fail return the error with [`Result`](../syntax/option-result.md).
 
-```rust
+```rust,no_run
 enum Error {
     Unexpected(char),
     UnexpectedEnd,

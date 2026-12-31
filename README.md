@@ -5,10 +5,25 @@
 
 Adelie is a .NET-compatible statically typed language that aims to combine the benefits of Rust and C#.
 
+```rust
+use std::json;
+
+#[derive(FromJson)]
+struct Penguin { name: string, age: i32 }
+
+fn main() {
+    let text = r#"[{ "name": "Taro", "age": 3 }, { "name": "Hanako", "age": 5 }]"#;
+    let penguins: Vec<Penguin> = json::parse(text).unwrap();
+    for penguin in &penguins {
+        println!("{penguin.name} will be {penguin.age + 1} next year");
+    }
+}
+```
+
 ## Goals
 
 - A language that takes advantage of Rust and C#
-- GUI application development using designer
+- Easy development of GUI applications
 
 ## Getting started
 
@@ -33,13 +48,18 @@ The compiler also requires ilasm, the IL assembler of .NET. If it is not install
 adelie run main.ad
 ```
 
-| Command                         | Description                                                                 |
-| :------------------------------ | :-------------------------------------------------------------------------- |
-| `adelie build main.ad`          | Compile the program to a single executable file: `main.exe` (`main` on Linux) |
-| `adelie run main.ad [ARGS]...`  | Compile the program and run it                                              |
-| `adelie test main.ad [FILTER]`  | Run the functions with `#[test]`                                            |
-| `adelie check main.ad`          | Report the errors without writing any files                                 |
-| `adelie fmt main.ad`            | Format the files                                                            |
+| Command                        | Description                                                                    |
+| :----------------------------- | :----------------------------------------------------------------------------- |
+| `adelie build main.ad`         | Compile the program to a single executable file: `main.exe` (`main` on Linux)  |
+| `adelie run main.ad [ARGS]...` | Compile the program and run it                                                 |
+| `adelie test main.ad [FILTER]` | Run the functions with `#[test]`                                               |
+| `adelie check main.ad`         | Report the errors without writing any files                                    |
+| `adelie explain CODE`          | Show the causes of an error such as `E0101`, and how to fix it                 |
+| `adelie fmt main.ad`           | Format the files                                                               |
+| `adelie doc main.ad`           | Write the docs of the `pub` items in Markdown                                  |
+| `adelie add PACKAGE`           | Add a package of NuGet to `adelie.toml`, and download it                       |
+| `adelie update [PACKAGE]...`   | Change the packages in `adelie.toml` to the latest versions, and download them |
+| `adelie fetch`                 | Download the packages in `adelie.toml`                                         |
 
 | Option                | Description                                                                                |
 | :-------------------- | :----------------------------------------------------------------------------------------- |

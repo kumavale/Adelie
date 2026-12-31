@@ -6,7 +6,8 @@ The characters from `//` to the end of the line are a line comment.
 
 ```rust
 // this is a comment
-println!(1 + 1); // comment too
+let n = 1 + 1; // comment too
+println!(n); // 2
 ```
 
 ## Block comments

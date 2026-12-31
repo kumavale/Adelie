@@ -24,7 +24,7 @@ If you edit this file yourself, or get a program written by others, run `adelie 
 
 The types in the packages are used in the same way as the [.NET libraries](../syntax/dotnet-library.md).
 
-```rust
+```rust,ignore
 use Newtonsoft::Json::Linq::JObject;
 
 fn main() {

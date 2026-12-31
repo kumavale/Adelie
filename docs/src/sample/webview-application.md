@@ -16,7 +16,7 @@ ui/
 
 `main.ad` has the list, and the commands that change it.
 
-```rust
+```rust,no_run
 use std::json::{FromJson, ToJson};
 use std::webview::Window;
 

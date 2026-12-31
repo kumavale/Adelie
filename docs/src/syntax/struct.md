@@ -41,7 +41,7 @@ struct Settings { width: i32, height: i32, title: string, is_dark: bool }
 fn main() {
     let base = Settings { width: 800, height: 600, title: "Adelie", is_dark: false };
     let dark = Settings { is_dark: true, ..base };
-    println!("{} {} {}", dark.width, dark.title, dark.is_dark); // 800 Adelie true
+    println!("{} {} {}", dark.width, dark.title, dark.is_dark); // 800 Adelie True
 
     let empty = Settings { title: "Empty", ..Settings::default() };
     println!("{} {}", empty.width, empty.title); // 0 Empty

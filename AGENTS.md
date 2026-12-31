@@ -56,6 +56,8 @@ The functions with `#[test]` are skipped by `syntax/parser/test.rs`, except in `
 
 The types of the .NET libraries are read from the assemblies by `dotnet/assembly.rs` and `dotnet/metadata.rs`, and converted to the types of Adelie by `program/library`.
 
+`build.rs` finds the commit that `adelie --version` shows.
+
 `adelie explain` shows the explanations of the errors in `error/explain`, which are embedded in the compiler. See [below](#errors).
 
 Most of the syntax is handled by files with the same name in `syntax/parser`, `analysis/typing` and `codegen`, such as `pattern.rs` and `control.rs`. If a file or a function grows too large, split it by role.
@@ -84,6 +86,7 @@ Add tests for every change in behavior.
 - `tests/cli.rs`: the command line options.
 - `tests/fmt.rs`: `adelie fmt`, and whether the files in this repository are formatted.
 - `tests/doc.rs`: `adelie doc`, and the code and the links in the descriptions of the standard library.
+- `tests/guide.rs`: the code in `docs/src` and `README.md`. See [docs/README.md](docs/README.md#code).
 - `tests/explain.rs`: `adelie explain`, and the code in the explanations of the errors.
 - `tests/vim.rs`: `editors/vim`. It requires Vim, so it is not run by default. After changing `editors/vim` or the style of `adelie fmt`, run `cargo test --test vim -- --ignored`. When a keyword or a built-in function is added, a test of `src/syntax/lexer.rs` fails until it is also added to `syntax/adelie.vim`.
 - `tests/webview`: a program that opens a window with `std::webview`. It is not run by default. After changing `std::webview`, run `cargo test --test e2e webview -- --ignored` on Windows.
@@ -110,6 +113,7 @@ People compile programs written by others, so do not trust the source files, the
 - Write comments and commit messages in Japanese, except for the descriptions (`///` and `//!`) of the public items in `library/std`, which are published as the docs of the standard library. Write them in English. Write the messages of the compiler, the README files, and the comments in `examples` and the workflows in English.
 - Write `docs` in English in `docs/src`, and translate every text into Japanese in `docs/po/ja.po`. The docs of the standard library are created from the comments in `library/std`, and translated in `docs/std/po/ja.po`. See [docs/README.md](docs/README.md#translation).
 - When the language, the standard library or the command line options change, update `docs` and its translation in the same commit. The code in the docs must compile. Do not explain the language in the README files.
+- Write the changes that affect programs or their authors in `Unreleased` of `CHANGELOG.md` in the same commit, in English. Start with what the programs have to change. Right before a release, replace `Unreleased` with the version and the date, and create the release notes from it.
 - Support the versions of .NET that [Microsoft supports](https://dotnet.microsoft.com/platform/support/policy), which are 10.0 and 11.0 now. The oldest one is `OLDEST_DOTNET` in `src/dotnet/assembly.rs`. Run the tests with each of them in `.github/workflows/test.yaml`, or only with the oldest and the newest ones if there are more than two.
 - Features that require a newer version of .NET than the oldest one can be added. Only the programs that use them may require that version, and using them with an older one must be reported as an error. The other programs must run on the oldest one.
 - Until 1.0.0, increase the minor version for incompatible changes, such as dropping a version of .NET, and the patch version for the others, such as supporting a new one. Do not increase the version just because a new version of .NET is released.
