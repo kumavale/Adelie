@@ -103,7 +103,7 @@ fn method() {
     check(
         &format!("{header} fn main() {{\n1.a(); }}"),
         &[
-            "error[E0014]",
+            "error[E0202]",
             "`a`",
             "help:",
             "the trait must be in scope: `use crate::m::A;`",
@@ -113,7 +113,7 @@ fn method() {
     check(
         &format!("{header} fn main() {{\n1.p(); }}"),
         &[
-            "error[E0014]",
+            "error[E0202]",
             "`p`",
             "help:",
             "the trait `crate::m::P` is private",
@@ -121,14 +121,14 @@ fn method() {
     );
     check(
         &format!("{header} use m::A; fn main() {{\n1.b(); }}"),
-        &["error[E0014]", "`b`"],
+        &["error[E0202]", "`b`"],
     );
     // `*`を続けても、見えないトレイトは使えない
     check(
         "mod a { mod b { pub(super) trait T { fn t(&self) {} } impl T for i32 {} } pub use self::b::*; } use a::*;
         fn main() {\n1.t(); }",
         &[
-            "error[E0014]",
+            "error[E0202]",
             "the trait `crate::a::b::T` is private",
             "test.ad:3:3\n",
         ],
@@ -136,7 +136,7 @@ fn method() {
     check(
         "mod m { pub trait T { fn t(&self) {} } impl T for i32 {} } use m::*; struct T {} fn main() {\n1.t(); }",
         &[
-            "error[E0014]",
+            "error[E0202]",
             "the trait must be in scope: `use crate::m::T;`",
         ],
     );
@@ -151,17 +151,17 @@ fn method() {
     ] {
         check(
             &format!("{private} fn main() {{\nm::{code}; }}"),
-            &["error[E0031]", expect, "test.ad:4:"],
+            &["error[E0205]", expect, "test.ad:4:"],
         );
     }
     check(
         &format!("{header} use m::A; fn main() {{\n\"a\".a(); }}"),
-        &["error[E0014]", "`a` found for type `string`"],
+        &["error[E0202]", "`a` found for type `string`"],
     );
     check(
         "trait A { fn a(&self) {} } fn f<T>(x: T) {\nx.a(); } fn main() {}",
         &[
-            "error[E0014]",
+            "error[E0202]",
             "`a` found for type `T`",
             "help:",
             "add a bound",
@@ -171,19 +171,19 @@ fn method() {
     );
     check(
         "trait A { fn a() {} } fn f<T>() {\nT::a(); } fn main() {}",
-        &["error[E0014]", "`T`", "help:", "`T: A`", "test.ad:2:1\n"],
+        &["error[E0202]", "`T`", "help:", "`T: A`", "test.ad:2:1\n"],
     );
     check(
         "trait A { fn a(&self) { self.b(); } } fn main() {}",
-        &["error[E0014]", "`b` found for type `Self`"],
+        &["error[E0202]", "`b` found for type `Self`"],
     );
     check(
         "trait A { fn a(&self, x: i32) {} } impl A for i32 {} fn main() { 1.a(); }",
-        &["error[E0029]", "takes 1 argument"],
+        &["error[E0303]", "takes 1 argument"],
     );
     check(
         "trait A { fn a(&self, x: i32) {} } impl A for i32 {} fn main() { 1.a(\"\"); }",
-        &["error[E0012]", "test.ad:1:70\n"],
+        &["error[E0301]", "test.ad:1:70\n"],
     );
     check(
         "trait A { fn a<T>(&self) {} } impl A for i32 {} fn main() { 1.a::<i32, i32>(); }",
@@ -191,7 +191,7 @@ fn method() {
     );
     check(
         "trait A { fn a(&mut self) {} } impl A for i32 {} fn main() { let x = 1; x.a(); }",
-        &["error[E0030]", "`x`"],
+        &["error[E0603]", "`x`"],
     );
     check(
         "trait A { fn a(x: Self) {} } impl<T> A for Vec<T> {} fn main() { let v = Vec::<i32>::new(); Vec::<i32>::a(v); v.len(); }",
@@ -247,12 +247,12 @@ fn declaration() {
     );
     check(
         "trait A { fn a(); fn a(); } fn main() {}",
-        &["error[E0005]", "test.ad:1:22\n"],
+        &["error[E0204]", "test.ad:1:22\n"],
     );
-    check("trait A {} struct A {} fn main() {}", &["error[E0005]"]);
+    check("trait A {} struct A {} fn main() {}", &["error[E0204]"]);
     check(
         "trait A { fn a() } fn main() {}",
-        &["error[E0001]", "test.ad:1:18\n"],
+        &["error[E0101]", "test.ad:1:18\n"],
     );
     check(
         "trait A: B {} trait B: A {} fn main() {}",
@@ -264,7 +264,7 @@ fn declaration() {
     );
     check(
         "trait A { fn a() -> i32 { \"\" } } fn main() {}",
-        &["error[E0012]", "test.ad:1:27\n"],
+        &["error[E0301]", "test.ad:1:27\n"],
     );
     check(
         "#[link(name=\"System.Runtime\")] extern { trait A {} } fn main() {}",
@@ -281,11 +281,11 @@ fn declaration() {
     );
     check(
         "mod m { trait A {} } use m::A; fn main() {}",
-        &["error[E0031]", "trait `A` is private"],
+        &["error[E0205]", "trait `A` is private"],
     );
     check(
         "mod m { pub trait A { fn a() {} } } use m::A::a; fn main() {}",
-        &["error[E0032]", "`A` is not a module or an enum"],
+        &["error[E0203]", "`A` is not a module or an enum"],
     );
 }
 
@@ -313,11 +313,11 @@ fn bounds() {
     );
     check(
         "trait A {} fn f<T: A B>() {} fn main() {}",
-        &["error[E0001]", "test.ad:1:22\n"],
+        &["error[E0101]", "test.ad:1:22\n"],
     );
     check(
         "trait A {} fn f<T>() where T {} fn main() {}",
-        &["error[E0001]", "`:`", "test.ad:1:30\n"],
+        &["error[E0101]", "`:`", "test.ad:1:30\n"],
     );
     check(
         "trait A {} fn f<T>() where &T: A {} fn main() {}",
@@ -364,7 +364,7 @@ fn implementation() {
     );
     check_impl(
         "impl A for S { fn a(&self) -> i32 { 1 } fn a(&self) -> i32 { 1 } }",
-        &["error[E0005]", "test.ad:2:44\n"],
+        &["error[E0204]", "test.ad:2:44\n"],
     );
     let different = "is different from the declaration in the trait `A`";
     check_impl(
@@ -419,7 +419,7 @@ fn implementation() {
         &["cannot find the trait `B`", "test.ad:2:6\n"],
     );
     check_impl("impl S for S {}", &["expected a trait, found struct `S`"]);
-    check_impl("impl A for B {}", &["error[E0016]", "`B`"]);
+    check_impl("impl A for B {}", &["error[E0201]", "`B`"]);
     check_impl(
         "impl A for S { pub fn a(&self) -> i32 { 1 } }",
         &[
@@ -494,7 +494,7 @@ fn ref_kind() {
             "{header} trait B {{ fn b(&self) {{}} }} impl B for fn(&i32) {{}} fn main() {{ let f = (S {{}}).a();\nf.b(); }}"
         ),
         &[
-            "error[E0014]",
+            "error[E0202]",
             "`b` found for type `fn(&mut i32)`",
             "test.ad:2:3\n",
         ],
@@ -513,27 +513,27 @@ fn ref_kind() {
 fn enum_impl() {
     check(
         "enum E { A } impl E { fn A() {} } fn main() {}",
-        &["error[E0005]", "`A`"],
+        &["error[E0204]", "`A`"],
     );
     check(
         "enum E { A } impl E { fn f() {} } impl E { fn f() {} } fn main() {}",
-        &["error[E0005]", "`f`"],
+        &["error[E0204]", "`f`"],
     );
     check(
         "enum E { A } fn main() { E::A.f(); }",
-        &["error[E0014]", "`f` found for type `E`"],
+        &["error[E0202]", "`f` found for type `E`"],
     );
     check(
         "enum E { A } fn main() { E::f(); }",
-        &["error[E0013]", "`f`"],
+        &["error[E0201]", "`f`"],
     );
     check(
         "mod m { pub enum E { A } impl E { fn f(&self) {} } } fn main() { m::E::A.f(); }",
-        &["error[E0031]", "`f` is private"],
+        &["error[E0205]", "`f` is private"],
     );
     check(
         "enum E { A } impl E { fn f() {} } use E::*; fn main() { f(); }",
-        &["error[E0013]", "`f`"],
+        &["error[E0201]", "`f`"],
     );
     check(
         "impl System::DayOfWeek { fn f() {} } fn main() {}",

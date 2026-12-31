@@ -140,14 +140,14 @@ fn leading_block() {
     // `match`の分岐の`,`を省略できるのは、ブロックで終わる場合だけ
     check(
         "fn main() { match 1 { 1 => { \"a\" }.len() _ => 1 }; }",
-        &["error[E0008]", "test.ad:1:42\n"],
+        &["error[E0101]", "test.ad:1:42\n"],
     );
 }
 
 #[test]
 fn long_line() {
     let source = format!("fn main() {{{}let a: i32 = 'x'; }}", " ".repeat(100000));
-    check(&source, &["error[E0012]", "test.ad:1:100016\n"]);
+    check(&source, &["error[E0301]", "test.ad:1:100016\n"]);
 }
 
 #[test]

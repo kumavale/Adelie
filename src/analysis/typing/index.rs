@@ -4,7 +4,7 @@ use crate::analysis::node_type::type_of;
 use crate::analysis::typing::infer::{check_known, type_inference};
 use crate::analysis::typing::method::{MethodName, declare_receiver, typing_candidates};
 use crate::analysis::typing::{declare_temporary, typing};
-use crate::error::{Result, e0000, e0012};
+use crate::error::{Code, Result, mismatched_types, report_error};
 use crate::program::Program;
 use crate::program::callee::{Callee, CalleeCell};
 use crate::program::class::ClassKind;
@@ -71,7 +71,11 @@ pub(super) fn typing_array_ref(
     let Some(item_ty) = ty.element() else {
         check_known(p.at(token), &ty)?;
         let at = p.at(token);
-        e0000(at, &format!("cannot index into a value of type `{ty}`"));
+        report_error(
+            at,
+            Code::NotIndexable,
+            &format!("cannot index into a value of type `{ty}`"),
+        );
         if let Type::Box(content) = &ty
             && (content.get_type().element().is_some() || index_fn(p, content).is_some())
         {
@@ -97,7 +101,7 @@ pub(super) fn typing_array_ref(
     let idx_ty = idx_ty.get_type();
     if !Type::Numeric(Numeric::I32).accepts(&idx_ty) {
         let at = p.at(idx_token);
-        e0012(at, &Type::Numeric(Numeric::I32), &idx_ty);
+        mismatched_types(at, &Type::Numeric(Numeric::I32), &idx_ty);
         match &idx_ty {
             Type::Class(_, None, path, name, ..) if is_std(path) && name.starts_with("Range") => {
                 at.help("write the range in `[ ]`, such as `&v[a..<b]`, or use `get_range`");
@@ -114,8 +118,9 @@ pub(super) fn typing_array_ref(
         && let len = len.get()
         && !(0..len as i128).contains(&index)
     {
-        e0000(
+        report_error(
             p.at(idx_token),
+            Code::OutOfRange,
             &format!("index out of bounds: the length is {len}, but the index is {index}"),
         );
         return Err(());
@@ -210,8 +215,9 @@ fn choose_index_mut(p: &Program, token: &[Token], callee: &CalleeCell) -> bool {
     let self_ty = self_ty.get_type();
     if p.check_implemented(&self_ty, &of_trait).is_err() {
         let at = p.at(token);
-        e0000(
+        report_error(
             at,
+            Code::NotIndexable,
             &format!(
                 "cannot change this value, because `{of_trait}` is not implemented for `{self_ty}`"
             ),

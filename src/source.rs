@@ -7,7 +7,7 @@
 //!
 //! になる。`mod a { mod b; }`のように、別のモジュールの中に書いた場合は、さらに`a`ディレクトリの中を探す
 
-use crate::error::{Errors, Location, e0000, e0033};
+use crate::error::{Code, Errors, Location, module_file_not_found, report_error};
 use crate::network::check_links;
 use crate::standard;
 use crate::syntax::keyword::Keyword;
@@ -231,7 +231,11 @@ impl Loader<'_> {
         if self.embedded.is_none() {
             for path in &candidates {
                 if let Err(e) = check_links(Path::new(path)) {
-                    e0000(at, &format!("couldn't read `{path}`: {e}"));
+                    report_error(
+                        at,
+                        Code::FileNotLoaded,
+                        &format!("couldn't read `{path}`: {e}"),
+                    );
                     return None;
                 }
             }
@@ -241,7 +245,7 @@ impl Loader<'_> {
             [false, true] => &candidates[1],
             [false, false] if self.ignores_missing => return None,
             [false, false] => {
-                e0033(at, name);
+                module_file_not_found(at, name);
                 at.help(&format!(
                     "to create the module `{name}`, create the file `{}` or `{}`",
                     candidates[0], candidates[1]
@@ -249,8 +253,9 @@ impl Loader<'_> {
                 return None;
             }
             [true, true] => {
-                e0000(
+                report_error(
                     at,
+                    Code::FileNotLoaded,
                     &format!(
                         "file for module `{name}` found at both `{}` and `{}`",
                         candidates[0], candidates[1]
@@ -271,12 +276,22 @@ impl Loader<'_> {
                 .chain([path])
                 .map(|path| format!("`{path}`"))
                 .collect::<Vec<_>>();
-            e0000(at, &format!("circular modules: {}", cycle.join(" -> ")));
+            report_error(
+                at,
+                Code::FileNotLoaded,
+                &format!("circular modules: {}", cycle.join(" -> ")),
+            );
             return None;
         }
         let text = self
             .read(path)
-            .map_err(|e| e0000(at, &format!("couldn't read `{path}`: {e}")))
+            .map_err(|e| {
+                report_error(
+                    at,
+                    Code::FileNotLoaded,
+                    &format!("couldn't read `{path}`: {e}"),
+                )
+            })
             .ok()?;
         Some(self.load(path.clone(), text, &format!("{dir}{name}/")))
     }

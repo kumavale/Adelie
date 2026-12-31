@@ -25,7 +25,7 @@
 //! ```
 
 use crate::analysis::unused::NamedVariable;
-use crate::error::{Location, e0000, e0001};
+use crate::error::{Code, Location, expected_token, report_error};
 use crate::program::function::Function;
 use crate::program::namespace::{Visibility, block_name};
 use crate::program::object::{Object, ObjectKind, ignored_name};
@@ -192,7 +192,7 @@ impl<'a> Parser<'a> {
                 && !self.check(TokenKind::CloseDelim(Delimiter::Brace))
                 && self.errors.borrow().err_count() == err_count
             {
-                e0001(self.here(), TokenKind::Semi);
+                expected_token(self.here(), TokenKind::Semi);
             }
             node
         }
@@ -203,7 +203,11 @@ impl<'a> Parser<'a> {
         let is_var = matches!(self.token_kind(), TokenKind::Identifier(name) if name == "var")
             && matches!(self.tokens[self.idx + 1].kind, TokenKind::Identifier(_));
         if is_var {
-            e0000(self.here(), "`var` is not used to declare a variable");
+            report_error(
+                self.here(),
+                Code::OtherLanguageSyntax,
+                "`var` is not used to declare a variable",
+            );
             self.here()
                 .help("write `let`, or `let mut` if the value changes");
             self.bump();
@@ -221,7 +225,7 @@ impl<'a> Parser<'a> {
     /// 関数の中には書けない項目を報告して、読み飛ばす
     fn skip_unsupported_item(&mut self) {
         let message = format!("`{}` cannot be used in a function", self.token_kind());
-        e0000(self.here(), &message);
+        report_error(self.here(), Code::MisplacedItem, &message);
         if self.eat_keyword(Keyword::Pub) {
             self.prev().help(
                 "the functions and constants in a function can be used only in the same block",
@@ -261,8 +265,9 @@ impl<'a> Parser<'a> {
         // 初期値の中では、まだこの変数を使えない
         let init = self.eat(TokenKind::Assign).then(|| self.parse_expr());
         if init.is_some() && self.check(TokenKind::Keyword(Keyword::Else)) {
-            e0000(
+            report_error(
                 self.here(),
+                Code::UnreachablePattern,
                 "a variable matches all of the values, so the `else` block is never used",
             );
             self.here()
@@ -289,10 +294,14 @@ impl<'a> Parser<'a> {
         if !self.eat(TokenKind::Assign) {
             if self.check(TokenKind::Semi) {
                 let at = Location::new(&self.errors, token);
-                e0000(at, "a pattern in `let` must have a value");
+                report_error(
+                    at,
+                    Code::UnexpectedToken,
+                    "a pattern in `let` must have a value",
+                );
                 at.help("write the value after `=`, or declare each variable with its own `let`");
             } else {
-                e0001(self.here(), TokenKind::Assign);
+                expected_token(self.here(), TokenKind::Assign);
             }
             self.skip_until(self.idx, |kind| *kind == TokenKind::Semi);
             self.eat(TokenKind::Semi);
@@ -400,8 +409,9 @@ impl<'a> Parser<'a> {
             let at = Location::new(&self.errors, token);
             match label {
                 Some(label) => {
-                    e0000(
+                    report_error(
                         at,
+                        Code::InvalidJump,
                         &format!("cannot find the label `'{label}` in this scope"),
                     );
                     let labels = self
@@ -417,7 +427,11 @@ impl<'a> Parser<'a> {
                         ));
                     }
                 }
-                None => e0000(at, &format!("cannot `{keyword}` outside of a loop")),
+                None => report_error(
+                    at,
+                    Code::InvalidJump,
+                    &format!("cannot `{keyword}` outside of a loop"),
+                ),
             }
             if self.functions.len() > 1 {
                 Location::new(&self.errors, token).help(&format!(
@@ -429,8 +443,9 @@ impl<'a> Parser<'a> {
         let target = &self.loops[position];
         let loop_seq = target.loop_seq;
         if target.is_condition {
-            e0000(
+            report_error(
                 Location::new(&self.errors, token),
+                Code::InvalidJump,
                 &format!("cannot `{keyword}` in the condition of a loop"),
             );
             return new_empty_node();
@@ -438,12 +453,16 @@ impl<'a> Parser<'a> {
         if has_value && !(is_break && target.is_endless) {
             let at = Location::new(&self.errors, value_token);
             if is_break {
-                e0000(at, "only `loop` can return a value with `break`");
+                report_error(
+                    at,
+                    Code::InvalidJump,
+                    "only `loop` can return a value with `break`",
+                );
                 at.help(
                     "`while` and `for` may also end without `break`: assign the value to a variable, or use `loop`",
                 );
             } else {
-                e0000(at, "`continue` cannot have a value");
+                report_error(at, Code::InvalidJump, "`continue` cannot have a value");
             }
             return new_empty_node();
         }
@@ -474,7 +493,11 @@ impl<'a> Parser<'a> {
         let is_label = self.loops.iter().any(|target| target.label == Some(name))
             && self.find_nearest_variable(name).is_none();
         if is_label {
-            e0000(self.here(), &format!("expected a label, found `{name}`"));
+            report_error(
+                self.here(),
+                Code::InvalidJump,
+                &format!("expected a label, found `{name}`"),
+            );
             self.here()
                 .help(&format!("write the label with `'`: `{keyword} '{name}`"));
             self.bump();

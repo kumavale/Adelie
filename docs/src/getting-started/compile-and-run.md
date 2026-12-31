@@ -93,11 +93,19 @@ fn main() {
 ```
 
 ```
-error[E0030]: cannot call `push` that takes `&mut self`, as `numbers` is not declared as mutable
+error[E0603]: cannot call `push` that takes `&mut self`, as `numbers` is not declared as mutable
  --> main.ad:3:13
 3 |     numbers.push(1);
   |             ^^^^^^^
 ```
+
+Every error has a number, such as `E0603`. `adelie explain` shows its causes and how to fix them, with wrong and fixed programs.
+
+```
+$ adelie explain E0603
+```
+
+The errors with the same number have the same cause, and can be fixed in the same way. The number of an error never changes, even if its message is improved. `adelie explain` without a number lists all of them.
 
 ## Testing
 

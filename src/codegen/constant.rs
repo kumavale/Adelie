@@ -11,7 +11,7 @@ use crate::codegen::inst::{IlField, Inst};
 use crate::codegen::item::{check_function, gen_function};
 use crate::codegen::trait_item::within_function;
 use crate::codegen::variable::integer_inst;
-use crate::error::{Result, e0000};
+use crate::error::{Code, Result, report_error};
 use crate::program::Program;
 use crate::program::callee::Callee;
 use crate::program::constant::{Constant, ConstantValue};
@@ -79,10 +79,15 @@ pub fn evaluate_constants<'a>(p: &Program<'a>, lens: &[(ArrayLen, Rc<Function<'a
             _ => {
                 let at = p.at(func.token);
                 if num < 0 {
-                    e0000(at, "the length of an array cannot be negative");
-                } else {
-                    e0000(
+                    report_error(
                         at,
+                        Code::OutOfRange,
+                        "the length of an array cannot be negative",
+                    );
+                } else {
+                    report_error(
+                        at,
+                        Code::LimitExceeded,
                         &format!("the length of an array must be at most {MAX_ARRAY_LEN}"),
                     );
                 }
@@ -163,8 +168,9 @@ fn evaluate_all<'a>(
         };
         top.finished += 1;
         if active.contains(&FunctionId::new(&dependency)) {
-            e0000(
+            report_error(
                 p.at(dependency.token),
+                Code::NotConstant,
                 &format!(
                     "the value of the constant `{}` depends on itself",
                     dependency.name
@@ -187,13 +193,18 @@ fn calculate<'a>(
 ) -> Option<Constant> {
     let ty = func.rettype.get_type();
     if !ty.has_value() {
-        e0000(p.at(func.token), "a constant must have a value");
+        report_error(
+            p.at(func.token),
+            Code::UnexpectedToken,
+            "a constant must have a value",
+        );
         return None;
     }
     if kind == ConstantKind::Default && ty.uses_any_param() {
         let at = p.at(func.token);
-        e0000(
+        report_error(
             at,
+            Code::InvalidParam,
             "a parameter whose type depends on a generic parameter cannot have a default value",
         );
         at.help("remove it, and pass the argument in every call");
@@ -215,8 +226,9 @@ fn calculate<'a>(
                 "write a function that returns the value instead",
             ),
         };
-        e0000(
+        report_error(
             at,
+            Code::NotConstant,
             &format!(
                 "a value of type `{ty}` cannot be {what}, because it implements `Drop` or contains a value that does"
             ),

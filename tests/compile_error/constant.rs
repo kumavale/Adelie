@@ -47,26 +47,26 @@ fn declaration() {
     check_items(
         "const A: i32 = \"a\";",
         &[
-            "error[E0012]: expected `i32`, found `string`",
+            "error[E0301]: expected `i32`, found `string`",
             "test.ad:1:16\n",
         ],
     );
     check_items("const A: i32 = ();", &["expected `i32`, found `()`"]);
     check_items("const A: () = ();", &["a constant must have a value"]);
     check_items("const A: i32 = B;", &["cannot find value `B`"]);
-    check_items("const A: B = 1;", &["error[E0016]", "`B`"]);
+    check_items("const A: B = 1;", &["error[E0201]", "`B`"]);
     check_items(
         "const A: i32 = 1; const A: i32 = 2;",
-        &["error[E0005]", "`A`"],
+        &["error[E0204]", "`A`"],
     );
-    check_items("const A: i32 = 1; fn A() {}", &["error[E0005]", "`A`"]);
+    check_items("const A: i32 = 1; fn A() {}", &["error[E0204]", "`A`"]);
     check_items(
         "const fn f() {}",
         &["`const fn` is not supported", "help: remove `const`"],
     );
     check_items(
         "static A: i32 = 1;",
-        &["error[E0004]", "help: use `const` for a constant"],
+        &["error[E0101]", "help: use `const` for a constant"],
     );
     check_items(
         "trait T { const A: i32 = 1; }",
@@ -86,7 +86,7 @@ fn declaration() {
     );
     check(
         "mod m { const A: i32 = 1; } fn main() { println!(\"{}\", m::A); }",
-        &["error[E0031]: constant `A` is private"],
+        &["error[E0205]: constant `A` is private"],
     );
 }
 
@@ -159,7 +159,7 @@ fn value() {
     check(
         "fn f<T>(x: T) { const A: Option<T> = None; } fn main() { f(1); }",
         &[
-            "error[E0016]",
+            "error[E0201]",
             "help: a function cannot use the generic parameters",
         ],
     );
@@ -237,7 +237,7 @@ fn long_chain() {
 
 #[test]
 fn usage() {
-    check_main("N = 5;", &["error[E0019]"]);
+    check_main("N = 5;", &["error[E0317]"]);
     check_main(
         "N();",
         &[
@@ -250,7 +250,7 @@ fn usage() {
     check_main(
         "T[0] = 5;",
         &[
-            "error[E0030]: cannot assign to an element of an array, as `T` is a constant",
+            "error[E0603]: cannot assign to an element of an array, as `T` is a constant",
             help,
         ],
     );
@@ -294,7 +294,7 @@ fn pattern() {
         "match 1 { N(x) => {} _ => {} }",
         &["the constant `N` has no fields"],
     );
-    check_main("match \"a\" { N => {} _ => {} }", &["error[E0012]"]);
+    check_main("match \"a\" { N => {} _ => {} }", &["error[E0301]"]);
     check_main("match 1 { N => {} }", &["`..<=0`"]);
     check_main("match 1 { N | 1 => {} _ => {} }", &["unreachable pattern"]);
     check_main(

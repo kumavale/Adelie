@@ -207,7 +207,7 @@ fn main() { println!(Greeter::Hello()); }",
     .unwrap();
     env.check_error(
         &["check"],
-        &["error: `adelie.lock` is not found: run `adelie fetch` to get the packages"],
+        &["error[E0804]: `adelie.lock` is not found: run `adelie fetch` to get the packages"],
     );
 
     let (_, stderr) = env.adelie(&["fetch"], 0);
@@ -476,7 +476,7 @@ fn native_library_names() {
     // ソースファイルなどを上書きできる名前のものは使わない
     env.write_manifest(&source);
     let (_, stderr) = env.adelie(&["fetch"], 0);
-    let message = "warning: `Test.E` 1.0.0 may not work: only libraries are copied next to the program, but it contains `runtimes/any/native/main.ad`";
+    let message = "warning[E0806]: `Test.E` 1.0.0 may not work: only libraries are copied next to the program, but it contains `runtimes/any/native/main.ad`";
     assert!(stderr.contains(message), "{stderr}");
     assert_eq!(env.adelie(&["run"], 0).0, "ok\n");
 
@@ -507,7 +507,7 @@ fn edited_manifest() {
     let manifest = || read(&app.join("adelie.toml"));
 
     // `adelie.toml`がない場合は、新しく作る
-    env.check_error(&["update"], &["error: `adelie.toml` is not found\n"]);
+    env.check_error(&["update"], &["error[E0902]: `adelie.toml` is not found\n"]);
     let (_, stderr) = env.adelie(&["add", "test.a", "Test.B"], 0);
     assert_eq!(
         stderr,
@@ -593,7 +593,10 @@ fn packages_of_libraries() {
     // ライブラリごとに違うバージョンを使っている場合は、最も新しいものになる
     let one = "One = { path = \"../one\" }\n";
     env.write_manifest(one);
-    env.check_error(&["check"], &["error: `adelie.lock` is not found: run"]);
+    env.check_error(
+        &["check"],
+        &["error[E0804]: `adelie.lock` is not found: run"],
+    );
     let (_, stderr) = env.adelie(&["fetch"], 0);
     assert_eq!(
         stderr,
@@ -611,7 +614,7 @@ fn packages_of_libraries() {
     two("1.10.0");
     env.check_error(
         &["check"],
-        &["error: `adelie.toml` was changed after `adelie.lock` was written"],
+        &["error[E0804]: `adelie.toml` was changed after `adelie.lock` was written"],
     );
     env.adelie(&["fetch"], 0);
     let (stdout, _) = env.adelie(&["run"], 0);
@@ -619,7 +622,7 @@ fn packages_of_libraries() {
 
     // プログラムに書いたバージョンは、変えない
     env.write_manifest(&format!("{one}\"Test.A\" = \"1.9.0\"\n"));
-    let expect = "error: `Test.A` 1.9.0 is older than the version that a library uses
+    let expect = "error[E0803]: `Test.A` 1.9.0 is older than the version that a library uses
  --> adelie.toml:3:12
 3 | \"Test.A\" = \"1.9.0\"
   |            ^^^^^^^
@@ -646,7 +649,7 @@ fn packages_of_libraries() {
     );
     assert_eq!(read(&app.join("adelie.toml")), expect);
     let message =
-        "error: `one` is the name of a library with `path` in `adelie.toml`, not a package";
+        "error[E0901]: `one` is the name of a library with `path` in `adelie.toml`, not a package";
     env.check_error(&["update", "one"], &[message]);
     env.check_error(&["add", "one"], &[message]);
 
@@ -675,29 +678,29 @@ fn unchanged_manifest() {
     for (args, expect) in [
         (
             ["add", "No.Such"],
-            "error: the package `No.Such` is not found",
+            "error[E0802]: the package `No.Such` is not found",
         ),
-        (["add", "../a"], "error: invalid package name `../a`"),
-        (["add", "Test.A@"], "error: invalid version ``"),
+        (["add", "../a"], "error[E0901]: invalid package name `../a`"),
+        (["add", "Test.A@"], "error[E0901]: invalid version ``"),
         (
             ["add", "Test.A@1.*"],
-            "error: invalid version `1.*`: write the exact version, such as `Test.A@1.2.3`",
+            "error[E0901]: invalid version `1.*`: write the exact version, such as `Test.A@1.2.3`",
         ),
         (
             ["add", "Test.Pre"],
-            "error: only the prereleases of `Test.Pre` are available: specify the version, such as `adelie add Test.Pre@1.0.0-rc.1`",
+            "error[E0802]: only the prereleases of `Test.Pre` are available: specify the version, such as `adelie add Test.Pre@1.0.0-rc.1`",
         ),
         (
             ["add", "Test.Exe"],
-            "error: `Test.Exe` 1.0.0 contains `lib/net8.0/a.exe`, which is not supported",
+            "error[E0806]: `Test.Exe` 1.0.0 contains `lib/net8.0/a.exe`, which is not supported",
         ),
         (
             ["add", "Test.A@3.0"],
-            "error: Unable to find package Test.A with version (>= 3.0.0)",
+            "error[E0802]: Unable to find package Test.A with version (>= 3.0.0)",
         ),
         (
             ["update", "Test.Pre"],
-            "error: `Test.Pre` is not written in `[dependencies]` of `adelie.toml`",
+            "error[E0901]: `Test.Pre` is not written in `[dependencies]` of `adelie.toml`",
         ),
         (
             ["update", "Test.A@1.0.0"],
@@ -710,7 +713,7 @@ fn unchanged_manifest() {
     }
     env.check_error(
         &["add", "Test.A", "test.a@1.0.0"],
-        &["error: `test.a` is specified multiple times"],
+        &["error[E0901]: `test.a` is specified multiple times"],
     );
 
     fs::write(app.join("adelie.toml"), "[dependencies]\na = 1\n").unwrap();
@@ -725,7 +728,7 @@ fn unchanged_manifest() {
     env.check_error(
         &["add", "Test.A"],
         &[
-            "error: failed to search for the package `Test.A`\n",
+            "error[E0807]: failed to search for the package `Test.A`\n",
             "is not valid XML",
         ],
     );
@@ -776,11 +779,10 @@ fn stale_files() {
     env.adelie(&["check", "-q"], 0);
 
     env.write_manifest("\"Test.A\" = \"1.1.0\"\n");
-    let changed =
-        "error: `adelie.toml` was changed after `adelie.lock` was written: run `adelie fetch`";
+    let changed = "error[E0804]: `adelie.toml` was changed after `adelie.lock` was written: run `adelie fetch`";
     env.check_error(&["check"], &[changed]);
     let (_, stderr) = env.adelie(&["fetch"], 0);
-    let warning = "warning: the license of `Test.A` 1.1.0 is not specified";
+    let warning = "warning[E0809]: the license of `Test.A` 1.1.0 is not specified";
     assert!(stderr.contains(warning), "{stderr}");
     env.adelie(&["check"], 0);
 
@@ -788,13 +790,13 @@ fn stale_files() {
     fs::remove_dir_all(&packages).unwrap();
     env.check_error(
         &["check"],
-        &["error: the package `Test.A` 1.1.0 is not installed: run `adelie fetch`"],
+        &["error[E0804]: the package `Test.A` 1.1.0 is not installed: run `adelie fetch`"],
     );
 
     // 同じバージョンの内容が、別のものに置き換えられた場合
     let lock = read(&app.join("adelie.lock"));
     env.pack_empty("Test.A", "1.1.0", "<copyright>replaced</copyright>");
-    let different = "error: the content of the package `Test.A` 1.1.0 is different from the one recorded in `adelie.lock`";
+    let different = "error[E0805]: the content of the package `Test.A` 1.1.0 is different from the one recorded in `adelie.lock`";
     env.check_error(&["fetch"], &[different]);
     env.check_error(&["check"], &[different]);
     assert_eq!(read(&app.join("adelie.lock")), lock);
@@ -810,7 +812,7 @@ fn stale_files() {
         env.check_error(
             &[command],
             &[
-                "error: missing or invalid `files`",
+                "error[E0804]: missing or invalid `files`",
                 " --> adelie.lock:6:3\n",
             ],
         );

@@ -12,7 +12,7 @@ use crate::codegen::il::{DYN_CONTENT, Il, IlClass, IlClassKind, IlFunc, IlFuncKi
 use crate::codegen::inst::{IlField, IlMethod, Inst};
 use crate::codegen::reference::{push_il_deref, push_il_new_ref};
 use crate::codegen::trait_item::{gen_trait_fn, il_rettype, il_trait_method, overriding};
-use crate::error::{Location, Result, e0000};
+use crate::error::{Code, Location, Result, report_error};
 use crate::program::Program;
 use crate::program::function::Function;
 use crate::program::il_types::{il_class_name, il_type_args};
@@ -272,8 +272,9 @@ pub(super) fn push_il_erased(
             }
             Err(causes) => {
                 let shown = p.shown_trait(&content, &of_trait);
-                e0000(
+                report_error(
                     at,
+                    Code::TraitNotImplemented,
                     &format!("the trait `{shown}` is not implemented for `{content}`"),
                 );
                 if let Type::Box(boxed) = &content
@@ -294,8 +295,9 @@ pub(super) fn push_il_erased(
     for ((name, expect), actual) in of.assoc_types().zip(&found.assoc) {
         let (expect, actual) = (expect.get_type(), actual.get_type());
         if !is_same_type(&expect, &actual) {
-            e0000(
+            report_error(
                 at,
+                Code::TraitNotImplemented,
                 &format!(
                     "expected the associated type `{name}` of `{content}` to be `{expect}`, found `{actual}`"
                 ),
@@ -310,8 +312,9 @@ pub(super) fn push_il_erased(
     if p.find_local(&sent).is_none()
         && let Err(causes) = p.check_implemented(&content, &StdTrait::Send.ty())
     {
-        e0000(
+        report_error(
             at,
+            Code::ThreadUnsafe,
             &format!(
                 "`{content}` cannot be converted into `{dyn_ty}`, because it does not implement `Send`"
             ),

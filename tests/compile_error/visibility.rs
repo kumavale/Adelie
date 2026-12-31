@@ -7,7 +7,7 @@ fn private_item() {
     check(
         "mod m { fn f() {} } fn main() { m::f(); }",
         &[
-            "error[E0031]: function `f` is private\n",
+            "error[E0205]: function `f` is private\n",
             "test.ad:1:33\n",
             "due to 1 previous error",
         ],
@@ -15,7 +15,7 @@ fn private_item() {
     check(
         "mod m { struct S {} } fn f(s: m::S) {} fn main() {}",
         &[
-            "error[E0031]: struct `S` is private\n",
+            "error[E0205]: struct `S` is private\n",
             "test.ad:1:31\n",
             "due to 1 previous error",
         ],
@@ -127,7 +127,7 @@ fn private_import() {
     check(
         "mod m { fn f() {} pub fn g() {} } use m::*; fn main() { g(); f(); }",
         &[
-            "error[E0013]",
+            "error[E0201]",
             "`f`",
             "test.ad:1:62\n",
             "due to 1 previous error",
@@ -222,7 +222,7 @@ fn restricted() {
         "mod m { pub(m) fn f() {} } fn main() {}",
         &["expected `crate`, `self`, `super` or `in`, found `m`\n"],
     );
-    check("pub() fn f() {} fn main() {}", &["error[E0003]", "`)`"]);
+    check("pub() fn f() {} fn main() {}", &["error[E0101]", "`)`"]);
     check("pub(crate fn f() {} fn main() {}", &["unclosed delimiter"]);
 }
 
@@ -241,12 +241,12 @@ fn not_permitted() {
         &["items in an extern block are always public\n"],
     );
     check("fn main() { pub let a = 1; }", &["`pub`"]);
-    check("fn main() {} pub", &["error[E0004]"]);
-    check("fn main() {} pub pub fn f() {}", &["error[E0004]", "`pub`"]);
-    check("struct S { pub } fn main() {}", &["error[E0003]", "`}`"]);
+    check("fn main() {} pub", &["error[E0101]"]);
+    check("fn main() {} pub pub fn f() {}", &["error[E0101]", "`pub`"]);
+    check("struct S { pub } fn main() {}", &["error[E0101]", "`}`"]);
     check(
         "struct S {} impl S { pub } fn main() {}",
-        &["error[E0001]", "`fn`"],
+        &["error[E0101]", "`fn`"],
     );
 }
 
@@ -259,7 +259,7 @@ fn suggestion() {
     );
     let stderr = check(
         "mod m { fn f() {} mod n { pub fn f() {} } } fn main() { f(); }",
-        &["error[E0013]"],
+        &["error[E0201]"],
     );
     assert!(!stderr.contains("help:"), "{stderr}");
 }

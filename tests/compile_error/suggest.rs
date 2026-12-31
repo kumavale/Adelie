@@ -202,7 +202,7 @@ fn members_of_other_languages() {
             "a string cannot be changed, so use `+=` to add to it",
         ),
     ] {
-        check_help(stmt, "error[E001", help);
+        check_help(stmt, "error[E0202]: ", help);
     }
     // 同じ意味のメソッドがない型
     check_no_help("", "Some(1).length();", "no method named `length`");
@@ -380,7 +380,7 @@ fn properties_of_dotnet() {
             "there is a similar name: `Append`",
         ),
     ] {
-        check_items(uses, stmt, "error[E00", help);
+        check_items(uses, stmt, "error[E0", help);
     }
     // 値が必要なプロパティ
     check_no_help(uses, "DateTime::Year;", "cannot find value `Year`");

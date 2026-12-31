@@ -8,11 +8,11 @@ const ONE: &str = "due to 1 previous error";
 fn declaration() {
     check(
         "trait A { type T; type T; } fn main() {}",
-        &["error[E0005]", "`T`", "test.ad:1:19\n", ONE],
+        &["error[E0204]", "`T`", "test.ad:1:19\n", ONE],
     );
     check(
         "trait A { type T } fn main() {}",
-        &["error[E0001]", "expected `;`", "test.ad:1:18\n"],
+        &["error[E0101]", "expected `;`", "test.ad:1:18\n"],
     );
     check(
         "trait A { type T: Display; } fn main() {}",
@@ -192,7 +192,7 @@ fn implementation() {
     );
     check_impl(
         "impl A for S { type T = i32; type T = i64; fn f(&self) -> i32 { 1 } }",
-        &["error[E0005]", "`T`", "test.ad:2:30\n", ONE],
+        &["error[E0204]", "`T`", "test.ad:2:30\n", ONE],
     );
     check_impl(
         "impl A for S { type T = &mut i32; fn f(&self) -> i32 { 1 } }",
@@ -267,7 +267,7 @@ fn generic_param() {
     );
     check_fn(
         "fn f<X: A<T = i32, T = i32>>(x: X) {}",
-        &["error[E0005]", "test.ad:2:20\n", ONE],
+        &["error[E0204]", "test.ad:2:20\n", ONE],
     );
     check_fn(
         "fn f<X: A<T = X::T>>(x: X) {}",
@@ -373,7 +373,7 @@ fn restricted_self() {
         &format!(
             "{header}\nfn h(&self) -> Self::T where Self: A<T = i32> {{ \"\" }} }} fn main() {{}}"
         ),
-        &["error[E0012]: expected `i32`, found `string`", ONE],
+        &["error[E0301]: expected `i32`, found `string`", ONE],
     );
     check(
         &format!("{header}\nfn h(&self) where Self: A<T = Vec<Self::T>> {{}} }} fn main() {{}}"),
@@ -411,7 +411,7 @@ fn call() {
     check_call(
         "fn f<X: A>(x: X, y: X::T) {}",
         "f(S {}, \"\");",
-        &["error[E0012]", "test.ad:2:9\n", ONE],
+        &["error[E0301]", "test.ad:2:9\n", ONE],
     );
     check_call(
         "fn f<X: A>(x: X, y: X::T) {}",
@@ -427,5 +427,5 @@ fn call() {
             "`f::<i32>`",
         ],
     );
-    check_call("", "let x: string = (S {}).g();", &["error[E0012]", ONE]);
+    check_call("", "let x: string = (S {}).g();", &["error[E0301]", ONE]);
 }

@@ -6,7 +6,7 @@ use crate::analysis::typing::infer::{
 use crate::analysis::typing::pattern::typing_pattern;
 use crate::analysis::typing::value::range_callee;
 use crate::analysis::typing::{declare_matched, declare_temporary, typing};
-use crate::error::{Result, e0000};
+use crate::error::{Code, Result, report_error};
 use crate::program::Program;
 use crate::program::callee::Callee;
 use crate::program::object::SymbolTable;
@@ -172,8 +172,9 @@ impl Enumeration {
                 .map(|ty| format!("`{ty}`"))
                 .collect::<Vec<_>>()
                 .join(", ");
-            e0000(
+            report_error(
                 p.at(token),
+                Code::UnknownType,
                 &format!("cannot decide the type of the items, because `{ty}` implements {list}"),
             );
             p.at(token)
@@ -182,8 +183,9 @@ impl Enumeration {
         }
         let enumerable = enumerables.pop()?;
         if enumerable.has_unknown() && !ty.has_unknown() {
-            e0000(
+            report_error(
                 p.at(token),
+                Code::NotSupportedYet,
                 &format!(
                     "cannot iterate over a value of type `{ty}`, because the type of its items is not supported yet"
                 ),
@@ -206,8 +208,9 @@ impl Enumeration {
 
 /// `for`で繰り返せない値を報告する
 pub fn report_iter(p: &Program, token: &[Token], ty: &Type) {
-    e0000(
+    report_error(
         p.at(token),
+        Code::NotIterable,
         &format!("cannot iterate over a value of type `{ty}`"),
     );
     let of_trait = StdTrait::Iterator.ty();

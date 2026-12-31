@@ -50,7 +50,7 @@ fn bounds() {
 fn arguments() {
     let v = "let mut v = Vec::from([1]);";
     for (stmt, message) in [
-        ("v.sort(1);", "error[E0029]"),
+        ("v.sort(1);", "error[E0303]"),
         ("v.sort::<i32>();", "`sort` takes no generic arguments"),
         (
             "v.sort_by(|a, b| a < b);",
@@ -72,7 +72,7 @@ fn arguments() {
             "expected `[i32; _]`, found `[string; 1]`",
         ),
         ("Vec::<i32, i32>::from([1]);", "`Vec` takes 1 generic"),
-        ("Vec::from();", "error[E0029]"),
+        ("Vec::from();", "error[E0303]"),
         ("let e = Vec::from([]);", "type annotations needed for `e`"),
         (
             "Vec::sort([3, 1]);",
@@ -135,7 +135,7 @@ fn extension() {
     for ty in ["Vec<T>", "[T; 3]"] {
         check(
             &format!("impl<T> {ty} {{ fn f(&self) {{}} }} fn main() {{}}"),
-            &["error: cannot write `impl` for", "test.ad:1:9\n"],
+            &["error[E0405]: cannot write `impl` for", "test.ad:1:9\n"],
         );
     }
 }

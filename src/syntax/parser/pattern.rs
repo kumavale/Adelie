@@ -28,7 +28,7 @@
 //!   | `mut` ? IDENTIFIER
 //! ```
 
-use crate::error::{Location, e0000, e0001};
+use crate::error::{Code, Location, expected_token, report_error};
 use crate::program::object::Object;
 use crate::program::types::{RRType, Type};
 use crate::syntax::ast::{FieldName, Node, NodeKind, Path};
@@ -70,8 +70,9 @@ impl<'a> Parser<'a> {
             };
             if let Some(variable) = variables.iter().chain(&others).find(is_missing) {
                 let at = Location::new(&self.errors, pattern.token);
-                e0000(
+                report_error(
                     at,
+                    Code::InconsistentPatterns,
                     &format!(
                         "the variable `{}` is not declared in all the patterns separated by `|`",
                         variable.borrow().name
@@ -85,7 +86,11 @@ impl<'a> Parser<'a> {
             patterns.push(pattern);
         }
         if self.check(TokenKind::OrOr) {
-            e0000(self.here(), "unexpected `||` in a pattern");
+            report_error(
+                self.here(),
+                Code::OtherLanguageSyntax,
+                "unexpected `||` in a pattern",
+            );
             self.here().help("use a single `|` to separate patterns");
             return None;
         }
@@ -189,8 +194,9 @@ impl<'a> Parser<'a> {
             TokenKind::Keyword(Keyword::Mut) => {
                 self.bump();
                 if matches!(self.token_kind(), TokenKind::OpenDelim(_)) {
-                    e0000(
+                    report_error(
                         self.prev(),
+                        Code::InvalidPattern,
                         "`mut` must be written before each variable in the pattern",
                     );
                     self.prev()
@@ -239,12 +245,20 @@ impl<'a> Parser<'a> {
             | TokenKind::DotDotEq
             | TokenKind::Keyword(Keyword::True | Keyword::False) => self.parse_literal_pattern()?,
             TokenKind::And | TokenKind::AndAnd => {
-                e0000(self.here(), "a reference cannot be written in a pattern");
+                report_error(
+                    self.here(),
+                    Code::InvalidPattern,
+                    "a reference cannot be written in a pattern",
+                );
                 self.here().help("write only the pattern of the value: the variables in it refer to the parts of the value");
                 return None;
             }
             kind => {
-                e0000(self.here(), &format!("expected a pattern, found `{kind}`"));
+                report_error(
+                    self.here(),
+                    Code::UnexpectedToken,
+                    &format!("expected a pattern, found `{kind}`"),
+                );
                 return None;
             }
         };
@@ -254,8 +268,9 @@ impl<'a> Parser<'a> {
         };
         if matches!(pattern.kind, PatternKind::Variable(_)) && self.eat(TokenKind::At) {
             if self.is_rest(self.idx) {
-                e0000(
+                report_error(
                     self.here(),
+                    Code::InvalidPattern,
                     "the rest of the values cannot be stored in a variable",
                 );
                 self.here().help(
@@ -267,8 +282,9 @@ impl<'a> Parser<'a> {
             if let Some(variable) = others.first() {
                 let name = &variable.borrow().name;
                 let at = Location::new(&self.errors, content.token);
-                e0000(
+                report_error(
                     at,
+                    Code::InvalidPattern,
                     &format!("the variable `{name}` cannot be declared in the pattern after `@`"),
                 );
                 at.help("match on the whole value again to get its parts");
@@ -288,7 +304,7 @@ impl<'a> Parser<'a> {
             let message = format!(
                 "a pattern can have at most {MAX_LIST_PATTERN} elements, but this has {len}"
             );
-            e0000(self.at(begin..self.idx), &message);
+            report_error(self.at(begin..self.idx), Code::LimitExceeded, &message);
         }
     }
 
@@ -299,7 +315,7 @@ impl<'a> Parser<'a> {
             _ => "the fields",
         };
         let message = format!("`..` can be used only once in {place}");
-        e0000(self.prev(), &message);
+        report_error(self.prev(), Code::InvalidPattern, &message);
     }
 
     /// `idx`から、`enum`の値、構造体、定数のパスが始まるか
@@ -344,8 +360,9 @@ impl<'a> Parser<'a> {
         variables: &mut Vec<Variable>,
     ) -> PatternKind<'a> {
         if name == "_" {
-            e0000(
+            report_error(
                 self.prev(),
+                Code::InvalidPattern,
                 "`mut` must be followed by the name of a variable",
             );
         }
@@ -361,8 +378,9 @@ impl<'a> Parser<'a> {
             }
         };
         if obj.borrow().is_mutable() != is_mutable {
-            e0000(
+            report_error(
                 self.prev(),
+                Code::InconsistentPatterns,
                 &format!(
                     "`mut` must be written for `{name}` in all the patterns separated by `|`, or in none of them"
                 ),
@@ -420,7 +438,11 @@ impl<'a> Parser<'a> {
                 } else if delimiter == Delimiter::Brace
                     && !self.check(TokenKind::CloseDelim(delimiter))
                 {
-                    e0000(self.prev(), "`..` must be at the end of the fields");
+                    report_error(
+                        self.prev(),
+                        Code::InvalidPattern,
+                        "`..` must be at the end of the fields",
+                    );
                     return None;
                 }
             } else {
@@ -435,7 +457,7 @@ impl<'a> Parser<'a> {
                 fields.patterns.push(pattern);
             }
             if !self.eat(TokenKind::Comma) && !self.check(TokenKind::CloseDelim(delimiter)) {
-                e0001(self.here(), TokenKind::CloseDelim(delimiter));
+                expected_token(self.here(), TokenKind::CloseDelim(delimiter));
                 return None;
             }
         }
@@ -469,7 +491,11 @@ impl<'a> Parser<'a> {
             if variables.iter().any(|other| other.borrow().name == name) {
                 let message =
                     format!("the variable `{name}` is declared more than once in the same pattern");
-                e0000(Location::new(&self.errors, token), &message);
+                report_error(
+                    Location::new(&self.errors, token),
+                    Code::DuplicateName,
+                    &message,
+                );
             }
             variables.push(variable);
         }
@@ -487,7 +513,11 @@ impl<'a> Parser<'a> {
         }
         let is_shorthand = self.is_field_shorthand(0);
         let Some(field) = self.parse_field_name() else {
-            e0000(self.here(), "expected the name of a field");
+            report_error(
+                self.here(),
+                Code::UnexpectedToken,
+                "expected the name of a field",
+            );
             self.here().help(
                 "write the name of the field before the pattern: `name: pattern`, or `..` for the rest of the fields",
             );
@@ -537,7 +567,11 @@ impl<'a> Parser<'a> {
         }
         let has_end = self.is_range_end(self.idx);
         if !has_end && (!is_open || begin.is_none()) {
-            e0000(self.prev(), "the end of the range is missing");
+            report_error(
+                self.prev(),
+                Code::UnexpectedToken,
+                "the end of the range is missing",
+            );
             return None;
         }
         // `1..`には終わりがない
@@ -559,8 +593,9 @@ impl<'a> Parser<'a> {
                 _ => false,
             };
             if !is_ordered {
-                e0000(
+                report_error(
                     Location::new(&self.errors, node.token),
+                    Code::InvalidPattern,
                     "only numbers and characters can be used in a range",
                 );
                 return None;
@@ -598,8 +633,9 @@ impl<'a> Parser<'a> {
                 Some(new_float_node(ty.get_type(), &format!("-{num}"), token))
             }
             _ => {
-                e0000(
+                report_error(
                     self.at(begin..=begin),
+                    Code::UnexpectedToken,
                     "`-` must be followed by a number in a pattern",
                 );
                 None

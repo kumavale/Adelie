@@ -8,17 +8,17 @@ fn reference() {
     };
     check_main(
         "let mut a = 1; let p = &mut a; *p = \"a\";",
-        &["error[E0012]"],
+        &["error[E0301]"],
     );
-    check_main("let mut a: i64 = 1; let p: &i32 = &a;", &["error[E0012]"]);
-    check_main("let a = 1; *a = 2;", &["error[E0022]"]);
+    check_main("let mut a: i64 = 1; let p: &i32 = &a;", &["error[E0301]"]);
+    check_main("let a = 1; *a = 2;", &["error[E0307]"]);
     check_main(
         "let a = 1; let p = &a; p.x;",
         &["no field `x` on type `{integer}`"],
     );
-    check_main("let a = A { x: 1 }; let p = &a; p.y;", &["error[E0015]"]);
-    check_main("let a = A { x: 1 }; let p = &a; p.g();", &["error[E0014]"]);
-    check_main("let p: &i32 = &void();", &["error[E0012]"]);
+    check_main("let a = A { x: 1 }; let p = &a; p.y;", &["error[E0202]"]);
+    check_main("let a = A { x: 1 }; let p = &a; p.g();", &["error[E0202]"]);
+    check_main("let p: &i32 = &void();", &["error[E0301]"]);
     // 参照先の値は移動できない
     check_main(
         "let b = B { v: Vec::new() }; let p = &b; let c = *p;",
@@ -112,9 +112,9 @@ fn self_value() {
             expect,
         );
     };
-    check_method("{ take(self); }", &["error[E0012]"]);
-    check_method("{ let a: A = self; }", &["error[E0012]"]);
-    check_method("-> A { self }", &["error[E0012]"]);
+    check_method("{ take(self); }", &["error[E0301]"]);
+    check_method("{ let a: A = self; }", &["error[E0301]"]);
+    check_method("-> A { self }", &["error[E0301]"]);
     check(
         "struct A { v: Vec<i32> } impl A { fn f(&self) -> Vec<i32> { self.v } } fn main() {}",
         &[
@@ -123,7 +123,7 @@ fn self_value() {
             "test.ad:1:66\n",
         ],
     );
-    check_method("{ *self = A { x: 1 }; }", &["error[E0030]", "`self`"]);
+    check_method("{ *self = A { x: 1 }; }", &["error[E0603]", "`self`"]);
 }
 
 /// `&`のない`self`を受け取るメソッドは、値を移動する
@@ -161,10 +161,10 @@ fn moved_self() {
         &["cannot move `a` out of a closure", "help:"],
     );
     check_main("while true { a.take(); }", &["use of moved value: `a`"]);
-    check_main("A::take(&a);", &["error[E0012]", "test.ad:2:36\n"]);
+    check_main("A::take(&a);", &["error[E0301]", "test.ad:2:36\n"]);
     check(
         "struct A { x: i32 } impl A { fn f(self) { self.x = 1; } } fn main() {}",
-        &["error[E0030]", "assign to field `x`", "`self`"],
+        &["error[E0603]", "assign to field `x`", "`self`"],
     );
     check(
         "struct A { x: i32 } impl A { fn f(self) -> &i32 { &self.x } } fn main() {}",
@@ -189,42 +189,42 @@ fn return_value() {
     // 入れる場所の型と違う
     check(
         "fn main() { let f: fn(i32) -> string = |x| x + 1; }",
-        &["error[E0012]", "test.ad:1:44\n"],
+        &["error[E0301]", "test.ad:1:44\n"],
     );
     check(
         "fn main() { let f: fn(i32) -> string = |x: i32| { x; x + 1 }; }",
-        &["error[E0012]", "test.ad:1:54\n"],
+        &["error[E0301]", "test.ad:1:54\n"],
     );
     check(
         "fn main() { let f = |x: i32| -> string { x }; }",
-        &["error[E0012]", "test.ad:1:42\n"],
+        &["error[E0301]", "test.ad:1:42\n"],
     );
     check(
         "fn run(f: fn() -> i32) {} fn main() { run(|| {}); }",
-        &["error[E0012]", "test.ad:1:46\n"],
+        &["error[E0301]", "test.ad:1:46\n"],
     );
     check(
         "fn main() { let f: fn() -> ! = || {}; }",
-        &["error[E0012]", "test.ad:1:35\n"],
+        &["error[E0301]", "test.ad:1:35\n"],
     );
     // `return`の型と違う
     check(
         "fn main() { let f = |x: i32| { if x > 0 { return \"a\"; } 1 }; }",
-        &["error[E0012]", "test.ad:1:57\n"],
+        &["error[E0301]", "test.ad:1:57\n"],
     );
     check(
         "fn main() { let f = || -> i32 { return \"a\"; }; }",
-        &["error[E0012]", "test.ad:1:33\n"],
+        &["error[E0301]", "test.ad:1:33\n"],
     );
     // 値を捨てるには、`;`を付ける
     let help = "help: add `;` to discard the value: `|x| { f(x); }`";
     check(
         "fn run(f: fn()) {} fn main() { run(|| 1); }",
-        &["error[E0012]", "test.ad:1:39\n", help],
+        &["error[E0301]", "test.ad:1:39\n", help],
     );
     check(
         "fn main() { let f = || 1; let g: fn() = f; }",
-        &["error[E0012]", "test.ad:1:24\n", help],
+        &["error[E0301]", "test.ad:1:24\n", help],
     );
     // 参照する値は、クロージャが終わるとなくなる
     check(
@@ -241,7 +241,7 @@ fn return_value() {
     check(
         "fn main() { let f = |x: i32| -> i32 x + 1; }",
         &[
-            "error[E0001]",
+            "error[E0101]",
             "test.ad:1:37\n",
             "help: a closure with a return type needs a block: `|x| -> i32 { x + 1 }`",
         ],
@@ -265,11 +265,11 @@ fn function_type() {
     );
     check(
         "fn main() { let f = if true { |x: i32| x } else { |x: i32| \"a\" }; }",
-        &["error[E0012]", "test.ad:1:49\n"],
+        &["error[E0301]", "test.ad:1:49\n"],
     );
     check(
         "struct A { f: fn(i32) -> i32 } fn main() { let a: A = A { f: |x| \"a\" }; }",
-        &["error[E0012]", "test.ad:1:66\n"],
+        &["error[E0301]", "test.ad:1:66\n"],
     );
     check(
         "fn f(g: fn(_) -> i32) {} fn main() {}",
@@ -277,7 +277,7 @@ fn function_type() {
     );
     check(
         "fn f(g: fn(i32 i32)) {} fn main() {}",
-        &["error[E0008]", "test.ad:1:16\n"],
+        &["error[E0101]", "test.ad:1:16\n"],
     );
     check(
         "fn f(g: fn(&mut &mut i32)) {} fn main() {}",
@@ -340,16 +340,16 @@ fn function_value() {
     );
     check_main(
         "let g: fn(string) -> string = f;",
-        &["error[E0012]", "test.ad:2:43\n"],
+        &["error[E0301]", "test.ad:2:43\n"],
     );
     check_main(
         "let g: fn() -> i32 = die;",
-        &["error[E0012]", "test.ad:2:34\n"],
+        &["error[E0301]", "test.ad:2:34\n"],
     );
     check_main(
         "let g: i32 = f;",
         &[
-            "error[E0012]: expected `i32`, found `fn(string) -> i32`",
+            "error[E0301]: expected `i32`, found `fn(string) -> i32`",
             "test.ad:2:17\n",
         ],
     );
@@ -376,10 +376,10 @@ fn function_value() {
         "let g = Vec::new;",
         &["cannot use the generic function `new` as a value"],
     );
-    check_main("let g = A;", &["error[E0007]"]);
+    check_main("let g = A;", &["error[E0201]"]);
     check(
         "mod a { fn f() {} } fn main() { let g = a::f; }",
-        &["error[E0031]", "test.ad:1:41\n"],
+        &["error[E0205]", "test.ad:1:41\n"],
     );
 }
 
@@ -396,25 +396,25 @@ fn call() {
     );
     check(
         "fn main() { let f = || {}; f(1); }",
-        &["error[E0029]", "test.ad:1:28\n"],
+        &["error[E0303]", "test.ad:1:28\n"],
     );
     check(
         "fn main() { let f: System::Action; f(); }",
-        &["error[E0027]", "test.ad:1:36\n"],
+        &["error[E0604]", "test.ad:1:36\n"],
     );
     check(
         "fn main() { let f = || {}; let x: i32 = f(); }",
-        &["error[E0012]"],
+        &["error[E0301]"],
     );
     let help = "help: to call the function in the field `f`, write `(value.f)(..)`";
     check(
         "struct A { f: System::Action } fn main() { let a = A { f: || {} }; a.f(); }",
-        &["error[E0014]", help],
+        &["error[E0202]", help],
     );
     // 仮引数の型は、最初に呼び出した時に決まる
     check(
         "fn main() { let f = |x| x; f(1); f(\"a\"); }",
-        &["error[E0012]", "test.ad:1:36\n"],
+        &["error[E0301]", "test.ad:1:36\n"],
     );
     check(
         "fn main() { let f = |v: Vec<i32>| {}; let v = Vec::new(); f(v); f(v); }",
@@ -422,7 +422,7 @@ fn call() {
     );
     check(
         "fn main() { let f = |x: i32| x; f == f; }",
-        &["error[E0024]"],
+        &["error[E0307]"],
     );
 }
 
@@ -565,12 +565,12 @@ fn captured_reference() {
 fn captured_variable() {
     check(
         "fn main() {\n    let a: i32 = 1;\n    let f = || { a = 2; };\n}\n",
-        &["error[E0028]", "test.ad:3:18\n"],
+        &["error[E0603]", "test.ad:3:18\n"],
     );
     check(
         "fn main() {\n    let a: i32;\n    let f = || { println!(a); };\n    println!(a);\n}\n",
         &[
-            "error[E0027]",
+            "error[E0604]",
             "test.ad:3:27\n",
             "help: assign a value to `a` before creating the closure",
         ],
@@ -579,7 +579,7 @@ fn captured_variable() {
     let check_main = |stmts: &str, column: usize| {
         check(
             &format!("fn main() {{ {stmts} }}"),
-            &["error[E0027]", &format!("test.ad:1:{}\n", column + 12)],
+            &["error[E0604]", &format!("test.ad:1:{}\n", column + 12)],
         );
     };
     check_main("let a: i32; let f = || { println!(a); }; a = 1;", 35);
@@ -599,11 +599,11 @@ fn captured_variable() {
     check_main("let f = || { let a: i32; println!(a); };", 35);
     check(
         "struct A { x: i32 } fn t(f: System::Action) {} fn main() { let a: A; t(|| { println!(a.x); }); a = A { x: 1 }; }",
-        &["error[E0027]", "test.ad:1:86\n"],
+        &["error[E0604]", "test.ad:1:86\n"],
     );
     check(
         "fn main() { { let a: i32 = 1; let f = || { println!(a); }; } println!(a); }",
-        &["error[E0007]"],
+        &["error[E0201]"],
     );
 }
 
@@ -613,14 +613,14 @@ fn wrong_place() {
     check(
         "fn f(n: i32) {}\nfn main() {\nlet x = || 1;\nf(x);\n}",
         &[
-            "error[E0012]: expected `i32`, found `fn() -> {integer}`",
+            "error[E0301]: expected `i32`, found `fn() -> {integer}`",
             "test.ad:4:3\n",
             "due to 1 previous error",
         ],
     );
     check(
         "fn main() { let x = || 1;\nassert_eq!(x + 1, 2);\nassert_eq!(x(), 1); }",
-        &["error[E0024]", "test.ad:2:12\n", "due to 1 previous error"],
+        &["error[E0307]", "test.ad:2:12\n", "due to 1 previous error"],
     );
     // 間違えたクロージャを、別のクロージャの中で使う
     for body in [

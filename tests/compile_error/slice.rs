@@ -166,11 +166,11 @@ fn types() {
     for (stmts, expect) in [
         (
             "len(&Vec::from([\"a\"]));",
-            &["error[E0012]: expected `&[i32]`, found `&Vec<string>`"][..],
+            &["error[E0301]: expected `&[i32]`, found `&Vec<string>`"][..],
         ),
         (
             "let v = [1]; let s: &Vec<i32> = &v[..]; println!(s.len());",
-            &["error[E0012]: expected `&Vec<i32>`, found `&[i32]`"],
+            &["error[E0301]: expected `&Vec<i32>`, found `&[i32]`"],
         ),
         (
             "let v = [1]; let s: Option<&[i32]> = Some(&v); println!(s.is_some());",
@@ -220,7 +220,7 @@ fn ranges() {
             "let s = &mut v[1..]; println!(s.len());",
             &["a slice cannot be changed, so there is no `&mut` reference to it"],
         ),
-        ("v[..<1] = [3];", &["error[E0019]"]),
+        ("v[..<1] = [3];", &["error[E0317]"]),
         ("v[..<1][0] = 3;", &[refers]),
         ("let s = &v[..]; s[0] = 3;", &[refers]),
         (
@@ -296,6 +296,6 @@ fn dotnet() {
     );
     check_main(
         "let v = [1]; let s: &[i32] = &v; println!(s.count);",
-        &["error[E0031]: field `count` of struct `Slice` is private"],
+        &["error[E0205]: field `count` of struct `Slice` is private"],
     );
 }

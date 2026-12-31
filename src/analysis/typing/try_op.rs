@@ -2,7 +2,7 @@
 
 use crate::analysis::typing::infer::decide_conversion;
 use crate::analysis::typing::{declare_temporary, typing};
-use crate::error::{Result, e0000};
+use crate::error::{Code, Result, report_error};
 use crate::program::Program;
 use crate::program::callee::{CalleeCell, Conversion};
 use crate::program::object::SymbolTable;
@@ -71,11 +71,16 @@ pub fn typing_try(
     let at = || p.at(question(token));
     let Some(kind) = Fallible::from_type(&ty) else {
         if ty == Type::Unknown {
-            e0000(at(), "type annotations needed for the value before `?`");
+            report_error(
+                at(),
+                Code::UnknownType,
+                "type annotations needed for the value before `?`",
+            );
             return Err(());
         }
-        e0000(
+        report_error(
             at(),
+            Code::InvalidQuestionMark,
             &format!(
                 "the `?` operator can be used only for `Option` and `Result` of the standard library, but this is `{ty}`"
             ),
@@ -88,7 +93,11 @@ pub fn typing_try(
     let args = ty.type_args();
     // `|x| { x?; Ok(1) }`の結果を`x`に含めると、自分自身を含む型になる
     if args[1..].iter().any(|arg| arg.contains(func_retty)) {
-        e0000(at(), "type annotations needed for the error of this value");
+        report_error(
+            at(),
+            Code::UnknownType,
+            "type annotations needed for the error of this value",
+        );
         at().help("write the type of the parameter, such as `|x: Result<i32, string>|`");
         return Err(());
     }
@@ -126,8 +135,9 @@ pub fn typing_try(
             } else {
                 format!("`{rettype}`")
             };
-            e0000(
+            report_error(
                 at(),
+                Code::InvalidQuestionMark,
                 &format!(
                     "the `?` operator on `{kind:?}` cannot be used in a function that returns {returned}"
                 ),

@@ -444,7 +444,7 @@ fn files() {
     assert_eq!(code, Some(1));
     for expected in [
         "Formatting 'main.ad'\n",
-        "error: this line is not formatted\n --> main.ad:1:1\n",
+        "error[E0907]: this line is not formatted\n --> main.ad:1:1\n",
         " --> a/b.ad:1:1\n",
         " --> a/c.ad:1:1\n",
         "help: write it as `fn f() {}`",
@@ -490,7 +490,7 @@ fn errors() {
     fs::write(dir.join("b.ad"), "fn f( ) {").unwrap();
     for (args, message) in [
         (["a.ad", "b.ad"], "this file contains an unclosed delimiter"),
-        (["a.ad", "c.ad"], "error: c.ad: "),
+        (["a.ad", "c.ad"], "error[E0902]: c.ad: "),
     ] {
         let (code, stderr) = run(&dir, &args);
         assert_eq!(code, Some(1));

@@ -40,19 +40,19 @@ fn arguments() {
     );
     check(
         "fn f<T>(x: T) {} fn main() { f::<i32>(\"a\"); }",
-        &["error[E0012]", "test.ad:1:39\n"],
+        &["error[E0301]", "test.ad:1:39\n"],
     );
     check(
         "fn f<T>(a: T, b: T) {} fn main() { f(1, \"a\"); }",
-        &["error[E0012]", "test.ad:1:41\n"],
+        &["error[E0301]", "test.ad:1:41\n"],
     );
     check(
         "struct P<T> { a: T, b: T } fn main() { P { a: 1, b: \"a\" }; }",
-        &["error[E0012]", "test.ad:1:53\n"],
+        &["error[E0301]", "test.ad:1:53\n"],
     );
     check(
         "struct S<T> { x: T } fn main() { let mut s = S { x: 1 }; s.x = \"a\"; }",
-        &["error[E0012]", "test.ad:1:58\n"],
+        &["error[E0301]", "test.ad:1:58\n"],
     );
     // .NETの型引数にできない型
     let usage = "a `&mut` reference can only be used as a variable, a parameter or a result";
@@ -79,19 +79,19 @@ fn arguments() {
 fn opaque() {
     check(
         "fn f<T>(a: T, b: T) -> T { a + b } fn main() {}",
-        &["error[E0024]", "`T` + `T`", "help:", "`T: std::ops::Add`"],
+        &["error[E0307]", "`T` + `T`", "help:", "`T: std::ops::Add`"],
     );
     check(
         "fn f<T>(a: T, b: T) -> bool { a == b } fn main() {}",
-        &["error[E0024]", "`T` == `T`", "help:", "`T: Eq`"],
+        &["error[E0307]", "`T` == `T`", "help:", "`T: Eq`"],
     );
     check(
         "fn f<T>(a: T) { a.foo(); } fn main() {}",
-        &["error[E0014]", "`foo` found for type `T`"],
+        &["error[E0202]", "`foo` found for type `T`"],
     );
     check(
         "fn f<T>(a: T) { a.x; } fn main() {}",
-        &["error[E0015]", "no field `x` on type `T`"],
+        &["error[E0202]", "no field `x` on type `T`"],
     );
     check(
         "fn f<T>(a: T) { println!(a); } fn main() {}",
@@ -99,25 +99,25 @@ fn opaque() {
     );
     check(
         "fn f<T>(a: T) -> i32 { a } fn main() {}",
-        &["error[E0012]", "test.ad:1:24\n"],
+        &["error[E0301]", "test.ad:1:24\n"],
     );
     check(
         "fn f<T>() -> T { 1 } fn main() {}",
-        &["error[E0012]", "test.ad:1:18\n"],
+        &["error[E0301]", "test.ad:1:18\n"],
     );
     check(
         "fn f<T, U>(a: T, b: U) -> T { b } fn main() {}",
-        &["error[E0012]", "test.ad:1:31\n"],
+        &["error[E0301]", "test.ad:1:31\n"],
     );
     check(
         "fn f<T>(a: T) { a as i32; } fn main() {}",
-        &["error[E0020]"],
+        &["error[E0308]"],
     );
     check(
         "fn f<T>() { T::new(); } fn main() {}",
-        &["error[E0014]", "`new` found for type `T`", "test.ad:1:13\n"],
+        &["error[E0202]", "`new` found for type `T`", "test.ad:1:13\n"],
     );
-    check("fn f<T>() { T {}; } fn main() {}", &["error[E0016]", "`T`"]);
+    check("fn f<T>() { T {}; } fn main() {}", &["error[E0201]", "`T`"]);
     // `Vec`などの、移動する型になることもある
     check(
         "fn g<T>(x: T) {} fn f<T>(x: T) { g(x); g(x); } fn main() {}",
@@ -152,7 +152,7 @@ fn declaration() {
     );
     check(
         "fn f<T(x: T) {} fn main() {}",
-        &["error[E0001]", "test.ad:1:7\n"],
+        &["error[E0101]", "test.ad:1:7\n"],
     );
     check(
         "fn f<T>(x: T<i32>) {} fn main() {}",
@@ -160,7 +160,7 @@ fn declaration() {
     );
     check(
         "fn f<T>() {} fn g(x: T) {} fn main() {}",
-        &["error[E0016]", "`T`", "test.ad:1:22\n"],
+        &["error[E0201]", "`T`", "test.ad:1:22\n"],
     );
     check(
         "fn main<T>() {}",
@@ -187,7 +187,7 @@ fn implementation() {
             expect,
         )
     };
-    check_impl("impl S<T, U>", &["error[E0016]", "`T`"]);
+    check_impl("impl S<T, U>", &["error[E0201]", "`T`"]);
     check_impl("impl<T, U> S", &["missing generics for `S`"]);
     check_impl(
         "impl<T, U, V> S<T, U>",
@@ -272,7 +272,7 @@ fn missing_reference() {
     ] {
         check(
             &format!("{functions}\nfn main() {{ {stmt} }}"),
-            &["error[E0012]", message, help, "test.ad:2:1"],
+            &["error[E0301]", message, help, "test.ad:2:1"],
         );
     }
 }

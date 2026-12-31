@@ -71,7 +71,7 @@ fn derive() {
     );
     check(
         "#[derive(From)] enum E { A(Unknown) } fn main() {}",
-        &["error[E0016]", "test.ad:1:28\n"],
+        &["error[E0201]", "test.ad:1:28\n"],
     );
 }
 

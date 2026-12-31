@@ -1,7 +1,7 @@
 //! 引数の変換だけでは、呼び出す.NETの関数が1つに決まらない場合の処理
 
 use crate::analysis::typing::call::describe_params;
-use crate::error::{Location, e0000};
+use crate::error::{Code, Location, report_error};
 use crate::program::Program;
 use crate::program::callee::Callee;
 use crate::program::types::{RRType, Type};
@@ -72,8 +72,9 @@ fn is_comparable(ty: &Type) -> bool {
 
 pub(super) fn report_ambiguity(at: Location, name: &str, l: &Callee, r: &Callee) {
     let report = |l: String, r: String, reason: &str| {
-        e0000(
+        report_error(
             at,
+            Code::AmbiguousOverload,
             &format!("the call of `{name}` is ambiguous, because both {l} and {r} {reason}"),
         );
     };

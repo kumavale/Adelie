@@ -5,7 +5,9 @@ use crate::codegen::inst::{IlMethod, Inst};
 use crate::codegen::operator::{box_content, report_mismatched_operands};
 use crate::codegen::reference::{common_slice, push_il_compared, push_il_deref};
 use crate::codegen::{gen_il, gen_il_read};
-use crate::error::{ArgCount, Location, Result, e0000, e0012, e0029};
+use crate::error::{
+    ArgCount, Code, Location, Result, mismatched_types, report_error, wrong_arg_count,
+};
 use crate::program::Program;
 use crate::program::traits::StdTrait;
 use crate::program::types::{Numeric, RRType, Type};
@@ -49,14 +51,14 @@ pub fn push_il_location(p: &Program, token: &[Token]) {
 /// assertion failed: {arg}
 fn gen_il_builtin_assert(token: &[Token], p: &Program, mut args: Vec<Node>) -> Result<RRType> {
     if args.len() != 1 {
-        e0029(p.at(token), ArgCount::Exactly(1), args.len());
+        wrong_arg_count(p.at(token), ArgCount::Exactly(1), args.len());
         return Err(());
     }
     let arg = args.pop().unwrap();
     let expr = source_text(macro_args(token));
     let ty = gen_il(arg, p, Access::Value)?;
     if !Type::Bool.accepts(&ty.get_type()) {
-        e0012(p.at(token), &Type::Bool, &ty.get_type());
+        mismatched_types(p.at(token), &Type::Bool, &ty.get_type());
     }
     let label = format!("IL_assert{}", crate::seq!());
     p.push_il(Inst::Brtrue(label.clone()));
@@ -285,7 +287,11 @@ fn check_displayed(p: &Program, token: &[Token], ty: &Type) -> Result<()> {
         && !ty.is_primitive()
         && let Err(causes) = p.check_implemented(ty, &StdTrait::Display.ty())
     {
-        e0000(p.at(token), &format!("cannot print a value of type `{ty}`"));
+        report_error(
+            p.at(token),
+            Code::TraitNotImplemented,
+            &format!("cannot print a value of type `{ty}`"),
+        );
         if p.implements(ty, StdTrait::Debug) {
             p.at(token).help(
                 "write `{:?}` to show the contents of the value, such as `println!(\"{:?}\", x)`",
@@ -342,7 +348,7 @@ fn gen_il_formatted(p: &Program, spec: &FormatSpec, args: Vec<Node>) -> Result<R
     } else if spec.kind == FormatKind::Debug {
         if let Err(causes) = p.check_implemented(&ty, &StdTrait::Debug.ty()) {
             let message = format!("cannot show the contents of a value of type `{ty}`");
-            e0000(at, &message);
+            report_error(at, Code::TraitNotImplemented, &message);
             if let Some(help) = p.suggest_cause(&causes) {
                 at.help(&help);
             }
@@ -417,8 +423,9 @@ fn check_spec(at: Location, spec: &FormatSpec, ty: &Type) -> Result<()> {
     } else {
         return Ok(());
     };
-    e0000(
+    report_error(
         at,
+        Code::InvalidMacroArgs,
         &format!("the format specifier `{name}` requires {expect}, but this value is `{ty}`"),
     );
     if name == "." && is_integer {
@@ -443,7 +450,7 @@ fn push_il_count<'a>(
             let ty = push_il_deref(p, &gen_il_read(arg, p, stacked)?.get_type());
             let expect = Type::Numeric(Numeric::I32);
             if !expect.accepts(&ty) {
-                e0012(p.at(token), &expect, &ty);
+                mismatched_types(p.at(token), &expect, &ty);
                 return Err(());
             }
             push_il_location(p, token);

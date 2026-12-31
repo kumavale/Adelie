@@ -2,7 +2,7 @@
 
 use crate::codegen::check::{check_dropped, check_duplicated};
 use crate::codegen::unit::push_il_action_to_fn;
-use crate::error::{Location, Result, e0000};
+use crate::error::{Code, Location, Result, report_error};
 use crate::program::Program;
 use crate::program::callee::Callee;
 use crate::program::traits::StdTrait;
@@ -21,16 +21,18 @@ pub(super) fn downcast_type(callee: &Callee) -> Option<Type> {
 pub(super) fn check_downcast(at: Location, p: &Program, ty: &Type) -> Result<()> {
     let action = format!("take a value of type `{ty}` out of a .NET object");
     if ty.referred().is_some() {
-        e0000(
+        report_error(
             at,
+            Code::CannotDowncast,
             &format!("cannot {action}, because a reference cannot be stored in it"),
         );
         return Err(());
     }
     // 関数の中身は、型引数が決まる前に調べるので、下の検査をできない
     if let Some(param) = ty.find_param() {
-        e0000(
+        report_error(
             at,
+            Code::CannotDowncast,
             &format!("cannot {action}, because the type `{param}` is not known here"),
         );
         at.help(&format!(
@@ -40,16 +42,18 @@ pub(super) fn check_downcast(at: Location, p: &Program, ty: &Type) -> Result<()>
     }
     // `Send`は型検査のためだけのもので、実行時には残らない
     if ty.has_sent_fn() {
-        e0000(
+        report_error(
             at,
+            Code::CannotDowncast,
             &format!("cannot {action}, because the closure may change the variables that it uses"),
         );
         at.help("write the type without `Send`");
         return Err(());
     }
     if let Type::Owned(_) = ty {
-        e0000(
+        report_error(
             at,
+            Code::CannotDowncast,
             &format!("cannot {action}, because the object is not owned"),
         );
         at.help(&format!(
@@ -60,7 +64,8 @@ pub(super) fn check_downcast(at: Location, p: &Program, ty: &Type) -> Result<()>
     // 取り出した値は複製なので、後始末をすると、元の値の後始末と重なってしまう
     let help = "keep the value in a variable or a `Vec` instead of a .NET object";
     let reason = |method: &str| format!("its `{method}` would be called more than once");
-    check_dropped(at, p, ty, &action, reason, help)?;
+    let code = Code::CannotDowncast;
+    check_dropped(at, p, ty, code, &action, reason, help)?;
     let help = match ty {
         Type::Vec(item) if p.implements(&item.get_type(), StdTrait::Copy) => format!(
             "use `std::any::downcast::<System::Collections::Generic::IEnumerable<{}>>(x)`, and copy the items with `System::Linq::Enumerable::ToList`",
@@ -68,11 +73,11 @@ pub(super) fn check_downcast(at: Location, p: &Program, ty: &Type) -> Result<()>
         ),
         _ => help.to_string(),
     };
-    check_duplicated(at, p, ty, &action, &help)?;
+    check_duplicated(at, p, ty, code, &action, &help)?;
     match find_copied_item(p, ty) {
         Some(item) => {
             let help = "use a `for` loop before you pass the value to .NET";
-            check_duplicated(at, p, &item, &action, help)
+            check_duplicated(at, p, &item, code, &action, help)
         }
         None => Ok(()),
     }
@@ -115,7 +120,11 @@ pub(super) fn check_downcast_value(at: Location, ty: &Type) -> Result<()> {
     if action_params(ty).is_none() {
         return Ok(());
     }
-    e0000(at, &format!("`downcast::<{ty}>` cannot be used as a value"));
+    report_error(
+        at,
+        Code::CannotDowncast,
+        &format!("`downcast::<{ty}>` cannot be used as a value"),
+    );
     at.help(&format!(
         "write a closure that calls it: `|x| std::any::downcast::<{ty}>(x)`"
     ));

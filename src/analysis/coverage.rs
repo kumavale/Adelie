@@ -3,7 +3,7 @@
 //! パターンの表を、1列目の値の種類ごとに分けていき、どの行にも当てはまらない値を探す
 
 use crate::analysis::typing::pattern::name_without_args;
-use crate::error::e0000;
+use crate::error::{Code, report_error};
 use crate::program::Program;
 use crate::program::constant::ConstantValue;
 use crate::program::member::list_items;
@@ -85,8 +85,9 @@ pub fn check_arms(p: &Program, kind: MatchKind, token: &[Token], ty: &Type, arms
         return;
     }
     if arms.is_empty() {
-        e0000(
+        report_error(
             p.at(token),
+            Code::NonExhaustivePatterns,
             &format!("non-exhaustive patterns: there are no arms for the values of type `{ty}`"),
         );
         return p.at(token).help("add `_ => ..` for all the values");
@@ -123,8 +124,9 @@ pub fn check_arms(p: &Program, kind: MatchKind, token: &[Token], ty: &Type, arms
                     }
                     MatchKind::LetElse if i > 0 => {
                         let at = p.at(arms[0].pattern.token);
-                        e0000(
+                        report_error(
                             at,
+                            Code::UnreachablePattern,
                             "this pattern matches all of the values, so the `else` block is never used",
                         );
                         at.help("remove `else` and its block");
@@ -191,14 +193,16 @@ pub fn check_arms(p: &Program, kind: MatchKind, token: &[Token], ty: &Type, arms
     };
     if let Some((name, help)) = irrefutable {
         let at = p.at(arms[0].pattern.token);
-        e0000(
+        report_error(
             at,
+            Code::NonExhaustivePatterns,
             &format!("the pattern of {name} must match all of the values, but {list} not covered"),
         );
         return at.help(help);
     }
-    e0000(
+    report_error(
         p.at(token),
+        Code::NonExhaustivePatterns,
         &format!("non-exhaustive patterns: {list} not covered"),
     );
     rows.extend(guarded);
@@ -242,8 +246,9 @@ fn report_irrefutable(p: &Program, kind: MatchKind, pattern: &Pattern) {
     } else {
         format!("the condition of `{name}`")
     };
-    e0000(
+    report_error(
         p.at(pattern.token),
+        Code::UnreachablePattern,
         &format!("{condition} is always true: this pattern matches all of the values"),
     );
     p.at(pattern.token).help(help);
@@ -251,8 +256,9 @@ fn report_irrefutable(p: &Program, kind: MatchKind, pattern: &Pattern) {
 
 /// 前の分岐が全ての値に当てはまるので、`pattern`を使わないことを報告する
 fn report_unreachable(p: &Program, pattern: &Pattern, arms: &[Arm]) {
-    e0000(
+    report_error(
         p.at(pattern.token),
+        Code::UnreachablePattern,
         "unreachable pattern: the patterns above match all of its values",
     );
     let is_above = |arm: &&Arm| {
@@ -287,8 +293,9 @@ fn lower(p: &Program, pattern: &Pattern, ty: &Type) -> Option<Pat> {
             let name = &obj.borrow().name;
             if p.variant_names(ty).contains(name) {
                 let ty = name_without_args(ty);
-                e0000(
+                report_error(
                     at,
+                    Code::AmbiguousName,
                     &format!(
                         "the variable `{name}` has the same name as a value of the enum `{ty}`"
                     ),
@@ -332,7 +339,11 @@ fn lower(p: &Program, pattern: &Pattern, ty: &Type) -> Option<Pat> {
                 .and_then(|node| value(node))
                 .map_or(max, |end| if *is_inclusive { end } else { end - 1 });
             if begin > end {
-                e0000(at, "this range contains no values");
+                report_error(
+                    at,
+                    Code::UnreachablePattern,
+                    "this range contains no values",
+                );
                 return None;
             }
             Pat::Kind(Kind::Range(begin, end), vec![])
@@ -567,7 +578,11 @@ impl<'p, 'a> Search<'p, 'a> {
         let is_too_complex = self.steps.get() > self.max_steps;
         if is_too_complex {
             let at = self.p.at(token);
-            e0000(at, "the patterns for this value are too complex to check");
+            report_error(
+                at,
+                Code::LimitExceeded,
+                "the patterns for this value are too complex to check",
+            );
             at.help("split the value into variables, and use a `match` for each of them");
         }
         is_too_complex

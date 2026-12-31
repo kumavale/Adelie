@@ -16,12 +16,12 @@ fn check_program(items: &str, body: &str, expect: &[&str]) {
 /// 同じ名前の関数は、両方に当てはまる型がなければ定義できる
 #[test]
 fn overlap() {
-    let f = "error[E0005]: the name `f` is defined multiple times";
+    let f = "error[E0204]: the name `f` is defined multiple times";
     let cases: [(&str, &[&str]); 9] = [
         (
             "impl S<i32> {\nfn all(&self) {} }",
             &[
-                "error[E0005]: the name `all` is defined multiple times",
+                "error[E0204]: the name `all` is defined multiple times",
                 "help: it is already defined for `S<T>`, and some types are both `S<T>` and `S<i32>`",
             ],
         ),
@@ -36,7 +36,7 @@ fn overlap() {
         ("impl S<i32> { fn f() {}\nfn f() {} }", &[f]),
         (
             "impl S<i32> { const F: i32 = 1;\nfn F() {} }",
-            &["error[E0005]: the name `F` is defined multiple times"],
+            &["error[E0204]: the name `F` is defined multiple times"],
         ),
         (
             "impl<T> S<Vec<T>> { fn f() {} } impl S<Vec<i32>> {\nfn f() {} }",
@@ -52,7 +52,7 @@ fn overlap() {
         ),
         (
             "impl E<i32> {\nfn B() {} }",
-            &["error[E0005]: the name `B` is defined multiple times"],
+            &["error[E0204]: the name `B` is defined multiple times"],
         ),
     ];
     for (items, expect) in cases {
@@ -93,8 +93,8 @@ fn types() {
             "enum A { B } impl A<i32> { fn f() {} }",
             &["`A` takes no generic arguments"],
         ),
-        ("impl S<A> { fn f() {} }", &["error[E0016]", "`A`"]),
-        ("impl S<Vec<A>> { fn f() {} }", &["error[E0016]", "`A`"]),
+        ("impl S<A> { fn f() {} }", &["error[E0201]", "`A`"]),
+        ("impl S<Vec<A>> { fn f() {} }", &["error[E0201]", "`A`"]),
         (
             "impl Option<i32> { fn f() {} }",
             &["cannot write `impl` for `Option`, which is defined in the standard library"],
@@ -148,7 +148,7 @@ fn calls() {
         ("S::<i64>::f(&S { x: 1i64 });", &[only]),
         (
             "S::<i32>::f(&S { x: 1.5 });",
-            &["error[E0012]", "`&S<{float}>`"],
+            &["error[E0301]", "`&S<{float}>`"],
         ),
         (
             "S { x: Vec::from([S { x: 1 }]) }.show();",
@@ -160,7 +160,7 @@ fn calls() {
         ),
         (
             "let s = S { x: true }; s.clear();",
-            &["error[E0030]", "`clear`"],
+            &["error[E0603]", "`clear`"],
         ),
         (
             "let s = S { x: true }; s.take(); s.take();",
@@ -186,6 +186,6 @@ fn calls() {
     check_program(
         "mod a { impl super::S<i32> { fn f(&self) {} } }",
         "S { x: 1 }.f();",
-        &["error[E0031]: method `f` is private"],
+        &["error[E0205]: method `f` is private"],
     );
 }

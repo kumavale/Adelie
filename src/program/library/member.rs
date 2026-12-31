@@ -1,6 +1,7 @@
 //! .NETの型の、関数とフィールド
 
 use crate::dotnet::metadata::{self, Method, read_compressed};
+use crate::error::{Code, Failure};
 use crate::program::argument::{DefaultValue, ParamDecl};
 use crate::program::callee::{Callee, Signature, Variadic};
 use crate::program::class::ClassKind;
@@ -108,16 +109,19 @@ fn uses(reason: String) -> String {
 impl Library {
     /// `ty`型の、`name`という名前の関数。継承元の型にあるものも含み、継承先のものから順に並べる。
     /// 関数があっても、使えるものがない場合は、その理由を返す
-    pub fn find_functions(&self, ty: &Type, name: &str) -> Result<Vec<Callee>> {
+    pub fn find_functions(&self, ty: &Type, name: &str) -> Result<Vec<Callee>, Failure> {
         let mut found: Vec<Callee> = vec![];
         let mut unsupported = None;
         let Some(instance) = self.instance(ty) else {
             return Ok(found);
         };
         if name == CONSTRUCTOR && self.assemblies.def(instance.id).is_abstract() {
-            return Err(format!(
-                "cannot create an instance of `{}`, because it is abstract or static",
-                ty.clone().into_owned()
+            return Err(Failure::new(
+                Code::NoConstructor,
+                format!(
+                    "cannot create an instance of `{}`, because it is abstract or static",
+                    ty.clone().into_owned()
+                ),
             ));
         }
         let is_interface = self.assemblies.def(instance.id).is_interface();
@@ -172,11 +176,12 @@ impl Library {
         match unsupported {
             Some(reason) if found.is_empty() => {
                 let ty = ty.clone().into_owned();
-                Err(if name == CONSTRUCTOR {
+                let message = if name == CONSTRUCTOR {
                     format!("the constructor of `{ty}` is not supported yet, because {reason}")
                 } else {
                     format!("`{name}` of `{ty}` is not supported yet, because {reason}")
-                })
+                };
+                Err(Failure::new(Code::UnsupportedMember, message))
             }
             _ => Ok(found),
         }
@@ -382,7 +387,7 @@ impl Library {
 
     /// `ty`型の、公開されているフィールドと、それがある型。継承元の型にあるものも含む。
     /// フィールドはあるが使えない場合は、その理由を返す
-    pub fn find_field(&self, ty: &Type, name: &str) -> Result<Option<(Type, Field)>> {
+    pub fn find_field(&self, ty: &Type, name: &str) -> Result<Option<(Type, Field)>, Failure> {
         let hierarchy = self.instance(ty).map(|instance| self.hierarchy(instance));
         for instance in hierarchy.unwrap_or_default() {
             let field = (self.public_fields(&instance, false)).find(|field| field.name == name);
@@ -402,11 +407,12 @@ impl Library {
         Ok(None)
     }
 
-    fn unsupported_field(&self, instance: &Instance, name: &str, reason: String) -> String {
-        format!(
+    fn unsupported_field(&self, instance: &Instance, name: &str, reason: String) -> Failure {
+        let message = format!(
             "`{name}` of `{}` is not supported yet, because {reason}",
             self.describe(instance.id)
-        )
+        );
+        Failure::new(Code::UnsupportedMember, message)
     }
 
     /// 構造体のフィールド。構造体ではない場合は`None`
@@ -465,7 +471,7 @@ impl Library {
     }
 
     /// `ty`型の、`name`という名前の静的なフィールド
-    pub fn find_static_field(&self, ty: &Type, name: &str) -> Result<Option<StaticField>> {
+    pub fn find_static_field(&self, ty: &Type, name: &str) -> Result<Option<StaticField>, Failure> {
         let Some(instance) = self.instance(ty) else {
             return Ok(None);
         };

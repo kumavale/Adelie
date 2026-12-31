@@ -156,15 +156,15 @@ fn conflict() {
 fn syntax() {
     check(
         "#[derive]\nstruct S {} fn main() {}",
-        &["error[E0001]", "expected `(`", "test.ad:1:9\n"],
+        &["error[E0101]", "expected `(`", "test.ad:1:9\n"],
     );
     check(
         "#[derive(Eq Ord)]\nstruct S {} fn main() {}",
-        &["error[E0001]", "expected `)`", "test.ad:1:13\n"],
+        &["error[E0101]", "expected `)`", "test.ad:1:13\n"],
     );
     check(
         "#[derive(1)]\nstruct S {} fn main() {}",
-        &["error[E0003]", "test.ad:1:10\n"],
+        &["error[E0101]", "test.ad:1:10\n"],
     );
     check(
         "#[derive(Eq)\nstruct S {} fn main() {}",
@@ -172,6 +172,6 @@ fn syntax() {
     );
     check(
         "struct S { #[default] x: i32 } fn main() {}",
-        &["error[E0003]", "test.ad:1:12\n"],
+        &["error[E0101]", "test.ad:1:12\n"],
     );
 }

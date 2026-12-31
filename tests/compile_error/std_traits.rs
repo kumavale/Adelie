@@ -18,7 +18,7 @@ fn not_implemented() {
     check_main(
         "s == s;",
         &[
-            "error[E0024]",
+            "error[E0307]",
             "`S` == `S`",
             "help:",
             derive_eq,
@@ -27,16 +27,16 @@ fn not_implemented() {
     );
     check_main(
         "s != s;",
-        &["error[E0024]", "`S` != `S`", "help:", derive_eq],
+        &["error[E0307]", "`S` != `S`", "help:", derive_eq],
     );
     check_main(
         "&s == &s;",
-        &["error[E0024]", "`S` == `S`", "help:", derive_eq],
+        &["error[E0307]", "`S` == `S`", "help:", derive_eq],
     );
     check_main(
         "s < s;",
         &[
-            "error[E0024]",
+            "error[E0307]",
             "`S` < `S`",
             "help:",
             "add `#[derive(Eq, Ord)]` to `S`",
@@ -44,12 +44,12 @@ fn not_implemented() {
     );
     check_main(
         "Q { x: 1 } < Q { x: 2 };",
-        &["error[E0024]", "help:", "add `#[derive(Ord)]` to `Q`"],
+        &["error[E0307]", "help:", "add `#[derive(Ord)]` to `Q`"],
     );
     check_main(
         "E::A == E::A;",
         &[
-            "error[E0024]",
+            "error[E0307]",
             "`E` == `E`",
             "help:",
             "add `#[derive(Eq)]` to `E`",
@@ -57,7 +57,7 @@ fn not_implemented() {
     );
     check_main(
         "Vec::<S>::new() == Vec::new();",
-        &["error[E0024]", "`Vec<S>` == `Vec<S>`", "help:", derive_eq],
+        &["error[E0307]", "`Vec<S>` == `Vec<S>`", "help:", derive_eq],
     );
     check_main(
         "f(s);",
@@ -71,7 +71,7 @@ fn not_implemented() {
     check_main(
         "s.clone();",
         &[
-            "error[E0014]",
+            "error[E0202]",
             "`clone`",
             "help:",
             "add `#[derive(Clone)]` to `S`",
@@ -80,12 +80,12 @@ fn not_implemented() {
     );
     check_main(
         "s.cmp(&s);",
-        &["error[E0014]", "help:", "add `#[derive(Eq, Ord)]` to `S`"],
+        &["error[E0202]", "help:", "add `#[derive(Eq, Ord)]` to `S`"],
     );
     check_main(
         "S::default();",
         &[
-            "error[E0014]",
+            "error[E0202]",
             "`default`",
             "help:",
             "add `#[derive(Default)]` to `S`",
@@ -129,7 +129,7 @@ fn not_implemented() {
     );
     check_main(
         "s.to_string();",
-        &["error[E0014]", "`to_string`", "help:", implement_display],
+        &["error[E0202]", "`to_string`", "help:", implement_display],
     );
 }
 
@@ -137,23 +137,23 @@ fn not_implemented() {
 fn generic_parameters() {
     check(
         "fn f<T: Eq>(a: T, b: T) { a < b; } fn main() {}",
-        &["error[E0024]", "`T` < `T`", "help:", "`T: Ord`"],
+        &["error[E0307]", "`T` < `T`", "help:", "`T: Ord`"],
     );
     check(
         "fn f<T>(a: Vec<T>) { a == a; } fn main() {}",
-        &["error[E0024]", "`Vec<T>` == `Vec<T>`", "help:", "`T: Eq`"],
+        &["error[E0307]", "`Vec<T>` == `Vec<T>`", "help:", "`T: Eq`"],
     );
     check(
         "fn f<T>(a: T) { a.clone(); } fn main() {}",
-        &["error[E0014]", "help:", "`T: Clone`"],
+        &["error[E0202]", "help:", "`T: Clone`"],
     );
     check(
         "fn f<T>() { T::default(); } fn main() {}",
-        &["error[E0014]", "help:", "`T: Default`"],
+        &["error[E0202]", "help:", "`T: Default`"],
     );
     check(
         "fn f<T>(a: T) { a.to_string(); } fn main() {}",
-        &["error[E0014]", "help:", "`T: Display`"],
+        &["error[E0202]", "help:", "`T: Display`"],
     );
     check(
         "fn f<T: Ord>(a: T) { println!(a); } fn main() {}",
@@ -174,7 +174,7 @@ fn dotnet_types() {
     check_main(
         "date == date;",
         &[
-            "error[E0024]",
+            "error[E0307]",
             "help:",
             "use `.Equals(..)`",
             "`impl Eq for DateTime { .. }`",
@@ -211,27 +211,27 @@ fn dotnet_types() {
 fn mismatched_operands() {
     check(
         "fn main() { let a = 1;\n&a == 1; }",
-        &["error[E0012]", "help:", "add `*`", "test.ad:2:1\n"],
+        &["error[E0301]", "help:", "add `*`", "test.ad:2:1\n"],
     );
     check(
         "fn main() { let a = 1;\n1 < &a; }",
-        &["error[E0012]", "help:", "add `*`"],
+        &["error[E0301]", "help:", "add `*`"],
     );
     check(
         "fn main() { let a = 1;\nassert_eq!(&a, 1); }",
-        &["error[E0012]", "help:", "add `*`", "test.ad:2:1\n"],
+        &["error[E0301]", "help:", "add `*`", "test.ad:2:1\n"],
     );
     check(
         "#[derive(Eq)] struct A {} #[derive(Eq)] struct B {} fn main() { A {} == B {}; }",
-        &["error[E0024]", "`A` == `B`"],
+        &["error[E0307]", "`A` == `B`"],
     );
     check(
         "#[derive(Eq)] struct A {} fn main() { assert_eq!(A {}, 1); }",
-        &["error[E0012]"],
+        &["error[E0301]"],
     );
     check(
         "fn main() { Vec::<i32>::new() == Vec::<i64>::new(); }",
-        &["error[E0024]", "`Vec<i32>` == `Vec<i64>`"],
+        &["error[E0307]", "`Vec<i32>` == `Vec<i64>`"],
     );
 }
 

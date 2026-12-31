@@ -37,7 +37,7 @@ fn no_name() {
     }
     check_main(
         "P { x: 1 y: \"a\" };",
-        &["error[E0008]", "test.ad:1:22\n", "due to 1 previous error"],
+        &["error[E0101]", "test.ad:1:22\n", "due to 1 previous error"],
     );
     check("struct P { x: i32 } fn main() { P { x", &["test.ad:1:"]);
     check("struct P { x: i32 } fn main() { P { x:", &["test.ad:1:"]);
@@ -49,7 +49,7 @@ fn names() {
     check_main(
         "P { x: 1, z: 2 };",
         &[
-            "error[E0015]: no field `z` on type `P`",
+            "error[E0202]: no field `z` on type `P`",
             "test.ad:1:23\n",
             "help: `P` has `x` and `y`",
         ],
@@ -61,26 +61,26 @@ fn names() {
     check_main(
         "P { y: \"a\" };",
         &[
-            "error[E0017]: missing field `x` in initializer of `P`",
+            "error[E0306]: missing field `x` in initializer of `P`",
             "test.ad:1:13\n",
         ],
     );
     check_main(
         "P {};",
-        &["error[E0017]: missing fields `x` and `y` in initializer of `P`"],
+        &["error[E0306]: missing fields `x` and `y` in initializer of `P`"],
     );
-    check_main("W { w: 1 };", &["error[E0015]", "help: `W<_>` has `v`"]);
+    check_main("W { w: 1 };", &["error[E0202]", "help: `W<_>` has `v`"]);
     // 変数の名前と同じフィールドだけを、省略できる
-    check_main("P { x, y: \"a\" };", &["error[E0007]", "`x`"]);
+    check_main("P { x, y: \"a\" };", &["error[E0201]", "`x`"]);
 }
 
 #[test]
 fn types() {
     // 書いた順番が違っても、それぞれのフィールドの型と比べる
-    check_main("P { y: 1, x: 1 };", &["error[E0012]", "test.ad:1:20\n"]);
+    check_main("P { y: 1, x: 1 };", &["error[E0301]", "test.ad:1:20\n"]);
     check_main(
         "let x = \"a\"; P { y: \"a\", x };",
-        &["error[E0012]", "test.ad:1:38\n"],
+        &["error[E0301]", "test.ad:1:38\n"],
     );
 }
 
@@ -88,12 +88,12 @@ fn types() {
 fn private() {
     check_main(
         "m::S { a: 1, b: 2, c: 3 };",
-        &["error[E0031]", "field `b`", "test.ad:1:26\n"],
+        &["error[E0205]", "field `b`", "test.ad:1:26\n"],
     );
     // 見えないフィールドは、書くように案内しない
-    let error = check_main("m::S { a: 1 };", &["error[E0031]", "field `b`"]);
+    let error = check_main("m::S { a: 1 };", &["error[E0205]", "field `b`"]);
     assert!(!error.contains("missing"), "{error}");
-    check_main("m::S { z: 1 };", &["error[E0015]", "help: `S` has `a`\n"]);
+    check_main("m::S { z: 1 };", &["error[E0202]", "help: `S` has `a`\n"]);
 }
 
 /// 値は、書いた順番に計算するので、移動も同じ順番に調べる

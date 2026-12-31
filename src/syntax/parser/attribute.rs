@@ -14,7 +14,7 @@
 //!   | `pub` `(` ( `crate` | `self` | `super` | `in` SimplePath ) `)`
 //! ```
 
-use crate::error::{Location, e0000, e0001, e0004};
+use crate::error::{Code, Location, expected, expected_token, report_error};
 use crate::program::class::ClassKind;
 use crate::program::krate::crate_root;
 use crate::program::namespace::Visibility;
@@ -69,15 +69,17 @@ impl<'a> Parser<'a> {
                 TokenKind::Keyword(Keyword::Impl | Keyword::Extern)
             )
         {
-            e0000(
+            report_error(
                 self.at(vis_idx..begin),
+                Code::MisplacedItem,
                 &format!("`pub` is not permitted on `{}`", self.token_kind()),
             );
         }
         let kind = if self.eat_const() {
             if self.is_foreign {
-                e0000(
+                report_error(
                     self.prev(),
+                    Code::InvalidExtern,
                     "a constant cannot be declared in an extern block",
                 );
                 self.prev().help("declare it outside");
@@ -110,7 +112,7 @@ impl<'a> Parser<'a> {
                 || !attrs.is_empty()
                 || !self.is_eof() && !self.check(TokenKind::CloseDelim(Delimiter::Brace))
             {
-                e0004(self.here());
+                expected(self.here(), "an item");
                 if matches!(self.token_kind(), TokenKind::Identifier(name) if name == "static") {
                     self.here().help("use `const` for a constant, or pass the value to the functions that need it");
                 }
@@ -129,8 +131,9 @@ impl<'a> Parser<'a> {
         if let Some((name, default)) = kind.default_variant()
             && !attrs.iter().any(|attr| attr.derives("Default"))
         {
-            e0000(
+            report_error(
                 self.at(begin..begin + 2),
+                Code::InvalidAttribute,
                 &format!("`#[default]` of `{default}` is not used"),
             );
             self.at(begin..begin + 2)
@@ -161,8 +164,9 @@ impl<'a> Parser<'a> {
             ),
             ItemKind::Enum(ed) if !self.is_foreign => (&ed.name, ed.default.is_some()),
             _ => {
-                e0000(
+                report_error(
                     self.at(idx..=idx),
+                    Code::CannotDerive,
                     "`derive` can be used only for the structs and the enums in the program",
                 );
                 return;
@@ -174,15 +178,17 @@ impl<'a> Parser<'a> {
             let at = Location::new(&self.errors, std::slice::from_ref(token));
             match StdTrait::from_name(of_trait) {
                 Some(StdTrait::Default) if !has_default => {
-                    e0000(
+                    report_error(
                         at,
+                        Code::InvalidAttribute,
                         &format!("no default value is specified for the enum `{name}`"),
                     );
                     at.help("write `#[default]` before one of its values");
                 }
                 Some(StdTrait::From) if !item.has_inner() => {
-                    e0000(
+                    report_error(
                         at,
+                        Code::CannotDerive,
                         &format!(
                             "`From` cannot be derived for `{name}`, because it is not an enum with a value that has exactly one field without a name"
                         ),
@@ -198,8 +204,9 @@ impl<'a> Parser<'a> {
                         continue;
                     }
                     let (_, of_trait) = of_trait.location();
-                    e0000(
+                    report_error(
                         at,
+                        Code::CannotDerive,
                         &format!(
                             "`{of_trait}` can be derived only for a struct that has one field without a name, such as `struct Meters(f64);`"
                         ),
@@ -209,7 +216,11 @@ impl<'a> Parser<'a> {
                     ));
                 }
                 of_std => {
-                    e0000(at, &format!("the trait `{of_trait}` cannot be derived"));
+                    report_error(
+                        at,
+                        Code::CannotDerive,
+                        &format!("the trait `{of_trait}` cannot be derived"),
+                    );
                     at.help(&match of_trait.as_str() {
                         "PartialEq" => "derive `Eq` instead: `f64` also implements it".to_string(),
                         "PartialOrd" => {
@@ -255,8 +266,9 @@ impl<'a> Parser<'a> {
         if self.is_foreign {
             // .NETの型は、どこからでも使える
             if module.is_some_and(|module| !module.is_empty()) {
-                e0000(
+                report_error(
                     self.at(begin..self.idx),
+                    Code::InvalidExtern,
                     "items in an extern block are always public",
                 );
             }
@@ -279,8 +291,9 @@ impl<'a> Parser<'a> {
         let at = self.at(begin..self.idx);
         let path = segments.join("::");
         if !has_in && !matches!(path.as_str(), "crate" | "self" | "super") {
-            e0000(
+            report_error(
                 at,
+                Code::UnexpectedToken,
                 &format!("expected `crate`, `self`, `super` or `in`, found `{path}`"),
             );
             return None;
@@ -293,8 +306,9 @@ impl<'a> Parser<'a> {
                 "self" => (),
                 "super" if module.len() > root => _ = module.pop(),
                 "super" => {
-                    e0000(
+                    report_error(
                         at,
+                        Code::UnresolvedPath,
                         "failed to resolve: there are too many leading `super` keywords",
                     );
                     return None;
@@ -303,8 +317,9 @@ impl<'a> Parser<'a> {
             }
         }
         if !self.current_mod.starts_with(&module) {
-            e0000(
+            report_error(
                 at,
+                Code::UnresolvedPath,
                 "visibilities can only be restricted to ancestor modules",
             );
             return None;
@@ -326,7 +341,7 @@ impl<'a> Parser<'a> {
         if !matches!(ident.as_str(), "derive" | "link") && !is_lang {
             if !ident.is_empty() {
                 let message = format!("cannot find attribute `{ident}` in this scope");
-                e0000(self.prev(), &message);
+                report_error(self.prev(), Code::InvalidAttribute, &message);
             }
             self.close_delimiter(Delimiter::Bracket);
             return None;
@@ -344,7 +359,7 @@ impl<'a> Parser<'a> {
                 if !self.eat(TokenKind::Comma)
                     && !self.check(TokenKind::CloseDelim(Delimiter::Parenthesis))
                 {
-                    e0001(self.here(), TokenKind::CloseDelim(Delimiter::Parenthesis));
+                    expected_token(self.here(), TokenKind::CloseDelim(Delimiter::Parenthesis));
                     self.close_delimiter(Delimiter::Parenthesis);
                     break;
                 }
@@ -368,8 +383,9 @@ impl<'a> Parser<'a> {
             && !self.check(TokenKind::Pound)
             && !self.check(TokenKind::Keyword(Keyword::Extern))
         {
-            e0000(
+            report_error(
                 self.at(begin..self.idx - 1),
+                Code::InvalidAttribute,
                 "`#[link(..)]` can be used only for an `extern` block",
             );
         }
@@ -384,8 +400,9 @@ impl<'a> Parser<'a> {
         let begin = self.idx;
         let name = self.expect_ident();
         if !matches!(name.as_str(), "" | "default") {
-            e0000(
+            report_error(
                 self.at(begin..=begin),
+                Code::InvalidAttribute,
                 &format!("the attribute `{name}` cannot be used for a value of an enum"),
             );
         }

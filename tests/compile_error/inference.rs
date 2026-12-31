@@ -18,7 +18,7 @@ fn placeholder() {
     );
     check(
         "fn main() { let v: Vec<_> = 1; }",
-        &["error[E0012]", "test.ad:1:17\n", "due to 1 previous"],
+        &["error[E0301]", "test.ad:1:17\n", "due to 1 previous"],
     );
     check(
         "fn main() { println!(1 as _); }",
@@ -46,7 +46,7 @@ fn unknown_type() {
         check(
             &format!("fn main() {{ let mut v = Vec::new(); {expr}; v.push(1); }}"),
             &[
-                "error: type annotations needed\n",
+                "error[E0302]: type annotations needed\n",
                 &format!("test.ad:1:{column}\n"),
                 "help: the type of this value must be known at this point",
             ],
@@ -91,7 +91,7 @@ fn unknown_closure() {
         check(
             &format!("fn next(x: i32) -> i32 {{ x }} fn main() {{ Some(1).and_then({closure}); }}"),
             &[
-                &format!("error[E0012]: expected `Option<_>`, found `{found}`"),
+                &format!("error[E0301]: expected `Option<_>`, found `{found}`"),
                 "test.ad:1:59\n",
                 "due to 1 previous",
             ],
@@ -100,7 +100,7 @@ fn unknown_closure() {
     // 引数の数が違うことが原因なので、型が決まらないことは報告しない
     check(
         "fn f() {} fn main() { f(|x| x); }",
-        &["error[E0029]", "due to 1 previous"],
+        &["error[E0303]", "due to 1 previous"],
     );
 }
 
@@ -112,7 +112,7 @@ fn late_unit() {
             &format!(
                 "fn main() {{ let mut v = Vec::new(); let f = |x| {{}}; let g = || {{ {stmt} }}; v.push(1); }}"
             ),
-            &["error[E0012]", "test.ad:1:49\n"],
+            &["error[E0301]", "test.ad:1:49\n"],
         );
     };
     check_main("let a: i32 = f(v[0]);");
@@ -125,6 +125,6 @@ fn late_unit() {
 fn never() {
     check(
         "fn main() { let a = loop {}; a.f(); }",
-        &["error: type annotations needed\n"],
+        &["error[E0302]: type annotations needed\n"],
     );
 }

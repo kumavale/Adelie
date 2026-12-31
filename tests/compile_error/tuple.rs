@@ -40,7 +40,7 @@ fn types() {
     check_main(
         "let \nt: (i32, string) = (1, 2);",
         &[
-            "error[E0012]: expected `(i32, string)`, found `(i32, {integer})`",
+            "error[E0301]: expected `(i32, string)`, found `(i32, {integer})`",
             "test.ad:2:1\n",
         ],
     );
@@ -60,10 +60,10 @@ fn types() {
         "println!(\"{}\", (1, 2));",
         &["cannot print a value of type `({integer}, {integer})`"],
     );
-    check_main("(1, 2) < (1, 2, 3);", &["error[E0024]"]);
+    check_main("(1, 2) < (1, 2, 3);", &["error[E0307]"]);
     check(
         "struct S {} fn main() { (S {}, 1) == (S {}, 1); }",
-        &["error[E0024]", "add `#[derive(Eq)]` to `S`"],
+        &["error[E0307]", "add `#[derive(Eq)]` to `S`"],
     );
     check(
         "fn f<T: Copy>(t: T) {} fn main() { f((Vec::<i32>::new(), 1)); }",
@@ -125,10 +125,10 @@ fn too_large() {
 #[test]
 fn syntax() {
     let one = "due to 1 previous error";
-    check_main("(1, 2 3);", &["error[E0008]", "found `3`", one]);
+    check_main("(1, 2 3);", &["error[E0101]", "found `3`", one]);
     check(
         "fn f(t: (i32, i32 string)) {} fn main() {}",
-        &["error[E0008]", "found `string`", one],
+        &["error[E0101]", "found `string`", one],
     );
     for (ty, name) in [
         ("(i32, i32)", "(i32, i32)"),
@@ -236,7 +236,7 @@ fn let_patterns() {
     check_main("let (a, \n+) = (1, 2); 1;", &["found `+`", "2:1\n", one]);
     check_main("let (a, b) \n+ 1; 1;", &["expected `=`, found `+`", one]);
     // 初期値では、まだ変数を使えない
-    check_main("let (a, b) = (1, \na);", &["error[E0007]", "test.ad:2:1\n"]);
+    check_main("let (a, b) = (1, \na);", &["error[E0201]", "test.ad:2:1\n"]);
     check_main(
         "let v = Vec::<i32>::new(); let t = (v, 1); let (a, b) = t; \nt.0.len();",
         &["use of moved value: `t.0`", "test.ad:2:1\n"],
@@ -266,9 +266,9 @@ fn param_patterns() {
     ] {
         check(
             &format!("fn f({params}) {{}} fn main() {{}}"),
-            &["error[E0005]", position, "due to 1 previous error"],
+            &["error[E0204]", position, "due to 1 previous error"],
         );
-        check_main(&format!("|{params}| 1;"), &["error[E0005]", position]);
+        check_main(&format!("|{params}| 1;"), &["error[E0204]", position]);
     }
     let one = "due to 1 previous error";
     check(

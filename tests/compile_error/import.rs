@@ -17,7 +17,7 @@ fn unresolved() {
     check_use(
         "use a::x;",
         &[
-            "error[E0032]: unresolved import `a::x`\n",
+            "error[E0203]: unresolved import `a::x`\n",
             "test.ad:1:5\n",
             "due to 1 previous error",
         ],
@@ -84,7 +84,7 @@ fn circular() {
     );
     check_use(
         "use d::*; mod d { use super::*; } fn h() { x(); }",
-        &["error[E0013]", "`x`", "due to 1 previous error"],
+        &["error[E0201]", "`x`", "due to 1 previous error"],
     );
     check_use(
         "use d::x; use x::d;",
@@ -178,7 +178,7 @@ fn invalid_target() {
         "use crate;",
         &["`crate` must be imported with a name: `use crate as name;`"],
     );
-    check_use("use a::{self as self};", &["error[E0003]"]);
+    check_use("use a::{self as self};", &["error[E0101]"]);
     check_use(
         "mod d { use super; }",
         &["`super` must be imported with a name"],
@@ -191,20 +191,20 @@ fn invalid_target() {
 
 #[test]
 fn syntax() {
-    check_use("use a::f", &["error[E0001]: expected `;`, found `mod`"]);
-    check_use("use a::;", &["error[E0003]", "due to 1 previous error"]);
-    check_use("use ;", &["error[E0003]", "due to 1 previous error"]);
-    check_use("use *;", &["error[E0003]", "due to 1 previous error"]);
-    check_use("use a::1;", &["error[E0003]", "due to 1 previous error"]);
+    check_use("use a::f", &["error[E0101]: expected `;`, found `mod`"]);
+    check_use("use a::;", &["error[E0101]", "due to 1 previous error"]);
+    check_use("use ;", &["error[E0101]", "due to 1 previous error"]);
+    check_use("use *;", &["error[E0101]", "due to 1 previous error"]);
+    check_use("use a::1;", &["error[E0101]", "due to 1 previous error"]);
     check_use(
         "use a::{f g};",
-        &["error[E0008]", "due to 1 previous error"],
+        &["error[E0101]", "due to 1 previous error"],
     );
-    check_use("use a::b::self;", &["error[E0003]", "`self`"]);
-    check_use("use a::crate::f;", &["error[E0003]", "`crate`"]);
-    check("fn main() {} use a", &["error[E0001]"]);
+    check_use("use a::b::self;", &["error[E0101]", "`self`"]);
+    check_use("use a::crate::f;", &["error[E0101]", "`crate`"]);
+    check("fn main() {} use a", &["error[E0101]"]);
     check("fn main() {} use a::{", &["unclosed delimiter"]);
-    check("fn main() {} use", &["error[E0003]"]);
+    check("fn main() {} use", &["error[E0101]"]);
 }
 
 /// `use`で取り込んだ名前は、そのブロックの中だけで使える
@@ -212,11 +212,11 @@ fn syntax() {
 fn block() {
     check_use(
         "fn h() { { use a::f; f(); } f(); }",
-        &["error[E0013]", "test.ad:1:29\n", "due to 1 previous error"],
+        &["error[E0201]", "test.ad:1:29\n", "due to 1 previous error"],
     );
     check_use(
         "fn h() { use a::f; } fn i() { f(); }",
-        &["error[E0013]", "test.ad:1:31\n"],
+        &["error[E0201]", "test.ad:1:31\n"],
     );
     check_use(
         "fn h() { use a::f; use c::f; }",
@@ -230,14 +230,14 @@ fn suggestion() {
     check_use(
         "fn h() { g(); }",
         &[
-            "error[E0013]",
+            "error[E0201]",
             "help: consider importing it: `use crate::a::g;`",
         ],
     );
     check_use(
         "fn h(s: S) {}",
         &[
-            "error[E0016]",
+            "error[E0201]",
             "help: consider importing it: `use crate::a::S;`",
         ],
     );
@@ -254,6 +254,6 @@ fn suggestion() {
     check_use("fn i() {} mod d { fn h() { i(); } }", &["`use crate::i;`"]);
     check(
         "#[link(name=\"A.dll\")] extern { mod N { mod M { class C {} } } } fn f(c: C) {} fn main() {}",
-        &["error[E0016]", "`use crate::N::M::C;`"],
+        &["error[E0201]", "`use crate::N::M::C;`"],
     );
 }

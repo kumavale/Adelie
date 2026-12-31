@@ -62,7 +62,7 @@ fn not_iterable() {
     );
     check_main(
         "for x in undefined {}",
-        &["error[E0007]", "due to 1 previous error"],
+        &["error[E0201]", "due to 1 previous error"],
     );
     check_main(
         "let v = Vec::new(); for x in v {}",
@@ -92,7 +92,7 @@ fn enumerable() {
     );
     check_main(
         "for x in System::Linq::Enumerable::Range(0, 3) { let s: string = x; }",
-        &["error[E0012]"],
+        &["error[E0301]"],
     );
     check_main(
         "let d = System::Collections::Generic::Dictionary(); for x in d {}",
@@ -147,7 +147,7 @@ fn range() {
     );
     check_main(
         "for i in 0..<3..<5 {}",
-        &["error[E0001]", "expected `{`, found `..<`"],
+        &["error[E0101]", "expected `{`, found `..<`"],
     );
     // 終わりを含むかを、必ず書く
     for (code, position) in [
@@ -175,7 +175,7 @@ fn range() {
         ],
     );
     // 範囲の値
-    check_main("let r = 0..<'a';", &["error[E0012]", "test.ad:2:13\n"]);
+    check_main("let r = 0..<'a';", &["error[E0301]", "test.ad:2:13\n"]);
     check_main(
         "let r = 0..<;",
         &["the end of the range is missing", "due to 1 previous error"],
@@ -222,7 +222,7 @@ fn range() {
     );
     check_main(
         "let r = std::ops::RangeInclusive { start: 0, end: 3, is_empty: false };",
-        &["error[E0031]", "field `is_empty`"],
+        &["error[E0205]", "field `is_empty`"],
     );
     check(
         "fn f<T>(a: T, b: T) { let r = a..<b;\nfor x in r {} } fn main() {}",
@@ -256,7 +256,7 @@ fn iterator_methods() {
     check_main(
         "let mut v = Vec::new(); v.push(1); v.map(|x| x);",
         &[
-            "error[E0014]",
+            "error[E0202]",
             "`map` found for type `Vec<{integer}>`",
             "help:",
             "`.iter()` or `.into_iter()`",
@@ -347,7 +347,7 @@ fn iterator_methods() {
     check_main(
         "(0..<3).filter(|x| x % 2 == 0).count();",
         &[
-            "error[E0024]",
+            "error[E0307]",
             "add `*` to use the value that the reference points to",
             one,
         ],
@@ -358,7 +358,7 @@ fn iterator_methods() {
     );
     check_main(
         "let r = 0..<3; r.any(|x| x == 1);",
-        &["error[E0030]", "`r` is not declared as mutable", one],
+        &["error[E0603]", "`r` is not declared as mutable", one],
     );
     check_main(
         "let r = 0..<3; r.map(|x| x); r.count();",
@@ -366,7 +366,7 @@ fn iterator_methods() {
     );
     check(
         "fn f<T>(x: T) { x.count(); } fn main() {}",
-        &["error[E0014]", "`T: Iterator`", one],
+        &["error[E0202]", "`T: Iterator`", one],
     );
     check(
         "fn f<I: Iterator>(items: I) { items.max(); } fn main() {}",
@@ -417,7 +417,7 @@ fn iterator() {
     );
     check_c(
         "for x in (C { n: 1 }) { let y: string = x; }",
-        &["error[E0012]", "due to 1 previous error"],
+        &["error[E0301]", "due to 1 previous error"],
     );
     check_c(
         "for 1 in (C { n: 1 }) {}",
@@ -459,24 +459,24 @@ fn iterator() {
 fn syntax() {
     check_main(
         "for i 0..<3 {}",
-        &["error[E0001]", "expected `in`, found `0`"],
+        &["error[E0101]", "expected `in`, found `0`"],
     );
     check_main(
         "for (i in 0..<3) {}",
-        &["error[E0001]", "expected `)`, found `in`"],
+        &["error[E0101]", "expected `)`, found `in`"],
     );
-    check_main("for i in 0..<3 { 7 }", &["error[E0012]", "test.ad:2:18\n"]);
+    check_main("for i in 0..<3 { 7 }", &["error[E0301]", "test.ad:2:18\n"]);
     check_main(
         "for i in { continue; 0..<3 } {}",
         &["cannot `continue` in the condition of a loop"],
     );
     check_main(
         "let x: i32 = for i in 0..<3 {};",
-        &["error[E0012]", "due to 1 previous error"],
+        &["error[E0301]", "due to 1 previous error"],
     );
     check(
         "fn f() -> i32 { for i in 0..<3 { return i; } } fn main() {}",
-        &["error[E0012]"],
+        &["error[E0301]"],
     );
 }
 
@@ -494,8 +494,8 @@ fn pattern() {
         "for 1 in 0..<3 {}",
         &["the pattern of `for` must match all of the values"],
     );
-    check_main("for i in 0..<3 { i = 2; }", &["error[E0028]", "`i`"]);
-    check_main("for i in 0..<3 {} println!(i);", &["error[E0007]", "`i`"]);
+    check_main("for i in 0..<3 { i = 2; }", &["error[E0603]", "`i`"]);
+    check_main("for i in 0..<3 {} println!(i);", &["error[E0201]", "`i`"]);
     check_main("for S { y } in 0..<3 {}", &["due to"]);
 }
 
@@ -539,15 +539,15 @@ fn assignment() {
     // 1回も実行しない場合や、2回以上実行する場合がある
     check_main(
         "let x: i32; for i in 0..<3 { x = i; break; } println!(x);",
-        &["error[E0027]", "`x`"],
+        &["error[E0604]", "`x`"],
     );
     check_main(
         "let x: i32; for i in 0..<3 { x = i; }",
-        &["error[E0028]", "`x`"],
+        &["error[E0603]", "`x`"],
     );
     check_main(
         "let x: i32; for i in 0..<3 { x = i; continue; }",
-        &["error[E0028]", "`x`"],
+        &["error[E0603]", "`x`"],
     );
 }
 

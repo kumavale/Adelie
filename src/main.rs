@@ -24,7 +24,8 @@ use crate::codegen::il::Il;
 use crate::codegen::item::{dependencies, gen_program};
 use crate::dotnet::{Dependencies, TempDir, assembly};
 use crate::error::{
-    Errors, FatalError, count_noun, print_error, print_line, print_warning, printable,
+    Code, Errors, Failure, FatalError, count_noun, print_explain, print_line, print_summary,
+    printable,
 };
 use crate::formatter::files;
 use crate::package::asset::AssetKind;
@@ -68,34 +69,22 @@ fn run() {
     let options = match cli::parse(env::args_os().skip(1), find_main) {
         Ok(Action::Compile(options)) => options,
         Ok(Action::Doc(options)) => {
-            return document(&options).unwrap_or_else(|message| {
-                print_error(&message, options.color);
-                exit(FAILURE);
-            });
+            return document(&options).unwrap_or_else(|failure| exit_with(&failure, options.color));
         }
         Ok(Action::Fetch(options)) => {
-            return fetch(&options).unwrap_or_else(|message| {
-                print_error(&message, options.color);
-                exit(FAILURE);
-            });
+            return fetch(&options).unwrap_or_else(|failure| exit_with(&failure, options.color));
         }
         Ok(Action::Add(options)) => {
-            return edit(Command::Add, &options).unwrap_or_else(|message| {
-                print_error(&message, options.color);
-                exit(FAILURE);
-            });
+            return edit(Command::Add, &options)
+                .unwrap_or_else(|failure| exit_with(&failure, options.color));
         }
         Ok(Action::Update(options)) => {
-            return edit(Command::Update, &options).unwrap_or_else(|message| {
-                print_error(&message, options.color);
-                exit(FAILURE);
-            });
+            return edit(Command::Update, &options)
+                .unwrap_or_else(|failure| exit_with(&failure, options.color));
         }
         Ok(Action::Format(options)) => {
-            let is_formatted = format(&options).unwrap_or_else(|message| {
-                print_error(&message, options.color);
-                exit(FAILURE);
-            });
+            let is_formatted =
+                format(&options).unwrap_or_else(|failure| exit_with(&failure, options.color));
             if !is_formatted {
                 exit(FAILURE);
             }
@@ -103,22 +92,17 @@ fn run() {
         }
         // `print!`は、表示できない場合に、異常終了する
         Ok(Action::Print(text)) => return drop(stdout().write_all(text.as_bytes())),
-        Err(message) => {
-            print_error(&message, cli::use_color());
+        Err(failure) => {
+            failure.print(cli::use_color());
             print_line("\nfor more information, try `adelie --help`");
             exit(WRONG_USAGE);
         }
     };
-    let exit_with = |message: String| -> ! {
-        print_error(&message, options.color);
-        exit(FAILURE);
-    };
-
-    let status = compile(&options).unwrap_or_else(|message| exit_with(message));
+    let status = compile(&options).unwrap_or_else(|failure| exit_with(&failure, options.color));
     if options.command == Command::Run {
         exit(
             dotnet::run(&options.il_path, &options.args)
-                .unwrap_or_else(|message| exit_with(message)),
+                .unwrap_or_else(|failure| exit_with(&failure, options.color)),
         );
     }
     if status != 0 {
@@ -126,25 +110,35 @@ fn run() {
     }
 }
 
+fn exit_with(failure: &Failure, color: bool) -> ! {
+    failure.print(color);
+    print_explain(failure.code);
+    exit(FAILURE);
+}
+
 /// ファイルを指定しない場合に使う、現在のディレクトリの`adelie.toml`に書かれた、最初のファイル
-fn find_main(color: bool) -> Result<String, String> {
+fn find_main(color: bool) -> Result<String, Failure> {
     let errors = RefCell::new(Errors::new());
     let manifest = Manifest::find("", &errors)?;
     report_errors(&errors, color);
     let manifest = manifest.ok_or_else(|| {
-        format!("no file is specified, and `{MANIFEST}` is not found in the current directory")
+        Failure::new(
+            Code::InvalidCommand,
+            format!("no file is specified, and `{MANIFEST}` is not found in the current directory"),
+        )
     })?;
     Ok(manifest.main_path())
 }
 
 /// `adelie.toml`に書いたパッケージを取得する
-fn fetch(options: &FetchOptions) -> Result<(), String> {
+fn fetch(options: &FetchOptions) -> Result<(), Failure> {
     let FetchOptions { file, color, quiet } = options;
     let path = format!("{}{MANIFEST}", source::parent_dir(file));
     let errors = RefCell::new(Errors::new());
     let manifest = Manifest::find(file, &errors)?;
     report_errors(&errors, *color);
-    let manifest = manifest.ok_or_else(|| format!("`{path}` is not found"))?;
+    let manifest =
+        manifest.ok_or_else(|| Failure::new(Code::FileAccess, format!("`{path}` is not found")))?;
     fetch_packages(&manifest, &errors, *color, *quiet)?;
     Ok(())
 }
@@ -156,7 +150,7 @@ fn fetch_packages(
     errors: &RefCell<Errors>,
     color: bool,
     quiet: bool,
-) -> Result<Vec<LockedPackage>, String> {
+) -> Result<Vec<LockedPackage>, Failure> {
     if !quiet {
         print_progress("Fetching", &manifest.file.path);
     }
@@ -166,11 +160,7 @@ fn fetch_packages(
     } else {
         fetch::fetch(&manifest.dir, &workspace.packages, errors)?
     };
-    errors.borrow().display(color);
-    if errors.borrow().any_deny() {
-        let count = count_noun(errors.borrow().err_count(), "previous error");
-        return Err(format!("could not get the packages due to {count}"));
-    }
+    report_errors_of(errors, "could not get the packages", color);
     for package in packages.iter().filter(|_| !quiet) {
         let license = package.license.as_deref().unwrap_or("unknown license");
         let line = format!("{} {} ({license})", package.name, package.version);
@@ -181,7 +171,7 @@ fn fetch_packages(
 
 /// `add`と`update`。現在のディレクトリの`adelie.toml`を書き換えて、パッケージを取得する。
 /// 取得できない場合は、`adelie.toml`を変えない
-fn edit(command: Command, options: &EditOptions) -> Result<(), String> {
+fn edit(command: Command, options: &EditOptions) -> Result<(), Failure> {
     let EditOptions {
         packages,
         color,
@@ -191,7 +181,8 @@ fn edit(command: Command, options: &EditOptions) -> Result<(), String> {
     let manifest = Manifest::find("", &errors)?;
     report_errors(&errors, *color);
     let (manifest, mut changes) = if command == Command::Update {
-        let manifest = manifest.ok_or_else(|| format!("`{MANIFEST}` is not found"))?;
+        let manifest = manifest
+            .ok_or_else(|| Failure::new(Code::FileAccess, format!("`{MANIFEST}` is not found")))?;
         let changes = edit::update(&manifest, packages)?;
         (manifest, changes)
     } else {
@@ -209,7 +200,10 @@ fn edit(command: Command, options: &EditOptions) -> Result<(), String> {
     }
     let Some(edited) = edit::apply(&manifest, &changes, &errors) else {
         report_errors(&errors, *color);
-        return Err(format!("could not edit `{MANIFEST}`"));
+        return Err(Failure::new(
+            Code::InvalidManifest,
+            format!("could not edit `{MANIFEST}`"),
+        ));
     };
     let fetched = fetch_packages(&edited, &errors, *color, *quiet)?;
     edit::use_actual_names(&mut changes, &fetched);
@@ -219,7 +213,7 @@ fn edit(command: Command, options: &EditOptions) -> Result<(), String> {
 }
 
 /// 終了コードを返す。プログラムのエラーは、表示して終了する。それ以外の理由で失敗した場合は、その理由を返す
-fn compile(options: &Options) -> Result<i32, String> {
+fn compile(options: &Options) -> Result<i32, Failure> {
     let Options { input, il_path, .. } = options;
     if !options.quiet {
         print_progress(
@@ -234,7 +228,7 @@ fn compile(options: &Options) -> Result<i32, String> {
 
     // コンパイル: Adelie to il
     let errors = Rc::new(RefCell::new(Errors::new()));
-    let source = source::load(input, &errors).map_err(|e| format!("{input}: {e}"))?;
+    let source = source::load(input, &errors).map_err(|e| Failure::file(input, &e))?;
 
     // ファイルの読み込みと、字句解析の段階のエラーを表示
     report_errors(&errors, options.color);
@@ -269,7 +263,7 @@ fn compile(options: &Options) -> Result<i32, String> {
 
     // パース段階のエラーを表示
     report_errors(&program.errors, options.color);
-    program.linked()?;
+    program.linked().map_err(Failure::clone)?;
 
     // il生成
     let il = gen_program(&program);
@@ -301,7 +295,7 @@ fn compile(options: &Options) -> Result<i32, String> {
                 let message = format!(
                     "the executable file cannot be created, as {reason}\nthe files to run with the `dotnet` command are created instead"
                 );
-                print_warning(&message, options.color);
+                Failure::new(Code::MissingTool, message).print_warning(options.color);
                 emit = Emit::Dll;
             }
         }
@@ -326,10 +320,10 @@ fn test(
     il: &Il,
     dependencies: &Dependencies,
     tests: &[TestFn],
-) -> Result<i32, String> {
+) -> Result<i32, Failure> {
     if tests.is_empty() {
         let message = format!("no function in `{}` has `#[test]`", options.input);
-        print_warning(&message, options.color);
+        Failure::new(Code::NoTests, message).print_warning(options.color);
     }
     let dir = TempDir::new(&env::temp_dir())?;
     let name = options.il_path.file_name().unwrap_or_default();
@@ -345,7 +339,7 @@ fn test(
 }
 
 /// ファイルを整形する。`--check`では、整形してあるかを返す
-fn format(options: &FormatOptions) -> Result<bool, String> {
+fn format(options: &FormatOptions) -> Result<bool, Failure> {
     let color = options.color;
     let errors = Rc::new(RefCell::new(Errors::new()));
     let Some(inputs) = &options.inputs else {
@@ -358,7 +352,9 @@ fn format(options: &FormatOptions) -> Result<bool, String> {
             return Ok(old == new);
         }
         let result = stdout().write_all(new.as_bytes());
-        return result.map(|()| true).map_err(|e| e.to_string());
+        return result
+            .map(|()| true)
+            .map_err(|e| Failure::file("the standard output", &e));
     };
     if !options.quiet {
         for input in inputs {
@@ -377,13 +373,13 @@ fn format(options: &FormatOptions) -> Result<bool, String> {
     if let count @ 1.. = changes.len() {
         let files = if count == 1 { "file is" } else { "files are" };
         let message = format!("{count} {files} not formatted: use `adelie fmt` to format");
-        print_error(&message, color);
+        print_summary(&message, Code::NotFormatted, color);
     }
     Ok(changes.is_empty())
 }
 
 /// `pub`の付いた項目のドキュメントを、ディレクトリに書き込む
-fn document(options: &DocOptions) -> Result<(), String> {
+fn document(options: &DocOptions) -> Result<(), Failure> {
     let DocOptions {
         input,
         output,
@@ -394,7 +390,7 @@ fn document(options: &DocOptions) -> Result<(), String> {
         print_progress("Documenting", input);
     }
     let errors = Rc::new(RefCell::new(Errors::new()));
-    let source = source::load(input, &errors).map_err(|e| format!("{input}: {e}"))?;
+    let source = source::load(input, &errors).map_err(|e| Failure::file(input, &e))?;
     report_errors(&errors, *color);
     let pages = doc::generate(&source, input, &errors);
     report_errors(&errors, *color);
@@ -411,17 +407,16 @@ fn print_status(action: &str, text: &str) {
 
 /// 溜まっているエラーと警告を表示する。エラーがあれば終了する
 fn report_errors(errors: &RefCell<Errors>, color: bool) {
+    report_errors_of(errors, "could not compile", color);
+}
+
+/// `failed`は、エラーがある場合に、何ができなかったか
+fn report_errors_of(errors: &RefCell<Errors>, failed: &str, color: bool) {
     let errors = errors.borrow();
     errors.display(color);
-    if errors.any_deny() {
-        let count = errors.err_count();
-        print_error(
-            &format!(
-                "could not compile due to {count} previous error{}",
-                if count == 1 { "" } else { "s" }
-            ),
-            color,
-        );
+    if let Some(code) = errors.first_code() {
+        let count = count_noun(errors.err_count(), "previous error");
+        print_summary(&format!("{failed} due to {count}"), code, color);
         exit(FAILURE);
     }
 }

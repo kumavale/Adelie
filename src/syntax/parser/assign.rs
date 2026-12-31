@@ -25,7 +25,7 @@
 //!   | Expression `>>=` Expression
 //! ```
 
-use crate::error::{e0008, e0019};
+use crate::error::{expected_comma_or, invalid_assignment};
 use crate::program::object::{OPERAND_PREFIX, Object};
 use crate::program::types::{RRType, Type};
 use crate::syntax::ast::{BinaryOpKind, Node, NodeKind, UnaryOpKind};
@@ -139,7 +139,7 @@ impl<'a> Parser<'a> {
                 fields.patterns.push(target);
             }
             if !self.eat(TokenKind::Comma) && !self.check(TokenKind::CloseDelim(delim)) {
-                e0008(self.here(), TokenKind::CloseDelim(delim));
+                expected_comma_or(self.here(), TokenKind::CloseDelim(delim));
                 self.close_delimiter(delim);
                 break;
             }
@@ -180,7 +180,7 @@ impl<'a> Parser<'a> {
                 targets.push((target, Rc::clone(&obj)));
                 PatternKind::Variable(obj)
             } else {
-                e0019(self.at(begin..self.idx.max(begin + 1)));
+                invalid_assignment(self.at(begin..self.idx.max(begin + 1)));
                 PatternKind::Wildcard
             }
         };
@@ -222,7 +222,7 @@ impl<'a> Parser<'a> {
             return new_assign_node(lhs, rhs, token);
         }
         if !lhs.denotes_place() {
-            e0019(self.at(begin..self.idx));
+            invalid_assignment(self.at(begin..self.idx));
             return new_empty_node();
         }
         let mut stmts = vec![];

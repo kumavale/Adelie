@@ -17,7 +17,7 @@ use crate::codegen::pattern::{Matched, Source, gen_il_pattern, own_pattern, push
 use crate::codegen::reference::{push_il_deref, push_il_load_target, push_il_target, target_of};
 use crate::codegen::variable::{push_il_element, push_il_len};
 use crate::codegen::{drops, gen_il, gen_il_operand};
-use crate::error::{Result, e0000};
+use crate::error::{Code, Result, report_error};
 use crate::program::Program;
 use crate::program::callee::Callee;
 use crate::program::traits::StdTrait;
@@ -61,8 +61,9 @@ fn gen_il_loop(p: &Program, iter: Node, arm: Arm, loop_seq: usize) -> Result<RRT
             return gen_il_unreachable_body(p, arm, loop_seq);
         }
         let Some(ty) = begin_ty.unify(&end_ty) else {
-            e0000(
+            report_error(
                 p.at(token),
+                Code::MismatchedTypes,
                 &format!(
                     "the types of both ends of the range are different: `{begin_ty}` and `{end_ty}`"
                 ),
@@ -71,8 +72,9 @@ fn gen_il_loop(p: &Program, iter: Node, arm: Arm, loop_seq: usize) -> Result<RRT
         };
         let callee = callee.take();
         if callee.is_none() && !matches!(ty, Type::Numeric(_) | Type::Char) {
-            e0000(
+            report_error(
                 p.at(token),
+                Code::NotIterable,
                 &format!("cannot iterate over a range of `{ty}`"),
             );
             if let Some(help) = p.suggest_impl(&ty, &StdTrait::Step.ty()) {

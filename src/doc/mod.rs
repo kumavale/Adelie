@@ -4,7 +4,7 @@ mod extract;
 mod render;
 
 use crate::dotnet::io_error;
-use crate::error::Errors;
+use crate::error::{Code, Errors, Failure};
 use crate::network::check_links;
 use crate::package::manifest::LIBRARY_MAIN;
 use crate::source::{Source, canonicalize};
@@ -33,13 +33,16 @@ fn root_name(input: &str) -> String {
 }
 
 /// `dir`の中に書き込む。このコマンドで作ったものではないファイルは、上書きしない
-pub fn write(pages: &[(String, String)], dir: &Path) -> Result<(), String> {
+pub fn write(pages: &[(String, String)], dir: &Path) -> Result<(), Failure> {
     // 大文字と小文字を区別しないOSでは、同じファイルになる
     let mut names = HashMap::new();
     for (name, _) in pages {
         if let Some(other) = names.insert(name.to_ascii_lowercase(), name) {
-            return Err(format!(
-                "the pages `{other}` and `{name}` have the same name: rename one of the modules"
+            return Err(Failure::new(
+                Code::InvalidOutput,
+                format!(
+                    "the pages `{other}` and `{name}` have the same name: rename one of the modules"
+                ),
             ));
         }
     }
@@ -48,9 +51,12 @@ pub fn write(pages: &[(String, String)], dir: &Path) -> Result<(), String> {
         check_links(&path).map_err(|e| io_error(&path, e))?;
         let is_generated = |text: Vec<u8>| text.starts_with(render::MARKER.as_bytes());
         if path.exists() && !fs::read(&path).is_ok_and(is_generated) {
-            return Err(format!(
-                "`{}` was not created by `adelie doc`: delete it, or specify another directory with `--output`",
-                path.display()
+            return Err(Failure::new(
+                Code::InvalidOutput,
+                format!(
+                    "`{}` was not created by `adelie doc`: delete it, or specify another directory with `--output`",
+                    path.display()
+                ),
             ));
         }
     }

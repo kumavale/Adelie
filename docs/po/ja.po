@@ -633,6 +633,14 @@ msgid "// compile error\n"
 msgstr "// compile error\n"
 
 #: src/getting-started/compile-and-run.md
+msgid "Every error has a number, such as `E0603`. `adelie explain` shows its causes and how to fix them, with wrong and fixed programs."
+msgstr "全てのエラーには、`E0603`のような番号があります。`adelie explain`を使うと、その原因と直し方が、誤ったプログラムと直したプログラムと一緒に表示されます。説明は英語です。"
+
+#: src/getting-started/compile-and-run.md
+msgid "The errors with the same number have the same cause, and can be fixed in the same way. The number of an error never changes, even if its message is improved. `adelie explain` without a number lists all of them."
+msgstr "同じ番号のエラーは、原因と直し方が同じです。メッセージが改善されても、エラーの番号は変わりません。番号を付けずに`adelie explain`を使うと、全ての番号の一覧が表示されます。"
+
+#: src/getting-started/compile-and-run.md
 msgid "Testing"
 msgstr "テストの実行"
 

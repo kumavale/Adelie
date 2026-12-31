@@ -16,12 +16,12 @@ fn declaration() {
     let check = |code: &str, expects: &[&str]| check(&format!("{code} fn main() {{}}"), expects);
     check(
         "enum E { A(i32), B, A }",
-        &["error[E0005]", "`A`", "test.ad:1:21\n"],
+        &["error[E0204]", "`A`", "test.ad:1:21\n"],
     );
-    check("enum E { A { x: i32, x: i32 } }", &["error[E0005]", "`x`"]);
+    check("enum E { A { x: i32, x: i32 } }", &["error[E0204]", "`x`"]);
     check(
         "enum E { A(i32) } impl E { fn A() {} }",
-        &["error[E0005]", "`A`"],
+        &["error[E0204]", "`A`"],
     );
     check(
         "enum E { A, B(i32) = 2 }",
@@ -74,20 +74,20 @@ fn construction() {
     );
     check_main(
         "E::C { x: 1 };",
-        &["error[E0017]: missing field `y` in initializer of `E::C`"],
+        &["error[E0306]: missing field `y` in initializer of `E::C`"],
     );
     check_main(
         "E::C { y: \"a\", z: 1 };",
-        &["error[E0015]: no field `z` on type `E::C`"],
+        &["error[E0202]: no field `z` on type `E::C`"],
     );
     check_main(
         "E::C { y: \"a\", x: 1, y: \"b\" };",
         &["the field `y` is written more than once", "test.ad:1:34\n"],
     );
     // 書いた順番が違っても、それぞれのフィールドの型と比べる
-    check_main("E::C { y: 1, x: 1 };", &["error[E0012]", "test.ad:1:23\n"]);
-    check_main("E::B(\"a\");", &["error[E0012]", "test.ad:1:18\n"]);
-    check_main("E::C { x: 1, y: 2 };", &["error[E0012]", "test.ad:1:29\n"]);
+    check_main("E::C { y: 1, x: 1 };", &["error[E0301]", "test.ad:1:23\n"]);
+    check_main("E::B(\"a\");", &["error[E0301]", "test.ad:1:18\n"]);
+    check_main("E::C { x: 1, y: 2 };", &["error[E0301]", "test.ad:1:29\n"]);
     check_main(
         "E { x: 1 };",
         &[
@@ -96,7 +96,7 @@ fn construction() {
         ],
     );
     check_main("E::D { x: 1 };", &["`D`"]);
-    check_main("E::D(1);", &["error[E0013]", "`D`"]);
+    check_main("E::D(1);", &["error[E0201]", "`D`"]);
     check_main("let n = O::N;", &["type annotations needed"]);
     check_main(
         "let n = O::<i32, i32>::N;",
@@ -108,7 +108,7 @@ fn construction() {
     );
     check(
         "mod m { enum E { A(i32) } } fn main() { m::E::A(1); }",
-        &["error[E0031]", "enum `E` is private"],
+        &["error[E0205]", "enum `E` is private"],
     );
 }
 
@@ -117,14 +117,14 @@ fn use_of_value() {
     check_main(
         "let x = E::A; x.y;",
         &[
-            "error[E0015]",
+            "error[E0202]",
             "help: use `match` to get the fields of the value of an enum",
         ],
     );
     check_main(
         "let x = E::A as i32;",
         &[
-            "error[E0020]",
+            "error[E0308]",
             "help: only an enum whose values have no fields can be converted into a number",
         ],
     );
@@ -158,7 +158,7 @@ fn pattern() {
     );
     check_main(
         "match E::A { E::B(\"a\") => {} _ => {} }",
-        &["error[E0012]", "test.ad:1:31\n"],
+        &["error[E0301]", "test.ad:1:31\n"],
     );
     check_main(
         "match E::A { B(x) => {} _ => {} }",
@@ -169,7 +169,7 @@ fn pattern() {
     );
     check_main(
         "match E::A { O::N => {} _ => {} }",
-        &["error[E0012]", "test.ad:1:26\n"],
+        &["error[E0301]", "test.ad:1:26\n"],
     );
     check(
         "enum E { a, B(i32) } fn main() { match E::a { a => {} } }",
@@ -235,7 +235,7 @@ fn moves() {
     );
     check_main(
         "match E::V(Vec::new()) { E::V(v) => v.push(1), _ => {} }",
-        &["error[E0030]", "`v` is not declared as mutable"],
+        &["error[E0603]", "`v` is not declared as mutable"],
     );
 }
 

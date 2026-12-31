@@ -7,7 +7,7 @@
 //!
 //! `build`と`run`では、読み飛ばして、プログラムに含めない
 
-use crate::error::{Location, e0000};
+use crate::error::{Code, Location, report_error};
 use crate::syntax::item::{AttrItem, Attribute, ItemKind};
 use crate::syntax::keyword::Keyword;
 use crate::syntax::parser::Parser;
@@ -24,7 +24,11 @@ impl<'a> Parser<'a> {
             let key = self.expect_ident();
             if !matches!(key.as_str(), "" | "panics") {
                 let at = self.at(key_idx..=key_idx);
-                e0000(at, &format!("unknown option `{key}` of `#[test(..)]`"));
+                report_error(
+                    at,
+                    Code::InvalidAttribute,
+                    &format!("unknown option `{key}` of `#[test(..)]`"),
+                );
                 at.help("write a part of the expected message: `#[test(panics = \"..\")]`");
             }
             self.expect(TokenKind::Assign);
@@ -48,18 +52,26 @@ impl<'a> Parser<'a> {
         };
         let at = self.at(idx..=idx);
         if let Some((idx, _)) = tests.next() {
-            e0000(self.at(idx..=idx), "`#[test]` is written twice");
+            report_error(
+                self.at(idx..=idx),
+                Code::InvalidAttribute,
+                "`#[test]` is written twice",
+            );
         }
         match self.item_keyword() {
             Some(Keyword::Fn) if !self.is_foreign => (),
             Some(Keyword::Mod) if !self.is_foreign => {
                 if panics.is_some() {
-                    e0000(at, "`panics` can be used only for a function");
+                    report_error(
+                        at,
+                        Code::InvalidAttribute,
+                        "`panics` can be used only for a function",
+                    );
                 }
             }
             _ => {
                 let message = "`#[test]` can be used only for a function or a module";
-                e0000(at, message);
+                report_error(at, Code::InvalidAttribute, message);
                 return false;
             }
         }
@@ -90,10 +102,18 @@ impl<'a> Parser<'a> {
         let at = Location::new(&self.errors, func.token);
         let name = &func.name;
         if !func.generics.is_empty() || !func.bounds.is_empty() {
-            e0000(at, &format!("the test `{name}` cannot be generic"));
+            report_error(
+                at,
+                Code::InvalidMain,
+                &format!("the test `{name}` cannot be generic"),
+            );
         }
         if !func.params().is_empty() {
-            e0000(at, &format!("the test `{name}` cannot take arguments"));
+            report_error(
+                at,
+                Code::InvalidMain,
+                &format!("the test `{name}` cannot take arguments"),
+            );
         }
         let panics = attrs.iter().find_map(|attr| match &attr.item {
             AttrItem::Test(_, panics) => panics.clone(),

@@ -4,7 +4,7 @@
 //! `{ let x = Button::.ctor(); x.set_Text("OK"); x }`と同じになる。
 //! .NETの型かどうかは、全ての型を登録するまで分からないので、構文解析の時ではなく、関数を処理する前に置き換える
 
-use crate::error::{Result, e0000};
+use crate::error::{Code, Result, report_error};
 use crate::program::Program;
 use crate::program::function::Function;
 use crate::program::object::{OBJECT_PREFIX, Object, ObjectKind};
@@ -97,7 +97,7 @@ fn expand_struct<'a>(p: &Program, node: Node<'a>, token: &'a [Token]) -> Result<
     else {
         if args.is_some() {
             let message = "`( )` and `{ }` can be used together only to create .NET objects";
-            e0000(p.at(token), message);
+            report_error(p.at(token), Code::WrongFields, message);
             return Err(());
         }
         return Ok(Node {
@@ -115,7 +115,11 @@ fn expand_struct<'a>(p: &Program, node: Node<'a>, token: &'a [Token]) -> Result<
     };
     if let Some(base) = base {
         let at = p.at(base.expr.token);
-        e0000(at, "`..` can be used only for the fields of a struct");
+        report_error(
+            at,
+            Code::WrongFields,
+            "`..` can be used only for the fields of a struct",
+        );
         at.help("write the properties to set, as the others keep their default values");
         return Err(());
     }
@@ -133,7 +137,7 @@ fn expand_struct<'a>(p: &Program, node: Node<'a>, token: &'a [Token]) -> Result<
     for (name, value) in names.into_iter().zip(values) {
         if !written.insert(name.name.clone()) {
             let message = format!("`{}` is written more than once", name.name);
-            e0000(p.at(name.token), &message);
+            report_error(p.at(name.token), Code::WrongFields, &message);
             is_valid = false;
             continue;
         }
@@ -216,8 +220,9 @@ impl<'a> Setting<'_, '_, 'a> {
             }
             (member, _) => {
                 let at = self.p.at(token);
-                e0000(
+                report_error(
                     at,
+                    Code::ReadOnlyMember,
                     &format!("`{name}` of `{}` is read-only", self.ty_name()),
                 );
                 if let Member::Items(_) = member {
@@ -264,12 +269,13 @@ impl<'a> Setting<'_, '_, 'a> {
     fn report_unknown(&self) {
         let (p, name) = (self.p, &self.name.name);
         let at = p.at(self.name.token);
-        if let Some(message) = p.explain_field(self.ty, name) {
-            return e0000(at, &message);
+        if let Some(failure) = p.explain_field(self.ty, name) {
+            return failure.report(at);
         }
         let ty = self.ty_name();
-        e0000(
+        report_error(
             at,
+            Code::MemberNotFound,
             &format!("no property, event or field named `{name}` found for type `{ty}`"),
         );
         let Ok(library) = p.library() else {

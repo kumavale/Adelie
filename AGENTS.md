@@ -35,7 +35,7 @@ cargo run -- fmt library/std/mod.ad examples/fizzbuzz.ad
 | `examples`  | The sample programs. See [examples/README.md](examples/README.md)                                          |
 | `editors`   | The support for editors. See [editors/vim/README.md](editors/vim/README.md)                                |
 
-`compile` in `src/main.rs` runs the following phases. The errors are collected in `Errors` (`src/error.rs`), and reported after each phase.
+`compile` in `src/main.rs` runs the following phases. The errors are collected in `Errors` (`src/error`), and reported after each phase.
 
 1. `source.rs` loads the files, including the ones of `mod name;`, and `syntax/lexer.rs` splits them into tokens.
 2. `syntax/parser` creates the AST (`syntax/ast.rs`) and registers the items in `Program` (`program`). `embed.rs` reads the files of `include_str!` and so on. `program/resolve` finds what a name refers to, and `program/traits` handles the traits and their implementations.
@@ -54,7 +54,19 @@ The functions with `#[test]` are skipped by `syntax/parser/test.rs`, except in `
 
 The types of the .NET libraries are read from the assemblies by `dotnet/assembly.rs` and `dotnet/metadata.rs`, and converted to the types of Adelie by `program/library`.
 
+`adelie explain` shows the explanations of the errors in `error/explain`, which are embedded in the compiler. See [below](#errors).
+
 Most of the syntax is handled by files with the same name in `syntax/parser`, `analysis/typing` and `codegen`, such as `pattern.rs` and `control.rs`. If a file or a function grows too large, split it by role.
+
+## Errors
+
+Every error and warning has a number, which is declared in `src/error/code.rs`.
+
+- The errors with the same cause and the same way to fix them have the same number. Use an existing number if its explanation fits, and otherwise add a new one to the end of its category. The categories are based on what the user sees, not on the phases of the compiler.
+- Never change a number after it is released, and never use a removed one for another error, because users search for them.
+- Write the explanation in `src/error/explain/E0101.md`, only in English, with the causes, the wrong code, and the fixed code. Do not add it to `docs`.
+- Start the wrong code with ` ```rust,error `, and the fixed code with ` ```rust `. `tests/explain.rs` checks that the wrong code only causes the errors of that number, and that the fixed code compiles.
+- Show the message with the names and the types in the program, and how to fix it with `help` if it is clear.
 
 ## Tests
 
@@ -69,6 +81,7 @@ Add tests for every change in behavior.
 - `tests/cli.rs`: the command line options.
 - `tests/fmt.rs`: `adelie fmt`, and whether the files in this repository are formatted.
 - `tests/doc.rs`: `adelie doc`, and the code and the links in the descriptions of the standard library.
+- `tests/explain.rs`: `adelie explain`, and the code in the explanations of the errors.
 - `tests/vim.rs`: `editors/vim`. It requires Vim, so it is not run by default. After changing `editors/vim` or the style of `adelie fmt`, run `cargo test --test vim -- --ignored`. When a keyword or a built-in function is added, a test of `src/syntax/lexer.rs` fails until it is also added to `syntax/adelie.vim`.
 - `tests/webview`: a program that opens a window with `std::webview`. It is not run by default. After changing `std::webview`, run `cargo test --test e2e webview -- --ignored` on Windows.
 - The tests must pass on both Windows and Linux. Mark the ones that require Windows with `#[cfg_attr(not(windows), ignore = "..")]`.

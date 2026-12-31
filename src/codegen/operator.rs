@@ -16,7 +16,10 @@ use crate::codegen::reference::{
 use crate::codegen::unit::push_il_drop_unit;
 use crate::codegen::variable::{Target, gen_il_store, gen_il_store_element, push_il_load_indirect};
 use crate::codegen::{gen_il, gen_il_operand, gen_il_read, gen_il_receiver, label_seq};
-use crate::error::{Location, Result, e0000, e0012, e0020, e0021, e0022, e0023, e0024, list};
+use crate::error::{
+    Code, Location, Result, cannot_calculate, cannot_cast, cannot_dereference, cannot_negate, list,
+    mismatched_types, no_operator, report_error,
+};
 use crate::program::Program;
 use crate::program::callee::Callee;
 use crate::program::class::ClassKind;
@@ -95,7 +98,7 @@ pub(super) fn gen_il_cast(
         }
         push_il_owned_content(p, &old_type);
         let Some(inst) = foreign_cast_inst(p, &from, &to) else {
-            e0020(p.at(token), &owned_type);
+            cannot_cast(p.at(token), &owned_type);
             return Err(());
         };
         p.push_il(inst);
@@ -112,7 +115,11 @@ pub(super) fn gen_il_cast(
         old_type = class.get_type();
     }
     if new_type.get_type().has_unknown() {
-        e0000(p.at(token), "type annotations needed for this cast");
+        report_error(
+            p.at(token),
+            Code::UnknownType,
+            "type annotations needed for this cast",
+        );
         return Err(());
     }
     if let Some(inst) = foreign_cast_inst(p, &old_type, &new_type.get_type()) {
@@ -165,7 +172,7 @@ pub(super) fn gen_il_cast(
         _ => (false, &[]),
     };
     if !castable {
-        e0020(p.at(token), &new_type.get_type());
+        cannot_cast(p.at(token), &new_type.get_type());
         if matches!(new_type.get_type(), Type::Numeric(_)) && !p.variant_names(&old_type).is_empty()
         {
             p.at(token)
@@ -220,7 +227,7 @@ fn report_narrowing(p: &Program, token: &[Token], from: &Type, to: &Type) -> Res
         _ => "x",
     };
     check_downcast(p.at(token), p, target)?;
-    e0020(p.at(token), to);
+    cannot_cast(p.at(token), to);
     p.at(token).help(&format!(
         "the value of type `{from}` may be of another type. Use `std::any::downcast::<{target}>({value})`, which returns `None` in that case"
     ));
@@ -284,8 +291,9 @@ pub(super) fn gen_il_unaryop(
                     push_il_operator(p.at(token), p, StdTrait::Not, &ty)?
                 }
                 ty => {
-                    e0000(
+                    report_error(
                         p.at(token),
+                        Code::InvalidOperand,
                         &format!("cannot apply unary operator `!` to type `{ty}`"),
                     );
                     if let Some(help) = suggest_operand(p, StdTrait::Not, &ty, None) {
@@ -300,7 +308,7 @@ pub(super) fn gen_il_unaryop(
             let ty = gen_il_operand(expr, p, 0)?;
             match ty.get_type() {
                 ty if ty.is_unsigned() => {
-                    e0021(p.at(token), &ty);
+                    cannot_negate(p.at(token), &ty);
                     p.at(token).help("unsigned values cannot be negated");
                     return Err(());
                 }
@@ -313,7 +321,7 @@ pub(super) fn gen_il_unaryop(
                     push_il_operator(p.at(token), p, StdTrait::Neg, &ty)?
                 }
                 ty => {
-                    e0021(p.at(token), &ty);
+                    cannot_negate(p.at(token), &ty);
                     if let Some(help) = suggest_operand(p, StdTrait::Neg, &ty, None) {
                         p.at(token).help(&help);
                     }
@@ -394,7 +402,7 @@ pub(super) fn gen_il_deref(
             Ok((ty, is_address))
         }
         ty => {
-            e0022(p.at(token), &ty);
+            cannot_dereference(p.at(token), &ty);
             Err(())
         }
     }
@@ -489,7 +497,7 @@ fn push_il_wrap(p: &Program, ty: &Type) {
 
 /// 2つの値の型が違うことを報告する
 pub fn report_mismatched_operands(at: Location, lhs: &Type, rhs: &Type) {
-    e0012(at, lhs, rhs);
+    mismatched_types(at, lhs, rhs);
     if let (Type::Ptr(_, ty), other) | (other, Type::Ptr(_, ty)) = (lhs, rhs)
         && ty.get_type().unify(other).is_some()
     {
@@ -510,7 +518,7 @@ fn gen_il_trait_comparison(
         _ => (StdTrait::Ord, "compare"),
     };
     if let Err(causes) = p.check_implemented(ltype, &of_trait.ty()) {
-        e0024(p.at(token), kind, ltype, rtype);
+        no_operator(p.at(token), kind, ltype, rtype);
         if let Some(help) = p.suggest_cause(&causes) {
             let is_comparable = of_trait == StdTrait::Eq
                 && causes.len() == 1
@@ -626,9 +634,9 @@ fn suggest_operand(
 /// 二項演算子で計算できない型の値を使ったことを報告する
 fn report_operands(at: Location, p: &Program, kind: BinaryOpKind, ltype: &Type, rtype: &Type) {
     if matches!(ltype, Type::Char | Type::Bool | Type::String) && kind.is_arithmetic() {
-        e0023(at, kind, ltype, rtype);
+        cannot_calculate(at, kind, ltype, rtype);
     } else {
-        e0024(at, kind, ltype, rtype);
+        no_operator(at, kind, ltype, rtype);
     }
     if let Some(help) = StdTrait::from_operator(kind)
         .and_then(|of_trait| suggest_operand(p, of_trait, ltype, Some(rtype)))
@@ -734,7 +742,11 @@ pub(super) fn gen_il_binaryop(
             {
                 match literal {
                     Some(0) => {
-                        e0000(p.at(token), "this calculation divides a number by zero");
+                        report_error(
+                            p.at(token),
+                            Code::OutOfRange,
+                            "this calculation divides a number by zero",
+                        );
                         return Err(());
                     }
                     Some(_) => (),

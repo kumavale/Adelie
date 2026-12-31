@@ -305,7 +305,7 @@ fn show(color: Color) {
 ```
 
 ```console
-error: non-exhaustive patterns: `Color::Blue` is not covered
+error[E0501]: non-exhaustive patterns: `Color::Blue` is not covered
 ```
 
 This also helps you notice what you forgot to handle when you add a variant to the enum later.

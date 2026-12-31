@@ -29,7 +29,7 @@
 //!     Pattern ( `if` Expression ) ? `=>` ( Expression | `return` Expression ? | `break` LABEL ? Expression ? | `continue` LABEL ? )
 //! ```
 
-use crate::error::{Location, e0000, e0001, e0008};
+use crate::error::{Code, Location, expected_comma_or, expected_token, report_error};
 use crate::syntax::ast::Node;
 use crate::syntax::builder::{
     new_block_node, new_empty_node, new_for_node, new_let_node, new_loop_node, new_match_node,
@@ -97,7 +97,11 @@ impl<'a> Parser<'a> {
         let label = if let TokenKind::Label(name) = self.token_kind() {
             self.bump();
             if !self.eat(TokenKind::Colon) {
-                e0000(self.prev(), "unterminated character literal");
+                report_error(
+                    self.prev(),
+                    Code::UnclosedDelimiter,
+                    "unterminated character literal",
+                );
                 self.prev()
                     .help(&format!("to label a loop, write `'{name}: loop {{ .. }}`"));
                 if !matches!(
@@ -118,8 +122,9 @@ impl<'a> Parser<'a> {
         } else if self.eat_keyword(Keyword::For) {
             self.parse_iterator_loop_expr(label)
         } else {
-            e0000(
+            report_error(
                 self.here(),
+                Code::InvalidJump,
                 &format!(
                     "expected a loop after the label, found `{}`",
                     self.token_kind()
@@ -195,7 +200,7 @@ impl<'a> Parser<'a> {
         let (pattern, _) = self.parse_pattern(&[])?;
         let guard = self.eat_keyword(Keyword::If).then(|| self.parse_expr());
         if !self.check(TokenKind::FatArrow) {
-            e0001(self.here(), TokenKind::FatArrow);
+            expected_token(self.here(), TokenKind::FatArrow);
             return None;
         }
         self.bump();
@@ -222,7 +227,7 @@ impl<'a> Parser<'a> {
             self.parse_expr()
         };
         if !self.eat(TokenKind::Comma) && !is_end(self.token_kind()) {
-            e0008(self.here(), TokenKind::CloseDelim(Delimiter::Brace));
+            expected_comma_or(self.here(), TokenKind::CloseDelim(Delimiter::Brace));
             if self.check(TokenKind::Semi) {
                 self.prev()
                     .help("write a statement in a block: `pattern => { .. }`");
@@ -246,8 +251,9 @@ impl<'a> Parser<'a> {
         };
         if let Some(plain_break) = exits.plain_break {
             let at = Location::new(&self.errors, plain_break);
-            e0000(
+            report_error(
                 at,
+                Code::InvalidJump,
                 "this `break` must return a value, because another `break` of the same loop returns one",
             );
             at.help("write the value after `break`");

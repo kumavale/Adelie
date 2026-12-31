@@ -7,7 +7,9 @@ use crate::analysis::typing::call::{
 use crate::analysis::typing::field::find_constructor;
 use crate::analysis::typing::infer::{check_known, push_projection, type_inference_both};
 use crate::analysis::typing::{typing, typing_into};
-use crate::error::{ArgCount, Result, e0000, e0007, e0012, e0029};
+use crate::error::{
+    ArgCount, Code, Result, mismatched_types, report_error, value_not_found, wrong_arg_count,
+};
 use crate::program::callee::{Callee, CalleeCell};
 use crate::program::class::LangType;
 use crate::program::member::Callable;
@@ -48,8 +50,9 @@ fn typing_shared(
         } else {
             "a reference to a value"
         };
-        e0000(
+        report_error(
             at,
+            Code::InvalidShared,
             &format!(
                 "`Shared::{name}` takes {expect} of a .NET class that implements `IDisposable`, found `{arg_ty}`"
             ),
@@ -72,7 +75,7 @@ fn typing_shared(
     {
         type_inference_both(p, &explicit, &RRType::new(owner.clone()));
         if explicit.get_type() != owner {
-            e0012(at, &explicit.get_type(), &owner);
+            mismatched_types(at, &explicit.get_type(), &owner);
             return Err(());
         }
     }
@@ -92,7 +95,7 @@ pub(super) fn typing_lang_new(
     expect: Option<&RRType>,
 ) -> Result<RRType> {
     if let Some(generics) = path.generics_from_end(0) {
-        e0000(p.at(token), &wrong_arity(path.name(), &[0], generics.len()));
+        wrong_arity(path.name(), &[0], generics.len()).report(p.at(token));
         return Err(());
     }
     let argc = match lang {
@@ -105,7 +108,7 @@ pub(super) fn typing_lang_new(
     }
     let args = args.values;
     if args.len() != argc {
-        e0029(p.at(token), ArgCount::Exactly(argc), args.len());
+        wrong_arg_count(p.at(token), ArgCount::Exactly(argc), args.len());
         return Err(());
     }
     let explicit = p
@@ -134,7 +137,7 @@ pub(super) fn typing_lang_new(
         } else {
             type_inference_both(p, &ty, &arg_ty);
             if !ty.get_type().accepts(&arg_ty.get_type()) {
-                e0012(p.at(token), &ty.get_type(), &arg_ty.get_type());
+                mismatched_types(p.at(token), &ty.get_type(), &arg_ty.get_type());
                 return Err(());
             }
         }
@@ -169,7 +172,7 @@ pub(super) fn typing_let(
         type_inference_both(p, &var_ty, &rty);
         let (var_ty, rty) = (var_ty.get_type(), rty.get_type());
         if expect != Type::Unknown && var_ty.has_unknown() && !var_ty.accepts_erased(&rty) {
-            e0012(p.at(token), &var_ty, &rty);
+            mismatched_types(p.at(token), &var_ty, &rty);
             return Err(());
         }
     }
@@ -221,7 +224,7 @@ pub(super) fn typing_variable(
 ) -> Result<RRType> {
     // クロージャが参照する変数は、シンボルテーブルにはない
     if obj.borrow().cell.is_none() && !st.borrow().contains(&obj.borrow().name) {
-        e0007(p.at(token), &obj.borrow().name);
+        value_not_found(p.at(token), &obj.borrow().name);
         return Err(());
     }
     Ok(obj.borrow().ty.clone())
@@ -242,7 +245,7 @@ pub(super) fn typing_array(
         // 型が決まっていない部分は、後で決まってから調べる
         let (expect, actual) = (ty.get_type(), item_ty.get_type());
         if !expect.accepts_erased(&actual) && !expect.may_equal(&actual) {
-            e0012(p.at(token), &expect, &actual);
+            mismatched_types(p.at(token), &expect, &actual);
             return Err(());
         }
     }
@@ -289,7 +292,7 @@ pub(super) fn typing_path(
         if !report_vec_method(at, path) {
             e.with_help(p.explain_value(path, usage)).report(
                 at,
-                |at, _| e0007(at, path.name()),
+                |at, _| value_not_found(at, path.name()),
                 || p.suggest_name(path, usage),
             );
         }
@@ -298,7 +301,7 @@ pub(super) fn typing_path(
     if matches!(def, Def::Variant(..) | Def::StaticField(_))
         && let Some(generics) = path.generics_from_end(0)
     {
-        e0000(at, &wrong_arity(path.name(), &[0], generics.len()));
+        wrong_arity(path.name(), &[0], generics.len()).report(at);
         return Err(());
     }
     let (found, ty) = match def {
@@ -321,7 +324,7 @@ pub(super) fn typing_path(
         }
         Def::Fn(func) | Def::AssociatedFn(_, func) if func.is_const => {
             if let Some(generics) = path.generics_from_end(0) {
-                e0000(at, &wrong_arity(path.name(), &[0], generics.len()));
+                wrong_arity(path.name(), &[0], generics.len()).report(at);
                 return Err(());
             }
             let constant = p.constant(&func).ok_or(())?;
@@ -337,10 +340,11 @@ pub(super) fn typing_path(
                 segments => segments,
             };
             let func = function_value(p, path, &def)
-                .ok_or_else(|| e0007(at, path.name()))?
+                .ok_or_else(|| value_not_found(at, path.name()))?
                 .map_err(|kind| {
-                    e0000(
+                    report_error(
                         at,
+                        Code::WrongKindOfName,
                         &format!("cannot use the {kind} `{}` as a value", path.shown_name()),
                     );
                     let params = match &def {

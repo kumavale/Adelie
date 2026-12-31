@@ -65,8 +65,8 @@ fn private_items() {
 use Lib::closed::f;
 fn main() {}",
         &[
-            "error[E0031]: function `internal` is private\n --> test.ad:1:5\n",
-            "error[E0031]: module `closed` is private\n --> test.ad:2:5\n",
+            "error[E0205]: function `internal` is private\n --> test.ad:1:5\n",
+            "error[E0205]: module `closed` is private\n --> test.ad:2:5\n",
         ],
     );
     check_program(
@@ -74,9 +74,9 @@ fn main() {}",
 fn a() { Lib::closed::f(); }
 fn b() { Lib::open::f(); }",
         &[
-            "error[E0031]: function `private` is private\n --> test.ad:1:13\n",
-            "error[E0031]: module `closed` is private\n --> test.ad:2:10\n",
-            "error[E0031]: function `f` is private\n --> test.ad:3:10\n",
+            "error[E0205]: function `private` is private\n --> test.ad:1:13\n",
+            "error[E0205]: module `closed` is private\n --> test.ad:2:10\n",
+            "error[E0205]: function `f` is private\n --> test.ad:3:10\n",
         ],
     );
     check_program(
@@ -86,8 +86,8 @@ fn b() { Lib::open::f(); }",
     println!(point.hidden());
 }",
         &[
-            "error[E0031]: field `y` of struct `Point` is private\n --> test.ad:3:20\n",
-            "error[E0031]: method `hidden` is private\n --> test.ad:4:20\n",
+            "error[E0205]: field `y` of struct `Point` is private\n --> test.ad:3:20\n",
+            "error[E0205]: method `hidden` is private\n --> test.ad:4:20\n",
         ],
     );
 }
@@ -99,9 +99,9 @@ fn unknown_names() {
 use Libb::Point;
 fn main() {}",
         &[
-            "error[E0032]: unresolved import `Lib::Pointt`\n --> test.ad:1:5\n",
+            "error[E0203]: unresolved import `Lib::Pointt`\n --> test.ad:1:5\n",
             "help: there is a similar name: `Point`\n",
-            "error[E0032]: unresolved import `Libb::Point`: use of undeclared crate or module `Libb`\n --> test.ad:2:5\n",
+            "error[E0203]: unresolved import `Libb::Point`: use of undeclared crate or module `Libb`\n --> test.ad:2:5\n",
             "help: there is a similar name: `Lib`\n",
         ],
     );
@@ -120,9 +120,9 @@ use Taro::Libb::Point;
 fn main() { let _ = Point::new(1); }",
         &[],
         &[
-            "error[E0032]: unresolved import `Taro::Lib::Pointt`\n --> test.ad:1:5\n",
+            "error[E0203]: unresolved import `Taro::Lib::Pointt`\n --> test.ad:1:5\n",
             "help: there is a similar name: `Point`\n",
-            "error[E0032]: unresolved import `Taro::Libb::Point`",
+            "error[E0203]: unresolved import `Taro::Libb::Point`",
         ],
     );
     check_with(
@@ -152,7 +152,7 @@ fn names_of_other_libraries() {
 fn main() { f(); }",
         &files,
         &[
-            "error[E0032]: unresolved import `Other::f`: use of undeclared crate or module `Other`\n",
+            "error[E0203]: unresolved import `Other::f`: use of undeclared crate or module `Other`\n",
         ],
     );
     check_with(
@@ -182,9 +182,9 @@ struct Point(i32);",
             ("c/lib.ad", "pub struct Point(pub i32);"),
         ],
         &[
-            "error[E0012]: expected `A::Point`, found `B::Point`\n --> test.ad:2:15\n",
-            "error[E0012]: expected `A::Point`, found `A#2::Point`\n --> test.ad:2:31\n",
-            "error[E0012]: expected `A::Point`, found `crate::Point`\n --> test.ad:2:46\n",
+            "error[E0301]: expected `A::Point`, found `B::Point`\n --> test.ad:2:15\n",
+            "error[E0301]: expected `A::Point`, found `A#2::Point`\n --> test.ad:2:31\n",
+            "error[E0301]: expected `A::Point`, found `crate::Point`\n --> test.ad:2:46\n",
         ],
     );
 }
@@ -199,14 +199,14 @@ struct Taro {}
 fn main() {}",
         &[],
         &[
-            "error: the name `Lib` is also defined in `test.ad`
+            "error[E0803]: the name `Lib` is also defined in `test.ad`
  --> adelie.toml:2:1
 2 | Lib = { path = \"lib\" }
   | ^^^
   = help: write another name before `=`, and use it in the program
 ",
-            "error: the name `Taro` is also defined in `test.ad`\n --> adelie.toml:3:1\n",
-            "error: the name `Option` is used by the standard library\n --> adelie.toml:4:1\n",
+            "error[E0803]: the name `Taro` is also defined in `test.ad`\n --> adelie.toml:3:1\n",
+            "error[E0803]: the name `Option` is used by the standard library\n --> adelie.toml:4:1\n",
         ],
     );
     check_with(
@@ -219,7 +219,9 @@ fn main() {}",
             ),
             ("b/lib.ad", ""),
         ],
-        &["error: the name `Point` is also defined in `lib/lib.ad`\n --> lib/adelie.toml:2:1\n"],
+        &[
+            "error[E0803]: the name `Point` is also defined in `lib/lib.ad`\n --> lib/adelie.toml:2:1\n",
+        ],
     );
     check_with(
         "Taro = { path = \"lib\" }\n\"Taro.open\" = { path = \"b\" }",
@@ -236,13 +238,13 @@ fn library_not_found() {
         "fn main() {}",
         &[("a/main.ad", "")],
         &[
-            "error: the library `a/lib.ad` is not found
+            "error[E0803]: the library `a/lib.ad` is not found
  --> adelie.toml:2:14
 2 | A = { path = \"a\" }
   |              ^^^
   = help: the path is relative to the directory of `adelie.toml`, and the first file of a library is `lib.ad`
 ",
-            "error: the library `../b/lib.ad` is not found\n --> adelie.toml:3:14\n",
+            "error[E0803]: the library `../b/lib.ad` is not found\n --> adelie.toml:3:14\n",
         ],
     );
 }
@@ -261,13 +263,15 @@ fn library_uses_itself() {
                 "[dependencies]\nC = { path = \"../lib/\" }",
             ),
         ],
-        &["error: the library uses itself: `Lib` -> `B` -> `C`\n --> lib/../b/adelie.toml:2:14\n"],
+        &[
+            "error[E0803]: the library uses itself: `Lib` -> `B` -> `C`\n --> lib/../b/adelie.toml:2:14\n",
+        ],
     );
     check_with(
         "Lib = { path = \".\" }",
         "fn main() {}",
         &[("lib.ad", "")],
-        &["error: the library uses itself: `Lib` -> `Lib`\n --> ./adelie.toml:2:16\n"],
+        &["error[E0803]: the library uses itself: `Lib` -> `Lib`\n --> ./adelie.toml:2:16\n"],
     );
 }
 
@@ -289,7 +293,7 @@ fn deep_libraries() {
         "Lib = { path = \"l0\" }",
         "fn main() {}",
         &files.collect::<Vec<_>>(),
-        &["error: the libraries are nested too deeply\n"],
+        &["error[E0803]: the libraries are nested too deeply\n"],
     );
 }
 
@@ -300,7 +304,7 @@ fn errors_in_library() {
         "mod a;
 pub fn x() -> i32 { \"\" }",
         &[
-            "error[E0033]: file not found for module `a`\n --> lib/lib.ad:1:5\n",
+            "error[E0208]: file not found for module `a`\n --> lib/lib.ad:1:5\n",
             "lib/a.ad",
         ],
     );
@@ -309,19 +313,21 @@ pub fn x() -> i32 { \"\" }",
 fn y() { Lib::x(); }
 fn z() { crate::main(); }
 fn w() -> string { include_str!(\"../test.ad\") }",
-        &["error: `../test.ad` is outside the directory of the program\n --> lib/lib.ad:4:33\n"],
+        &[
+            "error[E0208]: `../test.ad` is outside the directory of the program\n --> lib/lib.ad:4:33\n",
+        ],
     );
     check_library(
         "pub fn x() -> i32 { \"\" }",
-        &["error[E0012]: ", " --> lib/lib.ad:1:21\n"],
+        &["error[E0301]: ", " --> lib/lib.ad:1:21\n"],
     );
     check_library(
         "use crate::main as m;
 use Lib::x as y;
 pub fn x() {}",
         &[
-            "error[E0032]: unresolved import `crate::main`\n --> lib/lib.ad:1:5\n",
-            "error[E0032]: unresolved import `Lib::x`: use of undeclared crate or module `Lib`\n --> lib/lib.ad:2:5\n",
+            "error[E0203]: unresolved import `crate::main`\n --> lib/lib.ad:1:5\n",
+            "error[E0203]: unresolved import `Lib::x`: use of undeclared crate or module `Lib`\n --> lib/lib.ad:2:5\n",
         ],
     );
     check_with(
@@ -341,13 +347,13 @@ impl Lib::Point { fn a(&self) {} }
 impl Kind { fn a(&self) {} }
 fn main() {}",
         &[
-            "error: cannot write `impl` for `Point`, which is defined in the library `Lib`
+            "error[E0405]: cannot write `impl` for `Point`, which is defined in the library `Lib`
  --> test.ad:2:6
 2 | impl Lib::Point { fn a(&self) {} }
   |      ^^^^^^^^^^
   = help: define a trait, and implement it: `impl MyTrait for Point { .. }`
 ",
-            "error: cannot write `impl` for `Kind`, which is defined in the library `Lib`\n --> test.ad:3:6\n",
+            "error[E0405]: cannot write `impl` for `Kind`, which is defined in the library `Lib`\n --> test.ad:3:6\n",
         ],
     );
 }
@@ -362,14 +368,14 @@ impl Copy for Lib::Point {}
 impl Clone for Lib::Point { fn clone(&self) -> Lib::Point { Lib::Point::new(1) } }
 fn main() {}",
         &[
-            "error: cannot implement `Drop` for `Point`
+            "error[E0405]: cannot implement `Drop` for `Point`
  --> test.ad:1:6
 1 | impl Drop for Lib::Point { fn drop(&mut self) {} }
   |      ^^^^^^^^^^^^^^^^^^^
   = help: only the library `Lib` can implement it, because `Point` is defined there
 ",
-            "error: cannot implement `Send` for `Kind`\n --> test.ad:2:6\n",
-            "error: cannot implement `Copy` for `Point`\n --> test.ad:3:6\n",
+            "error[E0405]: cannot implement `Send` for `Kind`\n --> test.ad:2:6\n",
+            "error[E0405]: cannot implement `Copy` for `Point`\n --> test.ad:3:6\n",
         ],
     );
 }
@@ -380,7 +386,7 @@ fn conflicting_impl() {
         "impl Lib::Show for Lib::Point { fn show(&self) -> string { \"\" } }
 fn main() {}",
         &[
-            "error: conflicting implementations of the trait `Show` for `Point`\n --> test.ad:1:6\n",
+            "error[E0404]: conflicting implementations of the trait `Show` for `Point`\n --> test.ad:1:6\n",
             "help: it is implemented in the library `Lib`\n",
         ],
     );
@@ -396,7 +402,7 @@ fn suggested_impl() {
     let stderr = check_program(
         "fn f(point: Lib::Point) {}
 fn main() { let point = Lib::Point::new(1); f(point); f(point); }",
-        &["error: use of moved value: `point`\n --> test.ad:2:57\n"],
+        &["error[E0601]: use of moved value: `point`\n --> test.ad:2:57\n"],
     );
     assert!(!stderr.contains("help:"), "{stderr}");
 }
@@ -413,21 +419,23 @@ impl Other::Show for i32 { fn show(&self) -> string { \"\" } }
 impl Other::Show for Vec<Own> { fn show(&self) -> string { \"\" } }
 impl From<bool> for Vec<i32> { fn from(value: bool) -> Vec<i32> { Vec::new() } }",
         &[
-            "error: a library cannot implement the trait `Display` for `Point`
+            "error[E0405]: a library cannot implement the trait `Display` for `Point`
  --> lib/lib.ad:4:6
 4 | impl Display for Other::Point { fn to_string(&self) -> string { \"\" } }
   |      ^^^^^^^^^^^^^^^^^^^^^^^^
   = help: either the trait or the type must be defined in this library, because another library may have the same `impl`. Define a struct that contains the value
 ",
-            "error: a library cannot implement the trait `Show` for `i32`\n --> lib/lib.ad:5:6\n",
-            "error: a library cannot implement the trait `Show` for `Vec<Own>`\n --> lib/lib.ad:6:6\n",
-            "error: a library cannot implement the trait `From<bool>` for `Vec<i32>`\n --> lib/lib.ad:7:6\n",
+            "error[E0405]: a library cannot implement the trait `Show` for `i32`\n --> lib/lib.ad:5:6\n",
+            "error[E0405]: a library cannot implement the trait `Show` for `Vec<Own>`\n --> lib/lib.ad:6:6\n",
+            "error[E0405]: a library cannot implement the trait `From<bool>` for `Vec<i32>`\n --> lib/lib.ad:7:6\n",
         ],
     );
     // 型引数だけの型は、どのライブラリの型にもなる
     check_library(
         "pub fn x() {}
 impl<T> Other::Mark for T {}",
-        &["error: a library cannot implement the trait `Mark` for `T`\n --> lib/lib.ad:2:9\n"],
+        &[
+            "error[E0405]: a library cannot implement the trait `Mark` for `T`\n --> lib/lib.ad:2:9\n",
+        ],
     );
 }

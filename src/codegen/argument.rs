@@ -11,7 +11,7 @@ use crate::codegen::operator::{box_content, new_box};
 use crate::codegen::reference::push_il_target;
 use crate::codegen::variable::library_constant_inst;
 use crate::codegen::{gen_il_operand, gen_il_stacked};
-use crate::error::{Result, e0012};
+use crate::error::{Result, mismatched_types};
 use crate::program::Program;
 use crate::program::argument::{Arrangement, DefaultValue};
 use crate::program::callee::{Callee, Variadic};
@@ -86,7 +86,7 @@ pub(super) fn gen_il_arg(
             push_il_conversion(p, &arg_ty, param_ty);
         }
     } else {
-        e0012(p.at(token), param_ty, &arg_ty);
+        mismatched_types(p.at(token), param_ty, &arg_ty);
         if matches!(arg_ty, Type::Fn(..))
             && !matches!(
                 param_ty,

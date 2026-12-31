@@ -22,7 +22,7 @@ mod types;
 use crate::analysis::unused::NamedVariable;
 use crate::codegen::constant::evaluate_constants;
 use crate::embed::Embedder;
-use crate::error::{Errors, FatalError, Location, e0000, e0001, e0003};
+use crate::error::{Code, Errors, FatalError, Location, expected, expected_token, report_error};
 use crate::package::manifest::is_library_main;
 use crate::package::workspace::Workspace;
 use crate::program::Program;
@@ -289,7 +289,11 @@ impl<'a> Parser<'a> {
 
     fn check_depth(&self) {
         if self.depth + self.height > MAX_DEPTH {
-            e0000(self.here(), "the code is nested too deeply");
+            report_error(
+                self.here(),
+                Code::LimitExceeded,
+                "the code is nested too deeply",
+            );
             self.here().help(&format!(
                 "split it into variables or functions, as the limit is {MAX_DEPTH} levels"
             ));
@@ -300,8 +304,9 @@ impl<'a> Parser<'a> {
     /// `begin`から始まる仮引数やフィールドの数を調べる。`owner`と`params`は、エラーに表示する名前
     fn check_param_count(&self, begin: usize, count: usize, owner: &str, params: &str) {
         if count > MAX_PARAMS {
-            e0000(
+            report_error(
                 self.at(begin..self.idx),
+                Code::LimitExceeded,
                 &format!("{owner} can have at most {MAX_PARAMS} {params}, but this has {count}"),
             );
         }
@@ -430,12 +435,16 @@ impl<'a> Parser<'a> {
             TokenKind::DotDotLt => false,
             TokenKind::DotDotLe => true,
             TokenKind::DotDotEq => {
-                e0000(at, "`..=` cannot be used for a range");
+                report_error(at, Code::AmbiguousRange, "`..=` cannot be used for a range");
                 at.help("write `..<=` to include the end");
                 true
             }
             _ => {
-                e0000(at, "`..` does not show whether the range includes its end");
+                report_error(
+                    at,
+                    Code::AmbiguousRange,
+                    "`..` does not show whether the range includes its end",
+                );
                 at.help("write `..<` to exclude the end, or `..<=` to include it");
                 false
             }
@@ -526,14 +535,14 @@ impl<'a> Parser<'a> {
     fn expect(&mut self, kind: TokenKind) {
         // ファイルの終わりでは同じ原因のエラーが続くので、最初のものだけにする
         if !self.check(kind.clone()) && (!self.is_eof() || !self.errors.borrow().any_deny()) {
-            e0001(self.here(), kind);
+            expected_token(self.here(), kind);
         }
         self.bump();
     }
 
     fn expect_ident(&mut self) -> String {
         self.eat_ident().unwrap_or_else(|| {
-            e0003(self.here());
+            expected(self.here(), "an identifier");
             String::new()
         })
     }
@@ -543,7 +552,7 @@ impl<'a> Parser<'a> {
             s.to_string()
         } else {
             let message = format!("expected a string literal, found `{}`", self.token_kind());
-            e0000(self.here(), &message);
+            report_error(self.here(), Code::UnexpectedToken, &message);
             String::new()
         };
         self.bump();

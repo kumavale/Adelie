@@ -20,7 +20,7 @@ use crate::codegen::variable::{
     il_captured, push_il_len, push_il_load_cell, push_il_load_indirect,
 };
 use crate::codegen::{drops, gen_il_operand, gen_il_receiver, gen_il_reference};
-use crate::error::{Location, Result, e0000, e0012, e0014};
+use crate::error::{Code, Location, Result, method_not_found, mismatched_types, report_error};
 use crate::program::Program;
 use crate::program::callee::{Callee, DELEGATE_METHOD};
 use crate::program::class::{ClassKind, LangType};
@@ -38,6 +38,7 @@ pub(super) fn check_foreign(p: &Program, token: &[Token], ty: &Type, to: &Type) 
         p.at(token),
         p,
         ty,
+        Code::CannotPassToDotnet,
         &format!("pass a value of type `{ty}` to .NET"),
         |method| format!("its `{method}` would not be called"),
         "pass a reference to it, or only the values that .NET needs",
@@ -53,7 +54,16 @@ pub(super) fn check_foreign(p: &Program, token: &[Token], ty: &Type, to: &Type) 
             "use a value of the type `&Vec<{}>`, or a `for` loop",
             item.get_type()
         );
-        if check_duplicated(p.at(token), p, &item.get_type(), &action, &help).is_err() {
+        if check_duplicated(
+            p.at(token),
+            p,
+            &item.get_type(),
+            Code::CannotPassToDotnet,
+            &action,
+            &help,
+        )
+        .is_err()
+        {
             return;
         }
     }
@@ -87,6 +97,7 @@ fn check_items(p: &Program, token: &[Token], container: &Type, ident: &str) {
         p.at(token),
         p,
         container,
+        Code::CannotPassToDotnet,
         &action,
         |method| format!("it does not call `{method}` of the items"),
         "use `remove`, `truncate`, `clear` or a `for` loop",
@@ -94,7 +105,14 @@ fn check_items(p: &Program, token: &[Token], container: &Type, ident: &str) {
     let is_removed = matches!(ident, "Clear" | "RemoveAt" | "RemoveRange");
     if checked.is_ok() && !is_removed {
         let help = "use the methods of `Vec`, such as `retain` and `sort_by`, or a `for` loop";
-        let _ = check_duplicated(p.at(token), p, &item.get_type(), &action, help);
+        let _ = check_duplicated(
+            p.at(token),
+            p,
+            &item.get_type(),
+            Code::CannotPassToDotnet,
+            &action,
+            help,
+        );
     }
 }
 
@@ -103,8 +121,9 @@ fn check_explicit_drop(p: &Program, token: &[Token], callee: &Callee) -> Result<
     if callee.of_trait != Some(StdTrait::Drop.ty()) {
         return Ok(());
     }
-    e0000(
+    report_error(
         p.at(token),
+        Code::ExplicitDrop,
         "cannot call `drop` of the trait `Drop` directly",
     );
     p.at(token)
@@ -369,7 +388,7 @@ fn decide_method(at: Location, p: &Program, receiver: &Type, callee: Callee) -> 
         ..
     }) = p.find_own_method(receiver, ident)
     else {
-        e0014(at, ident, &receiver.to_string());
+        method_not_found(at, ident, &receiver.to_string());
         return Err(());
     };
     Ok(Callee {
@@ -508,7 +527,7 @@ pub(super) fn gen_il_method(
             Ok(gen_il_result(p, &callee, callee.returns_value()))
         }
         ty => {
-            e0014(p.at(token), ident, &ty.to_string());
+            method_not_found(p.at(token), ident, &ty.to_string());
             Err(())
         }
     }
@@ -572,7 +591,7 @@ pub(super) fn push_il_new_delegate(
 
 /// クロージャの戻り値の型が、`expect`と違うことを報告する
 pub fn report_result_type(at: Location, expect: &Type, actual: &Type) {
-    e0012(at, expect, actual);
+    mismatched_types(at, expect, actual);
     if *expect == Type::Unit && !is_result(actual) {
         at.help("add `;` to discard the value: `|x| { f(x); }`");
     }

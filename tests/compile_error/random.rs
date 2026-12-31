@@ -33,7 +33,7 @@ fn unsupported_types() {
     }
     check_main(
         "random::choose(&(1..<3));",
-        &["error[E0012]", "`&Range<{integer}>`", "`&[_]`"],
+        &["error[E0301]", "`&Range<{integer}>`", "`&[_]`"],
     );
     check_main(
         "random::choose(&[Vec::from([1])]);",
@@ -45,11 +45,11 @@ fn unsupported_types() {
 fn arguments() {
     check_main(
         "let v = [1]; random::shuffle(&mut v);",
-        &["error[E0030]", "`v` is not declared as mutable"],
+        &["error[E0603]", "`v` is not declared as mutable"],
     );
     check_main(
         "let rng = Rng::new(); rng.chance(0.5);",
-        &["error[E0030]", "`rng` is not declared as mutable"],
+        &["error[E0603]", "`rng` is not declared as mutable"],
     );
     check_main(
         "random::range(1u8..<300);",

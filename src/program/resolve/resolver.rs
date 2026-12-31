@@ -1,5 +1,6 @@
 //! 名前が指すものを、モジュールや`use`をたどって探す
 
+use crate::error::{Code, Failure};
 use crate::program::Program;
 use crate::program::alias::{MAX_ALIAS_DEPTH, TOO_DEEP_MESSAGE, TypeAlias};
 use crate::program::class::LangType;
@@ -8,7 +9,7 @@ use crate::program::namespace::{
     FOREIGN_MODULE, Import, Module, NameSpace, Visibility, foreign_namespace, is_block,
 };
 use crate::program::object::FindSymbol;
-use crate::program::resolve::{Cause, Def, Found, NameKind, Result, wrong_arity};
+use crate::program::resolve::{Cause, Def, Found, NameKind, Result, unresolved, wrong_arity};
 use crate::program::traits::TraitDef;
 use crate::program::types::{RRType, Type};
 use crate::standard::{STD_MODULE, is_windows_only};
@@ -141,7 +142,7 @@ impl<'p, 'a> Resolver<'p, 'a> {
         };
         // 途中の名前が見つからない場合は、どの名前なのかを説明する
         let explain = |i: usize, cause: Cause| match cause {
-            Cause::NotFound(_) if i + 1 < segments.len() => Cause::Other(if i == 0 {
+            Cause::NotFound(_) if i + 1 < segments.len() => Cause::Other(unresolved(&if i == 0 {
                 format!("use of undeclared crate or module `{}`", segments[i])
             } else {
                 format!(
@@ -149,7 +150,7 @@ impl<'p, 'a> Resolver<'p, 'a> {
                     segments[i],
                     segments[..i].join("::")
                 )
-            }),
+            })),
             cause => cause,
         };
 
@@ -168,9 +169,9 @@ impl<'p, 'a> Resolver<'p, 'a> {
             i += (segments[0] == "self") as usize;
             while segments.get(i).is_some_and(|segment| segment == "super") {
                 if module.len() == root.len() {
-                    return Err(Cause::Other(
-                        "there are too many leading `super` keywords".to_string(),
-                    ));
+                    return Err(Cause::Other(unresolved(
+                        "there are too many leading `super` keywords",
+                    )));
                 }
                 module = &module[..module.len() - 1];
                 i += 1;
@@ -243,11 +244,14 @@ impl<'p, 'a> Resolver<'p, 'a> {
                 && let Ok(found) = self.find_in_module(&outer, &path[len], NameKind::Type)
                 && found.vis.is_visible_from(scope)
             {
-                return Err(Cause::Ambiguous(format!(
-                    "`{}` is ambiguous, because it is a library, and also in the library `{}`: \
+                return Err(Cause::Ambiguous(Failure::new(
+                    Code::AmbiguousName,
+                    format!(
+                        "`{}` is ambiguous, because it is a library, and also in the library `{}`: \
                      write another name before `=` in `adelie.toml`",
-                    path.join("::"),
-                    path[..len].join("::")
+                        path.join("::"),
+                        path[..len].join("::")
+                    ),
                 )));
             }
         }
@@ -297,10 +301,16 @@ impl<'p, 'a> Resolver<'p, 'a> {
     fn follow(&mut self, alias: &Rc<TypeAlias<'a>>) -> Result<Def<'a>> {
         // `type A = A::B;`は、`A`を調べるために`A`を調べる必要がある
         if self.followed.iter().any(|other| Rc::ptr_eq(other, alias)) {
-            return Err(Cause::Other(alias.cyclic_message()));
+            return Err(Cause::Other(Failure::new(
+                Code::InfiniteType,
+                alias.cyclic_message(),
+            )));
         }
         if self.followed.len() >= MAX_ALIAS_DEPTH {
-            return Err(Cause::Other(TOO_DEEP_MESSAGE.to_string()));
+            return Err(Cause::Other(Failure::new(
+                Code::LimitExceeded,
+                TOO_DEEP_MESSAGE,
+            )));
         }
         let Some((path, args)) = alias.target() else {
             return Err(Cause::NotFound(Some(alias.ty.get_type().to_string())));
@@ -350,10 +360,10 @@ impl<'p, 'a> Resolver<'p, 'a> {
                     && let Ok(library) = self.p.library()
                     && !library.assemblies().has_windows_desktop() =>
             {
-                Err(Cause::Other(format!(
+                Err(Cause::Other(unresolved(&format!(
                     "`std::{}` can be used only on Windows",
                     module.borrow().name
-                )))
+                ))))
             }
             (Def::Module(module), _) => match self.find_in_module(module, name, kind) {
                 // `extern`には、.NETの名前空間の一部だけを書いてもよい
@@ -414,9 +424,9 @@ impl<'p, 'a> Resolver<'p, 'a> {
             }
             (Def::Trait(tr), NameKind::Value) => match tr.functions.find(name) {
                 Some(func) => Ok(Def::TraitFn(Rc::clone(tr), Rc::clone(func), None).into()),
-                None => Err(Cause::Other(format!(
-                    "could not find `{name}` in the trait `{}`",
-                    tr.name
+                None => Err(Cause::Other(Failure::new(
+                    Code::MemberNotFound,
+                    format!("could not find `{name}` in the trait `{}`", tr.name),
                 ))),
             },
             _ => Err(Cause::NotFound(None)),
@@ -425,13 +435,8 @@ impl<'p, 'a> Resolver<'p, 'a> {
 
     /// .NETの名前空間`namespace`の中にある`name`
     fn find_in_library(&self, namespace: &str, name: &str, kind: NameKind) -> Result<Found<'a>> {
-        let Ok(library) = (if kind == NameKind::Type {
-            self.p.library()
-        } else {
-            Err("")
-        }) else {
-            return Err(Cause::NotFound(None));
-        };
+        let library = (kind == NameKind::Type).then(|| self.p.library().ok());
+        let library = library.flatten().ok_or(Cause::NotFound(None))?;
         let item = library.find_item(namespace, name).map_err(Cause::Other)?;
         item.map(|item| Def::from(item).into())
             .ok_or(Cause::NotFound(None))
@@ -465,7 +470,7 @@ impl<'p, 'a> Resolver<'p, 'a> {
             match found {
                 Ok(Some(def)) => return Ok(def.into()),
                 Ok(None) => (),
-                Err(message) => cause = Cause::Other(message),
+                Err(failure) => cause = Cause::Other(failure),
             }
         }
         Err(cause)
@@ -567,8 +572,11 @@ impl<'p, 'a> Resolver<'p, 'a> {
                     let new = new.imported(import);
                     match &found {
                         Some(found) if !new.def.is_same(&found.def) => {
-                            return Err(Cause::Ambiguous(format!(
-                                "`{name}` is ambiguous, because it is imported by multiple `*`"
+                            return Err(Cause::Ambiguous(Failure::new(
+                                Code::AmbiguousName,
+                                format!(
+                                    "`{name}` is ambiguous, because it is imported by multiple `*`"
+                                ),
                             )));
                         }
                         // 同じものを複数の`*`で取り込んだ場合は、広い方の公開範囲になる

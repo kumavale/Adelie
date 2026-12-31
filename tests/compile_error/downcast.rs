@@ -60,7 +60,7 @@ fn narrowing_casts() {
             "",
             stmts,
             &[
-                &format!("error[E0020]: cannot cast as `{ty}`\n --> test.ad:4:"),
+                &format!("error[E0308]: cannot cast as `{ty}`\n --> test.ad:4:"),
                 &format!(
                     "help: the value of type `{from}` may be of another type. Use `{instead}`, which returns `None` in that case\n"
                 ),
@@ -70,7 +70,7 @@ fn narrowing_casts() {
     // 関係のない型の場合
     let errors = check(
         &format!("{USES}\nfn main() {{ System::Random() as System::Text::StringBuilder; }}"),
-        &["error[E0020]: cannot cast as `StringBuilder`"],
+        &["error[E0308]: cannot cast as `StringBuilder`"],
     );
     assert!(!errors.contains("downcast"), "{errors}");
 }
@@ -152,7 +152,7 @@ fn unsupported_types() {
             "",
             &format!("downcast::<{ty}>(1);"),
             &[
-                "error: cannot take a value of type `",
+                "error[E0704]: cannot take a value of type `",
                 &format!("out of a .NET object, because {reason}\n --> test.ad:4:1\n"),
                 help,
             ],
@@ -167,7 +167,7 @@ fn arguments() {
         "",
         "downcast::<i32>(MemoryStream());",
         &[
-            "error[E0012]: expected `Object`, found `MemoryStream`\n --> test.ad:4:17\n",
+            "error[E0301]: expected `Object`, found `MemoryStream`\n --> test.ad:4:17\n",
             "help: use `x as System::Object` to refer to the value without owning it\n",
         ],
     );
@@ -176,7 +176,7 @@ fn arguments() {
         "",
         "let f = downcast::<fn(i32)>; f(1);",
         &[
-            "error: `downcast::<fn(i32)>` cannot be used as a value\n --> test.ad:4:9\n",
+            "error[E0704]: `downcast::<fn(i32)>` cannot be used as a value\n --> test.ad:4:9\n",
             "help: write a closure that calls it: `|x| std::any::downcast::<fn(i32)>(x)`\n",
         ],
     );

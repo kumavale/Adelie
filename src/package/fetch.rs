@@ -4,7 +4,7 @@
 //! パッケージに入っている、ビルドの時に実行される処理は、`dotnet restore`では実行されない
 
 use crate::dotnet::{io_error, nuget_packages};
-use crate::error::{Errors, Location, e0000, warning};
+use crate::error::{Code, Errors, Failure, Location, report_error, warn};
 use crate::package::asset::{Asset, is_supported_rid};
 use crate::package::installed::different_content;
 use crate::package::json::Json;
@@ -31,15 +31,16 @@ pub fn fetch(
     dir: &str,
     dependencies: &[Dependency],
     errors: &RefCell<Errors>,
-) -> Result<Vec<LockedPackage>, String> {
+) -> Result<Vec<LockedPackage>, Failure> {
     let old = lock::load(dir, errors)?.unwrap_or_default();
     if errors.borrow().any_deny() {
         return Ok(vec![]);
     }
     let mut packages = vec![];
     if dependencies.is_empty() {
-        warning(
+        warn(
             Location::new(errors, &[]),
+            Code::NothingToFetch,
             &format!("there is nothing to fetch, because no packages are written in `{MANIFEST}`"),
         );
     } else {
@@ -50,8 +51,9 @@ pub fn fetch(
     }
     for package in packages.iter().filter(|package| package.license.is_none()) {
         let LockedPackage { name, version, .. } = package;
-        warning(
+        warn(
             find(dependencies, name, errors),
+            Code::UnknownLicense,
             &format!(
                 "the license of `{name}` {version} is not specified: check it before you distribute the program"
             ),
@@ -80,8 +82,11 @@ fn restore(
     dependencies: &[Dependency],
     old: &[LockedPackage],
     errors: &RefCell<Errors>,
-) -> Result<Vec<LockedPackage>, String> {
-    let root = nuget_packages().ok_or("could not find the home directory")?;
+) -> Result<Vec<LockedPackage>, Failure> {
+    let root = nuget_packages().ok_or(Failure::new(
+        Code::MissingTool,
+        "could not find the home directory",
+    ))?;
     let project = Project::new(dependencies)?;
     let output = project.run(
         "restore",
@@ -93,17 +98,23 @@ fn restore(
     let mut packages = vec![];
     if output.status.success() {
         let Some(assets) = &assets else {
-            return Err("failed to read the result of `dotnet restore`".to_string());
+            return Err(Failure::new(
+                Code::NuGetProblem,
+                "failed to read the result of `dotnet restore`",
+            ));
         };
         packages = read_packages(assets, &root, dependencies, errors)?;
     }
     let logs = assets.as_ref().and_then(|assets| assets.get("logs"));
     let is_reported = report_logs(logs, dependencies, errors);
     if !output.status.success() && !is_reported {
-        return Err(format!(
-            "failed to get the packages\n{}{}",
-            String::from_utf8_lossy(&output.stdout).trim(),
-            String::from_utf8_lossy(&output.stderr).trim(),
+        return Err(Failure::new(
+            Code::NuGetProblem,
+            format!(
+                "failed to get the packages\n{}{}",
+                String::from_utf8_lossy(&output.stdout).trim(),
+                String::from_utf8_lossy(&output.stderr).trim(),
+            ),
         ));
     }
     for package in &packages {
@@ -126,17 +137,21 @@ fn read_packages(
     root: &Path,
     dependencies: &[Dependency],
     errors: &RefCell<Errors>,
-) -> Result<Vec<LockedPackage>, String> {
+) -> Result<Vec<LockedPackage>, Failure> {
     let targets = assets.get("targets").map_or(&[][..], Json::entries);
     let [(_, target)] = targets else {
-        return Err("failed to read the result of `dotnet restore`".to_string());
+        return Err(Failure::new(
+            Code::NuGetProblem,
+            "failed to read the result of `dotnet restore`",
+        ));
     };
     let mut packages = vec![];
     for (key, target) in target.entries() {
         let library = assets.get("libraries").and_then(|all| all.get(key));
         let (name, version) = key.split_once('/').unwrap_or((key, ""));
         let version = normalize_version(version).filter(|_| is_valid_name(name));
-        let version = version.ok_or_else(|| format!("invalid package `{key}`"))?;
+        let version = version
+            .ok_or_else(|| Failure::new(Code::NuGetProblem, format!("invalid package `{key}`")))?;
         let requested = dependencies
             .iter()
             .find(|dependency| dependency.name.text.eq_ignore_ascii_case(name));
@@ -144,7 +159,11 @@ fn read_packages(
             && normalize_version(&found.text).as_ref() != Some(&version)
         {
             let at = at(found, errors);
-            e0000(at, &format!("`{name}` {} is not found", found.text));
+            report_error(
+                at,
+                Code::PackageNotFound,
+                &format!("`{name}` {} is not found", found.text),
+            );
             at.help(&format!("the closest version is `{version}`"));
             continue;
         }
@@ -154,13 +173,17 @@ fn read_packages(
                 requested: requested.map(|dependency| dependency.version.text.clone()),
                 ..package
             }),
-            Err(reason) => e0000(at, &format!("`{name}` {version} {reason}")),
+            Err(reason) => report_error(
+                at,
+                Code::UnsupportedPackage,
+                &format!("`{name}` {version} {reason}"),
+            ),
         }
         if let Some(file) = runtime_files(target).find_map(RuntimeFile::unusable_data) {
             let message = format!(
                 "`{name}` {version} may not work: only libraries are copied next to the program, but it contains `{file}`"
             );
-            warning(at, &message);
+            warn(at, Code::UnsupportedPackage, &message);
         }
     }
     Ok(packages)
@@ -244,7 +267,7 @@ fn read_package(
         installed_hash(&dir).ok_or_else(|| format!("is not installed in `{}`", dir.display()))?;
     let nuspec = dir.join(name.to_ascii_lowercase() + ".nuspec");
     let license = Nuspec::load(&nuspec)
-        .map_err(|e| format!("cannot be read: {}", io_error(&nuspec, e)))?
+        .map_err(|e| format!("cannot be read: {}", io_error(&nuspec, e).message))?
         .license;
     Ok(LockedPackage {
         name: name.to_string(),
@@ -270,11 +293,16 @@ fn report_logs(logs: Option<&Json>, dependencies: &[Dependency], errors: &RefCel
         let lines = message.lines().map(str::trim_end).collect::<Vec<_>>();
         let message = format!("{} ({})", lines.join("\n"), text("code"));
         let at = find(dependencies, text("libraryId"), errors);
+        let code = match text("code") {
+            "NU1101" | "NU1102" | "NU1103" => Code::PackageNotFound,
+            "NU1202" | "NU1213" => Code::UnsupportedPackage,
+            _ => Code::NuGetProblem,
+        };
         if text("level") == "Error" {
             is_reported = true;
-            e0000(at, &message);
+            report_error(at, code, &message);
         } else if !has_error {
-            warning(at, &message);
+            warn(at, code, &message);
         }
     }
     is_reported

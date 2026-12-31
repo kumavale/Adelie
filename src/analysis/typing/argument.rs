@@ -1,7 +1,7 @@
 //! 引数の名前と、省略した引数
 
 use crate::analysis::typing::declare_temporary;
-use crate::error::{ArgCount, Location, Result, e0000, e0029, list};
+use crate::error::{ArgCount, Code, Location, Result, list, report_error, wrong_arg_count};
 use crate::program::Program;
 use crate::program::argument::ArrangeError;
 use crate::program::callee::{Callee, DELEGATE_METHOD, Variadic};
@@ -54,8 +54,10 @@ fn report(
     let count = callee.params.len() - usize::from(is_variadic);
     let required = callee.required();
     match error {
-        ArrangeError::TooMany if required < count => e0029(at, ArgCount::AtMost(count), argc),
-        ArrangeError::TooMany => e0029(at, ArgCount::Exactly(count), argc),
+        ArrangeError::TooMany if required < count => {
+            wrong_arg_count(at, ArgCount::AtMost(count), argc)
+        }
+        ArrangeError::TooMany => wrong_arg_count(at, ArgCount::Exactly(count), argc),
         ArrangeError::Missing(indexes) => {
             let names = indexes.iter().map(|index| callee.param_name(*index));
             match names.collect::<Option<Vec<_>>>() {
@@ -66,12 +68,16 @@ fn report(
                         ("s", "are")
                     };
                     let names = list(&names, "and");
-                    e0000(at, &format!("the argument{plural} {names} {verb} missing"));
+                    report_error(
+                        at,
+                        Code::WrongNamedArgs,
+                        &format!("the argument{plural} {names} {verb} missing"),
+                    );
                 }
                 _ if is_variadic || required < count => {
-                    e0029(at, ArgCount::AtLeast(required), argc);
+                    wrong_arg_count(at, ArgCount::AtLeast(required), argc);
                 }
-                _ => e0029(at, ArgCount::Exactly(count), argc),
+                _ => wrong_arg_count(at, ArgCount::Exactly(count), argc),
             }
         }
         ArrangeError::Unnamed => report_names(p, name, args),
@@ -82,7 +88,7 @@ fn report(
             let written = &args.names[index];
             let at = p.at(written.token);
             let message = format!("the argument `{}` is passed more than once", written.name);
-            e0000(at, &message);
+            report_error(at, Code::WrongNamedArgs, &message);
             let positional = argc - args.names.len();
             let position = (0..positional.min(callee.params.len()))
                 .find(|index| callee.param_name(*index) == Some(&written.name));
@@ -105,7 +111,11 @@ pub(super) fn report_names(p: &Program, name: &str, args: &Args) {
         } else {
             format!("`{name}`")
         };
-        e0000(at, &format!("the arguments of {callee} cannot have names"));
+        report_error(
+            at,
+            Code::WrongNamedArgs,
+            &format!("the arguments of {callee} cannot have names"),
+        );
         at.help(&format!("remove `{}:`", written.name));
     }
 }
@@ -118,8 +128,9 @@ pub(super) fn report_unknown_name(
     candidates: &[&Callee],
 ) {
     let at = p.at(written.token);
-    e0000(
+    report_error(
         at,
+        Code::WrongNamedArgs,
         &format!("`{name}` has no parameter named `{}`", written.name),
     );
     let mut names = vec![];

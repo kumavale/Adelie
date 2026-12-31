@@ -6,7 +6,7 @@ use crate::codegen::dyn_trait::push_il_erased;
 use crate::codegen::reference::push_il_reborrow;
 use crate::codegen::size::use_callee;
 use crate::codegen::unit::push_il_unit;
-use crate::error::{Location, Result, UNUSED_RESULT, e0000, e0012, list};
+use crate::error::{Code, Location, Result, UNUSED_RESULT, list, mismatched_types, report_error};
 use crate::program::Program;
 use crate::program::assoc::is_assoc_name;
 use crate::program::callee::{Callee, GenericParam};
@@ -22,7 +22,7 @@ use crate::syntax::token::Token;
 /// `expect`型の場所に`actual`型の値を入れられない場合は、エラーを報告する
 pub(super) fn check_type(at: Location, expect: &Type, actual: &Type) {
     if !expect.accepts(actual) {
-        e0012(at, expect, actual);
+        mismatched_types(at, expect, actual);
     }
 }
 
@@ -49,8 +49,9 @@ pub(super) fn push_il_checked(p: &Program, token: &[Token], expect: &Type, actua
 /// .NETでは、`&mut T`を変数や引数以外に入れることができない
 pub(super) fn check_storable(at: Location, ty: &Type, container: &str) {
     if ty.is_mut_ref() {
-        e0000(
+        report_error(
             at,
+            Code::InvalidMutReference,
             &format!("cannot store a `&mut` reference in {container}"),
         );
         at.help(MUT_REF_USAGE);
@@ -98,7 +99,7 @@ impl<'a> Discarded<'a> {
             }
             None => return,
         };
-        e0000(self.at, &message);
+        report_error(self.at, Code::UnusedResult, &message);
         self.at.help(match self.query {
             Some(_) => "call `.ignore()` instead to ignore the failure intentionally",
             None => UNUSED_RESULT,
@@ -109,8 +110,9 @@ impl<'a> Discarded<'a> {
     pub(super) fn check(&self, p: &Program, ty: &Type) {
         self.check_result(ty);
         if !matches!(ty, Type::Ptr(..) | Type::Never) && p.implements(ty, StdTrait::Iterator) {
-            e0000(
+            report_error(
                 self.at,
+                Code::UnusedResult,
                 "the iterator is not used, so this statement does nothing",
             );
             self.at.help("use `for` to process the items");
@@ -149,8 +151,9 @@ fn find_witnesses(at: Location, p: &Program, callee: &mut Callee) -> Result<()> 
     if let Some(of_trait) = &callee.of_trait
         && callee.type_args[0].get_type().has_unknown()
     {
-        e0000(
+        report_error(
             at,
+            Code::UnknownType,
             &format!(
                 "type annotations needed for `Self` of `{}::{name}`",
                 p.find_trait(of_trait).unwrap().name
@@ -204,7 +207,7 @@ fn find_witnesses(at: Location, p: &Program, callee: &mut Callee) -> Result<()> 
         for ((assoc, expect), actual) in bound.assoc.iter().zip(&found.assoc) {
             let (expect, actual) = (expect.substitute(args).get_type(), actual.get_type());
             if !is_same_type(&expect, &actual) {
-                e0000(at, &format!("expected the associated type `{assoc}` of `{ty}` to be `{expect}`, found `{actual}`"));
+                report_error(at, Code::TraitNotImplemented, &format!("expected the associated type `{assoc}` of `{ty}` to be `{expect}`, found `{actual}`"));
                 at.help(&format!("it is required by a bound of `{name}`"));
                 return Err(());
             }
@@ -227,15 +230,20 @@ fn report_unsatisfied(at: Location, p: &Program, name: &str, causes: &[Unsatisfi
         format!("it is required for `{ty}` to implement `{of_trait}`")
     };
     if !matches!(reason, Reason::NotImplemented) {
-        e0000(at, &p.suggest_cause(causes).unwrap());
+        report_error(
+            at,
+            Code::TraitNotImplemented,
+            &p.suggest_cause(causes).unwrap(),
+        );
         return at.help(&match reason {
             Reason::Mismatch { .. } => is_required(&causes[1]),
             // 条件が、同じ条件を必要としている場合など
             _ => "the bounds of `impl`s can be nested up to 128 levels deep".to_string(),
         });
     }
-    e0000(
+    report_error(
         at,
+        Code::TraitNotImplemented,
         &format!(
             "the trait `{}` is not implemented for `{ty}`",
             p.shown_trait(ty, of_trait)
@@ -281,8 +289,9 @@ pub(super) fn check_copied(at: Location, p: &Program, ty: &Type, callee: &Callee
     else {
         return Ok(());
     };
-    e0000(
+    report_error(
         at,
+        Code::UnknownType,
         &format!(
             "the type of the values was not known when `{name}` was called, but it is `{item_ty}`"
         ),
@@ -334,12 +343,20 @@ fn check_foreign_args(at: Location, p: &Program, name: &str, types: &[RRType]) -
             at,
             p,
             &ty,
+            Code::CannotPassToDotnet,
             &format!("use `{ty}` in `{name}` of .NET"),
             |method| format!(".NET does not know when to call its `{method}`"),
             &help,
         )?;
         let action = format!("use `{ty}` in `{name}` of .NET");
-        check_duplicated(at, p, &ty, &action, &suggest_std(name))?;
+        check_duplicated(
+            at,
+            p,
+            &ty,
+            Code::CannotPassToDotnet,
+            &action,
+            &suggest_std(name),
+        )?;
     }
     Ok(())
 }
@@ -363,6 +380,7 @@ pub(super) fn check_duplicated(
     at: Location,
     p: &Program,
     ty: &Type,
+    code: Code,
     action: &str,
     help: &str,
 ) -> Result<()> {
@@ -370,8 +388,9 @@ pub(super) fn check_duplicated(
     if p.implements(ty, StdTrait::Copy) || is_std(&p.current_mod.borrow()) {
         return Ok(());
     }
-    e0000(
+    report_error(
         at,
+        code,
         &format!(
             "cannot {action}, because .NET copies the values, but `{ty}` does not implement `Copy`"
         ),
@@ -388,6 +407,7 @@ pub(super) fn check_dropped(
     at: Location,
     p: &Program,
     ty: &Type,
+    code: Code,
     action: &str,
     reason: impl Fn(&str) -> String,
     help: &str,
@@ -412,7 +432,7 @@ pub(super) fn check_dropped(
         (NeedsDrop::Dispose, None) => (reason("Dispose"), help.to_string()),
         (NeedsDrop::Maybe, None) | (NeedsDrop::No, _) => return Ok(()),
     };
-    e0000(at, &format!("cannot {action}, because {reason}"));
+    report_error(at, code, &format!("cannot {action}, because {reason}"));
     at.help(&help);
     Err(())
 }
@@ -468,8 +488,9 @@ fn check_type_args(
                 .map(|expect| format!("it must be {expect}")),
         };
         if let Some(reason) = reason {
-            e0000(
+            report_error(
                 at,
+                Code::InvalidGenericArg,
                 &format!("cannot use `{ty}` as the generic argument{param} of `{name}`: {reason}"),
             );
             if let Type::Ptr(_, value) = &ty

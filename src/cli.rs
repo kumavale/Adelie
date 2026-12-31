@@ -1,5 +1,6 @@
 //! コマンドラインの引数
 
+use crate::error::{Code, Failure, explain, explain_all};
 use std::env::consts::EXE_EXTENSION;
 use std::ffi::OsString;
 use std::io::IsTerminal;
@@ -18,6 +19,7 @@ Usage: adelie build [OPTIONS] [FILE]
        adelie fetch [OPTIONS] [FILE]
        adelie add [OPTIONS] <PACKAGE>[@VERSION]...
        adelie update [OPTIONS] [PACKAGE]...
+       adelie explain [CODE]
 
 If [FILE] is omitted, `main` of `adelie.toml` in the current directory is used. In this case, write
 `--` before [ARGS] and [FILTER], such as `adelie run -- a b`
@@ -37,6 +39,9 @@ Commands:
          The default of @VERSION is the latest version
   update Change the packages in `adelie.toml` in the current directory to the latest versions, and
          get them like `fetch`. The default is all of them
+  explain
+         Show the causes of the error [CODE], such as `E0101`, and how to fix it. The default is the
+         list of all errors
 
 Only `fetch`, `add` and `update` use the network
 
@@ -58,7 +63,7 @@ Environment variables:
   NO_COLOR      Do not color the messages, unless `--color always` is specified
 ";
 
-type Result<T> = std::result::Result<T, String>;
+type Result<T> = std::result::Result<T, Failure>;
 
 /// `fmt`で、標準入力を表すファイルの名前
 const STDIN: &str = "-";
@@ -74,6 +79,7 @@ pub enum Command {
     Fetch,
     Add,
     Update,
+    Explain,
 }
 
 impl Command {
@@ -88,6 +94,7 @@ impl Command {
             "fetch" => Some(Command::Fetch),
             "add" => Some(Command::Add),
             "update" => Some(Command::Update),
+            "explain" => Some(Command::Explain),
             _ => None,
         }
     }
@@ -197,9 +204,10 @@ pub fn parse(
         };
         let mut value = || match inline.take() {
             Some(value) => Ok(value),
-            None => args
-                .next()
-                .map_or_else(|| Err(format!("`{name}` requires a value")), utf8),
+            None => args.next().map_or_else(
+                || Err(wrong_usage(format!("`{name}` requires a value"))),
+                utf8,
+            ),
         };
         match name {
             "-h" | "--help" => return Ok(Action::Print(HELP.to_string())),
@@ -235,15 +243,19 @@ pub fn parse(
             "--" if matches!(command, Some(Command::Run | Command::Test)) && inputs.is_empty() => {
                 omits_file = true;
             }
-            _ if name.starts_with('-') => return Err(format!("unknown option `{name}`")),
+            _ if name.starts_with('-') => {
+                return Err(wrong_usage(format!("unknown option `{name}`")));
+            }
             _ if command.is_none() => match Command::find(&arg) {
                 Some(found) => command = Some(found),
                 None if Path::new(&arg).extension().is_some() => {
-                    return Err(format!(
+                    return Err(wrong_usage(format!(
                         "no command is specified: to compile the program, use `adelie build {arg}`"
-                    ));
+                    )));
                 }
-                None => return Err(format!("unknown command `{arg}`")),
+                None => {
+                    return Err(wrong_usage(format!("unknown command `{arg}`")));
+                }
             },
             _ if matches!(command, Some(Command::Add | Command::Update)) => {
                 inputs.push(arg.clone());
@@ -253,33 +265,40 @@ pub fn parse(
             }
             _ if command == Some(Command::Test) => {
                 if filter.is_some() {
-                    return Err(format!(
+                    return Err(wrong_usage(format!(
                         "unexpected argument `{arg}`: only one filter can be specified"
-                    ));
+                    )));
                 }
                 filter = Some(arg.clone());
             }
+            _ if command == Some(Command::Explain) => {
+                return Err(wrong_usage(format!(
+                    "unexpected argument `{arg}`: only one error can be specified"
+                )));
+            }
             _ => {
-                return Err(format!(
+                return Err(wrong_usage(format!(
                     "unexpected argument `{arg}`: only the first file of the program can be specified"
-                ));
+                )));
             }
         }
         if inline.is_some() {
-            return Err(format!("`{name}` does not take a value"));
+            return Err(wrong_usage(format!("`{name}` does not take a value")));
         }
     }
 
-    let command = command.ok_or("no command is specified")?;
+    let command = command.ok_or(wrong_usage("no command is specified"))?;
     let has_output = matches!(command, Command::Build | Command::Run | Command::Doc);
     if output.is_some() && !has_output {
-        return Err("`--output` can be used only with `build`, `run` and `doc`".to_string());
+        return Err(wrong_usage(
+            "`--output` can be used only with `build`, `run` and `doc`",
+        ));
     }
     if is_check && command != Command::Fmt {
-        return Err("`--check` can be used only with `fmt`".to_string());
+        return Err(wrong_usage("`--check` can be used only with `fmt`"));
     }
     if command != Command::Build && emit.is_some() {
-        return Err("`--emit` can be used only with `build`".to_string());
+        return Err(wrong_usage("`--emit` can be used only with `build`"));
     }
     let color = color.flatten().unwrap_or_else(use_color);
     if matches!(command, Command::Add | Command::Update) {
@@ -290,7 +309,7 @@ pub fn parse(
         };
         return match command {
             Command::Update => Ok(Action::Update(options)),
-            _ if options.packages.is_empty() => Err("no package is specified".to_string()),
+            _ if options.packages.is_empty() => Err(wrong_usage("no package is specified")),
             _ => Ok(Action::Add(options)),
         };
     }
@@ -301,13 +320,24 @@ pub fn parse(
             quiet,
         }));
     }
+    if command == Command::Explain {
+        let Some(code) = inputs.pop() else {
+            return Ok(Action::Print(explain_all()));
+        };
+        let text = explain(&code).ok_or_else(|| {
+            wrong_usage(format!(
+                "there is no error `{code}`: use `adelie explain` to list all errors"
+            ))
+        })?;
+        return Ok(Action::Print(text));
+    }
     if inputs.is_empty() {
         inputs.push(find_main(color)?);
     }
     if command == Command::Fmt {
         let reads_stdin = inputs.iter().any(|input| input == STDIN);
         if reads_stdin && inputs.len() > 1 {
-            return Err("`-` cannot be used with other files".to_string());
+            return Err(wrong_usage("`-` cannot be used with other files"));
         }
         return Ok(Action::Format(FormatOptions {
             inputs: (!reads_stdin).then_some(inputs),
@@ -354,9 +384,18 @@ fn remove_verbatim_prefix(path: &str) -> &str {
     path.strip_prefix(r"\\?\").filter(is_drive).unwrap_or(path)
 }
 
+/// 使い方の誤り
+fn wrong_usage(message: impl Into<String>) -> Failure {
+    Failure::new(Code::InvalidCommand, message)
+}
+
 fn utf8(arg: OsString) -> Result<String> {
-    arg.into_string()
-        .map_err(|arg| format!("the argument is not valid UTF-8: `{}`", arg.display()))
+    arg.into_string().map_err(|arg| {
+        wrong_usage(format!(
+            "the argument is not valid UTF-8: `{}`",
+            arg.display()
+        ))
+    })
 }
 
 /// `choices`は、書き方と値の組
@@ -370,10 +409,10 @@ fn choose<T: Copy>(name: &str, value: &str, choices: &[(&str, T)]) -> Result<T> 
                 .iter()
                 .map(|(choice, _)| format!("`{choice}`"))
                 .collect::<Vec<_>>();
-            format!(
+            wrong_usage(format!(
                 "invalid value `{value}` for `{name}`: expected one of {}",
                 choices.join(", ")
-            )
+            ))
         })
 }
 
@@ -412,14 +451,14 @@ fn il_path(input: &str, output: Option<&str>, emit: Emit) -> Result<PathBuf> {
         } else {
             String::new()
         };
-        return Err(format!(
+        return Err(wrong_usage(format!(
             "the output file cannot end with `.{extension}`{hint}: `{output}`"
-        ));
+        )));
     }
     // `my.app`の`.app`のように、拡張子ではない場合もある
     let name = path
         .file_name()
-        .ok_or_else(|| format!("invalid output file `{output}`"))?;
+        .ok_or_else(|| wrong_usage(format!("invalid output file `{output}`")))?;
     Ok(path.with_file_name(format!("{}.il", name.display())))
 }
 
@@ -433,7 +472,7 @@ mod tests {
     use super::*;
 
     fn parse(args: &[&str]) -> Result<Action> {
-        let find_main = |_| Err("no file is specified".to_string());
+        let find_main = |_| Err(super::wrong_usage("no file is specified"));
         super::parse(args.iter().map(OsString::from), find_main)
     }
 
@@ -607,7 +646,8 @@ mod tests {
 
     #[test]
     fn wrong_usage() {
-        let check = |args: &[&str], expect: &str| assert_eq!(parse(args), Err(expect.to_string()));
+        let check =
+            |args: &[&str], expect: &str| assert_eq!(parse(args), Err(super::wrong_usage(expect)));
         check(&[], "no command is specified");
         check(&["-q"], "no command is specified");
         check(

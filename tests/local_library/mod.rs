@@ -84,14 +84,14 @@ fn doubles() { assert_eq!(double(2), 4); }
     succeed(&dir, &["fmt", "--check"]);
     let stdout = succeed(&dir, &["test"]);
     assert!(stdout.contains("test doubles ... ok"), "{stdout}");
-    let message = "error: `main` function not found in `lib.ad`
+    let message = "error[E0111]: `main` function not found in `lib.ad`
   = help: it is the first file of a library: use `adelie check` or `adelie test` to check it
 ";
     fail(&dir, &["run"], message);
     fail(&dir, &["build", "lib.ad"], message);
-    let message = "error: the value of the variable `x` is never used";
+    let message = "error[E0210]: the value of the variable `x` is never used";
     fail(&dir, &["check", "unused/lib.ad"], message);
-    let message = "error: `main` function not found in `other.ad`\n";
+    let message = "error[E0111]: `main` function not found in `other.ad`\n";
     let stderr = fail(&dir, &["check", "other.ad"], message);
     assert!(!stderr.contains("library"), "{stderr}");
     // `main.ad`があれば、それが最初のファイルになる
@@ -157,7 +157,7 @@ fn links_of_libraries() {
         ],
     );
     let app = dir.join("app");
-    let message = "error: file not found: `Helper.dll`
+    let message = "error[E0706]: file not found: `Helper.dll`
  --> ../a/lib.ad:2:1
 2 | extern {}
   | ^^^^^^^^

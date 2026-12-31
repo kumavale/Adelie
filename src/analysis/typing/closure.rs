@@ -3,7 +3,7 @@
 use crate::analysis::typing::call::describe_params;
 use crate::analysis::typing::infer::{infer_rettype, type_inference, type_inference_both};
 use crate::analysis::typing::typing_into;
-use crate::error::{Result, e0000, e0012};
+use crate::error::{Code, Failure, Result, mismatched_types, report_error};
 use crate::program::Program;
 use crate::program::callee::Callee;
 use crate::program::function::{Closure, Function};
@@ -54,17 +54,25 @@ pub(super) fn infer_delegate(
                 token, is_function, ..
             } = find_callable(p, callable);
             let kind = if is_function { "function" } else { "closure" };
-            e0000(
-                p.at(&token),
-                &match result {
-                    Ok(expect) => format!(
+            let failure = match result {
+                Ok(expect) => Failure::new(
+                    if expect.params.len() == params.len() {
+                        Code::MismatchedTypes
+                    } else {
+                        Code::WrongArgCount
+                    },
+                    format!(
                         "a {kind} for `{ty}` must take {}",
                         describe_params(&expect.params)
                     ),
-                    Err(None) => format!("expected `{ty}`, found a {kind}"),
-                    Err(Some(message)) => message,
-                },
-            );
+                ),
+                Err(None) => {
+                    let message = format!("expected `{ty}`, found a {kind}");
+                    Failure::new(Code::MismatchedTypes, message)
+                }
+                Err(Some(failure)) => failure,
+            };
+            failure.report(p.at(&token));
             p.has_invalid_closure.set(true);
         }
     }
@@ -134,7 +142,7 @@ pub(super) fn infer_body(p: &Program, func: &Function) -> Result<RRType> {
 }
 
 /// `ty`型のデリゲートの値を呼び出す関数。デリゲートではない場合は`Err(None)`、使えない場合はその理由を返す
-pub fn delegate_signature(p: &Program, ty: &Type) -> std::result::Result<Callee, Option<String>> {
+pub fn delegate_signature(p: &Program, ty: &Type) -> std::result::Result<Callee, Option<Failure>> {
     match ty {
         Type::Fn(_, params, rettype) => {
             return Ok(Callee::delegate(params.clone(), rettype.clone()));
@@ -154,7 +162,7 @@ pub fn delegate_signature(p: &Program, ty: &Type) -> std::result::Result<Callee,
     }
     let func = p
         .library()
-        .map_err(|message| message.to_string())?
+        .map_err(Failure::clone)?
         .delegate(ty)
         .ok_or(None)??;
     let used = func
@@ -169,9 +177,10 @@ pub fn delegate_signature(p: &Program, ty: &Type) -> std::result::Result<Callee,
             _ => None,
         });
     match used {
-        Some(used) => Err(Some(format!(
-            "`{ty}` uses {used}, which is not supported by closures yet"
-        ))),
+        Some(used) => {
+            let message = format!("`{ty}` uses {used}, which is not supported by closures yet");
+            Err(Some(Failure::new(Code::UnsupportedMember, message)))
+        }
         None => Ok(func),
     }
 }
@@ -270,19 +279,31 @@ pub(super) fn check_callable(
         && !params.iter().any(is_unknown)
         && !rettype.get_type().accepts_erased(&result.get_type())
     {
-        e0012(at, &rettype.get_type(), &result.get_type());
+        mismatched_types(at, &rettype.get_type(), &result.get_type());
     } else if params.iter().chain([&rettype]).any(is_unknown) && *is_function {
-        e0000(at, "type annotations needed for this function");
+        report_error(
+            at,
+            Code::UnknownType,
+            "type annotations needed for this function",
+        );
         at.help("write the generic arguments, such as `f::<i32>`");
     } else if params.iter().chain([&rettype]).any(is_unknown) {
-        e0000(at, "type annotations needed for this closure");
+        report_error(
+            at,
+            Code::UnknownType,
+            "type annotations needed for this closure",
+        );
         at.help(if params.iter().any(is_unknown) {
             "write the types of the parameters, such as `|x: i32| x + 1`"
         } else {
             "write the type of the result, such as `|| -> Vec<i32> { Vec::new() }`"
         });
     } else if params.iter().chain([&rettype]).any(is_nested) {
-        e0000(at, "function values with `&mut &mut` are not supported yet");
+        report_error(
+            at,
+            Code::NotSupportedYet,
+            "function values with `&mut &mut` are not supported yet",
+        );
     } else {
         return Ok(());
     }

@@ -5,7 +5,7 @@ use crate::codegen::drops::Operands;
 use crate::codegen::gen_il_operand;
 use crate::codegen::inst::{IlMethod, Inst};
 use crate::codegen::operator::new_box;
-use crate::error::{Result, e0000};
+use crate::error::{Code, Result, report_error};
 use crate::program::Program;
 use crate::program::il_types::il_type_args;
 use crate::program::types::{ArrayLen, Float, FloatLit, Numeric, RRType, Type};
@@ -27,7 +27,11 @@ pub(super) fn gen_il_integer(
     let (min, max) = numeric.range();
     if !(min..=max).contains(&num) {
         let (at, name) = (p.at(token), numeric.name());
-        e0000(at, &format!("literal out of range for `{name}`"));
+        report_error(
+            at,
+            Code::OutOfRange,
+            &format!("literal out of range for `{name}`"),
+        );
         at.help(&format!("the range of `{name}` is `{min}..<={max}`"));
     }
     // `u32`と`u64`の大きな値は、同じビットの負の数で書く
@@ -55,12 +59,16 @@ pub(super) fn gen_il_float(
         num.parse::<f64>()
     };
     let Ok(value) = value else {
-        e0000(p.at(token), "invalid float literal");
+        report_error(p.at(token), Code::InvalidLiteral, "invalid float literal");
         return Err(());
     };
     if value.is_infinite() {
         let name = if is_single { "f32" } else { "f64" };
-        e0000(p.at(token), &format!("literal out of range for `{name}`"));
+        report_error(
+            p.at(token),
+            Code::OutOfRange,
+            &format!("literal out of range for `{name}`"),
+        );
         return Err(());
     }
     p.push_il(if is_single {
@@ -161,8 +169,9 @@ pub(super) fn gen_il_repeat(
     let item_ty = ty.get_type();
     push_il_checked(p, value_token, &item_ty, &value_ty);
     if !p.is_copy(&item_ty) {
-        e0000(
+        report_error(
             p.at(value_token),
+            Code::TraitNotImplemented,
             &format!(
                 "cannot repeat a value of type `{item_ty}`, because it does not implement `Copy`"
             ),

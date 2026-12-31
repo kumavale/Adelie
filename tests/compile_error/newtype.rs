@@ -33,7 +33,7 @@ fn declarations() {
         (
             "struct A;",
             &[
-                "error[E0001]: expected `{`, found `;`",
+                "error[E0101]: expected `{`, found `;`",
                 "help: write `{ }` even if there are no fields: `struct A {}`",
             ],
         ),
@@ -47,9 +47,9 @@ fn declarations() {
         ("struct A(i32)", &["expected `;`, found `fn`"]),
         (
             "struct A(i32 i32);",
-            &["error[E0001]: expected `)`, found `i32`"],
+            &["error[E0101]: expected `)`, found `i32`"],
         ),
-        ("struct A(5);", &["error[E0002]"]),
+        ("struct A(5);", &["error[E0101]"]),
         (
             "struct A(&mut i32);",
             &["cannot store a `&mut` reference in the field `0`"],
@@ -62,11 +62,11 @@ fn declarations() {
         ),
         (
             "struct A(i32); fn A() {}",
-            &["error[E0005]: the name `A` is defined multiple times"],
+            &["error[E0204]: the name `A` is defined multiple times"],
         ),
         (
             "fn A() {} struct A(i32);",
-            &["error[E0005]: the name `A` is defined multiple times"],
+            &["error[E0204]: the name `A` is defined multiple times"],
         ),
     ];
     for (items, expect) in cases {
@@ -103,7 +103,7 @@ fn values() {
             "let M(1.0) = M(1.0);",
             &["the pattern of `let` must match all of the values, but `M(_)` is not covered"],
         ),
-        ("M(1.0).1;", &["error[E0015]: no field `1` on type `M`"]),
+        ("M(1.0).1;", &["error[E0202]: no field `1` on type `M`"]),
         ("M::new(1.0);", &["help: write its value in `( )`: `M(..)`"]),
         (
             "P(1);",
@@ -138,7 +138,7 @@ fn values() {
 #[test]
 fn visibility() {
     let items = "mod a { pub struct Id(i32); pub type Alias = Id; pub fn make() -> Id { Id(1) } struct Own(pub i32); }";
-    let private = "error[E0031]: field `0` of struct `Id` is private";
+    let private = "error[E0205]: field `0` of struct `Id` is private";
     let bodies = [
         "a::Id(1);",
         "a::Alias(1);",
@@ -152,7 +152,7 @@ fn visibility() {
     check_program(
         items,
         "a::Own(1);",
-        &["error[E0031]: struct `Own` is private"],
+        &["error[E0205]: struct `Own` is private"],
     );
 }
 

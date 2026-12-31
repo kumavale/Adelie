@@ -9,30 +9,30 @@ fn not_found() {
     check(
         "use System::Texxt::StringBuilder; fn main() {}",
         &[
-            "error[E0032]",
+            "error[E0203]",
             "could not find `Texxt` in `System`",
             "test.ad:1:5\n",
         ],
     );
     check(
         "use System::Consol; fn main() {}",
-        &["error[E0032]", "`System::Consol`"],
+        &["error[E0203]", "`System::Consol`"],
     );
     check_main(
         "System::Console::WriteLin(1);",
-        &["error[E0014]", "`WriteLin`", "`Console`"],
+        &["error[E0202]", "`WriteLin`", "`Console`"],
     );
     check_main(
         "System::Random().Nxt();",
-        &["error[E0014]", "`Nxt`", "`Random`"],
+        &["error[E0202]", "`Nxt`", "`Random`"],
     );
-    check_main("\"a\".foo();", &["error[E0014]", "`foo`", "`string`"]);
+    check_main("\"a\".foo();", &["error[E0202]", "`foo`", "`string`"]);
     check_main(
         "System::DayOfWeek::Monday.foo();",
-        &["error[E0014]", "`foo`", "`DayOfWeek`"],
+        &["error[E0202]", "`foo`", "`DayOfWeek`"],
     );
-    check_main("System::DayOfWeek::Foo;", &["error[E0007]", "`Foo`"]);
-    check_main("System::Math::Pi;", &["error[E0007]", "`Pi`"]);
+    check_main("System::DayOfWeek::Foo;", &["error[E0201]", "`Foo`"]);
+    check_main("System::Math::Pi;", &["error[E0201]", "`Pi`"]);
     check_main(
         "System::Random;",
         &["cannot use the constructor `Random` as a value"],
@@ -57,7 +57,7 @@ fn suggestion() {
     check_main(
         "let a: StringBuilder = 1;",
         &[
-            "error[E0016]",
+            "error[E0201]",
             "help: consider importing it: `use System::Text::StringBuilder;`",
         ],
     );
@@ -71,7 +71,7 @@ fn suggestion() {
 fn unsupported() {
     check(
         "use System::Span; fn main() {}",
-        &["error[E0032]", "`Span<..>` can only be stored on the stack"],
+        &["error[E0709]", "`Span<..>` can only be stored on the stack"],
     );
     check(
         "use System::*; fn f(a: Span<i32>) {} fn main() {}",
@@ -119,13 +119,13 @@ fn arguments() {
     check_main(
         "System::Random().NextDouble(1);",
         &[
-            "error[E0029]",
+            "error[E0303]",
             "takes 0 arguments but 1 argument was supplied",
         ],
     );
     check_main(
         "let n: i32 = 5; System::TimeSpan::FromTicks(n);",
-        &["error[E0012]", "test.ad:1:57\n"],
+        &["error[E0301]", "test.ad:1:57\n"],
     );
     check_main(
         "let mut v = Vec::new(); v.push(\"a\"); System::String::Concat(v); v;",
@@ -143,11 +143,11 @@ fn mutability() {
     };
     check_point(
         "let p = Point(1, 2); p.set_X(3);",
-        &["error[E0030]", "`set_X`", "`p`"],
+        &["error[E0603]", "`set_X`", "`p`"],
     );
     check_point(
         "let p = Point(1, 2); p.Offset(1, 1);",
-        &["error[E0030]", "`Offset`", "`p`"],
+        &["error[E0603]", "`Offset`", "`p`"],
     );
 }
 
@@ -165,23 +165,23 @@ fn main() {{ let mut d = DirectoryEntry(1, 2);
     };
     for stmts in ["d.Size = 9;", "d.Size += 1;"] {
         let message = "cannot assign to field `Size`, as `d.Size` is a `readonly` field";
-        check_entry(stmts, &["error[E0030]", message, "test.ad:3:1\n"]);
+        check_entry(stmts, &["error[E0603]", message, "test.ad:3:1\n"]);
     }
     check_entry(
         "let r = &mut d; r.Size = 9;",
-        &["error[E0030]", "is a `readonly` field", "test.ad:3:17\n"],
+        &["error[E0603]", "is a `readonly` field", "test.ad:3:17\n"],
     );
     check_entry(
         "std::mem::replace(&mut d.Size, 9);",
         &[
-            "error[E0030]",
+            "error[E0603]",
             "cannot borrow `d.Size` as mutable, as `d.Size` is a `readonly` field",
             "test.ad:3:19\n",
         ],
     );
     check_entry(
         "match &mut d { DirectoryEntry { Size, .. } => *Size = 9 }",
-        &["error[E0030]", "`Size` is a `&` reference"],
+        &["error[E0603]", "`Size` is a `&` reference"],
     );
 }
 
@@ -229,7 +229,7 @@ fn closure() {
     check_main("let a: i32 = || {};", &["expected `i32`, found `fn()`"]);
     check_main(
         "let f: fn() = || {}; let g: System::Threading::ThreadStart = f;",
-        &["error[E0012]", "test.ad:1:38\n"],
+        &["error[E0301]", "test.ad:1:38\n"],
     );
     check_main(
         "let f: fn() = || {}; System::Threading::Thread(f);",
@@ -238,13 +238,13 @@ fn closure() {
     check_main(
         &format!("let f: fn(System::Object, System::EventArgs) = |a, b| {{}}; {add_handler}(f);"),
         &[
-            "error[E0012]",
+            "error[E0301]",
             "help: call it in a closure, such as `|x| f(x)`",
         ],
     );
     check_main(
         "let f: System::Func<i32> = || true;",
-        &["error[E0012]", "test.ad:1:43\n"],
+        &["error[E0301]", "test.ad:1:43\n"],
     );
     check_main(
         "let f: System::Comparison<i32> = |a| a;",
@@ -259,7 +259,7 @@ fn closure() {
         "let f = || { let g = || { foo(); }; bar(); };",
         &["`foo`", "`bar`"],
     );
-    check("fn f(a) {} fn main() {}", &["error[E0001]"]);
+    check("fn f(a) {} fn main() {}", &["error[E0101]"]);
 }
 
 #[test]
@@ -302,11 +302,11 @@ fn generic_types() {
     );
     check_generic(
         "let d = Dictionary::<string, i32>(); d.Add(1, 1);",
-        &["error[E0012]", "test.ad:1:129\n"],
+        &["error[E0301]", "test.ad:1:129\n"],
     );
     check_generic(
         "let d = Dictionary::<string, i32>(); d.Foo();",
-        &["error[E0014]", "`Foo`", "`Dictionary<string, i32>`"],
+        &["error[E0202]", "`Foo`", "`Dictionary<string, i32>`"],
     );
     check_generic(
         "let a = 1; let s = HashSet(); s.Add(&a);",
@@ -354,11 +354,11 @@ fn generic_methods() {
     // 書いた型引数を表示する
     check_main(
         "System::Collections::Generic::Dictionary::<string, i32>::Nope();",
-        &["error[E0014]", "for type `Dictionary<string, i32>`"],
+        &["error[E0202]", "for type `Dictionary<string, i32>`"],
     );
     check_main(
         "Vec::<i32>::nope();",
-        &["error[E0014]", "for type `Vec<i32>`"],
+        &["error[E0202]", "for type `Vec<i32>`"],
     );
     check_main(
         "System::Activator::CreateInstance();",
@@ -397,7 +397,7 @@ fn generic_methods() {
     );
     check_main(
         "let v = Vec::<i32>::new(); v.Sort();",
-        &["error[E0030]", "`Sort`", "`v`"],
+        &["error[E0603]", "`Sort`", "`v`"],
     );
     check_main(
         "let mut v = Vec::<i32>::new(); v.Sort(1, 2);",
@@ -413,21 +413,21 @@ fn generic_methods() {
 fn cast() {
     check_main(
         "System::Random() as System::Text::StringBuilder;",
-        &["error[E0020]", "`StringBuilder`"],
+        &["error[E0308]", "`StringBuilder`"],
     );
-    check_main("\"a\" as System::Byte;", &["error[E0020]", "`u8`"]);
+    check_main("\"a\" as System::Byte;", &["error[E0308]", "`u8`"]);
     check_main(
         "let v = [1]; &v as System::Collections::Generic::IEnumerable<i32>;",
-        &["error[E0020]", "`IEnumerable<i32>`"],
+        &["error[E0308]", "`IEnumerable<i32>`"],
     );
-    check_main("\"a\" as System::IntPtr;", &["error[E0020]", "`IntPtr`"]);
+    check_main("\"a\" as System::IntPtr;", &["error[E0308]", "`IntPtr`"]);
     check_main(
         "System::DayOfWeek::Monday == System::DateTimeKind::Utc;",
-        &["error[E0012]"],
+        &["error[E0301]"],
     );
     check_main(
         "System::DayOfWeek::Monday + System::DayOfWeek::Monday;",
-        &["error[E0024]"],
+        &["error[E0307]"],
     );
 }
 
@@ -513,7 +513,7 @@ fn link() {
 fn windows_forms() {
     check(
         "use System::Windows::Forms::Form; fn main() {}",
-        &["error[E0032]", "help: Windows Forms"],
+        &["error[E0203]", "help: Windows Forms"],
     );
     check_main(
         "System::Windows::Forms::Form();",

@@ -1,6 +1,6 @@
 //! 型の名前の解決
 
-use crate::error::{Location, e0000, e0005, e0016};
+use crate::error::{Code, Location, duplicate_name, report_error, type_not_found};
 use crate::program::Program;
 use crate::program::assoc::AssocItem;
 use crate::program::class::LangType;
@@ -50,8 +50,9 @@ impl<'a> Program<'a> {
         let def = self.resolve(path, NameKind::Type);
         let check_args = |args: &[RRType]| {
             if args.iter().any(|arg| arg.get_type().is_mut_ref()) {
-                e0000(
+                report_error(
                     at,
+                    Code::InvalidMutReference,
                     &format!(
                         "cannot use a `&mut` reference as a generic argument of `{}`",
                         path.name()
@@ -66,7 +67,7 @@ impl<'a> Program<'a> {
             };
             let expect = tr.arities();
             if !expect.contains(&args.len()) {
-                return e0000(at, &wrong_arity(path.name(), &expect, args.len()));
+                return wrong_arity(path.name(), &expect, args.len()).report(at);
             }
             if let Some(implementor) = implementor {
                 ty.set_type(tr.instantiate(implementor, args));
@@ -91,7 +92,7 @@ impl<'a> Program<'a> {
                 args.resize_with(expect, || RRType::new(Type::Unknown));
             }
             if !expect.contains(&args.len()) {
-                return e0000(at, &wrong_arity(path.name(), &expect, args.len()));
+                return wrong_arity(path.name(), &expect, args.len()).report(at);
             }
         }
         let is_foreign_item = path.scope.iter().any(|name| name == FOREIGN_MODULE);
@@ -113,7 +114,7 @@ impl<'a> Program<'a> {
                     && let boxed @ Type::Dyn(_) = args[0].get_type()
                 {
                     let message = format!("a `Box` is not needed for `{boxed}`");
-                    e0000(at, &message);
+                    report_error(at, Code::OtherLanguageSyntax, &message);
                     at.help(&format!(
                         "write only `{boxed}`, because its values are already stored on the heap"
                     ));
@@ -135,7 +136,11 @@ impl<'a> Program<'a> {
                 let found = alias.instantiate(Some(&args));
                 check_args(&args);
                 if found.is_too_large() {
-                    return e0000(at, &format!("the type `{}` is too large", path.name()));
+                    return report_error(
+                        at,
+                        Code::LimitExceeded,
+                        &format!("the type `{}` is too large", path.name()),
+                    );
                 }
                 ty.set_type(if is_foreign_item {
                     found.into_foreign_arg()
@@ -154,14 +159,19 @@ impl<'a> Program<'a> {
                 self.check_foreign_args(at, &ty.get_type());
             }
             Ok(Def::Trait(tr)) => {
-                e0000(at, &format!("expected type, found trait `{}`", tr.name));
+                report_error(
+                    at,
+                    Code::WrongKindOfName,
+                    &format!("expected type, found trait `{}`", tr.name),
+                );
                 at.help(&format!(
                     "use a generic parameter with a bound, such as `fn f<T: {0}>(x: T)`, or write `dyn {0}` for values whose types are decided at runtime",
                     tr.name
                 ));
             }
-            Ok(_) => e0000(
+            Ok(_) => report_error(
                 at,
+                Code::WrongKindOfName,
                 &format!("expected type, found module `{}`", path.segments.join("::")),
             ),
             // 名前がない場合は、構文エラーを報告している
@@ -175,7 +185,7 @@ impl<'a> Program<'a> {
                     ) => {}
             Err(e) => e.report(
                 at,
-                |at, _| e0016(at, path.name()),
+                |at, _| type_not_found(at, path.name()),
                 || {
                     // `E::A { .. }`のような`enum`の値のこともある
                     let usage = if *is_inferred {
@@ -198,8 +208,9 @@ impl<'a> Program<'a> {
     ) -> Option<Rc<TraitDef<'a>>> {
         match def {
             Ok(Def::Trait(tr)) => return Some(tr),
-            Ok(def) => e0000(
+            Ok(def) => report_error(
                 at,
+                Code::WrongKindOfName,
                 &format!(
                     "expected a trait, found {} `{}`",
                     def.kind_name(),
@@ -211,7 +222,7 @@ impl<'a> Program<'a> {
                 let message = format!("cannot find the trait `{}` in this scope", path.name());
                 e.report(
                     at,
-                    |at, _| e0000(at, &message),
+                    |at, _| report_error(at, Code::NameNotFound, &message),
                     || self.suggest_name(path, NameUse::Trait),
                 );
                 if let Some(name) = path.name().strip_suffix("Assign")
@@ -247,7 +258,7 @@ impl<'a> Program<'a> {
                 "the generic parameter `{}` of `dyn {}` must be written, because it is based on `Self` by default",
                 param.name, tr.name
             );
-            e0000(at, &message);
+            report_error(at, Code::InvalidDyn, &message);
             return None;
         }
         let Type::Trait(path, name, mut args) = tr.instantiate(&RRType::new(Type::Unknown), args)
@@ -261,7 +272,7 @@ impl<'a> Program<'a> {
                     "the associated type `{}` of `dyn {}` is not specified",
                     expect.name, tr.name
                 );
-                e0000(at, &message);
+                report_error(at, Code::InvalidDyn, &message);
                 at.help(&format!(
                     "write it after the name, such as `dyn {}<{} = i32>`",
                     tr.name, expect.name
@@ -293,7 +304,7 @@ impl<'a> Program<'a> {
             let message = format!(
                 "cannot use a reference as a generic argument of `{name}`, because it is a .NET type"
             );
-            return e0000(at, &message);
+            return report_error(at, Code::InvalidGenericArg, &message);
         }
         for ty in ty.contents() {
             self.check_foreign_args(at, &ty.get_type());
@@ -305,8 +316,9 @@ impl<'a> Program<'a> {
         if matches!(ty, Type::Owned(_) | Type::Unknown | Type::RRIdent(_)) {
             return;
         }
-        e0000(
+        report_error(
             at,
+            Code::InvalidShared,
             &format!(
                 "`{ty}` cannot be used in `Shared`, because it is not a .NET class that implements `IDisposable`"
             ),
@@ -321,18 +333,20 @@ impl<'a> Program<'a> {
         for (i, item) in assoc.iter().enumerate() {
             let at = self.at(item.token);
             if !tr.has_assoc(&item.name) {
-                e0000(
+                report_error(
                     at,
+                    Code::WrongTraitItem,
                     &format!(
                         "`{}` is not an associated type of the trait `{}`",
                         item.name, tr.name
                     ),
                 );
             } else if assoc[..i].iter().any(|other| other.name == item.name) {
-                e0005(at, &item.name);
+                duplicate_name(at, &item.name);
             } else if item.ty.get_type().is_mut_ref() {
-                e0000(
+                report_error(
                     at,
+                    Code::InvalidMutReference,
                     &format!(
                         "cannot use a `&mut` reference as the associated type `{}`",
                         item.name

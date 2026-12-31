@@ -45,7 +45,9 @@
 //! ```
 
 use crate::dotnet::assembly::{assembly_name, is_std_name, is_valid_assembly_name};
-use crate::error::{Location, e0000, e0001, e0005, e0008};
+use crate::error::{
+    Code, Location, duplicate_name, expected_comma_or, expected_token, report_error,
+};
 use crate::network::is_network_path;
 use crate::program::class::{Class, ClassKind, EnumDef, Variant};
 use crate::program::dll::{Dll, DllOrigin};
@@ -139,7 +141,7 @@ impl<'a> Parser<'a> {
                     if !self.eat(TokenKind::Comma)
                         && !self.check(TokenKind::CloseDelim(Delimiter::Brace))
                     {
-                        e0008(self.here(), TokenKind::CloseDelim(Delimiter::Brace));
+                        expected_comma_or(self.here(), TokenKind::CloseDelim(Delimiter::Brace));
                         self.close_delimiter(Delimiter::Brace);
                         break;
                     }
@@ -166,8 +168,9 @@ impl<'a> Parser<'a> {
         };
         if matches!(name.as_str(), "crate" | "self" | "super") {
             let path = segments.join("::");
-            e0000(
+            report_error(
                 self.at(begin..self.idx),
+                Code::UnresolvedPath,
                 &format!("`{path}` must be imported with a name: `use {path} as name;`"),
             );
             return;
@@ -201,18 +204,30 @@ impl<'a> Parser<'a> {
             .and_then(|attr| attr.find_value("name"))
             .filter(|name| name.ends_with(".dll"));
         match reference {
-            None => e0000(at, "specify the `.dll` file"),
+            None => report_error(at, Code::InvalidAssembly, "specify the `.dll` file"),
             Some(name) if is_network_path(name) => {
-                e0000(at, &format!("`{name}` is a file on the network"));
+                report_error(
+                    at,
+                    Code::InvalidAssembly,
+                    &format!("`{name}` is a file on the network"),
+                );
                 at.help("copy it next to the source file, and specify the relative path");
                 reference = None;
             }
             Some(name) if !is_valid_assembly_name(assembly_name(name)) => {
-                e0000(at, &format!("invalid file name: `{name}`"));
+                report_error(
+                    at,
+                    Code::InvalidAssembly,
+                    &format!("invalid file name: `{name}`"),
+                );
                 reference = None;
             }
             Some(name) if is_std_name(assembly_name(name)) => {
-                e0000(at, &format!("the name of `{name}` is used by the compiler"));
+                report_error(
+                    at,
+                    Code::InvalidAssembly,
+                    &format!("the name of `{name}` is used by the compiler"),
+                );
                 reference = None;
             }
             Some(_) => (),
@@ -220,7 +235,11 @@ impl<'a> Parser<'a> {
         let token = attr.and_then(|attr| attr.find_value("publickeytoken"));
         let public_key_token = token.and_then(parse_public_key_token);
         if let Some(token) = token.filter(|_| public_key_token.is_none()) {
-            e0000(at, &format!("invalid `publickeytoken`: `{token}`"));
+            report_error(
+                at,
+                Code::InvalidAttribute,
+                &format!("invalid `publickeytoken`: `{token}`"),
+            );
             at.help("write 16 hexadecimal digits, such as `B0 3F 5F 7F 11 D5 0A 3A`");
         }
         let link = reference.map(|name| name.to_string());
@@ -248,8 +267,9 @@ impl<'a> Parser<'a> {
         items.retain(|item| {
             let is_supported = !matches!(item.kind, ItemKind::ForeignMod(_) | ItemKind::Trait(_));
             if !is_supported {
-                e0000(
+                report_error(
                     Location::new(&self.errors, &item.token[..1]),
+                    Code::InvalidExtern,
                     "not supported in `extern` blocks",
                 );
             }
@@ -280,7 +300,7 @@ impl<'a> Parser<'a> {
             // .NETでは、`&mut T`を変数や引数以外に入れることができない
             let at = self.at(begin..self.idx);
             let message = format!("cannot store a `&mut` reference in the field `{name}`");
-            e0000(at, &message);
+            report_error(at, Code::InvalidMutReference, &message);
             at.help(MUT_REF_USAGE);
         }
         Some(ty)
@@ -298,7 +318,7 @@ impl<'a> Parser<'a> {
                     break;
                 }
                 if fields.iter().any(|field| field.borrow().name == name) {
-                    e0005(self.prev(), &name);
+                    duplicate_name(self.prev(), &name);
                 }
                 self.expect(TokenKind::Colon);
                 name
@@ -317,7 +337,7 @@ impl<'a> Parser<'a> {
                 false,
             ))));
             if !self.eat(TokenKind::Comma) && !self.check(TokenKind::CloseDelim(delimiter)) {
-                e0001(self.here(), TokenKind::CloseDelim(delimiter));
+                expected_token(self.here(), TokenKind::CloseDelim(delimiter));
                 self.close_delimiter(delimiter);
                 break;
             }
@@ -355,13 +375,14 @@ impl<'a> Parser<'a> {
                 break;
             }
             if is_default && let Some(default) = ed.default.replace(ident.clone()) {
-                e0000(
+                report_error(
                     self.at(attr_idx..self.idx),
+                    Code::InvalidAttribute,
                     &format!("`{default}` is already the default value of `{}`", ed.name),
                 );
             }
             if ed.fields.iter().any(|field| field.name == ident) {
-                e0005(self.prev(), &ident);
+                duplicate_name(self.prev(), &ident);
             }
 
             let delimiter = [Delimiter::Parenthesis, Delimiter::Brace]
@@ -382,8 +403,9 @@ impl<'a> Parser<'a> {
                 None
             };
             if is_default && delimiter.is_some() {
-                e0000(
+                report_error(
                     self.at(attr_idx..self.idx),
+                    Code::InvalidAttribute,
                     "`#[default]` can be used only for a value without fields",
                 );
                 self.at(attr_idx..self.idx).help(&format!(
@@ -427,11 +449,15 @@ impl<'a> Parser<'a> {
                     if let Some(number) = number.filter(|n| i32::try_from(*n).is_ok()) {
                         value = number;
                     } else {
-                        e0000(self.at(begin..self.idx), "literal out of range for `i32`");
+                        report_error(
+                            self.at(begin..self.idx),
+                            Code::OutOfRange,
+                            "literal out of range for `i32`",
+                        );
                     }
                 } else {
                     let message = format!("expected an integer, found `{}`", self.token_kind());
-                    e0000(self.here(), &message);
+                    report_error(self.here(), Code::UnexpectedToken, &message);
                     self.close_delimiter(Delimiter::Brace);
                     break;
                 }
@@ -441,7 +467,7 @@ impl<'a> Parser<'a> {
                 let message = format!(
                     "enum discriminant overflowed: the value of `{ident}` does not fit in `i32`"
                 );
-                e0000(self.prev(), &message);
+                report_error(self.prev(), Code::OutOfRange, &message);
             } else if let Some(other) = ed.fields.iter().find(|field| field.value == value)
                 && !self.is_foreign
             {
@@ -449,13 +475,13 @@ impl<'a> Parser<'a> {
                     "the number of `{ident}` is `{value}`, which is already used by `{}`",
                     other.name
                 );
-                e0000(self.prev(), &message);
+                report_error(self.prev(), Code::DuplicateName, &message);
             }
             ed.fields.push(EnumObject::new(ident, value));
             value += 1;
 
             if !self.eat(TokenKind::Comma) && !self.check(TokenKind::CloseDelim(Delimiter::Brace)) {
-                e0008(self.here(), TokenKind::CloseDelim(Delimiter::Brace));
+                expected_comma_or(self.here(), TokenKind::CloseDelim(Delimiter::Brace));
             }
         }
         self.type_params.clear();
@@ -464,13 +490,15 @@ impl<'a> Parser<'a> {
             return ItemKind::Enum(ed);
         }
         if self.is_foreign {
-            e0000(
+            report_error(
                 self.at(name_idx..=name_idx),
+                Code::InvalidFieldDeclaration,
                 "the values of a .NET enum cannot have fields",
             );
         } else if let Some(idx) = explicit {
-            e0000(
+            report_error(
                 self.at(idx..=idx + 1),
+                Code::InvalidFieldDeclaration,
                 "a number cannot be specified for the values of an enum with fields",
             );
         }
@@ -482,8 +510,9 @@ impl<'a> Parser<'a> {
 
     pub(super) fn parse_item_class(&mut self, kind: ClassKind) -> Class<'a> {
         if !self.is_foreign && matches!(kind, ClassKind::Class | ClassKind::NestedClass { .. }) {
-            e0000(
+            report_error(
                 self.at(self.idx - 1..=self.idx),
+                Code::InvalidExtern,
                 "`class` must be inside an extern block",
             );
         }
@@ -516,7 +545,11 @@ impl<'a> Parser<'a> {
                 cl.base = base;
             } else {
                 let at = self.at(begin..self.idx);
-                e0000(at, "a struct cannot inherit from another type");
+                report_error(
+                    at,
+                    Code::OtherLanguageSyntax,
+                    "a struct cannot inherit from another type",
+                );
                 at.help("add a field of the type, or use a trait");
             }
         }
@@ -524,7 +557,7 @@ impl<'a> Parser<'a> {
         let has_names = !self.eat(TokenKind::OpenDelim(Delimiter::Parenthesis));
         if self.check(TokenKind::Semi) {
             let at = self.here();
-            e0001(at, TokenKind::OpenDelim(Delimiter::Brace));
+            expected_token(at, TokenKind::OpenDelim(Delimiter::Brace));
             at.help(&format!(
                 "write `{{ }}` even if there are no fields: `struct {} {{}}`",
                 cl.name
@@ -551,7 +584,7 @@ impl<'a> Parser<'a> {
                 if !class.name.is_empty()
                     && cl.nested_class.iter().any(|other| other.name == class.name)
                 {
-                    e0005(self.at(name_idx..=name_idx), &class.name);
+                    duplicate_name(self.at(name_idx..=name_idx), &class.name);
                 }
                 cl.nested_class.push(class);
                 self.eat(TokenKind::Comma);
@@ -574,7 +607,7 @@ impl<'a> Parser<'a> {
                 let ty = self.parse_field_type(&ident);
 
                 if cl.field.contains(&ident) {
-                    e0005(self.prev(), &ident);
+                    duplicate_name(self.prev(), &ident);
                 }
                 if let Some(ty) = ty {
                     let mut obj = Object::new(
@@ -590,7 +623,7 @@ impl<'a> Parser<'a> {
                 if !self.eat(TokenKind::Comma)
                     && !self.check(TokenKind::CloseDelim(Delimiter::Brace))
                 {
-                    e0008(self.here(), TokenKind::CloseDelim(Delimiter::Brace));
+                    expected_comma_or(self.here(), TokenKind::CloseDelim(Delimiter::Brace));
                 }
             }
         }
@@ -612,7 +645,11 @@ impl<'a> Parser<'a> {
                 && self.tokens[self.idx + 1].kind == TokenKind::Colon
             {
                 let at = self.at(self.idx..self.idx + 2);
-                e0000(at, "a field in `( )` cannot have a name");
+                report_error(
+                    at,
+                    Code::InvalidFieldDeclaration,
+                    "a field in `( )` cannot have a name",
+                );
                 at.help(&format!(
                     "write the fields in `{{ }}` instead: `struct {} {{ {}: .. }}`",
                     cl.name,
@@ -631,7 +668,7 @@ impl<'a> Parser<'a> {
             };
             fields.push((vis, ty, &self.tokens[begin..self.idx]));
             if !self.eat(TokenKind::Comma) && !self.check(TokenKind::CloseDelim(delimiter)) {
-                e0001(self.here(), TokenKind::CloseDelim(delimiter));
+                expected_token(self.here(), TokenKind::CloseDelim(delimiter));
                 self.close_delimiter(delimiter);
                 break;
             }
@@ -639,16 +676,21 @@ impl<'a> Parser<'a> {
         let end = self.idx;
         if !self.eat(TokenKind::Semi) {
             // 次の要素の始まりを読み飛ばさない
-            e0001(self.here(), TokenKind::Semi);
+            expected_token(self.here(), TokenKind::Semi);
         }
         let at = self.at(open..end);
         if self.is_foreign {
-            e0000(at, "the fields of a .NET struct must have names");
+            report_error(
+                at,
+                Code::InvalidFieldDeclaration,
+                "the fields of a .NET struct must have names",
+            );
             return;
         }
         if fields.len() != 1 {
-            e0000(
+            report_error(
                 at,
+                Code::InvalidFieldDeclaration,
                 "the names of the fields can be omitted only if the struct has exactly one field",
             );
             at.help(&if fields.is_empty() {

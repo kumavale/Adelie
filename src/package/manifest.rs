@@ -1,7 +1,7 @@
 //! `adelie.toml`の読み込み
 
 use crate::dotnet::write_if_changed;
-use crate::error::{Errors, Location, e0000};
+use crate::error::{Code, Errors, Failure, Location, report_error};
 use crate::network::check_links;
 use crate::package::is_valid_name;
 use crate::package::toml::{self, InlineTable, Table, Value, Word};
@@ -50,13 +50,13 @@ pub struct Manifest {
 impl Manifest {
     /// `file`と同じディレクトリにある`adelie.toml`。ない場合は`None`。
     /// 誤りがある場合は、`errors`に報告して、`None`を返す
-    pub fn find(file: &str, errors: &RefCell<Errors>) -> Result<Option<Self>, String> {
+    pub fn find(file: &str, errors: &RefCell<Errors>) -> Result<Option<Self>, Failure> {
         let dir = parent_dir(file).to_string();
         let path = format!("{dir}{MANIFEST}");
         let text = match read_text(&path) {
             Ok(text) => text,
             Err(e) if e.kind() == ErrorKind::NotFound => return Ok(None),
-            Err(e) => return Err(format!("{path}: {e}")),
+            Err(e) => return Err(Failure::file(&path, &e)),
         };
         let file = Rc::new(SourceFile { path, text });
         Ok(Self::parse(dir, &file, errors).ok())
@@ -90,7 +90,11 @@ impl Manifest {
                 "dependencies" if !table.is_array => manifest.read_dependencies(table, errors),
                 name => {
                     let at = at(&table.name, errors);
-                    e0000(at, &format!("unknown table `{name}`"));
+                    report_error(
+                        at,
+                        Code::InvalidManifest,
+                        &format!("unknown table `{name}`"),
+                    );
                     at.help("write `[package]` or `[dependencies]`");
                 }
             }
@@ -109,14 +113,22 @@ impl Manifest {
                     // `adelie.toml`は、最初のファイルと同じディレクトリにあるものだけを使う
                     if main.text.is_empty() || main.text.contains(['/', '\\', ':']) {
                         let at = at(main, errors);
-                        e0000(at, "`main` must be the name of a file");
+                        report_error(
+                            at,
+                            Code::InvalidManifest,
+                            "`main` must be the name of a file",
+                        );
                         at.help(&format!("it is in the same directory as `{MANIFEST}`"));
                     }
                     self.main = Some(main.text.clone());
                 }
-                ("main", _) => e0000(key_at, "expected a string"),
+                ("main", _) => report_error(key_at, Code::InvalidManifest, "expected a string"),
                 (name, _) => {
-                    e0000(key_at, &format!("unknown name `{name}` in `[package]`"));
+                    report_error(
+                        key_at,
+                        Code::InvalidManifest,
+                        &format!("unknown name `{name}` in `[package]`"),
+                    );
                     key_at.help("only `main` can be specified");
                 }
             }
@@ -127,7 +139,11 @@ impl Manifest {
         for (name, value) in &table.pairs {
             let name_at = at(name, errors);
             if !is_valid_name(&name.text) {
-                e0000(name_at, &format!("invalid package name `{}`", name.text));
+                report_error(
+                    name_at,
+                    Code::InvalidManifest,
+                    &format!("invalid package name `{}`", name.text),
+                );
                 continue;
             }
             // NuGetは、名前の大文字と小文字を区別しない
@@ -136,8 +152,9 @@ impl Manifest {
             let mut others = packages.chain(self.libraries.iter().map(|library| &library.name));
             if let Some(other) = others.find(is_same) {
                 let other = &other.text;
-                e0000(
+                report_error(
                     name_at,
+                    Code::InvalidManifest,
                     &format!("`{}` is the same package as `{other}`", name.text),
                 );
                 continue;
@@ -150,14 +167,22 @@ impl Manifest {
                     continue;
                 }
                 Value::Array(_) => {
-                    e0000(name_at, "the version of the package must be a string");
+                    report_error(
+                        name_at,
+                        Code::InvalidManifest,
+                        "the version of the package must be a string",
+                    );
                     name_at.help(&format!("write it as `\"{}\" = \"1.0.0\"`", name.text));
                     continue;
                 }
             };
             if normalize_version(&version.text).is_none() {
                 let at = at(version, errors);
-                e0000(at, &format!("invalid version `{}`", version.text));
+                report_error(
+                    at,
+                    Code::InvalidManifest,
+                    &format!("invalid version `{}`", version.text),
+                );
                 at.help("write the exact version, such as `1.2.3`");
                 continue;
             }
@@ -177,7 +202,7 @@ impl Manifest {
     }
 
     /// 変更した内容を書き込む
-    pub fn save(&self) -> Result<(), String> {
+    pub fn save(&self) -> Result<(), Failure> {
         write_if_changed(Path::new(&self.file.path), self.file.text.as_bytes())
     }
 
@@ -217,12 +242,20 @@ fn read_library(
             continue;
         }
         let key_at = at(key, errors);
-        e0000(key_at, &format!("unknown name `{}` of a library", key.text));
+        report_error(
+            key_at,
+            Code::InvalidManifest,
+            &format!("unknown name `{}` of a library", key.text),
+        );
         key_at.help("only `path` can be specified");
         return None;
     }
     let Some(path) = path else {
-        e0000(name_at, "specify the directory of the library");
+        report_error(
+            name_at,
+            Code::InvalidManifest,
+            "specify the directory of the library",
+        );
         name_at.help(&format!(
             "write it as `\"{}\" = {{ path = \"../directory\" }}`",
             name.text
@@ -232,8 +265,9 @@ fn read_library(
     // Windowsでは、`C:a`や`\\server\share`のように、`:`と`\`に特別な意味がある
     if path.text.is_empty() || path.text.starts_with('/') || path.text.contains(['\\', ':']) {
         let at = at(path, errors);
-        e0000(
+        report_error(
             at,
+            Code::InvalidManifest,
             &format!("`{}` cannot be used as the path of a library", path.text),
         );
         at.help("write a relative path separated by `/`, such as `../my_utils`");
@@ -260,7 +294,7 @@ fn read_library(
             });
         }
     };
-    e0000(name_at, &message);
+    report_error(name_at, Code::InvalidManifest, &message);
     let example = if example.split('.').all(is_identifier) {
         example
     } else {

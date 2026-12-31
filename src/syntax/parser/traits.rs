@@ -15,7 +15,7 @@
 //!   | `type` IDENTIFIER `=` Type `;`
 //! ```
 
-use crate::error::{Location, e0000, e0001, e0005};
+use crate::error::{Code, Location, duplicate_name, expected_token, report_error};
 use crate::program::assoc::{AssocItem, assoc_name, is_assoc_name};
 use crate::program::class::{Impl, ImplKind};
 use crate::program::namespace::Visibility;
@@ -123,14 +123,16 @@ impl<'a> Parser<'a> {
             }
             let at = self.idx - 1;
             if params.iter().any(|param| param.name == name) {
-                e0000(
+                report_error(
                     self.prev(),
+                    Code::DuplicateName,
                     &format!("the name `{name}` is already used for a generic parameter"),
                 );
             }
             if self.check(TokenKind::Colon) {
-                e0000(
+                report_error(
                     self.here(),
+                    Code::NotSupportedYet,
                     "bounds of the generic parameters of a trait are not supported yet",
                 );
                 self.here().help(&format!(
@@ -148,8 +150,9 @@ impl<'a> Parser<'a> {
             let types = self.named_types.split_off(first_type);
             self.default_types.extend(types);
             if default.is_none() && params.iter().any(|param| param.default.is_some()) {
-                e0000(
+                report_error(
                     self.at(at..=at),
+                    Code::InvalidParam,
                     "generic parameters with a default type must come after the others",
                 );
             }
@@ -161,7 +164,7 @@ impl<'a> Parser<'a> {
             });
             params.push(TraitParam { name, default });
             if !self.eat(TokenKind::Comma) && !self.check(TokenKind::Gt) {
-                e0001(self.here(), TokenKind::Gt);
+                expected_token(self.here(), TokenKind::Gt);
                 self.skip_to_gt();
                 break;
             }
@@ -184,8 +187,9 @@ impl<'a> Parser<'a> {
         implementor.set_same(&self_ty);
         let token = &self.tokens[begin..self.idx];
         if self.is_foreign {
-            e0000(
+            report_error(
                 self.at(begin..self.idx),
+                Code::InvalidExtern,
                 "an implementation of a trait is not supported in `extern` blocks",
             );
         }
@@ -278,8 +282,9 @@ impl<'a> Parser<'a> {
             let begin = self.idx;
             let vis = self.parse_visibility();
             if self.idx != begin && kind != ImplKind::Inherent {
-                e0000(
+                report_error(
                     self.at(begin..self.idx),
+                    Code::MisplacedItem,
                     "`pub` is not permitted on the functions of a trait, because they are as visible as the trait",
                 );
             }
@@ -304,7 +309,7 @@ impl<'a> Parser<'a> {
                     .find(&func.name)
                     .is_some()
             {
-                e0005(Location::new(&self.errors, func.token), &func.name);
+                duplicate_name(Location::new(&self.errors, func.token), &func.name);
             }
             self.current_impl
                 .as_mut()
@@ -377,8 +382,9 @@ impl<'a> Parser<'a> {
         let kind = self.current_impl.as_ref().unwrap().kind;
         let ty = match kind {
             ImplKind::Inherent => {
-                e0000(
+                report_error(
                     at,
+                    Code::MisplacedItem,
                     "associated types can be written only in a trait and its implementations",
                 );
                 None
@@ -389,11 +395,16 @@ impl<'a> Parser<'a> {
             }
             ImplKind::TraitDef => {
                 if self.check(TokenKind::Colon) {
-                    e0000(at, "bounds of associated types are not supported yet");
+                    report_error(
+                        at,
+                        Code::NotSupportedYet,
+                        "bounds of associated types are not supported yet",
+                    );
                     at.help(&format!("write it on the functions that need it, such as `where Self::{name}: Display`"));
                 } else if self.check(TokenKind::Assign) {
-                    e0000(
+                    report_error(
                         at,
+                        Code::NotSupportedYet,
                         "default types of associated types are not supported yet",
                     );
                 } else if self
@@ -404,7 +415,7 @@ impl<'a> Parser<'a> {
                     .iter()
                     .any(|item| item.name == name)
                 {
-                    e0005(at, &name);
+                    duplicate_name(at, &name);
                 }
                 // トレイトの関数は、`Self`の次の型引数として受け取る
                 let param = TypeParam {
@@ -435,7 +446,7 @@ impl<'a> Parser<'a> {
             self.bump();
         }
         if !self.eat(TokenKind::Semi) {
-            e0001(self.here(), TokenKind::Semi);
+            expected_token(self.here(), TokenKind::Semi);
         }
     }
 
@@ -510,8 +521,9 @@ impl<'a> Parser<'a> {
         let mut is_extension = extends.is_some() || extends_elements;
         if let Some(ty) = &extends {
             if !is_std(&self.current_mod) {
-                e0000(
+                report_error(
                     self.here(),
+                    Code::CannotImplement,
                     &format!("cannot write `impl` for `{ty}`, which is a primitive type"),
                 );
             }
@@ -549,7 +561,11 @@ impl<'a> Parser<'a> {
             } else {
                 ", which is a built-in type"
             };
-            e0000(at, &format!("cannot write `impl` for `{name}`{reason}"));
+            report_error(
+                at,
+                Code::CannotImplement,
+                &format!("cannot write `impl` for `{name}`{reason}"),
+            );
             at.help(if is_dyn {
                 "write the functions in the trait instead"
             } else {

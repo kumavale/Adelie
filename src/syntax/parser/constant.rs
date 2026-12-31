@@ -7,7 +7,7 @@
 //!     Expression
 //! ```
 
-use crate::error::{Location, e0000, e0001};
+use crate::error::{Code, Location, expected_token, report_error};
 use crate::program::class::ImplKind;
 use crate::program::function::Function;
 use crate::program::types::{ArrayLen, MAX_ARRAY_LEN, Numeric, RRType, Type};
@@ -53,7 +53,11 @@ impl<'a> Parser<'a> {
         }
         self.bump();
         if self.check(TokenKind::Keyword(Keyword::Fn)) {
-            e0000(self.prev(), "`const fn` is not supported");
+            report_error(
+                self.prev(),
+                Code::OtherLanguageSyntax,
+                "`const fn` is not supported",
+            );
             self.prev()
                 .help("remove `const`: a constant cannot call functions");
             return false;
@@ -68,8 +72,9 @@ impl<'a> Parser<'a> {
         let token = &self.tokens[begin..=begin];
         if !name.is_empty() && !is_constant_name(&name) {
             let at = Location::new(&self.errors, token);
-            e0000(
+            report_error(
                 at,
+                Code::InvalidConstantName,
                 &format!("the name of the constant `{name}` must be in uppercase"),
             );
             let upper = to_constant_name(&name);
@@ -80,14 +85,18 @@ impl<'a> Parser<'a> {
         let ty = if self.eat(TokenKind::Colon) {
             self.isolated(Self::any_type)
         } else {
-            e0000(self.here(), "the type of the constant is missing");
+            report_error(
+                self.here(),
+                Code::UnexpectedToken,
+                "the type of the constant is missing",
+            );
             self.here()
                 .help("write the type after the name: `const MAX: i32 = 100;`");
             None
         };
         let ty = ty.unwrap_or_else(|| RRType::new(Type::Unknown));
         if !self.eat(TokenKind::Assign) {
-            e0001(self.here(), TokenKind::Assign);
+            expected_token(self.here(), TokenKind::Assign);
             self.skip_until(self.idx, |kind| *kind == TokenKind::Semi);
             self.eat(TokenKind::Semi);
             return Function::new(&name, self.current_mod.clone(), false);
@@ -95,7 +104,7 @@ impl<'a> Parser<'a> {
         let err_count = self.errors.borrow().err_count();
         let func = self.parse_constant(&name, ty, token);
         if !self.eat(TokenKind::Semi) && self.errors.borrow().err_count() == err_count {
-            e0001(self.here(), TokenKind::Semi);
+            expected_token(self.here(), TokenKind::Semi);
             self.skip_until(self.idx, |kind| *kind == TokenKind::Semi);
             self.eat(TokenKind::Semi);
         }
@@ -115,7 +124,7 @@ impl<'a> Parser<'a> {
             None
         };
         if let Some(message) = message {
-            e0000(self.prev(), message);
+            report_error(self.prev(), Code::NotSupportedYet, message);
             self.prev().help("declare it outside");
         }
         self.parse_item_const()
@@ -155,8 +164,9 @@ impl<'a> Parser<'a> {
                 .ok()
                 .filter(|len| *len <= MAX_ARRAY_LEN);
             if len.is_none() {
-                e0000(
+                report_error(
                     self.here(),
+                    Code::LimitExceeded,
                     &format!("the length of an array must be at most {MAX_ARRAY_LEN}"),
                 );
             }
@@ -167,7 +177,11 @@ impl<'a> Parser<'a> {
         let len = ArrayLen::default();
         let begin = self.idx;
         if self.eat(close.clone()) {
-            e0000(self.prev(), "the length of the array is missing");
+            report_error(
+                self.prev(),
+                Code::UnexpectedToken,
+                "the length of the array is missing",
+            );
             self.prev().help("write it after `;`: `[i32; 3]`");
             return len;
         }
@@ -176,7 +190,7 @@ impl<'a> Parser<'a> {
         func.token = &self.tokens[begin..self.idx.max(begin + 1)];
         self.array_lens.push((len.clone(), Rc::new(func)));
         if !self.eat(close.clone()) {
-            e0001(self.here(), close);
+            expected_token(self.here(), close);
             self.close_delimiter(Delimiter::Bracket);
         }
         len

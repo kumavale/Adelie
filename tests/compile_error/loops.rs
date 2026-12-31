@@ -98,7 +98,7 @@ fn values() {
     // ラベルと同じ名前の変数がある場合は、値になる
     check_main(
         "'a: loop { let a = 1; let x: string = loop { break a; }; x; }",
-        &["error[E0012]: expected `string`, found `{integer}`"],
+        &["error[E0301]: expected `string`, found `{integer}`"],
     );
 }
 
@@ -122,13 +122,13 @@ fn value_types() {
     check_main(
         "let x = loop { if true { break 1; } break \n\"a\"; }; x;",
         &[
-            "error[E0012]: expected `{integer}`, found `string`",
+            "error[E0301]: expected `{integer}`, found `string`",
             "test.ad:2:1\n",
         ],
     );
     check_main(
         "let x: i32 = loop { break; }; x;",
-        &["error[E0012]: expected `i32`, found `()`"],
+        &["error[E0301]: expected `i32`, found `()`"],
     );
     check_main(
         "let s = Vec::from([1]); let t = loop { if true { break s; } }; t.len(); \ns.len();",
@@ -145,19 +145,19 @@ fn flow() {
     // `continue`した場合は、代入されないまま条件に戻る
     check_main(
         "let mut i = 0; let x: i32; while i < 3 { i += 1; if i == 1 { continue; } x = i; break; } println!(x);",
-        &["error[E0027]", "`x`"],
+        &["error[E0604]", "`x`"],
     );
     check_main(
         "let x: i32; loop { x = 1; continue; }",
-        &["error[E0028]", "`x`"],
+        &["error[E0603]", "`x`"],
     );
     check_main(
         "let x: i32; 'a: loop { loop { x = 1; continue 'a; } }",
-        &["error[E0028]", "`x`"],
+        &["error[E0603]", "`x`"],
     );
     check_main(
         "let c = true; let x: i32; 'a: loop { loop { if c { break 'a; } break; } x = 1; break; } println!(x);",
-        &["error[E0027]", "`x`"],
+        &["error[E0604]", "`x`"],
     );
     check(
         "struct A { x: i32 } fn take(a: A) {} fn main() { let a = A { x: 1 }; let mut i = 0; while i < 2 { i += 1; if i == 1 { take(\na); continue; } } }",
@@ -174,7 +174,7 @@ fn types() {
     // 外側のループを抜けるだけなので、内側の`loop`は値を返す場所にも書ける
     check(
         "fn f() -> i32 { 'a: loop { loop { break 'a; } } } fn main() {}",
-        &["error[E0012]"],
+        &["error[E0301]"],
     );
 }
 
@@ -187,5 +187,5 @@ fn nested_loops() {
         begin.collect::<String>(),
         "}".repeat(100),
     );
-    check(&source, &["error[E0027]", "due to 1 previous error"]);
+    check(&source, &["error[E0604]", "due to 1 previous error"]);
 }

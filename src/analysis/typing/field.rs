@@ -5,7 +5,10 @@ use crate::analysis::typing::infer::{check_known, type_inference, type_inference
 use crate::analysis::typing::method::typing_receiver;
 use crate::analysis::typing::pattern::{check_delimiter, report_field_count};
 use crate::analysis::typing::{typing, typing_into};
-use crate::error::{Location, Result, e0000, e0012, e0015, e0016, e0017, e0031};
+use crate::error::{
+    Code, Location, Result, field_not_found, mismatched_types, missing_fields, private_item,
+    report_error, type_not_found,
+};
 use crate::program::Program;
 use crate::program::argument::Arrangement;
 use crate::program::callee::{Callee, CalleeCell, Derefs};
@@ -51,7 +54,7 @@ pub(super) fn find_variant(
         check_field_visibility(at, p, &cl.name, &variant.fields[0].borrow());
     }
     p.constructor(path, &cl, index)
-        .map_err(|message| e0000(at, &message))
+        .map_err(|failure| failure.report(at))
 }
 
 /// `E::A(..)`と、`struct Meters(f64);`の`Meters(..)`
@@ -153,7 +156,11 @@ pub(super) fn typing_struct(
     {
         if let Some(base) = base {
             let at = p.at(base.expr.token);
-            e0000(at, "`..` can be used only for the fields of a struct");
+            report_error(
+                at,
+                Code::WrongFields,
+                "`..` can be used only for the fields of a struct",
+            );
             at.help("write all the fields of the value of an enum");
             return Err(());
         }
@@ -171,8 +178,9 @@ pub(super) fn typing_struct(
         return Ok(ty);
     }
     if let Some(variant) = p.variant_names(&ty.get_type()).first() {
-        e0000(
+        report_error(
             p.at(token),
+            Code::WrongKindOfName,
             &format!("expected a struct, found enum `{}`", path.name()),
         );
         p.at(token).help(&format!(
@@ -182,7 +190,11 @@ pub(super) fn typing_struct(
         return Err(());
     }
     if let Type::Tuple(_) = ty.get_type() {
-        e0000(p.at(token), "a tuple cannot be created with `{ }`");
+        report_error(
+            p.at(token),
+            Code::WrongKindOfName,
+            "a tuple cannot be created with `{ }`",
+        );
         p.at(token).help("write the values in `( )`: `(a, b)`");
         return Err(());
     }
@@ -195,9 +207,13 @@ pub(super) fn typing_struct(
         if matches!(ty.get_type(), Type::Class(_, Some(_), ..) | Type::Owned(_))
             || ty.get_type().dotnet_name().is_some()
         {
-            e0000(p.at(token), &format!("`{}` is not a struct", ty.get_type()));
+            report_error(
+                p.at(token),
+                Code::WrongKindOfName,
+                &format!("`{}` is not a struct", ty.get_type()),
+            );
         } else {
-            e0016(p.at(token), &remove_seq(&obj.borrow().name));
+            type_not_found(p.at(token), &remove_seq(&obj.borrow().name));
         }
         return Err(());
     };
@@ -206,7 +222,7 @@ pub(super) fn typing_struct(
     if base.is_none() {
         check_missing(p.at(token), p, &name, &indexes, &fields)?;
     }
-    let rest = missing_fields(&indexes, &fields);
+    let rest = unwritten_fields(&indexes, &fields);
     if let Some(expect) = expect {
         type_inference(p, expect, &ty);
     }
@@ -236,15 +252,16 @@ fn typing_base(
     type_inference_both(p, ty, &base_ty);
     let (expect, actual) = (ty.get_type(), base_ty.get_type());
     if !expect.accepts(&actual) {
-        e0012(at, &expect, &actual);
+        mismatched_types(at, &expect, &actual);
         if expect.accepts(&actual.auto_deref()) {
             at.help("write `*` to use the value that the reference refers to: `..*value`");
         }
         return Err(());
     }
     if fields.is_empty() {
-        e0000(
+        report_error(
             at,
+            Code::WrongFields,
             "this value is not used, because all of the fields are written",
         );
         at.help("remove `..` and the value after it");
@@ -261,7 +278,7 @@ fn typing_base(
 /// 型検査をしているモジュールから、`class_name`型のフィールドが見えない場合は、エラーを報告する
 pub fn check_field_visibility(at: Location, p: &Program, class_name: &str, field: &Object) {
     if !field.vis.is_visible_from(&p.current_mod.borrow()) {
-        e0031(
+        private_item(
             at,
             &format!("field `{}` of struct `{class_name}`", field.name),
         );
@@ -284,12 +301,12 @@ pub(super) fn find_field(
         return Ok(field);
     }
     if parent_ty.is_foreign()
-        && let Some(message) = p.explain_field(parent_ty, ident)
+        && let Some(failure) = p.explain_field(parent_ty, ident)
     {
-        e0000(at, &message);
+        failure.report(at);
         return Err(());
     }
-    e0015(at, ident, &parent_ty.clone().into_owned().to_string());
+    field_not_found(at, ident, &parent_ty.clone().into_owned().to_string());
     if let Type::Tuple(types) = parent_ty {
         at.help(&match types.len() {
             1 => "the only field of this tuple is `0`".to_string(),
@@ -353,7 +370,7 @@ pub fn find_fields(
             .iter()
             .position(|field| field.borrow().name == *name)
         else {
-            e0015(at, name, owner);
+            field_not_found(at, name, owner);
             let visible = visible_fields(p, declared.iter());
             if visible.is_empty() {
                 at.help(&format!("`{owner}` has no fields that can be used here"));
@@ -363,7 +380,11 @@ pub fn find_fields(
             return Err(());
         };
         if indexes.contains(&index) {
-            e0000(at, &format!("the field `{name}` is written more than once"));
+            report_error(
+                at,
+                Code::WrongFields,
+                &format!("the field `{name}` is written more than once"),
+            );
             return Err(());
         }
         check_field_visibility(at, p, owner, &declared[index].borrow());
@@ -391,7 +412,7 @@ pub fn check_missing(
     indexes: &[usize],
     declared: &[Rc<RefCell<Object>>],
 ) -> Result<()> {
-    let missing = missing_fields(indexes, declared);
+    let missing = unwritten_fields(indexes, declared);
     if missing.is_empty() {
         return Ok(());
     }
@@ -399,7 +420,7 @@ pub fn check_missing(
     if visible.is_empty() {
         check_field_visibility(at, p, owner, &missing[0].borrow());
     } else {
-        e0017(at, &list(&visible), visible.len(), owner);
+        missing_fields(at, &list(&visible), visible.len(), owner);
     }
     Err(())
 }
@@ -412,15 +433,16 @@ pub fn check_missing_patterns(
     indexes: &[usize],
     declared: &[Rc<RefCell<Object>>],
 ) -> Result<()> {
-    let missing = missing_fields(indexes, declared);
+    let missing = unwritten_fields(indexes, declared);
     if missing.is_empty() {
         return Ok(());
     }
     let visible = visible_fields(p, missing.iter());
     if let Some(field) = visible.first() {
         let plural = if visible.len() == 1 { "" } else { "s" };
-        e0000(
+        report_error(
             at,
+            Code::WrongPatternFields,
             &format!(
                 "this pattern does not have the field{plural} {} of `{owner}`",
                 list(&visible)
@@ -431,8 +453,9 @@ pub fn check_missing_patterns(
             field.borrow().name
         ));
     } else {
-        e0000(
+        report_error(
             at,
+            Code::PrivateItem,
             &format!("`{owner}` has private fields that cannot be used here"),
         );
         at.help("write `..` at the end of the fields");
@@ -440,7 +463,10 @@ pub fn check_missing_patterns(
     Err(())
 }
 
-fn missing_fields(indexes: &[usize], declared: &[Rc<RefCell<Object>>]) -> Vec<Rc<RefCell<Object>>> {
+fn unwritten_fields(
+    indexes: &[usize],
+    declared: &[Rc<RefCell<Object>>],
+) -> Vec<Rc<RefCell<Object>>> {
     let is_missing = |(i, _): &(usize, &Rc<RefCell<Object>>)| !indexes.contains(i);
     let missing = declared.iter().enumerate().filter(is_missing);
     missing.map(|(_, field)| Rc::clone(field)).collect()

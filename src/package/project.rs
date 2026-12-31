@@ -2,6 +2,7 @@
 
 use crate::dotnet::assembly::OLDEST_DOTNET;
 use crate::dotnet::{TempDir, find_dotnet, io_error, nuget_packages};
+use crate::error::{Code, Failure};
 use crate::package::manifest::Dependency;
 use std::path::Path;
 use std::process::{Command, Output, Stdio};
@@ -17,10 +18,13 @@ pub struct Project {
 impl Project {
     /// パッケージを使うプロジェクトを、一時的なディレクトリに作る。
     /// 親のディレクトリにある設定を読み込むので、他の利用者がファイルを置けない、ホームディレクトリの中に作る
-    pub fn new(dependencies: &[Dependency]) -> Result<Self, String> {
+    pub fn new(dependencies: &[Dependency]) -> Result<Self, Failure> {
         let home = env::home_dir().filter(|home| home.is_absolute());
         let parent = home
-            .ok_or("could not find the home directory")?
+            .ok_or(Failure::new(
+                Code::MissingTool,
+                "could not find the home directory",
+            ))?
             .join(".nuget");
         fs::create_dir_all(&parent).map_err(|e| io_error(&parent, e))?;
         let dir = TempDir::new(&parent)?;
@@ -67,8 +71,11 @@ impl Project {
     }
 
     /// プロジェクトのディレクトリで、`dotnet {command} {args}`を実行する
-    pub fn run(&self, command: &str, args: &[&str]) -> Result<Output, String> {
-        let packages = nuget_packages().ok_or("could not find the home directory")?;
+    pub fn run(&self, command: &str, args: &[&str]) -> Result<Output, Failure> {
+        let packages = nuget_packages().ok_or(Failure::new(
+            Code::MissingTool,
+            "could not find the home directory",
+        ))?;
         let dotnet = find_dotnet()?;
         Command::new(&dotnet)
             .args(command.split(' '))
@@ -84,6 +91,11 @@ impl Project {
             .env("DOTNET_CLI_WORKLOAD_UPDATE_NOTIFY_DISABLE", "1")
             .env("DOTNET_GENERATE_ASPNET_CERTIFICATE", "false")
             .output()
-            .map_err(|e| format!("failed to run `{}`: {e}", dotnet.display()))
+            .map_err(|e| {
+                Failure::new(
+                    Code::MissingTool,
+                    format!("failed to run `{}`: {e}", dotnet.display()),
+                )
+            })
     }
 }

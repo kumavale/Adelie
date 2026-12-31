@@ -8,7 +8,10 @@ use crate::analysis::typing::closure::{
 use crate::analysis::typing::infer::{check_known, type_inference, type_inference_both};
 use crate::analysis::typing::try_op::Fallible;
 use crate::analysis::typing::{declare_temporary, typing, typing_into};
-use crate::error::{ArgCount, Location, Result, e0000, e0012, e0014, e0029, e0031};
+use crate::error::{
+    ArgCount, Code, Location, Result, method_not_found, mismatched_types, private_item,
+    report_error, wrong_arg_count,
+};
 use crate::program::Program;
 use crate::program::callee::{Callee, CalleeCell, DELEGATE_METHOD, Derefs};
 use crate::program::member::VEC_METHODS;
@@ -49,7 +52,7 @@ pub(super) fn typing_method_as_function(
         } else {
             ArgCount::Exactly(required)
         };
-        e0029(p.at(token), expect, argc);
+        wrong_arg_count(p.at(token), expect, argc);
         if !args.names.is_empty() {
             p.at(token)
                 .help("pass the value of `self` first, without a name");
@@ -87,7 +90,7 @@ pub(super) fn typing_method_as_function(
     type_inference_both(p, &expect, &receiver_ty);
     let (ty, expect) = (receiver_ty.get_type(), expect.get_type());
     if !expect.accepts(&ty) && !ty.is_derived_from(&expect) {
-        e0012(p.at(receiver_token), &expect, &ty);
+        mismatched_types(p.at(receiver_token), &expect, &ty);
         return Err(());
     }
     let method = MethodName {
@@ -111,8 +114,9 @@ fn check_init(at: Location, owner: &Type, callee: &CalleeCell) -> Result<()> {
         return Ok(());
     };
     let name = func.name.trim_start_matches("set_");
-    e0000(
+    report_error(
         at,
+        Code::ReadOnlyMember,
         &format!("`{name}` can be set only when the object is created"),
     );
     let owner = owner.clone().into_owned();
@@ -242,7 +246,7 @@ pub(super) fn typing_method_call(
     } = method;
     let check_argc = |expect: usize| {
         if let Some(generics) = generics {
-            e0000(p.at(token), &wrong_arity(ident, &[0], generics.len()));
+            wrong_arity(ident, &[0], generics.len()).report(p.at(token));
             return Err(());
         }
         if !args.names.is_empty() {
@@ -250,7 +254,7 @@ pub(super) fn typing_method_call(
             return Err(());
         }
         if args.values.len() != expect {
-            e0029(p.at(token), ArgCount::Exactly(expect), args.values.len());
+            wrong_arg_count(p.at(token), ArgCount::Exactly(expect), args.values.len());
             return Err(());
         }
         Ok(())
@@ -301,7 +305,7 @@ pub(super) fn typing_method_call(
         ty => {
             let mut candidates = p
                 .find_methods(&parent_ty, ident, scope)
-                .map_err(|message| e0000(p.at(token), &message))?;
+                .map_err(|failure| failure.report(p.at(token)))?;
             if candidates.is_empty() {
                 // 満たしていない条件は、`check_callee`で報告する
                 candidates.extend(
@@ -311,8 +315,9 @@ pub(super) fn typing_method_call(
             }
             if candidates.is_empty() && [INDEX_RANGE_METHOD, INDEX_FROM_METHOD].contains(&ident) {
                 let ty = ty.clone().into_owned();
-                e0000(
+                report_error(
                     p.at(token),
+                    Code::NotIndexable,
                     &format!("cannot use a range as the index of a value of type `{ty}`"),
                 );
                 return Err(());
@@ -323,7 +328,7 @@ pub(super) fn typing_method_call(
                 } else {
                     p.suggest_trait(ty, ident, scope, true)
                 };
-                e0014(p.at(token), ident, &ty.clone().into_owned().to_string());
+                method_not_found(p.at(token), ident, &ty.clone().into_owned().to_string());
                 if ident == "drop" && matches!(ty, Type::Owned(_)) {
                     p.at(token)
                         .help("write `drop(x)` to dispose of the value early");
@@ -345,9 +350,9 @@ pub(super) fn typing_method_call(
                         "`{value_ty}` has the method, so take the value out of the `{name}` first, for example with `if let` or `unwrap()`"
                     ));
                 } else if ty.is_foreign()
-                    && let Err(message) = p.library()
+                    && let Err(failure) = p.library()
                 {
-                    p.at(token).help(message);
+                    p.at(token).help(&failure.message);
                 } else if let Some(help) = p.suggest_member(ty, ident, NameUse::Call, scope) {
                     p.at(token).help(&help);
                 }
@@ -355,7 +360,7 @@ pub(super) fn typing_method_call(
             }
             let is_own = candidates[0].of_trait.is_none() && !candidates[0].is_foreign();
             if is_own && !p.is_method_visible(ty, ident) {
-                e0031(p.at(token), &format!("method `{ident}`"));
+                private_item(p.at(token), &format!("method `{ident}`"));
                 return Err(());
             }
             // `Stack<_>`の値で`impl Stack<i32>`のメソッドを呼び出すと、`Stack<i32>`に決まる

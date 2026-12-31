@@ -1,7 +1,7 @@
 //! `adelie add`と`adelie update`。`adelie.toml`の`[dependencies]`を書き換える。
 //! 利用者が書いたコメントや空白は、そのまま残す
 
-use crate::error::Errors;
+use crate::error::{Code, Errors, Failure};
 use crate::package::is_valid_name;
 use crate::package::lock::LockedPackage;
 use crate::package::manifest::{MANIFEST, Manifest};
@@ -30,7 +30,7 @@ impl Change {
 }
 
 /// `args`のパッケージを加える変更。`Newtonsoft.Json@13.0.3`のようにバージョンを書いていないものは、最新のものを調べる
-pub fn add(manifest: &Manifest, args: &[String]) -> Result<Vec<Change>, String> {
+pub fn add(manifest: &Manifest, args: &[String]) -> Result<Vec<Change>, Failure> {
     let mut specs: Vec<(&str, Option<&str>)> = vec![];
     for arg in args {
         let (name, version) = match arg.split_once('@') {
@@ -39,8 +39,11 @@ pub fn add(manifest: &Manifest, args: &[String]) -> Result<Vec<Change>, String> 
         };
         check_name(name, &specs, manifest)?;
         if let Some(version) = version.filter(|version| normalize_version(version).is_none()) {
-            return Err(format!(
-                "invalid version `{version}`: write the exact version, such as `{name}@1.2.3`"
+            return Err(Failure::new(
+                Code::InvalidCommand,
+                format!(
+                    "invalid version `{version}`: write the exact version, such as `{name}@1.2.3`"
+                ),
             ));
         }
         specs.push((name, version));
@@ -67,18 +70,22 @@ pub fn add(manifest: &Manifest, args: &[String]) -> Result<Vec<Change>, String> 
 }
 
 /// `args`のパッケージを、最新のものにする変更。`args`が空の場合は、`adelie.toml`に書いてある全てのものになる
-pub fn update(manifest: &Manifest, args: &[String]) -> Result<Vec<Change>, String> {
+pub fn update(manifest: &Manifest, args: &[String]) -> Result<Vec<Change>, Failure> {
     let mut specs = vec![];
     for name in args {
         if let Some((name, _)) = name.split_once('@') {
-            return Err(format!(
-                "`update` always uses the latest version: to choose the version of `{name}`, use `adelie add`"
+            return Err(Failure::new(
+                Code::InvalidCommand,
+                format!(
+                    "`update` always uses the latest version: to choose the version of `{name}`, use `adelie add`"
+                ),
             ));
         }
         check_name(name, &specs, manifest)?;
         if manifest.version(name).is_none() {
-            return Err(format!(
-                "`{name}` is not written in `[{DEPENDENCIES}]` of `{MANIFEST}`"
+            return Err(Failure::new(
+                Code::InvalidCommand,
+                format!("`{name}` is not written in `[{DEPENDENCIES}]` of `{MANIFEST}`"),
             ));
         }
         specs.push((name.as_str(), None));
@@ -107,26 +114,33 @@ fn check_name(
     name: &str,
     others: &[(&str, Option<&str>)],
     manifest: &Manifest,
-) -> Result<(), String> {
+) -> Result<(), Failure> {
     if !is_valid_name(name) {
-        return Err(format!("invalid package name `{name}`"));
+        return Err(Failure::new(
+            Code::InvalidCommand,
+            format!("invalid package name `{name}`"),
+        ));
     }
     let mut libraries = manifest.libraries.iter();
     if libraries.any(|library| library.name.text.eq_ignore_ascii_case(name)) {
-        return Err(format!(
-            "`{name}` is the name of a library with `path` in `{MANIFEST}`, not a package"
+        return Err(Failure::new(
+            Code::InvalidCommand,
+            format!("`{name}` is the name of a library with `path` in `{MANIFEST}`, not a package"),
         ));
     }
     let mut others = others.iter();
     if others.any(|(other, _)| other.eq_ignore_ascii_case(name)) {
-        return Err(format!("`{name}` is specified multiple times"));
+        return Err(Failure::new(
+            Code::InvalidCommand,
+            format!("`{name}` is specified multiple times"),
+        ));
     }
     Ok(())
 }
 
 /// `found`から、`current`の代わりに使うものを選ぶ。
 /// `-beta`などが付いたバージョンは、既に使っている場合だけ選ぶ。古いものには変えない
-fn choose(name: &str, found: &[Found], current: Option<&str>) -> Result<Found, String> {
+fn choose(name: &str, found: &[Found], current: Option<&str>) -> Result<Found, Failure> {
     let normalized = |version: &str| normalize_version(version).unwrap_or_default();
     let uses_prerelease = current.is_some_and(|current| is_prerelease(&normalized(current)));
     match (latest(found, uses_prerelease), current) {
@@ -142,10 +156,16 @@ fn choose(name: &str, found: &[Found], current: Option<&str>) -> Result<Found, S
             version: current.to_string(),
         }),
         (None, None) => Err(match latest(found, true) {
-            Some(Found { version, .. }) => format!(
-                "only the prereleases of `{name}` are available: specify the version, such as `adelie add {name}@{version}`"
+            Some(Found { version, .. }) => Failure::new(
+                Code::PackageNotFound,
+                format!(
+                    "only the prereleases of `{name}` are available: specify the version, such as `adelie add {name}@{version}`"
+                ),
             ),
-            None => format!("the package `{name}` is not found"),
+            None => Failure::new(
+                Code::PackageNotFound,
+                format!("the package `{name}` is not found"),
+            ),
         }),
     }
 }
@@ -261,7 +281,7 @@ mod tests {
             (&["1.0.0-a", "1.0.0-b"], "`adelie add a.b@1.0.0-b`"),
         ] {
             let error = choose("a.b", &found(versions), None).unwrap_err();
-            assert!(error.contains(expect), "{error}");
+            assert!(error.message.contains(expect), "{error:?}");
         }
     }
 

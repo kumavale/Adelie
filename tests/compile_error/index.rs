@@ -133,11 +133,11 @@ fn changes() {
     ];
     for body in bodies {
         let expect = "cannot change this value, as `x` is not declared as mutable";
-        check_with("x: W", body, &["error[E0030]", expect]);
+        check_with("x: W", body, &["error[E0603]", expect]);
     }
     for body in ["x[0].push(1);", "x[0][1] = 1;"] {
         let expect = "cannot change this value, as `x` is not declared as mutable";
-        check_with("x: N", body, &["error[E0030]", expect]);
+        check_with("x: N", body, &["error[E0603]", expect]);
     }
     check_with(
         "x: &W",

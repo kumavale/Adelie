@@ -42,7 +42,7 @@ fn constructors() {
     );
     check_main(
         "let size = Size { Width: 1 }; size = Size(1, 2); size.get_Width();",
-        &["error[E0028]"],
+        &["error[E0603]"],
     );
 }
 
@@ -62,7 +62,7 @@ fn ctor() {
         "System::Text::StringBuilder::.ctor;",
         &["`System::Text::StringBuilder(..)`"],
     );
-    check_main("let s = StringBuilder(); s.ctor();", &["error[E0014]"]);
+    check_main("let s = StringBuilder(); s.ctor();", &["error[E0202]"]);
     check_main("let s = StringBuilder(); s..ctor();", &["error"]);
 }
 
@@ -71,18 +71,18 @@ fn ctor() {
 fn other_types() {
     check(
         "struct P { x: i32 } fn main() { P(1); }",
-        &["error[E0013]", "`P { .. }`", "test.ad:1:33\n"],
+        &["error[E0201]", "`P { .. }`", "test.ad:1:33\n"],
     );
     check(
         "struct P {} impl P { fn new() -> Self { P {} } } fn main() { P(); }",
-        &["error[E0013]", "`P::new(..)`"],
+        &["error[E0201]", "`P::new(..)`"],
     );
-    check_main("Vec();", &["error[E0013]", "`Vec::new(..)`"]);
+    check_main("Vec();", &["error[E0201]", "`Vec::new(..)`"]);
     check(
         "enum E { A(i32) } fn main() { E(1); }",
-        &["error[E0013]", "`E`"],
+        &["error[E0201]", "`E`"],
     );
-    check_main("System::DayOfWeek();", &["error[E0013]", "`DayOfWeek`"]);
+    check_main("System::DayOfWeek();", &["error[E0201]", "`DayOfWeek`"]);
     let message = "`( )` and `{ }` can be used together only to create .NET objects";
     check(
         "struct P { x: i32 } fn main() { P(1) { x: 1 }; }",
@@ -92,7 +92,7 @@ fn other_types() {
         "enum E { A(i32) } fn main() { E::A(1) { x: 1 }; }",
         &[message],
     );
-    check("fn f() {} fn main() { f() { x: 1 }; }", &["error[E0016]"]);
+    check("fn f() {} fn main() { f() { x: 1 }; }", &["error[E0201]"]);
 }
 
 #[test]
@@ -119,7 +119,7 @@ fn unknown_names() {
         "StringBuilder { Length: 1, Length: 2 };",
         &["`Length` is written more than once", "test.ad:2:40\n"],
     );
-    check_main("StringBuilder { Length };", &["error[E0007]", "`Length`"]);
+    check_main("StringBuilder { Length };", &["error[E0201]", "`Length`"]);
     check(
         "use System::ValueTuple; fn main() { ValueTuple::<i32, i32> { Item1: 3, Item2: 4 }; }",
         &["a tuple cannot be created with `{ }`"],
@@ -130,15 +130,15 @@ fn unknown_names() {
 fn values() {
     check_main(
         "StringBuilder { Capacity: \"\" };",
-        &["error[E0012]", "expected `i32`", "test.ad:2:39\n"],
+        &["error[E0301]", "expected `i32`", "test.ad:2:39\n"],
     );
     check_main(
         "StringBuilder(\"a\") { Capacity: s.len() }; let s = \"\";",
-        &["error[E0007]", "`s`"],
+        &["error[E0201]", "`s`"],
     );
     check_main(
         "let text = StringBuilder { Capacity: text.get_Length() };",
-        &["error[E0007]", "`text`"],
+        &["error[E0201]", "`text`"],
     );
     check_main(
         "StringBuilder { Capacity: 1, ..StringBuilder() };",
@@ -149,7 +149,7 @@ fn values() {
     );
     check_main(
         "System::Numerics::Vector2 { X: 1.0 };",
-        &["error[E0017]", "`Y`"],
+        &["error[E0306]", "`Y`"],
     );
 }
 
@@ -173,7 +173,7 @@ fn read_only() {
     check_main("ProcessStartInfo { ArgumentList: [\"a\"; 2] };", expect);
     check_main(
         "ProcessStartInfo { ArgumentList: [\"a\", 1] };",
-        &["error[E0012]", "expected `string`", "test.ad:2:52\n"],
+        &["error[E0301]", "expected `string`", "test.ad:2:52\n"],
     );
 }
 
@@ -188,13 +188,13 @@ fn events() {
             expect,
         );
     };
-    check_items("1", &["error[E0012]"]);
+    check_items("1", &["error[E0301]"]);
     check_items(
         "|a| {}",
         &["must take `(Object, NotifyCollectionChangedEventArgs)`"],
     );
-    check_items("|| n += 1", &["error[E0028]", "`n`"]);
-    check_items("|| 1", &["error[E0012]", "expected `()`"]);
+    check_items("|| n += 1", &["error[E0603]", "`n`"]);
+    check_items("|| 1", &["error[E0301]", "expected `()`"]);
     // 省略できるのは、.NETのイベントに加えるクロージャの引数だけ
     check(
         "struct A {} impl A { fn add_x(&self, f: fn(i32)) { f(1); } } fn main() { A {}.add_x(|| {}); }",
@@ -248,11 +248,11 @@ fn unresolved_types() {
     );
     check(
         "mod m { type P = System::Drawing::Point; } fn main() { m::P(1, 2); }",
-        &["error[E0031]", "`P`", "test.ad:1:56\n"],
+        &["error[E0205]", "`P`", "test.ad:1:56\n"],
     );
     check(
         "mod m { pub struct A { x: i32 } } fn main() { m::A(1); }",
-        &["error[E0013]", "test.ad:1:47\n"],
+        &["error[E0201]", "test.ad:1:47\n"],
     );
     check(
         "fn main() { System::IO(1); }",

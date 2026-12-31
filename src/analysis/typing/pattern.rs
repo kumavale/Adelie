@@ -3,7 +3,7 @@
 use crate::analysis::typing::field::{check_missing_patterns, find_fields, find_variant};
 use crate::analysis::typing::infer::{check_known, type_inference_both};
 use crate::analysis::typing::{declare_matched, declare_temporary, typing, typing_into};
-use crate::error::{Location, Result, e0000, e0012};
+use crate::error::{Code, Location, Result, mismatched_types, report_error};
 use crate::program::class::{Class, ClassKind};
 use crate::program::member::list_items;
 use crate::program::object::{Object, SymbolTable};
@@ -46,15 +46,20 @@ pub fn check_delimiter(
     let (name, full_name) = (path.name(), path.segments.join("::"));
     let (fields, delimiters) = match expect {
         None => {
-            e0000(at, &format!("the {kind} `{name}` has no fields"));
+            report_error(
+                at,
+                Code::WrongPatternFields,
+                &format!("the {kind} `{name}` has no fields"),
+            );
             at.help(&format!("remove the fields: `{full_name}`"));
             return Err(());
         }
         Some(Delimiter::Brace) => (" { .. }", "{ }"),
         Some(_) => ("(..)", "( )"),
     };
-    e0000(
+    report_error(
         at,
+        Code::WrongPatternFields,
         &format!("the fields of the {kind} `{name}` must be written in `{delimiters}`"),
     );
     at.help(&format!("write `{full_name}{fields}`"));
@@ -64,8 +69,9 @@ pub fn check_delimiter(
 /// `name`の`actual`個のフィールドを書いたが、`expect`個のフィールドが必要であることを報告する
 pub fn report_field_count(at: Location, target: &str, name: &str, actual: usize, expect: usize) {
     let count = |count: usize| format!("{count} field{}", if count == 1 { "" } else { "s" });
-    e0000(
+    report_error(
         at,
+        Code::WrongPatternFields,
         &format!(
             "this {target} has {}, but `{name}` has {}",
             count(actual),
@@ -231,8 +237,9 @@ fn typing_rest(
     };
     if ref_kind != Some(RefKind::Shared) {
         let at = p.at(rest.token);
-        e0000(
+        report_error(
             at,
+            Code::InvalidPattern,
             "the rest of the elements can be stored only as a reference",
         );
         at.help("match on a reference to the value, such as `match &v { .. }`");
@@ -258,8 +265,9 @@ fn typing_pattern_variable(
         None => ty.clone(),
     };
     if obj.borrow().is_mutable() && outer.is_some() {
-        e0000(
+        report_error(
             p.at(token),
+            Code::InvalidPattern,
             "`mut` cannot be used here, because the variable refers to a part of the matched value",
         );
         p.at(token)
@@ -272,7 +280,7 @@ fn typing_pattern_variable(
         // `|`の前のパターンで宣言した変数
         let (expect, actual) = (var_ty.get_type(), ty.get_type());
         if !expect.accepts(&actual) {
-            e0012(p.at(token), &expect, &actual);
+            mismatched_types(p.at(token), &expect, &actual);
             p.at(token)
                 .help("a variable must have the same type in all the patterns separated by `|`");
             return Err(());
@@ -332,7 +340,7 @@ fn list_type(at: Location, shape: ListShape, ty: &RRType) -> Result<RRType> {
     let ty = ty.get_type();
     check_known(at, &ty)?;
     let message = format!("expected an array or a `Vec`, found `{ty}`");
-    e0000(at, &message);
+    report_error(at, Code::InvalidPattern, &message);
     if content.is_some_and(|content| content.element().is_some()) {
         at.help(MATCH_BOX);
     }
@@ -346,7 +354,7 @@ fn report_list_len(at: Location, shape: ListShape, len: usize) {
     let elements = if written == 1 { "element" } else { "elements" };
     let message =
         format!("this pattern has {at_least}{written} {elements}, but the array has {len}");
-    e0000(at, &message);
+    report_error(at, Code::WrongPatternFields, &message);
     if written < len {
         at.help(
             "write `_` for each element that is not used, or `..` for the rest of the elements",
@@ -372,11 +380,19 @@ fn check_range_end(p: &Program, node: &Node, ty: &Type) -> Result<()> {
     };
     let at = p.at(node.token);
     if node.constant().is_none() {
-        e0000(at, &format!("`{}` is not a constant", path.name()));
+        report_error(
+            at,
+            Code::InvalidPattern,
+            &format!("`{}` is not a constant", path.name()),
+        );
         return Err(());
     }
     if !matches!(ty, Type::Numeric(_) | Type::Float(_) | Type::Char) {
-        e0000(at, "only numbers and characters can be used in a range");
+        report_error(
+            at,
+            Code::InvalidPattern,
+            "only numbers and characters can be used in a range",
+        );
         return Err(());
     }
     Ok(())
@@ -389,7 +405,7 @@ fn unify_pattern(at: Location, p: &Program, own_ty: &RRType, ty: &RRType) -> Res
     if expect == Type::Never || expect.accepts(&actual) {
         return Ok(());
     }
-    e0012(at, &expect, &actual);
+    mismatched_types(at, &expect, &actual);
     if let Type::Box(content) = expect
         && content.get_type().may_equal(&actual)
     {
@@ -435,8 +451,8 @@ fn find_constructor(
             .unwrap_or(NameKind::Value);
         let def = p.resolve(path, kind).map_err(|e| {
             let not_found = |at: Location, _| {
-                e0000(
-                    at,
+                report_error(
+                    at, Code::NameNotFound,
                     &format!("cannot find the enum value, the struct or the constant `{name}` in this scope"),
                 );
                 if p.variant_names(ty).iter().any(|variant| variant == name) {
@@ -466,13 +482,14 @@ fn find_constructor(
             Def::Fn(func) | Def::AssociatedFn(_, func) if func.is_const => {
                 if delimiter.is_some() {
                     let message = format!("the constant `{name}` has no fields");
-                    e0000(at, &message);
+                    report_error(at, Code::WrongPatternFields, &message);
                     return Err(());
                 }
                 let constant = p.constant(&func).ok_or(())?;
                 if constant.is_aggregate() {
-                    e0000(
+                    report_error(
                         at,
+                        Code::InvalidPattern,
                         &format!("the constant `{name}` cannot be used in a pattern"),
                     );
                     at.help("only numbers, characters, `bool`, strings and enum values without fields can be used. Compare the other values with `==`");
@@ -516,8 +533,9 @@ fn find_constructor(
                 (Constructor::Struct, RRType::new(ty))
             }
             def => {
-                e0000(
+                report_error(
                     at,
+                    Code::InvalidPattern,
                     &format!(
                         "expected an enum value or a struct, found {} `{name}`",
                         def.kind_name()
@@ -528,8 +546,9 @@ fn find_constructor(
         }
     };
     if delimiter != Some(Delimiter::Brace) {
-        e0000(
+        report_error(
             at,
+            Code::WrongPatternFields,
             &format!("the pattern of the struct `{name}` must have its fields"),
         );
         at.help(&format!(
@@ -550,7 +569,7 @@ pub fn name_without_args(ty: &Type) -> String {
 fn check_arity(at: Location, path: &Path, count: usize) -> Result<()> {
     match path.generics_from_end(0) {
         Some(args) if args.len() != count => {
-            e0000(at, &wrong_arity(path.name(), &[count], args.len()));
+            wrong_arity(path.name(), &[count], args.len()).report(at);
             Err(())
         }
         _ => Ok(()),

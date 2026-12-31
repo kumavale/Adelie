@@ -1,6 +1,6 @@
 //! 使っていない変数を調べる
 
-use crate::error::e0000;
+use crate::error::{Code, report_error};
 use crate::program::Program;
 use crate::program::object::Object;
 use crate::syntax::token::Token;
@@ -27,8 +27,9 @@ pub fn check_unused(p: &Program) {
         }
         let name = &obj.name;
         let at = p.at(variable.token);
-        e0000(
+        report_error(
             at,
+            Code::UnusedVariable,
             &format!("the value of the variable `{name}` is never used"),
         );
         at.help(&if variable.is_field_shorthand {
