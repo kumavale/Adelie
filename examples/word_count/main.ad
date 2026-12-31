@@ -1,0 +1,54 @@
+// Shows the words that are used most often in a file
+//
+// adelie run word_count/main.ad -- README.md
+
+use std::collections::HashMap;
+use std::env;
+use std::fs;
+use std::process;
+
+fn main() {
+    let [_, path] = env::args() else {
+        eprintln!("usage: word_count <file>");
+        process::exit(2);
+    };
+    let text = match fs::read_to_string(path) {
+        Ok(text) => text,
+        Err(error) => {
+            eprintln!("error: {error}");
+            process::exit(1);
+        }
+    };
+    let words = count_words(text);
+    let width = words.iter().take(10).map(|(word, _)| word.len()).max().unwrap_or(0);
+    for (word, count) in words.iter().take(10) {
+        println!("{word:<width$} {count:>4} {}", "#".repeat(count.min(50)));
+    }
+}
+
+/// Returns the words in lowercase and their numbers, starting from the most frequent one
+fn count_words(text: string) -> Vec<(string, i32)> {
+    let mut counts = HashMap::new();
+    let mut word = "";
+    // The space at the end finishes the last word
+    for c in (text + " ").chars() {
+        if c.is_alphanumeric() || c == '\'' {
+            word += c.to_lowercase().to_string();
+        } else if !word.is_empty() {
+            *counts.get_or_insert(word, 0) += 1;
+            word = "";
+        }
+    }
+    let mut words = counts.into_iter().collect();
+    // The words with the same number are in alphabetical order
+    words.sort_by(|(a, x), (b, y)| (y, a).cmp(&(x, b)));
+    words
+}
+
+#[test]
+fn counts() {
+    let words = count_words("The cat and the dog. Don't wake THE cat!");
+    let expected = [("the", 3), ("cat", 2), ("and", 1), ("dog", 1), ("don't", 1), ("wake", 1)];
+    assert_eq!(words, Vec::from(expected));
+    assert!(count_words(" .,!").is_empty());
+}

@@ -1,0 +1,50 @@
+// Draws the Mandelbrot set, and compares the time with one thread and with many threads
+use std::thread;
+use std::time::Instant;
+
+const WIDTH: i32 = 72;
+const HEIGHT: i32 = 28;
+const MAX_STEPS: i32 = 100000;
+
+fn main() {
+    let start = Instant::now();
+    let rows = (0..<HEIGHT).map(row).collect();
+    let single = start.elapsed();
+
+    // Every row is calculated by its own thread. `join` waits for the thread, and returns its result
+    let start = Instant::now();
+    let handles = (0..<HEIGHT).map(|y| thread::spawn(|| row(y))).collect();
+    let parallel_rows = handles.into_iter().map(|handle| handle.join().unwrap()).collect();
+    let parallel = start.elapsed();
+
+    assert_eq!(rows, parallel_rows);
+    println!(rows.join("\n"));
+    println!("one thread: {} ms", single.as_millis());
+    println!("{HEIGHT} threads: {} ms", parallel.as_millis());
+}
+
+fn row(y: i32) -> string {
+    (0..<WIDTH).map(|x| {
+        let re = x as f64 / WIDTH as f64 * 3.0 - 2.1;
+        let im = y as f64 / (HEIGHT - 1) as f64 * 2.4 - 1.2;
+        match steps(re, im) {
+            0..<=2 => " ",
+            3..<=5 => ".",
+            6..<=10 => "+",
+            11..<MAX_STEPS => "*",
+            _ => "#",
+        }
+    }).collect().join("")
+}
+
+/// Repeats z = z * z + c, and returns how many times it takes until z leaves the circle whose radius is 2
+fn steps(re: f64, im: f64) -> i32 {
+    let (mut x, mut y) = (0.0, 0.0);
+    for i in 0..<MAX_STEPS {
+        if x * x + y * y > 4.0 {
+            return i;
+        }
+        (x, y) = (x * x - y * y + re, 2.0 * x * y + im);
+    }
+    MAX_STEPS
+}

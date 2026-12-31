@@ -1,0 +1,27 @@
+// A game of guessing a number
+use std::cmp::Ordering;
+use std::random;
+
+fn main() {
+    let answer = random::range(1..<=100);
+    let mut count = 0;
+    println!("Guess the number between 1 and 100");
+    loop {
+        print!("> ");
+        // `None` is the end of the input
+        let Some(line) = read_line!() else { break; };
+        let Ok(guess) = line.trim().parse::<i32>() else {
+            println!("Enter a number");
+            continue;
+        };
+        count += 1;
+        match guess.cmp(&answer) {
+            Ordering::Less => println!("Too small"),
+            Ordering::Greater => println!("Too large"),
+            Ordering::Equal => {
+                println!("Correct! Number of guesses: {count}");
+                break;
+            }
+        }
+    }
+}

@@ -9,6 +9,7 @@ use std::process::{Command, Stdio};
 use std::thread;
 use std::time::{Duration, Instant};
 
+mod examples;
 mod http;
 mod linked;
 mod local_library;
@@ -652,92 +653,8 @@ const EMBEDDING_INNER: &str = r#"
 pub fn index() -> string { include_str!("../ui/index.html") }
 "#;
 
-#[test]
-fn example_modules() {
-    let stdout = run(&mut compile_example("modules"));
-    let expected = "circle: area = 3.141592653589793, perimeter = 6.283185307179586\n\
-        rect: area = 12, perimeter = 14\n\
-        rect: area = 25, perimeter = 20\n";
-    assert_eq!(stdout.replace("\r\n", "\n"), expected);
-}
-
-#[test]
-fn example_fizzbuzz() {
-    let stdout = run(&mut compile_example("fizzbuzz"));
-    let lines = stdout.lines().collect::<Vec<_>>();
-    assert_eq!(lines.len(), 100);
-    assert_eq!(lines[..5], ["1", "2", "Fizz", "4", "Buzz"]);
-    assert_eq!(lines[14], "FizzBuzz");
-}
-
-#[test]
-fn example_calculator() {
-    let cases = [
-        ("1 + 2 * (3 - 4)", "-1"),
-        ("8 - 3 - 2", "3"),
-        ("-(-3) * 2.5 / 3", "2.5"),
-        ("1 / (2 - 2)", "error: division by zero"),
-        ("(1 + 2", "error: unexpected end of the expression"),
-        ("1 2", "error: unexpected `2`"),
-        ("1.2.3", "error: invalid number `1.2.3`"),
-    ];
-    let mut command = compile_example("calculator");
-    // 最後の行の後は、入力が終わる
-    let input = cases.map(|(expression, _)| expression).join("\n");
-    let path = output_dir("example_calculator_input").join("input.txt");
-    fs::write(&path, input).unwrap();
-    let output = command
-        .stdin(fs::File::open(&path).unwrap())
-        .output()
-        .unwrap();
-    assert!(output.status.success(), "{output:?}");
-    let stdout = String::from_utf8_lossy(&output.stdout).replace("\r\n", "\n");
-    let expected = cases.map(|(_, result)| format!("> {result}\n")).concat();
-    assert_eq!(
-        stdout,
-        format!("Enter an expression, or an empty line to quit\n{expected}> ")
-    );
-}
-
-/// 時間は実行するたびに変わるので、計算の結果だけを確認する
-#[test]
-fn example_benchmark() {
-    let stdout = run(&mut compile_example("benchmark"));
-    let results = stdout
-        .lines()
-        .map(|line| line.split(" (").next().unwrap())
-        .collect::<Vec<_>>();
-    assert_eq!(
-        results,
-        [
-            "for loop: 333333666666",
-            "Iterator: 333333666666",
-            "LINQ: 333333666666"
-        ]
-    );
-}
-
-fn compile_example(name: &str) -> Command {
-    let dir = output_dir(&format!("example_{name}"));
-    copy_dir(&tests_dir().join("../examples").join(name), &dir);
-    compile_file(&dir, "main")
-}
-
 /// `runtimeconfig.json`の中の、Windows Formsを使うための設定
 const WINDOWS_DESKTOP: &str = r#""name": "Microsoft.WindowsDesktop.App""#;
-
-/// ウィンドウを表示し続けるので、コンパイルだけを確認する
-#[test]
-#[cfg_attr(not(windows), ignore = "Windows Forms is only available on Windows")]
-fn example_counter() {
-    compile_example("counter");
-    // 起動した時に、コンソールを開かない
-    let counter = executable(&output_dir("example_counter"), "main");
-    assert_eq!(subsystem(&counter), 2);
-    compile("console", "fn main() {}");
-    assert_eq!(subsystem(&executable(&output_dir("console"), "console")), 3);
-    assert!(file_contains(&counter, WINDOWS_DESKTOP) && !contains("console", WINDOWS_DESKTOP));
-}
 
 /// `std::webview`を使うプログラム。ウィンドウを開かずに確認できることだけを確認する
 #[test]
@@ -841,13 +758,6 @@ fn webview_window() {
         String::from_utf8_lossy(&output.stderr)
     );
     assert!(output.status.success());
-}
-
-/// ウィンドウを表示し続けるので、コンパイルだけを確認する
-#[test]
-#[cfg_attr(not(windows), ignore = "std::webview is only available on Windows")]
-fn example_todo() {
-    compile_example("todo");
 }
 
 /// 文字列リテラルに、ILでの型の書き方があっても、その型を使うプログラムにはならない

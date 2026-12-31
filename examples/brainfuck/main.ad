@@ -1,0 +1,107 @@
+// Runs a program written in Brainfuck, by converting it into instructions of .NET
+//
+// adelie run brainfuck/main.ad -- brainfuck/hello.bf
+// adelie run brainfuck/main.ad -- --compare brainfuck/alphabet.bf
+
+mod interpreter;
+mod jit;
+mod syntax;
+
+use std::env;
+use std::fs;
+use std::process;
+use std::time::Instant;
+use syntax::Op;
+use System::Console;
+use System::IO::{BufferedStream, Stream};
+
+fn main() {
+    let result = match env::args() {
+        [_, "--compare", path] => compare(path),
+        [_, path] => run(path),
+        _ => {
+            eprintln!("usage: brainfuck [--compare] <file>");
+            process::exit(2);
+        }
+    };
+    if let Err(message) = result {
+        eprintln!("error: {message}");
+        process::exit(1);
+    }
+}
+
+fn run(path: string) -> Result<(), string> {
+    let ops = syntax::parse(fs::read_to_string(path)?)?;
+    // It is flushed when `output` is dropped at the end of this function
+    let output = BufferedStream(Console::OpenStandardOutput());
+    jit::run(&ops, Console::OpenStandardInput(), Shared::new(&output))
+}
+
+/// Measures the time without reading the input or showing the output
+fn compare(path: string) -> Result<(), string> {
+    let ops = syntax::parse(fs::read_to_string(path)?)?;
+    measure("interpreter", || interpreter::run(&ops, Stream::Null, Stream::Null))?;
+    measure("JIT compiler", || jit::run(&ops, Stream::Null, Stream::Null))
+}
+
+fn measure(name: string, f: fn() -> Result<(), string>) -> Result<(), string> {
+    let start = Instant::now();
+    f()?;
+    println!("{name}: {} ms", start.elapsed().as_millis());
+    Ok(())
+}
+
+#[test]
+mod tests {
+    use super::{interpreter, jit, syntax};
+    use System::IO::MemoryStream;
+    use System::Text::Encoding;
+
+    /// The interpreter and the JIT compiler return the same result
+    fn check(source: string, input: string, expected: Result<string, string>) {
+        for is_jit in [false, true] {
+            assert_eq!(execute(source, input, is_jit), expected);
+        }
+    }
+
+    fn execute(source: string, input: string, is_jit: bool) -> Result<string, string> {
+        let ops = syntax::parse(source)?;
+        let input = MemoryStream(Encoding::get_UTF8().GetBytes(input));
+        let output = MemoryStream();
+        let run = if is_jit { jit::run } else { interpreter::run };
+        run(&ops, Shared::new(&input), Shared::new(&output))?;
+        Ok(Encoding::get_UTF8().GetString(output.ToArray()))
+    }
+
+    #[test]
+    fn examples() {
+        check(include_str!("hello.bf"), "", Ok("Hello, Adelie!\n"));
+        check("++++++[>++++++++<-]>.+.", "", Ok("01"));
+        check("no instructions", "", Ok(""));
+    }
+
+    #[test]
+    fn input() {
+        check(",[.,]", "héllo", Ok("héllo"));
+        check(",>,<.>.", "ab", Ok("ab"));
+        // The cell is 0 at the end of the input
+        check("+++,[.]", "", Ok(""));
+    }
+
+    #[test]
+    fn cells() {
+        // 0 - 1 is 255, and 255 + 1 is 0
+        check("-[>+<-]>[<+>-]<+[.]", "", Ok(""));
+        check("[.]", "", Ok(""));
+    }
+
+    #[test]
+    fn errors() {
+        check("+[<]", "", Err(syntax::OUT_OF_MEMORY));
+        check("+[>+]", "", Err(syntax::OUT_OF_MEMORY));
+        // The pointer can leave the memory if it comes back before it is used
+        check("<>[.]", "", Ok(""));
+        check("+\n ]", "", Err("`]` without `[` at 2:2"));
+        check("[[]", "", Err("`[` without `]` at 1:1"));
+    }
+}

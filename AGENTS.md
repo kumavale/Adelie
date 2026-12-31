@@ -77,6 +77,7 @@ Add tests for every change in behavior.
 - `tests/linked`: programs that use `.dll` files, which are assembled from the `.il` files in the same directory. Write the tests in `mod.rs`.
 - `tests/local_library`: a program that uses the libraries in the same directory, and the commands for libraries.
 - `tests/package`: programs that use NuGet packages, which are created by the tests and fetched from a directory. The tests must not use the network.
+- `tests/examples`: the programs in `examples`. Test the calculations with `#[test]` in the programs, and add them to `test_example` in `tests/cli.rs`.
 - `tests/http`: a program that uses `std::http`. The server that it communicates with is in `mod.rs`.
 - `tests/cli.rs`: the command line options.
 - `tests/fmt.rs`: `adelie fmt`, and whether the files in this repository are formatted.

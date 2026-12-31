@@ -8266,6 +8266,14 @@ msgid "FizzBuzz with `for` and `if`"
 msgstr "`for`と`if`を使ったFizzBuzz"
 
 #: src/sample/sample.md
+msgid "`guess`"
+msgstr "`guess`"
+
+#: src/sample/sample.md
+msgid "A game of guessing a [random number](../std/random.html)"
+msgstr "[乱数](../std/random.html)で決めた数を当てるゲーム"
+
+#: src/sample/sample.md
 msgid "`modules`"
 msgstr "`modules`"
 
@@ -8282,6 +8290,14 @@ msgid "[Calculator](calculator.md)"
 msgstr "[電卓](calculator.md)"
 
 #: src/sample/sample.md
+msgid "`word_count`"
+msgstr "`word_count`"
+
+#: src/sample/sample.md
+msgid "Counting the words in a file with a [`HashMap`](../std/collections.html#hashmap)"
+msgstr "[`HashMap`](../std/collections.html#hashmap)で、ファイルの中の単語を数える"
+
+#: src/sample/sample.md
 msgid "`search`"
 msgstr "`search`"
 
@@ -8290,12 +8306,60 @@ msgid "Searching the files of a directory with a [regular expression](../std/reg
 msgstr "ディレクトリの中のファイルを、[正規表現](../std/regex.html)で検索する"
 
 #: src/sample/sample.md
+msgid "`notes`"
+msgstr "`notes`"
+
+#: src/sample/sample.md
+msgid "A command that saves notes as [JSON](../std/json.html)"
+msgstr "メモを[JSON](../std/json.html)で保存するコマンド"
+
+#: src/sample/sample.md
+msgid "`life`"
+msgstr "`life`"
+
+#: src/sample/sample.md
+msgid "Conway's Game of Life, which is shown in the terminal"
+msgstr "端末に表示するライフゲーム"
+
+#: src/sample/sample.md
+msgid "`maze`"
+msgstr "`maze`"
+
+#: src/sample/sample.md
+msgid "Creating a random maze, and finding the shortest path with a [`VecDeque`](../std/collections.html#vecdeque)"
+msgstr "迷路を作り、[`VecDeque`](../std/collections.html#vecdeque)で一番短い道を探す"
+
+#: src/sample/sample.md
+msgid "`mandelbrot`"
+msgstr "`mandelbrot`"
+
+#: src/sample/sample.md
+msgid "Calculating the Mandelbrot set with many [threads](../std/thread.html)"
+msgstr "マンデルブロ集合を、多くの[スレッド](../std/thread.html)で計算する"
+
+#: src/sample/sample.md
 msgid "`benchmark`"
 msgstr "`benchmark`"
 
 #: src/sample/sample.md
 msgid "Comparison of the speed of `for`, the [iterators](../syntax/iterator.md) of Adelie, and LINQ of .NET"
 msgstr "`for`、Adelieの[イテレータ](../syntax/iterator.md)、.NETのLINQの速さの比較"
+
+#: src/sample/sample.md
+msgid "`brainfuck`"
+msgstr "`brainfuck`"
+
+#: src/sample/sample.md
+msgid "A JIT compiler for Brainfuck, which creates a method with `System::Reflection::Emit` while the program is running"
+msgstr "BrainfuckのJITコンパイラ。プログラムの実行中に、`System::Reflection::Emit`でメソッドを作る"
+
+#: src/sample/sample.md
+msgid "`http_server`"
+msgstr "`http_server`"
+
+#: src/sample/sample.md
+msgid "A web server that sends the files of a directory with [`std::net`](../std/net.html)"
+msgstr "[`std::net`](../std/net.html)で、ディレクトリの中のファイルを送るウェブサーバー"
 
 #: src/sample/sample.md
 msgid "`counter`"
