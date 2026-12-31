@@ -342,7 +342,7 @@ impl<'a> Parser<'a> {
             TokenKind::Keyword(Keyword::SelfUpper) => self.self_type()?.path.clone(),
             // `i32::MAX`
             TokenKind::Type(ty) => Path {
-                base: Some(RRType::new(ty.clone())),
+                base: Some(RRType::new((*ty).into())),
                 ..self.path(vec![ty.to_string()])
             },
             _ => self.path(vec![first.to_string()]),

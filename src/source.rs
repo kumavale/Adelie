@@ -165,9 +165,17 @@ impl Loader<'_> {
         }
     }
 
+    /// 同じファイルかどうかを比較するためのパス
+    fn canonicalize(&self, path: &str) -> PathBuf {
+        match self.embedded {
+            Some(_) => PathBuf::from(path),
+            None => canonicalize(path),
+        }
+    }
+
     /// `dir`は、このファイルの中の`mod foo;`のファイルを探すディレクトリ。空でなければ、`/`で終わる
     fn load(&mut self, path: String, text: String, dir: &str) -> Source {
-        self.opened.push((canonicalize(&path), path.clone()));
+        self.opened.push((self.canonicalize(&path), path.clone()));
         let err_count = self.errors.borrow().err_count();
         let mut source = tokenize(path, text, self.errors);
         if self.errors.borrow().err_count() == err_count {
@@ -264,7 +272,7 @@ impl Loader<'_> {
                 return None;
             }
         };
-        let canonical = canonicalize(path);
+        let canonical = self.canonicalize(path);
         if let Some(i) = self
             .opened
             .iter()

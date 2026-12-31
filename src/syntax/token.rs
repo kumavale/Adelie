@@ -1,6 +1,6 @@
 //! トークン
 
-use crate::program::types::Type;
+use crate::program::types::{Float, Numeric, Type};
 use crate::source::SourceFile;
 use crate::syntax::keyword::Keyword;
 use std::fmt;
@@ -84,13 +84,41 @@ pub enum TokenKind {
     /// ループの名前。`'`は含まない
     Label(String),
     Literal(LiteralKind),
-    Type(Type),
+    Type(Primitive),
 
     #[allow(dead_code)]
     Comment(CommentKind), // TODO
 
     Unknown(String),
     Eof,
+}
+
+/// `i32`のように、名前が決まっている型。トークンは数が多いので、大きい`Type`の代わりに使う
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Primitive {
+    Numeric(Numeric),
+    Float(Float),
+    Bool,
+    Char,
+    String,
+}
+
+impl From<Primitive> for Type {
+    fn from(ty: Primitive) -> Type {
+        match ty {
+            Primitive::Numeric(ty) => Type::Numeric(ty),
+            Primitive::Float(ty) => Type::Float(ty),
+            Primitive::Bool => Type::Bool,
+            Primitive::Char => Type::Char,
+            Primitive::String => Type::String,
+        }
+    }
+}
+
+impl fmt::Display for Primitive {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        Type::from(*self).fmt(f)
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]

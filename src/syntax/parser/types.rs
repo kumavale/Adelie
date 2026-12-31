@@ -157,7 +157,7 @@ impl<'a> Parser<'a> {
             Some(RRType::new(Type::Ptr(RefKind::Shared, inner)))
         } else if let TokenKind::Type(ty) = self.token_kind() {
             self.bump();
-            Some(RRType::new(ty.clone()))
+            Some(RRType::new((*ty).into()))
         } else if self.eat_unit() {
             Some(RRType::new(Type::Unit))
         } else if self.eat(TokenKind::OpenDelim(Delimiter::Parenthesis)) {

@@ -542,7 +542,7 @@ impl<'a> Parser<'a> {
         }
         let begin = self.idx;
         let mut extends = if let TokenKind::Type(ty) = self.token_kind() {
-            Some(ty.clone())
+            Some(Type::from(*ty))
         } else {
             None
         };
