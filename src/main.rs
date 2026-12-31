@@ -18,7 +18,8 @@ mod utils;
 
 use crate::analysis::unused::check_unused;
 use crate::cli::{
-    Action, Command, DocOptions, EditOptions, Emit, FetchOptions, FormatOptions, Options,
+    Action, Command, DocOptions, EditOptions, Emit, FetchOptions, FormatOptions, NewOptions,
+    Options,
 };
 use crate::codegen::il::Il;
 use crate::codegen::item::{dependencies, gen_program};
@@ -34,7 +35,7 @@ use crate::package::installed;
 use crate::package::lock::LockedPackage;
 use crate::package::manifest::{MANIFEST, Manifest};
 use crate::package::workspace::Workspace;
-use crate::package::{edit, fetch, licenses};
+use crate::package::{create, edit, fetch, licenses};
 use crate::syntax::parser::Parser;
 use crate::testing::TestFn;
 use std::cell::RefCell;
@@ -68,6 +69,9 @@ fn main() {
 fn run() {
     let options = match cli::parse(env::args_os().skip(1), find_main) {
         Ok(Action::Compile(options)) => options,
+        Ok(Action::New(options)) => {
+            return new(&options).unwrap_or_else(|failure| exit_with(&failure, options.color));
+        }
         Ok(Action::Doc(options)) => {
             return document(&options).unwrap_or_else(|failure| exit_with(&failure, options.color));
         }
@@ -128,6 +132,15 @@ fn find_main(color: bool) -> Result<String, Failure> {
         )
     })?;
     Ok(manifest.main_path())
+}
+
+/// 新しいプログラムかライブラリの、最初のファイルを作る
+fn new(options: &NewOptions) -> Result<(), Failure> {
+    create::create(&options.dir, options.is_library)?;
+    if !options.quiet {
+        print_progress("Created", &options.dir);
+    }
+    Ok(())
 }
 
 /// `adelie.toml`に書いたパッケージを取得する

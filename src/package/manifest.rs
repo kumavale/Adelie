@@ -15,7 +15,7 @@ use std::rc::Rc;
 
 pub const MANIFEST: &str = "adelie.toml";
 /// `main`を省略した場合の、最初のファイル
-const DEFAULT_MAIN: &str = "main.ad";
+pub const DEFAULT_MAIN: &str = "main.ad";
 /// ライブラリの、最初のファイル
 pub const LIBRARY_MAIN: &str = "lib.ad";
 

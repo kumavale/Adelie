@@ -45,11 +45,13 @@ The compiler also requires ilasm, the IL assembler of .NET. If it is not install
 ### Compile and run
 
 ```sh
-adelie run main.ad
+adelie new hello
+adelie run hello/main.ad
 ```
 
 | Command                        | Description                                                                    |
 | :----------------------------- | :----------------------------------------------------------------------------- |
+| `adelie new hello`             | Create a new program in the directory `hello`, or a library with `--lib`       |
 | `adelie build main.ad`         | Compile the program to a single executable file: `main.exe` (`main` on Linux)  |
 | `adelie run main.ad [ARGS]...` | Compile the program and run it                                                 |
 | `adelie test main.ad [FILTER]` | Run the functions with `#[test]`                                               |

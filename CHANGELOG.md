@@ -38,6 +38,7 @@ The changes that affect programs written in Adelie. Until 1.0.0, a new minor ver
   - `std::process::Command`, `std::regex`, `std::path`, more functions in `std::fs` and `std::env`, mathematical functions, and calculations that detect an overflow such as `checked_add` ([#297](https://github.com/kumavale/Adelie/pull/297))
   - `std::any::downcast` ([#308](https://github.com/kumavale/Adelie/pull/308)) and `std::iter::unfold` ([#311](https://github.com/kumavale/Adelie/pull/311))
 - Commands
+  - `adelie new hello` creates a new program in the directory `hello`, and `adelie new --lib` creates a library
   - `adelie test` runs the functions with `#[test]`, and `adelie fmt` formats the files ([#300](https://github.com/kumavale/Adelie/pull/300))
   - `adelie add`, `adelie update` and `adelie fetch` for the packages of NuGet, which are written in `adelie.toml` ([#305](https://github.com/kumavale/Adelie/pull/305), [#306](https://github.com/kumavale/Adelie/pull/306))
   - Libraries written in Adelie can be used with `path` in `adelie.toml` ([#307](https://github.com/kumavale/Adelie/pull/307))

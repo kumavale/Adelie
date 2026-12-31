@@ -7,6 +7,7 @@ The standard library of Adelie, which is embedded in the compiler. See the [docs
 | [std](std)               | The library written in Adelie. Only the items that are used are included in the compiled program                                   |
 | [std.il](std.il)         | The parts that cannot be written in Adelie yet. It is assembled into `adelie_std.dll`, which is included in every compiled program |
 | [webview.il](webview.il) | The calls to WebView2 for `std::webview`. It is a part of `adelie_std.dll`                                                         |
+| [template](template)     | The files that `adelie new` creates. They are not a part of the library                                                            |
 
 ## Development
 
@@ -19,4 +20,4 @@ The standard library of Adelie, which is embedded in the compiler. See the [docs
 
 ## LICENSE
 
-The standard library is licensed under [MIT-0](LICENSE). You can distribute the programs that contain it without including the copyright notice or the license.
+The standard library and the files that `adelie new` creates are licensed under [MIT-0](LICENSE). You can distribute the programs that contain them without including the copyright notice or the license.

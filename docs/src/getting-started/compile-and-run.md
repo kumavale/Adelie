@@ -1,5 +1,26 @@
 # Compiling and running
 
+## Creating a program
+
+`adelie new` creates a directory with a small program that you can run right away.
+
+```
+$ adelie new hello
+   Created 'hello'
+$ cd hello
+$ adelie run
+ Compiling 'main.ad'
+Hello, world!
+```
+
+| File          | Description                                                                                                                                           |
+| :------------ | :---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `main.ad`     | The program                                                                                                                                           |
+| `adelie.toml` | The [packages](packages.md) that the program uses. In a directory with this file, the file to compile can be [omitted](packages.md#omitting-the-file) |
+| `.gitignore`  | The names of the files that the compiler creates, so that Git ignores them                                                                            |
+
+Write `adelie new .` to create the files in the current directory. If one of them already exists, nothing is created. To create a library instead of a program, use [`adelie new --lib`](libraries.md#creating-a-library).
+
 ## Running a program right away
 
 Pass the file that contains the `main` function to `adelie run` to compile it and then run it.
@@ -151,6 +172,7 @@ If `-` is specified instead of a file, the standard input is formatted, and writ
 
 | Options                 | Description                                                                                                      |
 | :---------------------- | :--------------------------------------------------------------------------------------------------------------- |
+| `--lib`                 | Create a library with `new`, instead of a program                                                                |
 | `-o`, `--output <PATH>` | The file or directory to write to. The extension of the file can be omitted                                      |
 | `--emit <KIND>`         | What `build` creates: `exe` (default), `dll` or `il`. `il` creates only the `.il` file, and does not use `ilasm` |
 | `--check`               | Do not change the files that `fmt` formats, and fail if they are not formatted                                   |

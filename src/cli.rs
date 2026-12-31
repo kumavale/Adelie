@@ -10,7 +10,8 @@ use std::{env, io};
 const HELP: &str = "\
 The compiler of the Adelie programming language
 
-Usage: adelie build [OPTIONS] [FILE]
+Usage: adelie new [OPTIONS] <DIRECTORY>
+       adelie build [OPTIONS] [FILE]
        adelie run [OPTIONS] [FILE] [ARGS]...
        adelie test [OPTIONS] [FILE] [FILTER]
        adelie check [OPTIONS] [FILE]
@@ -25,6 +26,8 @@ If [FILE] is omitted, `main` of `adelie.toml` in the current directory is used. 
 `--` before [ARGS] and [FILTER], such as `adelie run -- a b`
 
 Commands:
+  new    Create a new program in <DIRECTORY>, which is created if it does not exist. To use the
+         current directory, write `.`. No existing file is changed
   build  Compile the program
   run    Compile the program and run it. The arguments after [FILE] are passed to the program
   test   Compile the program and run the functions with `#[test]`. If [FILTER] is specified, only
@@ -46,6 +49,7 @@ Commands:
 Only `fetch`, `add` and `update` use the network
 
 Options:
+      --lib            Create a library with `new` instead of a program
   -o, --output <PATH>  Write the output to the file or the directory <PATH>. The default of `doc`
                        is the directory `doc`
       --emit <KIND>    What `build` outputs:
@@ -70,6 +74,7 @@ const STDIN: &str = "-";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Command {
+    New,
     Build,
     Run,
     Test,
@@ -85,6 +90,7 @@ pub enum Command {
 impl Command {
     fn find(name: &str) -> Option<Self> {
         match name {
+            "new" => Some(Command::New),
             "build" => Some(Command::Build),
             "run" => Some(Command::Run),
             "test" => Some(Command::Test),
@@ -127,6 +133,17 @@ pub struct Options {
     pub args: Vec<OsString>,
     /// `test`で実行するテストの、名前に含まれる文字列
     pub filter: String,
+}
+
+/// `new`の設定
+#[derive(Debug, PartialEq, Eq)]
+pub struct NewOptions {
+    /// ファイルを作るディレクトリ
+    pub dir: String,
+    /// プログラムの代わりに、ライブラリを作るか
+    pub is_library: bool,
+    pub color: bool,
+    pub quiet: bool,
 }
 
 /// `doc`の設定
@@ -172,6 +189,7 @@ pub struct EditOptions {
 /// 引数で指定されたこと
 #[derive(Debug, PartialEq, Eq)]
 pub enum Action {
+    New(NewOptions),
     Compile(Options),
     Format(FormatOptions),
     Doc(DocOptions),
@@ -192,6 +210,7 @@ pub fn parse(
     let (mut command, mut inputs) = (None, vec![]);
     let (mut output, mut emit, mut color, mut quiet) = (None, None, None, false);
     let (mut filter, mut is_check, mut omits_file) = (None, false, false);
+    let mut is_library = false;
 
     // `run`では、ファイルより後ろの引数は、全てプログラムに渡す
     while !(command == Some(Command::Run) && (omits_file || !inputs.is_empty())) {
@@ -226,6 +245,7 @@ pub fn parse(
                 )?)
             }
             "--check" => is_check = true,
+            "--lib" => is_library = true,
             "--color" => {
                 color = Some(choose(
                     name,
@@ -270,6 +290,11 @@ pub fn parse(
                 }
                 filter = Some(arg.clone());
             }
+            _ if command == Some(Command::New) => {
+                return Err(wrong_usage(format!(
+                    "unexpected argument `{arg}`: only one directory can be specified"
+                )));
+            }
             _ if command == Some(Command::Explain) => {
                 return Err(wrong_usage(format!(
                     "unexpected argument `{arg}`: only one error can be specified"
@@ -299,7 +324,23 @@ pub fn parse(
     if command != Command::Build && emit.is_some() {
         return Err(wrong_usage("`--emit` can be used only with `build`"));
     }
+    if is_library && command != Command::New {
+        return Err(wrong_usage("`--lib` can be used only with `new`"));
+    }
     let color = color.flatten().unwrap_or_else(use_color);
+    if command == Command::New {
+        let dir = inputs.pop().filter(|dir| !dir.is_empty());
+        return Ok(Action::New(NewOptions {
+            dir: dir.ok_or_else(|| {
+                wrong_usage(
+                    "no directory is specified: to use the current directory, write `adelie new .`",
+                )
+            })?,
+            is_library,
+            color,
+            quiet,
+        }));
+    }
     if matches!(command, Command::Add | Command::Update) {
         let options = EditOptions {
             packages: inputs,
@@ -503,6 +544,29 @@ mod tests {
         assert!(parse(&["test", "main.ad", "a", "b"]).is_err());
         assert!(parse(&["test", "main.ad", "-o", "a"]).is_err());
         assert!(parse(&["test"]).is_err());
+    }
+
+    #[test]
+    fn new() {
+        let new = |args: &[&str]| match parse(args) {
+            Ok(Action::New(options)) => (options.dir, options.is_library),
+            result => panic!("{result:?}"),
+        };
+        assert_eq!(new(&["new", "a/b"]), ("a/b".to_string(), false));
+        assert_eq!(new(&["new", "--lib", "."]), (".".to_string(), true));
+        for wrong in [
+            &["new"][..],
+            &["new", ""],
+            &["new", "--lib"],
+            &["new", "a", "b"],
+            &["new", "-a"],
+            &["new", "--", "a"],
+            &["new", "a", "-o", "b"],
+            &["new", "a", "--lib=b"],
+            &["build", "main.ad", "--lib"],
+        ] {
+            assert!(parse(wrong).is_err(), "{wrong:?}");
+        }
     }
 
     #[test]
