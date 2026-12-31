@@ -1,4 +1,4 @@
-# <img width="32" src="./logo/adelie-logo.svg?sanitize=true"> The Adelie Programming Language
+# <picture><source media="(prefers-color-scheme: dark)" srcset="./logo/adelie-logo-dark.svg"><img width="32" src="./logo/adelie-logo.svg" alt=""></picture> The Adelie Programming Language
 
 [![Test](https://github.com/kumavale/Adelie/actions/workflows/test.yaml/badge.svg)](https://github.com/kumavale/Adelie/actions/workflows/test.yaml)
 [![license](https://img.shields.io/badge/license-MIT-blue.svg?style=flat)](LICENSE)

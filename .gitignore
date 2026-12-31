@@ -2,6 +2,7 @@
 /docs/book
 /docs/std/book
 /docs/std/src
+/docs/theme/favicon.svg
 **/*.il
 **/*.exe
 **/*.dll

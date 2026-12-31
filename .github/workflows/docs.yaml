@@ -7,12 +7,14 @@ on:
     paths:
       - docs/**
       - library/std/**
+      - logo/adelie-icon.svg
       - src/doc/**
       - .github/workflows/docs.yaml
   pull_request:
     paths:
       - docs/**
       - library/std/**
+      - logo/adelie-icon.svg
       - src/doc/**
       - .github/workflows/docs.yaml
   workflow_dispatch:
