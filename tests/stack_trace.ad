@@ -63,7 +63,8 @@ fn fail() -> i32 {
 
 /// `f`で例外が発生するまでに通った行に書いてある、`// `の後ろのコメント。コメントのない行は含まない
 fn trace(f: fn() -> i32) -> string {
-    let source = include_str!("stack_trace.ad").split("\n");
+    // Windowsでは、ソースの改行がCRLFになっていることがある
+    let source = include_str!("stack_trace.ad").lines();
     let trace = catch(f).unwrap_err().ToString();
     let mut comments = Vec::new();
     for line in trace.lines() {
