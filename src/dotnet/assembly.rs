@@ -127,8 +127,17 @@ pub struct TypeId {
     pub row: u32,
 }
 
-/// よく使う型が入っているアセンブリ。全てのアセンブリを読むと時間がかかるので、これだけを先に読む
-const CORE_ASSEMBLIES: [&str; 3] = ["System.Runtime", "System.Console", "System.Collections"];
+/// よく使う型が入っているアセンブリ。全てのアセンブリを読むと時間がかかるので、これだけを先に読む。
+/// 標準ライブラリの、`println!`や`panic!`など、ほとんどのプログラムが使う部分に必要なものを、全て含める
+const CORE_ASSEMBLIES: [&str; 7] = [
+    "Microsoft.Win32.Primitives",
+    "System.Collections",
+    "System.ComponentModel.Primitives",
+    "System.Console",
+    "System.Diagnostics.Process",
+    "System.Runtime",
+    "System.Text.Encoding.Extensions",
+];
 
 /// 使える全てのアセンブリ
 #[derive(Debug)]
@@ -286,6 +295,12 @@ impl Assemblies {
             .get_or_init(|| Index::new(&self.list, |assembly| !assembly.is_linked()))
     }
 
+    /// 時間のかかる`all`を作ったか
+    #[cfg(test)]
+    pub fn is_all_read(&self) -> bool {
+        self.all.get().is_some()
+    }
+
     /// プログラムに書かれた名前が指すもの。自作のアセンブリにある型を優先する。
     /// `name`は、名前空間を含み、型引数の数を含まない名前
     pub fn find_named(&self, name: &str) -> Result<Option<Named>, Failure> {
@@ -304,6 +319,10 @@ impl Assemblies {
             if let Some(named) = find(index)? {
                 return Ok(Some(named));
             }
+        }
+        // `f`のような、変数や関数の名前。.NETのライブラリの名前は、全て大文字で始まる
+        if !name.starts_with(|c: char| c.is_ascii_uppercase()) {
+            return Ok(None);
         }
         find(self.all())
     }
@@ -782,7 +801,19 @@ pub fn load_linked(mut paths: Vec<PathBuf>) -> Result<Vec<LinkedAssembly>, Failu
 
 #[cfg(test)]
 mod tests {
-    use super::Version;
+    use super::{Assemblies, Version};
+
+    /// `find_named`は、大文字で始まらない名前を、.NETのライブラリの中から探さない
+    #[test]
+    fn names_are_capitalized() {
+        let assemblies = Assemblies::load(&[]).unwrap();
+        let all = assemblies.all();
+        let names = all.types.keys().chain(&all.namespaces);
+        let others = names
+            .filter(|name| !name.starts_with(|c: char| c.is_ascii_uppercase()))
+            .collect::<Vec<_>>();
+        assert!(others.is_empty(), "{others:?}");
+    }
 
     #[test]
     fn versions() {

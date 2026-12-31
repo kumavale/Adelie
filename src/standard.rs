@@ -142,25 +142,43 @@ mod tests {
             .for_each(|child| reach_all(program, child));
     }
 
+    /// `path`のプログラムを解析して、`f`で調べる。エラーがないことも確認する
+    fn check(path: &str, f: impl FnOnce(&mut Program)) {
+        let errors = Rc::new(RefCell::new(Errors::new()));
+        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join(path);
+        let source = source::load(path.to_str().unwrap(), &errors).unwrap();
+        let std_source = source::load_std(&errors);
+        f(&mut Parser::new(&source, &std_source, Rc::clone(&errors)).gen_ast("main"));
+        errors.borrow().display(false);
+        assert!(!errors.borrow().any_deny());
+    }
+
     /// 普段は使ったものだけを調べるので、ここで全体を調べる
     #[test]
     fn compiles() {
-        let errors = Rc::new(RefCell::new(Errors::new()));
-        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("examples/fizzbuzz/main.ad");
-        let source = source::load(path.to_str().unwrap(), &errors).unwrap();
-        let std_source = source::load_std(&errors);
-        let mut program = Parser::new(&source, &std_source, Rc::clone(&errors)).gen_ast("main");
-        remove_unavailable(&mut program);
-        program.check_imports_of(&program.std_module());
-        reach_all(&program, &program.std_module());
-        program.check_traits(true);
-        program
-            .trait_impls
-            .iter()
-            .for_each(|im| program.reach_impl(im));
-        gen_program(&program);
-        errors.borrow().display(false);
-        assert!(!errors.borrow().any_deny());
+        check("examples/fizzbuzz/main.ad", |program| {
+            remove_unavailable(program);
+            program.check_imports_of(&program.std_module());
+            reach_all(program, &program.std_module());
+            program.check_traits(true);
+            program
+                .trait_impls
+                .iter()
+                .for_each(|im| program.reach_impl(im));
+            gen_program(program);
+        });
+    }
+
+    /// .NETの全てのアセンブリを読むと時間がかかるので、よく使う機能だけのプログラムでは読まない
+    #[test]
+    fn common_programs_read_few_assemblies() {
+        for name in ["fizzbuzz", "calculator", "word_count"] {
+            check(&format!("examples/{name}/main.ad"), |program| {
+                gen_program(program);
+                let library = program.loaded_library().unwrap();
+                assert!(!library.assemblies().is_all_read(), "{name}");
+            });
+        }
     }
 
     #[test]
