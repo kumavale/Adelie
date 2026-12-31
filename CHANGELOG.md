@@ -61,7 +61,7 @@ The changes that affect programs written in Adelie. Until 1.0.0, a new minor ver
 - `Eq` and `Hash` that were implemented for a type were not used in .NET, such as for the keys of a `Dictionary` ([#268](https://github.com/kumavale/Adelie/pull/268))
 - On Windows, characters such as `é` and emojis were lost when the output was passed to a file or another program. It is now always UTF-8 ([#268](https://github.com/kumavale/Adelie/pull/268))
 - A struct without fields could crash the program on .NET 11 ([#288](https://github.com/kumavale/Adelie/pull/288))
-- `impl Trait<[i32; 3]> for Type`, `break 'a: loop { .. }`, and negative numbers and ranges after `let`, as in `let 1.. = n else { return };`, could not be compiled
+- `impl Trait<[i32; 3]> for Type`, `break 'a: loop { .. }`, and negative numbers, `..<10` and `i32::MAX` after `let`, as in `let -1 = n else { return };`, could not be compiled
 
 ### Security
 
