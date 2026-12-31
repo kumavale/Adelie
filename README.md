@@ -11,20 +11,19 @@ use std::json;
 #[derive(FromJson)]
 struct Penguin { name: string, age: i32 }
 
-fn main() -> Result<(), string> {
+fn main() {
     let text = r#"[{ "name": "Taro", "age": 3 }, { "name": "Hanako", "age": 5 }]"#;
-    let penguins: Vec<Penguin> = json::parse(text)?;
+    let penguins: Vec<Penguin> = json::parse(text).unwrap();
     for penguin in &penguins {
         println!("{penguin.name} will be {penguin.age + 1} next year");
     }
-    Ok(())
 }
 ```
 
 ## Goals
 
 - A language that takes advantage of Rust and C#
-- GUI application development using designer
+- Easy development of GUI applications
 
 ## Getting started
 
