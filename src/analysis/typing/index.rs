@@ -80,6 +80,8 @@ pub(super) fn typing_array_ref(
             && (content.get_type().element().is_some() || index_fn(p, content).is_some())
         {
             at.help("add `*` to use the value in the `Box`, such as `(*x)[..]`");
+        } else if ty == Type::String {
+            at.help("write `x.chars()[..]` to get a character, or use a range such as `x[0..<2]`");
         } else if matches!(&ty, Type::Param(_))
             || matches!(&ty, Type::Class(ClassKind::Struct, None, path, ..) if !is_std(path))
         {

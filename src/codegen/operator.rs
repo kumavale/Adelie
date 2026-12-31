@@ -1,5 +1,6 @@
 //! 演算子、代入、`as`
 
+use crate::analysis::typing::try_op::Fallible;
 use crate::codegen::builtin::push_il_location;
 use crate::codegen::call::{
     check_foreign, push_il_call_runtime, push_il_new_owned, push_il_owned_content, push_il_trait_fn,
@@ -17,8 +18,9 @@ use crate::codegen::unit::push_il_drop_unit;
 use crate::codegen::variable::{Target, gen_il_store, gen_il_store_element, push_il_load_indirect};
 use crate::codegen::{gen_il, gen_il_operand, gen_il_read, gen_il_receiver, label_seq};
 use crate::error::{
-    Code, Location, Result, cannot_calculate, cannot_cast, cannot_dereference, cannot_negate, list,
-    mismatched_types, no_operator, report_error,
+    Code, DEREF_HELP, Location, Result, cannot_calculate, cannot_cast, cannot_dereference,
+    cannot_negate, list, mismatched_without_conversion, no_operator, report_error,
+    suggest_common_type,
 };
 use crate::program::Program;
 use crate::program::callee::Callee;
@@ -269,8 +271,6 @@ fn is_narrowing(p: &Program, from: &Type, to: &Type) -> bool {
         && p.conversion(from, to).is_none()
 }
 
-const DEREF_HELP: &str = "add `*` to use the value that the reference points to";
-
 pub(super) fn gen_il_unaryop(
     token: &[Token],
     p: &Program,
@@ -496,8 +496,11 @@ fn push_il_wrap(p: &Program, ty: &Type) {
 }
 
 /// 2つの値の型が違うことを報告する
-pub fn report_mismatched_operands(at: Location, lhs: &Type, rhs: &Type) {
-    mismatched_types(at, lhs, rhs);
+pub fn report_mismatched_operands(at: Location, lhs: &Type, rhs: &Type, is_comparison: bool) {
+    mismatched_without_conversion(at, lhs, rhs);
+    if let Some(help) = suggest_common_type(lhs, rhs, is_comparison) {
+        at.help(&help);
+    }
     if let (Type::Ptr(_, ty), other) | (other, Type::Ptr(_, ty)) = (lhs, rhs)
         && ty.get_type().unify(other).is_some()
     {
@@ -586,6 +589,12 @@ fn suggest_operand(
             format!("the right operand of `{operator}` must be an integer")
         });
     }
+    if let Some(rvalue) = &rvalue
+        && [&lvalue, rvalue].map(Fallible::from_type) != [None, None]
+        && let Some(help) = suggest_common_type(&lvalue, rvalue, false)
+    {
+        return Some(help);
+    }
     let of_operands = match &rvalue {
         Some(rvalue) => of_trait.with_args(vec![RRType::new(rvalue.clone())]),
         None => of_trait.ty(),
@@ -638,9 +647,18 @@ fn report_operands(at: Location, p: &Program, kind: BinaryOpKind, ltype: &Type, 
     } else {
         no_operator(at, kind, ltype, rtype);
     }
-    if let Some(help) = StdTrait::from_operator(kind)
-        .and_then(|of_trait| suggest_operand(p, of_trait, ltype, Some(rtype)))
-    {
+    let help = match (ltype, kind) {
+        (Type::Char, _) if kind.is_arithmetic() => {
+            Some("convert the character to a number with `x as i32`".to_string())
+        }
+        (Type::String, BinaryOpKind::Mul) if matches!(rtype, Type::Numeric(_)) => {
+            Some("write `x.repeat(n)` to repeat the string".to_string())
+        }
+        _ if kind.is_comparison() => suggest_common_type(ltype, rtype, true),
+        _ => StdTrait::from_operator(kind)
+            .and_then(|of_trait| suggest_operand(p, of_trait, ltype, Some(rtype))),
+    };
+    if let Some(help) = help {
         at.help(&help);
     }
 }
@@ -784,7 +802,7 @@ pub(super) fn gen_il_binaryop(
         }
     }
     let Some(ty) = lhs_ty.unify(&rhs_ty) else {
-        report_mismatched_operands(p.at(token), &lhs_ty, &rhs_ty);
+        report_mismatched_operands(p.at(token), &lhs_ty, &rhs_ty, kind.is_comparison());
         return Err(());
     };
     Ok(RRType::new(if kind.is_comparison() {

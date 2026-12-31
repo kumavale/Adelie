@@ -140,6 +140,8 @@ pub struct Program<'a> {
     pub growing_types: RefCell<Vec<(RRType, Vec<Token>)>>,
     /// 型検査中の関数で見つかった、合わない型の組。型が決まらない部分のあるものだけを記録する
     pub mismatches: RefCell<Vec<(RRType, RRType)>>,
+    /// `;`で捨てた値の、式の最初のトークンと型。値が必要な場所だった場合の、直し方に使う
+    pub discarded: RefCell<HashMap<*const Token, Type>>,
     /// 入れられない場所に入れたクロージャがあるか。型が決まらないので、エラーを探すためにILを生成することもできない
     pub has_invalid_closure: Cell<bool>,
     /// 作る命令は生成したが、本体は生成していないクロージャ
@@ -222,6 +224,7 @@ impl<'a> Program<'a> {
             closure_errors: Cell::new(0),
             growing_types: RefCell::new(vec![]),
             mismatches: RefCell::new(vec![]),
+            discarded: RefCell::default(),
             has_invalid_closure: Cell::new(false),
             created_closures: RefCell::new(vec![]),
             current_closure: RefCell::new(None),

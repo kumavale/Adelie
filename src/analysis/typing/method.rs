@@ -20,6 +20,7 @@ use crate::program::resolve::suggest::NameUse;
 use crate::program::resolve::wrong_arity;
 use crate::program::traits::StdTrait;
 use crate::program::types::{Float, FnKind, Numeric, RRType, RefKind, Type};
+use crate::standard::is_std;
 use crate::syntax::ast::{
     Access, Args, INDEX_FROM_METHOD, INDEX_RANGE_METHOD, IterCall, Node, NodeKind, Path,
 };
@@ -369,6 +370,12 @@ pub(super) fn typing_method_call(
             let mut candidates = p
                 .find_methods(&parent_ty, ident, scope)
                 .map_err(|failure| failure.report(p.at(token)))?;
+            if matches!(ty, Type::Class(_, None, path, ..) if is_std(path))
+                && !p.is_method_visible(ty, ident)
+            {
+                // 標準ライブラリの中だけで使うメソッドは、ないものとして扱う
+                candidates.clear();
+            }
             if candidates.is_empty() {
                 // 満たしていない条件は、`check_callee`で報告する
                 candidates.extend(
@@ -395,6 +402,8 @@ pub(super) fn typing_method_call(
                 if ident == "drop" && matches!(ty, Type::Owned(_)) {
                     p.at(token)
                         .help("write `drop(x)` to dispose of the value early");
+                } else if let Some(help) = p.suggest_other_way(ty, ident, scope) {
+                    p.at(token).help(&help);
                 } else if let Some(help) = p.suggest_extension(ty, ident) {
                     p.at(token).help(&help);
                 } else if let Some(help) = p.suggest_other_method(ty, ident, scope).or(help) {

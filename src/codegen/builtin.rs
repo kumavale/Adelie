@@ -91,7 +91,7 @@ fn gen_il_builtin_assert_eq(
     let rty = push_il_compared(p, &rhs_ty, slice.as_ref());
     push_il_box(&rty);
     if lhs_ty.unify(&rhs_ty).is_none() || ty.unify(&rty).is_none() {
-        report_mismatched_operands(p.at(token), &lhs_ty, &rhs_ty);
+        report_mismatched_operands(p.at(token), &lhs_ty, &rhs_ty, true);
         return Err(());
     }
     p.push_il(Inst::LdcI4(is_eq.into()));

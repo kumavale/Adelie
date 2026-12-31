@@ -32,21 +32,6 @@ const OTHER_TYPES: &[(&[&str], &str)] = &[
     (&["List"], "Vec"),
 ];
 
-/// 他の言語のメソッドやプロパティの名前と、同じ意味のメソッド
-const OTHER_METHODS: &[(&[&str], &str)] = &[
-    (&["length", "size", "count", "Length", "Count"], "len"),
-    (&["add", "append", "push_back"], "push"),
-    (&["substring", "substr"], "get"),
-    (&["index_of", "indexOf"], "find"),
-    (&["index_of", "indexOf"], "position"),
-    (&["includes"], "contains"),
-    (&["to_upper", "upper"], "to_uppercase"),
-    (&["to_lower", "lower"], "to_lowercase"),
-    (&["Select"], "map"),
-    (&["Where"], "filter"),
-    (&["reduce", "Aggregate"], "fold"),
-];
-
 /// 似ている名前を探す回数の上限。全ての名前と比べるので、誤りがとても多いプログラムでは、時間がかかりすぎる
 const MAX_SEARCHES: usize = 100;
 
@@ -442,34 +427,6 @@ impl<'a> Program<'a> {
         Some(format!("to use the field, write `self.{name}`"))
     }
 
-    /// `ty`型の値で呼び出せるメソッド`name`の書き方。e.g. `len()`、`push(..)`
-    fn shown_call(&self, ty: &Type, name: &str, scope: &[String]) -> Option<String> {
-        let is_builtin = match ty {
-            Type::Vec(_) => all_vec_methods().any(|method| method == name),
-            Type::Array(..) => matches!(name, "len" | "iter" | "into_iter" | "get"),
-            _ => false,
-        };
-        let has_args = if is_builtin {
-            !matches!(name, "len" | "pop" | "clear" | "iter" | "into_iter")
-        } else {
-            let methods = self.find_methods(&RRType::new(ty.clone()), name, scope);
-            let methods = methods.ok().filter(|methods| !methods.is_empty())?;
-            if !self.is_method_visible(ty, name) {
-                return None;
-            }
-            methods.iter().all(|func| !func.params.is_empty())
-        };
-        Some(format!("{name}({})", if has_args { ".." } else { "" }))
-    }
-
-    /// `ty`型のメソッドを、他の言語での名前`name`で呼び出した場合の直し方
-    pub fn suggest_other_method(&self, ty: &Type, name: &str, scope: &[String]) -> Option<String> {
-        let others = OTHER_METHODS.iter();
-        let mut others = others.filter(|(names, _)| names.contains(&name));
-        let call = others.find_map(|(_, method)| self.shown_call(ty, method, scope))?;
-        Some(format!("use `{call}` instead"))
-    }
-
     /// `ty`型の値にない、`value.name`か`value.name(..)`の直し方
     pub fn suggest_member(
         &self,
@@ -489,9 +446,6 @@ impl<'a> Program<'a> {
         };
         if let Some(help) = find_other(name) {
             return Some(help);
-        }
-        if *ty == Type::String && matches!(name, "push" | "push_str" | "append") {
-            return Some("a string cannot be changed, so use `+=` to add to it".to_string());
         }
         let find = |method: &str| {
             let methods = self.find_methods(&RRType::new(ty.clone()), method, scope);
@@ -537,8 +491,7 @@ impl<'a> Program<'a> {
             .find_map(|source| {
                 let mut names = self.type_names(ty, source);
                 if source == Source::Program {
-                    let others = OTHER_METHODS.iter().flat_map(|(names, _)| *names);
-                    names.extend(others.map(|name| name.to_string()));
+                    names.extend(Self::other_method_names());
                 }
                 similar(name, &names).into_iter().find_map(suggest)
             })
