@@ -149,7 +149,7 @@ If `-` is specified instead of a file, the standard input is formatted, and writ
 | `--color <WHEN>`        | When to color the messages: `auto` (default), `always` or `never`                                                |
 | `-q`, `--quiet`         | Do not show the progress, such as `Compiling`                                                                    |
 | `-h`, `--help`          | Show the usage                                                                                                   |
-| `-V`, `--version`       | Show the version                                                                                                 |
+| `-V`, `--version`       | Show the version, and the commit that the compiler was built from                                                |
 
 With `adelie run`, write the options before the file. Everything after the file becomes an argument of the program. To pass `--` as the first argument, write `-- --`.
 

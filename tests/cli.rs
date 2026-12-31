@@ -1110,10 +1110,17 @@ fn help_and_usage() {
         "{output:?}"
     );
     let output = adelie(&dir, &["--version"], 0);
-    assert_eq!(
-        text(&output.stdout),
-        format!("adelie {}\n", env!("CARGO_PKG_VERSION"))
-    );
+    let version = concat!("adelie ", env!("CARGO_PKG_VERSION"));
+    let output = text(&output.stdout);
+    let commit = output.strip_prefix(version).unwrap().trim_end();
+    // `f3334884b 2026-12-31`のような形。リポジトリの外でビルドした場合は表示しない
+    if let Some(commit) = commit.strip_prefix(" (") {
+        let (id, date) = commit.strip_suffix(')').unwrap().split_once(' ').unwrap();
+        assert!(id.len() >= 9 && id.chars().all(|c| c.is_ascii_hexdigit()));
+        assert!(date.len() == 10 && date.starts_with("20"), "{date}");
+    } else {
+        assert!(commit.is_empty(), "{commit}");
+    }
 
     check_error(
         &dir,

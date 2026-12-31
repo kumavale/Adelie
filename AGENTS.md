@@ -56,6 +56,8 @@ The functions with `#[test]` are skipped by `syntax/parser/test.rs`, except in `
 
 The types of the .NET libraries are read from the assemblies by `dotnet/assembly.rs` and `dotnet/metadata.rs`, and converted to the types of Adelie by `program/library`.
 
+`build.rs` finds the commit that `adelie --version` shows.
+
 `adelie explain` shows the explanations of the errors in `error/explain`, which are embedded in the compiler. See [below](#errors).
 
 Most of the syntax is handled by files with the same name in `syntax/parser`, `analysis/typing` and `codegen`, such as `pattern.rs` and `control.rs`. If a file or a function grows too large, split it by role.

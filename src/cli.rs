@@ -56,7 +56,7 @@ Options:
       --color <WHEN>   Color the messages: `auto` (default), `always` or `never`
   -q, --quiet          Do not print the progress
   -h, --help           Print this help
-  -V, --version        Print the version
+  -V, --version        Print the version, and the commit that the compiler was built from
 
 Environment variables:
   ADELIE_ILASM  The path of ilasm. By default, the one installed from NuGet is used
@@ -212,10 +212,9 @@ pub fn parse(
         match name {
             "-h" | "--help" => return Ok(Action::Print(HELP.to_string())),
             "-V" | "--version" => {
-                return Ok(Action::Print(format!(
-                    "adelie {}\n",
-                    env!("CARGO_PKG_VERSION")
-                )));
+                // `build.rs`で調べたもの
+                let version = concat!("adelie ", env!("ADELIE_VERSION"), "\n");
+                return Ok(Action::Print(version.to_string()));
             }
             "-q" | "--quiet" => quiet = true,
             "-o" | "--output" => output = Some(remove_verbatim_prefix(&value()?).to_string()),

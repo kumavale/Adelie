@@ -737,8 +737,8 @@ msgid "`-V`, `--version`"
 msgstr "`-V`、`--version`"
 
 #: src/getting-started/compile-and-run.md
-msgid "Show the version"
-msgstr "バージョンを表示します"
+msgid "Show the version, and the commit that the compiler was built from"
+msgstr "バージョンと、コンパイラのビルドに使ったコミットを表示します"
 
 #: src/getting-started/compile-and-run.md
 msgid "With `adelie run`, write the options before the file. Everything after the file becomes an argument of the program. To pass `--` as the first argument, write `-- --`."
