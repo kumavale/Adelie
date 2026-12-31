@@ -8,6 +8,9 @@ cd "$(dirname "$0")"
 rm -rf std/src
 cargo run --quiet --locked -- doc --quiet ../library/std/mod.ad --output std/src
 
+# mdBook uses this file of the theme as the icon of the site
+cp ../logo/adelie-icon.svg theme/favicon.svg
+
 mdbook build
 mdbook build std
 

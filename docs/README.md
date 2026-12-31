@@ -25,7 +25,7 @@ sh build.sh
 mdbook serve --open
 ```
 
-The docs are published by [the workflow](../.github/workflows/docs.yaml) when this directory, `library/std` or `src/doc` is changed on the `main` branch.
+The docs are published by [the workflow](../.github/workflows/docs.yaml) when this directory, `library/std`, `logo/adelie-icon.svg` or `src/doc` is changed on the `main` branch.
 
 ## Standard library
 
@@ -60,4 +60,4 @@ To add a language:
 
 The docs, including the descriptions in the standard library, are licensed under [MIT-0](LICENSE). You can use the code in your own programs without including the copyright notice or the license.
 
-The icon of the site ([theme/favicon.svg](theme/favicon.svg)) is licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), as [the logo](../logo/adelie-logo.svg) is.
+The icon of the site ([adelie-icon.svg](../logo/adelie-icon.svg)) is licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
