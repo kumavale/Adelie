@@ -1,0 +1,92 @@
+// Conway's Game of Life in the terminal
+//
+// adelie run life/main.ad -- 100
+
+use std::env;
+use std::random;
+use std::thread;
+use std::time::Duration;
+
+fn main() {
+    let generations = env::args().get(1).and_then(|text| text.parse::<i32>().ok()).unwrap_or(100);
+    let mut world = World::random(60, 20);
+    // Clear the screen
+    print!("\x1b[2J");
+    for generation in 1..<=generations {
+        // Move the cursor to the top left, and draw over the previous generation
+        println!("\x1b[H{world}\ngeneration {generation}");
+        world = world.next();
+        thread::sleep(Duration::from_millis(80));
+    }
+}
+
+/// The right edge is connected to the left edge, and the bottom edge to the top edge
+#[derive(Debug, Eq)]
+struct World {
+    width: i32,
+    height: i32,
+    cells: Vec<bool>,
+}
+
+impl World {
+    fn random(width: i32, height: i32) -> World {
+        World { width, height, cells: (0..<width * height).map(|_| random::chance(0.3)).collect() }
+    }
+
+    fn is_alive(&self, x: i32, y: i32) -> bool {
+        let (x, y) = ((x + self.width) % self.width, (y + self.height) % self.height);
+        self.cells[y * self.width + x]
+    }
+
+    fn neighbors(&self, x: i32, y: i32) -> i32 {
+        let around = (-1..<=1).flat_map(|dy| (-1..<=1).map(|dx| (dx, dy)));
+        around.filter(|(dx, dy)| (*dx, *dy) != (0, 0) && self.is_alive(x + *dx, y + *dy)).count()
+    }
+
+    fn next(&self) -> World {
+        let cells = (0..<self.width * self.height).map(|i| {
+            let (x, y) = (i % self.width, i / self.width);
+            matches!((self.is_alive(x, y), self.neighbors(x, y)), (true, 2) | (_, 3))
+        });
+        World { width: self.width, height: self.height, cells: cells.collect() }
+    }
+}
+
+impl Display for World {
+    fn to_string(&self) -> string {
+        let rows = self.cells.chunks(self.width).map(|row| {
+            row.iter().map(|is_alive| if is_alive { "#" } else { " " }).collect().join("")
+        });
+        rows.collect().join("\n")
+    }
+}
+
+#[test]
+mod tests {
+    use super::World;
+
+    /// `#` is a living cell
+    fn world(rows: &[string]) -> World {
+        let cells = rows.iter().flat_map(|row| row.chars().into_iter()).map(|c| c == '#').collect();
+        World { width: rows[0].len(), height: rows.len(), cells }
+    }
+
+    #[test]
+    fn blinker() {
+        let vertical = world(&["  #  ", "  #  ", "  #  "]);
+        assert_eq!(vertical.to_string(), "  #  \n  #  \n  #  ");
+        let blinker = world(&["     ", "  #  ", "  #  ", "  #  ", "     "]);
+        assert_eq!(blinker.next(), world(&["     ", "     ", " ### ", "     ", "     "]));
+        assert_eq!(blinker.next().next(), blinker);
+    }
+
+    #[test]
+    fn glider() {
+        let mut glider = world(&[" #   ", "  #  ", "###  ", "     ", "     "]);
+        for _ in 0..<4 { glider = glider.next(); }
+        assert_eq!(glider, world(&["     ", "  #  ", "   # ", " ### ", "     "]));
+        // It comes back from the opposite edge
+        for _ in 0..<16 { glider = glider.next(); }
+        assert_eq!(glider, world(&[" #   ", "  #  ", "###  ", "     ", "     "]));
+    }
+}

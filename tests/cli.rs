@@ -589,7 +589,13 @@ the test did not panic, but it is expected to panic with `big`
 #[test]
 fn test_example() {
     let examples = Path::new(env!("CARGO_MANIFEST_DIR")).join("examples");
-    for (name, count) in [("calculator", 2), ("brainfuck", 4)] {
+    for (name, count) in [
+        ("brainfuck", 4),
+        ("calculator", 2),
+        ("life", 2),
+        ("maze", 1),
+        ("word_count", 1),
+    ] {
         let results = test_results(&examples.join(name), &["main.ad"], 0);
         let expect = format!("\n{count} passed; 0 failed\n");
         assert!(results.ends_with(&expect), "{results}");

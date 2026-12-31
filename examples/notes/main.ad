@@ -1,0 +1,76 @@
+// Saves notes in `notes.json` in the current directory
+//
+// adelie run notes/main.ad -- add "Buy milk"
+// adelie run notes/main.ad -- list
+
+use std::env;
+use std::fs;
+use std::json::{self, FromJson, ToJson};
+use std::process;
+use std::time::DateTime;
+
+const PATH: string = "notes.json";
+
+#[derive(ToJson, FromJson)]
+struct Note {
+    text: string,
+    created: DateTime,
+}
+
+fn main() {
+    let result = match env::args() {
+        [_, "add", text] => add(text),
+        [_, "list"] => list(""),
+        [_, "list", word] => list(word),
+        [_, "remove", number] => remove(number),
+        _ => {
+            eprintln!("usage: notes add <text>\n       notes list [word]\n       notes remove <number>");
+            process::exit(2);
+        }
+    };
+    if let Err(message) = result {
+        eprintln!("error: {message}");
+        process::exit(1);
+    }
+}
+
+fn add(text: string) -> Result<(), string> {
+    let mut notes = load()?;
+    notes.push(Note { text, created: DateTime::now().trunc_to_secs() });
+    save(&notes)
+}
+
+/// Shows the notes that contain `word`
+fn list(word: string) -> Result<(), string> {
+    let notes = load()?;
+    for (i, note) in notes.iter().enumerate() {
+        if note.text.to_lowercase().contains(word.to_lowercase()) {
+            println!("{:>3} {} {}", i + 1, note.created.date(), note.text);
+        }
+    }
+    Ok(())
+}
+
+fn remove(number: string) -> Result<(), string> {
+    let mut notes = load()?;
+    // Text that is not a number is handled in the same way as a number that is too large
+    let index = number.parse::<i32>().unwrap_or(0) - 1;
+    if notes.get(index).is_none() {
+        return Err(format!("there is no note `{number}`"));
+    }
+    println!("removed: {}", notes.remove(index).text);
+    save(&notes)
+}
+
+fn load() -> Result<Vec<Note>, string> {
+    if !fs::exists(PATH) {
+        return Ok(Vec::new());
+    }
+    // The file may have been changed by hand
+    json::parse(fs::read_to_string(PATH)?).map_err(|error| format!("{PATH}: {error}"))
+}
+
+fn save(notes: &Vec<Note>) -> Result<(), string> {
+    fs::write(PATH, json::to_string_pretty(notes) + "\n")?;
+    Ok(())
+}

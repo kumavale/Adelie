@@ -1,0 +1,121 @@
+// Creates a random maze, and shows the shortest path from the top left to the bottom right
+//
+// adelie run maze/main.ad -- 12
+// The same number always creates the same maze
+
+use std::collections::{HashMap, VecDeque};
+use std::env;
+use std::random::{self, Rng};
+
+const WIDTH: i32 = 41;
+const HEIGHT: i32 = 21;
+const START: Point = Point { x: 1, y: 1 };
+const GOAL: Point = Point { x: WIDTH - 2, y: HEIGHT - 2 };
+
+#[derive(Clone, Copy, Debug, Eq, Hash)]
+struct Point {
+    x: i32,
+    y: i32,
+}
+
+#[derive(Clone, Copy, Debug, Eq)]
+enum Cell {
+    Wall,
+    Floor,
+    Path,
+}
+
+fn main() {
+    let seed = match env::args().get(1).and_then(|text| text.parse::<u64>().ok()) {
+        Some(seed) => seed,
+        None => random::range(0u64..<1000),
+    };
+    let mut maze = Maze::new(&mut Rng::from_seed(seed));
+    let path = maze.solve();
+    for point in path.iter() { maze.set(point, Cell::Path); }
+    println!("{maze}\nmaze {seed}, {} steps", path.len() - 1);
+}
+
+struct Maze {
+    cells: Vec<Cell>,
+}
+
+impl Maze {
+    /// Digs from the start in random directions, and goes back when there is nowhere to dig
+    fn new(rng: &mut Rng) -> Maze {
+        let mut maze = Maze { cells: Vec::new() };
+        maze.cells.resize(WIDTH * HEIGHT, Cell::Wall);
+        maze.set(START, Cell::Floor);
+        let mut visited = Vec::from([START]);
+        while let Some(point) = visited.last() {
+            // The cells at a distance of 2, because there is a wall between them
+            let next = neighbors(point, 2).filter(|next| maze.get(*next) == Some(Cell::Wall)).collect();
+            let Some(next) = rng.choose(&next) else {
+                visited.pop();
+                continue;
+            };
+            maze.set(Point { x: (point.x + next.x) / 2, y: (point.y + next.y) / 2 }, Cell::Floor);
+            maze.set(next, Cell::Floor);
+            visited.push(next);
+        }
+        maze
+    }
+
+    /// Visits the cells in the order of the distance from the goal, so the first path that is found is the shortest
+    fn solve(&self) -> Vec<Point> {
+        // The next cell on the way to the goal
+        let mut next = HashMap::from([(GOAL, GOAL)]);
+        let mut queue = VecDeque::from([GOAL]);
+        while let Some(point) = queue.pop_front() {
+            for neighbor in neighbors(point, 1) {
+                if self.get(neighbor) == Some(Cell::Floor) && !next.contains_key(&neighbor) {
+                    next.insert(neighbor, point);
+                    queue.push_back(neighbor);
+                }
+            }
+        }
+        let mut path = Vec::from([START]);
+        let mut point = START;
+        while point != GOAL {
+            point = next[&point];
+            path.push(point);
+        }
+        path
+    }
+
+    /// `None` for the outside of the maze
+    fn get(&self, point: Point) -> Option<Cell> {
+        if matches!(point.x, 0..<WIDTH) { self.cells.get(point.y * WIDTH + point.x) } else { None }
+    }
+
+    fn set(&mut self, point: Point, cell: Cell) { self.cells[point.y * WIDTH + point.x] = cell; }
+}
+
+fn neighbors(point: Point, distance: i32) -> dyn Iterator<Item = Point> {
+    let directions = Vec::from([(0, -1), (1, 0), (0, 1), (-1, 0)]);
+    directions.into_iter().map(|(x, y)| Point { x: point.x + x * distance, y: point.y + y * distance })
+}
+
+impl Display for Maze {
+    fn to_string(&self) -> string {
+        let rows = self.cells.chunks(WIDTH).map(|row| row.iter().map(|cell| match cell {
+            Cell::Wall => "#",
+            Cell::Floor => " ",
+            Cell::Path => ".",
+        }).collect().join(""));
+        rows.collect().join("\n")
+    }
+}
+
+#[test]
+fn every_maze_has_a_path() {
+    for seed in 0u64..<20 {
+        let maze = Maze::new(&mut Rng::from_seed(seed));
+        let path = maze.solve();
+        assert_eq!((path.first(), path.last()), (Some(START), Some(GOAL)));
+        for step in path.windows(2) {
+            assert_eq!((step[0].x - step[1].x).abs() + (step[0].y - step[1].y).abs(), 1);
+            assert_eq!(maze.get(step[1]), Some(Cell::Floor));
+        }
+    }
+}

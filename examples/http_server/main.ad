@@ -1,0 +1,100 @@
+// Shows the files of a directory in a browser
+//
+// adelie run http_server/main.ad -- http_server/public
+
+use std::collections::HashMap;
+use std::env;
+use std::fs;
+use std::io::Error;
+use std::net::{TcpListener, TcpStream};
+use std::path;
+use std::process;
+use std::thread;
+use std::time::Duration;
+
+fn main() {
+    let (dir, port) = match env::args() {
+        [_, dir] => (dir, "8000"),
+        [_, dir, port] => (dir, port),
+        _ => {
+            eprintln!("usage: http_server <directory> [port]");
+            process::exit(2);
+        }
+    };
+    if let Err(error) = serve(dir, port) {
+        eprintln!("error: {error}");
+        process::exit(1);
+    }
+}
+
+fn serve(dir: string, port: string) -> Result<(), Error> {
+    let files = find_files(dir)?;
+    // Only the programs on this computer can connect to `127.0.0.1`
+    let listener = TcpListener::bind("127.0.0.1:" + port)?;
+    let address = listener.local_addr();
+    println!("http://{address}");
+    loop {
+        let mut stream = listener.accept()?;
+        // A client that sends nothing, or too much, is disconnected
+        stream.set_timeout(Some(Duration::from_secs(5)));
+        stream.set_max_size(16 * 1024);
+        thread::spawn_with(stream, |stream| {
+            if let Err(error) = respond(stream, address, &files) { eprintln!("disconnected: {error}"); }
+        });
+    }
+}
+
+/// Returns the URLs such as `/style.css` and the paths of the files.
+/// Only these files are sent, so a URL such as `/../secret.txt` cannot be used to read the others
+fn find_files(dir: string) -> Result<HashMap<string, string>, Error> {
+    let mut files = HashMap::new();
+    for entry in fs::read_dir_all(dir)? {
+        if !entry.is_file() { continue; }
+        let url = entry.path()[dir.len()..].replace("\\", "/");
+        let url = if url.starts_with("/") { url } else { "/" + url };
+        if let Some(parent) = url.strip_suffix("index.html") { files.insert(parent, entry.path()); }
+        files.insert(url, entry.path());
+    }
+    Ok(files)
+}
+
+fn respond(mut stream: TcpStream, address: string, files: &HashMap<string, string>) -> Result<(), Error> {
+    let request = stream.read_line()?.unwrap_or("");
+    let mut host = "";
+    // An empty line is the end of the headers
+    for _ in 0..<100 {
+        let line = stream.read_line()?.unwrap_or("");
+        if line.is_empty() { break; }
+        if let Some((name, value)) = line.split_once(":") {
+            if name.to_lowercase() == "host" { host = value.trim(); }
+        }
+    }
+    // Another website cannot read the files, even if its name refers to this computer
+    let is_local = host == address || host == address.replace("127.0.0.1", "localhost");
+
+    let (status, kind, body) = match request.split(" ") {
+        _ if !is_local => ("403 Forbidden", "text/plain", "forbidden".to_bytes()),
+        ["GET", url, _] => match files.get(&url) {
+            Some(file) => ("200 OK", content_type(file), fs::read_bytes(file)?),
+            None => ("404 Not Found", "text/plain", "not found".to_bytes()),
+        },
+        _ => ("400 Bad Request", "text/plain", "bad request".to_bytes()),
+    };
+    println!("{status}: {request:?}");
+    stream.write(format!("HTTP/1.1 {status}\r\nContent-Type: {kind}\r\nContent-Length: {}\r\n", body.len()))?;
+    stream.write("X-Content-Type-Options: nosniff\r\nConnection: close\r\n\r\n")?;
+    stream.write_bytes(&body)
+}
+
+fn content_type(file: string) -> string {
+    match path::extension(file) {
+        Some("html") => "text/html; charset=utf-8",
+        Some("css") => "text/css; charset=utf-8",
+        Some("js") => "text/javascript; charset=utf-8",
+        Some("txt" | "md") => "text/plain; charset=utf-8",
+        Some("png") => "image/png",
+        Some("jpg" | "jpeg") => "image/jpeg",
+        Some("svg") => "image/svg+xml",
+        _ => "application/octet-stream",
+    }
+}
