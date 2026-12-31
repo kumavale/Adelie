@@ -151,7 +151,7 @@ fn repeater<T: Copy + Display>(value: T) -> fn(i32) -> string {
 
 A closure that runs on another thread, such as the one passed to [`std::thread::spawn`](../std/thread.html#spawn), can use the variables of the outer function, but cannot change them. Otherwise, several threads could use a variable while one of them is changing it. Return the result from the closure instead.
 
-```rust
+```rust,error
 use std::thread;
 
 fn main() {
@@ -241,7 +241,7 @@ fn double(x: i32) -> i32 { x * 2 }
 
 The type of a closure that can [run on another thread](#closures-on-other-threads) is `fn() + Send`. A closure of the type `fn()` may change its variables, so it cannot be passed to another thread. It cannot be stored in `Mutex` and channels either. A closure of the type `fn() + Send` can also be used as `fn()`.
 
-```rust
+```rust,error
 use std::thread;
 
 fn main() {

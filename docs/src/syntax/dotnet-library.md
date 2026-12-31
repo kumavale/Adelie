@@ -102,7 +102,7 @@ Properties declared with `init` in C# can be set only here. They have no method 
 
 Because the values can also be objects, you can write the structure of a window as it is. To use a control after that, store it in a variable first.
 
-```rust
+```rust,no_run
 use System::Windows::Forms::{Application, Button, Form, Label};
 
 fn main() {
@@ -207,7 +207,7 @@ fn main() {
 
     let mut tags = HashMap::new();
     tags.insert("cat", Tags { items: Vec::from(["small", "cute"]) });
-    println!(tags["cat"].items.len()); // 2
+    println!(tags[&"cat"].items.len()); // 2
 }
 ```
 
@@ -239,8 +239,8 @@ fn main() {
     println!(Enumerable::Count(large)); // 2
 
     let large = Enumerable::ToList(Enumerable::Where(&numbers, |n| n > 1));
-    numbers.push(5);
-    println!(large.len()); // 3
+    numbers.push(4);
+    println!(large.len()); // 2
 }
 ```
 

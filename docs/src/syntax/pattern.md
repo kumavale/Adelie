@@ -437,7 +437,7 @@ fn area(size: string) -> i32 {
 
 The block must not continue to the next statement, because the variables have no values. End it with `return`, `break`, `continue`, `panic!` and so on. The variables of the pattern cannot be used in the block.
 
-```rust
+```rust,error
 fn main() {
     let Some(n) = Some(5) else { println!("none"); }; // compile error
     println!(n);

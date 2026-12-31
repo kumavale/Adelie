@@ -555,7 +555,11 @@ fn docs() {
         for (i, line) in source.lines().enumerate() {
             match prefix {
                 None => {
-                    if let Some(found) = line.strip_suffix("```rust") {
+                    let start = line.split_once("```rust").filter(|(_, kind)| {
+                        // `ignore`のコードも整形しておく
+                        kind.is_empty() || kind.starts_with(',')
+                    });
+                    if let Some((found, _)) = start {
                         prefix = Some(found);
                         codes.push((format!("{}:{}", path.display(), i + 2), String::new()));
                     }

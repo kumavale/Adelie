@@ -8,13 +8,19 @@ on:
       - "**"
       - "!docs/**"
       - "!**.md"
-      - src/error/explain/** # The tests check the code in the explanations of the errors
+      # The tests check the code in the following files
+      - docs/src/**
+      - README.md
+      - src/error/explain/**
   pull_request:
     paths:
       - "**"
       - "!docs/**"
       - "!**.md"
-      - src/error/explain/** # The tests check the code in the explanations of the errors
+      # The tests check the code in the following files
+      - docs/src/**
+      - README.md
+      - src/error/explain/**
 
 permissions: {}
 

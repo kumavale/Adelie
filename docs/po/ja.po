@@ -4190,8 +4190,8 @@ msgid "To create a value that is different only in some of the fields, write `..
 msgstr "一部のフィールドだけが異なる値を作る場合は、最後に`..`と、同じ構造体の別の値を書きます。残りのフィールドには、その値のものを使います。"
 
 #: src/syntax/struct.md
-msgid "// 800 Adelie true\n"
-msgstr "// 800 Adelie true\n"
+msgid "// 800 Adelie True\n"
+msgstr "// 800 Adelie True\n"
 
 #: src/syntax/struct.md
 msgid "\"Empty\""

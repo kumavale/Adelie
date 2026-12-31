@@ -204,7 +204,7 @@ fn larger(p: &mut Point) -> &mut i32 {
 }
 ```
 
-```rust
+```rust,error
 fn local() -> &i32 {
     let n = 1;
     &n // compile error

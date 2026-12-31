@@ -802,6 +802,7 @@ fn std_examples_work() {
     assert!(output.status.success(), "{output:?}");
     let stdout = String::from_utf8(output.stdout).unwrap().replace('\r', "");
 
+    let mut missing = vec![];
     for (i, example) in examples.iter().enumerate() {
         if !example.is_runnable {
             continue;
@@ -812,18 +813,20 @@ fn std_examples_work() {
             .take_while(|line| !line.starts_with("== "))
             .collect::<Vec<_>>();
         for line in example.code.lines() {
-            let Some((code, expect)) = line.split_once("  // ") else {
+            let Some((code, expect)) = line.split_once(" // ") else {
                 continue;
             };
-            if !code.ends_with([';', ',', '}']) {
+            // `eprintln!`は、標準エラー出力に書く
+            if !code.ends_with([';', ',', '}']) || code.contains("eprint") {
                 continue;
             }
-            let found = output.iter().position(|line| *line == expect);
-            let place = &example.place;
-            let found = found.unwrap_or_else(|| panic!("{place}: `{expect}` in {output:?}"));
-            output.remove(found);
+            match output.iter().position(|line| *line == expect) {
+                Some(found) => drop(output.remove(found)),
+                None => missing.push(format!("{}: `{expect}` in {output:?}", example.place)),
+            }
         }
     }
+    assert!(missing.is_empty(), "{}", missing.join("\n"));
 }
 
 /// mdBookが、見出しに付けるID
