@@ -588,9 +588,12 @@ the test did not panic, but it is expected to panic with `big`
 
 #[test]
 fn test_example() {
-    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("examples/calculator");
-    let results = test_results(&dir, &["main.ad"], 0);
-    assert!(results.ends_with("\n2 passed; 0 failed\n"), "{results}");
+    let examples = Path::new(env!("CARGO_MANIFEST_DIR")).join("examples");
+    for (name, count) in [("calculator", 2), ("brainfuck", 4)] {
+        let results = test_results(&examples.join(name), &["main.ad"], 0);
+        let expect = format!("\n{count} passed; 0 failed\n");
+        assert!(results.ends_with(&expect), "{results}");
+    }
 }
 
 /// `build`と`run`では、テストをプログラムに含めない

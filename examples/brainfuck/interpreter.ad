@@ -1,0 +1,32 @@
+use crate::syntax::{MEMORY_SIZE, OUT_OF_MEMORY, Op};
+use System::IO::Stream;
+
+/// Executes the instructions one by one. It is slower than `jit::run`, but simpler
+pub fn run(ops: &Vec<Op>, input: Shared<Stream>, output: Shared<Stream>) -> Result<(), string> {
+    let mut memory = [0u8; MEMORY_SIZE];
+    let mut pointer = 0;
+    let mut i = 0;
+    while i < ops.len() {
+        let op = ops[i];
+        if let Op::Move(n) = op {
+            pointer += n;
+        } else {
+            let Some(cell) = memory.get(pointer) else {
+                return Err(OUT_OF_MEMORY);
+            };
+            match op {
+                Op::Add(n) => memory[pointer] = (cell as i32 + n) as u8,
+                Op::Write => output.WriteByte(cell),
+                Op::Read => {
+                    output.Flush();
+                    memory[pointer] = input.ReadByte().max(0) as u8;
+                }
+                Op::Open(close) => if cell == 0 { i = close; },
+                Op::Close(open) => if cell != 0 { i = open; },
+                Op::Move(_) => {}
+            }
+        }
+        i += 1;
+    }
+    Ok(())
+}

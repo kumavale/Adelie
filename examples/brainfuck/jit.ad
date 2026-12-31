@@ -1,0 +1,96 @@
+use crate::syntax::{MEMORY_SIZE, OUT_OF_MEMORY, Op};
+use std::any::downcast;
+use std::exception::catch;
+use System::IndexOutOfRangeException;
+use System::IO::Stream;
+use System::Reflection::Emit::{DynamicMethod, OpCodes};
+use System::Type;
+
+/// Receives the memory, the input and the output, and returns the last position of the pointer
+type Compiled = fn([u8; MEMORY_SIZE], Shared<Stream>, Shared<Stream>) -> i32;
+
+pub fn run(ops: &Vec<Op>, input: Shared<Stream>, output: Shared<Stream>) -> Result<(), string> {
+    let compiled = compile(ops);
+    match catch(|| compiled([0u8; MEMORY_SIZE], input, output)) {
+        Ok(_) => Ok(()),
+        // .NET checks the index every time the memory is used
+        Err(error) if downcast::<IndexOutOfRangeException>(error).is_some() => Err(OUT_OF_MEMORY),
+        Err(error) => Err(error.get_Message()),
+    }
+}
+
+/// Creates a method while the program is running. .NET converts it into machine code
+fn compile(ops: &Vec<Op>) -> Compiled {
+    let byte = Type::GetType("System.Byte");
+    let int = Type::GetType("System.Int32");
+    let stream = Type::GetType("System.IO.Stream");
+    let math = Type::GetType("System.Math");
+
+    let method = DynamicMethod("brainfuck", int, [byte.MakeArrayType(), stream, stream]);
+    let il = method.GetILGenerator();
+    let pointer = il.DeclareLocal(int);
+
+    // Pushes the reference to the current cell to the stack
+    let push_cell = || {
+        il.Emit(OpCodes::Ldarg_0);
+        il.Emit(OpCodes::Ldloc, pointer);
+        il.Emit(OpCodes::Ldelema, byte);
+    };
+
+    // The labels of the start and the end of the loops that are not closed yet
+    let mut loops = Vec::new();
+    for op in ops.iter() {
+        match op {
+            Op::Add(n) => {
+                push_cell();
+                il.Emit(OpCodes::Dup);
+                il.Emit(OpCodes::Ldind_U1);
+                il.Emit(OpCodes::Ldc_I4, n);
+                il.Emit(OpCodes::Add);
+                il.Emit(OpCodes::Conv_U1);
+                il.Emit(OpCodes::Stind_I1);
+            }
+            Op::Move(n) => {
+                il.Emit(OpCodes::Ldloc, pointer);
+                il.Emit(OpCodes::Ldc_I4, n);
+                il.Emit(OpCodes::Add);
+                il.Emit(OpCodes::Stloc, pointer);
+            }
+            Op::Write => {
+                il.Emit(OpCodes::Ldarg_2);
+                push_cell();
+                il.Emit(OpCodes::Ldind_U1);
+                il.Emit(OpCodes::Callvirt, stream.GetMethod("WriteByte"));
+            }
+            Op::Read => {
+                il.Emit(OpCodes::Ldarg_2);
+                il.Emit(OpCodes::Callvirt, stream.GetMethod("Flush"));
+                push_cell();
+                // `ReadByte` returns -1 at the end of the input
+                il.Emit(OpCodes::Ldarg_1);
+                il.Emit(OpCodes::Callvirt, stream.GetMethod("ReadByte"));
+                il.Emit(OpCodes::Ldc_I4_0);
+                il.Emit(OpCodes::Call, math.GetMethod("Max", [int, int]));
+                il.Emit(OpCodes::Conv_U1);
+                il.Emit(OpCodes::Stind_I1);
+            }
+            Op::Open(_) => {
+                let (start, end) = (il.DefineLabel(), il.DefineLabel());
+                loops.push((start, end));
+                push_cell();
+                il.Emit(OpCodes::Ldind_U1);
+                il.Emit(OpCodes::Brfalse, end);
+                il.MarkLabel(start);
+            }
+            Op::Close(_) => if let Some((start, end)) = loops.pop() {
+                push_cell();
+                il.Emit(OpCodes::Ldind_U1);
+                il.Emit(OpCodes::Brtrue, start);
+                il.MarkLabel(end);
+            },
+        }
+    }
+    il.Emit(OpCodes::Ldloc, pointer);
+    il.Emit(OpCodes::Ret);
+    method.CreateDelegate::<Compiled>()
+}

@@ -1,0 +1,70 @@
+/// The number of the cells in the memory. Each cell is a `u8`
+pub const MEMORY_SIZE: i32 = 30000;
+
+pub const OUT_OF_MEMORY: string = "the pointer is out of the memory";
+
+#[derive(Clone, Copy, Debug, Eq)]
+pub enum Op {
+    /// `+` and `-`: adds the number to the current cell
+    Add(i32),
+    /// `>` and `<`: adds the number to the pointer
+    Move(i32),
+    /// `.`
+    Write,
+    /// `,`
+    Read,
+    /// `[`, with the index of the matching `]`
+    Open(i32),
+    /// `]`, with the index of the matching `[`
+    Close(i32),
+}
+
+/// The other characters are comments
+pub fn parse(source: string) -> Result<Vec<Op>, string> {
+    let mut ops = Vec::new();
+    // The `[` that are not closed yet, and their positions in the source
+    let mut opened = Vec::new();
+    for (i, line) in source.lines().iter().enumerate() {
+        for (j, c) in line.chars().iter().enumerate() {
+            let position = format!("{}:{}", i + 1, j + 1);
+            match c {
+                '+' => push(&mut ops, Op::Add(1)),
+                '-' => push(&mut ops, Op::Add(-1)),
+                '>' => push(&mut ops, Op::Move(1)),
+                '<' => push(&mut ops, Op::Move(-1)),
+                '.' => ops.push(Op::Write),
+                ',' => ops.push(Op::Read),
+                '[' => {
+                    opened.push((ops.len(), position));
+                    ops.push(Op::Open(0));
+                }
+                ']' => {
+                    let Some((open, _)) = opened.pop() else {
+                        return Err(format!("`]` without `[` at {position}"));
+                    };
+                    ops[open] = Op::Open(ops.len());
+                    ops.push(Op::Close(open));
+                }
+                _ => {}
+            }
+        }
+    }
+    match opened.pop() {
+        Some((_, position)) => Err(format!("`[` without `]` at {position}")),
+        None => Ok(ops),
+    }
+}
+
+/// Combines instructions such as `+++` and `>>>` into one
+fn push(ops: &mut Vec<Op>, op: Op) {
+    let combined = match (ops.last(), op) {
+        (Some(Op::Add(a)), Op::Add(b)) => Op::Add(a + b),
+        (Some(Op::Move(a)), Op::Move(b)) => Op::Move(a + b),
+        _ => {
+            ops.push(op);
+            return;
+        }
+    };
+    ops.pop();
+    ops.push(combined);
+}

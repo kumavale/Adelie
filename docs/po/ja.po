@@ -8298,6 +8298,14 @@ msgid "Comparison of the speed of `for`, the [iterators](../syntax/iterator.md) 
 msgstr "`for`、Adelieの[イテレータ](../syntax/iterator.md)、.NETのLINQの速さの比較"
 
 #: src/sample/sample.md
+msgid "`brainfuck`"
+msgstr "`brainfuck`"
+
+#: src/sample/sample.md
+msgid "A JIT compiler for Brainfuck, which creates a method with `System::Reflection::Emit` while the program is running"
+msgstr "BrainfuckのJITコンパイラ。プログラムの実行中に、`System::Reflection::Emit`でメソッドを作る"
+
+#: src/sample/sample.md
 msgid "`counter`"
 msgstr "`counter`"
 

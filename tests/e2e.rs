@@ -717,6 +717,44 @@ fn example_benchmark() {
     );
 }
 
+/// 命令ごとの動きは、サンプルの中の`#[test]`で確認する
+#[test]
+fn example_brainfuck() {
+    compile_example("brainfuck");
+    let dir = output_dir("example_brainfuck");
+    fs::write(dir.join("outside.bf"), "++++++++[>++++++++<-]>.<<.").unwrap();
+    fs::write(dir.join("unclosed.bf"), "+.\n[").unwrap();
+    let run = |args: &[&str]| {
+        let mut command = Command::new(executable(&dir, "main"));
+        let output = command.current_dir(&dir).args(args).output().unwrap();
+        let text = |bytes| String::from_utf8_lossy(bytes).replace("\r\n", "\n");
+        (
+            output.status.code().unwrap(),
+            text(&output.stdout),
+            text(&output.stderr),
+        )
+    };
+    for (args, code, stdout, stderr) in [
+        (&["hello.bf"][..], 0, "Hello, Adelie!\n", ""),
+        // エラーになる前に出力したものも表示する
+        (
+            &["outside.bf"],
+            1,
+            "@",
+            "error: the pointer is out of the memory\n",
+        ),
+        (&["unclosed.bf"], 1, "", "error: `[` without `]` at 2:1\n"),
+        (&[], 2, "", "usage: brainfuck [--compare] <file>\n"),
+    ] {
+        let expect = (code, stdout.to_string(), stderr.to_string());
+        assert_eq!(run(args), expect, "{args:?}");
+    }
+    let (code, stdout, _) = run(&["--compare", "alphabet.bf"]);
+    let names = stdout.lines().map(|line| line.split(": ").next().unwrap());
+    assert_eq!(code, 0);
+    assert_eq!(names.collect::<Vec<_>>(), ["interpreter", "JIT compiler"]);
+}
+
 fn compile_example(name: &str) -> Command {
     let dir = output_dir(&format!("example_{name}"));
     copy_dir(&tests_dir().join("../examples").join(name), &dir);
