@@ -16,11 +16,11 @@ cargo test --test e2e for_loop
 cargo test --test compile_error closure
 
 # Compile and run a program, or output only the IL to see what is generated
-cargo run -- run examples/fizzbuzz/main.ad
-cargo run -- build --emit il --output target/ examples/fizzbuzz/main.ad
+cargo run -- run examples/fizzbuzz/src/main.ad
+cargo run -- build --emit il --output target/ examples/fizzbuzz/src/main.ad
 
 # Format the files written in Adelie
-cargo run -- fmt library/std/mod.ad examples/fizzbuzz/main.ad
+cargo run -- fmt library/std/mod.ad examples/fizzbuzz/src/main.ad
 ```
 
 - Before every commit, run `cargo fmt`, and make sure that clippy and all of the tests pass. Use the default settings of rustfmt. Format the `.ad` files and the code in the docs with `adelie fmt`, which is checked by `tests/fmt.rs`.
@@ -49,6 +49,8 @@ The functions with `#[test]` are skipped by `syntax/parser/test.rs`, except in `
 `adelie fmt` only changes the spaces between the tokens and the comments. `formatter/layout.rs` decides the indentation, and `formatter/role.rs` the spaces. The result is not written if anything else would change.
 
 `adelie fetch` gets the NuGet packages in `adelie.toml` with `dotnet restore`, and writes `adelie.lock` (`package/fetch.rs`). When a program is compiled, `package/installed.rs` finds the packages in `adelie.lock`, and their `.dll` files are used in the same way as the ones of `#[link]`. `adelie.lock` contains the files for every OS, and `package/asset.rs` chooses the ones to use. `adelie add` and `adelie update` find the latest versions with `dotnet package search` (`package/search.rs`), and change `adelie.toml` (`package/edit.rs`).
+
+`package/layout.rs` finds the directory of `adelie.toml`, and every command uses it: the source files are in `src` (`package/manifest.rs`), and everything that the compiler creates is in `.target` (`output.rs`). Without `adelie.toml`, `adelie build` writes next to the source file, and `adelie run` to a directory for the temporary files of the user. `adelie clean` deletes what was created in the default places, except next to the source file.
 
 `adelie new` writes the files in `library/template` (`package/create.rs`). They become a part of the programs of the users, so they are in `library`, which is licensed under MIT-0.
 
@@ -106,6 +108,7 @@ People compile programs written by others, so do not trust the source files, the
 - Only `adelie fetch`, `adelie add` and `adelie update` may access the network, because the user runs them for this purpose. The other commands must not access it, including network paths such as `\\server\share` and the symbolic links to them. Call `check_links` in `src/network.rs` before opening a file or checking if it exists.
 - The commands that access the network must not execute the code in the packages, or use the settings of MSBuild and NuGet in the directory of the program. `adelie.lock` may be written by others, so check its values before using them as paths.
 - Create temporary files only in `TempDir`, which other users cannot access.
+- Do not write to the default places of the output through links, or trust the files that are already there, because `.target` may be a part of a program written by others. Call `refuse_links` in `src/output.rs`.
 - In the workflows, give each job only the permissions that it needs, and pass values to `run` through `env` instead of `${{ }}`.
 - Add a test that reproduces the problem when fixing a vulnerability.
 

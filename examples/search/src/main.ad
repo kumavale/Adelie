@@ -1,6 +1,6 @@
 // Shows the lines that match a regular expression in the files of a directory
 //
-// adelie run search/main.ad -- "fn \w+" modules
+// adelie run -- "fn \w+" ../modules
 
 use std::env;
 use std::fs;

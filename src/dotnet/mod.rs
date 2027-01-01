@@ -22,7 +22,7 @@ pub mod metadata;
 mod pdb;
 mod pe;
 
-use crate::cli::{Emit, Options};
+use crate::cli::Emit;
 use crate::codegen::il::{Il, RESOURCE_EXTENSION};
 use crate::dotnet::apphost::Linked;
 use crate::dotnet::assembly::{
@@ -44,6 +44,8 @@ const STD_IL: &str = concat!(
     "\n",
     include_str!("../../library/webview.il")
 );
+/// Windowsで、実行中のプログラムを書き換えたり、削除したりできない場合の説明
+pub const MAY_BE_RUNNING: &str = "\nthe program may still be running";
 /// .NETが、開発用の設定を読み込むファイル
 const DEV_CONFIG_EXTENSION: &str = "runtimeconfig.dev.json";
 /// `Microsoft.WindowsDesktop.App`に含まれるアセンブリ
@@ -85,13 +87,12 @@ pub struct LinkedFile {
     pub version: String,
 }
 
-/// 出力するディレクトリを用意する。
+/// `il_path`と同じディレクトリに出力する準備をする。`input`は、最初のファイル。
 /// コンパイルに使ったファイルを、出力するファイルで上書きすることになる場合は、その理由を返す
-pub fn prepare(options: &Options, emit: Emit, dependencies: &Dependencies) -> Result<()> {
-    let il_path = &options.il_path;
+pub fn prepare(input: &str, il_path: &Path, emit: Emit, dependencies: &Dependencies) -> Result<()> {
     let dir = il_path.parent().unwrap_or(Path::new(""));
     check_output_links(il_path, dependencies)?;
-    let mut outputs = vec![il_path.clone(), resource_path(il_path)];
+    let mut outputs = vec![il_path.to_path_buf(), resource_path(il_path)];
     if emit != Emit::Il {
         let dll_path = il_path.with_extension("dll");
         let name = il_path.file_stem().unwrap_or_default().to_string_lossy();
@@ -178,7 +179,7 @@ pub fn prepare(options: &Options, emit: Emit, dependencies: &Dependencies) -> Re
         let input = fs::canonicalize(input).ok()?;
         existing.iter().find(|(_, output)| *output == input)
     };
-    if let Some((path, _)) = find_output(Path::new(&options.input)) {
+    if let Some((path, _)) = find_output(Path::new(input)) {
         return Err(Failure::new(
             Code::InvalidOutput,
             format!(
@@ -346,15 +347,22 @@ fn resource_path(il_path: &Path) -> PathBuf {
     il_path.with_extension(RESOURCE_EXTENSION)
 }
 
-pub fn write_il(il: &Il, il_path: &Path) -> Result<()> {
+/// 作った`.il`のパスを返す
+pub fn write_il(il: &Il, il_path: &Path) -> Result<PathBuf> {
     if !il.resource.is_empty() {
         write_if_changed(&resource_path(il_path), &il.resource)?;
     }
-    write_if_changed(il_path, &il.to_bytes())
+    write_if_changed(il_path, &il.to_bytes())?;
+    Ok(il_path.to_path_buf())
 }
 
-/// `dotnet`コマンドで実行できる一式を、`il_path`と同じディレクトリに作る
-pub fn write_dll(il: &Il, il_path: &Path, ilasm: &Path, dependencies: &Dependencies) -> Result<()> {
+/// `dotnet`コマンドで実行できる一式を、`il_path`と同じディレクトリに作る。起動する`.dll`のパスを返す
+pub fn write_dll(
+    il: &Il,
+    il_path: &Path,
+    ilasm: &Path,
+    dependencies: &Dependencies,
+) -> Result<PathBuf> {
     write_il(il, il_path)?;
     let assemblies = build(il, il_path, ilasm)?;
     for (name, data) in &assemblies {
@@ -368,7 +376,8 @@ pub fn write_dll(il: &Il, il_path: &Path, ilasm: &Path, dependencies: &Dependenc
     write_if_changed(
         &deps_path(il_path),
         apphost::deps_json(&assemblies, &linked).as_bytes(),
-    )
+    )?;
+    Ok(il_path.with_extension("dll"))
 }
 
 /// プログラムと標準ライブラリのアセンブリを作って、それらの名前と内容を返す。最初のものが、起動するアセンブリになる。
@@ -436,14 +445,14 @@ fn file_name(path: &Path) -> String {
 
 /// `write_dll`で作るものを埋め込んだ、1つの実行ファイルを、`il_path`と同じディレクトリに作る。
 /// `#[link(name="...")]`で指定された`.dll`は、ライセンスによっては、利用者が差し替えられる必要があるので、埋め込まない。
-/// `template`は、`find_apphost`で見つけたもの
+/// `template`は、`find_apphost`で見つけたもの。作った実行ファイルのパスを返す
 pub fn write_executable(
     il: &Il,
     il_path: &Path,
     ilasm: &Path,
     template: &Path,
     dependencies: &Dependencies,
-) -> Result<()> {
+) -> Result<PathBuf> {
     let assemblies = build(il, il_path, ilasm)?;
     let linked = copy_linked(il_path, dependencies)?;
 
@@ -465,7 +474,8 @@ pub fn write_executable(
     })?;
     let path = il_path.with_extension(EXE_EXTENSION);
     write_if_changed(&path, &host)?;
-    allow_execution(&path).map_err(|e| io_error(&path, e))
+    allow_execution(&path).map_err(|e| io_error(&path, e))?;
+    Ok(path)
 }
 
 /// `path`を読める利用者が、実行もできるようにする。
@@ -542,7 +552,7 @@ pub fn write_if_changed(path: &Path, data: &[u8]) -> Result<()> {
             if cfg!(windows) && e.kind() == io::ErrorKind::PermissionDenied && path.is_file() =>
         {
             let mut failure = io_error(path, e);
-            failure.message += "\nthe program may still be running";
+            failure.message += MAY_BE_RUNNING;
             Err(failure)
         }
         Err(e) => Err(io_error(path, e)),

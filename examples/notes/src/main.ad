@@ -1,7 +1,7 @@
 // Saves notes in `notes.json` in the current directory
 //
-// adelie run notes/main.ad -- add "Buy milk"
-// adelie run notes/main.ad -- list
+// adelie run -- add "Buy milk"
+// adelie run -- list
 
 use std::env;
 use std::fs;

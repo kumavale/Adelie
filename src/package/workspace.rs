@@ -5,16 +5,18 @@
 //! "MyUtils" = { path = "../my_utils" }
 //! ```
 //!
-//! `../my_utils/lib.ad`が、ライブラリの最初のファイルになる。ライブラリも、自分の`adelie.toml`で、他のライブラリを使える。
+//! `../my_utils/src/lib.ad`が、ライブラリの最初のファイルになる。`adelie.toml`がないライブラリでは、`../my_utils/lib.ad`になる。
+//! ライブラリも、自分の`adelie.toml`で、他のライブラリを使える。
 //! 同じディレクトリは、複数の場所から違う名前で使っていても、1つのライブラリになる
 
 use crate::error::{Code, Errors, Failure, report_error};
 use crate::network::check_links;
+use crate::package::layout::{Layout, SOURCE_DIR, find_project};
 use crate::package::manifest::{Dependency, LIBRARY_MAIN, LocalLibrary, MANIFEST, Manifest, at};
 use crate::package::toml::Word;
 use crate::package::version::{compare, normalize_version};
 use crate::program::krate::library_root;
-use crate::source::{self, Source, canonicalize, parent_dir};
+use crate::source::{self, Source, canonicalize};
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -23,8 +25,7 @@ use std::rc::Rc;
 /// プログラムが使うライブラリ
 #[derive(Debug)]
 pub struct Library {
-    /// 最初のファイル
-    pub path: String,
+    pub layout: Layout,
     /// 最も外側のモジュールの名前
     pub root: String,
     /// 使っているライブラリの、このライブラリの中での名前
@@ -76,7 +77,8 @@ impl Workspace {
     /// 全てのライブラリを、字句解析まで行う。`libraries`と同じ順番に並べる
     pub fn load_sources(&self, errors: &Rc<RefCell<Errors>>) -> Result<Vec<Source>, Failure> {
         let load = |library: &Library| {
-            source::load(&library.path, errors).map_err(|e| Failure::file(&library.path, &e))
+            let path = &library.layout.main;
+            source::load(path, errors).map_err(|e| Failure::file(path, &e))
         };
         self.libraries.iter().map(load).collect()
     }
@@ -149,8 +151,8 @@ const MAX_DEPTH: usize = 100;
 struct Finder<'e> {
     errors: &'e RefCell<Errors>,
     libraries: Vec<Library>,
-    /// 既に見つけたライブラリの、ディレクトリと番号
-    found: HashMap<PathBuf, usize>,
+    /// 既に調べたライブラリの、ディレクトリと番号。`adelie.toml`に誤りがある場合は`None`
+    found: HashMap<PathBuf, Option<usize>>,
     /// 調べている途中のライブラリの、ディレクトリと名前
     opened: Vec<(PathBuf, String)>,
 }
@@ -171,67 +173,81 @@ impl Finder<'_> {
     fn find(&mut self, dir: &str, library: &LocalLibrary) -> Option<usize> {
         let LocalLibrary { name, path } = library;
         let at = at(path, self.errors);
-        let main = format!("{dir}{}/{LIBRARY_MAIN}", path.text.trim_end_matches('/'));
-        if let Err(e) = check_links(Path::new(&main)) {
-            report_error(
-                at,
-                Code::InvalidLibrary,
-                &format!("couldn't read `{main}`: {e}"),
-            );
+        let report = |message: &str| report_error(at, Code::InvalidLibrary, message);
+        let dir = format!("{dir}{}/", path.text.trim_end_matches('/'));
+        if let Err(e) = check_links(Path::new(&dir)) {
+            report(&format!("couldn't read `{dir}`: {e}"));
             return None;
         }
-        if !Path::new(&main).is_file() {
-            report_error(
-                at,
-                Code::InvalidLibrary,
-                &format!("the library `{main}` is not found"),
-            );
-            at.help(&format!(
-                "the path is relative to the directory of `{MANIFEST}`, and the first file of a library is `{LIBRARY_MAIN}`"
-            ));
-            return None;
-        }
-        let key = canonicalize(parent_dir(&main));
-        if let Some(begin) = self.opened.iter().position(|(opened, _)| *opened == key) {
-            let names = self.opened[begin..].iter().map(|(_, name)| name);
-            let names = names.chain([&name.text]).map(|name| format!("`{name}`"));
-            let cycle = names.collect::<Vec<_>>().join(" -> ");
-            report_error(
-                at,
-                Code::InvalidLibrary,
-                &format!("the library uses itself: {cycle}"),
-            );
-            return None;
-        }
-        if let Some(index) = self.found.get(&key) {
-            return Some(*index);
-        }
-        if self.opened.len() == MAX_DEPTH {
-            report_error(
-                at,
-                Code::InvalidLibrary,
-                "the libraries are nested too deeply",
-            );
-            return None;
-        }
-        let manifest = match Manifest::find(&main, self.errors) {
-            Ok(manifest) => manifest,
+        let project = match find_project(&dir) {
+            Ok(project) => project,
             Err(failure) => {
                 failure.report(at);
                 return None;
             }
         };
+        let key = canonicalize(project.as_ref().unwrap_or(&dir));
+        if let Some(begin) = self.opened.iter().position(|(opened, _)| *opened == key) {
+            let names = self.opened[begin..].iter().map(|(_, name)| name);
+            let names = names.chain([&name.text]).map(|name| format!("`{name}`"));
+            let cycle = names.collect::<Vec<_>>().join(" -> ");
+            report(&format!("the library uses itself: {cycle}"));
+            return None;
+        }
+        if let Some(index) = self.found.get(&key) {
+            return *index;
+        }
+        if self.opened.len() == MAX_DEPTH {
+            report("the libraries are nested too deeply");
+            return None;
+        }
+        let manifest = match &project {
+            None => None,
+            Some(project) => match Manifest::load(project, self.errors) {
+                // 誤りは、もう報告した
+                Ok(None) => {
+                    self.found.insert(key, None);
+                    return None;
+                }
+                Ok(manifest) => manifest,
+                Err(failure) => {
+                    failure.report(at);
+                    return None;
+                }
+            },
+        };
+        let flat = format!("{dir}{LIBRARY_MAIN}");
+        let main = (manifest.as_ref()).map_or_else(|| flat.clone(), Manifest::library_path);
+        if let Err(e) = check_links(Path::new(&main)) {
+            report(&format!("couldn't read `{main}`: {e}"));
+            return None;
+        }
+        if !Path::new(&main).is_file() {
+            report(&format!("the library `{main}` is not found"));
+            let is_flat = check_links(Path::new(&flat)).is_ok() && Path::new(&flat).is_file();
+            at.help(&if is_flat {
+                format!(
+                    "move the source files to `{SOURCE_DIR}`, or write `main = \"{LIBRARY_MAIN}\"` in `[package]` of `{}{MANIFEST}`",
+                    project.unwrap_or_default()
+                )
+            } else {
+                format!(
+                    "the path is relative to the directory of `{MANIFEST}`, and a library contains `{MANIFEST}` and `{SOURCE_DIR}/{LIBRARY_MAIN}`, or only `{LIBRARY_MAIN}`"
+                )
+            });
+            return None;
+        }
         self.opened.push((key.clone(), name.text.clone()));
         let names = manifest.as_ref().map(|manifest| self.find_all(manifest));
         self.opened.pop();
         self.libraries.push(Library {
-            path: main,
+            layout: Layout { main, project },
             root: String::new(),
             names: names.unwrap_or_default(),
             packages: manifest.map_or(vec![], |manifest| manifest.dependencies),
         });
         let index = self.libraries.len() - 1;
-        self.found.insert(key, index);
+        self.found.insert(key, Some(index));
         Some(index)
     }
 }

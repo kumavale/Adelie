@@ -79,6 +79,7 @@ mod tests {
     use super::{FILES, is_windows_only};
     use crate::codegen::item::gen_program;
     use crate::error::Errors;
+    use crate::package::layout::Layout;
     use crate::program::Program;
     use crate::program::namespace::Module;
     use crate::program::resolve::Def;
@@ -148,7 +149,8 @@ mod tests {
         let path = Path::new(env!("CARGO_MANIFEST_DIR")).join(path);
         let source = source::load(path.to_str().unwrap(), &errors).unwrap();
         let std_source = source::load_std(&errors);
-        f(&mut Parser::new(&source, &std_source, Rc::clone(&errors)).gen_ast("main"));
+        let layout = Layout::of_file(&source.file.path);
+        f(&mut Parser::new(&layout, &source, &std_source, Rc::clone(&errors)).gen_ast("main"));
         errors.borrow().display(false);
         assert!(!errors.borrow().any_deny());
     }
@@ -156,7 +158,7 @@ mod tests {
     /// 普段は使ったものだけを調べるので、ここで全体を調べる
     #[test]
     fn compiles() {
-        check("examples/fizzbuzz/main.ad", |program| {
+        check("examples/fizzbuzz/src/main.ad", |program| {
             remove_unavailable(program);
             program.check_imports_of(&program.std_module());
             reach_all(program, &program.std_module());
@@ -173,7 +175,7 @@ mod tests {
     #[test]
     fn common_programs_read_few_assemblies() {
         for name in ["fizzbuzz", "calculator", "word_count"] {
-            check(&format!("examples/{name}/main.ad"), |program| {
+            check(&format!("examples/{name}/src/main.ad"), |program| {
                 gen_program(program);
                 let library = program.loaded_library().unwrap();
                 assert!(!library.assemblies().is_all_read(), "{name}");

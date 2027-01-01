@@ -1,6 +1,7 @@
 //! 演算子の優先順位と、結合する向き
 
 use crate::error::Errors;
+use crate::package::layout::Layout;
 use crate::source;
 use crate::syntax::ast::{Node, NodeKind, ShortCircuitOpKind};
 use crate::syntax::grammar::matcher::{Child, Matcher, Tree};
@@ -120,7 +121,8 @@ fn compare(judge: &Judge, expr: &str) -> bool {
     let errors = Rc::new(RefCell::new(Errors::new()));
     let source = source::tokenize("test.ad".to_string(), code.clone(), &errors);
     let std = source::tokenize("std".to_string(), String::new(), &errors);
-    let mut parser = Parser::new(&source, &std, Rc::clone(&errors));
+    let layout = Layout::of_file(&source.file.path);
+    let mut parser = Parser::new(&layout, &source, &std, Rc::clone(&errors));
     let items = parser.check_syntax();
     if errors.borrow().any_deny() {
         return false;

@@ -9,21 +9,20 @@ $ adelie new hello
    Created 'hello'
 $ cd hello
 $ adelie run
- Compiling 'main.ad'
+ Compiling 'src/main.ad'
 Hello, world!
 ```
 
 | File          | Description                                                                                                                                           |
 | :------------ | :---------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `main.ad`     | The program                                                                                                                                           |
+| `src/main.ad` | The program                                                                                                                                           |
 | `adelie.toml` | The [packages](packages.md) that the program uses. In a directory with this file, the file to compile can be [omitted](packages.md#omitting-the-file) |
-| `.gitignore`  | The names of the files that the compiler creates, so that Git ignores them                                                                            |
 
 Write `adelie new .` to create the files in the current directory. If one of them already exists, nothing is created. To create a library instead of a program, use [`adelie new --lib`](libraries.md#creating-a-library).
 
 ## Running a program right away
 
-Pass the file that contains the `main` function to `adelie run` to compile it and then run it.
+A program can also be a single file, without `adelie.toml`. Pass the file that contains the `main` function to `adelie run` to compile it and then run it.
 
 ```
 $ adelie run main.ad
@@ -44,11 +43,14 @@ Even if the program is split into several files, specify only the first one. The
 `adelie build` only compiles the program, and creates a single executable file.
 
 ```
-$ adelie build main.ad
-$ ./main
+$ adelie build
+ Compiling 'src/main.ad'
+   Created '.target/release/main.exe'
+$ ./.target/release/main.exe
+Hello, world!
 ```
 
-`main.exe` (`main` on systems other than Windows) is created in the same directory as the specified file. Everything needed to run it is embedded except the .NET runtime, so it still runs if you move only this file. The libraries in the [packages](packages.md) and the dlls [specified with `#[link]`](../syntax/foreign-function-interface.md) are not embedded but copied next to it, so move them together.
+It is `main.exe` on Windows, and `main` on the other systems. Everything needed to run it is embedded except the .NET runtime, so it still runs if you move only this file. The libraries in the [packages](packages.md) and the dlls [specified with `#[link]`](../syntax/foreign-function-interface.md) are not embedded but copied next to it, so move them together.
 
 To run it on another computer, the following conditions must be met.
 
@@ -58,11 +60,34 @@ To run it on another computer, the following conditions must be met.
 To write it to another place, specify a file or a directory with `-o`. If the directory does not exist, add `/` at the end.
 
 ```
-$ adelie build main.ad -o out/app
-$ adelie build main.ad -o out/
+$ adelie build -o out/app
+$ adelie build -o out/
 ```
 
 The executable files of programs that use [Windows Forms](../sample/windows-forms-application.md) or [`std::webview`](../std/webview.html) do not open a console when they start. To see the output of `println!` and `panic!`, run them with `adelie run`.
+
+### Where the files are created
+
+The files that the compiler creates are not mixed with your source files. If the program has `adelie.toml`, they are all in the directory `.target` next to it.
+
+| Command        | With `adelie.toml` | Without `adelie.toml`                           |
+| :------------- | :----------------- | :---------------------------------------------- |
+| `adelie build` | `.target/release/` | The directory of the specified file             |
+| `adelie run`   | `.target/debug/`   | A directory for the temporary files of the user |
+| `adelie doc`   | `.target/doc/`     | `doc/` in the current directory                 |
+
+- The places do not depend on the directory where the command is run, except for `doc/`
+- `.target` contains `.gitignore`, so Git ignores all files in it
+- `adelie run` creates the same program as `adelie build` for now. Distribute the one in `.target/release/`
+
+`adelie clean` deletes `.target`. The files are created again when they are needed.
+
+```
+$ adelie clean
+   Removed '.target'
+```
+
+If there is no `adelie.toml`, `adelie clean main.ad` deletes what `adelie run main.ad` created, and `adelie clean --cache` does this for all programs. The files that `adelie build` created next to the source files, or in the directory of `-o`, are not deleted.
 
 ### Licenses when distributing
 
@@ -79,7 +104,7 @@ For everything that is not part of Adelie, follow the respective licenses.
 
 The created files contain the following information, which is used to show the lines in the source when an [exception](../syntax/dotnet-library.md#exceptions) is thrown. It is in the format of .NET (Portable PDB), and does not make the program slower. The contents of the source files are not included.
 
-- The names of the source files. If you pass a path such as `src/main.ad` to the compiler, the path is included
+- The paths of the source files, such as `src/main.ad`, as they are passed to the compiler. They do not contain the directory where the command was run
 - The lines and the columns of the statements
 - The names of the variables
 
@@ -88,8 +113,8 @@ The created files contain the following information, which is used to show the l
 With `--emit dll`, files to be run with the `dotnet` command are created instead of an executable file.
 
 ```
-$ adelie build main.ad --emit dll
-$ dotnet main.dll
+$ adelie build --emit dll
+$ dotnet .target/release/main.dll
 ```
 
 | File                      | Description                                                                                                                                                 |
@@ -174,6 +199,7 @@ If `-` is specified instead of a file, the standard input is formatted, and writ
 | :---------------------- | :--------------------------------------------------------------------------------------------------------------- |
 | `--lib`                 | Create a library with `new`, instead of a program                                                                |
 | `-o`, `--output <PATH>` | The file or directory to write to. The extension of the file can be omitted                                      |
+| `--cache`               | With `clean`, delete what `run` created for all programs without `adelie.toml`                                   |
 | `--emit <KIND>`         | What `build` creates: `exe` (default), `dll` or `il`. `il` creates only the `.il` file, and does not use `ilasm` |
 | `--check`               | Do not change the files that `fmt` formats, and fail if they are not formatted                                   |
 | `--color <WHEN>`        | When to color the messages: `auto` (default), `always` or `never`                                                |

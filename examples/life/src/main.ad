@@ -1,6 +1,6 @@
 // Conway's Game of Life in the terminal
 //
-// adelie run life/main.ad -- 100
+// adelie run -- 100
 
 use std::env;
 use std::random;

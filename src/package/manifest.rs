@@ -4,7 +4,8 @@ use crate::dotnet::write_if_changed;
 use crate::error::{Code, Errors, Failure, Location, report_error};
 use crate::network::check_links;
 use crate::package::is_valid_name;
-use crate::package::toml::{self, InlineTable, Table, Value, Word};
+use crate::package::layout::{SOURCE_DIR, find_project};
+use crate::package::toml::{self, InlineTable, Table, Value, Word, quote};
 use crate::package::version::normalize_version;
 use crate::source::{SourceFile, parent_dir, read_text};
 use crate::syntax::lexer::is_variable_name;
@@ -14,9 +15,9 @@ use std::path::Path;
 use std::rc::Rc;
 
 pub const MANIFEST: &str = "adelie.toml";
-/// `main`を省略した場合の、最初のファイル
+/// `main`を省略した場合の、最初のファイル。`src`に置く
 pub const DEFAULT_MAIN: &str = "main.ad";
-/// ライブラリの、最初のファイル
+/// ライブラリの、最初のファイル。`main.ad`と同じ場所に置く
 pub const LIBRARY_MAIN: &str = "lib.ad";
 
 /// 使うパッケージ
@@ -32,7 +33,7 @@ pub struct Dependency {
 pub struct LocalLibrary {
     /// プログラムで使う名前。識別子を`.`で区切ったもの
     pub name: Word,
-    /// `adelie.toml`から見た、`lib.ad`があるディレクトリ。`/`で区切った相対パス
+    /// `adelie.toml`から見た、ライブラリのディレクトリ。`/`で区切った相対パス
     pub path: Word,
 }
 
@@ -41,17 +42,16 @@ pub struct Manifest {
     pub file: Rc<SourceFile>,
     /// `adelie.toml`があるディレクトリ。空でなければ、区切りの文字で終わる
     pub dir: String,
-    /// 最初のファイルの名前。省略した場合は`None`
+    /// 最初のファイルの、`dir`からのパス。`app.ad`か`src/app.ad`の形になる。省略した場合は`None`
     main: Option<String>,
     pub dependencies: Vec<Dependency>,
     pub libraries: Vec<LocalLibrary>,
 }
 
 impl Manifest {
-    /// `file`と同じディレクトリにある`adelie.toml`。ない場合は`None`。
+    /// `dir`にある`adelie.toml`。ない場合は`None`。`dir`は、空でなければ、区切りの文字で終わる。
     /// 誤りがある場合は、`errors`に報告して、`None`を返す
-    pub fn find(file: &str, errors: &RefCell<Errors>) -> Result<Option<Self>, Failure> {
-        let dir = parent_dir(file).to_string();
+    pub fn load(dir: &str, errors: &RefCell<Errors>) -> Result<Option<Self>, Failure> {
         let path = format!("{dir}{MANIFEST}");
         let text = match read_text(&path) {
             Ok(text) => text,
@@ -59,16 +59,37 @@ impl Manifest {
             Err(e) => return Err(Failure::file(&path, &e)),
         };
         let file = Rc::new(SourceFile { path, text });
-        Ok(Self::parse(dir, &file, errors).ok())
+        Ok(Self::parse(dir.to_string(), &file, errors).ok())
     }
 
-    /// 現在のディレクトリに新しく作る、空の`adelie.toml`
-    pub fn empty() -> Self {
+    /// 現在のディレクトリに新しく作る、依存するもののない`adelie.toml`。
+    /// ソースが既に`src`の外にある場合は、移動しなくてもそのまま使えるように、`main`も書く
+    pub fn create() -> Result<Self, Failure> {
+        // `src`の中に作ると、1つ上にある、元の`adelie.toml`が使われなくなる
+        if let Some(project) = find_project("")? {
+            return Err(Failure::new(
+                Code::InvalidCommand,
+                format!(
+                    "the source files in this directory use `{project}{MANIFEST}`: run the command in the directory of this file"
+                ),
+            ));
+        }
+        let main = match find_first("", &format!("{SOURCE_DIR}/"))? {
+            Some(_) => None,
+            None => find_first("", "")?,
+        };
+        let text = match &main {
+            Some(main) => format!("[package]\nmain = {}\n", quote(main)),
+            None => String::new(),
+        };
         let file = Rc::new(SourceFile {
             path: MANIFEST.to_string(),
-            text: String::new(),
+            text,
         });
-        Self::new(String::new(), file)
+        Ok(Manifest {
+            main,
+            ..Self::new(String::new(), file)
+        })
     }
 
     fn new(dir: String, file: Rc<SourceFile>) -> Self {
@@ -82,6 +103,8 @@ impl Manifest {
     }
 
     pub fn parse(dir: String, file: &Rc<SourceFile>, errors: &RefCell<Errors>) -> Result<Self, ()> {
+        // 他のファイルの誤りは、数えない
+        let count = errors.borrow().err_count();
         let tables = toml::parse(file, errors)?;
         let mut manifest = Self::new(dir, Rc::clone(file));
         for table in &tables {
@@ -99,7 +122,7 @@ impl Manifest {
                 }
             }
         }
-        if errors.borrow().any_deny() {
+        if errors.borrow().err_count() > count {
             return Err(());
         }
         Ok(manifest)
@@ -110,15 +133,18 @@ impl Manifest {
             let key_at = at(key, errors);
             match (key.text.as_str(), value) {
                 ("main", Value::String(main)) => {
-                    // `adelie.toml`は、最初のファイルと同じディレクトリにあるものだけを使う
-                    if main.text.is_empty() || main.text.contains(['/', '\\', ':']) {
+                    let in_sources = main.text.strip_prefix(SOURCE_DIR);
+                    let in_sources = in_sources.and_then(|rest| rest.strip_prefix('/'));
+                    let name = in_sources.unwrap_or(&main.text);
+                    // 他の場所に置くと、ファイルを指定してコンパイルする時に、`adelie.toml`が見つからない
+                    if name.is_empty() || name.contains(['/', '\\', ':']) {
                         let at = at(main, errors);
                         report_error(
                             at,
                             Code::InvalidManifest,
-                            "`main` must be the name of a file",
+                            "`main` must be the name of a file, or the one in `src`",
                         );
-                        at.help(&format!("it is in the same directory as `{MANIFEST}`"));
+                        at.help("write it as `src/app.ad` or `app.ad`");
                     }
                     self.main = Some(main.text.clone());
                 }
@@ -206,21 +232,52 @@ impl Manifest {
         write_if_changed(Path::new(&self.file.path), self.file.text.as_bytes())
     }
 
-    /// 最初のファイルのパス。指定していない場合は、`main.ad`になる。`lib.ad`だけがある場合は、`lib.ad`になる
-    pub fn main_path(&self) -> String {
+    /// 最初のファイルのパス。`main`を書いていない場合は、`src/main.ad`か`src/lib.ad`になる
+    pub fn main_path(&self) -> Result<String, Failure> {
         let path = |name: &str| format!("{}{name}", self.dir);
         if let Some(main) = &self.main {
-            return path(main);
+            return Ok(path(main));
         }
-        let is_file =
-            |path: &str| check_links(Path::new(path)).is_ok() && Path::new(path).is_file();
-        let [main, library] = [DEFAULT_MAIN, LIBRARY_MAIN].map(path);
-        if !is_file(&main) && is_file(&library) {
-            library
+        let sources = format!("{SOURCE_DIR}/");
+        if let Some(found) = find_first(&self.dir, &sources)? {
+            return Ok(path(&found));
+        }
+        let reason = format!("`{}` is not found", path(&(sources + DEFAULT_MAIN)));
+        let help = match find_first(&self.dir, "")? {
+            Some(name) => format!(
+                "move the source files to `{SOURCE_DIR}`, or write `main = \"{name}\"` in `[package]` of `{MANIFEST}`"
+            ),
+            None => format!(
+                "create it, or write the first file in `[package]` of `{MANIFEST}`, such as `main = \"app.ad\"`"
+            ),
+        };
+        Err(Failure::new(Code::FileAccess, format!("{reason}: {help}")))
+    }
+
+    /// 他のプログラムからライブラリとして使う場合の、最初のファイルのパス。
+    /// `main`が`src`の外にある場合は、`lib.ad`もそこに置く
+    pub fn library_path(&self) -> String {
+        let is_flat = (self.main.as_ref()).is_some_and(|main| parent_dir(main).is_empty());
+        let name = if is_flat {
+            LIBRARY_MAIN.to_string()
         } else {
-            main
+            format!("{SOURCE_DIR}/{LIBRARY_MAIN}")
+        };
+        format!("{}{name}", self.dir)
+    }
+}
+
+/// `dir`の中の`sources`にある、最初のファイルの名前のもの。`dir`からのパスを返す
+fn find_first(dir: &str, sources: &str) -> Result<Option<String>, Failure> {
+    for name in [DEFAULT_MAIN, LIBRARY_MAIN] {
+        let name = format!("{sources}{name}");
+        let path = format!("{dir}{name}");
+        check_links(Path::new(&path)).map_err(|e| Failure::file(&path, &e))?;
+        if Path::new(&path).is_file() {
+            return Ok(Some(name));
         }
     }
+    Ok(None)
 }
 
 /// `path`が、ライブラリの最初のファイルか
@@ -328,17 +385,25 @@ mod tests {
     #[test]
     fn valid() {
         let manifest = parse("[dependencies]\n\"A.B\" = \"1.0\"\nc = '2.0.0-rc.1'").unwrap();
-        assert_eq!(manifest.main_path(), "a/main.ad");
         let dependencies = manifest.dependencies.iter();
         let dependencies = dependencies
             .map(|Dependency { name, version }| (name.text.as_str(), version.text.as_str()))
             .collect::<Vec<_>>();
         assert_eq!(dependencies, [("A.B", "1.0"), ("c", "2.0.0-rc.1")]);
 
-        let manifest = parse("[package]\nmain = \"app.ad\"").unwrap();
-        assert_eq!(manifest.main_path(), "a/app.ad");
-        assert!(manifest.dependencies.is_empty());
-        assert_eq!(parse("").unwrap().main_path(), "a/main.ad");
+        for (text, main, library) in [
+            ("main = 'app.ad'", "a/app.ad", "a/lib.ad"),
+            ("main = 'src/app.ad'", "a/src/app.ad", "a/src/lib.ad"),
+        ] {
+            let manifest = parse(&format!("[package]\n{text}")).unwrap();
+            assert_eq!(manifest.main_path().unwrap(), main);
+            assert_eq!(manifest.library_path(), library);
+            assert!(manifest.dependencies.is_empty());
+        }
+        let manifest = parse("").unwrap();
+        assert_eq!(manifest.library_path(), "a/src/lib.ad");
+        let error = manifest.main_path().unwrap_err();
+        assert!(error.message.starts_with("`a/src/main.ad` is not found"));
 
         let manifest = parse(
             "[dependencies]\n\"Taro.Markdown\" = { path = \"../markdown\" }\nMyUtils = { path = '.' }\nA = '1.0'",
@@ -375,8 +440,12 @@ mod tests {
             ("[[dependencies]]", 1),
             ("[package]\nname = 'a'", 1),
             ("[package]\nmain = ['a.ad']", 1),
-            ("[package]\nmain = 'src/main.ad'", 1),
+            ("[package]\nmain = 'src/'", 1),
+            ("[package]\nmain = 'src/a/main.ad'", 1),
+            ("[package]\nmain = 'source/main.ad'", 1),
+            ("[package]\nmain = '/main.ad'", 1),
             ("[package]\nmain = '..\\main.ad'", 1),
+            ("[package]\nmain = 'src\\main.ad'", 1),
             ("[package]\nmain = 'C:main.ad'", 1),
             ("[package]\nmain = ''", 1),
             ("[dependencies]\n'../a' = '1.0'\n'b' = '*'", 2),

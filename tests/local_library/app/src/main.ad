@@ -90,10 +90,10 @@ fn main() {
     assert_eq!(Countdown(3).map(|x| x * 2).collect(), Vec::from([4, 2, 0]));
 
     // 埋め込むファイルは、それぞれのディレクトリから探す
-    assert_eq!(include_str!("name.txt").trim(), "app");
+    assert_eq!(include_str!("../name.txt").trim(), "app");
     assert_eq!(MyUtils::embedded(), "my_utils");
     assert_eq!(MyUtils::assets().paths(), Vec::from(["1.txt", "2.txt"]));
-    assert_eq!(include_dir!("assets").paths(), Vec::from(["3.txt"]));
+    assert_eq!(include_dir!("../assets").paths(), Vec::from(["3.txt"]));
 }
 // stdout:
 // a circle of 2, 12, area 12

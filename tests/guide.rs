@@ -24,12 +24,16 @@ const ITEMS: [&str; 13] = [
     "type ", "extern ", "#",
 ];
 
+/// `adelie run`が利用者の場所に書き込まないように、別の場所を使う
 fn adelie(dir: &Path, args: &[&str]) -> Output {
+    let cache = Path::new(env!("CARGO_TARGET_TMPDIR")).join("cache");
+    fs::create_dir_all(&cache).unwrap();
     Command::new(env!("CARGO_BIN_EXE_adelie"))
         .args(&args[..1])
         .args(["-q", "--color", "never"])
         .args(&args[1..])
         .current_dir(dir)
+        .envs(["TMP", "XDG_CACHE_HOME"].map(|name| (name, &cache)))
         .stdin(Stdio::null())
         .output()
         .unwrap()
@@ -161,6 +165,7 @@ fn write_files(dir: &Path, examples: &[Example]) {
             "adelie.toml",
             "[dependencies]\n\"MyUtils\" = { path = \"my_utils\" }\n",
         ),
+        ("my_utils/adelie.toml", ""),
         ("ui/index.html", "<p></p>"),
     ];
     let codes = examples.iter();

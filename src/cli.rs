@@ -17,18 +17,21 @@ Usage: adelie new [OPTIONS] <DIRECTORY>
        adelie check [OPTIONS] [FILE]
        adelie fmt [OPTIONS] [FILE]...
        adelie doc [OPTIONS] [FILE]
+       adelie clean [OPTIONS] [FILE]
        adelie fetch [OPTIONS] [FILE]
        adelie add [OPTIONS] <PACKAGE>[@VERSION]...
        adelie update [OPTIONS] [PACKAGE]...
        adelie explain [CODE]
 
-If [FILE] is omitted, `main` of `adelie.toml` in the current directory is used. In this case, write
-`--` before [ARGS] and [FILTER], such as `adelie run -- a b`
+If [FILE] is omitted, `adelie.toml` in the current directory is used. The first file is `src/main.ad`,
+`src/lib.ad`, or the one written in `main`. In this case, write `--` before [ARGS] and [FILTER], such
+as `adelie run -- a b`
 
 Commands:
   new    Create a new program in <DIRECTORY>, which is created if it does not exist. To use the
          current directory, write `.`. No existing file is changed
-  build  Compile the program
+  build  Compile the program, and write it to `.target/release` next to `adelie.toml`. If there is no
+         `adelie.toml`, it is written next to [FILE]
   run    Compile the program and run it. The arguments after [FILE] are passed to the program
   test   Compile the program and run the functions with `#[test]`. If [FILTER] is specified, only
          the ones whose names contain it are run
@@ -36,8 +39,10 @@ Commands:
   fmt    Format the files, including the ones of `mod name;`. The line breaks are not changed. If
          [FILE] is `-`, the standard input is formatted, and written to the standard output
   doc    Write the docs of the `pub` items in Markdown, which mdBook converts to HTML
-  fetch  Get the packages in `adelie.toml`, which is next to [FILE], and the ones that its
-         libraries use, from NuGet, and write `adelie.lock`
+  clean  Delete `.target`, where the compiled programs are written. If there is no `adelie.toml`,
+         delete what `run` wrote for [FILE]
+  fetch  Get the packages in `adelie.toml`, and the ones that its libraries use, from NuGet, and
+         write `adelie.lock`
   add    Add the packages to `adelie.toml` in the current directory, and get them like `fetch`.
          The default of @VERSION is the latest version
   update Change the packages in `adelie.toml` in the current directory to the latest versions, and
@@ -50,12 +55,13 @@ Only `fetch`, `add` and `update` use the network
 
 Options:
       --lib            Create a library with `new` instead of a program
-  -o, --output <PATH>  Write the output to the file or the directory <PATH>. The default of `doc`
-                       is the directory `doc`
+  -o, --output <PATH>  Write the output of `build`, `run` and `doc` to the file or the directory
+                       <PATH>
       --emit <KIND>    What `build` outputs:
                          `exe` (default): a single executable file
                          `dll`: the files to run with the `dotnet` command
                          `il`: only the IL, which does not require ilasm
+      --cache          Delete what `run` wrote for all programs without `adelie.toml` with `clean`
       --check          Do not write the files that `fmt` formats, and fail if they are not formatted
       --color <WHEN>   Color the messages: `auto` (default), `always` or `never`
   -q, --quiet          Do not print the progress
@@ -81,6 +87,7 @@ pub enum Command {
     Check,
     Fmt,
     Doc,
+    Clean,
     Fetch,
     Add,
     Update,
@@ -97,6 +104,7 @@ impl Command {
             "check" => Some(Command::Check),
             "fmt" => Some(Command::Fmt),
             "doc" => Some(Command::Doc),
+            "clean" => Some(Command::Clean),
             "fetch" => Some(Command::Fetch),
             "add" => Some(Command::Add),
             "update" => Some(Command::Update),
@@ -122,9 +130,8 @@ pub struct Options {
     pub command: Command,
     /// 最初のファイル
     pub input: String,
-    /// 出力する`.il`の場所。他のファイルは、同じディレクトリに出力する。
-    /// `.il`を出力しない場合も、他のファイルの名前を決めるために使う
-    pub il_path: PathBuf,
+    /// `--output`で指定した場所に出力する、`.il`のパス。省略した場合の場所は、`output.rs`で決める
+    pub output: Option<PathBuf>,
     pub emit: Emit,
     /// メッセージに色を付けるか
     pub color: bool,
@@ -151,8 +158,19 @@ pub struct NewOptions {
 pub struct DocOptions {
     /// 最初のファイル
     pub input: String,
-    /// ページを書き込むディレクトリ
-    pub output: PathBuf,
+    /// ページを書き込むディレクトリ。省略した場合は`None`
+    pub output: Option<PathBuf>,
+    pub color: bool,
+    pub quiet: bool,
+}
+
+/// `clean`の設定
+#[derive(Debug, PartialEq, Eq)]
+pub struct CleanOptions {
+    /// 最初のファイル。現在のディレクトリの`adelie.toml`を使う場合は`None`
+    pub file: Option<String>,
+    /// `adelie.toml`がない全てのプログラムの、`run`で作ったものを削除するか
+    pub is_cache: bool,
     pub color: bool,
     pub quiet: bool,
 }
@@ -171,8 +189,8 @@ pub struct FormatOptions {
 /// `fetch`の設定
 #[derive(Debug, PartialEq, Eq)]
 pub struct FetchOptions {
-    /// `adelie.toml`と同じディレクトリにあるファイル。現在のディレクトリの場合は、空でもよい
-    pub file: String,
+    /// `adelie.toml`を使うプログラムのファイル。現在のディレクトリの`adelie.toml`を使う場合は`None`
+    pub file: Option<String>,
     pub color: bool,
     pub quiet: bool,
 }
@@ -193,6 +211,7 @@ pub enum Action {
     Compile(Options),
     Format(FormatOptions),
     Doc(DocOptions),
+    Clean(CleanOptions),
     Fetch(FetchOptions),
     Add(EditOptions),
     Update(EditOptions),
@@ -210,7 +229,7 @@ pub fn parse(
     let (mut command, mut inputs) = (None, vec![]);
     let (mut output, mut emit, mut color, mut quiet) = (None, None, None, false);
     let (mut filter, mut is_check, mut omits_file) = (None, false, false);
-    let mut is_library = false;
+    let (mut is_library, mut is_cache) = (false, false);
 
     // `run`では、ファイルより後ろの引数は、全てプログラムに渡す
     while !(command == Some(Command::Run) && (omits_file || !inputs.is_empty())) {
@@ -246,6 +265,7 @@ pub fn parse(
             }
             "--check" => is_check = true,
             "--lib" => is_library = true,
+            "--cache" => is_cache = true,
             "--color" => {
                 color = Some(choose(
                     name,
@@ -327,6 +347,9 @@ pub fn parse(
     if is_library && command != Command::New {
         return Err(wrong_usage("`--lib` can be used only with `new`"));
     }
+    if is_cache && command != Command::Clean {
+        return Err(wrong_usage("`--cache` can be used only with `clean`"));
+    }
     let color = color.flatten().unwrap_or_else(use_color);
     if command == Command::New {
         let dir = inputs.pop().filter(|dir| !dir.is_empty());
@@ -355,7 +378,21 @@ pub fn parse(
     }
     if command == Command::Fetch {
         return Ok(Action::Fetch(FetchOptions {
-            file: inputs.pop().unwrap_or_default(),
+            file: inputs.pop(),
+            color,
+            quiet,
+        }));
+    }
+    if command == Command::Clean {
+        let file = inputs.pop();
+        if is_cache && file.is_some() {
+            return Err(wrong_usage(
+                "`--cache` deletes the files of all programs, so no file can be specified",
+            ));
+        }
+        return Ok(Action::Clean(CleanOptions {
+            file,
+            is_cache,
             color,
             quiet,
         }));
@@ -390,7 +427,7 @@ pub fn parse(
     if command == Command::Doc {
         return Ok(Action::Doc(DocOptions {
             input,
-            output: PathBuf::from(output.unwrap_or_else(|| "doc".to_string())),
+            output: output.map(PathBuf::from),
             color,
             quiet,
         }));
@@ -403,7 +440,10 @@ pub fn parse(
     });
     Ok(Action::Compile(Options {
         command,
-        il_path: il_path(&input, output.as_deref(), emit)?,
+        output: match output {
+            Some(output) => Some(il_path(&input, &output, emit)?),
+            None => None,
+        },
         input,
         emit,
         color,
@@ -456,15 +496,12 @@ fn choose<T: Copy>(name: &str, value: &str, choices: &[(&str, T)]) -> Result<T> 
         })
 }
 
-/// `output`は、`--output`の値。省略した場合は、最初のファイルと同じ場所に出力する。
+/// `output`は、`--output`の値。ディレクトリの場合は、最初のファイルと同じ名前になる。
 /// ファイルの場合は、拡張子を省略できる
-fn il_path(input: &str, output: Option<&str>, emit: Emit) -> Result<PathBuf> {
-    let default = Path::new(input).with_extension("il");
-    let Some(output) = output else {
-        return Ok(default);
-    };
+fn il_path(input: &str, output: &str, emit: Emit) -> Result<PathBuf> {
     let path = Path::new(output);
     if output.ends_with(is_separator) || path.is_dir() {
+        let default = Path::new(input).with_extension("il");
         return Ok(path.join(default.file_name().unwrap_or_default()));
     }
     let extensions: &[&str] = match emit {
@@ -583,7 +620,7 @@ mod tests {
         };
         let built = options(&["build"]);
         assert_eq!(built.input, "a/b.ad");
-        assert_eq!(built.il_path, Path::new("a/b.il"));
+        assert_eq!(built.output, None);
         assert_eq!(options(&["run", "--", "-q", "--"]).args, ["-q", "--"]);
         assert_eq!(options(&["test", "--", "c", "-q"]).filter, "c");
         for wrong in [
@@ -593,11 +630,14 @@ mod tests {
         ] {
             assert!(parse(&wrong).is_err(), "{wrong:?}");
         }
-        for (args, expect) in [(&["fetch"][..], ""), (&["fetch", "a/b.ad"], "a/b.ad")] {
+        for (args, expect) in [
+            (&["fetch"][..], None),
+            (&["fetch", "a/b.ad"], Some("a/b.ad")),
+        ] {
             let Ok(Action::Fetch(options)) = parse(args) else {
                 panic!("{args:?}");
             };
-            assert_eq!(options.file, expect);
+            assert_eq!(options.file.as_deref(), expect);
         }
         for (args, expect) in [
             (&["add", "A.B@1.0", "c", "-q"][..], &["A.B@1.0", "c"][..]),
@@ -651,13 +691,39 @@ mod tests {
             Ok(Action::Doc(options)) => options,
             result => panic!("{result:?}"),
         };
-        assert_eq!(doc(&["doc", "main.ad"]).output, Path::new("doc"));
+        assert_eq!(doc(&["doc", "main.ad"]).output, None);
         assert_eq!(
             doc(&["doc", "main.ad", "-o", "a/b"]).output,
-            Path::new("a/b")
+            Some(PathBuf::from("a/b"))
         );
         assert!(parse(&["doc"]).is_err());
         assert!(parse(&["doc", "main.ad", "--emit", "il"]).is_err());
+    }
+
+    #[test]
+    fn clean() {
+        for (args, file, is_cache) in [
+            (&["clean"][..], None, false),
+            (&["clean", "a.ad", "-q"], Some("a.ad"), false),
+            (&["clean", "--cache"], None, true),
+        ] {
+            let Ok(Action::Clean(options)) = parse(args) else {
+                panic!("{args:?}");
+            };
+            assert_eq!(
+                (options.file.as_deref(), options.is_cache),
+                (file, is_cache)
+            );
+        }
+        for wrong in [
+            &["clean", "a.ad", "b.ad"][..],
+            &["clean", "a.ad", "--cache"],
+            &["clean", "-o", "a"],
+            &["clean", "--emit", "il"],
+            &["build", "a.ad", "--cache"],
+        ] {
+            assert!(parse(wrong).is_err(), "{wrong:?}");
+        }
     }
 
     #[test]
@@ -677,9 +743,8 @@ mod tests {
     fn output() {
         let check = |args: &[&str], expect: &str| {
             let args = [&["build", "a/main.ad"], args].concat();
-            assert_eq!(options(&args).il_path, Path::new(expect));
+            assert_eq!(options(&args).output, Some(PathBuf::from(expect)));
         };
-        check(&[], "a/main.il");
         check(&["-o", "b/app"], "b/app.il");
         check(&["--emit=dll", "-o", "b/app.dll"], "b/app.il");
         check(&["--output=my.app"], "my.app.il");

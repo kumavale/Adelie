@@ -11,6 +11,7 @@ mod precedence;
 mod tokens;
 
 use crate::error::{Code, Errors};
+use crate::package::layout::Layout;
 use crate::source::{self, Source};
 use crate::syntax::ast::BUILTINS;
 use crate::syntax::grammar::corpus::Random;
@@ -192,7 +193,8 @@ fn is_number(token: &Token) -> bool {
 /// コンパイラの構文解析だけを行う
 fn parse(source: &Source, errors: &Rc<RefCell<Errors>>) -> Judgement {
     let std = source::tokenize("std".to_string(), String::new(), errors);
-    let mut parser = Parser::new(source, &std, Rc::clone(errors));
+    let layout = Layout::of_file(&source.file.path);
+    let mut parser = Parser::new(&layout, source, &std, Rc::clone(errors));
     parser.include_tests();
     // 続けられないエラーは、`FatalError`になる
     let result = catch_unwind(AssertUnwindSafe(|| parser.check_syntax()));

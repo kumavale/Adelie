@@ -1,6 +1,6 @@
 // Shows the files of a directory in a browser
 //
-// adelie run http_server/main.ad -- http_server/public
+// adelie run -- public
 
 use std::collections::HashMap;
 use std::env;

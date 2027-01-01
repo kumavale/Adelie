@@ -6,34 +6,42 @@ mod render;
 use crate::dotnet::io_error;
 use crate::error::{Code, Errors, Failure};
 use crate::network::check_links;
+use crate::output::DocOutput;
+use crate::package::layout::Layout;
 use crate::package::manifest::LIBRARY_MAIN;
 use crate::source::{Source, canonicalize};
 use std::cell::RefCell;
 use std::collections::HashMap;
-use std::ffi::OsStr;
 use std::fs;
 use std::path::Path;
 
-/// `/`で区切った、ページのパスと内容の組。`input`は、最初のファイルのパス
-pub fn generate(source: &Source, input: &str, errors: &RefCell<Errors>) -> Vec<(String, String)> {
-    render::render(&extract::extract(source, &root_name(input), errors))
+/// `/`で区切った、ページのパスと内容の組。`source`は、`layout`の最初のファイル
+pub fn generate(
+    source: &Source,
+    layout: &Layout,
+    errors: &RefCell<Errors>,
+) -> Vec<(String, String)> {
+    render::render(&extract::extract(source, &root_name(layout), errors))
 }
 
-/// 最も外側のモジュールの名前。`std/mod.ad`と`std/lib.ad`の場合は、`std`になる。
+/// 最も外側のモジュールの名前。`std/mod.ad`、`std/lib.ad`、`std/src/lib.ad`の場合は、`std`になる。
 /// Markdownとして特別な意味を持つ文字は、`_`に置き換える
-fn root_name(input: &str) -> String {
-    let path = Path::new(input);
-    let is_first = |name: &OsStr| name == "mod.ad" || name == LIBRARY_MAIN;
-    let canonical = canonicalize(input);
-    let dir_name = canonical.parent().and_then(Path::file_name);
-    let dir_name = dir_name.filter(|_| path.file_name().is_some_and(is_first));
+fn root_name(layout: &Layout) -> String {
+    let path = Path::new(&layout.main);
+    let is_first = (path.file_name()).is_some_and(|name| name == "mod.ad" || name == LIBRARY_MAIN);
+    let dir = canonicalize(match layout.dir() {
+        "" => ".",
+        dir => dir,
+    });
+    let dir_name = dir.file_name().filter(|_| is_first);
     let name = dir_name.or(path.file_stem());
     let name = name.unwrap_or_default().to_string_lossy();
     name.replace(|c: char| !c.is_alphanumeric() && c != '-', "_")
 }
 
-/// `dir`の中に書き込む。このコマンドで作ったものではないファイルは、上書きしない
-pub fn write(pages: &[(String, String)], dir: &Path) -> Result<(), Failure> {
+/// `output`のディレクトリの中に書き込む。このコマンドで作ったものではないファイルは、上書きしない
+pub fn write(pages: &[(String, String)], output: &DocOutput) -> Result<(), Failure> {
+    let dir = &output.dir;
     // 大文字と小文字を区別しないOSでは、同じファイルになる
     let mut names = HashMap::new();
     for (name, _) in pages {
@@ -47,6 +55,7 @@ pub fn write(pages: &[(String, String)], dir: &Path) -> Result<(), Failure> {
         }
     }
     for (name, _) in pages {
+        output.check_page(name)?;
         let path = dir.join(name);
         check_links(&path).map_err(|e| io_error(&path, e))?;
         let is_generated = |text: Vec<u8>| text.starts_with(render::MARKER.as_bytes());
@@ -60,6 +69,7 @@ pub fn write(pages: &[(String, String)], dir: &Path) -> Result<(), Failure> {
             ));
         }
     }
+    output.create_dir()?;
     for (name, text) in pages {
         let path = dir.join(name);
         let parent = path.parent().unwrap_or(dir);

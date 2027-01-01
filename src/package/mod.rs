@@ -5,8 +5,7 @@
 //!   ネットワークを使うのは、これらの3つのコマンドだけになる
 //! - プログラムをコンパイルする時(`installed.rs`)は、`adelie.lock`と、取得済みのパッケージだけを使う
 //!
-//! `adelie.toml`は、最初のファイルと同じディレクトリにあるものだけを使う。
-//! 親のディレクトリも探すと、他の人が置いたファイルで、別の`.dll`を使わせることができてしまう
+//! `adelie.toml`と、ソースや出力先の場所の関係は、`layout.rs`にある
 //!
 //! `adelie new`(`create.rs`)が、最初の`adelie.toml`を作る
 //!
@@ -18,6 +17,7 @@ pub mod edit;
 pub mod fetch;
 pub mod installed;
 mod json;
+pub mod layout;
 pub mod licenses;
 pub mod lock;
 pub mod manifest;

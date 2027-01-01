@@ -1,7 +1,7 @@
 // Runs a program written in Brainfuck, by converting it into instructions of .NET
 //
-// adelie run brainfuck/main.ad -- brainfuck/hello.bf
-// adelie run brainfuck/main.ad -- --compare brainfuck/alphabet.bf
+// adelie run -- hello.bf
+// adelie run -- --compare alphabet.bf
 
 mod interpreter;
 mod jit;
@@ -75,7 +75,7 @@ mod tests {
 
     #[test]
     fn examples() {
-        check(include_str!("hello.bf"), "", Ok("Hello, Adelie!\n"));
+        check(include_str!("../hello.bf"), "", Ok("Hello, Adelie!\n"));
         check("++++++[>++++++++<-]>.+.", "", Ok("01"));
         check("no instructions", "", Ok(""));
     }

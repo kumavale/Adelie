@@ -2,7 +2,7 @@
 
 use std::env::consts::EXE_SUFFIX;
 use std::fs;
-use std::io::Write;
+use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 
@@ -25,9 +25,17 @@ fn setup(name: &str, files: &[(&str, &str)]) -> PathBuf {
     let _ = fs::remove_dir_all(&dir);
     fs::create_dir_all(&dir).unwrap();
     for (path, text) in files {
-        fs::write(dir.join(path), text).unwrap();
+        let path = dir.join(path);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, text).unwrap();
     }
     dir
+}
+
+/// `adelie.toml`がないプログラムを`adelie run`で実行する時に、利用者の場所に書き込まないように、`dir`を使う
+fn set_cache(command: &mut Command, dir: &Path) {
+    fs::create_dir_all(dir).unwrap();
+    command.envs(["TMP", "XDG_CACHE_HOME"].map(|name| (name, dir)));
 }
 
 fn command(dir: &Path, args: &[&str]) -> Command {
@@ -37,6 +45,10 @@ fn command(dir: &Path, args: &[&str]) -> Command {
         .current_dir(dir)
         .env_remove("NO_COLOR")
         .stdin(Stdio::null());
+    set_cache(
+        &mut command,
+        &Path::new(env!("CARGO_TARGET_TMPDIR")).join("cache"),
+    );
     command
 }
 
@@ -258,39 +270,24 @@ fn run() {
     check_error(&dir, &["run", "error.ad"], 1, "error[E0301]");
 }
 
-/// 作ったプログラムはそのまま実行できて、コンパイラが出力するファイルは、全て`.gitignore`に書いてある
+/// 作ったプログラムはそのまま実行できて、コンパイラが出力するものは、全て`.target`の中に置かれる
 #[test]
 fn new_program() {
     let dir = setup("new_program", &[]);
     let output = adelie(&dir, &["new", "a/hello"], 0);
     assert_eq!(text(&output.stderr), "   Created 'a/hello'\n");
     let dir = dir.join("a/hello");
-    let created = [".gitignore", "adelie.toml", "main.ad"];
-    assert_eq!(files(&dir), created);
+    assert_eq!(files(&dir), ["adelie.toml", "src"]);
+    assert_eq!(files(&dir.join("src")), ["main.ad"]);
     let output = adelie(&dir, &["fmt", "--check", "-q"], 0);
     assert_eq!(text(&output.stderr), "");
     let output = adelie(&dir, &["run", "-q"], 0);
     assert_eq!(text(&output.stdout), "Hello, world!\n");
     assert_eq!(text(&output.stderr), "");
-
-    let source = "fn main() { println!(include_bytes!(\"adelie.toml\").len()); }";
-    fs::write(dir.join("main.ad"), source).unwrap();
     adelie(&dir, &["build"], 0);
-    adelie(&dir, &["build", "--emit", "dll"], 0);
-    let ignored = fs::read_to_string(dir.join(".gitignore")).unwrap();
-    let is_ignored = |name: &str| {
-        ignored.lines().any(|line| match line.strip_prefix("/*") {
-            Some(extension) => name.ends_with(extension),
-            None => line.strip_prefix('/') == Some(name),
-        })
-    };
-    let (outputs, others) =
-        (files(&dir).into_iter()).partition::<Vec<_>, _>(|name| is_ignored(name));
-    assert_eq!(others, created);
-    let main = format!("main{EXE_SUFFIX}");
-    for name in [&main, "main.dll", "main.embedded", "adelie_std.dll"] {
-        assert!(outputs.iter().any(|output| output == name), "{outputs:?}");
-    }
+    adelie(&dir, &["doc"], 0);
+    assert_eq!(files(&dir), [".target", "adelie.toml", "src"]);
+    assert_eq!(files(&dir.join("src")), ["main.ad"]);
 }
 
 #[test]
@@ -299,8 +296,9 @@ fn new_library() {
     let output = adelie(&dir, &["new", "--lib", "my_utils", "-q"], 0);
     assert_eq!(text(&output.stderr), "");
     let library = dir.join("my_utils");
-    let created = ["adelie.toml", "lib.ad"];
+    let created = ["adelie.toml", "src"];
     assert_eq!(files(&library), created);
+    assert_eq!(files(&library.join("src")), ["lib.ad"]);
     adelie(&library, &["fmt", "--check"], 0);
     adelie(&library, &["check"], 0);
     let output = adelie(&library, &["test"], 0);
@@ -314,40 +312,64 @@ fn new_library() {
     manifest += "\"MyUtils\" = { path = \"../my_utils\" }\n";
     fs::write(app.join("adelie.toml"), manifest).unwrap();
     let source = "fn main() { println!(MyUtils::add(1, 2)); }";
-    fs::write(app.join("main.ad"), source).unwrap();
+    fs::write(app.join("src/main.ad"), source).unwrap();
     let output = adelie(&app, &["run"], 0);
     assert_eq!(text(&output.stdout), "3\n");
+    assert_eq!(files(&library), created);
 }
 
 /// 同じ名前のファイルがある場合は、何も作らず、変えない
 #[test]
 fn new_does_not_overwrite() {
-    for name in [".gitignore", "adelie.toml", "main.ad"] {
+    for name in ["adelie.toml", "src/main.ad"] {
         let dir = setup("new_does_not_overwrite", &[(name, "old")]);
+        let before = files(&dir);
         let expect = format!("{name}` already exists, so nothing was created");
-        check_error(&dir, &["new", "."], 1, &expect);
-        assert_eq!(files(&dir), [name]);
+        check_error(
+            &dir,
+            &["new", "."],
+            1,
+            &expect.replace('/', std::path::MAIN_SEPARATOR_STR),
+        );
+        assert_eq!(files(&dir), before);
         assert_eq!(fs::read_to_string(dir.join(name)).unwrap(), "old");
     }
     // 他のファイルがあるのはよい
-    let dir = setup("new_does_not_overwrite", &[("README.md", "old")]);
-    check_error(&dir, &["new", "README.md"], 1, "error[E0902]: README.md: ");
-    adelie(&dir, &["new", "."], 0);
-    assert_eq!(
-        files(&dir),
-        [".gitignore", "README.md", "adelie.toml", "main.ad"]
+    let dir = setup(
+        "new_does_not_overwrite",
+        &[("README.md", "old"), ("src/a.ad", "")],
     );
+    check_error(&dir, &["new", "README.md"], 1, "error[E0902]: README.md");
+    adelie(&dir, &["new", "."], 0);
+    assert_eq!(files(&dir), ["README.md", "adelie.toml", "src"]);
+    assert_eq!(files(&dir.join("src")), ["a.ad", "main.ad"]);
     check_error(&dir, &["new", ""], 2, "no directory is specified");
 }
 
-/// リンクが指している、まだないファイルを作らない
-#[cfg(unix)]
+/// リンクが指している場所に、ファイルを作らない
 #[test]
 fn new_does_not_follow_links() {
-    let dir = setup("new_does_not_follow_links", &[]);
-    std::os::unix::fs::symlink("missing", dir.join("adelie.toml")).unwrap();
-    check_error(&dir, &["new", "."], 1, "adelie.toml` already exists");
-    assert_eq!(files(&dir), ["adelie.toml"]);
+    let dir = setup("new_does_not_follow_links", &[("outside/a.txt", "")]);
+    let program = dir.join("program");
+    fs::create_dir(&program).unwrap();
+    link_dir(&dir.join("outside"), &program.join("src"));
+    check_error(
+        &program,
+        &["new", "."],
+        1,
+        "src` is a link, so nothing was created",
+    );
+    assert_eq!(files(&program), ["src"]);
+    assert_eq!(files(&dir.join("outside")), ["a.txt"]);
+
+    #[cfg(unix)]
+    {
+        let program = dir.join("dangling");
+        fs::create_dir(&program).unwrap();
+        std::os::unix::fs::symlink("missing", program.join("adelie.toml")).unwrap();
+        check_error(&program, &["new", "."], 1, "adelie.toml` already exists");
+        assert_eq!(files(&program), ["adelie.toml"]);
+    }
 }
 
 /// ファイルを省略すると、現在のディレクトリの`adelie.toml`に書いたファイルを使う
@@ -386,20 +408,310 @@ fn omitted_file() {
         check_error(&dir, &args, 1, error);
     }
     fs::write(dir.join("adelie.toml"), "").unwrap();
-    check_error(&dir, &["check"], 1, "error[E0902]: main.ad: ");
+    for args in [["check"], ["run"], ["doc"], ["fmt"]] {
+        let message = "error[E0902]: `src/main.ad` is not found: create it, or write the first file in `[package]` of `adelie.toml`, such as `main = \"app.ad\"`\n";
+        check_error(&dir, &args, 1, message);
+    }
+    for name in ["main.ad", "lib.ad"] {
+        fs::write(dir.join(name), HELLO).unwrap();
+        let message = format!(
+            "`src/main.ad` is not found: move the source files to `src`, or write `main = \"{name}\"` in `[package]` of `adelie.toml`\n"
+        );
+        check_error(&dir, &["check"], 1, &message);
+        fs::remove_file(dir.join(name)).unwrap();
+    }
 
-    // 親のディレクトリの`adelie.toml`は使わない
-    fs::create_dir(dir.join("sub")).unwrap();
-    let message = "error[E0901]: no file is specified, and `adelie.toml` is not found in the current directory\n";
-    check_error(&dir.join("sub"), &["run"], 2, message);
-    let message = "error[E0902]: `adelie.toml` is not found\n";
-    check_error(&dir.join("sub"), &["fetch"], 1, message);
+    // 他のディレクトリの`adelie.toml`は使わない
+    for name in ["sub", "src"] {
+        let sub = dir.join(name);
+        fs::create_dir(&sub).unwrap();
+        let message = "error[E0901]: no file is specified, and `adelie.toml` is not found in the current directory\n";
+        check_error(&sub, &["run"], 2, message);
+        check_error(&sub, &["clean"], 2, message);
+        let message = "error[E0902]: `adelie.toml` is not found\n";
+        check_error(&sub, &["fetch"], 1, message);
+    }
+    let message = "error[E0901]: the source files in this directory use `../adelie.toml`: run the command in the directory of this file\n";
+    check_error(&dir.join("src"), &["add", "A"], 1, message);
     check_error(
         &dir,
         &["fetch", "sub/main.ad"],
         1,
         "error[E0902]: `sub/adelie.toml` is not found\n",
     );
+}
+
+/// ファイルを指定した場合は、同じディレクトリか、それが`src`の時は1つ上にある、`adelie.toml`を使う
+#[test]
+fn found_manifest() {
+    let broken = "error[E0801]: unknown table `broken`\n";
+    let dir = setup("found_manifest", &[("adelie.toml", "[broken]")]);
+    for path in ["main.ad", "src/main.ad", "src/src/main.ad", "sub/main.ad"] {
+        let path = dir.join(path);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, HELLO).unwrap();
+    }
+    for (current, input, is_found) in [
+        ("", "main.ad", true),
+        ("", "./main.ad", true),
+        ("", "src/main.ad", true),
+        ("", "./src//main.ad", true),
+        ("", "sub/../src/main.ad", true),
+        ("src", "main.ad", true),
+        ("src", "./main.ad", true),
+        ("sub", "../src/main.ad", true),
+        ("src/src", "../main.ad", true),
+        ("", "sub/main.ad", false),
+        ("", "src/src/main.ad", false),
+        ("src", "src/main.ad", false),
+        ("src/src", "main.ad", false),
+        ("sub", "main.ad", false),
+    ] {
+        let current = dir.join(current);
+        if is_found {
+            check_error(&current, &["check", input], 1, broken);
+        } else {
+            adelie(&current, &["check", input], 0);
+        }
+    }
+    let path = dir.join("src/main.ad");
+    check_error(
+        &dir.join("sub"),
+        &["check", path.to_str().unwrap()],
+        1,
+        broken,
+    );
+    // 近い方を使う
+    fs::write(dir.join("src/adelie.toml"), "").unwrap();
+    adelie(&dir, &["check", "src/main.ad"], 0);
+}
+
+/// `adelie.toml`がある場合は、その隣の`.target`に出力する
+#[test]
+fn target_directory() {
+    let source = "mod sub;
+#[test] fn a() {}
+fn main() { println!(include_str!(\"../assets/a.txt\").trim() + sub::text()); }";
+    let dir = setup(
+        "target_directory",
+        &[
+            ("adelie.toml", ""),
+            ("src/main.ad", source),
+            (
+                "src/sub.ad",
+                "pub fn text() -> string { include_str!(\"../assets/b.txt\").trim() }",
+            ),
+            ("assets/a.txt", "a\n"),
+            ("assets/b.txt", "b\n"),
+        ],
+    );
+    let sources = ["adelie.toml", "assets", "src"];
+    let all = [".target", "adelie.toml", "assets", "src"];
+    adelie(&dir, &["check"], 0);
+    adelie(&dir, &["test"], 0);
+    assert_eq!(files(&dir), sources);
+
+    let target = dir.join(".target");
+    for (current, args, prefix) in [
+        ("", &["build"][..], ""),
+        ("", &["build", "src/main.ad"], ""),
+        ("src", &["build", "main.ad"], "../"),
+        ("src", &["build", "./main.ad"], "./../"),
+        ("assets", &["build", "../src/main.ad"], "../"),
+    ] {
+        let _ = fs::remove_dir_all(&target);
+        let output = adelie(&dir.join(current), args, 0);
+        let exe = format!("main{EXE_SUFFIX}");
+        let expect = format!("   Created '{prefix}.target/release/{exe}'\n");
+        let stderr = text(&output.stderr);
+        assert!(stderr.ends_with(&expect), "{stderr}");
+        assert_eq!(files(&target), [".gitignore", "release"]);
+        assert_eq!(files(&target.join("release")), [exe.as_str()]);
+        let output = Command::new(target.join("release").join(exe)).output();
+        assert_eq!(text(&output.unwrap().stdout), "ab\n");
+    }
+    let output = adelie(&dir, &["build", "-q"], 0);
+    assert_eq!(text(&output.stderr), "");
+    let output = adelie(&dir, &["build", "--emit", "il"], 0);
+    let stderr = text(&output.stderr);
+    let expect = "   Created '.target/release/main.il'\n";
+    assert!(stderr.ends_with(expect), "{stderr}");
+
+    // 利用者が変えたものは、そのままにする
+    let ignored = fs::read_to_string(target.join(".gitignore")).unwrap();
+    assert_eq!(ignored, "*\n");
+    fs::write(target.join(".gitignore"), "a").unwrap();
+    let output = adelie(&dir, &["run"], 0);
+    assert_eq!(text(&output.stdout), "ab\n");
+    assert_eq!(text(&output.stderr), " Compiling 'src/main.ad'\n");
+    assert!(target.join("debug/main.dll").exists());
+    let output = adelie(&dir, &["doc"], 0);
+    let expect = "Documenting 'src/main.ad'\n   Created '.target/doc'\n";
+    assert_eq!(text(&output.stderr), expect);
+    assert!(target.join("doc/index.md").exists());
+    let ignored = fs::read_to_string(target.join(".gitignore")).unwrap();
+    assert_eq!(ignored, "a");
+    assert_eq!(files(&dir), all);
+
+    // `--output`で指定した場所が優先される
+    fs::remove_dir_all(&target).unwrap();
+    adelie(&dir, &["build", "-o", "a/"], 0);
+    adelie(&dir, &["run", "-o", "b/"], 0);
+    adelie(&dir, &["doc", "-o", "c"], 0);
+    assert_eq!(files(&dir), ["a", "adelie.toml", "assets", "b", "c", "src"]);
+}
+
+/// `adelie.toml`がないプログラムを実行しても、ソースの隣には何も作らない
+#[test]
+fn run_without_manifest() {
+    let long = "a".repeat(200) + ".ad";
+    let sources = [
+        ("main.ad", ECHO),
+        ("sub/main.ad", HELLO),
+        (long.as_str(), HELLO),
+    ];
+    let dir = setup("run_without_manifest", &sources);
+    let cache = setup("run_without_manifest_cache", &[]);
+    let adelie = |dir: &Path, args: &[&str]| {
+        let mut command = command(dir, args);
+        set_cache(&mut command, &cache);
+        let output = command.output().unwrap();
+        assert!(matches!(output.status.code(), Some(0 | 1)), "{output:?}");
+        (text(&output.stdout), text(&output.stderr))
+    };
+    let runs = cache.join("adelie/run");
+    adelie(&dir, &["run", "main.ad"]);
+    let first = files(&runs);
+    assert!(
+        first.len() == 1 && first[0].starts_with("main-"),
+        "{first:?}"
+    );
+    assert!(runs.join(&first[0]).join("main.dll").exists());
+    // 別のディレクトリから実行しても、同じ場所を使う
+    adelie(&dir.join("sub"), &["run", "../main.ad"]);
+    adelie(&dir, &["run", dir.join("main.ad").to_str().unwrap()]);
+    assert_eq!(files(&runs), first);
+    assert_eq!(adelie(&dir, &["run", "sub/main.ad"]).0, "hello\n");
+    assert_eq!(adelie(&dir, &["run", &long]).0, "hello\n");
+    assert_eq!(files(&runs).len(), 3);
+    assert_eq!(files(&dir), [long.as_str(), "main.ad", "sub"]);
+    assert_eq!(files(&dir.join("sub")), ["main.ad"]);
+
+    // ソースを消した後も、作ったものを削除できる
+    fs::remove_file(dir.join("main.ad")).unwrap();
+    let (_, stderr) = adelie(&dir, &["clean", "main.ad"]);
+    assert!(stderr.starts_with("   Removed '"), "{stderr}");
+    assert!(!runs.join(&first[0]).exists());
+    assert_eq!(files(&runs).len(), 2);
+    assert_eq!(adelie(&dir, &["clean", "main.ad"]).1, "");
+    assert_eq!(adelie(&dir, &["clean", "--cache", "-q"]).1, "");
+    assert!(!runs.exists());
+    assert_eq!(adelie(&dir, &["clean", "--cache"]).1, "");
+    assert_eq!(files(&dir), [long.as_str(), "sub"]);
+}
+
+#[test]
+fn clean() {
+    let dir = setup("clean", &[("adelie.toml", ""), ("src/main.ad", ECHO)]);
+    for (current, args, path) in [
+        ("", &["clean"][..], ".target"),
+        ("", &["clean", "src/main.ad"], ".target"),
+        ("src", &["clean", "main.ad"], "../.target"),
+    ] {
+        adelie(&dir, &["build"], 0);
+        adelie(&dir, &["build", "-o", "out/"], 0);
+        let output = adelie(&dir.join(current), args, 0);
+        assert_eq!(text(&output.stderr), format!("   Removed '{path}'\n"));
+        assert_eq!(files(&dir), ["adelie.toml", "out", "src"]);
+        let output = adelie(&dir.join(current), args, 0);
+        assert_eq!(text(&output.stderr), "");
+    }
+
+    // Windowsでは、実行中のプログラムは削除できない
+    let mut child = command(&dir, &["-q", "run", "--", "a"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut line = [0; 3];
+    child
+        .stdout
+        .as_mut()
+        .unwrap()
+        .read_exact(&mut line)
+        .unwrap();
+    if cfg!(windows) {
+        let expect = "\nthe program may still be running\n";
+        check_error(&dir, &["clean"], 1, expect);
+    } else {
+        adelie(&dir, &["clean"], 0);
+    }
+    child.stdin.take().unwrap().write_all(b"\n").unwrap();
+    assert_eq!(child.wait().unwrap().code(), Some(2));
+    adelie(&dir, &["clean"], 0);
+    assert_eq!(files(&dir), ["adelie.toml", "out", "src"]);
+}
+
+/// 他の人が書いたプログラムに入っているリンクを通して、関係のない場所に書き込んだり、そこのファイルを削除したりしない
+#[test]
+fn links_in_target() {
+    let outside = setup("links_in_target_outside", &[("a/b.txt", "text")]);
+    let dir = setup(
+        "links_in_target",
+        &[("adelie.toml", ""), ("src/main.ad", HELLO), ("a.ad", HELLO)],
+    );
+    let check_outside = || {
+        assert_eq!(files(&outside), ["a"]);
+        assert_eq!(files(&outside.join("a")), ["b.txt"]);
+    };
+    let remove_link = |link: &Path| {
+        fs::remove_dir(link)
+            .or_else(|_| fs::remove_file(link))
+            .unwrap();
+    };
+    link_dir(&outside, &dir.join(".target"));
+    let message = "error[E0904]: `.target` is a link, which can point outside the directory of the program: delete it, or specify another place with `--output`\n";
+    for command in ["build", "run", "doc"] {
+        check_error(&dir, &[command], 1, message);
+    }
+    check_outside();
+    let output = adelie(&dir, &["clean"], 0);
+    assert_eq!(text(&output.stderr), "   Removed '.target'\n");
+    assert!(fs::symlink_metadata(dir.join(".target")).is_err());
+    check_outside();
+
+    fs::create_dir(dir.join(".target")).unwrap();
+    for (command, name) in [("build", "release"), ("run", "debug"), ("doc", "doc")] {
+        link_dir(&outside, &dir.join(".target").join(name));
+        let message = format!("error[E0904]: `.target/{name}` is a link");
+        check_error(&dir, &[command], 1, &message);
+    }
+    check_outside();
+    adelie(&dir, &["clean"], 0);
+    assert!(!dir.join(".target").exists());
+    check_outside();
+
+    // `adelie.toml`がない場合に、`adelie doc`が書き込む場所
+    let flat = setup(
+        "links_in_target_flat",
+        &[("main.ad", "pub mod a { pub fn f() {} }\nfn main() {}")],
+    );
+    link_dir(&outside, &flat.join("doc"));
+    check_error(
+        &flat,
+        &["doc", "main.ad"],
+        1,
+        "error[E0904]: `doc` is a link",
+    );
+    remove_link(&flat.join("doc"));
+    fs::create_dir(flat.join("doc")).unwrap();
+    link_dir(&outside, &flat.join("doc/a"));
+    check_outside();
+
+    // 利用者が指定した場所の場合は、リンクでもよい
+    link_dir(&outside, &dir.join("out"));
+    adelie(&dir, &["build", "--emit", "il", "-o", "out/"], 0);
+    assert_eq!(files(&outside), ["a", "main.il"]);
 }
 
 #[test]
@@ -730,7 +1042,7 @@ fn test_example() {
         ("maze", 1),
         ("word_count", 1),
     ] {
-        let results = test_results(&examples.join(name), &["main.ad"], 0);
+        let results = test_results(&examples.join(name), &[], 0);
         let expect = format!("\n{count} passed; 0 failed\n");
         assert!(results.ends_with(&expect), "{results}");
     }
@@ -742,10 +1054,11 @@ fn build_without_tests() {
     let source = "#[test] fn twice() {}
         fn main() { println!(\"hello\"); }
         #[test] mod tests { fn main() { not_found(); } }";
-    let dir = setup("build_without_tests", &[("main.ad", source)]);
+    let files = [("adelie.toml", ""), ("main.ad", source)];
+    let dir = setup("build_without_tests", &files);
     let output = adelie(&dir, &["run", "main.ad"], 0);
     assert_eq!(text(&output.stdout), "hello\n");
-    let il = fs::read_to_string(dir.join("main.il")).unwrap();
+    let il = fs::read_to_string(dir.join(".target/debug/main.il")).unwrap();
     assert!(!il.contains("twice") && !il.contains("tests"));
 }
 
@@ -798,23 +1111,28 @@ fn missing_ilasm() {
 /// 出力するディレクトリに元からあるファイルは、コンパイルしたプログラムに影響しない
 #[test]
 fn existing_files() {
-    let dir = setup("existing_files", &[("main.ad", HELLO)]);
+    let sources = [("adelie.toml", ""), ("main.ad", HELLO)];
+    let dir = setup("existing_files", &sources);
     let run = || adelie(&dir, &["run", "main.ad"], 0);
     run();
-    let expect = files(&dir);
-    for name in &expect {
-        if name != "main.ad" {
-            fs::write(dir.join(name), "broken").unwrap();
-        }
+    let output = dir.join(".target/debug");
+    let names = files(&output);
+    assert!(names.contains(&"main.dll".to_string()), "{names:?}");
+    for name in names {
+        fs::write(output.join(name), "broken").unwrap();
     }
     // 一覧にないアセンブリは読み込まない。`;`は、アセンブリの場所の区切りとして扱われる
-    fs::write(dir.join("System.Console.dll"), "broken").unwrap();
-    fs::write(dir.join("a;b.dll"), "broken").unwrap();
+    fs::write(output.join("System.Console.dll"), "broken").unwrap();
+    fs::write(output.join("a;b.dll"), "broken").unwrap();
     assert_eq!(text(&run().stdout), "hello\n");
 
     let name = "main.runtimeconfig.dev.json";
-    fs::write(dir.join(name), "{}").unwrap();
-    for command in ["run", "build"] {
+    fs::create_dir(dir.join(".target/release")).unwrap();
+    for (command, name) in [
+        ("run", format!(".target/debug/{name}")),
+        ("build", format!(".target/release/{name}")),
+    ] {
+        fs::write(dir.join(&name), "{}").unwrap();
         let message =
             format!("error[E0904]: `{name}` changes how .NET runs the program: delete it");
         check_error(&dir, &[command, "main.ad"], 1, &message);
@@ -829,6 +1147,7 @@ fn at_the_same_time() {
         "at_the_same_time",
         &names.each_ref().map(|name| (name.as_str(), ECHO)),
     );
+    fs::write(dir.join("adelie.toml"), "").unwrap();
     let start = |name: &str| {
         command(&dir, &["-q", "run", name])
             .stdin(Stdio::piped())

@@ -41,7 +41,7 @@ fn check_program(source: &str, expects: &[&str]) -> String {
     check_with("Lib = { path = \"lib\" }", source, &[], expects)
 }
 
-/// `lib/lib.ad`が`library`の場合。その中では、`Other`として`LIBRARY`を使える
+/// `lib/src/lib.ad`が`library`の場合。その中では、`Other`として`LIBRARY`を使える
 #[track_caller]
 fn check_library(library: &str, expects: &[&str]) {
     let files = [
@@ -51,7 +51,7 @@ fn check_library(library: &str, expects: &[&str]) {
             "lib/adelie.toml",
             "[dependencies]\nOther = { path = \"../other\" }\n",
         ),
-        ("lib/lib.ad", library),
+        ("lib/src/lib.ad", library),
         ("other/lib.ad", LIBRARY),
     ];
     check_files(&files, expects);
@@ -139,7 +139,7 @@ fn names_of_other_libraries() {
     let files = [
         (
             "lib/adelie.toml",
-            "[dependencies]\nOther = { path = \"../other\" }\n",
+            "[package]\nmain = \"lib.ad\"\n[dependencies]\nOther = { path = \"../other\" }\n",
         ),
         (
             "other/lib.ad",
@@ -176,7 +176,7 @@ struct Point(i32);",
         &[
             ("b/adelie.toml", "[dependencies]\nA = { path = \"../c\" }\n"),
             (
-                "b/lib.ad",
+                "b/src/lib.ad",
                 "pub struct Point(pub i32);\npub fn point() -> A::Point { A::Point(1) }",
             ),
             ("c/lib.ad", "pub struct Point(pub i32);"),
@@ -217,10 +217,11 @@ fn main() {}",
                 "lib/adelie.toml",
                 "[dependencies]\nPoint = { path = \"../b\" }",
             ),
+            ("lib/src/lib.ad", "struct Point;"),
             ("b/lib.ad", ""),
         ],
         &[
-            "error[E0803]: the name `Point` is also defined in `lib/lib.ad`\n --> lib/adelie.toml:2:1\n",
+            "error[E0803]: the name `Point` is also defined in `lib/src/lib.ad`\n --> lib/adelie.toml:2:1\n",
         ],
     );
     check_with(
@@ -234,17 +235,32 @@ fn main() {}",
 #[test]
 fn library_not_found() {
     check_with(
-        "A = { path = \"a\" }\nB = { path = \"../b/\" }",
+        "A = { path = \"a\" }\nB = { path = \"../b/\" }\nC = { path = \"c\" }\nD = { path = \"c/src\" }\nE = { path = \"e\" }",
         "fn main() {}",
-        &[("a/main.ad", "")],
+        &[
+            ("a/main.ad", ""),
+            ("c/adelie.toml", ""),
+            ("c/lib.ad", ""),
+            ("c/src/main.ad", ""),
+            ("e/adelie.toml", "[package]\nmain = \"a.ad\""),
+            ("e/src/lib.ad", ""),
+        ],
         &[
             "error[E0803]: the library `a/lib.ad` is not found
  --> adelie.toml:2:14
 2 | A = { path = \"a\" }
   |              ^^^
-  = help: the path is relative to the directory of `adelie.toml`, and the first file of a library is `lib.ad`
+  = help: the path is relative to the directory of `adelie.toml`, and a library contains `adelie.toml` and `src/lib.ad`, or only `lib.ad`
 ",
             "error[E0803]: the library `../b/lib.ad` is not found\n --> adelie.toml:3:14\n",
+            "error[E0803]: the library `c/src/lib.ad` is not found
+ --> adelie.toml:4:14
+4 | C = { path = \"c\" }
+  |              ^^^
+  = help: move the source files to `src`, or write `main = \"lib.ad\"` in `[package]` of `c/adelie.toml`
+",
+            "error[E0803]: the library `c/src/lib.ad` is not found\n --> adelie.toml:5:14\n",
+            "error[E0803]: the library `e/lib.ad` is not found\n --> adelie.toml:6:14\n",
         ],
     );
 }
@@ -257,7 +273,8 @@ fn library_uses_itself() {
         "fn main() {}",
         &[
             ("lib/adelie.toml", "[dependencies]\nB = { path = \"../b\" }"),
-            ("b/lib.ad", ""),
+            ("lib/src/lib.ad", ""),
+            ("b/src/lib.ad", ""),
             (
                 "b/adelie.toml",
                 "[dependencies]\nC = { path = \"../lib/\" }",
@@ -270,7 +287,7 @@ fn library_uses_itself() {
     check_with(
         "Lib = { path = \".\" }",
         "fn main() {}",
-        &[("lib.ad", "")],
+        &[("src/lib.ad", "")],
         &["error[E0803]: the library uses itself: `Lib` -> `Lib`\n --> ./adelie.toml:2:16\n"],
     );
 }
@@ -282,7 +299,7 @@ fn deep_libraries() {
         let manifest = format!("[dependencies]\nLib = {{ path = \"../l{}\" }}\n", i + 1);
         [
             (format!("l{i}/adelie.toml"), manifest),
-            (format!("l{i}/lib.ad"), String::new()),
+            (format!("l{i}/src/lib.ad"), String::new()),
         ]
     });
     let files = names.flatten().collect::<Vec<_>>();
@@ -304,30 +321,31 @@ fn errors_in_library() {
         "mod a;
 pub fn x() -> i32 { \"\" }",
         &[
-            "error[E0208]: file not found for module `a`\n --> lib/lib.ad:1:5\n",
-            "lib/a.ad",
+            "error[E0208]: file not found for module `a`\n --> lib/src/lib.ad:1:5\n",
+            "lib/src/a.ad",
         ],
     );
     check_library(
         "pub fn x() -> i32 { \"\" }
 fn y() { Lib::x(); }
 fn z() { crate::main(); }
-fn w() -> string { include_str!(\"../test.ad\") }",
+fn w() -> string { include_str!(\"../../test.ad\") }",
         &[
-            "error[E0208]: `../test.ad` is outside the directory of the program\n --> lib/lib.ad:4:33\n",
+            "error[E0208]: `../../test.ad` is outside the directory of the program\n --> lib/src/lib.ad:4:33\n",
+            "help: only the files in the directory of `lib/adelie.toml` can be embedded\n",
         ],
     );
     check_library(
         "pub fn x() -> i32 { \"\" }",
-        &["error[E0301]: ", " --> lib/lib.ad:1:21\n"],
+        &["error[E0301]: ", " --> lib/src/lib.ad:1:21\n"],
     );
     check_library(
         "use crate::main as m;
 use Lib::x as y;
 pub fn x() {}",
         &[
-            "error[E0203]: unresolved import `crate::main`\n --> lib/lib.ad:1:5\n",
-            "error[E0203]: unresolved import `Lib::x`: use of undeclared crate or module `Lib`\n --> lib/lib.ad:2:5\n",
+            "error[E0203]: unresolved import `crate::main`\n --> lib/src/lib.ad:1:5\n",
+            "error[E0203]: unresolved import `Lib::x`: use of undeclared crate or module `Lib`\n --> lib/src/lib.ad:2:5\n",
         ],
     );
     check_with(
@@ -420,14 +438,14 @@ impl Other::Show for Vec<Own> { fn show(&self) -> string { \"\" } }
 impl From<bool> for Vec<i32> { fn from(value: bool) -> Vec<i32> { Vec::new() } }",
         &[
             "error[E0405]: a library cannot implement the trait `Display` for `Point`
- --> lib/lib.ad:4:6
+ --> lib/src/lib.ad:4:6
 4 | impl Display for Other::Point { fn to_string(&self) -> string { \"\" } }
   |      ^^^^^^^^^^^^^^^^^^^^^^^^
   = help: either the trait or the type must be defined in this library, because another library may have the same `impl`. Define a struct that contains the value
 ",
-            "error[E0405]: a library cannot implement the trait `Show` for `i32`\n --> lib/lib.ad:5:6\n",
-            "error[E0405]: a library cannot implement the trait `Show` for `Vec<Own>`\n --> lib/lib.ad:6:6\n",
-            "error[E0405]: a library cannot implement the trait `From<bool>` for `Vec<i32>`\n --> lib/lib.ad:7:6\n",
+            "error[E0405]: a library cannot implement the trait `Show` for `i32`\n --> lib/src/lib.ad:5:6\n",
+            "error[E0405]: a library cannot implement the trait `Show` for `Vec<Own>`\n --> lib/src/lib.ad:6:6\n",
+            "error[E0405]: a library cannot implement the trait `From<bool>` for `Vec<i32>`\n --> lib/src/lib.ad:7:6\n",
         ],
     );
     // 型引数だけの型は、どのライブラリの型にもなる
@@ -435,7 +453,7 @@ impl From<bool> for Vec<i32> { fn from(value: bool) -> Vec<i32> { Vec::new() } }
         "pub fn x() {}
 impl<T> Other::Mark for T {}",
         &[
-            "error[E0405]: a library cannot implement the trait `Mark` for `T`\n --> lib/lib.ad:2:9\n",
+            "error[E0405]: a library cannot implement the trait `Mark` for `T`\n --> lib/src/lib.ad:2:9\n",
         ],
     );
 }

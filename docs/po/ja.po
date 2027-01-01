@@ -441,13 +441,13 @@ msgid ""
 "```\n"
 "$ git clone https://github.com/kumavale/Adelie\n"
 "$ cd Adelie\n"
-"$ cargo run -- run examples/fizzbuzz/main.ad\n"
+"$ cargo run -- run examples/fizzbuzz/src/main.ad\n"
 "```"
 msgstr ""
 "```\n"
 "$ git clone https://github.com/kumavale/Adelie\n"
 "$ cd Adelie\n"
-"$ cargo run -- run examples/fizzbuzz/main.ad\n"
+"$ cargo run -- run examples/fizzbuzz/src/main.ad\n"
 "```"
 
 #: src/getting-started/compile-and-run.md
@@ -471,14 +471,6 @@ msgid "The [packages](packages.md) that the program uses. In a directory with th
 msgstr "プログラムが使う[パッケージ](packages.md)。このファイルがあるディレクトリでは、コンパイルするファイルを[省略](packages.md#ファイルの省略)できます"
 
 #: src/getting-started/compile-and-run.md
-msgid "`.gitignore`"
-msgstr "`.gitignore`"
-
-#: src/getting-started/compile-and-run.md
-msgid "The names of the files that the compiler creates, so that Git ignores them"
-msgstr "コンパイラが作るファイルの名前。Gitで管理しないようにします"
-
-#: src/getting-started/compile-and-run.md
 msgid "Write `adelie new .` to create the files in the current directory. If one of them already exists, nothing is created. To create a library instead of a program, use [`adelie new --lib`](libraries.md#creating-a-library)."
 msgstr "今のディレクトリにファイルを作るには、`adelie new .`と書きます。同じ名前のファイルが1つでもある場合は、何も作りません。プログラムの代わりにライブラリを作るには、[`adelie new --lib`](libraries.md#ライブラリを作る)を使います。"
 
@@ -487,8 +479,8 @@ msgid "Running a program right away"
 msgstr "すぐに実行する"
 
 #: src/getting-started/compile-and-run.md
-msgid "Pass the file that contains the `main` function to `adelie run` to compile it and then run it."
-msgstr "`adelie run`に、`main`関数があるファイルを指定すると、コンパイルしてから実行します。"
+msgid "A program can also be a single file, without `adelie.toml`. Pass the file that contains the `main` function to `adelie run` to compile it and then run it."
+msgstr "`adelie.toml`を作らずに、1つのファイルだけでプログラムを書くこともできます。`adelie run`に、`main`関数があるファイルを指定すると、コンパイルしてから実行します。"
 
 #: src/getting-started/compile-and-run.md
 msgid "All arguments after the file are passed to the program, except for a `--` directly after the file. [`std::env`](../std/env.html) explains how to receive them."
@@ -511,8 +503,8 @@ msgid "`adelie build` only compiles the program, and creates a single executable
 msgstr "`adelie build`は、コンパイルだけをして、実行ファイルを1つ作ります。"
 
 #: src/getting-started/compile-and-run.md
-msgid "`main.exe` (`main` on systems other than Windows) is created in the same directory as the specified file. Everything needed to run it is embedded except the .NET runtime, so it still runs if you move only this file. The libraries in the [packages](packages.md) and the dlls [specified with `#[link]`](../syntax/foreign-function-interface.md) are not embedded but copied next to it, so move them together."
-msgstr "指定したファイルと同じディレクトリに、`main.exe`(Windows以外では`main`)が作られます。実行に必要なものは、.NETのランタイム以外は全て埋め込まれているので、このファイルだけを移動しても実行できます。[パッケージ](packages.md)に入っているライブラリと[`#[link]`で指定したdll](../syntax/foreign-function-interface.md)は埋め込まれずに隣にコピーされるので、一緒に移動してください。"
+msgid "It is `main.exe` on Windows, and `main` on the other systems. Everything needed to run it is embedded except the .NET runtime, so it still runs if you move only this file. The libraries in the [packages](packages.md) and the dlls [specified with `#[link]`](../syntax/foreign-function-interface.md) are not embedded but copied next to it, so move them together."
+msgstr "ファイルの名前は、Windowsでは`main.exe`、それ以外では`main`になります。実行に必要なものは、.NETのランタイム以外は全て埋め込まれているので、このファイルだけを移動しても実行できます。[パッケージ](packages.md)に入っているライブラリと[`#[link]`で指定したdll](../syntax/foreign-function-interface.md)は埋め込まれずに隣にコピーされるので、一緒に移動してください。"
 
 #: src/getting-started/compile-and-run.md
 msgid "To run it on another computer, the following conditions must be met."
@@ -533,6 +525,82 @@ msgstr "別の場所に出力するには、`-o`でファイルかディレク�
 #: src/getting-started/compile-and-run.md
 msgid "The executable files of programs that use [Windows Forms](../sample/windows-forms-application.md) or [`std::webview`](../std/webview.html) do not open a console when they start. To see the output of `println!` and `panic!`, run them with `adelie run`."
 msgstr "[Windows Forms](../sample/windows-forms-application.md)か[`std::webview`](../std/webview.html)を使うプログラムの実行ファイルは、起動した時にコンソールを開きません。`println!`や`panic!`の出力を見る場合は、`adelie run`で実行してください。"
+
+#: src/getting-started/compile-and-run.md
+msgid "Where the files are created"
+msgstr "ファイルが作られる場所"
+
+#: src/getting-started/compile-and-run.md
+msgid "The files that the compiler creates are not mixed with your source files. If the program has `adelie.toml`, they are all in the directory `.target` next to it."
+msgstr "コンパイラが作るファイルは、ソースファイルとは別の場所に置かれます。`adelie.toml`があるプログラムでは、全て、その隣の`.target`ディレクトリの中に作られます。"
+
+#: src/getting-started/compile-and-run.md
+msgid "Command"
+msgstr "コマンド"
+
+#: src/getting-started/compile-and-run.md
+msgid "With `adelie.toml`"
+msgstr "`adelie.toml`がある場合"
+
+#: src/getting-started/compile-and-run.md
+msgid "Without `adelie.toml`"
+msgstr "`adelie.toml`がない場合"
+
+#: src/getting-started/compile-and-run.md
+msgid "`adelie build`"
+msgstr "`adelie build`"
+
+#: src/getting-started/compile-and-run.md
+msgid "`.target/release/`"
+msgstr "`.target/release/`"
+
+#: src/getting-started/compile-and-run.md
+msgid "The directory of the specified file"
+msgstr "指定したファイルがあるディレクトリ"
+
+#: src/getting-started/compile-and-run.md
+msgid "`adelie run`"
+msgstr "`adelie run`"
+
+#: src/getting-started/compile-and-run.md
+msgid "`.target/debug/`"
+msgstr "`.target/debug/`"
+
+#: src/getting-started/compile-and-run.md
+msgid "A directory for the temporary files of the user"
+msgstr "利用者の一時ファイルを置くディレクトリ"
+
+#: src/getting-started/compile-and-run.md
+msgid "`adelie doc`"
+msgstr "`adelie doc`"
+
+#: src/getting-started/compile-and-run.md
+msgid "`.target/doc/`"
+msgstr "`.target/doc/`"
+
+#: src/getting-started/compile-and-run.md
+msgid "`doc/` in the current directory"
+msgstr "現在のディレクトリの`doc/`"
+
+#: src/getting-started/compile-and-run.md
+msgid "The places do not depend on the directory where the command is run, except for `doc/`"
+msgstr "`doc/`以外は、コマンドをどのディレクトリで実行しても、同じ場所になります"
+
+#: src/getting-started/compile-and-run.md
+msgid "`.target` contains `.gitignore`, so Git ignores all files in it"
+msgstr "`.target`の中には`.gitignore`も作られるので、中のファイルはGitで管理されません"
+
+#: src/getting-started/compile-and-run.md
+msgid "`adelie run` creates the same program as `adelie build` for now. Distribute the one in `.target/release/`"
+msgstr "今は、`adelie run`も`adelie build`と同じプログラムを作ります。配布する時は、`.target/release/`にあるものを使ってください"
+
+#: src/getting-started/compile-and-run.md
+msgid "`adelie clean` deletes `.target`. The files are created again when they are needed."
+msgstr "`adelie clean`は、`.target`を削除します。必要になれば、また作られます。"
+
+#: src/getting-started/compile-and-run.md
+msgid "If there is no `adelie.toml`, `adelie clean main.ad` deletes what `adelie run main.ad` created, and `adelie clean --cache` does this for all programs. The files that `adelie build` created next to the source files, or in the directory of `-o`, are not deleted."
+msgstr "`adelie.toml`がない場合は、`adelie clean main.ad`で、`adelie run main.ad`が作ったものを削除します。`adelie clean --cache`では、全てのプログラムのものを削除します。`adelie build`がソースファイルの隣に作ったものと、`-o`で指定した場所に作ったものは、削除しません。"
 
 #: src/getting-started/compile-and-run.md
 msgid "Licenses when distributing"
@@ -571,8 +639,8 @@ msgid "The created files contain the following information, which is used to sho
 msgstr "作ったファイルには、[例外](../syntax/dotnet-library.md#例外)が発生した時にソースの行番号を表示するために、次の情報が入っています。.NETの形式(Portable PDB)で、プログラムの速さには影響しません。ソースファイルの内容は入っていません。"
 
 #: src/getting-started/compile-and-run.md
-msgid "The names of the source files. If you pass a path such as `src/main.ad` to the compiler, the path is included"
-msgstr "ソースファイルの名前。`src/main.ad`のようなパスをコンパイラに渡した場合は、そのパスが入ります"
+msgid "The paths of the source files, such as `src/main.ad`, as they are passed to the compiler. They do not contain the directory where the command was run"
+msgstr "`src/main.ad`のような、ソースファイルのパス。コンパイラに渡したものがそのまま入り、コマンドを実行したディレクトリは入りません"
 
 #: src/getting-started/compile-and-run.md
 msgid "The lines and the columns of the statements"
@@ -602,6 +670,10 @@ msgstr "ファイル"
 #: src/sample/sample.md
 msgid "Description"
 msgstr "説明"
+
+#: src/getting-started/compile-and-run.md
+msgid "`src/main.ad`"
+msgstr "`src/main.ad`"
 
 #: src/getting-started/compile-and-run.md
 msgid "`main.dll`"
@@ -760,6 +832,14 @@ msgid "The file or directory to write to. The extension of the file can be omitt
 msgstr "出力するファイルかディレクトリを指定します。ファイルの拡張子は省略できます"
 
 #: src/getting-started/compile-and-run.md
+msgid "`--cache`"
+msgstr "`--cache`"
+
+#: src/getting-started/compile-and-run.md
+msgid "With `clean`, delete what `run` created for all programs without `adelie.toml`"
+msgstr "`clean`で、`adelie.toml`がない全てのプログラムの、`run`で作ったものを削除する"
+
+#: src/getting-started/compile-and-run.md
 msgid "`--emit <KIND>`"
 msgstr "`--emit <KIND>`"
 
@@ -824,12 +904,12 @@ msgid "Using a package"
 msgstr "パッケージの使い方"
 
 #: src/getting-started/packages.md
-msgid "Run `adelie add` in the directory of the first file. It downloads the latest version of the package."
-msgstr "最初のファイルがあるディレクトリで、`adelie add`を実行します。パッケージの最新のバージョンをダウンロードします。"
+msgid "Run `adelie add` in the directory of the program. It downloads the latest version of the package."
+msgstr "プログラムのディレクトリで、`adelie add`を実行します。パッケージの最新のバージョンをダウンロードします。"
 
 #: src/getting-started/packages.md
-msgid "The packages are written in `[dependencies]` of `adelie.toml`, which is created if it does not exist."
-msgstr "パッケージは、`adelie.toml`の`[dependencies]`に書かれます。このファイルがない場合は、新しく作ります。"
+msgid "The packages are written in `[dependencies]` of `adelie.toml`, which is created in the current directory if it does not exist."
+msgstr "パッケージは、`adelie.toml`の`[dependencies]`に書かれます。このファイルがない場合は、現在のディレクトリに新しく作ります。"
 
 #: src/getting-started/packages.md
 msgid ""
@@ -1828,8 +1908,8 @@ msgid "The code in the packages is not executed until the program runs. The comm
 msgstr "パッケージのコードは、プログラムを実行するまで動きません。ビルドの時に実行するコマンドが入っているパッケージもありますが、無視します"
 
 #: src/getting-started/packages.md
-msgid "Only `adelie.toml` in the same directory as the first file is used. The ones in the parent directories are ignored"
-msgstr "最初のファイルと同じディレクトリの`adelie.toml`だけを使います。親のディレクトリにあるものは無視します"
+msgid "Only `adelie.toml` in the same directory as the first file is used, or if this directory is `src`, the one directly above it. The others in the parent directories are ignored"
+msgstr "最初のファイルと同じディレクトリか、それが`src`の場合は1つ上のディレクトリにある、`adelie.toml`だけを使います。それより上のディレクトリにあるものは無視します"
 
 #: src/getting-started/packages.md
 msgid "Versions"
@@ -1896,20 +1976,24 @@ msgid "Omitting the file"
 msgstr "ファイルの省略"
 
 #: src/getting-started/packages.md
-msgid "In the directory that contains `adelie.toml`, the first file can be omitted. It is `main.ad`, or `lib.ad` of a [library](libraries.md) if there is no `main.ad`. Another name can be specified with `main`."
-msgstr "`adelie.toml`があるディレクトリでは、最初のファイルを省略できます。省略すると`main.ad`になり、`main.ad`がない場合は[ライブラリ](libraries.md)の`lib.ad`になります。別の名前にする場合は`main`に書きます。"
+msgid "In the directory that contains `adelie.toml`, the first file can be omitted. It is `src/main.ad`, or `src/lib.ad` of a [library](libraries.md) if there is no `src/main.ad`. Another file can be specified with `main`."
+msgstr "`adelie.toml`があるディレクトリでは、最初のファイルを省略できます。省略すると`src/main.ad`になり、`src/main.ad`がない場合は[ライブラリ](libraries.md)の`src/lib.ad`になります。別のファイルにする場合は`main`に書きます。"
 
 #: src/getting-started/packages.md
 msgid ""
 "```toml\n"
 "[package]\n"
-"main = \"app.ad\"\n"
+"main = \"src/app.ad\"\n"
 "```"
 msgstr ""
 "```toml\n"
 "[package]\n"
-"main = \"app.ad\"\n"
+"main = \"src/app.ad\"\n"
 "```"
+
+#: src/getting-started/packages.md
+msgid "For a small program, the source files can also be in the same directory as `adelie.toml`. In this case, write only the name of the file, such as `main = \"main.ad\"`."
+msgstr "小さなプログラムでは、ソースファイルを`adelie.toml`と同じディレクトリに置くこともできます。この場合は、`main = \"main.ad\"`のように、ファイルの名前だけを書きます。"
 
 #: src/getting-started/packages.md
 msgid "To pass arguments to the program, write them after `--`. The filter of `adelie test` is also written after it."
@@ -1962,20 +2046,20 @@ msgid "Creating a library"
 msgstr "ライブラリを作る"
 
 #: src/getting-started/libraries.md
-msgid "A library is a directory whose first file is `lib.ad`. The programs that use it can only use the items with `pub`."
-msgstr "ライブラリは、最初のファイルが`lib.ad`のディレクトリです。ライブラリを使うプログラムからは、`pub`の付いたものだけを使えます。"
+msgid "A library is a directory that contains `src/lib.ad` instead of `src/main.ad`. The programs that use it can only use the items with `pub`."
+msgstr "ライブラリは、`src/main.ad`の代わりに`src/lib.ad`があるディレクトリです。ライブラリを使うプログラムからは、`pub`の付いたものだけを使えます。"
 
 #: src/getting-started/libraries.md
 msgid "`adelie new --lib` creates a library that contains a small function and its test."
 msgstr "`adelie new --lib`は、小さな関数とそのテストが入ったライブラリを作ります。"
 
 #: src/getting-started/libraries.md
-msgid "Then write your own functions and types in `lib.ad`."
-msgstr "続けて、自分の関数や型を`lib.ad`に書きます。"
+msgid "Then write your own functions and types in `src/lib.ad`."
+msgstr "続けて、自分の関数や型を`src/lib.ad`に書きます。"
 
 #: src/getting-started/libraries.md
-msgid "// my_utils/lib.ad\n"
-msgstr "// my_utils/lib.ad\n"
+msgid "// my_utils/src/lib.ad\n"
+msgstr "// my_utils/src/lib.ad\n"
 
 #: src/syntax/data-types.md
 msgid "See [`string`](../std/primitive/string.html) for the methods you can use."
@@ -7110,7 +7194,6 @@ msgstr "宣言"
 msgid "File to load"
 msgstr "読み込むファイル"
 
-#: src/getting-started/compile-and-run.md
 #: src/syntax/module.md
 msgid "`main.ad`"
 msgstr "`main.ad`"
@@ -7280,8 +7363,8 @@ msgid "// 212\n"
 msgstr "// 212\n"
 
 #: src/syntax/comment.md
-msgid "`adelie doc` writes the docs of everything that is `pub` to the directory `doc`, one page for each module. The directory can be changed with `-o`."
-msgstr "`adelie doc`は、`pub`を付けた全てのもののドキュメントを、モジュールごとに1ページずつ、`doc`ディレクトリに書き込みます。書き込むディレクトリは、`-o`で変更できます。"
+msgid "`adelie doc` writes the docs of everything that is `pub`, one page for each module. They are written to `.target/doc`, or to `doc` if there is no [`adelie.toml`](../getting-started/compile-and-run.md#where-the-files-are-created). The directory can be changed with `-o`."
+msgstr "`adelie doc`は、`pub`を付けた全てのもののドキュメントを、モジュールごとに1ページずつ作ります。`.target/doc`に書き込み、[`adelie.toml`](../getting-started/compile-and-run.md#ファイルが作られる場所)がない場合は`doc`に書き込みます。書き込むディレクトリは、`-o`で変更できます。"
 
 #: src/syntax/comment.md
 msgid "The pages are written in Markdown, together with a table of contents, `SUMMARY.md`, so that [mdBook](https://rust-lang.github.io/mdBook/) can convert them to HTML. The docs of the [standard library](../standard-library/standard-library.md) are also created like this."
@@ -8063,8 +8146,8 @@ msgstr ""
 "```"
 
 #: src/syntax/foreign-function-interface.md
-msgid "Set `name` to the path of the dll, relative to the first file (the one with the `main` function). Files on the network cannot be specified, such as `\\\\server\\share`, and symbolic links to the network are not followed. The file must have the same name as the assembly in it, because .NET finds it by this name."
-msgstr "`name`に、最初のファイル(`main`関数があるファイル)から見たdllのパスを指定します。`\\\\server\\share`のような、ネットワークの先にあるファイルは指定できません。ネットワークの先を指すシンボリックリンクも、たどりません。ファイルの名前は、中のアセンブリの名前と同じにしてください。.NETは、この名前でファイルを探します。"
+msgid "Set `name` to the path of the dll, relative to the directory of `adelie.toml`, or of the first file (the one with the `main` function) if there is no `adelie.toml`. Files on the network cannot be specified, such as `\\\\server\\share`, and symbolic links to the network are not followed. The file must have the same name as the assembly in it, because .NET finds it by this name."
+msgstr "`name`に、`adelie.toml`があるディレクトリから見たdllのパスを指定します。`adelie.toml`がない場合は、最初のファイル(`main`関数があるファイル)があるディレクトリから見たパスになります。`\\\\server\\share`のような、ネットワークの先にあるファイルは指定できません。ネットワークの先を指すシンボリックリンクも、たどりません。ファイルの名前は、中のアセンブリの名前と同じにしてください。.NETは、この名前でファイルを探します。"
 
 #: src/syntax/foreign-function-interface.md
 msgid "\"lib/MyLibrary.dll\""
@@ -8090,8 +8173,8 @@ msgid "Using a library"
 msgstr "ライブラリを使う"
 
 #: src/getting-started/libraries.md
-msgid "Write the directory of the library in `[dependencies]` of `adelie.toml`, which is in the same directory as the first file of the program."
-msgstr "ライブラリのディレクトリを、プログラムの最初のファイルと同じディレクトリにある`adelie.toml`の、`[dependencies]`に書きます。"
+msgid "Write the directory of the library in `[dependencies]` of `adelie.toml` of the program."
+msgstr "ライブラリのディレクトリを、プログラムの`adelie.toml`の`[dependencies]`に書きます。"
 
 #: src/getting-started/libraries.md
 msgid ""
@@ -8130,6 +8213,10 @@ msgid "The path is relative to the directory of `adelie.toml`. Separate the name
 msgstr "パスは、`adelie.toml`のディレクトリからの相対パスです。どのOSでも、ディレクトリの名前は`/`で区切ります"
 
 #: src/getting-started/libraries.md
+msgid "A library without `adelie.toml` contains `lib.ad` directly, not in `src`"
+msgstr "`adelie.toml`がないライブラリでは、`lib.ad`を、`src`の中ではなく、そのディレクトリに置きます"
+
+#: src/getting-started/libraries.md
 msgid "The library is compiled together with the program, and becomes a part of the executable file. If you use a library written by others, check its license before you distribute the program."
 msgstr "ライブラリはプログラムと一緒にコンパイルされ、実行ファイルの一部になります。他の人が書いたライブラリを使う場合は、プログラムを配布する前に、そのライセンスを確認してください。"
 
@@ -8142,7 +8229,7 @@ msgid "In the library, `crate` is the library itself. The items with `pub(crate)
 msgstr "ライブラリの中では、`crate`はそのライブラリを指します。`pub(crate)`の付いたものは、プログラムからは使えません"
 
 #: src/getting-started/libraries.md
-msgid "The files of [`mod name;`](../syntax/module.md#splitting-files), `include_str!` and so on, and [`#[link]`](../syntax/foreign-function-interface.md) are searched for from the directory of the library"
+msgid "The files of [`mod name;`](../syntax/module.md#splitting-files), `include_str!` and so on, and [`#[link]`](../syntax/foreign-function-interface.md) are searched for in the directory of the library"
 msgstr "[`mod name;`](../syntax/module.md#ファイルの分割)、`include_str!`など、[`#[link]`](../syntax/foreign-function-interface.md)のファイルは、ライブラリのディレクトリから探します"
 
 #: src/getting-started/libraries.md
@@ -8677,8 +8764,8 @@ msgid "[A to-do list whose window is written in HTML](webview-application.md)"
 msgstr "[HTMLでウィンドウを作った、やることリスト](webview-application.md)"
 
 #: src/sample/sample.md
-msgid "Run them in the repository as follows."
-msgstr "リポジトリの中で、次のように実行します。"
+msgid "Run them in their directories as follows."
+msgstr "それぞれのディレクトリの中で、次のように実行します。"
 
 #: src/sample/hello-world.md
 msgid ""

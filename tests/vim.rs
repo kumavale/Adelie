@@ -25,8 +25,8 @@ fn vim() {
     fs::create_dir_all(&dir).unwrap();
     // `tests/fmt.rs`で、整形してあることを確かめているファイル
     let files = [
-        "examples/calculator/main.ad",
-        "examples/todo/main.ad",
+        "examples/calculator/src/main.ad",
+        "examples/todo/src/main.ad",
         "library/std/convert.ad",
         "library/std/iter.ad",
         "tests/block.ad",

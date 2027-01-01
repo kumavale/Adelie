@@ -3,8 +3,9 @@
 //! 全てのファイルを1つのリソースにまとめて、先頭からの位置で取り出す。取り出す関数は、`library/std/rt.ad`の`embed`にある。
 //!
 //! 他の人が書いたプログラムをコンパイルしただけで、関係のないファイルが入らないように、
-//! 最初のファイルがあるディレクトリの中にあるものだけを読み込む
+//! `adelie.toml`があるディレクトリの中にあるものだけを読み込む。`adelie.toml`がない場合は、最初のファイルがあるディレクトリになる
 
+use crate::package::layout::Layout;
 use crate::source::parent_dir;
 use std::collections::HashMap;
 use std::fs::{self, Metadata};
@@ -83,18 +84,17 @@ pub struct Embedder {
 /// 埋め込むファイルを探すディレクトリ。プログラムと、それぞれのライブラリで違う
 #[derive(Debug)]
 pub struct Root {
-    /// 最初のファイルがあるディレクトリ。空でなければ、区切りの文字で終わる
-    dir: String,
-    /// `dir`の絶対パス
+    layout: Layout,
+    /// `layout.dir()`の絶対パス
     path: Option<PathBuf>,
     /// 既に埋め込んだものの位置
     starts: HashMap<(Kind, Vec<String>), i32>,
 }
 
 impl Root {
-    fn new(path: &str) -> Self {
+    fn new(layout: &Layout) -> Self {
         Root {
-            dir: parent_dir(path).to_string(),
+            layout: layout.clone(),
             path: None,
             starts: HashMap::new(),
         }
@@ -102,19 +102,18 @@ impl Root {
 }
 
 impl Embedder {
-    /// `path`は、最初のファイル
-    pub fn new(path: &str) -> Self {
+    pub fn new(layout: &Layout) -> Self {
         Embedder {
-            root: Root::new(path),
+            root: Root::new(layout),
             data: vec![],
             files: vec![],
             literals: 0,
         }
     }
 
-    /// ライブラリの解析を始める。`path`は、その最初のファイル。それまでのディレクトリを返す
-    pub fn enter(&mut self, path: &str) -> Root {
-        std::mem::replace(&mut self.root, Root::new(path))
+    /// ライブラリの解析を始める。それまでのディレクトリを返す
+    pub fn enter(&mut self, library: &Layout) -> Root {
+        std::mem::replace(&mut self.root, Root::new(library))
     }
 
     /// `enter`で始めた、ライブラリの解析を終える
@@ -189,7 +188,7 @@ impl Embedder {
 
     /// エラーに表示するパス
     fn show(&self, names: &[String]) -> String {
-        format!("{}{}", self.root.dir, names.join("/"))
+        format!("{}{}", self.root.layout.dir(), names.join("/"))
     }
 
     /// `source`から見た相対パス`path`の場所
@@ -201,9 +200,12 @@ impl Embedder {
                 "write a relative path separated by `/`, such as `assets/logo.png`",
             ));
         }
-        // `mod foo;`で読み込んだファイルのパスは、`dir`の後ろに、`/`で区切ったモジュールの名前を付けたもの
-        let source = source.strip_prefix(&self.root.dir).unwrap_or(source);
-        let mut names = source.split('/').map(str::to_string).collect::<Vec<_>>();
+        let layout = &self.root.layout;
+        // `mod foo;`で読み込んだファイルのパスは、最初のファイルのディレクトリの後ろに、`/`で区切ったモジュールの名前を付けたもの
+        let source_dir = parent_dir(&layout.main);
+        let source = source.strip_prefix(source_dir).unwrap_or(source);
+        let names = (layout.source_dir().into_iter()).chain(source.split('/'));
+        let mut names = names.map(str::to_string).collect::<Vec<_>>();
         names.pop();
         for name in path.split('/') {
             match name {
@@ -211,7 +213,10 @@ impl Embedder {
                 ".." if names.pop().is_none() => {
                     return Err(IncludeError::with_help(
                         format!("`{path}` is outside the directory of the program"),
-                        "only the files in the directory of the first source file can be embedded",
+                        &format!(
+                            "only the files in the directory of `{}` can be embedded",
+                            layout.landmark()
+                        ),
                     ));
                 }
                 ".." => (),
@@ -227,10 +232,9 @@ impl Embedder {
         let mut path = match &self.root.path {
             Some(root) => root.clone(),
             None => {
-                let dir = if self.root.dir.is_empty() {
-                    "."
-                } else {
-                    &self.root.dir
+                let dir = match self.root.layout.dir() {
+                    "" => ".",
+                    dir => dir,
                 };
                 // Windowsでは`\\?\`で始まるパスになり、`CON`や`a.txt.`のような名前も、特別な意味を持たなくなる
                 let root = fs::canonicalize(dir).map_err(|e| read_error(dir, &e))?;
@@ -238,7 +242,7 @@ impl Embedder {
             }
         };
         let mut metadata =
-            fs::symlink_metadata(&path).map_err(|e| read_error(&self.root.dir, &e))?;
+            fs::symlink_metadata(&path).map_err(|e| read_error(self.root.layout.dir(), &e))?;
         for (i, name) in names.iter().enumerate() {
             path.push(name);
             let shown = self.show(&names[..=i]);
