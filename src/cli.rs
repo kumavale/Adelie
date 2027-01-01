@@ -51,9 +51,9 @@ Commands:
   explain
          Show the causes of the error [CODE], such as `E0101`, and how to fix it. The default is the
          list of all errors
-  lsp    Start the language server, which shows the errors and the types, moves to the definitions,
-         and formats the files in editors. Editors start it, and communicate with it through the
-         standard input and output
+  lsp    Start the language server, which shows the errors, the types and what can be written next,
+         moves to the definitions, and formats the files in editors. Editors start it, and
+         communicate with it through the standard input and output
 
 Only `fetch`, `add` and `update` use the network
 

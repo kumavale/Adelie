@@ -9,18 +9,23 @@
 //! - 変更するたびに、プログラムの全体を`worker`で調べ直す
 //! - 構文や型などの一覧は持たず、全てコンパイラの結果を使う
 
+mod assistant;
+mod completion;
 mod declaration;
+mod describe;
 mod index;
 mod message;
 mod position;
 mod project;
 mod query;
+mod signature;
 mod uri;
 mod worker;
 
 use crate::error::{Errors, print_line, printable};
 use crate::formatter::files::format_text;
 use crate::json::Json;
+use crate::lsp::assistant::Job;
 use crate::lsp::declaration::FileName;
 use crate::lsp::index::Index;
 use crate::lsp::message::{
@@ -29,10 +34,11 @@ use crate::lsp::message::{
 };
 use crate::lsp::position::Position;
 use crate::lsp::project::OpenedFile;
-use crate::lsp::query::{Kind, Markup, Query};
+use crate::lsp::query::{Formats, Kind, Query};
 use crate::lsp::worker::{Diagnostic, Request, Response};
 use crate::network::check_links;
 use crate::output;
+use crate::program::names::CURSOR;
 use crate::source::{EditedFiles, canonicalize};
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
@@ -57,6 +63,8 @@ enum Event {
     /// 入力が終わったか、読めなくなった
     Closed(io::Result<()>),
     Checked(Response),
+    /// `assistant`が答えた要求の番号と、その答え
+    Answered(Json, Json),
 }
 
 /// エディタから`exit`が届くまで続けて、終了コードを返す
@@ -67,11 +75,15 @@ pub fn run() -> i32 {
     let (sender, events) = channel();
     let respond = sender.clone();
     let worker = worker::start(move |response| drop(respond.send(Event::Checked(response))));
+    let respond = sender.clone();
+    let assistant =
+        assistant::start(move |id, answer| drop(respond.send(Event::Answered(id, answer))));
     let result = worker.and_then(|worker| {
+        let assistant = assistant?;
         thread::Builder::new()
             .name("reader".to_string())
             .spawn(move || read_messages(&sender))?;
-        Server::new(worker).run(&events)
+        Server::new(worker, assistant).run(&events)
     });
     result.unwrap_or_else(|e| {
         print_line(&printable(&format!("the language server stopped: {e}")));
@@ -119,6 +131,7 @@ enum State {
 
 struct Server {
     worker: Sender<Request>,
+    assistant: Sender<Job>,
     state: State,
     /// キーは、エディタが使っているURI
     documents: HashMap<String, Document>,
@@ -133,17 +146,19 @@ struct Server {
     indexes: Vec<Arc<Index>>,
     /// まだ答えていない要求。届いた順番に並んでいる
     queries: Vec<Query>,
-    /// 型と説明を表示する形式
-    hover_markup: Markup,
+    /// `assistant`が答えを調べている要求の番号
+    asking: Option<Json>,
+    formats: Formats,
 }
 
 /// 要求に答えられない理由
 struct Failure(i32, String);
 
 impl Server {
-    fn new(worker: Sender<Request>) -> Self {
+    fn new(worker: Sender<Request>, assistant: Sender<Job>) -> Self {
         Server {
             worker,
+            assistant,
             state: State::Started,
             documents: HashMap::new(),
             changed: HashSet::new(),
@@ -152,7 +167,8 @@ impl Server {
             published: HashMap::new(),
             indexes: vec![],
             queries: vec![],
-            hover_markup: Markup::default(),
+            asking: None,
+            formats: Formats::default(),
         }
     }
 
@@ -181,6 +197,17 @@ impl Server {
                     self.indexes = response.indexes;
                     self.answer_queries()?;
                 }
+                Ok(Event::Answered(id, result)) => {
+                    self.asking = None;
+                    // 取り消された要求には、既に答えている
+                    let mut queries = self.queries.iter();
+                    if let Some(index) = queries.position(|query| query.id == id) {
+                        let query = self.queries.remove(index);
+                        let is_current = self.is_current(&query);
+                        answer(id, Ok(if is_current { result } else { Json::Null }))?;
+                    }
+                    self.ask()?;
+                }
                 Err(RecvTimeoutError::Timeout) => self.start_check()?,
                 Err(RecvTimeoutError::Disconnected) => return Ok(FAILURE),
             }
@@ -205,6 +232,7 @@ impl Server {
                     Ok(query) => self.queries.push(query),
                     Err(failure) => answer(id.clone(), Err(failure))?,
                 }
+                self.ask()?;
                 self.answer_queries()?;
                 return Ok(None);
             }
@@ -241,18 +269,74 @@ impl Server {
         let position = params.get("position").and_then(Position::from_json);
         let position = position
             .ok_or_else(|| Failure(INVALID_PARAMS, "`position` is not found".to_string()))?;
+        let trigger = params.get("context").and_then(|context| {
+            let trigger = context.get("triggerCharacter")?;
+            trigger.as_str().map(str::to_string)
+        });
         Ok(Query {
             id: id.clone(),
             kind,
             uri: uri.to_string(),
             position,
             text: Arc::clone(&document.text),
+            trigger,
         })
+    }
+
+    /// 要求が届いた後にファイルが変わっていても、答えを使えるか
+    fn is_current(&self, query: &Query) -> bool {
+        let document = self.documents.get(&query.uri);
+        document.is_some_and(|document| query.is_current(&document.text))
+    }
+
+    /// 書いている途中の場所についての要求を、1つずつ`assistant`に渡す
+    fn ask(&mut self) -> io::Result<()> {
+        if self.asking.is_some() {
+            return Ok(());
+        }
+        // 調べている間に、続きを入力して、次の要求が届いていることもある。最後のもの以外は、もう使われない
+        let mut latest = HashSet::new();
+        let mut outdated = vec![];
+        for query in self.queries.iter().rev() {
+            if query.kind.is_asked() && !latest.insert((query.kind, &query.uri)) {
+                outdated.push(query.id.clone());
+            }
+        }
+        self.queries.retain(|query| !outdated.contains(&query.id));
+        for id in outdated {
+            answer(id, Ok(Json::Null))?;
+        }
+        let Some(query) = self.queries.iter().find(|query| query.kind.is_asked()) else {
+            return Ok(());
+        };
+        let document = self.documents.get(&query.uri);
+        let file = document.and_then(|document| document.file.clone());
+        let is_needed = query.is_needed() && self.is_current(query);
+        let Some(file) = file.filter(|_| is_needed) else {
+            let id = query.id.clone();
+            self.queries.retain(|query| query.id != id);
+            answer(id, Ok(Json::Null))?;
+            return self.ask();
+        };
+        let mut edited = self.edited_files();
+        edited.0.insert(file.key.clone(), Arc::clone(&query.text));
+        let job = Job {
+            id: query.id.clone(),
+            kind: query.kind,
+            file,
+            edited,
+            position: query.position,
+            formats: self.formats,
+        };
+        self.asking = Some(query.id.clone());
+        let result = self.assistant.send(job);
+        result.map_err(|_| io::Error::other("the thread that answers the editor stopped"))
     }
 
     /// 今の内容を調べ終わっていれば、要求に答える
     fn answer_queries(&mut self) -> io::Result<()> {
-        if self.queries.is_empty() || self.is_checking {
+        let is_waiting = |query: &Query| !query.kind.is_asked();
+        if !self.queries.iter().any(is_waiting) || self.is_checking {
             return Ok(());
         }
         if let Some(time) = &mut self.next_check {
@@ -260,10 +344,11 @@ impl Server {
             *time = Instant::now();
             return Ok(());
         }
-        for query in std::mem::take(&mut self.queries) {
+        let waiting = self.queries.extract_if(.., |query| is_waiting(query));
+        for query in waiting.collect::<Vec<_>>() {
             let result = match query.kind {
-                Kind::Hover => Ok(self.hover(&query)),
                 Kind::Definition => self.definition(&query),
+                _ => Ok(self.hover(&query)),
             };
             answer(query.id, result)?;
         }
@@ -283,7 +368,7 @@ impl Server {
             indexes.find_map(|index| index.find(&file.key, query.position))
         });
         found.map_or(Json::Null, |(name, definition)| {
-            query::hover(&definition.description, name.range, self.hover_markup)
+            query::hover(&definition.description, name.range, self.formats.hover)
         })
     }
 
@@ -331,7 +416,7 @@ impl Server {
         match (self.state, method) {
             (State::Started, "initialize") => {
                 self.state = State::Initialized;
-                self.hover_markup = Markup::of(params, "hover");
+                self.formats = Formats::of(params);
                 Ok(initialize())
             }
             (State::Started, _) => Err(Failure(
@@ -404,22 +489,24 @@ impl Server {
         }
     }
 
+    fn edited_files(&self) -> EditedFiles {
+        let files = self.documents.values().filter_map(|document| {
+            let file = document.file.as_ref()?;
+            Some((file.key.clone(), Arc::clone(&document.text)))
+        });
+        EditedFiles(files.collect())
+    }
+
     fn start_check(&mut self) -> io::Result<()> {
         self.next_check = None;
         self.is_checking = true;
-        let files = self.documents.values().filter_map(|document| {
-            let file = document.file.as_ref()?;
-            Some((file, &document.text))
-        });
-        let mut opened = files
-            .clone()
-            .map(|(file, _)| file.clone())
-            .collect::<Vec<_>>();
+        let opened = self.documents.values();
+        let opened = opened.filter_map(|document| document.file.clone());
+        let mut opened = opened.collect::<Vec<_>>();
         opened.sort_by(|a, b| a.path.cmp(&b.path));
-        let edited = files.map(|(file, text)| (file.key.clone(), Arc::clone(text)));
         let request = Request {
             opened,
-            edited: EditedFiles(edited.collect()),
+            edited: self.edited_files(),
             changed: std::mem::take(&mut self.changed),
         };
         let result = self.worker.send(request);
@@ -498,8 +585,29 @@ fn find_file(uri: &str) -> Option<OpenedFile> {
     Some(OpenedFile { path, key })
 }
 
+/// 複数の行に分けて書いた宣言を、1行にする。制御文字は、見える文字にして、`CURSOR`は取り除く
+fn one_line(declaration: &str) -> String {
+    let mut line = String::new();
+    for part in declaration.lines().map(str::trim) {
+        let is_closing = part.starts_with([')', ']']);
+        if is_closing && line.ends_with(',') {
+            line.pop();
+        }
+        if !line.is_empty() && !line.ends_with(['(', '[']) && !is_closing {
+            line.push(' ');
+        }
+        line.push_str(part);
+    }
+    printable(&line.replace(CURSOR, ""))
+}
+
 /// 対応している機能
 fn initialize() -> Json {
+    // この文字を入力した時も、エディタが尋ねる
+    let triggers = |triggers: &[&str]| {
+        let triggers = triggers.iter().map(|text| Json::from(*text));
+        Json::object([("triggerCharacters", Json::Array(triggers.collect()))])
+    };
     let sync = Json::object([
         ("openClose", true.into()),
         // 変更するたびに、内容の全体を送る
@@ -508,6 +616,8 @@ fn initialize() -> Json {
     ]);
     let capabilities = Json::object([
         ("textDocumentSync", sync),
+        ("completionProvider", triggers(&query::COMPLETION_TRIGGERS)),
+        ("signatureHelpProvider", triggers(&["(", ","])),
         ("hoverProvider", true.into()),
         ("definitionProvider", true.into()),
         ("documentFormattingProvider", true.into()),

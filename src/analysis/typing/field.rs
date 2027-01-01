@@ -13,7 +13,7 @@ use crate::program::Program;
 use crate::program::argument::Arrangement;
 use crate::program::callee::{Callee, CalleeCell, Derefs};
 use crate::program::class::Class;
-use crate::program::names::Symbol;
+use crate::program::names::{Context, Symbol};
 use crate::program::object::{Object, SymbolTable};
 use crate::program::resolve::suggest::NameUse;
 use crate::program::resolve::{Def, NameKind};
@@ -338,7 +338,7 @@ pub(super) fn typing_field(
     ident: &str,
     derefs: &Derefs,
 ) -> Result<RRType> {
-    let parent_ty = typing_receiver(expr, st, p, derefs, is_not_container)?
+    let parent_ty = typing_receiver(expr, st, p, ident, derefs, is_not_container)?
         .get_type()
         .auto_deref();
     let field = find_field(p.at(token), p, &parent_ty, ident, NameUse::Value)?;
@@ -366,6 +366,18 @@ pub fn find_fields(
     declared: &[Rc<RefCell<Object>>],
 ) -> Result<Vec<usize>> {
     let mut indexes = vec![];
+    for FieldName { name, .. } in names {
+        p.note_context(name, || {
+            let is_written = |field: &Object| {
+                names
+                    .iter()
+                    .any(|FieldName { name, .. }| *name == field.name)
+            };
+            let mut fields = visible_fields(p, declared.iter());
+            fields.retain(|field| !is_written(&field.borrow()));
+            Context::Field(fields)
+        });
+    }
     for FieldName { name, token } in names {
         let at = p.at(token);
         let Some(index) = declared

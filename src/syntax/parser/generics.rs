@@ -2,7 +2,9 @@
 
 use crate::error::{Code, Location, expected_token, report_error};
 use crate::program::assoc::AssocItem;
+use crate::program::names::Context;
 use crate::program::resolve::named_type::NamedType;
+use crate::program::resolve::suggest::NameUse;
 use crate::program::traits::Bound;
 use crate::program::types::{FnKind, RRType, Type, TypeParam};
 use crate::syntax::ast::Path;
@@ -138,7 +140,7 @@ impl<'a> Parser<'a> {
         let begin = self.idx;
         let path = self.parse_trait_path()?;
         let token = &self.tokens[begin..self.idx];
-        let (args, assoc) = self.parse_trait_arguments();
+        let (args, assoc) = self.parse_trait_arguments(&path);
         if let Some(item) = assoc.first().filter(|_| !is_bound) {
             let at = Location::new(&self.errors, item.token);
             report_error(
@@ -172,7 +174,7 @@ impl<'a> Parser<'a> {
     /// トレイトの名前。ない場合は、エラーを報告する
     fn parse_trait_path(&mut self) -> Option<Path> {
         if self.is_path_start() {
-            return Some(self.parse_path());
+            return Some(self.parse_path(NameUse::Trait));
         }
         report_error(
             self.here(),
@@ -189,7 +191,7 @@ impl<'a> Parser<'a> {
     pub(super) fn parse_dyn_type(&mut self) -> Option<RRType> {
         let begin = self.idx - 1;
         let path = self.parse_trait_path()?;
-        let (args, assoc) = self.parse_trait_arguments();
+        let (args, assoc) = self.parse_trait_arguments(&path);
         let ty = RRType::new(Type::RRIdent(path.name().to_string()));
         self.named_types.push(NamedType {
             ty: ty.clone(),
@@ -204,14 +206,15 @@ impl<'a> Parser<'a> {
         Some(ty)
     }
 
-    /// `Convert<string>`の型引数と、`Iterator<Item = i32>`の関連型。ない場合は空になる
-    fn parse_trait_arguments(&mut self) -> (Vec<RRType>, Vec<AssocItem<'a>>) {
+    /// トレイト`path`の、`Convert<string>`の型引数と、`Iterator<Item = i32>`の関連型。ない場合は空になる
+    fn parse_trait_arguments(&mut self, path: &Path) -> (Vec<RRType>, Vec<AssocItem<'a>>) {
         let (mut args, mut assoc) = (vec![], vec![]);
         if !self.eat(TokenKind::Lt) {
             return (args, assoc);
         }
         loop {
             let begin = self.idx;
+            self.note_context(begin, |_| Context::AssocName(path.clone()));
             let is_assoc = matches!(self.token_kind(), TokenKind::Identifier(_))
                 && self
                     .tokens

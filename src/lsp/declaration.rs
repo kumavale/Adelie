@@ -1,5 +1,6 @@
 //! 定義の場所から、ソースに書いた宣言と説明を読む
 
+use crate::doc::extract::is_hidden;
 use crate::doc::reader::Reader;
 use crate::error::Place;
 use crate::lsp::position::{Lines, Position};
@@ -18,10 +19,28 @@ const MAX_LINES: usize = 20;
 /// 名前の説明
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
 pub struct Description {
-    /// 宣言。その前の行に、宣言したモジュールと、型やトレイトも書く
-    pub code: String,
+    /// 宣言したモジュールと、型やトレイト。1行に1つずつ書く
+    pub owner: String,
+    pub declaration: String,
     /// `///`に書いた説明
     pub docs: String,
+}
+
+impl Description {
+    pub fn new(owner: String, declaration: String) -> Self {
+        Description {
+            owner,
+            declaration,
+            docs: String::new(),
+        }
+    }
+
+    /// 宣言と、その前の行に、宣言した場所を書いたもの
+    pub fn code(&self) -> String {
+        let lines = [&*self.owner, &*self.declaration].into_iter();
+        let lines = lines.filter(|line| !line.is_empty());
+        lines.collect::<Vec<_>>().join("\n")
+    }
 }
 
 /// 定義があるファイル
@@ -134,6 +153,17 @@ impl<'s> File<'s> {
         (tokens[idx].bytes == *bytes).then_some(idx)
     }
 
+    /// 標準ライブラリにある、公開しているが、利用者が直接使うものではない項目か。`bytes`は、その名前の場所
+    pub fn is_hidden(&self, bytes: &Range<usize>) -> bool {
+        let keyword = || self.find_token(bytes)?.checked_sub(1);
+        self.is_std()
+            && keyword().is_some_and(|keyword| {
+                let mut reader = self.reader().clone();
+                reader.idx = begin_of_attributes(&reader, begin_of_item(&reader, keyword));
+                is_hidden(&reader.attributes())
+            })
+    }
+
     /// 関数や型などの宣言。`bytes`は、その名前の場所
     pub fn item(&self, bytes: &Range<usize>) -> Option<Description> {
         let name = self.find_token(bytes)?;
@@ -198,10 +228,7 @@ impl<'s> File<'s> {
                 _ => reader.skip_group(end),
             };
         }
-        Some(Description {
-            code: reader.text(name..end),
-            docs: String::new(),
-        })
+        Some(Description::new(String::new(), reader.text(name..end)))
     }
 
     /// モジュール。`bytes`は、`mod foo { .. }`の`foo`の場所か、ファイルの始まり
@@ -220,8 +247,8 @@ impl<'s> File<'s> {
         let docs = [before, self.reader().docs_inside(line)];
         let docs = docs.into_iter().filter(|docs| !docs.is_empty());
         Some(Description {
-            code: format!("mod {}", module.join("::")),
             docs: docs.collect::<Vec<_>>().join("\n\n"),
+            ..Description::new(String::new(), format!("mod {}", module.join("::")))
         })
     }
 
@@ -235,11 +262,11 @@ impl<'s> File<'s> {
     fn describe(&self, idx: usize, text: &str, docs: String) -> Description {
         let module = self.module_at(idx, None).join("::");
         let owner = self.owner(idx).unwrap_or_default();
-        let lines = [&*module, &*owner, &*shorten(text)];
-        let lines = lines.into_iter().filter(|line| !line.is_empty());
+        let lines = [&*module, &*owner].into_iter();
+        let lines = lines.filter(|line| !line.is_empty());
         Description {
-            code: lines.collect::<Vec<_>>().join("\n"),
             docs,
+            ..Description::new(lines.collect::<Vec<_>>().join("\n"), shorten(text))
         }
     }
 

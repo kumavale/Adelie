@@ -1,6 +1,6 @@
 //! プログラムを読み込んで、全ての誤りを見つけるまで。コマンドと、言語サーバーで使う
 
-use crate::analysis::tolerant::infer_all;
+use crate::analysis::tolerant::infer;
 use crate::analysis::unused::check_unused;
 use crate::codegen::il::Il;
 use crate::codegen::item::gen_program;
@@ -12,6 +12,7 @@ use crate::package::manifest::Manifest;
 use crate::package::workspace::Workspace;
 use crate::program::Program;
 use crate::program::krate::shown_crate;
+use crate::program::names::Focus;
 use crate::source::{self, EditedFiles, Source};
 use crate::syntax::parser::{MainFunction, Parser};
 use std::cell::RefCell;
@@ -151,16 +152,26 @@ impl Sources {
         Ok((program, il))
     }
 
-    /// 誤りのあるプログラムの、分かる部分の型を決める。構文が複雑すぎて読めない場合などは`None`
-    pub fn inspect<'a>(&'a self, std_source: &'a Source) -> Option<Program<'a>> {
+    /// 誤りのあるプログラムの、分かる部分の型を決める。構文が複雑すぎて読めない場合などは`None`。
+    /// `focus`がある場合は、その位置に関係するものだけを調べる
+    pub fn inspect<'a>(
+        &'a self,
+        std_source: &'a Source,
+        focus: Option<&Focus>,
+    ) -> Option<Program<'a>> {
         let mut parser = self.parser(std_source, &Rc::new(RefCell::new(Errors::new())));
         parser.include_tests();
         parser.set_main(MainFunction::Optional);
         parser.set_tolerant();
         parser.record_names();
+        if let Some(focus) = focus {
+            parser.set_focus(focus);
+        }
         let program = gen_ast(&mut parser, "main")?;
         program.linked().ok()?;
-        infer_all(&program);
+        let focused = focus.and(program.names.as_ref());
+        let focused = focused.map(|names| names.borrow().focused.clone());
+        infer(&program, focused.as_deref());
         Some(program)
     }
 
@@ -170,6 +181,15 @@ impl Sources {
         let libraries = libraries
             .map(|(library, source)| (source, vec![shown_crate(slice::from_ref(&library.root))]));
         [(&self.source, vec![])].into_iter().chain(libraries)
+    }
+
+    /// `roots`と、標準ライブラリ
+    pub fn roots_with<'a>(
+        &'a self,
+        std_source: &'a Source,
+    ) -> impl Iterator<Item = (&'a Source, Vec<String>)> {
+        let of_std = (std_source, vec!["std".to_string()]);
+        self.roots().chain([of_std])
     }
 
     fn parser<'a>(&'a self, std_source: &'a Source, errors: &Rc<RefCell<Errors>>) -> Parser<'a> {

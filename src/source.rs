@@ -91,6 +91,14 @@ impl Source {
         }
     }
 
+    /// このファイルと、`mod foo;`で読み込んだ全てのファイルの中の、`canonicalize`したパスが`key`のもの
+    pub fn find(&self, key: &Path) -> Option<&Source> {
+        if canonicalize(&self.file.path) == key {
+            return Some(self);
+        }
+        self.modules.values().find_map(|module| module.find(key))
+    }
+
     /// このファイルと、`mod foo;`で読み込んだ全てのファイルの、`canonicalize`したパス
     pub fn files(&self) -> HashSet<PathBuf> {
         let mut files = HashSet::from([canonicalize(&self.file.path)]);

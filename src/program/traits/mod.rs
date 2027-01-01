@@ -154,6 +154,17 @@ impl StdTrait {
         self.with_args(arg.into_iter().map(RRType::new).collect())
     }
 
+    /// `#[derive(..)]`に書けるもの。`struct Meters(f64);`の形の型だけで使えるものも含む
+    pub fn derivable() -> impl Iterator<Item = Self> {
+        let is_derivable = |tr: &Self| tr.is_derivable() || tr.is_derivable_for_newtype();
+        Self::ALL.into_iter().filter(is_derivable)
+    }
+
+    /// 名前
+    pub fn name(self) -> &'static str {
+        self.location().1
+    }
+
     pub fn from_name(name: &str) -> Option<Self> {
         Self::ALL.into_iter().find(|tr| tr.location().1 == name)
     }

@@ -2,16 +2,13 @@
 
 use crate::program::Program;
 use crate::program::callee::Callee;
-use crate::program::krate::is_library_root;
-use crate::program::member::all_vec_methods;
-use crate::program::namespace::{FOREIGN_MODULE, foreign_namespace, is_block};
-use crate::program::resolve::resolver::Resolver;
+use crate::program::resolve::candidates::{BUILTIN_TYPES, Source};
 use crate::program::resolve::{Cause, Def, NameKind};
 use crate::program::types::{RRType, Type};
 use crate::syntax::ast::Path;
 use crate::syntax::lexer::is_variable_name;
 use crate::utils::similar;
-use std::collections::{BTreeSet, HashSet};
+use std::collections::HashSet;
 
 /// 他の言語の型の名前と、同じ意味の型
 const OTHER_TYPES: &[(&[&str], &str)] = &[
@@ -79,10 +76,6 @@ fn other_function(name: &str) -> Option<String> {
 /// 似ている名前を探す回数の上限。全ての名前と比べるので、誤りがとても多いプログラムでは、時間がかかりすぎる
 const MAX_SEARCHES: usize = 100;
 
-const BUILTIN_TYPES: [&str; 13] = [
-    "i8", "i16", "i32", "i64", "u8", "u16", "u32", "u64", "f32", "f64", "bool", "char", "string",
-];
-
 /// 他の言語の型の名前と、同じ意味の型
 pub fn other_type(name: &str) -> Option<&'static str> {
     let mut types = OTHER_TYPES.iter();
@@ -106,8 +99,8 @@ pub(super) fn suggest_type(segments: &[String]) -> Option<String> {
     Some(format!("use `{ty}` instead"))
 }
 
-/// 見つからない名前の、書いた場所での使い方
-#[derive(Clone, Copy, Debug, PartialEq)]
+/// 名前の、書いた場所での使い方
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum NameUse {
     Value,
     /// 関数の呼び出し
@@ -117,12 +110,14 @@ pub enum NameUse {
     Pattern,
     Type,
     Trait,
+    /// `impl`の後ろか、`a::b`の`a`
+    TypeOrTrait,
     Import,
 }
 
 impl NameUse {
     /// `def`を、この使い方で使えるか
-    fn accepts(self, def: &Def) -> bool {
+    pub(super) fn accepts(self, def: &Def) -> bool {
         match self {
             NameUse::Pattern => match def {
                 Def::Fn(func) | Def::AssociatedFn(_, func) => func.is_const,
@@ -132,24 +127,23 @@ impl NameUse {
             },
             NameUse::Type => !matches!(def, Def::Module(_) | Def::Namespace(_) | Def::Trait(_)),
             NameUse::Trait => matches!(def, Def::Trait(_)),
-            _ => true,
+            NameUse::TypeOrTrait => NameUse::Type.accepts(def) || NameUse::Trait.accepts(def),
+            NameUse::Value | NameUse::Call | NameUse::Target | NameUse::Import => true,
         }
+    }
+
+    /// 型かトレイトだけを書く場所か
+    pub fn is_type(self) -> bool {
+        self.kinds() == [NameKind::Type]
     }
 
     fn kinds(self) -> &'static [NameKind] {
         match self {
             NameUse::Value | NameUse::Call | NameUse::Target => &[NameKind::Value],
-            NameUse::Type | NameUse::Trait => &[NameKind::Type],
+            NameUse::Type | NameUse::Trait | NameUse::TypeOrTrait => &[NameKind::Type],
             NameUse::Pattern | NameUse::Import => &[NameKind::Type, NameKind::Value],
         }
     }
-}
-
-/// 似ている名前を探す場所。.NETのライブラリは、読み込むのに時間がかかるので、他に見つからない場合だけ探す
-#[derive(Clone, Copy, PartialEq)]
-enum Source {
-    Program,
-    Library,
 }
 
 /// プロパティ`name`を読み取るか、書き込む方法。イベントの場合は、関数を追加する方法。
@@ -256,6 +250,10 @@ impl<'a> Program<'a> {
 
     /// 似ている名前を探してもよいか。探す回数を数える
     fn can_search(&self) -> bool {
+        // 誤りは表示しない
+        if self.is_tolerant {
+            return false;
+        }
         let count = self.searches.get();
         self.searches.set(count + 1);
         count < MAX_SEARCHES
@@ -298,131 +296,6 @@ impl<'a> Program<'a> {
         owner.segments.pop();
         !owner.segments.is_empty()
             && matches!(self.lookup(&owner, NameKind::Type), Ok(Def::Trait(_)))
-    }
-
-    /// `path`の`index`番目に書ける名前。使えないものも含む
-    fn names_beside(&self, path: &Path, index: usize, source: Source) -> BTreeSet<String> {
-        if let Some(base) = &path.base {
-            return self.type_names(&base.get_type(), source);
-        }
-        if index > 0 {
-            let owner = Path {
-                segments: path.segments[..index].to_vec(),
-                ..path.clone()
-            };
-            return match self.lookup(&owner, NameKind::Type) {
-                Ok(def) => self.names_in(vec![def], &owner, source),
-                Err(_) => BTreeSet::new(),
-            };
-        }
-        let mut modules = vec![];
-        let mut scope = &path.scope[..];
-        loop {
-            modules.extend(self.find_namespace(scope).map(Def::Module));
-            let has_outer = scope.last().is_some_and(|name| is_block(name))
-                || scope.iter().any(|name| name == FOREIGN_MODULE);
-            if !has_outer {
-                break;
-            }
-            scope = &scope[..scope.len() - 1];
-        }
-        let prelude = self.std_module().borrow().find_child("prelude");
-        modules.extend(prelude.map(Def::Module));
-        modules.push(Def::Namespace(String::new()));
-        let mut names = self.names_in(modules, path, source);
-        names.insert("std".to_string());
-        let libraries = self.library_names(&path.scope).iter();
-        names.extend(libraries.map(|library| library.segments[0].clone()));
-        names
-    }
-
-    /// `defs`のモジュールや型の中にある名前。`path`は、`defs`を指すパス
-    fn names_in(&self, defs: Vec<Def<'a>>, path: &Path, source: Source) -> BTreeSet<String> {
-        let mut names = BTreeSet::new();
-        let mut visited = HashSet::new();
-        let mut pending = defs;
-        while let Some(def) = pending.pop() {
-            match def {
-                Def::Module(module) => {
-                    let module = module.borrow();
-                    if !visited.insert(module.path.clone()) {
-                        continue;
-                    }
-                    if module.is_foreign {
-                        pending.push(Def::Namespace(foreign_namespace(&module.path)));
-                    }
-                    for child in &module.children {
-                        if child.borrow().name == FOREIGN_MODULE {
-                            pending.push(Def::Module(child.clone()));
-                        } else if !is_library_root(&child.borrow().name) {
-                            names.insert(child.borrow().name.clone());
-                        }
-                    }
-                    names.extend(module.classes.iter().map(|cl| cl.borrow().name.clone()));
-                    names.extend(module.enums.iter().map(|ed| ed.name.clone()));
-                    names.extend(module.traits.iter().map(|tr| tr.name.clone()));
-                    names.extend(module.aliases.iter().map(|alias| alias.name.clone()));
-                    names.extend(module.functions.iter().map(|func| func.name.clone()));
-                    for import in &module.imports {
-                        match &import.name {
-                            Some(name) => _ = names.insert(name.clone()),
-                            None => pending.extend(
-                                (Resolver::new(self))
-                                    .resolve_import_path(import, NameKind::Type)
-                                    .map(|found| found.def),
-                            ),
-                        }
-                    }
-                }
-                Def::Namespace(namespace) => {
-                    if source == Source::Library
-                        && let Ok(library) = self.library()
-                    {
-                        names.extend(library.assemblies().names_in(&namespace));
-                    }
-                }
-                Def::Trait(tr) => names.extend(tr.functions.iter().map(|func| func.name.clone())),
-                def => {
-                    if let Some(ty) = self.def_type(path, &def) {
-                        names.extend(self.type_names(&ty.get_type(), source));
-                    }
-                }
-            }
-        }
-        names
-    }
-
-    /// `ty`型の、関数、フィールド、`enum`の値の名前。使えないものも含む
-    fn type_names(&self, ty: &Type, source: Source) -> BTreeSet<String> {
-        let mut names = BTreeSet::new();
-        if source == Source::Library {
-            if ty.is_foreign()
-                && let Ok(library) = self.library()
-            {
-                names.extend(library.member_names(ty));
-            }
-            return names;
-        }
-        let mut own = Some(ty.clone());
-        while let Some(ty) = own {
-            for cl in self.find_classes(&ty) {
-                let cl = cl.borrow();
-                let functions = cl.impls.iter().flat_map(|im| &im.functions);
-                names.extend(functions.map(|func| func.name.clone()));
-                names.extend(cl.fields().iter().map(|field| field.borrow().name.clone()));
-            }
-            let functions = self.extensions_of(&ty, false).flat_map(|im| &im.functions);
-            names.extend(functions.map(|func| func.name.clone()));
-            names.extend(self.variant_names(&ty));
-            own = ty.base();
-        }
-        if matches!(ty, Type::Vec(_) | Type::Array(..)) {
-            names.extend(all_vec_methods().map(str::to_string));
-        }
-        for tr in &self.traits {
-            names.extend(tr.functions.iter().map(|func| func.name.clone()));
-        }
-        names
     }
 
     /// 型検査中の場所で使える変数の名前。`is_call`の場合は、関数が入っているものだけを返す

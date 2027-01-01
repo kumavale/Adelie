@@ -77,7 +77,7 @@ fn is_parenthesis(opened: &Opened) -> bool {
 }
 
 /// 行の先頭にある場合に、項目の始まりになるものか
-fn is_item_start(kind: &TokenKind) -> bool {
+pub fn is_item_start(kind: &TokenKind) -> bool {
     match kind {
         TokenKind::Identifier(name) => matches!(name.as_str(), "const" | "type"),
         TokenKind::Pound => true,

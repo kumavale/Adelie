@@ -3,16 +3,18 @@
 use crate::error::{Code, Location, Place, duplicate_name, expected_token, report_error};
 use crate::program::assoc::{AssocItem, assoc_name, is_assoc_name};
 use crate::program::class::{Impl, ImplKind};
-use crate::program::names::Symbol;
+use crate::program::names::{Context, Symbol};
 use crate::program::namespace::Visibility;
 use crate::program::object::FindSymbol;
 use crate::program::resolve::named_type::NamedType;
+use crate::program::resolve::suggest::NameUse;
 use crate::program::traits::{Bound, TraitDef, TraitImpl, TraitParam};
 use crate::program::types::{RRType, Type, TypeParam};
 use crate::standard::is_std;
 use crate::syntax::ast::Path;
 use crate::syntax::keyword::Keyword;
 use crate::syntax::parser::Parser;
+use crate::syntax::repair::is_item_start;
 use crate::syntax::token::{Delimiter, Token, TokenKind};
 use std::collections::HashSet;
 use std::rc::Rc;
@@ -266,6 +268,11 @@ impl<'a> Parser<'a> {
                 continue;
             }
             if !self.is_member() {
+                self.note_context(self.idx, |_| Context::Item { is_member: true });
+                // 誤りがある場合は、その後ろの関数なども読む
+                if self.is_tolerant && self.skip_to(is_item_start) {
+                    continue;
+                }
                 break;
             }
             if self.is_assoc_item() {
@@ -608,7 +615,7 @@ impl<'a> Parser<'a> {
             });
             path = self.path(vec![name]);
         } else {
-            let mut ty_path = self.parse_path();
+            let mut ty_path = self.parse_path(NameUse::TypeOrTrait);
             let args = self.parse_type_arguments().unwrap_or_default();
             let token = &self.tokens[begin..self.idx.max(begin + 1)];
             is_extension = !is_for_all(&args);

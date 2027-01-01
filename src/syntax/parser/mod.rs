@@ -37,7 +37,7 @@ use crate::program::assoc::AssocType;
 use crate::program::class::Impl;
 use crate::program::dll::Dll;
 use crate::program::function::{Capture, Function};
-use crate::program::names::Names;
+use crate::program::names::{Focus, Names};
 use crate::program::namespace::{Import, Visibility};
 use crate::program::object::{Object, ignored_name};
 use crate::program::resolve::named_type::NamedType;
@@ -96,6 +96,10 @@ pub struct Parser<'a> {
     is_tolerant: bool, // `Program::is_tolerant`
     /// `Program::names`
     names: Option<Names>,
+    /// `Names::focused`と`Names::calls`に記録する位置
+    focus: Option<Focus>,
+    /// `let`などの変数の名前を解析しているか
+    is_declaring: bool,
     /// 宣言した全ての型引数の、名前と場所。`names`に記録する場合だけ使う
     type_param_places: Vec<(String, Place)>,
     tokens: &'a [Token],
@@ -240,6 +244,8 @@ impl<'a> Parser<'a> {
             main: MainFunction::Required,
             is_tolerant: false,
             names: None,
+            focus: None,
+            is_declaring: false,
             type_param_places: vec![],
             tokens: &source.tokens,
             idx: 0,
@@ -304,7 +310,12 @@ impl<'a> Parser<'a> {
 
     /// プログラムに書いた名前が指すものを、`Program::names`に記録する
     pub fn record_names(&mut self) {
-        self.names = Some(vec![]);
+        self.names = Some(Names::default());
+    }
+
+    /// `focus`の位置にあるものも記録する
+    pub fn set_focus(&mut self, focus: &Focus) {
+        self.focus = Some(focus.clone());
     }
 
     /// 誤りがあっても、`Program::is_tolerant`で説明しているように、調べ続ける

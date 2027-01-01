@@ -142,6 +142,7 @@ impl<'a> Parser<'a> {
             symbol_table.borrow_mut().enter_scope();
             let expr = this.with_struct_expr(true, Self::parse_expr);
             symbol_table.borrow_mut().leave_scope();
+            this.note_function(token, begin);
             let token = &this.tokens[begin..this.idx.max(begin + 1)];
             this.leave_function(new_block_node(vec![expr], token)).0
         })

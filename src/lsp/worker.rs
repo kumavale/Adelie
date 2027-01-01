@@ -204,13 +204,12 @@ fn check(target: &Target, edited: &EditedFiles, std_source: &Source) -> Checked 
 /// 誤りのあるプログラムに書いてある名前
 fn inspect(main: &str, edited: &EditedFiles, std_source: &Source) -> Option<Index> {
     let sources = Sources::load_broken(main, edited).ok()?;
-    let program = sources.inspect(std_source)?;
+    let program = sources.inspect(std_source, None)?;
     Some(index_of(&program, &sources, std_source))
 }
 
 fn index_of<'s>(program: &Program<'s>, sources: &'s Sources, std_source: &'s Source) -> Index {
-    let of_std = (std_source, vec!["std".to_string()]);
-    index::build(program, sources.roots().chain([of_std]))
+    index::build(program, sources.roots_with(std_source))
 }
 
 /// `errors`と、それがあるファイル。ソースの中の場所がないものは、`at_top`で場所を決める
@@ -249,6 +248,8 @@ fn find_diagnostics(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::lsp::assistant;
+    use crate::lsp::query::{Formats, Kind};
     use crate::syntax::parser::MainFunction;
     use crate::syntax::token::{Token, TokenKind};
     use std::fs;
@@ -258,8 +259,8 @@ mod tests {
     /// 元のプログラムの、いくつおきのトークンで壊すか。全てのトークンで調べる場合は、1にする
     const STEP: usize = 997;
 
-    /// `tokens`の`i`番目で壊したプログラム。書きかけのプログラムと同じようなものになる
-    fn break_at(text: &str, tokens: &[Token], i: usize) -> [String; 3] {
+    /// `tokens`の`i`番目で壊したプログラムと、その位置。書きかけのプログラムと同じようなものになる
+    fn break_at(text: &str, tokens: &[Token], i: usize) -> [(String, usize); 3] {
         let bytes = tokens[i].bytes.clone();
         let (before, after) = (&text[..bytes.start], &text[bytes.end..]);
         let mut opened = vec![];
@@ -280,6 +281,7 @@ mod tests {
             format!("{before}{closing}"),
             format!("{before}x{after}"),
         ]
+        .map(|text| (text, before.len()))
     }
 
     /// どのようなプログラムを調べても、異常終了しない
@@ -304,8 +306,8 @@ mod tests {
             let count = source.tokens.len();
             let first = cases.len() * 29 % STEP;
             for i in (first..count).step_by(STEP) {
-                for text in break_at(&source.file.text, &source.tokens, i) {
-                    cases.push((path.clone(), text));
+                for (text, offset) in break_at(&source.file.text, &source.tokens, i) {
+                    cases.push((path.clone(), text, offset));
                 }
             }
         }
@@ -313,7 +315,7 @@ mod tests {
         let run = || {
             let std_source = source::load_std(&Rc::new(RefCell::new(Errors::new())));
             loop {
-                let Some((main, text)) = cases.lock().unwrap().pop() else {
+                let Some((main, text, offset)) = cases.lock().unwrap().pop() else {
                     return;
                 };
                 let edited = [(canonicalize(&main), text.as_str().into())];
@@ -325,6 +327,14 @@ mod tests {
                 // `check`は、`inspect`が異常終了しても報告しない
                 if let Target::Program { main, .. } = &target {
                     inspect(main, &edited, &std_source);
+                    let file = OpenedFile {
+                        key: canonicalize(main),
+                        path: main.clone(),
+                    };
+                    for kind in [Kind::Completion, Kind::Signature] {
+                        let formats = Formats::default();
+                        assistant::answer_at(kind, &file, offset, &edited, formats, &std_source);
+                    }
                 }
                 let checked = check(&target, &edited, &std_source);
                 for (_, diagnostic) in checked.diagnostics {

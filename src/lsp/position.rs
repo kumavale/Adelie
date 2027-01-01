@@ -20,6 +20,20 @@ impl<'a> Lines<'a> {
         Lines { text, starts }
     }
 
+    /// `position`の、バイト単位の位置。行や文字が足りない場合は、その直前までの位置になる
+    pub fn offset(&self, position: Position) -> usize {
+        let Some(&start) = self.starts.get(position.line) else {
+            return self.text.len();
+        };
+        let line = self.text[start..].split(['\r', '\n']).next();
+        let mut character = 0;
+        let rest = line.unwrap_or_default().char_indices().find(|(_, c)| {
+            character += c.len_utf16();
+            character > position.character
+        });
+        start + rest.map_or(line.unwrap_or_default().len(), |(i, _)| i)
+    }
+
     /// `offset`が文字の途中にある場合は、その文字の先頭の位置になる
     pub fn position(&self, offset: usize) -> Position {
         let offset = self.text.floor_char_boundary(offset);
@@ -93,6 +107,26 @@ pub fn edit(old: &str, new: &str) -> Option<Json> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// 範囲の外の位置も、文字の途中の位置も、使える位置になる
+    #[test]
+    fn offsets() {
+        let text = "ab\r\nあ𠮷c\n";
+        let lines = Lines::new(text);
+        let offset = |line, character| lines.offset(Position { line, character });
+        assert_eq!(
+            [0, 1, 2, 3, 9].map(|character| offset(0, character)),
+            [0, 1, 2, 2, 2]
+        );
+        assert_eq!(
+            [0, 1, 2, 3, 4, 5].map(|i| offset(1, i)),
+            [4, 7, 7, 11, 12, 12]
+        );
+        assert_eq!([offset(2, 0), offset(2, 5), offset(9, 0)], [13; 3]);
+        for (i, _) in text.char_indices().filter(|(_, c)| *c != '\n') {
+            assert_eq!(lines.offset(lines.position(i)), i);
+        }
+    }
 
     #[test]
     fn positions() {

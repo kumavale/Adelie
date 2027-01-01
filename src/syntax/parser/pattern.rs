@@ -1,7 +1,9 @@
 //! パターン
 
 use crate::error::{Code, Location, expected_token, report_error};
+use crate::program::names::Context;
 use crate::program::object::Object;
+use crate::program::resolve::suggest::NameUse;
 use crate::program::types::{RRType, Type};
 use crate::syntax::ast::{FieldName, Node, NodeKind, Path};
 use crate::syntax::builder::{new_bool_node, new_float_node, new_num_node, new_path_node};
@@ -120,7 +122,9 @@ impl<'a> Parser<'a> {
     pub(super) fn parse_destructuring(&mut self) -> Option<(Pattern<'a>, Vec<Variable>)> {
         let symbol_table = Rc::clone(&self.current_fn().symbol_table);
         symbol_table.borrow_mut().enter_scope();
+        let outer = std::mem::replace(&mut self.is_declaring, true);
         let pattern = self.nested(|this| this.parse_pattern_without_or(&[]));
+        self.is_declaring = outer;
         symbol_table.borrow_mut().leave_scope();
         pattern
     }
@@ -193,6 +197,12 @@ impl<'a> Parser<'a> {
             // 大文字で始まる名前は、`enum`の値、構造体、定数になる
             TokenKind::Identifier(name) if !self.is_pattern_path(self.idx) => {
                 self.bump();
+                // 新しい変数の名前を書いている場合は、補完する必要がない
+                if self.is_cursor(begin) && (!self.is_declaring || self.is_range_operator()) {
+                    let path = self.path(vec![name.to_string()]);
+                    self.note_path(&path, &[begin], NameUse::Pattern);
+                    self.note_context(begin, |_| Context::Alternative(known.to_vec()));
+                }
                 self.declare_pattern_variable(name.to_string(), false, false, known, &mut variables)
             }
             _ if self.is_pattern_path(self.idx) => {
@@ -336,7 +346,7 @@ impl<'a> Parser<'a> {
             },
             _ => self.path(vec![first.to_string()]),
         };
-        let path = self.parse_path_rest(path, true);
+        let path = self.parse_path_rest(path, NameUse::Pattern);
         if self.tokens[self.idx - 1].kind == TokenKind::Keyword(Keyword::Super) {
             expected_token(self.here(), TokenKind::PathSep);
             return None;
@@ -436,6 +446,15 @@ impl<'a> Parser<'a> {
                     );
                     return None;
                 }
+            } else if delimiter == Delimiter::Brace
+                && let Some(name) = self.eat_cursor_field()
+            {
+                fields.patterns.push(Pattern {
+                    kind: PatternKind::Wildcard,
+                    token: name.token,
+                });
+                fields.names.push(name);
+                continue;
             } else {
                 let (pattern, declared) = if delimiter == Delimiter::Brace {
                     let (name, pattern, declared) = self.parse_named_pattern(known)?;
@@ -549,6 +568,7 @@ impl<'a> Parser<'a> {
                 | TokenKind::Minus
                 | TokenKind::Keyword(Keyword::True | Keyword::False)
         ) || self.is_pattern_path(idx)
+            || self.is_cursor(idx)
     }
 
     /// 値の範囲の、`..<`か`..<=`か`..`から後ろ。`begin`は、その前に書いた値

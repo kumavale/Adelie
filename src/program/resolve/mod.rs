@@ -10,6 +10,7 @@
 //! .NETのライブラリの名前空間と型の順に探す。
 //! `extern`に書いた名前空間と型の中で見つからない名前も、同じ名前の.NETのものから探す
 
+pub mod candidates;
 pub mod named_type;
 mod other_method;
 mod resolver;

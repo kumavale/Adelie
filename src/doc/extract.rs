@@ -500,7 +500,7 @@ impl<'s> Extractor<'s> {
 }
 
 /// 標準ライブラリの、利用者が直接使わない項目に付ける`#[hidden]`があるか
-fn is_hidden(attrs: &[(String, Range<usize>)]) -> bool {
+pub fn is_hidden(attrs: &[(String, Range<usize>)]) -> bool {
     attrs.iter().any(|(attr, _)| attr == "hidden")
 }
 

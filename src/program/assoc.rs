@@ -7,7 +7,7 @@ use crate::error::{Code, Errors, Location, Place, report_error};
 use crate::program::Program;
 use crate::program::class::{Impl, ImplKind};
 use crate::program::function::{Closure, Function};
-use crate::program::names::{Names, Symbol};
+use crate::program::names::{Context, Names, Symbol, is_cursor};
 use crate::program::namespace::Module;
 use crate::program::traits::{Bound, TraitDef, TraitImpl, interface_head};
 use crate::program::types::{RRType, Type, TypeParam};
@@ -291,7 +291,9 @@ impl<'a> Program<'a> {
             .iter_mut()
             .for_each(|im| completer.complete_trait_impl(get_mut(im)));
         if let (Some(names), Some(found)) = (&mut self.names, completer.names) {
-            names.get_mut().extend(found.into_inner());
+            let found = found.into_inner();
+            names.get_mut().symbols.extend(found.symbols);
+            names.get_mut().contexts.extend(found.contexts);
         }
     }
 }
@@ -465,6 +467,17 @@ impl Completer {
                 |bound| matches!(bound.ty.get_type(), Type::Param(other) if other.name == *param),
             )
             .collect::<Vec<_>>();
+        if let Some(names) = &self.names
+            && is_cursor(name)
+        {
+            let assoc_types = bounds.iter().flat_map(|bound| {
+                let of_trait = bound.of_trait.get_type();
+                let names = bound.assoc.iter().map(|(name, _)| name.clone());
+                names.map(move |name| (name.clone(), Symbol::AssocType(of_trait.clone(), name)))
+            });
+            let context = Context::AssocType(assoc_types.collect());
+            names.borrow_mut().contexts.push(context);
+        }
         if param == "Self"
             && let [own, others @ ..] = &bounds[..]
         {
@@ -535,7 +548,7 @@ impl Completer {
             && let Some(place) = Place::of(std::slice::from_ref(name))
         {
             let symbol = Symbol::AssocType(of_trait.clone(), assoc_type.name.clone());
-            names.borrow_mut().push((place, symbol));
+            names.borrow_mut().symbols.push((place, symbol));
         }
     }
 

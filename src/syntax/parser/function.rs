@@ -149,6 +149,7 @@ impl<'a> Parser<'a> {
         } else {
             new_empty_node()
         };
+        self.note_function(token, generics_idx);
         self.type_params.truncate(outer_type_params);
         self.current_fn_mut().assoc_types =
             std::mem::replace(&mut self.assoc_types, outer_assoc_types);

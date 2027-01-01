@@ -58,6 +58,7 @@ pub(super) fn typing_args(
     let names = args.names.iter();
     let names = names.map(|name| (name.name.clone(), name.token.to_vec()));
     let names = names.collect::<Vec<_>>();
+    p.note_candidates(token, &candidates);
     let callee = choose_callee(token, st, p, name, candidates, args, expect)?;
     for (name, token) in &names {
         let mut decls = callee.decls.iter();
@@ -150,7 +151,13 @@ fn choose_callee(
                 infer_assoc_types(p, only);
                 ty
             } else {
-                typing(arg, st, p, Access::Value)?
+                match typing(arg, st, p, Access::Value) {
+                    Ok(ty) => ty,
+                    Err(()) => {
+                        p.note_fitting(token, || find_fitting(p, &candidates, &arguments));
+                        return Err(());
+                    }
+                }
             },
         );
     }
@@ -199,6 +206,7 @@ fn choose_callee(
     };
     let mut available = available.into_iter().map(|(_, candidate)| candidate);
     let Some(mut callee) = available.next() else {
+        p.note_fitting(token, || find_fitting(p, &candidates, &arguments));
         report_overload(token, p, name, candidates, &arguments, &args.names);
         return fallback.ok_or(());
     };
@@ -355,6 +363,19 @@ fn conversion_cost(p: &Program, callee: &Callee, arguments: &[RRType]) -> Option
     } else {
         cost
     })
+}
+
+/// 型の分かる引数だけを書いた場合に、後ろの引数を加えると呼び出せる関数
+fn find_fitting(p: &Program, candidates: &[Callee], arguments: &[RRType]) -> Option<Callee> {
+    let unknown = arguments.iter().position(|ty| ty.is_type(&Type::Unknown));
+    let arguments = &arguments[..unknown.unwrap_or(arguments.len())];
+    let costs = candidates.iter().filter_map(|candidate| {
+        let callee = infer_type_args(p, candidate, arguments)?;
+        Some((conversion_cost(p, &callee, arguments)?, candidate))
+    });
+    costs
+        .min_by_key(|(cost, _)| *cost)
+        .map(|(_, candidate)| candidate.clone())
 }
 
 /// ジェネリックな関数の、省略した型引数を、引数の型から決める。決められないものは`Type::Unknown`のままになる。

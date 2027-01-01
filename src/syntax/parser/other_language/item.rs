@@ -2,6 +2,7 @@
 
 use super::type_name;
 use crate::error::{expected, expected_comma_or};
+use crate::program::names::Context;
 use crate::syntax::keyword::Keyword;
 use crate::syntax::parser::Parser;
 use crate::syntax::token::{Delimiter, TokenKind};
@@ -130,6 +131,7 @@ impl Parser<'_> {
 
     /// 項目ではないものを報告する。読み飛ばさない
     pub(in crate::syntax::parser) fn report_not_item(&mut self) {
+        self.note_context(self.idx, |_| Context::Item { is_member: false });
         if self.report_other_item() || self.eat_other_modifier() {
             return;
         }

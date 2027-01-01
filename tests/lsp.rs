@@ -29,8 +29,18 @@ impl Client {
     /// `initialize`が終わるまで進める
     fn start() -> Self {
         let mut client = Self::spawn();
-        let params = r#"{"processId":null,"capabilities":{"textDocument":{"hover":{"contentFormat":["markdown","plaintext"]}}}}"#;
-        let result = client.request("initialize", Json::parse(params).unwrap());
+        let formats = r#"["markdown","plaintext"]"#;
+        let params = [
+            format!(r#""hover":{{"contentFormat":{formats}}}"#),
+            format!(r#""completion":{{"completionItem":{{"documentationFormat":{formats}}}}}"#),
+            r#""signatureHelp":{"signatureInformation":{"parameterInformation":{"labelOffsetSupport":true}}}"#
+                .to_string(),
+        ];
+        let params = format!(
+            r#"{{"processId":null,"capabilities":{{"textDocument":{{{}}}}}}}"#,
+            params.join(",")
+        );
+        let result = client.request("initialize", Json::parse(&params).unwrap());
         let capabilities = result
             .get("result")
             .and_then(|result| result.get("capabilities"));
@@ -184,6 +194,70 @@ impl Client {
         format!("{name} {}", show_range(result))
     }
 
+    /// `text`に変えて、その中に書いた`$`の位置に書けるものを尋ねる。1つの候補は、`ラベル 宣言`になる。
+    /// 何も表示しない場合は、空になる
+    #[track_caller]
+    fn complete(&mut self, path: &Path, text: &str) -> Vec<String> {
+        let answer = self.ask_at_mark("textDocument/completion", path, text, []);
+        let result = answer.get("result").unwrap_or_else(|| panic!("{answer}"));
+        let items = result.items().iter().enumerate().map(|(i, item)| {
+            let text = |key: &str| item.get(key).and_then(Json::as_str);
+            assert_eq!(text("sortText"), Some(&*format!("{i:05}")), "{item}");
+            let detail = text("detail").unwrap_or_default();
+            format!("{} {detail}", text("label").unwrap())
+                .trim_end()
+                .to_string()
+        });
+        items.collect()
+    }
+
+    /// `text`に変えて、その中に書いた`$`の位置の、引数の表示を尋ねる。
+    /// 選んだ関数の宣言で、書いている途中の仮引数を`[ ]`で囲む
+    #[track_caller]
+    fn signature(&mut self, path: &Path, text: &str) -> String {
+        let answer = self.ask_at_mark("textDocument/signatureHelp", path, text, []);
+        let result = answer.get("result").unwrap_or_else(|| panic!("{answer}"));
+        let Some(signatures) = result.get("signatures") else {
+            assert_eq!(result, &Json::Null);
+            return String::new();
+        };
+        let index = |key: &str| result.get(key).and_then(Json::as_index);
+        let signature = &signatures.items()[index("activeSignature").unwrap()];
+        let label = signature.get("label").unwrap().as_str().unwrap();
+        let Some(param) = index("activeParameter") else {
+            return label.to_string();
+        };
+        let param = &signature.get("parameters").unwrap().items()[param];
+        let range = param.get("label").unwrap().items().iter();
+        let [start, end] = range.map(|end| end.as_index().unwrap()).collect::<Vec<_>>()[..] else {
+            panic!("{param}");
+        };
+        let units = label.encode_utf16().collect::<Vec<_>>();
+        let parts = [&units[..start], &units[start..end], &units[end..]];
+        let [before, param, after] = parts.map(|part| String::from_utf16(part).unwrap());
+        format!("{before}[{param}]{after}")
+    }
+
+    /// `text`に変えて、その中に1つだけ書いた`$`の位置について尋ねる
+    #[track_caller]
+    fn ask_at_mark<const N: usize>(
+        &mut self,
+        method: &str,
+        path: &Path,
+        text: &str,
+        others: [(&str, Json); N],
+    ) -> Json {
+        let (before, after) = text.split_once('$').unwrap();
+        let text = format!("{before}{after}");
+        self.change(path, self.last_id + 2, &text);
+        let position = [
+            ("textDocument", text_document(path)),
+            ("position", position_at(&text, before.len())),
+        ];
+        let params = position.into_iter().chain(others);
+        self.request(method, Json::object(params))
+    }
+
     /// 次に届く`count`個のファイルの誤り。キーはファイルの名前で、値は、行と列と番号とメッセージを並べたもの
     #[track_caller]
     fn diagnostics(&mut self, count: usize) -> BTreeMap<String, Vec<String>> {
@@ -243,8 +317,7 @@ fn read_message(output: &mut impl BufRead) -> Option<Json> {
 }
 
 fn document(path: &Path) -> Json {
-    let document = Json::object([("uri", (&*uri(path)).into())]);
-    Json::object([("textDocument", document)])
+    Json::object([("textDocument", text_document(path))])
 }
 
 /// Vimの拡張機能と同じような書き方
@@ -285,14 +358,25 @@ fn position_params(path: &Path, text: &str, place: &str) -> Json {
     let [start] = found.map(|(i, _)| i).collect::<Vec<_>>()[..] else {
         panic!("`{place}` must be written once");
     };
-    let before = &text[..start + before.len()];
+    let position = position_at(text, start + before.len());
+    Json::object([
+        ("textDocument", text_document(path)),
+        ("position", position),
+    ])
+}
+
+fn text_document(path: &Path) -> Json {
+    Json::object([("uri", (&*uri(path)).into())])
+}
+
+/// `text`の中の、バイト単位の位置`offset`
+fn position_at(text: &str, offset: usize) -> Json {
+    let before = &text[..offset];
     let line = before.rsplit('\n').next().unwrap();
-    let position = Json::object([
+    Json::object([
         ("line", before.matches('\n').count().into()),
         ("character", line.encode_utf16().count().into()),
-    ]);
-    let document = Json::object([("uri", (&*uri(path)).into())]);
-    Json::object([("textDocument", document), ("position", position)])
+    ])
 }
 
 /// 標準ライブラリのファイルを書き込む場所
@@ -335,7 +419,7 @@ fn lifecycle() {
             .get("capabilities")
             .unwrap()
             .to_string(),
-        r#"{"textDocumentSync":{"openClose":true,"change":1,"save":true},"hoverProvider":true,"definitionProvider":true,"documentFormattingProvider":true}"#
+        r#"{"textDocumentSync":{"openClose":true,"change":1,"save":true},"completionProvider":{"triggerCharacters":[".",":"]},"signatureHelpProvider":{"triggerCharacters":["(",","]},"hoverProvider":true,"definitionProvider":true,"documentFormattingProvider":true}"#
     );
     client.notify("initialized", Json::object([]));
     assert_eq!(error(client.request("initialize", Json::Null)), "-32600");
@@ -964,6 +1048,331 @@ fn waiting_requests() {
         client.receive_answer(&waiting).get("result"),
         Some(&Json::Null)
     );
+    client.stop();
+}
+
+/// 書いている途中の場所に書けるもの
+#[test]
+fn completion() {
+    let shapes = "/// 長方形
+pub struct Rect { pub width: i32, height: i32 }
+
+impl Rect {
+    /// 正方形を作る。
+    ///
+    /// 大きさは変えられない
+    pub fn square(size: i32) -> Rect { Rect { width: size, height: size } }
+    pub fn area(&self) -> i32 { self.width * self.height }
+    fn secret(&self) {}
+}
+
+pub enum Level { Low, High(i32) }
+
+fn secret() {}
+";
+    let dir = create("completion", &[("main.ad", ""), ("shapes.ad", "")]);
+    let main = dir.join("main.ad");
+    let mut client = Client::start();
+    client.open(&main, "");
+    // まだ保存していないファイルの内容も使う
+    client.open(&dir.join("shapes.ad"), shapes);
+    let program = |body: &str| {
+        format!(
+            "mod shapes;
+use shapes::{{Level, Rect}};
+
+struct Local {{ id: i32, name: string }}
+
+fn add(first: i32, second: i32) -> i32 {{ first + second }}
+
+fn main() {{
+    let rect = Rect::square(2);
+    {body}
+}}
+"
+        )
+    };
+
+    // 見えないものは含まない
+    let low = ["High High(i32)", "Low Low"];
+    for (body, expect) in [
+        (
+            "rect.$",
+            &["width pub width: i32", "area pub fn area(&self) -> i32"][..],
+        ),
+        (
+            "let n = rect.wi$dth + 1;",
+            &["width pub width: i32", "area pub fn area(&self) -> i32"],
+        ),
+        // `self`を受け取るものは、後ろに並べる
+        (
+            "Rect::$",
+            &[
+                "square pub fn square(size: i32) -> Rect",
+                "area pub fn area(&self) -> i32",
+            ],
+        ),
+        (
+            "shapes::$",
+            &["Level pub enum Level", "Rect pub struct Rect"],
+        ),
+        ("let level = Level::$;", &low),
+        ("match Level::Low { Level::$ }", &low),
+        ("let a = Local { $ };", &["id id: i32", "name name: string"]),
+        ("let a = Local { id: 1, $ };", &["name name: string"]),
+        ("let Local { id, $ } = f();", &["name name: string"]),
+        ("add(fi$: 1, second: 2);", &["first first: i32"]),
+        ("println!(\"{$}\");", &["rect let rect: Rect"]),
+        // 新しい名前と、コメントと、文字列
+        ("let $", &[]),
+        ("fn $", &[]),
+        ("// rect.$", &[]),
+        ("\"rect.$\";", &[]),
+        ("rect.unknown.$", &[]),
+    ] {
+        assert_eq!(client.complete(&main, &program(body)), expect, "{body}");
+    }
+
+    // 近くにあるものから順番に並べて、最後に.NETのものを並べる
+    let has_order = |found: &[String], names: &[&str]| {
+        let found = found.iter().map(|item| item.split(' ').next().unwrap());
+        let mut found = found.collect::<Vec<_>>();
+        found.retain(|name| names.contains(name));
+        found == names
+    };
+    for (body, order) in [
+        (
+            "let count = 1;\n    $",
+            &[
+                "count", "rect", "Level", "Local", "add", "main", "Option", "println!", "let",
+                "match",
+            ][..],
+        ),
+        (
+            "let text = \"\";\n    text.$",
+            &["len", "trim", "get_Length"],
+        ),
+        (
+            "add(1, $)",
+            &["rect", "second:", "add", "Some", "assert!", "if"],
+        ),
+        (
+            "let v = Vec::from([1]);\n    v.$",
+            &["first", "len", "push"],
+        ),
+        ("let a: $ = 1;", &["Level", "Local", "Option", "i32"]),
+        ("use std::$", &["collections", "env", "json"]),
+        ("use System::$", &["Console", "Math", "Text"]),
+        ("let a = Vec::$", &["from", "new"]),
+    ] {
+        let found = client.complete(&main, &program(body));
+        assert!(has_order(&found, order), "{body}: {found:#?}");
+    }
+    for (body, unknown) in [
+        ("let a = $;", "let"),
+        ("let a: $ = 1;", "add"),
+        ("let a: $ = 1;", "rect"),
+        ("add(1, $)", "first:"),
+        ("$", "secret"),
+        ("$\n    let later = 1;", "later"),
+    ] {
+        let found = client.complete(&main, &program(body));
+        assert!(!found.is_empty(), "{body}");
+        assert!(!has_order(&found, &[unknown]), "{body}: {found:#?}");
+    }
+
+    // 関数の外
+    let derived = client.complete(&main, "#[derive($)]\nstruct A { n: i32 }\n");
+    assert!(has_order(&derived, &["Clone", "Debug", "Eq"]));
+    let items = client.complete(&main, "$\nfn main() {}\n");
+    assert!(has_order(&items, &["fn", "struct", "use"]), "{items:#?}");
+    let bound = "fn f<T: Display>(a: T) { a.$ }\nfn main() {}\n";
+    let bound = client.complete(&main, bound);
+    assert!(has_order(&bound, &["to_string"]), "{bound:#?}");
+    let assoc = "fn f<I: Iterator>(a: I) -> I::$ {}\nfn main() {}\n";
+    assert_eq!(client.complete(&main, assoc), ["Item type Item;"]);
+
+    // 値が`Copy`の場合は、値を返す
+    let text = "use std::collections::HashMap;
+fn main() { let map = HashMap::new(); map.insert(\"a\", 1); map.$ }
+";
+    let found = client.complete(&main, text);
+    for expect in [
+        "get pub fn get(&self, key: &K) -> Option<V>",
+        "keys pub fn keys(&self) -> IntoIter<K>",
+    ] {
+        assert!(found.iter().any(|item| item == expect), "{found:#?}");
+    }
+
+    // 説明と種類
+    let answer = client.ask_at_mark("textDocument/completion", &main, &program("Rect::$"), []);
+    let item = &answer.get("result").unwrap().items()[0];
+    let docs = "正方形を作る。\n\n大きさは変えられない";
+    let docs = Json::object([("kind", "markdown".into()), ("value", docs.into())]);
+    assert_eq!(item.get("documentation"), Some(&docs));
+    assert_eq!(item.get("kind"), Some(&3usize.into()));
+
+    // 入力した直後に尋ねても、書けるものがない場所
+    let typed = |client: &mut Client, trigger: &str, body: &str| {
+        let context = [
+            ("triggerKind", 2usize.into()),
+            ("triggerCharacter", trigger.into()),
+        ];
+        let answer = client.ask_at_mark(
+            "textDocument/completion",
+            &main,
+            &program(body),
+            [("context", Json::object(context))],
+        );
+        !answer.get("result").unwrap().items().is_empty()
+    };
+    for (trigger, body, is_shown) in [
+        (".", "rect.$", true),
+        (":", "Rect::$", true),
+        (":", "let a:$", false),
+        (".", "let a = 1.$", false),
+        (".", "for i in 0..$", false),
+    ] {
+        assert_eq!(typed(&mut client, trigger, body), is_shown, "{body}");
+    }
+    client.stop();
+}
+
+/// 書いている途中の、関数の引数の表示
+#[test]
+fn signatures() {
+    let dir = create("signatures", &[("main.ad", "")]);
+    let main = dir.join("main.ad");
+    let mut client = Client::start();
+    client.open(&main, "");
+    let program = |body: &str| {
+        format!(
+            "use System::Math;
+
+/// 面積
+fn area(width: i32, height: i32) -> i32 {{ width * height }}
+
+struct Rect {{ width: i32 }}
+impl Rect {{ fn grow(&mut self, by: i32, times: i32 = 1) {{}} }}
+
+enum Shape {{ Circle(f64) }}
+
+fn main() {{
+    let mut rect = Rect {{ width: 1 }};
+    {body}
+}}
+"
+        )
+    };
+    for (body, expect) in [
+        ("area($)", "fn area([width: i32], height: i32) -> i32"),
+        ("area($", "fn area([width: i32], height: i32) -> i32"),
+        ("area(1$, 2)", "fn area([width: i32], height: i32) -> i32"),
+        ("area(1, $2)", "fn area(width: i32, [height: i32]) -> i32"),
+        ("area(1, 2, $)", "fn area(width: i32, [height: i32]) -> i32"),
+        (
+            "area(height: $)",
+            "fn area(width: i32, [height: i32]) -> i32",
+        ),
+        (
+            "area(height: 1, $)",
+            "fn area([width: i32], height: i32) -> i32",
+        ),
+        (
+            "area((1, $), 2)",
+            "fn area([width: i32], height: i32) -> i32",
+        ),
+        (
+            "area(area(1, 2), $)",
+            "fn area(width: i32, [height: i32]) -> i32",
+        ),
+        (
+            "rect.grow($)",
+            "fn grow(&mut self, [by: i32], times: i32 = 1)",
+        ),
+        (
+            "Rect::grow($)",
+            "fn grow([&mut self], by: i32, times: i32 = 1)",
+        ),
+        ("Shape::Circle($)", "Circle([f64])"),
+        ("let f = |a: i32| a;\n    f($)", "let f: fn([i32]) -> i32"),
+        ("println!(\"{}\", $)", "pub fn println!([..])"),
+        ("Math::Max(1.5, $)", "fn Max(val1: f64, [val2: f64]) -> f64"),
+        // 既に書いた引数の型から選ぶ
+        (
+            "Math::Max(1.5, unknown$)",
+            "fn Max(val1: f64, [val2: f64]) -> f64",
+        ),
+        ("area(1, 2)$", ""),
+        ("area$(1, 2)", ""),
+        ("unknown($)", ""),
+        ("(1, $)", ""),
+        ("area(1, { $ })", ""),
+    ] {
+        assert_eq!(client.signature(&main, &program(body)), expect, "{body}");
+    }
+    let help = client.ask_at_mark("textDocument/signatureHelp", &main, &program("area($)"), []);
+    let signature = &help
+        .get("result")
+        .unwrap()
+        .get("signatures")
+        .unwrap()
+        .items()[0];
+    let docs = Json::object([("kind", "plaintext".into()), ("value", "面積".into())]);
+    assert_eq!(signature.get("documentation"), Some(&docs));
+    client.stop();
+}
+
+/// 続けて尋ねた場合は、最後のものだけに答える。取り消した場合と、閉じた場合も、残さない
+#[test]
+fn successive_completions() {
+    let text = "struct A { n: i32 }\nfn f(a: A) { a. }\nfn main() {}\n";
+    let dir = create("successive_completions", &[("main.ad", text)]);
+    let main = dir.join("main.ad");
+    let mut client = Client::start();
+    client.open(&main, text);
+    let params = position_params(&main, text, "a.|");
+    let completion = "textDocument/completion";
+    let ids = (0..20)
+        .map(|_| client.send_request(completion, params.clone()))
+        .collect::<Vec<_>>();
+    let signature = client.send_request("textDocument/signatureHelp", params.clone());
+    let mut answered = vec![];
+    while answered.len() <= ids.len() {
+        let message = client.receive();
+        if let Some(id) = message.get("id") {
+            let result = message.get("result").unwrap();
+            answered.push((id.clone(), !result.items().is_empty()));
+        }
+    }
+    answered.sort_by_key(|(id, _)| id.as_index());
+    assert_eq!(answered.pop(), Some((signature, false)));
+    assert_eq!(answered.pop(), Some((ids[19].clone(), true)));
+    // 先に調べ始めたものには、答えることもある
+    let (_, others) = answered.split_first().unwrap();
+    assert!(others.iter().filter(|(_, is_shown)| *is_shown).count() <= 1);
+
+    // 名前の続きを書いた場合は答えて、先に進んだ場合は答えない
+    for (version, name, is_shown) in [(2, "n", true), (3, "n;", false)] {
+        client.change(&main, version * 2, text);
+        let id = client.send_request(completion, params.clone());
+        let text = text.replace("a. ", &format!("a.{name} "));
+        client.change(&main, version * 2 + 1, &text);
+        let result = client.receive_answer(&id);
+        let result = result.get("result").unwrap();
+        assert_eq!(!result.items().is_empty(), is_shown, "{name}");
+    }
+    client.change(&main, 8, text);
+
+    let second = client.send_request("textDocument/signatureHelp", params.clone());
+    client.notify("$/cancelRequest", Json::object([("id", second.clone())]));
+    let cancelled = client.receive_answer(&second);
+    let code = cancelled.get("error").and_then(|error| error.get("code"));
+    assert_eq!(code, Some(&Json::parse("-32800").unwrap()));
+    client.close(&main);
+    let after = client.request(completion, params);
+    let code = after.get("error").and_then(|error| error.get("code"));
+    assert_eq!(code, Some(&Json::parse("-32602").unwrap()));
     client.stop();
 }
 

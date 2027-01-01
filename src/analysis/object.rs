@@ -7,8 +7,10 @@
 use crate::error::{Code, Result, report_error};
 use crate::program::Program;
 use crate::program::function::Function;
+use crate::program::names::Context;
 use crate::program::object::{OBJECT_PREFIX, Object, ObjectKind};
 use crate::program::resolve::NameKind;
+use crate::program::resolve::candidates::{ADD_METHOD, Property};
 use crate::program::types::{RRType, Type};
 use crate::syntax::ast::{FieldName, Node, NodeKind, Path};
 use crate::syntax::builder::{
@@ -20,9 +22,6 @@ use crate::utils::similar;
 use std::cell::RefCell;
 use std::collections::HashSet;
 use std::rc::Rc;
-
-/// 書き込めないコレクションのプロパティに、要素を加えるメソッド
-const ADD_METHOD: &str = "Add";
 
 /// `func`と、その中のクロージャの本体を置き換える。誤りがある場合は、エラーを報告する
 pub fn expand_objects(p: &Program, func: &Function) {
@@ -132,6 +131,13 @@ fn expand_struct<'a>(p: &Program, node: Node<'a>, token: &'a [Token]) -> Result<
     // 型は、コンストラクタの戻り値から決まる
     obj.replace(Object::new(name, offset, ObjectKind::Local, unknown, true));
     let mut stmts = vec![new_let_node(Rc::clone(&obj), Some(create), token)];
+    for name in &names {
+        p.note_context(&name.name, || Context::Property {
+            owner: RRType::new(ty.clone()),
+            scope: scope.clone(),
+            written: names.iter().map(|name| name.name.clone()).collect(),
+        });
+    }
     let mut written = HashSet::new();
     let mut is_valid = true;
     for (name, value) in names.into_iter().zip(values) {
@@ -160,17 +166,6 @@ fn expand_struct<'a>(p: &Program, node: Node<'a>, token: &'a [Token]) -> Result<
     Ok(new_block_node(stmts, token))
 }
 
-/// `name: value`の`name`が指すもの
-enum Member {
-    /// プロパティか、イベント。値を渡すメソッドの名前
-    Method(String),
-    /// 書き込めないコレクションのプロパティ。プロパティを読み取るメソッドの名前
-    Items(String),
-    /// 書き込めないプロパティ
-    ReadOnly,
-    Field,
-}
-
 /// `ty`型のオブジェクトを入れた変数`obj`の、`name: value`
 struct Setting<'s, 'p, 'a> {
     p: &'s Program<'p>,
@@ -197,12 +192,12 @@ impl<'a> Setting<'_, '_, 'a> {
         };
         let member = self.find(name).ok_or_else(|| self.report_unknown())?;
         match (member, value.kind) {
-            (Member::Method(method), kind) => {
+            (Property::Method(method), kind) => {
                 let value = Node { kind, ..value };
                 let setting = call(object, &method, vec![value], token);
                 Ok(vec![new_semi_node(setting, token)])
             }
-            (Member::Field, kind) => {
+            (Property::Field, kind) => {
                 let field = new_field_node(object, name.clone(), token);
                 let value = Node { kind, ..value };
                 Ok(vec![new_semi_node(
@@ -210,7 +205,7 @@ impl<'a> Setting<'_, '_, 'a> {
                     token,
                 )])
             }
-            (Member::Items(getter), NodeKind::Array { items, .. }) => {
+            (Property::Items(getter), NodeKind::Array { items, .. }) => {
                 let add = |item: Node<'a>| {
                     let token = item.token;
                     let items = call(object.clone(), &getter, vec![], self.name.token);
@@ -225,7 +220,7 @@ impl<'a> Setting<'_, '_, 'a> {
                     Code::ReadOnlyMember,
                     &format!("`{name}` of `{}` is read-only", self.ty_name()),
                 );
-                if let Member::Items(_) = member {
+                if let Property::Items(_) = member {
                     at.help(&format!(
                         "write the items to add to it in `[ ]`: `{name}: [..]`"
                     ));
@@ -235,35 +230,8 @@ impl<'a> Setting<'_, '_, 'a> {
         }
     }
 
-    fn find(&self, name: &str) -> Option<Member> {
-        // 使えない理由は、呼び出すメソッドの型検査で報告する
-        let has_method = |method: &String| {
-            (self.p)
-                .find_methods(&RRType::new(self.ty.clone()), method, self.scope)
-                .map_or(true, |methods| !methods.is_empty())
-        };
-        let setters = ["set", "add"].map(|prefix| format!("{prefix}_{name}"));
-        if let Some(method) = setters.into_iter().find(has_method) {
-            return Some(Member::Method(method));
-        }
-        if self.p.find_field(self.ty, name).is_some() {
-            return Some(Member::Field);
-        }
-        let getter = format!("get_{name}");
-        let methods = (self.p).find_methods(&RRType::new(self.ty.clone()), &getter, self.scope);
-        let property = methods
-            .ok()?
-            .into_iter()
-            .find(|func| func.params.is_empty())?;
-        let items = RRType::new(property.result_type().get_type().into_shared());
-        let is_collection = (self.p)
-            .find_methods(&items, ADD_METHOD, self.scope)
-            .is_ok_and(|methods| !methods.is_empty());
-        Some(if is_collection {
-            Member::Items(getter)
-        } else {
-            Member::ReadOnly
-        })
+    fn find(&self, name: &str) -> Option<Property> {
+        self.p.find_property(self.ty, name, self.scope)
     }
 
     fn report_unknown(&self) {
@@ -284,7 +252,7 @@ impl<'a> Setting<'_, '_, 'a> {
         let names = library.member_names(self.ty);
         let is_available = |name: &&String| {
             self.find(name)
-                .is_some_and(|member| !matches!(member, Member::ReadOnly))
+                .is_some_and(|member| !matches!(member, Property::ReadOnly))
         };
         if let Some(other) = similar(name, &names).into_iter().find(is_available) {
             at.help(&format!("there is a similar name: `{other}`"));

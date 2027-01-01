@@ -60,7 +60,9 @@ The functions with `#[test]` are skipped by `syntax/parser/test.rs`, except in `
 
 The types of the .NET libraries are read from the assemblies by `dotnet/assembly.rs` and `dotnet/metadata.rs`, and converted to the types of Adelie by `program/library`.
 
-`adelie lsp` is a language server (`lsp`), which communicates with editors through the standard input and output. `lsp/mod.rs` handles the messages, and `lsp/worker.rs` checks the whole program in another thread whenever a file is changed. `lsp/project.rs` finds the program that an open file belongs to. The parser and the type checker record what each name refers to in `program/names.rs`, and `lsp/index.rs` converts it to the descriptions and the places of the definitions, with `lsp/declaration.rs`. If a program has errors, it is checked again for these with `Sources::inspect`: `syntax/repair.rs` closes the brackets, and `analysis/tolerant.rs` checks the types as far as possible. Its errors are not shown. Use the results of the compiler for every feature instead of adding lists of the syntax, the types or the methods.
+`adelie lsp` is a language server (`lsp`), which communicates with editors through the standard input and output. `lsp/mod.rs` handles the messages, and `lsp/worker.rs` checks the whole program in another thread whenever a file is changed. `lsp/project.rs` finds the program that an open file belongs to. The parser and the type checker record what each name refers to in `program/names.rs`, and `lsp/index.rs` converts it to the descriptions and the places of the definitions, with `lsp/describe.rs` and `lsp/declaration.rs`. If a program has errors, it is checked again for these with `Sources::inspect`: `syntax/repair.rs` closes the brackets, and `analysis/tolerant.rs` checks the types as far as possible. Its errors are not shown.
+
+`lsp/assistant.rs` answers what can be written at the cursor (`lsp/completion.rs`) and the parameters of the function (`lsp/signature.rs`) in another thread, without waiting for `lsp/worker.rs`. It writes the name `CURSOR` at the cursor, and checks only the function that contains it. The parser and the type checker record what they expected there as `Context` in `program/names.rs`, and `program/resolve/candidates.rs` finds the names, which are also used to suggest similar names in the errors. When the syntax changes, also record the `Context` of the new places where names are written. Use the results of the compiler for every feature instead of adding lists of the syntax, the types or the methods.
 
 `build.rs` finds the commit that `adelie --version` shows.
 
@@ -90,7 +92,7 @@ Add tests for every change in behavior.
 - `tests/examples`: the programs in `examples`. Test the calculations with `#[test]` in the programs, and add them to `test_example` in `tests/cli.rs`.
 - `tests/http`: a program that uses `std::http`. The server that it communicates with is in `mod.rs`.
 - `tests/cli.rs`: the command line options.
-- `tests/lsp.rs`: `adelie lsp`. It sends the messages of an editor. `src/lsp/worker.rs` also checks that the compiler does not panic for broken programs, and `src/lsp/index.rs` that it finds what every name in `tests` and `examples` refers to.
+- `tests/lsp.rs`: `adelie lsp`. It sends the messages of an editor. `src/lsp/worker.rs` also checks that the compiler does not panic for broken programs, `src/lsp/index.rs` that it finds what every name in `tests` and `examples` refers to, and `src/lsp/assistant.rs` that some of these names are in the candidates at their places.
 - `tests/fmt.rs`: `adelie fmt`, and whether the files in this repository are formatted.
 - `tests/doc.rs`: `adelie doc`, and the code and the links in the descriptions of the standard library.
 - `tests/guide.rs`: the code in `docs/src` and `README.md`. See [docs/README.md](docs/README.md#code).

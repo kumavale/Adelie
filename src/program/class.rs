@@ -91,6 +91,15 @@ impl LangType {
         }
     }
 
+    /// `ty`が返した型の、元の`LangType`。`Shared`は、中の型と区別できないので含まない
+    pub fn of(ty: &Type) -> Option<Self> {
+        match ty {
+            Type::Box(_) => Some(LangType::Box),
+            Type::Vec(_) => Some(LangType::Vec),
+            _ => None,
+        }
+    }
+
     /// 値を作る関数の名前
     pub fn functions(self) -> &'static [&'static str] {
         match self {

@@ -3,8 +3,9 @@
 use crate::error::{Code, Location, expected_token, report_error};
 use crate::program::class::ClassKind;
 use crate::program::krate::crate_root;
-use crate::program::names::Symbol;
+use crate::program::names::{Context, Symbol};
 use crate::program::namespace::{Visibility, enclosing_module};
+use crate::program::resolve::suggest::NameUse;
 use crate::program::traits::StdTrait;
 use crate::standard::is_std;
 use crate::syntax::derive;
@@ -287,7 +288,7 @@ impl<'a> Parser<'a> {
     fn parse_restriction(&mut self) -> Option<Vec<String>> {
         let has_in = self.eat_keyword(Keyword::In);
         let begin = self.idx;
-        let segments = self.parse_path().segments;
+        let segments = self.parse_path(NameUse::Type).segments;
         if segments.iter().any(String::is_empty) {
             return None;
         }
@@ -362,6 +363,7 @@ impl<'a> Parser<'a> {
                     self.close_delimiter(Delimiter::Parenthesis);
                     break;
                 }
+                self.note_context(self.idx - 1, |_| Context::Derive);
                 if let Some(of_trait) = StdTrait::from_name(&of_trait) {
                     self.note(self.idx - 1, || Symbol::Derive(of_trait));
                 }

@@ -3,9 +3,9 @@
 use crate::error::{Code, Location, Place, expected, expected_comma_or, report_error};
 use crate::program::assoc::{AssocItem, AssocType, assoc_name};
 use crate::program::class::{Impl, ImplKind};
-use crate::program::names::Symbol;
-use crate::program::resolve::NameKind;
+use crate::program::names::{Context, Symbol};
 use crate::program::resolve::named_type::NamedType;
+use crate::program::resolve::suggest::NameUse;
 use crate::program::types::{
     FnKind, MAX_FN_PARAMS, MAX_TUPLE_LEN, MUT_REF_USAGE, RRType, RefKind, Type,
 };
@@ -47,7 +47,7 @@ impl<'a> Parser<'a> {
         };
         self.bump();
         let bound_idx = self.idx;
-        let bound = self.parse_path();
+        let bound = self.parse_path(NameUse::Trait);
         let at = self.at(bound_idx..self.idx);
         let (name, example) = if is_dyn {
             ("`dyn` type", "dyn Trait")
@@ -162,7 +162,7 @@ impl<'a> Parser<'a> {
             Some(RRType::new(Type::Unknown))
         } else if self.is_path_start() {
             let begin = self.idx;
-            let path = self.parse_path();
+            let path = self.parse_path(NameUse::Type);
             if let [name] = &path.segments[..]
                 && let Some(param) = self
                     .type_params
@@ -351,6 +351,14 @@ impl<'a> Parser<'a> {
         let begin = self.idx - 2;
         let name = self.expect_ident();
         let token = &self.tokens[begin..self.idx];
+        self.note_context(self.idx - 1, |this| {
+            let assoc = this.current_impl.iter().flat_map(|im| &im.assoc);
+            let assoc = assoc.filter(|item| !item.is_implied).filter_map(|item| {
+                let place = Place::of(slice::from_ref(item.token.last()?))?;
+                Some((item.name.clone(), Symbol::AssocItem(place)))
+            });
+            Context::AssocType(assoc.collect())
+        });
         let im = self.current_impl.as_mut().unwrap();
         // 継承元のトレイトの型引数などは、関連型より前に書く
         let is_in_body = im.kind != ImplKind::TraitDef || !im.bounds.is_empty();
@@ -534,9 +542,9 @@ impl<'a> Parser<'a> {
     }
 
     /// 型のパス
-    pub(super) fn parse_path(&mut self) -> Path {
+    pub(super) fn parse_path(&mut self, usage: NameUse) -> Path {
         let first = self.expect_segment(&[]);
-        self.parse_path_rest(self.path(vec![first]), false)
+        self.parse_path_rest(self.path(vec![first]), usage)
     }
 
     /// 解析中のモジュールに書いたパス
@@ -559,7 +567,8 @@ impl<'a> Parser<'a> {
     }
 
     /// パスの続き。`path`は、既に読んだ部分。式の中では、`::`の後ろに型引数を書ける
-    pub(super) fn parse_path_rest(&mut self, mut path: Path, is_expr: bool) -> Path {
+    pub(super) fn parse_path_rest(&mut self, mut path: Path, usage: NameUse) -> Path {
+        let is_expr = !usage.is_type();
         // `Self`の場合は、1つのトークンが、複数の名前のあるパスを表すこともある
         let (known, mut written) = (path.segments.len(), vec![self.idx.saturating_sub(1)]);
         // `Self`は、型引数も表す
@@ -603,7 +612,7 @@ impl<'a> Parser<'a> {
             written.push(self.idx - 1);
         }
         if written.len() + known == path.segments.len() + 1 {
-            self.note_path(&path, &written, (!is_expr).then_some(NameKind::Type));
+            self.note_path(&path, &written, usage);
         }
         path
     }

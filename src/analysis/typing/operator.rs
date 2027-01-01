@@ -61,7 +61,8 @@ pub(super) fn typing_assign(
             derefs,
         } => {
             let parent = expr.clone();
-            let parent_ty = typing_receiver(*expr, st, p, &derefs, is_not_container)?.get_type();
+            let parent_ty =
+                typing_receiver(*expr, st, p, &ident, &derefs, is_not_container)?.get_type();
             let parent_ty = parent_ty.auto_deref();
             let field = find_field(p.at(lhs.token), p, &parent_ty, &ident, NameUse::Target)?;
             p.note(lhs.token, &ident, || Symbol::Object(Rc::clone(&field)));

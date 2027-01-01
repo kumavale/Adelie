@@ -2,7 +2,7 @@
 
 use crate::analysis::typing::try_op::Fallible;
 use crate::program::Program;
-use crate::program::member::all_vec_methods;
+use crate::program::member::is_builtin_method;
 use crate::program::traits::StdTrait;
 use crate::program::types::{Float, Numeric, RRType, Type};
 
@@ -213,12 +213,7 @@ fn target_type(name: &str) -> Option<&str> {
 impl Program<'_> {
     /// `ty`型のメソッド`name`を呼び出す式。引数の有無も表示する
     pub(super) fn shown_call(&self, ty: &Type, name: &str, scope: &[String]) -> Option<String> {
-        let is_builtin = match ty {
-            Type::Vec(_) => all_vec_methods().any(|method| method == name),
-            Type::Array(..) => matches!(name, "len" | "iter" | "into_iter" | "get"),
-            _ => false,
-        };
-        let has_args = if is_builtin {
+        let has_args = if is_builtin_method(ty, name) {
             !matches!(name, "len" | "pop" | "clear" | "iter" | "into_iter")
         } else {
             let methods = self.find_methods(&RRType::new(ty.clone()), name, scope);

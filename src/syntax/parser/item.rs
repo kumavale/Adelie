@@ -10,7 +10,7 @@ use crate::program::dll::{Dll, DllOrigin};
 use crate::program::function::Function;
 use crate::program::namespace::{FOREIGN_MODULE, Import, Visibility};
 use crate::program::object::{EnumObject, Object, ObjectKind};
-use crate::program::resolve::NameKind;
+use crate::program::resolve::suggest::NameUse;
 use crate::program::types::{MUT_REF_USAGE, RRType};
 use crate::source::Source;
 use crate::syntax::item::{Attribute, Item, ItemKind, Module};
@@ -18,6 +18,7 @@ use crate::syntax::keyword::Keyword;
 use crate::syntax::parser::attribute::parse_public_key_token;
 use crate::syntax::parser::pattern::Variable;
 use crate::syntax::parser::{DerivedClass, Link, Parser};
+use crate::syntax::repair::is_item_start;
 use crate::syntax::token::{Delimiter, LiteralKind, TokenKind};
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -29,7 +30,9 @@ impl<'a> Parser<'a> {
     pub(super) fn parse_item_mod(&mut self) -> ItemKind<'a> {
         let name_idx = self.idx;
         let name = self.expect_ident();
-        self.note_name(&name, name_idx, NameKind::Type);
+        if !self.is_cursor(name_idx) {
+            self.note_type_name(&name, name_idx);
+        }
         let mut declared_at = Place::of(&self.tokens[name_idx..=name_idx]);
         self.current_mod.push(name.to_string());
         let items = if !self.eat(TokenKind::Semi) {
@@ -60,7 +63,31 @@ impl<'a> Parser<'a> {
     }
 
     pub(super) fn parse_items(&mut self) -> Vec<Item<'a>> {
-        std::iter::from_fn(|| self.parse_item_with_attrs()).collect()
+        let mut items = vec![];
+        loop {
+            match self.parse_item_with_attrs() {
+                Some(item) => items.push(item),
+                // 誤りがある場合は、その後ろの項目も読む
+                None if self.is_tolerant && self.skip_to(is_item_start) => (),
+                None => return items,
+            }
+        }
+    }
+
+    /// 同じ`{ }`の中にある、次の`is_start`が成り立つトークンまで読み飛ばす。ない場合は`false`
+    pub(super) fn skip_to(&mut self, is_start: impl Fn(&TokenKind) -> bool) -> bool {
+        let close = TokenKind::CloseDelim(Delimiter::Brace);
+        while !self.is_eof() && !self.check(close.clone()) {
+            let kind = self.token_kind();
+            self.bump();
+            if let TokenKind::OpenDelim(delimiter) = kind {
+                self.close_delimiter(*delimiter);
+            }
+            if is_start(self.token_kind()) {
+                return true;
+            }
+        }
+        false
     }
 
     /// `{` Item * `}`
@@ -114,7 +141,7 @@ impl<'a> Parser<'a> {
                 return;
             }
             if !segments.is_empty() && self.eat(TokenKind::Star) {
-                self.note_path(&self.path(segments.clone()), &written, Some(NameKind::Type));
+                self.note_path(&self.path(segments.clone()), &written, NameUse::Type);
                 self.push_import(vis, segments, None, false, begin);
                 return;
             }
@@ -129,16 +156,18 @@ impl<'a> Parser<'a> {
             }
         }
         let path = self.path(segments.clone());
-        self.note_path(&path, &written, None);
+        self.note_path(&path, &written, NameUse::Import);
         if is_self {
-            self.note_path(&path, &[self.idx - 1], Some(NameKind::Type));
+            self.note_path(&path, &[self.idx - 1], NameUse::Type);
         }
         let name = if self.eat_keyword(Keyword::As) {
             // トレイトのメソッドだけを使う場合は、名前を付けずに取り込める
             if self.eat(TokenKind::Underscore) {
                 "_".to_string()
             } else {
-                self.note_path(&path, &[self.idx], None);
+                if !self.is_cursor(self.idx) {
+                    self.note_path(&path, &[self.idx], NameUse::Import);
+                }
                 self.expect_ident()
             }
         } else {

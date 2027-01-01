@@ -8287,8 +8287,8 @@ msgid "`Copy`, `Drop` and `Send` change how the values can be used, so only the 
 msgstr "`Copy`、`Drop`、`Send`は、値の使い方を変えるものなので、型を定義したライブラリだけが実装できます。プログラムでも実装できません。"
 
 #: src/getting-started/editors.md
-msgid "The compiler contains a language server. While you write a program, your editor can use it to show the errors, show the types and the descriptions of the names, and move to their definitions."
-msgstr "コンパイラには、言語サーバーが含まれています。プログラムを書いている間、エディタはこれを使って、エラーの表示、名前の型と説明の表示、定義への移動ができます。"
+msgid "The compiler contains a language server. While you write a program, your editor can use it to show the errors, show what you can write next, show the types and the descriptions of the names, and move to their definitions."
+msgstr "コンパイラには、言語サーバーが含まれています。プログラムを書いている間、エディタはこれを使って、エラーの表示、次に書けるものの表示、名前の型と説明の表示、定義への移動ができます。"
 
 #: src/getting-started/editors.md
 msgid "Vim and Neovim"
@@ -8311,6 +8311,10 @@ msgid "These plugins add only commands. To show the description of the name at t
 msgstr "これらのプラグインが追加するのは、コマンドだけです。`K`でカーソルの位置にある名前の説明を表示し、`gd`でその定義に移動するには、次の行を追加します。lspを使う場合は、`LspDefinition`の代わりに`LspGotoDefinition`と書きます。"
 
 #: src/getting-started/editors.md
+msgid "While you write the arguments of a function, both plugins show its parameters. lsp also shows what you can write next as you type. With vim-lsp, add this line, and press `CTRL-X` `CTRL-O` while you write. To show it as you type, see [the README of vim-lsp](https://github.com/prabirshrestha/vim-lsp#auto-complete)."
+msgstr "関数の引数を書いている間は、どちらのプラグインも、その仮引数を表示します。lspは、入力するだけで、次に書けるものも表示します。vim-lspでは、次の行を追加して、書いている間に`CTRL-X` `CTRL-O`を押します。入力するだけで表示する方法は、[vim-lspのREADME](https://github.com/prabirshrestha/vim-lsp#auto-complete)を見てください。"
+
+#: src/getting-started/editors.md
 msgid "Neovim 0.11 or later supports language servers without a plugin. Add this line to your `init.lua`."
 msgstr "Neovim 0.11以降では、プラグインがなくても言語サーバーを使えます。次の行を`init.lua`に追加します。"
 
@@ -8319,8 +8323,8 @@ msgid "'adelie'"
 msgstr "'adelie'"
 
 #: src/getting-started/editors.md
-msgid "`K` shows the description of the name at the cursor, and `CTRL-]` moves to its definition."
-msgstr "`K`でカーソルの位置にある名前の説明を表示し、`CTRL-]`でその定義に移動します。"
+msgid "`K` shows the description of the name at the cursor, and `CTRL-]` moves to its definition. While you write, `CTRL-X` `CTRL-O` shows what you can write next, and `CTRL-S` shows the parameters of the function."
+msgstr "`K`でカーソルの位置にある名前の説明を表示し、`CTRL-]`でその定義に移動します。書いている間は、`CTRL-X` `CTRL-O`で次に書けるものを、`CTRL-S`で関数の仮引数を表示します。"
 
 #: src/getting-started/editors.md
 msgid "Other editors"
@@ -8337,6 +8341,10 @@ msgstr "言語サーバー"
 #: src/getting-started/editors.md
 msgid "The language server shows the errors of `adelie check` with how to fix them, and also the ones in the functions with [`#[test]`](../syntax/test.md). They are updated when you stop typing, even if the file is not saved. The language server can also format the file in the same way as `adelie fmt`."
 msgstr "言語サーバーは、`adelie check`と同じエラーを、直し方と一緒に表示します。[`#[test]`](../syntax/test.md)の付いた関数の中のエラーも表示します。ファイルを保存していなくても、入力が止まると更新されます。また、`adelie fmt`と同じように、ファイルを整形することもできます。"
+
+#: src/getting-started/editors.md
+msgid "While you write, the language server shows the names that you can write next with their declarations and descriptions, such as the methods after `.`. The ones that are declared near the cursor come first, and the ones of the .NET libraries come last. The names that cannot be used there, such as private ones, are not shown. In the arguments of a function, it shows the parameters. For a .NET function that has overloads, it chooses the one that takes the arguments you have written."
+msgstr "書いている間は、`.`の後ろのメソッドなど、次に書ける名前を、宣言と説明と一緒に表示します。カーソルの近くで宣言したものから順番に並び、.NETのライブラリのものは最後になります。公開されていないものなど、その場所で使えない名前は表示しません。関数の引数を書いている場所では、仮引数を表示します。オーバーロードのある.NETの関数では、既に書いた引数を受け取るものを選びます。"
 
 #: src/getting-started/editors.md
 msgid "At a name, the language server shows its type or declaration, and the [description](../syntax/comment.md) in `///`. It can also move to the definition, including the ones in other files, in [libraries](packages.md) and in the [standard library](../std/index.html). If the program has errors, this still works for the other parts of the program. The .NET libraries contain no source files, so only their declarations are shown."

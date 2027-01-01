@@ -1,6 +1,6 @@
 //! `adelie doc`: ソースの`///`と`//!`から、mdBookで表示できるドキュメントを作る
 
-mod extract;
+pub mod extract;
 pub mod link;
 pub mod reader;
 mod render;
