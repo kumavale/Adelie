@@ -4,7 +4,7 @@ Code that is used by several programs can be written as a library.
 
 ## Creating a library
 
-A library is a directory whose first file is `lib.ad`. The programs that use it can only use the items with `pub`.
+A library is a directory that contains `src/lib.ad` instead of `src/main.ad`. The programs that use it can only use the items with `pub`.
 
 `adelie new --lib` creates a library that contains a small function and its test.
 
@@ -13,10 +13,10 @@ $ adelie new --lib my_utils
    Created 'my_utils'
 ```
 
-Then write your own functions and types in `lib.ad`.
+Then write your own functions and types in `src/lib.ad`.
 
 ```rust
-// my_utils/lib.ad
+// my_utils/src/lib.ad
 pub struct Circle { radius: f64 }
 impl Circle {
     pub fn new(radius: f64) -> Self { Self { radius } }
@@ -32,13 +32,14 @@ fn greeting() { assert_eq!(greet("Adelie"), "Hello, Adelie"); }
 It does not need a `main` function. Use `adelie check` to find the errors in it, and `adelie test` to run its [tests](../syntax/test.md).
 
 ```
-$ adelie check my_utils/lib.ad
-$ adelie test my_utils/lib.ad
+$ cd my_utils
+$ adelie check
+$ adelie test
 ```
 
 ## Using a library
 
-Write the directory of the library in `[dependencies]` of `adelie.toml`, which is in the same directory as the first file of the program.
+Write the directory of the library in `[dependencies]` of `adelie.toml` of the program.
 
 ```toml
 [dependencies]
@@ -59,13 +60,14 @@ fn main() {
 - You can choose any name, which does not have to be the same as the name of the directory. A name with dots, such as `"Taro.Markdown"`, is written as `Taro::Markdown` in the program
 - If the name is the same as the one of a module or a type in the first file, or of an item that can be used without `use`, such as `Vec`, an error is shown. Write another name in `adelie.toml`
 - The path is relative to the directory of `adelie.toml`. Separate the names of the directories with `/` on every OS
+- A library without `adelie.toml` contains `lib.ad` directly, not in `src`
 
 The library is compiled together with the program, and becomes a part of the executable file. If you use a library written by others, check its license before you distribute the program.
 
 ## Differences from modules
 
 - In the library, `crate` is the library itself. The items with `pub(crate)` cannot be used by the program
-- The files of [`mod name;`](../syntax/module.md#splitting-files), `include_str!` and so on, and [`#[link]`](../syntax/foreign-function-interface.md) are searched for from the directory of the library
+- The files of [`mod name;`](../syntax/module.md#splitting-files), `include_str!` and so on, and [`#[link]`](../syntax/foreign-function-interface.md) are searched for in the directory of the library
 - `adelie test` of the program does not run the tests of the library
 - Variables that are not used in the library are errors only when you check the library itself
 

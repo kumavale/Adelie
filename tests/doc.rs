@@ -21,10 +21,14 @@ fn setup(name: &str, files: &[(&str, &str)]) -> PathBuf {
     dir
 }
 
+/// `adelie run`が利用者の場所に書き込まないように、別の場所を使う
 fn adelie(dir: &Path, args: &[&str]) -> Output {
+    let cache = Path::new(env!("CARGO_TARGET_TMPDIR")).join("cache");
+    fs::create_dir_all(&cache).unwrap();
     Command::new(env!("CARGO_BIN_EXE_adelie"))
         .args(args)
         .current_dir(dir)
+        .envs(["TMP", "XDG_CACHE_HOME"].map(|name| (name, &cache)))
         .stdin(Stdio::null())
         .output()
         .unwrap()

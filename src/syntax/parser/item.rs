@@ -218,7 +218,7 @@ impl<'a> Parser<'a> {
         if let Some(name) = link {
             self.links.push(Link {
                 name,
-                main: self.main,
+                layout: self.layout,
                 public_key_token,
                 is_empty: items.is_empty(),
                 token: &self.tokens[begin..=begin + 1],

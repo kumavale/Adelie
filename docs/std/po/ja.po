@@ -1523,8 +1523,8 @@ msgid "To prevent unrelated files from being embedded when you compile a program
 msgstr "他の人が書いたプログラムをコンパイルした時に、無関係なファイルが埋め込まれないように、次の制限があります。[`include_bytes!`](#include_bytes)と[`include_dir!`](#include_dir)も同じです。"
 
 #: src/builtin.md
-msgid "Only the files in the directory of the first source file, or in its subdirectories, can be embedded"
-msgstr "最初のソースファイルと同じディレクトリか、その中のディレクトリにあるファイルだけを埋め込める"
+msgid "Only the files in the directory of `adelie.toml`, or in its subdirectories, can be embedded. Without `adelie.toml`, it is the directory of the first source file"
+msgstr "`adelie.toml`と同じディレクトリか、その中のディレクトリにあるファイルだけを埋め込める。`adelie.toml`がない場合は、最初のソースファイルがあるディレクトリになる"
 
 #: src/builtin.md
 msgid "Symbolic links cannot be embedded"
@@ -1551,8 +1551,8 @@ msgid "`include_dir!`"
 msgstr "`include_dir!`"
 
 #: src/builtin.md
-msgid "The files and directories whose names start with `.`, such as `.env` and `.git`, are ignored. It cannot embed the directory of the first source file itself. See [`include_str!`](#include_str) for the other restrictions."
-msgstr "`.env`や`.git`のように、名前が`.`で始まるファイルとディレクトリは無視します。最初のソースファイルがあるディレクトリ自体は、埋め込めません。その他の制限については、[`include_str!`](#include_str)を見てください。"
+msgid "The files and directories whose names start with `.`, such as `.env` and `.git`, are ignored. It cannot embed the whole directory of the program. See [`include_str!`](#include_str) for the other restrictions."
+msgstr "`.env`や`.git`のように、名前が`.`で始まるファイルとディレクトリは無視します。プログラムのディレクトリ全体は、埋め込めません。その他の制限については、[`include_str!`](#include_str)を見てください。"
 
 #: src/any.md
 msgid "A variable whose type is `System::Object` or a base class, such as `System::Exception`, can refer to a value of various types. [`downcast`](any.md#downcast) converts it to the actual type."

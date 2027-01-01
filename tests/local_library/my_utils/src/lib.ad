@@ -22,9 +22,9 @@ pub fn common_name() -> string { Common::name() }
 
 pub fn common_text(text: string) -> Text { Text(text) }
 
-pub fn embedded() -> string { include_str!("name.txt").trim() }
+pub fn embedded() -> string { include_str!("../name.txt").trim() }
 
-pub fn assets() -> std::embed::Dir { include_dir!("assets") }
+pub fn assets() -> std::embed::Dir { include_dir!("../assets") }
 
 pub struct Stack<T> {
     items: Vec<T>,

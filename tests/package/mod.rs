@@ -21,7 +21,7 @@ impl Env {
     fn new(test: &str) -> Self {
         let dir = output_dir("package").join(test);
         let _ = fs::remove_dir_all(&dir);
-        for name in ["feed", "home", "app", "il"] {
+        for name in ["feed", "home", "app/src", "il"] {
             fs::create_dir_all(dir.join(name)).unwrap();
         }
         let env = Env { dir };
@@ -198,7 +198,7 @@ fn fetch_and_build() {
     env.write_manifest("\"test.mid\" = \"1.0\" # comment\n");
     let app = env.app();
     fs::write(
-        app.join("main.ad"),
+        app.join("src/main.ad"),
         "use Mid::Greeter;
 #[test]
 fn greeting() { assert_eq!(Greeter::Hello(), \"dep\"); }
@@ -259,7 +259,9 @@ files = [
     env.adelie(&["check"], 0);
     let (stdout, _) = env.adelie(&["run"], 0);
     assert_eq!(stdout, "dep\n");
-    assert!(!app.join("main.licenses.txt").exists());
+    let debug = app.join(".target/debug");
+    assert!(debug.join("Test-Mid.dll").exists());
+    assert!(!debug.join("main.licenses.txt").exists());
     let (stdout, _) = env.adelie(&["test"], 0);
     assert!(stdout.contains("1 passed"), "{stdout}");
 
@@ -400,7 +402,7 @@ fn files_for_each_os() {
     env.write_manifest("\"Test.Os\" = \"1.0.0\"\n");
     let app = env.app();
     fs::write(
-        app.join("main.ad"),
+        app.join("src/main.ad"),
         "use Os::Penguin;
 #[test]
 fn crc() { assert_eq!(Penguin::Check(), 3984772369); }
@@ -445,7 +447,7 @@ fn main() { println!(\"{Penguin::Os()} {Penguin::Check()}\"); }",
 fn native_library_names() {
     let env = Env::new("native_library_names");
     let app = env.app();
-    fs::write(app.join("main.ad"), "fn main() { println!(\"ok\"); }").unwrap();
+    fs::write(app.join("src/main.ad"), "fn main() { println!(\"ok\"); }").unwrap();
     let pack = |id: &str, name: &str, data: &[u8]| {
         let path = format!("runtimes/any/native/{name}");
         env.pack(id, "1.0.0", MIT, &[("lib/net8.0/_._", b""), (&path, data)]);
@@ -459,7 +461,7 @@ fn native_library_names() {
     env.write_manifest(&(a.clone() + &same));
     env.adelie(&["fetch"], 0);
     assert_eq!(env.adelie(&["run"], 0).0, "ok\n");
-    assert_eq!(read(&app.join("a.dll")), "a");
+    assert_eq!(read(&app.join(".target/debug/a.dll")), "a");
 
     for (manifest, name) in [(a + &different, "a.dll"), (program, "main.dll")] {
         env.write_manifest(&manifest);
@@ -485,10 +487,10 @@ fn native_library_names() {
     env.write_manifest(&embedded);
     env.adelie(&["fetch"], 0);
     fs::write(app.join("b.dll"), "b").unwrap();
-    let source = "fn main() { println!(include_str!(\"b.dll\")); }";
-    fs::write(app.join("main.ad"), source).unwrap();
+    let source = "fn main() { println!(include_str!(\"../b.dll\")); }";
+    fs::write(app.join("src/main.ad"), source).unwrap();
     env.check_error(
-        &["run"],
+        &["run", "-o", "./"],
         &["b.dll` would overwrite a file embedded in the program"],
     );
     assert_eq!(read(&app.join("b.dll")), "b");
@@ -506,7 +508,8 @@ fn edited_manifest() {
     env.pack_empty("Test.C", "1.0.0-rc.1", MIT);
     let manifest = || read(&app.join("adelie.toml"));
 
-    // `adelie.toml`がない場合は、新しく作る
+    // `adelie.toml`がない場合は、新しく作る。ソースが`src`にない場合は、そのまま使えるようにする
+    fs::write(app.join("main.ad"), "fn main() {}").unwrap();
     env.check_error(&["update"], &["error[E0902]: `adelie.toml` is not found\n"]);
     let (_, stderr) = env.adelie(&["add", "test.a", "Test.B"], 0);
     assert_eq!(
@@ -519,14 +522,21 @@ fn edited_manifest() {
 "
     );
     let expect = "[dependencies]\n\"Test.A\" = \"1.10.0\"\n\"Test.B\" = \"0.1.0\"\n";
+    let flat = format!("[package]\nmain = \"main.ad\"\n\n{expect}");
+    assert_eq!(manifest(), flat);
+    env.adelie(&["check"], 0);
+    fs::write(app.join("src/main.ad"), "fn main() {}").unwrap();
+    for name in ["adelie.toml", "main.ad"] {
+        fs::remove_file(app.join(name)).unwrap();
+    }
+    env.adelie(&["add", "test.a", "Test.B"], 0);
     assert_eq!(manifest(), expect);
-    fs::write(app.join("main.ad"), "fn main() {}").unwrap();
     env.adelie(&["check"], 0);
 
     // 書いてあるものは変えずに、バージョンだけを変える
     let text = |version: &str| {
         format!(
-            "# x\n[package]\nmain = \"main.ad\"\n\n[dependencies]\n\"Test.B\" = '0.1' # b\n'test.a' = \"{version}\" # a\n"
+            "# x\n[package]\nmain = \"src/main.ad\"\n\n[dependencies]\n\"Test.B\" = '0.1' # b\n'test.a' = \"{version}\" # a\n"
         )
     };
     fs::write(app.join("adelie.toml"), text("1.0")).unwrap();
@@ -572,7 +582,7 @@ fn packages_of_libraries() {
             "[dependencies]\nTwo = { path = \"../two\" }\n\"Test.A\" = \"1.2\"\n",
         ),
         (
-            "one/lib.ad",
+            "one/src/lib.ad",
             "pub fn version() -> string { format!(\"{Test::A::Version()} {Two::version()}\") }",
         ),
         (
@@ -580,10 +590,10 @@ fn packages_of_libraries() {
             "[dependencies]\n\"test.a\" = \"1.0.0\"\n",
         ),
         (
-            "two/lib.ad",
+            "two/src/lib.ad",
             "pub fn version() -> string { Test::A::Version() }",
         ),
-        ("app/main.ad", "fn main() { println!(One::version()); }"),
+        ("app/src/main.ad", "fn main() { println!(One::version()); }"),
     ] {
         let path = env.dir.join(name);
         fs::create_dir_all(path.parent().unwrap()).unwrap();
@@ -602,7 +612,7 @@ fn packages_of_libraries() {
         stderr,
         "  Fetching 'adelie.toml'\n   Fetched Test.A 1.2.0 (MIT)\n"
     );
-    assert_eq!(files(&app), ["adelie.lock", "adelie.toml", "main.ad"]);
+    assert_eq!(files(&app), ["adelie.lock", "adelie.toml", "src"]);
     let (stdout, _) = env.adelie(&["run"], 0);
     assert_eq!(stdout, "1.2.0 1.2.0\n");
 
@@ -773,7 +783,7 @@ fn stale_files() {
     env.pack_empty("Test.A", "1.0.0", MIT);
     env.pack_empty("Test.A", "1.1.0", "");
     let app = env.app();
-    fs::write(app.join("main.ad"), "fn main() {}").unwrap();
+    fs::write(app.join("src/main.ad"), "fn main() {}").unwrap();
     env.write_manifest("\"Test.A\" = \"1.0.0\"\n");
     env.adelie(&["fetch", "-q"], 0);
     env.adelie(&["check", "-q"], 0);
@@ -837,7 +847,7 @@ fn libraries_of_dotnet() {
     );
     env.write_manifest("\"System.Text.Json\" = \"4.0.0\"\n");
     fs::write(
-        env.app().join("main.ad"),
+        env.app().join("src/main.ad"),
         "fn main() { println!(std::json::parse::<Vec<i32>>(\"[1, 2]\").unwrap().iter().sum()); }",
     )
     .unwrap();
@@ -868,7 +878,7 @@ fn libraries_of_dotnet() {
     );
     env.write_manifest("\"Test.User\" = \"1.0.0\"\n");
     let source = "fn main() { println!(User::B::Name()); }";
-    fs::write(env.app().join("main.ad"), source).unwrap();
+    fs::write(env.app().join("src/main.ad"), source).unwrap();
     env.adelie(&["fetch"], 0);
     let (stdout, _) = env.adelie(&["run"], 0);
     assert_eq!(stdout, "new\n");

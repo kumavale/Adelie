@@ -1,6 +1,7 @@
 //! `adelie.toml`の`path`で、このディレクトリの中のライブラリを使うプログラム
 
-use super::{compile_file, copy_dir, expected_stdout, ilasm, output_dir, run, tests_dir};
+use super::{copy_dir, expected_stdout, ilasm, output_dir, run, tests_dir};
+use std::env::consts::EXE_SUFFIX;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
@@ -52,8 +53,10 @@ fn local_library() {
     let dir = output_dir("local_library").join("local_library");
     copy_dir(&tests_dir().join("local_library"), &dir);
     let app = dir.join("app");
-    let source = fs::read_to_string(app.join("main.ad")).unwrap();
-    let stdout = run(&mut compile_file(&app, "main")).replace("\r\n", "\n");
+    let source = fs::read_to_string(app.join("src/main.ad")).unwrap();
+    succeed(&app, &["build"]);
+    let built = app.join(format!(".target/release/main{EXE_SUFFIX}"));
+    let stdout = run(&mut Command::new(built)).replace("\r\n", "\n");
     assert_eq!(stdout, expected_stdout(&source));
 }
 
@@ -65,7 +68,7 @@ fn commands_for_library() {
         &[
             ("adelie.toml", ""),
             (
-                "lib.ad",
+                "src/lib.ad",
                 "pub fn double(x: i32) -> i32 { x * 2 }
 
 #[test]
@@ -74,21 +77,21 @@ fn doubles() { assert_eq!(double(2), 4); }
             ),
             ("unused/lib.ad", "pub fn f() { let x = 1; }"),
             ("other.ad", "fn f() { }"),
-            ("both/lib.ad", ""),
-            ("both/main.ad", "fn main() { println!(\"main\"); }"),
+            ("both/src/lib.ad", ""),
+            ("both/src/main.ad", "fn main() { println!(\"main\"); }"),
             ("both/adelie.toml", ""),
         ],
     );
     succeed(&dir, &["check"]);
-    succeed(&dir, &["check", "lib.ad"]);
+    succeed(&dir, &["check", "src/lib.ad"]);
     succeed(&dir, &["fmt", "--check"]);
     let stdout = succeed(&dir, &["test"]);
     assert!(stdout.contains("test doubles ... ok"), "{stdout}");
-    let message = "error[E0111]: `main` function not found in `lib.ad`
+    let message = "error[E0111]: `main` function not found in `src/lib.ad`
   = help: it is the first file of a library: use `adelie check` or `adelie test` to check it
 ";
     fail(&dir, &["run"], message);
-    fail(&dir, &["build", "lib.ad"], message);
+    fail(&dir, &["build", "src/lib.ad"], message);
     let message = "error[E0210]: the value of the variable `x` is never used";
     fail(&dir, &["check", "unused/lib.ad"], message);
     let message = "error[E0111]: `main` function not found in `other.ad`\n";
@@ -97,8 +100,8 @@ fn doubles() { assert_eq!(double(2), 4); }
     // `main.ad`があれば、それが最初のファイルになる
     assert_eq!(succeed(&dir.join("both"), &["run"]), "main\n");
 
-    succeed(&dir, &["doc", "-o", "doc"]);
-    let index = fs::read_to_string(dir.join("doc/index.md")).unwrap();
+    succeed(&dir, &["doc"]);
+    let index = fs::read_to_string(dir.join(".target/doc/index.md")).unwrap();
     assert!(index.contains("\n# commands_for_library\n"), "{index}");
 }
 
@@ -110,7 +113,7 @@ fn tests_of_libraries() {
         &[
             ("adelie.toml", "[dependencies]\nA = { path = \"a\" }\n"),
             (
-                "main.ad",
+                "src/main.ad",
                 "#[test]\nfn own() { assert_eq!(A::one(), 1); }\nfn main() { }",
             ),
             (
@@ -126,7 +129,8 @@ fn tests_of_libraries() {
     assert!(stdout.contains("test theirs ... FAILED"), "{stdout}");
 }
 
-/// `#[link]`の`.dll`は、それを書いたライブラリのディレクトリから探す
+/// `#[link]`の`.dll`は、それを書いたライブラリの、`adelie.toml`があるディレクトリから探す。
+/// `adelie.toml`がない場合は、`lib.ad`があるディレクトリになる
 #[test]
 fn links_of_libraries() {
     let library = "#[link(name = \"Helper.dll\")]\nextern {}\npub fn name() -> string { Helper::Tool::Name() }";
@@ -138,10 +142,11 @@ fn links_of_libraries() {
                 "[dependencies]\nA = { path = \"../a\" }\nB = { path = \"../b\" }\n",
             ),
             (
-                "app/main.ad",
+                "app/src/main.ad",
                 "fn main() { println!(\"{A::name()} {B::name()}\"); }",
             ),
-            ("a/lib.ad", library),
+            ("a/adelie.toml", ""),
+            ("a/src/lib.ad", library),
             (
                 "b/lib.ad",
                 "#[link(name = \"../a/Helper.dll\")]\nextern {}\npub fn name() -> string { Helper::Tool::Name() }",
@@ -158,18 +163,18 @@ fn links_of_libraries() {
     );
     let app = dir.join("app");
     let message = "error[E0706]: file not found: `Helper.dll`
- --> ../a/lib.ad:2:1
+ --> ../a/src/lib.ad:2:1
 2 | extern {}
   | ^^^^^^^^
-  = help: the path is relative to the directory of `../a/lib.ad`
+  = help: the path is relative to the directory of `../a/adelie.toml`
 ";
     fail(&app, &["check"], message);
     run(Command::new(ilasm())
         .args(["-QUIET", "-NOLOGO", "-DLL", "-OUTPUT=Helper.dll"])
         .arg("Helper.il")
         .current_dir(dir.join("a")));
-    let stdout = run(&mut compile_file(&app, "main"));
-    assert_eq!(stdout.trim_end(), "tool tool");
+    assert_eq!(succeed(&app, &["run"]), "tool tool\n");
+    assert!(app.join(".target/debug/Helper.dll").exists());
 }
 
 /// 例外には、ライブラリの中の場所を表示する
@@ -179,7 +184,10 @@ fn position_in_library() {
         "position_in_library",
         &[
             ("adelie.toml", "[dependencies]\nA = { path = \"a/\" }\n"),
-            ("main.ad", "fn main() { println!(A::first(Vec::new())); }"),
+            (
+                "src/main.ad",
+                "fn main() { println!(A::first(Vec::new())); }",
+            ),
             (
                 "a/lib.ad",
                 "pub fn first(items: Vec<i32>) -> i32 {\n    items[0]\n}",

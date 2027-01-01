@@ -79,6 +79,7 @@ mod tests {
     use super::{FILES, is_windows_only};
     use crate::codegen::item::gen_program;
     use crate::error::Errors;
+    use crate::package::layout::Layout;
     use crate::program::Program;
     use crate::program::namespace::Module;
     use crate::program::resolve::Def;
@@ -148,7 +149,8 @@ mod tests {
         let path = Path::new(env!("CARGO_MANIFEST_DIR")).join(path);
         let source = source::load(path.to_str().unwrap(), &errors).unwrap();
         let std_source = source::load_std(&errors);
-        f(&mut Parser::new(&source, &std_source, Rc::clone(&errors)).gen_ast("main"));
+        let layout = Layout::of_file(&source.file.path);
+        f(&mut Parser::new(&layout, &source, &std_source, Rc::clone(&errors)).gen_ast("main"));
         errors.borrow().display(false);
         assert!(!errors.borrow().any_deny());
     }

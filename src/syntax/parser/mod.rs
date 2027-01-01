@@ -26,6 +26,7 @@ use crate::analysis::unused::NamedVariable;
 use crate::codegen::constant::evaluate_constants;
 use crate::embed::Embedder;
 use crate::error::{Code, Errors, FatalError, Location, expected, expected_token, report_error};
+use crate::package::layout::Layout;
 use crate::package::manifest::is_library_main;
 use crate::package::workspace::Workspace;
 use crate::program::Program;
@@ -38,7 +39,7 @@ use crate::program::object::{Object, ignored_name};
 use crate::program::resolve::named_type::NamedType;
 use crate::program::traits::TraitImpl;
 use crate::program::types::{ArrayLen, RRType, Type, TypeParam};
-use crate::source::{Source, parent_dir};
+use crate::source::Source;
 use crate::standard::STD_MODULE;
 use crate::syntax::ast::{Node, NodeKind, Path};
 use crate::syntax::builder::new_block_node;
@@ -75,7 +76,7 @@ struct DerivedClass<'a> {
 #[derive(Debug)]
 pub struct Parser<'a> {
     source: &'a Source, // 解析中のファイル
-    main: &'a str,      // 解析中のプログラムかライブラリの、最初のファイルのパス
+    layout: &'a Layout, // 解析中のプログラムかライブラリ
     std_source: &'a Source,
     libraries: Option<Libraries<'a>>,
     allows_library: bool, // 最初のファイルが`lib.ad`の場合に、`main`関数がなくてもよいか
@@ -148,8 +149,8 @@ struct ParsedBlock<'a> {
 #[derive(Debug)]
 pub struct Link<'a> {
     pub name: String,
-    /// これを書いたプログラムかライブラリの、最初のファイルのパス
-    main: &'a str,
+    /// これを書いたプログラムかライブラリ
+    layout: &'a Layout,
     pub public_key_token: Option<[u8; 8]>,
     /// `{ .. }`の中が空の場合は、dllに入っている型を使うために書かれている
     is_empty: bool,
@@ -159,7 +160,7 @@ pub struct Link<'a> {
 impl Link<'_> {
     /// `.dll`のパス。.NETのアセンブリの場合は、そのファイルはない
     pub fn path(&self) -> PathBuf {
-        PathBuf::from(format!("{}{}", parent_dir(self.main), self.name))
+        PathBuf::from(format!("{}{}", self.layout.dir(), self.name))
     }
 }
 
@@ -206,10 +207,16 @@ impl<'a> Loop<'a> {
 }
 
 impl<'a> Parser<'a> {
-    pub fn new(source: &'a Source, std_source: &'a Source, errors: Rc<RefCell<Errors>>) -> Self {
+    /// `source`は、`layout`の最初のファイル
+    pub fn new(
+        layout: &'a Layout,
+        source: &'a Source,
+        std_source: &'a Source,
+        errors: Rc<RefCell<Errors>>,
+    ) -> Self {
         Parser {
             source,
-            main: &source.file.path,
+            layout,
             std_source,
             libraries: None,
             allows_library: false,
@@ -249,7 +256,7 @@ impl<'a> Parser<'a> {
             extensions: vec![],
             trait_impls: vec![],
             parsed_block: None,
-            embedder: Embedder::new(&source.file.path),
+            embedder: Embedder::new(layout),
             depth: 0,
             height: 0,
         }
@@ -330,7 +337,7 @@ impl<'a> Parser<'a> {
     /// `name`は、出力するアセンブリの名前
     pub fn gen_ast(&mut self, name: &str) -> Program<'a> {
         let mut program = Program::new(name, Rc::clone(&self.errors));
-        program.is_library = is_library_main(self.main);
+        program.is_library = is_library_main(&self.layout.main);
         program.packages = std::mem::take(&mut self.packages);
         self.current_class.push(program.name.to_string());
         let items = self.parse_items();

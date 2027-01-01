@@ -63,7 +63,7 @@ impl<'a> Parser<'a> {
                     );
                     at.help(&format!(
                         "the path is relative to the directory of `{}`",
-                        link.main
+                        link.layout.landmark()
                     ));
                 }
                 Err(failure) => failure.report(at),
@@ -80,12 +80,12 @@ impl<'a> Parser<'a> {
         let tests = self.tests.take();
         let variable_count = self.variables.len();
         for (library, source) in workspace.libraries.iter().zip(sources) {
-            let outer_embedder = self.embedder.enter(&library.path);
-            let outer_main = std::mem::replace(&mut self.main, &library.path);
+            let outer_embedder = self.embedder.enter(&library.layout);
+            let outer_layout = std::mem::replace(&mut self.layout, &library.layout);
             self.current_mod.push(library.root.clone());
             let items = self.parse_source(source);
             self.current_mod.pop();
-            self.main = outer_main;
+            self.layout = outer_layout;
             self.embedder.leave(outer_embedder);
             self.register_mod(program, &library.root, Visibility::PUBLIC, items, false);
         }
@@ -112,7 +112,7 @@ impl<'a> Parser<'a> {
         let main = &self.source.file.path;
         let libraries = workspace.libraries.iter();
         let libraries =
-            libraries.map(|library| (Some(&library.root), &library.path, &library.names));
+            libraries.map(|library| (Some(&library.root), &library.layout.main, &library.names));
         for (root, main, names) in libraries.chain([(None, main, &workspace.names)]) {
             let scope = root.into_iter().cloned().collect::<Vec<_>>();
             let module = program.find_namespace(&scope);

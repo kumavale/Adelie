@@ -4,7 +4,7 @@ Programs can use the .NET packages of [NuGet](https://www.nuget.org/). To use co
 
 ## Using a package
 
-Run `adelie add` in the directory of the first file. It downloads the latest version of the package.
+Run `adelie add` in the directory of the program. It downloads the latest version of the package.
 
 ```
 $ adelie add Newtonsoft.Json
@@ -13,7 +13,7 @@ $ adelie add Newtonsoft.Json
    Fetched Newtonsoft.Json 13.0.4 (MIT)
 ```
 
-The packages are written in `[dependencies]` of `adelie.toml`, which is created if it does not exist.
+The packages are written in `[dependencies]` of `adelie.toml`, which is created in the current directory if it does not exist.
 
 ```toml
 [dependencies]
@@ -35,7 +35,7 @@ fn main() {
 
 - Only `adelie add`, `adelie update` and `adelie fetch` use the network. The other commands use the downloaded packages, and show an error if `adelie fetch` has to be run again
 - The code in the packages is not executed until the program runs. The commands that some packages contain for the build are ignored
-- Only `adelie.toml` in the same directory as the first file is used. The ones in the parent directories are ignored
+- Only `adelie.toml` in the same directory as the first file is used, or if this directory is `src`, the one directly above it. The others in the parent directories are ignored
 
 ## Versions
 
@@ -66,12 +66,14 @@ Only `.dll`, `.so` and `.dylib` files are copied, so that a package cannot overw
 
 ## Omitting the file
 
-In the directory that contains `adelie.toml`, the first file can be omitted. It is `main.ad`, or `lib.ad` of a [library](libraries.md) if there is no `main.ad`. Another name can be specified with `main`.
+In the directory that contains `adelie.toml`, the first file can be omitted. It is `src/main.ad`, or `src/lib.ad` of a [library](libraries.md) if there is no `src/main.ad`. Another file can be specified with `main`.
 
 ```toml
 [package]
-main = "app.ad"
+main = "src/app.ad"
 ```
+
+For a small program, the source files can also be in the same directory as `adelie.toml`. In this case, write only the name of the file, such as `main = "main.ad"`.
 
 ```
 $ adelie run

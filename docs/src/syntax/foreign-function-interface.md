@@ -19,7 +19,7 @@ public class Greeter
 }
 ```
 
-Set `name` to the path of the dll, relative to the first file (the one with the `main` function). Files on the network cannot be specified, such as `\\server\share`, and symbolic links to the network are not followed. The file must have the same name as the assembly in it, because .NET finds it by this name.
+Set `name` to the path of the dll, relative to the directory of `adelie.toml`, or of the first file (the one with the `main` function) if there is no `adelie.toml`. Files on the network cannot be specified, such as `\\server\share`, and symbolic links to the network are not followed. The file must have the same name as the assembly in it, because .NET finds it by this name.
 
 ```rust,ignore
 #[link(name = "lib/MyLibrary.dll")]

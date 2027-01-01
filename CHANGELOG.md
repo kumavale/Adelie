@@ -19,6 +19,7 @@ The changes that affect programs written in Adelie. Until 1.0.0, a new minor ver
 - `unwrap` and `expect` of `Result` require `Debug` or `Display` for the type of the error ([#266](https://github.com/kumavale/Adelie/pull/266))
 - Dividing an integer by the literal `0` is a compile error. An index of a `Vec` that is out of range throws `IndexOutOfRangeException` instead of `ArgumentOutOfRangeException` ([#300](https://github.com/kumavale/Adelie/pull/300))
 - A program whose first file is named `lib.ad` is a library ([#307](https://github.com/kumavale/Adelie/pull/307))
+- `adelie run` no longer creates files next to the source file. For a program without `adelie.toml`, they are in a directory for temporary files
 - `dyn` is a keyword, so it cannot be used as a name ([#298](https://github.com/kumavale/Adelie/pull/298))
 - Some mistakes that were ignored are errors: a type or a function named `_`, a space between a number and its type as in `1 u8`, anything between the type and `;` in `type Item = i32;` of an `impl`, an operator after a closure with a return type as in `|x| -> i32 { x } + 2`, `+ Send` after brackets as in `(dyn Show) + Send`, generic arguments of a type without generic parameters as in `i32::<i64>::MAX`, and `where` in an `extern` block
 - Every error has a new number, such as `E0603` instead of `E0030` ([#309](https://github.com/kumavale/Adelie/pull/309))
@@ -39,7 +40,7 @@ The changes that affect programs written in Adelie. Until 1.0.0, a new minor ver
   - `std::process::Command`, `std::regex`, `std::path`, more functions in `std::fs` and `std::env`, mathematical functions, and calculations that detect an overflow such as `checked_add` ([#297](https://github.com/kumavale/Adelie/pull/297))
   - `std::any::downcast` ([#308](https://github.com/kumavale/Adelie/pull/308)) and `std::iter::unfold` ([#311](https://github.com/kumavale/Adelie/pull/311))
 - Commands
-  - `adelie new hello` creates a new program in the directory `hello`, and `adelie new --lib` creates a library
+  - `adelie new hello` creates a new program in the directory `hello`, and `adelie new --lib` creates a library. The source files are in `src`, and the files that the compiler creates in `.target`, which `adelie clean` deletes
   - `adelie test` runs the functions with `#[test]`, and `adelie fmt` formats the files ([#300](https://github.com/kumavale/Adelie/pull/300))
   - `adelie add`, `adelie update` and `adelie fetch` for the packages of NuGet, which are written in `adelie.toml` ([#305](https://github.com/kumavale/Adelie/pull/305), [#306](https://github.com/kumavale/Adelie/pull/306))
   - Libraries written in Adelie can be used with `path` in `adelie.toml` ([#307](https://github.com/kumavale/Adelie/pull/307))
