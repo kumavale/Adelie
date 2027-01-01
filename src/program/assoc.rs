@@ -203,7 +203,7 @@ impl<'a> Program<'a> {
     /// `complete_bounds`の後で、`impl`の関数を使う前に、1回だけ呼び出す。分からないものがある場合は`false`を返す
     pub fn resolve_implied_assoc_types(&self) -> bool {
         let mut is_resolved = true;
-        for im in &self.trait_impls {
+        for im in self.trait_impls.iter() {
             let implied = im.assoc.iter().filter(|item| item.is_implied);
             let implied = implied.collect::<Vec<_>>();
             if implied.is_empty() {
@@ -294,9 +294,9 @@ impl<'a> Program<'a> {
         self.extensions
             .iter_mut()
             .for_each(|im| completer.complete_impl(im));
-        self.trait_impls
-            .iter_mut()
-            .for_each(|im| completer.complete_trait_impl(get_mut(im)));
+        self.trait_impls.change(|impls| {
+            (impls.iter_mut()).for_each(|im| completer.complete_trait_impl(get_mut(im)));
+        });
         if let (Some(names), Some(found)) = (&mut self.names, completer.names) {
             let found = found.into_inner();
             names.get_mut().symbols.extend(found.symbols);

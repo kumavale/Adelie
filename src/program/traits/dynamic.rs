@@ -59,7 +59,9 @@ impl<'a> Program<'a> {
             impls.extend(self.dyn_impls(&tr, &of, token));
         }
         // 全ての型に対する`impl`よりも優先する
-        self.trait_impls.splice(0..0, impls);
+        self.trait_impls.change(|all| {
+            all.splice(0..0, impls);
+        });
     }
 
     /// `dyn`の型が、`tr`と、その継承元のトレイトを実装していることを表す`impl`

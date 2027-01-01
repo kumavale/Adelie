@@ -35,6 +35,13 @@ struct Options {
     seconds: f64,
 }
 
+/// 作るプログラムの大きさ
+struct Size {
+    modules: usize,
+    statements: usize,
+    structs: usize,
+}
+
 /// 測るもの
 struct Benchmark {
     name: String,
@@ -94,8 +101,20 @@ fn parse_args() -> Result<Options> {
 fn run(options: &Options) -> Result<()> {
     let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join("bench");
     // 1回だけ動かす場合は、大きくする必要がない
-    let (modules, statements) = if options.is_bench { (15, 200) } else { (2, 2) };
-    let mut benchmarks = benchmarks(&dir, modules, statements)?;
+    let size = if options.is_bench {
+        Size {
+            modules: 15,
+            statements: 200,
+            structs: 100,
+        }
+    } else {
+        Size {
+            modules: 2,
+            statements: 2,
+            structs: 2,
+        }
+    };
+    let mut benchmarks = benchmarks(&dir, &size)?;
     benchmarks.retain(|benchmark| {
         let mut filters = options.filters.iter();
         options.filters.is_empty() || filters.any(|filter| benchmark.name.contains(filter))
@@ -137,12 +156,13 @@ fn run(options: &Options) -> Result<()> {
 }
 
 /// 測るものの一覧。コンパイルの速さは、大きいプログラムを`dir`に作って測る
-fn benchmarks(dir: &Path, modules: usize, statements: usize) -> Result<Vec<Benchmark>> {
+fn benchmarks(dir: &Path, size: &Size) -> Result<Vec<Benchmark>> {
     let file = |path: &str| to_string(&Path::new(ROOT).join("benches").join(path));
     let sources = dir.join("sources");
     let [hello, dotnet, module] = ["programs/hello.ad", "dotnet.ad", "module.ad"].map(file);
-    let modules = create_modules(&sources.join("modules"), &module, modules)?;
-    let function = create_function(&sources.join("function"), statements)?;
+    let modules = create_modules(&sources.join("modules"), &module, size.modules)?;
+    let function = create_function(&sources.join("function"), size.statements)?;
+    let derive = create_derive(&sources.join("derive"), size.structs)?;
     let compiler = |name: &str, args: &[&str], file: &str| Benchmark {
         name: name.to_string(),
         kind: Kind::Compiler(
@@ -157,6 +177,7 @@ fn benchmarks(dir: &Path, modules: usize, statements: usize) -> Result<Vec<Bench
         compiler("check hello", &["check"], &hello),
         compiler("check modules", &["check"], &modules),
         compiler("check long function", &["check"], &function),
+        compiler("check derive", &["check"], &derive),
         compiler("check .NET libraries", &["check"], &dotnet),
         compiler("build IL", &["build", "--emit", "il"], &modules),
         compiler("build exe", &["build"], &modules),
@@ -210,6 +231,30 @@ fn create_function(dir: &Path, count: usize) -> Result<String> {
         &main,
         &format!("fn main() {{\n    let mut sum = 0;\n{statements}    println!(sum);\n}}\n"),
     )?;
+    Ok(to_string(&main))
+}
+
+/// 多くのトレイトを実装した型を、`count`個並べたプログラム
+fn create_derive(dir: &Path, count: usize) -> Result<String> {
+    let structs = (0..count).map(|i| {
+        format!(
+            "#[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord)]
+struct S{i} {{ a: i32, b: i64, c: bool }}
+
+"
+        )
+    });
+    let structs = structs.collect::<String>();
+    let uses = (0..count).map(|i| {
+        format!(
+            "    let s = S{i} {{ a: {i}, b: 1, c: true }};
+    println!(s == s.clone() && s > S{i}::default());
+"
+        )
+    });
+    let uses = uses.collect::<String>();
+    let main = dir.join("main.ad");
+    write(&main, &format!("{structs}fn main() {{\n{uses}}}\n"))?;
     Ok(to_string(&main))
 }
 

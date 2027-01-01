@@ -34,7 +34,13 @@ pub struct NamedType<'a> {
 
 impl<'a> Program<'a> {
     /// 名前で指定した型を、名前が指す型に置き換える
-    pub fn resolve_type(
+    pub fn resolve_type(&self, named_type: &NamedType<'a>) {
+        self.find_named_type(named_type);
+        // `impl`の対象の型のこともある
+        self.trait_impls.forget();
+    }
+
+    fn find_named_type(
         &self,
         NamedType {
             ty,

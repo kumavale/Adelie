@@ -154,7 +154,8 @@ impl Program<'_> {
         visited.push(ty.clone());
         let actual = RRType::new(ty.clone());
         let found = self
-            .impls_of(&of_trait)
+            .impls_for(ty, &of_trait)
+            .into_iter()
             .filter(|im| !im.is_automatic())
             .find_map(|im| Some((im, im.matches(&actual, &of_trait, true)?)));
         if let Some((im, args)) = found {
@@ -260,7 +261,7 @@ impl Program<'_> {
             rest.extend(contents.map(|ty| (ty, is_hidden)));
             let actual = RRType::new(ty.clone());
             // 標準ライブラリの型の`impl Send`は、型引数の他には、参照を持たないことを確認している
-            let is_checked = self.impls_of(&of_trait).any(|im| {
+            let is_checked = self.impls_for(&ty, &of_trait).iter().any(|im| {
                 let is_own = !im.is_automatic() && is_std(&im.scope);
                 is_own && im.matches(&actual, &of_trait, true).is_some()
             });

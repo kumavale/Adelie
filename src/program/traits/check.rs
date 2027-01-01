@@ -32,24 +32,30 @@ impl<'a> Program<'a> {
         if self.errors.borrow().any_deny() {
             return;
         }
-        for (i, im) in self
+        for im in self
             .trait_impls
             .iter()
-            .enumerate()
-            .filter(|(_, im)| is_std(&im.scope) == of_std && !im.is_dyn)
+            .filter(|im| is_std(&im.scope) == of_std && !im.is_dyn)
         {
             let of_trait = im.of_trait.get_type();
+            let self_ty = im.self_ty.get_type();
             let tr = self.find_trait(&of_trait).unwrap();
+            let others = match &self_ty {
+                Type::Param(_) => self.trait_impls.of_trait(&of_trait).collect(),
+                ty => self.trait_impls.of_type(ty, &of_trait),
+            };
+            let mut earlier = others
+                .into_iter()
+                .take_while(|other| !Rc::ptr_eq(other, im));
             let is_conflicting = |other: &&Rc<TraitImpl>| {
-                other.of_trait.get_type().is_same_definition(&of_trait)
-                    && !im.is_automatic()
+                !im.is_automatic()
                     && (!other.is_automatic() || !of_std && self.is_fixed(im))
                     // 全ての型に対する`impl`は、`dyn Shape`には使わない
-                    && !(other.is_dyn && matches!(im.self_ty.get_type(), Type::Param(_)))
+                    && !(other.is_dyn && matches!(self_ty, Type::Param(_)))
                     && other.overlaps(im)
             };
-            if let Some(other) = self.trait_impls[..i].iter().find(is_conflicting) {
-                let (ty, other_ty) = (im.self_ty.get_type(), other.self_ty.get_type());
+            if let Some(other) = earlier.find(is_conflicting) {
+                let (ty, other_ty) = (self_ty, other.self_ty.get_type());
                 let of_trait = self.shown_trait(&ty, &of_trait);
                 let other_trait = self.shown_trait(&other_ty, &other.of_trait.get_type());
                 report_error(
@@ -491,9 +497,8 @@ impl<'a> Program<'a> {
         }
         // 型引数によっては`Copy`を実装しない場合も、同じ値の`drop`を何度も呼び出すことになる
         let copy = StdTrait::Copy.ty();
-        let is_copy = self.trait_impls.iter().any(|im| {
-            im.of_trait.is_type(&copy) && im.self_ty.get_type().is_same_definition(&self_ty)
-        });
+        let impls = self.trait_impls.of_type(&self_ty, &copy);
+        let is_copy = (impls.iter()).any(|im| im.self_ty.get_type().is_same_definition(&self_ty));
         if is_copy || self.is_copy(&self_ty) {
             report_error(
                 at,
