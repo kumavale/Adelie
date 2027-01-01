@@ -46,19 +46,21 @@ The compiler also requires ilasm, the IL assembler of .NET. If it is not install
 
 ```sh
 adelie new hello
-adelie run hello/main.ad
+cd hello
+adelie run
 ```
 
 | Command                        | Description                                                                    |
 | :----------------------------- | :----------------------------------------------------------------------------- |
 | `adelie new hello`             | Create a new program in the directory `hello`, or a library with `--lib`       |
-| `adelie build main.ad`         | Compile the program to a single executable file: `main.exe` (`main` on Linux)  |
-| `adelie run main.ad [ARGS]...` | Compile the program and run it                                                 |
-| `adelie test main.ad [FILTER]` | Run the functions with `#[test]`                                               |
-| `adelie check main.ad`         | Report the errors without writing any files                                    |
+| `adelie build`                 | Compile the program to a single executable file in `.target/release`           |
+| `adelie run`                   | Compile the program and run it                                                 |
+| `adelie test`                  | Run the functions with `#[test]`                                               |
+| `adelie check`                 | Report the errors without writing any files                                    |
 | `adelie explain CODE`          | Show the causes of an error such as `E0101`, and how to fix it                 |
-| `adelie fmt main.ad`           | Format the files                                                               |
-| `adelie doc main.ad`           | Write the docs of the `pub` items in Markdown                                  |
+| `adelie fmt`                   | Format the files                                                               |
+| `adelie doc`                   | Write the docs of the `pub` items in Markdown                                  |
+| `adelie clean`                 | Delete `.target`, which contains the files that the compiler created           |
 | `adelie add PACKAGE`           | Add a package of NuGet to `adelie.toml`, and download it                       |
 | `adelie update [PACKAGE]...`   | Change the packages in `adelie.toml` to the latest versions, and download them |
 | `adelie fetch`                 | Download the packages in `adelie.toml`                                         |
@@ -71,7 +73,7 @@ adelie run hello/main.ad
 | `--color WHEN`        | Color the messages: `auto` (default), `always` or `never`. `auto` respects `NO_COLOR`     |
 | `-q`, `--quiet`       | Do not print the progress                                                                  |
 
-The options must be placed before the file for `adelie run`, as the arguments after the file are passed to the program.
+A program can also be a single file without `adelie.toml`, such as `adelie run main.ad`. With `adelie run`, write the options before the file, and `--` before the arguments of the program if there is no file, such as `adelie run -- a b`.
 
 The executable file contains everything except the .NET runtime and [your own `.dll`](https://kumavale.github.io/Adelie/syntax/foreign-function-interface.html). It runs on computers with the .NET runtime and the same OS and CPU architecture.
 Programs using Windows Forms or `std::webview` run only on Windows, and their executable files do not open a console window.
@@ -79,7 +81,7 @@ Programs using Windows Forms or `std::webview` run only on Windows, and their ex
 ### Development
 
 ```sh
-cargo run -- run examples/fizzbuzz/main.ad
+cargo run -- run examples/fizzbuzz/src/main.ad
 cargo test
 ```
 

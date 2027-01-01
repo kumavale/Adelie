@@ -25,9 +25,10 @@ The [`examples`](https://github.com/kumavale/Adelie/tree/main/examples) director
 | `counter`     | [A counter with Windows Forms](windows-forms-application.md)                                                         |
 | `todo`        | [A to-do list whose window is written in HTML](webview-application.md)                                               |
 
-Run them in the repository as follows.
+Run them in their directories as follows.
 
 ```
-$ adelie run examples/benchmark/main.ad
+$ cd examples/benchmark
+$ adelie run
 ```
 

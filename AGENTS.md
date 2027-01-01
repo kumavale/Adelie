@@ -16,11 +16,11 @@ cargo test --test e2e for_loop
 cargo test --test compile_error closure
 
 # Compile and run a program, or output only the IL to see what is generated
-cargo run -- run examples/fizzbuzz/main.ad
-cargo run -- build --emit il --output target/ examples/fizzbuzz/main.ad
+cargo run -- run examples/fizzbuzz/src/main.ad
+cargo run -- build --emit il --output target/ examples/fizzbuzz/src/main.ad
 
 # Format the files written in Adelie
-cargo run -- fmt library/std/mod.ad examples/fizzbuzz/main.ad
+cargo run -- fmt library/std/mod.ad examples/fizzbuzz/src/main.ad
 ```
 
 - Before every commit, run `cargo fmt`, and make sure that clippy and all of the tests pass. Use the default settings of rustfmt. Format the `.ad` files and the code in the docs with `adelie fmt`, which is checked by `tests/fmt.rs`.

@@ -1,6 +1,6 @@
 // Shows the words that are used most often in a file
 //
-// adelie run word_count/main.ad -- README.md
+// adelie run -- ../README.md
 
 use std::collections::HashMap;
 use std::env;

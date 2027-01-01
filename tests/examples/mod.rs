@@ -1,8 +1,8 @@
 //! `examples`のプログラム。計算の内容は、それぞれのプログラムの中の`#[test]`で確認する
 
 use super::{
-    WINDOWS_DESKTOP, compile, compile_file, contains, copy_dir, executable, file_contains,
-    output_dir, subsystem, tests_dir,
+    WINDOWS_DESKTOP, compile, contains, copy_dir, executable, file_contains, output_dir, run,
+    subsystem, tests_dir,
 };
 use std::fs::{self, File};
 use std::io::{BufRead, BufReader, Read, Write};
@@ -21,12 +21,18 @@ impl Example {
     fn compile(name: &str) -> Example {
         let dir = output_dir(&format!("example_{name}"));
         copy_dir(&tests_dir().join("../examples").join(name), &dir);
-        compile_file(&dir, "main");
+        run(Command::new(env!("CARGO_BIN_EXE_adelie"))
+            .arg("build")
+            .current_dir(&dir));
         Example { dir }
     }
 
+    fn executable(&self) -> PathBuf {
+        executable(&self.dir.join(".target/release"), "main")
+    }
+
     fn command(&self, args: &[&str]) -> Command {
-        let mut command = Command::new(executable(&self.dir, "main"));
+        let mut command = Command::new(self.executable());
         command.current_dir(&self.dir).args(args);
         command
     }
@@ -281,9 +287,9 @@ fn http_server() {
     let results = [
         get("/"),
         get("/style.css"),
-        get("/../main.ad"),
-        get("/..\\main.ad"),
-        get("/%2e%2e/main.ad"),
+        get("/../adelie.toml"),
+        get("/..\\adelie.toml"),
+        get("/%2e%2e/adelie.toml"),
         request(&format!("POST / HTTP/1.1\r\nHost: {address}\r\n\r\n")),
         // 名前が`127.0.0.1`を指す、他のウェブサイトからの要求
         request("GET / HTTP/1.1\r\nHost: example.com\r\n\r\n"),
@@ -302,7 +308,7 @@ fn http_server() {
 #[test]
 #[cfg_attr(not(windows), ignore = "Windows Forms is only available on Windows")]
 fn counter() {
-    let counter = executable(&Example::compile("counter").dir, "main");
+    let counter = Example::compile("counter").executable();
     // 起動した時に、コンソールを開かない
     assert_eq!(subsystem(&counter), 2);
     compile("console", "fn main() {}");

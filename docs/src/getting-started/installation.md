@@ -55,5 +55,5 @@ You can also run the compiler in the repository without installing it.
 ```
 $ git clone https://github.com/kumavale/Adelie
 $ cd Adelie
-$ cargo run -- run examples/fizzbuzz/main.ad
+$ cargo run -- run examples/fizzbuzz/src/main.ad
 ```

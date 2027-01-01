@@ -1042,7 +1042,7 @@ fn test_example() {
         ("maze", 1),
         ("word_count", 1),
     ] {
-        let results = test_results(&examples.join(name), &["main.ad"], 0);
+        let results = test_results(&examples.join(name), &[], 0);
         let expect = format!("\n{count} passed; 0 failed\n");
         assert!(results.ends_with(&expect), "{results}");
     }

@@ -441,13 +441,13 @@ msgid ""
 "```\n"
 "$ git clone https://github.com/kumavale/Adelie\n"
 "$ cd Adelie\n"
-"$ cargo run -- run examples/fizzbuzz/main.ad\n"
+"$ cargo run -- run examples/fizzbuzz/src/main.ad\n"
 "```"
 msgstr ""
 "```\n"
 "$ git clone https://github.com/kumavale/Adelie\n"
 "$ cd Adelie\n"
-"$ cargo run -- run examples/fizzbuzz/main.ad\n"
+"$ cargo run -- run examples/fizzbuzz/src/main.ad\n"
 "```"
 
 #: src/getting-started/compile-and-run.md
@@ -8764,8 +8764,8 @@ msgid "[A to-do list whose window is written in HTML](webview-application.md)"
 msgstr "[HTMLでウィンドウを作った、やることリスト](webview-application.md)"
 
 #: src/sample/sample.md
-msgid "Run them in the repository as follows."
-msgstr "リポジトリの中で、次のように実行します。"
+msgid "Run them in their directories as follows."
+msgstr "それぞれのディレクトリの中で、次のように実行します。"
 
 #: src/sample/hello-world.md
 msgid ""

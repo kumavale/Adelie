@@ -7,11 +7,13 @@
 This is a to-do list whose window is written in HTML, CSS and JavaScript with [`std::webview`](../std/webview.html). It runs only on Windows. The files are in [examples/todo](https://github.com/kumavale/Adelie/tree/main/examples/todo).
 
 ```
-main.ad
-ui/
-    index.html
-    main.js
-    style.css
+adelie.toml
+src/
+    main.ad
+    ui/
+        index.html
+        main.js
+        style.css
 ```
 
 `main.ad` has the list, and the commands that change it.

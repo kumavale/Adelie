@@ -158,7 +158,7 @@ mod tests {
     /// 普段は使ったものだけを調べるので、ここで全体を調べる
     #[test]
     fn compiles() {
-        check("examples/fizzbuzz/main.ad", |program| {
+        check("examples/fizzbuzz/src/main.ad", |program| {
             remove_unavailable(program);
             program.check_imports_of(&program.std_module());
             reach_all(program, &program.std_module());
@@ -175,7 +175,7 @@ mod tests {
     #[test]
     fn common_programs_read_few_assemblies() {
         for name in ["fizzbuzz", "calculator", "word_count"] {
-            check(&format!("examples/{name}/main.ad"), |program| {
+            check(&format!("examples/{name}/src/main.ad"), |program| {
                 gen_program(program);
                 let library = program.loaded_library().unwrap();
                 assert!(!library.assemblies().is_all_read(), "{name}");

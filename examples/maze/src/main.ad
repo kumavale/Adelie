@@ -1,6 +1,6 @@
 // Creates a random maze, and shows the shortest path from the top left to the bottom right
 //
-// adelie run maze/main.ad -- 12
+// adelie run -- 12
 // The same number always creates the same maze
 
 use std::collections::{HashMap, VecDeque};

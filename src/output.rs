@@ -284,12 +284,16 @@ mod tests {
             assert_eq!(dir.parent().unwrap(), cache_root().unwrap());
             dir.file_name().unwrap().to_str().unwrap().to_string()
         };
-        let main = name("examples/fizzbuzz/main.ad");
+        let main = name("examples/fizzbuzz/src/main.ad");
         let (stem, hash) = main.split_once('-').unwrap();
         assert!(stem == "main" && hash.len() == 16, "{main}");
         // 書き方が違っていても、同じファイルなら同じ場所になる
-        assert_eq!(name("./examples/life/../fizzbuzz/main.ad"), main);
-        for other in ["main.ad", "examples/life/main.ad", "examples/fizzbuzz/main"] {
+        assert_eq!(name("./examples/life/../fizzbuzz/src/main.ad"), main);
+        for other in [
+            "main.ad",
+            "examples/life/src/main.ad",
+            "examples/fizzbuzz/src/main",
+        ] {
             assert_ne!(name(other), main);
         }
         // ファイルやディレクトリがなくてもよい
