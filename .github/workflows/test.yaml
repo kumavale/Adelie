@@ -93,6 +93,7 @@ jobs:
       - name: Unit tests
         run: cargo test --locked --bins
 
-      # These start the compiler thousands of times
+      # These start the compiler thousands of times. The benchmarks are only run once to check that they
+      # succeed
       - name: Integration tests
-        run: cargo test --locked --profile ci --test "*"
+        run: cargo test --locked --profile ci --test "*" --bench "*"

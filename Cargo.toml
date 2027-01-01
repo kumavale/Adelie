@@ -19,4 +19,17 @@ incremental = false
 lto = "off"
 opt-level = 1
 
+[[bin]]
+name = "adelie"
+path = "src/main.rs"
+# `cargo bench`の引数は、`benches`だけに渡す
+bench = false
+
+# 速さを測る。使い方は`benches/README.md`に書いてある
+[[bench]]
+name = "bench"
+harness = false
+# `cargo test`では、それぞれを1回だけ動かす
+test = true
+
 [dependencies]

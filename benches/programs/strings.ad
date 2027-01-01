@@ -1,0 +1,28 @@
+// 文字列の書式、分割、変換と、文字の処理
+
+fn main() {
+    let mut lines = Vec::new();
+    for i in 0..<150000 {
+        lines.push(format!("{i},item{},{:.2}", i % 100, i as f64 / 7.0));
+    }
+    let text = lines.join("\n");
+
+    let mut sum = 0i64;
+    let mut names = 0;
+    for line in text.lines() {
+        let [id, name, _] = line.split(",") else { panic!("{line}") };
+        sum += id.parse::<i64>().unwrap();
+        if name.starts_with("item7") {
+            names += 1;
+        }
+    }
+    assert_eq!((sum, names), (11249925000, 16500));
+
+    let mut digits = 0;
+    for c in text.chars() {
+        if c.is_numeric() {
+            digits += 1;
+        }
+    }
+    assert_eq!(digits, 2046120);
+}

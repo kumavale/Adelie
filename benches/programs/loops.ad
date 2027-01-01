@@ -1,0 +1,45 @@
+// ループと、整数と小数の計算と、関数の呼び出し
+
+fn main() {
+    let (mut longest, mut most_steps) = (0, 0);
+    for n in 1..<300000 {
+        let steps = collatz(n);
+        if steps > most_steps {
+            (longest, most_steps) = (n, steps);
+        }
+    }
+    assert_eq!((longest, most_steps), (230631, 443));
+
+    let mut inside = 0;
+    for y in 0..<200 {
+        for x in 0..<300 {
+            if is_inside(x as f64 / 100.0 - 2.0, y as f64 / 100.0 - 1.0) {
+                inside += 1;
+            }
+        }
+    }
+    assert_eq!(inside, 15138);
+}
+
+/// 1になるまでの回数
+fn collatz(n: i32) -> i32 {
+    let mut n = n as i64;
+    let mut steps = 1;
+    while n != 1 {
+        n = if n % 2 == 0 { n / 2 } else { n * 3 + 1 };
+        steps += 1;
+    }
+    steps
+}
+
+/// マンデルブロ集合に含まれるか
+fn is_inside(re: f64, im: f64) -> bool {
+    let (mut x, mut y) = (0.0, 0.0);
+    for _ in 0..<1000 {
+        if x * x + y * y > 4.0 {
+            return false;
+        }
+        (x, y) = (x * x - y * y + re, 2.0 * x * y + im);
+    }
+    true
+}

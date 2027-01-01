@@ -1,0 +1,18 @@
+// イテレーターとクロージャー
+
+fn main() {
+    let mut sum = 0i64;
+    for offset in 0..<30 {
+        sum += (0..<200000).filter(|n| *n % 3 == 0).map(|n| (n + offset) as i64 * 2).sum();
+    }
+    assert_eq!(sum, 400056000270);
+
+    let numbers = (0..<1000000).map(|n| n * 7 % 1000).collect();
+    for size in 2..<8 {
+        let max = numbers.chunks(size).map(|chunk| chunk.iter().sum()).max();
+        assert!(max.unwrap() > 900 * size);
+    }
+
+    let pairs = numbers.iter().enumerate().zip(numbers.iter().skip(1)).filter(|((_, a), b)| a < b);
+    assert_eq!(pairs.count(), 993000);
+}
