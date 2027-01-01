@@ -11,6 +11,7 @@ use crate::codegen::check::{
 };
 use crate::codegen::downcast::{downcast_type, push_il_downcast_target};
 use crate::codegen::drops::Operands;
+use crate::codegen::dyn_trait::find_slot;
 use crate::codegen::inst::{IlMethod, Inst};
 use crate::codegen::literal::{gen_il_box, gen_il_vec};
 use crate::codegen::operator::box_content;
@@ -295,8 +296,21 @@ pub fn push_il_constructor(at: Location, p: &Program, ty: &Type, name: &str) -> 
 /// スタックにある引数で、トレイトの関数を呼び出す。戻り値の型を返す
 pub fn push_il_trait_fn(at: Location, p: &Program, mut callee: Callee) -> Result<RRType> {
     check_callee(at, p, &mut callee)?;
-    push_il_static(p, Inst::Call, &callee);
+    match find_slot(p, &callee).filter(|_| callee.params.is_empty()) {
+        Some(slot) => {
+            push_il_slot_receiver(p, &callee);
+            p.push_il(Inst::Callvirt(slot));
+        }
+        None => push_il_static(p, Inst::Call, &callee),
+    }
     Ok(callee.result_type())
+}
+
+/// `find_slot`のメソッドを呼び出すために、スタックにある`self`を、`dyn`の値にする
+fn push_il_slot_receiver(p: &Program, callee: &Callee) {
+    if callee.self_value.is_none() {
+        p.push_il(Inst::Ldobj(callee.trait_args()[0].to_ilstr()));
+    }
 }
 
 /// トレイトの関数`callee`が受け取る、`self_ty`型の`self`の、ILでの型。受け取らない場合は空になる
@@ -425,7 +439,10 @@ fn gen_il_value_method(
     check_callee(p.at(token), p, &mut callee)?;
     gen_il_args(token, p, &callee, args, 1)?;
     operands.finish(p);
-    push_il_static(p, Inst::Call, &callee);
+    match find_slot(p, &callee) {
+        Some(slot) => p.push_il(Inst::Callvirt(slot)),
+        None => push_il_static(p, Inst::Call, &callee),
+    }
     Ok(gen_il_result(p, &callee, callee.returns_value()))
 }
 
@@ -444,8 +461,14 @@ pub(super) fn gen_il_method(
         check_explicit_drop(p, token, &callee)?;
         gen_il_reference(expr, p)?;
         check_callee(p.at(token), p, &mut callee)?;
-        gen_il_args(token, p, &callee, args, 1)?;
-        push_il_static(p, Inst::Call, &callee);
+        if let Some(slot) = find_slot(p, &callee) {
+            push_il_slot_receiver(p, &callee);
+            gen_il_args(token, p, &callee, args, 1)?;
+            p.push_il(Inst::Callvirt(slot));
+        } else {
+            gen_il_args(token, p, &callee, args, 1)?;
+            push_il_static(p, Inst::Call, &callee);
+        }
         return Ok(gen_il_result(p, &callee, callee.returns_value()));
     }
     let mut parent_ty = gen_il_receiver(expr, p)?;

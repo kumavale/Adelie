@@ -2,7 +2,8 @@
 //!
 //! `dyn Shape`は、抽象クラスになる。値を入れる時は、値の型ごとに、それを継承した、値を持つクラスのインスタンスを作る。
 //! どちらのクラスも、`Shape`と、その継承元のトレイトの関数ごとに、入れた値の関数を呼び出すメソッドを持つ。
-//! `impl Shape for dyn Shape`を表す構造体の関数は、このメソッドを呼び出す。
+//! `impl Shape for dyn Shape`を表す構造体の関数は、このメソッドを呼び出す。`dyn Shape`の値であることが分かっている場合は、
+//! 構造体を通さずに、直接呼び出す。.NETは、参照型の`Self`に対する静的な仮想メソッドを、すぐには見つけられない
 //!
 //! `&dyn Shape`は、他の参照と同じように、値のコピーを`dyn Shape`にして、`ref`に入れたものになる
 
@@ -14,6 +15,7 @@ use crate::codegen::reference::{push_il_deref, push_il_new_ref};
 use crate::codegen::trait_item::{gen_trait_fn, il_rettype, il_trait_method, overriding};
 use crate::error::{Code, Location, Result, report_error};
 use crate::program::Program;
+use crate::program::callee::Callee;
 use crate::program::function::Function;
 use crate::program::il_types::{il_class_name, il_type_args};
 use crate::program::traits::{
@@ -69,6 +71,34 @@ fn slot_method(of: &Rc<DynTrait>, name: String, func: &Function, args: &[RRType]
         type_args: String::new(),
         params: slot_params(func, args),
     }
+}
+
+/// トレイトの関数`callee`を`dyn`の値で呼び出す場合は、その値のメソッド
+pub(super) fn find_slot(p: &Program, callee: &Callee) -> Option<IlMethod> {
+    let of_trait = callee.of_trait.as_ref()?;
+    let Type::Dyn(of) = callee.trait_args().first()?.get_type() else {
+        return None;
+    };
+    let func = (p.find_trait(of_trait)?.find_fn(&callee.name)).filter(|func| !func.is_final)?;
+    let of_trait = callee.actual_trait()?;
+    let index = (p.dyn_slots(&of).iter()).position(|(_, ty)| *ty == of_trait)?;
+    // メソッドは、`dyn`のクラスの型引数で指定する
+    let declared = Rc::new(DynTrait {
+        args: interface_args(of.args.len()),
+        ..(*of).clone()
+    });
+    let slot = &p.dyn_slots(&declared)[index];
+    let args = trait_args(
+        &declared,
+        &RRType::new(Type::Dyn(Rc::clone(&declared))),
+        slot,
+    );
+    Some(slot_method(
+        &of,
+        slot_name(&slot.0, &func, index),
+        &func,
+        &args,
+    ))
 }
 
 /// インスタンスのメソッド
