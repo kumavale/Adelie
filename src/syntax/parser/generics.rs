@@ -1,17 +1,4 @@
 //! 型引数の宣言
-//!
-//! ```text
-//! GenericParams :
-//!     `<` ( GenericParam ( `,` GenericParam ) * `,` ? ) ? `>`
-//! GenericParam :
-//!     IDENTIFIER ( `:` Bounds ) ?
-//! Bounds :
-//!     TraitBound ( `+` TraitBound ) *
-//! TraitBound :
-//!     SimplePath ( `<` ( Type `,` ) * ( IDENTIFIER `=` Type `,` ) * `>` ) ?
-//! WhereClause :
-//!     `where` ( Type `:` Bounds ( `,` Type `:` Bounds ) * `,` ? ) ?
-//! ```
 
 use crate::error::{Code, Location, expected_token, report_error};
 use crate::program::assoc::AssocItem;
@@ -265,6 +252,13 @@ impl<'a> Parser<'a> {
         let mut bounds = vec![];
         if !self.eat_keyword(Keyword::Where) {
             return bounds;
+        }
+        if self.is_foreign {
+            report_error(
+                self.prev(),
+                Code::InvalidExtern,
+                "`where` is not allowed in `extern` blocks",
+            );
         }
         while !matches!(
             self.token_kind(),

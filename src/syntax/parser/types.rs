@@ -1,33 +1,4 @@
 //! 型と、名前のパス
-//!
-//! ```text
-//! SimplePath :
-//!     ( `crate` | `self` | `super` | IDENTIFIER ) ( `::` ( `super` | IDENTIFIER ) ) *
-//! GenericArgs :
-//!     `<` Type ( `,` Type ) * `,` ? `>`
-//! Type :
-//!     TypeNoBounds
-//!   | ( FunctionType | DynType ) `+` `Send`
-//! TypeNoBounds :
-//!     TYPES
-//!   | ReferenceType
-//!   | FunctionType
-//!   | DynType
-//!   | ArrayType
-//!   | TupleType
-//! TupleType :
-//!     `(` ( Type ( `,` Type ) * `,` ? ) ? `)`
-//! ArrayType :
-//!     `[` Type `;` INTEGER_LITERAL `]`
-//! ReferenceType :
-//!     `&` TypeNoBounds
-//! FunctionType :
-//!     `fn` `(` ( FunctionTypeParam ( `,` FunctionTypeParam ) * `,` ? ) ? `)` FunctionReturnType ?
-//! DynType :
-//!     `dyn` SimplePath TraitArguments ?
-//! FunctionTypeParam :
-//!     ( IDENTIFIER `:` ) ? Type
-//! ```
 
 use crate::error::{Code, Location, expected, expected_comma_or, report_error};
 use crate::program::assoc::{AssocItem, AssocType, assoc_name};
@@ -54,8 +25,9 @@ impl<'a> Parser<'a> {
     /// `fn() + Send`も書ける場所の型
     pub(super) fn any_type(&mut self) -> Option<RRType> {
         let begin = self.idx;
+        let is_enclosed = self.check(TokenKind::OpenDelim(Delimiter::Parenthesis));
         let ty = self.type_no_bounds()?;
-        if !self.check(TokenKind::Plus) {
+        if is_enclosed || !self.check(TokenKind::Plus) {
             return Some(ty);
         }
         let (kind, inner) = match ty.get_type() {
@@ -175,8 +147,7 @@ impl<'a> Parser<'a> {
             self.parse_fn_type()
         } else if self.eat_keyword(Keyword::Dyn) {
             self.parse_dyn_type()
-        } else if matches!(self.token_kind(), TokenKind::Identifier(name) if name == "_") {
-            self.bump();
+        } else if self.eat(TokenKind::Underscore) {
             if !self.allow_placeholder {
                 report_error(
                     self.prev(),
@@ -196,11 +167,7 @@ impl<'a> Parser<'a> {
                     .cloned()
             {
                 if !self.parse_type_arguments()?.is_empty() {
-                    report_error(
-                        self.at(begin..self.idx),
-                        Code::WrongGenericArgCount,
-                        &format!("`{name}` takes no generic arguments"),
-                    );
+                    self.report_generic_args(name, begin);
                 }
                 return Some(RRType::new(Type::Param(param)));
             }
@@ -217,7 +184,11 @@ impl<'a> Parser<'a> {
                         "use another generic parameter, such as `T` of `{param}: Trait<{name} = T>`"
                     ));
                 }
-                return Some(self.assoc_type(param, name, begin));
+                let ty = self.assoc_type(param, name, begin);
+                if !self.parse_type_arguments()?.is_empty() {
+                    self.report_generic_args(&format!("{param}::{name}"), begin);
+                }
+                return Some(ty);
             }
             let args = self.parse_type_arguments()?;
             Some(self.named_type(path, args, false, &self.tokens[begin..self.idx]))
@@ -233,6 +204,7 @@ impl<'a> Parser<'a> {
             self.token_kind(),
             TokenKind::OpenDelim(Delimiter::Parenthesis | Delimiter::Bracket)
                 | TokenKind::And
+                | TokenKind::AndAnd
                 | TokenKind::Keyword(Keyword::Fn)
         )
     }
@@ -291,8 +263,7 @@ impl<'a> Parser<'a> {
             return Some(self.slice_type(reference, ty, begin));
         }
         self.expect(TokenKind::Semi);
-        let is_any = is_std(&self.current_mod)
-            && matches!(self.token_kind(), TokenKind::Identifier(name) if name == "_");
+        let is_any = is_std(&self.current_mod) && self.check(TokenKind::Underscore);
         let len = if is_any {
             self.bump();
             self.expect(TokenKind::CloseDelim(Delimiter::Bracket));
@@ -352,6 +323,15 @@ impl<'a> Parser<'a> {
         }
         let ty = RRType::new(Type::Vec(ty));
         reference.map_or(ty.clone(), |kind| RRType::new(Type::Ptr(kind, ty)))
+    }
+
+    /// 型引数を持たない型に、型引数を書いたことを報告する。`begin`は、型の位置
+    fn report_generic_args(&self, name: &str, begin: usize) {
+        report_error(
+            self.at(begin..self.idx),
+            Code::WrongGenericArgCount,
+            &format!("`{name}` takes no generic arguments"),
+        );
     }
 
     /// 型引数`param`の、`name`という名前の関連型。`begin`は、`param`の位置
@@ -570,9 +550,28 @@ impl<'a> Parser<'a> {
 
     /// パスの続き。`path`は、既に読んだ部分。式の中では、`::`の後ろに型引数を書ける
     pub(super) fn parse_path_rest(&mut self, mut path: Path, is_expr: bool) -> Path {
+        // `Self`は、型引数も表す
+        if is_expr
+            && path.generics_from_end(0).is_some()
+            && self.check(TokenKind::PathSep)
+            && self.tokens[self.idx + 1].kind == TokenKind::Lt
+        {
+            let begin = self.idx - 1;
+            self.bump();
+            self.parse_inferred_type_arguments();
+            self.report_generic_args("Self", begin);
+        }
         while self.eat(TokenKind::PathSep) {
             if is_expr && self.check(TokenKind::Lt) && path.generics_from_end(0).is_none() {
+                let begin = self.idx - 2;
                 let args = self.parse_inferred_type_arguments();
+                // `i32`のような型と、関数の型引数
+                if let [name] = &path.segments[..]
+                    && (path.base.is_some()
+                        || self.type_params.iter().any(|param| param.name == *name))
+                {
+                    self.report_generic_args(name, begin);
+                }
                 path.generics.push((path.segments.len() - 1, args));
                 continue;
             }

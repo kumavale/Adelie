@@ -1041,7 +1041,7 @@ impl fmt::Display for Type {
                 write!(f, "{name}")?;
                 fmt_type_args(args, f)
             }
-            Type::RRIdent(n) => write!(f, "RRIdent<{}>", n),
+            Type::RRIdent(n) => write!(f, "{}", n),
         }
     }
 }

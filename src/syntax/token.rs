@@ -81,6 +81,8 @@ pub enum TokenKind {
 
     Keyword(Keyword),
     Identifier(String), // [a-zA-Z_][0-9a-zA-Z_]*
+    /// `_`。名前としては使えない
+    Underscore,
     /// ループの名前。`'`は含まない
     Label(String),
     Literal(LiteralKind),
@@ -237,6 +239,7 @@ impl fmt::Display for TokenKind {
 
             TokenKind::Keyword(kw) => write!(f, "{}", kw),
             TokenKind::Identifier(id) => write!(f, "{}", id),
+            TokenKind::Underscore => write!(f, "_"),
             TokenKind::Label(name) => write!(f, "'{}", name),
             TokenKind::Literal(li) => write!(f, "{}", li),
             TokenKind::Type(ty) => write!(f, "{}", ty),

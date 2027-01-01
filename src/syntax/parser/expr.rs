@@ -1,121 +1,4 @@
 //! 式
-//!
-//! ```text
-//! Expression :
-//!     ExpressionWithoutBlock
-//!   | ExpressionWithBlock
-//! ExpressionWithoutBlock :
-//!     LiteralExpression
-//!   | PathExpression
-//!   | OperatorExpression
-//!   | GroupedExpression
-//!   | ArrayExpression
-//!   | TupleExpression
-//!   | StructExpression
-//!   | CallExpression
-//!   | MacroCall
-//!   | ArrayRefExpression
-//!   | FieldExpression
-//!   | ReturnExpression
-//!   | LambdaExpression
-//! LiteralExpression :
-//!     CHAR_LITERAL
-//!   | STRING_LITERAL
-//!   | INTEGER_LITERAL
-//!   | BOOLEAN_LITERAL
-//! OperatorExpression :
-//!     BorrowExpression
-//!   | DereferenceExpression
-//!   | NegationExpression
-//!   | TryExpression
-//!   | RangeExpression
-//!   | ArithmeticOrLogicalExpression
-//!   | ComparisonExpression
-//!   | LazyBooleanExpression
-//!   | TypeCastExpression
-//!   | AssignmentExpression
-//!   | CompoundAssignmentExpression
-//! GroupedExpression :
-//!     `(` Expression `)`
-//! TupleExpression :
-//!     `(` ( Expression `,` ) + Expression ? `)`
-//! ArrayExpression :
-//!     `[` ( Expression ( `,` Expression ) * `,` ? ) ? `]`
-//!   | `[` Expression `;` INTEGER_LITERAL `]`
-//! StructExpression :
-//!     PathExpression ( `(` CallParams ? `)` ) ? `{` StructExprFields ? `}`
-//! StructExprFields :
-//!     StructExprField ( `,` StructExprField ) * ( `,` StructBase | `,` ? )
-//!   | StructBase
-//! StructBase :
-//!     `..` Expression
-//! StructExprField :
-//!     IDENTIFIER ( `:` Expression ) ?
-//! PathExpression :
-//!     ( `crate` | `self` | `super` | `Self` | IDENTIFIER ) ( `::` ( `super` | IDENTIFIER | GenericArgs ) ) *
-//! CallExpression :
-//!     Expression ( `.` IDENTIFIER ( `::` GenericArgs ) ? ) ? `(` CallParams ? `)`
-//! CallParams :
-//!     Expression ( `,` Expression ) * `,` ?
-//! MacroCall :
-//!     IDENTIFIER `!` `(` CallParams ? `)`
-//! FieldExpression :
-//!     Expression `.` ( IDENTIFIER | TUPLE_INDEX )
-//! ArrayRefExpression :
-//!     Expression `[` Expression `]`
-//! TryExpression :
-//!     Expression `?`
-//! RangeExpression :
-//!     Expression ( `..<` | `..<=` ) Expression
-//! BorrowExpression :
-//!     ( `&` | `&&` ) Expression
-//! DereferenceExpression :
-//!     `*` Expression
-//! NegationExpression :
-//!     `-` Expression
-//!   | `!` Expression
-//! ArithmeticOrLogicalExpression :
-//!     Expression `+` Expression
-//!   | Expression `-` Expression
-//!   | Expression `*` Expression
-//!   | Expression `/` Expression
-//!   | Expression `%` Expression
-//!   | Expression `&` Expression
-//!   | Expression `|` Expression
-//!   | Expression `^` Expression
-//!   | Expression `<<` Expression
-//!   | Expression `>>` Expression
-//! ComparisonExpression :
-//!     Expression `==` Expression
-//!   | Expression `!=` Expression
-//!   | Expression `>` Expression
-//!   | Expression `<` Expression
-//!   | Expression `>=` Expression
-//!   | Expression `<=` Expression
-//! LazyBooleanExpression :
-//!     Expression `||` Expression
-//!   | Expression `&&` Expression
-//! TypeCastExpression :
-//!     Expression `as` TypeNoBounds
-//! ```
-//!
-//! 演算子の優先順位は、低い順に次のようになる。`=`と`+=`などは右から、比較と`+`などは左から順に結び付く
-//!
-//! 1. `=` `+=` `-=` `*=` `/=` `%=` `&=` `|=` `^=` `<<=` `>>=`
-//! 2. `..<` `..<=`
-//! 3. `||`
-//! 4. `&&`
-//! 5. `==` `!=`
-//! 6. `<` `<=` `>` `>=`
-//! 7. `|`
-//! 8. `^`
-//! 9. `&`
-//! 10. `<<` `>>`
-//! 11. `+` `-`
-//! 12. `*` `/` `%`
-//! 13. `as`
-//! 14. 前に付ける`-` `!` `&` `*`
-//! 15. 後ろに付ける`?` `.` `( )` `[ ]`
 
 use crate::embed::Text;
 use crate::error::{Code, Location, expected, expected_comma_or, expected_token, report_error};
@@ -196,13 +79,6 @@ impl<'a> Parser<'a> {
         }
     }
 
-    /// `begin`から始まる、`||`より優先順位の高い式`node`から続く式
-    pub(super) fn parse_expr_rest(&mut self, begin: usize, node: Node<'a>) -> Node<'a> {
-        let node = self.parse_logical_or_rest(begin, node);
-        let node = self.parse_range_rest(begin, node);
-        self.parse_assign_rest(begin, node)
-    }
-
     /// `begin..<end`か`begin..<=end`。それ以外の場合は、`||`より優先順位の高い式
     pub(super) fn parse_range(&mut self) -> Node<'a> {
         let begin_idx = self.idx;
@@ -251,7 +127,7 @@ impl<'a> Parser<'a> {
     }
 
     /// `node`の後ろの`||`
-    fn parse_logical_or_rest(&mut self, begin: usize, mut node: Node<'a>) -> Node<'a> {
+    pub(super) fn parse_logical_or_rest(&mut self, begin: usize, mut node: Node<'a>) -> Node<'a> {
         while self.eat(TokenKind::OrOr) {
             let rhs = self.nested(Self::parse_logical_and);
             self.grow();
@@ -582,7 +458,7 @@ impl<'a> Parser<'a> {
     pub(super) fn parse_field_name(&mut self) -> Option<FieldName<'a>> {
         let field = FieldName {
             name: match self.token_kind() {
-                TokenKind::Identifier(name) if name != "_" => name.clone(),
+                TokenKind::Identifier(name) => name.clone(),
                 _ => return None,
             },
             token: &self.tokens[self.idx..=self.idx],
@@ -791,7 +667,15 @@ impl<'a> Parser<'a> {
                 new_empty_node()
             }
             _ => {
-                expected(self.at(begin..=begin), "an expression");
+                let at = self.at(begin..=begin);
+                expected(at, "an expression");
+                if *kind == TokenKind::Underscore {
+                    at.help(if self.check(TokenKind::Assign) {
+                        "to ignore a value, write `let _ = ..`"
+                    } else {
+                        "`_` can be used only in a pattern or a type"
+                    });
+                }
                 new_empty_node()
             }
         }
@@ -1008,7 +892,7 @@ impl<'a> Parser<'a> {
                 }
                 let suffix = Numeric::ALL
                     .into_iter()
-                    .find(|ty| self.eat(TokenKind::Type(Primitive::Numeric(*ty))));
+                    .find(|ty| self.eat_suffix(Primitive::Numeric(*ty)));
                 new_num_node(
                     suffix.unwrap_or(Numeric::Integer),
                     *i,
@@ -1025,7 +909,24 @@ impl<'a> Parser<'a> {
     fn eat_float_suffix(&mut self) -> Option<Float> {
         [Float::F32, Float::F64]
             .into_iter()
-            .find(|ty| self.eat(TokenKind::Type(Primitive::Float(*ty))))
+            .find(|ty| self.eat_suffix(Primitive::Float(*ty)))
+    }
+
+    /// `1u8`のように、数字のすぐ後ろに書いた型`ty`があれば進めて、`true`を返す
+    fn eat_suffix(&mut self, ty: Primitive) -> bool {
+        if !self.eat(TokenKind::Type(ty)) {
+            return false;
+        }
+        if !self.is_joined(self.idx - 2) {
+            report_error(
+                self.prev(),
+                Code::UnexpectedToken,
+                &format!("a space is not allowed between a number and its type `{ty}`"),
+            );
+            self.prev()
+                .help("write the type right after the number, such as `1u8`");
+        }
+        true
     }
 
     /// 名前やパスで始まる式。`path`は、既に読んだ部分

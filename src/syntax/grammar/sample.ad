@@ -1,0 +1,312 @@
+// 文法の全ての部分を使った、見本のプログラム。構文だけが正しければよいので、実行はできない。
+// 文法のページ(`docs/src/syntax/grammar.md`)を変えたら、ここにも加える
+
+mod empty {}
+
+mod shapes {
+    pub(crate) mod inner;
+    pub(self) use super::empty as other;
+    pub(super) use crate::a::b as _;
+    pub(in crate::shapes) use self::super::{};
+    use crate as root;
+}
+
+use std::collections::*;
+
+use std::{io::{self, Write as W}, fmt::{*}, *,};
+
+use {a, self::b,};
+
+use a::{self as c, b, d,};
+
+use super::super::c;
+
+const LIMIT: i32 = -1;
+
+type Pair<T> = (T, Vec<T>);
+
+type Same = fn(i32, name: &str2,) -> ! + Send;
+
+type Callback<> = dyn Fn2<i32> + Send;
+
+type Types<A, B,> = (
+    [A; 3],
+    &[B],
+    &&mut u8,
+    fn(),
+    fn(f32) -> bool,
+    (dyn shapes::Shape, char, (), Vec<A, B,>),
+);
+
+#[link(name = "library.dll", publickeytoken = "B0 3F 5F 7F 11 D5 0A 3A")]
+extern {
+    mod System {
+        use std::io;
+        mod Drawing;
+        pub class Control: Object {
+            class Inner {},
+            impl Inner {
+                fn .ctor() {}
+            }
+            pub name: string,
+            Height: i32
+        }
+        struct Size { x: i32 }
+        enum Color { Red = 1 }
+        fn beep() {}
+    }
+    impl Control {
+        fn .ctor(&self, owner: Control) {}
+        pub fn show(&mut self) -> i32 {}
+    }
+}
+
+#[derive(Clone, Copy,)]
+#[derive()]
+pub struct Point<T> {
+    pub x: T,
+    y: T,
+}
+
+struct Empty {}
+
+struct Meters(pub f64,);
+
+enum Shape<T> {
+    None,
+    Circle(f64, T,),
+    Square { size: f64, name: string, },
+    Unit(),
+    Brace {},
+}
+
+enum Number {
+    Negative = -3,
+    Hex = 0x10,
+}
+
+enum Never {}
+
+#[derive(Default)]
+enum Level {
+    #[default]
+    Low,
+}
+
+trait Area<A, B = i32,>: Clone + Convert<A,> {
+    type Unit;
+    fn area(&self) -> f64;
+    fn name(self) -> string where Self: Clone, A: Default + Eq {
+        "shape"
+    }
+}
+
+trait Marker<> {}
+
+impl<T: Clone> Area<T> for shapes::Circle<T> where {
+    type Unit = (Self, Self::Item);
+    fn area(mut self) -> f64 where T: Convert<A, Output = B, Error = A,> + Iterator<Item = A> {}
+}
+
+impl Point<i32> {
+    pub(crate) const SIDES: i32 = 0;
+    pub fn area(self) {
+        let a = [Self::D, Self];
+        match a {
+            Self::A | Self() => {}
+        }
+    }
+}
+
+#[test]
+fn test_all() {}
+
+#[test(panics = "message")]
+pub fn test_panic() -> ! {}
+
+fn generics<T, U: Clone + Eq,>(a: T, b: U) where T: Clone, U: Shape<i32, T, Item = T, Error = U>, {}
+
+fn bounds<T: Shape<Item = T, Error = T>>(a: T) where {}
+
+impl<T, U> Pair<T, U> where T: Clone {}
+
+fn params<>(
+    (a, b): (i32, i32),
+    mut c: i32,
+    Point { x, .. }: Point<i32>,
+    _: i32 = 1 + 2,
+    mut rest: ...i32,
+) {}
+
+fn variadic(_: ...string) {}
+
+fn statements() -> i32 {
+    ;
+    use std::io;
+    #[derive(Clone)]
+    struct Local {}
+    const N: i32 = 1;
+    type T = i32;
+    enum E {}
+    trait U {}
+    impl Local {}
+    fn local() {}
+    let x;
+    let mut y: i32;
+    let _;
+    let _: Vec<_> = 1;
+    let Some(z) = f() else { return; };
+    let mut w = 1;
+    { 1 }
+    if a {};
+    match a {}.len();
+    return;
+    return 1;
+    loop {
+        break;
+    }
+    'outer: loop {
+        break 'outer 1;
+        continue;
+        continue 'outer;
+    }
+    x + 1
+}
+
+fn jump() {
+    return
+}
+
+fn closures() {
+    a(|| 1);
+    a(|a, (b, _): (i32, i32), mut c,| a);
+    a(|a: i32| -> i32 { a });
+    a(|| -> ! { f() });
+    a(|_| {});
+    a(|| a = 1);
+}
+
+fn assignments() {
+    a = b = 1;
+    a += 1;
+    a -= 1;
+    a *= 1;
+    a /= 1;
+    a %= 1;
+    a &= 1;
+    a |= 1;
+    a ^= 1;
+    a <<= 1;
+    a >>= 1;
+    (a, _,) = (1, 2);
+    (..) = (1, 2);
+    (_, .., (b, _), [_, c],) = d;
+    [a.b, ..,] = [1];
+}
+
+fn operators() {
+    let a = 0..<10;
+    let a = 0..<=n - 1;
+    let a = a || b || c;
+    let a = a && b && c;
+    let a = a == b != c;
+    let a = a < b <= c > d >= e;
+    let a = a | b ^ c & d;
+    let a = a << 1 >> 2;
+    let a = a + b - c;
+    let a = a * b / c % d;
+    let a = a as i32 as f64;
+    let a = -!*&a;
+    let a = &mut b;
+    let a = &&b;
+    let a = &&mut b;
+}
+
+fn postfix() {
+    f()(1)(a, b,);
+    f(width: 1, type: 2, in: 3);
+    a.b.0.1;
+    a.f().g::<i32>(1)?;
+    a[0][1, 2];
+    a[..];
+    a[1..];
+    a[..<2];
+    a[1..<=2];
+    a[..<=2];
+    a[b = 1];
+}
+
+fn primary() {
+    let a = [1u8, 2f64, 1.5, 1.5f32, 'a', b'a', "s", true, false];
+    let a = ();
+    let a = (1, 2,);
+    let a = (1);
+    let a = [];
+    let a = [0; 3];
+    let a = Vec::<i32>::new::<f64,>();
+    let a = [crate::A, self::b, super::super::c, i32::MAX, string::new, f64::MAX];
+    let a = self;
+    let a = Point { x: 1, y, };
+    let a = Point { x: 1, ..other() };
+    let a = Point { ..other };
+    let a = System::Button(owner) { Text: "OK" };
+    println!("{a}{}{}", a, b,);
+    let a = read_line!();
+    let a = matches!(a, Some(_) | None if b,);
+    let a = matches!(a, 1);
+}
+
+fn builtins() {
+    assert!(a);
+    assert_eq!(a, b);
+    assert_ne!(a, b);
+    dbg!(a);
+    eprint!("a");
+    eprintln!("a");
+    format!("a");
+    include_bytes!("README.md");
+    include_dir!("editors");
+    include_str!("README.md");
+    panic!("a");
+    print!("a");
+}
+
+fn blocks() {
+    if a {} else if b {} else {}
+    if let Some(a) = b && a > 0 && let 1 = c {}
+    if let None.. = a {}
+    if a && b || c {}
+    if p == (Point { x: 1 }) {}
+    match a {
+        1 => a,
+        2 if a && b => return,
+        3 => {}
+        4 => if a { 1 } else { 2 },
+        _ => 1
+    }
+    match a = 1 { _ => {} }
+    'outer: loop {
+        break 'outer;
+    }
+    while a {}
+    'a: while let Some(a) = b {}
+    for (i, _) in a.iter().enumerate() {}
+}
+
+fn patterns() {
+    match a {
+        | 1 | -1 | 1.5 | -2.5f32 | 'a' | "s" | true => {}
+        a @ (1 | 2) => {}
+        mut a => {}
+        0..<10 | ..<5 | ..<=-1 | 1..|MIN..<MAX| i32::MIN..<=self::MAX => {}
+        None | Shape::<i32>::None | Shape::None => {}
+        Some(_, ..,) | Shape::Circle(..) | f64::A => {}
+        Point { x: 1, mut y, z, } => {}
+        Point { x, .. } => {}
+        Point { x: 1, y: 2, .. } => {}
+        Point { .. } | Point {} => {}
+        () | (_, .., 1) | [] | [_, .., 1,] => {}
+        [(a, _), b @ ..] => {}
+        [mut b @ ..] => {}
+    }
+}

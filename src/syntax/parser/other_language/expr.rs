@@ -239,12 +239,13 @@ impl<'a> Parser<'a> {
     /// `x => x + 1`か`(x, y) => x + y`
     fn eat_other_closure(&mut self) -> bool {
         let arrow = match self.token_kind() {
-            TokenKind::Identifier(_) => self.idx + 1,
+            TokenKind::Identifier(_) | TokenKind::Underscore => self.idx + 1,
             TokenKind::OpenDelim(Delimiter::Parenthesis) => {
                 let is_param = |idx: &usize| {
                     matches!(
                         self.kind_at(*idx),
                         TokenKind::Identifier(_)
+                            | TokenKind::Underscore
                             | TokenKind::Type(_)
                             | TokenKind::Comma
                             | TokenKind::Colon

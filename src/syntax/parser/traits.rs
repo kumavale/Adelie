@@ -1,19 +1,4 @@
 //! トレイトの宣言と、`impl`
-//!
-//! ```text
-//! Trait :
-//!     `trait` IDENTIFIER TraitParams ? ( `:` Bounds ) ? `{` TraitItem * `}`
-//! TraitParams :
-//!     `<` ( IDENTIFIER ( `=` Type ) ? ) * `>`
-//! TraitItem :
-//!     FunctionSignature ( BlockExpression | `;` )
-//!   | `type` IDENTIFIER `;`
-//! Implementation :
-//!     `impl` GenericParams ? ( SimplePath GenericArgs ? `for` ) ? Type WhereClause ? `{` AssociatedItem * `}`
-//! AssociatedItem :
-//!     Visibility ? Function
-//!   | `type` IDENTIFIER `=` Type `;`
-//! ```
 
 use crate::error::{Code, Location, duplicate_name, expected_token, report_error};
 use crate::program::assoc::{AssocItem, assoc_name, is_assoc_name};
@@ -405,6 +390,7 @@ impl<'a> Parser<'a> {
     /// `type Item = i32;`か、トレイトの宣言の中の`type Item;`
     fn parse_assoc_item(&mut self) {
         let begin = self.idx;
+        let err_count = self.errors.borrow().err_count();
         self.bump();
         let name = self.expect_ident();
         let token = &self.tokens[begin..self.idx];
@@ -469,15 +455,19 @@ impl<'a> Parser<'a> {
                 is_implied: false,
             });
         }
+        if self.eat(TokenKind::Semi) {
+            return;
+        }
+        if self.errors.borrow().err_count() == err_count {
+            expected_token(self.here(), TokenKind::Semi);
+        }
         while !matches!(
             self.token_kind(),
             TokenKind::Semi | TokenKind::CloseDelim(Delimiter::Brace) | TokenKind::Eof
         ) {
             self.bump();
         }
-        if !self.eat(TokenKind::Semi) {
-            expected_token(self.here(), TokenKind::Semi);
-        }
+        self.eat(TokenKind::Semi);
     }
 
     /// `ty`に含まれる型引数を、`type_params`にある、同じ名前のものに置き換える
@@ -523,21 +513,29 @@ impl<'a> Parser<'a> {
             }
     }
 
+    /// `impl Trait for Type`の、`Trait`の前か
+    fn has_trait_name(&self) -> bool {
+        let mut depth = 0;
+        for token in &self.tokens[self.idx..] {
+            match token.kind {
+                TokenKind::Keyword(Keyword::For) if depth == 0 => return true,
+                TokenKind::OpenDelim(Delimiter::Brace) | TokenKind::Semi if depth == 0 => {
+                    return false;
+                }
+                // `Trait<[i32; 3]>`の`;`では終わらない
+                TokenKind::OpenDelim(_) => depth += 1,
+                TokenKind::CloseDelim(_) => depth -= 1,
+                _ => (),
+            }
+        }
+        false
+    }
+
     pub(super) fn parse_item_impl(&mut self) {
         let first_type = self.named_types.len();
         let extends_elements = self.extends_elements();
         let (generics, mut bounds) = self.parse_generic_params(extends_elements, vec![]);
-        let is_end = |token: &&Token| {
-            matches!(
-                token.kind,
-                TokenKind::OpenDelim(Delimiter::Brace) | TokenKind::Semi
-            )
-        };
-        if self.tokens[self.idx..]
-            .iter()
-            .take_while(|token| !is_end(token))
-            .any(|token| token.kind == TokenKind::Keyword(Keyword::For))
-        {
+        if self.has_trait_name() {
             return self.parse_trait_impl(generics, bounds);
         }
         let begin = self.idx;

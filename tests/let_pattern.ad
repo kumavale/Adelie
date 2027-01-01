@@ -10,6 +10,7 @@ fn main() {
     matches();
     loops();
     moves();
+    assert_eq!(6, area_of(Area { w: 2, h: 3 }));
     parts();
     diverge(1);
 }
@@ -169,6 +170,11 @@ fn moves() {
     let (n, s) = *b;
     assert_eq!((1, "x"), (n, s));
 }
+
+struct Area { w: i32, h: i32 }
+
+/// `self`から始まるパスは、メソッドの`self`とは別のもの
+fn area_of(self::Area { w, h }: Area) -> i32 { w * h }
 
 fn diverge(n: i32) {
     let (a, b) = if n == 0 { (1, 2) } else { println!("return"); return; };

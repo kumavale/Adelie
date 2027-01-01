@@ -1,9 +1,4 @@
 //! 型の別名
-//!
-//! ```text
-//! TypeAlias :
-//!     `type` IDENTIFIER GenericParams ? `=` Type `;`
-//! ```
 
 use crate::error::{Code, expected_token, report_error};
 use crate::program::alias::TypeAlias;
@@ -15,7 +10,10 @@ impl<'a> Parser<'a> {
     /// `idx`番目のトークンから、型の別名の宣言が始まるか。`type`は予約語ではない
     pub(super) fn is_type_alias(&self, idx: usize) -> bool {
         matches!(&self.tokens[idx].kind, TokenKind::Identifier(name) if name == "type")
-            && matches!(self.tokens[idx + 1].kind, TokenKind::Identifier(_))
+            && matches!(
+                self.tokens[idx + 1].kind,
+                TokenKind::Identifier(_) | TokenKind::Underscore
+            )
     }
 
     /// `type Name<T> = Type;`

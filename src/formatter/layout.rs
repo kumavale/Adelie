@@ -256,6 +256,7 @@ impl<'a> Layout<'_, 'a> {
             }
             TokenKind::Keyword(keyword) => keyword_role(*keyword, next),
             TokenKind::Identifier(_)
+            | TokenKind::Underscore
             | TokenKind::Label(_)
             | TokenKind::Literal(_)
             | TokenKind::Type(_)

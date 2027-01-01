@@ -520,12 +520,12 @@ fn find_files(dir: &Path, extension: &str, found: &mut Vec<PathBuf>) {
     }
 }
 
-/// 標準ライブラリ、サンプル、テストは、整形してある。違う場合は、`cargo run -- fmt <FILE>`で整形する
+/// 標準ライブラリ、サンプル、テストと、文法の見本は、整形してある。違う場合は、`cargo run -- fmt <FILE>`で整形する
 #[test]
 fn repository() {
     let mut found = vec![];
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
-    for dir in ["library", "examples", "tests"] {
+    for dir in ["library", "examples", "tests", "src"] {
         find_files(&root.join(dir), "ad", &mut found);
     }
     assert!(found.len() > 150, "{}", found.len());

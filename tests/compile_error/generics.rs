@@ -177,6 +177,39 @@ fn declaration() {
         "#[link(name=\"System.Runtime\")] extern { class A<T> {} } fn main() {}",
         &["generic parameters are not allowed in `extern` blocks"],
     );
+    for item in [
+        "class A where i32: Copy {}",
+        "class A {} impl A { fn f() where i32: Copy; }",
+    ] {
+        check(
+            &format!("#[link(name=\"System.Runtime\")] extern {{ {item} }} fn main() {{}}"),
+            &["error[E0112]: `where` is not allowed in `extern` blocks"],
+        );
+    }
+}
+
+/// 型引数のない型
+#[test]
+fn no_parameters() {
+    for (item, name) in [
+        ("fn f<T>(x: T<i32>) {}", "T"),
+        ("fn f<T: A>(x: T::Item<i32>) {}", "T::Item"),
+        ("fn f<T: A>() { T::<i32>::g(); }", "T"),
+        ("fn f() -> i32 { i32::<i32>::MAX }", "i32"),
+        (
+            "struct S {} impl S { fn f() { Self::<i32>::g(); } fn g() {} }",
+            "S",
+        ),
+    ] {
+        check(
+            &format!("trait A {{ type Item; fn g(); }} {item} fn main() {{}}"),
+            &[
+                "error[E0304]",
+                &format!("`{name}` takes no generic arguments"),
+                "due to 1 previous error",
+            ],
+        );
+    }
 }
 
 #[test]
@@ -204,6 +237,14 @@ fn implementation() {
         "impl<T> Vec<T> { fn f() {} } fn main() {}",
         &["cannot write `impl` for `Vec`"],
     );
+    for ty in ["&V", "&&V", "&mut V", "(V, V)"] {
+        check(
+            &format!("impl {ty} {{ fn f() {{}} }} struct V {{}} fn main() {{}}"),
+            &[&format!(
+                "error[E0405]: cannot write `impl` for `{ty}`, which is a built-in type"
+            )],
+        );
+    }
 }
 
 /// 型引数が大きくなり続ける、同じ型を含む型は、.NETが読み込めない

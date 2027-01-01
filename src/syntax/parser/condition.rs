@@ -1,13 +1,4 @@
 //! `if`と`while`の条件
-//!
-//! ```text
-//! Conditions :
-//!     Expression
-//!   | Condition ( `&&` Condition ) *
-//! Condition :
-//!     Expression    // `&&`と`||`は含まない
-//!   | `let` Pattern `=` Expression    // `&&`と`||`は含まない
-//! ```
 
 use crate::error::{Code, report_error};
 use crate::program::object::Object;
@@ -37,7 +28,29 @@ impl<'a> Parser<'a> {
     /// `if`か`while`の条件。`let`の変数は、`leave_conditions`を呼び出すまで使える。
     /// 構文エラーの場合は、本体も読み飛ばして`None`を返す
     pub(super) fn parse_conditions(&mut self) -> Option<Vec<Condition<'a>>> {
-        self.with_struct_expr(false, |this| this.nested(Self::parse_condition_chain))
+        let parse = |this: &mut Self| this.nested(Self::parse_condition_chain);
+        let conditions = self.with_struct_expr(false, parse)?;
+        self.reject_assignment();
+        Some(conditions)
+    }
+
+    /// 条件の後ろに`=`などがあれば報告して、その後ろを読み飛ばす。代入と範囲は条件にできない
+    fn reject_assignment(&mut self) {
+        let is_assign = self.check(TokenKind::Assign);
+        if !is_assign && self.compound_operator().is_none() && !self.is_range_operator() {
+            return;
+        }
+        let (operator, len) = self.peek_operator();
+        let at = self.at(self.idx..self.idx + len);
+        report_error(
+            at,
+            Code::UnexpectedToken,
+            &format!("expected `{{`, found `{operator}`"),
+        );
+        if is_assign {
+            at.help("write `==` to compare the values");
+        }
+        self.skip_to_block();
     }
 
     /// 条件の`let`で宣言した変数を、使えないようにする
@@ -49,10 +62,6 @@ impl<'a> Parser<'a> {
     }
 
     fn parse_condition_chain(&mut self) -> Option<Vec<Condition<'a>>> {
-        if matches!(self.token_kind(), TokenKind::Or | TokenKind::OrOr) {
-            // クロージャは条件にできないので、型検査でエラーになる
-            return Some(vec![Condition::Expr(self.parse_expr())]);
-        }
         let mut begins = vec![];
         let mut conditions = vec![];
         loop {
@@ -97,7 +106,7 @@ impl<'a> Parser<'a> {
             let node = new_short_circuit_op_node(ShortCircuitOpKind::And, lhs, rhs, token);
             (node, begin)
         })?;
-        let expr = self.parse_expr_rest(begin, expr);
+        let expr = self.parse_logical_or_rest(begin, expr);
         Some(vec![Condition::Expr(expr)])
     }
 

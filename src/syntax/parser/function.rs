@@ -1,26 +1,4 @@
 //! 関数の宣言とクロージャ
-//!
-//! ```text
-//! Function :
-//!     FunctionSignature BlockExpression
-//! FunctionSignature :
-//!     `fn` IDENTIFIER GenericParams ? `(` FunctionParameters ? `)` FunctionReturnType ? WhereClause ?
-//! FunctionParameters :
-//!     SelfParam ? FunctionParam ( `,` FunctionParam ) * `,` ?
-//! SelfParam :
-//!     `&` ? `mut` ? `self`
-//! FunctionParam :
-//!     ( `mut` ? IDENTIFIER | PatternWithoutOr ) `:` Type ( `=` Expression ) ?
-//!   | `mut` ? IDENTIFIER `:` `...` Type
-//! FunctionReturnType :
-//!     `->` Type
-//! LambdaExpression :
-//!     ( `||` | `|` LambdaParams ? `|` ) ( Expression | FunctionReturnType BlockExpression )
-//! LambdaParams :
-//!     LambdaParam ( `,` LambdaParam ) * `,` ?
-//! LambdaParam :
-//!     ( `mut` ? IDENTIFIER | PatternWithoutOr ) ( `:` Type ) ?
-//! ```
 
 use crate::error::{
     Code, Location, duplicate_name, expected_comma_or, expected_token, report_error,
@@ -29,7 +7,7 @@ use crate::program::argument::{DefaultValue, default_name};
 use crate::program::class::{Impl, ImplKind};
 use crate::program::function::{Capture, Closure, Function};
 use crate::program::namespace::Visibility;
-use crate::program::object::{Object, ObjectKind, ignored_name};
+use crate::program::object::{Object, ObjectKind};
 use crate::program::types::{RRType, Type};
 use crate::standard::is_std;
 use crate::syntax::ast::Node;
@@ -226,7 +204,11 @@ impl<'a> Parser<'a> {
         let kind = self.eat(TokenKind::And).then(|| self.parse_ref_kind());
         // 参照の場合の`mut`は、変数ではなく、参照の種類を表す
         let is_mutable = kind.is_none() && self.eat_keyword(Keyword::Mut);
-        if !self.eat_keyword(Keyword::SelfLower) {
+        // `self::A(x): self::A`は、普通の仮引数になる
+        let is_path = self.tokens[self.idx + 1..]
+            .first()
+            .is_some_and(|token| token.kind == TokenKind::PathSep);
+        if is_path || !self.eat_keyword(Keyword::SelfLower) {
             self.idx = begin;
             return None;
         }
@@ -292,14 +274,11 @@ impl<'a> Parser<'a> {
             return None;
         }
         let is_mutable = self.eat_keyword(Keyword::Mut);
-        let ident = match &*self.expect_ident() {
-            "" => {
-                self.bump();
-                return None;
-            }
-            "_" => ignored_name(),
-            ident => ident.to_string(),
-        };
+        let ident = self.expect_variable_name(is_mutable);
+        if ident.is_empty() {
+            self.bump();
+            return None;
+        }
         if self.is_param_name(params, &ident) {
             duplicate_name(self.prev(), &ident);
         }
@@ -541,8 +520,9 @@ impl<'a> Parser<'a> {
             rettype
         } else {
             None
-        }
-        .unwrap_or_else(|| RRType::new(Type::Unknown));
+        };
+        let has_rettype = rettype.is_some();
+        let rettype = rettype.unwrap_or_else(|| RRType::new(Type::Unknown));
         let ty = RRType::new(Type::Closure(
             params
                 .iter()
@@ -558,7 +538,13 @@ impl<'a> Parser<'a> {
         }
         // クロージャの中から、外側のループは抜けられない
         let outer_loops = std::mem::take(&mut self.loops);
-        let body = self.parse_expr();
+        // 結果の型を書いた場合の本体は、ブロックだけになる
+        let body = if has_rettype {
+            self.expect(TokenKind::OpenDelim(Delimiter::Brace));
+            self.parse_block_expr()
+        } else {
+            self.parse_expr()
+        };
         self.loops = outer_loops;
         let (func, captures) = self.leave_function(body);
         let token = &self.tokens[begin..self.idx];

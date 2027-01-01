@@ -72,6 +72,7 @@ msgstr "制御フロー"
 
 #: src/SUMMARY.md
 #: src/syntax/function.md
+#: src/syntax/grammar.md
 msgid "Functions"
 msgstr "関数"
 
@@ -143,8 +144,14 @@ msgstr ".NETライブラリ"
 
 #: src/SUMMARY.md
 #: src/syntax/foreign-function-interface.md
+#: src/syntax/grammar.md
 msgid "External dlls"
 msgstr "外部dll"
+
+#: src/SUMMARY.md
+#: src/syntax/grammar.md
+msgid "Grammar"
+msgstr "文法"
 
 #: src/SUMMARY.md
 #: src/standard-library/standard-library.md
@@ -849,10 +856,6 @@ msgid "r#\"{ \"name\": \"Adelie\" }\"#"
 msgstr "r#\"{ \"name\": \"Adelie\" }\"#"
 
 #: src/syntax/syntax.md
-msgid "The syntax of Adelie is based on Rust. The main differences from Rust are as follows."
-msgstr "Adelieの構文は、Rustを基にしています。Rustとの主な違いは次の通りです。"
-
-#: src/syntax/syntax.md
 msgid "[References](ownership.md#rules-for-borrowing) are checked in the same way as Rust, but there is no syntax for lifetimes such as `'a`. What the result of a function refers to is [decided from the types](ownership.md#storing-references) of the parameters and the result."
 msgstr "[参照](ownership.md#借用の規則)は、Rustと同じように検査しますが、`'a`のような、ライフタイムの構文はありません。関数の結果が何を参照するかは、仮引数と結果の[型から決まります](ownership.md#参照を入れる)。"
 
@@ -1379,6 +1382,7 @@ msgstr "次のエスケープシーケンスを使用できます。文字列で
 #: src/syntax/closure.md
 #: src/syntax/iterator.md
 #: src/syntax/module.md
+#: src/syntax/grammar.md
 msgid "Notation"
 msgstr "書き方"
 
@@ -3095,6 +3099,7 @@ msgstr ""
 #: src/syntax/standard-trait.md
 #: src/syntax/iterator.md
 #: src/syntax/test.md
+#: src/syntax/comment.md
 #: src/syntax/dotnet-library.md
 msgid "// 2\n"
 msgstr "// 2\n"
@@ -4939,7 +4944,6 @@ msgid "\"one\""
 msgstr "\"one\""
 
 #: src/syntax/generics.md
-#: src/syntax/generics.md
 msgid "A struct or an enum can contain itself, as in `struct List<T> { value: T, next: Option<List<T>> }`. It is a compile error if the type arguments grow without end, as in `next: Option<List<Vec<T>>>`."
 msgstr "構造体と列挙型は、`struct List<T> { value: T, next: Option<List<T>> }`のように、自分自身を含むことができます。`next: Option<List<Vec<T>>>`のように、型引数が大きくなり続ける場合は、コンパイルエラーになります。"
 
@@ -5769,6 +5773,7 @@ msgid "`a.cmp(&b)`"
 msgstr "`a.cmp(&b)`"
 
 #: src/syntax/standard-trait.md
+#: src/syntax/grammar.md
 msgid "Meaning"
 msgstr "意味"
 
@@ -7105,6 +7110,7 @@ msgstr "宣言"
 msgid "File to load"
 msgstr "読み込むファイル"
 
+#: src/getting-started/compile-and-run.md
 #: src/syntax/module.md
 msgid "`main.ad`"
 msgstr "`main.ad`"
@@ -7931,6 +7937,7 @@ msgstr "例外"
 msgid "If an exception is thrown, the program shows it and exits. It also shows the functions that were being called, and the lines in the source."
 msgstr "例外が発生すると、プログラムはそれを表示して終了します。呼び出していた関数と、ソースの中の行番号も表示します。"
 
+#: src/syntax/generics.md
 #: src/syntax/dotnet-library.md
 msgid "\"two\""
 msgstr "\"two\""
@@ -8190,6 +8197,10 @@ msgstr "ライブラリでは、トレイトか型のどちらかを、そのラ
 msgid "`Copy`, `Drop` and `Send` change how the values can be used, so only the library that defines the type can implement them. Programs cannot, either."
 msgstr "`Copy`、`Drop`、`Send`は、値の使い方を変えるものなので、型を定義したライブラリだけが実装できます。プログラムでも実装できません。"
 
+#: src/syntax/syntax.md
+msgid "The syntax of Adelie is based on Rust. The whole syntax is written in [Grammar](grammar.md). The main differences from Rust are as follows."
+msgstr "Adelieの構文は、Rustを基にしています。構文の全体は、[文法](grammar.md)に書いてあります。Rustとの主な違いは次の通りです。"
+
 #: src/syntax/closure.md
 msgid "\"Hello, {name}!\""
 msgstr "\"Hello, {name}!\""
@@ -8255,6 +8266,214 @@ msgstr "\"System.Windows.Forms.dll\""
 #: src/syntax/foreign-function-interface.md
 msgid "\"B7 7A 5C 56 19 34 E0 89\""
 msgstr "\"B7 7A 5C 56 19 34 E0 89\""
+
+#: src/syntax/grammar.md
+msgid "This page shows the whole syntax in one place. It is for looking up exactly what can be written, and for creating tools such as editors. To learn the language, read the other pages first."
+msgstr "このページは、構文の全体をまとめたものです。何を書けるのかを正確に調べる時や、エディタなどのツールを作る時に使います。言語を学ぶ時は、先に他のページを読んでください。"
+
+#: src/syntax/grammar.md
+msgid "A program that matches the grammar can still have errors, such as wrong types. The tests of the compiler check that this page and the compiler accept the same programs."
+msgstr "文法に合うプログラムでも、型の間違いなどのエラーになることがあります。このページとコンパイラが同じプログラムを受け付けることは、コンパイラのテストで確認しています。"
+
+#: src/syntax/grammar.md
+msgid "The grammar is written in [the EBNF of W3C](https://www.w3.org/TR/xml/#sec-notation). The names in uppercase, such as `IDENTIFIER`, are the [tokens](#tokens). Spaces, line breaks and comments can be written between them, but not in them."
+msgstr "文法は、[W3CのEBNF](https://www.w3.org/TR/xml/#sec-notation)で書いてあります。`IDENTIFIER`のような大文字の名前は、[トークン](#トークン)です。空白、改行、コメントは、トークンの間には書けますが、トークンの中には書けません。"
+
+#: src/syntax/grammar.md
+msgid "`Name ::= A`"
+msgstr "`Name ::= A`"
+
+#: src/syntax/grammar.md
+msgid "`Name` is `A`"
+msgstr "`Name`は`A`である"
+
+#: src/syntax/grammar.md
+msgid "`'fn'`, `\"'\"`"
+msgstr "`'fn'`, `\"'\"`"
+
+#: src/syntax/grammar.md
+msgid "The characters in the quotes"
+msgstr "引用符の中の文字"
+
+#: src/syntax/grammar.md
+msgid "`A B`"
+msgstr "`A B`"
+
+#: src/syntax/grammar.md
+msgid "`A` followed by `B`"
+msgstr "`A`の後ろに`B`"
+
+#: src/syntax/grammar.md
+msgid "`A \\| B`"
+msgstr "`A \\| B`"
+
+#: src/syntax/grammar.md
+msgid "`A` or `B`"
+msgstr "`A`か`B`"
+
+#: src/syntax/grammar.md
+msgid "`A?`"
+msgstr "`A?`"
+
+#: src/syntax/grammar.md
+msgid "`A` can be omitted"
+msgstr "`A`は省略できる"
+
+#: src/syntax/grammar.md
+msgid "`A*`"
+msgstr "`A*`"
+
+#: src/syntax/grammar.md
+msgid "`A` is repeated 0 or more times"
+msgstr "`A`を0回以上繰り返す"
+
+#: src/syntax/grammar.md
+msgid "`A+`"
+msgstr "`A+`"
+
+#: src/syntax/grammar.md
+msgid "`A` is repeated 1 or more times"
+msgstr "`A`を1回以上繰り返す"
+
+#: src/syntax/grammar.md
+msgid "`( A )`"
+msgstr "`( A )`"
+
+#: src/syntax/grammar.md
+msgid "Groups `A`"
+msgstr "`A`をまとめる"
+
+#: src/syntax/grammar.md
+msgid "`[a-z]`, `[^\"\\]`"
+msgstr "`[a-z]`, `[^\"\\]`"
+
+#: src/syntax/grammar.md
+msgid "One of the characters, and one character other than them"
+msgstr "その中の1文字と、それ以外の1文字"
+
+#: src/syntax/grammar.md
+msgid "`#xA`"
+msgstr "`#xA`"
+
+#: src/syntax/grammar.md
+msgid "The character with this code point in hexadecimal"
+msgstr "16進数で書いたコードポイントの文字"
+
+#: src/syntax/grammar.md
+msgid "Items"
+msgstr "項目"
+
+#: src/syntax/grammar.md
+msgid "A program is a list of items."
+msgstr "プログラムは、項目を並べたものです。"
+
+#: src/syntax/grammar.md
+msgid "Structs, enums and traits"
+msgstr "構造体、列挙型、トレイト"
+
+#: src/syntax/grammar.md
+msgid "These are the declarations of the types in [external dlls](foreign-function-interface.md)."
+msgstr "[外部のdll](foreign-function-interface.md)の中の型の宣言です。"
+
+#: src/syntax/grammar.md
+msgid "Statements"
+msgstr "文"
+
+#: src/syntax/grammar.md
+msgid "The last expression in a block without `;` is the value of the block."
+msgstr "ブロックの最後の、`;`のない式は、ブロックの値になります。"
+
+#: src/syntax/grammar.md
+msgid "`ExpressionWithoutBlock` is an `Expression` that does not start with an [`ExpressionWithBlock`](#blocks), unless `.` or `?` follows it. So `{ 1 } - 2` at the beginning of a statement is `{ 1 }` and `-2`, which are not calculated together, but `match a { .. }.len()` is one expression."
+msgstr "`ExpressionWithoutBlock`は、[`ExpressionWithBlock`](#ブロック)から始まらない`Expression`です。ただし、その後ろに`.`か`?`がある場合は、始まっていても構いません。そのため、文の先頭の`{ 1 } - 2`は、`{ 1 }`と`-2`になり、まとめて計算されませんが、`match a { .. }.len()`は1つの式になります。"
+
+#: src/syntax/grammar.md
+msgid "Expressions"
+msgstr "式"
+
+#: src/syntax/grammar.md
+msgid "The operators are listed from the weakest to the strongest. `a + b * c` is `a + (b * c)`, because `Product` is a part of `Sum`. The operators in the same rule are applied from the left: `a - b - c` is `(a - b) - c`."
+msgstr "演算子は、優先順位の低いものから順に並べてあります。`Product`は`Sum`の一部なので、`a + b * c`は`a + (b * c)`になります。同じ規則の中の演算子は、左から順に計算します。`a - b - c`は`(a - b) - c`になります。"
+
+#: src/syntax/grammar.md
+msgid "There is no space between a number and its type, as in `1u8`."
+msgstr "`1u8`のように、数字とその型の間には、空白を書けません。"
+
+#: src/syntax/grammar.md
+msgid "Blocks"
+msgstr "ブロック"
+
+#: src/syntax/grammar.md
+msgid "In the rules that start with `Header`, a `StructExpression` can be written only in brackets, because its `{` looks like the beginning of the block. For example, write `if p == (Point { x: 1, y: 2 }) { .. }`."
+msgstr "`Header`から始まる規則の中では、`StructExpression`は括弧の中にだけ書けます。その`{`が、ブロックの始まりに見えるためです。例えば、`if p == (Point { x: 1, y: 2 }) { .. }`と書きます。"
+
+#: src/syntax/grammar.md
+msgid "Patterns"
+msgstr "パターン"
+
+#: src/syntax/grammar.md
+msgid "In a `Pattern`, a name that starts with an uppercase letter is a value of an enum or a constant, and the others are new variables."
+msgstr "`Pattern`の中の、大文字から始まる名前は列挙型の値か定数で、それ以外は新しい変数です。"
+
+#: src/syntax/grammar.md
+msgid "Types"
+msgstr "型"
+
+#: src/syntax/grammar.md
+msgid "Tokens"
+msgstr "トークン"
+
+#: src/syntax/grammar.md
+msgid "The longest possible token is read, except in the following cases:"
+msgstr "次の場合を除いて、できるだけ長いトークンとして読みます。"
+
+#: src/syntax/grammar.md
+msgid "`1.max(2)` and `1..<9` start with an `INTEGER`, not with a `FLOAT`."
+msgstr "`1.max(2)`と`1..<9`は、`FLOAT`ではなく、`INTEGER`から始まります。"
+
+#: src/syntax/grammar.md
+msgid "The number after `.` is a `TUPLE_INDEX`, as in `t.0.1`."
+msgstr "`t.0.1`のように、`.`の後ろの数字は`TUPLE_INDEX`になります。"
+
+#: src/syntax/grammar.md
+msgid "`>>` is read as two `>` where a type ends, as in `Vec<Vec<i32>>`."
+msgstr "`Vec<Vec<i32>>`のように、型が終わる場所の`>>`は、2つの`>`として読みます。"
+
+#: src/syntax/grammar.md
+msgid "An `IDENTIFIER` is not a `KEYWORD`, a `PrimitiveType` or `_`. The other words in the grammar, such as `type`, `const` and `println`, can be used as names."
+msgstr "`KEYWORD`と`PrimitiveType`と`_`は、`IDENTIFIER`にはなりません。文法の中の他の単語は、`type`、`const`、`println`のように、名前としても使えます。"
+
+#: src/syntax/grammar.md
+msgid "A raw string ends at the first `\"` that is followed by the same number of `#` as at the beginning, and a `BLOCK_COMMENT` ends at the first `*/` that does not belong to a comment in it."
+msgstr "生の文字列は、先頭と同じ数の`#`が続く、最初の`\"`で終わります。`BLOCK_COMMENT`は、その中のコメントのものではない、最初の`*/`で終わります。"
+
+#: src/syntax/grammar.md
+msgid "A `CHAR` is a character up to U+FFFF, and a `BYTE` is an ASCII character. The number in `\\u{..}` is the code point of a character."
+msgstr "`CHAR`はU+FFFFまでの文字で、`BYTE`はASCIIの文字です。`\\u{..}`の中の数字は、文字のコードポイントです。"
+
+#: src/syntax/grammar.md
+msgid "The spaces between the tokens are the characters that Unicode defines as `White_Space`. The characters that change the direction of the text, such as U+202E, cannot be used even in strings and comments."
+msgstr "トークンの間の空白は、Unicodeで`White_Space`と定められた文字です。U+202Eのような、文字を書く向きを変える文字は、文字列やコメントの中でも使えません。"
+
+#: src/syntax/grammar.md
+msgid "Format strings"
+msgstr "書式文字列"
+
+#: src/syntax/grammar.md
+msgid "The strings passed to `println!`, `format!` and so on contain the following. `{{` and `}}` are shown as `{` and `}`."
+msgstr "`println!`や`format!`などに渡す文字列には、次のものを書きます。`{{`と`}}`は、`{`と`}`として表示します。"
+
+#: src/syntax/grammar.md
+msgid "Spaces can be written around `FORMAT_ARG` and `Expression`, and before `}`."
+msgstr "空白は、`FORMAT_ARG`と`Expression`の前後と、`}`の前に書けます。"
+
+#: src/syntax/grammar.md
+msgid "An `Expression` cannot contain strings, closures, assignments, `?` or `{`, except for a `CHAR` such as `'{'`. The only keywords in it are `as`, `crate`, `false`, `mut`, `self`, `Self`, `super` and `true`."
+msgstr "`Expression`の中には、文字列、クロージャ、代入、`?`、`{`は書けません。ただし、`'{'`のような`CHAR`は書けます。使えるキーワードは、`as`、`crate`、`false`、`mut`、`self`、`Self`、`super`、`true`だけです。"
+
+#: src/syntax/grammar.md
+msgid "The numbers of the width and the precision are at most 65535."
+msgstr "幅と精度の数字は、65535までです。"
 
 #: src/standard-library/standard-library.md
 msgid "The standard library has its own docs, [The Adelie Standard Library](../std/index.html), which describe every item in it. The following items are used often."

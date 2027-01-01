@@ -1,34 +1,9 @@
 //! ブロックと文
-//!
-//! ```text
-//! BlockExpression :
-//!     `{` Statements ? `}`
-//! Statements :
-//!     Statement +
-//!   | Statement + ExpressionWithoutBlock
-//!   | ExpressionWithoutBlock
-//! Statement :
-//!     `;`
-//!   | LocalItem
-//!   | LetStatement
-//!   | ExpressionStatement
-//! LocalItem :
-//!     OuterAttr * ( Function | ConstantItem | Struct | Enum | Trait | TypeAlias | Implementation )
-//!   | UseDeclaration
-//! LetStatement :
-//!     `let` `mut` ? IDENTIFIER ( `:` Type ) ? ( `=` Expression ) ? `;`
-//!   | `let` PatternWithoutOr ( `:` Type ) ? `=` Expression ( `else` BlockExpression ) ? `;`
-//! ExpressionStatement :
-//!     ExpressionWithoutBlock `;`
-//!   | ExpressionWithBlock `;` ?
-//! ReturnExpression :
-//!     `return` Expression ?
-//! ```
 
 use crate::analysis::unused::NamedVariable;
 use crate::error::{Code, Location, expected_token, report_error};
 use crate::program::namespace::{Visibility, block_name, is_block};
-use crate::program::object::{Object, ObjectKind, ignored_name};
+use crate::program::object::{Object, ObjectKind};
 use crate::program::types::{RRType, Type};
 use crate::standard::is_std;
 use crate::syntax::ast::Node;
@@ -239,7 +214,10 @@ impl<'a> Parser<'a> {
     /// C#の`var x = 1;`の`var`。`let`として扱う
     fn eat_var(&mut self) -> bool {
         let is_var = matches!(self.token_kind(), TokenKind::Identifier(name) if name == "var")
-            && matches!(self.tokens[self.idx + 1].kind, TokenKind::Identifier(_));
+            && matches!(
+                self.tokens[self.idx + 1].kind,
+                TokenKind::Identifier(_) | TokenKind::Underscore
+            );
         if is_var {
             report_error(
                 self.here(),
@@ -296,10 +274,7 @@ impl<'a> Parser<'a> {
         }
         let begin = self.idx;
         let is_mutable = self.eat_keyword(Keyword::Mut);
-        let ident = match &*self.expect_ident() {
-            "_" => ignored_name(),
-            ident => ident.to_string(),
-        };
+        let ident = self.expect_variable_name(is_mutable);
         let name = &self.tokens[self.idx - 1..self.idx];
         self.check_variable_name(&ident, name);
         let order = self.variables.len();
@@ -432,7 +407,13 @@ impl<'a> Parser<'a> {
         let begin = self.idx - 1;
         let keyword = &self.tokens[begin].kind;
         let is_break = *keyword == TokenKind::Keyword(Keyword::Break);
-        let label = if let TokenKind::Label(name) = self.token_kind() {
+        // `break 'a: loop { .. }`の`'a`は、後ろの繰り返しのラベルになる
+        let is_target = self.tokens[self.idx + 1..]
+            .first()
+            .is_some_and(|token| token.kind != TokenKind::Colon);
+        let label = if let TokenKind::Label(name) = self.token_kind()
+            && is_target
+        {
             self.bump();
             Some(name.as_str())
         } else {

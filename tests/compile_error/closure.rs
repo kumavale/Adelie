@@ -667,3 +667,19 @@ fn generic_function() {
         &["help: call it in a closure, such as `|x| Box::new(x)`"],
     );
 }
+
+/// 結果の型を書いた場合は、ブロックの後ろで終わる
+#[test]
+fn after_block() {
+    for (rest, message) in [
+        ("+ 2", "expected `;`, found `+`"),
+        ("(1)", "expected `;`, found `(`"),
+        (".abs()", "expected `;`, found `.`"),
+        ("== 1", "expected `;`, found `==`"),
+    ] {
+        check(
+            &format!("fn main() {{ let f = |x: i32| -> i32 {{ x }} {rest}; }}"),
+            &["error[E0101]", message, "test.ad:1:43\n"],
+        );
+    }
+}

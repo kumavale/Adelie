@@ -1,33 +1,4 @@
 //! `if`、`match`、ループ
-//!
-//! ```text
-//! ExpressionWithBlock :
-//!     BlockExpression
-//!   | LoopExpression
-//!   | IfExpression
-//!   | MatchExpression
-//! LoopExpression :
-//!     InfiniteLoopExpression
-//!   | PredicateLoopExpression
-//!   | IteratorLoopExpression
-//! InfiniteLoopExpression :
-//!     LoopLabel ? `loop` BlockExpression
-//! PredicateLoopExpression :
-//!     LoopLabel ? `while` Conditions BlockExpression
-//! IteratorLoopExpression :
-//!     LoopLabel ? `for` Pattern `in` Expression BlockExpression
-//! LoopLabel :
-//!     LABEL `:`
-//! IfExpression :
-//!     `if` Conditions BlockExpression
-//!     ( `else` ( BlockExpression | IfExpression ) ) ?
-//! MatchExpression :
-//!     `match` Expression `{` MatchArms ? `}`
-//! MatchArms :
-//!     ( MatchArm `,` ) * MatchArm `,` ?    // ExpressionWithBlockの後ろの`,`は省略できる
-//! MatchArm :
-//!     Pattern ( `if` Expression ) ? `=>` ( Expression | `return` Expression ? | `break` LABEL ? Expression ? | `continue` LABEL ? )
-//! ```
 
 use crate::error::{Code, Location, expected_comma_or, expected_token, report_error};
 use crate::syntax::ast::Node;

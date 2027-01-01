@@ -1,11 +1,4 @@
 //! 定数
-//!
-//! ```text
-//! ConstantItem :
-//!     `const` IDENTIFIER `:` Type `=` Expression `;`
-//! ArrayLength :
-//!     Expression
-//! ```
 
 use crate::error::{Code, Location, expected_token, report_error};
 use crate::program::class::ImplKind;
@@ -42,7 +35,7 @@ impl<'a> Parser<'a> {
         matches!(&self.tokens[idx].kind, TokenKind::Identifier(name) if name == "const")
             && matches!(
                 self.tokens[idx + 1].kind,
-                TokenKind::Identifier(_) | TokenKind::Keyword(Keyword::Fn)
+                TokenKind::Identifier(_) | TokenKind::Underscore | TokenKind::Keyword(Keyword::Fn)
             )
     }
 

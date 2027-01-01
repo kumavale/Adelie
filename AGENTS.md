@@ -90,6 +90,7 @@ Add tests for every change in behavior.
 - `tests/doc.rs`: `adelie doc`, and the code and the links in the descriptions of the standard library.
 - `tests/guide.rs`: the code in `docs/src` and `README.md`. See [docs/README.md](docs/README.md#code).
 - `tests/explain.rs`: `adelie explain`, and the code in the explanations of the errors.
+- `src/syntax/grammar`: whether the compiler accepts the same programs as the grammar in `docs/src/syntax/grammar.md`. It compares all of the programs in this repository, and programs that are created from the grammar and by changing `sample.ad`. When the syntax changes, update the page, and write every new syntax in `sample.ad`.
 - `tests/vim.rs`: `editors/vim`. It requires Vim, so it is not run by default. After changing `editors/vim` or the style of `adelie fmt`, run `cargo test --test vim -- --ignored`. When a keyword or a built-in function is added, a test of `src/syntax/lexer.rs` fails until it is also added to `syntax/adelie.vim`.
 - `tests/webview`: a program that opens a window with `std::webview`. It is not run by default. After changing `std::webview`, run `cargo test --test e2e webview -- --ignored` on Windows.
 - The tests must pass on both Windows and Linux. Mark the ones that require Windows with `#[cfg_attr(not(windows), ignore = "..")]`.

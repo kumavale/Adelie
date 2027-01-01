@@ -1,10 +1,5 @@
 //! `adelie test`で実行する、`#[test]`の付いた関数とモジュール
 //!
-//! ```text
-//! TestAttr :
-//!     `test` ( `(` `panics` `=` STRING_LITERAL `)` ) ?
-//! ```
-//!
 //! `build`と`run`では、読み飛ばして、プログラムに含めない
 
 use crate::error::{Code, Location, report_error};

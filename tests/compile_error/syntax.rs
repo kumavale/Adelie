@@ -34,6 +34,48 @@ fn invalid_left_side() {
     check(&nested, &[message]);
 }
 
+/// 代入先を分ける時に、代入できない式も読む
+#[test]
+fn invalid_targets() {
+    for (target, column) in [("[0; 3]", 28), ("(a, 2)", 32), ("[a, a + 1]", 32)] {
+        check(
+            &format!("fn main() {{ let mut a = 1; {target} = (1, 2); }}"),
+            &[
+                "error[E0317]: invalid left-hand side of assignment",
+                &format!("test.ad:1:{column}\n"),
+                "due to 1 previous error",
+            ],
+        );
+    }
+}
+
+/// 条件には、代入と範囲とクロージャは書けない
+#[test]
+fn conditions() {
+    for keyword in ["if", "while"] {
+        for (rest, found) in [
+            ("x = 2", "`=`\n"),
+            ("x += 2", "`+=`\n"),
+            ("x >>= 2", "`>>=`\n"),
+            ("x..<2", "`..<`\n"),
+            ("true && x = 2", "`=`\n"),
+        ] {
+            let source = format!("fn main() {{ let mut x = 1; {keyword} {rest} {{ }} }}");
+            check(
+                &source,
+                &[
+                    &format!("error[E0101]: expected `{{`, found {found}"),
+                    "due to 1 previous error",
+                ],
+            );
+        }
+    }
+    check(
+        "fn main() { if || true { } }",
+        &["error[E0101]: expected an expression, found `||`"],
+    );
+}
+
 #[test]
 fn deep_nesting() {
     let nest = |before: &str, center: &str, after: &str| {
@@ -191,6 +233,67 @@ fn missing_semicolon() {
         check(
             &format!("fn f() {{}}\nfn main() {{ let mut a = 0; {statements} }}"),
             &[message, "test.ad:3:1\n", "due to 1 previous error"],
+        );
+    }
+}
+
+/// `_`は、名前としては使えない
+#[test]
+fn underscore() {
+    for item in [
+        "struct _ {}",
+        "enum _ {}",
+        "trait _ {}",
+        "mod _ {}",
+        "fn _() {}",
+        "const _: i32 = 1;",
+        "type _ = i32;",
+        "fn f<_>() {}",
+        "struct A { _: i32 }",
+        "enum A { _ }",
+        "use std::_;",
+    ] {
+        let source = format!("fn main() {{}} {item}");
+        let at = format!("test.ad:1:{}\n", source.find('_').unwrap() + 1);
+        check(
+            &source,
+            &["error[E0101]", "found `_`", &at, "due to 1 previous error"],
+        );
+    }
+    for statement in [
+        "let x = _;",
+        "f(_);",
+        "_(1);",
+        "f(_ + 1);",
+        "println!(\"{_}\");",
+    ] {
+        check(
+            &format!("fn f(n: i32) {{}} fn main() {{ {statement} }}"),
+            &[
+                "expected an expression, found `_`",
+                "help: `_` can be used only in a pattern or a type",
+                "due to 1 previous error",
+            ],
+        );
+    }
+    check(
+        "fn main() { _ = 1; }",
+        &[
+            "expected an expression, found `_`",
+            "help: to ignore a value, write `let _ = ..`",
+            "test.ad:1:13\n",
+        ],
+    );
+    let message = "`mut` must be followed by the name of a variable";
+    for source in [
+        "fn main() { let mut _ = 1; }",
+        "fn main() { let (mut _, a) = (1, 2); println!(a); }",
+        "fn main() { f(1); } fn f(mut _: i32) {}",
+        "fn main() { let f = |mut _: i32| 1; println!(f(1)); }",
+    ] {
+        check(
+            source,
+            &["error[E0503]", message, "due to 1 previous error"],
         );
     }
 }

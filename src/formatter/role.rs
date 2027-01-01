@@ -199,6 +199,7 @@ pub fn is_generics(
             // `[i32; 3]`
             TokenKind::Semi | TokenKind::Literal(_) if delims > 0 => (),
             TokenKind::Identifier(_)
+            | TokenKind::Underscore
             | TokenKind::Type(_)
             | TokenKind::Label(_)
             | TokenKind::PathSep

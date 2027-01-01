@@ -1,29 +1,4 @@
 //! 代入
-//!
-//! ```text
-//! AssignmentExpression :
-//!     Expression `=` Expression
-//!   | TupleTarget `=` Expression
-//! TupleTarget :
-//!     `(` ( Target `,` ) + Target ? `)`    // `..`がある場合は、1つだけでもよい
-//!   | `[` ( Target ( `,` Target ) * `,` ? ) ? `]`
-//! Target :
-//!     `_`
-//!   | `..`    // 1回だけ
-//!   | TupleTarget
-//!   | Expression
-//! CompoundAssignmentExpression :
-//!     Expression `+=` Expression
-//!   | Expression `-=` Expression
-//!   | Expression `*=` Expression
-//!   | Expression `/=` Expression
-//!   | Expression `%=` Expression
-//!   | Expression `&=` Expression
-//!   | Expression `|=` Expression
-//!   | Expression `^=` Expression
-//!   | Expression `<<=` Expression
-//!   | Expression `>>=` Expression
-//! ```
 
 use crate::error::{expected_comma_or, invalid_assignment};
 use crate::program::object::{OPERAND_PREFIX, Object};
@@ -71,19 +46,18 @@ impl<'a> Parser<'a> {
         end.and_then(|_| tokens.next()).map(|token| &token.kind)
     }
 
-    /// 次にあるのが、`(a)`ではなく、`(a, b)`か`(..)`か`[a]`か
+    /// 次にあるのが、`(a)`や`[0; 3]`ではなく、`(a, b)`か`(..)`か`[a]`か
     fn is_tuple_target(&self) -> bool {
-        if self.check(TokenKind::OpenDelim(Delimiter::Bracket)) {
-            return true;
-        }
-        if !self.check(TokenKind::OpenDelim(Delimiter::Parenthesis)) {
+        let is_list = self.check(TokenKind::OpenDelim(Delimiter::Bracket));
+        if !is_list && !self.check(TokenKind::OpenDelim(Delimiter::Parenthesis)) {
             return false;
         }
         let mut depth = 0;
         for token in &self.tokens[self.idx..] {
             match token.kind {
                 TokenKind::OpenDelim(_) => depth += 1,
-                TokenKind::CloseDelim(_) if depth <= 1 => return false,
+                TokenKind::CloseDelim(_) if depth <= 1 => return is_list,
+                TokenKind::Semi if depth == 1 => return false,
                 TokenKind::CloseDelim(_) => depth -= 1,
                 TokenKind::Comma | TokenKind::DotDot if depth == 1 => return true,
                 _ => (),
@@ -167,11 +141,10 @@ impl<'a> Parser<'a> {
         if is_nested {
             return self.parse_tuple_target(targets);
         }
-        let kind = if matches!(self.token_kind(), TokenKind::Identifier(name) if name == "_") {
-            self.bump();
+        let kind = if self.eat(TokenKind::Underscore) {
             PatternKind::Wildcard
         } else {
-            let target = self.with_struct_expr(true, Self::parse_range);
+            let target = self.with_struct_expr(true, Self::parse_expr);
             forget_read(&target);
             if target.denotes_place() || matches!(target.kind, NodeKind::Path { .. }) {
                 // 参照の先の値を分ける場合は、`mut`を付けられない
@@ -190,16 +163,9 @@ impl<'a> Parser<'a> {
         }
     }
 
-    /// `lhs`の後ろの、`=`か`+=`など
-    pub(super) fn parse_assign_rest(&mut self, begin: usize, lhs: Node<'a>) -> Node<'a> {
-        if self.eat(TokenKind::Assign) {
-            forget_read(&lhs);
-            let rhs = self.parse_expr();
-            return self.new_assign(lhs, rhs, vec![], &self.tokens[begin..self.idx]);
-        }
-
-        let (operator, len) = self.peek_operator();
-        let kind = match operator {
+    /// 次に`+=`などがある場合の、`+`の部分
+    pub(super) fn compound_operator(&self) -> Option<BinaryOpKind> {
+        Some(match self.peek_operator().0 {
             TokenKind::PlusEq => BinaryOpKind::Add,
             TokenKind::MinusEq => BinaryOpKind::Sub,
             TokenKind::StarEq => BinaryOpKind::Mul,
@@ -210,9 +176,22 @@ impl<'a> Parser<'a> {
             TokenKind::OrEq => BinaryOpKind::BitOr,
             TokenKind::ShlEq => BinaryOpKind::Shl,
             TokenKind::ShrEq => BinaryOpKind::Shr,
-            _ => return lhs,
+            _ => return None,
+        })
+    }
+
+    /// `lhs`の後ろの、`=`か`+=`など
+    pub(super) fn parse_assign_rest(&mut self, begin: usize, lhs: Node<'a>) -> Node<'a> {
+        if self.eat(TokenKind::Assign) {
+            forget_read(&lhs);
+            let rhs = self.parse_expr();
+            return self.new_assign(lhs, rhs, vec![], &self.tokens[begin..self.idx]);
+        }
+
+        let Some(kind) = self.compound_operator() else {
+            return lhs;
         };
-        self.idx += len;
+        self.idx += self.peek_operator().1;
         forget_read(&lhs);
         // `a += b` -> `a = a + b`。どちらかの計算で変数の値が変わることがある場合は、`b`を先に計算する
         let mut rhs = self.parse_expr();

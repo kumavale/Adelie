@@ -1,32 +1,4 @@
 //! パターン
-//!
-//! ```text
-//! Pattern :
-//!     `|` ? PatternWithoutOr ( `|` PatternWithoutOr ) *
-//! PatternWithoutOr :
-//!     `_`
-//!   | `mut` ? IDENTIFIER
-//!   | PatternLiteral
-//!   | RangeEnd ? ( `..<` | `..<=` ) RangeEnd
-//!   | RangeEnd `..`
-//!   | PathExpression ( `(` PatternFields ? `)` | `{` NamedPatternFields ? `}` ) ?
-//!   | `(` Pattern `)`
-//!   | `(` PatternFields `)`
-//!   | `[` PatternFields ? `]`
-//! PatternLiteral :
-//!     `-` ? LiteralExpression
-//! RangeEnd :
-//!     PatternLiteral
-//!   | PathExpression
-//! PatternFields :
-//!     ( Pattern | `..` ) ( `,` ( Pattern | `..` ) ) * `,` ?
-//! NamedPatternFields :
-//!     `..`
-//!   | NamedPattern ( `,` NamedPattern ) * ( `,` `..` | `,` ? )
-//! NamedPattern :
-//!     IDENTIFIER `:` Pattern
-//!   | `mut` ? IDENTIFIER
-//! ```
 
 use crate::error::{Code, Location, expected_token, report_error};
 use crate::program::object::Object;
@@ -36,7 +8,7 @@ use crate::syntax::builder::{new_bool_node, new_float_node, new_num_node, new_pa
 use crate::syntax::keyword::Keyword;
 use crate::syntax::parser::{MAX_LIST_PATTERN, Parser};
 use crate::syntax::pattern::{Pattern, PatternFields, PatternKind};
-use crate::syntax::token::{Delimiter, Token, TokenKind};
+use crate::syntax::token::{Delimiter, LiteralKind, Token, TokenKind};
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -113,7 +85,12 @@ impl<'a> Parser<'a> {
                 Keyword::Crate | Keyword::SelfLower | Keyword::SelfUpper | Keyword::Super,
             ) => matches!(
                 self.tokens[self.idx + 1].kind,
-                TokenKind::PathSep | TokenKind::OpenDelim(_) | TokenKind::At
+                TokenKind::PathSep
+                    | TokenKind::OpenDelim(_)
+                    | TokenKind::At
+                    | TokenKind::DotDot
+                    | TokenKind::DotDotLt
+                    | TokenKind::DotDotLe
             ),
             TokenKind::Keyword(Keyword::Mut) => match self.tokens[self.idx + 1].kind {
                 TokenKind::OpenDelim(_) => true,
@@ -122,6 +99,10 @@ impl<'a> Parser<'a> {
             },
             TokenKind::OpenDelim(_)
             | TokenKind::Literal(_)
+            | TokenKind::Type(_)
+            | TokenKind::Minus
+            | TokenKind::DotDotLt
+            | TokenKind::DotDotLe
             | TokenKind::Keyword(Keyword::True | Keyword::False) => true,
             _ => false,
         }
@@ -187,7 +168,7 @@ impl<'a> Parser<'a> {
                     found: Default::default(),
                 }
             }
-            TokenKind::Identifier(name) if name == "_" => {
+            TokenKind::Underscore => {
                 self.bump();
                 PatternKind::Wildcard
             }
@@ -203,7 +184,7 @@ impl<'a> Parser<'a> {
                         .help("write it in the pattern, such as `(mut a, b)`");
                     return None;
                 }
-                let name = self.expect_ident();
+                let name = self.expect_variable_name(true);
                 if name.is_empty() {
                     return None;
                 }
@@ -321,15 +302,20 @@ impl<'a> Parser<'a> {
     /// `idx`から、`enum`の値、構造体、定数のパスが始まるか
     fn is_pattern_path(&self, idx: usize) -> bool {
         match &self.tokens[idx].kind {
-            TokenKind::Identifier(name) => {
+            TokenKind::Identifier(name) => match self.tokens[idx + 1].kind {
+                TokenKind::PathSep | TokenKind::OpenDelim(_) => true,
+                TokenKind::At => false,
+                _ => name.starts_with(|c: char| c.is_ascii_uppercase()),
+            },
+            TokenKind::Keyword(Keyword::SelfUpper) => matches!(
+                self.tokens[idx + 1].kind,
+                TokenKind::PathSep | TokenKind::OpenDelim(_)
+            ),
+            // `self`だけでは、何の値も表さない
+            TokenKind::Type(_)
+            | TokenKind::Keyword(Keyword::Crate | Keyword::SelfLower | Keyword::Super) => {
                 self.tokens[idx + 1].kind == TokenKind::PathSep
-                    || matches!(self.tokens[idx + 1].kind, TokenKind::OpenDelim(_))
-                    || name.starts_with(|c: char| c.is_ascii_uppercase())
             }
-            TokenKind::Type(_) => self.tokens[idx + 1].kind == TokenKind::PathSep,
-            TokenKind::Keyword(
-                Keyword::Crate | Keyword::SelfLower | Keyword::SelfUpper | Keyword::Super,
-            ) => true,
             _ => false,
         }
     }
@@ -347,7 +333,12 @@ impl<'a> Parser<'a> {
             },
             _ => self.path(vec![first.to_string()]),
         };
-        Some(self.parse_path_rest(path, true))
+        let path = self.parse_path_rest(path, true);
+        if self.tokens[self.idx - 1].kind == TokenKind::Keyword(Keyword::Super) {
+            expected_token(self.here(), TokenKind::PathSep);
+            return None;
+        }
+        Some(path)
     }
 
     /// `known`に同じ名前の変数がある場合は、同じ変数にする
@@ -359,13 +350,6 @@ impl<'a> Parser<'a> {
         known: &[Variable],
         variables: &mut Vec<Variable>,
     ) -> PatternKind<'a> {
-        if name == "_" {
-            report_error(
-                self.prev(),
-                Code::InvalidPattern,
-                "`mut` must be followed by the name of a variable",
-            );
-        }
         let obj = match known.iter().find(|variable| variable.borrow().name == name) {
             Some(obj) => Rc::clone(obj),
             None => {
@@ -473,7 +457,7 @@ impl<'a> Parser<'a> {
     fn is_rest_variable(&self) -> bool {
         let is_mutable = self.check(TokenKind::Keyword(Keyword::Mut));
         let idx = self.idx + usize::from(is_mutable);
-        matches!(&self.tokens[idx].kind, TokenKind::Identifier(name) if name != "_")
+        matches!(&self.tokens[idx].kind, TokenKind::Identifier(_))
             && !self.is_pattern_path(idx)
             && self.tokens[idx + 1].kind == TokenKind::At
             && self.is_rest(idx + 2)
@@ -554,7 +538,9 @@ impl<'a> Parser<'a> {
     fn is_range_end(&self, idx: usize) -> bool {
         matches!(
             self.tokens[idx].kind,
-            TokenKind::Literal(_) | TokenKind::Minus
+            TokenKind::Literal(_)
+                | TokenKind::Minus
+                | TokenKind::Keyword(Keyword::True | Keyword::False)
         ) || self.is_pattern_path(idx)
     }
 
@@ -579,7 +565,11 @@ impl<'a> Parser<'a> {
         let end_idx = self.idx;
         let end = match self.token_kind() {
             _ if !has_end => None,
-            TokenKind::Literal(_) | TokenKind::Minus => Some(self.parse_pattern_literal()?),
+            TokenKind::Literal(_)
+            | TokenKind::Minus
+            | TokenKind::Keyword(Keyword::True | Keyword::False) => {
+                Some(self.parse_pattern_literal()?)
+            }
             _ => {
                 let path = self.parse_pattern_path()?;
                 Some(new_path_node(path, &self.tokens[end_idx..self.idx]))
@@ -613,6 +603,19 @@ impl<'a> Parser<'a> {
         let begin = self.idx;
         let is_negative = self.eat(TokenKind::Minus);
         let kind = self.token_kind();
+        if is_negative
+            && !matches!(
+                kind,
+                TokenKind::Literal(LiteralKind::Integer(_) | LiteralKind::Float(_))
+            )
+        {
+            report_error(
+                self.prev(),
+                Code::UnexpectedToken,
+                "`-` must be followed by a number in a pattern",
+            );
+            return None;
+        }
         self.bump();
         let node = match kind {
             TokenKind::Literal(lit) => self.parse_lit(lit),
@@ -632,14 +635,7 @@ impl<'a> Parser<'a> {
             NodeKind::Float { ty, num } => {
                 Some(new_float_node(ty.get_type(), &format!("-{num}"), token))
             }
-            _ => {
-                report_error(
-                    self.at(begin..=begin),
-                    Code::UnexpectedToken,
-                    "`-` must be followed by a number in a pattern",
-                );
-                None
-            }
+            _ => None,
         }
     }
 }

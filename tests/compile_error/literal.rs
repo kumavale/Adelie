@@ -24,6 +24,31 @@ fn suffix() {
     );
 }
 
+/// 数字と型の間には、空白を書けない
+#[test]
+fn separated_suffix() {
+    for (number, ty) in [("1", "u8"), ("0xff", "i64"), ("1.5", "f32"), ("2", "f64")] {
+        for source in [
+            format!("fn main() {{ let x = {number} {ty}; println!(x); }}"),
+            format!("fn main() {{ let x = -{number}\n{ty}; println!(x); }}"),
+            format!("fn main() {{ println!(\"{{{number} {ty}}}\"); }}"),
+        ] {
+            check(
+                &source,
+                &[
+                    &format!("a space is not allowed between a number and its type `{ty}`"),
+                    "help: write the type right after the number, such as `1u8`",
+                    "due to 1 previous error",
+                ],
+            );
+        }
+    }
+    check(
+        "fn main() { match 1u8 { 1 u8 => (), _ => () } }",
+        &["a space is not allowed", "test.ad:1:27\n"],
+    );
+}
+
 #[test]
 fn shift() {
     check(
@@ -92,6 +117,13 @@ fn unterminated_char() {
         "fn main() {\n    let c = 'a;\n}\n",
         &["unterminated character literal", "test.ad:2:13\n"],
     );
+    // 文字列とは違い、行末の`\`で次の行へ続けることはできない
+    for line_end in ["\n", "\r\n"] {
+        check(
+            &format!("fn main() {{ let c = '\\{line_end}a'; }}"),
+            &["unterminated character literal", "test.ad:1:21\n"],
+        );
+    }
 }
 
 #[test]
