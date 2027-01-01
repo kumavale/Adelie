@@ -67,7 +67,7 @@ impl<'p, 'a> FlowChecker<'p, 'a> {
         let id = Rc::as_ptr(&place.obj);
         let mut var = self.state.get(&id);
         var.passed.insert(place.path);
-        self.state.vars.insert(id, var);
+        self.state.set(id, var);
 
         // 既に作ったクロージャは、この後で呼び出すことがある
         let captured = self.created.iter().filter(|closure| {

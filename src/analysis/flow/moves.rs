@@ -184,7 +184,7 @@ impl<'p, 'a> FlowChecker<'p, 'a> {
             let id = Rc::as_ptr(&place.obj);
             let mut var = self.state.get(&id);
             var.moved.insert(place.path);
-            self.state.vars.insert(id, var);
+            self.state.set(id, var);
             return None;
         }
         self.container(node)
@@ -250,16 +250,17 @@ impl<'p, 'a> FlowChecker<'p, 'a> {
         });
         self.visit(guard);
         for obj in pattern.variables() {
-            if let Some(var) = self.state.vars.get_mut(&Rc::as_ptr(obj)) {
-                var.moved.clear();
-            }
+            let id = Rc::as_ptr(obj);
+            let mut var = self.state.get(&id);
+            var.moved.clear();
+            self.state.set(id, var);
         }
-        if let Some((id, path, before)) = matched
-            && let Some(var) = self.state.vars.get_mut(&id)
-        {
+        if let Some((id, path, before)) = matched {
+            let mut var = self.state.get(&id);
             var.moved.retain(|moved| {
                 before.contains(moved) || !moved.starts_with(&path) && !path.starts_with(moved)
             });
+            self.state.set(id, var);
         }
     }
 
