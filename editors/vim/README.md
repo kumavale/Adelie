@@ -47,6 +47,12 @@ In Vim, install [vim-lsp](https://github.com/prabirshrestha/vim-lsp) or [lsp](ht
 let g:adelie_language_server = 0
 ```
 
+vim-lsp waits for `updatetime` after you stop typing, which is 4 seconds by default. To shorten it to 1 second, which is the minimum:
+
+```vim
+set updatetime=1000
+```
+
 In Neovim 0.11 or later, no plugin is necessary. Add this line to your `init.lua`.
 
 ```lua

@@ -16,6 +16,12 @@ To show the errors in Vim, also install a plugin that supports language servers,
 Plug 'prabirshrestha/vim-lsp'
 ```
 
+vim-lsp waits for `updatetime` after you stop typing, which is 4 seconds by default. To shorten it to 1 second, which is the minimum, add this line.
+
+```vim
+set updatetime=1000
+```
+
 Neovim 0.11 or later supports language servers without a plugin. Add this line to your `init.lua`.
 
 ```lua

@@ -8303,6 +8303,10 @@ msgid "To show the errors in Vim, also install a plugin that supports language s
 msgstr "Vimでエラーを表示するには、言語サーバーに対応したプラグインの、[vim-lsp](https://github.com/prabirshrestha/vim-lsp)か[lsp](https://github.com/yegappan/lsp)も入れます。言語サーバーは`editors/vim`がこれらに登録するので、他の設定は必要ありません。"
 
 #: src/getting-started/editors.md
+msgid "vim-lsp waits for `updatetime` after you stop typing, which is 4 seconds by default. To shorten it to 1 second, which is the minimum, add this line."
+msgstr "vim-lspは、入力が止まってから`updatetime`の時間だけ待ちます。標準では4秒です。最も短い1秒にするには、次の行を追加します。"
+
+#: src/getting-started/editors.md
 msgid "Neovim 0.11 or later supports language servers without a plugin. Add this line to your `init.lua`."
 msgstr "Neovim 0.11以降では、プラグインがなくても言語サーバーを使えます。次の行を`init.lua`に追加します。"
 
