@@ -413,7 +413,7 @@ pub(super) fn typing_method_call(
             }
             if candidates.is_empty() {
                 let help = if ident == "rev" && p.may_implement(ty, &StdTrait::Iterator.ty()) {
-                    Some("it can be used only for a range, `v.iter()` and `v.into_iter()`, so call it before the other methods".to_string())
+                    Some("it can be used only for a range, `v.iter()` and `v.into_iter()`, so call it before the other methods".into())
                 } else {
                     p.suggest_trait(ty, ident, scope, true)
                 };
@@ -425,8 +425,9 @@ pub(super) fn typing_method_call(
                     p.at(token).help(&help);
                 } else if let Some(help) = p.suggest_extension(ty, ident) {
                     p.at(token).help(&help);
-                } else if let Some(help) = p.suggest_other_method(ty, ident, scope).or(help) {
-                    p.at(token).help(&help);
+                } else if let Some(help) = p.suggest_other_method(ty, ident, ident, scope).or(help)
+                {
+                    p.at(token).suggest(help);
                 } else if p
                     .find_field(ty, ident)
                     .is_some_and(|(_, field)| is_callable(p, &field.borrow().ty.get_type()))
@@ -445,7 +446,7 @@ pub(super) fn typing_method_call(
                 {
                     p.at(token).help(&failure.message);
                 } else if let Some(help) = p.suggest_member(ty, ident, NameUse::Call, scope) {
-                    p.at(token).help(&help);
+                    p.at(token).suggest(help);
                 }
                 return Err(());
             }

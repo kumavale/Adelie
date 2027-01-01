@@ -1,7 +1,7 @@
 //! 値の移動
 
 use crate::analysis::flow::{Assigned, Check, FlowChecker, Place, describe_place};
-use crate::error::{Code, report_error, uninitialized};
+use crate::error::{Code, Fix, Help, report_error, uninitialized};
 use crate::program::Program;
 use crate::program::class::ClassKind;
 use crate::program::object::Object;
@@ -80,7 +80,7 @@ impl<'p, 'a> FlowChecker<'p, 'a> {
             } else if moved == place.obj.borrow().name
                 && let Some(help) = self.p.suggest_copy(&place.obj.borrow().ty.get_type())
             {
-                self.p.at(place.token).help(&help);
+                self.p.at(place.token).suggest(help);
             }
         }
     }
@@ -88,12 +88,13 @@ impl<'p, 'a> FlowChecker<'p, 'a> {
     /// 場所を表す式の値を使った後の処理。必要な場合は、その場所を移動した状態にする
     pub(super) fn move_out(&mut self, node: &Node) {
         self.move_out_or(node, |_| {
-            "use `.clone()` to pass a copy of the value".to_string()
+            let fix = Fix::Expr("x.clone()".to_string());
+            Help::new("use `.clone()` to pass a copy of the value", fix)
         });
     }
 
     /// `help`は、値を移動できない場合の説明を、その場所の書き方から作る
-    pub(super) fn move_out_or(&mut self, node: &Node, help: impl Fn(&str) -> String) {
+    pub(super) fn move_out_or(&mut self, node: &Node, help: impl Fn(&str) -> Help) {
         let Some(ty) = self.type_of(node) else { return };
         let is_variable = matches!(node.kind, NodeKind::Variable { .. });
         if self.p.is_copy(&ty) || !is_variable && !moves_from_place(self.p, &ty) {
@@ -113,9 +114,9 @@ impl<'p, 'a> FlowChecker<'p, 'a> {
                 &format!("cannot move a value of type `{ty}` out of {container}"),
             );
             if self.p.implements(&ty, StdTrait::Clone) {
-                self.p.at(node.token).help(&help(&describe_place(node)));
+                self.p.at(node.token).suggest(help(&describe_place(node)));
             } else if let Some(help) = self.p.suggest_copy(&ty) {
-                self.p.at(node.token).help(&help);
+                self.p.at(node.token).suggest(help);
             }
         }
     }

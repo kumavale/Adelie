@@ -1,6 +1,7 @@
 //! ループの中の、変数の状態
 
 use crate::analysis::flow::{FlowChecker, State};
+use crate::error::{Fix, Help};
 use crate::syntax::ast::{Node, NodeKind, UnaryOpKind};
 use crate::syntax::pattern::Pattern;
 use std::rc::Rc;
@@ -43,8 +44,13 @@ impl<'p, 'a> FlowChecker<'p, 'a> {
         }
         self.visit_place(node);
         self.move_out_or(node, |place| match place.strip_prefix('*') {
-            Some(reference) => format!("iterate over the reference: `for .. in {reference}`"),
-            None => format!("iterate over a reference: `for .. in &{place}`"),
+            Some(reference) => {
+                format!("iterate over the reference: `for .. in {reference}`").into()
+            }
+            None => Help::new(
+                format!("iterate over a reference: `for .. in &{place}`"),
+                Fix::Expr("&x".to_string()),
+            ),
         });
         if let NodeKind::Variable { obj } = &node.kind {
             self.iterated.insert(Rc::as_ptr(obj));

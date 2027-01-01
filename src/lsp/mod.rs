@@ -8,16 +8,20 @@
 //!   コンパイラに埋め込まれているファイルを、利用者ごとの決まった場所に書き込む
 //! - 変更するたびに、プログラムの全体を`worker`で調べ直す
 //! - 構文や型などの一覧は持たず、全てコンパイラの結果を使う
+//! - 名前の変更などの編集は、エディタに送るだけで、ファイルには書き込まない
 
 mod assistant;
 mod completion;
 mod declaration;
 mod describe;
+mod edit;
+mod fix;
 mod index;
 mod message;
 mod position;
 mod project;
 mod query;
+mod rename;
 mod signature;
 mod uri;
 mod worker;
@@ -25,23 +29,24 @@ mod worker;
 use crate::error::{Errors, print_line, printable};
 use crate::formatter::files::format_text;
 use crate::json::Json;
-use crate::lsp::assistant::Job;
+use crate::lsp::assistant::{Answer, Job, Question};
 use crate::lsp::declaration::FileName;
-use crate::lsp::index::Index;
+use crate::lsp::edit::{Edits, TextEdit};
+use crate::lsp::index::{Index, Subject};
 use crate::lsp::message::{
     INTERNAL_ERROR, INVALID_PARAMS, INVALID_REQUEST, METHOD_NOT_FOUND, PARSE_ERROR,
-    REQUEST_CANCELLED, SERVER_NOT_INITIALIZED,
+    REQUEST_CANCELLED, REQUEST_FAILED, SERVER_NOT_INITIALIZED,
 };
-use crate::lsp::position::Position;
 use crate::lsp::project::OpenedFile;
-use crate::lsp::query::{Formats, Kind, Query};
-use crate::lsp::worker::{Diagnostic, Request, Response};
+use crate::lsp::query::{Capabilities, Kind, Query};
+use crate::lsp::rename::Rename;
+use crate::lsp::worker::{Checked, Diagnostic, Request, Response};
 use crate::network::check_links;
 use crate::output;
 use crate::program::names::CURSOR;
 use crate::source::{EditedFiles, canonicalize};
 use std::cell::RefCell;
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::io::{self, IsTerminal, stdin, stdout};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
@@ -54,6 +59,9 @@ use std::time::{Duration, Instant};
 /// 入力が止まってから、調べ始めるまでの時間。文字を入力するたびに調べるのを防ぐ
 const DELAY: Duration = Duration::from_millis(200);
 
+/// `CodeAction`の種類。誤りを直すもの
+const QUICK_FIX: &str = "quickfix";
+
 /// エディタが、正しい手順で終了させなかった場合の終了コード
 const FAILURE: i32 = 1;
 
@@ -64,7 +72,7 @@ enum Event {
     Closed(io::Result<()>),
     Checked(Response),
     /// `assistant`が答えた要求の番号と、その答え
-    Answered(Json, Json),
+    Answered(Json, Answer),
 }
 
 /// エディタから`exit`が届くまで続けて、終了コードを返す
@@ -131,7 +139,7 @@ enum State {
 
 struct Server {
     worker: Sender<Request>,
-    assistant: Sender<Job>,
+    assistant: Sender<(Json, Job)>,
     state: State,
     /// キーは、エディタが使っているURI
     documents: HashMap<String, Document>,
@@ -142,20 +150,22 @@ struct Server {
     is_checking: bool,
     /// キーはURI
     published: HashMap<String, Published>,
-    /// 前回調べた、それぞれのプログラムに書いてある名前
-    indexes: Vec<Arc<Index>>,
+    /// 前回調べた、それぞれのプログラム
+    programs: Vec<Arc<Checked>>,
     /// まだ答えていない要求。届いた順番に並んでいる
     queries: Vec<Query>,
     /// `assistant`が答えを調べている要求の番号
     asking: Option<Json>,
-    formats: Formats,
+    /// 名前を変更できるかを`assistant`が調べている要求と、その時のファイルの内容
+    renaming: Vec<(Query, EditedFiles)>,
+    capabilities: Capabilities,
 }
 
 /// 要求に答えられない理由
 struct Failure(i32, String);
 
 impl Server {
-    fn new(worker: Sender<Request>, assistant: Sender<Job>) -> Self {
+    fn new(worker: Sender<Request>, assistant: Sender<(Json, Job)>) -> Self {
         Server {
             worker,
             assistant,
@@ -165,10 +175,11 @@ impl Server {
             next_check: None,
             is_checking: false,
             published: HashMap::new(),
-            indexes: vec![],
+            programs: vec![],
             queries: vec![],
             asking: None,
-            formats: Formats::default(),
+            renaming: vec![],
+            capabilities: Capabilities::default(),
         }
     }
 
@@ -194,19 +205,33 @@ impl Server {
                 Ok(Event::Checked(response)) => {
                     self.is_checking = false;
                     self.publish(&response.diagnostics)?;
-                    self.indexes = response.indexes;
+                    self.programs = response.programs;
                     self.answer_queries()?;
                 }
-                Ok(Event::Answered(id, result)) => {
+                Ok(Event::Answered(id, Answer::Question(result))) => {
                     self.asking = None;
                     // 取り消された要求には、既に答えている
                     let mut queries = self.queries.iter();
                     if let Some(index) = queries.position(|query| query.id == id) {
                         let query = self.queries.remove(index);
-                        let is_current = self.is_current(&query);
-                        answer(id, Ok(if is_current { result } else { Json::Null }))?;
+                        let result = result.filter(|_| self.is_current(&query));
+                        answer(id, Ok(result.unwrap_or(Json::Null)))?;
                     }
                     self.ask()?;
+                }
+                Ok(Event::Answered(id, Answer::Rename(result))) => {
+                    let mut renaming = self.renaming.iter();
+                    if let Some(index) = renaming.position(|(query, _)| query.id == id) {
+                        let (query, edited) = self.renaming.remove(index);
+                        let result = match result {
+                            Ok(_) if self.edited_files().0 != edited.0 => {
+                                Err("the files were changed. Try again".to_string())
+                            }
+                            Ok(edits) => Ok(self.edits_to_json(&edits, &query.uri)),
+                            Err(reason) => Err(reason),
+                        };
+                        answer(id, result.map_err(|reason| fail(&reason)))?;
+                    }
                 }
                 Err(RecvTimeoutError::Timeout) => self.start_check()?,
                 Err(RecvTimeoutError::Disconnected) => return Ok(FAILURE),
@@ -257,7 +282,9 @@ impl Server {
 
     /// まだ答えていない要求の中で、`is_cancelled`が`true`になるものをやめる
     fn cancel(&mut self, is_cancelled: impl Fn(&Query) -> bool) -> io::Result<()> {
-        for query in self.queries.extract_if(.., |query| is_cancelled(query)) {
+        let queries = self.queries.extract_if(.., |query| is_cancelled(query));
+        let renaming = (self.renaming).extract_if(.., |(query, _)| is_cancelled(query));
+        for query in queries.chain(renaming.map(|(query, _)| query)) {
             let message = "the request was cancelled".to_string();
             answer(query.id, Err(Failure(REQUEST_CANCELLED, message)))?;
         }
@@ -266,21 +293,8 @@ impl Server {
 
     fn query(&self, id: &Json, kind: Kind, params: &Json) -> Result<Query, Failure> {
         let (uri, document) = self.document(params)?;
-        let position = params.get("position").and_then(Position::from_json);
-        let position = position
-            .ok_or_else(|| Failure(INVALID_PARAMS, "`position` is not found".to_string()))?;
-        let trigger = params.get("context").and_then(|context| {
-            let trigger = context.get("triggerCharacter")?;
-            trigger.as_str().map(str::to_string)
-        });
-        Ok(Query {
-            id: id.clone(),
-            kind,
-            uri: uri.to_string(),
-            position,
-            text: Arc::clone(&document.text),
-            trigger,
-        })
+        Query::new(id, kind, params, uri, Arc::clone(&document.text))
+            .ok_or_else(|| Failure(INVALID_PARAMS, "`position` is not found".to_string()))
     }
 
     /// 要求が届いた後にファイルが変わっていても、答えを使えるか
@@ -320,16 +334,20 @@ impl Server {
         };
         let mut edited = self.edited_files();
         edited.0.insert(file.key.clone(), Arc::clone(&query.text));
-        let job = Job {
-            id: query.id.clone(),
+        let question = Question {
             kind: query.kind,
             file,
             edited,
             position: query.position,
-            formats: self.formats,
+            capabilities: self.capabilities,
         };
-        self.asking = Some(query.id.clone());
-        let result = self.assistant.send(job);
+        let id = query.id.clone();
+        self.asking = Some(id.clone());
+        self.send_job(id, Job::Question(question))
+    }
+
+    fn send_job(&self, id: Json, job: Job) -> io::Result<()> {
+        let result = self.assistant.send((id, job));
         result.map_err(|_| io::Error::other("the thread that answers the editor stopped"))
     }
 
@@ -347,12 +365,26 @@ impl Server {
         let waiting = self.queries.extract_if(.., |query| is_waiting(query));
         for query in waiting.collect::<Vec<_>>() {
             let result = match query.kind {
+                Kind::Rename => {
+                    self.rename(query)?;
+                    continue;
+                }
+                Kind::Hover => Ok(self.hover(&query)),
                 Kind::Definition => self.definition(&query),
-                _ => Ok(self.hover(&query)),
+                Kind::References => Ok(self.references(&query)),
+                Kind::PrepareRename => self.prepare_rename(&query),
+                Kind::CodeAction => Ok(self.code_actions(&query)),
+                // `ask`で答える
+                Kind::Completion | Kind::Signature => continue,
             };
             answer(query.id, result)?;
         }
         Ok(())
+    }
+
+    fn indexes(&self) -> Vec<&Index> {
+        let programs = self.programs.iter();
+        programs.map(|program| &program.index).collect()
     }
 
     /// `query`のファイル。要求が届いた後に変わった場合は、位置が合わないので`None`
@@ -364,18 +396,18 @@ impl Server {
     /// 名前の型と説明
     fn hover(&self, query: &Query) -> Json {
         let found = self.file_of(query).and_then(|file| {
-            let mut indexes = self.indexes.iter();
+            let mut indexes = self.indexes().into_iter();
             indexes.find_map(|index| index.find(&file.key, query.position))
         });
         found.map_or(Json::Null, |(name, definition)| {
-            query::hover(&definition.description, name.range, self.formats.hover)
+            query::hover(&definition.description, name.range, self.capabilities.hover)
         })
     }
 
     /// 名前を宣言した場所
     fn definition(&self, query: &Query) -> Result<Json, Failure> {
         let found = self.file_of(query).and_then(|file| {
-            let mut indexes = self.indexes.iter();
+            let mut indexes = self.indexes().into_iter();
             indexes.find_map(|index| index.find_definition(&file.key, query.position))
         });
         let Some((file, range)) = found else {
@@ -387,19 +419,157 @@ impl Server {
                 .map(|path| canonicalize(&path.to_string_lossy()))
                 .map_err(|failure| Failure(INTERNAL_ERROR, printable(&failure.message)))?,
         };
-        // 同じファイルを2回開かないように、既に開いている場合は、エディタが使っているURIにする
+        Ok(Json::object([
+            ("uri", (&*self.uri_of(&path, &query.uri)).into()),
+            ("range", position::range_to_json(*range)),
+        ]))
+    }
+
+    /// `path`のファイルのURI。同じファイルを2回開かないように、既に開いている場合は、エディタが使っているものにする。
+    /// 2つ以上ある場合は、`preferred`を選ぶ
+    fn uri_of(&self, path: &Path, preferred: &str) -> String {
         let is_same =
             |document: &Document| (document.file.as_ref()).is_some_and(|file| file.key == path);
         let opened = self.documents.iter();
         let opened = opened.filter(|(_, document)| is_same(document));
-        let uri = (opened.map(|(uri, _)| uri))
-            .min_by_key(|uri| (**uri != query.uri, *uri))
-            .cloned();
-        let uri = uri.unwrap_or_else(|| uri::from_path(&path));
-        Ok(Json::object([
-            ("uri", (&*uri).into()),
-            ("range", position::range_to_json(*range)),
-        ]))
+        (opened.map(|(uri, _)| uri))
+            .min_by_key(|uri| (*uri != preferred, *uri))
+            .map_or_else(|| uri::from_path(path), String::clone)
+    }
+
+    /// 同じものを指す、全ての名前の場所。標準ライブラリの中は含まない
+    fn references(&self, query: &Query) -> Json {
+        let indexes = self.indexes();
+        let found = self.file_of(query).and_then(|file| {
+            let mut indexes = indexes.iter();
+            indexes.find_map(|index| index.find(&file.key, query.position))
+        });
+        let Some((_, definition)) = found else {
+            return Json::Null;
+        };
+        let subject = Subject::of(definition, &indexes, false);
+        let declared = match &subject {
+            Subject::Declared(places) => &places[..],
+            Subject::Library(_) => &[],
+        };
+        let is_declaration = |file: &PathBuf, range: [_; 2]| {
+            let mut declared = declared.iter();
+            declared.any(|(name, place)| {
+                *place == range && matches!(name, FileName::Disk(path) if path == file)
+            })
+        };
+        let mut places = BTreeSet::new();
+        for (file, name) in indexes.iter().flat_map(|index| index.references(&subject)) {
+            if query.has_declaration || !is_declaration(file, name.range) {
+                places.insert((file, name.range));
+            }
+        }
+        let mut uris = HashMap::new();
+        let places = places.into_iter().map(|(file, range)| {
+            let uri = uris
+                .entry(file)
+                .or_insert_with(|| self.uri_of(file, &query.uri));
+            Json::object([
+                ("uri", (&**uri).into()),
+                ("range", position::range_to_json(range)),
+            ])
+        });
+        Json::Array(places.collect())
+    }
+
+    /// 変更する名前の範囲
+    fn prepare_rename(&self, query: &Query) -> Result<Json, Failure> {
+        let Some(file) = self.file_of(query) else {
+            return Ok(Json::Null);
+        };
+        rename::prepare(&self.programs, &query.text, &file.key, query.position)
+            .map(position::range_to_json)
+            .map_err(|reason| fail(&reason))
+    }
+
+    /// 名前を変更しても、プログラムの意味が変わらないかを調べ始める
+    fn rename(&mut self, query: Query) -> io::Result<()> {
+        let Some(file) = self.file_of(&query) else {
+            return answer(query.id, Err(fail("the file was changed. Try again")));
+        };
+        let edited = self.edited_files();
+        let request = Rename {
+            programs: self.programs.clone(),
+            edited: edited.clone(),
+            file: file.key.clone(),
+            position: query.position,
+            new_name: query.new_name.clone(),
+        };
+        let id = query.id.clone();
+        self.renaming.push((query, edited));
+        self.send_job(id, Job::Rename(request))
+    }
+
+    /// 範囲にある誤りの直し方。範囲にない場合は、同じ行にあるもの
+    fn code_actions(&self, query: &Query) -> Json {
+        let published = self.published.get(&query.uri);
+        let published = published.filter(|_| self.file_of(query).is_some());
+        let Some(published) = published.filter(|_| self.capabilities.accepts_actions) else {
+            return Json::Null;
+        };
+        let find = |is_near: &dyn Fn(&Diagnostic) -> bool| {
+            let found = published.diagnostics.iter();
+            let found = found.filter(|diagnostic| !diagnostic.fixes.is_empty());
+            found.filter(|other| is_near(other)).collect::<Vec<_>>()
+        };
+        let mut found =
+            find(&|Diagnostic { range, .. }| range[0] <= query.end && query.position <= range[1]);
+        if found.is_empty() {
+            found = find(&|Diagnostic { range, .. }| {
+                range[0].line <= query.end.line && query.position.line <= range[1].line
+            });
+        }
+        let actions = found.into_iter().flat_map(|diagnostic| {
+            let fixes = diagnostic.fixes.iter().filter(|fix| {
+                let mut files = fix.edits.iter();
+                files.all(|(file, _)| self.is_published(&self.uri_of(file, &query.uri)))
+            });
+            fixes.map(|fix| {
+                Json::object([
+                    ("title", (&*fix.title).into()),
+                    ("kind", QUICK_FIX.into()),
+                    (
+                        "diagnostics",
+                        Json::Array(vec![diagnostic_to_json(diagnostic)]),
+                    ),
+                    ("edit", self.edits_to_json(&fix.edits, &query.uri)),
+                ])
+            })
+        });
+        Json::Array(actions.collect())
+    }
+
+    /// `uri`のファイルを、最後に誤りを送った時から変えていないか。変えた場合は、編集の位置が合わない
+    fn is_published(&self, uri: &str) -> bool {
+        self.documents.get(uri).is_none_or(|document| {
+            let published = self.published.get(uri);
+            published.is_some_and(|published| published.version.as_ref() == Some(&document.version))
+        })
+    }
+
+    /// `WorkspaceEdit`。`uri`は、エディタが使っている、要求に書いてあるファイルのURI
+    fn edits_to_json(&self, edits: &Edits, uri: &str) -> Json {
+        let files = edits.iter().map(|(file, edits)| {
+            let edits = edits.iter().map(TextEdit::to_json);
+            (self.uri_of(file, uri), Json::Array(edits.collect()))
+        });
+        if !self.capabilities.has_versioned_edits {
+            let files = files.collect::<Vec<_>>();
+            let files = files.iter().map(|(uri, edits)| (&**uri, edits.clone()));
+            return Json::object([("changes", Json::object(files))]);
+        }
+        let changes = files.map(|(uri, edits)| {
+            let document = self.documents.get(&uri);
+            let version = document.map_or(Json::Null, |document| document.version.clone());
+            let file = Json::object([("uri", (&*uri).into()), ("version", version)]);
+            Json::object([("textDocument", file), ("edits", edits)])
+        });
+        Json::object([("documentChanges", Json::Array(changes.collect()))])
     }
 
     /// 要求に書いてある、開いているファイル
@@ -416,8 +586,8 @@ impl Server {
         match (self.state, method) {
             (State::Started, "initialize") => {
                 self.state = State::Initialized;
-                self.formats = Formats::of(params);
-                Ok(initialize())
+                self.capabilities = Capabilities::of(params);
+                Ok(initialize(&self.capabilities))
             }
             (State::Started, _) => Err(Failure(
                 SERVER_NOT_INITIALIZED,
@@ -568,8 +738,8 @@ impl Server {
         let text = document.text.to_string();
         match catch_unwind(AssertUnwindSafe(|| format_text(path, text, &errors))) {
             Ok(Ok(formatted)) => {
-                let edit = formatted.and_then(|new| position::edit(&document.text, &new));
-                Ok(Json::Array(edit.into_iter().collect()))
+                let edit = formatted.and_then(|new| edit::difference(&document.text, &new));
+                Ok(Json::Array(edit.iter().map(TextEdit::to_json).collect()))
             }
             Ok(Err(failure)) => Err(Failure(INTERNAL_ERROR, printable(&failure.message))),
             Err(_) => Err(Failure(INTERNAL_ERROR, "the formatter crashed".to_string())),
@@ -601,8 +771,12 @@ fn one_line(declaration: &str) -> String {
     printable(&line.replace(CURSOR, ""))
 }
 
+fn fail(reason: &str) -> Failure {
+    Failure(REQUEST_FAILED, printable(reason))
+}
+
 /// 対応している機能
-fn initialize() -> Json {
+fn initialize(editor: &Capabilities) -> Json {
     // この文字を入力した時も、エディタが尋ねる
     let triggers = |triggers: &[&str]| {
         let triggers = triggers.iter().map(|text| Json::from(*text));
@@ -620,6 +794,18 @@ fn initialize() -> Json {
         ("signatureHelpProvider", triggers(&["(", ","])),
         ("hoverProvider", true.into()),
         ("definitionProvider", true.into()),
+        ("referencesProvider", true.into()),
+        (
+            "renameProvider",
+            match editor.prepares_rename {
+                true => Json::object([("prepareProvider", true.into())]),
+                false => true.into(),
+            },
+        ),
+        (
+            "codeActionProvider",
+            Json::object([("codeActionKinds", Json::Array(vec![QUICK_FIX.into()]))]),
+        ),
         ("documentFormattingProvider", true.into()),
     ]);
     let info = Json::object([
@@ -641,20 +827,25 @@ fn answer(id: Json, result: Result<Json, Failure>) -> io::Result<()> {
     message::write(&mut stdout().lock(), Json::object([("id", id), result]))
 }
 
+fn diagnostic_to_json(diagnostic: &Diagnostic) -> Json {
+    let mut entries = vec![
+        ("range", position::range_to_json(diagnostic.range)),
+        ("severity", (diagnostic.severity as usize).into()),
+        ("source", "adelie".into()),
+        ("message", (&*diagnostic.message).into()),
+    ];
+    if let Some(code) = diagnostic.code {
+        entries.insert(2, ("code", (&*code.to_string()).into()));
+    }
+    Json::object(entries)
+}
+
 fn send_diagnostics(uri: &str, published: &Published) -> io::Result<()> {
-    let to_json = |diagnostic: &Diagnostic| {
-        let mut entries = vec![
-            ("range", position::range_to_json(diagnostic.range)),
-            ("severity", (diagnostic.severity as usize).into()),
-            ("source", "adelie".into()),
-            ("message", (&*diagnostic.message).into()),
-        ];
-        if let Some(code) = diagnostic.code {
-            entries.insert(2, ("code", (&*code.to_string()).into()));
-        }
-        Json::object(entries)
-    };
-    let diagnostics = published.diagnostics.iter().map(to_json).collect();
+    let diagnostics = published
+        .diagnostics
+        .iter()
+        .map(diagnostic_to_json)
+        .collect();
     let mut params = vec![
         ("uri", uri.into()),
         ("diagnostics", Json::Array(diagnostics)),

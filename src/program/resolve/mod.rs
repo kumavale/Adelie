@@ -17,8 +17,8 @@ mod resolver;
 pub mod suggest;
 
 use crate::error::{
-    Code, Failure, Location, count_noun, duplicate_name, private_item, report_error, supplied,
-    unresolved_import,
+    Code, Failure, Fix, Help, Location, count_noun, duplicate_name, private_item, report_error,
+    supplied, unresolved_import,
 };
 use crate::program::Program;
 use crate::program::alias::TypeAlias;
@@ -258,7 +258,7 @@ enum Cause {
 #[derive(Clone, Debug)]
 pub struct ResolveError {
     cause: Cause,
-    help: Option<String>,
+    help: Option<Help>,
 }
 
 impl ResolveError {
@@ -273,7 +273,7 @@ impl ResolveError {
     }
 
     /// 名前が見つからない場合の案内を、`help`に変える
-    pub fn with_help(self, help: Option<String>) -> Self {
+    pub fn with_help(self, help: Option<Help>) -> Self {
         match self.cause {
             Cause::NotFound(_) if help.is_some() => ResolveError { help, ..self },
             _ => self,
@@ -287,7 +287,7 @@ impl ResolveError {
         self,
         at: Location,
         not_found: impl FnOnce(Location, Option<String>),
-        suggest: impl FnOnce() -> Option<String>,
+        suggest: impl FnOnce() -> Option<Help>,
     ) {
         let is_missing = matches!(self.cause, Cause::NotFound(_) | Cause::Other(_));
         match self.cause {
@@ -302,7 +302,7 @@ impl ResolveError {
             Cause::InvalidImport | Cause::Cyclic => not_found(at, None),
         }
         if let Some(help) = (self.help).or_else(|| is_missing.then(suggest).flatten()) {
-            at.help(&help);
+            at.suggest(help);
         }
     }
 }
@@ -359,24 +359,28 @@ impl<'a> Program<'a> {
                 NameKind::Value if path.is_outer => Some(
                     "an item in a function cannot use the variables of the function: \
                      pass the value as an argument, or use a closure"
-                        .to_string(),
+                        .into(),
                 ),
-                NameKind::Type if path.is_outer => Some(format!(
-                    "an item in a function cannot use the generic parameters of the function: \
-                     declare `{}` again",
-                    path.segments[0]
-                )),
+                NameKind::Type if path.is_outer => Some(
+                    format!(
+                        "an item in a function cannot use the generic parameters of the function: \
+                         declare `{}` again",
+                        path.segments[0]
+                    )
+                    .into(),
+                ),
                 NameKind::Type if let Some(help) = suggest_type(&path.segments) => Some(help),
                 _ => self.suggest_import(&path.scope, &path.segments[0], kind),
             };
             ResolveError {
                 cause,
                 help: help
-                    .or_else(|| self.explain_missing_library(&path.segments))
+                    .or_else(|| Some(self.explain_missing_library(&path.segments)?.into()))
                     .or_else(|| {
                         let is_last = |index| index + 1 == path.segments.len();
                         self.suggest_nested_class(path.name())
                             .filter(|_| self.find_missing(path, NameUse::Type).is_some_and(is_last))
+                            .map(Help::from)
                     }),
             }
         })
@@ -419,7 +423,7 @@ impl<'a> Program<'a> {
         &self,
         path: &Path,
         kind: NameKind,
-    ) -> std::result::Result<Def<'a>, (Cause, Option<String>)> {
+    ) -> std::result::Result<Def<'a>, (Cause, Option<Help>)> {
         if let Some(base) = &path.base {
             return match &path.segments[..] {
                 [_, name] if kind == NameKind::Value => {
@@ -497,7 +501,7 @@ impl<'a> Program<'a> {
         ty: &RRType,
         name: &str,
         scope: &[String],
-    ) -> std::result::Result<Def<'a>, (Cause, Option<String>)> {
+    ) -> std::result::Result<Def<'a>, (Cause, Option<Help>)> {
         let own_ty = ty.get_type();
         if let Some(failure) = self.describe_ambiguity(&own_ty, name) {
             return Err((Cause::Other(failure), None));
@@ -519,6 +523,7 @@ impl<'a> Program<'a> {
             Ok(None) => Err((
                 Cause::NotFound(Some(own_ty.to_string())),
                 (self.suggest_extension(&own_ty, name))
+                    .map(Help::from)
                     .or_else(|| self.suggest_trait(&own_ty, name, scope, false)),
             )),
             Err(failure) => Err((Cause::Other(failure), None)),
@@ -588,7 +593,7 @@ impl<'a> Program<'a> {
     }
 
     /// 別のモジュールにある`name`を、`scope`で使う方法
-    fn suggest_import(&self, scope: &[String], name: &str, kind: NameKind) -> Option<String> {
+    fn suggest_import(&self, scope: &[String], name: &str, kind: NameKind) -> Option<Help> {
         let mut found = vec![];
         let own = self.find_namespace(crate_root(scope));
         let libraries = self.library_names(scope).iter().rev();
@@ -605,7 +610,7 @@ impl<'a> Program<'a> {
                 .find_item(name, kind)
                 .is_some_and(|def| def.vis().is_visible_from(scope))
             {
-                found.push(format!("`use {path}::{name};`"));
+                found.push(format!("{path}::{name}"));
             }
             for child in module.children.iter().rev() {
                 let NameSpace { name, vis, .. } = &*child.borrow();
@@ -626,17 +631,20 @@ impl<'a> Program<'a> {
                     .suggest(name)
                     .iter()
                     .take(3)
-                    .map(|path| format!("`use {path};`")),
+                    .map(|path| path.to_string()),
             );
         }
-        match found.len() {
-            0 => None,
-            1 => Some(format!("consider importing it: {}", found[0])),
-            _ => Some(format!(
-                "consider importing one of these: {}",
-                found.join(", ")
-            )),
-        }
+        let shown = found.iter().map(|path| format!("`use {path};`"));
+        let shown = shown.collect::<Vec<_>>().join(", ");
+        let message = match found.len() {
+            0 => return None,
+            1 => format!("consider importing it: {shown}"),
+            _ => format!("consider importing one of these: {shown}"),
+        };
+        Some(Help {
+            message,
+            fixes: found.into_iter().map(Fix::Import).collect(),
+        })
     }
 
     /// `module`に、`name`という名前の関数などが取り込まれている場合は、その種類
@@ -661,7 +669,7 @@ impl<'a> Program<'a> {
         {
             unresolved_import(*at, &path.segments.join("::"), None);
             if let Some(help) = self.suggest_name(path, NameUse::Import) {
-                at.help(&help);
+                at.suggest(help);
             }
         }
     }
@@ -681,8 +689,11 @@ impl<'a> Program<'a> {
                 let help = match cause {
                     Cause::NotFound(_) | Cause::Other(_) => self
                         .explain_missing_library(&import.path.segments)
+                        .map(Help::from)
                         .or_else(|| self.suggest_name(&import.path, NameUse::Import)),
-                    Cause::Ambiguous(_) => self.explain_missing_library(&import.path.segments),
+                    Cause::Ambiguous(_) => self
+                        .explain_missing_library(&import.path.segments)
+                        .map(Help::from),
                     _ => None,
                 };
                 match cause {
@@ -704,7 +715,7 @@ impl<'a> Program<'a> {
                     Cause::InvalidImport => invalid.push((at, import.path.clone())),
                 }
                 if let Some(help) = help {
-                    at.help(&help);
+                    at.suggest(help);
                 }
             };
             let Some(name) = &import.name else {

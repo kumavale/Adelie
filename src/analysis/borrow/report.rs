@@ -71,7 +71,8 @@ pub(super) fn report_immutable(
         not_mutable(at, action, &format!("{name} is a `&` reference"));
         let help = match &body.locals[place.local] {
             Local::Variable(obj) if end == 0 && obj.borrow().is_self() => {
-                "receive `&mut self` instead of `&self`".to_string()
+                at.help("receive `&mut self` instead of `&self`");
+                return at.fix_declaration(&obj.borrow());
             }
             Local::Variable(obj) if end == 0 && obj.borrow().is_param() => {
                 match obj.borrow().ty.get_type() {
@@ -104,6 +105,7 @@ pub(super) fn report_immutable(
     {
         let name = &obj.borrow().name;
         not_mutable(at, action, &format!("`{name}` is not declared as mutable"));
+        at.fix_declaration(&obj.borrow());
     }
 }
 

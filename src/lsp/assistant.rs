@@ -9,9 +9,11 @@ use crate::error::Errors;
 use crate::json::Json;
 use crate::lsp::completion;
 use crate::lsp::describe::Describer;
+use crate::lsp::edit::Edits;
 use crate::lsp::position::{Lines, Position};
 use crate::lsp::project::{OpenedFile, Target, find_targets};
-use crate::lsp::query::{Formats, Kind};
+use crate::lsp::query::{Capabilities, Kind};
+use crate::lsp::rename::{Rename, rename};
 use crate::lsp::signature;
 use crate::program::names::{CURSOR, Focus};
 use crate::source::{self, EditedFiles, Source};
@@ -22,19 +24,30 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 use std::{io, slice, thread};
 
 /// 尋ねられたこと
-pub struct Job {
-    /// 要求の番号
-    pub id: Json,
+pub enum Job {
+    Question(Question),
+    Rename(Rename),
+}
+
+/// 尋ねられたことの答え
+pub enum Answer {
+    Question(Option<Json>),
+    /// 変更できない場合は、その理由
+    Rename(Result<Edits, String>),
+}
+
+/// 書いている途中の場所についての要求
+pub struct Question {
     pub kind: Kind,
     pub file: OpenedFile,
     /// 要求が届いた時の、ファイルの内容
     pub edited: EditedFiles,
     pub position: Position,
-    pub formats: Formats,
+    pub capabilities: Capabilities,
 }
 
-/// 答えるスレッドを始める。答えは、要求の番号と一緒に、`respond`に渡す
-pub fn start(respond: impl Fn(Json, Json) + Send + 'static) -> io::Result<Sender<Job>> {
+/// 答えるスレッドを始める。要求の番号と一緒に受け取って、答えも、番号と一緒に`respond`に渡す
+pub fn start(respond: impl Fn(Json, Answer) + Send + 'static) -> io::Result<Sender<(Json, Job)>> {
     let (sender, receiver) = channel();
     thread::Builder::new()
         .name("assistant".to_string())
@@ -43,24 +56,33 @@ pub fn start(respond: impl Fn(Json, Json) + Send + 'static) -> io::Result<Sender
     Ok(sender)
 }
 
-fn run(jobs: &Receiver<Job>, respond: impl Fn(Json, Json)) {
+fn run(jobs: &Receiver<(Json, Job)>, respond: impl Fn(Json, Answer)) {
     let std_source = source::load_std(&Rc::new(RefCell::new(Errors::new())));
-    for job in jobs {
-        // 壊れたプログラムで異常終了した場合は、何も表示しない
-        let result = catch_unwind(AssertUnwindSafe(|| answer(&job, &std_source)));
-        respond(job.id, result.ok().flatten().unwrap_or(Json::Null));
+    for (id, job) in jobs {
+        let answer = match job {
+            // 壊れたプログラムで異常終了した場合は、何も表示しない
+            Job::Question(question) => Answer::Question(
+                catch_unwind(AssertUnwindSafe(|| answer(&question, &std_source)))
+                    .unwrap_or_default(),
+            ),
+            Job::Rename(request) => Answer::Rename(
+                catch_unwind(AssertUnwindSafe(|| rename(&request, &std_source)))
+                    .unwrap_or_else(|_| Err("the compiler crashed".to_string())),
+            ),
+        };
+        respond(id, answer);
     }
 }
 
-fn answer(job: &Job, std_source: &Source) -> Option<Json> {
-    let text = job.edited.0.get(&job.file.key)?;
-    let offset = Lines::new(text).offset(job.position);
+fn answer(question: &Question, std_source: &Source) -> Option<Json> {
+    let text = question.edited.0.get(&question.file.key)?;
+    let offset = Lines::new(text).offset(question.position);
     answer_at(
-        job.kind,
-        &job.file,
+        question.kind,
+        &question.file,
         offset,
-        &job.edited,
-        job.formats,
+        &question.edited,
+        question.capabilities,
         std_source,
     )
 }
@@ -71,7 +93,7 @@ pub fn answer_at(
     file: &OpenedFile,
     offset: usize,
     edited: &EditedFiles,
-    formats: Formats,
+    capabilities: Capabilities,
     std_source: &Source,
 ) -> Option<Json> {
     match kind {
@@ -82,14 +104,14 @@ pub fn answer_at(
             edited.0.insert(file.key.clone(), text.into());
             inspect_at(file, offset, &edited, std_source, |describer| {
                 let items = completion::candidates(describer);
-                (!items.is_empty()).then(|| completion::to_json(&items, formats.completion))
+                (!items.is_empty()).then(|| completion::to_json(&items, capabilities.completion))
             })
         }
         Kind::Signature => inspect_at(file, offset, edited, std_source, |describer| {
-            Some(signature::find(describer)?.to_json(&formats))
+            Some(signature::find(describer)?.to_json(&capabilities))
         }),
         // `worker`の結果から答える
-        Kind::Hover | Kind::Definition => None,
+        _ => None,
     }
 }
 

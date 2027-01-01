@@ -320,7 +320,7 @@ pub(super) fn find_field(
     }
     let scope = p.current_mod.borrow().clone();
     if let Some(help) = p.suggest_member(parent_ty, ident, usage, &scope) {
-        at.help(&help);
+        at.suggest(help);
     }
     Err(())
 }

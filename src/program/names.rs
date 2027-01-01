@@ -13,7 +13,8 @@ use crate::program::traits::StdTrait;
 use crate::program::types::{RRType, Type};
 use crate::standard::is_std;
 use crate::syntax::ast::{Builtin, Path};
-use crate::syntax::token::Token;
+use crate::syntax::keyword::Keyword;
+use crate::syntax::token::{Token, TokenKind};
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -178,10 +179,15 @@ impl Program<'_> {
     pub fn note(&self, tokens: &[Token], name: &str, symbol: impl FnOnce() -> Symbol) {
         if let Some(names) = &self.names
             && !is_std(&self.current_mod.borrow())
-            && let Some(place) = tokens.get(..1).and_then(Place::of)
-            && place.text() == Some(name)
+            && let Some(mut place) = tokens.get(..1).and_then(Place::of)
         {
-            names.borrow_mut().symbols.push((place, symbol()));
+            // 字句解析では、`a.ctor`の`.ctor`は1つのトークンになる
+            if tokens[0].kind == TokenKind::Keyword(Keyword::Ctor) {
+                place.bytes.start += ".".len();
+            }
+            if place.text() == Some(name) {
+                names.borrow_mut().symbols.push((place, symbol()));
+            }
         }
     }
 

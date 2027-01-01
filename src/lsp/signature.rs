@@ -5,7 +5,7 @@ use crate::json::Json;
 use crate::lsp::declaration::Description;
 use crate::lsp::describe::Describer;
 use crate::lsp::one_line;
-use crate::lsp::query::{Formats, show_docs};
+use crate::lsp::query::{Capabilities, show_docs};
 use crate::program::names::{Call, Symbol};
 use crate::source;
 use crate::syntax::keyword::Keyword;
@@ -177,12 +177,12 @@ fn is_self(param: &str) -> bool {
 }
 
 impl Help {
-    pub fn to_json(&self, formats: &Formats) -> Json {
+    pub fn to_json(&self, capabilities: &Capabilities) -> Json {
         let signatures = self.signatures.iter().map(|signature| {
             let label = &signature.label;
             let count = |end: usize| Json::from(label[..end].encode_utf16().count());
             let params = signature.params.iter().map(|param| {
-                let label = match formats.has_label_offset {
+                let label = match capabilities.has_label_offset {
                     true => Json::Array(vec![count(param.start), count(param.end)]),
                     false => label[param.clone()].into(),
                 };
@@ -194,7 +194,7 @@ impl Help {
             ];
             let docs = show_docs(&signature.description);
             if !docs.is_empty() {
-                entries.push(("documentation", formats.signature.to_json(&docs)));
+                entries.push(("documentation", capabilities.signature.to_json(&docs)));
             }
             Json::object(entries)
         });

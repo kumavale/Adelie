@@ -297,7 +297,7 @@ fn check_displayed(p: &Program, token: &[Token], ty: &Type) -> Result<()> {
                 "write `{:?}` to show the contents of the value, such as `println!(\"{:?}\", x)`",
             );
         } else if let Some(help) = p.suggest_cause(&causes) {
-            p.at(token).help(&help);
+            p.at(token).suggest(help);
         }
         return Err(());
     }
@@ -350,7 +350,7 @@ fn gen_il_formatted(p: &Program, spec: &FormatSpec, args: Vec<Node>) -> Result<R
             let message = format!("cannot show the contents of a value of type `{ty}`");
             report_error(at, Code::TraitNotImplemented, &message);
             if let Some(help) = p.suggest_cause(&causes) {
-                at.help(&help);
+                at.suggest(help);
             }
             return Err(());
         }

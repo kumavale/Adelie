@@ -1,6 +1,6 @@
 //! 型の名前の解決
 
-use crate::error::{Code, Location, duplicate_name, report_error, type_not_found};
+use crate::error::{Code, Fix, Help, Location, duplicate_name, report_error, type_not_found};
 use crate::program::Program;
 use crate::program::assoc::AssocItem;
 use crate::program::class::LangType;
@@ -219,7 +219,15 @@ impl<'a> Program<'a> {
                 ),
             ),
             Err(_) if path.name().is_empty() => (),
-            Err(e) => {
+            Err(mut e) => {
+                // .NETの型は、トレイトとしては使えない
+                let is_foreign = |help: &mut Help| {
+                    let library = self.loaded_library();
+                    let found = library.map_or(vec![], |library| library.suggest(path.name()));
+                    (help.fixes.iter())
+                        .any(|fix| matches!(fix, Fix::Import(path) if found.contains(path)))
+                };
+                e.help.take_if(is_foreign);
                 let message = format!("cannot find the trait `{}` in this scope", path.name());
                 e.report(
                     at,

@@ -384,6 +384,9 @@ impl<'a> Parser<'a> {
                 token,
                 is_implied: true,
             });
+            if let Some(place) = Place::of(&token[token.len() - 1..]) {
+                self.note(self.idx - 1, || Symbol::AssocItem(place));
+            }
         } else if im.kind == ImplKind::TraitDef && !name.is_empty() {
             let at = Location::new(&self.errors, token);
             report_error(

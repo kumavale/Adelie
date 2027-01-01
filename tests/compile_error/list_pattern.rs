@@ -178,7 +178,7 @@ fn exhaustiveness() {
         (
             "Option<[bool; 1]>",
             "None => {}, Some([true]) => {}",
-            "`Option::Some([false])` is",
+            "`Some([false])` is",
         ),
     ] {
         check(

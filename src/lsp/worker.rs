@@ -3,19 +3,24 @@
 use crate::STACK_SIZE;
 use crate::check::{Purpose, Sources, Stop};
 use crate::error::{AdError, AdErrorKind, Code, Errors, Failure, printable};
+use crate::lsp::edit::Edits;
+use crate::lsp::fix::ErrorFiles;
 use crate::lsp::index::{self, Index};
-use crate::lsp::position::{Lines, Position};
+use crate::lsp::position::Position;
 use crate::lsp::project::{OpenedFile, Target, find_targets};
 use crate::program::Program;
-use crate::source::{self, EditedFiles, Source, SourceFile, canonicalize};
+use crate::source::{self, EditedFiles, Source};
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
-use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::panic::{AssertUnwindSafe, catch_unwind, resume_unwind};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::{io, thread};
+
+/// 1つのプログラムの誤りに付ける、直し方の数の上限。誤りが多すぎる場合に、時間がかからないようにする
+const MAX_FIXES: usize = 300;
 
 /// 調べるもの
 pub struct Request {
@@ -29,8 +34,7 @@ pub struct Request {
 pub struct Response {
     /// 見つけた誤り。キーは、それがあるファイルの、`canonicalize`したパス
     pub diagnostics: HashMap<PathBuf, Vec<Diagnostic>>,
-    /// それぞれのプログラムに書いてある名前
-    pub indexes: Vec<Arc<Index>>,
+    pub programs: Vec<Arc<Checked>>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -56,6 +60,14 @@ pub struct Diagnostic {
     pub severity: Severity,
     pub code: Option<Code>,
     pub message: String,
+    pub fixes: Vec<QuickFix>,
+}
+
+/// 誤りの直し方
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct QuickFix {
+    pub title: String,
+    pub edits: Edits,
 }
 
 /// 調べるスレッドを始める。結果は、`respond`に渡す
@@ -70,7 +82,7 @@ pub fn start(respond: impl Fn(Response) + Send + 'static) -> io::Result<Sender<R
 
 fn run(requests: &Receiver<Request>, respond: impl Fn(Response)) {
     let std_source = source::load_std(&Rc::new(RefCell::new(Errors::new())));
-    let mut results: HashMap<PathBuf, (Target, Checked)> = HashMap::new();
+    let mut results: HashMap<PathBuf, Arc<Checked>> = HashMap::new();
     for request in requests {
         let Request {
             opened,
@@ -84,13 +96,13 @@ fn run(requests: &Receiver<Request>, respond: impl Fn(Response)) {
         for target in targets {
             let key = target.key();
             let checked = match last_results.remove(&key) {
-                Some((last, checked)) if last == target && !checked.uses(changed) => checked,
-                _ => check(&target, edited, &std_source),
+                Some(last) if last.target == target && !last.uses(changed) => last,
+                _ => Arc::new(check(&target, edited, &std_source)),
             };
-            results.insert(key, (target, checked));
+            results.insert(key, checked);
         }
         let mut all: HashMap<_, Vec<_>> = HashMap::new();
-        for (_, checked) in results.values() {
+        for checked in results.values() {
             for (path, diagnostic) in &checked.diagnostics {
                 let diagnostics = all.entry(path.clone()).or_default();
                 // 複数のプログラムが、同じファイルを使っていることもある
@@ -105,20 +117,22 @@ fn run(requests: &Receiver<Request>, respond: impl Fn(Response)) {
         // 複数のプログラムが使っているファイルで、毎回同じ結果になるようにする
         let mut checked = results.iter().collect::<Vec<_>>();
         checked.sort_by_key(|(key, _)| *key);
-        let indexes = (checked.iter()).map(|(_, (_, checked))| Arc::clone(&checked.index));
+        let programs = checked.iter().map(|(_, checked)| Arc::clone(checked));
         respond(Response {
             diagnostics: all,
-            indexes: indexes.collect(),
+            programs: programs.collect(),
         });
     }
 }
 
 /// 1つのプログラムを調べた結果
-struct Checked {
+pub struct Checked {
+    pub target: Target,
     /// 読み込んだファイル。途中までしか読み込めなかった場合は`None`
     files: Option<HashSet<PathBuf>>,
-    diagnostics: Vec<(PathBuf, Diagnostic)>,
-    index: Arc<Index>,
+    pub diagnostics: Vec<(PathBuf, Diagnostic)>,
+    /// プログラムに書いてある名前
+    pub index: Index,
 }
 
 impl Checked {
@@ -126,9 +140,15 @@ impl Checked {
     fn uses(&self, changed: &HashSet<PathBuf>) -> bool {
         (self.files.as_ref()).is_none_or(|files| !files.is_disjoint(changed))
     }
+
+    /// 誤りがあるので、何を指すか分からない名前もあるか
+    pub fn is_broken(&self) -> bool {
+        let mut diagnostics = self.diagnostics.iter();
+        diagnostics.any(|(_, diagnostic)| diagnostic.severity == Severity::Error)
+    }
 }
 
-fn check(target: &Target, edited: &EditedFiles, std_source: &Source) -> Checked {
+pub fn check(target: &Target, edited: &EditedFiles, std_source: &Source) -> Checked {
     let errors = Rc::new(RefCell::new(Errors::new()));
     let mut files = None;
     let mut index = None;
@@ -160,6 +180,7 @@ fn check(target: &Target, edited: &EditedFiles, std_source: &Source) -> Checked 
             severity,
             code,
             message: printable(message),
+            fixes: vec![],
         };
         (target.key(), diagnostic)
     };
@@ -195,9 +216,10 @@ fn check(target: &Target, edited: &EditedFiles, std_source: &Source) -> Checked 
         index = inspected.unwrap_or_default();
     }
     Checked {
+        target: target.clone(),
         files,
         diagnostics,
-        index: Arc::new(index.unwrap_or_default()),
+        index: index.unwrap_or_default(),
     }
 }
 
@@ -217,7 +239,8 @@ fn find_diagnostics(
     errors: &Errors,
     at_top: impl Fn(&AdError, &str) -> (PathBuf, Diagnostic),
 ) -> Vec<(PathBuf, Diagnostic)> {
-    let mut files = HashMap::new();
+    let mut files = ErrorFiles::default();
+    let mut count = 0;
     let mut diagnostics = vec![];
     for error in errors.iter() {
         let message = match &error.help {
@@ -225,22 +248,33 @@ fn find_diagnostics(
             None => error.message.clone(),
         };
         let place = error.place.as_ref();
-        // 標準ライブラリは、コンパイラに埋め込まれているので、ファイルを開けない
-        let Some(place) = place.filter(|place| Path::new(&place.file.path).is_absolute()) else {
+        let found = place.and_then(|place| {
+            let file = files.get(place)?;
+            let range = file.lines.visible_range(&place.bytes);
+            Some((place, file.key.clone(), range))
+        });
+        let Some((place, key, range)) = found else {
             diagnostics.push(at_top(error, &message));
             continue;
         };
-        let SourceFile { path, text } = &*place.file;
-        let (key, lines) = files
-            .entry(path)
-            .or_insert_with(|| (canonicalize(path), Lines::new(text)));
+        let fixes = error.fixes.iter().take(MAX_FIXES - count);
+        count += fixes.len();
+        let convert = |fix| {
+            let fix = catch_unwind(AssertUnwindSafe(|| files.convert(place, fix)));
+            fix.unwrap_or_else(|reason| match cfg!(test) {
+                true => resume_unwind(reason),
+                // 直し方を作れない場合も、誤りは表示する
+                false => None,
+            })
+        };
         let diagnostic = Diagnostic {
-            range: lines.visible_range(&place.bytes),
+            range,
             severity: Severity::of(error.kind),
             code: Some(error.code),
             message,
+            fixes: fixes.filter_map(convert).collect(),
         };
-        diagnostics.push((key.clone(), diagnostic));
+        diagnostics.push((key, diagnostic));
     }
     diagnostics
 }
@@ -249,7 +283,8 @@ fn find_diagnostics(
 mod tests {
     use super::*;
     use crate::lsp::assistant;
-    use crate::lsp::query::{Formats, Kind};
+    use crate::lsp::query::{Capabilities, Kind};
+    use crate::source::canonicalize;
     use crate::syntax::parser::MainFunction;
     use crate::syntax::token::{Token, TokenKind};
     use std::fs;
@@ -332,8 +367,15 @@ mod tests {
                         path: main.clone(),
                     };
                     for kind in [Kind::Completion, Kind::Signature] {
-                        let formats = Formats::default();
-                        assistant::answer_at(kind, &file, offset, &edited, formats, &std_source);
+                        let capabilities = Capabilities::default();
+                        assistant::answer_at(
+                            kind,
+                            &file,
+                            offset,
+                            &edited,
+                            capabilities,
+                            &std_source,
+                        );
                     }
                 }
                 let checked = check(&target, &edited, &std_source);

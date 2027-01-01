@@ -1,5 +1,6 @@
 //! 見つからない名前の直し方を案内する。打ち間違いに似ている名前と、他の言語での書き方の直し方がある
 
+use crate::error::{Fix, Help};
 use crate::program::Program;
 use crate::program::callee::Callee;
 use crate::program::resolve::candidates::{BUILTIN_TYPES, Source};
@@ -84,7 +85,7 @@ pub fn other_type(name: &str) -> Option<&'static str> {
 }
 
 /// 他の言語の型の名前から始まる`segments`の代わりに使う型
-pub(super) fn suggest_type(segments: &[String]) -> Option<String> {
+pub(super) fn suggest_type(segments: &[String]) -> Option<Help> {
     let name = segments[0].as_str();
     let ty = other_type(name)?;
     if let [_, function] = segments {
@@ -93,10 +94,19 @@ pub(super) fn suggest_type(segments: &[String]) -> Option<String> {
             return None;
         }
         if ty == "string" && matches!(function.as_str(), "from" | "new") {
-            return Some("write only the literal: the type of `\"a\"` is `string`".to_string());
+            return Some("write only the literal: the type of `\"a\"` is `string`".into());
         }
     }
-    Some(format!("use `{ty}` instead"))
+    let message = format!("use `{ty}` instead");
+    Some(Help::new(message, Fix::rename(name, ty)))
+}
+
+/// 打ち間違えた`name`に似ている`other`
+pub fn similar_name(name: &str, other: &str) -> Help {
+    Help::new(
+        format!("there is a similar name: `{other}`"),
+        Fix::rename(name, other),
+    )
 }
 
 /// 名前の、書いた場所での使い方
@@ -185,7 +195,7 @@ fn explain_property(
 
 impl<'a> Program<'a> {
     /// 見つからない`path`の直し方
-    pub fn suggest_name(&self, path: &Path, usage: NameUse) -> Option<String> {
+    pub fn suggest_name(&self, path: &Path, usage: NameUse) -> Option<Help> {
         let segments = &path.segments;
         let index = self.find_missing(path, usage)?;
         let name = &segments[index];
@@ -205,7 +215,7 @@ impl<'a> Program<'a> {
                 })
             });
             if let Some(Some(help)) = help {
-                return Some(help);
+                return Some(help.into());
             }
         }
         if !self.can_search() {
@@ -237,7 +247,7 @@ impl<'a> Program<'a> {
         let mut sources = sources.filter(|source| {
             *source == Source::Program || index > 0 || path.base.is_some() || !(is_last && is_value)
         });
-        let name = sources.find_map(|source| {
+        let found = sources.find_map(|source| {
             let mut names = self.names_beside(path, index, source);
             if source == Source::Program {
                 names.extend(builtins.iter().cloned());
@@ -245,7 +255,7 @@ impl<'a> Program<'a> {
             let found = similar(name, &names).into_iter().find(is_usable)?;
             Some(found.clone())
         })?;
-        Some(format!("there is a similar name: `{name}`"))
+        Some(similar_name(name, &found))
     }
 
     /// 似ている名前を探してもよいか。探す回数を数える
@@ -318,25 +328,26 @@ impl<'a> Program<'a> {
 
     /// 1つの名前だけを書いた、見つからない値`path`の、他の言語での意味。
     /// 同じ名前のものを取り込むことよりも、優先して案内する
-    pub fn explain_value(&self, path: &Path, usage: NameUse) -> Option<String> {
+    pub fn explain_value(&self, path: &Path, usage: NameUse) -> Option<Help> {
         let [name] = &path.segments[..] else {
             return None;
         };
         let name = name.as_str();
         if matches!(name, "null" | "nil" | "nullptr") {
             let help = "there is no null: use `Option`, and write `None` if there is no value";
-            return Some(help.to_string());
+            return Some(help.into());
         }
+        let replace = |to: &str| Help::new(format!("write `{to}`"), Fix::rename(name, to));
         if matches!(name, "True" | "False") {
-            return Some(format!("write `{}`", name.to_lowercase()));
+            return Some(replace(&name.to_lowercase()));
         }
         if usage == NameUse::Call
             && let Some(help) = other_function(name)
         {
-            return Some(help);
+            return Some(help.into());
         }
         if matches!(name, "console" | "Console") {
-            return Some("use `println!(..)` to print a line".to_string());
+            return Some("use `println!(..)` to print a line".into());
         }
         let tables = self.symbol_tables.borrow();
         let receiver = (tables.iter().rev()).find_map(|table| {
@@ -345,16 +356,22 @@ impl<'a> Program<'a> {
             Some(obj.borrow().ty.get_type().auto_deref())
         })?;
         if name == "this" {
-            return Some("write `self`".to_string());
+            return Some(replace("self"));
         }
         // C#では、`this.`を省略できる
         if usage == NameUse::Call {
             let scope = self.current_mod.borrow().clone();
             let call = self.shown_call(&receiver, name, &scope)?;
-            return Some(format!("to call the method, write `self.{call}`"));
+            return Some(Help::new(
+                format!("to call the method, write `self.{call}`"),
+                Fix::rename(name, format!("self.{name}")),
+            ));
         }
         self.find_field(&receiver, name)?;
-        Some(format!("to use the field, write `self.{name}`"))
+        Some(Help::new(
+            format!("to use the field, write `self.{name}`"),
+            Fix::rename(name, format!("self.{name}")),
+        ))
     }
 
     /// `ty`型の値にない、`value.name`か`value.name(..)`の直し方
@@ -364,14 +381,14 @@ impl<'a> Program<'a> {
         name: &str,
         usage: NameUse,
         scope: &[String],
-    ) -> Option<String> {
+    ) -> Option<Help> {
         let ty = &match ty {
             Type::Owned(content) => content.get_type(),
             ty => ty.clone(),
         };
-        let find_other = |name: &str| {
+        let find_other = |found: &str| {
             (usage != NameUse::Target)
-                .then(|| self.suggest_other_method(ty, name, scope))
+                .then(|| self.suggest_other_method(ty, found, name, scope))
                 .flatten()
         };
         if let Some(help) = find_other(name) {
@@ -383,38 +400,42 @@ impl<'a> Program<'a> {
         };
         let explain = |name: &str| explain_property(name, Some(ty), "", usage, find);
         if let Some(help) = explain(name) {
-            return Some(help);
+            return Some(help.into());
         }
         if usage == NameUse::Value
             && let Some(call) = self.shown_call(ty, name, scope)
         {
-            return Some(format!("to call the method, write `{call}`"));
+            let message = format!("to call the method, write `{call}`");
+            return Some(match call.ends_with("()") {
+                true => Help::new(message, Fix::rename(name, call)),
+                false => message.into(),
+            });
         }
         if !self.can_search() {
             return None;
         }
-        let suggest = |name: &String| {
-            if let Some(help) = find_other(name) {
+        let suggest = |found: &String| {
+            if let Some(help) = find_other(found) {
                 return Some(help);
             }
             let is_field = usage != NameUse::Call
-                && (self.find_field(ty, name)).is_some_and(|(_, field)| {
+                && (self.find_field(ty, found)).is_some_and(|(_, field)| {
                     field
                         .borrow()
                         .vis
                         .is_visible_from(&self.current_mod.borrow())
                 });
-            let name = if is_field {
-                name.clone()
+            let found = if is_field {
+                found.clone()
             } else {
-                let call = (usage != NameUse::Target).then(|| self.shown_call(ty, name, scope));
+                let call = (usage != NameUse::Target).then(|| self.shown_call(ty, found, scope));
                 match call.flatten() {
-                    Some(_) if usage == NameUse::Call => name.clone(),
+                    Some(_) if usage == NameUse::Call => found.clone(),
                     Some(call) => call,
-                    None => return explain(name),
+                    None => return explain(found).map(Help::from),
                 }
             };
-            Some(format!("there is a similar name: `{name}`"))
+            Some(similar_name(name, &found))
         };
         [Source::Program, Source::Library]
             .into_iter()

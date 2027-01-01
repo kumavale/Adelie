@@ -17,6 +17,8 @@ pub const INVALID_PARAMS: i32 = -32602;
 pub const INTERNAL_ERROR: i32 = -32603;
 pub const SERVER_NOT_INITIALIZED: i32 = -32002;
 pub const REQUEST_CANCELLED: i32 = -32800;
+/// 要求は正しいが、答えられない場合
+pub const REQUEST_FAILED: i32 = -32803;
 
 /// 次のメッセージを読む。JSONの誤りは、`Some(None)`になる。入力が終わった場合は、`None`を返す。
 /// ヘッダーに誤りがあると、次のメッセージの始まりが分からないので、`Err`を返す

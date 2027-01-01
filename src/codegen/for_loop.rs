@@ -79,7 +79,7 @@ fn gen_il_loop(p: &Program, iter: Node, arm: Arm, loop_seq: usize) -> Result<RRT
                 &format!("cannot iterate over a range of `{ty}`"),
             );
             if let Some(help) = p.suggest_impl(&ty, &StdTrait::Step.ty()) {
-                p.at(token).help(&help);
+                p.at(token).suggest(help);
             }
             return Err(());
         }

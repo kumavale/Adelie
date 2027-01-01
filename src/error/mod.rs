@@ -2,13 +2,16 @@
 
 mod code;
 mod convert;
+mod fix;
 
 pub use code::{Code, explain, explain_all};
 pub use convert::{DEREF_HELP, suggest_common_type};
+pub use fix::{Fix, Help};
 
 use crate::analysis::typing::try_op::is_result;
 use crate::error::convert::suggest_conversion;
 use crate::program::namespace::show_block_names;
+use crate::program::object::Object;
 use crate::program::traits::send::suggest_sent;
 use crate::program::types::{RefKind, Type};
 use crate::snippet::snippet;
@@ -40,6 +43,8 @@ pub struct AdError {
     snippet: String,
     /// 直し方
     pub help: Option<String>,
+    /// エディタがそのまま適用できる直し方
+    pub fixes: Vec<Fix>,
     /// コンパイラの中で、エラーを報告した場所
     #[cfg(debug_assertions)]
     reported_at: &'static std::panic::Location<'static>,
@@ -162,18 +167,40 @@ impl<'a> Location<'a> {
 
     /// 最後に報告したエラーに、直し方を付け加える
     pub fn help(self, message: &str) {
+        self.suggest(message);
+    }
+
+    /// `help`と同じ。エディタでそのまま適用できる直し方も付け加える
+    pub fn suggest(self, help: impl Into<Help>) {
+        let Help { message, fixes } = help.into();
         if let Some(error) = self.errors.borrow_mut().errors.last_mut() {
-            error.help = Some(printable(message));
+            error.help = Some(printable(&message));
+            error.fixes = fixes;
         }
     }
 
-    /// 最後に報告したエラーに直し方がなければ、`message`を付け加える
-    pub fn help_if_none(self, message: Option<String>) {
+    /// 最後に報告したエラーに直し方がなければ、`help`を付け加える
+    pub fn help_if_none(self, help: Option<Help>) {
         let has_help = |error: &AdError| error.help.is_some();
-        if let Some(message) = message
+        if let Some(help) = help
             && !self.errors.borrow().errors.last().is_some_and(has_help)
         {
-            self.help(&message);
+            self.suggest(help);
+        }
+    }
+
+    /// 最後に報告したエラーに、エディタがそのまま適用できる直し方を付け加える。
+    /// メッセージから分かることなので、`help`には表示しない
+    pub fn fix(self, fix: Fix) {
+        if let Some(error) = self.errors.borrow_mut().errors.last_mut() {
+            error.fixes.push(fix);
+        }
+    }
+
+    /// 変数`obj`の宣言に`mut`を付ける直し方を、`fix`と同じように付け加える
+    pub fn fix_declaration(self, obj: &Object) {
+        if let Some(place) = &obj.declared_at {
+            self.fix(Fix::Mutable(place.clone()));
         }
     }
 
@@ -186,6 +213,7 @@ impl<'a> Location<'a> {
             place: Place::of(self.token),
             snippet: snippet(self.token),
             help: None,
+            fixes: vec![],
             #[cfg(debug_assertions)]
             reported_at: std::panic::Location::caller(),
         });

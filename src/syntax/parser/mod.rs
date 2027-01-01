@@ -27,7 +27,7 @@ use crate::analysis::unused::NamedVariable;
 use crate::codegen::constant::evaluate_constants;
 use crate::embed::Embedder;
 use crate::error::{
-    Code, Errors, FatalError, Location, Place, expected, expected_token, report_error,
+    Code, Errors, FatalError, Fix, Help, Location, Place, expected, expected_token, report_error,
 };
 use crate::package::layout::Layout;
 use crate::package::manifest::is_library_main;
@@ -506,7 +506,8 @@ impl<'a> Parser<'a> {
             TokenKind::DotDotLe => true,
             TokenKind::DotDotEq => {
                 report_error(at, Code::AmbiguousRange, "`..=` cannot be used for a range");
-                at.help("write `..<=` to include the end");
+                let fix = Fix::Replace("..<=".to_string());
+                at.suggest(Help::new("write `..<=` to include the end", fix));
                 true
             }
             _ => {
@@ -516,6 +517,8 @@ impl<'a> Parser<'a> {
                     "`..` does not show whether the range includes its end",
                 );
                 at.help("write `..<` to exclude the end, or `..<=` to include it");
+                at.fix(Fix::Replace("..<".to_string()));
+                at.fix(Fix::Replace("..<=".to_string()));
                 false
             }
         }

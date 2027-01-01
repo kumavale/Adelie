@@ -13,7 +13,7 @@ use crate::codegen::pattern::{Matched, Source, gen_il_pattern, moves_value, own_
 use crate::codegen::reference::push_il_reborrow;
 use crate::codegen::unit::push_il_unit;
 use crate::codegen::{drops, gen_il, gen_il_operand, gen_il_read, label_seq};
-use crate::error::{Code, Result, mismatched_types, missing_else, report_error};
+use crate::error::{Code, Help, Result, mismatched_types, missing_else, report_error};
 use crate::program::types::{RRType, Type};
 use crate::program::{ActiveLoop, Program};
 use crate::syntax::ast::{Access, Node};
@@ -504,9 +504,9 @@ pub(super) fn gen_il_return(
 }
 
 /// `func_retty`を返す関数で、`actual`型の値を`return`で返せない場合の、直し方
-fn suggest_return(p: &Program, func_retty: &RRType, actual: &Type) -> Option<String> {
+fn suggest_return(p: &Program, func_retty: &RRType, actual: &Type) -> Option<Help> {
     if *actual == Type::Unit {
-        return Some("write the value to return: `return x;`".to_string());
+        return Some("write the value to return: `return x;`".into());
     }
     if !func_retty.is_type(&Type::Unit) {
         return None;
@@ -515,9 +515,9 @@ fn suggest_return(p: &Program, func_retty: &RRType, actual: &Type) -> Option<Str
         .main()
         .is_some_and(|main| main.rettype.is_same(func_retty));
     Some(if is_main {
-        "`main` cannot return this value, so write only `return;`".to_string()
+        "`main` cannot return this value, so write only `return;`".into()
     } else {
-        suggest_rettype(actual)
+        suggest_rettype(actual).into()
     })
 }
 

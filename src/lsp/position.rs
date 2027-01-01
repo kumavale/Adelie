@@ -53,7 +53,7 @@ impl<'a> Lines<'a> {
     }
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct Position {
     /// 先頭の行は0になる
     pub line: usize,
@@ -77,31 +77,6 @@ pub fn range_to_json([start, end]: [Position; 2]) -> Json {
         ])
     };
     Json::object([("start", to_json(start)), ("end", to_json(end))])
-}
-
-/// `old`を`new`に書き換える編集。変わらない行は含めない。同じ内容の場合は`None`
-pub fn edit(old: &str, new: &str) -> Option<Json> {
-    if old == new {
-        return None;
-    }
-    let same_lines = |(old, new): &(&str, &str)| old == new;
-    let prefix = (old.split_inclusive('\n').zip(new.split_inclusive('\n')))
-        .take_while(same_lines)
-        .map(|(line, _)| line.len())
-        .sum::<usize>();
-    let (old_rest, new_rest) = (&old[prefix..], &new[prefix..]);
-    let suffix = (old_rest.split_inclusive('\n').rev())
-        .zip(new_rest.split_inclusive('\n').rev())
-        .take_while(same_lines)
-        .map(|(line, _)| line.len())
-        .sum::<usize>();
-    let lines = Lines::new(old);
-    let range = [prefix, old.len() - suffix].map(|offset| lines.position(offset));
-    let text = &new_rest[..new_rest.len() - suffix];
-    Some(Json::object([
-        ("range", range_to_json(range)),
-        ("newText", text.into()),
-    ]))
 }
 
 #[cfg(test)]
@@ -162,29 +137,5 @@ mod tests {
         assert_eq!(lines.visible_range(&(0..0)), [at(0, 0), at(0, 0)]);
         assert_eq!(Lines::new("").visible_range(&(0..0)), [at(0, 0); 2]);
         assert_eq!(Lines::new("\n ").visible_range(&(2..2)), [at(1, 1); 2]);
-    }
-
-    #[test]
-    fn edits() {
-        let edit = |old, new| edit(old, new).map(|json| json.to_string());
-        let expect = |start: (usize, usize), end: (usize, usize), text: &str| {
-            Some(format!(
-                "{{\"range\":{{\"start\":{{\"line\":{},\"character\":{}}},\"end\":{{\"line\":{},\"character\":{}}}}},\"newText\":{}}}",
-                start.0,
-                start.1,
-                end.0,
-                end.1,
-                Json::from(text)
-            ))
-        };
-        assert_eq!(edit("a\nb\n", "a\nb\n"), None);
-        assert_eq!(
-            edit("a\n b\nc\n", "a\nb\nc\n"),
-            expect((1, 0), (2, 0), "b\n")
-        );
-        assert_eq!(edit("a\n\n\nb\n", "a\n\nb\n"), expect((2, 0), (3, 0), ""));
-        assert_eq!(edit("a\nb", "a\nb\n"), expect((1, 0), (1, 1), "b\n"));
-        assert_eq!(edit("", "a\n"), expect((0, 0), (0, 0), "a\n"));
-        assert_eq!(edit("a\r\n", "a\n"), expect((0, 0), (1, 0), "a\n"));
     }
 }

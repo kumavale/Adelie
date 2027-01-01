@@ -7,7 +7,7 @@ mod expr;
 mod item;
 mod statement;
 
-use crate::error::{Code, Location, report_error};
+use crate::error::{Code, Fix, Help, Location, report_error};
 use crate::program::resolve::suggest::other_type;
 use crate::syntax::keyword::Keyword;
 use crate::syntax::parser::Parser;
@@ -21,12 +21,18 @@ fn type_name(name: &str) -> &str {
     other_type(name).unwrap_or(name)
 }
 
+/// `help`の中の最初のコードに置き換えると、そのまま直る場合
+fn replace(help: &str) -> Help {
+    let code = help.split('`').nth(1).unwrap_or_default().to_string();
+    Help::new(help, Fix::Replace(code))
+}
+
 impl<'a> Parser<'a> {
     /// 他の言語の構文を報告する。`help`は、Adelieでの書き方
     #[track_caller]
-    fn report_other(at: Location, message: &str, help: &str) {
+    fn report_other(at: Location, message: &str, help: impl Into<Help>) {
         report_error(at, Code::OtherLanguageSyntax, message);
-        at.help(help);
+        at.suggest(help);
     }
 
     fn kind_at(&self, idx: usize) -> &'a TokenKind {

@@ -1,6 +1,7 @@
 //! 他の言語での名前や使い方で呼び出したメソッドの、直し方
 
 use crate::analysis::typing::try_op::Fallible;
+use crate::error::{Fix, Help};
 use crate::program::Program;
 use crate::program::member::is_builtin_method;
 use crate::program::traits::StdTrait;
@@ -226,12 +227,21 @@ impl Program<'_> {
         Some(format!("{name}({})", if has_args { ".." } else { "" }))
     }
 
-    /// `ty`型のメソッドを、他の言語での名前`name`で呼び出した場合の直し方
-    pub fn suggest_other_method(&self, ty: &Type, name: &str, scope: &[String]) -> Option<String> {
+    /// `ty`型のメソッドを、他の言語での名前`name`で呼び出した場合の直し方。`written`は、実際に書いた名前
+    pub fn suggest_other_method(
+        &self,
+        ty: &Type,
+        name: &str,
+        written: &str,
+        scope: &[String],
+    ) -> Option<Help> {
         let others = OTHER_METHODS.iter();
         let mut others = others.filter(|(names, _)| names.contains(&name));
-        let call = others.find_map(|(_, method)| self.shown_call(ty, method, scope))?;
-        Some(format!("use `{call}` instead"))
+        others.find_map(|(_, method)| {
+            let call = self.shown_call(ty, method, scope)?;
+            let fix = Fix::rename(written, &*call);
+            Some(Help::new(format!("use `{call}` instead"), fix))
+        })
     }
 
     /// 似ている名前を探す時に使う、他の言語でのメソッドの名前

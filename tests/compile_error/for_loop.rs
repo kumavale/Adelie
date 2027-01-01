@@ -488,7 +488,7 @@ fn pattern() {
     check_main(
         "for Some(x) in &o {}",
         &[
-            "the pattern of `for` must match all of the values, but `Option::None` is not covered",
+            "the pattern of `for` must match all of the values, but `None` is not covered",
             "`if let` in the body",
             "test.ad:2:5\n",
         ],

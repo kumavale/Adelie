@@ -11,17 +11,23 @@ use crate::program::Program;
 use crate::program::names::Symbol;
 use crate::program::object::Object;
 use crate::source::Source;
+use crate::standard::is_std;
 use crate::syntax::ast::CONSTRUCTOR;
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
+/// 名前を宣言したファイルと、その中の範囲。ファイルがモジュールになる場合は、ファイルの始まりの、空の範囲になる
+pub type Location = (FileName, [Position; 2]);
+
 #[derive(Debug, Default)]
 pub struct Index {
     /// キーは、`canonicalize`したパス。場所の順番に並べる
     files: HashMap<PathBuf, Vec<Name>>,
     definitions: Vec<Definition>,
+    /// `impl`に書いた関数と関連型と、それが実装する、トレイトのもの
+    implemented: Vec<(Location, Location)>,
 }
 
 /// 書いてある名前
@@ -38,8 +44,53 @@ pub struct Name {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Definition {
     /// 名前を宣言した場所。.NETのものなどは`None`
-    pub place: Option<(FileName, [Position; 2])>,
+    pub place: Option<Location>,
     pub description: Description,
+    /// `extern { .. }`に書いた、.NETのものの宣言か
+    pub is_foreign: bool,
+}
+
+/// 複数のプログラムの中で、同じものを指す名前を探すためのもの
+#[derive(Debug)]
+pub enum Subject {
+    /// 宣言した場所。トレイトの関数の場合は、それを実装する関数も含む
+    Declared(Vec<Location>),
+    /// .NETのもの
+    Library(Description),
+}
+
+impl Subject {
+    /// `definition`が指すもの。`is_whole`が`true`の場合は、トレイトの関数と、それを実装する全ての関数を、
+    /// どれから始めても1つのものとして扱う。`false`の場合は、`impl`の関数からは、他の`impl`の関数を含まない
+    pub fn of(definition: &Definition, indexes: &[&Index], is_whole: bool) -> Self {
+        let Some(place) = &definition.place else {
+            return Subject::Library(definition.description.clone());
+        };
+        let implemented = || indexes.iter().flat_map(|index| &index.implemented);
+        let of_trait = implemented().find(|(of_impl, _)| of_impl == place);
+        let of_trait = of_trait.map(|(_, of_trait)| of_trait);
+        let mut places = vec![place.clone()];
+        let base = match of_trait {
+            Some(of_trait) if is_whole => of_trait,
+            _ => place,
+        };
+        let of_impls = implemented().filter(|(_, of_trait)| of_trait == base);
+        let of_impls = of_impls.map(|(of_impl, _)| of_impl);
+        for other in of_trait.into_iter().chain(of_impls) {
+            if !places.contains(other) {
+                places.push(other.clone());
+            }
+        }
+        Subject::Declared(places)
+    }
+
+    pub fn contains(&self, definition: &Definition) -> bool {
+        match (self, &definition.place) {
+            (Subject::Declared(places), Some(place)) => places.contains(place),
+            (Subject::Library(description), None) => *description == definition.description,
+            _ => false,
+        }
+    }
 }
 
 impl Index {
@@ -54,14 +105,32 @@ impl Index {
         Some((name, &self.definitions[name.definition]))
     }
 
+    /// 全ての名前と、それがあるファイル
+    pub fn names(&self) -> impl Iterator<Item = (&PathBuf, &Name)> {
+        let files = self.files.iter();
+        files.flat_map(|(file, names)| names.iter().map(move |name| (file, name)))
+    }
+
+    /// `subject`を指す名前と、それがあるファイル
+    pub fn references(&self, subject: &Subject) -> impl Iterator<Item = (&PathBuf, &Name)> {
+        let is_same = self.definitions.iter().map(|other| subject.contains(other));
+        let is_same = is_same.collect::<Vec<_>>();
+        let refers = move |name: &Name| {
+            is_same[name.definition] || name.field.is_some_and(|field| is_same[field])
+        };
+        self.names().filter(move |(_, name)| refers(name))
+    }
+
+    /// 名前が指すもの。変数とフィールドの両方を指す場合は、変数と、そのフィールド
+    pub fn definitions(&self, name: &Name) -> (&Definition, Option<&Definition>) {
+        let field = name.field.map(|field| &self.definitions[field]);
+        (&self.definitions[name.definition], field)
+    }
+
     /// `position`にある名前の、定義の場所
-    pub fn find_definition(
-        &self,
-        file: &Path,
-        position: Position,
-    ) -> Option<&(FileName, [Position; 2])> {
+    pub fn find_definition(&self, file: &Path, position: Position) -> Option<&Location> {
         let (name, definition) = self.find(file, position)?;
-        let is_here = |place: &(FileName, [Position; 2])| {
+        let is_here = |place: &Location| {
             matches!(&place.0, FileName::Disk(path) if path == file) && place.1 == name.range
         };
         match (&definition.place, name.field) {
@@ -111,12 +180,11 @@ impl Builder<'_, '_> {
                     found.description.clone(),
                 );
                 *known.entry(key).or_insert_with(|| {
-                    let place = found.place.and_then(|place| {
-                        let file = describer.files.get(&place.file.path)?;
-                        Some((file.name()?.clone(), file.range(&place.bytes)))
-                    });
+                    let file = (found.place.as_ref())
+                        .and_then(|place| Some((describer.files.get(&place.file.path)?, place)));
                     index.definitions.push(Definition {
-                        place,
+                        is_foreign: file.is_some_and(|(file, place)| file.is_foreign(&place.bytes)),
+                        place: found.place.and_then(|place| self.locate(&place)),
                         description: found.description,
                     });
                     index.definitions.len() - 1
@@ -152,7 +220,38 @@ impl Builder<'_, '_> {
         for names in index.files.values_mut() {
             names.sort_by_key(|name| name.range);
         }
+        index.implemented = self.implemented();
         index
+    }
+
+    fn locate(&self, place: &Place) -> Option<Location> {
+        let file = self.0.files.get(&place.file.path)?;
+        Some((file.name()?.clone(), file.range(&place.bytes)))
+    }
+
+    /// 標準ライブラリ以外の`impl`に書いた関数と関連型と、それが実装する、トレイトのもの
+    fn implemented(&self) -> Vec<(Location, Location)> {
+        let Builder(describer) = self;
+        let mut implemented = vec![];
+        let impls = describer.program.trait_impls.iter();
+        for im in impls.filter(|im| !im.is_derived && !im.is_dyn && !is_std(&im.scope)) {
+            let Some(tr) = describer.program.find_trait(&im.of_trait.get_type()) else {
+                continue;
+            };
+            let functions = im.functions.iter().filter_map(|func| {
+                let of_trait = tr.find_fn(&func.name)?;
+                Some((Place::of(func.token)?, Place::of(of_trait.token)?))
+            });
+            let assoc = im.assoc.iter().filter(|item| !item.is_implied);
+            let assoc = assoc.filter_map(|item| {
+                let of_trait = tr.assoc.iter().find(|other| other.name == item.name)?;
+                Some((item.name_place()?, of_trait.name_place()?))
+            });
+            for (of_impl, of_trait) in functions.chain(assoc) {
+                implemented.extend(self.locate(&of_impl).zip(self.locate(&of_trait)));
+            }
+        }
+        implemented
     }
 
     /// 標準ライブラリ以外にある、全ての宣言の、名前の場所

@@ -12,7 +12,9 @@ use crate::analysis::typing::method::{MethodName, typing_method_as_function, typ
 use crate::analysis::typing::overload::{is_ambiguous, most_derived, report_ambiguity};
 use crate::analysis::typing::value::typing_lang_new;
 use crate::analysis::typing::{typing, typing_into};
-use crate::error::{Code, Location, Result, function_not_found, method_not_found, report_error};
+use crate::error::{
+    Code, Fix, Help, Location, Result, function_not_found, method_not_found, report_error,
+};
 use crate::program::Program;
 use crate::program::argument::Arrangement;
 use crate::program::callee::{Callee, CalleeCell, DELEGATE_METHOD, Variadic};
@@ -603,6 +605,9 @@ pub(super) fn typing_call(
                 &format!("`{name}` is a constant, not a function"),
             );
             at.help(&format!("remove the parentheses: `{name}`"));
+            if path.base.is_none() && path.generics.is_empty() {
+                at.fix(Fix::Replace(path.segments.join("::")));
+            }
             return Err(());
         }
         Ok(def) => {
@@ -632,14 +637,17 @@ pub(super) fn typing_call(
             let e = e.with_help(p.explain_value(path, NameUse::Call));
             e.report(p.at(token), not_found, || {
                 suggest_constructor(p, path, args.values.len())
+                    .map(Help::from)
                     .or_else(|| p.suggest_name(path, NameUse::Call))
                     .or_else(|| p.suggest_name(path, NameUse::Type))
             });
             if let [name] = &path.segments[..]
                 && Builtin::from_name(name).is_some()
             {
-                p.at(token)
-                    .help(&format!("use `!` to call the macro: `{name}!(..)`"));
+                p.at(token).suggest(Help::new(
+                    format!("use `!` to call the macro: `{name}!(..)`"),
+                    Fix::rename(name, format!("{name}!")),
+                ));
             }
             if let Ok(Def::Class(cl)) = ty
                 && let Some(help) = how_to_create(p, &path.segments.join("::"), &cl.borrow())
@@ -690,6 +698,8 @@ pub(super) fn typing_call_value(
     if let Some(path) = path
         && p.resolve(&path, NameKind::Value).is_ok()
     {
+        // 変数ではなく、同じ名前の関数を指す
+        p.note(token, path.name(), || Symbol::Call(Rc::clone(callee)));
         return typing_call(token, st, p, &path, args, callee, None);
     }
     check_known(p.at(token), &ty.get_type())?;

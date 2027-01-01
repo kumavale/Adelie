@@ -26,8 +26,15 @@ struct Client {
 }
 
 impl Client {
-    /// `initialize`が終わるまで進める
     fn start() -> Self {
+        Self::start_with(
+            r#"{"workspaceEdit":{"documentChanges":true}}"#,
+            r#"{"codeActionLiteralSupport":{"codeActionKind":{"valueSet":[""]}}}"#,
+        )
+    }
+
+    /// `initialize`が終わるまで進める。引数は、ファイルの編集と直し方で、エディタが対応しているもの
+    fn start_with(workspace: &str, code_action: &str) -> Self {
         let mut client = Self::spawn();
         let formats = r#"["markdown","plaintext"]"#;
         let params = [
@@ -35,9 +42,11 @@ impl Client {
             format!(r#""completion":{{"completionItem":{{"documentationFormat":{formats}}}}}"#),
             r#""signatureHelp":{"signatureInformation":{"parameterInformation":{"labelOffsetSupport":true}}}"#
                 .to_string(),
+            r#""rename":{"prepareSupport":true}"#.to_string(),
+            format!(r#""codeAction":{code_action}"#),
         ];
         let params = format!(
-            r#"{{"processId":null,"capabilities":{{"textDocument":{{{}}}}}}}"#,
+            r#"{{"processId":null,"capabilities":{{"workspace":{workspace},"textDocument":{{{}}}}}}}"#,
             params.join(",")
         );
         let result = client.request("initialize", Json::parse(&params).unwrap());
@@ -167,7 +176,7 @@ impl Client {
     /// 名前がない場合は、空になる
     #[track_caller]
     fn hover(&mut self, path: &Path, text: &str, place: &str) -> String {
-        let answer = self.request("textDocument/hover", position_params(path, text, place));
+        let answer = self.request("textDocument/hover", position_params(path, text, place, []));
         let result = answer.get("result").unwrap_or_else(|| panic!("{answer}"));
         let Some(contents) = result.get("contents") else {
             assert_eq!(result, &Json::Null);
@@ -183,15 +192,70 @@ impl Client {
     /// 定義があるファイルの名前と、その範囲
     #[track_caller]
     fn definition(&mut self, path: &Path, text: &str, place: &str) -> String {
-        let params = position_params(path, text, place);
+        let params = position_params(path, text, place, []);
         let answer = self.request("textDocument/definition", params);
         let result = answer.get("result").unwrap_or_else(|| panic!("{answer}"));
-        let Some(uri) = result.get("uri") else {
-            assert_eq!(result, &Json::Null);
+        if result == &Json::Null {
             return String::new();
-        };
-        let name = uri.as_str().unwrap().rsplit('/').next().unwrap();
-        format!("{name} {}", show_range(result))
+        }
+        format!("{} {}", file_name(result), show_range(result))
+    }
+
+    /// 同じものを指す名前がある、ファイルの名前と範囲
+    #[track_caller]
+    fn references(
+        &mut self,
+        path: &Path,
+        text: &str,
+        place: &str,
+        has_declaration: bool,
+    ) -> Vec<String> {
+        let context = Json::object([("includeDeclaration", Json::Bool(has_declaration))]);
+        let params = position_params(path, text, place, [("context", context)]);
+        let answer = self.request("textDocument/references", params);
+        let result = answer.get("result").unwrap_or_else(|| panic!("{answer}"));
+        let show = |place| format!("{} {}", file_name(place), show_range(place));
+        result.items().iter().map(show).collect()
+    }
+
+    /// 名前を変更した後の、変わったファイルの内容。変更できない場合は、その理由
+    #[track_caller]
+    fn rename(
+        &mut self,
+        files: &[(&Path, &str)],
+        place: &str,
+        new_name: &str,
+    ) -> Result<Vec<String>, String> {
+        let (path, text) = files[0];
+        let params = position_params(path, text, place, [("newName", new_name.into())]);
+        let answer = self.request("textDocument/rename", params);
+        match answer.get("result") {
+            Some(edit) => Ok(apply(edit, files)),
+            None => Err(error_message(&answer)),
+        }
+    }
+
+    /// `place`の誤りの、直し方の名前と編集
+    #[track_caller]
+    fn fixes(&mut self, path: &Path, text: &str, place: &str) -> Vec<(String, Json)> {
+        let params = position_params(path, text, place, []);
+        let position = params.get("position").unwrap();
+        let range = [("start", position.clone()), ("end", position.clone())];
+        let context = Json::object([("diagnostics", Json::Array(vec![]))]);
+        let params = Json::object([
+            ("textDocument", text_document(path)),
+            ("range", Json::object(range)),
+            ("context", context),
+        ]);
+        let answer = self.request("textDocument/codeAction", params);
+        let actions = answer.get("result").unwrap().items().iter();
+        let actions = actions.map(|action| {
+            assert_eq!(action.get("kind"), Some(&"quickfix".into()));
+            assert_eq!(action.get("diagnostics").unwrap().items().len(), 1);
+            let title = action.get("title").unwrap().as_str().unwrap();
+            (title.to_string(), action.get("edit").unwrap().clone())
+        });
+        actions.collect()
     }
 
     /// `text`に変えて、その中に書いた`$`の位置に書けるものを尋ねる。1つの候補は、`ラベル 宣言`になる。
@@ -349,20 +413,74 @@ fn show_range(json: &Json) -> String {
     format!("{}-{}", position("start"), position("end"))
 }
 
+/// `json`の`uri`のファイルの名前
+fn file_name(json: &Json) -> &str {
+    let uri = json.get("uri").unwrap().as_str().unwrap();
+    uri.rsplit('/').next().unwrap()
+}
+
+#[track_caller]
+fn error_message(answer: &Json) -> String {
+    let error = answer.get("error").unwrap_or_else(|| panic!("{answer}"));
+    assert_eq!(error.get("code").unwrap().to_string(), "-32803");
+    error.get("message").unwrap().as_str().unwrap().to_string()
+}
+
+/// `WorkspaceEdit`の`edit`を適用した後の、変わったファイルの内容。`files`の順番に並べる
+#[track_caller]
+fn apply(edit: &Json, files: &[(&Path, &str)]) -> Vec<String> {
+    let changes = edit.get("documentChanges").unwrap().items();
+    let mut changed = vec![];
+    for (path, text) in files {
+        let is_same = |change: &&Json| {
+            let document = change.get("textDocument").unwrap();
+            document.get("uri") == Some(&(&*uri(path)).into())
+        };
+        let Some(change) = changes.iter().find(is_same) else {
+            continue;
+        };
+        let mut text = text.to_string();
+        // 後ろのものから適用して、前のものの位置がずれないようにする
+        for edit in change.get("edits").unwrap().items().iter().rev() {
+            let [start, end] = ["start", "end"].map(|end| {
+                let position = edit.get("range").unwrap().get(end).unwrap();
+                offset_of(&text, position)
+            });
+            text.replace_range(start..end, edit.get("newText").unwrap().as_str().unwrap());
+        }
+        changed.push(text);
+    }
+    assert_eq!(changed.len(), changes.len(), "{edit}");
+    changed
+}
+
+/// `position_at`の逆
+fn offset_of(text: &str, position: &Json) -> usize {
+    let mut offsets = (0..=text.len()).filter(|offset| text.is_char_boundary(*offset));
+    offsets
+        .find(|offset| position_at(text, *offset) == *position)
+        .unwrap()
+}
+
 /// 位置を指定する要求の引数。`place`は、`text`の中に1つだけある部分の、尋ねる位置に`|`を書いたもの
 #[track_caller]
-fn position_params(path: &Path, text: &str, place: &str) -> Json {
+fn position_params<const N: usize>(
+    path: &Path,
+    text: &str,
+    place: &str,
+    others: [(&str, Json); N],
+) -> Json {
     let (before, after) = place.split_once('|').unwrap();
     let name = format!("{before}{after}");
     let found = text.match_indices(&name);
     let [start] = found.map(|(i, _)| i).collect::<Vec<_>>()[..] else {
         panic!("`{place}` must be written once");
     };
-    let position = position_at(text, start + before.len());
-    Json::object([
+    let position = [
         ("textDocument", text_document(path)),
-        ("position", position),
-    ])
+        ("position", position_at(text, start + before.len())),
+    ];
+    Json::object(position.into_iter().chain(others))
 }
 
 fn text_document(path: &Path) -> Json {
@@ -419,7 +537,7 @@ fn lifecycle() {
             .get("capabilities")
             .unwrap()
             .to_string(),
-        r#"{"textDocumentSync":{"openClose":true,"change":1,"save":true},"completionProvider":{"triggerCharacters":[".",":"]},"signatureHelpProvider":{"triggerCharacters":["(",","]},"hoverProvider":true,"definitionProvider":true,"documentFormattingProvider":true}"#
+        r#"{"textDocumentSync":{"openClose":true,"change":1,"save":true},"completionProvider":{"triggerCharacters":[".",":"]},"signatureHelpProvider":{"triggerCharacters":["(",","]},"hoverProvider":true,"definitionProvider":true,"referencesProvider":true,"renameProvider":true,"codeActionProvider":{"codeActionKinds":["quickfix"]},"documentFormattingProvider":true}"#
     );
     client.notify("initialized", Json::object([]));
     assert_eq!(error(client.request("initialize", Json::Null)), "-32600");
@@ -1017,7 +1135,7 @@ fn waiting_requests() {
     }
     // 尋ねた後に変わった場合と、取り消した場合
     client.change(&main, 5, &text("i32"));
-    let params = position_params(&main, &text("i32"), "let |a");
+    let params = position_params(&main, &text("i32"), "let |a", []);
     let old = client.send_request("textDocument/hover", params.clone());
     client.change(&main, 6, &text("u8"));
     let cancelled = client.send_request("textDocument/definition", params.clone());
@@ -1035,7 +1153,7 @@ fn waiting_requests() {
 
     let without_position = client.request("textDocument/hover", document(&main));
     assert_eq!(code(without_position), "-32602");
-    let unknown = position_params(&dir.join("other.ad"), "a", "|a");
+    let unknown = position_params(&dir.join("other.ad"), "a", "|a", []);
     assert_eq!(
         code(client.request("textDocument/hover", unknown)),
         "-32602"
@@ -1331,7 +1449,7 @@ fn successive_completions() {
     let main = dir.join("main.ad");
     let mut client = Client::start();
     client.open(&main, text);
-    let params = position_params(&main, text, "a.|");
+    let params = position_params(&main, text, "a.|", []);
     let completion = "textDocument/completion";
     let ids = (0..20)
         .map(|_| client.send_request(completion, params.clone()))
@@ -1401,6 +1519,456 @@ fn formatting() {
     client.stop();
 }
 
+/// 同じものを指す名前の一覧
+#[test]
+fn references() {
+    let main = "\
+mod shape;
+use shape::{Area, Square as Tile};
+
+struct Circle { r: f64 }
+impl Area for Circle {
+    fn area(&self) -> f64 { self.r * self.r * 3.0 }
+}
+
+fn twice<T: Area>(item: &T) -> f64 {
+    item.area() * 2.0
+}
+
+fn main() {
+    let r = 1.0;
+    let circle = Circle { r };
+    assert_eq!(circle.area(), 3.0);
+    println!(\"{r} {}\", twice(&circle));
+    println!(\"{}\", Tile { size: 2.0 }.area());
+    let text = System::Text::StringBuilder {};
+    text.Append(1);
+    text.Append(2);
+}
+";
+    let shape = "\
+pub trait Area {
+    fn area(&self) -> f64;
+}
+
+pub struct Square { pub size: f64 }
+impl Area for Square {
+    fn area(&self) -> f64 { self.size * self.size }
+}
+";
+    let dir = create(
+        "references",
+        &[
+            ("adelie.toml", ""),
+            ("src/main.ad", main),
+            ("src/shape.ad", shape),
+        ],
+    );
+    let main_path = dir.join("src/main.ad");
+    let mut client = Client::start();
+    client.open(&main_path, main);
+    assert_eq!(client.diagnostics_of(&main_path), NO_ERRORS);
+
+    let mut find = |place: &str| client.references(&main_path, main, place, true);
+    // 開いていないファイルの中のものも含む
+    assert_eq!(
+        find("use shape::{|Area"),
+        [
+            "main.ad 1:12-1:16",
+            "main.ad 4:5-4:9",
+            "main.ad 8:12-8:16",
+            "shape.ad 0:10-0:14",
+            "shape.ad 5:5-5:9",
+        ]
+    );
+    // 別の名前で使っているものも含む
+    assert_eq!(
+        find("Square as |Tile"),
+        [
+            "main.ad 1:18-1:24",
+            "main.ad 1:28-1:32",
+            "main.ad 17:19-17:23",
+            "shape.ad 4:11-4:17",
+            "shape.ad 5:14-5:20",
+        ]
+    );
+    // 変数とフィールドの両方を指す`r`からは、変数を探す
+    assert_eq!(
+        find("Circle { |r };"),
+        [
+            "main.ad 13:8-13:9",
+            "main.ad 14:26-14:27",
+            "main.ad 16:15-16:16"
+        ]
+    );
+    assert_eq!(
+        find("struct Circle { |r"),
+        [
+            "main.ad 3:16-3:17",
+            "main.ad 5:33-5:34",
+            "main.ad 5:42-5:43",
+            "main.ad 14:26-14:27",
+        ]
+    );
+    // .NETのもの
+    assert_eq!(
+        find("text.|Append(1)"),
+        ["main.ad 19:9-19:15", "main.ad 20:9-20:15"]
+    );
+    // トレイトの関数からは、それを実装する全ての関数も探す
+    let of_trait = [
+        "main.ad 5:7-5:11",
+        "main.ad 9:9-9:13",
+        "main.ad 15:22-15:26",
+        "main.ad 17:38-17:42",
+        "shape.ad 1:7-1:11",
+        "shape.ad 6:7-6:11",
+    ];
+    assert_eq!(find("item.|area()"), of_trait);
+    // `impl`の関数からは、トレイトの関数と、それを呼び出している場所も探す
+    assert_eq!(
+        find("circle.|area()"),
+        [of_trait[0], of_trait[1], of_trait[2], of_trait[4]]
+    );
+    assert_eq!(find("|fn main"), NO_ERRORS);
+
+    let without_declaration = client.references(&main_path, main, "item.|area()", false);
+    assert_eq!(without_declaration, [of_trait[1], of_trait[2], of_trait[3]]);
+    client.stop();
+}
+
+/// 名前の変更
+#[test]
+fn renaming() {
+    let main = "\
+mod shape;
+use shape::{Area, Square as Tile};
+
+/// 円
+struct Circle { r: f64, x: i32 }
+impl Area for Circle {
+    type Unit = f64;
+    fn area(&self) -> f64 { self.r * self.r * 3.0 }
+}
+
+fn show(name: string, r: f64 = 1.0) { println!(\"{name}🐧: {r:.1}\"); }
+
+fn main() {
+    let (r, x) = (1.0, 2);
+    let circle = Circle { r, x };
+    let Circle { x: n, r: radius } = &circle;
+    println!(\"{n} {radius}\");
+    let y = x + 1;
+    show(name: \"a\", r: circle.area());
+    println!(\"{y}\");
+    let _tile = Tile { size: 2.0 };
+    let _text = System::Text::StringBuilder {};
+}
+";
+    let shape = "\
+pub trait Area {
+    type Unit;
+    fn area(&self) -> Self::Unit;
+}
+
+pub struct Square { pub size: f64 }
+impl Area for Square {
+    type Unit = f64;
+    fn area(&self) -> Self::Unit { self.size * self.size }
+}
+";
+    let dir = create(
+        "renaming",
+        &[
+            ("adelie.toml", ""),
+            ("src/main.ad", main),
+            ("src/shape.ad", "// 保存した内容"),
+        ],
+    );
+    let [main_path, shape_path] = ["src/main.ad", "src/shape.ad"].map(|name| dir.join(name));
+    let mut client = Client::start();
+    // 保存していない内容を変更する
+    client.open(&shape_path, shape);
+    client.open(&main_path, main);
+    let errors = client.diagnostics(2);
+    assert_eq!(errors["main.ad"], NO_ERRORS);
+    assert_eq!(errors["shape.ad"], NO_ERRORS);
+    let files = [(&*main_path, main), (&*shape_path, shape)];
+
+    for (place, new_name, new) in [
+        // 文字列の中と、`name:`を付けた引数
+        (
+            "show(|name: string",
+            "title",
+            vec![
+                ("name: string", "title: string"),
+                ("{name}", "{title}"),
+                ("name: \"a", "title: \"a"),
+            ],
+        ),
+        (
+            "r|: f64 =",
+            "value",
+            vec![
+                ("r: f64 =", "value: f64 ="),
+                ("{r:", "{value:"),
+                ("r: circle", "value: circle"),
+            ],
+        ),
+        // 変数とフィールドの両方を指すもの
+        (
+            "let (r, |x)",
+            "width",
+            vec![
+                ("(r, x)", "(r, width)"),
+                ("{ r, x };", "{ r, x: width };"),
+                ("= x +", "= width +"),
+            ],
+        ),
+        (
+            "f64, |x: i32",
+            "width",
+            vec![
+                ("f64, x:", "f64, width:"),
+                ("{ r, x };", "{ r, width: x };"),
+                ("x: n,", "width: n,"),
+            ],
+        ),
+        (
+            "as |Tile",
+            "Floor",
+            vec![("as Tile", "as Floor"), ("Tile {", "Floor {")],
+        ),
+        (
+            "|radius }",
+            "r_",
+            vec![("radius }", "r_ }"), ("{radius}", "{r_}")],
+        ),
+        // 名前の後ろの位置でもよい
+        (
+            "struct Circle| {",
+            "Disc",
+            vec![
+                ("struct Circle", "struct Disc"),
+                ("for Circle", "for Disc"),
+                ("= Circle {", "= Disc {"),
+                ("let Circle", "let Disc"),
+            ],
+        ),
+    ] {
+        let mut expect = main.to_string();
+        for (old, new) in new {
+            assert_eq!(expect.matches(old).count(), 1, "{old}");
+            expect = expect.replace(old, new);
+        }
+        let params = position_params(&main_path, main, place, []);
+        let prepared = client.request("textDocument/prepareRename", params);
+        assert!(prepared.get("result").is_some(), "{prepared}");
+        let changed = client.rename(&files, place, new_name);
+        assert_eq!(changed.unwrap(), [expect], "{place}");
+    }
+    // トレイトの関数は、それを実装する全ての関数と一緒に変更する
+    let replace = |old: &str, new: &str| [main, shape].map(|text| text.replace(old, new));
+    for place in ["circle.|area()", "fn |area(&self)"] {
+        let changed = client.rename(&files, place, "size_of");
+        assert_eq!(changed.unwrap(), replace("area(", "size_of("));
+    }
+    let changed = client.rename(&files, "type |Unit", "Size").unwrap();
+    assert_eq!(changed, replace("Unit", "Size"));
+    assert_eq!(client.rename(&files, "let |y = x", "y").unwrap(), [""; 0]);
+
+    for (place, new_name, reason) in [
+        ("|fn main", "a", "there is no name that can be renamed here"),
+        (
+            "&|self) -> f64",
+            "a",
+            "`self` is a keyword, so it cannot be renamed",
+        ),
+        (
+            "mod |shape;",
+            "a",
+            "the name of the module `shape` comes from `shape.ad`, so it cannot be renamed here",
+        ),
+        (
+            "name: |string",
+            "a",
+            "there is no name that can be renamed here",
+        ),
+        (
+            "|println!(\"{y}",
+            "a",
+            "`println` is declared in the standard library, so it cannot be renamed",
+        ),
+        (
+            "Text::|StringBuilder",
+            "a",
+            "`StringBuilder` is declared in a .NET library, so it cannot be renamed",
+        ),
+        (
+            "let |y = x",
+            "",
+            "`` is not a valid name. Use only ASCII letters, digits and `_`",
+        ),
+        (
+            "let |y = x",
+            "1y",
+            "`1y` is not a valid name. Use only ASCII letters, digits and `_`",
+        ),
+        (
+            "let |y = x",
+            "a b",
+            "`a b` is not a valid name. Use only ASCII letters, digits and `_`",
+        ),
+        (
+            "let |y = x",
+            "円",
+            "`円` is not a valid name. Use only ASCII letters, digits and `_`",
+        ),
+        (
+            "let |y = x",
+            "match",
+            "`match` is a keyword, so it cannot be used as a name",
+        ),
+        (
+            "let |y = x",
+            "_",
+            "`_` is a keyword, so it cannot be used as a name",
+        ),
+        // 意味が変わるもの
+        (
+            "let |y = x",
+            "circle",
+            "renaming it to `circle` causes an error at main.ad:19: no method named `area` found for type `i32` in the current scope",
+        ),
+        (
+            "let (r, |x)",
+            "r",
+            "renaming it to `r` causes an error at main.ad:14: the variable `r` is declared more than once in the same pattern",
+        ),
+        (
+            "struct |Circle",
+            "Area",
+            "renaming it to `Area` causes an error at main.ad:2: the name `Area` is defined multiple times",
+        ),
+        (
+            "fn |show(",
+            "main",
+            "renaming it to `main` causes an error at main.ad:11: `main` cannot take arguments",
+        ),
+        (
+            "struct |Circle",
+            "i32",
+            "`i32` is a keyword, so it cannot be used as a name",
+        ),
+    ] {
+        let changed = client.rename(&files, place, new_name);
+        assert_eq!(changed.unwrap_err(), reason, "{place}");
+    }
+    client.stop();
+}
+
+/// 誤りのあるプログラムや、他のプログラムも使うものの名前の変更
+#[test]
+fn renaming_in_other_programs() {
+    let library = "pub fn size() -> i32 { 1 }\n";
+    let app = "use Sizes::size;\n\nfn main() { assert_eq!(size(), 1); }\n";
+    let single = "\
+fn main() {
+    let (a, b) = (1, 2);
+    assert_eq!(a, b - 1);
+    let c: i32 = \"\";
+    c.unknown(b);
+}
+extern { class Library { } }
+";
+    let dir = create(
+        "renaming in other programs",
+        &[
+            (
+                "app/adelie.toml",
+                "[dependencies]\n\"Sizes\" = { path = \"../sizes\" }\n",
+            ),
+            ("app/src/main.ad", app),
+            ("sizes/adelie.toml", ""),
+            ("sizes/src/lib.ad", library),
+            ("single.ad", single),
+        ],
+    );
+    let [app_path, library_path, single_path] =
+        ["app/src/main.ad", "sizes/src/lib.ad", "single.ad"].map(|name| dir.join(name));
+    // ファイルのバージョンを付けられないエディタ
+    let mut client = Client::start_with("{}", "{}");
+    client.open(&library_path, library);
+    client.open(&app_path, app);
+    assert_eq!(client.diagnostics(2).len(), 2);
+    let params = position_params(
+        &library_path,
+        library,
+        "fn |size",
+        [("newName", "len".into())],
+    );
+    let answer = client.request("textDocument/rename", params).to_string();
+    let edit = |line: usize, start: usize| {
+        format!(
+            r#"{{"range":{{"start":{{"line":{line},"character":{start}}},"end":{{"line":{line},"character":{}}}}},"newText":"len"}}"#,
+            start + 4
+        )
+    };
+    let expect = format!(
+        r#""result":{{"changes":{{"{}":[{},{}],"{}":[{}]}}}}"#,
+        uri(&app_path),
+        edit(0, 11),
+        edit(2, 23),
+        uri(&library_path),
+        edit(0, 7),
+    );
+    assert!(answer.contains(&expect), "{answer}\n{expect}");
+    client.stop();
+
+    let mut client = Client::start();
+    client.open(&single_path, single);
+    assert_eq!(client.diagnostics_of(&single_path).len(), 1);
+    let files = [(&*single_path, single)];
+    for (place, new_name, expect) in [
+        (
+            "let (|a",
+            "x",
+            Ok(single.replace("(a,", "(x,").replace("!(a", "!(x")),
+        ),
+        // 誤りにはならないが、意味が変わる
+        (
+            "let |c",
+            "b",
+            Err("renaming it to `b` changes what the name at single.ad:5 refers to"),
+        ),
+        (
+            "class |Library",
+            "x",
+            Err(
+                "`Library` is declared in `extern` with the name in the .NET library, so it cannot be renamed",
+            ),
+        ),
+    ] {
+        let changed = client.rename(&files, place, new_name);
+        let changed = changed.map(|files| files.concat());
+        assert_eq!(changed, expect.map_err(str::to_string), "{place}");
+    }
+    // 調べている間に変わった場合は、変更しない
+    let params = position_params(&single_path, single, "let (|a", [("newName", "x".into())]);
+    let id = client.send_request("textDocument/rename", params.clone());
+    client.change(&single_path, 2, "fn main() {}\n");
+    assert_eq!(
+        error_message(&client.receive_answer(&id)),
+        "the files were changed. Try again"
+    );
+    client.change(&single_path, 3, single);
+    let id = client.send_request("textDocument/rename", params);
+    client.notify("$/cancelRequest", Json::object([("id", id.clone())]));
+    let answer = client.receive_answer(&id).to_string();
+    assert!(answer.contains("-32800"), "{answer}");
+    client.stop();
+}
+
 /// リポジトリにあるプログラムを開いても、誤りは表示されない
 #[test]
 fn repository() {
@@ -1418,5 +1986,96 @@ fn repository() {
         client.open(&path, &fs::read_to_string(&path).unwrap());
         assert_eq!(client.diagnostics_of(&path), NO_ERRORS, "{path:?}");
     }
+    client.stop();
+}
+
+/// 誤りの直し方
+#[test]
+fn fixes() {
+    let main = "\
+mod shape;
+
+fn copy(point: &shape::Point) -> shape::Point { *point }
+
+fn main() {
+    let name = \"🐧\"; println!(nane);
+    let size = 1..10;
+    for i in size { println!(\"{i}\"); }
+}
+
+fn other() { 1.unknown(); }
+";
+    let shape = "\
+// 図形
+
+pub struct Point { pub x: i32 }
+";
+    let dir = create(
+        "fixes",
+        &[
+            ("adelie.toml", ""),
+            ("src/main.ad", main),
+            ("src/shape.ad", shape),
+        ],
+    );
+    let [main_path, shape_path] = ["src/main.ad", "src/shape.ad"].map(|name| dir.join(name));
+    let mut client = Client::start();
+    client.open(&main_path, main);
+    client.diagnostics(1);
+    let files = [(&*main_path, main), (&*shape_path, shape)];
+    // 範囲の書き方の誤りがあるので、名前はまだ調べられていない
+    let found = client.fixes(&main_path, main, "1|..10");
+    let found = found
+        .iter()
+        .map(|(title, edit)| (&**title, apply(edit, &files)));
+    assert_eq!(
+        found.collect::<Vec<_>>(),
+        [
+            (
+                "Change `..` to `..<`",
+                vec![main.replace("1..10", "1..<10")]
+            ),
+            (
+                "Change `..` to `..<=`",
+                vec![main.replace("1..10", "1..<=10")]
+            ),
+        ]
+    );
+    assert_eq!(client.fixes(&main_path, main, "|nane"), []);
+
+    let fixed = main.replace("1..10", "1..<10");
+    client.change(&main_path, 2, &fixed);
+    let files = [(&*main_path, &*fixed), (&*shape_path, shape)];
+    // 変えた後は、調べ直してから答える。誤りと同じ行の、他の場所でもよい
+    for place in ["nane|)", "le|t name"] {
+        let found = client.fixes(&main_path, &fixed, place);
+        let [(title, edit)] = &found[..] else {
+            panic!("{found:?}");
+        };
+        assert_eq!(title, "Change `nane` to `name`");
+        assert_eq!(apply(edit, &files), [fixed.replace("nane", "name")]);
+    }
+    // 直し方が分からない誤り
+    assert_eq!(client.fixes(&main_path, &fixed, "1.|unknown"), []);
+
+    let fixed = fixed.replace("nane", "name").replace("1.unknown();", "");
+    client.change(&main_path, 3, &fixed);
+    // 他のファイルの編集
+    let files = [(&*main_path, &*fixed), (&*shape_path, shape)];
+    let found = client.fixes(&main_path, &fixed, "*|point }");
+    let titles = found.iter().map(|(title, _)| &**title);
+    assert_eq!(
+        titles.collect::<Vec<_>>(),
+        ["Add `#[derive(Copy)]` to `Point`"]
+    );
+    let expect = shape.replace("pub struct", "#[derive(Copy)]\npub struct");
+    assert_eq!(apply(&found[0].1, &files), [expect]);
+    client.stop();
+
+    // コマンドとしてだけ受け取れるエディタ
+    let mut client = Client::start_with("{}", "{}");
+    client.open(&main_path, main);
+    client.diagnostics(1);
+    assert_eq!(client.fixes(&main_path, main, "1|..10"), []);
     client.stop();
 }

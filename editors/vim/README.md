@@ -5,7 +5,7 @@ The support for `.ad` files in Vim (8.2 or later) and Neovim.
 - Syntax highlighting, including the expressions in format strings, such as `println!("{a + b}")`
 - Indentation that is the same as the one of `adelie fmt`
 - `:AdelieFmt`, which formats the buffer with `adelie fmt`
-- The settings of the language server, which shows the errors, what you can write next, the types and the descriptions while you write a program, and moves to the definitions
+- The settings of the language server, which shows the errors, what you can write next, the types and the descriptions while you write a program, moves to the definitions, renames the names, and fixes the errors
 
 ## Installation
 
@@ -53,7 +53,7 @@ vim-lsp waits for `updatetime` after you stop typing, which is 4 seconds by defa
 set updatetime=1000
 ```
 
-To show the description of the name at the cursor with `K`, and move to its definition with `gd`, add these lines. With lsp, write `LspGotoDefinition` instead of `LspDefinition`.
+To show the description of the name at the cursor with `K`, and move to its definition with `gd`, add these lines. With lsp, write `LspGotoDefinition` instead of `LspDefinition`. `:LspReferences` (`:LspShowReferences` with lsp), `:LspRename` and `:LspCodeAction` can also be used. After renaming, save all of the changed files with `:wall`.
 
 ```vim
 autocmd FileType adelie nnoremap <buffer> K :LspHover<CR>
@@ -66,7 +66,7 @@ lsp shows what you can write next as you type. To show it with `CTRL-X` `CTRL-O`
 autocmd FileType adelie setlocal omnifunc=lsp#complete
 ```
 
-In Neovim 0.11 or later, no plugin is necessary. Add this line to your `init.lua`. `K`, `CTRL-]`, `CTRL-X` `CTRL-O` and `CTRL-S` can be used without other settings.
+In Neovim 0.11 or later, no plugin is necessary. Add this line to your `init.lua`. `K`, `CTRL-]`, `grr`, `grn`, `gra`, `CTRL-X` `CTRL-O` and `CTRL-S` can be used without other settings.
 
 ```lua
 vim.lsp.enable('adelie')

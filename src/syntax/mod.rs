@@ -4,7 +4,7 @@ pub mod ast;
 pub mod builder;
 mod derive;
 #[cfg(test)]
-mod grammar;
+pub mod grammar;
 pub mod item;
 pub mod keyword;
 pub mod lexer;

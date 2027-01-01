@@ -8287,8 +8287,8 @@ msgid "`Copy`, `Drop` and `Send` change how the values can be used, so only the 
 msgstr "`Copy`、`Drop`、`Send`は、値の使い方を変えるものなので、型を定義したライブラリだけが実装できます。プログラムでも実装できません。"
 
 #: src/getting-started/editors.md
-msgid "The compiler contains a language server. While you write a program, your editor can use it to show the errors, show what you can write next, show the types and the descriptions of the names, and move to their definitions."
-msgstr "コンパイラには、言語サーバーが含まれています。プログラムを書いている間、エディタはこれを使って、エラーの表示、次に書けるものの表示、名前の型と説明の表示、定義への移動ができます。"
+msgid "The compiler contains a language server. While you write a program, your editor can use it to show the errors and fix them, show what you can write next, show the types and the descriptions of the names, move to their definitions, and rename them."
+msgstr "コンパイラには、言語サーバーが含まれています。プログラムを書いている間、エディタはこれを使って、エラーの表示と修正、次に書けるものの表示、名前の型と説明の表示、定義への移動、名前の変更ができます。"
 
 #: src/getting-started/editors.md
 msgid "Vim and Neovim"
@@ -8307,8 +8307,72 @@ msgid "vim-lsp waits for `updatetime` after you stop typing, which is 4 seconds 
 msgstr "vim-lspは、入力が止まってから`updatetime`の時間だけ待ちます。標準では4秒です。最も短い1秒にするには、次の行を追加します。"
 
 #: src/getting-started/editors.md
-msgid "These plugins add only commands. To show the description of the name at the cursor with `K`, and move to its definition with `gd`, add these lines. If you use lsp, write `LspGotoDefinition` instead of `LspDefinition`."
-msgstr "これらのプラグインが追加するのは、コマンドだけです。`K`でカーソルの位置にある名前の説明を表示し、`gd`でその定義に移動するには、次の行を追加します。lspを使う場合は、`LspDefinition`の代わりに`LspGotoDefinition`と書きます。"
+msgid "These plugins add only commands for the name or the error at the cursor."
+msgstr "これらのプラグインは、カーソルの位置にある名前かエラーのためのコマンドだけを追加します。"
+
+#: src/getting-started/editors.md
+msgid "vim-lsp"
+msgstr "vim-lsp"
+
+#: src/getting-started/editors.md
+msgid "lsp"
+msgstr "lsp"
+
+#: src/getting-started/editors.md
+msgid "Show the description"
+msgstr "説明を表示する"
+
+#: src/getting-started/editors.md
+msgid "`:LspHover`"
+msgstr "`:LspHover`"
+
+#: src/getting-started/editors.md
+msgid "Move to the definition"
+msgstr "定義に移動する"
+
+#: src/getting-started/editors.md
+msgid "`:LspDefinition`"
+msgstr "`:LspDefinition`"
+
+#: src/getting-started/editors.md
+msgid "`:LspGotoDefinition`"
+msgstr "`:LspGotoDefinition`"
+
+#: src/getting-started/editors.md
+msgid "List where the name is used"
+msgstr "名前を使っている場所の一覧を表示する"
+
+#: src/getting-started/editors.md
+msgid "`:LspReferences`"
+msgstr "`:LspReferences`"
+
+#: src/getting-started/editors.md
+msgid "`:LspShowReferences`"
+msgstr "`:LspShowReferences`"
+
+#: src/getting-started/editors.md
+msgid "Rename"
+msgstr "名前を変更する"
+
+#: src/getting-started/editors.md
+msgid "`:LspRename`"
+msgstr "`:LspRename`"
+
+#: src/getting-started/editors.md
+msgid "Choose how to fix the error"
+msgstr "エラーの直し方を選ぶ"
+
+#: src/getting-started/editors.md
+msgid "`:LspCodeAction`"
+msgstr "`:LspCodeAction`"
+
+#: src/getting-started/editors.md
+msgid "Renaming can also change files that are not open in a window, and does not save them. Save all of the files with `:wall`. Until then, vim-lsp may show errors, because it does not send these changes to the language server."
+msgstr "名前の変更では、ウィンドウに表示していないファイルも変わることがあり、それらは保存されません。`:wall`で、全てのファイルを保存してください。vim-lspは、これらの変更を保存するまで言語サーバーに伝えないので、それまではエラーが表示されることがあります。"
+
+#: src/getting-started/editors.md
+msgid "To use the commands with keys such as `K` and `gd`, add lines like these."
+msgstr "これらのコマンドを`K`や`gd`などのキーで使うには、次のような行を追加します。"
 
 #: src/getting-started/editors.md
 msgid "While you write the arguments of a function, both plugins show its parameters. lsp also shows what you can write next as you type. With vim-lsp, add this line, and press `CTRL-X` `CTRL-O` while you write. To show it as you type, see [the README of vim-lsp](https://github.com/prabirshrestha/vim-lsp#auto-complete)."
@@ -8323,8 +8387,8 @@ msgid "'adelie'"
 msgstr "'adelie'"
 
 #: src/getting-started/editors.md
-msgid "`K` shows the description of the name at the cursor, and `CTRL-]` moves to its definition. While you write, `CTRL-X` `CTRL-O` shows what you can write next, and `CTRL-S` shows the parameters of the function."
-msgstr "`K`でカーソルの位置にある名前の説明を表示し、`CTRL-]`でその定義に移動します。書いている間は、`CTRL-X` `CTRL-O`で次に書けるものを、`CTRL-S`で関数の仮引数を表示します。"
+msgid "`K` shows the description of the name at the cursor, `CTRL-]` moves to its definition, `grr` lists where it is used, and `grn` renames it. `gra` shows how to fix the error at the cursor. While you write, `CTRL-X` `CTRL-O` shows what you can write next, and `CTRL-S` shows the parameters of the function."
+msgstr "`K`でカーソルの位置にある名前の説明を表示し、`CTRL-]`でその定義に移動し、`grr`で使っている場所の一覧を表示し、`grn`で名前を変更します。`gra`は、カーソルの位置にあるエラーの直し方を表示します。書いている間は、`CTRL-X` `CTRL-O`で次に書けるものを、`CTRL-S`で関数の仮引数を表示します。"
 
 #: src/getting-started/editors.md
 msgid "Other editors"
@@ -8343,12 +8407,20 @@ msgid "The language server shows the errors of `adelie check` with how to fix th
 msgstr "言語サーバーは、`adelie check`と同じエラーを、直し方と一緒に表示します。[`#[test]`](../syntax/test.md)の付いた関数の中のエラーも表示します。ファイルを保存していなくても、入力が止まると更新されます。また、`adelie fmt`と同じように、ファイルを整形することもできます。"
 
 #: src/getting-started/editors.md
+msgid "If it is clear how to fix an error, the language server can change the program. For example, it corrects a misspelled name, adds `use`, `mut` or `#[derive(..)]`, converts a value to the type that is needed, and adds the missing arms of `match`. If there are several ways, you can choose one of them."
+msgstr "エラーの直し方がはっきりしている場合は、言語サーバーがプログラムを直せます。例えば、打ち間違えた名前を直す、`use`や`mut`や`#[derive(..)]`を付け加える、値を必要な型に変換する、`match`の足りない分岐を加える、などです。直し方がいくつかある場合は、その中から選べます。"
+
+#: src/getting-started/editors.md
 msgid "While you write, the language server shows the names that you can write next with their declarations and descriptions, such as the methods after `.`. The ones that are declared near the cursor come first, and the ones of the .NET libraries come last. The names that cannot be used there, such as private ones, are not shown. In the arguments of a function, it shows the parameters. For a .NET function that has overloads, it chooses the one that takes the arguments you have written."
 msgstr "書いている間は、`.`の後ろのメソッドなど、次に書ける名前を、宣言と説明と一緒に表示します。カーソルの近くで宣言したものから順番に並び、.NETのライブラリのものは最後になります。公開されていないものなど、その場所で使えない名前は表示しません。関数の引数を書いている場所では、仮引数を表示します。オーバーロードのある.NETの関数では、既に書いた引数を受け取るものを選びます。"
 
 #: src/getting-started/editors.md
 msgid "At a name, the language server shows its type or declaration, and the [description](../syntax/comment.md) in `///`. It can also move to the definition, including the ones in other files, in [libraries](packages.md) and in the [standard library](../std/index.html). If the program has errors, this still works for the other parts of the program. The .NET libraries contain no source files, so only their declarations are shown."
 msgstr "名前の位置では、型か宣言と、`///`に書いた[説明](../syntax/comment.md)を表示します。定義にも移動できます。他のファイル、[ライブラリ](packages.md)、[標準ライブラリ](../std/index.html)の中の定義にも移動できます。プログラムにエラーがあっても、他の部分では使えます。.NETのライブラリにはソースファイルが含まれていないので、宣言だけを表示します。"
+
+#: src/getting-started/editors.md
+msgid "The language server can also list where a name is used, and rename it in all of these places, including the format strings and the other files of the program. If this would cause an error or change what another name refers to, nothing is renamed, and the reason is shown. Only the programs of the open files are searched, so before you rename something in a library, open a file of the program that uses it."
+msgstr "名前を使っている場所の一覧を表示したり、その全ての場所で名前を変更したりすることもできます。これには、書式文字列の中や、プログラムの他のファイルも含まれます。変更するとエラーになる場合や、他の名前が指すものが変わる場合は、何も変更せずに、その理由を表示します。調べるのは、開いているファイルのプログラムだけです。ライブラリの中の名前を変更する前には、それを使うプログラムのファイルも開いてください。"
 
 #: src/getting-started/editors.md
 msgid "If the file is a [module](../syntax/module.md) of a program, the whole program is checked, including the files that are not open. The first file of the program is the one of [`adelie.toml`](packages.md#omitting-the-file), or `main.ad` or `lib.ad` in the same directory or in one of its parents. The other files are checked by themselves."
@@ -8359,8 +8431,8 @@ msgid "After you change `adelie.toml` or run `adelie fetch`, save one of the fil
 msgstr "`adelie.toml`を変えた後や、`adelie fetch`を実行した後は、プログラムのファイルのどれかを保存すると、もう一度調べます。"
 
 #: src/getting-started/editors.md
-msgid "The language server does not run the program, change its files, or use the network, so opening a program written by others does not execute it. The standard library is embedded in the compiler. To move to a definition in it, the language server writes a copy of the file to a directory for temporary files, which [`adelie clean --cache`](compile-and-run.md) deletes."
-msgstr "言語サーバーは、プログラムの実行、プログラムのファイルの変更、ネットワークの使用を行わないので、他の人が書いたプログラムを開いても、それが実行されることはありません。標準ライブラリは、コンパイラに埋め込まれています。その中の定義に移動する場合は、ファイルの写しを、一時ファイルを置くディレクトリに書き込みます。これは、[`adelie clean --cache`](compile-and-run.md)で削除できます。"
+msgid "The language server does not run the program, write to its files, or use the network, so opening a program written by others does not execute it. When you rename a name or fix an error, the editor changes the files. The standard library is embedded in the compiler. To move to a definition in it, the language server writes a copy of the file to a directory for temporary files, which [`adelie clean --cache`](compile-and-run.md) deletes."
+msgstr "言語サーバーは、プログラムの実行、プログラムのファイルへの書き込み、ネットワークの使用を行わないので、他の人が書いたプログラムを開いても、それが実行されることはありません。名前の変更やエラーの修正では、エディタがファイルを変更します。標準ライブラリは、コンパイラに埋め込まれています。その中の定義に移動する場合は、ファイルの写しを、一時ファイルを置くディレクトリに書き込みます。これは、[`adelie clean --cache`](compile-and-run.md)で削除できます。"
 
 #: src/syntax/syntax.md
 msgid "The syntax of Adelie is based on Rust. The whole syntax is written in [Grammar](grammar.md). The main differences from Rust are as follows."

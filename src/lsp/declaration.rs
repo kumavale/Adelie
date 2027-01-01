@@ -62,6 +62,8 @@ pub struct File<'s> {
     reader: OnceCell<Reader<'s>>,
     lines: OnceCell<Lines<'s>>,
     name: OnceCell<Option<FileName>>,
+    /// `extern { .. }`の範囲
+    foreign: OnceCell<Vec<Range<usize>>>,
 }
 
 impl<'s> Files<'s> {
@@ -81,6 +83,7 @@ impl<'s> Files<'s> {
             reader: OnceCell::new(),
             lines: OnceCell::new(),
             name: OnceCell::new(),
+            foreign: OnceCell::new(),
         };
         for (idx, child) in &source.modules {
             self.add(child, file.module_at(*idx, Some(*idx)));
@@ -135,6 +138,21 @@ impl<'s> File<'s> {
         let text = &self.source.file.text;
         let lines = self.lines.get_or_init(|| Lines::new(text));
         [bytes.start, bytes.end].map(|offset| lines.position(offset))
+    }
+
+    /// `extern { .. }`の中か
+    pub fn is_foreign(&self, bytes: &Range<usize>) -> bool {
+        let find = || {
+            let (reader, tokens) = (self.reader(), &self.source.tokens);
+            let blocks = tokens.iter().enumerate().filter_map(|(i, token)| {
+                let is_block = token.kind == TokenKind::Keyword(Keyword::Extern)
+                    && matches!(reader.kind_at(i + 1), TokenKind::OpenDelim(_));
+                is_block.then(|| token.bytes.end..tokens[reader.skip_group(i + 1) - 1].bytes.end)
+            });
+            blocks.collect()
+        };
+        let mut foreign = self.foreign.get_or_init(find).iter();
+        foreign.any(|block| block.contains(&bytes.start))
     }
 
     fn reader(&self) -> &Reader<'s> {
@@ -324,7 +342,7 @@ impl<'s> File<'s> {
 }
 
 /// `keyword`から始まる宣言の、`pub`があればその位置。なければ`keyword`になる
-fn begin_of_item(reader: &Reader, keyword: usize) -> usize {
+pub fn begin_of_item(reader: &Reader, keyword: usize) -> usize {
     let is_pub = |idx: usize| *reader.kind_at(idx) == TokenKind::Keyword(Keyword::Pub);
     match previous_group(reader, keyword, Delimiter::Parenthesis).unwrap_or(keyword) {
         0 => keyword,
@@ -334,7 +352,7 @@ fn begin_of_item(reader: &Reader, keyword: usize) -> usize {
 }
 
 /// `begin`から始まる宣言の、`#[derive(..)]`などがあればその位置
-fn begin_of_attributes(reader: &Reader, begin: usize) -> usize {
+pub fn begin_of_attributes(reader: &Reader, begin: usize) -> usize {
     let mut begin = begin;
     while let Some(open) = previous_group(reader, begin, Delimiter::Bracket)
         && open > 0
@@ -365,7 +383,7 @@ fn begin_of_header(reader: &Reader, open: usize) -> usize {
 }
 
 /// `end`の直前に閉じ括弧`delimiter`がある場合は、対応する開き括弧の位置
-fn previous_group(reader: &Reader, end: usize, delimiter: Delimiter) -> Option<usize> {
+pub fn previous_group(reader: &Reader, end: usize, delimiter: Delimiter) -> Option<usize> {
     let last = end.checked_sub(1)?;
     if *reader.kind_at(last) != TokenKind::CloseDelim(delimiter) {
         return None;

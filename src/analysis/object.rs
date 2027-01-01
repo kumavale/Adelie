@@ -11,6 +11,7 @@ use crate::program::names::Context;
 use crate::program::object::{OBJECT_PREFIX, Object, ObjectKind};
 use crate::program::resolve::NameKind;
 use crate::program::resolve::candidates::{ADD_METHOD, Property};
+use crate::program::resolve::suggest::similar_name;
 use crate::program::types::{RRType, Type};
 use crate::syntax::ast::{FieldName, Node, NodeKind, Path};
 use crate::syntax::builder::{
@@ -255,7 +256,7 @@ impl<'a> Setting<'_, '_, 'a> {
                 .is_some_and(|member| !matches!(member, Property::ReadOnly))
         };
         if let Some(other) = similar(name, &names).into_iter().find(is_available) {
-            at.help(&format!("there is a similar name: `{other}`"));
+            at.suggest(similar_name(name, other));
         }
     }
 

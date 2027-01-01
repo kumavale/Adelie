@@ -299,13 +299,13 @@ pub fn report_iter(p: &Program, token: &[Token], ty: &Type, scope: &[String]) {
             let is_ref = matches!(ty, Type::Ptr(..));
             let needs_iter = is_ref && matches!(inner, Type::Class(..) | Type::Enum(..));
             let help = help.map(|help| match needs_iter {
-                true => format!("write the method `iter(&self)` of `{inner}` that returns an iterator"),
+                true => format!("write the method `iter(&self)` of `{inner}` that returns an iterator").into(),
                 false => help,
             });
-            help.unwrap_or_else(|| {
-                "it must be a range, an array, `Vec`, or a value that implements `Iterator` or `System::Collections::Generic::IEnumerable`".to_string()
-            })
+            return p.at(token).suggest(help.unwrap_or_else(|| {
+                "it must be a range, an array, `Vec`, or a value that implements `Iterator` or `System::Collections::Generic::IEnumerable`".into()
+            }));
         }
     };
-    p.at(token).help(&help);
+    p.at(token).suggest(help);
 }

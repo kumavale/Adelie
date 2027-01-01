@@ -1,7 +1,9 @@
 //! 式
 
 use crate::embed::Text;
-use crate::error::{Code, Location, expected, expected_comma_or, expected_token, report_error};
+use crate::error::{
+    Code, Fix, Help, Location, expected, expected_comma_or, expected_token, report_error,
+};
 use crate::program::assoc::assoc_name;
 use crate::program::class::ImplKind;
 use crate::program::names::{Context, Symbol};
@@ -732,7 +734,10 @@ impl<'a> Parser<'a> {
             "todo" | "unimplemented" | "unreachable" => at.help("use `panic!(..)` instead"),
             _ => {
                 if let Some(similar) = similar(name, &names).first() {
-                    at.help(&format!("there is a similar name: `{similar}!`"));
+                    at.suggest(Help::new(
+                        format!("there is a similar name: `{similar}!`"),
+                        Fix::rename(name, *similar),
+                    ));
                 }
             }
         }
@@ -775,7 +780,8 @@ impl<'a> Parser<'a> {
                 Code::InvalidMacroArgs,
                 "the arguments of a macro cannot have names",
             );
-            at.help(&format!("remove `{}:`", name.name));
+            let message = format!("remove `{}:`", name.name);
+            at.suggest(Help::new(message, Fix::Replace(String::new())));
         }
         let mut stmts = vec![];
         let args = match kind {

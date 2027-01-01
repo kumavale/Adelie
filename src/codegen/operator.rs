@@ -18,7 +18,7 @@ use crate::codegen::unit::push_il_drop_unit;
 use crate::codegen::variable::{Target, gen_il_store, gen_il_store_element, push_il_load_indirect};
 use crate::codegen::{gen_il, gen_il_operand, gen_il_read, gen_il_receiver, label_seq};
 use crate::error::{
-    Code, DEREF_HELP, Location, Result, cannot_calculate, cannot_cast, cannot_dereference,
+    Code, DEREF_HELP, Help, Location, Result, cannot_calculate, cannot_cast, cannot_dereference,
     cannot_negate, list, mismatched_without_conversion, no_operator, report_error,
     suggest_common_type,
 };
@@ -297,7 +297,7 @@ pub(super) fn gen_il_unaryop(
                         &format!("cannot apply unary operator `!` to type `{ty}`"),
                     );
                     if let Some(help) = suggest_operand(p, StdTrait::Not, &ty, None) {
-                        p.at(token).help(&help);
+                        p.at(token).suggest(help);
                     }
                     return Err(());
                 }
@@ -323,7 +323,7 @@ pub(super) fn gen_il_unaryop(
                 ty => {
                     cannot_negate(p.at(token), &ty);
                     if let Some(help) = suggest_operand(p, StdTrait::Neg, &ty, None) {
-                        p.at(token).help(&help);
+                        p.at(token).suggest(help);
                     }
                     return Err(());
                 }
@@ -499,7 +499,7 @@ fn push_il_wrap(p: &Program, ty: &Type) {
 pub fn report_mismatched_operands(at: Location, lhs: &Type, rhs: &Type, is_comparison: bool) {
     mismatched_without_conversion(at, lhs, rhs);
     if let Some(help) = suggest_common_type(lhs, rhs, is_comparison) {
-        at.help(&help);
+        at.suggest(help);
     }
     if let (Type::Ptr(_, ty), other) | (other, Type::Ptr(_, ty)) = (lhs, rhs)
         && ty.get_type().unify(other).is_some()
@@ -526,10 +526,9 @@ fn gen_il_trait_comparison(
             let is_comparable = of_trait == StdTrait::Eq
                 && causes.len() == 1
                 && matches!(ltype, Type::Class(_, Some(_), ..) | Type::Owned(_));
-            p.at(token).help(&if is_comparable {
-                format!("use `.Equals(..)`, or {help}")
-            } else {
-                help
+            p.at(token).suggest(match is_comparable {
+                true => help.map(|help| format!("use `.Equals(..)`, or {help}")),
+                false => help,
             });
         }
         return Err(());
@@ -564,7 +563,7 @@ fn suggest_operand(
     of_trait: StdTrait,
     ltype: &Type,
     rtype: Option<&Type>,
-) -> Option<String> {
+) -> Option<Help> {
     let lvalue = ltype.clone().auto_deref();
     let rvalue = rtype.map(|ty| ty.clone().auto_deref());
     let operator = of_trait.operator();
@@ -576,7 +575,7 @@ fn suggest_operand(
             StdTrait::BitXor => "!=",
             _ => return None,
         };
-        return Some(format!("use `{operator}` instead"));
+        return Some(format!("use `{operator}` instead").into());
     }
     if matches!(of_trait, StdTrait::Shl | StdTrait::Shr)
         && matches!(lvalue, Type::Numeric(_))
@@ -584,23 +583,23 @@ fn suggest_operand(
     {
         // ずらす幅には、どの整数型も使える
         return Some(if matches!(rvalue, Type::Numeric(_)) {
-            DEREF_HELP.to_string()
+            DEREF_HELP.into()
         } else {
-            format!("the right operand of `{operator}` must be an integer")
+            format!("the right operand of `{operator}` must be an integer").into()
         });
     }
     if let Some(rvalue) = &rvalue
         && [&lvalue, rvalue].map(Fallible::from_type) != [None, None]
         && let Some(help) = suggest_common_type(&lvalue, rvalue, false)
     {
-        return Some(help);
+        return Some(help.into());
     }
     let of_operands = match &rvalue {
         Some(rvalue) => of_trait.with_args(vec![RRType::new(rvalue.clone())]),
         None => of_trait.ty(),
     };
     let Err(causes) = p.check_implemented(&lvalue, &of_operands) else {
-        return Some(DEREF_HELP.to_string());
+        return Some(DEREF_HELP.into());
     };
     if let Some(rvalue) = &rvalue {
         let mut types = p.operand_types(&lvalue, of_trait);
@@ -608,15 +607,11 @@ fn suggest_operand(
         if let [ty] = &types[..]
             && *ty == lvalue
         {
-            return Some(format!(
-                "both operands of `{operator}` must have the same type"
-            ));
+            return Some(format!("both operands of `{operator}` must have the same type").into());
         }
         if !types.is_empty() {
-            return Some(format!(
-                "the right operand of `{operator}` must be {}",
-                list(&types, "or")
-            ));
+            let types = list(&types, "or");
+            return Some(format!("the right operand of `{operator}` must be {types}").into());
         }
         if lvalue.unify(rvalue).is_none() {
             // 演算子と同じ名前のメソッドがある場合
@@ -628,14 +623,14 @@ fn suggest_operand(
                     .any(|method| (method.params.iter()).any(|ty| ty.get_type().may_equal(rvalue)))
             });
             if is_method {
-                return Some(format!("call the method instead: `x.{name}(y)`"));
+                return Some(format!("call the method instead: `x.{name}(y)`").into());
             }
         }
     }
     if let Type::Box(ty) = &lvalue
         && p.implements(&ty.get_type(), of_trait)
     {
-        return Some("add `*` to use the value in the `Box`".to_string());
+        return Some("add `*` to use the value in the `Box`".into());
     }
     p.suggest_cause(&causes)
 }
@@ -649,17 +644,17 @@ fn report_operands(at: Location, p: &Program, kind: BinaryOpKind, ltype: &Type, 
     }
     let help = match (ltype, kind) {
         (Type::Char, _) if kind.is_arithmetic() => {
-            Some("convert the character to a number with `x as i32`".to_string())
+            Some("convert the character to a number with `x as i32`".into())
         }
         (Type::String, BinaryOpKind::Mul) if matches!(rtype, Type::Numeric(_)) => {
-            Some("write `x.repeat(n)` to repeat the string".to_string())
+            Some("write `x.repeat(n)` to repeat the string".into())
         }
-        _ if kind.is_comparison() => suggest_common_type(ltype, rtype, true),
+        _ if kind.is_comparison() => suggest_common_type(ltype, rtype, true).map(Help::from),
         _ => StdTrait::from_operator(kind)
             .and_then(|of_trait| suggest_operand(p, of_trait, ltype, Some(rtype))),
     };
     if let Some(help) = help {
-        at.help(&help);
+        at.suggest(help);
     }
 }
 

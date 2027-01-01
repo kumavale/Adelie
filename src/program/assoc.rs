@@ -37,6 +37,13 @@ pub struct AssocItem<'a> {
     pub is_implied: bool,
 }
 
+impl AssocItem<'_> {
+    /// 名前を書いた場所
+    pub fn name_place(&self) -> Option<Place> {
+        Place::of(self.token.last().map(std::slice::from_ref)?)
+    }
+}
+
 impl<'a> AssocType<'a> {
     /// `ty`は、`Program::complete_bounds`で置き換える仮の型になる
     pub fn new(param: &str, name: &str, token: &'a [Token]) -> Self {

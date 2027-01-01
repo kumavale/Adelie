@@ -19,6 +19,14 @@ pub enum Kind {
     Completion,
     /// 関数の引数の表示
     Signature,
+    /// 同じものを指す名前の一覧
+    References,
+    /// 名前を変更できるか
+    PrepareRename,
+    /// 名前の変更
+    Rename,
+    /// 誤りの直し方の一覧
+    CodeAction,
 }
 
 impl Kind {
@@ -28,26 +36,31 @@ impl Kind {
             "textDocument/definition" => Some(Kind::Definition),
             "textDocument/completion" => Some(Kind::Completion),
             "textDocument/signatureHelp" => Some(Kind::Signature),
+            "textDocument/references" => Some(Kind::References),
+            "textDocument/prepareRename" => Some(Kind::PrepareRename),
+            "textDocument/rename" => Some(Kind::Rename),
+            "textDocument/codeAction" => Some(Kind::CodeAction),
             _ => None,
         }
     }
 
     /// 書いている途中の場所についての要求か。前回の結果は使えないので、`assistant`に尋ねる
     pub fn is_asked(self) -> bool {
-        match self {
-            Kind::Completion | Kind::Signature => true,
-            Kind::Hover | Kind::Definition => false,
-        }
+        matches!(self, Kind::Completion | Kind::Signature)
     }
 }
 
 /// エディタが、入力した直後に候補を尋ねる文字。`::`の場合は、2つ目の`:`
 pub const COMPLETION_TRIGGERS: [&str; 2] = [".", ":"];
 
+/// `json`の`keys`に書いてあるもの
+fn find<'j>(json: &'j Json, keys: &[&str]) -> Option<&'j Json> {
+    keys.iter().try_fold(json, |json, key| json.get(key))
+}
+
 /// `initialize`の引数の、`textDocument`の`keys`に書いてある、エディタが対応しているもの
 fn capability<'j>(params: &'j Json, keys: &[&str]) -> Option<&'j Json> {
-    let mut keys = ["capabilities", "textDocument"].iter().chain(keys);
-    keys.try_fold(params, |json, key| json.get(key))
+    find(find(params, &["capabilities", "textDocument"])?, keys)
 }
 
 /// まだ答えていない要求
@@ -56,13 +69,38 @@ pub struct Query {
     pub kind: Kind,
     pub uri: String,
     pub position: Position,
+    /// 範囲を指定した要求の場合は、その終わり。他の場合は、`position`と同じ
+    pub end: Position,
     /// 要求が届いた時の、ファイルの内容
     pub text: Arc<str>,
     /// 入力した直後に尋ねた場合の、その文字
     pub trigger: Option<String>,
+    /// `Kind::References`で、宣言も含めるか
+    pub has_declaration: bool,
+    /// `Kind::Rename`の、新しい名前
+    pub new_name: String,
 }
 
 impl Query {
+    /// `params`は要求の引数で、`text`は`uri`のファイルの内容。位置が書かれていない場合は`None`
+    pub fn new(id: &Json, kind: Kind, params: &Json, uri: &str, text: Arc<str>) -> Option<Self> {
+        let position = |keys: &[&str]| find(params, keys).and_then(Position::from_json);
+        let start = position(&["position"]).or_else(|| position(&["range", "start"]))?;
+        let text_of = |keys: &[&str]| find(params, keys).and_then(Json::as_str);
+        Some(Query {
+            id: id.clone(),
+            kind,
+            uri: uri.to_string(),
+            position: start,
+            end: position(&["range", "end"]).unwrap_or(start),
+            text,
+            trigger: text_of(&["context", "triggerCharacter"]).map(str::to_string),
+            has_declaration: find(params, &["context", "includeDeclaration"])
+                == Some(&Json::Bool(true)),
+            new_name: text_of(&["newName"]).unwrap_or_default().to_string(),
+        })
+    }
+
     /// 答える必要があるか。`a: i32`の`:`や、`1.5`と`0..<5`の`.`を入力した直後は、候補を表示しない
     pub fn is_needed(&self) -> bool {
         let (Kind::Completion, Some(trigger)) = (self.kind, &self.trigger) else {
@@ -110,30 +148,47 @@ pub enum Markup {
     Markdown,
 }
 
-/// 要求ごとの、エディタが表示できる形式
+/// エディタが対応しているもの
 #[derive(Clone, Copy, Debug, Default)]
-pub struct Formats {
+pub struct Capabilities {
     pub hover: Markup,
     pub completion: Markup,
     pub signature: Markup,
     /// 引数の場所を、表示する文字列の中の位置で指定できるか
     pub has_label_offset: bool,
+    /// 名前を変更する前に、変更できるかを尋ねるか
+    pub prepares_rename: bool,
+    /// 誤りの直し方を、コマンドではなく、編集で受け取れるか
+    pub accepts_actions: bool,
+    /// 編集に、ファイルのバージョンを付けられるか
+    pub has_versioned_edits: bool,
 }
 
-impl Formats {
+impl Capabilities {
     /// `initialize`の引数に書いてあるもの
     pub fn of(params: &Json) -> Self {
         let signature = ["signatureHelp", "signatureInformation"];
         let [feature, item] = signature;
         let offset = [feature, item, "parameterInformation", "labelOffsetSupport"];
-        Formats {
+        let supports = |keys: &[&str]| capability(params, keys) == Some(&Json::Bool(true));
+        let versioned = [
+            "capabilities",
+            "workspace",
+            "workspaceEdit",
+            "documentChanges",
+        ];
+        Capabilities {
             hover: Markup::of(params, &["hover", "contentFormat"]),
             completion: Markup::of(
                 params,
                 &["completion", "completionItem", "documentationFormat"],
             ),
             signature: Markup::of(params, &[feature, item, "documentationFormat"]),
-            has_label_offset: capability(params, &offset) == Some(&Json::Bool(true)),
+            has_label_offset: supports(&offset),
+            prepares_rename: supports(&["rename", "prepareSupport"]),
+            accepts_actions: capability(params, &["codeAction", "codeActionLiteralSupport"])
+                .is_some(),
+            has_versioned_edits: find(params, &versioned) == Some(&Json::Bool(true)),
         }
     }
 }
@@ -141,8 +196,8 @@ impl Formats {
 impl Markup {
     /// `initialize`の引数の、`textDocument`の`keys`に書いてある形式。エディタは、使ってほしい順番に並べる
     fn of(params: &Json, keys: &[&str]) -> Self {
-        let formats = capability(params, keys);
-        let first = formats.and_then(|formats| formats.items().first()?.as_str());
+        let capabilities = capability(params, keys);
+        let first = capabilities.and_then(|capabilities| capabilities.items().first()?.as_str());
         match first {
             Some("markdown") => Markup::Markdown,
             _ => Markup::PlainText,
@@ -199,35 +254,38 @@ pub fn hover(description: &Description, range: [Position; 2], markup: Markup) ->
 mod tests {
     use super::*;
 
+    /// 1行目の`character`の位置についての要求
+    fn new_query(kind: Kind, text: &str, character: usize, trigger: Option<&str>) -> Query {
+        let mut params = vec![(
+            "position",
+            Json::object([("line", 0.into()), ("character", character.into())]),
+        )];
+        if let Some(trigger) = trigger {
+            let context = Json::object([("triggerCharacter", trigger.into())]);
+            params.push(("context", context));
+        }
+        Query::new(&Json::Null, kind, &Json::object(params), "", text.into()).unwrap()
+    }
+
     #[test]
     fn markups() {
-        let of = |formats: &str| {
+        let of = |capabilities: &str| {
             let params = format!(
-                r#"{{"capabilities":{{"textDocument":{{"hover":{{"contentFormat":{formats}}}}}}}}}"#
+                r#"{{"capabilities":{{"textDocument":{{"hover":{{"contentFormat":{capabilities}}}}}}}}}"#
             );
-            Formats::of(&Json::parse(&params).unwrap()).hover
+            Capabilities::of(&Json::parse(&params).unwrap()).hover
         };
         assert_eq!(of(r#"["markdown","plaintext"]"#), Markup::Markdown);
         assert_eq!(of(r#"["plaintext","markdown"]"#), Markup::PlainText);
         assert_eq!(of("[]"), Markup::PlainText);
         assert_eq!(of("1"), Markup::PlainText);
-        assert_eq!(Formats::of(&Json::Null).hover, Markup::PlainText);
+        assert_eq!(Capabilities::of(&Json::Null).hover, Markup::PlainText);
     }
 
     #[test]
     fn changes() {
         let text = "a.len\n}";
-        let query = |kind: Kind| Query {
-            id: Json::Null,
-            kind,
-            uri: String::new(),
-            position: Position {
-                line: 0,
-                character: 4,
-            },
-            text: text.into(),
-            trigger: None,
-        };
+        let query = |kind: Kind| new_query(kind, text, 4, None);
         let completion = query(Kind::Completion);
         for latest in [text, "a.le\n}", "a.\n}", "a.length_1\n}"] {
             assert!(completion.is_current(latest), "{latest}");
@@ -248,15 +306,7 @@ mod tests {
     #[test]
     fn triggers() {
         let is_needed = |text: &str, trigger: Option<&str>| {
-            let query = Query {
-                id: Json::Null,
-                kind: Kind::Completion,
-                uri: String::new(),
-                position: Lines::new(text).position(text.len()),
-                text: text.into(),
-                trigger: trigger.map(str::to_string),
-            };
-            query.is_needed()
+            new_query(Kind::Completion, text, text.len(), trigger).is_needed()
         };
         for text in ["a.", "a1.", "f().", "a.0.", "\"a\".", "."] {
             assert!(is_needed(text, Some(".")), "{text}");

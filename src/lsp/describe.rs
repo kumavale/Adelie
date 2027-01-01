@@ -17,7 +17,6 @@ use crate::syntax::ast::{BUILTINS, Path as ItemPath};
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
-use std::slice;
 
 /// 表示する、同じ名前の.NETの関数の数の上限
 const MAX_OVERLOADS: usize = 10;
@@ -93,6 +92,22 @@ impl<'p, 's> Describer<'p, 's> {
         found
     }
 
+    /// `impl`に書かずに、`Self::Item`として使った関連型の場合は、継承元のトレイトの宣言の場所。
+    /// 他の場合は`place`
+    fn origin_of_implied(&self, place: &Place) -> Option<Place> {
+        for im in &self.program.trait_impls {
+            for item in im.assoc.iter().filter(|item| item.is_implied) {
+                let used = item.name_place()?;
+                if used.bytes == place.bytes && used.file.path == place.file.path {
+                    let tr = self.program.find_trait(&im.of_trait.get_type())?;
+                    let origin = tr.assoc.iter().find(|other| other.name == item.name)?;
+                    return origin.name_place();
+                }
+            }
+        }
+        Some(place.clone())
+    }
+
     pub fn find(&self, symbol: &Symbol) -> Option<Found> {
         match symbol {
             Symbol::Object(obj) => self.of_object(&obj.borrow()),
@@ -141,11 +156,11 @@ impl<'p, 's> Describer<'p, 's> {
                 let value = callee.params.last().unwrap_or(&callee.rettype);
                 described(owner_of(callee), format!("{name}: {}", value.get_type()))
             }
-            Symbol::AssocItem(place) => self.of_item(place),
+            Symbol::AssocItem(place) => self.of_item(&self.origin_of_implied(place)?),
             Symbol::AssocType(of_trait, name) => {
                 let tr = self.program.find_trait(of_trait)?;
                 let item = tr.assoc.iter().find(|item| item.name == *name)?;
-                self.of_item(&Place::of(item.token.last().map(slice::from_ref)?)?)
+                self.of_item(&item.name_place()?)
             }
             Symbol::Param(id, name) => {
                 let params = self.functions.get(id)?.params();
