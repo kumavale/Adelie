@@ -25,7 +25,7 @@ path = "src/main.rs"
 # `cargo bench`の引数は、`benches`だけに渡す
 bench = false
 
-# 速さを測る。使い方は`AGENTS.md`に書いてある
+# 速さを測る。使い方は`benches/README.md`に書いてある
 [[bench]]
 name = "bench"
 harness = false

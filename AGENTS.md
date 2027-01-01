@@ -28,6 +28,7 @@ cargo run -- fmt library/std/mod.ad examples/fizzbuzz/src/main.ad
 ```
 
 - Before every commit, run `cargo fmt`, and make sure that clippy and all of the tests pass. Use the default settings of rustfmt. Format the `.ad` files and the code in the docs with `adelie fmt`, which is checked by `tests/fmt.rs`.
+- After refactoring the compiler, or changing what it does for every program, check the speed with `cargo bench -- --base main`.
 - The .NET SDK and ilasm are required. If ilasm is not installed, the compiler shows the commands to install it.
 
 ## Structure
@@ -37,7 +38,7 @@ cargo run -- fmt library/std/mod.ad examples/fizzbuzz/src/main.ad
 | `src`       | The compiler                                                                                               |
 | `library`   | The standard library, which is embedded in the compiler. See [library/README.md](library/README.md)        |
 | `tests`     | The tests. See [below](#tests)                                                                             |
-| `benches`   | The benchmarks. See [below](#benchmarks)                                                                   |
+| `benches`   | The benchmarks. See [benches/README.md](benches/README.md)                                                 |
 | `docs`      | The docs for the users of the language, in English and Japanese. See [docs/README.md](docs/README.md)      |
 | `examples`  | The sample programs. See [examples/README.md](examples/README.md)                                          |
 | `editors`   | The support for editors. See [editors/vim/README.md](editors/vim/README.md)                                |
@@ -100,6 +101,7 @@ Add tests for every change in behavior.
 - `tests/http`: a program that uses `std::http`. The server that it communicates with is in `mod.rs`.
 - `tests/cli.rs`: the command line options.
 - `tests/lsp.rs`: `adelie lsp`. It sends the messages of an editor. `src/lsp/worker.rs` also checks that the compiler does not panic for broken programs, `src/lsp/index.rs` that it finds what every name in `tests` and `examples` refers to, `src/lsp/assistant.rs` that some of these names are in the candidates at their places, `src/lsp/rename.rs` that they can be renamed, and `src/lsp/fix` that the fixes of the errors in the docs and `tests/compile_error` remove these errors. They check only some of the programs. After changing them, set `STEP` to a smaller number, and check more.
+- `benches`: the benchmarks, which are only run once to check that they succeed.
 - `tests/fmt.rs`: `adelie fmt`, and whether the files in this repository are formatted.
 - `tests/doc.rs`: `adelie doc`, and the code and the links in the descriptions of the standard library.
 - `tests/guide.rs`: the code in `docs/src` and `README.md`. See [docs/README.md](docs/README.md#code).
@@ -108,17 +110,6 @@ Add tests for every change in behavior.
 - `tests/vim.rs`: `editors/vim`. It requires Vim, so it is not run by default. After changing `editors/vim` or the style of `adelie fmt`, run `cargo test --test vim -- --ignored`. When a keyword or a built-in function is added, a test of `src/syntax/lexer.rs` fails until it is also added to `syntax/adelie.vim`.
 - `tests/webview`: a program that opens a window with `std::webview`. It is not run by default. After changing `std::webview`, run `cargo test --test e2e webview -- --ignored` on Windows.
 - The tests must pass on both Windows and Linux. Mark the ones that require Windows with `#[cfg_attr(not(windows), ignore = "..")]`.
-
-## Benchmarks
-
-`cargo bench` measures the speed of the compiler, and of the programs that it compiled. Run `cargo bench -- --base main` after refactoring, or after changing what is done for every program. To measure only some of them, write a part of their names, such as `cargo bench -- --base main check`.
-
-- With `--base`, the compiler of the commit is built, and is run at the same time as the current one, which includes the changes that are not committed, so that other programs affect both of them. `slower` and `faster` are shown only if the difference is at least 2% and is not a coincidence with a probability of 99%. To find a smaller difference, measure longer with `--seconds 30`. The default is 3 seconds for each of them.
-- `the same IL` means that the compiler generates the same program as the one of the commit, so the program is not measured. Refactoring of `codegen` should show it for all of the programs.
-- `benches/programs`: the programs whose speed is measured. Every file is measured as `run <name>`. Check the results with `assert_eq!`, and make it finish within about half a second.
-- `benches/module.ad`: a module with various syntax. Its copies form a large program, which is used to measure the compiler. `benches/dotnet.ad` uses many .NET libraries.
-- If a program cannot be compiled by the compiler of the commit, `error` is shown for it. Do not use new syntax in these files without a reason.
-- `cargo test` runs each of them only once, and checks that it succeeds. The speed is not checked in the workflows, because it depends on the computer.
 
 ## Security
 
