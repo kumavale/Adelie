@@ -87,7 +87,7 @@ $ adelie clean
    Removed '.target'
 ```
 
-If there is no `adelie.toml`, `adelie clean main.ad` deletes what `adelie run main.ad` created, and `adelie clean --cache` does this for all programs. The files that `adelie build` created next to the source files, or in the directory of `-o`, are not deleted.
+If there is no `adelie.toml`, `adelie clean main.ad` deletes what `adelie run main.ad` created, and `adelie clean --cache` does this for all programs. The latter also deletes the copies of the standard library that the [language server](editors.md#language-server) created. The files that `adelie build` created next to the source files, or in the directory of `-o`, are not deleted.
 
 ### Licenses when distributing
 
@@ -199,7 +199,7 @@ If `-` is specified instead of a file, the standard input is formatted, and writ
 | :---------------------- | :--------------------------------------------------------------------------------------------------------------- |
 | `--lib`                 | Create a library with `new`, instead of a program                                                                |
 | `-o`, `--output <PATH>` | The file or directory to write to. The extension of the file can be omitted                                      |
-| `--cache`               | With `clean`, delete what `run` created for all programs without `adelie.toml`                                   |
+| `--cache`               | With `clean`, delete what `run` and `lsp` created in a directory for temporary files                             |
 | `--emit <KIND>`         | What `build` creates: `exe` (default), `dll` or `il`. `il` creates only the `.il` file, and does not use `ilasm` |
 | `--check`               | Do not change the files that `fmt` formats, and fail if they are not formatted                                   |
 | `--color <WHEN>`        | When to color the messages: `auto` (default), `always` or `never`                                                |

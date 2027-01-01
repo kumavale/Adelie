@@ -1,8 +1,9 @@
 //! トレイトの宣言と、`impl`
 
-use crate::error::{Code, Location, duplicate_name, expected_token, report_error};
+use crate::error::{Code, Location, Place, duplicate_name, expected_token, report_error};
 use crate::program::assoc::{AssocItem, assoc_name, is_assoc_name};
 use crate::program::class::{Impl, ImplKind};
+use crate::program::names::Symbol;
 use crate::program::namespace::Visibility;
 use crate::program::object::FindSymbol;
 use crate::program::resolve::named_type::NamedType;
@@ -28,6 +29,7 @@ fn is_for_all(args: &[RRType]) -> bool {
 impl<'a> Parser<'a> {
     /// トレイトの宣言
     pub(super) fn parse_item_trait(&mut self) -> TraitDef<'a> {
+        let name_idx = self.idx;
         let name = self.expect_ident();
         let mut tr = TraitDef {
             name,
@@ -38,6 +40,7 @@ impl<'a> Parser<'a> {
             assoc: vec![],
             inherited: vec![],
             functions: vec![],
+            declared_at: Place::of(&self.tokens[name_idx..=name_idx]),
         };
         // 宣言の中の関数は、`Self: Show`を満たす型引数`Self`を受け取る関数になる
         let param = TypeParam {
@@ -147,6 +150,7 @@ impl<'a> Parser<'a> {
                 index: self.type_params.len(),
                 is_method: true,
             });
+            self.note_type_param(at);
             params.push(TraitParam { name, default });
             if !self.eat(TokenKind::Comma) && !self.check(TokenKind::Gt) {
                 expected_token(self.here(), TokenKind::Gt);
@@ -394,6 +398,9 @@ impl<'a> Parser<'a> {
         self.bump();
         let name = self.expect_ident();
         let token = &self.tokens[begin..self.idx];
+        if let Some(place) = Place::of(&token[token.len() - 1..]) {
+            self.note(self.idx - 1, || Symbol::AssocItem(place));
+        }
         let at = Location::new(&self.errors, token);
         let kind = self.current_impl.as_ref().unwrap().kind;
         let ty = match kind {

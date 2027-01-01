@@ -51,8 +51,9 @@ Commands:
   explain
          Show the causes of the error [CODE], such as `E0101`, and how to fix it. The default is the
          list of all errors
-  lsp    Start the language server, which shows the errors and formats the files in editors. Editors
-         start it, and communicate with it through the standard input and output
+  lsp    Start the language server, which shows the errors and the types, moves to the definitions,
+         and formats the files in editors. Editors start it, and communicate with it through the
+         standard input and output
 
 Only `fetch`, `add` and `update` use the network
 
@@ -64,7 +65,7 @@ Options:
                          `exe` (default): a single executable file
                          `dll`: the files to run with the `dotnet` command
                          `il`: only the IL, which does not require ilasm
-      --cache          Delete what `run` wrote for all programs without `adelie.toml` with `clean`
+      --cache          Delete what `run` and `lsp` wrote outside of the programs with `clean`
       --check          Do not write the files that `fmt` formats, and fail if they are not formatted
       --color <WHEN>   Color the messages: `auto` (default), `always` or `never`
   -q, --quiet          Do not print the progress

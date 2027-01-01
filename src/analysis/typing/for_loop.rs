@@ -6,7 +6,7 @@ use crate::analysis::typing::infer::{
 use crate::analysis::typing::method::{find_iter, typing_iter_call};
 use crate::analysis::typing::pattern::typing_pattern;
 use crate::analysis::typing::value::range_callee;
-use crate::analysis::typing::{declare_matched, declare_temporary, typing};
+use crate::analysis::typing::{declare_matched, declare_temporary, recover, typing};
 use crate::error::{Code, Result, report_error};
 use crate::program::Program;
 use crate::program::callee::Callee;
@@ -28,9 +28,10 @@ pub fn typing_for(
     call: &IterCall,
     arm: Arm,
 ) -> Result<RRType> {
-    let (ty, is_address) = typing_iter(st, p, iter, call)?;
+    let (ty, is_address) = typing_iter(st, p, iter, call)
+        .or_else(|()| recover(p, Err(())).map(|()| (RRType::new(Type::Unknown), false)))?;
     st.borrow_mut().enter_scope();
-    typing_pattern(p, st, &arm.pattern, &ty, None)?;
+    recover(p, typing_pattern(p, st, &arm.pattern, &ty, None))?;
     if let PatternKind::Variable(obj) = &arm.pattern.kind
         && is_address
     {

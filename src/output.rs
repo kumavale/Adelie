@@ -7,7 +7,8 @@
 //!
 //! `adelie.toml`がない場合は、`adelie build`はソースの隣に、`adelie doc`は`doc`に出力する。
 //! `adelie run`は、ソースの隣を散らかさないように、利用者ごとの決まった場所を、プログラムごとに分けて使う。
-//! 毎回新しい場所に作ると、途中で止めた場合などに、消せずに残ってしまう
+//! 毎回新しい場所に作ると、途中で止めた場合などに、消せずに残ってしまう。
+//! `adelie lsp`も、標準ライブラリのファイルをエディタで開けるように、同じように決まった場所に書き込む
 //!
 //! `.target`は、他の人が書いたプログラムに、最初から入っていることもある。
 //! - リンクの場合は、コンパイルしただけで、関係のない場所に書き込んでしまうので、エラーにする
@@ -16,10 +17,11 @@
 //! `.`で始まる名前は`mod`に書けないので、モジュールのディレクトリとは重ならない
 
 use crate::cli::{Command, DocOptions, Options};
-use crate::dotnet::{MAY_BE_RUNNING, io_error};
+use crate::dotnet::{MAY_BE_RUNNING, io_error, write_if_changed};
 use crate::error::{Code, Failure};
 use crate::network::check_links;
 use crate::package::layout::Layout;
+use crate::standard;
 use std::env;
 use std::fs::{self, DirBuilder, OpenOptions};
 use std::io::{ErrorKind, Write};
@@ -29,6 +31,11 @@ use std::path::{Path, PathBuf};
 pub const TARGET: &str = ".target";
 /// `adelie.toml`がない場合に、`adelie doc`が使うディレクトリ
 const DOC: &str = "doc";
+/// 利用者ごとのディレクトリの中の、`adelie run`と`adelie lsp`が使うディレクトリ
+const CACHES: [&str; 2] = [RUN, LIBRARY];
+const RUN: &str = "run";
+/// この中のパスは、`standard::is_source`で区別できる
+const LIBRARY: &str = "library";
 /// プログラムごとのディレクトリの名前に使う、ファイルの名前の長さの上限。長すぎる名前のディレクトリは作れない
 const MAX_NAME: usize = 40;
 
@@ -89,18 +96,30 @@ impl Output {
         match &self.place {
             Place::Chosen => Ok(()),
             Place::Target(project, dir) => create_target(project, dir),
-            Place::Cache(dir) => {
-                let mut builder = DirBuilder::new();
-                // 他の利用者は、中を見ることも変更することもできないようにする。Windowsでは、親のディレクトリと同じになる
-                #[cfg(unix)]
-                std::os::unix::fs::DirBuilderExt::mode(&mut builder, 0o700);
-                builder
-                    .recursive(true)
-                    .create(dir)
-                    .map_err(|e| io_error(dir, e))
-            }
+            Place::Cache(dir) => create_private(dir),
         }
     }
+}
+
+/// `cache_root`の中のディレクトリを作る。
+/// 他の利用者は、中を見ることも変更することもできないようにする。Windowsでは、親のディレクトリと同じになる
+fn create_private(dir: &Path) -> Result<()> {
+    let mut builder = DirBuilder::new();
+    #[cfg(unix)]
+    std::os::unix::fs::DirBuilderExt::mode(&mut builder, 0o700);
+    let result = builder.recursive(true).create(dir);
+    result.map_err(|e| io_error(dir, e))
+}
+
+/// コンパイラに埋め込まれている標準ライブラリの、`std/vec.ad`のような名前のファイルを、エディタで開けるように書き込む。
+/// 書き込むものと場所は、開いているプログラムによって変わらない。書き込んだファイルのパスを返す
+pub fn extract_std(name: &'static str) -> Result<PathBuf> {
+    let (_, text) = (standard::FILES.iter().find(|(file, _)| *file == name))
+        .expect("the name of an embedded file");
+    let path = cache_root()?.join(LIBRARY).join(name);
+    create_private(path.parent().unwrap_or(&path))?;
+    write_if_changed(&path, text.as_bytes())?;
+    Ok(path)
 }
 
 /// `adelie doc`のページを書き込む場所
@@ -209,10 +228,10 @@ fn cache_dir(main: &str) -> Result<PathBuf> {
         .take(MAX_NAME)
         .collect::<String>();
     let hash = hash(path.as_encoded_bytes());
-    Ok(cache_root()?.join(format!("{name}-{hash:016x}")))
+    Ok(cache_root()?.join(RUN).join(format!("{name}-{hash:016x}")))
 }
 
-/// `cache_dir`の全てを含むディレクトリ。他の利用者が、先に同じ名前のものを作れる場所は使わない
+/// 利用者ごとのディレクトリ。他の利用者が、先に同じ名前のものを作れる場所は使わない
 fn cache_root() -> Result<PathBuf> {
     let dir = if cfg!(windows) {
         // 利用者ごとに違う場所になる
@@ -228,7 +247,7 @@ fn cache_root() -> Result<PathBuf> {
             "could not find the home directory: specify the place of the output with `--output`",
         )
     })?;
-    Ok(dir.join("adelie").join("run"))
+    Ok(dir.join("adelie"))
 }
 
 /// FNV-1a。標準ライブラリの`DefaultHasher`は、Rustのバージョンによって結果が変わることがある。
@@ -245,12 +264,16 @@ pub fn clean_target(project: &str) -> Result<Option<PathBuf>> {
 }
 
 /// `adelie.toml`がないプログラムを、`adelie run`で実行した時に作ったものを削除する。
-/// `main`は、最初のファイル。`None`の場合は、全てのプログラムのものを削除する
-pub fn clean_cache(main: Option<&str>) -> Result<Option<PathBuf>> {
-    remove(match main {
-        Some(main) => cache_dir(main)?,
-        None => cache_root()?,
-    })
+/// `main`は、最初のファイル
+pub fn clean_cache(main: &str) -> Result<Option<PathBuf>> {
+    remove(cache_dir(main)?)
+}
+
+/// 利用者ごとのディレクトリに作ったものを、全て削除する
+pub fn clean_caches() -> Result<Vec<PathBuf>> {
+    let root = cache_root()?;
+    let removed = CACHES.iter().map(|name| remove(root.join(name)));
+    removed.filter_map(Result::transpose).collect()
 }
 
 /// 中のファイルも含めて削除する。ない場合は`None`を返す。リンクの場合は、リンクだけを削除して、その先にあるものは残す
@@ -281,7 +304,7 @@ mod tests {
 
         let name = |main: &str| {
             let dir = cache_dir(main).unwrap();
-            assert_eq!(dir.parent().unwrap(), cache_root().unwrap());
+            assert_eq!(dir.parent().unwrap(), cache_root().unwrap().join(RUN));
             dir.file_name().unwrap().to_str().unwrap().to_string()
         };
         let main = name("examples/fizzbuzz/src/main.ad");

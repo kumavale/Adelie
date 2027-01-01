@@ -14,6 +14,7 @@ pub mod il_types;
 pub mod krate;
 pub mod library;
 pub mod member;
+pub mod names;
 pub mod namespace;
 pub mod object;
 pub mod recursion;
@@ -40,6 +41,7 @@ use crate::program::il_types::escape_il_name;
 use crate::program::krate::LibraryName;
 use crate::program::library::Library;
 use crate::program::member::Callable;
+use crate::program::names::Names;
 use crate::program::namespace::{Import, Module, NameSpace, is_block};
 use crate::program::object::{Object, SymbolTable};
 use crate::program::resolve::Def;
@@ -94,6 +96,8 @@ pub struct Program<'a> {
     pub name: String,
     /// プログラムではなく、ライブラリだけを調べるか
     pub is_library: bool,
+    /// 誤りがあっても、残りの部分の型を調べ続けるか。エディタに型を表示するために使う。ILは生成しない
+    pub is_tolerant: bool,
     /// それぞれのライブラリで使える、ライブラリの名前。キーは、最も外側のモジュールの名前で、プログラムの場合は空になる
     pub libraries: HashMap<String, Vec<LibraryName>>,
     /// `include_str!`などで読み込んだファイル
@@ -115,6 +119,8 @@ pub struct Program<'a> {
     pub tests: Option<Vec<TestFn>>,
     /// 型検査とコード生成をしているモジュール
     pub current_mod: RefCell<Vec<String>>,
+    /// 標準ライブラリ以外に書いた名前。エディタに表示する場合だけ記録する
+    pub names: Option<RefCell<Names>>,
     /// 生成中の式より前に積んで、スタックに残っている値の数
     pub stacked: Cell<usize>,
     /// 生成中のループ。外側から順に並べる
@@ -202,6 +208,8 @@ impl<'a> Program<'a> {
         Program {
             name: escape_il_name(name),
             is_library: false,
+            is_tolerant: false,
+            names: None,
             libraries: HashMap::new(),
             resource: Resource::default(),
             namespace: Rc::clone(&namespace),
@@ -355,6 +363,41 @@ impl<'a> Program<'a> {
         named_types
             .iter()
             .for_each(|named_type| self.resolve_type(named_type));
+    }
+
+    /// 標準ライブラリのものも含む、全ての関数
+    pub fn functions(&self) -> Vec<Rc<Function<'a>>> {
+        let mut functions = self.collect(|module| module.functions.clone());
+        for cl in self.classes() {
+            let cl = cl.borrow();
+            functions.extend(cl.impls.iter().flat_map(|im| im.functions.iter().cloned()));
+        }
+        let extensions = self.extensions.iter().flat_map(|im| &im.functions);
+        let of_traits = self.traits.iter().flat_map(|tr| &tr.functions);
+        let impls = self.trait_impls.iter().flat_map(|im| &im.functions);
+        functions.extend(extensions.chain(of_traits).chain(impls).cloned());
+        functions
+    }
+
+    /// 全てのモジュールの、型と`enum`
+    pub fn classes(&self) -> Vec<Rc<RefCell<Class<'a>>>> {
+        self.collect(|module| module.classes.clone())
+    }
+
+    /// 全てのモジュールの、フィールドのない`enum`
+    pub fn enums(&self) -> Vec<Rc<EnumDef>> {
+        self.collect(|module| module.enums.clone())
+    }
+
+    fn collect<T>(&self, items: impl Fn(&NameSpace<'a>) -> Vec<T>) -> Vec<T> {
+        let mut found = vec![];
+        let mut modules = vec![Rc::clone(&self.namespace)];
+        while let Some(module) = modules.pop() {
+            let module = module.borrow();
+            found.extend(items(&module));
+            modules.extend(module.children.iter().cloned());
+        }
+        found
     }
 
     /// エントリーポイントになる関数。メソッドやモジュールの中の`main`は、普通の関数になる

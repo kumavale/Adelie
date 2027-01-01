@@ -79,6 +79,30 @@ fn typing_expected(
     access: Access,
     expect: Option<&RRType>,
 ) -> Result<RRType> {
+    if !p.is_tolerant {
+        return typing_node(node, st, p, access, expect);
+    }
+    let depth = st.borrow().scopes.len();
+    let result = typing_node(node, st, p, access, expect);
+    Ok(result.unwrap_or_else(|()| {
+        // 途中でやめたブロックのスコープ
+        st.borrow_mut().scopes.truncate(depth);
+        RRType::new(Type::Unknown)
+    }))
+}
+
+/// `Program::is_tolerant`の場合は、誤りがあっても続ける
+fn recover(p: &Program, result: Result<()>) -> Result<()> {
+    result.or(if p.is_tolerant { Ok(()) } else { Err(()) })
+}
+
+fn typing_node(
+    node: Node,
+    st: &RefCell<SymbolTable>,
+    p: &Program,
+    access: Access,
+    expect: Option<&RRType>,
+) -> Result<RRType> {
     let is_place = node.place_test();
     let is_range_index = node.is_range_index();
     let token = node.token;
@@ -218,6 +242,8 @@ fn typing_expected(
             func_retty,
             conversion,
         } => typing_try(token, st, p, *expr, &ty, &func_retty, &conversion),
+        // 構文の誤りがある式の代わりになるもの
+        NodeKind::Empty if p.is_tolerant && token.is_empty() => Ok(RRType::new(Type::Unknown)),
         NodeKind::Empty => Ok(RRType::new(Type::Unit)),
     };
     if let Ok(ty) = &ty {

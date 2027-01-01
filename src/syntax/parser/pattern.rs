@@ -325,7 +325,10 @@ impl<'a> Parser<'a> {
         let first = self.token_kind();
         self.bump();
         let path = match first {
-            TokenKind::Keyword(Keyword::SelfUpper) => self.self_type()?.path.clone(),
+            TokenKind::Keyword(Keyword::SelfUpper) => {
+                self.note_self_type(self.idx - 1);
+                self.self_type()?.path.clone()
+            }
             // `i32::MAX`
             TokenKind::Type(ty) => Path {
                 base: Some(RRType::new((*ty).into())),
@@ -351,10 +354,14 @@ impl<'a> Parser<'a> {
         variables: &mut Vec<Variable>,
     ) -> PatternKind<'a> {
         let obj = match known.iter().find(|variable| variable.borrow().name == name) {
-            Some(obj) => Rc::clone(obj),
+            Some(obj) => {
+                self.note_object(obj, self.idx - 1);
+                Rc::clone(obj)
+            }
             None => {
                 let ty = RRType::new(Type::Unknown);
                 let obj = self.declare_local(name.clone(), ty, is_mutable);
+                self.note_declaration(&obj, self.idx - 1);
                 let token = &self.tokens[self.idx - 1..self.idx];
                 let order = self.variables.len();
                 self.name_variable(order, &obj, token, is_field_shorthand);

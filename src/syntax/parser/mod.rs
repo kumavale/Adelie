@@ -13,6 +13,7 @@ mod format;
 mod function;
 mod generics;
 mod item;
+mod names;
 mod other_language;
 mod pattern;
 mod register;
@@ -25,7 +26,9 @@ mod types;
 use crate::analysis::unused::NamedVariable;
 use crate::codegen::constant::evaluate_constants;
 use crate::embed::Embedder;
-use crate::error::{Code, Errors, FatalError, Location, expected, expected_token, report_error};
+use crate::error::{
+    Code, Errors, FatalError, Location, Place, expected, expected_token, report_error,
+};
 use crate::package::layout::Layout;
 use crate::package::manifest::is_library_main;
 use crate::package::workspace::Workspace;
@@ -34,6 +37,7 @@ use crate::program::assoc::AssocType;
 use crate::program::class::Impl;
 use crate::program::dll::Dll;
 use crate::program::function::{Capture, Function};
+use crate::program::names::Names;
 use crate::program::namespace::{Import, Visibility};
 use crate::program::object::{Object, ignored_name};
 use crate::program::resolve::named_type::NamedType;
@@ -43,7 +47,7 @@ use crate::source::Source;
 use crate::standard::STD_MODULE;
 use crate::syntax::ast::{Node, NodeKind, Path};
 use crate::syntax::builder::new_block_node;
-use crate::syntax::item::Item;
+use crate::syntax::item::{Item, Module};
 use crate::syntax::keyword::Keyword;
 #[cfg(test)]
 pub use crate::syntax::parser::format::check_format;
@@ -89,6 +93,11 @@ pub struct Parser<'a> {
     std_source: &'a Source,
     libraries: Option<Libraries<'a>>,
     main: MainFunction,
+    is_tolerant: bool, // `Program::is_tolerant`
+    /// `Program::names`
+    names: Option<Names>,
+    /// 宣言した全ての型引数の、名前と場所。`names`に記録する場合だけ使う
+    type_param_places: Vec<(String, Place)>,
     tokens: &'a [Token],
     idx: usize,
     errors: Rc<RefCell<Errors>>,
@@ -229,6 +238,9 @@ impl<'a> Parser<'a> {
             std_source,
             libraries: None,
             main: MainFunction::Required,
+            is_tolerant: false,
+            names: None,
+            type_param_places: vec![],
             tokens: &source.tokens,
             idx: 0,
             errors,
@@ -290,6 +302,16 @@ impl<'a> Parser<'a> {
         self.main = main;
     }
 
+    /// プログラムに書いた名前が指すものを、`Program::names`に記録する
+    pub fn record_names(&mut self) {
+        self.names = Some(vec![]);
+    }
+
+    /// 誤りがあっても、`Program::is_tolerant`で説明しているように、調べ続ける
+    pub fn set_tolerant(&mut self) {
+        self.is_tolerant = true;
+    }
+
     /// 式の中の式のように、入れ子になる構文を解析する。再帰する時は、必ずこれを使う
     fn nested<T>(&mut self, parse: impl FnOnce(&mut Self) -> T) -> T {
         let outer_height = std::mem::take(&mut self.height);
@@ -346,6 +368,7 @@ impl<'a> Parser<'a> {
     pub fn gen_ast(&mut self, name: &str) -> Program<'a> {
         let mut program = Program::new(name, Rc::clone(&self.errors));
         program.is_library = is_library_main(&self.layout.main);
+        program.is_tolerant = self.is_tolerant;
         program.packages = std::mem::take(&mut self.packages);
         self.current_class.push(program.name.to_string());
         let items = self.parse_items();
@@ -362,6 +385,7 @@ impl<'a> Parser<'a> {
         }
         let named_types = self.take_named_types();
         let std_traits = self.parse_std(&mut program);
+        program.names = self.names.take().map(RefCell::new);
         for (scope, item) in std::mem::take(&mut self.local_items) {
             program.within_module(&scope, |program| self.register_items(program, vec![item]));
         }
@@ -413,7 +437,12 @@ impl<'a> Parser<'a> {
         self.current_mod.push(STD_MODULE.to_string());
         let items = self.parse_source(self.std_source);
         self.current_mod.pop();
-        self.register_mod(program, STD_MODULE, Visibility::PUBLIC, items, false);
+        let module = Module {
+            name: STD_MODULE.to_string(),
+            items,
+            declared_at: Some(self.std_source.start()),
+        };
+        self.register_mod(program, module, Visibility::PUBLIC, false);
         program.extensions = std::mem::take(&mut self.extensions);
         // 標準ライブラリと同じ`impl`があれば、プログラムの方に報告する
         program.trait_impls = std::mem::take(&mut self.trait_impls);

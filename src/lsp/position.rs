@@ -46,6 +46,15 @@ pub struct Position {
     pub character: usize,
 }
 
+impl Position {
+    pub fn from_json(json: &Json) -> Option<Self> {
+        Some(Position {
+            line: json.get("line")?.as_index()?,
+            character: json.get("character")?.as_index()?,
+        })
+    }
+}
+
 pub fn range_to_json([start, end]: [Position; 2]) -> Json {
     let to_json = |position: Position| {
         Json::object([

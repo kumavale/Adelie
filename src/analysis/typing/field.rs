@@ -13,6 +13,7 @@ use crate::program::Program;
 use crate::program::argument::Arrangement;
 use crate::program::callee::{Callee, CalleeCell, Derefs};
 use crate::program::class::Class;
+use crate::program::names::Symbol;
 use crate::program::object::{Object, SymbolTable};
 use crate::program::resolve::suggest::NameUse;
 use crate::program::resolve::{Def, NameKind};
@@ -341,6 +342,7 @@ pub(super) fn typing_field(
         .get_type()
         .auto_deref();
     let field = find_field(p.at(token), p, &parent_ty, ident, NameUse::Value)?;
+    p.note(token, ident, || Symbol::Object(Rc::clone(&field)));
     Ok(field.borrow().ty.clone())
 }
 
@@ -388,6 +390,7 @@ pub fn find_fields(
             return Err(());
         }
         check_field_visibility(at, p, owner, &declared[index].borrow());
+        p.note(token, name, || Symbol::Object(Rc::clone(&declared[index])));
         indexes.push(index);
     }
     Ok(indexes)

@@ -45,15 +45,20 @@ pub struct AdError {
     reported_at: &'static std::panic::Location<'static>,
 }
 
-/// エラーの場所
-#[derive(Debug)]
+/// エラーか、定義の場所
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Place {
     pub file: Rc<SourceFile>,
     pub bytes: Range<usize>,
 }
 
 impl Place {
-    fn of(token: &[Token]) -> Option<Self> {
+    /// この場所に書いてあるもの
+    pub fn text(&self) -> Option<&str> {
+        self.file.text.get(self.bytes.clone())
+    }
+
+    pub fn of(token: &[Token]) -> Option<Self> {
         let (first, last) = (token.first()?, token.last()?);
         Some(Place {
             file: Rc::clone(&first.file),

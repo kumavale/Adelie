@@ -275,7 +275,8 @@ impl<'a> Parser<'a> {
         let begin = self.idx;
         let is_mutable = self.eat_keyword(Keyword::Mut);
         let ident = self.expect_variable_name(is_mutable);
-        let name = &self.tokens[self.idx - 1..self.idx];
+        let name_idx = self.idx - 1;
+        let name = &self.tokens[name_idx..self.idx];
         self.check_variable_name(&ident, name);
         let order = self.variables.len();
         let ty = self.parse_let_type();
@@ -294,6 +295,7 @@ impl<'a> Parser<'a> {
             self.parse_braces();
         }
         let obj = self.declare_local(ident, ty, is_mutable);
+        self.note_declaration(&obj, name_idx);
         self.name_variable(order, &obj, name, false);
         if !self.eat_other_tuple("to declare multiple variables, write `let (x, y) = (1, 2);`") {
             self.expect(TokenKind::Semi);

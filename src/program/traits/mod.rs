@@ -9,8 +9,9 @@ pub mod dynamic;
 mod possible;
 pub mod search;
 pub mod send;
-mod suggest;
+pub mod suggest;
 
+use crate::error::Place;
 use crate::program::assoc::{AssocItem, AssocType};
 use crate::program::class::ClassKind;
 use crate::program::function::Function;
@@ -306,6 +307,8 @@ pub struct TraitDef<'a> {
     pub inherited: Vec<RRType>,
     /// `Self`は1つ目の型引数、トレイトの型引数と関連型は、その次の型引数になっている
     pub functions: Vec<Rc<Function<'a>>>,
+    /// 宣言に書いた名前の場所
+    pub declared_at: Option<Place>,
 }
 
 /// トレイトと、その関数

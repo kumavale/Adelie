@@ -368,7 +368,7 @@ pub(super) fn gen_trait_functions<'f, 'a: 'f>(
 }
 
 /// `func`の型検査とコード生成をする`f`を、そのための準備をしてから呼び出す
-pub(super) fn within_function<'a, T>(
+pub fn within_function<'a, T>(
     program: &Program<'a>,
     func: &Function<'a>,
     f: impl FnOnce() -> T,

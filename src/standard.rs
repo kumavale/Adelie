@@ -74,6 +74,13 @@ pub fn is_windows_only(module: &[String]) -> bool {
 pub const SLICE: &str = "Slice";
 pub const SLICE_MODULE: &str = "slice";
 
+/// 中身がコンパイラにあるものを、`#[builtin]`で宣言しているファイル
+pub const BUILTIN_FILE: &str = "std/builtin.ad";
+pub const ARRAY_FILE: &str = "std/array.ad";
+pub const BOX_FILE: &str = "std/boxed.ad";
+pub const SHARED_FILE: &str = "std/shared.ad";
+pub const VEC_FILE: &str = "std/vec.ad";
+
 /// 標準ライブラリの中のモジュールか
 pub fn is_std(module: &[String]) -> bool {
     module.first().is_some_and(|name| name == STD_MODULE)

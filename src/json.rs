@@ -59,6 +59,16 @@ impl Json {
             _ => None,
         }
     }
+
+    /// 負ではない整数の場合だけ返す
+    pub fn as_index(&self) -> Option<usize> {
+        match self {
+            Json::Number(number) if *number >= 0.0 && number.fract() == 0.0 => {
+                Some(*number as usize)
+            }
+            _ => None,
+        }
+    }
 }
 
 impl From<bool> for Json {

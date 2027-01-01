@@ -15,6 +15,7 @@ use crate::error::{
 use crate::program::Program;
 use crate::program::callee::{Callee, CalleeCell, DELEGATE_METHOD, Derefs};
 use crate::program::member::{INTO_ITER, ITER, VEC_METHODS};
+use crate::program::names::Symbol;
 use crate::program::object::{Object, SymbolTable, ignored_name};
 use crate::program::resolve::suggest::NameUse;
 use crate::program::resolve::wrong_arity;
@@ -26,6 +27,7 @@ use crate::syntax::ast::{
 };
 use crate::syntax::token::Token;
 use std::cell::RefCell;
+use std::rc::Rc;
 
 /// `A::f(&a, ..)`や`A::f(a, ..)`のように、メソッドを関数として呼び出す
 pub(super) fn typing_method_as_function(
@@ -259,6 +261,18 @@ pub(super) fn typing_method(
             })
     };
     let ty = typing_receiver(expr, st, p, derefs, has_method)?;
+    // `Button { Text: "OK" }`は、`set_Text`を呼び出す
+    let accessors = ["set_", "add_", "get_"].iter();
+    let property = accessors
+        .filter_map(|prefix| method.ident.strip_prefix(prefix))
+        .next();
+    for name in [method.ident].into_iter().chain(property) {
+        p.note(token, name, || Symbol::Method {
+            receiver: ty.clone().auto_deref(),
+            name: name.to_string(),
+            callee: Rc::clone(callee),
+        });
+    }
     let temporary = if is_place() && derefs.get() == 0 {
         None
     } else {

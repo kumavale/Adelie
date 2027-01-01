@@ -18,6 +18,7 @@ use crate::program::argument::Arrangement;
 use crate::program::callee::{Callee, CalleeCell, DELEGATE_METHOD, Variadic};
 use crate::program::class::Class;
 use crate::program::member::all_vec_methods;
+use crate::program::names::Symbol;
 use crate::program::object::{Object, SymbolTable};
 use crate::program::resolve::suggest::NameUse;
 use crate::program::resolve::{Def, NameKind, wrong_arity};
@@ -50,6 +51,34 @@ pub(super) fn typing_args(
     st: &RefCell<SymbolTable>,
     p: &Program,
     name: &str,
+    candidates: Vec<Callee>,
+    args: Args,
+    expect: Option<&RRType>,
+) -> Result<Callee> {
+    let names = args.names.iter();
+    let names = names.map(|name| (name.name.clone(), name.token.to_vec()));
+    let names = names.collect::<Vec<_>>();
+    let callee = choose_callee(token, st, p, name, candidates, args, expect)?;
+    for (name, token) in &names {
+        let mut decls = callee.decls.iter();
+        let index = decls.position(|decl| decl.name.as_ref() == Some(name));
+        p.note(token, name, || match callee.function {
+            Some(function) => Symbol::Param(function, name.clone()),
+            None => {
+                let ty = index.and_then(|index| callee.params.get(index));
+                let ty = ty.cloned().unwrap_or_else(|| RRType::new(Type::Unknown));
+                Symbol::Object(Object::new_param(name.clone(), 0, ty, false))
+            }
+        });
+    }
+    Ok(callee)
+}
+
+fn choose_callee(
+    token: &[Token],
+    st: &RefCell<SymbolTable>,
+    p: &Program,
+    name: &str,
     mut candidates: Vec<Callee>,
     args: Args,
     expect: Option<&RRType>,
@@ -63,6 +92,8 @@ pub(super) fn typing_args(
         })
         .collect::<Vec<_>>();
     candidates.extend(expanded);
+    // 引数に誤りがあっても、戻り値の型は分かることが多い
+    let fallback = candidates.first().filter(|_| p.is_tolerant).cloned();
     let only = match &candidates[..] {
         [only] => Some((only, None)),
         // Adelieの関数は、`Vec`を渡しているのかを、引数の型で決める
@@ -79,7 +110,7 @@ pub(super) fn typing_args(
                     for arg in args.values {
                         let _ = typing(arg, st, p, Access::Value);
                     }
-                    return Err(());
+                    return fallback.ok_or(());
                 }
             }
         }
@@ -169,11 +200,11 @@ pub(super) fn typing_args(
     let mut available = available.into_iter().map(|(_, candidate)| candidate);
     let Some(mut callee) = available.next() else {
         report_overload(token, p, name, candidates, &arguments, &args.names);
-        return Err(());
+        return fallback.ok_or(());
     };
     if let Some(other) = available.find(|other| is_ambiguous(p, &callee, other, &arguments)) {
         report_ambiguity(p.at(token), name, &callee, &other);
-        return Err(());
+        return fallback.ok_or(());
     }
     for (i, argument) in arguments.iter().enumerate() {
         let param = callee.param(i).unwrap();

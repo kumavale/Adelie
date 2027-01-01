@@ -1,5 +1,6 @@
 //! プログラムを読み込んで、全ての誤りを見つけるまで。コマンドと、言語サーバーで使う
 
+use crate::analysis::tolerant::infer_all;
 use crate::analysis::unused::check_unused;
 use crate::codegen::il::Il;
 use crate::codegen::item::gen_program;
@@ -10,12 +11,14 @@ use crate::package::layout::Layout;
 use crate::package::manifest::Manifest;
 use crate::package::workspace::Workspace;
 use crate::program::Program;
+use crate::program::krate::shown_crate;
 use crate::source::{self, EditedFiles, Source};
 use crate::syntax::parser::{MainFunction, Parser};
 use std::cell::RefCell;
 use std::panic::{AssertUnwindSafe, catch_unwind, resume_unwind};
 use std::path::PathBuf;
 use std::rc::Rc;
+use std::slice;
 
 /// 途中でやめた理由
 #[derive(Debug)]
@@ -89,6 +92,28 @@ impl Sources {
         })
     }
 
+    /// `load`と同じ。ただし、誤りがあっても報告せずに、読み込めるものだけを読み込む
+    pub fn load_broken(path: &str, edited: &EditedFiles) -> Result<Self, Failure> {
+        let errors = RefCell::new(Errors::new());
+        let source = source::load_broken(path, edited).map_err(|e| Failure::file(path, &e))?;
+        let layout = Layout::find(path)?;
+        let manifest = (layout.project.as_ref())
+            .and_then(|project| Manifest::load(project, &errors).ok().flatten());
+        let mut workspace = Workspace::load(manifest.as_ref(), &errors);
+        let packages = installed::load(layout.dir(), &workspace.packages, &errors);
+        let libraries = workspace.load_broken_sources(edited).unwrap_or_else(|_| {
+            workspace = Workspace::default();
+            vec![]
+        });
+        Ok(Sources {
+            layout,
+            source,
+            workspace,
+            libraries,
+            packages: packages.unwrap_or_default(),
+        })
+    }
+
     /// パッケージに入っているファイル
     pub fn package_files(&self, kind: AssetKind) -> impl Iterator<Item = PathBuf> {
         (self.packages.iter()).flat_map(move |package| package.files(kind))
@@ -102,9 +127,7 @@ impl Sources {
         purpose: Purpose,
         errors: &Rc<RefCell<Errors>>,
     ) -> Result<(Program<'a>, Il), Stop> {
-        let mut parser = Parser::new(&self.layout, &self.source, std_source, Rc::clone(errors));
-        parser.use_libraries(&self.workspace, &self.libraries);
-        parser.use_packages(self.package_files(AssetKind::Assembly).collect());
+        let mut parser = self.parser(std_source, errors);
         match purpose {
             Purpose::Build => (),
             Purpose::Test => {
@@ -115,13 +138,10 @@ impl Sources {
             Purpose::Edit(main) => {
                 parser.include_tests();
                 parser.set_main(main);
+                parser.record_names();
             }
         }
-        let program = match catch_unwind(AssertUnwindSafe(|| parser.gen_ast(name))) {
-            Ok(program) => program,
-            Err(payload) if payload.is::<FatalError>() => return Err(Stop::Reported),
-            Err(payload) => resume_unwind(payload),
-        };
+        let program = gen_ast(&mut parser, name).ok_or(Stop::Reported)?;
         stop_if_reported(errors)?;
         program.linked().map_err(Failure::clone)?;
         let il = gen_program(&program);
@@ -129,5 +149,42 @@ impl Sources {
         check_unused(&program);
         stop_if_reported(errors)?;
         Ok((program, il))
+    }
+
+    /// 誤りのあるプログラムの、分かる部分の型を決める。構文が複雑すぎて読めない場合などは`None`
+    pub fn inspect<'a>(&'a self, std_source: &'a Source) -> Option<Program<'a>> {
+        let mut parser = self.parser(std_source, &Rc::new(RefCell::new(Errors::new())));
+        parser.include_tests();
+        parser.set_main(MainFunction::Optional);
+        parser.set_tolerant();
+        parser.record_names();
+        let program = gen_ast(&mut parser, "main")?;
+        program.linked().ok()?;
+        infer_all(&program);
+        Some(program)
+    }
+
+    /// プログラムと、それが使うライブラリの最初のファイルと、その最も外側のモジュールのパス
+    pub fn roots(&self) -> impl Iterator<Item = (&Source, Vec<String>)> {
+        let libraries = self.workspace.libraries.iter().zip(&self.libraries);
+        let libraries = libraries
+            .map(|(library, source)| (source, vec![shown_crate(slice::from_ref(&library.root))]));
+        [(&self.source, vec![])].into_iter().chain(libraries)
+    }
+
+    fn parser<'a>(&'a self, std_source: &'a Source, errors: &Rc<RefCell<Errors>>) -> Parser<'a> {
+        let mut parser = Parser::new(&self.layout, &self.source, std_source, Rc::clone(errors));
+        parser.use_libraries(&self.workspace, &self.libraries);
+        parser.use_packages(self.package_files(AssetKind::Assembly).collect());
+        parser
+    }
+}
+
+/// 続けられない誤りがある場合は、`None`
+fn gen_ast<'a>(parser: &mut Parser<'a>, name: &str) -> Option<Program<'a>> {
+    match catch_unwind(AssertUnwindSafe(|| parser.gen_ast(name))) {
+        Ok(program) => Some(program),
+        Err(payload) if payload.is::<FatalError>() => None,
+        Err(payload) => resume_unwind(payload),
     }
 }

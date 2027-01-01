@@ -25,7 +25,9 @@ impl<'a> Parser<'a> {
         }
         // `<I: Iterator<Item = T>, T>`のように、条件には、後ろで宣言する型引数も書ける
         let outer = self.type_params.clone();
-        let names = self.generic_param_names(begin).into_iter().enumerate();
+        let names = self.generic_param_names(begin);
+        names.iter().for_each(|(_, idx)| self.note_type_param(*idx));
+        let names = names.into_iter().map(|(name, _)| name).enumerate();
         self.type_params.extend(names.map(|(i, name)| TypeParam {
             name,
             index: params.len() + i,
@@ -73,11 +75,11 @@ impl<'a> Parser<'a> {
         (params, bounds)
     }
 
-    /// `begin`から始まる`<T: Show, U>`で宣言する、型引数の名前
-    fn generic_param_names(&self, begin: usize) -> Vec<String> {
+    /// `begin`から始まる`<T: Show, U>`で宣言する、型引数の名前と、そのトークンの位置
+    fn generic_param_names(&self, begin: usize) -> Vec<(String, usize)> {
         let mut depth = 0;
         let mut names = vec![];
-        for tokens in self.tokens[begin..].windows(2) {
+        for (i, tokens) in self.tokens[begin..].windows(2).enumerate() {
             match tokens[0].kind {
                 TokenKind::Lt | TokenKind::OpenDelim(_) => depth += 1,
                 TokenKind::Gt | TokenKind::CloseDelim(_) => depth -= 1,
@@ -90,7 +92,7 @@ impl<'a> Parser<'a> {
                 && matches!(tokens[0].kind, TokenKind::Lt | TokenKind::Comma)
                 && let TokenKind::Identifier(name) = &tokens[1].kind
             {
-                names.push(name.clone());
+                names.push((name.clone(), begin + i + 1));
             }
         }
         names

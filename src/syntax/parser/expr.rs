@@ -4,6 +4,8 @@ use crate::embed::Text;
 use crate::error::{Code, Location, expected, expected_comma_or, expected_token, report_error};
 use crate::program::assoc::assoc_name;
 use crate::program::class::ImplKind;
+use crate::program::names::Symbol;
+use crate::program::resolve::NameKind;
 use crate::program::types::{Float, Numeric, RRType, RefKind, Type};
 use crate::snippet::{macro_args, position, source_text};
 use crate::syntax::ast::{
@@ -628,6 +630,7 @@ impl<'a> Parser<'a> {
                 if self.type_params.iter().any(|param| param.name == *name)
                     && self.eat_assoc_segment() =>
             {
+                self.note_name(name, begin, NameKind::Type);
                 let item = self.expect_ident();
                 let base = self.assoc_type(name, &item, begin);
                 self.parse_path_expr(Path {
@@ -640,6 +643,7 @@ impl<'a> Parser<'a> {
                 self.parse_path_expr(self.path(vec![kind.to_string()]))
             }
             TokenKind::Keyword(Keyword::SelfUpper) => {
+                self.note_self_type(begin);
                 match self.self_type().map(|im| (im.kind, im.path.clone())) {
                     // `Self::Item::f(..)`
                     Some((ImplKind::Trait | ImplKind::TraitDef, _)) if self.eat_assoc_segment() => {
@@ -710,6 +714,9 @@ impl<'a> Parser<'a> {
         let begin = self.idx - 1;
         self.expect(TokenKind::Not);
         let kind = Builtin::from_name(name);
+        if let Some(kind) = kind {
+            self.note(begin, || Symbol::Macro(kind));
+        }
         if kind.is_none() {
             self.report_unknown_macro(name, begin);
             return new_empty_node();
@@ -950,6 +957,7 @@ impl<'a> Parser<'a> {
             && let Some(obj) = self.find_variable(name)
         {
             // local variable or parameter
+            self.note_object(&obj, begin);
             new_variable_node(&obj, &self.tokens[begin..self.idx])
         } else if self.eat(TokenKind::OpenDelim(Delimiter::Parenthesis)) {
             // function
@@ -958,7 +966,11 @@ impl<'a> Parser<'a> {
                 self.bump();
                 return self.parse_struct_expr(path, Some(args), begin, path_end);
             }
-            new_function_call_node(path, args, &self.tokens[begin..self.idx])
+            let node = new_function_call_node(path, args, &self.tokens[begin..self.idx]);
+            if let NodeKind::Call { callee, .. } = &node.kind {
+                self.note_call(callee, begin..path_end);
+            }
+            node
         } else {
             new_path_node(path, &self.tokens[begin..self.idx])
         }

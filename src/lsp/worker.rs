@@ -3,14 +3,17 @@
 use crate::STACK_SIZE;
 use crate::check::{Purpose, Sources, Stop};
 use crate::error::{AdError, AdErrorKind, Code, Errors, Failure, printable};
+use crate::lsp::index::{self, Index};
 use crate::lsp::position::{Lines, Position};
 use crate::lsp::project::{OpenedFile, Target, find_targets};
+use crate::program::Program;
 use crate::source::{self, EditedFiles, Source, SourceFile, canonicalize};
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
+use std::sync::Arc;
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::{io, thread};
 
@@ -22,8 +25,13 @@ pub struct Request {
     pub changed: HashSet<PathBuf>,
 }
 
-/// 見つけた誤り。キーは、それがあるファイルの、`canonicalize`したパス
-pub type Response = HashMap<PathBuf, Vec<Diagnostic>>;
+/// 調べた結果
+pub struct Response {
+    /// 見つけた誤り。キーは、それがあるファイルの、`canonicalize`したパス
+    pub diagnostics: HashMap<PathBuf, Vec<Diagnostic>>,
+    /// それぞれのプログラムに書いてある名前
+    pub indexes: Vec<Arc<Index>>,
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Severity {
@@ -81,20 +89,27 @@ fn run(requests: &Receiver<Request>, respond: impl Fn(Response)) {
             };
             results.insert(key, (target, checked));
         }
-        let mut response = Response::new();
+        let mut all: HashMap<_, Vec<_>> = HashMap::new();
         for (_, checked) in results.values() {
             for (path, diagnostic) in &checked.diagnostics {
-                let diagnostics = response.entry(path.clone()).or_default();
+                let diagnostics = all.entry(path.clone()).or_default();
                 // 複数のプログラムが、同じファイルを使っていることもある
                 if !diagnostics.contains(diagnostic) {
                     diagnostics.push(diagnostic.clone());
                 }
             }
         }
-        for diagnostics in response.values_mut() {
+        for diagnostics in all.values_mut() {
             diagnostics.sort_by_key(|diagnostic| diagnostic.range);
         }
-        respond(response);
+        // 複数のプログラムが使っているファイルで、毎回同じ結果になるようにする
+        let mut checked = results.iter().collect::<Vec<_>>();
+        checked.sort_by_key(|(key, _)| *key);
+        let indexes = (checked.iter()).map(|(_, (_, checked))| Arc::clone(&checked.index));
+        respond(Response {
+            diagnostics: all,
+            indexes: indexes.collect(),
+        });
     }
 }
 
@@ -103,6 +118,7 @@ struct Checked {
     /// 読み込んだファイル。途中までしか読み込めなかった場合は`None`
     files: Option<HashSet<PathBuf>>,
     diagnostics: Vec<(PathBuf, Diagnostic)>,
+    index: Arc<Index>,
 }
 
 impl Checked {
@@ -115,6 +131,7 @@ impl Checked {
 fn check(target: &Target, edited: &EditedFiles, std_source: &Source) -> Checked {
     let errors = Rc::new(RefCell::new(Errors::new()));
     let mut files = None;
+    let mut index = None;
     // 壊れたプログラムでコンパイラが異常終了しても、直した後に、また調べられるようにする
     let result = catch_unwind(AssertUnwindSafe(|| match target {
         Target::Program {
@@ -125,9 +142,9 @@ fn check(target: &Target, edited: &EditedFiles, std_source: &Source) -> Checked 
             let all = [&sources.source].into_iter().chain(&sources.libraries);
             files = Some(all.flat_map(Source::files).collect());
             let purpose = Purpose::Edit(*main_function);
-            sources
-                .check(std_source, "main", purpose, &errors)
-                .map(drop)
+            let (program, _) = sources.check(std_source, "main", purpose, &errors)?;
+            index = Some(index_of(&program, &sources, std_source));
+            Ok(())
         }
         Target::Single { file, .. } => {
             files = Some(HashSet::from([file.key.clone()]));
@@ -170,7 +187,30 @@ fn check(target: &Target, edited: &EditedFiles, std_source: &Source) -> Checked 
         );
         diagnostics.push(at_top(Severity::Information, None, &message));
     }
-    Checked { files, diagnostics }
+    // 誤りがある場合は、分かる部分だけを調べ直す。ここで異常終了しても、誤りの表示には影響しない
+    if let Target::Program { main, .. } = target
+        && index.is_none()
+    {
+        let inspected = catch_unwind(AssertUnwindSafe(|| inspect(main, edited, std_source)));
+        index = inspected.unwrap_or_default();
+    }
+    Checked {
+        files,
+        diagnostics,
+        index: Arc::new(index.unwrap_or_default()),
+    }
+}
+
+/// 誤りのあるプログラムに書いてある名前
+fn inspect(main: &str, edited: &EditedFiles, std_source: &Source) -> Option<Index> {
+    let sources = Sources::load_broken(main, edited).ok()?;
+    let program = sources.inspect(std_source)?;
+    Some(index_of(&program, &sources, std_source))
+}
+
+fn index_of<'s>(program: &Program<'s>, sources: &'s Sources, std_source: &'s Source) -> Index {
+    let of_std = (std_source, vec!["std".to_string()]);
+    index::build(program, sources.roots().chain([of_std]))
 }
 
 /// `errors`と、それがあるファイル。ソースの中の場所がないものは、`at_top`で場所を決める
@@ -281,7 +321,12 @@ mod tests {
                     main,
                     main_function: MainFunction::Optional,
                 };
-                let checked = check(&target, &EditedFiles(edited.into()), &std_source);
+                let edited = EditedFiles(edited.into());
+                // `check`は、`inspect`が異常終了しても報告しない
+                if let Target::Program { main, .. } = &target {
+                    inspect(main, &edited, &std_source);
+                }
+                let checked = check(&target, &edited, &std_source);
                 for (_, diagnostic) in checked.diagnostics {
                     assert_ne!(diagnostic.code, Some(Code::CompilerBug), "{text}");
                 }

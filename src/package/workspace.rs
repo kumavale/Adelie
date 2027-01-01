@@ -87,6 +87,13 @@ impl Workspace {
         self.libraries.iter().map(load).collect()
     }
 
+    /// `load_sources`と同じ。ただし、誤りがあっても報告せずに、読める部分だけを読み込む
+    pub fn load_broken_sources(&self, edited: &EditedFiles) -> std::io::Result<Vec<Source>> {
+        let libraries = self.libraries.iter();
+        let load = |library: &Library| source::load_broken(&library.layout.main, edited);
+        libraries.map(load).collect()
+    }
+
     /// 最も外側のモジュールに、`adelie.toml`に書いた名前を付ける。
     /// 複数の名前がある場合は、プログラムに書いたものを優先する。違うライブラリが同じ名前の場合は、番号で区別する
     fn name_roots(&mut self) {

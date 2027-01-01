@@ -1,5 +1,6 @@
 //! 構造体と`enum`
 
+use crate::error::Place;
 use crate::program::assoc::{AssocItem, AssocType};
 use crate::program::dll::Dll;
 use crate::program::function::Function;
@@ -134,6 +135,8 @@ pub struct Class<'a> {
     pub nested_class: Vec<Class<'a>>,
     pub vis: Visibility,
     pub lang: Option<LangType>,
+    /// 宣言に書いた名前の場所。.NETのものは`None`
+    pub declared_at: Option<Place>,
 }
 
 impl<'a> Class<'a> {
@@ -152,6 +155,7 @@ impl<'a> Class<'a> {
             nested_class: vec![],
             vis: Visibility::PUBLIC,
             lang: None,
+            declared_at: None,
         }
     }
 
@@ -325,6 +329,8 @@ pub struct EnumDef {
     /// `#[default]`を付けた値の名前
     pub default: Option<String>,
     pub vis: Visibility,
+    /// 宣言に書いた名前の場所。.NETのものは`None`
+    pub declared_at: Option<Place>,
 }
 
 impl EnumDef {
@@ -336,6 +342,7 @@ impl EnumDef {
             fields: vec![],
             default: None,
             vis: Visibility::PUBLIC,
+            declared_at: None,
         }
     }
 

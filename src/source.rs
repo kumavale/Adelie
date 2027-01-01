@@ -7,12 +7,13 @@
 //!
 //! になる。`mod a { mod b; }`のように、別のモジュールの中に書いた場合は、さらに`a`ディレクトリの中を探す
 
-use crate::error::{Code, Errors, Location, module_file_not_found, report_error};
+use crate::error::{AdError, Code, Errors, Location, Place, module_file_not_found, report_error};
 use crate::network::check_links;
 use crate::standard;
 use crate::syntax::keyword::Keyword;
 use crate::syntax::lexer;
 use crate::syntax::lexer::Lexer;
+use crate::syntax::repair::close_delimiters;
 use crate::syntax::token::{Delimiter, LiteralKind, Token, TokenKind};
 use std::cell::{OnceCell, RefCell};
 use std::collections::{HashMap, HashSet};
@@ -56,6 +57,14 @@ pub struct Source {
 }
 
 impl Source {
+    /// ファイルの始まり
+    pub fn start(&self) -> Place {
+        Place {
+            file: Rc::clone(&self.file),
+            bytes: 0..0,
+        }
+    }
+
     pub fn new(file: Rc<SourceFile>, tokens: Vec<Token>) -> Self {
         fn new_cells<T>(
             tokens: &[Token],
@@ -104,6 +113,12 @@ pub fn load_existing(path: &str, errors: &Rc<RefCell<Errors>>) -> io::Result<Sou
     load_with(path, &EditedFiles::default(), errors, Mode::Existing)
 }
 
+/// `load`と同じように読み込む。ただし、誤りがあっても報告せずに、読める部分だけを読み込む
+pub fn load_broken(path: &str, edited: &EditedFiles) -> io::Result<Source> {
+    let errors = Rc::new(RefCell::new(Errors::new()));
+    load_with(path, edited, &errors, Mode::Broken)
+}
+
 /// `load`で読み込むファイルを、誤りを報告せずに探して、`canonicalize`したパスを返す。
 /// 書きかけのファイルに誤りがあっても、その中の`mod foo;`のファイルも含める
 pub fn find_files(path: &str, edited: &EditedFiles) -> io::Result<HashSet<PathBuf>> {
@@ -121,6 +136,8 @@ enum Mode {
     Existing,
     /// `Existing`と同じ。ただし、字句解析で誤りが見つかったファイルでも、その中の`mod foo;`のファイルを読み込む
     Files,
+    /// `Files`と同じ。さらに、閉じていない括弧などを補う
+    Broken,
 }
 
 fn load_with(
@@ -149,6 +166,24 @@ pub fn tokenize(path: String, text: String, errors: &Rc<RefCell<Errors>>) -> Sou
     let tokens = lexer::tokenize(&mut Lexer::new(&file, Rc::clone(errors)));
     if errors.borrow().err_count() == err_count {
         lexer::check_delimiters(&tokens, errors);
+    }
+    Source::new(file, tokens)
+}
+
+/// `tokenize`と同じ。ただし、誤りは報告せずに、閉じていない括弧などを補って、残りの部分を読めるようにする
+pub fn tokenize_broken(path: String, text: String) -> Source {
+    let file = Rc::new(SourceFile { path, text });
+    let errors = Rc::new(RefCell::new(Errors::new()));
+    let mut tokens = lexer::tokenize(&mut Lexer::new(&file, Rc::clone(&errors)));
+    let is_unclosed = |error: &AdError| error.code == Code::UnclosedDelimiter;
+    if errors.borrow().iter().any(is_unclosed) {
+        let mut lexer = Lexer::new(&file, Rc::clone(&errors)).end_strings_at_line();
+        tokens = lexer::tokenize(&mut lexer);
+    }
+    let errors = RefCell::new(Errors::new());
+    lexer::check_delimiters(&tokens, &errors);
+    if errors.borrow().any_deny() {
+        tokens = close_delimiters(tokens);
     }
     Source::new(file, tokens)
 }
@@ -235,8 +270,13 @@ impl Loader<'_> {
     fn load(&mut self, path: String, text: String, dir: &str) -> Source {
         self.opened.push((self.canonicalize(&path), path.clone()));
         let err_count = self.errors.borrow().err_count();
-        let mut source = tokenize(path, text, self.errors);
-        if self.mode == Mode::Files || self.errors.borrow().err_count() == err_count {
+        let mut source = match self.mode {
+            Mode::Broken => tokenize_broken(path, text),
+            _ => tokenize(path, text, self.errors),
+        };
+        if matches!(self.mode, Mode::Files | Mode::Broken)
+            || self.errors.borrow().err_count() == err_count
+        {
             source.modules = self.load_modules(&source.tokens, dir);
         }
         self.opened.pop();

@@ -3,10 +3,11 @@
 //! 条件に書いたトレイトに関連型があるかどうかは、構文解析の後で、名前を調べるまで分からない。
 //! 構文解析では仮の型にしておいて、`Program::complete_bounds`で、見えない型引数を追加して、仮の型を置き換える
 
-use crate::error::{Code, Errors, Location, report_error};
+use crate::error::{Code, Errors, Location, Place, report_error};
 use crate::program::Program;
 use crate::program::class::{Impl, ImplKind};
 use crate::program::function::{Closure, Function};
+use crate::program::names::{Names, Symbol};
 use crate::program::namespace::Module;
 use crate::program::traits::{Bound, TraitDef, TraitImpl, interface_head};
 use crate::program::types::{RRType, Type, TypeParam};
@@ -103,6 +104,8 @@ struct Completer {
     /// 継承元のトレイトの名前が見つからないので、関連型の全ては分からないトレイト
     incomplete: Vec<Type>,
     errors: Rc<RefCell<Errors>>,
+    /// `Program::names`に加えるもの。記録しない場合は`None`
+    names: Option<RefCell<Names>>,
 }
 
 impl<'a> Program<'a> {
@@ -273,6 +276,7 @@ impl<'a> Program<'a> {
             traits: traits.collect(),
             incomplete: incomplete.collect(),
             errors: Rc::clone(&self.errors),
+            names: self.names.as_ref().map(|_| RefCell::default()),
         };
         self.change_traits(|traits| {
             let functions = traits.iter_mut().flat_map(|tr| &mut get_mut(tr).functions);
@@ -286,6 +290,9 @@ impl<'a> Program<'a> {
         self.trait_impls
             .iter_mut()
             .for_each(|im| completer.complete_trait_impl(get_mut(im)));
+        if let (Some(names), Some(found)) = (&mut self.names, completer.names) {
+            names.get_mut().extend(found.into_inner());
+        }
     }
 }
 
@@ -449,9 +456,10 @@ impl Completer {
     /// `assoc_type`が表す型。条件の誤りを既に報告している場合は`None`、見つからない場合は、エラーの説明と、直す方法を返す
     fn find_assoc_type<'b>(
         &self,
-        AssocType { param, name, .. }: &AssocType,
+        assoc_type: &AssocType,
         bounds: impl Iterator<Item = &'b Bound>,
     ) -> Result<Option<RRType>, Message> {
+        let AssocType { param, name, .. } = assoc_type;
         let bounds = bounds
             .filter(
                 |bound| matches!(bound.ty.get_type(), Type::Param(other) if other.name == *param),
@@ -478,6 +486,7 @@ impl Completer {
                     Some(format!("declare it in the trait: `type {name};`")),
                 ));
             }
+            self.note(assoc_type, &of_trait);
             return Ok(found);
         }
         let mut found: Vec<(&Bound, RRType)> = vec![];
@@ -513,7 +522,21 @@ impl Completer {
                 help,
             ));
         }
-        Ok(found.pop().map(|(_, ty)| ty))
+        Ok(found.pop().map(|(bound, ty)| {
+            self.note(assoc_type, &bound.of_trait.get_type());
+            ty
+        }))
+    }
+
+    /// `assoc_type`は、`of_trait`の関連型
+    fn note(&self, assoc_type: &AssocType, of_trait: &Type) {
+        if let Some(names) = &self.names
+            && let [.., name] = assoc_type.token
+            && let Some(place) = Place::of(std::slice::from_ref(name))
+        {
+            let symbol = Symbol::AssocType(of_trait.clone(), assoc_type.name.clone());
+            names.borrow_mut().push((place, symbol));
+        }
     }
 
     fn report(&self, assoc_type: &AssocType, (message, help): Message) {

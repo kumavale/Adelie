@@ -247,6 +247,6 @@ impl Program<'_> {
 }
 
 /// 型の決まっていないリテラルの型を、プログラムに書ける型に置き換える
-fn with_literal_types(text: &str) -> String {
+pub fn with_literal_types(text: &str) -> String {
     text.replace("{integer}", "i32").replace("{float}", "f64")
 }

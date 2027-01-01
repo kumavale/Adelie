@@ -1,8 +1,10 @@
 //! 型と、名前のパス
 
-use crate::error::{Code, Location, expected, expected_comma_or, report_error};
+use crate::error::{Code, Location, Place, expected, expected_comma_or, report_error};
 use crate::program::assoc::{AssocItem, AssocType, assoc_name};
 use crate::program::class::{Impl, ImplKind};
+use crate::program::names::Symbol;
+use crate::program::resolve::NameKind;
 use crate::program::resolve::named_type::NamedType;
 use crate::program::types::{
     FnKind, MAX_FN_PARAMS, MAX_TUPLE_LEN, MUT_REF_USAGE, RRType, RefKind, Type,
@@ -12,6 +14,7 @@ use crate::syntax::ast::Path;
 use crate::syntax::keyword::Keyword;
 use crate::syntax::parser::Parser;
 use crate::syntax::token::{Delimiter, Token, TokenKind};
+use std::slice;
 
 impl<'a> Parser<'a> {
     /// 関数の中で書く型。推論できる部分は、`_`で省略できる
@@ -138,6 +141,7 @@ impl<'a> Parser<'a> {
             self.parse_array_type(None)
         } else if self.eat_keyword(Keyword::SelfUpper) {
             let self_ty = self.self_type()?.self_ty.clone();
+            self.note_self_type(self.idx - 1);
             Some(if self.eat(TokenKind::PathSep) {
                 self.self_assoc_type()
             } else {
@@ -355,7 +359,13 @@ impl<'a> Parser<'a> {
             return self.assoc_type("Self", &name, begin);
         }
         if let Some(item) = im.assoc.iter().find(|item| item.name == name) {
-            return item.ty.clone();
+            let ty = item.ty.clone();
+            if let [.., declared] = item.token
+                && let Some(place) = Place::of(slice::from_ref(declared))
+            {
+                self.note(self.idx - 1, || Symbol::AssocItem(place));
+            }
+            return ty;
         }
         let invalid = RRType::new(Type::RRIdent(format!("Self::{name}")));
         if im.kind == ImplKind::Trait && !name.is_empty() {
@@ -550,6 +560,8 @@ impl<'a> Parser<'a> {
 
     /// パスの続き。`path`は、既に読んだ部分。式の中では、`::`の後ろに型引数を書ける
     pub(super) fn parse_path_rest(&mut self, mut path: Path, is_expr: bool) -> Path {
+        // `Self`の場合は、1つのトークンが、複数の名前のあるパスを表すこともある
+        let (known, mut written) = (path.segments.len(), vec![self.idx.saturating_sub(1)]);
         // `Self`は、型引数も表す
         if is_expr
             && path.generics_from_end(0).is_some()
@@ -588,6 +600,10 @@ impl<'a> Parser<'a> {
             }
             let segment = self.expect_segment(&path.segments);
             path.segments.push(segment);
+            written.push(self.idx - 1);
+        }
+        if written.len() + known == path.segments.len() + 1 {
+            self.note_path(&path, &written, (!is_expr).then_some(NameKind::Type));
         }
         path
     }

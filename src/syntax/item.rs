@@ -1,5 +1,6 @@
 //! 構文木の、関数や型などの項目
 
+use crate::error::Place;
 use crate::program::alias::TypeAlias;
 use crate::program::class::{Class, EnumDef};
 use crate::program::function::Function;
@@ -13,6 +14,14 @@ pub struct Item<'a> {
     pub vis: Visibility,
     pub kind: ItemKind<'a>,
     pub token: &'a [Token],
+}
+
+#[derive(Clone, Debug)]
+pub struct Module<'a> {
+    pub name: String,
+    pub items: Vec<Item<'a>>,
+    /// `NameSpace::declared_at`
+    pub declared_at: Option<Place>,
 }
 
 #[derive(Clone, Debug)]
@@ -71,7 +80,7 @@ pub enum ItemKind<'a> {
     /// A module declaration (`mod`).
     ///
     /// E.g., `mod foo;` or `mod foo { .. }`.
-    Mod(String, Vec<Item<'a>>), // (ident, items)
+    Mod(Module<'a>),
     /// An external module (`extern`).
     ///
     /// E.g., `extern {}`.

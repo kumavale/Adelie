@@ -4,26 +4,35 @@
 //! <https://microsoft.github.io/language-server-protocol/specifications/lsp/3.17/specification/>
 //!
 //! - ファイルを開いただけで、他の人が書いたプログラムを調べることになるので、ネットワークの使用、
-//!   ファイルへの書き込み、他のプログラムの起動をしない
+//!   ファイルへの書き込み、他のプログラムの起動をしない。標準ライブラリの定義に移動する時だけは、
+//!   コンパイラに埋め込まれているファイルを、利用者ごとの決まった場所に書き込む
 //! - 変更するたびに、プログラムの全体を`worker`で調べ直す
 //! - 構文や型などの一覧は持たず、全てコンパイラの結果を使う
 
+mod declaration;
+mod index;
 mod message;
 mod position;
 mod project;
+mod query;
 mod uri;
 mod worker;
 
 use crate::error::{Errors, print_line, printable};
 use crate::formatter::files::format_text;
 use crate::json::Json;
+use crate::lsp::declaration::FileName;
+use crate::lsp::index::Index;
 use crate::lsp::message::{
     INTERNAL_ERROR, INVALID_PARAMS, INVALID_REQUEST, METHOD_NOT_FOUND, PARSE_ERROR,
-    SERVER_NOT_INITIALIZED,
+    REQUEST_CANCELLED, SERVER_NOT_INITIALIZED,
 };
+use crate::lsp::position::Position;
 use crate::lsp::project::OpenedFile;
+use crate::lsp::query::{Kind, Markup, Query};
 use crate::lsp::worker::{Diagnostic, Request, Response};
 use crate::network::check_links;
+use crate::output;
 use crate::source::{EditedFiles, canonicalize};
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
@@ -120,6 +129,12 @@ struct Server {
     is_checking: bool,
     /// キーはURI
     published: HashMap<String, Published>,
+    /// 前回調べた、それぞれのプログラムに書いてある名前
+    indexes: Vec<Arc<Index>>,
+    /// まだ答えていない要求。届いた順番に並んでいる
+    queries: Vec<Query>,
+    /// 型と説明を表示する形式
+    hover_markup: Markup,
 }
 
 /// 要求に答えられない理由
@@ -135,6 +150,9 @@ impl Server {
             next_check: None,
             is_checking: false,
             published: HashMap::new(),
+            indexes: vec![],
+            queries: vec![],
+            hover_markup: Markup::default(),
         }
     }
 
@@ -159,7 +177,9 @@ impl Server {
                 Ok(Event::Closed(result)) => return result.map(|()| FAILURE),
                 Ok(Event::Checked(response)) => {
                     self.is_checking = false;
-                    self.publish(&response)?;
+                    self.publish(&response.diagnostics)?;
+                    self.indexes = response.indexes;
+                    self.answer_queries()?;
                 }
                 Err(RecvTimeoutError::Timeout) => self.start_check()?,
                 Err(RecvTimeoutError::Disconnected) => return Ok(FAILURE),
@@ -178,17 +198,132 @@ impl Server {
         };
         let params = message.get("params").unwrap_or(&Json::Null);
         if let Some(id) = id {
-            answer(id.clone(), self.request(method, params))?;
+            if let Some(kind) = Kind::of(method)
+                && self.state == State::Initialized
+            {
+                match self.query(id, kind, params) {
+                    Ok(query) => self.queries.push(query),
+                    Err(failure) => answer(id.clone(), Err(failure))?,
+                }
+                self.answer_queries()?;
+                return Ok(None);
+            }
+            let result = self.request(method, params);
+            if self.state == State::ShutDown {
+                self.cancel(|_| true)?;
+            }
+            answer(id.clone(), result)?;
             return Ok(None);
         }
         if method == "exit" {
             let is_expected = self.state == State::ShutDown;
             return Ok(Some(if is_expected { 0 } else { FAILURE }));
         }
-        if self.state == State::Initialized {
+        if method == "$/cancelRequest" {
+            self.cancel(|query| Some(&query.id) == params.get("id"))?;
+        } else if self.state == State::Initialized {
             self.notify(method, params);
         }
         Ok(None)
+    }
+
+    /// まだ答えていない要求の中で、`is_cancelled`が`true`になるものをやめる
+    fn cancel(&mut self, is_cancelled: impl Fn(&Query) -> bool) -> io::Result<()> {
+        for query in self.queries.extract_if(.., |query| is_cancelled(query)) {
+            let message = "the request was cancelled".to_string();
+            answer(query.id, Err(Failure(REQUEST_CANCELLED, message)))?;
+        }
+        Ok(())
+    }
+
+    fn query(&self, id: &Json, kind: Kind, params: &Json) -> Result<Query, Failure> {
+        let (uri, document) = self.document(params)?;
+        let position = params.get("position").and_then(Position::from_json);
+        let position = position
+            .ok_or_else(|| Failure(INVALID_PARAMS, "`position` is not found".to_string()))?;
+        Ok(Query {
+            id: id.clone(),
+            kind,
+            uri: uri.to_string(),
+            position,
+            text: Arc::clone(&document.text),
+        })
+    }
+
+    /// 今の内容を調べ終わっていれば、要求に答える
+    fn answer_queries(&mut self) -> io::Result<()> {
+        if self.queries.is_empty() || self.is_checking {
+            return Ok(());
+        }
+        if let Some(time) = &mut self.next_check {
+            // 入力が止まるのを待たずに、調べ始める
+            *time = Instant::now();
+            return Ok(());
+        }
+        for query in std::mem::take(&mut self.queries) {
+            let result = match query.kind {
+                Kind::Hover => Ok(self.hover(&query)),
+                Kind::Definition => self.definition(&query),
+            };
+            answer(query.id, result)?;
+        }
+        Ok(())
+    }
+
+    /// `query`のファイル。要求が届いた後に変わった場合は、位置が合わないので`None`
+    fn file_of(&self, query: &Query) -> Option<&OpenedFile> {
+        let document = self.documents.get(&query.uri)?;
+        (document.file.as_ref()).filter(|_| Arc::ptr_eq(&document.text, &query.text))
+    }
+
+    /// 名前の型と説明
+    fn hover(&self, query: &Query) -> Json {
+        let found = self.file_of(query).and_then(|file| {
+            let mut indexes = self.indexes.iter();
+            indexes.find_map(|index| index.find(&file.key, query.position))
+        });
+        found.map_or(Json::Null, |(name, definition)| {
+            query::hover(&definition.description, name.range, self.hover_markup)
+        })
+    }
+
+    /// 名前を宣言した場所
+    fn definition(&self, query: &Query) -> Result<Json, Failure> {
+        let found = self.file_of(query).and_then(|file| {
+            let mut indexes = self.indexes.iter();
+            indexes.find_map(|index| index.find_definition(&file.key, query.position))
+        });
+        let Some((file, range)) = found else {
+            return Ok(Json::Null);
+        };
+        let path = match file {
+            FileName::Disk(path) => path.clone(),
+            FileName::Std(name) => output::extract_std(name)
+                .map(|path| canonicalize(&path.to_string_lossy()))
+                .map_err(|failure| Failure(INTERNAL_ERROR, printable(&failure.message)))?,
+        };
+        // 同じファイルを2回開かないように、既に開いている場合は、エディタが使っているURIにする
+        let is_same =
+            |document: &Document| (document.file.as_ref()).is_some_and(|file| file.key == path);
+        let opened = self.documents.iter();
+        let opened = opened.filter(|(_, document)| is_same(document));
+        let uri = (opened.map(|(uri, _)| uri))
+            .min_by_key(|uri| (**uri != query.uri, *uri))
+            .cloned();
+        let uri = uri.unwrap_or_else(|| uri::from_path(&path));
+        Ok(Json::object([
+            ("uri", (&*uri).into()),
+            ("range", position::range_to_json(*range)),
+        ]))
+    }
+
+    /// 要求に書いてある、開いているファイル
+    fn document<'s>(&'s self, params: &'s Json) -> Result<(&'s str, &'s Document), Failure> {
+        let uri = params
+            .get("textDocument")
+            .and_then(|document| document.get("uri")?.as_str());
+        uri.and_then(|uri| Some((uri, self.documents.get(uri)?)))
+            .ok_or_else(|| Failure(INVALID_PARAMS, "the file is not open".to_string()))
     }
 
     /// 返事が必要なもの
@@ -196,6 +331,7 @@ impl Server {
         match (self.state, method) {
             (State::Started, "initialize") => {
                 self.state = State::Initialized;
+                self.hover_markup = Markup::of(params, "hover");
                 Ok(initialize())
             }
             (State::Started, _) => Err(Failure(
@@ -291,7 +427,7 @@ impl Server {
     }
 
     /// 前回送ったものから変わった誤りを、エディタに送る
-    fn publish(&mut self, response: &Response) -> io::Result<()> {
+    fn publish(&mut self, found: &HashMap<PathBuf, Vec<Diagnostic>>) -> io::Result<()> {
         let mut last = std::mem::take(&mut self.published);
         let mut opened = HashSet::new();
         let mut published = vec![];
@@ -305,11 +441,11 @@ impl Server {
             }
             let of_document = Published {
                 version: Some(document.version.clone()),
-                diagnostics: response.get(&file.key).cloned().unwrap_or_default(),
+                diagnostics: found.get(&file.key).cloned().unwrap_or_default(),
             };
             published.push((uri.clone(), of_document));
         }
-        for (path, diagnostics) in response {
+        for (path, diagnostics) in found {
             if !opened.contains(path) {
                 let of_file = Published {
                     version: None,
@@ -339,12 +475,7 @@ impl Server {
 
     /// 整形するための編集。字句解析の誤りがある場合は、何もしない
     fn format(&self, params: &Json) -> Result<Json, Failure> {
-        let uri = params
-            .get("textDocument")
-            .and_then(|document| document.get("uri")?.as_str());
-        let document = uri.and_then(|uri| self.documents.get(uri));
-        let document =
-            document.ok_or_else(|| Failure(INVALID_PARAMS, "the file is not open".to_string()))?;
+        let (_, document) = self.document(params)?;
         let errors = Rc::new(RefCell::new(Errors::new()));
         let path = document.file.as_ref().map_or("", |file| &file.path);
         let text = document.text.to_string();
@@ -377,6 +508,8 @@ fn initialize() -> Json {
     ]);
     let capabilities = Json::object([
         ("textDocumentSync", sync),
+        ("hoverProvider", true.into()),
+        ("definitionProvider", true.into()),
         ("documentFormattingProvider", true.into()),
     ]);
     let info = Json::object([

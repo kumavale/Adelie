@@ -1,5 +1,6 @@
 //! 変数とフィールド
 
+use crate::error::Place;
 use crate::program::argument::DefaultValue;
 use crate::program::namespace::Visibility;
 use crate::program::types::{RRType, Type};
@@ -46,6 +47,8 @@ pub struct Object {
     pub is_caller_location: bool,
     /// 省略できる仮引数の場合は、省略した時に渡す値
     pub default: Option<Rc<DefaultValue>>,
+    /// 宣言に書いた名前の場所。.NETのフィールドと、コンパイラが作った変数の場合は`None`
+    pub declared_at: Option<Place>,
 }
 
 impl Object {
@@ -67,6 +70,7 @@ impl Object {
             is_indirect: false,
             is_caller_location: false,
             default: None,
+            declared_at: None,
         }
     }
 
@@ -140,11 +144,17 @@ impl Object {
 pub struct EnumObject {
     pub name: String,
     pub value: i64,
+    /// 宣言に書いた名前の場所。.NETのものは`None`
+    pub declared_at: Option<Place>,
 }
 
 impl EnumObject {
     pub fn new(name: String, value: i64) -> Self {
-        EnumObject { name, value }
+        EnumObject {
+            name,
+            value,
+            declared_at: None,
+        }
     }
 }
 

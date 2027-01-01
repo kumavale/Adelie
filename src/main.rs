@@ -157,19 +157,21 @@ fn new(options: &NewOptions) -> Result<(), Failure> {
 /// コンパイラが出力したものを削除する
 fn clean(options: &CleanOptions) -> Result<(), Failure> {
     let removed = if let Some(file) = &options.file {
-        match Layout::find(file)?.project {
+        let removed = match Layout::find(file)?.project {
             Some(project) => output::clean_target(&project)?,
-            None => output::clean_cache(Some(file))?,
-        }
+            None => output::clean_cache(file)?,
+        };
+        removed.into_iter().collect()
     } else if options.is_cache {
-        output::clean_cache(None)?
+        output::clean_caches()?
     } else if has_manifest("")? {
-        output::clean_target("")?
+        output::clean_target("")?.into_iter().collect()
     } else {
         wrong_usage(&no_file(), options.color);
     };
-    if let Some(path) = removed.filter(|_| !options.quiet) {
-        print_progress("Removed", &path.display().to_string());
+    if !options.quiet {
+        let removed = removed.iter().map(|path| path.display().to_string());
+        removed.for_each(|path| print_progress("Removed", &path));
     }
     Ok(())
 }

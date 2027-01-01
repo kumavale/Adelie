@@ -3,6 +3,7 @@
 use crate::error::{Code, Location, expected_token, report_error};
 use crate::program::class::ClassKind;
 use crate::program::krate::crate_root;
+use crate::program::names::Symbol;
 use crate::program::namespace::{Visibility, enclosing_module};
 use crate::program::traits::StdTrait;
 use crate::standard::is_std;
@@ -360,6 +361,9 @@ impl<'a> Parser<'a> {
                 if of_trait.is_empty() {
                     self.close_delimiter(Delimiter::Parenthesis);
                     break;
+                }
+                if let Some(of_trait) = StdTrait::from_name(&of_trait) {
+                    self.note(self.idx - 1, || Symbol::Derive(of_trait));
                 }
                 traits.push((of_trait, self.idx - 1));
                 if !self.eat(TokenKind::Comma)

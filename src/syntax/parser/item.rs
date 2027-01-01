@@ -2,7 +2,7 @@
 
 use crate::dotnet::assembly::{assembly_name, is_std_name, is_valid_assembly_name};
 use crate::error::{
-    Code, Location, duplicate_name, expected_comma_or, expected_token, report_error,
+    Code, Location, Place, duplicate_name, expected_comma_or, expected_token, report_error,
 };
 use crate::network::is_network_path;
 use crate::program::class::{Class, ClassKind, EnumDef, Variant};
@@ -10,9 +10,10 @@ use crate::program::dll::{Dll, DllOrigin};
 use crate::program::function::Function;
 use crate::program::namespace::{FOREIGN_MODULE, Import, Visibility};
 use crate::program::object::{EnumObject, Object, ObjectKind};
+use crate::program::resolve::NameKind;
 use crate::program::types::{MUT_REF_USAGE, RRType};
 use crate::source::Source;
-use crate::syntax::item::{Attribute, Item, ItemKind};
+use crate::syntax::item::{Attribute, Item, ItemKind, Module};
 use crate::syntax::keyword::Keyword;
 use crate::syntax::parser::attribute::parse_public_key_token;
 use crate::syntax::parser::pattern::Variable;
@@ -27,23 +28,24 @@ const NEWTYPE_CONSTRUCTOR: &str = "<new>";
 impl<'a> Parser<'a> {
     pub(super) fn parse_item_mod(&mut self) -> ItemKind<'a> {
         let name_idx = self.idx;
-        let id = self.expect_ident();
-        self.current_mod.push(id.to_string());
-        let items = if self.eat(TokenKind::Semi) {
-            self.parse_file(name_idx)
-        } else {
+        let name = self.expect_ident();
+        self.note_name(&name, name_idx, NameKind::Type);
+        let mut declared_at = Place::of(&self.tokens[name_idx..=name_idx]);
+        self.current_mod.push(name.to_string());
+        let items = if !self.eat(TokenKind::Semi) {
             self.parse_braced_items()
+        } else if let Some(source) = self.source.modules.get(&name_idx) {
+            declared_at = Some(source.start());
+            self.parse_source(source)
+        } else {
+            vec![]
         };
         self.current_mod.pop();
-        ItemKind::Mod(id, items)
-    }
-
-    /// `mod foo;`で読み込んだファイル。`name_idx`は、`foo`のトークンの位置
-    fn parse_file(&mut self, name_idx: usize) -> Vec<Item<'a>> {
-        self.source
-            .modules
-            .get(&name_idx)
-            .map_or(vec![], |source| self.parse_source(source))
+        ItemKind::Mod(Module {
+            name,
+            items,
+            declared_at,
+        })
     }
 
     pub(super) fn parse_source(&mut self, source: &'a Source) -> Vec<Item<'a>> {
@@ -71,7 +73,7 @@ impl<'a> Parser<'a> {
 
     pub(super) fn parse_item_use(&mut self, vis: &Visibility) {
         let err_count = self.errors.borrow().err_count();
-        self.parse_use_tree(vis, vec![]);
+        self.parse_use_tree(vis, vec![], vec![]);
         if self.errors.borrow().err_count() == err_count {
             self.expect(TokenKind::Semi);
             return;
@@ -82,8 +84,13 @@ impl<'a> Parser<'a> {
         }
     }
 
-    /// `segments`は、外側の`{`より前にあるパス
-    fn parse_use_tree(&mut self, vis: &Visibility, mut segments: Vec<String>) {
+    /// `segments`は、外側の`{`より前にあるパスで、`written`は、その最後の部分のトークンの位置
+    fn parse_use_tree(
+        &mut self,
+        vis: &Visibility,
+        mut segments: Vec<String>,
+        mut written: Vec<usize>,
+    ) {
         let begin = self.idx;
         // `use a::{self};`は、`a`を取り込む
         let is_self = !segments.is_empty() && self.eat_keyword(Keyword::SelfLower);
@@ -93,7 +100,9 @@ impl<'a> Parser<'a> {
             }
             if self.eat(TokenKind::OpenDelim(Delimiter::Brace)) {
                 while !self.eat_close(Delimiter::Brace) {
-                    self.nested(|this| this.parse_use_tree(vis, segments.clone()));
+                    self.nested(|this| {
+                        this.parse_use_tree(vis, segments.clone(), written.clone());
+                    });
                     if !self.eat(TokenKind::Comma)
                         && !self.check(TokenKind::CloseDelim(Delimiter::Brace))
                     {
@@ -105,6 +114,7 @@ impl<'a> Parser<'a> {
                 return;
             }
             if !segments.is_empty() && self.eat(TokenKind::Star) {
+                self.note_path(&self.path(segments.clone()), &written, Some(NameKind::Type));
                 self.push_import(vis, segments, None, false, begin);
                 return;
             }
@@ -113,15 +123,22 @@ impl<'a> Parser<'a> {
                 return;
             }
             segments.push(segment);
+            written.push(self.idx - 1);
             if !self.eat(TokenKind::PathSep) {
                 break;
             }
+        }
+        let path = self.path(segments.clone());
+        self.note_path(&path, &written, None);
+        if is_self {
+            self.note_path(&path, &[self.idx - 1], Some(NameKind::Type));
         }
         let name = if self.eat_keyword(Keyword::As) {
             // トレイトのメソッドだけを使う場合は、名前を付けずに取り込める
             if self.eat(TokenKind::Underscore) {
                 "_".to_string()
             } else {
+                self.note_path(&path, &[self.idx], None);
                 self.expect_ident()
             }
         } else {
@@ -268,6 +285,7 @@ impl<'a> Parser<'a> {
         let mut fields: Vec<Variable> = vec![];
         let open = self.idx - 1;
         while !self.eat_close(delimiter) {
+            let name_idx = self.idx;
             let name = if delimiter == Delimiter::Brace {
                 let name = self.expect_ident();
                 if name.is_empty() {
@@ -286,13 +304,11 @@ impl<'a> Parser<'a> {
                 self.close_delimiter(delimiter);
                 break;
             };
-            fields.push(Rc::new(RefCell::new(Object::new(
-                name,
-                fields.len(),
-                ObjectKind::Field,
-                ty,
-                false,
-            ))));
+            let mut field = Object::new(name, fields.len(), ObjectKind::Field, ty, false);
+            if delimiter == Delimiter::Brace {
+                field.declared_at = Place::of(&self.tokens[name_idx..=name_idx]);
+            }
+            fields.push(Rc::new(RefCell::new(field)));
             if !self.eat(TokenKind::Comma) && !self.check(TokenKind::CloseDelim(delimiter)) {
                 expected_token(self.here(), TokenKind::CloseDelim(delimiter));
                 self.close_delimiter(delimiter);
@@ -311,12 +327,14 @@ impl<'a> Parser<'a> {
             self.type_path(),
             self.foreign_reference.clone(),
         );
+        ed.declared_at = Place::of(&self.tokens[name_idx..=name_idx]);
         let mut cl = Class::new(
             ClassKind::Struct,
             name.clone(),
             self.type_path(),
             self.foreign_reference.clone(),
         );
+        cl.declared_at = ed.declared_at.clone();
         cl.generics = self.parse_type_generics(&name, "an enum");
         self.expect(TokenKind::OpenDelim(Delimiter::Brace));
         let mut variants: Vec<Variant> = vec![];
@@ -327,6 +345,7 @@ impl<'a> Parser<'a> {
         while !self.eat_close(Delimiter::Brace) {
             let attr_idx = self.idx;
             let is_default = self.eat(TokenKind::Pound) && self.parse_default_attr();
+            let name_idx = self.idx;
             let ident = self.expect_ident();
             if ident.is_empty() {
                 self.close_delimiter(Delimiter::Brace);
@@ -372,6 +391,7 @@ impl<'a> Parser<'a> {
             }
             let mut constructor = Function::new(&ident, self.type_path(), false);
             constructor.rettype = RRType::new(cl.ty());
+            constructor.token = &self.tokens[name_idx..=name_idx];
             for (i, field) in fields.iter().enumerate() {
                 let field = field.borrow();
                 constructor
@@ -435,7 +455,10 @@ impl<'a> Parser<'a> {
                 );
                 report_error(self.prev(), Code::DuplicateName, &message);
             }
-            ed.fields.push(EnumObject::new(ident, value));
+            ed.fields.push(EnumObject {
+                declared_at: Place::of(&self.tokens[name_idx..=name_idx]),
+                ..EnumObject::new(ident, value)
+            });
             value += 1;
 
             self.expect_field_separator(&mut has_semi);
@@ -483,6 +506,7 @@ impl<'a> Parser<'a> {
             self.type_path(),
             self.foreign_reference.clone(),
         );
+        cl.declared_at = Place::of(&self.tokens[name_idx..=name_idx]);
         cl.generics = self.parse_type_generics(&cl.name, "a struct");
         if !self.is_foreign {
             self.structs
@@ -559,6 +583,7 @@ impl<'a> Parser<'a> {
                     continue;
                 }
                 let vis = self.parse_visibility();
+                let name_idx = self.idx;
                 let ident = self.expect_ident();
                 if ident.is_empty() {
                     self.close_delimiter(Delimiter::Brace);
@@ -580,6 +605,7 @@ impl<'a> Parser<'a> {
                         false,
                     );
                     obj.vis = vis;
+                    obj.declared_at = Place::of(&self.tokens[name_idx..=name_idx]);
                     cl.field.push(Rc::new(RefCell::new(obj)));
                 }
                 self.reject_field_value();

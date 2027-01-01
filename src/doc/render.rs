@@ -1,6 +1,7 @@
 //! 取り出した説明から、mdBookで表示できるMarkdownのページを作る
 
 use crate::doc::extract::{Docs, Function, Item, ItemKind, Module};
+use crate::doc::link::remove_links;
 use std::collections::HashMap;
 
 /// このコマンドで作ったファイルの、最初の行。ほかのファイルを、誤って上書きしないために使う
@@ -215,22 +216,7 @@ fn first_paragraph(docs: &str) -> String {
         .lines()
         .take_while(|line| !line.trim().is_empty() && !line.starts_with("```"));
     let text = lines.map(str::trim).collect::<Vec<_>>().join(" ");
-    let mut result = String::new();
-    let mut rest = text.as_str();
-    while let Some((before, name, after)) = split_link(rest) {
-        result += before;
-        result += name;
-        rest = after;
-    }
-    result + rest
-}
-
-/// 最初の`[name](url)`の、前と`name`と後ろ
-fn split_link(text: &str) -> Option<(&str, &str, &str)> {
-    let middle = text.find("](")?;
-    let begin = text[..middle].rfind('[')?;
-    let end = middle + text[middle..].find(')')?;
-    Some((&text[..begin], &text[begin + 1..middle], &text[end + 1..]))
+    remove_links(&text, |_| true)
 }
 
 fn table(name: &str, rows: impl Iterator<Item = (String, String)>) -> String {

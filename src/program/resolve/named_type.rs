@@ -4,6 +4,7 @@ use crate::error::{Code, Location, duplicate_name, report_error, type_not_found}
 use crate::program::Program;
 use crate::program::assoc::AssocItem;
 use crate::program::class::LangType;
+use crate::program::names::Symbol;
 use crate::program::namespace::FOREIGN_MODULE;
 use crate::program::resolve::suggest::NameUse;
 use crate::program::resolve::{Def, NameKind, ResolveError, wrong_arity};
@@ -332,6 +333,9 @@ impl<'a> Program<'a> {
     fn check_assoc_items(&self, tr: &TraitDef, assoc: &[AssocItem]) {
         for (i, item) in assoc.iter().enumerate() {
             let at = self.at(item.token);
+            self.note(item.token, &item.name, || {
+                Symbol::AssocType(tr.ty(), item.name.clone())
+            });
             if !tr.has_assoc(&item.name) {
                 report_error(
                     at,

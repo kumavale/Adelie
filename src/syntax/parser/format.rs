@@ -103,6 +103,7 @@ impl<'a> Parser<'a> {
                 return vec![];
             }
         };
+        self.note_format(format.token);
         let mut args = args.collect::<Vec<_>>();
         let is_numbered = pieces.iter().any(Piece::has_number);
         let uses = number_arguments(&mut pieces);

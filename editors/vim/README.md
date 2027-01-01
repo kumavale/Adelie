@@ -5,7 +5,7 @@ The support for `.ad` files in Vim (8.2 or later) and Neovim.
 - Syntax highlighting, including the expressions in format strings, such as `println!("{a + b}")`
 - Indentation that is the same as the one of `adelie fmt`
 - `:AdelieFmt`, which formats the buffer with `adelie fmt`
-- The settings of the language server, which shows the errors while you write a program
+- The settings of the language server, which shows the errors, the types and the descriptions while you write a program, and moves to the definitions
 
 ## Installation
 
@@ -53,7 +53,14 @@ vim-lsp waits for `updatetime` after you stop typing, which is 4 seconds by defa
 set updatetime=1000
 ```
 
-In Neovim 0.11 or later, no plugin is necessary. Add this line to your `init.lua`.
+To show the description of the name at the cursor with `K`, and move to its definition with `gd`, add these lines. With lsp, write `LspGotoDefinition` instead of `LspDefinition`.
+
+```vim
+autocmd FileType adelie nnoremap <buffer> K :LspHover<CR>
+autocmd FileType adelie nnoremap <buffer> gd :LspDefinition<CR>
+```
+
+In Neovim 0.11 or later, no plugin is necessary. Add this line to your `init.lua`. `K` and `CTRL-]` can be used without other settings.
 
 ```lua
 vim.lsp.enable('adelie')
