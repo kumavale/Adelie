@@ -19,6 +19,10 @@ cargo test --test compile_error closure
 cargo run -- run examples/fizzbuzz/src/main.ad
 cargo run -- build --emit il --output target/ examples/fizzbuzz/src/main.ad
 
+# Measure the speed, or compare it with the one of the commit `main`
+cargo bench
+cargo bench -- --base main
+
 # Format the files written in Adelie
 cargo run -- fmt library/std/mod.ad examples/fizzbuzz/src/main.ad
 ```
@@ -33,6 +37,7 @@ cargo run -- fmt library/std/mod.ad examples/fizzbuzz/src/main.ad
 | `src`       | The compiler                                                                                               |
 | `library`   | The standard library, which is embedded in the compiler. See [library/README.md](library/README.md)        |
 | `tests`     | The tests. See [below](#tests)                                                                             |
+| `benches`   | The benchmarks. See [below](#benchmarks)                                                                   |
 | `docs`      | The docs for the users of the language, in English and Japanese. See [docs/README.md](docs/README.md)      |
 | `examples`  | The sample programs. See [examples/README.md](examples/README.md)                                          |
 | `editors`   | The support for editors. See [editors/vim/README.md](editors/vim/README.md)                                |
@@ -103,6 +108,17 @@ Add tests for every change in behavior.
 - `tests/vim.rs`: `editors/vim`. It requires Vim, so it is not run by default. After changing `editors/vim` or the style of `adelie fmt`, run `cargo test --test vim -- --ignored`. When a keyword or a built-in function is added, a test of `src/syntax/lexer.rs` fails until it is also added to `syntax/adelie.vim`.
 - `tests/webview`: a program that opens a window with `std::webview`. It is not run by default. After changing `std::webview`, run `cargo test --test e2e webview -- --ignored` on Windows.
 - The tests must pass on both Windows and Linux. Mark the ones that require Windows with `#[cfg_attr(not(windows), ignore = "..")]`.
+
+## Benchmarks
+
+`cargo bench` measures the speed of the compiler, and of the programs that it compiled. Run `cargo bench -- --base main` after refactoring, or after changing what is done for every program. To measure only some of them, write a part of their names, such as `cargo bench -- --base main check`.
+
+- With `--base`, the compiler of the commit is built, and is run at the same time as the current one, which includes the changes that are not committed, so that other programs affect both of them. `slower` and `faster` are shown only if the difference is at least 1% and is not a coincidence with a probability of 99%. To find a smaller difference, measure longer with `--seconds 30`. The default is 3 seconds for each of them.
+- `the same IL` means that the compiler generates the same program as the one of the commit, so the program is not measured. Refactoring of `codegen` should show it for all of the programs.
+- `benches/programs`: the programs whose speed is measured. Every file is measured as `run <name>`. Check the results with `assert_eq!`, and make it finish within about half a second.
+- `benches/module.ad`: a module with various syntax. Its copies form a large program, which is used to measure the compiler. `benches/dotnet.ad` uses many .NET libraries.
+- If a program cannot be compiled by the compiler of the commit, `error` is shown for it. Do not use new syntax in these files without a reason.
+- `cargo test` runs each of them only once, and checks that it succeeds. The speed is not checked in the workflows, because it depends on the computer.
 
 ## Security
 

@@ -1,0 +1,40 @@
+// `HashMap`への追加、検索、変更、削除
+use std::collections::HashMap;
+
+#[derive(Copy, Clone, Eq, Hash)]
+struct Point { x: i32, y: i32 }
+
+fn main() {
+    let mut counts = HashMap::new();
+    for i in 0..<1000000 {
+        *counts.get_or_insert(i * 17 % 100003, 0) += 1;
+    }
+    assert_eq!((counts.len(), counts[&0]), (100003, 10));
+
+    let mut heights = HashMap::new();
+    for x in 0..<300 {
+        for y in 0..<300 {
+            heights.insert(Point { x, y }, x * y);
+        }
+    }
+    let mut sum = 0i64;
+    for x in 0..<300 {
+        for y in 0..<300 {
+            if let Some(height) = heights.get(&Point { x: y, y: x }) {
+                sum += height as i64;
+            }
+        }
+    }
+    assert_eq!(sum, 2011522500);
+
+    let mut words = HashMap::new();
+    for i in 0..<100000 {
+        words.insert(i.to_string(), i);
+    }
+    for i in 0..<100000 {
+        if i % 2 == 0 {
+            words.remove(&i.to_string());
+        }
+    }
+    assert_eq!((words.len(), words.get(&"777")), (50000, Some(777)));
+}

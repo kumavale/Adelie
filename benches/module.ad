@@ -1,0 +1,127 @@
+// コンパイルの速さを測るために、いくつも並べるモジュール。よく使う書き方を一通り含む
+use std::collections::HashMap;
+use std::fmt::Display;
+
+/// 商品の種類
+#[derive(Copy, Clone, Eq, Hash, Debug)]
+pub enum Kind { Food, Book { pages: i32 }, Other(u8) }
+
+#[derive(Clone, Eq, Debug)]
+pub struct Item { pub name: string, pub kind: Kind, pub price: i32, tags: Vec<string> }
+
+pub trait Priced {
+    fn price(&self) -> i32;
+    fn discounted(&self, percent: i32 = 10) -> i32 { self.price() * (100 - percent) / 100 }
+}
+
+impl Priced for Item {
+    fn price(&self) -> i32 { self.price }
+}
+
+impl Item {
+    pub fn new(name: string, kind: Kind, price: i32) -> Item {
+        Item { name, kind, price, tags: Vec::new() }
+    }
+
+    pub fn tag(&mut self, tag: string) {
+        if !self.tags.contains(&tag) {
+            self.tags.push(tag);
+        }
+    }
+
+    pub fn describe(&self) -> string {
+        let kind = match self.kind {
+            Kind::Food => "food",
+            Kind::Book { pages } if pages > 500 => "thick book",
+            Kind::Book { .. } => "book",
+            Kind::Other(0..<=9) => "small thing",
+            Kind::Other(_) => "thing",
+        };
+        format!("{:<12} {kind} {:>6} [{}]", self.name, self.price, self.tags.join(", "))
+    }
+}
+
+pub struct Shop { items: Vec<Item>, stock: HashMap<string, i32> }
+
+impl Shop {
+    pub fn new() -> Shop { Shop { items: Vec::new(), stock: HashMap::new() } }
+
+    pub fn add(&mut self, item: Item, count: i32) -> Result<i32, string> {
+        if count <= 0 {
+            return Err(format!("the number of `{}` must be positive: {count}", item.name));
+        }
+        let total = self.stock.get_or_insert(item.name, 0);
+        *total += count;
+        let total = *total;
+        if self.find(item.name).is_none() {
+            self.items.push(item);
+        }
+        Ok(total)
+    }
+
+    pub fn find(&self, name: string) -> Option<&Item> {
+        for item in &self.items {
+            if item.name == name {
+                return Some(item);
+            }
+        }
+        None
+    }
+
+    pub fn sell(&mut self, name: string, count: i32) -> Result<i32, string> {
+        let price = self.find(name).ok_or("no such item")?.discounted();
+        let Some(stock) = self.stock.get(&name) else { return Err("out of stock"); };
+        if stock < count {
+            return Err(format!("only {stock} left"));
+        }
+        self.stock.insert(name, stock - count);
+        Ok(price * count)
+    }
+
+    pub fn total(&self) -> i64 {
+        self.items.iter().map(|item| item.price as i64 * self.stock[&item.name] as i64).sum()
+    }
+}
+
+fn largest<T: Priced>(items: &Vec<T>) -> Option<&T> {
+    let mut found: Option<&T> = None;
+    for item in items {
+        found = match found {
+            Some(other) if other.price() >= item.price() => Some(other),
+            _ => Some(item),
+        };
+    }
+    found
+}
+
+fn show_all(values: &[dyn Display]) -> string {
+    let mut text = "";
+    for (i, value) in values.iter().enumerate() {
+        text += if i == 0 { format!("{value}") } else { format!(", {value}") };
+    }
+    text
+}
+
+pub fn run(seed: i32) -> Result<i64, string> {
+    let mut shop = Shop::new();
+    let names = ["apple", "novel", "pen", "dictionary"];
+    for (i, name) in names.iter().enumerate() {
+        let kind = match i % 3 {
+            0 => Kind::Food,
+            1 => Kind::Book { pages: i * 300 },
+            _ => Kind::Other(i as u8),
+        };
+        let mut item = Item::new(name, kind, (seed + i) * 100);
+        item.tag("new");
+        item.tag(if i < 2 { "popular" } else { "new" });
+        shop.add(item, i + 1)?;
+    }
+    let sold = shop.sell("novel", 1)? as i64;
+    let (mut x, mut y) = (sold, seed as i64);
+    while y != 0 {
+        (x, y) = (y, x % y);
+    }
+    let best = largest(&shop.items).map(|item| item.describe()).unwrap_or("");
+    println!(show_all(&[best, x, shop.total()]));
+    Ok(shop.total() - sold)
+}

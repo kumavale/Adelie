@@ -1,0 +1,25 @@
+// .NETのライブラリを調べる速さを測るためのプログラム
+use System::Collections::Generic::Dictionary;
+use System::Globalization::CultureInfo;
+use System::Linq::Enumerable;
+use System::Net::Http::HttpClient;
+use System::Text::StringBuilder;
+use System::Text::Json::JsonDocument;
+use System::Threading::Tasks::Task;
+use System::Xml::XmlDocument;
+
+fn main() {
+    let text = StringBuilder {};
+    for n in Enumerable::ToArray(Enumerable::Where(Enumerable::Range(0, 10), |n| n % 2 == 0)) {
+        text.Append(n);
+    }
+    let counts: Dictionary<string, i32> = Dictionary {};
+    counts.Add(text.ToString(), CultureInfo::get_InvariantCulture().get_LCID());
+    let json = JsonDocument::Parse("[1]");
+    let xml = XmlDocument {};
+    xml.LoadXml("<a />");
+    Task::Delay(0).Wait();
+    let client = HttpClient {};
+    client.Dispose();
+    println!("{} {} {}", counts.get_Count(), json.get_RootElement().GetArrayLength(), xml.get_OuterXml());
+}

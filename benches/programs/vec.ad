@@ -1,0 +1,55 @@
+// `Vec`と配列の、添字での読み書き、追加、並べ替え
+
+fn main() {
+    let primes = primes_below(2000000);
+    assert_eq!((primes.len(), primes.last()), (148933, Some(1999993)));
+
+    let mut numbers = Vec::new();
+    let mut seed = 1u32;
+    for _ in 0..<200000 {
+        seed = seed * 1664525 + 1013904223;
+        numbers.push((seed >> 8) as i32);
+    }
+    numbers.sort();
+    for i in 1..<numbers.len() {
+        assert!(numbers[i - 1] <= numbers[i]);
+    }
+
+    let a = [[1.0, 2.0, 3.0], [0.5, 1.5, 2.5], [0.1, 0.2, 0.3]];
+    let mut b = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
+    for _ in 0..<200000 {
+        b = product(&a, &b);
+    }
+    assert!(b[0][0] > 1.0);
+}
+
+/// エラトステネスの篩
+fn primes_below(n: i32) -> Vec<i32> {
+    let mut is_prime = Vec::new();
+    is_prime.resize(n, true);
+    let mut primes = Vec::new();
+    for i in 2..<n {
+        if is_prime[i] {
+            primes.push(i);
+            let mut multiple = i as i64 * i as i64;
+            while multiple < n as i64 {
+                is_prime[multiple as i32] = false;
+                multiple += i as i64;
+            }
+        }
+    }
+    primes
+}
+
+/// 大きくなりすぎないように、左上の値で割る
+fn product(a: &[[f64; 3]; 3], b: &[[f64; 3]; 3]) -> [[f64; 3]; 3] {
+    let mut c = [[0.0; 3], [0.0; 3], [0.0; 3]];
+    for i in 0..<3 {
+        for j in 0..<3 {
+            for k in 0..<3 {
+                c[i][j] += a[i][k] * b[k][j];
+            }
+        }
+    }
+    c
+}
