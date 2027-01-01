@@ -64,6 +64,7 @@ adelie run
 | `adelie add PACKAGE`           | Add a package of NuGet to `adelie.toml`, and download it                       |
 | `adelie update [PACKAGE]...`   | Change the packages in `adelie.toml` to the latest versions, and download them |
 | `adelie fetch`                 | Download the packages in `adelie.toml`                                         |
+| `adelie lsp`                   | Start the language server, which shows the errors in editors                   |
 
 | Option                | Description                                                                                |
 | :-------------------- | :----------------------------------------------------------------------------------------- |

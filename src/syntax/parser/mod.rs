@@ -65,6 +65,15 @@ const MAX_PARAMS: usize = 1000;
 /// 配列か`Vec`のパターンに書ける、要素の数の上限
 const MAX_LIST_PATTERN: usize = 1000;
 
+/// 最初のファイルに、`main`関数が必要か
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MainFunction {
+    Required,
+    /// 最初のファイルが`lib.ad`の場合は、なくてもよい
+    RequiredInProgram,
+    Optional,
+}
+
 /// `extern`の中で宣言した、別のクラスを継承しているクラス
 #[derive(Debug)]
 struct DerivedClass<'a> {
@@ -79,7 +88,7 @@ pub struct Parser<'a> {
     layout: &'a Layout, // 解析中のプログラムかライブラリ
     std_source: &'a Source,
     libraries: Option<Libraries<'a>>,
-    allows_library: bool, // 最初のファイルが`lib.ad`の場合に、`main`関数がなくてもよいか
+    main: MainFunction,
     tokens: &'a [Token],
     idx: usize,
     errors: Rc<RefCell<Errors>>,
@@ -219,7 +228,7 @@ impl<'a> Parser<'a> {
             layout,
             std_source,
             libraries: None,
-            allows_library: false,
+            main: MainFunction::Required,
             tokens: &source.tokens,
             idx: 0,
             errors,
@@ -277,9 +286,8 @@ impl<'a> Parser<'a> {
         self.tests = Some(vec![]);
     }
 
-    /// `main`関数のないライブラリも、調べられるようにする
-    pub fn allow_library(&mut self) {
-        self.allows_library = true;
+    pub fn set_main(&mut self, main: MainFunction) {
+        self.main = main;
     }
 
     /// 式の中の式のように、入れ子になる構文を解析する。再帰する時は、必ずこれを使う

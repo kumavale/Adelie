@@ -6,6 +6,11 @@
 /// 識別子には使えない文字を含むので、プログラムに書いた`std`という名前のモジュールとは重ならない
 pub const STD_MODULE: &str = "<std>";
 
+/// `path`が、標準ライブラリのソースか。区切りは`/`で書く。普通のプログラムでは使えない書き方を含む
+pub fn is_source(path: &str) -> bool {
+    (FILES.iter()).any(|(file, _)| path.ends_with(&format!("/library/{file}")))
+}
+
 /// 埋め込んだファイルのパスと内容。最初のファイルから、`mod foo;`で読み込む
 pub const FILES: &[(&str, &str)] = &[
     ("std/mod.ad", include_str!("../library/std/mod.ad")),
@@ -83,7 +88,7 @@ mod tests {
     use crate::program::Program;
     use crate::program::namespace::Module;
     use crate::program::resolve::Def;
-    use crate::source;
+    use crate::source::{self, EditedFiles};
     use crate::syntax::parser::Parser;
     use std::cell::RefCell;
     use std::path::Path;
@@ -147,7 +152,8 @@ mod tests {
     fn check(path: &str, f: impl FnOnce(&mut Program)) {
         let errors = Rc::new(RefCell::new(Errors::new()));
         let path = Path::new(env!("CARGO_MANIFEST_DIR")).join(path);
-        let source = source::load(path.to_str().unwrap(), &errors).unwrap();
+        let source =
+            source::load(path.to_str().unwrap(), &EditedFiles::default(), &errors).unwrap();
         let std_source = source::load_std(&errors);
         let layout = Layout::of_file(&source.file.path);
         f(&mut Parser::new(&layout, &source, &std_source, Rc::clone(&errors)).gen_ast("main"));

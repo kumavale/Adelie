@@ -22,6 +22,7 @@ Usage: adelie new [OPTIONS] <DIRECTORY>
        adelie add [OPTIONS] <PACKAGE>[@VERSION]...
        adelie update [OPTIONS] [PACKAGE]...
        adelie explain [CODE]
+       adelie lsp
 
 If [FILE] is omitted, `adelie.toml` in the current directory is used. The first file is `src/main.ad`,
 `src/lib.ad`, or the one written in `main`. In this case, write `--` before [ARGS] and [FILTER], such
@@ -50,6 +51,8 @@ Commands:
   explain
          Show the causes of the error [CODE], such as `E0101`, and how to fix it. The default is the
          list of all errors
+  lsp    Start the language server, which shows the errors and formats the files in editors. Editors
+         start it, and communicate with it through the standard input and output
 
 Only `fetch`, `add` and `update` use the network
 
@@ -92,6 +95,7 @@ pub enum Command {
     Add,
     Update,
     Explain,
+    Lsp,
 }
 
 impl Command {
@@ -109,6 +113,7 @@ impl Command {
             "add" => Some(Command::Add),
             "update" => Some(Command::Update),
             "explain" => Some(Command::Explain),
+            "lsp" => Some(Command::Lsp),
             _ => None,
         }
     }
@@ -215,6 +220,7 @@ pub enum Action {
     Fetch(FetchOptions),
     Add(EditOptions),
     Update(EditOptions),
+    Lsp,
     /// 標準出力に表示して終了する
     Print(String),
 }
@@ -296,6 +302,11 @@ pub fn parse(
                     return Err(wrong_usage(format!("unknown command `{arg}`")));
                 }
             },
+            _ if command == Some(Command::Lsp) => {
+                return Err(wrong_usage(format!(
+                    "unexpected argument `{arg}`: editors send the files to the language server"
+                )));
+            }
             _ if matches!(command, Some(Command::Add | Command::Update)) => {
                 inputs.push(arg.clone());
             }
@@ -375,6 +386,9 @@ pub fn parse(
             _ if options.packages.is_empty() => Err(wrong_usage("no package is specified")),
             _ => Ok(Action::Add(options)),
         };
+    }
+    if command == Command::Lsp {
+        return Ok(Action::Lsp);
     }
     if command == Command::Fetch {
         return Ok(Action::Fetch(FetchOptions {
@@ -571,6 +585,13 @@ mod tests {
         );
         // コマンドの後ろは、ファイルの名前になる
         assert_eq!(options(&["run", "check"]).input, "check");
+    }
+
+    #[test]
+    fn lsp() {
+        assert_eq!(parse(&["lsp"]), Ok(Action::Lsp));
+        assert!(parse(&["lsp", "main.ad"]).is_err());
+        assert!(parse(&["lsp", "-o", "a"]).is_err());
     }
 
     #[test]

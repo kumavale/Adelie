@@ -37,7 +37,7 @@ cargo run -- fmt library/std/mod.ad examples/fizzbuzz/src/main.ad
 | `examples`  | The sample programs. See [examples/README.md](examples/README.md)                                          |
 | `editors`   | The support for editors. See [editors/vim/README.md](editors/vim/README.md)                                |
 
-`compile` in `src/main.rs` runs the following phases. The errors are collected in `Errors` (`src/error`), and reported after each phase.
+`compile` in `src/main.rs` runs the following phases. `check.rs` runs the ones until the errors are found, which the language server also uses. The errors are collected in `Errors` (`src/error`), and the compiler stops after the phase that found them.
 
 1. `source.rs` loads the files, including the ones of `mod name;`, and `syntax/lexer.rs` splits them into tokens.
 2. `syntax/parser` creates the AST (`syntax/ast.rs`) and registers the items in `Program` (`program`). `embed.rs` reads the files of `include_str!` and so on. `program/resolve` finds what a name refers to, and `program/traits` handles the traits and their implementations.
@@ -59,6 +59,8 @@ The functions with `#[test]` are skipped by `syntax/parser/test.rs`, except in `
 `adelie doc` only reads the tokens of the files with `doc/extract.rs`, and writes the pages with `doc/render.rs`.
 
 The types of the .NET libraries are read from the assemblies by `dotnet/assembly.rs` and `dotnet/metadata.rs`, and converted to the types of Adelie by `program/library`.
+
+`adelie lsp` is a language server (`lsp`), which communicates with editors through the standard input and output. `lsp/mod.rs` handles the messages, and `lsp/worker.rs` checks the whole program in another thread whenever a file is changed. `lsp/project.rs` finds the program that an open file belongs to. Use the results of the compiler for every feature instead of adding lists of the syntax, the types or the methods.
 
 `build.rs` finds the commit that `adelie --version` shows.
 
@@ -88,6 +90,7 @@ Add tests for every change in behavior.
 - `tests/examples`: the programs in `examples`. Test the calculations with `#[test]` in the programs, and add them to `test_example` in `tests/cli.rs`.
 - `tests/http`: a program that uses `std::http`. The server that it communicates with is in `mod.rs`.
 - `tests/cli.rs`: the command line options.
+- `tests/lsp.rs`: `adelie lsp`. It sends the messages of an editor. `src/lsp/worker.rs` also checks that the compiler does not panic for broken programs.
 - `tests/fmt.rs`: `adelie fmt`, and whether the files in this repository are formatted.
 - `tests/doc.rs`: `adelie doc`, and the code and the links in the descriptions of the standard library.
 - `tests/guide.rs`: the code in `docs/src` and `README.md`. See [docs/README.md](docs/README.md#code).
@@ -107,6 +110,7 @@ People compile programs written by others, so do not trust the source files, the
 - Start other programs with `std::process::Command` and separate arguments, never through a shell. Pass paths with `to_argument`, so that they are not taken as options. Do not search for programs in the current directory or in relative paths.
 - Only `adelie fetch`, `adelie add` and `adelie update` may access the network, because the user runs them for this purpose. The other commands must not access it, including network paths such as `\\server\share` and the symbolic links to them. Call `check_links` in `src/network.rs` before opening a file or checking if it exists.
 - The commands that access the network must not execute the code in the packages, or use the settings of MSBuild and NuGet in the directory of the program. `adelie.lock` may be written by others, so check its values before using them as paths.
+- `adelie lsp` checks programs written by others as soon as they are opened, so it must only read files. It must not write them or start other programs.
 - Create temporary files only in `TempDir`, which other users cannot access.
 - Do not write to the default places of the output through links, or trust the files that are already there, because `.target` may be a part of a program written by others. Call `refuse_links` in `src/output.rs`.
 - In the workflows, give each job only the permissions that it needs, and pass values to `run` through `env` instead of `${{ }}`.

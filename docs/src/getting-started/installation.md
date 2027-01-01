@@ -42,11 +42,7 @@ To use an `ilasm` in another place, set the environment variable `ADELIE_ILASM` 
 
 ## Editors
 
-[`editors/vim`](https://github.com/kumavale/Adelie/tree/main/editors/vim) adds syntax highlighting, indentation and the command `:AdelieFmt`, which formats the file, to Vim and Neovim. With [vim-plug](https://github.com/junegunn/vim-plug), add this line to your `vimrc`.
-
-```vim
-Plug 'kumavale/Adelie', { 'rtp': 'editors/vim' }
-```
+To highlight the programs and show the errors in Vim, Neovim and other editors, see [Editors](editors.md).
 
 ## Running in the repository
 

@@ -1,4 +1,5 @@
 mod analysis;
+mod check;
 mod cli;
 mod codegen;
 mod doc;
@@ -6,6 +7,8 @@ mod dotnet;
 mod embed;
 mod error;
 mod formatter;
+mod json;
+mod lsp;
 mod network;
 mod output;
 mod package;
@@ -17,34 +20,32 @@ mod syntax;
 mod testing;
 mod utils;
 
-use crate::analysis::unused::check_unused;
+use crate::check::{Purpose, Sources, Stop};
 use crate::cli::{
     Action, CleanOptions, Command, DocOptions, EditOptions, Emit, FetchOptions, FormatOptions,
     NewOptions, Options,
 };
 use crate::codegen::il::Il;
-use crate::codegen::item::{dependencies, gen_program};
+use crate::codegen::item::dependencies;
 use crate::dotnet::{Dependencies, TempDir, assembly};
 use crate::error::{
-    Code, Errors, Failure, FatalError, count_noun, print_explain, print_line, print_summary,
-    printable,
+    Code, Errors, Failure, count_noun, print_explain, print_line, print_summary, printable,
 };
 use crate::formatter::files;
 use crate::output::{DocOutput, Output};
 use crate::package::asset::AssetKind;
 use crate::package::edit::Change;
-use crate::package::installed;
 use crate::package::layout::{Layout, has_manifest};
 use crate::package::lock::LockedPackage;
 use crate::package::manifest::{MANIFEST, Manifest};
 use crate::package::workspace::Workspace;
 use crate::package::{create, edit, fetch, licenses};
-use crate::syntax::parser::Parser;
+use crate::source::EditedFiles;
 use crate::testing::TestFn;
 use std::cell::RefCell;
 use std::env;
 use std::io::{Write, stdout};
-use std::panic::{AssertUnwindSafe, catch_unwind, resume_unwind};
+use std::panic::resume_unwind;
 use std::path::{Path, PathBuf};
 use std::process::exit;
 use std::rc::Rc;
@@ -56,7 +57,7 @@ const WRONG_USAGE: i32 = 2;
 
 /// 構文木や型を再帰で処理するので、`parser::MAX_DEPTH`まで入れ子にしても、あふれない大きさにする。
 /// 使った分だけ、メモリが割り当てられる
-const STACK_SIZE: usize = 128 * 1024 * 1024;
+pub const STACK_SIZE: usize = 128 * 1024 * 1024;
 
 fn main() {
     let thread = std::thread::Builder::new()
@@ -100,6 +101,7 @@ fn run() {
             }
             return;
         }
+        Ok(Action::Lsp) => exit(lsp::run()),
         // `print!`は、表示できない場合に、異常終了する
         Ok(Action::Print(text)) => return drop(stdout().write_all(text.as_bytes())),
         Err(failure) => wrong_usage(&failure, cli::use_color()),
@@ -287,65 +289,35 @@ fn compile(options: &Options) -> Result<Compiled, Failure> {
 
     // コンパイル: Adelie to il
     let errors = Rc::new(RefCell::new(Errors::new()));
-    let source = source::load(input, &errors).map_err(|e| Failure::file(input, &e))?;
-
-    // ファイルの読み込みと、字句解析の段階のエラーを表示
-    report_errors(&errors, options.color);
-
-    let layout = Layout::find(input)?;
-    let manifest = match &layout.project {
-        Some(project) => Manifest::load(project, &errors)?,
-        None => None,
+    let failure = |stop| match stop {
+        Stop::Reported => exit_with_errors(&errors, "could not compile", options.color),
+        Stop::Failed(failure) => failure,
     };
-    let workspace = Workspace::load(manifest.as_ref(), &errors);
-    report_errors(&errors, options.color);
-    let packages = installed::load(layout.dir(), &workspace.packages, &errors)?;
-    let library_sources = workspace.load_sources(&errors)?;
-    report_errors(&errors, options.color);
-
-    let std_source = source::load_std(&errors);
-
-    let mut parser = Parser::new(&layout, &source, &std_source, Rc::clone(&errors));
-    parser.use_libraries(&workspace, &library_sources);
-    let package_files = |kind| packages.iter().flat_map(move |package| package.files(kind));
-    parser.use_packages(package_files(AssetKind::Assembly).collect());
-    match options.command {
-        Command::Test => parser.include_tests(),
-        Command::Check => parser.allow_library(),
-        _ => (),
-    }
-    let output = Output::find(options, &layout)?;
+    let sources = Sources::load(input, &EditedFiles::default(), &errors).map_err(failure)?;
+    let output = Output::find(options, &sources.layout)?;
     let il_path = &output.il_path;
     let name = il_path.file_stem().unwrap_or_default().to_string_lossy();
-    let program =
-        catch_unwind(AssertUnwindSafe(|| parser.gen_ast(&name))).unwrap_or_else(|payload| {
-            if payload.is::<FatalError>() {
-                report_errors(&errors, options.color);
-            }
-            resume_unwind(payload)
-        });
-
-    // パース段階のエラーを表示
-    report_errors(&program.errors, options.color);
-    program.linked().map_err(Failure::clone)?;
-
-    // il生成
-    let il = gen_program(&program);
-
-    // il生成段階のエラーを表示
-    report_errors(&program.errors, options.color);
-    check_unused(&program);
-    report_errors(&program.errors, options.color);
+    let std_source = source::load_std(&errors);
+    let purpose = match options.command {
+        Command::Test => Purpose::Test,
+        Command::Check => Purpose::Check,
+        _ => Purpose::Build,
+    };
+    let (program, il) = sources
+        .check(&std_source, &name, purpose, &errors)
+        .map_err(failure)?;
+    // 警告を表示
+    errors.borrow().display(options.color);
     if options.command == Command::Check {
         return Ok(Compiled::Done(0));
     }
 
     // ファイルに出力
     let mut dependencies = dependencies(&program, &il);
-    dependencies.natives = package_files(AssetKind::Native).collect();
+    dependencies.natives = sources.package_files(AssetKind::Native).collect();
     // 配布するためのものを出力する場合
-    if options.command == Command::Build && !packages.is_empty() {
-        dependencies.licenses = Some(licenses::to_text(&packages)?);
+    if options.command == Command::Build && !sources.packages.is_empty() {
+        dependencies.licenses = Some(licenses::to_text(&sources.packages)?);
     }
     if let Some(tests) = &program.tests {
         return test(options, &il, il_path, &dependencies, tests).map(Compiled::Done);
@@ -455,7 +427,8 @@ fn document(options: &DocOptions) -> Result<(), Failure> {
         print_progress("Documenting", input);
     }
     let errors = Rc::new(RefCell::new(Errors::new()));
-    let source = source::load(input, &errors).map_err(|e| Failure::file(input, &e))?;
+    let source = source::load(input, &EditedFiles::default(), &errors)
+        .map_err(|e| Failure::file(input, &e))?;
     report_errors(&errors, *color);
     let layout = Layout::find(input)?;
     let pages = doc::generate(&source, &layout, &errors);
@@ -483,11 +456,18 @@ fn report_errors(errors: &RefCell<Errors>, color: bool) {
 
 /// `failed`は、エラーがある場合に、何ができなかったか
 fn report_errors_of(errors: &RefCell<Errors>, failed: &str, color: bool) {
+    if errors.borrow().any_deny() {
+        exit_with_errors(errors, failed, color);
+    }
+    errors.borrow().display(color);
+}
+
+fn exit_with_errors(errors: &RefCell<Errors>, failed: &str, color: bool) -> ! {
     let errors = errors.borrow();
     errors.display(color);
     if let Some(code) = errors.first_code() {
         let count = count_noun(errors.err_count(), "previous error");
         print_summary(&format!("{failed} due to {count}"), code, color);
-        exit(FAILURE);
     }
+    exit(FAILURE);
 }

@@ -16,7 +16,7 @@ use crate::package::manifest::{Dependency, LIBRARY_MAIN, LocalLibrary, MANIFEST,
 use crate::package::toml::Word;
 use crate::package::version::{compare, normalize_version};
 use crate::program::krate::library_root;
-use crate::source::{self, Source, canonicalize};
+use crate::source::{self, EditedFiles, Source, canonicalize};
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -75,10 +75,14 @@ impl Workspace {
     }
 
     /// 全てのライブラリを、字句解析まで行う。`libraries`と同じ順番に並べる
-    pub fn load_sources(&self, errors: &Rc<RefCell<Errors>>) -> Result<Vec<Source>, Failure> {
+    pub fn load_sources(
+        &self,
+        edited: &EditedFiles,
+        errors: &Rc<RefCell<Errors>>,
+    ) -> Result<Vec<Source>, Failure> {
         let load = |library: &Library| {
             let path = &library.layout.main;
-            source::load(path, errors).map_err(|e| Failure::file(path, &e))
+            source::load(path, edited, errors).map_err(|e| Failure::file(path, &e))
         };
         self.libraries.iter().map(load).collect()
     }

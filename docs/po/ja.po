@@ -421,12 +421,14 @@ msgid "To use an `ilasm` in another place, set the environment variable `ADELIE_
 msgstr "別の場所にある`ilasm`を使う場合は、環境変数`ADELIE_ILASM`にパスを指定します。"
 
 #: src/getting-started/installation.md
+msgid "To highlight the programs and show the errors in Vim, Neovim and other editors, see [Editors](editors.md)."
+msgstr "Vim、Neovim、その他のエディタで、プログラムに色を付けたり、エラーを表示したりする方法は、[エディタ](editors.md)を見てください。"
+
+#: src/SUMMARY.md
+#: src/getting-started/installation.md
+#: src/getting-started/editors.md
 msgid "Editors"
 msgstr "エディタ"
-
-#: src/getting-started/installation.md
-msgid "[`editors/vim`](https://github.com/kumavale/Adelie/tree/main/editors/vim) adds syntax highlighting, indentation and the command `:AdelieFmt`, which formats the file, to Vim and Neovim. With [vim-plug](https://github.com/junegunn/vim-plug), add this line to your `vimrc`."
-msgstr "[`editors/vim`](https://github.com/kumavale/Adelie/tree/main/editors/vim)を使うと、VimとNeovimで、色分けと字下げができ、`:AdelieFmt`でファイルを整形できます。[vim-plug](https://github.com/junegunn/vim-plug)の場合は、次の行を`vimrc`に加えます。"
 
 #: src/getting-started/installation.md
 msgid "Running in the repository"
@@ -8283,6 +8285,58 @@ msgstr "ライブラリでは、トレイトか型のどちらかを、そのラ
 #: src/getting-started/libraries.md
 msgid "`Copy`, `Drop` and `Send` change how the values can be used, so only the library that defines the type can implement them. Programs cannot, either."
 msgstr "`Copy`、`Drop`、`Send`は、値の使い方を変えるものなので、型を定義したライブラリだけが実装できます。プログラムでも実装できません。"
+
+#: src/getting-started/editors.md
+msgid "The compiler contains a language server, which shows the errors in your editor while you write a program."
+msgstr "コンパイラには、言語サーバーが含まれています。これを使うと、プログラムを書いている間、エディタにエラーが表示されます。"
+
+#: src/getting-started/editors.md
+msgid "Vim and Neovim"
+msgstr "VimとNeovim"
+
+#: src/getting-started/editors.md
+msgid "[`editors/vim`](https://github.com/kumavale/Adelie/tree/main/editors/vim) adds syntax highlighting, indentation and the command `:AdelieFmt`, which formats the file. With [vim-plug](https://github.com/junegunn/vim-plug), add this line to your `vimrc`."
+msgstr "[`editors/vim`](https://github.com/kumavale/Adelie/tree/main/editors/vim)を入れると、構文の色分け、字下げ、ファイルを整形するコマンド`:AdelieFmt`が使えます。[vim-plug](https://github.com/junegunn/vim-plug)を使う場合は、次の行を`vimrc`に追加します。"
+
+#: src/getting-started/editors.md
+msgid "To show the errors in Vim, also install a plugin that supports language servers, [vim-lsp](https://github.com/prabirshrestha/vim-lsp) or [lsp](https://github.com/yegappan/lsp). No other setting is necessary, because `editors/vim` registers the language server to them."
+msgstr "Vimでエラーを表示するには、言語サーバーに対応したプラグインの、[vim-lsp](https://github.com/prabirshrestha/vim-lsp)か[lsp](https://github.com/yegappan/lsp)も入れます。言語サーバーは`editors/vim`がこれらに登録するので、他の設定は必要ありません。"
+
+#: src/getting-started/editors.md
+msgid "Neovim 0.11 or later supports language servers without a plugin. Add this line to your `init.lua`."
+msgstr "Neovim 0.11以降では、プラグインがなくても言語サーバーを使えます。次の行を`init.lua`に追加します。"
+
+#: src/getting-started/editors.md
+msgid "'adelie'"
+msgstr "'adelie'"
+
+#: src/getting-started/editors.md
+msgid "Other editors"
+msgstr "その他のエディタ"
+
+#: src/getting-started/editors.md
+msgid "Any editor that supports the [Language Server Protocol](https://microsoft.github.io/language-server-protocol/) can use the language server. Set `adelie lsp` as the command for the files that end with `.ad`. It communicates through the standard input and output."
+msgstr "[Language Server Protocol](https://microsoft.github.io/language-server-protocol/)に対応しているエディタなら、言語サーバーを使えます。`.ad`で終わるファイルのコマンドとして、`adelie lsp`を設定してください。通信には、標準入力と標準出力を使います。"
+
+#: src/getting-started/editors.md
+msgid "Language server"
+msgstr "言語サーバー"
+
+#: src/getting-started/editors.md
+msgid "The language server shows the errors of `adelie check` with how to fix them, and also the ones in the functions with [`#[test]`](../syntax/test.md). They are updated when you stop typing, even if the file is not saved. The language server can also format the file in the same way as `adelie fmt`."
+msgstr "言語サーバーは、`adelie check`と同じエラーを、直し方と一緒に表示します。[`#[test]`](../syntax/test.md)の付いた関数の中のエラーも表示します。ファイルを保存していなくても、入力が止まると更新されます。また、`adelie fmt`と同じように、ファイルを整形することもできます。"
+
+#: src/getting-started/editors.md
+msgid "If the file is a [module](../syntax/module.md) of a program, the whole program is checked, including the files that are not open. The first file of the program is the one of [`adelie.toml`](packages.md#omitting-the-file), or `main.ad` or `lib.ad` in the same directory or in one of its parents. The other files are checked by themselves."
+msgstr "ファイルがプログラムの[モジュール](../syntax/module.md)の場合は、開いていないファイルも含めて、プログラムの全体を調べます。プログラムの最初のファイルは、[`adelie.toml`](packages.md#ファイルの省略)のもの、または、同じディレクトリかその外側のディレクトリにある`main.ad`か`lib.ad`です。それ以外のファイルは、1つずつ調べます。"
+
+#: src/getting-started/editors.md
+msgid "After you change `adelie.toml` or run `adelie fetch`, save one of the files of the program to check it again."
+msgstr "`adelie.toml`を変えた後や、`adelie fetch`を実行した後は、プログラムのファイルのどれかを保存すると、もう一度調べます。"
+
+#: src/getting-started/editors.md
+msgid "The language server only reads the files. It does not run the program, write any files, or use the network, so opening a program written by others does not execute it."
+msgstr "言語サーバーは、ファイルを読むだけです。プログラムの実行、ファイルへの書き込み、ネットワークの使用は行わないので、他の人が書いたプログラムを開いても、それが実行されることはありません。"
 
 #: src/syntax/syntax.md
 msgid "The syntax of Adelie is based on Rust. The whole syntax is written in [Grammar](grammar.md). The main differences from Rust are as follows."

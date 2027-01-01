@@ -5,6 +5,7 @@ The support for `.ad` files in Vim (8.2 or later) and Neovim.
 - Syntax highlighting, including the expressions in format strings, such as `println!("{a + b}")`
 - Indentation that is the same as the one of `adelie fmt`
 - `:AdelieFmt`, which formats the buffer with `adelie fmt`
+- The settings of the language server, which shows the errors while you write a program
 
 ## Installation
 
@@ -24,7 +25,7 @@ syntax on
 
 ## Settings
 
-`:AdelieFmt` looks for `adelie` in `PATH`. To use another one, set its path.
+`:AdelieFmt` and the language server look for `adelie` in `PATH`. To use another one, set its path.
 
 ```vim
 let g:adelie_command = '~/Adelie/target/release/adelie'
@@ -37,6 +38,20 @@ autocmd BufWritePre *.ad AdelieFmt
 ```
 
 If a file cannot be formatted, for example because a bracket is not closed, the errors are shown, and it is saved as it is.
+
+## Language server
+
+In Vim, install [vim-lsp](https://github.com/prabirshrestha/vim-lsp) or [lsp](https://github.com/yegappan/lsp). The language server is registered to them automatically. To disable it:
+
+```vim
+let g:adelie_language_server = 0
+```
+
+In Neovim 0.11 or later, no plugin is necessary. Add this line to your `init.lua`.
+
+```lua
+vim.lsp.enable('adelie')
+```
 
 ## Tests
 

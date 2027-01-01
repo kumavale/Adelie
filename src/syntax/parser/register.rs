@@ -17,7 +17,7 @@ use crate::program::traits::StdTrait;
 use crate::program::types::Type;
 use crate::standard::is_std;
 use crate::syntax::item::{Item, ItemKind};
-use crate::syntax::parser::{DerivedClass, Libraries, Link, Parser};
+use crate::syntax::parser::{DerivedClass, Libraries, Link, MainFunction, Parser};
 use std::cell::RefCell;
 use std::collections::BTreeSet;
 use std::rc::Rc;
@@ -289,7 +289,11 @@ impl<'a> Parser<'a> {
         if let Some(main) = program.main() {
             let at = Location::new(&self.errors, self.main_rettype);
             self.check_result(program, &main, at, "`main`");
-        } else if program.tests.is_none() && !(program.is_library && self.allows_library) {
+        } else if match self.main {
+            MainFunction::Required => true,
+            MainFunction::RequiredInProgram => !program.is_library,
+            MainFunction::Optional => false,
+        } {
             let message = format!("`main` function not found in `{}`", self.source.file.path);
             report_error(self.at(0..0), Code::InvalidMain, &message);
             if program.is_library {
