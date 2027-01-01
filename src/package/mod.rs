@@ -16,7 +16,6 @@ pub mod create;
 pub mod edit;
 pub mod fetch;
 pub mod installed;
-mod json;
 pub mod layout;
 pub mod licenses;
 pub mod lock;
@@ -28,7 +27,7 @@ mod toml;
 mod version;
 pub mod workspace;
 
-use crate::package::json::Json;
+use crate::json::Json;
 use std::fs;
 use std::path::{Path, PathBuf};
 

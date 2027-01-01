@@ -12,12 +12,15 @@ use crate::analysis::typing::method::{MethodName, typing_method_as_function, typ
 use crate::analysis::typing::overload::{is_ambiguous, most_derived, report_ambiguity};
 use crate::analysis::typing::value::typing_lang_new;
 use crate::analysis::typing::{typing, typing_into};
-use crate::error::{Code, Location, Result, function_not_found, method_not_found, report_error};
+use crate::error::{
+    Code, Fix, Help, Location, Result, function_not_found, method_not_found, report_error,
+};
 use crate::program::Program;
 use crate::program::argument::Arrangement;
 use crate::program::callee::{Callee, CalleeCell, DELEGATE_METHOD, Variadic};
 use crate::program::class::Class;
 use crate::program::member::all_vec_methods;
+use crate::program::names::Symbol;
 use crate::program::object::{Object, SymbolTable};
 use crate::program::resolve::suggest::NameUse;
 use crate::program::resolve::{Def, NameKind, wrong_arity};
@@ -50,6 +53,35 @@ pub(super) fn typing_args(
     st: &RefCell<SymbolTable>,
     p: &Program,
     name: &str,
+    candidates: Vec<Callee>,
+    args: Args,
+    expect: Option<&RRType>,
+) -> Result<Callee> {
+    let names = args.names.iter();
+    let names = names.map(|name| (name.name.clone(), name.token.to_vec()));
+    let names = names.collect::<Vec<_>>();
+    p.note_candidates(token, &candidates);
+    let callee = choose_callee(token, st, p, name, candidates, args, expect)?;
+    for (name, token) in &names {
+        let mut decls = callee.decls.iter();
+        let index = decls.position(|decl| decl.name.as_ref() == Some(name));
+        p.note(token, name, || match callee.function {
+            Some(function) => Symbol::Param(function, name.clone()),
+            None => {
+                let ty = index.and_then(|index| callee.params.get(index));
+                let ty = ty.cloned().unwrap_or_else(|| RRType::new(Type::Unknown));
+                Symbol::Object(Object::new_param(name.clone(), 0, ty, false))
+            }
+        });
+    }
+    Ok(callee)
+}
+
+fn choose_callee(
+    token: &[Token],
+    st: &RefCell<SymbolTable>,
+    p: &Program,
+    name: &str,
     mut candidates: Vec<Callee>,
     args: Args,
     expect: Option<&RRType>,
@@ -63,6 +95,8 @@ pub(super) fn typing_args(
         })
         .collect::<Vec<_>>();
     candidates.extend(expanded);
+    // 引数に誤りがあっても、戻り値の型は分かることが多い
+    let fallback = candidates.first().filter(|_| p.is_tolerant).cloned();
     let only = match &candidates[..] {
         [only] => Some((only, None)),
         // Adelieの関数は、`Vec`を渡しているのかを、引数の型で決める
@@ -79,7 +113,7 @@ pub(super) fn typing_args(
                     for arg in args.values {
                         let _ = typing(arg, st, p, Access::Value);
                     }
-                    return Err(());
+                    return fallback.ok_or(());
                 }
             }
         }
@@ -119,7 +153,13 @@ pub(super) fn typing_args(
                 infer_assoc_types(p, only);
                 ty
             } else {
-                typing(arg, st, p, Access::Value)?
+                match typing(arg, st, p, Access::Value) {
+                    Ok(ty) => ty,
+                    Err(()) => {
+                        p.note_fitting(token, || find_fitting(p, &candidates, &arguments));
+                        return Err(());
+                    }
+                }
             },
         );
     }
@@ -168,12 +208,13 @@ pub(super) fn typing_args(
     };
     let mut available = available.into_iter().map(|(_, candidate)| candidate);
     let Some(mut callee) = available.next() else {
+        p.note_fitting(token, || find_fitting(p, &candidates, &arguments));
         report_overload(token, p, name, candidates, &arguments, &args.names);
-        return Err(());
+        return fallback.ok_or(());
     };
     if let Some(other) = available.find(|other| is_ambiguous(p, &callee, other, &arguments)) {
         report_ambiguity(p.at(token), name, &callee, &other);
-        return Err(());
+        return fallback.ok_or(());
     }
     for (i, argument) in arguments.iter().enumerate() {
         let param = callee.param(i).unwrap();
@@ -324,6 +365,19 @@ fn conversion_cost(p: &Program, callee: &Callee, arguments: &[RRType]) -> Option
     } else {
         cost
     })
+}
+
+/// 型の分かる引数だけを書いた場合に、後ろの引数を加えると呼び出せる関数
+fn find_fitting(p: &Program, candidates: &[Callee], arguments: &[RRType]) -> Option<Callee> {
+    let unknown = arguments.iter().position(|ty| ty.is_type(&Type::Unknown));
+    let arguments = &arguments[..unknown.unwrap_or(arguments.len())];
+    let costs = candidates.iter().filter_map(|candidate| {
+        let callee = infer_type_args(p, candidate, arguments)?;
+        Some((conversion_cost(p, &callee, arguments)?, candidate))
+    });
+    costs
+        .min_by_key(|(cost, _)| *cost)
+        .map(|(_, candidate)| candidate.clone())
 }
 
 /// ジェネリックな関数の、省略した型引数を、引数の型から決める。決められないものは`Type::Unknown`のままになる。
@@ -551,6 +605,9 @@ pub(super) fn typing_call(
                 &format!("`{name}` is a constant, not a function"),
             );
             at.help(&format!("remove the parentheses: `{name}`"));
+            if path.base.is_none() && path.generics.is_empty() {
+                at.fix(Fix::Replace(path.segments.join("::")));
+            }
             return Err(());
         }
         Ok(def) => {
@@ -580,14 +637,17 @@ pub(super) fn typing_call(
             let e = e.with_help(p.explain_value(path, NameUse::Call));
             e.report(p.at(token), not_found, || {
                 suggest_constructor(p, path, args.values.len())
+                    .map(Help::from)
                     .or_else(|| p.suggest_name(path, NameUse::Call))
                     .or_else(|| p.suggest_name(path, NameUse::Type))
             });
             if let [name] = &path.segments[..]
                 && Builtin::from_name(name).is_some()
             {
-                p.at(token)
-                    .help(&format!("use `!` to call the macro: `{name}!(..)`"));
+                p.at(token).suggest(Help::new(
+                    format!("use `!` to call the macro: `{name}!(..)`"),
+                    Fix::rename(name, format!("{name}!")),
+                ));
             }
             if let Ok(Def::Class(cl)) = ty
                 && let Some(help) = how_to_create(p, &path.segments.join("::"), &cl.borrow())
@@ -638,6 +698,8 @@ pub(super) fn typing_call_value(
     if let Some(path) = path
         && p.resolve(&path, NameKind::Value).is_ok()
     {
+        // 変数ではなく、同じ名前の関数を指す
+        p.note(token, path.name(), || Symbol::Call(Rc::clone(callee)));
         return typing_call(token, st, p, &path, args, callee, None);
     }
     check_known(p.at(token), &ty.get_type())?;

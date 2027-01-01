@@ -1,6 +1,6 @@
 //! `if`と`while`の条件
 
-use crate::error::{Code, report_error};
+use crate::error::{Code, Fix, Help, report_error};
 use crate::program::object::Object;
 use crate::program::types::{RRType, Type};
 use crate::syntax::ast::{Node, ShortCircuitOpKind};
@@ -48,7 +48,8 @@ impl<'a> Parser<'a> {
             &format!("expected `{{`, found `{operator}`"),
         );
         if is_assign {
-            at.help("write `==` to compare the values");
+            let fix = Fix::Replace("==".to_string());
+            at.suggest(Help::new("write `==` to compare the values", fix));
         }
         self.skip_to_block();
     }

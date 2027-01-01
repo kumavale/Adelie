@@ -91,6 +91,7 @@ impl<'a> Parser<'a> {
         let type_params = std::mem::take(&mut self.type_params);
         self.outer_names
             .extend(type_params.iter().map(|param| param.name.clone()));
+        let type_param_count = self.type_param_places.len();
         let functions = std::mem::take(&mut self.functions);
         let loops = std::mem::take(&mut self.loops);
         let item_blocks = std::mem::take(&mut self.item_blocks);
@@ -99,6 +100,7 @@ impl<'a> Parser<'a> {
         self.loops = loops;
         self.functions = functions;
         self.type_params = type_params;
+        self.type_param_places.truncate(type_param_count);
         self.assoc_types = assoc_types;
         self.outer_names = outer_names;
         result

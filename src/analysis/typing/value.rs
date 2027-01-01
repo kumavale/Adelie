@@ -223,7 +223,7 @@ pub(super) fn typing_variable(
     obj: &RefCell<Object>,
 ) -> Result<RRType> {
     // クロージャが参照する変数は、シンボルテーブルにはない
-    if obj.borrow().cell.is_none() && !st.borrow().contains(&obj.borrow().name) {
+    if obj.borrow().cell.is_none() && !st.borrow().contains(&obj.borrow().name) && !p.is_tolerant {
         value_not_found(p.at(token), &obj.borrow().name);
         return Err(());
     }
@@ -296,8 +296,9 @@ pub(super) fn typing_path(
                 || {
                     // `x = 3;`で変数を宣言する言語もある
                     let is_undeclared = usage == NameUse::Target && path.segments.len() == 1;
-                    let declaration =
-                        || format!("to declare a variable, write `let {} = ..`", path.name());
+                    let declaration = || {
+                        format!("to declare a variable, write `let {} = ..`", path.name()).into()
+                    };
                     p.suggest_name(path, usage)
                         .or_else(|| is_undeclared.then(declaration))
                 },
@@ -334,7 +335,14 @@ pub(super) fn typing_path(
                 wrong_arity(path.name(), &[0], generics.len()).report(at);
                 return Err(());
             }
-            let constant = p.constant(&func).ok_or(())?;
+            let Some(constant) = p.constant(&func) else {
+                // 誤りがあると、定数の値は計算しない
+                return if p.is_tolerant {
+                    Ok(func.rettype.clone())
+                } else {
+                    Err(())
+                };
+            };
             let ty = RRType::new(constant.ty.clone());
             (PathValue::Constant(constant), ty)
         }

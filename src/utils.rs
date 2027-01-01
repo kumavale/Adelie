@@ -1,11 +1,18 @@
 use std::cmp::Reverse;
 
 /// `names`のうち、`written`を打ち間違えたと思われるもの。似ている順番に並べる。
-/// 余分な文字を書くよりも、書き忘れることの方が多いので、長い名前を優先する
+/// 同じくらい似ている場合は、最初の文字が大文字か小文字かが同じものを優先する。
+/// 余分な文字を書くよりも、書き忘れることの方が多いので、次に長い名前を優先する
 pub fn similar<'n>(written: &str, names: impl IntoIterator<Item = &'n String>) -> Vec<&'n String> {
+    let is_upper = |name: &str| name.starts_with(char::is_uppercase);
+    let rank = |name: &'n String| {
+        let has_other_case = is_upper(name) != is_upper(written);
+        let distance = distance(written, name)?;
+        Some((distance, has_other_case, Reverse(name.len()), name))
+    };
     let mut found = (names.into_iter())
         .filter(|name| *name != written)
-        .filter_map(|name| Some((distance(written, name)?, Reverse(name.len()), name)))
+        .filter_map(rank)
         .collect::<Vec<_>>();
     found.sort();
     found.into_iter().map(|(.., name)| name).collect()
@@ -71,6 +78,7 @@ mod tests {
         check("lenn", &["len"], &["len"]);
         check("Buttom", &["Button"], &["Button"]);
         check("OK", &["ok"], &["ok"]);
+        check("nane", &["None", "name"], &["name", "None"]);
         // 短い名前と、違う部分が多い名前
         check("ab", &["ac", "b"], &[]);
         check("red", &["blue", "rod", "road"], &["rod"]);

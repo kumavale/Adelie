@@ -23,7 +23,7 @@ mod pattern;
 mod reference;
 pub mod size;
 mod stack;
-mod trait_item;
+pub mod trait_item;
 mod try_op;
 pub mod unit;
 mod variable;
@@ -99,7 +99,7 @@ pub fn gen_il(node: Node, p: &Program, access: Access) -> Result<RRType> {
             gen_il_let_pattern(token, p, kind, *pattern, &ty.get_type(), *init, els)
         }
         NodeKind::Call { args, callee, .. } => {
-            gen_il_call(token, p, callee.take().unwrap(), args.values)
+            gen_il_call(token, p, p.use_callee(&callee).unwrap(), args.values)
         }
         NodeKind::Method {
             expr,
@@ -113,12 +113,12 @@ pub fn gen_il(node: Node, p: &Program, access: Access) -> Result<RRType> {
             p,
             expr.into_dereferenced(&derefs),
             &ident,
-            callee.take(),
+            p.use_callee(&callee),
             args.values,
         ),
         NodeKind::CallValue {
             expr, args, callee, ..
-        } => match callee.take().unwrap() {
+        } => match p.use_callee(&callee).unwrap() {
             callee if callee.is_delegate() => {
                 gen_il_method(token, p, *expr, DELEGATE_METHOD, Some(callee), args.values)
             }

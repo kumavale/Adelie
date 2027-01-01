@@ -3,7 +3,7 @@
 //! 同じプログラムを、ページに書いたEBNFと、コンパイラの両方で調べて、どちらか片方だけが受け付けた場合に失敗する。
 //! 構文を変えた時に、このテストが失敗したら、ページも直す
 
-mod corpus;
+pub mod corpus;
 mod ebnf;
 mod generator;
 mod matcher;

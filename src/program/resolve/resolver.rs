@@ -5,6 +5,7 @@ use crate::program::Program;
 use crate::program::alias::{MAX_ALIAS_DEPTH, TOO_DEEP_MESSAGE, TypeAlias};
 use crate::program::class::LangType;
 use crate::program::krate::{LibraryName, crate_root};
+use crate::program::names::is_cursor;
 use crate::program::namespace::{
     FOREIGN_MODULE, Import, Module, NameSpace, Visibility, enclosing_module, foreign_namespace,
     is_block,
@@ -514,11 +515,11 @@ impl<'p, 'a> Resolver<'p, 'a> {
         kind: NameKind,
     ) -> Result<Found<'a>> {
         let module = module.borrow();
-        for import in module
-            .imports
-            .iter()
-            .filter(|import| import.name.as_deref() == Some(name))
-        {
+        // 先頭の名前を書いている途中の`use`は、まだ何も取り込まない
+        let is_named = |import: &&Import| {
+            import.name.as_deref() == Some(name) && !is_cursor(&import.path.segments[0])
+        };
+        for import in module.imports.iter().filter(is_named) {
             match self.resolve_import(import, kind) {
                 Ok(found) => return Ok(found.imported(import)),
                 Err(Cause::Cyclic) => return Err(Cause::Cyclic),

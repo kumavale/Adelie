@@ -1,17 +1,20 @@
 //! トレイトの宣言と、`impl`
 
-use crate::error::{Code, Location, duplicate_name, expected_token, report_error};
+use crate::error::{Code, Location, Place, duplicate_name, expected_token, report_error};
 use crate::program::assoc::{AssocItem, assoc_name, is_assoc_name};
 use crate::program::class::{Impl, ImplKind};
+use crate::program::names::{Context, Symbol};
 use crate::program::namespace::Visibility;
 use crate::program::object::FindSymbol;
 use crate::program::resolve::named_type::NamedType;
+use crate::program::resolve::suggest::NameUse;
 use crate::program::traits::{Bound, TraitDef, TraitImpl, TraitParam};
 use crate::program::types::{RRType, Type, TypeParam};
 use crate::standard::is_std;
 use crate::syntax::ast::Path;
 use crate::syntax::keyword::Keyword;
 use crate::syntax::parser::Parser;
+use crate::syntax::repair::is_item_start;
 use crate::syntax::token::{Delimiter, Token, TokenKind};
 use std::collections::HashSet;
 use std::rc::Rc;
@@ -28,6 +31,7 @@ fn is_for_all(args: &[RRType]) -> bool {
 impl<'a> Parser<'a> {
     /// トレイトの宣言
     pub(super) fn parse_item_trait(&mut self) -> TraitDef<'a> {
+        let name_idx = self.idx;
         let name = self.expect_ident();
         let mut tr = TraitDef {
             name,
@@ -38,6 +42,7 @@ impl<'a> Parser<'a> {
             assoc: vec![],
             inherited: vec![],
             functions: vec![],
+            declared_at: Place::of(&self.tokens[name_idx..=name_idx]),
         };
         // 宣言の中の関数は、`Self: Show`を満たす型引数`Self`を受け取る関数になる
         let param = TypeParam {
@@ -147,6 +152,7 @@ impl<'a> Parser<'a> {
                 index: self.type_params.len(),
                 is_method: true,
             });
+            self.note_type_param(at);
             params.push(TraitParam { name, default });
             if !self.eat(TokenKind::Comma) && !self.check(TokenKind::Gt) {
                 expected_token(self.here(), TokenKind::Gt);
@@ -262,6 +268,11 @@ impl<'a> Parser<'a> {
                 continue;
             }
             if !self.is_member() {
+                self.note_context(self.idx, |_| Context::Item { is_member: true });
+                // 誤りがある場合は、その後ろの関数なども読む
+                if self.is_tolerant && self.skip_to(is_item_start) {
+                    continue;
+                }
                 break;
             }
             if self.is_assoc_item() {
@@ -394,6 +405,9 @@ impl<'a> Parser<'a> {
         self.bump();
         let name = self.expect_ident();
         let token = &self.tokens[begin..self.idx];
+        if let Some(place) = Place::of(&token[token.len() - 1..]) {
+            self.note(self.idx - 1, || Symbol::AssocItem(place));
+        }
         let at = Location::new(&self.errors, token);
         let kind = self.current_impl.as_ref().unwrap().kind;
         let ty = match kind {
@@ -601,7 +615,7 @@ impl<'a> Parser<'a> {
             });
             path = self.path(vec![name]);
         } else {
-            let mut ty_path = self.parse_path();
+            let mut ty_path = self.parse_path(NameUse::TypeOrTrait);
             let args = self.parse_type_arguments().unwrap_or_default();
             let token = &self.tokens[begin..self.idx.max(begin + 1)];
             is_extension = !is_for_all(&args);

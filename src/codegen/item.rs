@@ -29,7 +29,7 @@ use crate::codegen::trait_item::{gen_trait, gen_trait_functions, gen_trait_impl,
 use crate::codegen::unit::push_il_unit;
 use crate::dotnet::assembly::{Framework, WINDOWS_DESKTOP, assembly_name};
 use crate::dotnet::{Dependencies, GUI_ASSEMBLIES, LinkedFile, default_frameworks};
-use crate::error::{Code, Result, mismatched_types, report_error};
+use crate::error::{Code, Fix, Result, mismatched_types, report_error};
 use crate::program::callee::Callee;
 use crate::program::class::{Class, EnumDef, VARIANT_TAG, slot_name};
 use crate::program::drops::NeedsDrop;
@@ -653,6 +653,7 @@ pub(super) fn gen_function(program: &Program, func: &Function, name: String) -> 
                         suggest_rettype(&actual)
                     )
                 });
+                at.fix(Fix::Append(";".to_string()));
             }
         }
         if is_discarded {
@@ -825,7 +826,7 @@ fn check_captures(p: &Program) {
             ),
         );
         if let Some(help) = p.suggest_impl(&ty, &StdTrait::Send.ty()) {
-            at.help(&help);
+            at.suggest(help);
         }
     }
 }

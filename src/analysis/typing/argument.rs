@@ -1,11 +1,14 @@
 //! 引数の名前と、省略した引数
 
 use crate::analysis::typing::declare_temporary;
-use crate::error::{ArgCount, Code, Location, Result, list, report_error, wrong_arg_count};
+use crate::error::{
+    ArgCount, Code, Fix, Help, Location, Result, list, report_error, wrong_arg_count,
+};
 use crate::program::Program;
 use crate::program::argument::ArrangeError;
 use crate::program::callee::{Callee, DELEGATE_METHOD, Variadic};
 use crate::program::object::SymbolTable;
+use crate::program::resolve::suggest::similar_name;
 use crate::syntax::ast::{Args, FieldName};
 use crate::syntax::token::Token;
 use crate::utils::similar;
@@ -116,7 +119,8 @@ pub(super) fn report_names(p: &Program, name: &str, args: &Args) {
             Code::WrongNamedArgs,
             &format!("the arguments of {callee} cannot have names"),
         );
-        at.help(&format!("remove `{}:`", written.name));
+        let message = format!("remove `{}:`", written.name);
+        at.suggest(Help::new(message, Fix::Replace(String::new())));
     }
 }
 
@@ -141,9 +145,12 @@ pub(super) fn report_unknown_name(
         }
     }
     if let Some(similar) = similar(&written.name, names.iter().copied()).first() {
-        at.help(&format!("there is a similar name: `{similar}`"));
+        at.suggest(similar_name(&written.name, similar));
     } else if let [name] = &names[..] {
-        at.help(&format!("the name of its parameter is `{name}`"));
+        at.suggest(Help::new(
+            format!("the name of its parameter is `{name}`"),
+            Fix::rename(&written.name, *name),
+        ));
     } else if !names.is_empty() {
         at.help(&format!(
             "the names of its parameters are {}",

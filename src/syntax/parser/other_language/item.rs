@@ -1,7 +1,8 @@
 //! 他の言語の項目と、その中のフィールドや関数
 
-use super::type_name;
-use crate::error::{expected, expected_comma_or};
+use super::{replace, type_name};
+use crate::error::{Fix, Help, expected, expected_comma_or};
+use crate::program::names::Context;
 use crate::syntax::keyword::Keyword;
 use crate::syntax::parser::Parser;
 use crate::syntax::token::{Delimiter, TokenKind};
@@ -109,6 +110,10 @@ impl Parser<'_> {
         if word == "static" && !is_item {
             self.report_static_variable();
         } else {
+            let help = match help.starts_with("remove") {
+                true => Help::new(*help, Fix::Replace(String::new())),
+                false => replace(help),
+            };
             Self::report_other(self.here(), &format!("there is no `{word}` modifier"), help);
         }
         self.bump();
@@ -130,6 +135,7 @@ impl Parser<'_> {
 
     /// 項目ではないものを報告する。読み飛ばさない
     pub(in crate::syntax::parser) fn report_not_item(&mut self) {
+        self.note_context(self.idx, |_| Context::Item { is_member: false });
         if self.report_other_item() || self.eat_other_modifier() {
             return;
         }
@@ -178,7 +184,7 @@ impl Parser<'_> {
                 Self::report_other(
                     self.here(),
                     "a function is declared with `fn`, and its return type is written after the parameters",
-                    &format!("write `fn {name}(..) {rettype}{{ .. }}`"),
+                    format!("write `fn {name}(..) {rettype}{{ .. }}`"),
                 );
                 return true;
             }
@@ -194,6 +200,10 @@ impl Parser<'_> {
         let has_name = self.is_operand(self.idx + 1);
         if has_name {
             let message = format!("`{word}` is not used to {purpose}");
+            let help = match help.contains("..") {
+                true => help.into(),
+                false => replace(help),
+            };
             Self::report_other(self.here(), &message, help);
         }
         has_name
@@ -213,7 +223,7 @@ impl Parser<'_> {
         Self::report_other(
             self.here(),
             "`#` is not used to write a comment",
-            "write `//` before a comment",
+            replace("write `//` before a comment"),
         );
         let line = self.tokens[self.idx].line;
         while !self.is_eof() && self.tokens[self.idx].line == line {
@@ -301,6 +311,9 @@ impl Parser<'_> {
             "the return type of a function is written after `->`",
             "write `->` before the return type",
         );
+        if len == 1 {
+            self.here().fix(Fix::Replace(" ->".to_string()));
+        }
         self.idx += len;
         true
     }

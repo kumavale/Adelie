@@ -262,36 +262,35 @@ pub(super) fn push_il_erased(
 ) -> Result<()> {
     let of_trait = of.of_trait();
     let dyn_ty = Type::Dyn(Rc::clone(&of));
-    let found =
-        match p.find_witness(&content, &of_trait) {
-            Ok(found) => found,
-            // 値を書き忘れた場合
-            Err(_) if content == Type::Unit => {
-                check_type(at, expect, actual);
+    let found = match p.find_witness(&content, &of_trait) {
+        Ok(found) => found,
+        // 値を書き忘れた場合
+        Err(_) if content == Type::Unit => {
+            check_type(at, expect, actual);
+            return Err(());
+        }
+        Err(causes) => {
+            let shown = p.shown_trait(&content, &of_trait);
+            report_error(
+                at,
+                Code::TraitNotImplemented,
+                &format!("the trait `{shown}` is not implemented for `{content}`"),
+            );
+            if let Type::Box(boxed) = &content
+                && p.find_witness(&boxed.get_type(), &of_trait).is_ok()
+            {
+                at.help(&format!(
+                    "`{dyn_ty}` does not need a `Box`. Use the value itself"
+                ));
                 return Err(());
             }
-            Err(causes) => {
-                let shown = p.shown_trait(&content, &of_trait);
-                report_error(
-                    at,
-                    Code::TraitNotImplemented,
-                    &format!("the trait `{shown}` is not implemented for `{content}`"),
-                );
-                if let Type::Box(boxed) = &content
-                    && p.find_witness(&boxed.get_type(), &of_trait).is_ok()
-                {
-                    at.help(&format!(
-                        "`{dyn_ty}` does not need a `Box`. Use the value itself"
-                    ));
-                    return Err(());
-                }
-                let help = p.suggest_cause(&causes);
-                at.help(&help.unwrap_or_else(|| {
-                    format!("it is required to convert the value into `{dyn_ty}`")
-                }));
-                return Err(());
-            }
-        };
+            let help = p.suggest_cause(&causes);
+            at.suggest(help.unwrap_or_else(|| {
+                format!("it is required to convert the value into `{dyn_ty}`").into()
+            }));
+            return Err(());
+        }
+    };
     for ((name, expect), actual) in of.assoc_types().zip(&found.assoc) {
         let (expect, actual) = (expect.get_type(), actual.get_type());
         if !is_same_type(&expect, &actual) {
@@ -320,7 +319,7 @@ pub(super) fn push_il_erased(
             ),
         );
         if let Some(help) = p.suggest_cause(&causes) {
-            at.help(&help);
+            at.suggest(help);
         }
         return Err(());
     }

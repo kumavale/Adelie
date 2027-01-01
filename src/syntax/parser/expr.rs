@@ -1,9 +1,13 @@
 //! 式
 
 use crate::embed::Text;
-use crate::error::{Code, Location, expected, expected_comma_or, expected_token, report_error};
+use crate::error::{
+    Code, Fix, Help, Location, expected, expected_comma_or, expected_token, report_error,
+};
 use crate::program::assoc::assoc_name;
 use crate::program::class::ImplKind;
+use crate::program::names::{Context, Symbol};
+use crate::program::resolve::suggest::NameUse;
 use crate::program::types::{Float, Numeric, RRType, RefKind, Type};
 use crate::snippet::{macro_args, position, source_text};
 use crate::syntax::ast::{
@@ -20,6 +24,7 @@ use crate::syntax::builder::{
 };
 use crate::syntax::keyword::Keyword;
 use crate::syntax::parser::Parser;
+use crate::syntax::parser::names::CallSite;
 use crate::syntax::token::{Delimiter, LiteralKind, Primitive, TokenKind};
 use crate::utils::similar;
 use std::rc::Rc;
@@ -289,7 +294,12 @@ impl<'a> Parser<'a> {
                     self.expect(TokenKind::OpenDelim(Delimiter::Parenthesis));
                 }
                 if generics.is_some() || self.eat(TokenKind::OpenDelim(Delimiter::Parenthesis)) {
-                    let args = self.parse_args();
+                    let args = self.parse_args(&CallSite {
+                        begin: name_idx,
+                        name: Some(name_idx),
+                        open: self.idx - 1,
+                        is_method: true,
+                    });
                     new_method_call_node(
                         node,
                         ident,
@@ -304,7 +314,13 @@ impl<'a> Parser<'a> {
             } else if self.eat(TokenKind::OpenDelim(Delimiter::Bracket)) {
                 self.with_struct_expr(true, |this| this.parse_index(node, begin))
             } else if self.eat(TokenKind::OpenDelim(Delimiter::Parenthesis)) {
-                let args = self.parse_args();
+                let is_variable = matches!(node.kind, NodeKind::Variable { .. });
+                let args = self.parse_args(&CallSite {
+                    begin: term,
+                    name: is_variable.then_some(term),
+                    open: self.idx - 1,
+                    is_method: false,
+                });
                 let path = match &node.kind {
                     NodeKind::Variable { obj } => Some(self.path(vec![obj.borrow().name.clone()])),
                     _ => None,
@@ -372,11 +388,25 @@ impl<'a> Parser<'a> {
     }
 
     /// 開き括弧より後ろの、`,`で区切られた引数の並び
-    fn parse_args(&mut self) -> Args<'a> {
+    fn parse_args(&mut self, site: &CallSite) -> Args<'a> {
+        let mut commas = vec![];
+        let args = self.parse_arg_list(&mut commas);
+        self.note_args(site, &args, &commas);
+        args
+    }
+
+    /// `commas`には、引数を区切る`,`の位置を入れる
+    fn parse_arg_list(&mut self, commas: &mut Vec<usize>) -> Args<'a> {
         let delim = Delimiter::Parenthesis;
         self.with_struct_expr(true, |this| {
             let mut args = Args::default();
             while !this.eat_close(delim) {
+                // `f(, 2)`の、まだ書いていない引数
+                if this.is_tolerant && this.eat(TokenKind::Comma) {
+                    commas.push(this.idx - 1);
+                    args.values.push(new_empty_node());
+                    continue;
+                }
                 let mut name = this.parse_arg_name();
                 let mut value = this.parse_value();
                 if name.is_none() {
@@ -397,7 +427,9 @@ impl<'a> Parser<'a> {
                     args.values.push(value);
                     args.names.extend(name);
                 }
-                if !this.eat(TokenKind::Comma) && !this.check(TokenKind::CloseDelim(delim)) {
+                if this.eat(TokenKind::Comma) {
+                    commas.push(this.idx - 1);
+                } else if !this.check(TokenKind::CloseDelim(delim)) {
                     expected_comma_or(this.here(), TokenKind::CloseDelim(delim));
                     this.close_delimiter(delim);
                     break;
@@ -482,6 +514,11 @@ impl<'a> Parser<'a> {
                 if this.eat(TokenKind::DotDot) {
                     let base = this.parse_struct_base();
                     return (names, values, base);
+                }
+                if let Some(name) = this.eat_cursor_field() {
+                    names.push(name);
+                    values.push(new_empty_node());
+                    continue;
                 }
                 let Some(name) = this.parse_field_name() else {
                     report_error(
@@ -628,6 +665,7 @@ impl<'a> Parser<'a> {
                 if self.type_params.iter().any(|param| param.name == *name)
                     && self.eat_assoc_segment() =>
             {
+                self.note_type_name(name, begin);
                 let item = self.expect_ident();
                 let base = self.assoc_type(name, &item, begin);
                 self.parse_path_expr(Path {
@@ -640,6 +678,7 @@ impl<'a> Parser<'a> {
                 self.parse_path_expr(self.path(vec![kind.to_string()]))
             }
             TokenKind::Keyword(Keyword::SelfUpper) => {
+                self.note_self_type(begin);
                 match self.self_type().map(|im| (im.kind, im.path.clone())) {
                     // `Self::Item::f(..)`
                     Some((ImplKind::Trait | ImplKind::TraitDef, _)) if self.eat_assoc_segment() => {
@@ -695,7 +734,10 @@ impl<'a> Parser<'a> {
             "todo" | "unimplemented" | "unreachable" => at.help("use `panic!(..)` instead"),
             _ => {
                 if let Some(similar) = similar(name, &names).first() {
-                    at.help(&format!("there is a similar name: `{similar}!`"));
+                    at.suggest(Help::new(
+                        format!("there is a similar name: `{similar}!`"),
+                        Fix::rename(name, *similar),
+                    ));
                 }
             }
         }
@@ -709,7 +751,11 @@ impl<'a> Parser<'a> {
     fn parse_macro_call(&mut self, name: &str) -> Node<'a> {
         let begin = self.idx - 1;
         self.expect(TokenKind::Not);
+        self.note_context(begin, |_| Context::Macro);
         let kind = Builtin::from_name(name);
+        if let Some(kind) = kind {
+            self.note(begin, || Symbol::Macro(kind));
+        }
         if kind.is_none() {
             self.report_unknown_macro(name, begin);
             return new_empty_node();
@@ -721,7 +767,12 @@ impl<'a> Parser<'a> {
         let Args {
             values: args,
             names,
-        } = self.parse_args();
+        } = self.parse_args(&CallSite {
+            begin,
+            name: Some(begin),
+            open: self.idx - 1,
+            is_method: false,
+        });
         if let Some(name) = names.first() {
             let at = Location::new(&self.errors, name.token);
             report_error(
@@ -729,7 +780,8 @@ impl<'a> Parser<'a> {
                 Code::InvalidMacroArgs,
                 "the arguments of a macro cannot have names",
             );
-            at.help(&format!("remove `{}:`", name.name));
+            let message = format!("remove `{}:`", name.name);
+            at.suggest(Help::new(message, Fix::Replace(String::new())));
         }
         let mut stmts = vec![];
         let args = match kind {
@@ -932,7 +984,7 @@ impl<'a> Parser<'a> {
     /// 名前やパスで始まる式。`path`は、既に読んだ部分
     fn parse_path_expr(&mut self, path: Path) -> Node<'a> {
         let begin = self.idx - 1;
-        let mut path = self.parse_path_rest(path, true);
+        let mut path = self.parse_path_rest(path, NameUse::Value);
         let path_end = self.idx;
         if path.base.is_none()
             && path.segments.len() > 1
@@ -950,15 +1002,25 @@ impl<'a> Parser<'a> {
             && let Some(obj) = self.find_variable(name)
         {
             // local variable or parameter
+            self.note_object(&obj, begin);
             new_variable_node(&obj, &self.tokens[begin..self.idx])
         } else if self.eat(TokenKind::OpenDelim(Delimiter::Parenthesis)) {
             // function
-            let args = self.parse_args();
+            let args = self.parse_args(&CallSite {
+                begin,
+                name: self.last_name(begin..path_end),
+                open: path_end,
+                is_method: false,
+            });
             if self.allow_struct_expr && self.is_struct_body(self.idx) {
                 self.bump();
                 return self.parse_struct_expr(path, Some(args), begin, path_end);
             }
-            new_function_call_node(path, args, &self.tokens[begin..self.idx])
+            let node = new_function_call_node(path, args, &self.tokens[begin..self.idx]);
+            if let NodeKind::Call { callee, .. } = &node.kind {
+                self.note_call(callee, begin..path_end);
+            }
+            node
         } else {
             new_path_node(path, &self.tokens[begin..self.idx])
         }
@@ -976,7 +1038,7 @@ impl<'a> Parser<'a> {
         kind(0) == Some(&TokenKind::OpenDelim(Delimiter::Brace))
             && match kind(1) {
                 Some(TokenKind::CloseDelim(Delimiter::Brace) | TokenKind::DotDot) => true,
-                Some(TokenKind::Identifier(_)) => is_name_end(kind(2)),
+                Some(TokenKind::Identifier(_)) => is_name_end(kind(2)) || self.is_cursor(idx + 1),
                 _ => false,
             }
     }

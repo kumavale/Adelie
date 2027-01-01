@@ -1,5 +1,6 @@
 //! モジュールと、見える範囲
 
+use crate::error::Place;
 use crate::program::alias::TypeAlias;
 use crate::program::class::{Class, EnumDef};
 use crate::program::function::Function;
@@ -116,6 +117,8 @@ pub struct NameSpace<'a> {
     pub imports: Vec<Import<'a>>,
     pub is_foreign: bool,
     pub vis: Visibility,
+    /// 中身の始まりか、`mod foo { .. }`の`foo`の場所。.NETの名前空間と、ブロックの場合は`None`
+    pub declared_at: Option<Place>,
 }
 
 impl<'a> NameSpace<'a> {
@@ -139,6 +142,7 @@ impl<'a> NameSpace<'a> {
             imports: vec![],
             is_foreign: false,
             vis: Visibility::PUBLIC,
+            declared_at: None,
         }
     }
 

@@ -1,6 +1,6 @@
 //! 他の言語の文
 
-use super::type_name;
+use super::{replace, type_name};
 use crate::error::expected_token;
 use crate::program::resolve::suggest::other_type;
 use crate::syntax::keyword::Keyword;
@@ -102,7 +102,7 @@ impl Parser<'_> {
                 Self::report_other(
                     self.here(),
                     "the name of a loop starts with `'`",
-                    &format!("write `'{name}: ..`"),
+                    format!("write `'{name}: ..`"),
                 );
                 // ループは、そのまま解析する
                 self.idx += 2;
@@ -151,7 +151,7 @@ impl Parser<'_> {
         Self::report_other(
             self.here(),
             &format!("there is no `{word}`"),
-            "write `else if`",
+            replace("write `else if`"),
         );
         self.bump();
         true

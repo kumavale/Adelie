@@ -16,8 +16,8 @@ use crate::program::resolve::{Def, NameKind};
 use crate::program::traits::StdTrait;
 use crate::program::types::Type;
 use crate::standard::is_std;
-use crate::syntax::item::{Item, ItemKind};
-use crate::syntax::parser::{DerivedClass, Libraries, Link, Parser};
+use crate::syntax::item::{Item, ItemKind, Module};
+use crate::syntax::parser::{DerivedClass, Libraries, Link, MainFunction, Parser};
 use std::cell::RefCell;
 use std::collections::BTreeSet;
 use std::rc::Rc;
@@ -87,7 +87,12 @@ impl<'a> Parser<'a> {
             self.current_mod.pop();
             self.layout = outer_layout;
             self.embedder.leave(outer_embedder);
-            self.register_mod(program, &library.root, Visibility::PUBLIC, items, false);
+            let module = Module {
+                name: library.root.clone(),
+                items,
+                declared_at: Some(source.start()),
+            };
+            self.register_mod(program, module, Visibility::PUBLIC, false);
         }
         // 使わない変数は、ライブラリの作者が直すもの
         self.variables.truncate(variable_count);
@@ -289,7 +294,11 @@ impl<'a> Parser<'a> {
         if let Some(main) = program.main() {
             let at = Location::new(&self.errors, self.main_rettype);
             self.check_result(program, &main, at, "`main`");
-        } else if program.tests.is_none() && !(program.is_library && self.allows_library) {
+        } else if match self.main {
+            MainFunction::Required => true,
+            MainFunction::RequiredInProgram => !program.is_library,
+            MainFunction::Optional => false,
+        } {
             let message = format!("`main` function not found in `{}`", self.source.file.path);
             report_error(self.at(0..0), Code::InvalidMain, &message);
             if program.is_library {
@@ -500,18 +509,23 @@ impl<'a> Parser<'a> {
                 program.aliases.push(alias);
             }
             ItemKind::Impl | ItemKind::Use => (),
-            ItemKind::Mod(name, items) => {
+            ItemKind::Mod(module) => {
                 let is_foreign = ns.is_foreign;
                 // .NETの名前空間は、複数の`extern`に分けて書ける
-                if !is_foreign && ns.find_item(&name, NameKind::Type).is_some() {
-                    report_duplicated(&name);
+                if !is_foreign && ns.find_item(&module.name, NameKind::Type).is_some() {
+                    report_duplicated(&module.name);
                 }
                 drop(ns);
-                self.register_mod(program, &name, item.vis, items, is_foreign);
+                self.register_mod(program, module, item.vis, is_foreign);
             }
             ItemKind::ForeignMod(items) => {
                 drop(ns);
-                self.register_mod(program, FOREIGN_MODULE, Visibility::PUBLIC, items, true);
+                let module = Module {
+                    name: FOREIGN_MODULE.to_string(),
+                    items,
+                    declared_at: None,
+                };
+                self.register_mod(program, module, Visibility::PUBLIC, true);
             }
         }
     }
@@ -519,15 +533,18 @@ impl<'a> Parser<'a> {
     pub(super) fn register_mod(
         &self,
         program: &mut Program<'a>,
-        name: &str,
+        module: Module<'a>,
         vis: Visibility,
-        items: Vec<Item<'a>>,
         is_foreign: bool,
     ) {
-        program.enter_namespace(name);
-        program.current_namespace.borrow_mut().is_foreign = is_foreign;
-        program.current_namespace.borrow_mut().vis = vis;
-        self.register_items(program, items);
+        program.enter_namespace(&module.name);
+        {
+            let mut ns = program.current_namespace.borrow_mut();
+            ns.is_foreign = is_foreign;
+            ns.vis = vis;
+            ns.declared_at = module.declared_at;
+        }
+        self.register_items(program, module.items);
         program.leave_namespace();
     }
 }

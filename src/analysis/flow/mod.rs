@@ -615,6 +615,7 @@ impl<'p, 'a> FlowChecker<'p, 'a> {
             && self.should_report(Check::Assignment)
         {
             assigned_twice(self.p.at(token), &obj.borrow().name);
+            self.p.at(token).fix_declaration(&obj.borrow());
         }
         self.state.vars.insert(id, VarState::INITIALIZED);
     }

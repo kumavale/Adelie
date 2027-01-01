@@ -13,6 +13,7 @@ use crate::error::{
     Code, Location, Result, cannot_dereference, invalid_assignment, no_operator, report_error,
 };
 use crate::program::Program;
+use crate::program::names::Symbol;
 use crate::program::object::SymbolTable;
 use crate::program::resolve::suggest::NameUse;
 use crate::program::traits::StdTrait;
@@ -60,9 +61,11 @@ pub(super) fn typing_assign(
             derefs,
         } => {
             let parent = expr.clone();
-            let parent_ty = typing_receiver(*expr, st, p, &derefs, is_not_container)?.get_type();
+            let parent_ty =
+                typing_receiver(*expr, st, p, &ident, &derefs, is_not_container)?.get_type();
             let parent_ty = parent_ty.auto_deref();
             let field = find_field(p.at(lhs.token), p, &parent_ty, &ident, NameUse::Target)?;
+            p.note(lhs.token, &ident, || Symbol::Object(Rc::clone(&field)));
             let field_ty = field.borrow().ty.clone();
             let rty = typing_into(rhs, st, p, &field_ty)?;
             type_inference_both(p, &field_ty, &rty);

@@ -1,6 +1,7 @@
 //! 他の言語の演算子と式
 
-use super::type_name;
+use super::{replace, type_name};
+use crate::error::{Fix, Help};
 use crate::syntax::ast::Node;
 use crate::syntax::builder::new_empty_node;
 use crate::syntax::keyword::Keyword;
@@ -13,7 +14,7 @@ const MAX_TERNARY: usize = 200;
 impl<'a> Parser<'a> {
     /// 他の言語の演算子を報告する
     #[track_caller]
-    fn report_operator(&self, len: usize, name: &str, help: &str) {
+    fn report_operator(&self, len: usize, name: &str, help: impl Into<Help>) {
         let at = self.at(self.idx..self.idx + len);
         Self::report_other(at, &format!("there is no `{name}` operator"), help);
     }
@@ -21,7 +22,8 @@ impl<'a> Parser<'a> {
     /// 値の後ろの、`x++`か`x--`。`x--1`は、`x - (-1)`と同じなので、エラーにしない
     pub(in crate::syntax::parser) fn eat_postfix_operator(&mut self) -> bool {
         if self.is_pair(&TokenKind::Plus, &TokenKind::Plus) {
-            self.report_operator(2, "++", "write `x += 1`");
+            let fix = Fix::Replace(" += 1".to_string());
+            self.report_operator(2, "++", Help::new("write `x += 1`", fix));
         } else if self.is_pair(&TokenKind::Minus, &TokenKind::Minus)
             && matches!(
                 self.kind_at(self.idx + 2),
@@ -39,7 +41,8 @@ impl<'a> Parser<'a> {
                     | TokenKind::Gt
             )
         {
-            self.report_operator(2, "--", "write `x -= 1`");
+            let fix = Fix::Replace(" -= 1".to_string());
+            self.report_operator(2, "--", Help::new("write `x -= 1`", fix));
         } else {
             return false;
         }
@@ -56,8 +59,8 @@ impl<'a> Parser<'a> {
         let len = match self.token_kind() {
             TokenKind::Identifier(word) if !is_block_end && *next != TokenKind::FatArrow => {
                 match word.as_str() {
-                    "and" => self.report_operator(1, word, "use `&&`"),
-                    "or" => self.report_operator(1, word, "use `||`"),
+                    "and" => self.report_operator(1, word, replace("use `&&`")),
+                    "or" => self.report_operator(1, word, replace("use `||`")),
                     "is" => {
                         self.report_operator(1, word, "use `matches!(x, pattern)`, or `==`");
                         self.skip_operand();
@@ -76,7 +79,7 @@ impl<'a> Parser<'a> {
                 1
             }
             TokenKind::Lt if self.is_pair(&TokenKind::Lt, &TokenKind::Gt) => {
-                self.report_operator(2, "<>", "use `!=`");
+                self.report_operator(2, "<>", replace("use `!=`"));
                 2
             }
             _ => return false,
@@ -132,7 +135,7 @@ impl<'a> Parser<'a> {
         Self::report_other(
             self.at(self.idx - 1..=self.idx),
             &format!("there is no `{operator}=` operator"),
-            &format!("use `{operator}`"),
+            replace(&format!("use `{operator}`")),
         );
         self.bump();
     }
@@ -145,11 +148,12 @@ impl<'a> Parser<'a> {
                 2
             }
             TokenKind::Plus => {
-                self.report_operator(1, "+x", "remove `+`");
+                let fix = Fix::Replace(String::new());
+                self.report_operator(1, "+x", Help::new("remove `+`", fix));
                 1
             }
             TokenKind::Identifier(word) if word == "not" && self.is_operand(self.idx + 1) => {
-                self.report_operator(1, "not", "use `!`");
+                self.report_operator(1, "not", replace("use `!`"));
                 1
             }
             _ => return false,
@@ -278,7 +282,7 @@ impl<'a> Parser<'a> {
         Self::report_other(
             self.at(self.idx..=arrow),
             &format!("a closure is not written with `{}`", self.kind_at(arrow)),
-            &format!("write `|{params}| ..`"),
+            format!("write `|{params}| ..`"),
         );
         self.idx = arrow + 1;
         true
@@ -302,7 +306,7 @@ impl<'a> Parser<'a> {
         Self::report_other(
             self.at(self.idx - 1..=close),
             "the type to convert a value to is written after the value",
-            &format!("write `x as {ty}`"),
+            format!("write `x as {ty}`"),
         );
         self.idx = close + 1;
         true

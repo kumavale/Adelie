@@ -54,7 +54,7 @@ fn let_else() {
     check_main(
         "let Some(x) = a(); x;",
         &[
-            "the pattern of `let` must match all of the values, but `Option::None` is not covered",
+            "the pattern of `let` must match all of the values, but `None` is not covered",
             "help: write what to do with the other values after `else`: `let .. = .. else { return };`",
         ],
     );

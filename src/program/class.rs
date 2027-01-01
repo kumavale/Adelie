@@ -1,5 +1,6 @@
 //! 構造体と`enum`
 
+use crate::error::Place;
 use crate::program::assoc::{AssocItem, AssocType};
 use crate::program::dll::Dll;
 use crate::program::function::Function;
@@ -90,6 +91,15 @@ impl LangType {
         }
     }
 
+    /// `ty`が返した型の、元の`LangType`。`Shared`は、中の型と区別できないので含まない
+    pub fn of(ty: &Type) -> Option<Self> {
+        match ty {
+            Type::Box(_) => Some(LangType::Box),
+            Type::Vec(_) => Some(LangType::Vec),
+            _ => None,
+        }
+    }
+
     /// 値を作る関数の名前
     pub fn functions(self) -> &'static [&'static str] {
         match self {
@@ -134,6 +144,8 @@ pub struct Class<'a> {
     pub nested_class: Vec<Class<'a>>,
     pub vis: Visibility,
     pub lang: Option<LangType>,
+    /// 宣言に書いた名前の場所。.NETのものは`None`
+    pub declared_at: Option<Place>,
 }
 
 impl<'a> Class<'a> {
@@ -152,6 +164,7 @@ impl<'a> Class<'a> {
             nested_class: vec![],
             vis: Visibility::PUBLIC,
             lang: None,
+            declared_at: None,
         }
     }
 
@@ -325,6 +338,8 @@ pub struct EnumDef {
     /// `#[default]`を付けた値の名前
     pub default: Option<String>,
     pub vis: Visibility,
+    /// 宣言に書いた名前の場所。.NETのものは`None`
+    pub declared_at: Option<Place>,
 }
 
 impl EnumDef {
@@ -336,6 +351,7 @@ impl EnumDef {
             fields: vec![],
             default: None,
             vis: Visibility::PUBLIC,
+            declared_at: None,
         }
     }
 

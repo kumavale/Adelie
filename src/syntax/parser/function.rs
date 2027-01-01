@@ -149,6 +149,7 @@ impl<'a> Parser<'a> {
         } else {
             new_empty_node()
         };
+        self.note_function(token, generics_idx);
         self.type_params.truncate(outer_type_params);
         self.current_fn_mut().assoc_types =
             std::mem::replace(&mut self.assoc_types, outer_assoc_types);
@@ -214,6 +215,7 @@ impl<'a> Parser<'a> {
         }
         // (&self) -> (self: &Self)
         self.current_fn_mut().is_static = false;
+        let name_idx = self.idx - 1;
         let self_ty = if let Some(im) = &self.current_impl {
             im.self_ty.clone()
         } else {
@@ -247,6 +249,7 @@ impl<'a> Parser<'a> {
         };
         let param = Object::new_param("self".to_string(), 0, ty, is_mutable);
         param.borrow_mut().is_address = kind.is_some();
+        self.note_declaration(&param, name_idx);
         Some(param)
     }
 
@@ -282,7 +285,8 @@ impl<'a> Parser<'a> {
         if self.is_param_name(params, &ident) {
             duplicate_name(self.prev(), &ident);
         }
-        self.check_variable_name(&ident, &self.tokens[self.idx - 1..self.idx]);
+        let name_idx = self.idx - 1;
+        self.check_variable_name(&ident, &self.tokens[name_idx..self.idx]);
         let ty = if self.check(TokenKind::Colon)
             && self.tokens[self.idx + 1].kind == TokenKind::DotDotDot
         {
@@ -292,6 +296,7 @@ impl<'a> Parser<'a> {
         };
         let param = Object::new_param(ident, offset, ty, is_mutable);
         param.borrow_mut().is_caller_location = is_caller_location;
+        self.note_declaration(&param, name_idx);
         Some(param)
     }
 

@@ -2,7 +2,7 @@
 
 use crate::analysis::typing::field::{check_missing_patterns, find_fields, find_variant};
 use crate::analysis::typing::infer::{check_known, type_inference_both};
-use crate::analysis::typing::{declare_matched, declare_temporary, typing, typing_into};
+use crate::analysis::typing::{declare_matched, declare_temporary, recover, typing, typing_into};
 use crate::error::{Code, Location, Result, mismatched_without_conversion, report_error};
 use crate::program::class::{Class, ClassKind};
 use crate::program::member::list_items;
@@ -97,7 +97,7 @@ pub(super) fn typing_let_pattern(
         type_inference_both(p, ty, &init_ty);
     }
     declare_matched(st, p.next_temporary(), ty, is_address);
-    typing_pattern(p, st, pattern, ty, None)?;
+    recover(p, typing_pattern(p, st, pattern, ty, None))?;
     if let Some(els) = els {
         typing(*els, st, p, Access::Value)?;
     }

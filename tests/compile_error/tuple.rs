@@ -215,7 +215,7 @@ fn let_patterns() {
     check_main(
         "let \nSome(x) = Some(1);",
         &[
-            "the pattern of `let` must match all of the values, but `Option::None` is not covered",
+            "the pattern of `let` must match all of the values, but `None` is not covered",
             "test.ad:2:1\n",
             "write what to do with the other values after `else`",
             one,
@@ -254,7 +254,7 @@ fn param_patterns() {
         &[
             "the pattern of a parameter must match all of the values, but `(false, _)` is not",
             "test.ad:2:1\n",
-            "but `Option::None` is not covered",
+            "but `None` is not covered",
             "test.ad:3:1\n",
             "due to 2 previous errors",
         ],

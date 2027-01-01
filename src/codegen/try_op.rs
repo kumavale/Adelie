@@ -9,7 +9,7 @@ use crate::codegen::gen_il;
 use crate::codegen::inst::Inst;
 use crate::codegen::pattern::push_il_variant_tag;
 use crate::codegen::unit::push_il_drop_unit;
-use crate::error::{Code, Result, report_error};
+use crate::error::{Code, Help, Result, report_error};
 use crate::program::Program;
 use crate::program::callee::Callee;
 use crate::program::traits::StdTrait;
@@ -49,7 +49,7 @@ pub fn gen_il_try(
                 ),
             );
             p.at(question(token))
-                .help(&suggest_conversion(p, &expect, &actual));
+                .suggest(suggest_conversion(p, &expect, &actual));
             return Err(());
         }
     }
@@ -85,11 +85,13 @@ pub fn gen_il_try(
 }
 
 /// `actual`型のエラーを、`expect`型にする方法
-fn suggest_conversion(p: &Program, expect: &Type, actual: &Type) -> String {
+fn suggest_conversion(p: &Program, expect: &Type, actual: &Type) -> Help {
     let map_err = "convert the error with `.map_err(|error| ..)?`";
     let of_trait = StdTrait::From.with_args(vec![RRType::new(actual.clone())]);
     match p.check_implemented(expect, &of_trait) {
-        Err(causes) if let Some(help) = p.suggest_cause(&causes) => format!("{help}, or {map_err}"),
-        _ => map_err.to_string(),
+        Err(causes) if let Some(help) = p.suggest_cause(&causes) => {
+            help.map(|help| format!("{help}, or {map_err}"))
+        }
+        _ => map_err.into(),
     }
 }

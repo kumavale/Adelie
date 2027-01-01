@@ -125,6 +125,8 @@ pub struct Lexer {
     is_after_dot: bool,
     /// 文字列を読む時に、値のそれぞれの文字を書いた場所を入れる。`chars`の中の位置との組
     origins: Option<Vec<(usize, Position)>>,
+    /// 閉じていない文字列が、行末で終わることにするか
+    ends_at_line: bool,
 }
 
 impl Lexer {
@@ -152,6 +154,15 @@ impl Lexer {
             position,
             is_after_dot: false,
             origins: None,
+            ends_at_line: false,
+        }
+    }
+
+    /// 書きかけの文字列の後ろにある行も、トークンに分けられるようにする
+    pub fn end_strings_at_line(self) -> Self {
+        Lexer {
+            ends_at_line: true,
+            ..self
         }
     }
 
@@ -564,7 +575,7 @@ impl Lexer {
             // 文字は、行の途中で終わる。行末の`\`も使えない
             let is_escaped = self.peek(0) == Some('\\');
             let is_line_end = matches!(self.peek(usize::from(is_escaped)), Some('\r' | '\n'));
-            if quote == '\'' && is_line_end {
+            if (quote == '\'' || self.ends_at_line) && is_line_end {
                 return None;
             }
             let begin = self.position;

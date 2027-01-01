@@ -22,10 +22,7 @@ fn values() {
         ],
     );
     check_main("Some(P { x: 1 }) == None;", &["`P`"]);
-    check_main(
-        "match a() { Some(x) => {} }",
-        &["`Option::None` is not covered"],
-    );
+    check_main("match a() { Some(x) => {} }", &["`None` is not covered"]);
     check_main(
         "match r() { Ok(1) => {}, Err(\"\") => {} }",
         &["not covered"],

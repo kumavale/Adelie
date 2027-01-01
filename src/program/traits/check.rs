@@ -429,7 +429,7 @@ impl<'a> Program<'a> {
                     ),
                 );
                 if let Some(help) = self.suggest_cause(&causes) {
-                    at.help(&help);
+                    at.suggest(help);
                 }
             }
         }

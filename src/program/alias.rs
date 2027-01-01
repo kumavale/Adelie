@@ -39,7 +39,7 @@ pub struct TypeAlias<'a> {
     named_types: Vec<NamedType<'a>>,
     state: Cell<State>,
     /// 名前のトークン
-    token: &'a [Token],
+    pub token: &'a [Token],
 }
 
 impl<'a> TypeAlias<'a> {

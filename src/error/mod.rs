@@ -2,21 +2,27 @@
 
 mod code;
 mod convert;
+mod fix;
 
 pub use code::{Code, explain, explain_all};
 pub use convert::{DEREF_HELP, suggest_common_type};
+pub use fix::{Fix, Help};
 
 use crate::analysis::typing::try_op::is_result;
 use crate::error::convert::suggest_conversion;
 use crate::program::namespace::show_block_names;
+use crate::program::object::Object;
 use crate::program::traits::send::suggest_sent;
 use crate::program::types::{RefKind, Type};
 use crate::snippet::snippet;
+use crate::source::SourceFile;
 use crate::syntax::ast::BinaryOpKind;
 use crate::syntax::token::{Token, TokenKind};
 use std::cell::RefCell;
 use std::fmt::Display;
 use std::io::{self, Write};
+use std::ops::Range;
+use std::rc::Rc;
 
 /// エラーは`Errors`に報告済みなので、`Err`は値を持たない
 pub type Result<T> = std::result::Result<T, ()>;
@@ -29,18 +35,41 @@ pub enum AdErrorKind {
 
 #[derive(Debug)]
 pub struct AdError {
-    kind: AdErrorKind,
-    code: Code,
-    message: String,
+    pub kind: AdErrorKind,
+    pub code: Code,
+    pub message: String,
+    /// ソースの中の場所がない場合は`None`
+    pub place: Option<Place>,
     snippet: String,
     /// 直し方
-    help: Option<String>,
+    pub help: Option<String>,
+    /// エディタがそのまま適用できる直し方
+    pub fixes: Vec<Fix>,
     /// コンパイラの中で、エラーを報告した場所
     #[cfg(debug_assertions)]
     reported_at: &'static std::panic::Location<'static>,
-    /// ソースの中の、バイト単位の位置
-    #[cfg(test)]
-    bytes: std::ops::Range<usize>,
+}
+
+/// エラーか、定義の場所
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Place {
+    pub file: Rc<SourceFile>,
+    pub bytes: Range<usize>,
+}
+
+impl Place {
+    /// この場所に書いてあるもの
+    pub fn text(&self) -> Option<&str> {
+        self.file.text.get(self.bytes.clone())
+    }
+
+    pub fn of(token: &[Token]) -> Option<Self> {
+        let (first, last) = (token.first()?, token.last()?);
+        Some(Place {
+            file: Rc::clone(&first.file),
+            bytes: first.bytes.start..last.bytes.end.max(first.bytes.start),
+        })
+    }
 }
 
 /// これ以上続けられないエラーを報告した後に、処理を打ち切るためのもの。`main`で受け止める
@@ -72,10 +101,14 @@ impl Errors {
 
     /// 最初のエラーの番号と、メッセージと、位置
     #[cfg(test)]
-    pub fn first(&self) -> Option<(Code, &str, std::ops::Range<usize>)> {
-        let mut errors = self.errors.iter();
-        let first = errors.find(|e| e.kind == AdErrorKind::Deny)?;
-        Some((first.code, &first.message, first.bytes.clone()))
+    pub fn first(&self) -> Option<(Code, &str, Range<usize>)> {
+        let first = self.iter().find(|e| e.kind == AdErrorKind::Deny)?;
+        let bytes = first.place.as_ref().map(|place| place.bytes.clone());
+        Some((first.code, &first.message, bytes.unwrap_or_default()))
+    }
+
+    pub fn iter(&self) -> impl Iterator<Item = &AdError> {
+        self.errors.iter()
     }
 
     pub fn any_deny(&self) -> bool {
@@ -134,18 +167,40 @@ impl<'a> Location<'a> {
 
     /// 最後に報告したエラーに、直し方を付け加える
     pub fn help(self, message: &str) {
+        self.suggest(message);
+    }
+
+    /// `help`と同じ。エディタでそのまま適用できる直し方も付け加える
+    pub fn suggest(self, help: impl Into<Help>) {
+        let Help { message, fixes } = help.into();
         if let Some(error) = self.errors.borrow_mut().errors.last_mut() {
-            error.help = Some(printable(message));
+            error.help = Some(printable(&message));
+            error.fixes = fixes;
         }
     }
 
-    /// 最後に報告したエラーに直し方がなければ、`message`を付け加える
-    pub fn help_if_none(self, message: Option<String>) {
+    /// 最後に報告したエラーに直し方がなければ、`help`を付け加える
+    pub fn help_if_none(self, help: Option<Help>) {
         let has_help = |error: &AdError| error.help.is_some();
-        if let Some(message) = message
+        if let Some(help) = help
             && !self.errors.borrow().errors.last().is_some_and(has_help)
         {
-            self.help(&message);
+            self.suggest(help);
+        }
+    }
+
+    /// 最後に報告したエラーに、エディタがそのまま適用できる直し方を付け加える。
+    /// メッセージから分かることなので、`help`には表示しない
+    pub fn fix(self, fix: Fix) {
+        if let Some(error) = self.errors.borrow_mut().errors.last_mut() {
+            error.fixes.push(fix);
+        }
+    }
+
+    /// 変数`obj`の宣言に`mut`を付ける直し方を、`fix`と同じように付け加える
+    pub fn fix_declaration(self, obj: &Object) {
+        if let Some(place) = &obj.declared_at {
+            self.fix(Fix::Mutable(place.clone()));
         }
     }
 
@@ -155,16 +210,12 @@ impl<'a> Location<'a> {
             kind,
             code,
             message: printable(message),
+            place: Place::of(self.token),
             snippet: snippet(self.token),
             help: None,
+            fixes: vec![],
             #[cfg(debug_assertions)]
             reported_at: std::panic::Location::caller(),
-            #[cfg(test)]
-            bytes: match self.token {
-                [first, .., last] => first.bytes.start..last.bytes.end,
-                [token] => token.bytes.clone(),
-                [] => 0..0,
-            },
         });
     }
 }

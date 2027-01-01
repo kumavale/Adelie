@@ -129,6 +129,12 @@ fn similar_trait_and_import() {
         "could not find `aera` in the trait `Shape`",
         "there is a similar name: `area`",
     );
+    // .NETのクラスは、トレイトとしては使えない
+    check_no_help(
+        "impl Convert for i32 {}",
+        "",
+        "cannot find the trait `Convert` in this scope",
+    );
     for (path, name) in [
         ("std::colections::HashMap", "collections"),
         ("std::collections::HashMpa", "HashMap"),

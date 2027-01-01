@@ -4,7 +4,7 @@
 //! それらを含まない`dotnet package search`の結果から選ぶ
 
 use crate::error::{Code, Failure};
-use crate::package::json::Json;
+use crate::json::Json;
 use crate::package::project::Project;
 use crate::package::version::{compare, is_prerelease, normalize_version};
 use std::{panic, thread};

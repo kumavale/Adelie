@@ -261,12 +261,51 @@ function! s:test_fmt() abort
   let g:adelie_command = l:command
 endfunction
 
+" 言語サーバーを、拡張機能に登録する。拡張機能の代わりに、同じ名前の関数を使う
+function! s:test_language_server() abort
+  call mkdir('fake/autoload', 'p')
+  call writefile([
+        \ 'function! lsp#register_server(server) abort',
+        \ '  call add(g:servers, [a:server.name, a:server.allowlist, a:server.cmd(a:server)])',
+        \ 'endfunction',
+        \ ], 'fake/autoload/lsp.vim')
+  let &runtimepath .= ',' . getcwd() . '/fake'
+  function! LspAddServer(servers) abort
+    call add(g:servers, a:servers)
+  endfunction
+  runtime plugin/adelie.vim
+  let l:command = exepath(g:adelie_command)
+  let l:expected = [
+        \ ['adelie', ['adelie'], [l:command, 'lsp']],
+        \ [{'name': 'adelie', 'filetype': ['adelie'], 'path': l:command, 'args': ['lsp']}],
+        \ ]
+  let g:servers = []
+  doautocmd User lsp_setup
+  doautocmd User LspSetup
+  call s:expect('servers', l:expected, g:servers)
+
+  let g:servers = []
+  let g:adelie_language_server = 0
+  doautocmd User lsp_setup
+  doautocmd User LspSetup
+  call s:expect('disabled', [], g:servers)
+  unlet g:adelie_language_server
+
+  let l:saved = g:adelie_command
+  let g:adelie_command = './unknown'
+  doautocmd User lsp_setup
+  doautocmd User LspSetup
+  call s:expect('no compiler', [['adelie', ['adelie'], []]], g:servers)
+  let g:adelie_command = l:saved
+endfunction
+
 try
   call s:test_filetype()
   call s:test_highlight()
   call s:test_indent()
   call s:test_typing()
   call s:test_fmt()
+  call s:test_language_server()
   call add(s:result, 'done')
 catch
   call add(s:result, v:exception . ' at ' . v:throwpoint)

@@ -9,6 +9,7 @@
     - [Compiling and running](getting-started/compile-and-run.md)
     - [Packages](getting-started/packages.md)
     - [Libraries](getting-started/libraries.md)
+    - [Editors](getting-started/editors.md)
 
 ## Syntax
 

@@ -233,7 +233,7 @@ fn report_unsatisfied(at: Location, p: &Program, name: &str, causes: &[Unsatisfi
         report_error(
             at,
             Code::TraitNotImplemented,
-            &p.suggest_cause(causes).unwrap(),
+            &p.suggest_cause(causes).unwrap().message,
         );
         return at.help(&match reason {
             Reason::Mismatch { .. } => is_required(&causes[1]),
@@ -256,7 +256,7 @@ fn report_unsatisfied(at: Location, p: &Program, name: &str, causes: &[Unsatisfi
             "it is implemented for `{ty}`, so write the type of the literal, such as `1{ty}`"
         ));
     } else if let Some(help) = p.suggest_impl(ty, of_trait).filter(|_| is_suggested) {
-        at.help(&help);
+        at.suggest(help);
     } else if let others = p.other_impls(ty, of_trait)
         && !others.is_empty()
     {
@@ -396,7 +396,7 @@ pub(super) fn check_duplicated(
         ),
     );
     let by_copy = p.suggest_copy_impl(ty);
-    at.help(by_copy.as_deref().unwrap_or(help));
+    at.suggest(by_copy.unwrap_or_else(|| help.into()));
     Err(())
 }
 
@@ -422,18 +422,18 @@ pub(super) fn check_dropped(
                 Some(found) => format!("the value in `{found}` may need `Drop`"),
                 None => reason("Drop"),
             },
-            help.to_string(),
+            help.into(),
         ),
         (NeedsDrop::Maybe | NeedsDrop::Dispose, Some(param)) => (
             format!("`{param}` may be a type that needs `Drop`"),
             p.suggest_impl(&param, &StdTrait::Copy.ty())
-                .unwrap_or_default(),
+                .unwrap_or_else(|| help.into()),
         ),
-        (NeedsDrop::Dispose, None) => (reason("Dispose"), help.to_string()),
+        (NeedsDrop::Dispose, None) => (reason("Dispose"), help.into()),
         (NeedsDrop::Maybe, None) | (NeedsDrop::No, _) => return Ok(()),
     };
     report_error(at, code, &format!("cannot {action}, because {reason}"));
-    at.help(&help);
+    at.suggest(help);
     Err(())
 }
 

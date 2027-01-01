@@ -5,9 +5,9 @@
 
 use crate::dotnet::{io_error, nuget_packages};
 use crate::error::{Code, Errors, Failure, Location, report_error, warn};
+use crate::json::Json;
 use crate::package::asset::{Asset, is_supported_rid};
 use crate::package::installed::different_content;
-use crate::package::json::Json;
 use crate::package::lock::{self, LockedPackage};
 use crate::package::manifest::{Dependency, MANIFEST, at};
 use crate::package::nuspec::Nuspec;

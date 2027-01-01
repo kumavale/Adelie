@@ -1,6 +1,6 @@
 //! 型がトレイトを実装していない場合の、エラーの説明
 
-use crate::error::list;
+use crate::error::{Fix, Help, Place, list};
 use crate::program::Program;
 use crate::program::class::ClassKind;
 use crate::program::krate::{describe_library, is_same_crate};
@@ -20,29 +20,32 @@ impl<'a> Program<'a> {
         name: &str,
         scope: &[String],
         is_method: bool,
-    ) -> Option<String> {
+    ) -> Option<Help> {
         if let Some(tr) = self
             .find_trait_fns(ty, name, scope, is_method)
             .hidden
             .first()
         {
             if tr.path.last().is_some_and(|name| is_block(name)) {
-                return Some(format!(
+                let message = format!(
                     "it is a function of the trait `{}`, which can be used only in the block where it is written",
                     tr.name
-                ));
+                );
+                return Some(message.into());
             }
             let Some(path) = self.import_path(&tr.path, &tr.name, scope) else {
-                return Some(format!(
+                let message = format!(
                     "it is a function of the trait `{}`, but {} is not written in `adelie.toml`",
                     tr.name,
                     describe_library(&tr.path)
-                ));
+                );
+                return Some(message.into());
             };
             return Some(if tr.vis.is_visible_from(scope) {
-                format!("the trait must be in scope: `use {path};`")
+                let message = format!("the trait must be in scope: `use {path};`");
+                Help::new(message, Fix::Import(path))
             } else {
-                format!("the trait `{path}` is private")
+                format!("the trait `{path}` is private").into()
             });
         }
         let is_known = |tr: &&Rc<TraitDef>| {
@@ -63,7 +66,7 @@ impl<'a> Program<'a> {
     }
 
     /// 満たしていない条件`causes`を、満たせるようにする方法
-    pub fn suggest_cause(&self, causes: &[Unsatisfied]) -> Option<String> {
+    pub fn suggest_cause(&self, causes: &[Unsatisfied]) -> Option<Help> {
         let Unsatisfied {
             ty,
             of_trait,
@@ -75,24 +78,28 @@ impl<'a> Program<'a> {
                 name,
                 expect,
                 actual,
-            } => Some(format!(
-                "expected the associated type `{name}` of `{ty}` to be `{}`, found `{}`",
-                expect.get_type(),
-                actual.get_type()
-            )),
+            } => Some(
+                format!(
+                    "expected the associated type `{name}` of `{ty}` to be `{}`, found `{}`",
+                    expect.get_type(),
+                    actual.get_type()
+                )
+                .into(),
+            ),
             Reason::TooDeep => {
                 // 原因になった条件の型は、とても大きいことがある
                 let Unsatisfied { ty, of_trait, .. } = &causes[causes.len() - 1];
                 let of_trait = self.shown_trait(ty, of_trait);
-                Some(format!(
+                let message = format!(
                     "the implementation of `{of_trait}` for `{ty}` depends on too many other implementations"
-                ))
+                );
+                Some(message.into())
             }
         }
     }
 
     /// `ty`型に、`Copy`を実装できる場合は、その方法
-    pub fn suggest_copy_impl(&self, ty: &Type) -> Option<String> {
+    pub fn suggest_copy_impl(&self, ty: &Type) -> Option<Help> {
         let is_copyable = matches!(ty, Type::Param(_))
             || self
                 .struct_fields(ty)
@@ -108,11 +115,11 @@ impl<'a> Program<'a> {
     }
 
     /// `ty`型の値を、2回以上使えるようにする方法
-    pub fn suggest_copy(&self, ty: &Type) -> Option<String> {
+    pub fn suggest_copy(&self, ty: &Type) -> Option<Help> {
         let by_copy = self.suggest_copy_impl(ty);
         let by_clone = || {
             self.implements(ty, StdTrait::Clone)
-                .then(|| "use `.clone()` to pass a copy of the value".to_string())
+                .then(|| "use `.clone()` to pass a copy of the value".into())
         };
         if matches!(ty, Type::Param(_)) {
             by_clone().or(by_copy)
@@ -159,30 +166,36 @@ impl<'a> Program<'a> {
     }
 
     /// `ty`型で`of_trait`を使えるようにする方法
-    pub fn suggest_impl(&self, ty: &Type, of_trait: &Type) -> Option<String> {
+    pub fn suggest_impl(&self, ty: &Type, of_trait: &Type) -> Option<Help> {
         if let Some(types) = self.types_of_private(of_trait) {
-            return Some(format!("it is implemented only for {types}"));
+            return Some(format!("it is implemented only for {types}").into());
         }
         let of_std = StdTrait::from_type(of_trait);
         if of_std == Some(StdTrait::Step) && !matches!(ty, Type::Param(_)) {
-            return Some("the ends of the range must be integers or `char`".to_string());
+            return Some("the ends of the range must be integers or `char`".into());
         }
         if of_std == Some(StdTrait::Send)
             && let Some(help) = self.suggest_send(ty)
         {
-            return Some(help);
+            return Some(help.into());
         }
         match ty {
-            Type::Vec(_) | Type::Array(..) if of_std == Some(StdTrait::Iterator) => Some(
-                "use `.iter()` or `.into_iter()` to get the iterator over the items".to_string(),
-            ),
-            Type::Class(..) if of_std == Some(StdTrait::Iterator) && self.has_iter(ty) => {
-                Some("use `.iter()` to get the iterator over the items".to_string())
+            Type::Vec(_) | Type::Array(..) if of_std == Some(StdTrait::Iterator) => {
+                Some("use `.iter()` or `.into_iter()` to get the iterator over the items".into())
             }
-            Type::Param(_) => Some(format!(
-                "add a bound to the generic parameter: `{ty}: {}`",
-                with_literal_types(&self.usable_name(ty, of_trait))
-            )),
+            Type::Class(..) if of_std == Some(StdTrait::Iterator) && self.has_iter(ty) => {
+                Some("use `.iter()` to get the iterator over the items".into())
+            }
+            Type::Param(param) => {
+                let of_trait = with_literal_types(&self.usable_name(ty, of_trait));
+                Some(Help::new(
+                    format!("add a bound to the generic parameter: `{ty}: {of_trait}`"),
+                    Fix::Bound {
+                        param: param.name.clone(),
+                        of_trait,
+                    },
+                ))
+            }
             Type::Class(ClassKind::Struct, None, path, name, ..) | Type::Enum(None, path, name)
                 if is_same_crate(path, &self.current_mod.borrow())
                     && let Some(of_std) = of_std
@@ -190,11 +203,13 @@ impl<'a> Program<'a> {
                         || self.can_derive_operator(ty, of_std, of_trait)) =>
             {
                 let needs_eq = of_std == StdTrait::Ord && !self.implements(ty, StdTrait::Eq);
-                Some(format!(
-                    "add `#[derive({}{})]` to `{name}`",
-                    if needs_eq { "Eq, " } else { "" },
-                    of_std.location().1
-                ))
+                let needs_eq = if needs_eq { "Eq, " } else { "" };
+                let traits = format!("{needs_eq}{}", of_std.location().1);
+                let message = format!("add `#[derive({traits})]` to `{name}`");
+                Some(match self.declaration_of(ty) {
+                    Some(place) => Help::new(message, Fix::Derive(place, traits)),
+                    None => message.into(),
+                })
             }
             Type::Class(_, Some(_), ..)
             | Type::Enum(Some(_), ..)
@@ -202,7 +217,7 @@ impl<'a> Program<'a> {
             | Type::Owned(_)
                 if matches!(of_std, Some(StdTrait::Debug | StdTrait::Display)) =>
             {
-                Some("convert it to `string` with `.ToString()`".to_string())
+                Some("convert it to `string` with `.ToString()`".into())
             }
             Type::Class(..)
             | Type::Enum(..)
@@ -217,7 +232,7 @@ impl<'a> Program<'a> {
             {
                 let of_trait = self.usable_name(ty, of_trait);
                 let header = with_literal_types(&format!("impl {of_trait} for {ty}"));
-                Some(format!("implement the trait: `{header} {{ .. }}`"))
+                Some(format!("implement the trait: `{header} {{ .. }}`").into())
             }
             _ => None,
         }
@@ -225,6 +240,14 @@ impl<'a> Program<'a> {
 }
 
 impl Program<'_> {
+    /// プログラムの中にある構造体か`enum`の、名前の場所
+    fn declaration_of(&self, ty: &Type) -> Option<Place> {
+        if let Some(cl) = self.find_class(ty) {
+            return cl.borrow().declared_at.clone();
+        }
+        self.find_enum(ty)?.declared_at.clone()
+    }
+
     /// `struct Meters(f64);`のような`ty`型に、`#[derive(..)]`で演算子のトレイト`of_trait`を実装できるか
     fn can_derive_operator(&self, ty: &Type, of_std: StdTrait, of_trait: &Type) -> bool {
         let Some(cl) = self.find_class(ty) else {
@@ -247,6 +270,6 @@ impl Program<'_> {
 }
 
 /// 型の決まっていないリテラルの型を、プログラムに書ける型に置き換える
-fn with_literal_types(text: &str) -> String {
+pub fn with_literal_types(text: &str) -> String {
     text.replace("{integer}", "i32").replace("{float}", "f64")
 }

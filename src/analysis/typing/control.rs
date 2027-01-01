@@ -4,7 +4,7 @@ use crate::analysis::typing::closure::infer_closures;
 use crate::analysis::typing::infer::{type_inference, type_inference_both};
 use crate::analysis::typing::pattern::typing_pattern;
 use crate::analysis::typing::{
-    declare_matched, declare_temporary, typing, typing_expected, typing_into,
+    declare_matched, declare_temporary, recover, typing, typing_expected, typing_into,
 };
 use crate::error::{Result, mismatched_types};
 use crate::program::Program;
@@ -123,7 +123,7 @@ pub(super) fn typing_match(
     } in arms
     {
         st.borrow_mut().enter_scope();
-        typing_pattern(p, st, &pattern, &ty, None)?;
+        recover(p, typing_pattern(p, st, &pattern, &ty, None))?;
         if let Some(guard) = guard {
             if pattern.has_variable_in_alternatives() {
                 // 条件が成り立たない場合に、次に試す`|`のパターンの番号

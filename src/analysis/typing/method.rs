@@ -15,6 +15,7 @@ use crate::error::{
 use crate::program::Program;
 use crate::program::callee::{Callee, CalleeCell, DELEGATE_METHOD, Derefs};
 use crate::program::member::{INTO_ITER, ITER, VEC_METHODS};
+use crate::program::names::{Context, Symbol};
 use crate::program::object::{Object, SymbolTable, ignored_name};
 use crate::program::resolve::suggest::NameUse;
 use crate::program::resolve::wrong_arity;
@@ -26,6 +27,7 @@ use crate::syntax::ast::{
 };
 use crate::syntax::token::Token;
 use std::cell::RefCell;
+use std::rc::Rc;
 
 /// `A::f(&a, ..)`や`A::f(a, ..)`のように、メソッドを関数として呼び出す
 pub(super) fn typing_method_as_function(
@@ -134,16 +136,21 @@ pub(super) struct MethodName<'n> {
     pub(super) scope: &'n [String],
 }
 
-/// メソッドかフィールドの前にある式。`Box`か`Type::Owned`に`has_member`が成り立つものがない場合は、中身のものを使うために、
+/// メソッドかフィールドの`name`の前にある式。`Box`か`Type::Owned`に`has_member`が成り立つものがない場合は、中身のものを使うために、
 /// `derefs`の数の`*`を付けた式として扱う
 pub(super) fn typing_receiver(
     expr: Node,
     st: &RefCell<SymbolTable>,
     p: &Program,
+    name: &str,
     derefs: &Derefs,
     has_member: impl Fn(&RRType) -> bool,
 ) -> Result<RRType> {
     let ty = typing(expr, st, p, Access::Receiver)?;
+    p.note_context(name, || Context::Member {
+        receiver: ty.clone(),
+        scope: p.current_mod.borrow().clone(),
+    });
     Ok(deref_receiver(ty, st, p, derefs, has_member))
 }
 
@@ -258,7 +265,19 @@ pub(super) fn typing_method(
                 methods.any(|method| !is_content || method.of_trait.as_ref() != Some(&clone))
             })
     };
-    let ty = typing_receiver(expr, st, p, derefs, has_method)?;
+    let ty = typing_receiver(expr, st, p, method.ident, derefs, has_method)?;
+    // `Button { Text: "OK" }`は、`set_Text`を呼び出す
+    let accessors = ["set_", "add_", "get_"].iter();
+    let property = accessors
+        .filter_map(|prefix| method.ident.strip_prefix(prefix))
+        .next();
+    for name in [method.ident].into_iter().chain(property) {
+        p.note(token, name, || Symbol::Method {
+            receiver: ty.clone().auto_deref(),
+            name: name.to_string(),
+            callee: Rc::clone(callee),
+        });
+    }
     let temporary = if is_place() && derefs.get() == 0 {
         None
     } else {
@@ -394,7 +413,7 @@ pub(super) fn typing_method_call(
             }
             if candidates.is_empty() {
                 let help = if ident == "rev" && p.may_implement(ty, &StdTrait::Iterator.ty()) {
-                    Some("it can be used only for a range, `v.iter()` and `v.into_iter()`, so call it before the other methods".to_string())
+                    Some("it can be used only for a range, `v.iter()` and `v.into_iter()`, so call it before the other methods".into())
                 } else {
                     p.suggest_trait(ty, ident, scope, true)
                 };
@@ -406,8 +425,9 @@ pub(super) fn typing_method_call(
                     p.at(token).help(&help);
                 } else if let Some(help) = p.suggest_extension(ty, ident) {
                     p.at(token).help(&help);
-                } else if let Some(help) = p.suggest_other_method(ty, ident, scope).or(help) {
-                    p.at(token).help(&help);
+                } else if let Some(help) = p.suggest_other_method(ty, ident, ident, scope).or(help)
+                {
+                    p.at(token).suggest(help);
                 } else if p
                     .find_field(ty, ident)
                     .is_some_and(|(_, field)| is_callable(p, &field.borrow().ty.get_type()))
@@ -426,7 +446,7 @@ pub(super) fn typing_method_call(
                 {
                     p.at(token).help(&failure.message);
                 } else if let Some(help) = p.suggest_member(ty, ident, NameUse::Call, scope) {
-                    p.at(token).help(&help);
+                    p.at(token).suggest(help);
                 }
                 return Err(());
             }

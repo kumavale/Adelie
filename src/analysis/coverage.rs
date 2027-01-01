@@ -3,7 +3,8 @@
 //! パターンの表を、1列目の値の種類ごとに分けていき、どの行にも当てはまらない値を探す
 
 use crate::analysis::typing::pattern::name_without_args;
-use crate::error::{Code, report_error};
+use crate::analysis::typing::try_op::Fallible;
+use crate::error::{Code, Fix, report_error};
 use crate::program::Program;
 use crate::program::constant::ConstantValue;
 use crate::program::member::list_items;
@@ -206,6 +207,8 @@ pub fn check_arms(p: &Program, kind: MatchKind, token: &[Token], ty: &Type, arms
         &format!("non-exhaustive patterns: {list} not covered"),
     );
     rows.extend(guarded);
+    let can_show = |value: &String| !value.contains(SURROGATE);
+    let patterns = (missing.len() < LIMIT && missing.iter().all(can_show)).then(|| missing.clone());
     p.at(token).help(
         &if exhaustive.uncovered(&rows, &[Pat::Any], &[ty]).is_empty() {
             "the arms with `if` do not cover any values, because the condition may be false"
@@ -219,6 +222,8 @@ pub fn check_arms(p: &Program, kind: MatchKind, token: &[Token], ty: &Type, arms
             )
         },
     );
+    let patterns = patterns.unwrap_or_else(|| vec!["_".to_string()]);
+    p.at(token).fix(Fix::Arms(patterns));
 }
 
 /// `if let`か`while let`のパターンが、全ての値に当てはまることを報告する
@@ -782,7 +787,11 @@ fn describe(p: &Program, kind: &Kind, ty: &Type, fields: Vec<String>) -> String 
             let cl = p.find_class(ty).unwrap();
             let cl = cl.borrow();
             let variant = cl.variant(*index);
-            let name = format!("{name}::{}", variant.name);
+            // `None`や`Ok(..)`は、型の名前を書かなくてもよい
+            let name = match Fallible::from_type(ty) {
+                Some(_) => variant.name.clone(),
+                None => format!("{name}::{}", variant.name),
+            };
             match variant.delimiter {
                 None => name,
                 Some(Delimiter::Brace) => {

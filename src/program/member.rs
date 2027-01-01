@@ -32,6 +32,15 @@ pub fn all_vec_methods() -> impl Iterator<Item = &'static str> {
     methods.chain(VEC_METHODS).chain([INTO_ITER])
 }
 
+/// `ty`型の`name`が、中身がコンパイラにあるメソッドか
+pub fn is_builtin_method(ty: &Type, name: &str) -> bool {
+    match ty {
+        Type::Vec(_) => all_vec_methods().any(|method| method == name),
+        Type::Array(..) => matches!(name, "len" | INTO_ITER),
+        _ => false,
+    }
+}
+
 /// 式の値として使った、クロージャか関数
 #[derive(Clone)]
 pub struct Callable {
@@ -415,6 +424,21 @@ impl<'a> Program<'a> {
             !bound.of_trait.is_type(&copy)
                 || self.may_implement(&bound.ty.substitute(args).get_type(), &copy)
         })
+    }
+
+    /// `COPYING_SUFFIX`の付いた関数`func`を、代わりに使うことになる、`#[copied]`の関数
+    pub fn find_copied_method(&self, func: &Function<'a>) -> Option<Rc<Function<'a>>> {
+        let name = func.name.strip_suffix(COPYING_SUFFIX)?;
+        let found = match &func.extends {
+            Some(ty) => self.find_extension(ty, name).cloned(),
+            None => self.classes().iter().find_map(|cl| {
+                let cl = cl.borrow();
+                let mut functions = cl.impls.iter().flat_map(|im| &im.functions);
+                let has_func = functions.any(|other| std::ptr::eq(other.token, func.token));
+                has_func.then(|| cl.find_fn(name)).flatten()
+            }),
+        };
+        found.filter(|found| found.has_copying)
     }
 
     fn lookup_method(&self, ty: &Type, ident: &str) -> Option<Def<'a>> {

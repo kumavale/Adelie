@@ -6,5 +6,6 @@ pub mod coverage;
 pub mod flow;
 pub mod node_type;
 pub mod object;
+pub mod tolerant;
 pub mod typing;
 pub mod unused;

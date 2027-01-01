@@ -47,6 +47,7 @@ The changes that affect programs written in Adelie. Until 1.0.0, a new minor ver
   - `adelie explain E0101` shows the causes of an error and how to fix it ([#309](https://github.com/kumavale/Adelie/pull/309))
   - `adelie doc` writes the docs of a program ([#265](https://github.com/kumavale/Adelie/pull/265))
 - Support for Vim and Neovim, in [editors/vim](editors/vim) ([#300](https://github.com/kumavale/Adelie/pull/300))
+- A language server, `adelie lsp`. In [editors](https://kumavale.github.io/Adelie/getting-started/editors.html), it shows the errors and what you can write next while you write a program, fixes the errors, shows the types and the descriptions of the names, moves to their definitions, renames them, and formats the files
 - The whole [grammar](https://kumavale.github.io/Adelie/syntax/grammar.html) of the language, in the docs
 
 ### Changed

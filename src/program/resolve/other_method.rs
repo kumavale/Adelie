@@ -1,8 +1,9 @@
 //! 他の言語での名前や使い方で呼び出したメソッドの、直し方
 
 use crate::analysis::typing::try_op::Fallible;
+use crate::error::{Fix, Help};
 use crate::program::Program;
-use crate::program::member::all_vec_methods;
+use crate::program::member::is_builtin_method;
 use crate::program::traits::StdTrait;
 use crate::program::types::{Float, Numeric, RRType, Type};
 
@@ -213,12 +214,7 @@ fn target_type(name: &str) -> Option<&str> {
 impl Program<'_> {
     /// `ty`型のメソッド`name`を呼び出す式。引数の有無も表示する
     pub(super) fn shown_call(&self, ty: &Type, name: &str, scope: &[String]) -> Option<String> {
-        let is_builtin = match ty {
-            Type::Vec(_) => all_vec_methods().any(|method| method == name),
-            Type::Array(..) => matches!(name, "len" | "iter" | "into_iter" | "get"),
-            _ => false,
-        };
-        let has_args = if is_builtin {
+        let has_args = if is_builtin_method(ty, name) {
             !matches!(name, "len" | "pop" | "clear" | "iter" | "into_iter")
         } else {
             let methods = self.find_methods(&RRType::new(ty.clone()), name, scope);
@@ -231,12 +227,21 @@ impl Program<'_> {
         Some(format!("{name}({})", if has_args { ".." } else { "" }))
     }
 
-    /// `ty`型のメソッドを、他の言語での名前`name`で呼び出した場合の直し方
-    pub fn suggest_other_method(&self, ty: &Type, name: &str, scope: &[String]) -> Option<String> {
+    /// `ty`型のメソッドを、他の言語での名前`name`で呼び出した場合の直し方。`written`は、実際に書いた名前
+    pub fn suggest_other_method(
+        &self,
+        ty: &Type,
+        name: &str,
+        written: &str,
+        scope: &[String],
+    ) -> Option<Help> {
         let others = OTHER_METHODS.iter();
         let mut others = others.filter(|(names, _)| names.contains(&name));
-        let call = others.find_map(|(_, method)| self.shown_call(ty, method, scope))?;
-        Some(format!("use `{call}` instead"))
+        others.find_map(|(_, method)| {
+            let call = self.shown_call(ty, method, scope)?;
+            let fix = Fix::rename(written, &*call);
+            Some(Help::new(format!("use `{call}` instead"), fix))
+        })
     }
 
     /// 似ている名前を探す時に使う、他の言語でのメソッドの名前

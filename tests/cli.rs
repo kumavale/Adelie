@@ -607,6 +607,21 @@ fn run_without_manifest() {
     assert_eq!(adelie(&dir, &["clean", "--cache", "-q"]).1, "");
     assert!(!runs.exists());
     assert_eq!(adelie(&dir, &["clean", "--cache"]).1, "");
+
+    // エディタで開くために書き込んだものも削除する。知らないものは残す
+    for name in ["run/a", "library/std/vec.ad", "other"] {
+        let path = cache.join("adelie").join(name);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, "").unwrap();
+    }
+    let (_, stderr) = adelie(&dir, &["clean", "--cache"]);
+    let removed = stderr.lines().map(|line| {
+        let path = line.trim().strip_prefix("Removed '").unwrap();
+        let path = path.strip_suffix('\'').unwrap().replace('\\', "/");
+        path.rsplit('/').next().unwrap().to_string()
+    });
+    assert_eq!(removed.collect::<Vec<_>>(), ["run", "library"]);
+    assert_eq!(files(&cache.join("adelie")), ["other"]);
     assert_eq!(files(&dir), [long.as_str(), "sub"]);
 }
 

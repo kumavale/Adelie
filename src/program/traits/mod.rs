@@ -9,8 +9,9 @@ pub mod dynamic;
 mod possible;
 pub mod search;
 pub mod send;
-mod suggest;
+pub mod suggest;
 
+use crate::error::Place;
 use crate::program::assoc::{AssocItem, AssocType};
 use crate::program::class::ClassKind;
 use crate::program::function::Function;
@@ -151,6 +152,17 @@ impl StdTrait {
             _ => self.is_operator().then(|| self_ty.clone()),
         };
         self.with_args(arg.into_iter().map(RRType::new).collect())
+    }
+
+    /// `#[derive(..)]`に書けるもの。`struct Meters(f64);`の形の型だけで使えるものも含む
+    pub fn derivable() -> impl Iterator<Item = Self> {
+        let is_derivable = |tr: &Self| tr.is_derivable() || tr.is_derivable_for_newtype();
+        Self::ALL.into_iter().filter(is_derivable)
+    }
+
+    /// 名前
+    pub fn name(self) -> &'static str {
+        self.location().1
     }
 
     pub fn from_name(name: &str) -> Option<Self> {
@@ -306,6 +318,8 @@ pub struct TraitDef<'a> {
     pub inherited: Vec<RRType>,
     /// `Self`は1つ目の型引数、トレイトの型引数と関連型は、その次の型引数になっている
     pub functions: Vec<Rc<Function<'a>>>,
+    /// 宣言に書いた名前の場所
+    pub declared_at: Option<Place>,
 }
 
 /// トレイトと、その関数

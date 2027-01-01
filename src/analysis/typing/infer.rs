@@ -7,6 +7,7 @@ use crate::analysis::typing::closure::{
 use crate::error::{Code, Location, Result, report_error};
 use crate::program::callee::{Callee, Conversion, Projection};
 use crate::program::function::Function;
+use crate::program::member::Callable;
 use crate::program::traits::{Bound, StdTrait};
 use crate::program::types::{Float, FnKind, Numeric, RRType, Type, TypeArgs};
 use crate::program::{Declaration, Program};
@@ -258,6 +259,27 @@ pub fn infer_function(p: &Program, func: &Function) -> Result<()> {
         .borrow()
         .iter()
         .try_for_each(|callable| check_callable(p, callable))
+}
+
+/// 誤りのある関数の、分かる部分の型を決める
+pub fn infer_tolerantly(p: &Program, func: &Function) {
+    let _ = infer_body(p, func);
+    infer_closures(p);
+    infer_projections(p);
+    // 仮引数の型が決まらなかったものも、本体の中の、分かる部分の型を決める
+    loop {
+        infer_closures(p);
+        let Some(closure) = p.pending_closures.borrow_mut().pop() else {
+            break;
+        };
+        let _ = infer_body(p, &closure.func);
+    }
+    let callables = p.callables.borrow().clone();
+    for Callable { ty, .. } in callables {
+        if matches!(ty.get_type(), Type::Closure(..)) {
+            let _ = infer_default_delegate(p, &ty, FnKind::Local);
+        }
+    }
 }
 
 /// `from`型の値を`to`型の引数に渡せる場合は、変換の大きさを返す

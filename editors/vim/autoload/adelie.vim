@@ -3,7 +3,7 @@
 
 " Format the buffer with `adelie fmt`. If it fails, show the errors, and do not change the buffer
 function! adelie#fmt() abort
-  let l:command = s:find_command()
+  let l:command = adelie#find_command()
   if empty(l:command)
     return s:show_error('`' . s:command_name() . '` is not found. Install Adelie, or set `g:adelie_command` to its path')
   endif
@@ -25,7 +25,7 @@ endfunction
 
 " The full path of the compiler. Windows also looks for programs in the current directory, but the ones there may have
 " been written by somebody else, so do not run them unless the path is specified
-function! s:find_command() abort
+function! adelie#find_command() abort
   let l:name = s:command_name()
   if l:name =~# '[/\\]'
     return exepath(expand(l:name))

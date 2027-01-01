@@ -1,6 +1,6 @@
 //! 使っていない変数を調べる
 
-use crate::error::{Code, report_error};
+use crate::error::{Code, Fix, Help, report_error};
 use crate::program::Program;
 use crate::program::object::Object;
 use crate::syntax::token::Token;
@@ -32,10 +32,13 @@ pub fn check_unused(p: &Program) {
             Code::UnusedVariable,
             &format!("the value of the variable `{name}` is never used"),
         );
-        at.help(&if variable.is_field_shorthand {
-            format!("write `{name}: _` to ignore the field")
+        let (message, new) = if variable.is_field_shorthand {
+            let message = format!("write `{name}: _` to ignore the field");
+            (message, format!("{name}: _"))
         } else {
-            format!("rename it to `_{name}` if this is intentional")
-        });
+            let message = format!("rename it to `_{name}` if this is intentional");
+            (message, format!("_{name}"))
+        };
+        at.suggest(Help::new(message, Fix::rename(name, new)));
     }
 }

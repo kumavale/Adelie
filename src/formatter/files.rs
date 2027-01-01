@@ -46,6 +46,20 @@ pub fn find_changes(sources: &[Source]) -> Result<Vec<Change>, Failure> {
     Ok(changes)
 }
 
+/// 整形した`text`。`path`は、エラーに表示する名前。字句解析のエラーがある場合は、`errors`に報告して、`None`を返す。
+/// `mod foo;`のファイルは読み込まない
+pub fn format_text(
+    path: &str,
+    text: String,
+    errors: &Rc<RefCell<Errors>>,
+) -> Result<Option<String>, Failure> {
+    let source = source::tokenize(path.to_string(), text, errors);
+    if errors.borrow().any_deny() {
+        return Ok(None);
+    }
+    format_source(&source).map(Some)
+}
+
 /// 整形した内容。空白以外が変わる場合は、書き込まないように`Err`を返す
 fn format_source(source: &Source) -> Result<String, Failure> {
     let text = format(&source.file, &source.tokens);
@@ -58,7 +72,7 @@ fn format_source(source: &Source) -> Result<String, Failure> {
     Ok(text)
 }
 
-/// 標準入力と、それを整形した内容。字句解析のエラーがある場合は`None`。`mod foo;`のファイルは読み込まない
+/// 標準入力と、それを`format_text`で整形した内容
 pub fn format_stdin(errors: &Rc<RefCell<Errors>>) -> Result<Option<(String, String)>, Failure> {
     let mut text = String::new();
     stdin().read_to_string(&mut text).map_err(|e| {
@@ -67,11 +81,8 @@ pub fn format_stdin(errors: &Rc<RefCell<Errors>>) -> Result<Option<(String, Stri
             format!("couldn't read the standard input: {e}"),
         )
     })?;
-    let source = source::tokenize("<stdin>".to_string(), text.clone(), errors);
-    if errors.borrow().any_deny() {
-        return Ok(None);
-    }
-    Ok(Some((text, format_source(&source)?)))
+    let formatted = format_text("<stdin>", text.clone(), errors)?;
+    Ok(formatted.map(|formatted| (text, formatted)))
 }
 
 impl Change {

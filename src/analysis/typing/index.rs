@@ -88,7 +88,7 @@ pub(super) fn typing_array_ref(
             let index_ty = typing(idx, st, p, Access::Value)?;
             let of_trait = StdTrait::Index.with_args(vec![index_ty]);
             if let Some(help) = p.suggest_impl(&ty, &of_trait) {
-                at.help(&help);
+                at.suggest(help);
             }
         }
         return Err(());
@@ -232,7 +232,7 @@ fn choose_index_mut(p: &Program, token: &[Token], callee: &CalleeCell) -> bool {
             ),
         );
         if let Some(help) = p.suggest_impl(&self_ty, &of_trait) {
-            at.help(&help);
+            at.suggest(help);
         }
         return false;
     }
