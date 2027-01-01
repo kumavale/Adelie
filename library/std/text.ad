@@ -83,10 +83,10 @@ impl string {
         end: i32,
         is_inclusive: bool,
     ) -> string {
-        match between(*self, begin, end, is_inclusive) {
-            Some(text) => text,
-            None => slice::report_range(slice::range_text(begin, end, is_inclusive), self.len(), location),
+        if !has_range(*self, begin, end, is_inclusive) {
+            slice::report_range(slice::range_text(begin, end, is_inclusive), self.len(), location);
         }
+        part(*self, begin, end, is_inclusive)
     }
 
     /// `s[begin..]`
@@ -367,9 +367,17 @@ impl bool {
 
 /// `text`の、`begin`番目から`end`番目の前まで。範囲外の場合は`None`を返す
 fn between(text: string, begin: i32, end: i32, is_inclusive: bool) -> Option<string> {
-    // 終わりを含む場合に、1を足してもオーバーフローしないように、先に調べる
-    if begin < 0 || is_inclusive && text.len() <= end { return None; }
+    if has_range(text, begin, end, is_inclusive) { Some(part(text, begin, end, is_inclusive)) } else { None }
+}
+
+/// `text`に、`begin`番目から`end`番目の前まであるか
+fn has_range(text: string, begin: i32, end: i32, is_inclusive: bool) -> bool {
+    // 終わりを含む場合に、1を足してもオーバーフローしないように、先に`end`を調べる
+    0 <= begin && if is_inclusive { end < text.len() && begin <= end + 1 } else { end <= text.len() && begin <= end }
+}
+
+/// `between`と同じ部分。範囲外の場合は使えない
+fn part(text: string, begin: i32, end: i32, is_inclusive: bool) -> string {
     let end = if is_inclusive { end + 1 } else { end };
-    if begin > end || text.len() < end { return None; }
-    Some(text.Substring(begin, end - begin))
+    text.Substring(begin, end - begin)
 }

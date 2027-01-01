@@ -138,6 +138,10 @@ pub fn catch<T>(f: fn() -> T, handler: fn(System::Exception) -> T) -> T;
 /// `T`は.NETのクラスで、値は`T`の型ごとに1つになる。本体は、`std.il`にある
 pub fn once<T>(create: fn() -> T) -> T;
 
+/// `text`を書く。例外が発生した場合はその例外を、発生しなかった場合は`null`を返す。本体は、`std.il`にある。
+/// 何回も呼び出すことが多いので、`catch`とは違い、クロージャを使わない
+pub fn try_write(writer: Shared<System::IO::StreamWriter>, text: string) -> System::Exception;
+
 /// 全てのフィールドが`0`か`null`か`false`の、.NETの構造体の値。本体は、`std.il`にある
 pub fn zeroed<T>() -> T;
 
