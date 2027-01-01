@@ -9,7 +9,7 @@ use crate::codegen::drops::SlotId;
 use crate::codegen::inst::{IlField, IlMethod, Inst};
 use crate::codegen::reference::push_il_share;
 use crate::codegen::unit::push_il_drop_unit;
-use crate::codegen::{drops, gen_il_operand, gen_il_receiver, gen_il_stacked};
+use crate::codegen::{drops, gen_il, gen_il_operand, gen_il_receiver, gen_il_stacked};
 use crate::error::{Code, Result, report_error};
 use crate::program::Program;
 use crate::program::class::EnumDef;
@@ -113,6 +113,12 @@ pub(super) fn gen_il_let(
         Access::Value
     };
     drops::extend_temporary(p, &init);
+    if obj.holds_address() {
+        let ty = gen_il(*init, p, Access::Reference)?;
+        push_il_store(p, obj);
+        push_il_declared(p, obj);
+        return Ok(ty.get_type().without_value());
+    }
     let discarded = obj.is_ignored().then(|| Discarded::new(p, &init));
     let ty = gen_il_new_value(token, p, obj, *init, access)?;
     if let Some(discarded) = discarded {

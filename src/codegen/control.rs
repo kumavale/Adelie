@@ -189,7 +189,8 @@ pub(super) fn gen_il_match(
     if has_scope {
         enter_statement(p);
     }
-    let (matched, source) = gen_il_scrutinee(p, expr, None)?;
+    let is_target = expr.is_matched_in_place(&arms);
+    let (matched, source) = gen_il_scrutinee(p, expr, None, is_target)?;
     let ty = matched.ty.clone();
     check_arms(p, kind, expr_token, &ty, &arms);
     let seq = label_seq();
@@ -323,11 +324,14 @@ fn gen_il_guarded(
 }
 
 /// `match`などで調べる値を、一時的な変数に入れる。調べる場所と、元の場所を返す
-/// `expect`は、変数の型。`None`の場合は、値と同じ型になる
-fn gen_il_scrutinee(p: &Program, expr: Node, expect: Option<&Type>) -> Result<(Matched, Source)> {
-    if expr.is_fixed_variable()
-        && let Some(ty @ Type::Ptr(..)) = type_of(p, &expr)
-    {
+/// `expect`は、変数の型。`None`の場合は、値と同じ型になる。`is_target`は、参照の代わりに、参照先のアドレスを入れるか
+fn gen_il_scrutinee(
+    p: &Program,
+    expr: Node,
+    expect: Option<&Type>,
+    is_target: bool,
+) -> Result<(Matched, Source)> {
+    if is_target && let Some(ty @ Type::Ptr(..)) = type_of(p, &expr) {
         // 参照先のアドレスを入れて、参照先の値をコピーしないようにする
         gen_il(expr, p, Access::Reference)?;
         let variable = p.next_temporary();
@@ -372,7 +376,8 @@ pub(super) fn gen_il_let_pattern(
     els: Option<Node>,
 ) -> Result<RRType> {
     drops::extend_temporary(p, &init);
-    let (mut matched, source) = gen_il_scrutinee(p, init, Some(ty))?;
+    let is_target = init.is_fixed_variable();
+    let (mut matched, source) = gen_il_scrutinee(p, init, Some(ty), is_target)?;
     let init_ty = matched.ty.clone();
     check_type(p.at(token), ty, &init_ty);
     let others = Pattern {
