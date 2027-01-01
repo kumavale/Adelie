@@ -113,7 +113,7 @@ Add tests for every change in behavior.
 
 `cargo bench` measures the speed of the compiler, and of the programs that it compiled. Run `cargo bench -- --base main` after refactoring, or after changing what is done for every program. To measure only some of them, write a part of their names, such as `cargo bench -- --base main check`.
 
-- With `--base`, the compiler of the commit is built, and is run at the same time as the current one, which includes the changes that are not committed, so that other programs affect both of them. `slower` and `faster` are shown only if the difference is at least 1% and is not a coincidence with a probability of 99%. To find a smaller difference, measure longer with `--seconds 30`. The default is 3 seconds for each of them.
+- With `--base`, the compiler of the commit is built, and is run at the same time as the current one, which includes the changes that are not committed, so that other programs affect both of them. `slower` and `faster` are shown only if the difference is at least 2% and is not a coincidence with a probability of 99%. To find a smaller difference, measure longer with `--seconds 30`. The default is 3 seconds for each of them.
 - `the same IL` means that the compiler generates the same program as the one of the commit, so the program is not measured. Refactoring of `codegen` should show it for all of the programs.
 - `benches/programs`: the programs whose speed is measured. Every file is measured as `run <name>`. Check the results with `assert_eq!`, and make it finish within about half a second.
 - `benches/module.ad`: a module with various syntax. Its copies form a large program, which is used to measure the compiler. `benches/dotnet.ad` uses many .NET libraries.
