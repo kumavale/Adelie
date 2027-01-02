@@ -27,12 +27,12 @@ The following is the result of a compiler that was made slower on purpose.
 check modules               1.03 s    1.11 s    +7.8%     +5.5% to +10.7%  slower
 fmt                        94.0 ms   94.4 ms    +4.3%      -6.3% to +7.8%
 run iterators             388.6 ms  670.6 ms   +73.2%    +68.0% to +81.1%  slower
-run loops                                 the same IL
+run loops                            the same program
 ```
 
 - `range`: the actual difference is in this range with a probability of 99%.
 - `slower` and `faster`: the difference is at least 2%, and is not a coincidence. Smaller ones also occur when the same source is built twice.
-- `the same IL`: both compilers generate the same program, so its speed is not measured. After refactoring `src/codegen`, all of the programs should show it.
+- `the same program`: both compilers create the same executable file, so its speed is not measured. After refactoring `src/codegen`, all of the programs should show it.
 - `error`: the compiler of the commit cannot compile the program, for example because it uses new syntax.
 
 Both compilers run at the same time, so that the other programs on the computer affect both of them equally.

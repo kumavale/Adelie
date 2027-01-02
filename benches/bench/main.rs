@@ -272,23 +272,23 @@ impl Compiler {
                 }
                 Ok(compiler)
             }
-            Kind::Program(path) => Ok(Command::new(self.build(path, "exe", EXE_EXTENSION)?)),
+            Kind::Program(path) => Ok(Command::new(self.build(path)?)),
         }
     }
 
-    /// `file`をコンパイルした、拡張子が`extension`のファイル
-    fn build(&self, file: &Path, emit: &str, extension: &str) -> Result<PathBuf> {
+    /// `file`をコンパイルした、実行ファイル
+    fn build(&self, file: &Path) -> Result<PathBuf> {
         let mut compiler = Command::new(&self.path);
-        compiler.args(["build", "--emit", emit]).arg(file);
+        compiler.args(["build", "--emit", "exe"]).arg(file);
         time(compiler.arg("--output").arg(self.output.join("")))?;
         let name = file.file_stem().unwrap_or_default();
-        Ok(self.output.join(name).with_extension(extension))
+        Ok(self.output.join(name).with_extension(EXE_EXTENSION))
     }
 
-    /// `file`から生成したIL
-    fn il_of(&self, file: &Path) -> Result<Vec<u8>> {
-        let il = self.build(file, "il", "il")?;
-        fs::read(&il).map_err(|e| format!("{}: {e}", il.display()))
+    /// `file`をコンパイルした、実行ファイルの内容。標準ライブラリと、.NETの設定も入っている
+    fn program_of(&self, file: &Path) -> Result<Vec<u8>> {
+        let program = self.build(file)?;
+        fs::read(&program).map_err(|e| format!("{}: {e}", program.display()))
     }
 }
 
@@ -317,10 +317,10 @@ fn run_once(benchmarks: &[Benchmark], compiler: &Compiler) -> Result<()> {
 /// 2つのコンパイラの速さを比べて表示する
 fn compare(benchmark: &Benchmark, base: &Compiler, current: &Compiler, seconds: f64) -> Result<()> {
     if let Kind::Program(file) = &benchmark.kind {
-        // 生成したものが同じなら、速さも同じ
-        let il = current.il_of(file)?;
-        if base.il_of(file).is_ok_and(|other| other == il) {
-            println!("{:>29}", "the same IL");
+        // 実行ファイルが同じなら、速さも同じ
+        let program = current.program_of(file)?;
+        if base.program_of(file).is_ok_and(|other| other == program) {
+            println!("{:>29}", "the same program");
             return Ok(());
         }
     }
