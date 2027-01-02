@@ -1,0 +1,55 @@
+// 1回だけ作って使い回すクロージャ
+use System::Object;
+use std::thread;
+
+fn add(n: i32) -> i32 { n + 1 }
+
+fn same<T>(value: T) -> T { value }
+
+fn closure() -> fn(i32) -> i32 { |x| x + 1 }
+
+fn unit() -> fn() { || {} }
+
+fn function() -> fn(i32) -> i32 { add }
+
+fn generic_closure<T>() -> fn(T) -> T { |x| x }
+
+fn generic_function<T>() -> fn(T) -> T { same::<T> }
+
+fn capturing(n: i32) -> fn(i32) -> i32 { |x| x + n }
+
+/// 変数を参照するクロージャを作る、変数を参照しないクロージャ
+fn nested() -> fn(i32) -> fn(i32) -> i32 { |n| |x| x + n }
+
+fn is_shared<T: Copy>(create: fn() -> T) -> bool {
+    Object::ReferenceEquals(create() as Object, create() as Object)
+}
+
+fn main() {
+    assert!(is_shared(closure));
+    assert!(is_shared(unit));
+    assert!(is_shared(function));
+    assert!(is_shared(nested));
+    assert!(is_shared(|| generic_closure::<i32>()));
+    assert!(!is_shared(|| capturing(1)));
+
+    // 型引数や、参照する変数の値が違うものとは、混ざらない
+    assert_eq!(generic_closure::<i32>()(1), 1);
+    assert_eq!(generic_closure::<string>()("a"), "a");
+    assert_eq!(generic_function::<i32>()(1), 1);
+    assert_eq!(generic_function::<string>()("a"), "a");
+    assert_eq!(nested()(1)(10) + nested()(2)(10), 23);
+
+    let mut sum = 0;
+    for i in 0..<5 {
+        sum += Some(i).map(add).filter(|n| *n % 2 == 1).map(|n| n * 10).unwrap_or(1);
+    }
+    assert_eq!(sum, 92);
+
+    let threads = (0..<4).map(|_| thread::spawn(|| (0..<100).map(|n| n * 2).sum())).collect();
+    let mut total = 0;
+    for thread in threads {
+        total += thread.join().unwrap();
+    }
+    assert_eq!(total, 39600);
+}

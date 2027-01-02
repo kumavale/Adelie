@@ -16,6 +16,7 @@ use crate::codegen::inst::{IlMethod, Inst};
 use crate::codegen::literal::{gen_il_box, gen_il_vec};
 use crate::codegen::operator::box_content;
 use crate::codegen::reference::{push_il_load_target, push_il_reborrow};
+use crate::codegen::shared::push_il_shared_closure;
 use crate::codegen::unit::{new_delegate, push_il_adapt, push_il_drop_unit, void_or_unit_fn};
 use crate::codegen::variable::{
     il_captured, push_il_len, push_il_load_cell, push_il_load_indirect,
@@ -25,6 +26,7 @@ use crate::error::{Code, Location, Result, method_not_found, mismatched_types, r
 use crate::program::Program;
 use crate::program::callee::{Callee, DELEGATE_METHOD};
 use crate::program::class::{ClassKind, LangType};
+use crate::program::function::Closure;
 use crate::program::il_types::{STATIC_CLASS, il_type_args, il_types};
 use crate::program::member::VEC_METHODS;
 use crate::program::traits::{StdTrait, interface_args, to_il_trait_type};
@@ -620,9 +622,24 @@ pub fn report_result_type(at: Location, expect: &Type, actual: &Type) {
     }
 }
 
-/// クロージャのクラスのインスタンスを作って、参照する変数を渡す
+/// クロージャのデリゲートを作る
 pub(super) fn gen_il_lambda(p: &Program, name: &str) -> Result<RRType> {
     let closure = p.find_closure(name);
+    if closure.is_shared() {
+        let mut result = Ok(());
+        let create = p.capture_il(|| result = push_il_closure(p, &closure));
+        result?;
+        push_il_shared_closure(p, &closure, &create);
+    } else {
+        push_il_closure(p, &closure)?;
+    }
+    let ty = closure.ty.clone();
+    p.created_closures.borrow_mut().push(closure);
+    Ok(ty)
+}
+
+/// クロージャのクラスのインスタンスを作って、参照する変数を渡し、デリゲートにする
+fn push_il_closure(p: &Program, closure: &Closure) -> Result<()> {
     p.push_il(Inst::Newobj(IlMethod::constructor(
         &closure.to_il_owner(),
         &[],
@@ -631,7 +648,7 @@ pub(super) fn gen_il_lambda(p: &Program, name: &str) -> Result<RRType> {
         let obj = capture.obj.borrow();
         p.push_il(Inst::Dup);
         push_il_load_cell(p, &obj);
-        p.push_il(Inst::Stfld(il_captured(&closure, &obj)));
+        p.push_il(Inst::Stfld(il_captured(closure, &obj)));
     }
     let params = closure
         .func
@@ -640,7 +657,7 @@ pub(super) fn gen_il_lambda(p: &Program, name: &str) -> Result<RRType> {
         .map(|param| closure.to_declared(&param.borrow().ty))
         .collect::<Vec<_>>();
     let rettype = closure.func.rettype.get_type();
-    let returns_unit = closure_returns_unit(p, &closure);
+    let returns_unit = closure_returns_unit(p, closure);
     let il_rettype = if returns_unit {
         rettype.to_ilstr()
     } else {
@@ -659,8 +676,5 @@ pub(super) fn gen_il_lambda(p: &Program, name: &str) -> Result<RRType> {
         &closure.ty.get_type(),
         &rettype,
         returns_unit || rettype.has_value(),
-    )?;
-    let ty = closure.ty.clone();
-    p.created_closures.borrow_mut().push(closure);
-    Ok(ty)
+    )
 }

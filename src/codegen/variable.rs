@@ -8,6 +8,7 @@ use crate::codegen::downcast::{check_downcast_value, downcast_type};
 use crate::codegen::drops::SlotId;
 use crate::codegen::inst::{IlField, IlMethod, Inst};
 use crate::codegen::reference::push_il_share;
+use crate::codegen::shared::push_il_shared_fn;
 use crate::codegen::unit::push_il_drop_unit;
 use crate::codegen::{drops, gen_il, gen_il_operand, gen_il_receiver, gen_il_stacked};
 use crate::error::{Code, Result, report_error};
@@ -440,21 +441,23 @@ pub(super) fn gen_il_path(token: &[Token], p: &Program, value: PathValue) -> Res
             if let Some(ty) = downcast_type(&callee) {
                 check_downcast_value(p.at(token), &ty)?;
             }
-            // `self`を受け取らない関数の場合は、インスタンスの代わりに`null`を渡す。
-            // 呼び出した場所を受け取る関数の場合は、この場所が1つ目の引数になる
-            if callee.takes_location {
-                push_il_location(p, token);
-            } else {
-                p.push_il(Inst::Ldnull);
-            }
-            push_il_static(p, Inst::Ldftn, &callee);
-            push_il_new_delegate(
-                p.at(token),
-                p,
-                &ty.get_type(),
-                &callee.rettype.get_type(),
-                callee.returns_value(),
-            )?;
+            let mut result = Ok(());
+            let create = p.capture_il(|| {
+                // `self`を受け取らない関数の場合は、インスタンスの代わりに`null`を渡す。
+                // 呼び出した場所を受け取る関数の場合は、この場所が1つ目の引数になる
+                if callee.takes_location {
+                    push_il_location(p, token);
+                } else {
+                    p.push_il(Inst::Ldnull);
+                }
+                push_il_static(p, Inst::Ldftn, &callee);
+                let rettype = callee.rettype.get_type();
+                let returns_value = callee.returns_value();
+                let at = p.at(token);
+                result = push_il_new_delegate(at, p, &ty.get_type(), &rettype, returns_value);
+            });
+            result?;
+            push_il_shared_fn(p, &callee, &ty.get_type(), &create);
             Ok(ty)
         }
     }

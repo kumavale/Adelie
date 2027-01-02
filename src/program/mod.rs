@@ -27,6 +27,7 @@ use crate::codegen::debug::Span;
 use crate::codegen::drops::Drops;
 use crate::codegen::il::IlFunc;
 use crate::codegen::inst::Inst;
+use crate::codegen::shared::SharedFns;
 use crate::codegen::size::Sizes;
 use crate::codegen::unit::Adapter;
 use crate::dotnet::assembly::{LinkedAssembly, load_linked};
@@ -182,6 +183,8 @@ pub struct Program<'a> {
     pub returns_unit: Cell<bool>,
     /// デリゲートを変換するために使った関数
     pub adapters: RefCell<BTreeSet<Adapter>>,
+    /// 関数の名前から作って、使い回すデリゲート
+    pub shared_fns: RefCell<SharedFns>,
     /// `Drop`を実装しているかを調べた型の、モジュールと名前
     drop_types: RefCell<HashMap<(Vec<String>, String), bool>>,
     /// 生成中の関数で、後始末をする値
@@ -254,6 +257,7 @@ impl<'a> Program<'a> {
             takes_self_value: Cell::new(false),
             returns_unit: Cell::new(false),
             adapters: RefCell::new(BTreeSet::new()),
+            shared_fns: RefCell::default(),
             drop_types: RefCell::new(HashMap::new()),
             drops: RefCell::default(),
             sizes: RefCell::default(),

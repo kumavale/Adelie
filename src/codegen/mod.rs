@@ -21,6 +21,7 @@ mod literal;
 mod operator;
 mod pattern;
 mod reference;
+pub mod shared;
 pub mod size;
 mod stack;
 pub mod trait_item;

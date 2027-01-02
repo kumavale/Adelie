@@ -23,6 +23,7 @@ use crate::codegen::inst::{IlField, Inst};
 use crate::codegen::operator::new_box;
 use crate::codegen::pattern::variant_tag;
 use crate::codegen::reference::push_il_reborrow;
+use crate::codegen::shared::gen_shared_fns;
 use crate::codegen::size::{check_sizes, use_type};
 use crate::codegen::stack::{MAX_STACK, max_stack};
 use crate::codegen::trait_item::{gen_trait, gen_trait_functions, gen_trait_impl, within_function};
@@ -34,7 +35,9 @@ use crate::program::callee::Callee;
 use crate::program::class::{Class, EnumDef, VARIANT_TAG, slot_name};
 use crate::program::drops::NeedsDrop;
 use crate::program::function::{Capture, Closure, Function};
-use crate::program::il_types::{STATIC_CLASS, il_class_name, il_name, il_type_name};
+use crate::program::il_types::{
+    SHARED_DELEGATE, STATIC_CLASS, il_class_name, il_name, il_type_name,
+};
 use crate::program::namespace::{NameSpace, is_block};
 use crate::program::object::{Object, ObjectKind, SymbolTable};
 use crate::program::traits::{Bound, StdTrait};
@@ -90,6 +93,10 @@ pub fn gen_program(program: &Program) -> Il {
         il.classes.push(gen_static_class(
             adapters.iter().map(|adapter| adapter.gen_il()).collect(),
         ));
+    }
+    let shared_fns = program.shared_fns.take();
+    if !shared_fns.is_empty() {
+        il.classes.push(gen_shared_fns(&shared_fns));
     }
     let uses_drop = program.uses_drop.get();
     il.classes
@@ -508,7 +515,7 @@ pub(super) fn gen_closures(program: &Program) -> Vec<IlClass> {
 
 fn gen_closure<'a>(program: &Program<'a>, closure: Rc<Closure<'a>>) -> Option<IlClass> {
     program.current_closure.replace(Some(Rc::clone(&closure)));
-    let fields = closure
+    let mut fields = closure
         .captures
         .iter()
         .map(|capture| {
@@ -519,7 +526,13 @@ fn gen_closure<'a>(program: &Program<'a>, closure: Rc<Closure<'a>>) -> Option<Il
                 obj.capture_name()
             ))
         })
-        .collect();
+        .collect::<Vec<_>>();
+    if closure.is_shared() {
+        fields.push(program.localize_il(format!(
+            ".field public static {} '{SHARED_DELEGATE}'",
+            closure.ty.get_type().to_ilstr()
+        )));
+    }
     program
         .returns_unit
         .set(closure_returns_unit(program, &closure));

@@ -139,6 +139,7 @@ e2e_tests! {
     runtime_config,
     self_value,
     send,
+    shared_closure,
     slice,
     specific_impl,
     stack_trace,

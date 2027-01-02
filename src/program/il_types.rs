@@ -69,6 +69,9 @@ impl Type {
 /// 型に属さない関数を入れるクラスの、ILでの名前。予約語なので、プログラムで定義した型の名前とは重ならない
 pub const STATIC_CLASS: &str = "crate";
 
+/// 使い回すデリゲートを入れる、クラスとフィールドの、ILでの名前。プログラムに書いた名前とは重ならない
+pub const SHARED_DELEGATE: &str = "<shared>";
+
 /// `il_name`の長さの上限。ilasmでは、1023文字まで使える
 const MAX_NAME_LEN: usize = 1000;
 
