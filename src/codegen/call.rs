@@ -19,7 +19,7 @@ use crate::codegen::reference::{push_il_load_target, push_il_reborrow};
 use crate::codegen::shared::push_il_shared_closure;
 use crate::codegen::unit::{new_delegate, push_il_adapt, push_il_drop_unit, void_or_unit_fn};
 use crate::codegen::variable::{
-    il_captured, push_il_len, push_il_load_cell, push_il_load_indirect,
+    il_captured, push_il_len, push_il_load_captured, push_il_load_indirect,
 };
 use crate::codegen::{drops, gen_il_operand, gen_il_receiver, gen_il_reference};
 use crate::error::{Code, Location, Result, method_not_found, mismatched_types, report_error};
@@ -647,7 +647,7 @@ fn push_il_closure(p: &Program, closure: &Closure) -> Result<()> {
     for capture in &closure.captures {
         let obj = capture.obj.borrow();
         p.push_il(Inst::Dup);
-        push_il_load_cell(p, &obj);
+        push_il_load_captured(p, &obj);
         p.push_il(Inst::Stfld(il_captured(closure, &obj)));
     }
     let params = closure

@@ -26,9 +26,8 @@ pub struct Object {
     pub mutable: bool,
     /// プログラムの中で、値を使う場所の数。代入する場所は含まない
     pub reads: usize,
-    /// クロージャが参照する変数の場合は、変数を区別する番号。
-    /// 関数が終わった後も使えるように、`library/std.il`の`cell`に値を入れて、クロージャと共有する
-    pub cell: Option<usize>,
+    /// クロージャが参照する変数の場合は、変数を区別する番号
+    pub capture_id: Option<usize>,
     /// 変数の中の、他の場所に移動することがある部分。変数の全体は含まない。値の移動の検査で決まる
     pub moved_parts: BTreeSet<Vec<String>>,
     /// フィールドの公開範囲
@@ -61,7 +60,7 @@ impl Object {
             assigned: false,
             mutable,
             reads: 0,
-            cell: None,
+            capture_id: None,
             moved_parts: BTreeSet::new(),
             vis: Visibility::PUBLIC,
             declared: None,
@@ -129,14 +128,36 @@ impl Object {
         }
     }
 
-    /// 値の代わりに、参照先のアドレスが入っているか。クロージャが参照する変数の`cell`には、アドレスは入れられない
+    /// 値の代わりに、参照先のアドレスが入っているか。クロージャには、アドレスは渡せない
     pub fn holds_address(&self) -> bool {
-        self.is_address && self.cell.is_none() && matches!(self.ty.get_type(), Type::Ptr(..))
+        self.is_address && !self.is_captured() && matches!(self.ty.get_type(), Type::Ptr(..))
     }
 
-    /// クロージャのクラスの中で、`cell`を入れるフィールドの名前
+    /// クロージャが参照する変数か
+    pub fn is_captured(&self) -> bool {
+        self.capture_id.is_some()
+    }
+
+    /// 関数とクロージャの両方から変更できるように、`library/std.il`の`cell`に値を入れて共有するか。
+    /// 変更できない変数は、クロージャを作る時に値が決まっているので、値をそのまま渡す
+    pub fn is_in_cell(&self) -> bool {
+        self.is_captured() && self.mutable
+    }
+
+    /// 変数を入れる場所の、ILでの型
+    pub fn to_il_stored(&self) -> String {
+        if self.is_in_cell() {
+            self.ty.get_type().to_il_cell()
+        } else if self.holds_address() {
+            self.ty.get_type().to_il_address()
+        } else {
+            self.ty.to_ilstr()
+        }
+    }
+
+    /// クロージャのクラスの中で、変数の値か`cell`を入れるフィールドの名前
     pub fn capture_name(&self) -> String {
-        format!("{}:{}", self.name, self.cell.unwrap())
+        format!("{}:{}", self.name, self.capture_id.unwrap())
     }
 }
 

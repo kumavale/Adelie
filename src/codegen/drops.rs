@@ -452,7 +452,7 @@ fn is_tracked(p: &Program, obj: &Object) -> bool {
     match needs_drop(p, &obj.ty.get_type()) {
         NeedsDrop::No => false,
         NeedsDrop::Dispose => !is_captured(p, obj),
-        _ => obj.cell.is_none(),
+        _ => !obj.is_captured(),
     }
 }
 

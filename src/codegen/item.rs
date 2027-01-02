@@ -473,14 +473,7 @@ fn gen_fields(field: &SymbolTable) -> Vec<String> {
 
 /// 変数の宣言に使う、型と名前
 fn typed_name(obj: &Object) -> String {
-    let ty = if obj.cell.is_some() {
-        obj.ty.get_type().to_il_cell()
-    } else if obj.holds_address() {
-        obj.ty.get_type().to_il_address()
-    } else {
-        obj.ty.to_ilstr()
-    };
-    format!("{ty} '{}'", obj.name)
+    format!("{} '{}'", obj.to_il_stored(), obj.name)
 }
 
 fn gen_enum(ed: &EnumDef, path: &[String]) -> IlEnum {
@@ -522,7 +515,7 @@ fn gen_closure<'a>(program: &Program<'a>, closure: Rc<Closure<'a>>) -> Option<Il
             let obj = capture.obj.borrow();
             program.localize_il(format!(
                 ".field public {} '{}'",
-                obj.ty.get_type().to_il_cell(),
+                obj.to_il_stored(),
                 obj.capture_name()
             ))
         })
@@ -775,7 +768,7 @@ pub(super) fn check_function(program: &Program, func: &Function) -> Option<()> {
                 &obj.ty,
                 &format!("type annotations needed for {name}"),
             );
-        } else if obj.cell.is_some() && ty.is_mut_ref() {
+        } else if obj.is_captured() && ty.is_mut_ref() {
             // クロージャが参照する変数は、クラスのフィールドになる
             report_error(
                 program.at(&token),
@@ -790,7 +783,7 @@ pub(super) fn check_function(program: &Program, func: &Function) -> Option<()> {
                     "copy the field into a variable before creating the closure: `let x = self.x;`",
                 );
             }
-        } else if obj.cell.is_some()
+        } else if obj.is_captured()
             && (program.needs_drop(&ty) != NeedsDrop::Dispose
                 || program.find_droppable_param(&ty).is_some())
         {
@@ -824,11 +817,11 @@ fn check_captures(p: &Program) {
     for Capture { obj, token } in sent.flat_map(|closure| &closure.captures) {
         let obj = obj.borrow();
         let ty = obj.ty.get_type();
-        if reported.contains(&obj.cell) || p.implements(&ty, StdTrait::Send) {
+        if reported.contains(&obj.capture_id) || p.implements(&ty, StdTrait::Send) {
             continue;
         }
         // 外側のクロージャも、同じ変数を使う
-        reported.push(obj.cell);
+        reported.push(obj.capture_id);
         let at = p.at(token);
         report_error(
             at,

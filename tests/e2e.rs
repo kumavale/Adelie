@@ -54,6 +54,7 @@ e2e_tests! {
     cast,
     closure,
     closure_borrow,
+    closure_capture,
     closure_scope,
     closure_value,
     collections,

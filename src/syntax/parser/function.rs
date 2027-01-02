@@ -593,7 +593,9 @@ impl<'a> Parser<'a> {
             obj.kind = ObjectKind::Local;
             obj.assigned = false;
         }
-        obj.borrow_mut().cell.get_or_insert_with(|| crate::seq!());
+        obj.borrow_mut()
+            .capture_id
+            .get_or_insert_with(|| crate::seq!());
         for closure in &mut self.functions[depth + 1..] {
             if !closure
                 .captures

@@ -245,7 +245,7 @@ impl Closure<'_> {
     pub fn captures(&self, obj: &Object) -> bool {
         self.captures
             .iter()
-            .any(|capture| capture.obj.borrow().cell == obj.cell)
+            .any(|capture| capture.obj.borrow().capture_id == obj.capture_id)
     }
 
     /// ILで、クロージャのクラスのメンバーを指定する時に、`::`の前に書く名前

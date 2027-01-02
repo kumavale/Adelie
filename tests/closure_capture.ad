@@ -1,0 +1,120 @@
+// クロージャに渡す、外側の変数の値
+use std::fmt::Display;
+use std::thread;
+
+#[derive(Clone, Copy, Eq, Debug)]
+struct Point { x: i32, y: i32 }
+
+impl Point {
+    fn sum(&self) -> i32 { self.x + self.y }
+
+    fn adder(self) -> fn(i32) -> i32 { |n| self.sum() + n }
+
+    fn shared_adder(&self) -> i32 {
+        let add = |n| self.x + self.sum() + n;
+        add(1)
+    }
+}
+
+enum Shape {
+    Circle(f64),
+    Rect { w: f64, h: f64 },
+}
+
+fn area(shape: Shape) -> fn() -> f64 {
+    match shape {
+        Shape::Circle(r) => || r * r * 3.0,
+        Shape::Rect { w, h } => || w * h,
+    }
+}
+
+fn show<T: Copy + Display>(value: T) -> fn(string) -> string { |prefix| format!("{prefix}{value}") }
+
+fn pair<T: Copy, U: Copy>(a: T, b: U) -> fn() -> (T, U) {
+    let pair = (a, b);
+    || {
+        let inner = || pair;
+        inner()
+    }
+}
+
+fn compose<A, B, C>(f: fn(A) -> B, g: fn(B) -> C) -> fn(A) -> C { |x| g(f(x)) }
+
+/// 変更できない引数と、変更できる引数
+fn counter(step: i32, mut count: i32) -> fn() -> i32 {
+    || {
+        count += step;
+        count
+    }
+}
+
+fn main() {
+    let point = Point { x: 1, y: 2 };
+    assert_eq!(point.adder()(10), 13);
+    assert_eq!(point.shared_adder(), 5);
+
+    // 参照、メソッド、フィールド、比較
+    let f = || {
+        let r = &point;
+        r.sum() + point.sum() + point.x + (point == Point { x: 1, y: 2 }) as i32
+    };
+    assert_eq!(f(), 8);
+    assert_eq!(f() + point.y, 10);
+
+    let r = &point;
+    let by_ref = || r.y + r.sum();
+    assert_eq!(by_ref(), 5);
+
+    assert_eq!(area(Shape::Circle(2.0))(), 12.0);
+    assert_eq!(area(Shape::Rect { w: 2.0, h: 3.0 })(), 6.0);
+
+    assert_eq!(show(1)("a"), "a1");
+    assert_eq!(show("b")("a"), "ab");
+    assert_eq!(pair(1, "a")(), (1, "a"));
+    assert_eq!(pair("a", 1.5)(), ("a", 1.5));
+    assert_eq!(compose(|x: i32| x + 1, |x| x * 2)(3), 8);
+
+    // ()型と、後から値を入れる変数
+    let unit = ();
+    let late: string;
+    if point.x == 1 {
+        late = "one";
+    } else {
+        late = "other";
+    }
+    let g = || {
+        let copied = unit;
+        assert_eq!(copied, ());
+        late.len()
+    };
+    assert_eq!(g(), 3);
+
+    // 変更できる変数は、どちらから変更しても、両方で変わる
+    let mut total = 0;
+    let step = 2;
+    let add = || { total += step; };
+    add();
+    total += 10;
+    add();
+    assert_eq!(total, 14);
+
+    let count = counter(3, 1);
+    assert_eq!(count() + count(), 11);
+    assert_eq!(counter(3, 1)(), 4);
+
+    // ループの変数は、繰り返すたびに別の変数になる
+    let mut closures = Vec::<fn() -> i32>::new();
+    for (i, name) in ["a", "bc"].iter().enumerate() {
+        let twice = i * 2;
+        closures.push(|| i + twice + name.len());
+    }
+    assert_eq!(closures.iter().map(|f| f()).collect(), Vec::from([1, 5]));
+
+    let text = "text";
+    let handle = thread::spawn(|| text.len() + point.x);
+    assert_eq!(handle.join().unwrap(), 5);
+
+    let numbers = Vec::from([3, 1, 2]);
+    let largest = || numbers.iter().max().unwrap_or(0);
+    assert_eq!(largest() + numbers[0], 6);
+}

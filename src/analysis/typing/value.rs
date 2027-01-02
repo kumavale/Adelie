@@ -170,7 +170,7 @@ pub(super) fn typing_let(
             && init.is_place_reference()
             && !obj.borrow().is_mutable()
             && !obj.borrow().is_ignored()
-            && obj.borrow().cell.is_none();
+            && !obj.borrow().is_captured();
         obj.borrow_mut().is_address = is_address;
         let rty = if is_address {
             typing(*init, st, p, Access::Reference)?
@@ -234,7 +234,7 @@ pub(super) fn typing_variable(
     obj: &RefCell<Object>,
 ) -> Result<RRType> {
     // クロージャが参照する変数は、シンボルテーブルにはない
-    if obj.borrow().cell.is_none() && !st.borrow().contains(&obj.borrow().name) && !p.is_tolerant {
+    if !obj.borrow().is_captured() && !st.borrow().contains(&obj.borrow().name) && !p.is_tolerant {
         value_not_found(p.at(token), &obj.borrow().name);
         return Err(());
     }
