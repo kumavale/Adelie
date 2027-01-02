@@ -1982,6 +1982,10 @@ msgid "In the directory that contains `adelie.toml`, the first file can be omitt
 msgstr "`adelie.toml`があるディレクトリでは、最初のファイルを省略できます。省略すると`src/main.ad`になり、`src/main.ad`がない場合は[ライブラリ](libraries.md)の`src/lib.ad`になります。別のファイルにする場合は`main`に書きます。"
 
 #: src/getting-started/packages.md
+msgid "It can also be omitted in `src` and the directories in it. The `adelie.toml` next to `src` is used. Other directories, such as `assets`, do not use the one above them, because somebody else may have placed it there."
+msgstr "`src`と、その中のディレクトリでも省略できます。この場合は、`src`の隣の`adelie.toml`を使います。`assets`などの他のディレクトリでは、上にある`adelie.toml`を使いません。他の人が置いたものかもしれないためです。"
+
+#: src/getting-started/packages.md
 msgid ""
 "```toml\n"
 "[package]\n"

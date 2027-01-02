@@ -24,9 +24,9 @@ Usage: adelie new [OPTIONS] <DIRECTORY>
        adelie explain [CODE]
        adelie lsp
 
-If [FILE] is omitted, `adelie.toml` in the current directory is used. The first file is `src/main.ad`,
-`src/lib.ad`, or the one written in `main`. In this case, write `--` before [ARGS] and [FILTER], such
-as `adelie run -- a b`
+If [FILE] is omitted, `adelie.toml` in the current directory is used. In `src` and the directories in
+it, the one next to `src` is used. The first file is `src/main.ad`, `src/lib.ad`, or the one written
+in `main`. In this case, write `--` before [ARGS] and [FILTER], such as `adelie run -- a b`
 
 Commands:
   new    Create a new program in <DIRECTORY>, which is created if it does not exist. To use the
@@ -44,10 +44,10 @@ Commands:
          delete what `run` wrote for [FILE]
   fetch  Get the packages in `adelie.toml`, and the ones that its libraries use, from NuGet, and
          write `adelie.lock`
-  add    Add the packages to `adelie.toml` in the current directory, and get them like `fetch`.
-         The default of @VERSION is the latest version
-  update Change the packages in `adelie.toml` in the current directory to the latest versions, and
-         get them like `fetch`. The default is all of them
+  add    Add the packages to `adelie.toml`, and get them like `fetch`. If it does not exist, it is
+         created in the current directory. The default of @VERSION is the latest version
+  update Change the packages in `adelie.toml` to the latest versions, and get them like `fetch`. The
+         default is all of them
   explain
          Show the causes of the error [CODE], such as `E0101`, and how to fix it. The default is the
          list of all errors
@@ -173,7 +173,7 @@ pub struct DocOptions {
 /// `clean`の設定
 #[derive(Debug, PartialEq, Eq)]
 pub struct CleanOptions {
-    /// 最初のファイル。現在のディレクトリの`adelie.toml`を使う場合は`None`
+    /// 最初のファイル。省略した場合は`None`
     pub file: Option<String>,
     /// `adelie.toml`がない全てのプログラムの、`run`で作ったものを削除するか
     pub is_cache: bool,
@@ -195,7 +195,7 @@ pub struct FormatOptions {
 /// `fetch`の設定
 #[derive(Debug, PartialEq, Eq)]
 pub struct FetchOptions {
-    /// `adelie.toml`を使うプログラムのファイル。現在のディレクトリの`adelie.toml`を使う場合は`None`
+    /// `adelie.toml`を使うプログラムのファイル。省略した場合は`None`
     pub file: Option<String>,
     pub color: bool,
     pub quiet: bool,

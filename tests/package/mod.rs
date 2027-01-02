@@ -76,10 +76,15 @@ impl Env {
     /// 終了コードが`status`になることを確認して、標準出力とエラー出力を返す
     #[track_caller]
     fn adelie(&self, args: &[&str], status: i32) -> (String, String) {
+        self.adelie_in(&self.app(), args, status)
+    }
+
+    /// `adelie`と同じ。ただし、`dir`で実行する
+    fn adelie_in(&self, dir: &Path, args: &[&str], status: i32) -> (String, String) {
         let home = self.dir.join("home");
         let output = Command::new(env!("CARGO_BIN_EXE_adelie"))
             .args(args)
-            .current_dir(self.app())
+            .current_dir(dir)
             .stdin(Stdio::null())
             .env("ADELIE_ILASM", ilasm())
             .env("NUGET_PACKAGES", self.dir.join("packages"))
@@ -529,8 +534,13 @@ fn edited_manifest() {
     for name in ["adelie.toml", "main.ad"] {
         fs::remove_file(app.join(name)).unwrap();
     }
-    env.adelie(&["add", "test.a", "Test.B"], 0);
+    env.adelie(&["add", "test.a"], 0);
+    // `src`の中で実行しても、新しく作らずに、隣にあるものを変える
+    let (_, stderr) = env.adelie_in(&app.join("src"), &["add", "Test.B"], 0);
+    assert!(stderr.contains("Fetching '../adelie.toml'"), "{stderr}");
+    assert_eq!(fs::read_dir(app.join("src")).unwrap().count(), 1);
     assert_eq!(manifest(), expect);
+    assert!(read(&app.join("adelie.lock")).contains("Test.B"));
     env.adelie(&["check"], 0);
 
     // 書いてあるものは変えずに、バージョンだけを変える

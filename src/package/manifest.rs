@@ -4,7 +4,7 @@ use crate::dotnet::write_if_changed;
 use crate::error::{Code, Errors, Failure, Location, report_error};
 use crate::network::check_links;
 use crate::package::is_valid_name;
-use crate::package::layout::{SOURCE_DIR, find_project};
+use crate::package::layout::SOURCE_DIR;
 use crate::package::toml::{self, InlineTable, Table, Value, Word, quote};
 use crate::package::version::normalize_version;
 use crate::source::{SourceFile, parent_dir, read_text};
@@ -65,15 +65,6 @@ impl Manifest {
     /// 現在のディレクトリに新しく作る、依存するもののない`adelie.toml`。
     /// ソースが既に`src`の外にある場合は、移動しなくてもそのまま使えるように、`main`も書く
     pub fn create() -> Result<Self, Failure> {
-        // `src`の中に作ると、1つ上にある、元の`adelie.toml`が使われなくなる
-        if let Some(project) = find_project("")? {
-            return Err(Failure::new(
-                Code::InvalidCommand,
-                format!(
-                    "the source files in this directory use `{project}{MANIFEST}`: run the command in the directory of this file"
-                ),
-            ));
-        }
         let main = match find_first("", &format!("{SOURCE_DIR}/"))? {
             Some(_) => None,
             None => find_first("", "")?,

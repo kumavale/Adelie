@@ -372,7 +372,7 @@ fn new_does_not_follow_links() {
     }
 }
 
-/// ファイルを省略すると、現在のディレクトリの`adelie.toml`に書いたファイルを使う
+/// ファイルを省略すると、`adelie.toml`に書いたファイルを使う
 #[test]
 fn omitted_file() {
     let source = format!("{ECHO}\n#[test] fn a() {{}} #[test] fn b() {{}}");
@@ -421,24 +421,70 @@ fn omitted_file() {
         fs::remove_file(dir.join(name)).unwrap();
     }
 
-    // 他のディレクトリの`adelie.toml`は使わない
-    for name in ["sub", "src"] {
+    // 関係のないディレクトリでは、上にある`adelie.toml`を使わない
+    for name in ["sub", "sub/src/a", "src2"] {
         let sub = dir.join(name);
-        fs::create_dir(&sub).unwrap();
+        fs::create_dir_all(&sub).unwrap();
         let message = "error[E0901]: no file is specified, and `adelie.toml` is not found in the current directory\n";
         check_error(&sub, &["run"], 2, message);
         check_error(&sub, &["clean"], 2, message);
         let message = "error[E0902]: `adelie.toml` is not found\n";
         check_error(&sub, &["fetch"], 1, message);
     }
-    let message = "error[E0901]: the source files in this directory use `../adelie.toml`: run the command in the directory of this file\n";
-    check_error(&dir.join("src"), &["add", "A"], 1, message);
     check_error(
         &dir,
         &["fetch", "sub/main.ad"],
         1,
         "error[E0902]: `sub/adelie.toml` is not found\n",
     );
+}
+
+/// `src`と、その中のディレクトリでは、`src`の隣の`adelie.toml`を使う
+#[test]
+fn commands_in_sources() {
+    let source = "mod a;\nfn main() { println!(a::number()); }\n#[test]\nfn test() {}\n";
+    let dir = setup(
+        "commands_in_sources",
+        &[
+            ("adelie.toml", ""),
+            ("src/main.ad", source),
+            (
+                "src/a/mod.ad",
+                "mod b;\npub fn number() -> i32 { b::number() }\n",
+            ),
+            ("src/a/b.ad", "pub fn number() -> i32 { 1 }\n"),
+        ],
+    );
+    for (current, prefix) in [("src", "../"), ("src/a", "../../")] {
+        let current = dir.join(current);
+        let output = adelie(&current, &["run"], 0);
+        assert_eq!(text(&output.stdout), "1\n");
+        let expect = format!(" Compiling '{prefix}src/main.ad'\n");
+        assert_eq!(text(&output.stderr), expect);
+        let output = adelie(&current, &["test"], 0);
+        assert!(text(&output.stdout).contains("1 passed"), "{output:?}");
+        for command in ["build", "check", "doc", "fetch"] {
+            adelie(&current, &[command, "-q"], 0);
+        }
+        adelie(&current, &["fmt", "--check"], 0);
+        assert_eq!(
+            files(&dir),
+            [".target", "adelie.lock", "adelie.toml", "src"]
+        );
+        assert_eq!(
+            files(&dir.join(".target")),
+            [".gitignore", "debug", "doc", "release"]
+        );
+        let output = adelie(&current, &["clean"], 0);
+        let expect = format!("   Removed '{prefix}.target'\n");
+        assert_eq!(text(&output.stderr), expect);
+        assert_eq!(files(&dir), ["adelie.lock", "adelie.toml", "src"]);
+    }
+
+    // 近い方を使う
+    fs::write(dir.join("src/a/adelie.toml"), "[package]\nmain = \"b.ad\"").unwrap();
+    let output = adelie(&dir.join("src/a"), &["check"], 1);
+    assert!(text(&output.stderr).contains("'b.ad'"), "{output:?}");
 }
 
 /// ファイルを指定した場合は、同じディレクトリか、それが`src`の時は1つ上にある、`adelie.toml`を使う
