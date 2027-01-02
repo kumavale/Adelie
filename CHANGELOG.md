@@ -53,6 +53,7 @@ The changes that affect programs written in Adelie. Until 1.0.0, a new minor ver
 ### Changed
 
 - The lines in the source are shown when an exception is not handled, as in `at crate.main() in main.ad:line 4`
+- The paths of the source files in the messages of `panic!` and so on start from the directory of `adelie.toml`, or of the first file if there is none. They no longer contain your user name when the file is specified with its full path
 - `adelie --version` also shows the commit that the compiler was built from
 - The exceptions of an index that is out of range, a key that is not in a `HashMap` and a division by `0` contain the position in the source ([#300](https://github.com/kumavale/Adelie/pull/300))
 - Large programs compile faster. Programs also run faster, especially the ones that finish within a second, the ones that create closures in a loop, and the ones that use `HashMap`, `HashSet`, `VecDeque`, `File::write` or ranges of strings such as `text[1..<3]`

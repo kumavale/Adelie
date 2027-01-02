@@ -9,6 +9,7 @@
 
 use crate::error::{AdError, Code, Errors, Location, Place, module_file_not_found, report_error};
 use crate::network::check_links;
+use crate::package::layout::Layout;
 use crate::standard;
 use crate::syntax::keyword::Keyword;
 use crate::syntax::lexer;
@@ -39,8 +40,22 @@ impl EditedFiles {
 /// 読み込んだファイル
 #[derive(Debug, PartialEq, Eq)]
 pub struct SourceFile {
+    /// 開くためのパス。コンパイルする時の誤りにも表示する
     pub path: String,
+    /// 出力するプログラムに入れるパス。`panic!`の位置などに表示される。
+    /// 利用者の名前などが入らず、どこでコンパイルしても同じになるように、`Layout::recorded_dir`から始まるものにする
+    pub recorded_path: String,
     pub text: String,
+}
+
+impl SourceFile {
+    pub fn new(path: String, text: String) -> Self {
+        SourceFile {
+            recorded_path: path.clone(),
+            path,
+            text,
+        }
+    }
 }
 
 /// 字句解析をしたファイル
@@ -111,27 +126,32 @@ impl Source {
 
 /// 最初のファイルと、そこから`mod foo;`で読み込むファイルを、全て読み込む。
 /// 最初のファイル以外を読み込めない場合は、`errors`に報告する
-pub fn load(path: &str, edited: &EditedFiles, errors: &Rc<RefCell<Errors>>) -> io::Result<Source> {
-    load_with(path, edited, errors, Mode::Program)
+pub fn load(
+    layout: &Layout,
+    edited: &EditedFiles,
+    errors: &Rc<RefCell<Errors>>,
+) -> io::Result<Source> {
+    let recorded_dir = Some(layout.recorded_dir.as_str());
+    load_with(&layout.main, recorded_dir, edited, errors, Mode::Program)
 }
 
 /// `load`と同じように読み込む。ただし、`mod foo;`のファイルが見つからない場合は、報告せずに、読み込まない。
 /// 最初のファイルがモジュールの場合は、その中の`mod foo;`のファイルを探す場所が分からない
 pub fn load_existing(path: &str, errors: &Rc<RefCell<Errors>>) -> io::Result<Source> {
-    load_with(path, &EditedFiles::default(), errors, Mode::Existing)
+    load_with(path, None, &EditedFiles::default(), errors, Mode::Existing)
 }
 
 /// `load`と同じように読み込む。ただし、誤りがあっても報告せずに、読める部分だけを読み込む
 pub fn load_broken(path: &str, edited: &EditedFiles) -> io::Result<Source> {
     let errors = Rc::new(RefCell::new(Errors::new()));
-    load_with(path, edited, &errors, Mode::Broken)
+    load_with(path, None, edited, &errors, Mode::Broken)
 }
 
 /// `load`で読み込むファイルを、誤りを報告せずに探して、`canonicalize`したパスを返す。
 /// 書きかけのファイルに誤りがあっても、その中の`mod foo;`のファイルも含める
 pub fn find_files(path: &str, edited: &EditedFiles) -> io::Result<HashSet<PathBuf>> {
     let errors = Rc::new(RefCell::new(Errors::new()));
-    let source = load_with(path, edited, &errors, Mode::Files)?;
+    let source = load_with(path, None, edited, &errors, Mode::Files)?;
     Ok(source.files())
 }
 
@@ -148,8 +168,10 @@ enum Mode {
     Broken,
 }
 
+/// `recorded_dir`は、`path`のディレクトリの代わりに、`SourceFile::recorded_path`に使うもの
 fn load_with(
     path: &str,
+    recorded_dir: Option<&str>,
     edited: &EditedFiles,
     errors: &Rc<RefCell<Errors>>,
     mode: Mode,
@@ -161,6 +183,8 @@ fn load_with(
         errors,
         files: Files::Disk(edited),
         mode,
+        dir,
+        recorded_dir: recorded_dir.unwrap_or(dir),
         opened: vec![],
     };
     let text = loader.read(path)?;
@@ -169,7 +193,10 @@ fn load_with(
 
 /// 内容が`text`のファイル`path`の、字句解析をする。`mod foo;`のファイルは読み込まない
 pub fn tokenize(path: String, text: String, errors: &Rc<RefCell<Errors>>) -> Source {
-    let file = Rc::new(SourceFile { path, text });
+    tokenize_file(Rc::new(SourceFile::new(path, text)), errors)
+}
+
+fn tokenize_file(file: Rc<SourceFile>, errors: &Rc<RefCell<Errors>>) -> Source {
     let err_count = errors.borrow().err_count();
     let tokens = lexer::tokenize(&mut Lexer::new(&file, Rc::clone(errors)));
     if errors.borrow().err_count() == err_count {
@@ -179,8 +206,7 @@ pub fn tokenize(path: String, text: String, errors: &Rc<RefCell<Errors>>) -> Sou
 }
 
 /// `tokenize`と同じ。ただし、誤りは報告せずに、閉じていない括弧などを補って、残りの部分を読めるようにする
-pub fn tokenize_broken(path: String, text: String) -> Source {
-    let file = Rc::new(SourceFile { path, text });
+pub fn tokenize_broken(file: Rc<SourceFile>) -> Source {
     let errors = Rc::new(RefCell::new(Errors::new()));
     let mut tokens = lexer::tokenize(&mut Lexer::new(&file, Rc::clone(&errors)));
     let is_unclosed = |error: &AdError| error.code == Code::UnclosedDelimiter;
@@ -219,13 +245,16 @@ fn remove_bom(text: &str) -> &str {
 /// 標準ライブラリを読み込む
 pub fn load_std(errors: &Rc<RefCell<Errors>>) -> Source {
     let (path, text) = standard::FILES[0];
+    let dir = parent_dir(path);
     let mut loader = Loader {
         errors,
         files: Files::Embedded(standard::FILES),
         mode: Mode::Program,
+        dir,
+        recorded_dir: dir,
         opened: vec![],
     };
-    loader.load(path.to_string(), text.to_string(), "std/")
+    loader.load(path.to_string(), text.to_string(), dir)
 }
 
 /// ファイルを読み込む場所
@@ -240,6 +269,9 @@ struct Loader<'e> {
     errors: &'e Rc<RefCell<Errors>>,
     files: Files<'e>,
     mode: Mode,
+    /// 最初のファイルがあるディレクトリ
+    dir: &'e str,
+    recorded_dir: &'e str,
     /// 読み込んでいる途中のファイル
     opened: Vec<(PathBuf, String)>,
 }
@@ -278,9 +310,17 @@ impl Loader<'_> {
     fn load(&mut self, path: String, text: String, dir: &str) -> Source {
         self.opened.push((self.canonicalize(&path), path.clone()));
         let err_count = self.errors.borrow().err_count();
+        let file = Rc::new(SourceFile {
+            recorded_path: match path.strip_prefix(self.dir) {
+                Some(rest) => format!("{}{rest}", self.recorded_dir),
+                None => path.clone(),
+            },
+            path,
+            text,
+        });
         let mut source = match self.mode {
-            Mode::Broken => tokenize_broken(path, text),
-            _ => tokenize(path, text, self.errors),
+            Mode::Broken => tokenize_broken(file),
+            _ => tokenize_file(file, self.errors),
         };
         if matches!(self.mode, Mode::Files | Mode::Broken)
             || self.errors.borrow().err_count() == err_count

@@ -255,7 +255,7 @@ fn create(dll: &[u8], headers: Headers, il: &Il) -> Option<(Vec<u8>, Id)> {
         }
     }
     for file in &files {
-        let path = blobs.push_blob(file.path.as_bytes())?;
+        let path = blobs.push_blob(file.recorded_path.as_bytes())?;
         // 区切りの文字で分けずに、1つの名前として書く
         let mut name = vec![0];
         push_unsigned(&mut name, path);

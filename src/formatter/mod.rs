@@ -129,10 +129,7 @@ fn align_comments(lines: &mut [Line]) {
 /// `formatted`が、`file`を整形したものとして正しいか。空白以外が変わっている場合は、`Err`で最初に違う行を返す
 pub fn verify(file: &SourceFile, tokens: &[Token], formatted: &str) -> Result<(), usize> {
     let errors = Rc::new(RefCell::new(Errors::new()));
-    let new_file = Rc::new(SourceFile {
-        path: file.path.clone(),
-        text: formatted.to_string(),
-    });
+    let new_file = Rc::new(SourceFile::new(file.path.clone(), formatted.to_string()));
     let new_tokens = tokenize(&mut Lexer::new(&new_file, Rc::clone(&errors)));
     let old = split(file, tokens);
     let new = split(&new_file, &new_tokens);

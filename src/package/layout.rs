@@ -21,24 +21,33 @@ pub struct Layout {
     pub main: String,
     /// `adelie.toml`があるディレクトリ。空でなければ、区切りの文字で終わる。ない場合は`None`
     pub project: Option<String>,
+    /// 出力するプログラムに入れる、`main`があるディレクトリ。プログラムの`adelie.toml`か、
+    /// ない場合は最初のファイルから見たもの。空でなければ、区切りの文字で終わる。e.g. `src/`、`../my_utils/src/`
+    pub recorded_dir: String,
 }
 
 impl Layout {
-    /// `main`が最初のファイルになるもの
+    /// `main`が最初のファイルになるプログラム
     pub fn find(main: &str) -> Result<Self, Failure> {
-        Ok(Layout {
+        Ok(Self::new(main, find_project(parent_dir(main))?))
+    }
+
+    fn new(main: &str, project: Option<String>) -> Self {
+        let mut layout = Layout {
             main: main.to_string(),
-            project: find_project(parent_dir(main))?,
-        })
+            project,
+            recorded_dir: String::new(),
+        };
+        if let Some(sources) = layout.source_dir() {
+            layout.recorded_dir = format!("{sources}/");
+        }
+        layout
     }
 
     /// `adelie.toml`を使わないもの
     #[cfg(test)]
     pub fn of_file(main: &str) -> Self {
-        Layout {
-            main: main.to_string(),
-            project: None,
-        }
+        Self::new(main, None)
     }
 
     /// 全てのファイルを置くディレクトリ。空でなければ、区切りの文字で終わる
@@ -147,10 +156,8 @@ mod tests {
 
     #[test]
     fn directories() {
-        let layout = |main: &str, project: Option<&str>| Layout {
-            main: main.to_string(),
-            project: project.map(str::to_string),
-        };
+        let layout =
+            |main: &str, project: Option<&str>| Layout::new(main, project.map(str::to_string));
         for (layout, dir, source_dir, landmark) in [
             (layout("main.ad", None), "", None, "main.ad"),
             (layout("src/main.ad", None), "src/", None, "src/main.ad"),
@@ -171,6 +178,8 @@ mod tests {
             assert_eq!(layout.dir(), dir, "{layout:?}");
             assert_eq!(layout.source_dir(), source_dir, "{layout:?}");
             assert_eq!(layout.landmark(), landmark, "{layout:?}");
+            let recorded_dir = source_dir.map_or("", |_| "src/");
+            assert_eq!(layout.recorded_dir, recorded_dir, "{layout:?}");
         }
     }
 }

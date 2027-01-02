@@ -809,6 +809,80 @@ fn output() {
     assert_eq!(files(&dir), ["b", "c", "d", "main.ad", "new dir"]);
 }
 
+/// 作ったものに入るソースのパスは、コンパイルした場所やパスの書き方によって変わらない。
+/// 利用者の名前などが入った、絶対パスも入らない
+#[test]
+fn recorded_paths() {
+    let dir = setup(
+        "recorded_paths",
+        &[
+            (
+                "app/adelie.toml",
+                "[dependencies]\nUtils = { path = \"../utils\" }\n",
+            ),
+            (
+                "app/src/main.ad",
+                "mod a;\nfn main() {\n    a::show();\n    println!(Utils::first(Vec::new()));\n}\n",
+            ),
+            ("app/src/a.ad", "pub fn show() { dbg!(1); }\n"),
+            ("utils/adelie.toml", ""),
+            (
+                "utils/src/lib.ad",
+                "pub fn first(items: Vec<i32>) -> i32 {\n    items[0]\n}\n",
+            ),
+            ("single/main.ad", "mod b;\nfn main() { b::f(); }\n"),
+            ("single/b.ad", "pub fn f() { panic!(\"b\"); }\n"),
+        ],
+    );
+    let absolute = |path: &str| dir.join(path).to_str().unwrap().to_string();
+    let app = [
+        "[src/a.ad:1:17] 1 = 1\n",
+        " (../utils/src/lib.ad:2:10)\n",
+        " in ../utils/src/lib.ad:line 2\n",
+        " in src/main.ad:line 4\n",
+    ];
+    let single = ["panicked at 'b', b.ad:1:14\n"];
+    for (main, output, cases, expect) in [
+        (
+            "app/src/main.ad",
+            "app/.target/release",
+            &[
+                ("app", "src/main.ad"),
+                ("app/src", "main.ad"),
+                ("app/src", ""),
+            ][..],
+            &app[..],
+        ),
+        (
+            "single/main.ad",
+            "single",
+            &[("single", "main.ad"), ("app/src", "../../single/main.ad")],
+            &single,
+        ),
+    ] {
+        let exe = dir.join(output).join(format!("main{EXE_SUFFIX}"));
+        let absolute = absolute(main);
+        let cases = cases.iter().copied().chain([("", main), ("", &*absolute)]);
+        let mut built = vec![];
+        for (current, input) in cases {
+            let _ = fs::remove_file(&exe);
+            let inputs = [input].into_iter().filter(|input| !input.is_empty());
+            let args = ["build"].into_iter().chain(inputs).collect::<Vec<_>>();
+            adelie(&dir.join(current), &args, 0);
+            built.push(fs::read(&exe).unwrap());
+        }
+        for other in &built[1..] {
+            assert!(*other == built[0], "{main}");
+        }
+        let stderr = Command::new(&exe).output().unwrap().stderr;
+        let stderr = text(&stderr);
+        for expect in expect {
+            assert!(stderr.contains(expect), "`{expect}` is not in:\n{stderr}");
+        }
+        assert!(!stderr.contains("recorded_paths"), "{stderr}");
+    }
+}
+
 /// 実行ファイルだけで、`dotnet`コマンドを使わずに実行できる
 #[test]
 fn executable() {

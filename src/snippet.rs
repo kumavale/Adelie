@@ -26,10 +26,15 @@ impl Snippet {
     }
 }
 
-/// 実行中のエラーなどに表示する、`token`の先頭の位置。e.g. `src/main.ad:2:5`
+/// 出力するプログラムが、実行中のエラーなどに表示する、`token`の先頭の位置。e.g. `src/main.ad:2:5`
 pub fn position(token: &[Token]) -> String {
     let first = &token[0];
-    format!("{}:{}:{}", first.file.path, first.line, first.cur.start + 1)
+    format!(
+        "{}:{}:{}",
+        first.file.recorded_path,
+        first.line,
+        first.cur.start + 1
+    )
 }
 
 /// `name!(..)`の、`(`と`)`の間の引数

@@ -159,10 +159,9 @@ mod tests {
     fn check(path: &str, f: impl FnOnce(&mut Program)) {
         let errors = Rc::new(RefCell::new(Errors::new()));
         let path = Path::new(env!("CARGO_MANIFEST_DIR")).join(path);
-        let source =
-            source::load(path.to_str().unwrap(), &EditedFiles::default(), &errors).unwrap();
+        let layout = Layout::of_file(path.to_str().unwrap());
+        let source = source::load(&layout, &EditedFiles::default(), &errors).unwrap();
         let std_source = source::load_std(&errors);
-        let layout = Layout::of_file(&source.file.path);
         f(&mut Parser::new(&layout, &source, &std_source, Rc::clone(&errors)).gen_ast("main"));
         errors.borrow().display(false);
         assert!(!errors.borrow().any_deny());

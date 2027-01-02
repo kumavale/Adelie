@@ -431,10 +431,10 @@ fn document(options: &DocOptions) -> Result<(), Failure> {
         print_progress("Documenting", input);
     }
     let errors = Rc::new(RefCell::new(Errors::new()));
-    let source = source::load(input, &EditedFiles::default(), &errors)
+    let layout = Layout::find(input)?;
+    let source = source::load(&layout, &EditedFiles::default(), &errors)
         .map_err(|e| Failure::file(input, &e))?;
     report_errors(&errors, *color);
-    let layout = Layout::find(input)?;
     let pages = doc::generate(&source, &layout, &errors);
     report_errors(&errors, *color);
     let output = DocOutput::find(options, &layout);

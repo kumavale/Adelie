@@ -190,10 +190,10 @@ pub fn apply(
     let changes = changes.iter().filter(|change| !change.is_same());
     for Change { name, new, .. } in changes {
         let tables = toml::parse(&file, errors).ok()?;
-        file = Rc::new(SourceFile {
-            path: file.path.clone(),
-            text: set_version(&file.text, &tables, name, new),
-        });
+        file = Rc::new(SourceFile::new(
+            file.path.clone(),
+            set_version(&file.text, &tables, name, new),
+        ));
     }
     Manifest::parse(manifest.dir.clone(), &file, errors).ok()
 }
@@ -316,12 +316,8 @@ mod tests {
                 "[dependencies]\n  'a.b'  =  \"2.0\"  # あ\nC = '1.0'\n",
             ),
         ] {
-            let file = |text: &str| {
-                Rc::new(SourceFile {
-                    path: MANIFEST.to_string(),
-                    text: text.to_string(),
-                })
-            };
+            let file =
+                |text: &str| Rc::new(SourceFile::new(MANIFEST.to_string(), text.to_string()));
             let errors = RefCell::new(Errors::new());
             let manifest = Manifest::parse(String::new(), &file(text), &errors).unwrap();
             let change = Change {

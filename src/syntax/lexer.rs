@@ -915,10 +915,7 @@ mod tests {
         ];
         for (input, expect) in tests {
             let errors = Rc::new(RefCell::new(Errors::new()));
-            let file = Rc::new(SourceFile {
-                path: "test.ad".to_string(),
-                text: input.to_string(),
-            });
+            let file = Rc::new(SourceFile::new("test.ad".to_string(), input.to_string()));
             let mut lexer = Lexer::new(&file, Rc::clone(&errors));
             let tokens = tokenize(&mut lexer)
                 .into_iter()

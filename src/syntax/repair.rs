@@ -110,13 +110,17 @@ fn closing_token(delimiter: Delimiter, last: &Token) -> Token {
 
 #[cfg(test)]
 mod tests {
-    use crate::source::tokenize_broken;
+    use crate::source::{SourceFile, tokenize_broken};
     use crate::syntax::token::{Token, TokenKind};
+    use std::rc::Rc;
 
     /// `text`を直すと、`expect`と同じトークンになるか
     #[track_caller]
     fn check(text: &str, expect: &str) {
-        let tokenize = |text: &str| tokenize_broken("main.ad".to_string(), text.to_string()).tokens;
+        let tokenize = |text: &str| {
+            let file = SourceFile::new("main.ad".to_string(), text.to_string());
+            tokenize_broken(Rc::new(file)).tokens
+        };
         let kinds = |tokens: Vec<Token>| {
             let kinds = tokens.into_iter().map(|token| token.kind);
             kinds.collect::<Vec<TokenKind>>()

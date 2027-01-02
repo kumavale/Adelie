@@ -124,6 +124,7 @@ People compile programs written by others, so do not trust the source files, the
 - `adelie lsp` checks programs written by others as soon as they are opened, so it must only read files. It must not write them or start other programs. The only exception is `extract_std` in `src/output.rs`, which copies a file of the standard library to open it in the editor. The content and the place of the copy do not depend on the program.
 - Create temporary files only in `TempDir`, which other users cannot access.
 - Do not write to the default places of the output through links, because `.target` may be a part of a program written by others. Call `refuse_links` in `src/output.rs`.
+- Do not write the full paths of the source files to the created programs, because they contain the name of the user, and the programs are distributed. Use `SourceFile::recorded_path`, which is the same wherever the program is compiled.
 - In the workflows, give each job only the permissions that it needs, and pass values to `run` through `env` instead of `${{ }}`.
 - Add a test that reproduces the problem when fixing a vulnerability.
 

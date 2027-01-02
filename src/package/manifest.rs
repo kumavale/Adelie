@@ -58,7 +58,7 @@ impl Manifest {
             Err(e) if e.kind() == ErrorKind::NotFound => return Ok(None),
             Err(e) => return Err(Failure::file(&path, &e)),
         };
-        let file = Rc::new(SourceFile { path, text });
+        let file = Rc::new(SourceFile::new(path, text));
         Ok(Self::parse(dir.to_string(), &file, errors).ok())
     }
 
@@ -73,10 +73,7 @@ impl Manifest {
             Some(main) => format!("[package]\nmain = {}\n", quote(main)),
             None => String::new(),
         };
-        let file = Rc::new(SourceFile {
-            path: MANIFEST.to_string(),
-            text,
-        });
+        let file = Rc::new(SourceFile::new(MANIFEST.to_string(), text));
         Ok(Manifest {
             main,
             ..Self::new(String::new(), file)
@@ -365,10 +362,10 @@ mod tests {
 
     /// 報告したエラーの数を`Err`で返す
     fn parse(text: &str) -> Result<Manifest, usize> {
-        let file = Rc::new(SourceFile {
-            path: "a/adelie.toml".to_string(),
-            text: text.to_string(),
-        });
+        let file = Rc::new(SourceFile::new(
+            "a/adelie.toml".to_string(),
+            text.to_string(),
+        ));
         let errors = RefCell::new(Errors::new());
         Manifest::parse("a/".to_string(), &file, &errors).map_err(|()| errors.borrow().err_count())
     }
