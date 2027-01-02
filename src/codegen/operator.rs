@@ -6,6 +6,7 @@ use crate::codegen::call::{
     check_foreign, push_il_call_runtime, push_il_new_owned, push_il_owned_content, push_il_trait_fn,
 };
 use crate::codegen::check::push_il_checked;
+use crate::codegen::concat::{join_literals, push_il_concat, split_concat};
 use crate::codegen::control::gen_il_condition;
 use crate::codegen::downcast::check_downcast;
 use crate::codegen::drops::Operands;
@@ -689,7 +690,10 @@ pub(super) fn gen_il_binaryop(
         operands.push(p, &lhs_ty);
     }
     let ltype = load(&lhs_ty);
-    let rhs_ty = gen_il_side(rhs, p, 1)?.get_type();
+    let is_concat = kind == BinaryOpKind::Add && ltype == Type::String;
+    // `a + b + c`は、途中の文字列を作らずに、1回で連結する
+    let strings = if is_concat { split_concat(p, 1) } else { 1 };
+    let rhs_ty = gen_il_side(rhs, p, strings)?.get_type();
     let rtype = load(&rhs_ty);
     operands.finish(p);
     if ltype == Type::Never {
@@ -774,7 +778,11 @@ pub(super) fn gen_il_binaryop(
         }
 
         (Type::String, BinaryOpKind::Add, _) => {
-            p.push_il(Inst::Call(string_fn("string", "Concat")))
+            let strings = strings + split_concat(p, strings);
+            let strings = strings - join_literals(p) as usize;
+            if strings > 1 {
+                push_il_concat(p, strings);
+            }
         }
         (Type::String, BinaryOpKind::Eq, _) => {
             p.push_il(Inst::Call(string_fn("bool", "op_Equality")))

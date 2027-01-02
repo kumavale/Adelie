@@ -4,6 +4,7 @@ mod argument;
 mod builtin;
 mod call;
 mod check;
+mod concat;
 pub mod constant;
 mod control;
 pub mod debug;

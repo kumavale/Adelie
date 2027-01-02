@@ -60,6 +60,7 @@ e2e_tests! {
     collections,
     comment,
     compare,
+    concat,
     constant,
     control,
     debug,

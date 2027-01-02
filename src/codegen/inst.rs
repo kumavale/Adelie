@@ -4,7 +4,7 @@ use crate::codegen::debug::Mark;
 use std::fmt;
 
 /// `call`などで使う関数
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct IlMethod {
     pub is_instance: bool,
     pub rettype: String,

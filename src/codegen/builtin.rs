@@ -1,6 +1,7 @@
 //! `println!`などの、組み込みのマクロのコード生成
 
 use crate::codegen::call::{push_il_call_runtime, push_il_unreachable};
+use crate::codegen::concat::{MAX_CONCAT, concat_fn, push_il_concat};
 use crate::codegen::inst::{IlMethod, Inst};
 use crate::codegen::operator::{box_content, report_mismatched_operands};
 use crate::codegen::reference::{common_slice, push_il_compared, push_il_deref};
@@ -141,7 +142,7 @@ fn gen_il_builtin_panic(token: &[Token], p: &Program, args: Vec<Node>) -> Result
             p.push_il(Inst::Box(ty.to_ilstr()));
             p.push_il(Inst::StelemRef);
         }
-        p.push_il(Inst::Call(concat(&["object[]"])));
+        p.push_il(Inst::Call(concat_fn(&["object[]"])));
     }
     push_il_begin_panic(p, token)?;
     Ok(RRType::new(Type::Never))
@@ -242,8 +243,10 @@ fn push_il_to_string(p: &Program, ty: &Type) {
 /// 2つ以上の値を、1つの文字列にまとめる
 fn gen_il_concat(p: &Program, args: Vec<Node>) -> Result<()> {
     let count = args.len();
-    // 4つまでは、配列を作らずに渡せる
-    let uses_array = count > 4;
+    // 2回までに分けて連結する方が、配列を作るより速い
+    let uses_array = count > MAX_CONCAT * 2 - 1;
+    // スタックにある、まだ連結していない文字列の数
+    let mut strings = 0;
     if uses_array {
         p.push_il(Inst::LdcI4(count as i32));
         p.push_il(Inst::Newarr("string".to_string()));
@@ -254,23 +257,24 @@ fn gen_il_concat(p: &Program, args: Vec<Node>) -> Result<()> {
             p.push_il(Inst::LdcI4(i as i32));
         }
         // 配列、`dup`した配列、添字か、前にある文字列
-        let ty = gen_il_displayed(p, arg, if uses_array { 3 } else { i })?;
+        let ty = gen_il_displayed(p, arg, if uses_array { 3 } else { strings })?;
         push_il_to_string(p, &ty);
         if uses_array {
             p.push_il(Inst::StelemRef);
+            continue;
+        }
+        strings += 1;
+        if strings == MAX_CONCAT && i + 1 < count {
+            push_il_concat(p, strings);
+            strings = 1;
         }
     }
-    p.push_il(Inst::Call(if uses_array {
-        concat(&["string[]"])
+    if uses_array {
+        p.push_il(Inst::Call(concat_fn(&["string[]"])));
     } else {
-        concat(&vec!["string"; count])
-    }));
+        push_il_concat(p, strings);
+    }
     Ok(())
-}
-
-/// 文字列をつなげる関数
-fn concat(params: &[&str]) -> IlMethod {
-    IlMethod::new("string", "[System.Runtime]System.String", "Concat", params)
 }
 
 /// `Console.Write`と`Convert.ToString`に渡せる型の値。スタックには、先に`stacked`個の値がある
