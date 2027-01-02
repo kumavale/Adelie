@@ -1,0 +1,16 @@
+// ループの中で作るクロージャー
+
+fn is_even(n: &i32) -> bool { *n % 2 == 0 }
+
+fn apply(f: fn(i32) -> i32, n: i32) -> i32 { f(n) }
+
+fn main() {
+    let mut sum = 0i64;
+    for i in 0..<2000000 {
+        // 外側の変数を使わない
+        sum += Some(i).filter(is_even).map(|n| n % 10).unwrap_or(1) as i64;
+        // 外側の変数を使う
+        sum += apply(|n| n + i % 3, 1) as i64;
+    }
+    assert_eq!(sum, 8999999);
+}

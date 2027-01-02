@@ -1,0 +1,92 @@
+// 文字列の`+`の連結
+
+fn text(n: i32) -> string { n.to_string() }
+
+fn check(ok: bool) -> Result<string, string> { if ok { Ok("ok") } else { Err("error") } }
+
+/// 途中で関数から抜ける
+fn try_all(first: bool, second: bool) -> Result<string, string> {
+    Ok("a" + text(1) + check(first)? + "b" + check(second)?)
+}
+
+fn jump(n: i32) -> string {
+    for i in 0..<5 {
+        let text = text(i) + "-" + (if i == n {
+            return "return"
+        } else if i == 1 {
+            continue
+        } else {
+            "x"
+        }) + text(i) + "!";
+        if i == 2 { return text; }
+    }
+    "end"
+}
+
+fn try_format(ok: bool) -> Result<string, string> {
+    Ok(format!("{}{}{}{}{}{}", 1, 2, 3, 4, 5, check(ok)?))
+}
+
+/// 左から順番に計算する
+fn log(log: &mut Vec<i32>, n: i32) -> string {
+    log.push(n);
+    text(n)
+}
+
+fn main() {
+    let a = "a";
+    let b = "b";
+    assert_eq!(a + b, "ab");
+    assert_eq!(a + b + a, "aba");
+    assert_eq!(a + b + a + b, "abab");
+    assert_eq!(a + b + a + b + "5", "abab5");
+    assert_eq!(a + b + a + b + "5" + "6" + text(7) + "8" + text(9), "abab56789");
+    assert_eq!("lit" + "er" + "al", "literal");
+    assert_eq!("lit" + "er" + a + "al" + "s" + b, "literaalsb");
+
+    // 右側の連結
+    assert_eq!(a + (b + text(3)), "ab3");
+    assert_eq!(a + (b + text(3)) + (text(4) + "x"), "ab34x");
+    assert_eq!((a + b + a) + (b + a + b), "ababab");
+
+    // 式の中の分岐とブロック
+    let chosen = a + (if text(1) == "1" { "then" } else { "else" }) + "." + match a {
+        "a" => "m" + b,
+        _ => "n",
+    } + "!";
+    assert_eq!(chosen, "athen.mb!");
+    let block = {
+        let one = text(1);
+        one + "2"
+    } + "3";
+    assert_eq!(block, "123");
+    assert_eq!(try_all(true, true), Ok("a1okbok"));
+    assert_eq!(try_all(true, false), Err("error"));
+    assert_eq!(try_all(false, true), Err("error"));
+    assert_eq!([jump(0), jump(1), jump(9)], ["return", "return", "2-x2!"]);
+
+    // `+=`と`format!`
+    let mut joined = "";
+    for i in 0..<3 {
+        joined += text(i) + ",";
+        joined += "a" + "b";
+    }
+    assert_eq!(joined, "0,ab1,ab2,ab");
+    assert_eq!(format!("{a}{b}") + "c" + format!("{a}-{b}"), "abca-b");
+
+    // 部分の数によって、連結の方法が変わる
+    let (c, d) = ('c', 4);
+    assert_eq!(format!("{a}{b}{c}{d}"), "abc4");
+    assert_eq!(format!("{a}{b}{c}{d}{a}"), "abc4a");
+    assert_eq!(format!("{a}-{b}-{c}-{d}"), "a-b-c-4");
+    assert_eq!(format!("{a}-{b}-{c}-{d}-"), "a-b-c-4-");
+    assert_eq!(format!("<{a}-{b}-{c}-{d}>"), "<a-b-c-4>");
+    assert_eq!(format!("{a}-{b}-{c}-{d}-{a}-{b}-{c}-{d}"), "a-b-c-4-a-b-c-4");
+    assert_eq!(try_format(true), Ok("12345ok"));
+    assert_eq!(try_format(false), Err("error"));
+
+    let mut order = Vec::new();
+    let numbers = log(&mut order, 1) + log(&mut order, 2) + (log(&mut order, 3) + log(&mut order, 4)) + log(&mut order, 5);
+    assert_eq!(numbers, "12345");
+    assert_eq!(order, Vec::from([1, 2, 3, 4, 5]));
+}

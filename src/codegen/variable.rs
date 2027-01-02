@@ -8,6 +8,7 @@ use crate::codegen::downcast::{check_downcast_value, downcast_type};
 use crate::codegen::drops::SlotId;
 use crate::codegen::inst::{IlField, IlMethod, Inst};
 use crate::codegen::reference::push_il_share;
+use crate::codegen::shared::push_il_shared_fn;
 use crate::codegen::unit::push_il_drop_unit;
 use crate::codegen::{drops, gen_il, gen_il_operand, gen_il_receiver, gen_il_stacked};
 use crate::error::{Code, Result, report_error};
@@ -73,7 +74,7 @@ impl<'a> Target<'a> {
 
 /// 宣言した変数を使えるようにする
 fn push_il_declare(p: &Program, obj: &Object) {
-    if obj.cell.is_some() {
+    if obj.is_in_cell() {
         // 実行するたびに新しい変数になる。ループの中で作ったクロージャは、それぞれ別の変数を参照する
         p.push_il(Inst::Newobj(IlMethod::constructor(
             &obj.ty.get_type().to_il_cell(),
@@ -86,8 +87,8 @@ fn push_il_declare(p: &Program, obj: &Object) {
 /// 変数を宣言して、`push_value`が積む値を入れる
 pub fn push_il_bind(p: &Program, obj: &Object, push_value: impl FnOnce()) {
     push_il_declare(p, obj);
-    if obj.cell.is_some() {
-        push_il_load_cell(p, obj);
+    if obj.is_in_cell() {
+        push_il_load_captured(p, obj);
     }
     push_value();
     push_il_store(p, obj);
@@ -128,7 +129,7 @@ pub(super) fn gen_il_let(
     push_il_declared(p, obj);
     if !obj.is_ignored() {
         drops::declare_owned(p, obj);
-    } else if !is_place && obj.cell.is_none() {
+    } else if !is_place && !obj.is_captured() {
         // `let _ = f();`の値は、文の終わりで使い終わる
         drops::own_temporary(p, &obj.offset.to_string(), &ty, false);
     }
@@ -143,9 +144,9 @@ fn gen_il_new_value(
     value: Node,
     access: Access,
 ) -> Result<Type> {
-    let is_shared = obj.cell.is_some();
+    let is_shared = obj.is_in_cell();
     if is_shared {
-        push_il_load_cell(p, obj);
+        push_il_load_captured(p, obj);
     }
     let ty = gen_il_stacked(value, p, is_shared as usize, access)?;
     Ok(push_il_checked(
@@ -161,7 +162,7 @@ pub(super) fn gen_il_store(token: &[Token], p: &Program, obj: &Object, value: No
     let obj_ty = obj.ty.get_type();
     if drops::is_captured(p, obj) && drops::is_droppable(p, &obj_ty) {
         // 変数を宣言した関数とは違い、必ず値が入っている
-        push_il_load_cell(p, obj);
+        push_il_load_captured(p, obj);
         p.push_il(Inst::Ldflda(cell_value(obj)));
         let ty = gen_il_operand(value, p, 1)?;
         push_il_checked(p, token, &obj_ty, &ty.get_type());
@@ -176,7 +177,7 @@ pub(super) fn gen_il_store(token: &[Token], p: &Program, obj: &Object, value: No
 
 /// スタックにある値を変数に入れる。クロージャが参照する変数の場合は、値の下に`cell`を積んでおく必要がある
 fn push_il_store(p: &Program, obj: &Object) {
-    if obj.cell.is_some() {
+    if obj.is_in_cell() {
         p.push_il(Inst::Stfld(cell_value(obj)));
     } else if obj.is_param() {
         p.push_il(Inst::Starg(obj.offset));
@@ -194,21 +195,37 @@ fn cell_value(obj: &Object) -> IlField {
     }
 }
 
-/// クロージャが参照する変数の、値が入っている`cell`
-pub(super) fn push_il_load_cell(p: &Program, obj: &Object) {
+/// クロージャが参照する変数の、値か、値が入っている`cell`
+pub(super) fn push_il_load_captured(p: &Program, obj: &Object) {
+    push_il_captured(p, obj, false);
+}
+
+/// クロージャが参照する変数の、値か`cell`が入っている場所から、その中身かアドレスを積む
+fn push_il_captured(p: &Program, obj: &Object, is_address: bool) {
     match &*p.current_closure.borrow() {
         Some(closure) if closure.captures(obj) => {
+            let field = il_captured(closure, obj);
             p.push_il(Inst::Ldarg(0));
-            p.push_il(Inst::Ldfld(il_captured(closure, obj)));
+            p.push_il(if is_address {
+                Inst::Ldflda(field)
+            } else {
+                Inst::Ldfld(field)
+            });
         }
+        _ if is_address => p.push_il(Inst::Ldloca(obj.offset.to_string())),
         _ => p.push_il(Inst::Ldloc(obj.offset.to_string())),
     }
 }
 
-/// `closure`のクラスにある、変数`obj`の`cell`を入れるフィールド
+/// `closure`のクラスにある、変数`obj`の値か`cell`を入れるフィールド
 pub(super) fn il_captured(closure: &Closure, obj: &Object) -> IlField {
+    let ty = closure.to_declared(&obj.ty);
     IlField {
-        ty: closure.to_declared(&obj.ty).get_type().to_il_cell(),
+        ty: if obj.is_in_cell() {
+            ty.get_type().to_il_cell()
+        } else {
+            ty.to_ilstr()
+        },
         owner: closure.to_il_owner(),
         name: obj.capture_name(),
     }
@@ -238,13 +255,15 @@ pub(super) fn gen_il_variable(p: &Program, access: Access, obj: &Object) -> RRTy
     }
     let is_address = access.needs_address(&obj.ty.get_type());
     let is_param = obj.is_param();
-    if obj.cell.is_some() {
-        push_il_load_cell(p, obj);
+    if obj.is_in_cell() {
+        push_il_load_captured(p, obj);
         p.push_il(if is_address {
             Inst::Ldflda(cell_value(obj))
         } else {
             Inst::Ldfld(cell_value(obj))
         });
+    } else if obj.is_captured() {
+        push_il_captured(p, obj, is_address);
     } else if obj.holds_address() && !is_address {
         push_il_variable_target(p, obj);
     } else {
@@ -440,21 +459,23 @@ pub(super) fn gen_il_path(token: &[Token], p: &Program, value: PathValue) -> Res
             if let Some(ty) = downcast_type(&callee) {
                 check_downcast_value(p.at(token), &ty)?;
             }
-            // `self`を受け取らない関数の場合は、インスタンスの代わりに`null`を渡す。
-            // 呼び出した場所を受け取る関数の場合は、この場所が1つ目の引数になる
-            if callee.takes_location {
-                push_il_location(p, token);
-            } else {
-                p.push_il(Inst::Ldnull);
-            }
-            push_il_static(p, Inst::Ldftn, &callee);
-            push_il_new_delegate(
-                p.at(token),
-                p,
-                &ty.get_type(),
-                &callee.rettype.get_type(),
-                callee.returns_value(),
-            )?;
+            let mut result = Ok(());
+            let create = p.capture_il(|| {
+                // `self`を受け取らない関数の場合は、インスタンスの代わりに`null`を渡す。
+                // 呼び出した場所を受け取る関数の場合は、この場所が1つ目の引数になる
+                if callee.takes_location {
+                    push_il_location(p, token);
+                } else {
+                    p.push_il(Inst::Ldnull);
+                }
+                push_il_static(p, Inst::Ldftn, &callee);
+                let rettype = callee.rettype.get_type();
+                let returns_value = callee.returns_value();
+                let at = p.at(token);
+                result = push_il_new_delegate(at, p, &ty.get_type(), &rettype, returns_value);
+            });
+            result?;
+            push_il_shared_fn(p, &callee, &ty.get_type(), &create);
             Ok(ty)
         }
     }

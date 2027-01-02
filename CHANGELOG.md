@@ -55,7 +55,7 @@ The changes that affect programs written in Adelie. Until 1.0.0, a new minor ver
 - The lines in the source are shown when an exception is not handled, as in `at crate.main() in main.ad:line 4`
 - `adelie --version` also shows the commit that the compiler was built from
 - The exceptions of an index that is out of range, a key that is not in a `HashMap` and a division by `0` contain the position in the source ([#300](https://github.com/kumavale/Adelie/pull/300))
-- Large programs compile faster. Programs that use `HashMap`, `HashSet`, `VecDeque`, `File::write` or ranges of strings such as `text[1..<3]` are also faster
+- Large programs compile faster. Programs also run faster, especially the ones that finish within a second, the ones that create closures in a loop, and the ones that use `HashMap`, `HashSet`, `VecDeque`, `File::write` or ranges of strings such as `text[1..<3]`
 - More errors show how to fix them ([#293](https://github.com/kumavale/Adelie/pull/293), [#310](https://github.com/kumavale/Adelie/pull/310))
 
 ### Fixed

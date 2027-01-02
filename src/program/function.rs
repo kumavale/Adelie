@@ -236,11 +236,16 @@ pub struct Closure<'a> {
 }
 
 impl Closure<'_> {
+    /// 作るたびに違いがないので、1つのデリゲートを使い回せるか
+    pub fn is_shared(&self) -> bool {
+        self.captures.is_empty()
+    }
+
     /// `obj`を、クロージャの外側から参照しているか
     pub fn captures(&self, obj: &Object) -> bool {
         self.captures
             .iter()
-            .any(|capture| capture.obj.borrow().cell == obj.cell)
+            .any(|capture| capture.obj.borrow().capture_id == obj.capture_id)
     }
 
     /// ILで、クロージャのクラスのメンバーを指定する時に、`::`の前に書く名前

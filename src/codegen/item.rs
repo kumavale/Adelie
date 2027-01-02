@@ -23,6 +23,7 @@ use crate::codegen::inst::{IlField, Inst};
 use crate::codegen::operator::new_box;
 use crate::codegen::pattern::variant_tag;
 use crate::codegen::reference::push_il_reborrow;
+use crate::codegen::shared::gen_shared_fns;
 use crate::codegen::size::{check_sizes, use_type};
 use crate::codegen::stack::{MAX_STACK, max_stack};
 use crate::codegen::trait_item::{gen_trait, gen_trait_functions, gen_trait_impl, within_function};
@@ -34,7 +35,9 @@ use crate::program::callee::Callee;
 use crate::program::class::{Class, EnumDef, VARIANT_TAG, slot_name};
 use crate::program::drops::NeedsDrop;
 use crate::program::function::{Capture, Closure, Function};
-use crate::program::il_types::{STATIC_CLASS, il_class_name, il_name, il_type_name};
+use crate::program::il_types::{
+    SHARED_DELEGATE, STATIC_CLASS, il_class_name, il_name, il_type_name,
+};
 use crate::program::namespace::{NameSpace, is_block};
 use crate::program::object::{Object, ObjectKind, SymbolTable};
 use crate::program::traits::{Bound, StdTrait};
@@ -90,6 +93,10 @@ pub fn gen_program(program: &Program) -> Il {
         il.classes.push(gen_static_class(
             adapters.iter().map(|adapter| adapter.gen_il()).collect(),
         ));
+    }
+    let shared_fns = program.shared_fns.take();
+    if !shared_fns.is_empty() {
+        il.classes.push(gen_shared_fns(&shared_fns));
     }
     let uses_drop = program.uses_drop.get();
     il.classes
@@ -466,14 +473,7 @@ fn gen_fields(field: &SymbolTable) -> Vec<String> {
 
 /// 変数の宣言に使う、型と名前
 fn typed_name(obj: &Object) -> String {
-    let ty = if obj.cell.is_some() {
-        obj.ty.get_type().to_il_cell()
-    } else if obj.holds_address() {
-        obj.ty.get_type().to_il_address()
-    } else {
-        obj.ty.to_ilstr()
-    };
-    format!("{ty} '{}'", obj.name)
+    format!("{} '{}'", obj.to_il_stored(), obj.name)
 }
 
 fn gen_enum(ed: &EnumDef, path: &[String]) -> IlEnum {
@@ -508,18 +508,24 @@ pub(super) fn gen_closures(program: &Program) -> Vec<IlClass> {
 
 fn gen_closure<'a>(program: &Program<'a>, closure: Rc<Closure<'a>>) -> Option<IlClass> {
     program.current_closure.replace(Some(Rc::clone(&closure)));
-    let fields = closure
+    let mut fields = closure
         .captures
         .iter()
         .map(|capture| {
             let obj = capture.obj.borrow();
             program.localize_il(format!(
                 ".field public {} '{}'",
-                obj.ty.get_type().to_il_cell(),
+                obj.to_il_stored(),
                 obj.capture_name()
             ))
         })
-        .collect();
+        .collect::<Vec<_>>();
+    if closure.is_shared() {
+        fields.push(program.localize_il(format!(
+            ".field public static {} '{SHARED_DELEGATE}'",
+            closure.ty.get_type().to_ilstr()
+        )));
+    }
     program
         .returns_unit
         .set(closure_returns_unit(program, &closure));
@@ -762,7 +768,7 @@ pub(super) fn check_function(program: &Program, func: &Function) -> Option<()> {
                 &obj.ty,
                 &format!("type annotations needed for {name}"),
             );
-        } else if obj.cell.is_some() && ty.is_mut_ref() {
+        } else if obj.is_captured() && ty.is_mut_ref() {
             // クロージャが参照する変数は、クラスのフィールドになる
             report_error(
                 program.at(&token),
@@ -777,7 +783,7 @@ pub(super) fn check_function(program: &Program, func: &Function) -> Option<()> {
                     "copy the field into a variable before creating the closure: `let x = self.x;`",
                 );
             }
-        } else if obj.cell.is_some()
+        } else if obj.is_captured()
             && (program.needs_drop(&ty) != NeedsDrop::Dispose
                 || program.find_droppable_param(&ty).is_some())
         {
@@ -811,11 +817,11 @@ fn check_captures(p: &Program) {
     for Capture { obj, token } in sent.flat_map(|closure| &closure.captures) {
         let obj = obj.borrow();
         let ty = obj.ty.get_type();
-        if reported.contains(&obj.cell) || p.implements(&ty, StdTrait::Send) {
+        if reported.contains(&obj.capture_id) || p.implements(&ty, StdTrait::Send) {
             continue;
         }
         // 外側のクロージャも、同じ変数を使う
-        reported.push(obj.cell);
+        reported.push(obj.capture_id);
         let at = p.at(token);
         report_error(
             at,
