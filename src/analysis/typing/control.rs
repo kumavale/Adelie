@@ -111,8 +111,13 @@ pub(super) fn typing_match(
     arms: Vec<Arm>,
     expect: &RRType,
 ) -> Result<RRType> {
-    let is_address = expr.is_fixed_variable();
-    let ty = typing(expr, st, p, Access::Value)?;
+    let is_address = expr.is_matched_in_place(&arms);
+    let access = if is_address {
+        Access::Reference
+    } else {
+        Access::Value
+    };
+    let ty = typing(expr, st, p, access)?;
     matched_ty.set_same(&ty);
     declare_matched(st, p.next_temporary(), &ty, is_address);
     let mut result = RRType::new(Type::Never);

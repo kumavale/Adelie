@@ -44,7 +44,7 @@ enum Assigned {
     Yes,
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 struct VarState {
     assigned: Assigned,
     /// 移動した部分のパス。変数の全体を移動した場合は、空のパスになる。途中の分岐によって移動する場合も含む
@@ -70,13 +70,13 @@ impl VarState {
 /// 変数を区別するための値
 type VarId = *const RefCell<Object>;
 
-/// ある場所での、変数の状態
-#[derive(Clone, PartialEq)]
+/// ある場所での、変数の状態。分岐するたびに複製するので、変数が多くても、すぐに複製できるようにする
+#[derive(Clone, PartialEq, Eq)]
 struct State {
     /// この場所に到達するか。`return`などの後は`false`になる
     is_reachable: bool,
-    /// 含まれていない変数は、最初から値が入っている
-    vars: HashMap<VarId, VarState>,
+    /// `VarState::INITIALIZED`ではない変数
+    vars: Rc<HashMap<VarId, VarState>>,
 }
 
 impl State {
@@ -84,12 +84,20 @@ impl State {
     fn unreachable() -> Self {
         State {
             is_reachable: false,
-            vars: HashMap::new(),
+            vars: Rc::default(),
         }
     }
 
     fn get(&self, id: &VarId) -> VarState {
         self.vars.get(id).cloned().unwrap_or(VarState::INITIALIZED)
+    }
+
+    fn set(&mut self, id: VarId, var: VarState) {
+        if var != VarState::INITIALIZED {
+            Rc::make_mut(&mut self.vars).insert(id, var);
+        } else if self.vars.contains_key(&id) {
+            Rc::make_mut(&mut self.vars).remove(&id);
+        }
     }
 
     /// 別の場所から合流する
@@ -101,10 +109,14 @@ impl State {
             *self = other;
             return;
         }
-        for id in other.vars.keys() {
-            self.vars.entry(*id).or_insert(VarState::INITIALIZED);
+        if self.vars == other.vars {
+            return;
         }
-        for (id, var) in &mut self.vars {
+        let vars = Rc::make_mut(&mut self.vars);
+        for id in other.vars.keys() {
+            vars.entry(*id).or_insert(VarState::INITIALIZED);
+        }
+        for (id, var) in vars {
             let other = other.get(id);
             if var.assigned != other.assigned {
                 var.assigned = Assigned::Maybe;
@@ -181,7 +193,7 @@ pub fn check_flow(p: &Program, func: &Function, check: Check) {
         check,
         State {
             is_reachable: true,
-            vars: HashMap::new(),
+            vars: Rc::default(),
         },
     );
     checker.visit(&func.statements.borrow());
@@ -258,7 +270,7 @@ impl<'p, 'a> FlowChecker<'p, 'a> {
         let state = match self.check {
             // 値が入っていない変数は、クロージャを作る場所で報告している
             Check::Assignment => State {
-                vars: HashMap::new(),
+                vars: Rc::default(),
                 ..self.state.clone()
             },
             Check::Move => self.state.clone(),
@@ -534,9 +546,7 @@ impl<'p, 'a> FlowChecker<'p, 'a> {
     /// `pattern`の変数に、値が入った状態にする
     pub(super) fn initialize_pattern(&mut self, pattern: &Pattern) {
         for obj in pattern.variables() {
-            self.state
-                .vars
-                .insert(Rc::as_ptr(obj), VarState::INITIALIZED);
+            self.state.set(Rc::as_ptr(obj), VarState::INITIALIZED);
         }
     }
 
@@ -594,7 +604,7 @@ impl<'p, 'a> FlowChecker<'p, 'a> {
         }
         // ループの中では、繰り返すたびに新しい変数になる
         let is_assigned = obj.borrow().assigned;
-        self.state.vars.insert(
+        self.state.set(
             id,
             if is_assigned {
                 VarState::INITIALIZED
@@ -617,7 +627,7 @@ impl<'p, 'a> FlowChecker<'p, 'a> {
             assigned_twice(self.p.at(token), &obj.borrow().name);
             self.p.at(token).fix_declaration(&obj.borrow());
         }
-        self.state.vars.insert(id, VarState::INITIALIZED);
+        self.state.set(id, VarState::INITIALIZED);
     }
 
     /// `lhs`に代入する値の式
@@ -672,7 +682,7 @@ impl<'p, 'a> FlowChecker<'p, 'a> {
                 let mut var = self.state.get(&id);
                 retain_outside(&mut var.moved, &place.path);
                 retain_outside(&mut var.passed, &place.path);
-                self.state.vars.insert(id, var);
+                self.state.set(id, var);
             }
             NodeKind::ArrayRef { expr, idx, .. } => {
                 self.visit_place(expr);

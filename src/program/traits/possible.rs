@@ -57,7 +57,8 @@ impl<'a> Program<'a> {
     /// `ty`型に当てはまる可能性がある、`of_trait`の`impl`。条件を満たすかどうかは調べない
     fn matched_impls(&self, ty: &RRType, of_trait: &Type) -> Vec<Matched<'_, 'a>> {
         let mut found = self
-            .impls_of(of_trait)
+            .impls_for(&ty.get_type(), of_trait)
+            .into_iter()
             .filter(|im| !im.is_automatic())
             .filter_map(|im| Some((im, im.matches(ty, of_trait, false)?)))
             .collect::<Vec<_>>();

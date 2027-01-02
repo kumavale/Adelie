@@ -1,4 +1,5 @@
 use std::cmp::Ordering;
+use std::exception::catch;
 use std::io::ErrorKind;
 
 fn main() {
@@ -94,6 +95,12 @@ fn find() {
     assert_eq!((s.get(0..<=i32::MAX), s.get(i32::MAX..<=i32::MAX), s.get(0..<i32::MAX)), (None, None, None));
     let range = 1..<=1;
     assert_eq!(s.get(range), Some("-"));
+    for begin in -1..<=6 {
+        for end in -2..<=6 {
+            assert_eq!(catch(|| s[begin..<end]).ok(), s.get(begin..<end));
+            assert_eq!(catch(|| s[begin..<=end]).ok(), s.get(begin..<=end));
+        }
+    }
 
     assert_eq!(s.replace("-", ""), "abc");
     assert_eq!(s.replace("b", "bb").replace("x", "y"), "a-bb-c");

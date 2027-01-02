@@ -95,7 +95,7 @@ impl<'p, 's> Describer<'p, 's> {
     /// `impl`に書かずに、`Self::Item`として使った関連型の場合は、継承元のトレイトの宣言の場所。
     /// 他の場合は`place`
     fn origin_of_implied(&self, place: &Place) -> Option<Place> {
-        for im in &self.program.trait_impls {
+        for im in self.program.trait_impls.iter() {
             for item in im.assoc.iter().filter(|item| item.is_implied) {
                 let used = item.name_place()?;
                 if used.bytes == place.bytes && used.file.path == place.file.path {

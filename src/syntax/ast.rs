@@ -91,7 +91,8 @@ pub enum Access {
     Receiver,
     /// `&`の後ろにある式。型に関わらず、アドレスを使う
     Address,
-    /// トレイトのメソッドの前にある式。参照の場合は参照先の、それ以外の場合は式の値のアドレスを使う
+    /// トレイトのメソッドの前にある式と、参照先のアドレスを変数に入れる式。参照の場合は参照先の、それ以外の場合は式の値の
+    /// アドレスを使う
     Reference,
 }
 
@@ -271,6 +272,30 @@ impl<'a> Node<'a> {
     /// 変更できない変数か。`&T`型の場合は、変数を使い終わるまで、参照先のアドレスも変わらない
     pub fn is_fixed_variable(&self) -> bool {
         matches!(&self.kind, NodeKind::Variable { obj } if !obj.borrow().is_mutable())
+    }
+
+    /// `&a.b`のような、変数かその一部への参照か。その値を使い終わるまで、参照先は変わらないことを、借用の検査で調べるので、
+    /// 参照先の値をコピーせずに、アドレスを使える
+    pub fn is_place_reference(&self) -> bool {
+        let NodeKind::UnaryOp {
+            kind: UnaryOpKind::Ref(RefKind::Shared),
+            expr,
+        } = &self.kind
+        else {
+            return false;
+        };
+        match &expr.kind {
+            // 参照先のアドレスが入っている変数には、参照の値がない
+            NodeKind::Variable { obj } => !obj.borrow().is_address,
+            _ => expr.denotes_place(),
+        }
+    }
+
+    /// `match`で、値の代わりに、参照先のアドレスを使う式か。
+    /// `arms`に条件がある場合は、条件を調べる間に参照先が変わることがあるので、変数だけで使う
+    pub fn is_matched_in_place(&self, arms: &[Arm]) -> bool {
+        self.is_fixed_variable()
+            || self.is_place_reference() && arms.iter().all(|arm| arm.guard.is_none())
     }
 
     /// `map[&key]`と`grid[x, y]`の場合は、同じ意味の`*map.index(&key)`と`*grid.index((x, y))`を返す。

@@ -1,0 +1,159 @@
+// `let x = &a.b;`と`match &a.b { .. }`は、値をコピーせずに、`a.b`の場所を参照する
+
+use std::collections::HashMap;
+
+struct Point { x: i32, y: i32 }
+struct Line { begin: Point, end: Point, names: Vec<string>, parent: Option<Box<Line>> }
+
+struct Noisy { id: i32 }
+impl Drop for Noisy { fn drop(&mut self) { println!("drop {self.id}"); } }
+struct Holder { first: Noisy, rest: Vec<Noisy> }
+
+trait Shape { fn area(&self) -> i32; }
+impl Shape for Point { fn area(&self) -> i32 { self.x * self.y } }
+
+fn line(n: i32) -> Line {
+    Line { begin: Point { x: n, y: n + 1 }, end: Point { x: n + 2, y: n + 3 }, names: Vec::from(["a", "b"]), parent: None }
+}
+fn holder(n: i32) -> Holder { Holder { first: Noisy { id: n }, rest: Vec::from([Noisy { id: n + 1 }]) } }
+
+fn name_of(line: &Line, i: i32) -> &string { let name = &line.names[i]; name }
+fn first<T>(items: &Vec<T>) -> &T { let item = &items[0]; item }
+fn end_of(line: &Line) -> &Point { match &line.end { point => point } }
+// 値のない変数への参照
+fn never(x: i32) -> i32 {
+    if x > 0 { return 1; }
+    let y = panic!("never");
+    match &y { _ => 2 }
+}
+fn never2(x: i32) -> i32 {
+    if x > 0 { return 2; }
+    let y = panic!("never");
+    let z = &y;
+    drop(z);
+    3
+}
+
+fn main() {
+    // 参照を使い終わった後に、参照先を変える
+    let mut a = line(1);
+    let end = &a.end;
+    assert_eq!(end.x + end.y, 7);
+    let same = end;
+    let twice = &end;
+    assert_eq!(same.x + twice.y, 7);
+    a.end.x = 10;
+    assert_eq!(a.end.x, 10);
+    let x = &a.end.x;
+    let copy = *x;
+    assert_eq!(*x + copy, 20);
+    a.end.x += 1;
+    assert_eq!(copy, 10);
+
+    // `Vec`の場所が変わった後も、前の参照で得た値は変わらない
+    let mut points = Vec::from([Point { x: 1, y: 2 }]);
+    let p = &points[0];
+    let sum = p.x + p.y;
+    for i in 0..<100 { points.push(Point { x: i, y: i }); }
+    assert_eq!(sum, 3);
+    for i in 0..<points.len() {
+        let p = &points[i];
+        if i > 0 { assert_eq!(p.x, i - 1); }
+    }
+
+    // クロージャ
+    let p = &points[5];
+    let f = || p.x + 1;
+    assert_eq!(f(), 5);
+    let q = &points[6];
+    let text = [1, 2].iter().map(|i| format!("{i}:{q.x}")).collect().join(" ");
+    assert_eq!(text, "1:5 2:5");
+
+    // 変換
+    let shape: &dyn Shape = &points[3];
+    assert_eq!(shape.area(), 4);
+    let slice: &[Point] = &points;
+    assert_eq!(slice.len(), 101);
+    let part = &points[1..<3];
+    assert_eq!(part.len(), 2);
+    let text: &string = &a.names[0];
+    assert_eq!(*text, "a");
+
+    // 一時的な値の一部
+    let end = &line(5).end;
+    assert_eq!(end.x, 7);
+    match &line(6).names { names => assert_eq!(names.len(), 2) }
+    let n = match &line(7).begin { Point { x, y } => *x * *y };
+    assert_eq!(n, 56);
+    assert_eq!(*name_of(&a, 1), "b");
+    assert_eq!(first(&points).y, 2);
+    assert_eq!(*first(&a.names), "a");
+    assert_eq!(end_of(&a).y, 4);
+
+    // 入れ子
+    let mut root = line(1);
+    root.parent = Some(Box::new(line(2)));
+    let mut depth = 0;
+    let mut node = &root;
+    while let Some(parent) = &node.parent {
+        depth += 1;
+        node = &**parent;
+    }
+    assert_eq!(depth, 1);
+    let parent = &root.parent;
+    match parent { Some(line) => assert_eq!(line.begin.x, 2), None => panic!("none") }
+    if let Some(line) = &root.parent && let Point { x: 4, .. } = &line.end { depth += 1; }
+    assert_eq!(depth, 2);
+    // 条件のある分岐
+    let size = match &root.end { Point { x, .. } if *x > 5 => 1, Point { x, y } => *x + *y };
+    assert_eq!(size, 7);
+
+    // `map[&key]`が返す参照の、参照先
+    let map = HashMap::from([("a", line(3))]);
+    let value = &map[&"a"];
+    assert_eq!(value.end.x, 5);
+    let begin = &map[&"a"].begin;
+    assert_eq!(begin.x, 3);
+    match &map[&"a"] { value => assert_eq!(value.end.y, 6) }
+
+    // 配列、タプル、`()`
+    let array = [line(1), line(2)];
+    let second = &array[1];
+    assert_eq!(second.begin.x, 2);
+    let pair = (line(1), 5);
+    let (_, five) = &pair;
+    let zero = &pair.0;
+    assert_eq!(*five + zero.begin.x, 6);
+    let unit = ();
+    let u = &unit;
+    assert_eq!(*u, ());
+    match &unit { () => println!("unit") }
+
+    // 参照している間は、後始末をしない
+    let held = holder(1);
+    {
+        let first = &held.first;
+        println!(first.id);
+        let rest = &held.rest[0];
+        println!(rest.id);
+        match &held.first { first => println!(first.id) }
+    }
+    let inner = &holder(3).first;
+    println!("inner {inner.id}");
+    match &holder(5).rest[0] { noisy => println!("rest {noisy.id}") }
+    assert_eq!(never(1) + never2(1), 3);
+}
+
+// stdout:
+// unit
+// 1
+// 2
+// 1
+// inner 3
+// rest 6
+// drop 5
+// drop 6
+// drop 3
+// drop 4
+// drop 1
+// drop 2

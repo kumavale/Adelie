@@ -426,7 +426,10 @@ impl File {
     /// If it fails, the file is closed.
     pub fn write(&mut self, text: string) -> Result<(), Error> {
         let writer = self.writer()?;
-        close_on_error(writer, io::run(|| writer.Write(text)))
+        match rt::non_null(rt::try_write(writer, text)) {
+            Some(exception) => close_on_error(writer, Err(Error::from_exception(exception))),
+            None => Ok(()),
+        }
     }
 
     /// Writes the text that is still in memory to the file. This is also done when the file is closed.

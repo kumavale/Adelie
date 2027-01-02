@@ -113,7 +113,7 @@ mod tests {
         }
         (program.std_module().borrow_mut().children)
             .retain(|child| !is_windows_only(&child.borrow().path));
-        program.trait_impls.retain(|im| !is_windows_only(&im.scope));
+        (program.trait_impls).change(|impls| impls.retain(|im| !is_windows_only(&im.scope)));
     }
 
     /// 使っていないものも含めて、全てを使ったことにする

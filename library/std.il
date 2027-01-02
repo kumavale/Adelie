@@ -383,19 +383,23 @@
     }
     .method public static hidebysig !!T& 'item_ref'<T>(class [System.Collections]System.Collections.Generic.List`1<!!T> items, int32 index, string location) cil managed aggressiveinlining {
         .maxstack 3
+        .locals init (valuetype [System.Runtime]System.Span`1<!!T> span)
+        ldarg items
+        call valuetype [System.Runtime]System.Span`1<!!0> [System.Runtime.InteropServices]System.Runtime.InteropServices.CollectionsMarshal::AsSpan<!!T>(class [System.Collections]System.Collections.Generic.List`1<!!0>)
+        stloc span
         ldarg index
-        ldarg items
-        callvirt instance int32 class [System.Collections]System.Collections.Generic.List`1<!!T>::get_Count()
+        ldloca span
+        call instance int32 valuetype [System.Runtime]System.Span`1<!!T>::get_Length()
         blt.un IL_found
-        ldarg items
-        callvirt instance int32 class [System.Collections]System.Collections.Generic.List`1<!!T>::get_Count()
+        ldloca span
+        call instance int32 valuetype [System.Runtime]System.Span`1<!!T>::get_Length()
         ldarg index
         ldarg location
         call void 'std'::'out_of_range'(int32, int32, string)
     IL_found:
-        ldarg items
+        ldloca span
         ldarg index
-        call !!0& 'std'::'element'<!!T>(class [System.Collections]System.Collections.Generic.List`1<!!0>, int32)
+        call instance !0& valuetype [System.Runtime]System.Span`1<!!T>::get_Item(int32)
         ret
     }
 
@@ -931,7 +935,7 @@
     }
 
     // `Vec`の要素のアドレス
-    .method public static hidebysig !!T& 'element'<T>(class [System.Collections]System.Collections.Generic.List`1<!!T> vec, int32 index) cil managed {
+    .method public static hidebysig !!T& 'element'<T>(class [System.Collections]System.Collections.Generic.List`1<!!T> vec, int32 index) cil managed aggressiveinlining {
         .maxstack 2
         .locals init (valuetype [System.Runtime]System.Span`1<!!T> span)
         ldarg vec
@@ -963,6 +967,24 @@
         stloc 'value'
     IL_end:
         ldloc 'value'
+        ret
+    }
+
+    // `text`を書く。発生した例外か、`null`を返す
+    .method public static hidebysig class [System.Runtime]System.Exception 'try_write'(class [System.Runtime]System.IO.StreamWriter writer, string text) cil managed {
+        .maxstack 2
+        .locals init (class [System.Runtime]System.Exception 'error')
+        .try {
+            ldarg writer
+            ldarg text
+            callvirt instance void [System.Runtime]System.IO.TextWriter::Write(string)
+            leave IL_end
+        } catch [System.Runtime]System.Exception {
+            stloc 'error'
+            leave IL_end
+        }
+    IL_end:
+        ldloc 'error'
         ret
     }
 

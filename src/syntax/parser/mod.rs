@@ -456,8 +456,10 @@ impl<'a> Parser<'a> {
         self.register_mod(program, module, Visibility::PUBLIC, false);
         program.extensions = std::mem::take(&mut self.extensions);
         // 標準ライブラリと同じ`impl`があれば、プログラムの方に報告する
-        program.trait_impls = std::mem::take(&mut self.trait_impls);
-        program.trait_impls.extend(own_impls);
+        program.trait_impls.change(|impls| {
+            impls.append(&mut self.trait_impls);
+            impls.extend(own_impls);
+        });
         let (traits, types) = self
             .take_named_types()
             .into_iter()

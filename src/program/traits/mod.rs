@@ -6,6 +6,7 @@
 
 mod check;
 pub mod dynamic;
+pub mod index;
 mod possible;
 pub mod search;
 pub mod send;

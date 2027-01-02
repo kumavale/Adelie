@@ -165,7 +165,18 @@ pub(super) fn typing_let(
     if let Some(init) = init {
         let expect = obj.borrow().ty.get_type();
         let var_ty = obj.borrow().ty.clone();
-        let rty = typing_into(*init, st, p, &var_ty)?;
+        // 型を書いた場合は、変換した値を入れることがあるので、参照先のアドレスは使えない
+        let is_address = expect == Type::Unknown
+            && init.is_place_reference()
+            && !obj.borrow().is_mutable()
+            && !obj.borrow().is_ignored()
+            && obj.borrow().cell.is_none();
+        obj.borrow_mut().is_address = is_address;
+        let rty = if is_address {
+            typing(*init, st, p, Access::Reference)?
+        } else {
+            typing_into(*init, st, p, &var_ty)?
+        };
         ty = rty.get_type();
         // 後で別の値を入れることもあるので、型は決めない
         p.declared.borrow_mut()[index].diverges = ty == Type::Never;

@@ -91,9 +91,8 @@ impl Program<'_> {
         }
         let of_trait = StdTrait::Drop.ty();
         // どの型引数の場合でも、同じように実装していることは、`check_drop`で調べている
-        let found = self.trait_impls.iter().any(|im| {
-            im.of_trait.is_type(&of_trait) && im.self_ty.get_type().is_same_definition(ty)
-        });
+        let impls = self.trait_impls.of_type(ty, &of_trait);
+        let found = (impls.iter()).any(|im| im.self_ty.get_type().is_same_definition(ty));
         self.drop_types.borrow_mut().insert(definition, found);
         found
     }

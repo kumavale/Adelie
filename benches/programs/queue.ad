@@ -1,0 +1,28 @@
+// `VecDeque`を使う、迷路の幅優先探索
+use std::collections::VecDeque;
+
+fn main() {
+    let size = 1000;
+    let mut maze = Vec::new();
+    for y in 0..<size {
+        let mut row = Vec::new();
+        // 左端か右端だけが空いている壁を、20行ごとに作る
+        for x in 0..<size { row.push(y % 20 != 10 || x == if y % 40 == 10 { 0 } else { size - 1 }); }
+        maze.push(row);
+    }
+    let mut steps = Vec::new();
+    for _ in 0..<size { steps.push(Vec::from([-1; 1000])); }
+    steps[0][0] = 0;
+    let mut queue = VecDeque::from([(0, 0)]);
+    while let Some((x, y)) = queue.pop_front() {
+        for (dx, dy) in [(1, 0), (0, 1), (-1, 0), (0, -1)] {
+            let (nx, ny) = (x + dx, y + dy);
+            if nx < 0 || ny < 0 || nx >= size || ny >= size { continue; }
+            if maze[ny][nx] && steps[ny][nx] < 0 {
+                steps[ny][nx] = steps[y][x] + 1;
+                queue.push_back((nx, ny));
+            }
+        }
+    }
+    assert_eq!(steps[size - 1][size - 1], 49950);
+}

@@ -44,6 +44,7 @@ Both compilers run at the same time, so that the other programs on the computer 
 | `check hello`                    | `adelie check` for a program that prints a line. Most of the time is for the standard library |
 | `check modules`                  | `adelie check` for a large program, which consists of copies of [module.ad](module.ad)        |
 | `check long function`            | `adelie check` for a function with 1,200 lines                                                |
+| `check derive`                   | `adelie check` for 100 structs that derive seven traits                                       |
 | `check .NET libraries`           | `adelie check` for [dotnet.ad](dotnet.ad), which uses many .NET libraries                     |
 | `build IL`                       | `adelie build --emit il` for the same program as `check modules`                              |
 | `build exe`                      | `adelie build` for the same program. This includes the time of ilasm                          |

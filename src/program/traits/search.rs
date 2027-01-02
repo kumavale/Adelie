@@ -182,16 +182,20 @@ impl<'a> Program<'a> {
         if let Type::Trait(path, ..) = of_trait {
             self.load_std(path);
         }
-        self.trait_impls.iter().filter(move |im| {
-            im.of_trait
-                .with_type(|other| other.is_same_definition(of_trait))
-        })
+        self.trait_impls.of_trait(of_trait)
+    }
+
+    /// `impls_of`から、`ty`型には当てはまらないことがすぐに分かるものを除く
+    pub(super) fn impls_for(&self, ty: &Type, of_trait: &Type) -> Vec<&Rc<TraitImpl<'a>>> {
+        if let Type::Trait(path, ..) = of_trait {
+            self.load_std(path);
+        }
+        self.trait_impls.of_type(ty, of_trait)
     }
 
     /// `find_witness`で見つけた実装を表す型`witness`の、`impl`
     pub fn find_impl_of(&self, witness: &Type) -> Option<&Rc<TraitImpl<'a>>> {
-        let mut impls = self.trait_impls.iter();
-        impls.find(|im| im.own_witness().is_same_definition(witness))
+        self.trait_impls.of_witness(witness)
     }
 
     /// `impl`の関数`func`が実装する、トレイトの関数
@@ -207,11 +211,9 @@ impl<'a> Program<'a> {
 
     /// `ty`型の宣言に対して、`#[derive(..)]`を使わずに自分で書いた、`of_trait`の`impl`。特定の型引数だけの場合も含む
     pub fn find_own_impl(&self, ty: &Type, of_trait: StdTrait) -> Option<&Rc<TraitImpl<'a>>> {
-        self.trait_impls.iter().find(|im| {
-            !im.is_derived
-                && im.of_trait.get_type().is_same_definition(&of_trait.ty())
-                && im.self_ty.get_type().is_same_definition(ty)
-        })
+        let impls = self.trait_impls.of_type(ty, &of_trait.ty());
+        (impls.into_iter())
+            .find(|im| !im.is_derived && im.self_ty.get_type().is_same_definition(ty))
     }
 
     /// `ty`型に当てはまる、`of_trait`の`impl`と、その型引数。条件を満たすかどうかは調べない。
@@ -223,10 +225,9 @@ impl<'a> Program<'a> {
         is_final: bool,
     ) -> Option<(&Rc<TraitImpl<'a>>, Vec<Option<RRType>>)> {
         let actual = RRType::new(ty.clone());
+        let impls = self.impls_for(ty, of_trait);
         let find = |is_automatic: bool| {
-            let mut impls = self
-                .impls_of(of_trait)
-                .filter(|im| im.is_automatic() == is_automatic);
+            let mut impls = (impls.iter().copied()).filter(|im| im.is_automatic() == is_automatic);
             impls.find_map(|im| Some((im, im.matches(&actual, of_trait, is_final)?)))
         };
         // 参照を持つ値は、`impl Send`があっても、別のスレッドでは使えない
@@ -403,7 +404,7 @@ impl<'a> Program<'a> {
         let of_trait = &tr.any_ty();
         let bounds = self.find_bounds(ty, of_trait, false);
         let actual = RRType::new(ty.clone());
-        let impls = self.impls_of(of_trait).filter_map(|im| {
+        let impls = self.impls_for(ty, of_trait).into_iter().filter_map(|im| {
             let args = im.matches(&actual, of_trait, false)?;
             Some(substitute(&im.of_trait, &args).get_type())
         });
