@@ -413,10 +413,7 @@ mod tests {
     use super::*;
 
     fn parse(text: &str) -> std::result::Result<Vec<Table>, usize> {
-        let file = Rc::new(SourceFile {
-            path: "adelie.toml".to_string(),
-            text: text.to_string(),
-        });
+        let file = Rc::new(SourceFile::new("adelie.toml".to_string(), text.to_string()));
         let errors = RefCell::new(Errors::new());
         super::parse(&file, &errors).map_err(|()| errors.borrow().err_count())
     }

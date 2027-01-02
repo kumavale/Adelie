@@ -4,7 +4,7 @@ use crate::dotnet::write_if_changed;
 use crate::error::{Code, Errors, Failure, Location, report_error};
 use crate::network::check_links;
 use crate::package::is_valid_name;
-use crate::package::layout::{SOURCE_DIR, find_project};
+use crate::package::layout::SOURCE_DIR;
 use crate::package::toml::{self, InlineTable, Table, Value, Word, quote};
 use crate::package::version::normalize_version;
 use crate::source::{SourceFile, parent_dir, read_text};
@@ -58,22 +58,13 @@ impl Manifest {
             Err(e) if e.kind() == ErrorKind::NotFound => return Ok(None),
             Err(e) => return Err(Failure::file(&path, &e)),
         };
-        let file = Rc::new(SourceFile { path, text });
+        let file = Rc::new(SourceFile::new(path, text));
         Ok(Self::parse(dir.to_string(), &file, errors).ok())
     }
 
     /// 現在のディレクトリに新しく作る、依存するもののない`adelie.toml`。
     /// ソースが既に`src`の外にある場合は、移動しなくてもそのまま使えるように、`main`も書く
     pub fn create() -> Result<Self, Failure> {
-        // `src`の中に作ると、1つ上にある、元の`adelie.toml`が使われなくなる
-        if let Some(project) = find_project("")? {
-            return Err(Failure::new(
-                Code::InvalidCommand,
-                format!(
-                    "the source files in this directory use `{project}{MANIFEST}`: run the command in the directory of this file"
-                ),
-            ));
-        }
         let main = match find_first("", &format!("{SOURCE_DIR}/"))? {
             Some(_) => None,
             None => find_first("", "")?,
@@ -82,10 +73,7 @@ impl Manifest {
             Some(main) => format!("[package]\nmain = {}\n", quote(main)),
             None => String::new(),
         };
-        let file = Rc::new(SourceFile {
-            path: MANIFEST.to_string(),
-            text,
-        });
+        let file = Rc::new(SourceFile::new(MANIFEST.to_string(), text));
         Ok(Manifest {
             main,
             ..Self::new(String::new(), file)
@@ -374,10 +362,10 @@ mod tests {
 
     /// 報告したエラーの数を`Err`で返す
     fn parse(text: &str) -> Result<Manifest, usize> {
-        let file = Rc::new(SourceFile {
-            path: "a/adelie.toml".to_string(),
-            text: text.to_string(),
-        });
+        let file = Rc::new(SourceFile::new(
+            "a/adelie.toml".to_string(),
+            text.to_string(),
+        ));
         let errors = RefCell::new(Errors::new());
         Manifest::parse("a/".to_string(), &file, &errors).map_err(|()| errors.borrow().err_count())
     }

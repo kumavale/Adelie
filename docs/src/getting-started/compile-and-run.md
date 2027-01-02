@@ -104,7 +104,7 @@ For everything that is not part of Adelie, follow the respective licenses.
 
 The created files contain the following information, which is used to show the lines in the source when an [exception](../syntax/dotnet-library.md#exceptions) is thrown. It is in the format of .NET (Portable PDB), and does not make the program slower. The contents of the source files are not included.
 
-- The paths of the source files, such as `src/main.ad`, as they are passed to the compiler. They do not contain the directory where the command was run
+- The paths of the source files, such as `src/main.ad`. They start from the directory of `adelie.toml`, or of the first file if there is none, so they do not contain your user name. The messages of `panic!` and so on also contain them
 - The lines and the columns of the statements
 - The names of the variables
 

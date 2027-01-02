@@ -62,7 +62,7 @@ enum Piece<'a> {
 /// `Eof`を除く、`text`のトークン
 fn tokenize(text: String, errors: &Rc<RefCell<Errors>>) -> Vec<TokenKind> {
     let path = String::new();
-    let file = Rc::new(SourceFile { path, text });
+    let file = Rc::new(SourceFile::new(path, text));
     let tokens = lexer::tokenize(&mut Lexer::new(&file, Rc::clone(errors)));
     let kinds = tokens.into_iter().map(|token| token.kind);
     let mut kinds = kinds

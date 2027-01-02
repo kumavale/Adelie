@@ -72,9 +72,9 @@ impl Sources {
         edited: &EditedFiles,
         errors: &Rc<RefCell<Errors>>,
     ) -> Result<Self, Stop> {
-        let source = source::load(path, edited, errors).map_err(|e| Failure::file(path, &e))?;
-        stop_if_reported(errors)?;
         let layout = Layout::find(path)?;
+        let source = source::load(&layout, edited, errors).map_err(|e| Failure::file(path, &e))?;
+        stop_if_reported(errors)?;
         let manifest = match &layout.project {
             Some(project) => Manifest::load(project, errors)?,
             None => None,

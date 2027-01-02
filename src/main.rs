@@ -35,7 +35,7 @@ use crate::formatter::files;
 use crate::output::{DocOutput, Output};
 use crate::package::asset::AssetKind;
 use crate::package::edit::Change;
-use crate::package::layout::{Layout, has_manifest};
+use crate::package::layout::{Layout, find_current_project};
 use crate::package::lock::LockedPackage;
 use crate::package::manifest::{MANIFEST, Manifest};
 use crate::package::workspace::Workspace;
@@ -129,10 +129,11 @@ fn exit_with(failure: &Failure, color: bool) -> ! {
     exit(FAILURE);
 }
 
-/// ファイルを指定しない場合に使う、現在のディレクトリの`adelie.toml`のプログラムの、最初のファイル
+/// ファイルを指定しない場合に使う、`adelie.toml`のプログラムの、最初のファイル
 fn find_main(color: bool) -> Result<String, Failure> {
+    let project = find_current_project()?.ok_or_else(no_file)?;
     let errors = RefCell::new(Errors::new());
-    let manifest = Manifest::load("", &errors)?;
+    let manifest = Manifest::load(&project, &errors)?;
     report_errors(&errors, color);
     let main = manifest.ok_or_else(no_file)?.main_path();
     Ok(main.unwrap_or_else(|failure| exit_with(&failure, color)))
@@ -164,8 +165,8 @@ fn clean(options: &CleanOptions) -> Result<(), Failure> {
         removed.into_iter().collect()
     } else if options.is_cache {
         output::clean_caches()?
-    } else if has_manifest("")? {
-        output::clean_target("")?.into_iter().collect()
+    } else if let Some(project) = find_current_project()? {
+        output::clean_target(&project)?.into_iter().collect()
     } else {
         wrong_usage(&no_file(), options.color);
     };
@@ -184,7 +185,7 @@ fn fetch(options: &FetchOptions) -> Result<(), Failure> {
             Some(project) => project,
             None => source::parent_dir(file).to_string(),
         },
-        None => String::new(),
+        None => find_current_project()?.unwrap_or_default(),
     };
     let errors = RefCell::new(Errors::new());
     let manifest = Manifest::load(&dir, &errors)?;
@@ -221,7 +222,7 @@ fn fetch_packages(
     Ok(packages)
 }
 
-/// `add`と`update`。現在のディレクトリの`adelie.toml`を書き換えて、パッケージを取得する。
+/// `add`と`update`。`adelie.toml`を書き換えて、パッケージを取得する。
 /// 取得できない場合は、`adelie.toml`を変えない
 fn edit(command: Command, options: &EditOptions) -> Result<(), Failure> {
     let EditOptions {
@@ -230,7 +231,8 @@ fn edit(command: Command, options: &EditOptions) -> Result<(), Failure> {
         quiet,
     } = options;
     let errors = RefCell::new(Errors::new());
-    let manifest = Manifest::load("", &errors)?;
+    let project = find_current_project()?.unwrap_or_default();
+    let manifest = Manifest::load(&project, &errors)?;
     report_errors(&errors, *color);
     let (manifest, mut changes) = if command == Command::Update {
         let manifest = manifest
@@ -429,10 +431,10 @@ fn document(options: &DocOptions) -> Result<(), Failure> {
         print_progress("Documenting", input);
     }
     let errors = Rc::new(RefCell::new(Errors::new()));
-    let source = source::load(input, &EditedFiles::default(), &errors)
+    let layout = Layout::find(input)?;
+    let source = source::load(&layout, &EditedFiles::default(), &errors)
         .map_err(|e| Failure::file(input, &e))?;
     report_errors(&errors, *color);
-    let layout = Layout::find(input)?;
     let pages = doc::generate(&source, &layout, &errors);
     report_errors(&errors, *color);
     let output = DocOutput::find(options, &layout);

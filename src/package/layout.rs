@@ -7,9 +7,9 @@ use crate::error::Failure;
 use crate::network::check_links;
 use crate::package::manifest::MANIFEST;
 use crate::source::parent_dir;
-use std::fs;
 use std::io::ErrorKind;
 use std::path::{Path, is_separator};
+use std::{env, fs};
 
 /// ソースを置くディレクトリ
 pub const SOURCE_DIR: &str = "src";
@@ -21,24 +21,33 @@ pub struct Layout {
     pub main: String,
     /// `adelie.toml`があるディレクトリ。空でなければ、区切りの文字で終わる。ない場合は`None`
     pub project: Option<String>,
+    /// 出力するプログラムに入れる、`main`があるディレクトリ。プログラムの`adelie.toml`か、
+    /// ない場合は最初のファイルから見たもの。空でなければ、区切りの文字で終わる。e.g. `src/`、`../my_utils/src/`
+    pub recorded_dir: String,
 }
 
 impl Layout {
-    /// `main`が最初のファイルになるもの
+    /// `main`が最初のファイルになるプログラム
     pub fn find(main: &str) -> Result<Self, Failure> {
-        Ok(Layout {
+        Ok(Self::new(main, find_project(parent_dir(main))?))
+    }
+
+    fn new(main: &str, project: Option<String>) -> Self {
+        let mut layout = Layout {
             main: main.to_string(),
-            project: find_project(parent_dir(main))?,
-        })
+            project,
+            recorded_dir: String::new(),
+        };
+        if let Some(sources) = layout.source_dir() {
+            layout.recorded_dir = format!("{sources}/");
+        }
+        layout
     }
 
     /// `adelie.toml`を使わないもの
     #[cfg(test)]
     pub fn of_file(main: &str) -> Self {
-        Layout {
-            main: main.to_string(),
-            project: None,
-        }
+        Self::new(main, None)
     }
 
     /// 全てのファイルを置くディレクトリ。空でなければ、区切りの文字で終わる
@@ -58,6 +67,28 @@ impl Layout {
             None => self.main.clone(),
         }
     }
+}
+
+/// コマンドでファイルを指定しない場合に使う、`adelie.toml`があるディレクトリ。
+/// 現在のディレクトリにない場合は、それを含む一番近い`src`の、1つ上を調べる。
+/// `src`に関係なく上を探すと、`find_project`と同じ理由で安全ではない
+pub fn find_current_project() -> Result<Option<String>, Failure> {
+    if has_manifest("")? {
+        return Ok(Some(String::new()));
+    }
+    let current = env::current_dir().unwrap_or_default();
+    let Some(depth) = current.ancestors().position(is_source_dir) else {
+        return Ok(None);
+    };
+    let parent = "../".repeat(depth + 1);
+    Ok(has_manifest(&parent)?.then_some(parent))
+}
+
+fn is_source_dir(path: &Path) -> bool {
+    path.file_name().is_some_and(|name| {
+        // Windowsでは、`cd SRC`で移動すると、入力したとおりの名前になることがある
+        name == SOURCE_DIR || cfg!(windows) && name.eq_ignore_ascii_case(SOURCE_DIR)
+    })
 }
 
 /// `dir`にあるソースのための`adelie.toml`があるディレクトリ。`dir`が`src`の場合は、1つ上も調べる。
@@ -125,10 +156,8 @@ mod tests {
 
     #[test]
     fn directories() {
-        let layout = |main: &str, project: Option<&str>| Layout {
-            main: main.to_string(),
-            project: project.map(str::to_string),
-        };
+        let layout =
+            |main: &str, project: Option<&str>| Layout::new(main, project.map(str::to_string));
         for (layout, dir, source_dir, landmark) in [
             (layout("main.ad", None), "", None, "main.ad"),
             (layout("src/main.ad", None), "src/", None, "src/main.ad"),
@@ -149,6 +178,8 @@ mod tests {
             assert_eq!(layout.dir(), dir, "{layout:?}");
             assert_eq!(layout.source_dir(), source_dir, "{layout:?}");
             assert_eq!(layout.landmark(), landmark, "{layout:?}");
+            let recorded_dir = source_dir.map_or("", |_| "src/");
+            assert_eq!(layout.recorded_dir, recorded_dir, "{layout:?}");
         }
     }
 }

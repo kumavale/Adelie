@@ -50,7 +50,7 @@ pub fn load(dir: &str, errors: &RefCell<Errors>) -> Result<Option<Vec<LockedPack
         Err(e) if e.kind() == ErrorKind::NotFound => return Ok(None),
         Err(e) => return Err(Failure::file(&path, &e)),
     };
-    let file = Rc::new(SourceFile { path, text });
+    let file = Rc::new(SourceFile::new(path, text));
     Ok(Some(parse(&file, errors).unwrap_or_default()))
 }
 
@@ -164,10 +164,7 @@ mod tests {
 
     /// 報告したエラーの数を`Err`で返す
     fn parse(text: &str) -> Result<Vec<LockedPackage>, usize> {
-        let file = Rc::new(SourceFile {
-            path: LOCK.to_string(),
-            text: text.to_string(),
-        });
+        let file = Rc::new(SourceFile::new(LOCK.to_string(), text.to_string()));
         let errors = RefCell::new(Errors::new());
         super::parse(&file, &errors).map_err(|()| errors.borrow().err_count())
     }

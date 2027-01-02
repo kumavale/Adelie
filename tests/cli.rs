@@ -372,7 +372,7 @@ fn new_does_not_follow_links() {
     }
 }
 
-/// ファイルを省略すると、現在のディレクトリの`adelie.toml`に書いたファイルを使う
+/// ファイルを省略すると、`adelie.toml`に書いたファイルを使う
 #[test]
 fn omitted_file() {
     let source = format!("{ECHO}\n#[test] fn a() {{}} #[test] fn b() {{}}");
@@ -421,24 +421,70 @@ fn omitted_file() {
         fs::remove_file(dir.join(name)).unwrap();
     }
 
-    // 他のディレクトリの`adelie.toml`は使わない
-    for name in ["sub", "src"] {
+    // 関係のないディレクトリでは、上にある`adelie.toml`を使わない
+    for name in ["sub", "sub/src/a", "src2"] {
         let sub = dir.join(name);
-        fs::create_dir(&sub).unwrap();
+        fs::create_dir_all(&sub).unwrap();
         let message = "error[E0901]: no file is specified, and `adelie.toml` is not found in the current directory\n";
         check_error(&sub, &["run"], 2, message);
         check_error(&sub, &["clean"], 2, message);
         let message = "error[E0902]: `adelie.toml` is not found\n";
         check_error(&sub, &["fetch"], 1, message);
     }
-    let message = "error[E0901]: the source files in this directory use `../adelie.toml`: run the command in the directory of this file\n";
-    check_error(&dir.join("src"), &["add", "A"], 1, message);
     check_error(
         &dir,
         &["fetch", "sub/main.ad"],
         1,
         "error[E0902]: `sub/adelie.toml` is not found\n",
     );
+}
+
+/// `src`と、その中のディレクトリでは、`src`の隣の`adelie.toml`を使う
+#[test]
+fn commands_in_sources() {
+    let source = "mod a;\nfn main() { println!(a::number()); }\n#[test]\nfn test() {}\n";
+    let dir = setup(
+        "commands_in_sources",
+        &[
+            ("adelie.toml", ""),
+            ("src/main.ad", source),
+            (
+                "src/a/mod.ad",
+                "mod b;\npub fn number() -> i32 { b::number() }\n",
+            ),
+            ("src/a/b.ad", "pub fn number() -> i32 { 1 }\n"),
+        ],
+    );
+    for (current, prefix) in [("src", "../"), ("src/a", "../../")] {
+        let current = dir.join(current);
+        let output = adelie(&current, &["run"], 0);
+        assert_eq!(text(&output.stdout), "1\n");
+        let expect = format!(" Compiling '{prefix}src/main.ad'\n");
+        assert_eq!(text(&output.stderr), expect);
+        let output = adelie(&current, &["test"], 0);
+        assert!(text(&output.stdout).contains("1 passed"), "{output:?}");
+        for command in ["build", "check", "doc", "fetch"] {
+            adelie(&current, &[command, "-q"], 0);
+        }
+        adelie(&current, &["fmt", "--check"], 0);
+        assert_eq!(
+            files(&dir),
+            [".target", "adelie.lock", "adelie.toml", "src"]
+        );
+        assert_eq!(
+            files(&dir.join(".target")),
+            [".gitignore", "debug", "doc", "release"]
+        );
+        let output = adelie(&current, &["clean"], 0);
+        let expect = format!("   Removed '{prefix}.target'\n");
+        assert_eq!(text(&output.stderr), expect);
+        assert_eq!(files(&dir), ["adelie.lock", "adelie.toml", "src"]);
+    }
+
+    // 近い方を使う
+    fs::write(dir.join("src/a/adelie.toml"), "[package]\nmain = \"b.ad\"").unwrap();
+    let output = adelie(&dir.join("src/a"), &["check"], 1);
+    assert!(text(&output.stderr).contains("'b.ad'"), "{output:?}");
 }
 
 /// ファイルを指定した場合は、同じディレクトリか、それが`src`の時は1つ上にある、`adelie.toml`を使う
@@ -761,6 +807,80 @@ fn output() {
     check("c", "c", "main");
     check(dir.join("d/app").to_str().unwrap(), "d", "app");
     assert_eq!(files(&dir), ["b", "c", "d", "main.ad", "new dir"]);
+}
+
+/// 作ったものに入るソースのパスは、コンパイルした場所やパスの書き方によって変わらない。
+/// 利用者の名前などが入った、絶対パスも入らない
+#[test]
+fn recorded_paths() {
+    let dir = setup(
+        "recorded_paths",
+        &[
+            (
+                "app/adelie.toml",
+                "[dependencies]\nUtils = { path = \"../utils\" }\n",
+            ),
+            (
+                "app/src/main.ad",
+                "mod a;\nfn main() {\n    a::show();\n    println!(Utils::first(Vec::new()));\n}\n",
+            ),
+            ("app/src/a.ad", "pub fn show() { dbg!(1); }\n"),
+            ("utils/adelie.toml", ""),
+            (
+                "utils/src/lib.ad",
+                "pub fn first(items: Vec<i32>) -> i32 {\n    items[0]\n}\n",
+            ),
+            ("single/main.ad", "mod b;\nfn main() { b::f(); }\n"),
+            ("single/b.ad", "pub fn f() { panic!(\"b\"); }\n"),
+        ],
+    );
+    let absolute = |path: &str| dir.join(path).to_str().unwrap().to_string();
+    let app = [
+        "[src/a.ad:1:17] 1 = 1\n",
+        " (../utils/src/lib.ad:2:10)\n",
+        " in ../utils/src/lib.ad:line 2\n",
+        " in src/main.ad:line 4\n",
+    ];
+    let single = ["panicked at 'b', b.ad:1:14\n"];
+    for (main, output, cases, expect) in [
+        (
+            "app/src/main.ad",
+            "app/.target/release",
+            &[
+                ("app", "src/main.ad"),
+                ("app/src", "main.ad"),
+                ("app/src", ""),
+            ][..],
+            &app[..],
+        ),
+        (
+            "single/main.ad",
+            "single",
+            &[("single", "main.ad"), ("app/src", "../../single/main.ad")],
+            &single,
+        ),
+    ] {
+        let exe = dir.join(output).join(format!("main{EXE_SUFFIX}"));
+        let absolute = absolute(main);
+        let cases = cases.iter().copied().chain([("", main), ("", &*absolute)]);
+        let mut built = vec![];
+        for (current, input) in cases {
+            let _ = fs::remove_file(&exe);
+            let inputs = [input].into_iter().filter(|input| !input.is_empty());
+            let args = ["build"].into_iter().chain(inputs).collect::<Vec<_>>();
+            adelie(&dir.join(current), &args, 0);
+            built.push(fs::read(&exe).unwrap());
+        }
+        for other in &built[1..] {
+            assert!(*other == built[0], "{main}");
+        }
+        let stderr = Command::new(&exe).output().unwrap().stderr;
+        let stderr = text(&stderr);
+        for expect in expect {
+            assert!(stderr.contains(expect), "`{expect}` is not in:\n{stderr}");
+        }
+        assert!(!stderr.contains("recorded_paths"), "{stderr}");
+    }
 }
 
 /// 実行ファイルだけで、`dotnet`コマンドを使わずに実行できる

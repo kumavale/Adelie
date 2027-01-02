@@ -68,6 +68,8 @@ Only `.dll`, `.so` and `.dylib` files are copied, so that a package cannot overw
 
 In the directory that contains `adelie.toml`, the first file can be omitted. It is `src/main.ad`, or `src/lib.ad` of a [library](libraries.md) if there is no `src/main.ad`. Another file can be specified with `main`.
 
+It can also be omitted in `src` and the directories in it. The `adelie.toml` next to `src` is used. Other directories, such as `assets`, do not use the one above them, because somebody else may have placed it there.
+
 ```toml
 [package]
 main = "src/app.ad"

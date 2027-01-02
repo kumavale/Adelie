@@ -641,8 +641,8 @@ msgid "The created files contain the following information, which is used to sho
 msgstr "作ったファイルには、[例外](../syntax/dotnet-library.md#例外)が発生した時にソースの行番号を表示するために、次の情報が入っています。.NETの形式(Portable PDB)で、プログラムの速さには影響しません。ソースファイルの内容は入っていません。"
 
 #: src/getting-started/compile-and-run.md
-msgid "The paths of the source files, such as `src/main.ad`, as they are passed to the compiler. They do not contain the directory where the command was run"
-msgstr "`src/main.ad`のような、ソースファイルのパス。コンパイラに渡したものがそのまま入り、コマンドを実行したディレクトリは入りません"
+msgid "The paths of the source files, such as `src/main.ad`. They start from the directory of `adelie.toml`, or of the first file if there is none, so they do not contain your user name. The messages of `panic!` and so on also contain them"
+msgstr "`src/main.ad`のような、ソースファイルのパス。`adelie.toml`があるディレクトリ(ない場合は、最初のファイルがあるディレクトリ)から見たものなので、ユーザー名は入りません。`panic!`などのメッセージにも入ります"
 
 #: src/getting-started/compile-and-run.md
 msgid "The lines and the columns of the statements"
@@ -1980,6 +1980,10 @@ msgstr "ファイルの省略"
 #: src/getting-started/packages.md
 msgid "In the directory that contains `adelie.toml`, the first file can be omitted. It is `src/main.ad`, or `src/lib.ad` of a [library](libraries.md) if there is no `src/main.ad`. Another file can be specified with `main`."
 msgstr "`adelie.toml`があるディレクトリでは、最初のファイルを省略できます。省略すると`src/main.ad`になり、`src/main.ad`がない場合は[ライブラリ](libraries.md)の`src/lib.ad`になります。別のファイルにする場合は`main`に書きます。"
+
+#: src/getting-started/packages.md
+msgid "It can also be omitted in `src` and the directories in it. The `adelie.toml` next to `src` is used. Other directories, such as `assets`, do not use the one above them, because somebody else may have placed it there."
+msgstr "`src`と、その中のディレクトリでも省略できます。この場合は、`src`の隣の`adelie.toml`を使います。`assets`などの他のディレクトリでは、上にある`adelie.toml`を使いません。他の人が置いたものかもしれないためです。"
 
 #: src/getting-started/packages.md
 msgid ""

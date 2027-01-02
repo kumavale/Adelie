@@ -16,7 +16,7 @@ use crate::package::manifest::{Dependency, LIBRARY_MAIN, LocalLibrary, MANIFEST,
 use crate::package::toml::Word;
 use crate::package::version::{compare, normalize_version};
 use crate::program::krate::library_root;
-use crate::source::{self, EditedFiles, Source, canonicalize};
+use crate::source::{self, EditedFiles, Source, canonicalize, parent_dir};
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -58,6 +58,7 @@ impl Workspace {
             return Self::default();
         };
         let mut finder = Finder {
+            root: &manifest.dir,
             errors,
             libraries: vec![],
             found: HashMap::new(),
@@ -81,8 +82,8 @@ impl Workspace {
         errors: &Rc<RefCell<Errors>>,
     ) -> Result<Vec<Source>, Failure> {
         let load = |library: &Library| {
-            let path = &library.layout.main;
-            source::load(path, edited, errors).map_err(|e| Failure::file(path, &e))
+            let layout = &library.layout;
+            source::load(layout, edited, errors).map_err(|e| Failure::file(&layout.main, &e))
         };
         self.libraries.iter().map(load).collect()
     }
@@ -160,6 +161,8 @@ impl Workspace {
 const MAX_DEPTH: usize = 100;
 
 struct Finder<'e> {
+    /// プログラムの`adelie.toml`があるディレクトリ
+    root: &'e str,
     errors: &'e RefCell<Errors>,
     libraries: Vec<Library>,
     /// 既に調べたライブラリの、ディレクトリと番号。`adelie.toml`に誤りがある場合は`None`
@@ -248,11 +251,19 @@ impl Finder<'_> {
             });
             return None;
         }
+        // ライブラリのパスは、全て`root`から始まる
+        let main_dir = parent_dir(&main);
+        let recorded_dir = main_dir.strip_prefix(self.root).unwrap_or(main_dir);
+        let layout = Layout {
+            recorded_dir: recorded_dir.to_string(),
+            main,
+            project,
+        };
         self.opened.push((key.clone(), name.text.clone()));
         let names = manifest.as_ref().map(|manifest| self.find_all(manifest));
         self.opened.pop();
         self.libraries.push(Library {
-            layout: Layout { main, project },
+            layout,
             root: String::new(),
             names: names.unwrap_or_default(),
             packages: manifest.map_or(vec![], |manifest| manifest.dependencies),
