@@ -1,0 +1,7 @@
+// `runtimeconfig.json`に書いた、.NETの設定
+use System::AppContext;
+
+fn main() {
+    let delay = AppContext::GetData("System.Runtime.TieredCompilation.CallCountingDelayMs");
+    assert_eq!(delay.ToString(), "10");
+}

@@ -136,6 +136,7 @@ e2e_tests! {
     reference_place,
     regex,
     r#return,
+    runtime_config,
     self_value,
     send,
     slice,

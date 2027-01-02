@@ -37,6 +37,8 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 use std::{env, fs, io, panic, process, thread};
 
+/// .NETが、よく呼び出す関数の最適化を始めるまで待つ、ミリ秒
+const TIERING_DELAY: u32 = 10;
 /// `library/std.il`と`library/webview.il`のアセンブリの名前
 pub const STD_NAME: &str = "adelie_std";
 const STD_IL: &str = concat!(
@@ -674,7 +676,10 @@ pub fn default_frameworks(used_assemblies: &HashSet<String>) -> Vec<Framework> {
     frameworks
 }
 
-/// `frameworks`より新しい、インストール済みの最新の.NETで実行する
+/// `frameworks`より新しい、インストール済みの最新の.NETで実行する。
+///
+/// .NETは、初めて呼び出した関数を簡単にコンパイルし、よく呼び出すものを後で最適化する。標準の設定では、新しい関数の
+/// コンパイルが100ミリ秒の間なくなるまで始めないので、短いプログラムは、最適化する前に終わってしまう
 fn runtimeconfig(frameworks: &[Framework]) -> String {
     let tfm = frameworks[0]
         .version
@@ -696,7 +701,10 @@ fn runtimeconfig(frameworks: &[Framework]) -> String {
     "rollForward": "LatestMajor",
     "frameworks": [
 {frameworks}
-    ]
+    ],
+    "configProperties": {{
+      "System.Runtime.TieredCompilation.CallCountingDelayMs": {TIERING_DELAY}
+    }}
   }}
 }}
 "#
